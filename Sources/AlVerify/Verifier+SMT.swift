@@ -1,0 +1,243 @@
+internal import AlCheck
+internal import AlParse
+
+extension Verifier {
+    static func smtSort(for type: AlType) -> String {
+        if let width = type.portableBitWidth { return "(_ BitVec \(width))" }
+        return "Bool"
+    }
+
+    static func bvConst(_ value: Int64, width: Int) -> String {
+        let mask: UInt64 = width == 64 ? UInt64.max : ((UInt64(1) << UInt64(width)) - 1)
+        let bits = UInt64(bitPattern: value) & mask
+        return "(_ bv\(bits) \(width))"
+    }
+
+    static func lowerBlock(
+        _ block: BlockExpr,
+        env: inout [String: SMTBinding],
+        ctx: inout SMTContext,
+        targetType: AlType
+    ) -> String {
+        for stmt in block.statements {
+            if let returned = lowerStmt(stmt, env: &env, ctx: &ctx, targetType: targetType) {
+                return returned
+            }
+        }
+        if let trailing = block.trailingExpr {
+            return lowerExpr(trailing, env: env, ctx: &ctx, hint: targetType)
+        }
+        return bvConst(0, width: targetType.portableBitWidth ?? 32)
+    }
+
+    private static func lowerStmt(
+        _ stmt: Stmt,
+        env: inout [String: SMTBinding],
+        ctx: inout SMTContext,
+        targetType: AlType
+    ) -> String? {
+        switch stmt {
+            case .letBind(let name, _, let val), .varBind(let name, _, let val):
+                let ty = inferExprType(val, env: env, hint: targetType)
+                let lowered = lowerExpr(val, env: env, ctx: &ctx, hint: ty)
+                let sym = ctx.fresh(name)
+                ctx.decls.append("(declare-const \(sym) \(smtSort(for: ty)))")
+                ctx.assumptions.append("(assert (= \(sym) \(lowered)))")
+                env[name] = SMTBinding(smt: sym, type: ty)
+                return nil
+            case .assign(let target, let op, let val):
+                guard let prev = env[target] else { return nil }
+                let rhs = lowerExpr(val, env: env, ctx: &ctx, hint: prev.type)
+                let combined = lowerAssignOp(op, lhs: prev.smt, rhs: rhs)
+                let sym = ctx.fresh(target)
+                ctx.decls.append("(declare-const \(sym) \(smtSort(for: prev.type)))")
+                ctx.assumptions.append("(assert (= \(sym) \(combined)))")
+                env[target] = SMTBinding(smt: sym, type: prev.type)
+                return nil
+            case .returnStmt(let expr):
+                return expr.map { lowerExpr($0, env: env, ctx: &ctx, hint: targetType) }
+            case .expr(let expr):
+                _ = lowerExpr(expr, env: env, ctx: &ctx, hint: targetType)
+                return nil
+            case .forRange, .forCond, .deferStmt:
+                return nil
+        }
+    }
+
+    private static func lowerAssignOp(_ op: AssignOp, lhs: String, rhs: String) -> String {
+        switch op {
+            case .set: return rhs
+            case .add: return "(bvadd \(lhs) \(rhs))"
+            case .sub: return "(bvsub \(lhs) \(rhs))"
+            case .mul: return "(bvmul \(lhs) \(rhs))"
+            case .bitOr: return "(bvor \(lhs) \(rhs))"
+            case .bitAnd: return "(bvand \(lhs) \(rhs))"
+            case .bitXor: return "(bvxor \(lhs) \(rhs))"
+        }
+    }
+
+    private static func inferExprType(_ expr: Expr, env: [String: SMTBinding], hint: AlType) -> AlType {
+        switch expr {
+            case .ident(let name): return env[name]?.type ?? hint
+            case .boolLit: return .bool
+            case .charLit: return .u8
+            case .intLit: return hint.isInt ? hint : .i32
+            case .binary(let op, let lhs, let rhs):
+                switch op {
+                    case .eq, .ne, .lt, .le, .gt, .ge, .and, .or, .imply, .equiv: return .bool
+                    default:
+                        if case .intLit = lhs { return inferExprType(rhs, env: env, hint: hint) }
+                        return inferExprType(lhs, env: env, hint: hint)
+                }
+            case .ifExpr(_, let thenB, _):
+                return thenB.trailingExpr.map { inferExprType($0, env: env, hint: hint) } ?? hint
+            default:
+                return hint
+        }
+    }
+
+    static func lowerExpr(
+        _ expr: Expr,
+        env: [String: SMTBinding],
+        ctx: inout SMTContext,
+        hint: AlType = .i32
+    ) -> String {
+        let width = hint.portableBitWidth ?? 32
+        switch expr {
+            case .intLit(let val): return bvConst(val, width: width)
+            case .boolLit(let b): return b ? "true" : "false"
+            case .charLit(let c): return bvConst(Int64(c), width: 8)
+            case .ident(let name): return env[name]?.smt ?? name
+            case .unary(let op, let inner):
+                let lowered = lowerExpr(inner, env: env, ctx: &ctx, hint: hint)
+                switch op {
+                    case .neg: return "(bvneg \(lowered))"
+                    case .not: return "(not \(lowered))"
+                    case .bitNot: return "(bvnot \(lowered))"
+                }
+            case .binary(let op, let lhs, let rhs):
+                return lowerBinary(op: op, lhs: lhs, rhs: rhs, env: env, ctx: &ctx, hint: hint)
+            case .ifExpr(let cond, let thenB, let elseB):
+                return lowerIf(cond: cond, thenB: thenB, elseB: elseB, env: env, ctx: &ctx, hint: hint)
+            case .call(let callee, _, let args):
+                if case .member(.ident("reflect"), "declassify") = callee, let first = args.first {
+                    return lowerExpr(first.value, env: env, ctx: &ctx, hint: hint)
+                }
+                return bvConst(0, width: width)
+            default:
+                return bvConst(0, width: width)
+        }
+    }
+
+    private static func lowerIf(
+        cond: Expr,
+        thenB: BlockExpr,
+        elseB: BlockExpr?,
+        env: [String: SMTBinding],
+        ctx: inout SMTContext,
+        hint: AlType
+    ) -> String {
+        let condSMT = lowerExpr(cond, env: env, ctx: &ctx, hint: .bool)
+        var tEnv = env
+        ctx.pathGuard.append(condSMT)
+        let tVal = lowerBlock(thenB, env: &tEnv, ctx: &ctx, targetType: hint)
+        ctx.pathGuard.removeLast()
+
+        var eEnv = env
+        ctx.pathGuard.append("(not \(condSMT))")
+        let eVal =
+            elseB.map { lowerBlock($0, env: &eEnv, ctx: &ctx, targetType: hint) }
+            ?? bvConst(0, width: hint.portableBitWidth ?? 32)
+        ctx.pathGuard.removeLast()
+        return "(ite \(condSMT) \(tVal) \(eVal))"
+    }
+
+    private static func lowerBinary(
+        op: BinaryOp,
+        lhs: Expr,
+        rhs: Expr,
+        env: [String: SMTBinding],
+        ctx: inout SMTContext,
+        hint: AlType
+    ) -> String {
+        let opTy: AlType
+        if case .intLit = lhs {
+            opTy = inferExprType(rhs, env: env, hint: hint)
+        } else {
+            opTy = inferExprType(lhs, env: env, hint: hint)
+        }
+        let width = opTy.portableBitWidth ?? (hint.portableBitWidth ?? 32)
+        let signed = opTy.isSignedInt
+        let lSMT = lowerExpr(lhs, env: env, ctx: &ctx, hint: opTy)
+        let rSMT = lowerExpr(rhs, env: env, ctx: &ctx, hint: opTy)
+
+        switch op {
+            case .add:
+                emitAddOverflowCheck(l: lSMT, r: rSMT, width: width, signed: signed, ctx: &ctx)
+                return "(bvadd \(lSMT) \(rSMT))"
+            case .sub:
+                emitSubOverflowCheck(l: lSMT, r: rSMT, width: width, signed: signed, ctx: &ctx)
+                return "(bvsub \(lSMT) \(rSMT))"
+            case .mul, .mulWrap, .mulSat: return "(bvmul \(lSMT) \(rSMT))"
+            case .addWrap: return "(bvadd \(lSMT) \(rSMT))"
+            case .subWrap: return "(bvsub \(lSMT) \(rSMT))"
+            case .addSat: return lowerAddSat(l: lSMT, r: rSMT, width: width)
+            case .subSat: return "(ite (bvult \(lSMT) \(rSMT)) \(bvConst(0, width: width)) (bvsub \(lSMT) \(rSMT)))"
+            case .div:
+                ctx.addSafety(name: "div_by_zero", condition: "(not (= \(rSMT) \(bvConst(0, width: width))))")
+                return signed ? "(bvsdiv \(lSMT) \(rSMT))" : "(bvudiv \(lSMT) \(rSMT))"
+            case .mod:
+                ctx.addSafety(name: "mod_by_zero", condition: "(not (= \(rSMT) \(bvConst(0, width: width))))")
+                return signed ? "(bvsrem \(lSMT) \(rSMT))" : "(bvurem \(lSMT) \(rSMT))"
+            case .shl: return "(bvshl \(lSMT) \(rSMT))"
+            case .shr: return signed ? "(bvashr \(lSMT) \(rSMT))" : "(bvlshr \(lSMT) \(rSMT))"
+            case .bitAnd: return "(bvand \(lSMT) \(rSMT))"
+            case .bitOr: return "(bvor \(lSMT) \(rSMT))"
+            case .bitXor: return "(bvxor \(lSMT) \(rSMT))"
+            case .eq, .equiv: return "(= \(lSMT) \(rSMT))"
+            case .ne: return "(not (= \(lSMT) \(rSMT)))"
+            case .lt: return signed ? "(bvslt \(lSMT) \(rSMT))" : "(bvult \(lSMT) \(rSMT))"
+            case .le: return signed ? "(bvsle \(lSMT) \(rSMT))" : "(bvule \(lSMT) \(rSMT))"
+            case .gt: return signed ? "(bvsgt \(lSMT) \(rSMT))" : "(bvugt \(lSMT) \(rSMT))"
+            case .ge: return signed ? "(bvsge \(lSMT) \(rSMT))" : "(bvuge \(lSMT) \(rSMT))"
+            case .and: return "(and \(lSMT) \(rSMT))"
+            case .or: return "(or \(lSMT) \(rSMT))"
+            case .imply: return "(=> \(lSMT) \(rSMT))"
+            case .coalesce: return lSMT
+        }
+    }
+
+    private static func lowerAddSat(l: String, r: String, width: Int) -> String {
+        let sum = "(bvadd ((_ zero_extend 1) \(l)) ((_ zero_extend 1) \(r)))"
+        let maxBits: UInt64 = width == 64 ? UInt64.max : ((UInt64(1) << UInt64(width)) - 1)
+        let maxVal = bvConst(Int64(bitPattern: maxBits), width: width)
+        let ovf = "(= ((_ extract \(width) \(width)) \(sum)) (_ bv1 1))"
+        return "(ite \(ovf) \(maxVal) (bvadd \(l) \(r)))"
+    }
+
+    private static func emitAddOverflowCheck(l: String, r: String, width: Int, signed: Bool, ctx: inout SMTContext) {
+        if signed {
+            let sum = "(bvadd ((_ sign_extend 1) \(l)) ((_ sign_extend 1) \(r)))"
+            let topBit = "((_ extract \(width) \(width)) \(sum))"
+            let signBit = "((_ extract \(width - 1) \(width - 1)) \(sum))"
+            ctx.addSafety(name: "signed_add_no_overflow", condition: "(= \(topBit) \(signBit))")
+        } else {
+            let sum = "(bvadd ((_ zero_extend 1) \(l)) ((_ zero_extend 1) \(r)))"
+            ctx.addSafety(
+                name: "unsigned_add_no_overflow",
+                condition: "(= ((_ extract \(width) \(width)) \(sum)) (_ bv0 1))"
+            )
+        }
+    }
+
+    private static func emitSubOverflowCheck(l: String, r: String, width: Int, signed: Bool, ctx: inout SMTContext) {
+        if signed {
+            let diff = "(bvsub ((_ sign_extend 1) \(l)) ((_ sign_extend 1) \(r)))"
+            let topBit = "((_ extract \(width) \(width)) \(diff))"
+            let signBit = "((_ extract \(width - 1) \(width - 1)) \(diff))"
+            ctx.addSafety(name: "signed_sub_no_overflow", condition: "(= \(topBit) \(signBit))")
+        } else {
+            ctx.addSafety(name: "unsigned_sub_no_underflow", condition: "(bvuge \(l) \(r))")
+        }
+    }
+}

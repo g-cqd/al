@@ -1,0 +1,314 @@
+internal import AlLex
+
+extension Parser {
+    struct BinaryOpInfo {
+        let op: BinaryOp
+        let prec: Int
+        let tokenCount: Int
+    }
+
+    mutating func parseExpr(minPrec: Int = 1) throws(ParseError) -> Expr {
+        var lhs = try parseUnary()
+        while true {
+            if current.newlineBefore && !isContinuationToken(current.kind) { break }
+            if current.kind == .kwAs {
+                if 11 < minPrec { break }
+                advance()
+                lhs = .cast(lhs, try parseType())
+                continue
+            }
+            guard let info = binaryOpInfo(), info.prec >= minPrec else { break }
+            for _ in 0 ..< info.tokenCount { advance() }
+            let rhs = try parseExpr(minPrec: info.prec + 1)
+            lhs = .binary(info.op, lhs, rhs)
+        }
+        return lhs
+    }
+
+    private func isContinuationToken(_ kind: TokenKind) -> Bool {
+        switch kind {
+            case .dot, .pipePipe, .ampAmp, .questionQ, .imply, .equiv: return true
+            default: return false
+        }
+    }
+
+    private func binaryOpInfo() -> BinaryOpInfo? {
+        if current.kind == .lt, peek().kind == .lt, peek().adjacentPrev {
+            return BinaryOpInfo(op: .shl, prec: 8, tokenCount: 2)
+        }
+        if current.kind == .gt, peek().kind == .gt, peek().adjacentPrev {
+            return BinaryOpInfo(op: .shr, prec: 8, tokenCount: 2)
+        }
+        switch current.kind {
+            case .equiv: return BinaryOpInfo(op: .equiv, prec: 1, tokenCount: 1)
+            case .imply: return BinaryOpInfo(op: .imply, prec: 2, tokenCount: 1)
+            case .pipePipe: return BinaryOpInfo(op: .or, prec: 3, tokenCount: 1)
+            case .ampAmp: return BinaryOpInfo(op: .and, prec: 4, tokenCount: 1)
+            case .questionQ: return BinaryOpInfo(op: .coalesce, prec: 5, tokenCount: 1)
+            case .eqEq: return BinaryOpInfo(op: .eq, prec: 6, tokenCount: 1)
+            case .bangEq: return BinaryOpInfo(op: .ne, prec: 6, tokenCount: 1)
+            case .lt: return BinaryOpInfo(op: .lt, prec: 6, tokenCount: 1)
+            case .ltEq: return BinaryOpInfo(op: .le, prec: 6, tokenCount: 1)
+            case .gt: return BinaryOpInfo(op: .gt, prec: 6, tokenCount: 1)
+            case .gtEq: return BinaryOpInfo(op: .ge, prec: 6, tokenCount: 1)
+            case .pipe: return BinaryOpInfo(op: .bitOr, prec: 7, tokenCount: 1)
+            case .caret: return BinaryOpInfo(op: .bitXor, prec: 7, tokenCount: 1)
+            case .amp: return BinaryOpInfo(op: .bitAnd, prec: 7, tokenCount: 1)
+            case .plus: return BinaryOpInfo(op: .add, prec: 9, tokenCount: 1)
+            case .minus: return BinaryOpInfo(op: .sub, prec: 9, tokenCount: 1)
+            case .plusWrap: return BinaryOpInfo(op: .addWrap, prec: 9, tokenCount: 1)
+            case .minusWrap: return BinaryOpInfo(op: .subWrap, prec: 9, tokenCount: 1)
+            case .plusSat: return BinaryOpInfo(op: .addSat, prec: 9, tokenCount: 1)
+            case .minusSat: return BinaryOpInfo(op: .subSat, prec: 9, tokenCount: 1)
+            case .star: return BinaryOpInfo(op: .mul, prec: 10, tokenCount: 1)
+            case .slash: return BinaryOpInfo(op: .div, prec: 10, tokenCount: 1)
+            case .percent: return BinaryOpInfo(op: .mod, prec: 10, tokenCount: 1)
+            case .starWrap: return BinaryOpInfo(op: .mulWrap, prec: 10, tokenCount: 1)
+            case .starSat: return BinaryOpInfo(op: .mulSat, prec: 10, tokenCount: 1)
+            default: return nil
+        }
+    }
+
+    private mutating func parseUnary() throws(ParseError) -> Expr {
+        switch current.kind {
+            case .minus:
+                advance()
+                return .unary(.neg, try parseUnary())
+            case .bang:
+                advance()
+                return .unary(.not, try parseUnary())
+            case .tilde:
+                advance()
+                return .unary(.bitNot, try parseUnary())
+            case .kwMut:
+                advance()
+                return .mutExpr(try parseUnary())
+            default:
+                if isIdent("move") {
+                    advance()
+                    return .moveExpr(try parseUnary())
+                }
+                return try parsePostfix()
+        }
+    }
+
+    private mutating func parsePostfix() throws(ParseError) -> Expr {
+        var expr = try parsePrimary()
+        while true {
+            if current.kind == .dot {
+                advance()
+                expr = .member(base: expr, name: try expectIdent("member name"))
+                continue
+            }
+            if current.kind == .lBracket, !current.newlineBefore {
+                advance()
+                let idx = try parseExpr()
+                try expect(.rBracket, "']'")
+                expr = .index(base: expr, index: idx)
+                continue
+            }
+            if current.kind == .lt, current.adjacentPrev {
+                expr = try parseGenericCall(callee: expr)
+                continue
+            }
+            if current.kind == .lParen, !current.newlineBefore {
+                expr = .call(callee: expr, genericArgs: [], args: try parseArgList())
+                continue
+            }
+            if current.kind == .question, current.adjacentPrev {
+                advance()
+                expr = .tryPropagate(expr)
+                continue
+            }
+            break
+        }
+        return expr
+    }
+
+    private mutating func parseGenericCall(callee: Expr) throws(ParseError) -> Expr {
+        advance()
+        var genArgs: [TypeExpr] = []
+        while current.kind != .gt && current.kind != .eof {
+            genArgs.append(try parseType())
+            guard current.kind == .comma else { break }
+            advance()
+        }
+        try expect(.gt, "'>'")
+        return .call(callee: callee, genericArgs: genArgs, args: try parseArgList())
+    }
+
+    private mutating func parseArgList() throws(ParseError) -> [CallArg] {
+        try expect(.lParen, "'('")
+        var args: [CallArg] = []
+        while current.kind != .rParen && current.kind != .eof {
+            var label: String?
+            if current.kind == .ident, peek().kind == .colon {
+                label = text(advance())
+                advance()
+            }
+            var mode: ParamMode = .borrow
+            if current.kind == .kwMut {
+                mode = .mut
+                advance()
+            } else if isIdent("move") {
+                mode = .move
+                advance()
+            }
+            args.append(CallArg(label: label, mode: mode, value: try parseExpr()))
+            guard current.kind == .comma else { break }
+            advance()
+        }
+        try expect(.rParen, "')'")
+        return args
+    }
+
+    private mutating func parsePrimary() throws(ParseError) -> Expr {
+        switch current.kind {
+            case .intLit: return .intLit(parseIntLiteral(text(advance())))
+            case .kwTrue:
+                advance()
+                return .boolLit(true)
+            case .kwFalse:
+                advance()
+                return .boolLit(false)
+            case .charLit: return .charLit(decodeCharLiteral(text(advance())))
+            case .stringLit, .byteStringLit: return .stringLit(text(advance()))
+            case .keyPath: return .keyPath(text(advance()))
+            case .ident: return .ident(text(advance()))
+            case .dot: return try parseContextualPrimary()
+            case .lParen:
+                advance()
+                let inner = try parseExpr()
+                try expect(.rParen, "')'")
+                return inner
+            case .kwIf: return try parseIfExpr()
+            case .kwSwitch: return try parseSwitchExpr()
+            case .lBrace:
+                if disallowTrailingBlock {
+                    throw ParseError(
+                        message:
+                            "trailing closure/block not allowed directly inside condition header; wrap in parentheses",
+                        offset: current.offset
+                    )
+                }
+                return .block(try parseBlock())
+            default:
+                throw ParseError(message: "expected expression, found '\(text(current))'", offset: current.offset)
+        }
+    }
+
+    private mutating func parseContextualPrimary() throws(ParseError) -> Expr {
+        advance()
+        if current.kind == .lParen {
+            return .contextualInit(try parseArgList())
+        }
+        let name = try expectIdent("contextual member name")
+        var args: [CallArg]?
+        if current.kind == .lParen, !current.newlineBefore {
+            args = try parseArgList()
+        }
+        return .contextualMember(name: name, args: args)
+    }
+
+    private mutating func parseIfExpr() throws(ParseError) -> Expr {
+        try expect(.kwIf, "'if'")
+        let saved = disallowTrailingBlock
+        disallowTrailingBlock = true
+        let cond = try parseExpr()
+        disallowTrailingBlock = saved
+        let thenBranch = try parseBlock()
+        var elseBranch: BlockExpr?
+        if current.kind == .kwElse {
+            advance()
+            if current.kind == .kwIf {
+                elseBranch = BlockExpr(statements: [], trailingExpr: try parseIfExpr())
+            } else {
+                elseBranch = try parseBlock()
+            }
+        }
+        return .ifExpr(cond: cond, thenBranch: thenBranch, elseBranch: elseBranch)
+    }
+
+    private mutating func parseSwitchExpr() throws(ParseError) -> Expr {
+        try expect(.kwSwitch, "'switch'")
+        let saved = disallowTrailingBlock
+        disallowTrailingBlock = true
+        let subject = try parseExpr()
+        disallowTrailingBlock = saved
+        try expect(.lBrace, "'{'")
+        var arms: [SwitchArm] = []
+        while current.kind != .rBrace && current.kind != .eof {
+            arms.append(try parseSwitchArm(savedDisallow: saved))
+            consumeOptionalSemicolons()
+        }
+        try expect(.rBrace, "'}'")
+        return .switchExpr(subject: subject, arms: arms)
+    }
+
+    private mutating func parseSwitchArm(savedDisallow: Bool) throws(ParseError) -> SwitchArm {
+        if current.kind == .kwDefault {
+            advance()
+            return SwitchArm(patterns: [], guardExpr: nil, isDefault: true, body: try parseBlock())
+        }
+        try expect(.kwCase, "'case'")
+        var pats: [Pattern] = []
+        while true {
+            pats.append(try parsePattern())
+            guard current.kind == .comma else { break }
+            advance()
+        }
+        var guardExpr: Expr?
+        if current.kind == .kwIf {
+            advance()
+            disallowTrailingBlock = true
+            guardExpr = try parseExpr()
+            disallowTrailingBlock = savedDisallow
+        }
+        return SwitchArm(patterns: pats, guardExpr: guardExpr, isDefault: false, body: try parseBlock())
+    }
+
+    private mutating func parsePattern() throws(ParseError) -> Pattern {
+        if current.kind == .dot {
+            advance()
+            let caseName = try expectIdent("enum case name")
+            var bindings: [String] = []
+            if current.kind == .lParen {
+                advance()
+                while current.kind != .rParen && current.kind != .eof {
+                    if current.kind == .kwLet || isIdent("move") { advance() }
+                    bindings.append(try expectIdent("pattern binding"))
+                    guard current.kind == .comma else { break }
+                    advance()
+                }
+                try expect(.rParen, "')'")
+            }
+            return .enumCase(name: caseName, bindings: bindings)
+        }
+        if current.kind == .intLit { return .intLit(parseIntLiteral(text(advance()))) }
+        if isIdent("_") {
+            advance()
+            return .wildcard
+        }
+        throw ParseError(message: "expected pattern, found '\(text(current))'", offset: current.offset)
+    }
+
+    private func parseIntLiteral(_ raw: String) -> Int64 {
+        let clean = raw.replacing("_", with: "")
+        if clean.hasPrefix("0x") || clean.hasPrefix("0X") { return Int64(clean.dropFirst(2), radix: 16) ?? 0 }
+        if clean.hasPrefix("0b") || clean.hasPrefix("0B") { return Int64(clean.dropFirst(2), radix: 2) ?? 0 }
+        return Int64(clean) ?? 0
+    }
+
+    private func decodeCharLiteral(_ raw: String) -> UInt8 {
+        let inner = raw.dropFirst().dropLast()
+        switch inner {
+            case "\\n": return 0x0A
+            case "\\r": return 0x0D
+            case "\\t": return 0x09
+            case "\\0": return 0x00
+            case "\\\\": return 0x5C
+            case "\\'": return 0x27
+            default: return inner.utf8.first ?? 0
+        }
+    }
+}

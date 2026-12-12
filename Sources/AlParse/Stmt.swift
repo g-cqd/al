@@ -1,0 +1,73 @@
+/// Brace-delimited block with optional implicit trailing expression return.
+public struct BlockExpr: Sendable, Equatable {
+    public let statements: [Stmt]
+    public let trailingExpr: Expr?
+
+    public init(statements: [Stmt], trailingExpr: Expr?) {
+        self.statements = statements
+        self.trailingExpr = trailingExpr
+    }
+}
+
+public enum AssignOp: Sendable, Equatable {
+    case set
+    case add
+    case sub
+    case mul
+    case bitOr
+    case bitAnd
+    case bitXor
+}
+
+public struct ForRangeStmt: Sendable, Equatable {
+    public let binding: String
+    public let start: Expr
+    public let end: Expr
+    public let inclusive: Bool
+    public let invariant: Expr?
+    public let limit: Expr?
+    public let body: BlockExpr
+
+    public init(
+        binding: String,
+        start: Expr,
+        end: Expr,
+        inclusive: Bool,
+        invariant: Expr?,
+        limit: Expr?,
+        body: BlockExpr
+    ) {
+        self.binding = binding
+        self.start = start
+        self.end = end
+        self.inclusive = inclusive
+        self.invariant = invariant
+        self.limit = limit
+        self.body = body
+    }
+}
+
+public struct ForCondStmt: Sendable, Equatable {
+    public let cond: Expr
+    public let invariant: Expr?
+    public let limit: Expr?
+    public let body: BlockExpr
+
+    public init(cond: Expr, invariant: Expr?, limit: Expr?, body: BlockExpr) {
+        self.cond = cond
+        self.invariant = invariant
+        self.limit = limit
+        self.body = body
+    }
+}
+
+public enum Stmt: Sendable, Equatable {
+    case letBind(name: String, type: TypeExpr?, value: Expr)
+    case varBind(name: String, type: TypeExpr?, value: Expr)
+    case assign(target: String, op: AssignOp, value: Expr)
+    case returnStmt(Expr?)
+    case forRange(ForRangeStmt)
+    case forCond(ForCondStmt)
+    case deferStmt(onError: Bool, body: BlockExpr)
+    case expr(Expr)
+}

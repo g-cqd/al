@@ -1,0 +1,101 @@
+public import AlLex
+
+/// Single-pass LL(1) + Pratt parser for `al`.
+public struct Parser: Sendable {
+    let lex: LexResult
+    var cursor: Int = 0
+    var disallowTrailingBlock: Bool = false
+
+    public init(lex: LexResult) {
+        self.lex = lex
+    }
+
+    public static func parse(_ source: String) throws(ParseError) -> ModuleFile {
+        let lexed = Lexer.lex(source)
+        if let first = lexed.diagnostics.first {
+            throw ParseError(message: first.message, offset: first.offset)
+        }
+        var parser = Parser(lex: lexed)
+        return try parser.parseFile()
+    }
+
+    var current: Token { lex.tokens[min(cursor, lex.tokens.count - 1)] }
+
+    func peek(_ offset: Int = 1) -> Token {
+        let idx = cursor + offset
+        return idx < lex.tokens.count ? lex.tokens[idx] : lex.tokens[lex.tokens.count - 1]
+    }
+
+    func text(_ token: Token) -> String { lex.text(of: token) }
+
+    func isIdent(_ word: String, at offset: Int = 0) -> Bool {
+        let tok = offset == 0 ? current : peek(offset)
+        return tok.kind == .ident && text(tok) == word
+    }
+
+    @discardableResult
+    mutating func advance() -> Token {
+        let tok = current
+        if cursor + 1 < lex.tokens.count { cursor += 1 }
+        return tok
+    }
+
+    @discardableResult
+    mutating func expect(_ kind: TokenKind, _ desc: String) throws(ParseError) -> Token {
+        if current.kind == kind { return advance() }
+        throw ParseError(message: "expected \(desc), found '\(text(current))'", offset: current.offset)
+    }
+
+    mutating func expectIdent(_ desc: String = "identifier") throws(ParseError) -> String {
+        if current.kind == .ident { return text(advance()) }
+        throw ParseError(message: "expected \(desc), found '\(text(current))'", offset: current.offset)
+    }
+
+    mutating func consumeOptionalSemicolons() {
+        while current.kind == .semicolon { advance() }
+    }
+
+    public mutating func parseFile() throws(ParseError) -> ModuleFile {
+        let policy = parseSafetyPolicy()
+        var isSeam = false
+        if isIdent("seam") {
+            isSeam = true
+            advance()
+        }
+
+        try expect(.kwMod, "'mod'")
+        var modPath = [try expectIdent("module name")]
+        while current.kind == .dot {
+            advance()
+            modPath.append(try expectIdent("module path segment"))
+        }
+        consumeOptionalSemicolons()
+
+        var decls: [Decl] = []
+        while current.kind != .eof {
+            decls.append(try parseTopDecl())
+            consumeOptionalSemicolons()
+        }
+        return ModuleFile(policy: policy, isSeam: isSeam, name: modPath, declarations: decls)
+    }
+
+    private mutating func parseSafetyPolicy() -> SafetyPolicy {
+        if isIdent("draft") {
+            advance()
+            return .draft
+        }
+        if isIdent("safe") {
+            advance()
+            return .safe
+        }
+        if isIdent("proven") {
+            advance()
+            return .proven
+        }
+        if isIdent("sealed") {
+            advance()
+            return .sealed
+        }
+        return .safe
+    }
+}

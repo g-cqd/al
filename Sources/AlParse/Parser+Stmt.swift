@@ -1,0 +1,136 @@
+internal import AlLex
+
+extension Parser {
+    mutating func parseBlock() throws(ParseError) -> BlockExpr {
+        try expect(.lBrace, "'{'")
+        var stmts: [Stmt] = []
+        while current.kind != .rBrace && current.kind != .eof {
+            stmts.append(try parseStmt())
+            consumeOptionalSemicolons()
+        }
+        try expect(.rBrace, "'}'")
+
+        if let last = stmts.last, case .expr(let trailing) = last {
+            stmts.removeLast()
+            return BlockExpr(statements: stmts, trailingExpr: trailing)
+        }
+        return BlockExpr(statements: stmts, trailingExpr: nil)
+    }
+
+    mutating func parseStmt() throws(ParseError) -> Stmt {
+        switch current.kind {
+            case .kwLet, .kwVar:
+                return try parseBindingStmt()
+            case .kwReturn:
+                advance()
+                if current.kind == .rBrace || current.kind == .semicolon || current.newlineBefore
+                    || current.kind == .eof
+                {
+                    return .returnStmt(nil)
+                }
+                return .returnStmt(try parseExpr())
+            case .kwDefer:
+                advance()
+                let onErr = isIdent("on_err")
+                if onErr { advance() }
+                return .deferStmt(onError: onErr, body: try parseBlock())
+            case .kwFor:
+                return try parseForStmt()
+            default:
+                if current.kind == .ident, let op = assignmentOp(peek().kind) {
+                    let target = text(advance())
+                    advance()
+                    return .assign(target: target, op: op, value: try parseExpr())
+                }
+                return .expr(try parseExpr())
+        }
+    }
+
+    private mutating func parseBindingStmt() throws(ParseError) -> Stmt {
+        let isVar = current.kind == .kwVar
+        advance()
+        let name = try expectIdent("binding name")
+        var ty: TypeExpr?
+        if current.kind == .colon {
+            advance()
+            ty = try parseType()
+        }
+        try expect(.eq, "'='")
+        let val = try parseExpr()
+        return isVar ? .varBind(name: name, type: ty, value: val) : .letBind(name: name, type: ty, value: val)
+    }
+
+    private func assignmentOp(_ kind: TokenKind) -> AssignOp? {
+        switch kind {
+            case .eq: return .set
+            case .plusEq: return .add
+            case .minusEq: return .sub
+            case .starEq: return .mul
+            case .pipeEq: return .bitOr
+            case .ampEq: return .bitAnd
+            case .caretEq: return .bitXor
+            default: return nil
+        }
+    }
+
+    private mutating func parseForStmt() throws(ParseError) -> Stmt {
+        try expect(.kwFor, "'for'")
+        let savedDisallow = disallowTrailingBlock
+        disallowTrailingBlock = true
+
+        if current.kind == .ident, peek().kind == .kwIn {
+            let binding = text(advance())
+            advance()
+            let start = try parseExpr()
+            let inclusive: Bool
+            if current.kind == .dotDot {
+                inclusive = false
+                advance()
+            } else if current.kind == .dotDotEq {
+                inclusive = true
+                advance()
+            } else {
+                disallowTrailingBlock = savedDisallow
+                throw ParseError(message: "expected '..' or '..=' in range loop", offset: current.offset)
+            }
+            let end = try parseExpr()
+            let (inv, lim) = try parseLoopClauses()
+            disallowTrailingBlock = savedDisallow
+            let body = try parseBlock()
+            return .forRange(
+                ForRangeStmt(
+                    binding: binding,
+                    start: start,
+                    end: end,
+                    inclusive: inclusive,
+                    invariant: inv,
+                    limit: lim,
+                    body: body
+                )
+            )
+        }
+
+        let cond = try parseExpr()
+        let (inv, lim) = try parseLoopClauses()
+        disallowTrailingBlock = savedDisallow
+        let body = try parseBlock()
+        return .forCond(ForCondStmt(cond: cond, invariant: inv, limit: lim, body: body))
+    }
+
+    private mutating func parseLoopClauses() throws(ParseError) -> (invariant: Expr?, limit: Expr?) {
+        var inv: Expr?
+        var lim: Expr?
+        while true {
+            if isIdent("invariant") {
+                advance()
+                inv = try parseExpr()
+            } else if isIdent("limit") {
+                advance()
+                lim = try parseExpr()
+            } else {
+                break
+            }
+        }
+        return (inv, lim)
+    }
+}

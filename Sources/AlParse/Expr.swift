@@ -1,0 +1,82 @@
+public enum UnaryOp: Sendable, Equatable {
+    case neg
+    case not
+    case bitNot
+}
+
+public enum BinaryOp: Sendable, Equatable {
+    case add, sub, mul, div, mod
+    case addWrap, subWrap, mulWrap
+    case addSat, subSat, mulSat
+    case shl, shr
+    case bitAnd, bitOr, bitXor
+    case eq, ne, lt, le, gt, ge
+    case and, or
+    case imply, equiv
+    case coalesce
+}
+
+public struct CallArg: Sendable, Equatable {
+    public let label: String?
+    public let mode: ParamMode
+    public let value: Expr
+
+    public init(label: String?, mode: ParamMode = .borrow, value: Expr) {
+        self.label = label
+        self.mode = mode
+        self.value = value
+    }
+}
+
+public struct SwitchArm: Sendable, Equatable {
+    public let patterns: [Pattern]
+    public let guardExpr: Expr?
+    public let isDefault: Bool
+    public let body: BlockExpr
+
+    public init(patterns: [Pattern], guardExpr: Expr?, isDefault: Bool, body: BlockExpr) {
+        self.patterns = patterns
+        self.guardExpr = guardExpr
+        self.isDefault = isDefault
+        self.body = body
+    }
+}
+
+public enum Pattern: Sendable, Equatable {
+    case wildcard
+    case intLit(Int64)
+    case enumCase(name: String, bindings: [String])
+}
+
+public indirect enum Expr: Sendable, Equatable {
+    case intLit(Int64)
+    case boolLit(Bool)
+    case charLit(UInt8)
+    case stringLit(String)
+    case ident(String)
+    case keyPath(String)
+    case contextualInit([CallArg])
+    case contextualMember(name: String, args: [CallArg]?)
+    case member(base: Expr, name: String)
+    case index(base: Expr, index: Expr)
+    case call(callee: Expr, genericArgs: [TypeExpr], args: [CallArg])
+    case unary(UnaryOp, Expr)
+    case binary(BinaryOp, Expr, Expr)
+    case cast(Expr, TypeExpr)
+    case ifExpr(cond: Expr, thenBranch: BlockExpr, elseBranch: BlockExpr?)
+    case switchExpr(subject: Expr, arms: [SwitchArm])
+    case block(BlockExpr)
+    case moveExpr(Expr)
+    case mutExpr(Expr)
+    case tryPropagate(Expr)
+}
+
+public struct ParseError: Error, Sendable, Equatable {
+    public let message: String
+    public let offset: Int
+
+    public init(message: String, offset: Int) {
+        self.message = message
+        self.offset = offset
+    }
+}
