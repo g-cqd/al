@@ -22,6 +22,7 @@ public enum LLVMEmitter {
         var locals: [String: LocalSlot] = [:]
         var fnSigs: [String: FunctionSignature] = [:]
         var loopStack: [LoopLabels] = []
+        var currentReturnType: AlType = .void
         var nextReg: Int = 0
         var nextLabel: Int = 0
         var terminated: Bool = false
@@ -72,6 +73,7 @@ public enum LLVMEmitter {
     ) -> String {
         var ir = IRBuilder()
         ir.fnSigs = fnSigs
+        ir.currentReturnType = sig.returnType
         var paramDecls: [String] = []
 
         for (param, ty) in zip(fn.params, sig.params) {

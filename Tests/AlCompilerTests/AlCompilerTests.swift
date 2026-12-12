@@ -819,6 +819,133 @@ struct AlCompilerTests {
                 }
             }
         }
+
+        @Test(
+            "Self-hosting Step 2: al_lex.al + al_parse.al compile natively via al-0 & parse THEMSELVES identically to Swift AlParse"
+        )
+        func selfHostedLexerAndParserPipelineMatchesSwift() throws {
+            let repoRoot = URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+
+            let lexSrc = try String(
+                contentsOf: repoRoot.appendingPathComponent("bootstrap/al_lex.al"),
+                encoding: .utf8
+            )
+            let parseSrc = try String(
+                contentsOf: repoRoot.appendingPathComponent("bootstrap/al_parse.al"),
+                encoding: .utf8
+            )
+
+            // 1. Compile BOTH self-hosted stages (`al_lex.al` + `al_parse.al`) via `al-0` -> LLVM IR -> ARM64 -O3!
+            let lexChecked = Checker.check(try Parser.parse(lexSrc))
+            let parseChecked = Checker.check(try Parser.parse(parseSrc))
+            #expect(lexChecked.isValid, "al_lex.al diagnostics: \(lexChecked.diagnostics)")
+            #expect(parseChecked.isValid, "al_parse.al diagnostics: \(parseChecked.diagnostics)")
+
+            let tmpDir = FileManager.default.temporaryDirectory
+                .appendingPathComponent("al-selfhost-p2-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+            let lexLL = tmpDir.appendingPathComponent("al_lex.ll")
+            let parseLL = tmpDir.appendingPathComponent("al_parse.ll")
+            let driverC = tmpDir.appendingPathComponent("driver.c")
+            let binPath = tmpDir.appendingPathComponent("selfhost_frontend")
+
+            try LLVMEmitter.emit(lexChecked).write(to: lexLL, atomically: true, encoding: .utf8)
+            try LLVMEmitter.emit(parseChecked).write(to: parseLL, atomically: true, encoding: .utf8)
+
+            try """
+            #include <stdio.h>
+            #include <stdint.h>
+            #include <stdlib.h>
+            extern size_t al_lex_tokenize(const uint8_t *src, size_t len, uint64_t *out, size_t cap);
+            extern uint64_t al_parse_file(const uint8_t *src, size_t len, const uint64_t *toks, size_t tok_len, uint64_t *nodes, size_t node_cap, uint64_t *meta, size_t meta_len);
+            int main(int argc, char **argv) {
+                if (argc < 2) return 2;
+                FILE *f = fopen(argv[1], "rb");
+                if (!f) return 3;
+                fseek(f, 0, SEEK_END);
+                long sz = ftell(f);
+                fseek(f, 0, SEEK_SET);
+                uint8_t *buf = (uint8_t *)malloc((size_t)sz + 1);
+                if (fread(buf, 1, (size_t)sz, f) != (size_t)sz) return 4;
+                fclose(f);
+                size_t tok_cap = (size_t)sz + 16;
+                uint64_t *toks = (uint64_t *)malloc(tok_cap * sizeof(uint64_t));
+                size_t tok_count = al_lex_tokenize(buf, (size_t)sz, toks, tok_cap);
+                size_t node_cap = tok_count + 16;
+                uint64_t *nodes = (uint64_t *)calloc(node_cap, sizeof(uint64_t));
+                uint64_t meta[8] = {0};
+                uint64_t err = al_parse_file(buf, (size_t)sz, toks, tok_count, nodes, node_cap, meta, 8);
+                printf("SUMMARY %llu %llu %llu %llu %llu %llu\\n",
+                    (unsigned long long)err,
+                    (unsigned long long)meta[0],
+                    (unsigned long long)meta[1],
+                    (unsigned long long)meta[2],
+                    (unsigned long long)meta[5],
+                    (unsigned long long)meta[7]);
+                for (size_t i = 0; i < (size_t)meta[5]; ++i) {
+                    uint8_t nkind = (uint8_t)(nodes[i] >> 56);
+                    uint8_t aux = (uint8_t)((nodes[i] >> 48) & 0xFF);
+                    uint32_t tidx = (uint32_t)((nodes[i] >> 24) & 0xFFFFFF);
+                    uint32_t payload = (uint32_t)(nodes[i] & 0xFFFFFF);
+                    if (nkind == 1 && tidx < tok_count) {
+                        uint32_t off = (uint32_t)(toks[tidx] & 0xFFFFFFFF);
+                        uint32_t len = (uint32_t)((toks[tidx] >> 32) & 0xFFFFF);
+                        printf("FN %u %.*s %u\\n", aux, (int)len, (const char *)(buf + off), payload);
+                    }
+                }
+                free(nodes); free(toks); free(buf);
+                return 0;
+            }
+            """
+            .write(to: driverC, atomically: true, encoding: .utf8)
+
+            try LinkerDriver.linkExecutable(inputs: [driverC.path, lexLL.path, parseLL.path], outputPath: binPath.path)
+
+            // 2. Differential parity across ALL 5 files — INCLUDING `al_lex.al` & `al_parse.al` parsing THEMSELVES!
+            let corpus = [
+                "examples/clamp.al",
+                "examples/ct_eq.al",
+                "examples/hello-project/src/lib.al",
+                "bootstrap/al_lex.al",
+                "bootstrap/al_parse.al"
+            ]
+
+            for rel in corpus {
+                let fileURL = repoRoot.appendingPathComponent(rel)
+                let content = try String(contentsOf: fileURL, encoding: .utf8)
+                let swiftMod = try Parser.parse(content)
+
+                let run = try runProcess(binPath.path, [fileURL.path])
+                #expect(run.status == 0, "selfhost_frontend failed on \(rel)")
+                let lines = run.stdout.split(separator: "\n").map(String.init)
+                let summary = try #require(lines.first).split(separator: " ")
+                #expect(summary.count == 7)
+                #expect(summary[1] == "0", "self-hosted parser reported error token \(summary[1]) on \(rel)")
+                #expect(Int(summary[2]) == swiftMod.policy.rawValue, "policy mismatch on \(rel)")
+                #expect((summary[3] == "1") == swiftMod.isSeam, "seam mismatch on \(rel)")
+                #expect(Int(summary[4]) == swiftMod.declarations.count, "decl count mismatch on \(rel)")
+
+                let expectedFns: [String] = swiftMod.declarations.compactMap { decl in
+                    guard case .function(let f) = decl else { return nil }
+                    return "FN \(f.isPublic ? 1 : 0) \(f.name) \(f.params.count)"
+                }
+                let actualFns = lines.filter { $0.hasPrefix("FN ") }
+                #expect(actualFns == expectedFns, "function signatures mismatch on \(rel)")
+            }
+
+            // 3. Negative parity: reject bare struct field without `let`/`var`!
+            let badFile = tmpDir.appendingPathComponent("bad.al")
+            try "mod app.bad\npub struct Point { x: i32 }\n".write(to: badFile, atomically: true, encoding: .utf8)
+            let badRun = try runProcess(binPath.path, [badFile.path])
+            #expect(badRun.status == 0)
+            let badSummary = try #require(badRun.stdout.split(separator: "\n").first).split(separator: " ")
+            #expect(badSummary[1] != "0", "self-hosted parser must reject bare struct field without let/var")
+        }
     #endif
 
     private func runProcess(_ executable: String, _ args: [String]) throws -> (status: Int32, stdout: String) {

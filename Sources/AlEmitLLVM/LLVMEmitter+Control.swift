@@ -57,15 +57,16 @@ extension LLVMEmitter {
                 emitIndexAssign(target: target, idx: idx, val: val, into: &ir)
 
             case .returnStmt(let expr):
+                let fnRet = ir.currentReturnType
                 if let expr {
-                    let val = emitExpr(expr, hint: retType, into: &ir)
+                    let val = emitExpr(expr, hint: fnRet, into: &ir)
                     let coerced = coerceValue(
                         val,
-                        from: inferExprType(expr, ir: ir, hint: retType),
-                        to: retType,
+                        from: inferExprType(expr, ir: ir, hint: fnRet),
+                        to: fnRet,
                         into: &ir
                     )
-                    ir.emitTerminator("ret \(llvmType(retType)) \(coerced)")
+                    ir.emitTerminator("ret \(llvmType(fnRet)) \(coerced)")
                 } else {
                     ir.emitTerminator("ret void")
                 }

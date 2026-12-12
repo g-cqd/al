@@ -24,13 +24,23 @@ Compiled, formally verified, SIMD & WebAssembly-native systems language for the 
 
 ```sh
 swift test
-swift run al verify examples/clamp.al
-swift run al build examples/scan_stop.al --target arm64
-swift run al build examples/scan_stop.al --target x86_64
-swift run al build examples/clamp.al --target llvm
-swift run al build examples/clamp.al --target macho -o /tmp/clamp.o
-swift run al build examples/clamp.al --target wasm -o /tmp/clamp.wasm
+al run examples/hello-project/src/lib.al
+al verify examples/clamp.al
+al build examples/scan_stop.al --target arm64
+al build examples/scan_stop.al --target x86_64
+al build examples/clamp.al --target llvm
+al build examples/clamp.al --target macho -o /tmp/clamp.o
+al build examples/clamp.al --target wasm -o /tmp/clamp.wasm
+al pkg build examples/hello-project --target macho
 ```
+
+## Self-Hosting Progress (`bootstrap/`)
+
+| Stage | File | Status |
+| --- | --- | --- |
+| **Step 1 · Stage-1 Lexer** | `bootstrap/al_lex.al` (13 KB) | **Self-hosted & verified:** compiled via `al-0` -> LLVM `-O3` -> native ARM64; lexes itself (2,711 tokens) bit-for-bit identically to Swift `AlLex` |
+| **Step 2 · Stage-2 Parser** | `bootstrap/al_parse.al` (35 KB) | **Self-hosted & verified:** flat zero-alloc SoA LL(1)+Pratt parser compiled natively via `al-0`; lexes & parses `al_lex.al` and `al_parse.al` itself with 100% parity against Swift `AlParse` |
+| **Step 3 · Checker + Codegen** | *(next)* | Port `AlCheck` + `AlEmitArm64`/`AlEmitLLVM`/`AlEmitWasm` to reach `al2 == al3` fixed-point self-hosting |
 
 ## Quality Gates (AemiFamily Standard)
 
