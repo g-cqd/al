@@ -4,12 +4,12 @@
 #include <stdlib.h>
 #include <time.h>
 
-// Compiled directly from Benchmarks/taquin/{taquin_board,taquin_solver}.al (comptime Taquin<3>/Taquin<4>!)
+// Compiled directly from Benchmarks/taquin/{taquin_board,taquin_solver}.al (pure generic Taquin<Width3>/Taquin<Width4>!)
 extern uint64_t SplitMix64__step(uint64_t state);
 extern uint64_t SplitMix64__mix(uint64_t state);
-extern uint64_t Taquin__4__goal(void);
-extern uint64_t Taquin__4__slide_blank(uint64_t board, size_t blank, size_t next);
-extern size_t Taquin__4__step_blank(size_t blank, uint8_t dir);
+extern uint64_t Taquin__Width4__goal(void);
+extern uint64_t Taquin__Width4__slide_blank(uint64_t board, size_t blank, size_t next);
+extern size_t Taquin__Width4__step_blank(size_t blank, uint8_t dir);
 extern bool taquin3_verify(uint64_t start, const uint8_t *moves, size_t moves_len, size_t move_len);
 extern bool taquin4_verify(uint64_t start, const uint8_t *moves, size_t moves_len, size_t move_len);
 extern uint64_t generate_3x3(uint64_t seed, uint64_t *out, size_t out_len);
@@ -29,7 +29,7 @@ static int cmp_double(const void *a, const void *b) {
 }
 
 static uint64_t scramble_4x4(uint64_t seed, int steps) {
-    uint64_t board = Taquin__4__goal();
+    uint64_t board = Taquin__Width4__goal();
     size_t blank = 15;
     uint8_t last_dir = 4;
     uint64_t st = seed;
@@ -39,7 +39,7 @@ static uint64_t scramble_4x4(uint64_t seed, int steps) {
         int count = 0;
         for (uint8_t d = 0; d < 4; ++d) {
             if (last_dir < 4 && d == (last_dir ^ 1)) continue;
-            size_t nxt = Taquin__4__step_blank(blank, d);
+            size_t nxt = Taquin__Width4__step_blank(blank, d);
             if (nxt < 16) {
                 nexts[count] = nxt;
                 dirs[count] = d;
@@ -48,7 +48,7 @@ static uint64_t scramble_4x4(uint64_t seed, int steps) {
         }
         st = SplitMix64__step(st);
         int pick = (int)(SplitMix64__mix(st) % (uint64_t)count);
-        board = Taquin__4__slide_blank(board, blank, nexts[pick]);
+        board = Taquin__Width4__slide_blank(board, blank, nexts[pick]);
         blank = nexts[pick];
         last_dir = dirs[pick];
     }

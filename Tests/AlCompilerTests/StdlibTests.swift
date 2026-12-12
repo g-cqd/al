@@ -714,5 +714,46 @@ struct StdlibTests {
 
         let outcomes = try AlTestRunner.runTests(checked)
         #expect(outcomes.count == 1 && outcomes[0].passed)
+
+        // Pure protocol generics (`struct ProtoGrid<W: GridDim>`) WITHOUT any `#` annotation
+        // ALSO automatically infer `Dim3.width() == 3` & `Dim4.width() == 4`, fold constants & prove in FormalSAT!
+        let pureGenericSrc = """
+            mod test.pure_generic_grid
+
+            pub protocol GridDim {
+                fun width() -> usize
+            }
+            pub struct Dim3: GridDim { pub fun width() -> usize { 3 } }
+            pub struct Dim4: GridDim { pub fun width() -> usize { 4 } }
+
+            pub struct ProtoGrid<W: GridDim> {
+                pub fun cells() -> usize
+                spec { ensures result == W.width() * W.width() } {
+                    W.width() * W.width()
+                }
+                pub fun is_odd_grid() -> bool {
+                    if (W.width() & 1) == 1 { true } else { false }
+                }
+            }
+
+            test "pure generic ProtoGrid<Dim3> and ProtoGrid<Dim4> fold automatically with zero # syntax" {
+                ProtoGrid<Dim3>.cells() == 9
+                    && ProtoGrid<Dim4>.cells() == 16
+                    && ProtoGrid<Dim3>.is_odd_grid()
+                    && !ProtoGrid<Dim4>.is_odd_grid()
+            }
+            """
+        let pgChecked = Checker.check(try Parser.parse(pureGenericSrc))
+        #expect(pgChecked.isValid, "unexpected errors: \(pgChecked.diagnostics)")
+        let pgReport = Verifier.verify(pgChecked)
+        #expect(pgReport.allProven, "FormalSAT failed on pure generic specializations: \(pgReport.receipts)")
+        let pgIR = LLVMEmitter.emit(pgChecked)
+        #expect(pgIR.contains("@ProtoGrid__Dim3__cells("))
+        #expect(pgIR.contains("ret i64 9"))
+        #expect(pgIR.contains("ret i64 16"))
+        #expect(pgIR.contains("ret i1 true"))
+        #expect(pgIR.contains("ret i1 false"))
+        let pgOutcomes = try AlTestRunner.runTests(pgChecked)
+        #expect(pgOutcomes.count == 1 && pgOutcomes[0].passed)
     }
 }

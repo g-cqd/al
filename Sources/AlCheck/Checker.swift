@@ -204,7 +204,7 @@ public enum Checker {
             switch decl {
                 case .function(let fn): out.append((fn.name, nil, fn))
                 case .structDecl(let s):
-                    guard !s.genericParams.contains(where: \.isComptime) else { continue }
+                    guard !requiresSpecialization(s) else { continue }
                     for m in s.methods { out.append(("\(s.name).\(m.name)", s.name, m)) }
                 case .enumDecl(let e):
                     for m in e.methods { out.append(("\(e.name).\(m.name)", e.name, m)) }

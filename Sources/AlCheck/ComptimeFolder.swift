@@ -1,78 +1,133 @@
 internal import AlParse
 
-/// Compile-time constant folder and dead-branch eliminator invoked during generic & comptime
-/// monomorphization (`Taquin<#W: usize>` -> `Taquin__3` / `Taquin__4`).
+/// Compile-time constant folder, pure-method constant propagator, and dead-branch eliminator
+/// invoked during generic monomorphization (`Taquin<W: BoardWidth>` -> `Taquin__Width3` / `Taquin__Width4`,
+/// `Taquin<W: usize>` -> `Taquin__3` / `Taquin__4`).
 ///
-/// Infers compile-time invariants (`#W == 3`, `(#W & 1) == 1`, `#W * #W`), folds constant
-/// integer/boolean expressions, collapses dead `if` branches, and prunes unreachable tail code
-/// after unconditional `return` statements before `AlVerify` and LLVM codegen ever run.
+/// Automatically infers pure zero-argument constant methods (e.g., `Width3.width() -> 3`,
+/// `Width4.goal() -> 0x0FEDCBA987654321`) without requiring `#` or `const` annotations, folds
+/// constant integer/boolean expressions, collapses dead `if` branches, and prunes unreachable
+/// tail code before `AlVerify` and LLVM codegen run.
 enum ComptimeFolder {
-    static func foldBlock(_ block: BlockExpr) -> BlockExpr {
+    /// Infers all zero-parameter pure constant type methods in `module` (with fixed-point folding).
+    static func inferConstMethods(in module: ModuleFile) -> [String: Expr] {
+        var table: [String: Expr] = [:]
+        var candidates: [(key: String, body: BlockExpr)] = []
+
+        func collect(_ methods: [FunctionDecl], owner: String) {
+            for m in methods where m.params.isEmpty && !m.isNative && m.body.statements.isEmpty {
+                if m.body.trailingExpr != nil {
+                    candidates.append(("\(owner).\(m.name)", m.body))
+                }
+            }
+        }
+
+        for decl in module.declarations {
+            switch decl {
+                case .structDecl(let s) where s.genericParams.isEmpty:
+                    collect(s.methods, owner: s.name)
+                case .enumDecl(let e) where e.genericParams.isEmpty:
+                    collect(e.methods, owner: e.name)
+                case .extendDecl(let ext):
+                    collect(ext.methods, owner: ext.targetTypeName)
+                default:
+                    break
+            }
+        }
+
+        var changed = true
+        while changed {
+            changed = false
+            for item in candidates where table[item.key] == nil {
+                guard let trailing = item.body.trailingExpr else { continue }
+                let folded = foldExpr(trailing, constMethods: table)
+                switch folded {
+                    case .intLit, .boolLit:
+                        table[item.key] = folded
+                        changed = true
+                    default:
+                        break
+                }
+            }
+        }
+        return table
+    }
+
+    static func foldBlock(_ block: BlockExpr, constMethods: [String: Expr] = [:]) -> BlockExpr {
         var out: [Stmt] = []
         for stmt in block.statements {
-            let folded = foldStmt(stmt)
+            let folded = foldStmt(stmt, constMethods: constMethods)
             out.append(contentsOf: folded)
             if let last = out.last, case .returnStmt = last {
                 return BlockExpr(statements: out, trailingExpr: nil)
             }
         }
-        return BlockExpr(statements: out, trailingExpr: block.trailingExpr.map(foldExpr))
+        return BlockExpr(
+            statements: out,
+            trailingExpr: block.trailingExpr.map { foldExpr($0, constMethods: constMethods) }
+        )
     }
 
-    static func foldStmt(_ stmt: Stmt) -> [Stmt] {
+    static func foldStmt(_ stmt: Stmt, constMethods: [String: Expr] = [:]) -> [Stmt] {
         switch stmt {
             case .letBind(let n, let t, let v):
-                return [.letBind(name: n, type: t, value: foldExpr(v))]
+                return [.letBind(name: n, type: t, value: foldExpr(v, constMethods: constMethods))]
             case .asyncLetBind(let n, let t, let v):
-                return [.asyncLetBind(name: n, type: t, value: foldExpr(v))]
+                return [.asyncLetBind(name: n, type: t, value: foldExpr(v, constMethods: constMethods))]
             case .varBind(let n, let t, let v):
-                return [.varBind(name: n, type: t, value: foldExpr(v))]
+                return [.varBind(name: n, type: t, value: foldExpr(v, constMethods: constMethods))]
             case .assign(let n, let op, let v):
-                return [.assign(target: n, op: op, value: foldExpr(v))]
+                return [.assign(target: n, op: op, value: foldExpr(v, constMethods: constMethods))]
             case .memberAssign(let n, let f, let op, let v):
-                return [.memberAssign(target: n, field: f, op: op, value: foldExpr(v))]
+                return [.memberAssign(target: n, field: f, op: op, value: foldExpr(v, constMethods: constMethods))]
             case .indexAssign(let n, let idx, let v):
-                return [.indexAssign(target: n, index: foldExpr(idx), value: foldExpr(v))]
+                return [
+                    .indexAssign(
+                        target: n,
+                        index: foldExpr(idx, constMethods: constMethods),
+                        value: foldExpr(v, constMethods: constMethods)
+                    )
+                ]
             case .returnStmt(let v):
-                return [.returnStmt(v.map(foldExpr))]
+                return [.returnStmt(v.map { foldExpr($0, constMethods: constMethods) })]
             case .forRange(let fr):
                 return [
                     .forRange(
                         ForRangeStmt(
                             binding: fr.binding,
-                            start: foldExpr(fr.start),
-                            end: foldExpr(fr.end),
+                            start: foldExpr(fr.start, constMethods: constMethods),
+                            end: foldExpr(fr.end, constMethods: constMethods),
                             inclusive: fr.inclusive,
-                            invariant: fr.invariant.map(foldExpr),
-                            limit: fr.limit.map(foldExpr),
-                            body: foldBlock(fr.body)
+                            invariant: fr.invariant.map { foldExpr($0, constMethods: constMethods) },
+                            limit: fr.limit.map { foldExpr($0, constMethods: constMethods) },
+                            body: foldBlock(fr.body, constMethods: constMethods)
                         )
                     )
                 ]
             case .forCond(let fc):
-                let cond = foldExpr(fc.cond)
+                let cond = foldExpr(fc.cond, constMethods: constMethods)
                 if case .boolLit(false) = cond { return [] }
                 return [
                     .forCond(
                         ForCondStmt(
                             cond: cond,
-                            invariant: fc.invariant.map(foldExpr),
-                            limit: fc.limit.map(foldExpr),
-                            body: foldBlock(fc.body)
+                            invariant: fc.invariant.map { foldExpr($0, constMethods: constMethods) },
+                            limit: fc.limit.map { foldExpr($0, constMethods: constMethods) },
+                            body: foldBlock(fc.body, constMethods: constMethods)
                         )
                     )
                 ]
             case .deferStmt(let onErr, let b):
-                return [.deferStmt(onError: onErr, body: foldBlock(b))]
+                return [.deferStmt(onError: onErr, body: foldBlock(b, constMethods: constMethods))]
             case .expr(let expr):
-                return foldExprStmt(expr)
+                return foldExprStmt(expr, constMethods: constMethods)
             case .breakStmt, .continueStmt:
                 return [stmt]
         }
     }
 
-    private static func foldExprStmt(_ expr: Expr) -> [Stmt] {
-        let folded = foldExpr(expr)
+    private static func foldExprStmt(_ expr: Expr, constMethods: [String: Expr]) -> [Stmt] {
+        let folded = foldExpr(expr, constMethods: constMethods)
         if case .block(let blk) = folded {
             var res = blk.statements
             if let trailing = blk.trailingExpr { res.append(.expr(trailing)) }
@@ -81,61 +136,91 @@ enum ComptimeFolder {
         return [.expr(folded)]
     }
 
-    static func foldExpr(_ expr: Expr) -> Expr {
+    static func foldExpr(_ expr: Expr, constMethods: [String: Expr] = [:]) -> Expr {
         switch expr {
             case .binary(let op, let lhs, let rhs):
-                return foldBinary(op: op, lhs: foldExpr(lhs), rhs: foldExpr(rhs))
+                return foldBinary(
+                    op: op,
+                    lhs: foldExpr(lhs, constMethods: constMethods),
+                    rhs: foldExpr(rhs, constMethods: constMethods)
+                )
             case .unary(let op, let inner):
-                return foldUnary(op: op, inner: foldExpr(inner))
+                return foldUnary(op: op, inner: foldExpr(inner, constMethods: constMethods))
             case .ifExpr(let cond, let thenB, let elseB):
-                return foldIf(cond: foldExpr(cond), thenB: thenB, elseB: elseB)
+                return foldIf(
+                    cond: foldExpr(cond, constMethods: constMethods),
+                    thenB: thenB,
+                    elseB: elseB,
+                    constMethods: constMethods
+                )
             case .block(let b):
-                let fb = foldBlock(b)
+                let fb = foldBlock(b, constMethods: constMethods)
                 if fb.statements.isEmpty, let t = fb.trailingExpr { return t }
                 return .block(fb)
             case .call(let callee, let gArgs, let args):
-                let newArgs = args.map { CallArg(label: $0.label, mode: $0.mode, value: foldExpr($0.value)) }
-                return .call(callee: foldExpr(callee), genericArgs: gArgs, args: newArgs)
+                let foldedCallee = foldExpr(callee, constMethods: constMethods)
+                if gArgs.isEmpty && args.isEmpty,
+                    case .member(.ident(let typeName), let methodName) = foldedCallee,
+                    let constVal = constMethods["\(typeName).\(methodName)"]
+                {
+                    return constVal
+                }
+                let newArgs = args.map {
+                    CallArg(label: $0.label, mode: $0.mode, value: foldExpr($0.value, constMethods: constMethods))
+                }
+                return .call(callee: foldedCallee, genericArgs: gArgs, args: newArgs)
             case .member(let b, let m):
-                return .member(base: foldExpr(b), name: m)
+                return .member(base: foldExpr(b, constMethods: constMethods), name: m)
             case .index(let b, let i):
-                return .index(base: foldExpr(b), index: foldExpr(i))
+                return .index(
+                    base: foldExpr(b, constMethods: constMethods),
+                    index: foldExpr(i, constMethods: constMethods)
+                )
             case .cast(let inner, let ty):
-                return .cast(foldExpr(inner), ty)
-            case .moveExpr(let i): return .moveExpr(foldExpr(i))
-            case .mutExpr(let i): return .mutExpr(foldExpr(i))
-            case .awaitExpr(let i): return .awaitExpr(foldExpr(i))
-            case .tryPropagate(let i): return .tryPropagate(foldExpr(i))
+                return .cast(foldExpr(inner, constMethods: constMethods), ty)
+            case .moveExpr(let i): return .moveExpr(foldExpr(i, constMethods: constMethods))
+            case .mutExpr(let i): return .mutExpr(foldExpr(i, constMethods: constMethods))
+            case .awaitExpr(let i): return .awaitExpr(foldExpr(i, constMethods: constMethods))
+            case .tryPropagate(let i): return .tryPropagate(foldExpr(i, constMethods: constMethods))
             case .switchExpr(let s, let arms):
                 let newArms = arms.map {
                     SwitchArm(
                         patterns: $0.patterns,
-                        guardExpr: $0.guardExpr.map(foldExpr),
+                        guardExpr: $0.guardExpr.map { foldExpr($0, constMethods: constMethods) },
                         isDefault: $0.isDefault,
-                        body: foldBlock($0.body)
+                        body: foldBlock($0.body, constMethods: constMethods)
                     )
                 }
-                return .switchExpr(subject: foldExpr(s), arms: newArms)
+                return .switchExpr(subject: foldExpr(s, constMethods: constMethods), arms: newArms)
             case .closure(let ps, let b):
-                return .closure(params: ps, body: foldBlock(b))
+                return .closure(params: ps, body: foldBlock(b, constMethods: constMethods))
             default:
                 return expr
         }
     }
 
-    private static func foldIf(cond: Expr, thenB: BlockExpr, elseB: BlockExpr?) -> Expr {
+    private static func foldIf(
+        cond: Expr,
+        thenB: BlockExpr,
+        elseB: BlockExpr?,
+        constMethods: [String: Expr]
+    ) -> Expr {
         if case .boolLit(true) = cond {
-            let fb = foldBlock(thenB)
+            let fb = foldBlock(thenB, constMethods: constMethods)
             if fb.statements.isEmpty, let t = fb.trailingExpr { return t }
             return .block(fb)
         }
         if case .boolLit(false) = cond {
             guard let elseB else { return .block(BlockExpr(statements: [], trailingExpr: nil)) }
-            let fb = foldBlock(elseB)
+            let fb = foldBlock(elseB, constMethods: constMethods)
             if fb.statements.isEmpty, let t = fb.trailingExpr { return t }
             return .block(fb)
         }
-        return .ifExpr(cond: cond, thenBranch: foldBlock(thenB), elseBranch: elseB.map(foldBlock))
+        return .ifExpr(
+            cond: cond,
+            thenBranch: foldBlock(thenB, constMethods: constMethods),
+            elseBranch: elseB.map { foldBlock($0, constMethods: constMethods) }
+        )
     }
 
     private static func foldUnary(op: UnaryOp, inner: Expr) -> Expr {
@@ -189,6 +274,80 @@ enum ComptimeFolder {
             case .gt: return .boolLit(a > b)
             case .ge: return .boolLit(a >= b)
             default: return nil
+        }
+    }
+}
+
+extension ComptimeFolder {
+    static func requiresSpecialization(_ s: StructDecl) -> Bool {
+        guard !s.genericParams.isEmpty else { return false }
+        let scalarBounds: Set<String> = ["usize", "u8", "u16", "u32", "u64", "i32", "i64", "bool"]
+        for gp in s.genericParams {
+            if gp.isComptime { return true }
+            if case .named(let b, _) = gp.constraint, scalarBounds.contains(b) { return true }
+        }
+        let gpNames = Set(s.genericParams.map(\.name))
+        return s.methods.contains { blockMentionsTypeParam($0.body, names: gpNames) }
+    }
+
+    private static func blockMentionsTypeParam(_ block: BlockExpr, names: Set<String>) -> Bool {
+        for stmt in block.statements {
+            switch stmt {
+                case .letBind(_, _, let v), .asyncLetBind(_, _, let v), .varBind(_, _, let v),
+                    .assign(_, _, let v), .memberAssign(_, _, _, let v), .expr(let v):
+                    if exprMentionsTypeParam(v, names: names) { return true }
+                case .indexAssign(_, let i, let v):
+                    if exprMentionsTypeParam(i, names: names) || exprMentionsTypeParam(v, names: names) { return true }
+                case .returnStmt(let v):
+                    if let v, exprMentionsTypeParam(v, names: names) { return true }
+                case .forRange(let fr):
+                    if exprMentionsTypeParam(fr.start, names: names) || exprMentionsTypeParam(fr.end, names: names)
+                        || blockMentionsTypeParam(fr.body, names: names)
+                    {
+                        return true
+                    }
+                case .forCond(let fc):
+                    if exprMentionsTypeParam(fc.cond, names: names) || blockMentionsTypeParam(fc.body, names: names) {
+                        return true
+                    }
+                case .deferStmt(_, let b):
+                    if blockMentionsTypeParam(b, names: names) { return true }
+                case .breakStmt, .continueStmt:
+                    break
+            }
+        }
+        if let t = block.trailingExpr, exprMentionsTypeParam(t, names: names) { return true }
+        return false
+    }
+
+    private static func exprMentionsTypeParam(_ expr: Expr, names: Set<String>) -> Bool {
+        switch expr {
+            case .member(.ident(let n), _):
+                return names.contains(n)
+            case .genericType(_, let gArgs):
+                return gArgs.contains {
+                    if case .named(let n, _) = $0 { return names.contains(n) }
+                    return false
+                }
+            case .call(let c, _, let args):
+                return exprMentionsTypeParam(c, names: names)
+                    || args.contains { exprMentionsTypeParam($0.value, names: names) }
+            case .member(let b, _):
+                return exprMentionsTypeParam(b, names: names)
+            case .index(let b, let i):
+                return exprMentionsTypeParam(b, names: names) || exprMentionsTypeParam(i, names: names)
+            case .binary(_, let l, let r):
+                return exprMentionsTypeParam(l, names: names) || exprMentionsTypeParam(r, names: names)
+            case .unary(_, let i), .cast(let i, _), .moveExpr(let i), .mutExpr(let i), .awaitExpr(let i),
+                .tryPropagate(let i):
+                return exprMentionsTypeParam(i, names: names)
+            case .ifExpr(let c, let t, let e):
+                return exprMentionsTypeParam(c, names: names) || blockMentionsTypeParam(t, names: names)
+                    || (e.map { blockMentionsTypeParam($0, names: names) } ?? false)
+            case .block(let b), .closure(_, let b):
+                return blockMentionsTypeParam(b, names: names)
+            default:
+                return false
         }
     }
 }

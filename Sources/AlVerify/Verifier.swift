@@ -112,7 +112,7 @@ public enum Verifier {
             switch decl {
                 case .function(let fn): append(fn.name, enclosing: nil, fn: fn)
                 case .structDecl(let s):
-                    guard !s.genericParams.contains(where: \.isComptime) else { continue }
+                    guard !Checker.requiresSpecialization(s) else { continue }
                     for m in s.methods { append("\(s.name).\(m.name)", enclosing: s.name, fn: m) }
                 case .enumDecl(let e):
                     for m in e.methods { append("\(e.name).\(m.name)", enclosing: e.name, fn: m) }

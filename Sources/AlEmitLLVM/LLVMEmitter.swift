@@ -122,7 +122,7 @@ public enum LLVMEmitter {
                     : emitFunction(fn, symbolName: fn.name, enclosingType: nil, sig: sig, ctx: &ctx) + "\n"
             case .structDecl(let s):
                 guard s.genericParams.isEmpty else {
-                    guard !s.genericParams.contains(where: \.isComptime) else { return "" }
+                    guard !Checker.requiresSpecialization(s) else { return "" }
                     let typeOnly = s.methods.filter { m in
                         !m.params.contains { $0.name == "self" }
                             && isNonGenericSignature(m, genericParams: s.genericParams)
@@ -277,7 +277,7 @@ public enum LLVMEmitter {
 
         let retTy = llvmType(sig.returnType, layouts: layouts, enumLayouts: enums)
         let retAttrs = returnAttributes(for: fn, returnType: sig.returnType)
-        let linkage = fn.isPublic ? "" : "internal "
+        let linkage = fn.visibility == .private ? "internal " : ""
         let llvmSym = symbolName ?? fn.name
         let fnAttrs = functionAttributes(for: fn, sig: sig, hasNativeExterns: !ctx.nativeFns.isEmpty)
         var out =
