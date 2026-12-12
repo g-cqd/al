@@ -2,7 +2,7 @@
   "name": "al-lang",
   "displayName": "al Programming Language",
   "description": "Syntax highlighting, snippets, verification diagnostics, and build/run tasks for the al programming language.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "aemi",
   "license": "MIT",
   "engines": {

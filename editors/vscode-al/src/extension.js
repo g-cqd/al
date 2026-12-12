@@ -4,6 +4,9 @@ const vscode = require("vscode");
 const { execFile } = require("child_process");
 const path = require("path");
 const fs = require("fs");
+const { AlLspClient } = require("./lspClient");
+
+let lspClient = null;
 
 /**
  * Resolves the `al` compiler invocation from configuration or local Swift build.
@@ -155,10 +158,68 @@ function activate(context) {
       statusBar.text = ok ? "$(pass) al proven" : "$(error) al failed";
     });
 
+  const { bin, prefixArgs } = resolveAlCommand();
+  lspClient = new AlLspClient(bin, prefixArgs, diagnostics, output, statusBar);
+  lspClient.start();
+
+  const alSelector = { language: "al", scheme: "file" };
+  const hoverProvider = vscode.languages.registerHoverProvider(alSelector, {
+    async provideHover(doc, pos) {
+      if (!lspClient) return null;
+      const res = await lspClient.request("textDocument/hover", {
+        textDocument: { uri: doc.uri.toString() },
+        position: { line: pos.line, character: pos.character }
+      });
+      if (!res || !res.contents || !res.contents.value) return null;
+      return new vscode.Hover(new vscode.MarkdownString(res.contents.value));
+    }
+  });
+
+  const defProvider = vscode.languages.registerDefinitionProvider(alSelector, {
+    async provideDefinition(doc, pos) {
+      if (!lspClient) return null;
+      const res = await lspClient.request("textDocument/definition", {
+        textDocument: { uri: doc.uri.toString() },
+        position: { line: pos.line, character: pos.character }
+      });
+      if (!res || !res.uri || !res.range) return null;
+      return new vscode.Location(
+        vscode.Uri.parse(res.uri),
+        new vscode.Range(res.range.start.line, res.range.start.character, res.range.end.line, res.range.end.character)
+      );
+    }
+  });
+
+  const symProvider = vscode.languages.registerDocumentSymbolProvider(alSelector, {
+    async provideDocumentSymbols(doc) {
+      if (!lspClient) return [];
+      const res = await lspClient.request("textDocument/documentSymbol", {
+        textDocument: { uri: doc.uri.toString() }
+      });
+      if (!Array.isArray(res)) return [];
+      return res.map((s) => {
+        const r = new vscode.Range(s.range.start.line, s.range.start.character, s.range.end.line, s.range.end.character);
+        return new vscode.DocumentSymbol(s.name, s.detail || "", vscode.SymbolKind.Function, r, r);
+      });
+    }
+  });
+
   context.subscriptions.push(
     output,
     diagnostics,
     statusBar,
+    hoverProvider,
+    defProvider,
+    symProvider,
+    vscode.workspace.onDidOpenTextDocument((doc) => {
+      if (doc.languageId === "al" && lspClient) lspClient.didOpen(doc);
+    }),
+    vscode.workspace.onDidChangeTextDocument((ev) => {
+      if (ev.document.languageId === "al" && lspClient) lspClient.didChange(ev.document);
+    }),
+    vscode.workspace.onDidCloseTextDocument((doc) => {
+      if (doc.languageId === "al" && lspClient) lspClient.didClose(doc);
+    }),
     vscode.window.onDidChangeActiveTextEditor(updateStatusVisibility),
     vscode.tasks.registerTaskProvider("al", new AlTaskProvider()),
     registerFileCmd("al.runFile", (f) => ["run", f]),
@@ -179,15 +240,16 @@ function activate(context) {
     }),
     vscode.workspace.onDidSaveTextDocument(async (doc) => {
       if (doc.languageId !== "al") return;
-      const verifyOnSave = vscode.workspace.getConfiguration("al").get("verifyOnSave", true);
-      if (!verifyOnSave) return;
-      statusBar.text = "$(sync~spin) al verifying...";
-      const ok = await runAl(["verify", doc.uri.fsPath], path.dirname(doc.uri.fsPath), output, diagnostics, doc.uri, false);
-      statusBar.text = ok ? "$(pass) al proven" : "$(error) al failed";
+      if (lspClient) lspClient.didSave(doc);
     })
   );
 }
 
-function deactivate() {}
+function deactivate() {
+  if (lspClient) {
+    lspClient.stop();
+    lspClient = null;
+  }
+}
 
 module.exports = { activate, deactivate };

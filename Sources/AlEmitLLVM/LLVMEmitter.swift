@@ -228,6 +228,9 @@ public enum LLVMEmitter {
     }
 
     private static func emitExternalDeclaration(name: String, sig: FunctionSignature, isNative: Bool) -> String {
+        if isNative, name == "open" {
+            return "declare i32 @open(ptr, i32, ...)\n"
+        }
         var params: [String] = []
         for ty in sig.params {
             if case .span = ty.unwrappedSecret {

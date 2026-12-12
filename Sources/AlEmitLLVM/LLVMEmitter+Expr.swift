@@ -155,12 +155,13 @@ extension LLVMEmitter {
             }
         }
         let retStr = llvmType(sig.returnType, layouts: ir.structLayouts)
+        let callSig = (isNative && key == "open") ? "i32 (ptr, i32, ...)" : retStr
         if sig.returnType == .void {
             ir.emit("call void @\(llvmSym)(\(argPieces.joined(separator: ", ")))")
             return "0"
         }
         let dst = ir.fresh("call")
-        ir.emit("\(dst) = call \(retStr) @\(llvmSym)(\(argPieces.joined(separator: ", ")))")
+        ir.emit("\(dst) = call \(callSig) @\(llvmSym)(\(argPieces.joined(separator: ", ")))")
         return dst
     }
 

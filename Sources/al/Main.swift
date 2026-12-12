@@ -5,6 +5,7 @@ internal import AlEmitLLVM
 internal import AlEmitObject
 internal import AlEmitWasm
 internal import AlEmitX86_64
+internal import AlLSP
 internal import AlLex
 internal import AlLink
 internal import AlLint
@@ -32,6 +33,10 @@ struct AlCLI {
         }
 
         let cmd = args[0]
+        if cmd == "lsp" {
+            LspServer().runStdioLoop()
+            return
+        }
         if cmd == "pkg" {
             runPackageCommand(Array(args.dropFirst()))
             return
