@@ -185,7 +185,7 @@ public enum LLVMEmitter {
                 params.append(llvmType(ty))
             }
         }
-        return "declare \(llvmType(sig.returnType)) @\(name)(\(params.joined(separator: ", ")))\n"
+        return "declare \(llvmType(sig.returnType)) @\(mangleSymbol(name))(\(params.joined(separator: ", ")))\n"
     }
 
     private static func emitFunction(
