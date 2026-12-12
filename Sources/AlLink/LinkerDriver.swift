@@ -32,13 +32,28 @@ public enum LinkerDriver {
         }
     }
 
+    /// Resolves the best available `clang` driver (preferring Homebrew LLVM 23 when installed
+    /// so `al`'s Lane-2 LLVM backend matches `rustc`'s LLVM 23 optimizer, falling back to `/usr/bin/clang`).
+    public static func resolveClangPath() -> String {
+        let candidates = [
+            "/opt/homebrew/opt/llvm@23/bin/clang",
+            "/opt/homebrew/opt/llvm/bin/clang",
+            "/usr/bin/clang"
+        ]
+        for path in candidates where FileManager.default.isExecutableFile(atPath: path) {
+            return path
+        }
+        return "/usr/bin/clang"
+    }
+
     /// Links one or more `.o` / `.a` / `.ll` inputs into a standalone native executable via `clang`/`ld`.
     public static func linkExecutable(
         inputs: [String],
         outputPath: String,
         optimization: String = "-O3"
     ) throws(LinkError) {
-        let (status, output) = runTool("/usr/bin/clang", [optimization] + inputs + ["-o", outputPath])
+        let clang = resolveClangPath()
+        let (status, output) = runTool(clang, [optimization] + inputs + ["-o", outputPath])
         guard status == 0 else {
             throw LinkError("linker failed (exit \(status)): \(output)")
         }

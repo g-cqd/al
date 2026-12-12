@@ -81,16 +81,12 @@ extension LLVMEmitter {
                         to: fnRet,
                         into: &ir
                     )
-                    if let actorName = ir.activeActorLock {
-                        ir.emit("call void @os_unfair_lock_unlock(ptr @__al_actor_lock_\(actorName))")
-                    }
+                    emitFunctionEpilogueGuards(into: &ir)
                     ir.emitTerminator(
                         "ret \(llvmType(fnRet, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)) \(coerced)"
                     )
                 } else {
-                    if let actorName = ir.activeActorLock {
-                        ir.emit("call void @os_unfair_lock_unlock(ptr @__al_actor_lock_\(actorName))")
-                    }
+                    emitFunctionEpilogueGuards(into: &ir)
                     ir.emitTerminator("ret void")
                 }
 
@@ -137,6 +133,25 @@ extension LLVMEmitter {
             return true
         }
         if base == "HeapBuf" {
+            if fn == "mmap" || fn == "mmap_u64" {
+                ir.runtime.needsMmap = true
+                let elem: AlType = fn == "mmap_u64" ? .u64 : .u8
+                let elemBytes = fn == "mmap_u64" ? 8 : 1
+                let rawCount = emitExpr(first, hint: .usize, into: &ir)
+                let count64 = coerceValue(
+                    rawCount,
+                    from: inferExprType(first, ir: ir, hint: .usize),
+                    to: .usize,
+                    into: &ir
+                )
+                let bytes = ir.fresh("mmap_bytes")
+                let ptr = ir.fresh("\(name)_mmap")
+                ir.emit("\(bytes) = mul i64 \(count64), \(elemBytes)")
+                // Darwin: PROT_READ|PROT_WRITE (3), MAP_PRIVATE|MAP_ANON (0x1002 = 4098), fd = -1, off = 0
+                ir.emit("\(ptr) = call ptr @mmap(ptr null, i64 \(bytes), i32 3, i32 4098, i32 -1, i64 0)")
+                ir.locals[name] = LocalSlot(irName: ptr, type: .span(elem), isPointer: false, lenName: count64)
+                return true
+            }
             let spec: (elem: AlType, bytes: Int)? =
                 switch fn {
                     case "alloc": (.u8, 1)
@@ -168,11 +183,12 @@ extension LLVMEmitter {
         let cur = ir.fresh("cur")
         ir.emit("\(cur) = load \(tyStr), ptr \(slot.irName)")
         let next = ir.fresh("upd")
+        let nwFlag = slot.type.isSignedInt ? "nsw" : "nuw"
         let inst: String
         switch op {
-            case .add: inst = "add"
-            case .sub: inst = "sub"
-            case .mul: inst = "mul"
+            case .add: inst = "add \(nwFlag)"
+            case .sub: inst = "sub \(nwFlag)"
+            case .mul: inst = "mul \(nwFlag)"
             case .bitOr: inst = "or"
             case .bitAnd: inst = "and"
             case .bitXor: inst = "xor"
@@ -225,7 +241,7 @@ extension LLVMEmitter {
         let cur2 = ir.fresh("i")
         let inc = ir.fresh("inc")
         ir.emit("\(cur2) = load i64, ptr \(iSlot)")
-        ir.emit("\(inc) = add i64 \(cur2), 1")
+        ir.emit("\(inc) = add \(loop.inclusive ? "" : "nuw ")i64 \(cur2), 1")
         ir.emit("store i64 \(inc), ptr \(iSlot)")
         ir.emitTerminator("br label %\(headLbl)")
 

@@ -7,6 +7,11 @@ internal import AlParse
 ///   - `Mutex<T>` (`with_lock { val in ... }` -> direct Darwin `os_unfair_lock_lock` / `os_unfair_lock_unlock`
 ///     with zero-cost inline closure body!)
 extension LLVMEmitter {
+    static func inferTrailingType(_ block: BlockExpr, ir: IRBuilder, fallback: AlType) -> AlType {
+        guard let trailing = block.trailingExpr else { return fallback }
+        return inferExprType(trailing, ir: ir, hint: fallback)
+    }
+
     static func functionAttributes(
         for fn: FunctionDecl,
         sig: FunctionSignature,
@@ -37,10 +42,23 @@ extension LLVMEmitter {
                 attrs.append("memory(argmem: read)")
             }
         }
-        if fn.body.statements.count <= 12 {
+        let isLeaf = !blockHasLoop(fn.body)
+        if isLeaf && fn.body.statements.count <= 4 {
             attrs.append("inlinehint")
         }
         return attrs.joined(separator: " ")
+    }
+
+    private static func blockHasLoop(_ block: BlockExpr) -> Bool {
+        for stmt in block.statements {
+            switch stmt {
+                case .forRange, .forCond: return true
+                case .expr(.ifExpr(_, let t, let e)):
+                    if blockHasLoop(t) || (e.map(blockHasLoop) ?? false) { return true }
+                default: break
+            }
+        }
+        return false
     }
 
     /// Translates FormalSAT-proven `spec { ensures result <= K }` into LLVM `noundef range(iN 0, K+1)`!

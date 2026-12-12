@@ -18,12 +18,19 @@ echo "=== 1. Lint, FormalSAT Verify & Inline Tests on al Taquin modules ==="
 "$AL" test Benchmarks/taquin/taquin_board.al
 
 echo "=== 2. Compiling al (Lane-2 LLVM -O3 -mcpu=native -flto), Rust (-O3 native LTO) & Swift 6.4 (-O -wmo) ==="
+CLANG="clang"
+if [ -x "/opt/homebrew/opt/llvm@23/bin/clang" ]; then
+    CLANG="/opt/homebrew/opt/llvm@23/bin/clang"
+elif [ -x "/opt/homebrew/opt/llvm/bin/clang" ]; then
+    CLANG="/opt/homebrew/opt/llvm/bin/clang"
+fi
+echo "al LLVM backend: $("$CLANG" --version | head -n 1)"
 "$AL" build Benchmarks/taquin/taquin_board.al --target llvm -o "$TMP/taquin_board.ll" >/dev/null
 "$AL" build Benchmarks/taquin/taquin_solver.al --target llvm -o "$TMP/taquin_solver.ll" >/dev/null
-clang -O3 -mcpu=native -flto -c Benchmarks/taquin/bench_al.c -o "$TMP/bench_al.bc"
-clang -O3 -mcpu=native -flto -c "$TMP/taquin_board.ll" -o "$TMP/taquin_board.bc"
-clang -O3 -mcpu=native -flto -c "$TMP/taquin_solver.ll" -o "$TMP/taquin_solver.bc"
-clang -O3 -mcpu=native -flto "$TMP/bench_al.bc" "$TMP/taquin_board.bc" "$TMP/taquin_solver.bc" -o "$TMP/bench_al"
+"$CLANG" -O3 -mcpu=native -flto -Wno-override-module -c Benchmarks/taquin/bench_al.c -o "$TMP/bench_al.bc"
+"$CLANG" -O3 -mcpu=native -flto -Wno-override-module -c "$TMP/taquin_board.ll" -o "$TMP/taquin_board.bc"
+"$CLANG" -O3 -mcpu=native -flto -Wno-override-module -c "$TMP/taquin_solver.ll" -o "$TMP/taquin_solver.bc"
+"$CLANG" -O3 -mcpu=native -flto "$TMP/bench_al.bc" "$TMP/taquin_board.bc" "$TMP/taquin_solver.bc" -o "$TMP/bench_al"
 rustc -C opt-level=3 -C target-cpu=native -C lto=fat -C codegen-units=1 Benchmarks/taquin/taquin.rs -o "$TMP/bench_rust"
 swiftc -O -whole-module-optimization Benchmarks/taquin/taquin.swift -o "$TMP/bench_swift"
 

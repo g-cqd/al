@@ -188,15 +188,17 @@ extension LLVMEmitter {
         hint: AlType,
         into ir: inout IRBuilder
     ) -> String {
-        // Pure scalar `&&` / `||` lowers branchlessly via poison-safe `select`
-        // (`select i1 %l, i1 %r, i1 false` never propagates poison from untaken RHS!);
-        // effectful RHS (`i < n && buf[i] == x`) keeps safe short-circuit branching.
+        // Pure scalar `&&` / `||`: emits `and i1` / `or i1` when RHS cannot produce poison
+        // (enabling LLVM vector `and <N x i1>`), poison-safe `select` when RHS has checked math,
+        // and short-circuit branching when RHS has calls/indexing/div.
         if op == .and || op == .or {
             if !exprMayHaveEffect(rhs) {
                 let lVal = emitExpr(lhs, hint: .bool, into: &ir)
                 let rVal = emitExpr(rhs, hint: .bool, into: &ir)
                 let dst = ir.fresh("op")
-                if op == .and {
+                if !exprMayProducePoison(rhs) {
+                    ir.emit("\(dst) = \(op == .and ? "and" : "or") i1 \(lVal), \(rVal)")
+                } else if op == .and {
                     ir.emit("\(dst) = select i1 \(lVal), i1 \(rVal), i1 false")
                 } else {
                     ir.emit("\(dst) = select i1 \(lVal), i1 true, i1 \(rVal)")
@@ -303,6 +305,20 @@ extension LLVMEmitter {
         }
     }
 
+    private static func exprMayProducePoison(_ expr: Expr) -> Bool {
+        switch expr {
+            case .binary(let op, let lhs, let rhs):
+                switch op {
+                    case .add, .sub, .mul, .div, .mod, .shl, .shr: return true
+                    default: return exprMayProducePoison(lhs) || exprMayProducePoison(rhs)
+                }
+            case .unary(_, let i), .cast(let i, _):
+                return exprMayProducePoison(i)
+            default:
+                return false
+        }
+    }
+
     private static func exprMayHaveEffect(_ expr: Expr?) -> Bool {
         guard let expr else { return false }
         switch expr {
@@ -336,6 +352,15 @@ extension LLVMEmitter {
                 }
                 return ir.fnSigs["\(typeName).\(methodName)"]?.returnType ?? hint
             case .member(.ident(let baseName), let methodName):
+                if baseName == "ConstantTime" {
+                    switch methodName {
+                        case "begin_timing_safe": return .u64
+                        case "is_dit_enabled": return .bool
+                        case "wipe", "end_timing_safe": return .void
+                        case "barrier": return hint
+                        default: break
+                    }
+                }
                 if baseName == "Semaphore", methodName == "create" { return .structType("Semaphore") }
                 if ir.enumLayouts[baseName]?.case(methodName) != nil { return .enumType(baseName) }
                 if let slot = ir.locals[baseName], let owner = structTypeName(slot.type) {
