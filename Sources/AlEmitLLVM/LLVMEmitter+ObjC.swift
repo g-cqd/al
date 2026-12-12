@@ -75,33 +75,15 @@ extension LLVMEmitter {
                 let enc = emitIntToPtr(args[0].value, into: &ir)
                 let groups = emitU64(args[1].value, into: &ir)
                 let threads = emitU64(args[2].value, into: &ir)
-                let selStr = ir.stringPool.intern("\"dispatchThreadgroups:threadsPerThreadgroup:\"")
-                let sel = ir.fresh("sel_disp")
-                ir.emit("\(sel) = call ptr @sel_registerName(ptr \(selStr))")
-                // AAPCS64 ABI: MTLSize = { i64 width, i64 height, i64 depth } (24 bytes > 16B)
-                // is passed indirectly via caller-allocated stack pointers in x2 & x3!
-                let gBuf = ir.fresh("mtl_grp")
-                let tBuf = ir.fresh("mtl_thr")
-                let g1 = ir.fresh("mtl_g1")
-                let g2 = ir.fresh("mtl_g2")
-                let t1 = ir.fresh("mtl_t1")
-                let t2 = ir.fresh("mtl_t2")
-                ir.emit("\(gBuf) = alloca [3 x i64], align 8")
-                ir.emit("store i64 \(groups), ptr \(gBuf), align 8")
-                ir.emit("\(g1) = getelementptr inbounds i64, ptr \(gBuf), i64 1")
-                ir.emit("store i64 1, ptr \(g1), align 8")
-                ir.emit("\(g2) = getelementptr inbounds i64, ptr \(gBuf), i64 2")
-                ir.emit("store i64 1, ptr \(g2), align 8")
-                ir.emit("\(tBuf) = alloca [3 x i64], align 8")
-                ir.emit("store i64 \(threads), ptr \(tBuf), align 8")
-                ir.emit("\(t1) = getelementptr inbounds i64, ptr \(tBuf), i64 1")
-                ir.emit("store i64 1, ptr \(t1), align 8")
-                ir.emit("\(t2) = getelementptr inbounds i64, ptr \(tBuf), i64 2")
-                ir.emit("store i64 1, ptr \(t2), align 8")
-                ir.emit(
-                    "call void (ptr, ptr, ptr, ptr) @objc_msgSend(ptr \(enc), ptr \(sel), ptr nonnull \(gBuf), ptr nonnull \(tBuf))"
-                )
-                return "0"
+                return emitMTLDispatch(enc: enc, gx: groups, gy: "1", tx: threads, ty: "1", into: &ir)
+            case "dispatch_2d":
+                guard args.count >= 5 else { return "0" }
+                let enc = emitIntToPtr(args[0].value, into: &ir)
+                let gx = emitU64(args[1].value, into: &ir)
+                let gy = emitU64(args[2].value, into: &ir)
+                let tx = emitU64(args[3].value, into: &ir)
+                let ty = emitU64(args[4].value, into: &ir)
+                return emitMTLDispatch(enc: enc, gx: gx, gy: gy, tx: tx, ty: ty, into: &ir)
             case "load_u32":
                 guard args.count >= 2 else { return "0" }
                 let ptr = emitIntToPtr(args[0].value, into: &ir)
@@ -178,6 +160,43 @@ extension LLVMEmitter {
                     "call void (ptr, ptr, i64, i64, i64) @objc_msgSend(ptr \(obj), ptr \(sel), i64 \(a), i64 \(b), i64 \(c))"
                 )
         }
+        return "0"
+    }
+
+    private static func emitMTLDispatch(
+        enc: String,
+        gx: String,
+        gy: String,
+        tx: String,
+        ty: String,
+        into ir: inout IRBuilder
+    ) -> String {
+        let selStr = ir.stringPool.intern("\"dispatchThreadgroups:threadsPerThreadgroup:\"")
+        let sel = ir.fresh("sel_disp")
+        ir.emit("\(sel) = call ptr @sel_registerName(ptr \(selStr))")
+        // AAPCS64 ABI: MTLSize = { i64 width, i64 height, i64 depth } (24 bytes > 16B)
+        // is passed indirectly via caller-allocated stack pointers in x2 & x3!
+        let gBuf = ir.fresh("mtl_grp")
+        let tBuf = ir.fresh("mtl_thr")
+        let g1 = ir.fresh("mtl_g1")
+        let g2 = ir.fresh("mtl_g2")
+        let t1 = ir.fresh("mtl_t1")
+        let t2 = ir.fresh("mtl_t2")
+        ir.emit("\(gBuf) = alloca [3 x i64], align 8")
+        ir.emit("store i64 \(gx), ptr \(gBuf), align 8")
+        ir.emit("\(g1) = getelementptr inbounds i64, ptr \(gBuf), i64 1")
+        ir.emit("store i64 \(gy), ptr \(g1), align 8")
+        ir.emit("\(g2) = getelementptr inbounds i64, ptr \(gBuf), i64 2")
+        ir.emit("store i64 1, ptr \(g2), align 8")
+        ir.emit("\(tBuf) = alloca [3 x i64], align 8")
+        ir.emit("store i64 \(tx), ptr \(tBuf), align 8")
+        ir.emit("\(t1) = getelementptr inbounds i64, ptr \(tBuf), i64 1")
+        ir.emit("store i64 \(ty), ptr \(t1), align 8")
+        ir.emit("\(t2) = getelementptr inbounds i64, ptr \(tBuf), i64 2")
+        ir.emit("store i64 1, ptr \(t2), align 8")
+        ir.emit(
+            "call void (ptr, ptr, ptr, ptr) @objc_msgSend(ptr \(enc), ptr \(sel), ptr nonnull \(gBuf), ptr nonnull \(tBuf))"
+        )
         return "0"
     }
 

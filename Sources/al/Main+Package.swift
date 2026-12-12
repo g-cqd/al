@@ -26,7 +26,10 @@ extension AlCLI {
                     print("lockfile: \(res.lockfilePath)")
                 case "check":
                     let report = try DependencyGraph.check(packageDir: dir)
-                    if report.isClean {
+                    if optionValue(args, flag: "--format") == "sarif" {
+                        print(report.toSARIFJSON())
+                        if !report.isClean { exit(1) }
+                    } else if report.isClean {
                         print(
                             "pkg check ok: \(report.rootPackage) (\(report.topologicalOrder.count) package(s), 0 cycles, 0 violations)"
                         )

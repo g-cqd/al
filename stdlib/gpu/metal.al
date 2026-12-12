@@ -60,15 +60,77 @@ pub struct Metal: ComputeDevice {
     } {
         element_count <= 32 ? 32 : (element_count <= 128 ? 128 : 256)
     }
-    private fun compile_vec_add_pipeline(device: u64) -> u64 {
-        let src: u64 = ObjC.nsstring("#include <metal_stdlib>\nusing namespace metal;\nkernel void vec_add_u32(device const uint *a [[buffer(0)]], device const uint *b [[buffer(1)]], device uint *out [[buffer(2)]], constant uint &n [[buffer(3)]], uint tid [[thread_position_in_grid]]) { if (tid < n) out[tid] = a[tid] + b[tid]; }\n")
+    private fun compile_kernel(device: u64, _ source: Str, _ entry_name: Str) -> u64 {
+        let src: u64 = ObjC.nsstring(source)
         let library: u64 = ObjC.msg3(device, "newLibraryWithSource:options:error:", src, 0, 0)
         if library == 0 { return 0 }
-        let mtl_fn: u64 = ObjC.msg1(library, "newFunctionWithName:", ObjC.nsstring("vec_add_u32"))
+        let mtl_fn: u64 = ObjC.msg1(library, "newFunctionWithName:", ObjC.nsstring(entry_name))
         let pipeline: u64 = ObjC.msg2(device, "newComputePipelineStateWithFunction:error:", mtl_fn, 0)
         ObjC.void0(mtl_fn, "release")
         ObjC.void0(library, "release")
         pipeline
+    }
+
+    private fun compile_vec_add_pipeline(device: u64) -> u64 {
+        Metal.compile_kernel(
+            device: device,
+            "#include <metal_stdlib>\nusing namespace metal;\nkernel void vec_add_u32(device const uint *a [[buffer(0)]], device const uint *b [[buffer(1)]], device uint *out [[buffer(2)]], constant uint &n [[buffer(3)]], uint tid [[thread_position_in_grid]]) { if (tid < n) out[tid] = a[tid] + b[tid]; }\n",
+            "vec_add_u32"
+        )
+    }
+
+    private fun compile_mat_add_pipeline(device: u64) -> u64 {
+        Metal.compile_kernel(
+            device: device,
+            "#include <metal_stdlib>\nusing namespace metal;\nkernel void mat_add_2d(device const uint *a [[buffer(0)]], device const uint *b [[buffer(1)]], device uint *out [[buffer(2)]], constant uint &cols [[buffer(3)]], uint2 gid [[thread_position_in_grid]]) { uint idx = gid.y * cols + gid.x; out[idx] = a[idx] + b[idx]; }\n",
+            "mat_add_2d"
+        )
+    }
+
+    /// Dispatches a checked 2D tiled Metal compute kernel (`mat_add_2d`) over a `rows x cols` grid
+    /// in zero-copy Apple Silicon Unified Memory using `ObjC.dispatch_2d` (16x16 tiles).
+    pub fun run_tiled_mat_add_u32(rows: u32, cols: u32, tile: u32) -> bool
+    spec {
+        requires rows >= 1 && rows <= 4096 && cols >= 1 && cols <= 4096
+        requires tile >= 1 && tile <= 32
+    } {
+        let device: u64 = ObjC.metal_device()
+        if device == 0 { return false }
+        let queue: u64 = ObjC.msg0(device, "newCommandQueue")
+        let pipeline: u64 = Metal.compile_mat_add_pipeline(device: device)
+        if pipeline == 0 { ObjC.void0(queue, "release"); return false }
+
+        let total: usize = (rows as usize) * (cols as usize)
+        let aligned: usize = Metal.align_page(total * 4)
+        let buf_a: u64 = ObjC.msg2(device, "newBufferWithLength:options:", aligned as u64, 0)
+        let buf_b: u64 = ObjC.msg2(device, "newBufferWithLength:options:", aligned as u64, 0)
+        let buf_out: u64 = ObjC.msg2(device, "newBufferWithLength:options:", aligned as u64, 0)
+        let ptr_a: u64 = ObjC.msg0(buf_a, "contents")
+        let ptr_b: u64 = ObjC.msg0(buf_b, "contents")
+        for i in 0..total {
+            ObjC.store_u32(ptr_a, at: i, (i as u32) +% 3)
+            ObjC.store_u32(ptr_b, at: i, (i as u32) *% 5)
+        }
+
+        let cmd: u64 = ObjC.msg0(queue, "commandBuffer")
+        let enc: u64 = ObjC.msg0(cmd, "computeCommandEncoder")
+        ObjC.void1(enc, "setComputePipelineState:", pipeline)
+        ObjC.void3(enc, "setBuffer:offset:atIndex:", buf_a, 0, 0)
+        ObjC.void3(enc, "setBuffer:offset:atIndex:", buf_b, 0, 1)
+        ObjC.void3(enc, "setBuffer:offset:atIndex:", buf_out, 0, 2)
+        ObjC.set_bytes_u32(enc, cols, at: 3)
+        let gx: u32 = Metal.threadgroups_for(cols, threads_per_group: tile)
+        let gy: u32 = Metal.threadgroups_for(rows, threads_per_group: tile)
+        ObjC.dispatch_2d(enc, gx: gx as u64, gy: gy as u64, tx: tile as u64, ty: tile as u64)
+        ObjC.void0(enc, "endEncoding"); ObjC.void0(cmd, "commit"); ObjC.void0(cmd, "waitUntilCompleted")
+
+        let ptr_out: u64 = ObjC.msg0(buf_out, "contents")
+        let first: u32 = ObjC.load_u32(ptr_out, at: 0)
+        let last: u32 = ObjC.load_u32(ptr_out, at: total - 1)
+        let li: u32 = (total - 1) as u32
+        ObjC.void0(buf_a, "release"); ObjC.void0(buf_b, "release"); ObjC.void0(buf_out, "release")
+        ObjC.void0(pipeline, "release"); ObjC.void0(queue, "release")
+        first == 3 && last == ((li +% 3) +% (li *% 5))
     }
 
     /// Dispatches a real Apple Silicon Metal GPU compute shader (`vec_add_u32`) over `count` elements
@@ -170,5 +232,9 @@ suite "ComputeDevice Protocol (Metal & CpuReferenceDevice)" {
 
     serialized test "Pure-al Metal dispatches 1,048,576-element vec_add_u32 on Apple Silicon Unified Memory via objc_msgSend" {
         Metal.run_vec_add_u32(count: 1_048_576, threads_per_group: 256)
+    }
+
+    serialized test "Pure-al Metal dispatches 2D tiled 128x128 mat_add_2d on Apple Silicon Unified Memory via ObjC.dispatch_2d" {
+        Metal.run_tiled_mat_add_u32(rows: 128, cols: 128, tile: 16)
     }
 }

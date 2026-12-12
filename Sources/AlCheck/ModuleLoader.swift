@@ -17,10 +17,11 @@ public struct ModuleLoadDiagnostic: Sendable, Equatable {
     }
 }
 
-/// Resolves cross-file `use a.b.c` module imports (including `al.std.*` stdlib modules)
-/// with explicit 3-color DFS cycle detection and Swift-style `private` visibility isolation.
+/// Resolves cross-file `use a.b.c` module imports using `AemiFormal`'s iterative `TLC.TarjanSCC`
+/// + canonical BFS shortest-cycle witnesses, enforcing Swift-style `private` visibility isolation.
 public enum ModuleLoader {
-    /// Resolves all transitive `use` imports and reports cycle / unresolved import diagnostics.
+    /// Resolves all transitive `use` imports in reverse topological order and reports every minimal
+    /// cycle and unresolved import deterministically.
     public static func resolveWithDiagnostics(
         _ module: ModuleFile,
         filePath: String? = nil,
@@ -29,56 +30,68 @@ public enum ModuleLoader {
         guard !module.imports.isEmpty else { return (module, []) }
         let roots = discoverSearchRoots(filePath: filePath, extra: searchRoots)
         let rootName = module.name.joined(separator: ".")
-        var stack: [String] = [rootName]
-        var completed: Set<String> = []
-        var importedDecls: [Decl] = []
-        var diagnostics: [ModuleLoadDiagnostic] = []
 
-        func loadImports(of mod: ModuleFile) {
-            let modName = mod.name.joined(separator: ".")
-            for imp in mod.imports {
-                let key = imp.qualifiedName
-                if let cycleStart = stack.firstIndex(of: key) {
-                    let cyclePath = Array(stack[cycleStart...]) + [key]
-                    diagnostics.append(
-                        ModuleLoadDiagnostic(
-                            kind: .cycle(cyclePath),
-                            message: "module import cycle detected: \(cyclePath.joined(separator: " -> "))"
-                        )
-                    )
-                    continue
-                }
-                if completed.contains(key) { continue }
+        // 1. Iteratively discover reachable module files & build canonical import adjacency graph.
+        var parsedByName: [String: ModuleFile] = [rootName: module]
+        var edges: [String: [String]] = [:]
+        var diagnostics: [ModuleLoadDiagnostic] = []
+        var worklist: [String] = [rootName]
+        var workHead = 0
+
+        while workHead < worklist.count {
+            let curName = worklist[workHead]
+            workHead += 1
+            guard let curMod = parsedByName[curName] else { continue }
+            var outgoing: [String] = []
+            for imp in curMod.imports {
+                let target = imp.qualifiedName
+                outgoing.append(target)
+                if parsedByName[target] != nil { continue }
                 guard let path = locateModuleFile(pathSegments: imp.path, roots: roots),
                     let src = try? String(contentsOfFile: path, encoding: .utf8),
                     let parsed = try? Parser.parse(src)
                 else {
                     diagnostics.append(
                         ModuleLoadDiagnostic(
-                            kind: .unresolvedImport(module: modName, importPath: key),
-                            message: "unresolved module import '\(key)' in '\(modName)'"
+                            kind: .unresolvedImport(module: curName, importPath: target),
+                            message: "unresolved module import '\(target)' in '\(curName)'"
                         )
                     )
                     continue
                 }
-                stack.append(key)
-                loadImports(of: parsed)
-                stack.removeLast()
-                completed.insert(key)
-                for decl in parsed.declarations {
-                    switch decl {
-                        case .testDecl, .suiteDecl:
-                            continue
-                        case .function(let fn) where fn.visibility == .private:
-                            continue
-                        default:
-                            importedDecls.append(decl)
-                    }
+                parsedByName[target] = parsed
+                worklist.append(target)
+            }
+            edges[curName] = outgoing
+        }
+
+        // 2. Run iterative TarjanSCC + canonical shortest-cycle BFS across the entire import graph.
+        let analysis = DirectedGraphAnalyzer.analyze(nodes: Array(parsedByName.keys), edges: edges)
+        for cycle in analysis.shortestCycles {
+            diagnostics.append(
+                ModuleLoadDiagnostic(
+                    kind: .cycle(cycle),
+                    message: "module import cycle detected: \(cycle.joined(separator: " -> "))"
+                )
+            )
+        }
+
+        // 3. Merge imported non-test, non-private declarations in reverse topological order.
+        var importedDecls: [Decl] = []
+        for modName in analysis.topologicalOrder where modName != rootName {
+            guard let parsed = parsedByName[modName] else { continue }
+            for decl in parsed.declarations {
+                switch decl {
+                    case .testDecl, .suiteDecl:
+                        continue
+                    case .function(let fn) where fn.visibility == .private:
+                        continue
+                    default:
+                        importedDecls.append(decl)
                 }
             }
         }
 
-        loadImports(of: module)
         let merged =
             importedDecls.isEmpty
             ? module

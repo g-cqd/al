@@ -308,7 +308,8 @@ extension Checker {
                     let ty: AlType =
                         switch methodName {
                             case "load_u32": .u32
-                            case "void0", "void1", "void3", "set_bytes_u32", "dispatch_1d", "store_u32": .void
+                            case "void0", "void1", "void3", "set_bytes_u32", "dispatch_1d", "dispatch_2d", "store_u32":
+                                .void
                             default: .u64
                         }
                     return (ty, nil)

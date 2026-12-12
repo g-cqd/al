@@ -9,28 +9,50 @@ extension LLVMEmitter {
         into ir: inout IRBuilder
     ) -> String {
         let retTy = fnReturnType ?? targetType
+        ir.deferScopes.append([])
         for stmt in block.statements {
             if ir.terminated { break }
             emitStmt(stmt, retType: retTy, into: &ir)
         }
-        guard !ir.terminated, let trailing = block.trailingExpr else { return "0" }
-        if case .ifExpr(let cond, let thenB, let elseB) = trailing {
-            if elseB == nil || targetType == .void {
-                emitIfStmt(cond: cond, thenB: thenB, elseB: elseB, retType: retTy, into: &ir)
-                return "0"
-            }
-            if let elseB, !thenB.statements.isEmpty || !elseB.statements.isEmpty {
-                return emitIfValue(
-                    cond: cond,
-                    thenB: thenB,
-                    elseB: elseB,
-                    targetType: targetType,
-                    fnReturnType: retTy,
-                    into: &ir
-                )
+        var result = "0"
+        if !ir.terminated, let trailing = block.trailingExpr {
+            if case .ifExpr(let cond, let thenB, let elseB) = trailing {
+                if elseB == nil || targetType == .void {
+                    emitIfStmt(cond: cond, thenB: thenB, elseB: elseB, retType: retTy, into: &ir)
+                } else if let elseB, !thenB.statements.isEmpty || !elseB.statements.isEmpty {
+                    result = emitIfValue(
+                        cond: cond,
+                        thenB: thenB,
+                        elseB: elseB,
+                        targetType: targetType,
+                        fnReturnType: retTy,
+                        into: &ir
+                    )
+                } else {
+                    result = emitExpr(trailing, hint: targetType, into: &ir)
+                }
+            } else {
+                result = emitExpr(trailing, hint: targetType, into: &ir)
             }
         }
-        return emitExpr(trailing, hint: targetType, into: &ir)
+        let scopeDefers = ir.deferScopes.popLast() ?? []
+        if !ir.terminated {
+            for deferred in scopeDefers.reversed() {
+                _ = emitBlock(deferred, targetType: .void, fnReturnType: retTy, into: &ir)
+            }
+        }
+        return result
+    }
+
+    private static func emitAllActiveDefers(retType: AlType, into ir: inout IRBuilder) {
+        let scopes = ir.deferScopes
+        ir.deferScopes = []
+        for scope in scopes.reversed() {
+            for deferred in scope.reversed() {
+                _ = emitBlock(deferred, targetType: .void, fnReturnType: retType, into: &ir)
+            }
+        }
+        ir.deferScopes = scopes
     }
 
     private static func emitStmt(_ stmt: Stmt, retType: AlType, into ir: inout IRBuilder) {
@@ -85,11 +107,13 @@ extension LLVMEmitter {
                         to: fnRet,
                         into: &ir
                     )
+                    emitAllActiveDefers(retType: fnRet, into: &ir)
                     emitFunctionEpilogueGuards(into: &ir)
                     ir.emitTerminator(
                         "ret \(llvmType(fnRet, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)) \(coerced)"
                     )
                 } else {
+                    emitAllActiveDefers(retType: fnRet, into: &ir)
                     emitFunctionEpilogueGuards(into: &ir)
                     ir.emitTerminator("ret void")
                 }
@@ -106,8 +130,10 @@ extension LLVMEmitter {
             case .forCond(let loop):
                 emitForCond(loop, retType: retType, into: &ir)
 
-            case .deferStmt:
-                break
+            case .deferStmt(let onError, let body):
+                if !onError, !ir.deferScopes.isEmpty {
+                    ir.deferScopes[ir.deferScopes.count - 1].append(body)
+                }
 
             case .expr(let expr):
                 if case .ifExpr(let cond, let thenB, let elseB) = expr {

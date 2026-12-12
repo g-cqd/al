@@ -41,6 +41,7 @@ public enum LLVMEmitter {
         var activeDitToken: String?
         var enclosingType: String?
         var loopStack: [LoopLabels] = []
+        var deferScopes: [[BlockExpr]] = []
         var currentReturnType: AlType = .void
         var nextReg: Int = 0
         var nextLabel: Int = 0

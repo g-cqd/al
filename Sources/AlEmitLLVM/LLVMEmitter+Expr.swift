@@ -393,7 +393,8 @@ extension LLVMEmitter {
                     if baseName == "ObjC" {
                         switch methodName {
                             case "load_u32": return .u32
-                            case "void0", "void1", "void3", "set_bytes_u32", "dispatch_1d", "store_u32": return .void
+                            case "void0", "void1", "void3", "set_bytes_u32", "dispatch_1d", "dispatch_2d", "store_u32":
+                                return .void
                             default: return .u64
                         }
                     }

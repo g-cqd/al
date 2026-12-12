@@ -2,7 +2,7 @@ internal import AlCheck
 public import AlParse
 public import Foundation
 
-/// Resolved node in an `al` package dependency graph (in topological build order).
+/// Resolved node in an `al` package dependency graph (in reverse topological build order).
 public struct ResolvedPackageNode: Sendable, Equatable {
     public let name: String
     public let directory: URL
@@ -18,83 +18,132 @@ public struct DependencyCheckReport: Sendable, Equatable {
     public let violations: [String]
 
     public var isClean: Bool { violations.isEmpty }
+
+    /// Emits a deterministic SARIF report (aligned with `AnalyzerKit`'s SARIF format).
+    public func toSARIFJSON() -> String {
+        let escapedResults =
+            violations.map { msg -> String in
+                let safe =
+                    msg
+                    .replacingOccurrences(of: "\\", with: "\\\\")
+                    .replacingOccurrences(of: "\"", with: "\\\"")
+                    .replacingOccurrences(of: "\n", with: "\\n")
+                return """
+                        {"ruleId":"al.dep.check","level":"error","message":{"text":"\(safe)"}}
+                    """
+            }
+            .joined(separator: ",\n")
+        return """
+            {
+              "version": "2.1.0",
+              "runs": [{
+                "tool": { "driver": { "name": "al-pkg-check", "informationUri": "https://g-cqd.github.io/al/" } },
+                "results": [
+            \(escapedResults)
+                ]
+              }]
+            }
+            """
+    }
 }
 
-/// Transitive package dependency resolver, 3-color DFS cycle detector, capability & policy auditor,
-/// lockfile integrity checker, and package scaffolding driver.
+/// Transitive package dependency resolver built on `AemiFormal`'s iterative `TLC.TarjanSCC`,
+/// `arcleak`-style deterministic shortest-cycle BFS, `FormalSAT.CDCLSolver` capability/policy
+/// solving with minimal conflict explanations, lockfile integrity verification, and scaffolding.
 public enum DependencyGraph {
-    /// Resolves the full transitive package graph rooted at `packageDir` in topological order
-    /// (dependencies before dependents), rejecting cycles with exact cycle traces.
+    /// Resolves the full transitive package graph rooted at `packageDir` in reverse topological order
+    /// (dependencies before dependents), rejecting every cyclic SCC with canonical shortest-cycle traces.
     public static func resolve(packageDir: String) throws(PackageError) -> [ResolvedPackageNode] {
         let rootURL = URL(fileURLWithPath: packageDir).standardizedFileURL
-        var stack: [(name: String, path: String)] = []
-        var completed: Set<String> = []
-        var orderedPaths: [String] = []
         var manifests: [String: PackageManifest] = [:]
         var urls: [String: URL] = [:]
+        var nameByPath: [String: String] = [:]
+        var pathByName: [String: String] = [:]
+        var edgesByName: [String: [String]] = [:]
         var auditSpecsByPath: [String: [DependencySpec]] = [:]
-        var directDepsByPath: [String: [String]] = [:]
 
-        func visit(dir: URL, requestedSpec: DependencySpec?) throws(PackageError) {
-            let stdURL = dir.standardizedFileURL
+        // 1. Iteratively discover all reachable manifests (zero recursion).
+        var queue: [(url: URL, spec: DependencySpec?)] = [(rootURL, nil)]
+        var head = 0
+        var discovered: Set<String> = []
+
+        while head < queue.count {
+            let item = queue[head]
+            head += 1
+            let stdURL = item.url.standardizedFileURL
             let pathKey = stdURL.path
+            if let spec = item.spec {
+                auditSpecsByPath[pathKey, default: []].append(spec)
+            }
+            if !discovered.insert(pathKey).inserted { continue }
+
             let manifest = try loadManifest(in: stdURL)
+            manifests[pathKey] = manifest
+            urls[pathKey] = stdURL
+            nameByPath[pathKey] = manifest.name
+            pathByName[manifest.name] = pathKey
 
-            if let cycleIdx = stack.firstIndex(where: { $0.path == pathKey }) {
-                let trace = stack[cycleIdx...].map(\.name) + [manifest.name]
-                throw PackageError("package dependency cycle detected: \(trace.joined(separator: " -> "))")
-            }
-
-            if let requestedSpec {
-                auditSpecsByPath[pathKey, default: []].append(requestedSpec)
-            }
-            if completed.contains(pathKey) { return }
-
-            stack.append((manifest.name, pathKey))
-            var depNames: [String] = []
             for dep in manifest.dependencies {
                 let depURL = stdURL.appendingPathComponent(dep.path).standardizedFileURL
                 let effectiveSpec = tightenSpec(child: dep, parentSpecs: auditSpecsByPath[pathKey] ?? [])
-                try visit(dir: depURL, requestedSpec: effectiveSpec)
-                if let depManifest = manifests[depURL.path] {
-                    depNames.append(depManifest.name)
-                }
+                queue.append((depURL, effectiveSpec))
             }
             for memberRel in manifest.workspaceMembers {
                 let memberURL = stdURL.appendingPathComponent(memberRel).standardizedFileURL
                 if memberURL.path != pathKey {
-                    try visit(dir: memberURL, requestedSpec: nil)
+                    queue.append((memberURL, nil))
                 }
             }
-            stack.removeLast()
-
-            manifests[pathKey] = manifest
-            urls[pathKey] = stdURL
-            directDepsByPath[pathKey] = depNames
-            completed.insert(pathKey)
-            orderedPaths.append(pathKey)
         }
 
-        try visit(dir: rootURL, requestedSpec: nil)
-        return orderedPaths.compactMap { key in
-            guard let manifest = manifests[key], let dir = urls[key] else { return nil }
+        // 2. Build canonical name-keyed adjacency lists.
+        for (pathKey, manifest) in manifests {
+            guard let dir = urls[pathKey] else { continue }
+            var deps: [String] = []
+            for dep in manifest.dependencies {
+                let depPath = dir.appendingPathComponent(dep.path).standardizedFileURL.path
+                if let depName = nameByPath[depPath] {
+                    deps.append(depName)
+                }
+            }
+            edgesByName[manifest.name] = deps
+        }
+
+        // 3. Run iterative TarjanSCC + canonical shortest-cycle BFS.
+        let analysis = DirectedGraphAnalyzer.analyze(nodes: Array(pathByName.keys), edges: edgesByName)
+        if !analysis.isAcyclic {
+            let traces = analysis.shortestCycles.map { $0.joined(separator: " -> ") }.joined(separator: "; ")
+            throw PackageError("package dependency cycle detected: \(traces)")
+        }
+
+        // Ensure root package appears last in topological order (even when workspace members exist).
+        let rootName = nameByPath[rootURL.path] ?? ""
+        var orderedNames = analysis.topologicalOrder.filter { $0 != rootName }
+        if !rootName.isEmpty { orderedNames.append(rootName) }
+
+        return orderedNames.compactMap { name in
+            guard let pathKey = pathByName[name],
+                let manifest = manifests[pathKey],
+                let dir = urls[pathKey]
+            else { return nil }
             return ResolvedPackageNode(
                 name: manifest.name,
                 directory: dir,
                 manifest: manifest,
-                auditSpecs: auditSpecsByPath[key] ?? [],
-                directDependencyNames: directDepsByPath[key] ?? []
+                auditSpecs: auditSpecsByPath[pathKey] ?? [],
+                directDependencyNames: edgesByName[manifest.name] ?? []
             )
         }
     }
 
-    /// Runs the built-in dependency checker: transitive cycle detection, capability & policy audit,
-    /// cross-file `use` import cycle/unresolved checks, and lockfile consistency checks.
+    /// Runs the built-in dependency checker: iterative `TarjanSCC` cycle detection, `FormalSAT.CDCLSolver`
+    /// capability & policy solving, cross-file `use` import cycle/unresolved checks, and lockfile verification.
     public static func check(packageDir: String) throws(PackageError) -> DependencyCheckReport {
         let nodes = try resolve(packageDir: packageDir)
         let rootName = nodes.last?.name ?? ""
         var violations: [String] = []
         let allSrcRoots = nodes.map { $0.directory.appendingPathComponent("src").path }
+        var parsedByName: [String: ModuleFile] = [:]
 
         for node in nodes {
             let srcURL = node.directory.appendingPathComponent("src/lib.al")
@@ -109,9 +158,7 @@ public enum DependencyGraph {
                 violations.append("parse error in '\(node.name)': \(error.message)")
                 continue
             }
-            for spec in node.auditSpecs {
-                violations.append(contentsOf: CapabilityAudit.audit(module: parsed, against: spec))
-            }
+            parsedByName[node.name] = parsed
             let (_, importDiags) = ModuleLoader.resolveWithDiagnostics(
                 parsed,
                 filePath: srcURL.path,
@@ -120,6 +167,11 @@ public enum DependencyGraph {
             for diag in importDiags {
                 violations.append("[\(node.name)] \(diag.message)")
             }
+        }
+
+        let satOutcome = CapabilitySATSolver.verify(nodes: nodes, parsedModules: parsedByName)
+        if !satOutcome.isSatisfiable {
+            violations.append(contentsOf: satOutcome.minimalConflicts)
         }
 
         let lockURL = URL(fileURLWithPath: packageDir).appendingPathComponent("al.lock")
@@ -185,10 +237,11 @@ public enum DependencyGraph {
 
                 [dependencies]
                 """
+            let typeName = pkgName.prefix(1).uppercased() + pkgName.dropFirst()
             let lib = """
                 \(policy) mod \(pkgName)
 
-                pub struct \(pkgName.prefix(1).uppercased() + pkgName.dropFirst()) {
+                pub struct \(typeName) {
                     pub fun add(_ a: u32, _ b: u32) -> u32
                     spec {
                         requires a <= 1_000_000 && b <= 1_000_000
@@ -199,7 +252,7 @@ public enum DependencyGraph {
                 }
 
                 test "\(pkgName) smoke test" {
-                    \(pkgName.prefix(1).uppercased() + pkgName.dropFirst()).add(2, 3) == 5
+                    \(typeName).add(2, 3) == 5
                 }
                 """
             try toml.write(to: rootURL.appendingPathComponent("al.toml"), atomically: true, encoding: .utf8)
@@ -209,7 +262,6 @@ public enum DependencyGraph {
         }
     }
 
-    /// Ensures transitive dependencies cannot escalate capabilities or downgrade policy past parent constraints.
     private static func tightenSpec(child: DependencySpec, parentSpecs: [DependencySpec]) -> DependencySpec {
         guard !parentSpecs.isEmpty else { return child }
         let maxMinPolicy = parentSpecs.map(\.minPolicy).reduce(child.minPolicy, max)

@@ -325,5 +325,84 @@ struct BackendsAndPackageTests {
         let drifted = try DependencyGraph.check(packageDir: freshDir.path)
         #expect(!drifted.isClean)
         #expect(drifted.violations.contains { $0.contains("lockfile drift for 'fresh'") })
+        let sarif = drifted.toSARIFJSON()
+        #expect(sarif.contains("\"al-pkg-check\"") && sarif.contains("lockfile drift for 'fresh'"))
+
+        // 5. TarjanSCC + deterministic shortest-cycle BFS finds EVERY cycle in multi-SCC graphs!
+        let graphAnalysis = DirectedGraphAnalyzer.analyze(
+            nodes: ["a", "b", "c", "d", "e"],
+            edges: [
+                "a": ["b", "c"],
+                "b": ["a"],
+                "c": ["d"],
+                "d": ["e"],
+                "e": ["c"]
+            ]
+        )
+        #expect(!graphAnalysis.isAcyclic)
+        #expect(graphAnalysis.shortestCycles.count == 2)
+        #expect(graphAnalysis.shortestCycles.contains(["a", "b", "a"]))
+        #expect(graphAnalysis.shortestCycles.contains(["c", "d", "e", "c"]))
     }
+
+    #if arch(arm64) && os(macOS)
+        @Test("SeamDispatchTable performs 2-generation MAP_JIT hot reload, enforces schema migrate lenses & --freeze")
+        func seamTwoGenHotReloadAndFreeze() throws {
+            let gen0Src = """
+                proven seam mod demo.seam
+                pub struct State { let count: i32 }
+                pub fun compute(_ a: i32, _ b: i32, _ c: i32) -> i32 {
+                    a + b + c
+                }
+                """
+            let gen1SameSchemaSrc = """
+                proven seam mod demo.seam
+                pub struct State { let count: i32 }
+                pub fun compute(_ a: i32, _ b: i32, _ c: i32) -> i32 {
+                    (a * 2) + b + c
+                }
+                """
+            let gen2SchemaChangeSrc = """
+                proven seam mod demo.seam
+                pub struct State { let count: i32; let extra: i64 }
+                pub fun compute(_ a: i32, _ b: i32, _ c: i32) -> i32 {
+                    a + b + c
+                }
+                """
+
+            let gen0Checked = Checker.check(try Parser.parse(gen0Src))
+            let table = SeamDispatchTable()
+            let r0 = try table.patch(checked: gen0Checked)
+            #expect(r0.generation == 0)
+            #expect(try table.callI32x3("compute", 10, 5, 2) == 17)
+
+            let r1 = try table.patch(checked: Checker.check(try Parser.parse(gen1SameSchemaSrc)))
+            #expect(r1.generation == 1)
+            #expect(r1.compatibility == .identical)
+            #expect(r1.patchMicros < 15_000)
+            #expect(try table.callI32x3("compute", 10, 5, 2) == 27)
+
+            // Schema change without migrate lens is rejected; with migrate lens succeeds!
+            let changedChecked = Checker.check(try Parser.parse(gen2SchemaChangeSrc))
+            do {
+                _ = try table.patch(checked: changedChecked, hasMigrateLens: false)
+                Issue.record("expected schema change without migrate lens to fail")
+            } catch {
+                #expect(error.message.contains("State") && error.message.contains("migrate lens"))
+            }
+            let r2 = try table.patch(checked: changedChecked, hasMigrateLens: true)
+            #expect(r2.generation == 0)
+            #expect(r2.compatibility == .requiresMigrateLens(changedStructs: ["State"]))
+
+            // Freezing (`--freeze`) locks the active generation permanently.
+            table.freeze()
+            #expect(table.isFrozen)
+            do {
+                _ = try table.patch(checked: gen0Checked)
+                Issue.record("expected frozen seam table to reject patch")
+            } catch {
+                #expect(error.message.contains("--freeze"))
+            }
+        }
+    #endif
 }

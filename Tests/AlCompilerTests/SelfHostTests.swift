@@ -73,12 +73,14 @@ struct SelfHostTests {
                 for (name, sig) in checked.functionTypes { globalSigs[name] = sig }
             }
 
-            // Pass 2: emit one `.ll` per `.al` file with external `declare`s & link into native `al1`!
+            // Pass 2: emit one `.ll` per `.al` file with external `declare`s & verify bit-identical determinism!
             var llPaths: [String] = []
             for (idx, item) in checkedModules.enumerated() {
                 let llPath = tmpDir.appendingPathComponent("stage_\(idx).ll").path
-                let ir = LLVMEmitter.emit(item.checked, externalSignatures: globalSigs)
-                try ir.write(toFile: llPath, atomically: true, encoding: .utf8)
+                let ir1 = LLVMEmitter.emit(item.checked, externalSignatures: globalSigs)
+                let ir2 = LLVMEmitter.emit(item.checked, externalSignatures: globalSigs)
+                #expect(ir1 == ir2, "non-deterministic LLVM IR emitted for \(item.rel)")
+                try ir1.write(toFile: llPath, atomically: true, encoding: .utf8)
                 llPaths.append(llPath)
             }
 
@@ -96,6 +98,19 @@ struct SelfHostTests {
                 let parts = res.stdout.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: " ")
                 #expect(parts == ["CHECK", "0", "0", "\(swiftTokens.count)"], "al1 mismatch on \(rel): \(res.stdout)")
             }
+
+            // 1b. Confirm `al1` self-parses cross-file `use` imports cleanly!
+            let useFile = tmpDir.appendingPathComponent("uses_imports.al").path
+            try """
+            proven mod selfhost.with_use
+            use al.std.crypto.blake2b
+            use al.std.crypto.constant_time
+            pub fun ok(_ x: u32) -> u32 spec { ensures result == x } { x }
+            """
+            .write(toFile: useFile, atomically: true, encoding: .utf8)
+            let useRes = try TestSupport.runProcess(al1Bin, ["check", useFile])
+            #expect(useRes.status == 0)
+            #expect(useRes.stdout.hasPrefix("CHECK 0 0 "))
 
             // 2. Compile & execute ARM64 + 128-bit NEON + CSDB live from `al1` (ZERO Swift at runtime)!
             let kernelsPath = tmpDir.appendingPathComponent("kernels.al").path

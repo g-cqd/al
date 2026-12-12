@@ -31,7 +31,11 @@ struct StdlibTests {
         "stdlib/net/tcp.al",
         "stdlib/gpu/metal.al",
         "stdlib/gpu/kernels.al",
-        "stdlib/simd/simd.al"
+        "stdlib/simd/simd.al",
+        "stdlib/memory/arena.al",
+        "stdlib/collections/vec.al",
+        "stdlib/collections/map.al",
+        "stdlib/text/utf8.al"
     ]
 
     @Test("Every stdlib .al file passes AlLinter, FormalSAT inter-procedural proofs, and parallel al test")

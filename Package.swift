@@ -46,7 +46,12 @@ let package = Package(
         ),
         .target(
             name: "AlCheck",
-            dependencies: ["AlLex", "AlParse"],
+            dependencies: [
+                "AlLex",
+                "AlParse",
+                .product(name: "FormalSupport", package: "AemiFormal"),
+                .product(name: "TLC", package: "AemiFormal")
+            ],
             swiftSettings: strictSettings
         ),
         .target(
@@ -111,7 +116,9 @@ let package = Package(
                 "AlEmitX86_64",
                 "AlEmitLLVM",
                 "AlEmitObject",
-                "AlEmitWasm"
+                "AlEmitWasm",
+                .product(name: "FormalSAT", package: "AemiFormal"),
+                .product(name: "FormalSupport", package: "AemiFormal")
             ],
             swiftSettings: strictSettings
         ),
