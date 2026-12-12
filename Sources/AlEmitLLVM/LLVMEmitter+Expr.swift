@@ -132,6 +132,12 @@ extension LLVMEmitter {
                 return emitStructConstruct(typeName: typeName, args: args, into: &ir)
             }
         }
+        if let simdStatic = tryEmitSimdStaticCall(callee: callee, args: args, into: &ir) {
+            return simdStatic
+        }
+        if let simdInst = tryEmitSimdInstanceCall(callee: callee, args: args, into: &ir) {
+            return simdInst
+        }
         if let runtimeIntrinsic = tryEmitTypeRuntimeCall(callee: callee, args: args, into: &ir) {
             return runtimeIntrinsic
         }
@@ -347,29 +353,44 @@ extension LLVMEmitter {
                 if let enc = ir.enclosingType, let sig = ir.fnSigs["\(enc).\(fnName)"] { return sig.returnType }
                 return ir.fnSigs[fnName]?.returnType ?? hint
             case .member(.genericType(let typeName, let gArgs), let methodName):
+                if let spec = simdVectorSpec(for: typeName, genericArgs: gArgs) {
+                    return .simd(lanes: spec.lanes, elem: spec.elem)
+                }
                 if let spec = specializeTypeName(typeName, args: gArgs), let sig = ir.fnSigs["\(spec).\(methodName)"] {
                     return sig.returnType
                 }
                 return ir.fnSigs["\(typeName).\(methodName)"]?.returnType ?? hint
-            case .member(.ident(let baseName), let methodName):
-                if baseName == "ConstantTime" {
+            case .member(let baseExpr, let methodName):
+                let baseTy = inferExprType(baseExpr, ir: ir, hint: .void)
+                if case .simd(let lanes, let elem) = baseTy.unwrappedSecret {
                     switch methodName {
-                        case "begin_timing_safe": return .u64
-                        case "is_dit_enabled": return .bool
-                        case "wipe", "end_timing_safe": return .void
-                        case "barrier": return hint
-                        default: break
+                        case "store": return .void
+                        case "lane", "reduce_add", "reduce_or", "reduce_xor": return elem
+                        case "any_nonzero", "all_zero": return .bool
+                        default: return .simd(lanes: lanes, elem: elem)
                     }
                 }
-                if baseName == "Semaphore", methodName == "create" { return .structType("Semaphore") }
-                if ir.enumLayouts[baseName]?.case(methodName) != nil { return .enumType(baseName) }
-                if let slot = ir.locals[baseName], let owner = structTypeName(slot.type) {
-                    if let intrinsicTy = inferConcurrencyMethodType(owner: owner, methodName: methodName, ir: ir) {
-                        return intrinsicTy
+                if case .ident(let baseName) = baseExpr {
+                    if baseName == "ConstantTime" {
+                        switch methodName {
+                            case "begin_timing_safe": return .u64
+                            case "is_dit_enabled": return .bool
+                            case "wipe", "end_timing_safe": return .void
+                            case "barrier": return hint
+                            default: break
+                        }
                     }
-                    if let sig = ir.fnSigs["\(owner).\(methodName)"] { return sig.returnType }
+                    if baseName == "Semaphore", methodName == "create" { return .structType("Semaphore") }
+                    if ir.enumLayouts[baseName]?.case(methodName) != nil { return .enumType(baseName) }
+                    if let slot = ir.locals[baseName], let owner = structTypeName(slot.type) {
+                        if let intrinsicTy = inferConcurrencyMethodType(owner: owner, methodName: methodName, ir: ir) {
+                            return intrinsicTy
+                        }
+                        if let sig = ir.fnSigs["\(owner).\(methodName)"] { return sig.returnType }
+                    }
+                    return ir.fnSigs["\(baseName).\(methodName)"]?.returnType ?? hint
                 }
-                return ir.fnSigs["\(baseName).\(methodName)"]?.returnType ?? hint
+                return hint
             default:
                 return hint
         }

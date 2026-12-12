@@ -15,6 +15,7 @@ extension LLVMEmitter {
         var needsMmap: Bool = false
         var needsTimingSafe: Bool = false
         var needsVolatileMemset: Bool = false
+        var simdIntrinsics: Set<String> = []
         var actorLocks: Set<String> = []
         var workerTypeDefs: [String] = []
         var workerThunks: [String] = []
@@ -73,6 +74,9 @@ extension LLVMEmitter {
         }
         if reqs.needsVolatileMemset {
             out += "declare void @llvm.memset.p0.i64(ptr nocapture writeonly, i8, i64, i1 immarg)\n\n"
+        }
+        if !reqs.simdIntrinsics.isEmpty {
+            out += reqs.simdIntrinsics.sorted().joined(separator: "\n") + "\n\n"
         }
         for actor in reqs.actorLocks.sorted() {
             out += "@__al_actor_lock_\(actor) = internal global i32 0, align 4\n"
@@ -307,39 +311,16 @@ extension LLVMEmitter {
         parentIR.runtime.workerThunks.append(thunkDef)
     }
 
-    private static func emitPthreadSpawnJoin(
+    private static func emitStoreCaptures(
+        into argSlot: String,
         argTyName: String,
-        fnName: String,
-        workerCount: String,
+        widValue: String,
         captures: [(name: String, slot: LocalSlot)],
-        into ir: inout IRBuilder
+        ir: inout IRBuilder
     ) {
-        let threadsArr = ir.fresh("tg_threads")
-        let argsArr = ir.fresh("tg_args")
-        let idxSlot = ir.fresh("tg_i")
-        ir.emit("\(threadsArr) = alloca [64 x ptr], align 8")
-        ir.emit("\(argsArr) = alloca [64 x \(argTyName)], align 8")
-        ir.emit("\(idxSlot) = alloca i64")
-
-        // Spawn loop
-        let spHead = ir.freshLabel("tg_sp_head")
-        let spBody = ir.freshLabel("tg_sp_body")
-        let spDone = ir.freshLabel("tg_sp_done")
-        ir.emit("store i64 0, ptr \(idxSlot)")
-        ir.emitTerminator("br label %\(spHead)")
-        ir.label(spHead)
-        let si = ir.fresh("si")
-        let scmp = ir.fresh("scmp")
-        ir.emit("\(si) = load i64, ptr \(idxSlot)")
-        ir.emit("\(scmp) = icmp slt i64 \(si), \(workerCount)")
-        ir.emitTerminator("br i1 \(scmp), label %\(spBody), label %\(spDone)")
-
-        ir.label(spBody)
-        let argSlot = ir.fresh("arg_slot")
         let widField = ir.fresh("wid_fld")
-        ir.emit("\(argSlot) = getelementptr inbounds [64 x \(argTyName)], ptr \(argsArr), i64 0, i64 \(si)")
         ir.emit("\(widField) = getelementptr inbounds \(argTyName), ptr \(argSlot), i32 0, i32 0")
-        ir.emit("store i64 \(si), ptr \(widField)")
+        ir.emit("store i64 \(widValue), ptr \(widField)")
         var storeIdx = 1
         for cap in captures {
             let fld = ir.fresh("cap_fld")
@@ -357,6 +338,39 @@ extension LLVMEmitter {
                 storeIdx += 1
             }
         }
+    }
+
+    private static func emitPthreadSpawnJoin(
+        argTyName: String,
+        fnName: String,
+        workerCount: String,
+        captures: [(name: String, slot: LocalSlot)],
+        into ir: inout IRBuilder
+    ) {
+        let threadsArr = ir.fresh("tg_threads")
+        let argsArr = ir.fresh("tg_args")
+        let idxSlot = ir.fresh("tg_i")
+        ir.emit("\(threadsArr) = alloca [64 x ptr], align 8")
+        ir.emit("\(argsArr) = alloca [64 x \(argTyName)], align 8")
+        ir.emit("\(idxSlot) = alloca i64")
+
+        // Spawn workers 1 ..< workerCount on pthreads, then run worker 0 inline on calling thread!
+        let spHead = ir.freshLabel("tg_sp_head")
+        let spBody = ir.freshLabel("tg_sp_body")
+        let spDone = ir.freshLabel("tg_sp_done")
+        ir.emit("store i64 1, ptr \(idxSlot)")
+        ir.emitTerminator("br label %\(spHead)")
+        ir.label(spHead)
+        let si = ir.fresh("si")
+        let scmp = ir.fresh("scmp")
+        ir.emit("\(si) = load i64, ptr \(idxSlot)")
+        ir.emit("\(scmp) = icmp slt i64 \(si), \(workerCount)")
+        ir.emitTerminator("br i1 \(scmp), label %\(spBody), label %\(spDone)")
+
+        ir.label(spBody)
+        let argSlot = ir.fresh("arg_slot")
+        ir.emit("\(argSlot) = getelementptr inbounds [64 x \(argTyName)], ptr \(argsArr), i64 0, i64 \(si)")
+        emitStoreCaptures(into: argSlot, argTyName: argTyName, widValue: si, captures: captures, ir: &ir)
         let thSlot = ir.fresh("th_slot")
         let rc = ir.fresh("pth_rc")
         ir.emit("\(thSlot) = getelementptr inbounds [64 x ptr], ptr \(threadsArr), i64 0, i64 \(si)")
@@ -366,12 +380,17 @@ extension LLVMEmitter {
         ir.emit("store i64 \(nextS), ptr \(idxSlot)")
         ir.emitTerminator("br label %\(spHead)")
 
-        // Join loop (structured concurrency: guaranteed all children finish before returning!)
         ir.label(spDone)
+        let arg0 = ir.fresh("arg0_slot")
+        ir.emit("\(arg0) = getelementptr inbounds [64 x \(argTyName)], ptr \(argsArr), i64 0, i64 0")
+        emitStoreCaptures(into: arg0, argTyName: argTyName, widValue: "0", captures: captures, ir: &ir)
+        let w0Res = ir.fresh("w0_ret")
+        ir.emit("\(w0Res) = call ptr \(fnName)(ptr \(arg0))")
+
         let jnHead = ir.freshLabel("tg_jn_head")
         let jnBody = ir.freshLabel("tg_jn_body")
         let jnDone = ir.freshLabel("tg_jn_done")
-        ir.emit("store i64 0, ptr \(idxSlot)")
+        ir.emit("store i64 1, ptr \(idxSlot)")
         ir.emitTerminator("br label %\(jnHead)")
         ir.label(jnHead)
         let ji = ir.fresh("ji")

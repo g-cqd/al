@@ -162,7 +162,16 @@ int main(int argc, char **argv) {
 }
 EOF
 
-clang -O3 -mcpu=native -I"$CAEMI/include" -I"$CAEMICPU/include" \
+CC_BIN="clang"
+if [ -x "/opt/homebrew/opt/llvm/bin/clang" ]; then
+    CC_BIN="/opt/homebrew/opt/llvm/bin/clang"
+fi
+SDK_FLAGS=""
+if [ "$CC_BIN" != "clang" ]; then
+    SDK_FLAGS="-isysroot $(xcrun --show-sdk-path)"
+fi
+
+"$CC_BIN" $SDK_FLAGS -O3 -mcpu=native -I"$CAEMI/include" -I"$CAEMICPU/include" \
     "$TMP/bench_c_and_al.c" \
     "$TMP/argon2_al.ll" \
     "$CAEMI/aemi_argon2_fill.c" \

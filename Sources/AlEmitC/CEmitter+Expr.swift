@@ -14,6 +14,8 @@ extension CEmitter {
             case .i32: return "int32_t"
             case .i64: return "int64_t"
             case .span: return "al_span_u8"
+            case .simd(let lanes, let elem):
+                return "\(cType(elem)) __attribute__((vector_size(\(lanes) * sizeof(\(cType(elem))))))"
             case .secret(let inner): return cType(inner)
             case .linear(let n), .structType(let n), .enumType(let n): return n
         }

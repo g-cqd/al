@@ -112,6 +112,24 @@ extension Checker {
                         resolveType($0, linearTypes: linearTypes, enumNames: enumNames, fn: fn, into: &diagnostics)
                     } ?? .u8
                 return .span(elem)
+            case "Simd2":
+                let elem =
+                    args.first.map {
+                        resolveType($0, linearTypes: linearTypes, enumNames: enumNames, fn: fn, into: &diagnostics)
+                    } ?? .u64
+                return .simd(lanes: 2, elem: elem)
+            case "Simd4":
+                let elem =
+                    args.first.map {
+                        resolveType($0, linearTypes: linearTypes, enumNames: enumNames, fn: fn, into: &diagnostics)
+                    } ?? .u32
+                return .simd(lanes: 4, elem: elem)
+            case "Simd16":
+                let elem =
+                    args.first.map {
+                        resolveType($0, linearTypes: linearTypes, enumNames: enumNames, fn: fn, into: &diagnostics)
+                    } ?? .u8
+                return .simd(lanes: 16, elem: elem)
             default:
                 if enumNames.contains(name) { return .enumType(name) }
                 if let spec = specializedStructName(name, args: args) {

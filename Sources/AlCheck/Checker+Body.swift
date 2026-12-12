@@ -214,6 +214,43 @@ extension Checker {
         return ty
     }
 
+    private static func checkSimdStaticType(
+        baseName: String,
+        genericArgs: [TypeExpr],
+        method: String,
+        ctx: inout FunctionContext
+    ) -> AlType? {
+        let lanes: Int
+        let defaultElem: AlType
+        switch baseName {
+            case "Simd2": (lanes, defaultElem) = (2, .u64)
+            case "Simd4": (lanes, defaultElem) = (4, .u32)
+            case "Simd16": (lanes, defaultElem) = (16, .u8)
+            default: return nil
+        }
+        guard method == "load" || method == "splat" || method == "make" || method == "zero" else { return nil }
+        let elem =
+            genericArgs.first.map {
+                resolveType(
+                    $0,
+                    linearTypes: ctx.linearTypes,
+                    enumNames: Set(ctx.enumLayouts.keys),
+                    fn: ctx.fnName,
+                    into: &ctx.diagnostics
+                )
+            } ?? defaultElem
+        return .simd(lanes: lanes, elem: elem)
+    }
+
+    private static func checkSimdInstanceType(lanes: Int, elem: AlType, method: String) -> AlType {
+        switch method {
+            case "store": return .void
+            case "lane", "reduce_add", "reduce_or", "reduce_xor": return elem
+            case "any_nonzero", "all_zero": return .bool
+            default: return .simd(lanes: lanes, elem: elem)
+        }
+    }
+
     private static func checkConstantTimeIntrinsic(
         method: String,
         args: [CallArg],
@@ -249,6 +286,14 @@ extension Checker {
                 }
                 return (nil, name)
             case .member(.genericType(let baseName, let gArgs), let methodName):
+                if let simdTy = checkSimdStaticType(
+                    baseName: baseName,
+                    genericArgs: gArgs,
+                    method: methodName,
+                    ctx: &ctx
+                ) {
+                    return (simdTy, nil)
+                }
                 if let spec = specializedStructName(baseName, args: gArgs), ctx.fnSigs["\(spec).\(methodName)"] != nil {
                     return (nil, "\(spec).\(methodName)")
                 }
@@ -259,6 +304,9 @@ extension Checker {
                 {
                     return (ctType, nil)
                 }
+                if let localTy = ctx.env[baseName], case .simd(let lanes, let elem) = localTy.unwrappedSecret {
+                    return (checkSimdInstanceType(lanes: lanes, elem: elem, method: methodName), nil)
+                }
                 if ctx.enumLayouts[baseName]?.case(methodName) != nil {
                     return (.enumType(baseName), nil)
                 }
@@ -268,6 +316,12 @@ extension Checker {
                     return (nil, "\(ownerType).\(methodName)")
                 }
                 return (nil, "\(baseName).\(methodName)")
+            case .member(let baseExpr, let methodName):
+                let bTy = checkExpr(baseExpr, ctx: &ctx)
+                if case .simd(let lanes, let elem) = bTy.unwrappedSecret {
+                    return (checkSimdInstanceType(lanes: lanes, elem: elem, method: methodName), nil)
+                }
+                return (nil, nil)
             default:
                 return (nil, nil)
         }

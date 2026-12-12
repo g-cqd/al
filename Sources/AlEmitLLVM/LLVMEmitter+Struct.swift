@@ -49,6 +49,8 @@ extension LLVMEmitter {
             case .u32, .i32: return "i32"
             case .u64, .i64, .usize: return "i64"
             case .span: return "ptr"
+            case .simd(let lanes, let elem):
+                return "<\(lanes) x \(llvmType(elem, layouts: layouts, enumLayouts: enumLayouts))>"
             case .secret(let inner): return llvmType(inner, layouts: layouts, enumLayouts: enumLayouts)
             case .linear(let name), .structType(let name):
                 if enumLayouts[name] != nil { return "%enum.\(name)" }
@@ -73,6 +75,8 @@ extension LLVMEmitter {
         if structTypeName(src) != nil || structTypeName(dst) != nil { return val }
         if case .enumType = src.unwrappedSecret { return val }
         if case .enumType = dst.unwrappedSecret { return val }
+        if case .simd = src.unwrappedSecret { return val }
+        if case .simd = dst.unwrappedSecret { return val }
         let srcW = bitWidth(src)
         let dstW = bitWidth(dst)
         if srcW == dstW || dst == .void { return val }
@@ -102,6 +106,12 @@ extension LLVMEmitter {
                     case "i64": return .i64
                     case "Span":
                         return .span(args.first.map(resolveTypeExpr) ?? .u8)
+                    case "Simd2":
+                        return .simd(lanes: 2, elem: args.first.map(resolveTypeExpr) ?? .u64)
+                    case "Simd4":
+                        return .simd(lanes: 4, elem: args.first.map(resolveTypeExpr) ?? .u32)
+                    case "Simd16":
+                        return .simd(lanes: 16, elem: args.first.map(resolveTypeExpr) ?? .u8)
                     default:
                         if let spec = specializeTypeName(name, args: args) {
                             return .structType(spec)

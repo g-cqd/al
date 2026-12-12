@@ -1,16 +1,11 @@
 mod al.std.crypto.argon2
 
 /// RFC 9106 Argon2 variants (`d = 0`, `i = 1`, `id = 2`).
-pub enum Argon2Variant: u32 {
-    case d  = 0
-    case i  = 1
-    case id = 2
-}
+pub enum Argon2Variant: u32 { case d = 0; case i = 1; case id = 2 }
 
-/// Timing-safe RFC 9106 Argon2 (`Argon2d`, `Argon2i`, `Argon2id`) in 100% pure `al`:
-///   - Hardware ARMv8.4 `PSTATE.DIT` (`timingsafe_enable_if_supported` / `restore`) on main & every `TaskGroup` worker
-///   - Page-aligned `mmap`/`munmap` memory arena with volatile non-eliminable zeroing (`@llvm.memset(..., volatile=true)`)
-///   - Constant-time `Argon2.verify` under `effects constant_time` (`PSTATE.DIT` + `CSDB` + compiler barrier)
+/// Timing-safe NEON+SHA3 RFC 9106 Argon2 (`Argon2d`, `Argon2i`, `Argon2id`) in 100% pure `al`:
+///   - Hardware ARMv8.4 `PSTATE.DIT` + 128-bit `Simd2<u64>` (`UMULL.2D` + `XAR` + `EOR3` + `EXT.16B`)
+///   - Page-aligned `mmap`/`munmap` memory arena with volatile zeroing + constant-time `Argon2.verify`
 pub struct Argon2 {
     /// RFC 9106 parameter validation (proven by FormalSAT).
     pub fun valid_params(memory_kib: u32, passes: u32, lanes: u32, tag_len: u32) -> bool
@@ -24,60 +19,63 @@ pub struct Argon2 {
         (memory_kib / (4 * lanes)) * 4
     }
 
-    private fun rotr64(_ x: u64, _ n: u64) -> u64
-    spec { requires n >= 1 && n < 64 } { (x >> n) | (x << (64 - n)) }
-
-    /// RFC 9106 BlaMka multiply-add: `x + y + 2 * lo32(x) * lo32(y) (mod 2^64)`.
+    private fun rotr64(_ x: u64, _ n: u64) -> u64 spec { requires n >= 1 && n < 64 } { (x >> n) | (x << (64 - n)) }
     pub fun blamka(_ x: u64, _ y: u64) -> u64 { x +% y +% (2 *% ((x & 0xFFFFFFFF) *% (y & 0xFFFFFFFF))) }
 
-    private fun gb(mut v: Span<u64>, a: usize, b: usize, c: usize, d: usize) {
-        var va: u64 = Argon2.blamka(v[a], v[b]); var vd: u64 = Argon2.rotr64(v[d] ^ va, 32)
-        var vc: u64 = Argon2.blamka(v[c], vd);   var vb: u64 = Argon2.rotr64(v[b] ^ vc, 24)
-        va = Argon2.blamka(va, vb);              vd = Argon2.rotr64(vd ^ va, 16)
-        vc = Argon2.blamka(vc, vd);              vb = Argon2.rotr64(vb ^ vc, 63)
-        v[a] = va; v[b] = vb; v[c] = vc; v[d] = vd
+    private fun permute_stripe(mut z: Span<u64>, base: usize, s: usize) {
+        var a0: Simd2<u64> = Simd2<u64>.load(z, at: base);         var a1: Simd2<u64> = Simd2<u64>.load(z, at: base + s)
+        var b0: Simd2<u64> = Simd2<u64>.load(z, at: base + 2 * s); var b1: Simd2<u64> = Simd2<u64>.load(z, at: base + 3 * s)
+        var c0: Simd2<u64> = Simd2<u64>.load(z, at: base + 4 * s); var c1: Simd2<u64> = Simd2<u64>.load(z, at: base + 5 * s)
+        var d0: Simd2<u64> = Simd2<u64>.load(z, at: base + 6 * s); var d1: Simd2<u64> = Simd2<u64>.load(z, at: base + 7 * s)
+        for half in 0..2 {
+            a0 = a0.blamka(b0); a1 = a1.blamka(b1); d0 = d0.xar(a0, 32); d1 = d1.xar(a1, 32)
+            c0 = c0.blamka(d0); c1 = c1.blamka(d1); b0 = b0.xar(c0, 24); b1 = b1.xar(c1, 24)
+            a0 = a0.blamka(b0); a1 = a1.blamka(b1); d0 = d0.xar(a0, 16); d1 = d1.xar(a1, 16)
+            c0 = c0.blamka(d0); c1 = c1.blamka(d1); b0 = b0.xar(c0, 63); b1 = b1.xar(c1, 63)
+            let nb0: Simd2<u64> = half == 0 ? b0.blend_hl(b1) : b1.blend_hl(b0)
+            let nb1: Simd2<u64> = half == 0 ? b1.blend_hl(b0) : b0.blend_hl(b1)
+            let nd0: Simd2<u64> = half == 0 ? d1.blend_hl(d0) : d0.blend_hl(d1)
+            let nd1: Simd2<u64> = half == 0 ? d0.blend_hl(d1) : d1.blend_hl(d0)
+            let tc: Simd2<u64> = c0; c0 = c1; c1 = tc; b0 = nb0; b1 = nb1; d0 = nd0; d1 = nd1
+        }
+        a0.store(mut z, at: base);          a1.store(mut z, at: base + s)
+        b0.store(mut z, at: base + 2 * s);  b1.store(mut z, at: base + 3 * s)
+        c0.store(mut z, at: base + 4 * s);  c1.store(mut z, at: base + 5 * s)
+        d0.store(mut z, at: base + 6 * s);  d1.store(mut z, at: base + 7 * s)
     }
 
     private fun permute_block(mut z: Span<u64>) {
-        for row in 0..8 {
-            let b: usize = row * 16
-            Argon2.gb(mut z, a: b + 0, b: b + 4, c: b + 8, d: b + 12);  Argon2.gb(mut z, a: b + 1, b: b + 5, c: b + 9, d: b + 13)
-            Argon2.gb(mut z, a: b + 2, b: b + 6, c: b + 10, d: b + 14); Argon2.gb(mut z, a: b + 3, b: b + 7, c: b + 11, d: b + 15)
-            Argon2.gb(mut z, a: b + 0, b: b + 5, c: b + 10, d: b + 15); Argon2.gb(mut z, a: b + 1, b: b + 6, c: b + 11, d: b + 12)
-            Argon2.gb(mut z, a: b + 2, b: b + 7, c: b + 8, d: b + 13);  Argon2.gb(mut z, a: b + 3, b: b + 4, c: b + 9, d: b + 14)
-        }
-        for col in 0..8 {
-            let c: usize = col * 2
-            Argon2.gb(mut z, a: c + 0, b: c + 32, c: c + 64, d: c + 96);  Argon2.gb(mut z, a: c + 1, b: c + 33, c: c + 65, d: c + 97)
-            Argon2.gb(mut z, a: c + 16, b: c + 48, c: c + 80, d: c + 112); Argon2.gb(mut z, a: c + 17, b: c + 49, c: c + 81, d: c + 113)
-            Argon2.gb(mut z, a: c + 0, b: c + 33, c: c + 80, d: c + 113); Argon2.gb(mut z, a: c + 1, b: c + 48, c: c + 81, d: c + 96)
-            Argon2.gb(mut z, a: c + 16, b: c + 49, c: c + 64, d: c + 97); Argon2.gb(mut z, a: c + 17, b: c + 32, c: c + 65, d: c + 112)
-        }
+        for row in 0..8 { Argon2.permute_stripe(mut z, base: row * 16, s: 2) }
+        for col in 0..8 { Argon2.permute_stripe(mut z, base: col * 2, s: 16) }
     }
 
-    /// RFC 9106 compression `G(prev, ref)` using caller-provided scratch buffers (wiped by caller at segment exit).
+    /// RFC 9106 compression `G(prev, ref)` in 128-bit NEON+SHA3 using caller-provided scratch buffers.
     private fun compress_block_with_scratch(
-        mut mem: Span<u64>, dst_off: usize, prev_off: usize, ref_off: usize, with_xor: bool,
-        mut r: Span<u64>, mut z: Span<u64>
+        mut mem: Span<u64>, dst_off: usize, prev_off: usize, ref_off: usize, with_xor: bool, mut r: Span<u64>, mut z: Span<u64>
     ) {
-        for i in 0..128 { let x: u64 = mem[prev_off + i] ^ mem[ref_off + i]; r[i] = x; z[i] = x }
+        for k in 0..64 {
+            let o: usize = k * 2
+            let x: Simd2<u64> = Simd2<u64>.load(mem, at: prev_off + o).xor(Simd2<u64>.load(mem, at: ref_off + o))
+            x.store(mut r, at: o); x.store(mut z, at: o)
+        }
         Argon2.permute_block(mut z)
-        if with_xor { for i in 0..128 { mem[dst_off + i] = mem[dst_off + i] ^ z[i] ^ r[i] } }
-        else        { for i in 0..128 { mem[dst_off + i] = z[i] ^ r[i] } }
+        if with_xor {
+            for k in 0..64 { let o: usize = k * 2; Simd2<u64>.load(mem, at: dst_off + o).eor3(Simd2<u64>.load(z, at: o), Simd2<u64>.load(r, at: o)).store(mut mem, at: dst_off + o) }
+        } else {
+            for k in 0..64 { let o: usize = k * 2; Simd2<u64>.load(z, at: o).xor(Simd2<u64>.load(r, at: o)).store(mut mem, at: dst_off + o) }
+        }
     }
 
     private fun compress_zero_block(mut dst: Span<u64>, _ src: Span<u64>) {
         var z: Span<u64> = StackBuf.alloc_u64(128)
-        for i in 0..128 { z[i] = src[i] }
+        for k in 0..64 { Simd2<u64>.load(src, at: k * 2).store(mut z, at: k * 2) }
         Argon2.permute_block(mut z)
-        for i in 0..128 { dst[i] = z[i] ^ src[i] }
+        for k in 0..64 { Simd2<u64>.load(z, at: k * 2).xor(Simd2<u64>.load(src, at: k * 2)).store(mut dst, at: k * 2) }
         ConstantTime.wipe(mut z)
     }
 
     private fun next_addresses(mut address: Span<u64>, mut input: Span<u64>, mut scratch: Span<u64>) {
-        input[6] = input[6] +% 1
-        Argon2.compress_zero_block(mut scratch, input)
-        Argon2.compress_zero_block(mut address, scratch)
+        input[6] = input[6] +% 1; Argon2.compress_zero_block(mut scratch, input); Argon2.compress_zero_block(mut address, scratch)
     }
 
     /// RFC 9106 §3.4.1.2 branchless reference column calculation.
