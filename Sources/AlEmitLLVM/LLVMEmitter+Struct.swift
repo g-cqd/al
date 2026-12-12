@@ -4,6 +4,38 @@ internal import AlParse
 /// Composite value (`struct` / `actor`) memory layout, constructors, GEP field loads/stores,
 /// and `self` / `mut self` instance method lowering for Lane-2 LLVM IR.
 extension LLVMEmitter {
+    struct StringPool {
+        var defs: [String] = []
+        var map: [String: String] = [:]
+
+        mutating func intern(_ rawLiteral: String) -> String {
+            let decoded = decodeString(rawLiteral)
+            if let existing = map[decoded] { return existing }
+            let sym = "@.str.\(defs.count)"
+            let utf8 = Array(decoded.utf8)
+            var escaped = ""
+            for b in utf8 {
+                if b >= 0x20 && b <= 0x7E && b != 0x22 && b != 0x5C {
+                    escaped.append(Character(UnicodeScalar(b)))
+                } else {
+                    let hex = String(b, radix: 16, uppercase: true)
+                    escaped += hex.count == 1 ? "\\0\(hex)" : "\\\(hex)"
+                }
+            }
+            defs.append("\(sym) = private unnamed_addr constant [\(utf8.count + 1) x i8] c\"\(escaped)\\00\", align 1")
+            map[decoded] = sym
+            return sym
+        }
+
+        private func decodeString(_ raw: String) -> String {
+            var s = raw
+            if s.hasPrefix("\""), s.hasSuffix("\""), s.count >= 2 {
+                s = String(s.dropFirst().dropLast())
+            }
+            return s.replacing("\\n", with: "\n").replacing("\\t", with: "\t").replacing("\\\"", with: "\"")
+        }
+    }
+
     static func llvmType(
         _ ty: AlType,
         layouts: [String: StructLayout] = [:],

@@ -7,6 +7,42 @@ internal import AlParse
 ///   - `Mutex<T>` (`with_lock { val in ... }` -> direct Darwin `os_unfair_lock_lock` / `os_unfair_lock_unlock`
 ///     with zero-cost inline closure body!)
 extension LLVMEmitter {
+    static func functionAttributes(
+        for fn: FunctionDecl,
+        sig: FunctionSignature,
+        hasNativeExterns: Bool
+    ) -> String {
+        var attrs = ["nounwind"]
+        let effects = Set(fn.spec?.effects ?? [])
+        let mayDiverge =
+            effects.contains(.div) || effects.contains(.unsafe) || effects.contains(.async)
+            || fn.isAsync || fn.isolation.canonicalActorName != nil
+            || fn.name.hasPrefix("__al_test_")
+        let hasIO = effects.contains {
+            if case .io = $0 { return true }
+            return false
+        }
+        let hasMut = fn.params.contains { $0.mode == .mut }
+        let hasPtrParam =
+            fn.params.contains { $0.name == "self" }
+            || sig.params.contains {
+                if case .span = $0.unwrappedSecret { return true }
+                return false
+            }
+        if !mayDiverge && !hasIO && !hasNativeExterns {
+            attrs.append("willreturn")
+            if !hasMut && !hasPtrParam {
+                attrs.append("memory(none)")
+            } else if !hasMut {
+                attrs.append("memory(argmem: read)")
+            }
+        }
+        if fn.body.statements.count <= 12 {
+            attrs.append("inlinehint")
+        }
+        return attrs.joined(separator: " ")
+    }
+
     static func emitConcurrencyExternsIfNeeded(in module: CheckedModule) -> String {
         let usesMutex = module.structLayouts.keys.contains { $0.hasPrefix("Mutex__") }
         guard usesMutex else { return "" }
@@ -60,6 +96,7 @@ extension LLVMEmitter {
             )
         }
         if owner.hasPrefix("Mutex__"), let field = layout.field("value"), methodName == "with_lock" {
+            ir.runtime.needsUnfairLock = true
             return emitMutexWithLock(
                 slot: slot,
                 owner: owner,
@@ -67,6 +104,9 @@ extension LLVMEmitter {
                 args: args,
                 into: &ir
             )
+        }
+        if owner == "Semaphore" {
+            return tryEmitSemaphoreCall(slot: slot, methodName: methodName, into: &ir)
         }
         return nil
     }

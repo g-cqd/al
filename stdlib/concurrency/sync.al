@@ -76,8 +76,10 @@ pub struct LockSpy: Lockable {
     pub fun is_balanced(self) -> bool { self.acquisitions == self.releases }
 }
 
-/// Bounded counting semaphore (`Semaphore`) with FormalSAT-proven permit invariants.
+/// Bounded counting semaphore (`Semaphore`) backed directly by Darwin `dispatch_semaphore`
+/// (`libSystem.B.dylib`, zero Swift runtime!) with FormalSAT-proven permit invariants.
 pub struct Semaphore {
+    let handle: u64
     let capacity: u32
 
     /// Acquires one permit when `available > 0`; never underflows.
@@ -151,6 +153,20 @@ suite "Lockable, Mutex, LockSpy, Semaphore & Barrier" {
         let after_acq: u32 = Semaphore.try_acquire(avail as u32, capacity: 4)
         let after_rel: u32 = Semaphore.release(avail as u32, capacity: 4)
         after_acq <= 4 && after_rel <= 4
+    }
+
+    test "OS Semaphore executes live Darwin dispatch_semaphore wait/try_wait/signal/destroy" {
+        var sem: Semaphore = Semaphore.create(initial: 2, capacity: 2)
+        let p1: bool = sem.try_wait()
+        let p2: bool = sem.try_wait()
+        let empty: bool = !sem.try_wait()
+        let _ = sem.signal()
+        let w: i64 = sem.wait()
+        // Restore count back to initial value (2) before dispatch_release!
+        let _ = sem.signal()
+        let _ = sem.signal()
+        sem.destroy()
+        p1 && p2 && empty && w == 0
     }
 
     test "Barrier cycles cleanly and native sched_yield succeeds" {

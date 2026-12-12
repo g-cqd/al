@@ -86,10 +86,16 @@ extension LLVMEmitter {
                         to: fnRet,
                         into: &ir
                     )
+                    if let actorName = ir.activeActorLock {
+                        ir.emit("call void @os_unfair_lock_unlock(ptr @__al_actor_lock_\(actorName))")
+                    }
                     ir.emitTerminator(
                         "ret \(llvmType(fnRet, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)) \(coerced)"
                     )
                 } else {
+                    if let actorName = ir.activeActorLock {
+                        ir.emit("call void @os_unfair_lock_unlock(ptr @__al_actor_lock_\(actorName))")
+                    }
                     ir.emitTerminator("ret void")
                 }
 

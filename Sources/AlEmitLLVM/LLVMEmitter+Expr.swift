@@ -34,7 +34,10 @@ extension LLVMEmitter {
             case .call(let callee, let genArgs, let args):
                 return emitCall(callee: callee, genericArgs: genArgs, args: args, into: &ir)
             case .ifExpr(let cond, let thenB, let elseB):
-                if let elseB, !thenB.statements.isEmpty || !elseB.statements.isEmpty {
+                if let elseB,
+                    !thenB.statements.isEmpty || !elseB.statements.isEmpty
+                        || exprMayHaveEffect(thenB.trailingExpr) || exprMayHaveEffect(elseB.trailingExpr)
+                {
                     return emitIfValue(cond: cond, thenB: thenB, elseB: elseB, targetType: hint, into: &ir)
                 }
                 let cVal = emitExpr(cond, hint: .bool, into: &ir)
@@ -128,6 +131,9 @@ extension LLVMEmitter {
             if isConcreteStruct(typeName, layouts: ir.structLayouts) {
                 return emitStructConstruct(typeName: typeName, args: args, into: &ir)
             }
+        }
+        if let runtimeIntrinsic = tryEmitTypeRuntimeCall(callee: callee, args: args, into: &ir) {
+            return runtimeIntrinsic
         }
         if case .member(.ident(let enumName), let caseName) = callee,
             ir.enumLayouts[enumName]?.case(caseName) != nil
@@ -268,6 +274,7 @@ extension LLVMEmitter {
             case .call(let callee, let gArgs, _):
                 return inferCallType(callee: callee, genericArgs: gArgs, ir: ir, hint: hint)
             case .boolLit: return .bool
+            case .intLit: return hint == .bool ? .i64 : hint
             case .charLit: return .u8
             case .binary(let op, let lhs, let rhs):
                 switch op {
@@ -276,6 +283,24 @@ extension LLVMEmitter {
                 }
             case .unary(.not, _): return .bool
             default: return hint
+        }
+    }
+
+    private static func exprMayHaveEffect(_ expr: Expr?) -> Bool {
+        guard let expr else { return false }
+        switch expr {
+            case .call, .index, .awaitExpr, .tryPropagate, .switchExpr, .block:
+                return true
+            case .binary(let op, let lhs, let rhs):
+                if op == .div || op == .mod { return true }
+                return exprMayHaveEffect(lhs) || exprMayHaveEffect(rhs)
+            case .unary(_, let i), .cast(let i, _), .moveExpr(let i), .mutExpr(let i):
+                return exprMayHaveEffect(i)
+            case .ifExpr(let c, let t, let e):
+                return exprMayHaveEffect(c) || !t.statements.isEmpty || exprMayHaveEffect(t.trailingExpr)
+                    || (e.map { !$0.statements.isEmpty || exprMayHaveEffect($0.trailingExpr) } ?? false)
+            default:
+                return false
         }
     }
 
@@ -294,17 +319,11 @@ extension LLVMEmitter {
                 }
                 return ir.fnSigs["\(typeName).\(methodName)"]?.returnType ?? hint
             case .member(.ident(let baseName), let methodName):
+                if baseName == "Semaphore", methodName == "create" { return .structType("Semaphore") }
                 if ir.enumLayouts[baseName]?.case(methodName) != nil { return .enumType(baseName) }
                 if let slot = ir.locals[baseName], let owner = structTypeName(slot.type) {
-                    if owner.hasPrefix("Atomic__") {
-                        if methodName == "compare_exchange" { return .bool }
-                        if methodName == "store" { return .void }
-                        if let fTy = ir.structLayouts[owner]?.field("value")?.type { return fTy }
-                    }
-                    if owner.hasPrefix("Mutex__"), methodName == "with_lock",
-                        let fTy = ir.structLayouts[owner]?.field("value")?.type
-                    {
-                        return fTy
+                    if let intrinsicTy = inferConcurrencyMethodType(owner: owner, methodName: methodName, ir: ir) {
+                        return intrinsicTy
                     }
                     if let sig = ir.fnSigs["\(owner).\(methodName)"] { return sig.returnType }
                 }
@@ -312,5 +331,22 @@ extension LLVMEmitter {
             default:
                 return hint
         }
+    }
+
+    private static func inferConcurrencyMethodType(owner: String, methodName: String, ir: IRBuilder) -> AlType? {
+        if owner == "Semaphore" {
+            if methodName == "try_wait" { return .bool }
+            if methodName == "destroy" { return .void }
+            return .i64
+        }
+        if owner.hasPrefix("Atomic__") {
+            if methodName == "compare_exchange" { return .bool }
+            if methodName == "store" { return .void }
+            return ir.structLayouts[owner]?.field("value")?.type
+        }
+        if owner.hasPrefix("Mutex__"), methodName == "with_lock" {
+            return ir.structLayouts[owner]?.field("value")?.type
+        }
+        return nil
     }
 }

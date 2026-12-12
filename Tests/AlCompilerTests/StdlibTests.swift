@@ -560,6 +560,59 @@ struct StdlibTests {
         #expect(reloaded >= 1)
     }
 
+    @Test(
+        "Pure-al TaskGroup.run, global actor os_unfair_lock serialization & Darwin dispatch_semaphore execute with zero C harness"
+    )
+    func pureAlTaskGroupActorLockAndSemaphore() throws {
+        let src = """
+            mod test.pure_runtime
+
+            pub global actor CounterActor {
+                let id: u32
+                pub fun step(_ x: u32) -> u32 { x + 1 }
+            }
+
+            pub struct Atomic<T> {
+                var value: T
+                pub fun create(_ v: T) -> Atomic<T> { Atomic<T>(value: v) }
+            }
+
+            pub struct Semaphore {
+                let handle: u64
+                let capacity: u32
+            }
+
+            pub struct TaskGroup<T> {
+                var in_flight: u32
+            }
+
+            test "8 pure-al TaskGroup threads synchronize via Semaphore, Atomic<u64>, and serialized CounterActor" {
+                var sem: Semaphore = Semaphore.create(initial: 0, capacity: 8)
+                var done: Atomic<u64> = Atomic<u64>.create(0)
+                TaskGroup<u64>.run(workers: 8) { wid in
+                    let _ = CounterActor.step(wid as u32)
+                    let _ = done.fetch_add(1)
+                    let _ = sem.signal()
+                }
+                for _ in 0..8 {
+                    let _ = sem.wait()
+                }
+                sem.destroy()
+                done.load() == 8
+            }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        #expect(checked.isValid, "unexpected errors: \(checked.diagnostics)")
+        let ir = LLVMEmitter.emit(checked)
+        #expect(ir.contains("@__al_actor_lock_CounterActor = internal global i32 0"))
+        #expect(ir.contains("call void @os_unfair_lock_lock(ptr @__al_actor_lock_CounterActor)"))
+        #expect(ir.contains("call i32 @pthread_create("))
+        #expect(ir.contains("call i32 @pthread_join("))
+        #expect(ir.contains("call ptr @dispatch_semaphore_create("))
+        let outcomes = try AlTestRunner.runTests(checked)
+        #expect(outcomes.count == 1 && outcomes[0].passed)
+    }
+
     @Test("POSIX file I/O and POSIX loopback TCP + Darwin kqueue execute live")
     func posixIOAndLoopbackTCP() throws {
         // 1. POSIX file write + read round-trip
@@ -652,6 +705,10 @@ struct StdlibTests {
         #expect(ir.contains("udiv i64 %idx, 3"))
         #expect(ir.contains("define i64 @Grid__4__col_of("))
         #expect(ir.contains("urem i64 %idx, 4"))
+        // ComptimeFolder folds `#W * #W` -> constant `9` and `16`, and total pure functions carry `memory(none)`!
+        #expect(ir.contains("ret i64 9"))
+        #expect(ir.contains("ret i64 16"))
+        #expect(ir.contains("memory(none)"))
 
         let outcomes = try AlTestRunner.runTests(checked)
         #expect(outcomes.count == 1 && outcomes[0].passed)

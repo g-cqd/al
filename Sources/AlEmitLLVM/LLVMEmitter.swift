@@ -17,42 +17,12 @@ public enum LLVMEmitter {
         let breakLabel: String
     }
 
-    struct StringPool {
-        var defs: [String] = []
-        var map: [String: String] = [:]
-
-        mutating func intern(_ rawLiteral: String) -> String {
-            let decoded = decodeString(rawLiteral)
-            if let existing = map[decoded] { return existing }
-            let sym = "@.str.\(defs.count)"
-            let utf8 = Array(decoded.utf8)
-            var escaped = ""
-            for b in utf8 {
-                if b >= 0x20 && b <= 0x7E && b != 0x22 && b != 0x5C {
-                    escaped.append(Character(UnicodeScalar(b)))
-                } else {
-                    escaped += String(format: "\\%02X", b)
-                }
-            }
-            defs.append("\(sym) = private unnamed_addr constant [\(utf8.count + 1) x i8] c\"\(escaped)\\00\", align 1")
-            map[decoded] = sym
-            return sym
-        }
-
-        private func decodeString(_ raw: String) -> String {
-            var s = raw
-            if s.hasPrefix("\""), s.hasSuffix("\""), s.count >= 2 {
-                s = String(s.dropFirst().dropLast())
-            }
-            return s.replacing("\\n", with: "\n").replacing("\\t", with: "\t").replacing("\\\"", with: "\"")
-        }
-    }
-
     struct EmitContext {
         let checked: CheckedModule
         let allSigs: [String: FunctionSignature]
         let nativeFns: Set<String>
         var pool: StringPool = StringPool()
+        var runtime: RuntimeRequirements = RuntimeRequirements()
         var testIdx: Int = 0
     }
 
@@ -65,6 +35,8 @@ public enum LLVMEmitter {
         var structLayouts: [String: StructLayout] = [:]
         var enumLayouts: [String: EnumLayout] = [:]
         var stringPool: StringPool = StringPool()
+        var runtime: RuntimeRequirements = RuntimeRequirements()
+        var activeActorLock: String?
         var enclosingType: String?
         var loopStack: [LoopLabels] = []
         var currentReturnType: AlType = .void
@@ -116,7 +88,6 @@ public enum LLVMEmitter {
         header += "; module = \"\(checked.module.name.joined(separator: "."))\"\n\n"
         header += emitStructTypeDefinitions(checked.structLayouts)
         header += emitEnumTypeDefinitions(checked.enumLayouts)
-        header += emitConcurrencyExternsIfNeeded(in: checked)
 
         for (name, sig) in externalSignatures.sorted(by: { $0.key < $1.key })
         where checked.functionTypes[name] == nil {
@@ -132,8 +103,12 @@ public enum LLVMEmitter {
         for specStruct in checked.specializedStructs {
             body += emitTypeMethods(specStruct.methods, typeName: specStruct.name, ctx: &ctx)
         }
+        header += emitRuntimeHeader(ctx.runtime)
         if !ctx.pool.defs.isEmpty {
             header += ctx.pool.defs.joined(separator: "\n") + "\n\n"
+        }
+        if !ctx.runtime.workerThunks.isEmpty {
+            body += "\n" + ctx.runtime.workerThunks.joined(separator: "\n")
         }
         return header + body
     }
@@ -267,8 +242,15 @@ public enum LLVMEmitter {
         ir.structLayouts = layouts
         ir.enumLayouts = enums
         ir.stringPool = ctx.pool
+        ir.runtime = ctx.runtime
         ir.enclosingType = enclosingType
         ir.currentReturnType = sig.returnType
+        if let actorName = fn.isolation.canonicalActorName {
+            ir.activeActorLock = actorName
+            ir.runtime.actorLocks.insert(actorName)
+            ir.runtime.needsUnfairLock = true
+            ir.emit("call void @os_unfair_lock_lock(ptr @__al_actor_lock_\(actorName))")
+        }
         var paramDecls: [String] = []
 
         for (param, ty) in zip(fn.params, sig.params) {
@@ -296,12 +278,16 @@ public enum LLVMEmitter {
         let retTy = llvmType(sig.returnType, layouts: layouts, enumLayouts: enums)
         let linkage = fn.isPublic ? "" : "internal "
         let llvmSym = symbolName ?? fn.name
+        let fnAttrs = functionAttributes(for: fn, sig: sig, hasNativeExterns: !ctx.nativeFns.isEmpty)
         var out =
-            "define \(linkage)\(retTy) @\(llvmSym)(\(paramDecls.joined(separator: ", "))) local_unnamed_addr {\n"
+            "define \(linkage)\(retTy) @\(llvmSym)(\(paramDecls.joined(separator: ", "))) local_unnamed_addr \(fnAttrs) {\n"
         out += "entry:\n"
 
         let resultVal = emitBlock(fn.body, targetType: sig.returnType, into: &ir)
         if !ir.terminated {
+            if let actorName = ir.activeActorLock {
+                ir.emit("call void @os_unfair_lock_unlock(ptr @__al_actor_lock_\(actorName))")
+            }
             if sig.returnType == .void {
                 ir.emitTerminator("ret void")
             } else {
@@ -315,6 +301,7 @@ public enum LLVMEmitter {
             }
         }
         ctx.pool = ir.stringPool
+        ctx.runtime = ir.runtime
         if !ir.entryAllocas.isEmpty {
             out += ir.entryAllocas.joined(separator: "\n") + "\n"
         }
