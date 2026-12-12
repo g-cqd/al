@@ -1,0 +1,5 @@
+[package]
+name = "http_server"
+policy = "safe"
+
+[dependencies]

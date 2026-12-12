@@ -58,6 +58,7 @@ extension Checker {
     private static func checkBuiltinStaticType(
         baseName: String,
         methodName: String,
+        genericArgs: [TypeExpr],
         args: [CallArg],
         ctx: inout FunctionContext
     ) -> AlType? {
@@ -66,8 +67,18 @@ extension Checker {
         }
         if baseName == "RawBuf" {
             switch methodName {
+                case "load":
+                    return genericArgs.first.map {
+                        resolveType(
+                            $0,
+                            linearTypes: ctx.linearTypes,
+                            enumNames: Set(ctx.enumLayouts.keys),
+                            fn: ctx.fnName,
+                            into: &ctx.diagnostics
+                        )
+                    } ?? .u64
                 case "load_u8", "str_byte": return .u8
-                case "free", "store_u8", "store_u64": return .void
+                case "free", "store", "store_u8", "store_u64": return .void
                 default: return .u64
             }
         }
@@ -126,6 +137,7 @@ extension Checker {
                 if let intrinsic = checkBuiltinStaticType(
                     baseName: baseName,
                     methodName: methodName,
+                    genericArgs: genericArgs,
                     args: args,
                     ctx: &ctx
                 ) {

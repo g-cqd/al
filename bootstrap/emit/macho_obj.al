@@ -63,7 +63,9 @@ pub struct SelfHostMachO {
     }
 
     private fun emit_headers(
-        mut out: Span<u8>, text_len: usize, symoff: usize, nsyms: usize, stroff: usize, strsize: usize
+        mut out: Span<u8>, text_len: usize,
+        reloff: usize, nreloc: usize,
+        symoff: usize, nsyms: usize, stroff: usize, strsize: usize
     ) -> usize {
         var p: usize = 0
         // 1. mach_header_64 (32 bytes)
@@ -96,15 +98,15 @@ pub struct SelfHostMachO {
         p = SelfHostMachO.write_le64(mut out, at: p, text_len as u64)
         p = SelfHostMachO.write_le32(mut out, at: p, 208)
         p = SelfHostMachO.write_le32(mut out, at: p, 2)
-        p = SelfHostMachO.write_le32(mut out, at: p, 0)
-        p = SelfHostMachO.write_le32(mut out, at: p, 0)
+        p = SelfHostMachO.write_le32(mut out, at: p, reloff as u32)
+        p = SelfHostMachO.write_le32(mut out, at: p, nreloc as u32)
         p = SelfHostMachO.write_le32(mut out, at: p, 0x80000400)
         p = SelfHostMachO.write_le32(mut out, at: p, 0)
         p = SelfHostMachO.write_le32(mut out, at: p, 0)
         p = SelfHostMachO.write_le32(mut out, at: p, 0)
 
         // 4. LC_SYMTAB (24 bytes)
-        p = SelfHostMachO.write_le32(mut out, at: p, 0x02) // LC_SYMTAB
+        p = SelfHostMachO.write_le32(mut out, at: p, 0x02)
         p = SelfHostMachO.write_le32(mut out, at: p, 24)
         p = SelfHostMachO.write_le32(mut out, at: p, symoff as u32)
         p = SelfHostMachO.write_le32(mut out, at: p, nsyms as u32)
@@ -161,7 +163,8 @@ pub struct SelfHostMachO {
         if total > out.len { return 0 }
 
         let p: usize = SelfHostMachO.emit_headers(
-            mut out, text_len: text_len, symoff: symoff, nsyms: nsyms, stroff: stroff, strsize: strsize
+            mut out, text_len: text_len, reloff: 0, nreloc: 0,
+            symoff: symoff, nsyms: nsyms, stroff: stroff, strsize: strsize
         )
         for i in 0..aligned_text {
             out[p + i] = i < text_len && i < code.len ? code[i] : 0
@@ -169,6 +172,49 @@ pub struct SelfHostMachO {
         SelfHostMachO.write_symtab_and_strtab(
             src, tokens, fn_dir, nsyms: nsyms, symoff: symoff, stroff: stroff, strsize: strsize, mut out
         )
+        total
+    }
+
+    /// Emits a Mach-O `.o` containing a single `ARM64_RELOC_BRANCH26` external `BL` relocation
+    /// pointing to `ext_sym` (e.g. `_add_pair`) at code offset `reloc_addr`.
+    pub fun emit_object_with_branch26_reloc(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ code: Span<u8>, text_len: usize,
+        _ fn_dir: Span<u64>, reloc_addr: u32, _ ext_sym: Span<u8>, mut out: Span<u8>
+    ) -> usize {
+        let local_syms: usize = SelfHostMachO.count_dir_entries(fn_dir)
+        let nsyms: usize = local_syms + 1
+        let aligned_text: usize = (text_len + 3) & (~3)
+        let reloff: usize = SelfHostMachO.header_size() + aligned_text
+        let symoff: usize = reloff + 8
+        let stroff: usize = symoff + nsyms * 16
+        let base_str: usize = SelfHostMachO.measure_strtab(tokens, fn_dir, nsyms: local_syms)
+        let strsize: usize = (base_str + ext_sym.len + 2 + 3) & (~3)
+        let total: usize = stroff + strsize
+        if total > out.len { return 0 }
+
+        let p: usize = SelfHostMachO.emit_headers(
+            mut out, text_len: text_len, reloff: reloff, nreloc: 1,
+            symoff: symoff, nsyms: nsyms, stroff: stroff, strsize: strsize
+        )
+        for i in 0..aligned_text { out[p + i] = i < text_len && i < code.len ? code[i] : 0 }
+        // Mach-O relocation_info (8 bytes): r_address = reloc_addr,
+        // r_info = symnum | (pcrel=1 << 24) | (len=2 << 25) | (extern=1 << 27) | (BRANCH26=2 << 28)
+        let _r1: usize = SelfHostMachO.write_le32(mut out, at: reloff, reloc_addr)
+        let r_info: u32 = (local_syms as u32) | 0x2D000000
+        let _r2: usize = SelfHostMachO.write_le32(mut out, at: reloff + 4, r_info)
+
+        SelfHostMachO.write_symtab_and_strtab(
+            src, tokens, fn_dir, nsyms: local_syms, symoff: symoff, stroff: stroff, strsize: strsize, mut out
+        )
+        // Append undefined external symbol (`N_UNDF | N_EXT` = 0x01) at index `local_syms`
+        let ext_str_off: usize = base_str
+        let ext_nlist: usize = symoff + local_syms * 16
+        let _e1: usize = SelfHostMachO.write_le32(mut out, at: ext_nlist, ext_str_off as u32)
+        let _e2: usize = SelfHostMachO.write_le32(mut out, at: ext_nlist + 4, 0x00000001)
+        let _e3: usize = SelfHostMachO.write_le64(mut out, at: ext_nlist + 8, 0)
+        for k in 0..ext_sym.len {
+            if stroff + ext_str_off + k < out.len { out[stroff + ext_str_off + k] = ext_sym[k] }
+        }
         total
     }
 }
@@ -179,4 +225,14 @@ pub fun al_emit_macho_object(
     _ fn_dir: Span<u64>, mut out: Span<u8>
 ) -> usize {
     SelfHostMachO.emit_object(src, tokens, code, text_len: text_len, fn_dir, mut out)
+}
+
+/// Top-level C-ABI bootstrap entry point emitting a Mach-O `.o` with an `ARM64_RELOC_BRANCH26` relocation.
+pub fun al_emit_macho_object_reloc(
+    _ src: Span<u8>, _ tokens: Span<u64>, _ code: Span<u8>, text_len: usize,
+    _ fn_dir: Span<u64>, reloc_addr: u32, _ ext_sym: Span<u8>, mut out: Span<u8>
+) -> usize {
+    SelfHostMachO.emit_object_with_branch26_reloc(
+        src, tokens, code, text_len: text_len, fn_dir, reloc_addr: reloc_addr, ext_sym, mut out
+    )
 }

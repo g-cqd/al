@@ -86,4 +86,35 @@ struct HigherOrderAndGenericFnTests {
         let outcomes = try AlTestRunner.runTests(checked)
         #expect(outcomes.count == 1 && outcomes[0].passed)
     }
+
+    @Test("Capturing closures capture immutable AND mutable outer locals via zero-alloc { fn_ptr, env_ptr }")
+    func capturingClosuresImmutableAndMutable() throws {
+        let src = """
+            mod test.capturing_closures
+            pub fun apply_each(_ xs: Span<u64>, _ visitor: (u64) -> void) {
+                for i in 0..xs.len {
+                    visitor(xs[i])
+                }
+            }
+            pub fun transform_all(mut xs: Span<u64>, _ f: (u64) -> u64) {
+                for i in 0..xs.len {
+                    xs[i] = f(xs[i])
+                }
+            }
+            test "closures capture immutable scale/bias AND mutate outer var total cleanly" {
+                var xs: Span<u64> = StackBuf.alloc_u64(4)
+                xs[0] = 1; xs[1] = 2; xs[2] = 3; xs[3] = 4
+                let scale: u64 = 10
+                let bias: u64 = 1
+                transform_all(mut xs, { x in x *% scale +% bias }) // [11, 21, 31, 41]
+                var total: u64 = 0
+                apply_each(xs, { v in total = total +% v })
+                total == 104 && xs[0] == 11 && xs[3] == 41
+            }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        #expect(checked.isValid, "unexpected diagnostics: \(checked.diagnostics)")
+        let outcomes = try AlTestRunner.runTests(checked)
+        #expect(outcomes.count == 1 && outcomes[0].passed)
+    }
 }

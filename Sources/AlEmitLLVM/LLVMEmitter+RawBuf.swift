@@ -4,8 +4,30 @@ internal import AlParse
 /// Low-level owned heap buffer intrinsics (`RawBuf`) backing linear auto-growing stdlib containers
 /// (`OwnedVecU64`, `OwnedMapU64`, `StringBuf`) via `calloc`/`realloc`/`free` with zero Swift bridge.
 extension LLVMEmitter {
-    static func tryEmitRawBufCall(method: String, args: [CallArg], into ir: inout IRBuilder) -> String? {
+    static func tryEmitRawBufCall(
+        method: String,
+        genericArgs: [TypeExpr] = [],
+        args: [CallArg],
+        into ir: inout IRBuilder
+    ) -> String? {
         switch method {
+            case "elem_size":
+                let elemTy = genericArgs.first.map(resolveTypeExpr) ?? .u64
+                return "\(byteStride(for: elemTy))"
+            case "load":
+                let elemTy = genericArgs.first.map(resolveTypeExpr) ?? .u64
+                let irTy = llvmType(elemTy, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
+                return emitRawLoad(args: args, elemIR: irTy, align: byteStride(for: elemTy), into: &ir)
+            case "store":
+                let elemTy = genericArgs.first.map(resolveTypeExpr) ?? .u64
+                let irTy = llvmType(elemTy, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
+                return emitRawStore(
+                    args: args,
+                    elemType: elemTy,
+                    elemIR: irTy,
+                    align: byteStride(for: elemTy),
+                    into: &ir
+                )
             case "alloc":
                 guard let nExpr = args.first?.value else { return "0" }
                 ir.runtime.needsHeapAlloc = true
@@ -85,6 +107,15 @@ extension LLVMEmitter {
     private static func emitRawU64(_ expr: Expr, into ir: inout IRBuilder) -> String {
         let raw = emitExpr(expr, hint: .u64, into: &ir)
         return coerceValue(raw, from: inferExprType(expr, ir: ir, hint: .u64), to: .u64, into: &ir)
+    }
+
+    private static func byteStride(for ty: AlType) -> Int {
+        switch ty.unwrappedSecret {
+            case .bool, .u8: return 1
+            case .u16: return 2
+            case .u32, .i32, .f32: return 4
+            default: return 8
+        }
     }
 
     private static func emitRawPtr(_ expr: Expr, into ir: inout IRBuilder) -> String {

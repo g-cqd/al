@@ -36,6 +36,7 @@ public enum LLVMEmitter {
         let allSigs: [String: FunctionSignature]
         let nativeFns: Set<String>
         let platform: TargetPlatform
+        var debugInfo: DebugMetadataBuilder?
         var pool: StringPool = StringPool()
         var runtime: RuntimeRequirements = RuntimeRequirements()
         var testIdx: Int = 0
@@ -100,7 +101,8 @@ public enum LLVMEmitter {
     public static func emit(
         _ checked: CheckedModule,
         externalSignatures: [String: FunctionSignature] = [:],
-        platform: TargetPlatform = .host
+        platform: TargetPlatform = .host,
+        debugSourcePath: String? = nil
     ) -> String {
         var allSigs = externalSignatures
         for (name, sig) in checked.functionTypes { allSigs[name] = sig }
@@ -130,7 +132,14 @@ public enum LLVMEmitter {
         }
         if !externalSignatures.isEmpty { header += "\n" }
 
-        var ctx = EmitContext(checked: checked, allSigs: allSigs, nativeFns: nativeFns, platform: platform)
+        let dbg = debugSourcePath.map(DebugMetadataBuilder.init(sourcePath:))
+        var ctx = EmitContext(
+            checked: checked,
+            allSigs: allSigs,
+            nativeFns: nativeFns,
+            platform: platform,
+            debugInfo: dbg
+        )
         var body = ""
         for decl in checked.module.declarations {
             body += emitTopDecl(decl, ctx: &ctx)
@@ -149,6 +158,9 @@ public enum LLVMEmitter {
         }
         if !ctx.runtime.workerThunks.isEmpty {
             body += "\n" + ctx.runtime.workerThunks.joined(separator: "\n")
+        }
+        if let dbg = ctx.debugInfo {
+            body += "\n" + dbg.emitTrailer()
         }
         return header + body
     }
@@ -306,29 +318,7 @@ extension LLVMEmitter {
         ir.currentReturnType = sig.returnType
         ir.currentThrownType = sig.thrownType
         emitFunctionPrologueGuards(fn, into: &ir)
-        var paramDecls: [String] = []
-
-        for (param, ty) in zip(fn.params, sig.params) {
-            if param.name == "self"
-                || (param.mode == .mut && structTypeName(ty).map({ isConcreteStruct($0, layouts: layouts) }) == true)
-            {
-                let attr = param.mode == .mut ? "ptr noalias" : "ptr noalias readonly"
-                let pName = "%\(param.name)"
-                paramDecls.append("\(attr) \(pName)")
-                ir.locals[param.name] = LocalSlot(irName: pName, type: ty, isPointer: true, lenName: nil)
-            } else if case .span = ty.unwrappedSecret {
-                let pName = "%\(param.name)_ptr"
-                let lName = "%\(param.name)_len"
-                let attr = param.mode == .mut ? "ptr noalias" : "ptr noalias readonly"
-                paramDecls.append("\(attr) \(pName)")
-                paramDecls.append("i64 \(lName)")
-                ir.locals[param.name] = LocalSlot(irName: pName, type: ty, isPointer: false, lenName: lName)
-            } else {
-                let pName = "%\(param.name)"
-                paramDecls.append("\(llvmType(ty, layouts: layouts, enumLayouts: enums)) \(pName)")
-                ir.locals[param.name] = LocalSlot(irName: pName, type: ty, isPointer: false, lenName: nil)
-            }
-        }
+        let paramDecls = bindFunctionParams(fn: fn, sig: sig, layouts: layouts, enums: enums, into: &ir)
 
         let retTy: String =
             if let thrownTy = sig.thrownType {
@@ -345,8 +335,16 @@ extension LLVMEmitter {
         let linkage = fn.visibility == .private ? "internal " : ""
         let llvmSym = symbolName ?? fn.name
         let fnAttrs = functionAttributes(for: fn, sig: sig, hasNativeExterns: !ctx.nativeFns.isEmpty)
+        let dbgTag: String
+        if var dbg = ctx.debugInfo {
+            let spID = dbg.registerSubprogram(name: llvmSym, line: dbg.subprograms.count + 1)
+            ctx.debugInfo = dbg
+            dbgTag = " !dbg !\(spID)"
+        } else {
+            dbgTag = ""
+        }
         var out =
-            "define \(linkage)\(retAttrs)\(retTy) @\(llvmSym)(\(paramDecls.joined(separator: ", "))) local_unnamed_addr \(fnAttrs) {\n"
+            "define \(linkage)\(retAttrs)\(retTy) @\(llvmSym)(\(paramDecls.joined(separator: ", "))) local_unnamed_addr \(fnAttrs)\(dbgTag) {\n"
         out += "__al_entry:\n"
 
         let resultVal = emitBlock(fn.body, targetType: sig.returnType, into: &ir)
@@ -370,5 +368,47 @@ extension LLVMEmitter {
         }
         out += ir.lines.joined(separator: "\n") + "\n}\n"
         return out
+    }
+
+    private static func bindFunctionParams(
+        fn: FunctionDecl,
+        sig: FunctionSignature,
+        layouts: [String: StructLayout],
+        enums: [String: EnumLayout],
+        into ir: inout IRBuilder
+    ) -> [String] {
+        var paramDecls: [String] = []
+        for (param, ty) in zip(fn.params, sig.params) {
+            if param.name == "self"
+                || (param.mode == .mut && structTypeName(ty).map({ isConcreteStruct($0, layouts: layouts) }) == true)
+            {
+                let attr = param.mode == .mut ? "ptr noalias" : "ptr noalias readonly"
+                let pName = "%\(param.name)"
+                paramDecls.append("\(attr) \(pName)")
+                ir.locals[param.name] = LocalSlot(irName: pName, type: ty, isPointer: true, lenName: nil)
+            } else if case .span = ty.unwrappedSecret {
+                let pName = "%\(param.name)_ptr"
+                let lName = "%\(param.name)_len"
+                let attr = param.mode == .mut ? "ptr noalias" : "ptr noalias readonly"
+                paramDecls.append("\(attr) \(pName)")
+                paramDecls.append("i64 \(lName)")
+                ir.locals[param.name] = LocalSlot(irName: pName, type: ty, isPointer: false, lenName: lName)
+            } else if let sName = structTypeName(ty),
+                isConcreteStruct(sName, layouts: layouts) || enums[sName] != nil
+            {
+                let pName = "%\(param.name)_arg"
+                let tyIR = llvmType(ty, layouts: layouts, enumLayouts: enums)
+                paramDecls.append("\(tyIR) \(pName)")
+                let slot = ir.fresh("\(param.name)_slot")
+                ir.emit("\(slot) = alloca \(tyIR)")
+                ir.emit("store \(tyIR) \(pName), ptr \(slot)")
+                ir.locals[param.name] = LocalSlot(irName: slot, type: ty, isPointer: true, lenName: nil)
+            } else {
+                let pName = "%\(param.name)"
+                paramDecls.append("\(llvmType(ty, layouts: layouts, enumLayouts: enums)) \(pName)")
+                ir.locals[param.name] = LocalSlot(irName: pName, type: ty, isPointer: false, lenName: nil)
+            }
+        }
+        return paramDecls
     }
 }

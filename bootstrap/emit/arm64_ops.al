@@ -130,6 +130,30 @@ pub fun emit_arm64_clamp(mut code: Span<u8>, at start: usize) -> usize {
     emit_u32(mut code, at: p, 0xD65F03C0)     // ret
 }
 
+/// Encodes ARM64 function prologue `STP x29, x30, [sp, #-16]!` (`0xA9BF7BFD`).
+pub fun encode_arm64_stp_fp_lr() -> u32
+spec {
+    ensures result == 0xA9BF7BFD
+} {
+    0xA9BF7BFD
+}
+
+/// Encodes ARM64 frame pointer setup `MOV x29, sp` (`ADD x29, sp, #0` = `0x910003FD`).
+pub fun encode_arm64_mov_fp_sp() -> u32
+spec {
+    ensures result == 0x910003FD
+} {
+    0x910003FD
+}
+
+/// Encodes ARM64 function epilogue `LDP x29, x30, [sp], #16` (`0xA8C17BFD`).
+pub fun encode_arm64_ldp_fp_lr() -> u32
+spec {
+    ensures result == 0xA8C17BFD
+} {
+    0xA8C17BFD
+}
+
 /// Emits overflow-free 16-byte ARM64 `midpoint(x0, x1) -> x0`.
 pub fun emit_arm64_midpoint(mut code: Span<u8>, at start: usize) -> usize {
     var p: usize = start

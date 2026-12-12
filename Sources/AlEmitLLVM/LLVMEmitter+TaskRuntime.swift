@@ -276,6 +276,9 @@ extension LLVMEmitter {
                     scanExpr(s)
                     for arm in arms { scanBlock(arm.body) }
                 case .block(let b), .closure(_, let b): scanBlock(b)
+                case .doCatch(let b, _, let c):
+                    scanBlock(b)
+                    scanBlock(c)
                 default: break
             }
         }

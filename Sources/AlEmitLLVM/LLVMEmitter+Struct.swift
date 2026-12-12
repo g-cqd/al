@@ -32,7 +32,26 @@ extension LLVMEmitter {
             if s.hasPrefix("\""), s.hasSuffix("\""), s.count >= 2 {
                 s = String(s.dropFirst().dropLast())
             }
-            return s.replacing("\\n", with: "\n").replacing("\\t", with: "\t").replacing("\\\"", with: "\"")
+            var out = ""
+            var iter = s.makeIterator()
+            while let ch = iter.next() {
+                if ch == "\\", let next = iter.next() {
+                    switch next {
+                        case "n": out.append("\n")
+                        case "r": out.append("\r")
+                        case "t": out.append("\t")
+                        case "\"": out.append("\"")
+                        case "\\": out.append("\\")
+                        case "0": out.append("\0")
+                        default:
+                            out.append("\\")
+                            out.append(next)
+                    }
+                } else {
+                    out.append(ch)
+                }
+            }
+            return out
         }
     }
 
@@ -50,7 +69,8 @@ extension LLVMEmitter {
             case .u64, .i64, .usize: return "i64"
             case .f32: return "float"
             case .f64: return "double"
-            case .span, .fnType: return "ptr"
+            case .span: return "ptr"
+            case .fnType: return "{ ptr, ptr }"
             case .simd(let lanes, let elem):
                 return "<\(lanes) x \(llvmType(elem, layouts: layouts, enumLayouts: enumLayouts))>"
             case .secret(let inner): return llvmType(inner, layouts: layouts, enumLayouts: enumLayouts)
@@ -126,6 +146,7 @@ extension LLVMEmitter {
             case .named(let name, let args):
                 switch name {
                     case "bool": return .bool
+                    case "void", "Void": return .void
                     case "u8": return .u8
                     case "u16": return .u16
                     case "u32": return .u32

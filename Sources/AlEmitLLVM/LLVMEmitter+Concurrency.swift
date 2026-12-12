@@ -23,8 +23,13 @@ extension LLVMEmitter {
             effects.contains(.div) || effects.contains(.unsafe) || effects.contains(.async)
             || fn.isAsync || fn.isolation.canonicalActorName != nil
             || fn.name.hasPrefix("__al_test_")
+        let hasClosureParam = sig.params.contains {
+            if case .fnType = $0.unwrappedSecret { return true }
+            return false
+        }
         let hasSideEffect =
-            effects.contains {
+            hasClosureParam
+            || effects.contains {
                 switch $0 {
                     case .io, .alloc, .unsafe, .async, .constantTime: return true
                     default: return false

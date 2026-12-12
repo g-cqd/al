@@ -124,7 +124,12 @@ extension LLVMEmitter {
                     }
                 }
                 if case .ident(let baseName) = baseExpr {
-                    if let builtinTy = inferBuiltinCallType(baseName: baseName, methodName: methodName, hint: hint) {
+                    if let builtinTy = inferBuiltinCallType(
+                        baseName: baseName,
+                        methodName: methodName,
+                        genericArgs: genericArgs,
+                        hint: hint
+                    ) {
                         return builtinTy
                     }
                     if ir.enumLayouts[baseName]?.case(methodName) != nil { return .enumType(baseName) }
@@ -142,7 +147,12 @@ extension LLVMEmitter {
         }
     }
 
-    private static func inferBuiltinCallType(baseName: String, methodName: String, hint: AlType) -> AlType? {
+    private static func inferBuiltinCallType(
+        baseName: String,
+        methodName: String,
+        genericArgs: [TypeExpr],
+        hint: AlType
+    ) -> AlType? {
         switch baseName {
             case "ConstantTime":
                 switch methodName {
@@ -154,8 +164,9 @@ extension LLVMEmitter {
                 }
             case "RawBuf":
                 switch methodName {
+                    case "load": return genericArgs.first.map(resolveTypeExpr) ?? .u64
                     case "load_u8", "str_byte": return .u8
-                    case "free", "store_u8", "store_u64": return .void
+                    case "free", "store", "store_u8", "store_u64": return .void
                     default: return .u64
                 }
             case "ObjC":

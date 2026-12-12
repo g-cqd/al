@@ -11,7 +11,11 @@ extension LLVMEmitter {
             case .boolLit(let b): return b ? "true" : "false"
             case .charLit(let ch): return "\(ch)"
             case .stringLit(let raw): return ir.stringPool.intern(raw)
-            case .ident(let name): return emitIdent(name, into: &ir)
+            case .ident(let name):
+                if case .fnType = hint.unwrappedSecret, ir.locals[name] == nil, ir.fnSigs[name] != nil {
+                    return emitNamedFnClosureAdapter(fnName: name, expectedFnType: hint, into: &ir)
+                }
+                return emitIdent(name, into: &ir)
             case .member(let base, let name):
                 if name == "len", case .ident(let sName) = base, let len = ir.locals[sName]?.lenName {
                     return len
@@ -170,7 +174,12 @@ extension LLVMEmitter {
         }
         if let simdStatic = tryEmitSimdStaticCall(callee: callee, args: args, into: &ir) { return simdStatic }
         if let simdInst = tryEmitSimdInstanceCall(callee: callee, args: args, into: &ir) { return simdInst }
-        if let runtimeIntrinsic = tryEmitTypeRuntimeCall(callee: callee, args: args, into: &ir) {
+        if let runtimeIntrinsic = tryEmitTypeRuntimeCall(
+            callee: callee,
+            genericArgs: genericArgs,
+            args: args,
+            into: &ir
+        ) {
             return runtimeIntrinsic
         }
         if case .member(.ident(let enumName), let caseName) = callee,

@@ -85,6 +85,7 @@ extension LLVMEmitter {
     /// Intercepts type-level runtime & timing-safety intrinsics (`ConstantTime`, `ObjC`, `HeapBuf`, `Semaphore`, `TaskGroup`).
     static func tryEmitTypeRuntimeCall(
         callee: Expr,
+        genericArgs: [TypeExpr] = [],
         args: [CallArg],
         into ir: inout IRBuilder
     ) -> String? {
@@ -95,7 +96,7 @@ extension LLVMEmitter {
             return tryEmitObjCCall(method: method, args: args, into: &ir)
         }
         if case .member(.ident("RawBuf"), let method) = callee {
-            return tryEmitRawBufCall(method: method, args: args, into: &ir)
+            return tryEmitRawBufCall(method: method, genericArgs: genericArgs, args: args, into: &ir)
         }
         if case .member(.ident("HeapBuf"), let method) = callee,
             case .ident(let bufName)? = args.first?.value,

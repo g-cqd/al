@@ -1,5 +1,7 @@
 internal import AlCheck
+internal import AlEmitLLVM
 internal import AlLink
+internal import AlLint
 internal import AlPackage
 internal import AlParse
 internal import Foundation
@@ -48,5 +50,38 @@ struct WorkspaceAppTests {
         #expect(checked.isValid, "check diags: \(checked.diagnostics)")
         let outcomes = try AlTestRunner.runTests(checked)
         #expect(outcomes.count == 1 && outcomes[0].passed)
+    }
+
+    @Test("examples/http-server passes AlLinter, FormalSAT, and serves 4 live HTTP/1.1 loopback requests")
+    func httpServerLoopbackApp() throws {
+        let srcPath = TestSupport.repoRoot.appendingPathComponent("examples/http-server/src/lib.al").path
+        let src = try String(contentsOfFile: srcPath, encoding: .utf8)
+        let parsed = try Parser.parse(src)
+        #expect(AlLinter.lint(source: src, module: parsed).isEmpty)
+        let (resolved, diags) = ModuleLoader.resolveWithDiagnostics(parsed, filePath: srcPath)
+        #expect(diags.isEmpty)
+        let checked = Checker.check(resolved)
+        #expect(checked.isValid, "check diags: \(checked.diagnostics)")
+        let outcomes = try AlTestRunner.runTests(checked)
+        #expect(outcomes.count == 1 && outcomes[0].passed)
+    }
+
+    @Test("AlTestRunner --filter selects matching tests and LLVMEmitter --debug emits DWARF metadata")
+    func testFilterAndDwarfDebugMetadata() throws {
+        let src = """
+            mod test.filter_dbg
+            pub fun add1(_ x: i32) -> i32 { x +% 1 }
+            test "alpha test" { add1(1) == 2 }
+            test "beta test" { add1(2) == 3 }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        let onlyBeta = try AlTestRunner.runTests(checked, filter: "beta")
+        #expect(onlyBeta.count == 1 && onlyBeta[0].name == "beta test" && onlyBeta[0].passed)
+
+        let debugIR = LLVMEmitter.emit(checked, debugSourcePath: "/tmp/filter_dbg.al")
+        #expect(debugIR.contains("!llvm.dbg.cu = !{!0}"))
+        #expect(debugIR.contains("!DIFile(filename: \"filter_dbg.al\""))
+        #expect(debugIR.contains("!DISubprogram(name: \"add1\""))
+        #expect(debugIR.contains("!dbg !10"))
     }
 }

@@ -187,7 +187,8 @@ extension Verifier {
             case .charLit: return .u8
             case .intLit: return hint.isInt ? hint : .i32
             case .cast(_, let ty): return resolveScalarType(ty)
-            case .call(.member(.ident("RawBuf"), let m), _, _):
+            case .call(.member(.ident("RawBuf"), let m), let gArgs, _):
+                if m == "load", let first = gArgs.first { return resolveScalarType(first) }
                 return m == "load_u8" || m == "str_byte" ? .u8 : .u64
             case .call(.member(.ident("ObjC"), let m), _, _):
                 return m == "load_u32" ? .u32 : .u64
@@ -241,8 +242,8 @@ extension Verifier {
                 return lowerBinary(op: op, lhs: lhs, rhs: rhs, env: env, ctx: &ctx, hint: hint)
             case .ifExpr(let cond, let thenB, let elseB):
                 return lowerIf(cond: cond, thenB: thenB, elseB: elseB, env: env, ctx: &ctx, hint: hint)
-            case .call(let callee, _, let args):
-                return lowerCall(callee: callee, args: args, env: env, ctx: &ctx, hint: hint)
+            case .call(let callee, let gArgs, let args):
+                return lowerCall(callee: callee, genericArgs: gArgs, args: args, env: env, ctx: &ctx, hint: hint)
             case .awaitExpr(let inner), .moveExpr(let inner), .mutExpr(let inner), .tryExpr(let inner),
                 .tryPropagate(let inner):
                 return lowerExpr(inner, env: env, ctx: &ctx, hint: hint)
@@ -253,6 +254,7 @@ extension Verifier {
 
     private static func lowerCall(
         callee: Expr,
+        genericArgs: [TypeExpr],
         args: [CallArg],
         env: [String: SMTBinding],
         ctx: inout SMTContext,
@@ -262,7 +264,12 @@ extension Verifier {
             return lowerExpr(first.value, env: env, ctx: &ctx, hint: hint)
         }
         if case .member(.ident("RawBuf"), let m) = callee {
-            let w = (m == "load_u8" || m == "str_byte") ? 8 : 64
+            let w: Int
+            if m == "load", let first = genericArgs.first {
+                w = resolveScalarType(first).portableBitWidth ?? 64
+            } else {
+                w = (m == "load_u8" || m == "str_byte") ? 8 : 64
+            }
             let sym = ctx.fresh("rb")
             ctx.decls.append("(declare-const \(sym) (_ BitVec \(w)))")
             return sym

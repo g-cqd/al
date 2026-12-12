@@ -45,13 +45,17 @@ struct AlCLI {
             runDocCommand(Array(args.dropFirst()))
             return
         }
+        if cmd == "dev" {
+            runDevCommand(Array(args.dropFirst()))
+            return
+        }
 
         guard args.count >= 2 else {
             printUsage()
             exit(1)
         }
         if cmd == "test" || cmd == "lint", isDirectory(args[1]) {
-            runDirectoryCommand(cmd: cmd, dirPath: args[1])
+            runDirectoryCommand(cmd: cmd, dirPath: args[1], filter: optionValue(args, flag: "--filter"))
             return
         }
         runSingleFile(cmd: cmd, filePath: args[1], args: args)
@@ -62,7 +66,7 @@ struct AlCLI {
         return FileManager.default.fileExists(atPath: path, isDirectory: &isDir) && isDir.boolValue
     }
 
-    private static func runDirectoryCommand(cmd: String, dirPath: String) {
+    private static func runDirectoryCommand(cmd: String, dirPath: String, filter: String? = nil) {
         let files = collectAlFiles(in: dirPath)
         var totalTests = 0
         var totalPassed = 0
@@ -102,7 +106,7 @@ struct AlCLI {
                     fputs("verify failed: \(file)\n", stderr)
                     continue
                 }
-                let outcomes = try AlTestRunner.runTests(checked)
+                let outcomes = try AlTestRunner.runTests(checked, filter: filter)
                 for item in outcomes {
                     totalTests += 1
                     if item.passed { totalPassed += 1 } else { anyFailure = true }
@@ -181,7 +185,7 @@ struct AlCLI {
             return
         }
         if cmd == "test" {
-            try runTestCommand(checked: checked)
+            try runTestCommand(checked: checked, filter: optionValue(args, flag: "--filter"))
             return
         }
 
@@ -197,7 +201,7 @@ struct AlCLI {
             printUsage()
             exit(1)
         }
-        try emitTarget(checked, args: args)
+        try emitTarget(checked, filePath: filePath, args: args)
     }
 
     private static func runLintCommand(source: String, mod: ModuleFile) {
@@ -213,12 +217,12 @@ struct AlCLI {
         exit(1)
     }
 
-    private static func runTestCommand(checked: CheckedModule) throws {
+    private static func runTestCommand(checked: CheckedModule, filter: String? = nil) throws {
         guard Verifier.verify(checked).allProven else {
             fputs("test aborted: formal verification failed\n", stderr)
             exit(1)
         }
-        let outcomes = try AlTestRunner.runTests(checked)
+        let outcomes = try AlTestRunner.runTests(checked, filter: filter)
         var failed = 0
         for item in outcomes {
             print("[\(item.passed ? "PASS" : "FAIL")] \(item.traitSummary)\(item.name) (\(item.durationMicros) us)")
@@ -254,7 +258,8 @@ struct AlCLI {
         fputs(
             """
             usage:
-              al <lex|check|lint|verify|test|run|build> <file.al> [--target arm64|x86_64|llvm|macho|elf|wasm|c] [-o <output>]
+              al <lex|check|lint|verify|test|run|build> <file.al> [--target arm64|x86_64|llvm|llvm-linux|macho|elf|wasm|c] [--debug] [--filter <pat>] [-o <output>]
+              al dev <seam_file.al> [--once] [--freeze] [--symbol <fn>] [--args a,b,c]
               al pkg <build|check|tree|init> <dir> [--target macho|elf|llvm|wasm|arm64|x86_64]
               al doc <dir_or_file> [-o <out_dir>] [--title <title>] [--home-url <url>] [--repo-url <url>]
             """,

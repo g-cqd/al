@@ -50,9 +50,21 @@ public enum AlTestRunner {
         let isThrows: Bool
     }
 
-    public static func runTests(_ checked: CheckedModule) throws(LinkError) -> [AlTestOutcome] {
-        let cases = collectCases(from: checked.module)
-        guard !cases.isEmpty else { return [] }
+    public static func runTests(
+        _ checked: CheckedModule,
+        filter: String? = nil
+    ) throws(LinkError) -> [AlTestOutcome] {
+        let allCases = collectCases(from: checked.module)
+        let indexedCases: [(origIndex: Int, item: FlattenedCase)]
+        if let filter, !filter.isEmpty {
+            let needle = filter.lowercased()
+            indexedCases = allCases.enumerated()
+                .filter { $0.element.displayName.lowercased().contains(needle) }
+                .map { ($0.offset, $0.element) }
+        } else {
+            indexedCases = allCases.enumerated().map { ($0.offset, $0.element) }
+        }
+        guard !indexedCases.isEmpty else { return [] }
 
         let tmpDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("al-test-\(UUID().uuidString)")
@@ -69,7 +81,7 @@ public enum AlTestRunner {
 
         do {
             try LLVMEmitter.emit(checked).write(toFile: llPath, atomically: true, encoding: .utf8)
-            try buildDriverC(cases: cases).write(toFile: driverPath, atomically: true, encoding: .utf8)
+            try buildDriverC(cases: indexedCases).write(toFile: driverPath, atomically: true, encoding: .utf8)
         } catch {
             throw LinkError("failed writing test files: \(error)")
         }
@@ -80,6 +92,8 @@ public enum AlTestRunner {
         guard status == 0 else {
             throw LinkError("test runner binary crashed (exit \(status)): \(stdout)")
         }
+
+        let cases = indexedCases.map(\.item)
         return parseOutcomes(stdout: stdout, cases: cases)
     }
 
@@ -157,7 +171,7 @@ public enum AlTestRunner {
             }
     }
 
-    private static func buildDriverC(cases: [FlattenedCase]) -> String {
+    private static func buildDriverC(cases: [(origIndex: Int, item: FlattenedCase)]) -> String {
         var src = """
             #include <pthread.h>
             #include <stdbool.h>
@@ -188,13 +202,14 @@ public enum AlTestRunner {
             }
 
             """
-        for idx in 0 ..< cases.count {
-            src += "extern bool __al_test_\(idx)(void);\n"
+        for entry in cases {
+            src += "extern bool __al_test_\(entry.origIndex)(void);\n"
         }
         src += "int main(void) {\n"
         src += "    test_slot_t slots[\(cases.count)] = {\n"
-        for (idx, item) in cases.enumerated() {
-            src += "        { __al_test_\(idx), \(item.isSerialized ? "true" : "false"), false, 0 },\n"
+        for entry in cases {
+            src +=
+                "        { __al_test_\(entry.origIndex), \(entry.item.isSerialized ? "true" : "false"), false, 0 },\n"
         }
         src += "    };\n"
         src += "    pthread_t threads[\(cases.count)];\n"

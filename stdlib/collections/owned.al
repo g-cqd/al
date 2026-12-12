@@ -8,6 +8,72 @@ pub enum OwnedError {
     case key_not_found
 }
 
+/// Generic linear auto-growing heap-backed vector (`OwnedVec<T>`) backed by `realloc` + typed `RawBuf`.
+///
+/// Monomorphizes at compile time for any element type (`u8`, `u32`, `u64`, `f32`, `f64`) while
+/// `AlCheck` proves at compile time that every `OwnedVec<T>` is explicitly released (`defer { v.release() }`).
+pub linear struct OwnedVec<T> {
+    var data_ptr: u64
+    var len: usize
+    var cap: usize
+
+    /// Allocates an empty linear [[OwnedVec]] with initial capacity `initial_cap`.
+    pub fun create(initial_cap: usize) throws(OwnedError) -> OwnedVec<T> {
+        let cap: usize = initial_cap < 4 ? 4 : initial_cap
+        let stride: u64 = RawBuf.elem_size<T>()
+        let ptr: u64 = RawBuf.alloc(bytes: (cap as u64) *% stride)
+        if ptr == 0 { throw OwnedError.allocation_failed }
+        OwnedVec<T>(data_ptr: ptr, len: 0, cap: cap)
+    }
+
+    pub fun count(self) -> usize    { self.len }
+    pub fun capacity(self) -> usize { self.cap }
+
+    private fun grow(mut self) throws(OwnedError) {
+        let new_cap: usize = self.cap * 2
+        let stride: u64 = RawBuf.elem_size<T>()
+        let next_ptr: u64 = RawBuf.realloc(self.data_ptr, bytes: (new_cap as u64) *% stride)
+        if next_ptr == 0 { throw OwnedError.allocation_failed }
+        self.data_ptr = next_ptr
+        self.cap = new_cap
+    }
+
+    /// Appends `value`, automatically doubling heap capacity via `realloc` when full.
+    pub fun push(mut self, _ value: T) throws(OwnedError) {
+        if self.len >= self.cap {
+            try self.grow()
+        }
+        RawBuf.store<T>(self.data_ptr, at: self.len as u64, value)
+        self.len += 1
+    }
+
+    /// Returns the element at `index`, throwing `OwnedError.out_of_bounds(index)` if out of range.
+    pub fun get(self, at index: usize) throws(OwnedError) -> T {
+        if index >= self.len { throw OwnedError.out_of_bounds(index) }
+        RawBuf.load<T>(self.data_ptr, at: index as u64)
+    }
+
+    /// Pops and returns the last element, throwing `OwnedError.empty` when empty.
+    pub fun pop(mut self) throws(OwnedError) -> T {
+        if self.len == 0 { throw OwnedError.empty }
+        self.len -= 1
+        RawBuf.load<T>(self.data_ptr, at: self.len as u64)
+    }
+
+    /// Transforms every element in place using a capturing or non-capturing closure `(T) -> T`.
+    pub fun map_in_place(mut self, _ transform: (T) -> T) {
+        for i in 0..self.len {
+            let cur: T = RawBuf.load<T>(self.data_ptr, at: i as u64)
+            RawBuf.store<T>(self.data_ptr, at: i as u64, transform(cur))
+        }
+    }
+
+    /// Consumes this linear [[OwnedVec]] and frees its heap buffer.
+    pub fun release(move self) {
+        if self.data_ptr != 0 { RawBuf.free(self.data_ptr) }
+    }
+}
+
 /// Linear auto-growing heap-backed `u64` vector (`realloc` geometric doubling).
 ///
 /// Declared `linear` so `AlCheck` proves at compile time that every `OwnedVecU64` is
@@ -218,5 +284,25 @@ suite "Linear Heap-Growing OwnedVecU64 & Auto-Rehashing OwnedMapU64" {
             }
         }
         m.count() == 40 && m.capacity() >= 64 && v1 == 7 && v40 == 280 && missing
+    }
+
+    throws test "Generic linear OwnedVec<u32> & OwnedVec<f32> auto-grow and run capturing map_in_place closures" {
+        var vu32: OwnedVec<u32> = try OwnedVec<u32>.create(initial_cap: 4)
+        defer { vu32.release() }
+        for i in 0..20 { try vu32.push(i as u32) }
+        let factor: u32 = 3
+        let offset: u32 = 5
+        vu32.map_in_place({ x in x *% factor +% offset })
+        let u0: u32 = try vu32.get(at: 0)
+        let u19: u32 = try vu32.get(at: 19)
+
+        var vf32: OwnedVec<f32> = try OwnedVec<f32>.create(initial_cap: 4)
+        defer { vf32.release() }
+        try vf32.push(1.0); try vf32.push(2.0); try vf32.push(3.0)
+        let gain: f32 = 2.5
+        vf32.map_in_place({ v in v * gain })
+        let f2: f32 = try vf32.get(at: 2)
+
+        vu32.capacity() >= 20 && u0 == 5 && u19 == 62 && f2 == 7.5
     }
 }

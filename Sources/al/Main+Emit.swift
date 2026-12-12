@@ -18,9 +18,10 @@ extension AlCLI {
         #endif
     }
 
-    static func emitTarget(_ checked: CheckedModule, args: [String]) throws {
+    static func emitTarget(_ checked: CheckedModule, filePath: String, args: [String]) throws {
         let target = optionValue(args, flag: "--target") ?? "arm64"
         let outPath = optionValue(args, flag: "-o")
+        let debugPath: String? = args.contains("--debug") ? filePath : nil
 
         switch target {
             case "arm64":
@@ -40,8 +41,11 @@ extension AlCLI {
                     outPath: outPath
                 )
             case "llvm":
-                let ir = LLVMEmitter.emit(checked)
+                let ir = LLVMEmitter.emit(checked, debugSourcePath: debugPath)
                 try writeOrPrint(bytes: Array(ir.utf8), text: ir, label: "LLVM IR", outPath: outPath)
+            case "llvm-linux":
+                let ir = LLVMEmitter.emit(checked, platform: .linuxX86_64, debugSourcePath: debugPath)
+                try writeOrPrint(bytes: Array(ir.utf8), text: ir, label: "LLVM IR (Linux x86-64)", outPath: outPath)
             case "macho":
                 let obj = MachOObjectEmitter.emit(try Arm64Emitter.emit(checked))
                 try writeBinary(obj, defaultPath: "out.o", label: "Mach-O arm64 .o", outPath: outPath)
@@ -55,7 +59,10 @@ extension AlCLI {
                 let cSource = CEmitter.emit(checked)
                 try writeOrPrint(bytes: Array(cSource.utf8), text: cSource, label: "C11", outPath: outPath)
             default:
-                fputs("al: unknown target '\(target)' (expected arm64|x86_64|llvm|macho|elf|wasm|c)\n", stderr)
+                fputs(
+                    "al: unknown target '\(target)' (expected arm64|x86_64|llvm|llvm-linux|macho|elf|wasm|c)\n",
+                    stderr
+                )
                 exit(1)
         }
     }

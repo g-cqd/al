@@ -111,6 +111,7 @@ extension Checker {
         }
         switch name {
             case "bool": return .bool
+            case "void", "Void": return .void
             case "u8": return .u8
             case "u16": return .u16
             case "u32": return .u32

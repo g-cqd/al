@@ -40,6 +40,9 @@ jobs:
       AL_USE_REMOTE_DEPS: "1"
     steps:
       - uses: actions/checkout@v4
+      - uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: "6.4"
       - name: Build al compiler
         run: swift build -c release
       - name: Lint bootstrap and stdlib

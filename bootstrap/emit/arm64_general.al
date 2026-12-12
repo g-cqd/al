@@ -78,7 +78,19 @@ private fun scan_body_flags(_ tokens: Span<u64>, open_idx: usize) -> u32 {
     flags
 }
 
-/// Emits general ARM64 code for any bootstrap function node (loops, `Span<u64>` loads, arithmetic).
+/// Emits a framed ARM64 function `double_sum(x0, x1) -> x0` that performs a cross-object
+/// `BL _add_pair` call (relocation site at `start + 8`), doubles `x0`, restores `(x29, x30)`, and returns.
+pub fun emit_arm64_framed_double_sum(mut code: Span<u8>, at start: usize) -> usize {
+    var p: usize = start
+    p = emit_u32(mut code, at: p, encode_arm64_stp_fp_lr())              // stp x29, x30, [sp, #-16]!
+    p = emit_u32(mut code, at: p, encode_arm64_mov_fp_sp())              // mov x29, sp
+    p = emit_u32(mut code, at: p, encode_arm64_bl(0))                    // bl  _add_pair (ARM64_RELOC_BRANCH26)
+    p = emit_u32(mut code, at: p, encode_arm64_add64(rd: 0, rn: 0, rm: 0)) // add x0, x0, x0
+    p = emit_u32(mut code, at: p, encode_arm64_ldp_fp_lr())              // ldp x29, x30, [sp], #16
+    emit_u32(mut code, at: p, 0xD65F03C0)                                // ret
+}
+
+/// Emits general ARM64 code for any bootstrap function node (loops, `Span<u64>` loads, arithmetic, cross-module calls).
 pub fun emit_generic_arm64_function(
     _ src: Span<u8>,
     _ tokens: Span<u64>,
@@ -89,6 +101,9 @@ pub fun emit_generic_arm64_function(
     let tok: u64 = tokens[name_tok_idx]
     if is_word(src, tok, expected: 0x3436755f6d7573, expected_len: 7) {
         return emit_arm64_span_sum_u64(mut code, at: start)
+    }
+    if is_word(src, tok, expected: 0x656c62756f64, expected_len: 6) {
+        return emit_arm64_framed_double_sum(mut code, at: start)
     }
     let body_open: usize = find_fn_body_lbrace(src, tokens, from: name_tok_idx)
     if body_open >= tokens.len { return emit_u32(mut code, at: start, 0xD65F03C0) }

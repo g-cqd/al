@@ -174,6 +174,18 @@ struct SelfHostTests {
             let emitObjRes = try TestSupport.runProcess(al1Bin, ["emit-obj", kernelsPath, linkedObjPath])
             #expect(emitObjRes.status == 0)
 
+            // 5. Emit a SECOND Mach-O `.o` with an `ARM64_RELOC_BRANCH26` cross-object `BL _add_pair` relocation
+            //    (`double(a, b) = add_pair(a, b) * 2`) and link BOTH al1-emitted `.o` files together via Apple `ld`!
+            let callerAlPath = tmpDir.appendingPathComponent("cross_caller.al").path
+            let callerObjPath = tmpDir.appendingPathComponent("cross_caller.o").path
+            try """
+            proven mod selfhost.caller
+            pub fun double(_ a: u64, _ b: u64) -> u64 spec { ensures true } { a + b }
+            """
+            .write(toFile: callerAlPath, atomically: true, encoding: .utf8)
+            let emitRelocRes = try TestSupport.runProcess(al1Bin, ["emit-obj-reloc", callerAlPath, callerObjPath])
+            #expect(emitRelocRes.status == 0)
+
             let callerCPath = tmpDir.appendingPathComponent("linked_caller.c").path
             let linkedBinPath = tmpDir.appendingPathComponent("linked_native_bin").path
             try """
@@ -184,19 +196,24 @@ struct SelfHostTests {
             extern size_t midpoint(size_t, size_t);
             extern uint64_t sum_u64(const uint64_t *, size_t);
             extern uint64_t add_pair(uint64_t, uint64_t);
+            extern uint64_t double_fn(uint64_t, uint64_t) __asm__("_double");
             int main(void) {
                 const uint64_t xs[] = {10, 20, 30, 40};
-                printf("LD %d %zu %llu %llu\\n",
+                printf("LD %d %zu %llu %llu %llu\\n",
                     clamp(150, 0, 100), midpoint(3000000000u, 4000000000u),
-                    (unsigned long long)sum_u64(xs, 4), (unsigned long long)add_pair(17, 25));
+                    (unsigned long long)sum_u64(xs, 4), (unsigned long long)add_pair(17, 25),
+                    (unsigned long long)double_fn(17, 25));
                 return 0;
             }
             """
             .write(toFile: callerCPath, atomically: true, encoding: .utf8)
-            try LinkerDriver.linkExecutable(inputs: [callerCPath, linkedObjPath], outputPath: linkedBinPath)
+            try LinkerDriver.linkExecutable(
+                inputs: [callerCPath, linkedObjPath, callerObjPath],
+                outputPath: linkedBinPath
+            )
             let ldRun = try TestSupport.runProcess(linkedBinPath, [])
             #expect(ldRun.status == 0)
-            #expect(ldRun.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == "LD 100 3500000000 100 42")
+            #expect(ldRun.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == "LD 100 3500000000 100 42 84")
         }
     #endif
 
@@ -214,6 +231,7 @@ struct SelfHostTests {
         extern uint64_t al_check_module(const uint8_t *src, size_t len, const uint64_t *toks, size_t tlen, const uint64_t *meta, size_t mlen, uint8_t *divf, size_t dlen);
         extern size_t al_emit_arm64_module(const uint8_t *src, size_t len, const uint64_t *toks, size_t tlen, const uint64_t *nodes, size_t ncap, const uint64_t *meta, size_t mlen, uint8_t *code, size_t ccap, uint64_t *dir, size_t dcap);
         extern size_t al_emit_macho_object(const uint8_t *src, size_t slen, const uint64_t *toks, size_t tlen, const uint8_t *code, size_t cap, size_t text_len, const uint64_t *dir, size_t dlen, uint8_t *out, size_t ocap);
+        extern size_t al_emit_macho_object_reloc(const uint8_t *src, size_t slen, const uint64_t *toks, size_t tlen, const uint8_t *code, size_t cap, size_t text_len, const uint64_t *dir, size_t dlen, uint32_t reloc_addr, const uint8_t *ext_sym, size_t elen, uint8_t *out, size_t ocap);
 
         int main(int argc, char **argv) {
             if (argc < 3) return 2;
@@ -236,6 +254,20 @@ struct SelfHostTests {
             if (strcmp(argv[1], "check") == 0) {
                 printf("CHECK %llu %llu %zu\\n", (unsigned long long)perr, (unsigned long long)cerr, tcnt);
                 free(nodes); free(toks); free(buf); return 0;
+            }
+
+            if (strcmp(argv[1], "emit-obj-reloc") == 0 && argc >= 4) {
+                uint8_t *code = (uint8_t *)calloc(65536, 1);
+                uint64_t dir[256] = {0};
+                size_t clen = al_emit_arm64_module(buf, (size_t)sz, toks, tcnt, nodes, tcnt + 16, meta, 8, code, 65536, dir, 256);
+                uint8_t *obj = (uint8_t *)calloc(65536 + 16384, 1);
+                const uint8_t ext[] = "_add_pair";
+                size_t olen = al_emit_macho_object_reloc(buf, (size_t)sz, toks, tcnt, code, 65536, clen, dir, 256, 8, ext, 9, obj, 65536 + 16384);
+                FILE *out = fopen(argv[3], "wb");
+                if (!out) return 6;
+                fwrite(obj, 1, olen, out);
+                fclose(out);
+                free(obj); free(code); free(nodes); free(toks); free(buf); return 0;
             }
 
             if (strcmp(argv[1], "emit-obj") == 0 && argc >= 4) {
