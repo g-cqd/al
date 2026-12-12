@@ -38,7 +38,9 @@ public enum AlLinter {
                 for method in st.methods { lintFunction(method, config: config, into: &out) }
             case .enumDecl(let en):
                 for method in en.methods { lintFunction(method, config: config, into: &out) }
-            case .comptimeBlock, .testDecl:
+            case .actorDecl(let act):
+                for method in act.methods { lintFunction(method, config: config, into: &out) }
+            case .comptimeBlock, .testDecl, .suiteDecl:
                 break
         }
     }
@@ -91,7 +93,8 @@ public enum AlLinter {
 
     private static func stmtComplexity(_ stmt: Stmt) -> Int {
         switch stmt {
-            case .letBind(_, _, let v), .varBind(_, _, let v), .assign(_, _, let v), .expr(let v):
+            case .letBind(_, _, let v), .asyncLetBind(_, _, let v), .varBind(_, _, let v),
+                .assign(_, _, let v), .expr(let v):
                 return exprComplexity(v)
             case .indexAssign(_, let i, let v):
                 return exprComplexity(i) + exprComplexity(v)

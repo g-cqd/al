@@ -169,7 +169,7 @@
       "patterns": [
         {
           "name": "storage.modifier.attribute.al",
-          "match": "\\b(draft|safe|proven|sealed|target|repr|schedule|export|wit|seam|migrate|linear|secret|ghost|packed|atomic|protocol|actor|extend|builder|proof|on_fault|operator|precedence|infix|prefix|postfix|move|out|yield|on_err|where|any)\\b"
+          "match": "\\b(draft|safe|proven|sealed|isolated|concurrent|global|native|serialized|suite|test|target|repr|schedule|export|wit|seam|migrate|linear|secret|ghost|packed|atomic|protocol|actor|extend|builder|proof|on_fault|operator|precedence|infix|prefix|postfix|move|out|yield|on_err|where|any)\\b"
         },
         {
           "name": "keyword.other.comptime.al",
@@ -189,7 +189,7 @@
       "patterns": [
         {
           "name": "keyword.control.al",
-          "match": "\\b(if|else|for|switch|case|default|return|defer|with|catch|in|as|is)\\b"
+          "match": "\\b(if|else|for|switch|case|default|return|break|continue|defer|with|catch|await|in|as|is)\\b"
         },
         {
           "name": "keyword.declaration.al",

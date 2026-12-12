@@ -82,7 +82,7 @@ public enum CEmitter {
 
     private static func emitStmt(_ stmt: Stmt, indent: String, isCT: Bool) -> String {
         switch stmt {
-            case .letBind(let name, let ty, let val):
+            case .letBind(let name, let ty, let val), .asyncLetBind(let name, let ty, let val):
                 return "\(indent)const \(ty.map(cTypeFromExpr) ?? "int32_t") \(name) = \(emitExpr(val, isCT: isCT));\n"
             case .varBind(let name, let ty, let val):
                 return "\(indent)\(ty.map(cTypeFromExpr) ?? "int32_t") \(name) = \(emitExpr(val, isCT: isCT));\n"

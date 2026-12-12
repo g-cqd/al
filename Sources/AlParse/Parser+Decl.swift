@@ -3,7 +3,13 @@ internal import AlLex
 extension Parser {
     struct DeclModifiers {
         var isPublic: Bool = false
-        var isExtern: Bool = false
+        var isNative: Bool = false
+        var nativeABI: String?
+        var isAsync: Bool = false
+        var isThrows: Bool = false
+        var isSerialized: Bool = false
+        var isGlobalActor: Bool = false
+        var isolation: ActorIsolation = .inherited
         var target: TargetArch?
         var isLinear: Bool = false
         var isPacked: Bool = false
@@ -14,19 +20,20 @@ extension Parser {
             advance()
             return .comptimeBlock(try parseBlock())
         }
-        if isIdent("test"), peek().kind == .stringLit {
-            advance()
-            let rawName = text(advance())
-            let cleanName = String(rawName.dropFirst().dropLast())
-            return .testDecl(TestDecl(name: cleanName, body: try parseBlock()))
-        }
 
         let mods = try parseDeclModifiers()
+        if isIdent("suite"), peek().kind == .stringLit {
+            return .suiteDecl(try parseSuiteDecl(isSerialized: mods.isSerialized))
+        }
+        if isIdent("test"), peek().kind == .stringLit {
+            return .testDecl(try parseTestDecl(mods: mods))
+        }
+        if isIdent("actor") {
+            return .actorDecl(try parseActorDecl(mods: mods))
+        }
         switch current.kind {
             case .kwFun:
-                return .function(
-                    try parseFunctionDecl(isPublic: mods.isPublic, isExtern: mods.isExtern, target: mods.target)
-                )
+                return .function(try parseFunctionDecl(mods: mods))
             case .kwStruct:
                 return .structDecl(try parseStructDecl(mods: mods))
             case .kwEnum:
@@ -39,13 +46,34 @@ extension Parser {
     private mutating func parseDeclModifiers() throws(ParseError) -> DeclModifiers {
         var mods = DeclModifiers()
         while true {
-            if isIdent("target") {
+            if isIdent("isolated"), peek().kind == .lParen {
+                mods.isolation = try parseIsolatedAttr()
+            } else if isIdent("concurrent") {
+                mods.isolation = .concurrent
+                advance()
+            } else if isIdent("target") {
                 mods.target = try parseTargetAttr()
             } else if current.kind == .kwPub {
                 mods.isPublic = true
                 advance()
-            } else if isIdent("extern") {
-                mods.isExtern = true
+            } else if isIdent("native") {
+                mods.isNative = true
+                advance()
+                if current.kind == .stringLit {
+                    let raw = text(advance())
+                    mods.nativeABI = String(raw.dropFirst().dropLast())
+                }
+            } else if isIdent("async") {
+                mods.isAsync = true
+                advance()
+            } else if isIdent("throws") {
+                mods.isThrows = true
+                advance()
+            } else if isIdent("serialized") {
+                mods.isSerialized = true
+                advance()
+            } else if isIdent("global") {
+                mods.isGlobalActor = true
                 advance()
             } else if isIdent("linear") {
                 mods.isLinear = true
@@ -58,6 +86,106 @@ extension Parser {
             }
         }
         return mods
+    }
+
+    mutating func parseIsolatedAttr() throws(ParseError) -> ActorIsolation {
+        advance()  // consume 'isolated'
+        try expect(.lParen, "'('")
+        let actorName = try expectIdent("actor name (e.g. 'main' or global actor name)")
+        try expect(.rParen, "')'")
+        return .actor(actorName)
+    }
+
+    private mutating func parseSuiteDecl(isSerialized: Bool) throws(ParseError) -> SuiteDecl {
+        advance()  // consume 'suite'
+        let rawName = text(advance())
+        let cleanName = String(rawName.dropFirst().dropLast())
+        try expect(.lBrace, "'{'")
+        var tests: [TestDecl] = []
+        while current.kind != .rBrace && current.kind != .eof {
+            var tMods = try parseDeclModifiers()
+            if isSerialized { tMods.isSerialized = true }
+            guard isIdent("test") else {
+                throw ParseError(
+                    message: "expected 'test' inside suite, found '\(text(current))'",
+                    offset: current.offset
+                )
+            }
+            tests.append(try parseTestDecl(mods: tMods))
+            consumeOptionalSemicolons()
+        }
+        try expect(.rBrace, "'}'")
+        return SuiteDecl(name: cleanName, isSerialized: isSerialized, tests: tests)
+    }
+
+    private mutating func parseTestDecl(mods: DeclModifiers) throws(ParseError) -> TestDecl {
+        advance()  // consume 'test'
+        guard current.kind == .stringLit else {
+            throw ParseError(message: "expected test name string literal", offset: current.offset)
+        }
+        let rawName = text(advance())
+        let cleanName = String(rawName.dropFirst().dropLast())
+        var paramName: String?
+        var paramCases: [Expr] = []
+        if current.kind == .kwFor {
+            advance()
+            paramName = try expectIdent("parameterized test variable")
+            try expect(.kwIn, "'in'")
+            try expect(.lBracket, "'['")
+            while current.kind != .rBracket && current.kind != .eof {
+                paramCases.append(try parseExpr())
+                guard current.kind == .comma else { break }
+                advance()
+            }
+            try expect(.rBracket, "']'")
+        }
+        let body = try parseBlock()
+        return TestDecl(
+            name: cleanName,
+            isSerialized: mods.isSerialized,
+            isAsync: mods.isAsync,
+            isThrows: mods.isThrows,
+            paramName: paramName,
+            paramCases: paramCases,
+            body: body
+        )
+    }
+
+    private mutating func parseActorDecl(mods: DeclModifiers) throws(ParseError) -> ActorDecl {
+        advance()
+        let name = try expectIdent("actor name")
+        let generics = try parseGenericParams()
+        try expect(.lBrace, "'{'")
+        var fields: [FieldDecl] = []
+        var methods: [FunctionDecl] = []
+        while current.kind != .rBrace && current.kind != .eof {
+            var mMods = try parseDeclModifiers()
+            if current.kind == .kwFun {
+                if mMods.isolation == .inherited { mMods.isolation = .actor(name) }
+                methods.append(try parseFunctionDecl(mods: mMods))
+            } else if current.kind == .kwLet || current.kind == .kwVar {
+                let isMut = current.kind == .kwVar
+                advance()
+                let fname = try expectIdent("field name")
+                try expect(.colon, "':'")
+                let ftype = try parseType()
+                fields.append(
+                    FieldDecl(isPublic: mMods.isPublic, isMutable: isMut, name: fname, type: ftype, defaultValue: nil)
+                )
+            } else {
+                throw ParseError(message: "expected 'let', 'var', or 'fun' inside actor", offset: current.offset)
+            }
+            if current.kind == .semicolon { advance() }
+        }
+        try expect(.rBrace, "'}'")
+        return ActorDecl(
+            isPublic: mods.isPublic,
+            isGlobal: mods.isGlobalActor,
+            name: name,
+            genericParams: generics,
+            fields: fields,
+            methods: methods
+        )
     }
 
     private mutating func parseTargetAttr() throws(ParseError) -> TargetArch {
@@ -92,11 +220,7 @@ extension Parser {
         return params
     }
 
-    mutating func parseFunctionDecl(
-        isPublic: Bool,
-        isExtern: Bool = false,
-        target: TargetArch?
-    ) throws(ParseError) -> FunctionDecl {
+    mutating func parseFunctionDecl(mods: DeclModifiers) throws(ParseError) -> FunctionDecl {
         try expect(.kwFun, "'fun'")
         let name = try expectIdent("function name")
         let generics = try parseGenericParams()
@@ -109,17 +233,26 @@ extension Parser {
         }
         try expect(.rParen, "')'")
 
+        var isThrows = mods.isThrows
+        if isIdent("throws") {
+            isThrows = true
+            advance()
+        }
         var retType: TypeExpr?
         if current.kind == .arrow {
             advance()
             retType = try parseType()
         }
         let spec: SpecBlock? = isIdent("spec") ? try parseSpecBlock() : nil
-        let body: BlockExpr = isExtern ? BlockExpr(statements: [], trailingExpr: nil) : try parseBlock()
+        let body: BlockExpr = mods.isNative ? BlockExpr(statements: [], trailingExpr: nil) : try parseBlock()
         return FunctionDecl(
-            isPublic: isPublic,
-            isExtern: isExtern,
-            target: target,
+            isPublic: mods.isPublic,
+            isNative: mods.isNative,
+            nativeABI: mods.nativeABI,
+            isAsync: mods.isAsync,
+            isThrows: isThrows,
+            isolation: mods.isolation,
+            target: mods.target,
             name: name,
             genericParams: generics,
             params: params,
@@ -127,6 +260,13 @@ extension Parser {
             spec: spec,
             body: body
         )
+    }
+
+    mutating func parseFunctionDecl(isPublic: Bool, target: TargetArch?) throws(ParseError) -> FunctionDecl {
+        var mods = DeclModifiers()
+        mods.isPublic = isPublic
+        mods.target = target
+        return try parseFunctionDecl(mods: mods)
     }
 
     private mutating func parseParam() throws(ParseError) -> ParamDecl {
@@ -192,14 +332,12 @@ extension Parser {
         var methods: [FunctionDecl] = []
 
         while current.kind != .rBrace && current.kind != .eof {
-            let memberPub = current.kind == .kwPub
-            if memberPub { advance() }
-
+            let memberMods = try parseDeclModifiers()
             switch current.kind {
                 case .kwLet, .kwVar:
-                    fields.append(try parseFieldDecl(isPublic: memberPub))
+                    fields.append(try parseFieldDecl(isPublic: memberMods.isPublic))
                 case .kwFun:
-                    methods.append(try parseFunctionDecl(isPublic: memberPub, target: nil))
+                    methods.append(try parseFunctionDecl(mods: memberMods))
                 default:
                     throw ParseError(
                         message: "struct members must start with 'let', 'var', or 'fun'; found '\(text(current))'",
@@ -251,9 +389,8 @@ extension Parser {
             if current.kind == .kwCase {
                 cases.append(try parseEnumCase())
             } else {
-                let memberPub = current.kind == .kwPub
-                if memberPub { advance() }
-                methods.append(try parseFunctionDecl(isPublic: memberPub, target: nil))
+                let memberMods = try parseDeclModifiers()
+                methods.append(try parseFunctionDecl(mods: memberMods))
             }
             consumeOptionalSemicolons()
         }
@@ -294,133 +431,5 @@ extension Parser {
             rawVal = try parseExpr()
         }
         return EnumCaseDecl(name: caseName, payload: payload, rawValue: rawVal)
-    }
-
-    mutating func parseSpecBlock() throws(ParseError) -> SpecBlock {
-        advance()
-        try expect(.lBrace, "'{'")
-        var effects: [EffectName] = []
-        var requires: [Expr] = []
-        var ensures: [Expr] = []
-        var invariants: [Expr] = []
-        var limits: [Expr] = []
-        var proves: [Expr] = []
-
-        while current.kind != .rBrace && current.kind != .eof {
-            if isIdent("effects") {
-                advance()
-                while current.kind != .rBrace && current.kind != .eof {
-                    effects.append(try parseEffect())
-                    guard current.kind == .comma else { break }
-                    advance()
-                }
-            } else if isIdent("requires") {
-                advance()
-                requires.append(try parseExpr())
-            } else if isIdent("ensures") {
-                advance()
-                ensures.append(try parseExpr())
-            } else if isIdent("invariant") {
-                advance()
-                invariants.append(try parseExpr())
-            } else if isIdent("limit") {
-                advance()
-                limits.append(try parseExpr())
-            } else if isIdent("proves") {
-                advance()
-                proves.append(try parseExpr())
-            } else {
-                throw ParseError(message: "unexpected spec clause '\(text(current))'", offset: current.offset)
-            }
-            consumeOptionalSemicolons()
-        }
-        try expect(.rBrace, "'}'")
-        return SpecBlock(
-            effects: effects,
-            requires: requires,
-            ensures: ensures,
-            invariants: invariants,
-            limits: limits,
-            proves: proves
-        )
-    }
-
-    private mutating func parseEffect() throws(ParseError) -> EffectName {
-        let name = try expectIdent("effect name")
-        switch name {
-            case "total": return .total
-            case "constant_time": return .constantTime
-            case "alloc": return .alloc
-            case "div": return .div
-            case "trap": return .trap
-            case "async": return .async
-            case "unsafe": return .unsafe
-            case "throws":
-                try expect(.lParen, "'('")
-                let errName = try expectIdent("error type")
-                try expect(.rParen, "')'")
-                return .throwsError(errName)
-            case "io":
-                try expect(.lt, "'<'")
-                let capName = try expectIdent("capability type")
-                try expect(.gt, "'>'")
-                return .io(capName)
-            default:
-                throw ParseError(message: "unknown effect '\(name)'", offset: current.offset)
-        }
-    }
-
-    mutating func parseType() throws(ParseError) -> TypeExpr {
-        if isIdent("secret") {
-            advance()
-            return .secret(try parseType())
-        }
-        if isIdent("linear") {
-            advance()
-            return .linear(try parseType())
-        }
-        if current.kind == .hash, peek().kind == .kwFun { return try parseComptimeFunType() }
-        if current.kind == .intLit {
-            let val = Int(text(advance()).replacing("_", with: "")) ?? 0
-            return .intConstant(val)
-        }
-
-        var name = try expectIdent("type name")
-        while current.kind == .dot {
-            advance()
-            name.append(".")
-            name.append(try expectIdent("nested type name"))
-        }
-        var args: [TypeExpr] = []
-        if current.kind == .lt {
-            advance()
-            while current.kind != .gt && current.kind != .eof {
-                args.append(try parseType())
-                guard current.kind == .comma else { break }
-                advance()
-            }
-            try expect(.gt, "'>'")
-        }
-        var result: TypeExpr = .named(name: name, args: args)
-        while current.kind == .question {
-            advance()
-            result = .optional(result)
-        }
-        return result
-    }
-
-    private mutating func parseComptimeFunType() throws(ParseError) -> TypeExpr {
-        advance()
-        advance()
-        try expect(.lParen, "'('")
-        var params: [TypeExpr] = []
-        while current.kind != .rParen && current.kind != .eof {
-            params.append(try parseType())
-            guard current.kind == .comma else { break }
-            advance()
-        }
-        try expect(.rParen, "')'")
-        try expect(.arrow, "'->'")
-        return .comptimeFun(params: params, result: try parseType())
     }
 }

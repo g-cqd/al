@@ -1,11 +1,79 @@
-/// Inline unit test declaration (`test "name" { ... }` returning `bool`).
+/// Compile-time actor isolation domain (Swift 6.2 `SE-0461` + custom `global actor` semantics).
+public enum ActorIsolation: Sendable, Equatable {
+    /// Inherits the caller's actor isolation by default (zero accidental thread hops).
+    case inherited
+    /// Explicitly opts off the caller's actor onto the global cooperative thread pool (`#concurrent`).
+    case concurrent
+    /// Serialized on a specific named global actor (`#MainActor`, `#DatabaseActor`, etc.).
+    case actor(String)
+}
+
+/// Actor declaration (`pub actor Cache { ... }` or `pub global actor MainActor { ... }`).
+public struct ActorDecl: Sendable, Equatable {
+    public let isPublic: Bool
+    public let isGlobal: Bool
+    public let name: String
+    public let genericParams: [GenericParam]
+    public let fields: [FieldDecl]
+    public let methods: [FunctionDecl]
+
+    public init(
+        isPublic: Bool,
+        isGlobal: Bool,
+        name: String,
+        genericParams: [GenericParam],
+        fields: [FieldDecl],
+        methods: [FunctionDecl]
+    ) {
+        self.isPublic = isPublic
+        self.isGlobal = isGlobal
+        self.name = name
+        self.genericParams = genericParams
+        self.fields = fields
+        self.methods = methods
+    }
+}
+
+/// Inline unit test declaration supporting traits (`serialized`, `async`, `throws`)
+/// and parameterized cases (`test "name" for x in [1, 2, 3] { ... }`).
 public struct TestDecl: Sendable, Equatable {
     public let name: String
+    public let isSerialized: Bool
+    public let isAsync: Bool
+    public let isThrows: Bool
+    public let paramName: String?
+    public let paramCases: [Expr]
     public let body: BlockExpr
 
-    public init(name: String, body: BlockExpr) {
+    public init(
+        name: String,
+        isSerialized: Bool = false,
+        isAsync: Bool = false,
+        isThrows: Bool = false,
+        paramName: String? = nil,
+        paramCases: [Expr] = [],
+        body: BlockExpr
+    ) {
         self.name = name
+        self.isSerialized = isSerialized
+        self.isAsync = isAsync
+        self.isThrows = isThrows
+        self.paramName = paramName
+        self.paramCases = paramCases
         self.body = body
+    }
+}
+
+/// Named test suite grouping (`[serialized] suite "Name" { test ... }`).
+public struct SuiteDecl: Sendable, Equatable {
+    public let name: String
+    public let isSerialized: Bool
+    public let tests: [TestDecl]
+
+    public init(name: String, isSerialized: Bool = false, tests: [TestDecl]) {
+        self.name = name
+        self.isSerialized = isSerialized
+        self.tests = tests
     }
 }
 
@@ -14,8 +82,10 @@ public enum Decl: Sendable, Equatable {
     case function(FunctionDecl)
     case structDecl(StructDecl)
     case enumDecl(EnumDecl)
+    case actorDecl(ActorDecl)
     case comptimeBlock(BlockExpr)
     case testDecl(TestDecl)
+    case suiteDecl(SuiteDecl)
 }
 
 public struct GenericParam: Sendable, Equatable {
@@ -56,7 +126,11 @@ public struct ParamDecl: Sendable, Equatable {
 
 public struct FunctionDecl: Sendable, Equatable {
     public let isPublic: Bool
-    public let isExtern: Bool
+    public let isNative: Bool
+    public let nativeABI: String?
+    public let isAsync: Bool
+    public let isThrows: Bool
+    public let isolation: ActorIsolation
     public let target: TargetArch?
     public let name: String
     public let genericParams: [GenericParam]
@@ -67,7 +141,11 @@ public struct FunctionDecl: Sendable, Equatable {
 
     public init(
         isPublic: Bool,
-        isExtern: Bool = false,
+        isNative: Bool = false,
+        nativeABI: String? = nil,
+        isAsync: Bool = false,
+        isThrows: Bool = false,
+        isolation: ActorIsolation = .inherited,
         target: TargetArch?,
         name: String,
         genericParams: [GenericParam],
@@ -77,7 +155,11 @@ public struct FunctionDecl: Sendable, Equatable {
         body: BlockExpr
     ) {
         self.isPublic = isPublic
-        self.isExtern = isExtern
+        self.isNative = isNative
+        self.nativeABI = nativeABI
+        self.isAsync = isAsync
+        self.isThrows = isThrows
+        self.isolation = isolation
         self.target = target
         self.name = name
         self.genericParams = genericParams

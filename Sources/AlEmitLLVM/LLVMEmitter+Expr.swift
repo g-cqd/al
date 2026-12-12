@@ -38,7 +38,7 @@ extension LLVMEmitter {
                 return sel
             case .switchExpr(let subject, let arms):
                 return emitSwitch(subject: subject, arms: arms, hint: hint, into: &ir)
-            case .moveExpr(let i), .mutExpr(let i), .tryPropagate(let i):
+            case .moveExpr(let i), .mutExpr(let i), .awaitExpr(let i), .tryPropagate(let i):
                 return emitExpr(i, hint: hint, into: &ir)
             default:
                 return "0"
@@ -81,7 +81,20 @@ extension LLVMEmitter {
     }
 
     private static func emitCall(callee: Expr, args: [CallArg], into ir: inout IRBuilder) -> String {
-        guard case .ident(let fnName) = callee, let sig = ir.fnSigs[fnName] else { return "0" }
+        let lookupName: String?
+        if case .ident(let name) = callee {
+            if let enc = ir.enclosingType, ir.fnSigs["\(enc).\(name)"] != nil {
+                lookupName = "\(enc).\(name)"
+            } else {
+                lookupName = name
+            }
+        } else if case .member(.ident(let typeName), let methodName) = callee {
+            lookupName = "\(typeName).\(methodName)"
+        } else {
+            lookupName = nil
+        }
+        guard let key = lookupName, let sig = ir.fnSigs[key] else { return "0" }
+        let llvmSym = mangleSymbol(key)
         var argPieces: [String] = []
         for (idx, arg) in args.enumerated() {
             let pTy = idx < sig.params.count ? sig.params[idx] : .i64
@@ -96,11 +109,11 @@ extension LLVMEmitter {
         }
         let retStr = llvmType(sig.returnType)
         if sig.returnType == .void {
-            ir.emit("call void @\(fnName)(\(argPieces.joined(separator: ", ")))")
+            ir.emit("call void @\(llvmSym)(\(argPieces.joined(separator: ", ")))")
             return "0"
         }
         let dst = ir.fresh("call")
-        ir.emit("\(dst) = call \(retStr) @\(fnName)(\(argPieces.joined(separator: ", ")))")
+        ir.emit("\(dst) = call \(retStr) @\(llvmSym)(\(argPieces.joined(separator: ", ")))")
         return dst
     }
 
@@ -186,7 +199,11 @@ extension LLVMEmitter {
                 }
                 return .u8
             case .cast(_, let ty): return resolveTypeExpr(ty)
-            case .call(.ident(let fnName), _, _): return ir.fnSigs[fnName]?.returnType ?? hint
+            case .call(.ident(let fnName), _, _):
+                if let enc = ir.enclosingType, let sig = ir.fnSigs["\(enc).\(fnName)"] { return sig.returnType }
+                return ir.fnSigs[fnName]?.returnType ?? hint
+            case .call(.member(.ident(let typeName), let methodName), _, _):
+                return ir.fnSigs["\(typeName).\(methodName)"]?.returnType ?? hint
             case .boolLit: return .bool
             case .charLit: return .u8
             case .binary(let op, let lhs, let rhs):

@@ -37,7 +37,8 @@ extension Verifier {
         targetType: AlType
     ) -> String? {
         switch stmt {
-            case .letBind(let name, let tyExpr, let val), .varBind(let name, let tyExpr, let val):
+            case .letBind(let name, let tyExpr, let val), .asyncLetBind(let name, let tyExpr, let val),
+                .varBind(let name, let tyExpr, let val):
                 let ty = tyExpr.map(resolveScalarType) ?? inferExprType(val, env: env, hint: targetType)
                 let lowered = lowerExpr(val, env: env, ctx: &ctx, hint: ty)
                 let sym = ctx.fresh(name)
@@ -127,6 +128,8 @@ extension Verifier {
                 return lowerIf(cond: cond, thenB: thenB, elseB: elseB, env: env, ctx: &ctx, hint: hint)
             case .call(let callee, _, let args):
                 return lowerCall(callee: callee, args: args, env: env, ctx: &ctx, hint: hint)
+            case .awaitExpr(let inner), .moveExpr(let inner), .mutExpr(let inner), .tryPropagate(let inner):
+                return lowerExpr(inner, env: env, ctx: &ctx, hint: hint)
             default:
                 return bvConst(0, width: width)
         }
@@ -142,18 +145,30 @@ extension Verifier {
         if case .member(.ident("reflect"), "declassify") = callee, let first = args.first {
             return lowerExpr(first.value, env: env, ctx: &ctx, hint: hint)
         }
-        // Inter-procedural bounded inlining: proves callers of `pack_ipv4`, `align_cacheline_128`, `htons`!
-        if case .ident(let fnName) = callee, let entry = ctx.functions[fnName], !entry.decl.isExtern,
-            ctx.inlineDepth < 4
-        {
+        let key: String?
+        if case .ident(let fnName) = callee {
+            if let enc = ctx.enclosingType, ctx.functions["\(enc).\(fnName)"] != nil {
+                key = "\(enc).\(fnName)"
+            } else {
+                key = fnName
+            }
+        } else if case .member(.ident(let typeName), let methodName) = callee {
+            key = "\(typeName).\(methodName)"
+        } else {
+            key = nil
+        }
+        if let key, let entry = ctx.functions[key], !entry.decl.isNative, ctx.inlineDepth < 4 {
             var subEnv: [String: SMTBinding] = [:]
             for (param, (arg, pTy)) in zip(entry.decl.params, zip(args, entry.sig.params)) {
                 let lowered = lowerExpr(arg.value, env: env, ctx: &ctx, hint: pTy)
                 subEnv[param.name] = SMTBinding(smt: lowered, type: pTy)
             }
+            let prevEnc = ctx.enclosingType
+            if key.contains(".") { ctx.enclosingType = String(key.split(separator: ".").first ?? "") }
             ctx.inlineDepth += 1
             let res = lowerBlock(entry.decl.body, env: &subEnv, ctx: &ctx, targetType: entry.sig.returnType)
             ctx.inlineDepth -= 1
+            ctx.enclosingType = prevEnc
             return res
         }
         return bvConst(0, width: hint.portableBitWidth ?? 32)
@@ -177,6 +192,10 @@ extension Verifier {
             ctx.addSafety(name: "loop_invariant_base", condition: invBefore)
         }
         _ = lowerBlock(loop.body, env: &stepEnv, ctx: &ctx, targetType: .void)
+        if let invExpr = loop.invariant {
+            let invAfter = lowerExpr(invExpr, env: stepEnv, ctx: &ctx, hint: .bool)
+            ctx.addSafety(name: "loop_invariant_step", condition: invAfter)
+        }
         let afterLim = lowerExpr(limitExpr, env: stepEnv, ctx: &ctx, hint: limTy)
         let cmp = limTy.isSignedInt ? "(bvslt \(afterLim) \(beforeLim))" : "(bvult \(afterLim) \(beforeLim))"
         ctx.addSafety(name: "loop_limit_decreases", condition: cmp)
@@ -289,7 +308,10 @@ extension Verifier {
             case .sub:
                 emitSubOverflowCheck(l: lSMT, r: rSMT, width: width, signed: signed, ctx: &ctx)
                 return "(bvsub \(lSMT) \(rSMT))"
-            case .mul, .mulWrap, .mulSat: return "(bvmul \(lSMT) \(rSMT))"
+            case .mul:
+                emitMulOverflowCheck(l: lSMT, r: rSMT, width: width, signed: signed, ctx: &ctx)
+                return "(bvmul \(lSMT) \(rSMT))"
+            case .mulWrap, .mulSat: return "(bvmul \(lSMT) \(rSMT))"
             case .addWrap: return "(bvadd \(lSMT) \(rSMT))"
             case .subWrap: return "(bvsub \(lSMT) \(rSMT))"
             case .addSat: return lowerAddSat(l: lSMT, r: rSMT, width: width)
@@ -359,6 +381,18 @@ extension Verifier {
             ctx.addSafety(name: "signed_sub_no_overflow", condition: "(= \(topBit) \(signBit))")
         } else {
             ctx.addSafety(name: "unsigned_sub_no_underflow", condition: "(bvuge \(l) \(r))")
+        }
+    }
+
+    private static func emitMulOverflowCheck(l: String, r: String, width: Int, signed: Bool, ctx: inout SMTContext) {
+        if signed {
+            let prod = "(bvmul ((_ sign_extend \(width)) \(l)) ((_ sign_extend \(width)) \(r)))"
+            let trunc = "((_ sign_extend \(width)) ((_ extract \(width - 1) 0) \(prod)))"
+            ctx.addSafety(name: "signed_mul_no_overflow", condition: "(= \(prod) \(trunc))")
+        } else {
+            let prod = "(bvmul ((_ zero_extend \(width)) \(l)) ((_ zero_extend \(width)) \(r)))"
+            let hi = "((_ extract \(2 * width - 1) \(width)) \(prod))"
+            ctx.addSafety(name: "unsigned_mul_no_overflow", condition: "(= \(hi) \(bvConst(0, width: width)))")
         }
     }
 }

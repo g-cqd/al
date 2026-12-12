@@ -91,7 +91,9 @@ struct AlCLI {
                 for item in outcomes {
                     totalTests += 1
                     if item.passed { totalPassed += 1 } else { anyFailure = true }
-                    print("[\(item.passed ? "PASS" : "FAIL")] \(file) :: \(item.name) (\(item.durationMicros) us)")
+                    print(
+                        "[\(item.passed ? "PASS" : "FAIL")] \(item.traitSummary)\(file) :: \(item.name) (\(item.durationMicros) us)"
+                    )
                 }
             } catch {
                 anyFailure = true
@@ -220,7 +222,7 @@ struct AlCLI {
         let outcomes = try AlTestRunner.runTests(checked)
         var failed = 0
         for item in outcomes {
-            print("[\(item.passed ? "PASS" : "FAIL")] \(item.name) (\(item.durationMicros) us)")
+            print("[\(item.passed ? "PASS" : "FAIL")] \(item.traitSummary)\(item.name) (\(item.durationMicros) us)")
             if !item.passed { failed += 1 }
         }
         print("\(outcomes.count - failed)/\(outcomes.count) tests passed")

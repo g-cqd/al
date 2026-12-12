@@ -1,0 +1,178 @@
+internal import AlLex
+
+extension Parser {
+    mutating func parseSpecBlock() throws(ParseError) -> SpecBlock {
+        advance()
+        try expect(.lBrace, "'{'")
+        var effects: [EffectName] = []
+        var requires: [Expr] = []
+        var ensures: [Expr] = []
+        var invariants: [Expr] = []
+        var limits: [Expr] = []
+        var proves: [Expr] = []
+
+        while current.kind != .rBrace && current.kind != .eof {
+            if isIdent("effects") {
+                advance()
+                while current.kind != .rBrace && current.kind != .eof {
+                    effects.append(try parseEffect())
+                    guard current.kind == .comma else { break }
+                    advance()
+                }
+            } else if isIdent("requires") {
+                advance()
+                requires.append(try parseExpr())
+            } else if isIdent("ensures") {
+                advance()
+                ensures.append(try parseExpr())
+            } else if isIdent("invariant") {
+                advance()
+                invariants.append(try parseExpr())
+            } else if isIdent("limit") {
+                advance()
+                limits.append(try parseExpr())
+            } else if isIdent("proves") {
+                advance()
+                proves.append(try parseExpr())
+            } else {
+                throw ParseError(message: "unexpected spec clause '\(text(current))'", offset: current.offset)
+            }
+            consumeOptionalSemicolons()
+        }
+        try expect(.rBrace, "'}'")
+        return SpecBlock(
+            effects: effects,
+            requires: requires,
+            ensures: ensures,
+            invariants: invariants,
+            limits: limits,
+            proves: proves
+        )
+    }
+
+    private mutating func parseEffect() throws(ParseError) -> EffectName {
+        let name = try expectIdent("effect name")
+        switch name {
+            case "total": return .total
+            case "constant_time": return .constantTime
+            case "alloc": return .alloc
+            case "div": return .div
+            case "trap": return .trap
+            case "async": return .async
+            case "unsafe": return .unsafe
+            case "throws":
+                try expect(.lParen, "'('")
+                let errName = try expectIdent("error type")
+                try expect(.rParen, "')'")
+                return .throwsError(errName)
+            case "io":
+                try expect(.lt, "'<'")
+                let capName = try expectIdent("capability type")
+                try expect(.gt, "'>'")
+                return .io(capName)
+            default:
+                throw ParseError(message: "unknown effect '\(name)'", offset: current.offset)
+        }
+    }
+
+    mutating func parseType() throws(ParseError) -> TypeExpr {
+        if isIdent("secret") {
+            advance()
+            return .secret(try parseType())
+        }
+        if isIdent("linear") {
+            advance()
+            return .linear(try parseType())
+        }
+        if (isIdent("isolated") && peek().kind == .lParen) || isIdent("concurrent") || isIdent("async")
+            || current.kind == .lParen
+        {
+            return try parseFnType()
+        }
+        if current.kind == .hash, peek().kind == .kwFun { return try parseComptimeFunType() }
+        if current.kind == .intLit {
+            let val = Int(text(advance()).replacing("_", with: "")) ?? 0
+            return .intConstant(val)
+        }
+
+        var name = try expectIdent("type name")
+        while current.kind == .dot {
+            advance()
+            name.append(".")
+            name.append(try expectIdent("nested type name"))
+        }
+        var args: [TypeExpr] = []
+        if current.kind == .lt {
+            advance()
+            while current.kind != .gt && current.kind != .eof {
+                args.append(try parseType())
+                guard current.kind == .comma else { break }
+                advance()
+            }
+            try expect(.gt, "'>'")
+        }
+        var result: TypeExpr = .named(name: name, args: args)
+        while current.kind == .question {
+            advance()
+            result = .optional(result)
+        }
+        return result
+    }
+
+    private mutating func parseFnType() throws(ParseError) -> TypeExpr {
+        var isolation: ActorIsolation = .inherited
+        var isAsync = false
+        var isThrows = false
+        while true {
+            if isIdent("isolated"), peek().kind == .lParen {
+                isolation = try parseIsolatedAttr()
+            } else if isIdent("concurrent") {
+                isolation = .concurrent
+                advance()
+            } else if isIdent("async") {
+                isAsync = true
+                advance()
+            } else if isIdent("throws") {
+                isThrows = true
+                advance()
+            } else {
+                break
+            }
+        }
+        try expect(.lParen, "'('")
+        var params: [TypeExpr] = []
+        while current.kind != .rParen && current.kind != .eof {
+            params.append(try parseType())
+            guard current.kind == .comma else { break }
+            advance()
+        }
+        try expect(.rParen, "')'")
+        if isIdent("throws") {
+            isThrows = true
+            advance()
+        }
+        try expect(.arrow, "'->'")
+        return .fnType(
+            isolation: isolation,
+            isAsync: isAsync,
+            isThrows: isThrows,
+            params: params,
+            result: try parseType()
+        )
+    }
+
+    private mutating func parseComptimeFunType() throws(ParseError) -> TypeExpr {
+        advance()
+        advance()
+        try expect(.lParen, "'('")
+        var params: [TypeExpr] = []
+        while current.kind != .rParen && current.kind != .eof {
+            params.append(try parseType())
+            guard current.kind == .comma else { break }
+            advance()
+        }
+        try expect(.rParen, "')'")
+        try expect(.arrow, "'->'")
+        return .comptimeFun(params: params, result: try parseType())
+    }
+}

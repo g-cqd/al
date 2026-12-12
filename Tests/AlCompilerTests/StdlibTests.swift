@@ -15,6 +15,10 @@ struct StdlibTests {
         "stdlib/testing/probe.al",
         "stdlib/testing/property.al",
         "stdlib/concurrency/parallel.al",
+        "stdlib/concurrency/atomic.al",
+        "stdlib/concurrency/sync.al",
+        "stdlib/concurrency/task.al",
+        "stdlib/concurrency/thread.al",
         "stdlib/io/posix.al",
         "stdlib/io/file.al",
         "stdlib/net/addr.al",
@@ -93,6 +97,70 @@ struct StdlibTests {
             """
         let badReport = Verifier.verify(Checker.check(try Parser.parse(badLoop)))
         #expect(!badReport.allProven)
+    }
+
+    @Test("Actor isolation (#MainActor, custom global actor, #concurrent), lock-across-await & mul overflow")
+    func actorIsolationAndSyncSafety() throws {
+        // 1. Custom global actor + #concurrent hopping with `await` passes cleanly
+        let validActors = """
+            mod test.actors
+            pub global actor DatabaseActor {
+                let pool_id: u32
+            }
+            isolated(DatabaseActor)
+            pub async fun query_row(_ id: u32) -> u32 { id }
+            concurrent
+            pub async fun fetch_async(_ id: u32, _ on_done: isolated(main) async (u32) -> u32) -> u32 {
+                async let row: u32 = query_row(id)
+                await row
+            }
+            """
+        let validCheck = Checker.check(try Parser.parse(validActors))
+        #expect(validCheck.isValid, "unexpected errors: \(validCheck.diagnostics)")
+
+        // 2. Calling isolated(DatabaseActor) synchronously from concurrent WITHOUT `await` -> compile error!
+        let missingAwait = """
+            mod test.badactor
+            pub global actor DatabaseActor { let id: u32 }
+            isolated(DatabaseActor)
+            pub fun write_row(_ id: u32) -> u32 { id }
+            concurrent
+            pub async fun bad_caller(_ id: u32) -> u32 {
+                write_row(id)
+            }
+            """
+        let badActorCheck = Checker.check(try Parser.parse(missingAwait))
+        #expect(
+            badActorCheck.diagnostics.contains {
+                $0.message.contains("isolated(DatabaseActor)") && $0.message.contains("await")
+            }
+        )
+
+        // 3. Holding a linear `Lock` handle across an `await` suspension point -> compile error!
+        let lockAcrossAwait = """
+            mod test.deadlock
+            isolated(main)
+            pub async fun ui_ping() -> u32 { 1 }
+            concurrent
+            pub async fun bad_lock(move lock: Lock) -> u32 {
+                let r: u32 = await ui_ping()
+                let _ = move lock
+                r
+            }
+            """
+        let lockCheck = Checker.check(try Parser.parse(lockAcrossAwait))
+        #expect(lockCheck.diagnostics.contains { $0.message.contains("Lock") && $0.message.contains("await") })
+
+        // 4. Unbounded `*` multiplication overflow is caught by FormalSAT!
+        let badMul = """
+            proven mod test.mulovf
+            pub fun square(_ x: u32) -> u32
+            spec { ensures true } {
+                x * x
+            }
+            """
+        let mulReport = Verifier.verify(Checker.check(try Parser.parse(badMul)))
+        #expect(!mulReport.allProven)
     }
 
     @Test("POSIX file I/O and POSIX loopback TCP + Darwin kqueue execute live")

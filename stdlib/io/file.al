@@ -1,30 +1,32 @@
 mod al.std.io.file
 
-/// Linear POSIX file handle — statically impossible to leak an open file descriptor.
-///
-/// On actor fault, `on_fault` invokes POSIX `close(2)` deterministically before the
-/// actor's `Arena` frees.
+/// Linear POSIX file descriptor handle — must be explicitly closed or moved.
 pub linear struct File {
     let fd: i32
 
-    /// Returns the raw POSIX descriptor for `kqueue` registration (borrows `self`, never transfers).
     pub fun raw_fd(self) -> i32 { self.fd }
+
+    /// Default safe POSIX file creation mode (`0644` = `rw-r--r--`).
+    pub fun default_mode() -> u32
+    spec {
+        ensures result == 420
+    } {
+        420
+    }
+
+    /// Combined Darwin `open(2)` flags for atomic overwrite (`O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC`).
+    pub fun write_create_flags() -> i32 {
+        0x0001 | 0x0200 | 0x0400 | 0x01000000
+    }
+
+    /// Combined Darwin `open(2)` flags for safe read-only (`O_RDONLY | O_CLOEXEC`).
+    pub fun read_only_flags() -> i32 {
+        0x0000 | 0x01000000
+    }
 }
 
-/// Computes the standard POSIX `0o644` file creation mode (`rw-r--r--`).
-pub fun default_file_mode() -> u32
-spec {
-    ensures result == 420
-} {
-    0x1A4
-}
-
-/// Builds combined `O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC` open flags for safe atomic writes.
-pub fun write_create_flags() -> i32 {
-    o_wronly() | o_creat() | o_trunc() | o_cloexec()
-}
-
-/// Builds `O_RDONLY | O_CLOEXEC` open flags for read-only file access.
-pub fun read_only_flags() -> i32 {
-    o_rdonly() | o_cloexec()
+suite "File" {
+    test "File mode and open flags match Darwin constants" {
+        File.default_mode() == 420 && File.read_only_flags() == 0x01000000
+    }
 }

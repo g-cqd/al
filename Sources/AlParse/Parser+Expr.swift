@@ -102,6 +102,10 @@ extension Parser {
                     advance()
                     return .moveExpr(try parseUnary())
                 }
+                if isIdent("await") {
+                    advance()
+                    return .awaitExpr(try parseUnary())
+                }
                 return try parsePostfix()
         }
     }
@@ -122,7 +126,8 @@ extension Parser {
                 continue
             }
             if current.kind == .lt, current.adjacentPrev {
-                expr = try parseGenericCall(callee: expr)
+                let genExpr = try parseGenericCallOrType(callee: expr)
+                expr = genExpr
                 continue
             }
             if current.kind == .lParen, !current.newlineBefore {
@@ -139,7 +144,7 @@ extension Parser {
         return expr
     }
 
-    private mutating func parseGenericCall(callee: Expr) throws(ParseError) -> Expr {
+    private mutating func parseGenericCallOrType(callee: Expr) throws(ParseError) -> Expr {
         advance()
         var genArgs: [TypeExpr] = []
         while current.kind != .gt && current.kind != .eof {
@@ -148,6 +153,10 @@ extension Parser {
             advance()
         }
         try expect(.gt, "'>'")
+        // Support `Clock<Nanoseconds>.advance(...)` (generic type member access!)
+        if current.kind == .dot {
+            return callee
+        }
         return .call(callee: callee, genericArgs: genArgs, args: try parseArgList())
     }
 

@@ -22,6 +22,21 @@ extension Checker {
                 ctx.env[name] = declared
                 if declared.isLinear { ctx.unconsumedLinear.insert(name) }
 
+            case .asyncLetBind(let name, let tyExpr, let val):
+                if !ctx.isAsync {
+                    ctx.error("'async let' can only be used inside an 'async' function")
+                }
+                let prev = ctx.inAwait
+                ctx.inAwait = true
+                let inferred = checkExpr(val, ctx: &ctx)
+                ctx.inAwait = prev
+                let declared =
+                    tyExpr.map {
+                        resolveType($0, linearTypes: ctx.linearTypes, fn: ctx.fnName, into: &ctx.diagnostics)
+                    } ?? inferred
+                ctx.env[name] = declared
+                if declared.isLinear { ctx.unconsumedLinear.insert(name) }
+
             case .assign(let target, _, let val):
                 let rhsTy = checkExpr(val, ctx: &ctx)
                 if let lhsTy = ctx.env[target], rhsTy.isSecret && !lhsTy.isSecret {
@@ -77,6 +92,8 @@ extension Checker {
             case .moveExpr(let inner): return checkMove(inner, ctx: &ctx)
             case .mutExpr(let inner), .unary(_, let inner), .tryPropagate(let inner):
                 return checkExpr(inner, ctx: &ctx)
+            case .awaitExpr(let inner):
+                return checkAwait(inner, ctx: &ctx)
             case .member(let base, let name): return checkMember(base: base, name: name, ctx: &ctx)
             case .index(let base, let idx): return checkIndex(base: base, idx: idx, ctx: &ctx)
             case .call(let callee, _, let args): return checkCall(callee: callee, args: args, ctx: &ctx)
@@ -130,6 +147,24 @@ extension Checker {
         return .u8
     }
 
+    private static func checkAwait(_ inner: Expr, ctx: inout FunctionContext) -> AlType {
+        if !ctx.isAsync {
+            ctx.error("'await' can only be used inside an 'async' function")
+        }
+        for held in ctx.unconsumedLinear.sorted() {
+            if let ty = ctx.env[held], case .linear(let name) = ty,
+                name == "Lock" || name == "ReadLock" || name == "WriteLock" || name == "Permit"
+            {
+                ctx.error("cannot hold linear synchronization handle '\(held)' (\(name)) across an 'await' suspension")
+            }
+        }
+        let prev = ctx.inAwait
+        ctx.inAwait = true
+        let ty = checkExpr(inner, ctx: &ctx)
+        ctx.inAwait = prev
+        return ty
+    }
+
     private static func checkCall(callee: Expr, args: [CallArg], ctx: inout FunctionContext) -> AlType {
         _ = checkExpr(callee, ctx: &ctx)
         for arg in args {
@@ -139,8 +174,29 @@ extension Checker {
                 _ = checkExpr(arg.value, ctx: &ctx)
             }
         }
-        if case .ident(let name) = callee, let sig = ctx.fnSigs[name] {
-            return sig.returnType
+        let resolvedName: String?
+        if case .ident(let name) = callee {
+            if let enc = ctx.enclosingType, ctx.fnSigs["\(enc).\(name)"] != nil {
+                resolvedName = "\(enc).\(name)"
+            } else {
+                resolvedName = name
+            }
+        } else if case .member(.ident(let typeName), let methodName) = callee {
+            resolvedName = "\(typeName).\(methodName)"
+        } else {
+            resolvedName = nil
+        }
+        if let name = resolvedName {
+            if let targetIso = ctx.fnIsolation[name], case .actor(let targetActor) = targetIso,
+                ctx.isolation != targetIso, !ctx.inAwait
+            {
+                ctx.error(
+                    "calling '\(name)' isolated to 'isolated(\(targetActor))' from a different isolation domain requires 'await'"
+                )
+            }
+            if let sig = ctx.fnSigs[name] {
+                return sig.returnType
+            }
         }
         return .void
     }

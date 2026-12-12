@@ -23,9 +23,9 @@ cat > "$TMP/harness.c" <<'EOF'
 #include <time.h>
 
 // Compiled directly from stdlib/concurrency/parallel.al (FormalSAT-proven 128B cache-line math!)
-extern size_t parallel_chunk_stride(size_t total_len, size_t workers);
-extern size_t chunk_start(size_t worker_id, size_t stride, size_t total_len);
-extern size_t chunk_end(size_t start, size_t stride, size_t total_len);
+extern size_t Parallel__chunk_stride(size_t total_len, size_t workers);
+extern size_t Parallel__chunk_start(size_t worker_id, size_t stride, size_t total_len);
+extern size_t Parallel__chunk_end(size_t start, size_t stride, size_t total_len);
 
 // Compiled directly from Benchmarks/kernels.al by al's Lane 1 ARM64+NEON+CSDB Mach-O emitter!
 extern size_t find_byte(const uint8_t *ptr, size_t len, uint8_t needle);
@@ -59,7 +59,7 @@ static void *worker(void *arg) {
 }
 
 static double bench(const uint8_t *a, const uint8_t *b, size_t total, size_t workers, int mode, int iters) {
-    size_t stride = parallel_chunk_stride(total, workers);
+    size_t stride = Parallel__chunk_stride(total, workers);
     pthread_t th[16];
     job_t jobs[16];
     double best = 0.0;
@@ -70,8 +70,8 @@ static double bench(const uint8_t *a, const uint8_t *b, size_t total, size_t wor
             for (size_t w = 0; w < workers; ++w) {
                 jobs[w].a = a;
                 jobs[w].b = b;
-                jobs[w].start = chunk_start(w, stride, total);
-                jobs[w].end = chunk_end(jobs[w].start, stride, total);
+                jobs[w].start = Parallel__chunk_start(w, stride, total);
+                jobs[w].end = Parallel__chunk_end(jobs[w].start, stride, total);
                 jobs[w].mode = mode;
                 jobs[w].out = 0;
                 pthread_create(&th[w], NULL, worker, &jobs[w]);

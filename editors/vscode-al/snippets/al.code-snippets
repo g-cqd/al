@@ -9,24 +9,78 @@
     "body": [
       "pub fun ${1:name}(_ ${2:x}: ${3:i32}) -> ${4:i32}",
       "spec {",
-      "    effects  ${5:total}",
-      "    requires ${6:true}",
-      "    ensures  ${7:true}",
+      "    requires ${5:true}",
+      "    ensures  ${6:true}",
       "} {",
       "    $0",
       "}"
     ],
-    "description": "Public function with formal spec block"
+    "description": "Public function with formal spec block (total is the implicit default)"
   },
-  "Struct": {
+  "Struct with Type Methods": {
     "prefix": "struct",
     "body": [
       "pub struct ${1:Name} {",
       "    let ${2:field}: ${3:u32}",
+      "",
+      "    pub fun ${4:make}(_ ${2:field}: ${3:u32}) -> ${3:u32} {",
+      "        $0",
+      "    }",
+      "}"
+    ],
+    "description": "Value struct with let/var fields and type/instance methods (no static keyword)"
+  },
+  "Global Actor": {
+    "prefix": "global actor",
+    "body": [
+      "pub global actor ${1:DatabaseActor} {",
+      "    let ${2:executor_id}: u32",
+      "",
+      "    isolated(${1:DatabaseActor})",
+      "    pub async fun ${3:step}(_ ${4:x}: u32) -> u32 {",
+      "        $0",
+      "    }",
+      "}"
+    ],
+    "description": "Custom global actor with isolated(Name) async method"
+  },
+  "Concurrent Async Function": {
+    "prefix": "concurrent",
+    "body": [
+      "concurrent",
+      "pub async fun ${1:work}(_ ${2:input}: u32) -> u32 {",
+      "    async let ${3:res}: u32 = ${4:MainActor.tick(input)}",
+      "    await ${3:res}",
+      "}"
+    ],
+    "description": "Concurrent async function with async let and actor hop"
+  },
+  "Native OS / C ABI Binding": {
+    "prefix": "native",
+    "body": [
+      "native fun ${1:socket}(_ ${2:domain}: i32, _ ${3:kind}: i32, _ ${4:proto}: i32) -> i32"
+    ],
+    "description": "Direct native OS / C ABI syscall declaration"
+  },
+  "Test Suite with Parameterized Cases": {
+    "prefix": "suite",
+    "body": [
+      "suite \"${1:Suite Name}\" {",
+      "    test \"${2:behaves across inputs}\" for ${3:n} in [${4:0, 1, 42}] {",
+      "        $0",
+      "    }",
+      "}"
+    ],
+    "description": "Test suite with parallel parameterized cases"
+  },
+  "Serialized Async Test": {
+    "prefix": "stest",
+    "body": [
+      "serialized async throws test \"${1:description}\" {",
       "    $0",
       "}"
     ],
-    "description": "Struct with explicit let/var/fun members"
+    "description": "Serialized async throwing test block"
   },
   "Enum": {
     "prefix": "enum",
@@ -63,8 +117,7 @@
       "target(${1|neon,avx2,wasm128,scalar|})",
       "pub fun ${2:kernel}(_ buf: Span<u8>) -> usize",
       "spec {",
-      "    effects total",
-      "    proves  equiv(self, ${2:kernel}@scalar)",
+      "    proves equiv(self, ${2:kernel}@scalar)",
       "} {",
       "    $0",
       "}"

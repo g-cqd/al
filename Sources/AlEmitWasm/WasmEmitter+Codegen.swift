@@ -49,7 +49,8 @@ extension WasmEmitter {
 
     private static func compileStmt(_ stmt: Stmt, retType: AlType, into comp: inout FnCompiler) throws(WasmEmitError) {
         switch stmt {
-            case .letBind(let name, let tyExpr, let val), .varBind(let name, let tyExpr, let val):
+            case .letBind(let name, let tyExpr, let val), .asyncLetBind(let name, let tyExpr, let val),
+                .varBind(let name, let tyExpr, let val):
                 let ty = tyExpr.map(resolveScalar) ?? .i32
                 let idx = comp.allocLocal(name: name, type: ty)
                 try compileExpr(val, hint: ty, into: &comp)

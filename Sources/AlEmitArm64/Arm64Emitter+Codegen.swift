@@ -18,7 +18,8 @@ extension Arm64Emitter {
 
     private static func emitStmt(_ stmt: Stmt, retType: AlType, state: inout CodegenState) throws(Arm64EmitError) {
         switch stmt {
-            case .letBind(let name, let tyExpr, let val), .varBind(let name, let tyExpr, let val):
+            case .letBind(let name, let tyExpr, let val), .asyncLetBind(let name, let tyExpr, let val),
+                .varBind(let name, let tyExpr, let val):
                 let varTy = tyExpr.map(resolveTypeExpr) ?? inferExprType(val, state: state, hint: retType)
                 let reg = try emitExpr(val, hint: varTy, state: &state)
                 let dst = state.allocLocal()

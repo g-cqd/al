@@ -37,6 +37,10 @@ extension Parser {
             case .kwFor:
                 return try parseForStmt()
             default:
+                if isIdent("async"), peek().kind == .kwLet {
+                    advance()
+                    return try parseAsyncLetStmt()
+                }
                 if isIdent("break") {
                     advance()
                     return .breakStmt
@@ -57,6 +61,18 @@ extension Parser {
                 }
                 return .expr(expr)
         }
+    }
+
+    private mutating func parseAsyncLetStmt() throws(ParseError) -> Stmt {
+        advance()  // consume 'let'
+        let name = try expectIdent("async let binding name")
+        var ty: TypeExpr?
+        if current.kind == .colon {
+            advance()
+            ty = try parseType()
+        }
+        try expect(.eq, "'='")
+        return .asyncLetBind(name: name, type: ty, value: try parseExpr())
     }
 
     private mutating func parseBindingStmt() throws(ParseError) -> Stmt {

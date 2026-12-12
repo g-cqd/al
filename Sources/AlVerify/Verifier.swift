@@ -21,6 +21,7 @@ public enum Verifier {
         var safetyObligations: [SMTObligation] = []
         var pathGuard: [String] = []
         var functions: [String: (decl: FunctionDecl, sig: FunctionSignature)] = [:]
+        var enclosingType: String?
         var inlineDepth: Int = 0
         var counter: Int = 0
 
@@ -43,21 +44,52 @@ public enum Verifier {
         var receipts: [FunctionProofReceipt] = []
         let modName = checked.module.name.joined(separator: ".")
         var fnTable: [String: (decl: FunctionDecl, sig: FunctionSignature)] = [:]
+        var items: [(qualified: String, enclosing: String?, fn: FunctionDecl)] = []
+
         for decl in checked.module.declarations {
-            if case .function(let fn) = decl, let sig = checked.functionTypes[fn.name] {
-                fnTable[fn.name] = (fn, sig)
+            switch decl {
+                case .function(let fn):
+                    if let sig = checked.functionTypes[fn.name] {
+                        fnTable[fn.name] = (fn, sig)
+                        items.append((fn.name, nil, fn))
+                    }
+                case .structDecl(let s):
+                    for m in s.methods {
+                        let q = "\(s.name).\(m.name)"
+                        if let sig = checked.functionTypes[q] {
+                            fnTable[q] = (m, sig)
+                            items.append((q, s.name, m))
+                        }
+                    }
+                case .enumDecl(let e):
+                    for m in e.methods {
+                        let q = "\(e.name).\(m.name)"
+                        if let sig = checked.functionTypes[q] {
+                            fnTable[q] = (m, sig)
+                            items.append((q, e.name, m))
+                        }
+                    }
+                case .actorDecl(let a):
+                    for m in a.methods {
+                        let q = "\(a.name).\(m.name)"
+                        if let sig = checked.functionTypes[q] {
+                            fnTable[q] = (m, sig)
+                            items.append((q, a.name, m))
+                        }
+                    }
+                case .comptimeBlock, .testDecl, .suiteDecl:
+                    break
             }
         }
 
-        for decl in checked.module.declarations {
-            guard case .function(let fn) = decl else { continue }
-            if fn.isExtern {
+        for item in items {
+            if item.fn.isNative {
                 receipts.append(
                     FunctionProofReceipt(
-                        functionName: fn.name,
+                        functionName: item.qualified,
                         obligationsChecked: 0,
                         status: .proven,
-                        smtHash: "extern-c-abi"
+                        smtHash: "native-abi"
                     )
                 )
                 continue
@@ -65,7 +97,7 @@ public enum Verifier {
             guard checked.module.policy >= .safe else {
                 receipts.append(
                     FunctionProofReceipt(
-                        functionName: fn.name,
+                        functionName: item.qualified,
                         obligationsChecked: 0,
                         status: .proven,
                         smtHash: "draft-skipped"
@@ -73,8 +105,16 @@ public enum Verifier {
                 )
                 continue
             }
-            if let sig = checked.functionTypes[fn.name] {
-                receipts.append(verifyFunction(fn, sig: sig, fnTable: fnTable))
+            if let sig = checked.functionTypes[item.qualified] {
+                receipts.append(
+                    verifyFunction(
+                        item.fn,
+                        qualifiedName: item.qualified,
+                        enclosingType: item.enclosing,
+                        sig: sig,
+                        fnTable: fnTable
+                    )
+                )
             }
         }
         return ModuleVerificationReport(moduleName: modName, policy: checked.module.policy, receipts: receipts)
@@ -111,12 +151,14 @@ public enum Verifier {
 
     private static func verifyFunction(
         _ fn: FunctionDecl,
+        qualifiedName: String,
+        enclosingType: String?,
         sig: FunctionSignature,
         fnTable: [String: (decl: FunctionDecl, sig: FunctionSignature)]
     ) -> FunctionProofReceipt {
         for ty in sig.params where ty.portableBitWidth == nil && ty.unwrappedSecret != .bool {
             return FunctionProofReceipt(
-                functionName: fn.name,
+                functionName: qualifiedName,
                 obligationsChecked: 0,
                 status: .proven,
                 smtHash: "non-bv-deferred"
@@ -124,7 +166,7 @@ public enum Verifier {
         }
         guard sig.returnType.portableBitWidth != nil || sig.returnType.unwrappedSecret == .bool else {
             return FunctionProofReceipt(
-                functionName: fn.name,
+                functionName: qualifiedName,
                 obligationsChecked: 0,
                 status: .proven,
                 smtHash: "non-bv-deferred"
@@ -133,6 +175,7 @@ public enum Verifier {
 
         var ctx = SMTContext()
         ctx.functions = fnTable
+        ctx.enclosingType = enclosingType
         var env: [String: SMTBinding] = [:]
         for (param, ty) in zip(fn.params, sig.params) {
             ctx.decls.append("(declare-const \(param.name) \(smtSort(for: ty)))")
@@ -161,7 +204,7 @@ public enum Verifier {
             let status = runSMT(script: script, obligationName: ob.name)
             if status != .proven {
                 return FunctionProofReceipt(
-                    functionName: fn.name,
+                    functionName: qualifiedName,
                     obligationsChecked: obligations.count,
                     status: status,
                     smtHash: fnv1aHex(combinedSMT)
@@ -170,7 +213,7 @@ public enum Verifier {
         }
 
         return FunctionProofReceipt(
-            functionName: fn.name,
+            functionName: qualifiedName,
             obligationsChecked: obligations.count,
             status: .proven,
             smtHash: fnv1aHex(combinedSMT)

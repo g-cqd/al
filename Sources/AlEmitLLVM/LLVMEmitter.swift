@@ -21,6 +21,7 @@ public enum LLVMEmitter {
         var lines: [String] = []
         var locals: [String: LocalSlot] = [:]
         var fnSigs: [String: FunctionSignature] = [:]
+        var enclosingType: String?
         var loopStack: [LoopLabels] = []
         var currentReturnType: AlType = .void
         var nextReg: Int = 0
@@ -73,31 +74,115 @@ public enum LLVMEmitter {
             switch decl {
                 case .function(let fn):
                     if let sig = checked.functionTypes[fn.name] {
-                        if fn.isExtern {
+                        if fn.isNative {
                             out += emitExternalDeclaration(name: fn.name, sig: sig)
                         } else {
-                            out += emitFunction(fn, sig: sig, fnSigs: allSigs)
+                            out += emitFunction(fn, symbolName: fn.name, enclosingType: nil, sig: sig, fnSigs: allSigs)
+                            out += "\n"
+                        }
+                    }
+                case .structDecl(let s):
+                    for m in s.methods where !m.params.contains(where: { $0.name == "self" }) {
+                        let q = "\(s.name).\(m.name)"
+                        if let sig = checked.functionTypes[q] {
+                            out += emitFunction(
+                                m,
+                                symbolName: mangleSymbol(q),
+                                enclosingType: s.name,
+                                sig: sig,
+                                fnSigs: allSigs
+                            )
+                            out += "\n"
+                        }
+                    }
+                case .enumDecl(let e):
+                    for m in e.methods where !m.params.contains(where: { $0.name == "self" }) {
+                        let q = "\(e.name).\(m.name)"
+                        if let sig = checked.functionTypes[q] {
+                            out += emitFunction(
+                                m,
+                                symbolName: mangleSymbol(q),
+                                enclosingType: e.name,
+                                sig: sig,
+                                fnSigs: allSigs
+                            )
+                            out += "\n"
+                        }
+                    }
+                case .actorDecl(let a):
+                    for m in a.methods where !m.params.contains(where: { $0.name == "self" }) {
+                        let q = "\(a.name).\(m.name)"
+                        if let sig = checked.functionTypes[q] {
+                            out += emitFunction(
+                                m,
+                                symbolName: mangleSymbol(q),
+                                enclosingType: a.name,
+                                sig: sig,
+                                fnSigs: allSigs
+                            )
                             out += "\n"
                         }
                     }
                 case .testDecl(let test):
-                    let synth = FunctionDecl(
-                        isPublic: true,
-                        target: nil,
-                        name: "__al_test_\(testIdx)",
-                        genericParams: [],
-                        params: [],
-                        returnType: .named(name: "bool", args: []),
-                        spec: nil,
-                        body: test.body
-                    )
-                    let sig = FunctionSignature(params: [], returnType: .bool)
-                    out += emitFunction(synth, sig: sig, fnSigs: allSigs)
-                    out += "\n"
-                    testIdx += 1
+                    out += emitTestFunctions(test, startIndex: &testIdx, fnSigs: allSigs)
+                case .suiteDecl(let suite):
+                    for test in suite.tests {
+                        out += emitTestFunctions(test, startIndex: &testIdx, fnSigs: allSigs)
+                    }
                 default:
                     break
             }
+        }
+        return out
+    }
+
+    static func mangleSymbol(_ qualified: String) -> String {
+        qualified.replacing(".", with: "__")
+    }
+
+    private static func emitTestFunctions(
+        _ test: TestDecl,
+        startIndex: inout Int,
+        fnSigs: [String: FunctionSignature]
+    ) -> String {
+        var out = ""
+        let sig = FunctionSignature(params: [], returnType: .bool)
+        if let paramName = test.paramName, !test.paramCases.isEmpty {
+            for caseExpr in test.paramCases {
+                let paramType: TypeExpr? =
+                    if case .boolLit = caseExpr { .named(name: "bool", args: []) } else {
+                        .named(name: "i64", args: [])
+                    }
+                let bind = Stmt.letBind(name: paramName, type: paramType, value: caseExpr)
+                let body = BlockExpr(statements: [bind] + test.body.statements, trailingExpr: test.body.trailingExpr)
+                let synth = FunctionDecl(
+                    isPublic: true,
+                    target: nil,
+                    name: "__al_test_\(startIndex)",
+                    genericParams: [],
+                    params: [],
+                    returnType: .named(name: "bool", args: []),
+                    spec: nil,
+                    body: body
+                )
+                out += emitFunction(synth, sig: sig, fnSigs: fnSigs)
+                out += "\n"
+                startIndex += 1
+            }
+        } else {
+            let synth = FunctionDecl(
+                isPublic: true,
+                target: nil,
+                name: "__al_test_\(startIndex)",
+                genericParams: [],
+                params: [],
+                returnType: .named(name: "bool", args: []),
+                spec: nil,
+                body: test.body
+            )
+            out += emitFunction(synth, sig: sig, fnSigs: fnSigs)
+            out += "\n"
+            startIndex += 1
         }
         return out
     }
@@ -117,11 +202,14 @@ public enum LLVMEmitter {
 
     private static func emitFunction(
         _ fn: FunctionDecl,
+        symbolName: String? = nil,
+        enclosingType: String? = nil,
         sig: FunctionSignature,
         fnSigs: [String: FunctionSignature]
     ) -> String {
         var ir = IRBuilder()
         ir.fnSigs = fnSigs
+        ir.enclosingType = enclosingType
         ir.currentReturnType = sig.returnType
         var paramDecls: [String] = []
 
@@ -142,7 +230,8 @@ public enum LLVMEmitter {
 
         let retTy = llvmType(sig.returnType)
         let linkage = fn.isPublic ? "" : "internal "
-        var out = "define \(linkage)\(retTy) @\(fn.name)(\(paramDecls.joined(separator: ", "))) local_unnamed_addr {\n"
+        let llvmSym = symbolName ?? fn.name
+        var out = "define \(linkage)\(retTy) @\(llvmSym)(\(paramDecls.joined(separator: ", "))) local_unnamed_addr {\n"
         out += "entry:\n"
 
         let resultVal = emitBlock(fn.body, targetType: sig.returnType, into: &ir)

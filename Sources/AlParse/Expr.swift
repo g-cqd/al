@@ -69,6 +69,7 @@ public indirect enum Expr: Sendable, Equatable {
     case block(BlockExpr)
     case moveExpr(Expr)
     case mutExpr(Expr)
+    case awaitExpr(Expr)
     case tryPropagate(Expr)
 }
 
