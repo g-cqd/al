@@ -15,18 +15,34 @@ internal import Foundation
 struct AlCLI {
     static func main() {
         let args = Array(CommandLine.arguments.dropFirst())
-        guard args.count >= 2 else {
+        guard !args.isEmpty else {
+            if FileManager.default.fileExists(atPath: "src/lib.al") {
+                runSingleFile(cmd: "run", filePath: "src/lib.al", args: ["run", "src/lib.al"])
+                return
+            }
             printUsage()
             exit(1)
         }
-        let cmd = args[0]
 
+        if args.count == 1, args[0].hasSuffix(".al") {
+            runSingleFile(cmd: "run", filePath: args[0], args: ["run", args[0]])
+            return
+        }
+
+        let cmd = args[0]
         if cmd == "pkg" {
             runPackageCommand(Array(args.dropFirst()))
             return
         }
 
-        let filePath = args[1]
+        guard args.count >= 2 else {
+            printUsage()
+            exit(1)
+        }
+        runSingleFile(cmd: cmd, filePath: args[1], args: args)
+    }
+
+    private static func runSingleFile(cmd: String, filePath: String, args: [String]) {
         guard let source = try? String(contentsOfFile: filePath, encoding: .utf8) else {
             fputs("al: cannot read '\(filePath)'\n", stderr)
             exit(1)

@@ -1,0 +1,49 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "lldb",
+      "request": "launch",
+      "name": "Run al hello-project (ARM64+NEON)",
+      "program": "${workspaceFolder}/.build/debug/al",
+      "args": [
+        "run",
+        "${workspaceFolder}/examples/hello-project/src/lib.al"
+      ],
+      "cwd": "${workspaceFolder}",
+      "preLaunchTask": "swift: Build Debug al"
+    },
+    {
+      "type": "lldb",
+      "request": "launch",
+      "name": "Verify al hello-project (FormalSAT)",
+      "program": "${workspaceFolder}/.build/debug/al",
+      "args": [
+        "verify",
+        "${workspaceFolder}/examples/hello-project/src/lib.al"
+      ],
+      "cwd": "${workspaceFolder}",
+      "preLaunchTask": "swift: Build Debug al"
+    },
+    {
+      "type": "swift",
+      "request": "launch",
+      "args": [],
+      "cwd": "${workspaceFolder:al}",
+      "name": "Debug al",
+      "target": "al",
+      "configuration": "debug",
+      "preLaunchTask": "swift: Build Debug al"
+    },
+    {
+      "type": "swift",
+      "request": "launch",
+      "args": [],
+      "cwd": "${workspaceFolder:al}",
+      "name": "Release al",
+      "target": "al",
+      "configuration": "release",
+      "preLaunchTask": "swift: Build Release al"
+    }
+  ]
+}
