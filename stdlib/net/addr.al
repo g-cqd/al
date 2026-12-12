@@ -1,3 +1,4 @@
+/// Verified IPv4 packing/unpacking (`Ipv4Addr`) and big-endian network port encoding (`SocketAddrV4`).
 mod al.std.net.addr
 
 /// Network IPv4 address (`u32` host-order octets) & FormalSAT-proven byte-order conversions.

@@ -1,3 +1,4 @@
+/// Linear POSIX file handles (`File`) with typed `throws(IoError)`, production `PosixFileSystem`, and zero-disk `InMemoryFileSystem`.
 mod al.std.io.file
 
 /// Direct POSIX / Darwin `libSystem.B.dylib` file I/O syscalls (zero Swift runtime!).
@@ -25,10 +26,13 @@ pub protocol FileSystem {
     }
 }
 
-/// Linear POSIX file descriptor handle — must be explicitly closed (`defer { file.close() }`).
+/// Linear POSIX file descriptor handle — must be explicitly closed (`defer { file.release() }`).
 pub linear struct File {
     let fd: i32
 
+    /// Returns the underlying open POSIX file descriptor integer.
+    ///
+    /// @returns Host OS file descriptor (`>= 0`).
     pub fun raw_fd(self) -> i32 { self.fd }
 
     /// Default safe POSIX file creation mode (`0644` = `rw-r--r--`).
@@ -83,9 +87,12 @@ pub linear struct File {
     }
 }
 
-/// Live Darwin / POSIX `FileSystem` backed directly by `open`/`write`/`read`/`close`/`unlink`.
+/// Live Darwin / POSIX [[FileSystem]] backed directly by `open`/`write`/`read`/`close`/`unlink`.
 pub struct PosixFileSystem: FileSystem {
+    /// Returns `false` because [[PosixFileSystem]] writes directly to the host OS filesystem.
     pub fun is_in_memory() -> bool { false }
+
+    /// Default safe POSIX file mode (`0644` = `420`).
     pub fun default_mode() -> u32
     spec {
         ensures result == 420
@@ -94,14 +101,16 @@ pub struct PosixFileSystem: FileSystem {
     }
 }
 
-/// Zero-disk deterministic `FileSystem` test double with call counters and typed `IoError` fault injection.
+/// Zero-disk deterministic [[FileSystem]] test double with call counters and typed [[IoError]] fault injection.
 pub struct InMemoryFileSystem: FileSystem {
     var open_count: u32
     var bytes_written: usize
     var injected_errno: i32
 
+    /// Returns `true` because [[InMemoryFileSystem]] never touches host disk storage.
     pub fun is_in_memory() -> bool { true }
 
+    /// Default safe POSIX file mode (`0644` = `420`).
     pub fun default_mode() -> u32
     spec {
         ensures result == 420
@@ -109,14 +118,24 @@ pub struct InMemoryFileSystem: FileSystem {
         File.default_mode()
     }
 
+    /// Creates a clean zero-disk [[InMemoryFileSystem]] test double.
+    ///
+    /// @returns Empty test double with zero writes and no injected fault.
     pub fun create() -> InMemoryFileSystem {
         InMemoryFileSystem(open_count: 0, bytes_written: 0, injected_errno: 0)
     }
 
+    /// Arms a one-shot POSIX `errno` fault thrown by the next [[InMemoryFileSystem.record_write]].
+    ///
+    /// @param errno_code POSIX `errno` integer to surface via `IoError.permission_denied`.
     pub fun inject_failure(mut self, errno_code: i32) {
         self.injected_errno = errno_code
     }
 
+    /// Records a simulated write of `byte_len` bytes, or throws `IoError.permission_denied` if armed.
+    ///
+    /// @param byte_len Simulated number of bytes written.
+    /// @throws IoError `permission_denied(errno_code)` when a fault was injected.
     pub fun record_write(mut self, byte_len: usize) throws(IoError) {
         if self.injected_errno != 0 {
             let err: i32 = self.injected_errno

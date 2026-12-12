@@ -1,3 +1,4 @@
+/// SIMD-accelerated (`Simd16<u8>`) RFC 3629 UTF-8 validator rejecting overlong encodings, UTF-16 surrogates, and out-of-range codepoints.
 mod al.std.text.utf8
 
 /// SIMD-accelerated RFC 3629 UTF-8 validator & ASCII fast-path scanner in pure `al`.

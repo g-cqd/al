@@ -52,15 +52,35 @@ struct AlDocTests {
         #expect(graph.totalSymbols >= 100)
         #expect(graph.provenSymbols > 0)
 
+        // Verify zero raw Swift AST dumps (`named(`, `TypeExpr`) and zero colliding line numbers across all 28 modules!
+        for mod in graph.modules {
+            var seenLines: Set<Int> = []
+            for sym in mod.symbols {
+                #expect(
+                    !sym.signature.contains("named("),
+                    "raw TypeExpr dump in \(sym.qualifiedName): \(sym.signature)"
+                )
+                #expect(
+                    !sym.signature.contains("TypeExpr"),
+                    "raw TypeExpr dump in \(sym.qualifiedName): \(sym.signature)"
+                )
+                #expect(
+                    seenLines.insert(sym.line).inserted,
+                    "colliding line \(mod.relativeFile):\(sym.line) on \(sym.qualifiedName)"
+                )
+            }
+        }
+
         // Cross-file reference check: `MetalDevice` defined in gpu/device.al is referenced in gpu/metal.al!
         let deviceMod = graph.modules.first { $0.name == "al.std.gpu.device" }
         let metalDeviceSym = deviceMod?.symbols.first { $0.qualifiedName == "MetalDevice" }
         #expect(metalDeviceSym != nil)
         #expect(metalDeviceSym?.references.contains { $0.fromFile.hasSuffix("gpu/metal.al") } == true)
+        #expect(deviceMod?.symbols.first { $0.qualifiedName == "MetalError" }?.members.count == 6)
 
         // Symbol lookup resolves both qualified & top-level names for [[Symbol]] cross-links.
         #expect(graph.symbolLookup["MetalDevice"]?.moduleSlug == "al-std-gpu-device")
-        #expect(graph.symbolLookup["MetalDevice.compile_pipeline"]?.anchor == "metaldevice-compile_pipeline")
+        #expect(graph.symbolLookup["MetalDevice.compile_pipeline"]?.anchor == "metaldevice-compile-pipeline")
 
         // Round-trip JSON encoding for Esperluette consumption.
         let json = try graph.encodeJSON(pretty: false)

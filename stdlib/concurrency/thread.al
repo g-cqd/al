@@ -1,3 +1,4 @@
+/// OS hardware CPU topology queries (`sysconf`) and Chase-Lev work-stealing deque arithmetic.
 mod al.std.concurrency.thread
 
 /// POSIX `sysconf(3)` (`_SC_NPROCESSORS_ONLN = 58` on macOS / Apple Silicon).
@@ -5,9 +6,15 @@ native fun sysconf(_ name: i32) -> i64
 
 /// OS hardware thread topology helpers written directly in `al` via `native` syscalls.
 pub struct Thread {
+    /// Darwin `sysconf(3)` selector constant `_SC_NPROCESSORS_ONLN` (`58`).
+    ///
+    /// @returns POSIX sysconf constant for online processor count.
     pub fun sc_nprocessors_onln() -> i32 { 58 }
 
     /// Queries the live online CPU core count directly from the macOS kernel via `sysconf(3)`.
+    ///
+    /// @returns Number of active logical CPU cores (minimum `1`).
+    /// @see WorkStealingDeque
     pub fun online_cpus() -> usize {
         let raw: i64 = sysconf(Thread.sc_nprocessors_onln())
         raw > 0 ? (raw as usize) : 1

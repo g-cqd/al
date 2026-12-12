@@ -1,6 +1,6 @@
 # testing/assert.al · Source · al
 
-> Syntax-highlighted source code for al.std.testing.assert (testing/assert.al) with line anchors.
+> Syntax-highlighted source code for al.std.testing.assert (testing/assert.al) with line anchors and clickable API links.
 
 [Back](https://g-cqd.github.io/al/api)
 
@@ -60,199 +60,81 @@ SOURCE · al.std.testing.assert
 
 ## testing/assert.al
 
-[← Back to al.std.testing.assert API](https://g-cqd.github.io/al/api/al-std-testing-assert) · [View on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/testing/assert.al)
+Formally verified equality and inclusive range-check assertion helpers for native \`al test\` suites.
 
-| [1](https://g-cqd.github.io/al/api/source/testing-assert-al#L1) |
+[← Back to al.std.testing.assert API](https://g-cqd.github.io/al/api/al-std-testing-assert)· [View testing/assert.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/testing/assert.al)
 
+Jump to definition
+
+[Assert :5](https://g-cqd.github.io/al/api/source/testing-assert-al#L5)
+
+```al
+/// Formally verified equality and inclusive range-check assertion helpers for native `al test` suites.
 mod al.std.testing.assert
 
- |
-| [2](https://g-cqd.github.io/al/api/source/testing-assert-al#L2) | |
-| [3](https://g-cqd.github.io/al/api/source/testing-assert-al#L3) |
-
 /// Formally verified assertion helpers organized on the `Assert` value namespace.
-
- |
-| [4](https://g-cqd.github.io/al/api/source/testing-assert-al#L4) |
-
 pub struct Assert {
-
- |
-| [5](https://g-cqd.github.io/al/api/source/testing-assert-al#L5) |
-
+    /// Checks exact 32-bit signed integer equality (`actual == expected`).
+    ///
+    /// @param actual Observed value under test.
+    /// @param expected Reference value to compare against.
+    /// @returns `true` iff `actual == expected`.
     pub fun eq_i32(_ actual: i32, _ expected: i32) -> bool
-
- |
-| [6](https://g-cqd.github.io/al/api/source/testing-assert-al#L6) |
-
     spec {
-
- |
-| [7](https://g-cqd.github.io/al/api/source/testing-assert-al#L7) |
-
         ensures result == (actual == expected)
-
- |
-| [8](https://g-cqd.github.io/al/api/source/testing-assert-al#L8) |
-
     } {
-
- |
-| [9](https://g-cqd.github.io/al/api/source/testing-assert-al#L9) |
-
         actual == expected
-
- |
-| [10](https://g-cqd.github.io/al/api/source/testing-assert-al#L10) |
-
     }
 
- |
-| [11](https://g-cqd.github.io/al/api/source/testing-assert-al#L11) | |
-| [12](https://g-cqd.github.io/al/api/source/testing-assert-al#L12) |
-
+    /// Checks exact 64-bit unsigned integer equality (`actual == expected`).
+    ///
+    /// @param actual Observed `u64` value.
+    /// @param expected Expected `u64` value.
+    /// @returns `true` iff `actual == expected`.
     pub fun eq_u64(_ actual: u64, _ expected: u64) -> bool
-
- |
-| [13](https://g-cqd.github.io/al/api/source/testing-assert-al#L13) |
-
     spec {
-
- |
-| [14](https://g-cqd.github.io/al/api/source/testing-assert-al#L14) |
-
         ensures result == (actual == expected)
-
- |
-| [15](https://g-cqd.github.io/al/api/source/testing-assert-al#L15) |
-
     } {
-
- |
-| [16](https://g-cqd.github.io/al/api/source/testing-assert-al#L16) |
-
         actual == expected
-
- |
-| [17](https://g-cqd.github.io/al/api/source/testing-assert-al#L17) |
-
     }
 
- |
-| [18](https://g-cqd.github.io/al/api/source/testing-assert-al#L18) | |
-| [19](https://g-cqd.github.io/al/api/source/testing-assert-al#L19) |
-
+    /// Checks exact pointer-sized unsigned integer equality (`actual == expected`).
+    ///
+    /// @param actual Observed `usize` value.
+    /// @param expected Expected `usize` value.
+    /// @returns `true` iff `actual == expected`.
     pub fun eq_usize(_ actual: usize, _ expected: usize) -> bool
-
- |
-| [20](https://g-cqd.github.io/al/api/source/testing-assert-al#L20) |
-
     spec {
-
- |
-| [21](https://g-cqd.github.io/al/api/source/testing-assert-al#L21) |
-
         ensures result == (actual == expected)
-
- |
-| [22](https://g-cqd.github.io/al/api/source/testing-assert-al#L22) |
-
     } {
-
- |
-| [23](https://g-cqd.github.io/al/api/source/testing-assert-al#L23) |
-
         actual == expected
-
- |
-| [24](https://g-cqd.github.io/al/api/source/testing-assert-al#L24) |
-
     }
 
- |
-| [25](https://g-cqd.github.io/al/api/source/testing-assert-al#L25) | |
-| [26](https://g-cqd.github.io/al/api/source/testing-assert-al#L26) |
-
+    /// Checks whether `value` lies within the closed interval `[lo, hi]`.
+    ///
+    /// @param value Value to check.
+    /// @param lo Inclusive lower bound (`lo <= hi`).
+    /// @param hi Inclusive upper bound.
+    /// @returns `true` iff `lo <= value && value <= hi`.
     pub fun in_range(_ value: i32, from lo: i32, to hi: i32) -> bool
-
- |
-| [27](https://g-cqd.github.io/al/api/source/testing-assert-al#L27) |
-
     spec {
-
- |
-| [28](https://g-cqd.github.io/al/api/source/testing-assert-al#L28) |
-
         requires lo <= hi
-
- |
-| [29](https://g-cqd.github.io/al/api/source/testing-assert-al#L29) |
-
-        ensures result == (value >= lo && value <= hi)
-
- |
-| [30](https://g-cqd.github.io/al/api/source/testing-assert-al#L30) |
-
+        ensures  result == (value >= lo && value <= hi)
     } {
-
- |
-| [31](https://g-cqd.github.io/al/api/source/testing-assert-al#L31) |
-
         value >= lo && value <= hi
-
- |
-| [32](https://g-cqd.github.io/al/api/source/testing-assert-al#L32) |
-
     }
-
- |
-| [33](https://g-cqd.github.io/al/api/source/testing-assert-al#L33) |
-
 }
-
- |
-| [34](https://g-cqd.github.io/al/api/source/testing-assert-al#L34) | |
-| [35](https://g-cqd.github.io/al/api/source/testing-assert-al#L35) |
 
 suite "Assert" {
-
- |
-| [36](https://g-cqd.github.io/al/api/source/testing-assert-al#L36) |
-
     test "Assert comparisons and bounds match exact predicates" for v in [0, 5, 10] {
-
- |
-| [37](https://g-cqd.github.io/al/api/source/testing-assert-al#L37) |
-
         Assert.eq_i32(v, v)
-
- |
-| [38](https://g-cqd.github.io/al/api/source/testing-assert-al#L38) |
-
             && Assert.eq_u64(42, 42)
-
- |
-| [39](https://g-cqd.github.io/al/api/source/testing-assert-al#L39) |
-
             && Assert.eq_usize(128, 128)
-
- |
-| [40](https://g-cqd.github.io/al/api/source/testing-assert-al#L40) |
-
             && Assert.in_range(v, from: 0, to: 10)
-
- |
-| [41](https://g-cqd.github.io/al/api/source/testing-assert-al#L41) |
-
     }
-
- |
-| [42](https://g-cqd.github.io/al/api/source/testing-assert-al#L42) |
-
 }
 
- |
-| [43](https://g-cqd.github.io/al/api/source/testing-assert-al#L43) | |
+```
 
 [al](https://g-cqd.github.io/al/) [Guides](https://g-cqd.github.io/al/guides) [API](https://g-cqd.github.io/al/api) [Architecture](https://g-cqd.github.io/al/architecture) [GitHub](https://github.com/g-cqd/al)
 

@@ -1,3 +1,4 @@
+/// Unbounded session-typed actor state machines (`ConnectionSession`, `TaskLifecycleSession`) proven by `AemiFormal.Symbolic` IC3/PDR.
 mod al.std.concurrency.session
 
 /// Formally verified actor session state machine (`AemiFormal.Symbolic` IC3/PDR).

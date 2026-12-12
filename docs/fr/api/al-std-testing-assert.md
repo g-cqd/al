@@ -1,6 +1,6 @@
 # al.std.testing.assert · API · al
 
-> API documentation for al.std.testing.assert (5 symbols) in testing/assert.al.
+> Formally verified equality and inclusive range-check assertion helpers for native `al test` suites. (5 symbols in testing/assert.al).
 
 [Retour](https://g-cqd.github.io/al/fr/api)
 
@@ -55,105 +55,176 @@ Référence
 Sur cette page
 
 1. [Assert](https://g-cqd.github.io/al/fr/api/al-std-testing-assert#assert)
-2. [Assert.eq_i32](https://g-cqd.github.io/al/fr/api/al-std-testing-assert#assert-eq_i32)
-3. [Assert.eq_u64](https://g-cqd.github.io/al/fr/api/al-std-testing-assert#assert-eq_u64)
-4. [Assert.eq_usize](https://g-cqd.github.io/al/fr/api/al-std-testing-assert#assert-eq_usize)
-5. [Assert.in_range](https://g-cqd.github.io/al/fr/api/al-std-testing-assert#assert-in_range)
+2. [Assert.eq_i32](https://g-cqd.github.io/al/fr/api/al-std-testing-assert#assert-eq-i32)
+3. [Assert.eq_u64](https://g-cqd.github.io/al/fr/api/al-std-testing-assert#assert-eq-u64)
+4. [Assert.eq_usize](https://g-cqd.github.io/al/fr/api/al-std-testing-assert#assert-eq-usize)
+5. [Assert.in_range](https://g-cqd.github.io/al/fr/api/al-std-testing-assert#assert-in-range)
 
 1. [Accueil](https://g-cqd.github.io/al/fr/)
 2. [API](https://g-cqd.github.io/al/fr/api)
 3. al.std.testing.assert
 
-TESTING · safe · 5 SYMBOLS
+TESTING · safe · 5 SYMBOLS · ☑ 4 VERIFIED
 
 ## al.std.testing.assert
 
-Source: [`testing/assert.al`](https://g-cqd.github.io/al/fr/api/source/testing-assert-al) · [View testing/assert.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/testing/assert.al)
+Formally verified equality and inclusive range-check assertion helpers for native \`al test\` suites.
 
-## Assert {#assert}
+Source: [`testing/assert.al`](https://g-cqd.github.io/al/fr/api/source/testing-assert-al)· [View testing/assert.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/testing/assert.al)
 
-`struct`
+Symbols in al.std.testing.assert
+
+[Assert (struct)](https://g-cqd.github.io/al/fr/api/al-std-testing-assert#assert)
+
+## [Assert](https://g-cqd.github.io/al/fr/api/al-std-testing-assert#assert)
+
+struct
 
 ```al
-public struct Assert
+pub struct Assert
 ```
 
-**Definition:** [`testing/assert.al:4`](/fr/api/source/testing-assert-al#L4) · [GitHub `L4`](https://github.com/g-cqd/al/blob/main/stdlib/testing/assert.al#L4)
+Definition: [testing/assert.al:5](https://g-cqd.github.io/al/fr/api/source/testing-assert-al#L5)· [GitHub L5](https://github.com/g-cqd/al/blob/main/stdlib/testing/assert.al#L5)
 
 Formally verified assertion helpers organized on the [`Assert`](#assert) value namespace.
 
-**Referenced by (4):**
+Referenced by (4)
 
-- [`testing/assert.al:37`](/fr/api/source/testing-assert-al#L37) — `Assert.eq_i32(v, v)`
-- [`testing/assert.al:38`](/fr/api/source/testing-assert-al#L38) — `&& Assert.eq_u64(42, 42)`
-- [`testing/assert.al:39`](/fr/api/source/testing-assert-al#L39) — `&& Assert.eq_usize(128, 128)`
-- [`testing/assert.al:40`](/fr/api/source/testing-assert-al#L40) — `&& Assert.in_range(v, from: 0, to: 10)`
+- [testing/assert.al:59](https://g-cqd.github.io/al/fr/api/source/testing-assert-al#L59) — `Assert.eq_i32(v, v)`
+- [testing/assert.al:60](https://g-cqd.github.io/al/fr/api/source/testing-assert-al#L60) — `&& Assert.eq_u64(42, 42)`
+- [testing/assert.al:61](https://g-cqd.github.io/al/fr/api/source/testing-assert-al#L61) — `&& Assert.eq_usize(128, 128)`
+- [testing/assert.al:62](https://g-cqd.github.io/al/fr/api/source/testing-assert-al#L62) — `&& Assert.in_range(v, from: 0, to: 10)`
 
----
+### [Assert.eq_i32](https://g-cqd.github.io/al/fr/api/al-std-testing-assert#assert-eq-i32)
 
-### Assert.eq_i32 {#assert-eq_i32}
-
-`method` · `1 ensures` · **☑ FormalSAT PROVEN (1)**
+method 1 ensures ☑ FormalSAT PROVEN (1)
 
 ```al
-fun Assert.eq_i32(actual: named(name: "i32", args: []), expected: named(name: "i32", args: [])) -> named(name: "bool", args: [])
+pub fun eq_i32(_ actual: i32, _ expected: i32) -> bool
 ```
 
-**Definition:** [`testing/assert.al:5`](/fr/api/source/testing-assert-al#L5) · [GitHub `L5`](https://github.com/g-cqd/al/blob/main/stdlib/testing/assert.al#L5)
+Definition: [testing/assert.al:11](https://g-cqd.github.io/al/fr/api/source/testing-assert-al#L11)· [GitHub L11](https://github.com/g-cqd/al/blob/main/stdlib/testing/assert.al#L11)
 
-**Referenced by (1):**
+Checks exact 32-bit signed integer equality (`actual == expected`).
 
-- [`testing/assert.al:37`](/fr/api/source/testing-assert-al#L37) — `Assert.eq_i32(v, v)`
+**Returns:** `true` iff `actual == expected`.
 
----
+| Parameter | Description |
+| --- | --- |
+| `actual` |
 
-### Assert.eq_u64 {#assert-eq_u64}
+Observed value under test.
 
-`method` · `1 ensures` · **☑ FormalSAT PROVEN (1)**
+ |
+| `expected` |
+
+Reference value to compare against.
+
+ |
+
+Referenced by (1)
+
+- [testing/assert.al:59](https://g-cqd.github.io/al/fr/api/source/testing-assert-al#L59) — `Assert.eq_i32(v, v)`
+
+### [Assert.eq_u64](https://g-cqd.github.io/al/fr/api/al-std-testing-assert#assert-eq-u64)
+
+method 1 ensures ☑ FormalSAT PROVEN (1)
 
 ```al
-fun Assert.eq_u64(actual: named(name: "u64", args: []), expected: named(name: "u64", args: [])) -> named(name: "bool", args: [])
+pub fun eq_u64(_ actual: u64, _ expected: u64) -> bool
 ```
 
-**Definition:** [`testing/assert.al:12`](/fr/api/source/testing-assert-al#L12) · [GitHub `L12`](https://github.com/g-cqd/al/blob/main/stdlib/testing/assert.al#L12)
+Definition: [testing/assert.al:23](https://g-cqd.github.io/al/fr/api/source/testing-assert-al#L23)· [GitHub L23](https://github.com/g-cqd/al/blob/main/stdlib/testing/assert.al#L23)
 
-**Referenced by (1):**
+Checks exact 64-bit unsigned integer equality (`actual == expected`).
 
-- [`testing/assert.al:38`](/fr/api/source/testing-assert-al#L38) — `&& Assert.eq_u64(42, 42)`
+**Returns:** `true` iff `actual == expected`.
 
----
+| Parameter | Description |
+| --- | --- |
+| `actual` |
 
-### Assert.eq_usize {#assert-eq_usize}
+Observed `u64` value.
 
-`method` · `1 ensures` · **☑ FormalSAT PROVEN (1)**
+ |
+| `expected` |
+
+Expected `u64` value.
+
+ |
+
+Referenced by (1)
+
+- [testing/assert.al:60](https://g-cqd.github.io/al/fr/api/source/testing-assert-al#L60) — `&& Assert.eq_u64(42, 42)`
+
+### [Assert.eq_usize](https://g-cqd.github.io/al/fr/api/al-std-testing-assert#assert-eq-usize)
+
+method 1 ensures ☑ FormalSAT PROVEN (1)
 
 ```al
-fun Assert.eq_usize(actual: named(name: "usize", args: []), expected: named(name: "usize", args: [])) -> named(name: "bool", args: [])
+pub fun eq_usize(_ actual: usize, _ expected: usize) -> bool
 ```
 
-**Definition:** [`testing/assert.al:19`](/fr/api/source/testing-assert-al#L19) · [GitHub `L19`](https://github.com/g-cqd/al/blob/main/stdlib/testing/assert.al#L19)
+Definition: [testing/assert.al:35](https://g-cqd.github.io/al/fr/api/source/testing-assert-al#L35)· [GitHub L35](https://github.com/g-cqd/al/blob/main/stdlib/testing/assert.al#L35)
 
-**Referenced by (1):**
+Checks exact pointer-sized unsigned integer equality (`actual == expected`).
 
-- [`testing/assert.al:39`](/fr/api/source/testing-assert-al#L39) — `&& Assert.eq_usize(128, 128)`
+**Returns:** `true` iff `actual == expected`.
 
----
+| Parameter | Description |
+| --- | --- |
+| `actual` |
 
-### Assert.in_range {#assert-in_range}
+Observed `usize` value.
 
-`method` · `1 requires · 1 ensures` · **☑ FormalSAT PROVEN (1)**
+ |
+| `expected` |
+
+Expected `usize` value.
+
+ |
+
+Referenced by (1)
+
+- [testing/assert.al:61](https://g-cqd.github.io/al/fr/api/source/testing-assert-al#L61) — `&& Assert.eq_usize(128, 128)`
+
+### [Assert.in_range](https://g-cqd.github.io/al/fr/api/al-std-testing-assert#assert-in-range)
+
+method 1 requires · 1 ensures ☑ FormalSAT PROVEN (1)
 
 ```al
-fun Assert.in_range(value: named(name: "i32", args: []), lo: named(name: "i32", args: []), hi: named(name: "i32", args: [])) -> named(name: "bool", args: [])
+pub fun in_range(_ value: i32, from lo: i32, to hi: i32) -> bool
 ```
 
-**Definition:** [`testing/assert.al:26`](/fr/api/source/testing-assert-al#L26) · [GitHub `L26`](https://github.com/g-cqd/al/blob/main/stdlib/testing/assert.al#L26)
+Definition: [testing/assert.al:48](https://g-cqd.github.io/al/fr/api/source/testing-assert-al#L48)· [GitHub L48](https://github.com/g-cqd/al/blob/main/stdlib/testing/assert.al#L48)
 
-**Referenced by (1):**
+Checks whether `value` lies within the closed interval `[lo, hi]`.
 
-- [`testing/assert.al:40`](/fr/api/source/testing-assert-al#L40) — `&& Assert.in_range(v, from: 0, to: 10)`
+**Returns:** `true` iff `lo <= value && value <= hi`.
 
----
+| Parameter | Description |
+| --- | --- |
+| `value` |
+
+Value to check.
+
+ |
+| `lo` |
+
+Inclusive lower bound (`lo <= hi`).
+
+ |
+| `hi` |
+
+Inclusive upper bound.
+
+ |
+
+Referenced by (1)
+
+- [testing/assert.al:62](https://g-cqd.github.io/al/fr/api/source/testing-assert-al#L62) — `&& Assert.in_range(v, from: 0, to: 10)`
+
+[Previous Module al.std.text.utf8](https://g-cqd.github.io/al/fr/api/al-std-text-utf8) [Next Module al.std.testing.clock](https://g-cqd.github.io/al/fr/api/al-std-testing-clock)
 
 [al](https://g-cqd.github.io/al/fr/) [Guides](https://g-cqd.github.io/al/fr/guides) [API](https://g-cqd.github.io/al/fr/api) [Architecture](https://g-cqd.github.io/al/fr/architecture) [GitHub](https://github.com/g-cqd/al)
 
@@ -162,7 +233,7 @@ al · Built with Esperluette
 Sur cette page
 
 1. [Assert](https://g-cqd.github.io/al/fr/api/al-std-testing-assert#assert)
-2. [Assert.eq_i32](https://g-cqd.github.io/al/fr/api/al-std-testing-assert#assert-eq_i32)
-3. [Assert.eq_u64](https://g-cqd.github.io/al/fr/api/al-std-testing-assert#assert-eq_u64)
-4. [Assert.eq_usize](https://g-cqd.github.io/al/fr/api/al-std-testing-assert#assert-eq_usize)
-5. [Assert.in_range](https://g-cqd.github.io/al/fr/api/al-std-testing-assert#assert-in_range)
+2. [Assert.eq_i32](https://g-cqd.github.io/al/fr/api/al-std-testing-assert#assert-eq-i32)
+3. [Assert.eq_u64](https://g-cqd.github.io/al/fr/api/al-std-testing-assert#assert-eq-u64)
+4. [Assert.eq_usize](https://g-cqd.github.io/al/fr/api/al-std-testing-assert#assert-eq-usize)
+5. [Assert.in_range](https://g-cqd.github.io/al/fr/api/al-std-testing-assert#assert-in-range)

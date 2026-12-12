@@ -1,6 +1,6 @@
 # al.std.gpu.kernels · API · al
 
-> API documentation for al.std.gpu.kernels (3 symbols) in gpu/kernels.al.
+> Reference scalar kernel specifications (`GpuKernels`) verified by `FormalSAT` for GPU parity testing. (3 symbols in gpu/kernels.al).
 
 [Back](https://g-cqd.github.io/al/api)
 
@@ -55,56 +55,62 @@ Reference
 On this page
 
 1. [GpuKernels](https://g-cqd.github.io/al/api/al-std-gpu-kernels#gpukernels)
-2. [GpuKernels.vec_add_u32](https://g-cqd.github.io/al/api/al-std-gpu-kernels#gpukernels-vec_add_u32)
-3. [GpuKernels.fma_u32](https://g-cqd.github.io/al/api/al-std-gpu-kernels#gpukernels-fma_u32)
+2. [GpuKernels.vec_add_u32](https://g-cqd.github.io/al/api/al-std-gpu-kernels#gpukernels-vec-add-u32)
+3. [GpuKernels.fma_u32](https://g-cqd.github.io/al/api/al-std-gpu-kernels#gpukernels-fma-u32)
 
 1. [Home](https://g-cqd.github.io/al/)
 2. [API](https://g-cqd.github.io/al/api)
 3. al.std.gpu.kernels
 
-GPU · safe · 3 SYMBOLS
+GPU · safe · 3 SYMBOLS · ☑ 2 VERIFIED
 
 ## al.std.gpu.kernels
 
-Source: [`gpu/kernels.al`](https://g-cqd.github.io/al/api/source/gpu-kernels-al) · [View gpu/kernels.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/gpu/kernels.al)
+Reference scalar kernel specifications (\`GpuKernels\`) verified by \`FormalSAT\` for GPU parity testing.
 
-## GpuKernels {#gpukernels}
+Source: [`gpu/kernels.al`](https://g-cqd.github.io/al/api/source/gpu-kernels-al)· [View gpu/kernels.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/gpu/kernels.al)
 
-`struct`
+Symbols in al.std.gpu.kernels
+
+[GpuKernels (struct)](https://g-cqd.github.io/al/api/al-std-gpu-kernels#gpukernels)
+
+## [GpuKernels](https://g-cqd.github.io/al/api/al-std-gpu-kernels#gpukernels)
+
+struct
 
 ```al
-public struct GpuKernels
+pub struct GpuKernels
 ```
 
-**Definition:** [`gpu/kernels.al:4`](/api/source/gpu-kernels-al#L4) · [GitHub `L4`](https://github.com/g-cqd/al/blob/main/stdlib/gpu/kernels.al#L4)
+Definition: [gpu/kernels.al:5](https://g-cqd.github.io/al/api/source/gpu-kernels-al#L5)· [GitHub L5](https://github.com/g-cqd/al/blob/main/stdlib/gpu/kernels.al#L5)
 
 Scalar reference specifications for Apple Silicon Metal compute kernels.
 
----
+### [GpuKernels.vec_add_u32](https://g-cqd.github.io/al/api/al-std-gpu-kernels#gpukernels-vec-add-u32)
 
-### GpuKernels.vec_add_u32 {#gpukernels-vec_add_u32}
-
-`method` · `2 requires` · **☑ FormalSAT PROVEN (3)**
+method 2 requires ☑ FormalSAT PROVEN (3)
 
 ```al
-fun GpuKernels.vec_add_u32(a: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u32", args: [])]), b: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u32", args: [])]), mut out: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u32", args: [])]))
+pub fun vec_add_u32(_ a: Span<u32>, _ b: Span<u32>, mut out: Span<u32>)
 ```
 
-**Definition:** [`gpu/kernels.al:7`](/api/source/gpu-kernels-al#L7) · [GitHub `L7`](https://github.com/g-cqd/al/blob/main/stdlib/gpu/kernels.al#L7)
+Definition: [gpu/kernels.al:8](https://g-cqd.github.io/al/api/source/gpu-kernels-al#L8)· [GitHub L8](https://github.com/g-cqd/al/blob/main/stdlib/gpu/kernels.al#L8)
 
----
+Elementwise `u32` vector addition (`out[i] = a[i] +% b[i]`).
 
-### GpuKernels.fma_u32 {#gpukernels-fma_u32}
+### [GpuKernels.fma_u32](https://g-cqd.github.io/al/api/al-std-gpu-kernels#gpukernels-fma-u32)
 
-`method` · `2 requires` · **☑ FormalSAT PROVEN (3)**
+method 2 requires ☑ FormalSAT PROVEN (3)
 
 ```al
-fun GpuKernels.fma_u32(a: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u32", args: [])]), b: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u32", args: [])]), scale: named(name: "u32", args: []), mut out: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u32", args: [])]))
+pub fun fma_u32(_ a: Span<u32>, _ b: Span<u32>, scale: u32, mut out: Span<u32>)
 ```
 
-**Definition:** [`gpu/kernels.al:19`](/api/source/gpu-kernels-al#L19) · [GitHub `L19`](https://github.com/g-cqd/al/blob/main/stdlib/gpu/kernels.al#L19)
+Definition: [gpu/kernels.al:20](https://g-cqd.github.io/al/api/source/gpu-kernels-al#L20)· [GitHub L20](https://github.com/g-cqd/al/blob/main/stdlib/gpu/kernels.al#L20)
 
----
+Fused multiply-add (`out[i] = a[i] *% scale +% b[i]`).
+
+[Previous Module al.std.gpu.device](https://g-cqd.github.io/al/api/al-std-gpu-device) [Next Module al.std.gpu.metal](https://g-cqd.github.io/al/api/al-std-gpu-metal)
 
 [al](https://g-cqd.github.io/al/) [Guides](https://g-cqd.github.io/al/guides) [API](https://g-cqd.github.io/al/api) [Architecture](https://g-cqd.github.io/al/architecture) [GitHub](https://github.com/g-cqd/al)
 
@@ -113,5 +119,5 @@ al · Built with Esperluette
 On this page
 
 1. [GpuKernels](https://g-cqd.github.io/al/api/al-std-gpu-kernels#gpukernels)
-2. [GpuKernels.vec_add_u32](https://g-cqd.github.io/al/api/al-std-gpu-kernels#gpukernels-vec_add_u32)
-3. [GpuKernels.fma_u32](https://g-cqd.github.io/al/api/al-std-gpu-kernels#gpukernels-fma_u32)
+2. [GpuKernels.vec_add_u32](https://g-cqd.github.io/al/api/al-std-gpu-kernels#gpukernels-vec-add-u32)
+3. [GpuKernels.fma_u32](https://g-cqd.github.io/al/api/al-std-gpu-kernels#gpukernels-fma-u32)

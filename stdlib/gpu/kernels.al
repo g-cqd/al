@@ -1,3 +1,4 @@
+/// Reference scalar kernel specifications (`GpuKernels`) verified by `FormalSAT` for GPU parity testing.
 mod al.std.gpu.kernels
 
 /// Scalar reference specifications for Apple Silicon Metal compute kernels.

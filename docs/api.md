@@ -1,11 +1,76 @@
 # API Reference · al
 
-> Generated standard library API reference for al with Markdown docs, FormalSAT/IC3 proof status, clickable definitions, and cross-file references.
+> Standard library API reference for al with instant symbol search, Markdown docs, FormalSAT/IC3 verification status, clickable definitions, and cross-file references.
 
 [Back](https://g-cqd.github.io/al/)
 
 [Guides](https://g-cqd.github.io/al/guides) [API](https://g-cqd.github.io/al/api) [Architecture](https://g-cqd.github.io/al/architecture) [GitHub](https://github.com/g-cqd/al)
 
+API Reference
+
+- [All Modules (28)](https://g-cqd.github.io/al/api)
+
+Core
+
+- [core.error](https://g-cqd.github.io/al/api/al-std-core-error)
+
+Collections
+
+- [collections.map](https://g-cqd.github.io/al/api/al-std-collections-map)
+- [collections.vec](https://g-cqd.github.io/al/api/al-std-collections-vec)
+
+Memory
+
+- [memory.arena](https://g-cqd.github.io/al/api/al-std-memory-arena)
+
+Concurrency
+
+- [concurrency.atomic](https://g-cqd.github.io/al/api/al-std-concurrency-atomic)
+- [concurrency.parallel](https://g-cqd.github.io/al/api/al-std-concurrency-parallel)
+- [concurrency.session](https://g-cqd.github.io/al/api/al-std-concurrency-session)
+- [concurrency.sync](https://g-cqd.github.io/al/api/al-std-concurrency-sync)
+- [concurrency.task](https://g-cqd.github.io/al/api/al-std-concurrency-task)
+- [concurrency.thread](https://g-cqd.github.io/al/api/al-std-concurrency-thread)
+
+Crypto
+
+- [crypto.argon2](https://g-cqd.github.io/al/api/al-std-crypto-argon2)
+- [crypto.blake2b](https://g-cqd.github.io/al/api/al-std-crypto-blake2b)
+- [crypto.constant_time](https://g-cqd.github.io/al/api/al-std-crypto-constant_time)
+
+SIMD
+
+- [simd](https://g-cqd.github.io/al/api/al-std-simd)
+
+GPU
+
+- [gpu.device](https://g-cqd.github.io/al/api/al-std-gpu-device)
+- [gpu.kernels](https://g-cqd.github.io/al/api/al-std-gpu-kernels)
+- [gpu.metal](https://g-cqd.github.io/al/api/al-std-gpu-metal)
+
+I/O
+
+- [io.file](https://g-cqd.github.io/al/api/al-std-io-file)
+- [io.posix](https://g-cqd.github.io/al/api/al-std-io-posix)
+
+Net
+
+- [net.addr](https://g-cqd.github.io/al/api/al-std-net-addr)
+- [net.tcp](https://g-cqd.github.io/al/api/al-std-net-tcp)
+
+Text
+
+- [text.utf8](https://g-cqd.github.io/al/api/al-std-text-utf8)
+
+Testing
+
+- [testing.assert](https://g-cqd.github.io/al/api/al-std-testing-assert)
+- [testing.clock](https://g-cqd.github.io/al/api/al-std-testing-clock)
+- [testing.probe](https://g-cqd.github.io/al/api/al-std-testing-probe)
+- [testing.property](https://g-cqd.github.io/al/api/al-std-testing-property)
+- [testing.registry](https://g-cqd.github.io/al/api/al-std-testing-registry)
+- [testing.task_spy](https://g-cqd.github.io/al/api/al-std-testing-task_spy)
+
 Guides
 
 - [All Guides](https://g-cqd.github.io/al/guides)
@@ -22,45 +87,74 @@ Guides
 - [Syntax Highlighting & Tooling](https://g-cqd.github.io/al/guides/11-syntax-highlighting)
 - [Concurrency, Sync, Native FFI & Testing](https://g-cqd.github.io/al/guides/12-concurrency-sync-and-testing)
 - [Documentation Format & API Site Generation](https://g-cqd.github.io/al/guides/13-documentation-format)
-
-Reference
-
-- [Standard Library API](https://g-cqd.github.io/al/api)
-- [Architecture](https://g-cqd.github.io/al/architecture)
-
-Stdlib Modules
-
-- [al.std.collections.map](https://g-cqd.github.io/al/api/al-std-collections-map)
-- [al.std.collections.vec](https://g-cqd.github.io/al/api/al-std-collections-vec)
-- [al.std.concurrency.atomic](https://g-cqd.github.io/al/api/al-std-concurrency-atomic)
-- [al.std.concurrency.parallel](https://g-cqd.github.io/al/api/al-std-concurrency-parallel)
-- [al.std.concurrency.session](https://g-cqd.github.io/al/api/al-std-concurrency-session)
-- [al.std.concurrency.sync](https://g-cqd.github.io/al/api/al-std-concurrency-sync)
-- [al.std.concurrency.task](https://g-cqd.github.io/al/api/al-std-concurrency-task)
-- [al.std.concurrency.thread](https://g-cqd.github.io/al/api/al-std-concurrency-thread)
-- [al.std.core.error](https://g-cqd.github.io/al/api/al-std-core-error)
-- [al.std.crypto.argon2](https://g-cqd.github.io/al/api/al-std-crypto-argon2)
-- [al.std.crypto.blake2b](https://g-cqd.github.io/al/api/al-std-crypto-blake2b)
-- [al.std.crypto.constant_time](https://g-cqd.github.io/al/api/al-std-crypto-constant_time)
-- [al.std.gpu.device](https://g-cqd.github.io/al/api/al-std-gpu-device)
-- [al.std.gpu.kernels](https://g-cqd.github.io/al/api/al-std-gpu-kernels)
-- [al.std.gpu.metal](https://g-cqd.github.io/al/api/al-std-gpu-metal)
-- [al.std.io.file](https://g-cqd.github.io/al/api/al-std-io-file)
-- [al.std.io.posix](https://g-cqd.github.io/al/api/al-std-io-posix)
-- [al.std.memory.arena](https://g-cqd.github.io/al/api/al-std-memory-arena)
-- [al.std.net.addr](https://g-cqd.github.io/al/api/al-std-net-addr)
-- [al.std.net.tcp](https://g-cqd.github.io/al/api/al-std-net-tcp)
-- [al.std.simd](https://g-cqd.github.io/al/api/al-std-simd)
-- [al.std.testing.assert](https://g-cqd.github.io/al/api/al-std-testing-assert)
-- [al.std.testing.clock](https://g-cqd.github.io/al/api/al-std-testing-clock)
-- [al.std.testing.probe](https://g-cqd.github.io/al/api/al-std-testing-probe)
-- [al.std.testing.property](https://g-cqd.github.io/al/api/al-std-testing-property)
-- [al.std.testing.registry](https://g-cqd.github.io/al/api/al-std-testing-registry)
-- [al.std.testing.task_spy](https://g-cqd.github.io/al/api/al-std-testing-task_spy)
-- [al.std.text.utf8](https://g-cqd.github.io/al/api/al-std-text-utf8)
 
 Navigation
 
+API Reference
+
+- [All Modules (28)](https://g-cqd.github.io/al/api)
+
+Core
+
+- [core.error](https://g-cqd.github.io/al/api/al-std-core-error)
+
+Collections
+
+- [collections.map](https://g-cqd.github.io/al/api/al-std-collections-map)
+- [collections.vec](https://g-cqd.github.io/al/api/al-std-collections-vec)
+
+Memory
+
+- [memory.arena](https://g-cqd.github.io/al/api/al-std-memory-arena)
+
+Concurrency
+
+- [concurrency.atomic](https://g-cqd.github.io/al/api/al-std-concurrency-atomic)
+- [concurrency.parallel](https://g-cqd.github.io/al/api/al-std-concurrency-parallel)
+- [concurrency.session](https://g-cqd.github.io/al/api/al-std-concurrency-session)
+- [concurrency.sync](https://g-cqd.github.io/al/api/al-std-concurrency-sync)
+- [concurrency.task](https://g-cqd.github.io/al/api/al-std-concurrency-task)
+- [concurrency.thread](https://g-cqd.github.io/al/api/al-std-concurrency-thread)
+
+Crypto
+
+- [crypto.argon2](https://g-cqd.github.io/al/api/al-std-crypto-argon2)
+- [crypto.blake2b](https://g-cqd.github.io/al/api/al-std-crypto-blake2b)
+- [crypto.constant_time](https://g-cqd.github.io/al/api/al-std-crypto-constant_time)
+
+SIMD
+
+- [simd](https://g-cqd.github.io/al/api/al-std-simd)
+
+GPU
+
+- [gpu.device](https://g-cqd.github.io/al/api/al-std-gpu-device)
+- [gpu.kernels](https://g-cqd.github.io/al/api/al-std-gpu-kernels)
+- [gpu.metal](https://g-cqd.github.io/al/api/al-std-gpu-metal)
+
+I/O
+
+- [io.file](https://g-cqd.github.io/al/api/al-std-io-file)
+- [io.posix](https://g-cqd.github.io/al/api/al-std-io-posix)
+
+Net
+
+- [net.addr](https://g-cqd.github.io/al/api/al-std-net-addr)
+- [net.tcp](https://g-cqd.github.io/al/api/al-std-net-tcp)
+
+Text
+
+- [text.utf8](https://g-cqd.github.io/al/api/al-std-text-utf8)
+
+Testing
+
+- [testing.assert](https://g-cqd.github.io/al/api/al-std-testing-assert)
+- [testing.clock](https://g-cqd.github.io/al/api/al-std-testing-clock)
+- [testing.probe](https://g-cqd.github.io/al/api/al-std-testing-probe)
+- [testing.property](https://g-cqd.github.io/al/api/al-std-testing-property)
+- [testing.registry](https://g-cqd.github.io/al/api/al-std-testing-registry)
+- [testing.task_spy](https://g-cqd.github.io/al/api/al-std-testing-task_spy)
+
 Guides
 
 - [All Guides](https://g-cqd.github.io/al/guides)
@@ -78,49 +172,57 @@ Guides
 - [Concurrency, Sync, Native FFI & Testing](https://g-cqd.github.io/al/guides/12-concurrency-sync-and-testing)
 - [Documentation Format & API Site Generation](https://g-cqd.github.io/al/guides/13-documentation-format)
 
-Reference
-
-- [Standard Library API](https://g-cqd.github.io/al/api)
-- [Architecture](https://g-cqd.github.io/al/architecture)
-
-Stdlib Modules
-
-- [al.std.collections.map](https://g-cqd.github.io/al/api/al-std-collections-map)
-- [al.std.collections.vec](https://g-cqd.github.io/al/api/al-std-collections-vec)
-- [al.std.concurrency.atomic](https://g-cqd.github.io/al/api/al-std-concurrency-atomic)
-- [al.std.concurrency.parallel](https://g-cqd.github.io/al/api/al-std-concurrency-parallel)
-- [al.std.concurrency.session](https://g-cqd.github.io/al/api/al-std-concurrency-session)
-- [al.std.concurrency.sync](https://g-cqd.github.io/al/api/al-std-concurrency-sync)
-- [al.std.concurrency.task](https://g-cqd.github.io/al/api/al-std-concurrency-task)
-- [al.std.concurrency.thread](https://g-cqd.github.io/al/api/al-std-concurrency-thread)
-- [al.std.core.error](https://g-cqd.github.io/al/api/al-std-core-error)
-- [al.std.crypto.argon2](https://g-cqd.github.io/al/api/al-std-crypto-argon2)
-- [al.std.crypto.blake2b](https://g-cqd.github.io/al/api/al-std-crypto-blake2b)
-- [al.std.crypto.constant_time](https://g-cqd.github.io/al/api/al-std-crypto-constant_time)
-- [al.std.gpu.device](https://g-cqd.github.io/al/api/al-std-gpu-device)
-- [al.std.gpu.kernels](https://g-cqd.github.io/al/api/al-std-gpu-kernels)
-- [al.std.gpu.metal](https://g-cqd.github.io/al/api/al-std-gpu-metal)
-- [al.std.io.file](https://g-cqd.github.io/al/api/al-std-io-file)
-- [al.std.io.posix](https://g-cqd.github.io/al/api/al-std-io-posix)
-- [al.std.memory.arena](https://g-cqd.github.io/al/api/al-std-memory-arena)
-- [al.std.net.addr](https://g-cqd.github.io/al/api/al-std-net-addr)
-- [al.std.net.tcp](https://g-cqd.github.io/al/api/al-std-net-tcp)
-- [al.std.simd](https://g-cqd.github.io/al/api/al-std-simd)
-- [al.std.testing.assert](https://g-cqd.github.io/al/api/al-std-testing-assert)
-- [al.std.testing.clock](https://g-cqd.github.io/al/api/al-std-testing-clock)
-- [al.std.testing.probe](https://g-cqd.github.io/al/api/al-std-testing-probe)
-- [al.std.testing.property](https://g-cqd.github.io/al/api/al-std-testing-property)
-- [al.std.testing.registry](https://g-cqd.github.io/al/api/al-std-testing-registry)
-- [al.std.testing.task_spy](https://g-cqd.github.io/al/api/al-std-testing-task_spy)
-- [al.std.text.utf8](https://g-cqd.github.io/al/api/al-std-text-utf8)
-
-STANDARD LIBRARY · 28 MODULES · 326 SYMBOLS · 250 PROVEN
+STANDARD LIBRARY · 28 MODULES · 314 SYMBOLS · 229 VERIFIED
 
 ## API Reference
 
-Generated directly from al stdlib sources via al doc and rendered with Esperluette. Every symbol links to its source definition and cross-file references.
+Browse all 28 pure-al standard library modules, search across 314 documented symbols, inspect FormalSAT/IC3 verification status, and jump between definitions and cross-file references.
 
-[COLLECTIONS · safe al.std.collections.map HashMapU64 · HashMapU64.slot_index · HashMapU64.hash_u64 · HashMapU64.put · HashMapU64.get_or collections/map.al · 6 symbols](https://g-cqd.github.io/al/api/al-std-collections-map) [COLLECTIONS · safe al.std.collections.vec VecU64 · VecU64.next_capacity · VecU64.index_in_bounds · VecU64.push · VecU64.pop_len collections/vec.al · 6 symbols](https://g-cqd.github.io/al/api/al-std-collections-vec) [CONCURRENCY · safe al.std.concurrency.atomic MemoryOrder · MemoryOrder.has_acquire · MemoryOrder.has_release · Atomic · Atomic.create concurrency/atomic.al · 9 symbols](https://g-cqd.github.io/al/api/al-std-concurrency-atomic) [CONCURRENCY · safe al.std.concurrency.parallel Parallel · Parallel.cacheline_bytes · Parallel.align_cacheline · Parallel.clamp_workers · Parallel.chunk_stride concurrency/parallel.al · 10 symbols](https://g-cqd.github.io/al/api/al-std-concurrency-parallel) [CONCURRENCY · safe al.std.concurrency.session ConnectionSession · Outcome · Outcome.unwrap_or concurrency/session.al · 3 symbols](https://g-cqd.github.io/al/api/al-std-concurrency-session) [CONCURRENCY · safe al.std.concurrency.sync sched_yield · Lockable · Lock · ReadLock · WriteLock concurrency/sync.al · 21 symbols](https://g-cqd.github.io/al/api/al-std-concurrency-sync) [CONCURRENCY · safe al.std.concurrency.task MainActor · MainActor.tick · MainActor.executor_tag · TaskState · Task concurrency/task.al · 11 symbols](https://g-cqd.github.io/al/api/al-std-concurrency-task) [CONCURRENCY · safe al.std.concurrency.thread sysconf · Thread · Thread.sc_nprocessors_onln · Thread.online_cpus · WorkStealingDeque concurrency/thread.al · 7 symbols](https://g-cqd.github.io/al/api/al-std-concurrency-thread) [CORE · safe al.std.core.error MathError · MathError.code · CheckedMath · CheckedMath.divide · CheckedMath.divide_twice core/error.al · 7 symbols](https://g-cqd.github.io/al/api/al-std-core-error) [CRYPTO · safe al.std.crypto.argon2 Argon2Variant · Argon2 · Argon2.valid_params · Argon2.lane_length · Argon2.blamka crypto/argon2.al · 8 symbols](https://g-cqd.github.io/al/api/al-std-crypto-argon2) [CRYPTO · safe al.std.crypto.blake2b Blake2b · Blake2b.compress · Blake2b.hash crypto/blake2b.al · 3 symbols](https://g-cqd.github.io/al/api/al-std-crypto-blake2b) [CRYPTO · safe al.std.crypto.constant_time ConstantTime · ConstantTime.equal · ConstantTime.equal_bytes · ConstantTime.check_dit_active crypto/constant_time.al · 4 symbols](https://g-cqd.github.io/al/api/al-std-crypto-constant_time) [GPU · safe al.std.gpu.device MetalError · MetalBuffer · MetalBuffer.write_u32 · MetalBuffer.read_u32 · MetalBuffer.write_f32 gpu/device.al · 24 symbols](https://g-cqd.github.io/al/api/al-std-gpu-device) [GPU · safe al.std.gpu.kernels GpuKernels · GpuKernels.vec_add_u32 · GpuKernels.fma_u32 gpu/kernels.al · 3 symbols](https://g-cqd.github.io/al/api/al-std-gpu-kernels) [GPU · safe al.std.gpu.metal ComputeDevice · UnifiedBuffer · Metal · Metal.is_gpu · Metal.page_size gpu/metal.al · 19 symbols](https://g-cqd.github.io/al/api/al-std-gpu-metal) [IO · safe al.std.io.file open · write · read · close · unlink io/file.al · 26 symbols](https://g-cqd.github.io/al/api/al-std-io-file) [IO · safe al.std.io.posix IoErr · IoErr.from_errno · Posix · Posix.o_rdonly · Posix.o_wronly io/posix.al · 14 symbols](https://g-cqd.github.io/al/api/al-std-io-posix) [MEMORY · safe al.std.memory.arena BumpArena · BumpArena.align_words · BumpArena.remaining_words · BumpArena.can_alloc · BumpArena.create memory/arena.al · 11 symbols](https://g-cqd.github.io/al/api/al-std-memory-arena) [NET · safe al.std.net.addr Ipv4Addr · Ipv4Addr.pack · Ipv4Addr.loopback · Ipv4Addr.any · Ipv4Addr.htons net/addr.al · 7 symbols](https://g-cqd.github.io/al/api/al-std-net-addr) [NET · safe al.std.net.tcp socket · setsockopt · bind · listen · getsockname net/tcp.al · 47 symbols](https://g-cqd.github.io/al/api/al-std-net-tcp) [SIMD · safe al.std.simd SimdOps · SimdOps.xor_sum_u64 · SimdOps.equal_16 simd/simd.al · 3 symbols](https://g-cqd.github.io/al/api/al-std-simd) [TESTING · safe al.std.testing.assert Assert · Assert.eq_i32 · Assert.eq_u64 · Assert.eq_usize · Assert.in_range testing/assert.al · 5 symbols](https://g-cqd.github.io/al/api/al-std-testing-assert) [TESTING · safe al.std.testing.clock Instant · ClockSource · ControllableClock · Nanoseconds · Nanoseconds.zero testing/clock.al · 24 symbols](https://g-cqd.github.io/al/api/al-std-testing-clock) [TESTING · safe al.std.testing.probe EventProbe · EventProbe.max_listed_events · EventProbe.threshold_met · EventProbe.prefix_len · EventProbe.recent_window_start testing/probe.al · 14 symbols](https://g-cqd.github.io/al/api/al-std-testing-probe) [TESTING · safe al.std.testing.property RandomSource · SplitMix64 · SplitMix64.is_deterministic · SplitMix64.step · SplitMix64.mix testing/property.al · 13 symbols](https://g-cqd.github.io/al/api/al-std-testing-property) [TESTING · safe al.std.testing.registry ContinuationRegistry · ContinuationRegistry.compaction_floor · ContinuationRegistry.counted_live · ContinuationRegistry.stale_slots · ContinuationRegistry.should_compact testing/registry.al · 6 symbols](https://g-cqd.github.io/al/api/al-std-testing-registry) [TESTING · safe al.std.testing.task_spy TaskRole · TaskRole.is_work · TaskProvider · LiveTaskProvider · LiveTaskProvider.tracks_handles testing/task_spy.al · 11 symbols](https://g-cqd.github.io/al/api/al-std-testing-task_spy) [TEXT · safe al.std.text.utf8 Utf8 · Utf8.is_continuation · Utf8.is_ascii_byte · Utf8.is_valid text/utf8.al · 4 symbols](https://g-cqd.github.io/al/api/al-std-text-utf8)
+[Core (1)](https://g-cqd.github.io/al/api#cat-core) [Collections (2)](https://g-cqd.github.io/al/api#cat-collections) [Memory (1)](https://g-cqd.github.io/al/api#cat-memory) [Concurrency (6)](https://g-cqd.github.io/al/api#cat-concurrency) [Crypto (3)](https://g-cqd.github.io/al/api#cat-crypto) [SIMD (1)](https://g-cqd.github.io/al/api#cat-simd) [GPU (3)](https://g-cqd.github.io/al/api#cat-gpu) [I/O (2)](https://g-cqd.github.io/al/api#cat-io) [Net (2)](https://g-cqd.github.io/al/api#cat-net) [Text (1)](https://g-cqd.github.io/al/api#cat-text) [Testing (6)](https://g-cqd.github.io/al/api#cat-testing)
+
+## Core & Errors
+
+[CORE · safe al.std.core.error Zero-cost typed error handling (\`MathError\`, \`CheckedMath\`) demonstrating \`throws(E)\`, \`throw\`, \`try\`, \`do/catch\`, and \`defer(on_error)\`. MathError CheckedMath core/error.al · 7 symbols · ☑ 5 proven](https://g-cqd.github.io/al/api/al-std-core-error)
+
+## Collections
+
+[COLLECTIONS · safe al.std.collections.map Compile-time monomorphized generic open-addressing hash table (\`HashMap\<K, V>\`) with Fibonacci hashing, tombstone reuse, and typed \`throws(MapError)\`. MapError HashMap collections/map.al · 8 symbols](https://g-cqd.github.io/al/api/al-std-collections-map) [COLLECTIONS · safe al.std.collections.vec Compile-time monomorphized generic growable vector (\`Vec\<T>\`) with \`FormalSAT\`-proven capacity bounds and typed \`throws(VecError)\`. VecError Vec collections/vec.al · 9 symbols · ☑ 7 proven](https://g-cqd.github.io/al/api/al-std-collections-vec)
+
+## Memory & Arenas
+
+[MEMORY · safe al.std.memory.arena Branded cache-line-aligned region bump allocator (\`BumpArena\`) and zero-copy \`Rooted\<T>\` handles with \`O(1)\` \`defer\` teardown. BumpArena Rooted memory/arena.al · 11 symbols · ☑ 9 proven](https://g-cqd.github.io/al/api/al-std-memory-arena)
+
+## Concurrency & Sync
+
+[CONCURRENCY · safe al.std.concurrency.atomic Hardware atomic primitives (\`Atomic\<T>\`) lowering to ARM64 LSE (\`LDAR\`/\`STLR\`/\`LDADDAL\`/\`CASAL\`) and ABA-safe CAS packing. MemoryOrder Atomic concurrency/atomic.al · 9 symbols · ☑ 7 proven](https://g-cqd.github.io/al/api/al-std-concurrency-atomic) [CONCURRENCY · safe al.std.concurrency.parallel Data-parallel work partitioning, cache-line alignment (\`64B\`), and bounded worker scaling (\`Parallel\`). Parallel RingBuffer concurrency/parallel.al · 10 symbols · ☑ 8 proven](https://g-cqd.github.io/al/api/al-std-concurrency-parallel) [CONCURRENCY · safe al.std.concurrency.session Unbounded session-typed actor state machines (\`ConnectionSession\`, \`TaskLifecycleSession\`) proven by \`AemiFormal.Symbolic\` IC3/PDR. ConnectionSession Outcome concurrency/session.al · 3 symbols · ☑ 2 proven](https://g-cqd.github.io/al/api/al-std-concurrency-session) [CONCURRENCY · safe al.std.concurrency.sync Hardware mutual exclusion (\`Mutex\`), counting OS semaphores (\`Semaphore\`), cyclic barriers (\`Barrier\`), linear lock tokens (\`Lock\`, \`ReadLock\`, \`WriteLock\`, \`Permit\`), and deterministic lock testing (\`LockSpy\`). Lockable Lock ReadLock WriteLock Permit Mutex concurrency/sync.al · 20 symbols · ☑ 11 proven](https://g-cqd.github.io/al/api/al-std-concurrency-sync) [CONCURRENCY · safe al.std.concurrency.task Structured concurrency tasks (\`Task\`), parallel POSIX worker pools (\`TaskGroup\`), and global \`MainActor\`. MainActor TaskState Task TaskGroup concurrency/task.al · 11 symbols · ☑ 7 proven](https://g-cqd.github.io/al/api/al-std-concurrency-task) [CONCURRENCY · safe al.std.concurrency.thread OS hardware CPU topology queries (\`sysconf\`) and Chase-Lev work-stealing deque arithmetic. Thread WorkStealingDeque concurrency/thread.al · 6 symbols · ☑ 4 proven](https://g-cqd.github.io/al/api/al-std-concurrency-thread)
+
+## Cryptography & Timing Safety
+
+[CRYPTO · safe al.std.crypto.argon2 Timing-safe NEON+SHA3 RFC 9106 Argon2 (\`Argon2d\`, \`Argon2i\`, \`Argon2id\`) password KDF under hardware \`PSTATE.DIT\` + \`mmap\`/\`munmap\` + volatile wipe. Argon2Variant Argon2 crypto/argon2.al · 8 symbols · ☑ 6 proven](https://g-cqd.github.io/al/api/al-std-crypto-argon2) [CRYPTO · safe al.std.crypto.blake2b Pure-\`al\` RFC 7693 BLAKE2b cryptographic hash function (\`Blake2b.hash\`) verified against official RFC test vectors. Blake2b crypto/blake2b.al · 3 symbols · ☑ 2 proven](https://g-cqd.github.io/al/api/al-std-crypto-blake2b) [CRYPTO · safe al.std.crypto.constant_time Hardware timing-safety primitives (\`ConstantTime\`): ARMv8.4 \`PSTATE.DIT\`, non-eliminable volatile \`wipe\`, optimization barriers, and constant-time equality. ConstantTime crypto/constant_time.al · 4 symbols · ☑ 3 proven](https://g-cqd.github.io/al/api/al-std-crypto-constant_time)
+
+## Hardware SIMD
+
+[SIMD · safe al.std.simd First-class portable 128-bit hardware SIMD vectors (\`Simd2\<u64>\`, \`Simd4\<u32>\`, \`Simd4\<f32>\` FMA, \`Simd16\<u8>\`) lowering to NEON, SHA3, AVX2, and WASM \`v128\`. SimdOps simd/simd.al · 3 symbols · ☑ 2 proven](https://g-cqd.github.io/al/api/al-std-simd)
+
+## Apple Silicon Metal GPU
+
+[GPU · safe al.std.gpu.device Typed linear Apple Silicon Metal GPU primitives (\`MetalDevice\`, \`MetalQueue\`, \`MetalPipeline\`, \`MetalBuffer\`, \`MetalEncoder\`) with \`throws(MetalError)\`. MetalError MetalBuffer MetalPipeline MetalEncoder MetalQueue MetalDevice gpu/device.al · 24 symbols · ☑ 18 proven](https://g-cqd.github.io/al/api/al-std-gpu-device) [GPU · safe al.std.gpu.kernels Reference scalar kernel specifications (\`GpuKernels\`) verified by \`FormalSAT\` for GPU parity testing. GpuKernels gpu/kernels.al · 3 symbols · ☑ 2 proven](https://g-cqd.github.io/al/api/al-std-gpu-kernels) [GPU · safe al.std.gpu.metal Apple Silicon Metal GPU compute geometry, 16 KiB page alignment, 1D/2D/GEMM dispatch (\`Metal\`), and deterministic CPU reference fallback (\`CpuReferenceDevice\`). ComputeDevice UnifiedBuffer Metal CpuReferenceDevice gpu/metal.al · 19 symbols · ☑ 15 proven](https://g-cqd.github.io/al/api/al-std-gpu-metal)
+
+## POSIX File I/O
+
+[I/O · safe al.std.io.file Linear POSIX file handles (\`File\`) with typed \`throws(IoError)\`, production \`PosixFileSystem\`, and zero-disk \`InMemoryFileSystem\`. IoError FileSystem File PosixFileSystem InMemoryFileSystem io/file.al · 21 symbols · ☑ 16 proven](https://g-cqd.github.io/al/api/al-std-io-file) [I/O · safe al.std.io.posix Darwin/POSIX file descriptor constants (\`O_\*\`, standard streams), \`errno\` mapping, and \`FormalSAT\`-proven slice/chunk bounds. IoErr Posix io/posix.al · 14 symbols · ☑ 12 proven](https://g-cqd.github.io/al/api/al-std-io-posix)
+
+## Networking & kqueue
+
+[NET · safe al.std.net.addr Verified IPv4 packing/unpacking (\`Ipv4Addr\`) and big-endian network port encoding (\`SocketAddrV4\`). Ipv4Addr SocketAddrV4 net/addr.al · 7 symbols · ☑ 5 proven](https://g-cqd.github.io/al/api/al-std-net-addr) [NET · safe al.std.net.tcp Pure-\`al\` POSIX BSD TCP sockets (\`TcpListener\`, \`TcpStream\`) with Darwin \`kqueue(2)\` readiness, typed \`throws(NetError)\`, and \`FakeTransport\`. NetError SocketTransport TcpStream TcpListener Tcp FakeTransport net/tcp.al · 36 symbols · ☑ 30 proven](https://g-cqd.github.io/al/api/al-std-net-tcp)
+
+## Text & UTF-8
+
+[TEXT · safe al.std.text.utf8 SIMD-accelerated (\`Simd16\<u8>\`) RFC 3629 UTF-8 validator rejecting overlong encodings, UTF-16 surrogates, and out-of-range codepoints. Utf8 text/utf8.al · 4 symbols · ☑ 3 proven](https://g-cqd.github.io/al/api/al-std-text-utf8)
+
+## Testing & Seams
+
+[TESTING · safe al.std.testing.assert Formally verified equality and inclusive range-check assertion helpers for native \`al test\` suites. Assert testing/assert.al · 5 symbols · ☑ 4 proven](https://g-cqd.github.io/al/api/al-std-testing-assert) [TESTING · safe al.std.testing.clock Monotonic instant & clock protocols (\`Instant\`, \`ClockSource\`, \`ControllableClock\`), \`SystemClock\`, and deterministic zero-sleep \`TestClock\`. Instant ClockSource ControllableClock Nanoseconds SystemClock Clock testing/clock.al · 25 symbols · ☑ 18 proven](https://g-cqd.github.io/al/api/al-std-testing-clock) [TESTING · safe al.std.testing.probe Concurrent async test synchronization primitives (\`EventProbe\`, \`AsyncGate\`, \`AsyncLatch\`) for zero-sleep deterministic rendezvous. EventProbe AsyncGate AsyncLatch testing/probe.al · 14 symbols · ☑ 11 proven](https://g-cqd.github.io/al/api/al-std-testing-probe) [TESTING · safe al.std.testing.property Deterministic property-testing randomness (\`RandomSource\`, \`SplitMix64\`, and \`FixedRandom\`) with \`FormalSAT\`-proven range bounds. RandomSource SplitMix64 FixedRandom testing/property.al · 13 symbols · ☑ 10 proven](https://g-cqd.github.io/al/api/al-std-testing-property) [TESTING · safe al.std.testing.registry Explicit continuation suspension registry (\`ContinuationRegistry\`) preventing lost wakeups and double-resume bugs in async tests. ContinuationRegistry testing/registry.al · 6 symbols · ☑ 5 proven](https://g-cqd.github.io/al/api/al-std-testing-registry) [TESTING · safe al.std.testing.task_spy Injectable structured-concurrency test seam (\`TaskProvider\`, \`LiveTaskProvider\`, and linear \`TaskSpy\`) for deterministic task settling. TaskRole TaskProvider LiveTaskProvider TaskSpy testing/task_spy.al · 11 symbols · ☑ 7 proven](https://g-cqd.github.io/al/api/al-std-testing-task_spy)
 
 [al](https://g-cqd.github.io/al/) [Guides](https://g-cqd.github.io/al/guides) [API](https://g-cqd.github.io/al/api) [Architecture](https://g-cqd.github.io/al/architecture) [GitHub](https://github.com/g-cqd/al)
 

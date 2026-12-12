@@ -1,3 +1,4 @@
+/// Data-parallel work partitioning, cache-line alignment (`64B`), and bounded worker scaling (`Parallel`).
 mod al.std.concurrency.parallel
 
 /// Apple Silicon cache-line-aligned parallel work partitioning (`Parallel`)

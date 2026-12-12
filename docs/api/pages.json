@@ -11,7 +11,7 @@
       "url" : "https://g-cqd.github.io/al/"
     },
     {
-      "description" : "Generated standard library API reference for al with Markdown docs, FormalSAT/IC3 proof status, clickable definitions, and cross-file references.",
+      "description" : "Standard library API reference for al with instant symbol search, Markdown docs, FormalSAT/IC3 verification status, clickable definitions, and cross-file references.",
       "markdownPath" : "/api.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api.md",
       "path" : "/api",
@@ -19,7 +19,7 @@
       "url" : "https://g-cqd.github.io/al/api"
     },
     {
-      "description" : "API documentation for al.std.collections.map (6 symbols) in collections/map.al.",
+      "description" : "Compile-time monomorphized generic open-addressing hash table (`HashMap<K, V>`) with Fibonacci hashing, tombstone reuse, and typed `throws(MapError)`. (8 symbols in collections/map.al).",
       "markdownPath" : "/api/al-std-collections-map.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/al-std-collections-map.md",
       "path" : "/api/al-std-collections-map",
@@ -27,7 +27,7 @@
       "url" : "https://g-cqd.github.io/al/api/al-std-collections-map"
     },
     {
-      "description" : "API documentation for al.std.collections.vec (6 symbols) in collections/vec.al.",
+      "description" : "Compile-time monomorphized generic growable vector (`Vec<T>`) with `FormalSAT`-proven capacity bounds and typed `throws(VecError)`. (9 symbols in collections/vec.al).",
       "markdownPath" : "/api/al-std-collections-vec.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/al-std-collections-vec.md",
       "path" : "/api/al-std-collections-vec",
@@ -35,7 +35,7 @@
       "url" : "https://g-cqd.github.io/al/api/al-std-collections-vec"
     },
     {
-      "description" : "API documentation for al.std.concurrency.atomic (9 symbols) in concurrency/atomic.al.",
+      "description" : "Hardware atomic primitives (`Atomic<T>`) lowering to ARM64 LSE (`LDAR`/`STLR`/`LDADDAL`/`CASAL`) and ABA-safe CAS packing. (9 symbols in concurrency/atomic.al).",
       "markdownPath" : "/api/al-std-concurrency-atomic.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/al-std-concurrency-atomic.md",
       "path" : "/api/al-std-concurrency-atomic",
@@ -43,7 +43,7 @@
       "url" : "https://g-cqd.github.io/al/api/al-std-concurrency-atomic"
     },
     {
-      "description" : "API documentation for al.std.concurrency.parallel (10 symbols) in concurrency/parallel.al.",
+      "description" : "Data-parallel work partitioning, cache-line alignment (`64B`), and bounded worker scaling (`Parallel`). (10 symbols in concurrency/parallel.al).",
       "markdownPath" : "/api/al-std-concurrency-parallel.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/al-std-concurrency-parallel.md",
       "path" : "/api/al-std-concurrency-parallel",
@@ -51,7 +51,7 @@
       "url" : "https://g-cqd.github.io/al/api/al-std-concurrency-parallel"
     },
     {
-      "description" : "API documentation for al.std.concurrency.session (3 symbols) in concurrency/session.al.",
+      "description" : "Unbounded session-typed actor state machines (`ConnectionSession`, `TaskLifecycleSession`) proven by `AemiFormal.Symbolic` IC3/PDR. (3 symbols in concurrency/session.al).",
       "markdownPath" : "/api/al-std-concurrency-session.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/al-std-concurrency-session.md",
       "path" : "/api/al-std-concurrency-session",
@@ -59,7 +59,7 @@
       "url" : "https://g-cqd.github.io/al/api/al-std-concurrency-session"
     },
     {
-      "description" : "API documentation for al.std.concurrency.sync (21 symbols) in concurrency/sync.al.",
+      "description" : "Hardware mutual exclusion (`Mutex`), counting OS semaphores (`Semaphore`), cyclic barriers (`Barrier`), linear lock tokens (`Lock`, `ReadLock`, `WriteLock`, `Permit`), and deterministic lock testing (`LockSpy`). (20 symbols in concurrency/sync.al).",
       "markdownPath" : "/api/al-std-concurrency-sync.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/al-std-concurrency-sync.md",
       "path" : "/api/al-std-concurrency-sync",
@@ -67,7 +67,7 @@
       "url" : "https://g-cqd.github.io/al/api/al-std-concurrency-sync"
     },
     {
-      "description" : "API documentation for al.std.concurrency.task (11 symbols) in concurrency/task.al.",
+      "description" : "Structured concurrency tasks (`Task`), parallel POSIX worker pools (`TaskGroup`), and global `MainActor`. (11 symbols in concurrency/task.al).",
       "markdownPath" : "/api/al-std-concurrency-task.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/al-std-concurrency-task.md",
       "path" : "/api/al-std-concurrency-task",
@@ -75,7 +75,7 @@
       "url" : "https://g-cqd.github.io/al/api/al-std-concurrency-task"
     },
     {
-      "description" : "API documentation for al.std.concurrency.thread (7 symbols) in concurrency/thread.al.",
+      "description" : "OS hardware CPU topology queries (`sysconf`) and Chase-Lev work-stealing deque arithmetic. (6 symbols in concurrency/thread.al).",
       "markdownPath" : "/api/al-std-concurrency-thread.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/al-std-concurrency-thread.md",
       "path" : "/api/al-std-concurrency-thread",
@@ -83,7 +83,7 @@
       "url" : "https://g-cqd.github.io/al/api/al-std-concurrency-thread"
     },
     {
-      "description" : "API documentation for al.std.core.error (7 symbols) in core/error.al.",
+      "description" : "Zero-cost typed error handling (`MathError`, `CheckedMath`) demonstrating `throws(E)`, `throw`, `try`, `do/catch`, and `defer(on_error)`. (7 symbols in core/error.al).",
       "markdownPath" : "/api/al-std-core-error.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/al-std-core-error.md",
       "path" : "/api/al-std-core-error",
@@ -91,7 +91,7 @@
       "url" : "https://g-cqd.github.io/al/api/al-std-core-error"
     },
     {
-      "description" : "API documentation for al.std.crypto.argon2 (8 symbols) in crypto/argon2.al.",
+      "description" : "Timing-safe NEON+SHA3 RFC 9106 Argon2 (`Argon2d`, `Argon2i`, `Argon2id`) password KDF under hardware `PSTATE.DIT` + `mmap`/`munmap` + volatile wipe. (8 symbols in crypto/argon2.al).",
       "markdownPath" : "/api/al-std-crypto-argon2.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/al-std-crypto-argon2.md",
       "path" : "/api/al-std-crypto-argon2",
@@ -99,7 +99,7 @@
       "url" : "https://g-cqd.github.io/al/api/al-std-crypto-argon2"
     },
     {
-      "description" : "API documentation for al.std.crypto.blake2b (3 symbols) in crypto/blake2b.al.",
+      "description" : "Pure-`al` RFC 7693 BLAKE2b cryptographic hash function (`Blake2b.hash`) verified against official RFC test vectors. (3 symbols in crypto/blake2b.al).",
       "markdownPath" : "/api/al-std-crypto-blake2b.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/al-std-crypto-blake2b.md",
       "path" : "/api/al-std-crypto-blake2b",
@@ -107,7 +107,7 @@
       "url" : "https://g-cqd.github.io/al/api/al-std-crypto-blake2b"
     },
     {
-      "description" : "API documentation for al.std.crypto.constant_time (4 symbols) in crypto/constant_time.al.",
+      "description" : "Hardware timing-safety primitives (`ConstantTime`): ARMv8.4 `PSTATE.DIT`, non-eliminable volatile `wipe`, optimization barriers, and constant-time equality. (4 symbols in crypto/constant_time.al).",
       "markdownPath" : "/api/al-std-crypto-constant_time.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/al-std-crypto-constant_time.md",
       "path" : "/api/al-std-crypto-constant_time",
@@ -115,7 +115,7 @@
       "url" : "https://g-cqd.github.io/al/api/al-std-crypto-constant_time"
     },
     {
-      "description" : "API documentation for al.std.gpu.device (24 symbols) in gpu/device.al.",
+      "description" : "Typed linear Apple Silicon Metal GPU primitives (`MetalDevice`, `MetalQueue`, `MetalPipeline`, `MetalBuffer`, `MetalEncoder`) with `throws(MetalError)`. (24 symbols in gpu/device.al).",
       "markdownPath" : "/api/al-std-gpu-device.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/al-std-gpu-device.md",
       "path" : "/api/al-std-gpu-device",
@@ -123,7 +123,7 @@
       "url" : "https://g-cqd.github.io/al/api/al-std-gpu-device"
     },
     {
-      "description" : "API documentation for al.std.gpu.kernels (3 symbols) in gpu/kernels.al.",
+      "description" : "Reference scalar kernel specifications (`GpuKernels`) verified by `FormalSAT` for GPU parity testing. (3 symbols in gpu/kernels.al).",
       "markdownPath" : "/api/al-std-gpu-kernels.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/al-std-gpu-kernels.md",
       "path" : "/api/al-std-gpu-kernels",
@@ -131,7 +131,7 @@
       "url" : "https://g-cqd.github.io/al/api/al-std-gpu-kernels"
     },
     {
-      "description" : "API documentation for al.std.gpu.metal (19 symbols) in gpu/metal.al.",
+      "description" : "Apple Silicon Metal GPU compute geometry, 16 KiB page alignment, 1D/2D/GEMM dispatch (`Metal`), and deterministic CPU reference fallback (`CpuReferenceDevice`). (19 symbols in gpu/metal.al).",
       "markdownPath" : "/api/al-std-gpu-metal.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/al-std-gpu-metal.md",
       "path" : "/api/al-std-gpu-metal",
@@ -139,7 +139,7 @@
       "url" : "https://g-cqd.github.io/al/api/al-std-gpu-metal"
     },
     {
-      "description" : "API documentation for al.std.io.file (26 symbols) in io/file.al.",
+      "description" : "Linear POSIX file handles (`File`) with typed `throws(IoError)`, production `PosixFileSystem`, and zero-disk `InMemoryFileSystem`. (21 symbols in io/file.al).",
       "markdownPath" : "/api/al-std-io-file.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/al-std-io-file.md",
       "path" : "/api/al-std-io-file",
@@ -147,7 +147,7 @@
       "url" : "https://g-cqd.github.io/al/api/al-std-io-file"
     },
     {
-      "description" : "API documentation for al.std.io.posix (14 symbols) in io/posix.al.",
+      "description" : "Darwin/POSIX file descriptor constants (`O_*`, standard streams), `errno` mapping, and `FormalSAT`-proven slice/chunk bounds. (14 symbols in io/posix.al).",
       "markdownPath" : "/api/al-std-io-posix.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/al-std-io-posix.md",
       "path" : "/api/al-std-io-posix",
@@ -155,7 +155,7 @@
       "url" : "https://g-cqd.github.io/al/api/al-std-io-posix"
     },
     {
-      "description" : "API documentation for al.std.memory.arena (11 symbols) in memory/arena.al.",
+      "description" : "Branded cache-line-aligned region bump allocator (`BumpArena`) and zero-copy `Rooted<T>` handles with `O(1)` `defer` teardown. (11 symbols in memory/arena.al).",
       "markdownPath" : "/api/al-std-memory-arena.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/al-std-memory-arena.md",
       "path" : "/api/al-std-memory-arena",
@@ -163,7 +163,7 @@
       "url" : "https://g-cqd.github.io/al/api/al-std-memory-arena"
     },
     {
-      "description" : "API documentation for al.std.net.addr (7 symbols) in net/addr.al.",
+      "description" : "Verified IPv4 packing/unpacking (`Ipv4Addr`) and big-endian network port encoding (`SocketAddrV4`). (7 symbols in net/addr.al).",
       "markdownPath" : "/api/al-std-net-addr.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/al-std-net-addr.md",
       "path" : "/api/al-std-net-addr",
@@ -171,7 +171,7 @@
       "url" : "https://g-cqd.github.io/al/api/al-std-net-addr"
     },
     {
-      "description" : "API documentation for al.std.net.tcp (47 symbols) in net/tcp.al.",
+      "description" : "Pure-`al` POSIX BSD TCP sockets (`TcpListener`, `TcpStream`) with Darwin `kqueue(2)` readiness, typed `throws(NetError)`, and `FakeTransport`. (36 symbols in net/tcp.al).",
       "markdownPath" : "/api/al-std-net-tcp.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/al-std-net-tcp.md",
       "path" : "/api/al-std-net-tcp",
@@ -179,7 +179,7 @@
       "url" : "https://g-cqd.github.io/al/api/al-std-net-tcp"
     },
     {
-      "description" : "API documentation for al.std.simd (3 symbols) in simd/simd.al.",
+      "description" : "First-class portable 128-bit hardware SIMD vectors (`Simd2<u64>`, `Simd4<u32>`, `Simd4<f32>` FMA, `Simd16<u8>`) lowering to NEON, SHA3, AVX2, and WASM `v128`. (3 symbols in simd/simd.al).",
       "markdownPath" : "/api/al-std-simd.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/al-std-simd.md",
       "path" : "/api/al-std-simd",
@@ -187,7 +187,7 @@
       "url" : "https://g-cqd.github.io/al/api/al-std-simd"
     },
     {
-      "description" : "API documentation for al.std.testing.assert (5 symbols) in testing/assert.al.",
+      "description" : "Formally verified equality and inclusive range-check assertion helpers for native `al test` suites. (5 symbols in testing/assert.al).",
       "markdownPath" : "/api/al-std-testing-assert.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/al-std-testing-assert.md",
       "path" : "/api/al-std-testing-assert",
@@ -195,7 +195,7 @@
       "url" : "https://g-cqd.github.io/al/api/al-std-testing-assert"
     },
     {
-      "description" : "API documentation for al.std.testing.clock (24 symbols) in testing/clock.al.",
+      "description" : "Monotonic instant & clock protocols (`Instant`, `ClockSource`, `ControllableClock`), `SystemClock`, and deterministic zero-sleep `TestClock`. (25 symbols in testing/clock.al).",
       "markdownPath" : "/api/al-std-testing-clock.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/al-std-testing-clock.md",
       "path" : "/api/al-std-testing-clock",
@@ -203,7 +203,7 @@
       "url" : "https://g-cqd.github.io/al/api/al-std-testing-clock"
     },
     {
-      "description" : "API documentation for al.std.testing.probe (14 symbols) in testing/probe.al.",
+      "description" : "Concurrent async test synchronization primitives (`EventProbe`, `AsyncGate`, `AsyncLatch`) for zero-sleep deterministic rendezvous. (14 symbols in testing/probe.al).",
       "markdownPath" : "/api/al-std-testing-probe.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/al-std-testing-probe.md",
       "path" : "/api/al-std-testing-probe",
@@ -211,7 +211,7 @@
       "url" : "https://g-cqd.github.io/al/api/al-std-testing-probe"
     },
     {
-      "description" : "API documentation for al.std.testing.property (13 symbols) in testing/property.al.",
+      "description" : "Deterministic property-testing randomness (`RandomSource`, `SplitMix64`, and `FixedRandom`) with `FormalSAT`-proven range bounds. (13 symbols in testing/property.al).",
       "markdownPath" : "/api/al-std-testing-property.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/al-std-testing-property.md",
       "path" : "/api/al-std-testing-property",
@@ -219,7 +219,7 @@
       "url" : "https://g-cqd.github.io/al/api/al-std-testing-property"
     },
     {
-      "description" : "API documentation for al.std.testing.registry (6 symbols) in testing/registry.al.",
+      "description" : "Explicit continuation suspension registry (`ContinuationRegistry`) preventing lost wakeups and double-resume bugs in async tests. (6 symbols in testing/registry.al).",
       "markdownPath" : "/api/al-std-testing-registry.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/al-std-testing-registry.md",
       "path" : "/api/al-std-testing-registry",
@@ -227,7 +227,7 @@
       "url" : "https://g-cqd.github.io/al/api/al-std-testing-registry"
     },
     {
-      "description" : "API documentation for al.std.testing.task_spy (11 symbols) in testing/task_spy.al.",
+      "description" : "Injectable structured-concurrency test seam (`TaskProvider`, `LiveTaskProvider`, and linear `TaskSpy`) for deterministic task settling. (11 symbols in testing/task_spy.al).",
       "markdownPath" : "/api/al-std-testing-task_spy.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/al-std-testing-task_spy.md",
       "path" : "/api/al-std-testing-task_spy",
@@ -235,7 +235,7 @@
       "url" : "https://g-cqd.github.io/al/api/al-std-testing-task_spy"
     },
     {
-      "description" : "API documentation for al.std.text.utf8 (4 symbols) in text/utf8.al.",
+      "description" : "SIMD-accelerated (`Simd16<u8>`) RFC 3629 UTF-8 validator rejecting overlong encodings, UTF-16 surrogates, and out-of-range codepoints. (4 symbols in text/utf8.al).",
       "markdownPath" : "/api/al-std-text-utf8.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/al-std-text-utf8.md",
       "path" : "/api/al-std-text-utf8",
@@ -243,7 +243,7 @@
       "url" : "https://g-cqd.github.io/al/api/al-std-text-utf8"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.collections.map (collections/map.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.collections.map (collections/map.al) with line anchors and clickable API links.",
       "markdownPath" : "/api/source/collections-map-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/source/collections-map-al.md",
       "path" : "/api/source/collections-map-al",
@@ -251,7 +251,7 @@
       "url" : "https://g-cqd.github.io/al/api/source/collections-map-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.collections.vec (collections/vec.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.collections.vec (collections/vec.al) with line anchors and clickable API links.",
       "markdownPath" : "/api/source/collections-vec-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/source/collections-vec-al.md",
       "path" : "/api/source/collections-vec-al",
@@ -259,7 +259,7 @@
       "url" : "https://g-cqd.github.io/al/api/source/collections-vec-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.concurrency.atomic (concurrency/atomic.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.concurrency.atomic (concurrency/atomic.al) with line anchors and clickable API links.",
       "markdownPath" : "/api/source/concurrency-atomic-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/source/concurrency-atomic-al.md",
       "path" : "/api/source/concurrency-atomic-al",
@@ -267,7 +267,7 @@
       "url" : "https://g-cqd.github.io/al/api/source/concurrency-atomic-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.concurrency.parallel (concurrency/parallel.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.concurrency.parallel (concurrency/parallel.al) with line anchors and clickable API links.",
       "markdownPath" : "/api/source/concurrency-parallel-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/source/concurrency-parallel-al.md",
       "path" : "/api/source/concurrency-parallel-al",
@@ -275,7 +275,7 @@
       "url" : "https://g-cqd.github.io/al/api/source/concurrency-parallel-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.concurrency.session (concurrency/session.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.concurrency.session (concurrency/session.al) with line anchors and clickable API links.",
       "markdownPath" : "/api/source/concurrency-session-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/source/concurrency-session-al.md",
       "path" : "/api/source/concurrency-session-al",
@@ -283,7 +283,7 @@
       "url" : "https://g-cqd.github.io/al/api/source/concurrency-session-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.concurrency.sync (concurrency/sync.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.concurrency.sync (concurrency/sync.al) with line anchors and clickable API links.",
       "markdownPath" : "/api/source/concurrency-sync-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/source/concurrency-sync-al.md",
       "path" : "/api/source/concurrency-sync-al",
@@ -291,7 +291,7 @@
       "url" : "https://g-cqd.github.io/al/api/source/concurrency-sync-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.concurrency.task (concurrency/task.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.concurrency.task (concurrency/task.al) with line anchors and clickable API links.",
       "markdownPath" : "/api/source/concurrency-task-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/source/concurrency-task-al.md",
       "path" : "/api/source/concurrency-task-al",
@@ -299,7 +299,7 @@
       "url" : "https://g-cqd.github.io/al/api/source/concurrency-task-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.concurrency.thread (concurrency/thread.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.concurrency.thread (concurrency/thread.al) with line anchors and clickable API links.",
       "markdownPath" : "/api/source/concurrency-thread-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/source/concurrency-thread-al.md",
       "path" : "/api/source/concurrency-thread-al",
@@ -307,7 +307,7 @@
       "url" : "https://g-cqd.github.io/al/api/source/concurrency-thread-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.core.error (core/error.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.core.error (core/error.al) with line anchors and clickable API links.",
       "markdownPath" : "/api/source/core-error-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/source/core-error-al.md",
       "path" : "/api/source/core-error-al",
@@ -315,7 +315,7 @@
       "url" : "https://g-cqd.github.io/al/api/source/core-error-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.crypto.argon2 (crypto/argon2.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.crypto.argon2 (crypto/argon2.al) with line anchors and clickable API links.",
       "markdownPath" : "/api/source/crypto-argon2-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/source/crypto-argon2-al.md",
       "path" : "/api/source/crypto-argon2-al",
@@ -323,7 +323,7 @@
       "url" : "https://g-cqd.github.io/al/api/source/crypto-argon2-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.crypto.blake2b (crypto/blake2b.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.crypto.blake2b (crypto/blake2b.al) with line anchors and clickable API links.",
       "markdownPath" : "/api/source/crypto-blake2b-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/source/crypto-blake2b-al.md",
       "path" : "/api/source/crypto-blake2b-al",
@@ -331,7 +331,7 @@
       "url" : "https://g-cqd.github.io/al/api/source/crypto-blake2b-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.crypto.constant_time (crypto/constant_time.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.crypto.constant_time (crypto/constant_time.al) with line anchors and clickable API links.",
       "markdownPath" : "/api/source/crypto-constant_time-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/source/crypto-constant_time-al.md",
       "path" : "/api/source/crypto-constant_time-al",
@@ -339,7 +339,7 @@
       "url" : "https://g-cqd.github.io/al/api/source/crypto-constant_time-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.gpu.device (gpu/device.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.gpu.device (gpu/device.al) with line anchors and clickable API links.",
       "markdownPath" : "/api/source/gpu-device-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/source/gpu-device-al.md",
       "path" : "/api/source/gpu-device-al",
@@ -347,7 +347,7 @@
       "url" : "https://g-cqd.github.io/al/api/source/gpu-device-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.gpu.kernels (gpu/kernels.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.gpu.kernels (gpu/kernels.al) with line anchors and clickable API links.",
       "markdownPath" : "/api/source/gpu-kernels-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/source/gpu-kernels-al.md",
       "path" : "/api/source/gpu-kernels-al",
@@ -355,7 +355,7 @@
       "url" : "https://g-cqd.github.io/al/api/source/gpu-kernels-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.gpu.metal (gpu/metal.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.gpu.metal (gpu/metal.al) with line anchors and clickable API links.",
       "markdownPath" : "/api/source/gpu-metal-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/source/gpu-metal-al.md",
       "path" : "/api/source/gpu-metal-al",
@@ -363,7 +363,7 @@
       "url" : "https://g-cqd.github.io/al/api/source/gpu-metal-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.io.file (io/file.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.io.file (io/file.al) with line anchors and clickable API links.",
       "markdownPath" : "/api/source/io-file-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/source/io-file-al.md",
       "path" : "/api/source/io-file-al",
@@ -371,7 +371,7 @@
       "url" : "https://g-cqd.github.io/al/api/source/io-file-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.io.posix (io/posix.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.io.posix (io/posix.al) with line anchors and clickable API links.",
       "markdownPath" : "/api/source/io-posix-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/source/io-posix-al.md",
       "path" : "/api/source/io-posix-al",
@@ -379,7 +379,7 @@
       "url" : "https://g-cqd.github.io/al/api/source/io-posix-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.memory.arena (memory/arena.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.memory.arena (memory/arena.al) with line anchors and clickable API links.",
       "markdownPath" : "/api/source/memory-arena-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/source/memory-arena-al.md",
       "path" : "/api/source/memory-arena-al",
@@ -387,7 +387,7 @@
       "url" : "https://g-cqd.github.io/al/api/source/memory-arena-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.net.addr (net/addr.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.net.addr (net/addr.al) with line anchors and clickable API links.",
       "markdownPath" : "/api/source/net-addr-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/source/net-addr-al.md",
       "path" : "/api/source/net-addr-al",
@@ -395,7 +395,7 @@
       "url" : "https://g-cqd.github.io/al/api/source/net-addr-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.net.tcp (net/tcp.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.net.tcp (net/tcp.al) with line anchors and clickable API links.",
       "markdownPath" : "/api/source/net-tcp-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/source/net-tcp-al.md",
       "path" : "/api/source/net-tcp-al",
@@ -403,7 +403,7 @@
       "url" : "https://g-cqd.github.io/al/api/source/net-tcp-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.simd (simd/simd.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.simd (simd/simd.al) with line anchors and clickable API links.",
       "markdownPath" : "/api/source/simd-simd-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/source/simd-simd-al.md",
       "path" : "/api/source/simd-simd-al",
@@ -411,7 +411,7 @@
       "url" : "https://g-cqd.github.io/al/api/source/simd-simd-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.testing.assert (testing/assert.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.testing.assert (testing/assert.al) with line anchors and clickable API links.",
       "markdownPath" : "/api/source/testing-assert-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/source/testing-assert-al.md",
       "path" : "/api/source/testing-assert-al",
@@ -419,7 +419,7 @@
       "url" : "https://g-cqd.github.io/al/api/source/testing-assert-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.testing.clock (testing/clock.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.testing.clock (testing/clock.al) with line anchors and clickable API links.",
       "markdownPath" : "/api/source/testing-clock-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/source/testing-clock-al.md",
       "path" : "/api/source/testing-clock-al",
@@ -427,7 +427,7 @@
       "url" : "https://g-cqd.github.io/al/api/source/testing-clock-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.testing.probe (testing/probe.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.testing.probe (testing/probe.al) with line anchors and clickable API links.",
       "markdownPath" : "/api/source/testing-probe-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/source/testing-probe-al.md",
       "path" : "/api/source/testing-probe-al",
@@ -435,7 +435,7 @@
       "url" : "https://g-cqd.github.io/al/api/source/testing-probe-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.testing.property (testing/property.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.testing.property (testing/property.al) with line anchors and clickable API links.",
       "markdownPath" : "/api/source/testing-property-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/source/testing-property-al.md",
       "path" : "/api/source/testing-property-al",
@@ -443,7 +443,7 @@
       "url" : "https://g-cqd.github.io/al/api/source/testing-property-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.testing.registry (testing/registry.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.testing.registry (testing/registry.al) with line anchors and clickable API links.",
       "markdownPath" : "/api/source/testing-registry-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/source/testing-registry-al.md",
       "path" : "/api/source/testing-registry-al",
@@ -451,7 +451,7 @@
       "url" : "https://g-cqd.github.io/al/api/source/testing-registry-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.testing.task_spy (testing/task_spy.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.testing.task_spy (testing/task_spy.al) with line anchors and clickable API links.",
       "markdownPath" : "/api/source/testing-task_spy-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/source/testing-task_spy-al.md",
       "path" : "/api/source/testing-task_spy-al",
@@ -459,7 +459,7 @@
       "url" : "https://g-cqd.github.io/al/api/source/testing-task_spy-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.text.utf8 (text/utf8.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.text.utf8 (text/utf8.al) with line anchors and clickable API links.",
       "markdownPath" : "/api/source/text-utf8-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/api/source/text-utf8-al.md",
       "path" : "/api/source/text-utf8-al",
@@ -483,7 +483,7 @@
       "url" : "https://g-cqd.github.io/al/fr/"
     },
     {
-      "description" : "Generated standard library API reference for al with Markdown docs, FormalSAT/IC3 proof status, clickable definitions, and cross-file references.",
+      "description" : "Standard library API reference for al with instant symbol search, Markdown docs, FormalSAT/IC3 verification status, clickable definitions, and cross-file references.",
       "markdownPath" : "/fr/api.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api.md",
       "path" : "/fr/api",
@@ -491,7 +491,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api"
     },
     {
-      "description" : "API documentation for al.std.collections.map (6 symbols) in collections/map.al.",
+      "description" : "Compile-time monomorphized generic open-addressing hash table (`HashMap<K, V>`) with Fibonacci hashing, tombstone reuse, and typed `throws(MapError)`. (8 symbols in collections/map.al).",
       "markdownPath" : "/fr/api/al-std-collections-map.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/al-std-collections-map.md",
       "path" : "/fr/api/al-std-collections-map",
@@ -499,7 +499,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/al-std-collections-map"
     },
     {
-      "description" : "API documentation for al.std.collections.vec (6 symbols) in collections/vec.al.",
+      "description" : "Compile-time monomorphized generic growable vector (`Vec<T>`) with `FormalSAT`-proven capacity bounds and typed `throws(VecError)`. (9 symbols in collections/vec.al).",
       "markdownPath" : "/fr/api/al-std-collections-vec.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/al-std-collections-vec.md",
       "path" : "/fr/api/al-std-collections-vec",
@@ -507,7 +507,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/al-std-collections-vec"
     },
     {
-      "description" : "API documentation for al.std.concurrency.atomic (9 symbols) in concurrency/atomic.al.",
+      "description" : "Hardware atomic primitives (`Atomic<T>`) lowering to ARM64 LSE (`LDAR`/`STLR`/`LDADDAL`/`CASAL`) and ABA-safe CAS packing. (9 symbols in concurrency/atomic.al).",
       "markdownPath" : "/fr/api/al-std-concurrency-atomic.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic.md",
       "path" : "/fr/api/al-std-concurrency-atomic",
@@ -515,7 +515,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic"
     },
     {
-      "description" : "API documentation for al.std.concurrency.parallel (10 symbols) in concurrency/parallel.al.",
+      "description" : "Data-parallel work partitioning, cache-line alignment (`64B`), and bounded worker scaling (`Parallel`). (10 symbols in concurrency/parallel.al).",
       "markdownPath" : "/fr/api/al-std-concurrency-parallel.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/al-std-concurrency-parallel.md",
       "path" : "/fr/api/al-std-concurrency-parallel",
@@ -523,7 +523,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/al-std-concurrency-parallel"
     },
     {
-      "description" : "API documentation for al.std.concurrency.session (3 symbols) in concurrency/session.al.",
+      "description" : "Unbounded session-typed actor state machines (`ConnectionSession`, `TaskLifecycleSession`) proven by `AemiFormal.Symbolic` IC3/PDR. (3 symbols in concurrency/session.al).",
       "markdownPath" : "/fr/api/al-std-concurrency-session.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/al-std-concurrency-session.md",
       "path" : "/fr/api/al-std-concurrency-session",
@@ -531,7 +531,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/al-std-concurrency-session"
     },
     {
-      "description" : "API documentation for al.std.concurrency.sync (21 symbols) in concurrency/sync.al.",
+      "description" : "Hardware mutual exclusion (`Mutex`), counting OS semaphores (`Semaphore`), cyclic barriers (`Barrier`), linear lock tokens (`Lock`, `ReadLock`, `WriteLock`, `Permit`), and deterministic lock testing (`LockSpy`). (20 symbols in concurrency/sync.al).",
       "markdownPath" : "/fr/api/al-std-concurrency-sync.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/al-std-concurrency-sync.md",
       "path" : "/fr/api/al-std-concurrency-sync",
@@ -539,7 +539,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/al-std-concurrency-sync"
     },
     {
-      "description" : "API documentation for al.std.concurrency.task (11 symbols) in concurrency/task.al.",
+      "description" : "Structured concurrency tasks (`Task`), parallel POSIX worker pools (`TaskGroup`), and global `MainActor`. (11 symbols in concurrency/task.al).",
       "markdownPath" : "/fr/api/al-std-concurrency-task.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/al-std-concurrency-task.md",
       "path" : "/fr/api/al-std-concurrency-task",
@@ -547,7 +547,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/al-std-concurrency-task"
     },
     {
-      "description" : "API documentation for al.std.concurrency.thread (7 symbols) in concurrency/thread.al.",
+      "description" : "OS hardware CPU topology queries (`sysconf`) and Chase-Lev work-stealing deque arithmetic. (6 symbols in concurrency/thread.al).",
       "markdownPath" : "/fr/api/al-std-concurrency-thread.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/al-std-concurrency-thread.md",
       "path" : "/fr/api/al-std-concurrency-thread",
@@ -555,7 +555,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/al-std-concurrency-thread"
     },
     {
-      "description" : "API documentation for al.std.core.error (7 symbols) in core/error.al.",
+      "description" : "Zero-cost typed error handling (`MathError`, `CheckedMath`) demonstrating `throws(E)`, `throw`, `try`, `do/catch`, and `defer(on_error)`. (7 symbols in core/error.al).",
       "markdownPath" : "/fr/api/al-std-core-error.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/al-std-core-error.md",
       "path" : "/fr/api/al-std-core-error",
@@ -563,7 +563,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/al-std-core-error"
     },
     {
-      "description" : "API documentation for al.std.crypto.argon2 (8 symbols) in crypto/argon2.al.",
+      "description" : "Timing-safe NEON+SHA3 RFC 9106 Argon2 (`Argon2d`, `Argon2i`, `Argon2id`) password KDF under hardware `PSTATE.DIT` + `mmap`/`munmap` + volatile wipe. (8 symbols in crypto/argon2.al).",
       "markdownPath" : "/fr/api/al-std-crypto-argon2.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/al-std-crypto-argon2.md",
       "path" : "/fr/api/al-std-crypto-argon2",
@@ -571,7 +571,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/al-std-crypto-argon2"
     },
     {
-      "description" : "API documentation for al.std.crypto.blake2b (3 symbols) in crypto/blake2b.al.",
+      "description" : "Pure-`al` RFC 7693 BLAKE2b cryptographic hash function (`Blake2b.hash`) verified against official RFC test vectors. (3 symbols in crypto/blake2b.al).",
       "markdownPath" : "/fr/api/al-std-crypto-blake2b.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/al-std-crypto-blake2b.md",
       "path" : "/fr/api/al-std-crypto-blake2b",
@@ -579,7 +579,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/al-std-crypto-blake2b"
     },
     {
-      "description" : "API documentation for al.std.crypto.constant_time (4 symbols) in crypto/constant_time.al.",
+      "description" : "Hardware timing-safety primitives (`ConstantTime`): ARMv8.4 `PSTATE.DIT`, non-eliminable volatile `wipe`, optimization barriers, and constant-time equality. (4 symbols in crypto/constant_time.al).",
       "markdownPath" : "/fr/api/al-std-crypto-constant_time.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/al-std-crypto-constant_time.md",
       "path" : "/fr/api/al-std-crypto-constant_time",
@@ -587,7 +587,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/al-std-crypto-constant_time"
     },
     {
-      "description" : "API documentation for al.std.gpu.device (24 symbols) in gpu/device.al.",
+      "description" : "Typed linear Apple Silicon Metal GPU primitives (`MetalDevice`, `MetalQueue`, `MetalPipeline`, `MetalBuffer`, `MetalEncoder`) with `throws(MetalError)`. (24 symbols in gpu/device.al).",
       "markdownPath" : "/fr/api/al-std-gpu-device.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/al-std-gpu-device.md",
       "path" : "/fr/api/al-std-gpu-device",
@@ -595,7 +595,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/al-std-gpu-device"
     },
     {
-      "description" : "API documentation for al.std.gpu.kernels (3 symbols) in gpu/kernels.al.",
+      "description" : "Reference scalar kernel specifications (`GpuKernels`) verified by `FormalSAT` for GPU parity testing. (3 symbols in gpu/kernels.al).",
       "markdownPath" : "/fr/api/al-std-gpu-kernels.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/al-std-gpu-kernels.md",
       "path" : "/fr/api/al-std-gpu-kernels",
@@ -603,7 +603,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/al-std-gpu-kernels"
     },
     {
-      "description" : "API documentation for al.std.gpu.metal (19 symbols) in gpu/metal.al.",
+      "description" : "Apple Silicon Metal GPU compute geometry, 16 KiB page alignment, 1D/2D/GEMM dispatch (`Metal`), and deterministic CPU reference fallback (`CpuReferenceDevice`). (19 symbols in gpu/metal.al).",
       "markdownPath" : "/fr/api/al-std-gpu-metal.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/al-std-gpu-metal.md",
       "path" : "/fr/api/al-std-gpu-metal",
@@ -611,7 +611,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/al-std-gpu-metal"
     },
     {
-      "description" : "API documentation for al.std.io.file (26 symbols) in io/file.al.",
+      "description" : "Linear POSIX file handles (`File`) with typed `throws(IoError)`, production `PosixFileSystem`, and zero-disk `InMemoryFileSystem`. (21 symbols in io/file.al).",
       "markdownPath" : "/fr/api/al-std-io-file.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/al-std-io-file.md",
       "path" : "/fr/api/al-std-io-file",
@@ -619,7 +619,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/al-std-io-file"
     },
     {
-      "description" : "API documentation for al.std.io.posix (14 symbols) in io/posix.al.",
+      "description" : "Darwin/POSIX file descriptor constants (`O_*`, standard streams), `errno` mapping, and `FormalSAT`-proven slice/chunk bounds. (14 symbols in io/posix.al).",
       "markdownPath" : "/fr/api/al-std-io-posix.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/al-std-io-posix.md",
       "path" : "/fr/api/al-std-io-posix",
@@ -627,7 +627,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/al-std-io-posix"
     },
     {
-      "description" : "API documentation for al.std.memory.arena (11 symbols) in memory/arena.al.",
+      "description" : "Branded cache-line-aligned region bump allocator (`BumpArena`) and zero-copy `Rooted<T>` handles with `O(1)` `defer` teardown. (11 symbols in memory/arena.al).",
       "markdownPath" : "/fr/api/al-std-memory-arena.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/al-std-memory-arena.md",
       "path" : "/fr/api/al-std-memory-arena",
@@ -635,7 +635,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/al-std-memory-arena"
     },
     {
-      "description" : "API documentation for al.std.net.addr (7 symbols) in net/addr.al.",
+      "description" : "Verified IPv4 packing/unpacking (`Ipv4Addr`) and big-endian network port encoding (`SocketAddrV4`). (7 symbols in net/addr.al).",
       "markdownPath" : "/fr/api/al-std-net-addr.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/al-std-net-addr.md",
       "path" : "/fr/api/al-std-net-addr",
@@ -643,7 +643,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/al-std-net-addr"
     },
     {
-      "description" : "API documentation for al.std.net.tcp (47 symbols) in net/tcp.al.",
+      "description" : "Pure-`al` POSIX BSD TCP sockets (`TcpListener`, `TcpStream`) with Darwin `kqueue(2)` readiness, typed `throws(NetError)`, and `FakeTransport`. (36 symbols in net/tcp.al).",
       "markdownPath" : "/fr/api/al-std-net-tcp.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/al-std-net-tcp.md",
       "path" : "/fr/api/al-std-net-tcp",
@@ -651,7 +651,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/al-std-net-tcp"
     },
     {
-      "description" : "API documentation for al.std.simd (3 symbols) in simd/simd.al.",
+      "description" : "First-class portable 128-bit hardware SIMD vectors (`Simd2<u64>`, `Simd4<u32>`, `Simd4<f32>` FMA, `Simd16<u8>`) lowering to NEON, SHA3, AVX2, and WASM `v128`. (3 symbols in simd/simd.al).",
       "markdownPath" : "/fr/api/al-std-simd.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/al-std-simd.md",
       "path" : "/fr/api/al-std-simd",
@@ -659,7 +659,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/al-std-simd"
     },
     {
-      "description" : "API documentation for al.std.testing.assert (5 symbols) in testing/assert.al.",
+      "description" : "Formally verified equality and inclusive range-check assertion helpers for native `al test` suites. (5 symbols in testing/assert.al).",
       "markdownPath" : "/fr/api/al-std-testing-assert.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/al-std-testing-assert.md",
       "path" : "/fr/api/al-std-testing-assert",
@@ -667,7 +667,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/al-std-testing-assert"
     },
     {
-      "description" : "API documentation for al.std.testing.clock (24 symbols) in testing/clock.al.",
+      "description" : "Monotonic instant & clock protocols (`Instant`, `ClockSource`, `ControllableClock`), `SystemClock`, and deterministic zero-sleep `TestClock`. (25 symbols in testing/clock.al).",
       "markdownPath" : "/fr/api/al-std-testing-clock.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/al-std-testing-clock.md",
       "path" : "/fr/api/al-std-testing-clock",
@@ -675,7 +675,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/al-std-testing-clock"
     },
     {
-      "description" : "API documentation for al.std.testing.probe (14 symbols) in testing/probe.al.",
+      "description" : "Concurrent async test synchronization primitives (`EventProbe`, `AsyncGate`, `AsyncLatch`) for zero-sleep deterministic rendezvous. (14 symbols in testing/probe.al).",
       "markdownPath" : "/fr/api/al-std-testing-probe.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/al-std-testing-probe.md",
       "path" : "/fr/api/al-std-testing-probe",
@@ -683,7 +683,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/al-std-testing-probe"
     },
     {
-      "description" : "API documentation for al.std.testing.property (13 symbols) in testing/property.al.",
+      "description" : "Deterministic property-testing randomness (`RandomSource`, `SplitMix64`, and `FixedRandom`) with `FormalSAT`-proven range bounds. (13 symbols in testing/property.al).",
       "markdownPath" : "/fr/api/al-std-testing-property.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/al-std-testing-property.md",
       "path" : "/fr/api/al-std-testing-property",
@@ -691,7 +691,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/al-std-testing-property"
     },
     {
-      "description" : "API documentation for al.std.testing.registry (6 symbols) in testing/registry.al.",
+      "description" : "Explicit continuation suspension registry (`ContinuationRegistry`) preventing lost wakeups and double-resume bugs in async tests. (6 symbols in testing/registry.al).",
       "markdownPath" : "/fr/api/al-std-testing-registry.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/al-std-testing-registry.md",
       "path" : "/fr/api/al-std-testing-registry",
@@ -699,7 +699,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/al-std-testing-registry"
     },
     {
-      "description" : "API documentation for al.std.testing.task_spy (11 symbols) in testing/task_spy.al.",
+      "description" : "Injectable structured-concurrency test seam (`TaskProvider`, `LiveTaskProvider`, and linear `TaskSpy`) for deterministic task settling. (11 symbols in testing/task_spy.al).",
       "markdownPath" : "/fr/api/al-std-testing-task_spy.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/al-std-testing-task_spy.md",
       "path" : "/fr/api/al-std-testing-task_spy",
@@ -707,7 +707,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/al-std-testing-task_spy"
     },
     {
-      "description" : "API documentation for al.std.text.utf8 (4 symbols) in text/utf8.al.",
+      "description" : "SIMD-accelerated (`Simd16<u8>`) RFC 3629 UTF-8 validator rejecting overlong encodings, UTF-16 surrogates, and out-of-range codepoints. (4 symbols in text/utf8.al).",
       "markdownPath" : "/fr/api/al-std-text-utf8.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/al-std-text-utf8.md",
       "path" : "/fr/api/al-std-text-utf8",
@@ -715,7 +715,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/al-std-text-utf8"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.collections.map (collections/map.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.collections.map (collections/map.al) with line anchors and clickable API links.",
       "markdownPath" : "/fr/api/source/collections-map-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/source/collections-map-al.md",
       "path" : "/fr/api/source/collections-map-al",
@@ -723,7 +723,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/source/collections-map-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.collections.vec (collections/vec.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.collections.vec (collections/vec.al) with line anchors and clickable API links.",
       "markdownPath" : "/fr/api/source/collections-vec-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/source/collections-vec-al.md",
       "path" : "/fr/api/source/collections-vec-al",
@@ -731,7 +731,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/source/collections-vec-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.concurrency.atomic (concurrency/atomic.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.concurrency.atomic (concurrency/atomic.al) with line anchors and clickable API links.",
       "markdownPath" : "/fr/api/source/concurrency-atomic-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/source/concurrency-atomic-al.md",
       "path" : "/fr/api/source/concurrency-atomic-al",
@@ -739,7 +739,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/source/concurrency-atomic-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.concurrency.parallel (concurrency/parallel.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.concurrency.parallel (concurrency/parallel.al) with line anchors and clickable API links.",
       "markdownPath" : "/fr/api/source/concurrency-parallel-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/source/concurrency-parallel-al.md",
       "path" : "/fr/api/source/concurrency-parallel-al",
@@ -747,7 +747,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/source/concurrency-parallel-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.concurrency.session (concurrency/session.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.concurrency.session (concurrency/session.al) with line anchors and clickable API links.",
       "markdownPath" : "/fr/api/source/concurrency-session-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/source/concurrency-session-al.md",
       "path" : "/fr/api/source/concurrency-session-al",
@@ -755,7 +755,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/source/concurrency-session-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.concurrency.sync (concurrency/sync.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.concurrency.sync (concurrency/sync.al) with line anchors and clickable API links.",
       "markdownPath" : "/fr/api/source/concurrency-sync-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/source/concurrency-sync-al.md",
       "path" : "/fr/api/source/concurrency-sync-al",
@@ -763,7 +763,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/source/concurrency-sync-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.concurrency.task (concurrency/task.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.concurrency.task (concurrency/task.al) with line anchors and clickable API links.",
       "markdownPath" : "/fr/api/source/concurrency-task-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/source/concurrency-task-al.md",
       "path" : "/fr/api/source/concurrency-task-al",
@@ -771,7 +771,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/source/concurrency-task-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.concurrency.thread (concurrency/thread.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.concurrency.thread (concurrency/thread.al) with line anchors and clickable API links.",
       "markdownPath" : "/fr/api/source/concurrency-thread-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/source/concurrency-thread-al.md",
       "path" : "/fr/api/source/concurrency-thread-al",
@@ -779,7 +779,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/source/concurrency-thread-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.core.error (core/error.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.core.error (core/error.al) with line anchors and clickable API links.",
       "markdownPath" : "/fr/api/source/core-error-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/source/core-error-al.md",
       "path" : "/fr/api/source/core-error-al",
@@ -787,7 +787,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/source/core-error-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.crypto.argon2 (crypto/argon2.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.crypto.argon2 (crypto/argon2.al) with line anchors and clickable API links.",
       "markdownPath" : "/fr/api/source/crypto-argon2-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/source/crypto-argon2-al.md",
       "path" : "/fr/api/source/crypto-argon2-al",
@@ -795,7 +795,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/source/crypto-argon2-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.crypto.blake2b (crypto/blake2b.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.crypto.blake2b (crypto/blake2b.al) with line anchors and clickable API links.",
       "markdownPath" : "/fr/api/source/crypto-blake2b-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/source/crypto-blake2b-al.md",
       "path" : "/fr/api/source/crypto-blake2b-al",
@@ -803,7 +803,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/source/crypto-blake2b-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.crypto.constant_time (crypto/constant_time.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.crypto.constant_time (crypto/constant_time.al) with line anchors and clickable API links.",
       "markdownPath" : "/fr/api/source/crypto-constant_time-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/source/crypto-constant_time-al.md",
       "path" : "/fr/api/source/crypto-constant_time-al",
@@ -811,7 +811,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/source/crypto-constant_time-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.gpu.device (gpu/device.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.gpu.device (gpu/device.al) with line anchors and clickable API links.",
       "markdownPath" : "/fr/api/source/gpu-device-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/source/gpu-device-al.md",
       "path" : "/fr/api/source/gpu-device-al",
@@ -819,7 +819,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/source/gpu-device-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.gpu.kernels (gpu/kernels.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.gpu.kernels (gpu/kernels.al) with line anchors and clickable API links.",
       "markdownPath" : "/fr/api/source/gpu-kernels-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/source/gpu-kernels-al.md",
       "path" : "/fr/api/source/gpu-kernels-al",
@@ -827,7 +827,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/source/gpu-kernels-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.gpu.metal (gpu/metal.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.gpu.metal (gpu/metal.al) with line anchors and clickable API links.",
       "markdownPath" : "/fr/api/source/gpu-metal-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/source/gpu-metal-al.md",
       "path" : "/fr/api/source/gpu-metal-al",
@@ -835,7 +835,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/source/gpu-metal-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.io.file (io/file.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.io.file (io/file.al) with line anchors and clickable API links.",
       "markdownPath" : "/fr/api/source/io-file-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/source/io-file-al.md",
       "path" : "/fr/api/source/io-file-al",
@@ -843,7 +843,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/source/io-file-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.io.posix (io/posix.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.io.posix (io/posix.al) with line anchors and clickable API links.",
       "markdownPath" : "/fr/api/source/io-posix-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/source/io-posix-al.md",
       "path" : "/fr/api/source/io-posix-al",
@@ -851,7 +851,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/source/io-posix-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.memory.arena (memory/arena.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.memory.arena (memory/arena.al) with line anchors and clickable API links.",
       "markdownPath" : "/fr/api/source/memory-arena-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/source/memory-arena-al.md",
       "path" : "/fr/api/source/memory-arena-al",
@@ -859,7 +859,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/source/memory-arena-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.net.addr (net/addr.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.net.addr (net/addr.al) with line anchors and clickable API links.",
       "markdownPath" : "/fr/api/source/net-addr-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/source/net-addr-al.md",
       "path" : "/fr/api/source/net-addr-al",
@@ -867,7 +867,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/source/net-addr-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.net.tcp (net/tcp.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.net.tcp (net/tcp.al) with line anchors and clickable API links.",
       "markdownPath" : "/fr/api/source/net-tcp-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/source/net-tcp-al.md",
       "path" : "/fr/api/source/net-tcp-al",
@@ -875,7 +875,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/source/net-tcp-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.simd (simd/simd.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.simd (simd/simd.al) with line anchors and clickable API links.",
       "markdownPath" : "/fr/api/source/simd-simd-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/source/simd-simd-al.md",
       "path" : "/fr/api/source/simd-simd-al",
@@ -883,7 +883,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/source/simd-simd-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.testing.assert (testing/assert.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.testing.assert (testing/assert.al) with line anchors and clickable API links.",
       "markdownPath" : "/fr/api/source/testing-assert-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/source/testing-assert-al.md",
       "path" : "/fr/api/source/testing-assert-al",
@@ -891,7 +891,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/source/testing-assert-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.testing.clock (testing/clock.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.testing.clock (testing/clock.al) with line anchors and clickable API links.",
       "markdownPath" : "/fr/api/source/testing-clock-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/source/testing-clock-al.md",
       "path" : "/fr/api/source/testing-clock-al",
@@ -899,7 +899,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/source/testing-clock-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.testing.probe (testing/probe.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.testing.probe (testing/probe.al) with line anchors and clickable API links.",
       "markdownPath" : "/fr/api/source/testing-probe-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/source/testing-probe-al.md",
       "path" : "/fr/api/source/testing-probe-al",
@@ -907,7 +907,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/source/testing-probe-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.testing.property (testing/property.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.testing.property (testing/property.al) with line anchors and clickable API links.",
       "markdownPath" : "/fr/api/source/testing-property-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/source/testing-property-al.md",
       "path" : "/fr/api/source/testing-property-al",
@@ -915,7 +915,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/source/testing-property-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.testing.registry (testing/registry.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.testing.registry (testing/registry.al) with line anchors and clickable API links.",
       "markdownPath" : "/fr/api/source/testing-registry-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/source/testing-registry-al.md",
       "path" : "/fr/api/source/testing-registry-al",
@@ -923,7 +923,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/source/testing-registry-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.testing.task_spy (testing/task_spy.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.testing.task_spy (testing/task_spy.al) with line anchors and clickable API links.",
       "markdownPath" : "/fr/api/source/testing-task_spy-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/source/testing-task_spy-al.md",
       "path" : "/fr/api/source/testing-task_spy-al",
@@ -931,7 +931,7 @@
       "url" : "https://g-cqd.github.io/al/fr/api/source/testing-task_spy-al"
     },
     {
-      "description" : "Syntax-highlighted source code for al.std.text.utf8 (text/utf8.al) with line anchors.",
+      "description" : "Syntax-highlighted source code for al.std.text.utf8 (text/utf8.al) with line anchors and clickable API links.",
       "markdownPath" : "/fr/api/source/text-utf8-al.md",
       "markdownUrl" : "https://g-cqd.github.io/al/fr/api/source/text-utf8-al.md",
       "path" : "/fr/api/source/text-utf8-al",

@@ -1,5 +1,5 @@
 /// Effect row entries declared inside `spec { effects ... }`.
-public enum EffectName: Sendable, Equatable, Hashable {
+public enum EffectName: Sendable, Equatable, Hashable, CustomStringConvertible {
     case total
     case constantTime
     case alloc
@@ -9,6 +9,20 @@ public enum EffectName: Sendable, Equatable, Hashable {
     case unsafe
     case throwsError(String)
     case io(String)
+
+    public var description: String {
+        switch self {
+            case .total: return "total"
+            case .constantTime: return "constant_time"
+            case .alloc: return "alloc"
+            case .div: return "div"
+            case .trap: return "trap"
+            case .async: return "async"
+            case .unsafe: return "unsafe"
+            case .throwsError(let e): return "throws(\(e))"
+            case .io(let cap): return "io<\(cap)>"
+        }
+    }
 }
 
 /// Formal specification clauses attached to a declaration.

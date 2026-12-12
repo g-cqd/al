@@ -1,3 +1,4 @@
+/// Zero-cost typed error handling (`MathError`, `CheckedMath`) demonstrating `throws(E)`, `throw`, `try`, `do/catch`, and `defer(on_error)`.
 mod al.std.core.error
 
 /// Domain error enum demonstrating zero-cost typed `throws(MathError)` propagation in pure `al`.

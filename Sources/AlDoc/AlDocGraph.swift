@@ -12,6 +12,13 @@ public struct AlDocReference: Sendable, Equatable, Codable {
     public let snippet: String
 }
 
+/// Structured member detail attached to a type declaration (struct field, enum case, protocol requirement, or session transition).
+public struct AlDocMemberDetail: Sendable, Equatable, Codable {
+    public let kind: String
+    public let signature: String
+    public let summary: String?
+}
+
 /// Symbol lookup target mapping a symbol name to its module slug and anchor.
 public struct AlDocTarget: Sendable, Equatable, Codable {
     public let moduleName: String
@@ -25,8 +32,8 @@ public struct AlDocTarget: Sendable, Equatable, Codable {
     }
 }
 
-/// Complete documented symbol entry with definition location, signature, parsed `///` doc,
-/// formal verification receipt, and reverse references.
+/// Complete documented symbol entry with definition location, clean `al` signature, parsed `///` doc,
+/// structured type members (fields/cases/requirements), formal verification receipt, and reverse references.
 public struct AlDocSymbol: Sendable, Equatable, Codable {
     public let id: String
     public let name: String
@@ -36,6 +43,7 @@ public struct AlDocSymbol: Sendable, Equatable, Codable {
     public let moduleName: String
     public let kind: String
     public let visibility: String
+    public let isNative: Bool
     public let signature: String
     public let specSummary: String?
     public let proofStatus: String?
@@ -43,10 +51,11 @@ public struct AlDocSymbol: Sendable, Equatable, Codable {
     public let sourceSlug: String
     public let line: Int
     public let doc: AlDocComment
+    public let members: [AlDocMemberDetail]
     public let references: [AlDocReference]
 }
 
-/// Documented `al` module with imports, symbols, and raw source for Esperluette source pages.
+/// Documented `al` module with overview doc, imports, symbols, and raw source for Esperluette source pages.
 public struct AlDocModule: Sendable, Equatable, Codable {
     public let name: String
     public let slug: String
@@ -55,6 +64,7 @@ public struct AlDocModule: Sendable, Equatable, Codable {
     public let isSeam: Bool
     public let relativeFile: String
     public let sourceSlug: String
+    public let summary: String
     public let imports: [String]
     public let source: String
     public let symbols: [AlDocSymbol]
@@ -96,12 +106,14 @@ public enum AlDocIndexer {
         let moduleName: String
         let kind: String
         let visibility: String
+        let isNative: Bool
         let signature: String
         let specSummary: String?
         let proofStatus: String?
         let filePath: String
         let line: Int
         let doc: AlDocComment
+        let members: [AlDocMemberDetail]
 
         var qualifiedName: String { owner.map { "\($0).\(name)" } ?? name }
     }
@@ -110,6 +122,7 @@ public enum AlDocIndexer {
         let parsed: ModuleFile
         let relFile: String
         let source: String
+        let moduleSummary: String
         let rawSymbols: [RawSymbol]
     }
 
@@ -141,15 +154,24 @@ public enum AlDocIndexer {
                 lines: lines,
                 receipts: receipts
             )
+            let modSummary = extractModuleSummary(lines: lines, symbols: rawSyms)
             for sym in rawSyms {
-                let anchor = sym.qualifiedName.replacingOccurrences(of: ".", with: "-").lowercased()
+                let anchor = makeAnchor(sym.qualifiedName)
                 let target = AlDocTarget(moduleName: modName, moduleSlug: modSlug, anchor: anchor)
                 symbolLookup[sym.qualifiedName] = target
                 if sym.owner == nil, symbolLookup[sym.name] == nil {
                     symbolLookup[sym.name] = target
                 }
             }
-            rawModules.append(RawModuleEntry(parsed: parsed, relFile: rel, source: src, rawSymbols: rawSyms))
+            rawModules.append(
+                RawModuleEntry(
+                    parsed: parsed,
+                    relFile: rel,
+                    source: src,
+                    moduleSummary: modSummary,
+                    rawSymbols: rawSyms
+                )
+            )
         }
 
         var refsByTarget: [String: [AlDocReference]] = [:]
@@ -187,10 +209,11 @@ public enum AlDocIndexer {
                     name: raw.name,
                     owner: raw.owner,
                     qualifiedName: raw.qualifiedName,
-                    anchor: raw.qualifiedName.replacingOccurrences(of: ".", with: "-").lowercased(),
+                    anchor: makeAnchor(raw.qualifiedName),
                     moduleName: modName,
                     kind: raw.kind,
                     visibility: raw.visibility,
+                    isNative: raw.isNative,
                     signature: raw.signature,
                     specSummary: raw.specSummary,
                     proofStatus: raw.proofStatus,
@@ -198,6 +221,7 @@ public enum AlDocIndexer {
                     sourceSlug: srcSlug,
                     line: raw.line,
                     doc: raw.doc,
+                    members: raw.members,
                     references: filtered
                 )
             }
@@ -209,6 +233,7 @@ public enum AlDocIndexer {
                 isSeam: item.parsed.isSeam,
                 relativeFile: item.relFile,
                 sourceSlug: srcSlug,
+                summary: item.moduleSummary,
                 imports: item.parsed.imports.map(\.qualifiedName),
                 source: item.source,
                 symbols: symbols
@@ -222,6 +247,13 @@ public enum AlDocIndexer {
 
     static func makeSourceSlug(_ relFile: String) -> String {
         relFile.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ".", with: "-")
+    }
+
+    static func makeAnchor(_ qualifiedName: String) -> String {
+        qualifiedName
+            .replacingOccurrences(of: ".", with: "-")
+            .replacingOccurrences(of: "_", with: "-")
+            .lowercased()
     }
 
     private static func discoverAlFiles(at rootURL: URL) -> [URL] {

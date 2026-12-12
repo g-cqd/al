@@ -1,6 +1,6 @@
 # al.std.testing.clock · API · al
 
-> API documentation for al.std.testing.clock (24 symbols) in testing/clock.al.
+> Monotonic instant & clock protocols (`Instant`, `ClockSource`, `ControllableClock`), `SystemClock`, and deterministic zero-sleep `TestClock`. (25 symbols in testing/clock.al).
 
 [Back](https://g-cqd.github.io/al/api)
 
@@ -59,439 +59,463 @@ On this page
 3. [ControllableClock](https://g-cqd.github.io/al/api/al-std-testing-clock#controllableclock)
 4. [Nanoseconds](https://g-cqd.github.io/al/api/al-std-testing-clock#nanoseconds)
 5. [Nanoseconds.zero](https://g-cqd.github.io/al/api/al-std-testing-clock#nanoseconds-zero)
-6. [SystemClock](https://g-cqd.github.io/al/api/al-std-testing-clock#systemclock)
-7. [SystemClock.is_deterministic](https://g-cqd.github.io/al/api/al-std-testing-clock#systemclock-is_deterministic)
-8. [Clock](https://g-cqd.github.io/al/api/al-std-testing-clock#clock)
-9. [Clock.advance](https://g-cqd.github.io/al/api/al-std-testing-clock#clock-advance)
-10. [Clock.advance_to](https://g-cqd.github.io/al/api/al-std-testing-clock#clock-advance_to)
-11. [Clock.deadline_reached](https://g-cqd.github.io/al/api/al-std-testing-clock#clock-deadline_reached)
-12. [Clock.remaining](https://g-cqd.github.io/al/api/al-std-testing-clock#clock-remaining)
-13. [TestClock](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock)
-14. [TestClock.is_deterministic](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-is_deterministic)
-15. [TestClock.note_registration](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-note_registration)
-16. [TestClock.sleeper_count](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-sleeper_count)
-17. [TestClock.rendezvous_met](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-rendezvous_met)
-18. [TestClock.registrations_met](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-registrations_met)
-19. [TestClock.run_to_last_sleeper](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-run_to_last_sleeper)
-20. [TestClock.create](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-create)
-21. [TestClock.now](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-now)
-22. [TestClock.advance_by](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-advance_by)
-23. [TestClock.park_sleeper](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-park_sleeper)
-24. [TestClock.active_sleepers](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-active_sleepers)
+6. [Nanoseconds.from_ms](https://g-cqd.github.io/al/api/al-std-testing-clock#nanoseconds-from-ms)
+7. [SystemClock](https://g-cqd.github.io/al/api/al-std-testing-clock#systemclock)
+8. [SystemClock.is_deterministic](https://g-cqd.github.io/al/api/al-std-testing-clock#systemclock-is-deterministic)
+9. [Clock](https://g-cqd.github.io/al/api/al-std-testing-clock#clock)
+10. [Clock.advance](https://g-cqd.github.io/al/api/al-std-testing-clock#clock-advance)
+11. [Clock.advance_to](https://g-cqd.github.io/al/api/al-std-testing-clock#clock-advance-to)
+12. [Clock.deadline_reached](https://g-cqd.github.io/al/api/al-std-testing-clock#clock-deadline-reached)
+13. [Clock.remaining](https://g-cqd.github.io/al/api/al-std-testing-clock#clock-remaining)
+14. [TestClock](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock)
+15. [TestClock.is_deterministic](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-is-deterministic)
+16. [TestClock.note_registration](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-note-registration)
+17. [TestClock.sleeper_count](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-sleeper-count)
+18. [TestClock.rendezvous_met](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-rendezvous-met)
+19. [TestClock.registrations_met](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-registrations-met)
+20. [TestClock.run_to_last_sleeper](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-run-to-last-sleeper)
+21. [TestClock.create](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-create)
+22. [TestClock.now](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-now)
+23. [TestClock.advance_by](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-advance-by)
+24. [TestClock.park_sleeper](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-park-sleeper)
+25. [TestClock.active_sleepers](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-active-sleepers)
 
 1. [Home](https://g-cqd.github.io/al/)
 2. [API](https://g-cqd.github.io/al/api)
 3. al.std.testing.clock
 
-TESTING · safe · 24 SYMBOLS
+TESTING · safe · 25 SYMBOLS · ☑ 18 VERIFIED
 
 ## al.std.testing.clock
 
-Source: [`testing/clock.al`](https://g-cqd.github.io/al/api/source/testing-clock-al) · [View testing/clock.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al)
+Monotonic instant & clock protocols (\`Instant\`, \`ClockSource\`, \`ControllableClock\`), \`SystemClock\`, and deterministic zero-sleep \`TestClock\`.
 
-**Imports:** [`al.std.concurrency.atomic`](/api/al-std-concurrency-atomic), [`al.std.concurrency.sync`](/api/al-std-concurrency-sync)
+Source: [`testing/clock.al`](https://g-cqd.github.io/al/api/source/testing-clock-al)· [View testing/clock.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al)· Imports: [`al.std.concurrency.atomic`](https://g-cqd.github.io/al/api/al-std-concurrency-atomic) [`al.std.concurrency.sync`](https://g-cqd.github.io/al/api/al-std-concurrency-sync)
 
-## Instant {#instant}
+Symbols in al.std.testing.clock
 
-`protocol`
+[Instant (protocol)](https://g-cqd.github.io/al/api/al-std-testing-clock#instant) [ClockSource (protocol)](https://g-cqd.github.io/al/api/al-std-testing-clock#clocksource) [ControllableClock (protocol)](https://g-cqd.github.io/al/api/al-std-testing-clock#controllableclock) [Nanoseconds (struct)](https://g-cqd.github.io/al/api/al-std-testing-clock#nanoseconds) [SystemClock (struct)](https://g-cqd.github.io/al/api/al-std-testing-clock#systemclock) [Clock (struct)](https://g-cqd.github.io/al/api/al-std-testing-clock#clock) [TestClock (struct)](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock)
+
+## [Instant](https://g-cqd.github.io/al/api/al-std-testing-clock#instant)
+
+protocol
 
 ```al
-protocol Instant
+pub protocol Instant
 ```
 
-**Definition:** [`testing/clock.al:8`](/api/source/testing-clock-al#L8) · [GitHub `L8`](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L8)
+Definition: [testing/clock.al:9](https://g-cqd.github.io/al/api/source/testing-clock-al#L9)· [GitHub L9](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L9)
 
 Protocol describing a monotonic instant unit for `Clock<T: Instant>`. Its `spec` behavioral law (`ensures result == 0`) is enforced by `FormalSAT` on every conforming type!
 
-**Referenced by (2):**
+Protocol Requirements
 
-- [`testing/clock.al:26`](/api/source/testing-clock-al#L26) — `pub struct Nanoseconds: Instant {`
-- [`testing/clock.al:49`](/api/source/testing-clock-al#L49) — `pub struct Clock<T: Instant> {`
+`pub fun zero() -> u64`
 
----
+Referenced by (2)
 
-## ClockSource {#clocksource}
+- [testing/clock.al:27](https://g-cqd.github.io/al/api/source/testing-clock-al#L27) — `pub struct Nanoseconds: Instant {`
+- [testing/clock.al:56](https://g-cqd.github.io/al/api/source/testing-clock-al#L56) — `pub struct Clock\<T: Instant> {`
 
-`protocol`
+## [ClockSource](https://g-cqd.github.io/al/api/al-std-testing-clock#clocksource)
+
+protocol
 
 ```al
-protocol ClockSource
+pub protocol ClockSource
 ```
 
-**Definition:** [`testing/clock.al:16`](/api/source/testing-clock-al#L16) · [GitHub `L16`](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L16)
+Definition: [testing/clock.al:17](https://g-cqd.github.io/al/api/source/testing-clock-al#L17)· [GitHub L17](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L17)
 
 Protocol seam separating real wall-clock time ([`SystemClock`](#systemclock)) from deterministic virtual time ([`TestClock`](#testclock)).
 
-**Referenced by (2):**
+Protocol Requirements
 
-- [`testing/clock.al:21`](/api/source/testing-clock-al#L21) — `pub protocol ControllableClock: ClockSource {`
-- [`testing/clock.al:44`](/api/source/testing-clock-al#L44) — `pub struct SystemClock: ClockSource {`
+`pub fun is_deterministic() -> bool`
 
----
+Referenced by (2)
 
-## ControllableClock {#controllableclock}
+- [testing/clock.al:22](https://g-cqd.github.io/al/api/source/testing-clock-al#L22) — `pub protocol ControllableClock: ClockSource {`
+- [testing/clock.al:50](https://g-cqd.github.io/al/api/source/testing-clock-al#L50) — `pub struct SystemClock: ClockSource {`
 
-`protocol`
+## [ControllableClock](https://g-cqd.github.io/al/api/al-std-testing-clock#controllableclock)
+
+protocol
 
 ```al
-protocol ControllableClock
+pub protocol ControllableClock: ClockSource
 ```
 
-**Definition:** [`testing/clock.al:21`](/api/source/testing-clock-al#L21) · [GitHub `L21`](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L21)
+Definition: [testing/clock.al:22](https://g-cqd.github.io/al/api/source/testing-clock-al#L22)· [GitHub L22](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L22)
 
 Inherited protocol for controllable test clocks (`TestClock: ControllableClock`).
 
-**Referenced by (1):**
+Protocol Requirements
 
-- [`testing/clock.al:89`](/api/source/testing-clock-al#L89) — `pub struct TestClock: ControllableClock {`
+`pub fun sleeper_count(_ live_total: usize, untracked: usize) -> usize`
 
----
+Referenced by (1)
 
-## Nanoseconds {#nanoseconds}
+- [testing/clock.al:96](https://g-cqd.github.io/al/api/source/testing-clock-al#L96) — `pub struct TestClock: ControllableClock {`
 
-`struct`
+## [Nanoseconds](https://g-cqd.github.io/al/api/al-std-testing-clock#nanoseconds)
+
+struct
 
 ```al
-public struct Nanoseconds: named(name: "Instant", args: [])
+pub struct Nanoseconds: Instant
 ```
 
-**Definition:** [`testing/clock.al:26`](/api/source/testing-clock-al#L26) · [GitHub `L26`](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L26)
+Definition: [testing/clock.al:27](https://g-cqd.github.io/al/api/source/testing-clock-al#L27)· [GitHub L27](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L27)
 
 Monotonic nanosecond instant unit conforming to [`Instant`](#instant).
 
-**Referenced by (8):**
+Fields
 
-- [`testing/clock.al:33`](/api/source/testing-clock-al#L33) — `extend Nanoseconds {`
-- [`testing/clock.al:137`](/api/source/testing-clock-al#L137) — `Clock<Nanoseconds>.advance_to(now_ns, target: furthest_deadline_ns)`
-- [`testing/clock.al:150`](/api/source/testing-clock-al#L150) — `self.now_ns = Clock<Nanoseconds>.advance(self.now_ns, by: delta_ns)`
-- [`testing/clock.al:176`](/api/source/testing-clock-al#L176) — `let t1: u64 = Clock<Nanoseconds>.advance(1_000_000, by: delta as u64)`
-- [`testing/clock.al:177`](/api/source/testing-clock-al#L177) — `let t2: u64 = Clock<Nanoseconds>.advance_to(t1, target: 1_200_000)`
-- [`testing/clock.al:186`](/api/source/testing-clock-al#L186) — `let two_ms: u64 = Nanoseconds.from_ms(2)`
-- [`testing/clock.al:187`](/api/source/testing-clock-al#L187) — `Nanoseconds.zero() == 0`
-- [`testing/clock.al:206`](/api/source/testing-clock-al#L206) — `let prev: u64 = virtual_now.fetch_add(Nanoseconds.from_ms(5))`
+`let raw_ns: u64`
 
----
+Referenced by (8)
 
-### Nanoseconds.zero {#nanoseconds-zero}
+- [testing/clock.al:35](https://g-cqd.github.io/al/api/source/testing-clock-al#L35) — `extend Nanoseconds {`
+- [testing/clock.al:145](https://g-cqd.github.io/al/api/source/testing-clock-al#L145) — `Clock\<Nanoseconds>.advance_to(now_ns, target: furthest_deadline_ns)`
+- [testing/clock.al:158](https://g-cqd.github.io/al/api/source/testing-clock-al#L158) — `self.now_ns = Clock\<Nanoseconds>.advance(self.now_ns, by: delta_ns)`
+- [testing/clock.al:184](https://g-cqd.github.io/al/api/source/testing-clock-al#L184) — `let t1: u64 = Clock\<Nanoseconds>.advance(1_000_000, by: delta as u64)`
+- [testing/clock.al:185](https://g-cqd.github.io/al/api/source/testing-clock-al#L185) — `let t2: u64 = Clock\<Nanoseconds>.advance_to(t1, target: 1_200_000)`
+- [testing/clock.al:194](https://g-cqd.github.io/al/api/source/testing-clock-al#L194) — `let two_ms: u64 = Nanoseconds.from_ms(2)`
+- [testing/clock.al:195](https://g-cqd.github.io/al/api/source/testing-clock-al#L195) — `Nanoseconds.zero() == 0`
+- [testing/clock.al:214](https://g-cqd.github.io/al/api/source/testing-clock-al#L214) — `let prev: u64 = virtual_now.fetch_add(Nanoseconds.from_ms(5))`
 
-`method` · **☑ FormalSAT PROVEN (1)**
+### [Nanoseconds.zero](https://g-cqd.github.io/al/api/al-std-testing-clock#nanoseconds-zero)
 
-```al
-fun Nanoseconds.zero() -> named(name: "u64", args: [])
-```
-
-**Definition:** [`testing/clock.al:9`](/api/source/testing-clock-al#L9) · [GitHub `L9`](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L9)
-
-**Referenced by (1):**
-
-- [`testing/clock.al:187`](/api/source/testing-clock-al#L187) — `Nanoseconds.zero() == 0`
-
----
-
-## SystemClock {#systemclock}
-
-`struct`
+method ☑ FormalSAT PROVEN (1)
 
 ```al
-public struct SystemClock: named(name: "ClockSource", args: [])
+pub fun zero() -> u64
 ```
 
-**Definition:** [`testing/clock.al:44`](/api/source/testing-clock-al#L44) · [GitHub `L44`](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L44)
+Definition: [testing/clock.al:31](https://g-cqd.github.io/al/api/source/testing-clock-al#L31)· [GitHub L31](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L31)
+
+Returns the monotonic epoch origin (`0` ns), satisfying the [`Instant`](#instant) protocol law.
+
+Referenced by (1)
+
+- [testing/clock.al:195](https://g-cqd.github.io/al/api/source/testing-clock-al#L195) — `Nanoseconds.zero() == 0`
+
+### [Nanoseconds.from_ms](https://g-cqd.github.io/al/api/al-std-testing-clock#nanoseconds-from-ms)
+
+method 1 requires · 1 ensures ☑ FormalSAT PROVEN (2)
+
+```al
+pub fun from_ms(_ ms: u64) -> u64
+```
+
+Definition: [testing/clock.al:40](https://g-cqd.github.io/al/api/source/testing-clock-al#L40)· [GitHub L40](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L40)
+
+Converts milliseconds into nanoseconds without overflow (`ms <= 1_000_000_000`).
+
+**Returns:** Equivalent duration in nanoseconds (`ms * 1_000_000`).
+
+| Parameter | Description |
+| --- | --- |
+| `ms` |
+
+Duration in milliseconds.
+
+ |
+
+Referenced by (2)
+
+- [testing/clock.al:194](https://g-cqd.github.io/al/api/source/testing-clock-al#L194) — `let two_ms: u64 = Nanoseconds.from_ms(2)`
+- [testing/clock.al:214](https://g-cqd.github.io/al/api/source/testing-clock-al#L214) — `let prev: u64 = virtual_now.fetch_add(Nanoseconds.from_ms(5))`
+
+## [SystemClock](https://g-cqd.github.io/al/api/al-std-testing-clock#systemclock)
+
+struct
+
+```al
+pub struct SystemClock: ClockSource
+```
+
+Definition: [testing/clock.al:50](https://g-cqd.github.io/al/api/source/testing-clock-al#L50)· [GitHub L50](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L50)
 
 Live monotonic OS clock seam (`SystemClock: ClockSource`).
 
-**Referenced by (1):**
+Referenced by (1)
 
-- [`testing/clock.al:172`](/api/source/testing-clock-al#L172) — `!SystemClock.is_deterministic() && TestClock.is_deterministic()`
+- [testing/clock.al:180](https://g-cqd.github.io/al/api/source/testing-clock-al#L180) — `!SystemClock.is_deterministic() && TestClock.is_deterministic()`
 
----
+### [SystemClock.is_deterministic](https://g-cqd.github.io/al/api/al-std-testing-clock#systemclock-is-deterministic)
 
-### SystemClock.is_deterministic {#systemclock-is_deterministic}
-
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun SystemClock.is_deterministic() -> named(name: "bool", args: [])
+pub fun is_deterministic() -> bool
 ```
 
-**Definition:** [`testing/clock.al:17`](/api/source/testing-clock-al#L17) · [GitHub `L17`](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L17)
+Definition: [testing/clock.al:52](https://g-cqd.github.io/al/api/source/testing-clock-al#L52)· [GitHub L52](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L52)
 
-**Referenced by (1):**
+Returns `false` because [`SystemClock`](#systemclock) tracks real monotonic OS wall time.
 
-- [`testing/clock.al:172`](/api/source/testing-clock-al#L172) — `!SystemClock.is_deterministic() && TestClock.is_deterministic()`
+Referenced by (1)
 
----
+- [testing/clock.al:180](https://g-cqd.github.io/al/api/source/testing-clock-al#L180) — `!SystemClock.is_deterministic() && TestClock.is_deterministic()`
 
-## Clock {#clock}
+## [Clock](https://g-cqd.github.io/al/api/al-std-testing-clock#clock)
 
-`struct`
+struct
 
 ```al
-public struct Clock
+pub struct Clock<T: Instant>
 ```
 
-**Definition:** [`testing/clock.al:49`](/api/source/testing-clock-al#L49) · [GitHub `L49`](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L49)
+Definition: [testing/clock.al:56](https://g-cqd.github.io/al/api/source/testing-clock-al#L56)· [GitHub L56](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L56)
 
 Generic clock operations parameterized by an [`Instant`](#instant) unit (`Clock<Nanoseconds>`).
 
-**Referenced by (4):**
+Fields
 
-- [`testing/clock.al:137`](/api/source/testing-clock-al#L137) — `Clock<Nanoseconds>.advance_to(now_ns, target: furthest_deadline_ns)`
-- [`testing/clock.al:150`](/api/source/testing-clock-al#L150) — `self.now_ns = Clock<Nanoseconds>.advance(self.now_ns, by: delta_ns)`
-- [`testing/clock.al:176`](/api/source/testing-clock-al#L176) — `let t1: u64 = Clock<Nanoseconds>.advance(1_000_000, by: delta as u64)`
-- [`testing/clock.al:177`](/api/source/testing-clock-al#L177) — `let t2: u64 = Clock<Nanoseconds>.advance_to(t1, target: 1_200_000)`
+`var now_ns: u64`
 
----
+Referenced by (4)
 
-### Clock.advance {#clock-advance}
+- [testing/clock.al:145](https://g-cqd.github.io/al/api/source/testing-clock-al#L145) — `Clock\<Nanoseconds>.advance_to(now_ns, target: furthest_deadline_ns)`
+- [testing/clock.al:158](https://g-cqd.github.io/al/api/source/testing-clock-al#L158) — `self.now_ns = Clock\<Nanoseconds>.advance(self.now_ns, by: delta_ns)`
+- [testing/clock.al:184](https://g-cqd.github.io/al/api/source/testing-clock-al#L184) — `let t1: u64 = Clock\<Nanoseconds>.advance(1_000_000, by: delta as u64)`
+- [testing/clock.al:185](https://g-cqd.github.io/al/api/source/testing-clock-al#L185) — `let t2: u64 = Clock\<Nanoseconds>.advance_to(t1, target: 1_200_000)`
 
-`method` · `1 ensures` · **☑ FormalSAT PROVEN (1)**
+### [Clock.advance](https://g-cqd.github.io/al/api/al-std-testing-clock#clock-advance)
+
+method 1 ensures ☑ FormalSAT PROVEN (1)
 
 ```al
-fun Clock.advance(now_ns: named(name: "u64", args: []), delta_ns: named(name: "u64", args: [])) -> named(name: "u64", args: [])
+pub fun advance(_ now_ns: u64, by delta_ns: u64) -> u64
 ```
 
-**Definition:** [`testing/clock.al:53`](/api/source/testing-clock-al#L53) · [GitHub `L53`](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L53)
+Definition: [testing/clock.al:60](https://g-cqd.github.io/al/api/source/testing-clock-al#L60)· [GitHub L60](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L60)
 
 Advances a monotonic timestamp by `delta_ns` with saturating overflow protection.
 
----
+### [Clock.advance_to](https://g-cqd.github.io/al/api/al-std-testing-clock#clock-advance-to)
 
-### Clock.advance_to {#clock-advance_to}
-
-`method` · `2 ensures` · **☑ FormalSAT PROVEN (2)**
+method 2 ensures ☑ FormalSAT PROVEN (2)
 
 ```al
-fun Clock.advance_to(now_ns: named(name: "u64", args: []), target_ns: named(name: "u64", args: [])) -> named(name: "u64", args: [])
+pub fun advance_to(_ now_ns: u64, target target_ns: u64) -> u64
 ```
 
-**Definition:** [`testing/clock.al:61`](/api/source/testing-clock-al#L61) · [GitHub `L61`](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L61)
+Definition: [testing/clock.al:68](https://g-cqd.github.io/al/api/source/testing-clock-al#L68)· [GitHub L68](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L68)
 
 Advances to `target_ns` if `target_ns > now_ns`; never rewinds time.
 
----
+### [Clock.deadline_reached](https://g-cqd.github.io/al/api/al-std-testing-clock#clock-deadline-reached)
 
-### Clock.deadline_reached {#clock-deadline_reached}
-
-`method` · `1 ensures` · **☑ FormalSAT PROVEN (1)**
+method 1 ensures ☑ FormalSAT PROVEN (1)
 
 ```al
-fun Clock.deadline_reached(now_ns: named(name: "u64", args: []), deadline_ns: named(name: "u64", args: [])) -> named(name: "bool", args: [])
+pub fun deadline_reached(_ now_ns: u64, deadline deadline_ns: u64) -> bool
 ```
 
-**Definition:** [`testing/clock.al:70`](/api/source/testing-clock-al#L70) · [GitHub `L70`](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L70)
+Definition: [testing/clock.al:77](https://g-cqd.github.io/al/api/source/testing-clock-al#L77)· [GitHub L77](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L77)
 
 Returns `true` when `now_ns` has reached or passed `deadline_ns`.
 
----
+### [Clock.remaining](https://g-cqd.github.io/al/api/al-std-testing-clock#clock-remaining)
 
-### Clock.remaining {#clock-remaining}
-
-`method` · `2 ensures` · **☑ FormalSAT PROVEN (3)**
+method 2 ensures ☑ FormalSAT PROVEN (3)
 
 ```al
-fun Clock.remaining(now_ns: named(name: "u64", args: []), deadline_ns: named(name: "u64", args: [])) -> named(name: "u64", args: [])
+pub fun remaining(_ now_ns: u64, until deadline_ns: u64) -> u64
 ```
 
-**Definition:** [`testing/clock.al:78`](/api/source/testing-clock-al#L78) · [GitHub `L78`](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L78)
+Definition: [testing/clock.al:85](https://g-cqd.github.io/al/api/source/testing-clock-al#L85)· [GitHub L85](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L85)
 
 Returns remaining nanoseconds until `deadline_ns` (`0` if already expired).
 
----
+## [TestClock](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock)
 
-## TestClock {#testclock}
-
-`struct`
+struct
 
 ```al
-public struct TestClock: named(name: "ControllableClock", args: [])
+pub struct TestClock: ControllableClock
 ```
 
-**Definition:** [`testing/clock.al:89`](/api/source/testing-clock-al#L89) · [GitHub `L89`](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L89)
+Definition: [testing/clock.al:96](https://g-cqd.github.io/al/api/source/testing-clock-al#L96)· [GitHub L96](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L96)
 
-Deterministic `TestClock: ControllableClock` with sleeper rendezvous, monotonic registration marks, untracked harness timers, and [`run_to_last_sleeper`](#run_to_last_sleeper).
+Deterministic `TestClock: ControllableClock` with sleeper rendezvous, monotonic registration marks, untracked harness timers, and `run_to_last_sleeper`.
 
-**Referenced by (7):**
+Fields
 
-- [`testing/clock.al:141`](/api/source/testing-clock-al#L141) — `pub fun create(now_ns initial_ns: u64) -> TestClock {`
-- [`testing/clock.al:142`](/api/source/testing-clock-al#L142) — `TestClock(now_ns: initial_ns, registrations: 0, live_sleepers: 0, untracked_sleepers: 0)`
-- [`testing/clock.al:160`](/api/source/testing-clock-al#L160) — `self.registrations = TestClock.note_registration(self.registrations, counted: counted)`
-- [`testing/clock.al:166`](/api/source/testing-clock-al#L166) — `TestClock.sleeper_count(self.live_sleepers, untracked: self.untracked_sleepers)`
-- [`testing/clock.al:172`](/api/source/testing-clock-al#L172) — `!SystemClock.is_deterministic() && TestClock.is_deterministic()`
-- [`testing/clock.al:182`](/api/source/testing-clock-al#L182) — `var clk: TestClock = TestClock.create(now_ns: 1_000_000)`
-- [`testing/clock.al:193`](/api/source/testing-clock-al#L193) — `&& TestClock.run_to_last_sleeper(clk.now(), furthest_deadline_ns: two_ms) == two_ms`
+`var now_ns: u64`
 
----
+`var registrations: u64`
 
-### TestClock.is_deterministic {#testclock-is_deterministic}
+`var live_sleepers: usize`
 
-`method` · **☑ FormalSAT VERIFIED**
+`var untracked_sleepers: usize`
+
+Referenced by (7)
+
+- [testing/clock.al:149](https://g-cqd.github.io/al/api/source/testing-clock-al#L149) — `pub fun create(now_ns initial_ns: u64) -> TestClock {`
+- [testing/clock.al:150](https://g-cqd.github.io/al/api/source/testing-clock-al#L150) — `TestClock(now_ns: initial_ns, registrations: 0, live_sleepers: 0, untracked_sleepers: 0)`
+- [testing/clock.al:168](https://g-cqd.github.io/al/api/source/testing-clock-al#L168) — `self.registrations = TestClock.note_registration(self.registrations, counted: counted)`
+- [testing/clock.al:174](https://g-cqd.github.io/al/api/source/testing-clock-al#L174) — `TestClock.sleeper_count(self.live_sleepers, untracked: self.untracked_sleepers)`
+- [testing/clock.al:180](https://g-cqd.github.io/al/api/source/testing-clock-al#L180) — `!SystemClock.is_deterministic() && TestClock.is_deterministic()`
+- [testing/clock.al:190](https://g-cqd.github.io/al/api/source/testing-clock-al#L190) — `var clk: TestClock = TestClock.create(now_ns: 1_000_000)`
+- [testing/clock.al:201](https://g-cqd.github.io/al/api/source/testing-clock-al#L201) — `&& TestClock.run_to_last_sleeper(clk.now(), furthest_deadline_ns: two_ms) == two_ms`
+
+### [TestClock.is_deterministic](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-is-deterministic)
+
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun TestClock.is_deterministic() -> named(name: "bool", args: [])
+pub fun is_deterministic() -> bool
 ```
 
-**Definition:** [`testing/clock.al:17`](/api/source/testing-clock-al#L17) · [GitHub `L17`](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L17)
+Definition: [testing/clock.al:103](https://g-cqd.github.io/al/api/source/testing-clock-al#L103)· [GitHub L103](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L103)
 
-**Referenced by (1):**
+Always returns `true` because [`TestClock`](#testclock) advances virtual time only under explicit test control.
 
-- [`testing/clock.al:172`](/api/source/testing-clock-al#L172) — `!SystemClock.is_deterministic() && TestClock.is_deterministic()`
+Referenced by (1)
 
----
+- [testing/clock.al:180](https://g-cqd.github.io/al/api/source/testing-clock-al#L180) — `!SystemClock.is_deterministic() && TestClock.is_deterministic()`
 
-### TestClock.note_registration {#testclock-note_registration}
+### [TestClock.note_registration](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-note-registration)
 
-`method` · `1 ensures` · **☑ FormalSAT PROVEN (1)**
+method 1 ensures ☑ FormalSAT PROVEN (1)
 
 ```al
-fun TestClock.note_registration(registrations: named(name: "u64", args: []), counted: named(name: "bool", args: [])) -> named(name: "u64", args: [])
+pub fun note_registration(_ registrations: u64, counted: bool) -> u64
 ```
 
-**Definition:** [`testing/clock.al:98`](/api/source/testing-clock-al#L98) · [GitHub `L98`](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L98)
+Definition: [testing/clock.al:106](https://g-cqd.github.io/al/api/source/testing-clock-al#L106)· [GitHub L106](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L106)
 
 Records a sleeper registration; untracked harness timeouts do not increment `registrations`.
 
-**Referenced by (1):**
+Referenced by (1)
 
-- [`testing/clock.al:160`](/api/source/testing-clock-al#L160) — `self.registrations = TestClock.note_registration(self.registrations, counted: counted)`
+- [testing/clock.al:168](https://g-cqd.github.io/al/api/source/testing-clock-al#L168) — `self.registrations = TestClock.note_registration(self.registrations, counted: counted)`
 
----
+### [TestClock.sleeper_count](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-sleeper-count)
 
-### TestClock.sleeper_count {#testclock-sleeper_count}
-
-`method` · `1 requires · 1 ensures` · **☑ FormalSAT PROVEN (2)**
+method 1 requires · 1 ensures ☑ FormalSAT PROVEN (2)
 
 ```al
-fun TestClock.sleeper_count(live_total: named(name: "usize", args: []), untracked: named(name: "usize", args: [])) -> named(name: "usize", args: [])
+pub fun sleeper_count(_ live_total: usize, untracked: usize) -> usize
 ```
 
-**Definition:** [`testing/clock.al:22`](/api/source/testing-clock-al#L22) · [GitHub `L22`](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L22)
+Definition: [testing/clock.al:114](https://g-cqd.github.io/al/api/source/testing-clock-al#L114)· [GitHub L114](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L114)
 
-**Referenced by (1):**
+Returns counted sleepers currently parked (excluding untracked harness timers).
 
-- [`testing/clock.al:166`](/api/source/testing-clock-al#L166) — `TestClock.sleeper_count(self.live_sleepers, untracked: self.untracked_sleepers)`
+Referenced by (1)
 
----
+- [testing/clock.al:174](https://g-cqd.github.io/al/api/source/testing-clock-al#L174) — `TestClock.sleeper_count(self.live_sleepers, untracked: self.untracked_sleepers)`
 
-### TestClock.rendezvous_met {#testclock-rendezvous_met}
+### [TestClock.rendezvous_met](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-rendezvous-met)
 
-`method` · `1 ensures` · **☑ FormalSAT PROVEN (1)**
+method 1 ensures ☑ FormalSAT PROVEN (1)
 
 ```al
-fun TestClock.rendezvous_met(live_sleepers: named(name: "usize", args: []), target: named(name: "usize", args: [])) -> named(name: "bool", args: [])
+pub fun rendezvous_met(_ live_sleepers: usize, at_least target: usize) -> bool
 ```
 
-**Definition:** [`testing/clock.al:115`](/api/source/testing-clock-al#L115) · [GitHub `L115`](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L115)
+Definition: [testing/clock.al:123](https://g-cqd.github.io/al/api/source/testing-clock-al#L123)· [GitHub L123](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L123)
 
 Checks whether a live sleeper rendezvous (`wait_for_sleepers(at_least:)`) is satisfied.
 
----
+### [TestClock.registrations_met](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-registrations-met)
 
-### TestClock.registrations_met {#testclock-registrations_met}
-
-`method` · `1 requires · 1 ensures` · **☑ FormalSAT PROVEN (2)**
+method 1 requires · 1 ensures ☑ FormalSAT PROVEN (2)
 
 ```al
-fun TestClock.registrations_met(current: named(name: "u64", args: []), mark: named(name: "u64", args: []), count: named(name: "u64", args: [])) -> named(name: "bool", args: [])
+pub fun registrations_met(_ current: u64, after mark: u64, count: u64) -> bool
 ```
 
-**Definition:** [`testing/clock.al:123`](/api/source/testing-clock-al#L123) · [GitHub `L123`](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L123)
+Definition: [testing/clock.al:131](https://g-cqd.github.io/al/api/source/testing-clock-al#L131)· [GitHub L131](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L131)
 
 Checks whether `count` new sleepers have registered since `mark`.
 
----
+### [TestClock.run_to_last_sleeper](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-run-to-last-sleeper)
 
-### TestClock.run_to_last_sleeper {#testclock-run_to_last_sleeper}
-
-`method` · `2 ensures` · **☑ FormalSAT PROVEN (2)**
+method 2 ensures ☑ FormalSAT PROVEN (2)
 
 ```al
-fun TestClock.run_to_last_sleeper(now_ns: named(name: "u64", args: []), furthest_deadline_ns: named(name: "u64", args: [])) -> named(name: "u64", args: [])
+pub fun run_to_last_sleeper(_ now_ns: u64, furthest_deadline_ns: u64) -> u64
 ```
 
-**Definition:** [`testing/clock.al:132`](/api/source/testing-clock-al#L132) · [GitHub `L132`](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L132)
+Definition: [testing/clock.al:140](https://g-cqd.github.io/al/api/source/testing-clock-al#L140)· [GitHub L140](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L140)
 
 Advances `now_ns` to `max_deadline_ns` for `run_to_last_sleeper()`, never rewinding.
 
-**Referenced by (1):**
+Referenced by (1)
 
-- [`testing/clock.al:193`](/api/source/testing-clock-al#L193) — `&& TestClock.run_to_last_sleeper(clk.now(), furthest_deadline_ns: two_ms) == two_ms`
+- [testing/clock.al:201](https://g-cqd.github.io/al/api/source/testing-clock-al#L201) — `&& TestClock.run_to_last_sleeper(clk.now(), furthest_deadline_ns: two_ms) == two_ms`
 
----
+### [TestClock.create](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-create)
 
-### TestClock.create {#testclock-create}
-
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun TestClock.create(initial_ns: named(name: "u64", args: [])) -> named(name: "TestClock", args: [])
+pub fun create(now_ns initial_ns: u64) -> TestClock
 ```
 
-**Definition:** [`testing/clock.al:141`](/api/source/testing-clock-al#L141) · [GitHub `L141`](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L141)
+Definition: [testing/clock.al:149](https://g-cqd.github.io/al/api/source/testing-clock-al#L149)· [GitHub L149](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L149)
 
 Constructs a fresh [`TestClock`](#testclock) starting at `initial_ns`.
 
-**Referenced by (1):**
+Referenced by (1)
 
-- [`testing/clock.al:182`](/api/source/testing-clock-al#L182) — `var clk: TestClock = TestClock.create(now_ns: 1_000_000)`
+- [testing/clock.al:190](https://g-cqd.github.io/al/api/source/testing-clock-al#L190) — `var clk: TestClock = TestClock.create(now_ns: 1_000_000)`
 
----
+### [TestClock.now](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-now)
 
-### TestClock.now {#testclock-now}
-
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun TestClock.now(self) -> named(name: "u64", args: [])
+pub fun now(self) -> u64
 ```
 
-**Definition:** [`testing/clock.al:146`](/api/source/testing-clock-al#L146) · [GitHub `L146`](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L146)
+Definition: [testing/clock.al:154](https://g-cqd.github.io/al/api/source/testing-clock-al#L154)· [GitHub L154](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L154)
 
 Instance method: returns the current virtual timestamp (`self.now_ns`).
 
----
+### [TestClock.advance_by](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-advance-by)
 
-### TestClock.advance_by {#testclock-advance_by}
-
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun TestClock.advance_by(mut self, delta_ns: named(name: "u64", args: [])) -> named(name: "u64", args: [])
+pub fun advance_by(mut self, _ delta_ns: u64) -> u64
 ```
 
-**Definition:** [`testing/clock.al:149`](/api/source/testing-clock-al#L149) · [GitHub `L149`](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L149)
+Definition: [testing/clock.al:157](https://g-cqd.github.io/al/api/source/testing-clock-al#L157)· [GitHub L157](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L157)
 
 Instance method: advances this clock in place by `delta_ns`.
 
----
+### [TestClock.park_sleeper](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-park-sleeper)
 
-### TestClock.park_sleeper {#testclock-park_sleeper}
-
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun TestClock.park_sleeper(mut self, counted: named(name: "bool", args: [])) -> named(name: "u64", args: [])
+pub fun park_sleeper(mut self, counted: bool) -> u64
 ```
 
-**Definition:** [`testing/clock.al:155`](/api/source/testing-clock-al#L155) · [GitHub `L155`](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L155)
+Definition: [testing/clock.al:163](https://g-cqd.github.io/al/api/source/testing-clock-al#L163)· [GitHub L163](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L163)
 
 Instance method: records a sleeper parking on this clock (`counted: false` for harness timers).
 
----
+### [TestClock.active_sleepers](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-active-sleepers)
 
-### TestClock.active_sleepers {#testclock-active_sleepers}
-
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun TestClock.active_sleepers(self) -> named(name: "usize", args: [])
+pub fun active_sleepers(self) -> usize
 ```
 
-**Definition:** [`testing/clock.al:165`](/api/source/testing-clock-al#L165) · [GitHub `L165`](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L165)
+Definition: [testing/clock.al:173](https://g-cqd.github.io/al/api/source/testing-clock-al#L173)· [GitHub L173](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al#L173)
 
 Instance method: returns the number of counted sleepers currently parked.
 
----
+[Previous Module al.std.testing.assert](https://g-cqd.github.io/al/api/al-std-testing-assert) [Next Module al.std.testing.probe](https://g-cqd.github.io/al/api/al-std-testing-probe)
 
 [al](https://g-cqd.github.io/al/) [Guides](https://g-cqd.github.io/al/guides) [API](https://g-cqd.github.io/al/api) [Architecture](https://g-cqd.github.io/al/architecture) [GitHub](https://github.com/g-cqd/al)
 
@@ -504,22 +528,23 @@ On this page
 3. [ControllableClock](https://g-cqd.github.io/al/api/al-std-testing-clock#controllableclock)
 4. [Nanoseconds](https://g-cqd.github.io/al/api/al-std-testing-clock#nanoseconds)
 5. [Nanoseconds.zero](https://g-cqd.github.io/al/api/al-std-testing-clock#nanoseconds-zero)
-6. [SystemClock](https://g-cqd.github.io/al/api/al-std-testing-clock#systemclock)
-7. [SystemClock.is_deterministic](https://g-cqd.github.io/al/api/al-std-testing-clock#systemclock-is_deterministic)
-8. [Clock](https://g-cqd.github.io/al/api/al-std-testing-clock#clock)
-9. [Clock.advance](https://g-cqd.github.io/al/api/al-std-testing-clock#clock-advance)
-10. [Clock.advance_to](https://g-cqd.github.io/al/api/al-std-testing-clock#clock-advance_to)
-11. [Clock.deadline_reached](https://g-cqd.github.io/al/api/al-std-testing-clock#clock-deadline_reached)
-12. [Clock.remaining](https://g-cqd.github.io/al/api/al-std-testing-clock#clock-remaining)
-13. [TestClock](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock)
-14. [TestClock.is_deterministic](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-is_deterministic)
-15. [TestClock.note_registration](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-note_registration)
-16. [TestClock.sleeper_count](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-sleeper_count)
-17. [TestClock.rendezvous_met](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-rendezvous_met)
-18. [TestClock.registrations_met](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-registrations_met)
-19. [TestClock.run_to_last_sleeper](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-run_to_last_sleeper)
-20. [TestClock.create](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-create)
-21. [TestClock.now](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-now)
-22. [TestClock.advance_by](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-advance_by)
-23. [TestClock.park_sleeper](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-park_sleeper)
-24. [TestClock.active_sleepers](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-active_sleepers)
+6. [Nanoseconds.from_ms](https://g-cqd.github.io/al/api/al-std-testing-clock#nanoseconds-from-ms)
+7. [SystemClock](https://g-cqd.github.io/al/api/al-std-testing-clock#systemclock)
+8. [SystemClock.is_deterministic](https://g-cqd.github.io/al/api/al-std-testing-clock#systemclock-is-deterministic)
+9. [Clock](https://g-cqd.github.io/al/api/al-std-testing-clock#clock)
+10. [Clock.advance](https://g-cqd.github.io/al/api/al-std-testing-clock#clock-advance)
+11. [Clock.advance_to](https://g-cqd.github.io/al/api/al-std-testing-clock#clock-advance-to)
+12. [Clock.deadline_reached](https://g-cqd.github.io/al/api/al-std-testing-clock#clock-deadline-reached)
+13. [Clock.remaining](https://g-cqd.github.io/al/api/al-std-testing-clock#clock-remaining)
+14. [TestClock](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock)
+15. [TestClock.is_deterministic](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-is-deterministic)
+16. [TestClock.note_registration](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-note-registration)
+17. [TestClock.sleeper_count](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-sleeper-count)
+18. [TestClock.rendezvous_met](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-rendezvous-met)
+19. [TestClock.registrations_met](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-registrations-met)
+20. [TestClock.run_to_last_sleeper](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-run-to-last-sleeper)
+21. [TestClock.create](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-create)
+22. [TestClock.now](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-now)
+23. [TestClock.advance_by](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-advance-by)
+24. [TestClock.park_sleeper](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-park-sleeper)
+25. [TestClock.active_sleepers](https://g-cqd.github.io/al/api/al-std-testing-clock#testclock-active-sleepers)

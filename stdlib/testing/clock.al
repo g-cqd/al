@@ -1,3 +1,4 @@
+/// Monotonic instant & clock protocols (`Instant`, `ClockSource`, `ControllableClock`), `SystemClock`, and deterministic zero-sleep `TestClock`.
 mod al.std.testing.clock
 
 use al.std.concurrency.atomic
@@ -22,15 +23,20 @@ pub protocol ControllableClock: ClockSource {
     fun sleeper_count(_ live_total: usize, untracked: usize) -> usize
 }
 
-/// Monotonic nanosecond instant unit conforming to `Instant`.
+/// Monotonic nanosecond instant unit conforming to [[Instant]].
 pub struct Nanoseconds: Instant {
     let raw_ns: u64
 
+    /// Returns the monotonic epoch origin (`0` ns), satisfying the [[Instant]] protocol law.
     pub fun zero() -> u64 { 0 }
 }
 
-/// Extension adding millisecond conversion onto `Nanoseconds` — verified by FormalSAT.
+/// Extension adding millisecond conversion onto [[Nanoseconds]] — verified by FormalSAT.
 extend Nanoseconds {
+    /// Converts milliseconds into nanoseconds without overflow (`ms <= 1_000_000_000`).
+    ///
+    /// @param ms Duration in milliseconds.
+    /// @returns Equivalent duration in nanoseconds (`ms * 1_000_000`).
     pub fun from_ms(_ ms: u64) -> u64
     spec {
         requires ms <= 1_000_000_000
@@ -42,6 +48,7 @@ extend Nanoseconds {
 
 /// Live monotonic OS clock seam (`SystemClock: ClockSource`).
 pub struct SystemClock: ClockSource {
+    /// Returns `false` because [[SystemClock]] tracks real monotonic OS wall time.
     pub fun is_deterministic() -> bool { false }
 }
 
@@ -92,6 +99,7 @@ pub struct TestClock: ControllableClock {
     var live_sleepers: usize
     var untracked_sleepers: usize
 
+    /// Always returns `true` because [[TestClock]] advances virtual time only under explicit test control.
     pub fun is_deterministic() -> bool { true }
 
     /// Records a sleeper registration; untracked harness timeouts do not increment `registrations`.

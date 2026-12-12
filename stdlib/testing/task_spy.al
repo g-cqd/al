@@ -1,6 +1,7 @@
+/// Injectable structured-concurrency test seam (`TaskProvider`, `LiveTaskProvider`, and linear `TaskSpy`) for deterministic task settling.
 mod al.std.testing.task_spy
 
-/// Role of a spawned task in a `TaskProvider`:
+/// Role of a spawned task in a [[TaskProvider]]:
 ///   - `work`: bounded application work settled transitively by `TaskSpy.wait_for_all_tasks()`
 ///   - `observation`: long-lived stream / observation loop excluded from `wait_for_all_tasks()`
 ///     so settling never hangs on background observers.
@@ -8,6 +9,10 @@ pub enum TaskRole: u8 {
     case work        = 0
     case observation = 1
 
+    /// Returns `true` when `role` represents bounded application `.work` (`0`).
+    ///
+    /// @param role Encoded [[TaskRole]] discriminant (`0` or `1`).
+    /// @returns `true` iff `role == 0`.
     pub fun is_work(_ role: u8) -> bool
     spec {
         requires role <= 1
@@ -17,18 +22,19 @@ pub enum TaskRole: u8 {
     }
 }
 
-/// Injectable task-spawning seam mirroring `Task` so library code defaults to `LiveTaskProvider`
-/// in production while tests inject `TaskSpy` to settle all spawned work deterministically.
+/// Injectable task-spawning seam mirroring `Task` so library code defaults to [[LiveTaskProvider]]
+/// in production while tests inject [[TaskSpy]] to settle all spawned work deterministically.
 pub protocol TaskProvider {
     fun tracks_handles() -> bool
 }
 
-/// Zero-overhead production `TaskProvider` forwarding directly to `Task`.
+/// Zero-overhead production [[TaskProvider]] forwarding directly to `Task`.
 pub struct LiveTaskProvider: TaskProvider {
+    /// Returns `false` because production tasks are not intercepted by a spy handle registry.
     pub fun tracks_handles() -> bool { false }
 }
 
-/// Deterministic test spy implementing `TaskProvider`.
+/// Deterministic test spy implementing [[TaskProvider]].
 ///
 /// Declared `linear` so the compiler statically enforces teardown (`cancel_all` / `finish`)
 /// on every exit path — preventing leaked background tasks across test suites!
@@ -38,6 +44,7 @@ pub linear struct TaskSpy: TaskProvider {
     var obs_spawned: u64
     var obs_finished: u64
 
+    /// Returns `true` because [[TaskSpy]] tracks every spawned task handle for deterministic settling.
     pub fun tracks_handles() -> bool { true }
 
     /// Counts a newly spawned task under its `TaskRole` (`.work` vs `.observation`).

@@ -1,6 +1,6 @@
 # al.std.crypto.argon2 · API · al
 
-> API documentation for al.std.crypto.argon2 (8 symbols) in crypto/argon2.al.
+> Timing-safe NEON+SHA3 RFC 9106 Argon2 (`Argon2d`, `Argon2i`, `Argon2id`) password KDF under hardware `PSTATE.DIT` + `mmap`/`munmap` + volatile wipe. (8 symbols in crypto/argon2.al).
 
 [Back](https://g-cqd.github.io/al/api)
 
@@ -56,10 +56,10 @@ On this page
 
 1. [Argon2Variant](https://g-cqd.github.io/al/api/al-std-crypto-argon2#argon2variant)
 2. [Argon2](https://g-cqd.github.io/al/api/al-std-crypto-argon2#argon2)
-3. [Argon2.valid_params](https://g-cqd.github.io/al/api/al-std-crypto-argon2#argon2-valid_params)
-4. [Argon2.lane_length](https://g-cqd.github.io/al/api/al-std-crypto-argon2#argon2-lane_length)
+3. [Argon2.valid_params](https://g-cqd.github.io/al/api/al-std-crypto-argon2#argon2-valid-params)
+4. [Argon2.lane_length](https://g-cqd.github.io/al/api/al-std-crypto-argon2#argon2-lane-length)
 5. [Argon2.blamka](https://g-cqd.github.io/al/api/al-std-crypto-argon2#argon2-blamka)
-6. [Argon2.reference_column](https://g-cqd.github.io/al/api/al-std-crypto-argon2#argon2-reference_column)
+6. [Argon2.reference_column](https://g-cqd.github.io/al/api/al-std-crypto-argon2#argon2-reference-column)
 7. [Argon2.hash](https://g-cqd.github.io/al/api/al-std-crypto-argon2#argon2-hash)
 8. [Argon2.verify](https://g-cqd.github.io/al/api/al-std-crypto-argon2#argon2-verify)
 
@@ -67,168 +67,171 @@ On this page
 2. [API](https://g-cqd.github.io/al/api)
 3. al.std.crypto.argon2
 
-CRYPTO · safe · 8 SYMBOLS
+CRYPTO · safe · 8 SYMBOLS · ☑ 6 VERIFIED
 
 ## al.std.crypto.argon2
 
-Source: [`crypto/argon2.al`](https://g-cqd.github.io/al/api/source/crypto-argon2-al) · [View crypto/argon2.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/crypto/argon2.al)
+Timing-safe NEON+SHA3 RFC 9106 Argon2 (\`Argon2d\`, \`Argon2i\`, \`Argon2id\`) password KDF under hardware \`PSTATE.DIT\` + \`mmap\`/\`munmap\` + volatile wipe.
 
-**Imports:** [`al.std.crypto.blake2b`](/api/al-std-crypto-blake2b), [`al.std.crypto.constant_time`](/api/al-std-crypto-constant_time)
+Source: [`crypto/argon2.al`](https://g-cqd.github.io/al/api/source/crypto-argon2-al)· [View crypto/argon2.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/crypto/argon2.al)· Imports: [`al.std.crypto.blake2b`](https://g-cqd.github.io/al/api/al-std-crypto-blake2b) [`al.std.crypto.constant_time`](https://g-cqd.github.io/al/api/al-std-crypto-constant_time)
 
-## Argon2Variant {#argon2variant}
+Symbols in al.std.crypto.argon2
 
-`enum`
+[Argon2Variant (enum)](https://g-cqd.github.io/al/api/al-std-crypto-argon2#argon2variant) [Argon2 (struct)](https://g-cqd.github.io/al/api/al-std-crypto-argon2#argon2)
+
+## [Argon2Variant](https://g-cqd.github.io/al/api/al-std-crypto-argon2#argon2variant)
+
+enum
 
 ```al
-enum Argon2Variant { d, i, id }
+pub enum Argon2Variant: u32
 ```
 
-**Definition:** [`crypto/argon2.al:7`](/api/source/crypto-argon2-al#L7) · [GitHub `L7`](https://github.com/g-cqd/al/blob/main/stdlib/crypto/argon2.al#L7)
+Definition: [crypto/argon2.al:8](https://g-cqd.github.io/al/api/source/crypto-argon2-al#L8)· [GitHub L8](https://github.com/g-cqd/al/blob/main/stdlib/crypto/argon2.al#L8)
 
 RFC 9106 Argon2 variants (`d = 0`, `i = 1`, `id = 2`).
 
----
+Cases
 
-## Argon2 {#argon2}
+`case d`
 
-`struct`
+`case i`
+
+`case id`
+
+## [Argon2](https://g-cqd.github.io/al/api/al-std-crypto-argon2#argon2)
+
+struct
 
 ```al
-public struct Argon2
+pub struct Argon2
 ```
 
-**Definition:** [`crypto/argon2.al:13`](/api/source/crypto-argon2-al#L13) · [GitHub `L13`](https://github.com/g-cqd/al/blob/main/stdlib/crypto/argon2.al#L13)
+Definition: [crypto/argon2.al:14](https://g-cqd.github.io/al/api/source/crypto-argon2-al#L14)· [GitHub L14](https://github.com/g-cqd/al/blob/main/stdlib/crypto/argon2.al#L14)
 
 Timing-safe NEON+SHA3 RFC 9106 Argon2 (`Argon2d`, `Argon2i`, `Argon2id`) in 100% pure `al`: - Imports [`Blake2b`](/api/al-std-crypto-blake2b#blake2b) (`al.std.crypto.blake2b`) and [`ConstantTime`](/api/al-std-crypto-constant_time#constanttime) (`al.std.crypto.constant_time`) via `use` - Hardware ARMv8.4 `PSTATE.DIT` + 128-bit `Simd2<u64>` (`UMULL.2D` + `XAR` + `EOR3` + `EXT.16B`) - Page-aligned `mmap`/`munmap` memory arena with volatile zeroing + constant-time [`Argon2.verify`](#argon2-verify)
 
-**Referenced by (38):**
+Referenced by (38)
 
-- [`crypto/argon2.al:60`](/api/source/crypto-argon2-al#L60) — `for row in 0..8 { Argon2.permute_stripe(mut z, base: row * 16, s: 2) }`
-- [`crypto/argon2.al:61`](/api/source/crypto-argon2-al#L61) — `for col in 0..8 { Argon2.permute_stripe(mut z, base: col * 2, s: 16) }`
-- [`crypto/argon2.al:73`](/api/source/crypto-argon2-al#L73) — `Argon2.permute_block(mut z)`
-- [`crypto/argon2.al:92`](/api/source/crypto-argon2-al#L92) — `Argon2.permute_block(mut z)`
-- [`crypto/argon2.al:99`](/api/source/crypto-argon2-al#L99) — `Argon2.compress_zero_block(mut scratch, input)`
-- [`crypto/argon2.al:100`](/api/source/crypto-argon2-al#L100) — `Argon2.compress_zero_block(mut address, scratch)`
-- [`crypto/argon2.al:124`](/api/source/crypto-argon2-al#L124) — `if pass == 0 && slice == 0 { Argon2.next_addresses(mut address, mut input, mut scratch) }`
-- [`crypto/argon2.al:132`](/api/source/crypto-argon2-al#L132) — `if (idx & 127) == 0 { Argon2.next_addresses(mut address, mut input, mut scratch) }`
-- [`crypto/argon2.al:142`](/api/source/crypto-argon2-al#L142) — `Argon2.init_address_state(`
-- [`crypto/argon2.al:152`](/api/source/crypto-argon2-al#L152) — `let pseudo: u64 = Argon2.next_pseudo(mem, lane_base: lane_base, prev: prev, idx: idx, independent: indep, mut address, mut input, mut scratch)`
-- [`crypto/argon2.al:154`](/api/source/crypto-argon2-al#L154) — `let ref_col: u32 = Argon2.reference_column(pass: pass, slice: slice, lane_len: lane_len, index: idx, pseudo_low: (pseudo & 0xFFFFFFFF) as u32, same_lane: ref_lane == lane)`
-- [`crypto/argon2.al:155`](/api/source/crypto-argon2-al#L155) — `Argon2.compress_block_with_scratch(`
-- [`crypto/argon2.al:173`](/api/source/crypto-argon2-al#L173) — `Argon2.write_le32(mut prefixed, at: 0, target_len as u32)`
-- [`crypto/argon2.al:202`](/api/source/crypto-argon2-al#L202) — `Argon2.write_le32(mut buf, at: 0, lanes); Argon2.write_le32(mut buf, at: 4, tag_len)`
-- [`crypto/argon2.al:203`](/api/source/crypto-argon2-al#L203) — `Argon2.write_le32(mut buf, at: 8, memory_kib); Argon2.write_le32(mut buf, at: 12, passes)`
+- [crypto/argon2.al:61](https://g-cqd.github.io/al/api/source/crypto-argon2-al#L61) — `for row in 0..8 { Argon2.permute_stripe(mut z, base: row \* 16, s: 2) }`
+- [crypto/argon2.al:62](https://g-cqd.github.io/al/api/source/crypto-argon2-al#L62) — `for col in 0..8 { Argon2.permute_stripe(mut z, base: col \* 2, s: 16) }`
+- [crypto/argon2.al:74](https://g-cqd.github.io/al/api/source/crypto-argon2-al#L74) — `Argon2.permute_block(mut z)`
+- [crypto/argon2.al:93](https://g-cqd.github.io/al/api/source/crypto-argon2-al#L93) — `Argon2.permute_block(mut z)`
+- [crypto/argon2.al:100](https://g-cqd.github.io/al/api/source/crypto-argon2-al#L100) — `Argon2.compress_zero_block(mut scratch, input)`
+- [crypto/argon2.al:101](https://g-cqd.github.io/al/api/source/crypto-argon2-al#L101) — `Argon2.compress_zero_block(mut address, scratch)`
+- [crypto/argon2.al:125](https://g-cqd.github.io/al/api/source/crypto-argon2-al#L125) — `if pass == 0 && slice == 0 { Argon2.next_addresses(mut address, mut input, mut scratch) }`
+- [crypto/argon2.al:133](https://g-cqd.github.io/al/api/source/crypto-argon2-al#L133) — `if (idx & 127) == 0 { Argon2.next_addresses(mut address, mut input, mut scratch) }`
+- [crypto/argon2.al:143](https://g-cqd.github.io/al/api/source/crypto-argon2-al#L143) — `Argon2.init_address_state(`
+- [crypto/argon2.al:153](https://g-cqd.github.io/al/api/source/crypto-argon2-al#L153) — `let pseudo: u64 = Argon2.next_pseudo(mem, lane_base: lane_base, prev: prev, idx: idx, independent: indep, mut address, mut input, mut scratch)`
+- [crypto/argon2.al:155](https://g-cqd.github.io/al/api/source/crypto-argon2-al#L155) — `let ref_col: u32 = Argon2.reference_column(pass: pass, slice: slice, lane_len: lane_len, index: idx, pseudo_low: (pseudo & 0xFFFFFFFF) as u32, same_lane: ref_lane == lane)`
+- [crypto/argon2.al:156](https://g-cqd.github.io/al/api/source/crypto-argon2-al#L156) — `Argon2.compress_block_with_scratch(`
+- [crypto/argon2.al:174](https://g-cqd.github.io/al/api/source/crypto-argon2-al#L174) — `Argon2.write_le32(mut prefixed, at: 0, target_len as u32)`
+- [crypto/argon2.al:203](https://g-cqd.github.io/al/api/source/crypto-argon2-al#L203) — `Argon2.write_le32(mut buf, at: 0, lanes); Argon2.write_le32(mut buf, at: 4, tag_len)`
+- [crypto/argon2.al:204](https://g-cqd.github.io/al/api/source/crypto-argon2-al#L204) — `Argon2.write_le32(mut buf, at: 8, memory_kib); Argon2.write_le32(mut buf, at: 12, passes)`
+- [crypto/argon2.al:205](https://g-cqd.github.io/al/api/source/crypto-argon2-al#L205) — `Argon2.write_le32(mut buf, at: 16, 0x13); Argon2.write_le32(mut buf, at: 20, variant)`
+- [crypto/argon2.al:207](https://g-cqd.github.io/al/api/source/crypto-argon2-al#L207) — `Argon2.write_le32(mut buf, at: p, pwd.len as u32); p += 4; for i in 0..pwd.len { buf\[p + i\] = pwd\[i\] }; p += pwd.len`
+- [crypto/argon2.al:208](https://g-cqd.github.io/al/api/source/crypto-argon2-al#L208) — `Argon2.write_le32(mut buf, at: p, salt.len as u32); p += 4; for i in 0..salt.len { buf\[p + i\] = salt\[i\] }; p += salt.len`
+- [crypto/argon2.al:209](https://g-cqd.github.io/al/api/source/crypto-argon2-al#L209) — `Argon2.write_le32(mut buf, at: p, secret.len as u32); p += 4; for i in 0..secret.len { buf\[p + i\] = secret\[i\] }; p += secret.len`
+- [crypto/argon2.al:210](https://g-cqd.github.io/al/api/source/crypto-argon2-al#L210) — `Argon2.write_le32(mut buf, at: p, ad.len as u32); p += 4; for i in 0..ad.len { buf\[p + i\] = ad\[i\] }`
 
----
+### [Argon2.valid_params](https://g-cqd.github.io/al/api/al-std-crypto-argon2#argon2-valid-params)
 
-### Argon2.valid_params {#argon2-valid_params}
-
-`method` · `1 ensures` · **☑ FormalSAT PROVEN (2)**
+method 1 ensures ☑ FormalSAT PROVEN (2)
 
 ```al
-fun Argon2.valid_params(memory_kib: named(name: "u32", args: []), passes: named(name: "u32", args: []), lanes: named(name: "u32", args: []), tag_len: named(name: "u32", args: [])) -> named(name: "bool", args: [])
+pub fun valid_params(memory_kib: u32, passes: u32, lanes: u32, tag_len: u32) -> bool
 ```
 
-**Definition:** [`crypto/argon2.al:15`](/api/source/crypto-argon2-al#L15) · [GitHub `L15`](https://github.com/g-cqd/al/blob/main/stdlib/crypto/argon2.al#L15)
+Definition: [crypto/argon2.al:16](https://g-cqd.github.io/al/api/source/crypto-argon2-al#L16)· [GitHub L16](https://github.com/g-cqd/al/blob/main/stdlib/crypto/argon2.al#L16)
 
 RFC 9106 parameter validation (proven by FormalSAT).
 
-**Referenced by (1):**
+Referenced by (1)
 
-- [`crypto/argon2.al:268`](/api/source/crypto-argon2-al#L268) — `if !Argon2.valid_params(memory_kib: memory_kib, passes: passes, lanes: lanes, tag_len: tag_out.len as u32) { return -1 }`
+- [crypto/argon2.al:269](https://g-cqd.github.io/al/api/source/crypto-argon2-al#L269) — `if !Argon2.valid_params(memory_kib: memory_kib, passes: passes, lanes: lanes, tag_len: tag_out.len as u32) { return -1 }`
 
----
+### [Argon2.lane_length](https://g-cqd.github.io/al/api/al-std-crypto-argon2#argon2-lane-length)
 
-### Argon2.lane_length {#argon2-lane_length}
-
-`method` · `2 requires · 1 ensures` · **☑ FormalSAT PROVEN (5)**
+method 2 requires · 1 ensures ☑ FormalSAT PROVEN (5)
 
 ```al
-fun Argon2.lane_length(memory_kib: named(name: "u32", args: []), lanes: named(name: "u32", args: [])) -> named(name: "u32", args: [])
+pub fun lane_length(memory_kib: u32, lanes: u32) -> u32
 ```
 
-**Definition:** [`crypto/argon2.al:23`](/api/source/crypto-argon2-al#L23) · [GitHub `L23`](https://github.com/g-cqd/al/blob/main/stdlib/crypto/argon2.al#L23)
+Definition: [crypto/argon2.al:24](https://g-cqd.github.io/al/api/source/crypto-argon2-al#L24)· [GitHub L24](https://github.com/g-cqd/al/blob/main/stdlib/crypto/argon2.al#L24)
 
 Computes RFC 9106 `lane_length = (memory_kib / (4 * lanes)) * 4` (proven multiple of 4).
 
-**Referenced by (1):**
+Referenced by (1)
 
-- [`crypto/argon2.al:270`](/api/source/crypto-argon2-al#L270) — `let lane_len: u32 = Argon2.lane_length(memory_kib: memory_kib, lanes: lanes)`
+- [crypto/argon2.al:271](https://g-cqd.github.io/al/api/source/crypto-argon2-al#L271) — `let lane_len: u32 = Argon2.lane_length(memory_kib: memory_kib, lanes: lanes)`
 
----
+### [Argon2.blamka](https://g-cqd.github.io/al/api/al-std-crypto-argon2#argon2-blamka)
 
-### Argon2.blamka {#argon2-blamka}
-
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun Argon2.blamka(x: named(name: "u64", args: []), y: named(name: "u64", args: [])) -> named(name: "u64", args: [])
+pub fun blamka(_ x: u64, _ y: u64) -> u64
 ```
 
-**Definition:** [`crypto/argon2.al:33`](/api/source/crypto-argon2-al#L33) · [GitHub `L33`](https://github.com/g-cqd/al/blob/main/stdlib/crypto/argon2.al#L33)
+Definition: [crypto/argon2.al:34](https://g-cqd.github.io/al/api/source/crypto-argon2-al#L34)· [GitHub L34](https://github.com/g-cqd/al/blob/main/stdlib/crypto/argon2.al#L34)
 
 RFC 9106 BlaMka multiply-add: `x + y + 2 * lo32(x) * lo32(y) (mod 2^64)`.
 
----
+### [Argon2.reference_column](https://g-cqd.github.io/al/api/al-std-crypto-argon2#argon2-reference-column)
 
-### Argon2.reference_column {#argon2-reference_column}
-
-`method` · **☑ FormalSAT PROVEN (3)**
+method ☑ FormalSAT PROVEN (3)
 
 ```al
-fun Argon2.reference_column(pass: named(name: "u32", args: []), slice: named(name: "u32", args: []), lane_len: named(name: "u32", args: []), index: named(name: "u32", args: []), pseudo_low: named(name: "u32", args: []), same_lane: named(name: "bool", args: [])) -> named(name: "u32", args: [])
+pub fun reference_column(pass: u32, slice: u32, lane_len: u32, index: u32, pseudo_low: u32, same_lane: bool) -> u32
 ```
 
-**Definition:** [`crypto/argon2.al:104`](/api/source/crypto-argon2-al#L104) · [GitHub `L104`](https://github.com/g-cqd/al/blob/main/stdlib/crypto/argon2.al#L104)
+Definition: [crypto/argon2.al:105](https://g-cqd.github.io/al/api/source/crypto-argon2-al#L105)· [GitHub L105](https://github.com/g-cqd/al/blob/main/stdlib/crypto/argon2.al#L105)
 
 RFC 9106 §3.4.1.2 branchless reference column calculation.
 
-**Referenced by (1):**
+Referenced by (1)
 
-- [`crypto/argon2.al:154`](/api/source/crypto-argon2-al#L154) — `let ref_col: u32 = Argon2.reference_column(pass: pass, slice: slice, lane_len: lane_len, index: idx, pseudo_low: (pseudo & 0xFFFFFFFF) as u32, same_lane: ref_lane == lane)`
+- [crypto/argon2.al:155](https://g-cqd.github.io/al/api/source/crypto-argon2-al#L155) — `let ref_col: u32 = Argon2.reference_column(pass: pass, slice: slice, lane_len: lane_len, index: idx, pseudo_low: (pseudo & 0xFFFFFFFF) as u32, same_lane: ref_lane == lane)`
 
----
+### [Argon2.hash](https://g-cqd.github.io/al/api/al-std-crypto-argon2#argon2-hash)
 
-### Argon2.hash {#argon2-hash}
-
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun Argon2.hash(pwd: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u8", args: [])]), salt: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u8", args: [])]), secret: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u8", args: [])]), ad: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u8", args: [])]), memory_kib: named(name: "u32", args: []), passes: named(name: "u32", args: []), lanes: named(name: "u32", args: []), variant: named(name: "u32", args: []), threads: named(name: "u32", args: []), mut tag_out: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u8", args: [])])) -> named(name: "i32", args: [])
+pub fun hash(_ pwd: Span<u8>, _ salt: Span<u8>, _ secret: Span<u8>, _ ad: Span<u8>, memory_kib: u32, passes: u32, lanes: u32, variant: u32, threads: u32, mut tag_out: Span<u8>) -> i32
 ```
 
-**Definition:** [`crypto/argon2.al:264`](/api/source/crypto-argon2-al#L264) · [GitHub `L264`](https://github.com/g-cqd/al/blob/main/stdlib/crypto/argon2.al#L264)
+Definition: [crypto/argon2.al:265](https://g-cqd.github.io/al/api/source/crypto-argon2-al#L265)· [GitHub L265](https://github.com/g-cqd/al/blob/main/stdlib/crypto/argon2.al#L265)
 
 Computes full RFC 9106 Argon2 (`variant`: 0=d, 1=i, 2=id) under hardware `PSTATE.DIT` + `mmap`/`munmap` + volatile wipe.
 
-**Referenced by (5):**
+Referenced by (5)
 
-- [`crypto/argon2.al:292`](/api/source/crypto-argon2-al#L292) — `let rc: i32 = Argon2.hash(pwd, salt, secret, ad, memory_kib: memory_kib, passes: passes, lanes: lanes, variant: variant, threads: threads, mut computed)`
-- [`crypto/argon2.al:305`](/api/source/crypto-argon2-al#L305) — `let rc1: i32 = Argon2.hash(pwd, salt, sec, ad, memory_kib: 32, passes: 3, lanes: 4, variant: 2, threads: 1, mut tag1)`
-- [`crypto/argon2.al:306`](/api/source/crypto-argon2-al#L306) — `let rc4: i32 = Argon2.hash(pwd, salt, sec, ad, memory_kib: 32, passes: 3, lanes: 4, variant: 2, threads: 4, mut tag4)`
-- [`crypto/argon2.al:318`](/api/source/crypto-argon2-al#L318) — `let rcd: i32 = Argon2.hash(pwd, salt, sec, ad, memory_kib: 32, passes: 3, lanes: 4, variant: 0, threads: 2, mut tag_d)`
-- [`crypto/argon2.al:319`](/api/source/crypto-argon2-al#L319) — `let rci: i32 = Argon2.hash(pwd, salt, sec, ad, memory_kib: 32, passes: 3, lanes: 4, variant: 1, threads: 2, mut tag_i)`
+- [crypto/argon2.al:293](https://g-cqd.github.io/al/api/source/crypto-argon2-al#L293) — `let rc: i32 = Argon2.hash(pwd, salt, secret, ad, memory_kib: memory_kib, passes: passes, lanes: lanes, variant: variant, threads: threads, mut computed)`
+- [crypto/argon2.al:306](https://g-cqd.github.io/al/api/source/crypto-argon2-al#L306) — `let rc1: i32 = Argon2.hash(pwd, salt, sec, ad, memory_kib: 32, passes: 3, lanes: 4, variant: 2, threads: 1, mut tag1)`
+- [crypto/argon2.al:307](https://g-cqd.github.io/al/api/source/crypto-argon2-al#L307) — `let rc4: i32 = Argon2.hash(pwd, salt, sec, ad, memory_kib: 32, passes: 3, lanes: 4, variant: 2, threads: 4, mut tag4)`
+- [crypto/argon2.al:319](https://g-cqd.github.io/al/api/source/crypto-argon2-al#L319) — `let rcd: i32 = Argon2.hash(pwd, salt, sec, ad, memory_kib: 32, passes: 3, lanes: 4, variant: 0, threads: 2, mut tag_d)`
+- [crypto/argon2.al:320](https://g-cqd.github.io/al/api/source/crypto-argon2-al#L320) — `let rci: i32 = Argon2.hash(pwd, salt, sec, ad, memory_kib: 32, passes: 3, lanes: 4, variant: 1, threads: 2, mut tag_i)`
 
----
+### [Argon2.verify](https://g-cqd.github.io/al/api/al-std-crypto-argon2#argon2-verify)
 
-### Argon2.verify {#argon2-verify}
-
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun Argon2.verify(expected_tag: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u8", args: [])]), pwd: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u8", args: [])]), salt: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u8", args: [])]), secret: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u8", args: [])]), ad: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u8", args: [])]), memory_kib: named(name: "u32", args: []), passes: named(name: "u32", args: []), lanes: named(name: "u32", args: []), variant: named(name: "u32", args: []), threads: named(name: "u32", args: [])) -> named(name: "bool", args: [])
+pub fun verify(_ expected_tag: Span<u8>, _ pwd: Span<u8>, _ salt: Span<u8>, _ secret: Span<u8>, _ ad: Span<u8>, memory_kib: u32, passes: u32, lanes: u32, variant: u32, threads: u32) -> bool
 ```
 
-**Definition:** [`crypto/argon2.al:287`](/api/source/crypto-argon2-al#L287) · [GitHub `L287`](https://github.com/g-cqd/al/blob/main/stdlib/crypto/argon2.al#L287)
+Definition: [crypto/argon2.al:288](https://g-cqd.github.io/al/api/source/crypto-argon2-al#L288)· [GitHub L288](https://github.com/g-cqd/al/blob/main/stdlib/crypto/argon2.al#L288)
 
-Constant-time password verification: derives tag under `PSTATE.DIT`, compares via [`ConstantTime.equal_bytes`](/api/al-std-crypto-constant_time#constanttime-equal_bytes), wipes computed tag.
+Constant-time password verification: derives tag under `PSTATE.DIT`, compares via [`ConstantTime.equal_bytes`](/api/al-std-crypto-constant_time#constanttime-equal-bytes), wipes computed tag.
 
-**Referenced by (2):**
+Referenced by (2)
 
-- [`crypto/argon2.al:307`](/api/source/crypto-argon2-al#L307) — `let ok_ver: bool = Argon2.verify(tag1, pwd, salt, sec, ad, memory_kib: 32, passes: 3, lanes: 4, variant: 2, threads: 4)`
-- [`crypto/argon2.al:309`](/api/source/crypto-argon2-al#L309) — `let bad_ver: bool = Argon2.verify(tag4, pwd, salt, sec, ad, memory_kib: 32, passes: 3, lanes: 4, variant: 2, threads: 4)`
+- [crypto/argon2.al:308](https://g-cqd.github.io/al/api/source/crypto-argon2-al#L308) — `let ok_ver: bool = Argon2.verify(tag1, pwd, salt, sec, ad, memory_kib: 32, passes: 3, lanes: 4, variant: 2, threads: 4)`
+- [crypto/argon2.al:310](https://g-cqd.github.io/al/api/source/crypto-argon2-al#L310) — `let bad_ver: bool = Argon2.verify(tag4, pwd, salt, sec, ad, memory_kib: 32, passes: 3, lanes: 4, variant: 2, threads: 4)`
 
----
+[Previous Module al.std.concurrency.thread](https://g-cqd.github.io/al/api/al-std-concurrency-thread) [Next Module al.std.crypto.blake2b](https://g-cqd.github.io/al/api/al-std-crypto-blake2b)
 
 [al](https://g-cqd.github.io/al/) [Guides](https://g-cqd.github.io/al/guides) [API](https://g-cqd.github.io/al/api) [Architecture](https://g-cqd.github.io/al/architecture) [GitHub](https://github.com/g-cqd/al)
 
@@ -238,9 +241,9 @@ On this page
 
 1. [Argon2Variant](https://g-cqd.github.io/al/api/al-std-crypto-argon2#argon2variant)
 2. [Argon2](https://g-cqd.github.io/al/api/al-std-crypto-argon2#argon2)
-3. [Argon2.valid_params](https://g-cqd.github.io/al/api/al-std-crypto-argon2#argon2-valid_params)
-4. [Argon2.lane_length](https://g-cqd.github.io/al/api/al-std-crypto-argon2#argon2-lane_length)
+3. [Argon2.valid_params](https://g-cqd.github.io/al/api/al-std-crypto-argon2#argon2-valid-params)
+4. [Argon2.lane_length](https://g-cqd.github.io/al/api/al-std-crypto-argon2#argon2-lane-length)
 5. [Argon2.blamka](https://g-cqd.github.io/al/api/al-std-crypto-argon2#argon2-blamka)
-6. [Argon2.reference_column](https://g-cqd.github.io/al/api/al-std-crypto-argon2#argon2-reference_column)
+6. [Argon2.reference_column](https://g-cqd.github.io/al/api/al-std-crypto-argon2#argon2-reference-column)
 7. [Argon2.hash](https://g-cqd.github.io/al/api/al-std-crypto-argon2#argon2-hash)
 8. [Argon2.verify](https://g-cqd.github.io/al/api/al-std-crypto-argon2#argon2-verify)

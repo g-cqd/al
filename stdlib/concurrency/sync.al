@@ -1,3 +1,5 @@
+/// Hardware mutual exclusion (`Mutex`), counting OS semaphores (`Semaphore`), cyclic barriers (`Barrier`),
+/// linear lock tokens (`Lock`, `ReadLock`, `WriteLock`, `Permit`), and deterministic lock testing (`LockSpy`).
 mod al.std.concurrency.sync
 
 /// Direct POSIX scheduler yield syscall (`libSystem.B.dylib`, zero Swift bridge).
@@ -55,11 +57,16 @@ pub struct Mutex<T>: Lockable {
     }
 }
 
-/// Deterministic lock spy implementing `Lockable` to assert balanced lock/unlock counts in tests.
+/// Deterministic lock spy implementing [[Lockable]] to assert balanced lock/unlock counts in tests.
 pub struct LockSpy: Lockable {
     var acquisitions: u32
     var releases: u32
 
+    /// Verifies strict lock-ordering rank (`held_rank < next_rank`) per [[Lockable]].
+    ///
+    /// @param held_rank Rank of the currently held lock.
+    /// @param next_rank Rank of the lock being acquired next.
+    /// @returns `true` iff `held_rank < next_rank`.
     pub fun can_acquire(held held_rank: u16, next next_rank: u16) -> bool
     spec {
         ensures result == (held_rank < next_rank)
@@ -67,12 +74,22 @@ pub struct LockSpy: Lockable {
         held_rank < next_rank
     }
 
+    /// Creates a fresh zero-count [[LockSpy]] for deterministic unit tests.
+    ///
+    /// @returns Balanced [[LockSpy]] with `0` acquisitions and `0` releases.
     pub fun create() -> LockSpy {
         LockSpy(acquisitions: 0, releases: 0)
     }
 
+    /// Records a lock acquisition on this spy.
     pub fun lock(mut self) { self.acquisitions += 1 }
+
+    /// Records a lock release on this spy.
     pub fun unlock(mut self) { self.releases += 1 }
+
+    /// Returns `true` when every recorded `lock()` has been matched by an `unlock()`.
+    ///
+    /// @returns `true` iff `acquisitions == releases`.
     pub fun is_balanced(self) -> bool { self.acquisitions == self.releases }
 }
 

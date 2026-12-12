@@ -1,6 +1,6 @@
 # al.std.testing.property · API · al
 
-> API documentation for al.std.testing.property (13 symbols) in testing/property.al.
+> Deterministic property-testing randomness (`RandomSource`, `SplitMix64`, and `FixedRandom`) with `FormalSAT`-proven range bounds. (13 symbols in testing/property.al).
 
 [Retour](https://g-cqd.github.io/al/fr/api)
 
@@ -56,249 +56,343 @@ Sur cette page
 
 1. [RandomSource](https://g-cqd.github.io/al/fr/api/al-std-testing-property#randomsource)
 2. [SplitMix64](https://g-cqd.github.io/al/fr/api/al-std-testing-property#splitmix64)
-3. [SplitMix64.is_deterministic](https://g-cqd.github.io/al/fr/api/al-std-testing-property#splitmix64-is_deterministic)
+3. [SplitMix64.is_deterministic](https://g-cqd.github.io/al/fr/api/al-std-testing-property#splitmix64-is-deterministic)
 4. [SplitMix64.step](https://g-cqd.github.io/al/fr/api/al-std-testing-property#splitmix64-step)
 5. [SplitMix64.mix](https://g-cqd.github.io/al/fr/api/al-std-testing-property#splitmix64-mix)
-6. [SplitMix64.sample_masked](https://g-cqd.github.io/al/fr/api/al-std-testing-property#splitmix64-sample_masked)
+6. [SplitMix64.sample_masked](https://g-cqd.github.io/al/fr/api/al-std-testing-property#splitmix64-sample-masked)
 7. [SplitMix64.create](https://g-cqd.github.io/al/fr/api/al-std-testing-property#splitmix64-create)
 8. [SplitMix64.next](https://g-cqd.github.io/al/fr/api/al-std-testing-property#splitmix64-next)
 9. [FixedRandom](https://g-cqd.github.io/al/fr/api/al-std-testing-property#fixedrandom)
-10. [FixedRandom.is_deterministic](https://g-cqd.github.io/al/fr/api/al-std-testing-property#fixedrandom-is_deterministic)
+10. [FixedRandom.is_deterministic](https://g-cqd.github.io/al/fr/api/al-std-testing-property#fixedrandom-is-deterministic)
 11. [FixedRandom.create](https://g-cqd.github.io/al/fr/api/al-std-testing-property#fixedrandom-create)
 12. [FixedRandom.draw](https://g-cqd.github.io/al/fr/api/al-std-testing-property#fixedrandom-draw)
-13. [FixedRandom.sample_masked](https://g-cqd.github.io/al/fr/api/al-std-testing-property#fixedrandom-sample_masked)
+13. [FixedRandom.sample_masked](https://g-cqd.github.io/al/fr/api/al-std-testing-property#fixedrandom-sample-masked)
 
 1. [Accueil](https://g-cqd.github.io/al/fr/)
 2. [API](https://g-cqd.github.io/al/fr/api)
 3. al.std.testing.property
 
-TESTING · safe · 13 SYMBOLS
+TESTING · safe · 13 SYMBOLS · ☑ 10 VERIFIED
 
 ## al.std.testing.property
 
-Source: [`testing/property.al`](https://g-cqd.github.io/al/fr/api/source/testing-property-al) · [View testing/property.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/testing/property.al)
+Deterministic property-testing randomness (\`RandomSource\`, \`SplitMix64\`, and \`FixedRandom\`) with \`FormalSAT\`-proven range bounds.
 
-## RandomSource {#randomsource}
+Source: [`testing/property.al`](https://g-cqd.github.io/al/fr/api/source/testing-property-al)· [View testing/property.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/testing/property.al)
 
-`protocol`
+Symbols in al.std.testing.property
+
+[RandomSource (protocol)](https://g-cqd.github.io/al/fr/api/al-std-testing-property#randomsource) [SplitMix64 (struct)](https://g-cqd.github.io/al/fr/api/al-std-testing-property#splitmix64) [FixedRandom (struct)](https://g-cqd.github.io/al/fr/api/al-std-testing-property#fixedrandom)
+
+## [RandomSource](https://g-cqd.github.io/al/fr/api/al-std-testing-property#randomsource)
+
+protocol
 
 ```al
-protocol RandomSource
+pub protocol RandomSource
 ```
 
-**Definition:** [`testing/property.al:5`](/fr/api/source/testing-property-al#L5) · [GitHub `L5`](https://github.com/g-cqd/al/blob/main/stdlib/testing/property.al#L5)
+Definition: [testing/property.al:6](https://g-cqd.github.io/al/fr/api/source/testing-property-al#L6)· [GitHub L6](https://github.com/g-cqd/al/blob/main/stdlib/testing/property.al#L6)
 
 Protocol seam for randomness ([`SplitMix64`](#splitmix64) for seeded property testing, [`FixedRandom`](#fixedrandom) for deterministic boundary-case test doubles).
 
-**Referenced by (2):**
+Protocol Requirements
 
-- [`testing/property.al:15`](/fr/api/source/testing-property-al#L15) — `pub struct SplitMix64: RandomSource {`
-- [`testing/property.al:53`](/fr/api/source/testing-property-al#L53) — `pub struct FixedRandom: RandomSource {`
+`pub fun is_deterministic() -> bool`
 
----
+`pub fun sample_masked(_ raw: u32, lo: u32, mask: u32) -> u32`
 
-## SplitMix64 {#splitmix64}
+Referenced by (2)
 
-`struct`
+- [testing/property.al:16](https://g-cqd.github.io/al/fr/api/source/testing-property-al#L16) — `pub struct SplitMix64: RandomSource {`
+- [testing/property.al:72](https://g-cqd.github.io/al/fr/api/source/testing-property-al#L72) — `pub struct FixedRandom: RandomSource {`
+
+## [SplitMix64](https://g-cqd.github.io/al/fr/api/al-std-testing-property#splitmix64)
+
+struct
 
 ```al
-public struct SplitMix64: named(name: "RandomSource", args: [])
+pub struct SplitMix64: RandomSource
 ```
 
-**Definition:** [`testing/property.al:15`](/fr/api/source/testing-property-al#L15) · [GitHub `L15`](https://github.com/g-cqd/al/blob/main/stdlib/testing/property.al#L15)
+Definition: [testing/property.al:16](https://g-cqd.github.io/al/fr/api/source/testing-property-al#L16)· [GitHub L16](https://github.com/g-cqd/al/blob/main/stdlib/testing/property.al#L16)
 
 Deterministic SplitMix64 generator & unbiased range projection for property tests.
 
-**Referenced by (7):**
+Fields
 
-- [`testing/property.al:42`](/fr/api/source/testing-property-al#L42) — `pub fun create(seed: u64) -> SplitMix64 {`
-- [`testing/property.al:43`](/fr/api/source/testing-property-al#L43) — `SplitMix64(state: seed)`
-- [`testing/property.al:47`](/fr/api/source/testing-property-al#L47) — `self.state = SplitMix64.step(self.state)`
-- [`testing/property.al:48`](/fr/api/source/testing-property-al#L48) — `SplitMix64.mix(self.state)`
-- [`testing/property.al:79`](/fr/api/source/testing-property-al#L79) — `var rng1: SplitMix64 = SplitMix64.create(seed: seed as u64)`
-- [`testing/property.al:80`](/fr/api/source/testing-property-al#L80) — `var rng2: SplitMix64 = SplitMix64.create(seed: seed as u64)`
-- [`testing/property.al:83`](/fr/api/source/testing-property-al#L83) — `let bounded: u32 = SplitMix64.sample_masked(r1 as u32, lo: 10, mask: 15)`
+`var state: u64`
 
----
+Referenced by (7)
 
-### SplitMix64.is_deterministic {#splitmix64-is_deterministic}
+- [testing/property.al:58](https://g-cqd.github.io/al/fr/api/source/testing-property-al#L58) — `pub fun create(seed: u64) -> SplitMix64 {`
+- [testing/property.al:59](https://g-cqd.github.io/al/fr/api/source/testing-property-al#L59) — `SplitMix64(state: seed)`
+- [testing/property.al:66](https://g-cqd.github.io/al/fr/api/source/testing-property-al#L66) — `self.state = SplitMix64.step(self.state)`
+- [testing/property.al:67](https://g-cqd.github.io/al/fr/api/source/testing-property-al#L67) — `SplitMix64.mix(self.state)`
+- [testing/property.al:112](https://g-cqd.github.io/al/fr/api/source/testing-property-al#L112) — `var rng1: SplitMix64 = SplitMix64.create(seed: seed as u64)`
+- [testing/property.al:113](https://g-cqd.github.io/al/fr/api/source/testing-property-al#L113) — `var rng2: SplitMix64 = SplitMix64.create(seed: seed as u64)`
+- [testing/property.al:116](https://g-cqd.github.io/al/fr/api/source/testing-property-al#L116) — `let bounded: u32 = SplitMix64.sample_masked(r1 as u32, lo: 10, mask: 15)`
 
-`method` · **☑ FormalSAT VERIFIED**
+### [SplitMix64.is_deterministic](https://g-cqd.github.io/al/fr/api/al-std-testing-property#splitmix64-is-deterministic)
 
-```al
-fun SplitMix64.is_deterministic() -> named(name: "bool", args: [])
-```
-
-**Definition:** [`testing/property.al:6`](/fr/api/source/testing-property-al#L6) · [GitHub `L6`](https://github.com/g-cqd/al/blob/main/stdlib/testing/property.al#L6)
-
----
-
-### SplitMix64.step {#splitmix64-step}
-
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun SplitMix64.step(state: named(name: "u64", args: [])) -> named(name: "u64", args: [])
+pub fun is_deterministic() -> bool
 ```
 
-**Definition:** [`testing/property.al:21`](/fr/api/source/testing-property-al#L21) · [GitHub `L21`](https://github.com/g-cqd/al/blob/main/stdlib/testing/property.al#L21)
+Definition: [testing/property.al:20](https://g-cqd.github.io/al/fr/api/source/testing-property-al#L20)· [GitHub L20](https://github.com/g-cqd/al/blob/main/stdlib/testing/property.al#L20)
+
+Always returns `true` because [`SplitMix64`](#splitmix64) is strictly seed-reproducible.
+
+### [SplitMix64.step](https://g-cqd.github.io/al/fr/api/al-std-testing-property#splitmix64-step)
+
+method ☑ FormalSAT VERIFIED
+
+```al
+pub fun step(_ state: u64) -> u64
+```
+
+Definition: [testing/property.al:26](https://g-cqd.github.io/al/fr/api/source/testing-property-al#L26)· [GitHub L26](https://github.com/g-cqd/al/blob/main/stdlib/testing/property.al#L26)
 
 Advances a SplitMix64 state by one golden-ratio Weyl increment (`0x9E3779B97F4A7C15`).
 
-**Referenced by (1):**
+**Returns:** Next internal generator state.
 
-- [`testing/property.al:47`](/fr/api/source/testing-property-al#L47) — `self.state = SplitMix64.step(self.state)`
+| Parameter | Description |
+| --- | --- |
+| `state` |
 
----
+Current 64-bit generator state.
 
-### SplitMix64.mix {#splitmix64-mix}
+ |
 
-`method` · **☑ FormalSAT PROVEN (3)**
+Referenced by (1)
+
+- [testing/property.al:66](https://g-cqd.github.io/al/fr/api/source/testing-property-al#L66) — `self.state = SplitMix64.step(self.state)`
+
+### [SplitMix64.mix](https://g-cqd.github.io/al/fr/api/al-std-testing-property#splitmix64-mix)
+
+method ☑ FormalSAT PROVEN (3)
 
 ```al
-fun SplitMix64.mix(state: named(name: "u64", args: [])) -> named(name: "u64", args: [])
+pub fun mix(_ state: u64) -> u64
 ```
 
-**Definition:** [`testing/property.al:26`](/fr/api/source/testing-property-al#L26) · [GitHub `L26`](https://github.com/g-cqd/al/blob/main/stdlib/testing/property.al#L26)
+Definition: [testing/property.al:34](https://g-cqd.github.io/al/fr/api/source/testing-property-al#L34)· [GitHub L34](https://github.com/g-cqd/al/blob/main/stdlib/testing/property.al#L34)
 
 Finalizes a SplitMix64 state into a uniformly distributed `u64` sample.
 
-**Referenced by (1):**
+**Returns:** Finalized 64-bit pseudorandom output.
 
-- [`testing/property.al:48`](/fr/api/source/testing-property-al#L48) — `SplitMix64.mix(self.state)`
+| Parameter | Description |
+| --- | --- |
+| `state` |
 
----
+Generator state word to avalanche.
 
-### SplitMix64.sample_masked {#splitmix64-sample_masked}
+ |
 
-`method` · `1 requires · 1 ensures` · **☑ FormalSAT PROVEN (4)**
+Referenced by (1)
 
-```al
-fun SplitMix64.sample_masked(raw: named(name: "u32", args: []), lo: named(name: "u32", args: []), mask: named(name: "u32", args: [])) -> named(name: "u32", args: [])
-```
+- [testing/property.al:67](https://g-cqd.github.io/al/fr/api/source/testing-property-al#L67) — `SplitMix64.mix(self.state)`
 
-**Definition:** [`testing/property.al:7`](/fr/api/source/testing-property-al#L7) · [GitHub `L7`](https://github.com/g-cqd/al/blob/main/stdlib/testing/property.al#L7)
+### [SplitMix64.sample_masked](https://g-cqd.github.io/al/fr/api/al-std-testing-property#splitmix64-sample-masked)
 
-**Referenced by (1):**
-
-- [`testing/property.al:83`](/fr/api/source/testing-property-al#L83) — `let bounded: u32 = SplitMix64.sample_masked(r1 as u32, lo: 10, mask: 15)`
-
----
-
-### SplitMix64.create {#splitmix64-create}
-
-`method` · **☑ FormalSAT VERIFIED**
+method 1 requires · 1 ensures ☑ FormalSAT PROVEN (4)
 
 ```al
-fun SplitMix64.create(seed: named(name: "u64", args: [])) -> named(name: "SplitMix64", args: [])
+pub fun sample_masked(_ raw: u32, lo: u32, mask: u32) -> u32
 ```
 
-**Definition:** [`testing/property.al:42`](/fr/api/source/testing-property-al#L42) · [GitHub `L42`](https://github.com/g-cqd/al/blob/main/stdlib/testing/property.al#L42)
+Definition: [testing/property.al:46](https://g-cqd.github.io/al/fr/api/source/testing-property-al#L46)· [GitHub L46](https://github.com/g-cqd/al/blob/main/stdlib/testing/property.al#L46)
 
-Stateful instance helper: creates a seeded PRNG and yields the next `u64`.
+Projects an arbitrary `u32` sample into `[lo, lo + mask]` via branchless bit masking.
 
-**Referenced by (2):**
+**Returns:** Value guaranteed in `[lo, lo + mask]`.
 
-- [`testing/property.al:79`](/fr/api/source/testing-property-al#L79) — `var rng1: SplitMix64 = SplitMix64.create(seed: seed as u64)`
-- [`testing/property.al:80`](/fr/api/source/testing-property-al#L80) — `var rng2: SplitMix64 = SplitMix64.create(seed: seed as u64)`
+| Parameter | Description |
+| --- | --- |
+| `raw` |
 
----
+Unbounded 32-bit random sample.
 
-### SplitMix64.next {#splitmix64-next}
+ |
+| `lo` |
 
-`method` · **☑ FormalSAT VERIFIED**
+Inclusive lower bound (`lo <= u32.max - mask`).
+
+ |
+| `mask` |
+
+Bitmask applied to `raw`.
+
+ |
+
+Referenced by (1)
+
+- [testing/property.al:116](https://g-cqd.github.io/al/fr/api/source/testing-property-al#L116) — `let bounded: u32 = SplitMix64.sample_masked(r1 as u32, lo: 10, mask: 15)`
+
+### [SplitMix64.create](https://g-cqd.github.io/al/fr/api/al-std-testing-property#splitmix64-create)
+
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun SplitMix64.next(mut self) -> named(name: "u64", args: [])
+pub fun create(seed: u64) -> SplitMix64
 ```
 
-**Definition:** [`testing/property.al:46`](/fr/api/source/testing-property-al#L46) · [GitHub `L46`](https://github.com/g-cqd/al/blob/main/stdlib/testing/property.al#L46)
+Definition: [testing/property.al:58](https://g-cqd.github.io/al/fr/api/source/testing-property-al#L58)· [GitHub L58](https://github.com/g-cqd/al/blob/main/stdlib/testing/property.al#L58)
 
----
+Creates a stateful seeded [`SplitMix64`](#splitmix64) PRNG instance.
 
-## FixedRandom {#fixedrandom}
+**Returns:** Seeded [`SplitMix64`](#splitmix64) generator.
 
-`struct`
+| Parameter | Description |
+| --- | --- |
+| `seed` |
+
+Initial 64-bit seed value.
+
+ |
+
+Referenced by (2)
+
+- [testing/property.al:112](https://g-cqd.github.io/al/fr/api/source/testing-property-al#L112) — `var rng1: SplitMix64 = SplitMix64.create(seed: seed as u64)`
+- [testing/property.al:113](https://g-cqd.github.io/al/fr/api/source/testing-property-al#L113) — `var rng2: SplitMix64 = SplitMix64.create(seed: seed as u64)`
+
+### [SplitMix64.next](https://g-cqd.github.io/al/fr/api/al-std-testing-property#splitmix64-next)
+
+method ☑ FormalSAT VERIFIED
 
 ```al
-public struct FixedRandom: named(name: "RandomSource", args: [])
+pub fun next(mut self) -> u64
 ```
 
-**Definition:** [`testing/property.al:53`](/fr/api/source/testing-property-al#L53) · [GitHub `L53`](https://github.com/g-cqd/al/blob/main/stdlib/testing/property.al#L53)
+Definition: [testing/property.al:65](https://g-cqd.github.io/al/fr/api/source/testing-property-al#L65)· [GitHub L65](https://github.com/g-cqd/al/blob/main/stdlib/testing/property.al#L65)
+
+Advances the generator state in place and returns the next 64-bit sample.
+
+**Returns:** Next pseudorandom `u64` value.
+
+## [FixedRandom](https://g-cqd.github.io/al/fr/api/al-std-testing-property#fixedrandom)
+
+struct
+
+```al
+pub struct FixedRandom: RandomSource
+```
+
+Definition: [testing/property.al:72](https://g-cqd.github.io/al/fr/api/source/testing-property-al#L72)· [GitHub L72](https://github.com/g-cqd/al/blob/main/stdlib/testing/property.al#L72)
 
 Deterministic constant-value test double implementing [`RandomSource`](#randomsource) for exact boundary tests.
 
-**Referenced by (5):**
+Fields
 
-- [`testing/property.al:59`](/fr/api/source/testing-property-al#L59) — `pub fun create(_ value: u64) -> FixedRandom {`
-- [`testing/property.al:60`](/fr/api/source/testing-property-al#L60) — `FixedRandom(fixed_value: value, draws: 0)`
-- [`testing/property.al:88`](/fr/api/source/testing-property-al#L88) — `var fixed: FixedRandom = FixedRandom.create(0xFFFF)`
-- [`testing/property.al:91`](/fr/api/source/testing-property-al#L91) — `FixedRandom.is_deterministic()`
-- [`testing/property.al:95`](/fr/api/source/testing-property-al#L95) — `&& FixedRandom.sample_masked(v1 as u32, lo: 10, mask: 7) == 17`
+`let fixed_value: u64`
 
----
+`var draws: u32`
 
-### FixedRandom.is_deterministic {#fixedrandom-is_deterministic}
+Referenced by (5)
 
-`method` · **☑ FormalSAT VERIFIED**
+- [testing/property.al:83](https://g-cqd.github.io/al/fr/api/source/testing-property-al#L83) — `pub fun create(_ value: u64) -> FixedRandom {`
+- [testing/property.al:84](https://g-cqd.github.io/al/fr/api/source/testing-property-al#L84) — `FixedRandom(fixed_value: value, draws: 0)`
+- [testing/property.al:121](https://g-cqd.github.io/al/fr/api/source/testing-property-al#L121) — `var fixed: FixedRandom = FixedRandom.create(0xFFFF)`
+- [testing/property.al:124](https://g-cqd.github.io/al/fr/api/source/testing-property-al#L124) — `FixedRandom.is_deterministic()`
+- [testing/property.al:128](https://g-cqd.github.io/al/fr/api/source/testing-property-al#L128) — `&& FixedRandom.sample_masked(v1 as u32, lo: 10, mask: 7) == 17`
 
-```al
-fun FixedRandom.is_deterministic() -> named(name: "bool", args: [])
-```
+### [FixedRandom.is_deterministic](https://g-cqd.github.io/al/fr/api/al-std-testing-property#fixedrandom-is-deterministic)
 
-**Definition:** [`testing/property.al:6`](/fr/api/source/testing-property-al#L6) · [GitHub `L6`](https://github.com/g-cqd/al/blob/main/stdlib/testing/property.al#L6)
-
-**Referenced by (1):**
-
-- [`testing/property.al:91`](/fr/api/source/testing-property-al#L91) — `FixedRandom.is_deterministic()`
-
----
-
-### FixedRandom.create {#fixedrandom-create}
-
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun FixedRandom.create(value: named(name: "u64", args: [])) -> named(name: "FixedRandom", args: [])
+pub fun is_deterministic() -> bool
 ```
 
-**Definition:** [`testing/property.al:42`](/fr/api/source/testing-property-al#L42) · [GitHub `L42`](https://github.com/g-cqd/al/blob/main/stdlib/testing/property.al#L42)
+Definition: [testing/property.al:77](https://g-cqd.github.io/al/fr/api/source/testing-property-al#L77)· [GitHub L77](https://github.com/g-cqd/al/blob/main/stdlib/testing/property.al#L77)
 
-Stateful instance helper: creates a seeded PRNG and yields the next `u64`.
+Always returns `true` because [`FixedRandom`](#fixedrandom) yields a constant fixed sequence.
 
-**Referenced by (1):**
+Referenced by (1)
 
-- [`testing/property.al:88`](/fr/api/source/testing-property-al#L88) — `var fixed: FixedRandom = FixedRandom.create(0xFFFF)`
+- [testing/property.al:124](https://g-cqd.github.io/al/fr/api/source/testing-property-al#L124) — `FixedRandom.is_deterministic()`
 
----
+### [FixedRandom.create](https://g-cqd.github.io/al/fr/api/al-std-testing-property#fixedrandom-create)
 
-### FixedRandom.draw {#fixedrandom-draw}
-
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun FixedRandom.draw(mut self) -> named(name: "u64", args: [])
+pub fun create(_ value: u64) -> FixedRandom
 ```
 
-**Definition:** [`testing/property.al:63`](/fr/api/source/testing-property-al#L63) · [GitHub `L63`](https://github.com/g-cqd/al/blob/main/stdlib/testing/property.al#L63)
+Definition: [testing/property.al:83](https://g-cqd.github.io/al/fr/api/source/testing-property-al#L83)· [GitHub L83](https://github.com/g-cqd/al/blob/main/stdlib/testing/property.al#L83)
 
----
+Creates a [`FixedRandom`](#fixedrandom) double that returns `value` on every `draw()`.
 
-### FixedRandom.sample_masked {#fixedrandom-sample_masked}
+**Returns:** Initialized [`FixedRandom`](#fixedrandom) with `draws == 0`.
 
-`method` · `1 requires · 1 ensures` · **☑ FormalSAT PROVEN (4)**
+| Parameter | Description |
+| --- | --- |
+| `value` |
+
+Constant `u64` value returned by each draw.
+
+ |
+
+Referenced by (1)
+
+- [testing/property.al:121](https://g-cqd.github.io/al/fr/api/source/testing-property-al#L121) — `var fixed: FixedRandom = FixedRandom.create(0xFFFF)`
+
+### [FixedRandom.draw](https://g-cqd.github.io/al/fr/api/al-std-testing-property#fixedrandom-draw)
+
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun FixedRandom.sample_masked(raw: named(name: "u32", args: []), lo: named(name: "u32", args: []), mask: named(name: "u32", args: [])) -> named(name: "u32", args: [])
+pub fun draw(mut self) -> u64
 ```
 
-**Definition:** [`testing/property.al:7`](/fr/api/source/testing-property-al#L7) · [GitHub `L7`](https://github.com/g-cqd/al/blob/main/stdlib/testing/property.al#L7)
+Definition: [testing/property.al:90](https://g-cqd.github.io/al/fr/api/source/testing-property-al#L90)· [GitHub L90](https://github.com/g-cqd/al/blob/main/stdlib/testing/property.al#L90)
 
-**Referenced by (1):**
+Increments the draw counter and returns `fixed_value`.
 
-- [`testing/property.al:95`](/fr/api/source/testing-property-al#L95) — `&& FixedRandom.sample_masked(v1 as u32, lo: 10, mask: 7) == 17`
+**Returns:** Configured `fixed_value`.
 
----
+### [FixedRandom.sample_masked](https://g-cqd.github.io/al/fr/api/al-std-testing-property#fixedrandom-sample-masked)
+
+method 1 requires · 1 ensures ☑ FormalSAT PROVEN (4)
+
+```al
+pub fun sample_masked(_ raw: u32, lo: u32, mask: u32) -> u32
+```
+
+Definition: [testing/property.al:101](https://g-cqd.github.io/al/fr/api/source/testing-property-al#L101)· [GitHub L101](https://github.com/g-cqd/al/blob/main/stdlib/testing/property.al#L101)
+
+Projects `raw` into `[lo, lo + mask]` satisfying the [`RandomSource`](#randomsource) law.
+
+**Returns:** Masked value in `[lo, lo + mask]`.
+
+| Parameter | Description |
+| --- | --- |
+| `raw` |
+
+Input 32-bit sample.
+
+ |
+| `lo` |
+
+Inclusive lower bound.
+
+ |
+| `mask` |
+
+Bitmask applied to `raw`.
+
+ |
+
+Referenced by (1)
+
+- [testing/property.al:128](https://g-cqd.github.io/al/fr/api/source/testing-property-al#L128) — `&& FixedRandom.sample_masked(v1 as u32, lo: 10, mask: 7) == 17`
+
+[Previous Module al.std.testing.probe](https://g-cqd.github.io/al/fr/api/al-std-testing-probe) [Next Module al.std.testing.registry](https://g-cqd.github.io/al/fr/api/al-std-testing-registry)
 
 [al](https://g-cqd.github.io/al/fr/) [Guides](https://g-cqd.github.io/al/fr/guides) [API](https://g-cqd.github.io/al/fr/api) [Architecture](https://g-cqd.github.io/al/fr/architecture) [GitHub](https://github.com/g-cqd/al)
 
@@ -308,14 +402,14 @@ Sur cette page
 
 1. [RandomSource](https://g-cqd.github.io/al/fr/api/al-std-testing-property#randomsource)
 2. [SplitMix64](https://g-cqd.github.io/al/fr/api/al-std-testing-property#splitmix64)
-3. [SplitMix64.is_deterministic](https://g-cqd.github.io/al/fr/api/al-std-testing-property#splitmix64-is_deterministic)
+3. [SplitMix64.is_deterministic](https://g-cqd.github.io/al/fr/api/al-std-testing-property#splitmix64-is-deterministic)
 4. [SplitMix64.step](https://g-cqd.github.io/al/fr/api/al-std-testing-property#splitmix64-step)
 5. [SplitMix64.mix](https://g-cqd.github.io/al/fr/api/al-std-testing-property#splitmix64-mix)
-6. [SplitMix64.sample_masked](https://g-cqd.github.io/al/fr/api/al-std-testing-property#splitmix64-sample_masked)
+6. [SplitMix64.sample_masked](https://g-cqd.github.io/al/fr/api/al-std-testing-property#splitmix64-sample-masked)
 7. [SplitMix64.create](https://g-cqd.github.io/al/fr/api/al-std-testing-property#splitmix64-create)
 8. [SplitMix64.next](https://g-cqd.github.io/al/fr/api/al-std-testing-property#splitmix64-next)
 9. [FixedRandom](https://g-cqd.github.io/al/fr/api/al-std-testing-property#fixedrandom)
-10. [FixedRandom.is_deterministic](https://g-cqd.github.io/al/fr/api/al-std-testing-property#fixedrandom-is_deterministic)
+10. [FixedRandom.is_deterministic](https://g-cqd.github.io/al/fr/api/al-std-testing-property#fixedrandom-is-deterministic)
 11. [FixedRandom.create](https://g-cqd.github.io/al/fr/api/al-std-testing-property#fixedrandom-create)
 12. [FixedRandom.draw](https://g-cqd.github.io/al/fr/api/al-std-testing-property#fixedrandom-draw)
-13. [FixedRandom.sample_masked](https://g-cqd.github.io/al/fr/api/al-std-testing-property#fixedrandom-sample_masked)
+13. [FixedRandom.sample_masked](https://g-cqd.github.io/al/fr/api/al-std-testing-property#fixedrandom-sample-masked)

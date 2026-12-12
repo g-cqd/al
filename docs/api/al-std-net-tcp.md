@@ -1,6 +1,6 @@
 # al.std.net.tcp · API · al
 
-> API documentation for al.std.net.tcp (47 symbols) in net/tcp.al.
+> Pure-`al` POSIX BSD TCP sockets (`TcpListener`, `TcpStream`) with Darwin `kqueue(2)` readiness, typed `throws(NetError)`, and `FakeTransport`. (36 symbols in net/tcp.al).
 
 [Back](https://g-cqd.github.io/al/api)
 
@@ -54,800 +54,761 @@ Reference
 
 On this page
 
-1. [socket](https://g-cqd.github.io/al/api/al-std-net-tcp#socket)
-2. [setsockopt](https://g-cqd.github.io/al/api/al-std-net-tcp#setsockopt)
-3. [bind](https://g-cqd.github.io/al/api/al-std-net-tcp#bind)
-4. [listen](https://g-cqd.github.io/al/api/al-std-net-tcp#listen)
-5. [getsockname](https://g-cqd.github.io/al/api/al-std-net-tcp#getsockname)
-6. [accept](https://g-cqd.github.io/al/api/al-std-net-tcp#accept)
-7. [connect](https://g-cqd.github.io/al/api/al-std-net-tcp#connect)
-8. [send](https://g-cqd.github.io/al/api/al-std-net-tcp#send)
-9. [recv](https://g-cqd.github.io/al/api/al-std-net-tcp#recv)
-10. [kqueue](https://g-cqd.github.io/al/api/al-std-net-tcp#kqueue)
-11. [kevent](https://g-cqd.github.io/al/api/al-std-net-tcp#kevent)
-12. [close](https://g-cqd.github.io/al/api/al-std-net-tcp#close)
-13. [getpid](https://g-cqd.github.io/al/api/al-std-net-tcp#getpid)
-14. [SocketTransport](https://g-cqd.github.io/al/api/al-std-net-tcp#sockettransport)
-15. [TcpSocket](https://g-cqd.github.io/al/api/al-std-net-tcp#tcpsocket)
-16. [TcpSocket.raw_fd](https://g-cqd.github.io/al/api/al-std-net-tcp#tcpsocket-raw_fd)
-17. [TcpListener](https://g-cqd.github.io/al/api/al-std-net-tcp#tcplistener)
-18. [TcpListener.raw_fd](https://g-cqd.github.io/al/api/al-std-net-tcp#tcplistener-raw_fd)
-19. [TcpListener.port](https://g-cqd.github.io/al/api/al-std-net-tcp#tcplistener-port)
-20. [Tcp](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp)
-21. [Tcp.is_fake](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-is_fake)
-22. [Tcp.af_inet](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-af_inet)
-23. [Tcp.af_inet6](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-af_inet6)
-24. [Tcp.sock_stream](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-sock_stream)
-25. [Tcp.sock_dgram](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-sock_dgram)
-26. [Tcp.sol_socket](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-sol_socket)
-27. [Tcp.so_reuseaddr](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-so_reuseaddr)
-28. [Tcp.ipproto_tcp](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-ipproto_tcp)
-29. [Tcp.tcp_nodelay](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-tcp_nodelay)
-30. [Tcp.evfilt_read](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-evfilt_read)
-31. [Tcp.evfilt_write](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-evfilt_write)
-32. [Tcp.ev_add](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-ev_add)
-33. [Tcp.ev_enable](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-ev_enable)
-34. [Tcp.ev_oneshot](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-ev_oneshot)
-35. [Tcp.open_socket](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-open_socket)
-36. [Tcp.open_kqueue](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-open_kqueue)
-37. [Tcp.close_fd](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-close_fd)
-38. [Tcp.encode_loopback_sockaddr](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-encode_loopback_sockaddr)
-39. [Tcp.decode_sockaddr_port](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-decode_sockaddr_port)
-40. [Tcp.wait_readable](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-wait_readable)
-41. [Tcp.clamp_backlog](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-clamp_backlog)
-42. [FakeTransport](https://g-cqd.github.io/al/api/al-std-net-tcp#faketransport)
-43. [FakeTransport.is_fake](https://g-cqd.github.io/al/api/al-std-net-tcp#faketransport-is_fake)
-44. [FakeTransport.clamp_backlog](https://g-cqd.github.io/al/api/al-std-net-tcp#faketransport-clamp_backlog)
-45. [FakeTransport.create](https://g-cqd.github.io/al/api/al-std-net-tcp#faketransport-create)
-46. [FakeTransport.record_connect](https://g-cqd.github.io/al/api/al-std-net-tcp#faketransport-record_connect)
-47. [FakeTransport.record_send](https://g-cqd.github.io/al/api/al-std-net-tcp#faketransport-record_send)
+1. [NetError](https://g-cqd.github.io/al/api/al-std-net-tcp#neterror)
+2. [SocketTransport](https://g-cqd.github.io/al/api/al-std-net-tcp#sockettransport)
+3. [TcpStream](https://g-cqd.github.io/al/api/al-std-net-tcp#tcpstream)
+4. [TcpStream.raw_fd](https://g-cqd.github.io/al/api/al-std-net-tcp#tcpstream-raw-fd)
+5. [TcpStream.port](https://g-cqd.github.io/al/api/al-std-net-tcp#tcpstream-port)
+6. [TcpStream.connect_loopback](https://g-cqd.github.io/al/api/al-std-net-tcp#tcpstream-connect-loopback)
+7. [TcpStream.wait_readable](https://g-cqd.github.io/al/api/al-std-net-tcp#tcpstream-wait-readable)
+8. [TcpStream.send_str](https://g-cqd.github.io/al/api/al-std-net-tcp#tcpstream-send-str)
+9. [TcpStream.recv_into](https://g-cqd.github.io/al/api/al-std-net-tcp#tcpstream-recv-into)
+10. [TcpStream.release](https://g-cqd.github.io/al/api/al-std-net-tcp#tcpstream-release)
+11. [TcpListener](https://g-cqd.github.io/al/api/al-std-net-tcp#tcplistener)
+12. [TcpListener.raw_fd](https://g-cqd.github.io/al/api/al-std-net-tcp#tcplistener-raw-fd)
+13. [TcpListener.port](https://g-cqd.github.io/al/api/al-std-net-tcp#tcplistener-port)
+14. [TcpListener.bind_loopback](https://g-cqd.github.io/al/api/al-std-net-tcp#tcplistener-bind-loopback)
+15. [TcpListener.accept_stream](https://g-cqd.github.io/al/api/al-std-net-tcp#tcplistener-accept-stream)
+16. [TcpListener.release](https://g-cqd.github.io/al/api/al-std-net-tcp#tcplistener-release)
+17. [Tcp](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp)
+18. [Tcp.is_fake](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-is-fake)
+19. [Tcp.af_inet](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-af-inet)
+20. [Tcp.af_inet6](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-af-inet6)
+21. [Tcp.sock_stream](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-sock-stream)
+22. [Tcp.sock_dgram](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-sock-dgram)
+23. [Tcp.sol_socket](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-sol-socket)
+24. [Tcp.so_reuseaddr](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-so-reuseaddr)
+25. [Tcp.ipproto_tcp](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-ipproto-tcp)
+26. [Tcp.tcp_nodelay](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-tcp-nodelay)
+27. [Tcp.encode_loopback_sockaddr](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-encode-loopback-sockaddr)
+28. [Tcp.decode_sockaddr_port](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-decode-sockaddr-port)
+29. [Tcp.wait_readable_fd](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-wait-readable-fd)
+30. [Tcp.clamp_backlog](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-clamp-backlog)
+31. [FakeTransport](https://g-cqd.github.io/al/api/al-std-net-tcp#faketransport)
+32. [FakeTransport.is_fake](https://g-cqd.github.io/al/api/al-std-net-tcp#faketransport-is-fake)
+33. [FakeTransport.clamp_backlog](https://g-cqd.github.io/al/api/al-std-net-tcp#faketransport-clamp-backlog)
+34. [FakeTransport.create](https://g-cqd.github.io/al/api/al-std-net-tcp#faketransport-create)
+35. [FakeTransport.record_connect](https://g-cqd.github.io/al/api/al-std-net-tcp#faketransport-record-connect)
+36. [FakeTransport.record_send](https://g-cqd.github.io/al/api/al-std-net-tcp#faketransport-record-send)
 
 1. [Home](https://g-cqd.github.io/al/)
 2. [API](https://g-cqd.github.io/al/api)
 3. al.std.net.tcp
 
-NET · safe · 47 SYMBOLS
+NET · safe · 36 SYMBOLS · ☑ 30 VERIFIED
 
 ## al.std.net.tcp
 
-Source: [`net/tcp.al`](https://g-cqd.github.io/al/api/source/net-tcp-al) · [View net/tcp.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al)
+Pure-\`al\` POSIX BSD TCP sockets (\`TcpListener\`, \`TcpStream\`) with Darwin \`kqueue(2)\` readiness, typed \`throws(NetError)\`, and \`FakeTransport\`.
 
-## socket {#socket}
+Source: [`net/tcp.al`](https://g-cqd.github.io/al/api/source/net-tcp-al)· [View net/tcp.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al)
 
-`function` · **☑ FormalSAT VERIFIED**
+Symbols in al.std.net.tcp
 
-```al
-fun socket(domain: named(name: "i32", args: []), kind: named(name: "i32", args: []), proto: named(name: "i32", args: [])) -> named(name: "i32", args: [])
-```
+[NetError (enum)](https://g-cqd.github.io/al/api/al-std-net-tcp#neterror) [SocketTransport (protocol)](https://g-cqd.github.io/al/api/al-std-net-tcp#sockettransport) [TcpStream (linear struct)](https://g-cqd.github.io/al/api/al-std-net-tcp#tcpstream) [TcpListener (linear struct)](https://g-cqd.github.io/al/api/al-std-net-tcp#tcplistener) [Tcp (struct)](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp) [FakeTransport (struct)](https://g-cqd.github.io/al/api/al-std-net-tcp#faketransport)
 
-**Definition:** [`net/tcp.al:4`](/api/source/net-tcp-al#L4) · [GitHub `L4`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L4)
+## [NetError](https://g-cqd.github.io/al/api/al-std-net-tcp#neterror)
 
-Direct POSIX / Darwin `libSystem.B.dylib` native OS syscalls (zero Swift bridge, zero C wrapper!).
-
-**Referenced by (1):**
-
-- [`net/tcp.al:74`](/api/source/net-tcp-al#L74) — `socket(Tcp.af_inet(), Tcp.sock_stream(), Tcp.ipproto_tcp())`
-
----
-
-## setsockopt {#setsockopt}
-
-`function` · **☑ FormalSAT VERIFIED**
+enum
 
 ```al
-fun setsockopt(fd: named(name: "i32", args: []), level: named(name: "i32", args: []), opt: named(name: "i32", args: []), val: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u32", args: [])]), len: named(name: "u32", args: [])) -> named(name: "i32", args: [])
+pub enum NetError
 ```
 
-**Definition:** [`net/tcp.al:5`](/api/source/net-tcp-al#L5) · [GitHub `L5`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L5)
+Definition: [net/tcp.al:27](https://g-cqd.github.io/al/api/source/net-tcp-al#L27)· [GitHub L27](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L27)
 
-**Referenced by (1):**
+Typed error domain for POSIX TCP socket, listener, and Darwin `kqueue` operations.
 
-- [`net/tcp.al:203`](/api/source/net-tcp-al#L203) — `let _ = setsockopt(lfd, Tcp.sol_socket(), Tcp.so_reuseaddr(), yes, 4)`
+Cases
 
----
+`case socket_failed`
 
-## bind {#bind}
+`case bind_failed`
 
-`function` · **☑ FormalSAT VERIFIED**
+`case listen_failed`
+
+`case connect_failed`
+
+`case kqueue_failed`
+
+`case accept_failed`
+
+`case send_failed`
+
+`case recv_failed`
+
+Referenced by (19)
+
+- [net/tcp.al:69](https://g-cqd.github.io/al/api/source/net-tcp-al#L69) — `pub fun connect_loopback(port: u16) throws(NetError) -> TcpStream {`
+- [net/tcp.al:71](https://g-cqd.github.io/al/api/source/net-tcp-al#L71) — `if fd \< 0 { throw NetError.socket_failed }`
+- [net/tcp.al:76](https://g-cqd.github.io/al/api/source/net-tcp-al#L76) — `throw NetError.connect_failed`
+- [net/tcp.al:82](https://g-cqd.github.io/al/api/source/net-tcp-al#L82) — `pub fun wait_readable(self) throws(NetError) -> bool {`
+- [net/tcp.al:92](https://g-cqd.github.io/al/api/source/net-tcp-al#L92) — `pub fun send_str(self, _ data: Str, len: usize) throws(NetError) -> i64 {`
+- [net/tcp.al:94](https://g-cqd.github.io/al/api/source/net-tcp-al#L94) — `if n != (len as i64) { throw NetError.send_failed }`
+- [net/tcp.al:104](https://g-cqd.github.io/al/api/source/net-tcp-al#L104) — `pub fun recv_into(self, mut buf: Span\<u8>, len: usize) throws(NetError) -> i64 {`
+- [net/tcp.al:106](https://g-cqd.github.io/al/api/source/net-tcp-al#L106) — `if n \< 0 { throw NetError.recv_failed }`
+- [net/tcp.al:134](https://g-cqd.github.io/al/api/source/net-tcp-al#L134) — `pub fun bind_loopback(port: u16, backlog: i32) throws(NetError) -> TcpListener {`
+- [net/tcp.al:136](https://g-cqd.github.io/al/api/source/net-tcp-al#L136) — `if fd \< 0 { throw NetError.socket_failed }`
+- [net/tcp.al:145](https://g-cqd.github.io/al/api/source/net-tcp-al#L145) — `throw NetError.bind_failed`
+- [net/tcp.al:149](https://g-cqd.github.io/al/api/source/net-tcp-al#L149) — `throw NetError.listen_failed`
+- [net/tcp.al:162](https://g-cqd.github.io/al/api/source/net-tcp-al#L162) — `pub fun accept_stream(self) throws(NetError) -> TcpStream {`
+- [net/tcp.al:164](https://g-cqd.github.io/al/api/source/net-tcp-al#L164) — `if !ready { throw NetError.accept_failed }`
+- [net/tcp.al:169](https://g-cqd.github.io/al/api/source/net-tcp-al#L169) — `if sfd \< 0 { throw NetError.accept_failed }`
+- [net/tcp.al:217](https://g-cqd.github.io/al/api/source/net-tcp-al#L217) — `pub fun wait_readable_fd(_ fd: i32) throws(NetError) -> bool {`
+- [net/tcp.al:219](https://g-cqd.github.io/al/api/source/net-tcp-al#L219) — `if kq \< 0 { throw NetError.kqueue_failed }`
+- [net/tcp.al:279](https://g-cqd.github.io/al/api/source/net-tcp-al#L279) — `pub fun record_send(mut self, byte_len: usize) throws(NetError) {`
+- [net/tcp.al:282](https://g-cqd.github.io/al/api/source/net-tcp-al#L282) — `throw NetError.send_failed`
+
+## [SocketTransport](https://g-cqd.github.io/al/api/al-std-net-tcp#sockettransport)
+
+protocol
 
 ```al
-fun bind(fd: named(name: "i32", args: []), addr: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u8", args: [])]), len: named(name: "u32", args: [])) -> named(name: "i32", args: [])
+pub protocol SocketTransport
 ```
 
-**Definition:** [`net/tcp.al:6`](/api/source/net-tcp-al#L6) · [GitHub `L6`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L6)
-
-**Referenced by (1):**
-
-- [`net/tcp.al:207`](/api/source/net-tcp-al#L207) — `let b_rc: i32 = bind(lfd, addr, 16)`
-
----
-
-## listen {#listen}
-
-`function` · **☑ FormalSAT VERIFIED**
-
-```al
-fun listen(fd: named(name: "i32", args: []), backlog: named(name: "i32", args: [])) -> named(name: "i32", args: [])
-```
-
-**Definition:** [`net/tcp.al:7`](/api/source/net-tcp-al#L7) · [GitHub `L7`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L7)
-
-**Referenced by (1):**
-
-- [`net/tcp.al:208`](/api/source/net-tcp-al#L208) — `let l_rc: i32 = listen(lfd, Tcp.clamp_backlog(128))`
-
----
-
-## getsockname {#getsockname}
-
-`function` · **☑ FormalSAT VERIFIED**
-
-```al
-fun getsockname(fd: named(name: "i32", args: []), mut addr: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u8", args: [])]), mut len: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u32", args: [])])) -> named(name: "i32", args: [])
-```
-
-**Definition:** [`net/tcp.al:8`](/api/source/net-tcp-al#L8) · [GitHub `L8`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L8)
-
-**Referenced by (1):**
-
-- [`net/tcp.al:213`](/api/source/net-tcp-al#L213) — `let _ = getsockname(lfd, mut bound, mut blen)`
-
----
-
-## accept {#accept}
-
-`function` · **☑ FormalSAT VERIFIED**
-
-```al
-fun accept(fd: named(name: "i32", args: []), mut addr: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u8", args: [])]), mut len: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u32", args: [])])) -> named(name: "i32", args: [])
-```
-
-**Definition:** [`net/tcp.al:9`](/api/source/net-tcp-al#L9) · [GitHub `L9`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L9)
-
-**Referenced by (1):**
-
-- [`net/tcp.al:225`](/api/source/net-tcp-al#L225) — `let sfd: i32 = accept(lfd, mut peer_addr, mut peer_len)`
-
----
-
-## connect {#connect}
-
-`function` · **☑ FormalSAT VERIFIED**
-
-```al
-fun connect(fd: named(name: "i32", args: []), addr: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u8", args: [])]), len: named(name: "u32", args: [])) -> named(name: "i32", args: [])
-```
-
-**Definition:** [`net/tcp.al:10`](/api/source/net-tcp-al#L10) · [GitHub `L10`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L10)
-
-**Referenced by (1):**
-
-- [`net/tcp.al:219`](/api/source/net-tcp-al#L219) — `let conn_rc: i32 = connect(cfd, target, 16)`
-
----
-
-## send {#send}
-
-`function` · **☑ FormalSAT VERIFIED**
-
-```al
-fun send(fd: named(name: "i32", args: []), buf: named(name: "Str", args: []), len: named(name: "usize", args: []), flags: named(name: "i32", args: [])) -> named(name: "i64", args: [])
-```
-
-**Definition:** [`net/tcp.al:11`](/api/source/net-tcp-al#L11) · [GitHub `L11`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L11)
-
-**Referenced by (1):**
-
-- [`net/tcp.al:227`](/api/source/net-tcp-al#L227) — `let sent: i64 = send(cfd, "al-tcp-ok!", 10, 0)`
-
----
-
-## recv {#recv}
-
-`function` · **☑ FormalSAT VERIFIED**
-
-```al
-fun recv(fd: named(name: "i32", args: []), mut buf: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u8", args: [])]), len: named(name: "usize", args: []), flags: named(name: "i32", args: [])) -> named(name: "i64", args: [])
-```
-
-**Definition:** [`net/tcp.al:12`](/api/source/net-tcp-al#L12) · [GitHub `L12`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L12)
-
-**Referenced by (1):**
-
-- [`net/tcp.al:230`](/api/source/net-tcp-al#L230) — `let got: i64 = recv(sfd, mut rx, 32, 0)`
-
----
-
-## kqueue {#kqueue}
-
-`function` · **☑ FormalSAT VERIFIED**
-
-```al
-fun kqueue() -> named(name: "i32", args: [])
-```
-
-**Definition:** [`net/tcp.al:13`](/api/source/net-tcp-al#L13) · [GitHub `L13`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L13)
-
-**Referenced by (2):**
-
-- [`net/tcp.al:79`](/api/source/net-tcp-al#L79) — `kqueue()`
-- [`net/tcp.al:107`](/api/source/net-tcp-al#L107) — `let kq: i32 = kqueue()`
-
----
-
-## kevent {#kevent}
-
-`function` · **☑ FormalSAT VERIFIED**
-
-```al
-fun kevent(kq: named(name: "i32", args: []), changelist: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u8", args: [])]), nchanges: named(name: "i32", args: []), mut eventlist: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u8", args: [])]), nevents: named(name: "i32", args: []), timeout: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u8", args: [])])) -> named(name: "i32", args: [])
-```
-
-**Definition:** [`net/tcp.al:14`](/api/source/net-tcp-al#L14) · [GitHub `L14`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L14)
-
-**Referenced by (1):**
-
-- [`net/tcp.al:128`](/api/source/net-tcp-al#L128) — `let ready: i32 = kevent(kq, change, 1, mut event, 1, ts)`
-
----
-
-## close {#close}
-
-`function` · **☑ FormalSAT VERIFIED**
-
-```al
-fun close(fd: named(name: "i32", args: [])) -> named(name: "i32", args: [])
-```
-
-**Definition:** [`net/tcp.al:22`](/api/source/net-tcp-al#L22) · [GitHub `L22`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L22)
-
-**Referenced by (4):**
-
-- [`io/file.al:7`](/api/source/io-file-al#L7) — `native fun close(_ fd: i32) -> i32`
-- [`io/file.al:82`](/api/source/io-file-al#L82) — `let _c: i32 = close(self.fd)`
-- [`net/tcp.al:84`](/api/source/net-tcp-al#L84) — `close(fd)`
-- [`net/tcp.al:129`](/api/source/net-tcp-al#L129) — `let _ = close(kq)`
-
----
-
-## getpid {#getpid}
-
-`function` · **☑ FormalSAT VERIFIED**
-
-```al
-fun getpid() -> named(name: "i32", args: [])
-```
-
-**Definition:** [`net/tcp.al:23`](/api/source/net-tcp-al#L23) · [GitHub `L23`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L23)
-
-**Referenced by (1):**
-
-- [`net/tcp.al:199`](/api/source/net-tcp-al#L199) — `let pid: i32 = getpid()`
-
----
-
-## SocketTransport {#sockettransport}
-
-`protocol`
-
-```al
-protocol SocketTransport
-```
-
-**Definition:** [`net/tcp.al:28`](/api/source/net-tcp-al#L28) · [GitHub `L28`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L28)
+Definition: [net/tcp.al:41](https://g-cqd.github.io/al/api/source/net-tcp-al#L41)· [GitHub L41](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L41)
 
 Protocol seam separating real OS sockets ([`Tcp`](#tcp)) from deterministic in-memory fault-injectable network test doubles ([`FakeTransport`](#faketransport)). `FormalSAT` enforces the backlog safety law (`1 <= result <= 4096`) on every conforming transport!
 
-**Referenced by (2):**
+Protocol Requirements
 
-- [`net/tcp.al:55`](/api/source/net-tcp-al#L55) — `pub struct Tcp: SocketTransport {`
-- [`net/tcp.al:143`](/api/source/net-tcp-al#L143) — `pub struct FakeTransport: SocketTransport {`
+`pub fun is_fake() -> bool`
 
----
+`pub fun clamp_backlog(_ requested: i32) -> i32`
 
-## TcpSocket {#tcpsocket}
+Referenced by (2)
 
-`linear struct`
+- [net/tcp.al:180](https://g-cqd.github.io/al/api/source/net-tcp-al#L180) — `pub struct Tcp: SocketTransport {`
+- [net/tcp.al:248](https://g-cqd.github.io/al/api/source/net-tcp-al#L248) — `pub struct FakeTransport: SocketTransport {`
 
-```al
-public linear struct TcpSocket
-```
+## [TcpStream](https://g-cqd.github.io/al/api/al-std-net-tcp#tcpstream)
 
-**Definition:** [`net/tcp.al:37`](/api/source/net-tcp-al#L37) · [GitHub `L37`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L37)
-
-Linear POSIX TCP connection handle — must be explicitly closed or moved.
-
----
-
-### TcpSocket.raw_fd {#tcpsocket-raw_fd}
-
-`method` · **☑ FormalSAT VERIFIED**
+linear struct
 
 ```al
-fun TcpSocket.raw_fd(self) -> named(name: "i32", args: [])
+pub linear struct TcpStream
 ```
 
-**Definition:** [`net/tcp.al:42`](/api/source/net-tcp-al#L42) · [GitHub `L42`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L42)
+Definition: [net/tcp.al:53](https://g-cqd.github.io/al/api/source/net-tcp-al#L53)· [GitHub L53](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L53)
 
----
+Linear POSIX TCP connection stream — must be explicitly released (`defer { stream.release() }`).
 
-## TcpListener {#tcplistener}
+Declared `linear` so `AlCheck` proves at compile time that every open socket descriptor
+is closed on both normal return and `throw` paths with zero descriptor leaks.
 
-`linear struct`
+Fields
+
+`let fd: i32`
+
+`let peer_port: u16`
+
+Referenced by (6)
+
+- [net/tcp.al:69](https://g-cqd.github.io/al/api/source/net-tcp-al#L69) — `pub fun connect_loopback(port: u16) throws(NetError) -> TcpStream {`
+- [net/tcp.al:78](https://g-cqd.github.io/al/api/source/net-tcp-al#L78) — `TcpStream(fd: fd, peer_port: port)`
+- [net/tcp.al:162](https://g-cqd.github.io/al/api/source/net-tcp-al#L162) — `pub fun accept_stream(self) throws(NetError) -> TcpStream {`
+- [net/tcp.al:170](https://g-cqd.github.io/al/api/source/net-tcp-al#L170) — `TcpStream(fd: sfd, peer_port: Tcp.decode_sockaddr_port(peer_addr))`
+- [net/tcp.al:317](https://g-cqd.github.io/al/api/source/net-tcp-al#L317) — `let client: TcpStream = try TcpStream.connect_loopback(port: listener.port())`
+- [net/tcp.al:320](https://g-cqd.github.io/al/api/source/net-tcp-al#L320) — `let server: TcpStream = try listener.accept_stream()`
+
+### [TcpStream.raw_fd](https://g-cqd.github.io/al/api/al-std-net-tcp#tcpstream-raw-fd)
+
+method ☑ FormalSAT VERIFIED
 
 ```al
-public linear struct TcpListener
+pub fun raw_fd(self) -> i32
 ```
 
-**Definition:** [`net/tcp.al:46`](/api/source/net-tcp-al#L46) · [GitHub `L46`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L46)
+Definition: [net/tcp.al:58](https://g-cqd.github.io/al/api/source/net-tcp-al#L58)· [GitHub L58](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L58)
+
+Returns the underlying open POSIX socket file descriptor.
+
+### [TcpStream.port](https://g-cqd.github.io/al/api/al-std-net-tcp#tcpstream-port)
+
+method ☑ FormalSAT VERIFIED
+
+```al
+pub fun port(self) -> u16
+```
+
+Definition: [net/tcp.al:61](https://g-cqd.github.io/al/api/source/net-tcp-al#L61)· [GitHub L61](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L61)
+
+Returns the remote peer TCP port number in host byte order.
+
+### [TcpStream.connect_loopback](https://g-cqd.github.io/al/api/al-std-net-tcp#tcpstream-connect-loopback)
+
+method ☑ FormalSAT VERIFIED
+
+```al
+pub fun connect_loopback(port: u16) throws(NetError) -> TcpStream
+```
+
+Definition: [net/tcp.al:69](https://g-cqd.github.io/al/api/source/net-tcp-al#L69)· [GitHub L69](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L69)
+
+Connects a new linear [`TcpStream`](#tcpstream) to `127.0.0.1:port`.
+
+**Returns:** Connected linear [`TcpStream`](#tcpstream).
+
+**Throws:**
+
+- [`NetError`](#neterror) — `socket_failed` or `connect_failed`.
+
+**See also:** [`TcpListener.bind_loopback`](#tcplistener-bind-loopback)
+
+| Parameter | Description |
+| --- | --- |
+| `port` |
+
+Loopback TCP port number to connect to.
+
+ |
+
+Referenced by (1)
+
+- [net/tcp.al:317](https://g-cqd.github.io/al/api/source/net-tcp-al#L317) — `let client: TcpStream = try TcpStream.connect_loopback(port: listener.port())`
+
+### [TcpStream.wait_readable](https://g-cqd.github.io/al/api/al-std-net-tcp#tcpstream-wait-readable)
+
+method ☑ FormalSAT VERIFIED
+
+```al
+pub fun wait_readable(self) throws(NetError) -> bool
+```
+
+Definition: [net/tcp.al:82](https://g-cqd.github.io/al/api/source/net-tcp-al#L82)· [GitHub L82](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L82)
+
+Waits via Darwin `kqueue(2)` for incoming data on this stream (1-second timeout).
+
+### [TcpStream.send_str](https://g-cqd.github.io/al/api/al-std-net-tcp#tcpstream-send-str)
+
+method ☑ FormalSAT VERIFIED
+
+```al
+pub fun send_str(self, _ data: Str, len: usize) throws(NetError) -> i64
+```
+
+Definition: [net/tcp.al:92](https://g-cqd.github.io/al/api/source/net-tcp-al#L92)· [GitHub L92](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L92)
+
+Sends `len` bytes from `data` over this TCP stream.
+
+**Returns:** Number of bytes written (`== len`).
+
+**Throws:**
+
+- [`NetError`](#neterror) — `send_failed` on short or failed transmit.
+
+| Parameter | Description |
+| --- | --- |
+| `data` |
+
+UTF-8 string bytes to send.
+
+ |
+| `len` |
+
+Number of bytes to transmit.
+
+ |
+
+### [TcpStream.recv_into](https://g-cqd.github.io/al/api/al-std-net-tcp#tcpstream-recv-into)
+
+method ☑ FormalSAT VERIFIED
+
+```al
+pub fun recv_into(self, mut buf: Span<u8>, len: usize) throws(NetError) -> i64
+```
+
+Definition: [net/tcp.al:104](https://g-cqd.github.io/al/api/source/net-tcp-al#L104)· [GitHub L104](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L104)
+
+Receives up to `len` bytes into `buf`.
+
+**Returns:** Number of bytes received (`>= 0`).
+
+**Throws:**
+
+- [`NetError`](#neterror) — `recv_failed` when `recv(2)` returns `< 0`.
+
+| Parameter | Description |
+| --- | --- |
+| `buf` |
+
+Destination mutable byte buffer.
+
+ |
+| `len` |
+
+Maximum number of bytes to read.
+
+ |
+
+### [TcpStream.release](https://g-cqd.github.io/al/api/al-std-net-tcp#tcpstream-release)
+
+method ☑ FormalSAT VERIFIED
+
+```al
+pub fun release(move self)
+```
+
+Definition: [net/tcp.al:111](https://g-cqd.github.io/al/api/source/net-tcp-al#L111)· [GitHub L111](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L111)
+
+Consumes this linear [`TcpStream`](#tcpstream) and closes the underlying POSIX socket descriptor.
+
+## [TcpListener](https://g-cqd.github.io/al/api/al-std-net-tcp#tcplistener)
+
+linear struct
+
+```al
+pub linear struct TcpListener
+```
+
+Definition: [net/tcp.al:117](https://g-cqd.github.io/al/api/source/net-tcp-al#L117)· [GitHub L117](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L117)
 
 Linear POSIX TCP listening socket bound to a local IPv4 address and port.
 
----
+Fields
 
-### TcpListener.raw_fd {#tcplistener-raw_fd}
+`let fd: i32`
 
-`method` · **☑ FormalSAT VERIFIED**
+`let local_port: u16`
 
-```al
-fun TcpListener.raw_fd(self) -> named(name: "i32", args: [])
-```
+Referenced by (3)
 
-**Definition:** [`net/tcp.al:42`](/api/source/net-tcp-al#L42) · [GitHub `L42`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L42)
+- [net/tcp.al:134](https://g-cqd.github.io/al/api/source/net-tcp-al#L134) — `pub fun bind_loopback(port: u16, backlog: i32) throws(NetError) -> TcpListener {`
+- [net/tcp.al:155](https://g-cqd.github.io/al/api/source/net-tcp-al#L155) — `TcpListener(fd: fd, local_port: Tcp.decode_sockaddr_port(bound))`
+- [net/tcp.al:314](https://g-cqd.github.io/al/api/source/net-tcp-al#L314) — `let listener: TcpListener = try TcpListener.bind_loopback(port: 0, backlog: 128)`
 
----
+### [TcpListener.raw_fd](https://g-cqd.github.io/al/api/al-std-net-tcp#tcplistener-raw-fd)
 
-### TcpListener.port {#tcplistener-port}
-
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun TcpListener.port(self) -> named(name: "u16", args: [])
+pub fun raw_fd(self) -> i32
 ```
 
-**Definition:** [`net/tcp.al:51`](/api/source/net-tcp-al#L51) · [GitHub `L51`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L51)
+Definition: [net/tcp.al:122](https://g-cqd.github.io/al/api/source/net-tcp-al#L122)· [GitHub L122](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L122)
 
----
+Returns the underlying open POSIX listening socket file descriptor.
 
-## Tcp {#tcp}
+### [TcpListener.port](https://g-cqd.github.io/al/api/al-std-net-tcp#tcplistener-port)
 
-`struct`
+method ☑ FormalSAT VERIFIED
 
 ```al
-public struct Tcp: named(name: "SocketTransport", args: [])
+pub fun port(self) -> u16
 ```
 
-**Definition:** [`net/tcp.al:37`](/api/source/net-tcp-al#L37) · [GitHub `L37`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L37)
+Definition: [net/tcp.al:125](https://g-cqd.github.io/al/api/source/net-tcp-al#L125)· [GitHub L125](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L125)
 
-Linear POSIX TCP connection handle — must be explicitly closed or moved.
+Returns the bound local TCP port number in host byte order.
 
-**Referenced by (17):**
+### [TcpListener.bind_loopback](https://g-cqd.github.io/al/api/al-std-net-tcp#tcplistener-bind-loopback)
 
-- [`net/tcp.al:55`](/api/source/net-tcp-al#L55) — `pub struct Tcp: SocketTransport {`
-- [`net/tcp.al:74`](/api/source/net-tcp-al#L74) — `socket(Tcp.af_inet(), Tcp.sock_stream(), Tcp.ipproto_tcp())`
-- [`net/tcp.al:154`](/api/source/net-tcp-al#L154) — `Tcp.clamp_backlog(requested)`
-- [`net/tcp.al:178`](/api/source/net-tcp-al#L178) — `let clamped: i32 = Tcp.clamp_backlog(req)`
-- [`net/tcp.al:190`](/api/source/net-tcp-al#L190) — `&& !Tcp.is_fake()`
-- [`net/tcp.al:200`](/api/source/net-tcp-al#L200) — `let lfd: i32 = Tcp.open_socket()`
-- [`net/tcp.al:203`](/api/source/net-tcp-al#L203) — `let _ = setsockopt(lfd, Tcp.sol_socket(), Tcp.so_reuseaddr(), yes, 4)`
-- [`net/tcp.al:206`](/api/source/net-tcp-al#L206) — `Tcp.encode_loopback_sockaddr(mut addr, port: 0)`
-- [`net/tcp.al:208`](/api/source/net-tcp-al#L208) — `let l_rc: i32 = listen(lfd, Tcp.clamp_backlog(128))`
-- [`net/tcp.al:214`](/api/source/net-tcp-al#L214) — `let port: u16 = Tcp.decode_sockaddr_port(bound)`
-- [`net/tcp.al:216`](/api/source/net-tcp-al#L216) — `let cfd: i32 = Tcp.open_socket()`
-- [`net/tcp.al:218`](/api/source/net-tcp-al#L218) — `Tcp.encode_loopback_sockaddr(mut target, port: port)`
-- [`net/tcp.al:221`](/api/source/net-tcp-al#L221) — `let listen_ready: bool = Tcp.wait_readable(lfd)`
-- [`net/tcp.al:228`](/api/source/net-tcp-al#L228) — `let data_ready: bool = Tcp.wait_readable(sfd)`
-- [`net/tcp.al:232`](/api/source/net-tcp-al#L232) — `let _ = Tcp.close_fd(sfd)`
-
----
-
-### Tcp.is_fake {#tcp-is_fake}
-
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun Tcp.is_fake() -> named(name: "bool", args: [])
+pub fun bind_loopback(port: u16, backlog: i32) throws(NetError) -> TcpListener
 ```
 
-**Definition:** [`net/tcp.al:29`](/api/source/net-tcp-al#L29) · [GitHub `L29`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L29)
+Definition: [net/tcp.al:134](https://g-cqd.github.io/al/api/source/net-tcp-al#L134)· [GitHub L134](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L134)
 
-**Referenced by (1):**
+Binds and listens on `127.0.0.1:port` (`port == 0` assigns an ephemeral OS port).
 
-- [`net/tcp.al:190`](/api/source/net-tcp-al#L190) — `&& !Tcp.is_fake()`
+**Returns:** Bound linear [`TcpListener`](#tcplistener).
 
----
+**Throws:**
 
-### Tcp.af_inet {#tcp-af_inet}
+- [`NetError`](#neterror) — `socket_failed`, `bind_failed`, or `listen_failed`.
 
-`method` · **☑ FormalSAT VERIFIED**
+**See also:** [`TcpStream.connect_loopback`](#tcpstream-connect-loopback)
+
+| Parameter | Description |
+| --- | --- |
+| `port` |
+
+Requested port (`0` for ephemeral assignment).
+
+ |
+| `backlog` |
+
+Desired listen queue depth (clamped to `[1, 4096]`).
+
+ |
+
+Referenced by (1)
+
+- [net/tcp.al:314](https://g-cqd.github.io/al/api/source/net-tcp-al#L314) — `let listener: TcpListener = try TcpListener.bind_loopback(port: 0, backlog: 128)`
+
+### [TcpListener.accept_stream](https://g-cqd.github.io/al/api/al-std-net-tcp#tcplistener-accept-stream)
+
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun Tcp.af_inet() -> named(name: "i32", args: [])
+pub fun accept_stream(self) throws(NetError) -> TcpStream
 ```
 
-**Definition:** [`net/tcp.al:57`](/api/source/net-tcp-al#L57) · [GitHub `L57`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L57)
+Definition: [net/tcp.al:162](https://g-cqd.github.io/al/api/source/net-tcp-al#L162)· [GitHub L162](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L162)
 
-**Referenced by (1):**
+Waits for an incoming connection via Darwin `kqueue(2)` and accepts a linear [`TcpStream`](#tcpstream).
 
-- [`net/tcp.al:74`](/api/source/net-tcp-al#L74) — `socket(Tcp.af_inet(), Tcp.sock_stream(), Tcp.ipproto_tcp())`
+**Returns:** Accepted peer [`TcpStream`](#tcpstream).
 
----
+**Throws:**
 
-### Tcp.af_inet6 {#tcp-af_inet6}
+- [`NetError`](#neterror) — `kqueue_failed` or `accept_failed`.
 
-`method` · **☑ FormalSAT VERIFIED**
+### [TcpListener.release](https://g-cqd.github.io/al/api/al-std-net-tcp#tcplistener-release)
+
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun Tcp.af_inet6() -> named(name: "i32", args: [])
+pub fun release(move self)
 ```
 
-**Definition:** [`net/tcp.al:58`](/api/source/net-tcp-al#L58) · [GitHub `L58`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L58)
+Definition: [net/tcp.al:174](https://g-cqd.github.io/al/api/source/net-tcp-al#L174)· [GitHub L174](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L174)
 
----
+Consumes this linear [`TcpListener`](#tcplistener) and closes the listening descriptor.
 
-### Tcp.sock_stream {#tcp-sock_stream}
+## [Tcp](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp)
 
-`method` · **☑ FormalSAT VERIFIED**
+struct
 
 ```al
-fun Tcp.sock_stream() -> named(name: "i32", args: [])
+pub struct Tcp: SocketTransport
 ```
 
-**Definition:** [`net/tcp.al:59`](/api/source/net-tcp-al#L59) · [GitHub `L59`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L59)
+Definition: [net/tcp.al:180](https://g-cqd.github.io/al/api/source/net-tcp-al#L180)· [GitHub L180](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L180)
 
-**Referenced by (1):**
+Live POSIX BSD TCP & Darwin `kqueue(2)` transport constants and helpers in pure `al`.
 
-- [`net/tcp.al:74`](/api/source/net-tcp-al#L74) — `socket(Tcp.af_inet(), Tcp.sock_stream(), Tcp.ipproto_tcp())`
+Referenced by (13)
 
----
+- [net/tcp.al:70](https://g-cqd.github.io/al/api/source/net-tcp-al#L70) — `let fd: i32 = socket(Tcp.af_inet(), Tcp.sock_stream(), Tcp.ipproto_tcp())`
+- [net/tcp.al:73](https://g-cqd.github.io/al/api/source/net-tcp-al#L73) — `Tcp.encode_loopback_sockaddr(mut target, port: port)`
+- [net/tcp.al:83](https://g-cqd.github.io/al/api/source/net-tcp-al#L83) — `try Tcp.wait_readable_fd(self.fd)`
+- [net/tcp.al:135](https://g-cqd.github.io/al/api/source/net-tcp-al#L135) — `let fd: i32 = socket(Tcp.af_inet(), Tcp.sock_stream(), Tcp.ipproto_tcp())`
+- [net/tcp.al:139](https://g-cqd.github.io/al/api/source/net-tcp-al#L139) — `let _s: i32 = setsockopt(fd, Tcp.sol_socket(), Tcp.so_reuseaddr(), yes, 4)`
+- [net/tcp.al:142](https://g-cqd.github.io/al/api/source/net-tcp-al#L142) — `Tcp.encode_loopback_sockaddr(mut addr, port: port)`
+- [net/tcp.al:147](https://g-cqd.github.io/al/api/source/net-tcp-al#L147) — `if listen(fd, Tcp.clamp_backlog(backlog)) != 0 {`
+- [net/tcp.al:155](https://g-cqd.github.io/al/api/source/net-tcp-al#L155) — `TcpListener(fd: fd, local_port: Tcp.decode_sockaddr_port(bound))`
+- [net/tcp.al:163](https://g-cqd.github.io/al/api/source/net-tcp-al#L163) — `let ready: bool = try Tcp.wait_readable_fd(self.fd)`
+- [net/tcp.al:170](https://g-cqd.github.io/al/api/source/net-tcp-al#L170) — `TcpStream(fd: sfd, peer_port: Tcp.decode_sockaddr_port(peer_addr))`
+- [net/tcp.al:261](https://g-cqd.github.io/al/api/source/net-tcp-al#L261) — `Tcp.clamp_backlog(requested)`
+- [net/tcp.al:290](https://g-cqd.github.io/al/api/source/net-tcp-al#L290) — `let clamped: i32 = Tcp.clamp_backlog(req)`
+- [net/tcp.al:309](https://g-cqd.github.io/al/api/source/net-tcp-al#L309) — `FakeTransport.is_fake() && !Tcp.is_fake() && c1 == 1 && caught_send_err && tr.bytes_sent == 192`
 
-### Tcp.sock_dgram {#tcp-sock_dgram}
+### [Tcp.is_fake](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-is-fake)
 
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun Tcp.sock_dgram() -> named(name: "i32", args: [])
+pub fun is_fake() -> bool
 ```
 
-**Definition:** [`net/tcp.al:60`](/api/source/net-tcp-al#L60) · [GitHub `L60`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L60)
+Definition: [net/tcp.al:182](https://g-cqd.github.io/al/api/source/net-tcp-al#L182)· [GitHub L182](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L182)
 
----
+Returns `false` because [`Tcp`](#tcp) uses live host OS sockets.
 
-### Tcp.sol_socket {#tcp-sol_socket}
+Referenced by (1)
 
-`method` · **☑ FormalSAT VERIFIED**
+- [net/tcp.al:309](https://g-cqd.github.io/al/api/source/net-tcp-al#L309) — `FakeTransport.is_fake() && !Tcp.is_fake() && c1 == 1 && caught_send_err && tr.bytes_sent == 192`
+
+### [Tcp.af_inet](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-af-inet)
+
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun Tcp.sol_socket() -> named(name: "i32", args: [])
+pub fun af_inet() -> i32
 ```
 
-**Definition:** [`net/tcp.al:61`](/api/source/net-tcp-al#L61) · [GitHub `L61`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L61)
+Definition: [net/tcp.al:184](https://g-cqd.github.io/al/api/source/net-tcp-al#L184)· [GitHub L184](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L184)
 
-**Referenced by (1):**
+IPv4 address family constant (`AF_INET = 2`).
 
-- [`net/tcp.al:203`](/api/source/net-tcp-al#L203) — `let _ = setsockopt(lfd, Tcp.sol_socket(), Tcp.so_reuseaddr(), yes, 4)`
+Referenced by (2)
 
----
+- [net/tcp.al:70](https://g-cqd.github.io/al/api/source/net-tcp-al#L70) — `let fd: i32 = socket(Tcp.af_inet(), Tcp.sock_stream(), Tcp.ipproto_tcp())`
+- [net/tcp.al:135](https://g-cqd.github.io/al/api/source/net-tcp-al#L135) — `let fd: i32 = socket(Tcp.af_inet(), Tcp.sock_stream(), Tcp.ipproto_tcp())`
 
-### Tcp.so_reuseaddr {#tcp-so_reuseaddr}
+### [Tcp.af_inet6](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-af-inet6)
 
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun Tcp.so_reuseaddr() -> named(name: "i32", args: [])
+pub fun af_inet6() -> i32
 ```
 
-**Definition:** [`net/tcp.al:62`](/api/source/net-tcp-al#L62) · [GitHub `L62`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L62)
+Definition: [net/tcp.al:186](https://g-cqd.github.io/al/api/source/net-tcp-al#L186)· [GitHub L186](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L186)
 
-**Referenced by (1):**
+IPv6 address family constant (`AF_INET6 = 30` on Darwin).
 
-- [`net/tcp.al:203`](/api/source/net-tcp-al#L203) — `let _ = setsockopt(lfd, Tcp.sol_socket(), Tcp.so_reuseaddr(), yes, 4)`
+### [Tcp.sock_stream](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-sock-stream)
 
----
-
-### Tcp.ipproto_tcp {#tcp-ipproto_tcp}
-
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun Tcp.ipproto_tcp() -> named(name: "i32", args: [])
+pub fun sock_stream() -> i32
 ```
 
-**Definition:** [`net/tcp.al:63`](/api/source/net-tcp-al#L63) · [GitHub `L63`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L63)
+Definition: [net/tcp.al:188](https://g-cqd.github.io/al/api/source/net-tcp-al#L188)· [GitHub L188](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L188)
 
-**Referenced by (1):**
+Reliable stream socket type (`SOCK_STREAM = 1`).
 
-- [`net/tcp.al:74`](/api/source/net-tcp-al#L74) — `socket(Tcp.af_inet(), Tcp.sock_stream(), Tcp.ipproto_tcp())`
+Referenced by (2)
 
----
+- [net/tcp.al:70](https://g-cqd.github.io/al/api/source/net-tcp-al#L70) — `let fd: i32 = socket(Tcp.af_inet(), Tcp.sock_stream(), Tcp.ipproto_tcp())`
+- [net/tcp.al:135](https://g-cqd.github.io/al/api/source/net-tcp-al#L135) — `let fd: i32 = socket(Tcp.af_inet(), Tcp.sock_stream(), Tcp.ipproto_tcp())`
 
-### Tcp.tcp_nodelay {#tcp-tcp_nodelay}
+### [Tcp.sock_dgram](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-sock-dgram)
 
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun Tcp.tcp_nodelay() -> named(name: "i32", args: [])
+pub fun sock_dgram() -> i32
 ```
 
-**Definition:** [`net/tcp.al:64`](/api/source/net-tcp-al#L64) · [GitHub `L64`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L64)
+Definition: [net/tcp.al:190](https://g-cqd.github.io/al/api/source/net-tcp-al#L190)· [GitHub L190](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L190)
 
----
+Datagram socket type (`SOCK_DGRAM = 2`).
 
-### Tcp.evfilt_read {#tcp-evfilt_read}
+### [Tcp.sol_socket](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-sol-socket)
 
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun Tcp.evfilt_read() -> named(name: "i32", args: [])
+pub fun sol_socket() -> i32
 ```
 
-**Definition:** [`net/tcp.al:66`](/api/source/net-tcp-al#L66) · [GitHub `L66`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L66)
+Definition: [net/tcp.al:192](https://g-cqd.github.io/al/api/source/net-tcp-al#L192)· [GitHub L192](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L192)
 
----
+Socket-level option namespace (`SOL_SOCKET = 0xFFFF` on Darwin).
 
-### Tcp.evfilt_write {#tcp-evfilt_write}
+Referenced by (1)
 
-`method` · **☑ FormalSAT VERIFIED**
+- [net/tcp.al:139](https://g-cqd.github.io/al/api/source/net-tcp-al#L139) — `let _s: i32 = setsockopt(fd, Tcp.sol_socket(), Tcp.so_reuseaddr(), yes, 4)`
+
+### [Tcp.so_reuseaddr](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-so-reuseaddr)
+
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun Tcp.evfilt_write() -> named(name: "i32", args: [])
+pub fun so_reuseaddr() -> i32
 ```
 
-**Definition:** [`net/tcp.al:67`](/api/source/net-tcp-al#L67) · [GitHub `L67`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L67)
+Definition: [net/tcp.al:194](https://g-cqd.github.io/al/api/source/net-tcp-al#L194)· [GitHub L194](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L194)
 
----
+Local address reuse option (`SO_REUSEADDR = 0x0004`).
 
-### Tcp.ev_add {#tcp-ev_add}
+Referenced by (1)
 
-`method` · **☑ FormalSAT VERIFIED**
+- [net/tcp.al:139](https://g-cqd.github.io/al/api/source/net-tcp-al#L139) — `let _s: i32 = setsockopt(fd, Tcp.sol_socket(), Tcp.so_reuseaddr(), yes, 4)`
+
+### [Tcp.ipproto_tcp](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-ipproto-tcp)
+
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun Tcp.ev_add() -> named(name: "u16", args: [])
+pub fun ipproto_tcp() -> i32
 ```
 
-**Definition:** [`net/tcp.al:68`](/api/source/net-tcp-al#L68) · [GitHub `L68`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L68)
+Definition: [net/tcp.al:196](https://g-cqd.github.io/al/api/source/net-tcp-al#L196)· [GitHub L196](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L196)
 
----
+TCP protocol number (`IPPROTO_TCP = 6`).
 
-### Tcp.ev_enable {#tcp-ev_enable}
+Referenced by (2)
 
-`method` · **☑ FormalSAT VERIFIED**
+- [net/tcp.al:70](https://g-cqd.github.io/al/api/source/net-tcp-al#L70) — `let fd: i32 = socket(Tcp.af_inet(), Tcp.sock_stream(), Tcp.ipproto_tcp())`
+- [net/tcp.al:135](https://g-cqd.github.io/al/api/source/net-tcp-al#L135) — `let fd: i32 = socket(Tcp.af_inet(), Tcp.sock_stream(), Tcp.ipproto_tcp())`
+
+### [Tcp.tcp_nodelay](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-tcp-nodelay)
+
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun Tcp.ev_enable() -> named(name: "u16", args: [])
+pub fun tcp_nodelay() -> i32
 ```
 
-**Definition:** [`net/tcp.al:69`](/api/source/net-tcp-al#L69) · [GitHub `L69`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L69)
+Definition: [net/tcp.al:198](https://g-cqd.github.io/al/api/source/net-tcp-al#L198)· [GitHub L198](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L198)
 
----
+Disable Nagle's algorithm (`TCP_NODELAY = 0x01`).
 
-### Tcp.ev_oneshot {#tcp-ev_oneshot}
+### [Tcp.encode_loopback_sockaddr](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-encode-loopback-sockaddr)
 
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun Tcp.ev_oneshot() -> named(name: "u16", args: [])
+fun encode_loopback_sockaddr(mut buf: Span<u8>, port: u16)
 ```
 
-**Definition:** [`net/tcp.al:70`](/api/source/net-tcp-al#L70) · [GitHub `L70`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L70)
-
----
-
-### Tcp.open_socket {#tcp-open_socket}
-
-`method` · **☑ FormalSAT VERIFIED**
-
-```al
-fun Tcp.open_socket() -> named(name: "i32", args: [])
-```
-
-**Definition:** [`net/tcp.al:73`](/api/source/net-tcp-al#L73) · [GitHub `L73`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L73)
-
-Opens a raw POSIX IPv4 TCP socket directly via OS `socket(2)` syscall.
-
-**Referenced by (2):**
-
-- [`net/tcp.al:200`](/api/source/net-tcp-al#L200) — `let lfd: i32 = Tcp.open_socket()`
-- [`net/tcp.al:216`](/api/source/net-tcp-al#L216) — `let cfd: i32 = Tcp.open_socket()`
-
----
-
-### Tcp.open_kqueue {#tcp-open_kqueue}
-
-`method` · **☑ FormalSAT VERIFIED**
-
-```al
-fun Tcp.open_kqueue() -> named(name: "i32", args: [])
-```
-
-**Definition:** [`net/tcp.al:78`](/api/source/net-tcp-al#L78) · [GitHub `L78`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L78)
-
-Opens a Darwin `kqueue(2)` event multiplexer descriptor directly from `al`.
-
----
-
-### Tcp.close_fd {#tcp-close_fd}
-
-`method` · **☑ FormalSAT VERIFIED**
-
-```al
-fun Tcp.close_fd(fd: named(name: "i32", args: [])) -> named(name: "i32", args: [])
-```
-
-**Definition:** [`net/tcp.al:83`](/api/source/net-tcp-al#L83) · [GitHub `L83`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L83)
-
-Closes a POSIX descriptor directly via OS `close(2)` syscall.
-
-**Referenced by (3):**
-
-- [`net/tcp.al:232`](/api/source/net-tcp-al#L232) — `let _ = Tcp.close_fd(sfd)`
-- [`net/tcp.al:233`](/api/source/net-tcp-al#L233) — `let _ = Tcp.close_fd(cfd)`
-- [`net/tcp.al:234`](/api/source/net-tcp-al#L234) — `let _ = Tcp.close_fd(lfd)`
-
----
-
-### Tcp.encode_loopback_sockaddr {#tcp-encode_loopback_sockaddr}
-
-`method` · **☑ FormalSAT VERIFIED**
-
-```al
-fun Tcp.encode_loopback_sockaddr(mut buf: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u8", args: [])]), port: named(name: "u16", args: []))
-```
-
-**Definition:** [`net/tcp.al:88`](/api/source/net-tcp-al#L88) · [GitHub `L88`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L88)
+Definition: [net/tcp.al:201](https://g-cqd.github.io/al/api/source/net-tcp-al#L201)· [GitHub L201](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L201)
 
 Encodes a 16-byte Darwin `struct sockaddr_in` for `127.0.0.1:port` (big-endian port).
 
-**Referenced by (2):**
+Referenced by (2)
 
-- [`net/tcp.al:206`](/api/source/net-tcp-al#L206) — `Tcp.encode_loopback_sockaddr(mut addr, port: 0)`
-- [`net/tcp.al:218`](/api/source/net-tcp-al#L218) — `Tcp.encode_loopback_sockaddr(mut target, port: port)`
+- [net/tcp.al:73](https://g-cqd.github.io/al/api/source/net-tcp-al#L73) — `Tcp.encode_loopback_sockaddr(mut target, port: port)`
+- [net/tcp.al:142](https://g-cqd.github.io/al/api/source/net-tcp-al#L142) — `Tcp.encode_loopback_sockaddr(mut addr, port: port)`
 
----
+### [Tcp.decode_sockaddr_port](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-decode-sockaddr-port)
 
-### Tcp.decode_sockaddr_port {#tcp-decode_sockaddr_port}
-
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun Tcp.decode_sockaddr_port(buf: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u8", args: [])])) -> named(name: "u16", args: [])
+fun decode_sockaddr_port(_ buf: Span<u8>) -> u16
 ```
 
-**Definition:** [`net/tcp.al:101`](/api/source/net-tcp-al#L101) · [GitHub `L101`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L101)
+Definition: [net/tcp.al:212](https://g-cqd.github.io/al/api/source/net-tcp-al#L212)· [GitHub L212](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L212)
 
 Decodes the host-order TCP port from a 16-byte Darwin `struct sockaddr_in`.
 
-**Referenced by (1):**
+Referenced by (2)
 
-- [`net/tcp.al:214`](/api/source/net-tcp-al#L214) — `let port: u16 = Tcp.decode_sockaddr_port(bound)`
+- [net/tcp.al:155](https://g-cqd.github.io/al/api/source/net-tcp-al#L155) — `TcpListener(fd: fd, local_port: Tcp.decode_sockaddr_port(bound))`
+- [net/tcp.al:170](https://g-cqd.github.io/al/api/source/net-tcp-al#L170) — `TcpStream(fd: sfd, peer_port: Tcp.decode_sockaddr_port(peer_addr))`
 
----
+### [Tcp.wait_readable_fd](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-wait-readable-fd)
 
-### Tcp.wait_readable {#tcp-wait_readable}
-
-`method` · **☑ FormalSAT PROVEN (3)**
+method ☑ FormalSAT PROVEN (3)
 
 ```al
-fun Tcp.wait_readable(fd: named(name: "i32", args: [])) -> named(name: "bool", args: [])
+pub fun wait_readable_fd(_ fd: i32) throws(NetError) -> bool
 ```
 
-**Definition:** [`net/tcp.al:106`](/api/source/net-tcp-al#L106) · [GitHub `L106`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L106)
+Definition: [net/tcp.al:217](https://g-cqd.github.io/al/api/source/net-tcp-al#L217)· [GitHub L217](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L217)
 
 Waits for `fd` to become readable via Darwin `kqueue(2)` + `kevent(2)` (1-second timeout).
 
-**Referenced by (2):**
+Referenced by (2)
 
-- [`net/tcp.al:221`](/api/source/net-tcp-al#L221) — `let listen_ready: bool = Tcp.wait_readable(lfd)`
-- [`net/tcp.al:228`](/api/source/net-tcp-al#L228) — `let data_ready: bool = Tcp.wait_readable(sfd)`
+- [net/tcp.al:83](https://g-cqd.github.io/al/api/source/net-tcp-al#L83) — `try Tcp.wait_readable_fd(self.fd)`
+- [net/tcp.al:163](https://g-cqd.github.io/al/api/source/net-tcp-al#L163) — `let ready: bool = try Tcp.wait_readable_fd(self.fd)`
 
----
+### [Tcp.clamp_backlog](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-clamp-backlog)
 
-### Tcp.clamp_backlog {#tcp-clamp_backlog}
-
-`method` · `1 ensures` · **☑ FormalSAT PROVEN (2)**
+method 1 ensures ☑ FormalSAT PROVEN (2)
 
 ```al
-fun Tcp.clamp_backlog(requested: named(name: "i32", args: [])) -> named(name: "i32", args: [])
+pub fun clamp_backlog(_ requested: i32) -> i32
 ```
 
-**Definition:** [`net/tcp.al:30`](/api/source/net-tcp-al#L30) · [GitHub `L30`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L30)
+Definition: [net/tcp.al:239](https://g-cqd.github.io/al/api/source/net-tcp-al#L239)· [GitHub L239](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L239)
 
-**Referenced by (3):**
+Clamps a listen backlog to safe POSIX bounds `[1, 4096]`.
 
-- [`net/tcp.al:154`](/api/source/net-tcp-al#L154) — `Tcp.clamp_backlog(requested)`
-- [`net/tcp.al:178`](/api/source/net-tcp-al#L178) — `let clamped: i32 = Tcp.clamp_backlog(req)`
-- [`net/tcp.al:208`](/api/source/net-tcp-al#L208) — `let l_rc: i32 = listen(lfd, Tcp.clamp_backlog(128))`
+Referenced by (3)
 
----
+- [net/tcp.al:147](https://g-cqd.github.io/al/api/source/net-tcp-al#L147) — `if listen(fd, Tcp.clamp_backlog(backlog)) != 0 {`
+- [net/tcp.al:261](https://g-cqd.github.io/al/api/source/net-tcp-al#L261) — `Tcp.clamp_backlog(requested)`
+- [net/tcp.al:290](https://g-cqd.github.io/al/api/source/net-tcp-al#L290) — `let clamped: i32 = Tcp.clamp_backlog(req)`
 
-## FakeTransport {#faketransport}
+## [FakeTransport](https://g-cqd.github.io/al/api/al-std-net-tcp#faketransport)
 
-`struct`
+struct
 
 ```al
-public struct FakeTransport: named(name: "SocketTransport", args: [])
+pub struct FakeTransport: SocketTransport
 ```
 
-**Definition:** [`net/tcp.al:143`](/api/source/net-tcp-al#L143) · [GitHub `L143`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L143)
+Definition: [net/tcp.al:248](https://g-cqd.github.io/al/api/source/net-tcp-al#L248)· [GitHub L248](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L248)
 
-Deterministic zero-port [`SocketTransport`](#sockettransport) fake with connection tracking and fault injection.
+Deterministic zero-port [`SocketTransport`](#sockettransport) fake with typed [`NetError`](#neterror) fault injection.
 
-**Referenced by (4):**
+Fields
 
-- [`net/tcp.al:157`](/api/source/net-tcp-al#L157) — `pub fun create() -> FakeTransport {`
-- [`net/tcp.al:158`](/api/source/net-tcp-al#L158) — `FakeTransport(connects: 0, bytes_sent: 0, fail_next_send: false)`
-- [`net/tcp.al:183`](/api/source/net-tcp-al#L183) — `var tr: FakeTransport = FakeTransport.create()`
-- [`net/tcp.al:189`](/api/source/net-tcp-al#L189) — `FakeTransport.is_fake()`
+`var connects: u32`
 
----
+`var bytes_sent: usize`
 
-### FakeTransport.is_fake {#faketransport-is_fake}
+`var fail_next_send: bool`
 
-`method` · **☑ FormalSAT VERIFIED**
+Referenced by (4)
+
+- [net/tcp.al:265](https://g-cqd.github.io/al/api/source/net-tcp-al#L265) — `pub fun create() -> FakeTransport {`
+- [net/tcp.al:266](https://g-cqd.github.io/al/api/source/net-tcp-al#L266) — `FakeTransport(connects: 0, bytes_sent: 0, fail_next_send: false)`
+- [net/tcp.al:295](https://g-cqd.github.io/al/api/source/net-tcp-al#L295) — `var tr: FakeTransport = FakeTransport.create()`
+- [net/tcp.al:309](https://g-cqd.github.io/al/api/source/net-tcp-al#L309) — `FakeTransport.is_fake() && !Tcp.is_fake() && c1 == 1 && caught_send_err && tr.bytes_sent == 192`
+
+### [FakeTransport.is_fake](https://g-cqd.github.io/al/api/al-std-net-tcp#faketransport-is-fake)
+
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun FakeTransport.is_fake() -> named(name: "bool", args: [])
+pub fun is_fake() -> bool
 ```
 
-**Definition:** [`net/tcp.al:29`](/api/source/net-tcp-al#L29) · [GitHub `L29`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L29)
+Definition: [net/tcp.al:254](https://g-cqd.github.io/al/api/source/net-tcp-al#L254)· [GitHub L254](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L254)
 
-**Referenced by (1):**
+Returns `true` because [`FakeTransport`](#faketransport) operates purely in memory without opening sockets.
 
-- [`net/tcp.al:189`](/api/source/net-tcp-al#L189) — `FakeTransport.is_fake()`
+Referenced by (1)
 
----
+- [net/tcp.al:309](https://g-cqd.github.io/al/api/source/net-tcp-al#L309) — `FakeTransport.is_fake() && !Tcp.is_fake() && c1 == 1 && caught_send_err && tr.bytes_sent == 192`
 
-### FakeTransport.clamp_backlog {#faketransport-clamp_backlog}
+### [FakeTransport.clamp_backlog](https://g-cqd.github.io/al/api/al-std-net-tcp#faketransport-clamp-backlog)
 
-`method` · `1 ensures` · **☑ FormalSAT PROVEN (2)**
+method 1 ensures ☑ FormalSAT PROVEN (2)
 
 ```al
-fun FakeTransport.clamp_backlog(requested: named(name: "i32", args: [])) -> named(name: "i32", args: [])
+pub fun clamp_backlog(_ requested: i32) -> i32
 ```
 
-**Definition:** [`net/tcp.al:30`](/api/source/net-tcp-al#L30) · [GitHub `L30`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L30)
+Definition: [net/tcp.al:257](https://g-cqd.github.io/al/api/source/net-tcp-al#L257)· [GitHub L257](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L257)
 
----
+Clamps listen backlog to `[1, 4096]` satisfying the [`SocketTransport`](#sockettransport) law.
 
-### FakeTransport.create {#faketransport-create}
+### [FakeTransport.create](https://g-cqd.github.io/al/api/al-std-net-tcp#faketransport-create)
 
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun FakeTransport.create() -> named(name: "FakeTransport", args: [])
+pub fun create() -> FakeTransport
 ```
 
-**Definition:** [`net/tcp.al:157`](/api/source/net-tcp-al#L157) · [GitHub `L157`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L157)
+Definition: [net/tcp.al:265](https://g-cqd.github.io/al/api/source/net-tcp-al#L265)· [GitHub L265](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L265)
 
-**Referenced by (1):**
+Creates a clean zero-counter [`FakeTransport`](#faketransport) double.
 
-- [`net/tcp.al:183`](/api/source/net-tcp-al#L183) — `var tr: FakeTransport = FakeTransport.create()`
+Referenced by (1)
 
----
+- [net/tcp.al:295](https://g-cqd.github.io/al/api/source/net-tcp-al#L295) — `var tr: FakeTransport = FakeTransport.create()`
 
-### FakeTransport.record_connect {#faketransport-record_connect}
+### [FakeTransport.record_connect](https://g-cqd.github.io/al/api/al-std-net-tcp#faketransport-record-connect)
 
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun FakeTransport.record_connect(mut self) -> named(name: "u32", args: [])
+pub fun record_connect(mut self) -> u32
 ```
 
-**Definition:** [`net/tcp.al:161`](/api/source/net-tcp-al#L161) · [GitHub `L161`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L161)
+Definition: [net/tcp.al:270](https://g-cqd.github.io/al/api/source/net-tcp-al#L270)· [GitHub L270](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L270)
 
----
+Increments and returns the recorded connection count.
 
-### FakeTransport.record_send {#faketransport-record_send}
+### [FakeTransport.record_send](https://g-cqd.github.io/al/api/al-std-net-tcp#faketransport-record-send)
 
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun FakeTransport.record_send(mut self, byte_len: named(name: "usize", args: [])) -> named(name: "bool", args: [])
+pub fun record_send(mut self, byte_len: usize) throws(NetError)
 ```
 
-**Definition:** [`net/tcp.al:166`](/api/source/net-tcp-al#L166) · [GitHub `L166`](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L166)
+Definition: [net/tcp.al:279](https://g-cqd.github.io/al/api/source/net-tcp-al#L279)· [GitHub L279](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al#L279)
 
----
+Records `byte_len` transmitted bytes, or throws `NetError.send_failed` when `fail_next_send` is armed.
+
+**Throws:**
+
+- [`NetError`](#neterror) — `send_failed` when `fail_next_send` is `true`.
+
+| Parameter | Description |
+| --- | --- |
+| `byte_len` |
+
+Number of simulated bytes sent.
+
+ |
+
+[Previous Module al.std.net.addr](https://g-cqd.github.io/al/api/al-std-net-addr) [Next Module al.std.text.utf8](https://g-cqd.github.io/al/api/al-std-text-utf8)
 
 [al](https://g-cqd.github.io/al/) [Guides](https://g-cqd.github.io/al/guides) [API](https://g-cqd.github.io/al/api) [Architecture](https://g-cqd.github.io/al/architecture) [GitHub](https://github.com/g-cqd/al)
 
@@ -855,50 +816,39 @@ al · Built with Esperluette
 
 On this page
 
-1. [socket](https://g-cqd.github.io/al/api/al-std-net-tcp#socket)
-2. [setsockopt](https://g-cqd.github.io/al/api/al-std-net-tcp#setsockopt)
-3. [bind](https://g-cqd.github.io/al/api/al-std-net-tcp#bind)
-4. [listen](https://g-cqd.github.io/al/api/al-std-net-tcp#listen)
-5. [getsockname](https://g-cqd.github.io/al/api/al-std-net-tcp#getsockname)
-6. [accept](https://g-cqd.github.io/al/api/al-std-net-tcp#accept)
-7. [connect](https://g-cqd.github.io/al/api/al-std-net-tcp#connect)
-8. [send](https://g-cqd.github.io/al/api/al-std-net-tcp#send)
-9. [recv](https://g-cqd.github.io/al/api/al-std-net-tcp#recv)
-10. [kqueue](https://g-cqd.github.io/al/api/al-std-net-tcp#kqueue)
-11. [kevent](https://g-cqd.github.io/al/api/al-std-net-tcp#kevent)
-12. [close](https://g-cqd.github.io/al/api/al-std-net-tcp#close)
-13. [getpid](https://g-cqd.github.io/al/api/al-std-net-tcp#getpid)
-14. [SocketTransport](https://g-cqd.github.io/al/api/al-std-net-tcp#sockettransport)
-15. [TcpSocket](https://g-cqd.github.io/al/api/al-std-net-tcp#tcpsocket)
-16. [TcpSocket.raw_fd](https://g-cqd.github.io/al/api/al-std-net-tcp#tcpsocket-raw_fd)
-17. [TcpListener](https://g-cqd.github.io/al/api/al-std-net-tcp#tcplistener)
-18. [TcpListener.raw_fd](https://g-cqd.github.io/al/api/al-std-net-tcp#tcplistener-raw_fd)
-19. [TcpListener.port](https://g-cqd.github.io/al/api/al-std-net-tcp#tcplistener-port)
-20. [Tcp](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp)
-21. [Tcp.is_fake](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-is_fake)
-22. [Tcp.af_inet](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-af_inet)
-23. [Tcp.af_inet6](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-af_inet6)
-24. [Tcp.sock_stream](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-sock_stream)
-25. [Tcp.sock_dgram](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-sock_dgram)
-26. [Tcp.sol_socket](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-sol_socket)
-27. [Tcp.so_reuseaddr](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-so_reuseaddr)
-28. [Tcp.ipproto_tcp](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-ipproto_tcp)
-29. [Tcp.tcp_nodelay](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-tcp_nodelay)
-30. [Tcp.evfilt_read](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-evfilt_read)
-31. [Tcp.evfilt_write](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-evfilt_write)
-32. [Tcp.ev_add](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-ev_add)
-33. [Tcp.ev_enable](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-ev_enable)
-34. [Tcp.ev_oneshot](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-ev_oneshot)
-35. [Tcp.open_socket](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-open_socket)
-36. [Tcp.open_kqueue](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-open_kqueue)
-37. [Tcp.close_fd](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-close_fd)
-38. [Tcp.encode_loopback_sockaddr](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-encode_loopback_sockaddr)
-39. [Tcp.decode_sockaddr_port](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-decode_sockaddr_port)
-40. [Tcp.wait_readable](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-wait_readable)
-41. [Tcp.clamp_backlog](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-clamp_backlog)
-42. [FakeTransport](https://g-cqd.github.io/al/api/al-std-net-tcp#faketransport)
-43. [FakeTransport.is_fake](https://g-cqd.github.io/al/api/al-std-net-tcp#faketransport-is_fake)
-44. [FakeTransport.clamp_backlog](https://g-cqd.github.io/al/api/al-std-net-tcp#faketransport-clamp_backlog)
-45. [FakeTransport.create](https://g-cqd.github.io/al/api/al-std-net-tcp#faketransport-create)
-46. [FakeTransport.record_connect](https://g-cqd.github.io/al/api/al-std-net-tcp#faketransport-record_connect)
-47. [FakeTransport.record_send](https://g-cqd.github.io/al/api/al-std-net-tcp#faketransport-record_send)
+1. [NetError](https://g-cqd.github.io/al/api/al-std-net-tcp#neterror)
+2. [SocketTransport](https://g-cqd.github.io/al/api/al-std-net-tcp#sockettransport)
+3. [TcpStream](https://g-cqd.github.io/al/api/al-std-net-tcp#tcpstream)
+4. [TcpStream.raw_fd](https://g-cqd.github.io/al/api/al-std-net-tcp#tcpstream-raw-fd)
+5. [TcpStream.port](https://g-cqd.github.io/al/api/al-std-net-tcp#tcpstream-port)
+6. [TcpStream.connect_loopback](https://g-cqd.github.io/al/api/al-std-net-tcp#tcpstream-connect-loopback)
+7. [TcpStream.wait_readable](https://g-cqd.github.io/al/api/al-std-net-tcp#tcpstream-wait-readable)
+8. [TcpStream.send_str](https://g-cqd.github.io/al/api/al-std-net-tcp#tcpstream-send-str)
+9. [TcpStream.recv_into](https://g-cqd.github.io/al/api/al-std-net-tcp#tcpstream-recv-into)
+10. [TcpStream.release](https://g-cqd.github.io/al/api/al-std-net-tcp#tcpstream-release)
+11. [TcpListener](https://g-cqd.github.io/al/api/al-std-net-tcp#tcplistener)
+12. [TcpListener.raw_fd](https://g-cqd.github.io/al/api/al-std-net-tcp#tcplistener-raw-fd)
+13. [TcpListener.port](https://g-cqd.github.io/al/api/al-std-net-tcp#tcplistener-port)
+14. [TcpListener.bind_loopback](https://g-cqd.github.io/al/api/al-std-net-tcp#tcplistener-bind-loopback)
+15. [TcpListener.accept_stream](https://g-cqd.github.io/al/api/al-std-net-tcp#tcplistener-accept-stream)
+16. [TcpListener.release](https://g-cqd.github.io/al/api/al-std-net-tcp#tcplistener-release)
+17. [Tcp](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp)
+18. [Tcp.is_fake](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-is-fake)
+19. [Tcp.af_inet](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-af-inet)
+20. [Tcp.af_inet6](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-af-inet6)
+21. [Tcp.sock_stream](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-sock-stream)
+22. [Tcp.sock_dgram](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-sock-dgram)
+23. [Tcp.sol_socket](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-sol-socket)
+24. [Tcp.so_reuseaddr](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-so-reuseaddr)
+25. [Tcp.ipproto_tcp](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-ipproto-tcp)
+26. [Tcp.tcp_nodelay](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-tcp-nodelay)
+27. [Tcp.encode_loopback_sockaddr](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-encode-loopback-sockaddr)
+28. [Tcp.decode_sockaddr_port](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-decode-sockaddr-port)
+29. [Tcp.wait_readable_fd](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-wait-readable-fd)
+30. [Tcp.clamp_backlog](https://g-cqd.github.io/al/api/al-std-net-tcp#tcp-clamp-backlog)
+31. [FakeTransport](https://g-cqd.github.io/al/api/al-std-net-tcp#faketransport)
+32. [FakeTransport.is_fake](https://g-cqd.github.io/al/api/al-std-net-tcp#faketransport-is-fake)
+33. [FakeTransport.clamp_backlog](https://g-cqd.github.io/al/api/al-std-net-tcp#faketransport-clamp-backlog)
+34. [FakeTransport.create](https://g-cqd.github.io/al/api/al-std-net-tcp#faketransport-create)
+35. [FakeTransport.record_connect](https://g-cqd.github.io/al/api/al-std-net-tcp#faketransport-record-connect)
+36. [FakeTransport.record_send](https://g-cqd.github.io/al/api/al-std-net-tcp#faketransport-record-send)

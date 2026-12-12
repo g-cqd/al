@@ -1,6 +1,6 @@
 # al.std.core.error · API · al
 
-> API documentation for al.std.core.error (7 symbols) in core/error.al.
+> Zero-cost typed error handling (`MathError`, `CheckedMath`) demonstrating `throws(E)`, `throw`, `try`, `do/catch`, and `defer(on_error)`. (7 symbols in core/error.al).
 
 [Back](https://g-cqd.github.io/al/api)
 
@@ -58,99 +58,100 @@ On this page
 2. [MathError.code](https://g-cqd.github.io/al/api/al-std-core-error#matherror-code)
 3. [CheckedMath](https://g-cqd.github.io/al/api/al-std-core-error#checkedmath)
 4. [CheckedMath.divide](https://g-cqd.github.io/al/api/al-std-core-error#checkedmath-divide)
-5. [CheckedMath.divide_twice](https://g-cqd.github.io/al/api/al-std-core-error#checkedmath-divide_twice)
-6. [CheckedMath.element_at](https://g-cqd.github.io/al/api/al-std-core-error#checkedmath-element_at)
-7. [CheckedMath.sum_pair](https://g-cqd.github.io/al/api/al-std-core-error#checkedmath-sum_pair)
+5. [CheckedMath.divide_twice](https://g-cqd.github.io/al/api/al-std-core-error#checkedmath-divide-twice)
+6. [CheckedMath.element_at](https://g-cqd.github.io/al/api/al-std-core-error#checkedmath-element-at)
+7. [CheckedMath.sum_pair](https://g-cqd.github.io/al/api/al-std-core-error#checkedmath-sum-pair)
 
 1. [Home](https://g-cqd.github.io/al/)
 2. [API](https://g-cqd.github.io/al/api)
 3. al.std.core.error
 
-CORE · safe · 7 SYMBOLS
+CORE · safe · 7 SYMBOLS · ☑ 5 VERIFIED
 
 ## al.std.core.error
 
-Source: [`core/error.al`](https://g-cqd.github.io/al/api/source/core-error-al) · [View core/error.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/core/error.al)
+Zero-cost typed error handling (\`MathError\`, \`CheckedMath\`) demonstrating \`throws(E)\`, \`throw\`, \`try\`, \`do/catch\`, and \`defer(on_error)\`.
 
-## MathError {#matherror}
+Source: [`core/error.al`](https://g-cqd.github.io/al/api/source/core-error-al)· [View core/error.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/core/error.al)
 
-`enum`
+Symbols in al.std.core.error
+
+[MathError (enum)](https://g-cqd.github.io/al/api/al-std-core-error#matherror) [CheckedMath (struct)](https://g-cqd.github.io/al/api/al-std-core-error#checkedmath)
+
+## [MathError](https://g-cqd.github.io/al/api/al-std-core-error#matherror)
+
+enum
 
 ```al
-enum MathError { division_by_zero, out_of_bounds }
+pub enum MathError
 ```
 
-**Definition:** [`core/error.al:4`](/api/source/core-error-al#L4) · [GitHub `L4`](https://github.com/g-cqd/al/blob/main/stdlib/core/error.al#L4)
+Definition: [core/error.al:5](https://g-cqd.github.io/al/api/source/core-error-al#L5)· [GitHub L5](https://github.com/g-cqd/al/blob/main/stdlib/core/error.al#L5)
 
 Domain error enum demonstrating zero-cost typed `throws(MathError)` propagation in pure `al`.
 
-**Referenced by (6):**
+Cases
 
-- [`core/error.al:29`](/api/source/core-error-al#L29) — `pub fun divide(_ a: u64, by b: u64) throws(MathError) -> u64 {`
-- [`core/error.al:31`](/api/source/core-error-al#L31) — `throw MathError.division_by_zero`
-- [`core/error.al:37`](/api/source/core-error-al#L37) — `pub fun divide_twice(_ a: u64, by b: u64, then c: u64, mut stats: Span<u64>) throws(MathError) -> u64 {`
-- [`core/error.al:46`](/api/source/core-error-al#L46) — `pub fun element_at(_ xs: Span<u64>, at idx: usize) throws(MathError) -> u64 {`
-- [`core/error.al:48`](/api/source/core-error-al#L48) — `throw MathError.out_of_bounds(idx)`
-- [`core/error.al:54`](/api/source/core-error-al#L54) — `pub fun sum_pair(_ xs: Span<u64>, _ i: usize, _ j: usize) throws(MathError) -> u64 {`
+`case division_by_zero`
 
----
+`case out_of_bounds(usize)`
 
-### MathError.code {#matherror-code}
+Referenced by (6)
 
-`method` · **☑ FormalSAT VERIFIED**
+- [core/error.al:30](https://g-cqd.github.io/al/api/source/core-error-al#L30) — `pub fun divide(_ a: u64, by b: u64) throws(MathError) -> u64 {`
+- [core/error.al:32](https://g-cqd.github.io/al/api/source/core-error-al#L32) — `throw MathError.division_by_zero`
+- [core/error.al:38](https://g-cqd.github.io/al/api/source/core-error-al#L38) — `pub fun divide_twice(_ a: u64, by b: u64, then c: u64, mut stats: Span\<u64>) throws(MathError) -> u64 {`
+- [core/error.al:47](https://g-cqd.github.io/al/api/source/core-error-al#L47) — `pub fun element_at(_ xs: Span\<u64>, at idx: usize) throws(MathError) -> u64 {`
+- [core/error.al:49](https://g-cqd.github.io/al/api/source/core-error-al#L49) — `throw MathError.out_of_bounds(idx)`
+- [core/error.al:55](https://g-cqd.github.io/al/api/source/core-error-al#L55) — `pub fun sum_pair(_ xs: Span\<u64>, _ i: usize, _ j: usize) throws(MathError) -> u64 {`
+
+### [MathError.code](https://g-cqd.github.io/al/api/al-std-core-error#matherror-code)
+
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun MathError.code(self) -> named(name: "i32", args: [])
+pub fun code(self) -> i32
 ```
 
-**Definition:** [`core/error.al:9`](/api/source/core-error-al#L9) · [GitHub `L9`](https://github.com/g-cqd/al/blob/main/stdlib/core/error.al#L9)
+Definition: [core/error.al:10](https://g-cqd.github.io/al/api/source/core-error-al#L10)· [GitHub L10](https://github.com/g-cqd/al/blob/main/stdlib/core/error.al#L10)
 
 Returns a compact numeric error tag (`1` = divide by zero, `2` = out of bounds).
 
----
+## [CheckedMath](https://g-cqd.github.io/al/api/al-std-core-error#checkedmath)
 
-## CheckedMath {#checkedmath}
-
-`struct`
+struct
 
 ```al
-public struct CheckedMath
+pub struct CheckedMath
 ```
 
-**Definition:** [`core/error.al:19`](/api/source/core-error-al#L19) · [GitHub `L19`](https://github.com/g-cqd/al/blob/main/stdlib/core/error.al#L19)
+Definition: [core/error.al:20](https://g-cqd.github.io/al/api/source/core-error-al#L20)· [GitHub L20](https://github.com/g-cqd/al/blob/main/stdlib/core/error.al#L20)
 
 Pure-`al` throwing helpers demonstrating typed `throws(MathError)`, `try`, `do/catch`, `defer`, and `defer(on_error)` with zero stack-unwinding overhead.
 
-**Referenced by (7):**
+Referenced by (7)
 
-- [`core/error.al:40`](/api/source/core-error-al#L40) — `let q1: u64 = try CheckedMath.divide(a, by: b)`
-- [`core/error.al:41`](/api/source/core-error-al#L41) — `let q2: u64 = try CheckedMath.divide(q1, by: c)`
-- [`core/error.al:55`](/api/source/core-error-al#L55) — `let a: u64 = try CheckedMath.element_at(xs, at: i)`
-- [`core/error.al:56`](/api/source/core-error-al#L56) — `let b: u64 = try CheckedMath.element_at(xs, at: j)`
-- [`core/error.al:65`](/api/source/core-error-al#L65) — `let q: u64 = try CheckedMath.divide_twice(100, by: 5, then: 2, mut stats)`
-- [`core/error.al:73`](/api/source/core-error-al#L73) — `let _v: u64 = try CheckedMath.divide_twice(100, by: 0, then: 2, mut stats)`
-- [`core/error.al:82`](/api/source/core-error-al#L82) — `let _s: u64 = try CheckedMath.sum_pair(xs, 0, 99)`
+- [core/error.al:41](https://g-cqd.github.io/al/api/source/core-error-al#L41) — `let q1: u64 = try CheckedMath.divide(a, by: b)`
+- [core/error.al:42](https://g-cqd.github.io/al/api/source/core-error-al#L42) — `let q2: u64 = try CheckedMath.divide(q1, by: c)`
+- [core/error.al:56](https://g-cqd.github.io/al/api/source/core-error-al#L56) — `let a: u64 = try CheckedMath.element_at(xs, at: i)`
+- [core/error.al:57](https://g-cqd.github.io/al/api/source/core-error-al#L57) — `let b: u64 = try CheckedMath.element_at(xs, at: j)`
+- [core/error.al:66](https://g-cqd.github.io/al/api/source/core-error-al#L66) — `let q: u64 = try CheckedMath.divide_twice(100, by: 5, then: 2, mut stats)`
+- [core/error.al:74](https://g-cqd.github.io/al/api/source/core-error-al#L74) — `let _v: u64 = try CheckedMath.divide_twice(100, by: 0, then: 2, mut stats)`
+- [core/error.al:83](https://g-cqd.github.io/al/api/source/core-error-al#L83) — `let _s: u64 = try CheckedMath.sum_pair(xs, 0, 99)`
 
----
+### [CheckedMath.divide](https://g-cqd.github.io/al/api/al-std-core-error#checkedmath-divide)
 
-### CheckedMath.divide {#checkedmath-divide}
-
-`method` · **☑ FormalSAT PROVEN (1)**
+method ☑ FormalSAT PROVEN (1)
 
 ```al
-fun CheckedMath.divide(a: named(name: "u64", args: []), b: named(name: "u64", args: [])) throws(named(name: "MathError", args: [])) -> named(name: "u64", args: [])
+pub fun divide(_ a: u64, by b: u64) throws(MathError) -> u64
 ```
 
-**Definition:** [`core/error.al:29`](/api/source/core-error-al#L29) · [GitHub `L29`](https://github.com/g-cqd/al/blob/main/stdlib/core/error.al#L29)
+Definition: [core/error.al:30](https://g-cqd.github.io/al/api/source/core-error-al#L30)· [GitHub L30](https://github.com/g-cqd/al/blob/main/stdlib/core/error.al#L30)
 
 Divides `a` by `b`, throwing [`MathError`](#matherror) when `b == 0`.
 
 `FormalSAT` proves the division is strictly safe after the early-exit `throw` guard.
-
-| Parameter | Description |
-| --- | --- |
-| `a` | Unsigned 64-bit dividend. |
-| `b` | Unsigned 64-bit divisor (must be non-zero). |
 
 **Returns:** Exact integer quotient `a / b`.
 
@@ -158,70 +159,77 @@ Divides `a` by `b`, throwing [`MathError`](#matherror) when `b == 0`.
 
 - [`MathError`](#matherror) — `division_by_zero` when `b == 0`.
 
-**See also:** [`CheckedMath.divide_twice`](#checkedmath-divide_twice)
+**See also:** [`CheckedMath.divide_twice`](#checkedmath-divide-twice)
 
-**Referenced by (2):**
+| Parameter | Description |
+| --- | --- |
+| `a` |
 
-- [`core/error.al:40`](/api/source/core-error-al#L40) — `let q1: u64 = try CheckedMath.divide(a, by: b)`
-- [`core/error.al:41`](/api/source/core-error-al#L41) — `let q2: u64 = try CheckedMath.divide(q1, by: c)`
+Unsigned 64-bit dividend.
 
----
+ |
+| `b` |
 
-### CheckedMath.divide_twice {#checkedmath-divide_twice}
+Unsigned 64-bit divisor (must be non-zero).
 
-`method` · **☑ FormalSAT VERIFIED**
+ |
+
+Referenced by (2)
+
+- [core/error.al:41](https://g-cqd.github.io/al/api/source/core-error-al#L41) — `let q1: u64 = try CheckedMath.divide(a, by: b)`
+- [core/error.al:42](https://g-cqd.github.io/al/api/source/core-error-al#L42) — `let q2: u64 = try CheckedMath.divide(q1, by: c)`
+
+### [CheckedMath.divide_twice](https://g-cqd.github.io/al/api/al-std-core-error#checkedmath-divide-twice)
+
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun CheckedMath.divide_twice(a: named(name: "u64", args: []), b: named(name: "u64", args: []), c: named(name: "u64", args: []), mut stats: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u64", args: [])])) throws(named(name: "MathError", args: [])) -> named(name: "u64", args: [])
+pub fun divide_twice(_ a: u64, by b: u64, then c: u64, mut stats: Span<u64>) throws(MathError) -> u64
 ```
 
-**Definition:** [`core/error.al:37`](/api/source/core-error-al#L37) · [GitHub `L37`](https://github.com/g-cqd/al/blob/main/stdlib/core/error.al#L37)
+Definition: [core/error.al:38](https://g-cqd.github.io/al/api/source/core-error-al#L38)· [GitHub L38](https://github.com/g-cqd/al/blob/main/stdlib/core/error.al#L38)
 
 Chains two throwing divisions, executing `defer` on every exit and `defer(on_error)` ONLY on throw.
 
-**Referenced by (2):**
+Referenced by (2)
 
-- [`core/error.al:65`](/api/source/core-error-al#L65) — `let q: u64 = try CheckedMath.divide_twice(100, by: 5, then: 2, mut stats)`
-- [`core/error.al:73`](/api/source/core-error-al#L73) — `let _v: u64 = try CheckedMath.divide_twice(100, by: 0, then: 2, mut stats)`
+- [core/error.al:66](https://g-cqd.github.io/al/api/source/core-error-al#L66) — `let q: u64 = try CheckedMath.divide_twice(100, by: 5, then: 2, mut stats)`
+- [core/error.al:74](https://g-cqd.github.io/al/api/source/core-error-al#L74) — `let _v: u64 = try CheckedMath.divide_twice(100, by: 0, then: 2, mut stats)`
 
----
+### [CheckedMath.element_at](https://g-cqd.github.io/al/api/al-std-core-error#checkedmath-element-at)
 
-### CheckedMath.element_at {#checkedmath-element_at}
-
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun CheckedMath.element_at(xs: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u64", args: [])]), idx: named(name: "usize", args: [])) throws(named(name: "MathError", args: [])) -> named(name: "u64", args: [])
+pub fun element_at(_ xs: Span<u64>, at idx: usize) throws(MathError) -> u64
 ```
 
-**Definition:** [`core/error.al:46`](/api/source/core-error-al#L46) · [GitHub `L46`](https://github.com/g-cqd/al/blob/main/stdlib/core/error.al#L46)
+Definition: [core/error.al:47](https://g-cqd.github.io/al/api/source/core-error-al#L47)· [GitHub L47](https://github.com/g-cqd/al/blob/main/stdlib/core/error.al#L47)
 
 Bounds-checked span lookup throwing `MathError.out_of_bounds(idx)`.
 
-**Referenced by (2):**
+Referenced by (2)
 
-- [`core/error.al:55`](/api/source/core-error-al#L55) — `let a: u64 = try CheckedMath.element_at(xs, at: i)`
-- [`core/error.al:56`](/api/source/core-error-al#L56) — `let b: u64 = try CheckedMath.element_at(xs, at: j)`
+- [core/error.al:56](https://g-cqd.github.io/al/api/source/core-error-al#L56) — `let a: u64 = try CheckedMath.element_at(xs, at: i)`
+- [core/error.al:57](https://g-cqd.github.io/al/api/source/core-error-al#L57) — `let b: u64 = try CheckedMath.element_at(xs, at: j)`
 
----
+### [CheckedMath.sum_pair](https://g-cqd.github.io/al/api/al-std-core-error#checkedmath-sum-pair)
 
-### CheckedMath.sum_pair {#checkedmath-sum_pair}
-
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun CheckedMath.sum_pair(xs: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u64", args: [])]), i: named(name: "usize", args: []), j: named(name: "usize", args: [])) throws(named(name: "MathError", args: [])) -> named(name: "u64", args: [])
+pub fun sum_pair(_ xs: Span<u64>, _ i: usize, _ j: usize) throws(MathError) -> u64
 ```
 
-**Definition:** [`core/error.al:54`](/api/source/core-error-al#L54) · [GitHub `L54`](https://github.com/g-cqd/al/blob/main/stdlib/core/error.al#L54)
+Definition: [core/error.al:55](https://g-cqd.github.io/al/api/source/core-error-al#L55)· [GitHub L55](https://github.com/g-cqd/al/blob/main/stdlib/core/error.al#L55)
 
 Sums two elements using `try` propagation.
 
-**Referenced by (1):**
+Referenced by (1)
 
-- [`core/error.al:82`](/api/source/core-error-al#L82) — `let _s: u64 = try CheckedMath.sum_pair(xs, 0, 99)`
+- [core/error.al:83](https://g-cqd.github.io/al/api/source/core-error-al#L83) — `let _s: u64 = try CheckedMath.sum_pair(xs, 0, 99)`
 
----
+[Next Module al.std.collections.map](https://g-cqd.github.io/al/api/al-std-collections-map)
 
 [al](https://g-cqd.github.io/al/) [Guides](https://g-cqd.github.io/al/guides) [API](https://g-cqd.github.io/al/api) [Architecture](https://g-cqd.github.io/al/architecture) [GitHub](https://github.com/g-cqd/al)
 
@@ -233,6 +241,6 @@ On this page
 2. [MathError.code](https://g-cqd.github.io/al/api/al-std-core-error#matherror-code)
 3. [CheckedMath](https://g-cqd.github.io/al/api/al-std-core-error#checkedmath)
 4. [CheckedMath.divide](https://g-cqd.github.io/al/api/al-std-core-error#checkedmath-divide)
-5. [CheckedMath.divide_twice](https://g-cqd.github.io/al/api/al-std-core-error#checkedmath-divide_twice)
-6. [CheckedMath.element_at](https://g-cqd.github.io/al/api/al-std-core-error#checkedmath-element_at)
-7. [CheckedMath.sum_pair](https://g-cqd.github.io/al/api/al-std-core-error#checkedmath-sum_pair)
+5. [CheckedMath.divide_twice](https://g-cqd.github.io/al/api/al-std-core-error#checkedmath-divide-twice)
+6. [CheckedMath.element_at](https://g-cqd.github.io/al/api/al-std-core-error#checkedmath-element-at)
+7. [CheckedMath.sum_pair](https://g-cqd.github.io/al/api/al-std-core-error#checkedmath-sum-pair)

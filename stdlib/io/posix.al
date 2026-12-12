@@ -1,3 +1,4 @@
+/// Darwin/POSIX file descriptor constants (`O_*`, standard streams), `errno` mapping, and `FormalSAT`-proven slice/chunk bounds.
 mod al.std.io.posix
 
 /// Typed POSIX I/O error mapped from `errno`.
@@ -24,15 +25,24 @@ pub enum IoErr: i32 {
 
 /// POSIX / Darwin file descriptor constants & verified slice/chunk bounds.
 pub struct Posix {
+    /// Darwin `open(2)` flag `O_RDONLY` (`0x0000`) — open for reading only.
     pub fun o_rdonly() -> i32  { 0x0000 }
+    /// Darwin `open(2)` flag `O_WRONLY` (`0x0001`) — open for writing only.
     pub fun o_wronly() -> i32  { 0x0001 }
+    /// Darwin `open(2)` flag `O_RDWR` (`0x0002`) — open for reading and writing.
     pub fun o_rdwr() -> i32    { 0x0002 }
+    /// Darwin `open(2)` flag `O_CREAT` (`0x0200`) — create file if it does not exist.
     pub fun o_creat() -> i32   { 0x0200 }
+    /// Darwin `open(2)` flag `O_TRUNC` (`0x0400`) — truncate file length to `0`.
     pub fun o_trunc() -> i32   { 0x0400 }
+    /// Darwin `open(2)` flag `O_CLOEXEC` (`0x01000000`) — atomically close descriptor across `exec`.
     pub fun o_cloexec() -> i32 { 0x01000000 }
 
+    /// Standard input file descriptor (`STDIN_FILENO = 0`).
     pub fun fd_stdin() -> i32  { 0 }
+    /// Standard output file descriptor (`STDOUT_FILENO = 1`).
     pub fun fd_stdout() -> i32 { 1 }
+    /// Standard error file descriptor (`STDERR_FILENO = 2`).
     pub fun fd_stderr() -> i32 { 2 }
 
     /// Computes a bounded POSIX read chunk size guaranteed `<= remaining` and `<= max_chunk`.

@@ -1,6 +1,6 @@
 # al.std.io.file · API · al
 
-> API documentation for al.std.io.file (26 symbols) in io/file.al.
+> Linear POSIX file handles (`File`) with typed `throws(IoError)`, production `PosixFileSystem`, and zero-disk `InMemoryFileSystem`. (21 symbols in io/file.al).
 
 [Back](https://g-cqd.github.io/al/api)
 
@@ -54,475 +54,414 @@ Reference
 
 On this page
 
-1. [open](https://g-cqd.github.io/al/api/al-std-io-file#open)
-2. [write](https://g-cqd.github.io/al/api/al-std-io-file#write)
-3. [read](https://g-cqd.github.io/al/api/al-std-io-file#read)
-4. [close](https://g-cqd.github.io/al/api/al-std-io-file#close)
-5. [unlink](https://g-cqd.github.io/al/api/al-std-io-file#unlink)
-6. [IoError](https://g-cqd.github.io/al/api/al-std-io-file#ioerror)
-7. [FileSystem](https://g-cqd.github.io/al/api/al-std-io-file#filesystem)
-8. [File](https://g-cqd.github.io/al/api/al-std-io-file#file)
-9. [File.raw_fd](https://g-cqd.github.io/al/api/al-std-io-file#file-raw_fd)
-10. [File.default_mode](https://g-cqd.github.io/al/api/al-std-io-file#file-default_mode)
-11. [File.write_create_flags](https://g-cqd.github.io/al/api/al-std-io-file#file-write_create_flags)
-12. [File.read_only_flags](https://g-cqd.github.io/al/api/al-std-io-file#file-read_only_flags)
-13. [File.create_write](https://g-cqd.github.io/al/api/al-std-io-file#file-create_write)
-14. [File.open_read](https://g-cqd.github.io/al/api/al-std-io-file#file-open_read)
-15. [File.write_str](https://g-cqd.github.io/al/api/al-std-io-file#file-write_str)
-16. [File.read_into](https://g-cqd.github.io/al/api/al-std-io-file#file-read_into)
-17. [File.release](https://g-cqd.github.io/al/api/al-std-io-file#file-release)
-18. [PosixFileSystem](https://g-cqd.github.io/al/api/al-std-io-file#posixfilesystem)
-19. [PosixFileSystem.is_in_memory](https://g-cqd.github.io/al/api/al-std-io-file#posixfilesystem-is_in_memory)
-20. [PosixFileSystem.default_mode](https://g-cqd.github.io/al/api/al-std-io-file#posixfilesystem-default_mode)
-21. [InMemoryFileSystem](https://g-cqd.github.io/al/api/al-std-io-file#inmemoryfilesystem)
-22. [InMemoryFileSystem.is_in_memory](https://g-cqd.github.io/al/api/al-std-io-file#inmemoryfilesystem-is_in_memory)
-23. [InMemoryFileSystem.default_mode](https://g-cqd.github.io/al/api/al-std-io-file#inmemoryfilesystem-default_mode)
-24. [InMemoryFileSystem.create](https://g-cqd.github.io/al/api/al-std-io-file#inmemoryfilesystem-create)
-25. [InMemoryFileSystem.inject_failure](https://g-cqd.github.io/al/api/al-std-io-file#inmemoryfilesystem-inject_failure)
-26. [InMemoryFileSystem.record_write](https://g-cqd.github.io/al/api/al-std-io-file#inmemoryfilesystem-record_write)
+1. [IoError](https://g-cqd.github.io/al/api/al-std-io-file#ioerror)
+2. [FileSystem](https://g-cqd.github.io/al/api/al-std-io-file#filesystem)
+3. [File](https://g-cqd.github.io/al/api/al-std-io-file#file)
+4. [File.raw_fd](https://g-cqd.github.io/al/api/al-std-io-file#file-raw-fd)
+5. [File.default_mode](https://g-cqd.github.io/al/api/al-std-io-file#file-default-mode)
+6. [File.write_create_flags](https://g-cqd.github.io/al/api/al-std-io-file#file-write-create-flags)
+7. [File.read_only_flags](https://g-cqd.github.io/al/api/al-std-io-file#file-read-only-flags)
+8. [File.create_write](https://g-cqd.github.io/al/api/al-std-io-file#file-create-write)
+9. [File.open_read](https://g-cqd.github.io/al/api/al-std-io-file#file-open-read)
+10. [File.write_str](https://g-cqd.github.io/al/api/al-std-io-file#file-write-str)
+11. [File.read_into](https://g-cqd.github.io/al/api/al-std-io-file#file-read-into)
+12. [File.release](https://g-cqd.github.io/al/api/al-std-io-file#file-release)
+13. [PosixFileSystem](https://g-cqd.github.io/al/api/al-std-io-file#posixfilesystem)
+14. [PosixFileSystem.is_in_memory](https://g-cqd.github.io/al/api/al-std-io-file#posixfilesystem-is-in-memory)
+15. [PosixFileSystem.default_mode](https://g-cqd.github.io/al/api/al-std-io-file#posixfilesystem-default-mode)
+16. [InMemoryFileSystem](https://g-cqd.github.io/al/api/al-std-io-file#inmemoryfilesystem)
+17. [InMemoryFileSystem.is_in_memory](https://g-cqd.github.io/al/api/al-std-io-file#inmemoryfilesystem-is-in-memory)
+18. [InMemoryFileSystem.default_mode](https://g-cqd.github.io/al/api/al-std-io-file#inmemoryfilesystem-default-mode)
+19. [InMemoryFileSystem.create](https://g-cqd.github.io/al/api/al-std-io-file#inmemoryfilesystem-create)
+20. [InMemoryFileSystem.inject_failure](https://g-cqd.github.io/al/api/al-std-io-file#inmemoryfilesystem-inject-failure)
+21. [InMemoryFileSystem.record_write](https://g-cqd.github.io/al/api/al-std-io-file#inmemoryfilesystem-record-write)
 
 1. [Home](https://g-cqd.github.io/al/)
 2. [API](https://g-cqd.github.io/al/api)
 3. al.std.io.file
 
-IO · safe · 26 SYMBOLS
+I/O · safe · 21 SYMBOLS · ☑ 16 VERIFIED
 
 ## al.std.io.file
 
-Source: [`io/file.al`](https://g-cqd.github.io/al/api/source/io-file-al) · [View io/file.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al)
+Linear POSIX file handles (\`File\`) with typed \`throws(IoError)\`, production \`PosixFileSystem\`, and zero-disk \`InMemoryFileSystem\`.
 
-## open {#open}
+Source: [`io/file.al`](https://g-cqd.github.io/al/api/source/io-file-al)· [View io/file.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al)
 
-`function` · **☑ FormalSAT VERIFIED**
+Symbols in al.std.io.file
 
-```al
-fun open(path: named(name: "Str", args: []), flags: named(name: "i32", args: []), mode: named(name: "u32", args: [])) -> named(name: "i32", args: [])
-```
+[IoError (enum)](https://g-cqd.github.io/al/api/al-std-io-file#ioerror) [FileSystem (protocol)](https://g-cqd.github.io/al/api/al-std-io-file#filesystem) [File (linear struct)](https://g-cqd.github.io/al/api/al-std-io-file#file) [PosixFileSystem (struct)](https://g-cqd.github.io/al/api/al-std-io-file#posixfilesystem) [InMemoryFileSystem (struct)](https://g-cqd.github.io/al/api/al-std-io-file#inmemoryfilesystem)
 
-**Definition:** [`io/file.al:4`](/api/source/io-file-al#L4) · [GitHub `L4`](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L4)
+## [IoError](https://g-cqd.github.io/al/api/al-std-io-file#ioerror)
 
-Direct POSIX / Darwin `libSystem.B.dylib` file I/O syscalls (zero Swift runtime!).
-
-**Referenced by (6):**
-
-- [`concurrency/session.al:8`](/api/source/concurrency-session-al#L8) — `state idle -> open | closed`
-- [`concurrency/session.al:9`](/api/source/concurrency-session-al#L9) — `state open -> authed | closed`
-- [`io/file.al:54`](/api/source/io-file-al#L54) — `let fd: i32 = open(path, File.write_create_flags(), File.default_mode())`
-- [`io/file.al:61`](/api/source/io-file-al#L61) — `let fd: i32 = open(path, File.read_only_flags(), 0)`
-- [`testing/probe.al:63`](/api/source/testing-probe-al#L63) — `pub fun open(_ currently_open: bool) -> bool`
-- [`testing/probe.al:122`](/api/source/testing-probe-al#L122) — `AsyncGate.open(false)`
-
----
-
-## write {#write}
-
-`function` · **☑ FormalSAT VERIFIED**
+enum
 
 ```al
-fun write(fd: named(name: "i32", args: []), buf: named(name: "Str", args: []), len: named(name: "usize", args: [])) -> named(name: "i64", args: [])
+pub enum IoError
 ```
 
-**Definition:** [`io/file.al:5`](/api/source/io-file-al#L5) · [GitHub `L5`](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L5)
-
-**Referenced by (1):**
-
-- [`io/file.al:68`](/api/source/io-file-al#L68) — `let n: i64 = write(self.fd, data, len)`
-
----
-
-## read {#read}
-
-`function` · **☑ FormalSAT VERIFIED**
-
-```al
-fun read(fd: named(name: "i32", args: []), mut buf: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u8", args: [])]), len: named(name: "usize", args: [])) -> named(name: "i64", args: [])
-```
-
-**Definition:** [`io/file.al:6`](/api/source/io-file-al#L6) · [GitHub `L6`](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L6)
-
-**Referenced by (1):**
-
-- [`io/file.al:75`](/api/source/io-file-al#L75) — `let n: i64 = read(self.fd, mut buf, len)`
-
----
-
-## close {#close}
-
-`function` · **☑ FormalSAT VERIFIED**
-
-```al
-fun close(fd: named(name: "i32", args: [])) -> named(name: "i32", args: [])
-```
-
-**Definition:** [`io/file.al:7`](/api/source/io-file-al#L7) · [GitHub `L7`](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L7)
-
-**Referenced by (4):**
-
-- [`io/file.al:82`](/api/source/io-file-al#L82) — `let _c: i32 = close(self.fd)`
-- [`net/tcp.al:22`](/api/source/net-tcp-al#L22) — `native fun close(_ fd: i32) -> i32`
-- [`net/tcp.al:84`](/api/source/net-tcp-al#L84) — `close(fd)`
-- [`net/tcp.al:129`](/api/source/net-tcp-al#L129) — `let _ = close(kq)`
-
----
-
-## unlink {#unlink}
-
-`function` · **☑ FormalSAT VERIFIED**
-
-```al
-fun unlink(path: named(name: "Str", args: [])) -> named(name: "i32", args: [])
-```
-
-**Definition:** [`io/file.al:8`](/api/source/io-file-al#L8) · [GitHub `L8`](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L8)
-
-**Referenced by (1):**
-
-- [`io/file.al:151`](/api/source/io-file-al#L151) — `defer { let _u: i32 = unlink(path) }`
-
----
-
-## IoError {#ioerror}
-
-`enum`
-
-```al
-enum IoError { open_failed, write_failed, read_failed, permission_denied }
-```
-
-**Definition:** [`io/file.al:11`](/api/source/io-file-al#L11) · [GitHub `L11`](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L11)
+Definition: [io/file.al:12](https://g-cqd.github.io/al/api/source/io-file-al#L12)· [GitHub L12](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L12)
 
 Typed error enum for POSIX & in-memory file system operations.
 
-**Referenced by (10):**
+Cases
 
-- [`io/file.al:53`](/api/source/io-file-al#L53) — `pub fun create_write(path: Str) throws(IoError) -> File {`
-- [`io/file.al:55`](/api/source/io-file-al#L55) — `if fd < 0 { throw IoError.open_failed }`
-- [`io/file.al:60`](/api/source/io-file-al#L60) — `pub fun open_read(path: Str) throws(IoError) -> File {`
-- [`io/file.al:62`](/api/source/io-file-al#L62) — `if fd < 0 { throw IoError.open_failed }`
-- [`io/file.al:67`](/api/source/io-file-al#L67) — `pub fun write_str(self, _ data: Str, len: usize) throws(IoError) -> i64 {`
-- [`io/file.al:69`](/api/source/io-file-al#L69) — `if n != (len as i64) { throw IoError.write_failed }`
-- [`io/file.al:74`](/api/source/io-file-al#L74) — `pub fun read_into(self, mut buf: Span<u8>, len: usize) throws(IoError) -> i64 {`
-- [`io/file.al:76`](/api/source/io-file-al#L76) — `if n < 0 { throw IoError.read_failed }`
-- [`io/file.al:120`](/api/source/io-file-al#L120) — `pub fun record_write(mut self, byte_len: usize) throws(IoError) {`
-- [`io/file.al:124`](/api/source/io-file-al#L124) — `throw IoError.permission_denied(err)`
+`case open_failed`
 
----
+`case write_failed`
 
-## FileSystem {#filesystem}
+`case read_failed`
 
-`protocol`
+`case permission_denied(i32)`
+
+Referenced by (10)
+
+- [io/file.al:57](https://g-cqd.github.io/al/api/source/io-file-al#L57) — `pub fun create_write(path: Str) throws(IoError) -> File {`
+- [io/file.al:59](https://g-cqd.github.io/al/api/source/io-file-al#L59) — `if fd \< 0 { throw IoError.open_failed }`
+- [io/file.al:64](https://g-cqd.github.io/al/api/source/io-file-al#L64) — `pub fun open_read(path: Str) throws(IoError) -> File {`
+- [io/file.al:66](https://g-cqd.github.io/al/api/source/io-file-al#L66) — `if fd \< 0 { throw IoError.open_failed }`
+- [io/file.al:71](https://g-cqd.github.io/al/api/source/io-file-al#L71) — `pub fun write_str(self, _ data: Str, len: usize) throws(IoError) -> i64 {`
+- [io/file.al:73](https://g-cqd.github.io/al/api/source/io-file-al#L73) — `if n != (len as i64) { throw IoError.write_failed }`
+- [io/file.al:78](https://g-cqd.github.io/al/api/source/io-file-al#L78) — `pub fun read_into(self, mut buf: Span\<u8>, len: usize) throws(IoError) -> i64 {`
+- [io/file.al:80](https://g-cqd.github.io/al/api/source/io-file-al#L80) — `if n \< 0 { throw IoError.read_failed }`
+- [io/file.al:139](https://g-cqd.github.io/al/api/source/io-file-al#L139) — `pub fun record_write(mut self, byte_len: usize) throws(IoError) {`
+- [io/file.al:143](https://g-cqd.github.io/al/api/source/io-file-al#L143) — `throw IoError.permission_denied(err)`
+
+## [FileSystem](https://g-cqd.github.io/al/api/al-std-io-file#filesystem)
+
+protocol
 
 ```al
-protocol FileSystem
+pub protocol FileSystem
 ```
 
-**Definition:** [`io/file.al:20`](/api/source/io-file-al#L20) · [GitHub `L20`](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L20)
+Definition: [io/file.al:21](https://g-cqd.github.io/al/api/source/io-file-al#L21)· [GitHub L21](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L21)
 
 Protocol seam abstracting file I/O so code defaults to [`PosixFileSystem`](#posixfilesystem) in production and injects [`InMemoryFileSystem`](#inmemoryfilesystem) (zero-disk + fault injection!) in tests.
 
-**Referenced by (2):**
+Protocol Requirements
 
-- [`io/file.al:87`](/api/source/io-file-al#L87) — `pub struct PosixFileSystem: FileSystem {`
-- [`io/file.al:98`](/api/source/io-file-al#L98) — `pub struct InMemoryFileSystem: FileSystem {`
+`pub fun is_in_memory() -> bool`
 
----
+`pub fun default_mode() -> u32`
 
-## File {#file}
+Referenced by (2)
 
-`linear struct`
+- [io/file.al:91](https://g-cqd.github.io/al/api/source/io-file-al#L91) — `pub struct PosixFileSystem: FileSystem {`
+- [io/file.al:105](https://g-cqd.github.io/al/api/source/io-file-al#L105) — `pub struct InMemoryFileSystem: FileSystem {`
 
-```al
-public linear struct File
-```
+## [File](https://g-cqd.github.io/al/api/al-std-io-file#file)
 
-**Definition:** [`io/file.al:29`](/api/source/io-file-al#L29) · [GitHub `L29`](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L29)
-
-Linear POSIX file descriptor handle — must be explicitly closed (`defer { file.close() }`).
-
-**Referenced by (11):**
-
-- [`io/file.al:53`](/api/source/io-file-al#L53) — `pub fun create_write(path: Str) throws(IoError) -> File {`
-- [`io/file.al:54`](/api/source/io-file-al#L54) — `let fd: i32 = open(path, File.write_create_flags(), File.default_mode())`
-- [`io/file.al:56`](/api/source/io-file-al#L56) — `File(fd: fd)`
-- [`io/file.al:60`](/api/source/io-file-al#L60) — `pub fun open_read(path: Str) throws(IoError) -> File {`
-- [`io/file.al:61`](/api/source/io-file-al#L61) — `let fd: i32 = open(path, File.read_only_flags(), 0)`
-- [`io/file.al:63`](/api/source/io-file-al#L63) — `File(fd: fd)`
-- [`io/file.al:93`](/api/source/io-file-al#L93) — `File.default_mode()`
-- [`io/file.al:109`](/api/source/io-file-al#L109) — `File.default_mode()`
-- [`io/file.al:153`](/api/source/io-file-al#L153) — `let wf: File = try File.create_write(path: path)`
-- [`io/file.al:157`](/api/source/io-file-al#L157) — `let rf: File = try File.open_read(path: path)`
-- [`io/file.al:163`](/api/source/io-file-al#L163) — `let bad: File = try File.open_read(path: "/nonexistent/al-path-should-fail")`
-
----
-
-### File.raw_fd {#file-raw_fd}
-
-`method` · **☑ FormalSAT VERIFIED**
+linear struct
 
 ```al
-fun File.raw_fd(self) -> named(name: "i32", args: [])
+pub linear struct File
 ```
 
-**Definition:** [`io/file.al:32`](/api/source/io-file-al#L32) · [GitHub `L32`](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L32)
+Definition: [io/file.al:30](https://g-cqd.github.io/al/api/source/io-file-al#L30)· [GitHub L30](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L30)
 
----
+Linear POSIX file descriptor handle — must be explicitly closed (`defer { file.release() }`).
 
-### File.default_mode {#file-default_mode}
+Fields
 
-`method` · `1 ensures` · **☑ FormalSAT PROVEN (1)**
+`let fd: i32`
+
+Referenced by (11)
+
+- [io/file.al:57](https://g-cqd.github.io/al/api/source/io-file-al#L57) — `pub fun create_write(path: Str) throws(IoError) -> File {`
+- [io/file.al:58](https://g-cqd.github.io/al/api/source/io-file-al#L58) — `let fd: i32 = open(path, File.write_create_flags(), File.default_mode())`
+- [io/file.al:60](https://g-cqd.github.io/al/api/source/io-file-al#L60) — `File(fd: fd)`
+- [io/file.al:64](https://g-cqd.github.io/al/api/source/io-file-al#L64) — `pub fun open_read(path: Str) throws(IoError) -> File {`
+- [io/file.al:65](https://g-cqd.github.io/al/api/source/io-file-al#L65) — `let fd: i32 = open(path, File.read_only_flags(), 0)`
+- [io/file.al:67](https://g-cqd.github.io/al/api/source/io-file-al#L67) — `File(fd: fd)`
+- [io/file.al:100](https://g-cqd.github.io/al/api/source/io-file-al#L100) — `File.default_mode()`
+- [io/file.al:118](https://g-cqd.github.io/al/api/source/io-file-al#L118) — `File.default_mode()`
+- [io/file.al:172](https://g-cqd.github.io/al/api/source/io-file-al#L172) — `let wf: File = try File.create_write(path: path)`
+- [io/file.al:176](https://g-cqd.github.io/al/api/source/io-file-al#L176) — `let rf: File = try File.open_read(path: path)`
+- [io/file.al:182](https://g-cqd.github.io/al/api/source/io-file-al#L182) — `let bad: File = try File.open_read(path: "/nonexistent/al-path-should-fail")`
+
+### [File.raw_fd](https://g-cqd.github.io/al/api/al-std-io-file#file-raw-fd)
+
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun File.default_mode() -> named(name: "u32", args: [])
+pub fun raw_fd(self) -> i32
 ```
 
-**Definition:** [`io/file.al:22`](/api/source/io-file-al#L22) · [GitHub `L22`](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L22)
+Definition: [io/file.al:36](https://g-cqd.github.io/al/api/source/io-file-al#L36)· [GitHub L36](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L36)
 
-**Referenced by (3):**
+Returns the underlying open POSIX file descriptor integer.
 
-- [`io/file.al:54`](/api/source/io-file-al#L54) — `let fd: i32 = open(path, File.write_create_flags(), File.default_mode())`
-- [`io/file.al:93`](/api/source/io-file-al#L93) — `File.default_mode()`
-- [`io/file.al:109`](/api/source/io-file-al#L109) — `File.default_mode()`
+**Returns:** Host OS file descriptor (`>= 0`).
 
----
+### [File.default_mode](https://g-cqd.github.io/al/api/al-std-io-file#file-default-mode)
 
-### File.write_create_flags {#file-write_create_flags}
-
-`method` · **☑ FormalSAT VERIFIED**
+method 1 ensures ☑ FormalSAT PROVEN (1)
 
 ```al
-fun File.write_create_flags() -> named(name: "i32", args: [])
+pub fun default_mode() -> u32
 ```
 
-**Definition:** [`io/file.al:43`](/api/source/io-file-al#L43) · [GitHub `L43`](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L43)
+Definition: [io/file.al:39](https://g-cqd.github.io/al/api/source/io-file-al#L39)· [GitHub L39](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L39)
+
+Default safe POSIX file creation mode (`0644` = `rw-r--r--`).
+
+Referenced by (3)
+
+- [io/file.al:58](https://g-cqd.github.io/al/api/source/io-file-al#L58) — `let fd: i32 = open(path, File.write_create_flags(), File.default_mode())`
+- [io/file.al:100](https://g-cqd.github.io/al/api/source/io-file-al#L100) — `File.default_mode()`
+- [io/file.al:118](https://g-cqd.github.io/al/api/source/io-file-al#L118) — `File.default_mode()`
+
+### [File.write_create_flags](https://g-cqd.github.io/al/api/al-std-io-file#file-write-create-flags)
+
+method ☑ FormalSAT VERIFIED
+
+```al
+pub fun write_create_flags() -> i32
+```
+
+Definition: [io/file.al:47](https://g-cqd.github.io/al/api/source/io-file-al#L47)· [GitHub L47](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L47)
 
 Combined Darwin `open(2)` flags for atomic overwrite (`O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC`).
 
-**Referenced by (1):**
+Referenced by (1)
 
-- [`io/file.al:54`](/api/source/io-file-al#L54) — `let fd: i32 = open(path, File.write_create_flags(), File.default_mode())`
+- [io/file.al:58](https://g-cqd.github.io/al/api/source/io-file-al#L58) — `let fd: i32 = open(path, File.write_create_flags(), File.default_mode())`
 
----
+### [File.read_only_flags](https://g-cqd.github.io/al/api/al-std-io-file#file-read-only-flags)
 
-### File.read_only_flags {#file-read_only_flags}
-
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun File.read_only_flags() -> named(name: "i32", args: [])
+pub fun read_only_flags() -> i32
 ```
 
-**Definition:** [`io/file.al:48`](/api/source/io-file-al#L48) · [GitHub `L48`](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L48)
+Definition: [io/file.al:52](https://g-cqd.github.io/al/api/source/io-file-al#L52)· [GitHub L52](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L52)
 
 Combined Darwin `open(2)` flags for safe read-only (`O_RDONLY | O_CLOEXEC`).
 
-**Referenced by (1):**
+Referenced by (1)
 
-- [`io/file.al:61`](/api/source/io-file-al#L61) — `let fd: i32 = open(path, File.read_only_flags(), 0)`
+- [io/file.al:65](https://g-cqd.github.io/al/api/source/io-file-al#L65) — `let fd: i32 = open(path, File.read_only_flags(), 0)`
 
----
+### [File.create_write](https://g-cqd.github.io/al/api/al-std-io-file#file-create-write)
 
-### File.create_write {#file-create_write}
-
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun File.create_write(path: named(name: "Str", args: [])) throws(named(name: "IoError", args: [])) -> named(name: "File", args: [])
+pub fun create_write(path: Str) throws(IoError) -> File
 ```
 
-**Definition:** [`io/file.al:53`](/api/source/io-file-al#L53) · [GitHub `L53`](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L53)
+Definition: [io/file.al:57](https://g-cqd.github.io/al/api/source/io-file-al#L57)· [GitHub L57](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L57)
 
 Opens a file for atomic write/create, throwing `IoError.open_failed` on error.
 
-**Referenced by (1):**
+Referenced by (1)
 
-- [`io/file.al:153`](/api/source/io-file-al#L153) — `let wf: File = try File.create_write(path: path)`
+- [io/file.al:172](https://g-cqd.github.io/al/api/source/io-file-al#L172) — `let wf: File = try File.create_write(path: path)`
 
----
+### [File.open_read](https://g-cqd.github.io/al/api/al-std-io-file#file-open-read)
 
-### File.open_read {#file-open_read}
-
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun File.open_read(path: named(name: "Str", args: [])) throws(named(name: "IoError", args: [])) -> named(name: "File", args: [])
+pub fun open_read(path: Str) throws(IoError) -> File
 ```
 
-**Definition:** [`io/file.al:60`](/api/source/io-file-al#L60) · [GitHub `L60`](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L60)
+Definition: [io/file.al:64](https://g-cqd.github.io/al/api/source/io-file-al#L64)· [GitHub L64](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L64)
 
 Opens an existing file read-only, throwing `IoError.open_failed` on error.
 
-**Referenced by (2):**
+Referenced by (2)
 
-- [`io/file.al:157`](/api/source/io-file-al#L157) — `let rf: File = try File.open_read(path: path)`
-- [`io/file.al:163`](/api/source/io-file-al#L163) — `let bad: File = try File.open_read(path: "/nonexistent/al-path-should-fail")`
+- [io/file.al:176](https://g-cqd.github.io/al/api/source/io-file-al#L176) — `let rf: File = try File.open_read(path: path)`
+- [io/file.al:182](https://g-cqd.github.io/al/api/source/io-file-al#L182) — `let bad: File = try File.open_read(path: "/nonexistent/al-path-should-fail")`
 
----
+### [File.write_str](https://g-cqd.github.io/al/api/al-std-io-file#file-write-str)
 
-### File.write_str {#file-write_str}
-
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun File.write_str(self, data: named(name: "Str", args: []), len: named(name: "usize", args: [])) throws(named(name: "IoError", args: [])) -> named(name: "i64", args: [])
+pub fun write_str(self, _ data: Str, len: usize) throws(IoError) -> i64
 ```
 
-**Definition:** [`io/file.al:67`](/api/source/io-file-al#L67) · [GitHub `L67`](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L67)
+Definition: [io/file.al:71](https://g-cqd.github.io/al/api/source/io-file-al#L71)· [GitHub L71](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L71)
 
 Writes `len` bytes from `data`, throwing `IoError.write_failed` on short/failed write.
 
----
+### [File.read_into](https://g-cqd.github.io/al/api/al-std-io-file#file-read-into)
 
-### File.read_into {#file-read_into}
-
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun File.read_into(self, mut buf: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u8", args: [])]), len: named(name: "usize", args: [])) throws(named(name: "IoError", args: [])) -> named(name: "i64", args: [])
+pub fun read_into(self, mut buf: Span<u8>, len: usize) throws(IoError) -> i64
 ```
 
-**Definition:** [`io/file.al:74`](/api/source/io-file-al#L74) · [GitHub `L74`](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L74)
+Definition: [io/file.al:78](https://g-cqd.github.io/al/api/source/io-file-al#L78)· [GitHub L78](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L78)
 
 Reads up to `len` bytes into `buf`, throwing `IoError.read_failed` on syscall error.
 
----
+### [File.release](https://g-cqd.github.io/al/api/al-std-io-file#file-release)
 
-### File.release {#file-release}
-
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun File.release(move self)
+pub fun release(move self)
 ```
 
-**Definition:** [`io/file.al:81`](/api/source/io-file-al#L81) · [GitHub `L81`](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L81)
+Definition: [io/file.al:85](https://g-cqd.github.io/al/api/source/io-file-al#L85)· [GitHub L85](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L85)
 
 Consumes this linear [`File`](#file) handle and closes the POSIX file descriptor.
 
----
+## [PosixFileSystem](https://g-cqd.github.io/al/api/al-std-io-file#posixfilesystem)
 
-## PosixFileSystem {#posixfilesystem}
-
-`struct`
+struct
 
 ```al
-public struct PosixFileSystem: named(name: "FileSystem", args: [])
+pub struct PosixFileSystem: FileSystem
 ```
 
-**Definition:** [`io/file.al:87`](/api/source/io-file-al#L87) · [GitHub `L87`](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L87)
+Definition: [io/file.al:91](https://g-cqd.github.io/al/api/source/io-file-al#L91)· [GitHub L91](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L91)
 
-Live Darwin / POSIX [`FileSystem`](#filesystem) backed directly by [`open`](#open)/[`write`](#write)/[`read`](#read)/[`close`](#close)/[`unlink`](#unlink).
+Live Darwin / POSIX [`FileSystem`](#filesystem) backed directly by `open`/`write`/`read`/`close`/`unlink`.
 
----
+### [PosixFileSystem.is_in_memory](https://g-cqd.github.io/al/api/al-std-io-file#posixfilesystem-is-in-memory)
 
-### PosixFileSystem.is_in_memory {#posixfilesystem-is_in_memory}
-
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun PosixFileSystem.is_in_memory() -> named(name: "bool", args: [])
+pub fun is_in_memory() -> bool
 ```
 
-**Definition:** [`io/file.al:21`](/api/source/io-file-al#L21) · [GitHub `L21`](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L21)
+Definition: [io/file.al:93](https://g-cqd.github.io/al/api/source/io-file-al#L93)· [GitHub L93](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L93)
 
----
+Returns `false` because [`PosixFileSystem`](#posixfilesystem) writes directly to the host OS filesystem.
 
-### PosixFileSystem.default_mode {#posixfilesystem-default_mode}
+### [PosixFileSystem.default_mode](https://g-cqd.github.io/al/api/al-std-io-file#posixfilesystem-default-mode)
 
-`method` · `1 ensures` · **☑ FormalSAT PROVEN (2)**
+method 1 ensures ☑ FormalSAT PROVEN (2)
 
 ```al
-fun PosixFileSystem.default_mode() -> named(name: "u32", args: [])
+pub fun default_mode() -> u32
 ```
 
-**Definition:** [`io/file.al:22`](/api/source/io-file-al#L22) · [GitHub `L22`](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L22)
+Definition: [io/file.al:96](https://g-cqd.github.io/al/api/source/io-file-al#L96)· [GitHub L96](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L96)
 
----
+Default safe POSIX file mode (`0644` = `420`).
 
-## InMemoryFileSystem {#inmemoryfilesystem}
+## [InMemoryFileSystem](https://g-cqd.github.io/al/api/al-std-io-file#inmemoryfilesystem)
 
-`struct`
+struct
 
 ```al
-public struct InMemoryFileSystem: named(name: "FileSystem", args: [])
+pub struct InMemoryFileSystem: FileSystem
 ```
 
-**Definition:** [`io/file.al:98`](/api/source/io-file-al#L98) · [GitHub `L98`](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L98)
+Definition: [io/file.al:105](https://g-cqd.github.io/al/api/source/io-file-al#L105)· [GitHub L105](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L105)
 
 Zero-disk deterministic [`FileSystem`](#filesystem) test double with call counters and typed [`IoError`](#ioerror) fault injection.
 
-**Referenced by (3):**
+Fields
 
-- [`io/file.al:112`](/api/source/io-file-al#L112) — `pub fun create() -> InMemoryFileSystem {`
-- [`io/file.al:113`](/api/source/io-file-al#L113) — `InMemoryFileSystem(open_count: 0, bytes_written: 0, injected_errno: 0)`
-- [`io/file.al:133`](/api/source/io-file-al#L133) — `var fs: InMemoryFileSystem = InMemoryFileSystem.create()`
+`var open_count: u32`
 
----
+`var bytes_written: usize`
 
-### InMemoryFileSystem.is_in_memory {#inmemoryfilesystem-is_in_memory}
+`var injected_errno: i32`
 
-`method` · **☑ FormalSAT VERIFIED**
+Referenced by (3)
 
-```al
-fun InMemoryFileSystem.is_in_memory() -> named(name: "bool", args: [])
-```
+- [io/file.al:124](https://g-cqd.github.io/al/api/source/io-file-al#L124) — `pub fun create() -> InMemoryFileSystem {`
+- [io/file.al:125](https://g-cqd.github.io/al/api/source/io-file-al#L125) — `InMemoryFileSystem(open_count: 0, bytes_written: 0, injected_errno: 0)`
+- [io/file.al:152](https://g-cqd.github.io/al/api/source/io-file-al#L152) — `var fs: InMemoryFileSystem = InMemoryFileSystem.create()`
 
-**Definition:** [`io/file.al:21`](/api/source/io-file-al#L21) · [GitHub `L21`](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L21)
+### [InMemoryFileSystem.is_in_memory](https://g-cqd.github.io/al/api/al-std-io-file#inmemoryfilesystem-is-in-memory)
 
----
-
-### InMemoryFileSystem.default_mode {#inmemoryfilesystem-default_mode}
-
-`method` · `1 ensures` · **☑ FormalSAT PROVEN (2)**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun InMemoryFileSystem.default_mode() -> named(name: "u32", args: [])
+pub fun is_in_memory() -> bool
 ```
 
-**Definition:** [`io/file.al:22`](/api/source/io-file-al#L22) · [GitHub `L22`](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L22)
+Definition: [io/file.al:111](https://g-cqd.github.io/al/api/source/io-file-al#L111)· [GitHub L111](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L111)
 
----
+Returns `true` because [`InMemoryFileSystem`](#inmemoryfilesystem) never touches host disk storage.
 
-### InMemoryFileSystem.create {#inmemoryfilesystem-create}
+### [InMemoryFileSystem.default_mode](https://g-cqd.github.io/al/api/al-std-io-file#inmemoryfilesystem-default-mode)
 
-`method` · **☑ FormalSAT VERIFIED**
+method 1 ensures ☑ FormalSAT PROVEN (2)
 
 ```al
-fun InMemoryFileSystem.create() -> named(name: "InMemoryFileSystem", args: [])
+pub fun default_mode() -> u32
 ```
 
-**Definition:** [`io/file.al:53`](/api/source/io-file-al#L53) · [GitHub `L53`](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L53)
+Definition: [io/file.al:114](https://g-cqd.github.io/al/api/source/io-file-al#L114)· [GitHub L114](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L114)
 
-Opens a file for atomic write/create, throwing `IoError.open_failed` on error.
+Default safe POSIX file mode (`0644` = `420`).
 
-**Referenced by (1):**
+### [InMemoryFileSystem.create](https://g-cqd.github.io/al/api/al-std-io-file#inmemoryfilesystem-create)
 
-- [`io/file.al:133`](/api/source/io-file-al#L133) — `var fs: InMemoryFileSystem = InMemoryFileSystem.create()`
-
----
-
-### InMemoryFileSystem.inject_failure {#inmemoryfilesystem-inject_failure}
-
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun InMemoryFileSystem.inject_failure(mut self, errno_code: named(name: "i32", args: []))
+pub fun create() -> InMemoryFileSystem
 ```
 
-**Definition:** [`io/file.al:116`](/api/source/io-file-al#L116) · [GitHub `L116`](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L116)
+Definition: [io/file.al:124](https://g-cqd.github.io/al/api/source/io-file-al#L124)· [GitHub L124](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L124)
 
----
+Creates a clean zero-disk [`InMemoryFileSystem`](#inmemoryfilesystem) test double.
 
-### InMemoryFileSystem.record_write {#inmemoryfilesystem-record_write}
+**Returns:** Empty test double with zero writes and no injected fault.
 
-`method` · **☑ FormalSAT VERIFIED**
+Referenced by (1)
+
+- [io/file.al:152](https://g-cqd.github.io/al/api/source/io-file-al#L152) — `var fs: InMemoryFileSystem = InMemoryFileSystem.create()`
+
+### [InMemoryFileSystem.inject_failure](https://g-cqd.github.io/al/api/al-std-io-file#inmemoryfilesystem-inject-failure)
+
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun InMemoryFileSystem.record_write(mut self, byte_len: named(name: "usize", args: [])) throws(named(name: "IoError", args: []))
+pub fun inject_failure(mut self, errno_code: i32)
 ```
 
-**Definition:** [`io/file.al:120`](/api/source/io-file-al#L120) · [GitHub `L120`](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L120)
+Definition: [io/file.al:131](https://g-cqd.github.io/al/api/source/io-file-al#L131)· [GitHub L131](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L131)
 
----
+Arms a one-shot POSIX `errno` fault thrown by the next [`InMemoryFileSystem.record_write`](#inmemoryfilesystem-record-write).
+
+| Parameter | Description |
+| --- | --- |
+| `errno_code` |
+
+POSIX `errno` integer to surface via `IoError.permission_denied`.
+
+ |
+
+### [InMemoryFileSystem.record_write](https://g-cqd.github.io/al/api/al-std-io-file#inmemoryfilesystem-record-write)
+
+method ☑ FormalSAT VERIFIED
+
+```al
+pub fun record_write(mut self, byte_len: usize) throws(IoError)
+```
+
+Definition: [io/file.al:139](https://g-cqd.github.io/al/api/source/io-file-al#L139)· [GitHub L139](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al#L139)
+
+Records a simulated write of `byte_len` bytes, or throws `IoError.permission_denied` if armed.
+
+**Throws:**
+
+- [`IoError`](#ioerror) — `permission_denied(errno_code)` when a fault was injected.
+
+| Parameter | Description |
+| --- | --- |
+| `byte_len` |
+
+Simulated number of bytes written.
+
+ |
+
+[Previous Module al.std.gpu.metal](https://g-cqd.github.io/al/api/al-std-gpu-metal) [Next Module al.std.io.posix](https://g-cqd.github.io/al/api/al-std-io-posix)
 
 [al](https://g-cqd.github.io/al/) [Guides](https://g-cqd.github.io/al/guides) [API](https://g-cqd.github.io/al/api) [Architecture](https://g-cqd.github.io/al/architecture) [GitHub](https://github.com/g-cqd/al)
 
@@ -530,29 +469,24 @@ al · Built with Esperluette
 
 On this page
 
-1. [open](https://g-cqd.github.io/al/api/al-std-io-file#open)
-2. [write](https://g-cqd.github.io/al/api/al-std-io-file#write)
-3. [read](https://g-cqd.github.io/al/api/al-std-io-file#read)
-4. [close](https://g-cqd.github.io/al/api/al-std-io-file#close)
-5. [unlink](https://g-cqd.github.io/al/api/al-std-io-file#unlink)
-6. [IoError](https://g-cqd.github.io/al/api/al-std-io-file#ioerror)
-7. [FileSystem](https://g-cqd.github.io/al/api/al-std-io-file#filesystem)
-8. [File](https://g-cqd.github.io/al/api/al-std-io-file#file)
-9. [File.raw_fd](https://g-cqd.github.io/al/api/al-std-io-file#file-raw_fd)
-10. [File.default_mode](https://g-cqd.github.io/al/api/al-std-io-file#file-default_mode)
-11. [File.write_create_flags](https://g-cqd.github.io/al/api/al-std-io-file#file-write_create_flags)
-12. [File.read_only_flags](https://g-cqd.github.io/al/api/al-std-io-file#file-read_only_flags)
-13. [File.create_write](https://g-cqd.github.io/al/api/al-std-io-file#file-create_write)
-14. [File.open_read](https://g-cqd.github.io/al/api/al-std-io-file#file-open_read)
-15. [File.write_str](https://g-cqd.github.io/al/api/al-std-io-file#file-write_str)
-16. [File.read_into](https://g-cqd.github.io/al/api/al-std-io-file#file-read_into)
-17. [File.release](https://g-cqd.github.io/al/api/al-std-io-file#file-release)
-18. [PosixFileSystem](https://g-cqd.github.io/al/api/al-std-io-file#posixfilesystem)
-19. [PosixFileSystem.is_in_memory](https://g-cqd.github.io/al/api/al-std-io-file#posixfilesystem-is_in_memory)
-20. [PosixFileSystem.default_mode](https://g-cqd.github.io/al/api/al-std-io-file#posixfilesystem-default_mode)
-21. [InMemoryFileSystem](https://g-cqd.github.io/al/api/al-std-io-file#inmemoryfilesystem)
-22. [InMemoryFileSystem.is_in_memory](https://g-cqd.github.io/al/api/al-std-io-file#inmemoryfilesystem-is_in_memory)
-23. [InMemoryFileSystem.default_mode](https://g-cqd.github.io/al/api/al-std-io-file#inmemoryfilesystem-default_mode)
-24. [InMemoryFileSystem.create](https://g-cqd.github.io/al/api/al-std-io-file#inmemoryfilesystem-create)
-25. [InMemoryFileSystem.inject_failure](https://g-cqd.github.io/al/api/al-std-io-file#inmemoryfilesystem-inject_failure)
-26. [InMemoryFileSystem.record_write](https://g-cqd.github.io/al/api/al-std-io-file#inmemoryfilesystem-record_write)
+1. [IoError](https://g-cqd.github.io/al/api/al-std-io-file#ioerror)
+2. [FileSystem](https://g-cqd.github.io/al/api/al-std-io-file#filesystem)
+3. [File](https://g-cqd.github.io/al/api/al-std-io-file#file)
+4. [File.raw_fd](https://g-cqd.github.io/al/api/al-std-io-file#file-raw-fd)
+5. [File.default_mode](https://g-cqd.github.io/al/api/al-std-io-file#file-default-mode)
+6. [File.write_create_flags](https://g-cqd.github.io/al/api/al-std-io-file#file-write-create-flags)
+7. [File.read_only_flags](https://g-cqd.github.io/al/api/al-std-io-file#file-read-only-flags)
+8. [File.create_write](https://g-cqd.github.io/al/api/al-std-io-file#file-create-write)
+9. [File.open_read](https://g-cqd.github.io/al/api/al-std-io-file#file-open-read)
+10. [File.write_str](https://g-cqd.github.io/al/api/al-std-io-file#file-write-str)
+11. [File.read_into](https://g-cqd.github.io/al/api/al-std-io-file#file-read-into)
+12. [File.release](https://g-cqd.github.io/al/api/al-std-io-file#file-release)
+13. [PosixFileSystem](https://g-cqd.github.io/al/api/al-std-io-file#posixfilesystem)
+14. [PosixFileSystem.is_in_memory](https://g-cqd.github.io/al/api/al-std-io-file#posixfilesystem-is-in-memory)
+15. [PosixFileSystem.default_mode](https://g-cqd.github.io/al/api/al-std-io-file#posixfilesystem-default-mode)
+16. [InMemoryFileSystem](https://g-cqd.github.io/al/api/al-std-io-file#inmemoryfilesystem)
+17. [InMemoryFileSystem.is_in_memory](https://g-cqd.github.io/al/api/al-std-io-file#inmemoryfilesystem-is-in-memory)
+18. [InMemoryFileSystem.default_mode](https://g-cqd.github.io/al/api/al-std-io-file#inmemoryfilesystem-default-mode)
+19. [InMemoryFileSystem.create](https://g-cqd.github.io/al/api/al-std-io-file#inmemoryfilesystem-create)
+20. [InMemoryFileSystem.inject_failure](https://g-cqd.github.io/al/api/al-std-io-file#inmemoryfilesystem-inject-failure)
+21. [InMemoryFileSystem.record_write](https://g-cqd.github.io/al/api/al-std-io-file#inmemoryfilesystem-record-write)

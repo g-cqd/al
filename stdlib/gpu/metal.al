@@ -1,3 +1,4 @@
+/// Apple Silicon Metal GPU compute geometry, 16 KiB page alignment, 1D/2D/GEMM dispatch (`Metal`), and deterministic CPU reference fallback (`CpuReferenceDevice`).
 mod al.std.gpu.metal
 
 use al.std.gpu.device
@@ -23,6 +24,7 @@ pub linear struct UnifiedBuffer {
 
 /// Apple Silicon Metal GPU geometry, 16 KiB Unified Memory alignment & typed-throwing kernel dispatch (`Metal: ComputeDevice`).
 pub struct Metal: ComputeDevice {
+    /// Returns `true` because [[Metal]] dispatches compute kernels onto the Apple Silicon GPU.
     pub fun is_gpu() -> bool { true }
 
     /// Apple Silicon hardware virtual memory page size is 16 KiB (`16_384` bytes).
@@ -196,10 +198,16 @@ pub struct Metal: ComputeDevice {
 pub struct CpuReferenceDevice: ComputeDevice {
     var dispatches: u32
 
+    /// Returns `false` because [[CpuReferenceDevice]] executes deterministically on CPU without GPU hardware.
     pub fun is_gpu() -> bool { false }
+
+    /// Returns the 128-byte Apple Silicon CPU cache-line alignment unit (`128`).
     pub fun page_size() -> usize { 128 }
 
     /// Rounds `bytes` up to a 128-byte Apple Silicon cache line.
+    ///
+    /// @param bytes Unaligned byte count (`<= 0xFFFF0000`).
+    /// @returns Byte count rounded up to a 128-byte multiple.
     pub fun align_page(_ bytes: usize) -> usize
     spec {
         requires bytes <= 0xFFFF0000
@@ -209,10 +217,16 @@ pub struct CpuReferenceDevice: ComputeDevice {
         (bytes + 127) & (~127)
     }
 
+    /// Creates a fresh [[CpuReferenceDevice]] with `0` recorded dispatches.
+    ///
+    /// @returns Initialized headless reference device.
     pub fun create() -> CpuReferenceDevice {
         CpuReferenceDevice(dispatches: 0)
     }
 
+    /// Increments and returns the recorded dispatch counter for test assertions.
+    ///
+    /// @returns Updated total dispatch count.
     pub fun record_dispatch(mut self) -> u32 {
         self.dispatches += 1
         self.dispatches

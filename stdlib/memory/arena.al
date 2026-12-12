@@ -1,3 +1,4 @@
+/// Branded cache-line-aligned region bump allocator (`BumpArena`) and zero-copy `Rooted<T>` handles with `O(1)` `defer` teardown.
 mod al.std.memory.arena
 
 /// Branded region bump allocator (`BumpArena`) and zero-copy handle (`Rooted<T>`).
@@ -84,10 +85,18 @@ pub struct Rooted<T> {
     let offset: usize
     let value: T
 
+    /// Wraps `value` located at word `offset` inside a [[BumpArena]] as a zero-copy handle.
+    ///
+    /// @param offset Starting word offset inside the owning arena.
+    /// @param value Value stored at `offset`.
+    /// @returns Rooted handle carrying `value` and its arena `offset`.
     pub fun create(offset: usize, _ value: T) -> Rooted<T> {
         Rooted<T>(offset: offset, value: value)
     }
 
+    /// Reads the value carried by this [[Rooted]] handle.
+    ///
+    /// @returns Stored value `T`.
     pub fun get(self) -> T {
         self.value
     }

@@ -1,6 +1,6 @@
 # al.std.testing.probe · API · al
 
-> API documentation for al.std.testing.probe (14 symbols) in testing/probe.al.
+> Concurrent async test synchronization primitives (`EventProbe`, `AsyncGate`, `AsyncLatch`) for zero-sleep deterministic rendezvous. (14 symbols in testing/probe.al).
 
 [Back](https://g-cqd.github.io/al/api)
 
@@ -55,16 +55,16 @@ Reference
 On this page
 
 1. [EventProbe](https://g-cqd.github.io/al/api/al-std-testing-probe#eventprobe)
-2. [EventProbe.max_listed_events](https://g-cqd.github.io/al/api/al-std-testing-probe#eventprobe-max_listed_events)
-3. [EventProbe.threshold_met](https://g-cqd.github.io/al/api/al-std-testing-probe#eventprobe-threshold_met)
-4. [EventProbe.prefix_len](https://g-cqd.github.io/al/api/al-std-testing-probe#eventprobe-prefix_len)
-5. [EventProbe.recent_window_start](https://g-cqd.github.io/al/api/al-std-testing-probe#eventprobe-recent_window_start)
-6. [EventProbe.omitted_events](https://g-cqd.github.io/al/api/al-std-testing-probe#eventprobe-omitted_events)
+2. [EventProbe.max_listed_events](https://g-cqd.github.io/al/api/al-std-testing-probe#eventprobe-max-listed-events)
+3. [EventProbe.threshold_met](https://g-cqd.github.io/al/api/al-std-testing-probe#eventprobe-threshold-met)
+4. [EventProbe.prefix_len](https://g-cqd.github.io/al/api/al-std-testing-probe#eventprobe-prefix-len)
+5. [EventProbe.recent_window_start](https://g-cqd.github.io/al/api/al-std-testing-probe#eventprobe-recent-window-start)
+6. [EventProbe.omitted_events](https://g-cqd.github.io/al/api/al-std-testing-probe#eventprobe-omitted-events)
 7. [AsyncGate](https://g-cqd.github.io/al/api/al-std-testing-probe#asyncgate)
 8. [AsyncGate.open](https://g-cqd.github.io/al/api/al-std-testing-probe#asyncgate-open)
 9. [AsyncLatch](https://g-cqd.github.io/al/api/al-std-testing-probe#asynclatch)
-10. [AsyncLatch.count_down](https://g-cqd.github.io/al/api/al-std-testing-probe#asynclatch-count_down)
-11. [AsyncLatch.is_released](https://g-cqd.github.io/al/api/al-std-testing-probe#asynclatch-is_released)
+10. [AsyncLatch.count_down](https://g-cqd.github.io/al/api/al-std-testing-probe#asynclatch-count-down)
+11. [AsyncLatch.is_released](https://g-cqd.github.io/al/api/al-std-testing-probe#asynclatch-is-released)
 12. [AsyncLatch.create](https://g-cqd.github.io/al/api/al-std-testing-probe#asynclatch-create)
 13. [AsyncLatch.arrive](https://g-cqd.github.io/al/api/al-std-testing-probe#asynclatch-arrive)
 14. [AsyncLatch.done](https://g-cqd.github.io/al/api/al-std-testing-probe#asynclatch-done)
@@ -73,23 +73,27 @@ On this page
 2. [API](https://g-cqd.github.io/al/api)
 3. al.std.testing.probe
 
-TESTING · safe · 14 SYMBOLS
+TESTING · safe · 14 SYMBOLS · ☑ 11 VERIFIED
 
 ## al.std.testing.probe
 
-Source: [`testing/probe.al`](https://g-cqd.github.io/al/api/source/testing-probe-al) · [View testing/probe.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/testing/probe.al)
+Concurrent async test synchronization primitives (\`EventProbe\`, \`AsyncGate\`, \`AsyncLatch\`) for zero-sleep deterministic rendezvous.
 
-**Imports:** [`al.std.concurrency.atomic`](/api/al-std-concurrency-atomic), [`al.std.concurrency.sync`](/api/al-std-concurrency-sync)
+Source: [`testing/probe.al`](https://g-cqd.github.io/al/api/source/testing-probe-al)· [View testing/probe.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/testing/probe.al)· Imports: [`al.std.concurrency.atomic`](https://g-cqd.github.io/al/api/al-std-concurrency-atomic) [`al.std.concurrency.sync`](https://g-cqd.github.io/al/api/al-std-concurrency-sync)
 
-## EventProbe {#eventprobe}
+Symbols in al.std.testing.probe
 
-`struct`
+[EventProbe (struct)](https://g-cqd.github.io/al/api/al-std-testing-probe#eventprobe) [AsyncGate (struct)](https://g-cqd.github.io/al/api/al-std-testing-probe#asyncgate) [AsyncLatch (struct)](https://g-cqd.github.io/al/api/al-std-testing-probe#asynclatch)
+
+## [EventProbe](https://g-cqd.github.io/al/api/al-std-testing-probe#eventprobe)
+
+struct
 
 ```al
-public struct EventProbe
+pub struct EventProbe<Event>
 ```
 
-**Definition:** [`testing/probe.al:11`](/api/source/testing-probe-al#L11) · [GitHub `L11`](https://github.com/g-cqd/al/blob/main/stdlib/testing/probe.al#L11)
+Definition: [testing/probe.al:12](https://g-cqd.github.io/al/api/source/testing-probe-al#L12)· [GitHub L12](https://github.com/g-cqd/al/blob/main/stdlib/testing/probe.al#L12)
 
 Suspend-until-count / suspend-until-predicate event probe (`EventProbe<Event>`).
 
@@ -97,221 +101,209 @@ Supports arbitrary payload events (`EventProbe<MyEvent>`) and count-only probes 
 fast-path return when already satisfied (zero timer/TaskGroup overhead), exact prefix snapshots,
 and bounded diagnostic windows for timeout messages (listing at most 10 recent events).
 
-**Referenced by (3):**
+Fields
 
-- [`testing/probe.al:111`](/api/source/testing-probe-al#L111) — `let start: usize = EventProbe<u32>.recent_window_start(n as usize, max_listed: 10)`
-- [`testing/probe.al:114`](/api/source/testing-probe-al#L114) — `&& EventProbe<u32>.omitted_events(n as usize, listed: listed) == start`
-- [`testing/probe.al:115`](/api/source/testing-probe-al#L115) — `&& EventProbe<u32>.prefix_len(n as usize, requested: 3, exact_prefix: true) <= (n as usize)`
+`var recorded: usize`
 
----
+`var waiters: usize`
 
-### EventProbe.max_listed_events {#eventprobe-max_listed_events}
+Referenced by (3)
 
-`method` · **☑ FormalSAT VERIFIED**
+- [testing/probe.al:112](https://g-cqd.github.io/al/api/source/testing-probe-al#L112) — `let start: usize = EventProbe\<u32>.recent_window_start(n as usize, max_listed: 10)`
+- [testing/probe.al:115](https://g-cqd.github.io/al/api/source/testing-probe-al#L115) — `&& EventProbe\<u32>.omitted_events(n as usize, listed: listed) == start`
+- [testing/probe.al:116](https://g-cqd.github.io/al/api/source/testing-probe-al#L116) — `&& EventProbe\<u32>.prefix_len(n as usize, requested: 3, exact_prefix: true) \<= (n as usize)`
+
+### [EventProbe.max_listed_events](https://g-cqd.github.io/al/api/al-std-testing-probe#eventprobe-max-listed-events)
+
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun EventProbe.max_listed_events() -> named(name: "usize", args: [])
+pub fun max_listed_events() -> usize
 ```
 
-**Definition:** [`testing/probe.al:16`](/api/source/testing-probe-al#L16) · [GitHub `L16`](https://github.com/g-cqd/al/blob/main/stdlib/testing/probe.al#L16)
+Definition: [testing/probe.al:17](https://g-cqd.github.io/al/api/source/testing-probe-al#L17)· [GitHub L17](https://github.com/g-cqd/al/blob/main/stdlib/testing/probe.al#L17)
 
 Maximum number of recent recorded events included in a timeout diagnostic message.
 
----
+### [EventProbe.threshold_met](https://g-cqd.github.io/al/api/al-std-testing-probe#eventprobe-threshold-met)
 
-### EventProbe.threshold_met {#eventprobe-threshold_met}
-
-`method` · `1 ensures` · **☑ FormalSAT PROVEN (1)**
+method 1 ensures ☑ FormalSAT PROVEN (1)
 
 ```al
-fun EventProbe.threshold_met(recorded: named(name: "usize", args: []), requested: named(name: "usize", args: [])) -> named(name: "bool", args: [])
+pub fun threshold_met(_ recorded: usize, at_least requested: usize) -> bool
 ```
 
-**Definition:** [`testing/probe.al:19`](/api/source/testing-probe-al#L19) · [GitHub `L19`](https://github.com/g-cqd/al/blob/main/stdlib/testing/probe.al#L19)
+Definition: [testing/probe.al:20](https://g-cqd.github.io/al/api/source/testing-probe-al#L20)· [GitHub L20](https://github.com/g-cqd/al/blob/main/stdlib/testing/probe.al#L20)
 
 Fast-path boundary check: `true` when `recorded >= requested` (skip TaskGroup & timer!).
 
----
+### [EventProbe.prefix_len](https://g-cqd.github.io/al/api/al-std-testing-probe#eventprobe-prefix-len)
 
-### EventProbe.prefix_len {#eventprobe-prefix_len}
-
-`method` · `2 ensures` · **☑ FormalSAT PROVEN (2)**
+method 2 ensures ☑ FormalSAT PROVEN (2)
 
 ```al
-fun EventProbe.prefix_len(recorded: named(name: "usize", args: []), requested: named(name: "usize", args: []), exact_prefix: named(name: "bool", args: [])) -> named(name: "usize", args: [])
+pub fun prefix_len(_ recorded: usize, requested: usize, exact_prefix: bool) -> usize
 ```
 
-**Definition:** [`testing/probe.al:30`](/api/source/testing-probe-al#L30) · [GitHub `L30`](https://github.com/g-cqd/al/blob/main/stdlib/testing/probe.al#L30)
+Definition: [testing/probe.al:31](https://g-cqd.github.io/al/api/source/testing-probe-al#L31)· [GitHub L31](https://github.com/g-cqd/al/blob/main/stdlib/testing/probe.al#L31)
 
 Computes exact snapshot slice length at wake time: never exceeds `recorded`.
 
 When `exact_prefix` is `true`, returns `min(requested, recorded)` so predicate waits
 observe every prefix deterministically regardless of producer/waiter interleaving.
 
----
+### [EventProbe.recent_window_start](https://g-cqd.github.io/al/api/al-std-testing-probe#eventprobe-recent-window-start)
 
-### EventProbe.recent_window_start {#eventprobe-recent_window_start}
-
-`method` · `3 ensures` · **☑ FormalSAT PROVEN (4)**
+method 3 ensures ☑ FormalSAT PROVEN (4)
 
 ```al
-fun EventProbe.recent_window_start(recorded: named(name: "usize", args: []), max_listed: named(name: "usize", args: [])) -> named(name: "usize", args: [])
+pub fun recent_window_start(_ recorded: usize, max_listed: usize) -> usize
 ```
 
-**Definition:** [`testing/probe.al:39`](/api/source/testing-probe-al#L39) · [GitHub `L39`](https://github.com/g-cqd/al/blob/main/stdlib/testing/probe.al#L39)
+Definition: [testing/probe.al:40](https://g-cqd.github.io/al/api/source/testing-probe-al#L40)· [GitHub L40](https://github.com/g-cqd/al/blob/main/stdlib/testing/probe.al#L40)
 
 Computes the starting index of the bounded recent-events diagnostic tail.
 
----
+### [EventProbe.omitted_events](https://g-cqd.github.io/al/api/al-std-testing-probe#eventprobe-omitted-events)
 
-### EventProbe.omitted_events {#eventprobe-omitted_events}
-
-`method` · `1 requires · 1 ensures` · **☑ FormalSAT PROVEN (2)**
+method 1 requires · 1 ensures ☑ FormalSAT PROVEN (2)
 
 ```al
-fun EventProbe.omitted_events(recorded: named(name: "usize", args: []), listed: named(name: "usize", args: [])) -> named(name: "usize", args: [])
+pub fun omitted_events(_ recorded: usize, listed: usize) -> usize
 ```
 
-**Definition:** [`testing/probe.al:49`](/api/source/testing-probe-al#L49) · [GitHub `L49`](https://github.com/g-cqd/al/blob/main/stdlib/testing/probe.al#L49)
+Definition: [testing/probe.al:50](https://g-cqd.github.io/al/api/source/testing-probe-al#L50)· [GitHub L50](https://github.com/g-cqd/al/blob/main/stdlib/testing/probe.al#L50)
 
 Computes how many earlier events were omitted from a bounded timeout message.
 
----
+## [AsyncGate](https://g-cqd.github.io/al/api/al-std-testing-probe#asyncgate)
 
-## AsyncGate {#asyncgate}
-
-`struct`
+struct
 
 ```al
-public struct AsyncGate
+pub struct AsyncGate
 ```
 
-**Definition:** [`testing/probe.al:59`](/api/source/testing-probe-al#L59) · [GitHub `L59`](https://github.com/g-cqd/al/blob/main/stdlib/testing/probe.al#L59)
+Definition: [testing/probe.al:60](https://g-cqd.github.io/al/api/source/testing-probe-al#L60)· [GitHub L60](https://github.com/g-cqd/al/blob/main/stdlib/testing/probe.al#L60)
 
 One-shot async gate ([`AsyncGate`](#asyncgate)): starts closed (`0`), opens permanently (`1`), waking all waiters.
 
-**Referenced by (1):**
+Fields
 
-- [`testing/probe.al:122`](/api/source/testing-probe-al#L122) — `AsyncGate.open(false)`
+`var is_open: bool`
 
----
+Referenced by (1)
 
-### AsyncGate.open {#asyncgate-open}
+- [testing/probe.al:123](https://g-cqd.github.io/al/api/source/testing-probe-al#L123) — `AsyncGate.open(false)`
 
-`method` · `1 ensures` · **☑ FormalSAT PROVEN (1)**
+### [AsyncGate.open](https://g-cqd.github.io/al/api/al-std-testing-probe#asyncgate-open)
+
+method 1 ensures ☑ FormalSAT PROVEN (1)
 
 ```al
-fun AsyncGate.open(currently_open: named(name: "bool", args: [])) -> named(name: "bool", args: [])
+pub fun open(_ currently_open: bool) -> bool
 ```
 
-**Definition:** [`testing/probe.al:63`](/api/source/testing-probe-al#L63) · [GitHub `L63`](https://github.com/g-cqd/al/blob/main/stdlib/testing/probe.al#L63)
+Definition: [testing/probe.al:64](https://g-cqd.github.io/al/api/source/testing-probe-al#L64)· [GitHub L64](https://github.com/g-cqd/al/blob/main/stdlib/testing/probe.al#L64)
 
 Opens the gate monotonically (`false -> true`, idempotent once open).
 
-**Referenced by (1):**
+Referenced by (1)
 
-- [`testing/probe.al:122`](/api/source/testing-probe-al#L122) — `AsyncGate.open(false)`
+- [testing/probe.al:123](https://g-cqd.github.io/al/api/source/testing-probe-al#L123) — `AsyncGate.open(false)`
 
----
+## [AsyncLatch](https://g-cqd.github.io/al/api/al-std-testing-probe#asynclatch)
 
-## AsyncLatch {#asynclatch}
-
-`struct`
+struct
 
 ```al
-public struct AsyncLatch
+pub struct AsyncLatch
 ```
 
-**Definition:** [`testing/probe.al:72`](/api/source/testing-probe-al#L72) · [GitHub `L72`](https://github.com/g-cqd/al/blob/main/stdlib/testing/probe.al#L72)
+Definition: [testing/probe.al:73](https://g-cqd.github.io/al/api/source/testing-probe-al#L73)· [GitHub L73](https://github.com/g-cqd/al/blob/main/stdlib/testing/probe.al#L73)
 
 Countdown synchronization latch ([`AsyncLatch`](#asynclatch)): releases once `remaining` reaches `0`.
 
-**Referenced by (4):**
+Fields
 
-- [`testing/probe.al:93`](/api/source/testing-probe-al#L93) — `pub fun create(_ count: u32) -> AsyncLatch {`
-- [`testing/probe.al:94`](/api/source/testing-probe-al#L94) — `AsyncLatch(remaining: count)`
-- [`testing/probe.al:99`](/api/source/testing-probe-al#L99) — `self.remaining = AsyncLatch.count_down(self.remaining)`
-- [`testing/probe.al:119`](/api/source/testing-probe-al#L119) — `var latch: AsyncLatch = AsyncLatch.create(2)`
+`var remaining: u32`
 
----
+Referenced by (4)
 
-### AsyncLatch.count_down {#asynclatch-count_down}
+- [testing/probe.al:94](https://g-cqd.github.io/al/api/source/testing-probe-al#L94) — `pub fun create(_ count: u32) -> AsyncLatch {`
+- [testing/probe.al:95](https://g-cqd.github.io/al/api/source/testing-probe-al#L95) — `AsyncLatch(remaining: count)`
+- [testing/probe.al:100](https://g-cqd.github.io/al/api/source/testing-probe-al#L100) — `self.remaining = AsyncLatch.count_down(self.remaining)`
+- [testing/probe.al:120](https://g-cqd.github.io/al/api/source/testing-probe-al#L120) — `var latch: AsyncLatch = AsyncLatch.create(2)`
 
-`method` · `2 ensures` · **☑ FormalSAT PROVEN (3)**
+### [AsyncLatch.count_down](https://g-cqd.github.io/al/api/al-std-testing-probe#asynclatch-count-down)
+
+method 2 ensures ☑ FormalSAT PROVEN (3)
 
 ```al
-fun AsyncLatch.count_down(remaining: named(name: "u32", args: [])) -> named(name: "u32", args: [])
+pub fun count_down(_ remaining: u32) -> u32
 ```
 
-**Definition:** [`testing/probe.al:76`](/api/source/testing-probe-al#L76) · [GitHub `L76`](https://github.com/g-cqd/al/blob/main/stdlib/testing/probe.al#L76)
+Definition: [testing/probe.al:77](https://g-cqd.github.io/al/api/source/testing-probe-al#L77)· [GitHub L77](https://github.com/g-cqd/al/blob/main/stdlib/testing/probe.al#L77)
 
 Decrements remaining count without underflow.
 
-**Referenced by (1):**
+Referenced by (1)
 
-- [`testing/probe.al:99`](/api/source/testing-probe-al#L99) — `self.remaining = AsyncLatch.count_down(self.remaining)`
+- [testing/probe.al:100](https://g-cqd.github.io/al/api/source/testing-probe-al#L100) — `self.remaining = AsyncLatch.count_down(self.remaining)`
 
----
+### [AsyncLatch.is_released](https://g-cqd.github.io/al/api/al-std-testing-probe#asynclatch-is-released)
 
-### AsyncLatch.is_released {#asynclatch-is_released}
-
-`method` · `1 ensures` · **☑ FormalSAT PROVEN (1)**
+method 1 ensures ☑ FormalSAT PROVEN (1)
 
 ```al
-fun AsyncLatch.is_released(remaining: named(name: "u32", args: [])) -> named(name: "bool", args: [])
+pub fun is_released(_ remaining: u32) -> bool
 ```
 
-**Definition:** [`testing/probe.al:85`](/api/source/testing-probe-al#L85) · [GitHub `L85`](https://github.com/g-cqd/al/blob/main/stdlib/testing/probe.al#L85)
+Definition: [testing/probe.al:86](https://g-cqd.github.io/al/api/source/testing-probe-al#L86)· [GitHub L86](https://github.com/g-cqd/al/blob/main/stdlib/testing/probe.al#L86)
 
 Returns `true` once all expected arrivals have counted down.
 
----
+### [AsyncLatch.create](https://g-cqd.github.io/al/api/al-std-testing-probe#asynclatch-create)
 
-### AsyncLatch.create {#asynclatch-create}
-
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun AsyncLatch.create(count: named(name: "u32", args: [])) -> named(name: "AsyncLatch", args: [])
+pub fun create(_ count: u32) -> AsyncLatch
 ```
 
-**Definition:** [`testing/probe.al:93`](/api/source/testing-probe-al#L93) · [GitHub `L93`](https://github.com/g-cqd/al/blob/main/stdlib/testing/probe.al#L93)
+Definition: [testing/probe.al:94](https://g-cqd.github.io/al/api/source/testing-probe-al#L94)· [GitHub L94](https://github.com/g-cqd/al/blob/main/stdlib/testing/probe.al#L94)
 
 Constructs a stateful countdown latch with `count` initial arrivals.
 
-**Referenced by (1):**
+Referenced by (1)
 
-- [`testing/probe.al:119`](/api/source/testing-probe-al#L119) — `var latch: AsyncLatch = AsyncLatch.create(2)`
+- [testing/probe.al:120](https://g-cqd.github.io/al/api/source/testing-probe-al#L120) — `var latch: AsyncLatch = AsyncLatch.create(2)`
 
----
+### [AsyncLatch.arrive](https://g-cqd.github.io/al/api/al-std-testing-probe#asynclatch-arrive)
 
-### AsyncLatch.arrive {#asynclatch-arrive}
-
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun AsyncLatch.arrive(mut self) -> named(name: "u32", args: [])
+pub fun arrive(mut self) -> u32
 ```
 
-**Definition:** [`testing/probe.al:98`](/api/source/testing-probe-al#L98) · [GitHub `L98`](https://github.com/g-cqd/al/blob/main/stdlib/testing/probe.al#L98)
+Definition: [testing/probe.al:99](https://g-cqd.github.io/al/api/source/testing-probe-al#L99)· [GitHub L99](https://github.com/g-cqd/al/blob/main/stdlib/testing/probe.al#L99)
 
 Instance method: decrements `self.remaining` in place without underflow.
 
----
+### [AsyncLatch.done](https://g-cqd.github.io/al/api/al-std-testing-probe#asynclatch-done)
 
-### AsyncLatch.done {#asynclatch-done}
-
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun AsyncLatch.done(self) -> named(name: "bool", args: [])
+pub fun done(self) -> bool
 ```
 
-**Definition:** [`testing/probe.al:104`](/api/source/testing-probe-al#L104) · [GitHub `L104`](https://github.com/g-cqd/al/blob/main/stdlib/testing/probe.al#L104)
+Definition: [testing/probe.al:105](https://g-cqd.github.io/al/api/source/testing-probe-al#L105)· [GitHub L105](https://github.com/g-cqd/al/blob/main/stdlib/testing/probe.al#L105)
 
 Instance method: returns `true` when `self.remaining == 0`.
 
----
+[Previous Module al.std.testing.clock](https://g-cqd.github.io/al/api/al-std-testing-clock) [Next Module al.std.testing.property](https://g-cqd.github.io/al/api/al-std-testing-property)
 
 [al](https://g-cqd.github.io/al/) [Guides](https://g-cqd.github.io/al/guides) [API](https://g-cqd.github.io/al/api) [Architecture](https://g-cqd.github.io/al/architecture) [GitHub](https://github.com/g-cqd/al)
 
@@ -320,16 +312,16 @@ al · Built with Esperluette
 On this page
 
 1. [EventProbe](https://g-cqd.github.io/al/api/al-std-testing-probe#eventprobe)
-2. [EventProbe.max_listed_events](https://g-cqd.github.io/al/api/al-std-testing-probe#eventprobe-max_listed_events)
-3. [EventProbe.threshold_met](https://g-cqd.github.io/al/api/al-std-testing-probe#eventprobe-threshold_met)
-4. [EventProbe.prefix_len](https://g-cqd.github.io/al/api/al-std-testing-probe#eventprobe-prefix_len)
-5. [EventProbe.recent_window_start](https://g-cqd.github.io/al/api/al-std-testing-probe#eventprobe-recent_window_start)
-6. [EventProbe.omitted_events](https://g-cqd.github.io/al/api/al-std-testing-probe#eventprobe-omitted_events)
+2. [EventProbe.max_listed_events](https://g-cqd.github.io/al/api/al-std-testing-probe#eventprobe-max-listed-events)
+3. [EventProbe.threshold_met](https://g-cqd.github.io/al/api/al-std-testing-probe#eventprobe-threshold-met)
+4. [EventProbe.prefix_len](https://g-cqd.github.io/al/api/al-std-testing-probe#eventprobe-prefix-len)
+5. [EventProbe.recent_window_start](https://g-cqd.github.io/al/api/al-std-testing-probe#eventprobe-recent-window-start)
+6. [EventProbe.omitted_events](https://g-cqd.github.io/al/api/al-std-testing-probe#eventprobe-omitted-events)
 7. [AsyncGate](https://g-cqd.github.io/al/api/al-std-testing-probe#asyncgate)
 8. [AsyncGate.open](https://g-cqd.github.io/al/api/al-std-testing-probe#asyncgate-open)
 9. [AsyncLatch](https://g-cqd.github.io/al/api/al-std-testing-probe#asynclatch)
-10. [AsyncLatch.count_down](https://g-cqd.github.io/al/api/al-std-testing-probe#asynclatch-count_down)
-11. [AsyncLatch.is_released](https://g-cqd.github.io/al/api/al-std-testing-probe#asynclatch-is_released)
+10. [AsyncLatch.count_down](https://g-cqd.github.io/al/api/al-std-testing-probe#asynclatch-count-down)
+11. [AsyncLatch.is_released](https://g-cqd.github.io/al/api/al-std-testing-probe#asynclatch-is-released)
 12. [AsyncLatch.create](https://g-cqd.github.io/al/api/al-std-testing-probe#asynclatch-create)
 13. [AsyncLatch.arrive](https://g-cqd.github.io/al/api/al-std-testing-probe#asynclatch-arrive)
 14. [AsyncLatch.done](https://g-cqd.github.io/al/api/al-std-testing-probe#asynclatch-done)

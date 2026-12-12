@@ -1,6 +1,6 @@
 # al.std.concurrency.parallel · API · al
 
-> API documentation for al.std.concurrency.parallel (10 symbols) in concurrency/parallel.al.
+> Data-parallel work partitioning, cache-line alignment (`64B`), and bounded worker scaling (`Parallel`). (10 symbols in concurrency/parallel.al).
 
 [Back](https://g-cqd.github.io/al/api)
 
@@ -55,12 +55,12 @@ Reference
 On this page
 
 1. [Parallel](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#parallel)
-2. [Parallel.cacheline_bytes](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#parallel-cacheline_bytes)
-3. [Parallel.align_cacheline](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#parallel-align_cacheline)
-4. [Parallel.clamp_workers](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#parallel-clamp_workers)
-5. [Parallel.chunk_stride](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#parallel-chunk_stride)
-6. [Parallel.chunk_start](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#parallel-chunk_start)
-7. [Parallel.chunk_end](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#parallel-chunk_end)
+2. [Parallel.cacheline_bytes](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#parallel-cacheline-bytes)
+3. [Parallel.align_cacheline](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#parallel-align-cacheline)
+4. [Parallel.clamp_workers](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#parallel-clamp-workers)
+5. [Parallel.chunk_stride](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#parallel-chunk-stride)
+6. [Parallel.chunk_start](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#parallel-chunk-start)
+7. [Parallel.chunk_end](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#parallel-chunk-end)
 8. [RingBuffer](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#ringbuffer)
 9. [RingBuffer.slot](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#ringbuffer-slot)
 10. [RingBuffer.len](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#ringbuffer-len)
@@ -69,186 +69,180 @@ On this page
 2. [API](https://g-cqd.github.io/al/api)
 3. al.std.concurrency.parallel
 
-CONCURRENCY · safe · 10 SYMBOLS
+CONCURRENCY · safe · 10 SYMBOLS · ☑ 8 VERIFIED
 
 ## al.std.concurrency.parallel
 
-Source: [`concurrency/parallel.al`](https://g-cqd.github.io/al/api/source/concurrency-parallel-al) · [View concurrency/parallel.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/parallel.al)
+Data-parallel work partitioning, cache-line alignment (\`64B\`), and bounded worker scaling (\`Parallel\`).
 
-## Parallel {#parallel}
+Source: [`concurrency/parallel.al`](https://g-cqd.github.io/al/api/source/concurrency-parallel-al)· [View concurrency/parallel.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/parallel.al)
 
-`struct`
+Symbols in al.std.concurrency.parallel
+
+[Parallel (struct)](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#parallel) [RingBuffer (struct)](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#ringbuffer)
+
+## [Parallel](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#parallel)
+
+struct
 
 ```al
-public struct Parallel
+pub struct Parallel
 ```
 
-**Definition:** [`concurrency/parallel.al:5`](/api/source/concurrency-parallel-al#L5) · [GitHub `L5`](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/parallel.al#L5)
+Definition: [concurrency/parallel.al:6](https://g-cqd.github.io/al/api/source/concurrency-parallel-al#L6)· [GitHub L6](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/parallel.al#L6)
 
 Apple Silicon cache-line-aligned parallel work partitioning ([`Parallel`](#parallel)) and bounded lock-free ring math ([`RingBuffer`](#ringbuffer)).
 
-**Referenced by (4):**
+Referenced by (4)
 
-- [`concurrency/parallel.al:36`](/api/source/concurrency-parallel-al#L36) — `Parallel.align_cacheline(raw)`
-- [`concurrency/parallel.al:89`](/api/source/concurrency-parallel-al#L89) — `let stride: usize = Parallel.chunk_stride(4096, workers: w as usize)`
-- [`concurrency/parallel.al:90`](/api/source/concurrency-parallel-al#L90) — `let s: usize = Parallel.chunk_start(0, stride: stride, total_len: 4096)`
-- [`concurrency/parallel.al:91`](/api/source/concurrency-parallel-al#L91) — `let e: usize = Parallel.chunk_end(s, stride: stride, total_len: 4096)`
+- [concurrency/parallel.al:37](https://g-cqd.github.io/al/api/source/concurrency-parallel-al#L37) — `Parallel.align_cacheline(raw)`
+- [concurrency/parallel.al:90](https://g-cqd.github.io/al/api/source/concurrency-parallel-al#L90) — `let stride: usize = Parallel.chunk_stride(4096, workers: w as usize)`
+- [concurrency/parallel.al:91](https://g-cqd.github.io/al/api/source/concurrency-parallel-al#L91) — `let s: usize = Parallel.chunk_start(0, stride: stride, total_len: 4096)`
+- [concurrency/parallel.al:92](https://g-cqd.github.io/al/api/source/concurrency-parallel-al#L92) — `let e: usize = Parallel.chunk_end(s, stride: stride, total_len: 4096)`
 
----
+### [Parallel.cacheline_bytes](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#parallel-cacheline-bytes)
 
-### Parallel.cacheline_bytes {#parallel-cacheline_bytes}
-
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun Parallel.cacheline_bytes() -> named(name: "usize", args: [])
+pub fun cacheline_bytes() -> usize
 ```
 
-**Definition:** [`concurrency/parallel.al:7`](/api/source/concurrency-parallel-al#L7) · [GitHub `L7`](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/parallel.al#L7)
+Definition: [concurrency/parallel.al:8](https://g-cqd.github.io/al/api/source/concurrency-parallel-al#L8)· [GitHub L8](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/parallel.al#L8)
 
 Apple Silicon (M1–M4) L1/L2 cache-line size is 128 bytes.
 
----
+### [Parallel.align_cacheline](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#parallel-align-cacheline)
 
-### Parallel.align_cacheline {#parallel-align_cacheline}
-
-`method` · `1 requires · 2 ensures` · **☑ FormalSAT PROVEN (3)**
+method 1 requires · 2 ensures ☑ FormalSAT PROVEN (3)
 
 ```al
-fun Parallel.align_cacheline(size: named(name: "usize", args: [])) -> named(name: "usize", args: [])
+pub fun align_cacheline(_ size: usize) -> usize
 ```
 
-**Definition:** [`concurrency/parallel.al:10`](/api/source/concurrency-parallel-al#L10) · [GitHub `L10`](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/parallel.al#L10)
+Definition: [concurrency/parallel.al:11](https://g-cqd.github.io/al/api/source/concurrency-parallel-al#L11)· [GitHub L11](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/parallel.al#L11)
 
 Rounds `size` up to the next 128-byte Apple Silicon cache-line boundary.
 
-**Referenced by (1):**
+Referenced by (1)
 
-- [`concurrency/parallel.al:36`](/api/source/concurrency-parallel-al#L36) — `Parallel.align_cacheline(raw)`
+- [concurrency/parallel.al:37](https://g-cqd.github.io/al/api/source/concurrency-parallel-al#L37) — `Parallel.align_cacheline(raw)`
 
----
+### [Parallel.clamp_workers](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#parallel-clamp-workers)
 
-### Parallel.clamp_workers {#parallel-clamp_workers}
-
-`method` · `1 requires · 1 ensures` · **☑ FormalSAT PROVEN (1)**
+method 1 requires · 1 ensures ☑ FormalSAT PROVEN (1)
 
 ```al
-fun Parallel.clamp_workers(requested: named(name: "usize", args: []), max_workers: named(name: "usize", args: [])) -> named(name: "usize", args: [])
+pub fun clamp_workers(_ requested: usize, max_workers: usize) -> usize
 ```
 
-**Definition:** [`concurrency/parallel.al:20`](/api/source/concurrency-parallel-al#L20) · [GitHub `L20`](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/parallel.al#L20)
+Definition: [concurrency/parallel.al:21](https://g-cqd.github.io/al/api/source/concurrency-parallel-al#L21)· [GitHub L21](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/parallel.al#L21)
 
 Clamps requested worker thread count into `[1, max_workers]`.
 
----
+### [Parallel.chunk_stride](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#parallel-chunk-stride)
 
-### Parallel.chunk_stride {#parallel-chunk_stride}
-
-`method` · `2 requires · 1 ensures` · **☑ FormalSAT PROVEN (5)**
+method 2 requires · 1 ensures ☑ FormalSAT PROVEN (5)
 
 ```al
-fun Parallel.chunk_stride(total_len: named(name: "usize", args: []), workers: named(name: "usize", args: [])) -> named(name: "usize", args: [])
+pub fun chunk_stride(_ total_len: usize, workers: usize) -> usize
 ```
 
-**Definition:** [`concurrency/parallel.al:29`](/api/source/concurrency-parallel-al#L29) · [GitHub `L29`](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/parallel.al#L29)
+Definition: [concurrency/parallel.al:30](https://g-cqd.github.io/al/api/source/concurrency-parallel-al#L30)· [GitHub L30](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/parallel.al#L30)
 
 Computes the 128-byte cache-line-aligned disjoint chunk stride across `workers` threads.
 
-**Referenced by (1):**
+Referenced by (1)
 
-- [`concurrency/parallel.al:89`](/api/source/concurrency-parallel-al#L89) — `let stride: usize = Parallel.chunk_stride(4096, workers: w as usize)`
+- [concurrency/parallel.al:90](https://g-cqd.github.io/al/api/source/concurrency-parallel-al#L90) — `let stride: usize = Parallel.chunk_stride(4096, workers: w as usize)`
 
----
+### [Parallel.chunk_start](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#parallel-chunk-start)
 
-### Parallel.chunk_start {#parallel-chunk_start}
-
-`method` · `2 requires · 1 ensures` · **☑ FormalSAT PROVEN (2)**
+method 2 requires · 1 ensures ☑ FormalSAT PROVEN (2)
 
 ```al
-fun Parallel.chunk_start(worker_id: named(name: "usize", args: []), stride: named(name: "usize", args: []), total_len: named(name: "usize", args: [])) -> named(name: "usize", args: [])
+pub fun chunk_start(_ worker_id: usize, stride: usize, total_len: usize) -> usize
 ```
 
-**Definition:** [`concurrency/parallel.al:40`](/api/source/concurrency-parallel-al#L40) · [GitHub `L40`](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/parallel.al#L40)
+Definition: [concurrency/parallel.al:41](https://g-cqd.github.io/al/api/source/concurrency-parallel-al#L41)· [GitHub L41](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/parallel.al#L41)
 
 Computes the start index for `worker_id` given `stride` and `total_len`.
 
-**Referenced by (1):**
+Referenced by (1)
 
-- [`concurrency/parallel.al:90`](/api/source/concurrency-parallel-al#L90) — `let s: usize = Parallel.chunk_start(0, stride: stride, total_len: 4096)`
+- [concurrency/parallel.al:91](https://g-cqd.github.io/al/api/source/concurrency-parallel-al#L91) — `let s: usize = Parallel.chunk_start(0, stride: stride, total_len: 4096)`
 
----
+### [Parallel.chunk_end](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#parallel-chunk-end)
 
-### Parallel.chunk_end {#parallel-chunk_end}
-
-`method` · `3 requires · 1 ensures` · **☑ FormalSAT PROVEN (3)**
+method 3 requires · 1 ensures ☑ FormalSAT PROVEN (3)
 
 ```al
-fun Parallel.chunk_end(start: named(name: "usize", args: []), stride: named(name: "usize", args: []), total_len: named(name: "usize", args: [])) -> named(name: "usize", args: [])
+pub fun chunk_end(_ start: usize, stride: usize, total_len: usize) -> usize
 ```
 
-**Definition:** [`concurrency/parallel.al:51`](/api/source/concurrency-parallel-al#L51) · [GitHub `L51`](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/parallel.al#L51)
+Definition: [concurrency/parallel.al:52](https://g-cqd.github.io/al/api/source/concurrency-parallel-al#L52)· [GitHub L52](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/parallel.al#L52)
 
 Computes the exclusive end index (`start <= result <= total_len`).
 
-**Referenced by (1):**
+Referenced by (1)
 
-- [`concurrency/parallel.al:91`](/api/source/concurrency-parallel-al#L91) — `let e: usize = Parallel.chunk_end(s, stride: stride, total_len: 4096)`
+- [concurrency/parallel.al:92](https://g-cqd.github.io/al/api/source/concurrency-parallel-al#L92) — `let e: usize = Parallel.chunk_end(s, stride: stride, total_len: 4096)`
 
----
+## [RingBuffer](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#ringbuffer)
 
-## RingBuffer {#ringbuffer}
-
-`struct`
+struct
 
 ```al
-public struct RingBuffer
+pub struct RingBuffer
 ```
 
-**Definition:** [`concurrency/parallel.al:64`](/api/source/concurrency-parallel-al#L64) · [GitHub `L64`](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/parallel.al#L64)
+Definition: [concurrency/parallel.al:65](https://g-cqd.github.io/al/api/source/concurrency-parallel-al#L65)· [GitHub L65](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/parallel.al#L65)
 
 Lock-free bounded SPSC/MPMC ring buffer cursor arithmetic.
 
-**Referenced by (1):**
+Fields
 
-- [`concurrency/parallel.al:96`](/api/source/concurrency-parallel-al#L96) — `RingBuffer.slot(1029, cap: 1024) == 5 && RingBuffer.len(10, tail: 16) == 6`
+`var head: usize`
 
----
+`var tail: usize`
 
-### RingBuffer.slot {#ringbuffer-slot}
+Referenced by (1)
 
-`method` · `1 requires · 1 ensures` · **☑ FormalSAT PROVEN (3)**
+- [concurrency/parallel.al:97](https://g-cqd.github.io/al/api/source/concurrency-parallel-al#L97) — `RingBuffer.slot(1029, cap: 1024) == 5 && RingBuffer.len(10, tail: 16) == 6`
+
+### [RingBuffer.slot](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#ringbuffer-slot)
+
+method 1 requires · 1 ensures ☑ FormalSAT PROVEN (3)
 
 ```al
-fun RingBuffer.slot(cursor: named(name: "usize", args: []), cap: named(name: "usize", args: [])) -> named(name: "usize", args: [])
+pub fun slot(_ cursor: usize, cap: usize) -> usize
 ```
 
-**Definition:** [`concurrency/parallel.al:69`](/api/source/concurrency-parallel-al#L69) · [GitHub `L69`](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/parallel.al#L69)
+Definition: [concurrency/parallel.al:70](https://g-cqd.github.io/al/api/source/concurrency-parallel-al#L70)· [GitHub L70](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/parallel.al#L70)
 
 Maps a monotonic cursor into `[0, cap)` for a power-of-two capacity `cap`.
 
-**Referenced by (1):**
+Referenced by (1)
 
-- [`concurrency/parallel.al:96`](/api/source/concurrency-parallel-al#L96) — `RingBuffer.slot(1029, cap: 1024) == 5 && RingBuffer.len(10, tail: 16) == 6`
+- [concurrency/parallel.al:97](https://g-cqd.github.io/al/api/source/concurrency-parallel-al#L97) — `RingBuffer.slot(1029, cap: 1024) == 5 && RingBuffer.len(10, tail: 16) == 6`
 
----
+### [RingBuffer.len](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#ringbuffer-len)
 
-### RingBuffer.len {#ringbuffer-len}
-
-`method` · `1 requires · 1 ensures` · **☑ FormalSAT PROVEN (2)**
+method 1 requires · 1 ensures ☑ FormalSAT PROVEN (2)
 
 ```al
-fun RingBuffer.len(head: named(name: "usize", args: []), tail: named(name: "usize", args: [])) -> named(name: "usize", args: [])
+pub fun len(_ head: usize, tail: usize) -> usize
 ```
 
-**Definition:** [`concurrency/parallel.al:78`](/api/source/concurrency-parallel-al#L78) · [GitHub `L78`](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/parallel.al#L78)
+Definition: [concurrency/parallel.al:79](https://g-cqd.github.io/al/api/source/concurrency-parallel-al#L79)· [GitHub L79](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/parallel.al#L79)
 
 Computes queued item count (`tail - head`).
 
-**Referenced by (1):**
+Referenced by (1)
 
-- [`concurrency/parallel.al:96`](/api/source/concurrency-parallel-al#L96) — `RingBuffer.slot(1029, cap: 1024) == 5 && RingBuffer.len(10, tail: 16) == 6`
+- [concurrency/parallel.al:97](https://g-cqd.github.io/al/api/source/concurrency-parallel-al#L97) — `RingBuffer.slot(1029, cap: 1024) == 5 && RingBuffer.len(10, tail: 16) == 6`
 
----
+[Previous Module al.std.concurrency.atomic](https://g-cqd.github.io/al/api/al-std-concurrency-atomic) [Next Module al.std.concurrency.session](https://g-cqd.github.io/al/api/al-std-concurrency-session)
 
 [al](https://g-cqd.github.io/al/) [Guides](https://g-cqd.github.io/al/guides) [API](https://g-cqd.github.io/al/api) [Architecture](https://g-cqd.github.io/al/architecture) [GitHub](https://github.com/g-cqd/al)
 
@@ -257,12 +251,12 @@ al · Built with Esperluette
 On this page
 
 1. [Parallel](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#parallel)
-2. [Parallel.cacheline_bytes](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#parallel-cacheline_bytes)
-3. [Parallel.align_cacheline](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#parallel-align_cacheline)
-4. [Parallel.clamp_workers](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#parallel-clamp_workers)
-5. [Parallel.chunk_stride](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#parallel-chunk_stride)
-6. [Parallel.chunk_start](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#parallel-chunk_start)
-7. [Parallel.chunk_end](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#parallel-chunk_end)
+2. [Parallel.cacheline_bytes](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#parallel-cacheline-bytes)
+3. [Parallel.align_cacheline](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#parallel-align-cacheline)
+4. [Parallel.clamp_workers](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#parallel-clamp-workers)
+5. [Parallel.chunk_stride](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#parallel-chunk-stride)
+6. [Parallel.chunk_start](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#parallel-chunk-start)
+7. [Parallel.chunk_end](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#parallel-chunk-end)
 8. [RingBuffer](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#ringbuffer)
 9. [RingBuffer.slot](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#ringbuffer-slot)
 10. [RingBuffer.len](https://g-cqd.github.io/al/api/al-std-concurrency-parallel#ringbuffer-len)

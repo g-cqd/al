@@ -1,6 +1,6 @@
 # al.std.concurrency.task · API · al
 
-> API documentation for al.std.concurrency.task (11 symbols) in concurrency/task.al.
+> Structured concurrency tasks (`Task`), parallel POSIX worker pools (`TaskGroup`), and global `MainActor`. (11 symbols in concurrency/task.al).
 
 [Back](https://g-cqd.github.io/al/api)
 
@@ -56,12 +56,12 @@ On this page
 
 1. [MainActor](https://g-cqd.github.io/al/api/al-std-concurrency-task#mainactor)
 2. [MainActor.tick](https://g-cqd.github.io/al/api/al-std-concurrency-task#mainactor-tick)
-3. [MainActor.executor_tag](https://g-cqd.github.io/al/api/al-std-concurrency-task#mainactor-executor_tag)
+3. [MainActor.executor_tag](https://g-cqd.github.io/al/api/al-std-concurrency-task#mainactor-executor-tag)
 4. [TaskState](https://g-cqd.github.io/al/api/al-std-concurrency-task#taskstate)
 5. [Task](https://g-cqd.github.io/al/api/al-std-concurrency-task#task)
 6. [Task.start](https://g-cqd.github.io/al/api/al-std-concurrency-task#task-start)
 7. [Task.cancel](https://g-cqd.github.io/al/api/al-std-concurrency-task#task-cancel)
-8. [Task.compute_and_commit](https://g-cqd.github.io/al/api/al-std-concurrency-task#task-compute_and_commit)
+8. [Task.compute_and_commit](https://g-cqd.github.io/al/api/al-std-concurrency-task#task-compute-and-commit)
 9. [TaskGroup](https://g-cqd.github.io/al/api/al-std-concurrency-task#taskgroup)
 10. [TaskGroup.spawn](https://g-cqd.github.io/al/api/al-std-concurrency-task#taskgroup-spawn)
 11. [TaskGroup.join](https://g-cqd.github.io/al/api/al-std-concurrency-task#taskgroup-join)
@@ -70,183 +70,195 @@ On this page
 2. [API](https://g-cqd.github.io/al/api)
 3. al.std.concurrency.task
 
-CONCURRENCY · safe · 11 SYMBOLS
+CONCURRENCY · safe · 11 SYMBOLS · ☑ 7 VERIFIED
 
 ## al.std.concurrency.task
 
-Source: [`concurrency/task.al`](https://g-cqd.github.io/al/api/source/concurrency-task-al) · [View concurrency/task.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/task.al)
+Structured concurrency tasks (\`Task\`), parallel POSIX worker pools (\`TaskGroup\`), and global \`MainActor\`.
 
-**Imports:** [`al.std.concurrency.atomic`](/api/al-std-concurrency-atomic), [`al.std.concurrency.sync`](/api/al-std-concurrency-sync)
+Source: [`concurrency/task.al`](https://g-cqd.github.io/al/api/source/concurrency-task-al)· [View concurrency/task.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/task.al)· Imports: [`al.std.concurrency.atomic`](https://g-cqd.github.io/al/api/al-std-concurrency-atomic) [`al.std.concurrency.sync`](https://g-cqd.github.io/al/api/al-std-concurrency-sync)
 
-## MainActor {#mainactor}
+Symbols in al.std.concurrency.task
 
-`global actor`
+[MainActor (global actor)](https://g-cqd.github.io/al/api/al-std-concurrency-task#mainactor) [TaskState (enum)](https://g-cqd.github.io/al/api/al-std-concurrency-task#taskstate) [Task (struct)](https://g-cqd.github.io/al/api/al-std-concurrency-task#task) [TaskGroup (struct)](https://g-cqd.github.io/al/api/al-std-concurrency-task#taskgroup)
+
+## [MainActor](https://g-cqd.github.io/al/api/al-std-concurrency-task#mainactor)
+
+global actor
 
 ```al
-global actor MainActor
+pub global actor MainActor
 ```
 
-**Definition:** [`concurrency/task.al:9`](/api/source/concurrency-task-al#L9) · [GitHub `L9`](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/task.al#L9)
+Definition: [concurrency/task.al:10](https://g-cqd.github.io/al/api/source/concurrency-task-al#L10)· [GitHub L10](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/task.al#L10)
 
 Global actor serializing main-thread / UI state mutations (`isolated(main)`). Every method inside [`MainActor`](#mainactor) is isolated to [`MainActor`](#mainactor) by default; use `nonisolated` or `concurrent` to opt individual methods out.
 
-**Referenced by (1):**
+Fields
 
-- [`concurrency/task.al:67`](/api/source/concurrency-task-al#L67) — `async let next_frame: u32 = MainActor.tick(frame)`
+`let executor_id: u32`
 
----
+Referenced by (1)
 
-### MainActor.tick {#mainactor-tick}
+- [concurrency/task.al:68](https://g-cqd.github.io/al/api/source/concurrency-task-al#L68) — `async let next_frame: u32 = MainActor.tick(frame)`
 
-`method` · `1 requires · 1 ensures` · **☑ FormalSAT PROVEN (2)**
+### [MainActor.tick](https://g-cqd.github.io/al/api/al-std-concurrency-task#mainactor-tick)
+
+method 1 requires · 1 ensures ☑ FormalSAT PROVEN (2)
 
 ```al
-async fun MainActor.tick(frame: named(name: "u32", args: [])) -> named(name: "u32", args: [])
+pub isolated(MainActor) async fun tick(_ frame: u32) -> u32
 ```
 
-**Definition:** [`concurrency/task.al:13`](/api/source/concurrency-task-al#L13) · [GitHub `L13`](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/task.al#L13)
+Definition: [concurrency/task.al:14](https://g-cqd.github.io/al/api/source/concurrency-task-al#L14)· [GitHub L14](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/task.al#L14)
 
 Isolated to [`MainActor`](#mainactor) by default (zero boilerplate!).
 
-**Referenced by (1):**
+Referenced by (1)
 
-- [`concurrency/task.al:67`](/api/source/concurrency-task-al#L67) — `async let next_frame: u32 = MainActor.tick(frame)`
+- [concurrency/task.al:68](https://g-cqd.github.io/al/api/source/concurrency-task-al#L68) — `async let next_frame: u32 = MainActor.tick(frame)`
 
----
+### [MainActor.executor_tag](https://g-cqd.github.io/al/api/al-std-concurrency-task#mainactor-executor-tag)
 
-### MainActor.executor_tag {#mainactor-executor_tag}
-
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun MainActor.executor_tag() -> named(name: "u32", args: [])
+pub nonisolated fun executor_tag() -> u32
 ```
 
-**Definition:** [`concurrency/task.al:23`](/api/source/concurrency-task-al#L23) · [GitHub `L23`](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/task.al#L23)
+Definition: [concurrency/task.al:24](https://g-cqd.github.io/al/api/source/concurrency-task-al#L24)· [GitHub L24](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/task.al#L24)
 
----
+Opts a pure helper out of [`MainActor`](#mainactor) isolation via `nonisolated`.
 
-## TaskState {#taskstate}
+## [TaskState](https://g-cqd.github.io/al/api/al-std-concurrency-task#taskstate)
 
-`enum`
+enum
 
 ```al
-enum TaskState { pending, running, completed, cancelled }
+pub enum TaskState: u8
 ```
 
-**Definition:** [`concurrency/task.al:27`](/api/source/concurrency-task-al#L27) · [GitHub `L27`](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/task.al#L27)
+Definition: [concurrency/task.al:28](https://g-cqd.github.io/al/api/source/concurrency-task-al#L28)· [GitHub L28](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/task.al#L28)
 
 Structured task lifecycle states (0=pending, 1=running, 2=completed, 3=cancelled).
 
----
+Cases
 
-## Task {#task}
+`case pending`
 
-`struct`
+`case running`
+
+`case completed`
+
+`case cancelled`
+
+## [Task](https://g-cqd.github.io/al/api/al-std-concurrency-task#task)
+
+struct
 
 ```al
-public struct Task
+pub struct Task<T>
 ```
 
-**Definition:** [`concurrency/task.al:35`](/api/source/concurrency-task-al#L35) · [GitHub `L35`](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/task.al#L35)
+Definition: [concurrency/task.al:36](https://g-cqd.github.io/al/api/source/concurrency-task-al#L36)· [GitHub L36](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/task.al#L36)
 
 Structured asynchronous task (`Task<T>`) with FormalSAT-proven lifecycle & cancellation.
 
-**Referenced by (2):**
+Fields
 
-- [`concurrency/task.al:99`](/api/source/concurrency-task-al#L99) — `let s1: u8 = Task<u32>.start(0)`
-- [`concurrency/task.al:100`](/api/source/concurrency-task-al#L100) — `s1 == 1 && Task<u32>.cancel(s1) == 3 && Task<u32>.cancel(2) == 2`
+`var state: u8`
 
----
+Referenced by (2)
 
-### Task.start {#task-start}
+- [concurrency/task.al:100](https://g-cqd.github.io/al/api/source/concurrency-task-al#L100) — `let s1: u8 = Task\<u32>.start(0)`
+- [concurrency/task.al:101](https://g-cqd.github.io/al/api/source/concurrency-task-al#L101) — `s1 == 1 && Task\<u32>.cancel(s1) == 3 && Task\<u32>.cancel(2) == 2`
 
-`method` · `1 requires · 3 ensures` · **☑ FormalSAT PROVEN (3)**
+### [Task.start](https://g-cqd.github.io/al/api/al-std-concurrency-task#task-start)
+
+method 1 requires · 3 ensures ☑ FormalSAT PROVEN (3)
 
 ```al
-fun Task.start(state: named(name: "u8", args: [])) -> named(name: "u8", args: [])
+pub fun start(_ state: u8) -> u8
 ```
 
-**Definition:** [`concurrency/task.al:39`](/api/source/concurrency-task-al#L39) · [GitHub `L39`](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/task.al#L39)
+Definition: [concurrency/task.al:40](https://g-cqd.github.io/al/api/source/concurrency-task-al#L40)· [GitHub L40](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/task.al#L40)
 
 Transitions a task from `pending (0)` to `running (1)`; terminal states never restart.
 
----
+### [Task.cancel](https://g-cqd.github.io/al/api/al-std-concurrency-task#task-cancel)
 
-### Task.cancel {#task-cancel}
-
-`method` · `1 requires · 3 ensures` · **☑ FormalSAT PROVEN (3)**
+method 1 requires · 3 ensures ☑ FormalSAT PROVEN (3)
 
 ```al
-fun Task.cancel(state: named(name: "u8", args: [])) -> named(name: "u8", args: [])
+pub fun cancel(_ state: u8) -> u8
 ```
 
-**Definition:** [`concurrency/task.al:50`](/api/source/concurrency-task-al#L50) · [GitHub `L50`](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/task.al#L50)
+Definition: [concurrency/task.al:51](https://g-cqd.github.io/al/api/source/concurrency-task-al#L51)· [GitHub L51](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/task.al#L51)
 
 Cooperatively cancels a `pending` or `running` task (`-> 3`); `completed` stays `2`.
 
----
+### [Task.compute_and_commit](https://g-cqd.github.io/al/api/al-std-concurrency-task#task-compute-and-commit)
 
-### Task.compute_and_commit {#task-compute_and_commit}
-
-`method` · `1 requires · 1 ensures` · **☑ FormalSAT PROVEN (2)**
+method 1 requires · 1 ensures ☑ FormalSAT PROVEN (2)
 
 ```al
-async fun Task.compute_and_commit(frame: named(name: "u32", args: [])) -> named(name: "u32", args: [])
+pub concurrent async fun compute_and_commit(_ frame: u32) -> u32
 ```
 
-**Definition:** [`concurrency/task.al:62`](/api/source/concurrency-task-al#L62) · [GitHub `L62`](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/task.al#L62)
+Definition: [concurrency/task.al:63](https://g-cqd.github.io/al/api/source/concurrency-task-al#L63)· [GitHub L63](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/task.al#L63)
 
----
+Runs background work on the global cooperative pool and commits on `isolated(main)`.
 
-## TaskGroup {#taskgroup}
+## [TaskGroup](https://g-cqd.github.io/al/api/al-std-concurrency-task#taskgroup)
 
-`struct`
+struct
 
 ```al
-public struct TaskGroup
+pub struct TaskGroup<T>
 ```
 
-**Definition:** [`concurrency/task.al:73`](/api/source/concurrency-task-al#L73) · [GitHub `L73`](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/task.al#L73)
+Definition: [concurrency/task.al:74](https://g-cqd.github.io/al/api/source/concurrency-task-al#L74)· [GitHub L74](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/task.al#L74)
 
 Structured `TaskGroup<T>` bounding child task lifetimes & in-flight accounting.
 
-**Referenced by (4):**
+Fields
 
-- [`concurrency/task.al:104`](/api/source/concurrency-task-al#L104) — `TaskGroup<u32>.spawn(count as u32, max_children: 8) == (count as u32) + 1`
-- [`concurrency/task.al:105`](/api/source/concurrency-task-al#L105) — `&& TaskGroup<u32>.join((count as u32) + 1) == (count as u32)`
-- [`concurrency/task.al:111`](/api/source/concurrency-task-al#L111) — `TaskGroup<u64>.run(workers: 8) { wid in`
-- [`crypto/argon2.al:238`](/api/source/crypto-argon2-al#L238) — `TaskGroup<u64>.run(workers: workers) { wid in`
+`var in_flight: u32`
 
----
+`let max_children: u32`
 
-### TaskGroup.spawn {#taskgroup-spawn}
+Referenced by (4)
 
-`method` · `1 requires · 2 ensures` · **☑ FormalSAT PROVEN (3)**
+- [concurrency/task.al:105](https://g-cqd.github.io/al/api/source/concurrency-task-al#L105) — `TaskGroup\<u32>.spawn(count as u32, max_children: 8) == (count as u32) + 1`
+- [concurrency/task.al:106](https://g-cqd.github.io/al/api/source/concurrency-task-al#L106) — `&& TaskGroup\<u32>.join((count as u32) + 1) == (count as u32)`
+- [concurrency/task.al:112](https://g-cqd.github.io/al/api/source/concurrency-task-al#L112) — `TaskGroup\<u64>.run(workers: 8) { wid in`
+- [crypto/argon2.al:239](https://g-cqd.github.io/al/api/source/crypto-argon2-al#L239) — `TaskGroup\<u64>.run(workers: workers) { wid in`
+
+### [TaskGroup.spawn](https://g-cqd.github.io/al/api/al-std-concurrency-task#taskgroup-spawn)
+
+method 1 requires · 2 ensures ☑ FormalSAT PROVEN (3)
 
 ```al
-fun TaskGroup.spawn(in_flight: named(name: "u32", args: []), max_children: named(name: "u32", args: [])) -> named(name: "u32", args: [])
+pub fun spawn(_ in_flight: u32, max_children: u32) -> u32
 ```
 
-**Definition:** [`concurrency/task.al:78`](/api/source/concurrency-task-al#L78) · [GitHub `L78`](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/task.al#L78)
+Definition: [concurrency/task.al:79](https://g-cqd.github.io/al/api/source/concurrency-task-al#L79)· [GitHub L79](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/task.al#L79)
 
 Accounts for spawning one child task up to `max_children`.
 
----
+### [TaskGroup.join](https://g-cqd.github.io/al/api/al-std-concurrency-task#taskgroup-join)
 
-### TaskGroup.join {#taskgroup-join}
-
-`method` · `2 ensures` · **☑ FormalSAT PROVEN (3)**
+method 2 ensures ☑ FormalSAT PROVEN (3)
 
 ```al
-fun TaskGroup.join(in_flight: named(name: "u32", args: [])) -> named(name: "u32", args: [])
+pub fun join(_ in_flight: u32) -> u32
 ```
 
-**Definition:** [`concurrency/task.al:88`](/api/source/concurrency-task-al#L88) · [GitHub `L88`](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/task.al#L88)
+Definition: [concurrency/task.al:89](https://g-cqd.github.io/al/api/source/concurrency-task-al#L89)· [GitHub L89](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/task.al#L89)
 
 Accounts for joining one completed child task; never underflows `0`.
 
----
+[Previous Module al.std.concurrency.sync](https://g-cqd.github.io/al/api/al-std-concurrency-sync) [Next Module al.std.concurrency.thread](https://g-cqd.github.io/al/api/al-std-concurrency-thread)
 
 [al](https://g-cqd.github.io/al/) [Guides](https://g-cqd.github.io/al/guides) [API](https://g-cqd.github.io/al/api) [Architecture](https://g-cqd.github.io/al/architecture) [GitHub](https://github.com/g-cqd/al)
 
@@ -256,12 +268,12 @@ On this page
 
 1. [MainActor](https://g-cqd.github.io/al/api/al-std-concurrency-task#mainactor)
 2. [MainActor.tick](https://g-cqd.github.io/al/api/al-std-concurrency-task#mainactor-tick)
-3. [MainActor.executor_tag](https://g-cqd.github.io/al/api/al-std-concurrency-task#mainactor-executor_tag)
+3. [MainActor.executor_tag](https://g-cqd.github.io/al/api/al-std-concurrency-task#mainactor-executor-tag)
 4. [TaskState](https://g-cqd.github.io/al/api/al-std-concurrency-task#taskstate)
 5. [Task](https://g-cqd.github.io/al/api/al-std-concurrency-task#task)
 6. [Task.start](https://g-cqd.github.io/al/api/al-std-concurrency-task#task-start)
 7. [Task.cancel](https://g-cqd.github.io/al/api/al-std-concurrency-task#task-cancel)
-8. [Task.compute_and_commit](https://g-cqd.github.io/al/api/al-std-concurrency-task#task-compute_and_commit)
+8. [Task.compute_and_commit](https://g-cqd.github.io/al/api/al-std-concurrency-task#task-compute-and-commit)
 9. [TaskGroup](https://g-cqd.github.io/al/api/al-std-concurrency-task#taskgroup)
 10. [TaskGroup.spawn](https://g-cqd.github.io/al/api/al-std-concurrency-task#taskgroup-spawn)
 11. [TaskGroup.join](https://g-cqd.github.io/al/api/al-std-concurrency-task#taskgroup-join)

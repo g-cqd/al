@@ -1,6 +1,6 @@
 # al.std.io.posix · API · al
 
-> API documentation for al.std.io.posix (14 symbols) in io/posix.al.
+> Darwin/POSIX file descriptor constants (`O_*`, standard streams), `errno` mapping, and `FormalSAT`-proven slice/chunk bounds. (14 symbols in io/posix.al).
 
 [Retour](https://g-cqd.github.io/al/fr/api)
 
@@ -55,226 +55,246 @@ Référence
 Sur cette page
 
 1. [IoErr](https://g-cqd.github.io/al/fr/api/al-std-io-posix#ioerr)
-2. [IoErr.from_errno](https://g-cqd.github.io/al/fr/api/al-std-io-posix#ioerr-from_errno)
+2. [IoErr.from_errno](https://g-cqd.github.io/al/fr/api/al-std-io-posix#ioerr-from-errno)
 3. [Posix](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix)
-4. [Posix.o_rdonly](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-o_rdonly)
-5. [Posix.o_wronly](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-o_wronly)
-6. [Posix.o_rdwr](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-o_rdwr)
-7. [Posix.o_creat](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-o_creat)
-8. [Posix.o_trunc](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-o_trunc)
-9. [Posix.o_cloexec](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-o_cloexec)
-10. [Posix.fd_stdin](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-fd_stdin)
-11. [Posix.fd_stdout](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-fd_stdout)
-12. [Posix.fd_stderr](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-fd_stderr)
-13. [Posix.bounded_chunk](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-bounded_chunk)
-14. [Posix.slice_fits](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-slice_fits)
+4. [Posix.o_rdonly](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-o-rdonly)
+5. [Posix.o_wronly](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-o-wronly)
+6. [Posix.o_rdwr](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-o-rdwr)
+7. [Posix.o_creat](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-o-creat)
+8. [Posix.o_trunc](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-o-trunc)
+9. [Posix.o_cloexec](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-o-cloexec)
+10. [Posix.fd_stdin](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-fd-stdin)
+11. [Posix.fd_stdout](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-fd-stdout)
+12. [Posix.fd_stderr](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-fd-stderr)
+13. [Posix.bounded_chunk](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-bounded-chunk)
+14. [Posix.slice_fits](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-slice-fits)
 
 1. [Accueil](https://g-cqd.github.io/al/fr/)
 2. [API](https://g-cqd.github.io/al/fr/api)
 3. al.std.io.posix
 
-IO · safe · 14 SYMBOLS
+I/O · safe · 14 SYMBOLS · ☑ 12 VERIFIED
 
 ## al.std.io.posix
 
-Source: [`io/posix.al`](https://g-cqd.github.io/al/fr/api/source/io-posix-al) · [View io/posix.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al)
+Darwin/POSIX file descriptor constants (\`O_\*\`, standard streams), \`errno\` mapping, and \`FormalSAT\`-proven slice/chunk bounds.
 
-## IoErr {#ioerr}
+Source: [`io/posix.al`](https://g-cqd.github.io/al/fr/api/source/io-posix-al)· [View io/posix.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al)
 
-`enum`
+Symbols in al.std.io.posix
+
+[IoErr (enum)](https://g-cqd.github.io/al/fr/api/al-std-io-posix#ioerr) [Posix (struct)](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix)
+
+## [IoErr](https://g-cqd.github.io/al/fr/api/al-std-io-posix#ioerr)
+
+enum
 
 ```al
-enum IoErr { not_found, interrupted, io_failure, bad_fd, would_block, permission, already_exists, invalid_arg, broken_pipe, unknown }
+pub enum IoErr: i32
 ```
 
-**Definition:** [`io/posix.al:4`](/fr/api/source/io-posix-al#L4) · [GitHub `L4`](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L4)
+Definition: [io/posix.al:5](https://g-cqd.github.io/al/fr/api/source/io-posix-al#L5)· [GitHub L5](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L5)
 
 Typed POSIX I/O error mapped from `errno`.
 
----
+Cases
 
-### IoErr.from_errno {#ioerr-from_errno}
+`case not_found`
 
-`method` · **☑ FormalSAT VERIFIED**
+`case interrupted`
+
+`case io_failure`
+
+`case bad_fd`
+
+`case would_block`
+
+`case permission`
+
+`case already_exists`
+
+`case invalid_arg`
+
+`case broken_pipe`
+
+`case unknown`
+
+### [IoErr.from_errno](https://g-cqd.github.io/al/fr/api/al-std-io-posix#ioerr-from-errno)
+
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun IoErr.from_errno(code: named(name: "i32", args: [])) -> named(name: "i32", args: [])
+pub fun from_errno(_ code: i32) -> i32
 ```
 
-**Definition:** [`io/posix.al:17`](/fr/api/source/io-posix-al#L17) · [GitHub `L17`](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L17)
+Definition: [io/posix.al:18](https://g-cqd.github.io/al/fr/api/source/io-posix-al#L18)· [GitHub L18](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L18)
 
 Maps a raw Darwin `errno` integer to a typed [`IoErr`](#ioerr) tag.
 
----
+## [Posix](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix)
 
-## Posix {#posix}
-
-`struct`
+struct
 
 ```al
-public struct Posix
+pub struct Posix
 ```
 
-**Definition:** [`io/posix.al:26`](/fr/api/source/io-posix-al#L26) · [GitHub `L26`](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L26)
+Definition: [io/posix.al:27](https://g-cqd.github.io/al/fr/api/source/io-posix-al#L27)· [GitHub L27](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L27)
 
 POSIX / Darwin file descriptor constants & verified slice/chunk bounds.
 
-**Referenced by (5):**
+Referenced by (5)
 
-- [`io/posix.al:59`](/fr/api/source/io-posix-al#L59) — `Posix.bounded_chunk(4096, max_chunk: 65536) == 4096`
-- [`io/posix.al:60`](/fr/api/source/io-posix-al#L60) — `&& Posix.bounded_chunk(100000, max_chunk: 65536) == 65536`
-- [`io/posix.al:64`](/fr/api/source/io-posix-al#L64) — `Posix.slice_fits(1024, offset: 512, count: 512)`
-- [`io/posix.al:65`](/fr/api/source/io-posix-al#L65) — `&& !Posix.slice_fits(1024, offset: 512, count: 513)`
-- [`io/posix.al:66`](/fr/api/source/io-posix-al#L66) — `&& !Posix.slice_fits(1024, offset: 2048, count: 0)`
+- [io/posix.al:69](https://g-cqd.github.io/al/fr/api/source/io-posix-al#L69) — `Posix.bounded_chunk(4096, max_chunk: 65536) == 4096`
+- [io/posix.al:70](https://g-cqd.github.io/al/fr/api/source/io-posix-al#L70) — `&& Posix.bounded_chunk(100000, max_chunk: 65536) == 65536`
+- [io/posix.al:74](https://g-cqd.github.io/al/fr/api/source/io-posix-al#L74) — `Posix.slice_fits(1024, offset: 512, count: 512)`
+- [io/posix.al:75](https://g-cqd.github.io/al/fr/api/source/io-posix-al#L75) — `&& !Posix.slice_fits(1024, offset: 512, count: 513)`
+- [io/posix.al:76](https://g-cqd.github.io/al/fr/api/source/io-posix-al#L76) — `&& !Posix.slice_fits(1024, offset: 2048, count: 0)`
 
----
+### [Posix.o_rdonly](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-o-rdonly)
 
-### Posix.o_rdonly {#posix-o_rdonly}
-
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun Posix.o_rdonly() -> named(name: "i32", args: [])
+pub fun o_rdonly() -> i32
 ```
 
-**Definition:** [`io/posix.al:27`](/fr/api/source/io-posix-al#L27) · [GitHub `L27`](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L27)
+Definition: [io/posix.al:29](https://g-cqd.github.io/al/fr/api/source/io-posix-al#L29)· [GitHub L29](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L29)
 
----
+Darwin `open(2)` flag `O_RDONLY` (`0x0000`) — open for reading only.
 
-### Posix.o_wronly {#posix-o_wronly}
+### [Posix.o_wronly](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-o-wronly)
 
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun Posix.o_wronly() -> named(name: "i32", args: [])
+pub fun o_wronly() -> i32
 ```
 
-**Definition:** [`io/posix.al:28`](/fr/api/source/io-posix-al#L28) · [GitHub `L28`](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L28)
+Definition: [io/posix.al:31](https://g-cqd.github.io/al/fr/api/source/io-posix-al#L31)· [GitHub L31](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L31)
 
----
+Darwin `open(2)` flag `O_WRONLY` (`0x0001`) — open for writing only.
 
-### Posix.o_rdwr {#posix-o_rdwr}
+### [Posix.o_rdwr](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-o-rdwr)
 
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun Posix.o_rdwr() -> named(name: "i32", args: [])
+pub fun o_rdwr() -> i32
 ```
 
-**Definition:** [`io/posix.al:29`](/fr/api/source/io-posix-al#L29) · [GitHub `L29`](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L29)
+Definition: [io/posix.al:33](https://g-cqd.github.io/al/fr/api/source/io-posix-al#L33)· [GitHub L33](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L33)
 
----
+Darwin `open(2)` flag `O_RDWR` (`0x0002`) — open for reading and writing.
 
-### Posix.o_creat {#posix-o_creat}
+### [Posix.o_creat](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-o-creat)
 
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun Posix.o_creat() -> named(name: "i32", args: [])
+pub fun o_creat() -> i32
 ```
 
-**Definition:** [`io/posix.al:30`](/fr/api/source/io-posix-al#L30) · [GitHub `L30`](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L30)
+Definition: [io/posix.al:35](https://g-cqd.github.io/al/fr/api/source/io-posix-al#L35)· [GitHub L35](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L35)
 
----
+Darwin `open(2)` flag `O_CREAT` (`0x0200`) — create file if it does not exist.
 
-### Posix.o_trunc {#posix-o_trunc}
+### [Posix.o_trunc](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-o-trunc)
 
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun Posix.o_trunc() -> named(name: "i32", args: [])
+pub fun o_trunc() -> i32
 ```
 
-**Definition:** [`io/posix.al:31`](/fr/api/source/io-posix-al#L31) · [GitHub `L31`](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L31)
+Definition: [io/posix.al:37](https://g-cqd.github.io/al/fr/api/source/io-posix-al#L37)· [GitHub L37](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L37)
 
----
+Darwin `open(2)` flag `O_TRUNC` (`0x0400`) — truncate file length to `0`.
 
-### Posix.o_cloexec {#posix-o_cloexec}
+### [Posix.o_cloexec](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-o-cloexec)
 
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun Posix.o_cloexec() -> named(name: "i32", args: [])
+pub fun o_cloexec() -> i32
 ```
 
-**Definition:** [`io/posix.al:32`](/fr/api/source/io-posix-al#L32) · [GitHub `L32`](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L32)
+Definition: [io/posix.al:39](https://g-cqd.github.io/al/fr/api/source/io-posix-al#L39)· [GitHub L39](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L39)
 
----
+Darwin `open(2)` flag `O_CLOEXEC` (`0x01000000`) — atomically close descriptor across `exec`.
 
-### Posix.fd_stdin {#posix-fd_stdin}
+### [Posix.fd_stdin](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-fd-stdin)
 
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun Posix.fd_stdin() -> named(name: "i32", args: [])
+pub fun fd_stdin() -> i32
 ```
 
-**Definition:** [`io/posix.al:34`](/fr/api/source/io-posix-al#L34) · [GitHub `L34`](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L34)
+Definition: [io/posix.al:42](https://g-cqd.github.io/al/fr/api/source/io-posix-al#L42)· [GitHub L42](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L42)
 
----
+Standard input file descriptor (`STDIN_FILENO = 0`).
 
-### Posix.fd_stdout {#posix-fd_stdout}
+### [Posix.fd_stdout](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-fd-stdout)
 
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun Posix.fd_stdout() -> named(name: "i32", args: [])
+pub fun fd_stdout() -> i32
 ```
 
-**Definition:** [`io/posix.al:35`](/fr/api/source/io-posix-al#L35) · [GitHub `L35`](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L35)
+Definition: [io/posix.al:44](https://g-cqd.github.io/al/fr/api/source/io-posix-al#L44)· [GitHub L44](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L44)
 
----
+Standard output file descriptor (`STDOUT_FILENO = 1`).
 
-### Posix.fd_stderr {#posix-fd_stderr}
+### [Posix.fd_stderr](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-fd-stderr)
 
-`method` · **☑ FormalSAT VERIFIED**
+method ☑ FormalSAT VERIFIED
 
 ```al
-fun Posix.fd_stderr() -> named(name: "i32", args: [])
+pub fun fd_stderr() -> i32
 ```
 
-**Definition:** [`io/posix.al:36`](/fr/api/source/io-posix-al#L36) · [GitHub `L36`](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L36)
+Definition: [io/posix.al:46](https://g-cqd.github.io/al/fr/api/source/io-posix-al#L46)· [GitHub L46](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L46)
 
----
+Standard error file descriptor (`STDERR_FILENO = 2`).
 
-### Posix.bounded_chunk {#posix-bounded_chunk}
+### [Posix.bounded_chunk](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-bounded-chunk)
 
-`method` · `1 requires · 2 ensures` · **☑ FormalSAT PROVEN (2)**
+method 1 requires · 2 ensures ☑ FormalSAT PROVEN (2)
 
 ```al
-fun Posix.bounded_chunk(remaining: named(name: "usize", args: []), max_chunk: named(name: "usize", args: [])) -> named(name: "usize", args: [])
+pub fun bounded_chunk(_ remaining: usize, max_chunk: usize) -> usize
 ```
 
-**Definition:** [`io/posix.al:39`](/fr/api/source/io-posix-al#L39) · [GitHub `L39`](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L39)
+Definition: [io/posix.al:49](https://g-cqd.github.io/al/fr/api/source/io-posix-al#L49)· [GitHub L49](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L49)
 
 Computes a bounded POSIX read chunk size guaranteed `<= remaining` and `<= max_chunk`.
 
-**Referenced by (2):**
+Referenced by (2)
 
-- [`io/posix.al:59`](/fr/api/source/io-posix-al#L59) — `Posix.bounded_chunk(4096, max_chunk: 65536) == 4096`
-- [`io/posix.al:60`](/fr/api/source/io-posix-al#L60) — `&& Posix.bounded_chunk(100000, max_chunk: 65536) == 65536`
+- [io/posix.al:69](https://g-cqd.github.io/al/fr/api/source/io-posix-al#L69) — `Posix.bounded_chunk(4096, max_chunk: 65536) == 4096`
+- [io/posix.al:70](https://g-cqd.github.io/al/fr/api/source/io-posix-al#L70) — `&& Posix.bounded_chunk(100000, max_chunk: 65536) == 65536`
 
----
+### [Posix.slice_fits](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-slice-fits)
 
-### Posix.slice_fits {#posix-slice_fits}
-
-`method` · `1 ensures` · **☑ FormalSAT PROVEN (2)**
+method 1 ensures ☑ FormalSAT PROVEN (2)
 
 ```al
-fun Posix.slice_fits(buf_len: named(name: "usize", args: []), offset: named(name: "usize", args: []), count: named(name: "usize", args: [])) -> named(name: "bool", args: [])
+pub fun slice_fits(_ buf_len: usize, offset: usize, count: usize) -> bool
 ```
 
-**Definition:** [`io/posix.al:49`](/fr/api/source/io-posix-al#L49) · [GitHub `L49`](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L49)
+Definition: [io/posix.al:59](https://g-cqd.github.io/al/fr/api/source/io-posix-al#L59)· [GitHub L59](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L59)
 
 Validates that `[offset, offset + count)` fits inside `buf_len` without wraparound.
 
-**Referenced by (3):**
+Referenced by (3)
 
-- [`io/posix.al:64`](/fr/api/source/io-posix-al#L64) — `Posix.slice_fits(1024, offset: 512, count: 512)`
-- [`io/posix.al:65`](/fr/api/source/io-posix-al#L65) — `&& !Posix.slice_fits(1024, offset: 512, count: 513)`
-- [`io/posix.al:66`](/fr/api/source/io-posix-al#L66) — `&& !Posix.slice_fits(1024, offset: 2048, count: 0)`
+- [io/posix.al:74](https://g-cqd.github.io/al/fr/api/source/io-posix-al#L74) — `Posix.slice_fits(1024, offset: 512, count: 512)`
+- [io/posix.al:75](https://g-cqd.github.io/al/fr/api/source/io-posix-al#L75) — `&& !Posix.slice_fits(1024, offset: 512, count: 513)`
+- [io/posix.al:76](https://g-cqd.github.io/al/fr/api/source/io-posix-al#L76) — `&& !Posix.slice_fits(1024, offset: 2048, count: 0)`
 
----
+[Previous Module al.std.io.file](https://g-cqd.github.io/al/fr/api/al-std-io-file) [Next Module al.std.net.addr](https://g-cqd.github.io/al/fr/api/al-std-net-addr)
 
 [al](https://g-cqd.github.io/al/fr/) [Guides](https://g-cqd.github.io/al/fr/guides) [API](https://g-cqd.github.io/al/fr/api) [Architecture](https://g-cqd.github.io/al/fr/architecture) [GitHub](https://github.com/g-cqd/al)
 
@@ -283,16 +303,16 @@ al · Built with Esperluette
 Sur cette page
 
 1. [IoErr](https://g-cqd.github.io/al/fr/api/al-std-io-posix#ioerr)
-2. [IoErr.from_errno](https://g-cqd.github.io/al/fr/api/al-std-io-posix#ioerr-from_errno)
+2. [IoErr.from_errno](https://g-cqd.github.io/al/fr/api/al-std-io-posix#ioerr-from-errno)
 3. [Posix](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix)
-4. [Posix.o_rdonly](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-o_rdonly)
-5. [Posix.o_wronly](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-o_wronly)
-6. [Posix.o_rdwr](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-o_rdwr)
-7. [Posix.o_creat](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-o_creat)
-8. [Posix.o_trunc](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-o_trunc)
-9. [Posix.o_cloexec](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-o_cloexec)
-10. [Posix.fd_stdin](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-fd_stdin)
-11. [Posix.fd_stdout](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-fd_stdout)
-12. [Posix.fd_stderr](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-fd_stderr)
-13. [Posix.bounded_chunk](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-bounded_chunk)
-14. [Posix.slice_fits](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-slice_fits)
+4. [Posix.o_rdonly](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-o-rdonly)
+5. [Posix.o_wronly](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-o-wronly)
+6. [Posix.o_rdwr](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-o-rdwr)
+7. [Posix.o_creat](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-o-creat)
+8. [Posix.o_trunc](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-o-trunc)
+9. [Posix.o_cloexec](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-o-cloexec)
+10. [Posix.fd_stdin](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-fd-stdin)
+11. [Posix.fd_stdout](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-fd-stdout)
+12. [Posix.fd_stderr](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-fd-stderr)
+13. [Posix.bounded_chunk](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-bounded-chunk)
+14. [Posix.slice_fits](https://g-cqd.github.io/al/fr/api/al-std-io-posix#posix-slice-fits)

@@ -1,6 +1,6 @@
 # al.std.collections.map · API · al
 
-> API documentation for al.std.collections.map (6 symbols) in collections/map.al.
+> Compile-time monomorphized generic open-addressing hash table (`HashMap<K, V>`) with Fibonacci hashing, tombstone reuse, and typed `throws(MapError)`. (8 symbols in collections/map.al).
 
 [Retour](https://g-cqd.github.io/al/fr/api)
 
@@ -54,153 +54,200 @@ Référence
 
 Sur cette page
 
-1. [HashMapU64](https://g-cqd.github.io/al/fr/api/al-std-collections-map#hashmapu64)
-2. [HashMapU64.slot_index](https://g-cqd.github.io/al/fr/api/al-std-collections-map#hashmapu64-slot_index)
-3. [HashMapU64.hash_u64](https://g-cqd.github.io/al/fr/api/al-std-collections-map#hashmapu64-hash_u64)
-4. [HashMapU64.put](https://g-cqd.github.io/al/fr/api/al-std-collections-map#hashmapu64-put)
-5. [HashMapU64.get_or](https://g-cqd.github.io/al/fr/api/al-std-collections-map#hashmapu64-get_or)
-6. [HashMapU64.remove](https://g-cqd.github.io/al/fr/api/al-std-collections-map#hashmapu64-remove)
+1. [MapError](https://g-cqd.github.io/al/fr/api/al-std-collections-map#maperror)
+2. [HashMap](https://g-cqd.github.io/al/fr/api/al-std-collections-map#hashmap)
+3. [HashMap.create](https://g-cqd.github.io/al/fr/api/al-std-collections-map#hashmap-create)
+4. [HashMap.slot_index](https://g-cqd.github.io/al/fr/api/al-std-collections-map#hashmap-slot-index)
+5. [HashMap.hash_key](https://g-cqd.github.io/al/fr/api/al-std-collections-map#hashmap-hash-key)
+6. [HashMap.put](https://g-cqd.github.io/al/fr/api/al-std-collections-map#hashmap-put)
+7. [HashMap.get](https://g-cqd.github.io/al/fr/api/al-std-collections-map#hashmap-get)
+8. [HashMap.remove](https://g-cqd.github.io/al/fr/api/al-std-collections-map#hashmap-remove)
 
 1. [Accueil](https://g-cqd.github.io/al/fr/)
 2. [API](https://g-cqd.github.io/al/fr/api)
 3. al.std.collections.map
 
-COLLECTIONS · safe · 6 SYMBOLS
+COLLECTIONS · safe · 8 SYMBOLS
 
 ## al.std.collections.map
 
-Source: [`collections/map.al`](https://g-cqd.github.io/al/fr/api/source/collections-map-al) · [View collections/map.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/collections/map.al)
+Compile-time monomorphized generic open-addressing hash table (\`HashMap\<K, V>\`) with Fibonacci hashing, tombstone reuse, and typed \`throws(MapError)\`.
 
-## HashMapU64 {#hashmapu64}
+Source: [`collections/map.al`](https://g-cqd.github.io/al/fr/api/source/collections-map-al)· [View collections/map.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/collections/map.al)
 
-`struct`
+Symbols in al.std.collections.map
 
-```al
-public struct HashMapU64
-```
+[MapError (enum)](https://g-cqd.github.io/al/fr/api/al-std-collections-map#maperror) [HashMap (struct)](https://g-cqd.github.io/al/fr/api/al-std-collections-map#hashmap)
 
-**Definition:** [`collections/map.al:7`](/fr/api/source/collections-map-al#L7) · [GitHub `L7`](https://github.com/g-cqd/al/blob/main/stdlib/collections/map.al#L7)
+## [MapError](https://g-cqd.github.io/al/fr/api/al-std-collections-map#maperror)
 
-Pure-`al` open-addressing Fibonacci-hashed table ([`HashMapU64`](#hashmapu64)) with `FormalSAT`-proven probe masking.
-
-Uses a power-of-two slot array (`keys`, `vals`, `states`: 0=empty, 1=occupied, 2=tombstone)
-with 64-bit Knuth Fibonacci hashing (`(k *% 0x9E3779B97F4A7C15) >> shift`).
-
-**Referenced by (11):**
-
-- [`collections/map.al:32`](/fr/api/source/collections-map-al#L32) — `let start: usize = HashMapU64.slot_index(HashMapU64.hash_u64(key), cap_mask: mask)`
-- [`collections/map.al:64`](/fr/api/source/collections-map-al#L64) — `let start: usize = HashMapU64.slot_index(HashMapU64.hash_u64(key), cap_mask: mask)`
-- [`collections/map.al:78`](/fr/api/source/collections-map-al#L78) — `let start: usize = HashMapU64.slot_index(HashMapU64.hash_u64(key), cap_mask: mask)`
-- [`collections/map.al:94`](/fr/api/source/collections-map-al#L94) — `let idx: usize = HashMapU64.slot_index(HashMapU64.hash_u64(0xCAFEBABE), cap_mask: m as usize)`
-- [`collections/map.al:104`](/fr/api/source/collections-map-al#L104) — `let p1: bool = HashMapU64.put(mut keys, mut vals, mut states, mask: 31, key: 101, value: 1001)`
-- [`collections/map.al:105`](/fr/api/source/collections-map-al#L105) — `let p2: bool = HashMapU64.put(mut keys, mut vals, mut states, mask: 31, key: 202, value: 2002)`
-- [`collections/map.al:106`](/fr/api/source/collections-map-al#L106) — `let p3: bool = HashMapU64.put(mut keys, mut vals, mut states, mask: 31, key: 101, value: 9999)`
-- [`collections/map.al:107`](/fr/api/source/collections-map-al#L107) — `let v1: u64 = HashMapU64.get_or(keys, vals, states, mask: 31, key: 101, fallback: 0)`
-- [`collections/map.al:108`](/fr/api/source/collections-map-al#L108) — `let v2: u64 = HashMapU64.get_or(keys, vals, states, mask: 31, key: 202, fallback: 0)`
-- [`collections/map.al:109`](/fr/api/source/collections-map-al#L109) — `let rm: bool = HashMapU64.remove(mut keys, mut states, mask: 31, key: 101)`
-- [`collections/map.al:110`](/fr/api/source/collections-map-al#L110) — `let after_rm: u64 = HashMapU64.get_or(keys, vals, states, mask: 31, key: 101, fallback: 404)`
-
----
-
-### HashMapU64.slot_index {#hashmapu64-slot_index}
-
-`method` · `1 requires · 1 ensures` · **☑ FormalSAT PROVEN (1)**
+enum
 
 ```al
-fun HashMapU64.slot_index(hash: named(name: "u64", args: []), cap_mask: named(name: "usize", args: [])) -> named(name: "usize", args: [])
+pub enum MapError
 ```
 
-**Definition:** [`collections/map.al:9`](/fr/api/source/collections-map-al#L9) · [GitHub `L9`](https://github.com/g-cqd/al/blob/main/stdlib/collections/map.al#L9)
+Definition: [collections/map.al:5](https://g-cqd.github.io/al/fr/api/source/collections-map-al#L5)· [GitHub L5](https://github.com/g-cqd/al/blob/main/stdlib/collections/map.al#L5)
 
-Computes an in-bounds slot index `[0, cap)` for a power-of-two `cap`.
+Typed error domain for generic open-addressing [`HashMap`](#hashmap) operations.
 
-**Referenced by (4):**
+Cases
 
-- [`collections/map.al:32`](/fr/api/source/collections-map-al#L32) — `let start: usize = HashMapU64.slot_index(HashMapU64.hash_u64(key), cap_mask: mask)`
-- [`collections/map.al:64`](/fr/api/source/collections-map-al#L64) — `let start: usize = HashMapU64.slot_index(HashMapU64.hash_u64(key), cap_mask: mask)`
-- [`collections/map.al:78`](/fr/api/source/collections-map-al#L78) — `let start: usize = HashMapU64.slot_index(HashMapU64.hash_u64(key), cap_mask: mask)`
-- [`collections/map.al:94`](/fr/api/source/collections-map-al#L94) — `let idx: usize = HashMapU64.slot_index(HashMapU64.hash_u64(0xCAFEBABE), cap_mask: m as usize)`
+`case table_full`
 
----
+`case key_not_found`
 
-### HashMapU64.hash_u64 {#hashmapu64-hash_u64}
+Referenced by (7)
 
-`method` · **☑ FormalSAT PROVEN (3)**
+- [collections/map.al:52](https://g-cqd.github.io/al/fr/api/source/collections-map-al#L52) — `) throws(MapError) {`
+- [collections/map.al:54](https://g-cqd.github.io/al/fr/api/source/collections-map-al#L54) — `if cap > keys.len || cap > vals.len || cap > states.len { throw MapError.table_full }`
+- [collections/map.al:77](https://g-cqd.github.io/al/fr/api/source/collections-map-al#L77) — `throw MapError.table_full`
+- [collections/map.al:85](https://g-cqd.github.io/al/fr/api/source/collections-map-al#L85) — `) throws(MapError) -> V {`
+- [collections/map.al:87](https://g-cqd.github.io/al/fr/api/source/collections-map-al#L87) — `if cap > keys.len || cap > vals.len || cap > states.len { throw MapError.key_not_found }`
+- [collections/map.al:92](https://g-cqd.github.io/al/fr/api/source/collections-map-al#L92) — `if st == 0 { throw MapError.key_not_found }`
+- [collections/map.al:95](https://g-cqd.github.io/al/fr/api/source/collections-map-al#L95) — `throw MapError.key_not_found`
+
+## [HashMap](https://g-cqd.github.io/al/fr/api/al-std-collections-map#hashmap)
+
+struct
 
 ```al
-fun HashMapU64.hash_u64(key: named(name: "u64", args: [])) -> named(name: "u64", args: [])
+pub struct HashMap<K, V>
 ```
 
-**Definition:** [`collections/map.al:18`](/fr/api/source/collections-map-al#L18) · [GitHub `L18`](https://github.com/g-cqd/al/blob/main/stdlib/collections/map.al#L18)
+Definition: [collections/map.al:15](https://g-cqd.github.io/al/fr/api/source/collections-map-al#L15)· [GitHub L15](https://github.com/g-cqd/al/blob/main/stdlib/collections/map.al#L15)
 
-Knuth Fibonacci 64-bit mixing hash.
+Pure-`al` compile-time monomorphized generic open-addressing hash table (`HashMap<K, V>`) with `FormalSAT`-proven power-of-two probe masking and zero-cost typed `throws(MapError)`.
 
-**Referenced by (4):**
+Uses a power-of-two backing triplet `(keys: Span<K>, vals: Span<V>, states: Span<u8>)`
+where `states[i]` is `0` (empty), `1` (occupied), or `2` (tombstone).
 
-- [`collections/map.al:32`](/fr/api/source/collections-map-al#L32) — `let start: usize = HashMapU64.slot_index(HashMapU64.hash_u64(key), cap_mask: mask)`
-- [`collections/map.al:64`](/fr/api/source/collections-map-al#L64) — `let start: usize = HashMapU64.slot_index(HashMapU64.hash_u64(key), cap_mask: mask)`
-- [`collections/map.al:78`](/fr/api/source/collections-map-al#L78) — `let start: usize = HashMapU64.slot_index(HashMapU64.hash_u64(key), cap_mask: mask)`
-- [`collections/map.al:94`](/fr/api/source/collections-map-al#L94) — `let idx: usize = HashMapU64.slot_index(HashMapU64.hash_u64(0xCAFEBABE), cap_mask: m as usize)`
+Fields
 
----
+`let mask: usize`
 
-### HashMapU64.put {#hashmapu64-put}
+`var count: usize`
 
-`method` · **☑ FormalSAT VERIFIED**
+Referenced by (8)
+
+- [collections/map.al:20](https://g-cqd.github.io/al/fr/api/source/collections-map-al#L20) — `pub fun create(mask: usize) -> HashMap\<K, V> {`
+- [collections/map.al:21](https://g-cqd.github.io/al/fr/api/source/collections-map-al#L21) — `HashMap\<K, V>(mask: mask, count: 0)`
+- [collections/map.al:55](https://g-cqd.github.io/al/fr/api/source/collections-map-al#L55) — `let start: usize = HashMap\<K, V>.slot_index(HashMap\<K, V>.hash_key(key), cap_mask: self.mask)`
+- [collections/map.al:88](https://g-cqd.github.io/al/fr/api/source/collections-map-al#L88) — `let start: usize = HashMap\<K, V>.slot_index(HashMap\<K, V>.hash_key(key), cap_mask: self.mask)`
+- [collections/map.al:102](https://g-cqd.github.io/al/fr/api/source/collections-map-al#L102) — `let start: usize = HashMap\<K, V>.slot_index(HashMap\<K, V>.hash_key(key), cap_mask: self.mask)`
+- [collections/map.al:119](https://g-cqd.github.io/al/fr/api/source/collections-map-al#L119) — `let idx: usize = HashMap\<u64, u64>.slot_index(HashMap\<u64, u64>.hash_key(0xCAFEBABE), cap_mask: m as usize)`
+- [collections/map.al:129](https://g-cqd.github.io/al/fr/api/source/collections-map-al#L129) — `var m64: HashMap\<u64, u64> = HashMap\<u64, u64>.create(mask: 31)`
+- [collections/map.al:151](https://g-cqd.github.io/al/fr/api/source/collections-map-al#L151) — `var m32f: HashMap\<u32, f32> = HashMap\<u32, f32>.create(mask: 15)`
+
+### [HashMap.create](https://g-cqd.github.io/al/fr/api/al-std-collections-map#hashmap-create)
+
+method
 
 ```al
-fun HashMapU64.put(mut keys: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u64", args: [])]), mut vals: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u64", args: [])]), mut states: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u8", args: [])]), mask: named(name: "usize", args: []), key: named(name: "u64", args: []), value: named(name: "u64", args: [])) -> named(name: "bool", args: [])
+pub fun create(mask: usize) -> HashMap<K, V>
 ```
 
-**Definition:** [`collections/map.al:26`](/fr/api/source/collections-map-al#L26) · [GitHub `L26`](https://github.com/g-cqd/al/blob/main/stdlib/collections/map.al#L26)
+Definition: [collections/map.al:20](https://g-cqd.github.io/al/fr/api/source/collections-map-al#L20)· [GitHub L20](https://github.com/g-cqd/al/blob/main/stdlib/collections/map.al#L20)
 
-Inserts or updates `(key, value)` in a power-of-two open-addressing table (`cap = mask + 1`). Returns `true` if inserted/updated, `false` if the table is completely full.
+Creates a table descriptor for a power-of-two capacity `cap = mask + 1`.
 
-**Referenced by (3):**
+### [HashMap.slot_index](https://g-cqd.github.io/al/fr/api/al-std-collections-map#hashmap-slot-index)
 
-- [`collections/map.al:104`](/fr/api/source/collections-map-al#L104) — `let p1: bool = HashMapU64.put(mut keys, mut vals, mut states, mask: 31, key: 101, value: 1001)`
-- [`collections/map.al:105`](/fr/api/source/collections-map-al#L105) — `let p2: bool = HashMapU64.put(mut keys, mut vals, mut states, mask: 31, key: 202, value: 2002)`
-- [`collections/map.al:106`](/fr/api/source/collections-map-al#L106) — `let p3: bool = HashMapU64.put(mut keys, mut vals, mut states, mask: 31, key: 101, value: 9999)`
-
----
-
-### HashMapU64.get_or {#hashmapu64-get_or}
-
-`method` · **☑ FormalSAT VERIFIED**
+method 1 requires · 1 ensures
 
 ```al
-fun HashMapU64.get_or(keys: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u64", args: [])]), vals: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u64", args: [])]), states: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u8", args: [])]), mask: named(name: "usize", args: []), key: named(name: "u64", args: []), fallback: named(name: "u64", args: [])) -> named(name: "u64", args: [])
+pub fun slot_index(_ hash: u64, cap_mask: usize) -> usize
 ```
 
-**Definition:** [`collections/map.al:58`](/fr/api/source/collections-map-al#L58) · [GitHub `L58`](https://github.com/g-cqd/al/blob/main/stdlib/collections/map.al#L58)
+Definition: [collections/map.al:25](https://g-cqd.github.io/al/fr/api/source/collections-map-al#L25)· [GitHub L25](https://github.com/g-cqd/al/blob/main/stdlib/collections/map.al#L25)
 
-Looks up `key`, returning `fallback` when absent.
+Computes an in-bounds slot index `[0, mask]` for a power-of-two capacity.
 
-**Referenced by (3):**
+### [HashMap.hash_key](https://g-cqd.github.io/al/fr/api/al-std-collections-map#hashmap-hash-key)
 
-- [`collections/map.al:107`](/fr/api/source/collections-map-al#L107) — `let v1: u64 = HashMapU64.get_or(keys, vals, states, mask: 31, key: 101, fallback: 0)`
-- [`collections/map.al:108`](/fr/api/source/collections-map-al#L108) — `let v2: u64 = HashMapU64.get_or(keys, vals, states, mask: 31, key: 202, fallback: 0)`
-- [`collections/map.al:110`](/fr/api/source/collections-map-al#L110) — `let after_rm: u64 = HashMapU64.get_or(keys, vals, states, mask: 31, key: 101, fallback: 404)`
-
----
-
-### HashMapU64.remove {#hashmapu64-remove}
-
-`method` · **☑ FormalSAT VERIFIED**
+method
 
 ```al
-fun HashMapU64.remove(mut keys: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u64", args: [])]), mut states: named(name: "Span", args: [AlParse.TypeExpr.named(name: "u8", args: [])]), mask: named(name: "usize", args: []), key: named(name: "u64", args: [])) -> named(name: "bool", args: [])
+pub fun hash_key(_ key: K) -> u64
 ```
 
-**Definition:** [`collections/map.al:75`](/fr/api/source/collections-map-al#L75) · [GitHub `L75`](https://github.com/g-cqd/al/blob/main/stdlib/collections/map.al#L75)
+Definition: [collections/map.al:34](https://g-cqd.github.io/al/fr/api/source/collections-map-al#L34)· [GitHub L34](https://github.com/g-cqd/al/blob/main/stdlib/collections/map.al#L34)
 
-Removes `key` by writing a tombstone (`2`), returning `true` if found.
+SplitMix64 / Fibonacci 64-bit mixing hash over any integer key converted to `u64`.
 
-**Referenced by (1):**
+### [HashMap.put](https://g-cqd.github.io/al/fr/api/al-std-collections-map#hashmap-put)
 
-- [`collections/map.al:109`](/fr/api/source/collections-map-al#L109) — `let rm: bool = HashMapU64.remove(mut keys, mut states, mask: 31, key: 101)`
+method
 
----
+```al
+pub fun put(mut self, mut keys: Span<K>, mut vals: Span<V>, mut states: Span<u8>, key: K, value: V) throws(MapError)
+```
+
+Definition: [collections/map.al:49](https://g-cqd.github.io/al/fr/api/source/collections-map-al#L49)· [GitHub L49](https://github.com/g-cqd/al/blob/main/stdlib/collections/map.al#L49)
+
+Inserts or overwrites `(key, value)` in the table, throwing `MapError.table_full` if saturated.
+
+**Throws:**
+
+- [`MapError`](#maperror) — `table_full` when no empty or tombstone slot remains.
+
+| Parameter | Description |
+| --- | --- |
+| `keys` |
+
+Backing key array (`len >= mask + 1`).
+
+ |
+| `vals` |
+
+Backing value array (`len >= mask + 1`).
+
+ |
+| `states` |
+
+Slot state array (`0` empty, `1` occupied, `2` tombstone).
+
+ |
+| `key` |
+
+Key to insert or update.
+
+ |
+| `value` |
+
+Value to store.
+
+ |
+
+### [HashMap.get](https://g-cqd.github.io/al/fr/api/al-std-collections-map#hashmap-get)
+
+method
+
+```al
+pub fun get(self, _ keys: Span<K>, _ vals: Span<V>, _ states: Span<u8>, key: K) throws(MapError) -> V
+```
+
+Definition: [collections/map.al:83](https://g-cqd.github.io/al/fr/api/source/collections-map-al#L83)· [GitHub L83](https://github.com/g-cqd/al/blob/main/stdlib/collections/map.al#L83)
+
+Looks up `key`, throwing `MapError.key_not_found` when absent.
+
+**Throws:**
+
+- [`MapError`](#maperror) — `key_not_found` when `key` is not in the table.
+
+### [HashMap.remove](https://g-cqd.github.io/al/fr/api/al-std-collections-map#hashmap-remove)
+
+method
+
+```al
+pub fun remove(mut self, _ keys: Span<K>, mut states: Span<u8>, key: K) -> bool
+```
+
+Definition: [collections/map.al:99](https://g-cqd.github.io/al/fr/api/source/collections-map-al#L99)· [GitHub L99](https://github.com/g-cqd/al/blob/main/stdlib/collections/map.al#L99)
+
+Removes `key` via tombstone (`2`), returning `true` if the key existed.
+
+[Previous Module al.std.core.error](https://g-cqd.github.io/al/fr/api/al-std-core-error) [Next Module al.std.collections.vec](https://g-cqd.github.io/al/fr/api/al-std-collections-vec)
 
 [al](https://g-cqd.github.io/al/fr/) [Guides](https://g-cqd.github.io/al/fr/guides) [API](https://g-cqd.github.io/al/fr/api) [Architecture](https://g-cqd.github.io/al/fr/architecture) [GitHub](https://github.com/g-cqd/al)
 
@@ -208,9 +255,11 @@ al · Built with Esperluette
 
 Sur cette page
 
-1. [HashMapU64](https://g-cqd.github.io/al/fr/api/al-std-collections-map#hashmapu64)
-2. [HashMapU64.slot_index](https://g-cqd.github.io/al/fr/api/al-std-collections-map#hashmapu64-slot_index)
-3. [HashMapU64.hash_u64](https://g-cqd.github.io/al/fr/api/al-std-collections-map#hashmapu64-hash_u64)
-4. [HashMapU64.put](https://g-cqd.github.io/al/fr/api/al-std-collections-map#hashmapu64-put)
-5. [HashMapU64.get_or](https://g-cqd.github.io/al/fr/api/al-std-collections-map#hashmapu64-get_or)
-6. [HashMapU64.remove](https://g-cqd.github.io/al/fr/api/al-std-collections-map#hashmapu64-remove)
+1. [MapError](https://g-cqd.github.io/al/fr/api/al-std-collections-map#maperror)
+2. [HashMap](https://g-cqd.github.io/al/fr/api/al-std-collections-map#hashmap)
+3. [HashMap.create](https://g-cqd.github.io/al/fr/api/al-std-collections-map#hashmap-create)
+4. [HashMap.slot_index](https://g-cqd.github.io/al/fr/api/al-std-collections-map#hashmap-slot-index)
+5. [HashMap.hash_key](https://g-cqd.github.io/al/fr/api/al-std-collections-map#hashmap-hash-key)
+6. [HashMap.put](https://g-cqd.github.io/al/fr/api/al-std-collections-map#hashmap-put)
+7. [HashMap.get](https://g-cqd.github.io/al/fr/api/al-std-collections-map#hashmap-get)
+8. [HashMap.remove](https://g-cqd.github.io/al/fr/api/al-std-collections-map#hashmap-remove)

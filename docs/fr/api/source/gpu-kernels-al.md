@@ -1,6 +1,6 @@
 # gpu/kernels.al · Source · al
 
-> Syntax-highlighted source code for al.std.gpu.kernels (gpu/kernels.al) with line anchors.
+> Syntax-highlighted source code for al.std.gpu.kernels (gpu/kernels.al) with line anchors and clickable API links.
 
 [Retour](https://g-cqd.github.io/al/fr/api)
 
@@ -60,141 +60,46 @@ SOURCE · al.std.gpu.kernels
 
 ## gpu/kernels.al
 
-[← Back to al.std.gpu.kernels API](https://g-cqd.github.io/al/fr/api/al-std-gpu-kernels) · [View on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/gpu/kernels.al)
+Reference scalar kernel specifications (\`GpuKernels\`) verified by \`FormalSAT\` for GPU parity testing.
 
-| [1](https://g-cqd.github.io/al/fr/api/source/gpu-kernels-al#L1) |
+[← Back to al.std.gpu.kernels API](https://g-cqd.github.io/al/fr/api/al-std-gpu-kernels)· [View gpu/kernels.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/gpu/kernels.al)
 
+Jump to definition
+
+[GpuKernels :5](https://g-cqd.github.io/al/fr/api/source/gpu-kernels-al#L5)
+
+```al
+/// Reference scalar kernel specifications (`GpuKernels`) verified by `FormalSAT` for GPU parity testing.
 mod al.std.gpu.kernels
 
- |
-| [2](https://g-cqd.github.io/al/fr/api/source/gpu-kernels-al#L2) | |
-| [3](https://g-cqd.github.io/al/fr/api/source/gpu-kernels-al#L3) |
-
 /// Scalar reference specifications for Apple Silicon Metal compute kernels.
-
- |
-| [4](https://g-cqd.github.io/al/fr/api/source/gpu-kernels-al#L4) |
-
 pub struct GpuKernels {
-
- |
-| [5](https://g-cqd.github.io/al/fr/api/source/gpu-kernels-al#L5) |
-
     /// Elementwise `u32` vector addition (`out[i] = a[i] +% b[i]`).
-
- |
-| [6](https://g-cqd.github.io/al/fr/api/source/gpu-kernels-al#L6) |
-
     target(scalar)
-
- |
-| [7](https://g-cqd.github.io/al/fr/api/source/gpu-kernels-al#L7) |
-
     pub fun vec_add_u32(_ a: Span<u32>, _ b: Span<u32>, mut out: Span<u32>)
-
- |
-| [8](https://g-cqd.github.io/al/fr/api/source/gpu-kernels-al#L8) |
-
     spec {
-
- |
-| [9](https://g-cqd.github.io/al/fr/api/source/gpu-kernels-al#L9) |
-
         requires a.len == b.len
-
- |
-| [10](https://g-cqd.github.io/al/fr/api/source/gpu-kernels-al#L10) |
-
         requires out.len == a.len
-
- |
-| [11](https://g-cqd.github.io/al/fr/api/source/gpu-kernels-al#L11) |
-
     } {
-
- |
-| [12](https://g-cqd.github.io/al/fr/api/source/gpu-kernels-al#L12) |
-
         for i in 0..a.len {
-
- |
-| [13](https://g-cqd.github.io/al/fr/api/source/gpu-kernels-al#L13) |
-
             out[i] = a[i] +% b[i]
-
- |
-| [14](https://g-cqd.github.io/al/fr/api/source/gpu-kernels-al#L14) |
-
         }
-
- |
-| [15](https://g-cqd.github.io/al/fr/api/source/gpu-kernels-al#L15) |
-
     }
-
- |
-| [16](https://g-cqd.github.io/al/fr/api/source/gpu-kernels-al#L16) | |
-| [17](https://g-cqd.github.io/al/fr/api/source/gpu-kernels-al#L17) |
 
     /// Fused multiply-add (`out[i] = a[i] *% scale +% b[i]`).
-
- |
-| [18](https://g-cqd.github.io/al/fr/api/source/gpu-kernels-al#L18) |
-
     target(scalar)
-
- |
-| [19](https://g-cqd.github.io/al/fr/api/source/gpu-kernels-al#L19) |
-
     pub fun fma_u32(_ a: Span<u32>, _ b: Span<u32>, scale: u32, mut out: Span<u32>)
-
- |
-| [20](https://g-cqd.github.io/al/fr/api/source/gpu-kernels-al#L20) |
-
     spec {
-
- |
-| [21](https://g-cqd.github.io/al/fr/api/source/gpu-kernels-al#L21) |
-
         requires a.len == b.len
-
- |
-| [22](https://g-cqd.github.io/al/fr/api/source/gpu-kernels-al#L22) |
-
         requires out.len == a.len
-
- |
-| [23](https://g-cqd.github.io/al/fr/api/source/gpu-kernels-al#L23) |
-
     } {
-
- |
-| [24](https://g-cqd.github.io/al/fr/api/source/gpu-kernels-al#L24) |
-
         for i in 0..a.len {
-
- |
-| [25](https://g-cqd.github.io/al/fr/api/source/gpu-kernels-al#L25) |
-
             out[i] = (a[i] *% scale) +% b[i]
-
- |
-| [26](https://g-cqd.github.io/al/fr/api/source/gpu-kernels-al#L26) |
-
         }
-
- |
-| [27](https://g-cqd.github.io/al/fr/api/source/gpu-kernels-al#L27) |
-
     }
-
- |
-| [28](https://g-cqd.github.io/al/fr/api/source/gpu-kernels-al#L28) |
-
 }
 
- |
-| [29](https://g-cqd.github.io/al/fr/api/source/gpu-kernels-al#L29) | |
+```
 
 [al](https://g-cqd.github.io/al/fr/) [Guides](https://g-cqd.github.io/al/fr/guides) [API](https://g-cqd.github.io/al/fr/api) [Architecture](https://g-cqd.github.io/al/fr/architecture) [GitHub](https://github.com/g-cqd/al)
 

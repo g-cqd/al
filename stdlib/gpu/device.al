@@ -1,3 +1,4 @@
+/// Typed linear Apple Silicon Metal GPU primitives (`MetalDevice`, `MetalQueue`, `MetalPipeline`, `MetalBuffer`, `MetalEncoder`) with `throws(MetalError)`.
 mod al.std.gpu.device
 
 /// Typed error domain for Apple Silicon Metal GPU device, pipeline, and buffer operations.
