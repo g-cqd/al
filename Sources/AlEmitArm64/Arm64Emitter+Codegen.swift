@@ -18,11 +18,12 @@ extension Arm64Emitter {
 
     private static func emitStmt(_ stmt: Stmt, retType: AlType, state: inout CodegenState) throws(Arm64EmitError) {
         switch stmt {
-            case .letBind(let name, _, let val), .varBind(let name, _, let val):
-                let reg = try emitExpr(val, hint: retType, state: &state)
-                let dst = state.allocScratch()
-                state.asm.movReg(dst, reg, is64: is64Bit(retType))
-                state.locals[name] = LocalReg(reg: dst, type: retType, lenReg: nil)
+            case .letBind(let name, let tyExpr, let val), .varBind(let name, let tyExpr, let val):
+                let varTy = tyExpr.map(resolveTypeExpr) ?? inferExprType(val, state: state, hint: retType)
+                let reg = try emitExpr(val, hint: varTy, state: &state)
+                let dst = state.allocLocal()
+                state.asm.movReg(dst, reg, is64: is64Bit(varTy))
+                state.locals[name] = LocalReg(reg: dst, type: varTy, lenReg: nil)
 
             case .assign(let target, let op, let val):
                 guard let slot = state.locals[target] else {
@@ -45,6 +46,7 @@ extension Arm64Emitter {
                     let reg = try emitExpr(expr, hint: retType, state: &state)
                     if reg != .x0 { state.asm.movReg(.x0, reg, is64: is64Bit(retType)) }
                 }
+                if state.hasFrame { state.asm.emitEpilogue() }
                 state.asm.ret()
 
             case .forRange(let loop):
@@ -63,8 +65,8 @@ extension Arm64Emitter {
         retType: AlType,
         state: inout CodegenState
     ) throws(Arm64EmitError) {
-        let iReg = state.allocScratch()
-        let endReg = state.allocScratch()
+        let iReg = state.allocLocal()
+        let endReg = state.allocLocal()
         let startVal = try emitExpr(loop.start, hint: .usize, state: &state)
         state.asm.movReg(iReg, startVal, is64: true)
         let endVal = try emitExpr(loop.end, hint: .usize, state: &state)
@@ -118,13 +120,141 @@ extension Arm64Emitter {
                 return dst
             case .binary(let op, let lhs, let rhs):
                 return try emitBinary(op, lhs: lhs, rhs: rhs, hint: hint, state: &state)
+            case .call(let callee, _, let args):
+                return try emitCall(callee: callee, args: args, state: &state)
             case .ifExpr(let cond, let thenB, let elseB):
                 return try emitIf(cond: cond, thenB: thenB, elseB: elseB, hint: hint, state: &state)
+            case .cast(let inner, _):
+                return try emitExpr(inner, hint: hint, state: &state)
             case .moveExpr(let i), .mutExpr(let i), .tryPropagate(let i):
                 return try emitExpr(i, hint: hint, state: &state)
             default:
                 throw Arm64EmitError("unsupported expression in ARM64 emitter")
         }
+    }
+
+    private static func emitCall(
+        callee: Expr,
+        args: [CallArg],
+        state: inout CodegenState
+    ) throws(Arm64EmitError) -> Arm64Reg {
+        // 1. `ConsoleCap` capability calls: `io.print("...")`, `io.print_raw("...")`, `io.print_int(val)`
+        if case .member(.ident(let capName), let method) = callee,
+            let capSlot = state.locals[capName], capSlot.type == .structType("ConsoleCap")
+        {
+            return try emitConsoleCall(capReg: capSlot.reg, method: method, args: args, state: &state)
+        }
+
+        // 2. Direct call to a sibling function in the same module (`bl <name>`)
+        guard case .ident(let fnName) = callee else {
+            throw Arm64EmitError("unsupported call target in ARM64 emitter")
+        }
+        let paramTypes = state.fnSigs[fnName]?.params ?? []
+        var argIdx: UInt32 = 0
+        for (idx, arg) in args.enumerated() {
+            let pTy = idx < paramTypes.count ? paramTypes[idx] : .i32
+            if case .stringLit(let raw) = arg.value {
+                let decoded = decodeStringLiteral(raw)
+                let (off, len) = state.internString(decoded)
+                let patchIdx = state.asm.movAddr64Placeholder(Arm64Reg(argIdx), label: "str_\(off)")
+                state.rodataRelocs.append(
+                    Arm64RodataReloc(insnIndex: patchIdx, reg: Arm64Reg(argIdx), rodataOffset: off)
+                )
+                state.asm.movImm(Arm64Reg(argIdx + 1), UInt64(len), is64: true)
+                argIdx += 2
+            } else {
+                let valReg = try emitExpr(arg.value, hint: pTy, state: &state)
+                if valReg != Arm64Reg(argIdx) {
+                    state.asm.movReg(Arm64Reg(argIdx), valReg, is64: is64Bit(pTy))
+                }
+                argIdx += 1
+            }
+        }
+        let blIdx = state.asm.blPlaceholder(fnName)
+        state.callRelocs.append(Arm64CallReloc(insnIndex: blIdx, callee: fnName))
+        return .x0
+    }
+
+    private static func emitConsoleCall(
+        capReg: Arm64Reg,
+        method: String,
+        args: [CallArg],
+        state: inout CodegenState
+    ) throws(Arm64EmitError) -> Arm64Reg {
+        guard let first = args.first else {
+            throw Arm64EmitError("ConsoleCap.\(method) expects an argument")
+        }
+        switch method {
+            case "print", "print_raw":
+                guard case .stringLit(let raw) = first.value else {
+                    throw Arm64EmitError("ConsoleCap.\(method) expects a string literal")
+                }
+                let decoded = decodeStringLiteral(raw)
+                let (off, len) = state.internString(decoded)
+                let patchIdx = state.asm.movAddr64Placeholder(.x0, label: "str_\(off)")
+                state.rodataRelocs.append(Arm64RodataReloc(insnIndex: patchIdx, reg: .x0, rodataOffset: off))
+                state.asm.movImm(.x1, UInt64(len), is64: true)
+                state.asm.ldrU64(.x16, base: capReg, slotIndex: method == "print" ? 2 : 0)
+                state.asm.blr(.x16)
+                return .x0
+            case "print_int":
+                let valReg = try emitExpr(first.value, hint: .i64, state: &state)
+                if valReg != .x0 { state.asm.movReg(.x0, valReg, is64: true) }
+                state.asm.ldrU64(.x16, base: capReg, slotIndex: 1)
+                state.asm.blr(.x16)
+                return .x0
+            default:
+                throw Arm64EmitError("unknown ConsoleCap method '.\(method)'")
+        }
+    }
+
+    private static func decodeStringLiteral(_ raw: String) -> String {
+        var str = raw
+        if str.hasPrefix("b") { str = String(str.dropFirst()) }
+        var hashes = 0
+        while str.hasPrefix("#") {
+            str = String(str.dropFirst())
+            hashes += 1
+        }
+        for _ in 0 ..< hashes where str.hasSuffix("#") { str = String(str.dropLast()) }
+        if str.hasPrefix("\"\"\"") && str.hasSuffix("\"\"\"") && str.count >= 6 {
+            str = String(str.dropFirst(3).dropLast(3))
+        } else if str.hasPrefix("\"") && str.hasSuffix("\"") && str.count >= 2 {
+            str = String(str.dropFirst().dropLast())
+        }
+        if hashes > 0 { return str }
+        return
+            str
+            .replacing("\\n", with: "\n")
+            .replacing("\\t", with: "\t")
+            .replacing("\\r", with: "\r")
+            .replacing("\\\"", with: "\"")
+            .replacing("\\\\", with: "\\")
+    }
+
+    private static func resolveTypeExpr(_ ty: TypeExpr) -> AlType {
+        switch ty {
+            case .secret(let i), .linear(let i), .optional(let i): return resolveTypeExpr(i)
+            case .named(let n, _):
+                switch n {
+                    case "bool": return .bool
+                    case "u8": return .u8
+                    case "u16": return .u16
+                    case "u32": return .u32
+                    case "u64": return .u64
+                    case "usize": return .usize
+                    case "i64": return .i64
+                    default: return .i32
+                }
+            default: return .i32
+        }
+    }
+
+    private static func inferExprType(_ expr: Expr, state: CodegenState, hint: AlType) -> AlType {
+        if case .call(.ident(let fnName), _, _) = expr, let ret = state.fnSigs[fnName]?.returnType {
+            return ret
+        }
+        return inferType(expr, locals: state.locals, hint: hint)
     }
 
     private static func emitBinary(

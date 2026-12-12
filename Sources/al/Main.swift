@@ -89,9 +89,11 @@ struct AlCLI {
         for rec in report.receipts {
             switch rec.status {
                 case .proven:
-                    print(
-                        "proven: \(rec.functionName) (\(rec.obligationsChecked) obligations, receipt: \(rec.smtHash))"
-                    )
+                    if cmd != "run" {
+                        print(
+                            "proven: \(rec.functionName) (\(rec.obligationsChecked) obligations, receipt: \(rec.smtHash))"
+                        )
+                    }
                 case .counterexampleFound(let ob):
                     fputs("verify failed [\(rec.functionName)]: counterexample found for '\(ob)'\n", stderr)
                 case .solverError(let err):
@@ -100,6 +102,17 @@ struct AlCLI {
         }
         guard report.allProven else { exit(1) }
         if cmd == "verify" { return }
+        if cmd == "run" {
+            #if arch(arm64) && os(macOS)
+                let armMod = try Arm64Emitter.emit(checked)
+                let code = try Arm64ModuleRunner.runMain(armMod)
+                if code != 0 { exit(code) }
+                return
+            #else
+                fputs("al run: direct ARM64 JIT runner requires macOS arm64\n", stderr)
+                exit(1)
+            #endif
+        }
         guard cmd == "build" else {
             printUsage()
             exit(1)
@@ -174,7 +187,7 @@ struct AlCLI {
         fputs(
             """
             usage:
-              al <lex|check|verify|build> <file.al> [--target arm64|x86_64|llvm|macho|elf|wasm|c] [-o <output>]
+              al <lex|check|verify|run|build> <file.al> [--target arm64|x86_64|llvm|macho|elf|wasm|c] [-o <output>]
               al pkg build <dir> [--target macho|elf|llvm|wasm|arm64|x86_64]
             """,
             stderr

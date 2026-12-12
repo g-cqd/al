@@ -1,0 +1,8 @@
+[package]
+name = "hello-al"
+version = "0.1.0"
+policy = "proven"
+
+[dependencies]
+# Capability-sandboxed dependency: math-kit is ONLY allowed `total` effects and must stay `proven`!
+math-kit = { path = "deps/math-kit", min_policy = "proven", allow_effects = ["total"] }

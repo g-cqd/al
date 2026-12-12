@@ -1,0 +1,117 @@
+{
+  "name": "al-lang",
+  "displayName": "al Programming Language",
+  "description": "Syntax highlighting, snippets, verification diagnostics, and build/run tasks for the al programming language.",
+  "version": "0.1.0",
+  "publisher": "aemi",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters",
+    "Snippets"
+  ],
+  "activationEvents": [
+    "onLanguage:al",
+    "workspaceContains:al.toml"
+  ],
+  "main": "./src/extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "al",
+        "aliases": ["al", "AL"],
+        "extensions": [".al"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "al",
+        "scopeName": "source.al",
+        "path": "./syntaxes/al.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "al",
+        "path": "./snippets/al.code-snippets"
+      }
+    ],
+    "commands": [
+      { "command": "al.runFile", "title": "al: Run Current File (ARM64+NEON)" },
+      { "command": "al.verifyFile", "title": "al: Verify Current File (FormalSAT)" },
+      { "command": "al.checkFile", "title": "al: Check Current File" },
+      { "command": "al.buildArm64", "title": "al: Disassemble ARM64 + NEON" },
+      { "command": "al.buildX64", "title": "al: Disassemble x86-64 + AVX2" },
+      { "command": "al.buildLLVM", "title": "al: Emit LLVM IR (.ll)" },
+      { "command": "al.buildWasm", "title": "al: Build WebAssembly (.wasm)" },
+      { "command": "al.buildPackage", "title": "al: Build Package (al.toml)" }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "al.runFile",
+          "when": "resourceLangId == al",
+          "group": "navigation"
+        },
+        {
+          "command": "al.verifyFile",
+          "when": "resourceLangId == al",
+          "group": "navigation"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "al",
+      "properties": {
+        "al.executablePath": {
+          "type": "string",
+          "default": "al",
+          "description": "Path to the `al` compiler binary (or leave as `al` / `swift run --package-path ~/Developer/al al`)."
+        },
+        "al.verifyOnSave": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically run `al verify` whenever an `.al` file is saved."
+        }
+      }
+    },
+    "taskDefinitions": [
+      {
+        "type": "al",
+        "required": ["command"],
+        "properties": {
+          "command": {
+            "type": "string",
+            "enum": ["run", "verify", "check", "build", "pkg"],
+            "description": "The al subcommand to invoke."
+          },
+          "target": {
+            "type": "string",
+            "enum": ["arm64", "x86_64", "llvm", "macho", "elf", "wasm", "c"],
+            "description": "Compilation target."
+          },
+          "file": {
+            "type": "string",
+            "description": "Input .al file or package directory."
+          }
+        }
+      }
+    ],
+    "problemMatchers": [
+      {
+        "name": "al",
+        "owner": "al",
+        "fileLocation": ["relative", "${workspaceFolder}"],
+        "pattern": {
+          "regexp": "^(check error|verify failed|al error)\\s*(\\[([^\\]]+)\\])?:\\s*(.+)$",
+          "severity": 1,
+          "message": 4
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,248 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "al",
+  "scopeName": "source.al",
+  "fileTypes": ["al"],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#chars" },
+    { "include": "#spec-clauses" },
+    { "include": "#attributes-and-targets" },
+    { "include": "#keywords" },
+    { "include": "#primitive-types" },
+    { "include": "#types" },
+    { "include": "#functions" },
+    { "include": "#numbers" },
+    { "include": "#dot-members" },
+    { "include": "#operators" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.documentation.al",
+          "match": "///.*$"
+        },
+        {
+          "name": "comment.line.double-slash.al",
+          "match": "//.*$"
+        },
+        {
+          "include": "#block-comment"
+        }
+      ]
+    },
+    "block-comment": {
+      "name": "comment.block.al",
+      "begin": "/\\*",
+      "end": "\\*/",
+      "patterns": [
+        { "include": "#block-comment" }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.triple.raw.al",
+          "begin": "(b?)(#+)(\"\"\")",
+          "beginCaptures": {
+            "1": { "name": "storage.type.string.al" },
+            "2": { "name": "punctuation.definition.string.begin.al" },
+            "3": { "name": "punctuation.definition.string.begin.al" }
+          },
+          "end": "(\"\"\")(\\2)",
+          "endCaptures": {
+            "1": { "name": "punctuation.definition.string.end.al" },
+            "2": { "name": "punctuation.definition.string.end.al" }
+          },
+          "patterns": [
+            {
+              "name": "meta.embedded.line.al",
+              "begin": "\\\\#+\\(",
+              "beginCaptures": {
+                "0": { "name": "punctuation.section.embedded.begin.al" }
+              },
+              "end": "\\)",
+              "endCaptures": {
+                "0": { "name": "punctuation.section.embedded.end.al" }
+              },
+              "patterns": [{ "include": "$self" }]
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.triple.al",
+          "begin": "(b?)(\"\"\")",
+          "beginCaptures": {
+            "1": { "name": "storage.type.string.al" },
+            "2": { "name": "punctuation.definition.string.begin.al" }
+          },
+          "end": "\"\"\"",
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.string.end.al" }
+          },
+          "patterns": [
+            { "include": "#interpolation" },
+            { "include": "#string-escapes" }
+          ]
+        },
+        {
+          "name": "string.quoted.double.raw.al",
+          "begin": "(b?)(#+)(\")",
+          "beginCaptures": {
+            "1": { "name": "storage.type.string.al" },
+            "2": { "name": "punctuation.definition.string.begin.al" },
+            "3": { "name": "punctuation.definition.string.begin.al" }
+          },
+          "end": "(\")(\\2)",
+          "endCaptures": {
+            "1": { "name": "punctuation.definition.string.end.al" },
+            "2": { "name": "punctuation.definition.string.end.al" }
+          },
+          "patterns": [
+            {
+              "name": "meta.embedded.line.al",
+              "begin": "\\\\#+\\(",
+              "beginCaptures": {
+                "0": { "name": "punctuation.section.embedded.begin.al" }
+              },
+              "end": "\\)",
+              "endCaptures": {
+                "0": { "name": "punctuation.section.embedded.end.al" }
+              },
+              "patterns": [{ "include": "$self" }]
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.double.al",
+          "begin": "(b?)(\")",
+          "beginCaptures": {
+            "1": { "name": "storage.type.string.al" },
+            "2": { "name": "punctuation.definition.string.begin.al" }
+          },
+          "end": "\"",
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.string.end.al" }
+          },
+          "patterns": [
+            { "include": "#interpolation" },
+            { "include": "#string-escapes" }
+          ]
+        }
+      ]
+    },
+    "interpolation": {
+      "name": "meta.embedded.line.al",
+      "begin": "\\\\\\(",
+      "beginCaptures": {
+        "0": { "name": "punctuation.section.embedded.begin.al" }
+      },
+      "end": "\\)",
+      "endCaptures": {
+        "0": { "name": "punctuation.section.embedded.end.al" }
+      },
+      "patterns": [{ "include": "$self" }]
+    },
+    "string-escapes": {
+      "name": "constant.character.escape.al",
+      "match": "\\\\([nrt0\\\\\"']|u\\{[0-9A-Fa-f]{1,6}\\})"
+    },
+    "chars": {
+      "name": "string.quoted.single.al",
+      "match": "'(\\\\([nrt0\\\\\"']|u\\{[0-9A-Fa-f]{1,6}\\})|[^'\\\\])'"
+    },
+    "spec-clauses": {
+      "patterns": [
+        {
+          "name": "keyword.other.specification.al",
+          "match": "\\b(spec|effects|requires|ensures|invariant|limit|proves|forall|exists|equiv)\\b"
+        },
+        {
+          "name": "support.type.effect.al",
+          "match": "\\b(total|constant_time|alloc|div|trap|async|throws|io|unsafe)\\b"
+        }
+      ]
+    },
+    "attributes-and-targets": {
+      "patterns": [
+        {
+          "name": "storage.modifier.attribute.al",
+          "match": "\\b(draft|safe|proven|sealed|target|repr|schedule|export|wit|seam|migrate|linear|secret|ghost|packed|atomic|protocol|actor|extend|builder|proof|on_fault|operator|precedence|infix|prefix|postfix|move|out|yield|on_err|where|any)\\b"
+        },
+        {
+          "name": "keyword.other.comptime.al",
+          "match": "#(?=[{A-Za-z_])"
+        },
+        {
+          "name": "variable.other.keypath.al",
+          "match": "\\\\([A-Z][A-Za-z0-9_]*)?(\\.[a-z_][A-Za-z0-9_]*)+"
+        },
+        {
+          "name": "entity.name.tag.target.al",
+          "match": "@(scalar|neon|avx2|avx512|sve2|amx|metal|wasm128|tailrec)\\b"
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.al",
+          "match": "\\b(if|else|for|switch|case|default|return|defer|with|catch|in|as|is)\\b"
+        },
+        {
+          "name": "keyword.declaration.al",
+          "match": "\\b(mod|use|pub|fun|type|struct|enum|let|var|mut)\\b"
+        },
+        {
+          "name": "constant.language.boolean.al",
+          "match": "\\b(true|false)\\b"
+        },
+        {
+          "name": "variable.language.self.al",
+          "match": "\\b(self|Self|result)\\b"
+        }
+      ]
+    },
+    "primitive-types": {
+      "name": "storage.type.primitive.al",
+      "match": "\\b(u(1|2|4|7|8|16|24|31|32|64|128)|i(8|16|32|64|128)|f(16|32|64)|usize|isize|bool|char|Str)\\b"
+    },
+    "types": {
+      "name": "entity.name.type.al",
+      "match": "\\b[A-Z][A-Za-z0-9_]*(#[A-Za-z0-9_]+)?\\b"
+    },
+    "functions": {
+      "patterns": [
+        {
+          "match": "\\b(fun)\\s+([a-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "keyword.declaration.al" },
+            "2": { "name": "entity.name.function.al" }
+          }
+        },
+        {
+          "match": "\\b([a-z_][A-Za-z0-9_]*)(?=\\s*(<[^>\\n]+>\\s*)?\\()",
+          "captures": {
+            "1": { "name": "entity.name.function.call.al" }
+          }
+        }
+      ]
+    },
+    "numbers": {
+      "name": "constant.numeric.al",
+      "match": "\\b(0x[0-9A-Fa-f_]+|0b[01_]+|0o[0-7_]+|[0-9][0-9_]*(\\.[0-9_]+)?([eE][+-]?[0-9_]+)?)([ui](8|16|32|64|128)|f(16|32|64)|usize|isize)?\\b"
+    },
+    "dot-members": {
+      "match": "\\.([a-z_][A-Za-z0-9_]*)\\b",
+      "captures": {
+        "1": { "name": "variable.other.member.al" }
+      }
+    },
+    "operators": {
+      "name": "keyword.operator.al",
+      "match": "(<==>|==>|->|=>|\\+%|-%|\\*%|\\+\\||-\\||\\*\\||\\+\\*|\\^\\*|<<<|>>>|\\.\\.=|\\.\\.|\\?\\?|&&|\\|\\||==|!=|<=|>=|[+\\-*/%&|^~!<>?=])"
+    }
+  }
+}

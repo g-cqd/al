@@ -20,6 +20,11 @@ public struct Arm64Reg: Sendable, Equatable, Hashable {
     public static let x13 = Arm64Reg(13)
     public static let x14 = Arm64Reg(14)
     public static let x15 = Arm64Reg(15)
+    public static let x16 = Arm64Reg(16)
+    public static let x19 = Arm64Reg(19)
+    public static let x20 = Arm64Reg(20)
+    public static let x21 = Arm64Reg(21)
+    public static let x22 = Arm64Reg(22)
     public static let xzr = Arm64Reg(31)
 
     public var name64: String { raw == 31 ? "xzr" : "x\(raw)" }

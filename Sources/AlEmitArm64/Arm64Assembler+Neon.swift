@@ -76,4 +76,51 @@ extension Arm64Assembler {
     public mutating func umaxv16b(_ vd: Arm64VReg, _ vn: Arm64VReg) {
         emit(0x6E30_A800 | (vn.raw << 5) | vd.raw, "umaxv \(vd.bName), \(vn.name).16b")
     }
+
+    // MARK: - Call Frame, Direct/Indirect Calls & 64-bit Loads
+
+    /// Standard AAPCS64 frame prologue saving `x29`, `x30`, `x19`..`x22` (48-byte 16B-aligned frame).
+    public mutating func emitPrologue() {
+        emit(0xA9BD_7BFD, "stp x29, x30, [sp, #-48]!")
+        emit(0x9100_03FD, "mov x29, sp")
+        emit(0xA901_53F3, "stp x19, x20, [sp, #16]")
+        emit(0xA902_5BF5, "stp x21, x22, [sp, #32]")
+    }
+
+    /// Standard AAPCS64 frame epilogue restoring `x19`..`x22`, `x29`, `x30`.
+    public mutating func emitEpilogue() {
+        emit(0xA942_5BF5, "ldp x21, x22, [sp, #32]")
+        emit(0xA941_53F3, "ldp x19, x20, [sp, #16]")
+        emit(0xA8C3_7BFD, "ldp x29, x30, [sp], #48")
+    }
+
+    /// `ldr xt, [xn, #(index * 8)]` — load 64-bit field/function pointer from struct.
+    public mutating func ldrU64(_ rt: Arm64Reg, base rn: Arm64Reg, slotIndex: UInt32) {
+        emit(
+            0xF940_0000 | ((slotIndex & 0xFFF) << 10) | (rn.raw << 5) | rt.raw,
+            "ldr \(rt.name64), [\(rn.name64), #\(slotIndex * 8)]"
+        )
+    }
+
+    /// `blr xn` — indirect function call through register.
+    public mutating func blr(_ rn: Arm64Reg) {
+        emit(0xD63F_0000 | (rn.raw << 5), "blr \(rn.name64)")
+    }
+
+    /// Emits a placeholder `bl <callee>` instruction and returns its word index for JIT/link patching.
+    public mutating func blPlaceholder(_ callee: String) -> Int {
+        let idx = instructions.count
+        emit(0x9400_0000, "bl \(callee)")
+        return idx
+    }
+
+    /// Emits a 4-instruction `movz`/`movk` 64-bit address placeholder and returns its starting word index.
+    public mutating func movAddr64Placeholder(_ rd: Arm64Reg, label: String) -> Int {
+        let idx = instructions.count
+        emit(0xD280_0000 | rd.raw, "movz \(rd.name64), #0 ; @\(label)")
+        emit(0xF2A0_0000 | rd.raw, "movk \(rd.name64), #0, lsl #16")
+        emit(0xF2C0_0000 | rd.raw, "movk \(rd.name64), #0, lsl #32")
+        emit(0xF2E0_0000 | rd.raw, "movk \(rd.name64), #0, lsl #48")
+        return idx
+    }
 }

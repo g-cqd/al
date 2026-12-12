@@ -328,6 +328,20 @@ struct AlCompilerTests {
     }
 
     #if arch(arm64) && os(macOS)
+        @Test("Arm64ModuleRunner executes hello-project main(io: ConsoleCap) directly on Apple Silicon")
+        func runHelloProjectMain() throws {
+            let src = try String(
+                contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+                    .deletingLastPathComponent().appendingPathComponent("examples/hello-project/src/lib.al"),
+                encoding: .utf8
+            )
+            let checked = Checker.check(try Parser.parse(src))
+            #expect(checked.isValid)
+            #expect(Verifier.verify(checked).allProven)
+            let exitCode = try Arm64ModuleRunner.runMain(try Arm64Emitter.emit(checked))
+            #expect(exitCode == 0)
+        }
+
         @Test("Direct ARM64 + NEON + CSDB machine code execution (ZERO C/clang/LLVM) & live hot-reload seam swap")
         func directArm64NeonAndLiveHotReload() throws {
             let program = """

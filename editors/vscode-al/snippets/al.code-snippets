@@ -1,0 +1,74 @@
+{
+  "Module Header": {
+    "prefix": "mod",
+    "body": ["${1|mod,proven mod,sealed mod,draft mod,proven seam mod|} ${2:app.main}", "", "$0"],
+    "description": "Declare an al module with optional safety policy"
+  },
+  "Function with Spec": {
+    "prefix": "fun",
+    "body": [
+      "pub fun ${1:name}(_ ${2:x}: ${3:i32}) -> ${4:i32}",
+      "spec {",
+      "    effects  ${5:total}",
+      "    requires ${6:true}",
+      "    ensures  ${7:true}",
+      "} {",
+      "    $0",
+      "}"
+    ],
+    "description": "Public function with formal spec block"
+  },
+  "Struct": {
+    "prefix": "struct",
+    "body": [
+      "pub struct ${1:Name} {",
+      "    let ${2:field}: ${3:u32}",
+      "    $0",
+      "}"
+    ],
+    "description": "Struct with explicit let/var/fun members"
+  },
+  "Enum": {
+    "prefix": "enum",
+    "body": [
+      "pub enum ${1:Name} {",
+      "    case ${2:first}",
+      "    case ${3:second}(${4:value: i32})",
+      "}"
+    ],
+    "description": "Algebraic enum with case lines"
+  },
+  "Switch": {
+    "prefix": "switch",
+    "body": [
+      "switch ${1:value} {",
+      "    case .${2:first} { ${3} }",
+      "    default { ${0} }",
+      "}"
+    ],
+    "description": "Exhaustive curly-brace switch expression"
+  },
+  "Compile-time Check Block": {
+    "prefix": "comptime",
+    "body": [
+      "#{",
+      "    assert(${1:reflect.policy(main) >= .safe})",
+      "}"
+    ],
+    "description": "Post-verify # compile-time gate"
+  },
+  "SIMD Target Specialization": {
+    "prefix": "target",
+    "body": [
+      "target(${1|neon,avx2,wasm128,scalar|})",
+      "pub fun ${2:kernel}(_ buf: Span<u8>) -> usize",
+      "spec {",
+      "    effects total",
+      "    proves  equiv(self, ${2:kernel}@scalar)",
+      "} {",
+      "    $0",
+      "}"
+    ],
+    "description": "Hardware SIMD specialization with scalar equivalence proof"
+  }
+}
