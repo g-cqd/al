@@ -119,8 +119,16 @@ pub fun parse_struct_decl(_ src: Span<u8>, _ tokens: Span<u64>, mut nodes: Span<
     let _lb: bool = expect_kind(tokens, mut meta, expected: 33)
     var field_count: usize = 0
     for tok_kind(cur_tok(tokens, meta)) != 34 && tok_kind(cur_tok(tokens, meta)) != 0 && meta[3] == 0 limit tokens.len {
-        let mpub: u8 = tok_kind(cur_tok(tokens, meta)) == 3 ? 1 : 0
-        if mpub == 1 { let _p: u64 = advance_tok(tokens, mut meta) }
+        var mpub: u8 = 0
+        let mt: u64 = cur_tok(tokens, meta)
+        if tok_kind(mt) == 3 {
+            mpub = 1
+            let _p: u64 = advance_tok(tokens, mut meta)
+        } else if is_word(src, mt, expected: 0x65746176697270, expected_len: 7)
+            || is_word(src, mt, expected: 0x6567616b636170, expected_len: 7)
+        {
+            let _pv: u64 = advance_tok(tokens, mut meta)
+        }
         let mk: u8 = tok_kind(cur_tok(tokens, meta))
         if mk == 11 || mk == 12 {
             let _lv: u64 = advance_tok(tokens, mut meta)
@@ -193,6 +201,14 @@ pub fun parse_enum_decl(_ src: Span<u8>, _ tokens: Span<u64>, mut nodes: Span<u6
     emit_node(mut nodes, mut meta, kind: 3, aux: is_pub, tok_idx: name_idx, payload: case_count)
 }
 
+/// Returns `true` for contextual declaration modifiers (`linear`, `packed`, `private`, `package`).
+pub fun is_decl_modifier(_ src: Span<u8>, _ t: u64) -> bool {
+    is_word(src, t, expected: 0x7261656e696c, expected_len: 6)
+        || is_word(src, t, expected: 0x64656b636170, expected_len: 6)
+        || is_word(src, t, expected: 0x65746176697270, expected_len: 7)
+        || is_word(src, t, expected: 0x6567616b636170, expected_len: 7)
+}
+
 /// Parses one top-level declaration (`fun`, `struct`, `enum`, `#{ ... }`, or `test "..." { ... }`).
 pub fun parse_top_decl(_ src: Span<u8>, _ tokens: Span<u64>, mut nodes: Span<u64>, mut meta: Span<u64>) {
     if tok_kind(cur_tok(tokens, meta)) == 43 && tok_kind(peek_tok(tokens, meta, offset: 1)) == 33 {
@@ -223,9 +239,7 @@ pub fun parse_top_decl(_ src: Span<u8>, _ tokens: Span<u64>, mut nodes: Span<u64
         } else if tok_kind(t) == 3 {
             is_pub = 1
             let _p: u64 = advance_tok(tokens, mut meta)
-        } else if is_word(src, t, expected: 0x7261656e696c, expected_len: 6)
-            || is_word(src, t, expected: 0x64656b636170, expected_len: 6)
-        {
+        } else if is_decl_modifier(src, t) {
             let _m: u64 = advance_tok(tokens, mut meta)
         } else {
             break

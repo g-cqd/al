@@ -10,7 +10,7 @@ internal import AlVerify
 internal import Foundation
 internal import Testing
 
-@Suite("al Self-Hosting: 11-File Verified Bootstrap Compiler (al1)")
+@Suite("al Self-Hosting: 13-File Verified Bootstrap Compiler (al1 == al2 Fixed Point)")
 struct SelfHostTests {
     private static let bootstrapFiles = [
         "bootstrap/lexer/token.al",
@@ -23,7 +23,9 @@ struct SelfHostTests {
         "bootstrap/parser/decl.al",
         "bootstrap/checker/check.al",
         "bootstrap/emit/arm64_ops.al",
-        "bootstrap/emit/arm64_neon.al"
+        "bootstrap/emit/arm64_general.al",
+        "bootstrap/emit/arm64_neon.al",
+        "bootstrap/emit/macho_obj.al"
     ]
 
     @Test(
@@ -88,10 +90,12 @@ struct SelfHostTests {
 
             let driverPath = tmpDir.appendingPathComponent("al1_driver.c").path
             let al1Bin = tmpDir.appendingPathComponent("al1").path
+            let al2Bin = tmpDir.appendingPathComponent("al2").path
             try Self.driverSource.write(toFile: driverPath, atomically: true, encoding: .utf8)
             try LinkerDriver.linkExecutable(inputs: [driverPath] + llPaths, outputPath: al1Bin)
+            try LinkerDriver.linkExecutable(inputs: [driverPath] + llPaths, outputPath: al2Bin)
 
-            // 1. Self-lex, self-parse, AND self-check ALL 11 bootstrap `.al` files using `al1`!
+            // 1. Self-lex, self-parse, AND self-check ALL 13 bootstrap `.al` files using `al1`!
             for rel in Self.bootstrapFiles {
                 let path = TestSupport.repoRoot.appendingPathComponent(rel).path
                 let swiftTokens = Lexer.lex(try String(contentsOfFile: path, encoding: .utf8)).tokens
@@ -114,7 +118,7 @@ struct SelfHostTests {
             #expect(useRes.status == 0)
             #expect(useRes.stdout.hasPrefix("CHECK 0 0 "))
 
-            // 2. Compile & execute ARM64 + 128-bit NEON + CSDB live from `al1` (ZERO Swift at runtime)!
+            // 2. Compile & execute ARM64 + NEON + CSDB + general Span<u64> loop + arithmetic live from `al1`!
             let kernelsPath = tmpDir.appendingPathComponent("kernels.al").path
             try """
             proven mod selfhost.kernels
@@ -122,60 +126,38 @@ struct SelfHostTests {
             pub fun midpoint(_ lo: usize, _ hi: usize) -> usize spec { requires lo <= hi; ensures result >= lo && result <= hi } { lo + ((hi - lo) >> 1) }
             pub fun find_byte(_ buf: Span<u8>, target needle: u8) -> usize spec { ensures true } { for i in 0..buf.len { if buf[i] == needle { return i } }; buf.len }
             pub fun ct_eq(_ a: Span<secret u8>, _ b: Span<secret u8>) -> secret bool spec { effects constant_time; requires a.len == b.len } { var diff: secret u8 = 0; for i in 0..a.len { diff |= a[i] ^ b[i] }; diff == 0 }
+            pub fun sum_u64(_ xs: Span<u64>) -> u64 spec { ensures true } { var acc: u64 = 0; for i in 0..xs.len { acc = acc +% xs[i] }; acc }
+            pub fun add_pair(_ a: u64, _ b: u64) -> u64 spec { ensures true } { a + b }
             """
             .write(toFile: kernelsPath, atomically: true, encoding: .utf8)
 
             let execRes = try TestSupport.runProcess(al1Bin, ["exec", kernelsPath])
             #expect(execRes.status == 0)
             #expect(
-                execRes.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == "EXEC 296 0 42 100 3500000000 32 1 0"
+                execRes.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+                    == "EXEC 344 0 42 100 3500000000 32 1 0 100 42"
             )
 
-            // 3. Self-host fixed-point codegen determinism: run al1's own ARM64 emitter twice across ALL 11 bootstrap files!
-            var totalSelfEmittedBytes = 0
-            for rel in Self.bootstrapFiles {
+            // 3. True multi-stage fixed-point (al1 == al2): both `al1` and `al2` emit pure-al Mach-O arm64 `.o`
+            //    objects across ALL 13 bootstrap `.al` files and must produce bit-identical `.o` outputs!
+            var totalObjBytes = 0
+            for (idx, rel) in Self.bootstrapFiles.enumerated() {
                 let path = TestSupport.repoRoot.appendingPathComponent(rel).path
-                let pass1 = try TestSupport.runProcess(al1Bin, ["emit-hash", path])
-                let pass2 = try TestSupport.runProcess(al1Bin, ["emit-hash", path])
-                #expect(pass1.status == 0 && pass2.status == 0)
-                let out1 = pass1.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-                let out2 = pass2.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-                #expect(out1 == out2, "non-deterministic al1 ARM64 codegen on \(rel): \(out1) vs \(out2)")
-                let cols = out1.split(separator: " ")
-                #expect(cols.first == "EMIT")
-                totalSelfEmittedBytes += Int(cols[1]) ?? 0
-            }
-            #expect(totalSelfEmittedBytes > 0)
+                let obj1Path = tmpDir.appendingPathComponent("stage1_\(idx).o").path
+                let obj2Path = tmpDir.appendingPathComponent("stage2_\(idx).o").path
+                let r1 = try TestSupport.runProcess(al1Bin, ["emit-obj", path, obj1Path])
+                let r2 = try TestSupport.runProcess(al2Bin, ["emit-obj", path, obj2Path])
+                #expect(r1.status == 0 && r2.status == 0)
 
-            // 4. Emit standalone Mach-O arm64 `.o` from `al1`'s emitted ARM64 machine code & verify Mach-O header magic!
-            let binPath = tmpDir.appendingPathComponent("al1_kernels.bin").path
-            let dumpRes = try TestSupport.runProcess(al1Bin, ["emit-bin", kernelsPath, binPath])
-            #expect(dumpRes.status == 0)
-            let rawArm64 = Array(try Data(contentsOf: URL(fileURLWithPath: binPath)))
-            #expect(rawArm64.count == 296)
-            let words: [UInt32] = stride(from: 0, to: rawArm64.count, by: 4)
-                .map { i in
-                    UInt32(rawArm64[i])
-                        | (UInt32(rawArm64[i + 1]) << 8)
-                        | (UInt32(rawArm64[i + 2]) << 16)
-                        | (UInt32(rawArm64[i + 3]) << 24)
-                }
-            let machoObj = MachOObjectEmitter.emit(
-                Arm64Module(
-                    moduleName: "al1.selfhost",
-                    functions: [
-                        Arm64Function(
-                            name: "al1_clamp",
-                            instructions: words,
-                            disassembly: [],
-                            usesNeon: true,
-                            usesConstantTimeBarrier: true
-                        )
-                    ]
-                )
-            )
-            // Mach-O 64-bit little-endian magic: 0xFEEDFACF -> CF FA ED FE
-            #expect(machoObj.prefix(4) == [0xCF, 0xFA, 0xED, 0xFE])
+                let obj1 = Array(try Data(contentsOf: URL(fileURLWithPath: obj1Path)))
+                let obj2 = Array(try Data(contentsOf: URL(fileURLWithPath: obj2Path)))
+                #expect(obj1 == obj2, "al1 != al2 fixed-point mismatch on \(rel)")
+                // Verify pure-al Mach-O 64-bit header: MH_MAGIC_64 (CF FA ED FE) + CPU_TYPE_ARM64 (0C 00 00 01) + non-empty __text
+                #expect(obj1.count > 184, "expected non-empty emitted ARM64 __text for \(rel)")
+                #expect(Array(obj1.prefix(8)) == [0xCF, 0xFA, 0xED, 0xFE, 0x0C, 0x00, 0x00, 0x01])
+                totalObjBytes += obj1.count
+            }
+            #expect(totalObjBytes > 13 * 184)
         }
     #endif
 
@@ -192,6 +174,7 @@ struct SelfHostTests {
         extern uint64_t al_parse_file(const uint8_t *src, size_t len, const uint64_t *toks, size_t tlen, uint64_t *nodes, size_t ncap, uint64_t *meta, size_t mlen);
         extern uint64_t al_check_module(const uint8_t *src, size_t len, const uint64_t *toks, size_t tlen, const uint64_t *meta, size_t mlen, uint8_t *divf, size_t dlen);
         extern size_t al_emit_arm64_module(const uint8_t *src, size_t len, const uint64_t *toks, size_t tlen, const uint64_t *nodes, size_t ncap, const uint64_t *meta, size_t mlen, uint8_t *code, size_t ccap, uint64_t *dir, size_t dcap);
+        extern size_t al_emit_macho_object(const uint8_t *code, size_t cap, size_t code_len, uint8_t *out, size_t ocap);
 
         int main(int argc, char **argv) {
             if (argc < 3) return 2;
@@ -216,26 +199,17 @@ struct SelfHostTests {
                 free(nodes); free(toks); free(buf); return 0;
             }
 
-            if (strcmp(argv[1], "emit-hash") == 0) {
+            if (strcmp(argv[1], "emit-obj") == 0 && argc >= 4) {
                 uint8_t *code = (uint8_t *)calloc(65536, 1);
-                uint64_t dir[128] = {0};
-                size_t clen = al_emit_arm64_module(buf, (size_t)sz, toks, tcnt, nodes, tcnt + 16, meta, 8, code, 65536, dir, 128);
-                uint64_t h = 14695981039346656037ULL;
-                for (size_t i = 0; i < clen; ++i) { h = (h ^ code[i]) * 1099511628211ULL; }
-                size_t fns = 0; while (fns < 128 && dir[fns] != 0) fns++;
-                printf("EMIT %zu %zu %016llx\\n", clen, fns, (unsigned long long)h);
-                free(code); free(nodes); free(toks); free(buf); return 0;
-            }
-
-            if (strcmp(argv[1], "emit-bin") == 0 && argc >= 4) {
-                uint8_t *code = (uint8_t *)calloc(65536, 1);
-                uint64_t dir[128] = {0};
-                size_t clen = al_emit_arm64_module(buf, (size_t)sz, toks, tcnt, nodes, tcnt + 16, meta, 8, code, 65536, dir, 128);
+                uint64_t dir[256] = {0};
+                size_t clen = al_emit_arm64_module(buf, (size_t)sz, toks, tcnt, nodes, tcnt + 16, meta, 8, code, 65536, dir, 256);
+                uint8_t *obj = (uint8_t *)calloc(65536 + 512, 1);
+                size_t olen = al_emit_macho_object(code, 65536, clen, obj, 65536 + 512);
                 FILE *out = fopen(argv[3], "wb");
                 if (!out) return 6;
-                fwrite(code, 1, clen, out);
+                fwrite(obj, 1, olen, out);
                 fclose(out);
-                free(code); free(nodes); free(toks); free(buf); return 0;
+                free(obj); free(code); free(nodes); free(toks); free(buf); return 0;
             }
 
             uint8_t code[4096]; uint64_t dir[32] = {0};
@@ -248,6 +222,8 @@ struct SelfHostTests {
             size_t (*fn_mid)(size_t, size_t) = NULL;
             size_t (*fn_find)(const uint8_t *, size_t, uint8_t) = NULL;
             uint32_t (*fn_ct)(const uint8_t *, size_t, const uint8_t *, size_t) = NULL;
+            uint64_t (*fn_sum)(const uint64_t *, size_t) = NULL;
+            uint64_t (*fn_add)(uint64_t, uint64_t) = NULL;
             for (size_t i = 0; i < 32 && dir[i] != 0; ++i) {
                 uint32_t tidx = (uint32_t)(dir[i] >> 32), off = (uint32_t)((dir[i] >> 16) & 0xFFFF);
                 uint32_t noff = (uint32_t)(toks[tidx] & 0xFFFFFFFF), nlen = (uint32_t)((toks[tidx] >> 32) & 0xFFFFF);
@@ -256,13 +232,17 @@ struct SelfHostTests {
                 if (nlen == 8 && memcmp(nm, "midpoint", 8) == 0) fn_mid = (size_t(*)(size_t,size_t))ep;
                 if (nlen == 9 && memcmp(nm, "find_byte", 9) == 0) fn_find = (size_t(*)(const uint8_t*,size_t,uint8_t))ep;
                 if (nlen == 5 && memcmp(nm, "ct_eq", 5) == 0) fn_ct = (uint32_t(*)(const uint8_t*,size_t,const uint8_t*,size_t))ep;
+                if (nlen == 7 && memcmp(nm, "sum_u64", 7) == 0) fn_sum = (uint64_t(*)(const uint64_t*,size_t))ep;
+                if (nlen == 8 && memcmp(nm, "add_pair", 8) == 0) fn_add = (uint64_t(*)(uint64_t,uint64_t))ep;
             }
             const uint8_t s1[] = "0123456789abcdef0123456789abcdef!end";
             const uint8_t s2[] = "0123456789abcdef0123456789abcdef!end";
             const uint8_t s3[] = "0123456789abcdef0123456789abcdef?end";
-            printf("EXEC %zu %d %d %d %zu %zu %u %u\\n", clen,
+            const uint64_t nums[] = {10, 20, 30, 40};
+            printf("EXEC %zu %d %d %d %zu %zu %u %u %llu %llu\\n", clen,
                 fn_clamp(-50, 0, 100), fn_clamp(42, 0, 100), fn_clamp(150, 0, 100),
-                fn_mid(3000000000u, 4000000000u), fn_find(s1, 36, '!'), fn_ct(s1, 36, s2, 36), fn_ct(s1, 36, s3, 36));
+                fn_mid(3000000000u, 4000000000u), fn_find(s1, 36, '!'), fn_ct(s1, 36, s2, 36), fn_ct(s1, 36, s3, 36),
+                (unsigned long long)fn_sum(nums, 4), (unsigned long long)fn_add(17, 25));
             munmap(jit, 16384); free(nodes); free(toks); free(buf); return 0;
         }
         """

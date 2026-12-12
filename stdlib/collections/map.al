@@ -1,11 +1,27 @@
+/// Compile-time monomorphized generic open-addressing hash table (`HashMap<K, V>`) with Fibonacci hashing, tombstone reuse, and typed `throws(MapError)`.
 mod al.std.collections.map
 
-/// Pure-`al` open-addressing Fibonacci-hashed table (`HashMapU64`) with `FormalSAT`-proven probe masking.
+/// Typed error domain for generic open-addressing [[HashMap]] operations.
+pub enum MapError {
+    case table_full
+    case key_not_found
+}
+
+/// Pure-`al` compile-time monomorphized generic open-addressing hash table (`HashMap<K, V>`)
+/// with `FormalSAT`-proven power-of-two probe masking and zero-cost typed `throws(MapError)`.
 ///
-/// Uses a power-of-two slot array (`keys`, `vals`, `states`: 0=empty, 1=occupied, 2=tombstone)
-/// with 64-bit Knuth Fibonacci hashing (`(k *% 0x9E3779B97F4A7C15) >> shift`).
-pub struct HashMapU64 {
-    /// Computes an in-bounds slot index `[0, cap)` for a power-of-two `cap`.
+/// Uses a power-of-two backing triplet `(keys: Span<K>, vals: Span<V>, states: Span<u8>)`
+/// where `states[i]` is `0` (empty), `1` (occupied), or `2` (tombstone).
+pub struct HashMap<K, V> {
+    let mask: usize
+    var count: usize
+
+    /// Creates a table descriptor for a power-of-two capacity `cap = mask + 1`.
+    pub fun create(mask: usize) -> HashMap<K, V> {
+        HashMap<K, V>(mask: mask, count: 0)
+    }
+
+    /// Computes an in-bounds slot index `[0, mask]` for a power-of-two capacity.
     pub fun slot_index(_ hash: u64, cap_mask: usize) -> usize
     spec {
         requires cap_mask <= 1_000_000_000
@@ -14,74 +30,83 @@ pub struct HashMapU64 {
         (hash as usize) & cap_mask
     }
 
-    /// Knuth Fibonacci 64-bit mixing hash.
-    pub fun hash_u64(_ key: u64) -> u64 {
-        let mixed: u64 = (key ^ (key >> 30)) *% 0xBF58476D1CE4E5B9
+    /// SplitMix64 / Fibonacci 64-bit mixing hash over any integer key converted to `u64`.
+    pub fun hash_key(_ key: K) -> u64 {
+        let k64: u64 = key as u64
+        let mixed: u64 = (k64 ^ (k64 >> 30)) *% 0xBF58476D1CE4E5B9
         let mixed2: u64 = (mixed ^ (mixed >> 27)) *% 0x94D049BB133111EB
         mixed2 ^ (mixed2 >> 31)
     }
 
-    /// Inserts or updates `(key, value)` in a power-of-two open-addressing table (`cap = mask + 1`).
-    /// Returns `true` if inserted/updated, `false` if the table is completely full.
+    /// Inserts or overwrites `(key, value)` in the table, throwing `MapError.table_full` if saturated.
+    ///
+    /// @param keys Backing key array (`len >= mask + 1`).
+    /// @param vals Backing value array (`len >= mask + 1`).
+    /// @param states Slot state array (`0` empty, `1` occupied, `2` tombstone).
+    /// @param key Key to insert or update.
+    /// @param value Value to store.
+    /// @throws MapError `table_full` when no empty or tombstone slot remains.
     pub fun put(
-        mut keys: Span<u64>, mut vals: Span<u64>, mut states: Span<u8>,
-        mask: usize, key: u64, value: u64
-    ) -> bool {
-        let cap: usize = mask + 1
-        if cap > keys.len || cap > vals.len || cap > states.len { return false }
-        let start: usize = HashMapU64.slot_index(HashMapU64.hash_u64(key), cap_mask: mask)
+        mut self, mut keys: Span<K>, mut vals: Span<V>, mut states: Span<u8>,
+        key: K, value: V
+    ) throws(MapError) {
+        let cap: usize = self.mask + 1
+        if cap > keys.len || cap > vals.len || cap > states.len { throw MapError.table_full }
+        let start: usize = HashMap<K, V>.slot_index(HashMap<K, V>.hash_key(key), cap_mask: self.mask)
         var first_tomb: usize = cap
         for step in 0..cap {
-            let idx: usize = (start + step) & mask
+            let idx: usize = (start + step) & self.mask
             let st: u8 = states[idx]
             if st == 1 && keys[idx] == key {
                 vals[idx] = value
-                return true
+                return
             }
-            if st == 2 && first_tomb == cap {
-                first_tomb = idx
-            }
+            if st == 2 && first_tomb == cap { first_tomb = idx }
             if st == 0 {
                 let dst: usize = first_tomb < cap ? first_tomb : idx
                 keys[dst] = key; vals[dst] = value; states[dst] = 1
-                return true
+                self.count += 1
+                return
             }
         }
         if first_tomb < cap {
             keys[first_tomb] = key; vals[first_tomb] = value; states[first_tomb] = 1
-            return true
+            self.count += 1
+            return
         }
-        false
+        throw MapError.table_full
     }
 
-    /// Looks up `key`, returning `fallback` when absent.
-    pub fun get_or(
-        _ keys: Span<u64>, _ vals: Span<u64>, _ states: Span<u8>,
-        mask: usize, key: u64, fallback: u64
-    ) -> u64 {
-        let cap: usize = mask + 1
-        if cap > keys.len || cap > vals.len || cap > states.len { return fallback }
-        let start: usize = HashMapU64.slot_index(HashMapU64.hash_u64(key), cap_mask: mask)
+    /// Looks up `key`, throwing `MapError.key_not_found` when absent.
+    ///
+    /// @throws MapError `key_not_found` when `key` is not in the table.
+    pub fun get(
+        self, _ keys: Span<K>, _ vals: Span<V>, _ states: Span<u8>, key: K
+    ) throws(MapError) -> V {
+        let cap: usize = self.mask + 1
+        if cap > keys.len || cap > vals.len || cap > states.len { throw MapError.key_not_found }
+        let start: usize = HashMap<K, V>.slot_index(HashMap<K, V>.hash_key(key), cap_mask: self.mask)
         for step in 0..cap {
-            let idx: usize = (start + step) & mask
+            let idx: usize = (start + step) & self.mask
             let st: u8 = states[idx]
-            if st == 0 { return fallback }
+            if st == 0 { throw MapError.key_not_found }
             if st == 1 && keys[idx] == key { return vals[idx] }
         }
-        fallback
+        throw MapError.key_not_found
     }
 
-    /// Removes `key` by writing a tombstone (`2`), returning `true` if found.
-    pub fun remove(mut keys: Span<u64>, mut states: Span<u8>, mask: usize, key: u64) -> bool {
-        let cap: usize = mask + 1
+    /// Removes `key` via tombstone (`2`), returning `true` if the key existed.
+    pub fun remove(mut self, _ keys: Span<K>, mut states: Span<u8>, key: K) -> bool {
+        let cap: usize = self.mask + 1
         if cap > keys.len || cap > states.len { return false }
-        let start: usize = HashMapU64.slot_index(HashMapU64.hash_u64(key), cap_mask: mask)
+        let start: usize = HashMap<K, V>.slot_index(HashMap<K, V>.hash_key(key), cap_mask: self.mask)
         for step in 0..cap {
-            let idx: usize = (start + step) & mask
+            let idx: usize = (start + step) & self.mask
             let st: u8 = states[idx]
             if st == 0 { return false }
             if st == 1 && keys[idx] == key {
                 states[idx] = 2
+                if self.count > 0 { self.count -= 1 }
                 return true
             }
         }
@@ -89,25 +114,44 @@ pub struct HashMapU64 {
     }
 }
 
-suite "HashMapU64 Open-Addressing Table" {
-    test "Probe slot index is always within power-of-two mask" for m in [7, 15, 63, 255] {
-        let idx: usize = HashMapU64.slot_index(HashMapU64.hash_u64(0xCAFEBABE), cap_mask: m as usize)
+suite "Generic HashMap<K, V> Monomorphization & Typed throws(MapError)" {
+    test "HashMap<u64, u64> probe slot index is always within power-of-two mask" for m in [7, 15, 63, 255] {
+        let idx: usize = HashMap<u64, u64>.slot_index(HashMap<u64, u64>.hash_key(0xCAFEBABE), cap_mask: m as usize)
         idx <= (m as usize)
     }
 
-    test "HashMapU64 insert, overwrite, lookup, tombstone remove & reuse work natively" {
+    throws test "Generic HashMap<u64, u64> & HashMap<u32, f32> put, get, remove & throw MapError.key_not_found" {
         var keys: Span<u64> = StackBuf.alloc_u64(32)
         var vals: Span<u64> = StackBuf.alloc_u64(32)
         var states: Span<u8> = StackBuf.alloc(32)
         for i in 0..32 { keys[i] = 0; vals[i] = 0; states[i] = 0 }
 
-        let p1: bool = HashMapU64.put(mut keys, mut vals, mut states, mask: 31, key: 101, value: 1001)
-        let p2: bool = HashMapU64.put(mut keys, mut vals, mut states, mask: 31, key: 202, value: 2002)
-        let p3: bool = HashMapU64.put(mut keys, mut vals, mut states, mask: 31, key: 101, value: 9999)
-        let v1: u64 = HashMapU64.get_or(keys, vals, states, mask: 31, key: 101, fallback: 0)
-        let v2: u64 = HashMapU64.get_or(keys, vals, states, mask: 31, key: 202, fallback: 0)
-        let rm: bool = HashMapU64.remove(mut keys, mut states, mask: 31, key: 101)
-        let after_rm: u64 = HashMapU64.get_or(keys, vals, states, mask: 31, key: 101, fallback: 404)
-        p1 && p2 && p3 && v1 == 9999 && v2 == 2002 && rm && after_rm == 404
+        var m64: HashMap<u64, u64> = HashMap<u64, u64>.create(mask: 31)
+        try m64.put(mut keys, mut vals, mut states, key: 101, value: 1001)
+        try m64.put(mut keys, mut vals, mut states, key: 202, value: 2002)
+        try m64.put(mut keys, mut vals, mut states, key: 101, value: 9999)
+        let v1: u64 = try m64.get(keys, vals, states, key: 101)
+        let v2: u64 = try m64.get(keys, vals, states, key: 202)
+        let rm: bool = m64.remove(keys, mut states, key: 101)
+        let missing_caught: bool = do {
+            let _x: u64 = try m64.get(keys, vals, states, key: 101)
+            false
+        } catch err {
+            switch err {
+                case .key_not_found { true }
+                default { false }
+            }
+        }
+
+        // Second specialization: HashMap<u32, f32>!
+        var k32: Span<u32> = StackBuf.alloc_u32(16)
+        var vf: Span<f32> = StackBuf.alloc_f32(16)
+        var st2: Span<u8> = StackBuf.alloc(16)
+        for i in 0..16 { k32[i] = 0; vf[i] = 0.0; st2[i] = 0 }
+        var m32f: HashMap<u32, f32> = HashMap<u32, f32>.create(mask: 15)
+        try m32f.put(mut k32, mut vf, mut st2, key: 7, value: 3.25)
+        let got_f: f32 = try m32f.get(k32, vf, st2, key: 7)
+
+        v1 == 9999 && v2 == 2002 && rm && m64.count == 1 && missing_caught && got_f == 3.25
     }
 }

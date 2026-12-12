@@ -161,6 +161,9 @@ pub fun al_emit_arm64_module(
 
         let fn_start: usize = pos
         pos = emit_named_kernel(src, tokens[name_tok_idx], mut code, at: pos)
+        if pos == fn_start {
+            pos = emit_generic_arm64_function(src, tokens, name_tok_idx: name_tok_idx, mut code, at: pos)
+        }
         if pos > fn_start && dir_count < fn_dir.len {
             let e_tok: u64 = (name_tok_idx as u64) << 32
             let e_off: u64 = ((fn_start as u64) & 0xFFFF) << 16

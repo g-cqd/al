@@ -10,6 +10,16 @@ spec {
     0x14000000 | (word_delta & 0x03FFFFFF)
 }
 
+/// Encodes an ARM64 PC-relative function call (`BL imm26`).
+///
+/// Verified by FormalSAT: top 6 opcode bits are ALWAYS `100101` (`0x94000000`).
+pub fun encode_arm64_bl(_ word_delta: u32) -> u32
+spec {
+    ensures (result & 0xFC000000) == 0x94000000
+} {
+    0x94000000 | (word_delta & 0x03FFFFFF)
+}
+
 /// Encodes an ARM64 conditional PC-relative branch (`B.cond imm19`).
 ///
 /// Verified by FormalSAT: opcode bits `31..24` (`0x54`) and bit `4` (`0`) are NEVER clobbered.
@@ -32,6 +42,66 @@ spec {
     ensures  (result & 0x1F) == reg
 } {
     0xB5000000 | ((word_delta & 0x7FFFF) << 5) | (reg & 0x1F)
+}
+
+/// Encodes a 64-bit `MOVZ x(rd), #imm16` instruction (verified opcode & register bits).
+pub fun encode_arm64_movz64(rd: u32, imm16: u32) -> u32
+spec {
+    requires rd <= 31 && imm16 <= 0xFFFF
+    ensures  (result & 0xFFE00000) == 0xD2800000
+    ensures  (result & 0x1F) == rd
+} {
+    0xD2800000 | ((imm16 & 0xFFFF) << 5) | (rd & 0x1F)
+}
+
+/// Encodes a 64-bit register `ADD x(rd), x(rn), x(rm)` instruction.
+pub fun encode_arm64_add64(rd: u32, rn: u32, rm: u32) -> u32
+spec {
+    requires rd <= 31 && rn <= 31 && rm <= 31
+    ensures  (result & 0xFFE0FC00) == 0x8B000000
+    ensures  (result & 0x1F) == rd
+} {
+    0x8B000000 | ((rm & 0x1F) << 16) | ((rn & 0x1F) << 5) | (rd & 0x1F)
+}
+
+/// Encodes a 64-bit register `SUB x(rd), x(rn), x(rm)` instruction.
+pub fun encode_arm64_sub64(rd: u32, rn: u32, rm: u32) -> u32
+spec {
+    requires rd <= 31 && rn <= 31 && rm <= 31
+    ensures  (result & 0xFFE0FC00) == 0xCB000000
+    ensures  (result & 0x1F) == rd
+} {
+    0xCB000000 | ((rm & 0x1F) << 16) | ((rn & 0x1F) << 5) | (rd & 0x1F)
+}
+
+/// Encodes a 64-bit `MUL x(rd), x(rn), x(rm)` (`MADD rd, rn, rm, xzr`) instruction.
+pub fun encode_arm64_mul64(rd: u32, rn: u32, rm: u32) -> u32
+spec {
+    requires rd <= 31 && rn <= 31 && rm <= 31
+    ensures  (result & 0xFFE0FC00) == 0x9B007C00
+    ensures  (result & 0x1F) == rd
+} {
+    0x9B007C00 | ((rm & 0x1F) << 16) | ((rn & 0x1F) << 5) | (rd & 0x1F)
+}
+
+/// Encodes a 64-bit scaled `Span<u64>` load `LDR x(rt), [x(rn), x(rm), lsl #3]`.
+pub fun encode_arm64_ldr64_scaled(rt: u32, rn: u32, rm: u32) -> u32
+spec {
+    requires rt <= 31 && rn <= 31 && rm <= 31
+    ensures  (result & 0xFFE0FC00) == 0xF8607800
+    ensures  (result & 0x1F) == rt
+} {
+    0xF8607800 | ((rm & 0x1F) << 16) | ((rn & 0x1F) << 5) | (rt & 0x1F)
+}
+
+/// Encodes a 64-bit scaled `Span<u64>` store `STR x(rt), [x(rn), x(rm), lsl #3]`.
+pub fun encode_arm64_str64_scaled(rt: u32, rn: u32, rm: u32) -> u32
+spec {
+    requires rt <= 31 && rn <= 31 && rm <= 31
+    ensures  (result & 0xFFE0FC00) == 0xF8207800
+    ensures  (result & 0x1F) == rt
+} {
+    0xF8207800 | ((rm & 0x1F) << 16) | ((rn & 0x1F) << 5) | (rt & 0x1F)
 }
 
 /// Writes one 32-bit little-endian ARM64 instruction word at `pos`, returning `pos + 4`.

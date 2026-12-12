@@ -236,11 +236,13 @@ private struct GenericInstantiator {
             )
         }
         return FunctionDecl(
+            visibility: m.visibility,
             isPublic: m.isPublic,
             isNative: m.isNative,
             nativeABI: m.nativeABI,
             isAsync: m.isAsync,
             isThrows: m.isThrows,
+            thrownType: m.thrownType.map(substType),
             isolation: m.isolation,
             target: m.target,
             name: m.name,

@@ -181,6 +181,7 @@ extension LLVMEmitter {
                 switch fn {
                     case "alloc": (.u8, 1)
                     case "alloc_u32": (.u32, 4)
+                    case "alloc_f32": (.f32, 4)
                     case "alloc_u64": (.u64, 8)
                     default: nil
                 }

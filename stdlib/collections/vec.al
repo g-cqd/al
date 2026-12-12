@@ -1,8 +1,29 @@
+/// Compile-time monomorphized generic growable vector (`Vec<T>`) with `FormalSAT`-proven capacity bounds and typed `throws(VecError)`.
 mod al.std.collections.vec
 
-/// Pure-`al` fixed/growable vector geometry & operations (`VecU64`) with `FormalSAT`-proven bounds.
-pub struct VecU64 {
-    /// Computes next geometric growth capacity (`max(min_cap, cap * 2)`) without overflow.
+/// Typed error domain for checked generic [[Vec]] operations.
+pub enum VecError {
+    case capacity_exceeded
+    case out_of_bounds(usize)
+    case empty
+}
+
+/// Pure-`al` compile-time monomorphized generic vector (`Vec<T>`) with `FormalSAT`-proven
+/// capacity growth, bounds checks, and zero-cost typed `throws(VecError)` accessors.
+pub struct Vec<T> {
+    var len: usize
+    let cap: usize
+
+    /// Creates an empty vector metadata cursor over a backing `Span<T>` of `capacity` elements.
+    pub fun create(capacity: usize) -> Vec<T> {
+        Vec<T>(len: 0, cap: capacity)
+    }
+
+    /// Computes next geometric growth capacity (`max(min_needed, cap * 2)`) without overflow.
+    ///
+    /// @param current Current capacity in elements.
+    /// @param min_needed Minimum required capacity.
+    /// @returns New capacity `>= max(current, min_needed)`.
     pub fun next_capacity(_ current: usize, min_needed: usize) -> usize
     spec {
         requires current <= 1_000_000_000
@@ -22,33 +43,48 @@ pub struct VecU64 {
         index < length
     }
 
-    /// Appends `value` into `storage` at `len`, returning `len + 1` (proven `<= storage.len`).
-    pub fun push(mut storage: Span<u64>, len: usize, _ value: u64) -> usize
-    spec {
-        requires len < storage.len
-        ensures  result == len + 1
-        ensures  result <= storage.len
-    } {
-        storage[len] = value
-        len + 1
+    /// Appends `value` into `storage` at `self.len`, throwing [[VecError]] if full.
+    ///
+    /// @param storage Backing mutable `Span<T>`.
+    /// @param value Element to append.
+    /// @throws VecError `capacity_exceeded` when `self.len >= storage.len`.
+    pub fun push(mut self, mut storage: Span<T>, _ value: T) throws(VecError) {
+        if self.len >= self.cap || self.len >= storage.len {
+            throw VecError.capacity_exceeded
+        }
+        storage[self.len] = value
+        self.len += 1
     }
 
-    /// Pops the last element length (`len - 1` when non-empty, `0` when empty).
-    pub fun pop_len(_ len: usize) -> usize
-    spec {
-        ensures len == 0 ==> result == 0
-        ensures len > 0 ==> result == len - 1
-    } {
-        len == 0 ? 0 : (len - 1)
+    /// Reads element at `index`, throwing `VecError.out_of_bounds(index)` if out of range.
+    ///
+    /// @param storage Backing `Span<T>`.
+    /// @param index Zero-based element index.
+    /// @returns Element value at `storage[index]`.
+    /// @throws VecError `out_of_bounds` when `index >= self.len`.
+    pub fun get(self, _ storage: Span<T>, at index: usize) throws(VecError) -> T {
+        if index >= self.len || index >= storage.len {
+            throw VecError.out_of_bounds(index)
+        }
+        storage[index]
     }
 
-    /// Reverses `storage[0..<len]` in place.
-    pub fun reverse(mut storage: Span<u64>, len: usize) {
-        if len <= 1 || len > storage.len { return }
+    /// Pops and returns the last element, throwing `VecError.empty` when empty.
+    pub fun pop(mut self, _ storage: Span<T>) throws(VecError) -> T {
+        if self.len == 0 || self.len > storage.len {
+            throw VecError.empty
+        }
+        self.len -= 1
+        storage[self.len]
+    }
+
+    /// Reverses `storage[0..<self.len]` in place.
+    pub fun reverse(self, mut storage: Span<T>) {
+        if self.len <= 1 || self.len > storage.len { return }
         var lo: usize = 0
-        var hi: usize = len - 1
+        var hi: usize = self.len - 1
         for lo < hi limit hi - lo {
-            let tmp: u64 = storage[lo]
+            let tmp: T = storage[lo]
             storage[lo] = storage[hi]
             storage[hi] = tmp
             lo += 1
@@ -57,21 +93,43 @@ pub struct VecU64 {
     }
 }
 
-suite "VecU64 Pure-al Growable Vector" {
-    test "Geometric growth and bounds hold across capacities" for c in [0, 4, 8, 64] {
-        let next: usize = VecU64.next_capacity(c as usize, min_needed: (c as usize) + 1)
-        next >= (c as usize) + 1 && VecU64.index_in_bounds(c as usize, length: next)
+suite "Generic Vec<T> Monomorphization & Typed throws(VecError)" {
+    test "Vec<u64> geometric growth and bounds hold across capacities" for c in [0, 4, 8, 64] {
+        let next: usize = Vec<u64>.next_capacity(c as usize, min_needed: (c as usize) + 1)
+        next >= (c as usize) + 1 && Vec<u64>.index_in_bounds(c as usize, length: next)
     }
 
-    test "VecU64 push, pop, reverse & heap growth execute natively" {
-        var buf: Span<u64> = HeapBuf.alloc_u64(16)
-        defer { HeapBuf.free_u64(buf) }
-        var n: usize = 0
-        for i in 1..6 {
-            n = VecU64.push(mut buf, len: n, (i * 10) as u64)
+    throws test "Generic Vec<u64>, Vec<u32>, and Vec<f32> monomorphize, push, reverse, pop & throw VecError" {
+        var b64: Span<u64> = HeapBuf.alloc_u64(8)
+        defer { HeapBuf.free_u64(b64) }
+        var v64: Vec<u64> = Vec<u64>.create(capacity: 8)
+        for i in 1..6 { try v64.push(mut b64, (i * 10) as u64) }
+        v64.reverse(mut b64)
+        let last64: u64 = try v64.pop(b64)
+        let first64: u64 = try v64.get(b64, at: 0)
+
+        var b32: Span<u32> = StackBuf.alloc_u32(4)
+        var v32: Vec<u32> = Vec<u32>.create(capacity: 4)
+        try v32.push(mut b32, 7)
+        try v32.push(mut b32, 99)
+        let second32: u32 = try v32.get(b32, at: 1)
+
+        var bf32: Span<f32> = StackBuf.alloc_f32(4)
+        var vf32: Vec<f32> = Vec<f32>.create(capacity: 4)
+        try vf32.push(mut bf32, 2.5)
+        try vf32.push(mut bf32, 7.5)
+        let sum_f32: f32 = (try vf32.get(bf32, at: 0)) + (try vf32.get(bf32, at: 1))
+
+        let oob_idx: usize = do {
+            let _bad: u32 = try v32.get(b32, at: 42)
+            0
+        } catch err {
+            switch err {
+                case .out_of_bounds(i) { i }
+                default { 0 }
+            }
         }
-        VecU64.reverse(mut buf, len: n)
-        let popped: usize = VecU64.pop_len(n)
-        n == 5 && popped == 4 && buf[0] == 50 && buf[4] == 10
+
+        first64 == 50 && last64 == 10 && v64.len == 4 && second32 == 99 && sum_f32 == 10.0 && oob_idx == 42
     }
 }

@@ -101,7 +101,7 @@ extension LLVMEmitter {
     }
 
     static func emitHeapReleaseIntrinsic(method: String, slot: LocalSlot, into ir: inout IRBuilder) -> String? {
-        if method == "free" {
+        if method == "free" || method == "free_u32" || method == "free_f32" || method == "free_u64" {
             ir.runtime.needsHeapAlloc = true
             ir.emit("call void @free(ptr \(slot.irName))")
             return "0"
