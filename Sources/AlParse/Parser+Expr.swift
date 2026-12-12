@@ -388,9 +388,14 @@ extension Parser {
 
     private func parseIntLiteral(_ raw: String) -> Int64 {
         let clean = raw.replacing("_", with: "")
-        if clean.hasPrefix("0x") || clean.hasPrefix("0X") { return Int64(clean.dropFirst(2), radix: 16) ?? 0 }
-        if clean.hasPrefix("0b") || clean.hasPrefix("0B") { return Int64(clean.dropFirst(2), radix: 2) ?? 0 }
-        return Int64(clean) ?? 0
+        if clean.hasPrefix("0x") || clean.hasPrefix("0X") {
+            return UInt64(clean.dropFirst(2), radix: 16).map { Int64(bitPattern: $0) } ?? 0
+        }
+        if clean.hasPrefix("0b") || clean.hasPrefix("0B") {
+            return UInt64(clean.dropFirst(2), radix: 2).map { Int64(bitPattern: $0) } ?? 0
+        }
+        if let signed = Int64(clean) { return signed }
+        return UInt64(clean).map { Int64(bitPattern: $0) } ?? 0
     }
 
     private func decodeCharLiteral(_ raw: String) -> UInt8 {

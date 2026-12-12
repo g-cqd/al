@@ -57,6 +57,7 @@ public enum LLVMEmitter {
     }
 
     struct IRBuilder {
+        var entryAllocas: [String] = []
         var lines: [String] = []
         var locals: [String: LocalSlot] = [:]
         var fnSigs: [String: FunctionSignature] = [:]
@@ -81,7 +82,12 @@ public enum LLVMEmitter {
         }
 
         mutating func emit(_ line: String) {
-            if !terminated { lines.append("  \(line)") }
+            guard !terminated else { return }
+            if line.contains(" = alloca ") {
+                entryAllocas.append("  \(line)")
+            } else {
+                lines.append("  \(line)")
+            }
         }
 
         mutating func emitTerminator(_ line: String) {
@@ -304,6 +310,9 @@ public enum LLVMEmitter {
             }
         }
         ctx.pool = ir.stringPool
+        if !ir.entryAllocas.isEmpty {
+            out += ir.entryAllocas.joined(separator: "\n") + "\n"
+        }
         out += ir.lines.joined(separator: "\n") + "\n}\n"
         return out
     }
