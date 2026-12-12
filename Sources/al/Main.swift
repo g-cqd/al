@@ -1,7 +1,9 @@
 internal import AlCheck
 internal import AlEmitArm64
 internal import AlEmitC
+internal import AlEmitObject
 internal import AlEmitWasm
+internal import AlEmitX86_64
 internal import AlLex
 internal import AlParse
 internal import AlVerify
@@ -85,18 +87,29 @@ struct AlCLI {
         switch target {
             case "arm64":
                 let armMod = try Arm64Emitter.emit(checked)
-                if let outPath {
-                    let allBytes = armMod.functions.flatMap(\.bytes)
-                    try Data(allBytes).write(to: URL(fileURLWithPath: outPath))
-                    print("emitted ARM64+NEON -> \(outPath) (\(allBytes.count) bytes)")
-                } else {
-                    print(armMod.formatDisassembly())
-                }
+                try writeOrPrint(
+                    bytes: armMod.functions.flatMap(\.bytes),
+                    text: armMod.formatDisassembly(),
+                    label: "ARM64+NEON",
+                    outPath: outPath
+                )
+            case "x86_64":
+                let x64Mod = try X64Emitter.emit(checked)
+                try writeOrPrint(
+                    bytes: x64Mod.functions.flatMap(\.bytes),
+                    text: x64Mod.formatDisassembly(),
+                    label: "x86-64+AVX2",
+                    outPath: outPath
+                )
+            case "macho":
+                let obj = MachOObjectEmitter.emit(try Arm64Emitter.emit(checked))
+                try writeBinary(obj, defaultPath: "out.o", label: "Mach-O arm64 .o", outPath: outPath)
+            case "elf":
+                let obj = Elf64ObjectEmitter.emit(try X64Emitter.emit(checked))
+                try writeBinary(obj, defaultPath: "out.o", label: "ELF64 x86-64 .o", outPath: outPath)
             case "wasm":
                 let wasmBytes = try WasmEmitter.emit(checked)
-                let dest = outPath ?? "out.wasm"
-                try Data(wasmBytes).write(to: URL(fileURLWithPath: dest))
-                print("emitted WASM -> \(dest) (\(wasmBytes.count) bytes)")
+                try writeBinary(wasmBytes, defaultPath: "out.wasm", label: "WASM", outPath: outPath)
             case "c":
                 let cSource = CEmitter.emit(checked)
                 if let outPath {
@@ -106,9 +119,24 @@ struct AlCLI {
                     print(cSource)
                 }
             default:
-                fputs("al: unknown target '\(target)' (expected 'arm64', 'wasm', or 'c')\n", stderr)
+                fputs("al: unknown target '\(target)' (expected arm64|x86_64|macho|elf|wasm|c)\n", stderr)
                 exit(1)
         }
+    }
+
+    private static func writeOrPrint(bytes: [UInt8], text: String, label: String, outPath: String?) throws {
+        if let outPath {
+            try Data(bytes).write(to: URL(fileURLWithPath: outPath))
+            print("emitted \(label) -> \(outPath) (\(bytes.count) bytes)")
+        } else {
+            print(text)
+        }
+    }
+
+    private static func writeBinary(_ bytes: [UInt8], defaultPath: String, label: String, outPath: String?) throws {
+        let dest = outPath ?? defaultPath
+        try Data(bytes).write(to: URL(fileURLWithPath: dest))
+        print("emitted \(label) -> \(dest) (\(bytes.count) bytes)")
     }
 
     private static func optionValue(_ args: [String], flag: String) -> String? {
@@ -117,6 +145,9 @@ struct AlCLI {
     }
 
     private static func printUsage() {
-        fputs("usage: al <lex|check|verify|build> <file.al> [--target arm64|wasm|c] [-o <output>]\n", stderr)
+        fputs(
+            "usage: al <lex|check|verify|build> <file.al> [--target arm64|x86_64|macho|elf|wasm|c] [-o <output>]\n",
+            stderr
+        )
     }
 }

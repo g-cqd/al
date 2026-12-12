@@ -1,7 +1,9 @@
 internal import AlCheck
 internal import AlEmitArm64
 internal import AlEmitC
+internal import AlEmitObject
 internal import AlEmitWasm
+internal import AlEmitX86_64
 internal import AlLex
 internal import AlParse
 internal import AlVerify
@@ -433,6 +435,114 @@ struct AlCompilerTests {
             #expect(seam.callI32x3(3, 4, 5) == 12)  // 3 + 4 + 5
             try seam.swap(to: v2Fn)  // LIVE native ARM64 hot swap!
             #expect(seam.callI32x3(3, 4, 5) == 17)  // (3 * 4) + 5
+        }
+
+        @Test(
+            "Mach-O arm64 .o links natively via ld and executes; ELF64 x86-64 AVX2 .o disassembles cleanly via objdump"
+        )
+        func machOLinkAndElfAvx2ObjectEmission() throws {
+            let program = """
+                proven mod aemi.objects
+
+                pub fun clamp(_ value: i32, from low: i32, to high: i32) -> i32
+                spec {
+                    effects  total
+                    requires low <= high
+                    ensures  result >= low && result <= high
+                } {
+                    if value < low { low }
+                    else if value > high { high }
+                    else { value }
+                }
+
+                pub fun midpoint(_ lo: usize, _ hi: usize) -> usize
+                spec {
+                    effects  total
+                    requires lo <= hi
+                    ensures  result >= lo && result <= hi
+                } {
+                    lo + ((hi - lo) >> 1)
+                }
+
+                pub fun find_byte(_ buf: Span<u8>, target needle: u8) -> usize
+                spec { effects total } {
+                    for i in 0..buf.len {
+                        if buf[i] == needle { return i }
+                    }
+                    buf.len
+                }
+
+                pub fun ct_eq(_ a: Span<secret u8>, _ b: Span<secret u8>) -> secret bool
+                spec {
+                    effects  total, constant_time
+                    requires a.len == b.len
+                } {
+                    var diff: secret u8 = 0
+                    for i in 0..a.len {
+                        diff |= a[i] ^ b[i]
+                    }
+                    diff == 0
+                }
+                """
+
+            let checked = Checker.check(try Parser.parse(program))
+            #expect(checked.isValid)
+            #expect(Verifier.verify(checked).allProven)
+
+            let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("al-obj-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+            // 1. Emit REAL Apple Silicon Mach-O arm64 `.o` and link natively!
+            let armMod = try Arm64Emitter.emit(checked)
+            let machOPath = tmpDir.appendingPathComponent("al_kernels.o")
+            try Data(MachOObjectEmitter.emit(armMod)).write(to: machOPath)
+
+            let mainC = tmpDir.appendingPathComponent("main.c")
+            let binPath = tmpDir.appendingPathComponent("linked_native")
+            try """
+            #include <stdio.h>
+            #include <stdint.h>
+            #include <stddef.h>
+            extern int32_t clamp(int32_t v, int32_t lo, int32_t hi);
+            extern size_t midpoint(size_t lo, size_t hi);
+            extern size_t find_byte(const uint8_t *ptr, size_t len, uint8_t needle);
+            extern uint32_t ct_eq(const uint8_t *a, size_t alen, const uint8_t *b, size_t blen);
+            int main(void) {
+                const uint8_t buf[] = "0123456789abcdef0123456789abcdef!end";
+                const uint8_t same[] = "0123456789abcdef0123456789abcdef!end";
+                const uint8_t diff[] = "0123456789abcdef0123456789abcdef?end";
+                printf("%d %zu %zu %u %u\\n",
+                    clamp(-10, 0, 100),
+                    midpoint(3000000000u, 4000000000u),
+                    find_byte(buf, 36, '!'),
+                    ct_eq(buf, 36, same, 36),
+                    ct_eq(buf, 36, diff, 36));
+                return 0;
+            }
+            """
+            .write(to: mainC, atomically: true, encoding: .utf8)
+
+            let linkRes = try runProcess("/usr/bin/clang", [mainC.path, machOPath.path, "-o", binPath.path])
+            #expect(linkRes.status == 0)
+            let execRes = try runProcess(binPath.path, [])
+            #expect(execRes.status == 0)
+            #expect(execRes.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == "0 3500000000 32 1 0")
+
+            // 2. Emit REAL Linux ELF64 x86-64 + 256-bit AVX2 `.o` and verify via system `objdump -d`!
+            let x64Mod = try X64Emitter.emit(checked)
+            let elfPath = tmpDir.appendingPathComponent("al_kernels_x64.o")
+            try Data(Elf64ObjectEmitter.emit(x64Mod)).write(to: elfPath)
+
+            let disasm = try runProcess("/usr/bin/objdump", ["-d", "--x86-asm-syntax=intel", elfPath.path])
+            #expect(disasm.status == 0)
+            #expect(disasm.stdout.contains("cmovl"))
+            #expect(disasm.stdout.contains("vpbroadcastb"))
+            #expect(disasm.stdout.contains("vpcmpeqb"))
+            #expect(disasm.stdout.contains("vpmovmskb"))
+            #expect(disasm.stdout.contains("tzcnt"))
+            #expect(disasm.stdout.contains("vptest"))
+            #expect(disasm.stdout.contains("lfence"))
         }
     #endif
 
