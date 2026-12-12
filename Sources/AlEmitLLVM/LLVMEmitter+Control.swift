@@ -50,6 +50,14 @@ extension LLVMEmitter {
                 }
 
             case .varBind(let name, let tyExpr, let val):
+                if case .call(.member(.ident("StackBuf"), "alloc"), _, let allocArgs) = val,
+                    case .intLit(let cap)? = allocArgs.first?.value
+                {
+                    let ptr = ir.fresh("\(name)_buf")
+                    ir.emit("\(ptr) = alloca [\(cap) x i8], align 16")
+                    ir.locals[name] = LocalSlot(irName: ptr, type: .span(.u8), isPointer: false, lenName: "\(cap)")
+                    return
+                }
                 let ty = tyExpr.map(resolveTypeExpr) ?? inferExprType(val, ir: ir, hint: retType)
                 let ptr = ir.fresh("\(name)_slot")
                 let tyIR = llvmType(ty, layouts: ir.structLayouts)

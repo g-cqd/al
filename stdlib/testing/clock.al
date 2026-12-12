@@ -1,8 +1,22 @@
 mod al.std.testing.clock
 
 /// Protocol describing a monotonic instant unit for `Clock<T: Instant>`.
+/// Its `spec` behavioral law (`ensures result == 0`) is enforced by `FormalSAT` on every conforming type!
 pub protocol Instant {
     fun zero() -> u64
+    spec {
+        ensures result == 0
+    }
+}
+
+/// Protocol seam separating real wall-clock time (`SystemClock`) from deterministic virtual time (`TestClock`).
+pub protocol ClockSource {
+    fun is_deterministic() -> bool
+}
+
+/// Inherited protocol for controllable test clocks (`TestClock: ControllableClock`).
+pub protocol ControllableClock: ClockSource {
+    fun sleeper_count(_ live_total: usize, untracked: usize) -> usize
 }
 
 /// Monotonic nanosecond instant unit conforming to `Instant`.
@@ -21,6 +35,11 @@ extend Nanoseconds {
     } {
         ms * 1_000_000
     }
+}
+
+/// Live monotonic OS clock seam (`SystemClock: ClockSource`).
+pub struct SystemClock: ClockSource {
+    pub fun is_deterministic() -> bool { false }
 }
 
 /// Generic clock operations parameterized by an `Instant` unit (`Clock<Nanoseconds>`).
@@ -62,13 +81,15 @@ pub struct Clock<T: Instant> {
     }
 }
 
-/// Deterministic `TestClock` with sleeper rendezvous, monotonic registration marks
-/// (closing the `sleep` vs `advance` race), untracked harness timeouts, and `run_to_last_sleeper`.
-pub struct TestClock {
+/// Deterministic `TestClock: ControllableClock` with sleeper rendezvous, monotonic registration marks,
+/// untracked harness timers, and `run_to_last_sleeper`.
+pub struct TestClock: ControllableClock {
     var now_ns: u64
     var registrations: u64
     var live_sleepers: usize
     var untracked_sleepers: usize
+
+    pub fun is_deterministic() -> bool { true }
 
     /// Records a sleeper registration; untracked harness timeouts do not increment `registrations`.
     pub fun note_registration(_ registrations: u64, counted: bool) -> u64
@@ -95,7 +116,7 @@ pub struct TestClock {
         live_sleepers >= target
     }
 
-    /// Checks whether `count` new sleepers have registered since `mark` (`wait_for_sleepers(_:after:)`).
+    /// Checks whether `count` new sleepers have registered since `mark`.
     pub fun registrations_met(_ current: u64, after mark: u64, count: u64) -> bool
     spec {
         requires mark <= current
@@ -143,7 +164,11 @@ pub struct TestClock {
     }
 }
 
-suite "Clock<Nanoseconds> & TestClock Rendezvous" {
+suite "ClockSource, ControllableClock & TestClock" {
+    test "SystemClock and TestClock satisfy ClockSource / ControllableClock protocols" {
+        !SystemClock.is_deterministic() && TestClock.is_deterministic()
+    }
+
     test "Clock advances monotonically across arbitrary deltas" for delta in [0, 1, 500_000, 1_000_000] {
         let t1: u64 = Clock<Nanoseconds>.advance(1_000_000, by: delta as u64)
         let t2: u64 = Clock<Nanoseconds>.advance_to(t1, target: 1_200_000)

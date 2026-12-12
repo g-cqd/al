@@ -7,6 +7,7 @@ extension LLVMEmitter {
             case .intLit(let val): return "\(val)"
             case .boolLit(let b): return b ? "true" : "false"
             case .charLit(let ch): return "\(ch)"
+            case .stringLit(let raw): return ir.stringPool.intern(raw)
             case .ident(let name): return emitIdent(name, into: &ir)
             case .member(let base, let name):
                 if name == "len", case .ident(let sName) = base, let len = ir.locals[sName]?.lenName {
@@ -83,6 +84,30 @@ extension LLVMEmitter {
         return dst
     }
 
+    private static func resolveCallTarget(callee: Expr, ir: IRBuilder) -> (key: String, selfArgIR: String?)? {
+        if case .ident(let name) = callee {
+            if let enc = ir.enclosingType, ir.fnSigs["\(enc).\(name)"] != nil {
+                return ("\(enc).\(name)", nil)
+            }
+            return (name, nil)
+        }
+        if case .member(.genericType(let typeName, let gArgs), let methodName) = callee {
+            if let spec = specializeTypeName(typeName, args: gArgs), ir.fnSigs["\(spec).\(methodName)"] != nil {
+                return ("\(spec).\(methodName)", nil)
+            }
+            return ("\(typeName).\(methodName)", nil)
+        }
+        if case .member(.ident(let baseName), let methodName) = callee {
+            if let slot = ir.locals[baseName], let owner = structTypeName(slot.type),
+                ir.fnSigs["\(owner).\(methodName)"] != nil
+            {
+                return ("\(owner).\(methodName)", "ptr \(slot.irName)")
+            }
+            return ("\(baseName).\(methodName)", nil)
+        }
+        return nil
+    }
+
     private static func emitCall(
         callee: Expr,
         genericArgs: [TypeExpr],
@@ -104,33 +129,11 @@ extension LLVMEmitter {
         {
             return intrinsic
         }
-        let lookupName: String?
-        var selfArgIR: String?
-        if case .ident(let name) = callee {
-            if let enc = ir.enclosingType, ir.fnSigs["\(enc).\(name)"] != nil {
-                lookupName = "\(enc).\(name)"
-            } else {
-                lookupName = name
-            }
-        } else if case .member(.genericType(let typeName, let gArgs), let methodName) = callee {
-            if let spec = specializeTypeName(typeName, args: gArgs), ir.fnSigs["\(spec).\(methodName)"] != nil {
-                lookupName = "\(spec).\(methodName)"
-            } else {
-                lookupName = "\(typeName).\(methodName)"
-            }
-        } else if case .member(.ident(let baseName), let methodName) = callee {
-            if let slot = ir.locals[baseName], let owner = structTypeName(slot.type),
-                ir.fnSigs["\(owner).\(methodName)"] != nil
-            {
-                lookupName = "\(owner).\(methodName)"
-                selfArgIR = "ptr \(slot.irName)"
-            } else {
-                lookupName = "\(baseName).\(methodName)"
-            }
-        } else {
-            lookupName = nil
-        }
-        guard let key = lookupName, let sig = ir.fnSigs[key] else { return "0" }
+        guard let target = resolveCallTarget(callee: callee, ir: ir),
+            let sig = ir.fnSigs[target.key]
+        else { return "0" }
+        let key = target.key
+        let selfArgIR = target.selfArgIR
         let llvmSym = mangleSymbol(key)
         var argPieces: [String] = []
         var paramOffset = 0
@@ -138,12 +141,13 @@ extension LLVMEmitter {
             argPieces.append(selfArgIR)
             paramOffset = 1
         }
+        let isNative = ir.nativeFns.contains(key)
         for (idx, arg) in args.enumerated() {
             let pIdx = idx + paramOffset
             let pTy = pIdx < sig.params.count ? sig.params[pIdx] : .i64
             if case .span = pTy.unwrappedSecret, case .ident(let sName) = arg.value, let slot = ir.locals[sName] {
                 argPieces.append("ptr \(slot.irName)")
-                argPieces.append("i64 \(slot.lenName ?? "0")")
+                if !isNative { argPieces.append("i64 \(slot.lenName ?? "0")") }
             } else {
                 let rawVal = emitExpr(arg.value, hint: pTy, into: &ir)
                 let val = coerceValue(rawVal, from: inferExprType(arg.value, ir: ir, hint: pTy), to: pTy, into: &ir)

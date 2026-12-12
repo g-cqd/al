@@ -32,6 +32,41 @@ extension Checker {
                 return GenericInstantiator(template: entry.template, specName: specName, args: entry.args).build()
             }
     }
+
+    static func verifyProtocolConformances(
+        typeConformances: [String: [TypeExpr]],
+        protocols: [String: ProtocolDecl],
+        fnSigs: [String: FunctionSignature],
+        into diagnostics: inout [CheckDiagnostic]
+    ) {
+        func allRequirements(of protoName: String, visited: inout Set<String>) -> [(String, FunctionDecl)] {
+            guard visited.insert(protoName).inserted, let proto = protocols[protoName] else { return [] }
+            var out = proto.requirements.map { (protoName, $0) }
+            for parent in proto.inheritedProtocols {
+                if case .named(let parentName, _) = parent {
+                    out.append(contentsOf: allRequirements(of: parentName, visited: &visited))
+                }
+            }
+            return out
+        }
+
+        for (typeName, protos) in typeConformances.sorted(by: { $0.key < $1.key }) {
+            for protoExpr in protos {
+                guard case .named(let protoName, _) = protoExpr else { continue }
+                var visited: Set<String> = []
+                for (sourceProto, req) in allRequirements(of: protoName, visited: &visited)
+                where fnSigs["\(typeName).\(req.name)"] == nil {
+                    diagnostics.append(
+                        CheckDiagnostic(
+                            message:
+                                "type '\(typeName)' does not conform to protocol '\(sourceProto)': missing method '\(req.name)'",
+                            functionName: typeName
+                        )
+                    )
+                }
+            }
+        }
+    }
 }
 
 private struct GenericScanner {

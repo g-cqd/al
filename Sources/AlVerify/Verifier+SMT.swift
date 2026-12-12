@@ -2,6 +2,75 @@ internal import AlCheck
 internal import AlParse
 
 extension Verifier {
+    static func collectProtocolLaws(_ module: ModuleFile) -> [String: [(proto: String, ensures: [Expr])]] {
+        var protocols: [String: ProtocolDecl] = [:]
+        var conformances: [String: [String]] = [:]
+        for decl in module.declarations {
+            switch decl {
+                case .protocolDecl(let p): protocols[p.name] = p
+                case .structDecl(let s):
+                    for c in s.conformances {
+                        if case .named(let pn, _) = c { conformances[s.name, default: []].append(pn) }
+                    }
+                case .actorDecl(let a):
+                    for c in a.conformances {
+                        if case .named(let pn, _) = c { conformances[a.name, default: []].append(pn) }
+                    }
+                case .extendDecl(let ext):
+                    for c in ext.conformances {
+                        if case .named(let pn, _) = c { conformances[ext.targetTypeName, default: []].append(pn) }
+                    }
+                default: break
+            }
+        }
+        var out: [String: [(proto: String, ensures: [Expr])]] = [:]
+        func collectReqs(_ protoName: String, visited: inout Set<String>) -> [(String, FunctionDecl)] {
+            guard visited.insert(protoName).inserted, let proto = protocols[protoName] else { return [] }
+            var reqs = proto.requirements.map { (protoName, $0) }
+            for parent in proto.inheritedProtocols {
+                if case .named(let parentName, _) = parent {
+                    reqs.append(contentsOf: collectReqs(parentName, visited: &visited))
+                }
+            }
+            return reqs
+        }
+        for (typeName, protoNames) in conformances {
+            for protoName in protoNames {
+                var visited: Set<String> = []
+                for (originProto, req) in collectReqs(protoName, visited: &visited) {
+                    guard let ensures = req.spec?.ensures, !ensures.isEmpty else { continue }
+                    out["\(typeName).\(req.name)", default: []].append((originProto, ensures))
+                }
+            }
+        }
+        return out
+    }
+
+    static func gatherObligations(
+        fn: FunctionDecl,
+        protocolLaws: [(proto: String, ensures: [Expr])],
+        env: [String: SMTBinding],
+        ctx: inout SMTContext
+    ) -> [SMTObligation] {
+        var obligations = ctx.safetyObligations
+        if let ensures = fn.spec?.ensures {
+            for (idx, ens) in ensures.enumerated() {
+                obligations.append(SMTObligation(name: "ensures[\(idx)]", formula: lowerExpr(ens, env: env, ctx: &ctx)))
+            }
+        }
+        for law in protocolLaws {
+            for (idx, ens) in law.ensures.enumerated() {
+                obligations.append(
+                    SMTObligation(
+                        name: "protocol(\(law.proto)).ensures[\(idx)]",
+                        formula: lowerExpr(ens, env: env, ctx: &ctx)
+                    )
+                )
+            }
+        }
+        return obligations
+    }
+
     static func smtSort(for type: AlType) -> String {
         if let width = type.portableBitWidth { return "(_ BitVec \(width))" }
         return "Bool"
@@ -63,7 +132,18 @@ extension Verifier {
             case .forCond(let loop):
                 emitLoopTerminationCheck(loop, env: env, ctx: &ctx)
                 return nil
-            case .forRange, .deferStmt, .indexAssign, .memberAssign, .breakStmt, .continueStmt:
+            case .forRange(let loop):
+                emitForRangeBoundsCheck(loop, env: env, ctx: &ctx)
+                return nil
+            case .indexAssign(let target, let idx, let val):
+                let idxSMT = lowerExpr(idx, env: env, ctx: &ctx, hint: .usize)
+                if let lenSym = ctx.spanLengths[target] {
+                    ctx.addSafety(name: "span_index_in_bounds", condition: "(bvult \(idxSMT) \(lenSym))")
+                }
+                let elemTy = ctx.spanElemTypes[target] ?? .u8
+                _ = lowerExpr(val, env: env, ctx: &ctx, hint: elemTy)
+                return nil
+            case .deferStmt, .memberAssign, .breakStmt, .continueStmt:
                 return nil
         }
     }
@@ -83,6 +163,10 @@ extension Verifier {
     private static func inferExprType(_ expr: Expr, env: [String: SMTBinding], hint: AlType) -> AlType {
         switch expr {
             case .ident(let name): return env[name]?.type ?? hint
+            case .member(.ident(let base), "len"): return env[base] != nil ? .usize : hint
+            case .index(.ident(let base), _):
+                if case .span(let elem) = env[base]?.type.unwrappedSecret { return elem }
+                return .u8
             case .boolLit: return .bool
             case .charLit: return .u8
             case .intLit: return hint.isInt ? hint : .i32
@@ -113,6 +197,17 @@ extension Verifier {
             case .boolLit(let b): return b ? "true" : "false"
             case .charLit(let c): return bvConst(Int64(c), width: 8)
             case .ident(let name): return env[name]?.smt ?? name
+            case .member(.ident(let base), "len"):
+                return ctx.spanLengths[base] ?? bvConst(0, width: width)
+            case .index(.ident(let base), let idx):
+                let idxSMT = lowerExpr(idx, env: env, ctx: &ctx, hint: .usize)
+                if let lenSym = ctx.spanLengths[base] {
+                    ctx.addSafety(name: "span_index_in_bounds", condition: "(bvult \(idxSMT) \(lenSym))")
+                }
+                let elemTy = ctx.spanElemTypes[base] ?? hint
+                let sym = ctx.fresh("elem")
+                ctx.decls.append("(declare-const \(sym) \(smtSort(for: elemTy)))")
+                return sym
             case .unary(let op, let inner):
                 let lowered = lowerExpr(inner, env: env, ctx: &ctx, hint: hint)
                 switch op {
@@ -174,6 +269,26 @@ extension Verifier {
             return res
         }
         return bvConst(0, width: hint.portableBitWidth ?? 32)
+    }
+
+    /// Symbolic range-loop verification: assumes `start <= i < end` (or `<=` for inclusive)
+    /// and verifies every `Span<T>` index and arithmetic operation inside the loop body!
+    private static func emitForRangeBoundsCheck(
+        _ loop: ForRangeStmt,
+        env: [String: SMTBinding],
+        ctx: inout SMTContext
+    ) {
+        let startSMT = lowerExpr(loop.start, env: env, ctx: &ctx, hint: .usize)
+        let endSMT = lowerExpr(loop.end, env: env, ctx: &ctx, hint: .usize)
+        let sym = ctx.fresh("idx")
+        ctx.decls.append("(declare-const \(sym) (_ BitVec 32))")
+        var bodyEnv = env
+        bodyEnv[loop.binding] = SMTBinding(smt: sym, type: .usize)
+
+        let upperCmp = loop.inclusive ? "(bvule \(sym) \(endSMT))" : "(bvult \(sym) \(endSMT))"
+        ctx.pathGuard.append("(and (bvuge \(sym) \(startSMT)) \(upperCmp))")
+        _ = lowerBlock(loop.body, env: &bodyEnv, ctx: &ctx, targetType: .void)
+        ctx.pathGuard.removeLast()
     }
 
     /// Inductive loop invariant & strict `limit` termination verification (`I && cond ==> L' < L`).

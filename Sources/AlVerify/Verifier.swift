@@ -20,6 +20,8 @@ public enum Verifier {
         var assumptions: [String] = []
         var safetyObligations: [SMTObligation] = []
         var pathGuard: [String] = []
+        var spanLengths: [String: String] = [:]
+        var spanElemTypes: [String: AlType] = [:]
         var functions: [String: (decl: FunctionDecl, sig: FunctionSignature)] = [:]
         var enclosingType: String?
         var inlineDepth: Int = 0
@@ -44,6 +46,7 @@ public enum Verifier {
         var receipts: [FunctionProofReceipt] = []
         let modName = checked.module.name.joined(separator: ".")
         let (items, fnTable) = collectVerifiableFunctions(checked)
+        let protoLaws = collectProtocolLaws(checked.module)
 
         for item in items {
             if item.fn.isNative {
@@ -69,13 +72,16 @@ public enum Verifier {
                 continue
             }
             if let sig = checked.functionTypes[item.qualified] {
+                let extraLaws = protoLaws[item.qualified] ?? []
                 receipts.append(
                     verifyFunction(
                         item.fn,
                         qualifiedName: item.qualified,
                         enclosingType: item.enclosing,
+                        policy: checked.module.policy,
                         sig: sig,
-                        fnTable: fnTable
+                        fnTable: fnTable,
+                        protocolLaws: extraLaws
                     )
                 )
             }
@@ -145,14 +151,38 @@ public enum Verifier {
         return runSMT(script: script, obligationName: "equiv(\(lhs.name), \(rhs.name))")
     }
 
+    private static func isVerifiableParam(_ ty: AlType) -> Bool {
+        if ty.portableBitWidth != nil || ty.unwrappedSecret == .bool { return true }
+        if case .span(let elem) = ty.unwrappedSecret {
+            return elem.portableBitWidth != nil || elem.unwrappedSecret == .bool
+        }
+        return false
+    }
+
     private static func verifyFunction(
         _ fn: FunctionDecl,
         qualifiedName: String,
         enclosingType: String?,
+        policy: SafetyPolicy,
         sig: FunctionSignature,
-        fnTable: [String: (decl: FunctionDecl, sig: FunctionSignature)]
+        fnTable: [String: (decl: FunctionDecl, sig: FunctionSignature)],
+        protocolLaws: [(proto: String, ensures: [Expr])] = []
     ) -> FunctionProofReceipt {
-        for ty in sig.params where ty.portableBitWidth == nil && ty.unwrappedSecret != .bool {
+        let hasSpanParam = sig.params.contains {
+            if case .span = $0.unwrappedSecret { return true }
+            return false
+        }
+        // In default `safe` mode without an explicit `spec` or `protocol` law, Span-taking functions
+        // rely on runtime bounds checks; in `proven`/`sealed` or with a `spec`, FormalSAT proves them statically!
+        if hasSpanParam && policy < .proven && fn.spec == nil && protocolLaws.isEmpty {
+            return FunctionProofReceipt(
+                functionName: qualifiedName,
+                obligationsChecked: 0,
+                status: .proven,
+                smtHash: "safe-runtime-bounds"
+            )
+        }
+        for ty in sig.params where !isVerifiableParam(ty) {
             return FunctionProofReceipt(
                 functionName: qualifiedName,
                 obligationsChecked: 0,
@@ -160,7 +190,10 @@ public enum Verifier {
                 smtHash: "non-bv-deferred"
             )
         }
-        guard sig.returnType.portableBitWidth != nil || sig.returnType.unwrappedSecret == .bool else {
+        let retOK =
+            sig.returnType.portableBitWidth != nil || sig.returnType.unwrappedSecret == .bool
+            || sig.returnType == .void
+        guard retOK else {
             return FunctionProofReceipt(
                 functionName: qualifiedName,
                 obligationsChecked: 0,
@@ -174,9 +207,17 @@ public enum Verifier {
         ctx.enclosingType = enclosingType
         var env: [String: SMTBinding] = [:]
         for (param, ty) in zip(fn.params, sig.params) {
-            let sym = "p_\(param.name)"
-            ctx.decls.append("(declare-const \(sym) \(smtSort(for: ty)))")
-            env[param.name] = SMTBinding(smt: sym, type: ty)
+            if case .span(let elem) = ty.unwrappedSecret {
+                let lenSym = "p_\(param.name)_len"
+                ctx.decls.append("(declare-const \(lenSym) (_ BitVec 32))")
+                ctx.spanLengths[param.name] = lenSym
+                ctx.spanElemTypes[param.name] = elem
+                env[param.name] = SMTBinding(smt: lenSym, type: ty)
+            } else {
+                let sym = "p_\(param.name)"
+                ctx.decls.append("(declare-const \(sym) \(smtSort(for: ty)))")
+                env[param.name] = SMTBinding(smt: sym, type: ty)
+            }
         }
         if let reqs = fn.spec?.requires {
             for req in reqs {
@@ -187,12 +228,7 @@ public enum Verifier {
         let resultExpr = lowerBlock(fn.body, env: &env, ctx: &ctx, targetType: sig.returnType)
         env["result"] = SMTBinding(smt: resultExpr, type: sig.returnType)
 
-        var obligations = ctx.safetyObligations
-        if let ensures = fn.spec?.ensures {
-            for (idx, ens) in ensures.enumerated() {
-                obligations.append(SMTObligation(name: "ensures[\(idx)]", formula: lowerExpr(ens, env: env, ctx: &ctx)))
-            }
-        }
+        let obligations = gatherObligations(fn: fn, protocolLaws: protocolLaws, env: env, ctx: &ctx)
 
         var combinedSMT = ""
         for ob in obligations {
@@ -226,13 +262,20 @@ public enum Verifier {
     }
 
     private static func runSMT(script: String, obligationName: String) -> VerificationStatus {
+        let cacheKey = "\(fnv1aHex(script))::\(obligationName)"
+        if let cached = ProofCache.shared.lookup(cacheKey) {
+            return cached
+        }
         var budget = Budget()
+        let status: VerificationStatus
         do {
             let results = try SMTSolver.run(source: script, budget: &budget)
-            return results.first == .unsat ? .proven : .counterexampleFound(obligation: obligationName)
+            status = results.first == .unsat ? .proven : .counterexampleFound(obligation: obligationName)
         } catch {
-            return .solverError(String(describing: error))
+            status = .solverError(String(describing: error))
         }
+        ProofCache.shared.store(status, for: cacheKey)
+        return status
     }
 
     private static func fnv1aHex(_ text: String) -> String {

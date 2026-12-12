@@ -145,28 +145,6 @@ public enum Checker {
         }
     }
 
-    private static func verifyProtocolConformances(
-        typeConformances: [String: [TypeExpr]],
-        protocols: [String: ProtocolDecl],
-        fnSigs: [String: FunctionSignature],
-        into diagnostics: inout [CheckDiagnostic]
-    ) {
-        for (typeName, protos) in typeConformances.sorted(by: { $0.key < $1.key }) {
-            for protoExpr in protos {
-                guard case .named(let protoName, _) = protoExpr, let proto = protocols[protoName] else { continue }
-                for req in proto.requirements where fnSigs["\(typeName).\(req.name)"] == nil {
-                    diagnostics.append(
-                        CheckDiagnostic(
-                            message:
-                                "type '\(typeName)' does not conform to protocol '\(protoName)': missing method '\(req.name)'",
-                            functionName: typeName
-                        )
-                    )
-                }
-            }
-        }
-    }
-
     private static func collectCheckableFunctions(
         from declarations: [Decl]
     ) -> [(qualified: String, enclosing: String?, fn: FunctionDecl)] {

@@ -3,6 +3,14 @@ mod al.std.concurrency.sync
 /// Direct POSIX scheduler yield syscall (`libSystem.B.dylib`, zero Swift bridge).
 native fun sched_yield() -> i32
 
+/// Protocol seam for lock-rank deadlock prevention enforced by `FormalSAT` on every lock type.
+pub protocol Lockable {
+    fun can_acquire(held held_rank: u16, next next_rank: u16) -> bool
+    spec {
+        ensures result == (held_rank < next_rank)
+    }
+}
+
 /// Linear exclusive lock handle (`Lock<T>`) returned by `Mutex<T>` (alongside `with_lock`).
 /// Statically guarantees unlock on every exit path and cannot be held across `await`.
 pub linear struct Lock<T> {
@@ -27,9 +35,9 @@ pub linear struct Permit {
     let sem_id: u32
 }
 
-/// Data-owning mutual exclusion lock (`Mutex<T>`) backed directly by Darwin `os_unfair_lock`
+/// Data-owning mutual exclusion lock (`Mutex<T>: Lockable`) backed directly by Darwin `os_unfair_lock`
 /// (`lock_word: u32` is ABI-identical to `os_unfair_lock_s`, zero-initialized = `OS_UNFAIR_LOCK_INIT`).
-pub struct Mutex<T> {
+pub struct Mutex<T>: Lockable {
     var lock_word: u32
     var value: T
 
@@ -45,6 +53,27 @@ pub struct Mutex<T> {
     } {
         held_rank < next_rank
     }
+}
+
+/// Deterministic lock spy implementing `Lockable` to assert balanced lock/unlock counts in tests.
+pub struct LockSpy: Lockable {
+    var acquisitions: u32
+    var releases: u32
+
+    pub fun can_acquire(held held_rank: u16, next next_rank: u16) -> bool
+    spec {
+        ensures result == (held_rank < next_rank)
+    } {
+        held_rank < next_rank
+    }
+
+    pub fun create() -> LockSpy {
+        LockSpy(acquisitions: 0, releases: 0)
+    }
+
+    pub fun lock(mut self) { self.acquisitions += 1 }
+    pub fun unlock(mut self) { self.releases += 1 }
+    pub fun is_balanced(self) -> bool { self.acquisitions == self.releases }
 }
 
 /// Bounded counting semaphore (`Semaphore`) with FormalSAT-proven permit invariants.
@@ -95,9 +124,17 @@ pub struct Barrier {
     }
 }
 
-suite "Mutex, Semaphore & Barrier" {
-    test "Mutex lock-rank ordering prevents acquisition cycles" {
-        Mutex<u32>.can_acquire(held: 1, next: 2) && !Mutex<u32>.can_acquire(held: 2, next: 1)
+suite "Lockable, Mutex, LockSpy, Semaphore & Barrier" {
+    test "Mutex and LockSpy satisfy Lockable protocol and balanced acquisition tracking" {
+        var spy: LockSpy = LockSpy.create()
+        spy.lock()
+        let held_unbalanced: bool = !spy.is_balanced()
+        spy.unlock()
+        Mutex<u32>.can_acquire(held: 1, next: 2)
+            && !LockSpy.can_acquire(held: 2, next: 1)
+            && held_unbalanced
+            && spy.is_balanced()
+            && spy.acquisitions == 1
     }
 
     test "Hardware Mutex<u64> acquires Darwin os_unfair_lock and runs inline with_lock closure" {

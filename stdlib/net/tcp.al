@@ -6,6 +6,17 @@ native fun kqueue() -> i32
 native fun close(_ fd: i32) -> i32
 native fun getpid() -> i32
 
+/// Protocol seam separating real OS sockets (`Tcp`) from deterministic in-memory
+/// fault-injectable network test doubles (`FakeTransport`).
+/// `FormalSAT` enforces the backlog safety law (`1 <= result <= 4096`) on every conforming transport!
+pub protocol SocketTransport {
+    fun is_fake() -> bool
+    fun clamp_backlog(_ requested: i32) -> i32
+    spec {
+        ensures result >= 1 && result <= 4096
+    }
+}
+
 /// Linear POSIX TCP connection handle — must be explicitly closed or moved.
 pub linear struct TcpSocket {
     let fd: i32
@@ -24,8 +35,9 @@ pub linear struct TcpListener {
     pub fun port(self) -> u16   { self.local_port }
 }
 
-/// POSIX BSD TCP & Darwin `kqueue(2)` networking operations written directly in `al`.
-pub struct Tcp {
+/// Live POSIX BSD TCP & Darwin `kqueue(2)` transport written directly in `al`.
+pub struct Tcp: SocketTransport {
+    pub fun is_fake() -> bool     { false }
     pub fun af_inet() -> i32      { 2 }
     pub fun af_inet6() -> i32     { 30 }
     pub fun sock_stream() -> i32  { 1 }
@@ -65,10 +77,60 @@ pub struct Tcp {
     }
 }
 
-suite "Tcp & Darwin kqueue" {
+/// Deterministic zero-port `SocketTransport` fake with connection tracking and fault injection.
+pub struct FakeTransport: SocketTransport {
+    var connects: u32
+    var bytes_sent: usize
+    var fail_next_send: bool
+
+    pub fun is_fake() -> bool { true }
+
+    pub fun clamp_backlog(_ requested: i32) -> i32
+    spec {
+        ensures result >= 1 && result <= 4096
+    } {
+        Tcp.clamp_backlog(requested)
+    }
+
+    pub fun create() -> FakeTransport {
+        FakeTransport(connects: 0, bytes_sent: 0, fail_next_send: false)
+    }
+
+    pub fun record_connect(mut self) -> u32 {
+        self.connects += 1
+        self.connects
+    }
+
+    pub fun record_send(mut self, byte_len: usize) -> bool {
+        if self.fail_next_send {
+            self.fail_next_send = false
+            return false
+        }
+        self.bytes_sent += byte_len
+        true
+    }
+}
+
+suite "SocketTransport Protocol (Tcp & FakeTransport)" {
     test "Tcp.clamp_backlog enforces valid POSIX bounds" for req in [0, 1, 128, 4096, 99999] {
         let clamped: i32 = Tcp.clamp_backlog(req)
         clamped >= 1 && clamped <= 4096
+    }
+
+    test "FakeTransport tracks connections, bytes sent, and deterministic fault injection" {
+        var tr: FakeTransport = FakeTransport.create()
+        let c1: u32 = tr.record_connect()
+        let s1: bool = tr.record_send(128)
+        tr.fail_next_send = true
+        let s_fail: bool = tr.record_send(64)
+        let s2: bool = tr.record_send(64)
+        FakeTransport.is_fake()
+            && !Tcp.is_fake()
+            && c1 == 1
+            && s1
+            && !s_fail
+            && s2
+            && tr.bytes_sent == 192
     }
 
     serialized test "pure al opens real POSIX TCP socket and Darwin kqueue fd via native syscalls" {

@@ -433,6 +433,68 @@ struct StdlibTests {
         #expect(out == "400000 400000")
     }
 
+    @Test("FormalSAT proves Span<T> bounds, catches out-of-bounds bugs, enforces protocol laws & hits ProofCache")
+    func spanBoundsProtocolLawsAndProofCache() throws {
+        // 1. Safe Span loop (`0..a.len` with `a.len == b.len`) -> FormalSAT proves `span_index_in_bounds`!
+        let safeSpan = """
+            proven mod test.spanok
+            pub fun sum_xor(_ a: Span<u8>, _ b: Span<u8>) -> u8
+            spec {
+                requires a.len == b.len
+                ensures  true
+            } {
+                var acc: u8 = 0
+                for i in 0..a.len {
+                    acc |= a[i] ^ b[i]
+                }
+                acc
+            }
+            """
+        let safeChecked = Checker.check(try Parser.parse(safeSpan))
+        let safeReport = Verifier.verify(safeChecked)
+        #expect(safeReport.allProven, "expected safe Span loop to prove: \(safeReport.receipts)")
+        #expect(safeReport.totalObligations >= 2)
+
+        // Running Verifier a second time hits ProofCache!
+        let beforeHits = ProofCache.shared.stats.hits
+        _ = Verifier.verify(safeChecked)
+        #expect(ProofCache.shared.stats.hits > beforeHits)
+
+        // 2. Buggy Span indexing (`a[i + 1]` inside `0..a.len`) -> FormalSAT catches `span_index_in_bounds`!
+        let badSpan = """
+            proven mod test.spanbad
+            pub fun oob_read(_ a: Span<u8>) -> u8
+            spec {
+                requires a.len > 0 && a.len < 100
+                ensures  true
+            } {
+                var acc: u8 = 0
+                for i in 0..a.len {
+                    acc |= a[i + 1]
+                }
+                acc
+            }
+            """
+        let badSpanReport = Verifier.verify(Checker.check(try Parser.parse(badSpan)))
+        #expect(!badSpanReport.allProven)
+
+        // 3. Protocol behavioral law (`ensures result == 0` on `protocol Zeroable`) enforced on conforming struct!
+        let badProtoLaw = """
+            proven mod test.protolaw
+            pub protocol Zeroable {
+                fun zero() -> u64
+                spec { ensures result == 0 }
+            }
+            pub struct BrokenZero: Zeroable {
+                let raw: u64
+                pub fun zero() -> u64
+                spec { ensures true } { 1 }
+            }
+            """
+        let lawReport = Verifier.verify(Checker.check(try Parser.parse(badProtoLaw)))
+        #expect(!lawReport.allProven)
+    }
+
     @Test("POSIX file I/O and POSIX loopback TCP + Darwin kqueue execute live")
     func posixIOAndLoopbackTCP() throws {
         // 1. POSIX file write + read round-trip
