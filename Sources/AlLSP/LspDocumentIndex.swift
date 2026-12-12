@@ -83,7 +83,18 @@ public enum AlDocumentIndex {
             }
 
             let filePath = document.uri.filePath
-            let module = ModuleLoader.resolve(parsed, filePath: filePath)
+            let (module, importDiags) = ModuleLoader.resolveWithDiagnostics(parsed, filePath: filePath)
+            for importDiag in importDiags {
+                diagnostics.append(
+                    Diagnostic(
+                        range: findRange(matching: "use ", in: lines),
+                        severity: .error,
+                        code: "al-import",
+                        source: "al-loader",
+                        message: importDiag.message
+                    )
+                )
+            }
             let checked = Checker.check(module)
             for diag in checked.diagnostics {
                 let range = findRange(matching: diag.functionName ?? "", in: lines)

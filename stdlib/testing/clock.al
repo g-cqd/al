@@ -1,5 +1,8 @@
 mod al.std.testing.clock
 
+use al.std.concurrency.atomic
+use al.std.concurrency.sync
+
 /// Protocol describing a monotonic instant unit for `Clock<T: Instant>`.
 /// Its `spec` behavioral law (`ensures result == 0`) is enforced by `FormalSAT` on every conforming type!
 pub protocol Instant {
@@ -188,5 +191,23 @@ suite "ClockSource, ControllableClock & TestClock" {
             && r2 == 1
             && clk.active_sleepers() == 1
             && TestClock.run_to_last_sleeper(clk.now(), furthest_deadline_ns: two_ms) == two_ms
+    }
+
+    async test "Live virtual TestClock sleeper rendezvous across concurrent async let pthread (zero wall sleep)" {
+        var virtual_now: Atomic<u64> = Atomic<u64>.create(1_000_000)
+        var parked_sem: Semaphore = Semaphore.create(0)
+        var wake_sem: Semaphore = Semaphore.create(0)
+        async let woke_at: u64 = {
+            parked_sem.signal()
+            wake_sem.wait()
+            virtual_now.load()
+        }
+        parked_sem.wait()
+        let prev: u64 = virtual_now.fetch_add(Nanoseconds.from_ms(5))
+        wake_sem.signal()
+        let observed_ns: u64 = await woke_at
+        parked_sem.destroy()
+        wake_sem.destroy()
+        prev == 1_000_000 && observed_ns == 6_000_000
     }
 }

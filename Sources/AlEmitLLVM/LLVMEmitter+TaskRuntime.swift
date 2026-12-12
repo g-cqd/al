@@ -419,7 +419,7 @@ extension LLVMEmitter {
         ir.label(jnDone)
     }
 
-    private static func collectCaptures(
+    static func collectCaptures(
         in block: BlockExpr,
         excluding: Set<String>,
         locals: [String: LocalSlot]

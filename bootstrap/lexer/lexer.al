@@ -111,6 +111,13 @@ pub fun skip_trivia(_ src: Span<u8>, from start: usize, mut nl: Span<u8>) -> usi
     i
 }
 
+/// Scoped self-hosted lexer facade (`AlLexer.tokenize`).
+pub struct AlLexer {
+    pub fun tokenize(_ src: Span<u8>, mut out: Span<u64>, mut scratch: Span<u8>) -> usize {
+        al_lex_tokenize(src, mut out, mut scratch)
+    }
+}
+
 /// Entry point: tokenizes UTF-8 `src` into packed 64-bit tokens in `out`, returning count (with EOF).
 pub fun al_lex_tokenize(_ src: Span<u8>, mut out: Span<u64>, mut scratch: Span<u8>) -> usize {
     let n: usize = src.len

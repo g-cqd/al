@@ -230,4 +230,100 @@ struct BackendsAndPackageTests {
             #expect(error.message.contains("unauthorized effect 'io<NetCap>'"))
         }
     }
+
+    @Test(
+        "Built-in DependencyGraph detects package & module cycles, audits transitive deps, verifies lockfile & renders tree"
+    )
+    func dependencyCheckerCycleDetectionAndTree() throws {
+        let tmpRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("al-depgraph-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tmpRoot) }
+
+        // 1. Scaffold & check a fresh package via initPackage
+        let freshDir = tmpRoot.appendingPathComponent("fresh")
+        try DependencyGraph.initPackage(at: freshDir.path, name: "fresh", policy: .proven)
+        let freshCheck = try DependencyGraph.check(packageDir: freshDir.path)
+        #expect(freshCheck.isClean, "unexpected violations: \(freshCheck.violations)")
+        let treeText = try DependencyGraph.renderTree(packageDir: freshDir.path)
+        #expect(treeText.contains("fresh [proven]"))
+
+        // 2. Package cycle detection: alpha -> beta -> alpha
+        let alphaDir = tmpRoot.appendingPathComponent("alpha")
+        let betaDir = tmpRoot.appendingPathComponent("beta")
+        try FileManager.default.createDirectory(
+            at: alphaDir.appendingPathComponent("src"),
+            withIntermediateDirectories: true
+        )
+        try FileManager.default.createDirectory(
+            at: betaDir.appendingPathComponent("src"),
+            withIntermediateDirectories: true
+        )
+        try """
+        [package]
+        name = "alpha"
+        policy = "proven"
+
+        [dependencies]
+        beta = { path = "../beta", min_policy = "proven", allow_effects = ["total"] }
+        """
+        .write(to: alphaDir.appendingPathComponent("al.toml"), atomically: true, encoding: .utf8)
+        try """
+        [package]
+        name = "beta"
+        policy = "proven"
+
+        [dependencies]
+        alpha = { path = "../alpha", min_policy = "proven", allow_effects = ["total"] }
+        """
+        .write(to: betaDir.appendingPathComponent("al.toml"), atomically: true, encoding: .utf8)
+        try "proven mod alpha\npub fun a() -> u32 { 1 }\n"
+            .write(
+                to: alphaDir.appendingPathComponent("src/lib.al"),
+                atomically: true,
+                encoding: .utf8
+            )
+        try "proven mod beta\npub fun b() -> u32 { 2 }\n"
+            .write(
+                to: betaDir.appendingPathComponent("src/lib.al"),
+                atomically: true,
+                encoding: .utf8
+            )
+        do {
+            _ = try DependencyGraph.resolve(packageDir: alphaDir.path)
+            Issue.record("expected package dependency cycle to be rejected")
+        } catch {
+            #expect(error.message.contains("cycle detected: alpha -> beta -> alpha"))
+        }
+
+        // 3. Module-level `use` import cycle detection: mod_a -> mod_b -> mod_a
+        let modDir = tmpRoot.appendingPathComponent("mods")
+        try FileManager.default.createDirectory(at: modDir, withIntermediateDirectories: true)
+        let modAPath = modDir.appendingPathComponent("mod_a.al").path
+        let modBPath = modDir.appendingPathComponent("mod_b.al").path
+        let modASrc = "mod mod_a\nuse mod_b\npub fun f() -> u32 { 1 }\n"
+        let modBSrc = "mod mod_b\nuse mod_a\npub fun g() -> u32 { 2 }\n"
+        try modASrc.write(toFile: modAPath, atomically: true, encoding: .utf8)
+        try modBSrc.write(toFile: modBPath, atomically: true, encoding: .utf8)
+        let parsedA = try Parser.parse(modASrc)
+        let (_, importDiags) = ModuleLoader.resolveWithDiagnostics(
+            parsedA,
+            filePath: modAPath,
+            searchRoots: [modDir.path]
+        )
+        #expect(importDiags.contains { $0.message.contains("module import cycle detected: mod_a -> mod_b -> mod_a") })
+
+        // 4. Lockfile drift detection: build -> modify src/lib.al -> check detects drift!
+        _ = try PackageBuilder.build(packageDir: freshDir.path, target: "llvm")
+        let cleanAfterBuild = try DependencyGraph.check(packageDir: freshDir.path)
+        #expect(cleanAfterBuild.isClean)
+        try "proven mod fresh\npub fun changed() -> u32 { 99 }\n"
+            .write(
+                to: freshDir.appendingPathComponent("src/lib.al"),
+                atomically: true,
+                encoding: .utf8
+            )
+        let drifted = try DependencyGraph.check(packageDir: freshDir.path)
+        #expect(!drifted.isClean)
+        #expect(drifted.violations.contains { $0.contains("lockfile drift for 'fresh'") })
+    }
 }

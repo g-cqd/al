@@ -239,6 +239,26 @@ pub fun parse_top_decl(_ src: Span<u8>, _ tokens: Span<u64>, mut nodes: Span<u64
     }
 }
 
+/// Parses zero or more `use a.b.c` import declarations following `mod`.
+pub fun parse_use_decls(_ tokens: Span<u64>, mut meta: Span<u64>) {
+    for tok_kind(cur_tok(tokens, meta)) == 2 && meta[3] == 0 limit tokens.len {
+        let _u: u64 = advance_tok(tokens, mut meta)
+        let _u1: bool = expect_kind(tokens, mut meta, expected: 25)
+        for tok_kind(cur_tok(tokens, meta)) == 42 && meta[3] == 0 limit tokens.len {
+            let _dt: u64 = advance_tok(tokens, mut meta)
+            let _us: bool = expect_kind(tokens, mut meta, expected: 25)
+        }
+        skip_semis(tokens, mut meta)
+    }
+}
+
+/// Scoped self-hosted parser facade (`AlParser.parse_file`).
+pub struct AlParser {
+    pub fun parse_file(_ src: Span<u8>, _ tokens: Span<u64>, mut nodes: Span<u64>, mut meta: Span<u64>) -> u64 {
+        al_parse_file(src, tokens, mut nodes, mut meta)
+    }
+}
+
 /// Entry point: parses a tokenized `al` file into flat SoA `nodes` & `meta` (returns `0` on success).
 pub fun al_parse_file(_ src: Span<u8>, _ tokens: Span<u64>, mut nodes: Span<u64>, mut meta: Span<u64>) -> u64 {
     meta[0] = 1; meta[1] = 0; meta[2] = 0; meta[3] = 0
@@ -262,6 +282,7 @@ pub fun al_parse_file(_ src: Span<u8>, _ tokens: Span<u64>, mut nodes: Span<u64>
         let _ms: bool = expect_kind(tokens, mut meta, expected: 25)
     }
     skip_semis(tokens, mut meta)
+    parse_use_decls(tokens, mut meta)
 
     var decls: u64 = 0
     for tok_kind(cur_tok(tokens, meta)) != 0 && meta[3] == 0 limit tokens.len {

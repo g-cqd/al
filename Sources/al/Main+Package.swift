@@ -1,0 +1,52 @@
+internal import AlPackage
+internal import Foundation
+
+extension AlCLI {
+    static func runPackageCommand(_ args: [String]) {
+        guard args.count >= 2 else {
+            fputs(
+                "usage: al pkg <build|check|tree|init> <dir> [--target macho|elf|llvm|wasm|arm64|x86_64]\n",
+                stderr
+            )
+            exit(1)
+        }
+        let sub = args[0]
+        let dir = args[1]
+        do {
+            switch sub {
+                case "build":
+                    let target = optionValue(args, flag: "--target") ?? "macho"
+                    let res = try PackageBuilder.build(packageDir: dir, target: target)
+                    for entry in res.entries {
+                        let state = entry.cacheHit ? "cached" : "built"
+                        print(
+                            "[\(state)] \(entry.name) (\(entry.artifactBytes)B, hash: \(entry.contentHash.prefix(12)))"
+                        )
+                    }
+                    print("lockfile: \(res.lockfilePath)")
+                case "check":
+                    let report = try DependencyGraph.check(packageDir: dir)
+                    if report.isClean {
+                        print(
+                            "pkg check ok: \(report.rootPackage) (\(report.topologicalOrder.count) package(s), 0 cycles, 0 violations)"
+                        )
+                    } else {
+                        for v in report.violations { fputs("pkg check error: \(v)\n", stderr) }
+                        exit(1)
+                    }
+                case "tree":
+                    print(try DependencyGraph.renderTree(packageDir: dir))
+                case "init":
+                    let name = args.count >= 3 ? args[2] : nil
+                    try DependencyGraph.initPackage(at: dir, name: name)
+                    print("initialized al package at \(dir)")
+                default:
+                    fputs("unknown al pkg subcommand '\(sub)'\n", stderr)
+                    exit(1)
+            }
+        } catch {
+            fputs("al pkg error: \(error.message)\n", stderr)
+            exit(1)
+        }
+    }
+}

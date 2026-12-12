@@ -20,18 +20,26 @@ public struct DependencySpec: Sendable, Equatable {
     }
 }
 
-/// Parsed `al.toml` package manifest with capability-sandboxed dependency rules.
+/// Parsed `al.toml` package manifest with workspace members & capability-sandboxed dependency rules.
 public struct PackageManifest: Sendable, Equatable {
     public let name: String
     public let version: String
     public let policy: SafetyPolicy
     public let dependencies: [DependencySpec]
+    public let workspaceMembers: [String]
 
-    public init(name: String, version: String, policy: SafetyPolicy, dependencies: [DependencySpec]) {
+    public init(
+        name: String,
+        version: String,
+        policy: SafetyPolicy,
+        dependencies: [DependencySpec],
+        workspaceMembers: [String] = []
+    ) {
         self.name = name
         self.version = version
         self.policy = policy
         self.dependencies = dependencies
+        self.workspaceMembers = workspaceMembers
     }
 
     public static func parse(_ toml: String) throws(PackageError) -> PackageManifest {
@@ -39,6 +47,7 @@ public struct PackageManifest: Sendable, Equatable {
         var version = "0.1.0"
         var policy: SafetyPolicy = .safe
         var deps: [DependencySpec] = []
+        var workspaceMembers: [String] = []
         var section = ""
 
         for rawLine in toml.split(separator: "\n", omittingEmptySubsequences: false) {
@@ -63,11 +72,19 @@ public struct PackageManifest: Sendable, Equatable {
                 }
             } else if section == "dependencies" {
                 deps.append(try parseDependency(name: key, inlineTable: val))
+            } else if section == "workspace", key == "members" {
+                workspaceMembers = parseOrderedStringArray(val)
             }
         }
 
         guard !name.isEmpty else { throw PackageError("al.toml missing [package] name") }
-        return PackageManifest(name: name, version: version, policy: policy, dependencies: deps)
+        return PackageManifest(
+            name: name,
+            version: version,
+            policy: policy,
+            dependencies: deps,
+            workspaceMembers: workspaceMembers
+        )
     }
 
     private static func parseDependency(name: String, inlineTable: String) throws(PackageError) -> DependencySpec {
@@ -105,9 +122,13 @@ public struct PackageManifest: Sendable, Equatable {
     }
 
     private static func parseStringArray(_ raw: String) -> Set<String> {
+        Set(parseOrderedStringArray(raw))
+    }
+
+    private static func parseOrderedStringArray(_ raw: String) -> [String] {
         guard raw.hasPrefix("[") && raw.hasSuffix("]") else { return [] }
         let inner = String(raw.dropFirst().dropLast())
-        return Set(splitTopLevel(inner, by: ",").map { unquote($0) }.filter { !$0.isEmpty })
+        return splitTopLevel(inner, by: ",").map { unquote($0) }.filter { !$0.isEmpty }
     }
 
     private static func splitTopLevel(_ text: String, by sep: Character) -> [String] {

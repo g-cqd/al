@@ -79,7 +79,12 @@ struct AlCLI {
                     }
                     continue
                 }
-                let mod = ModuleLoader.resolve(parsed, filePath: file)
+                let (mod, importDiags) = ModuleLoader.resolveWithDiagnostics(parsed, filePath: file)
+                guard importDiags.isEmpty else {
+                    anyFailure = true
+                    for d in importDiags { fputs("import error (\(file)): \(d.message)\n", stderr) }
+                    continue
+                }
                 let checked = Checker.check(mod)
                 guard checked.isValid else {
                     anyFailure = true
@@ -148,34 +153,17 @@ struct AlCLI {
         }
     }
 
-    private static func runPackageCommand(_ args: [String]) {
-        guard args.count >= 2, args[0] == "build" else {
-            fputs("usage: al pkg build <dir> [--target macho|elf|llvm|wasm|arm64|x86_64]\n", stderr)
-            exit(1)
-        }
-        let target = optionValue(args, flag: "--target") ?? "macho"
-        do {
-            let res = try PackageBuilder.build(packageDir: args[1], target: target)
-            for entry in res.entries {
-                let state = entry.cacheHit ? "cached" : "built"
-                print(
-                    "[\(state)] \(entry.name)@\(entry.version) (\(entry.artifactBytes)B, hash: \(entry.contentHash.prefix(12)))"
-                )
-            }
-            print("lockfile: \(res.lockfilePath)")
-        } catch {
-            fputs("al pkg error: \(error.message)\n", stderr)
-            exit(1)
-        }
-    }
-
     private static func runPipeline(cmd: String, filePath: String, source: String, args: [String]) throws {
         let parsed = try Parser.parse(source)
         if cmd == "lint" {
             runLintCommand(source: source, mod: parsed)
             return
         }
-        let mod = ModuleLoader.resolve(parsed, filePath: filePath)
+        let (mod, importDiags) = ModuleLoader.resolveWithDiagnostics(parsed, filePath: filePath)
+        if !importDiags.isEmpty {
+            for d in importDiags { fputs("import error: \(d.message)\n", stderr) }
+            exit(1)
+        }
         let checked = Checker.check(mod)
         if !checked.isValid {
             for diag in checked.diagnostics {
@@ -320,7 +308,7 @@ struct AlCLI {
         print("emitted \(label) -> \(dest) (\(bytes.count) bytes)")
     }
 
-    private static func optionValue(_ args: [String], flag: String) -> String? {
+    static func optionValue(_ args: [String], flag: String) -> String? {
         guard let idx = args.firstIndex(of: flag), idx + 1 < args.count else { return nil }
         return args[idx + 1]
     }
@@ -330,7 +318,7 @@ struct AlCLI {
             """
             usage:
               al <lex|check|lint|verify|test|run|build> <file.al> [--target arm64|x86_64|llvm|macho|elf|wasm|c] [-o <output>]
-              al pkg build <dir> [--target macho|elf|llvm|wasm|arm64|x86_64]
+              al pkg <build|check|tree|init> <dir> [--target macho|elf|llvm|wasm|arm64|x86_64]
             """,
             stderr
         )

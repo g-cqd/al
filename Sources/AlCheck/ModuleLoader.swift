@@ -1,27 +1,70 @@
 public import AlParse
 internal import Foundation
 
+/// Diagnostic produced while resolving `use` module dependencies.
+public struct ModuleLoadDiagnostic: Sendable, Equatable {
+    public enum Kind: Sendable, Equatable {
+        case cycle([String])
+        case unresolvedImport(module: String, importPath: String)
+    }
+
+    public let kind: Kind
+    public let message: String
+
+    public init(kind: Kind, message: String) {
+        self.kind = kind
+        self.message = message
+    }
+}
+
 /// Resolves cross-file `use a.b.c` module imports (including `al.std.*` stdlib modules)
-/// and merges exported declarations while enforcing Swift-style visibility (`private` stays file-private).
+/// with explicit 3-color DFS cycle detection and Swift-style `private` visibility isolation.
 public enum ModuleLoader {
-    /// Resolves all transitive `use` imports of `module`, returning a single merged `ModuleFile`
-    /// containing imported non-test declarations followed by `module`'s own declarations & tests.
-    public static func resolve(_ module: ModuleFile, filePath: String? = nil, searchRoots: [String] = []) -> ModuleFile
-    {
-        guard !module.imports.isEmpty else { return module }
+    /// Resolves all transitive `use` imports and reports cycle / unresolved import diagnostics.
+    public static func resolveWithDiagnostics(
+        _ module: ModuleFile,
+        filePath: String? = nil,
+        searchRoots: [String] = []
+    ) -> (module: ModuleFile, diagnostics: [ModuleLoadDiagnostic]) {
+        guard !module.imports.isEmpty else { return (module, []) }
         let roots = discoverSearchRoots(filePath: filePath, extra: searchRoots)
-        var visited: Set<String> = [module.name.joined(separator: ".")]
+        let rootName = module.name.joined(separator: ".")
+        var stack: [String] = [rootName]
+        var completed: Set<String> = []
         var importedDecls: [Decl] = []
+        var diagnostics: [ModuleLoadDiagnostic] = []
 
         func loadImports(of mod: ModuleFile) {
+            let modName = mod.name.joined(separator: ".")
             for imp in mod.imports {
                 let key = imp.qualifiedName
-                guard visited.insert(key).inserted else { continue }
+                if let cycleStart = stack.firstIndex(of: key) {
+                    let cyclePath = Array(stack[cycleStart...]) + [key]
+                    diagnostics.append(
+                        ModuleLoadDiagnostic(
+                            kind: .cycle(cyclePath),
+                            message: "module import cycle detected: \(cyclePath.joined(separator: " -> "))"
+                        )
+                    )
+                    continue
+                }
+                if completed.contains(key) { continue }
                 guard let path = locateModuleFile(pathSegments: imp.path, roots: roots),
                     let src = try? String(contentsOfFile: path, encoding: .utf8),
                     let parsed = try? Parser.parse(src)
-                else { continue }
+                else {
+                    diagnostics.append(
+                        ModuleLoadDiagnostic(
+                            kind: .unresolvedImport(module: modName, importPath: key),
+                            message: "unresolved module import '\(key)' in '\(modName)'"
+                        )
+                    )
+                    continue
+                }
+                stack.append(key)
                 loadImports(of: parsed)
+                stack.removeLast()
+                completed.insert(key)
                 for decl in parsed.declarations {
                     switch decl {
                         case .testDecl, .suiteDecl:
@@ -36,14 +79,23 @@ public enum ModuleLoader {
         }
 
         loadImports(of: module)
-        guard !importedDecls.isEmpty else { return module }
-        return ModuleFile(
-            policy: module.policy,
-            isSeam: module.isSeam,
-            name: module.name,
-            imports: module.imports,
-            declarations: importedDecls + module.declarations
-        )
+        let merged =
+            importedDecls.isEmpty
+            ? module
+            : ModuleFile(
+                policy: module.policy,
+                isSeam: module.isSeam,
+                name: module.name,
+                imports: module.imports,
+                declarations: importedDecls + module.declarations
+            )
+        return (merged, diagnostics)
+    }
+
+    /// Convenience wrapper returning the merged `ModuleFile` when diagnostics are checked separately.
+    public static func resolve(_ module: ModuleFile, filePath: String? = nil, searchRoots: [String] = []) -> ModuleFile
+    {
+        resolveWithDiagnostics(module, filePath: filePath, searchRoots: searchRoots).module
     }
 
     private static func discoverSearchRoots(filePath: String?, extra: [String]) -> [String] {
@@ -69,7 +121,6 @@ public enum ModuleLoader {
         if fm.fileExists(atPath: cwdStd) { roots.append(cwdStd) }
         roots.append(cwd)
 
-        // Fallback to standard `~/Developer/al/stdlib` when invoking `~/.local/bin/al` from another directory.
         let homeStd = (NSHomeDirectory() as NSString).appendingPathComponent("Developer/al/stdlib")
         if fm.fileExists(atPath: homeStd) { roots.append(homeStd) }
         return roots

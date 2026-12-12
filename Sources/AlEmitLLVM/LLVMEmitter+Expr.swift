@@ -48,7 +48,14 @@ extension LLVMEmitter {
                 return sel
             case .switchExpr(let subject, let arms):
                 return emitSwitch(subject: subject, arms: arms, hint: hint, into: &ir)
-            case .moveExpr(let i), .mutExpr(let i), .awaitExpr(let i), .tryPropagate(let i):
+            case .block(let b):
+                return emitBlock(b, targetType: hint, into: &ir)
+            case .awaitExpr(let i):
+                if case .ident(let name) = i, let handle = ir.asyncLetHandles[name] {
+                    return emitAsyncLetJoin(handle: handle, into: &ir)
+                }
+                return emitExpr(i, hint: hint, into: &ir)
+            case .moveExpr(let i), .mutExpr(let i), .tryPropagate(let i):
                 return emitExpr(i, hint: hint, into: &ir)
             default:
                 return "0"
@@ -56,6 +63,9 @@ extension LLVMEmitter {
     }
 
     private static func emitIdent(_ name: String, into ir: inout IRBuilder) -> String {
+        if let handle = ir.asyncLetHandles[name] {
+            return emitAsyncLetJoin(handle: handle, into: &ir)
+        }
         guard let slot = ir.locals[name] else { return "%\(name)" }
         if !slot.isPointer { return slot.irName }
         let loaded = ir.fresh(name)

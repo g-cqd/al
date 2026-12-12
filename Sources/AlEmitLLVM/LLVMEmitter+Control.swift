@@ -35,7 +35,7 @@ extension LLVMEmitter {
 
     private static func emitStmt(_ stmt: Stmt, retType: AlType, into ir: inout IRBuilder) {
         switch stmt {
-            case .letBind(let name, let tyExpr, let val), .asyncLetBind(let name, let tyExpr, let val):
+            case .letBind(let name, let tyExpr, let val):
                 let ty = tyExpr.map(resolveTypeExpr) ?? inferExprType(val, ir: ir, hint: retType)
                 let rhs = emitExpr(val, hint: ty, into: &ir)
                 let coerced = coerceValue(rhs, from: inferExprType(val, ir: ir, hint: ty), to: ty, into: &ir)
@@ -48,6 +48,10 @@ extension LLVMEmitter {
                 } else {
                     ir.locals[name] = LocalSlot(irName: coerced, type: ty, isPointer: false, lenName: nil)
                 }
+
+            case .asyncLetBind(let name, let tyExpr, let val):
+                let ty = tyExpr.map(resolveTypeExpr) ?? inferExprType(val, ir: ir, hint: retType)
+                emitAsyncLetSpawn(name: name, type: ty, value: val, into: &ir)
 
             case .varBind(let name, let tyExpr, let val):
                 if emitBufferBindingIfNeeded(name: name, val: val, into: &ir) {

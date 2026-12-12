@@ -1,5 +1,8 @@
 mod al.std.testing.probe
 
+use al.std.concurrency.atomic
+use al.std.concurrency.sync
+
 /// Suspend-until-count / suspend-until-predicate event probe (`EventProbe<Event>`).
 ///
 /// Supports arbitrary payload events (`EventProbe<MyEvent>`) and count-only probes (`EventProbe<Never>`),
@@ -121,5 +124,26 @@ suite "EventProbe<Event>, AsyncGate & AsyncLatch" {
             && r2 == 0
             && latch.done()
             && latch.arrive() == 0
+    }
+
+    async test "Live EventProbe rendezvous across real concurrent async let worker returning typed u64" {
+        var count: Atomic<u64> = Atomic<u64>.create(0)
+        var wake: Semaphore = Semaphore.create(0)
+        async let producer_sum: u64 = {
+            var sum: u64 = 0
+            for i in 1..6 {
+                sum += i as u64
+                let prev: u64 = count.fetch_add(1)
+                if prev + 1 == 5 {
+                    wake.signal()
+                }
+            }
+            sum
+        }
+        wake.wait()
+        let observed: u64 = count.load()
+        let total: u64 = await producer_sum
+        wake.destroy()
+        observed == 5 && total == 15
     }
 }

@@ -47,6 +47,10 @@ struct LspTests {
             spec { ensures true } {
                 x * x
             }
+            pub fun redundant(_ x: u32) -> u32
+            spec { effects total } {
+                x
+            }
             """
 
         let messages: [[UInt8]] = try [
@@ -69,10 +73,21 @@ struct LspTests {
                 "params": ["textDocument": ["uri": uri]]
             ]),
             frame([
+                "jsonrpc": "2.0", "id": 5, "method": "textDocument/codeLens",
+                "params": ["textDocument": ["uri": uri]]
+            ]),
+            frame([
                 "jsonrpc": "2.0", "method": "textDocument/didChange",
                 "params": ["textDocument": ["uri": uri, "version": 2], "contentChanges": [["text": buggySource]]]
             ]),
-            frame(["jsonrpc": "2.0", "id": 5, "method": "shutdown"]),
+            frame([
+                "jsonrpc": "2.0", "id": 6, "method": "textDocument/codeAction",
+                "params": [
+                    "textDocument": ["uri": uri],
+                    "range": ["start": ["line": 0, "character": 0], "end": ["line": 8, "character": 0]]
+                ]
+            ]),
+            frame(["jsonrpc": "2.0", "id": 7, "method": "shutdown"]),
             frame(["jsonrpc": "2.0", "method": "exit"])
         ]
 
@@ -91,10 +106,13 @@ struct LspTests {
 
         let out = sink.outputText
         #expect(out.contains("\"hoverProvider\":true"))
+        #expect(out.contains("\"codeLensProvider\""))
+        #expect(out.contains("\"codeActionProvider\":true"))
         #expect(out.contains("Math.clamp"))
         #expect(out.contains("FormalSAT PROVEN"))
         #expect(out.contains("\"line\":3"))
         #expect(out.contains("unsigned_mul_no_overflow"))
+        #expect(out.contains("Remove redundant 'effects total'"))
     }
 
     private func frame(_ obj: [String: Any]) throws -> [UInt8] {

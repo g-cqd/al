@@ -126,6 +126,20 @@ pub fun emit_named_kernel(_ src: Span<u8>, _ tok: u64, mut code: Span<u8>, at po
     pos
 }
 
+/// Scoped self-hosted ARM64+NEON emitter facade (`Arm64Emitter.emit_module`).
+pub struct Arm64Emitter {
+    pub fun emit_module(
+        _ src: Span<u8>,
+        _ tokens: Span<u64>,
+        _ nodes: Span<u64>,
+        _ meta: Span<u64>,
+        mut code: Span<u8>,
+        mut fn_dir: Span<u64>,
+    ) -> usize {
+        al_emit_arm64_module(src, tokens, nodes, meta, mut code, mut fn_dir)
+    }
+}
+
 /// Emits ARM64+NEON machine code for every function node in `nodes`, returning total emitted bytes.
 pub fun al_emit_arm64_module(
     _ src: Span<u8>,

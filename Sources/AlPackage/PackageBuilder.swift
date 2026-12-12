@@ -34,8 +34,11 @@ public enum PackageBuilder {
     }
 
     public static func build(packageDir: String, target: String = "macho") throws(PackageError) -> PackageBuildResult {
-        let rootURL = URL(fileURLWithPath: packageDir)
-        let manifest = try loadManifest(in: rootURL)
+        let rootURL = URL(fileURLWithPath: packageDir).standardizedFileURL
+        let nodes = try DependencyGraph.resolve(packageDir: packageDir)
+        guard let rootNode = nodes.last else {
+            throw PackageError("empty package graph at '\(packageDir)'")
+        }
         let env = BuildEnv(
             target: target,
             cache: BuildCache(directoryPath: rootURL.appendingPathComponent(".al-cache").path),
@@ -47,54 +50,41 @@ public enum PackageBuilder {
             throw PackageError("failed creating dist directory: \(error)")
         }
 
+        let allSrcRoots = nodes.map { $0.directory.appendingPathComponent("src").path }
         var entries: [PackageBuildEntry] = []
-        var depHashes: [String] = []
+        var hashesByName: [String: String] = [:]
 
-        for dep in manifest.dependencies {
-            let depURL = rootURL.appendingPathComponent(dep.path).standardizedFileURL
-            let depManifest = try loadManifest(in: depURL)
+        for node in nodes {
+            let depHashes = node.directDependencyNames.compactMap { dep in
+                hashesByName[dep].map { "\(dep)=\($0)" }
+            }
             let entry = try buildSinglePackage(
-                dir: depURL,
-                manifest: depManifest,
-                auditSpec: dep,
-                depHashes: [],
+                dir: node.directory,
+                manifest: node.manifest,
+                auditSpecs: node.auditSpecs,
+                depHashes: depHashes,
+                searchRoots: allSrcRoots,
                 env: env
             )
             entries.append(entry)
-            depHashes.append("\(dep.name)=\(entry.contentHash)")
+            hashesByName[node.name] = entry.contentHash
         }
-
-        let rootEntry = try buildSinglePackage(
-            dir: rootURL,
-            manifest: manifest,
-            auditSpec: nil,
-            depHashes: depHashes,
-            env: env
-        )
-        entries.append(rootEntry)
 
         let lockPath = try writeLockfile(entries: entries, target: target, in: rootURL)
         return PackageBuildResult(
-            rootPackage: manifest.name,
+            rootPackage: rootNode.name,
             target: target,
             entries: entries,
             lockfilePath: lockPath
         )
     }
 
-    private static func loadManifest(in dir: URL) throws(PackageError) -> PackageManifest {
-        let path = dir.appendingPathComponent("al.toml")
-        guard let text = try? String(contentsOf: path, encoding: .utf8) else {
-            throw PackageError("cannot read '\(path.path)'")
-        }
-        return try PackageManifest.parse(text)
-    }
-
     private static func buildSinglePackage(
         dir: URL,
         manifest: PackageManifest,
-        auditSpec: DependencySpec?,
+        auditSpecs: [DependencySpec],
         depHashes: [String],
+        searchRoots: [String],
         env: BuildEnv
     ) throws(PackageError) -> PackageBuildEntry {
         let srcURL = dir.appendingPathComponent("src/lib.al")
@@ -122,7 +112,13 @@ public enum PackageBuilder {
             )
         }
 
-        let checked = try verifyPackage(source: source, manifest: manifest, auditSpec: auditSpec)
+        let checked = try verifyPackage(
+            source: source,
+            srcPath: srcURL.path,
+            manifest: manifest,
+            auditSpecs: auditSpecs,
+            searchRoots: searchRoots
+        )
         let bytes = try emitArtifact(checked, target: env.target)
         try env.cache.store(key: key, artifact: bytes)
         try writeBytes(bytes, to: artifactURL)
@@ -139,15 +135,27 @@ public enum PackageBuilder {
 
     private static func verifyPackage(
         source: String,
+        srcPath: String,
         manifest: PackageManifest,
-        auditSpec: DependencySpec?
+        auditSpecs: [DependencySpec],
+        searchRoots: [String]
     ) throws(PackageError) -> CheckedModule {
-        let module = try parseSource(source, pkg: manifest.name)
-        if let auditSpec {
-            let violations = CapabilityAudit.audit(module: module, against: auditSpec)
+        let parsed = try parseSource(source, pkg: manifest.name)
+        for auditSpec in auditSpecs {
+            let violations = CapabilityAudit.audit(module: parsed, against: auditSpec)
             if !violations.isEmpty {
                 throw PackageError("capability audit failed:\n" + violations.joined(separator: "\n"))
             }
+        }
+        let (module, importDiags) = ModuleLoader.resolveWithDiagnostics(
+            parsed,
+            filePath: srcPath,
+            searchRoots: searchRoots
+        )
+        if !importDiags.isEmpty {
+            throw PackageError(
+                "import check failed in '\(manifest.name)': \(importDiags.map(\.message).joined(separator: "; "))"
+            )
         }
         let checked = Checker.check(module)
         guard checked.isValid else {
