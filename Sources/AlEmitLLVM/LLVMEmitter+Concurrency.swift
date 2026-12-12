@@ -58,7 +58,8 @@ extension LLVMEmitter {
                 case .call(let callee, _, let args):
                     if case .member(.ident(let base), _) = callee,
                         base == "ObjC" || base == "HeapBuf" || base == "TaskGroup" || base == "ConstantTime"
-                            || base == "Metal"
+                            || base == "Metal" || base == "MetalDevice" || base == "MetalQueue"
+                            || base == "MetalBuffer" || base == "MetalPipeline" || base == "MetalEncoder"
                     {
                         return true
                     }

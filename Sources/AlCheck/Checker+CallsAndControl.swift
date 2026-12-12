@@ -1,0 +1,249 @@
+internal import AlParse
+
+/// Intrinsic resolution (`Simd*`, `ConstantTime`, `ObjC`), call checking, binary/cast ops, and `if`/`switch` control flow.
+extension Checker {
+    static func checkSimdStaticType(
+        baseName: String,
+        genericArgs: [TypeExpr],
+        method: String,
+        ctx: inout FunctionContext
+    ) -> AlType? {
+        let lanes: Int
+        let defaultElem: AlType
+        switch baseName {
+            case "Simd2": (lanes, defaultElem) = (2, .u64)
+            case "Simd4": (lanes, defaultElem) = (4, .u32)
+            case "Simd16": (lanes, defaultElem) = (16, .u8)
+            default: return nil
+        }
+        guard method == "load" || method == "splat" || method == "make" || method == "zero" else { return nil }
+        let elem =
+            genericArgs.first.map {
+                resolveType(
+                    $0,
+                    linearTypes: ctx.linearTypes,
+                    enumNames: Set(ctx.enumLayouts.keys),
+                    fn: ctx.fnName,
+                    into: &ctx.diagnostics
+                )
+            } ?? defaultElem
+        return .simd(lanes: lanes, elem: elem)
+    }
+
+    static func checkSimdInstanceType(lanes: Int, elem: AlType, method: String) -> AlType {
+        switch method {
+            case "store": return .void
+            case "lane", "reduce_add", "reduce_or", "reduce_xor": return elem
+            case "any_nonzero", "all_zero": return .bool
+            default: return .simd(lanes: lanes, elem: elem)
+        }
+    }
+
+    static func checkConstantTimeIntrinsic(
+        method: String,
+        args: [CallArg],
+        ctx: inout FunctionContext
+    ) -> AlType? {
+        switch method {
+            case "begin_timing_safe": return .u64
+            case "is_dit_enabled": return .bool
+            case "wipe", "end_timing_safe": return .void
+            case "barrier":
+                if let first = args.first?.value { return checkExpr(first, ctx: &ctx) }
+                return .u64
+            default: return nil
+        }
+    }
+
+    private static func resolveCalleeName(
+        _ callee: Expr,
+        genericArgs: [TypeExpr],
+        args: [CallArg],
+        ctx: inout FunctionContext
+    ) -> (directType: AlType?, name: String?) {
+        switch callee {
+            case .ident(let name):
+                if let spec = specializedStructName(name, args: genericArgs), ctx.structLayouts[spec] != nil {
+                    return (ctx.linearTypes.contains(name) ? .linear(spec) : .structType(spec), nil)
+                }
+                if ctx.structLayouts[name] != nil {
+                    return (ctx.linearTypes.contains(name) ? .linear(name) : .structType(name), nil)
+                }
+                if let enc = ctx.enclosingType, ctx.fnSigs["\(enc).\(name)"] != nil {
+                    return (nil, "\(enc).\(name)")
+                }
+                return (nil, name)
+            case .member(.genericType(let baseName, let gArgs), let methodName):
+                if let simdTy = checkSimdStaticType(
+                    baseName: baseName,
+                    genericArgs: gArgs,
+                    method: methodName,
+                    ctx: &ctx
+                ) {
+                    return (simdTy, nil)
+                }
+                if let spec = specializedStructName(baseName, args: gArgs), ctx.fnSigs["\(spec).\(methodName)"] != nil {
+                    return (nil, "\(spec).\(methodName)")
+                }
+                return (nil, "\(baseName).\(methodName)")
+            case .member(.ident(let baseName), let methodName):
+                if baseName == "ConstantTime",
+                    let ctType = checkConstantTimeIntrinsic(method: methodName, args: args, ctx: &ctx)
+                {
+                    return (ctType, nil)
+                }
+                if baseName == "ObjC" {
+                    let ty: AlType =
+                        switch methodName {
+                            case "load_u32": .u32
+                            case "void0", "void1", "void3", "set_bytes_u32", "dispatch_1d", "dispatch_2d", "store_u32":
+                                .void
+                            default: .u64
+                        }
+                    return (ty, nil)
+                }
+                if let localTy = ctx.env[baseName], case .simd(let lanes, let elem) = localTy.unwrappedSecret {
+                    return (checkSimdInstanceType(lanes: lanes, elem: elem, method: methodName), nil)
+                }
+                if ctx.enumLayouts[baseName]?.case(methodName) != nil {
+                    return (.enumType(baseName), nil)
+                }
+                if let localTy = ctx.env[baseName], let ownerType = structTypeName(localTy),
+                    ctx.fnSigs["\(ownerType).\(methodName)"] != nil
+                {
+                    return (nil, "\(ownerType).\(methodName)")
+                }
+                return (nil, "\(baseName).\(methodName)")
+            case .member(let baseExpr, let methodName):
+                let bTy = checkExpr(baseExpr, ctx: &ctx)
+                if case .simd(let lanes, let elem) = bTy.unwrappedSecret {
+                    return (checkSimdInstanceType(lanes: lanes, elem: elem, method: methodName), nil)
+                }
+                return (nil, nil)
+            default:
+                return (nil, nil)
+        }
+    }
+
+    static func checkCall(
+        callee: Expr,
+        genericArgs: [TypeExpr],
+        args: [CallArg],
+        ctx: inout FunctionContext
+    ) -> AlType {
+        _ = checkExpr(callee, ctx: &ctx)
+        for arg in args {
+            if arg.mode == .move, case .ident(let name) = arg.value {
+                consumeLinear(name, ctx: &ctx)
+            } else {
+                _ = checkExpr(arg.value, ctx: &ctx)
+            }
+        }
+        let resolved = resolveCalleeName(callee, genericArgs: genericArgs, args: args, ctx: &ctx)
+        if let direct = resolved.directType { return direct }
+        guard let name = resolved.name else { return .void }
+        if let targetIso = ctx.fnIsolation[name], case .actor(let targetActor) = targetIso,
+            !ctx.isolation.matchesDomain(targetIso), !ctx.inAwait
+        {
+            ctx.error(
+                "calling '\(name)' isolated to 'isolated(\(targetActor))' from a different isolation domain requires 'await'"
+            )
+        }
+        return ctx.fnSigs[name]?.returnType ?? .void
+    }
+
+    static func checkBinary(op: BinaryOp, lhs: Expr, rhs: Expr, ctx: inout FunctionContext) -> AlType {
+        let lt = checkExpr(lhs, ctx: &ctx)
+        let rt = checkExpr(rhs, ctx: &ctx)
+        let anySecret = lt.isSecret || rt.isSecret
+        if anySecret && (op == .div || op == .mod) {
+            ctx.error("variable-time division/modulo on 'secret' values is forbidden")
+        }
+        switch op {
+            case .eq, .ne, .lt, .le, .gt, .ge, .and, .or, .imply, .equiv:
+                return anySecret ? .secret(.bool) : .bool
+            default:
+                return anySecret ? .secret(lt.unwrappedSecret) : lt
+        }
+    }
+
+    static func checkCast(inner: Expr, targetTy: TypeExpr, ctx: inout FunctionContext) -> AlType {
+        let src = checkExpr(inner, ctx: &ctx)
+        let dst = resolveType(targetTy, linearTypes: ctx.linearTypes, fn: ctx.fnName, into: &ctx.diagnostics)
+        if src.isSecret && !dst.isSecret {
+            ctx.error("cannot cast 'secret' value to public type '\(dst)'")
+        }
+        return dst
+    }
+
+    static func checkIf(cond: Expr, thenB: BlockExpr, elseB: BlockExpr?, ctx: inout FunctionContext) -> AlType {
+        if checkExpr(cond, ctx: &ctx).isSecret {
+            ctx.error("branching on a 'secret' condition is forbidden (timing side-channel)")
+        }
+        let savedUnconsumed = ctx.unconsumedLinear
+        let savedConsumed = ctx.consumedLinear
+        let tTy = checkBlock(thenB, ctx: &ctx)
+        if let elseB {
+            let thenUnconsumed = ctx.unconsumedLinear
+            let thenConsumed = ctx.consumedLinear
+            ctx.unconsumedLinear = savedUnconsumed
+            ctx.consumedLinear = savedConsumed
+            _ = checkBlock(elseB, ctx: &ctx)
+            if thenUnconsumed != ctx.unconsumedLinear {
+                ctx.error("inconsistent linear value consumption between 'if' and 'else' branches")
+            }
+            ctx.unconsumedLinear = thenUnconsumed
+            ctx.consumedLinear = thenConsumed
+        }
+        return tTy
+    }
+
+    static func checkSwitch(subject: Expr, arms: [SwitchArm], ctx: inout FunctionContext) -> AlType {
+        let subjectTy = checkExpr(subject, ctx: &ctx)
+        if subjectTy.isSecret {
+            ctx.error("switching on a 'secret' value is forbidden (timing side-channel)")
+        }
+        let enumLayout: EnumLayout? =
+            if case .enumType(let enumName) = subjectTy.unwrappedSecret {
+                ctx.enumLayouts[enumName]
+            } else {
+                nil
+            }
+
+        var hasCatchAll = false
+        var coveredCases: Set<String> = []
+        var outTy: AlType = .void
+
+        for arm in arms {
+            if arm.isDefault { hasCatchAll = true }
+            let savedEnv = ctx.env
+            for pat in arm.patterns {
+                switch pat {
+                    case .wildcard:
+                        hasCatchAll = true
+                    case .enumCase(let caseName, let bindings):
+                        coveredCases.insert(caseName)
+                        if let layout = enumLayout, let cLayout = layout.case(caseName) {
+                            if let firstBinding = bindings.first, let payloadTy = cLayout.payloadType {
+                                ctx.env[firstBinding] = payloadTy
+                            }
+                        }
+                    case .intLit, .charLit:
+                        break
+                }
+            }
+            outTy = checkBlock(arm.body, ctx: &ctx)
+            ctx.env = savedEnv
+        }
+
+        if let layout = enumLayout, !hasCatchAll {
+            let missing = layout.cases.map(\.name).filter { !coveredCases.contains($0) }
+            if !missing.isEmpty {
+                ctx.error(
+                    "non-exhaustive switch on enum '\(layout.name)': missing case(s): \(missing.joined(separator: ", "))"
+                )
+            }
+        }
+        return outTy
+    }
+}

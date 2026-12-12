@@ -287,7 +287,7 @@ public enum LLVMEmitter {
         let fnAttrs = functionAttributes(for: fn, sig: sig, hasNativeExterns: !ctx.nativeFns.isEmpty)
         var out =
             "define \(linkage)\(retAttrs)\(retTy) @\(llvmSym)(\(paramDecls.joined(separator: ", "))) local_unnamed_addr \(fnAttrs) {\n"
-        out += "entry:\n"
+        out += "__al_entry:\n"
 
         let resultVal = emitBlock(fn.body, targetType: sig.returnType, into: &ir)
         if !ir.terminated {

@@ -4,66 +4,12 @@ internal import AlLint
 internal import AlParse
 internal import AlVerify
 
-/// Indexed symbol location & hover metadata for an analyzed `.al` source document.
-public struct AlSymbolInfo: Sendable, Equatable {
-    public let name: String
-    public let qualifiedName: String
-    public let kind: SymbolKind
-    public let range: AemiLSP.Range
-    public let signature: String
-    public let proofBadge: String?
-
-    public init(
-        name: String,
-        qualifiedName: String,
-        kind: SymbolKind,
-        range: AemiLSP.Range,
-        signature: String,
-        proofBadge: String?
-    ) {
-        self.name = name
-        self.qualifiedName = qualifiedName
-        self.kind = kind
-        self.range = range
-        self.signature = signature
-        self.proofBadge = proofBadge
-    }
-}
-
-/// Complete analysis snapshot of one open `.al` `AemiLSP.TextDocument`.
-public struct AlDocumentSnapshot: Sendable {
-    public let uri: DocumentURI
-    public let lines: [String]
-    public let diagnostics: [Diagnostic]
-    public let symbols: [AlSymbolInfo]
-
-    public func word(at position: Position) -> String? {
-        guard position.line >= 0, position.line < lines.count else { return nil }
-        let chars = Array(lines[position.line])
-        guard !chars.isEmpty else { return nil }
-        let pos = min(max(position.character, 0), chars.count - 1)
-        func isWordChar(_ ch: Character) -> Bool { ch.isLetter || ch.isNumber || ch == "_" }
-        var idx = pos
-        if !isWordChar(chars[idx]), idx > 0, isWordChar(chars[idx - 1]) { idx -= 1 }
-        guard isWordChar(chars[idx]) else { return nil }
-        var start = idx
-        while start > 0, isWordChar(chars[start - 1]) { start -= 1 }
-        var end = idx + 1
-        while end < chars.count, isWordChar(chars[end]) { end += 1 }
-        return String(chars[start ..< end])
-    }
-
-    public func lookupSymbol(at position: Position) -> AlSymbolInfo? {
-        guard let word = word(at: position) else { return nil }
-        return symbols.first { $0.qualifiedName == word } ?? symbols.first { $0.name == word }
-    }
-}
-
-/// Analyzes an `AemiLSP.TextDocument` through `AlParse` -> `AlLint` -> `AlCheck` -> `AlVerify` (`AemiFormal.FormalSAT`).
+/// Analyzes an `AemiLSP.TextDocument` through `AlParse` -> `AlLint` -> `AlCheck` -> `AlVerify`.
 public enum AlDocumentIndex {
     public static func analyze(_ document: TextDocument) -> AlDocumentSnapshot {
         let source = document.text
         let lines = source.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        let docComments = AlDocCommentExtractor.extract(from: lines)
         var diagnostics: [Diagnostic] = []
         var symbols: [AlSymbolInfo] = []
 
@@ -99,36 +45,36 @@ public enum AlDocumentIndex {
             for diag in checked.diagnostics {
                 let range = findRange(matching: diag.functionName ?? "", in: lines)
                 diagnostics.append(
-                    Diagnostic(range: range, severity: .error, source: "al-check", message: diag.message)
-                )
-            }
-
-            let report = checked.isValid ? Verifier.verify(checked) : nil
-            let receiptMap = Dictionary(
-                uniqueKeysWithValues: (report?.receipts ?? []).map { ($0.functionName, $0) }
-            )
-            for receipt in report?.receipts ?? [] where receipt.status != .proven {
-                let range = findRange(matching: receipt.functionName, in: lines)
-                diagnostics.append(
                     Diagnostic(
                         range: range,
                         severity: .error,
-                        source: "FormalSAT",
-                        message: "verification failed for '\(receipt.functionName)': \(receipt.status)"
+                        code: "al-check",
+                        source: "al-check",
+                        message: diag.message
                     )
                 )
             }
 
-            collectSymbols(from: module, lines: lines, receipts: receiptMap, into: &symbols)
-        } catch let err {
-            let start = document.position(of: err.offset)
-            let end = Position(line: start.line, character: start.character + 1)
+            var receiptsByName: [String: FunctionProofReceipt] = [:]
+            if checked.isValid {
+                collectVerifyDiagnostics(checked, lines: lines, receipts: &receiptsByName, diagnostics: &diagnostics)
+            }
+
+            collectSymbols(
+                from: module,
+                lines: lines,
+                docComments: docComments,
+                receipts: receiptsByName,
+                into: &symbols
+            )
+        } catch {
             diagnostics.append(
                 Diagnostic(
-                    range: AemiLSP.Range(start: start, end: end),
+                    range: AemiLSP.Range(at: Position(line: 0, character: 0)),
                     severity: .error,
+                    code: "al-parse",
                     source: "al-parse",
-                    message: err.message
+                    message: "\(error)"
                 )
             )
         }
@@ -136,80 +82,149 @@ public enum AlDocumentIndex {
         return AlDocumentSnapshot(uri: document.uri, lines: lines, diagnostics: diagnostics, symbols: symbols)
     }
 
+    private static func collectVerifyDiagnostics(
+        _ checked: CheckedModule,
+        lines: [String],
+        receipts: inout [String: FunctionProofReceipt],
+        diagnostics: inout [Diagnostic]
+    ) {
+        let report = Verifier.verify(checked)
+        for receipt in report.receipts {
+            receipts[receipt.functionName] = receipt
+            if case .counterexampleFound(let obligation) = receipt.status {
+                diagnostics.append(
+                    Diagnostic(
+                        range: findRange(matching: receipt.functionName, in: lines),
+                        severity: .error,
+                        code: obligation,
+                        source: "al-verify",
+                        message: "FormalSAT counterexample for '\(obligation)' in '\(receipt.functionName)'"
+                    )
+                )
+            } else if case .solverError(let msg) = receipt.status {
+                diagnostics.append(
+                    Diagnostic(
+                        range: findRange(matching: receipt.functionName, in: lines),
+                        severity: .warning,
+                        code: "solver-error",
+                        source: "al-verify",
+                        message: msg
+                    )
+                )
+            }
+        }
+    }
+
     private static func collectSymbols(
         from module: ModuleFile,
         lines: [String],
+        docComments: [String: String],
         receipts: [String: FunctionProofReceipt],
         into out: inout [AlSymbolInfo]
     ) {
         for decl in module.declarations {
-            switch decl {
-                case .function(let fn):
-                    out.append(makeFnSymbol(fn, owner: nil, lines: lines, receipts: receipts))
-                case .structDecl(let s):
-                    let prefix = s.isLinear ? "linear struct" : "struct"
-                    out.append(
-                        AlSymbolInfo(
-                            name: s.name,
-                            qualifiedName: s.name,
-                            kind: .struct,
-                            range: findDeclRange(keyword: "struct", name: s.name, in: lines),
-                            signature: "\(prefix) \(s.name)",
-                            proofBadge: nil
-                        )
-                    )
-                    for m in s.methods { out.append(makeFnSymbol(m, owner: s.name, lines: lines, receipts: receipts)) }
-                case .enumDecl(let e):
-                    out.append(
-                        AlSymbolInfo(
-                            name: e.name,
-                            qualifiedName: e.name,
-                            kind: .enum,
-                            range: findDeclRange(keyword: "enum", name: e.name, in: lines),
-                            signature: "enum \(e.name)",
-                            proofBadge: nil
-                        )
-                    )
-                    for m in e.methods { out.append(makeFnSymbol(m, owner: e.name, lines: lines, receipts: receipts)) }
-                case .actorDecl(let a):
-                    let prefix = a.isGlobal ? "global actor" : "actor"
-                    out.append(
-                        AlSymbolInfo(
-                            name: a.name,
-                            qualifiedName: a.name,
-                            kind: .class,
-                            range: findDeclRange(keyword: "actor", name: a.name, in: lines),
-                            signature: "\(prefix) \(a.name)",
-                            proofBadge: nil
-                        )
-                    )
-                    for m in a.methods { out.append(makeFnSymbol(m, owner: a.name, lines: lines, receipts: receipts)) }
-                case .protocolDecl(let p):
-                    out.append(
-                        AlSymbolInfo(
-                            name: p.name,
-                            qualifiedName: p.name,
-                            kind: .interface,
-                            range: findDeclRange(keyword: "protocol", name: p.name, in: lines),
-                            signature: "protocol \(p.name)",
-                            proofBadge: nil
-                        )
-                    )
-                case .sessionDecl(let sess):
-                    out.append(makeSessionSymbol(sess, lines: lines, receipts: receipts))
-                case .extendDecl(let ext):
-                    for m in ext.methods {
-                        out.append(makeFnSymbol(m, owner: ext.targetTypeName, lines: lines, receipts: receipts))
-                    }
-                case .comptimeBlock, .testDecl, .suiteDecl:
-                    break
-            }
+            collectDeclSymbols(decl, lines: lines, docs: docComments, receipts: receipts, into: &out)
         }
+    }
+
+    private static func collectDeclSymbols(
+        _ decl: Decl,
+        lines: [String],
+        docs: [String: String],
+        receipts: [String: FunctionProofReceipt],
+        into out: inout [AlSymbolInfo]
+    ) {
+        switch decl {
+            case .function(let fn):
+                out.append(makeFnSymbol(fn, owner: nil, lines: lines, docs: docs, receipts: receipts))
+            case .structDecl(let s):
+                out.append(
+                    makeTypeSymbol(
+                        name: s.name,
+                        keyword: "struct",
+                        signature: "\(s.isLinear ? "linear struct" : "struct") \(s.name)",
+                        kind: .struct,
+                        lines: lines,
+                        docs: docs
+                    )
+                )
+                for m in s.methods {
+                    out.append(makeFnSymbol(m, owner: s.name, lines: lines, docs: docs, receipts: receipts))
+                }
+            case .enumDecl(let e):
+                out.append(
+                    makeTypeSymbol(
+                        name: e.name,
+                        keyword: "enum",
+                        signature: "enum \(e.name)",
+                        kind: .enum,
+                        lines: lines,
+                        docs: docs
+                    )
+                )
+                for m in e.methods {
+                    out.append(makeFnSymbol(m, owner: e.name, lines: lines, docs: docs, receipts: receipts))
+                }
+            case .actorDecl(let a):
+                let prefix = a.isGlobal ? "global actor" : "actor"
+                out.append(
+                    makeTypeSymbol(
+                        name: a.name,
+                        keyword: "actor",
+                        signature: "\(prefix) \(a.name)",
+                        kind: .class,
+                        lines: lines,
+                        docs: docs
+                    )
+                )
+                for m in a.methods {
+                    out.append(makeFnSymbol(m, owner: a.name, lines: lines, docs: docs, receipts: receipts))
+                }
+            case .protocolDecl(let p):
+                out.append(
+                    makeTypeSymbol(
+                        name: p.name,
+                        keyword: "protocol",
+                        signature: "protocol \(p.name)",
+                        kind: .interface,
+                        lines: lines,
+                        docs: docs
+                    )
+                )
+            case .sessionDecl(let sess):
+                out.append(makeSessionSymbol(sess, lines: lines, docs: docs, receipts: receipts))
+            case .extendDecl(let ext):
+                for m in ext.methods {
+                    out.append(makeFnSymbol(m, owner: ext.targetTypeName, lines: lines, docs: docs, receipts: receipts))
+                }
+            case .comptimeBlock, .testDecl, .suiteDecl:
+                break
+        }
+    }
+
+    private static func makeTypeSymbol(
+        name: String,
+        keyword: String,
+        signature: String,
+        kind: SymbolKind,
+        lines: [String],
+        docs: [String: String]
+    ) -> AlSymbolInfo {
+        AlSymbolInfo(
+            name: name,
+            qualifiedName: name,
+            kind: kind,
+            range: findDeclRange(keyword: keyword, name: name, in: lines),
+            signature: signature,
+            proofBadge: nil,
+            documentation: docs[name]
+        )
     }
 
     private static func makeSessionSymbol(
         _ sess: SessionDecl,
         lines: [String],
+        docs: [String: String],
         receipts: [String: FunctionProofReceipt]
     ) -> AlSymbolInfo {
         let key = "session.\(sess.name)"
@@ -227,7 +242,8 @@ public enum AlDocumentIndex {
             kind: .interface,
             range: findDeclRange(keyword: "session", name: sess.name, in: lines),
             signature: "session \(sess.name) (\(sess.states.count) states)",
-            proofBadge: badge
+            proofBadge: badge,
+            documentation: docs[sess.name]
         )
     }
 
@@ -235,6 +251,7 @@ public enum AlDocumentIndex {
         _ fn: FunctionDecl,
         owner: String?,
         lines: [String],
+        docs: [String: String],
         receipts: [String: FunctionProofReceipt]
     ) -> AlSymbolInfo {
         let qualified = owner.map { "\($0).\(fn.name)" } ?? fn.name
@@ -246,7 +263,11 @@ public enum AlDocumentIndex {
             case .actor(let a): isoPrefix = "isolated(\(a)) "
         }
         let asyncPrefix = fn.isAsync ? "async " : ""
-        let sig = "\(isoPrefix)\(asyncPrefix)fun \(qualified)(\(fn.params.map(\.name).joined(separator: ", ")))"
+        let paramStrings = fn.params.map { param in
+            let modePrefix = param.mode == .mut ? "mut " : ""
+            return "\(modePrefix)\(param.name): \(param.type)"
+        }
+        let sig = "\(isoPrefix)\(asyncPrefix)fun \(qualified)(\(paramStrings.joined(separator: ", ")))"
 
         var badge: String?
         if let rec = receipts[qualified] {
@@ -268,10 +289,14 @@ public enum AlDocumentIndex {
             kind: owner == nil ? .function : .method,
             range: findDeclRange(keyword: "fun", name: fn.name, in: lines),
             signature: sig,
-            proofBadge: badge
+            proofBadge: badge,
+            documentation: docs[qualified] ?? docs[fn.name],
+            params: paramStrings
         )
     }
+}
 
+extension AlDocumentIndex {
     private static func findDeclRange(keyword: String, name: String, in lines: [String]) -> AemiLSP.Range {
         let needle = "\(keyword) \(name)"
         let backtickNeedle = "\(keyword) `\(name)`"

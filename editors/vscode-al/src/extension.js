@@ -204,6 +204,100 @@ function activate(context) {
     }
   });
 
+  const completionProvider = vscode.languages.registerCompletionItemProvider(
+    alSelector,
+    {
+      async provideCompletionItems(doc, pos) {
+        if (!lspClient) return [];
+        const res = await lspClient.request("textDocument/completion", {
+          textDocument: { uri: doc.uri.toString() },
+          position: { line: pos.line, character: pos.character }
+        });
+        if (!Array.isArray(res)) return [];
+        return res.map((item) => {
+          const ci = new vscode.CompletionItem(item.label, item.kind || vscode.CompletionItemKind.Text);
+          ci.detail = item.detail || "";
+          if (item.documentation && item.documentation.value) {
+            ci.documentation = new vscode.MarkdownString(item.documentation.value);
+          }
+          return ci;
+        });
+      }
+    },
+    ".",
+    ":"
+  );
+
+  const signatureProvider = vscode.languages.registerSignatureHelpProvider(
+    alSelector,
+    {
+      async provideSignatureHelp(doc, pos) {
+        if (!lspClient) return null;
+        const res = await lspClient.request("textDocument/signatureHelp", {
+          textDocument: { uri: doc.uri.toString() },
+          position: { line: pos.line, character: pos.character }
+        });
+        if (!res || !Array.isArray(res.signatures) || res.signatures.length === 0) return null;
+        const help = new vscode.SignatureHelp();
+        help.activeSignature = res.activeSignature || 0;
+        help.activeParameter = res.activeParameter || 0;
+        help.signatures = res.signatures.map((s) => {
+          const docMd = s.documentation && s.documentation.value ? new vscode.MarkdownString(s.documentation.value) : undefined;
+          const sig = new vscode.SignatureInformation(s.label, docMd);
+          sig.parameters = (s.parameters || []).map((p) => new vscode.ParameterInformation(p.label));
+          return sig;
+        });
+        return help;
+      }
+    },
+    "(",
+    ","
+  );
+
+  const codeLensProvider = vscode.languages.registerCodeLensProvider(alSelector, {
+    async provideCodeLenses(doc) {
+      if (!lspClient) return [];
+      const res = await lspClient.request("textDocument/codeLens", {
+        textDocument: { uri: doc.uri.toString() }
+      });
+      if (!Array.isArray(res)) return [];
+      return res.map((lens) => {
+        const r = new vscode.Range(lens.range.start.line, lens.range.start.character, lens.range.end.line, lens.range.end.character);
+        return new vscode.CodeLens(r, { title: lens.command.title, command: lens.command.command || "" });
+      });
+    }
+  });
+
+  const codeActionProvider = vscode.languages.registerCodeActionsProvider(alSelector, {
+    async provideCodeActions(doc, range) {
+      if (!lspClient) return [];
+      const res = await lspClient.request("textDocument/codeAction", {
+        textDocument: { uri: doc.uri.toString() },
+        range: {
+          start: { line: range.start.line, character: range.start.character },
+          end: { line: range.end.line, character: range.end.character }
+        }
+      });
+      if (!Array.isArray(res)) return [];
+      return res.map((a) => {
+        const act = new vscode.CodeAction(a.title, vscode.CodeActionKind.QuickFix);
+        act.isPreferred = Boolean(a.isPreferred);
+        if (a.edit && a.edit.changes) {
+          const we = new vscode.WorkspaceEdit();
+          for (const [uriStr, edits] of Object.entries(a.edit.changes)) {
+            const targetUri = vscode.Uri.parse(uriStr);
+            for (const ed of edits) {
+              const r = new vscode.Range(ed.range.start.line, ed.range.start.character, ed.range.end.line, ed.range.end.character);
+              we.replace(targetUri, r, ed.newText);
+            }
+          }
+          act.edit = we;
+        }
+        return act;
+      });
+    }
+  });
+
   context.subscriptions.push(
     output,
     diagnostics,
@@ -211,6 +305,10 @@ function activate(context) {
     hoverProvider,
     defProvider,
     symProvider,
+    completionProvider,
+    signatureProvider,
+    codeLensProvider,
+    codeActionProvider,
     vscode.workspace.onDidOpenTextDocument((doc) => {
       if (doc.languageId === "al" && lspClient) lspClient.didOpen(doc);
     }),
@@ -237,6 +335,19 @@ function activate(context) {
       await doc.save();
       const pkgDir = findPackageDir(doc.uri.fsPath);
       await runAl(["pkg", "build", pkgDir, "--target", "macho"], pkgDir, output, diagnostics, doc.uri, true);
+    }),
+    vscode.commands.registerCommand("al.checkPackage", async () => {
+      const doc = activeAlDocument();
+      if (!doc) return;
+      await doc.save();
+      const pkgDir = findPackageDir(doc.uri.fsPath);
+      await runAl(["pkg", "check", pkgDir], pkgDir, output, diagnostics, doc.uri, true);
+    }),
+    vscode.commands.registerCommand("al.treePackage", async () => {
+      const doc = activeAlDocument();
+      if (!doc) return;
+      const pkgDir = findPackageDir(doc.uri.fsPath);
+      await runAl(["pkg", "tree", pkgDir], pkgDir, output, diagnostics, doc.uri, true);
     }),
     vscode.workspace.onDidSaveTextDocument(async (doc) => {
       if (doc.languageId !== "al") return;

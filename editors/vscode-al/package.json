@@ -50,7 +50,9 @@
       { "command": "al.buildX64", "title": "al: Disassemble x86-64 + AVX2" },
       { "command": "al.buildLLVM", "title": "al: Emit LLVM IR (.ll)" },
       { "command": "al.buildWasm", "title": "al: Build WebAssembly (.wasm)" },
-      { "command": "al.buildPackage", "title": "al: Build Package (al.toml)" }
+      { "command": "al.buildPackage", "title": "al: Build Package (al.toml)" },
+      { "command": "al.checkPackage", "title": "al: Check Dependencies & Cycles (al pkg check)" },
+      { "command": "al.treePackage", "title": "al: Show Dependency Tree (al pkg tree)" }
     ],
     "menus": {
       "editor/title": [
