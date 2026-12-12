@@ -15,10 +15,10 @@ impl SplitMix64 {
     }
 }
 
-struct Taquin;
-impl Taquin {
-    const GOAL_3X3: u64 = 0x0000_0000_8765_4321;
-    const GOAL_4X4: u64 = 0x0FED_CBA9_8765_4321;
+struct Taquin<const W: usize>;
+impl<const W: usize> Taquin<W> {
+    const LEN: usize = W * W;
+    const GOAL: u64 = if W == 3 { 0x0000_0000_8765_4321 } else { 0x0FED_CBA9_8765_4321 };
 
     #[inline(always)]
     fn get_tile(board: u64, pos: usize) -> u8 {
@@ -42,8 +42,8 @@ impl Taquin {
     }
 
     #[inline(always)]
-    fn find_blank(board: u64, len: usize) -> usize {
-        for i in 0..len {
+    fn find_blank(board: u64) -> usize {
+        for i in 0..Self::LEN {
             if Self::get_tile(board, i) == 0 {
                 return i;
             }
@@ -52,35 +52,34 @@ impl Taquin {
     }
 
     #[inline(always)]
-    fn tile_manhattan(tile: u8, pos: usize, width: usize) -> u32 {
+    fn tile_manhattan(tile: u8, pos: usize) -> u32 {
         if tile == 0 {
             return 0;
         }
         let target = (tile as u32) - 1;
-        let w = width as u32;
+        let w = W as u32;
         let p = pos as u32;
         (p % w).abs_diff(target % w) + (p / w).abs_diff(target / w)
     }
 
-    fn manhattan(board: u64, width: usize) -> u32 {
-        let len = width * width;
+    fn manhattan(board: u64) -> u32 {
         let mut total = 0u32;
-        for pos in 0..len {
-            total += Self::tile_manhattan(Self::get_tile(board, pos), pos, width);
+        for pos in 0..Self::LEN {
+            total += Self::tile_manhattan(Self::get_tile(board, pos), pos);
         }
         total
     }
 
     #[inline(always)]
-    fn row_conflict(board: u64, r: usize, width: usize) -> u32 {
-        let base = r * width;
+    fn row_conflict(board: u64, r: usize) -> u32 {
+        let base = r * W;
         let lo = (base + 1) as u8;
-        let hi = (base + width) as u8;
+        let hi = (base + W) as u8;
         let mut c = 0u32;
-        for i in 0..width {
+        for i in 0..W {
             let t1 = Self::get_tile(board, base + i);
             if t1 >= lo && t1 <= hi {
-                for j in (i + 1)..width {
+                for j in (i + 1)..W {
                     let t2 = Self::get_tile(board, base + j);
                     if t2 >= lo && t2 <= hi && t1 > t2 {
                         c += 2;
@@ -92,15 +91,15 @@ impl Taquin {
     }
 
     #[inline(always)]
-    fn col_conflict(board: u64, col: usize, width: usize) -> u32 {
-        let w8 = width as u8;
+    fn col_conflict(board: u64, col: usize) -> u32 {
+        let w8 = W as u8;
         let col8 = col as u8;
         let mut c = 0u32;
-        for i in 0..width {
-            let t1 = Self::get_tile(board, i * width + col);
+        for i in 0..W {
+            let t1 = Self::get_tile(board, i * W + col);
             if t1 != 0 && ((t1 - 1) % w8) == col8 {
-                for j in (i + 1)..width {
-                    let t2 = Self::get_tile(board, j * width + col);
+                for j in (i + 1)..W {
+                    let t2 = Self::get_tile(board, j * W + col);
                     if t2 != 0 && ((t2 - 1) % w8) == col8 && t1 > t2 {
                         c += 2;
                     }
@@ -110,23 +109,22 @@ impl Taquin {
         c
     }
 
-    fn linear_conflict(board: u64, width: usize) -> u32 {
+    fn linear_conflict(board: u64) -> u32 {
         let mut total = 0u32;
-        for idx in 0..width {
-            total += Self::row_conflict(board, idx, width);
-            total += Self::col_conflict(board, idx, width);
+        for idx in 0..W {
+            total += Self::row_conflict(board, idx);
+            total += Self::col_conflict(board, idx);
         }
         total
     }
 
     #[inline(always)]
-    fn inversions(board: u64, width: usize) -> u32 {
-        let len = width * width;
+    fn inversions(board: u64) -> u32 {
         let mut inv = 0u32;
-        for i in 0..len {
+        for i in 0..Self::LEN {
             let a = Self::get_tile(board, i);
             if a != 0 {
-                for j in (i + 1)..len {
+                for j in (i + 1)..Self::LEN {
                     let b = Self::get_tile(board, j);
                     if b != 0 && a > b {
                         inv += 1;
@@ -138,32 +136,58 @@ impl Taquin {
     }
 
     #[inline(always)]
-    fn is_solvable(board: u64, width: usize) -> bool {
-        let inv = Self::inversions(board, width);
-        if (width & 1) == 1 {
+    fn is_solvable(board: u64) -> bool {
+        let inv = Self::inversions(board);
+        if (W & 1) == 1 {
             return (inv & 1) == 0;
         }
-        let blank = Self::find_blank(board, width * width);
-        let row_from_bottom = width - (blank / width);
+        let blank = Self::find_blank(board);
+        let row_from_bottom = W - (blank / W);
         ((row_from_bottom & 1) == 1) == ((inv & 1) == 0)
     }
 
-    fn generate_batch(width: usize, seed: u64, out: &mut [u64]) -> u64 {
-        let len = width * width;
-        let start_goal = if width == 3 { Self::GOAL_3X3 } else { Self::GOAL_4X4 };
+    #[inline(always)]
+    fn step_blank(blank: usize, dir: u8) -> usize {
+        let x = blank % W;
+        let y = blank / W;
+        match dir {
+            0 => if x > 0 { blank - 1 } else { 99 },
+            1 => if x + 1 < W { blank + 1 } else { 99 },
+            2 => if y > 0 { blank - W } else { 99 },
+            _ => if y + 1 < W { blank + W } else { 99 },
+        }
+    }
+
+    #[inline(always)]
+    fn next_linear_conflict(board: u64, next_board: u64, blank: usize, next: usize, dir: u8, lc: u32) -> u32 {
+        if dir < 2 {
+            let c1 = blank % W;
+            let c2 = next % W;
+            let old_c = Self::col_conflict(board, c1) + Self::col_conflict(board, c2);
+            let new_c = Self::col_conflict(next_board, c1) + Self::col_conflict(next_board, c2);
+            return lc.wrapping_sub(old_c).wrapping_add(new_c);
+        }
+        let r1 = blank / W;
+        let r2 = next / W;
+        let old_r = Self::row_conflict(board, r1) + Self::row_conflict(board, r2);
+        let new_r = Self::row_conflict(next_board, r1) + Self::row_conflict(next_board, r2);
+        lc.wrapping_sub(old_r).wrapping_add(new_r)
+    }
+
+    fn generate_batch(seed: u64, out: &mut [u64]) -> u64 {
         let mut st = seed;
         let mut checksum = 0u64;
         for slot in out.iter_mut() {
             let board = loop {
-                let mut b = start_goal;
-                let mut rem = len - 1;
+                let mut b = Self::GOAL;
+                let mut rem = Self::LEN - 1;
                 while rem > 0 {
                     st = SplitMix64::step(st);
                     let j = (SplitMix64::mix(st) % ((rem + 1) as u64)) as usize;
                     b = Self::swap_cells(b, rem, j);
                     rem -= 1;
                 }
-                if Self::is_solvable(b, width) {
+                if Self::is_solvable(b) {
                     break b;
                 }
             };
@@ -173,65 +197,27 @@ impl Taquin {
         checksum
     }
 
-    fn verify_solution(start: u64, width: usize, moves: &[u8], move_len: usize) -> bool {
-        let goal = if width == 3 { Self::GOAL_3X3 } else { Self::GOAL_4X4 };
+    fn verify_solution(start: u64, moves: &[u8], move_len: usize) -> bool {
         let mut board = start;
-        let mut blank = Self::find_blank(board, width * width);
-        for i in 0..move_len {
-            let next = TaquinSolver::step_blank(blank, moves[i], width);
-            if next >= width * width {
+        let mut blank = Self::find_blank(board);
+        for &m in &moves[..move_len] {
+            let next = Self::step_blank(blank, m);
+            if next >= Self::LEN {
                 return false;
             }
             board = Self::slide_blank(board, blank, next);
             blank = next;
         }
-        board == goal
+        board == Self::GOAL
     }
 }
 
-struct TaquinSolver;
-impl TaquinSolver {
+struct TaquinSolver<const W: usize>;
+impl<const W: usize> TaquinSolver<W> {
     const INF: u32 = 0x7FFF_FFFF;
-
-    #[inline(always)]
-    fn step_blank(blank: usize, dir: u8, width: usize) -> usize {
-        let x = blank % width;
-        let y = blank / width;
-        match dir {
-            0 => if x > 0 { blank - 1 } else { 99 },
-            1 => if x + 1 < width { blank + 1 } else { 99 },
-            2 => if y > 0 { blank - width } else { 99 },
-            _ => if y + 1 < width { blank + width } else { 99 },
-        }
-    }
-
-    #[inline(always)]
-    fn next_linear_conflict(
-        board: u64,
-        next_board: u64,
-        blank: usize,
-        next: usize,
-        dir: u8,
-        lc: u32,
-        width: usize,
-    ) -> u32 {
-        if dir < 2 {
-            let c1 = blank % width;
-            let c2 = next % width;
-            let old_c = Taquin::col_conflict(board, c1, width) + Taquin::col_conflict(board, c2, width);
-            let new_c = Taquin::col_conflict(next_board, c1, width) + Taquin::col_conflict(next_board, c2, width);
-            return lc.wrapping_sub(old_c).wrapping_add(new_c);
-        }
-        let r1 = blank / width;
-        let r2 = next / width;
-        let old_r = Taquin::row_conflict(board, r1, width) + Taquin::row_conflict(board, r2, width);
-        let new_r = Taquin::row_conflict(next_board, r1, width) + Taquin::row_conflict(next_board, r2, width);
-        lc.wrapping_sub(old_r).wrapping_add(new_r)
-    }
 
     fn ida_dfs(
         board: u64,
-        width: usize,
         blank: usize,
         md: u32,
         lc: u32,
@@ -255,16 +241,15 @@ impl TaquinSolver {
             if last_dir < 4 && dir == (last_dir ^ 1) {
                 continue;
             }
-            let next = Self::step_blank(blank, dir, width);
-            if next >= 99 {
+            let next = Taquin::<W>::step_blank(blank, dir);
+            if next >= W * W {
                 continue;
             }
-            let tile = Taquin::get_tile(board, next);
-            let next_board = Taquin::slide_blank(board, blank, next);
-            let next_md = (md - Taquin::tile_manhattan(tile, next, width))
-                + Taquin::tile_manhattan(tile, blank, width);
-            let next_lc = Self::next_linear_conflict(board, next_board, blank, next, dir, lc, width);
-            let t = Self::ida_dfs(next_board, width, next, next_md, next_lc, g + 1, bound, dir, path_out, stats);
+            let tile = Taquin::<W>::get_tile(board, next);
+            let next_board = Taquin::<W>::slide_blank(board, blank, next);
+            let next_md = (md - Taquin::<W>::tile_manhattan(tile, next)) + Taquin::<W>::tile_manhattan(tile, blank);
+            let next_lc = Taquin::<W>::next_linear_conflict(board, next_board, blank, next, dir, lc);
+            let t = Self::ida_dfs(next_board, next, next_md, next_lc, g + 1, bound, dir, path_out, stats);
             if t == 0 {
                 path_out[g as usize] = dir;
                 return 0;
@@ -276,17 +261,17 @@ impl TaquinSolver {
         min_over
     }
 
-    fn solve(board: u64, width: usize, path_out: &mut [u8], stats: &mut [u64; 2]) -> u32 {
-        let md = Taquin::manhattan(board, width);
-        let lc = Taquin::linear_conflict(board, width);
+    fn solve(board: u64, path_out: &mut [u8], stats: &mut [u64; 2]) -> u32 {
+        let md = Taquin::<W>::manhattan(board);
+        let lc = Taquin::<W>::linear_conflict(board);
         if md == 0 {
             stats[1] = 0;
             return 0;
         }
-        let blank = Taquin::find_blank(board, width * width);
+        let blank = Taquin::<W>::find_blank(board);
         let mut bound = md + lc;
         loop {
-            let t = Self::ida_dfs(board, width, blank, md, lc, 0, bound, 4, path_out, stats);
+            let t = Self::ida_dfs(board, blank, md, lc, 0, bound, 4, path_out, stats);
             if t == 0 {
                 return stats[1] as u32;
             }
@@ -299,7 +284,7 @@ impl TaquinSolver {
 }
 
 fn scramble_4x4(seed: u64, steps: usize) -> u64 {
-    let mut board = Taquin::GOAL_4X4;
+    let mut board = Taquin::<4>::GOAL;
     let mut blank = 15usize;
     let mut last_dir = 4u8;
     let mut st = seed;
@@ -311,7 +296,7 @@ fn scramble_4x4(seed: u64, steps: usize) -> u64 {
             if last_dir < 4 && d == (last_dir ^ 1) {
                 continue;
             }
-            let nxt = TaquinSolver::step_blank(blank, d, 4);
+            let nxt = Taquin::<4>::step_blank(blank, d);
             if nxt < 16 {
                 nexts[count] = nxt;
                 dirs[count] = d;
@@ -320,7 +305,7 @@ fn scramble_4x4(seed: u64, steps: usize) -> u64 {
         }
         st = SplitMix64::step(st);
         let pick = (SplitMix64::mix(st) % (count as u64)) as usize;
-        board = Taquin::slide_blank(board, blank, nexts[pick]);
+        board = Taquin::<4>::slide_blank(board, blank, nexts[pick]);
         blank = nexts[pick];
         last_dir = dirs[pick];
     }
@@ -348,7 +333,7 @@ fn main() {
     let mut chk_gen3 = 0u64;
     for r in 0..RUNS {
         let t0 = Instant::now();
-        chk_gen3 = Taquin::generate_batch(3, 0x1234_5678_9ABC_DEF0, &mut boards);
+        chk_gen3 = Taquin::<3>::generate_batch(0x1234_5678_9ABC_DEF0, &mut boards);
         t_gen3[r] = t0.elapsed().as_secs_f64();
     }
 
@@ -356,11 +341,11 @@ fn main() {
     let mut chk_gen4 = 0u64;
     for r in 0..RUNS {
         let t0 = Instant::now();
-        chk_gen4 = Taquin::generate_batch(4, 0xFEDC_BA98_7654_3210, &mut boards);
+        chk_gen4 = Taquin::<4>::generate_batch(0xFEDC_BA98_7654_3210, &mut boards);
         t_gen4[r] = t0.elapsed().as_secs_f64();
     }
 
-    Taquin::generate_batch(3, 0xCAFE_BABE_0000_0003, &mut solve3);
+    Taquin::<3>::generate_batch(0xCAFE_BABE_0000_0003, &mut solve3);
     for i in 0..SOLVE4_N {
         solve4[i] = scramble_4x4(0xDEAD_0000_0000_0000u64 + ((i + 1) as u64) * 7919, 34 + (i % 5) * 2);
     }
@@ -374,10 +359,10 @@ fn main() {
         let t0 = Instant::now();
         for (i, &b) in solve3.iter().enumerate() {
             stats = [0, 0];
-            let d = TaquinSolver::solve(b, 3, &mut path, &mut stats);
+            let d = TaquinSolver::<3>::solve(b, &mut path, &mut stats);
             moves3_sum += d as u64;
             nodes3_sum += stats[0];
-            if r == 0 && !Taquin::verify_solution(b, 3, &path, d as usize) {
+            if r == 0 && !Taquin::<3>::verify_solution(b, &path, d as usize) {
                 panic!("rust 3x3 verify FAILED on board {}", i);
             }
         }
@@ -393,10 +378,10 @@ fn main() {
         let t0 = Instant::now();
         for (i, &b) in solve4.iter().enumerate() {
             stats = [0, 0];
-            let d = TaquinSolver::solve(b, 4, &mut path, &mut stats);
+            let d = TaquinSolver::<4>::solve(b, &mut path, &mut stats);
             moves4_sum += d as u64;
             nodes4_sum += stats[0];
-            if r == 0 && !Taquin::verify_solution(b, 4, &path, d as usize) {
+            if r == 0 && !Taquin::<4>::verify_solution(b, &path, d as usize) {
                 panic!("rust 4x4 verify FAILED on board {}", i);
             }
         }

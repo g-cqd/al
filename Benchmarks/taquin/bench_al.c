@@ -4,15 +4,18 @@
 #include <stdlib.h>
 #include <time.h>
 
-// Compiled directly from Benchmarks/taquin/taquin.al by al (Lane 2 LLVM IR)
+// Compiled directly from Benchmarks/taquin/{taquin_board,taquin_solver}.al (comptime Taquin<3>/Taquin<4>!)
 extern uint64_t SplitMix64__step(uint64_t state);
 extern uint64_t SplitMix64__mix(uint64_t state);
-extern uint64_t Taquin__goal_4x4(void);
-extern uint64_t Taquin__slide_blank(uint64_t board, size_t blank, size_t next);
-extern uint64_t TaquinGenerator__generate_batch(size_t width, uint64_t seed, uint64_t *out, size_t out_len);
-extern bool Taquin__verify_solution(uint64_t start, size_t width, const uint8_t *moves, size_t moves_len, size_t move_len);
-extern size_t Taquin__step_blank(size_t blank, uint8_t dir, size_t width);
-extern uint32_t TaquinSolver__solve(uint64_t board, size_t width, uint8_t *path_out, size_t path_len, uint64_t *stats, size_t stats_len);
+extern uint64_t Taquin__4__goal(void);
+extern uint64_t Taquin__4__slide_blank(uint64_t board, size_t blank, size_t next);
+extern size_t Taquin__4__step_blank(size_t blank, uint8_t dir);
+extern bool taquin3_verify(uint64_t start, const uint8_t *moves, size_t moves_len, size_t move_len);
+extern bool taquin4_verify(uint64_t start, const uint8_t *moves, size_t moves_len, size_t move_len);
+extern uint64_t generate_3x3(uint64_t seed, uint64_t *out, size_t out_len);
+extern uint64_t generate_4x4(uint64_t seed, uint64_t *out, size_t out_len);
+extern uint32_t solve_3x3(uint64_t board, uint8_t *path_out, size_t path_len, uint64_t *stats, size_t stats_len);
+extern uint32_t solve_4x4(uint64_t board, uint8_t *path_out, size_t path_len, uint64_t *stats, size_t stats_len);
 
 static double now_s(void) {
     struct timespec ts;
@@ -26,7 +29,7 @@ static int cmp_double(const void *a, const void *b) {
 }
 
 static uint64_t scramble_4x4(uint64_t seed, int steps) {
-    uint64_t board = Taquin__goal_4x4();
+    uint64_t board = Taquin__4__goal();
     size_t blank = 15;
     uint8_t last_dir = 4;
     uint64_t st = seed;
@@ -36,7 +39,7 @@ static uint64_t scramble_4x4(uint64_t seed, int steps) {
         int count = 0;
         for (uint8_t d = 0; d < 4; ++d) {
             if (last_dir < 4 && d == (last_dir ^ 1)) continue;
-            size_t nxt = Taquin__step_blank(blank, d, 4);
+            size_t nxt = Taquin__4__step_blank(blank, d);
             if (nxt < 16) {
                 nexts[count] = nxt;
                 dirs[count] = d;
@@ -45,7 +48,7 @@ static uint64_t scramble_4x4(uint64_t seed, int steps) {
         }
         st = SplitMix64__step(st);
         int pick = (int)(SplitMix64__mix(st) % (uint64_t)count);
-        board = Taquin__slide_blank(board, blank, nexts[pick]);
+        board = Taquin__4__slide_blank(board, blank, nexts[pick]);
         blank = nexts[pick];
         last_dir = dirs[pick];
     }
@@ -66,7 +69,7 @@ int main(void) {
     uint64_t chk_gen3 = 0;
     for (int r = 0; r < RUNS; ++r) {
         double t0 = now_s();
-        chk_gen3 = TaquinGenerator__generate_batch(3, 0x123456789ABCDEF0ULL, boards, GEN_N);
+        chk_gen3 = generate_3x3(0x123456789ABCDEF0ULL, boards, GEN_N);
         t_gen3[r] = now_s() - t0;
     }
     qsort(t_gen3, RUNS, sizeof(double), cmp_double);
@@ -76,13 +79,13 @@ int main(void) {
     uint64_t chk_gen4 = 0;
     for (int r = 0; r < RUNS; ++r) {
         double t0 = now_s();
-        chk_gen4 = TaquinGenerator__generate_batch(4, 0xFEDCBA9876543210ULL, boards, GEN_N);
+        chk_gen4 = generate_4x4(0xFEDCBA9876543210ULL, boards, GEN_N);
         t_gen4[r] = now_s() - t0;
     }
     qsort(t_gen4, RUNS, sizeof(double), cmp_double);
 
     // Prepare exact shared solve sets
-    TaquinGenerator__generate_batch(3, 0xCAFEBABE00000003ULL, solve3, SOLVE3_N);
+    generate_3x3(0xCAFEBABE00000003ULL, solve3, SOLVE3_N);
     for (size_t i = 0; i < SOLVE4_N; ++i) {
         solve4[i] = scramble_4x4(0xDEAD000000000000ULL + (uint64_t)(i + 1) * 7919ULL, 34 + (int)(i % 5) * 2);
     }
@@ -97,10 +100,10 @@ int main(void) {
         for (size_t i = 0; i < SOLVE3_N; ++i) {
             stats[0] = 0;
             stats[1] = 0;
-            uint32_t d = TaquinSolver__solve(solve3[i], 3, path, 128, stats, 2);
+            uint32_t d = solve_3x3(solve3[i], path, 128, stats, 2);
             moves3_sum += d;
             nodes3_sum += stats[0];
-            if (r == 0 && !Taquin__verify_solution(solve3[i], 3, path, 128, d)) {
+            if (r == 0 && !taquin3_verify(solve3[i], path, 128, d)) {
                 fprintf(stderr, "al 3x3 verify FAILED on board %zu\n", i);
                 return 2;
             }
@@ -119,10 +122,10 @@ int main(void) {
         for (size_t i = 0; i < SOLVE4_N; ++i) {
             stats[0] = 0;
             stats[1] = 0;
-            uint32_t d = TaquinSolver__solve(solve4[i], 4, path, 128, stats, 2);
+            uint32_t d = solve_4x4(solve4[i], path, 128, stats, 2);
             moves4_sum += d;
             nodes4_sum += stats[0];
-            if (r == 0 && !Taquin__verify_solution(solve4[i], 4, path, 128, d)) {
+            if (r == 0 && !taquin4_verify(solve4[i], path, 128, d)) {
                 fprintf(stderr, "al 4x4 verify FAILED on board %zu\n", i);
                 return 3;
             }
