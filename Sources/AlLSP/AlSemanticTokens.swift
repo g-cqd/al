@@ -50,7 +50,8 @@ public enum AlSemanticTokens {
     ]
     private static let contextualKeywords: Set<String> = [
         "break", "continue", "secret", "linear", "protocol", "extend", "session", "actor", "global", "async", "await",
-        "suite", "test", "serialized", "native", "private", "package", "move", "isolated", "concurrent", "nonisolated"
+        "suite", "test", "serialized", "native", "private", "package", "move", "isolated", "concurrent", "nonisolated",
+        "throws", "throw", "try", "do", "catch"
     ]
 
     private static func tokenTypeIndex(for tok: Token, next: Token?, source: [UInt8]) -> Int? {

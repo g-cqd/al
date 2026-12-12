@@ -8,6 +8,7 @@ public enum Checker {
         let isCT: Bool
         let allowsDiv: Bool
         let isAsync: Bool
+        let thrownType: AlType?
         let isolation: ActorIsolation
         let fnName: String
         let enclosingType: String?
@@ -18,6 +19,9 @@ public enum Checker {
         let structLayouts: [String: StructLayout]
         let enumLayouts: [String: EnumLayout]
         var inAwait: Bool = false
+        var inTry: Bool = false
+        var catchDepth: Int = 0
+        var caughtErrorType: AlType?
         var env: [String: AlType] = [:]
         var unconsumedLinear: Set<String> = []
         var consumedLinear: Set<String> = []
@@ -71,7 +75,21 @@ public enum Checker {
                     )
                 }
                 ?? .void
-            fnSigs[qualifiedName] = FunctionSignature(params: pTypes, returnType: rType)
+            let thrownTy: AlType? =
+                if let tt = f.thrownType {
+                    Checker.resolveType(
+                        tt,
+                        linearTypes: linearTypes,
+                        enumNames: enumNames,
+                        fn: qualifiedName,
+                        into: &diagnostics
+                    )
+                } else if f.isThrows {
+                    .i32
+                } else {
+                    nil
+                }
+            fnSigs[qualifiedName] = FunctionSignature(params: pTypes, returnType: rType, thrownType: thrownTy)
             fnIsolation[qualifiedName] = f.isolation
         }
 
@@ -246,11 +264,13 @@ public enum Checker {
         tables: ModuleTables
     ) -> FunctionContext {
         let effects = Set(fn.spec?.effects ?? [])
+        let thrownTy = tables.fnSigs[qualifiedName]?.thrownType ?? (fn.isThrows ? .i32 : nil)
         var ctx = FunctionContext(
             policy: policy,
             isCT: effects.contains(.constantTime),
             allowsDiv: effects.contains(.div),
             isAsync: fn.isAsync || effects.contains(.async),
+            thrownType: thrownTy,
             isolation: fn.isolation,
             fnName: qualifiedName,
             enclosingType: enclosingType,
@@ -285,8 +305,10 @@ public enum Checker {
         }
         return ctx
     }
+}
 
-    private static func checkFunctionHeader(_ fn: FunctionDecl, module: ModuleFile, ctx: inout FunctionContext) {
+extension Checker {
+    static func checkFunctionHeader(_ fn: FunctionDecl, module: ModuleFile, ctx: inout FunctionContext) {
         // Note: `effects total` is the IMPLICIT DEFAULT of every function in `al` —
         // functions only declare `effects ...` inside `spec` when opting into non-total effects
         // (`alloc`, `io<Cap>`, `throws(E)`, `constant_time`, `div`, `async`, `unsafe`).

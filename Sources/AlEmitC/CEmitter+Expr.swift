@@ -13,6 +13,8 @@ extension CEmitter {
             case .usize: return "size_t"
             case .i32: return "int32_t"
             case .i64: return "int64_t"
+            case .f32: return "float"
+            case .f64: return "double"
             case .span: return "al_span_u8"
             case .simd(let lanes, let elem):
                 return "\(cType(elem)) __attribute__((vector_size(\(lanes) * sizeof(\(cType(elem))))))"
@@ -63,7 +65,7 @@ extension CEmitter {
             case .call(let callee, _, let args):
                 let argStr = args.map { emitExpr($0.value, isCT: isCT) }.joined(separator: ", ")
                 return "\(emitExpr(callee, isCT: isCT))(\(argStr))"
-            case .moveExpr(let i), .mutExpr(let i), .tryPropagate(let i):
+            case .moveExpr(let i), .mutExpr(let i), .tryExpr(let i), .tryPropagate(let i):
                 return emitExpr(i, isCT: isCT)
             default:
                 return "0"

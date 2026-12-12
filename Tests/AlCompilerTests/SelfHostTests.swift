@@ -1,5 +1,7 @@
 internal import AlCheck
+internal import AlEmitArm64
 internal import AlEmitLLVM
+internal import AlEmitObject
 internal import AlLex
 internal import AlLink
 internal import AlLint
@@ -144,6 +146,36 @@ struct SelfHostTests {
                 totalSelfEmittedBytes += Int(cols[1]) ?? 0
             }
             #expect(totalSelfEmittedBytes > 0)
+
+            // 4. Emit standalone Mach-O arm64 `.o` from `al1`'s emitted ARM64 machine code & verify Mach-O header magic!
+            let binPath = tmpDir.appendingPathComponent("al1_kernels.bin").path
+            let dumpRes = try TestSupport.runProcess(al1Bin, ["emit-bin", kernelsPath, binPath])
+            #expect(dumpRes.status == 0)
+            let rawArm64 = Array(try Data(contentsOf: URL(fileURLWithPath: binPath)))
+            #expect(rawArm64.count == 296)
+            let words: [UInt32] = stride(from: 0, to: rawArm64.count, by: 4)
+                .map { i in
+                    UInt32(rawArm64[i])
+                        | (UInt32(rawArm64[i + 1]) << 8)
+                        | (UInt32(rawArm64[i + 2]) << 16)
+                        | (UInt32(rawArm64[i + 3]) << 24)
+                }
+            let machoObj = MachOObjectEmitter.emit(
+                Arm64Module(
+                    moduleName: "al1.selfhost",
+                    functions: [
+                        Arm64Function(
+                            name: "al1_clamp",
+                            instructions: words,
+                            disassembly: [],
+                            usesNeon: true,
+                            usesConstantTimeBarrier: true
+                        )
+                    ]
+                )
+            )
+            // Mach-O 64-bit little-endian magic: 0xFEEDFACF -> CF FA ED FE
+            #expect(machoObj.prefix(4) == [0xCF, 0xFA, 0xED, 0xFE])
         }
     #endif
 
@@ -192,6 +224,17 @@ struct SelfHostTests {
                 for (size_t i = 0; i < clen; ++i) { h = (h ^ code[i]) * 1099511628211ULL; }
                 size_t fns = 0; while (fns < 128 && dir[fns] != 0) fns++;
                 printf("EMIT %zu %zu %016llx\\n", clen, fns, (unsigned long long)h);
+                free(code); free(nodes); free(toks); free(buf); return 0;
+            }
+
+            if (strcmp(argv[1], "emit-bin") == 0 && argc >= 4) {
+                uint8_t *code = (uint8_t *)calloc(65536, 1);
+                uint64_t dir[128] = {0};
+                size_t clen = al_emit_arm64_module(buf, (size_t)sz, toks, tcnt, nodes, tcnt + 16, meta, 8, code, 65536, dir, 128);
+                FILE *out = fopen(argv[3], "wb");
+                if (!out) return 6;
+                fwrite(code, 1, clen, out);
+                fclose(out);
                 free(code); free(nodes); free(toks); free(buf); return 0;
             }
 

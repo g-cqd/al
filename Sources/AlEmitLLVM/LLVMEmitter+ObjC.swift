@@ -101,6 +101,13 @@ extension LLVMEmitter {
                 )
                 ir.emit("\(asInt) = ptrtoint ptr \(lib) to i64")
                 return asInt
+            default:
+                return emitObjCMemoryAccess(method: method, args: args, into: &ir)
+        }
+    }
+
+    private static func emitObjCMemoryAccess(method: String, args: [CallArg], into ir: inout IRBuilder) -> String? {
+        switch method {
             case "load_u32":
                 guard args.count >= 2 else { return "0" }
                 let ptr = emitIntToPtr(args[0].value, into: &ir)
@@ -119,6 +126,25 @@ extension LLVMEmitter {
                 let gep = ir.fresh("um_sp")
                 ir.emit("\(gep) = getelementptr inbounds i32, ptr \(ptr), i64 \(idx)")
                 ir.emit("store i32 \(v32), ptr \(gep), align 4")
+                return "0"
+            case "load_f32":
+                guard args.count >= 2 else { return "0.0" }
+                let ptr = emitIntToPtr(args[0].value, into: &ir)
+                let idx = emitU64(args[1].value, into: &ir)
+                let gep = ir.fresh("um_fp")
+                let val = ir.fresh("um_fv")
+                ir.emit("\(gep) = getelementptr inbounds float, ptr \(ptr), i64 \(idx)")
+                ir.emit("\(val) = load float, ptr \(gep), align 4")
+                return val
+            case "store_f32":
+                guard args.count >= 3 else { return "0" }
+                let ptr = emitIntToPtr(args[0].value, into: &ir)
+                let idx = emitU64(args[1].value, into: &ir)
+                let rawV = emitExpr(args[2].value, hint: .f32, into: &ir)
+                let vf = coerceValue(rawV, from: inferExprType(args[2].value, ir: ir, hint: .f32), to: .f32, into: &ir)
+                let gep = ir.fresh("um_sfp")
+                ir.emit("\(gep) = getelementptr inbounds float, ptr \(ptr), i64 \(idx)")
+                ir.emit("store float \(vf), ptr \(gep), align 4")
                 return "0"
             default:
                 return nil

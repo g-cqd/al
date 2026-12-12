@@ -253,9 +253,15 @@ extension Parser {
         try expect(.rParen, "')'")
 
         var isThrows = mods.isThrows
+        var thrownType: TypeExpr?
         if isIdent("throws") {
             isThrows = true
             advance()
+            if current.kind == .lParen {
+                advance()
+                thrownType = try parseType()
+                try expect(.rParen, "')'")
+            }
         }
         var retType: TypeExpr?
         if current.kind == .arrow {
@@ -270,6 +276,7 @@ extension Parser {
             nativeABI: mods.nativeABI,
             isAsync: mods.isAsync,
             isThrows: isThrows,
+            thrownType: thrownType,
             isolation: mods.isolation,
             target: mods.target,
             name: name,

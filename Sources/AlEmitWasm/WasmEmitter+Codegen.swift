@@ -71,7 +71,7 @@ extension WasmEmitter {
             case .forCond(let loop):
                 try compileForCond(loop, into: &comp)
 
-            case .deferStmt, .indexAssign, .breakStmt, .continueStmt:
+            case .deferStmt, .throwStmt, .indexAssign, .breakStmt, .continueStmt:
                 break
 
             case .expr(let expr):
@@ -195,7 +195,7 @@ extension WasmEmitter {
                 try compileIfExpr(cond: cond, thenB: thenB, elseB: elseB, hint: hint, into: &comp)
             case .cast(let inner, let targetTy):
                 try compileCast(inner: inner, targetTy: targetTy, hint: hint, into: &comp)
-            case .moveExpr(let i), .mutExpr(let i), .tryPropagate(let i):
+            case .moveExpr(let i), .mutExpr(let i), .tryExpr(let i), .tryPropagate(let i):
                 try compileExpr(i, hint: hint, into: &comp)
             default:
                 throw WasmEmitError("unsupported expression in al-0 wasm emitter")

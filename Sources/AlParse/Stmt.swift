@@ -69,6 +69,7 @@ public enum Stmt: Sendable, Equatable {
     case memberAssign(target: String, field: String, op: AssignOp, value: Expr)
     case indexAssign(target: String, index: Expr, value: Expr)
     case returnStmt(Expr?)
+    case throwStmt(Expr)
     case breakStmt
     case continueStmt
     case forRange(ForRangeStmt)

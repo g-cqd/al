@@ -245,6 +245,7 @@ public struct FunctionDecl: Sendable, Equatable {
     public let nativeABI: String?
     public let isAsync: Bool
     public let isThrows: Bool
+    public let thrownType: TypeExpr?
     public let isolation: ActorIsolation
     public let target: TargetArch?
     public let name: String
@@ -261,6 +262,7 @@ public struct FunctionDecl: Sendable, Equatable {
         nativeABI: String? = nil,
         isAsync: Bool = false,
         isThrows: Bool = false,
+        thrownType: TypeExpr? = nil,
         isolation: ActorIsolation = .inherited,
         target: TargetArch?,
         name: String,
@@ -274,7 +276,8 @@ public struct FunctionDecl: Sendable, Equatable {
         self.isNative = isNative
         self.nativeABI = nativeABI
         self.isAsync = isAsync
-        self.isThrows = isThrows
+        self.isThrows = isThrows || thrownType != nil
+        self.thrownType = thrownType
         self.isolation = isolation
         self.target = target
         self.name = name

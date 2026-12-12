@@ -133,6 +133,7 @@ private struct GenericScanner {
                 scanExpr(fc.cond)
                 scanBlock(fc.body)
             case .deferStmt(_, let b): scanBlock(b)
+            case .throwStmt(let e): scanExpr(e)
             case .breakStmt, .continueStmt: break
         }
     }
@@ -154,8 +155,12 @@ private struct GenericScanner {
             case .binary(_, let l, let r):
                 scanExpr(l)
                 scanExpr(r)
-            case .unary(_, let i), .moveExpr(let i), .mutExpr(let i), .awaitExpr(let i), .tryPropagate(let i):
+            case .unary(_, let i), .moveExpr(let i), .mutExpr(let i), .awaitExpr(let i), .tryExpr(let i),
+                .tryPropagate(let i):
                 scanExpr(i)
+            case .doCatch(let b, _, let c):
+                scanBlock(b)
+                scanBlock(c)
             case .cast(let i, let t):
                 scanExpr(i)
                 scanType(t)
@@ -323,6 +328,8 @@ private struct GenericInstantiator {
                 )
             case .deferStmt(let onErr, let b):
                 return .deferStmt(onError: onErr, body: substBlock(b))
+            case .throwStmt(let e):
+                return .throwStmt(substExpr(e))
             case .expr(let v):
                 return .expr(substExpr(v))
             case .breakStmt, .continueStmt:
@@ -363,6 +370,9 @@ private struct GenericInstantiator {
             case .moveExpr(let i): return .moveExpr(substExpr(i))
             case .mutExpr(let i): return .mutExpr(substExpr(i))
             case .awaitExpr(let i): return .awaitExpr(substExpr(i))
+            case .tryExpr(let i): return .tryExpr(substExpr(i))
+            case .doCatch(let b, let bind, let c):
+                return .doCatch(body: substBlock(b), errorBinding: bind, catchBody: substBlock(c))
             case .tryPropagate(let i): return .tryPropagate(substExpr(i))
             case .cast(let i, let t): return .cast(substExpr(i), substType(t))
             case .ifExpr(let c, let t, let e):

@@ -47,7 +47,7 @@ extension AlLanguageService {
     func handleHover(_ request: LanguageRequest) throws(LanguageServerError) -> JSONValue {
         let params = try request.decode(TextDocumentPositionParams.self)
         let doc = try request.document()
-        let snapshot = AlDocumentIndex.analyze(doc)
+        let snapshot = snapshot(for: doc)
 
         if let sym = snapshot.lookupSymbol(at: params.position) {
             var markdown = "```al\n\(sym.signature)\n```"
@@ -79,7 +79,7 @@ extension AlLanguageService {
     func handleDefinition(_ request: LanguageRequest) throws(LanguageServerError) -> JSONValue {
         let params = try request.decode(TextDocumentPositionParams.self)
         let doc = try request.document()
-        let snapshot = AlDocumentIndex.analyze(doc)
+        let snapshot = snapshot(for: doc)
         guard let sym = snapshot.lookupSymbol(at: params.position) else { return .null }
         return encodeJSON(Location(uri: sym.uri ?? doc.uri, range: sym.range))
     }
@@ -87,13 +87,33 @@ extension AlLanguageService {
     func handleReferences(_ request: LanguageRequest) throws(LanguageServerError) -> JSONValue {
         let params = try request.decode(TextDocumentPositionParams.self)
         let doc = try request.document()
-        let snapshot = AlDocumentIndex.analyze(doc)
-        guard let target = snapshot.word(at: params.position), !target.isEmpty else { return encodeJSON([Location]()) }
+        let snap = snapshot(for: doc)
+        guard let target = snap.word(at: params.position), !target.isEmpty else { return encodeJSON([Location]()) }
+        return encodeJSON(findWordLocations(target, in: snap.lines, uri: doc.uri))
+    }
 
+    func handleRename(_ request: LanguageRequest) throws(LanguageServerError) -> JSONValue {
+        struct RenameParamsWire: Decodable {
+            let textDocument: TextDocumentIdentifier
+            let position: Position
+            let newName: String
+        }
+        let params = try request.decode(RenameParamsWire.self)
+        let doc = try request.document()
+        let snap = snapshot(for: doc)
+        guard let target = snap.word(at: params.position), !target.isEmpty else { return .null }
+        let edits = findWordLocations(target, in: snap.lines, uri: doc.uri)
+            .map {
+                TextEdit(range: $0.range, newText: params.newName)
+            }
+        return encodeJSON(WorkspaceEdit(changes: [doc.uri: edits]))
+    }
+
+    private func findWordLocations(_ target: String, in lines: [String], uri: DocumentURI) -> [Location] {
         var locations: [Location] = []
-        for (lineIdx, line) in snapshot.lines.enumerated() {
+        let needle = Array(target)
+        for (lineIdx, line) in lines.enumerated() {
             let chars = Array(line)
-            let needle = Array(target)
             guard needle.count <= chars.count else { continue }
             var i = 0
             while i <= chars.count - needle.count {
@@ -105,7 +125,7 @@ extension AlLanguageService {
                 if beforeOk, afterOk, Array(chars[i ..< afterIdx]) == needle {
                     locations.append(
                         Location(
-                            uri: doc.uri,
+                            uri: uri,
                             range: AemiLSP.Range(
                                 start: Position(line: lineIdx, character: i),
                                 end: Position(line: lineIdx, character: afterIdx)
@@ -118,7 +138,7 @@ extension AlLanguageService {
                 }
             }
         }
-        return encodeJSON(locations)
+        return locations
     }
 
     func handleSemanticTokens(_ request: LanguageRequest) throws(LanguageServerError) -> JSONValue {

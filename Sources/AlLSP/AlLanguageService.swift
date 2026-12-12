@@ -1,10 +1,18 @@
 public import AemiJSON
 public import AemiLSP
+internal import Synchronization
 
 /// `al` Language Service built directly on top of the Aemi family's ``AemiLSP.LanguageServer``
 /// (inheriting bounded `AemiJSONRPC` framing, incremental sync, UTF-8/UTF-16 `LineIndex` positions,
-/// coalesced change delivery, and `$/cancelRequest` automatically).
+/// coalesced change delivery, and `$/cancelRequest` automatically) with per-version snapshot caching.
 public final class AlLanguageService: LanguageService {
+    private struct CacheEntry: Sendable {
+        let version: Int
+        let snapshot: AlDocumentSnapshot
+    }
+
+    private let cache = Mutex<[DocumentURI: CacheEntry]>([:])
+
     public init() {}
 
     public static func makeServer() -> LanguageServer {
@@ -20,6 +28,7 @@ public final class AlLanguageService: LanguageService {
             "hoverProvider": .bool(true),
             "definitionProvider": .bool(true),
             "referencesProvider": .bool(true),
+            "renameProvider": .bool(true),
             "documentSymbolProvider": .bool(true),
             "codeLensProvider": .object(["resolveProvider": .bool(false)]),
             "codeActionProvider": .bool(true),
@@ -39,9 +48,18 @@ public final class AlLanguageService: LanguageService {
         ]
     }
 
+    func snapshot(for document: TextDocument) -> AlDocumentSnapshot {
+        if let hit = cache.withLock({ $0[document.uri] }), hit.version == document.version {
+            return hit.snapshot
+        }
+        let analyzed = AlDocumentIndex.analyze(document)
+        cache.withLock { $0[document.uri] = CacheEntry(version: document.version, snapshot: analyzed) }
+        return analyzed
+    }
+
     public func documentChanged(_ document: TextDocument, client: LanguageClient) async {
-        let snapshot = AlDocumentIndex.analyze(document)
-        await client.publishDiagnostics(snapshot.diagnostics, for: document.uri, version: document.version)
+        let snap = snapshot(for: document)
+        await client.publishDiagnostics(snap.diagnostics, for: document.uri, version: document.version)
     }
 
     public func respond(
@@ -55,6 +73,8 @@ public final class AlLanguageService: LanguageService {
                 return try handleDefinition(request)
             case "textDocument/references":
                 return try handleReferences(request)
+            case "textDocument/rename":
+                return try handleRename(request)
             case "textDocument/documentSymbol":
                 return try handleDocumentSymbols(request)
             case "textDocument/codeLens":

@@ -264,7 +264,8 @@ extension LLVMEmitter {
                 case .binary(_, let l, let r):
                     scanExpr(l)
                     scanExpr(r)
-                case .unary(_, let i), .moveExpr(let i), .mutExpr(let i), .awaitExpr(let i), .tryPropagate(let i),
+                case .unary(_, let i), .moveExpr(let i), .mutExpr(let i), .awaitExpr(let i), .tryExpr(let i),
+                    .tryPropagate(let i),
                     .cast(let i, _):
                     scanExpr(i)
                 case .ifExpr(let c, let t, let e):
@@ -299,6 +300,7 @@ extension LLVMEmitter {
                         scanExpr(fc.cond)
                         scanBlock(fc.body)
                     case .deferStmt(_, let db): scanBlock(db)
+                    case .throwStmt(let e): scanExpr(e)
                     case .breakStmt, .continueStmt: break
                 }
             }

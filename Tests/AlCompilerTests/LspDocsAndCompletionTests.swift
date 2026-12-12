@@ -44,6 +44,9 @@ struct LspDocsAndCompletionTests {
     func builtinDocsCoverage() {
         #expect(AlBuiltinDocs.lookup("constant_time")?.summary.contains("PSTATE.DIT") == true)
         #expect(AlBuiltinDocs.lookup("defer")?.summary.contains("LIFO") == true)
+        #expect(AlBuiltinDocs.lookup("throws")?.summary.contains("tagged register aggregate") == true)
+        #expect(AlBuiltinDocs.lookup("MetalError")?.summary.contains("shader_compile_failed") == true)
+        #expect(AlBuiltinDocs.lookup("fma", qualified: "Simd4.fma")?.summary.contains("FMLA.4S") == true)
         #expect(AlBuiltinDocs.lookup("MetalDevice")?.summary.contains("MTLDevice") == true)
         #expect(AlBuiltinDocs.lookup("compile_pipeline", qualified: "MetalDevice.compile_pipeline")?.params.count == 2)
         #expect(AlBuiltinDocs.lookup("xar", qualified: "Simd2.xar")?.summary.contains("XAR") == true)
@@ -162,7 +165,12 @@ struct LspDocsAndCompletionTests {
                 "jsonrpc": "2.0", "id": 4, "method": "textDocument/semanticTokens/full",
                 "params": ["textDocument": ["uri": uri]]
             ]),
-            frame(["jsonrpc": "2.0", "id": 5, "method": "shutdown"]),
+            // Rename `dev` -> `gpu` across all occurrences!
+            frame([
+                "jsonrpc": "2.0", "id": 5, "method": "textDocument/rename",
+                "params": ["textDocument": ["uri": uri], "position": ["line": 3, "character": 9], "newName": "gpu"]
+            ]),
+            frame(["jsonrpc": "2.0", "id": 6, "method": "shutdown"]),
             frame(["jsonrpc": "2.0", "method": "exit"])
         ]
 
@@ -180,6 +188,8 @@ struct LspDocsAndCompletionTests {
         let out = sink.outputText
         #expect(out.contains("stdlib/gpu/device.al"))
         #expect(out.contains("\"referencesProvider\":true"))
+        #expect(out.contains("\"renameProvider\":true"))
+        #expect(out.contains("\"newText\":\"gpu\""))
         #expect(out.contains("\"semanticTokensProvider\""))
         #expect(out.contains("\"line\":4,\"character\":4"))
         let encoded = AlSemanticTokens.encode(source: source)

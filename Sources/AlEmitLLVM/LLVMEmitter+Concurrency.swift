@@ -66,8 +66,10 @@ extension LLVMEmitter {
                     return exprUsesRuntime(callee) || args.contains { exprUsesRuntime($0.value) }
                 case .member(let base, _): return exprUsesRuntime(base)
                 case .unary(_, let inner), .cast(let inner, _), .awaitExpr(let inner),
-                    .moveExpr(let inner), .mutExpr(let inner), .tryPropagate(let inner):
+                    .moveExpr(let inner), .mutExpr(let inner), .tryExpr(let inner), .tryPropagate(let inner):
                     return exprUsesRuntime(inner)
+                case .doCatch(let b, _, let c):
+                    return blockHasRuntimeCall(b) || blockHasRuntimeCall(c)
                 case .binary(_, let lhs, let rhs): return exprUsesRuntime(lhs) || exprUsesRuntime(rhs)
                 case .ifExpr(let cond, let thenB, let elseB):
                     return exprUsesRuntime(cond) || blockHasRuntimeCall(thenB)
@@ -94,6 +96,8 @@ extension LLVMEmitter {
                     if exprUsesRuntime(loop.cond) || blockHasRuntimeCall(loop.body) { return true }
                 case .deferStmt(_, let body):
                     if blockHasRuntimeCall(body) { return true }
+                case .throwStmt(let e):
+                    if exprUsesRuntime(e) { return true }
                 case .breakStmt, .continueStmt: break
             }
         }

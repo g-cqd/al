@@ -96,7 +96,9 @@ extension Checker {
                     let ty: AlType =
                         switch methodName {
                             case "load_u32": .u32
-                            case "void0", "void1", "void3", "set_bytes_u32", "dispatch_1d", "dispatch_2d", "store_u32":
+                            case "load_f32": .f32
+                            case "void0", "void1", "void3", "set_bytes_u32", "dispatch_1d", "dispatch_2d", "store_u32",
+                                "store_f32":
                                 .void
                             default: .u64
                         }
@@ -151,6 +153,24 @@ extension Checker {
             ctx.error(
                 "calling '\(name)' isolated to 'isolated(\(targetActor))' from a different isolation domain requires 'await'"
             )
+        }
+        if let sig = ctx.fnSigs[name], let calleeThrown = sig.thrownType {
+            if !ctx.inTry {
+                ctx.error("calling throwing function '\(name)' requires 'try'")
+            }
+            if ctx.catchDepth > 0 {
+                if ctx.caughtErrorType == nil { ctx.caughtErrorType = calleeThrown }
+            } else if let callerThrown = ctx.thrownType {
+                if callerThrown != .i32, calleeThrown != .i32, callerThrown != calleeThrown {
+                    ctx.error(
+                        "throwing call '\(name)' throws '\(calleeThrown)' which is incompatible with 'throws(\(callerThrown))'"
+                    )
+                }
+            } else {
+                ctx.error(
+                    "calling throwing function '\(name)' outside a 'throws' function requires 'do { ... } catch'"
+                )
+            }
         }
         return ctx.fnSigs[name]?.returnType ?? .void
     }

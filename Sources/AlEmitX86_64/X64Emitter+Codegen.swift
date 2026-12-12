@@ -48,7 +48,7 @@ extension X64Emitter {
                 }
                 state.asm.ret()
 
-            case .forRange, .forCond, .deferStmt, .indexAssign, .breakStmt, .continueStmt:
+            case .forRange, .forCond, .deferStmt, .throwStmt, .indexAssign, .breakStmt, .continueStmt:
                 break
 
             case .expr(let expr):
@@ -77,7 +77,7 @@ extension X64Emitter {
                 return try emitBinary(op, lhs: lhs, rhs: rhs, hint: hint, state: &state)
             case .ifExpr(let cond, let thenB, let elseB):
                 return try emitIf(cond: cond, thenB: thenB, elseB: elseB, hint: hint, state: &state)
-            case .moveExpr(let i), .mutExpr(let i), .tryPropagate(let i):
+            case .moveExpr(let i), .mutExpr(let i), .tryExpr(let i), .tryPropagate(let i):
                 return try emitExpr(i, hint: hint, state: &state)
             default:
                 throw X64EmitError("unsupported expression in x86-64 emitter")

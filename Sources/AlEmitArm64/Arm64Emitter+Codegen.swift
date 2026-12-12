@@ -55,7 +55,7 @@ extension Arm64Emitter {
             case .forRange(let loop):
                 try emitForRange(loop, retType: retType, state: &state)
 
-            case .forCond, .deferStmt, .indexAssign, .breakStmt, .continueStmt:
+            case .forCond, .deferStmt, .throwStmt, .indexAssign, .breakStmt, .continueStmt:
                 break
 
             case .expr(let expr):
@@ -129,7 +129,7 @@ extension Arm64Emitter {
                 return try emitIf(cond: cond, thenB: thenB, elseB: elseB, hint: hint, state: &state)
             case .cast(let inner, _):
                 return try emitExpr(inner, hint: hint, state: &state)
-            case .moveExpr(let i), .mutExpr(let i), .tryPropagate(let i):
+            case .moveExpr(let i), .mutExpr(let i), .tryExpr(let i), .tryPropagate(let i):
                 return try emitExpr(i, hint: hint, state: &state)
             default:
                 throw Arm64EmitError("unsupported expression in ARM64 emitter")

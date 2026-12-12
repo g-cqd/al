@@ -106,6 +106,8 @@ extension Checker {
             case "usize": return .usize
             case "i32": return .i32
             case "i64": return .i64
+            case "f32": return .f32
+            case "f64": return .f64
             case "Span":
                 let elem =
                     args.first.map {

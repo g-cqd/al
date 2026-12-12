@@ -108,6 +108,8 @@ public enum AlLinter {
                 return 1 + exprComplexity(l.cond) + blockComplexity(l.body)
             case .deferStmt(_, let b):
                 return blockComplexity(b)
+            case .throwStmt(let e):
+                return exprComplexity(e)
             case .breakStmt, .continueStmt:
                 return 0
         }
@@ -123,8 +125,11 @@ public enum AlLinter {
             case .switchExpr(let sub, let arms):
                 // Mirrors .swiftlint.yml `ignores_case_statements: true`: switch itself counts 1 + arm bodies
                 return 1 + exprComplexity(sub) + arms.reduce(0) { $0 + blockComplexity($1.body) }
-            case .unary(_, let i), .cast(let i, _), .moveExpr(let i), .mutExpr(let i), .tryPropagate(let i):
+            case .unary(_, let i), .cast(let i, _), .moveExpr(let i), .mutExpr(let i), .tryExpr(let i),
+                .tryPropagate(let i):
                 return exprComplexity(i)
+            case .doCatch(let b, _, let c):
+                return 1 + blockComplexity(b) + blockComplexity(c)
             case .call(let c, _, let args):
                 return exprComplexity(c) + args.reduce(0) { $0 + exprComplexity($1.value) }
             case .member(let b, _):
@@ -145,6 +150,7 @@ public enum AlLinter {
                 case .forRange(let l): total += blockStatementCount(l.body)
                 case .forCond(let l): total += blockStatementCount(l.body)
                 case .deferStmt(_, let b): total += blockStatementCount(b)
+                case .throwStmt: total += 1
                 case .expr(.ifExpr(_, let t, let e)):
                     total += blockStatementCount(t) + (e.map(blockStatementCount) ?? 0)
                 default: break

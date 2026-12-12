@@ -41,8 +41,10 @@ public enum LLVMEmitter {
         var activeDitToken: String?
         var enclosingType: String?
         var loopStack: [LoopLabels] = []
-        var deferScopes: [[BlockExpr]] = []
+        var deferScopes: [[DeferEntry]] = []
+        var catchTargets: [CatchTarget] = []
         var currentReturnType: AlType = .void
+        var currentThrownType: AlType?
         var nextReg: Int = 0
         var nextLabel: Int = 0
         var terminated: Bool = false
@@ -184,8 +186,10 @@ public enum LLVMEmitter {
     static func mangleSymbol(_ qualified: String) -> String {
         qualified.replacing(".", with: "__")
     }
+}
 
-    private static func emitTestFunctions(_ test: TestDecl, ctx: inout EmitContext) -> String {
+extension LLVMEmitter {
+    static func emitTestFunctions(_ test: TestDecl, ctx: inout EmitContext) -> String {
         var out = ""
         let sig = FunctionSignature(params: [], returnType: .bool)
         let bodies: [BlockExpr]
@@ -204,6 +208,19 @@ public enum LLVMEmitter {
             bodies = [test.body]
         }
         for body in bodies {
+            let effectiveBody: BlockExpr =
+                if test.isThrows {
+                    BlockExpr(
+                        statements: [],
+                        trailingExpr: .doCatch(
+                            body: body,
+                            errorBinding: nil,
+                            catchBody: BlockExpr(statements: [], trailingExpr: .boolLit(false))
+                        )
+                    )
+                } else {
+                    body
+                }
             let synth = FunctionDecl(
                 isPublic: true,
                 target: nil,
@@ -212,7 +229,7 @@ public enum LLVMEmitter {
                 params: [],
                 returnType: .named(name: "bool", args: []),
                 spec: nil,
-                body: body
+                body: effectiveBody
             )
             out += emitFunction(synth, symbolName: nil, enclosingType: nil, sig: sig, ctx: &ctx) + "\n"
             ctx.testIdx += 1
@@ -220,7 +237,7 @@ public enum LLVMEmitter {
         return out
     }
 
-    private static func emitExternalDeclaration(name: String, sig: FunctionSignature, isNative: Bool) -> String {
+    static func emitExternalDeclaration(name: String, sig: FunctionSignature, isNative: Bool) -> String {
         if isNative, name == "open" {
             return "declare i32 @open(ptr, i32, ...)\n"
         }
@@ -238,7 +255,7 @@ public enum LLVMEmitter {
             "declare \(retAttr)\(llvmType(sig.returnType)) @\(mangleSymbol(name))(\(params.joined(separator: ", ")))\n"
     }
 
-    private static func emitFunction(
+    static func emitFunction(
         _ fn: FunctionDecl,
         symbolName: String?,
         enclosingType: String?,
@@ -256,6 +273,7 @@ public enum LLVMEmitter {
         ir.runtime = ctx.runtime
         ir.enclosingType = enclosingType
         ir.currentReturnType = sig.returnType
+        ir.currentThrownType = sig.thrownType
         emitFunctionPrologueGuards(fn, into: &ir)
         var paramDecls: [String] = []
 
@@ -281,8 +299,18 @@ public enum LLVMEmitter {
             }
         }
 
-        let retTy = llvmType(sig.returnType, layouts: layouts, enumLayouts: enums)
-        let retAttrs = returnAttributes(for: fn, returnType: sig.returnType)
+        let retTy: String =
+            if let thrownTy = sig.thrownType {
+                throwingReturnIRType(
+                    returnType: sig.returnType,
+                    thrownType: thrownTy,
+                    layouts: layouts,
+                    enumLayouts: enums
+                )
+            } else {
+                llvmType(sig.returnType, layouts: layouts, enumLayouts: enums)
+            }
+        let retAttrs = sig.isThrows ? "" : returnAttributes(for: fn, returnType: sig.returnType)
         let linkage = fn.visibility == .private ? "internal " : ""
         let llvmSym = symbolName ?? fn.name
         let fnAttrs = functionAttributes(for: fn, sig: sig, hasNativeExterns: !ctx.nativeFns.isEmpty)
@@ -292,9 +320,8 @@ public enum LLVMEmitter {
 
         let resultVal = emitBlock(fn.body, targetType: sig.returnType, into: &ir)
         if !ir.terminated {
-            emitFunctionEpilogueGuards(into: &ir)
             if sig.returnType == .void {
-                ir.emitTerminator("ret void")
+                emitReturnSuccess(value: nil, into: &ir)
             } else {
                 let coerced = coerceValue(
                     resultVal,
@@ -302,7 +329,7 @@ public enum LLVMEmitter {
                     to: sig.returnType,
                     into: &ir
                 )
-                ir.emitTerminator("ret \(retTy) \(coerced)")
+                emitReturnSuccess(value: coerced, into: &ir)
             }
         }
         ctx.pool = ir.stringPool

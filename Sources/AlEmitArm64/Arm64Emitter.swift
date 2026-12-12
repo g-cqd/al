@@ -156,6 +156,8 @@ public enum Arm64Emitter {
                     if blockContainsCall(l.body) { return true }
                 case .deferStmt(_, let b):
                     if blockContainsCall(b) { return true }
+                case .throwStmt(let e):
+                    if exprContainsCall(e) { return true }
             }
         }
         return block.trailingExpr.map(exprContainsCall) ?? false
@@ -164,8 +166,11 @@ public enum Arm64Emitter {
     private static func exprContainsCall(_ expr: Expr) -> Bool {
         switch expr {
             case .call: return true
-            case .unary(_, let i), .cast(let i, _), .moveExpr(let i), .mutExpr(let i), .tryPropagate(let i):
+            case .unary(_, let i), .cast(let i, _), .moveExpr(let i), .mutExpr(let i), .tryExpr(let i),
+                .tryPropagate(let i):
                 return exprContainsCall(i)
+            case .doCatch(let b, _, let c):
+                return blockContainsCall(b) || blockContainsCall(c)
             case .binary(_, let l, let r): return exprContainsCall(l) || exprContainsCall(r)
             case .ifExpr(let c, let t, let e):
                 return exprContainsCall(c) || blockContainsCall(t) || (e.map(blockContainsCall) ?? false)

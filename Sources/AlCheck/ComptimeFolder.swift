@@ -119,6 +119,8 @@ enum ComptimeFolder {
                 ]
             case .deferStmt(let onErr, let b):
                 return [.deferStmt(onError: onErr, body: foldBlock(b, constMethods: constMethods))]
+            case .throwStmt(let e):
+                return [.throwStmt(foldExpr(e, constMethods: constMethods))]
             case .expr(let expr):
                 return foldExprStmt(expr, constMethods: constMethods)
             case .breakStmt, .continueStmt:
@@ -181,6 +183,13 @@ enum ComptimeFolder {
             case .moveExpr(let i): return .moveExpr(foldExpr(i, constMethods: constMethods))
             case .mutExpr(let i): return .mutExpr(foldExpr(i, constMethods: constMethods))
             case .awaitExpr(let i): return .awaitExpr(foldExpr(i, constMethods: constMethods))
+            case .tryExpr(let i): return .tryExpr(foldExpr(i, constMethods: constMethods))
+            case .doCatch(let b, let bind, let c):
+                return .doCatch(
+                    body: foldBlock(b, constMethods: constMethods),
+                    errorBinding: bind,
+                    catchBody: foldBlock(c, constMethods: constMethods)
+                )
             case .tryPropagate(let i): return .tryPropagate(foldExpr(i, constMethods: constMethods))
             case .switchExpr(let s, let arms):
                 let newArms = arms.map {
@@ -312,6 +321,8 @@ extension ComptimeFolder {
                     }
                 case .deferStmt(_, let b):
                     if blockMentionsTypeParam(b, names: names) { return true }
+                case .throwStmt(let e):
+                    if exprMentionsTypeParam(e, names: names) { return true }
                 case .breakStmt, .continueStmt:
                     break
             }
@@ -339,8 +350,10 @@ extension ComptimeFolder {
             case .binary(_, let l, let r):
                 return exprMentionsTypeParam(l, names: names) || exprMentionsTypeParam(r, names: names)
             case .unary(_, let i), .cast(let i, _), .moveExpr(let i), .mutExpr(let i), .awaitExpr(let i),
-                .tryPropagate(let i):
+                .tryExpr(let i), .tryPropagate(let i):
                 return exprMentionsTypeParam(i, names: names)
+            case .doCatch(let b, _, let c):
+                return blockMentionsTypeParam(b, names: names) || blockMentionsTypeParam(c, names: names)
             case .ifExpr(let c, let t, let e):
                 return exprMentionsTypeParam(c, names: names) || blockMentionsTypeParam(t, names: names)
                     || (e.map { blockMentionsTypeParam($0, names: names) } ?? false)

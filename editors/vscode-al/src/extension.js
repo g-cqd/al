@@ -322,6 +322,46 @@ function activate(context) {
     }
   });
 
+  const renameProvider = vscode.languages.registerRenameProvider(alSelector, {
+    async provideRenameEdits(doc, pos, newName) {
+      if (!lspClient) return null;
+      const res = await lspClient.request("textDocument/rename", {
+        textDocument: { uri: doc.uri.toString() },
+        position: { line: pos.line, character: pos.character },
+        newName
+      });
+      if (!res || !res.changes) return null;
+      const we = new vscode.WorkspaceEdit();
+      for (const [uriStr, edits] of Object.entries(res.changes)) {
+        const targetUri = vscode.Uri.parse(uriStr);
+        for (const ed of edits) {
+          const r = new vscode.Range(ed.range.start.line, ed.range.start.character, ed.range.end.line, ed.range.end.character);
+          we.replace(targetUri, r, ed.newText);
+        }
+      }
+      return we;
+    }
+  });
+
+  const semanticLegend = new vscode.SemanticTokensLegend(
+    ["keyword", "type", "function", "variable", "number", "string", "operator", "macro"],
+    []
+  );
+  const semanticProvider = vscode.languages.registerDocumentSemanticTokensProvider(
+    alSelector,
+    {
+      async provideDocumentSemanticTokens(doc) {
+        if (!lspClient) return new vscode.SemanticTokens(new Uint32Array());
+        const res = await lspClient.request("textDocument/semanticTokens/full", {
+          textDocument: { uri: doc.uri.toString() }
+        });
+        const data = res && Array.isArray(res.data) ? res.data : [];
+        return new vscode.SemanticTokens(new Uint32Array(data));
+      }
+    },
+    semanticLegend
+  );
+
   context.subscriptions.push(
     output,
     diagnostics,
@@ -330,6 +370,8 @@ function activate(context) {
     hoverProvider,
     defProvider,
     refProvider,
+    renameProvider,
+    semanticProvider,
     symProvider,
     completionProvider,
     signatureProvider,

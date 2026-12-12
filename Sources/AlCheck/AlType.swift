@@ -4,6 +4,7 @@ public indirect enum AlType: Sendable, Equatable, Hashable {
     case bool
     case u8, u16, u32, u64, usize
     case i32, i64
+    case f32, f64
     case span(AlType)
     case simd(lanes: Int, elem: AlType)
     case secret(AlType)

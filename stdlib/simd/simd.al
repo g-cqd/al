@@ -65,4 +65,16 @@ suite "Hardware 128-bit SIMD Primitives (Simd2<u64>, Simd4<u32>, Simd16<u8>)" {
         let reloaded: Simd4<u32> = Simd4<u32>.load(out4, at: 0)
         same && diff && reloaded.reduce_add() == 120 && v4a.min(v4b).lane(0) == 5 && v4a.max(v4b).lane(3) == 40
     }
+
+    test "Simd4<f32> executes hardware FMA (NEON fmla.4s), load/store & float reduce_add" {
+        let a: Simd4<f32> = Simd4<f32>.make(1.0, 2.0, 3.0, 4.0)
+        let b: Simd4<f32> = Simd4<f32>.splat(2.0)
+        let c: Simd4<f32> = Simd4<f32>.splat(0.5)
+        // fma: [2.5, 4.5, 6.5, 8.5] => sum = 22.0
+        let fma_res: Simd4<f32> = a.fma(b, c)
+        var buf: Span<f32> = StackBuf.alloc_f32(4)
+        fma_res.store(mut buf, at: 0)
+        let reloaded: Simd4<f32> = Simd4<f32>.load(buf, at: 0)
+        reloaded.lane(0) == 2.5 && reloaded.lane(3) == 8.5 && reloaded.reduce_add() == 22.0
+    }
 }

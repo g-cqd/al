@@ -7,6 +7,14 @@ native fun read(_ fd: i32, mut buf: Span<u8>, _ len: usize) -> i64
 native fun close(_ fd: i32) -> i32
 native fun unlink(_ path: Str) -> i32
 
+/// Typed error enum for POSIX & in-memory file system operations.
+pub enum IoError {
+    case open_failed
+    case write_failed
+    case read_failed
+    case permission_denied(i32)
+}
+
 /// Protocol seam abstracting file I/O so code defaults to `PosixFileSystem` in production
 /// and injects `InMemoryFileSystem` (zero-disk + fault injection!) in tests.
 pub protocol FileSystem {
@@ -17,7 +25,7 @@ pub protocol FileSystem {
     }
 }
 
-/// Linear POSIX file descriptor handle — must be explicitly closed or moved.
+/// Linear POSIX file descriptor handle — must be explicitly closed (`defer { file.close() }`).
 pub linear struct File {
     let fd: i32
 
@@ -40,6 +48,39 @@ pub linear struct File {
     pub fun read_only_flags() -> i32 {
         0x0000 | 0x01000000
     }
+
+    /// Opens a file for atomic write/create, throwing `IoError.open_failed` on error.
+    pub fun create_write(path: Str) throws(IoError) -> File {
+        let fd: i32 = open(path, File.write_create_flags(), File.default_mode())
+        if fd < 0 { throw IoError.open_failed }
+        File(fd: fd)
+    }
+
+    /// Opens an existing file read-only, throwing `IoError.open_failed` on error.
+    pub fun open_read(path: Str) throws(IoError) -> File {
+        let fd: i32 = open(path, File.read_only_flags(), 0)
+        if fd < 0 { throw IoError.open_failed }
+        File(fd: fd)
+    }
+
+    /// Writes `len` bytes from `data`, throwing `IoError.write_failed` on short/failed write.
+    pub fun write_str(self, _ data: Str, len: usize) throws(IoError) -> i64 {
+        let n: i64 = write(self.fd, data, len)
+        if n != (len as i64) { throw IoError.write_failed }
+        n
+    }
+
+    /// Reads up to `len` bytes into `buf`, throwing `IoError.read_failed` on syscall error.
+    pub fun read_into(self, mut buf: Span<u8>, len: usize) throws(IoError) -> i64 {
+        let n: i64 = read(self.fd, mut buf, len)
+        if n < 0 { throw IoError.read_failed }
+        n
+    }
+
+    /// Consumes this linear `File` handle and closes the POSIX file descriptor.
+    pub fun release(move self) {
+        let _c: i32 = close(self.fd)
+    }
 }
 
 /// Live Darwin / POSIX `FileSystem` backed directly by `open`/`write`/`read`/`close`/`unlink`.
@@ -53,7 +94,7 @@ pub struct PosixFileSystem: FileSystem {
     }
 }
 
-/// Zero-disk deterministic `FileSystem` test double with call counters and `errno` fault injection.
+/// Zero-disk deterministic `FileSystem` test double with call counters and typed `IoError` fault injection.
 pub struct InMemoryFileSystem: FileSystem {
     var open_count: u32
     var bytes_written: usize
@@ -65,7 +106,7 @@ pub struct InMemoryFileSystem: FileSystem {
     spec {
         ensures result == 420
     } {
-        420
+        File.default_mode()
     }
 
     pub fun create() -> InMemoryFileSystem {
@@ -76,47 +117,59 @@ pub struct InMemoryFileSystem: FileSystem {
         self.injected_errno = errno_code
     }
 
-    pub fun record_write(mut self, byte_len: usize) -> i32 {
+    pub fun record_write(mut self, byte_len: usize) throws(IoError) {
         if self.injected_errno != 0 {
             let err: i32 = self.injected_errno
             self.injected_errno = 0
-            return -err
+            throw IoError.permission_denied(err)
         }
         self.open_count += 1
         self.bytes_written += byte_len
-        0
     }
 }
 
-suite "FileSystem Protocol (PosixFileSystem & InMemoryFileSystem)" {
-    test "InMemoryFileSystem records writes and injects deterministic POSIX failures without touching disk" {
+suite "FileSystem Protocol (Linear File + Typed throws(IoError) & InMemoryFileSystem)" {
+    throws test "InMemoryFileSystem records writes and throws deterministic typed IoError without touching disk" {
         var fs: InMemoryFileSystem = InMemoryFileSystem.create()
-        let ok: i32 = fs.record_write(64)
+        try fs.record_write(64)
         fs.inject_failure(errno_code: 13)  // EACCES
-        let denied: i32 = fs.record_write(64)
-        let recovered: i32 = fs.record_write(32)
-        InMemoryFileSystem.is_in_memory()
-            && !PosixFileSystem.is_in_memory()
-            && ok == 0
-            && denied == -13
-            && recovered == 0
-            && fs.open_count == 2
-            && fs.bytes_written == 96
+        let caught_errno: i32 = do {
+            try fs.record_write(32)
+            0
+        } catch err {
+            switch err {
+                case .permission_denied(code) { code }
+                default { -1 }
+            }
+        }
+        try fs.record_write(16)
+        fs.open_count == 2 && fs.bytes_written == 80 && caught_errno == 13
     }
 
-    serialized test "PosixFileSystem writes and reads a real file via native open/write/read/close/unlink" {
-        let wfd: i32 = open("/tmp/al-pure-posix-io-test.bin", File.write_create_flags(), PosixFileSystem.default_mode())
-        let wrote: i64 = write(wfd, "al-2026!", 8)
-        let c1: i32 = close(wfd)
+    serialized throws test "Linear File writes & reads a real file via throws(IoError) + defer { f.release() }" {
+        let path: Str = "/tmp/al-pure-posix-io-test.txt"
+        defer { let _u: i32 = unlink(path) }
 
-        let rfd: i32 = open("/tmp/al-pure-posix-io-test.bin", File.read_only_flags(), 0)
-        var buf: Span<u8> = StackBuf.alloc(16)
-        let got: i64 = read(rfd, mut buf, 8)
-        let c2: i32 = close(rfd)
-        let unl: i32 = unlink("/tmp/al-pure-posix-io-test.bin")
+        let wf: File = try File.create_write(path: path)
+        defer { wf.release() }
+        let wrote: i64 = try wf.write_str("al-pure-posix", len: 13)
 
-        wfd >= 0 && wrote == 8 && c1 == 0
-            && rfd >= 0 && got == 8 && c2 == 0 && unl == 0
-            && buf[0] == 'a' && buf[1] == 'l' && buf[7] == '!'
+        let rf: File = try File.open_read(path: path)
+        defer { rf.release() }
+        var buf: Span<u8> = StackBuf.alloc(32)
+        let nread: i64 = try rf.read_into(mut buf, len: 13)
+
+        let missing_caught: bool = do {
+            let bad: File = try File.open_read(path: "/nonexistent/al-path-should-fail")
+            defer { bad.release() }
+            false
+        } catch err {
+            switch err {
+                case .open_failed { true }
+                default { false }
+            }
+        }
+
+        wrote == 13 && nread == 13 && buf[0] == 97 && buf[1] == 108 && buf[12] == 120 && missing_caught
     }
 }

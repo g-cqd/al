@@ -46,8 +46,17 @@ extension AlBuiltinDocs {
         ),
         Entry(
             name: "Simd4",
-            signature: "struct Simd4<u32>",
-            summary: "128-bit hardware SIMD vector of four `u32` lanes (`<4 x i32>`)."
+            signature: "struct Simd4<u32> / Simd4<f32>",
+            summary:
+                "128-bit hardware SIMD vector of four `u32` or `f32` lanes (`<4 x i32>` / `<4 x float>`), with hardware `fma(b, c)` lowering to NEON `FMLA.4S`."
+        ),
+        Entry(
+            name: "fma",
+            owner: "Simd4",
+            signature: "a.fma(_ b: Simd4<f32>, _ c: Simd4<f32>) -> Simd4<f32>",
+            summary:
+                "Fused multiply-add (`a * b + c`) lowering to `@llvm.fma.v4f32` → Apple Silicon NEON `FMLA.4S` / AVX2 `VFMADD231PS`.",
+            params: ["b: Simd4<f32>", "c: Simd4<f32>"]
         ),
         Entry(
             name: "Simd16",
@@ -178,8 +187,21 @@ extension AlBuiltinDocs {
         ),
         Entry(
             name: "MetalBuffer",
-            signature: "struct MetalBuffer (use al.std.gpu.device)",
-            summary: "Zero-copy Apple Silicon Unified Memory buffer (`write_u32`, `read_u32`, `is_valid`, `release`)."
+            signature: "linear struct MetalBuffer (use al.std.gpu.device)",
+            summary:
+                "Linear zero-copy Apple Silicon Unified Memory buffer (`write_u32`, `read_u32`, `write_f32`, `read_f32`, `release(move self)`)."
+        ),
+        Entry(
+            name: "MetalError",
+            signature: "enum MetalError (use al.std.gpu.device)",
+            summary:
+                "Typed error enum thrown by `MetalDevice` (`no_device`, `queue_creation_failed`, `shader_compile_failed`, `function_not_found`, `pipeline_creation_failed`, `buffer_allocation_failed`)."
+        ),
+        Entry(
+            name: "IoError",
+            signature: "enum IoError (use al.std.io.file)",
+            summary:
+                "Typed error enum thrown by linear `File` and `InMemoryFileSystem` (`open_failed`, `write_failed`, `read_failed`, `permission_denied(i32)`)."
         ),
         Entry(
             name: "MetalPipeline",

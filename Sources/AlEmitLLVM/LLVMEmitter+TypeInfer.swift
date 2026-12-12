@@ -30,6 +30,13 @@ extension LLVMEmitter {
             case .cast(_, let ty): return resolveTypeExpr(ty)
             case .call(let callee, let gArgs, _):
                 return inferCallType(callee: callee, genericArgs: gArgs, ir: ir, hint: hint)
+            case .tryExpr(let i):
+                return inferExprType(i, ir: ir, hint: hint)
+            case .doCatch(let body, _, let catchBody):
+                return body.trailingExpr.map { inferExprType($0, ir: ir, hint: hint) }
+                    ?? catchBody.trailingExpr.map { inferExprType($0, ir: ir, hint: hint) } ?? hint
+            case .floatLit:
+                return hint == .f32 ? .f32 : .f64
             case .boolLit: return .bool
             case .intLit: return hint == .bool ? .i64 : hint
             case .charLit: return .u8
@@ -70,7 +77,7 @@ extension LLVMEmitter {
     static func exprMayHaveEffect(_ expr: Expr?) -> Bool {
         guard let expr else { return false }
         switch expr {
-            case .call, .index, .awaitExpr, .tryPropagate, .switchExpr, .block:
+            case .call, .index, .awaitExpr, .tryExpr, .doCatch, .tryPropagate, .switchExpr, .block:
                 return true
             case .binary(let op, let lhs, let rhs):
                 if op == .div || op == .mod { return true }
@@ -125,7 +132,9 @@ extension LLVMEmitter {
                     if baseName == "ObjC" {
                         switch methodName {
                             case "load_u32": return .u32
-                            case "void0", "void1", "void3", "set_bytes_u32", "dispatch_1d", "dispatch_2d", "store_u32":
+                            case "load_f32": return .f32
+                            case "void0", "void1", "void3", "set_bytes_u32", "dispatch_1d", "dispatch_2d", "store_u32",
+                                "store_f32":
                                 return .void
                             default: return .u64
                         }

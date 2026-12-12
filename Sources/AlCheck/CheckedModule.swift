@@ -3,10 +3,14 @@ public import AlParse
 public struct FunctionSignature: Sendable, Equatable {
     public let params: [AlType]
     public let returnType: AlType
+    public let thrownType: AlType?
 
-    public init(params: [AlType], returnType: AlType) {
+    public var isThrows: Bool { thrownType != nil }
+
+    public init(params: [AlType], returnType: AlType, thrownType: AlType? = nil) {
         self.params = params
         self.returnType = returnType
+        self.thrownType = thrownType
     }
 }
 

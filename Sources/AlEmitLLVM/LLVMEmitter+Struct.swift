@@ -48,6 +48,8 @@ extension LLVMEmitter {
             case .u16: return "i16"
             case .u32, .i32: return "i32"
             case .u64, .i64, .usize: return "i64"
+            case .f32: return "float"
+            case .f64: return "double"
             case .span: return "ptr"
             case .simd(let lanes, let elem):
                 return "<\(lanes) x \(llvmType(elem, layouts: layouts, enumLayouts: enumLayouts))>"
@@ -65,8 +67,8 @@ extension LLVMEmitter {
             case .bool: return 1
             case .u8: return 8
             case .u16: return 16
-            case .u32, .i32: return 32
-            case .u64, .i64, .usize: return 64
+            case .u32, .i32, .f32: return 32
+            case .u64, .i64, .usize, .f64: return 64
             default: return 64
         }
     }
@@ -77,9 +79,29 @@ extension LLVMEmitter {
         if case .enumType = dst.unwrappedSecret { return val }
         if case .simd = src.unwrappedSecret { return val }
         if case .simd = dst.unwrappedSecret { return val }
+        if dst == .void { return val }
+        let srcFloat = src.unwrappedSecret == .f32 || src.unwrappedSecret == .f64
+        let dstFloat = dst.unwrappedSecret == .f32 || dst.unwrappedSecret == .f64
+        if srcFloat || dstFloat {
+            if src.unwrappedSecret == dst.unwrappedSecret { return val }
+            let res = ir.fresh("fconv")
+            let sIR = llvmType(src)
+            let dIR = llvmType(dst)
+            if srcFloat && dstFloat {
+                let op = src.unwrappedSecret == .f32 ? "fpext" : "fptrunc"
+                ir.emit("\(res) = \(op) \(sIR) \(val) to \(dIR)")
+            } else if srcFloat {
+                let op = dst.isSignedInt ? "fptosi" : "fptoui"
+                ir.emit("\(res) = \(op) \(sIR) \(val) to \(dIR)")
+            } else {
+                let op = src.isSignedInt ? "sitofp" : "uitofp"
+                ir.emit("\(res) = \(op) \(sIR) \(val) to \(dIR)")
+            }
+            return res
+        }
         let srcW = bitWidth(src)
         let dstW = bitWidth(dst)
-        if srcW == dstW || dst == .void { return val }
+        if srcW == dstW { return val }
         let res = ir.fresh("conv")
         if srcW < dstW {
             let op = src.isSignedInt ? "sext" : "zext"
@@ -88,6 +110,11 @@ extension LLVMEmitter {
             ir.emit("\(res) = trunc i\(srcW) \(val) to i\(dstW)")
         }
         return res
+    }
+
+    static func llvmFloatLiteral(_ value: Double, isF32: Bool) -> String {
+        let bits = isF32 ? Double(Float(value)).bitPattern : value.bitPattern
+        return "0x" + String(bits, radix: 16, uppercase: true)
     }
 
     static func resolveTypeExpr(_ ty: TypeExpr) -> AlType {
@@ -104,6 +131,8 @@ extension LLVMEmitter {
                     case "usize": return .usize
                     case "i32": return .i32
                     case "i64": return .i64
+                    case "f32": return .f32
+                    case "f64": return .f64
                     case "Span":
                         return .span(args.first.map(resolveTypeExpr) ?? .u8)
                     case "Simd2":
@@ -125,7 +154,7 @@ extension LLVMEmitter {
 
     static func structTypeName(_ ty: AlType) -> String? {
         switch ty.unwrappedSecret {
-            case .structType(let n), .linear(let n): return n
+            case .structType(let n), .linear(let n), .enumType(let n): return n
             default: return nil
         }
     }
@@ -134,7 +163,7 @@ extension LLVMEmitter {
         guard let layout = layouts[name], !layout.fields.isEmpty else { return false }
         return layout.fields.allSatisfy { field in
             switch field.type.unwrappedSecret {
-                case .bool, .u8, .u16, .u32, .i32, .u64, .i64, .usize: return true
+                case .bool, .u8, .u16, .u32, .i32, .u64, .i64, .usize, .f32, .f64: return true
                 default: return false
             }
         }

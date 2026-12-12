@@ -4,7 +4,10 @@ internal import AlParse
 extension LLVMEmitter {
     static func emitExpr(_ expr: Expr, hint: AlType, into ir: inout IRBuilder) -> String {
         switch expr {
-            case .intLit(let val): return "\(val)"
+            case .intLit(let val):
+                if hint == .f32 || hint == .f64 { return llvmFloatLiteral(Double(val), isF32: hint == .f32) }
+                return "\(val)"
+            case .floatLit(let val): return llvmFloatLiteral(val, isF32: hint == .f32)
             case .boolLit(let b): return b ? "true" : "false"
             case .charLit(let ch): return "\(ch)"
             case .stringLit(let raw): return ir.stringPool.intern(raw)
@@ -55,6 +58,10 @@ extension LLVMEmitter {
                     return emitAsyncLetJoin(handle: handle, into: &ir)
                 }
                 return emitExpr(i, hint: hint, into: &ir)
+            case .tryExpr(let i):
+                return emitExpr(i, hint: hint, into: &ir)
+            case .doCatch(let body, let binding, let catchBody):
+                return emitDoCatch(body: body, errorBinding: binding, catchBody: catchBody, hint: hint, into: &ir)
             case .tryPropagate(let i):
                 return emitTryPropagate(inner: i, hint: hint, into: &ir)
             case .moveExpr(let i), .mutExpr(let i):
@@ -97,7 +104,12 @@ extension LLVMEmitter {
         let val = emitExpr(inner, hint: ty, into: &ir)
         let dst = ir.fresh("un")
         switch op {
-            case .neg: ir.emit("\(dst) = sub \(tyStr) 0, \(val)")
+            case .neg:
+                if ty == .f32 || ty == .f64 {
+                    ir.emit("\(dst) = fneg \(tyStr) \(val)")
+                } else {
+                    ir.emit("\(dst) = sub \(tyStr) 0, \(val)")
+                }
             case .not: ir.emit("\(dst) = xor i1 \(val), true")
             case .bitNot: ir.emit("\(dst) = xor \(tyStr) \(val), -1")
         }
@@ -188,6 +200,17 @@ extension LLVMEmitter {
                 argPieces.append("\(llvmType(pTy, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)) \(val)")
             }
         }
+        if let thrownTy = sig.thrownType {
+            let aggIR = throwingReturnIRType(
+                returnType: sig.returnType,
+                thrownType: thrownTy,
+                layouts: ir.structLayouts,
+                enumLayouts: ir.enumLayouts
+            )
+            let rawAgg = ir.fresh("tcall")
+            ir.emit("\(rawAgg) = call \(aggIR) @\(llvmSym)(\(argPieces.joined(separator: ", ")))")
+            return emitThrowingCallUnwrap(rawAgg: rawAgg, calleeSig: sig, into: &ir)
+        }
         let retStr = llvmType(sig.returnType, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
         let callSig = (isNative && key == "open") ? "i32 (ptr, i32, ...)" : retStr
         if sig.returnType == .void {
@@ -228,12 +251,30 @@ extension LLVMEmitter {
 
         let opTy = pickBinaryOperandType(lhs: lhs, rhs: rhs, ir: ir, hint: hint)
         let tyStr = llvmType(opTy)
+        let isFloat = opTy == .f32 || opTy == .f64
         let signed = opTy.isSignedInt
         let lRaw = emitExpr(lhs, hint: opTy, into: &ir)
         let lVal = coerceValue(lRaw, from: inferExprType(lhs, ir: ir, hint: opTy), to: opTy, into: &ir)
         let rRaw = emitExpr(rhs, hint: opTy, into: &ir)
         let rVal = coerceValue(rRaw, from: inferExprType(rhs, ir: ir, hint: opTy), to: opTy, into: &ir)
         let dst = ir.fresh("op")
+        if isFloat {
+            switch op {
+                case .add, .addWrap: ir.emit("\(dst) = fadd \(tyStr) \(lVal), \(rVal)")
+                case .sub, .subWrap: ir.emit("\(dst) = fsub \(tyStr) \(lVal), \(rVal)")
+                case .mul, .mulWrap: ir.emit("\(dst) = fmul \(tyStr) \(lVal), \(rVal)")
+                case .div: ir.emit("\(dst) = fdiv \(tyStr) \(lVal), \(rVal)")
+                case .mod: ir.emit("\(dst) = frem \(tyStr) \(lVal), \(rVal)")
+                case .eq, .equiv: ir.emit("\(dst) = fcmp oeq \(tyStr) \(lVal), \(rVal)")
+                case .ne: ir.emit("\(dst) = fcmp one \(tyStr) \(lVal), \(rVal)")
+                case .lt: ir.emit("\(dst) = fcmp olt \(tyStr) \(lVal), \(rVal)")
+                case .le: ir.emit("\(dst) = fcmp ole \(tyStr) \(lVal), \(rVal)")
+                case .gt: ir.emit("\(dst) = fcmp ogt \(tyStr) \(lVal), \(rVal)")
+                case .ge: ir.emit("\(dst) = fcmp oge \(tyStr) \(lVal), \(rVal)")
+                default: ir.emit("\(dst) = fadd \(tyStr) \(lVal), \(rVal)")
+            }
+            return dst
+        }
         let nwFlag = signed ? "nsw" : "nuw"
 
         switch op {

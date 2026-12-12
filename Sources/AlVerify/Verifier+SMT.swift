@@ -88,6 +88,8 @@ extension Verifier {
         ctx: inout SMTContext,
         targetType: AlType
     ) -> String {
+        let savedGuardCount = ctx.pathGuard.count
+        defer { ctx.pathGuard.removeLast(ctx.pathGuard.count - savedGuardCount) }
         for stmt in block.statements {
             if let returned = lowerStmt(stmt, env: &env, ctx: &ctx, targetType: targetType) {
                 return returned
@@ -127,6 +129,11 @@ extension Verifier {
             case .returnStmt(let expr):
                 return expr.map { lowerExpr($0, env: env, ctx: &ctx, hint: targetType) }
             case .expr(let expr):
+                if case .ifExpr(let cond, let thenB, nil) = expr, blockAlwaysExits(thenB) {
+                    let condSMT = lowerExpr(cond, env: env, ctx: &ctx, hint: .bool)
+                    ctx.pathGuard.append("(not \(condSMT))")
+                    return nil
+                }
                 _ = lowerExpr(expr, env: env, ctx: &ctx, hint: targetType)
                 return nil
             case .forCond(let loop):
@@ -143,8 +150,17 @@ extension Verifier {
                 let elemTy = ctx.spanElemTypes[target] ?? .u8
                 _ = lowerExpr(val, env: env, ctx: &ctx, hint: elemTy)
                 return nil
-            case .deferStmt, .memberAssign, .breakStmt, .continueStmt:
+            case .deferStmt, .throwStmt, .memberAssign, .breakStmt, .continueStmt:
                 return nil
+        }
+    }
+
+    private static func blockAlwaysExits(_ block: BlockExpr) -> Bool {
+        block.statements.contains { stmt in
+            switch stmt {
+                case .returnStmt, .throwStmt: return true
+                default: return false
+            }
         }
     }
 
@@ -223,7 +239,8 @@ extension Verifier {
                 return lowerIf(cond: cond, thenB: thenB, elseB: elseB, env: env, ctx: &ctx, hint: hint)
             case .call(let callee, _, let args):
                 return lowerCall(callee: callee, args: args, env: env, ctx: &ctx, hint: hint)
-            case .awaitExpr(let inner), .moveExpr(let inner), .mutExpr(let inner), .tryPropagate(let inner):
+            case .awaitExpr(let inner), .moveExpr(let inner), .mutExpr(let inner), .tryExpr(let inner),
+                .tryPropagate(let inner):
                 return lowerExpr(inner, env: env, ctx: &ctx, hint: hint)
             default:
                 return bvConst(0, width: width)

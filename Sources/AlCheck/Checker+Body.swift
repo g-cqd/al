@@ -63,6 +63,17 @@ extension Checker {
                         consumeLinear(name, ctx: &ctx)
                     }
                 }
+            case .throwStmt(let expr):
+                let errTy = checkExpr(expr, ctx: &ctx)
+                if ctx.catchDepth > 0 {
+                    if ctx.caughtErrorType == nil { ctx.caughtErrorType = errTy }
+                } else if let expected = ctx.thrownType {
+                    if expected != .i32, errTy != expected {
+                        ctx.error("cannot throw '\(errTy)' from function declared 'throws(\(expected))'")
+                    }
+                } else {
+                    ctx.error("'throw' is only allowed inside a 'throws' function or 'do { ... } catch' block")
+                }
 
             case .breakStmt, .continueStmt:
                 break
@@ -124,6 +135,7 @@ extension Checker {
     static func checkExpr(_ expr: Expr, ctx: inout FunctionContext) -> AlType {
         switch expr {
             case .intLit: return .i32
+            case .floatLit: return .f64
             case .boolLit: return .bool
             case .charLit: return .u8
             case .stringLit: return .structType("Str")
@@ -154,6 +166,27 @@ extension Checker {
                 return innerTy
             case .awaitExpr(let inner):
                 return checkAwait(inner, ctx: &ctx)
+            case .tryExpr(let inner):
+                let prevTry = ctx.inTry
+                ctx.inTry = true
+                let res = checkExpr(inner, ctx: &ctx)
+                ctx.inTry = prevTry
+                return res
+            case .doCatch(let body, let errorBinding, let catchBody):
+                let prevCaught = ctx.caughtErrorType
+                ctx.catchDepth += 1
+                ctx.caughtErrorType = nil
+                let bodyTy = checkBlock(body, ctx: &ctx)
+                let inferredErr = ctx.caughtErrorType ?? .i32
+                ctx.catchDepth -= 1
+                ctx.caughtErrorType = prevCaught
+                let savedEnv = ctx.env
+                if let errorBinding {
+                    ctx.env[errorBinding] = inferredErr
+                }
+                let catchTy = checkBlock(catchBody, ctx: &ctx)
+                ctx.env = savedEnv
+                return bodyTy == .void ? catchTy : bodyTy
             case .member(let base, let name): return checkMember(base: base, name: name, ctx: &ctx)
             case .index(let base, let idx): return checkIndex(base: base, idx: idx, ctx: &ctx)
             case .genericType(let name, let args):

@@ -110,7 +110,7 @@ public enum CEmitter {
                 var out = "\(indent)while (\(emitExpr(loop.cond, isCT: isCT))) {\n"
                 out += emitBlock(loop.body, indent: indent + "    ", isReturn: false, isCT: isCT)
                 return out + "\(indent)}\n"
-            case .deferStmt:
+            case .deferStmt, .throwStmt:
                 return ""
             case .expr(let expr):
                 return emitExprStmt(expr, indent: indent, isCT: isCT)

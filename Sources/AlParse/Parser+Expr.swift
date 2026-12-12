@@ -106,6 +106,10 @@ extension Parser {
                     advance()
                     return .awaitExpr(try parseUnary())
                 }
+                if isIdent("try") {
+                    advance()
+                    return .tryExpr(try parseUnary())
+                }
                 return try parsePostfix()
         }
     }
@@ -258,6 +262,9 @@ extension Parser {
     private mutating func parsePrimary() throws(ParseError) -> Expr {
         switch current.kind {
             case .intLit: return .intLit(parseIntLiteral(text(advance())))
+            case .floatLit:
+                let raw = String(text(advance()).filter { $0 != "_" })
+                return .floatLit(Double(raw) ?? 0.0)
             case .kwTrue:
                 advance()
                 return .boolLit(true)
@@ -270,7 +277,11 @@ extension Parser {
             case .hash:
                 advance()
                 return .ident(try expectIdent("comptime parameter name"))
-            case .ident: return .ident(text(advance()))
+            case .ident:
+                if isIdent("do"), peek().kind == .lBrace {
+                    return try parseDoCatchExpr()
+                }
+                return .ident(text(advance()))
             case .dot: return try parseContextualPrimary()
             case .lParen:
                 advance()
@@ -291,6 +302,21 @@ extension Parser {
             default:
                 throw ParseError(message: "expected expression, found '\(text(current))'", offset: current.offset)
         }
+    }
+
+    private mutating func parseDoCatchExpr() throws(ParseError) -> Expr {
+        advance()  // 'do'
+        let body = try parseBlock()
+        guard isIdent("catch") else {
+            throw ParseError(message: "expected 'catch' after 'do { ... }'", offset: current.offset)
+        }
+        advance()
+        var binding: String?
+        if current.kind == .ident, current.kind != .lBrace {
+            binding = text(advance())
+        }
+        let catchBody = try parseBlock()
+        return .doCatch(body: body, errorBinding: binding, catchBody: catchBody)
     }
 
     private mutating func parseContextualPrimary() throws(ParseError) -> Expr {

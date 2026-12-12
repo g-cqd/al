@@ -37,22 +37,15 @@ extension LLVMEmitter {
         }
         let scopeDefers = ir.deferScopes.popLast() ?? []
         if !ir.terminated {
-            for deferred in scopeDefers.reversed() {
-                _ = emitBlock(deferred, targetType: .void, fnReturnType: retTy, into: &ir)
+            for entry in scopeDefers.reversed() where !entry.onError {
+                _ = emitBlock(entry.body, targetType: .void, fnReturnType: retTy, into: &ir)
             }
         }
         return result
     }
 
     static func emitAllActiveDefers(retType: AlType, into ir: inout IRBuilder) {
-        let scopes = ir.deferScopes
-        ir.deferScopes = []
-        for scope in scopes.reversed() {
-            for deferred in scope.reversed() {
-                _ = emitBlock(deferred, targetType: .void, fnReturnType: retType, into: &ir)
-            }
-        }
-        ir.deferScopes = scopes
+        emitActiveDefers(fromDepth: 0, isErrorPath: false, retType: retType, into: &ir)
     }
 
     private static func emitStmt(_ stmt: Stmt, retType: AlType, into ir: inout IRBuilder) {
@@ -109,16 +102,13 @@ extension LLVMEmitter {
                         to: fnRet,
                         into: &ir
                     )
-                    emitAllActiveDefers(retType: fnRet, into: &ir)
-                    emitFunctionEpilogueGuards(into: &ir)
-                    ir.emitTerminator(
-                        "ret \(llvmType(fnRet, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)) \(coerced)"
-                    )
+                    emitReturnSuccess(value: coerced, into: &ir)
                 } else {
-                    emitAllActiveDefers(retType: fnRet, into: &ir)
-                    emitFunctionEpilogueGuards(into: &ir)
-                    ir.emitTerminator("ret void")
+                    emitReturnSuccess(value: nil, into: &ir)
                 }
+
+            case .throwStmt(let expr):
+                emitThrowStmt(expr, into: &ir)
 
             case .breakStmt:
                 if let loop = ir.loopStack.last { ir.emitTerminator("br label %\(loop.breakLabel)") }
@@ -133,13 +123,15 @@ extension LLVMEmitter {
                 emitForCond(loop, retType: retType, into: &ir)
 
             case .deferStmt(let onError, let body):
-                if !onError, !ir.deferScopes.isEmpty {
-                    ir.deferScopes[ir.deferScopes.count - 1].append(body)
+                if !ir.deferScopes.isEmpty {
+                    ir.deferScopes[ir.deferScopes.count - 1].append(DeferEntry(onError: onError, body: body))
                 }
 
             case .expr(let expr):
                 if case .ifExpr(let cond, let thenB, let elseB) = expr {
                     emitIfStmt(cond: cond, thenB: thenB, elseB: elseB, retType: retType, into: &ir)
+                } else if case .doCatch(let body, let binding, let catchBody) = expr {
+                    _ = emitDoCatch(body: body, errorBinding: binding, catchBody: catchBody, hint: .void, into: &ir)
                 } else {
                     _ = emitExpr(expr, hint: retType, into: &ir)
                 }
@@ -155,6 +147,7 @@ extension LLVMEmitter {
                 switch fn {
                     case "alloc": (.u8, "i8")
                     case "alloc_u32": (.u32, "i32")
+                    case "alloc_f32": (.f32, "float")
                     case "alloc_u64": (.u64, "i64")
                     default: nil
                 }

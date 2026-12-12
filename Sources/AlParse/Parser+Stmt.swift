@@ -31,12 +31,23 @@ extension Parser {
                 return .returnStmt(try parseExpr())
             case .kwDefer:
                 advance()
-                let onErr = isIdent("on_err")
-                if onErr { advance() }
+                var onErr = isIdent("on_err") || isIdent("on_error")
+                if onErr {
+                    advance()
+                } else if current.kind == .lParen {
+                    advance()
+                    onErr = isIdent("on_err") || isIdent("on_error")
+                    if onErr { advance() }
+                    try expect(.rParen, "')'")
+                }
                 return .deferStmt(onError: onErr, body: try parseBlock())
             case .kwFor:
                 return try parseForStmt()
             default:
+                if isIdent("throw") {
+                    advance()
+                    return .throwStmt(try parseExpr())
+                }
                 if isIdent("async"), peek().kind == .kwLet {
                     advance()
                     return try parseAsyncLetStmt()

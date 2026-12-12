@@ -136,6 +136,14 @@ extension LLVMEmitter {
                 ir.emit("\(res) = extractelement \(op.vTy) \(op.lhs), i32 \(idx)")
                 return res
             case "reduce_add", "reduce_or", "reduce_xor":
+                if method == "reduce_add", op.elem == .f32 || op.elem == .f64 {
+                    let fSuffix = op.elem == .f32 ? "f32" : "f64"
+                    let intrName = "llvm.vector.reduce.fadd.v\(op.lanes)\(fSuffix)"
+                    ir.runtime.simdIntrinsics.insert("declare \(op.eTy) @\(intrName)(\(op.eTy), \(op.vTy))")
+                    let res = ir.fresh("vfred")
+                    ir.emit("\(res) = call \(op.eTy) @\(intrName)(\(op.eTy) -0.0, \(op.vTy) \(op.lhs))")
+                    return res
+                }
                 let kind = method == "reduce_add" ? "add" : (method == "reduce_or" ? "or" : "xor")
                 let intrName = "llvm.vector.reduce.\(kind).v\(op.lanes)\(op.eTy)"
                 ir.runtime.simdIntrinsics.insert("declare \(op.eTy) @\(intrName)(\(op.vTy))")
@@ -163,12 +171,10 @@ extension LLVMEmitter {
         into ir: inout IRBuilder
     ) -> String? {
         switch method {
-            case "add", "sub", "mul", "and", "or", "xor":
-                guard let rhsExpr = args.first?.value else { return op.lhs }
-                let rhs = emitExpr(rhsExpr, hint: op.simdTy, into: &ir)
-                let res = ir.fresh("v\(method)")
-                ir.emit("\(res) = \(method) \(op.vTy) \(op.lhs), \(rhs)")
-                return res
+            case "add", "sub", "mul", "div", "and", "or", "xor":
+                return emitSimdBinaryOp(op, method: method, args: args, into: &ir)
+            case "fma":
+                return emitSimdFma(op, args: args, into: &ir)
             case "not":
                 let ones = splatLiteral("-1", lanes: op.lanes, eTy: op.eTy)
                 let res = ir.fresh("vnot")
@@ -253,6 +259,40 @@ extension LLVMEmitter {
         ir.emit("\(s1) = add <2 x i64> \(lhs), \(rhs)")
         ir.emit("\(s2) = add <2 x i64> \(s1), \(dbl)")
         return s2
+    }
+
+    private static func emitSimdBinaryOp(
+        _ op: SimdOperand,
+        method: String,
+        args: [CallArg],
+        into ir: inout IRBuilder
+    ) -> String {
+        guard let rhsExpr = args.first?.value else { return op.lhs }
+        let rhs = emitExpr(rhsExpr, hint: op.simdTy, into: &ir)
+        let res = ir.fresh("v\(method)")
+        let isFloat = op.elem == .f32 || op.elem == .f64
+        let llvmOp: String =
+            switch method {
+                case "add": isFloat ? "fadd" : "add"
+                case "sub": isFloat ? "fsub" : "sub"
+                case "mul": isFloat ? "fmul" : "mul"
+                case "div": isFloat ? "fdiv" : (op.elem.isSignedInt ? "sdiv" : "udiv")
+                default: method
+            }
+        ir.emit("\(res) = \(llvmOp) \(op.vTy) \(op.lhs), \(rhs)")
+        return res
+    }
+
+    private static func emitSimdFma(_ op: SimdOperand, args: [CallArg], into ir: inout IRBuilder) -> String {
+        guard args.count >= 2 else { return op.lhs }
+        let bVal = emitExpr(args[0].value, hint: op.simdTy, into: &ir)
+        let cVal = emitExpr(args[1].value, hint: op.simdTy, into: &ir)
+        let fSuffix = op.elem == .f32 ? "f32" : (op.elem == .f64 ? "f64" : op.eTy)
+        let intrName = "llvm.fma.v\(op.lanes)\(fSuffix)"
+        ir.runtime.simdIntrinsics.insert("declare \(op.vTy) @\(intrName)(\(op.vTy), \(op.vTy), \(op.vTy))")
+        let res = ir.fresh("vfma")
+        ir.emit("\(res) = call \(op.vTy) @\(intrName)(\(op.vTy) \(op.lhs), \(op.vTy) \(bVal), \(op.vTy) \(cVal))")
+        return res
     }
 
     private static func emitSimdBitAndShuffle(

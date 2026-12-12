@@ -51,6 +51,7 @@ public enum Pattern: Sendable, Equatable {
 
 public indirect enum Expr: Sendable, Equatable {
     case intLit(Int64)
+    case floatLit(Double)
     case boolLit(Bool)
     case charLit(UInt8)
     case stringLit(String)
@@ -72,6 +73,8 @@ public indirect enum Expr: Sendable, Equatable {
     case moveExpr(Expr)
     case mutExpr(Expr)
     case awaitExpr(Expr)
+    case tryExpr(Expr)
+    case doCatch(body: BlockExpr, errorBinding: String?, catchBody: BlockExpr)
     case tryPropagate(Expr)
 }
 

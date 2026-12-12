@@ -143,10 +143,41 @@ public enum AlBuiltinDocs {
         ),
         Entry(
             name: "defer",
-            signature: "defer { ... }",
+            signature: "defer [(on_error)] { ... }",
             summary:
-                "Registers a cleanup block executed in strict LIFO order on every exit path from the enclosing scope (including early `return`).",
-            example: "let buf: MetalBuffer = dev.new_shared_buffer(bytes: 16384)\ndefer { buf.release() }"
+                "Registers a cleanup block executed in strict LIFO order on scope exit (including early `return` and `throw`). `defer(on_error) { ... }` runs only when unwinding through a `throw`.",
+            example: "let buf: MetalBuffer = try dev.new_shared_buffer(bytes: 16384)\ndefer { buf.release() }"
+        ),
+        Entry(
+            name: "throws",
+            signature: "fun f(...) throws(ErrorType) -> T",
+            summary:
+                "Zero-cost typed error declaration lowering to a tagged register aggregate `{ i8, T, ErrorType }` — zero stack-unwinding tables, zero heap allocation, works in `wasm32` and `no_std` kernels.",
+            example: "pub fun open(path: Str) throws(IoError) -> File"
+        ),
+        Entry(
+            name: "throw",
+            signature: "throw <error_expr>",
+            summary:
+                "Exits the enclosing `throws(E)` function or jumps directly into an enclosing `do { ... } catch err { ... }` block after running active LIFO `defer` and `defer(on_error)` blocks."
+        ),
+        Entry(
+            name: "try",
+            signature: "try <throwing_expr>",
+            summary:
+                "Marks every call to a `throws(E)` function explicitly. Propagates errors to the enclosing `throws(E)` caller or `do { ... } catch` handler with zero overhead."
+        ),
+        Entry(
+            name: "do",
+            signature: "do { ... } catch err { ... }",
+            summary:
+                "Catches typed errors thrown inside the `do` block and binds the exact error enum/value to `err` inside `catch`."
+        ),
+        Entry(
+            name: "catch",
+            signature: "do { ... } catch err { ... }",
+            summary:
+                "Handles a typed error thrown from a `do` block; supports exhaustive `switch err { case ... }`."
         ),
         Entry(
             name: "async",
