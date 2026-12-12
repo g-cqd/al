@@ -84,6 +84,23 @@ extension LLVMEmitter {
                 let tx = emitU64(args[3].value, into: &ir)
                 let ty = emitU64(args[4].value, into: &ir)
                 return emitMTLDispatch(enc: enc, gx: gx, gy: gy, tx: tx, ty: ty, into: &ir)
+            case "compile_library":
+                guard args.count >= 2 else { return "0" }
+                let dev = emitIntToPtr(args[0].value, into: &ir)
+                let src = emitU64(args[1].value, into: &ir)
+                let errSlot = ir.fresh("mtl_err_slot")
+                let selStr = ir.stringPool.intern("\"newLibraryWithSource:options:error:\"")
+                let sel = ir.fresh("sel_lib")
+                let lib = ir.fresh("mtl_lib")
+                let asInt = ir.fresh("mtl_lib_i")
+                ir.emit("\(errSlot) = alloca ptr, align 8")
+                ir.emit("store ptr null, ptr \(errSlot), align 8")
+                ir.emit("\(sel) = call ptr @sel_registerName(ptr \(selStr))")
+                ir.emit(
+                    "\(lib) = call ptr (ptr, ptr, i64, i64, ptr) @objc_msgSend(ptr \(dev), ptr \(sel), i64 \(src), i64 0, ptr \(errSlot))"
+                )
+                ir.emit("\(asInt) = ptrtoint ptr \(lib) to i64")
+                return asInt
             case "load_u32":
                 guard args.count >= 2 else { return "0" }
                 let ptr = emitIntToPtr(args[0].value, into: &ir)

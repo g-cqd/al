@@ -6,6 +6,7 @@ public struct AlSymbolInfo: Sendable, Equatable {
     public let qualifiedName: String
     public let kind: SymbolKind
     public let range: AemiLSP.Range
+    public let uri: DocumentURI?
     public let signature: String
     public let proofBadge: String?
     public let documentation: String?
@@ -16,6 +17,7 @@ public struct AlSymbolInfo: Sendable, Equatable {
         qualifiedName: String,
         kind: SymbolKind,
         range: AemiLSP.Range,
+        uri: DocumentURI? = nil,
         signature: String,
         proofBadge: String?,
         documentation: String? = nil,
@@ -25,6 +27,7 @@ public struct AlSymbolInfo: Sendable, Equatable {
         self.qualifiedName = qualifiedName
         self.kind = kind
         self.range = range
+        self.uri = uri
         self.signature = signature
         self.proofBadge = proofBadge
         self.documentation = documentation

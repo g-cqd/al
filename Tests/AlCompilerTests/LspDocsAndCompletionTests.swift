@@ -124,4 +124,65 @@ struct LspDocsAndCompletionTests {
         #expect(out.contains("\"label\":\"compile_pipeline\""))
         #expect(out.contains("\"activeParameter\":1"))
     }
+
+    @Test("Cross-file use-import definition jumps into stdlib file, plus references & semanticTokens")
+    func crossFileDefinitionReferencesAndSemanticTokens() async throws {
+        let server = AlLanguageService.makeServer()
+        let sink = CollectorSink()
+        let consumerPath = TestSupport.repoRoot.appendingPathComponent("stdlib/gpu/metal.al").path
+        let uri = "file://\(consumerPath)"
+        let source = """
+            mod demo.gpu_consumer
+            use al.std.gpu.device
+            pub fun check_gpu() -> bool {
+                let dev: MetalDevice = MetalDevice.system_default()
+                dev.is_valid()
+            }
+            """
+
+        let messages: [[UInt8]] = try [
+            frame(["jsonrpc": "2.0", "id": 1, "method": "initialize", "params": [:]]),
+            frame(["jsonrpc": "2.0", "method": "initialized", "params": [:]]),
+            frame([
+                "jsonrpc": "2.0", "method": "textDocument/didOpen",
+                "params": ["textDocument": ["uri": uri, "languageId": "al", "version": 1, "text": source]]
+            ]),
+            // Cross-file go-to-definition on `MetalDevice` -> resolves to `stdlib/gpu/device.al`!
+            frame([
+                "jsonrpc": "2.0", "id": 2, "method": "textDocument/definition",
+                "params": ["textDocument": ["uri": uri], "position": ["line": 3, "character": 16]]
+            ]),
+            // References on `dev` -> finds both declaration and `dev.is_valid()`!
+            frame([
+                "jsonrpc": "2.0", "id": 3, "method": "textDocument/references",
+                "params": ["textDocument": ["uri": uri], "position": ["line": 3, "character": 9]]
+            ]),
+            // Semantic tokens full -> non-empty 5-tuple delta stream!
+            frame([
+                "jsonrpc": "2.0", "id": 4, "method": "textDocument/semanticTokens/full",
+                "params": ["textDocument": ["uri": uri]]
+            ]),
+            frame(["jsonrpc": "2.0", "id": 5, "method": "shutdown"]),
+            frame(["jsonrpc": "2.0", "method": "exit"])
+        ]
+
+        let stream = AsyncThrowingStream<[UInt8], any Error> { cont in
+            Task {
+                for msg in messages {
+                    cont.yield(msg)
+                    try? await Task.sleep(for: .milliseconds(25))
+                }
+                cont.finish()
+            }
+        }
+        let code = await server.run(reading: stream, writingTo: sink)
+        #expect(code == 0)
+        let out = sink.outputText
+        #expect(out.contains("stdlib/gpu/device.al"))
+        #expect(out.contains("\"referencesProvider\":true"))
+        #expect(out.contains("\"semanticTokensProvider\""))
+        #expect(out.contains("\"line\":4,\"character\":4"))
+        let encoded = AlSemanticTokens.encode(source: source)
+        #expect(!encoded.isEmpty && encoded.count.isMultiple(of: 5))
+    }
 }

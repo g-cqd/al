@@ -142,6 +142,9 @@ extension Checker {
         let resolved = resolveCalleeName(callee, genericArgs: genericArgs, args: args, ctx: &ctx)
         if let direct = resolved.directType { return direct }
         guard let name = resolved.name else { return .void }
+        if ctx.consumingMethods.contains(name), case .member(.ident(let receiver), _) = callee {
+            consumeLinear(receiver, ctx: &ctx)
+        }
         if let targetIso = ctx.fnIsolation[name], case .actor(let targetActor) = targetIso,
             !ctx.isolation.matchesDomain(targetIso), !ctx.inAwait
         {

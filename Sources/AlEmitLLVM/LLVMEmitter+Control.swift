@@ -44,7 +44,7 @@ extension LLVMEmitter {
         return result
     }
 
-    private static func emitAllActiveDefers(retType: AlType, into ir: inout IRBuilder) {
+    static func emitAllActiveDefers(retType: AlType, into ir: inout IRBuilder) {
         let scopes = ir.deferScopes
         ir.deferScopes = []
         for scope in scopes.reversed() {
@@ -61,9 +61,11 @@ extension LLVMEmitter {
                 let ty = tyExpr.map(resolveTypeExpr) ?? inferExprType(val, ir: ir, hint: retType)
                 let rhs = emitExpr(val, hint: ty, into: &ir)
                 let coerced = coerceValue(rhs, from: inferExprType(val, ir: ir, hint: ty), to: ty, into: &ir)
-                if let sName = structTypeName(ty), isConcreteStruct(sName, layouts: ir.structLayouts) {
+                if let sName = structTypeName(ty),
+                    isConcreteStruct(sName, layouts: ir.structLayouts) || ir.enumLayouts[sName] != nil
+                {
                     let ptr = ir.fresh("\(name)_slot")
-                    let tyIR = llvmType(ty, layouts: ir.structLayouts)
+                    let tyIR = llvmType(ty, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
                     ir.emit("\(ptr) = alloca \(tyIR)")
                     ir.emit("store \(tyIR) \(coerced), ptr \(ptr)")
                     ir.locals[name] = LocalSlot(irName: ptr, type: ty, isPointer: true, lenName: nil)

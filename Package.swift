@@ -125,6 +125,7 @@ let package = Package(
         .target(
             name: "AlLSP",
             dependencies: [
+                "AlLex",
                 "AlParse",
                 "AlCheck",
                 "AlLint",

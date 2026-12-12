@@ -118,4 +118,51 @@ extension LLVMEmitter {
         ir.emit("\(out) = load \(resTyStr), ptr \(resSlot)")
         return out
     }
+
+    /// Lowers postfix `?` (`expr?`) on any tagged Result (`ok`/`err`) or Option (`some`/`none`) enum:
+    /// unwraps the success payload on match, or runs LIFO `defer`s + epilogue guards and early-returns the error!
+    static func emitTryPropagate(inner: Expr, hint: AlType, into ir: inout IRBuilder) -> String {
+        let srcTy = inferExprType(inner, ir: ir, hint: hint)
+        guard case .enumType(let srcName) = srcTy.unwrappedSecret,
+            let srcLayout = ir.enumLayouts[srcName],
+            let okCase = srcLayout.case("ok") ?? srcLayout.case("some")
+        else {
+            return emitExpr(inner, hint: hint, into: &ir)
+        }
+
+        let val = emitExpr(inner, hint: .enumType(srcName), into: &ir)
+        let tag = ir.fresh("try_tag")
+        let payload = ir.fresh("try_pay")
+        let isOk = ir.fresh("try_ok")
+        ir.emit("\(tag) = extractvalue %enum.\(srcName) \(val), 0")
+        ir.emit("\(payload) = extractvalue %enum.\(srcName) \(val), 1")
+        ir.emit("\(isOk) = icmp eq i8 \(tag), \(okCase.tag)")
+
+        let okLbl = ir.freshLabel("try_ok")
+        let errLbl = ir.freshLabel("try_err")
+        ir.emitTerminator("br i1 \(isOk), label %\(okLbl), label %\(errLbl)")
+
+        ir.label(errLbl)
+        let fnRet = ir.currentReturnType
+        emitAllActiveDefers(retType: fnRet, into: &ir)
+        emitFunctionEpilogueGuards(into: &ir)
+        if case .enumType(let retName) = fnRet.unwrappedSecret,
+            let retLayout = ir.enumLayouts[retName],
+            let retErr = retLayout.case("err") ?? retLayout.case("none")
+        {
+            let ret1 = ir.fresh("try_ret1")
+            let ret2 = ir.fresh("try_ret2")
+            ir.emit("\(ret1) = insertvalue %enum.\(retName) undef, i8 \(retErr.tag), 0")
+            let errPayload = retErr.payloadType == nil ? "0" : payload
+            ir.emit("\(ret2) = insertvalue %enum.\(retName) \(ret1), i64 \(errPayload), 1")
+            ir.emitTerminator("ret %enum.\(retName) \(ret2)")
+        } else {
+            let retStr = llvmType(fnRet, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
+            ir.emitTerminator(fnRet == .void ? "ret void" : "ret \(retStr) zeroinitializer")
+        }
+
+        ir.label(okLbl)
+        guard let okPayloadTy = okCase.payloadType else { return "0" }
+        return coerceValue(payload, from: .i64, to: okPayloadTy, into: &ir)
+    }
 }

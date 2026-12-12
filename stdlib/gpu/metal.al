@@ -152,6 +152,51 @@ pub struct Metal: ComputeDevice {
         let li: u32 = (total - 1) as u32
         buf_out.read_u32(at: 0) == 3 && buf_out.read_u32(at: total - 1) == ((li +% 3) +% (li *% 5))
     }
+
+    /// Dispatches a checked 2D threadgroup-tiled shared-memory GEMM (`C = A * B`, `n x n`, 16x16 tiles)
+    /// directly on the Apple Silicon GPU using linear `MetalBuffer`/`MetalPipeline`/`MetalQueue` + `defer`.
+    pub fun run_tiled_gemm_u32(n: u32, tile: u32) -> bool
+    spec {
+        requires n >= 16 && n <= 1024
+        requires tile == 16
+    } {
+        let dev: MetalDevice = MetalDevice.system_default()
+        if !dev.is_valid() { return false }
+        let queue: MetalQueue = dev.new_queue()
+        defer { queue.release() }
+        let pipe: MetalPipeline = dev.compile_pipeline(
+            source: "#include <metal_stdlib>\nusing namespace metal;\nkernel void gemm_tiled_u32(device const uint *A [[buffer(0)]], device const uint *B [[buffer(1)]], device uint *C [[buffer(2)]], constant uint &N [[buffer(3)]], uint2 gid [[thread_position_in_grid]], uint2 lid [[thread_position_in_threadgroup]]) { threadgroup uint As[16][16]; threadgroup uint Bs[16][16]; uint acc = 0; uint tiles = N / 16; for (uint t = 0; t < tiles; ++t) { As[lid.y][lid.x] = A[gid.y * N + t * 16 + lid.x]; Bs[lid.y][lid.x] = B[(t * 16 + lid.y) * N + gid.x]; threadgroup_barrier(mem_flags::mem_threadgroup); for (uint k = 0; k < 16; ++k) { acc += As[lid.y][k] * Bs[k][lid.x]; } threadgroup_barrier(mem_flags::mem_threadgroup); } C[gid.y * N + gid.x] = acc; }\n",
+            entry: "gemm_tiled_u32"
+        )
+        if !pipe.is_valid() { return false }
+        defer { pipe.release() }
+
+        let total: usize = (n as usize) * (n as usize)
+        let aligned: usize = Metal.align_page(total * 4)
+        let buf_a: MetalBuffer = dev.new_shared_buffer(bytes: aligned)
+        let buf_b: MetalBuffer = dev.new_shared_buffer(bytes: aligned)
+        let buf_c: MetalBuffer = dev.new_shared_buffer(bytes: aligned)
+        defer { buf_a.release(); buf_b.release(); buf_c.release() }
+
+        // A[r, c] = 2, B[r, c] = 3 => every C[r, c] = N * 6!
+        for i in 0..total {
+            buf_a.write_u32(at: i, 2)
+            buf_b.write_u32(at: i, 3)
+        }
+
+        let enc: MetalEncoder = queue.begin_compute()
+        enc.set_pipeline(pipe)
+        enc.bind_buffer(buf_a, at: 0)
+        enc.bind_buffer(buf_b, at: 1)
+        enc.bind_buffer(buf_c, at: 2)
+        enc.bind_u32(n, at: 3)
+        let g: u32 = Metal.threadgroups_for(n, threads_per_group: tile)
+        enc.dispatch_2d(gx: g, gy: g, tx: tile, ty: tile)
+        enc.commit_and_wait()
+
+        let expected: u32 = n *% 6
+        buf_c.read_u32(at: 0) == expected && buf_c.read_u32(at: total - 1) == expected
+    }
 }
 
 /// Deterministic headless CPU compute fallback (`CpuReferenceDevice: ComputeDevice`) for CI tests.
@@ -208,5 +253,9 @@ suite "ComputeDevice Protocol (Metal & CpuReferenceDevice)" {
 
     serialized test "Pure-al Metal dispatches 2D tiled 128x128 mat_add_2d via MetalDevice/MetalEncoder wrappers" {
         Metal.run_tiled_mat_add_u32(rows: 128, cols: 128, tile: 16)
+    }
+
+    serialized test "Pure-al Metal dispatches 2D shared-memory tiled 64x64 GEMM on Apple Silicon GPU" {
+        Metal.run_tiled_gemm_u32(n: 64, tile: 16)
     }
 }

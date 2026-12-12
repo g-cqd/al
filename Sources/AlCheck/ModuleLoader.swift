@@ -105,6 +105,36 @@ public enum ModuleLoader {
         return (merged, diagnostics)
     }
 
+    /// Returns the transitively resolved `(moduleName, filePath, source)` entries for every `use` import
+    /// (used by `AlLSP` for cross-file go-to-definition and imported `///` doc comment extraction).
+    public static func loadImportedSources(
+        _ module: ModuleFile,
+        filePath: String? = nil,
+        searchRoots: [String] = []
+    ) -> [(moduleName: String, filePath: String, source: String)] {
+        guard !module.imports.isEmpty else { return [] }
+        let roots = discoverSearchRoots(filePath: filePath, extra: searchRoots)
+        var visited: Set<String> = [module.name.joined(separator: ".")]
+        var results: [(moduleName: String, filePath: String, source: String)] = []
+        var worklist: [ModuleFile] = [module]
+        var head = 0
+        while head < worklist.count {
+            let cur = worklist[head]
+            head += 1
+            for imp in cur.imports {
+                let key = imp.qualifiedName
+                guard visited.insert(key).inserted else { continue }
+                guard let path = locateModuleFile(pathSegments: imp.path, roots: roots),
+                    let src = try? String(contentsOfFile: path, encoding: .utf8),
+                    let parsed = try? Parser.parse(src)
+                else { continue }
+                results.append((key, path, src))
+                worklist.append(parsed)
+            }
+        }
+        return results
+    }
+
     /// Convenience wrapper returning the merged `ModuleFile` when diagnostics are checked separately.
     public static func resolve(_ module: ModuleFile, filePath: String? = nil, searchRoots: [String] = []) -> ModuleFile
     {

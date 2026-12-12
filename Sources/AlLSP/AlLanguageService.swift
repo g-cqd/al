@@ -19,6 +19,7 @@ public final class AlLanguageService: LanguageService {
         [
             "hoverProvider": .bool(true),
             "definitionProvider": .bool(true),
+            "referencesProvider": .bool(true),
             "documentSymbolProvider": .bool(true),
             "codeLensProvider": .object(["resolveProvider": .bool(false)]),
             "codeActionProvider": .bool(true),
@@ -27,6 +28,13 @@ public final class AlLanguageService: LanguageService {
             ]),
             "signatureHelpProvider": .object([
                 "triggerCharacters": .array([.string("("), .string(",")])
+            ]),
+            "semanticTokensProvider": .object([
+                "legend": .object([
+                    "tokenTypes": .array(AlSemanticTokens.tokenTypes.map(JSONValue.string)),
+                    "tokenModifiers": .array([])
+                ]),
+                "full": .bool(true)
             ])
         ]
     }
@@ -45,6 +53,8 @@ public final class AlLanguageService: LanguageService {
                 return try handleHover(request)
             case "textDocument/definition":
                 return try handleDefinition(request)
+            case "textDocument/references":
+                return try handleReferences(request)
             case "textDocument/documentSymbol":
                 return try handleDocumentSymbols(request)
             case "textDocument/codeLens":
@@ -55,6 +65,8 @@ public final class AlLanguageService: LanguageService {
                 return try handleCompletion(request)
             case "textDocument/signatureHelp":
                 return try handleSignatureHelp(request)
+            case "textDocument/semanticTokens/full":
+                return try handleSemanticTokens(request)
             default:
                 throw .methodNotFound(request.method)
         }

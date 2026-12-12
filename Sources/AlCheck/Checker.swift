@@ -12,6 +12,7 @@ public enum Checker {
         let fnName: String
         let enclosingType: String?
         let linearTypes: Set<String>
+        let consumingMethods: Set<String>
         let fnSigs: [String: FunctionSignature]
         let fnIsolation: [String: ActorIsolation]
         let structLayouts: [String: StructLayout]
@@ -32,6 +33,7 @@ public enum Checker {
             "Arena", "Socket", "SecretKey", "HandshakeProof", "VerifiedStream",
             "Lock", "ReadLock", "WriteLock", "Permit"
         ]
+        var consumingMethods: Set<String> = []
         var fnSigs: [String: FunctionSignature] = [:]
         var fnIsolation: [String: ActorIsolation] = [:]
         var structLayouts: [String: StructLayout] = [:]
@@ -42,6 +44,9 @@ public enum Checker {
         var diagnostics: [CheckDiagnostic] = []
 
         mutating func registerFn(_ f: FunctionDecl, qualifiedName: String, enclosingType: String? = nil) {
+            if f.params.contains(where: { $0.name == "self" && $0.mode == .move }) {
+                consumingMethods.insert(qualifiedName)
+            }
             let pTypes = f.params.map { param -> AlType in
                 if param.name == "self", let enc = enclosingType {
                     if enumNames.contains(enc) { return .enumType(enc) }
@@ -129,6 +134,7 @@ public enum Checker {
 
         let tables = ModuleTables(
             linearTypes: meta.linearTypes,
+            consumingMethods: meta.consumingMethods,
             enumNames: meta.enumNames,
             fnSigs: meta.fnSigs,
             fnIsolation: meta.fnIsolation,
@@ -224,6 +230,7 @@ public enum Checker {
 
     private struct ModuleTables {
         let linearTypes: Set<String>
+        let consumingMethods: Set<String>
         let enumNames: Set<String>
         let fnSigs: [String: FunctionSignature]
         let fnIsolation: [String: ActorIsolation]
@@ -248,6 +255,7 @@ public enum Checker {
             fnName: qualifiedName,
             enclosingType: enclosingType,
             linearTypes: tables.linearTypes,
+            consumingMethods: tables.consumingMethods,
             fnSigs: tables.fnSigs,
             fnIsolation: tables.fnIsolation,
             structLayouts: tables.structLayouts,
@@ -271,7 +279,7 @@ public enum Checker {
                     )
                 }
             ctx.env[param.name] = ty
-            if ty.isLinear, param.mode == .move {
+            if ty.isLinear, param.mode == .move, param.name != "self" {
                 ctx.unconsumedLinear.insert(param.name)
             }
         }

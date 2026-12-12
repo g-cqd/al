@@ -10,6 +10,7 @@ internal import Testing
 @Suite("al Standard Library (testing, concurrency, crypto, io, net, gpu, simd)")
 struct StdlibTests {
     private static let stdlibFiles = [
+        "stdlib/core/result.al",
         "stdlib/testing/assert.al",
         "stdlib/testing/registry.al",
         "stdlib/testing/clock.al",

@@ -85,6 +85,22 @@
           "type": "boolean",
           "default": true,
           "description": "Automatically run `al verify` whenever an `.al` file is saved."
+        },
+        "al.verificationDisplay": {
+          "type": "string",
+          "enum": ["badge", "codelens", "off"],
+          "default": "badge",
+          "enumDescriptions": [
+            "Show a compact checkbox badge (gutter icon + subtle inline `☑ verified` pill) on proven functions & sessions.",
+            "Show full CodeLens proof annotations above functions & sessions.",
+            "Disable all inline verification status badges and CodeLens."
+          ],
+          "description": "How formal verification status is displayed in `.al` editors (`badge`, `codelens`, or `off`)."
+        },
+        "al.showStatusBar": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the `al` verification status button in the bottom status bar."
         }
       }
     },

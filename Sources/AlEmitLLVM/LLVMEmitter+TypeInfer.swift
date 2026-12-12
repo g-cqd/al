@@ -38,6 +38,16 @@ extension LLVMEmitter {
                     case .eq, .ne, .lt, .le, .gt, .ge, .and, .or, .imply, .equiv: return .bool
                     default: return pickBinaryOperandType(lhs: lhs, rhs: rhs, ir: ir, hint: hint)
                 }
+            case .tryPropagate(let inner):
+                let srcTy = inferExprType(inner, ir: ir, hint: hint)
+                if case .enumType(let enumName) = srcTy.unwrappedSecret,
+                    let layout = ir.enumLayouts[enumName],
+                    let okCase = layout.case("ok") ?? layout.case("some"),
+                    let payloadTy = okCase.payloadType
+                {
+                    return payloadTy
+                }
+                return hint
             case .unary(.not, _): return .bool
             default: return hint
         }

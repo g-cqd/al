@@ -167,7 +167,8 @@ public enum LLVMEmitter {
 
     private static func emitTypeMethods(_ methods: [FunctionDecl], typeName: String, ctx: inout EmitContext) -> String {
         var out = ""
-        let concrete = isConcreteStruct(typeName, layouts: ctx.checked.structLayouts)
+        let concrete =
+            isConcreteStruct(typeName, layouts: ctx.checked.structLayouts) || ctx.checked.enumLayouts[typeName] != nil
         for m in methods {
             let hasSelf = m.params.contains { $0.name == "self" }
             if hasSelf && !concrete { continue }

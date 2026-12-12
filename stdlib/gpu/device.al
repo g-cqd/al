@@ -1,10 +1,10 @@
 mod al.std.gpu.device
 
-/// Zero-copy Apple Silicon Unified Memory buffer (`MTLBuffer`, `storageModeShared`).
+/// Linear zero-copy Apple Silicon Unified Memory buffer (`MTLBuffer`, `storageModeShared`).
 ///
-/// Wraps the raw Objective-C buffer handle + mapped CPU/GPU pointer so kernels read and write
-/// Unified Memory directly without manual `objc_msgSend` boilerplate.
-pub struct MetalBuffer {
+/// Declared `linear` so `AlCheck` proves at compile time that every allocated buffer is
+/// explicitly released (`defer { buf.release() }` or `buf.release()`) and never double-released.
+pub linear struct MetalBuffer {
     let handle: u64
     let contents: u64
     let byte_len: usize
@@ -24,25 +24,26 @@ pub struct MetalBuffer {
         ObjC.load_u32(self.contents, at: index)
     }
 
-    /// Releases the underlying Objective-C `MTLBuffer` reference.
-    pub fun release(self) {
+    /// Consumes this linear buffer handle and releases the underlying Objective-C `MTLBuffer`.
+    pub fun release(move self) {
         if self.handle != 0 {
             ObjC.void0(self.handle, "release")
         }
     }
 }
 
-/// Compiled Apple Silicon Metal compute pipeline (`MTLComputePipelineState`).
-pub struct MetalPipeline {
+/// Linear compiled Apple Silicon Metal compute pipeline (`MTLComputePipelineState`).
+pub linear struct MetalPipeline {
     let handle: u64
+    let compile_failed: bool
 
     /// Returns `true` when shader compilation & pipeline creation succeeded.
     pub fun is_valid(self) -> bool {
-        self.handle != 0
+        self.handle != 0 && !self.compile_failed
     }
 
-    /// Releases the underlying `MTLComputePipelineState`.
-    pub fun release(self) {
+    /// Consumes this linear pipeline handle and releases the underlying `MTLComputePipelineState`.
+    pub fun release(move self) {
         if self.handle != 0 {
             ObjC.void0(self.handle, "release")
         }
@@ -87,8 +88,8 @@ pub struct MetalEncoder {
     }
 }
 
-/// Metal GPU command submission queue (`MTLCommandQueue`).
-pub struct MetalQueue {
+/// Linear Metal GPU command submission queue (`MTLCommandQueue`).
+pub linear struct MetalQueue {
     let handle: u64
 
     /// Returns `true` when queue creation succeeded.
@@ -103,8 +104,8 @@ pub struct MetalQueue {
         MetalEncoder(cmd: cmd, enc: enc)
     }
 
-    /// Releases the underlying `MTLCommandQueue`.
-    pub fun release(self) {
+    /// Consumes this linear queue handle and releases the underlying `MTLCommandQueue`.
+    pub fun release(move self) {
         if self.handle != 0 {
             ObjC.void0(self.handle, "release")
         }
@@ -125,24 +126,29 @@ pub struct MetalDevice {
         self.handle != 0
     }
 
-    /// Creates a new `MetalQueue` on this device.
+    /// Creates a new linear `MetalQueue` on this device.
     pub fun new_queue(self) -> MetalQueue {
         MetalQueue(handle: ObjC.msg0(self.handle, "newCommandQueue"))
     }
 
-    /// Compiles a Metal Shading Language (MSL) compute kernel into a `MetalPipeline`.
+    /// Compiles a Metal Shading Language (MSL) compute kernel into a linear `MetalPipeline`,
+    /// recording compilation failure (`compile_failed == true`) cleanly if MSL compilation fails.
     pub fun compile_pipeline(self, source: Str, entry: Str) -> MetalPipeline {
         let src: u64 = ObjC.nsstring(source)
-        let library: u64 = ObjC.msg3(self.handle, "newLibraryWithSource:options:error:", src, 0, 0)
-        if library == 0 { return MetalPipeline(handle: 0) }
+        let library: u64 = ObjC.compile_library(self.handle, src)
+        if library == 0 { return MetalPipeline(handle: 0, compile_failed: true) }
         let mtl_fn: u64 = ObjC.msg1(library, "newFunctionWithName:", ObjC.nsstring(entry))
+        if mtl_fn == 0 {
+            ObjC.void0(library, "release")
+            return MetalPipeline(handle: 0, compile_failed: true)
+        }
         let pipe: u64 = ObjC.msg2(self.handle, "newComputePipelineStateWithFunction:error:", mtl_fn, 0)
         ObjC.void0(mtl_fn, "release")
         ObjC.void0(library, "release")
-        MetalPipeline(handle: pipe)
+        MetalPipeline(handle: pipe, compile_failed: pipe == 0)
     }
 
-    /// Allocates a `storageModeShared` zero-copy Unified Memory `MetalBuffer` of `bytes` bytes.
+    /// Allocates a linear `storageModeShared` zero-copy Unified Memory `MetalBuffer` of `bytes` bytes.
     pub fun new_shared_buffer(self, bytes: usize) -> MetalBuffer {
         let raw: u64 = ObjC.msg2(self.handle, "newBufferWithLength:options:", bytes as u64, 0)
         let ptr: u64 = raw == 0 ? 0 : ObjC.msg0(raw, "contents")
@@ -150,14 +156,16 @@ pub struct MetalDevice {
     }
 }
 
-suite "MetalDevice Typed GPU Wrappers" {
-    serialized test "MetalDevice acquires Apple Silicon GPU, allocates shared buffer & round-trips u32 values" {
+suite "MetalDevice Linear GPU Wrappers" {
+    serialized test "MetalDevice allocates linear shared buffer, round-trips u32 values & reports bad MSL error" {
         let dev: MetalDevice = MetalDevice.system_default()
         if !dev.is_valid() { return false }
         let buf: MetalBuffer = dev.new_shared_buffer(bytes: 16384)
         defer { buf.release() }
         buf.write_u32(at: 0, 0xCAFEBABE)
         buf.write_u32(at: 1, 42)
-        buf.is_valid() && buf.read_u32(at: 0) == 0xCAFEBABE && buf.read_u32(at: 1) == 42
+        let bad_pipe: MetalPipeline = dev.compile_pipeline(source: "this is not valid metal shader syntax {{{", entry: "missing")
+        defer { bad_pipe.release() }
+        buf.is_valid() && buf.read_u32(at: 0) == 0xCAFEBABE && buf.read_u32(at: 1) == 42 && !bad_pipe.is_valid() && bad_pipe.compile_failed
     }
 }

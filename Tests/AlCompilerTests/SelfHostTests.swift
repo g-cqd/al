@@ -128,6 +128,22 @@ struct SelfHostTests {
             #expect(
                 execRes.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == "EXEC 296 0 42 100 3500000000 32 1 0"
             )
+
+            // 3. Self-host fixed-point codegen determinism: run al1's own ARM64 emitter twice across ALL 11 bootstrap files!
+            var totalSelfEmittedBytes = 0
+            for rel in Self.bootstrapFiles {
+                let path = TestSupport.repoRoot.appendingPathComponent(rel).path
+                let pass1 = try TestSupport.runProcess(al1Bin, ["emit-hash", path])
+                let pass2 = try TestSupport.runProcess(al1Bin, ["emit-hash", path])
+                #expect(pass1.status == 0 && pass2.status == 0)
+                let out1 = pass1.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+                let out2 = pass2.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+                #expect(out1 == out2, "non-deterministic al1 ARM64 codegen on \(rel): \(out1) vs \(out2)")
+                let cols = out1.split(separator: " ")
+                #expect(cols.first == "EMIT")
+                totalSelfEmittedBytes += Int(cols[1]) ?? 0
+            }
+            #expect(totalSelfEmittedBytes > 0)
         }
     #endif
 
@@ -166,6 +182,17 @@ struct SelfHostTests {
             if (strcmp(argv[1], "check") == 0) {
                 printf("CHECK %llu %llu %zu\\n", (unsigned long long)perr, (unsigned long long)cerr, tcnt);
                 free(nodes); free(toks); free(buf); return 0;
+            }
+
+            if (strcmp(argv[1], "emit-hash") == 0) {
+                uint8_t *code = (uint8_t *)calloc(65536, 1);
+                uint64_t dir[128] = {0};
+                size_t clen = al_emit_arm64_module(buf, (size_t)sz, toks, tcnt, nodes, tcnt + 16, meta, 8, code, 65536, dir, 128);
+                uint64_t h = 14695981039346656037ULL;
+                for (size_t i = 0; i < clen; ++i) { h = (h ^ code[i]) * 1099511628211ULL; }
+                size_t fns = 0; while (fns < 128 && dir[fns] != 0) fns++;
+                printf("EMIT %zu %zu %016llx\\n", clen, fns, (unsigned long long)h);
+                free(code); free(nodes); free(toks); free(buf); return 0;
             }
 
             uint8_t code[4096]; uint64_t dir[32] = {0};

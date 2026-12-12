@@ -81,38 +81,83 @@ extension AlLanguageService {
         let doc = try request.document()
         let snapshot = AlDocumentIndex.analyze(doc)
         guard let sym = snapshot.lookupSymbol(at: params.position) else { return .null }
-        return encodeJSON(Location(uri: doc.uri, range: sym.range))
+        return encodeJSON(Location(uri: sym.uri ?? doc.uri, range: sym.range))
+    }
+
+    func handleReferences(_ request: LanguageRequest) throws(LanguageServerError) -> JSONValue {
+        let params = try request.decode(TextDocumentPositionParams.self)
+        let doc = try request.document()
+        let snapshot = AlDocumentIndex.analyze(doc)
+        guard let target = snapshot.word(at: params.position), !target.isEmpty else { return encodeJSON([Location]()) }
+
+        var locations: [Location] = []
+        for (lineIdx, line) in snapshot.lines.enumerated() {
+            let chars = Array(line)
+            let needle = Array(target)
+            guard needle.count <= chars.count else { continue }
+            var i = 0
+            while i <= chars.count - needle.count {
+                let beforeOk = i == 0 || !(chars[i - 1].isLetter || chars[i - 1].isNumber || chars[i - 1] == "_")
+                let afterIdx = i + needle.count
+                let afterOk =
+                    afterIdx == chars.count
+                    || !(chars[afterIdx].isLetter || chars[afterIdx].isNumber || chars[afterIdx] == "_")
+                if beforeOk, afterOk, Array(chars[i ..< afterIdx]) == needle {
+                    locations.append(
+                        Location(
+                            uri: doc.uri,
+                            range: AemiLSP.Range(
+                                start: Position(line: lineIdx, character: i),
+                                end: Position(line: lineIdx, character: afterIdx)
+                            )
+                        )
+                    )
+                    i = afterIdx
+                } else {
+                    i += 1
+                }
+            }
+        }
+        return encodeJSON(locations)
+    }
+
+    func handleSemanticTokens(_ request: LanguageRequest) throws(LanguageServerError) -> JSONValue {
+        struct SemanticTokensWire: Encodable { let data: [Int] }
+        let doc = try request.document()
+        return encodeJSON(SemanticTokensWire(data: AlSemanticTokens.encode(source: doc.text)))
     }
 
     func handleDocumentSymbols(_ request: LanguageRequest) throws(LanguageServerError) -> JSONValue {
         let doc = try request.document()
         let snapshot = AlDocumentIndex.analyze(doc)
-        let items = snapshot.symbols.map { sym in
-            DocumentSymbolWire(
-                name: sym.qualifiedName,
-                detail: sym.proofBadge ?? sym.signature,
-                kind: sym.kind,
-                range: sym.range,
-                selectionRange: sym.range
-            )
-        }
+        let items = snapshot.symbols.filter { $0.uri == nil }
+            .map { sym in
+                DocumentSymbolWire(
+                    name: sym.qualifiedName,
+                    detail: sym.proofBadge ?? sym.signature,
+                    kind: sym.kind,
+                    range: sym.range,
+                    selectionRange: sym.range
+                )
+            }
         return encodeJSON(items)
     }
 
     func handleCodeLens(_ request: LanguageRequest) throws(LanguageServerError) -> JSONValue {
         let doc = try request.document()
         let snapshot = AlDocumentIndex.analyze(doc)
-        let lenses: [CodeLensWire] = snapshot.symbols.compactMap { sym in
-            guard let badge = sym.proofBadge else { return nil }
-            let lineRange = AemiLSP.Range(
-                start: Position(line: sym.range.start.line, character: 0),
-                end: Position(line: sym.range.start.line, character: 0)
-            )
-            return CodeLensWire(
-                range: lineRange,
-                command: CodeLensCommandWire(title: badge, command: "")
-            )
-        }
+        let lenses: [CodeLensWire] = snapshot.symbols.filter { $0.uri == nil }
+            .compactMap { sym in
+                guard let badge = sym.proofBadge else { return nil }
+                let lineRange = AemiLSP.Range(
+                    start: Position(line: sym.range.start.line, character: 0),
+                    end: Position(line: sym.range.start.line, character: 0)
+                )
+                return CodeLensWire(
+                    range: lineRange,
+                    command: CodeLensCommandWire(title: badge, command: "")
+                )
+            }
         return encodeJSON(lenses)
     }
 

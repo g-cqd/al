@@ -5,6 +5,7 @@ const { execFile } = require("child_process");
 const path = require("path");
 const fs = require("fs");
 const { AlLspClient } = require("./lspClient");
+const { VerificationBadgeController } = require("./verificationBadges");
 
 let lspClient = null;
 
@@ -142,8 +143,10 @@ function activate(context) {
   statusBar.tooltip = "Verify current .al file with FormalSAT";
 
   const updateStatusVisibility = () => {
+    const cfg = vscode.workspace.getConfiguration("al");
+    const showBar = cfg.get("showStatusBar", true) && cfg.get("verificationDisplay", "badge") !== "off";
     const ed = vscode.window.activeTextEditor;
-    if (ed && ed.document.languageId === "al") statusBar.show();
+    if (showBar && ed && ed.document.languageId === "al") statusBar.show();
     else statusBar.hide();
   };
   updateStatusVisibility();
@@ -254,9 +257,13 @@ function activate(context) {
     ","
   );
 
+  const badges = new VerificationBadgeController(() => lspClient);
+  setTimeout(() => badges.refreshAllVisible(), 350);
+
   const codeLensProvider = vscode.languages.registerCodeLensProvider(alSelector, {
     async provideCodeLenses(doc) {
-      if (!lspClient) return [];
+      const mode = vscode.workspace.getConfiguration("al").get("verificationDisplay", "badge");
+      if (!lspClient || mode !== "codelens") return [];
       const res = await lspClient.request("textDocument/codeLens", {
         textDocument: { uri: doc.uri.toString() }
       });
@@ -298,27 +305,61 @@ function activate(context) {
     }
   });
 
+  const refProvider = vscode.languages.registerReferenceProvider(alSelector, {
+    async provideReferences(doc, pos) {
+      if (!lspClient) return [];
+      const res = await lspClient.request("textDocument/references", {
+        textDocument: { uri: doc.uri.toString() },
+        position: { line: pos.line, character: pos.character }
+      });
+      if (!Array.isArray(res)) return [];
+      return res.map((loc) =>
+        new vscode.Location(
+          vscode.Uri.parse(loc.uri),
+          new vscode.Range(loc.range.start.line, loc.range.start.character, loc.range.end.line, loc.range.end.character)
+        )
+      );
+    }
+  });
+
   context.subscriptions.push(
     output,
     diagnostics,
     statusBar,
+    badges,
     hoverProvider,
     defProvider,
+    refProvider,
     symProvider,
     completionProvider,
     signatureProvider,
     codeLensProvider,
     codeActionProvider,
     vscode.workspace.onDidOpenTextDocument((doc) => {
-      if (doc.languageId === "al" && lspClient) lspClient.didOpen(doc);
+      if (doc.languageId === "al" && lspClient) {
+        lspClient.didOpen(doc);
+        setTimeout(() => badges.refreshAllVisible(), 120);
+      }
     }),
     vscode.workspace.onDidChangeTextDocument((ev) => {
-      if (ev.document.languageId === "al" && lspClient) lspClient.didChange(ev.document);
+      if (ev.document.languageId === "al" && lspClient) {
+        lspClient.didChange(ev.document);
+        setTimeout(() => badges.refreshAllVisible(), 150);
+      }
     }),
     vscode.workspace.onDidCloseTextDocument((doc) => {
       if (doc.languageId === "al" && lspClient) lspClient.didClose(doc);
     }),
-    vscode.window.onDidChangeActiveTextEditor(updateStatusVisibility),
+    vscode.window.onDidChangeActiveTextEditor((ed) => {
+      updateStatusVisibility();
+      if (ed && ed.document.languageId === "al") badges.refresh(ed);
+    }),
+    vscode.workspace.onDidChangeConfiguration((ev) => {
+      if (ev.affectsConfiguration("al.verificationDisplay") || ev.affectsConfiguration("al.showStatusBar")) {
+        updateStatusVisibility();
+        badges.refreshAllVisible();
+      }
+    }),
     vscode.tasks.registerTaskProvider("al", new AlTaskProvider()),
     registerFileCmd("al.runFile", (f) => ["run", f]),
     registerFileCmd("al.testFile", (f) => ["test", f]),

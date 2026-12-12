@@ -2,13 +2,25 @@ internal import AlParse
 
 extension Checker {
     static func checkBlock(_ block: BlockExpr, ctx: inout FunctionContext) -> AlType {
+        var deferred: [BlockExpr] = []
         for stmt in block.statements {
-            checkStmt(stmt, ctx: &ctx)
+            if case .deferStmt(_, let body) = stmt {
+                deferred.append(body)
+            } else {
+                checkStmt(stmt, ctx: &ctx)
+            }
         }
+        var result: AlType = .void
         if let trailing = block.trailingExpr {
-            return checkExpr(trailing, ctx: &ctx)
+            result = checkExpr(trailing, ctx: &ctx)
+            if case .ident(let name) = trailing, ctx.unconsumedLinear.contains(name) {
+                consumeLinear(name, ctx: &ctx)
+            }
         }
-        return .void
+        for body in deferred.reversed() {
+            _ = checkBlock(body, ctx: &ctx)
+        }
+        return result
     }
 
     private static func checkStmt(_ stmt: Stmt, ctx: inout FunctionContext) {
@@ -45,7 +57,12 @@ extension Checker {
                 _ = checkExpr(val, ctx: &ctx)
 
             case .returnStmt(let expr):
-                if let expr { _ = checkExpr(expr, ctx: &ctx) }
+                if let expr {
+                    _ = checkExpr(expr, ctx: &ctx)
+                    if case .ident(let name) = expr, ctx.unconsumedLinear.contains(name) {
+                        consumeLinear(name, ctx: &ctx)
+                    }
+                }
 
             case .breakStmt, .continueStmt:
                 break
@@ -114,8 +131,27 @@ extension Checker {
             case .contextualInit, .contextualMember: return .void
             case .ident(let name): return checkIdent(name, ctx: &ctx)
             case .moveExpr(let inner): return checkMove(inner, ctx: &ctx)
-            case .mutExpr(let inner), .unary(_, let inner), .tryPropagate(let inner):
+            case .mutExpr(let inner), .unary(_, let inner):
                 return checkExpr(inner, ctx: &ctx)
+            case .tryPropagate(let inner):
+                let innerTy = checkExpr(inner, ctx: &ctx)
+                if case .enumType(let enumName) = innerTy.unwrappedSecret,
+                    let layout = ctx.enumLayouts[enumName],
+                    let okCase = layout.case("ok") ?? layout.case("some")
+                {
+                    if let fnRet = ctx.fnSigs[ctx.fnName]?.returnType,
+                        case .enumType(let retEnum) = fnRet.unwrappedSecret,
+                        let retLayout = ctx.enumLayouts[retEnum],
+                        (retLayout.case("err") ?? retLayout.case("none")) != nil
+                    {
+                        return okCase.payloadType ?? .void
+                    }
+                    ctx.error(
+                        "postfix '?' requires enclosing function '\(ctx.fnName)' to return a Result ('err') or Option ('none') enum"
+                    )
+                    return okCase.payloadType ?? .void
+                }
+                return innerTy
             case .awaitExpr(let inner):
                 return checkAwait(inner, ctx: &ctx)
             case .member(let base, let name): return checkMember(base: base, name: name, ctx: &ctx)

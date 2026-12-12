@@ -55,7 +55,9 @@ extension LLVMEmitter {
                     return emitAsyncLetJoin(handle: handle, into: &ir)
                 }
                 return emitExpr(i, hint: hint, into: &ir)
-            case .moveExpr(let i), .mutExpr(let i), .tryPropagate(let i):
+            case .tryPropagate(let i):
+                return emitTryPropagate(inner: i, hint: hint, into: &ir)
+            case .moveExpr(let i), .mutExpr(let i):
                 return emitExpr(i, hint: hint, into: &ir)
             default:
                 return "0"
