@@ -17,17 +17,26 @@ extension LLVMEmitter {
             }
         }
         if fn.spec?.effects.contains(.constantTime) == true {
-            ir.runtime.needsTimingSafe = true
-            let tok = ir.fresh("dit_tok")
-            ir.activeDitToken = tok
-            ir.emit("\(tok) = call i64 @timingsafe_enable_if_supported()")
+            if ir.platform == .linuxX86_64 {
+                ir.activeDitToken = "linux_lfence"
+                ir.emit("call void asm sideeffect \"lfence\", \"~{memory}\"()")
+            } else {
+                ir.runtime.needsTimingSafe = true
+                let tok = ir.fresh("dit_tok")
+                ir.activeDitToken = tok
+                ir.emit("\(tok) = call i64 @timingsafe_enable_if_supported()")
+            }
         }
     }
 
     static func emitFunctionEpilogueGuards(into ir: inout IRBuilder) {
         if let ditTok = ir.activeDitToken {
-            ir.emit("call void asm sideeffect \"csdb\", \"~{memory}\"()")
-            ir.emit("call void @timingsafe_restore_if_supported(i64 \(ditTok))")
+            if ir.platform == .linuxX86_64 {
+                ir.emit("call void asm sideeffect \"lfence\", \"~{memory}\"()")
+            } else {
+                ir.emit("call void asm sideeffect \"csdb\", \"~{memory}\"()")
+                ir.emit("call void @timingsafe_restore_if_supported(i64 \(ditTok))")
+            }
         }
         if let actorName = ir.activeActorLock {
             if ir.platform == .linuxX86_64 {

@@ -28,7 +28,24 @@ extension Verifier {
     ) {
         guard let limitExpr = loop.limit else { return }
         let condSMT = lowerExpr(loop.cond, env: env, ctx: &ctx, hint: .bool)
-        let limTy = inferExprType(limitExpr, env: env, hint: .usize)
+        if case .intLit(let cap) = limitExpr, cap >= 0 {
+            // Constant iteration cap `limit N` guarantees termination in at most N iterations;
+            // still verify any declared loop invariants & body safety obligations.
+            var stepEnv = env
+            ctx.pathGuard.append(condSMT)
+            if let invExpr = loop.invariant {
+                let invBefore = lowerExpr(invExpr, env: env, ctx: &ctx, hint: .bool)
+                ctx.addSafety(name: "loop_invariant_base", condition: invBefore)
+            }
+            _ = lowerBlock(loop.body, env: &stepEnv, ctx: &ctx, targetType: .void)
+            if let invExpr = loop.invariant {
+                let invAfter = lowerExpr(invExpr, env: stepEnv, ctx: &ctx, hint: .bool)
+                ctx.addSafety(name: "loop_invariant_step", condition: invAfter)
+            }
+            ctx.pathGuard.removeLast()
+            return
+        }
+        let limTy = inferExprType(limitExpr, env: env, hint: .usize, functions: ctx.functions)
         let beforeLim = lowerExpr(limitExpr, env: env, ctx: &ctx, hint: limTy)
 
         var stepEnv = env
@@ -56,7 +73,7 @@ extension Verifier {
         hint: AlType
     ) -> String {
         let dstTy = resolveScalarType(targetTy)
-        let srcTy = inferExprType(inner, env: env, hint: hint)
+        let srcTy = inferExprType(inner, env: env, hint: hint, functions: ctx.functions)
         let srcW = srcTy.portableBitWidth ?? 32
         let dstW = dstTy.portableBitWidth ?? 32
         let val = lowerExpr(inner, env: env, ctx: &ctx, hint: srcTy)
@@ -119,9 +136,9 @@ extension Verifier {
     ) -> String {
         let opTy: AlType
         if case .intLit = lhs {
-            opTy = inferExprType(rhs, env: env, hint: hint)
+            opTy = inferExprType(rhs, env: env, hint: hint, functions: ctx.functions)
         } else {
-            opTy = inferExprType(lhs, env: env, hint: hint)
+            opTy = inferExprType(lhs, env: env, hint: hint, functions: ctx.functions)
         }
         let width = opTy.portableBitWidth ?? (hint.portableBitWidth ?? 32)
         let signed = opTy.isSignedInt

@@ -17,13 +17,15 @@ pub struct SplitMix64: RandomSource {
     var state: u64
 
     /// Always returns `true` because [[SplitMix64]] is strictly seed-reproducible.
-    pub fun is_deterministic() -> bool { true }
+    pub fun is_deterministic() -> bool
+    spec { ensures result == true } { true }
 
     /// Advances a SplitMix64 state by one golden-ratio Weyl increment (`0x9E3779B97F4A7C15`).
     ///
     /// @param state Current 64-bit generator state.
     /// @returns Next internal generator state.
-    pub fun step(_ state: u64) -> u64 {
+    pub fun step(_ state: u64) -> u64
+    spec { ensures result == (state +% 0x9E3779B97F4A7C15) } {
         state +% 0x9E3779B97F4A7C15
     }
 
@@ -55,7 +57,8 @@ pub struct SplitMix64: RandomSource {
     ///
     /// @param seed Initial 64-bit seed value.
     /// @returns Seeded [[SplitMix64]] generator.
-    pub fun create(seed: u64) -> SplitMix64 {
+    pub fun create(seed: u64) -> SplitMix64
+    spec { ensures result.state == seed } {
         SplitMix64(state: seed)
     }
 
@@ -74,20 +77,26 @@ pub struct FixedRandom: RandomSource {
     var draws: u32
 
     /// Always returns `true` because [[FixedRandom]] yields a constant fixed sequence.
-    pub fun is_deterministic() -> bool { true }
+    pub fun is_deterministic() -> bool
+    spec { ensures result == true } { true }
 
     /// Creates a [[FixedRandom]] double that returns `value` on every `draw()`.
     ///
     /// @param value Constant `u64` value returned by each draw.
     /// @returns Initialized [[FixedRandom]] with `draws == 0`.
-    pub fun create(_ value: u64) -> FixedRandom {
+    pub fun create(_ value: u64) -> FixedRandom
+    spec {
+        ensures result.fixed_value == value
+        ensures result.draws == 0
+    } {
         FixedRandom(fixed_value: value, draws: 0)
     }
 
     /// Increments the draw counter and returns `fixed_value`.
     ///
     /// @returns Configured `fixed_value`.
-    pub fun draw(mut self) -> u64 {
+    pub fun draw(mut self) -> u64
+    spec { ensures result == self.fixed_value } {
         self.draws += 1
         self.fixed_value
     }

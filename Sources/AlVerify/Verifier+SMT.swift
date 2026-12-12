@@ -96,9 +96,48 @@ extension Verifier {
             }
         }
         if let trailing = block.trailingExpr {
+            if let layout = scalarStructLayout(for: targetType, layouts: ctx.structLayouts),
+                bindStructConstruction(trailing, layout: layout, prefix: "result", env: &env, ctx: &ctx)
+            {
+                return bvConst(0, width: 32)
+            }
             return lowerExpr(trailing, env: env, ctx: &ctx, hint: targetType)
         }
         return bvConst(0, width: targetType.portableBitWidth ?? 32)
+    }
+
+    @discardableResult
+    private static func bindStructConstruction(
+        _ expr: Expr,
+        layout: StructLayout,
+        prefix: String,
+        env: inout [String: SMTBinding],
+        ctx: inout SMTContext
+    ) -> Bool {
+        let args: [CallArg]
+        switch expr {
+            case .call(.ident(let name), _, let callArgs) where name == layout.name:
+                args = callArgs
+            case .contextualInit(let callArgs):
+                args = callArgs
+            default:
+                return false
+        }
+        let fieldTypes = Dictionary(uniqueKeysWithValues: layout.fields.map { ($0.name, $0.type) })
+        for (idx, arg) in args.enumerated() {
+            let fieldName = arg.label ?? (idx < layout.fields.count ? layout.fields[idx].name : nil)
+            guard let fieldName, let fTy = fieldTypes[fieldName] else { continue }
+            let lowered = lowerExpr(arg.value, env: env, ctx: &ctx, hint: fTy)
+            if prefix == "result" {
+                env["result.\(fieldName)"] = SMTBinding(smt: lowered, type: fTy)
+            } else {
+                let fSym = ctx.fresh("f_\(prefix)_\(fieldName)")
+                ctx.decls.append("(declare-const \(fSym) \(smtSort(for: fTy)))")
+                ctx.assumptions.append("(assert (= \(fSym) \(lowered)))")
+                env["\(prefix).\(fieldName)"] = SMTBinding(smt: fSym, type: fTy)
+            }
+        }
+        return true
     }
 
     private static func lowerStmt(
@@ -110,6 +149,12 @@ extension Verifier {
         switch stmt {
             case .letBind(let name, let tyExpr, let val), .asyncLetBind(let name, let tyExpr, let val),
                 .varBind(let name, let tyExpr, let val):
+                if case .call(.ident(let sName), _, _) = val,
+                    let layout = ctx.structLayouts[sName],
+                    bindStructConstruction(val, layout: layout, prefix: name, env: &env, ctx: &ctx)
+                {
+                    return nil
+                }
                 let ty = tyExpr.map(resolveScalarType) ?? inferExprType(val, env: env, hint: targetType)
                 let lowered = lowerExpr(val, env: env, ctx: &ctx, hint: ty)
                 let sym = ctx.fresh(name)
@@ -127,6 +172,12 @@ extension Verifier {
                 env[target] = SMTBinding(smt: sym, type: prev.type)
                 return nil
             case .returnStmt(let expr):
+                if let expr,
+                    let layout = scalarStructLayout(for: targetType, layouts: ctx.structLayouts),
+                    bindStructConstruction(expr, layout: layout, prefix: "result", env: &env, ctx: &ctx)
+                {
+                    return bvConst(0, width: 32)
+                }
                 return expr.map { lowerExpr($0, env: env, ctx: &ctx, hint: targetType) }
             case .expr(let expr):
                 if case .ifExpr(let cond, let thenB, nil) = expr, blockAlwaysExits(thenB) {
@@ -150,7 +201,23 @@ extension Verifier {
                 let elemTy = ctx.spanElemTypes[target] ?? .u8
                 _ = lowerExpr(val, env: env, ctx: &ctx, hint: elemTy)
                 return nil
-            case .deferStmt, .throwStmt, .memberAssign, .breakStmt, .continueStmt:
+            case .memberAssign(let target, let field, let op, let val):
+                let key = "\(target).\(field)"
+                let binding = env[key]
+                let varType = binding?.type ?? inferExprType(val, env: env, hint: targetType)
+                let rhsSMT = lowerExpr(val, env: env, ctx: &ctx, hint: varType)
+                let combined: String
+                if let prev = binding {
+                    combined = lowerAssignOp(op, lhs: prev.smt, rhs: rhsSMT)
+                } else {
+                    combined = rhsSMT
+                }
+                let sym = ctx.fresh("f_\(target)_\(field)")
+                ctx.decls.append("(declare-const \(sym) \(smtSort(for: varType)))")
+                ctx.assumptions.append("(assert (= \(sym) \(combined)))")
+                env[key] = SMTBinding(smt: sym, type: varType)
+                return nil
+            case .deferStmt, .throwStmt, .breakStmt, .continueStmt:
                 return nil
         }
     }
@@ -176,10 +243,18 @@ extension Verifier {
         }
     }
 
-    static func inferExprType(_ expr: Expr, env: [String: SMTBinding], hint: AlType) -> AlType {
+    static func inferExprType(
+        _ expr: Expr,
+        env: [String: SMTBinding],
+        hint: AlType,
+        functions: [String: (decl: FunctionDecl, sig: FunctionSignature)] = [:]
+    ) -> AlType {
         switch expr {
             case .ident(let name): return env[name]?.type ?? hint
-            case .member(.ident(let base), "len"): return env[base] != nil ? .usize : hint
+            case .member(.ident(let base), let field):
+                if let fieldBinding = env["\(base).\(field)"] { return fieldBinding.type }
+                if field == "len", env[base] != nil { return .usize }
+                return hint
             case .index(.ident(let base), _):
                 if case .span(let elem) = env[base]?.type.unwrappedSecret { return elem }
                 return .u8
@@ -192,15 +267,19 @@ extension Verifier {
                 return m == "load_u8" || m == "str_byte" ? .u8 : .u64
             case .call(.member(.ident("ObjC"), let m), _, _):
                 return m == "load_u32" ? .u32 : .u64
+            case .call(.ident(let fnName), _, _):
+                return functions[fnName]?.sig.returnType ?? hint
+            case .call(.member(.ident(let typeName), let methodName), _, _):
+                return functions["\(typeName).\(methodName)"]?.sig.returnType ?? hint
             case .binary(let op, let lhs, let rhs):
                 switch op {
                     case .eq, .ne, .lt, .le, .gt, .ge, .and, .or, .imply, .equiv: return .bool
                     default:
-                        if case .intLit = lhs { return inferExprType(rhs, env: env, hint: hint) }
-                        return inferExprType(lhs, env: env, hint: hint)
+                        if case .intLit = lhs { return inferExprType(rhs, env: env, hint: hint, functions: functions) }
+                        return inferExprType(lhs, env: env, hint: hint, functions: functions)
                 }
             case .ifExpr(_, let thenB, _):
-                return thenB.trailingExpr.map { inferExprType($0, env: env, hint: hint) } ?? hint
+                return thenB.trailingExpr.map { inferExprType($0, env: env, hint: hint, functions: functions) } ?? hint
             default:
                 return hint
         }
@@ -218,8 +297,10 @@ extension Verifier {
             case .boolLit(let b): return b ? "true" : "false"
             case .charLit(let c): return bvConst(Int64(c), width: 8)
             case .ident(let name): return env[name]?.smt ?? name
-            case .member(.ident(let base), "len"):
-                return ctx.spanLengths[base] ?? bvConst(0, width: width)
+            case .member(.ident(let base), let field):
+                if let fieldBinding = env["\(base).\(field)"] { return fieldBinding.smt }
+                if field == "len", let lenSym = ctx.spanLengths[base] { return lenSym }
+                return bvConst(0, width: width)
             case .index(.ident(let base), let idx):
                 let idxSMT = lowerExpr(idx, env: env, ctx: &ctx, hint: .usize)
                 if let lenSym = ctx.spanLengths[base] {
@@ -242,6 +323,8 @@ extension Verifier {
                 return lowerBinary(op: op, lhs: lhs, rhs: rhs, env: env, ctx: &ctx, hint: hint)
             case .ifExpr(let cond, let thenB, let elseB):
                 return lowerIf(cond: cond, thenB: thenB, elseB: elseB, env: env, ctx: &ctx, hint: hint)
+            case .switchExpr(let subject, let arms):
+                return lowerSwitch(subject: subject, arms: arms, env: env, ctx: &ctx, hint: hint)
             case .call(let callee, let gArgs, let args):
                 return lowerCall(callee: callee, genericArgs: gArgs, args: args, env: env, ctx: &ctx, hint: hint)
             case .awaitExpr(let inner), .moveExpr(let inner), .mutExpr(let inner), .tryExpr(let inner),
@@ -250,6 +333,67 @@ extension Verifier {
             default:
                 return bvConst(0, width: width)
         }
+    }
+
+    private static func lowerSwitch(
+        subject: Expr,
+        arms: [SwitchArm],
+        env: [String: SMTBinding],
+        ctx: inout SMTContext,
+        hint: AlType
+    ) -> String {
+        let subType = inferExprType(subject, env: env, hint: .i32)
+        let subWidth = subType.portableBitWidth ?? 32
+        let subSMT = lowerExpr(subject, env: env, ctx: &ctx, hint: subType)
+        let width = hint.portableBitWidth ?? 32
+
+        var fallback: String = bvConst(0, width: width)
+        var conditionalArms: [(cond: String, val: String)] = []
+        var priorNegations: [String] = []
+
+        for arm in arms {
+            let savedGuard = ctx.pathGuard
+            ctx.pathGuard.append(contentsOf: priorNegations)
+            if arm.isDefault
+                || arm.patterns.contains(where: {
+                    if case .wildcard = $0 { return true }
+                    return false
+                })
+            {
+                var armEnv = env
+                fallback = lowerBlock(arm.body, env: &armEnv, ctx: &ctx, targetType: hint)
+                ctx.pathGuard = savedGuard
+                break
+            }
+            var patConds: [String] = []
+            for pat in arm.patterns {
+                switch pat {
+                    case .intLit(let v): patConds.append("(= \(subSMT) \(bvConst(v, width: subWidth)))")
+                    case .charLit(let c): patConds.append("(= \(subSMT) \(bvConst(Int64(c), width: subWidth)))")
+                    case .wildcard, .enumCase: break
+                }
+            }
+            guard !patConds.isEmpty else {
+                ctx.pathGuard = savedGuard
+                continue
+            }
+            var armCond = patConds.count == 1 ? patConds[0] : "(or \(patConds.joined(separator: " ")))"
+            if let g = arm.guardExpr {
+                let gSMT = lowerExpr(g, env: env, ctx: &ctx, hint: .bool)
+                armCond = "(and \(armCond) \(gSMT))"
+            }
+            ctx.pathGuard.append(armCond)
+            var armEnv = env
+            let armVal = lowerBlock(arm.body, env: &armEnv, ctx: &ctx, targetType: hint)
+            ctx.pathGuard = savedGuard
+            conditionalArms.append((armCond, armVal))
+            priorNegations.append("(not \(armCond))")
+        }
+
+        return conditionalArms.reversed()
+            .reduce(fallback) { acc, item in
+                "(ite \(item.cond) \(item.val) \(acc))"
+            }
     }
 
     private static func lowerCall(

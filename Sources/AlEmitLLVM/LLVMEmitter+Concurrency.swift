@@ -19,6 +19,9 @@ extension LLVMEmitter {
     ) -> String {
         var attrs = ["nounwind"]
         let effects = Set(fn.spec?.effects ?? [])
+        if effects.contains(.constantTime) {
+            attrs.append("speculative_load_hardening")
+        }
         let mayDiverge =
             effects.contains(.div) || effects.contains(.unsafe) || effects.contains(.async)
             || fn.isAsync || fn.isolation.canonicalActorName != nil

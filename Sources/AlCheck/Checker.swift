@@ -14,6 +14,7 @@ public enum Checker {
         let enclosingType: String?
         let linearTypes: Set<String>
         let consumingMethods: Set<String>
+        let ctFunctions: Set<String>
         let fnSigs: [String: FunctionSignature]
         let fnIsolation: [String: ActorIsolation]
         let structLayouts: [String: StructLayout]
@@ -25,6 +26,7 @@ public enum Checker {
         var env: [String: AlType] = [:]
         var unconsumedLinear: Set<String> = []
         var consumedLinear: Set<String> = []
+        var activeDeferBlocks: [(onError: Bool, body: BlockExpr)] = []
         var diagnostics: [CheckDiagnostic] = []
 
         mutating func error(_ message: String) {
@@ -38,6 +40,7 @@ public enum Checker {
             "Lock", "ReadLock", "WriteLock", "Permit"
         ]
         var consumingMethods: Set<String> = []
+        var ctFunctions: Set<String> = []
         var fnSigs: [String: FunctionSignature] = [:]
         var fnIsolation: [String: ActorIsolation] = [:]
         var structLayouts: [String: StructLayout] = [:]
@@ -50,6 +53,9 @@ public enum Checker {
         mutating func registerFn(_ f: FunctionDecl, qualifiedName: String, enclosingType: String? = nil) {
             if f.params.contains(where: { $0.name == "self" && $0.mode == .move }) {
                 consumingMethods.insert(qualifiedName)
+            }
+            if f.spec?.effects.contains(.constantTime) == true {
+                ctFunctions.insert(qualifiedName)
             }
             let pTypes = f.params.map { param -> AlType in
                 if param.name == "self", let enc = enclosingType {
@@ -94,18 +100,24 @@ public enum Checker {
         }
 
         mutating func registerStructLayout(name: String, fields: [FieldDecl]) {
-            let resolved = fields.map { field in
-                StructFieldLayout(
-                    name: field.name,
-                    type: Checker.resolveType(
-                        field.type,
-                        linearTypes: linearTypes,
-                        enumNames: enumNames,
-                        fn: name,
-                        into: &diagnostics
-                    ),
-                    isMutable: field.isMutable
+            let resolved = fields.map { field -> StructFieldLayout in
+                let fTy = Checker.resolveType(
+                    field.type,
+                    linearTypes: linearTypes,
+                    enumNames: enumNames,
+                    fn: name,
+                    into: &diagnostics
                 )
+                if case .fnType = fTy.unwrappedSecret {
+                    diagnostics.append(
+                        CheckDiagnostic(
+                            message:
+                                "non-escaping closure type cannot be stored in struct field '\(name).\(field.name)' (stack environment would dangle)",
+                            functionName: name
+                        )
+                    )
+                }
+                return StructFieldLayout(name: field.name, type: fTy, isMutable: field.isMutable)
             }
             structLayouts[name] = StructLayout(name: name, fields: resolved)
         }
@@ -161,6 +173,7 @@ public enum Checker {
         let tables = ModuleTables(
             linearTypes: meta.linearTypes,
             consumingMethods: meta.consumingMethods,
+            ctFunctions: meta.ctFunctions,
             enumNames: meta.enumNames,
             fnSigs: meta.fnSigs,
             fnIsolation: meta.fnIsolation,
@@ -264,6 +277,7 @@ extension Checker {
     private struct ModuleTables {
         let linearTypes: Set<String>
         let consumingMethods: Set<String>
+        let ctFunctions: Set<String>
         let enumNames: Set<String>
         let fnSigs: [String: FunctionSignature]
         let fnIsolation: [String: ActorIsolation]
@@ -291,6 +305,7 @@ extension Checker {
             enclosingType: enclosingType,
             linearTypes: tables.linearTypes,
             consumingMethods: tables.consumingMethods,
+            ctFunctions: tables.ctFunctions,
             fnSigs: tables.fnSigs,
             fnIsolation: tables.fnIsolation,
             structLayouts: tables.structLayouts,
@@ -337,6 +352,11 @@ extension Checker {
         if module.isSeam, fn.isPublic, !fn.genericParams.isEmpty {
             ctx.error(
                 "public function '\(fn.name)' exported across a 'seam' boundary cannot have open generic parameters"
+            )
+        }
+        if let sig = ctx.fnSigs[ctx.fnName], case .fnType = sig.returnType.unwrappedSecret {
+            ctx.error(
+                "non-escaping closure type cannot be returned from '\(fn.name)' (stack environment would dangle)"
             )
         }
     }

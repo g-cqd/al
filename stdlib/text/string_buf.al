@@ -16,21 +16,27 @@ pub linear struct StringBuf {
     var cap: usize
 
     /// Allocates an empty linear [[StringBuf]] with initial capacity `initial_cap` bytes.
-    pub fun create(initial_cap: usize) throws(StringError) -> StringBuf {
+    pub fun create(initial_cap: usize) throws(StringError) -> StringBuf
+    spec {
+        ensures result.len == 0
+        ensures result.cap >= 16
+    } {
         let cap: usize = initial_cap < 16 ? 16 : initial_cap
         let ptr: u64 = RawBuf.alloc(bytes: cap as u64)
         if ptr == 0 { throw StringError.allocation_failed }
         StringBuf(data_ptr: ptr, len: 0, cap: cap)
     }
 
-    pub fun byte_len(self) -> usize { self.len }
+    pub fun byte_len(self) -> usize
+    spec { ensures result == self.len } { self.len }
 
     private fun ensure_capacity(mut self, extra: usize) throws(StringError) {
+        if self.len >= 1_000_000_000 || extra >= 1_000_000_000 { throw StringError.allocation_failed }
         let needed: usize = self.len + extra + 1
         if needed <= self.cap { return }
-        var new_cap: usize = self.cap
-        for new_cap < needed limit needed {
-            new_cap = new_cap * 2
+        var new_cap: usize = self.cap < 16 ? 16 : self.cap
+        for new_cap < needed limit 32 {
+            new_cap = new_cap *% 2
         }
         let next_ptr: u64 = RawBuf.realloc(self.data_ptr, bytes: new_cap as u64)
         if next_ptr == 0 { throw StringError.allocation_failed }

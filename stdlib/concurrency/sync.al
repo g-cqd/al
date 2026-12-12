@@ -77,7 +77,11 @@ pub struct LockSpy: Lockable {
     /// Creates a fresh zero-count [[LockSpy]] for deterministic unit tests.
     ///
     /// @returns Balanced [[LockSpy]] with `0` acquisitions and `0` releases.
-    pub fun create() -> LockSpy {
+    pub fun create() -> LockSpy
+    spec {
+        ensures result.acquisitions == 0
+        ensures result.releases == 0
+    } {
         LockSpy(acquisitions: 0, releases: 0)
     }
 

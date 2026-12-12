@@ -17,7 +17,11 @@ pub struct HashMap<K, V> {
     var count: usize
 
     /// Creates a table descriptor for a power-of-two capacity `cap = mask + 1`.
-    pub fun create(mask: usize) -> HashMap<K, V> {
+    pub fun create(mask: usize) -> HashMap<K, V>
+    spec {
+        ensures result.mask == mask
+        ensures result.count == 0
+    } {
         HashMap<K, V>(mask: mask, count: 0)
     }
 

@@ -18,7 +18,11 @@ pub linear struct OwnedVec<T> {
     var cap: usize
 
     /// Allocates an empty linear [[OwnedVec]] with initial capacity `initial_cap`.
-    pub fun create(initial_cap: usize) throws(OwnedError) -> OwnedVec<T> {
+    pub fun create(initial_cap: usize) throws(OwnedError) -> OwnedVec<T>
+    spec {
+        ensures result.len == 0
+        ensures result.cap >= 4
+    } {
         let cap: usize = initial_cap < 4 ? 4 : initial_cap
         let stride: u64 = RawBuf.elem_size<T>()
         let ptr: u64 = RawBuf.alloc(bytes: (cap as u64) *% stride)
@@ -26,10 +30,14 @@ pub linear struct OwnedVec<T> {
         OwnedVec<T>(data_ptr: ptr, len: 0, cap: cap)
     }
 
-    pub fun count(self) -> usize    { self.len }
-    pub fun capacity(self) -> usize { self.cap }
+    pub fun count(self) -> usize
+    spec { ensures result == self.len } { self.len }
+
+    pub fun capacity(self) -> usize
+    spec { ensures result == self.cap } { self.cap }
 
     private fun grow(mut self) throws(OwnedError) {
+        if self.cap >= 268_435_456 { throw OwnedError.allocation_failed }
         let new_cap: usize = self.cap * 2
         let stride: u64 = RawBuf.elem_size<T>()
         let next_ptr: u64 = RawBuf.realloc(self.data_ptr, bytes: (new_cap as u64) *% stride)
@@ -84,17 +92,26 @@ pub linear struct OwnedVecU64 {
     var cap: usize
 
     /// Allocates an empty linear [[OwnedVecU64]] with initial capacity `initial_cap`.
-    pub fun create(initial_cap: usize) throws(OwnedError) -> OwnedVecU64 {
+    pub fun create(initial_cap: usize) throws(OwnedError) -> OwnedVecU64
+    spec {
+        requires initial_cap <= 268_435_456
+        ensures  result.len == 0
+        ensures  result.cap >= 4
+    } {
         let cap: usize = initial_cap < 4 ? 4 : initial_cap
         let ptr: u64 = RawBuf.alloc(bytes: (cap * 8) as u64)
         if ptr == 0 { throw OwnedError.allocation_failed }
         OwnedVecU64(data_ptr: ptr, len: 0, cap: cap)
     }
 
-    pub fun count(self) -> usize    { self.len }
-    pub fun capacity(self) -> usize { self.cap }
+    pub fun count(self) -> usize
+    spec { ensures result == self.len } { self.len }
+
+    pub fun capacity(self) -> usize
+    spec { ensures result == self.cap } { self.cap }
 
     private fun grow(mut self) throws(OwnedError) {
+        if self.cap >= 268_435_456 { throw OwnedError.allocation_failed }
         let new_cap: usize = self.cap * 2
         let next_ptr: u64 = RawBuf.realloc(self.data_ptr, bytes: (new_cap * 8) as u64)
         if next_ptr == 0 { throw OwnedError.allocation_failed }
@@ -145,7 +162,11 @@ pub linear struct OwnedMapU64 {
     }
 
     /// Allocates a new linear [[OwnedMapU64]] with initial power-of-two capacity (`8`).
-    pub fun create() throws(OwnedError) -> OwnedMapU64 {
+    pub fun create() throws(OwnedError) -> OwnedMapU64
+    spec {
+        ensures result.mask == 7
+        ensures result.len == 0
+    } {
         let kp: u64 = RawBuf.alloc(bytes: 64)
         let vp: u64 = RawBuf.alloc(bytes: 64)
         let sp: u64 = RawBuf.alloc(bytes: 8)
@@ -158,8 +179,14 @@ pub linear struct OwnedMapU64 {
         OwnedMapU64(keys_ptr: kp, vals_ptr: vp, states_ptr: sp, mask: 7, len: 0)
     }
 
-    pub fun count(self) -> usize    { self.len }
-    pub fun capacity(self) -> usize { self.mask + 1 }
+    pub fun count(self) -> usize
+    spec { ensures result == self.len } { self.len }
+
+    pub fun capacity(self) -> usize
+    spec {
+        requires self.mask < 1_000_000_000
+        ensures  result == self.mask + 1
+    } { self.mask + 1 }
 
     private fun insert_into(
         kp: u64, vp: u64, sp: u64, mask: usize, key: u64, value: u64
@@ -189,6 +216,7 @@ pub linear struct OwnedMapU64 {
     }
 
     private fun rehash(mut self) throws(OwnedError) {
+        if self.mask >= 134_217_728 { throw OwnedError.allocation_failed }
         let old_cap: usize = self.mask + 1
         let new_cap: usize = old_cap * 2
         let new_mask: usize = new_cap - 1
@@ -214,6 +242,7 @@ pub linear struct OwnedMapU64 {
 
     /// Inserts or updates `(key, value)`, automatically rehashing when load exceeds 70%.
     pub fun put(mut self, key: u64, value: u64) throws(OwnedError) {
+        if self.mask >= 134_217_728 || self.len >= 134_217_728 { throw OwnedError.allocation_failed }
         if (self.len + 1) * 10 >= (self.mask + 1) * 7 {
             try self.rehash()
         }
@@ -224,10 +253,11 @@ pub linear struct OwnedMapU64 {
 
     /// Looks up `key`, throwing `OwnedError.key_not_found` when absent.
     pub fun get(self, key: u64) throws(OwnedError) -> u64 {
+        if self.mask >= 1_000_000_000 { throw OwnedError.key_not_found }
         let cap: usize = self.mask + 1
         let start: usize = (OwnedMapU64.hash_key(key) as usize) & self.mask
         for step in 0..cap {
-            let idx: usize = (start + step) & self.mask
+            let idx: usize = (start +% step) & self.mask
             let st: u8 = RawBuf.load_u8(self.states_ptr, at: idx as u64)
             if st == 0 { throw OwnedError.key_not_found }
             if st == 1 && RawBuf.load_u64(self.keys_ptr, at: idx as u64) == key {

@@ -31,7 +31,8 @@ pub protocol TaskProvider {
 /// Zero-overhead production [[TaskProvider]] forwarding directly to `Task`.
 pub struct LiveTaskProvider: TaskProvider {
     /// Returns `false` because production tasks are not intercepted by a spy handle registry.
-    pub fun tracks_handles() -> bool { false }
+    pub fun tracks_handles() -> bool
+    spec { ensures result == false } { false }
 }
 
 /// Deterministic test spy implementing [[TaskProvider]].
@@ -45,7 +46,8 @@ pub linear struct TaskSpy: TaskProvider {
     var obs_finished: u64
 
     /// Returns `true` because [[TaskSpy]] tracks every spawned task handle for deterministic settling.
-    pub fun tracks_handles() -> bool { true }
+    pub fun tracks_handles() -> bool
+    spec { ensures result == true } { true }
 
     /// Counts a newly spawned task under its `TaskRole` (`.work` vs `.observation`).
     pub fun record_spawn(_ current_count: u64) -> u64

@@ -146,21 +146,30 @@ pub struct TestClock: ControllableClock {
     }
 
     /// Constructs a fresh `TestClock` starting at `initial_ns`.
-    pub fun create(now_ns initial_ns: u64) -> TestClock {
+    pub fun create(now_ns initial_ns: u64) -> TestClock
+    spec {
+        ensures result.now_ns == initial_ns
+        ensures result.registrations == 0
+        ensures result.live_sleepers == 0
+        ensures result.untracked_sleepers == 0
+    } {
         TestClock(now_ns: initial_ns, registrations: 0, live_sleepers: 0, untracked_sleepers: 0)
     }
 
     /// Instance method: returns the current virtual timestamp (`self.now_ns`).
-    pub fun now(self) -> u64 { self.now_ns }
+    pub fun now(self) -> u64
+    spec { ensures result == self.now_ns } { self.now_ns }
 
     /// Instance method: advances this clock in place by `delta_ns`.
-    pub fun advance_by(mut self, _ delta_ns: u64) -> u64 {
+    pub fun advance_by(mut self, _ delta_ns: u64) -> u64
+    spec { ensures result >= self.now_ns } {
         self.now_ns = Clock<Nanoseconds>.advance(self.now_ns, by: delta_ns)
         self.now_ns
     }
 
     /// Instance method: records a sleeper parking on this clock (`counted: false` for harness timers).
-    pub fun park_sleeper(mut self, counted: bool) -> u64 {
+    pub fun park_sleeper(mut self, counted: bool) -> u64
+    spec { ensures result >= self.registrations } {
         self.live_sleepers += 1
         if !counted {
             self.untracked_sleepers += 1
@@ -170,7 +179,11 @@ pub struct TestClock: ControllableClock {
     }
 
     /// Instance method: returns the number of counted sleepers currently parked.
-    pub fun active_sleepers(self) -> usize {
+    pub fun active_sleepers(self) -> usize
+    spec {
+        requires self.untracked_sleepers <= self.live_sleepers
+        ensures  result == self.live_sleepers - self.untracked_sleepers
+    } {
         TestClock.sleeper_count(self.live_sleepers, untracked: self.untracked_sleepers)
     }
 }

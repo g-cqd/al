@@ -27,3 +27,19 @@ pub struct GpuKernels {
         }
     }
 }
+
+suite "GpuKernels" {
+    test "vec_add_u32 and fma_u32 scalar reference specifications" {
+        var a: Span<u32> = StackBuf.alloc_u32(4)
+        var b: Span<u32> = StackBuf.alloc_u32(4)
+        var out: Span<u32> = StackBuf.alloc_u32(4)
+        for i in 0..4 {
+            a[i] = (i as u32) + 1
+            b[i] = ((i as u32) + 1) * 10
+        }
+        GpuKernels.vec_add_u32(a, b, mut out)
+        let add_ok: bool = out[0] == 11 && out[3] == 44
+        GpuKernels.fma_u32(a, b, scale: 3, mut out)
+        add_ok && out[0] == 13 && out[3] == 52
+    }
+}

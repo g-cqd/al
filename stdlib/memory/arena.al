@@ -39,12 +39,20 @@ pub struct BumpArena {
     }
 
     /// Creates a bump cursor over `capacity_words`.
-    pub fun create(capacity_words: usize) -> BumpArena {
+    pub fun create(capacity_words: usize) -> BumpArena
+    spec {
+        ensures result.capacity_words == capacity_words
+        ensures result.cursor == 0
+    } {
         BumpArena(capacity_words: capacity_words, cursor: 0)
     }
 
     /// Allocates `words` (cache-line aligned) and returns the starting word offset, or `self.capacity_words` if full.
-    pub fun alloc(mut self, words: usize) -> usize {
+    pub fun alloc(mut self, words: usize) -> usize
+    spec {
+        requires self.cursor <= self.capacity_words
+        ensures  result <= self.capacity_words
+    } {
         if words > 1_000_000_000 { return self.capacity_words }
         let aligned: usize = BumpArena.align_words(words)
         if aligned > self.capacity_words - self.cursor { return self.capacity_words }

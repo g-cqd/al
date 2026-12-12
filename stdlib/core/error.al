@@ -27,7 +27,11 @@ pub struct CheckedMath {
     /// @returns Exact integer quotient `a / b`.
     /// @throws MathError `division_by_zero` when `b == 0`.
     /// @see CheckedMath.divide_twice
-    pub fun divide(_ a: u64, by b: u64) throws(MathError) -> u64 {
+    pub fun divide(_ a: u64, by b: u64) throws(MathError) -> u64
+    spec {
+        requires b != 0
+        ensures  result == a / b
+    } {
         if b == 0 {
             throw MathError.division_by_zero
         }
@@ -44,7 +48,10 @@ pub struct CheckedMath {
     }
 
     /// Bounds-checked span lookup throwing `MathError.out_of_bounds(idx)`.
-    pub fun element_at(_ xs: Span<u64>, at idx: usize) throws(MathError) -> u64 {
+    pub fun element_at(_ xs: Span<u64>, at idx: usize) throws(MathError) -> u64
+    spec {
+        requires idx < xs.len
+    } {
         if idx >= xs.len {
             throw MathError.out_of_bounds(idx)
         }

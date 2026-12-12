@@ -15,7 +15,11 @@ pub struct Vec<T> {
     let cap: usize
 
     /// Creates an empty vector metadata cursor over a backing `Span<T>` of `capacity` elements.
-    pub fun create(capacity: usize) -> Vec<T> {
+    pub fun create(capacity: usize) -> Vec<T>
+    spec {
+        ensures result.len == 0
+        ensures result.cap == capacity
+    } {
         Vec<T>(len: 0, cap: capacity)
     }
 

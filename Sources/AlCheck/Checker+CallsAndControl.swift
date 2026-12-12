@@ -173,16 +173,23 @@ extension Checker {
         ctx: inout FunctionContext
     ) -> AlType {
         _ = checkExpr(callee, ctx: &ctx)
+        var anySecretArg = false
         for arg in args {
             if arg.mode == .move, case .ident(let name) = arg.value {
                 consumeLinear(name, ctx: &ctx)
             } else {
-                _ = checkExpr(arg.value, ctx: &ctx)
+                let argTy = checkExpr(arg.value, ctx: &ctx)
+                if argTy.isSecret { anySecretArg = true }
             }
         }
         let resolved = resolveCalleeName(callee, genericArgs: genericArgs, args: args, ctx: &ctx)
         if let direct = resolved.directType { return direct }
         guard let name = resolved.name else { return .void }
+        if anySecretArg, name != "reflect.declassify", ctx.fnSigs[name] != nil, !ctx.ctFunctions.contains(name) {
+            ctx.error(
+                "cannot pass 'secret' argument to '\(name)' without 'effects constant_time' (inter-procedural side-channel)"
+            )
+        }
         if ctx.consumingMethods.contains(name), case .member(.ident(let receiver), _) = callee {
             consumeLinear(receiver, ctx: &ctx)
         }

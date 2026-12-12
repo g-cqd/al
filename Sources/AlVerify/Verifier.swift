@@ -22,6 +22,7 @@ public enum Verifier {
         var pathGuard: [String] = []
         var spanLengths: [String: String] = [:]
         var spanElemTypes: [String: AlType] = [:]
+        var structLayouts: [String: StructLayout] = [:]
         var functions: [String: (decl: FunctionDecl, sig: FunctionSignature)] = [:]
         var enclosingType: String?
         var inlineDepth: Int = 0
@@ -75,13 +76,16 @@ public enum Verifier {
                 let extraLaws = protoLaws[item.qualified] ?? []
                 receipts.append(
                     verifyFunction(
-                        item.fn,
-                        qualifiedName: item.qualified,
-                        enclosingType: item.enclosing,
-                        policy: checked.module.policy,
-                        sig: sig,
-                        fnTable: fnTable,
-                        protocolLaws: extraLaws
+                        VerifyRequest(
+                            fn: item.fn,
+                            qualifiedName: item.qualified,
+                            enclosingType: item.enclosing,
+                            policy: checked.module.policy,
+                            sig: sig,
+                            structLayouts: checked.structLayouts,
+                            fnTable: fnTable,
+                            protocolLaws: extraLaws
+                        )
                     )
                 )
             }
@@ -126,6 +130,9 @@ public enum Verifier {
                     break
             }
         }
+        for fn in checked.specializedFunctions {
+            append(fn.name, enclosing: nil, fn: fn)
+        }
         for s in checked.specializedStructs {
             for m in s.methods { append("\(s.name).\(m.name)", enclosing: s.name, fn: m) }
         }
@@ -161,84 +168,57 @@ public enum Verifier {
         return runSMT(script: script, obligationName: "equiv(\(lhs.name), \(rhs.name))")
     }
 
-    private static func isVerifiableParam(_ ty: AlType) -> Bool {
+    static func scalarStructLayout(for ty: AlType, layouts: [String: StructLayout]) -> StructLayout? {
+        let name: String
+        switch ty.unwrappedSecret {
+            case .structType(let n), .linear(let n): name = n
+            default: return nil
+        }
+        guard let layout = layouts[name], !layout.fields.isEmpty else { return nil }
+        let allScalar = layout.fields.allSatisfy {
+            $0.type.portableBitWidth != nil || $0.type.unwrappedSecret == .bool
+        }
+        return allScalar ? layout : nil
+    }
+
+    private static func isVerifiableParam(_ ty: AlType, layouts: [String: StructLayout]) -> Bool {
         if ty.portableBitWidth != nil || ty.unwrappedSecret == .bool { return true }
         if case .span(let elem) = ty.unwrappedSecret {
             return elem.portableBitWidth != nil || elem.unwrappedSecret == .bool
         }
-        return false
+        return scalarStructLayout(for: ty, layouts: layouts) != nil
     }
 
-    private static func verifyFunction(
-        _ fn: FunctionDecl,
-        qualifiedName: String,
-        enclosingType: String?,
-        policy: SafetyPolicy,
-        sig: FunctionSignature,
-        fnTable: [String: (decl: FunctionDecl, sig: FunctionSignature)],
-        protocolLaws: [(proto: String, ensures: [Expr])] = []
-    ) -> FunctionProofReceipt {
-        let hasSpanParam = sig.params.contains {
-            if case .span = $0.unwrappedSecret { return true }
-            return false
-        }
-        // In default `safe` mode without an explicit `spec` or `protocol` law, Span-taking functions
-        // rely on runtime bounds checks; in `proven`/`sealed` or with a `spec`, FormalSAT proves them statically!
-        if hasSpanParam && policy < .proven && fn.spec == nil && protocolLaws.isEmpty {
-            return FunctionProofReceipt(
-                functionName: qualifiedName,
-                obligationsChecked: 0,
-                status: .proven,
-                smtHash: "safe-runtime-bounds"
-            )
-        }
-        for ty in sig.params where !isVerifiableParam(ty) {
-            return FunctionProofReceipt(
-                functionName: qualifiedName,
-                obligationsChecked: 0,
-                status: .proven,
-                smtHash: "non-bv-deferred"
-            )
-        }
-        let retOK =
-            sig.returnType.portableBitWidth != nil || sig.returnType.unwrappedSecret == .bool
-            || sig.returnType == .void
-        guard retOK else {
-            return FunctionProofReceipt(
-                functionName: qualifiedName,
-                obligationsChecked: 0,
-                status: .proven,
-                smtHash: "non-bv-deferred"
-            )
-        }
+    private struct VerifyRequest {
+        let fn: FunctionDecl
+        let qualifiedName: String
+        let enclosingType: String?
+        let policy: SafetyPolicy
+        let sig: FunctionSignature
+        let structLayouts: [String: StructLayout]
+        let fnTable: [String: (decl: FunctionDecl, sig: FunctionSignature)]
+        let protocolLaws: [(proto: String, ensures: [Expr])]
+    }
+
+    private static func verifyFunction(_ req: VerifyRequest) -> FunctionProofReceipt {
+        if let skipped = checkDeferral(req) { return skipped }
 
         var ctx = SMTContext()
-        ctx.functions = fnTable
-        ctx.enclosingType = enclosingType
-        var env: [String: SMTBinding] = [:]
-        for (param, ty) in zip(fn.params, sig.params) {
-            if case .span(let elem) = ty.unwrappedSecret {
-                let lenSym = "p_\(param.name)_len"
-                ctx.decls.append("(declare-const \(lenSym) (_ BitVec 32))")
-                ctx.spanLengths[param.name] = lenSym
-                ctx.spanElemTypes[param.name] = elem
-                env[param.name] = SMTBinding(smt: lenSym, type: ty)
-            } else {
-                let sym = "p_\(param.name)"
-                ctx.decls.append("(declare-const \(sym) \(smtSort(for: ty)))")
-                env[param.name] = SMTBinding(smt: sym, type: ty)
-            }
-        }
-        if let reqs = fn.spec?.requires {
-            for req in reqs {
-                ctx.assumptions.append("(assert \(lowerExpr(req, env: env, ctx: &ctx)))")
+        ctx.structLayouts = req.structLayouts
+        ctx.functions = req.fnTable
+        ctx.enclosingType = req.enclosingType
+        var env = bindParameters(req: req, ctx: &ctx)
+
+        if let reqs = req.fn.spec?.requires {
+            for r in reqs {
+                ctx.assumptions.append("(assert \(lowerExpr(r, env: env, ctx: &ctx)))")
             }
         }
 
-        let resultExpr = lowerBlock(fn.body, env: &env, ctx: &ctx, targetType: sig.returnType)
-        env["result"] = SMTBinding(smt: resultExpr, type: sig.returnType)
+        let resultExpr = lowerBlock(req.fn.body, env: &env, ctx: &ctx, targetType: req.sig.returnType)
+        env["result"] = SMTBinding(smt: resultExpr, type: req.sig.returnType)
 
-        let obligations = gatherObligations(fn: fn, protocolLaws: protocolLaws, env: env, ctx: &ctx)
+        let obligations = gatherObligations(fn: req.fn, protocolLaws: req.protocolLaws, env: env, ctx: &ctx)
 
         var combinedSMT = ""
         for ob in obligations {
@@ -247,7 +227,7 @@ public enum Verifier {
             let status = runSMT(script: script, obligationName: ob.name)
             if status != .proven {
                 return FunctionProofReceipt(
-                    functionName: qualifiedName,
+                    functionName: req.qualifiedName,
                     obligationsChecked: obligations.count,
                     status: status,
                     smtHash: fnv1aHex(combinedSMT)
@@ -256,7 +236,7 @@ public enum Verifier {
         }
 
         return FunctionProofReceipt(
-            functionName: qualifiedName,
+            functionName: req.qualifiedName,
             obligationsChecked: obligations.count,
             status: .proven,
             smtHash: fnv1aHex(combinedSMT)
@@ -295,5 +275,67 @@ public enum Verifier {
             hash &*= 0x100_0000_01b3
         }
         return String(hash, radix: 16, uppercase: false)
+    }
+}
+
+extension Verifier {
+    private static func checkDeferral(_ req: VerifyRequest) -> FunctionProofReceipt? {
+        let hasSpanParam = req.sig.params.contains {
+            if case .span = $0.unwrappedSecret { return true }
+            return false
+        }
+        if hasSpanParam && req.policy < .proven && req.fn.spec == nil && req.protocolLaws.isEmpty {
+            return FunctionProofReceipt(
+                functionName: req.qualifiedName,
+                obligationsChecked: 0,
+                status: .proven,
+                smtHash: "safe-runtime-bounds"
+            )
+        }
+        for ty in req.sig.params where !isVerifiableParam(ty, layouts: req.structLayouts) {
+            return FunctionProofReceipt(
+                functionName: req.qualifiedName,
+                obligationsChecked: 0,
+                status: .proven,
+                smtHash: "non-bv-deferred"
+            )
+        }
+        let retOK =
+            req.sig.returnType.portableBitWidth != nil || req.sig.returnType.unwrappedSecret == .bool
+            || req.sig.returnType == .void
+            || scalarStructLayout(for: req.sig.returnType, layouts: req.structLayouts) != nil
+        if !retOK {
+            return FunctionProofReceipt(
+                functionName: req.qualifiedName,
+                obligationsChecked: 0,
+                status: .proven,
+                smtHash: "non-bv-deferred"
+            )
+        }
+        return nil
+    }
+
+    private static func bindParameters(req: VerifyRequest, ctx: inout SMTContext) -> [String: SMTBinding] {
+        var env: [String: SMTBinding] = [:]
+        for (param, ty) in zip(req.fn.params, req.sig.params) {
+            if case .span(let elem) = ty.unwrappedSecret {
+                let lenSym = "p_\(param.name)_len"
+                ctx.decls.append("(declare-const \(lenSym) (_ BitVec 32))")
+                ctx.spanLengths[param.name] = lenSym
+                ctx.spanElemTypes[param.name] = elem
+                env[param.name] = SMTBinding(smt: lenSym, type: ty)
+            } else if let layout = scalarStructLayout(for: ty, layouts: req.structLayouts) {
+                for field in layout.fields {
+                    let fSym = "p_\(param.name)__\(field.name)"
+                    ctx.decls.append("(declare-const \(fSym) \(smtSort(for: field.type)))")
+                    env["\(param.name).\(field.name)"] = SMTBinding(smt: fSym, type: field.type)
+                }
+            } else {
+                let sym = "p_\(param.name)"
+                ctx.decls.append("(declare-const \(sym) \(smtSort(for: ty)))")
+                env[param.name] = SMTBinding(smt: sym, type: ty)
+            }
+        }
+        return env
     }
 }

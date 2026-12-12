@@ -2,10 +2,12 @@ internal import AlParse
 
 extension Checker {
     static func checkBlock(_ block: BlockExpr, ctx: inout FunctionContext) -> AlType {
-        var deferred: [BlockExpr] = []
+        let savedDeferCount = ctx.activeDeferBlocks.count
+        var localDefers: [(onError: Bool, body: BlockExpr)] = []
         for stmt in block.statements {
-            if case .deferStmt(_, let body) = stmt {
-                deferred.append(body)
+            if case .deferStmt(let onError, let body) = stmt {
+                localDefers.append((onError, body))
+                ctx.activeDeferBlocks.append((onError, body))
             } else {
                 checkStmt(stmt, ctx: &ctx)
             }
@@ -17,10 +19,34 @@ extension Checker {
                 consumeLinear(name, ctx: &ctx)
             }
         }
-        for body in deferred.reversed() {
-            _ = checkBlock(body, ctx: &ctx)
+        ctx.activeDeferBlocks.removeLast(ctx.activeDeferBlocks.count - savedDeferCount)
+        for entry in localDefers.reversed() where !entry.onError {
+            _ = checkBlock(entry.body, ctx: &ctx)
         }
         return result
+    }
+
+    private static func verifyLinearExitSafety(
+        isErrorExit: Bool,
+        returningName: String?,
+        ctx: inout FunctionContext
+    ) {
+        guard !ctx.unconsumedLinear.isEmpty else { return }
+        // Simulate running active enclosing defers on a copy of unconsumed linear state.
+        var sim = ctx
+        sim.diagnostics = []
+        sim.activeDeferBlocks = []
+        if let returningName, sim.unconsumedLinear.contains(returningName) {
+            sim.unconsumedLinear.remove(returningName)
+            sim.consumedLinear.insert(returningName)
+        }
+        for entry in ctx.activeDeferBlocks.reversed() where !entry.onError || isErrorExit {
+            _ = checkBlock(entry.body, ctx: &sim)
+        }
+        let exitKind = isErrorExit ? "throw" : "early return"
+        for leaked in sim.unconsumedLinear.sorted() {
+            ctx.error("linear value '\(leaked)' is leaked on \(exitKind) (add 'defer' or consume before exit)")
+        }
     }
 
     private static func checkStmt(_ stmt: Stmt, ctx: inout FunctionContext) {
@@ -57,12 +83,15 @@ extension Checker {
                 _ = checkExpr(val, ctx: &ctx)
 
             case .returnStmt(let expr):
+                var returnedName: String?
                 if let expr {
                     _ = checkExpr(expr, ctx: &ctx)
                     if case .ident(let name) = expr, ctx.unconsumedLinear.contains(name) {
+                        returnedName = name
                         consumeLinear(name, ctx: &ctx)
                     }
                 }
+                verifyLinearExitSafety(isErrorExit: false, returningName: returnedName, ctx: &ctx)
             case .throwStmt(let expr):
                 let errTy = checkExpr(expr, ctx: &ctx)
                 if ctx.catchDepth > 0 {
@@ -74,6 +103,7 @@ extension Checker {
                 } else {
                     ctx.error("'throw' is only allowed inside a 'throws' function or 'do { ... } catch' block")
                 }
+                verifyLinearExitSafety(isErrorExit: true, returningName: nil, ctx: &ctx)
 
             case .breakStmt, .continueStmt:
                 break

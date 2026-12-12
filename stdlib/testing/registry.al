@@ -13,7 +13,8 @@ pub struct ContinuationRegistry<Key, Value> {
     var next_id: u64
 
     /// Minimum stored slot count before lazy-deletion compaction triggers.
-    pub fun compaction_floor() -> usize { 32 }
+    pub fun compaction_floor() -> usize
+    spec { ensures result == 32 } { 32 }
 
     /// Returns the number of counted (non-harness) live parked continuations.
     ///
@@ -48,7 +49,8 @@ pub struct ContinuationRegistry<Key, Value> {
     }
 
     /// Advances the monotonic waiter ID sequence with wrapping `u64` semantics.
-    pub fun next_waiter_id(_ current: u64) -> u64 {
+    pub fun next_waiter_id(_ current: u64) -> u64
+    spec { ensures result == (current +% 1) } {
         current +% 1
     }
 }

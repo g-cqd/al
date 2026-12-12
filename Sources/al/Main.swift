@@ -49,6 +49,10 @@ struct AlCLI {
             runDevCommand(Array(args.dropFirst()))
             return
         }
+        if cmd == "coverage" {
+            runCoverageCommand(Array(args.dropFirst()))
+            return
+        }
 
         guard args.count >= 2 else {
             printUsage()
@@ -260,6 +264,7 @@ struct AlCLI {
             usage:
               al <lex|check|lint|verify|test|run|build> <file.al> [--target arm64|x86_64|llvm|llvm-linux|macho|elf|wasm|c] [--debug] [--filter <pat>] [-o <output>]
               al dev <seam_file.al> [--once] [--freeze] [--symbol <fn>] [--args a,b,c]
+              al coverage <file_or_dir> [--json]
               al pkg <build|check|tree|init> <dir> [--target macho|elf|llvm|wasm|arm64|x86_64]
               al doc <dir_or_file> [-o <out_dir>] [--title <title>] [--home-url <url>] [--repo-url <url>]
             """,

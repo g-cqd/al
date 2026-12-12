@@ -91,18 +91,28 @@ pub struct AsyncLatch {
     }
 
     /// Constructs a stateful countdown latch with `count` initial arrivals.
-    pub fun create(_ count: u32) -> AsyncLatch {
+    pub fun create(_ count: u32) -> AsyncLatch
+    spec {
+        ensures result.remaining == count
+    } {
         AsyncLatch(remaining: count)
     }
 
     /// Instance method: decrements `self.remaining` in place without underflow.
-    pub fun arrive(mut self) -> u32 {
+    pub fun arrive(mut self) -> u32
+    spec {
+        ensures self.remaining == 0 ==> result == 0
+        ensures result <= self.remaining
+    } {
         self.remaining = AsyncLatch.count_down(self.remaining)
         self.remaining
     }
 
     /// Instance method: returns `true` when `self.remaining == 0`.
-    pub fun done(self) -> bool {
+    pub fun done(self) -> bool
+    spec {
+        ensures result == (self.remaining == 0)
+    } {
         self.remaining == 0
     }
 }
