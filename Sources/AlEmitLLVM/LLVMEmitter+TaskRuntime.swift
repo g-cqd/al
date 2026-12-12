@@ -12,6 +12,9 @@ extension LLVMEmitter {
         var needsDispatchSem: Bool = false
         var needsPthread: Bool = false
         var needsHeapAlloc: Bool = false
+        var needsMmap: Bool = false
+        var needsTimingSafe: Bool = false
+        var needsVolatileMemset: Bool = false
         var actorLocks: Set<String> = []
         var workerTypeDefs: [String] = []
         var workerThunks: [String] = []
@@ -54,6 +57,23 @@ extension LLVMEmitter {
 
                 """
         }
+        if reqs.needsMmap {
+            out += """
+                declare ptr @mmap(ptr, i64, i32, i32, i32, i64)
+                declare i32 @munmap(ptr, i64)
+
+                """
+        }
+        if reqs.needsTimingSafe {
+            out += """
+                declare i64 @timingsafe_enable_if_supported()
+                declare void @timingsafe_restore_if_supported(i64)
+
+                """
+        }
+        if reqs.needsVolatileMemset {
+            out += "declare void @llvm.memset.p0.i64(ptr nocapture writeonly, i8, i64, i1 immarg)\n\n"
+        }
         for actor in reqs.actorLocks.sorted() {
             out += "@__al_actor_lock_\(actor) = internal global i32 0, align 4\n"
         }
@@ -61,19 +81,20 @@ extension LLVMEmitter {
         return out
     }
 
-    /// Intercepts type-level runtime intrinsics (`Semaphore.create`, `TaskGroup<T>.run`).
+    /// Intercepts type-level runtime & timing-safety intrinsics (`ConstantTime`, `HeapBuf`, `Semaphore`, `TaskGroup`).
     static func tryEmitTypeRuntimeCall(
         callee: Expr,
         args: [CallArg],
         into ir: inout IRBuilder
     ) -> String? {
-        if case .member(.ident("HeapBuf"), "free") = callee,
+        if case .member(.ident("ConstantTime"), let method) = callee {
+            return emitConstantTimeIntrinsic(method: method, args: args, into: &ir)
+        }
+        if case .member(.ident("HeapBuf"), let method) = callee,
             case .ident(let bufName)? = args.first?.value,
             let slot = ir.locals[bufName]
         {
-            ir.runtime.needsHeapAlloc = true
-            ir.emit("call void @free(ptr \(slot.irName))")
-            return "0"
+            return emitHeapReleaseIntrinsic(method: method, slot: slot, into: &ir)
         }
         if case .member(.ident("Semaphore"), "create") = callee {
             return emitSemaphoreCreate(args: args, into: &ir)

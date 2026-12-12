@@ -79,7 +79,7 @@ pub struct Blake2b {
         for i in 0..8 {
             state[i] = state[i] ^ v[i] ^ v[i + 8]
         }
-        for i in 0..16 { v[i] = 0 }
+        ConstantTime.wipe(mut v)
     }
 
     private fun load_block(_ data: Span<u8>, offset: usize, count: usize, mut m: Span<u64>) {
@@ -91,8 +91,9 @@ pub struct Blake2b {
         }
     }
 
-    /// Computes unkeyed RFC 7693 BLAKE2b digest (`1 <= digest_len <= 64`) of `data[0..byte_len]`.
+    /// Computes unkeyed RFC 7693 BLAKE2b digest (`1 <= digest_len <= 64`) under hardware `PSTATE.DIT`.
     pub fun hash(_ data: Span<u8>, byte_len: usize, mut out: Span<u8>, digest_len: usize) {
+        let dit_tok: u64 = ConstantTime.begin_timing_safe()
         var state: Span<u64> = StackBuf.alloc_u64(8)
         for i in 0..8 { state[i] = Blake2b.iv(i) }
         state[0] = state[0] ^ (0x01010000 | (digest_len as u64))
@@ -115,8 +116,9 @@ pub struct Blake2b {
             let word: u64 = state[i >> 3]
             out[i] = ((word >> (((i & 7) as u64) * 8)) & 0xFF) as u8
         }
-        for i in 0..8 { state[i] = 0 }
-        for i in 0..16 { m[i] = 0 }
+        ConstantTime.wipe(mut state)
+        ConstantTime.wipe(mut m)
+        ConstantTime.end_timing_safe(dit_tok)
     }
 }
 

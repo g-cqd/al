@@ -214,6 +214,65 @@ extension Checker {
         return ty
     }
 
+    private static func checkConstantTimeIntrinsic(
+        method: String,
+        args: [CallArg],
+        ctx: inout FunctionContext
+    ) -> AlType? {
+        switch method {
+            case "begin_timing_safe": return .u64
+            case "is_dit_enabled": return .bool
+            case "wipe", "end_timing_safe": return .void
+            case "barrier":
+                if let first = args.first?.value { return checkExpr(first, ctx: &ctx) }
+                return .u64
+            default: return nil
+        }
+    }
+
+    private static func resolveCalleeName(
+        _ callee: Expr,
+        genericArgs: [TypeExpr],
+        args: [CallArg],
+        ctx: inout FunctionContext
+    ) -> (directType: AlType?, name: String?) {
+        switch callee {
+            case .ident(let name):
+                if let spec = specializedStructName(name, args: genericArgs), ctx.structLayouts[spec] != nil {
+                    return (ctx.linearTypes.contains(name) ? .linear(spec) : .structType(spec), nil)
+                }
+                if ctx.structLayouts[name] != nil {
+                    return (ctx.linearTypes.contains(name) ? .linear(name) : .structType(name), nil)
+                }
+                if let enc = ctx.enclosingType, ctx.fnSigs["\(enc).\(name)"] != nil {
+                    return (nil, "\(enc).\(name)")
+                }
+                return (nil, name)
+            case .member(.genericType(let baseName, let gArgs), let methodName):
+                if let spec = specializedStructName(baseName, args: gArgs), ctx.fnSigs["\(spec).\(methodName)"] != nil {
+                    return (nil, "\(spec).\(methodName)")
+                }
+                return (nil, "\(baseName).\(methodName)")
+            case .member(.ident(let baseName), let methodName):
+                if baseName == "ConstantTime",
+                    let ctType = checkConstantTimeIntrinsic(method: methodName, args: args, ctx: &ctx)
+                {
+                    return (ctType, nil)
+                }
+                if ctx.enumLayouts[baseName]?.case(methodName) != nil {
+                    return (.enumType(baseName), nil)
+                }
+                if let localTy = ctx.env[baseName], let ownerType = structTypeName(localTy),
+                    ctx.fnSigs["\(ownerType).\(methodName)"] != nil
+                {
+                    return (nil, "\(ownerType).\(methodName)")
+                }
+                return (nil, "\(baseName).\(methodName)")
+            default:
+                return (nil, nil)
+        }
+    }
+
     private static func checkCall(
         callee: Expr,
         genericArgs: [TypeExpr],
@@ -228,54 +287,17 @@ extension Checker {
                 _ = checkExpr(arg.value, ctx: &ctx)
             }
         }
-        let resolvedName: String?
-        if case .ident(let name) = callee {
-            if let spec = specializedStructName(name, args: genericArgs), ctx.structLayouts[spec] != nil {
-                return ctx.linearTypes.contains(name) ? .linear(spec) : .structType(spec)
-            }
-            if ctx.structLayouts[name] != nil {
-                return ctx.linearTypes.contains(name) ? .linear(name) : .structType(name)
-            }
-            if let enc = ctx.enclosingType, ctx.fnSigs["\(enc).\(name)"] != nil {
-                resolvedName = "\(enc).\(name)"
-            } else {
-                resolvedName = name
-            }
-        } else if case .member(.genericType(let baseName, let gArgs), let methodName) = callee {
-            if let spec = specializedStructName(baseName, args: gArgs), ctx.fnSigs["\(spec).\(methodName)"] != nil {
-                resolvedName = "\(spec).\(methodName)"
-            } else {
-                resolvedName = "\(baseName).\(methodName)"
-            }
-        } else if case .member(.ident(let baseName), let methodName) = callee {
-            if ctx.enumLayouts[baseName]?.case(methodName) != nil {
-                return .enumType(baseName)
-            }
-            if let localTy = ctx.env[baseName], let ownerType = structTypeName(localTy) {
-                if ctx.fnSigs["\(ownerType).\(methodName)"] != nil {
-                    resolvedName = "\(ownerType).\(methodName)"
-                } else {
-                    resolvedName = "\(baseName).\(methodName)"
-                }
-            } else {
-                resolvedName = "\(baseName).\(methodName)"
-            }
-        } else {
-            resolvedName = nil
+        let resolved = resolveCalleeName(callee, genericArgs: genericArgs, args: args, ctx: &ctx)
+        if let direct = resolved.directType { return direct }
+        guard let name = resolved.name else { return .void }
+        if let targetIso = ctx.fnIsolation[name], case .actor(let targetActor) = targetIso,
+            !ctx.isolation.matchesDomain(targetIso), !ctx.inAwait
+        {
+            ctx.error(
+                "calling '\(name)' isolated to 'isolated(\(targetActor))' from a different isolation domain requires 'await'"
+            )
         }
-        if let name = resolvedName {
-            if let targetIso = ctx.fnIsolation[name], case .actor(let targetActor) = targetIso,
-                !ctx.isolation.matchesDomain(targetIso), !ctx.inAwait
-            {
-                ctx.error(
-                    "calling '\(name)' isolated to 'isolated(\(targetActor))' from a different isolation domain requires 'await'"
-                )
-            }
-            if let sig = ctx.fnSigs[name] {
-                return sig.returnType
-            }
-        }
-        return .void
+        return ctx.fnSigs[name]?.returnType ?? .void
     }
 
     private static func checkBinary(op: BinaryOp, lhs: Expr, rhs: Expr, ctx: inout FunctionContext) -> AlType {
