@@ -26,11 +26,20 @@ public struct Parser: Sendable {
         return idx < lex.tokens.count ? lex.tokens[idx] : lex.tokens[lex.tokens.count - 1]
     }
 
-    func text(_ token: Token) -> String { lex.text(of: token) }
+    func rawText(_ token: Token) -> String { lex.text(of: token) }
 
+    func text(_ token: Token) -> String {
+        let raw = lex.text(of: token)
+        if token.kind == .ident, raw.count >= 2, raw.first == "`", raw.last == "`" {
+            return String(raw.dropFirst().dropLast())
+        }
+        return raw
+    }
+
+    /// Matches unescaped contextual keywords only (backtick-escaped `` `async` `` is ALWAYS an identifier!).
     func isIdent(_ word: String, at offset: Int = 0) -> Bool {
         let tok = offset == 0 ? current : peek(offset)
-        return tok.kind == .ident && text(tok) == word
+        return tok.kind == .ident && rawText(tok) == word
     }
 
     @discardableResult

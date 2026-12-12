@@ -174,8 +174,9 @@ public enum Verifier {
         ctx.enclosingType = enclosingType
         var env: [String: SMTBinding] = [:]
         for (param, ty) in zip(fn.params, sig.params) {
-            ctx.decls.append("(declare-const \(param.name) \(smtSort(for: ty)))")
-            env[param.name] = SMTBinding(smt: param.name, type: ty)
+            let sym = "p_\(param.name)"
+            ctx.decls.append("(declare-const \(sym) \(smtSort(for: ty)))")
+            env[param.name] = SMTBinding(smt: sym, type: ty)
         }
         if let reqs = fn.spec?.requires {
             for req in reqs {

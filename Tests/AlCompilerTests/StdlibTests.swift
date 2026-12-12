@@ -11,8 +11,10 @@ internal import Testing
 struct StdlibTests {
     private static let stdlibFiles = [
         "stdlib/testing/assert.al",
+        "stdlib/testing/registry.al",
         "stdlib/testing/clock.al",
         "stdlib/testing/probe.al",
+        "stdlib/testing/task_spy.al",
         "stdlib/testing/property.al",
         "stdlib/concurrency/parallel.al",
         "stdlib/concurrency/atomic.al",
@@ -223,6 +225,39 @@ struct StdlibTests {
         let outcomes = try AlTestRunner.runTests(extChecked)
         #expect(outcomes.count == 1)
         #expect(outcomes[0].passed && outcomes[0].isSerialized)
+    }
+
+    @Test("Backtick-escaped reserved words (`type`, `let`, `in`, `default`, `async`) work as identifiers end-to-end")
+    func backtickEscapedIdentifiers() throws {
+        let src = """
+            proven mod test.backticks
+
+            pub struct Record {
+                let `type`: i32
+                let `default`: i32
+
+                pub fun `switch`(_ `in`: i32, _ `async`: i32) -> i32
+                spec {
+                    requires `in` >= 0 && `in` <= 100
+                    requires `async` >= 0 && `async` <= 100
+                    ensures  result == `in` + `async`
+                } {
+                    let `let`: i32 = `in` + `async`
+                    `let`
+                }
+            }
+
+            test "backtick identifiers execute natively" {
+                Record.`switch`(17, 25) == 42
+            }
+            """
+        let mod = try Parser.parse(src)
+        let checked = Checker.check(mod)
+        #expect(checked.isValid, "unexpected errors: \(checked.diagnostics)")
+        let report = Verifier.verify(checked)
+        #expect(report.allProven, "FormalSAT failed on backtick identifiers: \(report.receipts)")
+        let outcomes = try AlTestRunner.runTests(checked)
+        #expect(outcomes.count == 1 && outcomes[0].passed)
     }
 
     @Test("POSIX file I/O and POSIX loopback TCP + Darwin kqueue execute live")

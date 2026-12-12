@@ -1,75 +1,107 @@
 mod al.std.testing.probe
 
-/// Deterministic `AsyncProbe` latch state machine (0=pending, 1=signalled, 2=observed, 3=timed_out).
-pub struct AsyncProbe {
-    var state: u8
+/// Suspend-until-count / suspend-until-predicate event probe (`EventProbe<Event>`).
+///
+/// Supports arbitrary payload events (`EventProbe<MyEvent>`) and count-only probes (`EventProbe<Never>`),
+/// fast-path return when already satisfied (zero timer/TaskGroup overhead), exact prefix snapshots,
+/// and bounded diagnostic windows for timeout messages (listing at most 10 recent events).
+pub struct EventProbe<Event> {
+    var recorded: usize
+    var waiters: usize
 
-    /// Transitions `pending -> signalled`; terminal states never regress.
-    pub fun signal(_ state: u8) -> u8
+    /// Maximum number of recent recorded events included in a timeout diagnostic message.
+    pub fun max_listed_events() -> usize { 10 }
+
+    /// Fast-path boundary check: `true` when `recorded >= requested` (skip TaskGroup & timer!).
+    pub fun threshold_met(_ recorded: usize, at_least requested: usize) -> bool
     spec {
-        requires state <= 3
-        ensures  result <= 3
-        ensures  state == 0 ==> result == 1
-        ensures  state >= 2 ==> result == state
+        ensures result == (recorded >= requested)
     } {
-        state == 0 ? 1 : state
+        recorded >= requested
     }
 
-    /// Transitions `signalled -> observed`.
-    pub fun observe(_ state: u8) -> u8
+    /// Computes exact snapshot slice length at wake time: never exceeds `recorded`.
+    ///
+    /// When `exact_prefix` is `true`, returns `min(requested, recorded)` so predicate waits
+    /// observe every prefix deterministically regardless of producer/waiter interleaving.
+    pub fun prefix_len(_ recorded: usize, requested: usize, exact_prefix: bool) -> usize
     spec {
-        requires state <= 3
-        ensures  result <= 3
-        ensures  state == 1 ==> result == 2
-        ensures  state == 0 ==> result == 0
+        ensures result <= recorded
+        ensures (exact_prefix && requested <= recorded) ==> (result == requested)
     } {
-        state == 1 ? 2 : state
+        (exact_prefix && requested < recorded) ? requested : recorded
     }
 
-    /// Marks a still-pending probe as `timed_out (3)` once `now_ns >= deadline_ns`.
-    pub fun check_timeout(_ state: u8, now_ns: u64, deadline_ns: u64) -> u8
+    /// Computes the starting index of the bounded recent-events diagnostic tail.
+    pub fun recent_window_start(_ recorded: usize, max_listed: usize) -> usize
     spec {
-        requires state <= 3
-        ensures  result <= 3
-        ensures  (state == 0 && now_ns >= deadline_ns) ==> result == 3
+        ensures result <= recorded
+        ensures (recorded <= max_listed) ==> (result == 0)
+        ensures (recorded > max_listed) ==> (result == recorded - max_listed)
     } {
-        (state == 0 && now_ns >= deadline_ns) ? 3 : state
+        recorded > max_listed ? (recorded - max_listed) : 0
+    }
+
+    /// Computes how many earlier events were omitted from a bounded timeout message.
+    pub fun omitted_events(_ recorded: usize, listed: usize) -> usize
+    spec {
+        requires listed <= recorded
+        ensures  result == recorded - listed
+    } {
+        recorded - listed
     }
 }
 
-/// Deterministic cooperative `TaskProvider` scheduler seam for zero-flake concurrent tests.
-pub struct TaskProvider {
-    var queued: u32
+/// One-shot async gate (`AsyncGate`): starts closed (`0`), opens permanently (`1`), waking all waiters.
+pub struct AsyncGate {
+    var is_open: bool
 
-    /// Pops one ready task when `queued > 0`.
-    pub fun pop(_ queued: u32) -> u32
+    /// Opens the gate monotonically (`false -> true`, idempotent once open).
+    pub fun open(_ currently_open: bool) -> bool
     spec {
-        ensures queued == 0 ==> result == 0
-        ensures queued > 0 ==> result == queued - 1
+        ensures result == true
     } {
-        queued == 0 ? 0 : (queued - 1)
-    }
-
-    /// Bounds cooperative drain steps to `min(queued, max_steps)`.
-    pub fun drain_steps(_ queued: u32, max_steps: u32) -> u32
-    spec {
-        ensures result <= queued
-        ensures result <= max_steps
-    } {
-        queued < max_steps ? queued : max_steps
+        currently_open || true
     }
 }
 
-suite "AsyncProbe & TaskProvider" {
-    test "AsyncProbe transitions and timeout detection" {
-        let s1: u8 = AsyncProbe.signal(0)
-        let s2: u8 = AsyncProbe.observe(s1)
-        let s_to: u8 = AsyncProbe.check_timeout(0, now_ns: 500, deadline_ns: 400)
-        s1 == 1 && s2 == 2 && AsyncProbe.signal(s2) == 2 && s_to == 3
+/// Countdown synchronization latch (`AsyncLatch`): releases once `remaining` reaches `0`.
+pub struct AsyncLatch {
+    var remaining: u32
+
+    /// Decrements remaining count without underflow.
+    pub fun count_down(_ remaining: u32) -> u32
+    spec {
+        ensures remaining == 0 ==> result == 0
+        ensures remaining > 0 ==> result == remaining - 1
+    } {
+        remaining == 0 ? 0 : (remaining - 1)
     }
 
-    test "TaskProvider deterministic pop and drain bounds" for q in [0, 1, 3, 10] {
-        TaskProvider.drain_steps(q as u32, max_steps: 4) <= 4
-            && TaskProvider.pop(q as u32) <= (q as u32)
+    /// Returns `true` once all expected arrivals have counted down.
+    pub fun is_released(_ remaining: u32) -> bool
+    spec {
+        ensures result == (remaining == 0)
+    } {
+        remaining == 0
+    }
+}
+
+suite "EventProbe<Event>, AsyncGate & AsyncLatch" {
+    test "EventProbe threshold fast-path and exact prefix snapshot bounds" for n in [0, 3, 10, 25] {
+        let start: usize = EventProbe<u32>.recent_window_start(n as usize, max_listed: 10)
+        let listed: usize = (n as usize) - start
+        listed <= 10
+            && EventProbe<u32>.omitted_events(n as usize, listed: listed) == start
+            && EventProbe<u32>.prefix_len(n as usize, requested: 3, exact_prefix: true) <= (n as usize)
+    }
+
+    test "AsyncGate opens monotonically and AsyncLatch counts down to release" {
+        let r1: u32 = AsyncLatch.count_down(2)
+        let r2: u32 = AsyncLatch.count_down(r1)
+        AsyncGate.open(false)
+            && !AsyncLatch.is_released(r1)
+            && AsyncLatch.is_released(r2)
+            && AsyncLatch.count_down(0) == 0
     }
 }

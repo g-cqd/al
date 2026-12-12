@@ -7,6 +7,7 @@
     { "include": "#comments" },
     { "include": "#strings" },
     { "include": "#chars" },
+    { "include": "#backtick-ident" },
     { "include": "#spec-clauses" },
     { "include": "#attributes-and-targets" },
     { "include": "#keywords" },
@@ -152,6 +153,10 @@
     "chars": {
       "name": "string.quoted.single.al",
       "match": "'(\\\\([nrt0\\\\\"']|u\\{[0-9A-Fa-f]{1,6}\\})|[^'\\\\])'"
+    },
+    "backtick-ident": {
+      "name": "variable.other.escaped.al",
+      "match": "`[^`\\n]+`"
     },
     "spec-clauses": {
       "patterns": [

@@ -79,6 +79,10 @@ extension Lexer {
         if byte == 0x40, scanAtTag(&state, flags: flags, start: start) {
             return true
         }
+        if byte == 0x60 {
+            scanBacktickIdent(&state, flags: flags, start: start)
+            return true
+        }
         if isIdentStart(byte) {
             scanIdentifier(&state, flags: flags, start: start)
             return true
@@ -88,6 +92,28 @@ extension Lexer {
             return true
         }
         return false
+    }
+
+    private static func scanBacktickIdent(_ state: inout ScanState, flags: TokenFlags, start: Int) {
+        let bytes = state.bytes
+        state.index += 1  // skip opening '`'
+        let innerStart = state.index
+        while state.index < bytes.count, bytes[state.index] != 0x60, bytes[state.index] != 0x0A {
+            state.index += 1
+        }
+        if state.index >= bytes.count || bytes[state.index] != 0x60 {
+            state.diagnostics.append(LexDiagnostic(message: "unterminated backtick-escaped identifier", offset: start))
+            state.emit(.invalid, flags: flags, start: start, end: state.index)
+            return
+        }
+        if state.index == innerStart {
+            state.index += 1
+            state.diagnostics.append(LexDiagnostic(message: "empty backtick-escaped identifier", offset: start))
+            state.emit(.invalid, flags: flags, start: start, end: state.index)
+            return
+        }
+        state.index += 1  // skip closing '`'
+        state.emit(.ident, flags: flags, start: start, end: state.index)
     }
 
     private static func scanHashOrRawString(_ state: inout ScanState, flags: TokenFlags, start: Int) {
