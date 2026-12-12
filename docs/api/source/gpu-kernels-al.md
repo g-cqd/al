@@ -68,38 +68,117 @@ Jump to definition
 
 [GpuKernels :5](https://g-cqd.github.io/al/api/source/gpu-kernels-al#L5)
 
-```al
+1.
+
 /// Reference scalar kernel specifications (`GpuKernels`) verified by `FormalSAT` for GPU parity testing.
+
+2.
+
 mod al.std.gpu.kernels
 
+3.
+4.
+
 /// Scalar reference specifications for Apple Silicon Metal compute kernels.
+
+5.
+
 pub struct GpuKernels {
+
+6.
+
     /// Elementwise `u32` vector addition (`out[i] = a[i] +% b[i]`).
+
+7.
+
     target(scalar)
+
+8.
+
     pub fun vec_add_u32(_ a: Span<u32>, _ b: Span<u32>, mut out: Span<u32>)
+
+9.
+
     spec {
+
+10.
+
         requires a.len == b.len
+
+11.
+
         requires out.len == a.len
+
+12.
+
     } {
+
+13.
+
         for i in 0..a.len {
+
+14.
+
             out[i] = a[i] +% b[i]
+
+15.
+
         }
+
+16.
+
     }
+
+17.
+18.
 
     /// Fused multiply-add (`out[i] = a[i] *% scale +% b[i]`).
+
+19.
+
     target(scalar)
+
+20.
+
     pub fun fma_u32(_ a: Span<u32>, _ b: Span<u32>, scale: u32, mut out: Span<u32>)
+
+21.
+
     spec {
+
+22.
+
         requires a.len == b.len
+
+23.
+
         requires out.len == a.len
+
+24.
+
     } {
+
+25.
+
         for i in 0..a.len {
+
+26.
+
             out[i] = (a[i] *% scale) +% b[i]
+
+27.
+
         }
+
+28.
+
     }
+
+29.
+
 }
 
-```
+30.
 
 [al](https://g-cqd.github.io/al/) [Guides](https://g-cqd.github.io/al/guides) [API](https://g-cqd.github.io/al/api) [Architecture](https://g-cqd.github.io/al/architecture) [GitHub](https://github.com/g-cqd/al)
 

@@ -68,87 +68,295 @@ Jump to definition
 
 [IoErr :5](https://g-cqd.github.io/al/fr/api/source/io-posix-al#L5) [Posix :27](https://g-cqd.github.io/al/fr/api/source/io-posix-al#L27)
 
-```al
+1.
+
 /// Darwin/POSIX file descriptor constants (`O_*`, standard streams), `errno` mapping, and `FormalSAT`-proven slice/chunk bounds.
+
+2.
+
 mod al.std.io.posix
 
+3.
+4.
+
 /// Typed POSIX I/O error mapped from `errno`.
+
+5.
+
 pub enum IoErr: i32 {
-    case not_found      = 2
-    case interrupted    = 4
-    case io_failure     = 5
-    case bad_fd         = 9
-    case would_block    = 35
-    case permission     = 13
+
+6.
+
+    case not_found = 2
+
+7.
+
+    case interrupted = 4
+
+8.
+
+    case io_failure = 5
+
+9.
+
+    case bad_fd = 9
+
+10.
+
+    case would_block = 35
+
+11.
+
+    case permission = 13
+
+12.
+
     case already_exists = 17
-    case invalid_arg    = 22
-    case broken_pipe    = 32
-    case unknown        = 255
+
+13.
+
+    case invalid_arg = 22
+
+14.
+
+    case broken_pipe = 32
+
+15.
+
+    case unknown = 255
+
+16.
+17.
 
     /// Maps a raw Darwin `errno` integer to a typed `IoErr` tag.
+
+18.
+
     pub fun from_errno(_ code: i32) -> i32 {
+
+19.
+
         switch code {
+
+20.
+
             case 2, 4, 5, 9, 13, 17, 22, 32, 35 { code }
+
+21.
+
             default { 255 }
+
+22.
+
         }
+
+23.
+
     }
+
+24.
+
 }
+
+25.
+26.
 
 /// POSIX / Darwin file descriptor constants & verified slice/chunk bounds.
+
+27.
+
 pub struct Posix {
+
+28.
+
     /// Darwin `open(2)` flag `O_RDONLY` (`0x0000`) — open for reading only.
-    pub fun o_rdonly() -> i32  { 0x0000 }
+
+29.
+
+    pub fun o_rdonly() -> i32 { 0x0000 }
+
+30.
+
     /// Darwin `open(2)` flag `O_WRONLY` (`0x0001`) — open for writing only.
-    pub fun o_wronly() -> i32  { 0x0001 }
+
+31.
+
+    pub fun o_wronly() -> i32 { 0x0001 }
+
+32.
+
     /// Darwin `open(2)` flag `O_RDWR` (`0x0002`) — open for reading and writing.
-    pub fun o_rdwr() -> i32    { 0x0002 }
+
+33.
+
+    pub fun o_rdwr() -> i32 { 0x0002 }
+
+34.
+
     /// Darwin `open(2)` flag `O_CREAT` (`0x0200`) — create file if it does not exist.
-    pub fun o_creat() -> i32   { 0x0200 }
+
+35.
+
+    pub fun o_creat() -> i32 { 0x0200 }
+
+36.
+
     /// Darwin `open(2)` flag `O_TRUNC` (`0x0400`) — truncate file length to `0`.
-    pub fun o_trunc() -> i32   { 0x0400 }
+
+37.
+
+    pub fun o_trunc() -> i32 { 0x0400 }
+
+38.
+
     /// Darwin `open(2)` flag `O_CLOEXEC` (`0x01000000`) — atomically close descriptor across `exec`.
+
+39.
+
     pub fun o_cloexec() -> i32 { 0x01000000 }
 
+40.
+41.
+
     /// Standard input file descriptor (`STDIN_FILENO = 0`).
-    pub fun fd_stdin() -> i32  { 0 }
+
+42.
+
+    pub fun fd_stdin() -> i32 { 0 }
+
+43.
+
     /// Standard output file descriptor (`STDOUT_FILENO = 1`).
+
+44.
+
     pub fun fd_stdout() -> i32 { 1 }
+
+45.
+
     /// Standard error file descriptor (`STDERR_FILENO = 2`).
+
+46.
+
     pub fun fd_stderr() -> i32 { 2 }
 
+47.
+48.
+
     /// Computes a bounded POSIX read chunk size guaranteed `<= remaining` and `<= max_chunk`.
+
+49.
+
     pub fun bounded_chunk(_ remaining: usize, max_chunk: usize) -> usize
+
+50.
+
     spec {
+
+51.
+
         requires max_chunk > 0
-        ensures  result <= remaining
-        ensures  result <= max_chunk
+
+52.
+
+        ensures result <= remaining
+
+53.
+
+        ensures result <= max_chunk
+
+54.
+
     } {
+
+55.
+
         remaining < max_chunk ? remaining : max_chunk
+
+56.
+
     }
+
+57.
+58.
 
     /// Validates that `[offset, offset + count)` fits inside `buf_len` without wraparound.
+
+59.
+
     pub fun slice_fits(_ buf_len: usize, offset: usize, count: usize) -> bool
+
+60.
+
     spec {
+
+61.
+
         ensures result == (offset <= buf_len && count <= buf_len - offset)
+
+62.
+
     } {
+
+63.
+
         offset <= buf_len && count <= (buf_len - offset)
+
+64.
+
     }
+
+65.
+
 }
+
+66.
+67.
 
 suite "Posix I/O Bounds" {
+
+68.
+
     test "Posix.bounded_chunk clamps to remaining and max_chunk" {
+
+69.
+
         Posix.bounded_chunk(4096, max_chunk: 65536) == 4096
+
+70.
+
             && Posix.bounded_chunk(100000, max_chunk: 65536) == 65536
+
+71.
+
     }
+
+72.
+73.
 
     test "Posix.slice_fits rejects out-of-bounds and wraparound slices" {
+
+74.
+
         Posix.slice_fits(1024, offset: 512, count: 512)
+
+75.
+
             && !Posix.slice_fits(1024, offset: 512, count: 513)
+
+76.
+
             && !Posix.slice_fits(1024, offset: 2048, count: 0)
+
+77.
+
     }
+
+78.
+
 }
 
-```
+79.
 
 [al](https://g-cqd.github.io/al/fr/) [Guides](https://g-cqd.github.io/al/fr/guides) [API](https://g-cqd.github.io/al/fr/api) [Architecture](https://g-cqd.github.io/al/fr/architecture) [GitHub](https://github.com/g-cqd/al)
 

@@ -178,6 +178,8 @@ STANDARD LIBRARY · 28 MODULES · 314 SYMBOLS · 229 VERIFIED
 
 Browse all 28 pure-al standard library modules, search across 314 documented symbols, inspect FormalSAT and IC3 verification proofs, and jump straight to definitions.
 
+Type to filter symbols or modules · Press / to focus · Esc to clear
+
 [Core (1)](https://g-cqd.github.io/al/api#cat-core) [Collections (2)](https://g-cqd.github.io/al/api#cat-collections) [Memory (1)](https://g-cqd.github.io/al/api#cat-memory) [Concurrency (6)](https://g-cqd.github.io/al/api#cat-concurrency) [Crypto (3)](https://g-cqd.github.io/al/api#cat-crypto) [SIMD (1)](https://g-cqd.github.io/al/api#cat-simd) [GPU (3)](https://g-cqd.github.io/al/api#cat-gpu) [I/O (2)](https://g-cqd.github.io/al/api#cat-io) [Net (2)](https://g-cqd.github.io/al/api#cat-net) [Text (1)](https://g-cqd.github.io/al/api#cat-text) [Testing (6)](https://g-cqd.github.io/al/api#cat-testing)
 
 ## Core & Errors
