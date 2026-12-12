@@ -77,7 +77,8 @@ extension LLVMEmitter {
         }
         for stmt in block.statements {
             switch stmt {
-                case .letBind(_, _, let value), .varBind(_, _, let value), .asyncLetBind(_, _, let value),
+                case .asyncLetBind: return true
+                case .letBind(_, _, let value), .varBind(_, _, let value),
                     .assign(_, _, let value), .memberAssign(_, _, _, let value):
                     if exprUsesRuntime(value) { return true }
                 case .indexAssign(_, let idx, let value):
@@ -113,7 +114,8 @@ extension LLVMEmitter {
     /// Translates FormalSAT-proven `spec { ensures result <= K }` into LLVM `noundef range(iN 0, K+1)`!
     static func returnAttributes(for fn: FunctionDecl, returnType: AlType) -> String {
         let base = returnType.unwrappedSecret
-        guard base.isInt || base == .bool else { return "" }
+        if base == .bool { return "noundef zeroext " }
+        guard base.isInt else { return "" }
         guard let width = base.portableBitWidth, !base.isSignedInt else { return "noundef " }
         let irW = base == .usize ? 64 : width
         for ens in fn.spec?.ensures ?? [] {

@@ -751,7 +751,23 @@ struct StdlibTests {
         #expect(pgIR.contains("ret i64 16"))
         #expect(pgIR.contains("ret i1 true"))
         #expect(pgIR.contains("ret i1 false"))
+        #expect(pgIR.contains("noundef zeroext i1 @ProtoGrid__Dim3__is_odd_grid("))
         let pgOutcomes = try AlTestRunner.runTests(pgChecked)
         #expect(pgOutcomes.count == 1 && pgOutcomes[0].passed)
+
+        // Verify `native "al" fun` expands Span<T> to `(ptr, i64)` while `native "C" fun` uses single `ptr`!
+        let abiSrc = """
+            mod test.native_abi
+            native "al" fun al_span_helper(_ buf: Span<u8>) -> bool
+            native "C" fun c_buf_helper(_ buf: Span<u8>, _ len: usize) -> i32
+            pub fun bridge(_ buf: Span<u8>) -> i32 {
+                if al_span_helper(buf) { c_buf_helper(buf, buf.len) } else { 0 }
+            }
+            """
+        let abiIR = LLVMEmitter.emit(Checker.check(try Parser.parse(abiSrc)))
+        #expect(abiIR.contains("declare zeroext i1 @al_span_helper(ptr, i64)"))
+        #expect(abiIR.contains("declare i32 @c_buf_helper(ptr, i64)"))
+        #expect(abiIR.contains("call i1 @al_span_helper(ptr %buf_ptr, i64 %buf_len)"))
+        #expect(abiIR.contains("call i32 @c_buf_helper(ptr %buf_ptr, i64 %buf_len)"))
     }
 }
