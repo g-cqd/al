@@ -40,7 +40,7 @@ al pkg build examples/hello-project --target macho
 | --- | --- | --- |
 | **Step 1 · Stage-1 Lexer** | `bootstrap/al_lex.al` (13 KB) | **Self-hosted & verified:** compiled via `al-0` -> LLVM `-O3` -> native ARM64; lexes itself (2,711 tokens) bit-for-bit identically to Swift `AlLex` |
 | **Step 2 · Stage-2 Parser** | `bootstrap/al_parse.al` (35 KB) | **Self-hosted & verified:** flat zero-alloc SoA LL(1)+Pratt parser compiled natively via `al-0`; lexes & parses `al_lex.al` and `al_parse.al` itself with 100% parity against Swift `AlParse` |
-| **Step 3 · Checker + Codegen** | *(next)* | Port `AlCheck` + `AlEmitArm64`/`AlEmitLLVM`/`AlEmitWasm` to reach `al2 == al3` fixed-point self-hosting |
+| **Step 3 · Checker + ARM64/NEON Backend** | `bootstrap/al_check.al` (7 KB) + `bootstrap/al_emit_arm64.al` (11 KB) | **Self-hosted & verified:** full 4-stage `al1` compiler (`al_lex` + `al_parse` + `al_check` + `al_emit_arm64`) checks all 4 of its own source files, rejects all 6 safety/security violations, and emits + executes 296B of live ARM64+NEON+`CSDB` machine code with **zero Swift at runtime** |
 
 ## Quality Gates (AemiFamily Standard)
 

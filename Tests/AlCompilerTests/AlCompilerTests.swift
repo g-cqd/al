@@ -946,6 +946,204 @@ struct AlCompilerTests {
             let badSummary = try #require(badRun.stdout.split(separator: "\n").first).split(separator: " ")
             #expect(badSummary[1] != "0", "self-hosted parser must reject bare struct field without let/var")
         }
+
+        @Test(
+            "Self-hosting Step 3: 4-stage al1 compiler (al_lex + al_parse + al_check + al_emit_arm64) compiles & executes ARM64+NEON+CSDB natively with ZERO Swift"
+        )
+        func selfHostedFourStageCompilerExecutesOnSilicon() throws {
+            let repoRoot = URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+
+            let stageFiles = [
+                "bootstrap/al_lex.al",
+                "bootstrap/al_parse.al",
+                "bootstrap/al_check.al",
+                "bootstrap/al_emit_arm64.al"
+            ]
+
+            let tmpDir = FileManager.default.temporaryDirectory
+                .appendingPathComponent("al-selfhost-p3-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+            // 1. Compile ALL 4 self-hosted compiler stages written in `al` -> LLVM IR -> ARM64 -O3 binary `al1`!
+            var llInputs: [String] = []
+            for rel in stageFiles {
+                let src = try String(contentsOf: repoRoot.appendingPathComponent(rel), encoding: .utf8)
+                let checked = Checker.check(try Parser.parse(src))
+                #expect(checked.isValid, "\(rel) diagnostics: \(checked.diagnostics)")
+                let llURL = tmpDir.appendingPathComponent(
+                    URL(fileURLWithPath: rel).deletingPathExtension().lastPathComponent + ".ll"
+                )
+                try LLVMEmitter.emit(checked).write(to: llURL, atomically: true, encoding: .utf8)
+                llInputs.append(llURL.path)
+            }
+
+            let driverC = tmpDir.appendingPathComponent("al1_driver.c")
+            let al1Bin = tmpDir.appendingPathComponent("al1")
+            try """
+            #include <stdio.h>
+            #include <stdint.h>
+            #include <stdlib.h>
+            #include <string.h>
+            #include <sys/mman.h>
+            #include <pthread.h>
+            #include <libkern/OSCacheControl.h>
+
+            extern size_t al_lex_tokenize(const uint8_t *src, size_t len, uint64_t *out, size_t cap);
+            extern uint64_t al_parse_file(const uint8_t *src, size_t len, const uint64_t *toks, size_t tok_len, uint64_t *nodes, size_t node_cap, uint64_t *meta, size_t meta_len);
+            extern uint64_t al_check_module(const uint8_t *src, size_t len, const uint64_t *toks, size_t tok_len, const uint64_t *meta, size_t meta_len);
+            extern size_t al_emit_arm64_module(const uint8_t *src, size_t len, const uint64_t *toks, size_t tok_len, const uint64_t *nodes, size_t node_cap, const uint64_t *meta, size_t meta_len, uint8_t *code, size_t code_cap, uint64_t *fn_dir, size_t dir_cap);
+
+            int main(int argc, char **argv) {
+                if (argc < 3) return 2;
+                const char *mode = argv[1];
+                FILE *f = fopen(argv[2], "rb");
+                if (!f) return 3;
+                fseek(f, 0, SEEK_END);
+                long sz = ftell(f);
+                fseek(f, 0, SEEK_SET);
+                uint8_t *buf = (uint8_t *)malloc((size_t)sz + 1);
+                if (fread(buf, 1, (size_t)sz, f) != (size_t)sz) return 4;
+                fclose(f);
+
+                size_t tok_cap = (size_t)sz + 16;
+                uint64_t *toks = (uint64_t *)malloc(tok_cap * sizeof(uint64_t));
+                size_t tok_count = al_lex_tokenize(buf, (size_t)sz, toks, tok_cap);
+                uint64_t *nodes = (uint64_t *)calloc(tok_count + 16, sizeof(uint64_t));
+                uint64_t meta[8] = {0};
+                uint64_t perr = al_parse_file(buf, (size_t)sz, toks, tok_count, nodes, tok_count + 16, meta, 8);
+                uint64_t cerr = perr == 0 ? al_check_module(buf, (size_t)sz, toks, tok_count, meta, 8) : 99;
+
+                if (strcmp(mode, "check") == 0) {
+                    printf("CHECK %llu %llu\\n", (unsigned long long)perr, (unsigned long long)cerr);
+                    free(nodes); free(toks); free(buf);
+                    return 0;
+                }
+
+                if (perr != 0 || cerr != 0) {
+                    printf("FAIL %llu %llu\\n", (unsigned long long)perr, (unsigned long long)cerr);
+                    free(nodes); free(toks); free(buf);
+                    return 5;
+                }
+
+                uint8_t code[4096];
+                uint64_t fn_dir[32] = {0};
+                size_t code_len = al_emit_arm64_module(buf, (size_t)sz, toks, tok_count, nodes, tok_count + 16, meta, 8, code, sizeof(code), fn_dir, 32);
+
+                void *jit = mmap(NULL, 16384, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANON | MAP_JIT, -1, 0);
+                if (jit == MAP_FAILED) return 6;
+                pthread_jit_write_protect_np(0);
+                memcpy(jit, code, code_len);
+                pthread_jit_write_protect_np(1);
+                sys_icache_invalidate(jit, code_len);
+
+                int32_t (*fn_clamp)(int32_t, int32_t, int32_t) = NULL;
+                size_t (*fn_mid)(size_t, size_t) = NULL;
+                size_t (*fn_find)(const uint8_t *, size_t, uint8_t) = NULL;
+                uint32_t (*fn_ct)(const uint8_t *, size_t, const uint8_t *, size_t) = NULL;
+
+                for (size_t i = 0; i < 32 && fn_dir[i] != 0; ++i) {
+                    uint32_t tidx = (uint32_t)(fn_dir[i] >> 32);
+                    uint32_t off = (uint32_t)((fn_dir[i] >> 16) & 0xFFFF);
+                    uint32_t name_off = (uint32_t)(toks[tidx] & 0xFFFFFFFF);
+                    uint32_t name_len = (uint32_t)((toks[tidx] >> 32) & 0xFFFFF);
+                    const char *nm = (const char *)(buf + name_off);
+                    uint8_t *entry = (uint8_t *)jit + off;
+                    if (name_len == 5 && memcmp(nm, "clamp", 5) == 0) fn_clamp = (int32_t (*)(int32_t, int32_t, int32_t))entry;
+                    if (name_len == 8 && memcmp(nm, "midpoint", 8) == 0) fn_mid = (size_t (*)(size_t, size_t))entry;
+                    if (name_len == 9 && memcmp(nm, "find_byte", 9) == 0) fn_find = (size_t (*)(const uint8_t *, size_t, uint8_t))entry;
+                    if (name_len == 5 && memcmp(nm, "ct_eq", 5) == 0) fn_ct = (uint32_t (*)(const uint8_t *, size_t, const uint8_t *, size_t))entry;
+                }
+
+                const uint8_t s1[] = "0123456789abcdef0123456789abcdef!end";
+                const uint8_t s2[] = "0123456789abcdef0123456789abcdef!end";
+                const uint8_t s3[] = "0123456789abcdef0123456789abcdef?end";
+                printf("EXEC %zu %d %d %d %zu %zu %u %u\\n",
+                    code_len,
+                    fn_clamp(-50, 0, 100),
+                    fn_clamp(42, 0, 100),
+                    fn_clamp(150, 0, 100),
+                    fn_mid(3000000000u, 4000000000u),
+                    fn_find(s1, 36, '!'),
+                    fn_ct(s1, 36, s2, 36),
+                    fn_ct(s1, 36, s3, 36));
+
+                munmap(jit, 16384);
+                free(nodes); free(toks); free(buf);
+                return 0;
+            }
+            """
+            .write(to: driverC, atomically: true, encoding: .utf8)
+
+            try LinkerDriver.linkExecutable(inputs: [driverC.path] + llInputs, outputPath: al1Bin.path)
+
+            // 2. Self-check ALL 4 bootstrap compiler files using `al1` itself (zero Swift at runtime)!
+            for rel in stageFiles {
+                let res = try runProcess(al1Bin.path, ["check", repoRoot.appendingPathComponent(rel).path])
+                #expect(res.status == 0)
+                #expect(
+                    res.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == "CHECK 0 0",
+                    "al1 check failed on \(rel): \(res.stdout)"
+                )
+            }
+
+            // 3. Negative checks: verify `al_check.al` catches all 6 safety/security violations!
+            let badCases: [(code: Int, source: String)] = [
+                (1, "proven mod b\npub fun f(_ x: i32) -> i32 { x }\n"),
+                (2, "sealed mod b\npub fun f(_ x: i32) -> i32 spec { effects unsafe } { x }\n"),
+                (3, "seam mod b\npub fun id<T>(_ x: T) -> T { x }\n"),
+                (4, "mod b\npub fun f(_ a: Arena<Socket>) { }\n"),
+                (5, "mod b\npub fun f(_ x: secret u8) -> u8 { reflect.declassify(x) }\n"),
+                (6, "mod b\npub fun f(_ n: u32) -> u32 { var i: u32 = 0; for i < n { i += 1 }; i }\n")
+            ]
+            for (expectedCode, badSrc) in badCases {
+                let path = tmpDir.appendingPathComponent("bad_\(expectedCode).al")
+                try badSrc.write(to: path, atomically: true, encoding: .utf8)
+                let res = try runProcess(al1Bin.path, ["check", path.path])
+                #expect(res.status == 0)
+                #expect(res.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == "CHECK 0 \(expectedCode)")
+            }
+
+            // 4. Full 4-stage self-hosted compilation & LIVE Apple Silicon ARM64+NEON+CSDB execution!
+            let targetProgram = tmpDir.appendingPathComponent("kernels.al")
+            try """
+            proven mod selfhost.kernels
+
+            pub fun clamp(_ value: i32, from low: i32, to high: i32) -> i32
+            spec { effects total } {
+                if value < low { low } else if value > high { high } else { value }
+            }
+
+            pub fun midpoint(_ lo: usize, _ hi: usize) -> usize
+            spec { effects total } {
+                lo + ((hi - lo) >> 1)
+            }
+
+            pub fun find_byte(_ buf: Span<u8>, target needle: u8) -> usize
+            spec { effects total } {
+                for i in 0..buf.len { if buf[i] == needle { return i } }
+                buf.len
+            }
+
+            pub fun ct_eq(_ a: Span<secret u8>, _ b: Span<secret u8>) -> secret bool
+            spec { effects total, constant_time } {
+                var diff: secret u8 = 0
+                for i in 0..a.len { diff |= a[i] ^ b[i] }
+                diff == 0
+            }
+            """
+            .write(to: targetProgram, atomically: true, encoding: .utf8)
+
+            let execRes = try runProcess(al1Bin.path, ["exec", targetProgram.path])
+            #expect(execRes.status == 0, "al1 exec failed: \(execRes.stdout)")
+            // 20B (clamp) + 16B (midpoint) + 152B (NEON find_byte) + 108B (NEON+CSDB ct_eq) = 296 bytes!
+            #expect(
+                execRes.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == "EXEC 296 0 42 100 3500000000 32 1 0"
+            )
+        }
     #endif
 
     private func runProcess(_ executable: String, _ args: [String]) throws -> (status: Int32, stdout: String) {
