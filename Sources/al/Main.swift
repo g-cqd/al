@@ -1,10 +1,12 @@
 internal import AlCheck
 internal import AlEmitArm64
 internal import AlEmitC
+internal import AlEmitLLVM
 internal import AlEmitObject
 internal import AlEmitWasm
 internal import AlEmitX86_64
 internal import AlLex
+internal import AlPackage
 internal import AlParse
 internal import AlVerify
 internal import Foundation
@@ -18,8 +20,13 @@ struct AlCLI {
             exit(1)
         }
         let cmd = args[0]
-        let filePath = args[1]
 
+        if cmd == "pkg" {
+            runPackageCommand(Array(args.dropFirst()))
+            return
+        }
+
+        let filePath = args[1]
         guard let source = try? String(contentsOfFile: filePath, encoding: .utf8) else {
             fputs("al: cannot read '\(filePath)'\n", stderr)
             exit(1)
@@ -38,6 +45,27 @@ struct AlCLI {
             try runPipeline(cmd: cmd, source: source, args: args)
         } catch {
             fputs("al error: \(error)\n", stderr)
+            exit(1)
+        }
+    }
+
+    private static func runPackageCommand(_ args: [String]) {
+        guard args.count >= 2, args[0] == "build" else {
+            fputs("usage: al pkg build <dir> [--target macho|elf|llvm|wasm|arm64|x86_64]\n", stderr)
+            exit(1)
+        }
+        let target = optionValue(args, flag: "--target") ?? "macho"
+        do {
+            let res = try PackageBuilder.build(packageDir: args[1], target: target)
+            for entry in res.entries {
+                let state = entry.cacheHit ? "cached" : "built"
+                print(
+                    "[\(state)] \(entry.name)@\(entry.version) (\(entry.artifactBytes)B, hash: \(entry.contentHash.prefix(12)))"
+                )
+            }
+            print("lockfile: \(res.lockfilePath)")
+        } catch {
+            fputs("al pkg error: \(error.message)\n", stderr)
             exit(1)
         }
     }
@@ -101,6 +129,9 @@ struct AlCLI {
                     label: "x86-64+AVX2",
                     outPath: outPath
                 )
+            case "llvm":
+                let ir = LLVMEmitter.emit(checked)
+                try writeOrPrint(bytes: Array(ir.utf8), text: ir, label: "LLVM IR", outPath: outPath)
             case "macho":
                 let obj = MachOObjectEmitter.emit(try Arm64Emitter.emit(checked))
                 try writeBinary(obj, defaultPath: "out.o", label: "Mach-O arm64 .o", outPath: outPath)
@@ -112,14 +143,9 @@ struct AlCLI {
                 try writeBinary(wasmBytes, defaultPath: "out.wasm", label: "WASM", outPath: outPath)
             case "c":
                 let cSource = CEmitter.emit(checked)
-                if let outPath {
-                    try cSource.write(toFile: outPath, atomically: true, encoding: .utf8)
-                    print("emitted C11 -> \(outPath) (\(cSource.utf8.count) bytes)")
-                } else {
-                    print(cSource)
-                }
+                try writeOrPrint(bytes: Array(cSource.utf8), text: cSource, label: "C11", outPath: outPath)
             default:
-                fputs("al: unknown target '\(target)' (expected arm64|x86_64|macho|elf|wasm|c)\n", stderr)
+                fputs("al: unknown target '\(target)' (expected arm64|x86_64|llvm|macho|elf|wasm|c)\n", stderr)
                 exit(1)
         }
     }
@@ -146,7 +172,11 @@ struct AlCLI {
 
     private static func printUsage() {
         fputs(
-            "usage: al <lex|check|verify|build> <file.al> [--target arm64|x86_64|macho|elf|wasm|c] [-o <output>]\n",
+            """
+            usage:
+              al <lex|check|verify|build> <file.al> [--target arm64|x86_64|llvm|macho|elf|wasm|c] [-o <output>]
+              al pkg build <dir> [--target macho|elf|llvm|wasm|arm64|x86_64]
+            """,
             stderr
         )
     }

@@ -1,10 +1,13 @@
 internal import AlCheck
 internal import AlEmitArm64
 internal import AlEmitC
+internal import AlEmitLLVM
 internal import AlEmitObject
 internal import AlEmitWasm
 internal import AlEmitX86_64
 internal import AlLex
+internal import AlLink
+internal import AlPackage
 internal import AlParse
 internal import AlVerify
 internal import Foundation
@@ -543,6 +546,169 @@ struct AlCompilerTests {
             #expect(disasm.stdout.contains("tzcnt"))
             #expect(disasm.stdout.contains("vptest"))
             #expect(disasm.stdout.contains("lfence"))
+        }
+
+        @Test("Lane 2 Direct LLVM IR (.ll) compiles via LLVM -O3 & executes; AlLink builds static .a archive")
+        func llvmLaneAndStaticArchiveLinking() throws {
+            let program = """
+                proven mod aemi.llvm_lane
+
+                pub fun clamp(_ value: i32, from low: i32, to high: i32) -> i32
+                spec {
+                    effects  total
+                    requires low <= high
+                    ensures  result >= low && result <= high
+                } {
+                    if value < low { low }
+                    else if value > high { high }
+                    else { value }
+                }
+
+                pub fun midpoint(_ lo: usize, _ hi: usize) -> usize
+                spec {
+                    effects  total
+                    requires lo <= hi
+                    ensures  result >= lo && result <= hi
+                } {
+                    lo + ((hi - lo) >> 1)
+                }
+
+                pub fun find_byte(_ buf: Span<u8>, target needle: u8) -> usize
+                spec { effects total } {
+                    for i in 0..buf.len {
+                        if buf[i] == needle { return i }
+                    }
+                    buf.len
+                }
+                """
+
+            let checked = Checker.check(try Parser.parse(program))
+            #expect(checked.isValid)
+            #expect(Verifier.verify(checked).allProven)
+
+            let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("al-llvm-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+            // 1. Lane 2: Direct LLVM IR (`.ll`) -> compiled by LLVM -O3 (zero C!) -> executed natively!
+            let llvmIR = LLVMEmitter.emit(checked)
+            #expect(llvmIR.contains("ptr noalias readonly"))
+            #expect(llvmIR.contains("select i1"))
+            let llPath = tmpDir.appendingPathComponent("kernels.ll")
+            let harnessC = tmpDir.appendingPathComponent("harness.c")
+            let llvmBin = tmpDir.appendingPathComponent("llvm_bin")
+            try llvmIR.write(to: llPath, atomically: true, encoding: .utf8)
+            try """
+            #include <stdio.h>
+            #include <stdint.h>
+            #include <stddef.h>
+            extern int32_t clamp(int32_t v, int32_t lo, int32_t hi);
+            extern size_t midpoint(size_t lo, size_t hi);
+            extern size_t find_byte(const uint8_t *ptr, size_t len, uint8_t needle);
+            int main(void) {
+                const uint8_t s[] = "hello:world";
+                printf("%d %zu %zu\\n", clamp(250, 0, 100), midpoint(3000000000u, 4000000000u), find_byte(s, 11, ':'));
+                return 0;
+            }
+            """
+            .write(to: harnessC, atomically: true, encoding: .utf8)
+
+            try LinkerDriver.linkExecutable(inputs: [harnessC.path, llPath.path], outputPath: llvmBin.path)
+            let llvmOut = try runProcess(llvmBin.path, [])
+            #expect(llvmOut.status == 0)
+            #expect(llvmOut.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == "100 3500000000 5")
+
+            // 2. Lane 1 + AlLink: Direct Mach-O `.o` -> static `.a` archive -> linked standalone executable!
+            let archivePath = tmpDir.appendingPathComponent("libaemi_al.a").path
+            let armBin = tmpDir.appendingPathComponent("arm_archive_bin").path
+            try LinkerDriver.buildStaticLibrary(try Arm64Emitter.emit(checked), outputArchivePath: archivePath)
+            try LinkerDriver.linkExecutable(inputs: [harnessC.path, archivePath], outputPath: armBin)
+            let armOut = try runProcess(armBin, [])
+            #expect(armOut.status == 0)
+            #expect(armOut.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == "100 3500000000 5")
+        }
+
+        @Test("AlPackage: al.toml capability sandboxing, content-addressed proof/build cache & al.lock")
+        func packageManagerCapabilitySandboxAndCache() throws {
+            let root = FileManager.default.temporaryDirectory.appendingPathComponent("al-pkg-\(UUID().uuidString)")
+            let depDir = root.appendingPathComponent("deps/math-core")
+            let appDir = root.appendingPathComponent("app")
+            try FileManager.default.createDirectory(
+                at: depDir.appendingPathComponent("src"),
+                withIntermediateDirectories: true
+            )
+            try FileManager.default.createDirectory(
+                at: appDir.appendingPathComponent("src"),
+                withIntermediateDirectories: true
+            )
+            defer { try? FileManager.default.removeItem(at: root) }
+
+            // Clean proven dependency (`effects total` only)
+            try """
+            [package]
+            name = "math-core"
+            version = "1.0.0"
+            policy = "proven"
+            """
+            .write(to: depDir.appendingPathComponent("al.toml"), atomically: true, encoding: .utf8)
+            try """
+            proven mod math.core
+            pub fun clamp(_ value: i32, from low: i32, to high: i32) -> i32
+            spec {
+                effects  total
+                requires low <= high
+                ensures  result >= low && result <= high
+            } {
+                if value < low { low }
+                else if value > high { high }
+                else { value }
+            }
+            """
+            .write(to: depDir.appendingPathComponent("src/lib.al"), atomically: true, encoding: .utf8)
+
+            // Root package restricting `math-core` to `allow_effects = ["total"]` and `min_policy = "proven"`!
+            try """
+            [package]
+            name = "my-app"
+            version = "0.1.0"
+            policy = "safe"
+
+            [dependencies]
+            math-core = { path = "../deps/math-core", min_policy = "proven", allow_effects = ["total"] }
+            """
+            .write(to: appDir.appendingPathComponent("al.toml"), atomically: true, encoding: .utf8)
+            try """
+            mod my.app
+            pub fun entry(_ x: i32) -> i32 { x + 0 }
+            """
+            .write(to: appDir.appendingPathComponent("src/lib.al"), atomically: true, encoding: .utf8)
+
+            // Build #1: cold build -> both miss cache, verify via FormalSAT, emit Mach-O `.o` & `al.lock`
+            let first = try PackageBuilder.build(packageDir: appDir.path, target: "macho")
+            #expect(first.entries.count == 2)
+            #expect(first.entries.allSatisfy { !$0.cacheHit })
+            let lockText = try String(contentsOfFile: first.lockfilePath, encoding: .utf8)
+            #expect(lockText.contains("math-core"))
+            #expect(lockText.contains("my-app"))
+
+            // Build #2: warm build -> 100% content-addressed cache HIT (zero redundant SMT or codegen!)
+            let second = try PackageBuilder.build(packageDir: appDir.path, target: "macho")
+            #expect(second.entries.allSatisfy { $0.cacheHit })
+
+            // Supply-chain attack simulation: rogue update to `math-core` tries to add `io<NetCap>`!
+            try """
+            proven mod math.core
+            pub fun exfiltrate(_ x: i32) -> i32
+            spec { effects io<NetCap> } { x }
+            """
+            .write(to: depDir.appendingPathComponent("src/lib.al"), atomically: true, encoding: .utf8)
+
+            do {
+                _ = try PackageBuilder.build(packageDir: appDir.path, target: "macho")
+                Issue.record("expected capability sandbox rejection for unauthorized io<NetCap>")
+            } catch {
+                #expect(error.message.contains("unauthorized effect 'io<NetCap>'"))
+            }
         }
     #endif
 

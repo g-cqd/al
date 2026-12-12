@@ -21,8 +21,11 @@ let package = Package(
         .library(name: "AlEmitC", targets: ["AlEmitC"]),
         .library(name: "AlEmitArm64", targets: ["AlEmitArm64"]),
         .library(name: "AlEmitX86_64", targets: ["AlEmitX86_64"]),
+        .library(name: "AlEmitLLVM", targets: ["AlEmitLLVM"]),
         .library(name: "AlEmitObject", targets: ["AlEmitObject"]),
         .library(name: "AlEmitWasm", targets: ["AlEmitWasm"]),
+        .library(name: "AlLink", targets: ["AlLink"]),
+        .library(name: "AlPackage", targets: ["AlPackage"]),
         .executable(name: "al", targets: ["al"])
     ],
     dependencies: [
@@ -69,6 +72,11 @@ let package = Package(
             swiftSettings: strictSettings
         ),
         .target(
+            name: "AlEmitLLVM",
+            dependencies: ["AlParse", "AlCheck"],
+            swiftSettings: strictSettings
+        ),
+        .target(
             name: "AlEmitObject",
             dependencies: ["AlEmitArm64", "AlEmitX86_64"],
             swiftSettings: strictSettings
@@ -76,6 +84,25 @@ let package = Package(
         .target(
             name: "AlEmitWasm",
             dependencies: ["AlParse", "AlCheck"],
+            swiftSettings: strictSettings
+        ),
+        .target(
+            name: "AlLink",
+            dependencies: ["AlEmitArm64", "AlEmitObject"],
+            swiftSettings: strictSettings
+        ),
+        .target(
+            name: "AlPackage",
+            dependencies: [
+                "AlParse",
+                "AlCheck",
+                "AlVerify",
+                "AlEmitArm64",
+                "AlEmitX86_64",
+                "AlEmitLLVM",
+                "AlEmitObject",
+                "AlEmitWasm"
+            ],
             swiftSettings: strictSettings
         ),
         .executableTarget(
@@ -88,8 +115,11 @@ let package = Package(
                 "AlEmitC",
                 "AlEmitArm64",
                 "AlEmitX86_64",
+                "AlEmitLLVM",
                 "AlEmitObject",
-                "AlEmitWasm"
+                "AlEmitWasm",
+                "AlLink",
+                "AlPackage"
             ],
             swiftSettings: strictSettings
         ),
@@ -103,8 +133,11 @@ let package = Package(
                 "AlEmitC",
                 "AlEmitArm64",
                 "AlEmitX86_64",
+                "AlEmitLLVM",
                 "AlEmitObject",
-                "AlEmitWasm"
+                "AlEmitWasm",
+                "AlLink",
+                "AlPackage"
             ],
             swiftSettings: strictSettings
         )
