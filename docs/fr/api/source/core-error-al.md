@@ -60,7 +60,7 @@ SOURCE · al.std.core.error
 
 ## core/error.al
 
-Zero-cost typed error handling ([`MathError`](/fr/api/al-std-core-error#matherror), [`CheckedMath`](/fr/api/al-std-core-error#checkedmath)) demonstrating `throws(E)`, `throw`, `try`, `do/catch`, and `defer(on_error)`.
+Zero-cost typed error handling ([`MathError`](/fr/api/al-std-core-error/matherror), [`CheckedMath`](/fr/api/al-std-core-error/checkedmath)) demonstrating `throws(E)`, `throw`, `try`, `do/catch`, and `defer(on_error)`.
 
 [← Back to al.std.core.error API](https://g-cqd.github.io/al/fr/api/al-std-core-error) [View core/error.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/core/error.al)
 

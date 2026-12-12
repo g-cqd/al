@@ -54,94 +54,32 @@ Reference
 
 On this page
 
-1. [ConnectionSession](https://g-cqd.github.io/al/api/al-std-concurrency-session#connectionsession)
-2. [Outcome](https://g-cqd.github.io/al/api/al-std-concurrency-session#outcome)
-3. [Outcome.unwrap_or](https://g-cqd.github.io/al/api/al-std-concurrency-session#outcome-unwrap-or)
+1. [Protocols & Sessions](https://g-cqd.github.io/al/api/al-std-concurrency-session#protocols)
+2. [Enumerations](https://g-cqd.github.io/al/api/al-std-concurrency-session#enumerations)
 
 1. [Home](https://g-cqd.github.io/al/)
 2. [API](https://g-cqd.github.io/al/api)
 3. al.std.concurrency.session
 
-CONCURRENCY · safe · 3 SYMBOLS · 2 VERIFIED
+CONCURRENCY · safe · 2 TYPES · 3 SYMBOLS
 
 ## al.std.concurrency.session
 
-Unbounded session-typed actor state machines ([`ConnectionSession`](#connectionsession), `TaskLifecycleSession`) proven by `AemiFormal.Symbolic` IC3/PDR.
+Unbounded session-typed actor state machines ([`ConnectionSession`](/api/al-std-concurrency-session/connectionsession), `TaskLifecycleSession`) proven by `AemiFormal.Symbolic` IC3/PDR.
 
 Source [concurrency/session.al](https://g-cqd.github.io/al/api/source/concurrency-session-al) [View on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/session.al)
 
-Topics
+## Protocols & Sessions
 
-Protocols & Sessions
-
-[ConnectionSession](https://g-cqd.github.io/al/api/al-std-concurrency-session#connectionsession)
+[ConnectionSessionsession](https://g-cqd.github.io/al/api/al-std-concurrency-session/connectionsession)
 
 Formally verified actor session state machine (`AemiFormal.Symbolic` IC3/PDR).
 
-Enumerations
+## Enumerations
 
-[Outcome](https://g-cqd.github.io/al/api/al-std-concurrency-session#outcome)
-
-Tagged algebraic `enum` carrying heterogeneous payloads (`%enum.Outcome = type { i8, i64 }`) with compile-time exhaustive `switch` checking in `AlCheck`.
-
-## [ConnectionSession](https://g-cqd.github.io/al/api/al-std-concurrency-session#connectionsession)
-
-session 5 states IC3 PROVEN
-
-[concurrency/session.al:8](https://g-cqd.github.io/al/api/source/concurrency-session-al#L8) [GitHub L8](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/session.al#L8)
-
-```al
-pub session ConnectionSession
-```
-
-Formally verified actor session state machine (`AemiFormal.Symbolic` IC3/PDR).
-
-IC3 proves unboundedly that [`ConnectionSession`](#connectionsession) stays within valid states and
-can NEVER reach the `forbid`den `corrupted` state from `idle`.
-
-State Transitions
-
-`state idle -> open | closed`
-
-`state open -> authed | closed`
-
-`state authed -> closed`
-
-`state closed -> `
-
-## [Outcome](https://g-cqd.github.io/al/api/al-std-concurrency-session#outcome)
-
-enum
-
-[concurrency/session.al:18](https://g-cqd.github.io/al/api/source/concurrency-session-al#L18) [GitHub L18](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/session.al#L18)
-
-```al
-pub enum Outcome
-```
+[Outcomeenum 1](https://g-cqd.github.io/al/api/al-std-concurrency-session/outcome)
 
 Tagged algebraic `enum` carrying heterogeneous payloads (`%enum.Outcome = type { i8, i64 }`) with compile-time exhaustive `switch` checking in `AlCheck`.
-
-Cases
-
-`case empty`
-
-`case ok(i64)`
-
-`case failed(i32)`
-
-Methods
-
-### [Outcome.unwrap_or](https://g-cqd.github.io/al/api/al-std-concurrency-session#outcome-unwrap-or)
-
-method FormalSAT VERIFIED
-
-[concurrency/session.al:24](https://g-cqd.github.io/al/api/source/concurrency-session-al#L24) [GitHub L24](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/session.al#L24)
-
-```al
-pub fun unwrap_or(_ outcome: Outcome, fallback: i64) -> i64
-```
-
-Evaluates an [`Outcome`](#outcome) exhaustively via tagged payload pattern matching.
 
 [Previous Module al.std.concurrency.parallel](https://g-cqd.github.io/al/api/al-std-concurrency-parallel) [Next Module al.std.concurrency.sync](https://g-cqd.github.io/al/api/al-std-concurrency-sync)
 
@@ -151,6 +89,5 @@ al · Built with Esperluette
 
 On this page
 
-1. [ConnectionSession](https://g-cqd.github.io/al/api/al-std-concurrency-session#connectionsession)
-2. [Outcome](https://g-cqd.github.io/al/api/al-std-concurrency-session#outcome)
-3. [Outcome.unwrap_or](https://g-cqd.github.io/al/api/al-std-concurrency-session#outcome-unwrap-or)
+1. [Protocols & Sessions](https://g-cqd.github.io/al/api/al-std-concurrency-session#protocols)
+2. [Enumerations](https://g-cqd.github.io/al/api/al-std-concurrency-session#enumerations)

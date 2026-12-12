@@ -60,7 +60,7 @@ SOURCE · al.std.concurrency.task
 
 ## concurrency/task.al
 
-Structured concurrency tasks ([`Task`](/fr/api/al-std-concurrency-task#task)), parallel POSIX worker pools ([`TaskGroup`](/fr/api/al-std-concurrency-task#taskgroup)), and global [`MainActor`](/fr/api/al-std-concurrency-task#mainactor).
+Structured concurrency tasks ([`Task`](/fr/api/al-std-concurrency-task/task)), parallel POSIX worker pools ([`TaskGroup`](/fr/api/al-std-concurrency-task/taskgroup)), and global [`MainActor`](/fr/api/al-std-concurrency-task/mainactor).
 
 [← Back to al.std.concurrency.task API](https://g-cqd.github.io/al/fr/api/al-std-concurrency-task) [View concurrency/task.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/task.al)
 

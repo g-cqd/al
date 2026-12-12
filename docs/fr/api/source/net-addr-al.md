@@ -60,7 +60,7 @@ SOURCE · al.std.net.addr
 
 ## net/addr.al
 
-Verified IPv4 packing/unpacking ([`Ipv4Addr`](/fr/api/al-std-net-addr#ipv4addr)) and big-endian network port encoding ([`SocketAddrV4`](/fr/api/al-std-net-addr#socketaddrv4)).
+Verified IPv4 packing/unpacking ([`Ipv4Addr`](/fr/api/al-std-net-addr/ipv4addr)) and big-endian network port encoding ([`SocketAddrV4`](/fr/api/al-std-net-addr/socketaddrv4)).
 
 [← Back to al.std.net.addr API](https://g-cqd.github.io/al/fr/api/al-std-net-addr) [View net/addr.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/net/addr.al)
 

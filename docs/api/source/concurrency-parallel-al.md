@@ -60,7 +60,7 @@ SOURCE · al.std.concurrency.parallel
 
 ## concurrency/parallel.al
 
-Data-parallel work partitioning, cache-line alignment (`64B`), and bounded worker scaling ([`Parallel`](/api/al-std-concurrency-parallel#parallel)).
+Data-parallel work partitioning, cache-line alignment (`64B`), and bounded worker scaling ([`Parallel`](/api/al-std-concurrency-parallel/parallel)).
 
 [← Back to al.std.concurrency.parallel API](https://g-cqd.github.io/al/api/al-std-concurrency-parallel) [View concurrency/parallel.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/parallel.al)
 

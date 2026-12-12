@@ -60,7 +60,7 @@ SOURCE · al.std.net.tcp
 
 ## net/tcp.al
 
-Pure-`al` POSIX BSD TCP sockets ([`TcpListener`](/api/al-std-net-tcp#tcplistener), [`TcpStream`](/api/al-std-net-tcp#tcpstream)) with Darwin `kqueue(2)` readiness, typed `throws(NetError)`, and [`FakeTransport`](/api/al-std-net-tcp#faketransport).
+Pure-`al` POSIX BSD TCP sockets ([`TcpListener`](/api/al-std-net-tcp/tcplistener), [`TcpStream`](/api/al-std-net-tcp/tcpstream)) with Darwin `kqueue(2)` readiness, typed `throws(NetError)`, and [`FakeTransport`](/api/al-std-net-tcp/faketransport).
 
 [← Back to al.std.net.tcp API](https://g-cqd.github.io/al/api/al-std-net-tcp) [View net/tcp.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/net/tcp.al)
 

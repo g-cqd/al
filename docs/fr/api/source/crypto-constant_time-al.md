@@ -60,7 +60,7 @@ SOURCE · al.std.crypto.constant_time
 
 ## crypto/constant_time.al
 
-Hardware timing-safety primitives ([`ConstantTime`](/fr/api/al-std-crypto-constant_time#constanttime)): ARMv8.4 `PSTATE.DIT`, non-eliminable volatile `wipe`, optimization barriers, and constant-time equality.
+Hardware timing-safety primitives ([`ConstantTime`](/fr/api/al-std-crypto-constant_time/constanttime)): ARMv8.4 `PSTATE.DIT`, non-eliminable volatile `wipe`, optimization barriers, and constant-time equality.
 
 [← Back to al.std.crypto.constant_time API](https://g-cqd.github.io/al/fr/api/al-std-crypto-constant_time) [View crypto/constant_time.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/crypto/constant_time.al)
 

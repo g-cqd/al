@@ -60,7 +60,7 @@ SOURCE · al.std.gpu.metal
 
 ## gpu/metal.al
 
-Apple Silicon Metal GPU compute geometry, 16 KiB page alignment, 1D/2D/GEMM dispatch ([`Metal`](/fr/api/al-std-gpu-metal#metal)), and deterministic CPU reference fallback ([`CpuReferenceDevice`](/fr/api/al-std-gpu-metal#cpureferencedevice)).
+Apple Silicon Metal GPU compute geometry, 16 KiB page alignment, 1D/2D/GEMM dispatch ([`Metal`](/fr/api/al-std-gpu-metal/metal)), and deterministic CPU reference fallback ([`CpuReferenceDevice`](/fr/api/al-std-gpu-metal/cpureferencedevice)).
 
 [← Back to al.std.gpu.metal API](https://g-cqd.github.io/al/fr/api/al-std-gpu-metal) [View gpu/metal.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al)
 

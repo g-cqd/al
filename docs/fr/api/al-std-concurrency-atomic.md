@@ -54,21 +54,14 @@ Référence
 
 Sur cette page
 
-1. [MemoryOrder](https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic#memoryorder)
-2. [MemoryOrder.has_acquire](https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic#memoryorder-has-acquire)
-3. [MemoryOrder.has_release](https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic#memoryorder-has-release)
-4. [Atomic](https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic#atomic)
-5. [Atomic.create](https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic#atomic-create)
-6. [Atomic.pack_aba](https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic#atomic-pack-aba)
-7. [Atomic.unpack_aba_index](https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic#atomic-unpack-aba-index)
-8. [Atomic.unpack_aba_gen](https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic#atomic-unpack-aba-gen)
-9. [Atomic.cas_step](https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic#atomic-cas-step)
+1. [Structures](https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic#structures)
+2. [Enumerations](https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic#enumerations)
 
 1. [Accueil](https://g-cqd.github.io/al/fr/)
 2. [API](https://g-cqd.github.io/al/fr/api)
 3. al.std.concurrency.atomic
 
-CONCURRENCY · safe · 9 SYMBOLS · 7 VERIFIED
+CONCURRENCY · safe · 2 TYPES · 9 SYMBOLS
 
 ## al.std.concurrency.atomic
 
@@ -76,147 +69,17 @@ Hardware atomic primitives (`Atomic<T>`) lowering to ARM64 LSE (`LDAR`/`STLR`/`L
 
 Source [concurrency/atomic.al](https://g-cqd.github.io/al/fr/api/source/concurrency-atomic-al) [View on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/atomic.al)
 
-Topics
+## Structures
 
-Structures
-
-[Atomic](https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic#atomic)
+[Atomicstruct 5](https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic/atomic)
 
 Hardware lock-free atomic value (`Atomic\<T>`) lowering directly to ARM64 LSE instructions: - `load()` -> `load atomic acquire` (`LDAR`) - `store(v)` -> `store atomic release` (`STLR`) - `fetch_add(d)` -> `atomicrmw add acq_rel` (`LDADDAL`) - `fetch_sub(d)` -> `atomicrmw sub acq_rel` (`LDADDAL`) - `compare_exchange()` -> `cmpxchg acq_rel acquire` (`CASAL`)
 
-Enumerations
+## Enumerations
 
-[MemoryOrder](https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic#memoryorder)
+[MemoryOrderenum 2](https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic/memoryorder)
 
 C++20 / Rust / ARM64 LSE memory ordering semantics for `Atomic\<T>`.
-
-## [MemoryOrder](https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic#memoryorder)
-
-enum
-
-[concurrency/atomic.al:5](https://g-cqd.github.io/al/fr/api/source/concurrency-atomic-al#L5) [GitHub L5](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/atomic.al#L5)
-
-```al
-pub enum MemoryOrder: u8
-```
-
-C++20 / Rust / ARM64 LSE memory ordering semantics for `Atomic<T>`.
-
-Cases
-
-`case relaxed`
-
-`case acquire`
-
-`case release`
-
-`case acq_rel`
-
-`case seq_cst`
-
-Methods
-
-### [MemoryOrder.has_acquire](https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic#memoryorder-has-acquire)
-
-method 1 requires · 1 ensures FormalSAT PROVEN (1)
-
-[concurrency/atomic.al:13](https://g-cqd.github.io/al/fr/api/source/concurrency-atomic-al#L13) [GitHub L13](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/atomic.al#L13)
-
-```al
-pub fun has_acquire(_ order: u8) -> bool
-```
-
-Returns `true` when `order` guarantees acquire visibility for subsequent reads.
-
-### [MemoryOrder.has_release](https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic#memoryorder-has-release)
-
-method 1 requires · 1 ensures FormalSAT PROVEN (1)
-
-[concurrency/atomic.al:22](https://g-cqd.github.io/al/fr/api/source/concurrency-atomic-al#L22) [GitHub L22](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/atomic.al#L22)
-
-```al
-pub fun has_release(_ order: u8) -> bool
-```
-
-Returns `true` when `order` guarantees release visibility for prior writes.
-
-## [Atomic](https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic#atomic)
-
-struct
-
-[concurrency/atomic.al:37](https://g-cqd.github.io/al/fr/api/source/concurrency-atomic-al#L37) [GitHub L37](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/atomic.al#L37)
-
-```al
-pub struct Atomic<T>
-```
-
-Hardware lock-free atomic value (`Atomic<T>`) lowering directly to ARM64 LSE instructions: - `load()` -> `load atomic acquire` (`LDAR`) - `store(v)` -> `store atomic release` (`STLR`) - `fetch_add(d)` -> `atomicrmw add acq_rel` (`LDADDAL`) - `fetch_sub(d)` -> `atomicrmw sub acq_rel` (`LDADDAL`) - `compare_exchange()` -> `cmpxchg acq_rel acquire` (`CASAL`)
-
-Fields
-
-`var value: T`
-
-Methods
-
-### [Atomic.create](https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic#atomic-create)
-
-method FormalSAT VERIFIED
-
-[concurrency/atomic.al:41](https://g-cqd.github.io/al/fr/api/source/concurrency-atomic-al#L41) [GitHub L41](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/atomic.al#L41)
-
-```al
-pub fun create(_ initial: T) -> Atomic<T>
-```
-
-Creates a new hardware atomic initialized to `initial`.
-
-### [Atomic.pack_aba](https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic#atomic-pack-aba)
-
-method 2 ensures FormalSAT PROVEN (3)
-
-[concurrency/atomic.al:46](https://g-cqd.github.io/al/fr/api/source/concurrency-atomic-al#L46) [GitHub L46](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/atomic.al#L46)
-
-```al
-pub fun pack_aba(_ gen: u16, index idx: u16) -> u32
-```
-
-Packs a 16-bit ABA generation counter and 16-bit slot index into one 32-bit atomic word.
-
-### [Atomic.unpack_aba_index](https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic#atomic-unpack-aba-index)
-
-method FormalSAT VERIFIED
-
-[concurrency/atomic.al:55](https://g-cqd.github.io/al/fr/api/source/concurrency-atomic-al#L55) [GitHub L55](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/atomic.al#L55)
-
-```al
-pub fun unpack_aba_index(_ word: u32) -> u16
-```
-
-Extracts the 16-bit slot index from a packed ABA atomic word.
-
-### [Atomic.unpack_aba_gen](https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic#atomic-unpack-aba-gen)
-
-method FormalSAT PROVEN (1)
-
-[concurrency/atomic.al:60](https://g-cqd.github.io/al/fr/api/source/concurrency-atomic-al#L60) [GitHub L60](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/atomic.al#L60)
-
-```al
-pub fun unpack_aba_gen(_ word: u32) -> u16
-```
-
-Extracts the 16-bit monotonic generation counter from a packed ABA atomic word.
-
-### [Atomic.cas_step](https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic#atomic-cas-step)
-
-method 2 ensures FormalSAT PROVEN (2)
-
-[concurrency/atomic.al:65](https://g-cqd.github.io/al/fr/api/source/concurrency-atomic-al#L65) [GitHub L65](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/atomic.al#L65)
-
-```al
-pub fun cas_step(_ current: u32, expected: u32, desired: u32) -> u32
-```
-
-Models an atomic compare-and-swap transition on a lock-free state word.
 
 [Previous Module al.std.memory.arena](https://g-cqd.github.io/al/fr/api/al-std-memory-arena) [Next Module al.std.concurrency.parallel](https://g-cqd.github.io/al/fr/api/al-std-concurrency-parallel)
 
@@ -226,12 +89,5 @@ al · Built with Esperluette
 
 Sur cette page
 
-1. [MemoryOrder](https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic#memoryorder)
-2. [MemoryOrder.has_acquire](https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic#memoryorder-has-acquire)
-3. [MemoryOrder.has_release](https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic#memoryorder-has-release)
-4. [Atomic](https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic#atomic)
-5. [Atomic.create](https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic#atomic-create)
-6. [Atomic.pack_aba](https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic#atomic-pack-aba)
-7. [Atomic.unpack_aba_index](https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic#atomic-unpack-aba-index)
-8. [Atomic.unpack_aba_gen](https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic#atomic-unpack-aba-gen)
-9. [Atomic.cas_step](https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic#atomic-cas-step)
+1. [Structures](https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic#structures)
+2. [Enumerations](https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic#enumerations)

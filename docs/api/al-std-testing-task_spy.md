@@ -54,224 +54,43 @@ Reference
 
 On this page
 
-1. [TaskRole](https://g-cqd.github.io/al/api/al-std-testing-task_spy#taskrole)
-2. [TaskRole.is_work](https://g-cqd.github.io/al/api/al-std-testing-task_spy#taskrole-is-work)
-3. [TaskProvider](https://g-cqd.github.io/al/api/al-std-testing-task_spy#taskprovider)
-4. [LiveTaskProvider](https://g-cqd.github.io/al/api/al-std-testing-task_spy#livetaskprovider)
-5. [LiveTaskProvider.tracks_handles](https://g-cqd.github.io/al/api/al-std-testing-task_spy#livetaskprovider-tracks-handles)
-6. [TaskSpy](https://g-cqd.github.io/al/api/al-std-testing-task_spy#taskspy)
-7. [TaskSpy.tracks_handles](https://g-cqd.github.io/al/api/al-std-testing-task_spy#taskspy-tracks-handles)
-8. [TaskSpy.record_spawn](https://g-cqd.github.io/al/api/al-std-testing-task_spy#taskspy-record-spawn)
-9. [TaskSpy.pending_work](https://g-cqd.github.io/al/api/al-std-testing-task_spy#taskspy-pending-work)
-10. [TaskSpy.is_work_settled](https://g-cqd.github.io/al/api/al-std-testing-task_spy#taskspy-is-work-settled)
-11. [TaskSpy.active_observations](https://g-cqd.github.io/al/api/al-std-testing-task_spy#taskspy-active-observations)
+1. [Protocols & Sessions](https://g-cqd.github.io/al/api/al-std-testing-task_spy#protocols)
+2. [Structures](https://g-cqd.github.io/al/api/al-std-testing-task_spy#structures)
+3. [Enumerations](https://g-cqd.github.io/al/api/al-std-testing-task_spy#enumerations)
 
 1. [Home](https://g-cqd.github.io/al/)
 2. [API](https://g-cqd.github.io/al/api)
 3. al.std.testing.task_spy
 
-TESTING · safe · 11 SYMBOLS · 7 VERIFIED
+TESTING · safe · 4 TYPES · 11 SYMBOLS
 
 ## al.std.testing.task_spy
 
-Injectable structured-concurrency test seam ([`TaskProvider`](#taskprovider), [`LiveTaskProvider`](#livetaskprovider), and linear [`TaskSpy`](#taskspy)) for deterministic task settling.
+Injectable structured-concurrency test seam ([`TaskProvider`](/api/al-std-testing-task_spy/taskprovider), [`LiveTaskProvider`](/api/al-std-testing-task_spy/livetaskprovider), and linear [`TaskSpy`](/api/al-std-testing-task_spy/taskspy)) for deterministic task settling.
 
 Source [testing/task_spy.al](https://g-cqd.github.io/al/api/source/testing-task_spy-al) [View on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/testing/task_spy.al)
 
-Topics
+## Protocols & Sessions
 
-Protocols & Sessions
-
-[TaskProvider](https://g-cqd.github.io/al/api/al-std-testing-task_spy#taskprovider)
+[TaskProviderprotocol](https://g-cqd.github.io/al/api/al-std-testing-task_spy/taskprovider)
 
 Injectable task-spawning seam mirroring `Task` so library code defaults to `LiveTaskProvider` in production while tests inject `TaskSpy` to settle all spawned work deterministically.
 
-Structures
+## Structures
 
-[LiveTaskProvider](https://g-cqd.github.io/al/api/al-std-testing-task_spy#livetaskprovider)
+[LiveTaskProviderstruct 1](https://g-cqd.github.io/al/api/al-std-testing-task_spy/livetaskprovider)
 
 Zero-overhead production `TaskProvider` forwarding directly to `Task`.
 
-[TaskSpy](https://g-cqd.github.io/al/api/al-std-testing-task_spy#taskspy)
+[TaskSpylinear struct 5](https://g-cqd.github.io/al/api/al-std-testing-task_spy/taskspy)
 
 Deterministic test spy implementing `TaskProvider`.
 
-Enumerations
+## Enumerations
 
-[TaskRole](https://g-cqd.github.io/al/api/al-std-testing-task_spy#taskrole)
+[TaskRoleenum 1](https://g-cqd.github.io/al/api/al-std-testing-task_spy/taskrole)
 
 Role of a spawned task in a `TaskProvider`: - `work`: bounded application work settled transitively by `TaskSpy.wait_for_all_tasks()` - `observation`: long-lived stream / observation loop excluded from `wait_for_all_tasks()` so settling never hangs on background observers.
-
-## [TaskRole](https://g-cqd.github.io/al/api/al-std-testing-task_spy#taskrole)
-
-enum
-
-[testing/task_spy.al:8](https://g-cqd.github.io/al/api/source/testing-task_spy-al#L8) [GitHub L8](https://github.com/g-cqd/al/blob/main/stdlib/testing/task_spy.al#L8)
-
-```al
-pub enum TaskRole: u8
-```
-
-Role of a spawned task in a [`TaskProvider`](#taskprovider): - `work`: bounded application work settled transitively by `TaskSpy.wait_for_all_tasks()` - `observation`: long-lived stream / observation loop excluded from `wait_for_all_tasks()` so settling never hangs on background observers.
-
-Cases
-
-`case work`
-
-`case observation`
-
-Methods
-
-### [TaskRole.is_work](https://g-cqd.github.io/al/api/al-std-testing-task_spy#taskrole-is-work)
-
-method 1 requires · 1 ensures FormalSAT PROVEN (1)
-
-[testing/task_spy.al:16](https://g-cqd.github.io/al/api/source/testing-task_spy-al#L16) [GitHub L16](https://github.com/g-cqd/al/blob/main/stdlib/testing/task_spy.al#L16)
-
-```al
-pub fun is_work(_ role: u8) -> bool
-```
-
-Returns `true` when `role` represents bounded application `.work` (`0`).
-
-**Returns:** `true` iff `role == 0`.
-
-| Parameter | Description |
-| --- | --- |
-| `role` |
-
-Encoded [`TaskRole`](#taskrole) discriminant (`0` or `1`).
-
- |
-
-## [TaskProvider](https://g-cqd.github.io/al/api/al-std-testing-task_spy#taskprovider)
-
-protocol
-
-[testing/task_spy.al:27](https://g-cqd.github.io/al/api/source/testing-task_spy-al#L27) [GitHub L27](https://github.com/g-cqd/al/blob/main/stdlib/testing/task_spy.al#L27)
-
-```al
-pub protocol TaskProvider
-```
-
-Injectable task-spawning seam mirroring [`Task`](/api/al-std-concurrency-task#task) so library code defaults to [`LiveTaskProvider`](#livetaskprovider) in production while tests inject [`TaskSpy`](#taskspy) to settle all spawned work deterministically.
-
-Protocol Requirements
-
-`pub fun tracks_handles() -> bool`
-
-## [LiveTaskProvider](https://g-cqd.github.io/al/api/al-std-testing-task_spy#livetaskprovider)
-
-struct
-
-[testing/task_spy.al:32](https://g-cqd.github.io/al/api/source/testing-task_spy-al#L32) [GitHub L32](https://github.com/g-cqd/al/blob/main/stdlib/testing/task_spy.al#L32)
-
-```al
-pub struct LiveTaskProvider: TaskProvider
-```
-
-Zero-overhead production [`TaskProvider`](#taskprovider) forwarding directly to [`Task`](/api/al-std-concurrency-task#task).
-
-Methods
-
-### [LiveTaskProvider.tracks_handles](https://g-cqd.github.io/al/api/al-std-testing-task_spy#livetaskprovider-tracks-handles)
-
-method FormalSAT VERIFIED
-
-[testing/task_spy.al:34](https://g-cqd.github.io/al/api/source/testing-task_spy-al#L34) [GitHub L34](https://github.com/g-cqd/al/blob/main/stdlib/testing/task_spy.al#L34)
-
-```al
-pub fun tracks_handles() -> bool
-```
-
-Returns `false` because production tasks are not intercepted by a spy handle registry.
-
-## [TaskSpy](https://g-cqd.github.io/al/api/al-std-testing-task_spy#taskspy)
-
-linear struct
-
-[testing/task_spy.al:41](https://g-cqd.github.io/al/api/source/testing-task_spy-al#L41) [GitHub L41](https://github.com/g-cqd/al/blob/main/stdlib/testing/task_spy.al#L41)
-
-```al
-pub linear struct TaskSpy: TaskProvider
-```
-
-Deterministic test spy implementing [`TaskProvider`](#taskprovider).
-
-Declared `linear` so the compiler statically enforces teardown (`cancel_all` / `finish`)
-on every exit path — preventing leaked background tasks across test suites!
-
-Fields
-
-`var work_spawned: u64`
-
-`var work_finished: u64`
-
-`var obs_spawned: u64`
-
-`var obs_finished: u64`
-
-Methods
-
-### [TaskSpy.tracks_handles](https://g-cqd.github.io/al/api/al-std-testing-task_spy#taskspy-tracks-handles)
-
-method FormalSAT VERIFIED
-
-[testing/task_spy.al:48](https://g-cqd.github.io/al/api/source/testing-task_spy-al#L48) [GitHub L48](https://github.com/g-cqd/al/blob/main/stdlib/testing/task_spy.al#L48)
-
-```al
-pub fun tracks_handles() -> bool
-```
-
-Returns `true` because [`TaskSpy`](#taskspy) tracks every spawned task handle for deterministic settling.
-
-### [TaskSpy.record_spawn](https://g-cqd.github.io/al/api/al-std-testing-task_spy#taskspy-record-spawn)
-
-method 1 ensures FormalSAT PROVEN (1)
-
-[testing/task_spy.al:51](https://g-cqd.github.io/al/api/source/testing-task_spy-al#L51) [GitHub L51](https://github.com/g-cqd/al/blob/main/stdlib/testing/task_spy.al#L51)
-
-```al
-pub fun record_spawn(_ current_count: u64) -> u64
-```
-
-Counts a newly spawned task under its [`TaskRole`](#taskrole) (`.work` vs `.observation`).
-
-### [TaskSpy.pending_work](https://g-cqd.github.io/al/api/al-std-testing-task_spy#taskspy-pending-work)
-
-method 1 requires · 1 ensures FormalSAT PROVEN (2)
-
-[testing/task_spy.al:59](https://g-cqd.github.io/al/api/source/testing-task_spy-al#L59) [GitHub L59](https://github.com/g-cqd/al/blob/main/stdlib/testing/task_spy.al#L59)
-
-```al
-pub fun pending_work(_ spawned: u64, finished: u64) -> u64
-```
-
-Computes remaining in-flight `.work` tasks (never underflows).
-
-### [TaskSpy.is_work_settled](https://g-cqd.github.io/al/api/al-std-testing-task_spy#taskspy-is-work-settled)
-
-method 2 requires · 1 ensures FormalSAT PROVEN (1)
-
-[testing/task_spy.al:70](https://g-cqd.github.io/al/api/source/testing-task_spy-al#L70) [GitHub L70](https://github.com/g-cqd/al/blob/main/stdlib/testing/task_spy.al#L70)
-
-```al
-pub fun is_work_settled(_ spawned_before: u64, spawned_after: u64, finished: u64) -> bool
-```
-
-Transitive settling predicate for `wait_for_all_tasks()`: settled iff every spawned `.work` task has finished AND spawn count stabilized across checks. Long-lived `.observation` tasks are intentionally excluded!
-
-### [TaskSpy.active_observations](https://g-cqd.github.io/al/api/al-std-testing-task_spy#taskspy-active-observations)
-
-method 1 requires · 1 ensures FormalSAT PROVEN (2)
-
-[testing/task_spy.al:80](https://g-cqd.github.io/al/api/source/testing-task_spy-al#L80) [GitHub L80](https://github.com/g-cqd/al/blob/main/stdlib/testing/task_spy.al#L80)
-
-```al
-pub fun active_observations(_ spawned: u64, finished: u64) -> u64
-```
-
-Computes remaining live `.observation` tasks awaiting `cancel_observations()`.
 
 [Previous Module al.std.testing.registry](https://g-cqd.github.io/al/api/al-std-testing-registry)
 
@@ -281,14 +100,6 @@ al · Built with Esperluette
 
 On this page
 
-1. [TaskRole](https://g-cqd.github.io/al/api/al-std-testing-task_spy#taskrole)
-2. [TaskRole.is_work](https://g-cqd.github.io/al/api/al-std-testing-task_spy#taskrole-is-work)
-3. [TaskProvider](https://g-cqd.github.io/al/api/al-std-testing-task_spy#taskprovider)
-4. [LiveTaskProvider](https://g-cqd.github.io/al/api/al-std-testing-task_spy#livetaskprovider)
-5. [LiveTaskProvider.tracks_handles](https://g-cqd.github.io/al/api/al-std-testing-task_spy#livetaskprovider-tracks-handles)
-6. [TaskSpy](https://g-cqd.github.io/al/api/al-std-testing-task_spy#taskspy)
-7. [TaskSpy.tracks_handles](https://g-cqd.github.io/al/api/al-std-testing-task_spy#taskspy-tracks-handles)
-8. [TaskSpy.record_spawn](https://g-cqd.github.io/al/api/al-std-testing-task_spy#taskspy-record-spawn)
-9. [TaskSpy.pending_work](https://g-cqd.github.io/al/api/al-std-testing-task_spy#taskspy-pending-work)
-10. [TaskSpy.is_work_settled](https://g-cqd.github.io/al/api/al-std-testing-task_spy#taskspy-is-work-settled)
-11. [TaskSpy.active_observations](https://g-cqd.github.io/al/api/al-std-testing-task_spy#taskspy-active-observations)
+1. [Protocols & Sessions](https://g-cqd.github.io/al/api/al-std-testing-task_spy#protocols)
+2. [Structures](https://g-cqd.github.io/al/api/al-std-testing-task_spy#structures)
+3. [Enumerations](https://g-cqd.github.io/al/api/al-std-testing-task_spy#enumerations)

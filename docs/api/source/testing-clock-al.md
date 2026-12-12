@@ -60,7 +60,7 @@ SOURCE · al.std.testing.clock
 
 ## testing/clock.al
 
-Monotonic instant & clock protocols ([`Instant`](/api/al-std-testing-clock#instant), [`ClockSource`](/api/al-std-testing-clock#clocksource), [`ControllableClock`](/api/al-std-testing-clock#controllableclock)), [`SystemClock`](/api/al-std-testing-clock#systemclock), and deterministic zero-sleep [`TestClock`](/api/al-std-testing-clock#testclock).
+Monotonic instant & clock protocols ([`Instant`](/api/al-std-testing-clock/instant), [`ClockSource`](/api/al-std-testing-clock/clocksource), [`ControllableClock`](/api/al-std-testing-clock/controllableclock)), [`SystemClock`](/api/al-std-testing-clock/systemclock), and deterministic zero-sleep [`TestClock`](/api/al-std-testing-clock/testclock).
 
 [← Back to al.std.testing.clock API](https://g-cqd.github.io/al/api/al-std-testing-clock) [View testing/clock.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/testing/clock.al)
 

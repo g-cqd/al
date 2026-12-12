@@ -54,18 +54,13 @@ Référence
 
 Sur cette page
 
-1. [Thread](https://g-cqd.github.io/al/fr/api/al-std-concurrency-thread#thread)
-2. [Thread.sc_nprocessors_onln](https://g-cqd.github.io/al/fr/api/al-std-concurrency-thread#thread-sc-nprocessors-onln)
-3. [Thread.online_cpus](https://g-cqd.github.io/al/fr/api/al-std-concurrency-thread#thread-online-cpus)
-4. [WorkStealingDeque](https://g-cqd.github.io/al/fr/api/al-std-concurrency-thread#workstealingdeque)
-5. [WorkStealingDeque.slot](https://g-cqd.github.io/al/fr/api/al-std-concurrency-thread#workstealingdeque-slot)
-6. [WorkStealingDeque.steal_victim](https://g-cqd.github.io/al/fr/api/al-std-concurrency-thread#workstealingdeque-steal-victim)
+1. [Structures](https://g-cqd.github.io/al/fr/api/al-std-concurrency-thread#structures)
 
 1. [Accueil](https://g-cqd.github.io/al/fr/)
 2. [API](https://g-cqd.github.io/al/fr/api)
 3. al.std.concurrency.thread
 
-CONCURRENCY · safe · 6 SYMBOLS · 4 VERIFIED
+CONCURRENCY · safe · 2 TYPES · 6 SYMBOLS
 
 ## al.std.concurrency.thread
 
@@ -73,105 +68,15 @@ OS hardware CPU topology queries (`sysconf`) and Chase-Lev work-stealing deque a
 
 Source [concurrency/thread.al](https://g-cqd.github.io/al/fr/api/source/concurrency-thread-al) [View on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/thread.al)
 
-Topics
+## Structures
 
-Structures
-
-[Thread](https://g-cqd.github.io/al/fr/api/al-std-concurrency-thread#thread)
+[Threadstruct 2](https://g-cqd.github.io/al/fr/api/al-std-concurrency-thread/thread)
 
 OS hardware thread topology helpers written directly in `al` via `native` syscalls.
 
-[WorkStealingDeque](https://g-cqd.github.io/al/fr/api/al-std-concurrency-thread#workstealingdeque)
+[WorkStealingDequestruct 2](https://g-cqd.github.io/al/fr/api/al-std-concurrency-thread/workstealingdeque)
 
 Chase-Lev work-stealing deque circular slot & victim selection arithmetic.
-
-## [Thread](https://g-cqd.github.io/al/fr/api/al-std-concurrency-thread#thread)
-
-struct
-
-[concurrency/thread.al:8](https://g-cqd.github.io/al/fr/api/source/concurrency-thread-al#L8) [GitHub L8](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/thread.al#L8)
-
-```al
-pub struct Thread
-```
-
-OS hardware thread topology helpers written directly in `al` via `native` syscalls.
-
-Methods
-
-### [Thread.sc_nprocessors_onln](https://g-cqd.github.io/al/fr/api/al-std-concurrency-thread#thread-sc-nprocessors-onln)
-
-method FormalSAT VERIFIED
-
-[concurrency/thread.al:12](https://g-cqd.github.io/al/fr/api/source/concurrency-thread-al#L12) [GitHub L12](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/thread.al#L12)
-
-```al
-pub fun sc_nprocessors_onln() -> i32
-```
-
-Darwin `sysconf(3)` selector constant `_SC_NPROCESSORS_ONLN` (`58`).
-
-**Returns:** POSIX sysconf constant for online processor count.
-
-### [Thread.online_cpus](https://g-cqd.github.io/al/fr/api/al-std-concurrency-thread#thread-online-cpus)
-
-method FormalSAT VERIFIED
-
-[concurrency/thread.al:18](https://g-cqd.github.io/al/fr/api/source/concurrency-thread-al#L18) [GitHub L18](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/thread.al#L18)
-
-```al
-pub fun online_cpus() -> usize
-```
-
-Queries the live online CPU core count directly from the macOS kernel via `sysconf(3)`.
-
-**Returns:** Number of active logical CPU cores (minimum `1`).
-
-**See also:** [`WorkStealingDeque`](#workstealingdeque)
-
-## [WorkStealingDeque](https://g-cqd.github.io/al/fr/api/al-std-concurrency-thread#workstealingdeque)
-
-struct
-
-[concurrency/thread.al:25](https://g-cqd.github.io/al/fr/api/source/concurrency-thread-al#L25) [GitHub L25](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/thread.al#L25)
-
-```al
-pub struct WorkStealingDeque<T>
-```
-
-Chase-Lev work-stealing deque circular slot & victim selection arithmetic.
-
-Fields
-
-`var top: usize`
-
-`var bottom: usize`
-
-Methods
-
-### [WorkStealingDeque.slot](https://g-cqd.github.io/al/fr/api/al-std-concurrency-thread#workstealingdeque-slot)
-
-method 1 requires · 1 ensures FormalSAT PROVEN (3)
-
-[concurrency/thread.al:30](https://g-cqd.github.io/al/fr/api/source/concurrency-thread-al#L30) [GitHub L30](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/thread.al#L30)
-
-```al
-pub fun slot(_ index: usize, cap: usize) -> usize
-```
-
-Maps an unbounded deque cursor into `[0, cap)` for a power-of-two capacity `cap`.
-
-### [WorkStealingDeque.steal_victim](https://g-cqd.github.io/al/fr/api/al-std-concurrency-thread#workstealingdeque-steal-victim)
-
-method 3 requires · 2 ensures FormalSAT PROVEN (4)
-
-[concurrency/thread.al:39](https://g-cqd.github.io/al/fr/api/source/concurrency-thread-al#L39) [GitHub L39](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/thread.al#L39)
-
-```al
-pub fun steal_victim(_ self_id: u32, attempt: u32, workers: u32) -> u32
-```
-
-Selects a victim worker index guaranteed never to equal `self_id`.
 
 [Previous Module al.std.concurrency.task](https://g-cqd.github.io/al/fr/api/al-std-concurrency-task) [Next Module al.std.crypto.argon2](https://g-cqd.github.io/al/fr/api/al-std-crypto-argon2)
 
@@ -181,9 +86,4 @@ al · Built with Esperluette
 
 Sur cette page
 
-1. [Thread](https://g-cqd.github.io/al/fr/api/al-std-concurrency-thread#thread)
-2. [Thread.sc_nprocessors_onln](https://g-cqd.github.io/al/fr/api/al-std-concurrency-thread#thread-sc-nprocessors-onln)
-3. [Thread.online_cpus](https://g-cqd.github.io/al/fr/api/al-std-concurrency-thread#thread-online-cpus)
-4. [WorkStealingDeque](https://g-cqd.github.io/al/fr/api/al-std-concurrency-thread#workstealingdeque)
-5. [WorkStealingDeque.slot](https://g-cqd.github.io/al/fr/api/al-std-concurrency-thread#workstealingdeque-slot)
-6. [WorkStealingDeque.steal_victim](https://g-cqd.github.io/al/fr/api/al-std-concurrency-thread#workstealingdeque-steal-victim)
+1. [Structures](https://g-cqd.github.io/al/fr/api/al-std-concurrency-thread#structures)

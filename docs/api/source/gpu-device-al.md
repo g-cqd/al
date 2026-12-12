@@ -60,7 +60,7 @@ SOURCE · al.std.gpu.device
 
 ## gpu/device.al
 
-Typed linear Apple Silicon Metal GPU primitives ([`MetalDevice`](/api/al-std-gpu-device#metaldevice), [`MetalQueue`](/api/al-std-gpu-device#metalqueue), [`MetalPipeline`](/api/al-std-gpu-device#metalpipeline), [`MetalBuffer`](/api/al-std-gpu-device#metalbuffer), [`MetalEncoder`](/api/al-std-gpu-device#metalencoder)) with `throws(MetalError)`.
+Typed linear Apple Silicon Metal GPU primitives ([`MetalDevice`](/api/al-std-gpu-device/metaldevice), [`MetalQueue`](/api/al-std-gpu-device/metalqueue), [`MetalPipeline`](/api/al-std-gpu-device/metalpipeline), [`MetalBuffer`](/api/al-std-gpu-device/metalbuffer), [`MetalEncoder`](/api/al-std-gpu-device/metalencoder)) with `throws(MetalError)`.
 
 [← Back to al.std.gpu.device API](https://g-cqd.github.io/al/api/al-std-gpu-device) [View gpu/device.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/gpu/device.al)
 

@@ -54,67 +54,25 @@ Reference
 
 On this page
 
-1. [Blake2b](https://g-cqd.github.io/al/api/al-std-crypto-blake2b#blake2b)
-2. [Blake2b.compress](https://g-cqd.github.io/al/api/al-std-crypto-blake2b#blake2b-compress)
-3. [Blake2b.hash](https://g-cqd.github.io/al/api/al-std-crypto-blake2b#blake2b-hash)
+1. [Structures](https://g-cqd.github.io/al/api/al-std-crypto-blake2b#structures)
 
 1. [Home](https://g-cqd.github.io/al/)
 2. [API](https://g-cqd.github.io/al/api)
 3. al.std.crypto.blake2b
 
-CRYPTO · safe · 3 SYMBOLS · 2 VERIFIED
+CRYPTO · safe · 1 TYPES · 3 SYMBOLS
 
 ## al.std.crypto.blake2b
 
-Pure-`al` RFC 7693 BLAKE2b cryptographic hash function ([`Blake2b.hash`](#blake2b-hash)) verified against official RFC test vectors.
+Pure-`al` RFC 7693 BLAKE2b cryptographic hash function ([`Blake2b.hash`](/api/al-std-crypto-blake2b/blake2b#hash)) verified against official RFC test vectors.
 
 Source [crypto/blake2b.al](https://g-cqd.github.io/al/api/source/crypto-blake2b-al) [View on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/crypto/blake2b.al)
 
-Topics
+## Structures
 
-Structures
-
-[Blake2b](https://g-cqd.github.io/al/api/al-std-crypto-blake2b#blake2b)
+[Blake2bstruct 2](https://g-cqd.github.io/al/api/al-std-crypto-blake2b/blake2b)
 
 RFC 7693 BLAKE2b cryptographic hash (1–64 byte digests) written in pure `al`. Uses SWAR nibble-packed `sigma` message schedule (zero table memory traffic!).
-
-## [Blake2b](https://g-cqd.github.io/al/api/al-std-crypto-blake2b#blake2b)
-
-struct
-
-[crypto/blake2b.al:6](https://g-cqd.github.io/al/api/source/crypto-blake2b-al#L6) [GitHub L6](https://github.com/g-cqd/al/blob/main/stdlib/crypto/blake2b.al#L6)
-
-```al
-pub struct Blake2b
-```
-
-RFC 7693 BLAKE2b cryptographic hash (1–64 byte digests) written in pure `al`. Uses SWAR nibble-packed `sigma` message schedule (zero table memory traffic!).
-
-Methods
-
-### [Blake2b.compress](https://g-cqd.github.io/al/api/al-std-crypto-blake2b#blake2b-compress)
-
-method FormalSAT VERIFIED
-
-[crypto/blake2b.al:58](https://g-cqd.github.io/al/api/source/crypto-blake2b-al#L58) [GitHub L58](https://github.com/g-cqd/al/blob/main/stdlib/crypto/blake2b.al#L58)
-
-```al
-pub fun compress(mut state: Span<u64>, _ m: Span<u64>, count_low: u64, count_high: u64, is_last: bool)
-```
-
-Compresses one 128-byte block `m` (`16 x u64`) into `state` (`8 x u64`).
-
-### [Blake2b.hash](https://g-cqd.github.io/al/api/al-std-crypto-blake2b#blake2b-hash)
-
-method FormalSAT VERIFIED
-
-[crypto/blake2b.al:96](https://g-cqd.github.io/al/api/source/crypto-blake2b-al#L96) [GitHub L96](https://github.com/g-cqd/al/blob/main/stdlib/crypto/blake2b.al#L96)
-
-```al
-pub fun hash(_ data: Span<u8>, byte_len: usize, mut out: Span<u8>, digest_len: usize)
-```
-
-Computes unkeyed RFC 7693 BLAKE2b digest (`1 <= digest_len <= 64`) under hardware `PSTATE.DIT`.
 
 [Previous Module al.std.crypto.argon2](https://g-cqd.github.io/al/api/al-std-crypto-argon2) [Next Module al.std.crypto.constant_time](https://g-cqd.github.io/al/api/al-std-crypto-constant_time)
 
@@ -124,6 +82,4 @@ al · Built with Esperluette
 
 On this page
 
-1. [Blake2b](https://g-cqd.github.io/al/api/al-std-crypto-blake2b#blake2b)
-2. [Blake2b.compress](https://g-cqd.github.io/al/api/al-std-crypto-blake2b#blake2b-compress)
-3. [Blake2b.hash](https://g-cqd.github.io/al/api/al-std-crypto-blake2b#blake2b-hash)
+1. [Structures](https://g-cqd.github.io/al/api/al-std-crypto-blake2b#structures)

@@ -54,15 +54,13 @@ Reference
 
 On this page
 
-1. [SimdOps](https://g-cqd.github.io/al/api/al-std-simd#simdops)
-2. [SimdOps.xor_sum_u64](https://g-cqd.github.io/al/api/al-std-simd#simdops-xor-sum-u64)
-3. [SimdOps.equal_16](https://g-cqd.github.io/al/api/al-std-simd#simdops-equal-16)
+1. [Structures](https://g-cqd.github.io/al/api/al-std-simd#structures)
 
 1. [Home](https://g-cqd.github.io/al/)
 2. [API](https://g-cqd.github.io/al/api)
 3. al.std.simd
 
-SIMD · safe · 3 SYMBOLS · 2 VERIFIED
+SIMD · safe · 1 TYPES · 3 SYMBOLS
 
 ## al.std.simd
 
@@ -70,56 +68,11 @@ First-class portable 128-bit hardware SIMD vectors (`Simd2<u64>`, `Simd4<u32>`, 
 
 Source [simd/simd.al](https://g-cqd.github.io/al/api/source/simd-simd-al) [View on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/simd/simd.al)
 
-Topics
+## Structures
 
-Structures
-
-[SimdOps](https://g-cqd.github.io/al/api/al-std-simd#simdops)
+[SimdOpsstruct 2](https://g-cqd.github.io/al/api/al-std-simd/simdops)
 
 Portable 128-bit hardware SIMD vector helpers (`Simd2\<u64>`, `Simd4\<u32>`, `Simd16\<u8>`).
-
-## [SimdOps](https://g-cqd.github.io/al/api/al-std-simd#simdops)
-
-struct
-
-[simd/simd.al:10](https://g-cqd.github.io/al/api/source/simd-simd-al#L10) [GitHub L10](https://github.com/g-cqd/al/blob/main/stdlib/simd/simd.al#L10)
-
-```al
-pub struct SimdOps
-```
-
-Portable 128-bit hardware SIMD vector helpers (`Simd2<u64>`, `Simd4<u32>`, `Simd16<u8>`).
-
-Lowers directly to native LLVM vectors:
-  - Apple Silicon: NEON (`UMULL.2D`, `ADD.2D`, `EXT.16B`, `ZIP1`/`ZIP2`) + ARMv8.2 SHA3 (`XAR`, `EOR3`)
-  - x86-64: SSE4 / AVX2 (`VPMULUDQ`, `VPADDD`, `VPXORD`)
-  - WebAssembly: `v128` SIMD
-
-Methods
-
-### [SimdOps.xor_sum_u64](https://g-cqd.github.io/al/api/al-std-simd#simdops-xor-sum-u64)
-
-method FormalSAT VERIFIED
-
-[simd/simd.al:12](https://g-cqd.github.io/al/api/source/simd-simd-al#L12) [GitHub L12](https://github.com/g-cqd/al/blob/main/stdlib/simd/simd.al#L12)
-
-```al
-pub fun xor_sum_u64(_ a: Span<u64>, _ b: Span<u64>) -> u64
-```
-
-Vectorized `u64` XOR-accumulate over 2-lane `Simd2<u64>` pairs.
-
-### [SimdOps.equal_16](https://g-cqd.github.io/al/api/al-std-simd#simdops-equal-16)
-
-method FormalSAT VERIFIED
-
-[simd/simd.al:25](https://g-cqd.github.io/al/api/source/simd-simd-al#L25) [GitHub L25](https://github.com/g-cqd/al/blob/main/stdlib/simd/simd.al#L25)
-
-```al
-pub fun equal_16(_ a: Span<u8>, _ b: Span<u8>) -> bool
-```
-
-Vectorized 16-byte constant-time equality check using `Simd16<u8>`.
 
 [Previous Module al.std.crypto.constant_time](https://g-cqd.github.io/al/api/al-std-crypto-constant_time) [Next Module al.std.gpu.device](https://g-cqd.github.io/al/api/al-std-gpu-device)
 
@@ -129,6 +82,4 @@ al · Built with Esperluette
 
 On this page
 
-1. [SimdOps](https://g-cqd.github.io/al/api/al-std-simd#simdops)
-2. [SimdOps.xor_sum_u64](https://g-cqd.github.io/al/api/al-std-simd#simdops-xor-sum-u64)
-3. [SimdOps.equal_16](https://g-cqd.github.io/al/api/al-std-simd#simdops-equal-16)
+1. [Structures](https://g-cqd.github.io/al/api/al-std-simd#structures)

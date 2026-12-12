@@ -54,84 +54,25 @@ Référence
 
 Sur cette page
 
-1. [ConstantTime](https://g-cqd.github.io/al/fr/api/al-std-crypto-constant_time#constanttime)
-2. [ConstantTime.equal](https://g-cqd.github.io/al/fr/api/al-std-crypto-constant_time#constanttime-equal)
-3. [ConstantTime.equal_bytes](https://g-cqd.github.io/al/fr/api/al-std-crypto-constant_time#constanttime-equal-bytes)
-4. [ConstantTime.check_dit_active](https://g-cqd.github.io/al/fr/api/al-std-crypto-constant_time#constanttime-check-dit-active)
+1. [Structures](https://g-cqd.github.io/al/fr/api/al-std-crypto-constant_time#structures)
 
 1. [Accueil](https://g-cqd.github.io/al/fr/)
 2. [API](https://g-cqd.github.io/al/fr/api)
 3. al.std.crypto.constant_time
 
-CRYPTO · safe · 4 SYMBOLS · 3 VERIFIED
+CRYPTO · safe · 1 TYPES · 4 SYMBOLS
 
 ## al.std.crypto.constant_time
 
-Hardware timing-safety primitives ([`ConstantTime`](#constanttime)): ARMv8.4 `PSTATE.DIT`, non-eliminable volatile `wipe`, optimization barriers, and constant-time equality.
+Hardware timing-safety primitives ([`ConstantTime`](/fr/api/al-std-crypto-constant_time/constanttime)): ARMv8.4 `PSTATE.DIT`, non-eliminable volatile `wipe`, optimization barriers, and constant-time equality.
 
 Source [crypto/constant_time.al](https://g-cqd.github.io/al/fr/api/source/crypto-constant_time-al) [View on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/crypto/constant_time.al)
 
-Topics
+## Structures
 
-Structures
-
-[ConstantTime](https://g-cqd.github.io/al/fr/api/al-std-crypto-constant_time#constanttime)
+[ConstantTimestruct 3](https://g-cqd.github.io/al/fr/api/al-std-crypto-constant_time/constanttime)
 
 Hardware timing-safety & constant-time primitives for Apple Silicon (ARMv8.4 `PSTATE.DIT` + `CSDB`) and LLVM non-eliminable secret zeroization.
-
-## [ConstantTime](https://g-cqd.github.io/al/fr/api/al-std-crypto-constant_time#constanttime)
-
-struct
-
-[crypto/constant_time.al:10](https://g-cqd.github.io/al/fr/api/source/crypto-constant_time-al#L10) [GitHub L10](https://github.com/g-cqd/al/blob/main/stdlib/crypto/constant_time.al#L10)
-
-```al
-pub struct ConstantTime
-```
-
-Hardware timing-safety & constant-time primitives for Apple Silicon (ARMv8.4 `PSTATE.DIT` + `CSDB`) and LLVM non-eliminable secret zeroization.
-
-Functions marked `effects constant_time` automatically enable Apple's `timingsafe_enable_if_supported()`
-(`PSTATE.DIT` bit 24) on entry, emit an ARM64 `csdb` speculative barrier, and restore `PSTATE.DIT`
-before every return.
-
-Methods
-
-### [ConstantTime.equal](https://g-cqd.github.io/al/fr/api/al-std-crypto-constant_time#constanttime-equal)
-
-method effects constant_time · 1 requires FormalSAT PROVEN (1)
-
-[crypto/constant_time.al:13](https://g-cqd.github.io/al/fr/api/source/crypto-constant_time-al#L13) [GitHub L13](https://github.com/g-cqd/al/blob/main/stdlib/crypto/constant_time.al#L13)
-
-```al
-pub fun equal(_ a: Span<secret u8>, _ b: Span<secret u8>) -> secret bool
-```
-
-Constant-time byte-slice comparison whose runtime depends ONLY on `a.len` (never on content). Runs under hardware `PSTATE.DIT` with a compiler optimization barrier on every byte and ARM64 `CSDB`.
-
-### [ConstantTime.equal_bytes](https://g-cqd.github.io/al/fr/api/al-std-crypto-constant_time#constanttime-equal-bytes)
-
-method effects constant_time · 1 requires FormalSAT PROVEN (1)
-
-[crypto/constant_time.al:26](https://g-cqd.github.io/al/fr/api/source/crypto-constant_time-al#L26) [GitHub L26](https://github.com/g-cqd/al/blob/main/stdlib/crypto/constant_time.al#L26)
-
-```al
-pub fun equal_bytes(_ a: Span<u8>, _ b: Span<u8>) -> bool
-```
-
-Plain-span constant-time comparison wrapper for verified tags.
-
-### [ConstantTime.check_dit_active](https://g-cqd.github.io/al/fr/api/al-std-crypto-constant_time#constanttime-check-dit-active)
-
-method effects constant_time FormalSAT VERIFIED
-
-[crypto/constant_time.al:39](https://g-cqd.github.io/al/fr/api/source/crypto-constant_time-al#L39) [GitHub L39](https://github.com/g-cqd/al/blob/main/stdlib/crypto/constant_time.al#L39)
-
-```al
-pub fun check_dit_active() -> bool
-```
-
-Helper verifying hardware `PSTATE.DIT` is active inside any `effects constant_time` function!
 
 [Previous Module al.std.crypto.blake2b](https://g-cqd.github.io/al/fr/api/al-std-crypto-blake2b) [Next Module al.std.simd](https://g-cqd.github.io/al/fr/api/al-std-simd)
 
@@ -141,7 +82,4 @@ al · Built with Esperluette
 
 Sur cette page
 
-1. [ConstantTime](https://g-cqd.github.io/al/fr/api/al-std-crypto-constant_time#constanttime)
-2. [ConstantTime.equal](https://g-cqd.github.io/al/fr/api/al-std-crypto-constant_time#constanttime-equal)
-3. [ConstantTime.equal_bytes](https://g-cqd.github.io/al/fr/api/al-std-crypto-constant_time#constanttime-equal-bytes)
-4. [ConstantTime.check_dit_active](https://g-cqd.github.io/al/fr/api/al-std-crypto-constant_time#constanttime-check-dit-active)
+1. [Structures](https://g-cqd.github.io/al/fr/api/al-std-crypto-constant_time#structures)
