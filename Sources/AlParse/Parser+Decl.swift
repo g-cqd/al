@@ -3,6 +3,7 @@ internal import AlLex
 extension Parser {
     struct DeclModifiers {
         var isPublic: Bool = false
+        var isExtern: Bool = false
         var target: TargetArch?
         var isLinear: Bool = false
         var isPacked: Bool = false
@@ -23,7 +24,9 @@ extension Parser {
         let mods = try parseDeclModifiers()
         switch current.kind {
             case .kwFun:
-                return .function(try parseFunctionDecl(isPublic: mods.isPublic, target: mods.target))
+                return .function(
+                    try parseFunctionDecl(isPublic: mods.isPublic, isExtern: mods.isExtern, target: mods.target)
+                )
             case .kwStruct:
                 return .structDecl(try parseStructDecl(mods: mods))
             case .kwEnum:
@@ -40,6 +43,9 @@ extension Parser {
                 mods.target = try parseTargetAttr()
             } else if current.kind == .kwPub {
                 mods.isPublic = true
+                advance()
+            } else if isIdent("extern") {
+                mods.isExtern = true
                 advance()
             } else if isIdent("linear") {
                 mods.isLinear = true
@@ -86,7 +92,11 @@ extension Parser {
         return params
     }
 
-    mutating func parseFunctionDecl(isPublic: Bool, target: TargetArch?) throws(ParseError) -> FunctionDecl {
+    mutating func parseFunctionDecl(
+        isPublic: Bool,
+        isExtern: Bool = false,
+        target: TargetArch?
+    ) throws(ParseError) -> FunctionDecl {
         try expect(.kwFun, "'fun'")
         let name = try expectIdent("function name")
         let generics = try parseGenericParams()
@@ -105,9 +115,10 @@ extension Parser {
             retType = try parseType()
         }
         let spec: SpecBlock? = isIdent("spec") ? try parseSpecBlock() : nil
-        let body = try parseBlock()
+        let body: BlockExpr = isExtern ? BlockExpr(statements: [], trailingExpr: nil) : try parseBlock()
         return FunctionDecl(
             isPublic: isPublic,
+            isExtern: isExtern,
             target: target,
             name: name,
             genericParams: generics,

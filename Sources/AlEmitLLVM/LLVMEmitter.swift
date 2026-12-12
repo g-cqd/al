@@ -73,8 +73,12 @@ public enum LLVMEmitter {
             switch decl {
                 case .function(let fn):
                     if let sig = checked.functionTypes[fn.name] {
-                        out += emitFunction(fn, sig: sig, fnSigs: allSigs)
-                        out += "\n"
+                        if fn.isExtern {
+                            out += emitExternalDeclaration(name: fn.name, sig: sig)
+                        } else {
+                            out += emitFunction(fn, sig: sig, fnSigs: allSigs)
+                            out += "\n"
+                        }
                     }
                 case .testDecl(let test):
                     let synth = FunctionDecl(

@@ -1,0 +1,138 @@
+internal import AlCheck
+internal import AlLink
+internal import AlLint
+internal import AlParse
+internal import AlRuntime
+internal import AlVerify
+internal import Foundation
+internal import Testing
+
+@Suite("al Standard Library (testing, concurrency, io, net, gpu) & Apple Silicon Runtime")
+struct StdlibTests {
+    private static let stdlibFiles = [
+        "stdlib/testing/assert.al",
+        "stdlib/testing/clock.al",
+        "stdlib/testing/probe.al",
+        "stdlib/testing/property.al",
+        "stdlib/concurrency/parallel.al",
+        "stdlib/io/posix.al",
+        "stdlib/io/file.al",
+        "stdlib/net/addr.al",
+        "stdlib/net/tcp.al",
+        "stdlib/gpu/metal.al",
+        "stdlib/gpu/kernels.al"
+    ]
+
+    @Test("Every stdlib .al file passes AlLinter, FormalSAT inter-procedural proofs, and parallel al test")
+    func stdlibLintVerifyAndInlineTests() throws {
+        var totalObligations = 0
+        var totalInlineTests = 0
+
+        for rel in Self.stdlibFiles {
+            let src = try String(contentsOf: TestSupport.repoRoot.appendingPathComponent(rel), encoding: .utf8)
+            let mod = try Parser.parse(src)
+
+            let lintViolations = AlLinter.lint(source: src, module: mod)
+            #expect(lintViolations.isEmpty, "AlLinter violations in \(rel): \(lintViolations)")
+
+            let checked = Checker.check(mod)
+            #expect(checked.isValid, "Checker errors in \(rel): \(checked.diagnostics)")
+
+            let report = Verifier.verify(checked)
+            #expect(report.allProven, "FormalSAT failed in \(rel): \(report.receipts)")
+            totalObligations += report.totalObligations
+
+            let receiptJSON = report.toReceiptJSON()
+            #expect(receiptJSON.contains("\"all_proven\": true"))
+
+            let outcomes = try AlTestRunner.runTests(checked)
+            for item in outcomes {
+                #expect(item.passed, "inline test '\(item.name)' failed in \(rel)")
+            }
+            totalInlineTests += outcomes.count
+        }
+
+        // Confirm substantial real FormalSAT proof obligations & inline tests ran across stdlib/!
+        #expect(totalObligations >= 35, "expected >=35 FormalSAT obligations in stdlib/, got \(totalObligations)")
+        #expect(totalInlineTests >= 8, "expected >=8 inline stdlib tests, got \(totalInlineTests)")
+    }
+
+    @Test("FormalSAT proves loop termination (`limit` strictly decreases) AND catches non-terminating loops")
+    func formalLoopTerminationProof() throws {
+        let goodLoop = """
+            proven mod test.term
+            pub fun countdown(_ n: u32) -> u32
+            spec {
+                requires n <= 100
+                ensures  true
+            } {
+                var i: u32 = n
+                for i > 0 limit i {
+                    i = i - 1
+                }
+                i
+            }
+            """
+        let goodReport = Verifier.verify(Checker.check(try Parser.parse(goodLoop)))
+        #expect(goodReport.allProven)
+
+        // Buggy loop increments `i` instead of decrementing -> FormalSAT catches `loop_limit_decreases`!
+        let badLoop = """
+            proven mod test.badterm
+            pub fun diverge(_ n: u32) -> u32
+            spec {
+                requires n > 0 && n < 100
+                ensures  true
+            } {
+                var i: u32 = n
+                for i > 0 limit i {
+                    i = i + 1
+                }
+                i
+            }
+            """
+        let badReport = Verifier.verify(Checker.check(try Parser.parse(badLoop)))
+        #expect(!badReport.allProven)
+    }
+
+    @Test("POSIX file I/O and POSIX loopback TCP + Darwin kqueue execute live")
+    func posixIOAndLoopbackTCP() throws {
+        // 1. POSIX file write + read round-trip
+        let tmpPath = FileManager.default.temporaryDirectory
+            .appendingPathComponent("al-posix-\(UUID().uuidString).bin").path
+        defer { try? FileManager.default.removeItem(atPath: tmpPath) }
+        let payload = Array("al-posix-io-verified-2026".utf8)
+        try AlPosixIO.writeFile(path: tmpPath, bytes: payload)
+        let readBack = try AlPosixIO.readFile(path: tmpPath)
+        #expect(readBack == payload)
+
+        // 2. POSIX loopback TCP listener + client + Darwin kqueue readiness!
+        let (listenerFD, port) = try AlPosixNet.listenLoopback()
+        defer { AlPosixNet.closeFD(listenerFD) }
+        let clientFD = try AlPosixNet.connectLoopback(port: port)
+        defer { AlPosixNet.closeFD(clientFD) }
+        #expect(try AlPosixNet.waitReadable(fd: listenerFD, timeoutMs: 1000))
+        let serverFD = try AlPosixNet.acceptConnection(listenerFD: listenerFD)
+        defer { AlPosixNet.closeFD(serverFD) }
+
+        let msg = Array("ping-over-posix-kqueue".utf8)
+        try AlPosixNet.sendAll(fd: clientFD, bytes: msg)
+        #expect(try AlPosixNet.waitReadable(fd: serverFD, timeoutMs: 1000))
+        let received = try AlPosixNet.recvBytes(fd: serverFD, maxBytes: 64)
+        #expect(received == msg)
+    }
+
+    #if os(macOS)
+        @Test("Apple Silicon Metal GPU Unified Memory executes vec_add_u32 over 1,048,576 elements")
+        func appleSiliconMetalUnifiedMemoryCompute() throws {
+            let count = 1_048_576
+            let (stats, first, last) = try AlMetalGPU.runVecAddU32(count: count, threadsPerGroup: 256, iterations: 16)
+            #expect(stats.alignedBytes == count * 4)
+            #expect(stats.threadgroups == 4096)
+            #expect(first == 1)  // 0 + (0*2 + 1)
+            let expectedLast = UInt32(count - 1) &+ UInt32((count - 1) * 2 + 1)
+            #expect(last == expectedLast)
+            #expect(stats.bandwidthGBs > 1.0)
+        }
+    #endif
+}

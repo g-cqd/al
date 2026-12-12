@@ -45,7 +45,7 @@ public enum Checker {
         }
 
         for decl in module.declarations {
-            guard case .function(let fn) = decl else { continue }
+            guard case .function(let fn) = decl, !fn.isExtern else { continue }
             var ctx = makeContext(fn: fn, module: module, linearTypes: linearTypes, fnSigs: fnSigs)
             checkFunctionHeader(fn, module: module, ctx: &ctx)
             _ = checkBlock(fn.body, ctx: &ctx)

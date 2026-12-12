@@ -41,7 +41,80 @@ struct AlCLI {
             printUsage()
             exit(1)
         }
+        if cmd == "test" || cmd == "lint", isDirectory(args[1]) {
+            runDirectoryCommand(cmd: cmd, dirPath: args[1])
+            return
+        }
         runSingleFile(cmd: cmd, filePath: args[1], args: args)
+    }
+
+    private static func isDirectory(_ path: String) -> Bool {
+        var isDir: ObjCBool = false
+        return FileManager.default.fileExists(atPath: path, isDirectory: &isDir) && isDir.boolValue
+    }
+
+    private static func runDirectoryCommand(cmd: String, dirPath: String) {
+        let files = collectAlFiles(in: dirPath)
+        var totalTests = 0
+        var totalPassed = 0
+        var totalObligations = 0
+        var anyFailure = false
+
+        for file in files {
+            guard let source = try? String(contentsOfFile: file, encoding: .utf8) else { continue }
+            do {
+                let mod = try Parser.parse(source)
+                if cmd == "lint" {
+                    let violations = AlLinter.lint(source: source, module: mod)
+                    if violations.isEmpty {
+                        print("[LINT OK] \(file)")
+                    } else {
+                        anyFailure = true
+                        for v in violations { fputs("lint [\(v.rule)] \(file): \(v.message)\n", stderr) }
+                    }
+                    continue
+                }
+                let checked = Checker.check(mod)
+                guard checked.isValid else {
+                    anyFailure = true
+                    fputs("check failed: \(file)\n", stderr)
+                    continue
+                }
+                let report = Verifier.verify(checked)
+                totalObligations += report.receipts.reduce(0) { $0 + $1.obligationsChecked }
+                guard report.allProven else {
+                    anyFailure = true
+                    fputs("verify failed: \(file)\n", stderr)
+                    continue
+                }
+                let outcomes = try AlTestRunner.runTests(checked)
+                for item in outcomes {
+                    totalTests += 1
+                    if item.passed { totalPassed += 1 } else { anyFailure = true }
+                    print("[\(item.passed ? "PASS" : "FAIL")] \(file) :: \(item.name) (\(item.durationMicros) us)")
+                }
+            } catch {
+                anyFailure = true
+                fputs("al error (\(file)): \(error)\n", stderr)
+            }
+        }
+        if cmd == "test" {
+            print(
+                "summary: \(totalPassed)/\(totalTests) tests passed, \(totalObligations) FormalSAT obligations proven across \(files.count) files"
+            )
+        }
+        if anyFailure { exit(1) }
+    }
+
+    private static func collectAlFiles(in dirPath: String) -> [String] {
+        guard let enumerator = FileManager.default.enumerator(atPath: dirPath) else { return [] }
+        var out: [String] = []
+        while let rel = enumerator.nextObject() as? String {
+            if rel.hasSuffix(".al") {
+                out.append((dirPath as NSString).appendingPathComponent(rel))
+            }
+        }
+        return out.sorted()
     }
 
     private static func runSingleFile(cmd: String, filePath: String, args: [String]) {
@@ -147,7 +220,7 @@ struct AlCLI {
         let outcomes = try AlTestRunner.runTests(checked)
         var failed = 0
         for item in outcomes {
-            print("[\(item.passed ? "PASS" : "FAIL")] \(item.name)")
+            print("[\(item.passed ? "PASS" : "FAIL")] \(item.name) (\(item.durationMicros) us)")
             if !item.passed { failed += 1 }
         }
         print("\(outcomes.count - failed)/\(outcomes.count) tests passed")

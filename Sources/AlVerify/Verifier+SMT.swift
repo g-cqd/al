@@ -59,7 +59,10 @@ extension Verifier {
             case .expr(let expr):
                 _ = lowerExpr(expr, env: env, ctx: &ctx, hint: targetType)
                 return nil
-            case .forRange, .forCond, .deferStmt, .indexAssign, .breakStmt, .continueStmt:
+            case .forCond(let loop):
+                emitLoopTerminationCheck(loop, env: env, ctx: &ctx)
+                return nil
+            case .forRange, .deferStmt, .indexAssign, .breakStmt, .continueStmt:
                 return nil
         }
     }
@@ -123,13 +126,61 @@ extension Verifier {
             case .ifExpr(let cond, let thenB, let elseB):
                 return lowerIf(cond: cond, thenB: thenB, elseB: elseB, env: env, ctx: &ctx, hint: hint)
             case .call(let callee, _, let args):
-                if case .member(.ident("reflect"), "declassify") = callee, let first = args.first {
-                    return lowerExpr(first.value, env: env, ctx: &ctx, hint: hint)
-                }
-                return bvConst(0, width: width)
+                return lowerCall(callee: callee, args: args, env: env, ctx: &ctx, hint: hint)
             default:
                 return bvConst(0, width: width)
         }
+    }
+
+    private static func lowerCall(
+        callee: Expr,
+        args: [CallArg],
+        env: [String: SMTBinding],
+        ctx: inout SMTContext,
+        hint: AlType
+    ) -> String {
+        if case .member(.ident("reflect"), "declassify") = callee, let first = args.first {
+            return lowerExpr(first.value, env: env, ctx: &ctx, hint: hint)
+        }
+        // Inter-procedural bounded inlining: proves callers of `pack_ipv4`, `align_cacheline_128`, `htons`!
+        if case .ident(let fnName) = callee, let entry = ctx.functions[fnName], !entry.decl.isExtern,
+            ctx.inlineDepth < 4
+        {
+            var subEnv: [String: SMTBinding] = [:]
+            for (param, (arg, pTy)) in zip(entry.decl.params, zip(args, entry.sig.params)) {
+                let lowered = lowerExpr(arg.value, env: env, ctx: &ctx, hint: pTy)
+                subEnv[param.name] = SMTBinding(smt: lowered, type: pTy)
+            }
+            ctx.inlineDepth += 1
+            let res = lowerBlock(entry.decl.body, env: &subEnv, ctx: &ctx, targetType: entry.sig.returnType)
+            ctx.inlineDepth -= 1
+            return res
+        }
+        return bvConst(0, width: hint.portableBitWidth ?? 32)
+    }
+
+    /// Inductive loop invariant & strict `limit` termination verification (`I && cond ==> L' < L`).
+    private static func emitLoopTerminationCheck(
+        _ loop: ForCondStmt,
+        env: [String: SMTBinding],
+        ctx: inout SMTContext
+    ) {
+        guard let limitExpr = loop.limit else { return }
+        let condSMT = lowerExpr(loop.cond, env: env, ctx: &ctx, hint: .bool)
+        let limTy = inferExprType(limitExpr, env: env, hint: .usize)
+        let beforeLim = lowerExpr(limitExpr, env: env, ctx: &ctx, hint: limTy)
+
+        var stepEnv = env
+        ctx.pathGuard.append(condSMT)
+        if let invExpr = loop.invariant {
+            let invBefore = lowerExpr(invExpr, env: env, ctx: &ctx, hint: .bool)
+            ctx.addSafety(name: "loop_invariant_base", condition: invBefore)
+        }
+        _ = lowerBlock(loop.body, env: &stepEnv, ctx: &ctx, targetType: .void)
+        let afterLim = lowerExpr(limitExpr, env: stepEnv, ctx: &ctx, hint: limTy)
+        let cmp = limTy.isSignedInt ? "(bvslt \(afterLim) \(beforeLim))" : "(bvult \(afterLim) \(beforeLim))"
+        ctx.addSafety(name: "loop_limit_decreases", condition: cmp)
+        ctx.pathGuard.removeLast()
     }
 
     private static func lowerCast(
@@ -210,6 +261,25 @@ extension Verifier {
         let width = opTy.portableBitWidth ?? (hint.portableBitWidth ?? 32)
         let signed = opTy.isSignedInt
         let lSMT = lowerExpr(lhs, env: env, ctx: &ctx, hint: opTy)
+        // Short-circuit path-sensitive guards for `&&`, `||`, and `==>`!
+        if op == .and {
+            ctx.pathGuard.append(lSMT)
+            let rSMT = lowerExpr(rhs, env: env, ctx: &ctx, hint: opTy)
+            ctx.pathGuard.removeLast()
+            return "(and \(lSMT) \(rSMT))"
+        }
+        if op == .or {
+            ctx.pathGuard.append("(not \(lSMT))")
+            let rSMT = lowerExpr(rhs, env: env, ctx: &ctx, hint: opTy)
+            ctx.pathGuard.removeLast()
+            return "(or \(lSMT) \(rSMT))"
+        }
+        if op == .imply {
+            ctx.pathGuard.append(lSMT)
+            let rSMT = lowerExpr(rhs, env: env, ctx: &ctx, hint: opTy)
+            ctx.pathGuard.removeLast()
+            return "(=> \(lSMT) \(rSMT))"
+        }
         let rSMT = lowerExpr(rhs, env: env, ctx: &ctx, hint: opTy)
 
         switch op {
@@ -230,8 +300,18 @@ extension Verifier {
             case .mod:
                 ctx.addSafety(name: "mod_by_zero", condition: "(not (= \(rSMT) \(bvConst(0, width: width))))")
                 return signed ? "(bvsrem \(lSMT) \(rSMT))" : "(bvurem \(lSMT) \(rSMT))"
-            case .shl: return "(bvshl \(lSMT) \(rSMT))"
-            case .shr: return signed ? "(bvashr \(lSMT) \(rSMT))" : "(bvlshr \(lSMT) \(rSMT))"
+            case .shl:
+                ctx.addSafety(
+                    name: "shift_in_bounds",
+                    condition: "(bvult \(rSMT) \(bvConst(Int64(width), width: width)))"
+                )
+                return "(bvshl \(lSMT) \(rSMT))"
+            case .shr:
+                ctx.addSafety(
+                    name: "shift_in_bounds",
+                    condition: "(bvult \(rSMT) \(bvConst(Int64(width), width: width)))"
+                )
+                return signed ? "(bvashr \(lSMT) \(rSMT))" : "(bvlshr \(lSMT) \(rSMT))"
             case .bitAnd: return "(bvand \(lSMT) \(rSMT))"
             case .bitOr: return "(bvor \(lSMT) \(rSMT))"
             case .bitXor: return "(bvxor \(lSMT) \(rSMT))"

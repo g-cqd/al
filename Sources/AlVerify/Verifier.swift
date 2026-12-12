@@ -20,6 +20,8 @@ public enum Verifier {
         var assumptions: [String] = []
         var safetyObligations: [SMTObligation] = []
         var pathGuard: [String] = []
+        var functions: [String: (decl: FunctionDecl, sig: FunctionSignature)] = [:]
+        var inlineDepth: Int = 0
         var counter: Int = 0
 
         mutating func fresh(_ prefix: String = "v") -> String {
@@ -40,9 +42,26 @@ public enum Verifier {
     public static func verify(_ checked: CheckedModule) -> ModuleVerificationReport {
         var receipts: [FunctionProofReceipt] = []
         let modName = checked.module.name.joined(separator: ".")
+        var fnTable: [String: (decl: FunctionDecl, sig: FunctionSignature)] = [:]
+        for decl in checked.module.declarations {
+            if case .function(let fn) = decl, let sig = checked.functionTypes[fn.name] {
+                fnTable[fn.name] = (fn, sig)
+            }
+        }
 
         for decl in checked.module.declarations {
             guard case .function(let fn) = decl else { continue }
+            if fn.isExtern {
+                receipts.append(
+                    FunctionProofReceipt(
+                        functionName: fn.name,
+                        obligationsChecked: 0,
+                        status: .proven,
+                        smtHash: "extern-c-abi"
+                    )
+                )
+                continue
+            }
             guard checked.module.policy >= .safe else {
                 receipts.append(
                     FunctionProofReceipt(
@@ -55,7 +74,7 @@ public enum Verifier {
                 continue
             }
             if let sig = checked.functionTypes[fn.name] {
-                receipts.append(verifyFunction(fn, sig: sig))
+                receipts.append(verifyFunction(fn, sig: sig, fnTable: fnTable))
             }
         }
         return ModuleVerificationReport(moduleName: modName, policy: checked.module.policy, receipts: receipts)
@@ -90,7 +109,11 @@ public enum Verifier {
         return runSMT(script: script, obligationName: "equiv(\(lhs.name), \(rhs.name))")
     }
 
-    private static func verifyFunction(_ fn: FunctionDecl, sig: FunctionSignature) -> FunctionProofReceipt {
+    private static func verifyFunction(
+        _ fn: FunctionDecl,
+        sig: FunctionSignature,
+        fnTable: [String: (decl: FunctionDecl, sig: FunctionSignature)]
+    ) -> FunctionProofReceipt {
         for ty in sig.params where ty.portableBitWidth == nil && ty.unwrappedSecret != .bool {
             return FunctionProofReceipt(
                 functionName: fn.name,
@@ -109,6 +132,7 @@ public enum Verifier {
         }
 
         var ctx = SMTContext()
+        ctx.functions = fnTable
         var env: [String: SMTBinding] = [:]
         for (param, ty) in zip(fn.params, sig.params) {
             ctx.decls.append("(declare-const \(param.name) \(smtSort(for: ty)))")

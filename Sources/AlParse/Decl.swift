@@ -56,6 +56,7 @@ public struct ParamDecl: Sendable, Equatable {
 
 public struct FunctionDecl: Sendable, Equatable {
     public let isPublic: Bool
+    public let isExtern: Bool
     public let target: TargetArch?
     public let name: String
     public let genericParams: [GenericParam]
@@ -66,6 +67,7 @@ public struct FunctionDecl: Sendable, Equatable {
 
     public init(
         isPublic: Bool,
+        isExtern: Bool = false,
         target: TargetArch?,
         name: String,
         genericParams: [GenericParam],
@@ -75,6 +77,7 @@ public struct FunctionDecl: Sendable, Equatable {
         body: BlockExpr
     ) {
         self.isPublic = isPublic
+        self.isExtern = isExtern
         self.target = target
         self.name = name
         self.genericParams = genericParams
