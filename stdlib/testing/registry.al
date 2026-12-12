@@ -61,7 +61,9 @@ suite "ContinuationRegistry" {
     }
 
     test "compaction waits for floor=32 and stale > live" {
-        !ContinuationRegistry<u64, u32>.should_compact(20, live_total: 2)
+        ContinuationRegistry<u64, u32>.compaction_floor() == 32
+            && ContinuationRegistry<u64, u32>.next_waiter_id(41) == 42
+            && !ContinuationRegistry<u64, u32>.should_compact(20, live_total: 2)
             && !ContinuationRegistry<u64, u32>.should_compact(32, live_total: 16)
             && ContinuationRegistry<u64, u32>.should_compact(33, live_total: 16)
             && ContinuationRegistry<u64, u32>.stale_slots(40, live_total: 12) == 28

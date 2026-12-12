@@ -55,10 +55,12 @@ pub linear struct TcpStream {
     let peer_port: u16
 
     /// Returns the underlying open POSIX socket file descriptor.
-    pub fun raw_fd(self) -> i32 { self.fd }
+    pub fun raw_fd(self) -> i32
+    spec { ensures result == self.fd } { self.fd }
 
     /// Returns the remote peer TCP port number in host byte order.
-    pub fun port(self) -> u16   { self.peer_port }
+    pub fun port(self) -> u16
+    spec { ensures result == self.peer_port } { self.peer_port }
 
     /// Connects a new linear [[TcpStream]] to `127.0.0.1:port`.
     ///
@@ -119,10 +121,12 @@ pub linear struct TcpListener {
     let local_port: u16
 
     /// Returns the underlying open POSIX listening socket file descriptor.
-    pub fun raw_fd(self) -> i32 { self.fd }
+    pub fun raw_fd(self) -> i32
+    spec { ensures result == self.fd } { self.fd }
 
     /// Returns the bound local TCP port number in host byte order.
-    pub fun port(self) -> u16   { self.local_port }
+    pub fun port(self) -> u16
+    spec { ensures result == self.local_port } { self.local_port }
 
     /// Binds and listens on `127.0.0.1:port` (`port == 0` assigns an ephemeral OS port).
     ///
@@ -179,23 +183,23 @@ pub linear struct TcpListener {
 /// Live POSIX BSD TCP & Darwin `kqueue(2)` transport constants and helpers in pure `al`.
 pub struct Tcp: SocketTransport {
     /// Returns `false` because [[Tcp]] uses live host OS sockets.
-    pub fun is_fake() -> bool     { false }
+    pub fun is_fake() -> bool spec { ensures result == false } { false }
     /// IPv4 address family constant (`AF_INET = 2`).
-    pub fun af_inet() -> i32      { 2 }
+    pub fun af_inet() -> i32 spec { ensures result == 2 } { 2 }
     /// IPv6 address family constant (`AF_INET6 = 30` on Darwin).
-    pub fun af_inet6() -> i32     { 30 }
+    pub fun af_inet6() -> i32 spec { ensures result == 30 } { 30 }
     /// Reliable stream socket type (`SOCK_STREAM = 1`).
-    pub fun sock_stream() -> i32  { 1 }
+    pub fun sock_stream() -> i32 spec { ensures result == 1 } { 1 }
     /// Datagram socket type (`SOCK_DGRAM = 2`).
-    pub fun sock_dgram() -> i32   { 2 }
+    pub fun sock_dgram() -> i32 spec { ensures result == 2 } { 2 }
     /// Socket-level option namespace (`SOL_SOCKET = 0xFFFF` on Darwin).
-    pub fun sol_socket() -> i32   { 0xFFFF }
+    pub fun sol_socket() -> i32 spec { ensures result == 0xFFFF } { 0xFFFF }
     /// Local address reuse option (`SO_REUSEADDR = 0x0004`).
-    pub fun so_reuseaddr() -> i32 { 0x0004 }
+    pub fun so_reuseaddr() -> i32 spec { ensures result == 0x0004 } { 0x0004 }
     /// TCP protocol number (`IPPROTO_TCP = 6`).
-    pub fun ipproto_tcp() -> i32  { 6 }
+    pub fun ipproto_tcp() -> i32 spec { ensures result == 6 } { 6 }
     /// Disable Nagle's algorithm (`TCP_NODELAY = 0x01`).
-    pub fun tcp_nodelay() -> i32  { 0x01 }
+    pub fun tcp_nodelay() -> i32 spec { ensures result == 0x01 } { 0x01 }
 
     /// Encodes a 16-byte Darwin `struct sockaddr_in` for `127.0.0.1:port` (big-endian port).
     package fun encode_loopback_sockaddr(mut buf: Span<u8>, port: u16) {
@@ -251,7 +255,8 @@ pub struct FakeTransport: SocketTransport {
     var fail_next_send: bool
 
     /// Returns `true` because [[FakeTransport]] operates purely in memory without opening sockets.
-    pub fun is_fake() -> bool { true }
+    pub fun is_fake() -> bool
+    spec { ensures result == true } { true }
 
     /// Clamps listen backlog to `[1, 4096]` satisfying the [[SocketTransport]] law.
     pub fun clamp_backlog(_ requested: i32) -> i32
@@ -262,12 +267,22 @@ pub struct FakeTransport: SocketTransport {
     }
 
     /// Creates a clean zero-counter [[FakeTransport]] double.
-    pub fun create() -> FakeTransport {
+    pub fun create() -> FakeTransport
+    spec {
+        ensures result.connects == 0
+        ensures result.bytes_sent == 0
+        ensures result.fail_next_send == false
+    } {
         FakeTransport(connects: 0, bytes_sent: 0, fail_next_send: false)
     }
 
     /// Increments and returns the recorded connection count.
-    pub fun record_connect(mut self) -> u32 {
+    pub fun record_connect(mut self) -> u32
+    spec {
+        requires self.connects < 0xFFFFFFFF
+        ensures  result == self.connects
+        ensures  result >= 1
+    } {
         self.connects += 1
         self.connects
     }
@@ -306,7 +321,9 @@ suite "SocketTransport Protocol (Linear TcpListener/TcpStream + throws(NetError)
             }
         }
         try tr.record_send(64)
-        FakeTransport.is_fake() && !Tcp.is_fake() && c1 == 1 && caught_send_err && tr.bytes_sent == 192
+        FakeTransport.is_fake() && !Tcp.is_fake()
+            && Tcp.af_inet6() == 30 && Tcp.sock_dgram() == 2 && Tcp.tcp_nodelay() == 1
+            && c1 == 1 && caught_send_err && tr.bytes_sent == 192
     }
 
     serialized throws test "Linear TcpListener & TcpStream run full loopback kqueue/accept/send/recv via throws(NetError)" {
@@ -325,7 +342,7 @@ suite "SocketTransport Protocol (Linear TcpListener/TcpStream + throws(NetError)
         var rx: Span<u8> = StackBuf.alloc(32)
         let nread: i64 = try server.recv_into(mut rx, len: 10)
 
-        pid > 0 && listener.port() > 0 && sent == 10 && ready && nread == 10
+        pid > 0 && listener.raw_fd() >= 0 && client.raw_fd() >= 0 && listener.port() > 0 && sent == 10 && ready && nread == 10
             && rx[0] == 97 && rx[1] == 108 && rx[9] == 33
     }
 }

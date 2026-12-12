@@ -25,16 +25,20 @@ pub linear struct UnifiedBuffer {
 /// Apple Silicon Metal GPU geometry, 16 KiB Unified Memory alignment & typed-throwing kernel dispatch (`Metal: ComputeDevice`).
 pub struct Metal: ComputeDevice {
     /// Returns `true` because [[Metal]] dispatches compute kernels onto the Apple Silicon GPU.
-    pub fun is_gpu() -> bool { true }
+    pub fun is_gpu() -> bool
+    spec { ensures result == true } { true }
 
     /// Apple Silicon hardware virtual memory page size is 16 KiB (`16_384` bytes).
-    pub fun page_size() -> usize { 16384 }
+    pub fun page_size() -> usize
+    spec { ensures result == 16384 } { 16384 }
 
     /// Apple Silicon GPU SIMD-group (warp/wavefront) width is 32 threads.
-    pub fun simd_width() -> u32 { 32 }
+    pub fun simd_width() -> u32
+    spec { ensures result == 32 } { 32 }
 
     /// Maximum threads per threadgroup on Apple M1–M4 GPUs.
-    pub fun max_threads_per_group() -> u32 { 1024 }
+    pub fun max_threads_per_group() -> u32
+    spec { ensures result == 1024 } { 1024 }
 
     /// Rounds `bytes` up to the next 16 KiB Apple Silicon page boundary.
     pub fun align_page(_ bytes: usize) -> usize
@@ -199,10 +203,12 @@ pub struct CpuReferenceDevice: ComputeDevice {
     var dispatches: u32
 
     /// Returns `false` because [[CpuReferenceDevice]] executes deterministically on CPU without GPU hardware.
-    pub fun is_gpu() -> bool { false }
+    pub fun is_gpu() -> bool
+    spec { ensures result == false } { false }
 
     /// Returns the 128-byte Apple Silicon CPU cache-line alignment unit (`128`).
-    pub fun page_size() -> usize { 128 }
+    pub fun page_size() -> usize
+    spec { ensures result == 128 } { 128 }
 
     /// Rounds `bytes` up to a 128-byte Apple Silicon cache line.
     ///
@@ -220,14 +226,20 @@ pub struct CpuReferenceDevice: ComputeDevice {
     /// Creates a fresh [[CpuReferenceDevice]] with `0` recorded dispatches.
     ///
     /// @returns Initialized headless reference device.
-    pub fun create() -> CpuReferenceDevice {
+    pub fun create() -> CpuReferenceDevice
+    spec { ensures result.dispatches == 0 } {
         CpuReferenceDevice(dispatches: 0)
     }
 
     /// Increments and returns the recorded dispatch counter for test assertions.
     ///
     /// @returns Updated total dispatch count.
-    pub fun record_dispatch(mut self) -> u32 {
+    pub fun record_dispatch(mut self) -> u32
+    spec {
+        requires self.dispatches < 0xFFFFFFFF
+        ensures  result == self.dispatches
+        ensures  result >= 1
+    } {
         self.dispatches += 1
         self.dispatches
     }
@@ -239,6 +251,9 @@ suite "ComputeDevice Protocol (Metal & CpuReferenceDevice)" {
         let tg: u32 = Metal.optimal_threadgroup(count as u32)
         let groups: u32 = Metal.threadgroups_for(count as u32, threads_per_group: tg)
         Metal.is_gpu()
+            && Metal.page_size() == 16384
+            && Metal.simd_width() == 32
+            && Metal.max_threads_per_group() == 1024
             && aligned >= (count as usize) * 4
             && (aligned & 16383) == 0
             && (tg & 31) == 0
@@ -249,6 +264,7 @@ suite "ComputeDevice Protocol (Metal & CpuReferenceDevice)" {
         var dev: CpuReferenceDevice = CpuReferenceDevice.create()
         let d1: u32 = dev.record_dispatch()
         !CpuReferenceDevice.is_gpu()
+            && CpuReferenceDevice.page_size() == 128
             && CpuReferenceDevice.align_page(1) == 128
             && d1 == 1
             && dev.dispatches == 1

@@ -10,7 +10,7 @@ internal import AlVerify
 internal import Foundation
 internal import Testing
 
-@Suite("al Self-Hosting: 13-File Verified Bootstrap Compiler (al1 == al2 Fixed Point)")
+@Suite("al Self-Hosting: 16-File Verified Bootstrap Compiler (al1 == al2 Fixed Point)")
 struct SelfHostTests {
     private static let bootstrapFiles = [
         "bootstrap/lexer/token.al",
@@ -22,10 +22,13 @@ struct SelfHostTests {
         "bootstrap/parser/stmt.al",
         "bootstrap/parser/decl.al",
         "bootstrap/checker/check.al",
+        "bootstrap/lint/linter.al",
         "bootstrap/emit/arm64_ops.al",
         "bootstrap/emit/arm64_general.al",
         "bootstrap/emit/arm64_neon.al",
-        "bootstrap/emit/macho_obj.al"
+        "bootstrap/emit/macho_obj.al",
+        "bootstrap/emit/elf64_obj.al",
+        "bootstrap/driver/pipeline.al"
     ]
 
     @Test(
@@ -52,14 +55,14 @@ struct SelfHostTests {
         }
         // Verify real non-trivial proofs were actually discharged inside bootstrap/!
         #expect(
-            totalProvenObligations >= 14,
-            "expected >=14 proven obligations in bootstrap/, got \(totalProvenObligations)"
+            totalProvenObligations >= 30,
+            "expected >=30 proven obligations in bootstrap/, got \(totalProvenObligations)"
         )
     }
 
     #if arch(arm64) && os(macOS)
         @Test(
-            "11-file self-hosted al1 compiler builds via multi-file LLVM, self-lexes/parses/checks all 11 files, and executes live ARM64+NEON+CSDB"
+            "16-file self-hosted al1 compiler builds via multi-file LLVM, self-lexes/parses/checks/lints all 16 files in pure al, and emits Mach-O + ELF64"
         )
         func multiFileSelfHostedCompilerEndToEnd() throws {
             let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("al-sh11-\(UUID().uuidString)")
@@ -95,15 +98,30 @@ struct SelfHostTests {
             try LinkerDriver.linkExecutable(inputs: [driverPath] + llPaths, outputPath: al1Bin)
             try LinkerDriver.linkExecutable(inputs: [driverPath] + llPaths, outputPath: al2Bin)
 
-            // 1. Self-lex, self-parse, AND self-check ALL 13 bootstrap `.al` files using `al1`!
+            // 1. Self-lex, self-parse, self-check, AND self-lint ALL 16 bootstrap `.al` files using pure-al POSIX driver!
             for rel in Self.bootstrapFiles {
                 let path = TestSupport.repoRoot.appendingPathComponent(rel).path
                 let swiftTokens = Lexer.lex(try String(contentsOfFile: path, encoding: .utf8)).tokens
                 let res = try TestSupport.runProcess(al1Bin, ["check", path])
                 #expect(res.status == 0)
                 let parts = res.stdout.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: " ")
-                #expect(parts == ["CHECK", "0", "0", "\(swiftTokens.count)"], "al1 mismatch on \(rel): \(res.stdout)")
+                #expect(
+                    parts == ["CHECK", "0", "0", "0", "\(swiftTokens.count)"],
+                    "al1 pure-al check+lint mismatch on \(rel): \(res.stdout)"
+                )
             }
+
+            // 1a. Verify pure-al `SelfHostLinter` catches redundant `effects total` (bitmask bit 2)!
+            let badLintFile = tmpDir.appendingPathComponent("bad_lint.al").path
+            try """
+            proven mod selfhost.bad_lint
+            pub fun redundant(_ x: u32) -> u32 spec { effects total; ensures result == x } { x }
+            """
+            .write(toFile: badLintFile, atomically: true, encoding: .utf8)
+            let badLintRes = try TestSupport.runProcess(al1Bin, ["check", badLintFile])
+            #expect(badLintRes.status == 0)
+            let badParts = badLintRes.stdout.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: " ")
+            #expect(badParts.count == 5 && badParts[3] == "2", "expected lint_mask=2, got: \(badLintRes.stdout)")
 
             // 1b. Confirm `al1` self-parses cross-file `use` imports cleanly!
             let useFile = tmpDir.appendingPathComponent("uses_imports.al").path
@@ -116,7 +134,7 @@ struct SelfHostTests {
             .write(toFile: useFile, atomically: true, encoding: .utf8)
             let useRes = try TestSupport.runProcess(al1Bin, ["check", useFile])
             #expect(useRes.status == 0)
-            #expect(useRes.stdout.hasPrefix("CHECK 0 0 "))
+            #expect(useRes.stdout.hasPrefix("CHECK 0 0 0 "))
 
             // 2. Compile & execute ARM64 + NEON + CSDB + general Span<u64> loop + arithmetic live from `al1`!
             let kernelsPath = tmpDir.appendingPathComponent("kernels.al").path
@@ -174,6 +192,18 @@ struct SelfHostTests {
             let emitObjRes = try TestSupport.runProcess(al1Bin, ["emit-obj", kernelsPath, linkedObjPath])
             #expect(emitObjRes.status == 0)
 
+            // 4b. Emit a 64-bit ELF relocatable object (`.o`) via pure-al `SelfHostElf64` & verify al1 == al2!
+            let elf1Path = tmpDir.appendingPathComponent("al1_kernels.elf.o").path
+            let elf2Path = tmpDir.appendingPathComponent("al2_kernels.elf.o").path
+            let e1 = try TestSupport.runProcess(al1Bin, ["emit-elf", kernelsPath, elf1Path])
+            let e2 = try TestSupport.runProcess(al2Bin, ["emit-elf", kernelsPath, elf2Path])
+            #expect(e1.status == 0 && e2.status == 0)
+            let elf1 = Array(try Data(contentsOf: URL(fileURLWithPath: elf1Path)))
+            let elf2 = Array(try Data(contentsOf: URL(fileURLWithPath: elf2Path)))
+            #expect(elf1 == elf2, "al1 != al2 ELF64 fixed-point mismatch")
+            #expect(Array(elf1.prefix(6)) == [0x7F, 0x45, 0x4C, 0x46, 0x02, 0x01])
+            #expect(elf1[16] == 1 && elf1[18] == 183)  // ET_REL, EM_AARCH64
+
             // 5. Emit a SECOND Mach-O `.o` with an `ARM64_RELOC_BRANCH26` cross-object `BL _add_pair` relocation
             //    (`double(a, b) = add_pair(a, b) * 2`) and link BOTH al1-emitted `.o` files together via Apple `ld`!
             let callerAlPath = tmpDir.appendingPathComponent("cross_caller.al").path
@@ -228,13 +258,29 @@ struct SelfHostTests {
 
         extern size_t al_lex_tokenize(const uint8_t *src, size_t len, uint64_t *out, size_t cap, uint8_t *scratch, size_t slen);
         extern uint64_t al_parse_file(const uint8_t *src, size_t len, const uint64_t *toks, size_t tlen, uint64_t *nodes, size_t ncap, uint64_t *meta, size_t mlen);
-        extern uint64_t al_check_module(const uint8_t *src, size_t len, const uint64_t *toks, size_t tlen, const uint64_t *meta, size_t mlen, uint8_t *divf, size_t dlen);
         extern size_t al_emit_arm64_module(const uint8_t *src, size_t len, const uint64_t *toks, size_t tlen, const uint64_t *nodes, size_t ncap, const uint64_t *meta, size_t mlen, uint8_t *code, size_t ccap, uint64_t *dir, size_t dcap);
-        extern size_t al_emit_macho_object(const uint8_t *src, size_t slen, const uint64_t *toks, size_t tlen, const uint8_t *code, size_t cap, size_t text_len, const uint64_t *dir, size_t dlen, uint8_t *out, size_t ocap);
         extern size_t al_emit_macho_object_reloc(const uint8_t *src, size_t slen, const uint64_t *toks, size_t tlen, const uint8_t *code, size_t cap, size_t text_len, const uint64_t *dir, size_t dlen, uint32_t reloc_addr, const uint8_t *ext_sym, size_t elen, uint8_t *out, size_t ocap);
+        extern uint64_t al1_check_and_lint_file(const char *path);
+        extern int64_t al1_compile_to_object(const char *in_path, const char *out_path, uint32_t fmt);
 
         int main(int argc, char **argv) {
             if (argc < 3) return 2;
+            if (strcmp(argv[1], "check") == 0) {
+                uint64_t st = al1_check_and_lint_file(argv[2]);
+                if ((st & 0xFF) != 0) return 3;
+                printf("CHECK %llu %llu %llu %llu\\n",
+                    (unsigned long long)((st >> 8) & 0xFF),
+                    (unsigned long long)((st >> 16) & 0xFF),
+                    (unsigned long long)((st >> 24) & 0xFF),
+                    (unsigned long long)((st >> 32) & 0xFFFFFFFF));
+                return 0;
+            }
+            if ((strcmp(argv[1], "emit-obj") == 0 || strcmp(argv[1], "emit-elf") == 0) && argc >= 4) {
+                uint32_t fmt = strcmp(argv[1], "emit-elf") == 0 ? 1u : 0u;
+                int64_t wrote = al1_compile_to_object(argv[2], argv[3], fmt);
+                return wrote > 0 ? 0 : 6;
+            }
+
             FILE *f = fopen(argv[2], "rb");
             if (!f) return 3;
             fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
@@ -247,14 +293,7 @@ struct SelfHostTests {
             size_t tcnt = al_lex_tokenize(buf, (size_t)sz, toks, (size_t)sz + 16, scratch, 4);
             uint64_t *nodes = (uint64_t *)calloc(tcnt + 16, sizeof(uint64_t));
             uint64_t meta[8] = {0};
-            uint8_t divf[4] = {0};
-            uint64_t perr = al_parse_file(buf, (size_t)sz, toks, tcnt, nodes, tcnt + 16, meta, 8);
-            uint64_t cerr = perr == 0 ? al_check_module(buf, (size_t)sz, toks, tcnt, meta, 8, divf, 4) : 99;
-
-            if (strcmp(argv[1], "check") == 0) {
-                printf("CHECK %llu %llu %zu\\n", (unsigned long long)perr, (unsigned long long)cerr, tcnt);
-                free(nodes); free(toks); free(buf); return 0;
-            }
+            (void)al_parse_file(buf, (size_t)sz, toks, tcnt, nodes, tcnt + 16, meta, 8);
 
             if (strcmp(argv[1], "emit-obj-reloc") == 0 && argc >= 4) {
                 uint8_t *code = (uint8_t *)calloc(65536, 1);
@@ -263,19 +302,6 @@ struct SelfHostTests {
                 uint8_t *obj = (uint8_t *)calloc(65536 + 16384, 1);
                 const uint8_t ext[] = "_add_pair";
                 size_t olen = al_emit_macho_object_reloc(buf, (size_t)sz, toks, tcnt, code, 65536, clen, dir, 256, 8, ext, 9, obj, 65536 + 16384);
-                FILE *out = fopen(argv[3], "wb");
-                if (!out) return 6;
-                fwrite(obj, 1, olen, out);
-                fclose(out);
-                free(obj); free(code); free(nodes); free(toks); free(buf); return 0;
-            }
-
-            if (strcmp(argv[1], "emit-obj") == 0 && argc >= 4) {
-                uint8_t *code = (uint8_t *)calloc(65536, 1);
-                uint64_t dir[256] = {0};
-                size_t clen = al_emit_arm64_module(buf, (size_t)sz, toks, tcnt, nodes, tcnt + 16, meta, 8, code, 65536, dir, 256);
-                uint8_t *obj = (uint8_t *)calloc(65536 + 16384, 1);
-                size_t olen = al_emit_macho_object(buf, (size_t)sz, toks, tcnt, code, 65536, clen, dir, 256, obj, 65536 + 16384);
                 FILE *out = fopen(argv[3], "wb");
                 if (!out) return 6;
                 fwrite(obj, 1, olen, out);

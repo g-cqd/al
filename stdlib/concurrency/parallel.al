@@ -5,7 +5,8 @@ mod al.std.concurrency.parallel
 /// and bounded lock-free ring math (`RingBuffer`).
 pub struct Parallel {
     /// Apple Silicon (M1–M4) L1/L2 cache-line size is 128 bytes.
-    pub fun cacheline_bytes() -> usize { 128 }
+    pub fun cacheline_bytes() -> usize
+    spec { ensures result == 128 } { 128 }
 
     /// Rounds `size` up to the next 128-byte Apple Silicon cache-line boundary.
     pub fun align_cacheline(_ size: usize) -> usize
@@ -90,7 +91,11 @@ suite "Parallel & RingBuffer" {
         let stride: usize = Parallel.chunk_stride(4096, workers: w as usize)
         let s: usize = Parallel.chunk_start(0, stride: stride, total_len: 4096)
         let e: usize = Parallel.chunk_end(s, stride: stride, total_len: 4096)
-        (stride & 127) == 0 && s <= e && e <= 4096
+        Parallel.cacheline_bytes() == 128
+            && Parallel.clamp_workers(w as usize, max_workers: 4) <= 4
+            && (stride & 127) == 0
+            && s <= e
+            && e <= 4096
     }
 
     test "RingBuffer power-of-two slot wraps inside capacity" {

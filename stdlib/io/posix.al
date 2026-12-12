@@ -15,7 +15,10 @@ pub enum IoErr: i32 {
     case unknown        = 255
 
     /// Maps a raw Darwin `errno` integer to a typed `IoErr` tag.
-    pub fun from_errno(_ code: i32) -> i32 {
+    pub fun from_errno(_ code: i32) -> i32
+    spec {
+        ensures result >= 2 && result <= 255
+    } {
         switch code {
             case 2, 4, 5, 9, 13, 17, 22, 32, 35 { code }
             default { 255 }
@@ -26,24 +29,33 @@ pub enum IoErr: i32 {
 /// POSIX / Darwin file descriptor constants & verified slice/chunk bounds.
 pub struct Posix {
     /// Darwin `open(2)` flag `O_RDONLY` (`0x0000`) — open for reading only.
-    pub fun o_rdonly() -> i32  { 0x0000 }
+    pub fun o_rdonly() -> i32
+    spec { ensures result == 0x0000 } { 0x0000 }
     /// Darwin `open(2)` flag `O_WRONLY` (`0x0001`) — open for writing only.
-    pub fun o_wronly() -> i32  { 0x0001 }
+    pub fun o_wronly() -> i32
+    spec { ensures result == 0x0001 } { 0x0001 }
     /// Darwin `open(2)` flag `O_RDWR` (`0x0002`) — open for reading and writing.
-    pub fun o_rdwr() -> i32    { 0x0002 }
+    pub fun o_rdwr() -> i32
+    spec { ensures result == 0x0002 } { 0x0002 }
     /// Darwin `open(2)` flag `O_CREAT` (`0x0200`) — create file if it does not exist.
-    pub fun o_creat() -> i32   { 0x0200 }
+    pub fun o_creat() -> i32
+    spec { ensures result == 0x0200 } { 0x0200 }
     /// Darwin `open(2)` flag `O_TRUNC` (`0x0400`) — truncate file length to `0`.
-    pub fun o_trunc() -> i32   { 0x0400 }
+    pub fun o_trunc() -> i32
+    spec { ensures result == 0x0400 } { 0x0400 }
     /// Darwin `open(2)` flag `O_CLOEXEC` (`0x01000000`) — atomically close descriptor across `exec`.
-    pub fun o_cloexec() -> i32 { 0x01000000 }
+    pub fun o_cloexec() -> i32
+    spec { ensures result == 0x01000000 } { 0x01000000 }
 
     /// Standard input file descriptor (`STDIN_FILENO = 0`).
-    pub fun fd_stdin() -> i32  { 0 }
+    pub fun fd_stdin() -> i32
+    spec { ensures result == 0 } { 0 }
     /// Standard output file descriptor (`STDOUT_FILENO = 1`).
-    pub fun fd_stdout() -> i32 { 1 }
+    pub fun fd_stdout() -> i32
+    spec { ensures result == 1 } { 1 }
     /// Standard error file descriptor (`STDERR_FILENO = 2`).
-    pub fun fd_stderr() -> i32 { 2 }
+    pub fun fd_stderr() -> i32
+    spec { ensures result == 2 } { 2 }
 
     /// Computes a bounded POSIX read chunk size guaranteed `<= remaining` and `<= max_chunk`.
     pub fun bounded_chunk(_ remaining: usize, max_chunk: usize) -> usize
@@ -74,5 +86,19 @@ suite "Posix I/O Bounds" {
         Posix.slice_fits(1024, offset: 512, count: 512)
             && !Posix.slice_fits(1024, offset: 512, count: 513)
             && !Posix.slice_fits(1024, offset: 2048, count: 0)
+    }
+
+    test "IoErr.from_errno and POSIX open/stdio constants match Darwin ABI" {
+        IoErr.from_errno(2) == 2
+            && IoErr.from_errno(999) == 255
+            && Posix.o_rdonly() == 0
+            && Posix.o_wronly() == 1
+            && Posix.o_rdwr() == 2
+            && Posix.o_creat() == 0x0200
+            && Posix.o_trunc() == 0x0400
+            && Posix.o_cloexec() == 0x01000000
+            && Posix.fd_stdin() == 0
+            && Posix.fd_stdout() == 1
+            && Posix.fd_stderr() == 2
     }
 }

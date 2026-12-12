@@ -94,7 +94,8 @@ pub struct LockSpy: Lockable {
     /// Returns `true` when every recorded `lock()` has been matched by an `unlock()`.
     ///
     /// @returns `true` iff `acquisitions == releases`.
-    pub fun is_balanced(self) -> bool { self.acquisitions == self.releases }
+    pub fun is_balanced(self) -> bool
+    spec { ensures result == (self.acquisitions == self.releases) } { self.acquisitions == self.releases }
 }
 
 /// Bounded counting semaphore (`Semaphore`) backed directly by Darwin `dispatch_semaphore`

@@ -14,7 +14,8 @@ pub struct EventProbe<Event> {
     var waiters: usize
 
     /// Maximum number of recent recorded events included in a timeout diagnostic message.
-    pub fun max_listed_events() -> usize { 10 }
+    pub fun max_listed_events() -> usize
+    spec { ensures result == 10 } { 10 }
 
     /// Fast-path boundary check: `true` when `recorded >= requested` (skip TaskGroup & timer!).
     pub fun threshold_met(_ recorded: usize, at_least requested: usize) -> bool
@@ -119,11 +120,15 @@ pub struct AsyncLatch {
 
 suite "EventProbe<Event>, AsyncGate & AsyncLatch" {
     test "EventProbe threshold fast-path and exact prefix snapshot bounds" for n in [0, 3, 10, 25] {
-        let start: usize = EventProbe<u32>.recent_window_start(n as usize, max_listed: 10)
+        let max_l: usize = EventProbe<u32>.max_listed_events()
+        let start: usize = EventProbe<u32>.recent_window_start(n as usize, max_listed: max_l)
         let listed: usize = (n as usize) - start
         listed <= 10
+            && EventProbe<u32>.threshold_met(n as usize, at_least: 0)
             && EventProbe<u32>.omitted_events(n as usize, listed: listed) == start
             && EventProbe<u32>.prefix_len(n as usize, requested: 3, exact_prefix: true) <= (n as usize)
+            && AsyncLatch.count_down(1) == 0
+            && AsyncLatch.is_released(0)
     }
 
     test "Stateful AsyncLatch counts down via mut self and AsyncGate opens monotonically" {

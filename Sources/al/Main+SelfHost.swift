@@ -1,0 +1,167 @@
+internal import AlCheck
+internal import AlEmitLLVM
+internal import AlLink
+internal import AlParse
+internal import Foundation
+
+extension AlCLI {
+    static let selfHostBootstrapFiles = [
+        "bootstrap/lexer/token.al",
+        "bootstrap/lexer/scanners.al",
+        "bootstrap/lexer/lexer.al",
+        "bootstrap/parser/cursor.al",
+        "bootstrap/parser/types.al",
+        "bootstrap/parser/expr.al",
+        "bootstrap/parser/stmt.al",
+        "bootstrap/parser/decl.al",
+        "bootstrap/checker/check.al",
+        "bootstrap/lint/linter.al",
+        "bootstrap/emit/arm64_ops.al",
+        "bootstrap/emit/arm64_general.al",
+        "bootstrap/emit/arm64_neon.al",
+        "bootstrap/emit/macho_obj.al",
+        "bootstrap/emit/elf64_obj.al",
+        "bootstrap/driver/pipeline.al"
+    ]
+
+    static func runSelfHostCommand(_ args: [String]) {
+        guard let sub = args.first else {
+            fputs("usage: al selfhost <build|check|lint|emit-obj> [file.al] [-o out.o] [--elf64]\n", stderr)
+            exit(1)
+        }
+        let rest = Array(args.dropFirst())
+        switch sub {
+            case "build":
+                let binPath = ensureSelfHostedBinary(forceRebuild: true)
+                print("ok: built 16-file pure-al self-hosted compiler at \(binPath)")
+            case "check", "lint":
+                guard let file = rest.first else {
+                    fputs("usage: al selfhost \(sub) <file.al>\n", stderr)
+                    exit(1)
+                }
+                let binPath = ensureSelfHostedBinary(forceRebuild: false)
+                let code = runSelfHostProcess(binPath, args: [sub, file])
+                exit(code)
+            case "emit-obj":
+                guard let file = rest.first else {
+                    fputs("usage: al selfhost emit-obj <file.al> -o <out.o> [--elf64]\n", stderr)
+                    exit(1)
+                }
+                let isElf = rest.contains("--elf64")
+                let outPath = selfHostFlagValue("-o", in: rest) ?? "\(file).o"
+                let binPath = ensureSelfHostedBinary(forceRebuild: false)
+                let code = runSelfHostProcess(binPath, args: [isElf ? "emit-elf" : "emit-obj", file, outPath])
+                exit(code)
+            default:
+                fputs("unknown selfhost subcommand '\(sub)'\n", stderr)
+                exit(1)
+        }
+    }
+
+    private static func selfHostFlagValue(_ flag: String, in args: [String]) -> String? {
+        guard let idx = args.firstIndex(of: flag), idx + 1 < args.count else { return nil }
+        return args[idx + 1]
+    }
+
+    private static func locateBootstrapRoot() -> String {
+        let cwd = FileManager.default.currentDirectoryPath
+        if FileManager.default.fileExists(atPath: "\(cwd)/bootstrap/driver/pipeline.al") {
+            return cwd
+        }
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let devRoot = "\(home)/Developer/al"
+        if FileManager.default.fileExists(atPath: "\(devRoot)/bootstrap/driver/pipeline.al") {
+            return devRoot
+        }
+        fputs("al selfhost: cannot locate bootstrap/ directory\n", stderr)
+        exit(1)
+    }
+
+    private static func ensureSelfHostedBinary(forceRebuild: Bool) -> String {
+        let cacheDir = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".cache/al/selfhost")
+        try? FileManager.default.createDirectory(at: cacheDir, withIntermediateDirectories: true)
+        let binPath = cacheDir.appendingPathComponent("al1").path
+        if !forceRebuild, FileManager.default.isExecutableFile(atPath: binPath) {
+            return binPath
+        }
+        let root = locateBootstrapRoot()
+        let tmpDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("al-selfhost-\(UUID().uuidString)")
+        do {
+            try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: tmpDir) }
+            var checkedModules: [(rel: String, checked: CheckedModule)] = []
+            var globalSigs: [String: FunctionSignature] = [:]
+            for rel in selfHostBootstrapFiles {
+                let src = try String(contentsOfFile: "\(root)/\(rel)", encoding: .utf8)
+                let checked = Checker.check(try Parser.parse(src))
+                guard checked.isValid else {
+                    fputs("al selfhost: check failed for \(rel): \(checked.diagnostics)\n", stderr)
+                    exit(1)
+                }
+                checkedModules.append((rel, checked))
+                for (name, sig) in checked.functionTypes { globalSigs[name] = sig }
+            }
+            var llPaths: [String] = []
+            for (idx, item) in checkedModules.enumerated() {
+                let llPath = tmpDir.appendingPathComponent("stage_\(idx).ll").path
+                let ir = LLVMEmitter.emit(item.checked, externalSignatures: globalSigs)
+                try ir.write(toFile: llPath, atomically: true, encoding: .utf8)
+                llPaths.append(llPath)
+            }
+            let shimPath = tmpDir.appendingPathComponent("al1_shim.c").path
+            try selfHostEntryShim.write(toFile: shimPath, atomically: true, encoding: .utf8)
+            try LinkerDriver.linkExecutable(inputs: [shimPath] + llPaths, outputPath: binPath)
+            return binPath
+        } catch {
+            fputs("al selfhost build error: \(error)\n", stderr)
+            exit(1)
+        }
+    }
+
+    private static func runSelfHostProcess(_ exe: String, args: [String]) -> Int32 {
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: exe)
+        proc.arguments = args
+        do {
+            try proc.run()
+            proc.waitUntilExit()
+            return proc.terminationStatus
+        } catch {
+            fputs("al selfhost exec error: \(error)\n", stderr)
+            return 1
+        }
+    }
+
+    /// Minimal 24-line C `main(argc, argv)` argv-forwarding shim — ALL file I/O, lexing,
+    /// parsing, checking, linting, ARM64 emission & Mach-O/ELF64 writing execute in pure `al`!
+    private static let selfHostEntryShim = """
+        #include <stdio.h>
+        #include <stdint.h>
+        #include <string.h>
+
+        extern uint64_t al1_check_and_lint_file(const char *path);
+        extern int64_t al1_compile_to_object(const char *in_path, const char *out_path, uint32_t fmt);
+
+        int main(int argc, char **argv) {
+            if (argc < 3) return 2;
+            if (strcmp(argv[1], "check") == 0 || strcmp(argv[1], "lint") == 0) {
+                uint64_t st = al1_check_and_lint_file(argv[2]);
+                uint64_t io = st & 0xFF, pe = (st >> 8) & 0xFF, ce = (st >> 16) & 0xFF, lm = (st >> 24) & 0xFF;
+                uint64_t tc = (st >> 32) & 0xFFFFFFFF;
+                if (io != 0) { fprintf(stderr, "al1: cannot read '%s' (io=%llu)\\n", argv[2], io); return 3; }
+                printf("SELFHOST %s parse=%llu check=%llu lint=%llu tokens=%llu\\n", argv[1], pe, ce, lm, tc);
+                return (strcmp(argv[1], "lint") == 0) ? (lm == 0 ? 0 : 1) : ((pe == 0 && ce == 0) ? 0 : 1);
+            }
+            if ((strcmp(argv[1], "emit-obj") == 0 || strcmp(argv[1], "emit-elf") == 0) && argc >= 4) {
+                uint32_t fmt = strcmp(argv[1], "emit-elf") == 0 ? 1u : 0u;
+                int64_t n = al1_compile_to_object(argv[2], argv[3], fmt);
+                if (n <= 0) { fprintf(stderr, "al1: emit failed (%lld)\\n", (long long)n); return 4; }
+                printf("SELFHOST %s %lld bytes -> %s\\n", argv[1], (long long)n, argv[3]);
+                return 0;
+            }
+            return 2;
+        }
+        """
+}

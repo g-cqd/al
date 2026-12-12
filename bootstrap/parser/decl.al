@@ -107,7 +107,9 @@ pub fun parse_fun_decl(_ src: Span<u8>, _ tokens: Span<u64>, mut nodes: Span<u64
     if is_word(src, cur_tok(tokens, meta), expected: 0x63657073, expected_len: 4) {
         parse_spec_block(src, tokens, mut nodes, mut meta)
     }
-    parse_block(src, tokens, mut nodes, mut meta)
+    if tok_kind(cur_tok(tokens, meta)) == 33 {
+        parse_block(src, tokens, mut nodes, mut meta)
+    }
 }
 
 /// Parses a `struct` declaration requiring explicit `let`, `var`, or `fun` on every member.
@@ -201,10 +203,11 @@ pub fun parse_enum_decl(_ src: Span<u8>, _ tokens: Span<u64>, mut nodes: Span<u6
     emit_node(mut nodes, mut meta, kind: 3, aux: is_pub, tok_idx: name_idx, payload: case_count)
 }
 
-/// Returns `true` for contextual declaration modifiers (`linear`, `packed`, `private`, `package`).
+/// Returns `true` for contextual declaration modifiers (`linear`, `packed`, `native`, `private`, `package`).
 pub fun is_decl_modifier(_ src: Span<u8>, _ t: u64) -> bool {
     is_word(src, t, expected: 0x7261656e696c, expected_len: 6)
         || is_word(src, t, expected: 0x64656b636170, expected_len: 6)
+        || is_word(src, t, expected: 0x65766974616e, expected_len: 6)
         || is_word(src, t, expected: 0x65746176697270, expected_len: 7)
         || is_word(src, t, expected: 0x6567616b636170, expected_len: 7)
 }

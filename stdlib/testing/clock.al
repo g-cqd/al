@@ -49,7 +49,8 @@ extend Nanoseconds {
 /// Live monotonic OS clock seam (`SystemClock: ClockSource`).
 pub struct SystemClock: ClockSource {
     /// Returns `false` because [[SystemClock]] tracks real monotonic OS wall time.
-    pub fun is_deterministic() -> bool { false }
+    pub fun is_deterministic() -> bool
+    spec { ensures result == false } { false }
 }
 
 /// Generic clock operations parameterized by an `Instant` unit (`Clock<Nanoseconds>`).
@@ -100,7 +101,8 @@ pub struct TestClock: ControllableClock {
     var untracked_sleepers: usize
 
     /// Always returns `true` because [[TestClock]] advances virtual time only under explicit test control.
-    pub fun is_deterministic() -> bool { true }
+    pub fun is_deterministic() -> bool
+    spec { ensures result == true } { true }
 
     /// Records a sleeper registration; untracked harness timeouts do not increment `registrations`.
     pub fun note_registration(_ registrations: u64, counted: bool) -> u64
@@ -196,7 +198,12 @@ suite "ClockSource, ControllableClock & TestClock" {
     test "Clock advances monotonically across arbitrary deltas" for delta in [0, 1, 500_000, 1_000_000] {
         let t1: u64 = Clock<Nanoseconds>.advance(1_000_000, by: delta as u64)
         let t2: u64 = Clock<Nanoseconds>.advance_to(t1, target: 1_200_000)
-        t1 >= 1_000_000 && t2 >= t1 && t2 >= 1_200_000
+        t1 >= 1_000_000
+            && t2 >= t1
+            && t2 >= 1_200_000
+            && Clock<Nanoseconds>.deadline_reached(t2, deadline: 1_200_000)
+            && TestClock.rendezvous_met(2, at_least: 1)
+            && TestClock.registrations_met(5, after: 2, count: 3)
     }
 
     test "Stateful TestClock instance advances time and tracks counted vs untracked sleepers" {

@@ -64,7 +64,15 @@ suite "Hardware 128-bit SIMD Primitives (Simd2<u64>, Simd4<u32>, Simd16<u8>)" {
         var out4: Span<u32> = StackBuf.alloc_u32(4)
         v4sum.store(mut out4, at: 0)
         let reloaded: Simd4<u32> = Simd4<u32>.load(out4, at: 0)
-        same && diff && reloaded.reduce_add() == 120 && v4a.min(v4b).lane(0) == 5 && v4a.max(v4b).lane(3) == 40
+        var u64_a: Span<u64> = StackBuf.alloc_u64(4)
+        var u64_b: Span<u64> = StackBuf.alloc_u64(4)
+        for i in 0..4 {
+            u64_a[i] = (i as u64) +% 10
+            u64_b[i] = (i as u64) +% 3
+        }
+        let xor_sum: u64 = SimdOps.xor_sum_u64(u64_a, u64_b)
+        same && diff && xor_sum == ((10 ^ 3) ^ (11 ^ 4) ^ (12 ^ 5) ^ (13 ^ 6))
+            && reloaded.reduce_add() == 120 && v4a.min(v4b).lane(0) == 5 && v4a.max(v4b).lane(3) == 40
     }
 
     test "Simd4<f32> executes hardware FMA (NEON fmla.4s), load/store & float reduce_add" {

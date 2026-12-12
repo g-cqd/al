@@ -9,7 +9,8 @@ pub struct Thread {
     /// Darwin `sysconf(3)` selector constant `_SC_NPROCESSORS_ONLN` (`58`).
     ///
     /// @returns POSIX sysconf constant for online processor count.
-    pub fun sc_nprocessors_onln() -> i32 { 58 }
+    pub fun sc_nprocessors_onln() -> i32
+    spec { ensures result == 58 } { 58 }
 
     /// Queries the live online CPU core count directly from the macOS kernel via `sysconf(3)`.
     ///

@@ -52,12 +52,14 @@ pub struct Atomic<T> {
     }
 
     /// Extracts the 16-bit slot index from a packed ABA atomic word.
-    pub fun unpack_aba_index(_ word: u32) -> u16 {
+    pub fun unpack_aba_index(_ word: u32) -> u16
+    spec { ensures result == ((word & 0xFFFF) as u16) } {
         (word & 0xFFFF) as u16
     }
 
     /// Extracts the 16-bit monotonic generation counter from a packed ABA atomic word.
-    pub fun unpack_aba_gen(_ word: u32) -> u16 {
+    pub fun unpack_aba_gen(_ word: u32) -> u16
+    spec { ensures result == (((word >> 16) & 0xFFFF) as u16) } {
         ((word >> 16) & 0xFFFF) as u16
     }
 

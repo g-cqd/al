@@ -33,7 +33,8 @@ pub linear struct File {
     /// Returns the underlying open POSIX file descriptor integer.
     ///
     /// @returns Host OS file descriptor (`>= 0`).
-    pub fun raw_fd(self) -> i32 { self.fd }
+    pub fun raw_fd(self) -> i32
+    spec { ensures result == self.fd } { self.fd }
 
     /// Default safe POSIX file creation mode (`0644` = `rw-r--r--`).
     pub fun default_mode() -> u32
@@ -44,12 +45,14 @@ pub linear struct File {
     }
 
     /// Combined Darwin `open(2)` flags for atomic overwrite (`O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC`).
-    pub fun write_create_flags() -> i32 {
+    pub fun write_create_flags() -> i32
+    spec { ensures result == (0x0001 | 0x0200 | 0x0400 | 0x01000000) } {
         0x0001 | 0x0200 | 0x0400 | 0x01000000
     }
 
     /// Combined Darwin `open(2)` flags for safe read-only (`O_RDONLY | O_CLOEXEC`).
-    pub fun read_only_flags() -> i32 {
+    pub fun read_only_flags() -> i32
+    spec { ensures result == 0x01000000 } {
         0x0000 | 0x01000000
     }
 
@@ -90,7 +93,8 @@ pub linear struct File {
 /// Live Darwin / POSIX [[FileSystem]] backed directly by `open`/`write`/`read`/`close`/`unlink`.
 pub struct PosixFileSystem: FileSystem {
     /// Returns `false` because [[PosixFileSystem]] writes directly to the host OS filesystem.
-    pub fun is_in_memory() -> bool { false }
+    pub fun is_in_memory() -> bool
+    spec { ensures result == false } { false }
 
     /// Default safe POSIX file mode (`0644` = `420`).
     pub fun default_mode() -> u32
@@ -108,7 +112,8 @@ pub struct InMemoryFileSystem: FileSystem {
     var injected_errno: i32
 
     /// Returns `true` because [[InMemoryFileSystem]] never touches host disk storage.
-    pub fun is_in_memory() -> bool { true }
+    pub fun is_in_memory() -> bool
+    spec { ensures result == true } { true }
 
     /// Default safe POSIX file mode (`0644` = `420`).
     pub fun default_mode() -> u32
@@ -121,7 +126,12 @@ pub struct InMemoryFileSystem: FileSystem {
     /// Creates a clean zero-disk [[InMemoryFileSystem]] test double.
     ///
     /// @returns Empty test double with zero writes and no injected fault.
-    pub fun create() -> InMemoryFileSystem {
+    pub fun create() -> InMemoryFileSystem
+    spec {
+        ensures result.open_count == 0
+        ensures result.bytes_written == 0
+        ensures result.injected_errno == 0
+    } {
         InMemoryFileSystem(open_count: 0, bytes_written: 0, injected_errno: 0)
     }
 
@@ -162,7 +172,8 @@ suite "FileSystem Protocol (Linear File + Typed throws(IoError) & InMemoryFileSy
             }
         }
         try fs.record_write(16)
-        fs.open_count == 2 && fs.bytes_written == 80 && caught_errno == 13
+        !PosixFileSystem.is_in_memory() && InMemoryFileSystem.is_in_memory()
+            && fs.open_count == 2 && fs.bytes_written == 80 && caught_errno == 13
     }
 
     serialized throws test "Linear File writes & reads a real file via throws(IoError) + defer { f.release() }" {
@@ -171,6 +182,7 @@ suite "FileSystem Protocol (Linear File + Typed throws(IoError) & InMemoryFileSy
 
         let wf: File = try File.create_write(path: path)
         defer { wf.release() }
+        let wf_fd: i32 = wf.raw_fd()
         let wrote: i64 = try wf.write_str("al-pure-posix", len: 13)
 
         let rf: File = try File.open_read(path: path)
@@ -189,6 +201,6 @@ suite "FileSystem Protocol (Linear File + Typed throws(IoError) & InMemoryFileSy
             }
         }
 
-        wrote == 13 && nread == 13 && buf[0] == 97 && buf[1] == 108 && buf[12] == 120 && missing_caught
+        wf_fd >= 0 && wrote == 13 && nread == 13 && buf[0] == 97 && buf[1] == 108 && buf[12] == 120 && missing_caught
     }
 }

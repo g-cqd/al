@@ -62,6 +62,6 @@ suite "Ipv4Addr" {
     test "Ipv4Addr loopback and endian conversions round-trip" {
         let lo: u32 = Ipv4Addr.loopback()
         let p: u16 = Ipv4Addr.htons(8080)
-        lo == 0x7F000001 && Ipv4Addr.htons(p) == 8080 && Ipv4Addr.htonl(Ipv4Addr.htonl(lo)) == lo
+        Ipv4Addr.any() == 0 && lo == 0x7F000001 && Ipv4Addr.htons(p) == 8080 && Ipv4Addr.htonl(Ipv4Addr.htonl(lo)) == lo
     }
 }

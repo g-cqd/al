@@ -68,23 +68,21 @@ public struct WorkspaceCoverageReport: Sendable, Equatable, Codable {
             let tPct =
                 f.totalPublicFunctions == 0
                 ? 100 : Int((Double(f.testedPublicFunctions) * 100.0 / Double(f.totalPublicFunctions)).rounded())
-            lines.append(
-                String(
-                    format:
-                        "  %-34s  proof: %2d/%-2d (%3d%%, %3d ob)  spec: %2d/%-2d  test: %2d/%-2d (%3d%%, %d tests)",
-                    (f.filePath as NSString).utf8String ?? "",
-                    f.formallyProvenFunctions,
-                    f.totalPublicFunctions,
-                    pPct,
-                    f.totalObligations,
-                    f.publicWithSpec,
-                    f.totalPublicFunctions,
-                    f.testedPublicFunctions,
-                    f.totalPublicFunctions,
-                    tPct,
-                    f.testCaseCount
-                )
+            let paddedPath = f.filePath.padding(toLength: 34, withPad: " ", startingAt: 0)
+            let stats = String(
+                format: "  proof: %2d/%-2d (%3d%%, %3d ob)  spec: %2d/%-2d  test: %2d/%-2d (%3d%%, %d tests)",
+                f.formallyProvenFunctions,
+                f.totalPublicFunctions,
+                pPct,
+                f.totalObligations,
+                f.publicWithSpec,
+                f.totalPublicFunctions,
+                f.testedPublicFunctions,
+                f.totalPublicFunctions,
+                tPct,
+                f.testCaseCount
             )
+            lines.append("  \(paddedPath)\(stats)")
         }
         lines.append(
             String(
