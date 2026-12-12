@@ -19,6 +19,7 @@ let package = Package(
         .library(name: "AlCheck", targets: ["AlCheck"]),
         .library(name: "AlVerify", targets: ["AlVerify"]),
         .library(name: "AlEmitC", targets: ["AlEmitC"]),
+        .library(name: "AlEmitArm64", targets: ["AlEmitArm64"]),
         .library(name: "AlEmitWasm", targets: ["AlEmitWasm"]),
         .executable(name: "al", targets: ["al"])
     ],
@@ -56,6 +57,11 @@ let package = Package(
             swiftSettings: strictSettings
         ),
         .target(
+            name: "AlEmitArm64",
+            dependencies: ["AlParse", "AlCheck"],
+            swiftSettings: strictSettings
+        ),
+        .target(
             name: "AlEmitWasm",
             dependencies: ["AlParse", "AlCheck"],
             swiftSettings: strictSettings
@@ -68,6 +74,7 @@ let package = Package(
                 "AlCheck",
                 "AlVerify",
                 "AlEmitC",
+                "AlEmitArm64",
                 "AlEmitWasm"
             ],
             swiftSettings: strictSettings
@@ -80,6 +87,7 @@ let package = Package(
                 "AlCheck",
                 "AlVerify",
                 "AlEmitC",
+                "AlEmitArm64",
                 "AlEmitWasm"
             ],
             swiftSettings: strictSettings

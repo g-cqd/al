@@ -1,4 +1,5 @@
 internal import AlCheck
+internal import AlEmitArm64
 internal import AlEmitC
 internal import AlEmitWasm
 internal import AlLex
@@ -320,6 +321,120 @@ struct AlCompilerTests {
         #expect(wasmRun.status == 0)
         #expect(wasmRun.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == "100 3500000000 5 1 0")
     }
+
+    #if arch(arm64) && os(macOS)
+        @Test("Direct ARM64 + NEON + CSDB machine code execution (ZERO C/clang/LLVM) & live hot-reload seam swap")
+        func directArm64NeonAndLiveHotReload() throws {
+            let program = """
+                proven mod aemi.silicon
+
+                pub fun clamp(_ value: i32, from low: i32, to high: i32) -> i32
+                spec {
+                    effects  total
+                    requires low <= high
+                    ensures  result >= low && result <= high
+                } {
+                    if value < low { low }
+                    else if value > high { high }
+                    else { value }
+                }
+
+                pub fun midpoint(_ lo: usize, _ hi: usize) -> usize
+                spec {
+                    effects  total
+                    requires lo <= hi
+                    ensures  result >= lo && result <= hi
+                } {
+                    lo + ((hi - lo) >> 1)
+                }
+
+                pub fun find_byte(_ buf: Span<u8>, target needle: u8) -> usize
+                spec { effects total } {
+                    for i in 0..buf.len {
+                        if buf[i] == needle { return i }
+                    }
+                    buf.len
+                }
+
+                pub fun ct_eq(_ a: Span<secret u8>, _ b: Span<secret u8>) -> secret bool
+                spec {
+                    effects  total, constant_time
+                    requires a.len == b.len
+                } {
+                    var diff: secret u8 = 0
+                    for i in 0..a.len {
+                        diff |= a[i] ^ b[i]
+                    }
+                    diff == 0
+                }
+                """
+
+            let checked = Checker.check(try Parser.parse(program))
+            #expect(checked.isValid)
+            #expect(Verifier.verify(checked).allProven)
+
+            // Emit raw 32-bit ARM64 + 128-bit NEON machine code directly — ZERO C / ZERO clang / ZERO LLVM!
+            let armMod = try Arm64Emitter.emit(checked)
+            let jit = Arm64JitExecutor()
+
+            let clampFn = try #require(armMod.function(named: "clamp"))
+            let midFn = try #require(armMod.function(named: "midpoint"))
+            let findFn = try #require(armMod.function(named: "find_byte"))
+            let ctFn = try #require(armMod.function(named: "ct_eq"))
+
+            // Verify NEON & Speculative Constant-Time CSDB flags!
+            #expect(findFn.usesNeon == true)
+            #expect(ctFn.usesNeon == true)
+            #expect(ctFn.usesConstantTimeBarrier == true)
+
+            let pClamp = try jit.load(clampFn)
+            let pMid = try jit.load(midFn)
+            let pFind = try jit.load(findFn)
+            let pCt = try jit.load(ctFn)
+
+            // 1. Scalar branchless CSEL clamp & overflow-free midpoint on real Apple Silicon!
+            #expect(jit.callI32x3(pClamp, -50, 0, 100) == 0)
+            #expect(jit.callI32x3(pClamp, 42, 0, 100) == 42)
+            #expect(jit.callI32x3(pClamp, 999, 0, 100) == 100)
+            #expect(jit.callUsize2(pMid, 3_000_000_000, 4_000_000_000) == 3_500_000_000)
+
+            // 2. Real 128-bit NEON `find_byte` across short (<16B), exact 16B, multi-chunk (>64B), tail & miss!
+            #expect(jit.callFindByte(pFind, bytes: Array("hello\nworld".utf8), needle: 0x0A) == 5)
+            let big = Array(repeating: UInt8(ascii: "a"), count: 73) + [UInt8(ascii: "!")] + Array("tail".utf8)
+            #expect(jit.callFindByte(pFind, bytes: big, needle: UInt8(ascii: "!")) == 73)
+            #expect(jit.callFindByte(pFind, bytes: big, needle: UInt8(ascii: "z")) == UInt(big.count))
+            // Match in overlapping 16-byte tail (last byte!)
+            let tailHit = Array(repeating: UInt8(ascii: "x"), count: 37) + [UInt8(ascii: "\n")]
+            #expect(jit.callFindByte(pFind, bytes: tailHit, needle: 0x0A) == 37)
+
+            // 3. Real 128-bit NEON + CSDB speculative constant-time `ct_eq` across 40-byte secrets!
+            let secretA = Array("0123456789abcdef0123456789abcdef_secret!".utf8)
+            let secretB = secretA
+            var secretDiffLast = secretA
+            secretDiffLast[secretDiffLast.count - 1] ^= 1
+            var secretDiffFirst = secretA
+            secretDiffFirst[0] ^= 1
+            #expect(jit.callCtEq(pCt, lhs: secretA, rhs: secretB) == true)
+            #expect(jit.callCtEq(pCt, lhs: secretA, rhs: secretDiffLast) == false)
+            #expect(jit.callCtEq(pCt, lhs: secretA, rhs: secretDiffFirst) == false)
+
+            // 4. Live 2-Generation Native Compiled Hot Reload (v1 -> v2 swap in microseconds!)
+            let v1Src = "mod hot\npub fun calc(_ a: i32, _ b: i32, _ c: i32) -> i32 { a + b + c }"
+            let v2Src = "mod hot\npub fun calc(_ a: i32, _ b: i32, _ c: i32) -> i32 { (a * b) + c }"
+            let v1Fn = try #require(
+                try Arm64Emitter.emit(Checker.check(try Parser.parse(v1Src))).function(named: "calc")
+            )
+            let v2Fn = try #require(
+                try Arm64Emitter.emit(Checker.check(try Parser.parse(v2Src))).function(named: "calc")
+            )
+
+            let seam = Arm64SeamSlot()
+            try seam.swap(to: v1Fn)
+            #expect(seam.callI32x3(3, 4, 5) == 12)  // 3 + 4 + 5
+            try seam.swap(to: v2Fn)  // LIVE native ARM64 hot swap!
+            #expect(seam.callI32x3(3, 4, 5) == 17)  // (3 * 4) + 5
+        }
+    #endif
 
     private func runProcess(_ executable: String, _ args: [String]) throws -> (status: Int32, stdout: String) {
         let proc = Process()
