@@ -178,6 +178,18 @@ extension LLVMEmitter {
                 guard args.count >= 2 else { return op.lhs }
                 let b = emitExpr(args[0].value, hint: op.simdTy, into: &ir)
                 let c = emitExpr(args[1].value, hint: op.simdTy, into: &ir)
+                #if arch(arm64)
+                    if op.lanes == 2, op.elem == .u64 {
+                        ir.runtime.simdIntrinsics.insert(
+                            "declare <2 x i64> @llvm.aarch64.crypto.eor3u.v2i64(<2 x i64>, <2 x i64>, <2 x i64>)"
+                        )
+                        let res = ir.fresh("veor3")
+                        ir.emit(
+                            "\(res) = call <2 x i64> @llvm.aarch64.crypto.eor3u.v2i64(<2 x i64> \(op.lhs), <2 x i64> \(b), <2 x i64> \(c))"
+                        )
+                        return res
+                    }
+                #endif
                 let t1 = ir.fresh("veor1")
                 let t2 = ir.fresh("veor2")
                 ir.emit("\(t1) = xor \(op.vTy) \(op.lhs), \(b)")
@@ -199,24 +211,7 @@ extension LLVMEmitter {
                 return prod
             case "blamka":
                 guard op.lanes == 2, op.elem == .u64, let rhsExpr = args.first?.value else { return op.lhs }
-                let rhs = emitExpr(rhsExpr, hint: op.simdTy, into: &ir)
-                let a32 = ir.fresh("ba32")
-                let b32 = ir.fresh("bb32")
-                let a64 = ir.fresh("ba64")
-                let b64 = ir.fresh("bb64")
-                let prod = ir.fresh("bprod")
-                let dbl = ir.fresh("bdbl")
-                let s1 = ir.fresh("bs1")
-                let s2 = ir.fresh("bs2")
-                ir.emit("\(a32) = trunc <2 x i64> \(op.lhs) to <2 x i32>")
-                ir.emit("\(b32) = trunc <2 x i64> \(rhs) to <2 x i32>")
-                ir.emit("\(a64) = zext <2 x i32> \(a32) to <2 x i64>")
-                ir.emit("\(b64) = zext <2 x i32> \(b32) to <2 x i64>")
-                ir.emit("\(prod) = mul <2 x i64> \(a64), \(b64)")
-                ir.emit("\(dbl) = add <2 x i64> \(prod), \(prod)")
-                ir.emit("\(s1) = add <2 x i64> \(op.lhs), \(rhs)")
-                ir.emit("\(s2) = add <2 x i64> \(s1), \(dbl)")
-                return s2
+                return emitSimdBlamka(lhs: op.lhs, rhsExpr: rhsExpr, simdTy: op.simdTy, into: &ir)
             case "min", "max", "eq_mask":
                 guard let rhsExpr = args.first?.value else { return op.lhs }
                 let rhs = emitExpr(rhsExpr, hint: op.simdTy, into: &ir)
@@ -237,6 +232,27 @@ extension LLVMEmitter {
             default:
                 return nil
         }
+    }
+
+    private static func emitSimdBlamka(lhs: String, rhsExpr: Expr, simdTy: AlType, into ir: inout IRBuilder) -> String {
+        let rhs = emitExpr(rhsExpr, hint: simdTy, into: &ir)
+        let a32 = ir.fresh("ba32")
+        let b32 = ir.fresh("bb32")
+        let a64 = ir.fresh("ba64")
+        let b64 = ir.fresh("bb64")
+        let prod = ir.fresh("bprod")
+        let dbl = ir.fresh("bdbl")
+        let s1 = ir.fresh("bs1")
+        let s2 = ir.fresh("bs2")
+        ir.emit("\(a32) = trunc <2 x i64> \(lhs) to <2 x i32>")
+        ir.emit("\(b32) = trunc <2 x i64> \(rhs) to <2 x i32>")
+        ir.emit("\(a64) = zext <2 x i32> \(a32) to <2 x i64>")
+        ir.emit("\(b64) = zext <2 x i32> \(b32) to <2 x i64>")
+        ir.emit("\(prod) = mul <2 x i64> \(a64), \(b64)")
+        ir.emit("\(dbl) = add <2 x i64> \(prod), \(prod)")
+        ir.emit("\(s1) = add <2 x i64> \(lhs), \(rhs)")
+        ir.emit("\(s2) = add <2 x i64> \(s1), \(dbl)")
+        return s2
     }
 
     private static func emitSimdBitAndShuffle(
@@ -266,6 +282,18 @@ extension LLVMEmitter {
             case "xar":
                 guard args.count >= 2 else { return op.lhs }
                 let rhs = emitExpr(args[0].value, hint: op.simdTy, into: &ir)
+                #if arch(arm64)
+                    if op.lanes == 2, op.elem == .u64, case .intLit(let imm) = args[1].value {
+                        ir.runtime.simdIntrinsics.insert(
+                            "declare <2 x i64> @llvm.aarch64.crypto.xar(<2 x i64>, <2 x i64>, i64 immarg)"
+                        )
+                        let res = ir.fresh("vxar")
+                        ir.emit(
+                            "\(res) = call <2 x i64> @llvm.aarch64.crypto.xar(<2 x i64> \(op.lhs), <2 x i64> \(rhs), i64 \(imm))"
+                        )
+                        return res
+                    }
+                #endif
                 let amtVec = emitSimdSplat(expr: args[1].value, lanes: op.lanes, elem: op.elem, into: &ir)
                 let xored = ir.fresh("vxar_x")
                 ir.emit("\(xored) = xor \(op.vTy) \(op.lhs), \(rhs)")
