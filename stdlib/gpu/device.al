@@ -134,8 +134,16 @@ pub struct MetalDevice {
         MetalQueue(handle: q)
     }
 
-    /// Compiles a Metal Shading Language (MSL) compute kernel into a linear `MetalPipeline`,
-    /// throwing typed `MetalError` on shader syntax, missing entry point, or pipeline errors.
+    /// Compiles a Metal Shading Language (MSL) compute kernel into a linear [[MetalPipeline]].
+    ///
+    /// Release the returned pipeline with `defer { pipe.release() }` so `AlCheck` proves
+    /// zero GPU pipeline leaks on both normal return and `throw` paths.
+    ///
+    /// @param source Metal Shading Language source code containing the `kernel` function.
+    /// @param entry Name of the `kernel` entry point inside `source`.
+    /// @returns Linear [[MetalPipeline]] ready to bind on a [[MetalEncoder]].
+    /// @throws MetalError `shader_compile_failed`, `function_not_found`, or `pipeline_creation_failed`.
+    /// @see MetalEncoder, MetalBuffer
     pub fun compile_pipeline(self, source: Str, entry: Str) throws(MetalError) -> MetalPipeline {
         let src: u64 = ObjC.nsstring(source)
         let library: u64 = ObjC.compile_library(self.handle, src)

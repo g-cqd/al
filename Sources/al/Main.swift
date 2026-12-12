@@ -41,6 +41,10 @@ struct AlCLI {
             runPackageCommand(Array(args.dropFirst()))
             return
         }
+        if cmd == "doc" {
+            runDocCommand(Array(args.dropFirst()))
+            return
+        }
 
         guard args.count >= 2 else {
             printUsage()
@@ -252,6 +256,7 @@ struct AlCLI {
             usage:
               al <lex|check|lint|verify|test|run|build> <file.al> [--target arm64|x86_64|llvm|macho|elf|wasm|c] [-o <output>]
               al pkg <build|check|tree|init> <dir> [--target macho|elf|llvm|wasm|arm64|x86_64]
+              al doc <dir_or_file> [-o <out_dir>] [--title <title>] [--home-url <url>] [--repo-url <url>]
             """,
             stderr
         )

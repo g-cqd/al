@@ -17,7 +17,15 @@ pub enum MathError {
 /// Pure-`al` throwing helpers demonstrating typed `throws(MathError)`, `try`, `do/catch`,
 /// `defer`, and `defer(on_error)` with zero stack-unwinding overhead.
 pub struct CheckedMath {
-    /// Divides `a` by `b`, throwing `MathError.division_by_zero` when `b == 0`.
+    /// Divides `a` by `b`, throwing [[MathError]] when `b == 0`.
+    ///
+    /// `FormalSAT` proves the division is strictly safe after the early-exit `throw` guard.
+    ///
+    /// @param a Unsigned 64-bit dividend.
+    /// @param b Unsigned 64-bit divisor (must be non-zero).
+    /// @returns Exact integer quotient `a / b`.
+    /// @throws MathError `division_by_zero` when `b == 0`.
+    /// @see CheckedMath.divide_twice
     pub fun divide(_ a: u64, by b: u64) throws(MathError) -> u64 {
         if b == 0 {
             throw MathError.division_by_zero

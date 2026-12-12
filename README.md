@@ -1,39 +1,41 @@
-# `al` — Phase-0 Bootstrap Compiler (`al-0`)
+# `al` — Compiled, Formally Verified, SIMD & WebAssembly-Native Systems Language
 
-Compiled, formally verified, SIMD & WebAssembly-native systems language for the Aemi ecosystem.
+- **Documentation & Guides:** https://g-cqd.github.io/al/
+- **Standard Library API Reference (Esperluette + `al doc`):** https://g-cqd.github.io/al/api/
+- **Architecture & Roadmap:** https://g-cqd.github.io/al/architecture/
 
-## 3-Lane Backend, Linker & Package Manager (`al-0`)
+## Compiler Architecture (`al-0`)
 
 | Target | Role |
 | --- | --- |
 | `AlLex` | Stage-1 context-free lexer: packed 8-byte `Token` (`newlineBefore`, `adjacentPrev`), SWAR `u64` 22-keyword dispatch, raw/multiline strings, nested block comments, `\.keypath`, brace-jump table |
-| `AlParse` | Single-pass LL(1) + Pratt parser: `draft`/`safe`/`proven`/`sealed`, `seam mod`, required `let`/`var`/`fun` in structs, `case { ... }` switches, `limit` loop bounds, `.()`, `#{ ... }`, implicit `return` |
-| `AlCheck` | Semantic checker: `Free`/`Linear` kinds, true linearity consumption, `secret` + `constant_time`, `seam` monomorphic exports, `limit` enforcement |
-| `AlVerify` | Bit-precise `QF_BV` verifier backed by `AemiFormal`'s pure-Swift `FormalSAT.SMTSolver` (32-bit portable `usize` overflow checks, `requires`/`ensures` proofs, bit-level equivalence proofs, content-addressed receipts) |
-| `AlEmitArm64` | **Lane 1 (Direct Silicon):** ARM64 + 128-bit NEON (`DUP`, `CMEQ`, `SHRN #4`, `UMAXV`, `CSEL`, `CSDB`) + W^X `MAP_JIT` executor & live 2-generation `Arm64SeamSlot` hot reload |
+| `AlParse` | Single-pass LL(1) + Pratt parser: `draft`/`safe`/`proven`/`sealed`, `seam mod`, cross-file `use`, typed `throws(E)`/`throw`/`try`/`do`/`catch`, `defer`/`defer(on_error)`, `async let`/`await`, `actor`, `protocol`, `session`, `suite`/`test` |
+| `AlCheck` | Semantic checker + `ModuleLoader` (`TLC.TarjanSCC` + shortest-cycle BFS) + `ComptimeFolder`: `Free`/`Linear` kinds with `move self` & `defer` consumption, typed `throws(E)`, `secret` + `constant_time`, actor isolation |
+| `AlVerify` | Bit-precise `QF_BV` verifier (`AemiFormal.FormalSAT`) + unbounded actor session checker (`AemiFormal.Symbolic` IC3/PDR) + disk-backed `ProofCache` |
+| `AlEmitArm64` | **Lane 1 (Direct Silicon):** ARM64 + 128-bit NEON (`DUP`, `CMEQ`, `SHRN #4`, `UMAXV`, `CSEL`, `CSDB`) + W^X `MAP_JIT` executor & 2-generation `SeamDispatchTable` hot reload with layout schema diffing & `--freeze` |
 | `AlEmitX86_64` | **Lane 1 (Direct Silicon):** x86-64 + 256-bit AVX2 (`VPBROADCASTB`, `VPCMPEQB`, `VPMOVMSKB`, `TZCNT`, `VPTEST`, `CMOV`, `LFENCE`) |
-| `AlEmitWasm` | **Lane 1 (Direct WASM):** Zero-dependency WebAssembly 1.0 binary encoder (`.wasm` + linear `memory`) |
-| `AlEmitLLVM` | **Lane 2 (Broad Architecture & Release):** Direct LLVM IR (`.ll`) with `noalias readonly` pointers and `select` — zero C intermediary |
+| `AlEmitWasm` | **Lane 1 (Direct WASM):** Zero-dependency WebAssembly binary encoder (`.wasm` + linear `memory`) |
+| `AlEmitLLVM` | **Lane 2 (Broad Architecture & Release):** Direct LLVM IR (`.ll`) with zero-cost typed `throws(E)` aggregates, 128-bit `Simd2`/`Simd4<f32>` FMA/`Simd16`, hardware `PSTATE.DIT`, POSIX `pthread` `TaskGroup` + `async let`, Darwin `os_unfair_lock`/`dispatch_semaphore`, and direct `objc_msgSend` Apple Silicon Metal GPU |
 | `AlEmitC` | **Lane 3 (FFI Interop):** Freestanding C11 header emitter for Swift/C bridging |
 | `AlEmitObject` | Direct relocatable object emitters: Apple Silicon Mach-O ARM64 `.o` & Linux ELF64 x86-64 `.o` |
 | `AlLint` | Built-in `.al` metrics & complexity gate (`file_length`, `cyclomatic_complexity <= 12`, `function_length`, `redundant_total`) |
-| `AlLink` | Static archive (`.a`), native executable linker, and native **`al test`** inline test runner (`test "name" { ... }`) |
-| `AlPackage` | `al.toml` manifest parser, **dependency capability sandboxing (`allow_effects`, `min_policy`)**, content-addressed `.al-cache/` proof/build cache, and deterministic `al.lock` generator |
-| `al` | CLI (`al lex`, `al check`, `al verify`, `al build --target arm64\|x86_64\|llvm\|macho\|elf\|wasm\|c`, `al pkg build <dir>`) |
+| `AlLink` | Static archive (`.a`), native executable linker (`-framework Metal` auto-detection), and parallel **`al test`** runner |
+| `AlPackage` | `al.toml` workspaces & manifests, `TLC.TarjanSCC` cycle detection, `FormalSAT.CDCLSolver` capability/policy solver, `al.lock` drift verification, SARIF output (`al pkg check --format sarif`), and `.al-cache/` |
+| `AlDoc` | Structured `///` Markdown + `@param`/`@returns`/`@throws`/`@see` + `[[Symbol]]` parser, definition/reference graph, and `al doc` JSON export feeding Esperluette |
+| `AlLSP` | Language Server on `AemiLSP.LanguageServer`: hover (built-in catalog + cross-file `///` docs), completion, signature help, cross-file go-to-definition, references, rename, semantic tokens, quick-fixes, and verification badges |
+| `al` | CLI (`al lex\|check\|lint\|verify\|test\|run\|build`, `al pkg build\|check\|tree\|init`, `al doc`, `al lsp`) |
 
 ## Quick Start
 
 ```sh
 swift test
-al test examples/clamp.al
-al lint bootstrap/lexer/token.al
-al run examples/hello-project/src/lib.al
+al test stdlib/
+al lint stdlib/
 al verify examples/clamp.al
-al build examples/scan_stop.al --target arm64
-al build examples/scan_stop.al --target x86_64
-al build examples/clamp.al --target llvm
-al build examples/clamp.al --target macho -o /tmp/clamp.o
-al build examples/clamp.al --target wasm -o /tmp/clamp.wasm
+al run examples/hello-project/src/lib.al
+al doc stdlib/ -o api-index.json
+al pkg check examples/hello-project --format sarif
+al pkg tree examples/hello-project
 al pkg build examples/hello-project --target macho
 ./Benchmarks/run_benchmarks.sh
 ```

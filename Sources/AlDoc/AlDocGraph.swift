@@ -1,0 +1,245 @@
+internal import AlCheck
+internal import AlLex
+internal import AlParse
+internal import AlVerify
+internal import Foundation
+
+/// Reference site pointing from a source file & line to a documented symbol.
+public struct AlDocReference: Sendable, Equatable, Codable {
+    public let fromModule: String
+    public let fromFile: String
+    public let line: Int
+    public let snippet: String
+}
+
+/// Symbol lookup target mapping a symbol name to its module slug and anchor.
+public struct AlDocTarget: Sendable, Equatable, Codable {
+    public let moduleName: String
+    public let moduleSlug: String
+    public let anchor: String
+
+    public init(moduleName: String, moduleSlug: String, anchor: String) {
+        self.moduleName = moduleName
+        self.moduleSlug = moduleSlug
+        self.anchor = anchor
+    }
+}
+
+/// Complete documented symbol entry with definition location, signature, parsed `///` doc,
+/// formal verification receipt, and reverse references.
+public struct AlDocSymbol: Sendable, Equatable, Codable {
+    public let id: String
+    public let name: String
+    public let owner: String?
+    public let qualifiedName: String
+    public let anchor: String
+    public let moduleName: String
+    public let kind: String
+    public let visibility: String
+    public let signature: String
+    public let specSummary: String?
+    public let proofStatus: String?
+    public let filePath: String
+    public let sourceSlug: String
+    public let line: Int
+    public let doc: AlDocComment
+    public let references: [AlDocReference]
+}
+
+/// Documented `al` module with imports, symbols, and raw source for Esperluette source pages.
+public struct AlDocModule: Sendable, Equatable, Codable {
+    public let name: String
+    public let slug: String
+    public let category: String
+    public let policy: String
+    public let isSeam: Bool
+    public let relativeFile: String
+    public let sourceSlug: String
+    public let imports: [String]
+    public let source: String
+    public let symbols: [AlDocSymbol]
+}
+
+/// Full indexed documentation graph emitted as `api-index.json` for Esperluette (`DocsSite`)
+/// and tooling consumers.
+public struct AlDocGraph: Sendable, Equatable, Codable {
+    public let rootTitle: String
+    public let modules: [AlDocModule]
+    public let symbolLookup: [String: AlDocTarget]
+
+    public var totalSymbols: Int { modules.reduce(0) { $0 + $1.symbols.count } }
+    public var provenSymbols: Int {
+        modules.reduce(0) { sum, mod in
+            sum
+                + mod.symbols
+                .filter {
+                    $0.proofStatus?.contains("PROVEN") == true || $0.proofStatus?.contains("VERIFIED") == true
+                }
+                .count
+        }
+    }
+
+    public func encodeJSON(pretty: Bool = true) throws -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = pretty ? [.prettyPrinted, .sortedKeys] : [.sortedKeys]
+        let data = try encoder.encode(self)
+        return String(decoding: data, as: UTF8.self)
+    }
+}
+
+/// Indexes `.al` source files into a cross-linked `AlDocGraph` with definitions, references,
+/// `///` structured comments, and `FormalSAT` / `IC3` verification receipts.
+public enum AlDocIndexer {
+    struct RawSymbol {
+        let name: String
+        let owner: String?
+        let moduleName: String
+        let kind: String
+        let visibility: String
+        let signature: String
+        let specSummary: String?
+        let proofStatus: String?
+        let filePath: String
+        let line: Int
+        let doc: AlDocComment
+
+        var qualifiedName: String { owner.map { "\($0).\(name)" } ?? name }
+    }
+
+    struct RawModuleEntry {
+        let parsed: ModuleFile
+        let relFile: String
+        let source: String
+        let rawSymbols: [RawSymbol]
+    }
+
+    public static func index(rootPath: String, title: String = "al API Reference") -> AlDocGraph {
+        let rootURL = URL(fileURLWithPath: rootPath).standardizedFileURL
+        let files = discoverAlFiles(at: rootURL)
+        var rawModules: [RawModuleEntry] = []
+        var symbolLookup: [String: AlDocTarget] = [:]
+
+        for fileURL in files {
+            guard let src = try? String(contentsOf: fileURL, encoding: .utf8),
+                let parsed = try? Parser.parse(src)
+            else { continue }
+            let rel = relativePath(of: fileURL, under: rootURL)
+            let modName = parsed.name.joined(separator: ".")
+            let modSlug = makeModuleSlug(modName)
+            let lines = src.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+            let resolved = ModuleLoader.resolve(parsed, filePath: fileURL.path)
+            let checked = Checker.check(resolved)
+            var receipts: [String: FunctionProofReceipt] = [:]
+            if checked.isValid {
+                for r in Verifier.verify(checked).receipts { receipts[r.functionName] = r }
+            }
+
+            let rawSyms = extractSymbols(
+                from: parsed,
+                moduleName: modName,
+                relFile: rel,
+                lines: lines,
+                receipts: receipts
+            )
+            for sym in rawSyms {
+                let anchor = sym.qualifiedName.replacingOccurrences(of: ".", with: "-").lowercased()
+                let target = AlDocTarget(moduleName: modName, moduleSlug: modSlug, anchor: anchor)
+                symbolLookup[sym.qualifiedName] = target
+                if sym.owner == nil, symbolLookup[sym.name] == nil {
+                    symbolLookup[sym.name] = target
+                }
+            }
+            rawModules.append(RawModuleEntry(parsed: parsed, relFile: rel, source: src, rawSymbols: rawSyms))
+        }
+
+        var refsByTarget: [String: [AlDocReference]] = [:]
+        let allTargetNames = Set(symbolLookup.keys)
+        for item in rawModules {
+            collectReferences(
+                source: item.source,
+                moduleName: item.parsed.name.joined(separator: "."),
+                relFile: item.relFile,
+                targets: allTargetNames,
+                into: &refsByTarget
+            )
+        }
+
+        let modules = buildModules(rawModules: rawModules, refsByTarget: refsByTarget)
+        return AlDocGraph(rootTitle: title, modules: modules, symbolLookup: symbolLookup)
+    }
+
+    private static func buildModules(
+        rawModules: [RawModuleEntry],
+        refsByTarget: [String: [AlDocReference]]
+    ) -> [AlDocModule] {
+        rawModules.map { item in
+            let modName = item.parsed.name.joined(separator: ".")
+            let modSlug = makeModuleSlug(modName)
+            let srcSlug = makeSourceSlug(item.relFile)
+            let category = item.relFile.split(separator: "/").first.map(String.init) ?? "core"
+            let symbols = item.rawSymbols.map { raw -> AlDocSymbol in
+                let rawRefs =
+                    (refsByTarget[raw.qualifiedName] ?? [])
+                    + (raw.owner == nil ? (refsByTarget[raw.name] ?? []) : [])
+                let filtered = deduplicateRefs(rawRefs, excludingFile: raw.filePath, excludingLine: raw.line)
+                return AlDocSymbol(
+                    id: "\(modName)::\(raw.qualifiedName)",
+                    name: raw.name,
+                    owner: raw.owner,
+                    qualifiedName: raw.qualifiedName,
+                    anchor: raw.qualifiedName.replacingOccurrences(of: ".", with: "-").lowercased(),
+                    moduleName: modName,
+                    kind: raw.kind,
+                    visibility: raw.visibility,
+                    signature: raw.signature,
+                    specSummary: raw.specSummary,
+                    proofStatus: raw.proofStatus,
+                    filePath: raw.filePath,
+                    sourceSlug: srcSlug,
+                    line: raw.line,
+                    doc: raw.doc,
+                    references: filtered
+                )
+            }
+            return AlDocModule(
+                name: modName,
+                slug: modSlug,
+                category: category,
+                policy: "\(item.parsed.policy)",
+                isSeam: item.parsed.isSeam,
+                relativeFile: item.relFile,
+                sourceSlug: srcSlug,
+                imports: item.parsed.imports.map(\.qualifiedName),
+                source: item.source,
+                symbols: symbols
+            )
+        }
+    }
+
+    static func makeModuleSlug(_ modName: String) -> String {
+        modName.replacingOccurrences(of: ".", with: "-")
+    }
+
+    static func makeSourceSlug(_ relFile: String) -> String {
+        relFile.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ".", with: "-")
+    }
+
+    private static func discoverAlFiles(at rootURL: URL) -> [URL] {
+        let fm = FileManager.default
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: rootURL.path, isDirectory: &isDir) else { return [] }
+        if !isDir.boolValue { return rootURL.pathExtension == "al" ? [rootURL] : [] }
+        guard let enumerator = fm.enumerator(at: rootURL, includingPropertiesForKeys: nil) else { return [] }
+        var found: [URL] = []
+        for case let url as URL in enumerator where url.pathExtension == "al" {
+            found.append(url.standardizedFileURL)
+        }
+        return found.sorted { $0.path < $1.path }
+    }
+
+    private static func relativePath(of fileURL: URL, under rootURL: URL) -> String {
+        let prefix = rootURL.path.hasSuffix("/") ? rootURL.path : rootURL.path + "/"
+        if fileURL.path.hasPrefix(prefix) { return String(fileURL.path.dropFirst(prefix.count)) }
+        return fileURL.lastPathComponent
+    }
+}

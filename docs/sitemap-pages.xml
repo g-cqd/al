@@ -1,0 +1,879 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://g-cqd.github.io/al/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/al-std-collections-map</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-collections-map"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-collections-map"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-collections-map"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/al-std-collections-vec</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-collections-vec"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-collections-vec"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-collections-vec"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/al-std-concurrency-atomic</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-concurrency-atomic"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-concurrency-atomic"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/al-std-concurrency-parallel</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-concurrency-parallel"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-concurrency-parallel"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-concurrency-parallel"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/al-std-concurrency-session</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-concurrency-session"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-concurrency-session"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-concurrency-session"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/al-std-concurrency-sync</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-concurrency-sync"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-concurrency-sync"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-concurrency-sync"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/al-std-concurrency-task</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-concurrency-task"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-concurrency-task"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-concurrency-task"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/al-std-concurrency-thread</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-concurrency-thread"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-concurrency-thread"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-concurrency-thread"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/al-std-core-error</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-core-error"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-core-error"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-core-error"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/al-std-crypto-argon2</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-crypto-argon2"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-crypto-argon2"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-crypto-argon2"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/al-std-crypto-blake2b</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-crypto-blake2b"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-crypto-blake2b"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-crypto-blake2b"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/al-std-crypto-constant_time</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-crypto-constant_time"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-crypto-constant_time"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-crypto-constant_time"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/al-std-gpu-device</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-gpu-device"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-gpu-device"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-gpu-device"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/al-std-gpu-kernels</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-gpu-kernels"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-gpu-kernels"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-gpu-kernels"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/al-std-gpu-metal</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-gpu-metal"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-gpu-metal"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-gpu-metal"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/al-std-io-file</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-io-file"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-io-file"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-io-file"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/al-std-io-posix</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-io-posix"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-io-posix"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-io-posix"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/al-std-memory-arena</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-memory-arena"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-memory-arena"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-memory-arena"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/al-std-net-addr</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-net-addr"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-net-addr"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-net-addr"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/al-std-net-tcp</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-net-tcp"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-net-tcp"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-net-tcp"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/al-std-simd</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-simd"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-simd"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-simd"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/al-std-testing-assert</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-testing-assert"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-testing-assert"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-testing-assert"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/al-std-testing-clock</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-testing-clock"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-testing-clock"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-testing-clock"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/al-std-testing-probe</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-testing-probe"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-testing-probe"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-testing-probe"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/al-std-testing-property</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-testing-property"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-testing-property"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-testing-property"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/al-std-testing-registry</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-testing-registry"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-testing-registry"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-testing-registry"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/al-std-testing-task_spy</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-testing-task_spy"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-testing-task_spy"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-testing-task_spy"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/al-std-text-utf8</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-text-utf8"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-text-utf8"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-text-utf8"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/source/collections-map-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/collections-map-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/collections-map-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/collections-map-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/source/collections-vec-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/collections-vec-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/collections-vec-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/collections-vec-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/source/concurrency-atomic-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/concurrency-atomic-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/concurrency-atomic-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/concurrency-atomic-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/source/concurrency-parallel-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/concurrency-parallel-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/concurrency-parallel-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/concurrency-parallel-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/source/concurrency-session-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/concurrency-session-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/concurrency-session-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/concurrency-session-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/source/concurrency-sync-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/concurrency-sync-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/concurrency-sync-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/concurrency-sync-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/source/concurrency-task-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/concurrency-task-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/concurrency-task-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/concurrency-task-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/source/concurrency-thread-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/concurrency-thread-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/concurrency-thread-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/concurrency-thread-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/source/core-error-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/core-error-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/core-error-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/core-error-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/source/crypto-argon2-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/crypto-argon2-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/crypto-argon2-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/crypto-argon2-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/source/crypto-blake2b-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/crypto-blake2b-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/crypto-blake2b-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/crypto-blake2b-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/source/crypto-constant_time-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/crypto-constant_time-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/crypto-constant_time-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/crypto-constant_time-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/source/gpu-device-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/gpu-device-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/gpu-device-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/gpu-device-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/source/gpu-kernels-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/gpu-kernels-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/gpu-kernels-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/gpu-kernels-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/source/gpu-metal-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/gpu-metal-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/gpu-metal-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/gpu-metal-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/source/io-file-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/io-file-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/io-file-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/io-file-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/source/io-posix-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/io-posix-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/io-posix-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/io-posix-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/source/memory-arena-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/memory-arena-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/memory-arena-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/memory-arena-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/source/net-addr-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/net-addr-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/net-addr-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/net-addr-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/source/net-tcp-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/net-tcp-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/net-tcp-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/net-tcp-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/source/simd-simd-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/simd-simd-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/simd-simd-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/simd-simd-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/source/testing-assert-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/testing-assert-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/testing-assert-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/testing-assert-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/source/testing-clock-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/testing-clock-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/testing-clock-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/testing-clock-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/source/testing-probe-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/testing-probe-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/testing-probe-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/testing-probe-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/source/testing-property-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/testing-property-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/testing-property-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/testing-property-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/source/testing-registry-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/testing-registry-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/testing-registry-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/testing-registry-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/source/testing-task_spy-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/testing-task_spy-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/testing-task_spy-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/testing-task_spy-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/api/source/text-utf8-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/text-utf8-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/text-utf8-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/text-utf8-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/architecture</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/architecture"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/architecture"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/architecture"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/al-std-collections-map</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-collections-map"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-collections-map"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-collections-map"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/al-std-collections-vec</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-collections-vec"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-collections-vec"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-collections-vec"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-concurrency-atomic"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-concurrency-atomic"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/al-std-concurrency-parallel</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-concurrency-parallel"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-concurrency-parallel"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-concurrency-parallel"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/al-std-concurrency-session</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-concurrency-session"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-concurrency-session"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-concurrency-session"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/al-std-concurrency-sync</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-concurrency-sync"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-concurrency-sync"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-concurrency-sync"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/al-std-concurrency-task</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-concurrency-task"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-concurrency-task"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-concurrency-task"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/al-std-concurrency-thread</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-concurrency-thread"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-concurrency-thread"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-concurrency-thread"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/al-std-core-error</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-core-error"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-core-error"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-core-error"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/al-std-crypto-argon2</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-crypto-argon2"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-crypto-argon2"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-crypto-argon2"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/al-std-crypto-blake2b</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-crypto-blake2b"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-crypto-blake2b"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-crypto-blake2b"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/al-std-crypto-constant_time</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-crypto-constant_time"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-crypto-constant_time"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-crypto-constant_time"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/al-std-gpu-device</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-gpu-device"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-gpu-device"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-gpu-device"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/al-std-gpu-kernels</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-gpu-kernels"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-gpu-kernels"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-gpu-kernels"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/al-std-gpu-metal</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-gpu-metal"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-gpu-metal"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-gpu-metal"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/al-std-io-file</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-io-file"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-io-file"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-io-file"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/al-std-io-posix</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-io-posix"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-io-posix"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-io-posix"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/al-std-memory-arena</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-memory-arena"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-memory-arena"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-memory-arena"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/al-std-net-addr</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-net-addr"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-net-addr"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-net-addr"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/al-std-net-tcp</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-net-tcp"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-net-tcp"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-net-tcp"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/al-std-simd</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-simd"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-simd"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-simd"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/al-std-testing-assert</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-testing-assert"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-testing-assert"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-testing-assert"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/al-std-testing-clock</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-testing-clock"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-testing-clock"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-testing-clock"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/al-std-testing-probe</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-testing-probe"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-testing-probe"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-testing-probe"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/al-std-testing-property</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-testing-property"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-testing-property"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-testing-property"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/al-std-testing-registry</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-testing-registry"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-testing-registry"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-testing-registry"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/al-std-testing-task_spy</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-testing-task_spy"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-testing-task_spy"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-testing-task_spy"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/al-std-text-utf8</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/al-std-text-utf8"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/al-std-text-utf8"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/al-std-text-utf8"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/source/collections-map-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/collections-map-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/collections-map-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/collections-map-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/source/collections-vec-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/collections-vec-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/collections-vec-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/collections-vec-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/source/concurrency-atomic-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/concurrency-atomic-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/concurrency-atomic-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/concurrency-atomic-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/source/concurrency-parallel-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/concurrency-parallel-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/concurrency-parallel-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/concurrency-parallel-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/source/concurrency-session-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/concurrency-session-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/concurrency-session-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/concurrency-session-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/source/concurrency-sync-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/concurrency-sync-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/concurrency-sync-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/concurrency-sync-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/source/concurrency-task-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/concurrency-task-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/concurrency-task-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/concurrency-task-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/source/concurrency-thread-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/concurrency-thread-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/concurrency-thread-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/concurrency-thread-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/source/core-error-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/core-error-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/core-error-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/core-error-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/source/crypto-argon2-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/crypto-argon2-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/crypto-argon2-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/crypto-argon2-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/source/crypto-blake2b-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/crypto-blake2b-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/crypto-blake2b-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/crypto-blake2b-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/source/crypto-constant_time-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/crypto-constant_time-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/crypto-constant_time-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/crypto-constant_time-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/source/gpu-device-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/gpu-device-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/gpu-device-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/gpu-device-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/source/gpu-kernels-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/gpu-kernels-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/gpu-kernels-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/gpu-kernels-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/source/gpu-metal-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/gpu-metal-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/gpu-metal-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/gpu-metal-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/source/io-file-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/io-file-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/io-file-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/io-file-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/source/io-posix-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/io-posix-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/io-posix-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/io-posix-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/source/memory-arena-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/memory-arena-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/memory-arena-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/memory-arena-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/source/net-addr-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/net-addr-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/net-addr-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/net-addr-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/source/net-tcp-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/net-tcp-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/net-tcp-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/net-tcp-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/source/simd-simd-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/simd-simd-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/simd-simd-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/simd-simd-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/source/testing-assert-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/testing-assert-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/testing-assert-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/testing-assert-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/source/testing-clock-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/testing-clock-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/testing-clock-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/testing-clock-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/source/testing-probe-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/testing-probe-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/testing-probe-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/testing-probe-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/source/testing-property-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/testing-property-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/testing-property-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/testing-property-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/source/testing-registry-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/testing-registry-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/testing-registry-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/testing-registry-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/source/testing-task_spy-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/testing-task_spy-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/testing-task_spy-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/testing-task_spy-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/api/source/text-utf8-al</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/api/source/text-utf8-al"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/api/source/text-utf8-al"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/api/source/text-utf8-al"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/architecture</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/architecture"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/architecture"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/architecture"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/guides</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/guides"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/guides"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/guides"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/guides/01-getting-started</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/guides/01-getting-started"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/guides/01-getting-started"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/guides/01-getting-started"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/guides/02-structs-and-enums</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/guides/02-structs-and-enums"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/guides/02-structs-and-enums"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/guides/02-structs-and-enums"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/guides/03-errors-and-collections</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/guides/03-errors-and-collections"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/guides/03-errors-and-collections"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/guides/03-errors-and-collections"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/guides/04-memory-model</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/guides/04-memory-model"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/guides/04-memory-model"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/guides/04-memory-model"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/guides/05-protocols-and-fp</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/guides/05-protocols-and-fp"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/guides/05-protocols-and-fp"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/guides/05-protocols-and-fp"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/guides/06-metaprogramming-and-dsls</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/guides/06-metaprogramming-and-dsls"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/guides/06-metaprogramming-and-dsls"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/guides/06-metaprogramming-and-dsls"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/guides/07-verification-and-reflection</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/guides/07-verification-and-reflection"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/guides/07-verification-and-reflection"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/guides/07-verification-and-reflection"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/guides/08-simd-and-wasm</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/guides/08-simd-and-wasm"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/guides/08-simd-and-wasm"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/guides/08-simd-and-wasm"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/guides/09-actors-and-hot-reload</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/guides/09-actors-and-hot-reload"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/guides/09-actors-and-hot-reload"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/guides/09-actors-and-hot-reload"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/guides/10-backends-linking-packages</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/guides/10-backends-linking-packages"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/guides/10-backends-linking-packages"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/guides/10-backends-linking-packages"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/guides/11-syntax-highlighting</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/guides/11-syntax-highlighting"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/guides/11-syntax-highlighting"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/guides/11-syntax-highlighting"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/guides/12-concurrency-sync-and-testing</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/guides/12-concurrency-sync-and-testing"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/guides/12-concurrency-sync-and-testing"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/guides/12-concurrency-sync-and-testing"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/fr/guides/13-documentation-format</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/guides/13-documentation-format"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/guides/13-documentation-format"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/guides/13-documentation-format"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/guides</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/guides"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/guides"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/guides"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/guides/01-getting-started</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/guides/01-getting-started"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/guides/01-getting-started"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/guides/01-getting-started"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/guides/02-structs-and-enums</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/guides/02-structs-and-enums"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/guides/02-structs-and-enums"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/guides/02-structs-and-enums"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/guides/03-errors-and-collections</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/guides/03-errors-and-collections"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/guides/03-errors-and-collections"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/guides/03-errors-and-collections"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/guides/04-memory-model</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/guides/04-memory-model"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/guides/04-memory-model"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/guides/04-memory-model"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/guides/05-protocols-and-fp</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/guides/05-protocols-and-fp"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/guides/05-protocols-and-fp"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/guides/05-protocols-and-fp"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/guides/06-metaprogramming-and-dsls</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/guides/06-metaprogramming-and-dsls"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/guides/06-metaprogramming-and-dsls"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/guides/06-metaprogramming-and-dsls"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/guides/07-verification-and-reflection</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/guides/07-verification-and-reflection"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/guides/07-verification-and-reflection"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/guides/07-verification-and-reflection"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/guides/08-simd-and-wasm</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/guides/08-simd-and-wasm"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/guides/08-simd-and-wasm"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/guides/08-simd-and-wasm"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/guides/09-actors-and-hot-reload</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/guides/09-actors-and-hot-reload"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/guides/09-actors-and-hot-reload"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/guides/09-actors-and-hot-reload"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/guides/10-backends-linking-packages</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/guides/10-backends-linking-packages"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/guides/10-backends-linking-packages"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/guides/10-backends-linking-packages"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/guides/11-syntax-highlighting</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/guides/11-syntax-highlighting"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/guides/11-syntax-highlighting"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/guides/11-syntax-highlighting"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/guides/12-concurrency-sync-and-testing</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/guides/12-concurrency-sync-and-testing"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/guides/12-concurrency-sync-and-testing"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/guides/12-concurrency-sync-and-testing"/>
+  </url>
+  <url>
+    <loc>https://g-cqd.github.io/al/guides/13-documentation-format</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://g-cqd.github.io/al/guides/13-documentation-format"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://g-cqd.github.io/al/fr/guides/13-documentation-format"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://g-cqd.github.io/al/guides/13-documentation-format"/>
+  </url>
+</urlset>

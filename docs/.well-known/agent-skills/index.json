@@ -1,0 +1,12 @@
+{
+  "$schema" : "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+  "skills" : [
+    {
+      "description" : "Read pages from al as Markdown or query its read-only MCP endpoint.",
+      "digest" : "sha256:346b4de61dc94749cb3358357c427e8f65119582d5b98a58f4fe91ed6ed3b76e",
+      "name" : "site-guide",
+      "type" : "skill-md",
+      "url" : "https://g-cqd.github.io/al/.well-known/agent-skills/site-guide/SKILL.md"
+    }
+  ]
+}

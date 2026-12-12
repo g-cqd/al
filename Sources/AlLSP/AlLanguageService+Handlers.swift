@@ -1,5 +1,6 @@
 internal import AemiJSON
 internal import AemiLSP
+internal import AlDoc
 internal import Foundation
 
 extension AlLanguageService {
@@ -55,7 +56,8 @@ extension AlLanguageService {
                 markdown += "\n\n**\(badge)**"
             }
             if let docText = sym.documentation {
-                markdown += "\n\n\(docText)"
+                let rendered = AlDocCommentParser.parse(docText).toHoverMarkdown()
+                markdown += "\n\n\(rendered.isEmpty ? docText : rendered)"
             }
             let hover = Hover(contents: MarkupContent(kind: .markdown, value: markdown), range: sym.range)
             return encodeJSON(hover)
