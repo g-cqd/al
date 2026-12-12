@@ -15,6 +15,7 @@ extension LLVMEmitter {
         var needsMmap: Bool = false
         var needsTimingSafe: Bool = false
         var needsVolatileMemset: Bool = false
+        var needsObjC: Bool = false
         var simdIntrinsics: Set<String> = []
         var actorLocks: Set<String> = []
         var workerTypeDefs: [String] = []
@@ -75,6 +76,7 @@ extension LLVMEmitter {
         if reqs.needsVolatileMemset {
             out += "declare void @llvm.memset.p0.i64(ptr nocapture writeonly, i8, i64, i1 immarg)\n\n"
         }
+        out += emitObjCHeader(reqs.needsObjC)
         if !reqs.simdIntrinsics.isEmpty {
             out += reqs.simdIntrinsics.sorted().joined(separator: "\n") + "\n\n"
         }
@@ -93,6 +95,9 @@ extension LLVMEmitter {
     ) -> String? {
         if case .member(.ident("ConstantTime"), let method) = callee {
             return emitConstantTimeIntrinsic(method: method, args: args, into: &ir)
+        }
+        if case .member(.ident("ObjC"), let method) = callee {
+            return tryEmitObjCCall(method: method, args: args, into: &ir)
         }
         if case .member(.ident("HeapBuf"), let method) = callee,
             case .ident(let bufName)? = args.first?.value,

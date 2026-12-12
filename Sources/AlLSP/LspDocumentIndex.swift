@@ -68,8 +68,8 @@ public enum AlDocumentIndex {
         var symbols: [AlSymbolInfo] = []
 
         do {
-            let module = try Parser.parse(source)
-            for violation in AlLinter.lint(source: source, module: module) {
+            let parsed = try Parser.parse(source)
+            for violation in AlLinter.lint(source: source, module: parsed) {
                 let range = findRange(matching: violation.symbol ?? "", in: lines)
                 diagnostics.append(
                     Diagnostic(
@@ -82,6 +82,8 @@ public enum AlDocumentIndex {
                 )
             }
 
+            let filePath = document.uri.filePath
+            let module = ModuleLoader.resolve(parsed, filePath: filePath)
             let checked = Checker.check(module)
             for diag in checked.diagnostics {
                 let range = findRange(matching: diag.functionName ?? "", in: lines)

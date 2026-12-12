@@ -53,7 +53,23 @@ public enum LinkerDriver {
         optimization: String = "-O3"
     ) throws(LinkError) {
         let clang = resolveClangPath()
-        let (status, output) = runTool(clang, [optimization] + inputs + ["-o", outputPath])
+        var extraFlags: [String] = []
+        let needsMetal = inputs.contains { path in
+            path.hasSuffix(".ll")
+                && ((try? String(contentsOfFile: path, encoding: .utf8))?.contains("@MTLCreateSystemDefaultDevice")
+                    == true)
+        }
+        if needsMetal {
+            extraFlags.append(contentsOf: ["-framework", "Metal", "-framework", "Foundation", "-lobjc"])
+        }
+        if clang != "/usr/bin/clang" {
+            let (sdkStatus, sdkOut) = runTool("/usr/bin/xcrun", ["--show-sdk-path"])
+            let sdk = sdkOut.trimmingCharacters(in: .whitespacesAndNewlines)
+            if sdkStatus == 0, !sdk.isEmpty {
+                extraFlags.append(contentsOf: ["-isysroot", sdk])
+            }
+        }
+        let (status, output) = runTool(clang, [optimization] + inputs + extraFlags + ["-o", outputPath])
         guard status == 0 else {
             throw LinkError("linker failed (exit \(status)): \(output)")
         }

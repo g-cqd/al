@@ -60,6 +60,68 @@ pub struct Metal: ComputeDevice {
     } {
         element_count <= 32 ? 32 : (element_count <= 128 ? 128 : 256)
     }
+    private fun compile_vec_add_pipeline(device: u64) -> u64 {
+        let src: u64 = ObjC.nsstring("#include <metal_stdlib>\nusing namespace metal;\nkernel void vec_add_u32(device const uint *a [[buffer(0)]], device const uint *b [[buffer(1)]], device uint *out [[buffer(2)]], constant uint &n [[buffer(3)]], uint tid [[thread_position_in_grid]]) { if (tid < n) out[tid] = a[tid] + b[tid]; }\n")
+        let library: u64 = ObjC.msg3(device, "newLibraryWithSource:options:error:", src, 0, 0)
+        if library == 0 { return 0 }
+        let mtl_fn: u64 = ObjC.msg1(library, "newFunctionWithName:", ObjC.nsstring("vec_add_u32"))
+        let pipeline: u64 = ObjC.msg2(device, "newComputePipelineStateWithFunction:error:", mtl_fn, 0)
+        ObjC.void0(mtl_fn, "release")
+        ObjC.void0(library, "release")
+        pipeline
+    }
+
+    /// Dispatches a real Apple Silicon Metal GPU compute shader (`vec_add_u32`) over `count` elements
+    /// in zero-copy `storageModeShared` Unified Memory directly from pure `al` via `objc_msgSend` (zero Swift!).
+    /// Returns `true` when GPU output matches exact expected results at both endpoints.
+    pub fun run_vec_add_u32(count: usize, threads_per_group: u32) -> bool
+    spec {
+        requires count >= 1 && count <= 16_777_216
+        requires threads_per_group >= 1 && threads_per_group <= 1024
+    } {
+        let device: u64 = ObjC.metal_device()
+        if device == 0 { return false }
+        let queue: u64 = ObjC.msg0(device, "newCommandQueue")
+        let pipeline: u64 = Metal.compile_vec_add_pipeline(device: device)
+        if pipeline == 0 {
+            ObjC.void0(queue, "release")
+            return false
+        }
+
+        let aligned: usize = Metal.align_page(count * 4)
+        // storageModeShared = 0 (Apple Silicon zero-copy Unified Memory!)
+        let buf_a: u64 = ObjC.msg2(device, "newBufferWithLength:options:", aligned as u64, 0)
+        let buf_b: u64 = ObjC.msg2(device, "newBufferWithLength:options:", aligned as u64, 0)
+        let buf_out: u64 = ObjC.msg2(device, "newBufferWithLength:options:", aligned as u64, 0)
+        let ptr_a: u64 = ObjC.msg0(buf_a, "contents")
+        let ptr_b: u64 = ObjC.msg0(buf_b, "contents")
+        for i in 0..count {
+            ObjC.store_u32(ptr_a, at: i, i as u32)
+            ObjC.store_u32(ptr_b, at: i, ((i as u32) *% 2 +% 1))
+        }
+
+        let cmd: u64 = ObjC.msg0(queue, "commandBuffer")
+        let enc: u64 = ObjC.msg0(cmd, "computeCommandEncoder")
+        ObjC.void1(enc, "setComputePipelineState:", pipeline)
+        ObjC.void3(enc, "setBuffer:offset:atIndex:", buf_a, 0, 0)
+        ObjC.void3(enc, "setBuffer:offset:atIndex:", buf_b, 0, 1)
+        ObjC.void3(enc, "setBuffer:offset:atIndex:", buf_out, 0, 2)
+        ObjC.set_bytes_u32(enc, count as u32, at: 3)
+        let groups: u32 = Metal.threadgroups_for(count as u32, threads_per_group: threads_per_group)
+        ObjC.dispatch_1d(enc, groups: groups as u64, threads: threads_per_group as u64)
+        ObjC.void0(enc, "endEncoding")
+        ObjC.void0(cmd, "commit")
+        ObjC.void0(cmd, "waitUntilCompleted")
+
+        let ptr_out: u64 = ObjC.msg0(buf_out, "contents")
+        let first: u32 = ObjC.load_u32(ptr_out, at: 0)
+        let last: u32 = ObjC.load_u32(ptr_out, at: count - 1)
+        let last_i: u32 = (count - 1) as u32
+        let expected_last: u32 = last_i +% (last_i *% 2 +% 1)
+        ObjC.void0(buf_a, "release"); ObjC.void0(buf_b, "release"); ObjC.void0(buf_out, "release")
+        ObjC.void0(pipeline, "release"); ObjC.void0(queue, "release")
+        first == 1 && last == expected_last
+    }
 }
 
 /// Deterministic headless CPU compute fallback (`CpuReferenceDevice: ComputeDevice`) for CI tests.
@@ -104,5 +166,9 @@ suite "ComputeDevice Protocol (Metal & CpuReferenceDevice)" {
             && CpuReferenceDevice.align_page(1) == 128
             && d1 == 1
             && dev.dispatches == 1
+    }
+
+    serialized test "Pure-al Metal dispatches 1,048,576-element vec_add_u32 on Apple Silicon Unified Memory via objc_msgSend" {
+        Metal.run_vec_add_u32(count: 1_048_576, threads_per_group: 256)
     }
 }

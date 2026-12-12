@@ -22,17 +22,36 @@ public enum TargetArch: String, Sendable, Equatable {
     case wasm128
 }
 
+/// Module import declaration (`use al.std.crypto.blake2b`).
+public struct UseDecl: Sendable, Equatable {
+    public let path: [String]
+
+    public init(path: [String]) {
+        self.path = path
+    }
+
+    public var qualifiedName: String { path.joined(separator: ".") }
+}
+
 /// Top-level parsed `al` source file.
 public struct ModuleFile: Sendable, Equatable {
     public let policy: SafetyPolicy
     public let isSeam: Bool
     public let name: [String]
+    public let imports: [UseDecl]
     public let declarations: [Decl]
 
-    public init(policy: SafetyPolicy, isSeam: Bool, name: [String], declarations: [Decl]) {
+    public init(
+        policy: SafetyPolicy,
+        isSeam: Bool,
+        name: [String],
+        imports: [UseDecl] = [],
+        declarations: [Decl]
+    ) {
         self.policy = policy
         self.isSeam = isSeam
         self.name = name
+        self.imports = imports
         self.declarations = declarations
     }
 }

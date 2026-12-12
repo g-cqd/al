@@ -3,12 +3,11 @@ internal import AlEmitLLVM
 internal import AlLink
 internal import AlLint
 internal import AlParse
-internal import AlRuntime
 internal import AlVerify
 internal import Foundation
 internal import Testing
 
-@Suite("al Standard Library (testing, concurrency, io, net, gpu) & Apple Silicon Runtime")
+@Suite("al Standard Library (testing, concurrency, crypto, io, net, gpu, simd)")
 struct StdlibTests {
     private static let stdlibFiles = [
         "stdlib/testing/assert.al",
@@ -41,12 +40,14 @@ struct StdlibTests {
         var totalInlineTests = 0
 
         for rel in Self.stdlibFiles {
-            let src = try String(contentsOf: TestSupport.repoRoot.appendingPathComponent(rel), encoding: .utf8)
-            let mod = try Parser.parse(src)
+            let fileURL = TestSupport.repoRoot.appendingPathComponent(rel)
+            let src = try String(contentsOf: fileURL, encoding: .utf8)
+            let parsed = try Parser.parse(src)
 
-            let lintViolations = AlLinter.lint(source: src, module: mod)
+            let lintViolations = AlLinter.lint(source: src, module: parsed)
             #expect(lintViolations.isEmpty, "AlLinter violations in \(rel): \(lintViolations)")
 
+            let mod = ModuleLoader.resolve(parsed, filePath: fileURL.path)
             let checked = Checker.check(mod)
             #expect(checked.isValid, "Checker errors in \(rel): \(checked.diagnostics)")
 
@@ -617,46 +618,39 @@ struct StdlibTests {
         #expect(outcomes.count == 1 && outcomes[0].passed)
     }
 
-    @Test("POSIX file I/O and POSIX loopback TCP + Darwin kqueue execute live")
-    func posixIOAndLoopbackTCP() throws {
-        // 1. POSIX file write + read round-trip
-        let tmpPath = FileManager.default.temporaryDirectory
-            .appendingPathComponent("al-posix-\(UUID().uuidString).bin").path
-        defer { try? FileManager.default.removeItem(atPath: tmpPath) }
-        let payload = Array("al-posix-io-verified-2026".utf8)
-        try AlPosixIO.writeFile(path: tmpPath, bytes: payload)
-        let readBack = try AlPosixIO.readFile(path: tmpPath)
-        #expect(readBack == payload)
+    @Test("Cross-file `use` imports resolve transitive stdlib dependencies and enforce `private` isolation")
+    func crossFileUseImportsAndPrivacy() throws {
+        let src = """
+            mod test.use_consumer
 
-        // 2. POSIX loopback TCP listener + client + Darwin kqueue readiness!
-        let (listenerFD, port) = try AlPosixNet.listenLoopback()
-        defer { AlPosixNet.closeFD(listenerFD) }
-        let clientFD = try AlPosixNet.connectLoopback(port: port)
-        defer { AlPosixNet.closeFD(clientFD) }
-        #expect(try AlPosixNet.waitReadable(fd: listenerFD, timeoutMs: 1000))
-        let serverFD = try AlPosixNet.acceptConnection(listenerFD: listenerFD)
-        defer { AlPosixNet.closeFD(serverFD) }
+            use al.std.crypto.constant_time
+            use al.std.crypto.blake2b
 
-        let msg = Array("ping-over-posix-kqueue".utf8)
-        try AlPosixNet.sendAll(fd: clientFD, bytes: msg)
-        #expect(try AlPosixNet.waitReadable(fd: serverFD, timeoutMs: 1000))
-        let received = try AlPosixNet.recvBytes(fd: serverFD, maxBytes: 64)
-        #expect(received == msg)
+            pub fun hashes_equal() -> bool {
+                var msg: Span<u8> = StackBuf.alloc(3)
+                msg[0] = 97; msg[1] = 98; msg[2] = 99
+                var d1: Span<u8> = StackBuf.alloc(32)
+                var d2: Span<u8> = StackBuf.alloc(32)
+                Blake2b.hash(msg, byte_len: 3, mut d1, digest_len: 32)
+                Blake2b.hash(msg, byte_len: 3, mut d2, digest_len: 32)
+                ConstantTime.equal_bytes(d1, d2)
+            }
+
+            test "imported Blake2b and ConstantTime compile and run across module boundary" {
+                hashes_equal()
+            }
+            """
+        let parsed = try Parser.parse(src)
+        #expect(parsed.imports.map(\.qualifiedName) == ["al.std.crypto.constant_time", "al.std.crypto.blake2b"])
+        let resolved = ModuleLoader.resolve(
+            parsed,
+            searchRoots: [TestSupport.repoRoot.appendingPathComponent("stdlib").path]
+        )
+        let checked = Checker.check(resolved)
+        #expect(checked.isValid, "unexpected errors: \(checked.diagnostics)")
+        let outcomes = try AlTestRunner.runTests(checked)
+        #expect(outcomes.count == 1 && outcomes[0].passed)
     }
-
-    #if os(macOS)
-        @Test("Apple Silicon Metal GPU Unified Memory executes vec_add_u32 over 1,048,576 elements")
-        func appleSiliconMetalUnifiedMemoryCompute() throws {
-            let count = 1_048_576
-            let (stats, first, last) = try AlMetalGPU.runVecAddU32(count: count, threadsPerGroup: 256, iterations: 16)
-            #expect(stats.alignedBytes == count * 4)
-            #expect(stats.threadgroups == 4096)
-            #expect(first == 1)  // 0 + (0*2 + 1)
-            let expectedLast = UInt32(count - 1) &+ UInt32((count - 1) * 2 + 1)
-            #expect(last == expectedLast)
-            #expect(stats.bandwidthGBs > 1.0)
-        }
-    #endif
 
     @Test("Comptime generic parameter (#W: usize) monomorphizes, verifies in FormalSAT, and folds constants in LLVM IR")
     func comptimeGenericSpecialization() throws {

@@ -27,7 +27,6 @@ let package = Package(
         .library(name: "AlEmitWasm", targets: ["AlEmitWasm"]),
         .library(name: "AlLink", targets: ["AlLink"]),
         .library(name: "AlPackage", targets: ["AlPackage"]),
-        .library(name: "AlRuntime", targets: ["AlRuntime"]),
         .library(name: "AlLSP", targets: ["AlLSP"]),
         .executable(name: "al", targets: ["al"])
     ],
@@ -117,10 +116,6 @@ let package = Package(
             swiftSettings: strictSettings
         ),
         .target(
-            name: "AlRuntime",
-            swiftSettings: strictSettings
-        ),
-        .target(
             name: "AlLSP",
             dependencies: [
                 "AlParse",
@@ -167,7 +162,6 @@ let package = Package(
                 "AlEmitWasm",
                 "AlLink",
                 "AlPackage",
-                "AlRuntime",
                 "AlLSP",
                 .product(name: "AemiLSP", package: "AemiLSP")
             ],

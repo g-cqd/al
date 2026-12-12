@@ -80,12 +80,24 @@ public struct Parser: Sendable {
         }
         consumeOptionalSemicolons()
 
+        var imports: [UseDecl] = []
+        while current.kind == .kwUse {
+            advance()
+            var usePath = [try expectIdent("import path")]
+            while current.kind == .dot {
+                advance()
+                usePath.append(try expectIdent("import path segment"))
+            }
+            imports.append(UseDecl(path: usePath))
+            consumeOptionalSemicolons()
+        }
+
         var decls: [Decl] = []
         while current.kind != .eof {
             decls.append(try parseTopDecl())
             consumeOptionalSemicolons()
         }
-        return ModuleFile(policy: policy, isSeam: isSeam, name: modPath, declarations: decls)
+        return ModuleFile(policy: policy, isSeam: isSeam, name: modPath, imports: imports, declarations: decls)
     }
 
     private mutating func parseSafetyPolicy() -> SafetyPolicy {

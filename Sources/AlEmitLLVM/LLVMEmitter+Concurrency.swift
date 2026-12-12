@@ -23,10 +23,13 @@ extension LLVMEmitter {
             effects.contains(.div) || effects.contains(.unsafe) || effects.contains(.async)
             || fn.isAsync || fn.isolation.canonicalActorName != nil
             || fn.name.hasPrefix("__al_test_")
-        let hasIO = effects.contains {
-            if case .io = $0 { return true }
-            return false
-        }
+        let hasSideEffect =
+            effects.contains {
+                switch $0 {
+                    case .io, .alloc, .unsafe, .async, .constantTime: return true
+                    default: return false
+                }
+            } || blockHasRuntimeCall(fn.body)
         let hasMut = fn.params.contains { $0.mode == .mut }
         let hasPtrParam =
             fn.params.contains { $0.name == "self" }
@@ -34,7 +37,7 @@ extension LLVMEmitter {
                 if case .span = $0.unwrappedSecret { return true }
                 return false
             }
-        if !mayDiverge && !hasIO && !hasNativeExterns {
+        if !mayDiverge && !hasSideEffect && !hasNativeExterns {
             attrs.append("willreturn")
             if !hasMut && !hasPtrParam {
                 attrs.append("memory(none)")
@@ -47,6 +50,52 @@ extension LLVMEmitter {
             attrs.append("inlinehint")
         }
         return attrs.joined(separator: " ")
+    }
+
+    private static func blockHasRuntimeCall(_ block: BlockExpr) -> Bool {
+        func exprUsesRuntime(_ expr: Expr) -> Bool {
+            switch expr {
+                case .call(let callee, _, let args):
+                    if case .member(.ident(let base), _) = callee,
+                        base == "ObjC" || base == "HeapBuf" || base == "TaskGroup" || base == "ConstantTime"
+                            || base == "Metal"
+                    {
+                        return true
+                    }
+                    return exprUsesRuntime(callee) || args.contains { exprUsesRuntime($0.value) }
+                case .member(let base, _): return exprUsesRuntime(base)
+                case .unary(_, let inner), .cast(let inner, _), .awaitExpr(let inner),
+                    .moveExpr(let inner), .mutExpr(let inner), .tryPropagate(let inner):
+                    return exprUsesRuntime(inner)
+                case .binary(_, let lhs, let rhs): return exprUsesRuntime(lhs) || exprUsesRuntime(rhs)
+                case .ifExpr(let cond, let thenB, let elseB):
+                    return exprUsesRuntime(cond) || blockHasRuntimeCall(thenB)
+                        || (elseB.map(blockHasRuntimeCall) ?? false)
+                case .block(let b): return blockHasRuntimeCall(b)
+                default: return false
+            }
+        }
+        for stmt in block.statements {
+            switch stmt {
+                case .letBind(_, _, let value), .varBind(_, _, let value), .asyncLetBind(_, _, let value),
+                    .assign(_, _, let value), .memberAssign(_, _, _, let value):
+                    if exprUsesRuntime(value) { return true }
+                case .indexAssign(_, let idx, let value):
+                    if exprUsesRuntime(idx) || exprUsesRuntime(value) { return true }
+                case .returnStmt(let expr): if let expr, exprUsesRuntime(expr) { return true }
+                case .expr(let expr): if exprUsesRuntime(expr) { return true }
+                case .forRange(let loop):
+                    if exprUsesRuntime(loop.start) || exprUsesRuntime(loop.end) || blockHasRuntimeCall(loop.body) {
+                        return true
+                    }
+                case .forCond(let loop):
+                    if exprUsesRuntime(loop.cond) || blockHasRuntimeCall(loop.body) { return true }
+                case .deferStmt(_, let body):
+                    if blockHasRuntimeCall(body) { return true }
+                case .breakStmt, .continueStmt: break
+            }
+        }
+        return block.trailingExpr.map(exprUsesRuntime) ?? false
     }
 
     private static func blockHasLoop(_ block: BlockExpr) -> Bool {

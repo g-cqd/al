@@ -304,6 +304,15 @@ extension Checker {
                 {
                     return (ctType, nil)
                 }
+                if baseName == "ObjC" {
+                    let ty: AlType =
+                        switch methodName {
+                            case "load_u32": .u32
+                            case "void0", "void1", "void3", "set_bytes_u32", "dispatch_1d", "store_u32": .void
+                            default: .u64
+                        }
+                    return (ty, nil)
+                }
                 if let localTy = ctx.env[baseName], case .simd(let lanes, let elem) = localTy.unwrappedSecret {
                     return (checkSimdInstanceType(lanes: lanes, elem: elem, method: methodName), nil)
                 }

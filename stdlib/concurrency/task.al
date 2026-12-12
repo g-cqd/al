@@ -1,5 +1,8 @@
 mod al.std.concurrency.task
 
+use al.std.concurrency.atomic
+use al.std.concurrency.sync
+
 /// Global actor serializing main-thread / UI state mutations (`isolated(main)`).
 /// Every method inside `MainActor` is isolated to `MainActor` by default;
 /// use `nonisolated` or `concurrent` to opt individual methods out.
@@ -89,18 +92,6 @@ pub struct TaskGroup<T> {
     } {
         in_flight == 0 ? 0 : (in_flight - 1)
     }
-}
-
-/// Local hardware atomic & mutex definitions for pure-`al` multi-threaded TaskGroup tests.
-pub struct Atomic<T> {
-    var value: T
-    pub fun create(_ initial: T) -> Atomic<T> { Atomic<T>(value: initial) }
-}
-
-pub struct Mutex<T> {
-    var lock_word: u32
-    var value: T
-    pub fun create(_ initial: T) -> Mutex<T> { Mutex<T>(lock_word: 0, value: initial) }
 }
 
 suite "Task<T> & TaskGroup<T>" {

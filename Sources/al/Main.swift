@@ -68,9 +68,9 @@ struct AlCLI {
         for file in files {
             guard let source = try? String(contentsOfFile: file, encoding: .utf8) else { continue }
             do {
-                let mod = try Parser.parse(source)
+                let parsed = try Parser.parse(source)
                 if cmd == "lint" {
-                    let violations = AlLinter.lint(source: source, module: mod)
+                    let violations = AlLinter.lint(source: source, module: parsed)
                     if violations.isEmpty {
                         print("[LINT OK] \(file)")
                     } else {
@@ -79,6 +79,7 @@ struct AlCLI {
                     }
                     continue
                 }
+                let mod = ModuleLoader.resolve(parsed, filePath: file)
                 let checked = Checker.check(mod)
                 guard checked.isValid else {
                     anyFailure = true
@@ -140,7 +141,7 @@ struct AlCLI {
         }
 
         do {
-            try runPipeline(cmd: cmd, source: source, args: args)
+            try runPipeline(cmd: cmd, filePath: filePath, source: source, args: args)
         } catch {
             fputs("al error: \(error)\n", stderr)
             exit(1)
@@ -168,8 +169,13 @@ struct AlCLI {
         }
     }
 
-    private static func runPipeline(cmd: String, source: String, args: [String]) throws {
-        let mod = try Parser.parse(source)
+    private static func runPipeline(cmd: String, filePath: String, source: String, args: [String]) throws {
+        let parsed = try Parser.parse(source)
+        if cmd == "lint" {
+            runLintCommand(source: source, mod: parsed)
+            return
+        }
+        let mod = ModuleLoader.resolve(parsed, filePath: filePath)
         let checked = Checker.check(mod)
         if !checked.isValid {
             for diag in checked.diagnostics {
@@ -180,10 +186,6 @@ struct AlCLI {
         }
         if cmd == "check" {
             print("ok: \(mod.name.joined(separator: ".")) (\(mod.policy), \(checked.functionTypes.count) funs)")
-            return
-        }
-        if cmd == "lint" {
-            runLintCommand(source: source, mod: mod)
             return
         }
         if cmd == "test" {

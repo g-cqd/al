@@ -380,6 +380,13 @@ extension LLVMEmitter {
                             default: break
                         }
                     }
+                    if baseName == "ObjC" {
+                        switch methodName {
+                            case "load_u32": return .u32
+                            case "void0", "void1", "void3", "set_bytes_u32", "dispatch_1d", "store_u32": return .void
+                            default: return .u64
+                        }
+                    }
                     if baseName == "Semaphore", methodName == "create" { return .structType("Semaphore") }
                     if ir.enumLayouts[baseName]?.case(methodName) != nil { return .enumType(baseName) }
                     if let slot = ir.locals[baseName], let owner = structTypeName(slot.type) {
