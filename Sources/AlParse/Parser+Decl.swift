@@ -2,7 +2,11 @@ internal import AlLex
 
 extension Parser {
     struct DeclModifiers {
-        var isPublic: Bool = false
+        var visibility: Visibility = .internal
+        var isPublic: Bool {
+            get { visibility == .public }
+            set { if newValue { visibility = .public } }
+        }
         var isNative: Bool = false
         var nativeABI: String?
         var isAsync: Bool = false
@@ -54,50 +58,51 @@ extension Parser {
 
     mutating func parseDeclModifiers() throws(ParseError) -> DeclModifiers {
         var mods = DeclModifiers()
-        while true {
-            if isIdent("isolated"), peek().kind == .lParen {
+        while try parseOneModifier(into: &mods) {}
+        return mods
+    }
+
+    private mutating func parseOneModifier(into mods: inout DeclModifiers) throws(ParseError) -> Bool {
+        if current.kind == .kwPub {
+            mods.visibility = .public
+            advance()
+            return true
+        }
+        guard current.kind == .ident else { return false }
+        switch rawText(current) {
+            case "isolated" where peek().kind == .lParen:
                 mods.isolation = try parseIsolatedAttr()
-            } else if isIdent("nonisolated") {
-                mods.isolation = .nonisolated
-                advance()
-            } else if isIdent("concurrent") {
-                mods.isolation = .concurrent
-                advance()
-            } else if isIdent("target") {
+            case "target":
                 mods.target = try parseTargetAttr()
-            } else if current.kind == .kwPub {
-                mods.isPublic = true
-                advance()
-            } else if isIdent("native") {
+            case "native":
                 mods.isNative = true
                 advance()
                 if current.kind == .stringLit {
                     let raw = text(advance())
                     mods.nativeABI = String(raw.dropFirst().dropLast())
                 }
-            } else if isIdent("async") {
-                mods.isAsync = true
-                advance()
-            } else if isIdent("throws") {
-                mods.isThrows = true
-                advance()
-            } else if isIdent("serialized") {
-                mods.isSerialized = true
-                advance()
-            } else if isIdent("global") {
-                mods.isGlobalActor = true
-                advance()
-            } else if isIdent("linear") {
-                mods.isLinear = true
-                advance()
-            } else if isIdent("packed") {
-                mods.isPacked = true
-                advance()
-            } else {
-                break
-            }
+            default:
+                return parseSimpleModifier(rawText(current), into: &mods)
         }
-        return mods
+        return true
+    }
+
+    private mutating func parseSimpleModifier(_ word: String, into mods: inout DeclModifiers) -> Bool {
+        switch word {
+            case "nonisolated": mods.isolation = .nonisolated
+            case "concurrent": mods.isolation = .concurrent
+            case "package": mods.visibility = .package
+            case "private": mods.visibility = .private
+            case "async": mods.isAsync = true
+            case "throws": mods.isThrows = true
+            case "serialized": mods.isSerialized = true
+            case "global": mods.isGlobalActor = true
+            case "linear": mods.isLinear = true
+            case "packed": mods.isPacked = true
+            default: return false
+        }
+        advance()
+        return true
     }
 
     mutating func parseIsolatedAttr() throws(ParseError) -> ActorIsolation {
@@ -260,7 +265,7 @@ extension Parser {
         let spec: SpecBlock? = isIdent("spec") ? try parseSpecBlock() : nil
         let body: BlockExpr = mods.isNative ? BlockExpr(statements: [], trailingExpr: nil) : try parseBlock()
         return FunctionDecl(
-            isPublic: mods.isPublic,
+            visibility: mods.visibility,
             isNative: mods.isNative,
             nativeABI: mods.nativeABI,
             isAsync: mods.isAsync,
@@ -354,7 +359,7 @@ extension Parser {
             var memberMods = try parseDeclModifiers()
             switch current.kind {
                 case .kwLet, .kwVar:
-                    fields.append(try parseFieldDecl(isPublic: memberMods.isPublic))
+                    fields.append(try parseFieldDecl(visibility: memberMods.visibility))
                 case .kwFun:
                     // Struct-level `isolated(...)` propagates to every method unless overridden
                     // by `concurrent`, `nonisolated`, or an explicit `isolated(...)`!
@@ -372,7 +377,7 @@ extension Parser {
         }
         try expect(.rBrace, "'}'")
         return StructDecl(
-            isPublic: mods.isPublic,
+            visibility: mods.visibility,
             isLinear: mods.isLinear,
             isPacked: mods.isPacked,
             isolation: mods.isolation,
@@ -384,7 +389,7 @@ extension Parser {
         )
     }
 
-    private mutating func parseFieldDecl(isPublic: Bool) throws(ParseError) -> FieldDecl {
+    private mutating func parseFieldDecl(visibility: Visibility) throws(ParseError) -> FieldDecl {
         let isMut = current.kind == .kwVar
         advance()
         let fieldName = try expectIdent("field name")
@@ -395,7 +400,13 @@ extension Parser {
             advance()
             defVal = try parseExpr()
         }
-        return FieldDecl(isPublic: isPublic, isMutable: isMut, name: fieldName, type: fieldType, defaultValue: defVal)
+        return FieldDecl(
+            visibility: visibility,
+            isMutable: isMut,
+            name: fieldName,
+            type: fieldType,
+            defaultValue: defVal
+        )
     }
 
     private mutating func parseEnumDecl(mods: DeclModifiers) throws(ParseError) -> EnumDecl {

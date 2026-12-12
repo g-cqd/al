@@ -1,3 +1,19 @@
+/// Swift-style 4-level access control:
+///   - `private`: file- or enclosing-type-scoped (emits LLVM `internal` linkage)
+///   - default (`internal`): module-scoped across all files declaring the same `mod`
+///   - `package`: shared across modules inside the same `al.toml` package
+///   - `pub` (`public`): exported outside the package & audited by `proven`/`sealed`/`seam`
+public enum Visibility: Int, Sendable, Equatable, Comparable {
+    case `private` = 0
+    case `internal` = 1
+    case `package` = 2
+    case `public` = 3
+
+    public static func < (lhs: Self, rhs: Self) -> Bool {
+        lhs.rawValue < rhs.rawValue
+    }
+}
+
 /// Compile-time actor isolation domain (Swift 6.4 `SE-0461` + custom `global actor` semantics).
 public enum ActorIsolation: Sendable, Equatable {
     /// Inherits the enclosing type/caller isolation by default (zero accidental thread hops).
@@ -223,7 +239,8 @@ public struct ParamDecl: Sendable, Equatable {
 }
 
 public struct FunctionDecl: Sendable, Equatable {
-    public let isPublic: Bool
+    public let visibility: Visibility
+    public var isPublic: Bool { visibility == .public }
     public let isNative: Bool
     public let nativeABI: String?
     public let isAsync: Bool
@@ -238,7 +255,8 @@ public struct FunctionDecl: Sendable, Equatable {
     public let body: BlockExpr
 
     public init(
-        isPublic: Bool,
+        visibility: Visibility? = nil,
+        isPublic: Bool = false,
         isNative: Bool = false,
         nativeABI: String? = nil,
         isAsync: Bool = false,
@@ -252,7 +270,7 @@ public struct FunctionDecl: Sendable, Equatable {
         spec: SpecBlock?,
         body: BlockExpr
     ) {
-        self.isPublic = isPublic
+        self.visibility = visibility ?? (isPublic ? .public : .internal)
         self.isNative = isNative
         self.nativeABI = nativeABI
         self.isAsync = isAsync
@@ -269,14 +287,22 @@ public struct FunctionDecl: Sendable, Equatable {
 }
 
 public struct FieldDecl: Sendable, Equatable {
-    public let isPublic: Bool
+    public let visibility: Visibility
+    public var isPublic: Bool { visibility == .public }
     public let isMutable: Bool
     public let name: String
     public let type: TypeExpr
     public let defaultValue: Expr?
 
-    public init(isPublic: Bool, isMutable: Bool, name: String, type: TypeExpr, defaultValue: Expr?) {
-        self.isPublic = isPublic
+    public init(
+        visibility: Visibility? = nil,
+        isPublic: Bool = false,
+        isMutable: Bool,
+        name: String,
+        type: TypeExpr,
+        defaultValue: Expr?
+    ) {
+        self.visibility = visibility ?? (isPublic ? .public : .internal)
         self.isMutable = isMutable
         self.name = name
         self.type = type
@@ -285,7 +311,8 @@ public struct FieldDecl: Sendable, Equatable {
 }
 
 public struct StructDecl: Sendable, Equatable {
-    public let isPublic: Bool
+    public let visibility: Visibility
+    public var isPublic: Bool { visibility == .public }
     public let isLinear: Bool
     public let isPacked: Bool
     public let isolation: ActorIsolation
@@ -296,7 +323,8 @@ public struct StructDecl: Sendable, Equatable {
     public let methods: [FunctionDecl]
 
     public init(
-        isPublic: Bool,
+        visibility: Visibility? = nil,
+        isPublic: Bool = false,
         isLinear: Bool,
         isPacked: Bool,
         isolation: ActorIsolation = .inherited,
@@ -306,7 +334,7 @@ public struct StructDecl: Sendable, Equatable {
         fields: [FieldDecl],
         methods: [FunctionDecl]
     ) {
-        self.isPublic = isPublic
+        self.visibility = visibility ?? (isPublic ? .public : .internal)
         self.isLinear = isLinear
         self.isPacked = isPacked
         self.isolation = isolation

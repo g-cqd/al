@@ -23,6 +23,8 @@ struct StdlibTests {
         "stdlib/concurrency/task.al",
         "stdlib/concurrency/thread.al",
         "stdlib/concurrency/session.al",
+        "stdlib/crypto/blake2b.al",
+        "stdlib/crypto/argon2.al",
         "stdlib/io/posix.al",
         "stdlib/io/file.al",
         "stdlib/net/addr.al",

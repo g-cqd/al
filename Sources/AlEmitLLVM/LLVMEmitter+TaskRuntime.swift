@@ -11,6 +11,7 @@ extension LLVMEmitter {
         var needsUnfairLock: Bool = false
         var needsDispatchSem: Bool = false
         var needsPthread: Bool = false
+        var needsHeapAlloc: Bool = false
         var actorLocks: Set<String> = []
         var workerTypeDefs: [String] = []
         var workerThunks: [String] = []
@@ -46,6 +47,13 @@ extension LLVMEmitter {
 
                 """
         }
+        if reqs.needsHeapAlloc {
+            out += """
+                declare ptr @calloc(i64, i64)
+                declare void @free(ptr)
+
+                """
+        }
         for actor in reqs.actorLocks.sorted() {
             out += "@__al_actor_lock_\(actor) = internal global i32 0, align 4\n"
         }
@@ -59,6 +67,14 @@ extension LLVMEmitter {
         args: [CallArg],
         into ir: inout IRBuilder
     ) -> String? {
+        if case .member(.ident("HeapBuf"), "free") = callee,
+            case .ident(let bufName)? = args.first?.value,
+            let slot = ir.locals[bufName]
+        {
+            ir.runtime.needsHeapAlloc = true
+            ir.emit("call void @free(ptr \(slot.irName))")
+            return "0"
+        }
         if case .member(.ident("Semaphore"), "create") = callee {
             return emitSemaphoreCreate(args: args, into: &ir)
         }
@@ -206,6 +222,7 @@ extension LLVMEmitter {
                 fieldTypes.append(
                     llvmType(cap.slot.type, layouts: parentIR.structLayouts, enumLayouts: parentIR.enumLayouts)
                 )
+                if cap.slot.lenName != nil { fieldTypes.append("i64") }
             }
         }
         parentIR.runtime.workerTypeDefs.append("\(argTyName) = type { \(fieldTypes.joined(separator: ", ")) }")
@@ -227,8 +244,8 @@ extension LLVMEmitter {
         wir.emit("\(widVal) = load i64, ptr \(widPtr)")
         wir.locals[widParam] = LocalSlot(irName: widVal, type: .usize, isPointer: false, lenName: nil)
 
-        for (idx, cap) in captures.enumerated() {
-            let fieldIdx = idx + 1
+        var fieldIdx = 1
+        for cap in captures {
             let ptr = wir.fresh("cap_p")
             let loaded = wir.fresh("cap_v")
             let fTy =
@@ -237,11 +254,21 @@ extension LLVMEmitter {
                 : llvmType(cap.slot.type, layouts: parentIR.structLayouts, enumLayouts: parentIR.enumLayouts)
             wir.emit("\(ptr) = getelementptr inbounds \(argTyName), ptr %raw_arg, i32 0, i32 \(fieldIdx)")
             wir.emit("\(loaded) = load \(fTy), ptr \(ptr)")
+            fieldIdx += 1
+            var loadedLen: String?
+            if !cap.slot.isPointer, cap.slot.lenName != nil {
+                let lenPtr = wir.fresh("cap_lp")
+                let lenVal = wir.fresh("cap_lv")
+                wir.emit("\(lenPtr) = getelementptr inbounds \(argTyName), ptr %raw_arg, i32 0, i32 \(fieldIdx)")
+                wir.emit("\(lenVal) = load i64, ptr \(lenPtr)")
+                loadedLen = lenVal
+                fieldIdx += 1
+            }
             wir.locals[cap.name] = LocalSlot(
                 irName: loaded,
                 type: cap.slot.type,
                 isPointer: cap.slot.isPointer,
-                lenName: cap.slot.lenName
+                lenName: loadedLen
             )
         }
 
@@ -292,14 +319,22 @@ extension LLVMEmitter {
         ir.emit("\(argSlot) = getelementptr inbounds [64 x \(argTyName)], ptr \(argsArr), i64 0, i64 \(si)")
         ir.emit("\(widField) = getelementptr inbounds \(argTyName), ptr \(argSlot), i32 0, i32 0")
         ir.emit("store i64 \(si), ptr \(widField)")
-        for (idx, cap) in captures.enumerated() {
+        var storeIdx = 1
+        for cap in captures {
             let fld = ir.fresh("cap_fld")
             let fTy =
                 cap.slot.isPointer
                 ? "ptr"
                 : llvmType(cap.slot.type, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
-            ir.emit("\(fld) = getelementptr inbounds \(argTyName), ptr \(argSlot), i32 0, i32 \(idx + 1)")
+            ir.emit("\(fld) = getelementptr inbounds \(argTyName), ptr \(argSlot), i32 0, i32 \(storeIdx)")
             ir.emit("store \(fTy) \(cap.slot.irName), ptr \(fld)")
+            storeIdx += 1
+            if !cap.slot.isPointer, let lenName = cap.slot.lenName {
+                let lfld = ir.fresh("cap_lfld")
+                ir.emit("\(lfld) = getelementptr inbounds \(argTyName), ptr \(argSlot), i32 0, i32 \(storeIdx)")
+                ir.emit("store i64 \(lenName), ptr \(lfld)")
+                storeIdx += 1
+            }
         }
         let thSlot = ir.fresh("th_slot")
         let rc = ir.fresh("pth_rc")

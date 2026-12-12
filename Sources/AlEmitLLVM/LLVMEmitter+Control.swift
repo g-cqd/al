@@ -50,12 +50,7 @@ extension LLVMEmitter {
                 }
 
             case .varBind(let name, let tyExpr, let val):
-                if case .call(.member(.ident("StackBuf"), "alloc"), _, let allocArgs) = val,
-                    case .intLit(let cap)? = allocArgs.first?.value
-                {
-                    let ptr = ir.fresh("\(name)_buf")
-                    ir.emit("\(ptr) = alloca [\(cap) x i8], align 16")
-                    ir.locals[name] = LocalSlot(irName: ptr, type: .span(.u8), isPointer: false, lenName: "\(cap)")
+                if emitBufferBindingIfNeeded(name: name, val: val, into: &ir) {
                     return
                 }
                 let ty = tyExpr.map(resolveTypeExpr) ?? inferExprType(val, ir: ir, hint: retType)
@@ -121,6 +116,44 @@ extension LLVMEmitter {
                     _ = emitExpr(expr, hint: retType, into: &ir)
                 }
         }
+    }
+
+    private static func emitBufferBindingIfNeeded(name: String, val: Expr, into ir: inout IRBuilder) -> Bool {
+        guard case .call(.member(.ident(let base), let fn), _, let args) = val, let first = args.first?.value else {
+            return false
+        }
+        if base == "StackBuf", case .intLit(let cap) = first {
+            let spec: (elem: AlType, irTy: String)? =
+                switch fn {
+                    case "alloc": (.u8, "i8")
+                    case "alloc_u32": (.u32, "i32")
+                    case "alloc_u64": (.u64, "i64")
+                    default: nil
+                }
+            guard let spec else { return false }
+            let ptr = ir.fresh("\(name)_buf")
+            ir.emit("\(ptr) = alloca [\(cap) x \(spec.irTy)], align 16")
+            ir.locals[name] = LocalSlot(irName: ptr, type: .span(spec.elem), isPointer: false, lenName: "\(cap)")
+            return true
+        }
+        if base == "HeapBuf" {
+            let spec: (elem: AlType, bytes: Int)? =
+                switch fn {
+                    case "alloc": (.u8, 1)
+                    case "alloc_u32": (.u32, 4)
+                    case "alloc_u64": (.u64, 8)
+                    default: nil
+                }
+            guard let spec else { return false }
+            ir.runtime.needsHeapAlloc = true
+            let rawCount = emitExpr(first, hint: .usize, into: &ir)
+            let count64 = coerceValue(rawCount, from: inferExprType(first, ir: ir, hint: .usize), to: .usize, into: &ir)
+            let ptr = ir.fresh("\(name)_hbuf")
+            ir.emit("\(ptr) = call ptr @calloc(i64 \(count64), i64 \(spec.bytes))")
+            ir.locals[name] = LocalSlot(irName: ptr, type: .span(spec.elem), isPointer: false, lenName: count64)
+            return true
+        }
+        return false
     }
 
     private static func emitAssign(target: String, op: AssignOp, val: Expr, into ir: inout IRBuilder) {
