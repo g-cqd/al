@@ -16,7 +16,7 @@ internal import Foundation
 
 @main
 struct AlCLI {
-    static func main() {
+    static func main() async {
         let args = Array(CommandLine.arguments.dropFirst())
         guard !args.isEmpty else {
             if FileManager.default.fileExists(atPath: "src/lib.al") {
@@ -34,8 +34,8 @@ struct AlCLI {
 
         let cmd = args[0]
         if cmd == "lsp" {
-            LspServer().runStdioLoop()
-            return
+            let code = await AlLanguageService.runStandardStreams()
+            exit(code)
         }
         if cmd == "pkg" {
             runPackageCommand(Array(args.dropFirst()))

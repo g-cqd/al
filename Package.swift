@@ -32,7 +32,8 @@ let package = Package(
         .executable(name: "al", targets: ["al"])
     ],
     dependencies: [
-        .package(path: "../family/AemiFormal")
+        .package(path: "../family/AemiFormal"),
+        .package(path: "../family/AemiLSP")
     ],
     targets: [
         .target(
@@ -119,7 +120,13 @@ let package = Package(
         ),
         .target(
             name: "AlLSP",
-            dependencies: ["AlParse", "AlCheck", "AlLint", "AlVerify"],
+            dependencies: [
+                "AlParse",
+                "AlCheck",
+                "AlLint",
+                "AlVerify",
+                .product(name: "AemiLSP", package: "AemiLSP")
+            ],
             swiftSettings: strictSettings
         ),
         .executableTarget(
@@ -159,7 +166,8 @@ let package = Package(
                 "AlLink",
                 "AlPackage",
                 "AlRuntime",
-                "AlLSP"
+                "AlLSP",
+                .product(name: "AemiLSP", package: "AemiLSP")
             ],
             swiftSettings: strictSettings
         )
