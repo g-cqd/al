@@ -28,8 +28,17 @@ extension Checker {
                     ctx.error("cannot assign 'secret' value to public variable '\(target)'")
                 }
 
+            case .indexAssign(_, let idx, let val):
+                if checkExpr(idx, ctx: &ctx).isSecret {
+                    ctx.error("secret value cannot be used as an array/span index (cache timing side-channel)")
+                }
+                _ = checkExpr(val, ctx: &ctx)
+
             case .returnStmt(let expr):
                 if let expr { _ = checkExpr(expr, ctx: &ctx) }
+
+            case .breakStmt, .continueStmt:
+                break
 
             case .forRange(let loop):
                 _ = checkExpr(loop.start, ctx: &ctx)

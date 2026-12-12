@@ -2,7 +2,8 @@ public import AlCheck
 internal import AlParse
 
 /// Lane-2 Broad-Architecture LLVM IR emitter (`.ll`) — targets every CPU supported by LLVM
-/// with `noalias` pointer annotations and whole-program LTO/PGO without going through C!
+/// with `noalias` pointer annotations, short-circuit logic, `switch`, `for`/`break`/`continue`,
+/// `mut Span<T>` writes, and sibling function calls — zero C intermediary!
 public enum LLVMEmitter {
     struct LocalSlot {
         let irName: String
@@ -11,11 +12,19 @@ public enum LLVMEmitter {
         let lenName: String?
     }
 
+    struct LoopLabels {
+        let continueLabel: String
+        let breakLabel: String
+    }
+
     struct IRBuilder {
         var lines: [String] = []
         var locals: [String: LocalSlot] = [:]
+        var fnSigs: [String: FunctionSignature] = [:]
+        var loopStack: [LoopLabels] = []
         var nextReg: Int = 0
         var nextLabel: Int = 0
+        var terminated: Bool = false
 
         mutating func fresh(_ prefix: String = "t") -> String {
             nextReg += 1
@@ -28,11 +37,19 @@ public enum LLVMEmitter {
         }
 
         mutating func emit(_ line: String) {
-            lines.append("  \(line)")
+            if !terminated { lines.append("  \(line)") }
+        }
+
+        mutating func emitTerminator(_ line: String) {
+            if !terminated {
+                lines.append("  \(line)")
+                terminated = true
+            }
         }
 
         mutating func label(_ name: String) {
             lines.append("\(name):")
+            terminated = false
         }
     }
 
@@ -42,22 +59,27 @@ public enum LLVMEmitter {
 
         for decl in checked.module.declarations {
             guard case .function(let fn) = decl, let sig = checked.functionTypes[fn.name] else { continue }
-            out += emitFunction(fn, sig: sig)
+            out += emitFunction(fn, sig: sig, fnSigs: checked.functionTypes)
             out += "\n"
         }
         return out
     }
 
-    private static func emitFunction(_ fn: FunctionDecl, sig: FunctionSignature) -> String {
+    private static func emitFunction(
+        _ fn: FunctionDecl,
+        sig: FunctionSignature,
+        fnSigs: [String: FunctionSignature]
+    ) -> String {
         var ir = IRBuilder()
+        ir.fnSigs = fnSigs
         var paramDecls: [String] = []
 
         for (param, ty) in zip(fn.params, sig.params) {
             if case .span = ty.unwrappedSecret {
                 let pName = "%\(param.name)_ptr"
                 let lName = "%\(param.name)_len"
-                // MVS + Span guarantees non-aliasing read-only view (`noalias readonly`)!
-                paramDecls.append("ptr noalias readonly \(pName)")
+                let attr = param.mode == .mut ? "ptr noalias" : "ptr noalias readonly"
+                paramDecls.append("\(attr) \(pName)")
                 paramDecls.append("i64 \(lName)")
                 ir.locals[param.name] = LocalSlot(irName: pName, type: ty, isPointer: false, lenName: lName)
             } else {
@@ -73,14 +95,27 @@ public enum LLVMEmitter {
         out += "entry:\n"
 
         let resultVal = emitBlock(fn.body, targetType: sig.returnType, into: &ir)
-        if sig.returnType == .void {
-            ir.emit("ret void")
-        } else {
-            ir.emit("ret \(retTy) \(resultVal)")
+        if !ir.terminated {
+            if sig.returnType == .void {
+                ir.emitTerminator("ret void")
+            } else {
+                let coerced = coerceValue(
+                    resultVal,
+                    from: inferTrailingType(fn.body, ir: ir, fallback: sig.returnType),
+                    to: sig.returnType,
+                    into: &ir
+                )
+                ir.emitTerminator("ret \(retTy) \(coerced)")
+            }
         }
         out += ir.lines.joined(separator: "\n")
         out += "\n}\n"
         return out
+    }
+
+    private static func inferTrailingType(_ block: BlockExpr, ir: IRBuilder, fallback: AlType) -> AlType {
+        guard let trailing = block.trailingExpr else { return fallback }
+        return inferExprType(trailing, ir: ir, hint: fallback)
     }
 
     static func llvmType(_ ty: AlType) -> String {
@@ -97,11 +132,36 @@ public enum LLVMEmitter {
         }
     }
 
+    static func bitWidth(_ ty: AlType) -> Int {
+        switch ty.unwrappedSecret {
+            case .bool: return 1
+            case .u8: return 8
+            case .u16: return 16
+            case .u32, .i32: return 32
+            case .u64, .i64, .usize: return 64
+            default: return 64
+        }
+    }
+
+    static func coerceValue(_ val: String, from src: AlType, to dst: AlType, into ir: inout IRBuilder) -> String {
+        let srcW = bitWidth(src)
+        let dstW = bitWidth(dst)
+        if srcW == dstW || dst == .void { return val }
+        let res = ir.fresh("conv")
+        if srcW < dstW {
+            let op = src.isSignedInt ? "sext" : "zext"
+            ir.emit("\(res) = \(op) i\(srcW) \(val) to i\(dstW)")
+        } else {
+            ir.emit("\(res) = trunc i\(srcW) \(val) to i\(dstW)")
+        }
+        return res
+    }
+
     static func resolveTypeExpr(_ ty: TypeExpr) -> AlType {
         switch ty {
             case .secret(let inner), .linear(let inner), .optional(let inner):
                 return resolveTypeExpr(inner)
-            case .named(let name, _):
+            case .named(let name, let args):
                 switch name {
                     case "bool": return .bool
                     case "u8": return .u8
@@ -110,6 +170,8 @@ public enum LLVMEmitter {
                     case "u64": return .u64
                     case "usize": return .usize
                     case "i64": return .i64
+                    case "Span":
+                        return .span(args.first.map(resolveTypeExpr) ?? .u8)
                     default: return .i32
                 }
             default:

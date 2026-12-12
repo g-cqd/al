@@ -1,0 +1,305 @@
+internal import AlCheck
+internal import AlParse
+
+extension LLVMEmitter {
+    static func emitBlock(
+        _ block: BlockExpr,
+        targetType: AlType,
+        fnReturnType: AlType? = nil,
+        into ir: inout IRBuilder
+    ) -> String {
+        let retTy = fnReturnType ?? targetType
+        for stmt in block.statements {
+            if ir.terminated { break }
+            emitStmt(stmt, retType: retTy, into: &ir)
+        }
+        guard !ir.terminated, let trailing = block.trailingExpr else { return "0" }
+        if case .ifExpr(let cond, let thenB, let elseB) = trailing {
+            if elseB == nil || targetType == .void {
+                emitIfStmt(cond: cond, thenB: thenB, elseB: elseB, retType: retTy, into: &ir)
+                return "0"
+            }
+            if let elseB, !thenB.statements.isEmpty || !elseB.statements.isEmpty {
+                return emitIfValue(
+                    cond: cond,
+                    thenB: thenB,
+                    elseB: elseB,
+                    targetType: targetType,
+                    fnReturnType: retTy,
+                    into: &ir
+                )
+            }
+        }
+        return emitExpr(trailing, hint: targetType, into: &ir)
+    }
+
+    private static func emitStmt(_ stmt: Stmt, retType: AlType, into ir: inout IRBuilder) {
+        switch stmt {
+            case .letBind(let name, let tyExpr, let val):
+                let ty = tyExpr.map(resolveTypeExpr) ?? inferExprType(val, ir: ir, hint: retType)
+                let rhs = emitExpr(val, hint: ty, into: &ir)
+                let coerced = coerceValue(rhs, from: inferExprType(val, ir: ir, hint: ty), to: ty, into: &ir)
+                ir.locals[name] = LocalSlot(irName: coerced, type: ty, isPointer: false, lenName: nil)
+
+            case .varBind(let name, let tyExpr, let val):
+                let ty = tyExpr.map(resolveTypeExpr) ?? inferExprType(val, ir: ir, hint: retType)
+                let ptr = ir.fresh("\(name)_slot")
+                ir.emit("\(ptr) = alloca \(llvmType(ty))")
+                let initVal = emitExpr(val, hint: ty, into: &ir)
+                let coerced = coerceValue(initVal, from: inferExprType(val, ir: ir, hint: ty), to: ty, into: &ir)
+                ir.emit("store \(llvmType(ty)) \(coerced), ptr \(ptr)")
+                ir.locals[name] = LocalSlot(irName: ptr, type: ty, isPointer: true, lenName: nil)
+
+            case .assign(let target, let op, let val):
+                emitAssign(target: target, op: op, val: val, into: &ir)
+
+            case .indexAssign(let target, let idx, let val):
+                emitIndexAssign(target: target, idx: idx, val: val, into: &ir)
+
+            case .returnStmt(let expr):
+                if let expr {
+                    let val = emitExpr(expr, hint: retType, into: &ir)
+                    let coerced = coerceValue(
+                        val,
+                        from: inferExprType(expr, ir: ir, hint: retType),
+                        to: retType,
+                        into: &ir
+                    )
+                    ir.emitTerminator("ret \(llvmType(retType)) \(coerced)")
+                } else {
+                    ir.emitTerminator("ret void")
+                }
+
+            case .breakStmt:
+                if let loop = ir.loopStack.last { ir.emitTerminator("br label %\(loop.breakLabel)") }
+
+            case .continueStmt:
+                if let loop = ir.loopStack.last { ir.emitTerminator("br label %\(loop.continueLabel)") }
+
+            case .forRange(let loop):
+                emitForRange(loop, retType: retType, into: &ir)
+
+            case .forCond(let loop):
+                emitForCond(loop, retType: retType, into: &ir)
+
+            case .deferStmt:
+                break
+
+            case .expr(let expr):
+                if case .ifExpr(let cond, let thenB, let elseB) = expr {
+                    emitIfStmt(cond: cond, thenB: thenB, elseB: elseB, retType: retType, into: &ir)
+                } else {
+                    _ = emitExpr(expr, hint: retType, into: &ir)
+                }
+        }
+    }
+
+    private static func emitAssign(target: String, op: AssignOp, val: Expr, into ir: inout IRBuilder) {
+        guard let slot = ir.locals[target], slot.isPointer else { return }
+        let tyStr = llvmType(slot.type)
+        let rawRhs = emitExpr(val, hint: slot.type, into: &ir)
+        let rhs = coerceValue(rawRhs, from: inferExprType(val, ir: ir, hint: slot.type), to: slot.type, into: &ir)
+        if op == .set {
+            ir.emit("store \(tyStr) \(rhs), ptr \(slot.irName)")
+            return
+        }
+        let cur = ir.fresh("cur")
+        ir.emit("\(cur) = load \(tyStr), ptr \(slot.irName)")
+        let next = ir.fresh("upd")
+        let inst: String
+        switch op {
+            case .add: inst = "add"
+            case .sub: inst = "sub"
+            case .mul: inst = "mul"
+            case .bitOr: inst = "or"
+            case .bitAnd: inst = "and"
+            case .bitXor: inst = "xor"
+            case .set: inst = "add"
+        }
+        ir.emit("\(next) = \(inst) \(tyStr) \(cur), \(rhs)")
+        ir.emit("store \(tyStr) \(next), ptr \(slot.irName)")
+    }
+
+    private static func emitIndexAssign(target: String, idx: Expr, val: Expr, into ir: inout IRBuilder) {
+        guard let slot = ir.locals[target], case .span(let elemTy) = slot.type.unwrappedSecret else { return }
+        let idxRaw = emitExpr(idx, hint: .usize, into: &ir)
+        let idx64 = coerceValue(idxRaw, from: inferExprType(idx, ir: ir, hint: .usize), to: .usize, into: &ir)
+        let valRaw = emitExpr(val, hint: elemTy, into: &ir)
+        let valCoerced = coerceValue(valRaw, from: inferExprType(val, ir: ir, hint: elemTy), to: elemTy, into: &ir)
+        let elemStr = llvmType(elemTy)
+        let gep = ir.fresh("gep")
+        ir.emit("\(gep) = getelementptr inbounds \(elemStr), ptr \(slot.irName), i64 \(idx64)")
+        ir.emit("store \(elemStr) \(valCoerced), ptr \(gep)")
+    }
+
+    private static func emitForRange(_ loop: ForRangeStmt, retType: AlType, into ir: inout IRBuilder) {
+        let iSlot = ir.fresh("i_slot")
+        ir.emit("\(iSlot) = alloca i64")
+        let startVal = emitExpr(loop.start, hint: .usize, into: &ir)
+        let endVal = emitExpr(loop.end, hint: .usize, into: &ir)
+        ir.emit("store i64 \(startVal), ptr \(iSlot)")
+        ir.locals[loop.binding] = LocalSlot(irName: iSlot, type: .usize, isPointer: true, lenName: nil)
+
+        let headLbl = ir.freshLabel("for_head")
+        let bodyLbl = ir.freshLabel("for_body")
+        let stepLbl = ir.freshLabel("for_step")
+        let exitLbl = ir.freshLabel("for_exit")
+
+        ir.emitTerminator("br label %\(headLbl)")
+        ir.label(headLbl)
+        let curI = ir.fresh("i")
+        ir.emit("\(curI) = load i64, ptr \(iSlot)")
+        let cmp = ir.fresh("cmp")
+        ir.emit("\(cmp) = icmp \(loop.inclusive ? "ule" : "ult") i64 \(curI), \(endVal)")
+        ir.emitTerminator("br i1 \(cmp), label %\(bodyLbl), label %\(exitLbl)")
+
+        ir.label(bodyLbl)
+        ir.loopStack.append(LoopLabels(continueLabel: stepLbl, breakLabel: exitLbl))
+        _ = emitBlock(loop.body, targetType: .void, fnReturnType: retType, into: &ir)
+        ir.loopStack.removeLast()
+        ir.emitTerminator("br label %\(stepLbl)")
+
+        ir.label(stepLbl)
+        let cur2 = ir.fresh("i")
+        let inc = ir.fresh("inc")
+        ir.emit("\(cur2) = load i64, ptr \(iSlot)")
+        ir.emit("\(inc) = add i64 \(cur2), 1")
+        ir.emit("store i64 \(inc), ptr \(iSlot)")
+        ir.emitTerminator("br label %\(headLbl)")
+
+        ir.label(exitLbl)
+    }
+
+    private static func emitForCond(_ loop: ForCondStmt, retType: AlType, into ir: inout IRBuilder) {
+        let headLbl = ir.freshLabel("while_head")
+        let bodyLbl = ir.freshLabel("while_body")
+        let exitLbl = ir.freshLabel("while_exit")
+
+        ir.emitTerminator("br label %\(headLbl)")
+        ir.label(headLbl)
+        let condVal = emitExpr(loop.cond, hint: .bool, into: &ir)
+        ir.emitTerminator("br i1 \(condVal), label %\(bodyLbl), label %\(exitLbl)")
+
+        ir.label(bodyLbl)
+        ir.loopStack.append(LoopLabels(continueLabel: headLbl, breakLabel: exitLbl))
+        _ = emitBlock(loop.body, targetType: .void, fnReturnType: retType, into: &ir)
+        ir.loopStack.removeLast()
+        ir.emitTerminator("br label %\(headLbl)")
+
+        ir.label(exitLbl)
+    }
+
+    static func emitIfStmt(
+        cond: Expr,
+        thenB: BlockExpr,
+        elseB: BlockExpr?,
+        retType: AlType,
+        into ir: inout IRBuilder
+    ) {
+        let condVal = emitExpr(cond, hint: .bool, into: &ir)
+        let thenLbl = ir.freshLabel("then")
+        let elseLbl = ir.freshLabel("else")
+        let mergeLbl = ir.freshLabel("endif")
+
+        ir.emitTerminator("br i1 \(condVal), label %\(thenLbl), label %\(elseB != nil ? elseLbl : mergeLbl)")
+        ir.label(thenLbl)
+        _ = emitBlock(thenB, targetType: .void, fnReturnType: retType, into: &ir)
+        ir.emitTerminator("br label %\(mergeLbl)")
+
+        if let elseB {
+            ir.label(elseLbl)
+            _ = emitBlock(elseB, targetType: .void, fnReturnType: retType, into: &ir)
+            ir.emitTerminator("br label %\(mergeLbl)")
+        }
+        ir.label(mergeLbl)
+    }
+
+    static func emitIfValue(
+        cond: Expr,
+        thenB: BlockExpr,
+        elseB: BlockExpr,
+        targetType: AlType,
+        fnReturnType: AlType? = nil,
+        into ir: inout IRBuilder
+    ) -> String {
+        let resSlot = ir.fresh("if_res")
+        let tyStr = llvmType(targetType)
+        ir.emit("\(resSlot) = alloca \(tyStr)")
+        let condVal = emitExpr(cond, hint: .bool, into: &ir)
+        let thenLbl = ir.freshLabel("then")
+        let elseLbl = ir.freshLabel("else")
+        let mergeLbl = ir.freshLabel("endif")
+
+        ir.emitTerminator("br i1 \(condVal), label %\(thenLbl), label %\(elseLbl)")
+        ir.label(thenLbl)
+        let tVal = emitBlock(thenB, targetType: targetType, fnReturnType: fnReturnType ?? targetType, into: &ir)
+        ir.emit("store \(tyStr) \(tVal), ptr \(resSlot)")
+        ir.emitTerminator("br label %\(mergeLbl)")
+
+        ir.label(elseLbl)
+        let eVal = emitBlock(elseB, targetType: targetType, fnReturnType: fnReturnType ?? targetType, into: &ir)
+        ir.emit("store \(tyStr) \(eVal), ptr \(resSlot)")
+        ir.emitTerminator("br label %\(mergeLbl)")
+
+        ir.label(mergeLbl)
+        let loaded = ir.fresh("if_val")
+        ir.emit("\(loaded) = load \(tyStr), ptr \(resSlot)")
+        return loaded
+    }
+
+    static func emitSwitch(subject: Expr, arms: [SwitchArm], hint: AlType, into ir: inout IRBuilder) -> String {
+        let subTy = inferExprType(subject, ir: ir, hint: .i64)
+        let subStr = llvmType(subTy)
+        let subVal = emitExpr(subject, hint: subTy, into: &ir)
+        let hasValue = hint != .void
+        let resTyStr = llvmType(hint)
+        let resSlot = hasValue ? ir.fresh("sw_res") : ""
+        if hasValue { ir.emit("\(resSlot) = alloca \(resTyStr)") }
+
+        let endLbl = ir.freshLabel("sw_end")
+        var defaultLbl = endLbl
+        var armLabels: [String] = []
+        var cases: [(val: Int64, label: String)] = []
+
+        for arm in arms {
+            let lbl = ir.freshLabel("sw_arm")
+            armLabels.append(lbl)
+            if arm.isDefault {
+                defaultLbl = lbl
+            } else {
+                for pat in arm.patterns {
+                    switch pat {
+                        case .intLit(let v): cases.append((v, lbl))
+                        case .charLit(let c): cases.append((Int64(c), lbl))
+                        case .wildcard: defaultLbl = lbl
+                        case .enumCase: break
+                    }
+                }
+            }
+        }
+
+        let table = cases.map { "\(subStr) \($0.val), label %\($0.label)" }.joined(separator: " ")
+        ir.emitTerminator("switch \(subStr) \(subVal), label %\(defaultLbl) [ \(table) ]")
+
+        for (arm, lbl) in zip(arms, armLabels) {
+            ir.label(lbl)
+            let val = emitBlock(arm.body, targetType: hint, into: &ir)
+            if hasValue, !ir.terminated {
+                let coerced = coerceValue(
+                    val,
+                    from: arm.body.trailingExpr.map { inferExprType($0, ir: ir, hint: hint) } ?? hint,
+                    to: hint,
+                    into: &ir
+                )
+                ir.emit("store \(resTyStr) \(coerced), ptr \(resSlot)")
+            }
+            ir.emitTerminator("br label %\(endLbl)")
+        }
+
+        ir.label(endLbl)
+        if !hasValue { return "0" }
+        let out = ir.fresh("sw_val")
+        ir.emit("\(out) = load \(resTyStr), ptr \(resSlot)")
+        return out
+    }
+}

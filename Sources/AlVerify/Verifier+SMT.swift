@@ -59,7 +59,7 @@ extension Verifier {
             case .expr(let expr):
                 _ = lowerExpr(expr, env: env, ctx: &ctx, hint: targetType)
                 return nil
-            case .forRange, .forCond, .deferStmt:
+            case .forRange, .forCond, .deferStmt, .indexAssign, .breakStmt, .continueStmt:
                 return nil
         }
     }

@@ -37,12 +37,25 @@ extension Parser {
             case .kwFor:
                 return try parseForStmt()
             default:
+                if isIdent("break") {
+                    advance()
+                    return .breakStmt
+                }
+                if isIdent("continue") {
+                    advance()
+                    return .continueStmt
+                }
                 if current.kind == .ident, let op = assignmentOp(peek().kind) {
                     let target = text(advance())
                     advance()
                     return .assign(target: target, op: op, value: try parseExpr())
                 }
-                return .expr(try parseExpr())
+                let expr = try parseExpr()
+                if case .index(.ident(let target), let idxExpr) = expr, current.kind == .eq {
+                    advance()
+                    return .indexAssign(target: target, index: idxExpr, value: try parseExpr())
+                }
+                return .expr(expr)
         }
     }
 

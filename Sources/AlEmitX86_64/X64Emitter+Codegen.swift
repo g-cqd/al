@@ -45,7 +45,7 @@ extension X64Emitter {
                 }
                 state.asm.ret()
 
-            case .forRange, .forCond, .deferStmt:
+            case .forRange, .forCond, .deferStmt, .indexAssign, .breakStmt, .continueStmt:
                 break
 
             case .expr(let expr):

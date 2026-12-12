@@ -143,8 +143,12 @@ public enum Arm64Emitter {
             switch stmt {
                 case .letBind(_, _, let v), .varBind(_, _, let v), .assign(_, _, let v), .expr(let v):
                     if exprContainsCall(v) { return true }
+                case .indexAssign(_, let i, let v):
+                    if exprContainsCall(i) || exprContainsCall(v) { return true }
                 case .returnStmt(let v):
                     if let v, exprContainsCall(v) { return true }
+                case .breakStmt, .continueStmt:
+                    break
                 case .forRange(let l):
                     if blockContainsCall(l.body) { return true }
                 case .forCond(let l):

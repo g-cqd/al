@@ -285,6 +285,7 @@ extension Parser {
             return .enumCase(name: caseName, bindings: bindings)
         }
         if current.kind == .intLit { return .intLit(parseIntLiteral(text(advance()))) }
+        if current.kind == .charLit { return .charLit(decodeCharLiteral(text(advance()))) }
         if isIdent("_") {
             advance()
             return .wildcard

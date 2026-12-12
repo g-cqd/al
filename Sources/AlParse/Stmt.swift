@@ -65,7 +65,10 @@ public enum Stmt: Sendable, Equatable {
     case letBind(name: String, type: TypeExpr?, value: Expr)
     case varBind(name: String, type: TypeExpr?, value: Expr)
     case assign(target: String, op: AssignOp, value: Expr)
+    case indexAssign(target: String, index: Expr, value: Expr)
     case returnStmt(Expr?)
+    case breakStmt
+    case continueStmt
     case forRange(ForRangeStmt)
     case forCond(ForCondStmt)
     case deferStmt(onError: Bool, body: BlockExpr)

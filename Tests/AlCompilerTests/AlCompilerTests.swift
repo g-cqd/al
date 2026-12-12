@@ -724,6 +724,101 @@ struct AlCompilerTests {
                 #expect(error.message.contains("unauthorized effect 'io<NetCap>'"))
             }
         }
+
+        @Test(
+            "Self-hosting Step 1: bootstrap/al_lex.al compiles natively via al-0 & lexes ITSELF token-for-token identically to Swift AlLex"
+        )
+        func selfHostedLexerMatchesSwiftTokenForToken() throws {
+            let repoRoot = URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+            let lexSrcURL = repoRoot.appendingPathComponent("bootstrap/al_lex.al")
+            let lexSrc = try String(contentsOf: lexSrcURL, encoding: .utf8)
+
+            // 1. Compile `al`'s OWN lexer (`bootstrap/al_lex.al`) with Stage-0 `al-0` -> LLVM IR -> native ARM64!
+            let parsed = try Parser.parse(lexSrc)
+            let checked = Checker.check(parsed)
+            #expect(checked.isValid, "al_lex.al diagnostics: \(checked.diagnostics)")
+            let llvmIR = LLVMEmitter.emit(checked)
+
+            let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent(
+                "al-selfhost-\(UUID().uuidString)"
+            )
+            try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+            let llPath = tmpDir.appendingPathComponent("al_lex.ll")
+            let driverPath = tmpDir.appendingPathComponent("driver.c")
+            let binPath = tmpDir.appendingPathComponent("selfhost_lex")
+            try llvmIR.write(to: llPath, atomically: true, encoding: .utf8)
+
+            let driverC = """
+                #include <stdio.h>
+                #include <stdint.h>
+                #include <stdlib.h>
+                extern size_t al_lex_tokenize(const uint8_t *src, size_t len, uint64_t *out, size_t cap);
+                int main(int argc, char **argv) {
+                    if (argc < 2) return 2;
+                    FILE *f = fopen(argv[1], "rb");
+                    if (!f) return 3;
+                    fseek(f, 0, SEEK_END);
+                    long sz = ftell(f);
+                    fseek(f, 0, SEEK_SET);
+                    uint8_t *buf = (uint8_t *)malloc((size_t)sz + 1);
+                    if (fread(buf, 1, (size_t)sz, f) != (size_t)sz) return 4;
+                    fclose(f);
+                    size_t cap = (size_t)sz + 16;
+                    uint64_t *toks = (uint64_t *)malloc(cap * sizeof(uint64_t));
+                    size_t count = al_lex_tokenize(buf, (size_t)sz, toks, cap);
+                    for (size_t i = 0; i < count; ++i) {
+                        printf("%016llx\\n", (unsigned long long)toks[i]);
+                    }
+                    free(toks);
+                    free(buf);
+                    return 0;
+                }
+                """
+            try driverC.write(to: driverPath, atomically: true, encoding: .utf8)
+            try LinkerDriver.linkExecutable(inputs: [driverPath.path, llPath.path], outputPath: binPath.path)
+
+            // 2. Differential check on 4 real `.al` files — INCLUDING `bootstrap/al_lex.al` lexing ITSELF!
+            let corpus = [
+                "examples/clamp.al",
+                "examples/ct_eq.al",
+                "examples/hello-project/src/lib.al",
+                "bootstrap/al_lex.al"
+            ]
+            let maskNoEscapeBit: UInt64 = ~(UInt64(TokenFlags.hasEscape.rawValue) << 52)
+
+            for rel in corpus {
+                let fileURL = repoRoot.appendingPathComponent(rel)
+                let content = try String(contentsOf: fileURL, encoding: .utf8)
+                let swiftTokens = Lexer.lex(content).tokens
+
+                let run = try runProcess(binPath.path, [fileURL.path])
+                #expect(run.status == 0, "selfhost_lex failed on \(rel): \(run.stdout)")
+                let selfHostedRaw = run.stdout
+                    .split(separator: "\n")
+                    .compactMap { UInt64($0, radix: 16) }
+
+                #expect(
+                    selfHostedRaw.count == swiftTokens.count,
+                    "token count mismatch on \(rel): \(selfHostedRaw.count) vs \(swiftTokens.count)"
+                )
+                for idx in 0 ..< min(selfHostedRaw.count, swiftTokens.count) {
+                    let expected = swiftTokens[idx].raw & maskNoEscapeBit
+                    let actual = selfHostedRaw[idx] & maskNoEscapeBit
+                    if expected != actual {
+                        let tok = swiftTokens[idx]
+                        Issue.record(
+                            "mismatch in \(rel) at token #\(idx) ('\(Lexer.lex(content).text(of: tok))'): expected 0x\(String(expected, radix: 16)) got 0x\(String(actual, radix: 16))"
+                        )
+                        break
+                    }
+                }
+            }
+        }
     #endif
 
     private func runProcess(_ executable: String, _ args: [String]) throws -> (status: Int32, stdout: String) {
