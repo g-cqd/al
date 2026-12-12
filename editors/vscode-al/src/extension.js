@@ -14,6 +14,11 @@ function resolveAlCommand() {
   if (configured && configured !== "al") {
     return { bin: configured, prefixArgs: [] };
   }
+  const home = process.env.HOME || "";
+  const localBin = path.join(home, ".local", "bin", "al");
+  if (home && fs.existsSync(localBin)) {
+    return { bin: localBin, prefixArgs: [] };
+  }
   const folders = vscode.workspace.workspaceFolders || [];
   for (const folder of folders) {
     const debugBin = path.join(folder.uri.fsPath, ".build", "debug", "al");
