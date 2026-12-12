@@ -4,7 +4,11 @@ internal import AlParse
 /// Composite value (`struct` / `actor`) memory layout, constructors, GEP field loads/stores,
 /// and `self` / `mut self` instance method lowering for Lane-2 LLVM IR.
 extension LLVMEmitter {
-    static func llvmType(_ ty: AlType, layouts: [String: StructLayout] = [:]) -> String {
+    static func llvmType(
+        _ ty: AlType,
+        layouts: [String: StructLayout] = [:],
+        enumLayouts: [String: EnumLayout] = [:]
+    ) -> String {
         switch ty.unwrappedSecret {
             case .void: return "void"
             case .bool: return "i1"
@@ -13,10 +17,12 @@ extension LLVMEmitter {
             case .u32, .i32: return "i32"
             case .u64, .i64, .usize: return "i64"
             case .span: return "ptr"
-            case .secret(let inner): return llvmType(inner, layouts: layouts)
+            case .secret(let inner): return llvmType(inner, layouts: layouts, enumLayouts: enumLayouts)
             case .linear(let name), .structType(let name):
+                if enumLayouts[name] != nil { return "%enum.\(name)" }
                 return isConcreteStruct(name, layouts: layouts) ? "%struct.\(name)" : "ptr"
-            case .enumType: return "ptr"
+            case .enumType(let name):
+                return enumLayouts[name] != nil ? "%enum.\(name)" : "ptr"
         }
     }
 
@@ -33,6 +39,8 @@ extension LLVMEmitter {
 
     static func coerceValue(_ val: String, from src: AlType, to dst: AlType, into ir: inout IRBuilder) -> String {
         if structTypeName(src) != nil || structTypeName(dst) != nil { return val }
+        if case .enumType = src.unwrappedSecret { return val }
+        if case .enumType = dst.unwrappedSecret { return val }
         let srcW = bitWidth(src)
         let dstW = bitWidth(dst)
         if srcW == dstW || dst == .void { return val }

@@ -1,15 +1,22 @@
 internal import AlParse
 
-/// Compile-time generic struct monomorphization (`Box<u32>` -> `Box__u32`, `Atomic<u64>` -> `Atomic__u64`,
-/// `Mutex<u64>` -> `Mutex__u64`) — zero boxing, zero runtime dispatch!
+/// Compile-time generic & comptime-parameter struct monomorphization
+/// (`Box<u32>` -> `Box__u32`, `Atomic<u64>` -> `Atomic__u64`, `Taquin<3>` -> `Taquin__3`, `Taquin<4>` -> `Taquin__4`)
+/// — zero boxing, zero runtime dispatch, zero runtime division for power-of-two comptime constants!
 extension Checker {
     static func specializedStructName(_ base: String, args: [TypeExpr]) -> String? {
         guard !args.isEmpty else { return nil }
         var parts: [String] = []
         for arg in args {
-            guard case .named(let n, let inner) = arg, inner.isEmpty else { return nil }
-            if n.count == 1, n.first?.isUppercase == true { return nil }
-            parts.append(n)
+            switch arg {
+                case .intConstant(let v):
+                    parts.append("\(v)")
+                case .named(let n, let inner) where inner.isEmpty:
+                    if n.count == 1, n.first?.isUppercase == true { return nil }
+                    parts.append(n)
+                default:
+                    return nil
+            }
         }
         return "\(base)__\(parts.joined(separator: "__"))"
     }
@@ -26,11 +33,19 @@ extension Checker {
         var scanner = GenericScanner(templates: templates)
         scanner.scan(module: module)
 
-        return scanner.instantiations.keys.sorted()
-            .compactMap { specName -> StructDecl? in
-                guard let entry = scanner.instantiations[specName] else { return nil }
-                return GenericInstantiator(template: entry.template, specName: specName, args: entry.args).build()
+        // Fixed-point transitive discovery: e.g. `TaquinSolver<4>` instantiates `Taquin<4>`!
+        var built: [String: StructDecl] = [:]
+        while built.count < scanner.instantiations.count {
+            let pending = scanner.instantiations.keys.sorted().filter { built[$0] == nil }
+            for specName in pending {
+                guard let entry = scanner.instantiations[specName] else { continue }
+                let specDecl = GenericInstantiator(template: entry.template, specName: specName, args: entry.args)
+                    .build()
+                built[specName] = specDecl
+                for m in specDecl.methods { scanner.scanFn(m) }
             }
+        }
+        return built.keys.sorted().compactMap { built[$0] }
     }
 
     static func verifyProtocolConformances(
@@ -49,22 +64,105 @@ extension Checker {
             }
             return out
         }
-
         for (typeName, protos) in typeConformances.sorted(by: { $0.key < $1.key }) {
             for protoExpr in protos {
                 guard case .named(let protoName, _) = protoExpr else { continue }
                 var visited: Set<String> = []
-                for (sourceProto, req) in allRequirements(of: protoName, visited: &visited)
+                for (origin, req) in allRequirements(of: protoName, visited: &visited)
                 where fnSigs["\(typeName).\(req.name)"] == nil {
                     diagnostics.append(
                         CheckDiagnostic(
                             message:
-                                "type '\(typeName)' does not conform to protocol '\(sourceProto)': missing method '\(req.name)'",
+                                "type '\(typeName)' does not conform to protocol '\(origin)': missing method '\(req.name)'",
                             functionName: typeName
                         )
                     )
                 }
             }
+        }
+    }
+
+    static func resolveType(
+        _ expr: TypeExpr,
+        linearTypes: Set<String>,
+        enumNames: Set<String> = [],
+        fn: String,
+        into diagnostics: inout [CheckDiagnostic]
+    ) -> AlType {
+        switch expr {
+            case .secret(let inner):
+                return .secret(
+                    resolveType(inner, linearTypes: linearTypes, enumNames: enumNames, fn: fn, into: &diagnostics)
+                )
+            case .linear(let inner):
+                if case .named(let name, _) = inner { return .linear(name) }
+                return .linear("Linear")
+            case .optional(let inner):
+                return resolveType(inner, linearTypes: linearTypes, enumNames: enumNames, fn: fn, into: &diagnostics)
+            case .comptimeFun, .fnType:
+                return .void
+            case .intConstant:
+                return .usize
+            case .named(let name, let args):
+                return resolveNamedType(
+                    name,
+                    args: args,
+                    linearTypes: linearTypes,
+                    enumNames: enumNames,
+                    fn: fn,
+                    into: &diagnostics
+                )
+        }
+    }
+
+    private static func resolveNamedType(
+        _ name: String,
+        args: [TypeExpr],
+        linearTypes: Set<String>,
+        enumNames: Set<String>,
+        fn: String,
+        into diagnostics: inout [CheckDiagnostic]
+    ) -> AlType {
+        if name == "Shared" || name == "Arena" {
+            for arg in args {
+                let resolved = resolveType(
+                    arg,
+                    linearTypes: linearTypes,
+                    enumNames: enumNames,
+                    fn: fn,
+                    into: &diagnostics
+                )
+                if resolved.isLinear {
+                    diagnostics.append(
+                        CheckDiagnostic(
+                            message: "cannot store linear type inside '\(name)' (requires 'Free' kind)",
+                            functionName: fn
+                        )
+                    )
+                }
+            }
+        }
+        switch name {
+            case "bool": return .bool
+            case "u8": return .u8
+            case "u16": return .u16
+            case "u32": return .u32
+            case "u64": return .u64
+            case "usize": return .usize
+            case "i32": return .i32
+            case "i64": return .i64
+            case "Span":
+                let elem =
+                    args.first.map {
+                        resolveType($0, linearTypes: linearTypes, enumNames: enumNames, fn: fn, into: &diagnostics)
+                    } ?? .u8
+                return .span(elem)
+            default:
+                if enumNames.contains(name) { return .enumType(name) }
+                if let spec = specializedStructName(name, args: args) {
+                    return linearTypes.contains(name) ? .linear(spec) : .structType(spec)
+                }
+                return linearTypes.contains(name) ? .linear(name) : .structType(name)
         }
     }
 }
@@ -92,12 +190,12 @@ private struct GenericScanner {
                 case .extendDecl(let ext): for m in ext.methods { scanFn(m) }
                 case .testDecl(let td): scanBlock(td.body)
                 case .suiteDecl(let sd): for td in sd.tests { scanBlock(td.body) }
-                case .protocolDecl, .comptimeBlock: break
+                case .protocolDecl, .sessionDecl, .comptimeBlock: break
             }
         }
     }
 
-    private mutating func scanFn(_ fn: FunctionDecl) {
+    mutating func scanFn(_ fn: FunctionDecl) {
         for p in fn.params { scanType(p.type) }
         if let r = fn.returnType { scanType(r) }
         scanBlock(fn.body)
@@ -118,9 +216,7 @@ private struct GenericScanner {
     }
 
     private mutating func scanBlock(_ block: BlockExpr) {
-        for stmt in block.statements {
-            scanStmt(stmt)
-        }
+        for stmt in block.statements { scanStmt(stmt) }
         if let t = block.trailingExpr { scanExpr(t) }
     }
 
@@ -186,15 +282,23 @@ private struct GenericScanner {
 private struct GenericInstantiator {
     let template: StructDecl
     let specName: String
-    let subst: [String: TypeExpr]
+    let typeSubst: [String: TypeExpr]
+    let constSubst: [String: Int64]
     let specType: TypeExpr
 
     init(template: StructDecl, specName: String, args: [TypeExpr]) {
         self.template = template
         self.specName = specName
-        var map: [String: TypeExpr] = [:]
-        for (gp, arg) in zip(template.genericParams, args) { map[gp.name] = arg }
-        self.subst = map
+        var tMap: [String: TypeExpr] = [:]
+        var cMap: [String: Int64] = [:]
+        for (gp, arg) in zip(template.genericParams, args) {
+            tMap[gp.name] = arg
+            if case .intConstant(let v) = arg {
+                cMap[gp.name] = Int64(v)
+            }
+        }
+        self.typeSubst = tMap
+        self.constSubst = cMap
         self.specType = .named(name: specName, args: [])
     }
 
@@ -243,15 +347,26 @@ private struct GenericInstantiator {
             genericParams: [],
             params: newParams,
             returnType: m.returnType.map(substType),
-            spec: m.spec,
+            spec: m.spec.map(substSpec),
             body: substBlock(m.body)
+        )
+    }
+
+    private func substSpec(_ spec: SpecBlock) -> SpecBlock {
+        SpecBlock(
+            effects: spec.effects,
+            requires: spec.requires.map(substExpr),
+            ensures: spec.ensures.map(substExpr),
+            invariants: spec.invariants.map(substExpr),
+            limits: spec.limits.map(substExpr),
+            proves: spec.proves.map(substExpr)
         )
     }
 
     private func substType(_ ty: TypeExpr) -> TypeExpr {
         switch ty {
             case .named(let n, let innerArgs):
-                if innerArgs.isEmpty, let rep = subst[n] { return rep }
+                if innerArgs.isEmpty, let rep = typeSubst[n] { return rep }
                 if n == template.name, !innerArgs.isEmpty { return specType }
                 return .named(name: n, args: innerArgs.map(substType))
             case .optional(let i): return .optional(substType(i))
@@ -271,43 +386,97 @@ private struct GenericInstantiator {
     }
 
     private func substBlock(_ block: BlockExpr) -> BlockExpr {
-        let stmts = block.statements.map { stmt -> Stmt in
-            switch stmt {
-                case .letBind(let n, let t, let v):
-                    return .letBind(name: n, type: t.map(substType), value: substExpr(v))
-                case .varBind(let n, let t, let v):
-                    return .varBind(name: n, type: t.map(substType), value: substExpr(v))
-                case .assign(let n, let op, let v): return .assign(target: n, op: op, value: substExpr(v))
-                case .memberAssign(let n, let f, let op, let v):
-                    return .memberAssign(target: n, field: f, op: op, value: substExpr(v))
-                case .returnStmt(let v): return .returnStmt(v.map(substExpr))
-                case .expr(let v): return .expr(substExpr(v))
-                default: return stmt
-            }
+        BlockExpr(statements: block.statements.map(substStmt), trailingExpr: block.trailingExpr.map(substExpr))
+    }
+
+    private func substStmt(_ stmt: Stmt) -> Stmt {
+        switch stmt {
+            case .letBind(let n, let t, let v):
+                return .letBind(name: n, type: t.map(substType), value: substExpr(v))
+            case .asyncLetBind(let n, let t, let v):
+                return .asyncLetBind(name: n, type: t.map(substType), value: substExpr(v))
+            case .varBind(let n, let t, let v):
+                return .varBind(name: n, type: t.map(substType), value: substExpr(v))
+            case .assign(let n, let op, let v):
+                return .assign(target: n, op: op, value: substExpr(v))
+            case .memberAssign(let n, let f, let op, let v):
+                return .memberAssign(target: n, field: f, op: op, value: substExpr(v))
+            case .indexAssign(let n, let idx, let v):
+                return .indexAssign(target: n, index: substExpr(idx), value: substExpr(v))
+            case .returnStmt(let v):
+                return .returnStmt(v.map(substExpr))
+            case .forRange(let fr):
+                return .forRange(
+                    ForRangeStmt(
+                        binding: fr.binding,
+                        start: substExpr(fr.start),
+                        end: substExpr(fr.end),
+                        inclusive: fr.inclusive,
+                        invariant: fr.invariant.map(substExpr),
+                        limit: fr.limit.map(substExpr),
+                        body: substBlock(fr.body)
+                    )
+                )
+            case .forCond(let fc):
+                return .forCond(
+                    ForCondStmt(
+                        cond: substExpr(fc.cond),
+                        invariant: fc.invariant.map(substExpr),
+                        limit: fc.limit.map(substExpr),
+                        body: substBlock(fc.body)
+                    )
+                )
+            case .deferStmt(let onErr, let b):
+                return .deferStmt(onError: onErr, body: substBlock(b))
+            case .expr(let v):
+                return .expr(substExpr(v))
+            case .breakStmt, .continueStmt:
+                return stmt
         }
-        return BlockExpr(statements: stmts, trailingExpr: block.trailingExpr.map(substExpr))
     }
 
     private func substExpr(_ expr: Expr) -> Expr {
         switch expr {
-            case .genericType(let n, let gArgs) where n == template.name:
+            case .ident(let n):
+                if let cv = constSubst[n] { return .intLit(cv) }
+                return expr
+            case .genericType(let n, let gArgs):
                 let mapped = gArgs.map(substType)
-                return .ident(Checker.specializedStructName(n, args: mapped) ?? specName)
+                if n == template.name {
+                    return .ident(Checker.specializedStructName(n, args: mapped) ?? specName)
+                }
+                return .genericType(name: n, args: mapped)
             case .call(let callee, let gArgs, let callArgs):
+                let mappedG = gArgs.map(substType)
                 let newCallee: Expr =
-                    if case .ident(let n) = callee, n == template.name, !gArgs.isEmpty {
+                    if case .ident(let n) = callee, n == template.name, !mappedG.isEmpty {
                         .ident(specName)
                     } else {
                         substExpr(callee)
                     }
                 let newArgs = callArgs.map { CallArg(label: $0.label, mode: $0.mode, value: substExpr($0.value)) }
-                return .call(callee: newCallee, genericArgs: gArgs.map(substType), args: newArgs)
+                return .call(callee: newCallee, genericArgs: mappedG, args: newArgs)
             case .member(let b, let m): return .member(base: substExpr(b), name: m)
+            case .index(let b, let i): return .index(base: substExpr(b), index: substExpr(i))
             case .binary(let op, let l, let r): return .binary(op, substExpr(l), substExpr(r))
             case .unary(let op, let i): return .unary(op, substExpr(i))
+            case .moveExpr(let i): return .moveExpr(substExpr(i))
+            case .mutExpr(let i): return .mutExpr(substExpr(i))
+            case .awaitExpr(let i): return .awaitExpr(substExpr(i))
+            case .tryPropagate(let i): return .tryPropagate(substExpr(i))
             case .cast(let i, let t): return .cast(substExpr(i), substType(t))
             case .ifExpr(let c, let t, let e):
                 return .ifExpr(cond: substExpr(c), thenBranch: substBlock(t), elseBranch: e.map(substBlock))
+            case .switchExpr(let s, let arms):
+                let newArms = arms.map {
+                    SwitchArm(
+                        patterns: $0.patterns,
+                        guardExpr: $0.guardExpr.map(substExpr),
+                        isDefault: $0.isDefault,
+                        body: substBlock($0.body)
+                    )
+                }
+                return .switchExpr(subject: substExpr(s), arms: newArms)
             case .block(let b): return .block(substBlock(b))
             case .closure(let ps, let b): return .closure(params: ps, body: substBlock(b))
             default: return expr

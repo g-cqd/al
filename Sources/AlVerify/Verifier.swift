@@ -86,6 +86,12 @@ public enum Verifier {
                 )
             }
         }
+
+        for decl in checked.module.declarations {
+            if case .sessionDecl(let session) = decl {
+                receipts.append(verifySession(session))
+            }
+        }
         return ModuleVerificationReport(moduleName: modName, policy: checked.module.policy, receipts: receipts)
     }
 
@@ -106,6 +112,7 @@ public enum Verifier {
             switch decl {
                 case .function(let fn): append(fn.name, enclosing: nil, fn: fn)
                 case .structDecl(let s):
+                    guard !s.genericParams.contains(where: \.isComptime) else { continue }
                     for m in s.methods { append("\(s.name).\(m.name)", enclosing: s.name, fn: m) }
                 case .enumDecl(let e):
                     for m in e.methods { append("\(e.name).\(m.name)", enclosing: e.name, fn: m) }
@@ -115,9 +122,12 @@ public enum Verifier {
                     for m in ext.methods {
                         append("\(ext.targetTypeName).\(m.name)", enclosing: ext.targetTypeName, fn: m)
                     }
-                case .protocolDecl, .comptimeBlock, .testDecl, .suiteDecl:
+                case .protocolDecl, .sessionDecl, .comptimeBlock, .testDecl, .suiteDecl:
                     break
             }
+        }
+        for s in checked.specializedStructs {
+            for m in s.methods { append("\(s.name).\(m.name)", enclosing: s.name, fn: m) }
         }
         return (items, table)
     }
@@ -278,7 +288,7 @@ public enum Verifier {
         return status
     }
 
-    private static func fnv1aHex(_ text: String) -> String {
+    static func fnv1aHex(_ text: String) -> String {
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325
         for byte in text.utf8 {
             hash ^= UInt64(byte)

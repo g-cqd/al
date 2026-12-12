@@ -22,6 +22,7 @@ struct StdlibTests {
         "stdlib/concurrency/sync.al",
         "stdlib/concurrency/task.al",
         "stdlib/concurrency/thread.al",
+        "stdlib/concurrency/session.al",
         "stdlib/io/posix.al",
         "stdlib/io/file.al",
         "stdlib/net/addr.al",
@@ -495,6 +496,70 @@ struct StdlibTests {
         #expect(!lawReport.allProven)
     }
 
+    @Test(
+        "AemiFormal.Symbolic IC3 proves safe sessions, catches reachable forbidden states, exhaustive enum switch & disk ProofCache"
+    )
+    func sessionIC3ExhaustiveEnumAndDiskProofCache() throws {
+        // 1. Safe session proven unboundedly by AemiFormal.Symbolic IC3/PDR!
+        let goodSession = """
+            mod test.sessok
+            pub session Handshake {
+                state init -> hello | done
+                state hello -> verified | done
+                state verified -> done
+                state done
+                forbid compromised
+            }
+            """
+        let goodReport = Verifier.verify(Checker.check(try Parser.parse(goodSession)))
+        #expect(goodReport.allProven, "expected IC3 to prove safe session: \(goodReport.receipts)")
+        #expect(goodReport.receipts.contains { $0.functionName == "session.Handshake" && $0.smtHash.hasPrefix("ic3:") })
+
+        // 2. Buggy session where `forbid compromised` IS reachable -> IC3 catches counterexample!
+        let badSession = """
+            mod test.sessbad
+            pub session LeakyHandshake {
+                state init -> hello
+                state hello -> compromised
+                state compromised
+                forbid compromised
+            }
+            """
+        let badReport = Verifier.verify(Checker.check(try Parser.parse(badSession)))
+        #expect(!badReport.allProven, "expected IC3 to find counterexample reaching 'compromised'")
+
+        // 3. Non-exhaustive switch on an enum without `default` -> compile error listing missing case!
+        let nonExhaustive = """
+            mod test.nonex
+            pub enum Color {
+                case red
+                case green
+                case blue
+            }
+            pub fun to_code(_ c: Color) -> i32 {
+                switch c {
+                    case .red   { 1 }
+                    case .green { 2 }
+                }
+            }
+            """
+        let nonExCheck = Checker.check(try Parser.parse(nonExhaustive))
+        #expect(
+            nonExCheck.diagnostics.contains {
+                $0.message.contains("non-exhaustive switch") && $0.message.contains("blue")
+            }
+        )
+
+        // 4. Disk-backed ProofCache persistence (.al-cache/proofs.json) round-trip!
+        let cachePath = FileManager.default.temporaryDirectory
+            .appendingPathComponent("al-proof-cache-\(UUID().uuidString)/proofs.json").path
+        defer { try? FileManager.default.removeItem(atPath: (cachePath as NSString).deletingLastPathComponent) }
+        try ProofCache.shared.save(toPath: cachePath)
+        ProofCache.shared.clear()
+        let reloaded = ProofCache.shared.load(fromPath: cachePath)
+        #expect(reloaded >= 1)
+    }
+
     @Test("POSIX file I/O and POSIX loopback TCP + Darwin kqueue execute live")
     func posixIOAndLoopbackTCP() throws {
         // 1. POSIX file write + read round-trip
@@ -535,4 +600,60 @@ struct StdlibTests {
             #expect(stats.bandwidthGBs > 1.0)
         }
     #endif
+
+    @Test("Comptime generic parameter (#W: usize) monomorphizes, verifies in FormalSAT, and folds constants in LLVM IR")
+    func comptimeGenericSpecialization() throws {
+        let src = """
+            proven mod test.comptime_grid
+
+            pub struct Grid<#W: usize> {
+                pub fun cell_count() -> usize
+                spec { ensures result == #W * #W } {
+                    #W * #W
+                }
+
+                pub fun row_of(_ idx: usize) -> usize
+                spec {
+                    requires idx < #W * #W
+                    ensures  result < #W
+                } {
+                    idx / #W
+                }
+
+                pub fun col_of(_ idx: usize) -> usize
+                spec {
+                    requires idx < #W * #W
+                    ensures  result < #W
+                } {
+                    idx % #W
+                }
+            }
+
+            suite "Comptime Grid<3> & Grid<4>" {
+                test "Grid<3> and Grid<4> specialize independently with exact bounds" {
+                    Grid<3>.cell_count() == 9
+                        && Grid<4>.cell_count() == 16
+                        && Grid<3>.row_of(7) == 2
+                        && Grid<3>.col_of(7) == 1
+                        && Grid<4>.row_of(13) == 3
+                        && Grid<4>.col_of(13) == 1
+                }
+            }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        #expect(checked.isValid, "unexpected errors: \(checked.diagnostics)")
+        let report = Verifier.verify(checked)
+        #expect(report.allProven, "FormalSAT failed on comptime specializations: \(report.receipts)")
+        #expect(report.receipts.contains { $0.functionName == "Grid__3.row_of" })
+        #expect(report.receipts.contains { $0.functionName == "Grid__4.col_of" })
+
+        let ir = LLVMEmitter.emit(checked)
+        #expect(ir.contains("define i64 @Grid__3__row_of("))
+        #expect(ir.contains("udiv i64 %idx, 3"))
+        #expect(ir.contains("define i64 @Grid__4__col_of("))
+        #expect(ir.contains("urem i64 %idx, 4"))
+
+        let outcomes = try AlTestRunner.runTests(checked)
+        #expect(outcomes.count == 1 && outcomes[0].passed)
+    }
 }

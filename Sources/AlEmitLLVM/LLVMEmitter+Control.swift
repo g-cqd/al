@@ -60,7 +60,7 @@ extension LLVMEmitter {
                 }
                 let ty = tyExpr.map(resolveTypeExpr) ?? inferExprType(val, ir: ir, hint: retType)
                 let ptr = ir.fresh("\(name)_slot")
-                let tyIR = llvmType(ty, layouts: ir.structLayouts)
+                let tyIR = llvmType(ty, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
                 ir.emit("\(ptr) = alloca \(tyIR)")
                 let initVal = emitExpr(val, hint: ty, into: &ir)
                 let coerced = coerceValue(initVal, from: inferExprType(val, ir: ir, hint: ty), to: ty, into: &ir)
@@ -86,7 +86,9 @@ extension LLVMEmitter {
                         to: fnRet,
                         into: &ir
                     )
-                    ir.emitTerminator("ret \(llvmType(fnRet, layouts: ir.structLayouts)) \(coerced)")
+                    ir.emitTerminator(
+                        "ret \(llvmType(fnRet, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)) \(coerced)"
+                    )
                 } else {
                     ir.emitTerminator("ret void")
                 }
@@ -270,7 +272,13 @@ extension LLVMEmitter {
 
     static func emitSwitch(subject: Expr, arms: [SwitchArm], hint: AlType, into ir: inout IRBuilder) -> String {
         let subTy = inferExprType(subject, ir: ir, hint: .i64)
-        let subStr = llvmType(subTy)
+        if case .enumType(let enumName) = subTy.unwrappedSecret, ir.enumLayouts[enumName] != nil {
+            return emitEnumSwitch(enumName: enumName, subject: subject, arms: arms, hint: hint, into: &ir)
+        }
+        if case .structType(let enumName) = subTy.unwrappedSecret, ir.enumLayouts[enumName] != nil {
+            return emitEnumSwitch(enumName: enumName, subject: subject, arms: arms, hint: hint, into: &ir)
+        }
+        let subStr = llvmType(subTy, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
         let subVal = emitExpr(subject, hint: subTy, into: &ir)
         let hasValue = hint != .void
         let resTyStr = llvmType(hint)

@@ -94,6 +94,60 @@ extension Parser {
         )
     }
 
+    /// Parses `pub session Name { state idle -> open | closed; state closed; forbid bad }`.
+    mutating func parseSessionDecl(mods: DeclModifiers) throws(ParseError) -> SessionDecl {
+        advance()  // consume 'session'
+        let name = try expectIdent("session name")
+        try expect(.lBrace, "'{'")
+        var states: [String] = []
+        var stateSet: Set<String> = []
+        var transitions: [SessionTransition] = []
+        var forbidden: [String] = []
+
+        func recordState(_ s: String) {
+            if stateSet.insert(s).inserted { states.append(s) }
+        }
+
+        while current.kind != .rBrace && current.kind != .eof {
+            if isIdent("state") {
+                advance()
+                let from = try expectIdent("state name")
+                recordState(from)
+                var targets: [String] = []
+                if current.kind == .arrow {
+                    advance()
+                    while true {
+                        let dst = try expectIdent("target state name")
+                        recordState(dst)
+                        targets.append(dst)
+                        guard current.kind == .pipe else { break }
+                        advance()
+                    }
+                }
+                transitions.append(SessionTransition(from: from, targets: targets))
+            } else if isIdent("forbid") {
+                advance()
+                let bad = try expectIdent("forbidden state name")
+                recordState(bad)
+                forbidden.append(bad)
+            } else {
+                throw ParseError(
+                    message: "expected 'state' or 'forbid' inside session, found '\(text(current))'",
+                    offset: current.offset
+                )
+            }
+            consumeOptionalSemicolons()
+        }
+        try expect(.rBrace, "'}'")
+        return SessionDecl(
+            isPublic: mods.isPublic,
+            name: name,
+            states: states,
+            transitions: transitions,
+            forbiddenStates: forbidden
+        )
+    }
+
     mutating func parseConformanceList() throws(ParseError) -> [TypeExpr] {
         guard current.kind == .colon else { return [] }
         advance()

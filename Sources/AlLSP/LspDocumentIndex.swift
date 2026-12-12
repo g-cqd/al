@@ -182,6 +182,8 @@ public enum AlDocumentIndex {
                             proofBadge: nil
                         )
                     )
+                case .sessionDecl(let sess):
+                    out.append(makeSessionSymbol(sess, lines: lines, receipts: receipts))
                 case .extendDecl(let ext):
                     for m in ext.methods {
                         out.append(makeFnSymbol(m, owner: ext.targetTypeName, lines: lines, receipts: receipts))
@@ -190,6 +192,30 @@ public enum AlDocumentIndex {
                     break
             }
         }
+    }
+
+    private static func makeSessionSymbol(
+        _ sess: SessionDecl,
+        lines: [String],
+        receipts: [String: FunctionProofReceipt]
+    ) -> AlSymbolInfo {
+        let key = "session.\(sess.name)"
+        let badge: String? =
+            if let rec = receipts[key] {
+                rec.status == .proven
+                    ? "AemiFormal IC3 PROVEN (\(rec.smtHash))"
+                    : "AemiFormal IC3 COUNTEREXAMPLE (\(rec.status))"
+            } else {
+                nil
+            }
+        return AlSymbolInfo(
+            name: sess.name,
+            qualifiedName: key,
+            kind: .interface,
+            range: findDeclRange(keyword: "session", name: sess.name, in: lines),
+            signature: "session \(sess.name) (\(sess.states.count) states)",
+            proofBadge: badge
+        )
     }
 
     private static func makeFnSymbol(

@@ -40,6 +40,32 @@ public struct StructLayout: Sendable, Equatable {
     }
 }
 
+public struct EnumCaseLayout: Sendable, Equatable {
+    public let name: String
+    public let tag: Int64
+    public let payloadType: AlType?
+
+    public init(name: String, tag: Int64, payloadType: AlType?) {
+        self.name = name
+        self.tag = tag
+        self.payloadType = payloadType
+    }
+}
+
+public struct EnumLayout: Sendable, Equatable {
+    public let name: String
+    public let cases: [EnumCaseLayout]
+
+    public init(name: String, cases: [EnumCaseLayout]) {
+        self.name = name
+        self.cases = cases
+    }
+
+    public func `case`(_ caseName: String) -> EnumCaseLayout? {
+        cases.first { $0.name == caseName }
+    }
+}
+
 public struct CheckDiagnostic: Sendable, Equatable {
     public let message: String
     public let functionName: String?
@@ -55,6 +81,7 @@ public struct CheckedModule: Sendable {
     public let diagnostics: [CheckDiagnostic]
     public let functionTypes: [String: FunctionSignature]
     public let structLayouts: [String: StructLayout]
+    public let enumLayouts: [String: EnumLayout]
     public let specializedStructs: [StructDecl]
 
     public var isValid: Bool { diagnostics.isEmpty }
@@ -64,12 +91,14 @@ public struct CheckedModule: Sendable {
         diagnostics: [CheckDiagnostic],
         functionTypes: [String: FunctionSignature],
         structLayouts: [String: StructLayout] = [:],
+        enumLayouts: [String: EnumLayout] = [:],
         specializedStructs: [StructDecl] = []
     ) {
         self.module = module
         self.diagnostics = diagnostics
         self.functionTypes = functionTypes
         self.structLayouts = structLayouts
+        self.enumLayouts = enumLayouts
         self.specializedStructs = specializedStructs
     }
 }

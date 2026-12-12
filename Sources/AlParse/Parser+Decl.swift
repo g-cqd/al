@@ -31,6 +31,9 @@ extension Parser {
         if isIdent("protocol") {
             return .protocolDecl(try parseProtocolDecl(mods: mods))
         }
+        if isIdent("session") {
+            return .sessionDecl(try parseSessionDecl(mods: mods))
+        }
         if isIdent("extend") {
             return .extendDecl(try parseExtendDecl(mods: mods))
         }
@@ -319,6 +322,10 @@ extension Parser {
     }
 
     private mutating func parseParamMode() -> ParamMode {
+        if current.kind == .hash {
+            advance()
+            return .comptime
+        }
         if current.kind == .kwMut {
             advance()
             return .mut

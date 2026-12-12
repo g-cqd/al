@@ -22,9 +22,15 @@ extension LLVMEmitter {
         guard !args.isEmpty else { return nil }
         var parts: [String] = []
         for arg in args {
-            guard case .named(let n, let inner) = arg, inner.isEmpty else { return nil }
-            if n.count == 1, n.first?.isUppercase == true { return nil }
-            parts.append(n)
+            switch arg {
+                case .intConstant(let v):
+                    parts.append("\(v)")
+                case .named(let n, let inner) where inner.isEmpty:
+                    if n.count == 1, n.first?.isUppercase == true { return nil }
+                    parts.append(n)
+                default:
+                    return nil
+            }
         }
         return "\(base)__\(parts.joined(separator: "__"))"
     }

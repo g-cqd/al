@@ -249,8 +249,18 @@ extension Verifier {
             }
         } else if case .member(.ident(let typeName), let methodName) = callee {
             key = "\(typeName).\(methodName)"
-        } else if case .member(.genericType(let typeName, _), let methodName) = callee {
-            key = "\(typeName).\(methodName)"
+        } else if case .member(.genericType(let typeName, let gArgs), let methodName) = callee {
+            let parts = gArgs.compactMap { arg -> String? in
+                switch arg {
+                    case .intConstant(let v): return "\(v)"
+                    case .named(let n, let inner) where inner.isEmpty: return n
+                    default: return nil
+                }
+            }
+            let spec =
+                parts.count == gArgs.count && !parts.isEmpty
+                ? "\(typeName)__\(parts.joined(separator: "__"))" : typeName
+            key = ctx.functions["\(spec).\(methodName)"] != nil ? "\(spec).\(methodName)" : "\(typeName).\(methodName)"
         } else {
             key = nil
         }

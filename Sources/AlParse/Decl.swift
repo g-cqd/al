@@ -138,6 +138,40 @@ public struct SuiteDecl: Sendable, Equatable {
     }
 }
 
+/// Actor state-machine transition rule (`state idle -> open | closed`).
+public struct SessionTransition: Sendable, Equatable {
+    public let from: String
+    public let targets: [String]
+
+    public init(from: String, targets: [String]) {
+        self.from = from
+        self.targets = targets
+    }
+}
+
+/// Actor state-machine `session` declaration verified unboundedly by `AemiFormal.Symbolic` (IC3/PDR).
+public struct SessionDecl: Sendable, Equatable {
+    public let isPublic: Bool
+    public let name: String
+    public let states: [String]
+    public let transitions: [SessionTransition]
+    public let forbiddenStates: [String]
+
+    public init(
+        isPublic: Bool,
+        name: String,
+        states: [String],
+        transitions: [SessionTransition],
+        forbiddenStates: [String] = []
+    ) {
+        self.isPublic = isPublic
+        self.name = name
+        self.states = states
+        self.transitions = transitions
+        self.forbiddenStates = forbiddenStates
+    }
+}
+
 /// Top-level declaration node.
 public enum Decl: Sendable, Equatable {
     case function(FunctionDecl)
@@ -145,6 +179,7 @@ public enum Decl: Sendable, Equatable {
     case enumDecl(EnumDecl)
     case actorDecl(ActorDecl)
     case protocolDecl(ProtocolDecl)
+    case sessionDecl(SessionDecl)
     case extendDecl(ExtendDecl)
     case comptimeBlock(BlockExpr)
     case testDecl(TestDecl)

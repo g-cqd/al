@@ -14,28 +14,10 @@ extension Checker {
     private static func checkStmt(_ stmt: Stmt, ctx: inout FunctionContext) {
         switch stmt {
             case .letBind(let name, let tyExpr, let val), .varBind(let name, let tyExpr, let val):
-                let inferred = checkExpr(val, ctx: &ctx)
-                let declared =
-                    tyExpr.map {
-                        resolveType($0, linearTypes: ctx.linearTypes, fn: ctx.fnName, into: &ctx.diagnostics)
-                    } ?? inferred
-                ctx.env[name] = declared
-                if declared.isLinear { ctx.unconsumedLinear.insert(name) }
+                checkBinding(name: name, tyExpr: tyExpr, val: val, isAsyncLet: false, ctx: &ctx)
 
             case .asyncLetBind(let name, let tyExpr, let val):
-                if !ctx.isAsync {
-                    ctx.error("'async let' can only be used inside an 'async' function")
-                }
-                let prev = ctx.inAwait
-                ctx.inAwait = true
-                let inferred = checkExpr(val, ctx: &ctx)
-                ctx.inAwait = prev
-                let declared =
-                    tyExpr.map {
-                        resolveType($0, linearTypes: ctx.linearTypes, fn: ctx.fnName, into: &ctx.diagnostics)
-                    } ?? inferred
-                ctx.env[name] = declared
-                if declared.isLinear { ctx.unconsumedLinear.insert(name) }
+                checkBinding(name: name, tyExpr: tyExpr, val: val, isAsyncLet: true, ctx: &ctx)
 
             case .assign(let target, _, let val):
                 let rhsTy = checkExpr(val, ctx: &ctx)
@@ -91,6 +73,35 @@ extension Checker {
             case .expr(let expr):
                 _ = checkExpr(expr, ctx: &ctx)
         }
+    }
+
+    private static func checkBinding(
+        name: String,
+        tyExpr: TypeExpr?,
+        val: Expr,
+        isAsyncLet: Bool,
+        ctx: inout FunctionContext
+    ) {
+        if isAsyncLet, !ctx.isAsync {
+            ctx.error("'async let' can only be used inside an 'async' function")
+        }
+        let prev = ctx.inAwait
+        if isAsyncLet { ctx.inAwait = true }
+        let inferred = checkExpr(val, ctx: &ctx)
+        if isAsyncLet { ctx.inAwait = prev }
+        let enumNames = Set(ctx.enumLayouts.keys)
+        let declared =
+            tyExpr.map {
+                resolveType(
+                    $0,
+                    linearTypes: ctx.linearTypes,
+                    enumNames: enumNames,
+                    fn: ctx.fnName,
+                    into: &ctx.diagnostics
+                )
+            } ?? inferred
+        ctx.env[name] = declared
+        if declared.isLinear { ctx.unconsumedLinear.insert(name) }
     }
 
     private static func checkExpr(_ expr: Expr, ctx: inout FunctionContext) -> AlType {
@@ -165,6 +176,9 @@ extension Checker {
         if case .ident("reflect") = base, name == "declassify" {
             ctx.error("'reflect.declassify' is only allowed inside 'spec' or 'proof' blocks, never in runtime code")
         }
+        if case .ident(let enumName) = base, ctx.enumLayouts[enumName]?.case(name) != nil {
+            return .enumType(enumName)
+        }
         let baseTy = checkExpr(base, ctx: &ctx)
         if name == "len", case .span = baseTy { return .usize }
         if let typeName = structTypeName(baseTy), let field = ctx.structLayouts[typeName]?.field(name) {
@@ -234,6 +248,9 @@ extension Checker {
                 resolvedName = "\(baseName).\(methodName)"
             }
         } else if case .member(.ident(let baseName), let methodName) = callee {
+            if ctx.enumLayouts[baseName]?.case(methodName) != nil {
+                return .enumType(baseName)
+            }
             if let localTy = ctx.env[baseName], let ownerType = structTypeName(localTy) {
                 if ctx.fnSigs["\(ownerType).\(methodName)"] != nil {
                     resolvedName = "\(ownerType).\(methodName)"
@@ -308,12 +325,50 @@ extension Checker {
     }
 
     private static func checkSwitch(subject: Expr, arms: [SwitchArm], ctx: inout FunctionContext) -> AlType {
-        if checkExpr(subject, ctx: &ctx).isSecret {
+        let subjectTy = checkExpr(subject, ctx: &ctx)
+        if subjectTy.isSecret {
             ctx.error("switching on a 'secret' value is forbidden (timing side-channel)")
         }
+        let enumLayout: EnumLayout? =
+            if case .enumType(let enumName) = subjectTy.unwrappedSecret {
+                ctx.enumLayouts[enumName]
+            } else {
+                nil
+            }
+
+        var hasCatchAll = false
+        var coveredCases: Set<String> = []
         var outTy: AlType = .void
+
         for arm in arms {
+            if arm.isDefault { hasCatchAll = true }
+            let savedEnv = ctx.env
+            for pat in arm.patterns {
+                switch pat {
+                    case .wildcard:
+                        hasCatchAll = true
+                    case .enumCase(let caseName, let bindings):
+                        coveredCases.insert(caseName)
+                        if let layout = enumLayout, let cLayout = layout.case(caseName) {
+                            if let firstBinding = bindings.first, let payloadTy = cLayout.payloadType {
+                                ctx.env[firstBinding] = payloadTy
+                            }
+                        }
+                    case .intLit, .charLit:
+                        break
+                }
+            }
             outTy = checkBlock(arm.body, ctx: &ctx)
+            ctx.env = savedEnv
+        }
+
+        if let layout = enumLayout, !hasCatchAll {
+            let missing = layout.cases.map(\.name).filter { !coveredCases.contains($0) }
+            if !missing.isEmpty {
+                ctx.error(
+                    "non-exhaustive switch on enum '\(layout.name)': missing case(s): \(missing.joined(separator: ", "))"
+                )
+            }
         }
         return outTy
     }

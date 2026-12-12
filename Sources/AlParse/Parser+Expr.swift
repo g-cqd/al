@@ -267,6 +267,9 @@ extension Parser {
             case .charLit: return .charLit(decodeCharLiteral(text(advance())))
             case .stringLit, .byteStringLit: return .stringLit(text(advance()))
             case .keyPath: return .keyPath(text(advance()))
+            case .hash:
+                advance()
+                return .ident(try expectIdent("comptime parameter name"))
             case .ident: return .ident(text(advance()))
             case .dot: return try parseContextualPrimary()
             case .lParen:

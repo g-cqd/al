@@ -42,7 +42,7 @@ public enum AlLinter {
                 for method in act.methods { lintFunction(method, config: config, into: &out) }
             case .extendDecl(let ext):
                 for method in ext.methods { lintFunction(method, config: config, into: &out) }
-            case .protocolDecl, .comptimeBlock, .testDecl, .suiteDecl:
+            case .protocolDecl, .sessionDecl, .comptimeBlock, .testDecl, .suiteDecl:
                 break
         }
     }

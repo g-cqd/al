@@ -61,7 +61,9 @@ let package = Package(
                 "AlParse",
                 "AlCheck",
                 .product(name: "FormalSAT", package: "AemiFormal"),
-                .product(name: "FormalSupport", package: "AemiFormal")
+                .product(name: "FormalSupport", package: "AemiFormal"),
+                .product(name: "Symbolic", package: "AemiFormal"),
+                .product(name: "TLACore", package: "AemiFormal")
             ],
             swiftSettings: strictSettings
         ),

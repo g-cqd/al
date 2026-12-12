@@ -13,6 +13,9 @@ extension LLVMEmitter {
                 if name == "len", case .ident(let sName) = base, let len = ir.locals[sName]?.lenName {
                     return len
                 }
+                if case .ident(let enumName) = base, ir.enumLayouts[enumName]?.case(name) != nil {
+                    return emitEnumConstruct(enumName: enumName, caseName: name, payloadExpr: nil, into: &ir)
+                }
                 if case .ident(let baseName) = base {
                     return emitStructFieldLoad(baseName: baseName, fieldName: name, into: &ir)
                 }
@@ -53,7 +56,9 @@ extension LLVMEmitter {
         guard let slot = ir.locals[name] else { return "%\(name)" }
         if !slot.isPointer { return slot.irName }
         let loaded = ir.fresh(name)
-        ir.emit("\(loaded) = load \(llvmType(slot.type, layouts: ir.structLayouts)), ptr \(slot.irName)")
+        ir.emit(
+            "\(loaded) = load \(llvmType(slot.type, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)), ptr \(slot.irName)"
+        )
         return loaded
     }
 
@@ -124,6 +129,11 @@ extension LLVMEmitter {
                 return emitStructConstruct(typeName: typeName, args: args, into: &ir)
             }
         }
+        if case .member(.ident(let enumName), let caseName) = callee,
+            ir.enumLayouts[enumName]?.case(caseName) != nil
+        {
+            return emitEnumConstruct(enumName: enumName, caseName: caseName, payloadExpr: args.first?.value, into: &ir)
+        }
         if case .member(.ident(let baseName), let methodName) = callee,
             let intrinsic = tryEmitConcurrencyCall(baseName: baseName, methodName: methodName, args: args, into: &ir)
         {
@@ -151,10 +161,10 @@ extension LLVMEmitter {
             } else {
                 let rawVal = emitExpr(arg.value, hint: pTy, into: &ir)
                 let val = coerceValue(rawVal, from: inferExprType(arg.value, ir: ir, hint: pTy), to: pTy, into: &ir)
-                argPieces.append("\(llvmType(pTy, layouts: ir.structLayouts)) \(val)")
+                argPieces.append("\(llvmType(pTy, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)) \(val)")
             }
         }
-        let retStr = llvmType(sig.returnType, layouts: ir.structLayouts)
+        let retStr = llvmType(sig.returnType, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
         let callSig = (isNative && key == "open") ? "i32 (ptr, i32, ...)" : retStr
         if sig.returnType == .void {
             ir.emit("call void @\(llvmSym)(\(argPieces.joined(separator: ", ")))")
@@ -240,6 +250,9 @@ extension LLVMEmitter {
             case .ident(let name): return ir.locals[name]?.type ?? hint
             case .member(let base, let name):
                 if name == "len", case .ident(let sName) = base, ir.locals[sName]?.lenName != nil { return .usize }
+                if case .ident(let enumName) = base, ir.enumLayouts[enumName]?.case(name) != nil {
+                    return .enumType(enumName)
+                }
                 if case .ident(let baseName) = base, let slot = ir.locals[baseName],
                     let owner = structTypeName(slot.type), let field = ir.structLayouts[owner]?.field(name)
                 {
@@ -252,21 +265,36 @@ extension LLVMEmitter {
                 }
                 return .u8
             case .cast(_, let ty): return resolveTypeExpr(ty)
-            case .call(.ident(let fnName), let gArgs, _):
-                if let spec = specializeTypeName(fnName, args: gArgs), ir.structLayouts[spec] != nil {
+            case .call(let callee, let gArgs, _):
+                return inferCallType(callee: callee, genericArgs: gArgs, ir: ir, hint: hint)
+            case .boolLit: return .bool
+            case .charLit: return .u8
+            case .binary(let op, let lhs, let rhs):
+                switch op {
+                    case .eq, .ne, .lt, .le, .gt, .ge, .and, .or, .imply, .equiv: return .bool
+                    default: return pickBinaryOperandType(lhs: lhs, rhs: rhs, ir: ir, hint: hint)
+                }
+            case .unary(.not, _): return .bool
+            default: return hint
+        }
+    }
+
+    private static func inferCallType(callee: Expr, genericArgs: [TypeExpr], ir: IRBuilder, hint: AlType) -> AlType {
+        switch callee {
+            case .ident(let fnName):
+                if let spec = specializeTypeName(fnName, args: genericArgs), ir.structLayouts[spec] != nil {
                     return .structType(spec)
                 }
                 if ir.structLayouts[fnName] != nil { return .structType(fnName) }
                 if let enc = ir.enclosingType, let sig = ir.fnSigs["\(enc).\(fnName)"] { return sig.returnType }
                 return ir.fnSigs[fnName]?.returnType ?? hint
-            case .call(.member(.genericType(let typeName, let gArgs), let methodName), _, _):
-                if let spec = specializeTypeName(typeName, args: gArgs),
-                    let sig = ir.fnSigs["\(spec).\(methodName)"]
-                {
+            case .member(.genericType(let typeName, let gArgs), let methodName):
+                if let spec = specializeTypeName(typeName, args: gArgs), let sig = ir.fnSigs["\(spec).\(methodName)"] {
                     return sig.returnType
                 }
                 return ir.fnSigs["\(typeName).\(methodName)"]?.returnType ?? hint
-            case .call(.member(.ident(let baseName), let methodName), _, _):
+            case .member(.ident(let baseName), let methodName):
+                if ir.enumLayouts[baseName]?.case(methodName) != nil { return .enumType(baseName) }
                 if let slot = ir.locals[baseName], let owner = structTypeName(slot.type) {
                     if owner.hasPrefix("Atomic__") {
                         if methodName == "compare_exchange" { return .bool }
@@ -278,20 +306,11 @@ extension LLVMEmitter {
                     {
                         return fTy
                     }
-                    if let sig = ir.fnSigs["\(owner).\(methodName)"] {
-                        return sig.returnType
-                    }
+                    if let sig = ir.fnSigs["\(owner).\(methodName)"] { return sig.returnType }
                 }
                 return ir.fnSigs["\(baseName).\(methodName)"]?.returnType ?? hint
-            case .boolLit: return .bool
-            case .charLit: return .u8
-            case .binary(let op, let lhs, let rhs):
-                switch op {
-                    case .eq, .ne, .lt, .le, .gt, .ge, .and, .or, .imply, .equiv: return .bool
-                    default: return pickBinaryOperandType(lhs: lhs, rhs: rhs, ir: ir, hint: hint)
-                }
-            case .unary(.not, _): return .bool
-            default: return hint
+            default:
+                return hint
         }
     }
 }
