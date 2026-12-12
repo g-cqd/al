@@ -1,0 +1,167 @@
+internal import AlCheck
+internal import AlParse
+
+/// Hardware concurrency lowering for Lane-2 LLVM IR:
+///   - `Atomic<T>` (`load` -> `LDAR`, `store` -> `STLR`, `fetch_add`/`fetch_sub` -> ARM64 LSE `LDADDAL`,
+///     `compare_exchange` -> ARM64 LSE `CASAL`)
+///   - `Mutex<T>` (`with_lock { val in ... }` -> direct Darwin `os_unfair_lock_lock` / `os_unfair_lock_unlock`
+///     with zero-cost inline closure body!)
+extension LLVMEmitter {
+    static func emitConcurrencyExternsIfNeeded(in module: CheckedModule) -> String {
+        let usesMutex = module.structLayouts.keys.contains { $0.hasPrefix("Mutex__") }
+        guard usesMutex else { return "" }
+        return """
+            declare void @os_unfair_lock_lock(ptr)
+            declare void @os_unfair_lock_unlock(ptr)
+            declare zeroext i1 @os_unfair_lock_trylock(ptr)
+
+            """
+    }
+
+    static func specializeTypeName(_ base: String, args: [TypeExpr]) -> String? {
+        guard !args.isEmpty else { return nil }
+        var parts: [String] = []
+        for arg in args {
+            guard case .named(let n, let inner) = arg, inner.isEmpty else { return nil }
+            if n.count == 1, n.first?.isUppercase == true { return nil }
+            parts.append(n)
+        }
+        return "\(base)__\(parts.joined(separator: "__"))"
+    }
+
+    /// Intercepts hardware-intrinsic concurrency calls on `Atomic<T>` and `Mutex<T>`.
+    /// Returns `nil` for normal calls so standard dispatch proceeds untouched.
+    static func tryEmitConcurrencyCall(
+        baseName: String,
+        methodName: String,
+        args: [CallArg],
+        into ir: inout IRBuilder
+    ) -> String? {
+        guard let slot = ir.locals[baseName],
+            slot.isPointer,
+            let owner = structTypeName(slot.type),
+            let layout = ir.structLayouts[owner]
+        else { return nil }
+
+        if owner.hasPrefix("Atomic__"), let field = layout.field("value") {
+            return emitAtomicIntrinsic(
+                slot: slot,
+                owner: owner,
+                valueType: field.type,
+                methodName: methodName,
+                args: args,
+                into: &ir
+            )
+        }
+        if owner.hasPrefix("Mutex__"), let field = layout.field("value"), methodName == "with_lock" {
+            return emitMutexWithLock(
+                slot: slot,
+                owner: owner,
+                valueType: field.type,
+                args: args,
+                into: &ir
+            )
+        }
+        return nil
+    }
+
+    private static func emitAtomicIntrinsic(
+        slot: LocalSlot,
+        owner: String,
+        valueType: AlType,
+        methodName: String,
+        args: [CallArg],
+        into ir: inout IRBuilder
+    ) -> String? {
+        let irTy = llvmType(valueType, layouts: ir.structLayouts)
+        let align = max(bitWidth(valueType) / 8, 1)
+        let gep = ir.fresh("atom_ptr")
+        ir.emit("\(gep) = getelementptr inbounds %struct.\(owner), ptr \(slot.irName), i32 0, i32 0")
+
+        switch methodName {
+            case "load":
+                let dst = ir.fresh("aload")
+                ir.emit("\(dst) = load atomic \(irTy), ptr \(gep) acquire, align \(align)")
+                return dst
+
+            case "store":
+                guard let first = args.first?.value else { return "0" }
+                let raw = emitExpr(first, hint: valueType, into: &ir)
+                let val = coerceValue(
+                    raw,
+                    from: inferExprType(first, ir: ir, hint: valueType),
+                    to: valueType,
+                    into: &ir
+                )
+                ir.emit("store atomic \(irTy) \(val), ptr \(gep) release, align \(align)")
+                return "0"
+
+            case "fetch_add", "fetch_sub":
+                guard let first = args.first?.value else { return "0" }
+                let raw = emitExpr(first, hint: valueType, into: &ir)
+                let val = coerceValue(
+                    raw,
+                    from: inferExprType(first, ir: ir, hint: valueType),
+                    to: valueType,
+                    into: &ir
+                )
+                let op = methodName == "fetch_add" ? "add" : "sub"
+                let old = ir.fresh("armw")
+                ir.emit("\(old) = atomicrmw \(op) ptr \(gep), \(irTy) \(val) acq_rel, align \(align)")
+                return old
+
+            case "compare_exchange":
+                guard args.count >= 2 else { return "0" }
+                let expExpr = args.first(where: { $0.label == "expected" })?.value ?? args[0].value
+                let desExpr = args.first(where: { $0.label == "desired" })?.value ?? args[1].value
+                let rawExp = emitExpr(expExpr, hint: valueType, into: &ir)
+                let exp = coerceValue(
+                    rawExp,
+                    from: inferExprType(expExpr, ir: ir, hint: valueType),
+                    to: valueType,
+                    into: &ir
+                )
+                let rawDes = emitExpr(desExpr, hint: valueType, into: &ir)
+                let des = coerceValue(
+                    rawDes,
+                    from: inferExprType(desExpr, ir: ir, hint: valueType),
+                    to: valueType,
+                    into: &ir
+                )
+                let pair = ir.fresh("cmpxchg")
+                let ok = ir.fresh("cxok")
+                ir.emit("\(pair) = cmpxchg ptr \(gep), \(irTy) \(exp), \(irTy) \(des) acq_rel acquire, align \(align)")
+                ir.emit("\(ok) = extractvalue { \(irTy), i1 } \(pair), 1")
+                return ok
+
+            default:
+                return nil
+        }
+    }
+
+    private static func emitMutexWithLock(
+        slot: LocalSlot,
+        owner: String,
+        valueType: AlType,
+        args: [CallArg],
+        into ir: inout IRBuilder
+    ) -> String {
+        guard let closureArg = args.first?.value, case .closure(let params, let body) = closureArg else {
+            return "0"
+        }
+        let lockPtr = ir.fresh("lock_ptr")
+        let valPtr = ir.fresh("val_ptr")
+        ir.emit("\(lockPtr) = getelementptr inbounds %struct.\(owner), ptr \(slot.irName), i32 0, i32 0")
+        ir.emit("\(valPtr) = getelementptr inbounds %struct.\(owner), ptr \(slot.irName), i32 0, i32 1")
+        ir.emit("call void @os_unfair_lock_lock(ptr \(lockPtr))")
+
+        let savedLocals = ir.locals
+        if let paramName = params.first {
+            ir.locals[paramName] = LocalSlot(irName: valPtr, type: valueType, isPointer: true, lenName: nil)
+        }
+        let result = emitBlock(body, targetType: valueType, into: &ir)
+        ir.locals = savedLocals
+        ir.emit("call void @os_unfair_lock_unlock(ptr \(lockPtr))")
+        return result
+    }
+}

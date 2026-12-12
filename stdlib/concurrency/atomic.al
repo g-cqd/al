@@ -27,9 +27,19 @@ pub enum MemoryOrder: u8 {
     }
 }
 
-/// Lock-free atomic state transitions & ABA-safe tagged generation word helpers.
+/// Hardware lock-free atomic value (`Atomic<T>`) lowering directly to ARM64 LSE instructions:
+///   - `load()`             -> `load atomic acquire` (`LDAR`)
+///   - `store(v)`           -> `store atomic release` (`STLR`)
+///   - `fetch_add(d)`       -> `atomicrmw add acq_rel` (`LDADDAL`)
+///   - `fetch_sub(d)`       -> `atomicrmw sub acq_rel` (`LDADDAL`)
+///   - `compare_exchange()` -> `cmpxchg acq_rel acquire` (`CASAL`)
 pub struct Atomic<T> {
     var value: T
+
+    /// Creates a new hardware atomic initialized to `initial`.
+    pub fun create(_ initial: T) -> Atomic<T> {
+        Atomic<T>(value: initial)
+    }
 
     /// Packs a 16-bit ABA generation counter and 16-bit slot index into one 32-bit atomic word.
     pub fun pack_aba(_ gen: u16, index idx: u16) -> u32
@@ -60,8 +70,8 @@ pub struct Atomic<T> {
     }
 }
 
-suite "MemoryOrder & Atomic<T>" {
-    test "MemoryOrder predicates, ABA packing, and CAS step" {
+suite "MemoryOrder & Hardware Atomic<T>" {
+    test "MemoryOrder predicates, ABA packing, and CAS model" {
         let w: u32 = Atomic<u32>.pack_aba(7, index: 42)
         MemoryOrder.has_acquire(1)
             && MemoryOrder.has_acquire(3)
@@ -72,5 +82,15 @@ suite "MemoryOrder & Atomic<T>" {
             && Atomic<u32>.unpack_aba_index(w) == 42
             && Atomic<u32>.cas_step(10, expected: 10, desired: 20) == 20
             && Atomic<u32>.cas_step(10, expected: 99, desired: 20) == 10
+    }
+
+    test "Hardware Atomic<u64> executes real LLVM load/store/fetch_add/fetch_sub/cmpxchg" {
+        var counter: Atomic<u64> = Atomic<u64>.create(10)
+        let prev1: u64 = counter.fetch_add(5)
+        let prev2: u64 = counter.fetch_sub(3)
+        let swapped: bool = counter.compare_exchange(expected: 12, desired: 99)
+        let failed: bool = counter.compare_exchange(expected: 12, desired: 0)
+        counter.store(123)
+        prev1 == 10 && prev2 == 15 && swapped && !failed && counter.load() == 123
     }
 }

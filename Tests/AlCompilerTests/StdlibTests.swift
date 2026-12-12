@@ -1,4 +1,5 @@
 internal import AlCheck
+internal import AlEmitLLVM
 internal import AlLink
 internal import AlLint
 internal import AlParse
@@ -309,6 +310,127 @@ struct StdlibTests {
             """
         let badCheck = Checker.check(try Parser.parse(badMut))
         #expect(badCheck.diagnostics.contains { $0.message.contains("immutable 'let' field 'step'") })
+    }
+
+    @Test(
+        "Generic monomorphization (Box<u32>/Box<u64>) AND 8-thread stress test on hardware Atomic<u64> + os_unfair_lock Mutex<u64>"
+    )
+    func genericsAndEightThreadHardwareConcurrencyStress() throws {
+        // 1. Real zero-cost generic struct monomorphization (`Box<u32>` + `Box<u64>`)
+        let genSrc = """
+            mod test.generics
+
+            pub struct Box<T> {
+                var item: T
+
+                pub fun create(_ v: T) -> Box<T> { Box<T>(item: v) }
+                pub fun get(self) -> T { self.item }
+                pub fun set(mut self, _ v: T) { self.item = v }
+            }
+
+            test "Box<u32> and Box<u64> specialize independently with zero boxing" {
+                var b32: Box<u32> = Box<u32>.create(10)
+                var b64: Box<u64> = Box<u64>.create(10000000000)
+                b32.set(42)
+                b64.set(20000000000)
+                b32.get() == 42 && b64.get() == 20000000000
+            }
+            """
+        let genChecked = Checker.check(try Parser.parse(genSrc))
+        #expect(genChecked.isValid, "unexpected errors: \(genChecked.diagnostics)")
+        let genIR = LLVMEmitter.emit(genChecked)
+        #expect(genIR.contains("%struct.Box__u32 = type { i32 }"))
+        #expect(genIR.contains("%struct.Box__u64 = type { i64 }"))
+        let genOutcomes = try AlTestRunner.runTests(genChecked)
+        #expect(genOutcomes.count == 1 && genOutcomes[0].passed)
+
+        // 2. Real 8-thread POSIX stress test hammering pure-al Atomic<u64> (ARM64 LSE LDADDAL)
+        //    AND pure-al Mutex<u64> (Darwin os_unfair_lock_lock / os_unfair_lock_unlock)!
+        let concSrc = """
+            mod test.mt_stress
+
+            pub struct Atomic<T> {
+                var value: T
+            }
+
+            pub struct Mutex<T> {
+                var lock_word: u32
+                var value: T
+            }
+
+            pub fun hammer_atomic(mut counter: Atomic<u64>, _ iters: u64) {
+                for _ in 0..iters {
+                    let _ = counter.fetch_add(1)
+                }
+            }
+
+            pub fun hammer_mutex(mut m: Mutex<u64>, _ iters: u64) {
+                for _ in 0..iters {
+                    let _ = m.with_lock { v in
+                        v += 1
+                        v
+                    }
+                }
+            }
+            """
+        let concChecked = Checker.check(try Parser.parse(concSrc))
+        #expect(concChecked.isValid, "unexpected errors: \(concChecked.diagnostics)")
+        let concIR = LLVMEmitter.emit(concChecked)
+        #expect(concIR.contains("atomicrmw add ptr"))
+        #expect(concIR.contains("call void @os_unfair_lock_lock(ptr"))
+        #expect(concIR.contains("call void @os_unfair_lock_unlock(ptr"))
+
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("al-mt-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+        let llPath = tmpDir.appendingPathComponent("conc.ll").path
+        let driverPath = tmpDir.appendingPathComponent("driver.c").path
+        let binPath = tmpDir.appendingPathComponent("mt_stress").path
+        try concIR.write(toFile: llPath, atomically: true, encoding: .utf8)
+
+        let driverC = """
+            #include <pthread.h>
+            #include <stdint.h>
+            #include <stdio.h>
+
+            typedef struct { uint64_t value; } al_atomic_u64_t;
+            typedef struct { uint32_t lock_word; uint64_t value; } al_mutex_u64_t;
+
+            extern void hammer_atomic(al_atomic_u64_t *c, uint64_t iters);
+            extern void hammer_mutex(al_mutex_u64_t *m, uint64_t iters);
+
+            static al_atomic_u64_t g_atomic = { 0 };
+            static al_mutex_u64_t g_mutex = { 0, 0 };
+
+            static void *worker(void *arg) {
+                (void)arg;
+                hammer_atomic(&g_atomic, 50000);
+                hammer_mutex(&g_mutex, 50000);
+                return NULL;
+            }
+
+            int main(void) {
+                pthread_t th[8];
+                for (int i = 0; i < 8; ++i) pthread_create(&th[i], NULL, worker, NULL);
+                for (int i = 0; i < 8; ++i) pthread_join(th[i], NULL);
+                printf("%llu %llu\\n", (unsigned long long)g_atomic.value, (unsigned long long)g_mutex.value);
+                return (g_atomic.value == 400000ULL && g_mutex.value == 400000ULL) ? 0 : 1;
+            }
+            """
+        try driverC.write(toFile: driverPath, atomically: true, encoding: .utf8)
+        try LinkerDriver.linkExecutable(inputs: [driverPath, llPath], outputPath: binPath, optimization: "-O2")
+
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: binPath)
+        let pipe = Pipe()
+        proc.standardOutput = pipe
+        try proc.run()
+        proc.waitUntilExit()
+        let out = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        #expect(proc.terminationStatus == 0, "8-thread race detected! output: \(out)")
+        #expect(out == "400000 400000")
     }
 
     @Test("POSIX file I/O and POSIX loopback TCP + Darwin kqueue execute live")

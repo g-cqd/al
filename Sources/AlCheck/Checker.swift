@@ -68,8 +68,12 @@ public enum Checker {
 
     public static func check(_ module: ModuleFile) -> CheckedModule {
         var meta = ModuleMetadata()
+        let specializedStructs = collectSpecializedStructs(from: module)
         for decl in module.declarations {
             collectDeclarationMetadata(decl, into: &meta)
+        }
+        for specStruct in specializedStructs {
+            collectDeclarationMetadata(.structDecl(specStruct), into: &meta)
         }
         verifyProtocolConformances(
             typeConformances: meta.typeConformances,
@@ -104,7 +108,8 @@ public enum Checker {
             module: module,
             diagnostics: meta.diagnostics,
             functionTypes: meta.fnSigs,
-            structLayouts: meta.structLayouts
+            structLayouts: meta.structLayouts,
+            specializedStructs: specializedStructs
         )
     }
 
@@ -302,6 +307,9 @@ public enum Checker {
                     args.first.map { resolveType($0, linearTypes: linearTypes, fn: fn, into: &diagnostics) } ?? .u8
                 return .span(elem)
             default:
+                if let spec = specializedStructName(name, args: args) {
+                    return linearTypes.contains(name) ? .linear(spec) : .structType(spec)
+                }
                 return linearTypes.contains(name) ? .linear(name) : .structType(name)
         }
     }

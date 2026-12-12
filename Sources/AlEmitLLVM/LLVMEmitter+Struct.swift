@@ -62,7 +62,11 @@ extension LLVMEmitter {
                     case "i64": return .i64
                     case "Span":
                         return .span(args.first.map(resolveTypeExpr) ?? .u8)
-                    default: return .structType(name)
+                    default:
+                        if let spec = specializeTypeName(name, args: args) {
+                            return .structType(spec)
+                        }
+                        return .structType(name)
                 }
             default:
                 return .i32

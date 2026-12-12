@@ -61,6 +61,8 @@ public indirect enum Expr: Sendable, Equatable {
     case member(base: Expr, name: String)
     case index(base: Expr, index: Expr)
     case call(callee: Expr, genericArgs: [TypeExpr], args: [CallArg])
+    case genericType(name: String, args: [TypeExpr])
+    case closure(params: [String], body: BlockExpr)
     case unary(UnaryOp, Expr)
     case binary(BinaryOp, Expr, Expr)
     case cast(Expr, TypeExpr)

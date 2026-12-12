@@ -27,9 +27,16 @@ pub linear struct Permit {
     let sem_id: u32
 }
 
-/// Data-owning mutual exclusion lock (`Mutex<T>`) with rank-ordered deadlock checks.
+/// Data-owning mutual exclusion lock (`Mutex<T>`) backed directly by Darwin `os_unfair_lock`
+/// (`lock_word: u32` is ABI-identical to `os_unfair_lock_s`, zero-initialized = `OS_UNFAIR_LOCK_INIT`).
 pub struct Mutex<T> {
-    let rank: u16
+    var lock_word: u32
+    var value: T
+
+    /// Creates an unlocked `Mutex<T>` owning `initial`.
+    pub fun create(_ initial: T) -> Mutex<T> {
+        Mutex<T>(lock_word: 0, value: initial)
+    }
 
     /// Strict lock-ordering deadlock prevention check (`held_rank < next_rank`).
     pub fun can_acquire(held held_rank: u16, next next_rank: u16) -> bool
@@ -91,6 +98,16 @@ pub struct Barrier {
 suite "Mutex, Semaphore & Barrier" {
     test "Mutex lock-rank ordering prevents acquisition cycles" {
         Mutex<u32>.can_acquire(held: 1, next: 2) && !Mutex<u32>.can_acquire(held: 2, next: 1)
+    }
+
+    test "Hardware Mutex<u64> acquires Darwin os_unfair_lock and runs inline with_lock closure" {
+        var m: Mutex<u64> = Mutex<u64>.create(40)
+        let after: u64 = m.with_lock { val in
+            val += 2
+            val
+        }
+        let read_back: u64 = m.with_lock { val in val }
+        after == 42 && read_back == 42
     }
 
     test "Semaphore permits remain within [0, capacity]" for avail in [0, 1, 3, 4] {

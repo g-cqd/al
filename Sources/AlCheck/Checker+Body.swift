@@ -109,7 +109,19 @@ extension Checker {
                 return checkAwait(inner, ctx: &ctx)
             case .member(let base, let name): return checkMember(base: base, name: name, ctx: &ctx)
             case .index(let base, let idx): return checkIndex(base: base, idx: idx, ctx: &ctx)
-            case .call(let callee, _, let args): return checkCall(callee: callee, args: args, ctx: &ctx)
+            case .genericType(let name, let args):
+                if let spec = specializedStructName(name, args: args) {
+                    return .structType(spec)
+                }
+                return .structType(name)
+            case .closure(let params, let body):
+                let saved = ctx.env
+                for p in params { ctx.env[p] = .u64 }
+                let res = checkBlock(body, ctx: &ctx)
+                ctx.env = saved
+                return res
+            case .call(let callee, let genArgs, let args):
+                return checkCall(callee: callee, genericArgs: genArgs, args: args, ctx: &ctx)
             case .binary(let op, let lhs, let rhs): return checkBinary(op: op, lhs: lhs, rhs: rhs, ctx: &ctx)
             case .cast(let inner, let targetTy): return checkCast(inner: inner, targetTy: targetTy, ctx: &ctx)
             case .ifExpr(let cond, let thenB, let elseB):
@@ -188,7 +200,12 @@ extension Checker {
         return ty
     }
 
-    private static func checkCall(callee: Expr, args: [CallArg], ctx: inout FunctionContext) -> AlType {
+    private static func checkCall(
+        callee: Expr,
+        genericArgs: [TypeExpr],
+        args: [CallArg],
+        ctx: inout FunctionContext
+    ) -> AlType {
         _ = checkExpr(callee, ctx: &ctx)
         for arg in args {
             if arg.mode == .move, case .ident(let name) = arg.value {
@@ -199,6 +216,9 @@ extension Checker {
         }
         let resolvedName: String?
         if case .ident(let name) = callee {
+            if let spec = specializedStructName(name, args: genericArgs), ctx.structLayouts[spec] != nil {
+                return ctx.linearTypes.contains(name) ? .linear(spec) : .structType(spec)
+            }
             if ctx.structLayouts[name] != nil {
                 return ctx.linearTypes.contains(name) ? .linear(name) : .structType(name)
             }
@@ -207,11 +227,19 @@ extension Checker {
             } else {
                 resolvedName = name
             }
+        } else if case .member(.genericType(let baseName, let gArgs), let methodName) = callee {
+            if let spec = specializedStructName(baseName, args: gArgs), ctx.fnSigs["\(spec).\(methodName)"] != nil {
+                resolvedName = "\(spec).\(methodName)"
+            } else {
+                resolvedName = "\(baseName).\(methodName)"
+            }
         } else if case .member(.ident(let baseName), let methodName) = callee {
-            if let localTy = ctx.env[baseName], let ownerType = structTypeName(localTy),
-                ctx.fnSigs["\(ownerType).\(methodName)"] != nil
-            {
-                resolvedName = "\(ownerType).\(methodName)"
+            if let localTy = ctx.env[baseName], let ownerType = structTypeName(localTy) {
+                if ctx.fnSigs["\(ownerType).\(methodName)"] != nil {
+                    resolvedName = "\(ownerType).\(methodName)"
+                } else {
+                    resolvedName = "\(baseName).\(methodName)"
+                }
             } else {
                 resolvedName = "\(baseName).\(methodName)"
             }

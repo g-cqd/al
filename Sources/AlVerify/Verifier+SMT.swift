@@ -154,6 +154,8 @@ extension Verifier {
             }
         } else if case .member(.ident(let typeName), let methodName) = callee {
             key = "\(typeName).\(methodName)"
+        } else if case .member(.genericType(let typeName, _), let methodName) = callee {
+            key = "\(typeName).\(methodName)"
         } else {
             key = nil
         }

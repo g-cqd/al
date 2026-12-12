@@ -55,6 +55,7 @@ public struct CheckedModule: Sendable {
     public let diagnostics: [CheckDiagnostic]
     public let functionTypes: [String: FunctionSignature]
     public let structLayouts: [String: StructLayout]
+    public let specializedStructs: [StructDecl]
 
     public var isValid: Bool { diagnostics.isEmpty }
 
@@ -62,11 +63,13 @@ public struct CheckedModule: Sendable {
         module: ModuleFile,
         diagnostics: [CheckDiagnostic],
         functionTypes: [String: FunctionSignature],
-        structLayouts: [String: StructLayout] = [:]
+        structLayouts: [String: StructLayout] = [:],
+        specializedStructs: [StructDecl] = []
     ) {
         self.module = module
         self.diagnostics = diagnostics
         self.functionTypes = functionTypes
         self.structLayouts = structLayouts
+        self.specializedStructs = specializedStructs
     }
 }

@@ -27,8 +27,8 @@ extension LLVMEmitter {
                 let src = inferExprType(inner, ir: ir, hint: dst)
                 let val = emitExpr(inner, hint: src, into: &ir)
                 return coerceValue(val, from: src, to: dst, into: &ir)
-            case .call(let callee, _, let args):
-                return emitCall(callee: callee, args: args, into: &ir)
+            case .call(let callee, let genArgs, let args):
+                return emitCall(callee: callee, genericArgs: genArgs, args: args, into: &ir)
             case .ifExpr(let cond, let thenB, let elseB):
                 if let elseB, !thenB.statements.isEmpty || !elseB.statements.isEmpty {
                     return emitIfValue(cond: cond, thenB: thenB, elseB: elseB, targetType: hint, into: &ir)
@@ -83,9 +83,26 @@ extension LLVMEmitter {
         return dst
     }
 
-    private static func emitCall(callee: Expr, args: [CallArg], into ir: inout IRBuilder) -> String {
-        if case .ident(let typeName) = callee, isConcreteStruct(typeName, layouts: ir.structLayouts) {
-            return emitStructConstruct(typeName: typeName, args: args, into: &ir)
+    private static func emitCall(
+        callee: Expr,
+        genericArgs: [TypeExpr],
+        args: [CallArg],
+        into ir: inout IRBuilder
+    ) -> String {
+        if case .ident(let typeName) = callee {
+            if let spec = specializeTypeName(typeName, args: genericArgs),
+                isConcreteStruct(spec, layouts: ir.structLayouts)
+            {
+                return emitStructConstruct(typeName: spec, args: args, into: &ir)
+            }
+            if isConcreteStruct(typeName, layouts: ir.structLayouts) {
+                return emitStructConstruct(typeName: typeName, args: args, into: &ir)
+            }
+        }
+        if case .member(.ident(let baseName), let methodName) = callee,
+            let intrinsic = tryEmitConcurrencyCall(baseName: baseName, methodName: methodName, args: args, into: &ir)
+        {
+            return intrinsic
         }
         let lookupName: String?
         var selfArgIR: String?
@@ -94,6 +111,12 @@ extension LLVMEmitter {
                 lookupName = "\(enc).\(name)"
             } else {
                 lookupName = name
+            }
+        } else if case .member(.genericType(let typeName, let gArgs), let methodName) = callee {
+            if let spec = specializeTypeName(typeName, args: gArgs), ir.fnSigs["\(spec).\(methodName)"] != nil {
+                lookupName = "\(spec).\(methodName)"
+            } else {
+                lookupName = "\(typeName).\(methodName)"
             }
         } else if case .member(.ident(let baseName), let methodName) = callee {
             if let slot = ir.locals[baseName], let owner = structTypeName(slot.type),
@@ -224,15 +247,35 @@ extension LLVMEmitter {
                 }
                 return .u8
             case .cast(_, let ty): return resolveTypeExpr(ty)
-            case .call(.ident(let fnName), _, _):
+            case .call(.ident(let fnName), let gArgs, _):
+                if let spec = specializeTypeName(fnName, args: gArgs), ir.structLayouts[spec] != nil {
+                    return .structType(spec)
+                }
                 if ir.structLayouts[fnName] != nil { return .structType(fnName) }
                 if let enc = ir.enclosingType, let sig = ir.fnSigs["\(enc).\(fnName)"] { return sig.returnType }
                 return ir.fnSigs[fnName]?.returnType ?? hint
-            case .call(.member(.ident(let baseName), let methodName), _, _):
-                if let slot = ir.locals[baseName], let owner = structTypeName(slot.type),
-                    let sig = ir.fnSigs["\(owner).\(methodName)"]
+            case .call(.member(.genericType(let typeName, let gArgs), let methodName), _, _):
+                if let spec = specializeTypeName(typeName, args: gArgs),
+                    let sig = ir.fnSigs["\(spec).\(methodName)"]
                 {
                     return sig.returnType
+                }
+                return ir.fnSigs["\(typeName).\(methodName)"]?.returnType ?? hint
+            case .call(.member(.ident(let baseName), let methodName), _, _):
+                if let slot = ir.locals[baseName], let owner = structTypeName(slot.type) {
+                    if owner.hasPrefix("Atomic__") {
+                        if methodName == "compare_exchange" { return .bool }
+                        if methodName == "store" { return .void }
+                        if let fTy = ir.structLayouts[owner]?.field("value")?.type { return fTy }
+                    }
+                    if owner.hasPrefix("Mutex__"), methodName == "with_lock",
+                        let fTy = ir.structLayouts[owner]?.field("value")?.type
+                    {
+                        return fTy
+                    }
+                    if let sig = ir.fnSigs["\(owner).\(methodName)"] {
+                        return sig.returnType
+                    }
                 }
                 return ir.fnSigs["\(baseName).\(methodName)"]?.returnType ?? hint
             case .boolLit: return .bool

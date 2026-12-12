@@ -131,8 +131,30 @@ extension Parser {
                 continue
             }
             if current.kind == .lParen, !current.newlineBefore {
-                expr = .call(callee: expr, genericArgs: [], args: try parseArgList())
+                var args = try parseArgList()
+                if !disallowTrailingBlock, current.kind == .lBrace, !current.newlineBefore {
+                    args.append(CallArg(label: nil, mode: .borrow, value: try parseClosureOrBlock()))
+                }
+                expr = .call(callee: expr, genericArgs: [], args: args)
                 continue
+            }
+            if !disallowTrailingBlock, current.kind == .lBrace, !current.newlineBefore {
+                if case .ident = expr {
+                    expr = .call(
+                        callee: expr,
+                        genericArgs: [],
+                        args: [CallArg(label: nil, mode: .borrow, value: try parseClosureOrBlock())]
+                    )
+                    continue
+                }
+                if case .member = expr {
+                    expr = .call(
+                        callee: expr,
+                        genericArgs: [],
+                        args: [CallArg(label: nil, mode: .borrow, value: try parseClosureOrBlock())]
+                    )
+                    continue
+                }
             }
             if current.kind == .question, current.adjacentPrev {
                 advance()
@@ -153,11 +175,59 @@ extension Parser {
             advance()
         }
         try expect(.gt, "'>'")
-        // Support `Clock<Nanoseconds>.advance(...)` (generic type member access!)
-        if current.kind == .dot {
-            return callee
+        // Support `Clock<Nanoseconds>.advance(...)` and `Atomic<u64>.create(0)`!
+        if current.kind == .dot, case .ident(let baseName) = callee {
+            return .genericType(name: baseName, args: genArgs)
         }
         return .call(callee: callee, genericArgs: genArgs, args: try parseArgList())
+    }
+
+    private mutating func parseClosureOrBlock() throws(ParseError) -> Expr {
+        // Detect `{ x in ... }` or `{ x, y in ... }`
+        if isClosureHeader() {
+            try expect(.lBrace, "'{'")
+            var params: [String] = []
+            while current.kind == .ident {
+                params.append(text(advance()))
+                guard current.kind == .comma else { break }
+                advance()
+            }
+            try expect(.kwIn, "'in'")
+            let body = try parseBlockBodyUntilBrace()
+            return .closure(params: params, body: body)
+        }
+        return .block(try parseBlock())
+    }
+
+    private func isClosureHeader() -> Bool {
+        guard current.kind == .lBrace else { return false }
+        var offset = 1
+        while true {
+            let tok = peek(offset)
+            guard tok.kind == .ident else { return false }
+            offset += 1
+            let sep = peek(offset)
+            if sep.kind == .kwIn { return true }
+            if sep.kind == .comma {
+                offset += 1
+                continue
+            }
+            return false
+        }
+    }
+
+    private mutating func parseBlockBodyUntilBrace() throws(ParseError) -> BlockExpr {
+        var stmts: [Stmt] = []
+        while current.kind != .rBrace && current.kind != .eof {
+            stmts.append(try parseStmt())
+            consumeOptionalSemicolons()
+        }
+        try expect(.rBrace, "'}'")
+        if let last = stmts.last, case .expr(let trailing) = last {
+            stmts.removeLast()
+            return BlockExpr(statements: stmts, trailingExpr: trailing)
+        }
+        return BlockExpr(statements: stmts, trailingExpr: nil)
     }
 
     private mutating func parseArgList() throws(ParseError) -> [CallArg] {
@@ -214,7 +284,7 @@ extension Parser {
                         offset: current.offset
                     )
                 }
-                return .block(try parseBlock())
+                return try parseClosureOrBlock()
             default:
                 throw ParseError(message: "expected expression, found '\(text(current))'", offset: current.offset)
         }
