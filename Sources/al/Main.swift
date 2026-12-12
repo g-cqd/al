@@ -6,6 +6,8 @@ internal import AlEmitObject
 internal import AlEmitWasm
 internal import AlEmitX86_64
 internal import AlLex
+internal import AlLink
+internal import AlLint
 internal import AlPackage
 internal import AlParse
 internal import AlVerify
@@ -100,12 +102,63 @@ struct AlCLI {
             print("ok: \(mod.name.joined(separator: ".")) (\(mod.policy), \(checked.functionTypes.count) funs)")
             return
         }
+        if cmd == "lint" {
+            runLintCommand(source: source, mod: mod)
+            return
+        }
+        if cmd == "test" {
+            try runTestCommand(checked: checked)
+            return
+        }
 
         let report = Verifier.verify(checked)
+        reportVerification(report, quietProven: cmd == "run")
+        guard report.allProven else { exit(1) }
+        if cmd == "verify" { return }
+        if cmd == "run" {
+            try runDirectArm64(checked: checked)
+            return
+        }
+        guard cmd == "build" else {
+            printUsage()
+            exit(1)
+        }
+        try emitTarget(checked, args: args)
+    }
+
+    private static func runLintCommand(source: String, mod: ModuleFile) {
+        let violations = AlLinter.lint(source: source, module: mod)
+        if violations.isEmpty {
+            print("lint ok: \(mod.name.joined(separator: ".")) (0 violations)")
+            return
+        }
+        for v in violations {
+            let sym = v.symbol.map { " [\($0)]" } ?? ""
+            fputs("lint [\(v.rule)]\(sym): \(v.message)\n", stderr)
+        }
+        exit(1)
+    }
+
+    private static func runTestCommand(checked: CheckedModule) throws {
+        guard Verifier.verify(checked).allProven else {
+            fputs("test aborted: formal verification failed\n", stderr)
+            exit(1)
+        }
+        let outcomes = try AlTestRunner.runTests(checked)
+        var failed = 0
+        for item in outcomes {
+            print("[\(item.passed ? "PASS" : "FAIL")] \(item.name)")
+            if !item.passed { failed += 1 }
+        }
+        print("\(outcomes.count - failed)/\(outcomes.count) tests passed")
+        if failed > 0 { exit(1) }
+    }
+
+    private static func reportVerification(_ report: ModuleVerificationReport, quietProven: Bool) {
         for rec in report.receipts {
             switch rec.status {
                 case .proven:
-                    if cmd != "run" {
+                    if !quietProven {
                         print(
                             "proven: \(rec.functionName) (\(rec.obligationsChecked) obligations, receipt: \(rec.smtHash))"
                         )
@@ -116,25 +169,16 @@ struct AlCLI {
                     fputs("verify error [\(rec.functionName)]: \(err)\n", stderr)
             }
         }
-        guard report.allProven else { exit(1) }
-        if cmd == "verify" { return }
-        if cmd == "run" {
-            #if arch(arm64) && os(macOS)
-                let armMod = try Arm64Emitter.emit(checked)
-                let code = try Arm64ModuleRunner.runMain(armMod)
-                if code != 0 { exit(code) }
-                return
-            #else
-                fputs("al run: direct ARM64 JIT runner requires macOS arm64\n", stderr)
-                exit(1)
-            #endif
-        }
-        guard cmd == "build" else {
-            printUsage()
-            exit(1)
-        }
+    }
 
-        try emitTarget(checked, args: args)
+    private static func runDirectArm64(checked: CheckedModule) throws {
+        #if arch(arm64) && os(macOS)
+            let code = try Arm64ModuleRunner.runMain(try Arm64Emitter.emit(checked))
+            if code != 0 { exit(code) }
+        #else
+            fputs("al run: direct ARM64 JIT runner requires macOS arm64\n", stderr)
+            exit(1)
+        #endif
     }
 
     private static func emitTarget(_ checked: CheckedModule, args: [String]) throws {
@@ -203,7 +247,7 @@ struct AlCLI {
         fputs(
             """
             usage:
-              al <lex|check|verify|run|build> <file.al> [--target arm64|x86_64|llvm|macho|elf|wasm|c] [-o <output>]
+              al <lex|check|lint|verify|test|run|build> <file.al> [--target arm64|x86_64|llvm|macho|elf|wasm|c] [-o <output>]
               al pkg build <dir> [--target macho|elf|llvm|wasm|arm64|x86_64]
             """,
             stderr

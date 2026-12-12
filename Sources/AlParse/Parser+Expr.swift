@@ -17,6 +17,20 @@ extension Parser {
                 lhs = .cast(lhs, try parseType())
                 continue
             }
+            // Ternary conditional: `cond ? then_expr : else_expr` (right-associative, prec 2)
+            if current.kind == .question, !current.adjacentPrev {
+                if 2 < minPrec { break }
+                advance()
+                let thenExpr = try parseExpr(minPrec: 1)
+                try expect(.colon, "':' in ternary expression")
+                let elseExpr = try parseExpr(minPrec: 2)
+                lhs = .ifExpr(
+                    cond: lhs,
+                    thenBranch: BlockExpr(statements: [], trailingExpr: thenExpr),
+                    elseBranch: BlockExpr(statements: [], trailingExpr: elseExpr)
+                )
+                continue
+            }
             guard let info = binaryOpInfo(), info.prec >= minPrec else { break }
             for _ in 0 ..< info.tokenCount { advance() }
             let rhs = try parseExpr(minPrec: info.prec + 1)
@@ -27,7 +41,7 @@ extension Parser {
 
     private func isContinuationToken(_ kind: TokenKind) -> Bool {
         switch kind {
-            case .dot, .pipePipe, .ampAmp, .questionQ, .imply, .equiv: return true
+            case .dot, .pipePipe, .ampAmp, .questionQ, .question, .imply, .equiv: return true
             default: return false
         }
     }

@@ -1,9 +1,21 @@
+/// Inline unit test declaration (`test "name" { ... }` returning `bool`).
+public struct TestDecl: Sendable, Equatable {
+    public let name: String
+    public let body: BlockExpr
+
+    public init(name: String, body: BlockExpr) {
+        self.name = name
+        self.body = body
+    }
+}
+
 /// Top-level declaration node.
 public enum Decl: Sendable, Equatable {
     case function(FunctionDecl)
     case structDecl(StructDecl)
     case enumDecl(EnumDecl)
     case comptimeBlock(BlockExpr)
+    case testDecl(TestDecl)
 }
 
 public struct GenericParam: Sendable, Equatable {

@@ -13,6 +13,12 @@ extension Parser {
             advance()
             return .comptimeBlock(try parseBlock())
         }
+        if isIdent("test"), peek().kind == .stringLit {
+            advance()
+            let rawName = text(advance())
+            let cleanName = String(rawName.dropFirst().dropLast())
+            return .testDecl(TestDecl(name: cleanName, body: try parseBlock()))
+        }
 
         let mods = try parseDeclModifiers()
         switch current.kind {

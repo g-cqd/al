@@ -42,7 +42,9 @@
     ],
     "commands": [
       { "command": "al.runFile", "title": "al: Run Current File (ARM64+NEON)", "icon": "$(play)" },
+      { "command": "al.testFile", "title": "al: Run Inline Tests (al test)", "icon": "$(beaker)" },
       { "command": "al.verifyFile", "title": "al: Verify Current File (FormalSAT)", "icon": "$(shield)" },
+      { "command": "al.lintFile", "title": "al: Lint Complexity & Style (al lint)" },
       { "command": "al.checkFile", "title": "al: Check Current File" },
       { "command": "al.buildArm64", "title": "al: Disassemble ARM64 + NEON" },
       { "command": "al.buildX64", "title": "al: Disassemble x86-64 + AVX2" },

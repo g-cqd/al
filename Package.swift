@@ -17,6 +17,7 @@ let package = Package(
         .library(name: "AlLex", targets: ["AlLex"]),
         .library(name: "AlParse", targets: ["AlParse"]),
         .library(name: "AlCheck", targets: ["AlCheck"]),
+        .library(name: "AlLint", targets: ["AlLint"]),
         .library(name: "AlVerify", targets: ["AlVerify"]),
         .library(name: "AlEmitC", targets: ["AlEmitC"]),
         .library(name: "AlEmitArm64", targets: ["AlEmitArm64"]),
@@ -43,6 +44,11 @@ let package = Package(
         ),
         .target(
             name: "AlCheck",
+            dependencies: ["AlLex", "AlParse"],
+            swiftSettings: strictSettings
+        ),
+        .target(
+            name: "AlLint",
             dependencies: ["AlLex", "AlParse"],
             swiftSettings: strictSettings
         ),
@@ -88,7 +94,7 @@ let package = Package(
         ),
         .target(
             name: "AlLink",
-            dependencies: ["AlEmitArm64", "AlEmitObject"],
+            dependencies: ["AlCheck", "AlEmitArm64", "AlEmitLLVM", "AlEmitObject", "AlParse"],
             swiftSettings: strictSettings
         ),
         .target(
@@ -111,6 +117,7 @@ let package = Package(
                 "AlLex",
                 "AlParse",
                 "AlCheck",
+                "AlLint",
                 "AlVerify",
                 "AlEmitC",
                 "AlEmitArm64",
@@ -129,6 +136,7 @@ let package = Package(
                 "AlLex",
                 "AlParse",
                 "AlCheck",
+                "AlLint",
                 "AlVerify",
                 "AlEmitC",
                 "AlEmitArm64",

@@ -39,7 +39,7 @@ public enum Checker {
                         f.returnType.map { resolveType($0, linearTypes: linearTypes, fn: f.name, into: &diagnostics) }
                         ?? .void
                     fnSigs[f.name] = FunctionSignature(params: pTypes, returnType: rType)
-                case .comptimeBlock:
+                case .comptimeBlock, .testDecl:
                     break
             }
         }
@@ -84,9 +84,12 @@ public enum Checker {
     }
 
     private static func checkFunctionHeader(_ fn: FunctionDecl, module: ModuleFile, ctx: inout FunctionContext) {
+        // Note: `effects total` is the IMPLICIT DEFAULT of every function in `al` —
+        // functions only declare `effects ...` inside `spec` when opting into non-total effects
+        // (`alloc`, `io<Cap>`, `throws(E)`, `constant_time`, `div`, `async`, `unsafe`).
         let effects = Set(fn.spec?.effects ?? [])
         if module.policy >= .proven, fn.isPublic, fn.spec == nil {
-            ctx.error("'\(module.policy)' module requires a 'spec { ... }' block on public function '\(fn.name)'")
+            ctx.error("'\(module.policy)' module requires a 'spec { ... }' contract on public function '\(fn.name)'")
         }
         if module.policy == .sealed, effects.contains(.unsafe) {
             ctx.error("'sealed' module forbids 'unsafe' effect in '\(fn.name)'")

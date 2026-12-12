@@ -1,0 +1,221 @@
+#include <arm_neon.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+// Symbols emitted directly by `al-0` into Mach-O arm64 `.o` (Lane 1: ZERO C/LLVM!)
+extern int32_t clamp(int32_t v, int32_t lo, int32_t hi);
+extern size_t midpoint(size_t lo, size_t hi);
+extern size_t find_byte(const uint8_t *ptr, size_t len, uint8_t needle);
+extern uint32_t ct_eq(const uint8_t *a, size_t alen, const uint8_t *b, size_t blen);
+
+// Self-hosted `al` lexer (`bootstrap/lexer/*.al`) compiled via Lane-2 LLVM -O3
+extern size_t al_lex_tokenize(const uint8_t *src, size_t len, uint64_t *out, size_t cap, uint8_t *scratch, size_t slen);
+
+// Reference C implementations (`clang -O3 -mcpu=native`)
+__attribute__((noinline))
+static int32_t c_clamp(int32_t v, int32_t lo, int32_t hi) {
+    return v < lo ? lo : (v > hi ? hi : v);
+}
+
+__attribute__((noinline))
+static size_t c_midpoint(size_t lo, size_t hi) {
+    return lo + ((hi - lo) >> 1);
+}
+
+__attribute__((noinline))
+static size_t c_find_byte_scalar(const uint8_t *buf, size_t len, uint8_t needle) {
+    for (size_t i = 0; i < len; ++i) {
+        if (buf[i] == needle) return i;
+    }
+    return len;
+}
+
+__attribute__((noinline))
+static size_t c_find_byte_memchr(const uint8_t *buf, size_t len, uint8_t needle) {
+    const void *p = memchr(buf, needle, len);
+    return p ? (size_t)((const uint8_t *)p - buf) : len;
+}
+
+__attribute__((noinline))
+static uint32_t c_ct_eq_scalar(const uint8_t *a, size_t len, const uint8_t *b) {
+    uint8_t diff = 0;
+    for (size_t i = 0; i < len; ++i) {
+        uint8_t x = a[i] ^ b[i];
+        __asm__ volatile("" : "+r"(x) : : "memory");
+        diff |= x;
+    }
+    __asm__ volatile("" : "+r"(diff) : : "memory");
+    return diff == 0 ? 1u : 0u;
+}
+
+__attribute__((noinline))
+static uint32_t c_ct_eq_neon(const uint8_t *a, size_t len, const uint8_t *b) {
+    uint8x16_t acc = vdupq_n_u8(0);
+    size_t i = 0;
+    for (; i + 16 <= len; i += 16) {
+        acc = vorrq_u8(acc, veorq_u8(vld1q_u8(a + i), vld1q_u8(b + i)));
+    }
+    uint8_t diff = vmaxvq_u8(acc);
+    for (; i < len; ++i) diff |= (a[i] ^ b[i]);
+    __asm__ volatile("csdb" : "+r"(diff) : : "memory");
+    return diff == 0 ? 1u : 0u;
+}
+
+static double now_sec(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC_RAW, &ts);
+    return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
+}
+
+static int cmp_double(const void *a, const void *b) {
+    double da = *(const double *)a, db = *(const double *)b;
+    return (da > db) - (da < db);
+}
+
+static double median7(double v[7]) {
+    qsort(v, 7, sizeof(double), cmp_double);
+    return v[3];
+}
+
+int main(int argc, char **argv) {
+    const size_t BUF_SZ = 16u * 1024u * 1024u; // 16 MiB
+    const int ITERS = 32;
+    uint8_t *buf_a = (uint8_t *)malloc(BUF_SZ);
+    uint8_t *buf_b = (uint8_t *)malloc(BUF_SZ);
+    memset(buf_a, 'a', BUF_SZ);
+    memset(buf_b, 'a', BUF_SZ);
+    buf_a[BUF_SZ - 1] = '!';
+    buf_b[BUF_SZ - 1] = '!';
+
+    volatile size_t sink = 0;
+    double times[7];
+
+    // 1. find_byte (16 MiB x 32 = 512 MiB per sample; barrier stops LLVM hoisting across iterations!)
+    const double total_gb = (double)(BUF_SZ * (size_t)ITERS) / 1e9;
+    for (int r = 0; r < 7; ++r) {
+        double t0 = now_sec();
+        for (int i = 0; i < ITERS; ++i) {
+            __asm__ volatile("" : "+r"(buf_a) : : "memory");
+            sink += find_byte(buf_a, BUF_SZ, '!');
+        }
+        times[r] = now_sec() - t0;
+    }
+    printf("al_arm64_neon_find_byte_gbs=%.2f\n", total_gb / median7(times));
+
+    for (int r = 0; r < 7; ++r) {
+        double t0 = now_sec();
+        for (int i = 0; i < ITERS; ++i) {
+            __asm__ volatile("" : "+r"(buf_a) : : "memory");
+            sink += c_find_byte_memchr(buf_a, BUF_SZ, '!');
+        }
+        times[r] = now_sec() - t0;
+    }
+    printf("c_memchr_find_byte_gbs=%.2f\n", total_gb / median7(times));
+
+    for (int r = 0; r < 7; ++r) {
+        double t0 = now_sec();
+        for (int i = 0; i < ITERS; ++i) {
+            __asm__ volatile("" : "+r"(buf_a) : : "memory");
+            sink += c_find_byte_scalar(buf_a, BUF_SZ, '!');
+        }
+        times[r] = now_sec() - t0;
+    }
+    printf("c_scalar_find_byte_gbs=%.2f\n", total_gb / median7(times));
+
+    // 2. constant-time ct_eq (16 MiB x 32 = 512 MiB per sample)
+    for (int r = 0; r < 7; ++r) {
+        double t0 = now_sec();
+        for (int i = 0; i < ITERS; ++i) {
+            __asm__ volatile("" : "+r"(buf_a), "+r"(buf_b) : : "memory");
+            sink += ct_eq(buf_a, BUF_SZ, buf_b, BUF_SZ);
+        }
+        times[r] = now_sec() - t0;
+    }
+    printf("al_arm64_neon_ct_eq_gbs=%.2f\n", total_gb / median7(times));
+
+    for (int r = 0; r < 7; ++r) {
+        double t0 = now_sec();
+        for (int i = 0; i < ITERS; ++i) {
+            __asm__ volatile("" : "+r"(buf_a), "+r"(buf_b) : : "memory");
+            sink += c_ct_eq_neon(buf_a, BUF_SZ, buf_b);
+        }
+        times[r] = now_sec() - t0;
+    }
+    printf("c_neon_ct_eq_gbs=%.2f\n", total_gb / median7(times));
+
+    for (int r = 0; r < 7; ++r) {
+        double t0 = now_sec();
+        for (int i = 0; i < ITERS; ++i) {
+            __asm__ volatile("" : "+r"(buf_a), "+r"(buf_b) : : "memory");
+            sink += c_ct_eq_scalar(buf_a, BUF_SZ, buf_b);
+        }
+        times[r] = now_sec() - t0;
+    }
+    printf("c_scalar_ct_eq_gbs=%.2f\n", total_gb / median7(times));
+
+    // 3. Branchless clamp + midpoint (20M calls per sample)
+    const size_t NOPS = 20000000u;
+    for (int r = 0; r < 7; ++r) {
+        double t0 = now_sec();
+        size_t acc = 0;
+        for (size_t i = 0; i < NOPS; ++i) {
+            acc += (size_t)clamp((int32_t)(i & 255u), 10, 200);
+            acc += midpoint(i, i + 1000u);
+        }
+        sink += acc;
+        times[r] = now_sec() - t0;
+    }
+    printf("al_arm64_clamp_mid_mops=%.1f\n", ((double)(NOPS * 2u) / 1e6) / median7(times));
+
+    for (int r = 0; r < 7; ++r) {
+        double t0 = now_sec();
+        size_t acc = 0;
+        for (size_t i = 0; i < NOPS; ++i) {
+            acc += (size_t)c_clamp((int32_t)(i & 255u), 10, 200);
+            acc += c_midpoint(i, i + 1000u);
+        }
+        sink += acc;
+        times[r] = now_sec() - t0;
+    }
+    printf("c_o3_clamp_mid_mops=%.1f\n", ((double)(NOPS * 2u) / 1e6) / median7(times));
+
+    // 4. Self-hosted `al` lexer throughput (MB/s) on 4 MiB corpus
+    if (argc >= 2) {
+        FILE *f = fopen(argv[1], "rb");
+        if (f) {
+            fseek(f, 0, SEEK_END);
+            long sz = ftell(f);
+            fseek(f, 0, SEEK_SET);
+            size_t target = 4u * 1024u * 1024u;
+            uint8_t *corpus = (uint8_t *)malloc(target);
+            size_t base_len = (size_t)sz;
+            uint8_t *one = (uint8_t *)malloc(base_len);
+            if (fread(one, 1, base_len, f) == base_len) {
+                size_t filled = 0;
+                while (filled + base_len <= target) {
+                    memcpy(corpus + filled, one, base_len);
+                    filled += base_len;
+                }
+                uint64_t *toks = (uint64_t *)malloc((filled + 16) * sizeof(uint64_t));
+                uint8_t scratch[4] = {0};
+                for (int r = 0; r < 7; ++r) {
+                    double t0 = now_sec();
+                    sink += al_lex_tokenize(corpus, filled, toks, filled + 16, scratch, 4);
+                    times[r] = now_sec() - t0;
+                }
+                printf("al_selfhosted_lex_mbs=%.1f\n", ((double)filled / 1e6) / median7(times));
+                free(toks);
+            }
+            free(one);
+            free(corpus);
+            fclose(f);
+        }
+    }
+
+    free(buf_a);
+    free(buf_b);
+    return sink == 0 ? 1 : 0;
+}

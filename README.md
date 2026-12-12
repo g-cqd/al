@@ -16,7 +16,8 @@ Compiled, formally verified, SIMD & WebAssembly-native systems language for the 
 | `AlEmitLLVM` | **Lane 2 (Broad Architecture & Release):** Direct LLVM IR (`.ll`) with `noalias readonly` pointers and `select` — zero C intermediary |
 | `AlEmitC` | **Lane 3 (FFI Interop):** Freestanding C11 header emitter for Swift/C bridging |
 | `AlEmitObject` | Direct relocatable object emitters: Apple Silicon Mach-O ARM64 `.o` & Linux ELF64 x86-64 `.o` |
-| `AlLink` | Static archive (`.a`) builder and native executable linker driver |
+| `AlLint` | Built-in `.al` metrics & complexity gate (`file_length`, `cyclomatic_complexity <= 12`, `function_length`, `redundant_total`) |
+| `AlLink` | Static archive (`.a`), native executable linker, and native **`al test`** inline test runner (`test "name" { ... }`) |
 | `AlPackage` | `al.toml` manifest parser, **dependency capability sandboxing (`allow_effects`, `min_policy`)**, content-addressed `.al-cache/` proof/build cache, and deterministic `al.lock` generator |
 | `al` | CLI (`al lex`, `al check`, `al verify`, `al build --target arm64\|x86_64\|llvm\|macho\|elf\|wasm\|c`, `al pkg build <dir>`) |
 
@@ -24,6 +25,8 @@ Compiled, formally verified, SIMD & WebAssembly-native systems language for the 
 
 ```sh
 swift test
+al test examples/clamp.al
+al lint bootstrap/lexer/token.al
 al run examples/hello-project/src/lib.al
 al verify examples/clamp.al
 al build examples/scan_stop.al --target arm64
@@ -32,15 +35,26 @@ al build examples/clamp.al --target llvm
 al build examples/clamp.al --target macho -o /tmp/clamp.o
 al build examples/clamp.al --target wasm -o /tmp/clamp.wasm
 al pkg build examples/hello-project --target macho
+./Benchmarks/run_benchmarks.sh
 ```
 
-## Self-Hosting Progress (`bootstrap/`)
+## Measured Apple Silicon Throughput (`./Benchmarks/run_benchmarks.sh`, Median of 7)
 
-| Stage | File | Status |
+| Workload | `al` (Direct ARM64+NEON / Self-Hosted) | C (`clang -O3 -mcpu=native`) | Rust (`rustc 1.100 -O3 -C target-cpu=native`) |
+| --- | ---: | ---: | ---: |
+| `find_byte` (16 MiB × 32) | **57.27 GB/s** | 58.00 GB/s (`memchr`) / 3.68 GB/s (scalar) | 2.67 GB/s (`iter().position`) |
+| Constant-time `ct_eq` (16 MiB × 32) | **29.42 GB/s** (NEON + `CSDB`) | 28.60 GB/s (`arm_neon.h`) / 3.16 GB/s (scalar) | 12.92 GB/s (`unsafe` NEON) / 1.40 GB/s (scalar) |
+| Branchless `clamp` + `midpoint` (40M ops) | **1,469.7 Mops/s** | 1,467.7 Mops/s | 1,078.0 Mops/s |
+| Self-hosted `al` lexer (4 MiB corpus, 1 core) | **499.6 MB/s** | — | — |
+
+## Self-Hosting Progress (`bootstrap/`, 11 Split Modules, 0 `al lint` Violations)
+
+| Stage | Split Files | Verification & Status |
 | --- | --- | --- |
-| **Step 1 · Stage-1 Lexer** | `bootstrap/al_lex.al` (13 KB) | **Self-hosted & verified:** compiled via `al-0` -> LLVM `-O3` -> native ARM64; lexes itself (2,711 tokens) bit-for-bit identically to Swift `AlLex` |
-| **Step 2 · Stage-2 Parser** | `bootstrap/al_parse.al` (35 KB) | **Self-hosted & verified:** flat zero-alloc SoA LL(1)+Pratt parser compiled natively via `al-0`; lexes & parses `al_lex.al` and `al_parse.al` itself with 100% parity against Swift `AlParse` |
-| **Step 3 · Checker + ARM64/NEON Backend** | `bootstrap/al_check.al` (7 KB) + `bootstrap/al_emit_arm64.al` (11 KB) | **Self-hosted & verified:** full 4-stage `al1` compiler (`al_lex` + `al_parse` + `al_check` + `al_emit_arm64`) checks all 4 of its own source files, rejects all 6 safety/security violations, and emits + executes 296B of live ARM64+NEON+`CSDB` machine code with **zero Swift at runtime** |
+| **1 · Lexer** | `bootstrap/lexer/{token,scanners,lexer}.al` | **Self-hosted, lint-clean & self-verified:** `FormalSAT` proves `pack_token` non-overlap & ASCII predicates; `499.6 MB/s` single-core |
+| **2 · Parser** | `bootstrap/parser/{cursor,types,expr,stmt,decl}.al` | **Self-hosted, lint-clean & self-verified:** `FormalSAT` proves `tok_kind`/`tok_flags`/`pack_node`; supports ternary `cond ? a : b` & `test "..."` |
+| **3 · Checker** | `bootstrap/checker/check.al` | **Self-hosted & lint-clean:** enforces `proven`/`sealed`, `seam`, `Free`/`Linear`, spec-only `reflect.declassify`, and `limit` |
+| **4 · ARM64+NEON Backend** | `bootstrap/emit/{arm64_ops,arm64_neon}.al` | **Self-hosted, lint-clean & self-verified:** `FormalSAT` proves `encode_arm64_b`/`bcond`/`cbnz64` opcode safety; executes 296B live ARM64+NEON+`CSDB` with **zero Swift at runtime** |
 
 ## Quality Gates (AemiFamily Standard)
 

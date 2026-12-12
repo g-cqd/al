@@ -37,8 +37,8 @@ extension Verifier {
         targetType: AlType
     ) -> String? {
         switch stmt {
-            case .letBind(let name, _, let val), .varBind(let name, _, let val):
-                let ty = inferExprType(val, env: env, hint: targetType)
+            case .letBind(let name, let tyExpr, let val), .varBind(let name, let tyExpr, let val):
+                let ty = tyExpr.map(resolveScalarType) ?? inferExprType(val, env: env, hint: targetType)
                 let lowered = lowerExpr(val, env: env, ctx: &ctx, hint: ty)
                 let sym = ctx.fresh(name)
                 ctx.decls.append("(declare-const \(sym) \(smtSort(for: ty)))")
@@ -82,6 +82,7 @@ extension Verifier {
             case .boolLit: return .bool
             case .charLit: return .u8
             case .intLit: return hint.isInt ? hint : .i32
+            case .cast(_, let ty): return resolveScalarType(ty)
             case .binary(let op, let lhs, let rhs):
                 switch op {
                     case .eq, .ne, .lt, .le, .gt, .ge, .and, .or, .imply, .equiv: return .bool
@@ -115,6 +116,8 @@ extension Verifier {
                     case .not: return "(not \(lowered))"
                     case .bitNot: return "(bvnot \(lowered))"
                 }
+            case .cast(let inner, let targetTy):
+                return lowerCast(inner: inner, targetTy: targetTy, env: env, ctx: &ctx, hint: hint)
             case .binary(let op, let lhs, let rhs):
                 return lowerBinary(op: op, lhs: lhs, rhs: rhs, env: env, ctx: &ctx, hint: hint)
             case .ifExpr(let cond, let thenB, let elseB):
@@ -126,6 +129,44 @@ extension Verifier {
                 return bvConst(0, width: width)
             default:
                 return bvConst(0, width: width)
+        }
+    }
+
+    private static func lowerCast(
+        inner: Expr,
+        targetTy: TypeExpr,
+        env: [String: SMTBinding],
+        ctx: inout SMTContext,
+        hint: AlType
+    ) -> String {
+        let dstTy = resolveScalarType(targetTy)
+        let srcTy = inferExprType(inner, env: env, hint: hint)
+        let srcW = srcTy.portableBitWidth ?? 32
+        let dstW = dstTy.portableBitWidth ?? 32
+        let val = lowerExpr(inner, env: env, ctx: &ctx, hint: srcTy)
+        if srcW == dstW { return val }
+        if srcW < dstW {
+            let ext = srcTy.isSignedInt ? "sign_extend" : "zero_extend"
+            return "((_ \(ext) \(dstW - srcW)) \(val))"
+        }
+        return "((_ extract \(dstW - 1) 0) \(val))"
+    }
+
+    private static func resolveScalarType(_ ty: TypeExpr) -> AlType {
+        switch ty {
+            case .secret(let i), .linear(let i), .optional(let i): return resolveScalarType(i)
+            case .named(let n, _):
+                switch n {
+                    case "bool": return .bool
+                    case "u8": return .u8
+                    case "u16": return .u16
+                    case "u32": return .u32
+                    case "u64": return .u64
+                    case "usize": return .usize
+                    case "i64": return .i64
+                    default: return .i32
+                }
+            default: return .i32
         }
     }
 
