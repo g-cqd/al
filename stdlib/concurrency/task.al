@@ -1,11 +1,12 @@
 mod al.std.concurrency.task
 
 /// Global actor serializing main-thread / UI state mutations (`isolated(main)`).
+/// Every method inside `MainActor` is isolated to `MainActor` by default;
+/// use `nonisolated` or `concurrent` to opt individual methods out.
 pub global actor MainActor {
     let executor_id: u32
 
-    /// Example `isolated(main)` async tick on `MainActor`.
-    isolated(main)
+    /// Isolated to `MainActor` by default (zero boilerplate!).
     pub async fun tick(_ frame: u32) -> u32
     spec {
         requires frame < 0xFFFFFFFF
@@ -13,6 +14,10 @@ pub global actor MainActor {
     } {
         frame + 1
     }
+
+    /// Opts a pure helper out of `MainActor` isolation via `nonisolated`.
+    nonisolated
+    pub fun executor_tag() -> u32 { 1 }
 }
 
 /// Structured task lifecycle states (0=pending, 1=running, 2=completed, 3=cancelled).

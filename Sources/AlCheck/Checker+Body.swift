@@ -188,7 +188,7 @@ extension Checker {
         }
         if let name = resolvedName {
             if let targetIso = ctx.fnIsolation[name], case .actor(let targetActor) = targetIso,
-                ctx.isolation != targetIso, !ctx.inAwait
+                !ctx.isolation.matchesDomain(targetIso), !ctx.inAwait
             {
                 ctx.error(
                     "calling '\(name)' isolated to 'isolated(\(targetActor))' from a different isolation domain requires 'await'"

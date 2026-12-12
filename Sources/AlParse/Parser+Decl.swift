@@ -28,6 +28,12 @@ extension Parser {
         if isIdent("test"), peek().kind == .stringLit {
             return .testDecl(try parseTestDecl(mods: mods))
         }
+        if isIdent("protocol") {
+            return .protocolDecl(try parseProtocolDecl(mods: mods))
+        }
+        if isIdent("extend") {
+            return .extendDecl(try parseExtendDecl(mods: mods))
+        }
         if isIdent("actor") {
             return .actorDecl(try parseActorDecl(mods: mods))
         }
@@ -43,11 +49,14 @@ extension Parser {
         }
     }
 
-    private mutating func parseDeclModifiers() throws(ParseError) -> DeclModifiers {
+    mutating func parseDeclModifiers() throws(ParseError) -> DeclModifiers {
         var mods = DeclModifiers()
         while true {
             if isIdent("isolated"), peek().kind == .lParen {
                 mods.isolation = try parseIsolatedAttr()
+            } else if isIdent("nonisolated") {
+                mods.isolation = .nonisolated
+                advance()
             } else if isIdent("concurrent") {
                 mods.isolation = .concurrent
                 advance()
@@ -155,6 +164,7 @@ extension Parser {
         advance()
         let name = try expectIdent("actor name")
         let generics = try parseGenericParams()
+        let conformances = try parseConformanceList()
         try expect(.lBrace, "'{'")
         var fields: [FieldDecl] = []
         var methods: [FunctionDecl] = []
@@ -183,6 +193,7 @@ extension Parser {
             isGlobal: mods.isGlobalActor,
             name: name,
             genericParams: generics,
+            conformances: conformances,
             fields: fields,
             methods: methods
         )
@@ -269,7 +280,7 @@ extension Parser {
         return try parseFunctionDecl(mods: mods)
     }
 
-    private mutating func parseParam() throws(ParseError) -> ParamDecl {
+    mutating func parseParam() throws(ParseError) -> ParamDecl {
         var mode = parseParamMode()
         if isIdent("self") {
             advance()
@@ -327,16 +338,22 @@ extension Parser {
         try expect(.kwStruct, "'struct'")
         let name = try expectIdent("struct name")
         let generics = try parseGenericParams()
+        let conformances = try parseConformanceList()
         try expect(.lBrace, "'{'")
         var fields: [FieldDecl] = []
         var methods: [FunctionDecl] = []
 
         while current.kind != .rBrace && current.kind != .eof {
-            let memberMods = try parseDeclModifiers()
+            var memberMods = try parseDeclModifiers()
             switch current.kind {
                 case .kwLet, .kwVar:
                     fields.append(try parseFieldDecl(isPublic: memberMods.isPublic))
                 case .kwFun:
+                    // Struct-level `isolated(...)` propagates to every method unless overridden
+                    // by `concurrent`, `nonisolated`, or an explicit `isolated(...)`!
+                    if memberMods.isolation == .inherited && mods.isolation != .inherited {
+                        memberMods.isolation = mods.isolation
+                    }
                     methods.append(try parseFunctionDecl(mods: memberMods))
                 default:
                     throw ParseError(
@@ -351,8 +368,10 @@ extension Parser {
             isPublic: mods.isPublic,
             isLinear: mods.isLinear,
             isPacked: mods.isPacked,
+            isolation: mods.isolation,
             name: name,
             genericParams: generics,
+            conformances: conformances,
             fields: fields,
             methods: methods
         )

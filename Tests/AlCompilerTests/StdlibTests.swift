@@ -163,6 +163,68 @@ struct StdlibTests {
         #expect(!mulReport.allProven)
     }
 
+    @Test("Struct-level isolated(main), concurrent/nonisolated opt-outs, protocol/extend & serialized suite")
+    func structIsolationProtocolsAndSerializedSuite() throws {
+        // 1. Struct-level `isolated(main)` propagates to methods, while `nonisolated` and `concurrent` opt out!
+        let structIso = """
+            mod test.structiso
+            isolated(main)
+            pub struct ViewModel {
+                let version: u32
+                pub fun render(_ v: u32) -> u32 { v + 1 }
+                nonisolated pub fun pure_tag() -> u32 { 7 }
+                concurrent pub async fun load_bg(_ v: u32) -> u32 {
+                    let t: u32 = ViewModel.pure_tag()
+                    await ViewModel.render(v + t)
+                }
+            }
+            """
+        let okCheck = Checker.check(try Parser.parse(structIso))
+        #expect(okCheck.isValid, "unexpected errors: \(okCheck.diagnostics)")
+
+        // Calling `ViewModel.render` synchronously from `concurrent` WITHOUT `await` -> compile error!
+        let badStructCall = """
+            mod test.badstructiso
+            isolated(main)
+            pub struct ViewModel {
+                let version: u32
+                pub fun render(_ v: u32) -> u32 { v }
+            }
+            concurrent
+            pub async fun bad_bg() -> u32 {
+                ViewModel.render(1)
+            }
+            """
+        let badCheck = Checker.check(try Parser.parse(badStructCall))
+        #expect(badCheck.diagnostics.contains { $0.message.contains("isolated(main)") && $0.message.contains("await") })
+
+        // 2. Protocol conformance verified across inline `: Proto` and retroactive `extend Type: Proto`!
+        let missingReq = """
+            mod test.protofail
+            pub protocol Hashable { fun hash(_ v: u32) -> u32 }
+            pub struct Item: Hashable { let id: u32 }
+            """
+        let protoFail = Checker.check(try Parser.parse(missingReq))
+        #expect(protoFail.diagnostics.contains { $0.message.contains("does not conform to protocol 'Hashable'") })
+
+        let extendedProto = """
+            mod test.protoext
+            pub protocol Hashable { fun hash(_ v: u32) -> u32 }
+            pub struct Item { let id: u32 }
+            extend Item: Hashable {
+                pub fun hash(_ v: u32) -> u32 { v ^ 0x55 }
+            }
+            serialized suite "Extended Conformance" {
+                test "hash via extend" { Item.hash(0) == 0x55 }
+            }
+            """
+        let extChecked = Checker.check(try Parser.parse(extendedProto))
+        #expect(extChecked.isValid, "unexpected errors: \(extChecked.diagnostics)")
+        let outcomes = try AlTestRunner.runTests(extChecked)
+        #expect(outcomes.count == 1)
+        #expect(outcomes[0].passed && outcomes[0].isSerialized)
+    }
+
     @Test("POSIX file I/O and POSIX loopback TCP + Darwin kqueue execute live")
     func posixIOAndLoopbackTCP() throws {
         // 1. POSIX file write + read round-trip

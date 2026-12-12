@@ -71,66 +71,54 @@ public enum LLVMEmitter {
 
         var testIdx = 0
         for decl in checked.module.declarations {
-            switch decl {
-                case .function(let fn):
-                    if let sig = checked.functionTypes[fn.name] {
-                        if fn.isNative {
-                            out += emitExternalDeclaration(name: fn.name, sig: sig)
-                        } else {
-                            out += emitFunction(fn, symbolName: fn.name, enclosingType: nil, sig: sig, fnSigs: allSigs)
-                            out += "\n"
-                        }
-                    }
-                case .structDecl(let s):
-                    for m in s.methods where !m.params.contains(where: { $0.name == "self" }) {
-                        let q = "\(s.name).\(m.name)"
-                        if let sig = checked.functionTypes[q] {
-                            out += emitFunction(
-                                m,
-                                symbolName: mangleSymbol(q),
-                                enclosingType: s.name,
-                                sig: sig,
-                                fnSigs: allSigs
-                            )
-                            out += "\n"
-                        }
-                    }
-                case .enumDecl(let e):
-                    for m in e.methods where !m.params.contains(where: { $0.name == "self" }) {
-                        let q = "\(e.name).\(m.name)"
-                        if let sig = checked.functionTypes[q] {
-                            out += emitFunction(
-                                m,
-                                symbolName: mangleSymbol(q),
-                                enclosingType: e.name,
-                                sig: sig,
-                                fnSigs: allSigs
-                            )
-                            out += "\n"
-                        }
-                    }
-                case .actorDecl(let a):
-                    for m in a.methods where !m.params.contains(where: { $0.name == "self" }) {
-                        let q = "\(a.name).\(m.name)"
-                        if let sig = checked.functionTypes[q] {
-                            out += emitFunction(
-                                m,
-                                symbolName: mangleSymbol(q),
-                                enclosingType: a.name,
-                                sig: sig,
-                                fnSigs: allSigs
-                            )
-                            out += "\n"
-                        }
-                    }
-                case .testDecl(let test):
-                    out += emitTestFunctions(test, startIndex: &testIdx, fnSigs: allSigs)
-                case .suiteDecl(let suite):
-                    for test in suite.tests {
-                        out += emitTestFunctions(test, startIndex: &testIdx, fnSigs: allSigs)
-                    }
-                default:
-                    break
+            out += emitTopDecl(decl, checked: checked, allSigs: allSigs, testIdx: &testIdx)
+        }
+        return out
+    }
+
+    private static func emitTopDecl(
+        _ decl: Decl,
+        checked: CheckedModule,
+        allSigs: [String: FunctionSignature],
+        testIdx: inout Int
+    ) -> String {
+        switch decl {
+            case .function(let fn):
+                guard let sig = checked.functionTypes[fn.name] else { return "" }
+                return fn.isNative
+                    ? emitExternalDeclaration(name: fn.name, sig: sig)
+                    : emitFunction(fn, symbolName: fn.name, enclosingType: nil, sig: sig, fnSigs: allSigs) + "\n"
+            case .structDecl(let s):
+                return emitTypeMethods(s.methods, typeName: s.name, checked: checked, allSigs: allSigs)
+            case .enumDecl(let e):
+                return emitTypeMethods(e.methods, typeName: e.name, checked: checked, allSigs: allSigs)
+            case .actorDecl(let a):
+                return emitTypeMethods(a.methods, typeName: a.name, checked: checked, allSigs: allSigs)
+            case .extendDecl(let ext):
+                return emitTypeMethods(ext.methods, typeName: ext.targetTypeName, checked: checked, allSigs: allSigs)
+            case .testDecl(let test):
+                return emitTestFunctions(test, startIndex: &testIdx, fnSigs: allSigs)
+            case .suiteDecl(let suite):
+                return suite.tests.reduce(into: "") { acc, test in
+                    acc += emitTestFunctions(test, startIndex: &testIdx, fnSigs: allSigs)
+                }
+            default:
+                return ""
+        }
+    }
+
+    private static func emitTypeMethods(
+        _ methods: [FunctionDecl],
+        typeName: String,
+        checked: CheckedModule,
+        allSigs: [String: FunctionSignature]
+    ) -> String {
+        var out = ""
+        for m in methods where !m.params.contains(where: { $0.name == "self" }) {
+            let q = "\(typeName).\(m.name)"
+            if let sig = checked.functionTypes[q] {
+                out += emitFunction(m, symbolName: mangleSymbol(q), enclosingType: typeName, sig: sig, fnSigs: allSigs)
+                out += "\n"
             }
         }
         return out

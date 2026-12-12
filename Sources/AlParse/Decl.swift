@@ -1,11 +1,69 @@
-/// Compile-time actor isolation domain (Swift 6.2 `SE-0461` + custom `global actor` semantics).
+/// Compile-time actor isolation domain (Swift 6.4 `SE-0461` + custom `global actor` semantics).
 public enum ActorIsolation: Sendable, Equatable {
-    /// Inherits the caller's actor isolation by default (zero accidental thread hops).
+    /// Inherits the enclosing type/caller isolation by default (zero accidental thread hops).
     case inherited
-    /// Explicitly opts off the caller's actor onto the global cooperative thread pool (`#concurrent`).
+    /// Explicitly opts a synchronous or pure method out of its enclosing actor / `isolated(...)` struct.
+    case nonisolated
+    /// Explicitly opts an `async` method off the caller's actor onto the global cooperative thread pool.
     case concurrent
-    /// Serialized on a specific named global actor (`#MainActor`, `#DatabaseActor`, etc.).
+    /// Serialized on a specific named global actor (`isolated(main)`, `isolated(DatabaseActor)`, etc.).
     case actor(String)
+
+    /// Canonical actor key equating `isolated(main)` with `isolated(MainActor)`.
+    public var canonicalActorName: String? {
+        guard case .actor(let raw) = self else { return nil }
+        return raw == "main" ? "MainActor" : raw
+    }
+
+    public func matchesDomain(_ other: ActorIsolation) -> Bool {
+        if let lhs = canonicalActorName, let rhs = other.canonicalActorName {
+            return lhs == rhs
+        }
+        return self == other
+    }
+}
+
+/// Protocol (behavioral interface) declaration (`pub protocol Instant { ... }`).
+public struct ProtocolDecl: Sendable, Equatable {
+    public let isPublic: Bool
+    public let name: String
+    public let genericParams: [GenericParam]
+    public let inheritedProtocols: [TypeExpr]
+    public let requirements: [FunctionDecl]
+
+    public init(
+        isPublic: Bool,
+        name: String,
+        genericParams: [GenericParam],
+        inheritedProtocols: [TypeExpr] = [],
+        requirements: [FunctionDecl]
+    ) {
+        self.isPublic = isPublic
+        self.name = name
+        self.genericParams = genericParams
+        self.inheritedProtocols = inheritedProtocols
+        self.requirements = requirements
+    }
+}
+
+/// Type extension & retroactive/conditional conformance (`extend Type[: Proto] [where ...] { ... }`).
+public struct ExtendDecl: Sendable, Equatable {
+    public let targetTypeName: String
+    public let isolation: ActorIsolation
+    public let conformances: [TypeExpr]
+    public let methods: [FunctionDecl]
+
+    public init(
+        targetTypeName: String,
+        isolation: ActorIsolation = .inherited,
+        conformances: [TypeExpr] = [],
+        methods: [FunctionDecl]
+    ) {
+        self.targetTypeName = targetTypeName
+        self.isolation = isolation
+        self.conformances = conformances
+        self.methods = methods
+    }
 }
 
 /// Actor declaration (`pub actor Cache { ... }` or `pub global actor MainActor { ... }`).
@@ -14,6 +72,7 @@ public struct ActorDecl: Sendable, Equatable {
     public let isGlobal: Bool
     public let name: String
     public let genericParams: [GenericParam]
+    public let conformances: [TypeExpr]
     public let fields: [FieldDecl]
     public let methods: [FunctionDecl]
 
@@ -22,6 +81,7 @@ public struct ActorDecl: Sendable, Equatable {
         isGlobal: Bool,
         name: String,
         genericParams: [GenericParam],
+        conformances: [TypeExpr] = [],
         fields: [FieldDecl],
         methods: [FunctionDecl]
     ) {
@@ -29,6 +89,7 @@ public struct ActorDecl: Sendable, Equatable {
         self.isGlobal = isGlobal
         self.name = name
         self.genericParams = genericParams
+        self.conformances = conformances
         self.fields = fields
         self.methods = methods
     }
@@ -83,6 +144,8 @@ public enum Decl: Sendable, Equatable {
     case structDecl(StructDecl)
     case enumDecl(EnumDecl)
     case actorDecl(ActorDecl)
+    case protocolDecl(ProtocolDecl)
+    case extendDecl(ExtendDecl)
     case comptimeBlock(BlockExpr)
     case testDecl(TestDecl)
     case suiteDecl(SuiteDecl)
@@ -190,8 +253,10 @@ public struct StructDecl: Sendable, Equatable {
     public let isPublic: Bool
     public let isLinear: Bool
     public let isPacked: Bool
+    public let isolation: ActorIsolation
     public let name: String
     public let genericParams: [GenericParam]
+    public let conformances: [TypeExpr]
     public let fields: [FieldDecl]
     public let methods: [FunctionDecl]
 
@@ -199,16 +264,20 @@ public struct StructDecl: Sendable, Equatable {
         isPublic: Bool,
         isLinear: Bool,
         isPacked: Bool,
+        isolation: ActorIsolation = .inherited,
         name: String,
         genericParams: [GenericParam],
+        conformances: [TypeExpr] = [],
         fields: [FieldDecl],
         methods: [FunctionDecl]
     ) {
         self.isPublic = isPublic
         self.isLinear = isLinear
         self.isPacked = isPacked
+        self.isolation = isolation
         self.name = name
         self.genericParams = genericParams
+        self.conformances = conformances
         self.fields = fields
         self.methods = methods
     }

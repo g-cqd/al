@@ -25,76 +25,129 @@ public enum Checker {
         }
     }
 
-    public static func check(_ module: ModuleFile) -> CheckedModule {
-        var diagnostics: [CheckDiagnostic] = []
+    private struct ModuleMetadata {
         var linearTypes: Set<String> = [
             "Arena", "Socket", "SecretKey", "HandshakeProof", "VerifiedStream",
             "Lock", "ReadLock", "WriteLock", "Permit"
         ]
         var fnSigs: [String: FunctionSignature] = [:]
         var fnIsolation: [String: ActorIsolation] = [:]
+        var protocols: [String: ProtocolDecl] = [:]
+        var typeConformances: [String: [TypeExpr]] = [:]
+        var diagnostics: [CheckDiagnostic] = []
 
-        func registerFn(_ f: FunctionDecl, qualifiedName: String) {
+        mutating func registerFn(_ f: FunctionDecl, qualifiedName: String) {
             let pTypes = f.params.map {
-                resolveType($0.type, linearTypes: linearTypes, fn: qualifiedName, into: &diagnostics)
+                Checker.resolveType($0.type, linearTypes: linearTypes, fn: qualifiedName, into: &diagnostics)
             }
             let rType =
-                f.returnType.map { resolveType($0, linearTypes: linearTypes, fn: qualifiedName, into: &diagnostics) }
+                f.returnType.map {
+                    Checker.resolveType($0, linearTypes: linearTypes, fn: qualifiedName, into: &diagnostics)
+                }
                 ?? .void
             fnSigs[qualifiedName] = FunctionSignature(params: pTypes, returnType: rType)
             fnIsolation[qualifiedName] = f.isolation
         }
+    }
 
+    public static func check(_ module: ModuleFile) -> CheckedModule {
+        var meta = ModuleMetadata()
         for decl in module.declarations {
-            switch decl {
-                case .structDecl(let s):
-                    if s.isLinear { linearTypes.insert(s.name) }
-                    for m in s.methods { registerFn(m, qualifiedName: "\(s.name).\(m.name)") }
-                case .enumDecl(let e):
-                    if e.isLinear { linearTypes.insert(e.name) }
-                    for m in e.methods { registerFn(m, qualifiedName: "\(e.name).\(m.name)") }
-                case .actorDecl(let a):
-                    for m in a.methods { registerFn(m, qualifiedName: "\(a.name).\(m.name)") }
-                case .function(let f):
-                    registerFn(f, qualifiedName: f.name)
-                case .comptimeBlock, .testDecl, .suiteDecl:
-                    break
-            }
+            collectDeclarationMetadata(decl, into: &meta)
         }
+        verifyProtocolConformances(
+            typeConformances: meta.typeConformances,
+            protocols: meta.protocols,
+            fnSigs: meta.fnSigs,
+            into: &meta.diagnostics
+        )
 
-        func checkFn(_ fn: FunctionDecl, qualifiedName: String, enclosingType: String?) {
-            guard !fn.isNative else { return }
+        let tables = ModuleTables(linearTypes: meta.linearTypes, fnSigs: meta.fnSigs, fnIsolation: meta.fnIsolation)
+        for item in collectCheckableFunctions(from: module.declarations) where !item.fn.isNative {
             var ctx = makeContext(
-                fn: fn,
-                qualifiedName: qualifiedName,
-                enclosingType: enclosingType,
+                fn: item.fn,
+                qualifiedName: item.qualified,
+                enclosingType: item.enclosing,
                 policy: module.policy,
-                tables: ModuleTables(linearTypes: linearTypes, fnSigs: fnSigs, fnIsolation: fnIsolation)
+                tables: tables
             )
-            checkFunctionHeader(fn, module: module, ctx: &ctx)
-            _ = checkBlock(fn.body, ctx: &ctx)
+            checkFunctionHeader(item.fn, module: module, ctx: &ctx)
+            _ = checkBlock(item.fn.body, ctx: &ctx)
             for leaked in ctx.unconsumedLinear.sorted() {
                 ctx.error("linear value '\(leaked)' is never consumed before function exit")
             }
-            diagnostics.append(contentsOf: ctx.diagnostics)
+            meta.diagnostics.append(contentsOf: ctx.diagnostics)
         }
 
-        for decl in module.declarations {
+        return CheckedModule(module: module, diagnostics: meta.diagnostics, functionTypes: meta.fnSigs)
+    }
+
+    private static func collectDeclarationMetadata(_ decl: Decl, into meta: inout ModuleMetadata) {
+        switch decl {
+            case .structDecl(let s):
+                if s.isLinear { meta.linearTypes.insert(s.name) }
+                meta.typeConformances[s.name, default: []].append(contentsOf: s.conformances)
+                for m in s.methods { meta.registerFn(m, qualifiedName: "\(s.name).\(m.name)") }
+            case .enumDecl(let e):
+                if e.isLinear { meta.linearTypes.insert(e.name) }
+                for m in e.methods { meta.registerFn(m, qualifiedName: "\(e.name).\(m.name)") }
+            case .actorDecl(let a):
+                meta.typeConformances[a.name, default: []].append(contentsOf: a.conformances)
+                for m in a.methods { meta.registerFn(m, qualifiedName: "\(a.name).\(m.name)") }
+            case .protocolDecl(let p):
+                meta.protocols[p.name] = p
+            case .extendDecl(let ext):
+                meta.typeConformances[ext.targetTypeName, default: []].append(contentsOf: ext.conformances)
+                for m in ext.methods { meta.registerFn(m, qualifiedName: "\(ext.targetTypeName).\(m.name)") }
+            case .function(let f):
+                meta.registerFn(f, qualifiedName: f.name)
+            case .comptimeBlock, .testDecl, .suiteDecl:
+                break
+        }
+    }
+
+    private static func verifyProtocolConformances(
+        typeConformances: [String: [TypeExpr]],
+        protocols: [String: ProtocolDecl],
+        fnSigs: [String: FunctionSignature],
+        into diagnostics: inout [CheckDiagnostic]
+    ) {
+        for (typeName, protos) in typeConformances.sorted(by: { $0.key < $1.key }) {
+            for protoExpr in protos {
+                guard case .named(let protoName, _) = protoExpr, let proto = protocols[protoName] else { continue }
+                for req in proto.requirements where fnSigs["\(typeName).\(req.name)"] == nil {
+                    diagnostics.append(
+                        CheckDiagnostic(
+                            message:
+                                "type '\(typeName)' does not conform to protocol '\(protoName)': missing method '\(req.name)'",
+                            functionName: typeName
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    private static func collectCheckableFunctions(
+        from declarations: [Decl]
+    ) -> [(qualified: String, enclosing: String?, fn: FunctionDecl)] {
+        var out: [(String, String?, FunctionDecl)] = []
+        for decl in declarations {
             switch decl {
-                case .function(let fn):
-                    checkFn(fn, qualifiedName: fn.name, enclosingType: nil)
+                case .function(let fn): out.append((fn.name, nil, fn))
                 case .structDecl(let s):
-                    for m in s.methods { checkFn(m, qualifiedName: "\(s.name).\(m.name)", enclosingType: s.name) }
+                    for m in s.methods { out.append(("\(s.name).\(m.name)", s.name, m)) }
                 case .enumDecl(let e):
-                    for m in e.methods { checkFn(m, qualifiedName: "\(e.name).\(m.name)", enclosingType: e.name) }
+                    for m in e.methods { out.append(("\(e.name).\(m.name)", e.name, m)) }
                 case .actorDecl(let a):
-                    for m in a.methods { checkFn(m, qualifiedName: "\(a.name).\(m.name)", enclosingType: a.name) }
-                case .comptimeBlock, .testDecl, .suiteDecl:
+                    for m in a.methods { out.append(("\(a.name).\(m.name)", a.name, m)) }
+                case .extendDecl(let ext):
+                    for m in ext.methods { out.append(("\(ext.targetTypeName).\(m.name)", ext.targetTypeName, m)) }
+                case .protocolDecl, .comptimeBlock, .testDecl, .suiteDecl:
                     break
             }
         }
-
-        return CheckedModule(module: module, diagnostics: diagnostics, functionTypes: fnSigs)
+        return out
     }
 
     private struct ModuleTables {

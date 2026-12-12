@@ -43,44 +43,7 @@ public enum Verifier {
     public static func verify(_ checked: CheckedModule) -> ModuleVerificationReport {
         var receipts: [FunctionProofReceipt] = []
         let modName = checked.module.name.joined(separator: ".")
-        var fnTable: [String: (decl: FunctionDecl, sig: FunctionSignature)] = [:]
-        var items: [(qualified: String, enclosing: String?, fn: FunctionDecl)] = []
-
-        for decl in checked.module.declarations {
-            switch decl {
-                case .function(let fn):
-                    if let sig = checked.functionTypes[fn.name] {
-                        fnTable[fn.name] = (fn, sig)
-                        items.append((fn.name, nil, fn))
-                    }
-                case .structDecl(let s):
-                    for m in s.methods {
-                        let q = "\(s.name).\(m.name)"
-                        if let sig = checked.functionTypes[q] {
-                            fnTable[q] = (m, sig)
-                            items.append((q, s.name, m))
-                        }
-                    }
-                case .enumDecl(let e):
-                    for m in e.methods {
-                        let q = "\(e.name).\(m.name)"
-                        if let sig = checked.functionTypes[q] {
-                            fnTable[q] = (m, sig)
-                            items.append((q, e.name, m))
-                        }
-                    }
-                case .actorDecl(let a):
-                    for m in a.methods {
-                        let q = "\(a.name).\(m.name)"
-                        if let sig = checked.functionTypes[q] {
-                            fnTable[q] = (m, sig)
-                            items.append((q, a.name, m))
-                        }
-                    }
-                case .comptimeBlock, .testDecl, .suiteDecl:
-                    break
-            }
-        }
+        let (items, fnTable) = collectVerifiableFunctions(checked)
 
         for item in items {
             if item.fn.isNative {
@@ -118,6 +81,39 @@ public enum Verifier {
             }
         }
         return ModuleVerificationReport(moduleName: modName, policy: checked.module.policy, receipts: receipts)
+    }
+
+    private static func collectVerifiableFunctions(
+        _ checked: CheckedModule
+    ) -> (
+        items: [(qualified: String, enclosing: String?, fn: FunctionDecl)],
+        table: [String: (decl: FunctionDecl, sig: FunctionSignature)]
+    ) {
+        var table: [String: (decl: FunctionDecl, sig: FunctionSignature)] = [:]
+        var items: [(qualified: String, enclosing: String?, fn: FunctionDecl)] = []
+        func append(_ qualified: String, enclosing: String?, fn: FunctionDecl) {
+            guard let sig = checked.functionTypes[qualified] else { return }
+            table[qualified] = (fn, sig)
+            items.append((qualified, enclosing, fn))
+        }
+        for decl in checked.module.declarations {
+            switch decl {
+                case .function(let fn): append(fn.name, enclosing: nil, fn: fn)
+                case .structDecl(let s):
+                    for m in s.methods { append("\(s.name).\(m.name)", enclosing: s.name, fn: m) }
+                case .enumDecl(let e):
+                    for m in e.methods { append("\(e.name).\(m.name)", enclosing: e.name, fn: m) }
+                case .actorDecl(let a):
+                    for m in a.methods { append("\(a.name).\(m.name)", enclosing: a.name, fn: m) }
+                case .extendDecl(let ext):
+                    for m in ext.methods {
+                        append("\(ext.targetTypeName).\(m.name)", enclosing: ext.targetTypeName, fn: m)
+                    }
+                case .protocolDecl, .comptimeBlock, .testDecl, .suiteDecl:
+                    break
+            }
+        }
+        return (items, table)
     }
 
     /// Proves bit-for-bit equivalence between `lhs` and `rhs` across all $2^N$ bitvector inputs.

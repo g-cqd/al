@@ -1,8 +1,26 @@
 mod al.std.testing.clock
 
-/// Monotonic nanosecond instant unit used with `Clock<Nanoseconds>`.
-pub struct Nanoseconds {
+/// Protocol describing a monotonic instant unit for `Clock<T: Instant>`.
+pub protocol Instant {
+    fun zero() -> u64
+}
+
+/// Monotonic nanosecond instant unit conforming to `Instant`.
+pub struct Nanoseconds: Instant {
     let raw_ns: u64
+
+    pub fun zero() -> u64 { 0 }
+}
+
+/// Extension adding millisecond conversion onto `Nanoseconds` — verified by FormalSAT.
+extend Nanoseconds {
+    pub fun from_ms(_ ms: u64) -> u64
+    spec {
+        requires ms <= 1_000_000_000
+        ensures  result == ms * 1_000_000
+    } {
+        ms * 1_000_000
+    }
 }
 
 /// Deterministic generic virtual clock (`Clock<T: Instant>`) for testing timeouts, retries,
@@ -11,8 +29,6 @@ pub struct Clock<T: Instant> {
     var now_ns: u64
 
     /// Advances a monotonic nanosecond timestamp by `delta_ns` with saturating overflow protection.
-    ///
-    /// Verified by FormalSAT: time is strictly non-decreasing (`result >= now_ns`).
     pub fun advance(_ now_ns: u64, by delta_ns: u64) -> u64
     spec {
         ensures result >= now_ns
@@ -21,8 +37,6 @@ pub struct Clock<T: Instant> {
     }
 
     /// Advances to `target_ns` if `target_ns > now_ns`; never rewinds time.
-    ///
-    /// Verified by FormalSAT: `result >= now_ns && result >= target_ns`.
     pub fun advance_to(_ now_ns: u64, target target_ns: u64) -> u64
     spec {
         ensures result >= now_ns
@@ -49,17 +63,20 @@ pub struct Clock<T: Instant> {
     }
 }
 
-suite "Clock<Nanoseconds>" {
+suite "Clock<Nanoseconds> & Instant Protocol" {
     test "Clock advances monotonically across arbitrary deltas" for delta in [0, 1, 500_000, 1_000_000] {
         let t1: u64 = Clock<Nanoseconds>.advance(1_000_000, by: delta as u64)
         let t2: u64 = Clock<Nanoseconds>.advance_to(t1, target: 1_200_000)
         t1 >= 1_000_000 && t2 >= t1 && t2 >= 1_200_000
     }
 
-    test "Clock computes exact deadlines and zero-underflow remaining time" {
-        !Clock<Nanoseconds>.deadline_reached(1_500_000, deadline: 2_000_000)
-            && Clock<Nanoseconds>.remaining(1_500_000, until: 2_000_000) == 500_000
-            && Clock<Nanoseconds>.deadline_reached(2_000_000, deadline: 2_000_000)
-            && Clock<Nanoseconds>.remaining(2_500_000, until: 2_000_000) == 0
+    test "Nanoseconds protocol conformance and extend helper compute exact deadlines" {
+        let two_ms: u64 = Nanoseconds.from_ms(2)
+        Nanoseconds.zero() == 0
+            && two_ms == 2_000_000
+            && !Clock<Nanoseconds>.deadline_reached(1_500_000, deadline: two_ms)
+            && Clock<Nanoseconds>.remaining(1_500_000, until: two_ms) == 500_000
+            && Clock<Nanoseconds>.deadline_reached(two_ms, deadline: two_ms)
+            && Clock<Nanoseconds>.remaining(2_500_000, until: two_ms) == 0
     }
 }
