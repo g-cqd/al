@@ -701,14 +701,16 @@ struct StdlibTests {
         #expect(report.receipts.contains { $0.functionName == "Grid__4.col_of" })
 
         let ir = LLVMEmitter.emit(checked)
-        #expect(ir.contains("define i64 @Grid__3__row_of("))
+        #expect(ir.contains("@Grid__3__row_of("))
         #expect(ir.contains("udiv i64 %idx, 3"))
-        #expect(ir.contains("define i64 @Grid__4__col_of("))
+        #expect(ir.contains("@Grid__4__col_of("))
         #expect(ir.contains("urem i64 %idx, 4"))
-        // ComptimeFolder folds `#W * #W` -> constant `9` and `16`, and total pure functions carry `memory(none)`!
+        // ComptimeFolder folds `#W * #W` -> constant `9` and `16`, total pure functions carry `memory(none)`,
+        // and FormalSAT-proven `ensures result <= K` emits LLVM `range(iN 0, K+1)`!
         #expect(ir.contains("ret i64 9"))
         #expect(ir.contains("ret i64 16"))
         #expect(ir.contains("memory(none)"))
+        #expect(ir.contains("noundef"))
 
         let outcomes = try AlTestRunner.runTests(checked)
         #expect(outcomes.count == 1 && outcomes[0].passed)

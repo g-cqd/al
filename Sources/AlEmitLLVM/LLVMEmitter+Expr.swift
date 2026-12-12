@@ -188,8 +188,21 @@ extension LLVMEmitter {
         hint: AlType,
         into ir: inout IRBuilder
     ) -> String {
-        // Real short-circuit `&&` and `||` so `i < n && buf[i] == ...` NEVER reads out of bounds!
+        // Pure scalar `&&` / `||` lowers branchlessly via poison-safe `select`
+        // (`select i1 %l, i1 %r, i1 false` never propagates poison from untaken RHS!);
+        // effectful RHS (`i < n && buf[i] == x`) keeps safe short-circuit branching.
         if op == .and || op == .or {
+            if !exprMayHaveEffect(rhs) {
+                let lVal = emitExpr(lhs, hint: .bool, into: &ir)
+                let rVal = emitExpr(rhs, hint: .bool, into: &ir)
+                let dst = ir.fresh("op")
+                if op == .and {
+                    ir.emit("\(dst) = select i1 \(lVal), i1 \(rVal), i1 false")
+                } else {
+                    ir.emit("\(dst) = select i1 \(lVal), i1 true, i1 \(rVal)")
+                }
+                return dst
+            }
             return emitShortCircuit(isAnd: op == .and, lhs: lhs, rhs: rhs, into: &ir)
         }
 
@@ -201,11 +214,15 @@ extension LLVMEmitter {
         let rRaw = emitExpr(rhs, hint: opTy, into: &ir)
         let rVal = coerceValue(rRaw, from: inferExprType(rhs, ir: ir, hint: opTy), to: opTy, into: &ir)
         let dst = ir.fresh("op")
+        let nwFlag = signed ? "nsw" : "nuw"
 
         switch op {
-            case .add, .addWrap: ir.emit("\(dst) = add \(tyStr) \(lVal), \(rVal)")
-            case .sub, .subWrap: ir.emit("\(dst) = sub \(tyStr) \(lVal), \(rVal)")
-            case .mul, .mulWrap: ir.emit("\(dst) = mul \(tyStr) \(lVal), \(rVal)")
+            case .add: ir.emit("\(dst) = add \(nwFlag) \(tyStr) \(lVal), \(rVal)")
+            case .addWrap: ir.emit("\(dst) = add \(tyStr) \(lVal), \(rVal)")
+            case .sub: ir.emit("\(dst) = sub \(nwFlag) \(tyStr) \(lVal), \(rVal)")
+            case .subWrap: ir.emit("\(dst) = sub \(tyStr) \(lVal), \(rVal)")
+            case .mul: ir.emit("\(dst) = mul \(nwFlag) \(tyStr) \(lVal), \(rVal)")
+            case .mulWrap: ir.emit("\(dst) = mul \(tyStr) \(lVal), \(rVal)")
             case .div: ir.emit("\(dst) = \(signed ? "sdiv" : "udiv") \(tyStr) \(lVal), \(rVal)")
             case .mod: ir.emit("\(dst) = \(signed ? "srem" : "urem") \(tyStr) \(lVal), \(rVal)")
             case .shl: ir.emit("\(dst) = shl \(tyStr) \(lVal), \(rVal)")

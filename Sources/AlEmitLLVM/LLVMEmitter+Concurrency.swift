@@ -43,6 +43,23 @@ extension LLVMEmitter {
         return attrs.joined(separator: " ")
     }
 
+    /// Translates FormalSAT-proven `spec { ensures result <= K }` into LLVM `noundef range(iN 0, K+1)`!
+    static func returnAttributes(for fn: FunctionDecl, returnType: AlType) -> String {
+        let base = returnType.unwrappedSecret
+        guard base.isInt || base == .bool else { return "" }
+        guard let width = base.portableBitWidth, !base.isSignedInt else { return "noundef " }
+        let irW = base == .usize ? 64 : width
+        for ens in fn.spec?.ensures ?? [] {
+            if case .binary(.le, .ident("result"), .intLit(let hi)) = ens, hi >= 0 {
+                let maxVal: Int64 = irW == 8 ? 255 : (irW == 16 ? 65535 : Int64.max - 1)
+                if hi < maxVal {
+                    return "noundef range(i\(irW) 0, \(hi + 1)) "
+                }
+            }
+        }
+        return "noundef "
+    }
+
     static func emitConcurrencyExternsIfNeeded(in module: CheckedModule) -> String {
         let usesMutex = module.structLayouts.keys.contains { $0.hasPrefix("Mutex__") }
         guard usesMutex else { return "" }

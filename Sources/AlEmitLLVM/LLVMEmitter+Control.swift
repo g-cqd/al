@@ -225,6 +225,22 @@ extension LLVMEmitter {
         retType: AlType,
         into ir: inout IRBuilder
     ) {
+        // Branchless conditional increment: `if cond { v += K }` -> `select` + `add`!
+        if elseB == nil, thenB.trailingExpr == nil, thenB.statements.count == 1,
+            case .assign(let target, .add, .intLit(let delta)) = thenB.statements[0],
+            let slot = ir.locals[target], slot.isPointer, slot.type.isInt
+        {
+            let condVal = emitExpr(cond, hint: .bool, into: &ir)
+            let tyStr = llvmType(slot.type)
+            let cur = ir.fresh("cur")
+            let inc = ir.fresh("cinc")
+            let upd = ir.fresh("upd")
+            ir.emit("\(cur) = load \(tyStr), ptr \(slot.irName)")
+            ir.emit("\(inc) = select i1 \(condVal), \(tyStr) \(delta), \(tyStr) 0")
+            ir.emit("\(upd) = add \(slot.type.isSignedInt ? "nsw" : "nuw") \(tyStr) \(cur), \(inc)")
+            ir.emit("store \(tyStr) \(upd), ptr \(slot.irName)")
+            return
+        }
         let condVal = emitExpr(cond, hint: .bool, into: &ir)
         let thenLbl = ir.freshLabel("then")
         let elseLbl = ir.freshLabel("else")

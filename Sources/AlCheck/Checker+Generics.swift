@@ -348,18 +348,18 @@ private struct GenericInstantiator {
             params: newParams,
             returnType: m.returnType.map(substType),
             spec: m.spec.map(substSpec),
-            body: substBlock(m.body)
+            body: ComptimeFolder.foldBlock(substBlock(m.body))
         )
     }
 
     private func substSpec(_ spec: SpecBlock) -> SpecBlock {
         SpecBlock(
             effects: spec.effects,
-            requires: spec.requires.map(substExpr),
-            ensures: spec.ensures.map(substExpr),
-            invariants: spec.invariants.map(substExpr),
-            limits: spec.limits.map(substExpr),
-            proves: spec.proves.map(substExpr)
+            requires: spec.requires.map { ComptimeFolder.foldExpr(substExpr($0)) },
+            ensures: spec.ensures.map { ComptimeFolder.foldExpr(substExpr($0)) },
+            invariants: spec.invariants.map { ComptimeFolder.foldExpr(substExpr($0)) },
+            limits: spec.limits.map { ComptimeFolder.foldExpr(substExpr($0)) },
+            proves: spec.proves.map { ComptimeFolder.foldExpr(substExpr($0)) }
         )
     }
 

@@ -276,11 +276,12 @@ public enum LLVMEmitter {
         }
 
         let retTy = llvmType(sig.returnType, layouts: layouts, enumLayouts: enums)
+        let retAttrs = returnAttributes(for: fn, returnType: sig.returnType)
         let linkage = fn.isPublic ? "" : "internal "
         let llvmSym = symbolName ?? fn.name
         let fnAttrs = functionAttributes(for: fn, sig: sig, hasNativeExterns: !ctx.nativeFns.isEmpty)
         var out =
-            "define \(linkage)\(retTy) @\(llvmSym)(\(paramDecls.joined(separator: ", "))) local_unnamed_addr \(fnAttrs) {\n"
+            "define \(linkage)\(retAttrs)\(retTy) @\(llvmSym)(\(paramDecls.joined(separator: ", "))) local_unnamed_addr \(fnAttrs) {\n"
         out += "entry:\n"
 
         let resultVal = emitBlock(fn.body, targetType: sig.returnType, into: &ir)
