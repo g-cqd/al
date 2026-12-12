@@ -60,9 +60,9 @@ SOURCE · al.std.concurrency.sync
 
 ## concurrency/sync.al
 
-Hardware mutual exclusion (\`Mutex\`), counting OS semaphores (\`Semaphore\`), cyclic barriers (\`Barrier\`), linear lock tokens (\`Lock\`, \`ReadLock\`, \`WriteLock\`, \`Permit\`), and deterministic lock testing (\`LockSpy\`).
+Hardware mutual exclusion ([`Mutex`](/api/al-std-concurrency-sync#mutex)), counting OS semaphores ([`Semaphore`](/api/al-std-concurrency-sync#semaphore)), cyclic barriers ([`Barrier`](/api/al-std-concurrency-sync#barrier)), linear lock tokens ([`Lock`](/api/al-std-concurrency-sync#lock), [`ReadLock`](/api/al-std-concurrency-sync#readlock), [`WriteLock`](/api/al-std-concurrency-sync#writelock), [`Permit`](/api/al-std-concurrency-sync#permit)), and deterministic lock testing ([`LockSpy`](/api/al-std-concurrency-sync#lockspy)).
 
-[← Back to al.std.concurrency.sync API](https://g-cqd.github.io/al/api/al-std-concurrency-sync)· [View concurrency/sync.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/sync.al)
+[← Back to al.std.concurrency.sync API](https://g-cqd.github.io/al/api/al-std-concurrency-sync) [View concurrency/sync.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/sync.al)
 
 Jump to definition
 

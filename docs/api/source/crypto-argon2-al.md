@@ -60,9 +60,9 @@ SOURCE · al.std.crypto.argon2
 
 ## crypto/argon2.al
 
-Timing-safe NEON+SHA3 RFC 9106 Argon2 (\`Argon2d\`, \`Argon2i\`, \`Argon2id\`) password KDF under hardware \`PSTATE.DIT\` + \`mmap\`/\`munmap\` + volatile wipe.
+Timing-safe NEON+SHA3 RFC 9106 Argon2 (`Argon2d`, `Argon2i`, `Argon2id`) password KDF under hardware `PSTATE.DIT` + `mmap`/`munmap` + volatile wipe.
 
-[← Back to al.std.crypto.argon2 API](https://g-cqd.github.io/al/api/al-std-crypto-argon2)· [View crypto/argon2.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/crypto/argon2.al)
+[← Back to al.std.crypto.argon2 API](https://g-cqd.github.io/al/api/al-std-crypto-argon2) [View crypto/argon2.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/crypto/argon2.al)
 
 Jump to definition
 

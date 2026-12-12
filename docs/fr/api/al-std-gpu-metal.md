@@ -1,6 +1,6 @@
 # al.std.gpu.metal · API · al
 
-> Apple Silicon Metal GPU compute geometry, 16 KiB page alignment, 1D/2D/GEMM dispatch (`Metal`), and deterministic CPU reference fallback (`CpuReferenceDevice`). (19 symbols in gpu/metal.al).
+> Apple Silicon Metal GPU compute geometry, 16 KiB page alignment, 1D/2D/GEMM dispatch (Metal), and deterministic CPU reference fallback (CpuReferenceDevice). (19 symbols in gpu/metal.al).
 
 [Retour](https://g-cqd.github.io/al/fr/api)
 
@@ -78,27 +78,45 @@ Sur cette page
 2. [API](https://g-cqd.github.io/al/fr/api)
 3. al.std.gpu.metal
 
-GPU · safe · 19 SYMBOLS · ☑ 15 VERIFIED
+GPU · safe · 19 SYMBOLS · 15 VERIFIED
 
 ## al.std.gpu.metal
 
-Apple Silicon Metal GPU compute geometry, 16 KiB page alignment, 1D/2D/GEMM dispatch (\`Metal\`), and deterministic CPU reference fallback (\`CpuReferenceDevice\`).
+Apple Silicon Metal GPU compute geometry, 16 KiB page alignment, 1D/2D/GEMM dispatch ([`Metal`](#metal)), and deterministic CPU reference fallback ([`CpuReferenceDevice`](#cpureferencedevice)).
 
-Source: [`gpu/metal.al`](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al)· [View gpu/metal.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al)· Imports: [`al.std.gpu.device`](https://g-cqd.github.io/al/fr/api/al-std-gpu-device)
+Source [gpu/metal.al](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al) [View on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al)· Imports [al.std.gpu.device](https://g-cqd.github.io/al/fr/api/al-std-gpu-device)
 
-Symbols in al.std.gpu.metal
+Topics
 
-[ComputeDevice (protocol)](https://g-cqd.github.io/al/fr/api/al-std-gpu-metal#computedevice) [UnifiedBuffer (linear struct)](https://g-cqd.github.io/al/fr/api/al-std-gpu-metal#unifiedbuffer) [Metal (struct)](https://g-cqd.github.io/al/fr/api/al-std-gpu-metal#metal) [CpuReferenceDevice (struct)](https://g-cqd.github.io/al/fr/api/al-std-gpu-metal#cpureferencedevice)
+Protocols & Sessions
+
+[ComputeDevice](https://g-cqd.github.io/al/fr/api/al-std-gpu-metal#computedevice)
+
+Protocol seam separating Apple Silicon GPU compute (`Metal`) from deterministic headless CPU reference execution (`CpuReferenceDevice`) in CI tests. `FormalSAT` verifies `align_page` never shrinks `bytes` on every conforming compute device!
+
+Structures
+
+[UnifiedBuffer](https://g-cqd.github.io/al/fr/api/al-std-gpu-metal#unifiedbuffer)
+
+Linear handle representing a Metal Unified Memory buffer (`storageModeShared` on Apple Silicon).
+
+[Metal](https://g-cqd.github.io/al/fr/api/al-std-gpu-metal#metal)
+
+Apple Silicon Metal GPU geometry, 16 KiB Unified Memory alignment & typed-throwing kernel dispatch (`Metal: ComputeDevice`).
+
+[CpuReferenceDevice](https://g-cqd.github.io/al/fr/api/al-std-gpu-metal#cpureferencedevice)
+
+Deterministic headless CPU compute fallback (`CpuReferenceDevice: ComputeDevice`) for CI tests.
 
 ## [ComputeDevice](https://g-cqd.github.io/al/fr/api/al-std-gpu-metal#computedevice)
 
 protocol
 
+[gpu/metal.al:9](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L9) [GitHub L9](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al#L9)
+
 ```al
 pub protocol ComputeDevice
 ```
-
-Definition: [gpu/metal.al:9](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L9)· [GitHub L9](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al#L9)
 
 Protocol seam separating Apple Silicon GPU compute ([`Metal`](#metal)) from deterministic headless CPU reference execution ([`CpuReferenceDevice`](#cpureferencedevice)) in CI tests. `FormalSAT` verifies `align_page` never shrinks `bytes` on every conforming compute device!
 
@@ -110,20 +128,15 @@ Protocol Requirements
 
 `pub fun align_page(_ bytes: usize) -> usize`
 
-Referenced by (2)
-
-- [gpu/metal.al:26](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L26) — `pub struct Metal: ComputeDevice {`
-- [gpu/metal.al:198](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L198) — `pub struct CpuReferenceDevice: ComputeDevice {`
-
 ## [UnifiedBuffer](https://g-cqd.github.io/al/fr/api/al-std-gpu-metal#unifiedbuffer)
 
 linear struct
 
+[gpu/metal.al:20](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L20) [GitHub L20](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al#L20)
+
 ```al
 pub linear struct UnifiedBuffer
 ```
-
-Definition: [gpu/metal.al:20](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L20)· [GitHub L20](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al#L20)
 
 Linear handle representing a Metal Unified Memory buffer (`storageModeShared` on Apple Silicon).
 
@@ -137,195 +150,145 @@ Fields
 
 struct
 
+[gpu/metal.al:26](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L26) [GitHub L26](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al#L26)
+
 ```al
 pub struct Metal: ComputeDevice
 ```
 
-Definition: [gpu/metal.al:26](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L26)· [GitHub L26](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al#L26)
-
 Apple Silicon Metal GPU geometry, 16 KiB Unified Memory alignment & typed-throwing kernel dispatch (`Metal: ComputeDevice`).
 
-Referenced by (14)
-
-- [gpu/metal.al:84](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L84) — `let aligned: usize = Metal.align_page(count \* 4)`
-- [gpu/metal.al:101](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L101) — `enc.dispatch_1d(groups: Metal.threadgroups_for(count as u32, threads_per_group: threads_per_group), threads: threads_per_group)`
-- [gpu/metal.al:124](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L124) — `let aligned: usize = Metal.align_page(total \* 4)`
-- [gpu/metal.al:142](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L142) — `gx: Metal.threadgroups_for(cols, threads_per_group: tile),`
-- [gpu/metal.al:143](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L143) — `gy: Metal.threadgroups_for(rows, threads_per_group: tile),`
-- [gpu/metal.al:170](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L170) — `let aligned: usize = Metal.align_page(total \* 4)`
-- [gpu/metal.al:188](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L188) — `let g: u32 = Metal.threadgroups_for(n, threads_per_group: tile)`
-- [gpu/metal.al:238](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L238) — `let aligned: usize = Metal.align_page((count as usize) \* 4)`
-- [gpu/metal.al:239](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L239) — `let tg: u32 = Metal.optimal_threadgroup(count as u32)`
-- [gpu/metal.al:240](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L240) — `let groups: u32 = Metal.threadgroups_for(count as u32, threads_per_group: tg)`
-- [gpu/metal.al:241](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L241) — `Metal.is_gpu()`
-- [gpu/metal.al:258](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L258) — `try Metal.run_vec_add_u32(count: 1_048_576, threads_per_group: 256)`
-- [gpu/metal.al:262](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L262) — `try Metal.run_tiled_mat_add_u32(rows: 128, cols: 128, tile: 16)`
-- [gpu/metal.al:266](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L266) — `try Metal.run_tiled_gemm_f32(n: 64, tile: 16)`
+Methods
 
 ### [Metal.is_gpu](https://g-cqd.github.io/al/fr/api/al-std-gpu-metal#metal-is-gpu)
 
-method ☑ FormalSAT VERIFIED
+method FormalSAT VERIFIED
+
+[gpu/metal.al:28](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L28) [GitHub L28](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al#L28)
 
 ```al
 pub fun is_gpu() -> bool
 ```
 
-Definition: [gpu/metal.al:28](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L28)· [GitHub L28](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al#L28)
-
 Returns `true` because [`Metal`](#metal) dispatches compute kernels onto the Apple Silicon GPU.
-
-Referenced by (1)
-
-- [gpu/metal.al:241](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L241) — `Metal.is_gpu()`
 
 ### [Metal.page_size](https://g-cqd.github.io/al/fr/api/al-std-gpu-metal#metal-page-size)
 
-method ☑ FormalSAT VERIFIED
+method FormalSAT VERIFIED
+
+[gpu/metal.al:31](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L31) [GitHub L31](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al#L31)
 
 ```al
 pub fun page_size() -> usize
 ```
 
-Definition: [gpu/metal.al:31](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L31)· [GitHub L31](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al#L31)
-
 Apple Silicon hardware virtual memory page size is 16 KiB (`16_384` bytes).
 
 ### [Metal.simd_width](https://g-cqd.github.io/al/fr/api/al-std-gpu-metal#metal-simd-width)
 
-method ☑ FormalSAT VERIFIED
+method FormalSAT VERIFIED
+
+[gpu/metal.al:34](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L34) [GitHub L34](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al#L34)
 
 ```al
 pub fun simd_width() -> u32
 ```
 
-Definition: [gpu/metal.al:34](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L34)· [GitHub L34](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al#L34)
-
 Apple Silicon GPU SIMD-group (warp/wavefront) width is 32 threads.
 
 ### [Metal.max_threads_per_group](https://g-cqd.github.io/al/fr/api/al-std-gpu-metal#metal-max-threads-per-group)
 
-method ☑ FormalSAT VERIFIED
+method FormalSAT VERIFIED
+
+[gpu/metal.al:37](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L37) [GitHub L37](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al#L37)
 
 ```al
 pub fun max_threads_per_group() -> u32
 ```
 
-Definition: [gpu/metal.al:37](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L37)· [GitHub L37](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al#L37)
-
 Maximum threads per threadgroup on Apple M1–M4 GPUs.
 
 ### [Metal.align_page](https://g-cqd.github.io/al/fr/api/al-std-gpu-metal#metal-align-page)
 
-method 1 requires · 2 ensures ☑ FormalSAT PROVEN (4)
+method 1 requires · 2 ensures FormalSAT PROVEN (4)
+
+[gpu/metal.al:40](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L40) [GitHub L40](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al#L40)
 
 ```al
 pub fun align_page(_ bytes: usize) -> usize
 ```
 
-Definition: [gpu/metal.al:40](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L40)· [GitHub L40](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al#L40)
-
 Rounds `bytes` up to the next 16 KiB Apple Silicon page boundary.
-
-Referenced by (4)
-
-- [gpu/metal.al:84](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L84) — `let aligned: usize = Metal.align_page(count \* 4)`
-- [gpu/metal.al:124](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L124) — `let aligned: usize = Metal.align_page(total \* 4)`
-- [gpu/metal.al:170](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L170) — `let aligned: usize = Metal.align_page(total \* 4)`
-- [gpu/metal.al:238](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L238) — `let aligned: usize = Metal.align_page((count as usize) \* 4)`
 
 ### [Metal.threadgroups_for](https://g-cqd.github.io/al/fr/api/al-std-gpu-metal#metal-threadgroups-for)
 
-method 1 requires · 2 ensures ☑ FormalSAT PROVEN (5)
+method 1 requires · 2 ensures FormalSAT PROVEN (5)
+
+[gpu/metal.al:50](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L50) [GitHub L50](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al#L50)
 
 ```al
 pub fun threadgroups_for(_ element_count: u32, threads_per_group: u32) -> u32
 ```
 
-Definition: [gpu/metal.al:50](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L50)· [GitHub L50](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al#L50)
-
 Computes threadgroup count for `element_count` items with `threads_per_group` threads.
-
-Referenced by (5)
-
-- [gpu/metal.al:101](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L101) — `enc.dispatch_1d(groups: Metal.threadgroups_for(count as u32, threads_per_group: threads_per_group), threads: threads_per_group)`
-- [gpu/metal.al:142](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L142) — `gx: Metal.threadgroups_for(cols, threads_per_group: tile),`
-- [gpu/metal.al:143](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L143) — `gy: Metal.threadgroups_for(rows, threads_per_group: tile),`
-- [gpu/metal.al:188](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L188) — `let g: u32 = Metal.threadgroups_for(n, threads_per_group: tile)`
-- [gpu/metal.al:240](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L240) — `let groups: u32 = Metal.threadgroups_for(count as u32, threads_per_group: tg)`
 
 ### [Metal.optimal_threadgroup](https://g-cqd.github.io/al/fr/api/al-std-gpu-metal#metal-optimal-threadgroup)
 
-method 2 ensures ☑ FormalSAT PROVEN (2)
+method 2 ensures FormalSAT PROVEN (2)
+
+[gpu/metal.al:60](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L60) [GitHub L60](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al#L60)
 
 ```al
 pub fun optimal_threadgroup(_ element_count: u32) -> u32
 ```
 
-Definition: [gpu/metal.al:60](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L60)· [GitHub L60](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al#L60)
-
 Selects an optimal Apple Silicon threadgroup size (multiple of 32, clamped to `[32, 256]`).
-
-Referenced by (1)
-
-- [gpu/metal.al:239](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L239) — `let tg: u32 = Metal.optimal_threadgroup(count as u32)`
 
 ### [Metal.run_vec_add_u32](https://g-cqd.github.io/al/fr/api/al-std-gpu-metal#metal-run-vec-add-u32)
 
-method 2 requires ☑ FormalSAT PROVEN (3)
+method 2 requires FormalSAT PROVEN (3)
+
+[gpu/metal.al:70](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L70) [GitHub L70](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al#L70)
 
 ```al
 pub fun run_vec_add_u32(count: usize, threads_per_group: u32) throws(MetalError) -> bool
 ```
 
-Definition: [gpu/metal.al:70](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L70)· [GitHub L70](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al#L70)
-
 Dispatches a 1D Apple Silicon Metal compute shader (`vec_add_u32`) over `count` elements using linear [`MetalDevice`](/fr/api/al-std-gpu-device#metaldevice) / [`MetalBuffer`](/fr/api/al-std-gpu-device#metalbuffer) / [`MetalPipeline`](/fr/api/al-std-gpu-device#metalpipeline) + typed `throws(MetalError)` + `defer`.
-
-Referenced by (1)
-
-- [gpu/metal.al:258](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L258) — `try Metal.run_vec_add_u32(count: 1_048_576, threads_per_group: 256)`
 
 ### [Metal.run_tiled_mat_add_u32](https://g-cqd.github.io/al/fr/api/al-std-gpu-metal#metal-run-tiled-mat-add-u32)
 
-method 2 requires ☑ FormalSAT PROVEN (4)
+method 2 requires FormalSAT PROVEN (4)
+
+[gpu/metal.al:109](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L109) [GitHub L109](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al#L109)
 
 ```al
 pub fun run_tiled_mat_add_u32(rows: u32, cols: u32, tile: u32) throws(MetalError) -> bool
 ```
 
-Definition: [gpu/metal.al:109](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L109)· [GitHub L109](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al#L109)
-
 Dispatches a checked 2D tiled Metal compute kernel (`mat_add_2d`) over a `rows x cols` grid.
-
-Referenced by (1)
-
-- [gpu/metal.al:262](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L262) — `try Metal.run_tiled_mat_add_u32(rows: 128, cols: 128, tile: 16)`
 
 ### [Metal.run_tiled_gemm_f32](https://g-cqd.github.io/al/fr/api/al-std-gpu-metal#metal-run-tiled-gemm-f32)
 
-method 2 requires ☑ FormalSAT PROVEN (7)
+method 2 requires FormalSAT PROVEN (7)
+
+[gpu/metal.al:155](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L155) [GitHub L155](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al#L155)
 
 ```al
 pub fun run_tiled_gemm_f32(n: u32, tile: u32) throws(MetalError) -> bool
 ```
 
-Definition: [gpu/metal.al:155](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L155)· [GitHub L155](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al#L155)
-
 Dispatches a checked 2D shared-memory tiled `f32` GEMM (`C = A * B`, `n x n`, 16x16 tiles) directly on the Apple Silicon GPU using linear [`MetalBuffer`](/fr/api/al-std-gpu-device#metalbuffer) `f32` loads/stores + `throws(MetalError)`.
-
-Referenced by (1)
-
-- [gpu/metal.al:266](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L266) — `try Metal.run_tiled_gemm_f32(n: 64, tile: 16)`
 
 ## [CpuReferenceDevice](https://g-cqd.github.io/al/fr/api/al-std-gpu-metal#cpureferencedevice)
 
 struct
 
+[gpu/metal.al:198](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L198) [GitHub L198](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al#L198)
+
 ```al
 pub struct CpuReferenceDevice: ComputeDevice
 ```
-
-Definition: [gpu/metal.al:198](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L198)· [GitHub L198](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al#L198)
 
 Deterministic headless CPU compute fallback (`CpuReferenceDevice: ComputeDevice`) for CI tests.
 
@@ -333,51 +296,41 @@ Fields
 
 `var dispatches: u32`
 
-Referenced by (5)
-
-- [gpu/metal.al:223](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L223) — `pub fun create() -> CpuReferenceDevice {`
-- [gpu/metal.al:224](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L224) — `CpuReferenceDevice(dispatches: 0)`
-- [gpu/metal.al:249](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L249) — `var dev: CpuReferenceDevice = CpuReferenceDevice.create()`
-- [gpu/metal.al:251](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L251) — `!CpuReferenceDevice.is_gpu()`
-- [gpu/metal.al:252](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L252) — `&& CpuReferenceDevice.align_page(1) == 128`
+Methods
 
 ### [CpuReferenceDevice.is_gpu](https://g-cqd.github.io/al/fr/api/al-std-gpu-metal#cpureferencedevice-is-gpu)
 
-method ☑ FormalSAT VERIFIED
+method FormalSAT VERIFIED
+
+[gpu/metal.al:202](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L202) [GitHub L202](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al#L202)
 
 ```al
 pub fun is_gpu() -> bool
 ```
 
-Definition: [gpu/metal.al:202](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L202)· [GitHub L202](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al#L202)
-
 Returns `false` because [`CpuReferenceDevice`](#cpureferencedevice) executes deterministically on CPU without GPU hardware.
-
-Referenced by (1)
-
-- [gpu/metal.al:251](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L251) — `!CpuReferenceDevice.is_gpu()`
 
 ### [CpuReferenceDevice.page_size](https://g-cqd.github.io/al/fr/api/al-std-gpu-metal#cpureferencedevice-page-size)
 
-method ☑ FormalSAT VERIFIED
+method FormalSAT VERIFIED
+
+[gpu/metal.al:205](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L205) [GitHub L205](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al#L205)
 
 ```al
 pub fun page_size() -> usize
 ```
 
-Definition: [gpu/metal.al:205](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L205)· [GitHub L205](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al#L205)
-
 Returns the 128-byte Apple Silicon CPU cache-line alignment unit (`128`).
 
 ### [CpuReferenceDevice.align_page](https://g-cqd.github.io/al/fr/api/al-std-gpu-metal#cpureferencedevice-align-page)
 
-method 1 requires · 2 ensures ☑ FormalSAT PROVEN (4)
+method 1 requires · 2 ensures FormalSAT PROVEN (4)
+
+[gpu/metal.al:211](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L211) [GitHub L211](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al#L211)
 
 ```al
 pub fun align_page(_ bytes: usize) -> usize
 ```
-
-Definition: [gpu/metal.al:211](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L211)· [GitHub L211](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al#L211)
 
 Rounds `bytes` up to a 128-byte Apple Silicon cache line.
 
@@ -391,37 +344,29 @@ Unaligned byte count (`<= 0xFFFF0000`).
 
  |
 
-Referenced by (1)
-
-- [gpu/metal.al:252](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L252) — `&& CpuReferenceDevice.align_page(1) == 128`
-
 ### [CpuReferenceDevice.create](https://g-cqd.github.io/al/fr/api/al-std-gpu-metal#cpureferencedevice-create)
 
-method ☑ FormalSAT VERIFIED
+method FormalSAT VERIFIED
+
+[gpu/metal.al:223](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L223) [GitHub L223](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al#L223)
 
 ```al
 pub fun create() -> CpuReferenceDevice
 ```
 
-Definition: [gpu/metal.al:223](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L223)· [GitHub L223](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al#L223)
-
 Creates a fresh [`CpuReferenceDevice`](#cpureferencedevice) with `0` recorded dispatches.
 
 **Returns:** Initialized headless reference device.
 
-Referenced by (1)
-
-- [gpu/metal.al:249](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L249) — `var dev: CpuReferenceDevice = CpuReferenceDevice.create()`
-
 ### [CpuReferenceDevice.record_dispatch](https://g-cqd.github.io/al/fr/api/al-std-gpu-metal#cpureferencedevice-record-dispatch)
 
-method ☑ FormalSAT VERIFIED
+method FormalSAT VERIFIED
+
+[gpu/metal.al:230](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L230) [GitHub L230](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al#L230)
 
 ```al
 pub fun record_dispatch(mut self) -> u32
 ```
-
-Definition: [gpu/metal.al:230](https://g-cqd.github.io/al/fr/api/source/gpu-metal-al#L230)· [GitHub L230](https://github.com/g-cqd/al/blob/main/stdlib/gpu/metal.al#L230)
 
 Increments and returns the recorded dispatch counter for test assertions.
 

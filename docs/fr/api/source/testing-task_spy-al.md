@@ -60,9 +60,9 @@ SOURCE · al.std.testing.task_spy
 
 ## testing/task_spy.al
 
-Injectable structured-concurrency test seam (\`TaskProvider\`, \`LiveTaskProvider\`, and linear \`TaskSpy\`) for deterministic task settling.
+Injectable structured-concurrency test seam ([`TaskProvider`](/fr/api/al-std-testing-task_spy#taskprovider), [`LiveTaskProvider`](/fr/api/al-std-testing-task_spy#livetaskprovider), and linear [`TaskSpy`](/fr/api/al-std-testing-task_spy#taskspy)) for deterministic task settling.
 
-[← Back to al.std.testing.task_spy API](https://g-cqd.github.io/al/fr/api/al-std-testing-task_spy)· [View testing/task_spy.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/testing/task_spy.al)
+[← Back to al.std.testing.task_spy API](https://g-cqd.github.io/al/fr/api/al-std-testing-task_spy) [View testing/task_spy.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/testing/task_spy.al)
 
 Jump to definition
 

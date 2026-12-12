@@ -60,9 +60,9 @@ SOURCE · al.std.concurrency.thread
 
 ## concurrency/thread.al
 
-OS hardware CPU topology queries (\`sysconf\`) and Chase-Lev work-stealing deque arithmetic.
+OS hardware CPU topology queries (`sysconf`) and Chase-Lev work-stealing deque arithmetic.
 
-[← Back to al.std.concurrency.thread API](https://g-cqd.github.io/al/api/al-std-concurrency-thread)· [View concurrency/thread.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/thread.al)
+[← Back to al.std.concurrency.thread API](https://g-cqd.github.io/al/api/al-std-concurrency-thread) [View concurrency/thread.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/thread.al)
 
 Jump to definition
 

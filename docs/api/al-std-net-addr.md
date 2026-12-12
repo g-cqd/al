@@ -1,6 +1,6 @@
 # al.std.net.addr · API · al
 
-> Verified IPv4 packing/unpacking (`Ipv4Addr`) and big-endian network port encoding (`SocketAddrV4`). (7 symbols in net/addr.al).
+> Verified IPv4 packing/unpacking (Ipv4Addr) and big-endian network port encoding (SocketAddrV4). (7 symbols in net/addr.al).
 
 [Back](https://g-cqd.github.io/al/api)
 
@@ -66,27 +66,35 @@ On this page
 2. [API](https://g-cqd.github.io/al/api)
 3. al.std.net.addr
 
-NET · safe · 7 SYMBOLS · ☑ 5 VERIFIED
+NET · safe · 7 SYMBOLS · 5 VERIFIED
 
 ## al.std.net.addr
 
-Verified IPv4 packing/unpacking (\`Ipv4Addr\`) and big-endian network port encoding (\`SocketAddrV4\`).
+Verified IPv4 packing/unpacking ([`Ipv4Addr`](#ipv4addr)) and big-endian network port encoding ([`SocketAddrV4`](#socketaddrv4)).
 
-Source: [`net/addr.al`](https://g-cqd.github.io/al/api/source/net-addr-al)· [View net/addr.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/net/addr.al)
+Source [net/addr.al](https://g-cqd.github.io/al/api/source/net-addr-al) [View on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/net/addr.al)
 
-Symbols in al.std.net.addr
+Topics
 
-[Ipv4Addr (struct)](https://g-cqd.github.io/al/api/al-std-net-addr#ipv4addr) [SocketAddrV4 (struct)](https://g-cqd.github.io/al/api/al-std-net-addr#socketaddrv4)
+Structures
+
+[Ipv4Addr](https://g-cqd.github.io/al/api/al-std-net-addr#ipv4addr)
+
+Network IPv4 address (`u32` host-order octets) & FormalSAT-proven byte-order conversions.
+
+[SocketAddrV4](https://g-cqd.github.io/al/api/al-std-net-addr#socketaddrv4)
+
+IPv4 socket endpoint (`addr:port`).
 
 ## [Ipv4Addr](https://g-cqd.github.io/al/api/al-std-net-addr#ipv4addr)
 
 struct
 
+[net/addr.al:5](https://g-cqd.github.io/al/api/source/net-addr-al#L5) [GitHub L5](https://github.com/g-cqd/al/blob/main/stdlib/net/addr.al#L5)
+
 ```al
 pub struct Ipv4Addr
 ```
-
-Definition: [net/addr.al:5](https://g-cqd.github.io/al/api/source/net-addr-al#L5)· [GitHub L5](https://github.com/g-cqd/al/blob/main/stdlib/net/addr.al#L5)
 
 Network IPv4 address (`u32` host-order octets) & FormalSAT-proven byte-order conversions.
 
@@ -94,101 +102,77 @@ Fields
 
 `let raw: u32`
 
-Referenced by (5)
-
-- [net/addr.al:22](https://g-cqd.github.io/al/api/source/net-addr-al#L22) — `Ipv4Addr.pack(127, 0, 0, 1)`
-- [net/addr.al:30](https://g-cqd.github.io/al/api/source/net-addr-al#L30) — `Ipv4Addr.pack(0, 0, 0, 0)`
-- [net/addr.al:63](https://g-cqd.github.io/al/api/source/net-addr-al#L63) — `let lo: u32 = Ipv4Addr.loopback()`
-- [net/addr.al:64](https://g-cqd.github.io/al/api/source/net-addr-al#L64) — `let p: u16 = Ipv4Addr.htons(8080)`
-- [net/addr.al:65](https://g-cqd.github.io/al/api/source/net-addr-al#L65) — `lo == 0x7F000001 && Ipv4Addr.htons(p) == 8080 && Ipv4Addr.htonl(Ipv4Addr.htonl(lo)) == lo`
+Methods
 
 ### [Ipv4Addr.pack](https://g-cqd.github.io/al/api/al-std-net-addr#ipv4addr-pack)
 
-method 2 ensures ☑ FormalSAT PROVEN (5)
+method 2 ensures FormalSAT PROVEN (5)
+
+[net/addr.al:9](https://g-cqd.github.io/al/api/source/net-addr-al#L9) [GitHub L9](https://github.com/g-cqd/al/blob/main/stdlib/net/addr.al#L9)
 
 ```al
 pub fun pack(_ a: u8, _ b: u8, _ c: u8, _ d: u8) -> u32
 ```
 
-Definition: [net/addr.al:9](https://g-cqd.github.io/al/api/source/net-addr-al#L9)· [GitHub L9](https://github.com/g-cqd/al/blob/main/stdlib/net/addr.al#L9)
-
 Packs 4 IPv4 octets `a.b.c.d` into host-order `u32`.
-
-Referenced by (2)
-
-- [net/addr.al:22](https://g-cqd.github.io/al/api/source/net-addr-al#L22) — `Ipv4Addr.pack(127, 0, 0, 1)`
-- [net/addr.al:30](https://g-cqd.github.io/al/api/source/net-addr-al#L30) — `Ipv4Addr.pack(0, 0, 0, 0)`
 
 ### [Ipv4Addr.loopback](https://g-cqd.github.io/al/api/al-std-net-addr#ipv4addr-loopback)
 
-method 1 ensures ☑ FormalSAT PROVEN (4)
+method 1 ensures FormalSAT PROVEN (4)
+
+[net/addr.al:18](https://g-cqd.github.io/al/api/source/net-addr-al#L18) [GitHub L18](https://github.com/g-cqd/al/blob/main/stdlib/net/addr.al#L18)
 
 ```al
 pub fun loopback() -> u32
 ```
 
-Definition: [net/addr.al:18](https://g-cqd.github.io/al/api/source/net-addr-al#L18)· [GitHub L18](https://github.com/g-cqd/al/blob/main/stdlib/net/addr.al#L18)
-
 Loopback IPv4 address `127.0.0.1` (`0x7F000001`).
-
-Referenced by (1)
-
-- [net/addr.al:63](https://g-cqd.github.io/al/api/source/net-addr-al#L63) — `let lo: u32 = Ipv4Addr.loopback()`
 
 ### [Ipv4Addr.any](https://g-cqd.github.io/al/api/al-std-net-addr#ipv4addr-any)
 
-method 1 ensures ☑ FormalSAT PROVEN (4)
+method 1 ensures FormalSAT PROVEN (4)
+
+[net/addr.al:26](https://g-cqd.github.io/al/api/source/net-addr-al#L26) [GitHub L26](https://github.com/g-cqd/al/blob/main/stdlib/net/addr.al#L26)
 
 ```al
 pub fun any() -> u32
 ```
 
-Definition: [net/addr.al:26](https://g-cqd.github.io/al/api/source/net-addr-al#L26)· [GitHub L26](https://github.com/g-cqd/al/blob/main/stdlib/net/addr.al#L26)
-
 Unspecified wildcard address `0.0.0.0`.
 
 ### [Ipv4Addr.htons](https://g-cqd.github.io/al/api/al-std-net-addr#ipv4addr-htons)
 
-method 1 ensures ☑ FormalSAT PROVEN (3)
+method 1 ensures FormalSAT PROVEN (3)
+
+[net/addr.al:34](https://g-cqd.github.io/al/api/source/net-addr-al#L34) [GitHub L34](https://github.com/g-cqd/al/blob/main/stdlib/net/addr.al#L34)
 
 ```al
 pub fun htons(_ port: u16) -> u16
 ```
 
-Definition: [net/addr.al:34](https://g-cqd.github.io/al/api/source/net-addr-al#L34)· [GitHub L34](https://github.com/g-cqd/al/blob/main/stdlib/net/addr.al#L34)
-
 16-bit host-to-network byte swap (`htons`) — proven self-inverse.
-
-Referenced by (2)
-
-- [net/addr.al:64](https://g-cqd.github.io/al/api/source/net-addr-al#L64) — `let p: u16 = Ipv4Addr.htons(8080)`
-- [net/addr.al:65](https://g-cqd.github.io/al/api/source/net-addr-al#L65) — `lo == 0x7F000001 && Ipv4Addr.htons(p) == 8080 && Ipv4Addr.htonl(Ipv4Addr.htonl(lo)) == lo`
 
 ### [Ipv4Addr.htonl](https://g-cqd.github.io/al/api/al-std-net-addr#ipv4addr-htonl)
 
-method 2 ensures ☑ FormalSAT PROVEN (6)
+method 2 ensures FormalSAT PROVEN (6)
+
+[net/addr.al:42](https://g-cqd.github.io/al/api/source/net-addr-al#L42) [GitHub L42](https://github.com/g-cqd/al/blob/main/stdlib/net/addr.al#L42)
 
 ```al
 pub fun htonl(_ addr: u32) -> u32
 ```
 
-Definition: [net/addr.al:42](https://g-cqd.github.io/al/api/source/net-addr-al#L42)· [GitHub L42](https://github.com/g-cqd/al/blob/main/stdlib/net/addr.al#L42)
-
 32-bit host-to-network byte swap (`htonl`) — proven exact octet reversal.
-
-Referenced by (1)
-
-- [net/addr.al:65](https://g-cqd.github.io/al/api/source/net-addr-al#L65) — `lo == 0x7F000001 && Ipv4Addr.htons(p) == 8080 && Ipv4Addr.htonl(Ipv4Addr.htonl(lo)) == lo`
 
 ## [SocketAddrV4](https://g-cqd.github.io/al/api/al-std-net-addr#socketaddrv4)
 
 struct
 
+[net/addr.al:56](https://g-cqd.github.io/al/api/source/net-addr-al#L56) [GitHub L56](https://github.com/g-cqd/al/blob/main/stdlib/net/addr.al#L56)
+
 ```al
 pub struct SocketAddrV4
 ```
-
-Definition: [net/addr.al:56](https://g-cqd.github.io/al/api/source/net-addr-al#L56)· [GitHub L56](https://github.com/g-cqd/al/blob/main/stdlib/net/addr.al#L56)
 
 IPv4 socket endpoint (`addr:port`).
 

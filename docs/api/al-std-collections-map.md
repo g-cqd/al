@@ -1,6 +1,6 @@
 # al.std.collections.map · API · al
 
-> Compile-time monomorphized generic open-addressing hash table (`HashMap<K, V>`) with Fibonacci hashing, tombstone reuse, and typed `throws(MapError)`. (8 symbols in collections/map.al).
+> Compile-time monomorphized generic open-addressing hash table (HashMap<K, V>) with Fibonacci hashing, tombstone reuse, and typed throws(MapError). (8 symbols in collections/map.al).
 
 [Back](https://g-cqd.github.io/al/api)
 
@@ -71,23 +71,33 @@ COLLECTIONS · safe · 8 SYMBOLS
 
 ## al.std.collections.map
 
-Compile-time monomorphized generic open-addressing hash table (\`HashMap\<K, V>\`) with Fibonacci hashing, tombstone reuse, and typed \`throws(MapError)\`.
+Compile-time monomorphized generic open-addressing hash table (`HashMap<K, V>`) with Fibonacci hashing, tombstone reuse, and typed `throws(MapError)`.
 
-Source: [`collections/map.al`](https://g-cqd.github.io/al/api/source/collections-map-al)· [View collections/map.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/collections/map.al)
+Source [collections/map.al](https://g-cqd.github.io/al/api/source/collections-map-al) [View on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/collections/map.al)
 
-Symbols in al.std.collections.map
+Topics
 
-[MapError (enum)](https://g-cqd.github.io/al/api/al-std-collections-map#maperror) [HashMap (struct)](https://g-cqd.github.io/al/api/al-std-collections-map#hashmap)
+Structures
+
+[HashMap](https://g-cqd.github.io/al/api/al-std-collections-map#hashmap)
+
+Pure-`al` compile-time monomorphized generic open-addressing hash table (`HashMap\<K, V>`) with `FormalSAT`-proven power-of-two probe masking and zero-cost typed `throws(MapError)`.
+
+Enumerations
+
+[MapError](https://g-cqd.github.io/al/api/al-std-collections-map#maperror)
+
+Typed error domain for generic open-addressing `HashMap` operations.
 
 ## [MapError](https://g-cqd.github.io/al/api/al-std-collections-map#maperror)
 
 enum
 
+[collections/map.al:5](https://g-cqd.github.io/al/api/source/collections-map-al#L5) [GitHub L5](https://github.com/g-cqd/al/blob/main/stdlib/collections/map.al#L5)
+
 ```al
 pub enum MapError
 ```
-
-Definition: [collections/map.al:5](https://g-cqd.github.io/al/api/source/collections-map-al#L5)· [GitHub L5](https://github.com/g-cqd/al/blob/main/stdlib/collections/map.al#L5)
 
 Typed error domain for generic open-addressing [`HashMap`](#hashmap) operations.
 
@@ -97,25 +107,15 @@ Cases
 
 `case key_not_found`
 
-Referenced by (7)
-
-- [collections/map.al:52](https://g-cqd.github.io/al/api/source/collections-map-al#L52) — `) throws(MapError) {`
-- [collections/map.al:54](https://g-cqd.github.io/al/api/source/collections-map-al#L54) — `if cap > keys.len || cap > vals.len || cap > states.len { throw MapError.table_full }`
-- [collections/map.al:77](https://g-cqd.github.io/al/api/source/collections-map-al#L77) — `throw MapError.table_full`
-- [collections/map.al:85](https://g-cqd.github.io/al/api/source/collections-map-al#L85) — `) throws(MapError) -> V {`
-- [collections/map.al:87](https://g-cqd.github.io/al/api/source/collections-map-al#L87) — `if cap > keys.len || cap > vals.len || cap > states.len { throw MapError.key_not_found }`
-- [collections/map.al:92](https://g-cqd.github.io/al/api/source/collections-map-al#L92) — `if st == 0 { throw MapError.key_not_found }`
-- [collections/map.al:95](https://g-cqd.github.io/al/api/source/collections-map-al#L95) — `throw MapError.key_not_found`
-
 ## [HashMap](https://g-cqd.github.io/al/api/al-std-collections-map#hashmap)
 
 struct
 
+[collections/map.al:15](https://g-cqd.github.io/al/api/source/collections-map-al#L15) [GitHub L15](https://github.com/g-cqd/al/blob/main/stdlib/collections/map.al#L15)
+
 ```al
 pub struct HashMap<K, V>
 ```
-
-Definition: [collections/map.al:15](https://g-cqd.github.io/al/api/source/collections-map-al#L15)· [GitHub L15](https://github.com/g-cqd/al/blob/main/stdlib/collections/map.al#L15)
 
 Pure-`al` compile-time monomorphized generic open-addressing hash table (`HashMap<K, V>`) with `FormalSAT`-proven power-of-two probe masking and zero-cost typed `throws(MapError)`.
 
@@ -128,26 +128,17 @@ Fields
 
 `var count: usize`
 
-Referenced by (8)
-
-- [collections/map.al:20](https://g-cqd.github.io/al/api/source/collections-map-al#L20) — `pub fun create(mask: usize) -> HashMap\<K, V> {`
-- [collections/map.al:21](https://g-cqd.github.io/al/api/source/collections-map-al#L21) — `HashMap\<K, V>(mask: mask, count: 0)`
-- [collections/map.al:55](https://g-cqd.github.io/al/api/source/collections-map-al#L55) — `let start: usize = HashMap\<K, V>.slot_index(HashMap\<K, V>.hash_key(key), cap_mask: self.mask)`
-- [collections/map.al:88](https://g-cqd.github.io/al/api/source/collections-map-al#L88) — `let start: usize = HashMap\<K, V>.slot_index(HashMap\<K, V>.hash_key(key), cap_mask: self.mask)`
-- [collections/map.al:102](https://g-cqd.github.io/al/api/source/collections-map-al#L102) — `let start: usize = HashMap\<K, V>.slot_index(HashMap\<K, V>.hash_key(key), cap_mask: self.mask)`
-- [collections/map.al:119](https://g-cqd.github.io/al/api/source/collections-map-al#L119) — `let idx: usize = HashMap\<u64, u64>.slot_index(HashMap\<u64, u64>.hash_key(0xCAFEBABE), cap_mask: m as usize)`
-- [collections/map.al:129](https://g-cqd.github.io/al/api/source/collections-map-al#L129) — `var m64: HashMap\<u64, u64> = HashMap\<u64, u64>.create(mask: 31)`
-- [collections/map.al:151](https://g-cqd.github.io/al/api/source/collections-map-al#L151) — `var m32f: HashMap\<u32, f32> = HashMap\<u32, f32>.create(mask: 15)`
+Methods
 
 ### [HashMap.create](https://g-cqd.github.io/al/api/al-std-collections-map#hashmap-create)
 
 method
 
+[collections/map.al:20](https://g-cqd.github.io/al/api/source/collections-map-al#L20) [GitHub L20](https://github.com/g-cqd/al/blob/main/stdlib/collections/map.al#L20)
+
 ```al
 pub fun create(mask: usize) -> HashMap<K, V>
 ```
-
-Definition: [collections/map.al:20](https://g-cqd.github.io/al/api/source/collections-map-al#L20)· [GitHub L20](https://github.com/g-cqd/al/blob/main/stdlib/collections/map.al#L20)
 
 Creates a table descriptor for a power-of-two capacity `cap = mask + 1`.
 
@@ -155,11 +146,11 @@ Creates a table descriptor for a power-of-two capacity `cap = mask + 1`.
 
 method 1 requires · 1 ensures
 
+[collections/map.al:25](https://g-cqd.github.io/al/api/source/collections-map-al#L25) [GitHub L25](https://github.com/g-cqd/al/blob/main/stdlib/collections/map.al#L25)
+
 ```al
 pub fun slot_index(_ hash: u64, cap_mask: usize) -> usize
 ```
-
-Definition: [collections/map.al:25](https://g-cqd.github.io/al/api/source/collections-map-al#L25)· [GitHub L25](https://github.com/g-cqd/al/blob/main/stdlib/collections/map.al#L25)
 
 Computes an in-bounds slot index `[0, mask]` for a power-of-two capacity.
 
@@ -167,11 +158,11 @@ Computes an in-bounds slot index `[0, mask]` for a power-of-two capacity.
 
 method
 
+[collections/map.al:34](https://g-cqd.github.io/al/api/source/collections-map-al#L34) [GitHub L34](https://github.com/g-cqd/al/blob/main/stdlib/collections/map.al#L34)
+
 ```al
 pub fun hash_key(_ key: K) -> u64
 ```
-
-Definition: [collections/map.al:34](https://g-cqd.github.io/al/api/source/collections-map-al#L34)· [GitHub L34](https://github.com/g-cqd/al/blob/main/stdlib/collections/map.al#L34)
 
 SplitMix64 / Fibonacci 64-bit mixing hash over any integer key converted to `u64`.
 
@@ -179,11 +170,11 @@ SplitMix64 / Fibonacci 64-bit mixing hash over any integer key converted to `u64
 
 method
 
+[collections/map.al:49](https://g-cqd.github.io/al/api/source/collections-map-al#L49) [GitHub L49](https://github.com/g-cqd/al/blob/main/stdlib/collections/map.al#L49)
+
 ```al
 pub fun put(mut self, mut keys: Span<K>, mut vals: Span<V>, mut states: Span<u8>, key: K, value: V) throws(MapError)
 ```
-
-Definition: [collections/map.al:49](https://g-cqd.github.io/al/api/source/collections-map-al#L49)· [GitHub L49](https://github.com/g-cqd/al/blob/main/stdlib/collections/map.al#L49)
 
 Inserts or overwrites `(key, value)` in the table, throwing `MapError.table_full` if saturated.
 
@@ -223,11 +214,11 @@ Value to store.
 
 method
 
+[collections/map.al:83](https://g-cqd.github.io/al/api/source/collections-map-al#L83) [GitHub L83](https://github.com/g-cqd/al/blob/main/stdlib/collections/map.al#L83)
+
 ```al
 pub fun get(self, _ keys: Span<K>, _ vals: Span<V>, _ states: Span<u8>, key: K) throws(MapError) -> V
 ```
-
-Definition: [collections/map.al:83](https://g-cqd.github.io/al/api/source/collections-map-al#L83)· [GitHub L83](https://github.com/g-cqd/al/blob/main/stdlib/collections/map.al#L83)
 
 Looks up `key`, throwing `MapError.key_not_found` when absent.
 
@@ -239,11 +230,11 @@ Looks up `key`, throwing `MapError.key_not_found` when absent.
 
 method
 
+[collections/map.al:99](https://g-cqd.github.io/al/api/source/collections-map-al#L99) [GitHub L99](https://github.com/g-cqd/al/blob/main/stdlib/collections/map.al#L99)
+
 ```al
 pub fun remove(mut self, _ keys: Span<K>, mut states: Span<u8>, key: K) -> bool
 ```
-
-Definition: [collections/map.al:99](https://g-cqd.github.io/al/api/source/collections-map-al#L99)· [GitHub L99](https://github.com/g-cqd/al/blob/main/stdlib/collections/map.al#L99)
 
 Removes `key` via tombstone (`2`), returning `true` if the key existed.
 

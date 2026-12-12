@@ -1,6 +1,6 @@
 # al.std.io.posix · API · al
 
-> Darwin/POSIX file descriptor constants (`O_*`, standard streams), `errno` mapping, and `FormalSAT`-proven slice/chunk bounds. (14 symbols in io/posix.al).
+> Darwin/POSIX file descriptor constants (O_*, standard streams), errno mapping, and FormalSAT-proven slice/chunk bounds. (14 symbols in io/posix.al).
 
 [Back](https://g-cqd.github.io/al/api)
 
@@ -73,27 +73,37 @@ On this page
 2. [API](https://g-cqd.github.io/al/api)
 3. al.std.io.posix
 
-I/O · safe · 14 SYMBOLS · ☑ 12 VERIFIED
+I/O · safe · 14 SYMBOLS · 12 VERIFIED
 
 ## al.std.io.posix
 
-Darwin/POSIX file descriptor constants (\`O_\*\`, standard streams), \`errno\` mapping, and \`FormalSAT\`-proven slice/chunk bounds.
+Darwin/POSIX file descriptor constants (`O_*`, standard streams), `errno` mapping, and `FormalSAT`-proven slice/chunk bounds.
 
-Source: [`io/posix.al`](https://g-cqd.github.io/al/api/source/io-posix-al)· [View io/posix.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al)
+Source [io/posix.al](https://g-cqd.github.io/al/api/source/io-posix-al) [View on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al)
 
-Symbols in al.std.io.posix
+Topics
 
-[IoErr (enum)](https://g-cqd.github.io/al/api/al-std-io-posix#ioerr) [Posix (struct)](https://g-cqd.github.io/al/api/al-std-io-posix#posix)
+Structures
+
+[Posix](https://g-cqd.github.io/al/api/al-std-io-posix#posix)
+
+POSIX / Darwin file descriptor constants & verified slice/chunk bounds.
+
+Enumerations
+
+[IoErr](https://g-cqd.github.io/al/api/al-std-io-posix#ioerr)
+
+Typed POSIX I/O error mapped from `errno`.
 
 ## [IoErr](https://g-cqd.github.io/al/api/al-std-io-posix#ioerr)
 
 enum
 
+[io/posix.al:5](https://g-cqd.github.io/al/api/source/io-posix-al#L5) [GitHub L5](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L5)
+
 ```al
 pub enum IoErr: i32
 ```
-
-Definition: [io/posix.al:5](https://g-cqd.github.io/al/api/source/io-posix-al#L5)· [GitHub L5](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L5)
 
 Typed POSIX I/O error mapped from `errno`.
 
@@ -119,15 +129,17 @@ Cases
 
 `case unknown`
 
+Methods
+
 ### [IoErr.from_errno](https://g-cqd.github.io/al/api/al-std-io-posix#ioerr-from-errno)
 
-method ☑ FormalSAT VERIFIED
+method FormalSAT VERIFIED
+
+[io/posix.al:18](https://g-cqd.github.io/al/api/source/io-posix-al#L18) [GitHub L18](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L18)
 
 ```al
 pub fun from_errno(_ code: i32) -> i32
 ```
-
-Definition: [io/posix.al:18](https://g-cqd.github.io/al/api/source/io-posix-al#L18)· [GitHub L18](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L18)
 
 Maps a raw Darwin `errno` integer to a typed [`IoErr`](#ioerr) tag.
 
@@ -135,164 +147,147 @@ Maps a raw Darwin `errno` integer to a typed [`IoErr`](#ioerr) tag.
 
 struct
 
+[io/posix.al:27](https://g-cqd.github.io/al/api/source/io-posix-al#L27) [GitHub L27](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L27)
+
 ```al
 pub struct Posix
 ```
 
-Definition: [io/posix.al:27](https://g-cqd.github.io/al/api/source/io-posix-al#L27)· [GitHub L27](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L27)
-
 POSIX / Darwin file descriptor constants & verified slice/chunk bounds.
 
-Referenced by (5)
-
-- [io/posix.al:69](https://g-cqd.github.io/al/api/source/io-posix-al#L69) — `Posix.bounded_chunk(4096, max_chunk: 65536) == 4096`
-- [io/posix.al:70](https://g-cqd.github.io/al/api/source/io-posix-al#L70) — `&& Posix.bounded_chunk(100000, max_chunk: 65536) == 65536`
-- [io/posix.al:74](https://g-cqd.github.io/al/api/source/io-posix-al#L74) — `Posix.slice_fits(1024, offset: 512, count: 512)`
-- [io/posix.al:75](https://g-cqd.github.io/al/api/source/io-posix-al#L75) — `&& !Posix.slice_fits(1024, offset: 512, count: 513)`
-- [io/posix.al:76](https://g-cqd.github.io/al/api/source/io-posix-al#L76) — `&& !Posix.slice_fits(1024, offset: 2048, count: 0)`
+Methods
 
 ### [Posix.o_rdonly](https://g-cqd.github.io/al/api/al-std-io-posix#posix-o-rdonly)
 
-method ☑ FormalSAT VERIFIED
+method FormalSAT VERIFIED
+
+[io/posix.al:29](https://g-cqd.github.io/al/api/source/io-posix-al#L29) [GitHub L29](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L29)
 
 ```al
 pub fun o_rdonly() -> i32
 ```
 
-Definition: [io/posix.al:29](https://g-cqd.github.io/al/api/source/io-posix-al#L29)· [GitHub L29](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L29)
-
 Darwin `open(2)` flag `O_RDONLY` (`0x0000`) — open for reading only.
 
 ### [Posix.o_wronly](https://g-cqd.github.io/al/api/al-std-io-posix#posix-o-wronly)
 
-method ☑ FormalSAT VERIFIED
+method FormalSAT VERIFIED
+
+[io/posix.al:31](https://g-cqd.github.io/al/api/source/io-posix-al#L31) [GitHub L31](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L31)
 
 ```al
 pub fun o_wronly() -> i32
 ```
 
-Definition: [io/posix.al:31](https://g-cqd.github.io/al/api/source/io-posix-al#L31)· [GitHub L31](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L31)
-
 Darwin `open(2)` flag `O_WRONLY` (`0x0001`) — open for writing only.
 
 ### [Posix.o_rdwr](https://g-cqd.github.io/al/api/al-std-io-posix#posix-o-rdwr)
 
-method ☑ FormalSAT VERIFIED
+method FormalSAT VERIFIED
+
+[io/posix.al:33](https://g-cqd.github.io/al/api/source/io-posix-al#L33) [GitHub L33](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L33)
 
 ```al
 pub fun o_rdwr() -> i32
 ```
 
-Definition: [io/posix.al:33](https://g-cqd.github.io/al/api/source/io-posix-al#L33)· [GitHub L33](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L33)
-
 Darwin `open(2)` flag `O_RDWR` (`0x0002`) — open for reading and writing.
 
 ### [Posix.o_creat](https://g-cqd.github.io/al/api/al-std-io-posix#posix-o-creat)
 
-method ☑ FormalSAT VERIFIED
+method FormalSAT VERIFIED
+
+[io/posix.al:35](https://g-cqd.github.io/al/api/source/io-posix-al#L35) [GitHub L35](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L35)
 
 ```al
 pub fun o_creat() -> i32
 ```
 
-Definition: [io/posix.al:35](https://g-cqd.github.io/al/api/source/io-posix-al#L35)· [GitHub L35](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L35)
-
 Darwin `open(2)` flag `O_CREAT` (`0x0200`) — create file if it does not exist.
 
 ### [Posix.o_trunc](https://g-cqd.github.io/al/api/al-std-io-posix#posix-o-trunc)
 
-method ☑ FormalSAT VERIFIED
+method FormalSAT VERIFIED
+
+[io/posix.al:37](https://g-cqd.github.io/al/api/source/io-posix-al#L37) [GitHub L37](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L37)
 
 ```al
 pub fun o_trunc() -> i32
 ```
 
-Definition: [io/posix.al:37](https://g-cqd.github.io/al/api/source/io-posix-al#L37)· [GitHub L37](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L37)
-
 Darwin `open(2)` flag `O_TRUNC` (`0x0400`) — truncate file length to `0`.
 
 ### [Posix.o_cloexec](https://g-cqd.github.io/al/api/al-std-io-posix#posix-o-cloexec)
 
-method ☑ FormalSAT VERIFIED
+method FormalSAT VERIFIED
+
+[io/posix.al:39](https://g-cqd.github.io/al/api/source/io-posix-al#L39) [GitHub L39](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L39)
 
 ```al
 pub fun o_cloexec() -> i32
 ```
 
-Definition: [io/posix.al:39](https://g-cqd.github.io/al/api/source/io-posix-al#L39)· [GitHub L39](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L39)
-
 Darwin `open(2)` flag `O_CLOEXEC` (`0x01000000`) — atomically close descriptor across `exec`.
 
 ### [Posix.fd_stdin](https://g-cqd.github.io/al/api/al-std-io-posix#posix-fd-stdin)
 
-method ☑ FormalSAT VERIFIED
+method FormalSAT VERIFIED
+
+[io/posix.al:42](https://g-cqd.github.io/al/api/source/io-posix-al#L42) [GitHub L42](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L42)
 
 ```al
 pub fun fd_stdin() -> i32
 ```
 
-Definition: [io/posix.al:42](https://g-cqd.github.io/al/api/source/io-posix-al#L42)· [GitHub L42](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L42)
-
 Standard input file descriptor (`STDIN_FILENO = 0`).
 
 ### [Posix.fd_stdout](https://g-cqd.github.io/al/api/al-std-io-posix#posix-fd-stdout)
 
-method ☑ FormalSAT VERIFIED
+method FormalSAT VERIFIED
+
+[io/posix.al:44](https://g-cqd.github.io/al/api/source/io-posix-al#L44) [GitHub L44](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L44)
 
 ```al
 pub fun fd_stdout() -> i32
 ```
 
-Definition: [io/posix.al:44](https://g-cqd.github.io/al/api/source/io-posix-al#L44)· [GitHub L44](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L44)
-
 Standard output file descriptor (`STDOUT_FILENO = 1`).
 
 ### [Posix.fd_stderr](https://g-cqd.github.io/al/api/al-std-io-posix#posix-fd-stderr)
 
-method ☑ FormalSAT VERIFIED
+method FormalSAT VERIFIED
+
+[io/posix.al:46](https://g-cqd.github.io/al/api/source/io-posix-al#L46) [GitHub L46](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L46)
 
 ```al
 pub fun fd_stderr() -> i32
 ```
 
-Definition: [io/posix.al:46](https://g-cqd.github.io/al/api/source/io-posix-al#L46)· [GitHub L46](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L46)
-
 Standard error file descriptor (`STDERR_FILENO = 2`).
 
 ### [Posix.bounded_chunk](https://g-cqd.github.io/al/api/al-std-io-posix#posix-bounded-chunk)
 
-method 1 requires · 2 ensures ☑ FormalSAT PROVEN (2)
+method 1 requires · 2 ensures FormalSAT PROVEN (2)
+
+[io/posix.al:49](https://g-cqd.github.io/al/api/source/io-posix-al#L49) [GitHub L49](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L49)
 
 ```al
 pub fun bounded_chunk(_ remaining: usize, max_chunk: usize) -> usize
 ```
 
-Definition: [io/posix.al:49](https://g-cqd.github.io/al/api/source/io-posix-al#L49)· [GitHub L49](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L49)
-
 Computes a bounded POSIX read chunk size guaranteed `<= remaining` and `<= max_chunk`.
-
-Referenced by (2)
-
-- [io/posix.al:69](https://g-cqd.github.io/al/api/source/io-posix-al#L69) — `Posix.bounded_chunk(4096, max_chunk: 65536) == 4096`
-- [io/posix.al:70](https://g-cqd.github.io/al/api/source/io-posix-al#L70) — `&& Posix.bounded_chunk(100000, max_chunk: 65536) == 65536`
 
 ### [Posix.slice_fits](https://g-cqd.github.io/al/api/al-std-io-posix#posix-slice-fits)
 
-method 1 ensures ☑ FormalSAT PROVEN (2)
+method 1 ensures FormalSAT PROVEN (2)
+
+[io/posix.al:59](https://g-cqd.github.io/al/api/source/io-posix-al#L59) [GitHub L59](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L59)
 
 ```al
 pub fun slice_fits(_ buf_len: usize, offset: usize, count: usize) -> bool
 ```
 
-Definition: [io/posix.al:59](https://g-cqd.github.io/al/api/source/io-posix-al#L59)· [GitHub L59](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al#L59)
-
 Validates that `[offset, offset + count)` fits inside `buf_len` without wraparound.
-
-Referenced by (3)
-
-- [io/posix.al:74](https://g-cqd.github.io/al/api/source/io-posix-al#L74) — `Posix.slice_fits(1024, offset: 512, count: 512)`
-- [io/posix.al:75](https://g-cqd.github.io/al/api/source/io-posix-al#L75) — `&& !Posix.slice_fits(1024, offset: 512, count: 513)`
-- [io/posix.al:76](https://g-cqd.github.io/al/api/source/io-posix-al#L76) — `&& !Posix.slice_fits(1024, offset: 2048, count: 0)`
 
 [Previous Module al.std.io.file](https://g-cqd.github.io/al/api/al-std-io-file) [Next Module al.std.net.addr](https://g-cqd.github.io/al/api/al-std-net-addr)
 

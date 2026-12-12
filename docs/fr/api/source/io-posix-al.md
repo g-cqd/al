@@ -60,9 +60,9 @@ SOURCE · al.std.io.posix
 
 ## io/posix.al
 
-Darwin/POSIX file descriptor constants (\`O_\*\`, standard streams), \`errno\` mapping, and \`FormalSAT\`-proven slice/chunk bounds.
+Darwin/POSIX file descriptor constants (`O_*`, standard streams), `errno` mapping, and `FormalSAT`-proven slice/chunk bounds.
 
-[← Back to al.std.io.posix API](https://g-cqd.github.io/al/fr/api/al-std-io-posix)· [View io/posix.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al)
+[← Back to al.std.io.posix API](https://g-cqd.github.io/al/fr/api/al-std-io-posix) [View io/posix.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/io/posix.al)
 
 Jump to definition
 

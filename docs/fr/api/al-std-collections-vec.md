@@ -1,6 +1,6 @@
 # al.std.collections.vec · API · al
 
-> Compile-time monomorphized generic growable vector (`Vec<T>`) with `FormalSAT`-proven capacity bounds and typed `throws(VecError)`. (9 symbols in collections/vec.al).
+> Compile-time monomorphized generic growable vector (Vec<T>) with FormalSAT-proven capacity bounds and typed throws(VecError). (9 symbols in collections/vec.al).
 
 [Retour](https://g-cqd.github.io/al/fr/api)
 
@@ -68,27 +68,37 @@ Sur cette page
 2. [API](https://g-cqd.github.io/al/fr/api)
 3. al.std.collections.vec
 
-COLLECTIONS · safe · 9 SYMBOLS · ☑ 7 VERIFIED
+COLLECTIONS · safe · 9 SYMBOLS · 7 VERIFIED
 
 ## al.std.collections.vec
 
-Compile-time monomorphized generic growable vector (\`Vec\<T>\`) with \`FormalSAT\`-proven capacity bounds and typed \`throws(VecError)\`.
+Compile-time monomorphized generic growable vector (`Vec<T>`) with `FormalSAT`-proven capacity bounds and typed `throws(VecError)`.
 
-Source: [`collections/vec.al`](https://g-cqd.github.io/al/fr/api/source/collections-vec-al)· [View collections/vec.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/collections/vec.al)
+Source [collections/vec.al](https://g-cqd.github.io/al/fr/api/source/collections-vec-al) [View on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/collections/vec.al)
 
-Symbols in al.std.collections.vec
+Topics
 
-[VecError (enum)](https://g-cqd.github.io/al/fr/api/al-std-collections-vec#vecerror) [Vec (struct)](https://g-cqd.github.io/al/fr/api/al-std-collections-vec#vec)
+Structures
+
+[Vec](https://g-cqd.github.io/al/fr/api/al-std-collections-vec#vec)
+
+Pure-`al` compile-time monomorphized generic vector (`Vec\<T>`) with `FormalSAT`-proven capacity growth, bounds checks, and zero-cost typed `throws(VecError)` accessors.
+
+Enumerations
+
+[VecError](https://g-cqd.github.io/al/fr/api/al-std-collections-vec#vecerror)
+
+Typed error domain for checked generic `Vec` operations.
 
 ## [VecError](https://g-cqd.github.io/al/fr/api/al-std-collections-vec#vecerror)
 
 enum
 
+[collections/vec.al:5](https://g-cqd.github.io/al/fr/api/source/collections-vec-al#L5) [GitHub L5](https://github.com/g-cqd/al/blob/main/stdlib/collections/vec.al#L5)
+
 ```al
 pub enum VecError
 ```
-
-Definition: [collections/vec.al:5](https://g-cqd.github.io/al/fr/api/source/collections-vec-al#L5)· [GitHub L5](https://github.com/g-cqd/al/blob/main/stdlib/collections/vec.al#L5)
 
 Typed error domain for checked generic [`Vec`](#vec) operations.
 
@@ -100,24 +110,15 @@ Cases
 
 `case empty`
 
-Referenced by (6)
-
-- [collections/vec.al:51](https://g-cqd.github.io/al/fr/api/source/collections-vec-al#L51) — `pub fun push(mut self, mut storage: Span\<T>, _ value: T) throws(VecError) {`
-- [collections/vec.al:53](https://g-cqd.github.io/al/fr/api/source/collections-vec-al#L53) — `throw VecError.capacity_exceeded`
-- [collections/vec.al:65](https://g-cqd.github.io/al/fr/api/source/collections-vec-al#L65) — `pub fun get(self, _ storage: Span\<T>, at index: usize) throws(VecError) -> T {`
-- [collections/vec.al:67](https://g-cqd.github.io/al/fr/api/source/collections-vec-al#L67) — `throw VecError.out_of_bounds(index)`
-- [collections/vec.al:73](https://g-cqd.github.io/al/fr/api/source/collections-vec-al#L73) — `pub fun pop(mut self, _ storage: Span\<T>) throws(VecError) -> T {`
-- [collections/vec.al:75](https://g-cqd.github.io/al/fr/api/source/collections-vec-al#L75) — `throw VecError.empty`
-
 ## [Vec](https://g-cqd.github.io/al/fr/api/al-std-collections-vec#vec)
 
 struct
 
+[collections/vec.al:13](https://g-cqd.github.io/al/fr/api/source/collections-vec-al#L13) [GitHub L13](https://github.com/g-cqd/al/blob/main/stdlib/collections/vec.al#L13)
+
 ```al
 pub struct Vec<T>
 ```
-
-Definition: [collections/vec.al:13](https://g-cqd.github.io/al/fr/api/source/collections-vec-al#L13)· [GitHub L13](https://github.com/g-cqd/al/blob/main/stdlib/collections/vec.al#L13)
 
 Pure-`al` compile-time monomorphized generic vector (`Vec<T>`) with `FormalSAT`-proven capacity growth, bounds checks, and zero-cost typed `throws(VecError)` accessors.
 
@@ -127,37 +128,29 @@ Fields
 
 `let cap: usize`
 
-Referenced by (7)
-
-- [collections/vec.al:18](https://g-cqd.github.io/al/fr/api/source/collections-vec-al#L18) — `pub fun create(capacity: usize) -> Vec\<T> {`
-- [collections/vec.al:19](https://g-cqd.github.io/al/fr/api/source/collections-vec-al#L19) — `Vec\<T>(len: 0, cap: capacity)`
-- [collections/vec.al:98](https://g-cqd.github.io/al/fr/api/source/collections-vec-al#L98) — `let next: usize = Vec\<u64>.next_capacity(c as usize, min_needed: (c as usize) + 1)`
-- [collections/vec.al:99](https://g-cqd.github.io/al/fr/api/source/collections-vec-al#L99) — `next >= (c as usize) + 1 && Vec\<u64>.index_in_bounds(c as usize, length: next)`
-- [collections/vec.al:105](https://g-cqd.github.io/al/fr/api/source/collections-vec-al#L105) — `var v64: Vec\<u64> = Vec\<u64>.create(capacity: 8)`
-- [collections/vec.al:112](https://g-cqd.github.io/al/fr/api/source/collections-vec-al#L112) — `var v32: Vec\<u32> = Vec\<u32>.create(capacity: 4)`
-- [collections/vec.al:118](https://g-cqd.github.io/al/fr/api/source/collections-vec-al#L118) — `var vf32: Vec\<f32> = Vec\<f32>.create(capacity: 4)`
+Methods
 
 ### [Vec.create](https://g-cqd.github.io/al/fr/api/al-std-collections-vec#vec-create)
 
-method ☑ FormalSAT VERIFIED
+method FormalSAT VERIFIED
+
+[collections/vec.al:18](https://g-cqd.github.io/al/fr/api/source/collections-vec-al#L18) [GitHub L18](https://github.com/g-cqd/al/blob/main/stdlib/collections/vec.al#L18)
 
 ```al
 pub fun create(capacity: usize) -> Vec<T>
 ```
 
-Definition: [collections/vec.al:18](https://g-cqd.github.io/al/fr/api/source/collections-vec-al#L18)· [GitHub L18](https://github.com/g-cqd/al/blob/main/stdlib/collections/vec.al#L18)
-
 Creates an empty vector metadata cursor over a backing `Span<T>` of `capacity` elements.
 
 ### [Vec.next_capacity](https://g-cqd.github.io/al/fr/api/al-std-collections-vec#vec-next-capacity)
 
-method 2 requires · 2 ensures ☑ FormalSAT PROVEN (3)
+method 2 requires · 2 ensures FormalSAT PROVEN (3)
+
+[collections/vec.al:27](https://g-cqd.github.io/al/fr/api/source/collections-vec-al#L27) [GitHub L27](https://github.com/g-cqd/al/blob/main/stdlib/collections/vec.al#L27)
 
 ```al
 pub fun next_capacity(_ current: usize, min_needed: usize) -> usize
 ```
-
-Definition: [collections/vec.al:27](https://g-cqd.github.io/al/fr/api/source/collections-vec-al#L27)· [GitHub L27](https://github.com/g-cqd/al/blob/main/stdlib/collections/vec.al#L27)
 
 Computes next geometric growth capacity (`max(min_needed, cap * 2)`) without overflow.
 
@@ -178,25 +171,25 @@ Minimum required capacity.
 
 ### [Vec.index_in_bounds](https://g-cqd.github.io/al/fr/api/al-std-collections-vec#vec-index-in-bounds)
 
-method 1 ensures ☑ FormalSAT PROVEN (1)
+method 1 ensures FormalSAT PROVEN (1)
+
+[collections/vec.al:39](https://g-cqd.github.io/al/fr/api/source/collections-vec-al#L39) [GitHub L39](https://github.com/g-cqd/al/blob/main/stdlib/collections/vec.al#L39)
 
 ```al
 pub fun index_in_bounds(_ index: usize, length: usize) -> bool
 ```
 
-Definition: [collections/vec.al:39](https://g-cqd.github.io/al/fr/api/source/collections-vec-al#L39)· [GitHub L39](https://github.com/g-cqd/al/blob/main/stdlib/collections/vec.al#L39)
-
 Returns `true` when `index` is strictly within `[0, length)`.
 
 ### [Vec.push](https://g-cqd.github.io/al/fr/api/al-std-collections-vec#vec-push)
 
-method ☑ FormalSAT VERIFIED
+method FormalSAT VERIFIED
+
+[collections/vec.al:51](https://g-cqd.github.io/al/fr/api/source/collections-vec-al#L51) [GitHub L51](https://github.com/g-cqd/al/blob/main/stdlib/collections/vec.al#L51)
 
 ```al
 pub fun push(mut self, mut storage: Span<T>, _ value: T) throws(VecError)
 ```
-
-Definition: [collections/vec.al:51](https://g-cqd.github.io/al/fr/api/source/collections-vec-al#L51)· [GitHub L51](https://github.com/g-cqd/al/blob/main/stdlib/collections/vec.al#L51)
 
 Appends `value` into `storage` at `self.len`, throwing [`VecError`](#vecerror) if full.
 
@@ -219,13 +212,13 @@ Element to append.
 
 ### [Vec.get](https://g-cqd.github.io/al/fr/api/al-std-collections-vec#vec-get)
 
-method ☑ FormalSAT VERIFIED
+method FormalSAT VERIFIED
+
+[collections/vec.al:65](https://g-cqd.github.io/al/fr/api/source/collections-vec-al#L65) [GitHub L65](https://github.com/g-cqd/al/blob/main/stdlib/collections/vec.al#L65)
 
 ```al
 pub fun get(self, _ storage: Span<T>, at index: usize) throws(VecError) -> T
 ```
-
-Definition: [collections/vec.al:65](https://g-cqd.github.io/al/fr/api/source/collections-vec-al#L65)· [GitHub L65](https://github.com/g-cqd/al/blob/main/stdlib/collections/vec.al#L65)
 
 Reads element at `index`, throwing `VecError.out_of_bounds(index)` if out of range.
 
@@ -250,25 +243,25 @@ Zero-based element index.
 
 ### [Vec.pop](https://g-cqd.github.io/al/fr/api/al-std-collections-vec#vec-pop)
 
-method ☑ FormalSAT VERIFIED
+method FormalSAT VERIFIED
+
+[collections/vec.al:73](https://g-cqd.github.io/al/fr/api/source/collections-vec-al#L73) [GitHub L73](https://github.com/g-cqd/al/blob/main/stdlib/collections/vec.al#L73)
 
 ```al
 pub fun pop(mut self, _ storage: Span<T>) throws(VecError) -> T
 ```
 
-Definition: [collections/vec.al:73](https://g-cqd.github.io/al/fr/api/source/collections-vec-al#L73)· [GitHub L73](https://github.com/g-cqd/al/blob/main/stdlib/collections/vec.al#L73)
-
 Pops and returns the last element, throwing `VecError.empty` when empty.
 
 ### [Vec.reverse](https://g-cqd.github.io/al/fr/api/al-std-collections-vec#vec-reverse)
 
-method ☑ FormalSAT VERIFIED
+method FormalSAT VERIFIED
+
+[collections/vec.al:82](https://g-cqd.github.io/al/fr/api/source/collections-vec-al#L82) [GitHub L82](https://github.com/g-cqd/al/blob/main/stdlib/collections/vec.al#L82)
 
 ```al
 pub fun reverse(self, mut storage: Span<T>)
 ```
-
-Definition: [collections/vec.al:82](https://g-cqd.github.io/al/fr/api/source/collections-vec-al#L82)· [GitHub L82](https://github.com/g-cqd/al/blob/main/stdlib/collections/vec.al#L82)
 
 Reverses `storage[0..<self.len]` in place.
 

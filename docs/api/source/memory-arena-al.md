@@ -60,9 +60,9 @@ SOURCE · al.std.memory.arena
 
 ## memory/arena.al
 
-Branded cache-line-aligned region bump allocator (\`BumpArena\`) and zero-copy \`Rooted\<T>\` handles with \`O(1)\` \`defer\` teardown.
+Branded cache-line-aligned region bump allocator ([`BumpArena`](/api/al-std-memory-arena#bumparena)) and zero-copy `Rooted<T>` handles with `O(1)` `defer` teardown.
 
-[← Back to al.std.memory.arena API](https://g-cqd.github.io/al/api/al-std-memory-arena)· [View memory/arena.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/memory/arena.al)
+[← Back to al.std.memory.arena API](https://g-cqd.github.io/al/api/al-std-memory-arena) [View memory/arena.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/memory/arena.al)
 
 Jump to definition
 

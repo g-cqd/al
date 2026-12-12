@@ -60,9 +60,9 @@ SOURCE · al.std.crypto.blake2b
 
 ## crypto/blake2b.al
 
-Pure-\`al\` RFC 7693 BLAKE2b cryptographic hash function (\`Blake2b.hash\`) verified against official RFC test vectors.
+Pure-`al` RFC 7693 BLAKE2b cryptographic hash function ([`Blake2b.hash`](/fr/api/al-std-crypto-blake2b#blake2b-hash)) verified against official RFC test vectors.
 
-[← Back to al.std.crypto.blake2b API](https://g-cqd.github.io/al/fr/api/al-std-crypto-blake2b)· [View crypto/blake2b.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/crypto/blake2b.al)
+[← Back to al.std.crypto.blake2b API](https://g-cqd.github.io/al/fr/api/al-std-crypto-blake2b) [View crypto/blake2b.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/crypto/blake2b.al)
 
 Jump to definition
 

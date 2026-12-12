@@ -1,6 +1,6 @@
 # al.std.testing.assert · API · al
 
-> Formally verified equality and inclusive range-check assertion helpers for native `al test` suites. (5 symbols in testing/assert.al).
+> Formally verified equality and inclusive range-check assertion helpers for native al test suites. (5 symbols in testing/assert.al).
 
 [Retour](https://g-cqd.github.io/al/fr/api)
 
@@ -64,46 +64,45 @@ Sur cette page
 2. [API](https://g-cqd.github.io/al/fr/api)
 3. al.std.testing.assert
 
-TESTING · safe · 5 SYMBOLS · ☑ 4 VERIFIED
+TESTING · safe · 5 SYMBOLS · 4 VERIFIED
 
 ## al.std.testing.assert
 
-Formally verified equality and inclusive range-check assertion helpers for native \`al test\` suites.
+Formally verified equality and inclusive range-check assertion helpers for native `al test` suites.
 
-Source: [`testing/assert.al`](https://g-cqd.github.io/al/fr/api/source/testing-assert-al)· [View testing/assert.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/testing/assert.al)
+Source [testing/assert.al](https://g-cqd.github.io/al/fr/api/source/testing-assert-al) [View on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/testing/assert.al)
 
-Symbols in al.std.testing.assert
+Topics
 
-[Assert (struct)](https://g-cqd.github.io/al/fr/api/al-std-testing-assert#assert)
+Structures
+
+[Assert](https://g-cqd.github.io/al/fr/api/al-std-testing-assert#assert)
+
+Formally verified assertion helpers organized on the `Assert` value namespace.
 
 ## [Assert](https://g-cqd.github.io/al/fr/api/al-std-testing-assert#assert)
 
 struct
 
+[testing/assert.al:5](https://g-cqd.github.io/al/fr/api/source/testing-assert-al#L5) [GitHub L5](https://github.com/g-cqd/al/blob/main/stdlib/testing/assert.al#L5)
+
 ```al
 pub struct Assert
 ```
 
-Definition: [testing/assert.al:5](https://g-cqd.github.io/al/fr/api/source/testing-assert-al#L5)· [GitHub L5](https://github.com/g-cqd/al/blob/main/stdlib/testing/assert.al#L5)
-
 Formally verified assertion helpers organized on the [`Assert`](#assert) value namespace.
 
-Referenced by (4)
-
-- [testing/assert.al:59](https://g-cqd.github.io/al/fr/api/source/testing-assert-al#L59) — `Assert.eq_i32(v, v)`
-- [testing/assert.al:60](https://g-cqd.github.io/al/fr/api/source/testing-assert-al#L60) — `&& Assert.eq_u64(42, 42)`
-- [testing/assert.al:61](https://g-cqd.github.io/al/fr/api/source/testing-assert-al#L61) — `&& Assert.eq_usize(128, 128)`
-- [testing/assert.al:62](https://g-cqd.github.io/al/fr/api/source/testing-assert-al#L62) — `&& Assert.in_range(v, from: 0, to: 10)`
+Methods
 
 ### [Assert.eq_i32](https://g-cqd.github.io/al/fr/api/al-std-testing-assert#assert-eq-i32)
 
-method 1 ensures ☑ FormalSAT PROVEN (1)
+method 1 ensures FormalSAT PROVEN (1)
+
+[testing/assert.al:11](https://g-cqd.github.io/al/fr/api/source/testing-assert-al#L11) [GitHub L11](https://github.com/g-cqd/al/blob/main/stdlib/testing/assert.al#L11)
 
 ```al
 pub fun eq_i32(_ actual: i32, _ expected: i32) -> bool
 ```
-
-Definition: [testing/assert.al:11](https://g-cqd.github.io/al/fr/api/source/testing-assert-al#L11)· [GitHub L11](https://github.com/g-cqd/al/blob/main/stdlib/testing/assert.al#L11)
 
 Checks exact 32-bit signed integer equality (`actual == expected`).
 
@@ -122,19 +121,15 @@ Reference value to compare against.
 
  |
 
-Referenced by (1)
-
-- [testing/assert.al:59](https://g-cqd.github.io/al/fr/api/source/testing-assert-al#L59) — `Assert.eq_i32(v, v)`
-
 ### [Assert.eq_u64](https://g-cqd.github.io/al/fr/api/al-std-testing-assert#assert-eq-u64)
 
-method 1 ensures ☑ FormalSAT PROVEN (1)
+method 1 ensures FormalSAT PROVEN (1)
+
+[testing/assert.al:23](https://g-cqd.github.io/al/fr/api/source/testing-assert-al#L23) [GitHub L23](https://github.com/g-cqd/al/blob/main/stdlib/testing/assert.al#L23)
 
 ```al
 pub fun eq_u64(_ actual: u64, _ expected: u64) -> bool
 ```
-
-Definition: [testing/assert.al:23](https://g-cqd.github.io/al/fr/api/source/testing-assert-al#L23)· [GitHub L23](https://github.com/g-cqd/al/blob/main/stdlib/testing/assert.al#L23)
 
 Checks exact 64-bit unsigned integer equality (`actual == expected`).
 
@@ -153,19 +148,15 @@ Expected `u64` value.
 
  |
 
-Referenced by (1)
-
-- [testing/assert.al:60](https://g-cqd.github.io/al/fr/api/source/testing-assert-al#L60) — `&& Assert.eq_u64(42, 42)`
-
 ### [Assert.eq_usize](https://g-cqd.github.io/al/fr/api/al-std-testing-assert#assert-eq-usize)
 
-method 1 ensures ☑ FormalSAT PROVEN (1)
+method 1 ensures FormalSAT PROVEN (1)
+
+[testing/assert.al:35](https://g-cqd.github.io/al/fr/api/source/testing-assert-al#L35) [GitHub L35](https://github.com/g-cqd/al/blob/main/stdlib/testing/assert.al#L35)
 
 ```al
 pub fun eq_usize(_ actual: usize, _ expected: usize) -> bool
 ```
-
-Definition: [testing/assert.al:35](https://g-cqd.github.io/al/fr/api/source/testing-assert-al#L35)· [GitHub L35](https://github.com/g-cqd/al/blob/main/stdlib/testing/assert.al#L35)
 
 Checks exact pointer-sized unsigned integer equality (`actual == expected`).
 
@@ -184,19 +175,15 @@ Expected `usize` value.
 
  |
 
-Referenced by (1)
-
-- [testing/assert.al:61](https://g-cqd.github.io/al/fr/api/source/testing-assert-al#L61) — `&& Assert.eq_usize(128, 128)`
-
 ### [Assert.in_range](https://g-cqd.github.io/al/fr/api/al-std-testing-assert#assert-in-range)
 
-method 1 requires · 1 ensures ☑ FormalSAT PROVEN (1)
+method 1 requires · 1 ensures FormalSAT PROVEN (1)
+
+[testing/assert.al:48](https://g-cqd.github.io/al/fr/api/source/testing-assert-al#L48) [GitHub L48](https://github.com/g-cqd/al/blob/main/stdlib/testing/assert.al#L48)
 
 ```al
 pub fun in_range(_ value: i32, from lo: i32, to hi: i32) -> bool
 ```
-
-Definition: [testing/assert.al:48](https://g-cqd.github.io/al/fr/api/source/testing-assert-al#L48)· [GitHub L48](https://github.com/g-cqd/al/blob/main/stdlib/testing/assert.al#L48)
 
 Checks whether `value` lies within the closed interval `[lo, hi]`.
 
@@ -219,10 +206,6 @@ Inclusive lower bound (`lo <= hi`).
 Inclusive upper bound.
 
  |
-
-Referenced by (1)
-
-- [testing/assert.al:62](https://g-cqd.github.io/al/fr/api/source/testing-assert-al#L62) — `&& Assert.in_range(v, from: 0, to: 10)`
 
 [Previous Module al.std.text.utf8](https://g-cqd.github.io/al/fr/api/al-std-text-utf8) [Next Module al.std.testing.clock](https://g-cqd.github.io/al/fr/api/al-std-testing-clock)
 

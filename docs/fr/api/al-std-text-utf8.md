@@ -1,6 +1,6 @@
 # al.std.text.utf8 · API · al
 
-> SIMD-accelerated (`Simd16<u8>`) RFC 3629 UTF-8 validator rejecting overlong encodings, UTF-16 surrogates, and out-of-range codepoints. (4 symbols in text/utf8.al).
+> SIMD-accelerated (Simd16<u8>) RFC 3629 UTF-8 validator rejecting overlong encodings, UTF-16 surrogates, and out-of-range codepoints. (4 symbols in text/utf8.al).
 
 [Retour](https://g-cqd.github.io/al/fr/api)
 
@@ -63,27 +63,31 @@ Sur cette page
 2. [API](https://g-cqd.github.io/al/fr/api)
 3. al.std.text.utf8
 
-TEXT · safe · 4 SYMBOLS · ☑ 3 VERIFIED
+TEXT · safe · 4 SYMBOLS · 3 VERIFIED
 
 ## al.std.text.utf8
 
-SIMD-accelerated (\`Simd16\<u8>\`) RFC 3629 UTF-8 validator rejecting overlong encodings, UTF-16 surrogates, and out-of-range codepoints.
+SIMD-accelerated (`Simd16<u8>`) RFC 3629 UTF-8 validator rejecting overlong encodings, UTF-16 surrogates, and out-of-range codepoints.
 
-Source: [`text/utf8.al`](https://g-cqd.github.io/al/fr/api/source/text-utf8-al)· [View text/utf8.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/text/utf8.al)
+Source [text/utf8.al](https://g-cqd.github.io/al/fr/api/source/text-utf8-al) [View on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/text/utf8.al)
 
-Symbols in al.std.text.utf8
+Topics
 
-[Utf8 (struct)](https://g-cqd.github.io/al/fr/api/al-std-text-utf8#utf8)
+Structures
+
+[Utf8](https://g-cqd.github.io/al/fr/api/al-std-text-utf8#utf8)
+
+SIMD-accelerated RFC 3629 UTF-8 validator & ASCII fast-path scanner in pure `al`.
 
 ## [Utf8](https://g-cqd.github.io/al/fr/api/al-std-text-utf8#utf8)
 
 struct
 
+[text/utf8.al:9](https://g-cqd.github.io/al/fr/api/source/text-utf8-al#L9) [GitHub L9](https://github.com/g-cqd/al/blob/main/stdlib/text/utf8.al#L9)
+
 ```al
 pub struct Utf8
 ```
-
-Definition: [text/utf8.al:9](https://g-cqd.github.io/al/fr/api/source/text-utf8-al#L9)· [GitHub L9](https://github.com/g-cqd/al/blob/main/stdlib/text/utf8.al#L9)
 
 SIMD-accelerated RFC 3629 UTF-8 validator & ASCII fast-path scanner in pure `al`.
 
@@ -91,62 +95,43 @@ Uses 128-bit `Simd16<u8>` chunks (`(chunk & 0x80).all_zero()`) to validate 16 AS
 per cycle, falling back to exact RFC 3629 multi-byte rules (rejecting overlong sequences,
 UTF-16 surrogates `U+D800..U+DFFF`, and codepoints `> U+10FFFF`).
 
-Referenced by (8)
-
-- [text/utf8.al:27](https://g-cqd.github.io/al/fr/api/source/text-utf8-al#L27) — `if !Utf8.is_continuation(b1) || !Utf8.is_continuation(b2) { return false }`
-- [text/utf8.al:34](https://g-cqd.github.io/al/fr/api/source/text-utf8-al#L34) — `if !Utf8.is_continuation(b1) || !Utf8.is_continuation(b2) || !Utf8.is_continuation(b3) { return false }`
-- [text/utf8.al:50](https://g-cqd.github.io/al/fr/api/source/text-utf8-al#L50) — `let w: usize = Utf8.expected_width(b0)`
-- [text/utf8.al:53](https://g-cqd.github.io/al/fr/api/source/text-utf8-al#L53) — `if w == 2 { return Utf8.is_continuation(bytes\[i + 1\]) ? 2 : 0 }`
-- [text/utf8.al:54](https://g-cqd.github.io/al/fr/api/source/text-utf8-al#L54) — `if w == 3 { return Utf8.validate_3byte(b0, bytes\[i + 1\], bytes\[i + 2\]) ? 3 : 0 }`
-- [text/utf8.al:55](https://g-cqd.github.io/al/fr/api/source/text-utf8-al#L55) — `Utf8.validate_4byte(b0, bytes\[i + 1\], bytes\[i + 2\], bytes\[i + 3\]) ? 4 : 0`
-- [text/utf8.al:70](https://g-cqd.github.io/al/fr/api/source/text-utf8-al#L70) — `let step: usize = Utf8.sequence_len(bytes, at: i)`
-- [text/utf8.al:97](https://g-cqd.github.io/al/fr/api/source/text-utf8-al#L97) — `Utf8.is_valid(ascii) && Utf8.is_valid(utf8_ok) && !Utf8.is_valid(surrogate) && !Utf8.is_valid(overlong)`
+Methods
 
 ### [Utf8.is_continuation](https://g-cqd.github.io/al/fr/api/al-std-text-utf8#utf8-is-continuation)
 
-method 1 ensures ☑ FormalSAT PROVEN (1)
+method 1 ensures FormalSAT PROVEN (1)
+
+[text/utf8.al:11](https://g-cqd.github.io/al/fr/api/source/text-utf8-al#L11) [GitHub L11](https://github.com/g-cqd/al/blob/main/stdlib/text/utf8.al#L11)
 
 ```al
 pub fun is_continuation(_ b: u8) -> bool
 ```
 
-Definition: [text/utf8.al:11](https://g-cqd.github.io/al/fr/api/source/text-utf8-al#L11)· [GitHub L11](https://github.com/g-cqd/al/blob/main/stdlib/text/utf8.al#L11)
-
 Returns `true` when `b` is a valid UTF-8 continuation byte (`10xxxxxx`).
-
-Referenced by (3)
-
-- [text/utf8.al:27](https://g-cqd.github.io/al/fr/api/source/text-utf8-al#L27) — `if !Utf8.is_continuation(b1) || !Utf8.is_continuation(b2) { return false }`
-- [text/utf8.al:34](https://g-cqd.github.io/al/fr/api/source/text-utf8-al#L34) — `if !Utf8.is_continuation(b1) || !Utf8.is_continuation(b2) || !Utf8.is_continuation(b3) { return false }`
-- [text/utf8.al:53](https://g-cqd.github.io/al/fr/api/source/text-utf8-al#L53) — `if w == 2 { return Utf8.is_continuation(bytes\[i + 1\]) ? 2 : 0 }`
 
 ### [Utf8.is_ascii_byte](https://g-cqd.github.io/al/fr/api/al-std-text-utf8#utf8-is-ascii-byte)
 
-method 1 ensures ☑ FormalSAT PROVEN (1)
+method 1 ensures FormalSAT PROVEN (1)
+
+[text/utf8.al:19](https://g-cqd.github.io/al/fr/api/source/text-utf8-al#L19) [GitHub L19](https://github.com/g-cqd/al/blob/main/stdlib/text/utf8.al#L19)
 
 ```al
 pub fun is_ascii_byte(_ b: u8) -> bool
 ```
 
-Definition: [text/utf8.al:19](https://g-cqd.github.io/al/fr/api/source/text-utf8-al#L19)· [GitHub L19](https://github.com/g-cqd/al/blob/main/stdlib/text/utf8.al#L19)
-
 Returns `true` when `b` is a 7-bit ASCII byte (`0xxxxxxx`).
 
 ### [Utf8.is_valid](https://g-cqd.github.io/al/fr/api/al-std-text-utf8#utf8-is-valid)
 
-method ☑ FormalSAT VERIFIED
+method FormalSAT VERIFIED
+
+[text/utf8.al:59](https://g-cqd.github.io/al/fr/api/source/text-utf8-al#L59) [GitHub L59](https://github.com/g-cqd/al/blob/main/stdlib/text/utf8.al#L59)
 
 ```al
 pub fun is_valid(_ bytes: Span<u8>) -> bool
 ```
 
-Definition: [text/utf8.al:59](https://g-cqd.github.io/al/fr/api/source/text-utf8-al#L59)· [GitHub L59](https://github.com/g-cqd/al/blob/main/stdlib/text/utf8.al#L59)
-
 Validates an entire byte span as strict RFC 3629 UTF-8 using a 16-byte `Simd16<u8>` ASCII fast-path.
-
-Referenced by (1)
-
-- [text/utf8.al:97](https://g-cqd.github.io/al/fr/api/source/text-utf8-al#L97) — `Utf8.is_valid(ascii) && Utf8.is_valid(utf8_ok) && !Utf8.is_valid(surrogate) && !Utf8.is_valid(overlong)`
 
 [Previous Module al.std.net.tcp](https://g-cqd.github.io/al/fr/api/al-std-net-tcp) [Next Module al.std.testing.assert](https://g-cqd.github.io/al/fr/api/al-std-testing-assert)
 

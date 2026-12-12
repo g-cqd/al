@@ -60,9 +60,9 @@ SOURCE · al.std.gpu.kernels
 
 ## gpu/kernels.al
 
-Reference scalar kernel specifications (\`GpuKernels\`) verified by \`FormalSAT\` for GPU parity testing.
+Reference scalar kernel specifications ([`GpuKernels`](/fr/api/al-std-gpu-kernels#gpukernels)) verified by `FormalSAT` for GPU parity testing.
 
-[← Back to al.std.gpu.kernels API](https://g-cqd.github.io/al/fr/api/al-std-gpu-kernels)· [View gpu/kernels.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/gpu/kernels.al)
+[← Back to al.std.gpu.kernels API](https://g-cqd.github.io/al/fr/api/al-std-gpu-kernels) [View gpu/kernels.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/gpu/kernels.al)
 
 Jump to definition
 

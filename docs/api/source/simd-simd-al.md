@@ -60,9 +60,9 @@ SOURCE · al.std.simd
 
 ## simd/simd.al
 
-First-class portable 128-bit hardware SIMD vectors (\`Simd2\<u64>\`, \`Simd4\<u32>\`, \`Simd4\<f32>\` FMA, \`Simd16\<u8>\`) lowering to NEON, SHA3, AVX2, and WASM \`v128\`.
+First-class portable 128-bit hardware SIMD vectors (`Simd2<u64>`, `Simd4<u32>`, `Simd4<f32>` FMA, `Simd16<u8>`) lowering to NEON, SHA3, AVX2, and WASM `v128`.
 
-[← Back to al.std.simd API](https://g-cqd.github.io/al/api/al-std-simd)· [View simd/simd.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/simd/simd.al)
+[← Back to al.std.simd API](https://g-cqd.github.io/al/api/al-std-simd) [View simd/simd.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/simd/simd.al)
 
 Jump to definition
 

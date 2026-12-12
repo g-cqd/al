@@ -60,9 +60,9 @@ SOURCE · al.std.concurrency.atomic
 
 ## concurrency/atomic.al
 
-Hardware atomic primitives (\`Atomic\<T>\`) lowering to ARM64 LSE (\`LDAR\`/\`STLR\`/\`LDADDAL\`/\`CASAL\`) and ABA-safe CAS packing.
+Hardware atomic primitives (`Atomic<T>`) lowering to ARM64 LSE (`LDAR`/`STLR`/`LDADDAL`/`CASAL`) and ABA-safe CAS packing.
 
-[← Back to al.std.concurrency.atomic API](https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic)· [View concurrency/atomic.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/atomic.al)
+[← Back to al.std.concurrency.atomic API](https://g-cqd.github.io/al/fr/api/al-std-concurrency-atomic) [View concurrency/atomic.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/atomic.al)
 
 Jump to definition
 

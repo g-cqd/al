@@ -60,9 +60,9 @@ SOURCE · al.std.testing.probe
 
 ## testing/probe.al
 
-Concurrent async test synchronization primitives (\`EventProbe\`, \`AsyncGate\`, \`AsyncLatch\`) for zero-sleep deterministic rendezvous.
+Concurrent async test synchronization primitives ([`EventProbe`](/fr/api/al-std-testing-probe#eventprobe), [`AsyncGate`](/fr/api/al-std-testing-probe#asyncgate), [`AsyncLatch`](/fr/api/al-std-testing-probe#asynclatch)) for zero-sleep deterministic rendezvous.
 
-[← Back to al.std.testing.probe API](https://g-cqd.github.io/al/fr/api/al-std-testing-probe)· [View testing/probe.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/testing/probe.al)
+[← Back to al.std.testing.probe API](https://g-cqd.github.io/al/fr/api/al-std-testing-probe) [View testing/probe.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/testing/probe.al)
 
 Jump to definition
 

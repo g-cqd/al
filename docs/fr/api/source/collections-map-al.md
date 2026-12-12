@@ -60,9 +60,9 @@ SOURCE · al.std.collections.map
 
 ## collections/map.al
 
-Compile-time monomorphized generic open-addressing hash table (\`HashMap\<K, V>\`) with Fibonacci hashing, tombstone reuse, and typed \`throws(MapError)\`.
+Compile-time monomorphized generic open-addressing hash table (`HashMap<K, V>`) with Fibonacci hashing, tombstone reuse, and typed `throws(MapError)`.
 
-[← Back to al.std.collections.map API](https://g-cqd.github.io/al/fr/api/al-std-collections-map)· [View collections/map.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/collections/map.al)
+[← Back to al.std.collections.map API](https://g-cqd.github.io/al/fr/api/al-std-collections-map) [View collections/map.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/collections/map.al)
 
 Jump to definition
 

@@ -60,9 +60,9 @@ SOURCE · al.std.collections.vec
 
 ## collections/vec.al
 
-Compile-time monomorphized generic growable vector (\`Vec\<T>\`) with \`FormalSAT\`-proven capacity bounds and typed \`throws(VecError)\`.
+Compile-time monomorphized generic growable vector (`Vec<T>`) with `FormalSAT`-proven capacity bounds and typed `throws(VecError)`.
 
-[← Back to al.std.collections.vec API](https://g-cqd.github.io/al/api/al-std-collections-vec)· [View collections/vec.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/collections/vec.al)
+[← Back to al.std.collections.vec API](https://g-cqd.github.io/al/api/al-std-collections-vec) [View collections/vec.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/collections/vec.al)
 
 Jump to definition
 

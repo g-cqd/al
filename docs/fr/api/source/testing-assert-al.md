@@ -60,9 +60,9 @@ SOURCE · al.std.testing.assert
 
 ## testing/assert.al
 
-Formally verified equality and inclusive range-check assertion helpers for native \`al test\` suites.
+Formally verified equality and inclusive range-check assertion helpers for native `al test` suites.
 
-[← Back to al.std.testing.assert API](https://g-cqd.github.io/al/fr/api/al-std-testing-assert)· [View testing/assert.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/testing/assert.al)
+[← Back to al.std.testing.assert API](https://g-cqd.github.io/al/fr/api/al-std-testing-assert) [View testing/assert.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/testing/assert.al)
 
 Jump to definition
 

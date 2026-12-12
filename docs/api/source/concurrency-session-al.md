@@ -60,9 +60,9 @@ SOURCE · al.std.concurrency.session
 
 ## concurrency/session.al
 
-Unbounded session-typed actor state machines (\`ConnectionSession\`, \`TaskLifecycleSession\`) proven by \`AemiFormal.Symbolic\` IC3/PDR.
+Unbounded session-typed actor state machines ([`ConnectionSession`](/api/al-std-concurrency-session#connectionsession), `TaskLifecycleSession`) proven by `AemiFormal.Symbolic` IC3/PDR.
 
-[← Back to al.std.concurrency.session API](https://g-cqd.github.io/al/api/al-std-concurrency-session)· [View concurrency/session.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/session.al)
+[← Back to al.std.concurrency.session API](https://g-cqd.github.io/al/api/al-std-concurrency-session) [View concurrency/session.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/concurrency/session.al)
 
 Jump to definition
 

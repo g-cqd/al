@@ -60,9 +60,9 @@ SOURCE · al.std.io.file
 
 ## io/file.al
 
-Linear POSIX file handles (\`File\`) with typed \`throws(IoError)\`, production \`PosixFileSystem\`, and zero-disk \`InMemoryFileSystem\`.
+Linear POSIX file handles ([`File`](/api/al-std-io-file#file)) with typed `throws(IoError)`, production [`PosixFileSystem`](/api/al-std-io-file#posixfilesystem), and zero-disk [`InMemoryFileSystem`](/api/al-std-io-file#inmemoryfilesystem).
 
-[← Back to al.std.io.file API](https://g-cqd.github.io/al/api/al-std-io-file)· [View io/file.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al)
+[← Back to al.std.io.file API](https://g-cqd.github.io/al/api/al-std-io-file) [View io/file.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/io/file.al)
 
 Jump to definition
 

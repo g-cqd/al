@@ -60,9 +60,9 @@ SOURCE · al.std.testing.property
 
 ## testing/property.al
 
-Deterministic property-testing randomness (\`RandomSource\`, \`SplitMix64\`, and \`FixedRandom\`) with \`FormalSAT\`-proven range bounds.
+Deterministic property-testing randomness ([`RandomSource`](/api/al-std-testing-property#randomsource), [`SplitMix64`](/api/al-std-testing-property#splitmix64), and [`FixedRandom`](/api/al-std-testing-property#fixedrandom)) with `FormalSAT`-proven range bounds.
 
-[← Back to al.std.testing.property API](https://g-cqd.github.io/al/api/al-std-testing-property)· [View testing/property.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/testing/property.al)
+[← Back to al.std.testing.property API](https://g-cqd.github.io/al/api/al-std-testing-property) [View testing/property.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/testing/property.al)
 
 Jump to definition
 

@@ -60,9 +60,9 @@ SOURCE · al.std.testing.registry
 
 ## testing/registry.al
 
-Explicit continuation suspension registry (\`ContinuationRegistry\`) preventing lost wakeups and double-resume bugs in async tests.
+Explicit continuation suspension registry ([`ContinuationRegistry`](/fr/api/al-std-testing-registry#continuationregistry)) preventing lost wakeups and double-resume bugs in async tests.
 
-[← Back to al.std.testing.registry API](https://g-cqd.github.io/al/fr/api/al-std-testing-registry)· [View testing/registry.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/testing/registry.al)
+[← Back to al.std.testing.registry API](https://g-cqd.github.io/al/fr/api/al-std-testing-registry) [View testing/registry.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/testing/registry.al)
 
 Jump to definition
 

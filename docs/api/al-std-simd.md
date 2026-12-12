@@ -1,6 +1,6 @@
 # al.std.simd · API · al
 
-> First-class portable 128-bit hardware SIMD vectors (`Simd2<u64>`, `Simd4<u32>`, `Simd4<f32>` FMA, `Simd16<u8>`) lowering to NEON, SHA3, AVX2, and WASM `v128`. (3 symbols in simd/simd.al).
+> First-class portable 128-bit hardware SIMD vectors (Simd2<u64>, Simd4<u32>, Simd4<f32> FMA, Simd16<u8>) lowering to NEON, SHA3, AVX2, and WASM v128. (3 symbols in simd/simd.al).
 
 [Back](https://g-cqd.github.io/al/api)
 
@@ -62,27 +62,31 @@ On this page
 2. [API](https://g-cqd.github.io/al/api)
 3. al.std.simd
 
-SIMD · safe · 3 SYMBOLS · ☑ 2 VERIFIED
+SIMD · safe · 3 SYMBOLS · 2 VERIFIED
 
 ## al.std.simd
 
-First-class portable 128-bit hardware SIMD vectors (\`Simd2\<u64>\`, \`Simd4\<u32>\`, \`Simd4\<f32>\` FMA, \`Simd16\<u8>\`) lowering to NEON, SHA3, AVX2, and WASM \`v128\`.
+First-class portable 128-bit hardware SIMD vectors (`Simd2<u64>`, `Simd4<u32>`, `Simd4<f32>` FMA, `Simd16<u8>`) lowering to NEON, SHA3, AVX2, and WASM `v128`.
 
-Source: [`simd/simd.al`](https://g-cqd.github.io/al/api/source/simd-simd-al)· [View simd/simd.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/simd/simd.al)
+Source [simd/simd.al](https://g-cqd.github.io/al/api/source/simd-simd-al) [View on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/simd/simd.al)
 
-Symbols in al.std.simd
+Topics
 
-[SimdOps (struct)](https://g-cqd.github.io/al/api/al-std-simd#simdops)
+Structures
+
+[SimdOps](https://g-cqd.github.io/al/api/al-std-simd#simdops)
+
+Portable 128-bit hardware SIMD vector helpers (`Simd2\<u64>`, `Simd4\<u32>`, `Simd16\<u8>`).
 
 ## [SimdOps](https://g-cqd.github.io/al/api/al-std-simd#simdops)
 
 struct
 
+[simd/simd.al:10](https://g-cqd.github.io/al/api/source/simd-simd-al#L10) [GitHub L10](https://github.com/g-cqd/al/blob/main/stdlib/simd/simd.al#L10)
+
 ```al
 pub struct SimdOps
 ```
-
-Definition: [simd/simd.al:10](https://g-cqd.github.io/al/api/source/simd-simd-al#L10)· [GitHub L10](https://github.com/g-cqd/al/blob/main/stdlib/simd/simd.al#L10)
 
 Portable 128-bit hardware SIMD vector helpers (`Simd2<u64>`, `Simd4<u32>`, `Simd16<u8>`).
 
@@ -91,39 +95,31 @@ Lowers directly to native LLVM vectors:
   - x86-64: SSE4 / AVX2 (`VPMULUDQ`, `VPADDD`, `VPXORD`)
   - WebAssembly: `v128` SIMD
 
-Referenced by (2)
-
-- [simd/simd.al:57](https://g-cqd.github.io/al/api/source/simd-simd-al#L57) — `let same: bool = SimdOps.equal_16(bytes_a, bytes_b)`
-- [simd/simd.al:59](https://g-cqd.github.io/al/api/source/simd-simd-al#L59) — `let diff: bool = !SimdOps.equal_16(bytes_a, bytes_b)`
+Methods
 
 ### [SimdOps.xor_sum_u64](https://g-cqd.github.io/al/api/al-std-simd#simdops-xor-sum-u64)
 
-method ☑ FormalSAT VERIFIED
+method FormalSAT VERIFIED
+
+[simd/simd.al:12](https://g-cqd.github.io/al/api/source/simd-simd-al#L12) [GitHub L12](https://github.com/g-cqd/al/blob/main/stdlib/simd/simd.al#L12)
 
 ```al
 pub fun xor_sum_u64(_ a: Span<u64>, _ b: Span<u64>) -> u64
 ```
 
-Definition: [simd/simd.al:12](https://g-cqd.github.io/al/api/source/simd-simd-al#L12)· [GitHub L12](https://github.com/g-cqd/al/blob/main/stdlib/simd/simd.al#L12)
-
 Vectorized `u64` XOR-accumulate over 2-lane `Simd2<u64>` pairs.
 
 ### [SimdOps.equal_16](https://g-cqd.github.io/al/api/al-std-simd#simdops-equal-16)
 
-method ☑ FormalSAT VERIFIED
+method FormalSAT VERIFIED
+
+[simd/simd.al:25](https://g-cqd.github.io/al/api/source/simd-simd-al#L25) [GitHub L25](https://github.com/g-cqd/al/blob/main/stdlib/simd/simd.al#L25)
 
 ```al
 pub fun equal_16(_ a: Span<u8>, _ b: Span<u8>) -> bool
 ```
 
-Definition: [simd/simd.al:25](https://g-cqd.github.io/al/api/source/simd-simd-al#L25)· [GitHub L25](https://github.com/g-cqd/al/blob/main/stdlib/simd/simd.al#L25)
-
 Vectorized 16-byte constant-time equality check using `Simd16<u8>`.
-
-Referenced by (2)
-
-- [simd/simd.al:57](https://g-cqd.github.io/al/api/source/simd-simd-al#L57) — `let same: bool = SimdOps.equal_16(bytes_a, bytes_b)`
-- [simd/simd.al:59](https://g-cqd.github.io/al/api/source/simd-simd-al#L59) — `let diff: bool = !SimdOps.equal_16(bytes_a, bytes_b)`
 
 [Previous Module al.std.crypto.constant_time](https://g-cqd.github.io/al/api/al-std-crypto-constant_time) [Next Module al.std.gpu.device](https://g-cqd.github.io/al/api/al-std-gpu-device)
 

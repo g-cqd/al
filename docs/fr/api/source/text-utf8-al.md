@@ -60,9 +60,9 @@ SOURCE · al.std.text.utf8
 
 ## text/utf8.al
 
-SIMD-accelerated (\`Simd16\<u8>\`) RFC 3629 UTF-8 validator rejecting overlong encodings, UTF-16 surrogates, and out-of-range codepoints.
+SIMD-accelerated (`Simd16<u8>`) RFC 3629 UTF-8 validator rejecting overlong encodings, UTF-16 surrogates, and out-of-range codepoints.
 
-[← Back to al.std.text.utf8 API](https://g-cqd.github.io/al/fr/api/al-std-text-utf8)· [View text/utf8.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/text/utf8.al)
+[← Back to al.std.text.utf8 API](https://g-cqd.github.io/al/fr/api/al-std-text-utf8) [View text/utf8.al on GitHub](https://github.com/g-cqd/al/blob/main/stdlib/text/utf8.al)
 
 Jump to definition
 
