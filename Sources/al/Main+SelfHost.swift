@@ -1,4 +1,5 @@
 internal import AlCheck
+internal import AlEmitC
 internal import AlEmitLLVM
 internal import AlLink
 internal import AlParse
@@ -34,6 +35,9 @@ extension AlCLI {
             case "build":
                 let binPath = ensureSelfHostedBinary(forceRebuild: true)
                 print("ok: built 16-file pure-al self-hosted compiler at \(binPath)")
+            case "regen-seed":
+                regenerateBootstrapSeed()
+                print("ok: regenerated Sources/CAlBootstrap/ from pure-al bootstrap/lexer/*.al")
             case "check", "lint":
                 guard let file = rest.first else {
                     fputs("usage: al selfhost \(sub) <file.al>\n", stderr)
@@ -55,6 +59,38 @@ extension AlCLI {
             default:
                 fputs("unknown selfhost subcommand '\(sub)'\n", stderr)
                 exit(1)
+        }
+    }
+
+    static let selfHostSeedFiles = [
+        "bootstrap/lexer/token.al",
+        "bootstrap/lexer/scanners.al",
+        "bootstrap/lexer/lexer.al",
+        "bootstrap/parser/cursor.al",
+        "bootstrap/emit/macho_obj.al",
+        "bootstrap/emit/elf64_obj.al"
+    ]
+
+    private static func regenerateBootstrapSeed() {
+        let root = locateBootstrapRoot()
+        do {
+            let modules = try selfHostSeedFiles.map { rel -> CheckedModule in
+                let src = try String(contentsOfFile: "\(root)/\(rel)", encoding: .utf8)
+                return Checker.check(try Parser.parse(src))
+            }
+            let bundle = CEmitter.emitBundle(
+                modules,
+                headerName: "al_bootstrap_lexer.h",
+                publicSymbols: ["al_lex_tokenize", "al_emit_macho_object", "al_emit_elf64_object"]
+            )
+            let baseDir = "\(root)/Sources/CAlBootstrap"
+            let incDir = "\(baseDir)/include"
+            try FileManager.default.createDirectory(atPath: incDir, withIntermediateDirectories: true)
+            try bundle.header.write(toFile: "\(incDir)/al_bootstrap_lexer.h", atomically: true, encoding: .utf8)
+            try bundle.source.write(toFile: "\(baseDir)/al_bootstrap_lexer.c", atomically: true, encoding: .utf8)
+        } catch {
+            fputs("al selfhost regen-seed error: \(error)\n", stderr)
+            exit(1)
         }
     }
 

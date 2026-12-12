@@ -56,7 +56,12 @@ let package = Package(
     dependencies: packageDependencies,
     targets: [
         .target(
+            name: "CAlBootstrap",
+            publicHeadersPath: "include"
+        ),
+        .target(
             name: "AlLex",
+            dependencies: ["CAlBootstrap"],
             swiftSettings: strictSettings
         ),
         .target(
@@ -113,7 +118,7 @@ let package = Package(
         ),
         .target(
             name: "AlEmitObject",
-            dependencies: ["AlEmitArm64", "AlEmitX86_64"],
+            dependencies: ["AlEmitArm64", "AlEmitX86_64", "CAlBootstrap"],
             swiftSettings: strictSettings
         ),
         .target(

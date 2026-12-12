@@ -70,7 +70,9 @@ pub fun is_triple_quote(_ src: Span<u8>, at q: usize) -> bool {
 }
 
 /// Scans a normal, raw (`#"..."#`), multiline (`"""`), or byte (`b"..."`) string literal.
-pub fun scan_string_end(_ src: Span<u8>, start: usize, prefix_len: usize, hashes: usize) -> usize {
+pub fun scan_string_end(
+    _ src: Span<u8>, start: usize, prefix_len: usize, hashes: usize, mut meta: Span<u8>
+) -> usize {
     let n: usize = src.len
     let q: usize = start + prefix_len + hashes
     let is_triple: bool = is_triple_quote(src, at: q)
@@ -81,10 +83,15 @@ pub fun scan_string_end(_ src: Span<u8>, start: usize, prefix_len: usize, hashes
         let ch: u8 = src[i]
         if ch == 0x5C {
             if matches_interp(src, at: i, hashes: hashes) {
+                meta[1] = meta[1] | 8
                 i = skip_interp_parens(src, from: i + 2 + hashes)
                 continue
             }
-            if hashes == 0 && i + 1 < n { i += 2; continue }
+            if hashes == 0 && i + 1 < n {
+                meta[1] = meta[1] | 8
+                i += 2
+                continue
+            }
         }
         if ch == 0x22 && matches_close_delim(src, at: i, q_count: q_count, hashes: hashes) {
             return i + q_count + hashes
@@ -96,14 +103,20 @@ pub fun scan_string_end(_ src: Span<u8>, start: usize, prefix_len: usize, hashes
 }
 
 /// Scans a single character literal `'x'` or `'\n'`.
-pub fun scan_char_end(_ src: Span<u8>, from start: usize) -> usize {
+pub fun scan_char_end(_ src: Span<u8>, from start: usize, mut meta: Span<u8>) -> usize {
     let n: usize = src.len
     var i: usize = start + 1
     for i < n limit n - i {
-        if src[i] == 0x5C && i + 1 < n { i += 2 }
-        else if src[i] == 0x27 { return i + 1 }
-        else if src[i] == 0x0A { return i }
-        else { i += 1 }
+        if src[i] == 0x5C && i + 1 < n {
+            meta[1] = meta[1] | 8
+            i += 2
+        } else if src[i] == 0x27 {
+            return i + 1
+        } else if src[i] == 0x0A {
+            return i
+        } else {
+            i += 1
+        }
     }
     i
 }

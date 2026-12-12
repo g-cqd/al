@@ -1,5 +1,6 @@
 internal import AlCheck
 internal import AlEmitArm64
+internal import AlEmitC
 internal import AlEmitLLVM
 internal import AlEmitObject
 internal import AlLex
@@ -57,6 +58,45 @@ struct SelfHostTests {
         #expect(
             totalProvenObligations >= 30,
             "expected >=30 proven obligations in bootstrap/, got \(totalProvenObligations)"
+        )
+    }
+
+    @Test("Sources/CAlBootstrap/ seed matches CEmitter.emitBundle(bootstrap/*.al) byte-for-byte (zero drift)")
+    func bootstrapSeedZeroDrift() throws {
+        let seedFiles = [
+            "bootstrap/lexer/token.al",
+            "bootstrap/lexer/scanners.al",
+            "bootstrap/lexer/lexer.al",
+            "bootstrap/parser/cursor.al",
+            "bootstrap/emit/macho_obj.al",
+            "bootstrap/emit/elf64_obj.al"
+        ]
+        let modules = try seedFiles.map { rel -> CheckedModule in
+            let src = try String(contentsOf: TestSupport.repoRoot.appendingPathComponent(rel), encoding: .utf8)
+            return Checker.check(try Parser.parse(src))
+        }
+        let bundle = CEmitter.emitBundle(
+            modules,
+            headerName: "al_bootstrap_lexer.h",
+            publicSymbols: ["al_lex_tokenize", "al_emit_macho_object", "al_emit_elf64_object"]
+        )
+        let onDiskHeader = try String(
+            contentsOf: TestSupport.repoRoot.appendingPathComponent(
+                "Sources/CAlBootstrap/include/al_bootstrap_lexer.h"
+            ),
+            encoding: .utf8
+        )
+        let onDiskSource = try String(
+            contentsOf: TestSupport.repoRoot.appendingPathComponent("Sources/CAlBootstrap/al_bootstrap_lexer.c"),
+            encoding: .utf8
+        )
+        #expect(
+            bundle.header == onDiskHeader,
+            "CAlBootstrap header drifted from bootstrap/*.al — run `al selfhost regen-seed`"
+        )
+        #expect(
+            bundle.source == onDiskSource,
+            "CAlBootstrap source drifted from bootstrap/*.al — run `al selfhost regen-seed`"
         )
     }
 

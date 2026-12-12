@@ -1,174 +1,54 @@
 public import AlEmitX86_64
+internal import CAlBootstrap
 
-/// Direct Linux ELF64 x86-64 relocatable object file (`.o`) emitter.
+/// Direct Linux ELF64 x86-64 relocatable object file (`.o`) emitter,
+/// backed directly by the self-hosted pure-`al` implementation in `bootstrap/emit/elf64_obj.al`.
 public enum Elf64ObjectEmitter {
-    struct ElfSymbol {
-        let nameOffset: UInt32
-        let textOffset: UInt64
-        let size: UInt64
-    }
-
-    private struct SectionSpec {
-        let name: UInt32
-        let type: UInt32
-        let flags: UInt64
-        let offset: UInt64
-        let size: UInt64
-        let link: UInt32
-        let info: UInt32
-        let align: UInt64
-        let entsize: UInt64
-    }
-
     public static func emit(_ module: X64Module) -> [UInt8] {
-        let (textBytes, strTab, symbols) = collectTextAndSymbols(module)
-        let symTab = buildSymTab(symbols)
+        var nameBytes: [UInt8] = []
+        var tokens: [UInt64] = []
+        var codeBytes: [UInt8] = []
+        var fnDir: [UInt64] = []
 
-        var shStrTab: [UInt8] = [0x00]
-        let shText = appendString(".text", to: &shStrTab)
-        let shSymtab = appendString(".symtab", to: &shStrTab)
-        let shStrtab = appendString(".strtab", to: &shStrTab)
-        let shShstrtab = appendString(".shstrtab", to: &shStrTab)
-
-        let textOff: UInt64 = 64
-        let textPadded = (textBytes.count + 7) & ~7
-        let symOff = textOff + UInt64(textPadded)
-        let strOff = symOff + UInt64(symTab.count)
-        let shStrOff = strOff + UInt64(strTab.count)
-        let shdrOff = (shStrOff + UInt64(shStrTab.count) + 7) & ~7
-
-        var w = BinaryWriter()
-        writeElfHeader(&w, shdrOff: shdrOff)
-        w.writeBytes(textBytes)
-        w.align(to: 8)
-        w.writeBytes(symTab)
-        w.writeBytes(strTab)
-        w.writeBytes(shStrTab)
-        w.align(to: 8)
-
-        w.writeBytes(Array(repeating: 0, count: 64))
-        writeSectionHeader(
-            &w,
-            spec: SectionSpec(
-                name: shText,
-                type: 1,
-                flags: 6,
-                offset: textOff,
-                size: UInt64(textBytes.count),
-                link: 0,
-                info: 0,
-                align: 16,
-                entsize: 0
-            )
-        )
-        writeSectionHeader(
-            &w,
-            spec: SectionSpec(
-                name: shSymtab,
-                type: 2,
-                flags: 0,
-                offset: symOff,
-                size: UInt64(symTab.count),
-                link: 3,
-                info: 1,
-                align: 8,
-                entsize: 24
-            )
-        )
-        writeSectionHeader(
-            &w,
-            spec: SectionSpec(
-                name: shStrtab,
-                type: 3,
-                flags: 0,
-                offset: strOff,
-                size: UInt64(strTab.count),
-                link: 0,
-                info: 0,
-                align: 1,
-                entsize: 0
-            )
-        )
-        writeSectionHeader(
-            &w,
-            spec: SectionSpec(
-                name: shShstrtab,
-                type: 3,
-                flags: 0,
-                offset: shStrOff,
-                size: UInt64(shStrTab.count),
-                link: 0,
-                info: 0,
-                align: 1,
-                entsize: 0
-            )
-        )
-        return w.bytes
-    }
-
-    private static func collectTextAndSymbols(_ module: X64Module) -> ([UInt8], [UInt8], [ElfSymbol]) {
-        var textBytes: [UInt8] = []
-        var strTab: [UInt8] = [0x00]
-        var symbols: [ElfSymbol] = []
-        for fn in module.functions {
-            while textBytes.count % 16 != 0 { textBytes.append(0x90) }
-            let fnOff = UInt64(textBytes.count)
-            let nameOff = appendString(fn.name, to: &strTab)
-            symbols.append(ElfSymbol(nameOffset: nameOff, textOffset: fnOff, size: UInt64(fn.bytes.count)))
-            textBytes.append(contentsOf: fn.bytes)
+        for (idx, fn) in module.functions.enumerated() {
+            let nameOff = UInt64(nameBytes.count)
+            let utf8 = Array(fn.name.utf8)
+            nameBytes.append(contentsOf: utf8)
+            let packedTok = (25 << 56) | ((UInt64(utf8.count) & 0xF_FFFF) << 32) | (nameOff & 0xFFFF_FFFF)
+            tokens.append(packedTok)
+            let fnOff = UInt64(codeBytes.count)
+            fnDir.append((UInt64(idx) << 32) | ((fnOff & 0xFFFF) << 16) | 1)
+            codeBytes.append(contentsOf: fn.bytes)
         }
-        return (textBytes, strTab, symbols)
-    }
+        fnDir.append(0)
+        if nameBytes.isEmpty { nameBytes.append(0) }
+        if codeBytes.isEmpty { codeBytes.append(0) }
 
-    private static func buildSymTab(_ symbols: [ElfSymbol]) -> [UInt8] {
-        var symTab = BinaryWriter()
-        symTab.writeBytes(Array(repeating: 0, count: 24))
-        for sym in symbols {
-            symTab.writeU32(sym.nameOffset)
-            symTab.writeU8(0x12)  // STB_GLOBAL | STT_FUNC
-            symTab.writeU8(0)
-            symTab.writeU16(1)  // .text
-            symTab.writeU64(sym.textOffset)
-            symTab.writeU64(sym.size)
+        let outCap = max(4096, codeBytes.count + nameBytes.count + tokens.count * 64 + 1024)
+        var out = [UInt8](repeating: 0, count: outCap)
+        let textLen = module.functions.reduce(0) { $0 + $1.bytes.count }
+
+        let written: Int = nameBytes.withUnsafeMutableBufferPointer { srcBuf in
+            tokens.withUnsafeMutableBufferPointer { tokBuf in
+                codeBytes.withUnsafeMutableBufferPointer { codeBuf in
+                    fnDir.withUnsafeMutableBufferPointer { dirBuf in
+                        out.withUnsafeMutableBufferPointer { outBuf in
+                            Int(
+                                al_emit_elf64_object(
+                                    al_span_u8(ptr: srcBuf.baseAddress, len: srcBuf.count),
+                                    al_span_u64(ptr: tokBuf.baseAddress, len: tokBuf.count),
+                                    al_span_u8(ptr: codeBuf.baseAddress, len: codeBuf.count),
+                                    textLen,
+                                    al_span_u64(ptr: dirBuf.baseAddress, len: dirBuf.count),
+                                    62,  // EM_X86_64
+                                    al_span_u8(ptr: outBuf.baseAddress, len: outBuf.count)
+                                )
+                            )
+                        }
+                    }
+                }
+            }
         }
-        return symTab.bytes
-    }
-
-    private static func appendString(_ text: String, to table: inout [UInt8]) -> UInt32 {
-        let offset = UInt32(table.count)
-        table.append(contentsOf: text.utf8)
-        table.append(0x00)
-        return offset
-    }
-
-    private static func writeElfHeader(_ w: inout BinaryWriter, shdrOff: UInt64) {
-        w.writeBytes([0x7F, 0x45, 0x4C, 0x46, 2, 1, 1, 0])
-        w.writeBytes(Array(repeating: 0, count: 8))
-        w.writeU16(1)  // ET_REL
-        w.writeU16(62)  // EM_X86_64
-        w.writeU32(1)  // EV_CURRENT
-        w.writeU64(0)
-        w.writeU64(0)
-        w.writeU64(shdrOff)
-        w.writeU32(0)
-        w.writeU16(64)
-        w.writeU16(0)
-        w.writeU16(0)
-        w.writeU16(64)
-        w.writeU16(5)
-        w.writeU16(4)
-    }
-
-    private static func writeSectionHeader(_ w: inout BinaryWriter, spec: SectionSpec) {
-        w.writeU32(spec.name)
-        w.writeU32(spec.type)
-        w.writeU64(spec.flags)
-        w.writeU64(0)
-        w.writeU64(spec.offset)
-        w.writeU64(spec.size)
-        w.writeU32(spec.link)
-        w.writeU32(spec.info)
-        w.writeU64(spec.align)
-        w.writeU64(spec.entsize)
+        return Array(out.prefix(written))
     }
 }

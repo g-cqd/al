@@ -5,10 +5,27 @@ pub fun scan_hash_or_raw(_ src: Span<u8>, from start: usize, mut meta: Span<u8>)
     let hashes: usize = count_hashes(src, from: start)
     if start + hashes < src.len && src[start + hashes] == 0x22 {
         meta[0] = 29; meta[1] = 4
-        return scan_string_end(src, start: start, prefix_len: 0, hashes: hashes)
+        return scan_string_end(src, start: start, prefix_len: 0, hashes: hashes, mut meta)
     }
     meta[0] = 43
     start + 1
+}
+
+/// Scans a backtick-escaped identifier (`` `type` ``, `` `let` ``, etc.).
+pub fun scan_backtick_ident(_ src: Span<u8>, from start: usize, mut meta: Span<u8>) -> usize {
+    let n: usize = src.len
+    var i: usize = start + 1
+    for i < n && src[i] != 0x60 && src[i] != 0x0A limit n - i { i += 1 }
+    if i >= n || src[i] != 0x60 {
+        meta[0] = 86
+        return i
+    }
+    if i == start + 1 {
+        meta[0] = 86
+        return i + 1
+    }
+    meta[0] = 25
+    i + 1
 }
 
 /// Scans a `\.field` / `\Type.field` keypath or `@tag` directive if present (`0` otherwise).
@@ -39,8 +56,9 @@ pub fun scan_single_token(_ src: Span<u8>, from start: usize, mut meta: Span<u8>
     let delim: u8 = single_delim_kind(b)
     if delim != 0 { meta[0] = delim; return start + 1 }
     if b == 0x23 { return scan_hash_or_raw(src, from: start, mut meta) }
-    if b == 0x22 { meta[0] = 29; return scan_string_end(src, start: start, prefix_len: 0, hashes: 0) }
-    if b == 0x27 { meta[0] = 28; return scan_char_end(src, from: start) }
+    if b == 0x22 { meta[0] = 29; return scan_string_end(src, start: start, prefix_len: 0, hashes: 0, mut meta) }
+    if b == 0x27 { meta[0] = 28; return scan_char_end(src, from: start, mut meta) }
+    if b == 0x60 { return scan_backtick_ident(src, from: start, mut meta) }
     let kp_end: usize = scan_keypath_or_tag(src, from: start, mut meta)
     if kp_end != 0 { return kp_end }
     if is_ident_start(b) { return scan_ident_or_byte_str(src, from: start, mut meta) }
@@ -56,7 +74,7 @@ pub fun scan_ident_or_byte_str(_ src: Span<u8>, from start: usize, mut meta: Spa
         if start + 1 + hashes < n && src[start + 1 + hashes] == 0x22 {
             meta[0] = 30
             meta[1] = hashes > 0 ? 4 : 0
-            return scan_string_end(src, start: start, prefix_len: 1, hashes: hashes)
+            return scan_string_end(src, start: start, prefix_len: 1, hashes: hashes, mut meta)
         }
     }
     var i: usize = start + 1

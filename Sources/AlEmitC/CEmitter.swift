@@ -10,7 +10,9 @@ public enum CEmitter {
         #include <stddef.h>
         #include <stdint.h>
 
-        typedef struct { const uint8_t *ptr; size_t len; } al_span_u8;
+        typedef struct { uint8_t *ptr; size_t len; } al_span_u8;
+        typedef struct { uint32_t *ptr; size_t len; } al_span_u32;
+        typedef struct { uint64_t *ptr; size_t len; } al_span_u64;
 
         static inline uint8_t al_u8_add_sat(uint8_t a, uint8_t b) {
             uint16_t s = (uint16_t)a + (uint16_t)b;
@@ -52,73 +54,136 @@ public enum CEmitter {
         return out
     }
 
-    static func emitBlock(_ block: BlockExpr, indent: String, isReturn: Bool, isCT: Bool) -> String {
+    static func emitBlock(
+        _ block: BlockExpr,
+        indent: String,
+        isReturn: Bool,
+        isCT: Bool,
+        structNames: Set<String> = []
+    ) -> String {
         var out = ""
         for stmt in block.statements {
-            out += emitStmt(stmt, indent: indent, isCT: isCT)
+            out += emitStmt(stmt, indent: indent, isCT: isCT, structNames: structNames)
         }
         if let trailing = block.trailingExpr {
-            out += emitTrailing(trailing, indent: indent, isReturn: isReturn, isCT: isCT)
+            out += emitTrailing(trailing, indent: indent, isReturn: isReturn, isCT: isCT, structNames: structNames)
         }
         return out
     }
 
-    private static func emitTrailing(_ expr: Expr, indent: String, isReturn: Bool, isCT: Bool) -> String {
-        guard isReturn else { return emitExprStmt(expr, indent: indent, isCT: isCT) }
+    private static func emitCond(_ expr: Expr, isCT: Bool, structNames: Set<String>) -> String {
+        let raw = emitExpr(expr, isCT: isCT, structNames: structNames)
+        if case .binary = expr, raw.hasPrefix("("), raw.hasSuffix(")") {
+            return String(raw.dropFirst().dropLast())
+        }
+        return raw
+    }
+
+    private static func emitTrailing(
+        _ expr: Expr,
+        indent: String,
+        isReturn: Bool,
+        isCT: Bool,
+        structNames: Set<String>
+    ) -> String {
+        guard isReturn else { return emitExprStmt(expr, indent: indent, isCT: isCT, structNames: structNames) }
+        if case .switchExpr(let subject, let arms) = expr {
+            return emitSwitchReturn(subject: subject, arms: arms, indent: indent, isCT: isCT, structNames: structNames)
+        }
         if case .ifExpr(let cond, let thenB, let elseB) = expr {
-            var out = "\(indent)if (\(emitExpr(cond, isCT: isCT))) {\n"
-            out += emitBlock(thenB, indent: indent + "    ", isReturn: true, isCT: isCT)
+            var out = "\(indent)if (\(emitCond(cond, isCT: isCT, structNames: structNames))) {\n"
+            out += emitBlock(thenB, indent: indent + "    ", isReturn: true, isCT: isCT, structNames: structNames)
             out += "\(indent)}"
             if let elseB {
                 out += " else {\n"
-                out += emitBlock(elseB, indent: indent + "    ", isReturn: true, isCT: isCT)
+                out += emitBlock(elseB, indent: indent + "    ", isReturn: true, isCT: isCT, structNames: structNames)
                 out += "\(indent)}"
             }
             return out + "\n"
         }
-        let exprStr = emitExpr(expr, isCT: isCT)
+        let exprStr = emitExpr(expr, isCT: isCT, structNames: structNames)
         return "\(indent)return \(isCT ? "al_ct_barrier_u8((uint8_t)(\(exprStr)))" : exprStr);\n"
     }
 
-    private static func emitStmt(_ stmt: Stmt, indent: String, isCT: Bool) -> String {
+    private static func emitStmt(_ stmt: Stmt, indent: String, isCT: Bool, structNames: Set<String>) -> String {
         switch stmt {
             case .letBind(let name, let ty, let val), .asyncLetBind(let name, let ty, let val):
-                return "\(indent)const \(ty.map(cTypeFromExpr) ?? "int32_t") \(name) = \(emitExpr(val, isCT: isCT));\n"
+                let cVal = emitExpr(val, isCT: isCT, structNames: structNames)
+                let cTy = ty.map(cTypeFromExpr) ?? "int32_t"
+                let bind = "\(indent)const \(cTy) \(name) = \(cVal);\n"
+                return name.hasPrefix("_") ? bind + "\(indent)(void)\(name);\n" : bind
             case .varBind(let name, let ty, let val):
-                return "\(indent)\(ty.map(cTypeFromExpr) ?? "int32_t") \(name) = \(emitExpr(val, isCT: isCT));\n"
+                let cVal = emitExpr(val, isCT: isCT, structNames: structNames)
+                return "\(indent)\(ty.map(cTypeFromExpr) ?? "int32_t") \(name) = \(cVal);\n"
             case .assign(let target, let op, let val):
-                return emitAssign(target: target, op: op, val: val, indent: indent, isCT: isCT)
+                return emitAssign(
+                    target: target,
+                    op: op,
+                    val: val,
+                    indent: indent,
+                    isCT: isCT,
+                    structNames: structNames
+                )
             case .memberAssign(let target, let field, let op, let val):
-                return emitAssign(target: "\(target).\(field)", op: op, val: val, indent: indent, isCT: isCT)
+                return emitAssign(
+                    target: "\(target).\(field)",
+                    op: op,
+                    val: val,
+                    indent: indent,
+                    isCT: isCT,
+                    structNames: structNames
+                )
             case .indexAssign(let target, let idx, let val):
-                return "\(indent)\(target).ptr[\(emitExpr(idx, isCT: isCT))] = \(emitExpr(val, isCT: isCT));\n"
+                let iStr = emitExpr(idx, isCT: isCT, structNames: structNames)
+                let vStr = emitExpr(val, isCT: isCT, structNames: structNames)
+                return "\(indent)\(target).ptr[\(iStr)] = \(vStr);\n"
             case .returnStmt(let expr):
-                return expr.map { "\(indent)return \(emitExpr($0, isCT: isCT));\n" } ?? "\(indent)return;\n"
+                return expr.map { "\(indent)return \(emitExpr($0, isCT: isCT, structNames: structNames));\n" }
+                    ?? "\(indent)return;\n"
             case .breakStmt:
                 return "\(indent)break;\n"
             case .continueStmt:
                 return "\(indent)continue;\n"
             case .forRange(let loop):
                 let cmp = loop.inclusive ? "<=" : "<"
-                let start = emitExpr(loop.start, isCT: isCT)
-                let end = emitExpr(loop.end, isCT: isCT)
+                let start = emitExpr(loop.start, isCT: isCT, structNames: structNames)
+                let end = emitExpr(loop.end, isCT: isCT, structNames: structNames)
                 var out =
                     "\(indent)for (size_t \(loop.binding) = \(start); \(loop.binding) \(cmp) \(end); ++\(loop.binding)) {\n"
-                out += emitBlock(loop.body, indent: indent + "    ", isReturn: false, isCT: isCT)
+                out += emitBlock(
+                    loop.body,
+                    indent: indent + "    ",
+                    isReturn: false,
+                    isCT: isCT,
+                    structNames: structNames
+                )
                 return out + "\(indent)}\n"
             case .forCond(let loop):
-                var out = "\(indent)while (\(emitExpr(loop.cond, isCT: isCT))) {\n"
-                out += emitBlock(loop.body, indent: indent + "    ", isReturn: false, isCT: isCT)
+                var out = "\(indent)while (\(emitCond(loop.cond, isCT: isCT, structNames: structNames))) {\n"
+                out += emitBlock(
+                    loop.body,
+                    indent: indent + "    ",
+                    isReturn: false,
+                    isCT: isCT,
+                    structNames: structNames
+                )
                 return out + "\(indent)}\n"
             case .deferStmt, .throwStmt:
                 return ""
             case .expr(let expr):
-                return emitExprStmt(expr, indent: indent, isCT: isCT)
+                return emitExprStmt(expr, indent: indent, isCT: isCT, structNames: structNames)
         }
     }
 
-    private static func emitAssign(target: String, op: AssignOp, val: Expr, indent: String, isCT: Bool) -> String {
-        let rhs = emitExpr(val, isCT: isCT)
+    private static func emitAssign(
+        target: String,
+        op: AssignOp,
+        val: Expr,
+        indent: String,
+        isCT: Bool,
+        structNames: Set<String>
+    ) -> String {
+        let rhs = emitExpr(val, isCT: isCT, structNames: structNames)
         if isCT && op == .bitOr {
             return "\(indent)\(target) = al_ct_barrier_u8((uint8_t)(\(target) | (\(rhs))));\n"
         }
@@ -135,18 +200,18 @@ public enum CEmitter {
         return "\(indent)\(target) \(opStr) \(rhs);\n"
     }
 
-    private static func emitExprStmt(_ expr: Expr, indent: String, isCT: Bool) -> String {
+    private static func emitExprStmt(_ expr: Expr, indent: String, isCT: Bool, structNames: Set<String>) -> String {
         if case .ifExpr(let cond, let thenB, let elseB) = expr {
-            var out = "\(indent)if (\(emitExpr(cond, isCT: isCT))) {\n"
-            out += emitBlock(thenB, indent: indent + "    ", isReturn: false, isCT: isCT)
+            var out = "\(indent)if (\(emitCond(cond, isCT: isCT, structNames: structNames))) {\n"
+            out += emitBlock(thenB, indent: indent + "    ", isReturn: false, isCT: isCT, structNames: structNames)
             out += "\(indent)}"
             if let elseB {
                 out += " else {\n"
-                out += emitBlock(elseB, indent: indent + "    ", isReturn: false, isCT: isCT)
+                out += emitBlock(elseB, indent: indent + "    ", isReturn: false, isCT: isCT, structNames: structNames)
                 out += "\(indent)}"
             }
             return out + "\n"
         }
-        return "\(indent)\(emitExpr(expr, isCT: isCT));\n"
+        return "\(indent)\(emitExpr(expr, isCT: isCT, structNames: structNames));\n"
     }
 }

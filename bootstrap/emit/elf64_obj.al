@@ -142,7 +142,7 @@ pub struct SelfHostElf64 {
         var str_cur: usize = 1
         for i in 0..nsyms {
             let entry: u64 = fn_dir[i]
-            let code_off: u64 = entry & 0xFFFFFFFF
+            let code_off: u64 = (entry >> 16) & 0xFFFF
             let tidx: usize = ((entry >> 32) & 0xFFFFFFFF) as usize
             let sp: usize = symoff + (i + 1) * 24
             let _s1: usize = SelfHostElf64.write_le32(mut out, at: sp, str_cur as u32)

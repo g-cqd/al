@@ -15,7 +15,12 @@ extension CEmitter {
             case .i64: return "int64_t"
             case .f32: return "float"
             case .f64: return "double"
-            case .span: return "al_span_u8"
+            case .span(let elem):
+                switch elem.unwrappedSecret {
+                    case .u64: return "al_span_u64"
+                    case .u32: return "al_span_u32"
+                    default: return "al_span_u8"
+                }
             case .simd(let lanes, let elem):
                 return "\(cType(elem)) __attribute__((vector_size(\(lanes) * sizeof(\(cType(elem))))))"
             case .secret(let inner): return cType(inner)
@@ -28,7 +33,7 @@ extension CEmitter {
         switch ty {
             case .secret(let inner), .linear(let inner), .optional(let inner):
                 return cTypeFromExpr(inner)
-            case .named(let name, _):
+            case .named(let name, let args):
                 switch name {
                     case "bool": return "bool"
                     case "u8": return "uint8_t"
@@ -38,7 +43,10 @@ extension CEmitter {
                     case "usize": return "size_t"
                     case "i32": return "int32_t"
                     case "i64": return "int64_t"
-                    case "Span": return "al_span_u8"
+                    case "Span":
+                        if case .named("u64", _) = args.first { return "al_span_u64" }
+                        if case .named("u32", _) = args.first { return "al_span_u32" }
+                        return "al_span_u8"
                     default: return name
                 }
             default:
@@ -46,35 +54,46 @@ extension CEmitter {
         }
     }
 
-    static func emitExpr(_ expr: Expr, isCT: Bool) -> String {
+    static func emitExpr(_ expr: Expr, isCT: Bool, structNames: Set<String> = []) -> String {
         switch expr {
-            case .intLit(let val): return "\(val)"
+            case .intLit(let val):
+                return val > 0x7FFF_FFFF ? "\(UInt64(bitPattern: val))ULL" : "\(val)"
             case .boolLit(let b): return b ? "true" : "false"
             case .charLit(let c): return "\(c)u"
             case .stringLit(let s): return s
             case .ident(let n): return n
-            case .member(let base, let name): return "\(emitExpr(base, isCT: isCT)).\(name)"
-            case .index(let base, let idx): return "\(emitExpr(base, isCT: isCT)).ptr[\(emitExpr(idx, isCT: isCT))]"
-            case .unary(let op, let inner): return emitUnary(op, inner: inner, isCT: isCT)
-            case .binary(let op, let lhs, let rhs): return emitBinary(op, lhs: lhs, rhs: rhs, isCT: isCT)
-            case .cast(let inner, let ty): return "((\(cTypeFromExpr(ty)))(\(emitExpr(inner, isCT: isCT))))"
+            case .member(.ident(let base), let name) where structNames.contains(base):
+                return "\(base)__\(name)"
+            case .member(let base, let name):
+                return "\(emitExpr(base, isCT: isCT, structNames: structNames)).\(name)"
+            case .index(let base, let idx):
+                return
+                    "\(emitExpr(base, isCT: isCT, structNames: structNames)).ptr[\(emitExpr(idx, isCT: isCT, structNames: structNames))]"
+            case .unary(let op, let inner): return emitUnary(op, inner: inner, isCT: isCT, structNames: structNames)
+            case .binary(let op, let lhs, let rhs):
+                return emitBinary(op, lhs: lhs, rhs: rhs, isCT: isCT, structNames: structNames)
+            case .cast(let inner, let ty):
+                return "((\(cTypeFromExpr(ty)))(\(emitExpr(inner, isCT: isCT, structNames: structNames))))"
             case .ifExpr(let cond, let thenB, let elseB):
-                let cStr = emitExpr(cond, isCT: isCT)
-                let tStr = thenB.trailingExpr.map { emitExpr($0, isCT: isCT) } ?? "0"
-                let eStr = elseB?.trailingExpr.map { emitExpr($0, isCT: isCT) } ?? "0"
+                let cStr = emitExpr(cond, isCT: isCT, structNames: structNames)
+                let tStr = thenB.trailingExpr.map { emitExpr($0, isCT: isCT, structNames: structNames) } ?? "0"
+                let eStr = elseB?.trailingExpr.map { emitExpr($0, isCT: isCT, structNames: structNames) } ?? "0"
                 return "((\(cStr)) ? (\(tStr)) : (\(eStr)))"
             case .call(let callee, _, let args):
-                let argStr = args.map { emitExpr($0.value, isCT: isCT) }.joined(separator: ", ")
-                return "\(emitExpr(callee, isCT: isCT))(\(argStr))"
+                let argStr = args.map { emitExpr($0.value, isCT: isCT, structNames: structNames) }
+                    .joined(
+                        separator: ", "
+                    )
+                return "\(emitExpr(callee, isCT: isCT, structNames: structNames))(\(argStr))"
             case .moveExpr(let i), .mutExpr(let i), .tryExpr(let i), .tryPropagate(let i):
-                return emitExpr(i, isCT: isCT)
+                return emitExpr(i, isCT: isCT, structNames: structNames)
             default:
                 return "0"
         }
     }
 
-    private static func emitUnary(_ op: UnaryOp, inner: Expr, isCT: Bool) -> String {
-        let val = emitExpr(inner, isCT: isCT)
+    private static func emitUnary(_ op: UnaryOp, inner: Expr, isCT: Bool, structNames: Set<String>) -> String {
+        let val = emitExpr(inner, isCT: isCT, structNames: structNames)
         switch op {
             case .neg: return "(-\(val))"
             case .not: return "(!(\(val)))"
@@ -82,9 +101,15 @@ extension CEmitter {
         }
     }
 
-    private static func emitBinary(_ op: BinaryOp, lhs: Expr, rhs: Expr, isCT: Bool) -> String {
-        let lStr = emitExpr(lhs, isCT: isCT)
-        let rStr = emitExpr(rhs, isCT: isCT)
+    private static func emitBinary(
+        _ op: BinaryOp,
+        lhs: Expr,
+        rhs: Expr,
+        isCT: Bool,
+        structNames: Set<String>
+    ) -> String {
+        let lStr = emitExpr(lhs, isCT: isCT, structNames: structNames)
+        let rStr = emitExpr(rhs, isCT: isCT, structNames: structNames)
         switch op {
             case .add, .addWrap: return "(\(lStr) + \(rStr))"
             case .sub, .subWrap: return "(\(lStr) - \(rStr))"
