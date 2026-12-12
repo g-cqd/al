@@ -43,6 +43,19 @@ extension Checker {
                     ctx.error("cannot assign 'secret' value to public variable '\(target)'")
                 }
 
+            case .memberAssign(let target, let field, _, let val):
+                let rhsTy = checkExpr(val, ctx: &ctx)
+                if let baseTy = ctx.env[target], let typeName = structTypeName(baseTy),
+                    let layout = ctx.structLayouts[typeName], let fInfo = layout.field(field)
+                {
+                    if !fInfo.isMutable {
+                        ctx.error("cannot mutate immutable 'let' field '\(field)' on '\(typeName)'")
+                    }
+                    if rhsTy.isSecret && !fInfo.type.isSecret {
+                        ctx.error("cannot assign 'secret' value to public field '\(typeName).\(field)'")
+                    }
+                }
+
             case .indexAssign(_, let idx, let val):
                 if checkExpr(idx, ctx: &ctx).isSecret {
                     ctx.error("secret value cannot be used as an array/span index (cache timing side-channel)")
@@ -129,12 +142,22 @@ extension Checker {
         }
     }
 
+    private static func structTypeName(_ ty: AlType) -> String? {
+        switch ty.unwrappedSecret {
+            case .structType(let n), .linear(let n): return n
+            default: return nil
+        }
+    }
+
     private static func checkMember(base: Expr, name: String, ctx: inout FunctionContext) -> AlType {
         if case .ident("reflect") = base, name == "declassify" {
             ctx.error("'reflect.declassify' is only allowed inside 'spec' or 'proof' blocks, never in runtime code")
         }
         let baseTy = checkExpr(base, ctx: &ctx)
         if name == "len", case .span = baseTy { return .usize }
+        if let typeName = structTypeName(baseTy), let field = ctx.structLayouts[typeName]?.field(name) {
+            return field.type
+        }
         return .i32
     }
 
@@ -176,13 +199,22 @@ extension Checker {
         }
         let resolvedName: String?
         if case .ident(let name) = callee {
+            if ctx.structLayouts[name] != nil {
+                return ctx.linearTypes.contains(name) ? .linear(name) : .structType(name)
+            }
             if let enc = ctx.enclosingType, ctx.fnSigs["\(enc).\(name)"] != nil {
                 resolvedName = "\(enc).\(name)"
             } else {
                 resolvedName = name
             }
-        } else if case .member(.ident(let typeName), let methodName) = callee {
-            resolvedName = "\(typeName).\(methodName)"
+        } else if case .member(.ident(let baseName), let methodName) = callee {
+            if let localTy = ctx.env[baseName], let ownerType = structTypeName(localTy),
+                ctx.fnSigs["\(ownerType).\(methodName)"] != nil
+            {
+                resolvedName = "\(ownerType).\(methodName)"
+            } else {
+                resolvedName = "\(baseName).\(methodName)"
+            }
         } else {
             resolvedName = nil
         }

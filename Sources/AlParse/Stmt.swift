@@ -66,6 +66,7 @@ public enum Stmt: Sendable, Equatable {
     case asyncLetBind(name: String, type: TypeExpr?, value: Expr)
     case varBind(name: String, type: TypeExpr?, value: Expr)
     case assign(target: String, op: AssignOp, value: Expr)
+    case memberAssign(target: String, field: String, op: AssignOp, value: Expr)
     case indexAssign(target: String, index: Expr, value: Expr)
     case returnStmt(Expr?)
     case breakStmt

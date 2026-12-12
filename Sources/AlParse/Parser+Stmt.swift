@@ -55,6 +55,10 @@ extension Parser {
                     return .assign(target: target, op: op, value: try parseExpr())
                 }
                 let expr = try parseExpr()
+                if case .member(.ident(let target), let field) = expr, let op = assignmentOp(current.kind) {
+                    advance()
+                    return .memberAssign(target: target, field: field, op: op, value: try parseExpr())
+                }
                 if case .index(.ident(let target), let idxExpr) = expr, current.kind == .eq {
                     advance()
                     return .indexAssign(target: target, index: idxExpr, value: try parseExpr())

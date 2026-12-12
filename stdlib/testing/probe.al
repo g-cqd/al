@@ -85,6 +85,22 @@ pub struct AsyncLatch {
     } {
         remaining == 0
     }
+
+    /// Constructs a stateful countdown latch with `count` initial arrivals.
+    pub fun create(_ count: u32) -> AsyncLatch {
+        AsyncLatch(remaining: count)
+    }
+
+    /// Instance method: decrements `self.remaining` in place without underflow.
+    pub fun arrive(mut self) -> u32 {
+        self.remaining = AsyncLatch.count_down(self.remaining)
+        self.remaining
+    }
+
+    /// Instance method: returns `true` when `self.remaining == 0`.
+    pub fun done(self) -> bool {
+        self.remaining == 0
+    }
 }
 
 suite "EventProbe<Event>, AsyncGate & AsyncLatch" {
@@ -96,12 +112,14 @@ suite "EventProbe<Event>, AsyncGate & AsyncLatch" {
             && EventProbe<u32>.prefix_len(n as usize, requested: 3, exact_prefix: true) <= (n as usize)
     }
 
-    test "AsyncGate opens monotonically and AsyncLatch counts down to release" {
-        let r1: u32 = AsyncLatch.count_down(2)
-        let r2: u32 = AsyncLatch.count_down(r1)
+    test "Stateful AsyncLatch counts down via mut self and AsyncGate opens monotonically" {
+        var latch: AsyncLatch = AsyncLatch.create(2)
+        let r1: u32 = latch.arrive()
+        let r2: u32 = latch.arrive()
         AsyncGate.open(false)
-            && !AsyncLatch.is_released(r1)
-            && AsyncLatch.is_released(r2)
-            && AsyncLatch.count_down(0) == 0
+            && r1 == 1
+            && r2 == 0
+            && latch.done()
+            && latch.arrive() == 0
     }
 }

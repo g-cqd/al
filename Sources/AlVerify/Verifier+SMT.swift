@@ -63,7 +63,7 @@ extension Verifier {
             case .forCond(let loop):
                 emitLoopTerminationCheck(loop, env: env, ctx: &ctx)
                 return nil
-            case .forRange, .deferStmt, .indexAssign, .breakStmt, .continueStmt:
+            case .forRange, .deferStmt, .indexAssign, .memberAssign, .breakStmt, .continueStmt:
                 return nil
         }
     }

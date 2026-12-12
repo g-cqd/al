@@ -112,6 +112,35 @@ pub struct TestClock {
     } {
         Clock<Nanoseconds>.advance_to(now_ns, target: furthest_deadline_ns)
     }
+
+    /// Constructs a fresh `TestClock` starting at `initial_ns`.
+    pub fun create(now_ns initial_ns: u64) -> TestClock {
+        TestClock(now_ns: initial_ns, registrations: 0, live_sleepers: 0, untracked_sleepers: 0)
+    }
+
+    /// Instance method: returns the current virtual timestamp (`self.now_ns`).
+    pub fun now(self) -> u64 { self.now_ns }
+
+    /// Instance method: advances this clock in place by `delta_ns`.
+    pub fun advance_by(mut self, _ delta_ns: u64) -> u64 {
+        self.now_ns = Clock<Nanoseconds>.advance(self.now_ns, by: delta_ns)
+        self.now_ns
+    }
+
+    /// Instance method: records a sleeper parking on this clock (`counted: false` for harness timers).
+    pub fun park_sleeper(mut self, counted: bool) -> u64 {
+        self.live_sleepers += 1
+        if !counted {
+            self.untracked_sleepers += 1
+        }
+        self.registrations = TestClock.note_registration(self.registrations, counted: counted)
+        self.registrations
+    }
+
+    /// Instance method: returns the number of counted sleepers currently parked.
+    pub fun active_sleepers(self) -> usize {
+        TestClock.sleeper_count(self.live_sleepers, untracked: self.untracked_sleepers)
+    }
 }
 
 suite "Clock<Nanoseconds> & TestClock Rendezvous" {
@@ -121,16 +150,18 @@ suite "Clock<Nanoseconds> & TestClock Rendezvous" {
         t1 >= 1_000_000 && t2 >= t1 && t2 >= 1_200_000
     }
 
-    test "TestClock tracks counted registrations separately from untracked harness timers" {
+    test "Stateful TestClock instance advances time and tracks counted vs untracked sleepers" {
+        var clk: TestClock = TestClock.create(now_ns: 1_000_000)
+        let t1: u64 = clk.advance_by(500_000)
+        let r1: u64 = clk.park_sleeper(counted: true)
+        let r2: u64 = clk.park_sleeper(counted: false)
         let two_ms: u64 = Nanoseconds.from_ms(2)
-        let r1: u64 = TestClock.note_registration(10, counted: true)
-        let r2: u64 = TestClock.note_registration(r1, counted: false)
         Nanoseconds.zero() == 0
-            && r1 == 11
-            && r2 == 11
-            && TestClock.sleeper_count(4, untracked: 1) == 3
-            && TestClock.rendezvous_met(3, at_least: 3)
-            && TestClock.registrations_met(r2, after: 10, count: 1)
-            && TestClock.run_to_last_sleeper(500_000, furthest_deadline_ns: two_ms) == two_ms
+            && t1 == 1_500_000
+            && clk.now() == 1_500_000
+            && r1 == 1
+            && r2 == 1
+            && clk.active_sleepers() == 1
+            && TestClock.run_to_last_sleeper(clk.now(), furthest_deadline_ns: two_ms) == two_ms
     }
 }

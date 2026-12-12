@@ -14,6 +14,7 @@ public enum Checker {
         let linearTypes: Set<String>
         let fnSigs: [String: FunctionSignature]
         let fnIsolation: [String: ActorIsolation]
+        let structLayouts: [String: StructLayout]
         var inAwait: Bool = false
         var env: [String: AlType] = [:]
         var unconsumedLinear: Set<String> = []
@@ -32,13 +33,17 @@ public enum Checker {
         ]
         var fnSigs: [String: FunctionSignature] = [:]
         var fnIsolation: [String: ActorIsolation] = [:]
+        var structLayouts: [String: StructLayout] = [:]
         var protocols: [String: ProtocolDecl] = [:]
         var typeConformances: [String: [TypeExpr]] = [:]
         var diagnostics: [CheckDiagnostic] = []
 
-        mutating func registerFn(_ f: FunctionDecl, qualifiedName: String) {
-            let pTypes = f.params.map {
-                Checker.resolveType($0.type, linearTypes: linearTypes, fn: qualifiedName, into: &diagnostics)
+        mutating func registerFn(_ f: FunctionDecl, qualifiedName: String, enclosingType: String? = nil) {
+            let pTypes = f.params.map { param -> AlType in
+                if param.name == "self", let enc = enclosingType {
+                    return linearTypes.contains(enc) ? .linear(enc) : .structType(enc)
+                }
+                return Checker.resolveType(param.type, linearTypes: linearTypes, fn: qualifiedName, into: &diagnostics)
             }
             let rType =
                 f.returnType.map {
@@ -47,6 +52,17 @@ public enum Checker {
                 ?? .void
             fnSigs[qualifiedName] = FunctionSignature(params: pTypes, returnType: rType)
             fnIsolation[qualifiedName] = f.isolation
+        }
+
+        mutating func registerStructLayout(name: String, fields: [FieldDecl]) {
+            let resolved = fields.map { field in
+                StructFieldLayout(
+                    name: field.name,
+                    type: Checker.resolveType(field.type, linearTypes: linearTypes, fn: name, into: &diagnostics),
+                    isMutable: field.isMutable
+                )
+            }
+            structLayouts[name] = StructLayout(name: name, fields: resolved)
         }
     }
 
@@ -62,7 +78,12 @@ public enum Checker {
             into: &meta.diagnostics
         )
 
-        let tables = ModuleTables(linearTypes: meta.linearTypes, fnSigs: meta.fnSigs, fnIsolation: meta.fnIsolation)
+        let tables = ModuleTables(
+            linearTypes: meta.linearTypes,
+            fnSigs: meta.fnSigs,
+            fnIsolation: meta.fnIsolation,
+            structLayouts: meta.structLayouts
+        )
         for item in collectCheckableFunctions(from: module.declarations) where !item.fn.isNative {
             var ctx = makeContext(
                 fn: item.fn,
@@ -79,26 +100,39 @@ public enum Checker {
             meta.diagnostics.append(contentsOf: ctx.diagnostics)
         }
 
-        return CheckedModule(module: module, diagnostics: meta.diagnostics, functionTypes: meta.fnSigs)
+        return CheckedModule(
+            module: module,
+            diagnostics: meta.diagnostics,
+            functionTypes: meta.fnSigs,
+            structLayouts: meta.structLayouts
+        )
     }
 
     private static func collectDeclarationMetadata(_ decl: Decl, into meta: inout ModuleMetadata) {
         switch decl {
             case .structDecl(let s):
                 if s.isLinear { meta.linearTypes.insert(s.name) }
+                meta.registerStructLayout(name: s.name, fields: s.fields)
                 meta.typeConformances[s.name, default: []].append(contentsOf: s.conformances)
-                for m in s.methods { meta.registerFn(m, qualifiedName: "\(s.name).\(m.name)") }
+                for m in s.methods { meta.registerFn(m, qualifiedName: "\(s.name).\(m.name)", enclosingType: s.name) }
             case .enumDecl(let e):
                 if e.isLinear { meta.linearTypes.insert(e.name) }
-                for m in e.methods { meta.registerFn(m, qualifiedName: "\(e.name).\(m.name)") }
+                for m in e.methods { meta.registerFn(m, qualifiedName: "\(e.name).\(m.name)", enclosingType: e.name) }
             case .actorDecl(let a):
+                meta.registerStructLayout(name: a.name, fields: a.fields)
                 meta.typeConformances[a.name, default: []].append(contentsOf: a.conformances)
-                for m in a.methods { meta.registerFn(m, qualifiedName: "\(a.name).\(m.name)") }
+                for m in a.methods { meta.registerFn(m, qualifiedName: "\(a.name).\(m.name)", enclosingType: a.name) }
             case .protocolDecl(let p):
                 meta.protocols[p.name] = p
             case .extendDecl(let ext):
                 meta.typeConformances[ext.targetTypeName, default: []].append(contentsOf: ext.conformances)
-                for m in ext.methods { meta.registerFn(m, qualifiedName: "\(ext.targetTypeName).\(m.name)") }
+                for m in ext.methods {
+                    meta.registerFn(
+                        m,
+                        qualifiedName: "\(ext.targetTypeName).\(m.name)",
+                        enclosingType: ext.targetTypeName
+                    )
+                }
             case .function(let f):
                 meta.registerFn(f, qualifiedName: f.name)
             case .comptimeBlock, .testDecl, .suiteDecl:
@@ -154,6 +188,7 @@ public enum Checker {
         let linearTypes: Set<String>
         let fnSigs: [String: FunctionSignature]
         let fnIsolation: [String: ActorIsolation]
+        let structLayouts: [String: StructLayout]
     }
 
     private static func makeContext(
@@ -174,10 +209,16 @@ public enum Checker {
             enclosingType: enclosingType,
             linearTypes: tables.linearTypes,
             fnSigs: tables.fnSigs,
-            fnIsolation: tables.fnIsolation
+            fnIsolation: tables.fnIsolation,
+            structLayouts: tables.structLayouts
         )
         for param in fn.params {
-            let ty = resolveType(param.type, linearTypes: tables.linearTypes, fn: fn.name, into: &ctx.diagnostics)
+            let ty: AlType =
+                if param.name == "self", let enc = enclosingType {
+                    tables.linearTypes.contains(enc) ? .linear(enc) : .structType(enc)
+                } else {
+                    resolveType(param.type, linearTypes: tables.linearTypes, fn: fn.name, into: &ctx.diagnostics)
+                }
             ctx.env[param.name] = ty
             if ty.isLinear, param.mode == .move {
                 ctx.unconsumedLinear.insert(param.name)

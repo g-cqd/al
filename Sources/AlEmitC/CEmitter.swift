@@ -88,6 +88,8 @@ public enum CEmitter {
                 return "\(indent)\(ty.map(cTypeFromExpr) ?? "int32_t") \(name) = \(emitExpr(val, isCT: isCT));\n"
             case .assign(let target, let op, let val):
                 return emitAssign(target: target, op: op, val: val, indent: indent, isCT: isCT)
+            case .memberAssign(let target, let field, let op, let val):
+                return emitAssign(target: "\(target).\(field)", op: op, val: val, indent: indent, isCT: isCT)
             case .indexAssign(let target, let idx, let val):
                 return "\(indent)\(target).ptr[\(emitExpr(idx, isCT: isCT))] = \(emitExpr(val, isCT: isCT));\n"
             case .returnStmt(let expr):

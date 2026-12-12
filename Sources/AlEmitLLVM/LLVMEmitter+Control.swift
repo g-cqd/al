@@ -39,19 +39,31 @@ extension LLVMEmitter {
                 let ty = tyExpr.map(resolveTypeExpr) ?? inferExprType(val, ir: ir, hint: retType)
                 let rhs = emitExpr(val, hint: ty, into: &ir)
                 let coerced = coerceValue(rhs, from: inferExprType(val, ir: ir, hint: ty), to: ty, into: &ir)
-                ir.locals[name] = LocalSlot(irName: coerced, type: ty, isPointer: false, lenName: nil)
+                if let sName = structTypeName(ty), isConcreteStruct(sName, layouts: ir.structLayouts) {
+                    let ptr = ir.fresh("\(name)_slot")
+                    let tyIR = llvmType(ty, layouts: ir.structLayouts)
+                    ir.emit("\(ptr) = alloca \(tyIR)")
+                    ir.emit("store \(tyIR) \(coerced), ptr \(ptr)")
+                    ir.locals[name] = LocalSlot(irName: ptr, type: ty, isPointer: true, lenName: nil)
+                } else {
+                    ir.locals[name] = LocalSlot(irName: coerced, type: ty, isPointer: false, lenName: nil)
+                }
 
             case .varBind(let name, let tyExpr, let val):
                 let ty = tyExpr.map(resolveTypeExpr) ?? inferExprType(val, ir: ir, hint: retType)
                 let ptr = ir.fresh("\(name)_slot")
-                ir.emit("\(ptr) = alloca \(llvmType(ty))")
+                let tyIR = llvmType(ty, layouts: ir.structLayouts)
+                ir.emit("\(ptr) = alloca \(tyIR)")
                 let initVal = emitExpr(val, hint: ty, into: &ir)
                 let coerced = coerceValue(initVal, from: inferExprType(val, ir: ir, hint: ty), to: ty, into: &ir)
-                ir.emit("store \(llvmType(ty)) \(coerced), ptr \(ptr)")
+                ir.emit("store \(tyIR) \(coerced), ptr \(ptr)")
                 ir.locals[name] = LocalSlot(irName: ptr, type: ty, isPointer: true, lenName: nil)
 
             case .assign(let target, let op, let val):
                 emitAssign(target: target, op: op, val: val, into: &ir)
+
+            case .memberAssign(let target, let field, let op, let val):
+                emitMemberAssign(target: target, fieldName: field, op: op, val: val, into: &ir)
 
             case .indexAssign(let target, let idx, let val):
                 emitIndexAssign(target: target, idx: idx, val: val, into: &ir)
@@ -66,7 +78,7 @@ extension LLVMEmitter {
                         to: fnRet,
                         into: &ir
                     )
-                    ir.emitTerminator("ret \(llvmType(fnRet)) \(coerced)")
+                    ir.emitTerminator("ret \(llvmType(fnRet, layouts: ir.structLayouts)) \(coerced)")
                 } else {
                     ir.emitTerminator("ret void")
                 }

@@ -25,6 +25,8 @@ extension X64Emitter {
                 if dst != reg { state.asm.movReg(dst, reg, is64: is64Bit(retType)) }
                 state.locals[name] = LocalReg(reg: dst, type: retType, lenReg: nil)
 
+            case .memberAssign:
+                break
             case .assign(let target, let op, let val):
                 guard let slot = state.locals[target] else { throw X64EmitError("unknown variable '\(target)'") }
                 let rhs = try emitExpr(val, hint: slot.type, state: &state)

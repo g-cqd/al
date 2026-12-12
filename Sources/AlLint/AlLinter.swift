@@ -96,7 +96,7 @@ public enum AlLinter {
     private static func stmtComplexity(_ stmt: Stmt) -> Int {
         switch stmt {
             case .letBind(_, _, let v), .asyncLetBind(_, _, let v), .varBind(_, _, let v),
-                .assign(_, _, let v), .expr(let v):
+                .assign(_, _, let v), .memberAssign(_, _, _, let v), .expr(let v):
                 return exprComplexity(v)
             case .indexAssign(_, let i, let v):
                 return exprComplexity(i) + exprComplexity(v)

@@ -12,6 +12,9 @@ extension LLVMEmitter {
                 if name == "len", case .ident(let sName) = base, let len = ir.locals[sName]?.lenName {
                     return len
                 }
+                if case .ident(let baseName) = base {
+                    return emitStructFieldLoad(baseName: baseName, fieldName: name, into: &ir)
+                }
                 return "0"
             case .index(let base, let idx):
                 return emitIndex(base: base, idx: idx, into: &ir)
@@ -49,7 +52,7 @@ extension LLVMEmitter {
         guard let slot = ir.locals[name] else { return "%\(name)" }
         if !slot.isPointer { return slot.irName }
         let loaded = ir.fresh(name)
-        ir.emit("\(loaded) = load \(llvmType(slot.type)), ptr \(slot.irName)")
+        ir.emit("\(loaded) = load \(llvmType(slot.type, layouts: ir.structLayouts)), ptr \(slot.irName)")
         return loaded
     }
 
@@ -81,33 +84,50 @@ extension LLVMEmitter {
     }
 
     private static func emitCall(callee: Expr, args: [CallArg], into ir: inout IRBuilder) -> String {
+        if case .ident(let typeName) = callee, isConcreteStruct(typeName, layouts: ir.structLayouts) {
+            return emitStructConstruct(typeName: typeName, args: args, into: &ir)
+        }
         let lookupName: String?
+        var selfArgIR: String?
         if case .ident(let name) = callee {
             if let enc = ir.enclosingType, ir.fnSigs["\(enc).\(name)"] != nil {
                 lookupName = "\(enc).\(name)"
             } else {
                 lookupName = name
             }
-        } else if case .member(.ident(let typeName), let methodName) = callee {
-            lookupName = "\(typeName).\(methodName)"
+        } else if case .member(.ident(let baseName), let methodName) = callee {
+            if let slot = ir.locals[baseName], let owner = structTypeName(slot.type),
+                ir.fnSigs["\(owner).\(methodName)"] != nil
+            {
+                lookupName = "\(owner).\(methodName)"
+                selfArgIR = "ptr \(slot.irName)"
+            } else {
+                lookupName = "\(baseName).\(methodName)"
+            }
         } else {
             lookupName = nil
         }
         guard let key = lookupName, let sig = ir.fnSigs[key] else { return "0" }
         let llvmSym = mangleSymbol(key)
         var argPieces: [String] = []
+        var paramOffset = 0
+        if let selfArgIR {
+            argPieces.append(selfArgIR)
+            paramOffset = 1
+        }
         for (idx, arg) in args.enumerated() {
-            let pTy = idx < sig.params.count ? sig.params[idx] : .i64
+            let pIdx = idx + paramOffset
+            let pTy = pIdx < sig.params.count ? sig.params[pIdx] : .i64
             if case .span = pTy.unwrappedSecret, case .ident(let sName) = arg.value, let slot = ir.locals[sName] {
                 argPieces.append("ptr \(slot.irName)")
                 argPieces.append("i64 \(slot.lenName ?? "0")")
             } else {
                 let rawVal = emitExpr(arg.value, hint: pTy, into: &ir)
                 let val = coerceValue(rawVal, from: inferExprType(arg.value, ir: ir, hint: pTy), to: pTy, into: &ir)
-                argPieces.append("\(llvmType(pTy)) \(val)")
+                argPieces.append("\(llvmType(pTy, layouts: ir.structLayouts)) \(val)")
             }
         }
-        let retStr = llvmType(sig.returnType)
+        let retStr = llvmType(sig.returnType, layouts: ir.structLayouts)
         if sig.returnType == .void {
             ir.emit("call void @\(llvmSym)(\(argPieces.joined(separator: ", ")))")
             return "0"
@@ -192,6 +212,11 @@ extension LLVMEmitter {
             case .ident(let name): return ir.locals[name]?.type ?? hint
             case .member(let base, let name):
                 if name == "len", case .ident(let sName) = base, ir.locals[sName]?.lenName != nil { return .usize }
+                if case .ident(let baseName) = base, let slot = ir.locals[baseName],
+                    let owner = structTypeName(slot.type), let field = ir.structLayouts[owner]?.field(name)
+                {
+                    return field.type
+                }
                 return hint
             case .index(let base, _):
                 if case .ident(let sName) = base, case .span(let elem) = ir.locals[sName]?.type.unwrappedSecret {
@@ -200,10 +225,16 @@ extension LLVMEmitter {
                 return .u8
             case .cast(_, let ty): return resolveTypeExpr(ty)
             case .call(.ident(let fnName), _, _):
+                if ir.structLayouts[fnName] != nil { return .structType(fnName) }
                 if let enc = ir.enclosingType, let sig = ir.fnSigs["\(enc).\(fnName)"] { return sig.returnType }
                 return ir.fnSigs[fnName]?.returnType ?? hint
-            case .call(.member(.ident(let typeName), let methodName), _, _):
-                return ir.fnSigs["\(typeName).\(methodName)"]?.returnType ?? hint
+            case .call(.member(.ident(let baseName), let methodName), _, _):
+                if let slot = ir.locals[baseName], let owner = structTypeName(slot.type),
+                    let sig = ir.fnSigs["\(owner).\(methodName)"]
+                {
+                    return sig.returnType
+                }
+                return ir.fnSigs["\(baseName).\(methodName)"]?.returnType ?? hint
             case .boolLit: return .bool
             case .charLit: return .u8
             case .binary(let op, let lhs, let rhs):

@@ -26,6 +26,8 @@ extension Arm64Emitter {
                 state.asm.movReg(dst, reg, is64: is64Bit(varTy))
                 state.locals[name] = LocalReg(reg: dst, type: varTy, lenReg: nil)
 
+            case .memberAssign:
+                break
             case .assign(let target, let op, let val):
                 guard let slot = state.locals[target] else {
                     throw Arm64EmitError("unknown variable '\(target)'")

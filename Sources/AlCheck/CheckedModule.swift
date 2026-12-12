@@ -10,6 +10,36 @@ public struct FunctionSignature: Sendable, Equatable {
     }
 }
 
+public struct StructFieldLayout: Sendable, Equatable {
+    public let name: String
+    public let type: AlType
+    public let isMutable: Bool
+
+    public init(name: String, type: AlType, isMutable: Bool) {
+        self.name = name
+        self.type = type
+        self.isMutable = isMutable
+    }
+}
+
+public struct StructLayout: Sendable, Equatable {
+    public let name: String
+    public let fields: [StructFieldLayout]
+
+    public init(name: String, fields: [StructFieldLayout]) {
+        self.name = name
+        self.fields = fields
+    }
+
+    public func fieldIndex(_ fieldName: String) -> Int? {
+        fields.firstIndex { $0.name == fieldName }
+    }
+
+    public func field(_ fieldName: String) -> StructFieldLayout? {
+        fields.first { $0.name == fieldName }
+    }
+}
+
 public struct CheckDiagnostic: Sendable, Equatable {
     public let message: String
     public let functionName: String?
@@ -24,16 +54,19 @@ public struct CheckedModule: Sendable {
     public let module: ModuleFile
     public let diagnostics: [CheckDiagnostic]
     public let functionTypes: [String: FunctionSignature]
+    public let structLayouts: [String: StructLayout]
 
     public var isValid: Bool { diagnostics.isEmpty }
 
     public init(
         module: ModuleFile,
         diagnostics: [CheckDiagnostic],
-        functionTypes: [String: FunctionSignature]
+        functionTypes: [String: FunctionSignature],
+        structLayouts: [String: StructLayout] = [:]
     ) {
         self.module = module
         self.diagnostics = diagnostics
         self.functionTypes = functionTypes
+        self.structLayouts = structLayouts
     }
 }

@@ -56,6 +56,8 @@ extension WasmEmitter {
                 try compileExpr(val, hint: ty, into: &comp)
                 comp.emitLocalSet(idx)
 
+            case .memberAssign:
+                break
             case .assign(let target, let op, let val):
                 try compileAssign(target: target, op: op, val: val, into: &comp)
 

@@ -1,0 +1,196 @@
+internal import AlCheck
+internal import AlParse
+
+/// Composite value (`struct` / `actor`) memory layout, constructors, GEP field loads/stores,
+/// and `self` / `mut self` instance method lowering for Lane-2 LLVM IR.
+extension LLVMEmitter {
+    static func llvmType(_ ty: AlType, layouts: [String: StructLayout] = [:]) -> String {
+        switch ty.unwrappedSecret {
+            case .void: return "void"
+            case .bool: return "i1"
+            case .u8: return "i8"
+            case .u16: return "i16"
+            case .u32, .i32: return "i32"
+            case .u64, .i64, .usize: return "i64"
+            case .span: return "ptr"
+            case .secret(let inner): return llvmType(inner, layouts: layouts)
+            case .linear(let name), .structType(let name):
+                return isConcreteStruct(name, layouts: layouts) ? "%struct.\(name)" : "ptr"
+            case .enumType: return "ptr"
+        }
+    }
+
+    static func bitWidth(_ ty: AlType) -> Int {
+        switch ty.unwrappedSecret {
+            case .bool: return 1
+            case .u8: return 8
+            case .u16: return 16
+            case .u32, .i32: return 32
+            case .u64, .i64, .usize: return 64
+            default: return 64
+        }
+    }
+
+    static func coerceValue(_ val: String, from src: AlType, to dst: AlType, into ir: inout IRBuilder) -> String {
+        if structTypeName(src) != nil || structTypeName(dst) != nil { return val }
+        let srcW = bitWidth(src)
+        let dstW = bitWidth(dst)
+        if srcW == dstW || dst == .void { return val }
+        let res = ir.fresh("conv")
+        if srcW < dstW {
+            let op = src.isSignedInt ? "sext" : "zext"
+            ir.emit("\(res) = \(op) i\(srcW) \(val) to i\(dstW)")
+        } else {
+            ir.emit("\(res) = trunc i\(srcW) \(val) to i\(dstW)")
+        }
+        return res
+    }
+
+    static func resolveTypeExpr(_ ty: TypeExpr) -> AlType {
+        switch ty {
+            case .secret(let inner), .linear(let inner), .optional(let inner):
+                return resolveTypeExpr(inner)
+            case .named(let name, let args):
+                switch name {
+                    case "bool": return .bool
+                    case "u8": return .u8
+                    case "u16": return .u16
+                    case "u32": return .u32
+                    case "u64": return .u64
+                    case "usize": return .usize
+                    case "i32": return .i32
+                    case "i64": return .i64
+                    case "Span":
+                        return .span(args.first.map(resolveTypeExpr) ?? .u8)
+                    default: return .structType(name)
+                }
+            default:
+                return .i32
+        }
+    }
+
+    static func structTypeName(_ ty: AlType) -> String? {
+        switch ty.unwrappedSecret {
+            case .structType(let n), .linear(let n): return n
+            default: return nil
+        }
+    }
+
+    static func isConcreteStruct(_ name: String, layouts: [String: StructLayout]) -> Bool {
+        guard let layout = layouts[name], !layout.fields.isEmpty else { return false }
+        return layout.fields.allSatisfy { field in
+            switch field.type.unwrappedSecret {
+                case .bool, .u8, .u16, .u32, .i32, .u64, .i64, .usize: return true
+                default: return false
+            }
+        }
+    }
+
+    static func emitStructTypeDefinitions(_ layouts: [String: StructLayout]) -> String {
+        var out = ""
+        for name in layouts.keys.sorted() where isConcreteStruct(name, layouts: layouts) {
+            guard let layout = layouts[name] else { continue }
+            let fieldIRs = layout.fields.map { llvmType($0.type, layouts: layouts) }
+            out += "%struct.\(name) = type { \(fieldIRs.joined(separator: ", ")) }\n"
+        }
+        if !out.isEmpty { out += "\n" }
+        return out
+    }
+
+    static func emitStructConstruct(
+        typeName: String,
+        args: [CallArg],
+        into ir: inout IRBuilder
+    ) -> String {
+        guard let layout = ir.structLayouts[typeName], isConcreteStruct(typeName, layouts: ir.structLayouts) else {
+            return "undef"
+        }
+        var current = "undef"
+        for (idx, field) in layout.fields.enumerated() {
+            let argExpr: Expr? =
+                args.first(where: { $0.label == field.name })?.value
+                ?? (idx < args.count ? args[idx].value : nil)
+            let fieldVal: String
+            if let expr = argExpr {
+                let raw = emitExpr(expr, hint: field.type, into: &ir)
+                fieldVal = coerceValue(
+                    raw,
+                    from: inferExprType(expr, ir: ir, hint: field.type),
+                    to: field.type,
+                    into: &ir
+                )
+            } else {
+                fieldVal = "0"
+            }
+            let next = ir.fresh("st")
+            let fTy = llvmType(field.type, layouts: ir.structLayouts)
+            ir.emit("\(next) = insertvalue %struct.\(typeName) \(current), \(fTy) \(fieldVal), \(idx)")
+            current = next
+        }
+        return current
+    }
+
+    static func emitStructFieldLoad(baseName: String, fieldName: String, into ir: inout IRBuilder) -> String {
+        guard let slot = ir.locals[baseName],
+            let typeName = structTypeName(slot.type),
+            let layout = ir.structLayouts[typeName],
+            let idx = layout.fieldIndex(fieldName),
+            isConcreteStruct(typeName, layouts: ir.structLayouts)
+        else { return "0" }
+
+        let fTy = llvmType(layout.fields[idx].type, layouts: ir.structLayouts)
+        if slot.isPointer {
+            let gep = ir.fresh("gep")
+            let loaded = ir.fresh("fld")
+            ir.emit("\(gep) = getelementptr inbounds %struct.\(typeName), ptr \(slot.irName), i32 0, i32 \(idx)")
+            ir.emit("\(loaded) = load \(fTy), ptr \(gep)")
+            return loaded
+        }
+        let extracted = ir.fresh("ext")
+        ir.emit("\(extracted) = extractvalue %struct.\(typeName) \(slot.irName), \(idx)")
+        return extracted
+    }
+
+    static func emitMemberAssign(
+        target: String,
+        fieldName: String,
+        op: AssignOp,
+        val: Expr,
+        into ir: inout IRBuilder
+    ) {
+        guard let slot = ir.locals[target],
+            slot.isPointer,
+            let typeName = structTypeName(slot.type),
+            let layout = ir.structLayouts[typeName],
+            let idx = layout.fieldIndex(fieldName),
+            isConcreteStruct(typeName, layouts: ir.structLayouts)
+        else { return }
+
+        let fType = layout.fields[idx].type
+        let fIR = llvmType(fType, layouts: ir.structLayouts)
+        let gep = ir.fresh("gep")
+        ir.emit("\(gep) = getelementptr inbounds %struct.\(typeName), ptr \(slot.irName), i32 0, i32 \(idx)")
+
+        let rawRhs = emitExpr(val, hint: fType, into: &ir)
+        let rhs = coerceValue(rawRhs, from: inferExprType(val, ir: ir, hint: fType), to: fType, into: &ir)
+        if op == .set {
+            ir.emit("store \(fIR) \(rhs), ptr \(gep)")
+            return
+        }
+        let cur = ir.fresh("cur")
+        ir.emit("\(cur) = load \(fIR), ptr \(gep)")
+        let res = ir.fresh("upd")
+        let inst: String
+        switch op {
+            case .add: inst = "add"
+            case .sub: inst = "sub"
+            case .mul: inst = "mul"
+            case .bitOr: inst = "or"
+            case .bitAnd: inst = "and"
+            case .bitXor: inst = "xor"
+            case .set: inst = "add"
+        }
+        ir.emit("\(res) = \(inst) \(fIR) \(cur), \(rhs)")
+        ir.emit("store \(fIR) \(res), ptr \(gep)")
+    }
+}

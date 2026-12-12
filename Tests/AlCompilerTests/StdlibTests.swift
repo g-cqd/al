@@ -260,6 +260,57 @@ struct StdlibTests {
         #expect(outcomes.count == 1 && outcomes[0].passed)
     }
 
+    @Test("Composite struct layout, constructors, self/mut self instance methods & let-field immutability")
+    func compositeStructLayoutAndInstanceMethods() throws {
+        let src = """
+            mod test.structs
+
+            pub struct Counter {
+                var count: u32
+                let step: u32
+
+                pub fun make(step: u32) -> Counter {
+                    Counter(count: 0, step: step)
+                }
+
+                pub fun value(self) -> u32 {
+                    self.count
+                }
+
+                pub fun increment(mut self) -> u32 {
+                    self.count += self.step
+                    self.count
+                }
+            }
+
+            suite "Counter" {
+                test "Counter constructs, mutates via mut self, and reads fields" for step in [1, 5, 10] {
+                    var c: Counter = Counter.make(step: step as u32)
+                    let v1: u32 = c.increment()
+                    let v2: u32 = c.increment()
+                    v1 == (step as u32) && v2 == ((step as u32) * 2) && c.value() == v2 && c.step == (step as u32)
+                }
+            }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        #expect(checked.isValid, "unexpected errors: \(checked.diagnostics)")
+        let outcomes = try AlTestRunner.runTests(checked)
+        #expect(outcomes.count == 3 && outcomes.allSatisfy { $0.passed })
+
+        // Attempting to mutate an immutable `let` field must be rejected by Checker!
+        let badMut = """
+            mod test.badmut
+            pub struct Counter {
+                let step: u32
+                pub fun break_it(mut self) {
+                    self.step = 99
+                }
+            }
+            """
+        let badCheck = Checker.check(try Parser.parse(badMut))
+        #expect(badCheck.diagnostics.contains { $0.message.contains("immutable 'let' field 'step'") })
+    }
+
     @Test("POSIX file I/O and POSIX loopback TCP + Darwin kqueue execute live")
     func posixIOAndLoopbackTCP() throws {
         // 1. POSIX file write + read round-trip
