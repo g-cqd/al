@@ -138,8 +138,20 @@ struct SelfHostTests {
                     == "EXEC 344 0 42 100 3500000000 32 1 0 100 42"
             )
 
-            // 3. True multi-stage fixed-point (al1 == al2): both `al1` and `al2` emit pure-al Mach-O arm64 `.o`
-            //    objects across ALL 13 bootstrap `.al` files and must produce bit-identical `.o` outputs!
+            try verifyFixedPointAndAppleLdLinking(
+                al1Bin: al1Bin,
+                al2Bin: al2Bin,
+                kernelsPath: kernelsPath,
+                tmpDir: tmpDir
+            )
+        }
+
+        private func verifyFixedPointAndAppleLdLinking(
+            al1Bin: String,
+            al2Bin: String,
+            kernelsPath: String,
+            tmpDir: URL
+        ) throws {
             var totalObjBytes = 0
             for (idx, rel) in Self.bootstrapFiles.enumerated() {
                 let path = TestSupport.repoRoot.appendingPathComponent(rel).path
@@ -152,12 +164,39 @@ struct SelfHostTests {
                 let obj1 = Array(try Data(contentsOf: URL(fileURLWithPath: obj1Path)))
                 let obj2 = Array(try Data(contentsOf: URL(fileURLWithPath: obj2Path)))
                 #expect(obj1 == obj2, "al1 != al2 fixed-point mismatch on \(rel)")
-                // Verify pure-al Mach-O 64-bit header: MH_MAGIC_64 (CF FA ED FE) + CPU_TYPE_ARM64 (0C 00 00 01) + non-empty __text
-                #expect(obj1.count > 184, "expected non-empty emitted ARM64 __text for \(rel)")
+                #expect(obj1.count > 208, "expected non-empty emitted ARM64 __text + LC_SYMTAB for \(rel)")
                 #expect(Array(obj1.prefix(8)) == [0xCF, 0xFA, 0xED, 0xFE, 0x0C, 0x00, 0x00, 0x01])
                 totalObjBytes += obj1.count
             }
-            #expect(totalObjBytes > 13 * 184)
+            #expect(totalObjBytes > 13 * 208)
+
+            let linkedObjPath = tmpDir.appendingPathComponent("al1_kernels_linked.o").path
+            let emitObjRes = try TestSupport.runProcess(al1Bin, ["emit-obj", kernelsPath, linkedObjPath])
+            #expect(emitObjRes.status == 0)
+
+            let callerCPath = tmpDir.appendingPathComponent("linked_caller.c").path
+            let linkedBinPath = tmpDir.appendingPathComponent("linked_native_bin").path
+            try """
+            #include <stdio.h>
+            #include <stdint.h>
+            #include <stddef.h>
+            extern int32_t clamp(int32_t, int32_t, int32_t);
+            extern size_t midpoint(size_t, size_t);
+            extern uint64_t sum_u64(const uint64_t *, size_t);
+            extern uint64_t add_pair(uint64_t, uint64_t);
+            int main(void) {
+                const uint64_t xs[] = {10, 20, 30, 40};
+                printf("LD %d %zu %llu %llu\\n",
+                    clamp(150, 0, 100), midpoint(3000000000u, 4000000000u),
+                    (unsigned long long)sum_u64(xs, 4), (unsigned long long)add_pair(17, 25));
+                return 0;
+            }
+            """
+            .write(toFile: callerCPath, atomically: true, encoding: .utf8)
+            try LinkerDriver.linkExecutable(inputs: [callerCPath, linkedObjPath], outputPath: linkedBinPath)
+            let ldRun = try TestSupport.runProcess(linkedBinPath, [])
+            #expect(ldRun.status == 0)
+            #expect(ldRun.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == "LD 100 3500000000 100 42")
         }
     #endif
 
@@ -174,7 +213,7 @@ struct SelfHostTests {
         extern uint64_t al_parse_file(const uint8_t *src, size_t len, const uint64_t *toks, size_t tlen, uint64_t *nodes, size_t ncap, uint64_t *meta, size_t mlen);
         extern uint64_t al_check_module(const uint8_t *src, size_t len, const uint64_t *toks, size_t tlen, const uint64_t *meta, size_t mlen, uint8_t *divf, size_t dlen);
         extern size_t al_emit_arm64_module(const uint8_t *src, size_t len, const uint64_t *toks, size_t tlen, const uint64_t *nodes, size_t ncap, const uint64_t *meta, size_t mlen, uint8_t *code, size_t ccap, uint64_t *dir, size_t dcap);
-        extern size_t al_emit_macho_object(const uint8_t *code, size_t cap, size_t code_len, uint8_t *out, size_t ocap);
+        extern size_t al_emit_macho_object(const uint8_t *src, size_t slen, const uint64_t *toks, size_t tlen, const uint8_t *code, size_t cap, size_t text_len, const uint64_t *dir, size_t dlen, uint8_t *out, size_t ocap);
 
         int main(int argc, char **argv) {
             if (argc < 3) return 2;
@@ -203,8 +242,8 @@ struct SelfHostTests {
                 uint8_t *code = (uint8_t *)calloc(65536, 1);
                 uint64_t dir[256] = {0};
                 size_t clen = al_emit_arm64_module(buf, (size_t)sz, toks, tcnt, nodes, tcnt + 16, meta, 8, code, 65536, dir, 256);
-                uint8_t *obj = (uint8_t *)calloc(65536 + 512, 1);
-                size_t olen = al_emit_macho_object(code, 65536, clen, obj, 65536 + 512);
+                uint8_t *obj = (uint8_t *)calloc(65536 + 16384, 1);
+                size_t olen = al_emit_macho_object(buf, (size_t)sz, toks, tcnt, code, 65536, clen, dir, 256, obj, 65536 + 16384);
                 FILE *out = fopen(argv[3], "wb");
                 if (!out) return 6;
                 fwrite(obj, 1, olen, out);

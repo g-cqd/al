@@ -32,3 +32,23 @@ jobs:
       contents: read
       security-events: write
       actions: read
+
+  al-stdlib-and-bootstrap:
+    name: al stdlib, bootstrap & workspace checks (macOS)
+    runs-on: macos-15
+    env:
+      AL_USE_REMOTE_DEPS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build al compiler
+        run: swift build -c release
+      - name: Lint bootstrap and stdlib
+        run: |
+          .build/release/al lint bootstrap/
+          .build/release/al lint stdlib/
+      - name: Verify and run stdlib tests
+        run: .build/release/al test stdlib/
+      - name: Check workspace packages (SARIF)
+        run: |
+          .build/release/al pkg check examples/hello-project --format sarif
+          .build/release/al pkg check examples/log-indexer --format sarif

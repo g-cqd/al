@@ -51,6 +51,8 @@ extension LLVMEmitter {
                 return sel
             case .switchExpr(let subject, let arms):
                 return emitSwitch(subject: subject, arms: arms, hint: hint, into: &ir)
+            case .closure(let params, let body):
+                return emitClosureThunk(params: params, body: body, expectedFnType: hint, into: &ir)
             case .block(let b):
                 return emitBlock(b, targetType: hint, into: &ir)
             case .awaitExpr(let i):
@@ -75,7 +77,10 @@ extension LLVMEmitter {
         if let handle = ir.asyncLetHandles[name] {
             return emitAsyncLetJoin(handle: handle, into: &ir)
         }
-        guard let slot = ir.locals[name] else { return "%\(name)" }
+        guard let slot = ir.locals[name] else {
+            if ir.fnSigs[name] != nil { return "@\(name)" }
+            return "%\(name)"
+        }
         if !slot.isPointer { return slot.irName }
         let loaded = ir.fresh(name)
         ir.emit(
@@ -116,8 +121,15 @@ extension LLVMEmitter {
         return dst
     }
 
-    private static func resolveCallTarget(callee: Expr, ir: IRBuilder) -> (key: String, selfArgIR: String?)? {
+    private static func resolveCallTarget(
+        callee: Expr,
+        genericArgs: [TypeExpr],
+        ir: IRBuilder
+    ) -> (key: String, selfArgIR: String?)? {
         if case .ident(let name) = callee {
+            if !genericArgs.isEmpty, let spec = specializeTypeName(name, args: genericArgs), ir.fnSigs[spec] != nil {
+                return (spec, nil)
+            }
             if let enc = ir.enclosingType, ir.fnSigs["\(enc).\(name)"] != nil {
                 return ("\(enc).\(name)", nil)
             }
@@ -140,12 +152,12 @@ extension LLVMEmitter {
         return nil
     }
 
-    private static func emitCall(
+    private static func tryEmitSpecialCall(
         callee: Expr,
         genericArgs: [TypeExpr],
         args: [CallArg],
         into ir: inout IRBuilder
-    ) -> String {
+    ) -> String? {
         if case .ident(let typeName) = callee {
             if let spec = specializeTypeName(typeName, args: genericArgs),
                 isConcreteStruct(spec, layouts: ir.structLayouts)
@@ -156,12 +168,8 @@ extension LLVMEmitter {
                 return emitStructConstruct(typeName: typeName, args: args, into: &ir)
             }
         }
-        if let simdStatic = tryEmitSimdStaticCall(callee: callee, args: args, into: &ir) {
-            return simdStatic
-        }
-        if let simdInst = tryEmitSimdInstanceCall(callee: callee, args: args, into: &ir) {
-            return simdInst
-        }
+        if let simdStatic = tryEmitSimdStaticCall(callee: callee, args: args, into: &ir) { return simdStatic }
+        if let simdInst = tryEmitSimdInstanceCall(callee: callee, args: args, into: &ir) { return simdInst }
         if let runtimeIntrinsic = tryEmitTypeRuntimeCall(callee: callee, args: args, into: &ir) {
             return runtimeIntrinsic
         }
@@ -175,7 +183,19 @@ extension LLVMEmitter {
         {
             return intrinsic
         }
-        guard let target = resolveCallTarget(callee: callee, ir: ir),
+        return tryEmitIndirectFnCall(callee: callee, args: args, into: &ir)
+    }
+
+    private static func emitCall(
+        callee: Expr,
+        genericArgs: [TypeExpr],
+        args: [CallArg],
+        into ir: inout IRBuilder
+    ) -> String {
+        if let special = tryEmitSpecialCall(callee: callee, genericArgs: genericArgs, args: args, into: &ir) {
+            return special
+        }
+        guard let target = resolveCallTarget(callee: callee, genericArgs: genericArgs, ir: ir),
             let sig = ir.fnSigs[target.key]
         else { return "0" }
         let key = target.key

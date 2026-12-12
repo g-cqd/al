@@ -95,8 +95,12 @@ extension LLVMEmitter {
     private static func inferCallType(callee: Expr, genericArgs: [TypeExpr], ir: IRBuilder, hint: AlType) -> AlType {
         switch callee {
             case .ident(let fnName):
-                if let spec = specializeTypeName(fnName, args: genericArgs), ir.structLayouts[spec] != nil {
-                    return .structType(spec)
+                if !genericArgs.isEmpty, let spec = specializeTypeName(fnName, args: genericArgs) {
+                    if ir.structLayouts[spec] != nil { return .structType(spec) }
+                    if let sig = ir.fnSigs[spec] { return sig.returnType }
+                }
+                if let localTy = ir.locals[fnName]?.type, case .fnType(_, let retTy) = localTy.unwrappedSecret {
+                    return retTy
                 }
                 if ir.structLayouts[fnName] != nil { return .structType(fnName) }
                 if let enc = ir.enclosingType, let sig = ir.fnSigs["\(enc).\(fnName)"] { return sig.returnType }
@@ -120,26 +124,9 @@ extension LLVMEmitter {
                     }
                 }
                 if case .ident(let baseName) = baseExpr {
-                    if baseName == "ConstantTime" {
-                        switch methodName {
-                            case "begin_timing_safe": return .u64
-                            case "is_dit_enabled": return .bool
-                            case "wipe", "end_timing_safe": return .void
-                            case "barrier": return hint
-                            default: break
-                        }
+                    if let builtinTy = inferBuiltinCallType(baseName: baseName, methodName: methodName, hint: hint) {
+                        return builtinTy
                     }
-                    if baseName == "ObjC" {
-                        switch methodName {
-                            case "load_u32": return .u32
-                            case "load_f32": return .f32
-                            case "void0", "void1", "void3", "set_bytes_u32", "dispatch_1d", "dispatch_2d", "store_u32",
-                                "store_f32":
-                                return .void
-                            default: return .u64
-                        }
-                    }
-                    if baseName == "Semaphore", methodName == "create" { return .structType("Semaphore") }
                     if ir.enumLayouts[baseName]?.case(methodName) != nil { return .enumType(baseName) }
                     if let slot = ir.locals[baseName], let owner = structTypeName(slot.type) {
                         if let intrinsicTy = inferConcurrencyMethodType(owner: owner, methodName: methodName, ir: ir) {
@@ -152,6 +139,38 @@ extension LLVMEmitter {
                 return hint
             default:
                 return hint
+        }
+    }
+
+    private static func inferBuiltinCallType(baseName: String, methodName: String, hint: AlType) -> AlType? {
+        switch baseName {
+            case "ConstantTime":
+                switch methodName {
+                    case "begin_timing_safe": return .u64
+                    case "is_dit_enabled": return .bool
+                    case "wipe", "end_timing_safe": return .void
+                    case "barrier": return hint
+                    default: return nil
+                }
+            case "RawBuf":
+                switch methodName {
+                    case "load_u8", "str_byte": return .u8
+                    case "free", "store_u8", "store_u64": return .void
+                    default: return .u64
+                }
+            case "ObjC":
+                switch methodName {
+                    case "load_u32": return .u32
+                    case "load_f32": return .f32
+                    case "void0", "void1", "void3", "set_bytes_u32", "dispatch_1d", "dispatch_2d", "store_u32",
+                        "store_f32":
+                        return .void
+                    default: return .u64
+                }
+            case "Semaphore" where methodName == "create":
+                return .structType("Semaphore")
+            default:
+                return nil
         }
     }
 

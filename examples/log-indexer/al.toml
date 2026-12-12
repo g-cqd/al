@@ -1,0 +1,9 @@
+[package]
+name = "log_indexer"
+policy = "proven"
+
+[workspace]
+members = ["deps/scanner"]
+
+[dependencies]
+scanner = { path = "deps/scanner", min_policy = "proven", allow_effects = ["total"] }

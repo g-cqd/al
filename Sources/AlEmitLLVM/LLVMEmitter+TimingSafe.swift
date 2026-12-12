@@ -9,7 +9,12 @@ extension LLVMEmitter {
             ir.activeActorLock = actorName
             ir.runtime.actorLocks.insert(actorName)
             ir.runtime.needsUnfairLock = true
-            ir.emit("call void @os_unfair_lock_lock(ptr @__al_actor_lock_\(actorName))")
+            if ir.platform == .linuxX86_64 {
+                let rc = ir.fresh("alk")
+                ir.emit("\(rc) = call i32 @pthread_mutex_lock(ptr @__al_actor_lock_\(actorName))")
+            } else {
+                ir.emit("call void @os_unfair_lock_lock(ptr @__al_actor_lock_\(actorName))")
+            }
         }
         if fn.spec?.effects.contains(.constantTime) == true {
             ir.runtime.needsTimingSafe = true
@@ -25,7 +30,12 @@ extension LLVMEmitter {
             ir.emit("call void @timingsafe_restore_if_supported(i64 \(ditTok))")
         }
         if let actorName = ir.activeActorLock {
-            ir.emit("call void @os_unfair_lock_unlock(ptr @__al_actor_lock_\(actorName))")
+            if ir.platform == .linuxX86_64 {
+                let rc = ir.fresh("aulk")
+                ir.emit("\(rc) = call i32 @pthread_mutex_unlock(ptr @__al_actor_lock_\(actorName))")
+            } else {
+                ir.emit("call void @os_unfair_lock_unlock(ptr @__al_actor_lock_\(actorName))")
+            }
         }
     }
 

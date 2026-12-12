@@ -1,0 +1,222 @@
+mod al.std.collections.owned
+
+/// Typed error domain for linear heap-growing [[OwnedVecU64]] and [[OwnedMapU64]] containers.
+pub enum OwnedError {
+    case allocation_failed
+    case out_of_bounds(usize)
+    case empty
+    case key_not_found
+}
+
+/// Linear auto-growing heap-backed `u64` vector (`realloc` geometric doubling).
+///
+/// Declared `linear` so `AlCheck` proves at compile time that every `OwnedVecU64` is
+/// explicitly released (`defer { v.release() }`) on both normal return and `throw` paths.
+pub linear struct OwnedVecU64 {
+    var data_ptr: u64
+    var len: usize
+    var cap: usize
+
+    /// Allocates an empty linear [[OwnedVecU64]] with initial capacity `initial_cap`.
+    pub fun create(initial_cap: usize) throws(OwnedError) -> OwnedVecU64 {
+        let cap: usize = initial_cap < 4 ? 4 : initial_cap
+        let ptr: u64 = RawBuf.alloc(bytes: (cap * 8) as u64)
+        if ptr == 0 { throw OwnedError.allocation_failed }
+        OwnedVecU64(data_ptr: ptr, len: 0, cap: cap)
+    }
+
+    pub fun count(self) -> usize    { self.len }
+    pub fun capacity(self) -> usize { self.cap }
+
+    private fun grow(mut self) throws(OwnedError) {
+        let new_cap: usize = self.cap * 2
+        let next_ptr: u64 = RawBuf.realloc(self.data_ptr, bytes: (new_cap * 8) as u64)
+        if next_ptr == 0 { throw OwnedError.allocation_failed }
+        self.data_ptr = next_ptr
+        self.cap = new_cap
+    }
+
+    /// Appends `value`, automatically doubling heap capacity via `realloc` when full.
+    pub fun push(mut self, _ value: u64) throws(OwnedError) {
+        if self.len >= self.cap {
+            try self.grow()
+        }
+        RawBuf.store_u64(self.data_ptr, at: self.len as u64, value)
+        self.len += 1
+    }
+
+    /// Returns the element at `index`, throwing `OwnedError.out_of_bounds(index)` if out of range.
+    pub fun get(self, at index: usize) throws(OwnedError) -> u64 {
+        if index >= self.len { throw OwnedError.out_of_bounds(index) }
+        RawBuf.load_u64(self.data_ptr, at: index as u64)
+    }
+
+    /// Pops and returns the last element, throwing `OwnedError.empty` when empty.
+    pub fun pop(mut self) throws(OwnedError) -> u64 {
+        if self.len == 0 { throw OwnedError.empty }
+        self.len -= 1
+        RawBuf.load_u64(self.data_ptr, at: self.len as u64)
+    }
+
+    /// Consumes this linear [[OwnedVecU64]] and frees its heap buffer.
+    pub fun release(move self) {
+        if self.data_ptr != 0 { RawBuf.free(self.data_ptr) }
+    }
+}
+
+/// Linear auto-rehashing open-addressing `u64 -> u64` hash map (doubles at > 70% load factor).
+pub linear struct OwnedMapU64 {
+    var keys_ptr: u64
+    var vals_ptr: u64
+    var states_ptr: u64
+    var mask: usize
+    var len: usize
+
+    private fun hash_key(_ key: u64) -> u64 {
+        let m1: u64 = (key ^ (key >> 30)) *% 0xBF58476D1CE4E5B9
+        let m2: u64 = (m1 ^ (m1 >> 27)) *% 0x94D049BB133111EB
+        m2 ^ (m2 >> 31)
+    }
+
+    /// Allocates a new linear [[OwnedMapU64]] with initial power-of-two capacity (`8`).
+    pub fun create() throws(OwnedError) -> OwnedMapU64 {
+        let kp: u64 = RawBuf.alloc(bytes: 64)
+        let vp: u64 = RawBuf.alloc(bytes: 64)
+        let sp: u64 = RawBuf.alloc(bytes: 8)
+        if kp == 0 || vp == 0 || sp == 0 {
+            if kp != 0 { RawBuf.free(kp) }
+            if vp != 0 { RawBuf.free(vp) }
+            if sp != 0 { RawBuf.free(sp) }
+            throw OwnedError.allocation_failed
+        }
+        OwnedMapU64(keys_ptr: kp, vals_ptr: vp, states_ptr: sp, mask: 7, len: 0)
+    }
+
+    pub fun count(self) -> usize    { self.len }
+    pub fun capacity(self) -> usize { self.mask + 1 }
+
+    private fun insert_into(
+        kp: u64, vp: u64, sp: u64, mask: usize, key: u64, value: u64
+    ) -> bool {
+        if mask >= 1_000_000_000 { return false }
+        let cap: usize = mask + 1
+        let h: u64 = OwnedMapU64.hash_key(key)
+        let start: usize = (h as usize) & mask
+        var first_tomb: usize = cap
+        for step in 0..cap {
+            let idx: usize = (start +% step) & mask
+            let st: u8 = RawBuf.load_u8(sp, at: idx as u64)
+            if st == 1 && RawBuf.load_u64(kp, at: idx as u64) == key {
+                RawBuf.store_u64(vp, at: idx as u64, value)
+                return false
+            }
+            if st == 2 && first_tomb == cap { first_tomb = idx }
+            if st == 0 {
+                let dst: usize = first_tomb < cap ? first_tomb : idx
+                RawBuf.store_u64(kp, at: dst as u64, key)
+                RawBuf.store_u64(vp, at: dst as u64, value)
+                RawBuf.store_u8(sp, at: dst as u64, 1)
+                return true
+            }
+        }
+        false
+    }
+
+    private fun rehash(mut self) throws(OwnedError) {
+        let old_cap: usize = self.mask + 1
+        let new_cap: usize = old_cap * 2
+        let new_mask: usize = new_cap - 1
+        let nkp: u64 = RawBuf.alloc(bytes: (new_cap * 8) as u64)
+        let nvp: u64 = RawBuf.alloc(bytes: (new_cap * 8) as u64)
+        let nsp: u64 = RawBuf.alloc(bytes: new_cap as u64)
+        if nkp == 0 || nvp == 0 || nsp == 0 {
+            if nkp != 0 { RawBuf.free(nkp) }
+            if nvp != 0 { RawBuf.free(nvp) }
+            if nsp != 0 { RawBuf.free(nsp) }
+            throw OwnedError.allocation_failed
+        }
+        for i in 0..old_cap {
+            if RawBuf.load_u8(self.states_ptr, at: i as u64) == 1 {
+                let k: u64 = RawBuf.load_u64(self.keys_ptr, at: i as u64)
+                let v: u64 = RawBuf.load_u64(self.vals_ptr, at: i as u64)
+                let _ins: bool = OwnedMapU64.insert_into(nkp, nvp, nsp, mask: new_mask, key: k, value: v)
+            }
+        }
+        RawBuf.free(self.keys_ptr); RawBuf.free(self.vals_ptr); RawBuf.free(self.states_ptr)
+        self.keys_ptr = nkp; self.vals_ptr = nvp; self.states_ptr = nsp; self.mask = new_mask
+    }
+
+    /// Inserts or updates `(key, value)`, automatically rehashing when load exceeds 70%.
+    pub fun put(mut self, key: u64, value: u64) throws(OwnedError) {
+        if (self.len + 1) * 10 >= (self.mask + 1) * 7 {
+            try self.rehash()
+        }
+        if OwnedMapU64.insert_into(self.keys_ptr, self.vals_ptr, self.states_ptr, mask: self.mask, key: key, value: value) {
+            self.len += 1
+        }
+    }
+
+    /// Looks up `key`, throwing `OwnedError.key_not_found` when absent.
+    pub fun get(self, key: u64) throws(OwnedError) -> u64 {
+        let cap: usize = self.mask + 1
+        let start: usize = (OwnedMapU64.hash_key(key) as usize) & self.mask
+        for step in 0..cap {
+            let idx: usize = (start + step) & self.mask
+            let st: u8 = RawBuf.load_u8(self.states_ptr, at: idx as u64)
+            if st == 0 { throw OwnedError.key_not_found }
+            if st == 1 && RawBuf.load_u64(self.keys_ptr, at: idx as u64) == key {
+                return RawBuf.load_u64(self.vals_ptr, at: idx as u64)
+            }
+        }
+        throw OwnedError.key_not_found
+    }
+
+    /// Consumes this linear [[OwnedMapU64]] and frees all backing heap buffers.
+    pub fun release(move self) {
+        if self.keys_ptr != 0 { RawBuf.free(self.keys_ptr) }
+        if self.vals_ptr != 0 { RawBuf.free(self.vals_ptr) }
+        if self.states_ptr != 0 { RawBuf.free(self.states_ptr) }
+    }
+}
+
+suite "Linear Heap-Growing OwnedVecU64 & Auto-Rehashing OwnedMapU64" {
+    throws test "OwnedVecU64 auto-grows via realloc across 64 pushes and throws out_of_bounds" {
+        var v: OwnedVecU64 = try OwnedVecU64.create(initial_cap: 4)
+        defer { v.release() }
+        for i in 0..64 {
+            try v.push((i as u64) *% 3 +% 1)
+        }
+        let first: u64 = try v.get(at: 0)
+        let last: u64 = try v.pop()
+        let oob: usize = do {
+            let _x: u64 = try v.get(at: 999)
+            0
+        } catch err {
+            switch err {
+                case .out_of_bounds(i) { i }
+                default { 0 }
+            }
+        }
+        v.capacity() >= 64 && v.count() == 63 && first == 1 && last == 190 && oob == 999
+    }
+
+    throws test "OwnedMapU64 auto-rehashes from 8 -> 64 slots across 40 insertions without losing entries" {
+        var m: OwnedMapU64 = try OwnedMapU64.create()
+        defer { m.release() }
+        for i in 1..41 {
+            try m.put(key: (i as u64) *% 100, value: (i as u64) *% 7)
+        }
+        let v1: u64 = try m.get(key: 100)
+        let v40: u64 = try m.get(key: 4000)
+        let missing: bool = do {
+            let _x: u64 = try m.get(key: 999_999)
+            false
+        } catch err {
+            switch err {
+                case .key_not_found { true }
+                default { false }
+            }
+        }
+        m.count() == 40 && m.capacity() >= 64 && v1 == 7 && v40 == 280 && missing
+    }
+}

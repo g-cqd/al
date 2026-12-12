@@ -187,6 +187,10 @@ extension Verifier {
             case .charLit: return .u8
             case .intLit: return hint.isInt ? hint : .i32
             case .cast(_, let ty): return resolveScalarType(ty)
+            case .call(.member(.ident("RawBuf"), let m), _, _):
+                return m == "load_u8" || m == "str_byte" ? .u8 : .u64
+            case .call(.member(.ident("ObjC"), let m), _, _):
+                return m == "load_u32" ? .u32 : .u64
             case .binary(let op, let lhs, let rhs):
                 switch op {
                     case .eq, .ne, .lt, .le, .gt, .ge, .and, .or, .imply, .equiv: return .bool
@@ -256,6 +260,12 @@ extension Verifier {
     ) -> String {
         if case .member(.ident("reflect"), "declassify") = callee, let first = args.first {
             return lowerExpr(first.value, env: env, ctx: &ctx, hint: hint)
+        }
+        if case .member(.ident("RawBuf"), let m) = callee {
+            let w = (m == "load_u8" || m == "str_byte") ? 8 : 64
+            let sym = ctx.fresh("rb")
+            ctx.decls.append("(declare-const \(sym) (_ BitVec \(w)))")
+            return sym
         }
         let key: String?
         if case .ident(let fnName) = callee {

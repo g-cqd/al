@@ -143,6 +143,14 @@ public enum Checker {
         for specStruct in specializedStructs {
             collectDeclarationMetadata(.structDecl(specStruct), into: &meta)
         }
+        let specializedFunctions = collectSpecializedFunctions(
+            from: module,
+            typeConformances: meta.typeConformances,
+            diagnostics: &meta.diagnostics
+        )
+        for specFn in specializedFunctions {
+            meta.registerFn(specFn, qualifiedName: specFn.name)
+        }
         verifyProtocolConformances(
             typeConformances: meta.typeConformances,
             protocols: meta.protocols,
@@ -159,8 +167,10 @@ public enum Checker {
             structLayouts: meta.structLayouts,
             enumLayouts: meta.enumLayouts
         )
-        for item in collectCheckableFunctions(from: module.declarations, specialized: specializedStructs)
-        where !item.fn.isNative {
+        let checkableFns =
+            collectCheckableFunctions(from: module.declarations, specialized: specializedStructs)
+            + specializedFunctions.map { (qualified: $0.name, enclosing: nil as String?, fn: $0) }
+        for item in checkableFns where !item.fn.isNative {
             var ctx = makeContext(
                 fn: item.fn,
                 qualifiedName: item.qualified,
@@ -169,9 +179,11 @@ public enum Checker {
                 tables: tables
             )
             checkFunctionHeader(item.fn, module: module, ctx: &ctx)
-            _ = checkBlock(item.fn.body, ctx: &ctx)
-            for leaked in ctx.unconsumedLinear.sorted() {
-                ctx.error("linear value '\(leaked)' is never consumed before function exit")
+            if item.fn.genericParams.isEmpty {
+                _ = checkBlock(item.fn.body, ctx: &ctx)
+                for leaked in ctx.unconsumedLinear.sorted() {
+                    ctx.error("linear value '\(leaked)' is never consumed before function exit")
+                }
             }
             meta.diagnostics.append(contentsOf: ctx.diagnostics)
         }
@@ -182,10 +194,13 @@ public enum Checker {
             functionTypes: meta.fnSigs,
             structLayouts: meta.structLayouts,
             enumLayouts: meta.enumLayouts,
-            specializedStructs: specializedStructs
+            specializedStructs: specializedStructs,
+            specializedFunctions: specializedFunctions
         )
     }
+}
 
+extension Checker {
     private static func collectDeclarationMetadata(_ decl: Decl, into meta: inout ModuleMetadata) {
         switch decl {
             case .structDecl(let s):

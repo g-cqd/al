@@ -172,8 +172,9 @@ extension LLVMEmitter {
                 let bytes = ir.fresh("mmap_bytes")
                 let ptr = ir.fresh("\(name)_mmap")
                 ir.emit("\(bytes) = mul i64 \(count64), \(elemBytes)")
-                // Darwin: PROT_READ|PROT_WRITE (3), MAP_PRIVATE|MAP_ANON (0x1002 = 4098), fd = -1, off = 0
-                ir.emit("\(ptr) = call ptr @mmap(ptr null, i64 \(bytes), i32 3, i32 4098, i32 -1, i64 0)")
+                // Darwin MAP_PRIVATE|MAP_ANON = 0x1002 (4098); Linux MAP_PRIVATE|MAP_ANONYMOUS = 0x22 (34)
+                let mmapFlags = ir.platform == .linuxX86_64 ? 34 : 4098
+                ir.emit("\(ptr) = call ptr @mmap(ptr null, i64 \(bytes), i32 3, i32 \(mmapFlags), i32 -1, i64 0)")
                 ir.locals[name] = LocalSlot(irName: ptr, type: .span(elem), isPointer: false, lenName: count64)
                 return true
             }

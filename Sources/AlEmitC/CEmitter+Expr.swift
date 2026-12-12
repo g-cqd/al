@@ -20,6 +20,7 @@ extension CEmitter {
                 return "\(cType(elem)) __attribute__((vector_size(\(lanes) * sizeof(\(cType(elem))))))"
             case .secret(let inner): return cType(inner)
             case .linear(let n), .structType(let n), .enumType(let n): return n
+            case .fnType: return "void *"
         }
     }
 

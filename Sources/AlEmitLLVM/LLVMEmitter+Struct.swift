@@ -50,7 +50,7 @@ extension LLVMEmitter {
             case .u64, .i64, .usize: return "i64"
             case .f32: return "float"
             case .f64: return "double"
-            case .span: return "ptr"
+            case .span, .fnType: return "ptr"
             case .simd(let lanes, let elem):
                 return "<\(lanes) x \(llvmType(elem, layouts: layouts, enumLayouts: enumLayouts))>"
             case .secret(let inner): return llvmType(inner, layouts: layouts, enumLayouts: enumLayouts)
@@ -79,6 +79,8 @@ extension LLVMEmitter {
         if case .enumType = dst.unwrappedSecret { return val }
         if case .simd = src.unwrappedSecret { return val }
         if case .simd = dst.unwrappedSecret { return val }
+        if case .fnType = dst.unwrappedSecret { return val }
+        if case .fnType = src.unwrappedSecret { return val }
         if dst == .void { return val }
         let srcFloat = src.unwrappedSecret == .f32 || src.unwrappedSecret == .f64
         let dstFloat = dst.unwrappedSecret == .f32 || dst.unwrappedSecret == .f64
@@ -147,6 +149,8 @@ extension LLVMEmitter {
                         }
                         return .structType(name)
                 }
+            case .fnType(_, _, _, let params, let result):
+                return .fnType(params: params.map(resolveTypeExpr), returnType: resolveTypeExpr(result))
             default:
                 return .i32
         }

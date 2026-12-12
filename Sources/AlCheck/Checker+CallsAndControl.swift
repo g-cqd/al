@@ -55,6 +55,34 @@ extension Checker {
         }
     }
 
+    private static func checkBuiltinStaticType(
+        baseName: String,
+        methodName: String,
+        args: [CallArg],
+        ctx: inout FunctionContext
+    ) -> AlType? {
+        if baseName == "ConstantTime" {
+            return checkConstantTimeIntrinsic(method: methodName, args: args, ctx: &ctx)
+        }
+        if baseName == "RawBuf" {
+            switch methodName {
+                case "load_u8", "str_byte": return .u8
+                case "free", "store_u8", "store_u64": return .void
+                default: return .u64
+            }
+        }
+        if baseName == "ObjC" {
+            switch methodName {
+                case "load_u32": return .u32
+                case "load_f32": return .f32
+                case "void0", "void1", "void3", "set_bytes_u32", "dispatch_1d", "dispatch_2d", "store_u32", "store_f32":
+                    return .void
+                default: return .u64
+            }
+        }
+        return nil
+    }
+
     private static func resolveCalleeName(
         _ callee: Expr,
         genericArgs: [TypeExpr],
@@ -63,8 +91,16 @@ extension Checker {
     ) -> (directType: AlType?, name: String?) {
         switch callee {
             case .ident(let name):
-                if let spec = specializedStructName(name, args: genericArgs), ctx.structLayouts[spec] != nil {
-                    return (ctx.linearTypes.contains(name) ? .linear(spec) : .structType(spec), nil)
+                if !genericArgs.isEmpty, let spec = specializedStructName(name, args: genericArgs) {
+                    if ctx.structLayouts[spec] != nil {
+                        return (ctx.linearTypes.contains(name) ? .linear(spec) : .structType(spec), nil)
+                    }
+                    if ctx.fnSigs[spec] != nil {
+                        return (nil, spec)
+                    }
+                }
+                if let localTy = ctx.env[name], case .fnType(_, let retTy) = localTy.unwrappedSecret {
+                    return (retTy, nil)
                 }
                 if ctx.structLayouts[name] != nil {
                     return (ctx.linearTypes.contains(name) ? .linear(name) : .structType(name), nil)
@@ -87,22 +123,13 @@ extension Checker {
                 }
                 return (nil, "\(baseName).\(methodName)")
             case .member(.ident(let baseName), let methodName):
-                if baseName == "ConstantTime",
-                    let ctType = checkConstantTimeIntrinsic(method: methodName, args: args, ctx: &ctx)
-                {
-                    return (ctType, nil)
-                }
-                if baseName == "ObjC" {
-                    let ty: AlType =
-                        switch methodName {
-                            case "load_u32": .u32
-                            case "load_f32": .f32
-                            case "void0", "void1", "void3", "set_bytes_u32", "dispatch_1d", "dispatch_2d", "store_u32",
-                                "store_f32":
-                                .void
-                            default: .u64
-                        }
-                    return (ty, nil)
+                if let intrinsic = checkBuiltinStaticType(
+                    baseName: baseName,
+                    methodName: methodName,
+                    args: args,
+                    ctx: &ctx
+                ) {
+                    return (intrinsic, nil)
                 }
                 if let localTy = ctx.env[baseName], case .simd(let lanes, let elem) = localTy.unwrappedSecret {
                     return (checkSimdInstanceType(lanes: lanes, elem: elem, method: methodName), nil)

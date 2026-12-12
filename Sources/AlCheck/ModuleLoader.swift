@@ -184,6 +184,17 @@ public enum ModuleLoader {
                 let full = (root as NSString).appendingPathComponent(rel)
                 if fm.fileExists(atPath: full) { return full }
             }
+            if let last = pathSegments.last {
+                let rootURL = URL(fileURLWithPath: root)
+                if rootURL.lastPathComponent == "src",
+                    rootURL.deletingLastPathComponent().lastPathComponent == last
+                {
+                    let pkgLib = rootURL.appendingPathComponent("lib.al").path
+                    if fm.fileExists(atPath: pkgLib) { return pkgLib }
+                }
+                let depLib = rootURL.appendingPathComponent("deps/\(last)/src/lib.al").path
+                if fm.fileExists(atPath: depLib) { return depLib }
+            }
         }
         return nil
     }

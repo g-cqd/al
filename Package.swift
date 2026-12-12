@@ -1,4 +1,5 @@
 // swift-tools-version: 6.4
+import Foundation
 import PackageDescription
 
 let strictSettings: [SwiftSetting] = [
@@ -9,6 +10,27 @@ let strictSettings: [SwiftSetting] = [
     .enableUpcomingFeature("InternalImportsByDefault"),
     .enableUpcomingFeature("MemberImportVisibility")
 ]
+
+let packageRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+let localFamilyFormal = packageRoot.appendingPathComponent("../family/AemiFormal").standardizedFileURL.path
+let localFamilyLSP = packageRoot.appendingPathComponent("../family/AemiLSP").standardizedFileURL.path
+let useLocalFamily =
+    ProcessInfo.processInfo.environment["AL_USE_REMOTE_DEPS"] != "1"
+    && FileManager.default.fileExists(atPath: localFamilyFormal)
+    && FileManager.default.fileExists(atPath: localFamilyLSP)
+
+let packageDependencies: [Package.Dependency] =
+    if useLocalFamily {
+        [
+            .package(path: "../family/AemiFormal"),
+            .package(path: "../family/AemiLSP")
+        ]
+    } else {
+        [
+            .package(url: "https://github.com/g-cqd/AemiFormal.git", branch: "main"),
+            .package(url: "https://github.com/g-cqd/AemiLSP.git", branch: "main")
+        ]
+    }
 
 let package = Package(
     name: "al",
@@ -31,10 +53,7 @@ let package = Package(
         .library(name: "AlLSP", targets: ["AlLSP"]),
         .executable(name: "al", targets: ["al"])
     ],
-    dependencies: [
-        .package(path: "../family/AemiFormal"),
-        .package(path: "../family/AemiLSP")
-    ],
+    dependencies: packageDependencies,
     targets: [
         .target(
             name: "AlLex",

@@ -2,15 +2,16 @@ mod al.bootstrap.emit.macho_obj
 
 /// Self-hosted 64-bit Apple Silicon Mach-O relocatable object (`.o`) writer written in pure `al`.
 ///
-/// Produces a valid `MH_MAGIC_64` (`0xFEEDFACF`), `CPU_TYPE_ARM64` (`0x0100000C`), `MH_OBJECT` (`1`)
-/// binary containing `LC_SEGMENT_64` + `__text` section holding `al1`'s emitted ARM64 machine code.
+/// Produces a real linkable `MH_MAGIC_64` (`0xFEEDFACF`), `CPU_TYPE_ARM64` (`0x0100000C`),
+/// `MH_OBJECT` (`1`) binary containing `LC_SEGMENT_64` (`__text`), `LC_SYMTAB`, `nlist_64`
+/// external symbol entries (`_name`), and a NUL-terminated string table directly linkable by Apple `ld`!
 pub struct SelfHostMachO {
-    /// Mach-O 64-bit header (32B) + `LC_SEGMENT_64` (72B) + 1 `section_64` (80B) = 184 bytes.
+    /// Mach-O 64-bit header (32B) + `LC_SEGMENT_64` (72B) + `section_64` (80B) + `LC_SYMTAB` (24B) = 208 bytes.
     pub fun header_size() -> usize
     spec {
-        ensures result == 184
+        ensures result == 208
     } {
-        184
+        208
     }
 
     private fun write_le32(mut out: Span<u8>, at pos: usize, _ v: u32) -> usize {
@@ -28,8 +29,10 @@ pub struct SelfHostMachO {
         SelfHostMachO.write_le32(mut out, at: mid, ((v >> 32) & 0xFFFFFFFF) as u32)
     }
 
-    /// Writes a 16-byte NUL-padded ASCII name (`__text`, `__TEXT`).
-    private fun write_name16(mut out: Span<u8>, at pos: usize, _ b0: u8, _ b1: u8, _ b2: u8, _ b3: u8, _ b4: u8, _ b5: u8) -> usize {
+    private fun write_name16(
+        mut out: Span<u8>, at pos: usize,
+        _ b0: u8, _ b1: u8, _ b2: u8, _ b3: u8, _ b4: u8, _ b5: u8
+    ) -> usize {
         for i in 0..16 {
             if pos + i < out.len { out[pos + i] = 0 }
         }
@@ -40,59 +43,140 @@ pub struct SelfHostMachO {
         pos + 16
     }
 
-    /// Emits a complete 64-bit ARM64 Mach-O `.o` object into `out` from `code[0..<text_len]`,
-    /// returning the total byte size of the object file (`184 + text_len`).
-    pub fun emit_object(_ code: Span<u8>, text_len: usize, mut out: Span<u8>) -> usize {
-        let total: usize = SelfHostMachO.header_size() + text_len
-        if total > out.len { return 0 }
+    private fun count_dir_entries(_ fn_dir: Span<u64>) -> usize {
+        var n: usize = 0
+        for i in 0..fn_dir.len {
+            if fn_dir[i] == 0 { return n }
+            n += 1
+        }
+        n
+    }
 
-        // 1. mach_header_64 (32 bytes)
+    private fun measure_strtab(_ tokens: Span<u64>, _ fn_dir: Span<u64>, nsyms: usize) -> usize {
+        var sz: usize = 1 // leading NUL byte
+        for i in 0..nsyms {
+            let tidx: usize = ((fn_dir[i] >> 32) & 0xFFFFFFFF) as usize
+            let nlen: usize = tidx < tokens.len ? tok_len(tokens[tidx]) : 0
+            sz += 1 + nlen + 1 // '_' + name + '\0'
+        }
+        (sz + 3) & (~3)
+    }
+
+    private fun emit_headers(
+        mut out: Span<u8>, text_len: usize, symoff: usize, nsyms: usize, stroff: usize, strsize: usize
+    ) -> usize {
         var p: usize = 0
+        // 1. mach_header_64 (32 bytes)
         p = SelfHostMachO.write_le32(mut out, at: p, 0xFEEDFACF) // MH_MAGIC_64
         p = SelfHostMachO.write_le32(mut out, at: p, 0x0100000C) // CPU_TYPE_ARM64
         p = SelfHostMachO.write_le32(mut out, at: p, 0)          // CPU_SUBTYPE_ARM64_ALL
         p = SelfHostMachO.write_le32(mut out, at: p, 1)          // MH_OBJECT
-        p = SelfHostMachO.write_le32(mut out, at: p, 1)          // ncmds = 1 (LC_SEGMENT_64)
-        p = SelfHostMachO.write_le32(mut out, at: p, 152)        // sizeofcmds = 72 + 80
+        p = SelfHostMachO.write_le32(mut out, at: p, 2)          // ncmds = 2 (LC_SEGMENT_64 + LC_SYMTAB)
+        p = SelfHostMachO.write_le32(mut out, at: p, 176)        // sizeofcmds = 152 + 24
         p = SelfHostMachO.write_le32(mut out, at: p, 0x2000)     // MH_SUBSECTIONS_VIA_SYMBOLS
-        p = SelfHostMachO.write_le32(mut out, at: p, 0)          // reserved
+        p = SelfHostMachO.write_le32(mut out, at: p, 0)
 
-        // 2. segment_command_64 (72 bytes)
-        p = SelfHostMachO.write_le32(mut out, at: p, 0x19)       // LC_SEGMENT_64
-        p = SelfHostMachO.write_le32(mut out, at: p, 152)        // cmdsize
-        p = SelfHostMachO.write_name16(mut out, at: p, 0, 0, 0, 0, 0, 0) // unnamed MH_OBJECT segment
-        p = SelfHostMachO.write_le64(mut out, at: p, 0)          // vmaddr
-        p = SelfHostMachO.write_le64(mut out, at: p, text_len as u64) // vmsize
-        p = SelfHostMachO.write_le64(mut out, at: p, 184)        // fileoff
-        p = SelfHostMachO.write_le64(mut out, at: p, text_len as u64) // filesize
-        p = SelfHostMachO.write_le32(mut out, at: p, 7)          // maxprot (rwx)
-        p = SelfHostMachO.write_le32(mut out, at: p, 5)          // initprot (rx)
-        p = SelfHostMachO.write_le32(mut out, at: p, 1)          // nsects = 1
-        p = SelfHostMachO.write_le32(mut out, at: p, 0)          // flags
+        // 2. LC_SEGMENT_64 (72 bytes)
+        p = SelfHostMachO.write_le32(mut out, at: p, 0x19)
+        p = SelfHostMachO.write_le32(mut out, at: p, 152)
+        p = SelfHostMachO.write_name16(mut out, at: p, 0, 0, 0, 0, 0, 0)
+        p = SelfHostMachO.write_le64(mut out, at: p, 0)
+        p = SelfHostMachO.write_le64(mut out, at: p, text_len as u64)
+        p = SelfHostMachO.write_le64(mut out, at: p, 208)
+        p = SelfHostMachO.write_le64(mut out, at: p, text_len as u64)
+        p = SelfHostMachO.write_le32(mut out, at: p, 7)
+        p = SelfHostMachO.write_le32(mut out, at: p, 5)
+        p = SelfHostMachO.write_le32(mut out, at: p, 1)
+        p = SelfHostMachO.write_le32(mut out, at: p, 0)
 
         // 3. section_64 `__text` in `__TEXT` (80 bytes)
-        p = SelfHostMachO.write_name16(mut out, at: p, 95, 95, 116, 101, 120, 116) // "__text"
-        p = SelfHostMachO.write_name16(mut out, at: p, 95, 95, 84, 69, 88, 84)     // "__TEXT"
-        p = SelfHostMachO.write_le64(mut out, at: p, 0)          // addr
-        p = SelfHostMachO.write_le64(mut out, at: p, text_len as u64) // size
-        p = SelfHostMachO.write_le32(mut out, at: p, 184)        // offset
-        p = SelfHostMachO.write_le32(mut out, at: p, 2)          // align = 2^2 = 4 bytes
-        p = SelfHostMachO.write_le32(mut out, at: p, 0)          // reloff
-        p = SelfHostMachO.write_le32(mut out, at: p, 0)          // nreloc
-        p = SelfHostMachO.write_le32(mut out, at: p, 0x80000400) // S_ATTR_PURE_INSTRUCTIONS | S_ATTR_SOME_INSTRUCTIONS
-        p = SelfHostMachO.write_le32(mut out, at: p, 0)          // reserved1
-        p = SelfHostMachO.write_le32(mut out, at: p, 0)          // reserved2
-        p = SelfHostMachO.write_le32(mut out, at: p, 0)          // reserved3
+        p = SelfHostMachO.write_name16(mut out, at: p, 95, 95, 116, 101, 120, 116)
+        p = SelfHostMachO.write_name16(mut out, at: p, 95, 95, 84, 69, 88, 84)
+        p = SelfHostMachO.write_le64(mut out, at: p, 0)
+        p = SelfHostMachO.write_le64(mut out, at: p, text_len as u64)
+        p = SelfHostMachO.write_le32(mut out, at: p, 208)
+        p = SelfHostMachO.write_le32(mut out, at: p, 2)
+        p = SelfHostMachO.write_le32(mut out, at: p, 0)
+        p = SelfHostMachO.write_le32(mut out, at: p, 0)
+        p = SelfHostMachO.write_le32(mut out, at: p, 0x80000400)
+        p = SelfHostMachO.write_le32(mut out, at: p, 0)
+        p = SelfHostMachO.write_le32(mut out, at: p, 0)
+        p = SelfHostMachO.write_le32(mut out, at: p, 0)
 
-        // 4. Copy ARM64 __text payload
-        for i in 0..text_len {
-            if i < code.len { out[p + i] = code[i] }
+        // 4. LC_SYMTAB (24 bytes)
+        p = SelfHostMachO.write_le32(mut out, at: p, 0x02) // LC_SYMTAB
+        p = SelfHostMachO.write_le32(mut out, at: p, 24)
+        p = SelfHostMachO.write_le32(mut out, at: p, symoff as u32)
+        p = SelfHostMachO.write_le32(mut out, at: p, nsyms as u32)
+        p = SelfHostMachO.write_le32(mut out, at: p, stroff as u32)
+        SelfHostMachO.write_le32(mut out, at: p, strsize as u32)
+    }
+
+    private fun write_symtab_and_strtab(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ fn_dir: Span<u64>, nsyms: usize,
+        symoff: usize, stroff: usize, strsize: usize, mut out: Span<u8>
+    ) {
+        for i in 0..strsize {
+            if stroff + i < out.len { out[stroff + i] = 0 }
         }
+        var str_cur: usize = 1 // index 0 is leading '\0'
+        for i in 0..nsyms {
+            let entry: u64 = fn_dir[i]
+            let tidx: usize = ((entry >> 32) & 0xFFFFFFFF) as usize
+            let fn_off: u64 = (entry >> 16) & 0xFFFF
+            let nlist_pos: usize = symoff + i * 16
+            let _a: usize = SelfHostMachO.write_le32(mut out, at: nlist_pos, str_cur as u32)
+            // n_type = 0x0F (N_SECT | N_EXT), n_sect = 1, n_desc = 0
+            let _b: usize = SelfHostMachO.write_le32(mut out, at: nlist_pos + 4, 0x0000010F)
+            let _c: usize = SelfHostMachO.write_le64(mut out, at: nlist_pos + 8, fn_off)
+
+            if stroff + str_cur < out.len { out[stroff + str_cur] = 95 } // '_'
+            str_cur += 1
+            if tidx < tokens.len {
+                let noff: usize = tok_off(tokens[tidx])
+                let nlen: usize = tok_len(tokens[tidx])
+                for k in 0..nlen {
+                    if noff + k < src.len && stroff + str_cur + k < out.len {
+                        out[stroff + str_cur + k] = src[noff + k]
+                    }
+                }
+                str_cur += nlen
+            }
+            if stroff + str_cur < out.len { out[stroff + str_cur] = 0 }
+            str_cur += 1
+        }
+    }
+
+    /// Emits a complete, Apple-`ld`-linkable 64-bit ARM64 Mach-O `.o` object with `LC_SYMTAB` symbols.
+    pub fun emit_object(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ code: Span<u8>, text_len: usize,
+        _ fn_dir: Span<u64>, mut out: Span<u8>
+    ) -> usize {
+        let nsyms: usize = SelfHostMachO.count_dir_entries(fn_dir)
+        let aligned_text: usize = (text_len + 3) & (~3)
+        let symoff: usize = SelfHostMachO.header_size() + aligned_text
+        let stroff: usize = symoff + nsyms * 16
+        let strsize: usize = SelfHostMachO.measure_strtab(tokens, fn_dir, nsyms: nsyms)
+        let total: usize = stroff + strsize
+        if total > out.len { return 0 }
+
+        let p: usize = SelfHostMachO.emit_headers(
+            mut out, text_len: text_len, symoff: symoff, nsyms: nsyms, stroff: stroff, strsize: strsize
+        )
+        for i in 0..aligned_text {
+            out[p + i] = i < text_len && i < code.len ? code[i] : 0
+        }
+        SelfHostMachO.write_symtab_and_strtab(
+            src, tokens, fn_dir, nsyms: nsyms, symoff: symoff, stroff: stroff, strsize: strsize, mut out
+        )
         total
     }
 }
 
-/// Top-level C-ABI bootstrap entry point wrapping `SelfHostMachO.emit_object`.
-pub fun al_emit_macho_object(_ code: Span<u8>, text_len: usize, mut out: Span<u8>) -> usize {
-    SelfHostMachO.emit_object(code, text_len: text_len, mut out)
+/// Top-level C-ABI bootstrap entry point emitting a linkable ARM64 Mach-O `.o` with `LC_SYMTAB`.
+pub fun al_emit_macho_object(
+    _ src: Span<u8>, _ tokens: Span<u64>, _ code: Span<u8>, text_len: usize,
+    _ fn_dir: Span<u64>, mut out: Span<u8>
+) -> usize {
+    SelfHostMachO.emit_object(src, tokens, code, text_len: text_len, fn_dir, mut out)
 }

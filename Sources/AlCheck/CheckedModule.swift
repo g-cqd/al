@@ -87,6 +87,7 @@ public struct CheckedModule: Sendable {
     public let structLayouts: [String: StructLayout]
     public let enumLayouts: [String: EnumLayout]
     public let specializedStructs: [StructDecl]
+    public let specializedFunctions: [FunctionDecl]
 
     public var isValid: Bool { diagnostics.isEmpty }
 
@@ -96,7 +97,8 @@ public struct CheckedModule: Sendable {
         functionTypes: [String: FunctionSignature],
         structLayouts: [String: StructLayout] = [:],
         enumLayouts: [String: EnumLayout] = [:],
-        specializedStructs: [StructDecl] = []
+        specializedStructs: [StructDecl] = [],
+        specializedFunctions: [FunctionDecl] = []
     ) {
         self.module = module
         self.diagnostics = diagnostics
@@ -104,5 +106,6 @@ public struct CheckedModule: Sendable {
         self.structLayouts = structLayouts
         self.enumLayouts = enumLayouts
         self.specializedStructs = specializedStructs
+        self.specializedFunctions = specializedFunctions
     }
 }

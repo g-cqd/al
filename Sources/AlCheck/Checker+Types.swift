@@ -54,7 +54,19 @@ extension Checker {
                 return .linear("Linear")
             case .optional(let inner):
                 return resolveType(inner, linearTypes: linearTypes, enumNames: enumNames, fn: fn, into: &diagnostics)
-            case .comptimeFun, .fnType:
+            case .fnType(_, _, _, let params, let result):
+                let pTys = params.map {
+                    resolveType($0, linearTypes: linearTypes, enumNames: enumNames, fn: fn, into: &diagnostics)
+                }
+                let rTy = resolveType(
+                    result,
+                    linearTypes: linearTypes,
+                    enumNames: enumNames,
+                    fn: fn,
+                    into: &diagnostics
+                )
+                return .fnType(params: pTys, returnType: rTy)
+            case .comptimeFun:
                 return .void
             case .intConstant:
                 return .usize

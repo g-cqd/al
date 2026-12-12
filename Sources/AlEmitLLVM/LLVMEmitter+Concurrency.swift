@@ -57,9 +57,10 @@ extension LLVMEmitter {
             switch expr {
                 case .call(let callee, _, let args):
                     if case .member(.ident(let base), _) = callee,
-                        base == "ObjC" || base == "HeapBuf" || base == "TaskGroup" || base == "ConstantTime"
-                            || base == "Metal" || base == "MetalDevice" || base == "MetalQueue"
-                            || base == "MetalBuffer" || base == "MetalPipeline" || base == "MetalEncoder"
+                        base == "ObjC" || base == "RawBuf" || base == "HeapBuf" || base == "TaskGroup"
+                            || base == "ConstantTime" || base == "Metal" || base == "MetalDevice"
+                            || base == "MetalQueue" || base == "MetalBuffer" || base == "MetalPipeline"
+                            || base == "MetalEncoder"
                     {
                         return true
                     }
@@ -290,7 +291,12 @@ extension LLVMEmitter {
         let valPtr = ir.fresh("val_ptr")
         ir.emit("\(lockPtr) = getelementptr inbounds %struct.\(owner), ptr \(slot.irName), i32 0, i32 0")
         ir.emit("\(valPtr) = getelementptr inbounds %struct.\(owner), ptr \(slot.irName), i32 0, i32 1")
-        ir.emit("call void @os_unfair_lock_lock(ptr \(lockPtr))")
+        if ir.platform == .linuxX86_64 {
+            let lrc = ir.fresh("mlk")
+            ir.emit("\(lrc) = call i32 @pthread_mutex_lock(ptr \(lockPtr))")
+        } else {
+            ir.emit("call void @os_unfair_lock_lock(ptr \(lockPtr))")
+        }
 
         let savedLocals = ir.locals
         if let paramName = params.first {
@@ -298,7 +304,12 @@ extension LLVMEmitter {
         }
         let result = emitBlock(body, targetType: valueType, into: &ir)
         ir.locals = savedLocals
-        ir.emit("call void @os_unfair_lock_unlock(ptr \(lockPtr))")
+        if ir.platform == .linuxX86_64 {
+            let urc = ir.fresh("mulk")
+            ir.emit("\(urc) = call i32 @pthread_mutex_unlock(ptr \(lockPtr))")
+        } else {
+            ir.emit("call void @os_unfair_lock_unlock(ptr \(lockPtr))")
+        }
         return result
     }
 }

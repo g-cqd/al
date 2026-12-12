@@ -9,6 +9,7 @@ extension LLVMEmitter {
         var needsDispatchSem: Bool = false
         var needsPthread: Bool = false
         var needsHeapAlloc: Bool = false
+        var needsRealloc: Bool = false
         var needsMmap: Bool = false
         var needsTimingSafe: Bool = false
         var needsVolatileMemset: Bool = false
@@ -20,67 +21,64 @@ extension LLVMEmitter {
         var nextWorkerId: Int = 0
     }
 
-    static func emitRuntimeHeader(_ reqs: RuntimeRequirements) -> String {
+    static func emitRuntimeHeader(_ reqs: RuntimeRequirements, platform: TargetPlatform = .host) -> String {
         var out = ""
         if !reqs.workerTypeDefs.isEmpty {
             out += reqs.workerTypeDefs.joined(separator: "\n") + "\n\n"
         }
-        if reqs.needsUnfairLock {
-            out += """
-                declare void @os_unfair_lock_lock(ptr)
-                declare void @os_unfair_lock_unlock(ptr)
-                declare zeroext i1 @os_unfair_lock_trylock(ptr)
-
-                """
-        }
-        if reqs.needsDispatchSem {
-            out += """
-                declare ptr @dispatch_semaphore_create(i64)
-                declare i64 @dispatch_semaphore_wait(ptr, i64)
-                declare i64 @dispatch_semaphore_signal(ptr)
-                declare void @dispatch_release(ptr)
-
-                """
-        }
-        if reqs.needsPthread {
-            out += """
-                declare i32 @pthread_create(ptr, ptr, ptr, ptr)
-                declare i32 @pthread_join(ptr, ptr)
-
-                """
-        }
-        if reqs.needsHeapAlloc {
-            out += """
-                declare ptr @calloc(i64, i64)
-                declare void @free(ptr)
-
-                """
-        }
-        if reqs.needsMmap {
-            out += """
-                declare ptr @mmap(ptr, i64, i32, i32, i32, i64)
-                declare i32 @munmap(ptr, i64)
-
-                """
-        }
-        if reqs.needsTimingSafe {
-            out += """
-                declare i64 @timingsafe_enable_if_supported()
-                declare void @timingsafe_restore_if_supported(i64)
-
-                """
-        }
-        if reqs.needsVolatileMemset {
-            out += "declare void @llvm.memset.p0.i64(ptr nocapture writeonly, i8, i64, i1 immarg)\n\n"
-        }
+        out += emitSyncExterns(reqs, platform: platform)
+        out += emitMemoryAndTimingExterns(reqs)
         out += emitObjCHeader(reqs.needsObjC)
         if !reqs.simdIntrinsics.isEmpty {
             out += reqs.simdIntrinsics.sorted().joined(separator: "\n") + "\n\n"
         }
         for actor in reqs.actorLocks.sorted() {
-            out += "@__al_actor_lock_\(actor) = internal global i32 0, align 4\n"
+            if platform == .linuxX86_64 {
+                out += "@__al_actor_lock_\(actor) = internal global [40 x i8] zeroinitializer, align 8\n"
+            } else {
+                out += "@__al_actor_lock_\(actor) = internal global i32 0, align 4\n"
+            }
         }
         if !reqs.actorLocks.isEmpty { out += "\n" }
+        return out
+    }
+
+    private static func emitSyncExterns(_ reqs: RuntimeRequirements, platform: TargetPlatform) -> String {
+        var out = ""
+        if reqs.needsUnfairLock {
+            out +=
+                platform == .linuxX86_64
+                ? "declare i32 @pthread_mutex_lock(ptr)\ndeclare i32 @pthread_mutex_unlock(ptr)\n\n"
+                : "declare void @os_unfair_lock_lock(ptr)\ndeclare void @os_unfair_lock_unlock(ptr)\ndeclare zeroext i1 @os_unfair_lock_trylock(ptr)\n\n"
+        }
+        if reqs.needsDispatchSem {
+            out +=
+                platform == .linuxX86_64
+                ? "declare i32 @sem_init(ptr, i32, i32)\ndeclare i32 @sem_wait(ptr)\ndeclare i32 @sem_trywait(ptr)\ndeclare i32 @sem_post(ptr)\ndeclare i32 @sem_destroy(ptr)\n\n"
+                : "declare ptr @dispatch_semaphore_create(i64)\ndeclare i64 @dispatch_semaphore_wait(ptr, i64)\ndeclare i64 @dispatch_semaphore_signal(ptr)\ndeclare void @dispatch_release(ptr)\n\n"
+        }
+        if reqs.needsPthread {
+            out += "declare i32 @pthread_create(ptr, ptr, ptr, ptr)\ndeclare i32 @pthread_join(ptr, ptr)\n\n"
+        }
+        return out
+    }
+
+    private static func emitMemoryAndTimingExterns(_ reqs: RuntimeRequirements) -> String {
+        var out = ""
+        if reqs.needsHeapAlloc || reqs.needsRealloc {
+            out += "declare ptr @calloc(i64, i64)\ndeclare void @free(ptr)\n\n"
+        }
+        if reqs.needsRealloc { out += "declare ptr @realloc(ptr, i64)\n\n" }
+        if reqs.needsMmap {
+            out += "declare ptr @mmap(ptr, i64, i32, i32, i32, i64)\ndeclare i32 @munmap(ptr, i64)\n\n"
+        }
+        if reqs.needsTimingSafe {
+            out +=
+                "declare i64 @timingsafe_enable_if_supported()\ndeclare void @timingsafe_restore_if_supported(i64)\n\n"
+        }
+        if reqs.needsVolatileMemset {
+            out += "declare void @llvm.memset.p0.i64(ptr nocapture writeonly, i8, i64, i1 immarg)\n\n"
+        }
         return out
     }
 
@@ -95,6 +93,9 @@ extension LLVMEmitter {
         }
         if case .member(.ident("ObjC"), let method) = callee {
             return tryEmitObjCCall(method: method, args: args, into: &ir)
+        }
+        if case .member(.ident("RawBuf"), let method) = callee {
+            return tryEmitRawBufCall(method: method, args: args, into: &ir)
         }
         if case .member(.ident("HeapBuf"), let method) = callee,
             case .ident(let bufName)? = args.first?.value,
@@ -132,20 +133,44 @@ extension LLVMEmitter {
         switch methodName {
             case "wait":
                 let rc = ir.fresh("sem_w")
+                if ir.platform == .linuxX86_64 {
+                    ir.emit("\(rc) = call i32 @sem_wait(ptr \(opaquePtr))")
+                    let ext = ir.fresh("sem_w64")
+                    ir.emit("\(ext) = sext i32 \(rc) to i64")
+                    return ext
+                }
                 ir.emit("\(rc) = call i64 @dispatch_semaphore_wait(ptr \(opaquePtr), i64 -1)")
                 return rc
             case "try_wait":
                 let rc = ir.fresh("sem_tw")
                 let ok = ir.fresh("sem_ok")
+                if ir.platform == .linuxX86_64 {
+                    ir.emit("\(rc) = call i32 @sem_trywait(ptr \(opaquePtr))")
+                    ir.emit("\(ok) = icmp eq i32 \(rc), 0")
+                    return ok
+                }
                 ir.emit("\(rc) = call i64 @dispatch_semaphore_wait(ptr \(opaquePtr), i64 0)")
                 ir.emit("\(ok) = icmp eq i64 \(rc), 0")
                 return ok
             case "signal":
                 let rc = ir.fresh("sem_s")
+                if ir.platform == .linuxX86_64 {
+                    ir.emit("\(rc) = call i32 @sem_post(ptr \(opaquePtr))")
+                    let ext = ir.fresh("sem_s64")
+                    ir.emit("\(ext) = sext i32 \(rc) to i64")
+                    return ext
+                }
                 ir.emit("\(rc) = call i64 @dispatch_semaphore_signal(ptr \(opaquePtr))")
                 return rc
             case "destroy":
-                ir.emit("call void @dispatch_release(ptr \(opaquePtr))")
+                if ir.platform == .linuxX86_64 {
+                    ir.runtime.needsHeapAlloc = true
+                    let drc = ir.fresh("sem_d")
+                    ir.emit("\(drc) = call i32 @sem_destroy(ptr \(opaquePtr))")
+                    ir.emit("call void @free(ptr \(opaquePtr))")
+                } else {
+                    ir.emit("call void @dispatch_release(ptr \(opaquePtr))")
+                }
                 return "0"
             default:
                 return nil
@@ -175,7 +200,16 @@ extension LLVMEmitter {
         let semInt = ir.fresh("sem_i64")
         let s1 = ir.fresh("sem_aggA")
         let s2 = ir.fresh("sem_aggB")
-        ir.emit("\(semPtr) = call ptr @dispatch_semaphore_create(i64 \(initVal))")
+        if ir.platform == .linuxX86_64 {
+            ir.runtime.needsHeapAlloc = true
+            let init32 = ir.fresh("sem_i32")
+            let irc = ir.fresh("sem_irc")
+            ir.emit("\(semPtr) = call ptr @calloc(i64 32, i64 1)")
+            ir.emit("\(init32) = trunc i64 \(initVal) to i32")
+            ir.emit("\(irc) = call i32 @sem_init(ptr \(semPtr), i32 0, i32 \(init32))")
+        } else {
+            ir.emit("\(semPtr) = call ptr @dispatch_semaphore_create(i64 \(initVal))")
+        }
         ir.emit("\(semInt) = ptrtoint ptr \(semPtr) to i64")
         ir.emit("\(s1) = insertvalue %struct.Semaphore undef, i64 \(semInt), 0")
         ir.emit("\(s2) = insertvalue %struct.Semaphore \(s1), i32 \(capVal), 1")

@@ -11,6 +11,7 @@ public indirect enum AlType: Sendable, Equatable, Hashable {
     case linear(String)
     case structType(String)
     case enumType(String)
+    case fnType(params: [AlType], returnType: AlType)
 
     public var isSecret: Bool {
         if case .secret = self { return true }
