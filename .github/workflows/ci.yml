@@ -39,7 +39,7 @@ jobs:
     env:
       AL_USE_REMOTE_DEPS: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Swift 6.4.1 via swiftly
         run: |
           curl -fsSL https://download.swift.org/swiftly/darwin/swiftly.pkg -o /tmp/swiftly.pkg
