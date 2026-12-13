@@ -88,17 +88,34 @@ extension AlIRCodegen {
         platform: MetalPlatform,
         osVersion: (major: Int, minor: Int)
     ) -> String {
+        let hasBias = epilogueHasBias(epilogue)
         var lines: [String] = []
         lines.append("@sA = internal addrspace(3) global [2560 x half] undef, align 16")
         lines.append("@sB = internal addrspace(3) global [2304 x half] undef, align 16")
-        lines.append(blockedGEMMPrologue(name: name))
+        lines.append(blockedGEMMPrologue(name: name, hasBias: hasBias))
         appendBlockedGEMMZeroInits(into: &lines)
         lines.append(blockedGEMMLoopHeaderAndStage())
         appendBlockedGEMMInnerUnroll(into: &lines)
-        appendBlockedGEMMStoreAndEpilogue(epilogue: epilogue, into: &lines)
+        appendBlockedGEMMStoreAndEpilogue(epilogue: epilogue, hasBias: hasBias, into: &lines)
         lines.append(blockedGEMMDeclsAndAttrs(needsExp: epilogueNeedsExp(epilogue)))
 
-        let kernelMD = """
+        let kernelMD =
+            hasBias
+            ? """
+            !9 = !{void (half addrspace(1)*, half addrspace(1)*, float addrspace(1)*, <4 x i32> addrspace(2)*, float addrspace(1)*, <2 x i32>, i32, i32, i32)* @\(name), !10, !11}
+            !10 = !{}
+            !11 = !{!12, !13, !14, !15, !20, !21, !22, !23, !24}
+            !12 = !{i32 0, !"air.buffer", !"air.location_index", i32 0, i32 1, !"air.read", !"air.address_space", i32 1, !"air.arg_type_size", i32 2, !"air.arg_type_align_size", i32 2, !"air.arg_type_name", !"half", !"air.arg_name", !"A"}
+            !13 = !{i32 1, !"air.buffer", !"air.location_index", i32 1, i32 1, !"air.read", !"air.address_space", i32 1, !"air.arg_type_size", i32 2, !"air.arg_type_align_size", i32 2, !"air.arg_type_name", !"half", !"air.arg_name", !"B"}
+            !14 = !{i32 2, !"air.buffer", !"air.location_index", i32 2, i32 1, !"air.read_write", !"air.address_space", i32 1, !"air.arg_type_size", i32 4, !"air.arg_type_align_size", i32 4, !"air.arg_type_name", !"float", !"air.arg_name", !"C"}
+            !15 = !{i32 3, !"air.buffer", !"air.buffer_size", i32 16, !"air.location_index", i32 3, i32 1, !"air.read", !"air.address_space", i32 2, !"air.arg_type_size", i32 16, !"air.arg_type_align_size", i32 16, !"air.arg_type_name", !"uint4", !"air.arg_name", !"dims"}
+            !20 = !{i32 4, !"air.buffer", !"air.location_index", i32 4, i32 1, !"air.read", !"air.address_space", i32 1, !"air.arg_type_size", i32 4, !"air.arg_type_align_size", i32 4, !"air.arg_type_name", !"float", !"air.arg_name", !"bias"}
+            !21 = !{i32 5, !"air.threadgroup_position_in_grid", !"air.arg_type_name", !"uint2", !"air.arg_name", !"tgid"}
+            !22 = !{i32 6, !"air.thread_index_in_threadgroup", !"air.arg_type_name", !"uint", !"air.arg_name", !"tid"}
+            !23 = !{i32 7, !"air.simdgroup_index_in_threadgroup", !"air.arg_type_name", !"uint", !"air.arg_name", !"sgid"}
+            !24 = !{i32 8, !"air.thread_index_in_simdgroup", !"air.arg_type_name", !"uint", !"air.arg_name", !"lane"}
+            """
+            : """
             !9 = !{void (half addrspace(1)*, half addrspace(1)*, float addrspace(1)*, <4 x i32> addrspace(2)*, <2 x i32>, i32, i32)* @\(name), !10, !11}
             !10 = !{}
             !11 = !{!12, !13, !14, !15, !20, !21, !22}
@@ -148,66 +165,70 @@ extension AlIRCodegen {
         }
     }
 
-    private static func blockedGEMMPrologue(name: String) -> String {
-        """
-        define void @\(name)(half addrspace(1)* noalias nonnull nocapture noundef readonly "air-buffer-no-alias" %A, half addrspace(1)* noalias nonnull nocapture noundef readonly "air-buffer-no-alias" %B, float addrspace(1)* noalias nonnull nocapture noundef writeonly "air-buffer-no-alias" %C, <4 x i32> addrspace(2)* nocapture noundef readonly align 16 dereferenceable(16) "air-buffer-no-alias" %dims, <2 x i32> noundef %tgid, i32 noundef %tid, i32 noundef %sgid) local_unnamed_addr #0 {
-        entry:
-          %d = load <4 x i32>, <4 x i32> addrspace(2)* %dims, align 16
-          %N32 = extractelement <4 x i32> %d, i64 1
-          %K32 = extractelement <4 x i32> %d, i64 2
-          %N = zext i32 %N32 to i64
-          %K = zext i32 %K32 to i64
-          %tx = extractelement <2 x i32> %tgid, i64 0
-          %ty = extractelement <2 x i32> %tgid, i64 1
-          %tgRow = shl nuw nsw i32 %ty, 6
-          %tgCol = shl nuw nsw i32 %tx, 6
-          %tgRow64 = zext i32 %tgRow to i64
-          %tgCol64 = zext i32 %tgCol to i64
-          %aRow0_32 = lshr i32 %tid, 2
-          %aColChunk = and i32 %tid, 3
-          %aCol_32 = shl nuw nsw i32 %aColChunk, 3
-          %aRow0 = zext i32 %aRow0_32 to i64
-          %aRow1 = add nuw nsw i64 %aRow0, 32
-          %aCol = zext i32 %aCol_32 to i64
-          %gARow0 = add nuw nsw i64 %tgRow64, %aRow0
-          %gARow1 = add nuw nsw i64 %tgRow64, %aRow1
-          %gABase0_r = mul nuw nsw i64 %gARow0, %K
-          %gABase0 = add nuw nsw i64 %gABase0_r, %aCol
-          %gABase1_r = mul nuw nsw i64 %gARow1, %K
-          %gABase1 = add nuw nsw i64 %gABase1_r, %aCol
-          %sAOff0_r = mul nuw nsw i64 %aRow0, 40
-          %sAOff0 = add nuw nsw i64 %sAOff0_r, %aCol
-          %sAOff1 = add nuw nsw i64 %sAOff0, 1280
-          %sAPtr0 = getelementptr inbounds [2560 x half], [2560 x half] addrspace(3)* @sA, i64 0, i64 %sAOff0
-          %sAPtr1 = getelementptr inbounds [2560 x half], [2560 x half] addrspace(3)* @sA, i64 0, i64 %sAOff1
-          %sAVec0 = bitcast half addrspace(3)* %sAPtr0 to <8 x half> addrspace(3)*
-          %sAVec1 = bitcast half addrspace(3)* %sAPtr1 to <8 x half> addrspace(3)*
-          %bRow0_32 = lshr i32 %tid, 3
-          %bColChunk = and i32 %tid, 7
-          %bCol_32 = shl nuw nsw i32 %bColChunk, 3
-          %bRow0 = zext i32 %bRow0_32 to i64
-          %bRow1 = add nuw nsw i64 %bRow0, 16
-          %bCol = zext i32 %bCol_32 to i64
-          %gBCol = add nuw nsw i64 %tgCol64, %bCol
-          %bRow0N = mul nuw nsw i64 %bRow0, %N
-          %bRow1N = mul nuw nsw i64 %bRow1, %N
-          %gBBase0 = add nuw nsw i64 %bRow0N, %gBCol
-          %gBBase1 = add nuw nsw i64 %bRow1N, %gBCol
-          %sBOff0_r = mul nuw nsw i64 %bRow0, 72
-          %sBOff0 = add nuw nsw i64 %sBOff0_r, %bCol
-          %sBOff1 = add nuw nsw i64 %sBOff0, 1152
-          %sBPtr0 = getelementptr inbounds [2304 x half], [2304 x half] addrspace(3)* @sB, i64 0, i64 %sBOff0
-          %sBPtr1 = getelementptr inbounds [2304 x half], [2304 x half] addrspace(3)* @sB, i64 0, i64 %sBOff1
-          %sBVec0 = bitcast half addrspace(3)* %sBPtr0 to <8 x half> addrspace(3)*
-          %sBVec1 = bitcast half addrspace(3)* %sBPtr1 to <8 x half> addrspace(3)*
-          %sgRowBit = lshr i32 %sgid, 1
-          %sgColBit = and i32 %sgid, 1
-          %sgRow32 = shl nuw nsw i32 %sgRowBit, 5
-          %sgCol32 = shl nuw nsw i32 %sgColBit, 5
-          %sgRow = zext i32 %sgRow32 to i64
-          %sgCol = zext i32 %sgCol32 to i64
-          %sAReadBase = mul nuw nsw i64 %sgRow, 40
-        """
+    private static func blockedGEMMPrologue(name: String, hasBias: Bool = false) -> String {
+        let extraParams =
+            hasBias
+            ? ", float addrspace(1)* noalias nonnull nocapture noundef readonly \"air-buffer-no-alias\" %bias, <2 x i32> noundef %tgid, i32 noundef %tid, i32 noundef %sgid, i32 noundef %lane"
+            : ", <2 x i32> noundef %tgid, i32 noundef %tid, i32 noundef %sgid"
+        return """
+            define void @\(name)(half addrspace(1)* noalias nonnull nocapture noundef readonly "air-buffer-no-alias" %A, half addrspace(1)* noalias nonnull nocapture noundef readonly "air-buffer-no-alias" %B, float addrspace(1)* noalias nonnull nocapture noundef writeonly "air-buffer-no-alias" %C, <4 x i32> addrspace(2)* nocapture noundef readonly align 16 dereferenceable(16) "air-buffer-no-alias" %dims\(extraParams)) local_unnamed_addr #0 {
+            entry:
+              %d = load <4 x i32>, <4 x i32> addrspace(2)* %dims, align 16
+              %N32 = extractelement <4 x i32> %d, i64 1
+              %K32 = extractelement <4 x i32> %d, i64 2
+              %N = zext i32 %N32 to i64
+              %K = zext i32 %K32 to i64
+              %tx = extractelement <2 x i32> %tgid, i64 0
+              %ty = extractelement <2 x i32> %tgid, i64 1
+              %tgRow = shl nuw nsw i32 %ty, 6
+              %tgCol = shl nuw nsw i32 %tx, 6
+              %tgRow64 = zext i32 %tgRow to i64
+              %tgCol64 = zext i32 %tgCol to i64
+              %aRow0_32 = lshr i32 %tid, 2
+              %aColChunk = and i32 %tid, 3
+              %aCol_32 = shl nuw nsw i32 %aColChunk, 3
+              %aRow0 = zext i32 %aRow0_32 to i64
+              %aRow1 = add nuw nsw i64 %aRow0, 32
+              %aCol = zext i32 %aCol_32 to i64
+              %gARow0 = add nuw nsw i64 %tgRow64, %aRow0
+              %gARow1 = add nuw nsw i64 %tgRow64, %aRow1
+              %gABase0_r = mul nuw nsw i64 %gARow0, %K
+              %gABase0 = add nuw nsw i64 %gABase0_r, %aCol
+              %gABase1_r = mul nuw nsw i64 %gARow1, %K
+              %gABase1 = add nuw nsw i64 %gABase1_r, %aCol
+              %sAOff0_r = mul nuw nsw i64 %aRow0, 40
+              %sAOff0 = add nuw nsw i64 %sAOff0_r, %aCol
+              %sAOff1 = add nuw nsw i64 %sAOff0, 1280
+              %sAPtr0 = getelementptr inbounds [2560 x half], [2560 x half] addrspace(3)* @sA, i64 0, i64 %sAOff0
+              %sAPtr1 = getelementptr inbounds [2560 x half], [2560 x half] addrspace(3)* @sA, i64 0, i64 %sAOff1
+              %sAVec0 = bitcast half addrspace(3)* %sAPtr0 to <8 x half> addrspace(3)*
+              %sAVec1 = bitcast half addrspace(3)* %sAPtr1 to <8 x half> addrspace(3)*
+              %bRow0_32 = lshr i32 %tid, 3
+              %bColChunk = and i32 %tid, 7
+              %bCol_32 = shl nuw nsw i32 %bColChunk, 3
+              %bRow0 = zext i32 %bRow0_32 to i64
+              %bRow1 = add nuw nsw i64 %bRow0, 16
+              %bCol = zext i32 %bCol_32 to i64
+              %gBCol = add nuw nsw i64 %tgCol64, %bCol
+              %bRow0N = mul nuw nsw i64 %bRow0, %N
+              %bRow1N = mul nuw nsw i64 %bRow1, %N
+              %gBBase0 = add nuw nsw i64 %bRow0N, %gBCol
+              %gBBase1 = add nuw nsw i64 %bRow1N, %gBCol
+              %sBOff0_r = mul nuw nsw i64 %bRow0, 72
+              %sBOff0 = add nuw nsw i64 %sBOff0_r, %bCol
+              %sBOff1 = add nuw nsw i64 %sBOff0, 1152
+              %sBPtr0 = getelementptr inbounds [2304 x half], [2304 x half] addrspace(3)* @sB, i64 0, i64 %sBOff0
+              %sBPtr1 = getelementptr inbounds [2304 x half], [2304 x half] addrspace(3)* @sB, i64 0, i64 %sBOff1
+              %sBVec0 = bitcast half addrspace(3)* %sBPtr0 to <8 x half> addrspace(3)*
+              %sBVec1 = bitcast half addrspace(3)* %sBPtr1 to <8 x half> addrspace(3)*
+              %sgRowBit = lshr i32 %sgid, 1
+              %sgColBit = and i32 %sgid, 1
+              %sgRow32 = shl nuw nsw i32 %sgRowBit, 5
+              %sgCol32 = shl nuw nsw i32 %sgColBit, 5
+              %sgRow = zext i32 %sgRow32 to i64
+              %sgCol = zext i32 %sgCol32 to i64
+              %sAReadBase = mul nuw nsw i64 %sgRow, 40
+            """
     }
 
     static func appendBlockedGEMMZeroInits(into lines: inout [String], backedgeLabel: String = "%kloop") {
@@ -296,23 +317,28 @@ extension AlIRCodegen {
 
     static func appendBlockedGEMMStoreAndEpilogue(
         epilogue: [AlIREpilogueStage],
+        hasBias: Bool = false,
         into lines: inout [String]
     ) {
         lines.append("store:")
         lines.append("  %strideC = insertelement <2 x i64> <i64 1, i64 poison>, i64 %N, i64 1")
         lines.append("  %outRowBase = add nuw nsw i64 %tgRow64, %sgRow")
         lines.append("  %outColBase = add nuw nsw i64 %tgCol64, %sgCol")
+        if hasBias {
+            lines.append(emitLaneColumnOffset())
+        }
         for r in 0 ..< 4 {
             lines.append("  %or\(r) = add nuw nsw i64 %outRowBase, \(r * 8)")
             lines.append("  %orN\(r) = mul nuw nsw i64 %or\(r), %N")
             for c in 0 ..< 4 {
+                lines.append("  %oc\(r)\(c) = add nuw nsw i64 %outColBase, \(c * 8)")
                 let (epiLines, finalReg) = emitInRegisterTileEpilogue(
                     inputReg: "%c\(r)\(c)_4",
                     prefix: "e\(r)\(c)",
-                    epilogue: epilogue
+                    epilogue: epilogue,
+                    biasColBaseReg: hasBias ? "%oc\(r)\(c)" : nil
                 )
                 lines.append(contentsOf: epiLines)
-                lines.append("  %oc\(r)\(c) = add nuw nsw i64 %outColBase, \(c * 8)")
                 lines.append("  %coff\(r)\(c) = add nuw nsw i64 %orN\(r), %oc\(r)\(c)")
                 lines.append("  %cp\(r)\(c) = getelementptr inbounds float, float addrspace(1)* %C, i64 %coff\(r)\(c)")
                 lines.append(

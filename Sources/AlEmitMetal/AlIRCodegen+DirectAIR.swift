@@ -9,6 +9,8 @@ extension AlIRCodegen {
         public let usesBlockedTGStaging: Bool
         public let usesPredicatedTails: Bool
         public let usesQuantizedW8A16: Bool
+        public let usesQuantizedW4A16: Bool
+        public let usesInRegisterBias: Bool
         public let usesInRegisterEpilogue: Bool
         public let fusedEpilogueCount: Int
 
@@ -19,6 +21,8 @@ extension AlIRCodegen {
             usesBlockedTGStaging: Bool,
             usesPredicatedTails: Bool,
             usesQuantizedW8A16: Bool,
+            usesQuantizedW4A16: Bool = false,
+            usesInRegisterBias: Bool = false,
             usesInRegisterEpilogue: Bool,
             fusedEpilogueCount: Int
         ) {
@@ -28,21 +32,16 @@ extension AlIRCodegen {
             self.usesBlockedTGStaging = usesBlockedTGStaging
             self.usesPredicatedTails = usesPredicatedTails
             self.usesQuantizedW8A16 = usesQuantizedW8A16
+            self.usesQuantizedW4A16 = usesQuantizedW4A16
+            self.usesInRegisterBias = usesInRegisterBias
             self.usesInRegisterEpilogue = usesInRegisterEpilogue
             self.fusedEpilogueCount = fusedEpilogueCount
         }
     }
 
     /// Directly lowers an optimized `AlIR` contraction into pure textual **Apple AIR (`air64_v29`)**
-    /// with **ZERO MSL**, automatically choosing the optimal hardware microkernel:
-    /// - **M5–M6 / A19–A20 (`metal4NeuralAccelerator`):** Direct AIR `!air.tensor` + Metal 4 `matmul2d`.
-    /// - **W8A16 quantized (`rhsQuant?.dtype == .int8PerChannel`):** `64×64` TG-staged GEMM unpacking
-    ///   INT8 weights + FP16 per-column scales on the fly inside the `K_BLK=32` staging loop.
-    /// - **Tile-divisible `M,N >= 64, K >= 32` (`FormalSAT` proven):** Zero-overhead unpredicated `64×64`
-    ///   TG-staged `4×4` register-blocked K-loop GEMM (`2.64 TFLOP/s`, `1.13x` Apple MPS on M3).
-    /// - **Arbitrary non-divisible shapes (`M, N, K > 8`):** Predicated `64×64` TG-staged GEMM with
-    ///   bounds-masked staging & writeback.
-    /// - **Small `8×8` tile:** Compact `@air.simdgroup_matrix_8x8_*` with in-register `<64 x float>` epilogue.
+    /// with **ZERO MSL**, choosing the optimal hardware microkernel (Metal 4 Neural Accelerator,
+    /// W4A16, W8A16, unpredicated `64×64` TG-staged, predicated arbitrary-shape `64×64`, or `8×8`).
     public static func emitDirectAIRContraction(
         _ fn: AlIRFunction,
         profile: TargetProfile,
@@ -99,6 +98,17 @@ extension AlIRCodegen {
         platform: MetalPlatform,
         osVersion: (major: Int, minor: Int)
     ) -> DirectAIRContractionArtifact {
+        let hasBias = epilogueHasBias(epilogue)
+        let epi = (hasEpi: !epilogue.isEmpty, count: epilogue.count)
+        if rhsQuant?.dtype == .int4Blockwise {
+            let ir = buildDirectAIRQuantizedW4A16GEMM64x64(
+                name: name,
+                epilogue: epilogue,
+                platform: platform,
+                osVersion: osVersion
+            )
+            return makeArtifact(ir: ir, name: name, blocked: true, w4: true, epi: epi)
+        }
         if rhsQuant?.dtype == .int8PerChannel {
             let ir = buildDirectAIRQuantizedW8A16GEMM64x64(
                 name: name,
@@ -106,16 +116,7 @@ extension AlIRCodegen {
                 platform: platform,
                 osVersion: osVersion
             )
-            return DirectAIRContractionArtifact(
-                airIR: ir,
-                kernelName: name,
-                usesMetal4NeuralAccelerator: false,
-                usesBlockedTGStaging: true,
-                usesPredicatedTails: false,
-                usesQuantizedW8A16: true,
-                usesInRegisterEpilogue: !epilogue.isEmpty,
-                fusedEpilogueCount: epilogue.count
-            )
+            return makeArtifact(ir: ir, name: name, blocked: true, w8: true, epi: epi)
         }
         if dims.m >= 64, dims.n >= 64, dims.k >= 32, dims.m % 64 == 0, dims.n % 64 == 0, dims.k % 32 == 0 {
             let ir = buildDirectAIRBlockedGEMM64x64(
@@ -124,16 +125,7 @@ extension AlIRCodegen {
                 platform: platform,
                 osVersion: osVersion
             )
-            return DirectAIRContractionArtifact(
-                airIR: ir,
-                kernelName: name,
-                usesMetal4NeuralAccelerator: false,
-                usesBlockedTGStaging: true,
-                usesPredicatedTails: false,
-                usesQuantizedW8A16: false,
-                usesInRegisterEpilogue: !epilogue.isEmpty,
-                fusedEpilogueCount: epilogue.count
-            )
+            return makeArtifact(ir: ir, name: name, blocked: true, bias: hasBias, epi: epi)
         }
         if dims.m > 8 || dims.n > 8 || dims.k > 8 {
             let ir = buildDirectAIRPredicatedGEMM64x64(
@@ -142,27 +134,33 @@ extension AlIRCodegen {
                 platform: platform,
                 osVersion: osVersion
             )
-            return DirectAIRContractionArtifact(
-                airIR: ir,
-                kernelName: name,
-                usesMetal4NeuralAccelerator: false,
-                usesBlockedTGStaging: true,
-                usesPredicatedTails: true,
-                usesQuantizedW8A16: false,
-                usesInRegisterEpilogue: !epilogue.isEmpty,
-                fusedEpilogueCount: epilogue.count
-            )
+            return makeArtifact(ir: ir, name: name, blocked: true, pred: true, epi: epi)
         }
         let ir = buildDirectAIRSimdgroupMatrix(name: name, epilogue: epilogue, platform: platform, osVersion: osVersion)
-        return DirectAIRContractionArtifact(
+        return makeArtifact(ir: ir, name: name, bias: hasBias, epi: epi)
+    }
+
+    private static func makeArtifact(
+        ir: String,
+        name: String,
+        blocked: Bool = false,
+        pred: Bool = false,
+        w8: Bool = false,
+        w4: Bool = false,
+        bias: Bool = false,
+        epi: (hasEpi: Bool, count: Int)
+    ) -> DirectAIRContractionArtifact {
+        DirectAIRContractionArtifact(
             airIR: ir,
             kernelName: name,
             usesMetal4NeuralAccelerator: false,
-            usesBlockedTGStaging: false,
-            usesPredicatedTails: false,
-            usesQuantizedW8A16: false,
-            usesInRegisterEpilogue: !epilogue.isEmpty,
-            fusedEpilogueCount: epilogue.count
+            usesBlockedTGStaging: blocked,
+            usesPredicatedTails: pred,
+            usesQuantizedW8A16: w8,
+            usesQuantizedW4A16: w4,
+            usesInRegisterBias: bias,
+            usesInRegisterEpilogue: epi.hasEpi,
+            fusedEpilogueCount: epi.count
         )
     }
 
@@ -214,130 +212,36 @@ extension AlIRCodegen {
         }
     }
 
-    // MARK: - In-Register <64 x float> Epilogues (ReLU, Abs, Sigmoid, SiLU, Tanh, GELU — Zero Barrier!)
-
-    static func epilogueNeedsExp(_ epilogue: [AlIREpilogueStage]) -> Bool {
-        epilogue.contains {
-            if case .activation(let act) = $0 {
-                return act == .sigmoid || act == .silu || act == .tanh || act == .gelu
-            }
-            return false
-        }
-    }
-
-    static func splatV64(_ scalarLit: String, name: String, into lines: inout [String]) -> String {
-        let ins = "%\(name)_ins"
-        let spl = "%\(name)_spl"
-        lines.append("  \(ins) = insertelement <64 x float> poison, float \(scalarLit), i64 0")
-        lines.append("  \(spl) = shufflevector <64 x float> \(ins), <64 x float> poison, <64 x i32> zeroinitializer")
-        return spl
-    }
-
-    /// Emits in-register `<64 x float>` activation directly on a `simdgroup_float8x8` vector register
-    /// before `simdgroup_matrix_8x8_store` — zero barrier, zero TG bounce, zero global reload!
-    static func emitInRegisterTileEpilogue(
-        inputReg: String,
-        prefix: String,
-        epilogue: [AlIREpilogueStage]
-    ) -> (lines: [String], resultReg: String) {
-        var lines: [String] = []
-        var cur = inputReg
-        for (idx, stage) in epilogue.enumerated() {
-            guard case .activation(let act) = stage else { continue }
-            cur = emitSingleV64Activation(act, input: cur, tag: "\(prefix)_\(idx)", into: &lines)
-        }
-        return (lines, cur)
-    }
-
-    private static func emitSingleV64Activation(
-        _ act: AlIRElemOp,
-        input: String,
-        tag: String,
-        into lines: inout [String]
-    ) -> String {
-        switch act {
-            case .relu:
-                let pos = "%\(tag)_pos"
-                let out = "%\(tag)_relu"
-                lines.append("  \(pos) = fcmp fast ogt <64 x float> \(input), zeroinitializer")
-                lines.append(
-                    "  \(out) = select fast <64 x i1> \(pos), <64 x float> \(input), <64 x float> zeroinitializer"
-                )
-                return out
-            case .abs:
-                let neg = "%\(tag)_neg"
-                let pos = "%\(tag)_apos"
-                let out = "%\(tag)_abs"
-                lines.append("  \(neg) = fneg fast <64 x float> \(input)")
-                lines.append("  \(pos) = fcmp fast oge <64 x float> \(input), zeroinitializer")
-                lines.append("  \(out) = select fast <64 x i1> \(pos), <64 x float> \(input), <64 x float> \(neg)")
-                return out
-            case .sigmoid, .silu:
-                let neg = "%\(tag)_neg"
-                let ex = "%\(tag)_exp"
-                let ones = splatV64("1.000000e+00", name: "\(tag)_one", into: &lines)
-                let den = "%\(tag)_den"
-                let out = "%\(tag)_out"
-                lines.append("  \(neg) = fneg fast <64 x float> \(input)")
-                lines.append("  \(ex) = tail call fast <64 x float> @llvm.exp.v64f32(<64 x float> \(neg))")
-                lines.append("  \(den) = fadd fast <64 x float> \(ex), \(ones)")
-                lines.append("  \(out) = fdiv fast <64 x float> \(act == .silu ? input : ones), \(den)")
-                return out
-            case .tanh:
-                let twos = splatV64("2.000000e+00", name: "\(tag)_two", into: &lines)
-                let ones = splatV64("1.000000e+00", name: "\(tag)_one", into: &lines)
-                let m2x = "%\(tag)_m2x"
-                let ex = "%\(tag)_exp"
-                let num = "%\(tag)_num"
-                let den = "%\(tag)_den"
-                let out = "%\(tag)_tanh"
-                lines.append("  \(m2x) = fmul fast <64 x float> \(input), \(twos)")
-                let neg = "%\(tag)_nm2x"
-                lines.append("  \(neg) = fneg fast <64 x float> \(m2x)")
-                lines.append("  \(ex) = tail call fast <64 x float> @llvm.exp.v64f32(<64 x float> \(neg))")
-                lines.append("  \(num) = fsub fast <64 x float> \(ones), \(ex)")
-                lines.append("  \(den) = fadd fast <64 x float> \(ones), \(ex)")
-                lines.append("  \(out) = fdiv fast <64 x float> \(num), \(den)")
-                return out
-            case .gelu:
-                // Fast sigmoid GELU approximation: x * sigmoid(1.702 * x)
-                let k = splatV64("0x3FFB3B6460000000", name: "\(tag)_gk", into: &lines)
-                let ones = splatV64("1.000000e+00", name: "\(tag)_one", into: &lines)
-                let kx = "%\(tag)_kx"
-                let nkx = "%\(tag)_nkx"
-                let ex = "%\(tag)_exp"
-                let den = "%\(tag)_den"
-                let out = "%\(tag)_gelu"
-                lines.append("  \(kx) = fmul fast <64 x float> \(input), \(k)")
-                lines.append("  \(nkx) = fneg fast <64 x float> \(kx)")
-                lines.append("  \(ex) = tail call fast <64 x float> @llvm.exp.v64f32(<64 x float> \(nkx))")
-                lines.append("  \(den) = fadd fast <64 x float> \(ex), \(ones)")
-                lines.append("  \(out) = fdiv fast <64 x float> \(input), \(den)")
-                return out
-            default:
-                return input
-        }
-    }
-
     private static func buildDirectAIRSimdgroupMatrix(
         name: String,
         epilogue: [AlIREpilogueStage],
         platform: MetalPlatform,
         osVersion: (major: Int, minor: Int)
     ) -> String {
-        let (epiLines, finalReg) = emitInRegisterTileEpilogue(inputReg: "%mc", prefix: "tile", epilogue: epilogue)
+        let hasBias = epilogueHasBias(epilogue)
+        let laneSetup = hasBias ? emitLaneColumnOffset() + "\n  %biasZero = add i64 0, 0\n" : ""
+        let (epiLines, finalReg) = emitInRegisterTileEpilogue(
+            inputReg: "%mc",
+            prefix: "tile",
+            epilogue: epilogue,
+            biasColBaseReg: hasBias ? "%biasZero" : nil
+        )
         let epiStr = epiLines.isEmpty ? "" : epiLines.joined(separator: "\n") + "\n"
         let expDecl =
             epilogueNeedsExp(epilogue)
             ? "declare <64 x float> @llvm.exp.v64f32(<64 x float>) local_unnamed_addr #2\n" : ""
+        let sigParams =
+            hasBias
+            ? "half addrspace(1)* noalias nonnull nocapture noundef readonly \"air-buffer-no-alias\" %A, half addrspace(1)* noalias nonnull nocapture noundef readonly \"air-buffer-no-alias\" %B, float addrspace(1)* noalias nonnull nocapture noundef writeonly \"air-buffer-no-alias\" %C, float addrspace(1)* noalias nonnull nocapture noundef readonly \"air-buffer-no-alias\" %bias, i32 noundef %lane"
+            : "half addrspace(1)* noalias nonnull nocapture noundef readonly \"air-buffer-no-alias\" %A, half addrspace(1)* noalias nonnull nocapture noundef readonly \"air-buffer-no-alias\" %B, float addrspace(1)* noalias nonnull nocapture noundef writeonly \"air-buffer-no-alias\" %C"
         let body = """
-            define void @\(name)(half addrspace(1)* noalias nonnull nocapture noundef readonly "air-buffer-no-alias" %A, half addrspace(1)* noalias nonnull nocapture noundef readonly "air-buffer-no-alias" %B, float addrspace(1)* noalias nonnull nocapture noundef writeonly "air-buffer-no-alias" %C) local_unnamed_addr #0 {
+            define void @\(name)(\(sigParams)) local_unnamed_addr #0 {
             entry:
               %acc = tail call fast <64 x float> @air.simdgroup_matrix_8x8_init_diag.v64f32.f32(float 0.000000e+00) #3
               %ma = tail call fast <64 x half> @air.simdgroup_matrix_8x8_load.v64f16.p1f16(half addrspace(1)* nocapture readonly %A, <2 x i64> <i64 8, i64 8>, <2 x i64> <i64 1, i64 8>, <2 x i64> zeroinitializer) #4
               %mb = tail call fast <64 x half> @air.simdgroup_matrix_8x8_load.v64f16.p1f16(half addrspace(1)* nocapture readonly %B, <2 x i64> <i64 8, i64 8>, <2 x i64> <i64 1, i64 8>, <2 x i64> zeroinitializer) #4
               %mc = tail call fast <64 x float> @air.simdgroup_matrix_8x8_multiply_accumulate.v64f32.v64f16.v64f16.v64f32(<64 x half> %ma, <64 x half> %mb, <64 x float> %acc) #3
-            \(epiStr)  tail call void @air.simdgroup_matrix_8x8_store.v64f32.p1f32(<64 x float> \(finalReg), float addrspace(1)* nocapture writeonly %C, <2 x i64> <i64 8, i64 8>, <2 x i64> <i64 1, i64 8>, <2 x i64> zeroinitializer) #5
+            \(laneSetup)\(epiStr)  tail call void @air.simdgroup_matrix_8x8_store.v64f32.p1f32(<64 x float> \(finalReg), float addrspace(1)* nocapture writeonly %C, <2 x i64> <i64 8, i64 8>, <2 x i64> <i64 1, i64 8>, <2 x i64> zeroinitializer) #5
               ret void
             }
 
@@ -353,7 +257,19 @@ extension AlIRCodegen {
             attributes #4 = { convergent nounwind readonly willreturn }
             attributes #5 = { convergent nounwind willreturn writeonly }
             """
-        let kernelMD = """
+        let kernelMD =
+            hasBias
+            ? """
+            !9 = !{void (half addrspace(1)*, half addrspace(1)*, float addrspace(1)*, float addrspace(1)*, i32)* @\(name), !10, !11}
+            !10 = !{}
+            !11 = !{!12, !13, !14, !15, !20}
+            !12 = !{i32 0, !"air.buffer", !"air.location_index", i32 0, i32 1, !"air.read", !"air.address_space", i32 1, !"air.arg_type_size", i32 2, !"air.arg_type_align_size", i32 2, !"air.arg_type_name", !"half", !"air.arg_name", !"A"}
+            !13 = !{i32 1, !"air.buffer", !"air.location_index", i32 1, i32 1, !"air.read", !"air.address_space", i32 1, !"air.arg_type_size", i32 2, !"air.arg_type_align_size", i32 2, !"air.arg_type_name", !"half", !"air.arg_name", !"B"}
+            !14 = !{i32 2, !"air.buffer", !"air.location_index", i32 2, i32 1, !"air.read_write", !"air.address_space", i32 1, !"air.arg_type_size", i32 4, !"air.arg_type_align_size", i32 4, !"air.arg_type_name", !"float", !"air.arg_name", !"C"}
+            !15 = !{i32 3, !"air.buffer", !"air.location_index", i32 3, i32 1, !"air.read", !"air.address_space", i32 1, !"air.arg_type_size", i32 4, !"air.arg_type_align_size", i32 4, !"air.arg_type_name", !"float", !"air.arg_name", !"bias"}
+            !20 = !{i32 4, !"air.thread_index_in_simdgroup", !"air.arg_type_name", !"uint", !"air.arg_name", !"lane"}
+            """
+            : """
             !9 = !{void (half addrspace(1)*, half addrspace(1)*, float addrspace(1)*)* @\(name), !10, !11}
             !10 = !{}
             !11 = !{!12, !13, !14}
@@ -362,7 +278,7 @@ extension AlIRCodegen {
             !14 = !{i32 2, !"air.buffer", !"air.location_index", i32 2, i32 1, !"air.read_write", !"air.address_space", i32 1, !"air.arg_type_size", i32 4, !"air.arg_type_align_size", i32 4, !"air.arg_type_name", !"float", !"air.arg_name", !"C"}
             """
         return wrapAIRModule(
-            comment: "Direct zero-MSL Apple AIR simdgroup_matrix 8x8 with in-register <64 x float> epilogue",
+            comment: "Direct zero-MSL Apple AIR simdgroup_matrix 8x8 with in-register <64 x float> bias+activation",
             platform: platform,
             osVersion: osVersion,
             body: body,

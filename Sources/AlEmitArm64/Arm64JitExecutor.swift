@@ -72,6 +72,32 @@
             }
         }
 
+        /// Invokes a JIT-compiled native ARM64+NEON FP32 SAXPY/FMA kernel `(a, b, out, count, alpha)`.
+        public func callNeonF32Saxpy(
+            _ fnPtr: UnsafeMutableRawPointer,
+            a: [Float],
+            b: [Float],
+            alpha: Float
+        ) -> [Float] {
+            typealias Fn =
+                @convention(c) (
+                    UnsafePointer<Float>, UnsafePointer<Float>, UnsafeMutablePointer<Float>, UInt64, Float
+                ) -> Void
+            let fn = unsafeBitCast(fnPtr, to: Fn.self)
+            let count = min(a.count, b.count)
+            var out = [Float](repeating: 0, count: count)
+            a.withUnsafeBufferPointer { aBuf in
+                b.withUnsafeBufferPointer { bBuf in
+                    out.withUnsafeMutableBufferPointer { oBuf in
+                        if let ap = aBuf.baseAddress, let bp = bBuf.baseAddress, let op = oBuf.baseAddress {
+                            fn(ap, bp, op, UInt64(count), alpha)
+                        }
+                    }
+                }
+            }
+            return out
+        }
+
         public func callCtEq(_ fnPtr: UnsafeMutableRawPointer, lhs: [UInt8], rhs: [UInt8]) -> Bool {
             typealias Fn = @convention(c) (UnsafePointer<UInt8>, UInt, UnsafePointer<UInt8>, UInt) -> UInt32
             let fn = unsafeBitCast(fnPtr, to: Fn.self)
