@@ -53,7 +53,13 @@ extension LLVMEmitter {
             case .letBind(let name, let tyExpr, let val):
                 // `let b = StackBuf.alloc(n)` binds a buffer exactly like `var` does (the span is immutable, not the bytes).
                 if emitBufferBindingIfNeeded(name: name, val: val, into: &ir) { return }
-                if let (sPtr, sLen, elemTy) = emitSpanPair(val, into: &ir) {
+                let expectedSpanElem: AlType? =
+                    if case .named("Span", let args) = tyExpr, let first = args.first {
+                        resolveTypeExpr(first)
+                    } else {
+                        nil
+                    }
+                if let (sPtr, sLen, elemTy) = emitSpanPair(val, expectedElemType: expectedSpanElem, into: &ir) {
                     ir.locals[name] = LocalSlot(irName: sPtr, type: .span(elemTy), isPointer: false, lenName: sLen)
                     return
                 }

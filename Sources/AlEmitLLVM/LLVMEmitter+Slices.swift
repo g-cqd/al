@@ -7,6 +7,7 @@ extension LLVMEmitter {
     /// into its `(ptr, len, elemTy)` LLVM IR values.
     static func emitSpanPair(
         _ expr: Expr,
+        expectedElemType: AlType? = nil,
         into ir: inout IRBuilder
     ) -> (ptr: String, len: String, elemTy: AlType)? {
         switch expr {
@@ -18,8 +19,13 @@ extension LLVMEmitter {
             case .stringLit(let raw):
                 let (sym, byteLen) = ir.stringPool.internWithLength(raw)
                 return (sym, "\(byteLen)", .u8)
+            case .arrayLit(let elems) where !elems.isEmpty:
+                guard let constVals = extractConstScalarInts(elems) else { return nil }
+                let elemTy = expectedElemType ?? .u64
+                let (sym, count) = ir.stringPool.internConstArray(elemTy: elemTy, values: constVals)
+                return (sym, "\(count)", elemTy)
             case .member(let base, let field) where field == "utf8":
-                if let pair = emitSpanPair(base, into: &ir) { return pair }
+                if let pair = emitSpanPair(base, expectedElemType: expectedElemType, into: &ir) { return pair }
                 return emitStringUtf8SpanPair(base, into: &ir)
             case .slice(let base, let startExpr, let endExpr, let inclusive):
                 return emitSliceSpanPair(
@@ -32,6 +38,21 @@ extension LLVMEmitter {
             default:
                 return nil
         }
+    }
+
+    private static func extractConstScalarInts(_ elems: [Expr]) -> [Int64]? {
+        var vals: [Int64] = []
+        vals.reserveCapacity(elems.count)
+        for e in elems {
+            switch e {
+                case .intLit(let v): vals.append(v)
+                case .charLit(let c): vals.append(Int64(c))
+                case .boolLit(let b): vals.append(b ? 1 : 0)
+                case .unary(.neg, .intLit(let v)): vals.append(-v)
+                default: return nil
+            }
+        }
+        return vals
     }
 
     private static func emitSliceSpanPair(

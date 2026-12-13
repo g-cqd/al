@@ -245,6 +245,25 @@ extension Checker {
         return false
     }
 
+    /// Returns `true` when `elems` is a non-empty list of compile-time integer/char/bool constants
+    /// whose element type can be placed directly in read-only `.rodata` (`private unnamed_addr constant`).
+    static func isConstScalarArrayLit(_ elems: [Expr], elemType: AlType) -> Bool {
+        guard !elems.isEmpty else { return false }
+        switch elemType.unwrappedSecret {
+            case .u8, .u16, .u32, .u64, .usize, .i32, .i64, .bool:
+                break
+            default:
+                return false
+        }
+        return elems.allSatisfy { expr in
+            switch expr {
+                case .intLit, .charLit, .boolLit: true
+                case .unary(.neg, .intLit): true
+                default: false
+            }
+        }
+    }
+
     private static func tryEmitTypedSpanArrayLiteral(
         _ spec: BindingRewriteSpec,
         env: inout [String: AlType],
@@ -266,6 +285,14 @@ extension Checker {
         switch spec.val {
             case .arrayLit(let elems) where !elems.isEmpty:
                 rewrittenElems = elems.map { rewriteExprSugar($0, env: env, ctx: &ctx) }
+                // Immutable constant `let buf: Span<T> = [c0, c1, ...]` stays as `.arrayLit`
+                // so Lane-2 LLVM emits a zero-cost `.rodata` global constant with zero stack stores!
+                if !spec.isVar, isConstScalarArrayLit(rewrittenElems, elemType: elemAlTy) {
+                    ctx.flushPreStmts(into: &out)
+                    env[spec.name] = .span(elemAlTy)
+                    out.append(.letBind(name: spec.name, type: ty, value: .arrayLit(rewrittenElems)))
+                    return true
+                }
             case .stringLit(let raw) where spec.isVar && elemAlTy == .u8:
                 let bytes = decodeStringLiteralBytes(raw)
                 guard !bytes.isEmpty else { return false }

@@ -182,12 +182,18 @@ extension Checker {
         defer { ctx.currentReturnType = savedRet }
         return args.enumerated()
             .map { idx, arg in
-                // An array literal passed to a `Span<T>` parameter is laid out with that parameter's element type.
+                // An array literal passed to a `Span<T>` parameter:
+                // - Immutable (borrow) constant scalar literal -> stays `.arrayLit` for zero-cost `.rodata` global!
+                // - Otherwise -> lowered to a stack span with that parameter's element type.
                 let value: Expr =
                     if case .arrayLit(let elems) = arg.value, let paramTypes, idx < paramTypes.count,
                         case .span(let elem) = paramTypes[idx].unwrappedSecret
                     {
-                        lowerArrayLitToStackSpan(elems, elemType: elem, env: env, ctx: &ctx)
+                        if arg.mode == .borrow, isConstScalarArrayLit(elems, elemType: elem) {
+                            .arrayLit(elems)
+                        } else {
+                            lowerArrayLitToStackSpan(elems, elemType: elem, env: env, ctx: &ctx)
+                        }
                     } else {
                         rewriteExprSugar(arg.value, env: env, ctx: &ctx)
                     }

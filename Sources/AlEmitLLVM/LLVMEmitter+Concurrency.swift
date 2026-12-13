@@ -54,7 +54,11 @@ extension LLVMEmitter {
             }
         }
         let isLeaf = !blockHasLoop(fn.body)
-        if isLeaf && fn.body.statements.count <= 4 {
+        if isLeaf && fn.body.statements.isEmpty && fn.visibility != .public {
+            attrs.append("alwaysinline")
+        } else if (isLeaf && fn.body.statements.count <= 4)
+            || (fn.body.statements.count <= 2 && fn.body.trailingExpr == nil)
+        {
             attrs.append("inlinehint")
         }
         return attrs.joined(separator: " ")

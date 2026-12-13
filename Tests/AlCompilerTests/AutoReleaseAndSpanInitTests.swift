@@ -1,4 +1,5 @@
 internal import AlCheck
+internal import AlEmitLLVM
 internal import AlLink
 internal import AlParse
 internal import AlVerify
@@ -177,6 +178,76 @@ struct AutoReleaseAndSpanInitTests {
         #expect(checked.isValid, "Span<T> init check failed: \(checked.diagnostics)")
         let report = Verifier.verify(checked)
         #expect(report.allProven, "FormalSAT proof failed: \(report.receipts)")
+        let outcomes = try AlTestRunner.runTests(checked)
+        #expect(outcomes.count == 1 && outcomes[0].passed, "outcomes: \(outcomes)")
+    }
+
+    @Test(
+        "Constant Span<T> array literals emit zero-cost .rodata globals & pure switch/ternary emits branchless select"
+    )
+    func rodataArrayLiteralsAndBranchlessSwitch() throws {
+        let src = """
+            proven mod test.codegen_opts
+
+            pub fun sum_bytes(_ xs: Span<u8>) -> u64
+            spec { effects no_alloc, no_recursion } {
+                var total: u64 = 0
+                for b in xs { total = total +% (b as u64) }
+                total
+            }
+
+            fun forward_step(_ pos: usize, dir: u8) -> usize
+            spec { requires pos < 9 } {
+                step_3x3(pos, dir: dir)
+            }
+
+            pub fun step_3x3(_ pos: usize, dir: u8) -> usize
+            spec { requires pos < 9 } {
+                let x: usize = pos % 3
+                let y: usize = pos / 3
+                switch dir {
+                    case 0 { x > 0 ? (pos - 1) : 99 }
+                    case 1 { (x + 1) < 3 ? (pos + 1) : 99 }
+                    case 2 { y > 0 ? (pos - 3) : 99 }
+                    default { (y + 1) < 3 ? (pos + 3) : 99 }
+                }
+            }
+
+            pub fun use_const_spans() -> u64
+            spec { effects no_alloc, no_recursion } {
+                let a: Span<u8> = [2, 1, 3, 0]
+                let s1: u64 = sum_bytes(a)
+                let s2: u64 = sum_bytes([2, 1, 3, 0])
+                let s3: u64 = sum_bytes([10, 20, 30])
+                s1 +% s2 +% s3
+            }
+
+            test "rodata array literals, branchless switch, and alwaysinline forwarding execute cleanly" {
+                use_const_spans() == 72
+                    && forward_step(4, dir: 0) == 3
+                    && forward_step(4, dir: 1) == 5
+                    && forward_step(4, dir: 2) == 1
+                    && forward_step(4, dir: 3) == 7
+                    && forward_step(0, dir: 0) == 99
+            }
+            """
+        let parsed = try Parser.parse(src)
+        let checked = Checker.check(parsed)
+        #expect(checked.isValid, "check failed: \(checked.diagnostics)")
+        let report = Verifier.verify(checked)
+        #expect(report.allProven, "FormalSAT failed: \(report.receipts)")
+
+        let llvm = LLVMEmitter.emit(checked)
+        // 1. Constant [2, 1, 3, 0] & [10, 20, 30] interned into deduplicated .rodata globals (2 globals, not 3!)
+        let arrGlobals = llvm.split(separator: "\n")
+            .filter { $0.contains("= private unnamed_addr constant [") && $0.hasPrefix("@.arr.") }
+        #expect(arrGlobals.count == 2, "expected 2 deduplicated .rodata arrays, got \(arrGlobals)")
+        // 2. Pure switch + ternary lowered to branchless select with zero `switch i8` or `sw_res` alloca
+        #expect(!llvm.contains("switch i8"), "pure switch should lower branchlessly without switch i8")
+        #expect(llvm.contains("= select i1 "), "pure switch/ternary should emit SSA select")
+        // 3. Non-pub 0-statement forwarding wrapper gets alwaysinline
+        #expect(llvm.contains("alwaysinline"), "forwarding helper should emit alwaysinline")
+
         let outcomes = try AlTestRunner.runTests(checked)
         #expect(outcomes.count == 1 && outcomes[0].passed, "outcomes: \(outcomes)")
     }

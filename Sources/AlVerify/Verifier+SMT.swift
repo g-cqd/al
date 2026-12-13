@@ -170,6 +170,7 @@ extension Verifier {
     @discardableResult
     private static func bindSliceBinding(
         name: String,
+        tyExpr: TypeExpr? = nil,
         val: Expr,
         env: inout [String: SMTBinding],
         ctx: inout SMTContext
@@ -183,6 +184,26 @@ extension Verifier {
             ctx.spanLengths[name] = sym
             ctx.spanElemTypes[name] = .u8
             env[name] = SMTBinding(smt: sym, type: .span(.u8))
+            return true
+        }
+        if case .arrayLit(let elems) = val {
+            let elemTy: AlType =
+                if case .named("Span", let args) = tyExpr, let first = args.first {
+                    resolveScalarType(first)
+                } else {
+                    .u64
+                }
+            let sym = ctx.fresh("\(name)_len")
+            ctx.decls.append("(declare-const \(sym) (_ BitVec 64))")
+            ctx.assumptions.append("(assert (= \(sym) (_ bv\(elems.count) 64)))")
+            ctx.spanLengths[name] = sym
+            ctx.spanElemTypes[name] = elemTy
+            env[name] = SMTBinding(smt: sym, type: .span(elemTy))
+            let arrSym = ctx.spanArray(for: name, elemType: elemTy)
+            for (idx, elemExpr) in elems.enumerated() {
+                let valSMT = lowerExpr(elemExpr, env: env, ctx: &ctx, hint: elemTy)
+                ctx.assumptions.append("(assert (= (select \(arrSym) (_ bv\(idx) 64)) \(valSMT)))")
+            }
             return true
         }
         guard case .slice(let base, let startExpr, let endExpr, let inclusive) = val else { return false }
@@ -240,7 +261,7 @@ extension Verifier {
                     return nil
                 }
                 if bindBufAllocation(name: name, val: val, env: &env, ctx: &ctx) { return nil }
-                if bindSliceBinding(name: name, val: val, env: &env, ctx: &ctx) { return nil }
+                if bindSliceBinding(name: name, tyExpr: tyExpr, val: val, env: &env, ctx: &ctx) { return nil }
                 if case .named(let sName, _) = tyExpr,
                     let layout = ctx.structLayouts[sName]
                 {

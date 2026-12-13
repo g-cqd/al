@@ -288,7 +288,9 @@ extension LLVMEmitter {
         for (idx, arg) in args.enumerated() {
             let pIdx = idx + paramOffset
             let pTy = pIdx < sig.params.count ? sig.params[pIdx] : .i64
-            if case .span = pTy.unwrappedSecret, let (sPtr, sLen, _) = emitSpanPair(arg.value, into: &ir) {
+            if case .span(let elemTy) = pTy.unwrappedSecret,
+                let (sPtr, sLen, _) = emitSpanPair(arg.value, expectedElemType: elemTy, into: &ir)
+            {
                 argPieces.append("ptr \(sPtr)")
                 if !isNative { argPieces.append("i64 \(sLen)") }
             } else {

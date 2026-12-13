@@ -33,6 +33,43 @@ extension LLVMEmitter {
             return (sym, decoded.utf8.count)
         }
 
+        /// Interns a constant scalar array literal (`[2, 1, 3, ...]`) into deduplicated read-only `.rodata`
+        /// (`private unnamed_addr constant [N x T] [...]`), avoiding stack `alloca` and element-by-element stores.
+        mutating func internConstArray(elemTy: AlType, values: [Int64]) -> (symbol: String, count: Int) {
+            let elemIR = LLVMEmitter.llvmType(elemTy)
+            let align: Int =
+                switch elemTy.unwrappedSecret {
+                    case .u8, .bool: 1
+                    case .u16: 2
+                    case .u32, .i32, .f32: 4
+                    default: 8
+                }
+            let key = "__arr_\(elemIR):\(values.map(String.init).joined(separator: ","))"
+            if let existing = map[key] { return (existing, values.count) }
+            let sym = "@.arr.\(defs.count)"
+            let mask: UInt64? =
+                switch elemTy.unwrappedSecret {
+                    case .bool: 1
+                    case .u8: 0xFF
+                    case .u16: 0xFFFF
+                    case .u32: 0xFFFF_FFFF
+                    default: nil
+                }
+            let items =
+                values.map { v -> String in
+                    if let mask {
+                        return "\(elemIR) \(UInt64(bitPattern: v) & mask)"
+                    }
+                    return "\(elemIR) \(v)"
+                }
+                .joined(separator: ", ")
+            defs.append(
+                "\(sym) = private unnamed_addr constant [\(values.count) x \(elemIR)] [\(items)], align \(align)"
+            )
+            map[key] = sym
+            return (sym, values.count)
+        }
+
         private func decodeString(_ raw: String) -> String {
             var s = raw
             if s.hasPrefix("\""), s.hasSuffix("\""), s.count >= 2 {

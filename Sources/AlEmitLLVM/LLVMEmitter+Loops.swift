@@ -108,6 +108,18 @@ extension LLVMEmitter {
         fnReturnType: AlType? = nil,
         into ir: inout IRBuilder
     ) -> String {
+        if targetType != .void, isBranchlessScalarType(targetType),
+            thenB.statements.isEmpty, elseB.statements.isEmpty,
+            let tExpr = thenB.trailingExpr, let eExpr = elseB.trailingExpr,
+            isPureBranchlessExpr(cond), isPureBranchlessExpr(tExpr), isPureBranchlessExpr(eExpr)
+        {
+            let condVal = emitExpr(cond, hint: .bool, into: &ir)
+            let tVal = emitCoercedSwitchArmExpr(tExpr, hint: targetType, into: &ir)
+            let eVal = emitCoercedSwitchArmExpr(eExpr, hint: targetType, into: &ir)
+            let sel = ir.fresh("sel")
+            ir.emit("\(sel) = select i1 \(condVal), \(llvmType(targetType)) \(tVal), \(llvmType(targetType)) \(eVal)")
+            return sel
+        }
         let resSlot = ir.fresh("if_res")
         let tyStr = llvmType(targetType)
         ir.emit("\(resSlot) = alloca \(tyStr)")
@@ -143,6 +155,15 @@ extension LLVMEmitter {
         }
         let subStr = llvmType(subTy, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
         let subVal = emitExpr(subject, hint: subTy, into: &ir)
+        if let branchless = tryEmitBranchlessSwitch(
+            subVal: subVal,
+            subStr: subStr,
+            arms: arms,
+            hint: hint,
+            into: &ir
+        ) {
+            return branchless
+        }
         let hasValue = hint != .void
         let resTyStr = llvmType(hint)
         let resSlot = hasValue ? ir.fresh("sw_res") : ""
@@ -193,5 +214,108 @@ extension LLVMEmitter {
         let out = ir.fresh("sw_val")
         ir.emit("\(out) = load \(resTyStr), ptr \(resSlot)")
         return out
+    }
+
+    /// Lowers pure, trap-free scalar `switch` expressions (`arms.count <= 8`, single-expression arms
+    /// with a default arm) into a zero-branch, zero-`alloca` SSA `select` chain right in the current
+    /// basic block — eliminating jump tables (`br_table`) and keeping hot helpers inlineable.
+    private static func tryEmitBranchlessSwitch(
+        subVal: String,
+        subStr: String,
+        arms: [SwitchArm],
+        hint: AlType,
+        into ir: inout IRBuilder
+    ) -> String? {
+        guard hint != .void, isBranchlessScalarType(hint), arms.count >= 2, arms.count <= 8 else { return nil }
+        var defaultExpr: Expr?
+        var cases: [(values: [Int64], expr: Expr)] = []
+        for arm in arms {
+            guard arm.guardExpr == nil, arm.body.statements.isEmpty,
+                let expr = arm.body.trailingExpr,
+                isPureBranchlessExpr(expr)
+            else { return nil }
+            if arm.isDefault
+                || arm.patterns.contains(where: {
+                    if case .wildcard = $0 { return true }
+                    return false
+                })
+            {
+                defaultExpr = expr
+            } else {
+                var vals: [Int64] = []
+                for pat in arm.patterns {
+                    switch pat {
+                        case .intLit(let v): vals.append(v)
+                        case .charLit(let c): vals.append(Int64(c))
+                        default: return nil
+                    }
+                }
+                guard !vals.isEmpty else { return nil }
+                cases.append((vals, expr))
+            }
+        }
+        guard let defaultExpr, !cases.isEmpty else { return nil }
+
+        let resTyStr = llvmType(hint)
+        var acc = emitCoercedSwitchArmExpr(defaultExpr, hint: hint, into: &ir)
+        for (vals, expr) in cases.reversed() {
+            let armVal = emitCoercedSwitchArmExpr(expr, hint: hint, into: &ir)
+            var cond = ""
+            for v in vals {
+                let eq = ir.fresh("sw_eq")
+                ir.emit("\(eq) = icmp eq \(subStr) \(subVal), \(v)")
+                if cond.isEmpty {
+                    cond = eq
+                } else {
+                    let merged = ir.fresh("sw_or")
+                    ir.emit("\(merged) = or i1 \(cond), \(eq)")
+                    cond = merged
+                }
+            }
+            let sel = ir.fresh("sw_sel")
+            ir.emit("\(sel) = select i1 \(cond), \(resTyStr) \(armVal), \(resTyStr) \(acc)")
+            acc = sel
+        }
+        return acc
+    }
+
+    private static func emitCoercedSwitchArmExpr(_ expr: Expr, hint: AlType, into ir: inout IRBuilder) -> String {
+        let raw = emitExpr(expr, hint: hint, into: &ir)
+        return coerceValue(raw, from: inferExprType(expr, ir: ir, hint: hint), to: hint, into: &ir)
+    }
+
+    private static func isBranchlessScalarType(_ ty: AlType) -> Bool {
+        switch ty.unwrappedSecret {
+            case .bool, .u8, .u16, .u32, .u64, .usize, .i32, .i64, .f32, .f64:
+                true
+            default:
+                false
+        }
+    }
+
+    /// Returns `true` iff `expr` is guaranteed side-effect-free, non-trapping, and cheap to speculate.
+    private static func isPureBranchlessExpr(_ expr: Expr) -> Bool {
+        switch expr {
+            case .intLit, .floatLit, .boolLit, .charLit, .ident:
+                return true
+            case .unary(let op, let inner):
+                return op != .neg && isPureBranchlessExpr(inner)
+            case .cast(let inner, _):
+                return isPureBranchlessExpr(inner)
+            case .binary(let op, let lhs, let rhs):
+                switch op {
+                    case .div, .mod, .shl, .shr, .and, .or:
+                        return false
+                    default:
+                        return isPureBranchlessExpr(lhs) && isPureBranchlessExpr(rhs)
+                }
+            case .ifExpr(let cond, let thenB, let elseB):
+                guard let elseB, thenB.statements.isEmpty, elseB.statements.isEmpty,
+                    let tExpr = thenB.trailingExpr, let eExpr = elseB.trailingExpr
+                else { return false }
+                return isPureBranchlessExpr(cond) && isPureBranchlessExpr(tExpr) && isPureBranchlessExpr(eExpr)
+            default:
+                return false
+        }
     }
 }
