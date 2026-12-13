@@ -5,13 +5,18 @@ import Testing
 /// `al mutate` must never report a clean result for a file it could not analyze, and must never hang.
 @Suite("AlMutate fails closed and is time-bounded")
 struct AlMutateFailClosedTests {
-    private func runOn(_ source: String, timeoutMs: Int = 30_000) throws -> AlMutationRunReport {
+    private func runOn(
+        _ source: String,
+        timeoutMs: Int = 30_000,
+        tier: AlMutateTier = .standard
+    ) throws -> AlMutationRunReport {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("al-mut-fc-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         let path = dir.appendingPathComponent("target.al").path
         try source.write(toFile: path, atomically: true, encoding: .utf8)
-        return AlMutationEngine.run(filePaths: [path], config: AlMutationRunConfig(timeoutMs: timeoutMs))
+        let config = AlMutationRunConfig(planOptions: AlPlanOptions(tier: tier), timeoutMs: timeoutMs)
+        return AlMutationEngine.run(filePaths: [path], config: config)
     }
 
     @Test("A file that does not parse is reported and fails the gate")
@@ -49,5 +54,23 @@ struct AlMutateFailClosedTests {
         let report = try runOn(src, timeoutMs: 300)
         #expect(Date().timeIntervalSince(start) < 30)
         #expect(report.unanalyzed?.first?.reason.contains("did not finish") == true)
+    }
+
+    @Test("Removing a defer that frees a heap buffer is killed by the ownership check, not counted as unviable")
+    func safetyRejectionIsACheckKill() throws {
+        let src = """
+            safe mod p
+            pub fun sum4() -> u32 {
+                var h: Span<u8> = HeapBuf.alloc(4)
+                defer { HeapBuf.free(h) }
+                h[0] = 1
+                h[0] as u32
+            }
+            suite "s" { test "t" { sum4() == 1 } }
+            """
+        let report = try runOn(src, tier: .experimental)
+        let removed = report.outcomes.first { $0.rule == .removeDefer }
+        #expect(removed?.verdict == .killedByCheck, "got \(String(describing: removed))")
+        #expect(removed?.detail?.contains("not freed") == true)
     }
 }

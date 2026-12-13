@@ -256,12 +256,14 @@ extension AlMutationEngine {
         let mutChecked = Checker.check(mutatedMod)
 
         if !mutChecked.isValid {
-            let msg = mutChecked.diagnostics.first?.message ?? "static check failed"
-            if isSafetyCheckKill(message: msg, domain: site.domain) {
+            // Only a rejection by a safety rule is a kill; any plain type error means the mutant is ill-formed.
+            let diags = mutChecked.diagnostics
+            let msg = diags.first?.message ?? "static check failed"
+            if diags.allSatisfy(isSafetyDiagnostic) {
                 state.checkKilled = true
                 state.checkDetail = msg
             } else {
-                state.unviableDetail = msg
+                state.unviableDetail = (diags.first { !isSafetyDiagnostic($0) })?.message ?? msg
             }
             state.elapsedMicros = UInt64(max(0, Date().timeIntervalSince(t0) * 1_000_000.0))
             return state
@@ -371,14 +373,19 @@ extension AlMutationEngine {
         }
     }
 
-    private static func isSafetyCheckKill(message: String, domain: AlMutationDomain) -> Bool {
-        if domain == .memory || domain == .security { return true }
-        let markers = [
-            "linear", "secret", "constant_time", "no_alloc", "no_recursion", "sealed", "defer", "exclusiv", "proven"
-        ]
-        let lower = message.lowercased()
-        return markers.contains { lower.contains($0) }
+    /// Rule-coded safety diagnostics, or the checker's linearity / secrecy / effect / isolation errors.
+    static func isSafetyDiagnostic(_ diag: CheckDiagnostic) -> Bool {
+        if let code = diag.code { return safetyCodes.contains(code) }
+        let lower = diag.message.lowercased()
+        return safetyPhrases.contains { lower.contains($0) }
     }
+
+    private static let safetyCodes: Set<String> = ["heap-ownership", "span-escape", "linear-branch"]
+
+    private static let safetyPhrases = [
+        "linear value", "linear synchronization handle", "'secret'", "secret value", "timing side-channel",
+        "constant_time", "no_alloc", "no_recursion", "'sealed'", "exclusivity", "'untrusted'", "declassify"
+    ]
 
     private static func buildMutatedModule(site: AlMutationSite, in resolved: ModuleFile) -> ModuleFile {
         var decls = resolved.declarations
