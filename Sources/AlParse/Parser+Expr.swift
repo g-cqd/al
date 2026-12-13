@@ -123,10 +123,7 @@ extension Parser {
                 continue
             }
             if current.kind == .lBracket, !current.newlineBefore {
-                advance()
-                let idx = try parseExpr()
-                try expect(.rBracket, "']'")
-                expr = .index(base: expr, index: idx)
+                expr = try parseSubscriptOrSlice(base: expr)
                 continue
             }
             if current.kind == .lt, current.adjacentPrev {
@@ -168,6 +165,29 @@ extension Parser {
             break
         }
         return expr
+    }
+
+    private mutating func parseSubscriptOrSlice(base: Expr) throws(ParseError) -> Expr {
+        advance()  // consume '['
+        // Prefix-open slices: `a[..hi]`, `a[..=hi]`, `a[..]`
+        if current.kind == .dotDot || current.kind == .dotDotEq {
+            let inclusive = current.kind == .dotDotEq
+            advance()
+            let endExpr: Expr? = current.kind == .rBracket ? nil : try parseExpr()
+            try expect(.rBracket, "']'")
+            return .slice(base: base, start: nil, end: endExpr, inclusive: inclusive)
+        }
+        let first = try parseExpr()
+        // Bounded or suffix-open slices: `a[lo..hi]`, `a[lo..=hi]`, `a[lo..]`
+        if current.kind == .dotDot || current.kind == .dotDotEq {
+            let inclusive = current.kind == .dotDotEq
+            advance()
+            let endExpr: Expr? = current.kind == .rBracket ? nil : try parseExpr()
+            try expect(.rBracket, "']'")
+            return .slice(base: base, start: first, end: endExpr, inclusive: inclusive)
+        }
+        try expect(.rBracket, "']'")
+        return .index(base: base, index: first)
     }
 
     private mutating func parseGenericCallOrType(callee: Expr) throws(ParseError) -> Expr {
@@ -251,7 +271,13 @@ extension Parser {
                 mode = .move
                 advance()
             }
-            args.append(CallArg(label: label, mode: mode, value: try parseExpr()))
+            var isSpread = false
+            if current.kind == .dotDot, peek().kind == .dot {
+                advance()
+                advance()
+                isSpread = true
+            }
+            args.append(CallArg(label: label, mode: mode, value: try parseExpr(), isSpread: isSpread))
             guard current.kind == .comma else { break }
             advance()
         }

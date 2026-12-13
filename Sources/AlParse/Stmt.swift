@@ -61,6 +61,23 @@ public struct ForCondStmt: Sendable, Equatable {
     }
 }
 
+/// Collection iteration loop (`for elem in collection [invariant ...] [limit ...] { ... }`).
+public struct ForInStmt: Sendable, Equatable {
+    public let binding: String
+    public let collection: Expr
+    public let invariant: Expr?
+    public let limit: Expr?
+    public let body: BlockExpr
+
+    public init(binding: String, collection: Expr, invariant: Expr?, limit: Expr?, body: BlockExpr) {
+        self.binding = binding
+        self.collection = collection
+        self.invariant = invariant
+        self.limit = limit
+        self.body = body
+    }
+}
+
 public enum Stmt: Sendable, Equatable {
     case letBind(name: String, type: TypeExpr?, value: Expr)
     case asyncLetBind(name: String, type: TypeExpr?, value: Expr)
@@ -74,6 +91,7 @@ public enum Stmt: Sendable, Equatable {
     case breakStmt
     case continueStmt
     case forRange(ForRangeStmt)
+    case forIn(ForInStmt)
     case forCond(ForCondStmt)
     case deferStmt(onError: Bool, body: BlockExpr)
     case expr(Expr)

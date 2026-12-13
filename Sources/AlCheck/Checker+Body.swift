@@ -116,17 +116,7 @@ extension Checker {
                 }
                 verifyLinearExitSafety(isErrorExit: false, returningName: returnedName, ctx: &ctx)
             case .throwStmt(let expr):
-                let errTy = checkExpr(expr, ctx: &ctx)
-                if ctx.catchDepth > 0 {
-                    if ctx.caughtErrorType == nil { ctx.caughtErrorType = errTy }
-                } else if let expected = ctx.thrownType {
-                    if expected != .i32, errTy != expected {
-                        ctx.error("cannot throw '\(errTy)' from function declared 'throws(\(expected))'")
-                    }
-                } else {
-                    ctx.error("'throw' is only allowed inside a 'throws' function or 'do { ... } catch' block")
-                }
-                verifyLinearExitSafety(isErrorExit: true, returningName: nil, ctx: &ctx)
+                checkThrowStmt(expr, ctx: &ctx)
 
             case .breakStmt, .continueStmt:
                 break
@@ -138,6 +128,9 @@ extension Checker {
                 }
                 ctx.env[loop.binding] = .usize
                 checkLoopBodyLinearSafety(loop.body, ctx: &ctx)
+
+            case .forIn(let loop):
+                checkForInStmt(loop, ctx: &ctx)
 
             case .forCond(let loop):
                 if ctx.policy >= .safe, !ctx.allowsDiv, loop.limit == nil {
@@ -297,6 +290,8 @@ extension Checker {
                 return bodyTy == .void ? catchTy : bodyTy
             case .member(let base, let name): return checkMember(base: base, name: name, ctx: &ctx)
             case .index(let base, let idx): return checkIndex(base: base, idx: idx, ctx: &ctx)
+            case .slice(let base, let start, let end, _):
+                return checkSlice(base: base, start: start, end: end, ctx: &ctx)
             case .genericType(let name, let args):
                 if let spec = specializedStructName(name, args: args) {
                     return .structType(spec)
@@ -374,13 +369,54 @@ extension Checker {
         return .i32
     }
 
+    private static func checkThrowStmt(_ expr: Expr, ctx: inout FunctionContext) {
+        let errTy = checkExpr(expr, ctx: &ctx)
+        if ctx.catchDepth > 0 {
+            if ctx.caughtErrorType == nil { ctx.caughtErrorType = errTy }
+        } else if let expected = ctx.thrownType {
+            if expected != .i32, errTy != expected {
+                ctx.error("cannot throw '\(errTy)' from function declared 'throws(\(expected))'")
+            }
+        } else {
+            ctx.error("'throw' is only allowed inside a 'throws' function or 'do { ... } catch' block")
+        }
+        verifyLinearExitSafety(isErrorExit: true, returningName: nil, ctx: &ctx)
+    }
+
+    private static func checkForInStmt(_ loop: ForInStmt, ctx: inout FunctionContext) {
+        let collTy = checkExpr(loop.collection, ctx: &ctx)
+        if case .span(let elem) = collTy.unwrappedSecret {
+            ctx.env[loop.binding] = elem
+        } else {
+            ctx.env[loop.binding] = .u64
+        }
+        checkLoopBodyLinearSafety(loop.body, ctx: &ctx)
+    }
+
     private static func checkIndex(base: Expr, idx: Expr, ctx: inout FunctionContext) -> AlType {
         let baseTy = checkExpr(base, ctx: &ctx)
         if checkExpr(idx, ctx: &ctx).isSecret {
             ctx.error("secret value cannot be used as an array/span index (cache timing side-channel)")
         }
-        if case .span(let elem) = baseTy { return elem }
+        if case .span(let elem) = baseTy.unwrappedSecret { return elem }
         return .u8
+    }
+
+    private static func checkSlice(
+        base: Expr,
+        start: Expr?,
+        end: Expr?,
+        ctx: inout FunctionContext
+    ) -> AlType {
+        let baseTy = checkExpr(base, ctx: &ctx)
+        if let start, checkExpr(start, ctx: &ctx).isSecret {
+            ctx.error("secret value cannot be used as a slice start bound (cache timing side-channel)")
+        }
+        if let end, checkExpr(end, ctx: &ctx).isSecret {
+            ctx.error("secret value cannot be used as a slice end bound (cache timing side-channel)")
+        }
+        if case .span(let elem) = baseTy.unwrappedSecret { return .span(elem) }
+        return baseTy
     }
 
     private static func checkAwait(_ inner: Expr, ctx: inout FunctionContext) -> AlType {

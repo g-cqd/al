@@ -20,11 +20,13 @@ public struct CallArg: Sendable, Equatable {
     public let label: String?
     public let mode: ParamMode
     public let value: Expr
+    public let isSpread: Bool
 
-    public init(label: String?, mode: ParamMode = .borrow, value: Expr) {
+    public init(label: String?, mode: ParamMode = .borrow, value: Expr, isSpread: Bool = false) {
         self.label = label
         self.mode = mode
         self.value = value
+        self.isSpread = isSpread
     }
 }
 
@@ -61,6 +63,7 @@ public indirect enum Expr: Sendable, Equatable {
     case contextualMember(name: String, args: [CallArg]?)
     case member(base: Expr, name: String)
     case index(base: Expr, index: Expr)
+    case slice(base: Expr, start: Expr?, end: Expr?, inclusive: Bool)
     case call(callee: Expr, genericArgs: [TypeExpr], args: [CallArg])
     case genericType(name: String, args: [TypeExpr])
     case closure(params: [String], body: BlockExpr)

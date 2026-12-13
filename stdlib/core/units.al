@@ -1,12 +1,32 @@
 proven mod al.std.core.units
 
+use al.std.core.ops
+
 /// Ada/SPARK-style type-safe physical & constrained domain units (`Meters`, `Millimeters`,
 /// `Microseconds`, `BasisPoints`, `PortNumber`) preventing dimensional mixups at compile time
 /// while feeding exact range invariants directly into `FormalSAT`.
 
 /// Distance in whole millimeters (`0..1_000_000_000` mm = 1,000 km).
-pub struct Millimeters {
+pub struct Millimeters: Comparable {
     let value: u64
+
+    /// Value equality (`a == b`, derived `a != b`).
+    ///
+    /// @req(AVIONICS-001)
+    pub operator fun ==(self, _ other: Millimeters) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == (self.value == other.value)
+    } { self.value == other.value }
+
+    /// Strict ordering (`a < b`, derived `<=`, `>`, `>=`).
+    ///
+    /// @req(AVIONICS-001)
+    pub operator fun <(self, _ other: Millimeters) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == (self.value < other.value)
+    } { self.value < other.value }
 
     /// Constructs a range-checked [[Millimeters]] quantity.
     ///
@@ -31,8 +51,36 @@ pub struct Millimeters {
 }
 
 /// Altitude / distance in whole meters (`0..1_000_000` m = 1,000 km).
-pub struct Meters {
+pub struct Meters: Comparable {
     let value: u64
+
+    /// Value equality (`a == b`, derived `a != b`).
+    ///
+    /// @req(AVIONICS-001)
+    pub operator fun ==(self, _ other: Meters) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == (self.value == other.value)
+    } { self.value == other.value }
+
+    /// Strict ordering (`a < b`, derived `<=`, `>`, `>=`).
+    ///
+    /// @req(AVIONICS-001)
+    pub operator fun <(self, _ other: Meters) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == (self.value < other.value)
+    } { self.value < other.value }
+
+    /// Checked addition operator (`a + b`).
+    ///
+    /// @req(AVIONICS-002)
+    pub operator fun +(self, _ other: Meters) -> Meters
+    spec {
+        effects no_alloc, no_recursion
+        requires self.value <= 500_000 && other.value <= 500_000
+        ensures  result.value == self.value + other.value
+    } { Meters(value: self.value + other.value) }
 
     /// Constructs a range-checked [[Meters]] quantity.
     ///

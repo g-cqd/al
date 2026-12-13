@@ -23,10 +23,14 @@ extension LLVMEmitter {
                 }
                 return hint
             case .index(let base, _):
-                if case .ident(let sName) = base, case .span(let elem) = ir.locals[sName]?.type.unwrappedSecret {
+                if case .span(let elem) = inferExprType(base, ir: ir, hint: .span(.u8)).unwrappedSecret {
                     return elem
                 }
                 return .u8
+            case .slice(let base, _, _, _):
+                let bt = inferExprType(base, ir: ir, hint: .span(.u8))
+                if case .span(let elem) = bt.unwrappedSecret { return .span(elem) }
+                return .span(.u8)
             case .cast(_, let ty): return resolveTypeExpr(ty)
             case .call(let callee, let gArgs, let args):
                 if case .member(.ident("reflect"), let rfn) = callee,

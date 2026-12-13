@@ -160,6 +160,8 @@ public enum CEmitter {
                     structNames: structNames
                 )
                 return out + "\(indent)}\n"
+            case .forIn(let loop):
+                return emitForInC(loop, indent: indent, isCT: isCT, structNames: structNames)
             case .forCond(let loop):
                 var out = "\(indent)while (\(emitCond(loop.cond, isCT: isCT, structNames: structNames))) {\n"
                 out += emitBlock(
@@ -200,6 +202,19 @@ public enum CEmitter {
             case .bitXor: opStr = "^="
         }
         return "\(indent)\(target) \(opStr) \(rhs);\n"
+    }
+
+    private static func emitForInC(
+        _ loop: ForInStmt,
+        indent: String,
+        isCT: Bool,
+        structNames: Set<String>
+    ) -> String {
+        let coll = emitExpr(loop.collection, isCT: isCT, structNames: structNames)
+        var out =
+            "\(indent)for (size_t __al_i = 0; __al_i < (\(coll)).len; ++__al_i) {\n\(indent)    __typeof__((\(coll)).ptr[0]) \(loop.binding) = (\(coll)).ptr[__al_i];\n"
+        out += emitBlock(loop.body, indent: indent + "    ", isReturn: false, isCT: isCT, structNames: structNames)
+        return out + "\(indent)}\n"
     }
 
     private static func emitExprStmt(_ expr: Expr, indent: String, isCT: Bool, structNames: Set<String>) -> String {

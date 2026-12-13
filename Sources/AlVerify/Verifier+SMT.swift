@@ -167,6 +167,44 @@ extension Verifier {
         return true
     }
 
+    @discardableResult
+    private static func bindSliceBinding(
+        name: String,
+        val: Expr,
+        env: inout [String: SMTBinding],
+        ctx: inout SMTContext
+    ) -> Bool {
+        guard case .slice(let base, let startExpr, let endExpr, let inclusive) = val else { return false }
+        let baseLen: String? =
+            if case .ident(let bName) = base { ctx.spanLengths[bName] } else { nil }
+        let elemTy: AlType =
+            if case .ident(let bName) = base { ctx.spanElemTypes[bName] ?? .u8 } else { .u8 }
+        let loSMT = startExpr.map { lowerExpr($0, env: env, ctx: &ctx, hint: .usize) } ?? "(_ bv0 64)"
+        let rawHiSMT = endExpr.map { lowerExpr($0, env: env, ctx: &ctx, hint: .usize) } ?? (baseLen ?? "(_ bv0 64)")
+        let effHiSMT: String
+        if inclusive {
+            // Overflow-free inclusive upper bound: require `rawHi < baseLen` (implies `rawHi + 1 <= baseLen` without wrap!)
+            if let baseLen {
+                ctx.addSafety(name: "span_slice_in_bounds", condition: "(bvult \(rawHiSMT) \(baseLen))")
+            }
+            ctx.addSafety(name: "span_slice_order", condition: "(bvule \(loSMT) \(rawHiSMT))")
+            effHiSMT = "(bvadd \(rawHiSMT) (_ bv1 64))"
+        } else {
+            ctx.addSafety(name: "span_slice_order", condition: "(bvule \(loSMT) \(rawHiSMT))")
+            if let baseLen {
+                ctx.addSafety(name: "span_slice_in_bounds", condition: "(bvule \(rawHiSMT) \(baseLen))")
+            }
+            effHiSMT = rawHiSMT
+        }
+        let sym = ctx.fresh("\(name)_len")
+        ctx.decls.append("(declare-const \(sym) (_ BitVec 64))")
+        ctx.assumptions.append("(assert (= \(sym) (bvsub \(effHiSMT) \(loSMT))))")
+        ctx.spanLengths[name] = sym
+        ctx.spanElemTypes[name] = elemTy
+        env[name] = SMTBinding(smt: sym, type: .span(elemTy))
+        return true
+    }
+
     static func lowerStmt(
         _ stmt: Stmt,
         env: inout [String: SMTBinding],
@@ -184,6 +222,7 @@ extension Verifier {
                     return nil
                 }
                 if bindBufAllocation(name: name, val: val, env: &env, ctx: &ctx) { return nil }
+                if bindSliceBinding(name: name, val: val, env: &env, ctx: &ctx) { return nil }
                 let ty = tyExpr.map(resolveScalarType) ?? inferExprType(val, env: env, hint: targetType)
                 let lowered = lowerExpr(val, env: env, ctx: &ctx, hint: ty)
                 let sym = ctx.fresh(name)
@@ -207,6 +246,8 @@ extension Verifier {
                 return nil
             case .forRange(let loop):
                 emitForRangeBoundsCheck(loop, env: &env, ctx: &ctx)
+                return nil
+            case .forIn:
                 return nil
             case .indexAssign(let target, let idx, let val):
                 let idxSMT = lowerExpr(idx, env: env, ctx: &ctx, hint: .usize)
@@ -364,6 +405,18 @@ extension Verifier {
                 let elemTy = ctx.spanElemTypes[base] ?? hint
                 let arrSym = ctx.spanArray(for: base, elemType: elemTy)
                 return "(select \(arrSym) \(idxSMT))"
+            case .slice(let base, let startExpr, let endExpr, let inclusive):
+                let baseLen: String? =
+                    if case .ident(let bName) = base { ctx.spanLengths[bName] } else { nil }
+                let loSMT = startExpr.map { lowerExpr($0, env: env, ctx: &ctx, hint: .usize) } ?? "(_ bv0 64)"
+                let rawHiSMT =
+                    endExpr.map { lowerExpr($0, env: env, ctx: &ctx, hint: .usize) } ?? (baseLen ?? "(_ bv0 64)")
+                let effHiSMT = inclusive ? "(bvadd \(rawHiSMT) (_ bv1 64))" : rawHiSMT
+                ctx.addSafety(name: "span_slice_order", condition: "(bvule \(loSMT) \(effHiSMT))")
+                if let baseLen {
+                    ctx.addSafety(name: "span_slice_in_bounds", condition: "(bvule \(effHiSMT) \(baseLen))")
+                }
+                return "(bvsub \(effHiSMT) \(loSMT))"
             case .unary(let op, let inner):
                 let lowered = lowerExpr(inner, env: env, ctx: &ctx, hint: hint)
                 switch op {

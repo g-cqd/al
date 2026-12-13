@@ -241,12 +241,96 @@ extension Parser {
         return params
     }
 
+    /// Maps an operator token (`==`, `!=`, `<`, `<=`, `>`, `>=`, `+`, `-`, `*`, `/`, `%`, `&`, `|`, `^`)
+    /// to its canonical protocol/method name (`op_eq`, `op_lt`, `op_add`, ...).
+    mutating func parseOperatorMethodName() throws(ParseError) -> String {
+        switch current.kind {
+            case .eqEq:
+                advance()
+                return "op_eq"
+            case .bangEq:
+                advance()
+                return "op_ne"
+            case .lt:
+                advance()
+                return "op_lt"
+            case .ltEq:
+                advance()
+                return "op_le"
+            case .gt:
+                advance()
+                return "op_gt"
+            case .gtEq:
+                advance()
+                return "op_ge"
+            case .plus:
+                advance()
+                return "op_add"
+            case .minus:
+                advance()
+                return "op_sub"
+            case .star:
+                advance()
+                return "op_mul"
+            case .slash:
+                advance()
+                return "op_div"
+            case .percent:
+                advance()
+                return "op_rem"
+            case .amp:
+                advance()
+                return "op_bitand"
+            case .pipe:
+                advance()
+                return "op_bitor"
+            case .caret:
+                advance()
+                return "op_bitxor"
+            case .bang:
+                advance()
+                return "op_not"
+            case .tilde:
+                advance()
+                return "op_bitnot"
+            case .lBracket:
+                advance()
+                try expect(.rBracket, "']'")
+                return "op_subscript"
+            default:
+                throw ParseError(
+                    message:
+                        "expected operator symbol (==, !=, <, <=, >, >=, +, -, *, /, %, &, |, ^, !, ~, []), found '\(text(current))'",
+                    offset: current.offset
+                )
+        }
+    }
+
+    mutating func isCallableIntroducer() -> Bool {
+        current.kind == .kwFun || isIdent("operator") || isIdent("subscript")
+    }
+
+    mutating func parseCallableHeaderName() throws(ParseError) -> String {
+        if isIdent("operator") {
+            advance()
+            if current.kind == .kwFun { advance() }
+            return try parseOperatorMethodName()
+        }
+        if isIdent("subscript") {
+            advance()
+            return "op_subscript"
+        }
+        try expect(.kwFun, "'fun'")
+        if current.kind != .ident {
+            return try parseOperatorMethodName()
+        }
+        return try expectIdent("function name")
+    }
+
     mutating func parseFunctionDecl(mods: DeclModifiers) throws(ParseError) -> FunctionDecl {
         let startTok = cursor
         let fnNode = syntaxBuilder.beginNode(.functionDecl, startToken: startTok)
-        try expect(.kwFun, "'fun'")
-        let name = try expectIdent("function name")
-        let qualified = currentTypeScope.map { "\($0).\(name)" } ?? name
+        let rawName = try parseCallableHeaderName()
         let generics = try parseGenericParams()
         try expect(.lParen, "'('")
         var params: [ParamDecl] = []
@@ -256,6 +340,20 @@ extension Parser {
             advance()
         }
         try expect(.rParen, "')'")
+        // Distinguish `subscript(mut self, _ idx: usize, _ value: T)` setter from getter.
+        let name: String =
+            if rawName == "op_subscript",
+                params.first?.name == "self",
+                params.first?.mode == .mut,
+                params.count == 3
+            {
+                "op_subscript_set"
+            } else if rawName == "op_sub", params.count == 1, params.first?.name == "self" {
+                "op_neg"
+            } else {
+                rawName
+            }
+        let qualified = currentTypeScope.map { "\($0).\(name)" } ?? name
 
         var isThrows = mods.isThrows
         var thrownType: TypeExpr?
@@ -336,7 +434,14 @@ extension Parser {
         if postMode != .borrow { mode = postMode }
         if current.kind == .hash { mode = .comptime }
 
-        let type = try parseType()
+        var type = try parseType()
+        var isVariadic = false
+        if current.kind == .dotDot, peek().kind == .dot {
+            advance()
+            advance()
+            isVariadic = true
+            type = .named(name: "Span", args: [type])
+        }
         var defVal: Expr?
         if current.kind == .eq {
             advance()
@@ -348,7 +453,8 @@ extension Parser {
             mode: mode,
             type: type,
             defaultValue: defVal,
-            isGhost: isGhost
+            isGhost: isGhost,
+            isVariadic: isVariadic
         )
     }
 

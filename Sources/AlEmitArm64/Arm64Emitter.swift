@@ -227,6 +227,8 @@ public enum Arm64Emitter {
                     break
                 case .forRange(let l):
                     if blockContainsCall(l.body) { return true }
+                case .forIn(let l):
+                    if exprContainsCall(l.collection) || blockContainsCall(l.body) { return true }
                 case .forCond(let l):
                     if blockContainsCall(l.body) { return true }
                 case .deferStmt(_, let b):

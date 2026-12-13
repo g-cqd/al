@@ -153,6 +153,10 @@ extension HeapOwnership {
                 guard walkExpr(loop.cond) else { return false }
                 walkLoopBody(loop.body)
                 return true
+            case .forIn(let loop):
+                guard walkExpr(loop.collection) else { return false }
+                walkLoopBody(loop.body)
+                return true
         }
     }
 

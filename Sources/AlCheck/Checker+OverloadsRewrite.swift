@@ -263,6 +263,17 @@ extension Checker {
                         body: rewriteOverloadBlock(l.body, ctx: ctx, returnType: returnType)
                     )
                 )
+            case .forIn(let l):
+                let rw = { rewriteOverloadExpr($0, ctx: ctx, expectedType: nil) }
+                let body = rewriteOverloadBlock(l.body, ctx: ctx, returnType: returnType)
+                let fi = ForInStmt(
+                    binding: l.binding,
+                    collection: rw(l.collection),
+                    invariant: l.invariant.map(rw),
+                    limit: l.limit.map(rw),
+                    body: body
+                )
+                return .forIn(fi)
             case .deferStmt(let onErr, let body):
                 return .deferStmt(onError: onErr, body: rewriteOverloadBlock(body, ctx: ctx, returnType: nil))
             case .expr(let e):
@@ -285,6 +296,9 @@ extension Checker {
                     base: rewriteOverloadExpr(base, ctx: ctx, expectedType: nil),
                     index: rewriteOverloadExpr(idx, ctx: ctx, expectedType: nil)
                 )
+            case .slice(let base, let start, let end, let inc):
+                let rw = { rewriteOverloadExpr($0, ctx: ctx, expectedType: nil) }
+                return .slice(base: rw(base), start: start.map(rw), end: end.map(rw), inclusive: inc)
             case .binary(let op, let lhs, let rhs):
                 return .binary(
                     op,
@@ -427,7 +441,12 @@ extension Checker {
             return .call(callee: finalCallee, genericArgs: gArgs, args: matched.filledArgs)
         }
         let fallbackArgs = args.map {
-            CallArg(label: $0.label, mode: $0.mode, value: rewriteOverloadExpr($0.value, ctx: ctx, expectedType: nil))
+            CallArg(
+                label: $0.label,
+                mode: $0.mode,
+                value: rewriteOverloadExpr($0.value, ctx: ctx, expectedType: nil),
+                isSpread: $0.isSpread
+            )
         }
         return .call(callee: rewrittenCallee, genericArgs: gArgs, args: fallbackArgs)
     }
@@ -477,22 +496,12 @@ extension Checker {
         }
         var out: [CallArg] = []
         for f in fields {
-            if let provided = byName[f.name] {
-                out.append(
-                    CallArg(
-                        label: f.name,
-                        mode: provided.mode,
-                        value: rewriteOverloadExpr(provided.value, ctx: ctx, expectedType: f.type)
-                    )
-                )
+            if let p = byName[f.name] {
+                let v = rewriteOverloadExpr(p.value, ctx: ctx, expectedType: f.type)
+                out.append(CallArg(label: f.name, mode: p.mode, value: v, isSpread: p.isSpread))
             } else if let defVal = f.defaultValue {
-                out.append(
-                    CallArg(
-                        label: f.name,
-                        mode: .borrow,
-                        value: rewriteOverloadExpr(defVal, ctx: ctx, expectedType: f.type)
-                    )
-                )
+                let v = rewriteOverloadExpr(defVal, ctx: ctx, expectedType: f.type)
+                out.append(CallArg(label: f.name, mode: .borrow, value: v))
             }
         }
         out.append(contentsOf: positional)

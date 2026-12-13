@@ -138,6 +138,9 @@ private struct GenericScanner {
                 scanExpr(fr.start)
                 scanExpr(fr.end)
                 scanBlock(fr.body)
+            case .forIn(let fi):
+                scanExpr(fi.collection)
+                scanBlock(fi.body)
             case .forCond(let fc):
                 scanExpr(fc.cond)
                 scanBlock(fc.body)
@@ -161,6 +164,10 @@ private struct GenericScanner {
             case .index(let b, let i):
                 scanExpr(b)
                 scanExpr(i)
+            case .slice(let b, let s, let e, _):
+                scanExpr(b)
+                if let s { scanExpr(s) }
+                if let e { scanExpr(e) }
             case .binary(_, let l, let r):
                 scanExpr(l)
                 scanExpr(r)
@@ -331,6 +338,16 @@ private struct GenericInstantiator {
                         body: substBlock(fr.body)
                     )
                 )
+            case .forIn(let fi):
+                return .forIn(
+                    ForInStmt(
+                        binding: fi.binding,
+                        collection: substExpr(fi.collection),
+                        invariant: fi.invariant.map(substExpr),
+                        limit: fi.limit.map(substExpr),
+                        body: substBlock(fi.body)
+                    )
+                )
             case .forCond(let fc):
                 return .forCond(
                     ForCondStmt(
@@ -370,7 +387,9 @@ private struct GenericInstantiator {
                     } else {
                         substExpr(callee)
                     }
-                let newArgs = callArgs.map { CallArg(label: $0.label, mode: $0.mode, value: substExpr($0.value)) }
+                let newArgs = callArgs.map {
+                    CallArg(label: $0.label, mode: $0.mode, value: substExpr($0.value), isSpread: $0.isSpread)
+                }
                 return .call(callee: newCallee, genericArgs: mappedG, args: newArgs)
             case .member(.ident(let baseName), let m):
                 if case .named(let targetType, let inner) = typeSubst[baseName], inner.isEmpty {
@@ -379,6 +398,8 @@ private struct GenericInstantiator {
                 return .member(base: .ident(baseName), name: m)
             case .member(let b, let m): return .member(base: substExpr(b), name: m)
             case .index(let b, let i): return .index(base: substExpr(b), index: substExpr(i))
+            case .slice(let b, let s, let e, let inc):
+                return .slice(base: substExpr(b), start: s.map(substExpr), end: e.map(substExpr), inclusive: inc)
             case .binary(let op, let l, let r): return .binary(op, substExpr(l), substExpr(r))
             case .unary(let op, let i): return .unary(op, substExpr(i))
             case .moveExpr(let i): return .moveExpr(substExpr(i))

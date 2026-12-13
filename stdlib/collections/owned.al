@@ -1,5 +1,7 @@
 mod al.std.collections.owned
 
+use al.std.collections.sequence
+
 /// Typed error domain for linear heap-growing [[OwnedVecU64]] and [[OwnedMapU64]] containers.
 pub enum OwnedError {
     case allocation_failed
@@ -86,7 +88,8 @@ pub linear struct OwnedVec<T> {
 ///
 /// Declared `linear` so `AlCheck` proves at compile time that every `OwnedVecU64` is
 /// explicitly released (`defer { v.release() }`) on both normal return and `throw` paths.
-pub linear struct OwnedVecU64 {
+pub linear struct OwnedVecU64: MutableCollection {
+    type Element = u64
     var data_ptr: u64
     var len: usize
     var cap: usize
@@ -106,6 +109,12 @@ pub linear struct OwnedVecU64 {
 
     pub fun count(self) -> usize
     spec { ensures result == self.len } { self.len }
+
+    /// `Collection` subscript getter (`v[idx]`), returning `0` if out of range.
+    pub subscript(self, _ idx: usize) -> u64 { idx < self.len ? RawBuf.load_u64(self.data_ptr, at: idx as u64) : 0 }
+
+    /// `MutableCollection` subscript setter (`v[idx] = val`).
+    pub subscript(mut self, _ idx: usize, _ val: u64) { if idx < self.len { RawBuf.store_u64(self.data_ptr, at: idx as u64, val) } }
 
     pub fun capacity(self) -> usize
     spec { ensures result == self.cap } { self.cap }

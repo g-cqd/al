@@ -39,8 +39,7 @@ extension Parser {
     }
 
     private mutating func parseProtocolRequirement(mods: DeclModifiers) throws(ParseError) -> FunctionDecl {
-        try expect(.kwFun, "'fun'")
-        let name = try expectIdent("protocol requirement name")
+        let rawName = try parseCallableHeaderName()
         let generics = try parseGenericParams()
         try expect(.lParen, "'('")
         var params: [ParamDecl] = []
@@ -50,6 +49,16 @@ extension Parser {
             advance()
         }
         try expect(.rParen, "')'")
+        let name: String =
+            if rawName == "op_subscript",
+                params.first?.name == "self",
+                params.first?.mode == .mut,
+                params.count == 3
+            {
+                "op_subscript_set"
+            } else {
+                rawName
+            }
         var isThrows = mods.isThrows
         if isIdent("throws") {
             isThrows = true

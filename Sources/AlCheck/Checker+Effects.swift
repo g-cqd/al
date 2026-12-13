@@ -150,6 +150,9 @@ extension Checker {
                 case .forCond(let l):
                     scanExprForEffects(l.cond, state: &state)
                     collectCallsAndAllocs(in: l.body, state: &state)
+                case .forIn(let l):
+                    scanExprForEffects(l.collection, state: &state)
+                    collectCallsAndAllocs(in: l.body, state: &state)
                 case .deferStmt(_, let db):
                     collectCallsAndAllocs(in: db, state: &state)
                 case .breakStmt, .continueStmt: break
@@ -173,6 +176,10 @@ extension Checker {
             case .index(let b, let i):
                 scanExprForEffects(b, state: &state)
                 scanExprForEffects(i, state: &state)
+            case .slice(let b, let s, let e, _):
+                scanExprForEffects(b, state: &state)
+                if let s { scanExprForEffects(s, state: &state) }
+                if let e { scanExprForEffects(e, state: &state) }
             case .unary(_, let i), .cast(let i, _), .moveExpr(let i), .mutExpr(let i), .awaitExpr(let i),
                 .tryExpr(let i), .tryPropagate(let i):
                 scanExprForEffects(i, state: &state)

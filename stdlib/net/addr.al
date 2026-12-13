@@ -1,9 +1,16 @@
 /// Verified IPv4 packing/unpacking (`Ipv4Addr`) and big-endian network port encoding (`SocketAddrV4`).
 mod al.std.net.addr
 
+use al.std.core.ops
+
 /// Network IPv4 address (`u32` host-order octets) & FormalSAT-proven byte-order conversions.
-pub struct Ipv4Addr {
+pub struct Ipv4Addr: Equatable {
     let raw: u32
+
+    /// Value equality on `Ipv4Addr` (`a == b` and derived `a != b`).
+    pub operator fun ==(self, _ other: Ipv4Addr) -> bool {
+        self.raw == other.raw
+    }
 
     /// Packs 4 IPv4 octets `a.b.c.d` into host-order `u32`.
     pub fun pack(_ a: u8, _ b: u8, _ c: u8, _ d: u8) -> u32
@@ -53,15 +60,33 @@ pub struct Ipv4Addr {
 }
 
 /// IPv4 socket endpoint (`addr:port`).
-pub struct SocketAddrV4 {
+pub struct SocketAddrV4: Equatable {
     let ip: u32
     let port: u16
+
+    /// Value equality on `SocketAddrV4` (`a == b` and derived `a != b`).
+    pub operator fun ==(self, _ other: SocketAddrV4) -> bool {
+        self.ip == other.ip && self.port == other.port
+    }
 }
 
 suite "Ipv4Addr" {
-    test "Ipv4Addr loopback and endian conversions round-trip" {
+    test "Ipv4Addr loopback, endian conversions, and custom == / != operators" {
         let lo: u32 = Ipv4Addr.loopback()
         let p: u16 = Ipv4Addr.htons(8080)
-        Ipv4Addr.any() == 0 && lo == 0x7F000001 && Ipv4Addr.htons(p) == 8080 && Ipv4Addr.htonl(Ipv4Addr.htonl(lo)) == lo
+        let a: Ipv4Addr = Ipv4Addr(raw: lo)
+        let b: Ipv4Addr = Ipv4Addr(raw: 0x7F000001)
+        let c: Ipv4Addr = Ipv4Addr(raw: 0)
+        let s1: SocketAddrV4 = SocketAddrV4(ip: lo, port: 443)
+        let s2: SocketAddrV4 = SocketAddrV4(ip: lo, port: 443)
+        let s3: SocketAddrV4 = SocketAddrV4(ip: lo, port: 80)
+        Ipv4Addr.any() == 0
+            && lo == 0x7F000001
+            && Ipv4Addr.htons(p) == 8080
+            && Ipv4Addr.htonl(Ipv4Addr.htonl(lo)) == lo
+            && a == b
+            && a != c
+            && s1 == s2
+            && s1 != s3
     }
 }

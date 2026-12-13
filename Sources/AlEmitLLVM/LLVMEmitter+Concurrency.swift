@@ -94,6 +94,10 @@ extension LLVMEmitter {
                     if exprUsesRuntime(loop.start) || exprUsesRuntime(loop.end) || blockHasRuntimeCall(loop.body) {
                         return true
                     }
+                case .forIn(let loop):
+                    if exprUsesRuntime(loop.collection) || blockHasRuntimeCall(loop.body) {
+                        return true
+                    }
                 case .forCond(let loop):
                     if exprUsesRuntime(loop.cond) || blockHasRuntimeCall(loop.body) { return true }
                 case .deferStmt(_, let body):

@@ -90,6 +90,10 @@ private struct GenericFnScanner {
             case .index(let base, let idx):
                 scanExpr(base)
                 scanExpr(idx)
+            case .slice(let base, let start, let end, _):
+                scanExpr(base)
+                if let start { scanExpr(start) }
+                if let end { scanExpr(end) }
             case .unary(_, let i), .cast(let i, _), .moveExpr(let i), .mutExpr(let i), .awaitExpr(let i),
                 .tryExpr(let i), .tryPropagate(let i):
                 scanExpr(i)
@@ -125,6 +129,9 @@ private struct GenericFnScanner {
                 case .forRange(let l):
                     scanExpr(l.start)
                     scanExpr(l.end)
+                    scanBlock(l.body)
+                case .forIn(let l):
+                    scanExpr(l.collection)
                     scanBlock(l.body)
                 case .forCond(let l):
                     scanExpr(l.cond)
@@ -192,11 +199,20 @@ private struct GenericFnSubstitutor {
                 return expr
             case .member(let base, let name): return .member(base: substExpr(base), name: name)
             case .index(let base, let idx): return .index(base: substExpr(base), index: substExpr(idx))
+            case .slice(let base, let start, let end, let inc):
+                return .slice(
+                    base: substExpr(base),
+                    start: start.map(substExpr),
+                    end: end.map(substExpr),
+                    inclusive: inc
+                )
             case .call(let c, let g, let args):
                 return .call(
                     callee: substExpr(c),
                     genericArgs: g.map(substTy),
-                    args: args.map { CallArg(label: $0.label, mode: $0.mode, value: substExpr($0.value)) }
+                    args: args.map {
+                        CallArg(label: $0.label, mode: $0.mode, value: substExpr($0.value), isSpread: $0.isSpread)
+                    }
                 )
             case .unary(let op, let i): return .unary(op, substExpr(i))
             case .binary(let op, let l, let r): return .binary(op, substExpr(l), substExpr(r))
@@ -230,6 +246,16 @@ private struct GenericFnSubstitutor {
                             start: substExpr(l.start),
                             end: substExpr(l.end),
                             inclusive: l.inclusive,
+                            invariant: l.invariant.map(substExpr),
+                            limit: l.limit.map(substExpr),
+                            body: substBlock(l.body)
+                        )
+                    )
+                case .forIn(let l):
+                    .forIn(
+                        ForInStmt(
+                            binding: l.binding,
+                            collection: substExpr(l.collection),
                             invariant: l.invariant.map(substExpr),
                             limit: l.limit.map(substExpr),
                             body: substBlock(l.body)

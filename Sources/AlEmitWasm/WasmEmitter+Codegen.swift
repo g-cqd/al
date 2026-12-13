@@ -73,7 +73,7 @@ extension WasmEmitter {
             case .forCond(let loop):
                 try compileForCond(loop, into: &comp)
 
-            case .deferStmt, .throwStmt, .indexAssign, .breakStmt, .continueStmt:
+            case .forIn, .deferStmt, .throwStmt, .indexAssign, .breakStmt, .continueStmt:
                 break
 
             case .expr(let expr):

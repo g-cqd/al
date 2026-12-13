@@ -196,6 +196,7 @@ extension CoverageAnalyzer {
                     countExprMCDC(v, d: &d, c: &c)
                 case .returnStmt(let v): if let v { countExprMCDC(v, d: &d, c: &c) }
                 case .forRange(let l): countBlockMCDC(l.body, d: &d, c: &c)
+                case .forIn(let l): countBlockMCDC(l.body, d: &d, c: &c)
                 case .forCond(let l):
                     d += 1
                     c += countAtomicConditions(l.cond)

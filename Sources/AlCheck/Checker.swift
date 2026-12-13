@@ -148,6 +148,31 @@ public enum Checker {
         }
     }
 
+    private static func collectStructTypeAliases(
+        module: ModuleFile,
+        specialized: [StructDecl]
+    ) -> [String: [String: TypeExpr]] {
+        var aliases: [String: [String: TypeExpr]] = [:]
+        for decl in module.declarations {
+            if case .structDecl(let s) = decl, !s.typeAliases.isEmpty { aliases[s.name] = s.typeAliases }
+        }
+        for s in specialized where !s.typeAliases.isEmpty { aliases[s.name] = s.typeAliases }
+        return aliases
+    }
+
+    private static func buildModuleTables(from meta: ModuleMetadata) -> ModuleTables {
+        ModuleTables(
+            linearTypes: meta.linearTypes,
+            consumingMethods: meta.consumingMethods,
+            ctFunctions: meta.ctFunctions,
+            enumNames: meta.enumNames,
+            fnSigs: meta.fnSigs,
+            fnIsolation: meta.fnIsolation,
+            structLayouts: meta.structLayouts,
+            enumLayouts: meta.enumLayouts
+        )
+    }
+
     public static func check(_ rawModule: ModuleFile) -> CheckedModule {
         var meta = ModuleMetadata()
         let protoNormalized = normalizeProtocolsAndGenericMethods(rawModule, diagnostics: &meta.diagnostics)
@@ -159,6 +184,7 @@ public enum Checker {
         for decl in module.declarations {
             collectDeclarationMetadata(decl, into: &meta)
         }
+        registerBuiltInConformances(into: &meta.typeConformances)
         applyConditionalExtensions(
             module: module,
             specializedStructs: &specializedStructs,
@@ -167,7 +193,7 @@ public enum Checker {
         for specStruct in specializedStructs {
             collectDeclarationMetadata(.structDecl(specStruct), into: &meta)
         }
-        let specializedFunctions = collectSpecializedFunctions(
+        var specializedFunctions = collectSpecializedFunctions(
             from: module,
             typeConformances: meta.typeConformances,
             diagnostics: &meta.diagnostics
@@ -179,24 +205,22 @@ public enum Checker {
             typeConformances: meta.typeConformances,
             protocols: meta.protocols,
             fnSigs: meta.fnSigs,
+            typeAliases: collectStructTypeAliases(module: module, specialized: specializedStructs),
             linearTypes: meta.linearTypes,
             enumNames: meta.enumNames,
             into: &meta.diagnostics
         )
         checkResourceEffectContracts(module: module, into: &meta.diagnostics)
 
-        let tables = ModuleTables(
-            linearTypes: meta.linearTypes,
-            consumingMethods: meta.consumingMethods,
-            ctFunctions: meta.ctFunctions,
-            enumNames: meta.enumNames,
-            fnSigs: meta.fnSigs,
-            fnIsolation: meta.fnIsolation,
-            structLayouts: meta.structLayouts,
-            enumLayouts: meta.enumLayouts
+        let tables = buildModuleTables(from: meta)
+        let desugaredModule = desugarOperatorsSlicesAndForIn(
+            module: module,
+            specializedStructs: &specializedStructs,
+            specializedFunctions: &specializedFunctions,
+            tables: tables
         )
         let checkableFns =
-            collectCheckableFunctions(from: module.declarations, specialized: specializedStructs)
+            collectCheckableFunctions(from: desugaredModule.declarations, specialized: specializedStructs)
             + specializedFunctions.map { (qualified: $0.name, enclosing: nil as String?, fn: $0) }
         var callEdges: [String: Set<String>] = [:]
         for item in checkableFns where !item.fn.isNative {
@@ -204,10 +228,10 @@ public enum Checker {
                 fn: item.fn,
                 qualifiedName: item.qualified,
                 enclosingType: item.enclosing,
-                policy: module.policy,
+                policy: desugaredModule.policy,
                 tables: tables
             )
-            checkFunctionHeader(item.fn, module: module, ctx: &ctx)
+            checkFunctionHeader(item.fn, module: desugaredModule, ctx: &ctx)
             if item.fn.genericParams.isEmpty {
                 checkFunctionBodyAndLeaks(item.fn.body, ctx: &ctx)
             }
@@ -217,10 +241,15 @@ public enum Checker {
 
         meta.diagnostics += safetyDiagnostics(rawModule, checkableFns, specializedStructs, specializedFunctions)
 
-        let semantics = buildSemantics(module: module, fnSigs: meta.fnSigs, callEdges: callEdges, tables: tables)
+        let semantics = buildSemantics(
+            module: desugaredModule,
+            fnSigs: meta.fnSigs,
+            callEdges: callEdges,
+            tables: tables
+        )
 
         return CheckedModule(
-            module: module,
+            module: desugaredModule,
             diagnostics: meta.diagnostics,
             functionTypes: meta.fnSigs,
             structLayouts: meta.structLayouts,

@@ -57,7 +57,7 @@ extension Arm64Emitter {
             case .forRange(let loop):
                 try emitForRange(loop, retType: retType, state: &state)
 
-            case .forCond, .deferStmt, .throwStmt, .indexAssign, .breakStmt, .continueStmt:
+            case .forIn, .forCond, .deferStmt, .throwStmt, .indexAssign, .breakStmt, .continueStmt:
                 break
 
             case .expr(let expr):

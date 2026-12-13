@@ -1,0 +1,32 @@
+/// Core operator protocols (`Equatable`, `Comparable`, `Hashable`, `Additive`, `Multiplicative`).
+///
+/// Any struct or enum conforming to these protocols automatically unlocks idiomatic infix operator
+/// syntax (`a == b`, `a != b`, `a < b`, `a <= b`, `a > b`, `a >= b`, `a + b`, `a - b`, `a * b`)
+/// with zero dynamic dispatch overhead across LLVM, C11, ARM64, x86_64, and WASM.
+proven mod al.std.core.ops
+
+/// Value equality protocol (`==`, with automatic derived `!=`).
+pub protocol Equatable {
+    operator fun ==(self, _ other: Self) -> bool
+}
+
+/// Strict total ordering protocol (`<`, with automatic derived `<=`, `>`, `>=`).
+pub protocol Comparable: Equatable {
+    operator fun <(self, _ other: Self) -> bool
+}
+
+/// Deterministic 64-bit value hashing protocol.
+pub protocol Hashable: Equatable {
+    fun hash_u64(self) -> u64
+}
+
+/// Additive algebraic group protocol (`+`, `-`).
+pub protocol Additive {
+    operator fun +(self, _ other: Self) -> Self
+    operator fun -(self, _ other: Self) -> Self
+}
+
+/// Multiplicative monoid protocol (`*`).
+pub protocol Multiplicative {
+    operator fun *(self, _ other: Self) -> Self
+}

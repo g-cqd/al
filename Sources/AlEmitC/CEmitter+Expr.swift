@@ -69,6 +69,12 @@ extension CEmitter {
             case .index(let base, let idx):
                 return
                     "\(emitExpr(base, isCT: isCT, structNames: structNames)).ptr[\(emitExpr(idx, isCT: isCT, structNames: structNames))]"
+            case .slice(let base, let start, let end, let inc):
+                let b = emitExpr(base, isCT: isCT, structNames: structNames)
+                let lo = start.map { emitExpr($0, isCT: isCT, structNames: structNames) } ?? "0"
+                let hiRaw = end.map { emitExpr($0, isCT: isCT, structNames: structNames) } ?? "(\(b).len)"
+                let hi = inc ? "((\(hiRaw)) + 1)" : "(\(hiRaw))"
+                return "(__typeof__(\(b))){ .ptr = (\(b).ptr + (\(lo))), .len = ((\(hi)) - (\(lo))) }"
             case .unary(let op, let inner): return emitUnary(op, inner: inner, isCT: isCT, structNames: structNames)
             case .binary(let op, let lhs, let rhs):
                 return emitBinary(op, lhs: lhs, rhs: rhs, isCT: isCT, structNames: structNames)

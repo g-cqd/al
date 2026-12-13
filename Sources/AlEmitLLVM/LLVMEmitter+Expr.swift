@@ -17,8 +17,8 @@ extension LLVMEmitter {
                 }
                 return emitIdent(name, into: &ir)
             case .member(let base, let name):
-                if name == "len", case .ident(let sName) = base, let len = ir.locals[sName]?.lenName {
-                    return len
+                if name == "len", let (_, sLen, _) = emitSpanPair(base, into: &ir) {
+                    return sLen
                 }
                 if case .ident(let enumName) = base, ir.enumLayouts[enumName]?.case(name) != nil {
                     return emitEnumConstruct(enumName: enumName, caseName: name, payloadExpr: nil, into: &ir)
@@ -26,6 +26,11 @@ extension LLVMEmitter {
                 return emitMemberAccess(base: base, name: name, into: &ir)
             case .index(let base, let idx):
                 return emitIndex(base: base, idx: idx, into: &ir)
+            case .slice:
+                if let (sPtr, _, _) = emitSpanPair(expr, into: &ir) {
+                    return sPtr
+                }
+                return "null"
             case .unary(let op, let inner):
                 return emitUnary(op, inner: inner, hint: hint, into: &ir)
             case .binary(let op, let lhs, let rhs):
@@ -93,23 +98,82 @@ extension LLVMEmitter {
         return loaded
     }
 
+    /// Evaluates a `Span<T>` identifier or zero-copy slice (`buf[lo..hi]`, `buf[lo..=hi]`, `buf[..hi]`,
+    /// `buf[lo..]`, `buf[..]`, including nested slices) into its `(ptr, len, elemTy)` LLVM IR values.
+    static func emitSpanPair(
+        _ expr: Expr,
+        into ir: inout IRBuilder
+    ) -> (ptr: String, len: String, elemTy: AlType)? {
+        switch expr {
+            case .ident(let sName):
+                guard let slot = ir.locals[sName],
+                    case .span(let elemTy) = slot.type.unwrappedSecret
+                else { return nil }
+                return (slot.irName, slot.lenName ?? "0", elemTy)
+            case .slice(let base, let startExpr, let endExpr, let inclusive):
+                guard let (basePtr, baseLen, elemTy) = emitSpanPair(base, into: &ir) else { return nil }
+                let loVal: String
+                if let startExpr {
+                    let raw = emitExpr(startExpr, hint: .usize, into: &ir)
+                    loVal = coerceValue(
+                        raw,
+                        from: inferExprType(startExpr, ir: ir, hint: .usize),
+                        to: .usize,
+                        into: &ir
+                    )
+                } else {
+                    loVal = "0"
+                }
+                let rawHi: String
+                if let endExpr {
+                    let raw = emitExpr(endExpr, hint: .usize, into: &ir)
+                    rawHi = coerceValue(raw, from: inferExprType(endExpr, ir: ir, hint: .usize), to: .usize, into: &ir)
+                } else {
+                    rawHi = baseLen
+                }
+                let effHi: String
+                if inclusive {
+                    let inc = ir.fresh("slice_hi")
+                    ir.emit("\(inc) = add i64 \(rawHi), 1")
+                    effHi = inc
+                } else {
+                    effHi = rawHi
+                }
+                if ir.emitRuntimeChecks {
+                    let ordOk = ir.fresh("slice_ord")
+                    let hiOk = ir.fresh("slice_bnd")
+                    let bothOk = ir.fresh("slice_ok")
+                    ir.emit("\(ordOk) = icmp ule i64 \(loVal), \(effHi)")
+                    ir.emit("\(hiOk) = icmp ule i64 \(effHi), \(baseLen)")
+                    ir.emit("\(bothOk) = and i1 \(ordOk), \(hiOk)")
+                    emitTrapGuard(cond: bothOk, into: &ir)
+                }
+                let elemStr = llvmType(elemTy)
+                let newPtr = ir.fresh("slice_ptr")
+                let newLen = ir.fresh("slice_len")
+                ir.emit("\(newPtr) = getelementptr inbounds \(elemStr), ptr \(basePtr), i64 \(loVal)")
+                ir.emit("\(newLen) = sub i64 \(effHi), \(loVal)")
+                return (newPtr, newLen, elemTy)
+            default:
+                return nil
+        }
+    }
+
     private static func emitIndex(base: Expr, idx: Expr, into ir: inout IRBuilder) -> String {
-        guard case .ident(let sName) = base, let slot = ir.locals[sName],
-            case .span(let elemTy) = slot.type.unwrappedSecret
-        else { return "0" }
+        guard let (basePtr, baseLen, elemTy) = emitSpanPair(base, into: &ir) else { return "0" }
         let idxRaw = emitExpr(idx, hint: .usize, into: &ir)
         var idx64 = coerceValue(idxRaw, from: inferExprType(idx, ir: ir, hint: .usize), to: .usize, into: &ir)
-        if ir.emitRuntimeChecks, let lenName = slot.lenName {
+        if ir.emitRuntimeChecks {
             let inBounds = ir.fresh("oob_ok")
-            ir.emit("\(inBounds) = icmp ult i64 \(idx64), \(lenName)")
+            ir.emit("\(inBounds) = icmp ult i64 \(idx64), \(baseLen)")
             emitTrapGuard(cond: inBounds, into: &ir)
         }
         // VellSSLH (Track 3 C3): speculative-load hardening inside `effects constant_time` functions!
         // Masks the index data-flow to `[0, len)` and serializes speculation (`csdb` / `lfence`) before load.
-        if ir.isConstantTime, let lenName = slot.lenName {
+        if ir.isConstantTime {
             let inRange = ir.fresh("slh_in")
             let maskedIdx = ir.fresh("slh_idx")
-            ir.emit("\(inRange) = icmp ult i64 \(idx64), \(lenName)")
+            ir.emit("\(inRange) = icmp ult i64 \(idx64), \(baseLen)")
             ir.emit("\(maskedIdx) = select i1 \(inRange), i64 \(idx64), i64 0")
             if ir.platform == .linuxX86_64 {
                 ir.emit("call void asm sideeffect \"lfence\", \"~{memory}\"()")
@@ -121,7 +185,7 @@ extension LLVMEmitter {
         let elemStr = llvmType(elemTy)
         let gep = ir.fresh("gep")
         let loaded = ir.fresh("elem")
-        ir.emit("\(gep) = getelementptr inbounds \(elemStr), ptr \(slot.irName), i64 \(idx64)")
+        ir.emit("\(gep) = getelementptr inbounds \(elemStr), ptr \(basePtr), i64 \(idx64)")
         ir.emit("\(loaded) = load \(elemStr), ptr \(gep)")
         return loaded
     }
@@ -257,9 +321,9 @@ extension LLVMEmitter {
         for (idx, arg) in args.enumerated() {
             let pIdx = idx + paramOffset
             let pTy = pIdx < sig.params.count ? sig.params[pIdx] : .i64
-            if case .span = pTy.unwrappedSecret, case .ident(let sName) = arg.value, let slot = ir.locals[sName] {
-                argPieces.append("ptr \(slot.irName)")
-                if !isNative { argPieces.append("i64 \(slot.lenName ?? "0")") }
+            if case .span = pTy.unwrappedSecret, let (sPtr, sLen, _) = emitSpanPair(arg.value, into: &ir) {
+                argPieces.append("ptr \(sPtr)")
+                if !isNative { argPieces.append("i64 \(sLen)") }
             } else {
                 let rawVal = emitExpr(arg.value, hint: pTy, into: &ir)
                 let val = coerceValue(rawVal, from: inferExprType(arg.value, ir: ir, hint: pTy), to: pTy, into: &ir)

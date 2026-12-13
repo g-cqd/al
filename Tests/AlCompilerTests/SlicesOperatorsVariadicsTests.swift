@@ -1,0 +1,258 @@
+internal import AlCheck
+internal import AlLink
+internal import AlParse
+internal import AlVerify
+internal import Testing
+
+@Suite("Subscript Slicing, Sequence/Collection Protocols, Custom Operators, Variadics & Decomposition")
+struct SlicesOperatorsVariadicsTests {
+    @Test("Subscript slicing sugar (a[lo..hi], a[lo..=hi], a[..hi], a[lo..], a[..], chained) executes natively")
+    func subscriptSlicingSugarNativeExecution() throws {
+        let src = """
+            mod test.slicing
+            pub fun sum_span(_ xs: Span<u64>) -> u64 {
+                var acc: u64 = 0
+                for x in xs {
+                    acc = acc +% x
+                }
+                acc
+            }
+            test "all slice forms and chained slicing work zero-copy" {
+                var buf: Span<u64> = StackBuf.alloc_u64(6)
+                buf[0] = 10; buf[1] = 20; buf[2] = 30; buf[3] = 40; buf[4] = 50; buf[5] = 60
+                let mid = buf[1..4]
+                let inc = buf[1..=4]
+                let head = buf[..3]
+                let tail = buf[4..]
+                let all = buf[..]
+                let nested = buf[1..6][1..3]
+                let direct = sum_span(buf[2..5])
+                mid.len == 3 && mid[0] == 20 && mid[2] == 40
+                    && inc.len == 4 && inc[3] == 50
+                    && head.len == 3 && sum_span(head) == 60
+                    && tail.len == 2 && sum_span(tail) == 110
+                    && all.len == 6 && sum_span(all) == 210
+                    && nested.len == 2 && nested[0] == 30 && nested[1] == 40
+                    && direct == 120
+            }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        #expect(checked.isValid, "unexpected diagnostics: \(checked.diagnostics)")
+        let outcomes = try AlTestRunner.runTests(checked)
+        #expect(outcomes.count == 1 && outcomes[0].passed)
+    }
+
+    @Test("FormalSAT proves safe slices, rejects out-of-bounds slices, and Checker rejects secret slice bounds")
+    func formalSATSliceVerificationAndSecretGuard() throws {
+        let safeSrc = """
+            proven mod test.slice_proven
+            pub fun safe_window(_ buf: Span<u64>, lo: usize, hi: usize) -> u64
+            spec {
+                requires lo <= hi && hi <= buf.len && hi - lo >= 1
+            } {
+                let win = buf[lo..hi]
+                win[0]
+            }
+            """
+        let safeChecked = Checker.check(try Parser.parse(safeSrc))
+        #expect(safeChecked.isValid, "unexpected diagnostics: \(safeChecked.diagnostics)")
+        let safeReport = Verifier.verify(safeChecked)
+        #expect(safeReport.allProven, "expected safe slice to verify: \(safeReport)")
+
+        let badSrc = """
+            proven mod test.slice_oob
+            pub fun bad_inclusive(_ buf: Span<u64>) -> u64
+            spec {
+                requires buf.len == 4
+            } {
+                let win = buf[0..=4]
+                win[0]
+            }
+            """
+        let badChecked = Checker.check(try Parser.parse(badSrc))
+        let badReport = Verifier.verify(badChecked)
+        #expect(!badReport.allProven, "FormalSAT must reject buf[0..=4] on len 4")
+
+        let secretSrc = """
+            mod test.slice_secret
+            pub fun leak(_ buf: Span<u8>, idx: secret usize) -> Span<u8> {
+                buf[idx..4]
+            }
+            """
+        let secretChecked = Checker.check(try Parser.parse(secretSrc))
+        #expect(!secretChecked.isValid)
+        #expect(secretChecked.diagnostics.contains { $0.message.contains("secret value cannot be used as a slice") })
+    }
+
+    @Test("Custom operators (==, !=, <, <=, >, >=, +, -, unary -) & protocol conformances execute natively")
+    func customOperatorsAndProtocolConformances() throws {
+        let src = """
+            mod test.custom_ops
+            pub protocol Equatable {
+                operator fun ==(self, _ other: Self) -> bool
+            }
+            pub protocol Comparable: Equatable {
+                operator fun <(self, _ other: Self) -> bool
+            }
+            pub struct Vec2: Comparable {
+                let x: i64
+                let y: i64
+
+                pub operator fun ==(self, _ other: Vec2) -> bool {
+                    self.x == other.x && self.y == other.y
+                }
+                pub operator fun <(self, _ other: Vec2) -> bool {
+                    (self.x *% self.x +% self.y *% self.y) < (other.x *% other.x +% other.y *% other.y)
+                }
+                pub operator fun +(self, _ other: Vec2) -> Vec2 {
+                    Vec2(x: self.x +% other.x, y: self.y +% other.y)
+                }
+                pub operator fun -(self, _ other: Vec2) -> Vec2 {
+                    Vec2(x: self.x -% other.x, y: self.y -% other.y)
+                }
+                pub operator fun -(self) -> Vec2 {
+                    Vec2(x: 0 -% self.x, y: 0 -% self.y)
+                }
+            }
+            test "custom ==, !=, <, <=, >, >=, +, -, unary - execute natively" {
+                let a = Vec2(x: 3, y: 4)
+                let b = Vec2(x: 3, y: 4)
+                let c = Vec2(x: 6, y: 8)
+                let sum = a + b
+                let diff = c - a
+                let neg = -a
+                a == b && a != c && a < c && a <= b && c > a && c >= b
+                    && sum == c && diff == a && neg.x == (0 -% 3) && neg.y == (0 -% 4)
+            }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        #expect(checked.isValid, "unexpected diagnostics: \(checked.diagnostics)")
+        let outcomes = try AlTestRunner.runTests(checked)
+        #expect(outcomes.count == 1 && outcomes[0].passed)
+    }
+
+    @Test(
+        "Swift-style Sequence/IteratorProtocol & Collection/MutableCollection/Sliceable work with for-in & subscripts"
+    )
+    func swiftStyleSequenceAndCollectionProtocols() throws {
+        let src = """
+            mod test.seq_coll
+            pub protocol IteratorProtocol {
+                associatedtype Element
+                fun has_next(self) -> bool
+                fun next(mut self) -> Element
+            }
+            pub protocol Sequence {
+                associatedtype Element
+                associatedtype Iterator
+                fun make_iterator(self) -> Iterator
+            }
+            pub protocol Collection {
+                associatedtype Element
+                fun count(self) -> usize
+                subscript(self, _ idx: usize) -> Element
+            }
+            pub struct StepIter: IteratorProtocol {
+                type Element = u64
+                var cur: u64
+                let stop: u64
+                pub fun has_next(self) -> bool { self.cur < self.stop }
+                pub fun next(mut self) -> u64 {
+                    let v: u64 = self.cur
+                    self.cur = self.cur +% 2
+                    v
+                }
+            }
+            pub struct EvenSeq: Sequence {
+                type Element = u64
+                type Iterator = StepIter
+                let upper: u64
+                pub fun make_iterator(self) -> StepIter { StepIter(cur: 0, stop: self.upper) }
+            }
+            pub struct Triple: Collection {
+                type Element = u64
+                var a: u64
+                var b: u64
+                var c: u64
+                pub fun count(self) -> usize { 3 }
+                pub subscript(self, _ idx: usize) -> u64 {
+                    if idx == 0 { return self.a }
+                    if idx == 1 { return self.b }
+                    self.c
+                }
+                pub subscript(mut self, _ idx: usize, _ val: u64) {
+                    if idx == 0 { self.a = val }
+                    else if idx == 1 { self.b = val }
+                    else { self.c = val }
+                }
+            }
+            test "for-in works on custom Sequence (IteratorProtocol) and custom Collection + mutable subscript" {
+                let seq = EvenSeq(upper: 10)
+                var even_sum: u64 = 0
+                for v in seq { even_sum = even_sum +% v }
+
+                var t = Triple(a: 10, b: 20, c: 30)
+                t[1] = 25
+                var t_sum: u64 = 0
+                for x in t { t_sum = t_sum +% x }
+                let [p0, p1, p2] = t
+                even_sum == 20 && t[1] == 25 && t_sum == 65 && p0 == 10 && p1 == 25 && p2 == 30
+            }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        #expect(checked.isValid, "unexpected diagnostics: \(checked.diagnostics)")
+        let outcomes = try AlTestRunner.runTests(checked)
+        #expect(outcomes.count == 1 && outcomes[0].passed)
+    }
+
+    @Test("Variadic parameters (T...) with 0/N args + zero-copy spread (...slice) and partial iterable decomposition")
+    func variadicsSpreadAndPartialDecomposition() throws {
+        let src = """
+            mod test.variadic_decomp
+            pub struct Pair {
+                let left: u64
+                let right: u64
+            }
+            pub fun sum_all(_ xs: u64...) -> u64 {
+                var acc: u64 = 0
+                for x in xs { acc = acc +% x }
+                acc
+            }
+            pub fun scaled_tail(_ factor: u64, _ xs: u64...) -> u64 {
+                let [first, ...remaining] = xs
+                var rem_sum: u64 = 0
+                for x in remaining { rem_sum = rem_sum +% x }
+                first +% (rem_sum *% factor)
+            }
+            test "variadic packing, empty variadic, spread, partial decomposition & struct decomposition" {
+                let s0 = sum_all()
+                let s4 = sum_all(1, 2, 3, 4)
+                let st = scaled_tail(10, 5, 2, 3)
+
+                var arr: Span<u64> = StackBuf.alloc_u64(5)
+                arr[0] = 10; arr[1] = 20; arr[2] = 30; arr[3] = 40; arr[4] = 50
+                let [first, ...remaining] = arr
+                let [head, ...middle, last] = arr
+                let [...prefix, tail_elem] = arr
+                let [_, second, ...after_two] = arr
+                let spread_sum = sum_all(...remaining)
+                let slice_spread = sum_all(...arr[1..4])
+
+                let pt = Pair(left: 7, right: 9)
+                let (lx, rx) = pt
+
+                s0 == 0 && s4 == 10 && st == 55
+                    && first == 10 && remaining.len == 4 && spread_sum == 140
+                    && head == 10 && middle.len == 3 && middle[1] == 30 && last == 50
+                    && prefix.len == 4 && tail_elem == 50
+                    && second == 20 && after_two.len == 3 && after_two[0] == 30
+                    && slice_spread == 90
+                    && lx == 7 && rx == 9
+            }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        #expect(checked.isValid, "unexpected diagnostics: \(checked.diagnostics)")
+        let outcomes = try AlTestRunner.runTests(checked)
+        #expect(outcomes.count == 1 && outcomes[0].passed)
+    }
+}

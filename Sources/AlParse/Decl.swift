@@ -260,6 +260,7 @@ public struct ParamDecl: Sendable, Equatable {
     public let type: TypeExpr
     public let defaultValue: Expr?
     public let isGhost: Bool
+    public let isVariadic: Bool
 
     public init(
         externalLabel: String?,
@@ -267,7 +268,8 @@ public struct ParamDecl: Sendable, Equatable {
         mode: ParamMode,
         type: TypeExpr,
         defaultValue: Expr?,
-        isGhost: Bool = false
+        isGhost: Bool = false,
+        isVariadic: Bool = false
     ) {
         self.externalLabel = externalLabel
         self.name = name
@@ -275,6 +277,7 @@ public struct ParamDecl: Sendable, Equatable {
         self.type = type
         self.defaultValue = defaultValue
         self.isGhost = isGhost
+        self.isVariadic = isVariadic
     }
 }
 

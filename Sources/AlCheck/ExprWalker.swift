@@ -31,6 +31,9 @@ public enum ExprWalker {
                 visit(loop.start, visitor)
                 visit(loop.end, visitor)
                 visit(loop.body, visitor)
+            case .forIn(let loop):
+                visit(loop.collection, visitor)
+                visit(loop.body, visitor)
             case .forCond(let loop):
                 visit(loop.cond, visitor)
                 visit(loop.body, visitor)
@@ -48,6 +51,10 @@ public enum ExprWalker {
             case .binary(_, let l, let r), .index(let l, let r):
                 visit(l, visitor)
                 visit(r, visitor)
+            case .slice(let base, let start, let end, _):
+                visit(base, visitor)
+                if let start { visit(start, visitor) }
+                if let end { visit(end, visitor) }
             case .unary(_, let inner), .cast(let inner, _), .mutExpr(let inner), .moveExpr(let inner),
                 .awaitExpr(let inner), .tryExpr(let inner), .tryPropagate(let inner), .member(let inner, _):
                 visit(inner, visitor)

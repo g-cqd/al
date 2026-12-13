@@ -41,10 +41,17 @@ extension Parser {
                     }
                     methods.append(try parseFunctionDecl(mods: memberMods))
                 default:
-                    throw ParseError(
-                        message: "struct members must start with 'let', 'var', or 'fun'; found '\(text(current))'",
-                        offset: current.offset
-                    )
+                    guard isCallableIntroducer() else {
+                        throw ParseError(
+                            message:
+                                "struct members must start with 'let', 'var', 'fun', 'operator', or 'subscript'; found '\(text(current))'",
+                            offset: current.offset
+                        )
+                    }
+                    if memberMods.isolation == .inherited && mods.isolation != .inherited {
+                        memberMods.isolation = mods.isolation
+                    }
+                    methods.append(try parseFunctionDecl(mods: memberMods))
             }
             consumeOptionalSemicolons()
         }

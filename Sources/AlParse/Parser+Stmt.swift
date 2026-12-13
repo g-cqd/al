@@ -7,7 +7,13 @@ extension Parser {
         var stmts: [Stmt] = []
         while current.kind != .rBrace && current.kind != .eof {
             let stmtNode = syntaxBuilder.beginNode(.stmt, startToken: cursor)
-            stmts.append(try parseStmt())
+            if (current.kind == .kwLet || current.kind == .kwVar)
+                && (peek().kind == .lBracket || peek().kind == .lParen)
+            {
+                stmts.append(contentsOf: try parseDestructuringBindingStmts())
+            } else {
+                stmts.append(try parseStmt())
+            }
             syntaxBuilder.endNode(stmtNode, endTokenExclusive: cursor)
             consumeOptionalSemicolons()
         }
@@ -110,6 +116,126 @@ extension Parser {
         return .ghostBind(name: name, type: ty, value: try parseExpr())
     }
 
+    /// Parses iterable decomposition (`let [first, ...remaining] = xs`, `let [h, ...m, l] = xs`)
+    /// or positional struct decomposition (`let (x, y) = pt`) into core binding statements.
+    private mutating func parseDestructuringBindingStmts() throws(ParseError) -> [Stmt] {
+        let isVar = current.kind == .kwVar
+        let anchorOffset = current.offset
+        advance()  // consume 'let' or 'var'
+        if current.kind == .lBracket {
+            return try parseArrayDestructuring(isVar: isVar, anchorOffset: anchorOffset)
+        }
+        return try parseTupleDestructuring(isVar: isVar, anchorOffset: anchorOffset)
+    }
+
+    private mutating func parseArrayDestructuring(isVar: Bool, anchorOffset: Int) throws(ParseError) -> [Stmt] {
+        advance()  // consume '['
+        var prefixNames: [String] = []
+        var restName: String?
+        var suffixNames: [String] = []
+        while current.kind != .rBracket && current.kind != .eof {
+            if current.kind == .dotDot, peek().kind == .dot {
+                guard restName == nil else {
+                    throw ParseError(
+                        message: "at most one '...rest' pattern is allowed in iterable decomposition",
+                        offset: current.offset
+                    )
+                }
+                advance()
+                advance()
+                restName = try expectIdent("rest slice binding name")
+            } else {
+                let name = try expectIdent("iterable element binding name")
+                if restName == nil { prefixNames.append(name) } else { suffixNames.append(name) }
+            }
+            guard current.kind == .comma else { break }
+            advance()
+        }
+        try expect(.rBracket, "']'")
+        try expect(.eq, "'='")
+        let val = try parseExpr()
+        return expandArrayDestructuring(
+            isVar: isVar,
+            anchorOffset: anchorOffset,
+            prefixNames: prefixNames,
+            restName: restName,
+            suffixNames: suffixNames,
+            value: val
+        )
+    }
+
+    private func expandArrayDestructuring(
+        isVar: Bool,
+        anchorOffset: Int,
+        prefixNames: [String],
+        restName: String?,
+        suffixNames: [String],
+        value: Expr
+    ) -> [Stmt] {
+        var out: [Stmt] = []
+        let srcExpr: Expr
+        if case .ident = value {
+            srcExpr = value
+        } else {
+            let tmpName = "__al_decomp_\(anchorOffset)"
+            out.append(.letBind(name: tmpName, type: nil, value: value))
+            srcExpr = .ident(tmpName)
+        }
+        func bind(_ name: String, _ expr: Expr) {
+            out.append(
+                isVar ? .varBind(name: name, type: nil, value: expr) : .letBind(name: name, type: nil, value: expr)
+            )
+        }
+        for (idx, name) in prefixNames.enumerated() where name != "_" {
+            bind(name, .index(base: srcExpr, index: .intLit(Int64(idx))))
+        }
+        if let restName, restName != "_" {
+            let startExpr: Expr? = prefixNames.isEmpty ? nil : .intLit(Int64(prefixNames.count))
+            let endExpr: Expr? =
+                suffixNames.isEmpty
+                ? nil
+                : .binary(.sub, .member(base: srcExpr, name: "len"), .intLit(Int64(suffixNames.count)))
+            bind(restName, .slice(base: srcExpr, start: startExpr, end: endExpr, inclusive: false))
+        }
+        for (sIdx, name) in suffixNames.enumerated() where name != "_" {
+            let backOffset = Int64(suffixNames.count - sIdx)
+            let idxExpr: Expr = .binary(.sub, .member(base: srcExpr, name: "len"), .intLit(backOffset))
+            bind(name, .index(base: srcExpr, index: idxExpr))
+        }
+        return out
+    }
+
+    private mutating func parseTupleDestructuring(isVar: Bool, anchorOffset: Int) throws(ParseError) -> [Stmt] {
+        try expect(.lParen, "'('")
+        var fields: [String] = []
+        while current.kind != .rParen && current.kind != .eof {
+            fields.append(try expectIdent("struct field binding name"))
+            guard current.kind == .comma else { break }
+            advance()
+        }
+        try expect(.rParen, "')'")
+        try expect(.eq, "'='")
+        let val = try parseExpr()
+        var out: [Stmt] = []
+        let srcExpr: Expr
+        if case .ident = val {
+            srcExpr = val
+        } else {
+            let tmpName = "__al_tuple_\(anchorOffset)"
+            out.append(.letBind(name: tmpName, type: nil, value: val))
+            srcExpr = .ident(tmpName)
+        }
+        for (idx, name) in fields.enumerated() where name != "_" {
+            let fieldExpr: Expr = .member(base: srcExpr, name: "__al_field_\(idx)")
+            out.append(
+                isVar
+                    ? .varBind(name: name, type: nil, value: fieldExpr)
+                    : .letBind(name: name, type: nil, value: fieldExpr)
+            )
+        }
+        return out
+    }
+
     private mutating func parseBindingStmt() throws(ParseError) -> Stmt {
         let isVar = current.kind == .kwVar
         advance()
@@ -146,31 +272,31 @@ extension Parser {
             let binding = text(advance())
             advance()
             let start = try parseExpr()
-            let inclusive: Bool
-            if current.kind == .dotDot {
-                inclusive = false
+            if current.kind == .dotDot || current.kind == .dotDotEq {
+                let inclusive = current.kind == .dotDotEq
                 advance()
-            } else if current.kind == .dotDotEq {
-                inclusive = true
-                advance()
-            } else {
+                let end = try parseExpr()
+                let (inv, lim) = try parseLoopClauses()
                 disallowTrailingBlock = savedDisallow
-                throw ParseError(message: "expected '..' or '..=' in range loop", offset: current.offset)
+                let body = try parseBlock()
+                return .forRange(
+                    ForRangeStmt(
+                        binding: binding,
+                        start: start,
+                        end: end,
+                        inclusive: inclusive,
+                        invariant: inv,
+                        limit: lim,
+                        body: body
+                    )
+                )
             }
-            let end = try parseExpr()
+            // Swift-style `for elem in collection [invariant ...] [limit ...] { ... }`
             let (inv, lim) = try parseLoopClauses()
             disallowTrailingBlock = savedDisallow
             let body = try parseBlock()
-            return .forRange(
-                ForRangeStmt(
-                    binding: binding,
-                    start: start,
-                    end: end,
-                    inclusive: inclusive,
-                    invariant: inv,
-                    limit: lim,
-                    body: body
-                )
+            return .forIn(
+                ForInStmt(binding: binding, collection: start, invariant: inv, limit: lim, body: body)
             )
         }
 

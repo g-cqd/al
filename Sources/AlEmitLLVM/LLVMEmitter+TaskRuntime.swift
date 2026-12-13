@@ -258,6 +258,10 @@ extension LLVMEmitter {
                 case .index(let b, let i):
                     scanExpr(b)
                     scanExpr(i)
+                case .slice(let b, let s, let e, _):
+                    scanExpr(b)
+                    if let s { scanExpr(s) }
+                    if let e { scanExpr(e) }
                 case .call(let c, _, let args):
                     scanExpr(c)
                     for a in args { scanExpr(a.value) }
@@ -301,6 +305,9 @@ extension LLVMEmitter {
                         scanExpr(fr.start)
                         scanExpr(fr.end)
                         scanBlock(fr.body)
+                    case .forIn(let fi):
+                        scanExpr(fi.collection)
+                        scanBlock(fi.body)
                     case .forCond(let fc):
                         scanExpr(fc.cond)
                         scanBlock(fc.body)

@@ -6,6 +6,7 @@ extension Checker {
         typeConformances: [String: [TypeExpr]],
         protocols: [String: ProtocolDecl],
         fnSigs: [String: FunctionSignature],
+        typeAliases: [String: [String: TypeExpr]] = [:],
         linearTypes: Set<String> = [],
         enumNames: Set<String> = [],
         into diagnostics: inout [CheckDiagnostic]
@@ -21,7 +22,12 @@ extension Checker {
             return out
         }
 
+        let builtInCompilerTypes: Set<String> = [
+            "Span", "HeapBuf", "Str", "bool",
+            "u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "usize", "f32", "f64"
+        ]
         for (typeName, protos) in typeConformances.sorted(by: { $0.key < $1.key }) {
+            if builtInCompilerTypes.contains(typeName) { continue }
             for protoExpr in protos {
                 guard case .named(let protoName, _) = protoExpr else { continue }
                 var visited: Set<String> = []
@@ -42,6 +48,7 @@ extension Checker {
                             sourceProto: sourceProto,
                             req: req,
                             implSig: implSig,
+                            aliases: typeAliases[typeName] ?? [:],
                             linearTypes: linearTypes,
                             enumNames: enumNames
                         ),
@@ -57,8 +64,31 @@ extension Checker {
         let sourceProto: String
         let req: FunctionDecl
         let implSig: FunctionSignature
+        let aliases: [String: TypeExpr]
         let linearTypes: Set<String>
         let enumNames: Set<String>
+    }
+
+    private static func resolveReqType(_ expr: TypeExpr, info: ProtoReqSigCheck, into scratch: inout [CheckDiagnostic])
+        -> AlType
+    {
+        let substituted: TypeExpr =
+            if case .named(let name, let args) = expr, args.isEmpty, let alias = info.aliases[name] {
+                alias
+            } else {
+                expr
+            }
+        let resolved = resolveType(
+            substituted,
+            linearTypes: info.linearTypes,
+            enumNames: info.enumNames,
+            fn: info.sourceProto,
+            into: &scratch
+        )
+        if resolved == .structType("Self") {
+            return info.linearTypes.contains(info.typeName) ? .linear(info.typeName) : .structType(info.typeName)
+        }
+        return resolved
     }
 
     private static func checkRequirementSignature(
@@ -66,28 +96,14 @@ extension Checker {
         into diagnostics: inout [CheckDiagnostic]
     ) {
         var scratch: [CheckDiagnostic] = []
+        let selfTy: AlType =
+            info.linearTypes.contains(info.typeName) ? .linear(info.typeName) : .structType(info.typeName)
         let expectedParams = info.req.params.map { param -> AlType in
-            if param.name == "self" { return .structType(info.typeName) }
-            let resolved = resolveType(
-                param.type,
-                linearTypes: info.linearTypes,
-                enumNames: info.enumNames,
-                fn: info.sourceProto,
-                into: &scratch
-            )
-            return resolved == .structType("Self") ? .structType(info.typeName) : resolved
+            if param.name == "self" { return selfTy }
+            return resolveReqType(param.type, info: info, into: &scratch)
         }
         let expectedRet: AlType =
-            info.req.returnType.map {
-                let r = resolveType(
-                    $0,
-                    linearTypes: info.linearTypes,
-                    enumNames: info.enumNames,
-                    fn: info.sourceProto,
-                    into: &scratch
-                )
-                return r == .structType("Self") ? .structType(info.typeName) : r
-            } ?? .void
+            info.req.returnType.map { resolveReqType($0, info: info, into: &scratch) } ?? .void
 
         guard info.implSig.params.count == expectedParams.count else {
             diagnostics.append(

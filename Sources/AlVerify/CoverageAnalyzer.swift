@@ -302,6 +302,10 @@ public enum CoverageAnalyzer {
             case .index(let b, let i):
                 scanExpr(b, into: &out)
                 scanExpr(i, into: &out)
+            case .slice(let b, let s, let e, _):
+                scanExpr(b, into: &out)
+                if let s { scanExpr(s, into: &out) }
+                if let e { scanExpr(e, into: &out) }
             case .unary(_, let i), .cast(let i, _), .moveExpr(let i), .mutExpr(let i), .awaitExpr(let i),
                 .tryExpr(let i), .tryPropagate(let i):
                 scanExpr(i, into: &out)
@@ -337,6 +341,9 @@ public enum CoverageAnalyzer {
                 case .forRange(let l):
                     scanExpr(l.start, into: &out)
                     scanExpr(l.end, into: &out)
+                    scanBlock(l.body, into: &out)
+                case .forIn(let l):
+                    scanExpr(l.collection, into: &out)
                     scanBlock(l.body, into: &out)
                 case .forCond(let l):
                     scanExpr(l.cond, into: &out)

@@ -53,6 +53,7 @@ extension Verifier {
             switch stmt {
                 case .indexAssign(let target, _, _): out.insert(target)
                 case .forRange(let l): collectIndexWrites(in: l.body, into: &out)
+                case .forIn(let l): collectIndexWrites(in: l.body, into: &out)
                 case .forCond(let l): collectIndexWrites(in: l.body, into: &out)
                 case .deferStmt(_, let b): collectIndexWrites(in: b, into: &out)
                 case .expr(let e), .letBind(_, _, let e), .varBind(_, _, let e), .assign(_, _, let e):
@@ -85,6 +86,9 @@ extension Verifier {
             case .forRange(let l):
                 collectExprEffects(l.start, resolver: resolver, into: &out)
                 collectExprEffects(l.end, resolver: resolver, into: &out)
+                out.formUnion(collectModifiedVars(in: l.body, resolver: resolver))
+            case .forIn(let l):
+                collectExprEffects(l.collection, resolver: resolver, into: &out)
                 out.formUnion(collectModifiedVars(in: l.body, resolver: resolver))
             case .forCond(let l):
                 collectExprEffects(l.cond, resolver: resolver, into: &out)

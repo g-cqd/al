@@ -106,6 +106,18 @@ enum ComptimeFolder {
                         )
                     )
                 ]
+            case .forIn(let fi):
+                return [
+                    .forIn(
+                        ForInStmt(
+                            binding: fi.binding,
+                            collection: foldExpr(fi.collection, constMethods: constMethods),
+                            invariant: fi.invariant.map { foldExpr($0, constMethods: constMethods) },
+                            limit: fi.limit.map { foldExpr($0, constMethods: constMethods) },
+                            body: foldBlock(fi.body, constMethods: constMethods)
+                        )
+                    )
+                ]
             case .forCond(let fc):
                 let cond = foldExpr(fc.cond, constMethods: constMethods)
                 if case .boolLit(false) = cond { return [] }
@@ -170,7 +182,12 @@ enum ComptimeFolder {
                     return constVal
                 }
                 let newArgs = args.map {
-                    CallArg(label: $0.label, mode: $0.mode, value: foldExpr($0.value, constMethods: constMethods))
+                    CallArg(
+                        label: $0.label,
+                        mode: $0.mode,
+                        value: foldExpr($0.value, constMethods: constMethods),
+                        isSpread: $0.isSpread
+                    )
                 }
                 return .call(callee: foldedCallee, genericArgs: gArgs, args: newArgs)
             case .member(let b, let m):
@@ -179,6 +196,13 @@ enum ComptimeFolder {
                 return .index(
                     base: foldExpr(b, constMethods: constMethods),
                     index: foldExpr(i, constMethods: constMethods)
+                )
+            case .slice(let b, let s, let e, let inc):
+                return .slice(
+                    base: foldExpr(b, constMethods: constMethods),
+                    start: s.map { foldExpr($0, constMethods: constMethods) },
+                    end: e.map { foldExpr($0, constMethods: constMethods) },
+                    inclusive: inc
                 )
             case .cast(let inner, let ty):
                 return .cast(foldExpr(inner, constMethods: constMethods), ty)
@@ -322,6 +346,12 @@ extension ComptimeFolder {
                     if exprMentionsTypeParam(fc.cond, names: names) || blockMentionsTypeParam(fc.body, names: names) {
                         return true
                     }
+                case .forIn(let fi):
+                    if exprMentionsTypeParam(fi.collection, names: names)
+                        || blockMentionsTypeParam(fi.body, names: names)
+                    {
+                        return true
+                    }
                 case .deferStmt(_, let b):
                     if blockMentionsTypeParam(b, names: names) { return true }
                 case .throwStmt(let e):
@@ -350,6 +380,10 @@ extension ComptimeFolder {
                 return exprMentionsTypeParam(b, names: names)
             case .index(let b, let i):
                 return exprMentionsTypeParam(b, names: names) || exprMentionsTypeParam(i, names: names)
+            case .slice(let b, let s, let e, _):
+                return exprMentionsTypeParam(b, names: names)
+                    || (s.map { exprMentionsTypeParam($0, names: names) } ?? false)
+                    || (e.map { exprMentionsTypeParam($0, names: names) } ?? false)
             case .binary(_, let l, let r):
                 return exprMentionsTypeParam(l, names: names) || exprMentionsTypeParam(r, names: names)
             case .unary(_, let i), .cast(let i, _), .moveExpr(let i), .mutExpr(let i), .awaitExpr(let i),

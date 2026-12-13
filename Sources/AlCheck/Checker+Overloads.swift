@@ -207,7 +207,7 @@ extension Checker {
                     }
                 if labelMatches {
                     let rVal = rewriteOverloadExpr(arg.value, ctx: ctx, expectedType: p.type)
-                    filled.append(CallArg(label: arg.label, mode: arg.mode, value: rVal))
+                    filled.append(CallArg(label: arg.label, mode: arg.mode, value: rVal, isSpread: arg.isSpread))
                     if arg.label == expectedLabel { score += 4 }
                     if let argTy = inferOverloadTypeName(rVal, ctx: ctx),
                         let pTy = overloadTypeBaseName(p.type), argTy == pTy

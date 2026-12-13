@@ -253,6 +253,8 @@ extension LLVMEmitter {
                         if let v, let t = scanExpr(v) { return t }
                     case .forRange(let l):
                         if let t = scanBlock(l.body) { return t }
+                    case .forIn(let l):
+                        if let t = scanBlock(l.body) { return t }
                     case .forCond(let l):
                         if let t = scanBlock(l.body) { return t }
                     default:

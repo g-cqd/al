@@ -51,6 +51,10 @@ extension LLVMEmitter {
     private static func emitStmt(_ stmt: Stmt, retType: AlType, into ir: inout IRBuilder) {
         switch stmt {
             case .letBind(let name, let tyExpr, let val):
+                if case .slice = val, let (sPtr, sLen, elemTy) = emitSpanPair(val, into: &ir) {
+                    ir.locals[name] = LocalSlot(irName: sPtr, type: .span(elemTy), isPointer: false, lenName: sLen)
+                    return
+                }
                 let ty = tyExpr.map(resolveTypeExpr) ?? inferExprType(val, ir: ir, hint: retType)
                 let rhs = emitExpr(val, hint: ty, into: &ir)
                 let coerced = coerceValue(rhs, from: inferExprType(val, ir: ir, hint: ty), to: ty, into: &ir)
@@ -74,17 +78,7 @@ extension LLVMEmitter {
                 return  // 0-graded ghost binding: erased at native LLVM codegen!
 
             case .varBind(let name, let tyExpr, let val):
-                if emitBufferBindingIfNeeded(name: name, val: val, into: &ir) {
-                    return
-                }
-                let ty = tyExpr.map(resolveTypeExpr) ?? inferExprType(val, ir: ir, hint: retType)
-                let ptr = ir.fresh("\(name)_slot")
-                let tyIR = llvmType(ty, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
-                ir.emit("\(ptr) = alloca \(tyIR)")
-                let initVal = emitExpr(val, hint: ty, into: &ir)
-                let coerced = coerceValue(initVal, from: inferExprType(val, ir: ir, hint: ty), to: ty, into: &ir)
-                ir.emit("store \(tyIR) \(coerced), ptr \(ptr)")
-                ir.locals[name] = LocalSlot(irName: ptr, type: ty, isPointer: true, lenName: nil)
+                emitVarBindStmt(name: name, tyExpr: tyExpr, val: val, retType: retType, into: &ir)
 
             case .assign(let target, let op, let val):
                 emitAssign(target: target, op: op, val: val, into: &ir)
@@ -122,6 +116,9 @@ extension LLVMEmitter {
             case .forRange(let loop):
                 emitForRange(loop, retType: retType, into: &ir)
 
+            case .forIn(let loop):
+                emitForIn(loop, retType: retType, into: &ir)
+
             case .forCond(let loop):
                 emitForCond(loop, retType: retType, into: &ir)
 
@@ -139,6 +136,51 @@ extension LLVMEmitter {
                     _ = emitExpr(expr, hint: retType, into: &ir)
                 }
         }
+    }
+
+    private static func emitVarBindStmt(
+        name: String,
+        tyExpr: TypeExpr?,
+        val: Expr,
+        retType: AlType,
+        into ir: inout IRBuilder
+    ) {
+        if emitBufferBindingIfNeeded(name: name, val: val, into: &ir) { return }
+        if case .slice = val, let (sPtr, sLen, elemTy) = emitSpanPair(val, into: &ir) {
+            ir.locals[name] = LocalSlot(irName: sPtr, type: .span(elemTy), isPointer: false, lenName: sLen)
+            return
+        }
+        let ty = tyExpr.map(resolveTypeExpr) ?? inferExprType(val, ir: ir, hint: retType)
+        let ptr = ir.fresh("\(name)_slot")
+        let tyIR = llvmType(ty, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
+        ir.emit("\(ptr) = alloca \(tyIR)")
+        let initVal = emitExpr(val, hint: ty, into: &ir)
+        let coerced = coerceValue(initVal, from: inferExprType(val, ir: ir, hint: ty), to: ty, into: &ir)
+        ir.emit("store \(tyIR) \(coerced), ptr \(ptr)")
+        ir.locals[name] = LocalSlot(irName: ptr, type: ty, isPointer: true, lenName: nil)
+    }
+
+    private static func emitForIn(_ loop: ForInStmt, retType: AlType, into ir: inout IRBuilder) {
+        let idxName = "__al_fi_\(ir.fresh("i").dropFirst())"
+        let bind = Stmt.letBind(
+            name: loop.binding,
+            type: nil,
+            value: .index(base: loop.collection, index: .ident(idxName))
+        )
+        let body = BlockExpr(statements: [bind] + loop.body.statements, trailingExpr: loop.body.trailingExpr)
+        emitForRange(
+            ForRangeStmt(
+                binding: idxName,
+                start: .intLit(0),
+                end: .member(base: loop.collection, name: "len"),
+                inclusive: false,
+                invariant: loop.invariant,
+                limit: loop.limit,
+                body: body
+            ),
+            retType: retType,
+            into: &ir
+        )
     }
 
     private static func emitBufferBindingIfNeeded(name: String, val: Expr, into ir: inout IRBuilder) -> Bool {

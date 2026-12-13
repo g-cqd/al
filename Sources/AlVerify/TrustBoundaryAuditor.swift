@@ -204,6 +204,9 @@ public enum TrustBoundaryAuditor {
                     scanExprRawSites(l.start, owner: owner, into: &out)
                     scanExprRawSites(l.end, owner: owner, into: &out)
                     scanBlockRawSites(l.body, owner: owner, into: &out)
+                case .forIn(let l):
+                    scanExprRawSites(l.collection, owner: owner, into: &out)
+                    scanBlockRawSites(l.body, owner: owner, into: &out)
                 case .forCond(let l):
                     scanExprRawSites(l.cond, owner: owner, into: &out)
                     scanBlockRawSites(l.body, owner: owner, into: &out)
@@ -228,6 +231,10 @@ public enum TrustBoundaryAuditor {
             case .index(let b, let i):
                 scanExprRawSites(b, owner: owner, into: &out)
                 scanExprRawSites(i, owner: owner, into: &out)
+            case .slice(let b, let s, let e, _):
+                scanExprRawSites(b, owner: owner, into: &out)
+                if let s { scanExprRawSites(s, owner: owner, into: &out) }
+                if let e { scanExprRawSites(e, owner: owner, into: &out) }
             case .unary(_, let i), .cast(let i, _), .moveExpr(let i), .mutExpr(let i), .awaitExpr(let i),
                 .tryExpr(let i), .tryPropagate(let i):
                 scanExprRawSites(i, owner: owner, into: &out)

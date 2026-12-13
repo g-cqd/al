@@ -181,7 +181,9 @@ private struct GenericMethodState {
         env: [String: String]
     ) -> Expr {
         let rBase = rewriteExpr(base, env: env)
-        let rArgs = args.map { CallArg(label: $0.label, mode: $0.mode, value: rewriteExpr($0.value, env: env)) }
+        let rArgs = args.map {
+            CallArg(label: $0.label, mode: $0.mode, value: rewriteExpr($0.value, env: env), isSpread: $0.isSpread)
+        }
         guard let owner = inferArgTypeName(rBase, env: env),
             let entry = genericMethods["\(owner).\(mName)"]
         else {
