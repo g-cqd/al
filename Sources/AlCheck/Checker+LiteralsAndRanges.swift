@@ -419,13 +419,16 @@ extension Checker {
         }
     }
 
+    /// Lowers `[a, b, c]` to a stack span; the element type comes from the expected `Span<T>` when there is one.
     static func lowerArrayLitToStackSpan(
         _ elems: [Expr],
+        elemType expected: AlType? = nil,
         env: [String: AlType],
         ctx: inout SugarRewriteContext
     ) -> Expr {
         let rewritten = elems.map { rewriteExprSugar($0, env: env, ctx: &ctx) }
-        let elemTy: AlType = rewritten.first.flatMap { inferSugarType($0, env: env, ctx: ctx) } ?? .u64
+        let elemTy: AlType =
+            expected ?? rewritten.first.flatMap { inferSugarType($0, env: env, ctx: ctx) } ?? .u64
         let allocMethod = stackBufAllocMethod(for: elemTy == .i64 ? .u64 : elemTy)
         let tmpName = ctx.freshTemp("arr")
         let allocCall = Expr.call(

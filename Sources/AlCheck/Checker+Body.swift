@@ -363,6 +363,10 @@ extension Checker {
         }
         let baseTy = checkExpr(base, ctx: &ctx)
         if name == "len", case .span = baseTy { return .usize }
+        if name == "len", isUnsizedStr(base, baseTy, ctx: ctx) {
+            ctx.error(unsupportedStrAccess)
+            return .usize
+        }
         if name == "utf8" { return .span(.u8) }
         if let typeName = structTypeName(baseTy) {
             if let field = ctx.structLayouts[typeName]?.field(name) {
@@ -440,24 +444,7 @@ extension Checker {
             }
         }
         if case .span(let elem) = baseTy.unwrappedSecret { return elem }
+        if isUnsizedStr(base, baseTy, ctx: ctx) { ctx.error(unsupportedStrAccess) }
         return .u8
-    }
-
-    private static func checkAwait(_ inner: Expr, ctx: inout FunctionContext) -> AlType {
-        if !ctx.isAsync {
-            ctx.error("'await' can only be used inside an 'async' function")
-        }
-        for held in ctx.unconsumedLinear.sorted() {
-            if let ty = ctx.env[held], case .linear(let name) = ty,
-                name == "Lock" || name == "ReadLock" || name == "WriteLock" || name == "Permit"
-            {
-                ctx.error("cannot hold linear synchronization handle '\(held)' (\(name)) across an 'await' suspension")
-            }
-        }
-        let prev = ctx.inAwait
-        ctx.inAwait = true
-        let ty = checkExpr(inner, ctx: &ctx)
-        ctx.inAwait = prev
-        return ty
     }
 }

@@ -34,7 +34,14 @@ extension Checker {
         } else {
             let tmpColl = ctx.freshTemp("seq")
             if let collTy { env[tmpColl] = collTy }
-            out.append(.letBind(name: tmpColl, type: nil, value: rColl))
+            // A string literal iterates as its bytes: bind it as `Span<u8>` so the loop keeps its length.
+            let tmpTy: TypeExpr? =
+                if case .stringLit = rColl {
+                    .named(name: "Span", args: [.named(name: "u8", args: [])])
+                } else {
+                    nil
+                }
+            out.append(.letBind(name: tmpColl, type: tmpTy, value: rColl))
             collExpr = .ident(tmpColl)
         }
         if let collTy, let tn = nominalTypeName(collTy),

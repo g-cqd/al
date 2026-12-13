@@ -4,29 +4,40 @@ extension Checker {
     /// Builds the semantic side table from the call edges the checker resolved, adding the edges of every
     /// test body (type-checked here only to resolve its calls; its diagnostics are not reported).
     static func buildSemantics(
-        module: ModuleFile,
-        fnSigs: [String: FunctionSignature],
+        _ module: ModuleFile,
         callEdges: [String: Set<String>],
-        tables: ModuleTables
+        tables: ModuleTables,
+        meta: inout ModuleMetadata
     ) -> SemanticSideTable {
-        SemanticSideTableBuilder.build(
+        let testCalls = testCallEdges(module: module, tables: tables, diagnostics: &meta.diagnostics)
+        return SemanticSideTableBuilder.build(
             module: module,
-            functionTypes: fnSigs,
+            functionTypes: meta.fnSigs,
             resolvedCalls: callEdges,
-            testCalls: testCallEdges(module: module, tables: tables)
+            testCalls: testCalls
         )
     }
 
-    /// Test display name (`test` or `suite :: test`) → callee keys resolved in its body.
-    static func testCallEdges(module: ModuleFile, tables: ModuleTables) -> [String: Set<String>] {
+    /// Test display name (`test` or `suite :: test`) → callee keys resolved in its body. Test bodies are not
+    /// fully diagnosed yet; only errors for code that would silently miscompile (`Str` length/subscript) are kept.
+    static func testCallEdges(
+        module: ModuleFile,
+        tables: ModuleTables,
+        diagnostics: inout [CheckDiagnostic]
+    ) -> [String: Set<String>] {
         var out: [String: Set<String>] = [:]
         for decl in module.declarations {
             switch decl {
                 case .testDecl(let t):
-                    out[t.name] = testEdges(t, module: module, tables: tables)
+                    out[t.name] = testEdges(t, module: module, tables: tables, diagnostics: &diagnostics)
                 case .suiteDecl(let s):
                     for t in s.tests {
-                        out["\(s.name) :: \(t.name)"] = testEdges(t, module: module, tables: tables)
+                        out["\(s.name) :: \(t.name)"] = testEdges(
+                            t,
+                            module: module,
+                            tables: tables,
+                            diagnostics: &diagnostics
+                        )
                     }
                 default:
                     break
@@ -35,7 +46,12 @@ extension Checker {
         return out
     }
 
-    private static func testEdges(_ test: TestDecl, module: ModuleFile, tables: ModuleTables) -> Set<String> {
+    private static func testEdges(
+        _ test: TestDecl,
+        module: ModuleFile,
+        tables: ModuleTables,
+        diagnostics: inout [CheckDiagnostic]
+    ) -> Set<String> {
         let params =
             test.paramName.map {
                 [
@@ -62,6 +78,9 @@ extension Checker {
         var ctx = makeContext(fn: fn, qualifiedName: fn.name, enclosingType: nil, policy: module.policy, tables: tables)
         checkFunctionHeader(fn, module: module, ctx: &ctx)
         _ = checkBlock(fn.body, ctx: &ctx)
+        diagnostics += ctx.diagnostics
+            .filter { $0.message == unsupportedStrAccess }
+            .map { CheckDiagnostic(message: $0.message, functionName: "test \(test.name)", code: $0.code) }
         return ctx.resolvedCallees
     }
 }

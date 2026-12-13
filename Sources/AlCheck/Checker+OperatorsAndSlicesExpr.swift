@@ -173,20 +173,26 @@ extension Checker {
 
     private static func rewriteCallArgs(
         _ args: [CallArg],
+        paramTypes: [AlType]? = nil,
         env: [String: AlType],
         ctx: inout SugarRewriteContext
     ) -> [CallArg] {
         let savedRet = ctx.currentReturnType
         ctx.currentReturnType = nil
         defer { ctx.currentReturnType = savedRet }
-        return args.map {
-            CallArg(
-                label: $0.label,
-                mode: $0.mode,
-                value: rewriteExprSugar($0.value, env: env, ctx: &ctx),
-                isSpread: $0.isSpread
-            )
-        }
+        return args.enumerated()
+            .map { idx, arg in
+                // An array literal passed to a `Span<T>` parameter is laid out with that parameter's element type.
+                let value: Expr =
+                    if case .arrayLit(let elems) = arg.value, let paramTypes, idx < paramTypes.count,
+                        case .span(let elem) = paramTypes[idx].unwrappedSecret
+                    {
+                        lowerArrayLitToStackSpan(elems, elemType: elem, env: env, ctx: &ctx)
+                    } else {
+                        rewriteExprSugar(arg.value, env: env, ctx: &ctx)
+                    }
+                return CallArg(label: arg.label, mode: arg.mode, value: value, isSpread: arg.isSpread)
+            }
     }
 
     private static func rewriteCallSugar(
@@ -222,9 +228,26 @@ extension Checker {
             } else {
                 rewriteExprSugar(callee, env: env, ctx: &ctx)
             }
-        let rArgs = rewriteCallArgs(args, env: env, ctx: &ctx)
+        let paramTypes = calleeParamTypes(rCallee, env: env, ctx: ctx)
+        let rArgs = rewriteCallArgs(args, paramTypes: paramTypes, env: env, ctx: &ctx)
         let finalArgs = packVariadicCallArgs(callee: rCallee, args: rArgs, env: env, ctx: &ctx)
         return .call(callee: rCallee, genericArgs: genArgs, args: finalArgs)
+    }
+
+    /// Parameter types of a direct or static call's callee, when the signature is known. An instance call
+    /// `recv.m(args)` lists `self` first in the signature; a static `Type.m(args)` does not.
+    private static func calleeParamTypes(_ callee: Expr, env: [String: AlType], ctx: SugarRewriteContext) -> [AlType]? {
+        switch callee {
+            case .ident(let fnName):
+                return ctx.fnSigs[fnName]?.params
+            case .member(.ident(let base), let method):
+                if let bt = env[base], let tn = nominalTypeName(bt) {
+                    return ctx.fnSigs["\(tn).\(method)"].map { Array($0.params.dropFirst()) }
+                }
+                return ctx.fnSigs["\(base).\(method)"]?.params
+            default:
+                return nil
+        }
     }
 
     private static func rewriteMemberSugar(

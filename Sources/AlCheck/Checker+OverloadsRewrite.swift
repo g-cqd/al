@@ -5,9 +5,11 @@ extension Checker {
         let enclosingType: String?
         let env: [String: String]
         let table: OverloadTable
+        /// The enclosing function's `throws(E)` type: the contextual type of `throw .case`.
+        var thrownType: TypeExpr?
 
         func withEnv(_ newEnv: [String: String]) -> OverloadRewriteCtx {
-            OverloadRewriteCtx(enclosingType: enclosingType, env: newEnv, table: table)
+            OverloadRewriteCtx(enclosingType: enclosingType, env: newEnv, table: table, thrownType: thrownType)
         }
     }
 
@@ -141,7 +143,7 @@ extension Checker {
         for p in fn.params {
             if let tn = overloadTypeBaseName(p.type) { env[p.name] = tn }
         }
-        let ctx = OverloadRewriteCtx(enclosingType: enclosingType, env: env, table: table)
+        let ctx = OverloadRewriteCtx(enclosingType: enclosingType, env: env, table: table, thrownType: fn.thrownType)
         let body = rewriteOverloadBlock(fn.body, ctx: ctx, returnType: fn.returnType)
         let newSpec: SpecBlock? = fn.spec.map { sp in
             var sEnv = env
@@ -181,13 +183,7 @@ extension Checker {
     ) -> BlockExpr {
         var localEnv = ctx.env
         let newStmts = block.statements.map { stmt in
-            rewriteOverloadStmt(
-                stmt,
-                enclosingType: ctx.enclosingType,
-                env: &localEnv,
-                table: ctx.table,
-                returnType: returnType
-            )
+            rewriteOverloadStmt(stmt, ctx: ctx, env: &localEnv, returnType: returnType)
         }
         let endCtx = ctx.withEnv(localEnv)
         let newTrailing = block.trailingExpr.map { rewriteOverloadExpr($0, ctx: endCtx, expectedType: returnType) }
@@ -196,29 +192,21 @@ extension Checker {
 
     private static func rewriteOverloadStmt(
         _ stmt: Stmt,
-        enclosingType: String?,
+        ctx outer: OverloadRewriteCtx,
         env: inout [String: String],
-        table: OverloadTable,
         returnType: TypeExpr?
     ) -> Stmt {
-        let ctx = OverloadRewriteCtx(enclosingType: enclosingType, env: env, table: table)
+        let ctx = outer.withEnv(env)
+        let table = outer.table
         switch stmt {
             case .letBind(let n, let ty, let val):
-                let rv = rewriteOverloadExpr(val, ctx: ctx, expectedType: ty)
-                if let tn = ty.flatMap(overloadTypeBaseName) ?? inferOverloadTypeName(rv, ctx: ctx) { env[n] = tn }
-                return .letBind(name: n, type: ty, value: rv)
+                return .letBind(name: n, type: ty, value: rewriteOverloadBinding(n, ty, val, ctx: ctx, env: &env))
             case .varBind(let n, let ty, let val):
-                let rv = rewriteOverloadExpr(val, ctx: ctx, expectedType: ty)
-                if let tn = ty.flatMap(overloadTypeBaseName) ?? inferOverloadTypeName(rv, ctx: ctx) { env[n] = tn }
-                return .varBind(name: n, type: ty, value: rv)
+                return .varBind(name: n, type: ty, value: rewriteOverloadBinding(n, ty, val, ctx: ctx, env: &env))
             case .asyncLetBind(let n, let ty, let val):
-                let rv = rewriteOverloadExpr(val, ctx: ctx, expectedType: ty)
-                if let tn = ty.flatMap(overloadTypeBaseName) ?? inferOverloadTypeName(rv, ctx: ctx) { env[n] = tn }
-                return .asyncLetBind(name: n, type: ty, value: rv)
+                return .asyncLetBind(name: n, type: ty, value: rewriteOverloadBinding(n, ty, val, ctx: ctx, env: &env))
             case .ghostBind(let n, let ty, let val):
-                let rv = rewriteOverloadExpr(val, ctx: ctx, expectedType: ty)
-                if let tn = ty.flatMap(overloadTypeBaseName) ?? inferOverloadTypeName(rv, ctx: ctx) { env[n] = tn }
-                return .ghostBind(name: n, type: ty, value: rv)
+                return .ghostBind(name: n, type: ty, value: rewriteOverloadBinding(n, ty, val, ctx: ctx, env: &env))
             case .assign(let t, let op, let val):
                 let expTy = env[t].map { TypeExpr.named(name: $0, args: []) }
                 return .assign(target: t, op: op, value: rewriteOverloadExpr(val, ctx: ctx, expectedType: expTy))
@@ -239,7 +227,7 @@ extension Checker {
             case .returnStmt(let val):
                 return .returnStmt(val.map { rewriteOverloadExpr($0, ctx: ctx, expectedType: returnType) })
             case .throwStmt(let val):
-                return .throwStmt(rewriteOverloadExpr(val, ctx: ctx, expectedType: nil))
+                return .throwStmt(rewriteOverloadExpr(val, ctx: ctx, expectedType: ctx.thrownType))
             case .forRange(let l):
                 var loopEnv = env
                 loopEnv[l.binding] = "usize"
@@ -281,6 +269,19 @@ extension Checker {
             case .breakStmt, .continueStmt:
                 return stmt
         }
+    }
+
+    /// Rewrites a binding's value against its declared type and records the bound name's type.
+    private static func rewriteOverloadBinding(
+        _ name: String,
+        _ ty: TypeExpr?,
+        _ val: Expr,
+        ctx: OverloadRewriteCtx,
+        env: inout [String: String]
+    ) -> Expr {
+        let rv = rewriteOverloadExpr(val, ctx: ctx, expectedType: ty)
+        if let tn = ty.flatMap(overloadTypeBaseName) ?? inferOverloadTypeName(rv, ctx: ctx) { env[name] = tn }
+        return rv
     }
 
     static func rewriteOverloadExpr(_ expr: Expr, ctx: OverloadRewriteCtx, expectedType: TypeExpr?) -> Expr {

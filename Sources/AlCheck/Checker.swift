@@ -41,7 +41,7 @@ public enum Checker {
         }
     }
 
-    private struct ModuleMetadata {
+    struct ModuleMetadata {
         var linearTypes: Set<String> = [
             "Arena", "Socket", "SecretKey", "HandshakeProof", "VerifiedStream",
             "Lock", "ReadLock", "WriteLock", "Permit"
@@ -243,12 +243,7 @@ public enum Checker {
 
         meta.diagnostics += safetyDiagnostics(rawModule, checkableFns, specializedStructs, specializedFunctions)
 
-        let semantics = buildSemantics(
-            module: desugaredModule,
-            fnSigs: meta.fnSigs,
-            callEdges: callEdges,
-            tables: tables
-        )
+        let semantics = buildSemantics(desugaredModule, callEdges: callEdges, tables: tables, meta: &meta)
 
         return CheckedModule(
             module: desugaredModule,
