@@ -190,7 +190,7 @@ extension Arm64Emitter {
             throw Arm64EmitError("ConsoleCap.\(method) expects an argument")
         }
         switch method {
-            case "print", "print_raw":
+            case "print", "print_raw", "printRaw":
                 guard case .stringLit(let raw) = first.value else {
                     throw Arm64EmitError("ConsoleCap.\(method) expects a string literal")
                 }
@@ -202,7 +202,7 @@ extension Arm64Emitter {
                 state.asm.ldrU64(.x16, base: capReg, slotIndex: method == "print" ? 2 : 0)
                 state.asm.blr(.x16)
                 return .x0
-            case "print_int":
+            case "print_int", "printInt":
                 let valReg = try emitExpr(first.value, hint: .i64, state: &state)
                 if valReg != .x0 { state.asm.movReg(.x0, valReg, is64: true) }
                 state.asm.ldrU64(.x16, base: capReg, slotIndex: 1)

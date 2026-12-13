@@ -6,7 +6,7 @@ mod bootstrap.tests.sh17_structs_enums_throws
 
 /// Typed error domain for arithmetic operations.
 pub enum MathErr {
-    case div_zero
+    case divideZero
     case overflow
 }
 
@@ -21,56 +21,56 @@ pub struct Vec2 {
     }
 
     /// Returns the component-wise sum of `self` and `other`.
-    pub fun add_vec(self, _ other: Vec2) -> Vec2 {
+    pub fun addVector(self, _ other: Vec2) -> Vec2 {
         Vec2(x: self.x +% other.x, y: self.y +% other.y)
     }
 }
 
 /// Checked division throwing `MathErr.div_zero` or `MathErr.overflow`.
-pub fun safe_div(_ a: u64, _ b: u64) throws(MathErr) -> u64 {
-    if b == 0 { throw MathErr.div_zero }
+pub fun safeDivide(_ a: u64, _ b: u64) throws(MathErr) -> u64 {
+    if b == 0 { throw MathErr.divideZero }
     if a > 1_000_000 { throw MathErr.overflow }
     a / b
 }
 
 /// Propagates `MathErr` across function boundaries via `try`.
 pub fun compute(_ a: u64, _ b: u64) throws(MathErr) -> u64 {
-    let q: u64 = try safe_div(a, b)
+    let q: u64 = try safeDivide(a, b)
     q *% 10
 }
 
 test "SH17 zero-Swift al3 jit-bin: structs, self methods, enums, throws/try/do-catch, Span=Str, array-lit" {
     let a: Vec2 = Vec2(x: 3, y: 4)
     let b: Vec2 = Vec2(x: 5, y: 6)
-    let c: Vec2 = a.add_vec(b)
+    let c: Vec2 = a.addVector(b)
     let d: i64 = a.dot(b)
 
-    var caught_div: u64 = 99
+    var caughtDivide: u64 = 99
     do {
         let _x: u64 = try compute(10, 0)
     } catch e {
-        caught_div = e
+        caughtDivide = e
     }
 
-    var caught_ovf: u64 = 99
+    var caughtOvf: u64 = 99
     do {
         let _y: u64 = try compute(2_000_000, 2)
     } catch e {
-        caught_ovf = e
+        caughtOvf = e
     }
 
-    var ok_val: u64 = 0
+    var validValue: u64 = 0
     do {
-        ok_val = try compute(42, 6)
+        validValue = try compute(42, 6)
     } catch e {
-        ok_val = 999
+        validValue = 999
     }
 
     let raw: Span<u8> = "Hello"
     var nums: Span<u32> = [10, 20, 30]
 
     c.x == 8 && c.y == 10 && d == 39
-        && caught_div == 0 && caught_ovf == 1 && ok_val == 70
+        && caughtDivide == 0 && caughtOvf == 1 && validValue == 70
         && raw.count == 5 && raw[0] == 72 && raw[4] == 111
         && nums.count == 3 && nums[0] == 10 && nums[2] == 30
 }

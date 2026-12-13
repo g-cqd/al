@@ -9,46 +9,46 @@ mod bootstrap.emit.llvm_ir_ty
 pub struct LlvmTy {
     pub let id: u32
 
-    pub fun void_ty() -> LlvmTy { LlvmTy(id: 0) }
+    pub fun voidType() -> LlvmTy { LlvmTy(id: 0) }
     pub fun i1() -> LlvmTy      { LlvmTy(id: 1) }
     pub fun i8() -> LlvmTy      { LlvmTy(id: 2) }
     pub fun i16() -> LlvmTy     { LlvmTy(id: 3) }
     pub fun i32() -> LlvmTy     { LlvmTy(id: 4) }
     pub fun i64() -> LlvmTy     { LlvmTy(id: 5) }
-    pub fun ptr_ty() -> LlvmTy  { LlvmTy(id: 6) }
-    pub fun span_u8() -> LlvmTy  { LlvmTy(id: 7) }
-    pub fun span_u32() -> LlvmTy { LlvmTy(id: 8) }
-    pub fun span_u64() -> LlvmTy { LlvmTy(id: 9) }
-    pub fun llvm_ty() -> LlvmTy  { LlvmTy(id: 10) }
-    pub fun llvm_op() -> LlvmTy  { LlvmTy(id: 11) }
-    pub fun llvm_val() -> LlvmTy { LlvmTy(id: 12) }
-    pub fun user_obj() -> LlvmTy { LlvmTy(id: 13) }
+    pub fun pointerType() -> LlvmTy  { LlvmTy(id: 6) }
+    pub fun spanU8() -> LlvmTy  { LlvmTy(id: 7) }
+    pub fun spanU32() -> LlvmTy { LlvmTy(id: 8) }
+    pub fun spanU64() -> LlvmTy { LlvmTy(id: 9) }
+    pub fun llvmType() -> LlvmTy  { LlvmTy(id: 10) }
+    pub fun llvmOpcode() -> LlvmTy  { LlvmTy(id: 11) }
+    pub fun llvmValue() -> LlvmTy { LlvmTy(id: 12) }
+    pub fun userObject() -> LlvmTy { LlvmTy(id: 13) }
 
-    pub fun from_id(_ raw: u32) -> LlvmTy { LlvmTy(id: raw) }
-    pub fun is_eq(_ a: LlvmTy, _ b: LlvmTy) -> bool { a.id == b.id }
+    pub fun fromIdentifier(_ raw: u32) -> LlvmTy { LlvmTy(id: raw) }
+    pub fun isEquals(_ a: LlvmTy, _ b: LlvmTy) -> bool { a.id == b.id }
 
     pub fun wider(_ a: LlvmTy, _ b: LlvmTy) -> LlvmTy {
-        if LlvmTy.int_bits(a) >= LlvmTy.int_bits(b) { return a }
+        if LlvmTy.intBits(a) >= LlvmTy.intBits(b) { return a }
         b
     }
 
     /// Maps compact `SemaTy` code (`0..16`) to nominal `LlvmTy`.
-    pub fun from_sema(_ st: u32) -> LlvmTy {
+    pub fun fromSema(_ st: u32) -> LlvmTy {
         switch st {
-            case 0 { return LlvmTy.void_ty() }; case 1 { return LlvmTy.i1() }
+            case 0 { return LlvmTy.voidType() }; case 1 { return LlvmTy.i1() }
             case 2 { return LlvmTy.i8() }; case 3 { return LlvmTy.i16() }
             case 4, 6 { return LlvmTy.i32() }; case 5, 7, 8 { return LlvmTy.i64() }
-            case 9 { return LlvmTy.ptr_ty() }; case 10 { return LlvmTy.span_u8() }
-            case 11 { return LlvmTy.span_u32() }; case 12 { return LlvmTy.span_u64() }
-            case 13 { return LlvmTy.llvm_ty() }; case 14 { return LlvmTy.llvm_op() }
-            case 15 { return LlvmTy.llvm_val() }; case 16 { return LlvmTy.user_obj() }
+            case 9 { return LlvmTy.pointerType() }; case 10 { return LlvmTy.spanU8() }
+            case 11 { return LlvmTy.spanU32() }; case 12 { return LlvmTy.spanU64() }
+            case 13 { return LlvmTy.llvmType() }; case 14 { return LlvmTy.llvmOpcode() }
+            case 15 { return LlvmTy.llvmValue() }; case 16 { return LlvmTy.userObject() }
             default { return LlvmTy.i64() }
         }
         LlvmTy.i64()
     }
 
     /// Returns bit width of scalar integer types (`1`, `8`, `16`, `32`, `64`), or `0` for non-integers.
-    pub fun int_bits(_ ty: LlvmTy) -> u32 {
+    pub fun intBits(_ ty: LlvmTy) -> u32 {
         switch ty.id {
             case 1 { 1 }
             case 2 { 8 }
@@ -60,15 +60,15 @@ pub struct LlvmTy {
     }
 
     /// Returns the element `LlvmTy` of a `Span<T>`, or `LlvmTy.void_ty()` if not a span.
-    pub fun span_elem(_ ty: LlvmTy) -> LlvmTy {
+    pub fun spanElement(_ ty: LlvmTy) -> LlvmTy {
         if ty.id == 7 { return LlvmTy.i8() }
         if ty.id == 8 { return LlvmTy.i32() }
         if ty.id == 9 { return LlvmTy.i64() }
-        LlvmTy.void_ty()
+        LlvmTy.voidType()
     }
 
     /// Returns element byte size (`1`, `4`, `8`) for a `Span<T>`, or `0`.
-    pub fun span_elem_bytes(_ ty: LlvmTy) -> u64 {
+    pub fun spanElementBytes(_ ty: LlvmTy) -> u64 {
         switch ty.id {
             case 7 { 1 }
             case 8 { 4 }
@@ -92,57 +92,57 @@ pub struct LlvmOp {
     pub fun mul() -> LlvmOp         { LlvmOp(code: 7) }
     pub fun udiv() -> LlvmOp        { LlvmOp(code: 8) }
     pub fun urem() -> LlvmOp        { LlvmOp(code: 9) }
-    pub fun bit_and() -> LlvmOp     { LlvmOp(code: 10) }
-    pub fun bit_or() -> LlvmOp      { LlvmOp(code: 11) }
-    pub fun bit_xor() -> LlvmOp     { LlvmOp(code: 12) }
+    pub fun bitAnd() -> LlvmOp     { LlvmOp(code: 10) }
+    pub fun bitOr() -> LlvmOp      { LlvmOp(code: 11) }
+    pub fun bitXor() -> LlvmOp     { LlvmOp(code: 12) }
     pub fun shl() -> LlvmOp         { LlvmOp(code: 13) }
     pub fun lshr() -> LlvmOp        { LlvmOp(code: 14) }
-    pub fun icmp_eq() -> LlvmOp     { LlvmOp(code: 15) }
-    pub fun icmp_ne() -> LlvmOp     { LlvmOp(code: 16) }
-    pub fun icmp_ult() -> LlvmOp    { LlvmOp(code: 17) }
-    pub fun icmp_ule() -> LlvmOp    { LlvmOp(code: 18) }
-    pub fun icmp_ugt() -> LlvmOp    { LlvmOp(code: 19) }
-    pub fun icmp_uge() -> LlvmOp    { LlvmOp(code: 20) }
+    pub fun icmpEquals() -> LlvmOp     { LlvmOp(code: 15) }
+    pub fun icmpNotEquals() -> LlvmOp     { LlvmOp(code: 16) }
+    pub fun icmpUlt() -> LlvmOp    { LlvmOp(code: 17) }
+    pub fun icmpUle() -> LlvmOp    { LlvmOp(code: 18) }
+    pub fun icmpUgt() -> LlvmOp    { LlvmOp(code: 19) }
+    pub fun icmpUge() -> LlvmOp    { LlvmOp(code: 20) }
     pub fun zext() -> LlvmOp        { LlvmOp(code: 21) }
     pub fun trunc() -> LlvmOp       { LlvmOp(code: 22) }
-    pub fun select_op() -> LlvmOp   { LlvmOp(code: 23) }
+    pub fun selectOpcode() -> LlvmOp   { LlvmOp(code: 23) }
     pub fun gep() -> LlvmOp         { LlvmOp(code: 24) }
-    pub fun extract_val() -> LlvmOp { LlvmOp(code: 25) }
-    pub fun stack_span() -> LlvmOp  { LlvmOp(code: 27) }
+    pub fun extractValue() -> LlvmOp { LlvmOp(code: 25) }
+    pub fun stackSpan() -> LlvmOp  { LlvmOp(code: 27) }
     pub fun br() -> LlvmOp          { LlvmOp(code: 28) }
-    pub fun cond_br() -> LlvmOp     { LlvmOp(code: 29) }
+    pub fun conditionBranch() -> LlvmOp     { LlvmOp(code: 29) }
     pub fun label() -> LlvmOp       { LlvmOp(code: 30) }
     pub fun ret() -> LlvmOp         { LlvmOp(code: 31) }
-    pub fun ret_void() -> LlvmOp    { LlvmOp(code: 32) }
-    pub fun param_bind() -> LlvmOp  { LlvmOp(code: 33) }
-    pub fun call_op() -> LlvmOp     { LlvmOp(code: 34) }
-    pub fun str_lit() -> LlvmOp     { LlvmOp(code: 35) }
-    pub fun struct_new1() -> LlvmOp { LlvmOp(code: 36) }
-    pub fun struct_new2() -> LlvmOp { LlvmOp(code: 37) }
-    pub fun field_get() -> LlvmOp   { LlvmOp(code: 38) }
-    pub fun ret_zero() -> LlvmOp    { LlvmOp(code: 39) }
+    pub fun returnVoid() -> LlvmOp    { LlvmOp(code: 32) }
+    pub fun parameterBind() -> LlvmOp  { LlvmOp(code: 33) }
+    pub fun callOpcode() -> LlvmOp     { LlvmOp(code: 34) }
+    pub fun stringLiteral() -> LlvmOp     { LlvmOp(code: 35) }
+    pub fun structNew1() -> LlvmOp { LlvmOp(code: 36) }
+    pub fun structNew2() -> LlvmOp { LlvmOp(code: 37) }
+    pub fun fieldGet() -> LlvmOp   { LlvmOp(code: 38) }
+    pub fun returnZero() -> LlvmOp    { LlvmOp(code: 39) }
     pub fun phi2() -> LlvmOp        { LlvmOp(code: 40) }
-    pub fun obj_zero() -> LlvmOp    { LlvmOp(code: 41) }
-    pub fun obj_set() -> LlvmOp     { LlvmOp(code: 42) }
-    pub fun obj_get() -> LlvmOp     { LlvmOp(code: 43) }
-    pub fun err_op() -> LlvmOp      { LlvmOp(code: 44) }
-    pub fun str_span() -> LlvmOp    { LlvmOp(code: 45) }
-    pub fun span_slice() -> LlvmOp  { LlvmOp(code: 46) }
+    pub fun objectZero() -> LlvmOp    { LlvmOp(code: 41) }
+    pub fun objectSet() -> LlvmOp     { LlvmOp(code: 42) }
+    pub fun objectGet() -> LlvmOp     { LlvmOp(code: 43) }
+    pub fun errorOpcode() -> LlvmOp      { LlvmOp(code: 44) }
+    pub fun stringSpan() -> LlvmOp    { LlvmOp(code: 45) }
+    pub fun spanSlice() -> LlvmOp  { LlvmOp(code: 46) }
 
-    pub fun from_code(_ raw: u32) -> LlvmOp { LlvmOp(code: raw) }
-    pub fun is_cmp(_ op: LlvmOp) -> bool { op.code >= 15 && op.code <= 20 }
+    pub fun fromCode(_ raw: u32) -> LlvmOp { LlvmOp(code: raw) }
+    pub fun isCmp(_ op: LlvmOp) -> bool { op.code >= 15 && op.code <= 20 }
 
     /// Maps token operator code to nominal `LlvmOp`.
-    pub fun from_tok_op(_ tok_op: u32) -> LlvmOp {
-        switch tok_op {
+    pub fun fromTokenOpcode(_ tokenOpcode: u32) -> LlvmOp {
+        switch tokenOpcode {
             case 52, 57 { return LlvmOp.add() }; case 53, 58 { return LlvmOp.sub() }
             case 54, 59 { return LlvmOp.mul() }; case 55 { return LlvmOp.udiv() }
-            case 56 { return LlvmOp.urem() }; case 65, 66 { return LlvmOp.bit_and() }
-            case 67, 68 { return LlvmOp.bit_or() }; case 69 { return LlvmOp.bit_xor() }
+            case 56 { return LlvmOp.urem() }; case 65, 66 { return LlvmOp.bitAnd() }
+            case 67, 68 { return LlvmOp.bitOr() }; case 69 { return LlvmOp.bitXor() }
             case 90 { return LlvmOp.shl() }; case 91 { return LlvmOp.lshr() }
-            case 48 { return LlvmOp.icmp_eq() }; case 49 { return LlvmOp.icmp_ne() }
-            case 45 { return LlvmOp.icmp_ult() }; case 50 { return LlvmOp.icmp_ule() }
-            case 46 { return LlvmOp.icmp_ugt() }; case 51 { return LlvmOp.icmp_uge() }
+            case 48 { return LlvmOp.icmpEquals() }; case 49 { return LlvmOp.icmpNotEquals() }
+            case 45 { return LlvmOp.icmpUlt() }; case 50 { return LlvmOp.icmpUle() }
+            case 46 { return LlvmOp.icmpUgt() }; case 51 { return LlvmOp.icmpUge() }
             default { return LlvmOp.add() }
         }
         LlvmOp.add()
@@ -157,7 +157,7 @@ pub struct LlvmVal {
 
 /// Lossless stride-2 packing/unpacking for typed `LlvmInst` records.
 pub struct LlvmInstPack {
-    pub fun pack_w0(_ op: LlvmOp, _ ty: LlvmTy, dst: u32, lhs: u32, rhs: u32) -> u64 {
+    pub fun packW0(_ op: LlvmOp, _ ty: LlvmTy, dst: u32, lhs: u32, rhs: u32) -> u64 {
         ((op.code as u64) & 0xFF) |
             (((ty.id as u64) & 0xFF) << 8) |
             (((dst as u64) & 0xFFFF) << 16) |
@@ -165,19 +165,19 @@ pub struct LlvmInstPack {
             (((rhs as u64) & 0xFFFF) << 48)
     }
 
-    pub fun inst_op(_ w0: u64) -> LlvmOp { LlvmOp.from_code((w0 & 0xFF) as u32) }
-    pub fun inst_ty(_ w0: u64) -> LlvmTy { LlvmTy.from_id(((w0 >> 8) & 0xFF) as u32) }
-    pub fun inst_dst(_ w0: u64) -> u32 { ((w0 >> 16) & 0xFFFF) as u32 }
-    pub fun inst_lhs(_ w0: u64) -> u32 { ((w0 >> 32) & 0xFFFF) as u32 }
-    pub fun inst_rhs(_ w0: u64) -> u32 { ((w0 >> 48) & 0xFFFF) as u32 }
+    pub fun instructionOpcode(_ w0: u64) -> LlvmOp { LlvmOp.fromCode((w0 & 0xFF) as u32) }
+    pub fun instructionType(_ w0: u64) -> LlvmTy { LlvmTy.fromIdentifier(((w0 >> 8) & 0xFF) as u32) }
+    pub fun instructionDestination(_ w0: u64) -> u32 { ((w0 >> 16) & 0xFFFF) as u32 }
+    pub fun instructionLeft(_ w0: u64) -> u32 { ((w0 >> 32) & 0xFFFF) as u32 }
+    pub fun instructionRight(_ w0: u64) -> u32 { ((w0 >> 48) & 0xFFFF) as u32 }
 }
 
 test "LlvmInstPack encodes and decodes strongly-typed LlvmOp and LlvmTy losslessly" {
-    let w0: u64 = LlvmInstPack.pack_w0(LlvmOp.add(), LlvmTy.i32(), dst: 7, lhs: 3, rhs: 4)
-    let ok_op: bool = LlvmInstPack.inst_op(w0).code == LlvmOp.add().code
-    let ok_ty: bool = LlvmTy.is_eq(LlvmInstPack.inst_ty(w0), LlvmTy.i32())
-    let ok_regs: bool = LlvmInstPack.inst_dst(w0) == 7 && LlvmInstPack.inst_lhs(w0) == 3 && LlvmInstPack.inst_rhs(w0) == 4
-    let ok_span: bool = LlvmTy.is_eq(LlvmTy.span_elem(LlvmTy.span_u32()), LlvmTy.i32())
-        && LlvmTy.span_elem_bytes(LlvmTy.span_u64()) == 8
-    ok_op && ok_ty && ok_regs && ok_span
+    let w0: u64 = LlvmInstPack.packW0(LlvmOp.add(), LlvmTy.i32(), dst: 7, lhs: 3, rhs: 4)
+    let validOpcode: bool = LlvmInstPack.instructionOpcode(w0).code == LlvmOp.add().code
+    let validType: bool = LlvmTy.isEquals(LlvmInstPack.instructionType(w0), LlvmTy.i32())
+    let validRegisters: bool = LlvmInstPack.instructionDestination(w0) == 7 && LlvmInstPack.instructionLeft(w0) == 3 && LlvmInstPack.instructionRight(w0) == 4
+    let validSpan: bool = LlvmTy.isEquals(LlvmTy.spanElement(LlvmTy.spanU32()), LlvmTy.i32())
+        && LlvmTy.spanElementBytes(LlvmTy.spanU64()) == 8
+    validOpcode && validType && validRegisters && validSpan
 }

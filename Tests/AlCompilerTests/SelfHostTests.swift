@@ -49,12 +49,7 @@ struct SelfHostTests {
             let mod = try Parser.parse(src)
 
             // 1. Metrics & complexity gate on al's own compiler source!
-            // TODO: enable enforceLowerCamelCase once legacy bootstrap/ self-host files complete lowerCamelCase migration.
-            let violations = AlLinter.lint(
-                source: src,
-                module: mod,
-                config: AlLintConfig(enforceLowerCamelCase: false)
-            )
+            let violations = AlLinter.lint(source: src, module: mod)
             #expect(violations.isEmpty, "AlLinter violations in \(rel): \(violations)")
 
             // 2. Semantic & safety check

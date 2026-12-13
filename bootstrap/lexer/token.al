@@ -4,7 +4,7 @@ mod al.bootstrap.lexer.token
 /// `[ kind: 8 bits | flags: 4 bits | length: 20 bits | offset: 32 bits ]`.
 ///
 /// Verified by FormalSAT across all $2^{64}$ inputs: bit fields never collide or bleed.
-pub fun pack_token(_ kind: u8, flags: u8, offset: usize, length: usize) -> u64
+pub fun packToken(_ kind: u8, flags: u8, offset: usize, length: usize) -> u64
 spec {
     ensures ((result >> 56) & 0xFF) == (kind as u64)
     ensures ((result >> 52) & 0x0F) == ((flags & 0x0F) as u64)
@@ -19,7 +19,7 @@ spec {
 }
 
 /// Returns `true` for ASCII identifier start characters (`A-Z`, `a-z`, `_`).
-pub fun is_ident_start(_ b: u8) -> bool
+pub fun isIdentifierStart(_ b: u8) -> bool
 spec {
     ensures result == ((b >= 0x41 && b <= 0x5A) || (b >= 0x61 && b <= 0x7A) || b == 0x5F)
 } {
@@ -27,7 +27,7 @@ spec {
 }
 
 /// Returns `true` for ASCII decimal digits (`0-9`).
-pub fun is_digit(_ b: u8) -> bool
+pub fun isDigit(_ b: u8) -> bool
 spec {
     ensures result == (b >= 0x30 && b <= 0x39)
 } {
@@ -35,17 +35,17 @@ spec {
 }
 
 /// Returns `true` for ASCII hexadecimal digits (`0-9`, `A-F`, `a-f`).
-pub fun is_hex_digit(_ b: u8) -> bool {
-    is_digit(b) || (b >= 0x41 && b <= 0x46) || (b >= 0x61 && b <= 0x66)
+pub fun isHexDigit(_ b: u8) -> bool {
+    isDigit(b) || (b >= 0x41 && b <= 0x46) || (b >= 0x61 && b <= 0x66)
 }
 
 /// Returns `true` for ASCII identifier continuation characters (`A-Z`, `a-z`, `0-9`, `_`).
-pub fun is_ident_continue(_ b: u8) -> bool {
-    is_ident_start(b) || is_digit(b)
+pub fun isIdentifierContinue(_ b: u8) -> bool {
+    isIdentifierStart(b) || isDigit(b)
 }
 
 /// Returns `true` for uppercase ASCII letters (`A-Z`).
-pub fun is_upper(_ b: u8) -> bool
+pub fun isUpper(_ b: u8) -> bool
 spec {
     ensures result == (b >= 0x41 && b <= 0x5A)
 } {
@@ -53,7 +53,7 @@ spec {
 }
 
 /// Classifies all 22 hard keywords + `true`/`false` in O(1) via a single 64-bit SWAR switch.
-pub fun classify_keyword_swar(_ src: Span<u8>, start: usize, length: usize) -> u8 {
+pub fun classifyKeywordSWAR(_ src: Span<u8>, start: usize, length: usize) -> u8 {
     if length < 2 || length > 7 { return 25 }
     var packed: u64 = 0
     for k in 0..length {
@@ -89,7 +89,7 @@ pub fun classify_keyword_swar(_ src: Span<u8>, start: usize, length: usize) -> u
 }
 
 /// Maps a 2-byte operator pair to its `TokenKind` tag, or `0` if not a 2-byte operator.
-pub fun two_char_op(_ b0: u8, _ b1: u8) -> u8 {
+pub fun twoCharOpcode(_ b0: u8, _ b1: u8) -> u8 {
     let pair: u16 = ((b0 as u16) << 8) | (b1 as u16)
     switch pair {
         case 0x3D3D { 48 } // ==
@@ -119,7 +119,7 @@ pub fun two_char_op(_ b0: u8, _ b1: u8) -> u8 {
 }
 
 /// Maps a 1-byte delimiter or operator to its `TokenKind` tag (`0` if not single-char).
-pub fun single_delim_kind(_ b: u8) -> u8 {
+pub fun singleDelimiterKind(_ b: u8) -> u8 {
     switch b {
         case 0x7B { 33 } // {
         case 0x7D { 34 } // }
@@ -135,7 +135,7 @@ pub fun single_delim_kind(_ b: u8) -> u8 {
 }
 
 /// Maps a 1-byte operator character to its `TokenKind` tag (`86` = invalid).
-pub fun one_char_op(_ b: u8) -> u8 {
+pub fun oneCharOpcode(_ b: u8) -> u8 {
     switch b {
         case 0x3C { 45 } // <
         case 0x3D { 47 } // =

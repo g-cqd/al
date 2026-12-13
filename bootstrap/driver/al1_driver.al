@@ -33,46 +33,46 @@ use bootstrap.verify.checker
 pub struct Al1Driver {
     /// Lexes & parses `src` ONCE into `ast`/`extra` and indexes symbols into `syms`.
     /// Returns the root `AstKind.module_node()` ID (`0` on empty/error; `st[3] != 0` indicates error).
-    pub fun parse_and_index(
+    pub fun parseAndIndex(
         _ src: Span<u8>,
-        file_id: u32,
+        fileIdentifier: u32,
         mut toks: Span<u64>,
         mut scratch: Span<u8>,
         mut ast: Span<u32>,
         mut extra: Span<u32>,
         mut st: Span<u32>,
         mut syms: Span<u64>,
-        mut sym_st: Span<u32>
+        mut symbolState: Span<u32>
     ) -> u32 {
         let tn: usize = al_lex_tokenize(src, mut toks, mut scratch)
         if tn == 0 { return 0 }
-        let root: u32 = AstModParser.parse_module(src, toks, mut ast, mut extra, mut st)
+        let root: u32 = AstModParser.parseModule(src, toks, mut ast, mut extra, mut st)
         if st.count >= 4 && st[3] != 0 { return 0 }
-        let _sc: u32 = SemaTable.index_module(
-            src, toks, ast, extra, mod_root: root, file_id: file_id, mut syms, mut sym_st
+        let _sc: u32 = SemaTable.indexModule(
+            src, toks, ast, extra, moduleRoot: root, fileIdentifier: fileIdentifier, mut syms, mut symbolState
         )
         root
     }
 
     /// Emits both forward prototypes (`proto_out`/`pcur`) and C11 bodies (`body_out`/`bcur`)
     /// from an already-parsed module AST without re-lexing or re-parsing!
-    pub fun emit_both(
+    pub fun emitBoth(
         _ src: Span<u8>,
         _ toks: Span<u64>,
         _ ast: Span<u32>,
         _ extra: Span<u32>,
-        mod_root: u32,
-        mut proto_out: Span<u8>,
+        moduleRoot: u32,
+        mut prototypeOutput: Span<u8>,
         mut pcur: Span<u32>,
-        mut body_out: Span<u8>,
+        mut bodyOutput: Span<u8>,
         mut bcur: Span<u32>
     ) {
-        if mod_root == 0 { return }
-        C11AstEmit.emit_module_pass(
-            src, toks, ast, extra, mod_root: mod_root, proto_only: true, mut proto_out, mut pcur
+        if moduleRoot == 0 { return }
+        C11AstEmit.emitModulePass(
+            src, toks, ast, extra, moduleRoot: moduleRoot, prototypeOnly: true, mut prototypeOutput, mut pcur
         )
-        C11AstEmit.emit_module_pass(
-            src, toks, ast, extra, mod_root: mod_root, proto_only: false, mut body_out, mut bcur
+        C11AstEmit.emitModulePass(
+            src, toks, ast, extra, moduleRoot: moduleRoot, prototypeOnly: false, mut bodyOutput, mut bcur
         )
     }
 }
@@ -80,17 +80,17 @@ pub struct Al1Driver {
 /// Exported pure-`al` C-ABI Stage-1 parse+index entrypoint (`al1` -> `al2` -> `al3`).
 pub fun al1_parse_and_index(
     _ src: Span<u8>,
-    file_id: u32,
+    fileIdentifier: u32,
     mut toks: Span<u64>,
     mut scratch: Span<u8>,
     mut ast: Span<u32>,
     mut extra: Span<u32>,
     mut st: Span<u32>,
     mut syms: Span<u64>,
-    mut sym_st: Span<u32>
+    mut symbolState: Span<u32>
 ) -> u32 {
-    Al1Driver.parse_and_index(
-        src, file_id: file_id, mut toks, mut scratch, mut ast, mut extra, mut st, mut syms, mut sym_st
+    Al1Driver.parseAndIndex(
+        src, fileIdentifier: fileIdentifier, mut toks, mut scratch, mut ast, mut extra, mut st, mut syms, mut symbolState
     )
 }
 
@@ -100,14 +100,14 @@ pub fun al1_emit_both(
     _ toks: Span<u64>,
     _ ast: Span<u32>,
     _ extra: Span<u32>,
-    mod_root: u32,
-    mut proto_out: Span<u8>,
+    moduleRoot: u32,
+    mut prototypeOutput: Span<u8>,
     mut pcur: Span<u32>,
-    mut body_out: Span<u8>,
+    mut bodyOutput: Span<u8>,
     mut bcur: Span<u32>
 ) {
-    Al1Driver.emit_both(
-        src, toks, ast, extra, mod_root: mod_root, mut proto_out, mut pcur, mut body_out, mut bcur
+    Al1Driver.emitBoth(
+        src, toks, ast, extra, moduleRoot: moduleRoot, mut prototypeOutput, mut pcur, mut bodyOutput, mut bcur
     )
 }
 
@@ -118,12 +118,12 @@ pub fun al1_emit_llvm(
     _ ast: Span<u32>,
     _ extra: Span<u32>,
     _ syms: Span<u64>,
-    sym_cnt: u32,
-    mod_root: u32,
+    symbolCount: u32,
+    moduleRoot: u32,
     mut out: Span<u8>,
     mut cur: Span<u32>
 ) -> usize {
-    LlvmAstLower.emit_module(src, toks, ast, extra, syms, sym_cnt: sym_cnt, mod_root: mod_root, mut out, mut cur)
+    LlvmAstLower.emitModule(src, toks, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, mut out, mut cur)
 }
 
 /// Exported pure-`al` C-ABI zero-text binary typed-IR packer entrypoint (SH16).
@@ -133,12 +133,12 @@ pub fun al1_emit_llvm_bin(
     _ ast: Span<u32>,
     _ extra: Span<u32>,
     _ syms: Span<u64>,
-    sym_cnt: u32,
-    mod_root: u32,
-    mut bin_out: Span<u64>,
+    symbolCount: u32,
+    moduleRoot: u32,
+    mut binaryOutput: Span<u64>,
     mut cur: Span<u32>
 ) -> usize {
-    LlvmBinEmit.emit_module_bin(src, toks, ast, extra, syms, sym_cnt: sym_cnt, mod_root: mod_root, mut bin_out, mut cur)
+    LlvmBinEmit.emitModuleBinary(src, toks, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, mut binaryOutput, mut cur)
 }
 
 /// Exported pure-`al` C-ABI `use`-import extractor entrypoint (SH10).
@@ -149,20 +149,20 @@ pub fun al1_extract_imports(
     mut out: Span<u8>,
     mut cur: Span<u32>
 ) -> u32 {
-    ImportScanner.extract_imports(src, mut toks, mut scratch, mut out, mut cur)
+    ImportScanner.extractImports(src, mut toks, mut scratch, mut out, mut cur)
 }
 
 /// Exported pure-`al` C-ABI Kahn topological sort entrypoint (SH10).
 pub fun al1_topo_sort(
-    node_count: usize,
-    _ row_ptr: Span<u32>,
-    _ col_idx: Span<u32>,
+    nodeCount2: usize,
+    _ rowPointer: Span<u32>,
+    _ colIndex: Span<u32>,
     mut indeg: Span<u32>,
     mut visited: Span<u8>,
-    mut out_order: Span<u32>
+    mut outputOrder: Span<u32>
 ) -> usize {
-    SelfHostGraph.kahn_topo_sort(
-        node_count: node_count, row_ptr, col_idx, mut indeg, mut visited, mut out_order
+    SelfHostGraph.kahnTopoSort(
+        nodeCount2: nodeCount2, rowPointer, colIndex, mut indeg, mut visited, mut outputOrder
     )
 }
 
@@ -173,11 +173,11 @@ pub fun al1_check_module(
     _ ast: Span<u32>,
     _ extra: Span<u32>,
     _ syms: Span<u64>,
-    sym_cnt: u32,
-    mod_root: u32,
+    symbolCount: u32,
+    moduleRoot: u32,
     mut rep: Span<u32>
 ) -> u32 {
-    SelfHostCheck.check_module(src, toks, ast, extra, syms, sym_cnt: sym_cnt, mod_root: mod_root, mut rep)
+    SelfHostCheck.checkModule(src, toks, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, mut rep)
 }
 
 /// Exported pure-`al` C-ABI RUP-certified verifier entrypoint (`al3 verify`, SH18).
@@ -187,9 +187,9 @@ pub fun al1_verify_module(
     _ ast: Span<u32>,
     _ extra: Span<u32>,
     _ syms: Span<u64>,
-    sym_cnt: u32,
-    mod_root: u32,
+    symbolCount: u32,
+    moduleRoot: u32,
     mut rep: Span<u32>
 ) -> u32 {
-    SelfHostCheck.verify_module(src, toks, ast, extra, syms, sym_cnt: sym_cnt, mod_root: mod_root, mut rep)
+    SelfHostCheck.verifyModule2(src, toks, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, mut rep)
 }

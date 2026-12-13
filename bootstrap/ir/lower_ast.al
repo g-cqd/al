@@ -9,7 +9,7 @@ mod al.bootstrap.ir.lower_ast
 pub struct AstToSsaIR {
     /// Maps an `al` binary operator token kind (`+`, `-`, `*`, `^`, `&`, `|`, `==`, `<`, `>`, `!=`, `<=`)
     /// to its `SsaIR` opcode (`2..7`, `10..12`, `14..15`), or `0` if not a supported binary operator.
-    pub fun token_to_ssa_op(_ kind: u8) -> u8
+    pub fun tokenToSSAOpcode(_ kind: u8) -> u8
     spec {
         effects no_alloc, no_recursion
         ensures result <= 15
@@ -30,9 +30,9 @@ pub struct AstToSsaIR {
         }
     }
 
-    private fun hash_tok(_ src: Span<u8>, _ tok: u64) -> u64 {
-        let off: usize = tok_off(tok)
-        let len: usize = tok_len(tok)
+    private fun hashToken(_ src: Span<u8>, _ tok: u64) -> u64 {
+        let off: usize = tokenOffset(tok)
+        let len: usize = tokenLength(tok)
         var h: u64 = 14695981039346656037
         for i in 0..len {
             if off + i < src.count {
@@ -42,9 +42,9 @@ pub struct AstToSsaIR {
         h
     }
 
-    private fun parse_dec(_ src: Span<u8>, _ tok: u64) -> u32 {
-        let off: usize = tok_off(tok)
-        let len: usize = tok_len(tok)
+    private fun parseDecision(_ src: Span<u8>, _ tok: u64) -> u32 {
+        let off: usize = tokenOffset(tok)
+        let len: usize = tokenLength(tok)
         var acc: u32 = 0
         for i in 0..len {
             if off + i < src.count {
@@ -57,103 +57,103 @@ pub struct AstToSsaIR {
         acc & 0xFFFFF
     }
 
-    private fun lookup_sym(_ key: u64, _ sym_keys: Span<u64>, _ sym_regs: Span<u32>, sym_n: usize) -> u32 {
-        for i in 0..sym_n {
-            if i < sym_keys.count && i < sym_regs.count && sym_keys[i] == key {
-                return sym_regs[i]
+    private fun lookupSymbol(_ key: u64, _ symbolKeys: Span<u64>, _ symbolRegisters: Span<u32>, symbolN: usize) -> u32 {
+        for i in 0..symbolN {
+            if i < symbolKeys.count && i < symbolRegisters.count && symbolKeys[i] == key {
+                return symbolRegisters[i]
             }
         }
         0xFFFF
     }
 
-    private fun find_first_body(_ src: Span<u8>, _ tokens: Span<u64>) -> usize {
+    private fun findFirstBody(_ src: Span<u8>, _ tokens: Span<u64>) -> usize {
         let n: usize = tokens.count
         for i in 0..n {
-            if tok_kind(tokens[i]) == 4 {
+            if tokenKind(tokens[i]) == 4 {
                 var j: usize = i + 2
-                if j < n && tok_kind(tokens[j]) == 35 {
-                    j = ModuleChecker.skip_balanced(tokens, start: j, open_k: 35, close_k: 36)
+                if j < n && tokenKind(tokens[j]) == 35 {
+                    j = ModuleChecker.skipBalanced(tokens, start: j, openK: 35, closeK: 36)
                 }
-                j = ModuleChecker.find_fun_spec_or_body(src, tokens, from: j)
-                if j < n && is_word(src, tokens[j], expected: 0x63657073, expected_len: 4) && j + 1 < n {
-                    j = ModuleChecker.skip_balanced(tokens, start: j + 1, open_k: 33, close_k: 34)
+                j = ModuleChecker.findFunSpecOrBody(src, tokens, from: j)
+                if j < n && isWord(src, tokens[j], expected: 0x63657073, expectedLength: 4) && j + 1 < n {
+                    j = ModuleChecker.skipBalanced(tokens, start: j + 1, openK: 33, closeK: 34)
                 }
-                if j < n && tok_kind(tokens[j]) == 33 { return j }
+                if j < n && tokenKind(tokens[j]) == 33 { return j }
             }
         }
         n
     }
 
-    private fun emit_atom(
+    private fun emitAtom(
         _ src: Span<u8>,
         _ tok: u64,
-        _ sym_keys: Span<u64>,
-        _ sym_regs: Span<u32>,
-        sym_n: usize,
+        _ symbolKeys: Span<u64>,
+        _ symbolRegisters: Span<u32>,
+        symbolN: usize,
         mut state: Span<u32>,
-        mut out_insts: Span<u64>
+        mut outputInstructions: Span<u64>
     ) -> u32 {
-        let k: u8 = tok_kind(tok)
+        let k: u8 = tokenKind(tok)
         if k == 25 {
-            let found: u32 = AstToSsaIR.lookup_sym(AstToSsaIR.hash_tok(src, tok), sym_keys, sym_regs, sym_n: sym_n)
+            let found: u32 = AstToSsaIR.lookupSymbol(AstToSsaIR.hashToken(src, tok), symbolKeys, symbolRegisters, symbolN: symbolN)
             if found != 0xFFFF { return found }
         }
-        let val: u32 = k == 26 ? AstToSsaIR.parse_dec(src, tok) : (k == 23 ? 1 : 0)
+        let val: u32 = k == 26 ? AstToSsaIR.parseDecision(src, tok) : (k == 23 ? 1 : 0)
         let vreg: u32 = state[1]
         let cnt: usize = state[0] as usize
-        if cnt < out_insts.count && vreg < 4096 {
-            out_insts[cnt] = SsaIR.pack(1, dst: vreg, lhs: 0, rhs: 0, imm20: val)
+        if cnt < outputInstructions.count && vreg < 4096 {
+            outputInstructions[cnt] = SsaIR.pack(1, dst: vreg, lhs: 0, rhs: 0, imm20: val)
             state[0] = (cnt + 1) as u32
             state[1] = vreg + 1
         }
         vreg
     }
 
-    private fun emit_select(
-        cond_reg: u32,
-        then_reg: u32,
-        else_reg: u32,
+    private fun emitSelect(
+        conditionRegister: u32,
+        thenRegister: u32,
+        elseRegister: u32,
         mut state: Span<u32>,
-        mut out_insts: Span<u64>
+        mut outputInstructions: Span<u64>
     ) -> u32 {
         let dst: u32 = state[1]
         let cnt: usize = state[0] as usize
-        if cnt < out_insts.count && dst < 4096 && then_reg < 4096 && else_reg < 4096 && cond_reg < 4096 {
-            out_insts[cnt] = SsaIR.pack(13, dst: dst, lhs: then_reg, rhs: else_reg, imm20: cond_reg)
+        if cnt < outputInstructions.count && dst < 4096 && thenRegister < 4096 && elseRegister < 4096 && conditionRegister < 4096 {
+            outputInstructions[cnt] = SsaIR.pack(13, dst: dst, lhs: thenRegister, rhs: elseRegister, imm20: conditionRegister)
             state[0] = (cnt + 1) as u32
             state[1] = dst + 1
             return dst
         }
-        then_reg
+        thenRegister
     }
 
-    private fun lower_bin_expr(
+    private fun lowerBinaryExpression(
         _ src: Span<u8>,
         _ tokens: Span<u64>,
         at pos: usize,
-        limit_idx: usize,
-        _ sym_keys: Span<u64>,
-        _ sym_regs: Span<u32>,
-        sym_n: usize,
+        limitIndex: usize,
+        _ symbolKeys: Span<u64>,
+        _ symbolRegisters: Span<u32>,
+        symbolN: usize,
         mut state: Span<u32>,
-        mut out_insts: Span<u64>
+        mut outputInstructions: Span<u64>
     ) -> u32 {
-        if pos >= limit_idx { return 0 }
-        var acc: u32 = AstToSsaIR.emit_atom(src, tokens[pos], sym_keys, sym_regs, sym_n: sym_n, mut state, mut out_insts)
+        if pos >= limitIndex { return 0 }
+        var acc: u32 = AstToSsaIR.emitAtom(src, tokens[pos], symbolKeys, symbolRegisters, symbolN: symbolN, mut state, mut outputInstructions)
         var cur: usize = pos + 1
-        for cur + 1 < limit_idx limit limit_idx - cur {
-            let op: u8 = AstToSsaIR.token_to_ssa_op(tok_kind(tokens[cur]))
+        for cur + 1 < limitIndex limit limitIndex - cur {
+            let op: u8 = AstToSsaIR.tokenToSSAOpcode(tokenKind(tokens[cur]))
             if op == 0 {
                 state[2] = cur as u32
                 return acc
             }
-            let rhs: u32 = AstToSsaIR.emit_atom(
-                src, tokens[cur + 1], sym_keys, sym_regs, sym_n: sym_n, mut state, mut out_insts
+            let rhs: u32 = AstToSsaIR.emitAtom(
+                src, tokens[cur + 1], symbolKeys, symbolRegisters, symbolN: symbolN, mut state, mut outputInstructions
             )
             let dst: u32 = state[1]
             let cnt: usize = state[0] as usize
-            if cnt < out_insts.count && dst < 4096 && acc < 4096 && rhs < 4096 {
-                out_insts[cnt] = SsaIR.pack(op, dst: dst, lhs: acc, rhs: rhs, imm20: 0)
+            if cnt < outputInstructions.count && dst < 4096 && acc < 4096 && rhs < 4096 {
+                outputInstructions[cnt] = SsaIR.pack(op, dst: dst, lhs: acc, rhs: rhs, imm20: 0)
                 state[0] = (cnt + 1) as u32
                 state[1] = dst + 1
                 acc = dst
@@ -164,110 +164,110 @@ pub struct AstToSsaIR {
         acc
     }
 
-    private fun lower_if_expr(
+    private fun lowerIfExpression(
         _ src: Span<u8>,
         _ tokens: Span<u64>,
         at pos: usize,
-        limit_idx: usize,
-        _ sym_keys: Span<u64>,
-        _ sym_regs: Span<u32>,
-        sym_n: usize,
+        limitIndex: usize,
+        _ symbolKeys: Span<u64>,
+        _ symbolRegisters: Span<u32>,
+        symbolN: usize,
         mut state: Span<u32>,
-        mut out_insts: Span<u64>
+        mut outputInstructions: Span<u64>
     ) -> u32 {
-        let cond_reg: u32 = AstToSsaIR.lower_bin_expr(
-            src, tokens, at: pos + 1, limit_idx: limit_idx, sym_keys, sym_regs, sym_n: sym_n, mut state, mut out_insts
+        let conditionRegister: u32 = AstToSsaIR.lowerBinaryExpression(
+            src, tokens, at: pos + 1, limitIndex: limitIndex, symbolKeys, symbolRegisters, symbolN: symbolN, mut state, mut outputInstructions
         )
-        let t_open: usize = state[2] as usize
-        if t_open >= limit_idx || tok_kind(tokens[t_open]) != 33 { return cond_reg }
-        let t_end: usize = ModuleChecker.skip_balanced(tokens, start: t_open, open_k: 33, close_k: 34)
-        let t_lim: usize = t_end > 0 ? t_end - 1 : 0
-        let then_reg: u32 = AstToSsaIR.lower_bin_expr(
-            src, tokens, at: t_open + 1, limit_idx: t_lim, sym_keys, sym_regs, sym_n: sym_n, mut state, mut out_insts
+        let tOpen: usize = state[2] as usize
+        if tOpen >= limitIndex || tokenKind(tokens[tOpen]) != 33 { return conditionRegister }
+        let tEnd: usize = ModuleChecker.skipBalanced(tokens, start: tOpen, openK: 33, closeK: 34)
+        let tLimit: usize = tEnd > 0 ? tEnd - 1 : 0
+        let thenRegister: u32 = AstToSsaIR.lowerBinaryExpression(
+            src, tokens, at: tOpen + 1, limitIndex: tLimit, symbolKeys, symbolRegisters, symbolN: symbolN, mut state, mut outputInstructions
         )
-        if t_end + 1 >= limit_idx || tok_kind(tokens[t_end]) != 15 || tok_kind(tokens[t_end + 1]) != 33 {
-            state[2] = t_end as u32
-            return then_reg
+        if tEnd + 1 >= limitIndex || tokenKind(tokens[tEnd]) != 15 || tokenKind(tokens[tEnd + 1]) != 33 {
+            state[2] = tEnd as u32
+            return thenRegister
         }
-        let e_open: usize = t_end + 1
-        let e_end: usize = ModuleChecker.skip_balanced(tokens, start: e_open, open_k: 33, close_k: 34)
-        let e_lim: usize = e_end > 0 ? e_end - 1 : 0
-        let else_reg: u32 = AstToSsaIR.lower_bin_expr(
-            src, tokens, at: e_open + 1, limit_idx: e_lim, sym_keys, sym_regs, sym_n: sym_n, mut state, mut out_insts
+        let eOpen: usize = tEnd + 1
+        let eEnd: usize = ModuleChecker.skipBalanced(tokens, start: eOpen, openK: 33, closeK: 34)
+        let eLimit: usize = eEnd > 0 ? eEnd - 1 : 0
+        let elseRegister: u32 = AstToSsaIR.lowerBinaryExpression(
+            src, tokens, at: eOpen + 1, limitIndex: eLimit, symbolKeys, symbolRegisters, symbolN: symbolN, mut state, mut outputInstructions
         )
-        state[2] = e_end as u32
-        AstToSsaIR.emit_select(cond_reg: cond_reg, then_reg: then_reg, else_reg: else_reg, mut state, mut out_insts)
+        state[2] = eEnd as u32
+        AstToSsaIR.emitSelect(conditionRegister: conditionRegister, thenRegister: thenRegister, elseRegister: elseRegister, mut state, mut outputInstructions)
     }
 
-    private fun lower_expr(
+    private fun lowerExpression(
         _ src: Span<u8>,
         _ tokens: Span<u64>,
         at pos: usize,
-        limit_idx: usize,
-        _ sym_keys: Span<u64>,
-        _ sym_regs: Span<u32>,
-        sym_n: usize,
+        limitIndex: usize,
+        _ symbolKeys: Span<u64>,
+        _ symbolRegisters: Span<u32>,
+        symbolN: usize,
         mut state: Span<u32>,
-        mut out_insts: Span<u64>
+        mut outputInstructions: Span<u64>
     ) -> u32 {
-        if pos >= limit_idx { return 0 }
-        if tok_kind(tokens[pos]) == 14 {
-            return AstToSsaIR.lower_if_expr(
-                src, tokens, at: pos, limit_idx: limit_idx, sym_keys, sym_regs, sym_n: sym_n, mut state, mut out_insts
+        if pos >= limitIndex { return 0 }
+        if tokenKind(tokens[pos]) == 14 {
+            return AstToSsaIR.lowerIfExpression(
+                src, tokens, at: pos, limitIndex: limitIndex, symbolKeys, symbolRegisters, symbolN: symbolN, mut state, mut outputInstructions
             )
         }
-        let cond_reg: u32 = AstToSsaIR.lower_bin_expr(
-            src, tokens, at: pos, limit_idx: limit_idx, sym_keys, sym_regs, sym_n: sym_n, mut state, mut out_insts
+        let conditionRegister: u32 = AstToSsaIR.lowerBinaryExpression(
+            src, tokens, at: pos, limitIndex: limitIndex, symbolKeys, symbolRegisters, symbolN: symbolN, mut state, mut outputInstructions
         )
         let qpos: usize = state[2] as usize
-        if qpos + 2 < limit_idx && tok_kind(tokens[qpos]) == 44 {
-            let then_reg: u32 = AstToSsaIR.lower_bin_expr(
-                src, tokens, at: qpos + 1, limit_idx: limit_idx, sym_keys, sym_regs, sym_n: sym_n, mut state, mut out_insts
+        if qpos + 2 < limitIndex && tokenKind(tokens[qpos]) == 44 {
+            let thenRegister: u32 = AstToSsaIR.lowerBinaryExpression(
+                src, tokens, at: qpos + 1, limitIndex: limitIndex, symbolKeys, symbolRegisters, symbolN: symbolN, mut state, mut outputInstructions
             )
             let cpos: usize = state[2] as usize
-            if cpos + 1 < limit_idx && tok_kind(tokens[cpos]) == 41 {
-                let else_reg: u32 = AstToSsaIR.lower_bin_expr(
-                    src, tokens, at: cpos + 1, limit_idx: limit_idx, sym_keys, sym_regs, sym_n: sym_n, mut state, mut out_insts
+            if cpos + 1 < limitIndex && tokenKind(tokens[cpos]) == 41 {
+                let elseRegister: u32 = AstToSsaIR.lowerBinaryExpression(
+                    src, tokens, at: cpos + 1, limitIndex: limitIndex, symbolKeys, symbolRegisters, symbolN: symbolN, mut state, mut outputInstructions
                 )
-                return AstToSsaIR.emit_select(
-                    cond_reg: cond_reg, then_reg: then_reg, else_reg: else_reg, mut state, mut out_insts
+                return AstToSsaIR.emitSelect(
+                    conditionRegister: conditionRegister, thenRegister: thenRegister, elseRegister: elseRegister, mut state, mut outputInstructions
                 )
             }
         }
-        cond_reg
+        conditionRegister
     }
 
-    private fun skip_to_eq(_ tokens: Span<u64>, from start: usize, end: usize) -> usize {
+    private fun skipToEquals(_ tokens: Span<u64>, from start: usize, end: usize) -> usize {
         var i: usize = start
         for i < end limit end - i {
-            if tok_kind(tokens[i]) == 47 { return i }
+            if tokenKind(tokens[i]) == 47 { return i }
             i += 1
         }
         end
     }
 
-    private fun lower_let_stmt(
+    private fun lowerLetStatement(
         _ src: Span<u8>,
         _ tokens: Span<u64>,
         at i: usize,
         end: usize,
-        mut sym_keys: Span<u64>,
-        mut sym_regs: Span<u32>,
+        mut symbolKeys: Span<u64>,
+        mut symbolRegisters: Span<u32>,
         mut state: Span<u32>,
-        mut out_insts: Span<u64>
+        mut outputInstructions: Span<u64>
     ) -> usize {
         if i + 2 >= end { return end }
-        let name_key: u64 = AstToSsaIR.hash_tok(src, tokens[i + 1])
-        let eq_pos: usize = AstToSsaIR.skip_to_eq(tokens, from: i + 2, end: end)
-        if eq_pos + 1 >= end { return end }
-        let sym_n: usize = state[3] as usize
-        let reg: u32 = AstToSsaIR.lower_expr(
-            src, tokens, at: eq_pos + 1, limit_idx: end, sym_keys, sym_regs, sym_n: sym_n, mut state, mut out_insts
+        let nameKey: u64 = AstToSsaIR.hashToken(src, tokens[i + 1])
+        let equalsPosition: usize = AstToSsaIR.skipToEquals(tokens, from: i + 2, end: end)
+        if equalsPosition + 1 >= end { return end }
+        let symbolN: usize = state[3] as usize
+        let reg: u32 = AstToSsaIR.lowerExpression(
+            src, tokens, at: equalsPosition + 1, limitIndex: end, symbolKeys, symbolRegisters, symbolN: symbolN, mut state, mut outputInstructions
         )
-        if sym_n < sym_keys.count && sym_n < sym_regs.count {
-            sym_keys[sym_n] = name_key
-            sym_regs[sym_n] = reg
-            state[3] = (sym_n + 1) as u32
+        if symbolN < symbolKeys.count && symbolN < symbolRegisters.count {
+            symbolKeys[symbolN] = nameKey
+            symbolRegisters[symbolN] = reg
+            state[3] = (symbolN + 1) as u32
         }
         state[2] as usize
     }
@@ -275,39 +275,39 @@ pub struct AstToSsaIR {
     /// Lowers the first function in tokenized `.al` source into packed `SsaIR` instructions.
     /// `state` is a 4-element scratch `Span<u32>` (`[inst_count, next_vreg, cursor, sym_count]`).
     /// Returns the number of `SsaIR` instructions written to `out_insts`.
-    pub fun lower_first_fun(
+    pub fun lowerFirstFun(
         _ src: Span<u8>,
         _ tokens: Span<u64>,
-        mut sym_keys: Span<u64>,
-        mut sym_regs: Span<u32>,
+        mut symbolKeys: Span<u64>,
+        mut symbolRegisters: Span<u32>,
         mut state: Span<u32>,
-        mut out_insts: Span<u64>
+        mut outputInstructions: Span<u64>
     ) -> usize {
         if state.count < 4 { return 0 }
         state[0] = 0; state[1] = 0; state[2] = 0; state[3] = 0
-        let bstart: usize = AstToSsaIR.find_first_body(src, tokens)
+        let bstart: usize = AstToSsaIR.findFirstBody(src, tokens)
         if bstart >= tokens.count { return 0 }
-        let bend: usize = ModuleChecker.skip_balanced(tokens, start: bstart, open_k: 33, close_k: 34)
+        let bend: usize = ModuleChecker.skipBalanced(tokens, start: bstart, openK: 33, closeK: 34)
         let lim: usize = bend > 0 ? bend - 1 : 0
         var i: usize = bstart + 1
-        var last_reg: u32 = 0
+        var lastRegister: u32 = 0
         for i < lim limit lim - i {
-            let k: u8 = tok_kind(tokens[i])
+            let k: u8 = tokenKind(tokens[i])
             if k == 40 { i += 1; continue }
             if k == 11 || k == 12 {
-                i = AstToSsaIR.lower_let_stmt(src, tokens, at: i, end: lim, mut sym_keys, mut sym_regs, mut state, mut out_insts)
+                i = AstToSsaIR.lowerLetStatement(src, tokens, at: i, end: lim, mut symbolKeys, mut symbolRegisters, mut state, mut outputInstructions)
                 continue
             }
-            let expr_pos: usize = k == 17 ? i + 1 : i
-            last_reg = AstToSsaIR.lower_expr(
-                src, tokens, at: expr_pos, limit_idx: lim, sym_keys, sym_regs, sym_n: state[3] as usize, mut state, mut out_insts
+            let expressionPosition: usize = k == 17 ? i + 1 : i
+            lastRegister = AstToSsaIR.lowerExpression(
+                src, tokens, at: expressionPosition, limitIndex: lim, symbolKeys, symbolRegisters, symbolN: state[3] as usize, mut state, mut outputInstructions
             )
             i = state[2] as usize
             if k == 17 { break }
         }
         let cnt: usize = state[0] as usize
-        if cnt < out_insts.count && last_reg < 4096 {
-            out_insts[cnt] = SsaIR.pack(9, dst: 0, lhs: last_reg, rhs: 0, imm20: 0)
+        if cnt < outputInstructions.count && lastRegister < 4096 {
+            outputInstructions[cnt] = SsaIR.pack(9, dst: 0, lhs: lastRegister, rhs: 0, imm20: 0)
             state[0] = (cnt + 1) as u32
         }
         state[0] as usize
@@ -318,10 +318,10 @@ pub struct AstToSsaIR {
 pub fun al_lower_fn_to_ir(
     _ src: Span<u8>,
     _ tokens: Span<u64>,
-    mut sym_keys: Span<u64>,
-    mut sym_regs: Span<u32>,
+    mut symbolKeys: Span<u64>,
+    mut symbolRegisters: Span<u32>,
     mut state: Span<u32>,
-    mut out_insts: Span<u64>
+    mut outputInstructions: Span<u64>
 ) -> usize {
-    AstToSsaIR.lower_first_fun(src, tokens, mut sym_keys, mut sym_regs, mut state, mut out_insts)
+    AstToSsaIR.lowerFirstFun(src, tokens, mut symbolKeys, mut symbolRegisters, mut state, mut outputInstructions)
 }

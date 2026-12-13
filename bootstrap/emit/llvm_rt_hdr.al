@@ -9,7 +9,7 @@ use bootstrap.emit.c11_buf
 
 /// Emits the complete module header and internal runtime helpers into the LLVM IR output buffer.
 pub struct LlvmRtHeader {
-    private fun put_s(_ s: Str, mut out: Span<u8>, mut cur: Span<u32>) {
+    private fun putS(_ s: Str, mut out: Span<u8>, mut cur: Span<u32>) {
         if cur.count == 0 { return }
         var p: usize = cur[0] as usize
         for i in 0..256 {
@@ -20,32 +20,32 @@ pub struct LlvmRtHeader {
         cur[0] = p as u32
     }
 
-    private fun emit_call_trampolines(mut out: Span<u8>, mut cur: Span<u32>) {
-        LlvmRtHeader.put_s("define internal i64 @RawBuf__ptr_to_u64(ptr %p) {\nentry:\n  %v = ptrtoint ptr %p to i64\n  ret i64 %v\n}\ndefine internal ptr @RawBuf__u64_to_ptr(i64 %v) {\nentry:\n  %p = inttoptr i64 %v to ptr\n  ret ptr %p\n}\n", mut out, mut cur)
-        LlvmRtHeader.put_s("define internal i64 @RawBuf__load_u64(ptr %p, i64 %i) {\nentry:\n  %e = getelementptr inbounds i64, ptr %p, i64 %i\n  %v = load i64, ptr %e\n  ret i64 %v\n}\n", mut out, mut cur)
-        LlvmRtHeader.put_s("define internal void @RawBuf__store_u64(ptr %p, i64 %i, i64 %v) {\nentry:\n  %e = getelementptr inbounds i64, ptr %p, i64 %i\n  store i64 %v, ptr %e\n  ret void\n}\n", mut out, mut cur)
-        LlvmRtHeader.put_s("define internal %al_span @RawBuf__make_span(ptr %p, i64 %n) {\nentry:\n  %s0 = insertvalue %al_span undef, ptr %p, 0\n  %s1 = insertvalue %al_span %s0, i64 %n, 1\n  ret %al_span %s1\n}\n", mut out, mut cur)
-        LlvmRtHeader.put_s("define internal %al_span @RawBuf__make_span_u32(ptr %p, i64 %n) {\nentry:\n  %s0 = insertvalue %al_span undef, ptr %p, 0\n  %s1 = insertvalue %al_span %s0, i64 %n, 1\n  ret %al_span %s1\n}\n", mut out, mut cur)
-        LlvmRtHeader.put_s("define internal %al_span @RawBuf__make_span_u64(ptr %p, i64 %n) {\nentry:\n  %s0 = insertvalue %al_span undef, ptr %p, 0\n  %s1 = insertvalue %al_span %s0, i64 %n, 1\n  ret %al_span %s1\n}\n", mut out, mut cur)
-        LlvmRtHeader.put_s("define internal i64 @RawBuf__call0(ptr %f) {\nentry:\n  %r = call i64 %f()\n  ret i64 %r\n}\ndefine internal i64 @RawBuf__call1(ptr %f, i64 %a) {\nentry:\n  %r = call i64 %f(i64 %a)\n  ret i64 %r\n}\n", mut out, mut cur)
-        LlvmRtHeader.put_s("define internal i64 @RawBuf__call2(ptr %f, i64 %a, i64 %b) {\nentry:\n  %r = call i64 %f(i64 %a, i64 %b)\n  ret i64 %r\n}\n", mut out, mut cur)
-        LlvmRtHeader.put_s("define internal i64 @RawBuf__call3(ptr %f, i64 %a, i64 %b, i64 %c) {\nentry:\n  %r = call i64 %f(i64 %a, i64 %b, i64 %c)\n  ret i64 %r\n}\n", mut out, mut cur)
-        LlvmRtHeader.put_s("define internal i64 @RawBuf__call4(ptr %f, i64 %a, i64 %b, i64 %c, i64 %d) {\nentry:\n  %r = call i64 %f(i64 %a, i64 %b, i64 %c, i64 %d)\n  ret i64 %r\n}\n", mut out, mut cur)
-        LlvmRtHeader.put_s("define internal i64 @RawBuf__call5(ptr %f, i64 %a, i64 %b, i64 %c, i64 %d, i64 %e) {\nentry:\n  %r = call i64 %f(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e)\n  ret i64 %r\n}\n", mut out, mut cur)
-        LlvmRtHeader.put_s("define internal i64 @RawBuf__call6(ptr %f, i64 %a, i64 %b, i64 %c, i64 %d, i64 %e, i64 %g) {\nentry:\n  %r = call i64 %f(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e, i64 %g)\n  ret i64 %r\n}\n", mut out, mut cur)
-        LlvmRtHeader.put_s("define internal i64 @RawBuf__call7(ptr %f, i64 %a, i64 %b, i64 %c, i64 %d, i64 %e, i64 %g, i64 %h) {\nentry:\n  %r = call i64 %f(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e, i64 %g, i64 %h)\n  ret i64 %r\n}\n\n", mut out, mut cur)
+    private fun emitCallTrampolines(mut out: Span<u8>, mut cur: Span<u32>) {
+        LlvmRtHeader.putS("define internal i64 @RawBuf__ptr_to_u64(ptr %p) {\nentry:\n  %v = ptrtoint ptr %p to i64\n  ret i64 %v\n}\ndefine internal ptr @RawBuf__u64_to_ptr(i64 %v) {\nentry:\n  %p = inttoptr i64 %v to ptr\n  ret ptr %p\n}\n", mut out, mut cur)
+        LlvmRtHeader.putS("define internal i64 @RawBuf__load_u64(ptr %p, i64 %i) {\nentry:\n  %e = getelementptr inbounds i64, ptr %p, i64 %i\n  %v = load i64, ptr %e\n  ret i64 %v\n}\n", mut out, mut cur)
+        LlvmRtHeader.putS("define internal void @RawBuf__store_u64(ptr %p, i64 %i, i64 %v) {\nentry:\n  %e = getelementptr inbounds i64, ptr %p, i64 %i\n  store i64 %v, ptr %e\n  ret void\n}\n", mut out, mut cur)
+        LlvmRtHeader.putS("define internal %al_span @RawBuf__make_span(ptr %p, i64 %n) {\nentry:\n  %s0 = insertvalue %al_span undef, ptr %p, 0\n  %s1 = insertvalue %al_span %s0, i64 %n, 1\n  ret %al_span %s1\n}\n", mut out, mut cur)
+        LlvmRtHeader.putS("define internal %al_span @RawBuf__make_span_u32(ptr %p, i64 %n) {\nentry:\n  %s0 = insertvalue %al_span undef, ptr %p, 0\n  %s1 = insertvalue %al_span %s0, i64 %n, 1\n  ret %al_span %s1\n}\n", mut out, mut cur)
+        LlvmRtHeader.putS("define internal %al_span @RawBuf__make_span_u64(ptr %p, i64 %n) {\nentry:\n  %s0 = insertvalue %al_span undef, ptr %p, 0\n  %s1 = insertvalue %al_span %s0, i64 %n, 1\n  ret %al_span %s1\n}\n", mut out, mut cur)
+        LlvmRtHeader.putS("define internal i64 @RawBuf__call0(ptr %f) {\nentry:\n  %r = call i64 %f()\n  ret i64 %r\n}\ndefine internal i64 @RawBuf__call1(ptr %f, i64 %a) {\nentry:\n  %r = call i64 %f(i64 %a)\n  ret i64 %r\n}\n", mut out, mut cur)
+        LlvmRtHeader.putS("define internal i64 @RawBuf__call2(ptr %f, i64 %a, i64 %b) {\nentry:\n  %r = call i64 %f(i64 %a, i64 %b)\n  ret i64 %r\n}\n", mut out, mut cur)
+        LlvmRtHeader.putS("define internal i64 @RawBuf__call3(ptr %f, i64 %a, i64 %b, i64 %c) {\nentry:\n  %r = call i64 %f(i64 %a, i64 %b, i64 %c)\n  ret i64 %r\n}\n", mut out, mut cur)
+        LlvmRtHeader.putS("define internal i64 @RawBuf__call4(ptr %f, i64 %a, i64 %b, i64 %c, i64 %d) {\nentry:\n  %r = call i64 %f(i64 %a, i64 %b, i64 %c, i64 %d)\n  ret i64 %r\n}\n", mut out, mut cur)
+        LlvmRtHeader.putS("define internal i64 @RawBuf__call5(ptr %f, i64 %a, i64 %b, i64 %c, i64 %d, i64 %e) {\nentry:\n  %r = call i64 %f(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e)\n  ret i64 %r\n}\n", mut out, mut cur)
+        LlvmRtHeader.putS("define internal i64 @RawBuf__call6(ptr %f, i64 %a, i64 %b, i64 %c, i64 %d, i64 %e, i64 %g) {\nentry:\n  %r = call i64 %f(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e, i64 %g)\n  ret i64 %r\n}\n", mut out, mut cur)
+        LlvmRtHeader.putS("define internal i64 @RawBuf__call7(ptr %f, i64 %a, i64 %b, i64 %c, i64 %d, i64 %e, i64 %g, i64 %h) {\nentry:\n  %r = call i64 %f(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e, i64 %g, i64 %h)\n  ret i64 %r\n}\n\n", mut out, mut cur)
     }
 
     /// Emits all LLVM IR module types, globals, and internal runtime helpers.
     pub fun emit(mut out: Span<u8>, mut cur: Span<u32>) {
-        LlvmRtHeader.put_s("; Generated by al2 strongly-typed LLVM IR Builder (zero string concat in lowering)\n%al_span = type { ptr, i64 }\n%al_obj = type [8 x i64]\n%LlvmTy = type { i32 }\n%LlvmOp = type { i32 }\n%LlvmVal = type { i32, %LlvmTy }\n", mut out, mut cur)
-        LlvmRtHeader.put_s("@__al_err_flag = internal global i1 false\n@__al_err_val = internal global i64 0\ndeclare void @llvm.memset.p0.i64(ptr nocapture writeonly, i8, i64, i1 immarg)\ndeclare ptr @calloc(i64, i64)\ndeclare void @free(ptr)\n", mut out, mut cur)
-        LlvmRtHeader.put_s("define internal i8 @RawBuf__str_byte(ptr %s, i64 %i) {\nentry:\n  %p = getelementptr inbounds i8, ptr %s, i64 %i\n  %b = load i8, ptr %p\n  ret i8 %b\n}\n", mut out, mut cur)
-        LlvmRtHeader.put_s("define internal ptr @RawBuf__argv_at(ptr %a, i64 %i) {\nentry:\n  %p = getelementptr inbounds ptr, ptr %a, i64 %i\n  %v = load ptr, ptr %p\n  ret ptr %v\n}\n", mut out, mut cur)
-        LlvmRtHeader.put_s("define internal %al_span @HeapBuf__alloc(i64 %n) {\nentry:\n  %p = call ptr @calloc(i64 %n, i64 1)\n  %s0 = insertvalue %al_span undef, ptr %p, 0\n  %s1 = insertvalue %al_span %s0, i64 %n, 1\n  ret %al_span %s1\n}\n", mut out, mut cur)
-        LlvmRtHeader.put_s("define internal %al_span @HeapBuf__alloc_u32(i64 %n) {\nentry:\n  %p = call ptr @calloc(i64 %n, i64 4)\n  %s0 = insertvalue %al_span undef, ptr %p, 0\n  %s1 = insertvalue %al_span %s0, i64 %n, 1\n  ret %al_span %s1\n}\n", mut out, mut cur)
-        LlvmRtHeader.put_s("define internal %al_span @HeapBuf__alloc_u64(i64 %n) {\nentry:\n  %p = call ptr @calloc(i64 %n, i64 8)\n  %s0 = insertvalue %al_span undef, ptr %p, 0\n  %s1 = insertvalue %al_span %s0, i64 %n, 1\n  ret %al_span %s1\n}\n", mut out, mut cur)
-        LlvmRtHeader.put_s("define internal void @HeapBuf__free(%al_span %s) {\nentry:\n  %p = extractvalue %al_span %s, 0\n  call void @free(ptr %p)\n  ret void\n}\n", mut out, mut cur)
-        LlvmRtHeader.emit_call_trampolines(mut out, mut cur)
+        LlvmRtHeader.putS("; Generated by al2 strongly-typed LLVM IR Builder (zero string concat in lowering)\n%al_span = type { ptr, i64 }\n%al_obj = type [8 x i64]\n%LlvmTy = type { i32 }\n%LlvmOp = type { i32 }\n%LlvmVal = type { i32, %LlvmTy }\n", mut out, mut cur)
+        LlvmRtHeader.putS("@__al_err_flag = internal global i1 false\n@__al_err_val = internal global i64 0\ndeclare void @llvm.memset.p0.i64(ptr nocapture writeonly, i8, i64, i1 immarg)\ndeclare ptr @calloc(i64, i64)\ndeclare void @free(ptr)\n", mut out, mut cur)
+        LlvmRtHeader.putS("define internal i8 @RawBuf__str_byte(ptr %s, i64 %i) {\nentry:\n  %p = getelementptr inbounds i8, ptr %s, i64 %i\n  %b = load i8, ptr %p\n  ret i8 %b\n}\n", mut out, mut cur)
+        LlvmRtHeader.putS("define internal ptr @RawBuf__argv_at(ptr %a, i64 %i) {\nentry:\n  %p = getelementptr inbounds ptr, ptr %a, i64 %i\n  %v = load ptr, ptr %p\n  ret ptr %v\n}\n", mut out, mut cur)
+        LlvmRtHeader.putS("define internal %al_span @HeapBuf__alloc(i64 %n) {\nentry:\n  %p = call ptr @calloc(i64 %n, i64 1)\n  %s0 = insertvalue %al_span undef, ptr %p, 0\n  %s1 = insertvalue %al_span %s0, i64 %n, 1\n  ret %al_span %s1\n}\n", mut out, mut cur)
+        LlvmRtHeader.putS("define internal %al_span @HeapBuf__alloc_u32(i64 %n) {\nentry:\n  %p = call ptr @calloc(i64 %n, i64 4)\n  %s0 = insertvalue %al_span undef, ptr %p, 0\n  %s1 = insertvalue %al_span %s0, i64 %n, 1\n  ret %al_span %s1\n}\n", mut out, mut cur)
+        LlvmRtHeader.putS("define internal %al_span @HeapBuf__alloc_u64(i64 %n) {\nentry:\n  %p = call ptr @calloc(i64 %n, i64 8)\n  %s0 = insertvalue %al_span undef, ptr %p, 0\n  %s1 = insertvalue %al_span %s0, i64 %n, 1\n  ret %al_span %s1\n}\n", mut out, mut cur)
+        LlvmRtHeader.putS("define internal void @HeapBuf__free(%al_span %s) {\nentry:\n  %p = extractvalue %al_span %s, 0\n  call void @free(ptr %p)\n  ret void\n}\n", mut out, mut cur)
+        LlvmRtHeader.emitCallTrampolines(mut out, mut cur)
     }
 }
