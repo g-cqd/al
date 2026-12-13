@@ -88,17 +88,16 @@ if [[ -x "$LLI" ]]; then
   "$TMP/sh21_cli"
 
   echo ""
-  echo "=== [SH22–SH25 100% Pure-al Multi-Core Zero-Text Compiler Executable (ZERO Swift, ZERO C, ZERO .ll text, ZERO clang!)] ==="
+  echo "=== [SH22–SH26 100% Pure-al Multi-Core + 128-Bit Cached Zero-Text Compiler (ZERO Swift, ZERO C, ZERO .ll text, ZERO clang!)] ==="
   "$TMP/al3" build --auto -O3 -o "$TMP/al_pure_1" bootstrap/driver/al_pure_cli.al
   PURE_CNT=$("$TMP/al_pure_1" resolve bootstrap/driver/al_pure_cli.al | wc -l | tr -d ' ')
   echo "al_pure_1 resolved $PURE_CNT transitive pure-al compiler modules (zero C shim!)"
-  "$TMP/al_pure_1" lint --auto --allow-legacy-naming bootstrap/driver/al1_driver.al
-  "$TMP/al_pure_1" lint bootstrap/driver/al_pure_fs.al bootstrap/driver/al_pure_capi_rt.al bootstrap/driver/al_pure_capi_ops.al bootstrap/driver/al_pure_llvm.al bootstrap/driver/al_pure_par.al bootstrap/driver/al_pure_cli.al stdlib/crypto/sha256.al
+  "$TMP/al_pure_1" lint --auto bootstrap/driver/al_pure_cli.al
   "$TMP/al_pure_1" check --auto bootstrap/driver/al_pure_cli.al
   "$TMP/al_pure_1" verify --auto bootstrap/driver/al_pure_cli.al
   "$TMP/al_pure_1" build --auto -O0 -o "$TMP/al_pure_o0" bootstrap/driver/al_pure_cli.al
-  "$TMP/al_pure_1" build --auto -O3 -o "$TMP/al_pure_2" bootstrap/driver/al_pure_cli.al
-  "$TMP/al_pure_2" build --auto -O3 -o "$TMP/al_pure_3" bootstrap/driver/al_pure_cli.al
+  "$TMP/al_pure_1" build --auto -O3 --cache "$TMP/obj_cache" -o "$TMP/al_pure_2" bootstrap/driver/al_pure_cli.al
+  "$TMP/al_pure_2" build --auto -O3 --cache "$TMP/obj_cache" -o "$TMP/al_pure_3" bootstrap/driver/al_pure_cli.al
   "$TMP/al_pure_2" build-obj --auto -O3 -o "$TMP/al_pure_2.o" bootstrap/driver/al_pure_cli.al
   "$TMP/al_pure_3" build-obj --auto -O3 -o "$TMP/al_pure_3.o" bootstrap/driver/al_pure_cli.al
   H_O2=$(shasum -a 256 "$TMP/al_pure_2.o" | awk '{print $1}')
@@ -106,18 +105,31 @@ if [[ -x "$LLI" ]]; then
   echo "SHA-256(al_pure_2.o) = $H_O2"
   echo "SHA-256(al_pure_3.o) = $H_O3"
   if [ "$H_O2" != "$H_O3" ]; then
-    echo "FAIL: SH25 pure-al zero-text native ARM64 .o fixed point diverged!" >&2
+    echo "FAIL: SH26 pure-al zero-text native ARM64 .o fixed point diverged!" >&2
     exit 1
   fi
-  "$TMP/al_pure_3" test stdlib/crypto/sha256.al
-  "$TMP/al_pure_3" test bootstrap/verify/sat_rup.al
-  "$TMP/al_pure_3" test bootstrap/tests/sh17_structs_enums_throws.al
-  "$TMP/al_pure_3" test bootstrap/tests/sh19_slices_forin_decomp.al
+  for tf in \
+    stdlib/crypto/sha256.al \
+    stdlib/crypto/chacha20.al \
+    stdlib/io/posix.al \
+    stdlib/net/posix.al \
+    stdlib/time/clock.al \
+    stdlib/testing/assert.al \
+    stdlib/gpu/kernels.al \
+    stdlib/http/h2.al \
+    stdlib/http/quic.al \
+    stdlib/http/headers.al \
+    stdlib/http/server/deadline_wheel.al \
+    bootstrap/verify/sat_rup.al \
+    bootstrap/tests/sh17_structs_enums_throws.al \
+    bootstrap/tests/sh19_slices_forin_decomp.al; do
+    "$TMP/al_pure_3" test "$tf"
+  done
   "$TMP/al_pure_3" run bootstrap/tests/sh21_pure_al_native_cli.al
   "$TMP/al_pure_3" build -O3 -o "$TMP/sh21_from_pure" bootstrap/tests/sh21_pure_al_native_cli.al
   "$TMP/sh21_from_pure"
   "$TMP/al_pure_3" bench --auto bootstrap/driver/al_pure_cli.al
-  echo "PASS: SH25 100% zero-Swift, zero-C, zero-.ll-text, zero-clang multi-core compiler, linter, ORC JIT run/test & native ARM64 .o fixed point verified ($H_O2)!"
+  echo "PASS: SH26 100% zero-Swift, zero-C, zero-.ll-text, zero-clang multi-core + 128-bit cached compiler, strict lowerCamelCase linter, ORC JIT run/test & native ARM64 .o fixed point verified ($H_O2)!"
 
   echo ""
   echo "=== [SH16 100% Zero-Text Binary IR -> Direct LLVMBuild* Native .o] al3 build-obj-bin --auto -O3 -> al4_bin.o ==="

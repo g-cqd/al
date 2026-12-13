@@ -229,12 +229,18 @@ pub struct SemaTable {
         let enToken: u32 = AstArena.nodeToken(ast, enNode)
         let cOffset: usize = AstArena.nodeA(ast, enNode) as usize
         let cCount: usize = AstArena.nodeB(ast, enNode) as usize
+        var cidx: u32 = 0
         for j in 0..cCount {
             if cOffset +% j >= extra.count { break }
             let cn: u32 = extra[cOffset +% j]
-            let ctok: u32 = AstArena.nodeToken(ast, cn)
-            let ch: u64 = SemaTable.qualHash(src, tokens, ownerToken: enToken, nameToken: ctok)
-            SemaTable.registerEntry(ch, returnType: SemaTy.typeU32(), parameterCount: j as u32, flags: 0x80, fileIdentifier: fileIdentifier, ownerToken: enToken, node: cn, nameToken: ctok, packed: 0, mut syms, mut symbolState)
+            if AstArena.nodeKind(ast, cn) == AstKind.funDeclaration() {
+                SemaTable.registerFun(src, tokens, ast, extra, functionNode: cn, ownerToken: enToken, fileIdentifier: fileIdentifier, mut syms, mut symbolState)
+            } else {
+                let ctok: u32 = AstArena.nodeToken(ast, cn)
+                let ch: u64 = SemaTable.qualHash(src, tokens, ownerToken: enToken, nameToken: ctok)
+                SemaTable.registerEntry(ch, returnType: SemaTy.typeU32(), parameterCount: cidx, flags: 0x80, fileIdentifier: fileIdentifier, ownerToken: enToken, node: cn, nameToken: ctok, packed: 0, mut syms, mut symbolState)
+                cidx = cidx +% 1
+            }
         }
         let eh: u64 = SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: enToken)
         SemaTable.registerEntry(eh, returnType: SemaTy.typeU32(), parameterCount: cCount as u32, flags: 0x80, fileIdentifier: fileIdentifier, ownerToken: enToken, node: enNode, nameToken: enToken, packed: 0, mut syms, mut symbolState)

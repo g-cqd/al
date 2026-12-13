@@ -104,6 +104,33 @@ pub struct LlvmBinEmit {
         LlvmBinEmit.writeRecord(w0, w1, w2, packedParameters, ir, cpool, mut binaryOutput, mut cur)
     }
 
+    private fun lowerParamTest(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, mut lvars: Span<u64>, fnode: u32, mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
+    ) {
+        let sp: LlvmVal = LlvmExprLower.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: AstArena.nodeA(ast, fnode), ty: LlvmTy.spanU64(), mut ir, mut bst, mut cpool)
+        let highV: LlvmVal = LlvmBuilder.spanLength(mut ir, mut bst, sp); let islot: LlvmVal = LlvmBuilder.alloca(mut ir, mut bst, LlvmTy.i64())
+        LlvmBuilder.store(mut ir, mut bst, LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i64(), 0), into: islot, ty: LlvmTy.i64())
+        let lc: u32 = LlvmBuilder.nextLabel(mut bst); let lb: u32 = LlvmBuilder.nextLabel(mut bst); let ls: u32 = LlvmBuilder.nextLabel(mut bst); let lf: u32 = LlvmBuilder.nextLabel(mut bst); let le: u32 = LlvmBuilder.nextLabel(mut bst)
+        LlvmBuilder.br(mut ir, mut bst, to: lc); LlvmBuilder.label(mut ir, mut bst, lc)
+        let iv: LlvmVal = LlvmBuilder.load(mut ir, mut bst, islot, LlvmTy.i64())
+        LlvmBuilder.conditionBranch(mut ir, mut bst, LlvmBuilder.icmp(mut ir, mut bst, LlvmOp.icmpUlt(), iv, highV), thenL: lb, elseL: le)
+        LlvmBuilder.label(mut ir, mut bst, lb)
+        LlvmExprLower.lvarBindSSA(src, tokens, AstArena.nodeToken(ast, fnode), LlvmBuilder.loadSpan(mut ir, mut bst, sp, iv), mut lvars, mut bst)
+        let blk: u32 = AstArena.nodeB(ast, fnode); let off: usize = AstArena.nodeA(ast, blk) as usize; let cnt: usize = AstArena.nodeB(ast, blk) as usize
+        for i in 0..cnt {
+            if off +% i >= extra.count { break }
+            let sn: u32 = extra[off +% i]
+            if i +% 1 == cnt && AstArena.nodeKind(ast, sn) == AstKind.expressionStatement() {
+                let cv: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, sn), mut ir, mut bst, mut cpool)
+                LlvmBuilder.conditionBranch(mut ir, mut bst, LlvmBuilder.coerce(mut ir, mut bst, cv, to: LlvmTy.i1()), thenL: ls, elseL: lf)
+            } else { LlvmAstLower.lowerStatement(src, tokens, ast, extra, syms, mut lvars, sn, tailReturn: false, mut ir, mut bst, mut cpool) }
+        }
+        LlvmBuilder.br(mut ir, mut bst, to: ls); LlvmBuilder.label(mut ir, mut bst, lf); LlvmBuilder.ret(mut ir, mut bst, LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i1(), 0), expected: LlvmTy.i1())
+        LlvmBuilder.label(mut ir, mut bst, ls); LlvmBuilder.store(mut ir, mut bst, LlvmBuilder.binop(mut ir, mut bst, LlvmOp.add(), LlvmBuilder.load(mut ir, mut bst, islot, LlvmTy.i64()), LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i64(), 1)), into: islot, ty: LlvmTy.i64())
+        LlvmBuilder.br(mut ir, mut bst, to: lc); LlvmBuilder.label(mut ir, mut bst, le); LlvmBuilder.ret(mut ir, mut bst, LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i1(), 1), expected: LlvmTy.i1())
+    }
+
     private fun packTestFunction(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, testNode: u32,
@@ -114,7 +141,11 @@ pub struct LlvmBinEmit {
         let tid: u32 = cur[3]; cur[3] = tid +% 1
         LlvmBuilder.init(mut bst); bst[24] = LlvmTy.i1().id
         bst[26] = cur.count >= 10 ? cur[9] : 0
-        LlvmAstLower.lowerBlock(src, tokens, ast, extra, syms, mut lvars, AstArena.nodeB(ast, testNode), tailReturn: true, mut ir, mut bst, mut cpool)
+        if AstArena.nodeAux(ast, testNode) == 1 {
+            LlvmBinEmit.lowerParamTest(src, tokens, ast, extra, syms, mut lvars, fnode: AstArena.nodeA(ast, testNode), mut ir, mut bst, mut cpool)
+        } else {
+            LlvmAstLower.lowerBlock(src, tokens, ast, extra, syms, mut lvars, AstArena.nodeB(ast, testNode), tailReturn: true, mut ir, mut bst, mut cpool)
+        }
         if bst[3] == 0 { LlvmBuilder.ret(mut ir, mut bst, LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i1(), 0), expected: LlvmTy.i1()) }
         if cur.count >= 10 { cur[9] = bst[26] }
         let w0: u64 = LlvmBinEmit.packHeader(flags: 2, returnIdentifier: LlvmTy.i1().id, pCount: 0, testIdentifier: tid)
@@ -155,7 +186,7 @@ pub struct LlvmBinEmit {
             if dk == AstKind.funDeclaration() {
                 bst[28] = 0xFFFF_FFFF
                 LlvmBinEmit.packOneFunction(src, tokens, ast, extra, syms, functionNode: d, mut ir, mut bst, mut lvars, mut cpool, mut binaryOutput, mut cur)
-            } else if dk == AstKind.structDeclaration() {
+            } else if dk == AstKind.structDeclaration() || dk == AstKind.enumDeclaration() {
                 LlvmBinEmit.packStructFunctions(src, tokens, ast, extra, syms, stateNode: d, mut ir, mut bst, mut lvars, mut cpool, mut binaryOutput, mut cur)
             } else if dk == AstKind.testDeclaration() && cur.count >= 8 && cur[7] != 0 {
                 LlvmBinEmit.packTestFunction(src, tokens, ast, extra, syms, testNode: d, mut ir, mut bst, mut lvars, mut cpool, mut binaryOutput, mut cur)

@@ -164,7 +164,7 @@ pub struct PureCapiRt {
 
         let msTy: u64 = PureCapiRt.c4(api[13], ct[7], RawBuf.pointerToU64(ps.ptr), 2, 0)
         for k in 0..3 {
-            let nm: Str = k == 0 ? "RawBuf__make_span" : (k == 1 ? "RawBuf__make_span_u32" : "RawBuf__make_span_u64")
+            let nm: Str = k == 0 ? "RawBuf__makeSpan" : (k == 1 ? "RawBuf__makeSpanU32" : "RawBuf__makeSpanU64")
             let mf: u64 = PureCapiRt.defineInternalFn(api, ct, nm, fty: msTy)
             let s0: u64 = PureCapiRt.c5(api[52], ct[19], PureCapiRt.c1(api[26], ct[7]), PureCapiRt.c2(api[5], mf, 0), 0, empty)
             let _rm: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c5(api[52], ct[19], s0, PureCapiRt.c2(api[5], mf, 1), 1, empty))
@@ -181,17 +181,17 @@ pub struct PureCapiRt {
         let ep: u64 = PureCapiRt.c6(api[50], ct[19], ct[2], PureCapiRt.c2(api[5], sbFn, 0), RawBuf.pointerToU64(idxA.ptr), 1, empty)
         let _r0: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c4(api[33], ct[19], ct[2], ep, empty))
 
-        let avFn: u64 = PureCapiRt.defineInternalFn(api, ct, "RawBuf__argv_at", fty: PureCapiRt.c4(api[13], ct[6], RawBuf.pointerToU64(ps.ptr), 2, 0))
+        let avFn: u64 = PureCapiRt.defineInternalFn(api, ct, "RawBuf__argvAt", fty: PureCapiRt.c4(api[13], ct[6], RawBuf.pointerToU64(ps.ptr), 2, 0))
         idxA[0] = PureCapiRt.c2(api[5], avFn, 1)
         let aep: u64 = PureCapiRt.c6(api[50], ct[19], ct[6], PureCapiRt.c2(api[5], avFn, 0), RawBuf.pointerToU64(idxA.ptr), 1, empty)
         let _r1: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c4(api[33], ct[19], ct[6], aep, empty))
 
         ps[0] = ct[6]
-        let p2i: u64 = PureCapiRt.defineInternalFn(api, ct, "RawBuf__ptr_to_u64", fty: PureCapiRt.c4(api[13], ct[5], RawBuf.pointerToU64(ps.ptr), 1, 0))
+        let p2i: u64 = PureCapiRt.defineInternalFn(api, ct, "RawBuf__pointerToU64", fty: PureCapiRt.c4(api[13], ct[5], RawBuf.pointerToU64(ps.ptr), 1, 0))
         let _r2: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c4(api[48], ct[19], PureCapiRt.c2(api[5], p2i, 0), ct[5], empty))
 
         ps[0] = ct[5]
-        let i2p: u64 = PureCapiRt.defineInternalFn(api, ct, "RawBuf__u64_to_ptr", fty: PureCapiRt.c4(api[13], ct[6], RawBuf.pointerToU64(ps.ptr), 1, 0))
+        let i2p: u64 = PureCapiRt.defineInternalFn(api, ct, "RawBuf__u64ToPointer", fty: PureCapiRt.c4(api[13], ct[6], RawBuf.pointerToU64(ps.ptr), 1, 0))
         let _r3: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c4(api[49], ct[19], PureCapiRt.c2(api[5], i2p, 0), ct[6], empty))
     }
 

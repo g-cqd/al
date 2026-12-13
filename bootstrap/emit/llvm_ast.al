@@ -186,7 +186,7 @@ pub struct LlvmAstLower {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, mut lvars: Span<u64>, _ node: u32, mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
     ) {
-        let sp: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, node), mut ir, mut bst, mut cpool)
+        let sp: LlvmVal = LlvmExprLower.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: AstArena.nodeA(ast, node), ty: LlvmTy.spanU64(), mut ir, mut bst, mut cpool)
         let highV: LlvmVal = LlvmBuilder.spanLength(mut ir, mut bst, sp); let islot: LlvmVal = LlvmBuilder.alloca(mut ir, mut bst, LlvmTy.i64())
         LlvmBuilder.store(mut ir, mut bst, LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i64(), 0), into: islot, ty: LlvmTy.i64())
         let lc: u32 = LlvmBuilder.nextLabel(mut bst); let lb: u32 = LlvmBuilder.nextLabel(mut bst); let ls: u32 = LlvmBuilder.nextLabel(mut bst); let le: u32 = LlvmBuilder.nextLabel(mut bst)
@@ -224,11 +224,8 @@ pub struct LlvmAstLower {
         }
     }
 
-    private fun lowerStatement(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, mut lvars: Span<u64>, _ node: u32, tailReturn: bool,
-        mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
-    ) {
+    /// Lowers one AST statement (exported for `LlvmBinEmit.lowerParamTest`).
+    pub fun lowerStatement(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, mut lvars: Span<u64>, _ node: u32, tailReturn: bool, mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>) {
         if bst[3] != 0 { return }
         let returnType: LlvmTy = LlvmTy.fromIdentifier(bst[24])
         switch AstArena.nodeKind(ast, node) {
@@ -333,7 +330,7 @@ pub struct LlvmAstLower {
             if dOffset +% i >= extra.count { break }
             let d: u32 = extra[dOffset +% i]; let dk: u32 = AstArena.nodeKind(ast, d)
             if dk == AstKind.funDeclaration() { bst[28] = 0xFFFF_FFFF; LlvmAstLower.emitOneFunction(src, tokens, ast, extra, syms, functionNode: d, mut ir, mut bst, mut lvars, mut cpool, mut out, mut cur) }
-            else if dk == AstKind.structDeclaration() { LlvmAstLower.emitStructFunctions(src, tokens, ast, extra, syms, stateNode: d, mut ir, mut bst, mut lvars, mut cpool, mut out, mut cur) }
+            else if dk == AstKind.structDeclaration() || dk == AstKind.enumDeclaration() { LlvmAstLower.emitStructFunctions(src, tokens, ast, extra, syms, stateNode: d, mut ir, mut bst, mut lvars, mut cpool, mut out, mut cur) }
             else if dk == AstKind.testDeclaration() && cur.count >= 8 && cur[7] != 0 { LlvmAstLower.emitTestFunction(src, tokens, ast, extra, syms, testNode: d, mut ir, mut bst, mut lvars, mut cpool, mut out, mut cur) }
         }
         cur.count > 0 ? (cur[0] as usize) : 0

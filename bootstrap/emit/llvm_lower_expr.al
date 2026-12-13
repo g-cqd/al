@@ -22,10 +22,10 @@ pub struct LlvmExprLower {
 
     private fun stackbufSpanType(_ src: Span<u8>, _ tokens: Span<u64>, _ mtok: u32) -> LlvmTy {
         let mt: u64 = (mtok as usize) < tokens.count ? tokens[mtok as usize] : 0
-        if tokenLength(mt) == 9 {
-            let lo: usize = tokenOffset(mt) +% 8
-            if lo < src.count && src[lo] == 52 { return LlvmTy.spanU64() }
-            return LlvmTy.spanU32()
+        let ml: usize = tokenLength(mt)
+        if ml >= 2 && tokenOffset(mt) +% ml -% 1 < src.count {
+            let b: u8 = src[tokenOffset(mt) +% ml -% 1]
+            if b == 52 { return LlvmTy.spanU64() }; if b == 50 { return LlvmTy.spanU32() }
         }
         LlvmTy.spanU8()
     }

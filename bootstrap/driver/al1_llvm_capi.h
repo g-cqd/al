@@ -304,9 +304,9 @@ static void al1_capi_init_types(const al1_llvm_capi *c, al_llvm_ctx_t ctx, al_ll
     al_llvm_val_t ep = c->b_gep2(b, ct->tys[2], c->get_param(sb_fn, 0), &idx, 1, "");
     c->b_ret(b, c->b_load2(b, ct->tys[2], ep, ""));
 
-    /* Define internal ptr @RawBuf__argv_at(ptr %a, i64 %i) */
+    /* Define internal ptr @RawBuf__argvAt(ptr %a, i64 %i) */
     al_llvm_ty_t av_ty = c->fn_ty(ct->tys[6], sb_p, 2, 0);
-    al_llvm_val_t av_fn = c->add_fn(mod, "RawBuf__argv_at", av_ty);
+    al_llvm_val_t av_fn = c->add_fn(mod, "RawBuf__argvAt", av_ty);
     c->set_linkage(av_fn, 8); c->add_attr(av_fn, ~0U, ct->attr_nounwind);
     c->pos_end(b, c->append_bb(ctx, av_fn, "entry"));
     al_llvm_val_t aidx = c->get_param(av_fn, 1);
@@ -345,15 +345,15 @@ static void al1_capi_init_types(const al1_llvm_capi *c, al_llvm_ctx_t ctx, al_ll
     c->b_call2(b, fr_ty, fr_fn, &fp, 1, "");
     c->b_ret_void(b);
 
-    /* Define RawBuf__ptr_to_u64, RawBuf__u64_to_ptr & RawBuf__call0..call7 for pure-al dlopen/dlsym */
+    /* Define RawBuf__pointerToU64, RawBuf__u64ToPointer & RawBuf__call0..call7 for pure-al dlopen/dlsym */
     al_llvm_ty_t p2i_ty = c->fn_ty(ct->tys[5], &ct->tys[6], 1, 0);
-    al_llvm_val_t p2i_fn = c->add_fn(mod, "RawBuf__ptr_to_u64", p2i_ty);
+    al_llvm_val_t p2i_fn = c->add_fn(mod, "RawBuf__pointerToU64", p2i_ty);
     c->set_linkage(p2i_fn, 8); c->add_attr(p2i_fn, ~0U, ct->attr_nounwind);
     c->pos_end(b, c->append_bb(ctx, p2i_fn, "entry"));
     c->b_ret(b, c->b_ptr2int(b, c->get_param(p2i_fn, 0), ct->tys[5], ""));
 
     al_llvm_ty_t i2p_ty = c->fn_ty(ct->tys[6], &ct->tys[5], 1, 0);
-    al_llvm_val_t i2p_fn = c->add_fn(mod, "RawBuf__u64_to_ptr", i2p_ty);
+    al_llvm_val_t i2p_fn = c->add_fn(mod, "RawBuf__u64ToPointer", i2p_ty);
     c->set_linkage(i2p_fn, 8); c->add_attr(i2p_fn, ~0U, ct->attr_nounwind);
     c->pos_end(b, c->append_bb(ctx, i2p_fn, "entry"));
     c->b_ret(b, c->b_int2ptr(b, c->get_param(i2p_fn, 0), ct->tys[6], ""));
@@ -375,7 +375,7 @@ static void al1_capi_init_types(const al1_llvm_capi *c, al_llvm_ctx_t ctx, al_ll
     c->b_store(b, c->get_param(su_fn, 2), sep);
     c->b_ret_void(b);
 
-    const char *mnames[3] = { "RawBuf__make_span", "RawBuf__make_span_u32", "RawBuf__make_span_u64" };
+    const char *mnames[3] = { "RawBuf__makeSpan", "RawBuf__makeSpanU32", "RawBuf__makeSpanU64" };
     for (int k = 0; k < 3; ++k) {
         al_llvm_val_t ms_fn = c->add_fn(mod, mnames[k], c->fn_ty(ct->tys[7], lu_p, 2, 0));
         c->set_linkage(ms_fn, 8); c->add_attr(ms_fn, ~0U, ct->attr_nounwind);
@@ -479,15 +479,19 @@ static al_llvm_mod_t al1_capi_build_module(
             al1_build_fn_name(bf, flags, test_id, owner_tok, name_tok, fname, sizeof(fname));
             al_llvm_val_t fn = c->get_fn(mod, fname);
 
-            /* Pre-create entry + ONLY basic blocks actually emitted (`op == 30`) so unused label IDs never leave empty BBs */
+            /* Pre-create entry + ONLY basic blocks actually emitted (`op == 30`) and clear vregs up to maxDst */
             al_llvm_bb_t entry_bb = c->append_bb(ctx, fn, "entry");
+            uint32_t max_dst = 0;
             for (size_t k = 0; k < inst_cnt; ++k) {
                 uint64_t iw = ir[k * 2U];
+                uint32_t d = (uint32_t)((iw >> 16) & 0xFFFFULL);
                 if ((uint32_t)(iw & 0xFFULL) == 30U) {
-                    uint32_t d = (uint32_t)((iw >> 16) & 0xFFFFULL);
                     if (d < 2048U) bbs[d] = c->append_bb(ctx, fn, "L");
+                } else if (d > max_dst && d < 8192U) {
+                    max_dst = d;
                 }
             }
+            memset(vregs, 0, ((size_t)max_dst + 1U) * sizeof(al_llvm_val_t));
             c->pos_end(b, entry_bb);
 
             size_t phi_cnt = 0;

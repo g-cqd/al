@@ -264,17 +264,22 @@ pub struct PureCapiOps {
     }
 
     private fun initBlocks(
-        _ api: Span<u64>, _ ct: Span<u64>, _ bin: Span<u64>, instCnt: usize, cpCnt: usize, fnVal: u64, mut bbs: Span<u64>, mut cpool: Span<u32>
+        _ api: Span<u64>, _ ct: Span<u64>, _ bin: Span<u64>, instCnt: usize, cpCnt: usize, fnVal: u64,
+        mut vregs: Span<u64>, mut bbs: Span<u64>, mut cpool: Span<u32>
     ) -> u64 {
         let cpOff: usize = instCnt *% 2; let cpWords: usize = (cpCnt +% 1) / 2
         for i in 0..cpWords {
             if i *% 2 +% 1 < cpool.count { let cw: u64 = bin[cpOff +% i]; cpool[i *% 2] = (cw & 0xFFFF_FFFF) as u32; cpool[i *% 2 +% 1] = (cw >> 32) as u32 }
         }
         let entryBb: u64 = PureCapiOps.c3(api[4], ct[17], fnVal, RawBuf.pointerToU64("entry"))
+        var maxDst: usize = 0
         for k in 0..instCnt {
-            let iw: u64 = bin[k *% 2]
-            if (iw & 0xFF) == 30 { let d: usize = ((iw >> 16) & 0xFFFF) as usize; if d < bbs.count { bbs[d] = PureCapiOps.c3(api[4], ct[17], fnVal, RawBuf.pointerToU64("L")) } }
+            let iw: u64 = bin[k *% 2]; let d: usize = ((iw >> 16) & 0xFFFF) as usize
+            if (iw & 0xFF) == 30 {
+                if d < bbs.count { bbs[d] = PureCapiOps.c3(api[4], ct[17], fnVal, RawBuf.pointerToU64("L")) }
+            } else if d > maxDst && d < vregs.count { maxDst = d }
         }
+        for r in 0..=maxDst { if r < vregs.count { vregs[r] = 0 } }
         let _pe: u64 = PureCapiOps.c2(api[3], ct[19], entryBb)
         entryBb
     }
@@ -296,7 +301,7 @@ pub struct PureCapiOps {
         _ api: Span<u64>, _ ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, _ bin: Span<u64>,
         instCnt: usize, cpCnt: usize, fnVal: u64, mut vregs: Span<u64>, mut bbs: Span<u64>, mut cpool: Span<u32>, mut phis: Span<u64>
     ) {
-        let entryBb: u64 = PureCapiOps.initBlocks(api, ct, bin, instCnt: instCnt, cpCnt: cpCnt, fnVal: fnVal, mut bbs, mut cpool)
+        let entryBb: u64 = PureCapiOps.initBlocks(api, ct, bin, instCnt: instCnt, cpCnt: cpCnt, fnVal: fnVal, mut vregs, mut bbs, mut cpool)
         var phiCnt: usize = 0
         for k in 0..instCnt {
             let iw: u64 = bin[k *% 2]; let aux: u64 = bin[k *% 2 +% 1]
