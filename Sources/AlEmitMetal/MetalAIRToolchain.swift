@@ -48,8 +48,8 @@ public enum MetalAIRToolchain {
         } catch {
             throw MetalEmitError("failed to write AIR IR: \(error)")
         }
-        try runXcrun(["--sdk", platform.sdkName, "metal", "-c", llFile.path, "-o", airFile.path])
-        try runXcrun(["--sdk", platform.sdkName, "metallib", airFile.path, "-o", libFile.path])
+        try XcrunProcess.run(["--sdk", platform.sdkName, "metal", "-c", llFile.path, "-o", airFile.path])
+        try XcrunProcess.run(["--sdk", platform.sdkName, "metallib", airFile.path, "-o", libFile.path])
         do {
             let data = try Data(contentsOf: libFile)
             return (data, emitted.kernelNames)
@@ -104,7 +104,7 @@ public enum MetalAIRToolchain {
         } catch {
             throw MetalEmitError("failed to write metal-tt inputs: \(error)")
         }
-        try runXcrun([
+        try XcrunProcess.run([
             "metal-tt", "-arch", resolvedArch,
             "-platform_version", resolvedPlatform.metalTTPlatform, platformVersion, platformVersion,
             "-o", outFile.path, scriptFile.path, libFile.path
@@ -146,25 +146,5 @@ public enum MetalAIRToolchain {
         if let explicit { return explicit }
         if let known = AGXArchitecture.named(arch), known.isPhoneOnly { return .iOS }
         return .macOS
-    }
-
-    private static func runXcrun(_ args: [String]) throws(MetalEmitError) {
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
-        proc.arguments = args
-        let errPipe = Pipe()
-        proc.standardOutput = Pipe()
-        proc.standardError = errPipe
-        do {
-            try proc.run()
-        } catch {
-            throw MetalEmitError("failed to launch xcrun \(args.first ?? ""): \(error)")
-        }
-        let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
-        proc.waitUntilExit()
-        if proc.terminationStatus != 0 {
-            let msg = String(decoding: errData, as: UTF8.self)
-            throw MetalEmitError("xcrun \(args.first ?? "") failed (exit \(proc.terminationStatus)): \(msg)")
-        }
     }
 }

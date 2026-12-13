@@ -20,17 +20,22 @@ let useLocalFamily =
     && FileManager.default.fileExists(atPath: localFamilyLSP)
 
 let packageDependencies: [Package.Dependency] =
-    if useLocalFamily {
-        [
+    (useLocalFamily
+        ? [
             .package(path: "../family/AemiFormal"),
             .package(path: "../family/AemiLSP")
         ]
-    } else {
-        [
+        : [
             .package(url: "https://github.com/g-cqd/AemiFormal.git", branch: "main"),
             .package(url: "https://github.com/g-cqd/AemiLSP.git", branch: "main")
-        ]
-    }
+        ])
+    + [
+        .package(url: "https://github.com/g-cqd/Aemi.git", from: "0.1.7"),
+        .package(url: "https://github.com/g-cqd/AemiJSON.git", from: "0.2.8"),
+        .package(url: "https://github.com/g-cqd/AemiHMMML.git", from: "0.1.2"),
+        .package(url: "https://github.com/swiftlang/swift-subprocess.git", .upToNextMinor(from: "1.0.2")),
+        .package(url: "https://github.com/apple/swift-system.git", from: "1.8.1")
+    ]
 
 let package = Package(
     name: "al",
@@ -45,6 +50,7 @@ let package = Package(
         .library(name: "AlEmitArm64", targets: ["AlEmitArm64"]),
         .library(name: "AlEmitX86_64", targets: ["AlEmitX86_64"]),
         .library(name: "AlEmitLLVM", targets: ["AlEmitLLVM"]),
+        .library(name: "AlIR", targets: ["AlIR"]),
         .library(name: "AlEmitMetal", targets: ["AlEmitMetal"]),
         .library(name: "AlEmitObject", targets: ["AlEmitObject"]),
         .library(name: "AlEmitWasm", targets: ["AlEmitWasm"]),
@@ -78,6 +84,7 @@ let package = Package(
                 "AlLex",
                 "AlParse",
                 "CAlBootstrap",
+                .product(name: "AemiJSON", package: "AemiJSON"),
                 .product(name: "FormalSupport", package: "AemiFormal"),
                 .product(name: "TLC", package: "AemiFormal")
             ],
@@ -93,6 +100,8 @@ let package = Package(
             dependencies: [
                 "AlParse",
                 "AlCheck",
+                .product(name: "AemiDigest", package: "Aemi"),
+                .product(name: "AemiJSON", package: "AemiJSON"),
                 .product(name: "FormalSAT", package: "AemiFormal"),
                 .product(name: "FormalSupport", package: "AemiFormal"),
                 .product(name: "Symbolic", package: "AemiFormal"),
@@ -121,8 +130,20 @@ let package = Package(
             swiftSettings: strictSettings
         ),
         .target(
-            name: "AlEmitMetal",
+            name: "AlIR",
             dependencies: ["AlParse", "AlCheck"],
+            swiftSettings: strictSettings
+        ),
+        .target(
+            name: "AlEmitMetal",
+            dependencies: [
+                "AlParse",
+                "AlCheck",
+                "AlIR",
+                .product(name: "AemiProcess", package: "Aemi"),
+                .product(name: "Subprocess", package: "swift-subprocess"),
+                .product(name: "SystemPackage", package: "swift-system")
+            ],
             swiftSettings: strictSettings
         ),
         .target(
@@ -153,7 +174,8 @@ let package = Package(
                 "AlCheck",
                 "AlVerify",
                 "AlEmitLLVM",
-                "AlLink"
+                "AlLink",
+                .product(name: "AemiJSON", package: "AemiJSON")
             ],
             swiftSettings: strictSettings
         ),
@@ -166,10 +188,15 @@ let package = Package(
                 "AlEmitArm64",
                 "AlEmitX86_64",
                 "AlEmitLLVM",
+                "AlIR",
                 "AlEmitMetal",
                 "AlEmitObject",
                 "AlEmitWasm",
                 "AlLink",
+                .product(name: "AemiDigest", package: "Aemi"),
+                .product(name: "AemiFileSystem", package: "Aemi"),
+                .product(name: "AemiJSON", package: "AemiJSON"),
+                .product(name: "AemiTOML", package: "AemiHMMML"),
                 .product(name: "FormalSAT", package: "AemiFormal"),
                 .product(name: "FormalSupport", package: "AemiFormal")
             ],
@@ -177,7 +204,13 @@ let package = Package(
         ),
         .target(
             name: "AlDoc",
-            dependencies: ["AlLex", "AlParse", "AlCheck", "AlVerify"],
+            dependencies: [
+                "AlLex",
+                "AlParse",
+                "AlCheck",
+                "AlVerify",
+                .product(name: "AemiJSON", package: "AemiJSON")
+            ],
             swiftSettings: strictSettings
         ),
         .target(
@@ -206,6 +239,7 @@ let package = Package(
                 "AlEmitArm64",
                 "AlEmitX86_64",
                 "AlEmitLLVM",
+                "AlIR",
                 "AlEmitMetal",
                 "AlEmitObject",
                 "AlEmitWasm",
@@ -214,7 +248,9 @@ let package = Package(
                 "AlMutate",
                 "AlPackage",
                 "AlDoc",
-                "AlLSP"
+                "AlLSP",
+                .product(name: "AemiFileSystem", package: "Aemi"),
+                .product(name: "AemiJSON", package: "AemiJSON")
             ],
             swiftSettings: strictSettings
         ),
@@ -231,6 +267,7 @@ let package = Package(
                 "AlEmitArm64",
                 "AlEmitX86_64",
                 "AlEmitLLVM",
+                "AlIR",
                 "AlEmitMetal",
                 "AlEmitObject",
                 "AlEmitWasm",
