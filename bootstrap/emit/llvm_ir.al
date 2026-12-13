@@ -228,6 +228,82 @@ pub struct SelfHostLLVM {
         pos
     }
 
+    private fun emit_fn_header(mut out: Span<u8>, at pos: usize, fn_id: u32, argc: u32) -> usize {
+        // "define i64 @al_fn_N(i64 %p0, i64 %p1) {\nentry:\n"
+        var p: usize = SelfHostLLVM.emit_ascii(mut out, at: pos, 0x20656E69666564, len: 7)      // "define "
+        p = SelfHostLLVM.emit_i64_sp(mut out, at: p)
+        p = SelfHostLLVM.emit_ascii(mut out, at: p, 0x5F6E665F6C6140, len: 7)                   // "@al_fn_"
+        p = SelfHostLLVM.emit_u32_dec(mut out, at: p, fn_id)
+        p = SelfHostLLVM.emit_byte(mut out, at: p, 40)
+        for k in 0..(argc as usize) {
+            if k > 0 { p = SelfHostLLVM.emit_ascii(mut out, at: p, 0x202C, len: 2) }
+            p = SelfHostLLVM.emit_i64_sp(mut out, at: p)
+            p = SelfHostLLVM.emit_ascii(mut out, at: p, 0x7025, len: 2)                         // "%p"
+            p = SelfHostLLVM.emit_u32_dec(mut out, at: p, k as u32)
+        }
+        p = SelfHostLLVM.emit_ascii(mut out, at: p, 0x0A7B2029, len: 4)                         // ") {\n"
+        SelfHostLLVM.emit_ascii(mut out, at: p, 0x0A3A7972746E65, len: 7)                       // "entry:\n"
+    }
+
+    private fun emit_param_or_call(_ w: u64, mut out: Span<u8>, at pos: usize) -> usize {
+        let op: u8 = SsaIR.op(w)
+        let d: u32 = SsaIR.dst(w)
+        let l: u32 = SsaIR.lhs(w)
+        if op == 17 {
+            var p: usize = SelfHostLLVM.emit_reg(mut out, at: pos, d)
+            p = SelfHostLLVM.emit_eq_sp(mut out, at: p)
+            p = SelfHostLLVM.emit_op_name(mut out, at: p, 2)
+            p = SelfHostLLVM.emit_i64_sp(mut out, at: p)
+            p = SelfHostLLVM.emit_ascii(mut out, at: p, 0x7025, len: 2)
+            p = SelfHostLLVM.emit_u32_dec(mut out, at: p, l)
+            return SelfHostLLVM.emit_ascii(mut out, at: p, 0x0A30202C, len: 4)                  // ", 0\n"
+        }
+        let imm: u32 = SsaIR.imm20(w)
+        let cid: u32 = imm & 0xFFFF
+        let argc: u32 = (imm >> 16) & 0xF
+        var p: usize = SelfHostLLVM.emit_reg(mut out, at: pos, d)
+        p = SelfHostLLVM.emit_eq_sp(mut out, at: p)
+        p = SelfHostLLVM.emit_ascii(mut out, at: p, 0x206C6C6163, len: 5)                       // "call "
+        p = SelfHostLLVM.emit_i64_sp(mut out, at: p)
+        p = SelfHostLLVM.emit_ascii(mut out, at: p, 0x5F6E665F6C6140, len: 7)                   // "@al_fn_"
+        p = SelfHostLLVM.emit_u32_dec(mut out, at: p, cid)
+        p = SelfHostLLVM.emit_byte(mut out, at: p, 40)
+        if argc >= 1 {
+            p = SelfHostLLVM.emit_i64_sp(mut out, at: p)
+            p = SelfHostLLVM.emit_reg(mut out, at: p, l)
+        }
+        if argc >= 2 {
+            p = SelfHostLLVM.emit_ascii(mut out, at: p, 0x202C, len: 2)
+            p = SelfHostLLVM.emit_i64_sp(mut out, at: p)
+            p = SelfHostLLVM.emit_reg(mut out, at: p, SsaIR.rhs(w))
+        }
+        SelfHostLLVM.emit_ascii(mut out, at: p, 0x0A29, len: 2)                                 // ")\n"
+    }
+
+    /// Lowers a multi-function `SsaIR` stream (`FN_BEGIN`/`PARAM`/`CALL`) into valid LLVM IR text.
+    pub fun emit_llvm_module(_ insts: Span<u64>, count: usize, mut out: Span<u8>) -> usize {
+        if out.len < 64 { return 0 }
+        let hi: usize = count <= insts.len ? count : insts.len
+        var p: usize = 0
+        var in_fn: bool = false
+        for i in 0..hi {
+            let w: u64 = insts[i]
+            let op: u8 = SsaIR.op(w)
+            if op == 16 {
+                if in_fn { p = SelfHostLLVM.emit_ascii(mut out, at: p, 0x0A7D, len: 2) }
+                p = SelfHostLLVM.emit_fn_header(mut out, at: p, fn_id: SsaIR.dst(w), argc: SsaIR.lhs(w))
+                in_fn = true
+            } else if op == 17 || op == 18 {
+                p = SelfHostLLVM.emit_ascii(mut out, at: p, 0x2020, len: 2)
+                p = SelfHostLLVM.emit_param_or_call(w, mut out, at: p)
+            } else {
+                p = SelfHostLLVM.emit_inst(w, mut out, at: p)
+            }
+        }
+        if in_fn { p = SelfHostLLVM.emit_ascii(mut out, at: p, 0x0A7D, len: 2) }
+        p
+    }
+
     /// Lowers `insts[0..count)` into complete valid LLVM IR text in `out`; returns byte count.
     pub fun emit_llvm_ir(_ insts: Span<u64>, count: usize, mut out: Span<u8>) -> usize {
         if out.len < 64 { return 0 }
@@ -239,6 +315,11 @@ pub struct SelfHostLLVM {
         p = SelfHostLLVM.emit_byte(mut out, at: p, 125) // '}'
         SelfHostLLVM.emit_byte(mut out, at: p, 10)
     }
+}
+
+/// Top-level C-ABI bootstrap entry point: lower multi-function `SsaIR` into LLVM IR text.
+pub fun al_ir_emit_llvm_module(_ insts: Span<u64>, count: usize, mut out: Span<u8>) -> usize {
+    SelfHostLLVM.emit_llvm_module(insts, count: count, mut out)
 }
 
 /// Top-level C-ABI bootstrap entry point: lower `SsaIR` stream into portable LLVM IR text.

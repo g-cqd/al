@@ -80,9 +80,11 @@ struct SelfHostTests {
             "bootstrap/graph/scc.al",
             "bootstrap/ir/ssa_ir.al",
             "bootstrap/ir/lower_ast.al",
+            "bootstrap/ir/lower_mod.al",
             "bootstrap/emit/ir_arm64.al",
             "bootstrap/emit/wasm_obj.al",
             "bootstrap/emit/llvm_ir.al",
+            "bootstrap/emit/c11_ir.al",
             "bootstrap/emit/macho_obj.al",
             "bootstrap/emit/elf64_obj.al"
         ]
@@ -101,8 +103,11 @@ struct SelfHostTests {
                 "al_ir_fold_stream",
                 "al_ir_alloc_regs",
                 "al_lower_fn_to_ir",
+                "al_lower_module_to_ir",
                 "al_ir_emit_arm64",
                 "al_ir_emit_llvm",
+                "al_ir_emit_llvm_module",
+                "al_ir_emit_c11",
                 "al_wasm_encode_uleb",
                 "al_wasm_encode_sleb",
                 "al_ir_emit_wasm",
@@ -750,4 +755,130 @@ struct SelfHostTests {
             munmap(jit, 16384); free(nodes); free(toks); free(buf); return 0;
         }
         """
+
+    @Test("B3-B5: pure-al multi-function module lowering, C11 & LLVM backends & Wheeler DDC parity")
+    func multiFunctionSelfHostAndWheelerDDC() throws {
+        // Multi-function `.al` module with inter-function call `mix(a, b)` -> `entry()`!
+        let alSource = """
+            mod demo.multifn
+
+            pub fun mix(a: i64, b: i64) -> i64 {
+                let s: i64 = a + b
+                let d: i64 = s * 3
+                d - 1
+            }
+
+            pub fun entry() -> i64 {
+                let x: i64 = 10
+                let y: i64 = 5
+                let r: i64 = mix(x, y)
+                r + 2
+            }
+            """
+        var srcBuf = Array(alSource.utf8)
+        var tokBuf = [UInt64](repeating: 0, count: 512)
+        var lexScr = [UInt8](repeating: 0, count: 8)
+        var fnKeys = [UInt64](repeating: 0, count: 16)
+        var symK = [UInt64](repeating: 0, count: 32)
+        var symR = [UInt32](repeating: 0, count: 32)
+        var stBuf = [UInt32](repeating: 0, count: 8)
+        var irBuf = [UInt64](repeating: 0, count: 128)
+
+        let nInsts = srcBuf.withUnsafeMutableBufferPointer { sP in
+            tokBuf.withUnsafeMutableBufferPointer { tP in
+                lexScr.withUnsafeMutableBufferPointer { scP in
+                    let sSpan = al_span_u8(ptr: sP.baseAddress, len: sP.count)
+                    let tN = al_lex_tokenize(
+                        sSpan,
+                        al_span_u64(ptr: tP.baseAddress, len: tP.count),
+                        al_span_u8(ptr: scP.baseAddress, len: scP.count)
+                    )
+                    return fnKeys.withUnsafeMutableBufferPointer { fkP in
+                        symK.withUnsafeMutableBufferPointer { skP in
+                            symR.withUnsafeMutableBufferPointer { srP in
+                                stBuf.withUnsafeMutableBufferPointer { stP in
+                                    irBuf.withUnsafeMutableBufferPointer { iP in
+                                        Int(
+                                            al_lower_module_to_ir(
+                                                sSpan,
+                                                al_span_u64(ptr: tP.baseAddress, len: tN),
+                                                al_span_u64(ptr: fkP.baseAddress, len: fkP.count),
+                                                al_span_u64(ptr: skP.baseAddress, len: skP.count),
+                                                al_span_u32(ptr: srP.baseAddress, len: srP.count),
+                                                al_span_u32(ptr: stP.baseAddress, len: stP.count),
+                                                al_span_u64(ptr: iP.baseAddress, len: iP.count)
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        #expect(nInsts >= 10)
+
+        var c11Out = [UInt8](repeating: 0, count: 8192)
+        var llvmOut = [UInt8](repeating: 0, count: 8192)
+        let (c11Len, llvmLen) = irBuf.withUnsafeMutableBufferPointer { iP in
+            let irSpan = al_span_u64(ptr: iP.baseAddress, len: iP.count)
+            let cN = c11Out.withUnsafeMutableBufferPointer { oP in
+                Int(al_ir_emit_c11(irSpan, nInsts, al_span_u8(ptr: oP.baseAddress, len: oP.count)))
+            }
+            let lN = llvmOut.withUnsafeMutableBufferPointer { oP in
+                Int(al_ir_emit_llvm_module(irSpan, nInsts, al_span_u8(ptr: oP.baseAddress, len: oP.count)))
+            }
+            return (cN, lN)
+        }
+        let c11Text = String(decoding: c11Out.prefix(c11Len), as: UTF8.self)
+        let llvmText = String(decoding: llvmOut.prefix(llvmLen), as: UTF8.self)
+        #expect(c11Text.contains("int64_t al_fn_0(int64_t p0, int64_t p1)"))
+        #expect(c11Text.contains("int64_t al_fn_1(void)"))
+        #expect(c11Text.contains("al_fn_0("))
+        #expect(llvmText.contains("define i64 @al_fn_0(i64 %p0, i64 %p1)"))
+        #expect(llvmText.contains("define i64 @al_fn_1()"))
+        #expect(llvmText.contains("call i64 @al_fn_0("))
+
+        // Wheeler Diverse Double-Compiling (DDC) parity check:
+        // Compile emitted C11 (`-std=c11 -Wall -Wextra -Werror`) at -O0 and -O2 AND LLVM IR -> identical output `46`!
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("al-ddc-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+        let modC = tmpDir.appendingPathComponent("mod.c").path
+        let modLL = tmpDir.appendingPathComponent("mod.ll").path
+        let mainC = tmpDir.appendingPathComponent("main.c").path
+        let binC0 = tmpDir.appendingPathComponent("bin_c0").path
+        let binC2 = tmpDir.appendingPathComponent("bin_c2").path
+        let binLL = tmpDir.appendingPathComponent("bin_ll").path
+        try c11Text.write(toFile: modC, atomically: true, encoding: .utf8)
+        try llvmText.write(toFile: modLL, atomically: true, encoding: .utf8)
+        try """
+        #include <stdio.h>
+        #include <stdint.h>
+        extern int64_t al_fn_1(void);
+        int main(void) { printf("%lld\\n", (long long)al_fn_1()); return 0; }
+        """
+        .write(toFile: mainC, atomically: true, encoding: .utf8)
+
+        let clang = LinkerDriver.resolveClangPath()
+        let strictCheck = try TestSupport.runProcess(
+            clang,
+            ["-std=c11", "-Wall", "-Wextra", "-Werror", "-fsyntax-only", modC]
+        )
+        #expect(strictCheck.status == 0)
+
+        try LinkerDriver.linkExecutable(inputs: [mainC, modC], outputPath: binC0, optimization: "-O0")
+        try LinkerDriver.linkExecutable(inputs: [mainC, modC], outputPath: binC2, optimization: "-O2")
+        try LinkerDriver.linkExecutable(inputs: [mainC, modLL], outputPath: binLL, optimization: "-O2")
+
+        let outC0 = try TestSupport.runProcess(binC0, []).stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+        let outC2 = try TestSupport.runProcess(binC2, []).stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+        let outLL = try TestSupport.runProcess(binLL, []).stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+        // mix(10, 5) = (10 + 5) * 3 - 1 = 44; entry() = 44 + 2 = 46!
+        #expect(outC0 == "46")
+        #expect(outC2 == "46")
+        #expect(outLL == "46")
+    }
 }

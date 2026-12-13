@@ -116,6 +116,20 @@ AL_INTERNAL uint32_t AstToSsaIR__lower_expr(al_span_u8 src, al_span_u64 tokens, 
 AL_INTERNAL size_t AstToSsaIR__skip_to_eq(al_span_u64 tokens, size_t start, size_t end);
 AL_INTERNAL size_t AstToSsaIR__lower_let_stmt(al_span_u8 src, al_span_u64 tokens, size_t i, size_t end, al_span_u64 sym_keys, al_span_u32 sym_regs, al_span_u32 state, al_span_u64 out_insts);
 AL_INTERNAL size_t AstToSsaIR__lower_first_fun(al_span_u8 src, al_span_u64 tokens, al_span_u64 sym_keys, al_span_u32 sym_regs, al_span_u32 state, al_span_u64 out_insts);
+AL_INTERNAL uint32_t ModToSsaIR__pack_call_imm(uint32_t callee_id, uint32_t argc);
+AL_INTERNAL uint32_t ModToSsaIR__lookup_fn(al_span_u64 fn_keys, size_t fn_n, uint64_t key);
+AL_INTERNAL uint32_t ModToSsaIR__lookup_sym(al_span_u64 sym_keys, al_span_u32 sym_regs, size_t sym_n, uint64_t key);
+AL_INTERNAL void ModToSsaIR__push_inst(al_span_u64 out, al_span_u32 state, uint64_t word);
+AL_INTERNAL uint32_t ModToSsaIR__parse_dec(al_span_u8 src, uint64_t tok);
+AL_INTERNAL uint32_t ModToSsaIR__lower_atom(al_span_u8 src, al_span_u64 tokens, size_t pos, size_t lim, al_span_u64 fn_keys, size_t fn_n, al_span_u64 sym_keys, al_span_u32 sym_regs, al_span_u32 state, al_span_u64 out);
+AL_INTERNAL uint32_t ModToSsaIR__lower_call(al_span_u8 src, al_span_u64 tokens, size_t arg_start, size_t lim, uint32_t callee_id, al_span_u64 fn_keys, size_t fn_n, al_span_u64 sym_keys, al_span_u32 sym_regs, al_span_u32 state, al_span_u64 out);
+AL_INTERNAL uint32_t ModToSsaIR__lower_expr(al_span_u8 src, al_span_u64 tokens, size_t pos, size_t lim, al_span_u64 fn_keys, size_t fn_n, al_span_u64 sym_keys, al_span_u32 sym_regs, al_span_u32 state, al_span_u64 out);
+AL_INTERNAL uint32_t ModToSsaIR__parse_params(al_span_u8 src, al_span_u64 tokens, size_t lparen, size_t rparen, al_span_u64 sym_keys, al_span_u32 sym_regs, al_span_u32 state, al_span_u64 out);
+AL_INTERNAL size_t ModToSsaIR__find_tok(al_span_u64 tokens, size_t start, size_t end, uint8_t kind);
+AL_INTERNAL uint32_t ModToSsaIR__lower_let_in_fn(al_span_u8 src, al_span_u64 tokens, size_t i, size_t end, al_span_u64 fn_keys, size_t fn_n, al_span_u64 sym_keys, al_span_u32 sym_regs, al_span_u32 state, al_span_u64 out);
+AL_INTERNAL uint32_t ModToSsaIR__lower_fn_body(al_span_u8 src, al_span_u64 tokens, size_t start, size_t end, al_span_u64 fn_keys, size_t fn_n, al_span_u64 sym_keys, al_span_u32 sym_regs, al_span_u32 state, al_span_u64 out);
+AL_INTERNAL size_t ModToSsaIR__lower_one_fn(al_span_u8 src, al_span_u64 tokens, size_t fn_kw_pos, uint32_t fn_id, al_span_u64 fn_keys, size_t fn_n, al_span_u64 sym_keys, al_span_u32 sym_regs, al_span_u32 state, al_span_u64 out);
+AL_INTERNAL size_t ModToSsaIR__lower_module(al_span_u8 src, al_span_u64 tokens, al_span_u64 fn_keys, al_span_u64 sym_keys, al_span_u32 sym_regs, al_span_u32 state, al_span_u64 out);
 AL_INTERNAL uint32_t SsaArm64Backend__enc_movz64(uint32_t rd, uint32_t imm16);
 AL_INTERNAL uint32_t SsaArm64Backend__enc_add64(uint32_t rd, uint32_t rn, uint32_t rm);
 AL_INTERNAL uint32_t SsaArm64Backend__enc_sub64(uint32_t rd, uint32_t rn, uint32_t rm);
@@ -149,7 +163,20 @@ AL_INTERNAL size_t SelfHostLLVM__emit_cmp_pred(al_span_u8 out, size_t pos, uint8
 AL_INTERNAL size_t SelfHostLLVM__emit_cmp_inst(uint8_t op, uint32_t d, uint32_t l, uint32_t r, al_span_u8 out, size_t pos);
 AL_INTERNAL size_t SelfHostLLVM__emit_select_inst(uint32_t d, uint32_t c, uint32_t l, uint32_t r, al_span_u8 out, size_t pos);
 AL_INTERNAL size_t SelfHostLLVM__emit_inst(uint64_t w, al_span_u8 out, size_t pos);
+AL_INTERNAL size_t SelfHostLLVM__emit_fn_header(al_span_u8 out, size_t pos, uint32_t fn_id, uint32_t argc);
+AL_INTERNAL size_t SelfHostLLVM__emit_param_or_call(uint64_t w, al_span_u8 out, size_t pos);
+AL_INTERNAL size_t SelfHostLLVM__emit_llvm_module(al_span_u64 insts, size_t count, al_span_u8 out);
 AL_INTERNAL size_t SelfHostLLVM__emit_llvm_ir(al_span_u64 insts, size_t count, al_span_u8 out);
+AL_INTERNAL size_t SelfHostC11__emit_byte(al_span_u8 out, size_t pos, uint8_t b);
+AL_INTERNAL size_t SelfHostC11__emit_ascii(al_span_u8 out, size_t pos, uint64_t word, size_t n);
+AL_INTERNAL size_t SelfHostC11__emit_u32_dec(al_span_u8 out, size_t pos, uint32_t v);
+AL_INTERNAL size_t SelfHostC11__emit_vreg(al_span_u8 out, size_t pos, uint32_t id);
+AL_INTERNAL size_t SelfHostC11__emit_i64_decl(al_span_u8 out, size_t pos, uint32_t d);
+AL_INTERNAL size_t SelfHostC11__emit_bin_op(al_span_u8 out, size_t pos, uint8_t op);
+AL_INTERNAL size_t SelfHostC11__emit_fn_sig(al_span_u8 out, size_t pos, uint32_t fn_id, uint32_t argc);
+AL_INTERNAL size_t SelfHostC11__emit_call_inst(uint64_t w, al_span_u8 out, size_t pos);
+AL_INTERNAL size_t SelfHostC11__emit_body_inst(uint64_t w, al_span_u8 out, size_t pos);
+AL_INTERNAL size_t SelfHostC11__emit_c11(al_span_u64 insts, size_t count, al_span_u8 out);
 AL_INTERNAL size_t SelfHostMachO__header_size(void);
 AL_INTERNAL size_t SelfHostMachO__write_le32(al_span_u8 out, size_t pos, uint32_t v);
 AL_INTERNAL size_t SelfHostMachO__write_le64(al_span_u8 out, size_t pos, uint64_t v);
@@ -1814,6 +1841,267 @@ size_t al_lower_fn_to_ir(al_span_u8 src, al_span_u64 tokens, al_span_u64 sym_key
     return AstToSsaIR__lower_first_fun(src, tokens, sym_keys, sym_regs, state, out_insts);
 }
 
+AL_INTERNAL uint32_t ModToSsaIR__pack_call_imm(uint32_t callee_id, uint32_t argc) {
+    return ((callee_id & 65535) | ((argc & 15) << 16));
+}
+
+AL_INTERNAL uint32_t ModToSsaIR__lookup_fn(al_span_u64 fn_keys, size_t fn_n, uint64_t key) {
+    const size_t hi = (((fn_n <= fn_keys.len)) ? (fn_n) : (fn_keys.len));
+    for (size_t i = 0; i < hi; ++i) {
+        if (fn_keys.ptr[i] == key) {
+            return ((uint32_t)(i));
+        }
+    }
+    return 65535;
+}
+
+AL_INTERNAL uint32_t ModToSsaIR__lookup_sym(al_span_u64 sym_keys, al_span_u32 sym_regs, size_t sym_n, uint64_t key) {
+    const size_t hi = ((((sym_n <= sym_keys.len) && (sym_n <= sym_regs.len))) ? (sym_n) : (0));
+    uint32_t found = 65535;
+    for (size_t i = 0; i < hi; ++i) {
+        if (sym_keys.ptr[i] == key) {
+            found = sym_regs.ptr[i];
+        }
+    }
+    return found;
+}
+
+AL_INTERNAL void ModToSsaIR__push_inst(al_span_u64 out, al_span_u32 state, uint64_t word) {
+    const size_t cnt = ((size_t)(state.ptr[0]));
+    if (cnt < out.len) {
+        out.ptr[cnt] = word;
+        state.ptr[0] = ((uint32_t)((cnt + 1)));
+    }
+}
+
+AL_INTERNAL uint32_t ModToSsaIR__parse_dec(al_span_u8 src, uint64_t tok) {
+    const size_t off = tok_off(tok);
+    const size_t len = tok_len(tok);
+    uint32_t acc = 0;
+    for (size_t i = 0; i < len; ++i) {
+        if ((off + i) < src.len) {
+            const uint8_t b = src.ptr[(off + i)];
+            if ((b >= 48) && (b <= 57)) {
+                acc = ((acc * 10) + ((uint32_t)((b - 48))));
+            }
+        }
+    }
+    return (acc & 1048575);
+}
+
+AL_INTERNAL uint32_t ModToSsaIR__lower_atom(al_span_u8 src, al_span_u64 tokens, size_t pos, size_t lim, al_span_u64 fn_keys, size_t fn_n, al_span_u64 sym_keys, al_span_u32 sym_regs, al_span_u32 state, al_span_u64 out) {
+    if (pos >= lim) {
+        state.ptr[2] = ((uint32_t)(pos));
+        return 0;
+    }
+    const uint64_t tok = tokens.ptr[pos];
+    const uint8_t k = tok_kind(tok);
+    if (((k == 25) && ((pos + 2) < lim)) && (tok_kind(tokens.ptr[(pos + 1)]) == 35)) {
+        const uint32_t cid = ModToSsaIR__lookup_fn(fn_keys, fn_n, AstToSsaIR__hash_tok(src, tok));
+        if (cid < 65535) {
+            return ModToSsaIR__lower_call(src, tokens, (pos + 2), lim, cid, fn_keys, fn_n, sym_keys, sym_regs, state, out);
+        }
+    }
+    if (k == 25) {
+        const uint32_t sym = ModToSsaIR__lookup_sym(sym_keys, sym_regs, ((size_t)(state.ptr[3])), AstToSsaIR__hash_tok(src, tok));
+        state.ptr[2] = ((uint32_t)((pos + 1)));
+        if (sym < 4096) {
+            return sym;
+        }
+    }
+    const uint32_t val = (((k == 26)) ? (ModToSsaIR__parse_dec(src, tok)) : ((((k == 23)) ? (1) : (0))));
+    const uint32_t vreg = state.ptr[1];
+    if (vreg < 4096) {
+        ModToSsaIR__push_inst(out, state, SsaIR__pack(1, vreg, 0, 0, val));
+        state.ptr[1] = (vreg + 1);
+    }
+    state.ptr[2] = ((uint32_t)((pos + 1)));
+    return vreg;
+}
+
+AL_INTERNAL uint32_t ModToSsaIR__lower_call(al_span_u8 src, al_span_u64 tokens, size_t arg_start, size_t lim, uint32_t callee_id, al_span_u64 fn_keys, size_t fn_n, al_span_u64 sym_keys, al_span_u32 sym_regs, al_span_u32 state, al_span_u64 out) {
+    size_t cur = arg_start;
+    uint32_t a0 = 0;
+    uint32_t a1 = 0;
+    uint32_t argc = 0;
+    if ((cur < lim) && (tok_kind(tokens.ptr[cur]) != 36)) {
+        a0 = ModToSsaIR__lower_expr(src, tokens, cur, lim, fn_keys, fn_n, sym_keys, sym_regs, state, out);
+        argc = 1;
+        cur = ((size_t)(state.ptr[2]));
+        if ((cur < lim) && (tok_kind(tokens.ptr[cur]) == 39)) {
+            a1 = ModToSsaIR__lower_expr(src, tokens, (cur + 1), lim, fn_keys, fn_n, sym_keys, sym_regs, state, out);
+            argc = 2;
+            cur = ((size_t)(state.ptr[2]));
+        }
+    }
+    if ((cur < lim) && (tok_kind(tokens.ptr[cur]) == 36)) {
+        cur += 1;
+    }
+    const uint32_t dst = state.ptr[1];
+    if (((dst < 4096) && (a0 < 4096)) && (a1 < 4096)) {
+        const uint32_t imm = ModToSsaIR__pack_call_imm(callee_id, argc);
+        ModToSsaIR__push_inst(out, state, SsaIR__pack(18, dst, a0, a1, imm));
+        state.ptr[1] = (dst + 1);
+    }
+    state.ptr[2] = ((uint32_t)(cur));
+    return dst;
+}
+
+AL_INTERNAL uint32_t ModToSsaIR__lower_expr(al_span_u8 src, al_span_u64 tokens, size_t pos, size_t lim, al_span_u64 fn_keys, size_t fn_n, al_span_u64 sym_keys, al_span_u32 sym_regs, al_span_u32 state, al_span_u64 out) {
+    uint32_t acc = ModToSsaIR__lower_atom(src, tokens, pos, lim, fn_keys, fn_n, sym_keys, sym_regs, state, out);
+    size_t cur = ((size_t)(state.ptr[2]));
+    while ((cur + 1) < lim) {
+        const uint8_t op = AstToSsaIR__token_to_ssa_op(tok_kind(tokens.ptr[cur]));
+        if (op == 0) {
+            state.ptr[2] = ((uint32_t)(cur));
+            return acc;
+        }
+        const uint32_t rhs = ModToSsaIR__lower_atom(src, tokens, (cur + 1), lim, fn_keys, fn_n, sym_keys, sym_regs, state, out);
+        cur = ((size_t)(state.ptr[2]));
+        const uint32_t dst = state.ptr[1];
+        if (((dst < 4096) && (acc < 4096)) && (rhs < 4096)) {
+            ModToSsaIR__push_inst(out, state, SsaIR__pack(op, dst, acc, rhs, 0));
+            state.ptr[1] = (dst + 1);
+            acc = dst;
+        }
+    }
+    state.ptr[2] = ((uint32_t)(cur));
+    return acc;
+}
+
+AL_INTERNAL uint32_t ModToSsaIR__parse_params(al_span_u8 src, al_span_u64 tokens, size_t lparen, size_t rparen, al_span_u64 sym_keys, al_span_u32 sym_regs, al_span_u32 state, al_span_u64 out) {
+    uint32_t argc = 0;
+    size_t i = (lparen + 1);
+    while (i < rparen) {
+        if (((tok_kind(tokens.ptr[i]) == 25) && ((i + 1) < rparen)) && (tok_kind(tokens.ptr[(i + 1)]) == 41)) {
+            const uint32_t vreg = state.ptr[1];
+            const size_t sn = ((size_t)(state.ptr[3]));
+            if ((((vreg < 4096) && (argc < 4096)) && (sn < sym_keys.len)) && (sn < sym_regs.len)) {
+                ModToSsaIR__push_inst(out, state, SsaIR__pack(17, vreg, argc, 0, 0));
+                sym_keys.ptr[sn] = AstToSsaIR__hash_tok(src, tokens.ptr[i]);
+                sym_regs.ptr[sn] = vreg;
+                state.ptr[1] = (vreg + 1);
+                state.ptr[3] = ((uint32_t)((sn + 1)));
+                argc += 1;
+            }
+        }
+        i += 1;
+    }
+    return argc;
+}
+
+AL_INTERNAL size_t ModToSsaIR__find_tok(al_span_u64 tokens, size_t start, size_t end, uint8_t kind) {
+    size_t i = start;
+    while (i < end) {
+        if (tok_kind(tokens.ptr[i]) == kind) {
+            return i;
+        }
+        i += 1;
+    }
+    return end;
+}
+
+AL_INTERNAL uint32_t ModToSsaIR__lower_let_in_fn(al_span_u8 src, al_span_u64 tokens, size_t i, size_t end, al_span_u64 fn_keys, size_t fn_n, al_span_u64 sym_keys, al_span_u32 sym_regs, al_span_u32 state, al_span_u64 out) {
+    const size_t eqp = ModToSsaIR__find_tok(tokens, (i + 2), end, 47);
+    if ((eqp + 1) >= end) {
+        state.ptr[2] = ((uint32_t)(end));
+        return 0;
+    }
+    const uint64_t nk = AstToSsaIR__hash_tok(src, tokens.ptr[(i + 1)]);
+    const uint32_t r = ModToSsaIR__lower_expr(src, tokens, (eqp + 1), end, fn_keys, fn_n, sym_keys, sym_regs, state, out);
+    const size_t sn = ((size_t)(state.ptr[3]));
+    if ((sn < sym_keys.len) && (sn < sym_regs.len)) {
+        sym_keys.ptr[sn] = nk;
+        sym_regs.ptr[sn] = r;
+        state.ptr[3] = ((uint32_t)((sn + 1)));
+    }
+    return r;
+}
+
+AL_INTERNAL uint32_t ModToSsaIR__lower_fn_body(al_span_u8 src, al_span_u64 tokens, size_t start, size_t end, al_span_u64 fn_keys, size_t fn_n, al_span_u64 sym_keys, al_span_u32 sym_regs, al_span_u32 state, al_span_u64 out) {
+    uint32_t last_reg = 0;
+    size_t i = start;
+    while (i < end) {
+        const uint8_t k = tok_kind(tokens.ptr[i]);
+        if ((k == 11) || (k == 12)) {
+            last_reg = ModToSsaIR__lower_let_in_fn(src, tokens, i, end, fn_keys, fn_n, sym_keys, sym_regs, state, out);
+            i = ((size_t)(state.ptr[2]));
+        } else {
+            if (((k == 13) || (k == 25)) || (k == 26)) {
+                const size_t sp = (((k == 13)) ? ((i + 1)) : (i));
+                last_reg = ModToSsaIR__lower_expr(src, tokens, sp, end, fn_keys, fn_n, sym_keys, sym_regs, state, out);
+                i = ((size_t)(state.ptr[2]));
+            } else {
+                i += 1;
+            }
+        }
+    }
+    return last_reg;
+}
+
+AL_INTERNAL size_t ModToSsaIR__lower_one_fn(al_span_u8 src, al_span_u64 tokens, size_t fn_kw_pos, uint32_t fn_id, al_span_u64 fn_keys, size_t fn_n, al_span_u64 sym_keys, al_span_u32 sym_regs, al_span_u32 state, al_span_u64 out) {
+    const size_t n = tokens.len;
+    const size_t lp = ModToSsaIR__find_tok(tokens, (fn_kw_pos + 1), n, 35);
+    if (lp >= n) {
+        return n;
+    }
+    const size_t rp_after = ModuleChecker__skip_balanced(tokens, lp, 35, 36);
+    const size_t lb = ModToSsaIR__find_tok(tokens, rp_after, n, 33);
+    if (lb >= n) {
+        return n;
+    }
+    const size_t rb_after = ModuleChecker__skip_balanced(tokens, lb, 33, 34);
+    const size_t end = (((rb_after > 0)) ? ((rb_after - 1)) : (lb));
+    const size_t rp = (((rp_after > 0)) ? ((rp_after - 1)) : (lp));
+    const size_t begin_idx = ((size_t)(state.ptr[0]));
+    state.ptr[1] = 0;
+    state.ptr[3] = 0;
+    ModToSsaIR__push_inst(out, state, SsaIR__pack(16, fn_id, 0, 0, 0));
+    const uint32_t argc = ModToSsaIR__parse_params(src, tokens, lp, rp, sym_keys, sym_regs, state, out);
+    if (begin_idx < out.len) {
+        out.ptr[begin_idx] = SsaIR__pack(16, fn_id, argc, 0, 0);
+    }
+    const uint32_t last_reg = ModToSsaIR__lower_fn_body(src, tokens, (lb + 1), end, fn_keys, fn_n, sym_keys, sym_regs, state, out);
+    if (last_reg < 4096) {
+        ModToSsaIR__push_inst(out, state, SsaIR__pack(9, 0, last_reg, 0, 0));
+    }
+    return rb_after;
+}
+
+AL_INTERNAL size_t ModToSsaIR__lower_module(al_span_u8 src, al_span_u64 tokens, al_span_u64 fn_keys, al_span_u64 sym_keys, al_span_u32 sym_regs, al_span_u32 state, al_span_u64 out) {
+    if (state.len < 4) {
+        return 0;
+    }
+    state.ptr[0] = 0;
+    state.ptr[1] = 0;
+    state.ptr[2] = 0;
+    state.ptr[3] = 0;
+    size_t fn_n = 0;
+    for (size_t i = 0; i < tokens.len; ++i) {
+        if (((tok_kind(tokens.ptr[i]) == 4) && ((i + 1) < tokens.len)) && (tok_kind(tokens.ptr[(i + 1)]) == 25)) {
+            if (fn_n < fn_keys.len) {
+                fn_keys.ptr[fn_n] = AstToSsaIR__hash_tok(src, tokens.ptr[(i + 1)]);
+                fn_n += 1;
+            }
+        }
+    }
+    size_t cur = 0;
+    uint32_t fn_id = 0;
+    while ((cur < tokens.len) && (((size_t)(fn_id)) < fn_n)) {
+        if (tok_kind(tokens.ptr[cur]) == 4) {
+            cur = ModToSsaIR__lower_one_fn(src, tokens, cur, fn_id, fn_keys, fn_n, sym_keys, sym_regs, state, out);
+            fn_id += 1;
+        } else {
+            cur += 1;
+        }
+    }
+    return ((size_t)(state.ptr[0]));
+}
+
+size_t al_lower_module_to_ir(al_span_u8 src, al_span_u64 tokens, al_span_u64 fn_keys, al_span_u64 sym_keys, al_span_u32 sym_regs, al_span_u32 state, al_span_u64 out) {
+    return ModToSsaIR__lower_module(src, tokens, fn_keys, sym_keys, sym_regs, state, out);
+}
+
 AL_INTERNAL uint32_t SsaArm64Backend__enc_movz64(uint32_t rd, uint32_t imm16) {
     return ((3531603968ULL | ((imm16 & 65535) << 5)) | (rd & 31));
 }
@@ -2353,6 +2641,90 @@ AL_INTERNAL size_t SelfHostLLVM__emit_inst(uint64_t w, al_span_u8 out, size_t po
     return pos;
 }
 
+AL_INTERNAL size_t SelfHostLLVM__emit_fn_header(al_span_u8 out, size_t pos, uint32_t fn_id, uint32_t argc) {
+    size_t p = SelfHostLLVM__emit_ascii(out, pos, 9118724143867236ULL, 7);
+    p = SelfHostLLVM__emit_i64_sp(out, p);
+    p = SelfHostLLVM__emit_ascii(out, p, 26861508754170176ULL, 7);
+    p = SelfHostLLVM__emit_u32_dec(out, p, fn_id);
+    p = SelfHostLLVM__emit_byte(out, p, 40);
+    for (size_t k = 0; k < ((size_t)(argc)); ++k) {
+        if (k > 0) {
+            p = SelfHostLLVM__emit_ascii(out, p, 8236, 2);
+        }
+        p = SelfHostLLVM__emit_i64_sp(out, p);
+        p = SelfHostLLVM__emit_ascii(out, p, 28709, 2);
+        p = SelfHostLLVM__emit_u32_dec(out, p, ((uint32_t)(k)));
+    }
+    p = SelfHostLLVM__emit_ascii(out, p, 175841321, 4);
+    return SelfHostLLVM__emit_ascii(out, p, 2879043052793445ULL, 7);
+}
+
+AL_INTERNAL size_t SelfHostLLVM__emit_param_or_call(uint64_t w, al_span_u8 out, size_t pos) {
+    const uint8_t op = SsaIR__op(w);
+    const uint32_t d = SsaIR__dst(w);
+    const uint32_t l = SsaIR__lhs(w);
+    if (op == 17) {
+        size_t p = SelfHostLLVM__emit_reg(out, pos, d);
+        p = SelfHostLLVM__emit_eq_sp(out, p);
+        p = SelfHostLLVM__emit_op_name(out, p, 2);
+        p = SelfHostLLVM__emit_i64_sp(out, p);
+        p = SelfHostLLVM__emit_ascii(out, p, 28709, 2);
+        p = SelfHostLLVM__emit_u32_dec(out, p, l);
+        return SelfHostLLVM__emit_ascii(out, p, 170926124, 4);
+    }
+    const uint32_t imm = SsaIR__imm20(w);
+    const uint32_t cid = (imm & 65535);
+    const uint32_t argc = ((imm >> 16) & 15);
+    size_t p = SelfHostLLVM__emit_reg(out, pos, d);
+    p = SelfHostLLVM__emit_eq_sp(out, p);
+    p = SelfHostLLVM__emit_ascii(out, p, 139257995619ULL, 5);
+    p = SelfHostLLVM__emit_i64_sp(out, p);
+    p = SelfHostLLVM__emit_ascii(out, p, 26861508754170176ULL, 7);
+    p = SelfHostLLVM__emit_u32_dec(out, p, cid);
+    p = SelfHostLLVM__emit_byte(out, p, 40);
+    if (argc >= 1) {
+        p = SelfHostLLVM__emit_i64_sp(out, p);
+        p = SelfHostLLVM__emit_reg(out, p, l);
+    }
+    if (argc >= 2) {
+        p = SelfHostLLVM__emit_ascii(out, p, 8236, 2);
+        p = SelfHostLLVM__emit_i64_sp(out, p);
+        p = SelfHostLLVM__emit_reg(out, p, SsaIR__rhs(w));
+    }
+    return SelfHostLLVM__emit_ascii(out, p, 2601, 2);
+}
+
+AL_INTERNAL size_t SelfHostLLVM__emit_llvm_module(al_span_u64 insts, size_t count, al_span_u8 out) {
+    if (out.len < 64) {
+        return 0;
+    }
+    const size_t hi = (((count <= insts.len)) ? (count) : (insts.len));
+    size_t p = 0;
+    bool in_fn = false;
+    for (size_t i = 0; i < hi; ++i) {
+        const uint64_t w = insts.ptr[i];
+        const uint8_t op = SsaIR__op(w);
+        if (op == 16) {
+            if (in_fn) {
+                p = SelfHostLLVM__emit_ascii(out, p, 2685, 2);
+            }
+            p = SelfHostLLVM__emit_fn_header(out, p, SsaIR__dst(w), SsaIR__lhs(w));
+            in_fn = true;
+        } else {
+            if ((op == 17) || (op == 18)) {
+                p = SelfHostLLVM__emit_ascii(out, p, 8224, 2);
+                p = SelfHostLLVM__emit_param_or_call(w, out, p);
+            } else {
+                p = SelfHostLLVM__emit_inst(w, out, p);
+            }
+        }
+    }
+    if (in_fn) {
+        p = SelfHostLLVM__emit_ascii(out, p, 2685, 2);
+    }
+    return p;
+}
+
 AL_INTERNAL size_t SelfHostLLVM__emit_llvm_ir(al_span_u64 insts, size_t count, al_span_u8 out) {
     if (out.len < 64) {
         return 0;
@@ -2366,8 +2738,210 @@ AL_INTERNAL size_t SelfHostLLVM__emit_llvm_ir(al_span_u64 insts, size_t count, a
     return SelfHostLLVM__emit_byte(out, p, 10);
 }
 
+size_t al_ir_emit_llvm_module(al_span_u64 insts, size_t count, al_span_u8 out) {
+    return SelfHostLLVM__emit_llvm_module(insts, count, out);
+}
+
 size_t al_ir_emit_llvm(al_span_u64 insts, size_t count, al_span_u8 out) {
     return SelfHostLLVM__emit_llvm_ir(insts, count, out);
+}
+
+AL_INTERNAL size_t SelfHostC11__emit_byte(al_span_u8 out, size_t pos, uint8_t b) {
+    if (pos < out.len) {
+        out.ptr[pos] = b;
+        return (pos + 1);
+    }
+    return pos;
+}
+
+AL_INTERNAL size_t SelfHostC11__emit_ascii(al_span_u8 out, size_t pos, uint64_t word, size_t n) {
+    size_t p = pos;
+    for (size_t i = 0; i < n; ++i) {
+        p = SelfHostC11__emit_byte(out, p, ((uint8_t)(((word >> ((uint64_t)((i * 8)))) & 255))));
+    }
+    return p;
+}
+
+AL_INTERNAL size_t SelfHostC11__emit_u32_dec(al_span_u8 out, size_t pos, uint32_t v) {
+    if (v == 0) {
+        return SelfHostC11__emit_byte(out, pos, 48);
+    }
+    size_t p = pos;
+    bool started = false;
+    uint32_t div = 1000000;
+    while (div > 0) {
+        const uint32_t d = ((v / div) % 10);
+        if ((d > 0) || started) {
+            p = SelfHostC11__emit_byte(out, p, ((uint8_t)((48 + d))));
+            started = true;
+        }
+        div = (div / 10);
+    }
+    return p;
+}
+
+AL_INTERNAL size_t SelfHostC11__emit_vreg(al_span_u8 out, size_t pos, uint32_t id) {
+    const size_t p = SelfHostC11__emit_byte(out, pos, 118);
+    return SelfHostC11__emit_u32_dec(out, p, id);
+}
+
+AL_INTERNAL size_t SelfHostC11__emit_i64_decl(al_span_u8 out, size_t pos, uint32_t d) {
+    size_t p = SelfHostC11__emit_ascii(out, pos, 14696572485443616ULL, 7);
+    p = SelfHostC11__emit_ascii(out, p, 2126943, 3);
+    p = SelfHostC11__emit_vreg(out, p, d);
+    return SelfHostC11__emit_ascii(out, p, 2112800, 3);
+}
+
+AL_INTERNAL size_t SelfHostC11__emit_bin_op(al_span_u8 out, size_t pos, uint8_t op) {
+    switch (op) {
+        case 2:
+            return SelfHostC11__emit_ascii(out, pos, 2108192, 3);
+        case 3:
+            return SelfHostC11__emit_ascii(out, pos, 2108704, 3);
+        case 4:
+            return SelfHostC11__emit_ascii(out, pos, 2107936, 3);
+        case 5:
+            return SelfHostC11__emit_ascii(out, pos, 2121248, 3);
+        case 6:
+            return SelfHostC11__emit_ascii(out, pos, 2106912, 3);
+        case 7:
+            return SelfHostC11__emit_ascii(out, pos, 2128928, 3);
+        case 10:
+            return SelfHostC11__emit_ascii(out, pos, 540884256, 4);
+        case 11:
+            return SelfHostC11__emit_ascii(out, pos, 2112544, 3);
+        case 12:
+            return SelfHostC11__emit_ascii(out, pos, 2113056, 3);
+        case 14:
+            return SelfHostC11__emit_ascii(out, pos, 540877088, 4);
+        default:
+            return SelfHostC11__emit_ascii(out, pos, 540884000, 4);
+    }
+}
+
+AL_INTERNAL size_t SelfHostC11__emit_fn_sig(al_span_u8 out, size_t pos, uint32_t fn_id, uint32_t argc) {
+    size_t p = SelfHostC11__emit_ascii(out, pos, 32755775154974313ULL, 7);
+    p = SelfHostC11__emit_ascii(out, p, 26861508754170144ULL, 7);
+    p = SelfHostC11__emit_u32_dec(out, p, fn_id);
+    p = SelfHostC11__emit_byte(out, p, 40);
+    if (argc == 0) {
+        p = SelfHostC11__emit_ascii(out, p, 1684631414, 4);
+    } else {
+        for (size_t k = 0; k < ((size_t)(argc)); ++k) {
+            if (k > 0) {
+                p = SelfHostC11__emit_ascii(out, p, 8236, 2);
+            }
+            p = SelfHostC11__emit_ascii(out, p, 32755775154974313ULL, 7);
+            p = SelfHostC11__emit_ascii(out, p, 28704, 2);
+            p = SelfHostC11__emit_u32_dec(out, p, ((uint32_t)(k)));
+        }
+    }
+    return SelfHostC11__emit_byte(out, p, 41);
+}
+
+AL_INTERNAL size_t SelfHostC11__emit_call_inst(uint64_t w, al_span_u8 out, size_t pos) {
+    const uint32_t d = SsaIR__dst(w);
+    const uint32_t a0 = SsaIR__lhs(w);
+    const uint32_t a1 = SsaIR__rhs(w);
+    const uint32_t imm = SsaIR__imm20(w);
+    const uint32_t cid = (imm & 65535);
+    const uint32_t argc = ((imm >> 16) & 15);
+    size_t p = SelfHostC11__emit_i64_decl(out, pos, d);
+    p = SelfHostC11__emit_ascii(out, p, 104927768570977ULL, 6);
+    p = SelfHostC11__emit_u32_dec(out, p, cid);
+    p = SelfHostC11__emit_byte(out, p, 40);
+    if (argc >= 1) {
+        p = SelfHostC11__emit_vreg(out, p, a0);
+    }
+    if (argc >= 2) {
+        p = SelfHostC11__emit_ascii(out, p, 8236, 2);
+        p = SelfHostC11__emit_vreg(out, p, a1);
+    }
+    return SelfHostC11__emit_ascii(out, p, 670505, 3);
+}
+
+AL_INTERNAL size_t SelfHostC11__emit_body_inst(uint64_t w, al_span_u8 out, size_t pos) {
+    const uint8_t op = SsaIR__op(w);
+    const uint32_t d = SsaIR__dst(w);
+    const uint32_t l = SsaIR__lhs(w);
+    const uint32_t r = SsaIR__rhs(w);
+    if (op == 1) {
+        size_t p = SelfHostC11__emit_i64_decl(out, pos, d);
+        p = SelfHostC11__emit_u32_dec(out, p, SsaIR__imm20(w));
+        return SelfHostC11__emit_ascii(out, p, 2619, 2);
+    }
+    if (op == 17) {
+        size_t p = SelfHostC11__emit_i64_decl(out, pos, d);
+        p = SelfHostC11__emit_byte(out, p, 112);
+        p = SelfHostC11__emit_u32_dec(out, p, l);
+        return SelfHostC11__emit_ascii(out, p, 2619, 2);
+    }
+    if (op == 18) {
+        return SelfHostC11__emit_call_inst(w, out, pos);
+    }
+    if (op == 8) {
+        size_t p = SelfHostC11__emit_i64_decl(out, pos, d);
+        p = SelfHostC11__emit_vreg(out, p, l);
+        return SelfHostC11__emit_ascii(out, p, 2619, 2);
+    }
+    if (op == 13) {
+        size_t p = SelfHostC11__emit_i64_decl(out, pos, d);
+        p = SelfHostC11__emit_vreg(out, p, SsaIR__imm20(w));
+        p = SelfHostC11__emit_ascii(out, p, 2113312, 3);
+        p = SelfHostC11__emit_vreg(out, p, l);
+        p = SelfHostC11__emit_ascii(out, p, 2112032, 3);
+        p = SelfHostC11__emit_vreg(out, p, r);
+        return SelfHostC11__emit_ascii(out, p, 2619, 2);
+    }
+    if (op == 9) {
+        size_t p = SelfHostC11__emit_ascii(out, pos, 32217290123649056ULL, 7);
+        p = SelfHostC11__emit_ascii(out, p, 8302, 2);
+        p = SelfHostC11__emit_vreg(out, p, l);
+        return SelfHostC11__emit_ascii(out, p, 2619, 2);
+    }
+    size_t p = SelfHostC11__emit_i64_decl(out, pos, d);
+    p = SelfHostC11__emit_vreg(out, p, l);
+    p = SelfHostC11__emit_bin_op(out, p, op);
+    p = SelfHostC11__emit_vreg(out, p, r);
+    return SelfHostC11__emit_ascii(out, p, 2619, 2);
+}
+
+AL_INTERNAL size_t SelfHostC11__emit_c11(al_span_u64 insts, size_t count, al_span_u8 out) {
+    if (out.len < 64) {
+        return 0;
+    }
+    const size_t hi = (((count <= insts.len)) ? (count) : (insts.len));
+    size_t p = SelfHostC11__emit_ascii(out, 0, 28276606056163619ULL, 7);
+    p = SelfHostC11__emit_ascii(out, p, 110451312304229ULL, 6);
+    p = SelfHostC11__emit_ascii(out, p, 2883366944009833ULL, 7);
+    for (size_t i = 0; i < hi; ++i) {
+        if (SsaIR__op(insts.ptr[i]) == 16) {
+            p = SelfHostC11__emit_fn_sig(out, p, SsaIR__dst(insts.ptr[i]), SsaIR__lhs(insts.ptr[i]));
+            p = SelfHostC11__emit_ascii(out, p, 2619, 2);
+        }
+    }
+    bool in_fn = false;
+    for (size_t i = 0; i < hi; ++i) {
+        const uint64_t w = insts.ptr[i];
+        if (SsaIR__op(w) == 16) {
+            if (in_fn) {
+                p = SelfHostC11__emit_ascii(out, p, 2685, 2);
+            }
+            p = SelfHostC11__emit_fn_sig(out, p, SsaIR__dst(w), SsaIR__lhs(w));
+            p = SelfHostC11__emit_ascii(out, p, 686880, 3);
+            in_fn = true;
+        } else {
+            p = SelfHostC11__emit_body_inst(w, out, p);
+        }
+    }
+    if (in_fn) {
+        p = SelfHostC11__emit_ascii(out, p, 2685, 2);
+    }
+    return p;
+}
+
+size_t al_ir_emit_c11(al_span_u64 insts, size_t count, al_span_u8 out) {
+    return SelfHostC11__emit_c11(insts, count, out);
 }
 
 AL_INTERNAL size_t SelfHostMachO__header_size(void) {
