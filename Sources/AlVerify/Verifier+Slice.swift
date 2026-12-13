@@ -79,7 +79,9 @@ extension Verifier {
         var keptAssumptions: [String] = []
         for (idx, a) in assumptions.enumerated() where !defIndices.contains(idx) || keptDefIndices.contains(idx) {
             keptAssumptions.append(a)
+            if a.contains("(Array ") { needsArrays = true }
         }
+        if negatedFormula.contains("(Array ") { needsArrays = true }
 
         return SlicedContext(decls: keptDecls, assumptions: keptAssumptions, usesArrays: needsArrays)
     }

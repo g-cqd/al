@@ -158,6 +158,11 @@ extension Verifier {
         ctx.spanLengths[name] = sym
         let elemTy: AlType = allocFn.hasSuffix("u64") ? .u64 : (allocFn.hasSuffix("u32") ? .u32 : .u8)
         ctx.spanElemTypes[name] = elemTy
+        // Model zero-initialized StackBuf/HeapBuf allocations directly as a QF_ABV extensional constant-zero array!
+        let elemSort = smtSort(for: elemTy)
+        let elemBits = elemTy.portableBitWidth ?? 8
+        ctx.spanArrays[name] = "((as const (Array (_ BitVec 64) \(elemSort))) (_ bv0 \(elemBits)))"
+        ctx.usesArrays = true
         env[name] = SMTBinding(smt: sym, type: .span(elemTy))
         return true
     }

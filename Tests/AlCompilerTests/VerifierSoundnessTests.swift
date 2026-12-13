@@ -204,4 +204,54 @@ struct VerifierSoundnessTests {
         #expect(status(report, "twice") == .proven)
         #expect(status(report, "unchanged") != .proven)
     }
+
+    @Test("C1: RUP-certified UNSAT proof certificates, FIPS 180-4 SHA-256 ProofCache & QF_ABV const-zero arrays")
+    func rupCertifiedProofsSha256AndConstZeroArrays() throws {
+        // 1. Verify FIPS 180-4 SHA-256 test vectors on ProofCache.sha256Hex.
+        #expect(
+            ProofCache.sha256Hex("")
+                == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        )
+        #expect(
+            ProofCache.sha256Hex("abc")
+                == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        )
+
+        // 2. Verify RUPChecker-certified UNSAT proofs + QF_ABV ((as const ...)) zero-initialized StackBuf!
+        ProofCache.shared.clear()
+        let src = """
+            proven mod t.c1_cert
+            pub fun clamped_add(_ a: u32, _ b: u32) -> u32
+            spec {
+                effects no_alloc, no_recursion
+                requires a <= 1000 && b <= 1000
+                ensures  result == a + b && result <= 2000
+            } {
+                a + b
+            }
+
+            pub fun stackbuf_zero_and_store() -> u32
+            spec {
+                effects no_alloc, no_recursion
+                ensures result == 99
+            } {
+                var buf: Span<u32> = StackBuf.alloc_u32(8)
+                let z0: u32 = buf[0]
+                buf[3] = 99
+                z0 + buf[3] + buf[7]
+            }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        #expect(checked.isValid)
+        let certReport = Verifier.verifyCertified(checked)
+        #expect(certReport.allProven)
+        #expect(certReport.allRUPCertified)
+        #expect(certReport.totalRUPCertificatesVerified >= 2)
+        let json = certReport.toReceiptJSON()
+        #expect(json.contains("\"all_rup_certified\": true"))
+        #expect(json.contains("\"rup_certified\": true"))
+        for rec in certReport.receipts where rec.obligationsChecked > 0 {
+            #expect(rec.smtHash.count == 64, "smtHash must be 64-hex FIPS 180-4 SHA-256")
+        }
+    }
 }

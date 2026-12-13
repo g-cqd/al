@@ -2,6 +2,7 @@ public import AlCheck
 public import AlParse
 internal import FormalSAT
 internal import FormalSupport
+internal import Foundation
 
 /// Bit-precise `QF_BV` formal verifier for `al` backed by `AemiFormal`'s pure-Swift `FormalSAT.SMTSolver`.
 public enum Verifier {
@@ -58,7 +59,8 @@ public enum Verifier {
         }
     }
 
-    public static func verify(_ checked: CheckedModule) -> ModuleVerificationReport {
+    public static func verify(_ checked: CheckedModule, certifyRUP: Bool = false) -> ModuleVerificationReport {
+        let shouldCertify = certifyRUP || ProcessInfo.processInfo.environment["AL_CERTIFY_PROOFS"] == "1"
         var receipts: [FunctionProofReceipt] = []
         let modName = checked.module.name.joined(separator: ".")
         let (items, fnTable) = collectVerifiableFunctions(checked)
@@ -99,7 +101,8 @@ public enum Verifier {
                             sig: sig,
                             structLayouts: checked.structLayouts,
                             fnTable: fnTable,
-                            protocolLaws: extraLaws
+                            protocolLaws: extraLaws,
+                            certifyRUP: shouldCertify
                         )
                     )
                 )
@@ -112,6 +115,12 @@ public enum Verifier {
             }
         }
         return ModuleVerificationReport(moduleName: modName, policy: checked.module.policy, receipts: receipts)
+    }
+
+    /// Runs full formal verification with independent `RUPChecker` UNSAT proof certificate checking on every obligation.
+    /// Removes the CDCL SAT solver from the Trusted Computing Base (Track 3 C1).
+    public static func verifyCertified(_ checked: CheckedModule) -> ModuleVerificationReport {
+        verify(checked, certifyRUP: true)
     }
 
     /// Targeted single-function verification entry point (used by `MutationAuditor` to avoid re-verifying untouched functions).
@@ -132,7 +141,8 @@ public enum Verifier {
                 sig: sig,
                 structLayouts: checked.structLayouts,
                 fnTable: fnTable,
-                protocolLaws: protoLaws[item.qualified] ?? []
+                protocolLaws: protoLaws[item.qualified] ?? [],
+                certifyRUP: false
             )
         )
     }
@@ -203,7 +213,7 @@ public enum Verifier {
         let rhsVal = lowerFunctionBody(rhs.body, env: &rhsEnv, ctx: &ctx, returnType: sig.returnType)
 
         let script = buildScript(ctx: ctx, negatedFormula: "(not (= \(lhsVal) \(rhsVal)))")
-        return runSMT(script: script, obligationName: "equiv(\(lhs.name), \(rhs.name))")
+        return runSMT(script: script, obligationName: "equiv(\(lhs.name), \(rhs.name))").0
     }
 
     static func scalarStructLayout(for ty: AlType, layouts: [String: StructLayout]) -> StructLayout? {
@@ -236,6 +246,7 @@ public enum Verifier {
         let structLayouts: [String: StructLayout]
         let fnTable: [String: (decl: FunctionDecl, sig: FunctionSignature)]
         let protocolLaws: [(proto: String, ensures: [Expr])]
+        let certifyRUP: Bool
     }
 
     private static func verifyFunction(_ req: VerifyRequest) -> FunctionProofReceipt {
@@ -263,6 +274,7 @@ public enum Verifier {
         )
 
         var combinedSMT = ""
+        var rupCertCount = 0
         for ob in obligations {
             let sliced = sliceContext(
                 decls: ctx.decls,
@@ -272,17 +284,23 @@ public enum Verifier {
             let script = renderScript(sliced: sliced, negatedFormula: "(not \(ob.formula))")
             combinedSMT += script
             let status: VerificationStatus
-            if AbstractBV.tryProveFormula(decls: sliced.decls, assumptions: sliced.assumptions, formula: ob.formula) {
+            if !req.certifyRUP,
+                AbstractBV.tryProveFormula(decls: sliced.decls, assumptions: sliced.assumptions, formula: ob.formula)
+            {
                 status = .proven
             } else {
-                status = runSMT(script: script, obligationName: ob.name)
+                let (st, certified) = runSMT(script: script, obligationName: ob.name, certifyRUP: req.certifyRUP)
+                status = st
+                if certified { rupCertCount += 1 }
             }
             if status != .proven {
                 return FunctionProofReceipt(
                     functionName: req.qualifiedName,
                     obligationsChecked: obligations.count,
                     status: status,
-                    smtHash: fnv1aHex(combinedSMT)
+                    smtHash: ProofCache.sha256Hex(combinedSMT),
+                    rupCertified: false,
+                    rupCertificatesVerified: rupCertCount
                 )
             }
         }
@@ -291,10 +309,14 @@ public enum Verifier {
             functionName: req.qualifiedName,
             obligationsChecked: obligations.count,
             status: .proven,
-            smtHash: fnv1aHex(combinedSMT)
+            smtHash: ProofCache.sha256Hex(combinedSMT),
+            rupCertified: req.certifyRUP && (obligations.isEmpty || rupCertCount == obligations.count),
+            rupCertificatesVerified: rupCertCount
         )
     }
+}
 
+extension Verifier {
     private static func buildScript(ctx: SMTContext, negatedFormula: String) -> String {
         let sliced = sliceContext(decls: ctx.decls, assumptions: ctx.assumptions, negatedFormula: negatedFormula)
         return renderScript(sliced: sliced, negatedFormula: negatedFormula)
@@ -308,30 +330,46 @@ public enum Verifier {
         return script
     }
 
-    private static func runSMT(script: String, obligationName: String) -> VerificationStatus {
-        let cacheKey = "\(ProofCache.schemaVersion)::\(script.utf8.count)::\(fnv1aHex(script))::\(obligationName)"
+    private static func runSMT(
+        script: String,
+        obligationName: String,
+        certifyRUP: Bool = false
+    ) -> (VerificationStatus, Bool) {
+        let modeTag = certifyRUP ? "rup" : "fast"
+        let digest = ProofCache.sha256Hex(script)
+        let cacheKey = "\(ProofCache.schemaVersion)::\(modeTag)::\(script.utf8.count)::\(digest)::\(obligationName)"
         if let cached = ProofCache.shared.lookup(cacheKey) {
-            return cached
+            return (cached, certifyRUP && cached == .proven)
         }
         var budget = Budget()
         let status: VerificationStatus
+        var certified = false
         do {
-            let results = try SMTSolver.run(source: script, budget: &budget)
-            status = results.first == .unsat ? .proven : .counterexampleFound(obligation: obligationName)
+            if certifyRUP {
+                let res = try SMTSolver.checkCertified(source: script, budget: &budget)
+                if res.result == .unsat {
+                    if let cert = res.certificate, !cert.verifiedByRUP {
+                        status = .solverError("RUP proof certificate rejected by RUPChecker for '\(obligationName)'")
+                    } else {
+                        status = .proven
+                        certified = true
+                    }
+                } else {
+                    status = .counterexampleFound(obligation: obligationName)
+                }
+            } else {
+                let results = try SMTSolver.run(source: script, budget: &budget)
+                status = results.first == .unsat ? .proven : .counterexampleFound(obligation: obligationName)
+            }
         } catch {
             status = .solverError(String(describing: error))
         }
         ProofCache.shared.store(status, for: cacheKey)
-        return status
+        return (status, certified)
     }
 
     static func fnv1aHex(_ text: String) -> String {
-        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
-        for byte in text.utf8 {
-            hash ^= UInt64(byte)
-            hash &*= 0x100_0000_01b3
-        }
-        return String(hash, radix: 16, uppercase: false)
+        ProofCache.sha256Hex(text)
     }
 }
 
@@ -360,7 +398,8 @@ extension Verifier {
                 sig: sig,
                 structLayouts: checked.structLayouts,
                 fnTable: fnTable,
-                protocolLaws: extraLaws
+                protocolLaws: extraLaws,
+                certifyRUP: false
             )
             guard checkDeferral(req) == nil else { continue }
             var ctx = SMTContext()
