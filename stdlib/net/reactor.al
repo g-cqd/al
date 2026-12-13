@@ -53,6 +53,7 @@ pub struct Reactor {
     pub fun ev_enable() -> u16 spec { ensures result == 0x0004 } { 0x0004 }
     pub fun ev_clear() -> u16 spec { ensures result == 0x0020 } { 0x0020 }
     pub fun ev_eof() -> u16 spec { ensures result == 0x8000 } { 0x8000 }
+    pub fun msg_dontwait() -> i32 spec { ensures result == 0x0080 } { 0x0080 }
     pub fun kevent_bytes() -> usize spec { ensures result == 32 } { 32 }
 
     /// Writes a little-endian `u64` into `buf[off..off+8)`.
@@ -97,52 +98,33 @@ pub struct Reactor {
 
     /// Extracts file descriptor (`ident`) from `eventlist` entry `index`.
     pub fun event_fd(_ evs: Span<u8>, index idx: usize) -> i32
-    spec {
-        effects no_alloc, no_recursion
-        requires idx <= 4096 && (idx *% 32) +% 32 <= evs.len
-    } {
+    spec { effects no_alloc, no_recursion; requires idx <= 4096 && (idx *% 32) +% 32 <= evs.len } {
         (Reactor.get_u64(evs, at: idx *% 32) & 0x7FFF_FFFF) as i32
     }
 
     /// Extracts `filter` (`0xFFFF` = EVFILT_READ, `0xFFFE` = EVFILT_WRITE) from `eventlist` entry `index`.
     pub fun event_filter(_ evs: Span<u8>, index idx: usize) -> u16
-    spec {
-        effects no_alloc, no_recursion
-        requires idx <= 4096 && (idx *% 32) +% 32 <= evs.len
-    } {
+    spec { effects no_alloc, no_recursion; requires idx <= 4096 && (idx *% 32) +% 32 <= evs.len } {
         let base: usize = idx *% 32
-        let lo: u16 = evs[base + 8] as u16
-        let hi: u16 = evs[base + 9] as u16
-        (hi << 8) | lo
+        ((evs[base + 9] as u16) << 8) | (evs[base + 8] as u16)
     }
 
     /// Extracts `flags` (`EV_EOF = 0x8000`) from `eventlist` entry `index`.
     pub fun event_flags(_ evs: Span<u8>, index idx: usize) -> u16
-    spec {
-        effects no_alloc, no_recursion
-        requires idx <= 4096 && (idx *% 32) +% 32 <= evs.len
-    } {
+    spec { effects no_alloc, no_recursion; requires idx <= 4096 && (idx *% 32) +% 32 <= evs.len } {
         let base: usize = idx *% 32
-        let lo: u16 = evs[base + 10] as u16
-        let hi: u16 = evs[base + 11] as u16
-        (hi << 8) | lo
+        ((evs[base + 11] as u16) << 8) | (evs[base + 10] as u16)
     }
 
     /// Extracts `data` (`i64` at byte offset 16: pending backlog count on listen sockets, or readable bytes on streams).
     pub fun event_data(_ evs: Span<u8>, index idx: usize) -> i64
-    spec {
-        effects no_alloc, no_recursion
-        requires idx <= 4096 && (idx *% 32) +% 32 <= evs.len
-    } {
+    spec { effects no_alloc, no_recursion; requires idx <= 4096 && (idx *% 32) +% 32 <= evs.len } {
         Reactor.get_u64(evs, at: (idx *% 32) +% 16) as i64
     }
 
     /// Extracts `udata` tag from `eventlist` entry `index`.
     pub fun event_udata(_ evs: Span<u8>, index idx: usize) -> u64
-    spec {
-        effects no_alloc, no_recursion
-        requires idx <= 4096 && (idx *% 32) +% 32 <= evs.len
-    } {
+    spec { effects no_alloc, no_recursion; requires idx <= 4096 && (idx *% 32) +% 32 <= evs.len } {
         Reactor.get_u64(evs, at: (idx *% 32) +% 24)
     }
 
@@ -237,29 +219,25 @@ pub struct Reactor {
         fd
     }
 
-    /// Sends `buf[0..n)` over `fd` (raw `Span<u8>` zero-copy syscall!).
+    /// Sends `buf[0..n)` over `fd` (blocking).
     pub fun send_span(_ fd: i32, _ buf: Span<u8>, len n: usize) -> i64
-    spec {
-        effects no_alloc, no_recursion
-        requires n <= buf.len
-    } {
-        send(fd, buf, n, 0)
-    }
+    spec { effects no_alloc, no_recursion; requires n <= buf.len } { send(fd, buf, n, 0) }
 
-    /// Receives up to `n` bytes into `buf[0..n)` from `fd`.
+    /// Sends `buf[0..n)` over `fd` without ever blocking (`MSG_DONTWAIT`).
+    pub fun send_nonblock(_ fd: i32, _ buf: Span<u8>, len n: usize) -> i64
+    spec { effects no_alloc, no_recursion; requires n <= buf.len } { send(fd, buf, n, Reactor.msg_dontwait()) }
+
+    /// Receives up to `n` bytes into `buf[0..n)` from `fd` (blocking).
     pub fun recv_span(_ fd: i32, mut buf: Span<u8>, len n: usize) -> i64
-    spec {
-        effects no_alloc, no_recursion
-        requires n <= buf.len
-    } {
-        recv(fd, mut buf, n, 0)
-    }
+    spec { effects no_alloc, no_recursion; requires n <= buf.len } { recv(fd, mut buf, n, 0) }
+
+    /// Receives up to `n` bytes into `buf[0..n)` from `fd` without ever blocking (`MSG_DONTWAIT`).
+    pub fun recv_nonblock(_ fd: i32, mut buf: Span<u8>, len n: usize) -> i64
+    spec { effects no_alloc, no_recursion; requires n <= buf.len } { recv(fd, mut buf, n, Reactor.msg_dontwait()) }
 
     /// Closes a raw socket FD safely.
     pub fun close_fd(_ fd: i32)
-    spec { effects no_alloc, no_recursion } {
-        if fd >= 0 { let _c: i32 = close(fd) }
-    }
+    spec { effects no_alloc, no_recursion } { if fd >= 0 { let _c: i32 = close(fd) } }
 }
 
 /// Linear Darwin `kqueue(2)` event reactor (guaranteed exact-once `release()`).
@@ -275,20 +253,32 @@ pub linear struct KqueueReactor {
         KqueueReactor(kq: kq)
     }
 
-    /// Registers `fd` for read readiness (`EVFILT_READ | EV_ADD | EV_ENABLE`) with user tag `udata`.
-    pub fun register_read(self, fd: i32, udata: u64) throws(ReactorError)
-    spec {
-        effects no_alloc, no_recursion
-        requires fd >= 0
-    } {
+    private fun apply_filter(self, fd: i32, filter: u16, flags: u16, udata: u64) throws(ReactorError)
+    spec { effects no_alloc, no_recursion; requires fd >= 0 } {
         var ch: Span<u8> = StackBuf.alloc(32)
         var empty: Span<u8> = StackBuf.alloc(32)
         var ts: Span<u8> = StackBuf.alloc(16)
-        Reactor.encode_kevent(mut ch, at: 0, fd: fd, filter: Reactor.evfilt_read(), flags: Reactor.ev_add() | Reactor.ev_enable(), udata: udata)
+        Reactor.encode_kevent(mut ch, at: 0, fd: fd, filter: filter, flags: flags, udata: udata)
         Reactor.encode_timespec_ms(mut ts, ms: 0)
-        if kevent(self.kq, ch, 1, mut empty, 0, ts) < 0 {
-            throw ReactorError.kevent_failed
-        }
+        if kevent(self.kq, ch, 1, mut empty, 0, ts) < 0 { throw ReactorError.kevent_failed }
+    }
+
+    /// Registers `fd` for read readiness (`EVFILT_READ | EV_ADD | EV_ENABLE`).
+    pub fun register_read(self, fd: i32, udata: u64) throws(ReactorError)
+    spec { effects no_alloc, no_recursion; requires fd >= 0 } {
+        try self.apply_filter(fd: fd, filter: Reactor.evfilt_read(), flags: Reactor.ev_add() | Reactor.ev_enable(), udata: udata)
+    }
+
+    /// Registers `fd` for write readiness (`EVFILT_WRITE | EV_ADD | EV_ENABLE`).
+    pub fun register_write(self, fd: i32, udata: u64) throws(ReactorError)
+    spec { effects no_alloc, no_recursion; requires fd >= 0 } {
+        try self.apply_filter(fd: fd, filter: Reactor.evfilt_write(), flags: Reactor.ev_add() | Reactor.ev_enable(), udata: udata)
+    }
+
+    /// Removes `fd` write-readiness filter (`EVFILT_WRITE | EV_DELETE`).
+    pub fun unregister_write(self, fd: i32) throws(ReactorError)
+    spec { effects no_alloc, no_recursion; requires fd >= 0 } {
+        try self.apply_filter(fd: fd, filter: Reactor.evfilt_write(), flags: Reactor.ev_delete(), udata: 0)
     }
 
     /// Waits up to `timeout_ms` for up to `max_events` ready events into `evs` (`evs.len >= max_events * 32`).
