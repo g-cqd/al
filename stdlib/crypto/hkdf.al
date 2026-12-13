@@ -4,160 +4,153 @@ proven mod al.std.crypto.hkdf
 use al.std.crypto.hmac
 use al.std.crypto.constant_time
 
-/// RFC 5869 HKDF-SHA256 key derivation (`Extract`, `Expand`, and TLS 1.3 / QUIC `Expand-Label`).
-pub struct HkdfSha256 {
-    /// RFC 5869 §2.2: `PRK = HMAC-SHA256(salt, ikm)`.
-    /// If `salt_len == 0`, uses 32 zero bytes per RFC 5869 §2.2.
+/// RFC 5869 HKDF-SHA256 key derivation (`extract`, `expand`, and TLS 1.3 / QUIC `expandLabel`).
+pub struct HKDFSHA256 {
+    /// RFC 5869 §2.2: `pseudorandomKey = HMAC-SHA256(salt, inputKeyMaterial)`.
+    /// If `saltLength == 0`, uses 32 zero bytes per RFC 5869 §2.2.
     pub fun extract(
-        _ salt: Span<u8>, salt_len slen: usize,
-        _ ikm: Span<u8>, ikm_len ilen: usize,
-        mut prk: Span<u8>
+        _ salt: Span<u8>, saltLength: usize,
+        _ inputKeyMaterial: Span<u8>, inputKeyMaterialLength: usize,
+        mut pseudorandomKey: Span<u8>
     )
     spec {
         effects no_alloc, no_recursion
-        requires slen <= salt.count && slen <= 1_000_000_000
-        requires ilen <= ikm.count && ilen <= 448
-        requires prk.count >= 32
+        requires saltLength <= salt.count && saltLength <= 1_000_000_000
+        requires inputKeyMaterialLength <= inputKeyMaterial.count && inputKeyMaterialLength <= 448
+        requires pseudorandomKey.count >= 32
     } {
-        if slen == 0 {
-            var zero_salt: Span<u8> = StackBuf.alloc(32)
-            for i in 0..32 { zero_salt[i] = 0 }
-            HmacSha256.mac(zero_salt, key_len: 32, ikm, msg_len: ilen, mut prk)
+        if saltLength == 0 {
+            var zeroSalt = Span<u8>(capacity: 32)
+            for index in 0..32 { zeroSalt[index] = 0 }
+            HmacSha256.mac(zeroSalt, key_len: 32, inputKeyMaterial, msg_len: inputKeyMaterialLength, mut pseudorandomKey)
         } else {
-            HmacSha256.mac(salt, key_len: slen, ikm, msg_len: ilen, mut prk)
+            HmacSha256.mac(salt, key_len: saltLength, inputKeyMaterial, msg_len: inputKeyMaterialLength, mut pseudorandomKey)
         }
     }
 
-    private fun expand_block(
-        _ prk: Span<u8>, prk_len plen: usize,
-        _ t_prev: Span<u8>, has_prev: bool,
-        _ info: Span<u8>, info_len ilen: usize,
+    private fun expandBlock(
+        _ pseudorandomKey: Span<u8>, pseudorandomKeyLength: usize,
+        _ previousBlock: Span<u8>, hasPrevious: bool,
+        _ info: Span<u8>, infoLength: usize,
         counter: u8,
-        mut t_out: Span<u8>
+        mut outputBlock: Span<u8>
     )
     spec {
         effects no_alloc, no_recursion
-        requires plen <= prk.count && plen >= 32 && plen <= 1_000_000_000
-        requires t_prev.count >= 32 && ilen <= info.count && ilen <= 256 && t_out.count >= 32
+        requires pseudorandomKeyLength <= pseudorandomKey.count && pseudorandomKeyLength >= 32 && pseudorandomKeyLength <= 1_000_000_000
+        requires previousBlock.count >= 32 && infoLength <= info.count && infoLength <= 256 && outputBlock.count >= 32
     } {
-        var msg: Span<u8> = StackBuf.alloc(320)
-        var mlen: usize = 0
-        if has_prev {
-            for j in 0..32 { msg[j] = t_prev[j] }
-            mlen = 32
+        var message = Span<u8>(capacity: 320)
+        var messageLength: usize = 0
+        if hasPrevious {
+            for index in 0..32 { message[index] = previousBlock[index] }
+            messageLength = 32
         }
-        for j in 0..ilen {
-            if mlen +% j < msg.count { msg[mlen +% j] = info[j] }
+        for index in 0..infoLength {
+            if messageLength +% index < message.count { message[messageLength +% index] = info[index] }
         }
-        mlen = mlen +% ilen
-        if mlen < msg.count {
-            msg[mlen] = counter
-            mlen = mlen +% 1
+        messageLength = messageLength +% infoLength
+        if messageLength < message.count {
+            message[messageLength] = counter
+            messageLength = messageLength +% 1
         }
-        if mlen <= 448 {
-            HmacSha256.mac(prk, key_len: plen, msg, msg_len: mlen, mut t_out)
+        if messageLength <= 448 {
+            HmacSha256.mac(pseudorandomKey, key_len: pseudorandomKeyLength, message, msg_len: messageLength, mut outputBlock)
         }
-        ConstantTime.wipe(mut msg)
+        ConstantTime.wipe(mut message)
     }
 
-    /// RFC 5869 §2.3: `OKM = HKDF-Expand(PRK, info, L)` for `L <= 256` bytes and `info_len <= 256`.
+    /// RFC 5869 §2.3: `outputKeyMaterial = HKDF-Expand(pseudorandomKey, info, outputLength)` (`outputLength <= 256`).
     pub fun expand(
-        _ prk: Span<u8>, prk_len plen: usize,
-        _ info: Span<u8>, info_len ilen: usize,
-        mut okm: Span<u8>, out_len olen: usize
+        _ pseudorandomKey: Span<u8>, pseudorandomKeyLength: usize,
+        _ info: Span<u8>, infoLength: usize,
+        mut outputKeyMaterial: Span<u8>, outputLength: usize
     )
     spec {
         effects no_alloc, no_recursion
-        requires plen <= prk.count && plen >= 32 && plen <= 1_000_000_000
-        requires ilen <= info.count && ilen <= 256
-        requires olen <= okm.count && olen <= 256
+        requires pseudorandomKeyLength <= pseudorandomKey.count && pseudorandomKeyLength >= 32 && pseudorandomKeyLength <= 1_000_000_000
+        requires infoLength <= info.count && infoLength <= 256
+        requires outputLength <= outputKeyMaterial.count && outputLength <= 256
     } {
-        var t_prev: Span<u8> = StackBuf.alloc(32)
-        var t_cur: Span<u8> = StackBuf.alloc(32)
+        var previousBlock = Span<u8>(capacity: 32)
+        var currentBlock = Span<u8>(capacity: 32)
         var produced: usize = 0
         var counter: u8 = 1
 
-        for produced < olen && counter <= 8 limit 8 {
-            HkdfSha256.expand_block(
-                prk, prk_len: plen, t_prev, has_prev: counter > 1,
-                info, info_len: ilen, counter: counter, mut t_cur
+        for produced < outputLength && counter <= 8 limit 8 {
+            HKDFSHA256.expandBlock(
+                pseudorandomKey, pseudorandomKeyLength: pseudorandomKeyLength, previousBlock, hasPrevious: counter > 1,
+                info, infoLength: infoLength, counter: counter, mut currentBlock
             )
-            let rem: usize = olen -% produced
-            let take: usize = rem <= 32 ? rem : 32
-            for j in 0..take {
-                if produced +% j < okm.count { okm[produced +% j] = t_cur[j] }
+            let remaining: usize = outputLength -% produced
+            let take: usize = remaining <= 32 ? remaining : 32
+            for index in 0..take {
+                if produced +% index < outputKeyMaterial.count { outputKeyMaterial[produced +% index] = currentBlock[index] }
             }
-            for j in 0..32 { t_prev[j] = t_cur[j] }
+            for index in 0..32 { previousBlock[index] = currentBlock[index] }
             produced = produced +% take
             counter = counter +% 1
         }
-        ConstantTime.wipe(mut t_prev)
-        ConstantTime.wipe(mut t_cur)
+        ConstantTime.wipe(mut previousBlock)
+        ConstantTime.wipe(mut currentBlock)
     }
 
-    /// RFC 8446 §7.1 & RFC 9001 §5.1 `HKDF-Expand-Label(Secret, Label, Context, Length)`.
-    /// Encodes `HkdfLabel = uint16(Length) || opaque("tls13 " + Label)<7..255> || opaque(Context)<0..255>`.
-    pub fun expand_label(
+    /// RFC 8446 §7.1 & RFC 9001 §5.1 `HKDF-Expand-Label(secret, label, context, outputLength)`.
+    pub fun expandLabel(
         _ secret: Span<u8>,
-        _ label: Span<u8>, label_len llen: usize,
-        _ ctx: Span<u8>, ctx_len clen: usize,
-        mut out: Span<u8>, out_len olen: usize
+        _ label: Span<u8>, labelLength: usize,
+        _ context: Span<u8>, contextLength: usize,
+        mut output: Span<u8>, outputLength: usize
     )
     spec {
         effects no_alloc, no_recursion
         requires secret.count >= 32
-        requires llen <= label.count && llen <= 64
-        requires clen <= ctx.count && clen <= 64
-        requires olen <= out.count && olen <= 256
+        requires labelLength <= label.count && labelLength <= 64
+        requires contextLength <= context.count && contextLength <= 64
+        requires outputLength <= output.count && outputLength <= 256
     } {
-        var info: Span<u8> = StackBuf.alloc(160)
-        // uint16 length (big-endian)
-        info[0] = ((olen >> 8) & 0xFF) as u8
-        info[1] = (olen & 0xFF) as u8
-        // label length = 6 ("tls13 ") + llen
-        let full_llen: usize = 6 +% llen
-        info[2] = (full_llen & 0xFF) as u8
-        info[3] = 116 // 't'
-        info[4] = 108 // 'l'
-        info[5] = 115 // 's'
-        info[6] = 49  // '1'
-        info[7] = 51  // '3'
-        info[8] = 32  // ' '
-        for i in 0..llen {
-            if 9 +% i < info.count { info[9 +% i] = label[i] }
+        var info = Span<u8>(capacity: 160)
+        info[0] = ((outputLength >> 8) & 0xFF) as u8
+        info[1] = (outputLength & 0xFF) as u8
+        let fullLabelLength: usize = 6 +% labelLength
+        info[2] = (fullLabelLength & 0xFF) as u8
+        let prefix: Span<u8> = "tls13 "
+        for index in 0..6 { info[3 + index] = prefix[index] }
+        for index in 0..labelLength {
+            if 9 +% index < info.count { info[9 +% index] = label[index] }
         }
-        let ctx_pos: usize = 9 +% llen
-        if ctx_pos < info.count { info[ctx_pos] = (clen & 0xFF) as u8 }
-        for i in 0..clen {
-            if ctx_pos +% 1 +% i < info.count { info[ctx_pos +% 1 +% i] = ctx[i] }
+        let contextPosition: usize = 9 +% labelLength
+        if contextPosition < info.count { info[contextPosition] = (contextLength & 0xFF) as u8 }
+        for index in 0..contextLength {
+            if contextPosition +% 1 +% index < info.count { info[contextPosition +% 1 +% index] = context[index] }
         }
-        let info_len: usize = ctx_pos +% 1 +% clen
-        if info_len <= 256 {
-            HkdfSha256.expand(secret, prk_len: 32, info, info_len: info_len, mut out, out_len: olen)
+        let infoLength: usize = contextPosition +% 1 +% contextLength
+        if infoLength <= 256 {
+            HKDFSHA256.expand(secret, pseudorandomKeyLength: 32, info, infoLength: infoLength, mut output, outputLength: outputLength)
         }
         ConstantTime.wipe(mut info)
     }
 }
 
-test "HkdfSha256 matches official RFC 5869 Test Case 1 byte-for-byte" {
-    // IKM = 0x0b * 22, salt = 0x00..0x0c (13 B), info = 0xf0..0xf9 (10 B), L = 42
-    var ikm: Span<u8> = StackBuf.alloc(22)
-    for i in 0..22 { ikm[i] = 0x0B }
-    var salt: Span<u8> = StackBuf.alloc(13)
-    for i in 0..13 { salt[i] = i as u8 }
-    var info: Span<u8> = StackBuf.alloc(10)
-    for i in 0..10 { info[i] = (0xF0 +% i) as u8 }
+test "HKDFSHA256 matches official RFC 5869 Test Case 1 byte-for-byte" {
+    var inputKeyMaterial = Span<u8>(capacity: 22)
+    for index in 0..22 { inputKeyMaterial[index] = 0x0B }
+    var salt = Span<u8>(capacity: 13)
+    for index in 0..13 { salt[index] = index as u8 }
+    var info = Span<u8>(capacity: 10)
+    for index in 0..10 { info[index] = (0xF0 +% index) as u8 }
 
-    var prk: Span<u8> = StackBuf.alloc(32)
-    HkdfSha256.extract(salt, salt_len: 13, ikm, ikm_len: 22, mut prk)
-    // Expected PRK = 077709362c2e32df0ddc3f0dc47bba6390b6c73bb50f9c3122ec844ad7c2b3e5
-    let prk_ok: bool = prk[0] == 0x07 && prk[1] == 0x77 && prk[2] == 0x09 && prk[3] == 0x36
-        && prk[30] == 0xB3 && prk[31] == 0xE5
+    var pseudorandomKey = Span<u8>(capacity: 32)
+    HKDFSHA256.extract(salt, saltLength: 13, inputKeyMaterial, inputKeyMaterialLength: 22, mut pseudorandomKey)
+    let pseudorandomKeyValid: bool = pseudorandomKey[0] == 0x07 && pseudorandomKey[1] == 0x77
+        && pseudorandomKey[2] == 0x09 && pseudorandomKey[3] == 0x36
+        && pseudorandomKey[30] == 0xB3 && pseudorandomKey[31] == 0xE5
 
-    var okm: Span<u8> = StackBuf.alloc(42)
-    HkdfSha256.expand(prk, prk_len: 32, info, info_len: 10, mut okm, out_len: 42)
-    // Expected OKM = 3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865
-    let okm_ok: bool = okm[0] == 0x3C && okm[1] == 0xB2 && okm[2] == 0x5F && okm[3] == 0x25
-        && okm[31] == 0xBF && okm[32] == 0x34 && okm[40] == 0x58 && okm[41] == 0x65
-    prk_ok && okm_ok
+    var outputKeyMaterial = Span<u8>(capacity: 42)
+    HKDFSHA256.expand(pseudorandomKey, pseudorandomKeyLength: 32, info, infoLength: 10, mut outputKeyMaterial, outputLength: 42)
+    let outputKeyMaterialValid: bool = outputKeyMaterial[0] == 0x3C && outputKeyMaterial[1] == 0xB2
+        && outputKeyMaterial[2] == 0x5F && outputKeyMaterial[3] == 0x25
+        && outputKeyMaterial[31] == 0xBF && outputKeyMaterial[32] == 0x34
+        && outputKeyMaterial[40] == 0x58 && outputKeyMaterial[41] == 0x65
+    pseudorandomKeyValid && outputKeyMaterialValid
 }

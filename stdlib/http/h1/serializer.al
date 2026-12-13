@@ -8,45 +8,45 @@ use al.std.time.clock
 use al.std.http.types
 
 /// Zero-allocation HTTP/1.x wire serializer (`proven`, `no_alloc`, `no_recursion`).
-pub struct H1Serializer {
+pub struct HTTP1Serializer {
     /// Writes `len` little-endian ASCII bytes from `word` into `out[pos..pos+len)`.
-    pub fun put_w(mut out: Span<u8>, at pos: usize, _ word: u64, len n: usize) -> usize
+    pub fun writeWord(mut out: Span<u8>, at position: usize, _ word: u64, length n: usize) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires pos <= 1_000_000 && n <= 8 && pos + n <= out.count
-        ensures  result == pos + n
+        requires position <= 1_000_000 && n <= 8 && position + n <= out.count
+        ensures  result == position + n
     } {
         for i in 0..n {
-            out[pos + i] = ((word >> ((i *% 8) as u64)) & 0xFF) as u8
+            out[position + i] = ((word >> ((i *% 8) as u64)) & 0xFF) as u8
         }
-        pos + n
+        position + n
     }
 
     /// Writes `src[0..n)` into `out[pos..pos+n)`.
-    pub fun put_bytes(mut out: Span<u8>, at pos: usize, _ src: Span<u8>, len n: usize) -> usize
+    pub fun writeBytes(mut out: Span<u8>, at position: usize, _ source: Span<u8>, length n: usize) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires pos <= 1_000_000 && n <= src.count && n <= 1_000_000 && pos + n <= out.count
-        ensures  result == pos + n
+        requires position <= 1_000_000 && n <= source.count && n <= 1_000_000 && position + n <= out.count
+        ensures  result == position + n
     } {
         for i in 0..n {
-            out[pos + i] = src[i]
+            out[position + i] = source[i]
         }
-        pos + n
+        position + n
     }
 
     /// Writes unsigned decimal `v` into `out[pos..)` and returns the new cursor position.
-    pub fun put_u64_dec(mut out: Span<u8>, at pos: usize, _ v: u64) -> usize
+    pub fun writeU64Decimal(mut out: Span<u8>, at position: usize, _ v: u64) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires pos <= 1_000_000 && pos + 20 <= out.count
-        ensures  result >= pos + 1 && result <= pos + 20
+        requires position <= 1_000_000 && position + 20 <= out.count
+        ensures  result >= position + 1 && result <= position + 20
     } {
         if v == 0 {
-            out[pos] = 48
-            return pos + 1
+            out[position] = 48
+            return position + 1
         }
-        var tmp: Span<u8> = StackBuf.alloc(20)
+        var tmp = Span<u8>(capacity: 20)
         var x: u64 = v
         tmp[0] = (48 +% ((x % 10) as u32)) as u8
         x = x / 10
@@ -59,210 +59,210 @@ pub struct H1Serializer {
             cnt = cnt +% 1
         }
         for i in 0..cnt {
-            if pos +% i < out.count && (cnt -% 1 -% i) < tmp.count {
-                out[pos +% i] = tmp[cnt -% 1 -% i]
+            if position +% i < out.count && (cnt -% 1 -% i) < tmp.count {
+                out[position +% i] = tmp[cnt -% 1 -% i]
             }
         }
-        pos +% cnt
+        position +% cnt
     }
 
     /// Writes an HTTP/1.1 or HTTP/1.0 status line covering all RFC 9110 §15 fail-closed codes.
-    private fun put_status_line(mut out: Span<u8>, at pos: usize, version: u8, status: u16) -> usize
+    private fun writeStatusLine(mut out: Span<u8>, at position: usize, version: u8, status: u16) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires pos <= 999_900 && pos + 48 <= out.count
-        ensures  result >= pos && result <= pos + 48
+        requires position <= 999_900 && position + 48 <= out.count
+        ensures  result >= position && result <= position + 48
     } {
-        var p: usize = pos
-        if version == HttpVersion.http10() {
+        var cursor: usize = 0
+        if version == HTTPVersion.http10() {
             let v10: Span<u8> = "HTTP/1.0"
-            p = H1Serializer.put_bytes(mut out, at: pos, v10, len: 8)
+            cursor = HTTP1Serializer.writeBytes(mut out, at: position, v10, length: 8)
         } else {
             let v11: Span<u8> = "HTTP/1.1"
-            p = H1Serializer.put_bytes(mut out, at: pos, v11, len: 8)
+            cursor = HTTP1Serializer.writeBytes(mut out, at: position, v11, length: 8)
         }
         switch status {
-            case 200 { let s: Span<u8> = " 200 OK\r\n"; H1Serializer.put_bytes(mut out, at: p, s, len: 9) }
-            case 400 { let s: Span<u8> = " 400 Bad Request\r\n"; H1Serializer.put_bytes(mut out, at: p, s, len: 18) }
-            case 404 { let s: Span<u8> = " 404 Not Found\r\n"; H1Serializer.put_bytes(mut out, at: p, s, len: 16) }
-            case 408 { let s: Span<u8> = " 408 Request Timeout\r\n"; H1Serializer.put_bytes(mut out, at: p, s, len: 22) }
-            case 413 { let s: Span<u8> = " 413 Content Too Large\r\n"; H1Serializer.put_bytes(mut out, at: p, s, len: 24) }
-            case 414 { let s: Span<u8> = " 414 URI Too Long\r\n"; H1Serializer.put_bytes(mut out, at: p, s, len: 19) }
-            case 431 { let s: Span<u8> = " 431 Headers Too Large\r\n"; H1Serializer.put_bytes(mut out, at: p, s, len: 24) }
-            case 501 { let s: Span<u8> = " 501 Not Implemented\r\n"; H1Serializer.put_bytes(mut out, at: p, s, len: 22) }
-            case 503 { let s: Span<u8> = " 503 Service Unavailable\r\n"; H1Serializer.put_bytes(mut out, at: p, s, len: 26) }
-            case 505 { let s: Span<u8> = " 505 Version Not Supported\r\n"; H1Serializer.put_bytes(mut out, at: p, s, len: 28) }
-            default  { let s: Span<u8> = " 500 Internal Error\r\n"; H1Serializer.put_bytes(mut out, at: p, s, len: 21) }
+            case 200 { let s: Span<u8> = " 200 OK\r\n"; HTTP1Serializer.writeBytes(mut out, at: cursor, s, length: 9) }
+            case 400 { let s: Span<u8> = " 400 Bad Request\r\n"; HTTP1Serializer.writeBytes(mut out, at: cursor, s, length: 18) }
+            case 404 { let s: Span<u8> = " 404 Not Found\r\n"; HTTP1Serializer.writeBytes(mut out, at: cursor, s, length: 16) }
+            case 408 { let s: Span<u8> = " 408 Request Timeout\r\n"; HTTP1Serializer.writeBytes(mut out, at: cursor, s, length: 22) }
+            case 413 { let s: Span<u8> = " 413 Content Too Large\r\n"; HTTP1Serializer.writeBytes(mut out, at: cursor, s, length: 24) }
+            case 414 { let s: Span<u8> = " 414 URI Too Long\r\n"; HTTP1Serializer.writeBytes(mut out, at: cursor, s, length: 19) }
+            case 431 { let s: Span<u8> = " 431 Headers Too Large\r\n"; HTTP1Serializer.writeBytes(mut out, at: cursor, s, length: 24) }
+            case 501 { let s: Span<u8> = " 501 Not Implemented\r\n"; HTTP1Serializer.writeBytes(mut out, at: cursor, s, length: 22) }
+            case 503 { let s: Span<u8> = " 503 Service Unavailable\r\n"; HTTP1Serializer.writeBytes(mut out, at: cursor, s, length: 26) }
+            case 505 { let s: Span<u8> = " 505 Version Not Supported\r\n"; HTTP1Serializer.writeBytes(mut out, at: cursor, s, length: 28) }
+            default  { let s: Span<u8> = " 500 Internal Error\r\n"; HTTP1Serializer.writeBytes(mut out, at: cursor, s, length: 21) }
         }
     }
 
     /// Writes `Content-Type: <kind>\r\n` (`0 = text/plain`, `1 = application/json`, `2 = application/octet-stream`).
-    private fun put_content_type(mut out: Span<u8>, at pos: usize, kind: u8) -> usize
+    private fun writeContentType(mut out: Span<u8>, at position: usize, kind: u8) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires pos <= 999_900 && pos + 48 <= out.count
-        ensures  result >= pos && result <= pos + 48
+        requires position <= 999_900 && position + 48 <= out.count
+        ensures  result >= position && result <= position + 48
     } {
         if kind == 1 {
-            let ct: Span<u8> = "Content-Type: application/json\r\n"
-            return H1Serializer.put_bytes(mut out, at: pos, ct, len: 32)
+            let contentType: Span<u8> = "Content-Type: application/json\r\n"
+            return HTTP1Serializer.writeBytes(mut out, at: position, contentType, length: 32)
         }
         if kind == 2 {
-            let ct: Span<u8> = "Content-Type: application/octet-stream\r\n"
-            return H1Serializer.put_bytes(mut out, at: pos, ct, len: 40)
+            let contentType: Span<u8> = "Content-Type: application/octet-stream\r\n"
+            return HTTP1Serializer.writeBytes(mut out, at: position, contentType, length: 40)
         }
-        let ct: Span<u8> = "Content-Type: text/plain\r\n"
-        H1Serializer.put_bytes(mut out, at: pos, ct, len: 26)
+        let contentType: Span<u8> = "Content-Type: text/plain\r\n"
+        HTTP1Serializer.writeBytes(mut out, at: position, contentType, length: 26)
     }
 
     /// Writes `Content-Length: <blen>\r\nDate: <29 bytes>\r\n[Connection: close\r\n]\r\n`.
-    private fun put_std_headers(
+    private fun writeStandardHeaders(
         mut out: Span<u8>,
-        at pos: usize,
-        blen: usize,
-        _ date29: Span<u8>,
-        keep_alive: bool
+        at position: usize,
+        bodyLength: usize,
+        _ dateHeader: Span<u8>,
+        keepAlive: bool
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires pos <= 999_800 && date29.count >= 29 && pos + 128 <= out.count
-        ensures  result >= pos && result <= pos + 128
+        requires position <= 999_800 && dateHeader.count >= 29 && position + 128 <= out.count
+        ensures  result >= position && result <= position + 128
     } {
-        let cl_h: Span<u8> = "Content-Length: "
-        let dt_h: Span<u8> = "\r\nDate: "
+        let contentLengthHeader: Span<u8> = "Content-Length: "
+        let datePrefix: Span<u8> = "\r\nDate: "
         let crlf: Span<u8> = "\r\n"
-        var p: usize = H1Serializer.put_bytes(mut out, at: pos, cl_h, len: 16)
-        p = H1Serializer.put_u64_dec(mut out, at: p, blen as u64)
-        p = H1Serializer.put_bytes(mut out, at: p, dt_h, len: 8)
-        p = H1Serializer.put_bytes(mut out, at: p, date29, len: 29)
-        p = H1Serializer.put_bytes(mut out, at: p, crlf, len: 2)
-        if !keep_alive {
-            let cl: Span<u8> = "Connection: close\r\n"
-            p = H1Serializer.put_bytes(mut out, at: p, cl, len: 19)
+        var p: usize = HTTP1Serializer.writeBytes(mut out, at: position, contentLengthHeader, length: 16)
+        p = HTTP1Serializer.writeU64Decimal(mut out, at: p, bodyLength as u64)
+        p = HTTP1Serializer.writeBytes(mut out, at: p, datePrefix, length: 8)
+        p = HTTP1Serializer.writeBytes(mut out, at: p, dateHeader, length: 29)
+        p = HTTP1Serializer.writeBytes(mut out, at: p, crlf, length: 2)
+        if !keepAlive {
+            let contentLength: Span<u8> = "Connection: close\r\n"
+            p = HTTP1Serializer.writeBytes(mut out, at: p, contentLength, length: 19)
         }
-        H1Serializer.put_bytes(mut out, at: p, crlf, len: 2)
+        HTTP1Serializer.writeBytes(mut out, at: p, crlf, length: 2)
     }
 
     /// Writes HTTP/1.x status line + standard headers directly at `out[off..)` (zero intermediate copy!).
     /// Returns the cursor immediately after `\r\n\r\n` (for HTTP/0.9 returns `off` unchanged).
-    pub fun write_head_at(
+    pub fun writeHeadAt(
         mut out: Span<u8>,
-        at off: usize,
+        at offset: usize,
         version: u8,
         status: u16,
-        content_type_kind: u8,
-        blen: usize,
-        _ date29: Span<u8>,
-        keep_alive: bool
+        contentTypeKind: u8,
+        bodyLength: usize,
+        _ dateHeader: Span<u8>,
+        keepAlive: bool
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires off <= 990_000 && date29.count >= 29 && off + 256 <= out.count
-        ensures  result >= off && result <= off + 256
+        requires offset <= 990_000 && dateHeader.count >= 29 && offset + 256 <= out.count
+        ensures  result >= offset && result <= offset + 256
     } {
-        if version == HttpVersion.http09() { return off }
-        var p: usize = H1Serializer.put_status_line(mut out, at: off, version: version, status: status)
-        p = H1Serializer.put_content_type(mut out, at: p, kind: content_type_kind)
-        H1Serializer.put_std_headers(mut out, at: p, blen: blen, date29, keep_alive: keep_alive)
+        if version == HTTPVersion.http09() { return offset }
+        var p: usize = HTTP1Serializer.writeStatusLine(mut out, at: offset, version: version, status: status)
+        p = HTTP1Serializer.writeContentType(mut out, at: p, kind: contentTypeKind)
+        HTTP1Serializer.writeStandardHeaders(mut out, at: p, bodyLength: bodyLength, dateHeader, keepAlive: keepAlive)
     }
 
     /// Writes a fail-closed RFC 9110 §15 error response (`Connection: close`, `Content-Length: 0`) at `out[off..)`.
-    pub fun write_error_at(
+    pub fun writeErrorAt(
         mut out: Span<u8>,
-        at off: usize,
-        err_code: u32,
-        _ date29: Span<u8>
+        at offset: usize,
+        errorCode: u32,
+        _ dateHeader: Span<u8>
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires off <= 990_000 && date29.count >= 29 && off + 256 <= out.count
-        ensures  result >= off && result <= off + 256
+        requires offset <= 990_000 && dateHeader.count >= 29 && offset + 256 <= out.count
+        ensures  result >= offset && result <= offset + 256
     } {
-        H1Serializer.write_head_at(
-            mut out, at: off, version: HttpVersion.http11(),
-            status: HttpErr.http_status(err_code), content_type_kind: 0,
-            blen: 0, date29, keep_alive: false
+        HTTP1Serializer.writeHeadAt(
+            mut out, at: offset, version: HTTPVersion.http11(),
+            status: HTTPError.httpStatus(errorCode), contentTypeKind: 0,
+            bodyLength: 0, dateHeader, keepAlive: false
         )
     }
 
     /// Serializes a complete HTTP/0.9, HTTP/1.0, or HTTP/1.1 response into `out`.
-    pub fun write_response(
+    pub fun writeResponse(
         mut out: Span<u8>,
         version: u8,
         status: u16,
-        content_type_kind: u8,
-        _ date29: Span<u8>,
-        keep_alive: bool,
+        contentTypeKind: u8,
+        _ dateHeader: Span<u8>,
+        keepAlive: bool,
         _ body: Span<u8>,
-        body_len blen: usize
+        bodyLength bodyLength: usize
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires date29.count >= 29 && blen <= body.count && blen <= 990_000
-        requires blen + 256 <= out.count
+        requires dateHeader.count >= 29 && bodyLength <= body.count && bodyLength <= 990_000
+        requires bodyLength + 256 <= out.count
         ensures  result <= out.count
     } {
-        let p: usize = H1Serializer.write_head_at(
+        let p: usize = HTTP1Serializer.writeHeadAt(
             mut out, at: 0, version: version, status: status,
-            content_type_kind: content_type_kind, blen: blen, date29, keep_alive: keep_alive
+            contentTypeKind: contentTypeKind, bodyLength: bodyLength, dateHeader, keepAlive: keepAlive
         )
-        H1Serializer.put_bytes(mut out, at: p, body, len: blen)
+        HTTP1Serializer.writeBytes(mut out, at: p, body, length: bodyLength)
     }
 
     /// Serializes a client HTTP/1.1 GET or POST request into `out`.
-    pub fun write_client_request(
+    pub fun writeClientRequest(
         mut out: Span<u8>,
         method: u8,
-        _ path: Span<u8>, path_len plen: usize,
-        _ host: Span<u8>, host_len hlen: usize,
-        _ body: Span<u8>, body_len blen: usize
+        _ path: Span<u8>, pathLength plen: usize,
+        _ host: Span<u8>, hostLength hostLength: usize,
+        _ body: Span<u8>, bodyLength bodyLength: usize
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires plen <= path.count && plen <= 4_096 && hlen <= host.count && hlen <= 255
-        requires blen <= body.count && blen <= 1_000_000
-        requires plen + hlen + blen + 128 <= out.count
+        requires plen <= path.count && plen <= 4_096 && hostLength <= host.count && hostLength <= 255
+        requires bodyLength <= body.count && bodyLength <= 1_000_000
+        requires plen + hostLength + bodyLength + 128 <= out.count
         ensures  result <= out.count
     } {
         var p: usize = 0
-        if method == HttpMethod.post() {
-            p = H1Serializer.put_w(mut out, at: p, 0x2054534F50, len: 5) // "POST "
+        if method == HTTPMethod.post() {
+            p = HTTP1Serializer.writeWord(mut out, at: p, 0x2054534F50, length: 5) // "POST "
         } else {
-            p = H1Serializer.put_w(mut out, at: p, 0x20544547, len: 4)   // "GET "
+            p = HTTP1Serializer.writeWord(mut out, at: p, 0x20544547, length: 4)   // "GET "
         }
-        p = H1Serializer.put_bytes(mut out, at: p, path, len: plen)
-        p = H1Serializer.put_w(mut out, at: p, 0x54544820, len: 4)       // " HTT"
-        p = H1Serializer.put_w(mut out, at: p, 0x0A0D312E312F50, len: 7) // "P/1.1\r\n"
-        p = H1Serializer.put_w(mut out, at: p, 0x203A74736F48, len: 6)   // "Host: "
-        p = H1Serializer.put_bytes(mut out, at: p, host, len: hlen)
-        p = H1Serializer.put_w(mut out, at: p, 0x0A0D, len: 2)
-        if blen > 0 {
-            p = H1Serializer.put_w(mut out, at: p, 0x2D746E65746E6F43, len: 8)
-            p = H1Serializer.put_w(mut out, at: p, 0x203A6874676E654C, len: 8)
-            p = H1Serializer.put_u64_dec(mut out, at: p, blen as u64)
-            p = H1Serializer.put_w(mut out, at: p, 0x0A0D, len: 2)
+        p = HTTP1Serializer.writeBytes(mut out, at: p, path, length: plen)
+        p = HTTP1Serializer.writeWord(mut out, at: p, 0x54544820, length: 4)       // " HTT"
+        p = HTTP1Serializer.writeWord(mut out, at: p, 0x0A0D312E312F50, length: 7) // "P/1.1\r\n"
+        p = HTTP1Serializer.writeWord(mut out, at: p, 0x203A74736F48, length: 6)   // "Host: "
+        p = HTTP1Serializer.writeBytes(mut out, at: p, host, length: hostLength)
+        p = HTTP1Serializer.writeWord(mut out, at: p, 0x0A0D, length: 2)
+        if bodyLength > 0 {
+            p = HTTP1Serializer.writeWord(mut out, at: p, 0x2D746E65746E6F43, length: 8)
+            p = HTTP1Serializer.writeWord(mut out, at: p, 0x203A6874676E654C, length: 8)
+            p = HTTP1Serializer.writeU64Decimal(mut out, at: p, bodyLength as u64)
+            p = HTTP1Serializer.writeWord(mut out, at: p, 0x0A0D, length: 2)
         }
-        p = H1Serializer.put_w(mut out, at: p, 0x0A0D, len: 2)
-        if blen > 0 { p = H1Serializer.put_bytes(mut out, at: p, body, len: blen) }
+        p = HTTP1Serializer.writeWord(mut out, at: p, 0x0A0D, length: 2)
+        if bodyLength > 0 { p = HTTP1Serializer.writeBytes(mut out, at: p, body, length: bodyLength) }
         p
     }
 }
 
 test "H1Serializer writes valid HTTP/1.1 200 OK with RFC 9110 Date and HTTP/0.9 raw body" {
-    var date29: Span<u8> = StackBuf.alloc(32)
-    let _dn: usize = Clock.format_imf_fixdate(784_111_777, mut date29)
-    var body: Span<u8> = StackBuf.alloc(16)
+    var dateHeader = Span<u8>(capacity: 32)
+    let _dn: usize = Clock.formatIMFFixdate(784_111_777, mut dateHeader)
+    var body = Span<u8>(capacity: 16)
     body[0]=72;body[1]=101;body[2]=108;body[3]=108;body[4]=111 // "Hello"
 
-    var out: Span<u8> = StackBuf.alloc(512)
-    let n1: usize = H1Serializer.write_response(
-        mut out, version: HttpVersion.http11(), status: 200, content_type_kind: 0,
-        date29, keep_alive: true, body, body_len: 5
+    var out = Span<u8>(capacity: 512)
+    let n1: usize = HTTP1Serializer.writeResponse(
+        mut out, version: HTTPVersion.http11(), status: 200, contentTypeKind: 0,
+        dateHeader, keepAlive: true, body, bodyLength: 5
     )
-    var out09: Span<u8> = StackBuf.alloc(32)
-    let n09: usize = H1Serializer.write_response(
-        mut out09, version: HttpVersion.http09(), status: 200, content_type_kind: 0,
-        date29, keep_alive: false, body, body_len: 5
+    var out09 = Span<u8>(capacity: 32)
+    let n09: usize = HTTP1Serializer.writeResponse(
+        mut out09, version: HTTPVersion.http09(), status: 200, contentTypeKind: 0,
+        dateHeader, keepAlive: false, body, bodyLength: 5
     )
     // Verify HTTP/1.1 starts with "HTTP/1.1 200 OK\r\n" and ends with "Hello"
     let ok1: bool = n1 > 80 && out[0] == 72 && out[9] == 50 && out[10] == 48 && out[11] == 48

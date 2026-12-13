@@ -1,117 +1,114 @@
-/// Linear POSIX/Darwin UDP socket (`UdpSocket`) with `SO_REUSEPORT` & `sendto`/`recvfrom` (`proven`).
-///
-/// Shares POSIX socket bindings & `sockaddr_in` helpers via `al.std.net.posix` (`PosixNet`).
+/// Linear POSIX/Darwin UDP socket (`UDPSocket`) with `SO_REUSEPORT` & `sendto`/`recvfrom` (`proven`).
 proven mod al.std.net.udp
 
 use al.std.core.ops
 use al.std.net.posix
 
-native fun sendto(_ fd: i32, _ buf: Span<u8>, _ len: usize, _ flags: i32, _ addr: Span<u8>, _ addrlen: u32) -> i64
+native fun sendto(_ fileDescriptor: i32, _ buffer: Span<u8>, _ length: usize, _ flags: i32, _ address: Span<u8>, _ addressLength: u32) -> i64
 native fun recvfrom(
-    _ fd: i32,
-    mut buf: Span<u8>,
-    _ len: usize,
+    _ fileDescriptor: i32,
+    mut buffer: Span<u8>,
+    _ length: usize,
     _ flags: i32,
-    mut addr: Span<u8>,
-    mut addrlen: Span<u32>
+    mut address: Span<u8>,
+    mut addressLength: Span<u32>
 ) -> i64
 
 /// Typed error domain for UDP socket operations.
-pub enum UdpError {
-    case socket_failed
-    case bind_failed
-    case send_failed
-    case recv_failed
-    case option_failed
+pub enum UDPError {
+    case socketFailed
+    case bindFailed
+    case sendFailed
+    case receiveFailed
+    case optionFailed
 }
 
-/// UDP helper facade delegating to shared `PosixNet` (`proven`).
-pub struct Udp {
-    pub fun encode_loopback(mut addr: Span<u8>, port: u16)
-    spec { effects no_alloc, no_recursion; requires addr.count >= 16 } {
-        PosixNet.encode_loopback(mut addr, port: port)
+/// UDP helper facade delegating to shared `POSIXNet` (`proven`).
+pub struct UDP {
+    pub fun encodeLoopback(mut address: Span<u8>, port: u16)
+    spec { effects no_alloc, no_recursion; requires address.count >= 16 } {
+        POSIXNet.encodeLoopback(mut address, port: port)
     }
 
-    pub fun decode_port(_ addr: Span<u8>) -> u16
-    spec { effects no_alloc, no_recursion; requires addr.count >= 4 } {
-        PosixNet.decode_port(addr)
+    pub fun decodePort(_ address: Span<u8>) -> u16
+    spec { effects no_alloc, no_recursion; requires address.count >= 4 } {
+        POSIXNet.decodePort(address)
     }
 }
 
-/// Linear POSIX UDP socket — guaranteed exact-once `release()` by `AlCheck`.
-pub linear struct UdpSocket: Releasable {
-    let fd: i32
-    let local_port: u16
+/// Linear POSIX UDP socket — automatically released via `Releasable`.
+pub linear struct UDPSocket: Releasable {
+    let fileDescriptor: i32
+    let localPort: u16
 
-    pub fun raw_fd(self) -> i32 spec { ensures result == self.fd } { self.fd }
-    pub fun port(self) -> u16 spec { ensures result == self.local_port } { self.local_port }
+    pub fun rawFileDescriptor(self) -> i32 spec { ensures result == self.fileDescriptor } { self.fileDescriptor }
+    pub fun port(self) -> u16 spec { ensures result == self.localPort } { self.localPort }
 
     /// Binds a linear UDP socket on `127.0.0.1:port` (`port == 0` picks an ephemeral port).
-    /// Enables `SO_REUSEADDR` + `SO_REUSEPORT` when `reuse_port == true` (for thread-per-core QUIC reactors).
-    pub fun bind_loopback(port: u16, reuse_port: bool) throws(UdpError) -> UdpSocket
+    pub fun bindLoopback(port: u16, reusePort: bool) throws(UDPError) -> UDPSocket
     spec { effects no_alloc, no_recursion } {
-        let fd: i32 = PosixNet.open_socket(domain: PosixNet.af_inet(), kind: PosixNet.sock_dgram(), proto: PosixNet.ipproto_udp())
-        if fd < 0 { throw .socket_failed }
-        let _r1: i32 = PosixNet.set_opt_u32(fd, level: PosixNet.sol_socket(), opt: PosixNet.so_reuseaddr(), val: 1)
-        if reuse_port {
-            let _r2: i32 = PosixNet.set_opt_u32(fd, level: PosixNet.sol_socket(), opt: PosixNet.so_reuseport(), val: 1)
+        let descriptor: i32 = POSIXNet.openSocket(domain: POSIXNet.afInet(), kind: POSIXNet.sockDatagram(), protocolNumber: POSIXNet.ipProtoUDP())
+        if descriptor < 0 { throw .socketFailed }
+        let _reuseAddress: i32 = POSIXNet.setOptionU32(descriptor, level: POSIXNet.solSocket(), option: POSIXNet.soReuseAddress(), value: 1)
+        if reusePort {
+            let _reusePort: i32 = POSIXNet.setOptionU32(descriptor, level: POSIXNet.solSocket(), option: POSIXNet.soReusePort(), value: 1)
         }
-        if PosixNet.bind_loopback_fd(fd, port: port) != 0 {
-            PosixNet.close_fd(fd); throw .bind_failed
+        if POSIXNet.bindLoopbackFileDescriptor(descriptor, port: port) != 0 {
+            POSIXNet.closeFileDescriptor(descriptor); throw .bindFailed
         }
-        UdpSocket(fd: fd, local_port: PosixNet.bound_port(fd))
+        UDPSocket(fileDescriptor: descriptor, localPort: POSIXNet.boundPort(descriptor))
     }
 
-    /// Sends a single datagram `buf[0..n)` to `127.0.0.1:peer_port`.
-    pub fun send_to_loopback(self, _ buf: Span<u8>, len n: usize, port peer_port: u16) throws(UdpError) -> i64
-    spec { effects no_alloc, no_recursion; requires n <= buf.count } {
-        var dst: Span<u8> = StackBuf.alloc(16)
-        PosixNet.encode_loopback(mut dst, port: peer_port)
-        let sent: i64 = sendto(self.fd, buf, n, 0, dst, 16)
-        if sent < 0 { throw .send_failed }
-        sent
+    /// Sends a single datagram `buffer[0..length)` to `127.0.0.1:peerPort`.
+    pub fun sendToLoopback(self, _ buffer: Span<u8>, length: usize, port peerPort: u16) throws(UDPError) -> i64
+    spec { effects no_alloc, no_recursion; requires length <= buffer.count } {
+        var destination = Span<u8>(capacity: 16)
+        POSIXNet.encodeLoopback(mut destination, port: peerPort)
+        let sentCount: i64 = sendto(self.fileDescriptor, buffer, length, 0, destination, 16)
+        if sentCount < 0 { throw .sendFailed }
+        sentCount
     }
 
-    /// Sends a non-blocking datagram (`MSG_DONTWAIT`) to `127.0.0.1:peer_port`.
-    pub fun send_to_loopback_nonblock(self, _ buf: Span<u8>, len n: usize, port peer_port: u16) -> i64
-    spec { effects no_alloc, no_recursion; requires n <= buf.count } {
-        var dst: Span<u8> = StackBuf.alloc(16)
-        PosixNet.encode_loopback(mut dst, port: peer_port)
-        sendto(self.fd, buf, n, PosixNet.msg_dontwait(), dst, 16)
+    /// Sends a non-blocking datagram (`MSG_DONTWAIT`) to `127.0.0.1:peerPort`.
+    pub fun sendToLoopbackNonblocking(self, _ buffer: Span<u8>, length: usize, port peerPort: u16) -> i64
+    spec { effects no_alloc, no_recursion; requires length <= buffer.count } {
+        var destination = Span<u8>(capacity: 16)
+        POSIXNet.encodeLoopback(mut destination, port: peerPort)
+        sendto(self.fileDescriptor, buffer, length, POSIXNet.messageDontWait(), destination, 16)
     }
 
-    /// Receives a datagram into `buf[0..n)` and writes sender `sockaddr_in` into `peer_addr[0..16)`.
-    pub fun recv_from(self, mut buf: Span<u8>, len n: usize, mut peer_addr: Span<u8>) throws(UdpError) -> i64
-    spec { effects no_alloc, no_recursion; requires n <= buf.count && peer_addr.count >= 16 } {
-        var plen: Span<u32> = [16]
-        let got: i64 = recvfrom(self.fd, mut buf, n, 0, mut peer_addr, mut plen)
-        if got < 0 { throw .recv_failed }
-        got
+    /// Receives a datagram into `buffer[0..length)` and writes sender `sockaddr_in` into `peerAddress[0..16)`.
+    pub fun receiveFrom(self, mut buffer: Span<u8>, length: usize, mut peerAddress: Span<u8>) throws(UDPError) -> i64
+    spec { effects no_alloc, no_recursion; requires length <= buffer.count && peerAddress.count >= 16 } {
+        var peerLength: Span<u32> = [16]
+        let receivedCount: i64 = recvfrom(self.fileDescriptor, mut buffer, length, 0, mut peerAddress, mut peerLength)
+        if receivedCount < 0 { throw .receiveFailed }
+        receivedCount
     }
 
-    /// Consumes and closes the UDP socket descriptor.
+    /// Consumes and closes the UDP socket file descriptor.
     pub fun release(move self)
-    spec { effects no_alloc, no_recursion } { PosixNet.close_fd(self.fd) }
+    spec { effects no_alloc, no_recursion } { POSIXNet.closeFileDescriptor(self.fileDescriptor) }
 }
 
-test "UdpSocket loopback datagram round-trip with SO_REUSEPORT" {
-    var ok: bool = false
+test "UDPSocket loopback datagram round-trip with SO_REUSEPORT" {
+    var succeeded: bool = false
     do {
-        let server: UdpSocket = try UdpSocket.bind_loopback(port: 0, reuse_port: true)
-        let client: UdpSocket = try UdpSocket.bind_loopback(port: 0, reuse_port: false)
+        let server: UDPSocket = try UDPSocket.bindLoopback(port: 0, reusePort: true)
+        let client: UDPSocket = try UDPSocket.bindLoopback(port: 0, reusePort: false)
 
-        let tx: Span<u8> = "QUIC"
-        let sent: i64 = try client.send_to_loopback(tx, len: 4, port: server.port())
+        let payload: Span<u8> = "QUIC"
+        let sentCount: i64 = try client.sendToLoopback(payload, length: 4, port: server.port())
 
-        var rx = Span<u8>(capacity: 16)
-        var peer = Span<u8>(capacity: 16)
-        let got: i64 = try server.recv_from(mut rx, len: 16, mut peer)
-        let peer_p: u16 = Udp.decode_port(peer)
+        var receiveBuffer = Span<u8>(capacity: 16)
+        var peerAddress = Span<u8>(capacity: 16)
+        let receivedCount: i64 = try server.receiveFrom(mut receiveBuffer, length: 16, mut peerAddress)
+        let peerPort: u16 = UDP.decodePort(peerAddress)
 
-        ok = sent == 4 && got == 4 && peer_p == client.port()
-            && rx[0] == 81 && rx[1] == 85 && rx[2] == 73 && rx[3] == 67
+        succeeded = sentCount == 4 && receivedCount == 4 && peerPort == client.port()
+            && receiveBuffer[0] == 81 && receiveBuffer[1] == 85 && receiveBuffer[2] == 73 && receiveBuffer[3] == 67
     } catch _ {
-        ok = false
+        succeeded = false
     }
-    ok
+    succeeded
 }

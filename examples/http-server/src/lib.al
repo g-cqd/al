@@ -1,5 +1,5 @@
 /// Pure-`al` multi-threaded HTTP/1.1 loopback server powered by `al.std.http.*` (`proven`),
-/// linear [[TcpListener]]/[[TcpStream]], RFC 9110 `Clock.format_imf_fixdate`, and `async let`.
+/// linear [[TCPListener]]/[[TCPStream]], RFC 9110 `Clock.formatIMFFixdate`, and `async let`.
 mod http_server
 
 use al.std.concurrency.atomic
@@ -9,33 +9,33 @@ use al.std.net.tcp
 use al.std.time.clock
 
 /// Loopback HTTP/1.1 example server backed directly by the `100% proven` `al.std.http.server.server` engine.
-pub struct ExampleHttpServer {
-    /// Serves `expected` sequential HTTP/1.1 connections on `listener` via `HttpServer.handle_bytes`,
+pub struct ExampleHTTPServer {
+    /// Serves `expected` sequential HTTP/1.1 connections on `listener` via `HTTPServer.handleBytes`,
     /// enforcing RFC 9110/9112 parsing, `Host` validation, smuggling rejection & RFC 9110 `Date:`.
-    pub fun serve_batch(_ listener: TcpListener, expected: u32) throws(NetError) -> u32 {
+    pub fun serveBatch(_ listener: TCPListener, expected: u32) throws(NetError) -> u32 {
         var served: u32 = 0
-        var rx = Span<u8>(capacity: 4_096)
-        var tx = Span<u8>(capacity: 8_192)
-        var close_flag = Span<u32>(capacity: 1)
-        var date29 = Span<u8>(capacity: 32)
-        let now_s: i64 = Clock.unix_sec()
-        let safe_s: u64 = (now_s >= 0 && now_s <= 253_402_300_799) ? (now_s as u64) : 784_111_777
-        let _dn: usize = Clock.format_imf_fixdate(safe_s, mut date29)
-        let limits: HttpLimits = HttpLimits.defaults()
+        var receiveBuffer = Span<u8>(capacity: 4_096)
+        var transmitBuffer = Span<u8>(capacity: 8_192)
+        var closeFlag = Span<u32>(capacity: 1)
+        var dateHeader = Span<u8>(capacity: 32)
+        let nowSeconds: i64 = Clock.unixSeconds()
+        let safeSeconds: u64 = (nowSeconds >= 0 && nowSeconds <= 253_402_300_799) ? (nowSeconds as u64) : 784_111_777
+        let _dateLength: usize = Clock.formatIMFFixdate(safeSeconds, mut dateHeader)
+        let limits: HTTPLimits = HTTPLimits.defaults()
 
         let count: usize = expected as usize
         for _ in 0..count {
-            let conn: TcpStream = try listener.accept_stream()
-            let ready: bool = try conn.wait_readable()
+            let connection: TCPStream = try listener.acceptStream()
+            let ready: bool = try connection.waitReadable()
             if ready {
-                let n: i64 = try conn.recv_into(mut rx, len: 4_096)
-                if n > 0 && (n as usize) <= 4_096 {
-                    let wn: usize = HttpServer.handle_bytes(
-                        rx, rx_len: n as usize, limits: limits, date29,
-                        max_pipelined: 1, mut tx, mut close_flag
+                let received: i64 = try connection.receiveInto(mut receiveBuffer, length: 4_096)
+                if received > 0 && (received as usize) <= 4_096 {
+                    let written: usize = HTTPServer.handleBytes(
+                        receiveBuffer, receiveLength: received as usize, limits: limits, dateHeader,
+                        maximumPipelined: 1, mut transmitBuffer, mut closeFlag
                     )
-                    if wn > 0 && wn <= tx.count {
-                        let _sent: i64 = try conn.send_bytes(tx, len: wn)
+                    if written > 0 && written <= transmitBuffer.count {
+                        let _sent: i64 = try connection.sendBytes(transmitBuffer, length: written)
                         served = served +% 1
                     }
                 }
@@ -47,39 +47,37 @@ pub struct ExampleHttpServer {
 
 suite "Pure-al HTTP/1.1 Server powered by al.std.http.* (Linear TCP + async let)" {
     serialized async throws test "Serves RFC 9112 /plaintext & rejects CL+TE smuggling over loopback TCP" {
-        let listener: TcpListener = try TcpListener.bind_loopback(port: 0, backlog: 64)
+        let listener: TCPListener = try TCPListener.bindLoopback(port: 0, backlog: 64)
         let port: u16 = listener.port()
 
-        async let server_served: u32 = {
+        async let serverServed: u32 = {
             do {
-                try ExampleHttpServer.serve_batch(listener, expected: 4)
-            } catch _err {
+                try ExampleHTTPServer.serveBatch(listener, expected: 4)
+            } catch _error {
                 0
             }
         }
 
-        var ok_responses: Atomic<u64> = Atomic<u64>.create(0)
-        var rx = Span<u8>(capacity: 512)
-        // 3 valid HTTP/1.1 GET /plaintext requests -> 200 OK
-        for _i in 0..3 {
-            let client: TcpStream = try TcpStream.connect_loopback(port: port)
-            let req: Span<u8> = "GET /plaintext HTTP/1.1\r\nHost: localhost\r\n\r\n"
-            let _s: i64 = try client.send_bytes(req, len: req.count)
-            let ready: bool = try client.wait_readable()
-            let n: i64 = ready ? (try client.recv_into(mut rx, len: 512)) : 0
-            if n > 80 && rx[9] == 50 && rx[10] == 48 && rx[11] == 48 {
-                let _prev: u64 = ok_responses.fetch_add(1)
+        var okResponses: Atomic<u64> = Atomic<u64>.create(0)
+        var receiveBuffer = Span<u8>(capacity: 512)
+        for _ in 0..3 {
+            let client: TCPStream = try TCPStream.connectLoopback(port: port)
+            let request: Span<u8> = "GET /plaintext HTTP/1.1\r\nHost: localhost\r\n\r\n"
+            let _sent: i64 = try client.sendBytes(request, length: request.count)
+            let ready: bool = try client.waitReadable()
+            let received: i64 = ready ? (try client.receiveInto(mut receiveBuffer, length: 512)) : 0
+            if received > 80 && receiveBuffer[9] == 50 && receiveBuffer[10] == 48 && receiveBuffer[11] == 48 {
+                let _previous: u64 = okResponses.fetch_add(1)
             }
         }
-        // 1 CL+TE smuggling attempt -> 400 Bad Request
-        let bad_client: TcpStream = try TcpStream.connect_loopback(port: port)
+        let badClient: TCPStream = try TCPStream.connectLoopback(port: port)
         let smuggle: Span<u8> = "POST /echo HTTP/1.1\r\nHost: localhost\r\nContent-Length: 5\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n"
-        let _bs: i64 = try bad_client.send_bytes(smuggle, len: smuggle.count)
-        let bready: bool = try bad_client.wait_readable()
-        let bn: i64 = bready ? (try bad_client.recv_into(mut rx, len: 512)) : 0
-        let rejected_400: bool = bn > 40 && rx[9] == 52 && rx[10] == 48 && rx[11] == 48
+        let _badSent: i64 = try badClient.sendBytes(smuggle, length: smuggle.count)
+        let badReady: bool = try badClient.waitReadable()
+        let badReceived: i64 = badReady ? (try badClient.receiveInto(mut receiveBuffer, length: 512)) : 0
+        let rejected400: bool = badReceived > 40 && receiveBuffer[9] == 52 && receiveBuffer[10] == 48 && receiveBuffer[11] == 48
 
-        let served: u32 = await server_served
-        served == 4 && ok_responses.load() == 3 && rejected_400
+        let served: u32 = await serverServed
+        served == 4 && okResponses.load() == 3 && rejected400
     }
 }

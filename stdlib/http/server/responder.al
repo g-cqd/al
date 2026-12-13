@@ -11,184 +11,184 @@ use al.std.http.h1.serializer
 /// Direct-into-TX parity route responder (`proven`, `no_alloc`, `no_recursion`).
 pub struct ParityResponder {
     /// Emits `prefix + date29 + suffix` directly into `tx[off..]` (single-pass hot path!).
-    private fun emit_template(
-        mut tx: Span<u8>,
-        at off: usize,
+    private fun emitTemplate(
+        mut transmitBuffer: Span<u8>,
+        at offset: usize,
         _ prefix: Span<u8>,
-        _ date29: Span<u8>,
+        _ dateHeader: Span<u8>,
         _ suffix: Span<u8>
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires off <= 980_000 && prefix.count <= 128 && date29.count >= 29 && suffix.count <= 128
-        requires off + prefix.count + 29 + suffix.count <= tx.count
-        ensures  result == off + prefix.count + 29 + suffix.count
+        requires offset <= 980_000 && prefix.count <= 128 && dateHeader.count >= 29 && suffix.count <= 128
+        requires offset + prefix.count + 29 + suffix.count <= transmitBuffer.count
+        ensures  result == offset + prefix.count + 29 + suffix.count
     } {
-        var p: usize = H1Serializer.put_bytes(mut tx, at: off, prefix, len: prefix.count)
-        p = H1Serializer.put_bytes(mut tx, at: p, date29, len: 29)
-        H1Serializer.put_bytes(mut tx, at: p, suffix, len: suffix.count)
+        var p: usize = HTTP1Serializer.writeBytes(mut transmitBuffer, at: offset, prefix, length: prefix.count)
+        p = HTTP1Serializer.writeBytes(mut transmitBuffer, at: p, dateHeader, length: 29)
+        HTTP1Serializer.writeBytes(mut transmitBuffer, at: p, suffix, length: suffix.count)
     }
 
-    private fun write_static_body(
+    private fun writeStaticBody(
         version: u8,
-        omit_body: bool,
-        keep_alive: bool,
-        ct_kind: u8,
-        _ fast_pre: Span<u8>,
-        _ fast_suf: Span<u8>,
+        omitBody: bool,
+        keepAlive: bool,
+        contentTypeKind: u8,
+        _ fastPrefix: Span<u8>,
+        _ fastSuffix: Span<u8>,
         _ body: Span<u8>,
-        _ date29: Span<u8>,
-        mut tx: Span<u8>,
-        at tx_off: usize
+        _ dateHeader: Span<u8>,
+        mut transmitBuffer: Span<u8>,
+        at transmitOffset: usize
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires fast_pre.count <= 128 && fast_suf.count <= 128 && body.count <= 128
-        requires date29.count >= 29 && tx_off <= 980_000 && tx_off + 2_048 <= tx.count
-        ensures  result >= tx_off && result <= tx.count
+        requires fastPrefix.count <= 128 && fastSuffix.count <= 128 && body.count <= 128
+        requires dateHeader.count >= 29 && transmitOffset <= 980_000 && transmitOffset + 2_048 <= transmitBuffer.count
+        ensures  result >= transmitOffset && result <= transmitBuffer.count
     } {
-        if version == HttpVersion.http11() && keep_alive && !omit_body {
-            return ParityResponder.emit_template(mut tx, at: tx_off, fast_pre, date29, fast_suf)
+        if version == HTTPVersion.http11() && keepAlive && !omitBody {
+            return ParityResponder.emitTemplate(mut transmitBuffer, at: transmitOffset, fastPrefix, dateHeader, fastSuffix)
         }
-        let p: usize = H1Serializer.write_head_at(
-            mut tx, at: tx_off, version: version, status: 200,
-            content_type_kind: ct_kind, blen: body.count, date29, keep_alive: keep_alive
+        let p: usize = HTTP1Serializer.writeHeadAt(
+            mut transmitBuffer, at: transmitOffset, version: version, status: 200,
+            contentTypeKind: contentTypeKind, bodyLength: body.count, dateHeader, keepAlive: keepAlive
         )
-        if omit_body { return p }
-        H1Serializer.put_bytes(mut tx, at: p, body, len: body.count)
+        if omitBody { return p }
+        HTTP1Serializer.writeBytes(mut transmitBuffer, at: p, body, length: body.count)
     }
 
-    private fun write_payload(
-        version: u8, omit_body: bool, keep_alive: bool,
-        _ date29: Span<u8>, mut tx: Span<u8>, at tx_off: usize
+    private fun writePayload(
+        version: u8, omitBody: bool, keepAlive: bool,
+        _ dateHeader: Span<u8>, mut transmitBuffer: Span<u8>, at transmitOffset: usize
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires date29.count >= 29 && tx_off <= 980_000 && tx_off + 2_048 <= tx.count
-        ensures  result >= tx_off && result <= tx.count
+        requires dateHeader.count >= 29 && transmitOffset <= 980_000 && transmitOffset + 2_048 <= transmitBuffer.count
+        ensures  result >= transmitOffset && result <= transmitBuffer.count
     } {
-        var p: usize = tx_off
-        if version == HttpVersion.http11() && keep_alive {
+        var cursor: usize = 0
+        if version == HTTPVersion.http11() && keepAlive {
             let pre: Span<u8> = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: 1024\r\nDate: "
             let crlfcrlf: Span<u8> = "\r\n\r\n"
-            p = ParityResponder.emit_template(mut tx, at: tx_off, pre, date29, crlfcrlf)
+            cursor = ParityResponder.emitTemplate(mut transmitBuffer, at: transmitOffset, pre, dateHeader, crlfcrlf)
         } else {
-            p = H1Serializer.write_head_at(
-                mut tx, at: tx_off, version: version, status: 200,
-                content_type_kind: 2, blen: 1_024, date29, keep_alive: keep_alive
+            cursor = HTTP1Serializer.writeHeadAt(
+                mut transmitBuffer, at: transmitOffset, version: version, status: 200,
+                contentTypeKind: 2, bodyLength: 1_024, dateHeader, keepAlive: keepAlive
             )
         }
-        if omit_body { return p }
-        for i in 0..1_024 { tx[p + i] = 97 }
-        p + 1_024
+        if omitBody { return cursor }
+        for i in 0..1_024 { transmitBuffer[cursor + i] = 97 }
+        cursor + 1_024
     }
 
-    private fun put_hello_body(_ rx: Span<u8>, param_off: usize, param_len: usize, mut tx: Span<u8>, at off: usize) -> usize
+    private fun writeHelloBody(_ receiveBuffer: Span<u8>, parameterOffset: usize, parameterLength: usize, mut transmitBuffer: Span<u8>, at offset: usize) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires param_off <= 990_000 && param_len <= 1_000 && param_off + param_len <= rx.count
-        requires off <= 990_000 && off + param_len + 8 <= tx.count
-        ensures  result == off + param_len + 8
+        requires parameterOffset <= 990_000 && parameterLength <= 1_000 && parameterOffset + parameterLength <= receiveBuffer.count
+        requires offset <= 990_000 && offset + parameterLength + 8 <= transmitBuffer.count
+        ensures  result == offset + parameterLength + 8
     } {
         let greeting: Span<u8> = "Hello, "
-        let p0: usize = H1Serializer.put_bytes(mut tx, at: off, greeting, len: 7)
-        for i in 0..param_len { tx[p0 + i] = rx[param_off + i] }
-        tx[p0 + param_len] = 33
-        off + param_len + 8
+        let p0: usize = HTTP1Serializer.writeBytes(mut transmitBuffer, at: offset, greeting, length: 7)
+        for i in 0..parameterLength { transmitBuffer[p0 + i] = receiveBuffer[parameterOffset + i] }
+        transmitBuffer[p0 + parameterLength] = 33
+        offset + parameterLength + 8
     }
 
     /// Writes a zero-copy GET/HEAD route response at `tx[tx_off..]`.
     /// `info`: `[route_id, param_off, param_len, version, omit_body_01, keep_alive_01]`.
-    pub fun write_get_at(
-        _ rx: Span<u8>,
+    pub fun writeGetAt(
+        _ receiveBuffer: Span<u8>,
         _ info: Span<u64>,
-        _ date29: Span<u8>,
-        mut tx: Span<u8>,
-        at tx_off: usize
+        _ dateHeader: Span<u8>,
+        mut transmitBuffer: Span<u8>,
+        at transmitOffset: usize
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires info.count >= 6 && date29.count >= 29 && tx_off <= 980_000 && tx_off + 2_048 <= tx.count
-        ensures  result >= tx_off && result <= tx.count
+        requires info.count >= 6 && dateHeader.count >= 29 && transmitOffset <= 980_000 && transmitOffset + 2_048 <= transmitBuffer.count
+        ensures  result >= transmitOffset && result <= transmitBuffer.count
     } {
-        let route_id: u32 = info[0] as u32
-        let param_off: usize = info[1] as usize
-        let param_len: usize = info[2] as usize
+        let routeIdentifier: u32 = info[0] as u32
+        let parameterOffset: usize = info[1] as usize
+        let parameterLength: usize = info[2] as usize
         let version: u8 = info[3] as u8
-        let omit_body: bool = info[4] != 0
-        let keep_alive: bool = info[5] != 0
-        switch route_id {
+        let omitBody: bool = info[4] != 0
+        let keepAlive: bool = info[5] != 0
+        switch routeIdentifier {
             case 1 {
                 let pre: Span<u8> = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 13\r\nDate: "
                 let suf: Span<u8> = "\r\n\r\nHello, World!"
                 let body: Span<u8> = "Hello, World!"
-                return ParityResponder.write_static_body(
-                    version: version, omit_body: omit_body, keep_alive: keep_alive,
-                    ct_kind: 0, pre, suf, body, date29, mut tx, at: tx_off
+                return ParityResponder.writeStaticBody(
+                    version: version, omitBody: omitBody, keepAlive: keepAlive,
+                    contentTypeKind: 0, pre, suf, body, dateHeader, mut transmitBuffer, at: transmitOffset
                 )
             }
             case 2 {
                 let pre: Span<u8> = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 27\r\nDate: "
                 let suf: Span<u8> = "\r\n\r\n{\"message\":\"Hello, World!\"}"
                 let body: Span<u8> = "{\"message\":\"Hello, World!\"}"
-                return ParityResponder.write_static_body(
-                    version: version, omit_body: omit_body, keep_alive: keep_alive,
-                    ct_kind: 1, pre, suf, body, date29, mut tx, at: tx_off
+                return ParityResponder.writeStaticBody(
+                    version: version, omitBody: omitBody, keepAlive: keepAlive,
+                    contentTypeKind: 1, pre, suf, body, dateHeader, mut transmitBuffer, at: transmitOffset
                 )
             }
             case 3 {
-                return ParityResponder.write_payload(
-                    version: version, omit_body: omit_body, keep_alive: keep_alive, date29, mut tx, at: tx_off
+                return ParityResponder.writePayload(
+                    version: version, omitBody: omitBody, keepAlive: keepAlive, dateHeader, mut transmitBuffer, at: transmitOffset
                 )
             }
             case 4 {
-                let capped: usize = param_len <= 1_000 ? param_len : 1_000
-                if param_off <= 990_000 && param_off + capped <= rx.count {
-                    let p: usize = H1Serializer.write_head_at(
-                        mut tx, at: tx_off, version: version, status: 200,
-                        content_type_kind: 0, blen: capped + 8, date29, keep_alive: keep_alive
+                let capped: usize = parameterLength <= 1_000 ? parameterLength : 1_000
+                if parameterOffset <= 990_000 && parameterOffset + capped <= receiveBuffer.count {
+                    let p: usize = HTTP1Serializer.writeHeadAt(
+                        mut transmitBuffer, at: transmitOffset, version: version, status: 200,
+                        contentTypeKind: 0, bodyLength: capped + 8, dateHeader, keepAlive: keepAlive
                     )
-                    return omit_body ? p : ParityResponder.put_hello_body(rx, param_off: param_off, param_len: capped, mut tx, at: p)
+                    return omitBody ? p : ParityResponder.writeHelloBody(receiveBuffer, parameterOffset: parameterOffset, parameterLength: capped, mut transmitBuffer, at: p)
                 }
-                return H1Serializer.write_head_at(
-                    mut tx, at: tx_off, version: version, status: 404,
-                    content_type_kind: 0, blen: 0, date29, keep_alive: keep_alive
+                return HTTP1Serializer.writeHeadAt(
+                    mut transmitBuffer, at: transmitOffset, version: version, status: 404,
+                    contentTypeKind: 0, bodyLength: 0, dateHeader, keepAlive: keepAlive
                 )
             }
             default {
-                let p: usize = H1Serializer.write_head_at(
-                    mut tx, at: tx_off, version: version, status: 404,
-                    content_type_kind: 0, blen: 9, date29, keep_alive: keep_alive
+                let p: usize = HTTP1Serializer.writeHeadAt(
+                    mut transmitBuffer, at: transmitOffset, version: version, status: 404,
+                    contentTypeKind: 0, bodyLength: 9, dateHeader, keepAlive: keepAlive
                 )
-                if omit_body { return p }
+                if omitBody { return p }
                 let nf: Span<u8> = "Not Found"
-                return H1Serializer.put_bytes(mut tx, at: p, nf, len: 9)
+                return HTTP1Serializer.writeBytes(mut transmitBuffer, at: p, nf, length: 9)
             }
         }
     }
 
     /// Writes `POST /echo` response for `body[b_off..b_off+b_len)` directly at `tx[tx_off..]`.
-    pub fun write_echo_at(
+    pub fun writeEchoAt(
         _ body: Span<u8>,
-        b_off: usize,
-        b_len: usize,
+        bodyOffset: usize,
+        bodyLength: usize,
         version: u8,
-        keep_alive: bool,
-        _ date29: Span<u8>,
-        mut tx: Span<u8>,
-        at tx_off: usize
+        keepAlive: bool,
+        _ dateHeader: Span<u8>,
+        mut transmitBuffer: Span<u8>,
+        at transmitOffset: usize
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires b_off <= 990_000 && b_len <= 4_096 && b_off + b_len <= body.count
-        requires date29.count >= 29 && tx_off <= 980_000 && tx_off + 256 + b_len <= tx.count
-        ensures  result >= tx_off && result <= tx.count
+        requires bodyOffset <= 990_000 && bodyLength <= 4_096 && bodyOffset + bodyLength <= body.count
+        requires dateHeader.count >= 29 && transmitOffset <= 980_000 && transmitOffset + 256 + bodyLength <= transmitBuffer.count
+        ensures  result >= transmitOffset && result <= transmitBuffer.count
     } {
-        let p: usize = H1Serializer.write_head_at(
-            mut tx, at: tx_off, version: version, status: 200,
-            content_type_kind: 2, blen: b_len, date29, keep_alive: keep_alive
+        let p: usize = HTTP1Serializer.writeHeadAt(
+            mut transmitBuffer, at: transmitOffset, version: version, status: 200,
+            contentTypeKind: 2, bodyLength: bodyLength, dateHeader, keepAlive: keepAlive
         )
-        for i in 0..b_len { tx[p + i] = body[b_off + i] }
-        p + b_len
+        for i in 0..bodyLength { transmitBuffer[p + i] = body[bodyOffset + i] }
+        p + bodyLength
     }
 }

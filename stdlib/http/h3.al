@@ -4,17 +4,17 @@ proven mod al.std.http.h3
 use al.std.http.quic
 
 /// RFC 9114 §7.2 HTTP/3 frame type constants.
-pub struct H3FrameType {
+pub struct HTTP3FrameType {
     pub fun data() -> u64 spec { ensures result == 0 } { 0 }
     pub fun headers() -> u64 spec { ensures result == 1 } { 1 }
-    pub fun cancel_push() -> u64 spec { ensures result == 3 } { 3 }
+    pub fun cancelPush() -> u64 spec { ensures result == 3 } { 3 }
     pub fun settings() -> u64 spec { ensures result == 4 } { 4 }
-    pub fun push_promise() -> u64 spec { ensures result == 5 } { 5 }
+    pub fun pushPromise() -> u64 spec { ensures result == 5 } { 5 }
     pub fun goaway() -> u64 spec { ensures result == 7 } { 7 }
-    pub fun max_push_id() -> u64 spec { ensures result == 13 } { 13 }
+    pub fun maximumPushIdentifier() -> u64 spec { ensures result == 13 } { 13 }
 
     /// RFC 9114 §7.2.8 GREASE / reserved frame type predicate (`0x1f * N + 0x21`).
-    pub fun is_grease(_ ft: u64) -> bool
+    pub fun isGREASE(_ ft: u64) -> bool
     spec {
         effects no_alloc, no_recursion
         ensures result == (ft >= 33 && ((ft -% 33) % 31) == 0)
@@ -24,63 +24,63 @@ pub struct H3FrameType {
 }
 
 /// Decoded HTTP/3 frame header (`frame_type`, `payload_len`, `header_bytes`).
-pub struct H3FrameHeader {
+pub struct HTTP3FrameHeader {
     pub let ok: bool
-    pub let frame_type: u64
-    pub let payload_len: u64
-    pub let header_bytes: usize
+    pub let frameType: u64
+    pub let payloadLength: u64
+    pub let headerBytes: usize
 }
 
 /// RFC 9114 HTTP/3 varint frame codec & RFC 9204 QPACK stream caps (`proven`, `no_alloc`, `no_recursion`).
-pub struct H3Codec {
+pub struct HTTP3Codec {
     /// Encodes one HTTP/3 frame header (`varint(type) || varint(len)`) into `out[off..)`.
-    pub fun encode_frame_header(mut out: Span<u8>, at off: usize, frame_type: u64, payload_len: u64) -> usize
+    pub fun encodeFrameHeader(mut out: Span<u8>, at offset: usize, frameType: u64, payloadLength: u64) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires off <= 999_992 && off + 16 <= out.count
-        requires frame_type <= 4_611_686_018_427_387_903 && payload_len <= 4_611_686_018_427_387_903
+        requires offset <= 999_992 && offset + 16 <= out.count
+        requires frameType <= 4_611_686_018_427_387_903 && payloadLength <= 4_611_686_018_427_387_903
         ensures  result >= 2 && result <= 16
     } {
-        let n1: usize = QuicWire.encode_varint(mut out, at: off, frame_type)
-        let n2: usize = QuicWire.encode_varint(mut out, at: off + n1, payload_len)
+        let n1: usize = QUICWire.encodeVariableInteger(mut out, at: offset, frameType)
+        let n2: usize = QUICWire.encodeVariableInteger(mut out, at: offset + n1, payloadLength)
         n1 + n2
     }
 
     /// Decodes one HTTP/3 frame header from `buf[off..lim)`.
-    pub fun decode_frame_header(_ buf: Span<u8>, at off: usize, lim: usize) -> H3FrameHeader
+    pub fun decodeFrameHeader(_ buffer: Span<u8>, at offset: usize, limit: usize) -> HTTP3FrameHeader
     spec {
         effects no_alloc, no_recursion
-        requires off <= lim && lim <= buf.count && lim <= 1_000_000
+        requires offset <= limit && limit <= buffer.count && limit <= 1_000_000
     } {
-        let t: QuicVarintResult = QuicWire.decode_varint(buf, at: off, lim: lim)
-        if !t.ok || off +% t.consumed > lim {
-            return H3FrameHeader(ok: false, frame_type: 0, payload_len: 0, header_bytes: 0)
+        let t: QuicVarintResult = QUICWire.decodeVariableInteger(buffer, at: offset, limit: limit)
+        if !t.ok || offset +% t.consumed > limit {
+            return HTTP3FrameHeader(ok: false, frameType: 0, payloadLength: 0, headerBytes: 0)
         }
-        let l: QuicVarintResult = QuicWire.decode_varint(buf, at: off +% t.consumed, lim: lim)
+        let l: QuicVarintResult = QUICWire.decodeVariableInteger(buffer, at: offset +% t.consumed, limit: limit)
         if !l.ok {
-            return H3FrameHeader(ok: false, frame_type: 0, payload_len: 0, header_bytes: 0)
+            return HTTP3FrameHeader(ok: false, frameType: 0, payloadLength: 0, headerBytes: 0)
         }
-        H3FrameHeader(ok: true, frame_type: t.value, payload_len: l.value, header_bytes: t.consumed +% l.consumed)
+        HTTP3FrameHeader(ok: true, frameType: t.value, payloadLength: l.value, headerBytes: t.consumed +% l.consumed)
     }
 
     /// RFC 9204 §2.1.2 QPACK blocked-stream admission guard (`blocked + 1 <= max_blocked_streams`).
-    pub fun can_block_stream(current_blocked: u32, max_blocked: u32) -> bool
+    pub fun canBlockStream(currentBlocked: u32, maximumBlocked: u32) -> bool
     spec {
         effects no_alloc, no_recursion
-        ensures result == (current_blocked < max_blocked)
+        ensures result == (currentBlocked < maximumBlocked)
     } {
-        current_blocked < max_blocked
+        currentBlocked < maximumBlocked
     }
 }
 
 test "H3Codec frame header round-trips, detects RFC 9114 GREASE frames & enforces QPACK blocked-stream cap" {
-    var b: Span<u8> = StackBuf.alloc(32)
-    let w: usize = H3Codec.encode_frame_header(mut b, at: 0, frame_type: H3FrameType.headers(), payload_len: 2048)
-    let d: H3FrameHeader = H3Codec.decode_frame_header(b, at: 0, lim: w)
+    var b = Span<u8>(capacity: 32)
+    let w: usize = HTTP3Codec.encodeFrameHeader(mut b, at: 0, frameType: HTTP3FrameType.headers(), payloadLength: 2048)
+    let d: HTTP3FrameHeader = HTTP3Codec.decodeFrameHeader(b, at: 0, limit: w)
 
-    let ok_hdr: bool = w == 3 && d.ok && d.frame_type == H3FrameType.headers() && d.payload_len == 2048 && d.header_bytes == 3
-    let ok_grease: bool = H3FrameType.is_grease(33) && H3FrameType.is_grease(64) && !H3FrameType.is_grease(H3FrameType.data())
-    let ok_qpack: bool = H3Codec.can_block_stream(current_blocked: 15, max_blocked: 16)
-        && !H3Codec.can_block_stream(current_blocked: 16, max_blocked: 16)
-    ok_hdr && ok_grease && ok_qpack
+    let headerValid: bool = w == 3 && d.ok && d.frameType == HTTP3FrameType.headers() && d.payloadLength == 2048 && d.headerBytes == 3
+    let greaseValid: bool = HTTP3FrameType.isGREASE(33) && HTTP3FrameType.isGREASE(64) && !HTTP3FrameType.isGREASE(HTTP3FrameType.data())
+    let qpackValid: bool = HTTP3Codec.canBlockStream(currentBlocked: 15, maximumBlocked: 16)
+        && !HTTP3Codec.canBlockStream(currentBlocked: 16, maximumBlocked: 16)
+    headerValid && greaseValid && qpackValid
 }

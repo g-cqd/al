@@ -12,7 +12,7 @@ pub struct ChunkDecodeResult {
 
 /// RFC 9112 §7.1 chunked transfer-encoding codec (`proven`, `no_alloc`, `no_recursion`).
 pub struct ChunkedCodec {
-    private fun hex_val(_ b: u8) -> u8
+    private fun hexValue(_ b: u8) -> u8
     spec { effects no_alloc, no_recursion } {
         if b >= 48 && b <= 57 { return b -% 48 }
         if b >= 65 && b <= 70 { return (b -% 65) +% 10 }
@@ -20,163 +20,163 @@ pub struct ChunkedCodec {
         255
     }
 
-    private fun skip_to_cr(_ src: Span<u8>, from start: usize, lim: usize) -> usize
+    private fun skipToCarriageReturn(_ source: Span<u8>, from start: usize, limit: usize) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires start <= lim && lim <= src.count && lim <= 1_000_000
-        ensures  result >= start && result <= lim
+        requires start <= limit && limit <= source.count && limit <= 1_000_000
+        ensures  result >= start && result <= limit
     } {
-        var pos: usize = start
-        for pos < lim
-        invariant pos >= start && pos <= lim
-        limit (lim -% pos) +% 1 {
-            if src[pos] == 13 { return pos }
-            pos = pos +% 1
+        var position: usize = start
+        for position < limit
+        invariant position >= start && position <= limit
+        limit (limit -% position) +% 1 {
+            if source[position] == 13 { return position }
+            position = position +% 1
         }
-        lim
+        limit
     }
 
-    private fun parse_chunk_size(
-        _ src: Span<u8>,
+    private fun parseChunkSize(
+        _ source: Span<u8>,
         from start: usize,
-        lim: usize,
-        mut out_size: Span<u64>,
-        mut out_next: Span<u64>
+        limit: usize,
+        mut sizeOutput: Span<u64>,
+        mut nextOffsetOutput: Span<u64>
     ) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires start <= lim && lim <= src.count && lim <= 1_000_000
-        requires out_size.count >= 1 && out_next.count >= 1
+        requires start <= limit && limit <= source.count && limit <= 1_000_000
+        requires sizeOutput.count >= 1 && nextOffsetOutput.count >= 1
     } {
-        var pos: usize = start
-        var acc: u64 = 0
+        var position: usize = start
+        var accumulator: u64 = 0
         var digits: u32 = 0
-        for pos < lim
-        invariant pos >= start && pos <= lim
-        limit (lim -% pos) +% 1 {
-            let b: u8 = src[pos]
+        for position < limit
+        invariant position >= start && position <= limit
+        limit (limit -% position) +% 1 {
+            let b: u8 = source[position]
             if b == 13 || b == 59 { break }
-            let d: u8 = ChunkedCodec.hex_val(b)
-            if d == 255 || digits >= 12 { return HttpErr.bad_chunk() }
-            acc = (acc << 4) | (d as u64)
+            let d: u8 = ChunkedCodec.hexValue(b)
+            if d == 255 || digits >= 12 { return HTTPError.invalidChunk() }
+            accumulator = (accumulator << 4) | (d as u64)
             digits = digits +% 1
-            pos = pos +% 1
+            position = position +% 1
         }
-        if digits == 0 { return HttpErr.bad_chunk() }
-        let cr: usize = ChunkedCodec.skip_to_cr(src, from: pos, lim: lim)
-        if cr +% 1 >= lim { return HttpErr.incomplete() }
-        if src[cr] != 13 || src[cr + 1] != 10 { return HttpErr.bad_chunk() }
-        out_size[0] = acc
-        out_next[0] = (cr +% 2) as u64
-        HttpErr.ok()
+        if digits == 0 { return HTTPError.invalidChunk() }
+        let chunkResult: usize = ChunkedCodec.skipToCarriageReturn(source, from: position, limit: limit)
+        if chunkResult +% 1 >= limit { return HTTPError.incomplete() }
+        if source[chunkResult] != 13 || source[chunkResult + 1] != 10 { return HTTPError.invalidChunk() }
+        sizeOutput[0] = accumulator
+        nextOffsetOutput[0] = (chunkResult +% 2) as u64
+        HTTPError.ok()
     }
 
-    private fun copy_chunk_bytes(
-        _ src: Span<u8>, from data_start: usize,
-        mut dst: Span<u8>, at out_n: usize,
-        len csz_u: usize
+    private fun copyChunkBytes(
+        _ source: Span<u8>, from dataStart: usize,
+        mut destination: Span<u8>, at lengthOutput: usize,
+        length chunkSizeUsize: usize
     )
     spec {
         effects no_alloc, no_recursion
-        requires data_start <= 1_000_000 && out_n <= 1_000_000 && csz_u <= 1_000_000
+        requires dataStart <= 1_000_000 && lengthOutput <= 1_000_000 && chunkSizeUsize <= 1_000_000
     } {
-        for i in 0..csz_u {
-            if out_n +% i < dst.count && data_start +% i < src.count {
-                dst[out_n +% i] = src[data_start +% i]
+        for i in 0..chunkSizeUsize {
+            if lengthOutput +% i < destination.count && dataStart +% i < source.count {
+                destination[lengthOutput +% i] = source[dataStart +% i]
             }
         }
     }
 
-    private fun finish_zero_chunk(
-        _ src: Span<u8>,
-        data_start: usize,
+    private fun finishZeroChunk(
+        _ source: Span<u8>,
+        dataStart: usize,
         n: usize,
-        out_n: usize,
-        pos: usize
+        lengthOutput: usize,
+        position: usize
     ) -> ChunkDecodeResult
     spec {
         effects no_alloc, no_recursion
-        requires n <= src.count && n <= 1_000_000 && data_start <= n
+        requires n <= source.count && n <= 1_000_000 && dataStart <= n
     } {
-        if data_start +% 1 >= n {
-            return ChunkDecodeResult(status: HttpErr.incomplete(), written: out_n, consumed: pos)
+        if dataStart +% 1 >= n {
+            return ChunkDecodeResult(status: HTTPError.incomplete(), written: lengthOutput, consumed: position)
         }
-        if src[data_start] != 13 || src[data_start + 1] != 10 {
-            return ChunkDecodeResult(status: HttpErr.bad_chunk(), written: out_n, consumed: pos)
+        if source[dataStart] != 13 || source[dataStart + 1] != 10 {
+            return ChunkDecodeResult(status: HTTPError.invalidChunk(), written: lengthOutput, consumed: position)
         }
-        ChunkDecodeResult(status: HttpErr.ok(), written: out_n, consumed: data_start +% 2)
+        ChunkDecodeResult(status: HTTPError.ok(), written: lengthOutput, consumed: dataStart +% 2)
     }
 
-    private fun validate_chunk_data(
-        _ src: Span<u8>,
-        data_start: usize,
+    private fun validateChunkData(
+        _ source: Span<u8>,
+        dataStart: usize,
         csz: u64,
         n: usize,
-        out_n: usize,
-        max_body: u64
+        lengthOutput: usize,
+        maximumBody: u64
     ) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires n <= src.count && n <= 1_000_000 && data_start <= n
+        requires n <= source.count && n <= 1_000_000 && dataStart <= n
     } {
-        if (out_n as u64) +% csz > max_body || csz > 1_000_000 {
-            return HttpErr.body_too_large()
+        if (lengthOutput as u64) +% csz > maximumBody || csz > 1_000_000 {
+            return HTTPError.bodyTooLarge()
         }
-        let csz_u: usize = csz as usize
-        if data_start +% csz_u +% 2 > n { return HttpErr.incomplete() }
-        if src[data_start +% csz_u] != 13 || src[data_start +% csz_u +% 1] != 10 {
-            return HttpErr.bad_chunk()
+        let chunkSizeUsize: usize = csz as usize
+        if dataStart +% chunkSizeUsize +% 2 > n { return HTTPError.incomplete() }
+        if source[dataStart +% chunkSizeUsize] != 13 || source[dataStart +% chunkSizeUsize +% 1] != 10 {
+            return HTTPError.invalidChunk()
         }
-        HttpErr.ok()
+        HTTPError.ok()
     }
 
     /// Decodes a complete chunked body from `src[0..n)` into `dst[0..dst.count)`.
-    pub fun decode(_ src: Span<u8>, len n: usize, mut dst: Span<u8>, max_body: u64) -> ChunkDecodeResult
+    pub fun decode(_ source: Span<u8>, length n: usize, mut destination: Span<u8>, maximumBody: u64) -> ChunkDecodeResult
     spec {
         effects no_alloc, no_recursion
-        requires n <= src.count && n <= 1_000_000
+        requires n <= source.count && n <= 1_000_000
     } {
-        var pos: usize = 0
-        var out_n: usize = 0
-        var sz_box: Span<u64> = StackBuf.alloc_u64(1)
-        var nx_box: Span<u64> = StackBuf.alloc_u64(1)
+        var position: usize = 0
+        var lengthOutput: usize = 0
+        var sizeBox = Span<u64>(capacity: 1)
+        var nextOffsetBox = Span<u64>(capacity: 1)
 
-        for pos < n
-        invariant pos <= n && out_n <= 1_000_000
-        limit (n -% pos) +% 1 {
-            let rc: u32 = ChunkedCodec.parse_chunk_size(src, from: pos, lim: n, mut sz_box, mut nx_box)
-            if rc != HttpErr.ok() { return ChunkDecodeResult(status: rc, written: out_n, consumed: pos) }
-            let csz: u64 = sz_box[0]
-            let data_start: usize = nx_box[0] as usize
-            if data_start > n { return ChunkDecodeResult(status: HttpErr.bad_chunk(), written: out_n, consumed: pos) }
+        for position < n
+        invariant position <= n && lengthOutput <= 1_000_000
+        limit (n -% position) +% 1 {
+            let resultCode: u32 = ChunkedCodec.parseChunkSize(source, from: position, limit: n, mut sizeBox, mut nextOffsetBox)
+            if resultCode != HTTPError.ok() { return ChunkDecodeResult(status: resultCode, written: lengthOutput, consumed: position) }
+            let csz: u64 = sizeBox[0]
+            let dataStart: usize = nextOffsetBox[0] as usize
+            if dataStart > n { return ChunkDecodeResult(status: HTTPError.invalidChunk(), written: lengthOutput, consumed: position) }
             if csz == 0 {
-                return ChunkedCodec.finish_zero_chunk(src, data_start: data_start, n: n, out_n: out_n, pos: pos)
+                return ChunkedCodec.finishZeroChunk(source, dataStart: dataStart, n: n, lengthOutput: lengthOutput, position: position)
             }
-            let drc: u32 = ChunkedCodec.validate_chunk_data(
-                src, data_start: data_start, csz: csz, n: n, out_n: out_n, max_body: max_body
+            let drc: u32 = ChunkedCodec.validateChunkData(
+                source, dataStart: dataStart, csz: csz, n: n, lengthOutput: lengthOutput, maximumBody: maximumBody
             )
-            if drc != HttpErr.ok() { return ChunkDecodeResult(status: drc, written: out_n, consumed: pos) }
-            let csz_u: usize = csz as usize
-            if csz_u <= 1_000_000 && out_n +% csz_u <= 1_000_000 && data_start +% csz_u +% 2 <= n && data_start +% csz_u +% 2 > pos {
-                ChunkedCodec.copy_chunk_bytes(src, from: data_start, mut dst, at: out_n, len: csz_u)
-                out_n = out_n +% csz_u
-                pos = data_start +% csz_u +% 2
+            if drc != HTTPError.ok() { return ChunkDecodeResult(status: drc, written: lengthOutput, consumed: position) }
+            let chunkSizeUsize: usize = csz as usize
+            if chunkSizeUsize <= 1_000_000 && lengthOutput +% chunkSizeUsize <= 1_000_000 && dataStart +% chunkSizeUsize +% 2 <= n && dataStart +% chunkSizeUsize +% 2 > position {
+                ChunkedCodec.copyChunkBytes(source, from: dataStart, mut destination, at: lengthOutput, length: chunkSizeUsize)
+                lengthOutput = lengthOutput +% chunkSizeUsize
+                position = dataStart +% chunkSizeUsize +% 2
             } else {
-                return ChunkDecodeResult(status: HttpErr.body_too_large(), written: out_n, consumed: pos)
+                return ChunkDecodeResult(status: HTTPError.bodyTooLarge(), written: lengthOutput, consumed: position)
             }
         }
-        ChunkDecodeResult(status: HttpErr.incomplete(), written: out_n, consumed: pos)
+        ChunkDecodeResult(status: HTTPError.incomplete(), written: lengthOutput, consumed: position)
     }
 }
 
 test "ChunkedCodec decodes multi-chunk HTTP/1.1 body and rejects malformed trailer" {
     // "5\r\nHello\r\n6\r\n World\r\n0\r\n\r\n" (26 bytes)
-    var s: Span<u8> = StackBuf.alloc(32)
+    var s = Span<u8>(capacity: 32)
     s[0]=53;s[1]=13;s[2]=10;s[3]=72;s[4]=101;s[5]=108;s[6]=108;s[7]=111;s[8]=13;s[9]=10
     s[10]=54;s[11]=13;s[12]=10;s[13]=32;s[14]=87;s[15]=111;s[16]=114;s[17]=108;s[18]=100;s[19]=13;s[20]=10
     s[21]=48;s[22]=13;s[23]=10;s[24]=13;s[25]=10
-    var dst: Span<u8> = StackBuf.alloc(32)
-    let r: ChunkDecodeResult = ChunkedCodec.decode(s, len: 26, mut dst, max_body: 1024)
-    r.status == HttpErr.ok() && r.written == 11 && r.consumed == 26
-        && dst[0] == 72 && dst[5] == 32 && dst[10] == 100
+    var destination = Span<u8>(capacity: 32)
+    let r: ChunkDecodeResult = ChunkedCodec.decode(s, length: 26, mut destination, maximumBody: 1024)
+    r.status == HTTPError.ok() && r.written == 11 && r.consumed == 26
+        && destination[0] == 72 && destination[5] == 32 && destination[10] == 100
 }

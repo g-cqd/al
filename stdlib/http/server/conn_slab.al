@@ -17,283 +17,283 @@ use al.std.http.server.server
 /// `ctrl[0..12)`: `[free_head, active, cap, watermark, is_saturated, change_count, last_tick, ingress_fd,
 ///                  header_timeout_ns, idle_timeout_ns, max_reqs_per_conn, is_draining]`.
 pub struct ConnSlab {
-    pub fun rx_stride() -> usize spec { ensures result == 8_192 } { 8_192 }
-    pub fun tx_stride() -> usize spec { ensures result == 16_384 } { 16_384 }
-    pub fun free_fd() -> u64 spec { ensures result == 0xFFFF_FFFF_FFFF_FFFF } { 0xFFFF_FFFF_FFFF_FFFF }
+    pub fun receiveStride() -> usize spec { ensures result == 8_192 } { 8_192 }
+    pub fun transmitStride() -> usize spec { ensures result == 16_384 } { 16_384 }
+    pub fun freeFileDescriptor() -> u64 spec { ensures result == 0xFFFF_FFFF_FFFF_FFFF } { 0xFFFF_FFFF_FFFF_FFFF }
 
     /// Appends one 32-byte `struct kevent` to the batched changelist (`ctrl[5]` = queued count, cap 128).
-    pub fun queue_change(mut changes: Span<u8>, mut ctrl: Span<u64>, fd: i32, filter: u16, flags: u16, udata: u64)
-    spec { effects no_alloc, no_recursion; requires changes.count >= 4_096 && ctrl.count >= 12 && fd >= 0 } {
-        let cnt: usize = ctrl[5] <= 128 ? (ctrl[5] as usize) : 128
+    pub fun queueChange(mut changes: Span<u8>, mut control: Span<u64>, fileDescriptor: i32, filter: u16, flags: u16, udata: u64)
+    spec { effects no_alloc, no_recursion; requires changes.count >= 4_096 && control.count >= 12 && fileDescriptor >= 0 } {
+        let cnt: usize = control[5] <= 128 ? (control[5] as usize) : 128
         if cnt < 128 {
-            Reactor.encode_kevent(mut changes, at: cnt *% 32, fd: fd, filter: filter, flags: flags, udata: udata)
-            ctrl[5] = (cnt +% 1) as u64
+            Reactor.encodeKevent(mut changes, at: cnt *% 32, fileDescriptor: fileDescriptor, filter: filter, flags: flags, udata: udata)
+            control[5] = (cnt +% 1) as u64
         }
     }
 
-    private fun clear_slot_meta(mut meta: Span<u64>, base b: usize)
-    spec { effects no_alloc, no_recursion; requires b <= 2_040 && b + 7 <= meta.count } {
-        meta[b] = ConnSlab.free_fd()
-        meta[b + 1] = 0; meta[b + 2] = 0; meta[b + 3] = 0
-        meta[b + 4] = 0; meta[b + 5] = 0; meta[b + 6] = 0
+    private fun clearSlotMetadata(mut metadata: Span<u64>, base b: usize)
+    spec { effects no_alloc, no_recursion; requires b <= 2_040 && b + 7 <= metadata.count } {
+        metadata[b] = ConnSlab.freeFileDescriptor()
+        metadata[b + 1] = 0; metadata[b + 2] = 0; metadata[b + 3] = 0
+        metadata[b + 4] = 0; metadata[b + 5] = 0; metadata[b + 6] = 0
     }
 
-    private fun toggle_ingress_read(mut ctrl: Span<u64>, mut changes: Span<u8>, flags: u16)
-    spec { effects no_alloc, no_recursion; requires ctrl.count >= 12 && changes.count >= 4_096 } {
-        if ctrl[7] != ConnSlab.free_fd() {
-            ConnSlab.queue_change(
-                mut changes, mut ctrl, fd: (ctrl[7] & 0x7FFF_FFFF) as i32,
-                filter: Reactor.evfilt_read(), flags: flags, udata: 0
+    private fun toggleIngressRead(mut control: Span<u64>, mut changes: Span<u8>, flags: u16)
+    spec { effects no_alloc, no_recursion; requires control.count >= 12 && changes.count >= 4_096 } {
+        if control[7] != ConnSlab.freeFileDescriptor() {
+            ConnSlab.queueChange(
+                mut changes, mut control, fileDescriptor: (control[7] & 0x7FFF_FFFF) as i32,
+                filter: Reactor.eventFilterRead(), flags: flags, udata: 0
             )
         }
     }
 
     /// Initializes `slots` metadata entries, O(1) freelist, `DeadlineWheel`, and 87.5% `AdmissionGate`.
-    pub fun init(mut meta: Span<u64>, mut ctrl: Span<u64>, mut wheel: Span<u32>, slots: usize, ingress_fd: i32, now_ns: u64, header_timeout_ns: u64)
-    spec { effects no_alloc, no_recursion; requires slots >= 1 && slots <= 256 && slots *% 8 <= meta.count && ctrl.count >= 12 && wheel.count >= 1_024 } {
+    pub fun init(mut metadata: Span<u64>, mut control: Span<u64>, mut wheel: Span<u32>, slots: usize, ingressFileDescriptor: i32, nowNanoseconds: u64, headerTimeoutNanoseconds: u64)
+    spec { effects no_alloc, no_recursion; requires slots >= 1 && slots <= 256 && slots *% 8 <= metadata.count && control.count >= 12 && wheel.count >= 1_024 } {
         for s in 0..slots {
             let b: usize = s *% 8
-            ConnSlab.clear_slot_meta(mut meta, base: b)
-            meta[b + 7] = (s + 1 < slots) ? ((s + 1) as u64) : 256
+            ConnSlab.clearSlotMetadata(mut metadata, base: b)
+            metadata[b + 7] = (s + 1 < slots) ? ((s + 1) as u64) : 256
         }
-        ctrl[0] = 0; ctrl[1] = 0; ctrl[2] = slots as u64
-        ctrl[3] = (((slots as u64) *% 7) / 8); ctrl[4] = 0; ctrl[5] = 0
-        ctrl[6] = now_ns / 50_000_000
-        ctrl[7] = ingress_fd >= 0 ? (ingress_fd as u64) : ConnSlab.free_fd()
-        ctrl[8] = header_timeout_ns; ctrl[9] = 60_000_000_000; ctrl[10] = 1_000_000; ctrl[11] = 0
+        control[0] = 0; control[1] = 0; control[2] = slots as u64
+        control[3] = (((slots as u64) *% 7) / 8); control[4] = 0; control[5] = 0
+        control[6] = nowNanoseconds / 50_000_000
+        control[7] = ingressFileDescriptor >= 0 ? (ingressFileDescriptor as u64) : ConnSlab.freeFileDescriptor()
+        control[8] = headerTimeoutNanoseconds; control[9] = 60_000_000_000; control[10] = 1_000_000; control[11] = 0
         DeadlineWheel.init(mut wheel, slots: slots)
     }
 
     /// O(1) allocates a free slot, arms Slowloris deadline, and queues `EVFILT_READ` (plus `EV_DISABLE` at 100% cap).
-    pub fun alloc_slot(mut meta: Span<u64>, mut ctrl: Span<u64>, mut wheel: Span<u32>, mut changes: Span<u8>, slots: usize, fd: i32, now_ns: u64) -> usize
+    pub fun allocateSlot(mut metadata: Span<u64>, mut control: Span<u64>, mut wheel: Span<u32>, mut changes: Span<u8>, slots: usize, fileDescriptor: i32, nowNanoseconds: u64) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires slots >= 1 && slots <= 256 && slots *% 8 <= meta.count && ctrl.count >= 12 && wheel.count >= 1_024 && changes.count >= 4_096 && fd >= 0
+        requires slots >= 1 && slots <= 256 && slots *% 8 <= metadata.count && control.count >= 12 && wheel.count >= 1_024 && changes.count >= 4_096 && fileDescriptor >= 0
         ensures  result <= slots
     } {
-        if ctrl[11] != 0 { return slots } // draining: refuse new connections
-        let head: u64 = ctrl[0]
+        if control[11] != 0 { return slots } // draining: refuse new connections
+        let head: u64 = control[0]
         if head >= (slots as u64) { return slots }
         let s: usize = head as usize
         let b: usize = s *% 8
-        ctrl[0] = meta[b + 7]
-        meta[b] = fd as u64
-        meta[b + 1] = 0; meta[b + 2] = 0; meta[b + 3] = 0
-        let dl: u64 = now_ns +% ctrl[8]
-        meta[b + 4] = dl; meta[b + 5] = 4; meta[b + 6] = 0
-        DeadlineWheel.arm(mut wheel, slot: s, deadline_ns: dl)
-        ConnSlab.queue_change(
-            mut changes, mut ctrl, fd: fd, filter: Reactor.evfilt_read(),
-            flags: Reactor.ev_add() | Reactor.ev_enable(), udata: (s as u64) +% 10
+        control[0] = metadata[b + 7]
+        metadata[b] = fileDescriptor as u64
+        metadata[b + 1] = 0; metadata[b + 2] = 0; metadata[b + 3] = 0
+        let deadline: u64 = nowNanoseconds +% control[8]
+        metadata[b + 4] = deadline; metadata[b + 5] = 4; metadata[b + 6] = 0
+        DeadlineWheel.arm(mut wheel, slot: s, deadlineNanoseconds: deadline)
+        ConnSlab.queueChange(
+            mut changes, mut control, fileDescriptor: fileDescriptor, filter: Reactor.eventFilterRead(),
+            flags: Reactor.eventAdd() | Reactor.eventEnable(), udata: (s as u64) +% 10
         )
-        ctrl[1] = ctrl[1] +% 1
-        if ctrl[4] == 0 && ctrl[1] >= ctrl[2] {
-            ctrl[4] = 1
-            ConnSlab.toggle_ingress_read(mut ctrl, mut changes, flags: Reactor.ev_disable())
+        control[1] = control[1] +% 1
+        if control[4] == 0 && control[1] >= control[2] {
+            control[4] = 1
+            ConnSlab.toggleIngressRead(mut control, mut changes, flags: Reactor.eventDisable())
         }
         s
     }
 
     /// O(1) closes `slot` (with `SHUT_WR` on protocol errors), disarms wheel, returns slot to freelist,
     /// and re-enables ingress at the 87.5% hysteresis watermark (unless draining).
-    pub fun close_slot(mut meta: Span<u64>, mut ctrl: Span<u64>, mut wheel: Span<u32>, mut changes: Span<u8>, slot: usize)
+    pub fun closeSlot(mut metadata: Span<u64>, mut control: Span<u64>, mut wheel: Span<u32>, mut changes: Span<u8>, slot: usize)
     spec {
         effects no_alloc, no_recursion
-        requires slot < 256 && (slot *% 8) +% 8 <= meta.count && ctrl.count >= 12 && wheel.count >= 1_024 && changes.count >= 4_096
+        requires slot < 256 && (slot *% 8) +% 8 <= metadata.count && control.count >= 12 && wheel.count >= 1_024 && changes.count >= 4_096
     } {
         let b: usize = slot *% 8
-        let fdu: u64 = meta[b]
-        if fdu == ConnSlab.free_fd() { return }
-        let fd: i32 = (fdu & 0x7FFF_FFFF) as i32
-        if (meta[b + 5] & 8) != 0 { Reactor.shutdown_write(fd) }
-        Reactor.close_fd(fd)
+        let fileDescriptorBits: u64 = metadata[b]
+        if fileDescriptorBits == ConnSlab.freeFileDescriptor() { return }
+        let fileDescriptor: i32 = (fileDescriptorBits & 0x7FFF_FFFF) as i32
+        if (metadata[b + 5] & 8) != 0 { Reactor.shutdownWrite(fileDescriptor) }
+        Reactor.closeFileDescriptor(fileDescriptor)
         DeadlineWheel.disarm(mut wheel, slot: slot)
-        ConnSlab.clear_slot_meta(mut meta, base: b)
-        meta[b + 7] = ctrl[0]
-        ctrl[0] = slot as u64
-        if ctrl[1] > 0 { ctrl[1] = ctrl[1] -% 1 }
-        if ctrl[4] != 0 && ctrl[11] == 0 && ctrl[1] <= ctrl[3] {
-            ctrl[4] = 0
-            ConnSlab.toggle_ingress_read(mut ctrl, mut changes, flags: Reactor.ev_enable())
+        ConnSlab.clearSlotMetadata(mut metadata, base: b)
+        metadata[b + 7] = control[0]
+        control[0] = slot as u64
+        if control[1] > 0 { control[1] = control[1] -% 1 }
+        if control[4] != 0 && control[11] == 0 && control[1] <= control[3] {
+            control[4] = 0
+            ConnSlab.toggleIngressRead(mut control, mut changes, flags: Reactor.eventEnable())
         }
     }
 
-    private fun compact_rx(mut rx_arena: Span<u8>, rx_base: usize, rx_len: usize, consumed: usize) -> usize
+    private fun compactReceiveBuffer(mut receiveArena: Span<u8>, receiveBase: usize, receiveLength: usize, consumed: usize) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires rx_base <= 2_097_152 && consumed <= rx_len && rx_len <= 8_192 && rx_base + rx_len <= rx_arena.count
-        ensures  result == rx_len - consumed && result <= 8_192
+        requires receiveBase <= 2_097_152 && consumed <= receiveLength && receiveLength <= 8_192 && receiveBase + receiveLength <= receiveArena.count
+        ensures  result == receiveLength - consumed && result <= 8_192
     } {
-        let rem: usize = rx_len - consumed
-        if consumed == 0 || rem == 0 { return rem }
-        for i in 0..rem { rx_arena[rx_base + i] = rx_arena[rx_base + consumed + i] }
-        rem
+        let remaining: usize = receiveLength - consumed
+        if consumed == 0 || remaining == 0 { return remaining }
+        for i in 0..remaining { receiveArena[receiveBase + i] = receiveArena[receiveBase + consumed + i] }
+        remaining
     }
 
-    private fun clamp_usize(_ v: u64, cap: usize) -> usize
-    spec { effects no_alloc, no_recursion; ensures result <= cap } {
-        v <= (cap as u64) ? (v as usize) : cap
+    private fun clampUsize(_ v: u64, capacity: usize) -> usize
+    spec { effects no_alloc, no_recursion; ensures result <= capacity } {
+        v <= (capacity as u64) ? (v as usize) : capacity
     }
 
     /// Non-blocking TX flush (`MSG_DONTWAIT`); queues batched `EVFILT_WRITE` add/delete on partial write!
-    pub fun flush_tx(mut meta: Span<u64>, mut ctrl: Span<u64>, mut wheel: Span<u32>, mut changes: Span<u8>, mut tx_arena: Span<u8>, slot: usize)
+    pub fun flushTransmit(mut metadata: Span<u64>, mut control: Span<u64>, mut wheel: Span<u32>, mut changes: Span<u8>, mut transmitArena: Span<u8>, slot: usize)
     spec {
         effects no_alloc, no_recursion
-        requires slot < 256 && (slot *% 8) +% 8 <= meta.count && ctrl.count >= 12 && wheel.count >= 1_024 && changes.count >= 4_096 && (slot *% 16_384) +% 16_384 <= tx_arena.count
+        requires slot < 256 && (slot *% 8) +% 8 <= metadata.count && control.count >= 12 && wheel.count >= 1_024 && changes.count >= 4_096 && (slot *% 16_384) +% 16_384 <= transmitArena.count
     } {
         let b: usize = slot *% 8
-        let fdu: u64 = meta[b]
-        if fdu == ConnSlab.free_fd() { return }
-        let fd: i32 = (fdu & 0x7FFF_FFFF) as i32
-        let tx_off: usize = ConnSlab.clamp_usize(meta[b + 2], cap: 16_384)
-        let tx_len: usize = ConnSlab.clamp_usize(meta[b + 3], cap: 16_384)
-        if tx_off < tx_len {
+        let fileDescriptorBits: u64 = metadata[b]
+        if fileDescriptorBits == ConnSlab.freeFileDescriptor() { return }
+        let fileDescriptor: i32 = (fileDescriptorBits & 0x7FFF_FFFF) as i32
+        let transmitOffset: usize = ConnSlab.clampUsize(metadata[b + 2], capacity: 16_384)
+        let transmitLength: usize = ConnSlab.clampUsize(metadata[b + 3], capacity: 16_384)
+        if transmitOffset < transmitLength {
             let base: usize = slot *% 16_384
-            let rem: usize = tx_len - tx_off
-            let sub_tx: Span<u8> = tx_arena[(base + tx_off)..(base + tx_len)]
-            let sent: i64 = Reactor.send_nonblock(fd, sub_tx, len: rem)
+            let remaining: usize = transmitLength - transmitOffset
+            let transmitSlice: Span<u8> = transmitArena[(base + transmitOffset)..(base + transmitLength)]
+            let sent: i64 = Reactor.sendNonblocking(fileDescriptor, transmitSlice, length: remaining)
             if sent > 0 {
-                let next_off: usize = tx_off +% (sent as usize)
-                meta[b + 2] = next_off <= tx_len ? (next_off as u64) : (tx_len as u64)
+                let nextOffset: usize = transmitOffset +% (sent as usize)
+                metadata[b + 2] = nextOffset <= transmitLength ? (nextOffset as u64) : (transmitLength as u64)
             }
         }
-        if meta[b + 2] >= meta[b + 3] {
-            meta[b + 2] = 0; meta[b + 3] = 0
-            if (meta[b + 5] & 2) != 0 {
-                ConnSlab.queue_change(mut changes, mut ctrl, fd: fd, filter: Reactor.evfilt_write(), flags: Reactor.ev_delete(), udata: 0)
-                meta[b + 5] = meta[b + 5] & 0xFFFF_FFFF_FFFF_FFFD
+        if metadata[b + 2] >= metadata[b + 3] {
+            metadata[b + 2] = 0; metadata[b + 3] = 0
+            if (metadata[b + 5] & 2) != 0 {
+                ConnSlab.queueChange(mut changes, mut control, fileDescriptor: fileDescriptor, filter: Reactor.eventFilterWrite(), flags: Reactor.eventDelete(), udata: 0)
+                metadata[b + 5] = metadata[b + 5] & 0xFFFF_FFFF_FFFF_FFFD
             }
-            if (meta[b + 5] & 1) != 0 {
-                ConnSlab.close_slot(mut meta, mut ctrl, mut wheel, mut changes, slot: slot)
+            if (metadata[b + 5] & 1) != 0 {
+                ConnSlab.closeSlot(mut metadata, mut control, mut wheel, mut changes, slot: slot)
             }
-        } else if (meta[b + 5] & 2) == 0 {
-            ConnSlab.queue_change(
-                mut changes, mut ctrl, fd: fd, filter: Reactor.evfilt_write(),
-                flags: Reactor.ev_add() | Reactor.ev_enable(), udata: (slot as u64) +% 10
+        } else if (metadata[b + 5] & 2) == 0 {
+            ConnSlab.queueChange(
+                mut changes, mut control, fileDescriptor: fileDescriptor, filter: Reactor.eventFilterWrite(),
+                flags: Reactor.eventAdd() | Reactor.eventEnable(), udata: (slot as u64) +% 10
             )
-            meta[b + 5] = meta[b + 5] | 2
+            metadata[b + 5] = metadata[b + 5] | 2
         }
     }
 
-    private fun finish_rx_step(mut meta: Span<u64>, _ ctrl: Span<u64>, mut wheel: Span<u32>, slot: usize, new_rx_len: usize, new_tx_len: usize, served: u64, close_bits: u64, now_ns: u64)
-    spec { effects no_alloc, no_recursion; requires slot < 256 && (slot *% 8) +% 8 <= meta.count && ctrl.count >= 12 && wheel.count >= 1_024 } {
+    private fun finishReceiveStep(mut metadata: Span<u64>, _ control: Span<u64>, mut wheel: Span<u32>, slot: usize, newReceiveLength: usize, newTransmitLength: usize, served: u64, closeBits: u64, nowNanoseconds: u64)
+    spec { effects no_alloc, no_recursion; requires slot < 256 && (slot *% 8) +% 8 <= metadata.count && control.count >= 12 && wheel.count >= 1_024 } {
         let b: usize = slot *% 8
-        meta[b + 1] = new_rx_len as u64
-        meta[b + 3] = new_tx_len as u64
-        meta[b + 6] = meta[b + 6] +% served
-        if close_bits != 0 || ctrl[11] != 0 || meta[b + 6] >= ctrl[10] {
-            meta[b + 5] = meta[b + 5] | 1 | close_bits
+        metadata[b + 1] = newReceiveLength as u64
+        metadata[b + 3] = newTransmitLength as u64
+        metadata[b + 6] = metadata[b + 6] +% served
+        if closeBits != 0 || control[11] != 0 || metadata[b + 6] >= control[10] {
+            metadata[b + 5] = metadata[b + 5] | 1 | closeBits
         }
-        let dl: u64 = new_rx_len > 0 ? (now_ns +% ctrl[8]) : (now_ns +% ctrl[9])
-        meta[b + 4] = dl
-        meta[b + 5] = new_rx_len > 0 ? (meta[b + 5] | 4) : (meta[b + 5] & 0xFFFF_FFFF_FFFF_FFFB)
-        DeadlineWheel.arm(mut wheel, slot: slot, deadline_ns: dl)
+        let deadline: u64 = newReceiveLength > 0 ? (nowNanoseconds +% control[8]) : (nowNanoseconds +% control[9])
+        metadata[b + 4] = deadline
+        metadata[b + 5] = newReceiveLength > 0 ? (metadata[b + 5] | 4) : (metadata[b + 5] & 0xFFFF_FFFF_FFFF_FFFB)
+        DeadlineWheel.arm(mut wheel, slot: slot, deadlineNanoseconds: deadline)
     }
 
-    private fun recv_into_slot(mut rx_arena: Span<u8>, slot: usize, fd: i32, rx_len: usize, ev_eof: bool) -> usize
+    private fun receiveIntoSlot(mut receiveArena: Span<u8>, slot: usize, fileDescriptor: i32, receiveLength: usize, eventEOF: bool) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires slot < 256 && rx_len <= 8_192 && (slot *% 8_192) +% 8_192 <= rx_arena.count
+        requires slot < 256 && receiveLength <= 8_192 && (slot *% 8_192) +% 8_192 <= receiveArena.count
         ensures  result <= 8_192 || result == 9_000 || result == 9_001
     } {
-        if rx_len >= 8_192 { return rx_len }
-        let rx_base: usize = slot *% 8_192
-        let cap: usize = 8_192 - rx_len
-        var dst_rx: Span<u8> = rx_arena[(rx_base + rx_len)..(rx_base + 8_192)]
-        let got: i64 = Reactor.recv_nonblock(fd, mut dst_rx, len: cap)
+        if receiveLength >= 8_192 { return receiveLength }
+        let receiveBase: usize = slot *% 8_192
+        let capacity: usize = 8_192 - receiveLength
+        var destinationReceiveSlice: Span<u8> = receiveArena[(receiveBase + receiveLength)..(receiveBase + 8_192)]
+        let got: i64 = Reactor.receiveNonblocking(fileDescriptor, mut destinationReceiveSlice, length: capacity)
         if got == 0 { return 9_000 }
-        if got < 0 { return ev_eof ? 9_000 : 9_001 }
-        rx_len + ConnSlab.clamp_usize(got as u64, cap: cap)
+        if got < 0 { return eventEOF ? 9_000 : 9_001 }
+        receiveLength + ConnSlab.clampUsize(got as u64, capacity: capacity)
     }
 
     /// Handles `EVFILT_READ` on `slot` (non-blocking RX -> zero-copy `process_conn_rx` -> batched TX flush).
-    pub fun on_readable(
-        mut meta: Span<u64>,
-        mut ctrl: Span<u64>,
+    pub fun onReadable(
+        mut metadata: Span<u64>,
+        mut control: Span<u64>,
         mut wheel: Span<u32>,
         mut changes: Span<u8>,
-        mut rx_arena: Span<u8>,
-        mut tx_arena: Span<u8>,
+        mut receiveArena: Span<u8>,
+        mut transmitArena: Span<u8>,
         slot: usize,
-        limits: HttpLimits,
-        _ date29: Span<u8>,
-        now_ns: u64,
-        ev_eof: bool
+        limits: HTTPLimits,
+        _ dateHeader: Span<u8>,
+        nowNanoseconds: u64,
+        eventEOF: bool
     ) -> u64
     spec {
         effects no_alloc, no_recursion
-        requires slot < 256 && (slot *% 8) +% 8 <= meta.count && ctrl.count >= 12 && date29.count >= 29
+        requires slot < 256 && (slot *% 8) +% 8 <= metadata.count && control.count >= 12 && dateHeader.count >= 29
         requires wheel.count >= 1_024 && changes.count >= 4_096
-        requires (slot *% 8_192) +% 8_192 <= rx_arena.count && (slot *% 16_384) +% 16_384 <= tx_arena.count
+        requires (slot *% 8_192) +% 8_192 <= receiveArena.count && (slot *% 16_384) +% 16_384 <= transmitArena.count
     } {
         let b: usize = slot *% 8
-        let fdu: u64 = meta[b]
-        if fdu == ConnSlab.free_fd() { return 0 }
-        let fd: i32 = (fdu & 0x7FFF_FFFF) as i32
-        let rx_len: usize = ConnSlab.recv_into_slot(mut rx_arena, slot: slot, fd: fd, rx_len: ConnSlab.clamp_usize(meta[b + 1], cap: 8_192), ev_eof: ev_eof)
-        if rx_len == 9_000 { ConnSlab.close_slot(mut meta, mut ctrl, mut wheel, mut changes, slot: slot); return 0 }
-        if rx_len > 8_192 { return 0 }
-        let rx_base: usize = slot *% 8_192
-        let tx_base: usize = slot *% 16_384
-        let slot_rx: Span<u8> = rx_arena[rx_base..(rx_base + 8_192)]
-        var slot_tx: Span<u8> = tx_arena[tx_base..(tx_base + 16_384)]
-        var res: Span<u64> = StackBuf.alloc_u64(4)
-        HttpServer.process_conn_rx(
-            slot_rx, rx_len: rx_len, limits: limits, date29,
-            max_pipelined: 16, mut slot_tx, tx_start: ConnSlab.clamp_usize(meta[b + 3], cap: 16_384), mut res
+        let fileDescriptorBits: u64 = metadata[b]
+        if fileDescriptorBits == ConnSlab.freeFileDescriptor() { return 0 }
+        let fileDescriptor: i32 = (fileDescriptorBits & 0x7FFF_FFFF) as i32
+        let receiveLength: usize = ConnSlab.receiveIntoSlot(mut receiveArena, slot: slot, fileDescriptor: fileDescriptor, receiveLength: ConnSlab.clampUsize(metadata[b + 1], capacity: 8_192), eventEOF: eventEOF)
+        if receiveLength == 9_000 { ConnSlab.closeSlot(mut metadata, mut control, mut wheel, mut changes, slot: slot); return 0 }
+        if receiveLength > 8_192 { return 0 }
+        let receiveBase: usize = slot *% 8_192
+        let transmitBase: usize = slot *% 16_384
+        let slotReceiveBuffer: Span<u8> = receiveArena[receiveBase..(receiveBase + 8_192)]
+        var slotTransmitBuffer: Span<u8> = transmitArena[transmitBase..(transmitBase + 16_384)]
+        var resultBox = Span<u64>(capacity: 4)
+        HTTPServer.processConnectionReceive(
+            slotReceiveBuffer, receiveLength: receiveLength, limits: limits, dateHeader,
+            maximumPipelined: 16, mut slotTransmitBuffer, transmitStart: ConnSlab.clampUsize(metadata[b + 3], capacity: 16_384), mut resultBox
         )
-        let rem_rx: usize = ConnSlab.compact_rx(mut rx_arena, rx_base: rx_base, rx_len: rx_len, consumed: ConnSlab.clamp_usize(res[0], cap: rx_len))
-        var new_tx: usize = ConnSlab.clamp_usize(res[1], cap: 16_384)
-        var close_bits: u64 = res[3] != 0 ? 9 : 0
-        if rem_rx == 8_192 && res[2] == 0 && new_tx + 256 <= 16_384 {
-            new_tx = H1Serializer.write_error_at(mut slot_tx, at: new_tx, err_code: HttpErr.headers_too_large(), date29)
-            close_bits = 9
+        let remainingReceiveLength: usize = ConnSlab.compactReceiveBuffer(mut receiveArena, receiveBase: receiveBase, receiveLength: receiveLength, consumed: ConnSlab.clampUsize(resultBox[0], capacity: receiveLength))
+        var newTransmit: usize = ConnSlab.clampUsize(resultBox[1], capacity: 16_384)
+        var closeBits: u64 = resultBox[3] != 0 ? 9 : 0
+        if remainingReceiveLength == 8_192 && resultBox[2] == 0 && newTransmit + 256 <= 16_384 {
+            newTransmit = HTTP1Serializer.writeErrorAt(mut slotTransmitBuffer, at: newTransmit, errorCode: HTTPError.headersTooLarge(), dateHeader)
+            closeBits = 9
         }
-        ConnSlab.finish_rx_step(mut meta, ctrl, mut wheel, slot: slot, new_rx_len: rem_rx, new_tx_len: new_tx, served: res[2], close_bits: close_bits, now_ns: now_ns)
-        ConnSlab.flush_tx(mut meta, mut ctrl, mut wheel, mut changes, mut tx_arena, slot: slot)
-        if ev_eof && meta[b + 2] >= meta[b + 3] {
-            ConnSlab.close_slot(mut meta, mut ctrl, mut wheel, mut changes, slot: slot)
+        ConnSlab.finishReceiveStep(mut metadata, control, mut wheel, slot: slot, newReceiveLength: remainingReceiveLength, newTransmitLength: newTransmit, served: resultBox[2], closeBits: closeBits, nowNanoseconds: nowNanoseconds)
+        ConnSlab.flushTransmit(mut metadata, mut control, mut wheel, mut changes, mut transmitArena, slot: slot)
+        if eventEOF && metadata[b + 2] >= metadata[b + 3] {
+            ConnSlab.closeSlot(mut metadata, mut control, mut wheel, mut changes, slot: slot)
         }
-        res[2]
+        resultBox[2]
     }
 
     /// O(expired in elapsed 50 ms buckets) `DeadlineWheel` advance — evicts Slowloris with `408` + `SHUT_WR`!
-    pub fun advance_wheel(mut meta: Span<u64>, mut ctrl: Span<u64>, mut wheel: Span<u32>, mut changes: Span<u8>, slots: usize, _ date29: Span<u8>, now_ns: u64) -> u32
+    pub fun advanceWheel(mut metadata: Span<u64>, mut control: Span<u64>, mut wheel: Span<u32>, mut changes: Span<u8>, slots: usize, _ dateHeader: Span<u8>, nowNanoseconds: u64) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires slots >= 1 && slots <= 256 && slots *% 8 <= meta.count && ctrl.count >= 12 && wheel.count >= 1_024 && changes.count >= 4_096 && date29.count >= 29
+        requires slots >= 1 && slots <= 256 && slots *% 8 <= metadata.count && control.count >= 12 && wheel.count >= 1_024 && changes.count >= 4_096 && dateHeader.count >= 29
     } {
-        let cur_tick: u64 = now_ns / 50_000_000
-        let last_tick: u64 = ctrl[6]
-        if cur_tick <= last_tick { return 0 }
-        let diff: u64 = cur_tick -% last_tick
+        let currentTick: u64 = nowNanoseconds / 50_000_000
+        let lastTick: u64 = control[6]
+        if currentTick <= lastTick { return 0 }
+        let diff: u64 = currentTick -% lastTick
         let steps: usize = diff <= 256 ? (diff as usize) : 256
-        ctrl[6] = cur_tick
+        control[6] = currentTick
         var closed: u32 = 0
-        var resp408: Span<u8> = StackBuf.alloc(256)
-        var rlen: usize = 0
-        for st in 1..(steps + 1) {
-            let bk: usize = ((last_tick +% (st as u64)) & 255) as usize
-            var cur: u32 = wheel[bk]
+        var timeoutResponse = Span<u8>(capacity: 256)
+        var responseLength: usize = 0
+        for stepIndex in 1..(steps + 1) {
+            let bucket: usize = ((lastTick +% (stepIndex as u64)) & 255) as usize
+            var currentSlot: u32 = wheel[bucket]
             for _ in 0..256 {
-                if cur >= (slots as u32) { break }
-                let s: usize = cur as usize
+                if currentSlot >= (slots as u32) { break }
+                let s: usize = currentSlot as usize
                 let next: u32 = wheel[256 +% (s *% 3) +% 1]
                 let b: usize = s *% 8
-                let fdu: u64 = meta[b]
-                if fdu != ConnSlab.free_fd() && now_ns >= meta[b + 4] {
-                    if (meta[b + 5] & 4) != 0 {
-                        if rlen == 0 {
-                            rlen = H1Serializer.write_error_at(mut resp408, at: 0, err_code: HttpErr.request_timeout(), date29)
+                let fileDescriptorBits: u64 = metadata[b]
+                if fileDescriptorBits != ConnSlab.freeFileDescriptor() && nowNanoseconds >= metadata[b + 4] {
+                    if (metadata[b + 5] & 4) != 0 {
+                        if responseLength == 0 {
+                            responseLength = HTTP1Serializer.writeErrorAt(mut timeoutResponse, at: 0, errorCode: HTTPError.requestTimeout(), dateHeader)
                         }
-                        let fd: i32 = (fdu & 0x7FFF_FFFF) as i32
-                        if rlen <= resp408.count { let _w: i64 = Reactor.send_nonblock(fd, resp408, len: rlen) }
-                        meta[b + 5] = meta[b + 5] | 8
+                        let fileDescriptor: i32 = (fileDescriptorBits & 0x7FFF_FFFF) as i32
+                        if responseLength <= timeoutResponse.count { let _w: i64 = Reactor.sendNonblocking(fileDescriptor, timeoutResponse, length: responseLength) }
+                        metadata[b + 5] = metadata[b + 5] | 8
                     }
-                    ConnSlab.close_slot(mut meta, mut ctrl, mut wheel, mut changes, slot: s)
+                    ConnSlab.closeSlot(mut metadata, mut control, mut wheel, mut changes, slot: s)
                     closed = closed +% 1
                 }
-                cur = next
+                currentSlot = next
             }
         }
         closed
@@ -301,18 +301,18 @@ pub struct ConnSlab {
 }
 
 test "ConnSlab O(1) freelist, 50ms DeadlineWheel Slowloris 408 & 87.5% hysteresis gate work zero-alloc" {
-    var meta: Span<u64> = StackBuf.alloc_u64(32)
-    var ctrl: Span<u64> = StackBuf.alloc_u64(12)
-    var wheel: Span<u32> = StackBuf.alloc_u32(1_024)
-    var changes: Span<u8> = StackBuf.alloc(4_096)
-    ConnSlab.init(mut meta, mut ctrl, mut wheel, slots: 4, ingress_fd: 99, now_ns: 1_000_000_000, header_timeout_ns: 200_000_000)
-    let s0: usize = ConnSlab.alloc_slot(mut meta, mut ctrl, mut wheel, mut changes, slots: 4, fd: 999, now_ns: 1_000_000_000)
-    let s1: usize = ConnSlab.alloc_slot(mut meta, mut ctrl, mut wheel, mut changes, slots: 4, fd: 998, now_ns: 1_000_000_000)
-    meta[12] = 3_000_000_000 // slot 1 deadline extended to 3.0s
-    DeadlineWheel.arm(mut wheel, slot: 1, deadline_ns: 3_000_000_000)
-    let d29: Span<u8> = "Sun, 06 Nov 1994 08:49:37 GMT"
-    let swept: u32 = ConnSlab.advance_wheel(mut meta, mut ctrl, mut wheel, mut changes, slots: 4, d29, now_ns: 1_300_000_000)
-    let ok: bool = s0 == 0 && s1 == 1 && swept == 1 && meta[0] == ConnSlab.free_fd() && meta[8] == 998 && ctrl[1] == 1 && ctrl[5] == 2
-    meta[8] = ConnSlab.free_fd()
+    var metadata = Span<u64>(capacity: 32)
+    var control = Span<u64>(capacity: 12)
+    var wheel = Span<u32>(capacity: 1_024)
+    var changes = Span<u8>(capacity: 4_096)
+    ConnSlab.init(mut metadata, mut control, mut wheel, slots: 4, ingressFileDescriptor: 99, nowNanoseconds: 1_000_000_000, headerTimeoutNanoseconds: 200_000_000)
+    let s0: usize = ConnSlab.allocateSlot(mut metadata, mut control, mut wheel, mut changes, slots: 4, fileDescriptor: 999, nowNanoseconds: 1_000_000_000)
+    let s1: usize = ConnSlab.allocateSlot(mut metadata, mut control, mut wheel, mut changes, slots: 4, fileDescriptor: 998, nowNanoseconds: 1_000_000_000)
+    metadata[12] = 3_000_000_000 // slot 1 deadline extended to 3.0s
+    DeadlineWheel.arm(mut wheel, slot: 1, deadlineNanoseconds: 3_000_000_000)
+    let dateHeader: Span<u8> = "Sun, 06 Nov 1994 08:49:37 GMT"
+    let swept: u32 = ConnSlab.advanceWheel(mut metadata, mut control, mut wheel, mut changes, slots: 4, dateHeader, nowNanoseconds: 1_300_000_000)
+    let ok: bool = s0 == 0 && s1 == 1 && swept == 1 && metadata[0] == ConnSlab.freeFileDescriptor() && metadata[8] == 998 && control[1] == 1 && control[5] == 2
+    metadata[8] = ConnSlab.freeFileDescriptor()
     ok
 }

@@ -10,241 +10,241 @@ use al.std.http.server.responder
 use al.std.http.server.router
 
 /// Zero-allocation HTTP/0.9, 1.0 & 1.1 connection processor & pipelining dispatcher (`proven`).
-pub struct HttpServer {
+pub struct HTTPServer {
     /// Decodes a chunked request body and dispatches the route directly at `tx_out[tx_off..]`.
     /// `info`: `[route_id, param_off, param_len, version, omit_body, keep_alive, consumed, framing, content_length]`.
-    private fun dispatch_chunked_at(
-        _ rx: Span<u8>,
-        rx_len: usize,
+    private fun dispatchChunkedAt(
+        _ receiveBuffer: Span<u8>,
+        receiveLength: usize,
         _ info: Span<u64>,
-        _ date29: Span<u8>,
-        mut tx_out: Span<u8>,
-        at tx_off: usize,
-        mut out_meta: Span<u64>
+        _ dateHeader: Span<u8>,
+        mut transmitOutput: Span<u8>,
+        at transmitOffset: usize,
+        mut metadataOutput: Span<u64>
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires rx_len <= rx.count && rx_len <= 990_000 && info.count >= 9 && date29.count >= 29
-        requires tx_off <= 980_000 && tx_off + 4_608 <= tx_out.count && out_meta.count >= 3
-        ensures  result >= tx_off && result <= tx_out.count
+        requires receiveLength <= receiveBuffer.count && receiveLength <= 990_000 && info.count >= 9 && dateHeader.count >= 29
+        requires transmitOffset <= 980_000 && transmitOffset + 4_608 <= transmitOutput.count && metadataOutput.count >= 3
+        ensures  result >= transmitOffset && result <= transmitOutput.count
     } {
         let consumed: usize = info[6] as usize
-        if consumed > rx_len { out_meta[2] = HttpErr.incomplete() as u64; return tx_off }
-        var decoded: Span<u8> = StackBuf.alloc(4_096)
-        let sub_body: Span<u8> = rx[consumed..rx_len]
-        let cr: ChunkDecodeResult = ChunkedCodec.decode(sub_body, len: rx_len - consumed, mut decoded, max_body: 4_096)
-        if cr.status == HttpErr.incomplete() { out_meta[2] = HttpErr.incomplete() as u64; return tx_off }
-        if cr.status != HttpErr.ok() {
-            out_meta[1] = 1; out_meta[2] = cr.status as u64
-            return H1Serializer.write_error_at(mut tx_out, at: tx_off, err_code: cr.status, date29)
+        if consumed > receiveLength { metadataOutput[2] = HTTPError.incomplete() as u64; return transmitOffset }
+        var decoded = Span<u8>(capacity: 4_096)
+        let bodySlice: Span<u8> = receiveBuffer[consumed..receiveLength]
+        let chunkResult: ChunkDecodeResult = ChunkedCodec.decode(bodySlice, length: receiveLength - consumed, mut decoded, maximumBody: 4_096)
+        if chunkResult.status == HTTPError.incomplete() { metadataOutput[2] = HTTPError.incomplete() as u64; return transmitOffset }
+        if chunkResult.status != HTTPError.ok() {
+            metadataOutput[1] = 1; metadataOutput[2] = chunkResult.status as u64
+            return HTTP1Serializer.writeErrorAt(mut transmitOutput, at: transmitOffset, errorCode: chunkResult.status, dateHeader)
         }
-        let step: usize = consumed +% cr.consumed
-        if step == 0 || step > rx_len { out_meta[2] = HttpErr.incomplete() as u64; return tx_off }
-        out_meta[0] = step as u64
-        if info[5] == 0 { out_meta[1] = 1 }
-        if (info[0] as u32) == Router.echo_post() {
-            let blen: usize = cr.written <= 4_096 ? cr.written : 4_096
-            return ParityResponder.write_echo_at(
-                decoded, b_off: 0, b_len: blen, version: info[3] as u8, keep_alive: info[5] != 0, date29, mut tx_out, at: tx_off
+        let step: usize = consumed +% chunkResult.consumed
+        if step == 0 || step > receiveLength { metadataOutput[2] = HTTPError.incomplete() as u64; return transmitOffset }
+        metadataOutput[0] = step as u64
+        if info[5] == 0 { metadataOutput[1] = 1 }
+        if (info[0] as u32) == Router.echoPost() {
+            let bodyLength: usize = chunkResult.written <= 4_096 ? chunkResult.written : 4_096
+            return ParityResponder.writeEchoAt(
+                decoded, bodyOffset: 0, bodyLength: bodyLength, version: info[3] as u8, keepAlive: info[5] != 0, dateHeader, mut transmitOutput, at: transmitOffset
             )
         }
-        ParityResponder.write_get_at(rx, info, date29, mut tx_out, at: tx_off)
+        ParityResponder.writeGetAt(receiveBuffer, info, dateHeader, mut transmitOutput, at: transmitOffset)
     }
 
     /// Dispatches one parsed request (`info[0..9)`) directly at `tx_out[tx_off..]`.
-    private fun dispatch_one_at(
-        _ rx: Span<u8>,
-        rx_len: usize,
+    private fun dispatchOneAt(
+        _ receiveBuffer: Span<u8>,
+        receiveLength: usize,
         _ info: Span<u64>,
-        _ date29: Span<u8>,
-        mut tx_out: Span<u8>,
-        at tx_off: usize,
-        mut out_meta: Span<u64>
+        _ dateHeader: Span<u8>,
+        mut transmitOutput: Span<u8>,
+        at transmitOffset: usize,
+        mut metadataOutput: Span<u64>
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires rx_len <= rx.count && rx_len <= 990_000 && info.count >= 9 && date29.count >= 29
-        requires tx_off <= 980_000 && tx_off + 4_608 <= tx_out.count && out_meta.count >= 3
-        ensures  result >= tx_off && result <= tx_out.count
+        requires receiveLength <= receiveBuffer.count && receiveLength <= 990_000 && info.count >= 9 && dateHeader.count >= 29
+        requires transmitOffset <= 980_000 && transmitOffset + 4_608 <= transmitOutput.count && metadataOutput.count >= 3
+        ensures  result >= transmitOffset && result <= transmitOutput.count
     } {
-        out_meta[0] = 0; out_meta[1] = 0; out_meta[2] = 0
+        metadataOutput[0] = 0; metadataOutput[1] = 0; metadataOutput[2] = 0
         let consumed: usize = info[6] as usize
-        if consumed > rx_len { out_meta[2] = HttpErr.incomplete() as u64; return tx_off }
+        if consumed > receiveLength { metadataOutput[2] = HTTPError.incomplete() as u64; return transmitOffset }
         if (info[7] as u8) == BodyFraming.chunked() {
-            return HttpServer.dispatch_chunked_at(rx, rx_len: rx_len, info, date29, mut tx_out, at: tx_off, mut out_meta)
+            return HTTPServer.dispatchChunkedAt(receiveBuffer, receiveLength: receiveLength, info, dateHeader, mut transmitOutput, at: transmitOffset, mut metadataOutput)
         }
-        var body_len: usize = 0
-        if (info[7] as u8) == BodyFraming.content_length() {
+        var bodyLength: usize = 0
+        if (info[7] as u8) == BodyFraming.contentLength() {
             if info[8] > 4_096 {
-                out_meta[1] = 1; out_meta[2] = HttpErr.body_too_large() as u64
-                return H1Serializer.write_error_at(mut tx_out, at: tx_off, err_code: HttpErr.body_too_large(), date29)
+                metadataOutput[1] = 1; metadataOutput[2] = HTTPError.bodyTooLarge() as u64
+                return HTTP1Serializer.writeErrorAt(mut transmitOutput, at: transmitOffset, errorCode: HTTPError.bodyTooLarge(), dateHeader)
             }
-            body_len = info[8] as usize
-            if rx_len - consumed < body_len { out_meta[2] = HttpErr.incomplete() as u64; return tx_off }
+            bodyLength = info[8] as usize
+            if receiveLength - consumed < bodyLength { metadataOutput[2] = HTTPError.incomplete() as u64; return transmitOffset }
         }
-        let step: usize = consumed +% body_len
-        if step == 0 || step > rx_len { out_meta[2] = HttpErr.incomplete() as u64; return tx_off }
-        out_meta[0] = step as u64
-        if info[5] == 0 { out_meta[1] = 1 }
-        if (info[0] as u32) == Router.echo_post() && consumed <= 990_000 && consumed + body_len <= rx.count {
-            return ParityResponder.write_echo_at(
-                rx, b_off: consumed, b_len: body_len, version: info[3] as u8, keep_alive: info[5] != 0, date29, mut tx_out, at: tx_off
+        let step: usize = consumed +% bodyLength
+        if step == 0 || step > receiveLength { metadataOutput[2] = HTTPError.incomplete() as u64; return transmitOffset }
+        metadataOutput[0] = step as u64
+        if info[5] == 0 { metadataOutput[1] = 1 }
+        if (info[0] as u32) == Router.echoPost() && consumed <= 990_000 && consumed + bodyLength <= receiveBuffer.count {
+            return ParityResponder.writeEchoAt(
+                receiveBuffer, bodyOffset: consumed, bodyLength: bodyLength, version: info[3] as u8, keepAlive: info[5] != 0, dateHeader, mut transmitOutput, at: transmitOffset
             )
         }
-        ParityResponder.write_get_at(rx, info, date29, mut tx_out, at: tx_off)
+        ParityResponder.writeGetAt(receiveBuffer, info, dateHeader, mut transmitOutput, at: transmitOffset)
     }
 
-    private fun clamp_budget(_ max_pipelined: u32) -> u64
+    private fun clampBudget(_ maximumPipelined: u32) -> u64
     spec { effects no_alloc, no_recursion; ensures result >= 1 && result <= 64 } {
-        if max_pipelined == 0 { return 1 }
-        if max_pipelined > 64 { return 64 }
-        max_pipelined as u64
+        if maximumPipelined == 0 { return 1 }
+        if maximumPipelined > 64 { return 64 }
+        maximumPipelined as u64
     }
 
-    private fun process_one_req(
-        _ sub_rx: Span<u8>,
-        rem_len: usize,
-        limits: HttpLimits,
-        _ date29: Span<u8>,
-        mut hdrs: Span<u64>,
-        mut tx_out: Span<u8>,
-        at tx_pos: usize,
-        mut out_meta: Span<u64>
+    private fun processSingleRequest(
+        _ receiveSlice: Span<u8>,
+        remainingLength: usize,
+        limits: HTTPLimits,
+        _ dateHeader: Span<u8>,
+        mut headers: Span<u64>,
+        mut transmitOutput: Span<u8>,
+        at transmitPosition: usize,
+        mut metadataOutput: Span<u64>
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires rem_len <= sub_rx.count && rem_len <= 990_000 && date29.count >= 29
-        requires tx_pos <= 980_000 && tx_pos + 4_608 <= tx_out.count && out_meta.count >= 3
-        ensures  result >= tx_pos && result <= tx_out.count
+        requires remainingLength <= receiveSlice.count && remainingLength <= 990_000 && dateHeader.count >= 29
+        requires transmitPosition <= 980_000 && transmitPosition + 4_608 <= transmitOutput.count && metadataOutput.count >= 3
+        ensures  result >= transmitPosition && result <= transmitOutput.count
     } {
-        out_meta[0] = 0; out_meta[1] = 0; out_meta[2] = 0
-        let req: H1RequestHead = H1Parser.parse_request(sub_rx, len: rem_len, limits: limits, mut hdrs)
-        if req.status == HttpErr.incomplete() { out_meta[2] = HttpErr.incomplete() as u64; return tx_pos }
-        if req.status != HttpErr.ok() {
-            out_meta[1] = 1; out_meta[2] = req.status as u64
-            return H1Serializer.write_error_at(mut tx_out, at: tx_pos, err_code: req.status, date29)
+        metadataOutput[0] = 0; metadataOutput[1] = 0; metadataOutput[2] = 0
+        let request: HTTP1RequestHead = HTTP1Parser.parseRequest(receiveSlice, length: remainingLength, limits: limits, mut headers)
+        if request.status == HTTPError.incomplete() { metadataOutput[2] = HTTPError.incomplete() as u64; return transmitPosition }
+        if request.status != HTTPError.ok() {
+            metadataOutput[1] = 1; metadataOutput[2] = request.status as u64
+            return HTTP1Serializer.writeErrorAt(mut transmitOutput, at: transmitPosition, errorCode: request.status, dateHeader)
         }
-        if req.path_off > 990_000 || req.path_len > 65_536 || req.path_off + req.path_len > sub_rx.count {
-            out_meta[1] = 1; out_meta[2] = HttpErr.invalid_target() as u64
-            return H1Serializer.write_error_at(mut tx_out, at: tx_pos, err_code: HttpErr.invalid_target(), date29)
+        if request.pathOffset > 990_000 || request.pathLength > 65_536 || request.pathOffset + request.pathLength > receiveSlice.count {
+            metadataOutput[1] = 1; metadataOutput[2] = HTTPError.invalidTarget() as u64
+            return HTTP1Serializer.writeErrorAt(mut transmitOutput, at: transmitPosition, errorCode: HTTPError.invalidTarget(), dateHeader)
         }
-        let rm: RouteMatch = Router.match_parity(sub_rx, method: req.method, path_off: req.path_off, path_len: req.path_len)
-        var info: Span<u64> = StackBuf.alloc_u64(9)
-        info[0] = rm.route_id as u64
-        info[1] = rm.param_off as u64
-        info[2] = rm.param_len as u64
-        info[3] = req.version as u64
-        info[4] = req.method == HttpMethod.head() ? 1 : 0
-        info[5] = req.keep_alive ? 1 : 0
-        info[6] = req.consumed as u64
-        info[7] = req.framing as u64
-        info[8] = req.content_length
-        HttpServer.dispatch_one_at(sub_rx, rx_len: rem_len, info, date29, mut tx_out, at: tx_pos, mut out_meta)
+        let routeMatch: RouteMatch = Router.matchParity(receiveSlice, method: request.method, pathOffset: request.pathOffset, pathLength: request.pathLength)
+        var info = Span<u64>(capacity: 9)
+        info[0] = routeMatch.routeIdentifier as u64
+        info[1] = routeMatch.parameterOffset as u64
+        info[2] = routeMatch.parameterLength as u64
+        info[3] = request.version as u64
+        info[4] = request.method == HTTPMethod.head() ? 1 : 0
+        info[5] = request.keepAlive ? 1 : 0
+        info[6] = request.consumed as u64
+        info[7] = request.framing as u64
+        info[8] = request.contentLength
+        HTTPServer.dispatchOneAt(receiveSlice, receiveLength: remainingLength, info, dateHeader, mut transmitOutput, at: transmitPosition, mut metadataOutput)
     }
 
     /// Processes up to `max_pipelined` consecutive requests in `rx[0..rx_len)` directly into `tx_out[tx_start..)`.
     /// Writes `out_res[0] = rx_consumed`, `out_res[1] = new_tx_len`, `out_res[2] = served_count`, `out_res[3] = should_close`.
-    pub fun process_conn_rx(
-        _ rx: Span<u8>,
-        rx_len: usize,
-        limits: HttpLimits,
-        _ date29: Span<u8>,
-        max_pipelined: u32,
-        mut tx_out: Span<u8>,
-        tx_start: usize,
-        mut out_res: Span<u64>
+    pub fun processConnectionReceive(
+        _ receiveBuffer: Span<u8>,
+        receiveLength: usize,
+        limits: HTTPLimits,
+        _ dateHeader: Span<u8>,
+        maximumPipelined: u32,
+        mut transmitOutput: Span<u8>,
+        transmitStart: usize,
+        mut resultOutput: Span<u64>
     )
     spec {
         effects no_alloc, no_recursion
-        requires rx_len <= rx.count && rx_len <= 990_000 && date29.count >= 29
-        requires tx_start <= tx_out.count && tx_out.count <= 980_000 && out_res.count >= 4
+        requires receiveLength <= receiveBuffer.count && receiveLength <= 990_000 && dateHeader.count >= 29
+        requires transmitStart <= transmitOutput.count && transmitOutput.count <= 980_000 && resultOutput.count >= 4
     } {
-        out_res[0] = 0; out_res[1] = tx_start as u64; out_res[2] = 0; out_res[3] = 0
-        var hdrs: Span<u64> = StackBuf.alloc_u64(128)
-        var meta: Span<u64> = StackBuf.alloc_u64(3)
-        var rx_pos: usize = 0
-        var tx_pos: usize = tx_start
+        resultOutput[0] = 0; resultOutput[1] = transmitStart as u64; resultOutput[2] = 0; resultOutput[3] = 0
+        var headers = Span<u64>(capacity: 128)
+        var metadata = Span<u64>(capacity: 3)
+        var receivePosition: usize = 0
+        var transmitPosition: usize = transmitStart
         var served: u64 = 0
-        let budget: u64 = HttpServer.clamp_budget(max_pipelined)
+        let budget: u64 = HTTPServer.clampBudget(maximumPipelined)
 
-        for _ in 0..64 invariant rx_pos <= rx_len && tx_pos <= tx_out.count {
-            if served >= budget || rx_pos >= rx_len { break }
-            if tx_out.count - tx_pos < 4_608 { break }
-            let rem_len: usize = rx_len - rx_pos
-            let sub_rx: Span<u8> = rx[rx_pos..rx_len]
-            let next_tx: usize = HttpServer.process_one_req(
-                sub_rx, rem_len: rem_len, limits: limits, date29, mut hdrs, mut tx_out, at: tx_pos, mut meta
+        for _ in 0..64 invariant receivePosition <= receiveLength && transmitPosition <= transmitOutput.count {
+            if served >= budget || receivePosition >= receiveLength { break }
+            if transmitOutput.count - transmitPosition < 4_608 { break }
+            let remainingLength: usize = receiveLength - receivePosition
+            let receiveSlice: Span<u8> = receiveBuffer[receivePosition..receiveLength]
+            let nextTransmit: usize = HTTPServer.processSingleRequest(
+                receiveSlice, remainingLength: remainingLength, limits: limits, dateHeader, mut headers, mut transmitOutput, at: transmitPosition, mut metadata
             )
-            if meta[2] == (HttpErr.incomplete() as u64) { break }
-            tx_pos = next_tx
+            if metadata[2] == (HTTPError.incomplete() as u64) { break }
+            transmitPosition = nextTransmit
             served = served +% 1
-            if meta[1] != 0 { out_res[3] = 1; break }
-            let step: usize = meta[0] as usize
-            if step == 0 || step > rx_len - rx_pos { break }
-            rx_pos = rx_pos + step
+            if metadata[1] != 0 { resultOutput[3] = 1; break }
+            let step: usize = metadata[0] as usize
+            if step == 0 || step > receiveLength - receivePosition { break }
+            receivePosition = receivePosition + step
         }
-        out_res[0] = rx_pos as u64
-        out_res[1] = tx_pos as u64
-        out_res[2] = served
+        resultOutput[0] = receivePosition as u64
+        resultOutput[1] = transmitPosition as u64
+        resultOutput[2] = served
     }
 
     /// Backwards-compatible single/pipelined buffer helper (`tx_out` starts at 0).
-    pub fun handle_bytes(
-        _ rx: Span<u8>,
-        rx_len: usize,
-        limits: HttpLimits,
-        _ date29: Span<u8>,
-        max_pipelined: u32,
-        mut tx_out: Span<u8>,
-        mut out_close: Span<u32>
+    pub fun handleBytes(
+        _ receiveBuffer: Span<u8>,
+        receiveLength: usize,
+        limits: HTTPLimits,
+        _ dateHeader: Span<u8>,
+        maximumPipelined: u32,
+        mut transmitOutput: Span<u8>,
+        mut closeFlagOutput: Span<u32>
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires rx_len <= rx.count && rx_len <= 990_000 && date29.count >= 29
-        requires tx_out.count >= 4_608 && tx_out.count <= 980_000 && out_close.count >= 1
+        requires receiveLength <= receiveBuffer.count && receiveLength <= 990_000 && dateHeader.count >= 29
+        requires transmitOutput.count >= 4_608 && transmitOutput.count <= 980_000 && closeFlagOutput.count >= 1
     } {
-        var res: Span<u64> = StackBuf.alloc_u64(4)
-        HttpServer.process_conn_rx(
-            rx, rx_len: rx_len, limits: limits, date29,
-            max_pipelined: max_pipelined, mut tx_out, tx_start: 0, mut res
+        var resultBox = Span<u64>(capacity: 4)
+        HTTPServer.processConnectionReceive(
+            receiveBuffer, receiveLength: receiveLength, limits: limits, dateHeader,
+            maximumPipelined: maximumPipelined, mut transmitOutput, transmitStart: 0, mut resultBox
         )
-        out_close[0] = res[3] as u32
-        res[1] as usize
+        closeFlagOutput[0] = resultBox[3] as u32
+        resultBox[1] as usize
     }
 }
 
 test "HttpServer.process_conn_rx handles 16 pipelined reqs, HEAD 0-body & RFC 9110 error codes" {
-    var rx: Span<u8> = StackBuf.alloc(1_024)
+    var receiveBuffer = Span<u8>(capacity: 1_024)
     var p: usize = 0
     for _ in 0..16 {
-        p = H1Serializer.put_w(mut rx, at: p, 0x616C702F20544547, len: 8)
-        p = H1Serializer.put_w(mut rx, at: p, 0x4820747865746E69, len: 8)
-        p = H1Serializer.put_w(mut rx, at: p, 0x312E312F505454, len: 7)
-        p = H1Serializer.put_w(mut rx, at: p, 0x74736F480A0D, len: 6)
-        p = H1Serializer.put_w(mut rx, at: p, 0x0A0D0A0D78203A, len: 7)
+        p = HTTP1Serializer.writeWord(mut receiveBuffer, at: p, 0x616C702F20544547, length: 8)
+        p = HTTP1Serializer.writeWord(mut receiveBuffer, at: p, 0x4820747865746E69, length: 8)
+        p = HTTP1Serializer.writeWord(mut receiveBuffer, at: p, 0x312E312F505454, length: 7)
+        p = HTTP1Serializer.writeWord(mut receiveBuffer, at: p, 0x74736F480A0D, length: 6)
+        p = HTTP1Serializer.writeWord(mut receiveBuffer, at: p, 0x0A0D0A0D78203A, length: 7)
     }
-    var date29: Span<u8> = StackBuf.alloc(32)
-    let _dn: usize = Clock.format_imf_fixdate(784_111_777, mut date29)
-    var tx: Span<u8> = StackBuf.alloc(8_192)
-    var res: Span<u64> = StackBuf.alloc_u64(4)
-    HttpServer.process_conn_rx(
-        rx, rx_len: p, limits: HttpLimits.with_http09_enabled(),
-        date29, max_pipelined: 16, mut tx, tx_start: 0, mut res
+    var dateHeader = Span<u8>(capacity: 32)
+    let _dn: usize = Clock.formatIMFFixdate(784_111_777, mut dateHeader)
+    var transmitBuffer = Span<u8>(capacity: 8_192)
+    var resultBox = Span<u64>(capacity: 4)
+    HTTPServer.processConnectionReceive(
+        receiveBuffer, receiveLength: p, limits: HTTPLimits.withHTTP09Enabled(),
+        dateHeader, maximumPipelined: 16, mut transmitBuffer, transmitStart: 0, mut resultBox
     )
-    let pipe_ok: bool = res[0] == (p as u64) && res[2] == 16 && res[3] == 0 && res[1] > 1_600
+    let pipelineValid: bool = resultBox[0] == (p as u64) && resultBox[2] == 16 && resultBox[3] == 0 && resultBox[1] > 1_600
 
-    var hrx: Span<u8> = StackBuf.alloc(64)
-    var hp: usize = H1Serializer.put_w(mut hrx, at: 0, 0x6C702F2044414548, len: 8)
-    hp = H1Serializer.put_w(mut hrx, at: hp, 0x20747865746E6961, len: 8)
-    hp = H1Serializer.put_w(mut hrx, at: hp, 0x312E312F50545448, len: 8)
-    hp = H1Serializer.put_w(mut hrx, at: hp, 0x3A74736F480A0D, len: 7)
-    hp = H1Serializer.put_w(mut hrx, at: hp, 0x0A0D0A0D7820, len: 6)
-    HttpServer.process_conn_rx(
-        hrx, rx_len: hp, limits: HttpLimits.defaults(),
-        date29, max_pipelined: 1, mut tx, tx_start: 0, mut res
+    var headReceiveBuffer = Span<u8>(capacity: 64)
+    var headPosition: usize = HTTP1Serializer.writeWord(mut headReceiveBuffer, at: 0, 0x6C702F2044414548, length: 8)
+    headPosition = HTTP1Serializer.writeWord(mut headReceiveBuffer, at: headPosition, 0x20747865746E6961, length: 8)
+    headPosition = HTTP1Serializer.writeWord(mut headReceiveBuffer, at: headPosition, 0x312E312F50545448, length: 8)
+    headPosition = HTTP1Serializer.writeWord(mut headReceiveBuffer, at: headPosition, 0x3A74736F480A0D, length: 7)
+    headPosition = HTTP1Serializer.writeWord(mut headReceiveBuffer, at: headPosition, 0x0A0D0A0D7820, length: 6)
+    HTTPServer.processConnectionReceive(
+        headReceiveBuffer, receiveLength: headPosition, limits: HTTPLimits.defaults(),
+        dateHeader, maximumPipelined: 1, mut transmitBuffer, transmitStart: 0, mut resultBox
     )
-    let tx_len_h: usize = res[1] as usize
-    let head_ok: bool = res[2] == 1 && tx_len_h > 4 && tx[tx_len_h - 1] == 10 && tx[tx_len_h - 2] == 13
-        && tx[tx_len_h - 3] == 10 && tx[tx_len_h - 4] == 13
-    pipe_ok && head_ok
+    let headTransmitLength: usize = resultBox[1] as usize
+    let headValid: bool = resultBox[2] == 1 && headTransmitLength > 4 && transmitBuffer[headTransmitLength - 1] == 10 && transmitBuffer[headTransmitLength - 2] == 13
+        && transmitBuffer[headTransmitLength - 3] == 10 && transmitBuffer[headTransmitLength - 4] == 13
+    pipelineValid && headValid
 }

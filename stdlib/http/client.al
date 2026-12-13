@@ -12,128 +12,128 @@ use al.std.http.server.server
 /// Client response summary returned by `HttpClient.request_h1` / `HttpClient.get_h09`.
 pub struct ClientResponse {
     pub let status: u32
-    pub let http_status: u16
-    pub let body_off: usize
-    pub let body_len: usize
+    pub let httpStatus: u16
+    pub let bodyOffset: usize
+    pub let bodyLength: usize
 }
 
 /// Pure-`al` sans-I/O + live-socket HTTP/0.9 & HTTP/1.1 client (`proven`, zero heap).
-pub struct HttpClient {
+pub struct HTTPClient {
     /// Performs a live TCP HTTP/0.9 Simple-Request (`GET <path>\r\n`) to `127.0.0.1:port`,
     /// reading raw response bytes into `rx_buf` until EOF.
-    pub fun get_h09(
+    pub fun getHTTP09(
         port: u16,
-        _ path: Span<u8>, path_len plen: usize,
-        mut rx_buf: Span<u8>
+        _ path: Span<u8>, pathLength plen: usize,
+        mut receiveBuffer: Span<u8>
     ) throws(ReactorError) -> ClientResponse
     spec {
         effects no_alloc, no_recursion
-        requires plen <= path.count && plen <= 4_096 && rx_buf.count >= 64
+        requires plen <= path.count && plen <= 4_096 && receiveBuffer.count >= 64
     } {
-        let fd: i32 = try Reactor.connect_loopback(port: port)
-        defer { Reactor.close_fd(fd) }
-        var tx: Span<u8> = StackBuf.alloc(4_128)
-        let n: usize = Http09.write_client_request(path, path_len: plen, mut tx)
-        let _w: i64 = Reactor.send_span(fd, tx, len: n)
-        let got: i64 = Reactor.recv_span(fd, mut rx_buf, len: rx_buf.count)
-        let blen: usize = got > 0 ? (got as usize) : 0
-        ClientResponse(status: HttpErr.ok(), http_status: 200, body_off: 0, body_len: blen)
+        let fileDescriptor: i32 = try Reactor.connectLoopback(port: port)
+        defer { Reactor.closeFileDescriptor(fileDescriptor) }
+        var transmitBuffer = Span<u8>(capacity: 4_128)
+        let n: usize = HTTP09.writeClientRequest(path, pathLength: plen, mut transmitBuffer)
+        let _w: i64 = Reactor.sendSpan(fileDescriptor, transmitBuffer, length: n)
+        let got: i64 = Reactor.receiveSpan(fileDescriptor, mut receiveBuffer, length: receiveBuffer.count)
+        let bodyLength: usize = got > 0 ? (got as usize) : 0
+        ClientResponse(status: HTTPError.ok(), httpStatus: 200, bodyOffset: 0, bodyLength: bodyLength)
     }
 
     /// Performs a live TCP HTTP/1.1 request to `127.0.0.1:port` and parses the response head into `rx_buf`.
-    pub fun request_h1(
+    pub fun requestHTTP1(
         port: u16,
         method: u8,
-        _ path: Span<u8>, path_len plen: usize,
-        _ host: Span<u8>, host_len hlen: usize,
-        _ body: Span<u8>, body_len blen: usize,
-        mut rx_buf: Span<u8>
+        _ path: Span<u8>, pathLength plen: usize,
+        _ host: Span<u8>, hostLength hostLength: usize,
+        _ body: Span<u8>, bodyLength bodyLength: usize,
+        mut receiveBuffer: Span<u8>
     ) throws(ReactorError) -> ClientResponse
     spec {
         effects no_alloc, no_recursion
-        requires plen <= path.count && plen <= 1_024 && hlen <= host.count && hlen <= 255
-        requires blen <= body.count && blen <= 2_048 && rx_buf.count >= 256 && rx_buf.count <= 990_000
+        requires plen <= path.count && plen <= 1_024 && hostLength <= host.count && hostLength <= 255
+        requires bodyLength <= body.count && bodyLength <= 2_048 && receiveBuffer.count >= 256 && receiveBuffer.count <= 990_000
     } {
-        let fd: i32 = try Reactor.connect_loopback(port: port)
-        defer { Reactor.close_fd(fd) }
-        var tx: Span<u8> = StackBuf.alloc(4_096)
-        let n: usize = H1Serializer.write_client_request(
-            mut tx, method: method, path, path_len: plen, host, host_len: hlen, body, body_len: blen
+        let fileDescriptor: i32 = try Reactor.connectLoopback(port: port)
+        defer { Reactor.closeFileDescriptor(fileDescriptor) }
+        var transmitBuffer = Span<u8>(capacity: 4_096)
+        let n: usize = HTTP1Serializer.writeClientRequest(
+            mut transmitBuffer, method: method, path, pathLength: plen, host, hostLength: hostLength, body, bodyLength: bodyLength
         )
-        let _w: i64 = Reactor.send_span(fd, tx, len: n)
-        let got: i64 = Reactor.recv_span(fd, mut rx_buf, len: rx_buf.count)
+        let _w: i64 = Reactor.sendSpan(fileDescriptor, transmitBuffer, length: n)
+        let got: i64 = Reactor.receiveSpan(fileDescriptor, mut receiveBuffer, length: receiveBuffer.count)
         if got <= 0 {
-            return ClientResponse(status: HttpErr.incomplete(), http_status: 0, body_off: 0, body_len: 0)
+            return ClientResponse(status: HTTPError.incomplete(), httpStatus: 0, bodyOffset: 0, bodyLength: 0)
         }
-        let got_u: usize = (got as usize) <= rx_buf.count ? (got as usize) : rx_buf.count
-        var hdrs: Span<u64> = StackBuf.alloc_u64(64)
-        let head: H1ResponseHead = H1Parser.parse_response(
-            rx_buf, len: got_u, limits: HttpLimits.defaults(), mut hdrs
+        let receivedCount: usize = (got as usize) <= receiveBuffer.count ? (got as usize) : receiveBuffer.count
+        var headers = Span<u64>(capacity: 64)
+        let head: HTTP1ResponseHead = HTTP1Parser.parseResponse(
+            receiveBuffer, length: receivedCount, limits: HTTPLimits.defaults(), mut headers
         )
-        if head.status != HttpErr.ok() {
-            return ClientResponse(status: head.status, http_status: head.http_status, body_off: 0, body_len: 0)
+        if head.status != HTTPError.ok() {
+            return ClientResponse(status: head.status, httpStatus: head.httpStatus, bodyOffset: 0, bodyLength: 0)
         }
-        var rem: usize = 0
-        if got_u >= head.consumed { rem = got_u - head.consumed }
-        ClientResponse(status: HttpErr.ok(), http_status: head.http_status, body_off: head.consumed, body_len: rem)
+        var remaining: usize = 0
+        if receivedCount >= head.consumed { remaining = receivedCount - head.consumed }
+        ClientResponse(status: HTTPError.ok(), httpStatus: head.httpStatus, bodyOffset: head.consumed, bodyLength: remaining)
     }
 }
 
 test "Live HTTP/0.9 and HTTP/1.1 client <-> KqueueReactor server round-trip over loopback TCP" {
     var ok: bool = false
     do {
-        let kq: KqueueReactor = try KqueueReactor.create()
-        defer { kq.release() }
-        var port_out: Span<u32> = StackBuf.alloc_u32(1)
-        let lfd: i32 = try Reactor.listen_loopback(port: 0, backlog: 64, mut port_out)
-        defer { Reactor.close_fd(lfd) }
-        try kq.register_read(fd: lfd, udata: 1)
-        let port: u16 = port_out[0] as u16
+        let reactor: KqueueReactor = try KqueueReactor.create()
+        defer { reactor.release() }
+        var boundPortOutput = Span<u32>(capacity: 1)
+        let listenFileDescriptor: i32 = try Reactor.listenLoopback(port: 0, backlog: 64, mut boundPortOutput)
+        defer { Reactor.closeFileDescriptor(listenFileDescriptor) }
+        try reactor.registerRead(fileDescriptor: listenFileDescriptor, udata: 1)
+        let port: u16 = boundPortOutput[0] as u16
 
-        var date29: Span<u8> = StackBuf.alloc(32)
-        let _dn: usize = Clock.format_imf_fixdate(784_111_777, mut date29)
+        var dateHeader = Span<u8>(capacity: 32)
+        let _dn: usize = Clock.formatIMFFixdate(784_111_777, mut dateHeader)
 
         // 1. Live HTTP/1.1 GET /plaintext round-trip!
-        let cfd1: i32 = try Reactor.connect_loopback(port: port)
-        defer { Reactor.close_fd(cfd1) }
-        var path: Span<u8> = StackBuf.alloc(16)
-        let plen: usize = H1Serializer.put_w(mut path, at: 0, 0x65746E69616C702F, len: 8)
-        let plen2: usize = H1Serializer.put_w(mut path, at: plen, 0x7478, len: 2)
-        var host: Span<u8> = StackBuf.alloc(16)
-        let hlen: usize = H1Serializer.put_w(mut host, at: 0, 0x74736F686C61636F, len: 8) // "ocalhost"
-        var empty: Span<u8> = StackBuf.alloc(4)
-        var req_tx: Span<u8> = StackBuf.alloc(512)
-        let req_n: usize = H1Serializer.write_client_request(
-            mut req_tx, method: HttpMethod.get(), path, path_len: plen2, host, host_len: hlen, empty, body_len: 0
+        let cfd1: i32 = try Reactor.connectLoopback(port: port)
+        defer { Reactor.closeFileDescriptor(cfd1) }
+        var path = Span<u8>(capacity: 16)
+        let plen: usize = HTTP1Serializer.writeWord(mut path, at: 0, 0x65746E69616C702F, length: 8)
+        let plen2: usize = HTTP1Serializer.writeWord(mut path, at: plen, 0x7478, length: 2)
+        var host = Span<u8>(capacity: 16)
+        let hostLength: usize = HTTP1Serializer.writeWord(mut host, at: 0, 0x74736F686C61636F, length: 8) // "ocalhost"
+        var empty = Span<u8>(capacity: 4)
+        var requestTransmitBuffer = Span<u8>(capacity: 512)
+        let requestLength: usize = HTTP1Serializer.writeClientRequest(
+            mut requestTransmitBuffer, method: HTTPMethod.get(), path, pathLength: plen2, host, hostLength: hostLength, empty, bodyLength: 0
         )
-        let _s1: i64 = Reactor.send_span(cfd1, req_tx, len: req_n)
+        let _s1: i64 = Reactor.sendSpan(cfd1, requestTransmitBuffer, length: requestLength)
 
         // Server accepts & serves via KqueueReactor + HttpServer.handle_bytes
-        var evs: Span<u8> = StackBuf.alloc(128)
-        let _en1: i32 = try kq.poll(mut evs, max_events: 4, timeout_ms: 1000)
-        let sfd1: i32 = Reactor.accept_nonblock(lfd)
-        defer { Reactor.close_fd(sfd1) }
-        var srv_rx: Span<u8> = StackBuf.alloc(4_096)
-        var srv_tx: Span<u8> = StackBuf.alloc(8_192)
-        var close_flag: Span<u32> = StackBuf.alloc_u32(1)
-        let r1: i64 = Reactor.recv_span(sfd1, mut srv_rx, len: 4_096)
-        let r1_u: usize = r1 > 0 && (r1 as usize) <= 4_096 ? (r1 as usize) : 0
-        let tx_n: usize = HttpServer.handle_bytes(
-            srv_rx, rx_len: r1_u, limits: HttpLimits.with_http09_enabled(),
-            date29, max_pipelined: 16, mut srv_tx, mut close_flag
+        var events = Span<u8>(capacity: 128)
+        let _en1: i32 = try reactor.poll(mut events, maximumEvents: 4, timeoutMilliseconds: 1000)
+        let sfd1: i32 = Reactor.acceptNonblocking(listenFileDescriptor)
+        defer { Reactor.closeFileDescriptor(sfd1) }
+        var serverReceiveBuffer = Span<u8>(capacity: 4_096)
+        var serverTransmitBuffer = Span<u8>(capacity: 8_192)
+        var closeFlag = Span<u32>(capacity: 1)
+        let r1: i64 = Reactor.receiveSpan(sfd1, mut serverReceiveBuffer, length: 4_096)
+        let receivedByteCount: usize = r1 > 0 && (r1 as usize) <= 4_096 ? (r1 as usize) : 0
+        let transmitCount: usize = HTTPServer.handleBytes(
+            serverReceiveBuffer, receiveLength: receivedByteCount, limits: HTTPLimits.withHTTP09Enabled(),
+            dateHeader, maximumPipelined: 16, mut serverTransmitBuffer, mut closeFlag
         )
-        let _w1: i64 = Reactor.send_span(sfd1, srv_tx, len: tx_n)
+        let _w1: i64 = Reactor.sendSpan(sfd1, serverTransmitBuffer, length: transmitCount)
 
         // Client reads and parses HTTP/1.1 response!
-        var cli_rx: Span<u8> = StackBuf.alloc(4_096)
-        let cg1: i64 = Reactor.recv_span(cfd1, mut cli_rx, len: 4_096)
-        let cg1_u: usize = cg1 > 0 && (cg1 as usize) <= 4_096 ? (cg1 as usize) : 0
-        var chdrs: Span<u64> = StackBuf.alloc_u64(32)
-        let resp: H1ResponseHead = H1Parser.parse_response(
-            cli_rx, len: cg1_u, limits: HttpLimits.defaults(), mut chdrs
+        var clientReceiveBuffer = Span<u8>(capacity: 4_096)
+        let cg1: i64 = Reactor.receiveSpan(cfd1, mut clientReceiveBuffer, length: 4_096)
+        let clientReadCount: usize = cg1 > 0 && (cg1 as usize) <= 4_096 ? (cg1 as usize) : 0
+        var chdrs = Span<u64>(capacity: 32)
+        let response: HTTP1ResponseHead = HTTP1Parser.parseResponse(
+            clientReceiveBuffer, length: clientReadCount, limits: HTTPLimits.defaults(), mut chdrs
         )
-        ok = resp.status == HttpErr.ok() && resp.http_status == 200 && resp.content_length == 13
-            && resp.consumed + 13 <= cg1_u && cli_rx[resp.consumed] == 72 && cli_rx[resp.consumed + 12] == 33
+        ok = response.status == HTTPError.ok() && response.httpStatus == 200 && response.contentLength == 13
+            && response.consumed + 13 <= clientReadCount && clientReceiveBuffer[response.consumed] == 72 && clientReceiveBuffer[response.consumed + 12] == 33
     } catch _ {
         ok = false
     }

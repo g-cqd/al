@@ -1,150 +1,148 @@
-/// Pure-`al` POSIX BSD TCP sockets (`TcpListener`, `TcpStream`) with `poll(2)` readiness, typed `throws(NetError)`, and `FakeTransport`.
-///
-/// Shares POSIX socket bindings, constants & `sockaddr_in` helpers via `al.std.net.posix` (`PosixNet`).
+/// Pure-`al` POSIX BSD TCP sockets (`TCPListener`, `TCPStream`) with `poll(2)` readiness, typed `throws(NetError)`, and `FakeTransport`.
 mod al.std.net.tcp
 
 use al.std.core.ops
 use al.std.net.posix
 
-native fun write(_ fd: i32, _ buf: Str, _ len: usize) -> i64
-native fun poll(mut fds: Span<u8>, _ nfds: u32, _ timeout_ms: i32) -> i32
+native fun write(_ fileDescriptor: i32, _ buffer: Str, _ length: usize) -> i64
+native fun poll(mut pollDescriptors: Span<u8>, _ descriptorCount: u32, _ timeoutMilliseconds: i32) -> i32
 native fun getpid() -> i32
 
 /// Typed error domain for POSIX TCP socket and listener operations.
 pub enum NetError {
-    case socket_failed
-    case bind_failed
-    case listen_failed
-    case connect_failed
-    case kqueue_failed
-    case accept_failed
-    case send_failed
-    case recv_failed
+    case socketFailed
+    case bindFailed
+    case listenFailed
+    case connectFailed
+    case kqueueFailed
+    case acceptFailed
+    case sendFailed
+    case receiveFailed
 }
 
-/// Protocol seam separating real OS sockets ([[Tcp]]) from deterministic in-memory
+/// Protocol seam separating real OS sockets ([[TCP]]) from deterministic in-memory
 /// fault-injectable network test doubles ([[FakeTransport]]).
 pub protocol SocketTransport {
-    fun is_fake() -> bool
-    fun clamp_backlog(_ requested: i32) -> i32
+    fun isFake() -> bool
+    fun clampBacklog(_ requested: i32) -> i32
     spec { ensures result >= 1 && result <= 4096 }
 }
 
 /// Linear POSIX TCP connection stream — automatically released on every exit path via `Releasable`.
-pub linear struct TcpStream: Releasable {
-    let fd: i32
-    let peer_port: u16
+pub linear struct TCPStream: Releasable {
+    let fileDescriptor: i32
+    let peerPort: u16
 
-    pub fun raw_fd(self) -> i32 spec { ensures result == self.fd } { self.fd }
-    pub fun port(self) -> u16 spec { ensures result == self.peer_port } { self.peer_port }
+    pub fun rawFileDescriptor(self) -> i32 spec { ensures result == self.fileDescriptor } { self.fileDescriptor }
+    pub fun port(self) -> u16 spec { ensures result == self.peerPort } { self.peerPort }
 
-    /// Connects a new linear [[TcpStream]] to `127.0.0.1:port`.
-    pub fun connect_loopback(port: u16) throws(NetError) -> TcpStream {
-        let fd: i32 = PosixNet.open_socket(domain: PosixNet.af_inet(), kind: PosixNet.sock_stream(), proto: PosixNet.ipproto_tcp())
-        if fd < 0 { throw .socket_failed }
-        if PosixNet.connect_loopback_fd(fd, port: port) != 0 {
-            PosixNet.close_fd(fd); throw .connect_failed
+    /// Connects a new linear [[TCPStream]] to `127.0.0.1:port`.
+    pub fun connectLoopback(port: u16) throws(NetError) -> TCPStream {
+        let descriptor: i32 = POSIXNet.openSocket(domain: POSIXNet.afInet(), kind: POSIXNet.sockStream(), protocolNumber: POSIXNet.ipProtoTCP())
+        if descriptor < 0 { throw .socketFailed }
+        if POSIXNet.connectLoopbackFileDescriptor(descriptor, port: port) != 0 {
+            POSIXNet.closeFileDescriptor(descriptor); throw .connectFailed
         }
-        TcpStream(fd: fd, peer_port: port)
+        TCPStream(fileDescriptor: descriptor, peerPort: port)
     }
 
     /// Waits via portable POSIX `poll(2)` for incoming data on this stream (1-second timeout).
-    pub fun wait_readable(self) throws(NetError) -> bool {
-        try Tcp.wait_readable_fd(self.fd)
+    pub fun waitReadable(self) throws(NetError) -> bool {
+        try TCP.waitReadableFileDescriptor(self.fileDescriptor)
     }
 
-    /// Sends `len` bytes from `data` over this TCP stream.
-    pub fun send_str(self, _ data: Str, len: usize) throws(NetError) -> i64 {
-        let n: i64 = write(self.fd, data, len)
-        if n != (len as i64) { throw .send_failed }
-        n
+    /// Sends `length` bytes from `data` over this TCP stream.
+    pub fun sendString(self, _ data: Str, length: usize) throws(NetError) -> i64 {
+        let written: i64 = write(self.fileDescriptor, data, length)
+        if written != (length as i64) { throw .sendFailed }
+        written
     }
 
-    /// Sends `len` bytes from a byte `Span<u8>` over this TCP stream.
-    pub fun send_bytes(self, _ data: Span<u8>, len: usize) throws(NetError) -> i64
-    spec { requires len <= data.count } {
-        let n: i64 = PosixNet.send_span(self.fd, data, len: len)
-        if n != (len as i64) { throw .send_failed }
-        n
+    /// Sends `length` bytes from a byte `Span<u8>` over this TCP stream.
+    pub fun sendBytes(self, _ data: Span<u8>, length: usize) throws(NetError) -> i64
+    spec { requires length <= data.count } {
+        let written: i64 = POSIXNet.sendSpan(self.fileDescriptor, data, length: length)
+        if written != (length as i64) { throw .sendFailed }
+        written
     }
 
-    /// Receives up to `len` bytes into `buf`.
-    pub fun recv_into(self, mut buf: Span<u8>, len: usize) throws(NetError) -> i64
-    spec { requires len <= buf.count } {
-        let n: i64 = PosixNet.recv_span(self.fd, mut buf, len: len)
-        if n < 0 { throw .recv_failed }
-        n
+    /// Receives up to `length` bytes into `buffer`.
+    pub fun receiveInto(self, mut buffer: Span<u8>, length: usize) throws(NetError) -> i64
+    spec { requires length <= buffer.count } {
+        let received: i64 = POSIXNet.receiveSpan(self.fileDescriptor, mut buffer, length: length)
+        if received < 0 { throw .receiveFailed }
+        received
     }
 
-    /// Consumes this linear [[TcpStream]] and closes the underlying POSIX socket descriptor.
-    pub fun release(move self) { PosixNet.close_fd(self.fd) }
+    /// Consumes this linear [[TCPStream]] and closes the underlying POSIX socket file descriptor.
+    pub fun release(move self) { POSIXNet.closeFileDescriptor(self.fileDescriptor) }
 }
 
 /// Linear POSIX TCP listening socket bound to a local IPv4 address and port.
-pub linear struct TcpListener: Releasable {
-    let fd: i32
-    let local_port: u16
+pub linear struct TCPListener: Releasable {
+    let fileDescriptor: i32
+    let localPort: u16
 
-    pub fun raw_fd(self) -> i32 spec { ensures result == self.fd } { self.fd }
-    pub fun port(self) -> u16 spec { ensures result == self.local_port } { self.local_port }
+    pub fun rawFileDescriptor(self) -> i32 spec { ensures result == self.fileDescriptor } { self.fileDescriptor }
+    pub fun port(self) -> u16 spec { ensures result == self.localPort } { self.localPort }
 
     /// Binds and listens on `127.0.0.1:port` (`port == 0` assigns an ephemeral OS port).
-    pub fun bind_loopback(port: u16, backlog: i32) throws(NetError) -> TcpListener {
-        let fd: i32 = PosixNet.open_socket(domain: PosixNet.af_inet(), kind: PosixNet.sock_stream(), proto: PosixNet.ipproto_tcp())
-        if fd < 0 { throw .socket_failed }
-        let _s: i32 = PosixNet.set_opt_u32(fd, level: PosixNet.sol_socket(), opt: PosixNet.so_reuseaddr(), val: 1)
-        if PosixNet.bind_loopback_fd(fd, port: port) != 0 {
-            PosixNet.close_fd(fd); throw .bind_failed
+    pub fun bindLoopback(port: u16, backlog: i32) throws(NetError) -> TCPListener {
+        let descriptor: i32 = POSIXNet.openSocket(domain: POSIXNet.afInet(), kind: POSIXNet.sockStream(), protocolNumber: POSIXNet.ipProtoTCP())
+        if descriptor < 0 { throw .socketFailed }
+        let _reuseAddress: i32 = POSIXNet.setOptionU32(descriptor, level: POSIXNet.solSocket(), option: POSIXNet.soReuseAddress(), value: 1)
+        if POSIXNet.bindLoopbackFileDescriptor(descriptor, port: port) != 0 {
+            POSIXNet.closeFileDescriptor(descriptor); throw .bindFailed
         }
-        if PosixNet.listen_fd(fd, backlog: Tcp.clamp_backlog(backlog)) != 0 {
-            PosixNet.close_fd(fd); throw .listen_failed
+        if POSIXNet.listenFileDescriptor(descriptor, backlog: TCP.clampBacklog(backlog)) != 0 {
+            POSIXNet.closeFileDescriptor(descriptor); throw .listenFailed
         }
-        TcpListener(fd: fd, local_port: PosixNet.bound_port(fd))
+        TCPListener(fileDescriptor: descriptor, localPort: POSIXNet.boundPort(descriptor))
     }
 
-    /// Waits for an incoming connection and accepts a linear [[TcpStream]].
-    pub fun accept_stream(self) throws(NetError) -> TcpStream {
-        let ready: bool = try Tcp.wait_readable_fd(self.fd)
-        if !ready { throw .accept_failed }
-        var peer_addr: Span<u8> = StackBuf.alloc(16)
-        let sfd: i32 = PosixNet.accept_peer(self.fd, mut peer_addr)
-        if sfd < 0 { throw .accept_failed }
-        TcpStream(fd: sfd, peer_port: PosixNet.decode_port(peer_addr))
+    /// Waits for an incoming connection and accepts a linear [[TCPStream]].
+    pub fun acceptStream(self) throws(NetError) -> TCPStream {
+        let ready: bool = try TCP.waitReadableFileDescriptor(self.fileDescriptor)
+        if !ready { throw .acceptFailed }
+        var peerAddress = Span<u8>(capacity: 16)
+        let serverFileDescriptor: i32 = POSIXNet.acceptPeer(self.fileDescriptor, mut peerAddress)
+        if serverFileDescriptor < 0 { throw .acceptFailed }
+        TCPStream(fileDescriptor: serverFileDescriptor, peerPort: POSIXNet.decodePort(peerAddress))
     }
 
-    /// Consumes this linear [[TcpListener]] and closes the listening descriptor.
-    pub fun release(move self) { PosixNet.close_fd(self.fd) }
+    /// Consumes this linear [[TCPListener]] and closes the listening file descriptor.
+    pub fun release(move self) { POSIXNet.closeFileDescriptor(self.fileDescriptor) }
 }
 
-/// Live POSIX BSD TCP transport constants and helpers delegating to `PosixNet`.
-pub struct Tcp: SocketTransport {
-    pub fun is_fake() -> bool spec { ensures result == false } { false }
-    pub fun af_inet() -> i32 spec { ensures result == 2 } { PosixNet.af_inet() }
-    pub fun af_inet6() -> i32 spec { ensures result == 30 } { PosixNet.af_inet6() }
-    pub fun sock_stream() -> i32 spec { ensures result == 1 } { PosixNet.sock_stream() }
-    pub fun sock_dgram() -> i32 spec { ensures result == 2 } { PosixNet.sock_dgram() }
-    pub fun sol_socket() -> i32 spec { ensures result == 0xFFFF } { PosixNet.sol_socket() }
-    pub fun so_reuseaddr() -> i32 spec { ensures result == 0x0004 } { PosixNet.so_reuseaddr() }
-    pub fun ipproto_tcp() -> i32 spec { ensures result == 6 } { PosixNet.ipproto_tcp() }
-    pub fun tcp_nodelay() -> i32 spec { ensures result == 0x01 } { PosixNet.tcp_nodelay() }
+/// Live POSIX BSD TCP transport constants and helpers delegating to `POSIXNet`.
+pub struct TCP: SocketTransport {
+    pub fun isFake() -> bool spec { ensures result == false } { false }
+    pub fun afInet() -> i32 spec { ensures result == 2 } { POSIXNet.afInet() }
+    pub fun afInet6() -> i32 spec { ensures result == 30 } { POSIXNet.afInet6() }
+    pub fun sockStream() -> i32 spec { ensures result == 1 } { POSIXNet.sockStream() }
+    pub fun sockDatagram() -> i32 spec { ensures result == 2 } { POSIXNet.sockDatagram() }
+    pub fun solSocket() -> i32 spec { ensures result == 0xFFFF } { POSIXNet.solSocket() }
+    pub fun soReuseAddress() -> i32 spec { ensures result == 0x0004 } { POSIXNet.soReuseAddress() }
+    pub fun ipProtoTCP() -> i32 spec { ensures result == 6 } { POSIXNet.ipProtoTCP() }
+    pub fun tcpNoDelay() -> i32 spec { ensures result == 0x01 } { POSIXNet.tcpNoDelay() }
 
-    /// Waits for `fd` to become readable via portable POSIX `poll(2)` (1-second timeout).
-    pub fun wait_readable_fd(_ fd: i32) throws(NetError) -> bool {
-        var pfd: Span<u8> = StackBuf.alloc(8)
-        for i in 0..8 { pfd[i] = 0 }
-        let u: u32 = fd as u32
-        pfd[0] = (u & 0xFF) as u8
-        pfd[1] = ((u >> 8) & 0xFF) as u8
-        pfd[2] = ((u >> 16) & 0xFF) as u8
-        pfd[3] = ((u >> 24) & 0xFF) as u8
-        pfd[4] = 1
-        let ready: i32 = poll(mut pfd, 1, 1000)
-        if ready < 0 { throw .kqueue_failed }
+    /// Waits for `fileDescriptor` to become readable via portable POSIX `poll(2)` (1-second timeout).
+    pub fun waitReadableFileDescriptor(_ fileDescriptor: i32) throws(NetError) -> bool {
+        var pollDescriptor = Span<u8>(capacity: 8)
+        for index in 0..8 { pollDescriptor[index] = 0 }
+        let descriptorBits: u32 = fileDescriptor as u32
+        pollDescriptor[0] = (descriptorBits & 0xFF) as u8
+        pollDescriptor[1] = ((descriptorBits >> 8) & 0xFF) as u8
+        pollDescriptor[2] = ((descriptorBits >> 16) & 0xFF) as u8
+        pollDescriptor[3] = ((descriptorBits >> 24) & 0xFF) as u8
+        pollDescriptor[4] = 1
+        let ready: i32 = poll(mut pollDescriptor, 1, 1000)
+        if ready < 0 { throw .kqueueFailed }
         ready > 0
     }
 
     /// Clamps a listen backlog to safe POSIX bounds `[1, 4096]`.
-    pub fun clamp_backlog(_ requested: i32) -> i32
+    pub fun clampBacklog(_ requested: i32) -> i32
     spec { ensures result >= 1 && result <= 4096 } {
         requested < 1 ? 1 : (requested > 4096 ? 4096 : requested)
     }
@@ -152,81 +150,82 @@ pub struct Tcp: SocketTransport {
 
 /// Deterministic zero-port [[SocketTransport]] fake with typed [[NetError]] fault injection.
 pub struct FakeTransport: SocketTransport {
-    var connects: u32
-    var bytes_sent: usize
-    var fail_next_send: bool
+    var connectCount: u32
+    var bytesSent: usize
+    var failNextSend: bool
 
-    pub fun is_fake() -> bool spec { ensures result == true } { true }
+    pub fun isFake() -> bool spec { ensures result == true } { true }
 
-    pub fun clamp_backlog(_ requested: i32) -> i32
-    spec { ensures result >= 1 && result <= 4096 } { Tcp.clamp_backlog(requested) }
+    pub fun clampBacklog(_ requested: i32) -> i32
+    spec { ensures result >= 1 && result <= 4096 } { TCP.clampBacklog(requested) }
 
     pub fun create() -> FakeTransport
     spec {
-        ensures result.connects == 0
-        ensures result.bytes_sent == 0
-        ensures result.fail_next_send == false
+        ensures result.connectCount == 0
+        ensures result.bytesSent == 0
+        ensures result.failNextSend == false
     } {
-        FakeTransport(connects: 0, bytes_sent: 0, fail_next_send: false)
+        FakeTransport(connectCount: 0, bytesSent: 0, failNextSend: false)
     }
 
-    pub fun record_connect(mut self) -> u32
+    pub fun recordConnect(mut self) -> u32
     spec {
-        requires self.connects < 0xFFFFFFFF
-        ensures  result == self.connects && result >= 1
+        requires self.connectCount < 0xFFFFFFFF
+        ensures  result == self.connectCount && result >= 1
     } {
-        self.connects += 1
-        self.connects
+        self.connectCount += 1
+        self.connectCount
     }
 
-    pub fun record_send(mut self, count: usize) throws(NetError)
-    spec { requires self.bytes_sent <= 1_000_000_000 && count <= 1_000_000_000 } {
-        if self.fail_next_send {
-            self.fail_next_send = false
-            throw .send_failed
+    pub fun recordSend(mut self, byteLength: usize) throws(NetError)
+    spec { requires self.bytesSent <= 1_000_000_000 && byteLength <= 1_000_000_000 } {
+        if self.failNextSend {
+            self.failNextSend = false
+            throw .sendFailed
         }
-        self.bytes_sent += count
+        self.bytesSent += byteLength
     }
 }
 
-suite "SocketTransport Protocol (Linear TcpListener/TcpStream + throws(NetError))" {
-    test "Tcp.clamp_backlog enforces valid POSIX bounds" for req in [0, 1, 128, 4096, 99999] {
-        let clamped: i32 = Tcp.clamp_backlog(req)
+suite "SocketTransport Protocol (Linear TCPListener/TCPStream + throws(NetError))" {
+    test "TCP.clampBacklog enforces valid POSIX bounds" for requested in [0, 1, 128, 4096, 99999] {
+        let clamped: i32 = TCP.clampBacklog(requested)
         clamped >= 1 && clamped <= 4096
     }
 
-    throws test "FakeTransport tracks connections, bytes sent, and throws deterministic NetError.send_failed" {
-        var tr: FakeTransport = FakeTransport.create()
-        let c1: u32 = tr.record_connect()
-        try tr.record_send(128)
-        tr.fail_next_send = true
-        let caught_send_err: bool = do {
-            try tr.record_send(64)
+    throws test "FakeTransport tracks connections, bytes sent, and throws deterministic NetError.sendFailed" {
+        var transport: FakeTransport = FakeTransport.create()
+        let firstConnect: u32 = transport.recordConnect()
+        try transport.recordSend(128)
+        transport.failNextSend = true
+        let caughtSendError: bool = do {
+            try transport.recordSend(64)
             false
-        } catch err {
-            switch err {
-                case .send_failed { true }
+        } catch error {
+            switch error {
+                case .sendFailed { true }
                 default { false }
             }
         }
-        try tr.record_send(64)
-        FakeTransport.is_fake() && !Tcp.is_fake()
-            && Tcp.af_inet6() == 30 && Tcp.sock_dgram() == 2 && Tcp.tcp_nodelay() == 1
-            && c1 == 1 && caught_send_err && tr.bytes_sent == 192
+        try transport.recordSend(64)
+        FakeTransport.isFake() && !TCP.isFake()
+            && TCP.afInet6() == 30 && TCP.sockDatagram() == 2 && TCP.tcpNoDelay() == 1
+            && firstConnect == 1 && caughtSendError && transport.bytesSent == 192
     }
 
-    serialized throws test "Linear TcpListener & TcpStream run full loopback accept/send/recv via throws(NetError)" {
-        let pid: i32 = getpid()
-        let listener: TcpListener = try TcpListener.bind_loopback(port: 0, backlog: 128)
-        let client: TcpStream = try TcpStream.connect_loopback(port: listener.port())
-        let server: TcpStream = try listener.accept_stream()
+    serialized throws test "Linear TCPListener & TCPStream run full loopback accept/send/recv via throws(NetError)" {
+        let processIdentifier: i32 = getpid()
+        let listener: TCPListener = try TCPListener.bindLoopback(port: 0, backlog: 128)
+        let client: TCPStream = try TCPStream.connectLoopback(port: listener.port())
+        let server: TCPStream = try listener.acceptStream()
 
-        let sent: i64 = try client.send_str("al-tcp-ok!", len: 10)
-        let ready: bool = try server.wait_readable()
-        var rx = Span<u8>(capacity: 32)
-        let nread: i64 = try server.recv_into(mut rx, len: 10)
+        let sentCount: i64 = try client.sendString("al-tcp-ok!", length: 10)
+        let ready: bool = try server.waitReadable()
+        var receiveBuffer = Span<u8>(capacity: 32)
+        let receivedCount: i64 = try server.receiveInto(mut receiveBuffer, length: 10)
 
-        pid > 0 && listener.raw_fd() >= 0 && client.raw_fd() >= 0 && listener.port() > 0 && sent == 10 && ready && nread == 10
-            && rx[0] == 97 && rx[1] == 108 && rx[9] == 33
+        processIdentifier > 0 && listener.rawFileDescriptor() >= 0 && client.rawFileDescriptor() >= 0
+            && listener.port() > 0 && sentCount == 10 && ready && receivedCount == 10
+            && receiveBuffer[0] == 97 && receiveBuffer[1] == 108 && receiveBuffer[9] == 33
     }
 }

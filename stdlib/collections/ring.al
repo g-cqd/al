@@ -8,78 +8,78 @@ use al.std.core.literals
 
 /// Power-of-2 circular buffer index math with machine-checked bounds & wrap invariants.
 pub struct RingMath {
-    /// Returns `true` iff `cap` is a non-zero power of two (`cap > 0 && (cap & (cap - 1)) == 0`).
-    pub fun is_pow2(_ cap: usize) -> bool
+    /// Returns `true` iff `capacity` is a non-zero power of two (`capacity > 0 && (capacity & (capacity - 1)) == 0`).
+    pub fun isPowerOfTwo(_ capacity: usize) -> bool
     spec {
         effects no_alloc, no_recursion
-        ensures result == (cap > 0 && (cap & (cap -% 1)) == 0)
+        ensures result == (capacity > 0 && (capacity & (capacity -% 1)) == 0)
     } {
-        cap > 0 && (cap & (cap -% 1)) == 0
+        capacity > 0 && (capacity & (capacity -% 1)) == 0
     }
 
-    /// Maps logical position `idx` into `[0, cap)` for any power-of-2 `cap`.
-    pub fun slot(_ idx: usize, cap: usize) -> usize
+    /// Maps logical position `index` into `[0, capacity)` for any power-of-2 `capacity`.
+    pub fun slot(_ index: usize, capacity: usize) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires cap > 0 && (cap & (cap -% 1)) == 0
-        ensures  result < cap
+        requires capacity > 0 && (capacity & (capacity -% 1)) == 0
+        ensures  result < capacity
     } {
-        idx & (cap -% 1)
+        index & (capacity -% 1)
     }
 
-    /// Returns number of occupied elements (`tail -% head <= cap`).
-    pub fun used(head: usize, tail: usize, cap: usize) -> usize
+    /// Returns number of occupied elements (`tail -% head <= capacity`).
+    pub fun used(head: usize, tail: usize, capacity: usize) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires cap > 0 && (tail -% head) <= cap
-        ensures  result <= cap
+        requires capacity > 0 && (tail -% head) <= capacity
+        ensures  result <= capacity
     } {
         tail -% head
     }
 
-    /// Returns number of free slots (`cap - used`).
-    pub fun free_space(head: usize, tail: usize, cap: usize) -> usize
+    /// Returns number of free slots (`capacity - used`).
+    pub fun freeSpace(head: usize, tail: usize, capacity: usize) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires cap > 0 && (tail -% head) <= cap
-        ensures  result <= cap
-        ensures  result + (tail -% head) == cap
+        requires capacity > 0 && (tail -% head) <= capacity
+        ensures  result <= capacity
+        ensures  result + (tail -% head) == capacity
     } {
-        cap -% (tail -% head)
+        capacity -% (tail -% head)
     }
 
-    /// Computes relative ring slot `(newest_idx - rel) & (cap - 1)` for HPACK/QPACK reverse indexing.
-    pub fun reverse_slot(newest_idx: usize, rel: usize, cap: usize) -> usize
+    /// Computes relative ring slot `(newestIndex - relativeOffset) & (capacity - 1)` for HPACK/QPACK reverse indexing.
+    pub fun reverseSlot(newestIndex: usize, relativeOffset: usize, capacity: usize) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires cap > 0 && (cap & (cap -% 1)) == 0
-        ensures  result < cap
+        requires capacity > 0 && (capacity & (capacity -% 1)) == 0
+        ensures  result < capacity
     } {
-        (newest_idx -% rel) & (cap -% 1)
+        (newestIndex -% relativeOffset) & (capacity -% 1)
     }
 }
 
-/// Zero-allocation byte ring-buffer state (`head`, `tail`, `cap` = power of 2) operating over a caller `Span<u8>`.
+/// Zero-allocation byte ring-buffer state (`head`, `tail`, `capacity` = power of 2) operating over a caller `Span<u8>`.
 pub struct ByteRing: Resettable, CapacityInitializable, ExpressibleByIntegerLiteral {
     pub var head: usize
     pub var tail: usize
-    pub let cap: usize
+    pub let capacity: usize
 
-    /// Initializes a [[ByteRing]] directly from a power-of-two capacity (`var r = ByteRing(capacity: 8)`).
+    /// Initializes a [[ByteRing]] directly from a power-of-two capacity (`var ring = ByteRing(capacity: 8)`).
     pub fun create(capacity: usize) -> ByteRing
     spec {
         effects no_alloc, no_recursion
         requires capacity > 0 && (capacity & (capacity -% 1)) == 0
-        ensures  result.head == 0 && result.tail == 0 && result.cap == capacity
-    } { ByteRing(head: 0, tail: 0, cap: capacity) }
+        ensures  result.head == 0 && result.tail == 0 && result.capacity == capacity
+    } { ByteRing(head: 0, tail: 0, capacity: capacity) }
 
-    /// Initializes a [[ByteRing]] directly from a power-of-two capacity literal (`var r: ByteRing = 8`).
-    pub fun fromIntegerLiteral(_ cap: i64) -> ByteRing
+    /// Initializes a [[ByteRing]] directly from a power-of-two capacity literal (`var ring: ByteRing = 8`).
+    pub fun fromIntegerLiteral(_ capacity: i64) -> ByteRing
     spec {
         effects no_alloc, no_recursion
-        requires cap > 0 && ((cap as usize) & ((cap as usize) -% 1)) == 0
-        ensures  result.head == 0 && result.tail == 0 && result.cap == cap as usize
-    } { ByteRing(head: 0, tail: 0, cap: cap as usize) }
+        requires capacity > 0 && ((capacity as usize) & ((capacity as usize) -% 1)) == 0
+        ensures  result.head == 0 && result.tail == 0 && result.capacity == capacity as usize
+    } { ByteRing(head: 0, tail: 0, capacity: capacity as usize) }
 
     /// Resets `head` and `tail` to empty in `O(1)` (`Resettable`).
     pub fun reset(mut self)
@@ -88,20 +88,11 @@ pub struct ByteRing: Resettable, CapacityInitializable, ExpressibleByIntegerLite
         self.tail = 0
     }
 
-    pub fun make(cap: usize) -> ByteRing
+    pub fun count(self) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires cap > 0 && (cap & (cap -% 1)) == 0
-        ensures  result.head == 0 && result.tail == 0 && result.cap == cap
-    } {
-        ByteRing(head: 0, tail: 0, cap: cap)
-    }
-
-    pub fun len(self) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires self.cap > 0 && (self.tail -% self.head) <= self.cap
-        ensures  result <= self.cap
+        requires self.capacity > 0 && (self.tail -% self.head) <= self.capacity
+        ensures  result <= self.capacity
     } {
         self.tail -% self.head
     }
@@ -109,47 +100,47 @@ pub struct ByteRing: Resettable, CapacityInitializable, ExpressibleByIntegerLite
     pub fun available(self) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires self.cap > 0 && (self.tail -% self.head) <= self.cap
-        ensures  result <= self.cap
+        requires self.capacity > 0 && (self.tail -% self.head) <= self.capacity
+        ensures  result <= self.capacity
     } {
-        self.cap -% (self.tail -% self.head)
+        self.capacity -% (self.tail -% self.head)
     }
 
-    /// Appends up to `n` bytes from `src[0..n)` into `buf[0..cap)`. Returns number of bytes written.
-    pub fun push(mut self, mut buf: Span<u8>, _ src: Span<u8>, len n: usize) -> usize
+    /// Appends up to `length` bytes from `source[0..length)` into `buffer[0..capacity)`. Returns number of bytes written.
+    pub fun push(mut self, mut buffer: Span<u8>, _ source: Span<u8>, length: usize) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires self.cap > 0 && (self.cap & (self.cap -% 1)) == 0 && self.cap <= buf.count
-        requires (self.tail -% self.head) <= self.cap
-        requires n <= src.count && n <= 1_000_000
-        ensures  result <= n && result <= self.cap
+        requires self.capacity > 0 && (self.capacity & (self.capacity -% 1)) == 0 && self.capacity <= buffer.count
+        requires (self.tail -% self.head) <= self.capacity
+        requires length <= source.count && length <= 1_000_000
+        ensures  result <= length && result <= self.capacity
     } {
-        let free: usize = self.cap -% (self.tail -% self.head)
-        let take: usize = n <= free ? n : free
-        let mask: usize = self.cap -% 1
-        for i in 0..take {
-            let s: usize = (self.tail +% i) & mask
-            if s < buf.count && i < src.count { buf[s] = src[i] }
+        let free: usize = self.capacity -% (self.tail -% self.head)
+        let take: usize = length <= free ? length : free
+        let mask: usize = self.capacity -% 1
+        for index in 0..take {
+            let slotIndex: usize = (self.tail +% index) & mask
+            if slotIndex < buffer.count && index < source.count { buffer[slotIndex] = source[index] }
         }
         self.tail = self.tail +% take
         take
     }
 
-    /// Drains up to `n` bytes from `buf[0..cap)` into `dst[0..n)`. Returns number of bytes read.
-    pub fun pop(mut self, _ buf: Span<u8>, mut dst: Span<u8>, len n: usize) -> usize
+    /// Drains up to `length` bytes from `buffer[0..capacity)` into `destination[0..length)`. Returns number of bytes read.
+    pub fun pop(mut self, _ buffer: Span<u8>, mut destination: Span<u8>, length: usize) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires self.cap > 0 && (self.cap & (self.cap -% 1)) == 0 && self.cap <= buf.count
-        requires (self.tail -% self.head) <= self.cap
-        requires n <= dst.count && n <= 1_000_000
-        ensures  result <= n && result <= self.cap
+        requires self.capacity > 0 && (self.capacity & (self.capacity -% 1)) == 0 && self.capacity <= buffer.count
+        requires (self.tail -% self.head) <= self.capacity
+        requires length <= destination.count && length <= 1_000_000
+        ensures  result <= length && result <= self.capacity
     } {
-        let avail: usize = self.tail -% self.head
-        let take: usize = n <= avail ? n : avail
-        let mask: usize = self.cap -% 1
-        for i in 0..take {
-            let s: usize = (self.head +% i) & mask
-            if s < buf.count && i < dst.count { dst[i] = buf[s] }
+        let availableCount: usize = self.tail -% self.head
+        let take: usize = length <= availableCount ? length : availableCount
+        let mask: usize = self.capacity -% 1
+        for index in 0..take {
+            let slotIndex: usize = (self.head +% index) & mask
+            if slotIndex < buffer.count && index < destination.count { destination[index] = buffer[slotIndex] }
         }
         self.head = self.head +% take
         take
@@ -159,20 +150,20 @@ pub struct ByteRing: Resettable, CapacityInitializable, ExpressibleByIntegerLite
 test "ByteRing wraps across power-of-2 boundary without loss" {
     var backing = Span<u8>(capacity: 8)
     var ring = ByteRing(capacity: 8)
-    let src1: Span<u8> = "ABCDEF"
-    let w1: usize = ring.push(mut backing, src1, len: src1.count)
+    let firstSource: Span<u8> = "ABCDEF"
+    let firstWritten: usize = ring.push(mut backing, firstSource, length: firstSource.count)
 
-    var out1 = Span<u8>(capacity: 4)
-    let r1: usize = ring.pop(backing, mut out1, len: 4)
+    var firstOutput = Span<u8>(capacity: 4)
+    let firstRead: usize = ring.pop(backing, mut firstOutput, length: 4)
 
-    let src2: Span<u8> = "abcde"
-    let w2: usize = ring.push(mut backing, src2, len: src2.count)
+    let secondSource: Span<u8> = "abcde"
+    let secondWritten: usize = ring.push(mut backing, secondSource, length: secondSource.count)
 
-    var out2 = Span<u8>(capacity: 8)
-    let r2: usize = ring.pop(backing, mut out2, len: 7)
+    var secondOutput = Span<u8>(capacity: 8)
+    let secondRead: usize = ring.pop(backing, mut secondOutput, length: 7)
     ring.reset()
 
-    w1 == 6 && r1 == 4 && out1[0] == 65 && out1[3] == 68
-        && w2 == 5 && r2 == 7 && out2[0] == 69 && out2[1] == 70 && out2[2] == 97 && out2[6] == 101
-        && ring.count() == 0
+    firstWritten == 6 && firstRead == 4 && firstOutput[0] == 65 && firstOutput[3] == 68
+        && secondWritten == 5 && secondRead == 7 && secondOutput[0] == 69 && secondOutput[1] == 70
+        && secondOutput[2] == 97 && secondOutput[6] == 101 && ring.count == 0
 }

@@ -280,7 +280,12 @@ public enum Obligations {
     }
 
     private static func isBoundaryAligned(_ expr: Expr) -> Bool {
-        if case .call(.member(.ident("Utf8"), "prefix_at_boundary"), _, _) = expr { return true }
+        if case .call(.member(.ident(let base), let method), _, _) = expr,
+            base == "UTF8" || base == "Utf8",
+            method == "prefixAtBoundary" || method == "prefix_at_boundary"
+        {
+            return true
+        }
         return false
     }
 
@@ -304,7 +309,10 @@ public enum Obligations {
     ) -> Bool {
         var bad = false
         ExprWalker.visit(expr) { node in
-            guard case .call(.member(.ident("Utf8"), "is_valid"), _, let args) = node else { return }
+            guard case .call(.member(.ident(let base), let method), _, let args) = node,
+                base == "UTF8" || base == "Utf8",
+                method == "isValid" || method == "is_valid"
+            else { return }
             for arg in args {
                 if isUnalignedSlice(arg.value, alignedVars: alignedVars) { bad = true }
                 if case .ident(let v) = arg.value, slicedVars.contains(v) { bad = true }

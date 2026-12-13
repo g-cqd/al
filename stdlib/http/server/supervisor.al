@@ -7,51 +7,51 @@ proven mod al.std.http.server.supervisor
 
 /// Erlang/OTP restart intensity tracker (`one_for_one` / `rest_for_one` child restart guard, 100% `proven`).
 pub struct SupervisorBudget {
-    pub let max_restarts: u32
-    pub let period_ns: u64
-    pub var window_start_ns: u64
-    pub var window_count: u32
-    pub var total_restarts: u64
+    pub let maximumRestarts: u32
+    pub let periodNanoseconds: u64
+    pub var windowStartNanoseconds: u64
+    pub var windowCount: u32
+    pub var totalRestarts: u64
     pub var draining: bool
 
-    pub fun make(max_restarts: u32, period_ns: u64, now_ns: u64) -> SupervisorBudget
+    pub fun make(maximumRestarts: u32, periodNanoseconds: u64, nowNanoseconds: u64) -> SupervisorBudget
     spec {
         effects no_alloc, no_recursion
-        requires max_restarts >= 1 && period_ns >= 1
-        ensures  result.total_restarts == 0 && result.window_count == 0 && !result.draining
+        requires maximumRestarts >= 1 && periodNanoseconds >= 1
+        ensures  result.totalRestarts == 0 && result.windowCount == 0 && !result.draining
     } {
         SupervisorBudget(
-            max_restarts: max_restarts,
-            period_ns: period_ns,
-            window_start_ns: now_ns,
-            window_count: 0,
-            total_restarts: 0,
+            maximumRestarts: maximumRestarts,
+            periodNanoseconds: periodNanoseconds,
+            windowStartNanoseconds: nowNanoseconds,
+            windowCount: 0,
+            totalRestarts: 0,
             draining: false
         )
     }
 
     /// Records one child crash at `now_ns`; returns `true` iff restart is allowed within intensity budget.
-    pub fun allow_restart(mut self, now_ns: u64) -> bool
+    pub fun allowRestart(mut self, nowNanoseconds: u64) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires self.period_ns >= 1 && self.max_restarts >= 1
+        requires self.periodNanoseconds >= 1 && self.maximumRestarts >= 1
     } {
         if self.draining { return false }
-        if now_ns >= self.window_start_ns {
-            let elapsed: u64 = now_ns -% self.window_start_ns
-            if elapsed >= self.period_ns {
-                self.window_count = 0
-                self.window_start_ns = now_ns -% (elapsed % self.period_ns)
+        if nowNanoseconds >= self.windowStartNanoseconds {
+            let elapsed: u64 = nowNanoseconds -% self.windowStartNanoseconds
+            if elapsed >= self.periodNanoseconds {
+                self.windowCount = 0
+                self.windowStartNanoseconds = nowNanoseconds -% (elapsed % self.periodNanoseconds)
             }
         }
-        if self.window_count >= self.max_restarts { return false }
-        self.window_count = self.window_count +% 1
-        self.total_restarts = self.total_restarts +% 1
+        if self.windowCount >= self.maximumRestarts { return false }
+        self.windowCount = self.windowCount +% 1
+        self.totalRestarts = self.totalRestarts +% 1
         true
     }
 
     /// Transitions supervisor into graceful drain mode (rejects new restarts and signals listeners to drain).
-    pub fun begin_drain(mut self)
+    pub fun beginDrain(mut self)
     spec {
         effects no_alloc, no_recursion
         ensures self.draining
@@ -62,59 +62,59 @@ pub struct SupervisorBudget {
 
 /// Erlang `{active, N}` credit-based backpressure & connection admission cap per reactor thread.
 pub struct ReactorQuantum {
-    pub let max_conns: u32
-    pub let max_pipelined_per_turn: u32
-    pub var active_conns: u32
+    pub let maximumConnections: u32
+    pub let maximumPipelinedPerTurn: u32
+    pub var activeConnections: u32
 
-    pub fun make(max_conns: u32, max_pipelined_per_turn: u32) -> ReactorQuantum
+    pub fun make(maximumConnections: u32, maximumPipelinedPerTurn: u32) -> ReactorQuantum
     spec {
         effects no_alloc, no_recursion
-        requires max_conns >= 1 && max_pipelined_per_turn >= 1
-        ensures  result.active_conns == 0
+        requires maximumConnections >= 1 && maximumPipelinedPerTurn >= 1
+        ensures  result.activeConnections == 0
     } {
         ReactorQuantum(
-            max_conns: max_conns,
-            max_pipelined_per_turn: max_pipelined_per_turn,
-            active_conns: 0
+            maximumConnections: maximumConnections,
+            maximumPipelinedPerTurn: maximumPipelinedPerTurn,
+            activeConnections: 0
         )
     }
 
     /// Attempts to admit one new TCP connection; returns `false` (triggers 503 load-shedding) when full.
-    pub fun try_admit(mut self) -> bool
+    pub fun tryAdmit(mut self) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires self.active_conns <= self.max_conns
-        ensures  self.active_conns <= self.max_conns
+        requires self.activeConnections <= self.maximumConnections
+        ensures  self.activeConnections <= self.maximumConnections
     } {
-        if self.active_conns >= self.max_conns { return false }
-        self.active_conns = self.active_conns +% 1
+        if self.activeConnections >= self.maximumConnections { return false }
+        self.activeConnections = self.activeConnections +% 1
         true
     }
 
     /// Releases one closed connection slot cleanly (underflow-proof).
-    pub fun release_conn(mut self)
+    pub fun releaseConnection(mut self)
     spec {
         effects no_alloc, no_recursion
-        requires self.active_conns <= self.max_conns
-        ensures  self.active_conns <= self.max_conns
+        requires self.activeConnections <= self.maximumConnections
+        ensures  self.activeConnections <= self.maximumConnections
     } {
-        if self.active_conns > 0 { self.active_conns = self.active_conns -% 1 }
+        if self.activeConnections > 0 { self.activeConnections = self.activeConnections -% 1 }
     }
 }
 
 test "SupervisorBudget enforces Erlang restart intensity and ReactorQuantum caps connections" {
-    var sup: SupervisorBudget = SupervisorBudget.make(max_restarts: 2, period_ns: 5_000, now_ns: 0)
-    let r1: bool = sup.allow_restart(now_ns: 100)
-    let r2: bool = sup.allow_restart(now_ns: 200)
-    let r3: bool = !sup.allow_restart(now_ns: 300)
-    sup.begin_drain()
-    let r4: bool = !sup.allow_restart(now_ns: 10_000)
+    var sup: SupervisorBudget = SupervisorBudget.make(maximumRestarts: 2, periodNanoseconds: 5_000, nowNanoseconds: 0)
+    let r1: bool = sup.allowRestart(nowNanoseconds: 100)
+    let r2: bool = sup.allowRestart(nowNanoseconds: 200)
+    let r3: bool = !sup.allowRestart(nowNanoseconds: 300)
+    sup.beginDrain()
+    let r4: bool = !sup.allowRestart(nowNanoseconds: 10_000)
 
-    var q: ReactorQuantum = ReactorQuantum.make(max_conns: 2, max_pipelined_per_turn: 16)
-    let c1: bool = q.try_admit()
-    let c2: bool = q.try_admit()
-    let c3: bool = !q.try_admit()
-    q.release_conn()
-    let c4: bool = q.try_admit()
-    r1 && r2 && r3 && r4 && sup.total_restarts == 2 && c1 && c2 && c3 && c4 && q.active_conns == 2
+    var q: ReactorQuantum = ReactorQuantum.make(maximumConnections: 2, maximumPipelinedPerTurn: 16)
+    let c1: bool = q.tryAdmit()
+    let c2: bool = q.tryAdmit()
+    let c3: bool = !q.tryAdmit()
+    q.releaseConnection()
+    let c4: bool = q.tryAdmit()
+    r1 && r2 && r3 && r4 && sup.totalRestarts == 2 && c1 && c2 && c3 && c4 && q.activeConnections == 2
 }
