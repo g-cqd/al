@@ -139,7 +139,16 @@ suite "RFC 7693 BLAKE2b (Pure al)" {
         var digest: Span<u8> = StackBuf.alloc(64)
         Blake2b.hash(msg, byte_len: 3, mut digest, digest_len: 64)
         // RFC 7693 BLAKE2b-512("abc") = ba80a53f981c4d0d...d4009923
+        var st: Span<u64> = StackBuf.alloc_u64(8)
+        var blk: Span<u64> = StackBuf.alloc_u64(16)
+        for i in 0..8 { st[i] = Blake2b.iv(i) }
+        st[0] = st[0] ^ 0x01010040
+        for i in 0..16 { blk[i] = 0 }
+        Blake2b.compress(mut st, blk, count_low: 0, count_high: 0, is_last: true)
+        let direct_byte0: u8 = (st[0] & 0xFF) as u8
+
         digest[0] == 0xBA && digest[1] == 0x80 && digest[2] == 0xA5 && digest[3] == 0x3F
             && digest[60] == 0xD4 && digest[61] == 0x00 && digest[62] == 0x99 && digest[63] == 0x23
+            && direct_byte0 == 0x78
     }
 }

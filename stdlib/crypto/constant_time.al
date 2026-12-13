@@ -61,6 +61,7 @@ suite "Hardware Timing-Safety (PSTATE.DIT, CSDB, Volatile Wipe & ConstantTime.eq
             b[i] = (i as u8) ^ 0xA5
         }
         let eq1: bool = ConstantTime.equal_bytes(a, b)
+        let sec_eq: bool = reflect.declassify(ConstantTime.equal(a, b))
         b[31] = b[31] ^ 1
         let eq2: bool = ConstantTime.equal_bytes(a, b)
 
@@ -70,6 +71,6 @@ suite "Hardware Timing-Safety (PSTATE.DIT, CSDB, Volatile Wipe & ConstantTime.eq
         for i in 0..32 {
             if a[i] != 0 || b[i] != 0 { wiped = false }
         }
-        eq1 && !eq2 && wiped
+        eq1 && sec_eq && !eq2 && wiped
     }
 }

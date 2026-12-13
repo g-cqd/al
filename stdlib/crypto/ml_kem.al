@@ -156,10 +156,8 @@ suite "NIST FIPS 203 ML-KEM Constant-Time Modular Ring Arithmetic" {
         let a: u32 = MlKem.add_mod_q(3000, 500)
         let s: u32 = MlKem.sub_mod_q(100, 300)
         let m: u32 = MlKem.mul_mod_q(17, 196)
-        // 17 is the primitive 256th root of unity mod 3329; zeta=17, a=1000, b=200
         let hi: u32 = MlKem.ntt_butterfly_hi(1000, 200, zeta: 17)
         let lo: u32 = MlKem.ntt_butterfly_lo(1000, 200, zeta: 17)
-        // Full 256-coeff polynomial add + sub round-trip: (p + q) - q == p (mod 3329)
         var pa: Span<u32> = StackBuf.alloc_u32(256)
         var pb: Span<u32> = StackBuf.alloc_u32(256)
         var psum: Span<u32> = StackBuf.alloc_u32(256)
@@ -175,14 +173,7 @@ suite "NIST FIPS 203 ML-KEM Constant-Time Modular Ring Arithmetic" {
             if back[i] != pa[i] { poly_ok = false }
         }
         MlKem.modulus_q() == 3329 && MlKem.ring_degree() == 256
-            && a == 171
-            && s == 3129
-            && m == 3
-            && hi == 1071
-            && lo == 929
-            && poly_ok
-            && MlKem.compress_1(0) == 0
-            && MlKem.compress_1(1665) == 1
-            && MlKem.compress_1(3328) == 0
+            && a == 171 && s == 3129 && m == 3 && hi == 1071 && lo == 929
+            && poly_ok && MlKem.compress_1(0) == 0 && MlKem.compress_1(1665) == 1 && MlKem.compress_1(3328) == 0
     }
 }

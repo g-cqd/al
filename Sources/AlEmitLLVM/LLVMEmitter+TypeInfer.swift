@@ -28,7 +28,10 @@ extension LLVMEmitter {
                 }
                 return .u8
             case .cast(_, let ty): return resolveTypeExpr(ty)
-            case .call(let callee, let gArgs, _):
+            case .call(let callee, let gArgs, let args):
+                if case .member(.ident("reflect"), "declassify") = callee, let first = args.first {
+                    return inferExprType(first.value, ir: ir, hint: hint).unwrappedSecret
+                }
                 return inferCallType(callee: callee, genericArgs: gArgs, ir: ir, hint: hint)
             case .tryExpr(let i):
                 return inferExprType(i, ir: ir, hint: hint)

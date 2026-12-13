@@ -119,6 +119,7 @@ suite "Branded BumpArena, Rooted<T> & LIFO defer Cleanup" {
     test "BumpArena cache-line alignment and remaining bounds hold across sizes" for n in [0, 1, 7, 8, 9, 64] {
         let a: usize = BumpArena.align_words(n as usize)
         (a & 7) == 0 && a >= (n as usize) && BumpArena.can_alloc(128, used: 0, words: a)
+            && BumpArena.remaining_words(128, used: a) == 128 - a
     }
 
     test "BumpArena bump allocation, O(1) reset, Rooted<u64>, and strict LIFO defer (1 then 2 -> 12)" {

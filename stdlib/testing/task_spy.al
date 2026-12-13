@@ -94,6 +94,7 @@ suite "TaskRole, TaskProvider & linear TaskSpy" {
             && TaskSpy.tracks_handles()
             && TaskRole.is_work(0)
             && !TaskRole.is_work(1)
+            && TaskSpy.record_spawn(3) == 4
     }
 
     test "TaskSpy transitive settling rejects unstable spawn counts" for extra in [0, 1, 3] {

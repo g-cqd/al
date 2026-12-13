@@ -211,9 +211,15 @@ suite "FIPS 180-4 SHA-256 Official NIST Test Vectors" {
     test "SHA-256 empty message matches e3b0c44298fc1c14...b855" {
         var msg: Span<u8> = StackBuf.alloc(1)
         var digest: Span<u8> = StackBuf.alloc(32)
+        var tmp: Span<u8> = StackBuf.alloc(4)
+        Sha256.store_be32(mut tmp, at: 0, 0x12345678)
+        let rt: u32 = Sha256.load_be32(tmp, at: 0)
         Sha256.hash(msg, len: 0, mut digest)
         Sha256.digest_bytes() == 32 && Sha256.block_bytes() == 64
             && Sha256.rotr(0x80000001, by: 1) == 0xc0000000
+            && Sha256.ch(0xFF00FF00, 0x12345678, 0x9ABCDEF0) == 0x12BC56F0
+            && Sha256.maj(0xF0F0F0F0, 0xCCCC0000, 0xAAAA5555) == 0xE8E85050
+            && rt == 0x12345678
             && digest[0] == 0xe3 && digest[1] == 0xb0 && digest[2] == 0xc4 && digest[3] == 0x42
             && digest[30] == 0xb8 && digest[31] == 0x55
     }

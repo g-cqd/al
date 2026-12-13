@@ -94,6 +94,7 @@ suite "SIMD-Accelerated RFC 3629 UTF-8" {
         var overlong: Span<u8> = StackBuf.alloc(2)
         overlong[0] = 0xC0; overlong[1] = 0x80
 
-        Utf8.is_valid(ascii) && Utf8.is_valid(utf8_ok) && !Utf8.is_valid(surrogate) && !Utf8.is_valid(overlong)
+        Utf8.is_ascii_byte(65) && !Utf8.is_ascii_byte(0xC3)
+            && Utf8.is_valid(ascii) && Utf8.is_valid(utf8_ok) && !Utf8.is_valid(surrogate) && !Utf8.is_valid(overlong)
     }
 }

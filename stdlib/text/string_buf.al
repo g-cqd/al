@@ -138,7 +138,8 @@ suite "Linear Heap-Growing UTF-8 StringBuf" {
         try sb.push_str(",workers=", len: 9)
         try sb.push_u64(16)
         let b0: u8 = try sb.byte_at(at: 0)
-        sb.equals_str("port=8080,workers=16", len: 20)
+        sb.byte_len() == 20
+            && sb.equals_str("port=8080,workers=16", len: 20)
             && sb.contains_byte(44)
             && sb.count_splits(by: 44) == 2
             && b0 == 112

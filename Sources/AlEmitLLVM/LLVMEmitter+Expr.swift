@@ -167,6 +167,10 @@ extension LLVMEmitter {
         args: [CallArg],
         into ir: inout IRBuilder
     ) -> String? {
+        if case .member(.ident("reflect"), "declassify") = callee, let first = args.first {
+            let innerTy = inferExprType(first.value, ir: ir, hint: .i64).unwrappedSecret
+            return emitExpr(first.value, hint: innerTy, into: &ir)
+        }
         if case .ident(let typeName) = callee {
             if let spec = specializeTypeName(typeName, args: genericArgs),
                 isConcreteStruct(spec, layouts: ir.structLayouts)
