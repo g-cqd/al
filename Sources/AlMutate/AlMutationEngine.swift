@@ -62,6 +62,8 @@ public struct AlMutationRunReport: Sendable, Equatable, Codable {
     public let elapsedMillis: UInt64
     /// Files that were requested but not analyzed (optional so reports written before this field still decode).
     public var unanalyzed: [AlUnanalyzedFile]? = nil
+    /// Mutants not planned because a function exceeded `--max-per-function` (optional for older reports).
+    public var truncatedCount: Int? = nil
 
     public init(
         schemaVersion: String,
@@ -136,6 +138,7 @@ public enum AlMutationEngine {
 
         var allOutcomes: [AlMutantOutcome] = []
         var totalSubsumed = 0
+        var totalTruncated = 0
         var cacheHits = 0
         var peakDisk: UInt64 = 0
 
@@ -177,6 +180,7 @@ public enum AlMutationEngine {
                 unanalyzed.append(AlUnanalyzedFile(path: path, reason: reason))
             }
             totalSubsumed += fileResult.subsumed
+            totalTruncated += fileResult.truncated
             cacheHits += fileResult.cacheHits
             peakDisk = max(peakDisk, fileResult.peakDisk)
         }
@@ -208,6 +212,7 @@ public enum AlMutationEngine {
             elapsedMillis: elapsedMs
         )
         report.unanalyzed = unanalyzed
+        report.truncatedCount = totalTruncated
         return report
     }
 

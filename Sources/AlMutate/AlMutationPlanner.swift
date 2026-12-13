@@ -57,8 +57,12 @@ public enum AlMutationPlanner {
         var nextIndex: Int
         var subsumed: Int = 0
         var filteredDiff: Int = 0
+        var truncated: Int = 0
         var sites: [AlMutationSite] = []
     }
+
+    /// Ceiling on the mutants generated for one function before `maxMutantsPerFunction` thins them.
+    static let generationCeiling = 4096
 
     /// Plans mutation sites strictly over local declarations (`resolved.localDeclStartIndex...`),
     /// never mutating imported `use` dependencies.
@@ -113,7 +117,8 @@ public enum AlMutationPlanner {
             filePath: filePath,
             sites: acc.sites,
             subsumedCount: acc.subsumed,
-            filteredOutByDiff: acc.filteredDiff
+            filteredOutByDiff: acc.filteredDiff,
+            truncatedCount: acc.truncated
         )
     }
 
@@ -131,6 +136,7 @@ public enum AlMutationPlanner {
         let declNodeID = acc.syntax?.declNodeIDs[qualifiedName] ?? .invalid
         let declSpan = (declNodeID.isValid ? acc.syntax?.nodeSpan(declNodeID) : nil) ?? .empty
         var tokenHits: [String: Int] = [:]
+        var candidates: [AlMutationSite] = []
         let locator = acc.syntax.flatMap { AlMutationLocator(syntax: $0, declName: qualifiedName, body: fn.body) }
 
         for raw in raws {
@@ -172,10 +178,10 @@ public enum AlMutationPlanner {
             )
             if let only = acc.options.onlyID, id != only { continue }
 
-            acc.sites.append(
+            candidates.append(
                 AlMutationSite(
                     id: id,
-                    siteIndex: acc.nextIndex,
+                    siteIndex: 0,
                     filePath: acc.filePath,
                     functionName: qualifiedName,
                     declIndex: declIndex,
@@ -194,14 +200,27 @@ public enum AlMutationPlanner {
                     originalFunction: fn
                 )
             )
+        }
+        let kept = thin(candidates, to: acc.options.maxMutantsPerFunction)
+        acc.truncated += candidates.count - kept.count
+        for site in kept {
+            acc.sites.append(site.withSiteIndex(acc.nextIndex))
             acc.nextIndex += 1
         }
+    }
+
+    /// At most `cap` of `sites`, spread evenly over the function in source order (not just its first lines).
+    static func thin(_ sites: [AlMutationSite], to cap: Int) -> [AlMutationSite] {
+        guard cap > 0, sites.count > cap else { return cap > 0 ? sites : [] }
+        let ordered = sites.enumerated()
+            .sorted { ($0.element.span.start, $0.offset) < ($1.element.span.start, $1.offset) }
+        return (0 ..< cap).map { ordered[$0 * ordered.count / cap].element }
     }
 
     private static func generateRawMutants(for fn: FunctionDecl, options: AlPlanOptions) -> ([RawMutant], Int) {
         var out: [RawMutant] = []
         var pruned = 0
-        let limit = options.maxMutantsPerFunction
+        let limit = generationCeiling
 
         // 1. Security domain: drop `effects constant_time`
         if let spec = fn.spec, spec.effects.contains(.constantTime), options.allows(.dropConstantTimeEffect),

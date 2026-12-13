@@ -101,6 +101,10 @@ extension AlMutationPlanner {
             default:
                 break
         }
+        // Binary operands and `!` operands are already visited by their node mutators.
+        if case .binary = expr { return }
+        if case .unary(.not, _) = expr { return }
+        descendChildren(expr, path: path, into: &ctx)
     }
 
     private static func mutateUnaryNot(inner: Expr, path: String, into ctx: inout ExprContext) {

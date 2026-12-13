@@ -50,10 +50,15 @@ public enum AlSchemaRunner {
         guard (try? FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)) != nil else {
             return emptyFailure(testCount: testCount, reason: "could not create a temporary build directory")
         }
-        defer { try? FileManager.default.removeItem(at: tmpDir) }
+        // `AL_MUTATE_KEEP_SCHEMA=1` keeps the schema IR and driver for inspection.
+        let keep = ProcessInfo.processInfo.environment["AL_MUTATE_KEEP_SCHEMA"] == "1"
+        defer { if !keep { try? FileManager.default.removeItem(at: tmpDir) } }
+        if keep { FileHandle.standardError.write(Data("al mutate: schema kept in \(tmpDir.path)\n".utf8)) }
 
-        guard let binPath = compileSchemaBinary(checked: checked, sites: sites, testCount: testCount, in: tmpDir) else {
-            return emptyFailure(testCount: testCount, reason: "the mutant schema did not compile or link")
+        let compiled = compileSchemaBinary(checked: checked, sites: sites, testCount: testCount, in: tmpDir)
+        guard case .success(let binPath) = compiled else {
+            let detail = if case .failure(let error) = compiled { firstLine(of: error.message) } else { "" }
+            return emptyFailure(testCount: testCount, reason: "the mutant schema did not compile or link: \(detail)")
         }
         return executeSchemaBinary(
             binPath: binPath,
@@ -69,7 +74,7 @@ public enum AlSchemaRunner {
         sites: [AlMutationSite],
         testCount: Int,
         in tmpDir: URL
-    ) -> String? {
+    ) -> Result<String, SchemaBuildError> {
         let maxSiteIdx = sites.map(\.siteIndex).max() ?? 1
         let variants = sites.map {
             MutationSchemaVariant(
@@ -87,10 +92,22 @@ public enum AlSchemaRunner {
             try schemaIR.write(toFile: llPath, atomically: true, encoding: .utf8)
             try driverC.write(toFile: driverPath, atomically: true, encoding: .utf8)
             try LinkerDriver.linkExecutable(inputs: [driverPath, llPath], outputPath: binPath, optimization: "-O0")
-            return binPath
+            return .success(binPath)
         } catch {
-            return nil
+            return .failure(SchemaBuildError(message: "\(error)"))
         }
+    }
+
+    struct SchemaBuildError: Error {
+        let message: String
+    }
+
+    /// The first diagnostic line of a toolchain error, trimmed to fit a one-line report.
+    static func firstLine(of message: String) -> String {
+        let unescaped = message.replacingOccurrences(of: "\\n", with: "\n")
+        let lines = unescaped.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+        let line = lines.first { $0.contains("error:") } ?? lines.first ?? ""
+        return String(line.prefix(300))
     }
 
     private static func executeSchemaBinary(

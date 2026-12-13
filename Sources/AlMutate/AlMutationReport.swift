@@ -50,6 +50,11 @@ public enum AlMutationReporter {
                 report.elapsedMillis
             )
         ]
+        if let truncated = report.truncatedCount, truncated > 0 {
+            lines.append(
+                "note: \(truncated) mutant(s) were not planned because functions exceeded --max-per-function"
+            )
+        }
         for o in report.outcomes where o.verdict == .survived || o.verdict == .uncovered {
             lines.append(
                 "  \(o.verdict.rawValue.uppercased()) [\(o.id)] \(o.filePath):\(o.line):\(o.column) \(o.functionName) (\(o.rule.rawValue)): \(o.description)"

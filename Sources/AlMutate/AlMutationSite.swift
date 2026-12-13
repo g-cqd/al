@@ -93,12 +93,21 @@ public struct AlMutationPlan: Sendable {
     public let sites: [AlMutationSite]
     public let subsumedCount: Int
     public let filteredOutByDiff: Int
+    /// Mutants generated but not planned because a function had more than `maxMutantsPerFunction`.
+    public let truncatedCount: Int
 
-    public init(filePath: String, sites: [AlMutationSite], subsumedCount: Int, filteredOutByDiff: Int = 0) {
+    public init(
+        filePath: String,
+        sites: [AlMutationSite],
+        subsumedCount: Int,
+        filteredOutByDiff: Int = 0,
+        truncatedCount: Int = 0
+    ) {
         self.filePath = filePath
         self.sites = sites
         self.subsumedCount = subsumedCount
         self.filteredOutByDiff = filteredOutByDiff
+        self.truncatedCount = truncatedCount
     }
 }
 
@@ -191,5 +200,38 @@ public struct AlMutantOutcome: Sendable, Equatable, Codable {
         self.elapsedMicros = elapsedMicros
         self.fromCache = fromCache
         self.specWeakness = specWeakness
+    }
+}
+
+extension AlMutationSite {
+    /// The same site under another dispatch index (indices are dense over the sites actually planned).
+    func withSiteIndex(_ index: Int) -> AlMutationSite { copy(siteIndex: index, mutatedFunction: mutatedFunction) }
+
+    /// The same site compiling `function` (the checker-normalized form of the mutant) instead.
+    func withMutatedFunction(_ function: FunctionDecl) -> AlMutationSite {
+        copy(siteIndex: siteIndex, mutatedFunction: function)
+    }
+
+    private func copy(siteIndex index: Int, mutatedFunction function: FunctionDecl) -> AlMutationSite {
+        AlMutationSite(
+            id: id,
+            siteIndex: index,
+            filePath: filePath,
+            functionName: functionName,
+            declIndex: declIndex,
+            methodIndex: methodIndex,
+            rule: rule,
+            domain: domain,
+            tier: tier,
+            span: span,
+            line: line,
+            column: column,
+            astPath: astPath,
+            original: original,
+            replacement: replacement,
+            description: description,
+            mutatedFunction: function,
+            originalFunction: originalFunction
+        )
     }
 }

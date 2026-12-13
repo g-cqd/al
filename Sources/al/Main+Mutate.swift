@@ -53,7 +53,43 @@ extension AlCLI {
     private struct MutatePlanPayloadJSON: Encodable {
         let totalSites: Int
         let subsumed: Int
+        let truncated: Int
         let sites: [MutatePlanSiteJSON]
+    }
+
+    private struct PlanTotals {
+        let sites: Int
+        let subsumed: Int
+        let truncated: Int
+        let files: Int
+    }
+
+    private static func printPlan(
+        asJSON: Bool,
+        totals: PlanTotals,
+        entries: [MutatePlanSiteJSON],
+        lines: [String]
+    ) {
+        if asJSON {
+            let payload = MutatePlanPayloadJSON(
+                totalSites: totals.sites,
+                subsumed: totals.subsumed,
+                truncated: totals.truncated,
+                sites: entries
+            )
+            var encoder = AemiJSON.JSONEncoder()
+            encoder.prettyPrinted = true
+            encoder.options.keyOrder = .sorted
+            if let data = try? encoder.encode(payload) {
+                print(String(decoding: data, as: UTF8.self))
+            }
+        } else {
+            print(
+                "al mutate plan: \(totals.sites) sites across \(totals.files) file(s) (\(totals.subsumed) subsumed"
+                    + (totals.truncated > 0 ? ", \(totals.truncated) over --max-per-function not planned)" : ")")
+            )
+            for line in lines { print(line) }
+        }
     }
 
     private static func runMutatePlan(_ args: [String]) {
@@ -68,6 +104,7 @@ extension AlCLI {
 
         var totalSites = 0
         var totalSubsumed = 0
+        var totalTruncated = 0
         var jsonEntries: [MutatePlanSiteJSON] = []
         var textLines: [String] = []
 
@@ -94,6 +131,7 @@ extension AlCLI {
             let plan = AlMutationPlanner.plan(resolvedModule: resolved, filePath: path, options: fileOpts)
             totalSites += plan.sites.count
             totalSubsumed += plan.subsumedCount
+            totalTruncated += plan.truncatedCount
             for s in plan.sites {
                 if asJSON {
                     jsonEntries.append(
@@ -117,22 +155,17 @@ extension AlCLI {
             }
         }
 
-        if asJSON {
-            let payload = MutatePlanPayloadJSON(
-                totalSites: totalSites,
+        printPlan(
+            asJSON: asJSON,
+            totals: PlanTotals(
+                sites: totalSites,
                 subsumed: totalSubsumed,
-                sites: jsonEntries
-            )
-            var encoder = AemiJSON.JSONEncoder()
-            encoder.prettyPrinted = true
-            encoder.options.keyOrder = .sorted
-            if let data = try? encoder.encode(payload) {
-                print(String(decoding: data, as: UTF8.self))
-            }
-        } else {
-            print("al mutate plan: \(totalSites) sites across \(paths.count) file(s) (\(totalSubsumed) subsumed)")
-            for line in textLines { print(line) }
-        }
+                truncated: totalTruncated,
+                files: paths.count
+            ),
+            entries: jsonEntries,
+            lines: textLines
+        )
         for file in unanalyzed {
             writeStderr("not analyzed: \(file.path): \(file.reason)\n")
         }

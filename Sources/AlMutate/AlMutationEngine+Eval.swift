@@ -22,6 +22,7 @@ extension AlMutationEngine {
         let cacheHits: Int
         let peakDisk: UInt64
         var unanalyzedReason: String? = nil
+        var truncated: Int = 0
     }
 
     struct Stage1State {
@@ -31,6 +32,9 @@ extension AlMutationEngine {
         var equivalentHash: String?
         var unviableDetail: String?
         var elapsedMicros: UInt64 = 0
+        /// The mutated function after the checker's rewrites (overloads, defaults, contextual `.case`, literal
+        /// sugar): what the schema compiles, since code generation only understands the desugared form.
+        var checkedFunction: FunctionDecl?
     }
 
     static func evaluateModule(
@@ -44,7 +48,9 @@ extension AlMutationEngine {
             options: input.planOptions
         )
         guard !plan.sites.isEmpty else {
-            return FileEvalResult(outcomes: [], subsumed: plan.subsumedCount, cacheHits: 0, peakDisk: 0)
+            var empty = FileEvalResult(outcomes: [], subsumed: plan.subsumedCount, cacheHits: 0, peakDisk: 0)
+            empty.truncated = plan.truncatedCount
+            return empty
         }
 
         let inlineAccepts = input.resolved.syntax?.inlineDirectives(prefix: "@al:mutate-accept") ?? []
@@ -103,6 +109,7 @@ extension AlMutationEngine {
             peakDisk: runtime.peakDisk
         )
         result.unanalyzedReason = runtime.baselineFailure
+        result.truncated = plan.truncatedCount
         return result
     }
 
@@ -210,7 +217,10 @@ extension AlMutationEngine {
         var offset = 0
         while offset < candidates.count {
             let end = min(offset + input.config.batchLimit, candidates.count)
-            let batch = Array(candidates[offset ..< end])
+            let batch = candidates[offset ..< end]
+                .map { site in
+                    stage1ByID[site.id]?.checkedFunction.map { site.withMutatedFunction($0) } ?? site
+                }
             offset = end
             let res = AlSchemaRunner.runBatch(checked: input.checked, sites: batch, timeoutMs: input.config.timeoutMs)
             peakDisk = max(peakDisk, res.peakDiskBytes)
@@ -254,6 +264,7 @@ extension AlMutationEngine {
         var state = Stage1State()
         let mutatedMod = buildMutatedModule(site: site, in: resolved)
         let mutChecked = Checker.check(mutatedMod)
+        state.checkedFunction = checkedFunction(of: site, in: mutChecked.module)
 
         if !mutChecked.isValid {
             // Only a rejection by a safety rule is a kill; any plain type error means the mutant is ill-formed.
@@ -386,6 +397,28 @@ extension AlMutationEngine {
         "linear value", "linear synchronization handle", "'secret'", "secret value", "timing side-channel",
         "constant_time", "no_alloc", "no_recursion", "'sealed'", "exclusivity", "'untrusted'", "declassify"
     ]
+
+    /// The declaration of `site`'s function in a checked (desugared) module: same name, at the same index when the
+    /// checker kept the order, otherwise the first declaration of that name.
+    static func checkedFunction(of site: AlMutationSite, in module: ModuleFile) -> FunctionDecl? {
+        let parts = site.functionName.split(separator: ".", maxSplits: 1).map(String.init)
+        let owner = parts.count == 2 ? parts[0] : nil
+        let name = parts.last ?? site.functionName
+        let indices = [site.declIndex] + Array(module.declarations.indices)
+        for i in indices where i < module.declarations.count {
+            switch module.declarations[i] {
+                case .function(let fn) where owner == nil && fn.name == name:
+                    return fn
+                case .structDecl(let sd) where sd.name == owner:
+                    if let m = sd.methods.first(where: { $0.name == name }) { return m }
+                case .enumDecl(let ed) where ed.name == owner:
+                    if let m = ed.methods.first(where: { $0.name == name }) { return m }
+                default:
+                    continue
+            }
+        }
+        return nil
+    }
 
     private static func buildMutatedModule(site: AlMutationSite, in resolved: ModuleFile) -> ModuleFile {
         var decls = resolved.declarations
