@@ -33,36 +33,7 @@ struct AlCLI {
         }
 
         let cmd = args[0]
-        if cmd == "lsp" {
-            let code = await AlLanguageService.runStandardStreams()
-            exit(code)
-        }
-        if cmd == "pkg" {
-            runPackageCommand(Array(args.dropFirst()))
-            return
-        }
-        if cmd == "doc" {
-            runDocCommand(Array(args.dropFirst()))
-            return
-        }
-        if cmd == "dev" {
-            runDevCommand(Array(args.dropFirst()))
-            return
-        }
-        if cmd == "coverage" {
-            runCoverageCommand(Array(args.dropFirst()))
-            return
-        }
-        if cmd == "audit" {
-            runAuditCommand(Array(args.dropFirst()))
-            return
-        }
-        if cmd == "mutate" {
-            runMutateCommand(Array(args.dropFirst()))
-            return
-        }
-        if cmd == "selfhost" {
-            runSelfHostCommand(Array(args.dropFirst()))
+        if await dispatchSubcommand(cmd, rest: Array(args.dropFirst())) {
             return
         }
 
@@ -90,6 +61,22 @@ struct AlCLI {
             return
         }
         runSingleFile(cmd: cmd, filePath: args[1], args: args)
+    }
+
+    private static func dispatchSubcommand(_ cmd: String, rest: [String]) async -> Bool {
+        switch cmd {
+            case "lsp": exit(await AlLanguageService.runStandardStreams())
+            case "pkg": runPackageCommand(rest)
+            case "doc": runDocCommand(rest)
+            case "dev": runDevCommand(rest)
+            case "daemon": runDaemonCommand(rest)
+            case "coverage": runCoverageCommand(rest)
+            case "audit": runAuditCommand(rest)
+            case "mutate": runMutateCommand(rest)
+            case "selfhost": runSelfHostCommand(rest)
+            default: return false
+        }
+        return true
     }
 
     private static func isDirectory(_ path: String) -> Bool {

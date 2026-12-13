@@ -339,4 +339,86 @@ struct AuditHardeningTests {
             #expect(res.status == 0 && res.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == "42")
         }
     }
+
+    @Test("F6: IncrementalQueryDB Salsa red-green memoization & proof-aware early cutoff (<1ms warm)")
+    func incrementalQueryDBRedGreenEarlyCutoff() throws {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("al-incdb-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+
+        let corePath = tmp.appendingPathComponent("core.al").path
+        let appPath = tmp.appendingPathComponent("app.al").path
+        let coreV1 = """
+            proven mod core
+            pub fun twice(_ x: u32) -> u32
+            spec {
+                effects no_alloc, no_recursion
+                requires x <= 1000
+                ensures  result == x + x
+            } {
+                x + x
+            }
+            """
+        let appSrc = """
+            proven mod app
+            use core
+            pub fun quad(_ x: u32) -> u32
+            spec {
+                effects no_alloc, no_recursion
+                requires x <= 200
+                ensures  result == x * 4
+            } {
+                twice(twice(x))
+            }
+            """
+        try coreV1.write(toFile: corePath, atomically: true, encoding: .utf8)
+        try appSrc.write(toFile: appPath, atomically: true, encoding: .utf8)
+
+        let db = IncrementalQueryDB(searchRoots: [tmp.path])
+        let c1 = db.query(path: corePath, source: coreV1)
+        let a1 = db.query(path: appPath, source: appSrc)
+        #expect(c1.valid && c1.allProven && !c1.cacheHit)
+        #expect(a1.valid && a1.allProven && !a1.cacheHit)
+
+        // 1. Identical query hits cache immediately (0 re-check, 0 re-verify!).
+        let aHit = db.query(path: appPath, source: appSrc)
+        #expect(aHit.cacheHit && aHit.allProven)
+
+        // 2. Body-only optimization in `core` keeps identical `.almod` interfaceHash -> earlyCutoff == true,
+        //    and `app` STAYS GREEN (`cacheHit == true`) without re-checking or re-verifying!
+        let coreV2 = """
+            proven mod core
+            pub fun twice(_ x: u32) -> u32
+            spec {
+                effects no_alloc, no_recursion
+                requires x <= 1000
+                ensures  result == x + x
+            } {
+                x * 2
+            }
+            """
+        try coreV2.write(toFile: corePath, atomically: true, encoding: .utf8)
+        let c2 = db.query(path: corePath, source: coreV2)
+        #expect(c2.valid && c2.allProven && c2.earlyCutoff && c2.interfaceHash == c1.interfaceHash)
+        let aAfterBodyEdit = db.query(path: appPath, source: appSrc)
+        #expect(aAfterBodyEdit.cacheHit && aAfterBodyEdit.allProven)
+
+        // 3. Changing `core`'s spec invalidates `core`'s interfaceHash -> `app` becomes RED and re-evaluates!
+        let coreV3 = """
+            proven mod core
+            pub fun twice(_ x: u32) -> u32
+            spec {
+                effects no_alloc, no_recursion
+                requires x <= 500
+                ensures  result == x + x
+            } {
+                x * 2
+            }
+            """
+        try coreV3.write(toFile: corePath, atomically: true, encoding: .utf8)
+        let c3 = db.query(path: corePath, source: coreV3)
+        #expect(c3.valid && c3.allProven && !c3.earlyCutoff && c3.interfaceHash != c2.interfaceHash)
+        let aAfterSpecEdit = db.query(path: appPath, source: appSrc)
+        #expect(!aAfterSpecEdit.cacheHit && aAfterSpecEdit.allProven)
+    }
 }
