@@ -212,6 +212,11 @@ public enum AlIRLower {
     }
 
     private static func lowerGpuCall(_ opName: String, args: [CallArg], into b: inout Builder) -> AlIRValueID {
+        let matTy = AlIRType.tensor(
+            element: .f16,
+            shape: b.defaultShape,
+            layout: MemLayout(order: .rowMajor, addressSpace: .device, rowAlignmentBytes: 16)
+        )
         switch opName {
             case "fma" where args.count >= 3:
                 return b.emit(
@@ -222,6 +227,29 @@ public enum AlIRLower {
                         c: lowerExpr(args[2].value, into: &b)
                     )
                 )
+            case "matmul" where args.count >= 2:
+                let lhs = lowerExpr(args[0].value, into: &b)
+                let rhs = lowerExpr(args[1].value, into: &b)
+                let dimM = b.defaultShape.count >= 2 ? b.defaultShape[1] : .constant(64)
+                let dimN = b.defaultShape.last ?? .constant(64)
+                return b.emit(
+                    matTy,
+                    .contract(
+                        lhs: lhs,
+                        rhs: rhs,
+                        m: dimM,
+                        n: dimN,
+                        k: dimM,
+                        rhsQuant: nil,
+                        epilogue: [],
+                        staticExtentSliced: false
+                    )
+                )
+            case "relu", "silu", "gelu", "sigmoid", "tanh", "abs":
+                if let elem = AlIRElemOp(rawValue: opName), args.count >= 1 {
+                    return b.emit(matTy, .tensorElem(op: elem, inputs: [lowerExpr(args[0].value, into: &b)]))
+                }
+                return b.emit(.void, .constInt(0))
             case "simd_sum" where args.count >= 1:
                 return b.emit(.f32, .simdReduce(op: .sum, operand: lowerExpr(args[0].value, into: &b)))
             case "simd_min" where args.count >= 1:

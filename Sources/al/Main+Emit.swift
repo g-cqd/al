@@ -28,7 +28,14 @@ extension AlCLI {
 
         switch target {
             case "arm64":
-                let armMod = try Arm64Emitter.emit(checked)
+                let armMod =
+                    args.contains("--opt")
+                    ? try Arm64Emitter.emitOptimized(
+                        checked,
+                        profile: resolveCPUProfile(arch: optionValue(args, flag: "--arch"), platform: .darwinArm64)
+                    )
+                    .module
+                    : try Arm64Emitter.emit(checked)
                 try writeOrPrint(
                     bytes: armMod.functions.flatMap(\.bytes),
                     text: armMod.formatDisassembly(),
@@ -36,7 +43,10 @@ extension AlCLI {
                     outPath: outPath
                 )
             case "x86_64":
-                let x64Mod = try X64Emitter.emit(checked)
+                let x64Mod =
+                    args.contains("--opt")
+                    ? try X64Emitter.emitOptimized(checked).module
+                    : try X64Emitter.emit(checked)
                 try writeOrPrint(
                     bytes: x64Mod.functions.flatMap(\.bytes),
                     text: x64Mod.formatDisassembly(),
@@ -44,29 +54,7 @@ extension AlCLI {
                     outPath: outPath
                 )
             case "llvm", "llvm-ios", "llvm-ios-sim", "llvm-linux":
-                let llvmPlatform: LLVMEmitter.TargetPlatform =
-                    switch target {
-                        case "llvm-ios": .iosArm64
-                        case "llvm-ios-sim": .iosArm64Simulator
-                        case "llvm-linux": .linuxX86_64
-                        default: .darwinArm64
-                    }
-                let ir: String
-                if args.contains("--opt") {
-                    let profile = resolveCPUProfile(arch: optionValue(args, flag: "--arch"), platform: llvmPlatform)
-                    let report = Verifier.verify(checked)
-                    let verifiedFns = Set(report.receipts.filter { $0.status == .proven }.map(\.functionName))
-                    ir =
-                        LLVMEmitter.emitOptimized(
-                            checked,
-                            profile: profile,
-                            verifiedFunctions: verifiedFns,
-                            platform: llvmPlatform
-                        )
-                        .llvmIR
-                } else {
-                    ir = LLVMEmitter.emit(checked, platform: llvmPlatform, debugSourcePath: debugPath)
-                }
+                let ir = emitLLVMTarget(checked, target: target, args: args, debugPath: debugPath)
                 try writeOrPrint(bytes: Array(ir.utf8), text: ir, label: "LLVM IR (\(target))", outPath: outPath)
             case "macho":
                 let obj = MachOObjectEmitter.emit(try Arm64Emitter.emit(checked))
@@ -155,6 +143,46 @@ extension AlCLI {
             default:
                 break
         }
+    }
+
+    private static func emitLLVMTarget(
+        _ checked: CheckedModule,
+        target: String,
+        args: [String],
+        debugPath: String?
+    ) -> String {
+        let llvmPlatform: LLVMEmitter.TargetPlatform =
+            switch target {
+                case "llvm-ios": .iosArm64
+                case "llvm-ios-sim": .iosArm64Simulator
+                case "llvm-linux": .linuxX86_64
+                default: .darwinArm64
+            }
+        guard args.contains("--opt") else {
+            return LLVMEmitter.emit(checked, platform: llvmPlatform, debugSourcePath: debugPath)
+        }
+        let profile = resolveCPUProfile(arch: optionValue(args, flag: "--arch"), platform: llvmPlatform)
+        let report = Verifier.verify(checked)
+        let verifiedFns = Set(report.receipts.filter { $0.status == .proven }.map(\.functionName))
+        let (optMod, _) = AlIROptimizer.optimize(
+            AlIRLower.lower(checked, verifiedFunctions: verifiedFns),
+            for: profile
+        )
+        let hasContract = optMod.functions.contains { fn in
+            fn.instructions.contains {
+                if case .contract = $0.op { return true }
+                return false
+            }
+        }
+        return hasContract
+            ? LLVMEmitter.emitFromAlIR(optMod, profile: profile, platform: llvmPlatform)
+            : LLVMEmitter.emitOptimized(
+                checked,
+                profile: profile,
+                verifiedFunctions: verifiedFns,
+                platform: llvmPlatform
+            )
+            .llvmIR
     }
 
     private static func resolveCPUProfile(arch: String?, platform: LLVMEmitter.TargetPlatform) -> TargetProfile {

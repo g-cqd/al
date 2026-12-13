@@ -71,6 +71,8 @@ extension AlIRCodegen {
             kernelName: name,
             usesMetal4NeuralAccelerator: false,
             usesBlockedTGStaging: false,
+            usesPredicatedTails: false,
+            usesQuantizedW8A16: false,
             usesInRegisterEpilogue: activation != nil,
             fusedEpilogueCount: activation == nil ? 0 : 1
         )
@@ -94,7 +96,7 @@ extension AlIRCodegen {
         lines.append(blockedGEMMLoopHeaderAndStage())
         appendBlockedGEMMInnerUnroll(into: &lines)
         appendBlockedGEMMStoreAndEpilogue(epilogue: epilogue, into: &lines)
-        lines.append(blockedGEMMDeclsAndAttrs())
+        lines.append(blockedGEMMDeclsAndAttrs(needsExp: epilogueNeedsExp(epilogue)))
 
         let kernelMD = """
             !9 = !{void (half addrspace(1)*, half addrspace(1)*, float addrspace(1)*, <4 x i32> addrspace(2)*, <2 x i32>, i32, i32)* @\(name), !10, !11}
@@ -208,7 +210,7 @@ extension AlIRCodegen {
         """
     }
 
-    private static func appendBlockedGEMMZeroInits(into lines: inout [String]) {
+    static func appendBlockedGEMMZeroInits(into lines: inout [String], backedgeLabel: String = "%kloop") {
         for r in 0 ..< 4 {
             for c in 0 ..< 4 {
                 lines.append(
@@ -218,10 +220,12 @@ extension AlIRCodegen {
         }
         lines.append("  br label %kloop")
         lines.append("kloop:")
-        lines.append("  %k = phi i64 [ 0, %entry ], [ %k_next, %kloop ]")
+        lines.append("  %k = phi i64 [ 0, %entry ], [ %k_next, \(backedgeLabel) ]")
         for r in 0 ..< 4 {
             for c in 0 ..< 4 {
-                lines.append("  %c\(r)\(c)_0 = phi <64 x float> [ %z\(r)\(c), %entry ], [ %c\(r)\(c)_4, %kloop ]")
+                lines.append(
+                    "  %c\(r)\(c)_0 = phi <64 x float> [ %z\(r)\(c), %entry ], [ %c\(r)\(c)_4, \(backedgeLabel) ]"
+                )
             }
         }
     }
@@ -253,7 +257,7 @@ extension AlIRCodegen {
         """
     }
 
-    private static func appendBlockedGEMMInnerUnroll(into lines: inout [String]) {
+    static func appendBlockedGEMMInnerUnroll(into lines: inout [String]) {
         for step in 0 ..< 4 {
             let ks = step * 8
             for r in 0 ..< 4 {
@@ -290,7 +294,7 @@ extension AlIRCodegen {
         lines.append("  br i1 %cond, label %kloop, label %store")
     }
 
-    private static func appendBlockedGEMMStoreAndEpilogue(
+    static func appendBlockedGEMMStoreAndEpilogue(
         epilogue: [AlIREpilogueStage],
         into lines: inout [String]
     ) {
@@ -320,19 +324,22 @@ extension AlIRCodegen {
         lines.append("}")
     }
 
-    private static func blockedGEMMDeclsAndAttrs() -> String {
-        """
-        declare void @air.wg.barrier(i32, i32, i32) local_unnamed_addr #1
-        declare <64 x float> @air.simdgroup_matrix_8x8_init_diag.v64f32.f32(float) local_unnamed_addr #1
-        declare <64 x half> @air.simdgroup_matrix_8x8_load.v64f16.p3f16(half addrspace(3)* nocapture readonly, <2 x i64>, <2 x i64>, <2 x i64>) local_unnamed_addr #4
-        declare <64 x float> @air.simdgroup_matrix_8x8_multiply_accumulate.v64f32.v64f16.v64f16.v64f32(<64 x half>, <64 x half>, <64 x float>) local_unnamed_addr #1
-        declare void @air.simdgroup_matrix_8x8_store.v64f32.p1f32(<64 x float>, float addrspace(1)* nocapture writeonly, <2 x i64>, <2 x i64>, <2 x i64>) local_unnamed_addr #5
+    static func blockedGEMMDeclsAndAttrs(needsExp: Bool = false) -> String {
+        let expDecl = needsExp ? "declare <64 x float> @llvm.exp.v64f32(<64 x float>) local_unnamed_addr #2\n" : ""
+        return """
+            \(expDecl)declare void @air.wg.barrier(i32, i32, i32) local_unnamed_addr #1
+            declare <64 x float> @air.simdgroup_matrix_8x8_init_diag.v64f32.f32(float) local_unnamed_addr #1
+            declare <64 x half> @air.simdgroup_matrix_8x8_load.v64f16.p3f16(half addrspace(3)* nocapture readonly, <2 x i64>, <2 x i64>, <2 x i64>) local_unnamed_addr #4
+            declare <64 x float> @air.simdgroup_matrix_8x8_multiply_accumulate.v64f32.v64f16.v64f16.v64f32(<64 x half>, <64 x half>, <64 x float>) local_unnamed_addr #1
+            declare void @air.simdgroup_matrix_8x8_store.v64f32.p1f32(<64 x float>, float addrspace(1)* nocapture writeonly, <2 x i64>, <2 x i64>, <2 x i64>) local_unnamed_addr #5
+            declare void @air.simdgroup_matrix_8x8_store.v64f32.p3f32(<64 x float>, float addrspace(3)* nocapture writeonly, <2 x i64>, <2 x i64>, <2 x i64>) local_unnamed_addr #5
 
-        attributes #0 = { convergent mustprogress nounwind willreturn "approx-func-fp-math"="true" "frame-pointer"="all" "min-legal-vector-width"="2048" "no-builtins" "no-infs-fp-math"="true" "no-nans-fp-math"="true" "no-signed-zeros-fp-math"="true" "no-trapping-math"="true" "unsafe-fp-math"="true" }
-        attributes #1 = { convergent mustprogress nounwind willreturn }
-        attributes #3 = { convergent nounwind willreturn }
-        attributes #4 = { convergent nounwind readonly willreturn }
-        attributes #5 = { convergent nounwind willreturn writeonly }
-        """
+            attributes #0 = { convergent mustprogress nounwind willreturn "approx-func-fp-math"="true" "frame-pointer"="all" "min-legal-vector-width"="2048" "no-builtins" "no-infs-fp-math"="true" "no-nans-fp-math"="true" "no-signed-zeros-fp-math"="true" "no-trapping-math"="true" "unsafe-fp-math"="true" }
+            attributes #1 = { convergent mustprogress nounwind willreturn }
+            attributes #2 = { mustprogress nofree nosync nounwind readnone willreturn }
+            attributes #3 = { convergent nounwind willreturn }
+            attributes #4 = { convergent nounwind readonly willreturn }
+            attributes #5 = { convergent nounwind willreturn writeonly }
+            """
     }
 }

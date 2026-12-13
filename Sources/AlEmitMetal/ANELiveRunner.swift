@@ -2,7 +2,7 @@ public import Foundation
 
 #if os(macOS)
     internal import Darwin
-    internal import IOSurface
+    public import IOSurface
     internal import ObjectiveC
     internal import Synchronization
 
@@ -11,6 +11,72 @@ public import Foundation
     public enum ANELiveRunner {
         private static let lifecycleLock = NSLock()
         private static let qos: UInt32 = 21
+
+        /// Allocates a page-aligned, 64-byte-row-strided `IOSurface` shareable zero-copy between
+        /// Metal GPU (`MTLDevice.makeBuffer(bytesNoCopy:)`) and the Apple Neural Engine (`_ANEIOSurfaceObject`).
+        public static func makeAlignedSurface(shape: [Int]) throws(MetalEmitError) -> (
+            surface: IOSurfaceRef, byteCount: Int, paddedSpatial: Int
+        ) {
+            guard shape.count == 4, shape[0] == 1, shape[2] == 1, shape[1] > 0, shape[3] > 0 else {
+                throw MetalEmitError("ANELiveRunner requires 4D NCHW shape [1, C, 1, S]")
+            }
+            let paddedSpatial = ((shape[3] + 31) / 32) * 32
+            let rawBytes = shape[1] * paddedSpatial * 2
+            let pageAligned = ((rawBytes + 4095) / 4096) * 4096
+            let surf = try makeSurface(bytes: pageAligned)
+            return (surf, pageAligned, paddedSpatial)
+        }
+
+        /// Evaluates a MIL `program(1.3)` directly over pre-allocated `IOSurfaceRef`s (zero CPU copy
+        /// when inputs/outputs are backed by shared Metal `MTLBuffer`s!).
+        public static func evaluateOnSurfaces(
+            milText: String,
+            weights: Data = Data(),
+            inputSurfaces: [IOSurfaceRef],
+            outputSurface: IOSurfaceRef
+        ) throws(MetalEmitError) {
+            let fw = "/System/Library/PrivateFrameworks/AppleNeuralEngine.framework/AppleNeuralEngine"
+            guard dlopen(fw, RTLD_NOW) != nil else {
+                throw MetalEmitError("AppleNeuralEngine.framework unavailable")
+            }
+            guard
+                let descClass = objc_getClass("_ANEInMemoryModelDescriptor"),
+                let modelClass = objc_getClass("_ANEInMemoryModel"),
+                let reqClass = objc_getClass("_ANERequest"),
+                let surfObjClass = objc_getClass("_ANEIOSurfaceObject")
+            else {
+                throw MetalEmitError("required _ANE* runtime classes unavailable")
+            }
+            let model = try compileAndLoad(
+                milText: milText,
+                weights: weights,
+                descClass: descClass,
+                modelClass: modelClass
+            )
+            defer { unloadModel(model) }
+            let request = try buildRequest(
+                reqClass: reqClass,
+                inputs: inputSurfaces.map { wrapSurface($0, surfObjClass: surfObjClass) },
+                inputIndices: (0 ..< inputSurfaces.count).map { NSNumber(value: $0) },
+                outputs: [wrapSurface(outputSurface, surfObjClass: surfObjClass)],
+                outputIndices: [NSNumber(value: 0)]
+            )
+            try evaluateModel(model, request: request)
+        }
+
+        public static func writeFP16(
+            _ values: [Float],
+            shape: [Int],
+            to surface: IOSurfaceRef
+        ) {
+            let padded = ((shape[3] + 31) / 32) * 32
+            writeFP16Strided(values, channels: shape[1], spatial: shape[3], paddedSpatial: padded, to: surface)
+        }
+
+        public static func readFP16(from surface: IOSurfaceRef, shape: [Int]) -> [Float] {
+            let padded = ((shape[3] + 31) / 32) * 32
+            return readFP16Strided(from: surface, channels: shape[1], spatial: shape[3], paddedSpatial: padded)
+        }
 
         /// Evaluates a compiled MIL `program(1.3)` + optional `weights/weight.bin` LIVE on the host ANE.
         /// `inputs` must follow strict UTF-8 ASCII MIL parameter order, each containing `C * S` floats
@@ -24,53 +90,24 @@ public import Foundation
             guard shape.count == 4, shape[0] == 1, shape[2] == 1, shape[1] > 0, shape[3] > 0 else {
                 throw MetalEmitError("ANELiveRunner requires 4D NCHW shape [1, C, 1, S]")
             }
-            let channels = shape[1]
-            let spatial = shape[3]
-            let logicalElems = channels * spatial
-            let paddedSpatial = ((spatial + 31) / 32) * 32
-            let surfaceBytes = channels * paddedSpatial * 2
+            let logicalElems = shape[1] * shape[3]
             for (idx, arr) in inputs.enumerated() where arr.count != logicalElems {
                 throw MetalEmitError("input[\(idx)] count \(arr.count) != expected \(logicalElems)")
             }
-
-            let fw = "/System/Library/PrivateFrameworks/AppleNeuralEngine.framework/AppleNeuralEngine"
-            guard dlopen(fw, RTLD_NOW) != nil else {
-                throw MetalEmitError("AppleNeuralEngine.framework unavailable")
-            }
-            guard
-                let descClass = objc_getClass("_ANEInMemoryModelDescriptor"),
-                let modelClass = objc_getClass("_ANEInMemoryModel"),
-                let reqClass = objc_getClass("_ANERequest"),
-                let surfObjClass = objc_getClass("_ANEIOSurfaceObject")
-            else {
-                throw MetalEmitError("required _ANE* runtime classes unavailable")
-            }
-
-            let model = try compileAndLoad(
-                milText: milText,
-                weights: weights,
-                descClass: descClass,
-                modelClass: modelClass
-            )
-            defer { unloadModel(model) }
-
             var inSurfaces: [IOSurfaceRef] = []
             for values in inputs {
-                let surf = try makeSurface(bytes: surfaceBytes)
-                writeFP16Strided(values, channels: channels, spatial: spatial, paddedSpatial: paddedSpatial, to: surf)
+                let (surf, _, _) = try makeAlignedSurface(shape: shape)
+                writeFP16(values, shape: shape, to: surf)
                 inSurfaces.append(surf)
             }
-            let outSurface = try makeSurface(bytes: surfaceBytes)
-
-            let request = try buildRequest(
-                reqClass: reqClass,
-                inputs: inSurfaces.map { wrapSurface($0, surfObjClass: surfObjClass) },
-                inputIndices: (0 ..< inSurfaces.count).map { NSNumber(value: $0) },
-                outputs: [wrapSurface(outSurface, surfObjClass: surfObjClass)],
-                outputIndices: [NSNumber(value: 0)]
+            let (outSurface, _, _) = try makeAlignedSurface(shape: shape)
+            try evaluateOnSurfaces(
+                milText: milText,
+                weights: weights,
+                inputSurfaces: inSurfaces,
+                outputSurface: outSurface
             )
-            try evaluateModel(model, request: request)
-            return readFP16Strided(from: outSurface, channels: channels, spatial: spatial, paddedSpatial: paddedSpatial)
+            return readFP16(from: outSurface, shape: shape)
         }
 
         private static var msgSendPtr: UnsafeMutableRawPointer {
@@ -264,8 +301,10 @@ public import Foundation
             let obj = Unmanaged<AnyObject>.fromOpaque(ptr).takeUnretainedValue()
             return (obj as? NSError)?.localizedDescription ?? "\(obj)"
         }
+    }
 
-        private static func makeSurface(bytes: Int) throws(MetalEmitError) -> IOSurfaceRef {
+    extension ANELiveRunner {
+        static func makeSurface(bytes: Int) throws(MetalEmitError) -> IOSurfaceRef {
             let alloc = max(bytes, 64)
             let props: [IOSurfacePropertyKey: Any] = [
                 .width: alloc, .height: 1, .bytesPerElement: 1,
@@ -281,7 +320,7 @@ public import Foundation
             return surf
         }
 
-        private static func writeFP16Strided(
+        static func writeFP16Strided(
             _ values: [Float],
             channels: Int,
             spatial: Int,
@@ -296,7 +335,7 @@ public import Foundation
             }
         }
 
-        private static func readFP16Strided(
+        static func readFP16Strided(
             from surface: IOSurfaceRef,
             channels: Int,
             spatial: Int,

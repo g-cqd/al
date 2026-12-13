@@ -128,12 +128,12 @@ let package = Package(
         ),
         .target(
             name: "AlEmitArm64",
-            dependencies: ["AlParse", "AlCheck"],
+            dependencies: ["AlParse", "AlCheck", "AlIR"],
             swiftSettings: strictSettings
         ),
         .target(
             name: "AlEmitX86_64",
-            dependencies: ["AlParse", "AlCheck"],
+            dependencies: ["AlParse", "AlCheck", "AlIR"],
             swiftSettings: strictSettings
         ),
         .target(
