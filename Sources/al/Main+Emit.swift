@@ -13,7 +13,7 @@ extension AlCLI {
             let code = try Arm64ModuleRunner.runMain(try Arm64Emitter.emit(checked))
             if code != 0 { exit(code) }
         #else
-            fputs("al run: direct ARM64 JIT runner requires macOS arm64\n", stderr)
+            writeStderr("al run: direct ARM64 JIT runner requires macOS arm64\n")
             exit(1)
         #endif
     }
@@ -59,9 +59,8 @@ extension AlCLI {
                 let cSource = CEmitter.emit(checked)
                 try writeOrPrint(bytes: Array(cSource.utf8), text: cSource, label: "C11", outPath: outPath)
             default:
-                fputs(
-                    "al: unknown target '\(target)' (expected arm64|x86_64|llvm|llvm-linux|macho|elf|wasm|c)\n",
-                    stderr
+                writeStderr(
+                    "al: unknown target '\(target)' (expected arm64|x86_64|llvm|llvm-linux|macho|elf|wasm|c)\n"
                 )
                 exit(1)
         }

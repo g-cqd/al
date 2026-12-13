@@ -45,7 +45,7 @@ extension LLVMEmitter {
                 if case .span = $0.unwrappedSecret { return true }
                 return false
             }
-        if !mayDiverge && !hasSideEffect && !hasNativeExterns {
+        if !mayDiverge && !hasSideEffect && !hasNativeExterns && !blockHasLoop(fn.body) {
             attrs.append("willreturn")
             if !hasMut && !hasPtrParam {
                 attrs.append("memory(none)")
@@ -63,16 +63,8 @@ extension LLVMEmitter {
     private static func blockHasRuntimeCall(_ block: BlockExpr) -> Bool {
         func exprUsesRuntime(_ expr: Expr) -> Bool {
             switch expr {
-                case .call(let callee, _, let args):
-                    if case .member(.ident(let base), _) = callee,
-                        base == "ObjC" || base == "RawBuf" || base == "HeapBuf" || base == "TaskGroup"
-                            || base == "ConstantTime" || base == "Metal" || base == "MetalDevice"
-                            || base == "MetalQueue" || base == "MetalBuffer" || base == "MetalPipeline"
-                            || base == "MetalEncoder"
-                    {
-                        return true
-                    }
-                    return exprUsesRuntime(callee) || args.contains { exprUsesRuntime($0.value) }
+                case .call:
+                    return true
                 case .member(let base, _): return exprUsesRuntime(base)
                 case .unary(_, let inner), .cast(let inner, _), .awaitExpr(let inner),
                     .moveExpr(let inner), .mutExpr(let inner), .tryExpr(let inner), .tryPropagate(let inner):

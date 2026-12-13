@@ -389,7 +389,7 @@ extension LLVMEmitter {
             } else if case .span = ty.unwrappedSecret {
                 let pName = "%\(param.name)_ptr"
                 let lName = "%\(param.name)_len"
-                let attr = param.mode == .mut ? "ptr noalias" : "ptr noalias readonly"
+                let attr = param.mode == .mut ? "ptr" : "ptr readonly"
                 paramDecls.append("\(attr) \(pName)")
                 paramDecls.append("i64 \(lName)")
                 ir.locals[param.name] = LocalSlot(irName: pName, type: ty, isPointer: false, lenName: lName)

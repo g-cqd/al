@@ -152,6 +152,14 @@ public struct Arm64Assembler: Sendable {
         emit(0x5300_7C00 | ((shift & 31) << 16) | (rn.raw << 5) | rd.raw, "lsr \(rd.name32), \(rn.name32), #\(shift)")
     }
 
+    public mutating func asrImm64(_ rd: Arm64Reg, _ rn: Arm64Reg, _ shift: UInt32) {
+        emit(0x9340_FC00 | ((shift & 63) << 16) | (rn.raw << 5) | rd.raw, "asr \(rd.name64), \(rn.name64), #\(shift)")
+    }
+
+    public mutating func asrImm32(_ rd: Arm64Reg, _ rn: Arm64Reg, _ shift: UInt32) {
+        emit(0x1300_7C00 | ((shift & 31) << 16) | (rn.raw << 5) | rd.raw, "asr \(rd.name32), \(rn.name32), #\(shift)")
+    }
+
     public mutating func lslReg(_ rd: Arm64Reg, _ rn: Arm64Reg, _ rm: Arm64Reg, is64: Bool = true) {
         let sf: UInt32 = is64 ? 0x8000_0000 : 0
         emit(
@@ -165,6 +173,14 @@ public struct Arm64Assembler: Sendable {
         emit(
             sf | 0x1AC0_2400 | (rm.raw << 16) | (rn.raw << 5) | rd.raw,
             "lsr \(is64 ? rd.name64 : rd.name32), \(is64 ? rn.name64 : rn.name32), \(is64 ? rm.name64 : rm.name32)"
+        )
+    }
+
+    public mutating func asrReg(_ rd: Arm64Reg, _ rn: Arm64Reg, _ rm: Arm64Reg, is64: Bool = true) {
+        let sf: UInt32 = is64 ? 0x8000_0000 : 0
+        emit(
+            sf | 0x1AC0_2800 | (rm.raw << 16) | (rn.raw << 5) | rd.raw,
+            "asr \(is64 ? rd.name64 : rd.name32), \(is64 ? rn.name64 : rn.name32), \(is64 ? rm.name64 : rm.name32)"
         )
     }
 

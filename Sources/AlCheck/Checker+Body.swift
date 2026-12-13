@@ -26,6 +26,19 @@ extension Checker {
         return result
     }
 
+    private static func checkLoopBodyLinearSafety(_ body: BlockExpr, ctx: inout FunctionContext) {
+        let outerLinearBefore = ctx.unconsumedLinear
+        _ = checkBlock(body, ctx: &ctx)
+        for consumedOuter in outerLinearBefore.subtracting(ctx.unconsumedLinear).sorted() {
+            ctx.error(
+                "outer linear value '\(consumedOuter)' cannot be consumed inside a loop (may execute 0 or multiple times)"
+            )
+        }
+        for leakedLocal in ctx.unconsumedLinear.subtracting(outerLinearBefore).sorted() {
+            ctx.error("linear value '\(leakedLocal)' created inside a loop must be consumed before the iteration ends")
+        }
+    }
+
     private static func verifyLinearExitSafety(
         isErrorExit: Bool,
         returningName: String?,
@@ -114,7 +127,7 @@ extension Checker {
                     ctx.error("secret value cannot control loop bound (timing side-channel)")
                 }
                 ctx.env[loop.binding] = .usize
-                _ = checkBlock(loop.body, ctx: &ctx)
+                checkLoopBodyLinearSafety(loop.body, ctx: &ctx)
 
             case .forCond(let loop):
                 if ctx.policy >= .safe, !ctx.allowsDiv, loop.limit == nil {
@@ -123,7 +136,7 @@ extension Checker {
                 if checkExpr(loop.cond, ctx: &ctx).isSecret {
                     ctx.error("secret value cannot control conditional loop (timing side-channel)")
                 }
-                _ = checkBlock(loop.body, ctx: &ctx)
+                checkLoopBodyLinearSafety(loop.body, ctx: &ctx)
 
             case .deferStmt(_, let body):
                 _ = checkBlock(body, ctx: &ctx)

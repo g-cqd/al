@@ -33,7 +33,8 @@ pub struct SplitMix64: RandomSource {
     ///
     /// @param state Generator state word to avalanche.
     /// @returns Finalized 64-bit pseudorandom output.
-    pub fun mix(_ state: u64) -> u64 {
+    pub fun mix(_ state: u64) -> u64
+    spec { effects no_alloc, no_recursion } {
         let z1: u64 = (state ^ (state >> 30)) *% 0xBF58476D1CE4E5B9
         let z2: u64 = (z1 ^ (z1 >> 27)) *% 0x94D049BB133111EB
         z2 ^ (z2 >> 31)
@@ -65,7 +66,8 @@ pub struct SplitMix64: RandomSource {
     /// Advances the generator state in place and returns the next 64-bit sample.
     ///
     /// @returns Next pseudorandom `u64` value.
-    pub fun next(mut self) -> u64 {
+    pub fun next(mut self) -> u64
+    spec { effects no_alloc, no_recursion } {
         self.state = SplitMix64.step(self.state)
         SplitMix64.mix(self.state)
     }

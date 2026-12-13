@@ -140,6 +140,28 @@ extension Verifier {
         return true
     }
 
+    @discardableResult
+    private static func bindBufAllocation(
+        name: String,
+        val: Expr,
+        env: inout [String: SMTBinding],
+        ctx: inout SMTContext
+    ) -> Bool {
+        guard case .call(.member(.ident(let bufKind), let allocFn), _, let args) = val,
+            bufKind == "StackBuf" || bufKind == "HeapBuf", allocFn.hasPrefix("alloc"),
+            let lenArg = args.first
+        else { return false }
+        let lenSMT = lowerExpr(lenArg.value, env: env, ctx: &ctx, hint: .usize)
+        let sym = ctx.fresh("\(name)_len")
+        ctx.decls.append("(declare-const \(sym) (_ BitVec 32))")
+        ctx.assumptions.append("(assert (= \(sym) \(lenSMT)))")
+        ctx.spanLengths[name] = sym
+        let elemTy: AlType = allocFn.hasSuffix("u64") ? .u64 : (allocFn.hasSuffix("u32") ? .u32 : .u8)
+        ctx.spanElemTypes[name] = elemTy
+        env[name] = SMTBinding(smt: sym, type: .span(elemTy))
+        return true
+    }
+
     private static func lowerStmt(
         _ stmt: Stmt,
         env: inout [String: SMTBinding],
@@ -155,6 +177,7 @@ extension Verifier {
                 {
                     return nil
                 }
+                if bindBufAllocation(name: name, val: val, env: &env, ctx: &ctx) { return nil }
                 let ty = tyExpr.map(resolveScalarType) ?? inferExprType(val, env: env, hint: targetType)
                 let lowered = lowerExpr(val, env: env, ctx: &ctx, hint: ty)
                 let sym = ctx.fresh(name)
@@ -442,11 +465,22 @@ extension Verifier {
         } else {
             key = nil
         }
-        if let key, let entry = ctx.functions[key], !entry.decl.isNative, ctx.inlineDepth < 4 {
+        if let key, let entry = ctx.functions[key], !entry.decl.isNative, ctx.inlineDepth < 3 {
+            // Modular verification: void callees with their own `spec` are already verified
+            // directly; avoid re-exploding their internal VCs inside every transitive caller.
+            if entry.sig.returnType == .void, entry.decl.spec != nil {
+                return bvConst(0, width: hint.portableBitWidth ?? 32)
+            }
+            let prevSpanLengths = ctx.spanLengths
+            let prevSpanElemTypes = ctx.spanElemTypes
             var subEnv: [String: SMTBinding] = [:]
             for (param, (arg, pTy)) in zip(entry.decl.params, zip(args, entry.sig.params)) {
                 let lowered = lowerExpr(arg.value, env: env, ctx: &ctx, hint: pTy)
                 subEnv[param.name] = SMTBinding(smt: lowered, type: pTy)
+                if case .span(let elem) = pTy.unwrappedSecret {
+                    ctx.spanLengths[param.name] = lowered
+                    ctx.spanElemTypes[param.name] = elem
+                }
             }
             let prevEnc = ctx.enclosingType
             if key.contains(".") { ctx.enclosingType = String(key.split(separator: ".").first ?? "") }
@@ -454,6 +488,8 @@ extension Verifier {
             let res = lowerBlock(entry.decl.body, env: &subEnv, ctx: &ctx, targetType: entry.sig.returnType)
             ctx.inlineDepth -= 1
             ctx.enclosingType = prevEnc
+            ctx.spanLengths = prevSpanLengths
+            ctx.spanElemTypes = prevSpanElemTypes
             return res
         }
         return bvConst(0, width: hint.portableBitWidth ?? 32)

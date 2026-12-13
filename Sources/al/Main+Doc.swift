@@ -4,7 +4,7 @@ internal import Foundation
 extension AlCLI {
     static func runDocCommand(_ args: [String]) {
         guard let inputPath = args.first else {
-            fputs("usage: al doc <dir_or_file> [-o <api-index.json>] [--title <title>]\n", stderr)
+            writeStderr("usage: al doc <dir_or_file> [-o <api-index.json>] [--title <title>]\n")
             exit(1)
         }
         let outPath = optionValue(args, flag: "-o") ?? "api-index.json"
@@ -22,7 +22,7 @@ extension AlCLI {
                 "doc ok: \(graph.modules.count) modules, \(graph.totalSymbols) symbols (\(graph.provenSymbols) proven) -> \(outURL.path)"
             )
         } catch {
-            fputs("al doc error: \(error)\n", stderr)
+            writeStderr("al doc error: \(error)\n")
             exit(1)
         }
     }

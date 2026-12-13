@@ -279,6 +279,64 @@ public enum Verifier {
 }
 
 extension Verifier {
+    public struct ExportedSMTObligation: Sendable, Equatable, Codable {
+        public let functionName: String
+        public let obligationName: String
+        public let smtLib2: String
+        public let smtHash: String
+    }
+
+    /// Exports standalone SMT-LIB2 verification conditions for independent external auditing (Z3 / cvc5 / Bitwuzla).
+    public static func exportSMTObligations(_ checked: CheckedModule) -> [ExportedSMTObligation] {
+        guard checked.module.policy != .draft else { return [] }
+        let (items, fnTable) = collectVerifiableFunctions(checked)
+        let protoLaws = collectProtocolLaws(checked.module)
+        var out: [ExportedSMTObligation] = []
+        for item in items where !item.fn.isNative {
+            guard let sig = checked.functionTypes[item.qualified] else { continue }
+            let extraLaws = protoLaws[item.qualified] ?? []
+            let req = VerifyRequest(
+                fn: item.fn,
+                qualifiedName: item.qualified,
+                enclosingType: item.enclosing,
+                policy: checked.module.policy,
+                sig: sig,
+                structLayouts: checked.structLayouts,
+                fnTable: fnTable,
+                protocolLaws: extraLaws
+            )
+            guard checkDeferral(req) == nil else { continue }
+            var ctx = SMTContext()
+            ctx.structLayouts = req.structLayouts
+            ctx.functions = req.fnTable
+            ctx.enclosingType = req.enclosingType
+            var env = bindParameters(req: req, ctx: &ctx)
+            if let reqs = req.fn.spec?.requires {
+                for r in reqs {
+                    ctx.assumptions.append("(assert \(lowerExpr(r, env: env, ctx: &ctx)))")
+                }
+            }
+            let resultExpr = lowerBlock(req.fn.body, env: &env, ctx: &ctx, targetType: req.sig.returnType)
+            env["result"] = SMTBinding(smt: resultExpr, type: req.sig.returnType)
+            let obligations = gatherObligations(fn: req.fn, protocolLaws: req.protocolLaws, env: env, ctx: &ctx)
+            for ob in obligations {
+                let script =
+                    "; al independent verification condition: \(req.qualifiedName) :: \(ob.name)\n"
+                    + "; Expected result: unsat (no counterexample exists)\n"
+                    + buildScript(ctx: ctx, negatedFormula: "(not \(ob.formula))")
+                out.append(
+                    ExportedSMTObligation(
+                        functionName: req.qualifiedName,
+                        obligationName: ob.name,
+                        smtLib2: script,
+                        smtHash: fnv1aHex(script)
+                    )
+                )
+            }
+        }
+        return out
+    }
+
     private static func checkDeferral(_ req: VerifyRequest) -> FunctionProofReceipt? {
         let hasSpanParam = req.sig.params.contains {
             if case .span = $0.unwrappedSecret { return true }

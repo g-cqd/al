@@ -1,0 +1,142 @@
+import AlCheck
+import AlEmitLLVM
+import AlPackage
+import AlParse
+import AlVerify
+import Foundation
+import Testing
+
+@Suite("Institutional High-Assurance: Real-Time Effects, Trust Audit, SMT-LIB2, CT-IR, MC/DC RTM & SBOM")
+struct InstitutionalAssuranceTests {
+    @Test("effects no_alloc forbids direct AND transitive heap allocations")
+    func enforcesNoAllocTransitively() throws {
+        let src = """
+            mod test.no_alloc
+            pub fun helper_alloc(_ n: usize) -> usize {
+                var b: Span<u8> = HeapBuf.alloc(n)
+                defer { HeapBuf.free(b) }
+                b.len
+            }
+            pub fun bad_direct(_ n: usize) -> usize
+            spec { effects no_alloc } {
+                var b: Span<u8> = HeapBuf.alloc(n)
+                defer { HeapBuf.free(b) }
+                b.len
+            }
+            pub fun bad_transitive(_ n: usize) -> usize
+            spec { effects no_alloc } {
+                helper_alloc(n)
+            }
+            pub fun good_stack(_ x: u64) -> u64
+            spec { effects no_alloc } {
+                var s: Span<u8> = StackBuf.alloc(16)
+                (s.len as u64) +% x
+            }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        #expect(checked.diagnostics.contains { $0.functionName == "bad_direct" && $0.message.contains("no_alloc") })
+        #expect(checked.diagnostics.contains { $0.functionName == "bad_transitive" && $0.message.contains("no_alloc") })
+        #expect(!checked.diagnostics.contains { $0.functionName == "good_stack" })
+    }
+
+    @Test("effects no_recursion forbids direct and mutual recursion via Tarjan SCC")
+    func enforcesNoRecursionViaSCC() throws {
+        let src = """
+            mod test.no_rec
+            pub fun ping(_ n: u32) -> u32
+            spec { effects no_recursion } {
+                n == 0 ? 0 : pong(n -% 1)
+            }
+            pub fun pong(_ n: u32) -> u32
+            spec { effects no_recursion } {
+                n == 0 ? 0 : ping(n -% 1)
+            }
+            pub fun leaf(_ n: u32) -> u32
+            spec { effects no_recursion } {
+                n +% 1
+            }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        #expect(checked.diagnostics.contains { $0.functionName == "ping" && $0.message.contains("no_recursion") })
+        #expect(checked.diagnostics.contains { $0.functionName == "pong" && $0.message.contains("no_recursion") })
+        #expect(!checked.diagnostics.contains { $0.functionName == "leaf" })
+    }
+
+    @Test("TrustBoundaryAuditor exports standalone SMT-LIB2 VCs and inventories FFI / raw memory surface")
+    func auditsTrustBoundaryAndExportsSMT() throws {
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("al-audit-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+        let financePath = TestSupport.repoRoot.appendingPathComponent("stdlib/finance/decimal.al").path
+        let filePath = TestSupport.repoRoot.appendingPathComponent("stdlib/io/file.al").path
+        let report = TrustBoundaryAuditor.audit(
+            paths: [financePath, filePath],
+            baseDir: TestSupport.repoRoot.path,
+            exportSMTDir: tmpDir.path
+        )
+        #expect(report.files.count == 2)
+        #expect(report.totalExportedVCs >= 10)
+        #expect(report.totalNativeImports >= 4)
+        let smtFiles = try FileManager.default.contentsOfDirectory(atPath: tmpDir.path).filter { $0.hasSuffix(".smt2") }
+        #expect(smtFiles.count == report.totalExportedVCs)
+        if let first = smtFiles.first {
+            let smt = try String(contentsOfFile: tmpDir.appendingPathComponent(first).path, encoding: .utf8)
+            #expect(smt.contains("(set-logic QF_BV)") && smt.contains("(check-sat)"))
+        }
+        let json = try report.encodeJSON()
+        #expect(json.contains("\"manifestHash\""))
+    }
+
+    @Test("ConstantTimeIRAuditor passes SHA-256 on macOS & Linux and rejects variable-latency division in CT code")
+    func auditsConstantTimeIR() throws {
+        let shaPath = TestSupport.repoRoot.appendingPathComponent("stdlib/crypto/sha256.al").path
+        let shaParsed = try Parser.parse(try String(contentsOfFile: shaPath, encoding: .utf8))
+        let shaChecked = Checker.check(shaParsed)
+        #expect(ConstantTimeIRAuditor.audit(checked: shaChecked, platform: .darwinArm64).isEmpty)
+        #expect(ConstantTimeIRAuditor.audit(checked: shaChecked, platform: .linuxX86_64).isEmpty)
+
+        let badCTSrc = """
+            mod test.bad_ct
+            pub fun leaky_div(_ a: u64, _ b: u64) -> u64
+            spec {
+                effects constant_time
+                requires b != 0
+            } {
+                a / b
+            }
+            """
+        let badChecked = Checker.check(try Parser.parse(badCTSrc))
+        let violations = ConstantTimeIRAuditor.audit(checked: badChecked, platform: .darwinArm64)
+        #expect(violations.contains { $0.functionName == "leaky_div" && $0.reason.contains("udiv") })
+    }
+
+    @Test("CoverageAnalyzer RTM & MC/DC tracks @req annotations across finance, units, crypto & DST modules")
+    func generatesRTMAndMCDC() {
+        let paths = [
+            TestSupport.repoRoot.appendingPathComponent("stdlib/finance/decimal.al").path,
+            TestSupport.repoRoot.appendingPathComponent("stdlib/core/units.al").path,
+            TestSupport.repoRoot.appendingPathComponent("stdlib/crypto/sha256.al").path,
+            TestSupport.repoRoot.appendingPathComponent("stdlib/crypto/hmac.al").path,
+            TestSupport.repoRoot.appendingPathComponent("stdlib/testing/simulator.al").path
+        ]
+        let rtm = CoverageAnalyzer.analyzeRTMAndMCDC(paths: paths, baseDir: TestSupport.repoRoot.path)
+        #expect(rtm.totalDecisions >= 10)
+        #expect(rtm.totalAtomicConditions >= rtm.totalDecisions)
+        #expect(rtm.requirements.contains { $0.requirementID == "FIN-001" && $0.formallyProven && $0.tested })
+        #expect(rtm.requirements.contains { $0.requirementID == "AVIONICS-001" && $0.formallyProven && $0.tested })
+        #expect(rtm.requirements.contains { $0.requirementID == "FIPS-180-4" && $0.tested })
+        #expect(rtm.requirements.contains { $0.requirementID == "FIPS-198-1" && $0.tested })
+        #expect(rtm.requirements.contains { $0.requirementID == "DST-001" && $0.formallyProven && $0.tested })
+    }
+
+    @Test("SbomGenerator emits valid CycloneDX 1.5 JSON for examples/log-indexer workspace")
+    func generatesCycloneDXSBOM() throws {
+        let pkgDir = TestSupport.repoRoot.appendingPathComponent("examples/log-indexer").path
+        let json = try SbomGenerator.generateJSON(packageDir: pkgDir)
+        #expect(json.contains("\"bomFormat\" : \"CycloneDX\""))
+        #expect(json.contains("\"specVersion\" : \"1.5\""))
+        #expect(json.contains("pkg:al/"))
+        #expect(json.contains("al:capabilities"))
+    }
+}

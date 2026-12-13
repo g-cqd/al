@@ -56,6 +56,8 @@ extension Parser {
             case "total": return .total
             case "constant_time": return .constantTime
             case "alloc": return .alloc
+            case "no_alloc": return .noAlloc
+            case "no_recursion": return .noRecursion
             case "div": return .div
             case "trap": return .trap
             case "async": return .async

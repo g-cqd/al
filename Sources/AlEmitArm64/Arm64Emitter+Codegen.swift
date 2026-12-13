@@ -272,10 +272,14 @@ extension Arm64Emitter {
         let signed = opTy.isSignedInt
         let lReg = try emitExpr(lhs, hint: opTy, state: &state)
 
-        // Immediate shift fast path (`>> 1`, `>> 2`) -> 1-instruction `LSR`!
+        // Immediate shift fast path (`>> 1`, `>> 2`) -> 1-instruction `ASR`/`LSR`!
         if op == .shr, case .intLit(let sh) = rhs, sh >= 0 && sh < 64 {
             let dst = state.allocScratch()
-            if wide { state.asm.lsrImm64(dst, lReg, UInt32(sh)) } else { state.asm.lsrImm32(dst, lReg, UInt32(sh)) }
+            if signed {
+                if wide { state.asm.asrImm64(dst, lReg, UInt32(sh)) } else { state.asm.asrImm32(dst, lReg, UInt32(sh)) }
+            } else {
+                if wide { state.asm.lsrImm64(dst, lReg, UInt32(sh)) } else { state.asm.lsrImm32(dst, lReg, UInt32(sh)) }
+            }
             return dst
         }
 
@@ -289,7 +293,12 @@ extension Arm64Emitter {
             case .bitOr, .or: state.asm.orrReg(dst, lReg, rReg, is64: wide)
             case .bitXor: state.asm.eorReg(dst, lReg, rReg, is64: wide)
             case .shl: state.asm.lslReg(dst, lReg, rReg, is64: wide)
-            case .shr: state.asm.lsrReg(dst, lReg, rReg, is64: wide)
+            case .shr:
+                if signed {
+                    state.asm.asrReg(dst, lReg, rReg, is64: wide)
+                } else {
+                    state.asm.lsrReg(dst, lReg, rReg, is64: wide)
+                }
             case .eq, .ne, .lt, .le, .gt, .ge:
                 state.asm.cmpReg(lReg, rReg, is64: wide)
                 state.asm.cset(dst, condCode(op, signed: signed), is64: false)

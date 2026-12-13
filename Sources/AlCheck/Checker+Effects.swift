@@ -1,0 +1,186 @@
+internal import AlParse
+
+extension Checker {
+    private struct EffectScanState {
+        let enclosing: String?
+        let knownNames: Set<String>
+        var calls: Set<String> = []
+        var firstAlloc: String?
+    }
+
+    /// Verifies static hard-real-time / avionics effect contracts across the module call graph:
+    /// - `effects no_alloc`: forbids direct or transitive `HeapBuf.alloc*`, `RawBuf.alloc`/`realloc`, or `effects alloc`.
+    /// - `effects no_recursion`: uses `DirectedGraphAnalyzer` (Tarjan SCC) to forbid direct or mutual recursion.
+    static func checkResourceEffectContracts(
+        module: ModuleFile,
+        into diagnostics: inout [CheckDiagnostic]
+    ) {
+        let functions = collectEffectFunctions(in: module)
+        let knownNames = Set(functions.map(\.name))
+        var callGraph: [String: [String]] = [:]
+        var directAllocSites: [String: String] = [:]
+
+        for item in functions {
+            var state = EffectScanState(enclosing: item.enclosing, knownNames: knownNames)
+            if item.fn.spec?.effects.contains(.alloc) == true {
+                state.firstAlloc = "effects alloc"
+            }
+            collectCallsAndAllocs(in: item.fn.body, state: &state)
+            callGraph[item.name] = state.calls.sorted()
+            if let site = state.firstAlloc { directAllocSites[item.name] = site }
+        }
+
+        let allocOrigin = propagateAllocOrigins(direct: directAllocSites, callGraph: callGraph)
+        let cycleByFn = computeRecursionCycles(nodes: functions.map(\.name), callGraph: callGraph)
+
+        for item in functions {
+            let effects = Set(item.fn.spec?.effects ?? [])
+            if effects.contains(.noAlloc), let origin = allocOrigin[item.name] {
+                diagnostics.append(
+                    CheckDiagnostic(
+                        message: "function '\(item.name)' declares 'effects no_alloc' but allocates via \(origin)",
+                        functionName: item.name
+                    )
+                )
+            }
+            if effects.contains(.noRecursion), let cycle = cycleByFn[item.name] {
+                diagnostics.append(
+                    CheckDiagnostic(
+                        message:
+                            "function '\(item.name)' declares 'effects no_recursion' but participates in recursive cycle: \(cycle.joined(separator: " -> "))",
+                        functionName: item.name
+                    )
+                )
+            }
+        }
+    }
+
+    private static func collectEffectFunctions(
+        in module: ModuleFile
+    ) -> [(name: String, enclosing: String?, fn: FunctionDecl)] {
+        var functions: [(name: String, enclosing: String?, fn: FunctionDecl)] = []
+        for decl in module.declarations {
+            switch decl {
+                case .function(let fn) where !fn.isNative:
+                    functions.append((fn.name, nil, fn))
+                case .structDecl(let s):
+                    for m in s.methods where !m.isNative { functions.append(("\(s.name).\(m.name)", s.name, m)) }
+                case .enumDecl(let e):
+                    for m in e.methods where !m.isNative { functions.append(("\(e.name).\(m.name)", e.name, m)) }
+                case .actorDecl(let a):
+                    for m in a.methods where !m.isNative { functions.append(("\(a.name).\(m.name)", a.name, m)) }
+                case .extendDecl(let ext):
+                    for m in ext.methods where !m.isNative {
+                        functions.append(("\(ext.targetTypeName).\(m.name)", ext.targetTypeName, m))
+                    }
+                default: break
+            }
+        }
+        return functions
+    }
+
+    private static func propagateAllocOrigins(
+        direct: [String: String],
+        callGraph: [String: [String]]
+    ) -> [String: String] {
+        var allocOrigin = direct
+        var changed = true
+        while changed {
+            changed = false
+            for (caller, callees) in callGraph where allocOrigin[caller] == nil {
+                for callee in callees {
+                    if let reason = allocOrigin[callee] {
+                        allocOrigin[caller] = "\(callee) (\(reason))"
+                        changed = true
+                        break
+                    }
+                }
+            }
+        }
+        return allocOrigin
+    }
+
+    private static func computeRecursionCycles(
+        nodes: [String],
+        callGraph: [String: [String]]
+    ) -> [String: [String]] {
+        let graphAnalysis = DirectedGraphAnalyzer.analyze(nodes: nodes, edges: callGraph)
+        var cycleByFn: [String: [String]] = [:]
+        for cyc in graphAnalysis.shortestCycles {
+            for member in cyc { cycleByFn[member] = cyc }
+        }
+        return cycleByFn
+    }
+
+    private static func collectCallsAndAllocs(in block: BlockExpr, state: inout EffectScanState) {
+        for stmt in block.statements {
+            switch stmt {
+                case .letBind(_, _, let v), .varBind(_, _, let v), .asyncLetBind(_, _, let v),
+                    .assign(_, _, let v), .memberAssign(_, _, _, let v), .expr(let v), .throwStmt(let v):
+                    scanExprForEffects(v, state: &state)
+                case .indexAssign(_, let idx, let v):
+                    scanExprForEffects(idx, state: &state)
+                    scanExprForEffects(v, state: &state)
+                case .returnStmt(let v):
+                    if let v { scanExprForEffects(v, state: &state) }
+                case .forRange(let l):
+                    scanExprForEffects(l.start, state: &state)
+                    scanExprForEffects(l.end, state: &state)
+                    collectCallsAndAllocs(in: l.body, state: &state)
+                case .forCond(let l):
+                    scanExprForEffects(l.cond, state: &state)
+                    collectCallsAndAllocs(in: l.body, state: &state)
+                case .deferStmt(_, let db):
+                    collectCallsAndAllocs(in: db, state: &state)
+                case .breakStmt, .continueStmt: break
+            }
+        }
+        if let t = block.trailingExpr { scanExprForEffects(t, state: &state) }
+    }
+
+    private static func scanExprForEffects(_ expr: Expr, state: inout EffectScanState) {
+        switch expr {
+            case .call(let callee, _, let args):
+                recordCalleeEffect(callee, state: &state)
+                scanExprForEffects(callee, state: &state)
+                for a in args { scanExprForEffects(a.value, state: &state) }
+            case .member(let b, _): scanExprForEffects(b, state: &state)
+            case .index(let b, let i):
+                scanExprForEffects(b, state: &state)
+                scanExprForEffects(i, state: &state)
+            case .unary(_, let i), .cast(let i, _), .moveExpr(let i), .mutExpr(let i), .awaitExpr(let i),
+                .tryExpr(let i), .tryPropagate(let i):
+                scanExprForEffects(i, state: &state)
+            case .binary(_, let l, let r):
+                scanExprForEffects(l, state: &state)
+                scanExprForEffects(r, state: &state)
+            case .ifExpr(let c, let t, let e):
+                scanExprForEffects(c, state: &state)
+                collectCallsAndAllocs(in: t, state: &state)
+                if let e { collectCallsAndAllocs(in: e, state: &state) }
+            case .switchExpr(let s, let arms):
+                scanExprForEffects(s, state: &state)
+                for a in arms { collectCallsAndAllocs(in: a.body, state: &state) }
+            case .block(let b), .closure(_, let b): collectCallsAndAllocs(in: b, state: &state)
+            case .doCatch(let b, _, let c):
+                collectCallsAndAllocs(in: b, state: &state)
+                collectCallsAndAllocs(in: c, state: &state)
+            default: break
+        }
+    }
+
+    private static func recordCalleeEffect(_ callee: Expr, state: inout EffectScanState) {
+        switch callee {
+            case .ident(let n) where state.knownNames.contains(n):
+                state.calls.insert(n)
+            case .member(.ident("HeapBuf"), let m) where m.hasPrefix("alloc"):
+                if state.firstAlloc == nil { state.firstAlloc = "HeapBuf.\(m)" }
+            case .member(.ident("RawBuf"), let m) where m == "alloc" || m == "realloc":
+                if state.firstAlloc == nil { state.firstAlloc = "RawBuf.\(m)" }
+            case .member(.ident(let base), let m):
+                let q = base == "self" && state.enclosing != nil ? "\(state.enclosing!).\(m)" : "\(base).\(m)"
+                if state.knownNames.contains(q) { state.calls.insert(q) }
+            default: break
+        }
+    }
+}

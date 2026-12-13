@@ -7,7 +7,7 @@ internal import Foundation
 extension AlCLI {
     static func runDevCommand(_ args: [String]) {
         guard let filePath = args.first else {
-            fputs("usage: al dev <seam_file.al> [--once] [--freeze] [--symbol <fn>] [--args a,b,c]\n", stderr)
+            writeStderr("usage: al dev <seam_file.al> [--once] [--freeze] [--symbol <fn>] [--args a,b,c]\n")
             exit(1)
         }
         #if arch(arm64) && os(macOS)
@@ -20,24 +20,24 @@ extension AlCLI {
             var lastMod: Date?
             func compileAndPatch() -> Bool {
                 guard let source = try? String(contentsOfFile: filePath, encoding: .utf8) else {
-                    fputs("al dev: cannot read '\(filePath)'\n", stderr)
+                    writeStderr("al dev: cannot read '\(filePath)'\n")
                     return false
                 }
                 do {
                     let parsed = try Parser.parse(source)
                     let (mod, importDiags) = ModuleLoader.resolveWithDiagnostics(parsed, filePath: filePath)
                     guard importDiags.isEmpty else {
-                        for d in importDiags { fputs("al dev import error: \(d.message)\n", stderr) }
+                        for d in importDiags { writeStderr("al dev import error: \(d.message)\n") }
                         return false
                     }
                     let checked = Checker.check(mod)
                     guard checked.isValid else {
-                        for d in checked.diagnostics { fputs("al dev check error: \(d.message)\n", stderr) }
+                        for d in checked.diagnostics { writeStderr("al dev check error: \(d.message)\n") }
                         return false
                     }
                     let report = Verifier.verify(checked)
                     guard report.allProven else {
-                        fputs("al dev: FormalSAT verification failed; keeping previous generation active\n", stderr)
+                        writeStderr("al dev: FormalSAT verification failed; keeping previous generation active\n")
                         return false
                     }
                     let receipt = try table.patch(checked: checked)
@@ -50,7 +50,7 @@ extension AlCLI {
                     }
                     return true
                 } catch {
-                    fputs("al dev error: \(error)\n", stderr)
+                    writeStderr("al dev error: \(error)\n")
                     return false
                 }
             }
@@ -73,7 +73,7 @@ extension AlCLI {
                 }
             }
         #else
-            fputs("al dev: MAP_JIT hot reload requires macOS arm64\n", stderr)
+            writeStderr("al dev: MAP_JIT hot reload requires macOS arm64\n")
             exit(1)
         #endif
     }

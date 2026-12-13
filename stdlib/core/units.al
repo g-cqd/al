@@ -1,0 +1,191 @@
+proven mod al.std.core.units
+
+/// Ada/SPARK-style type-safe physical & constrained domain units (`Meters`, `Millimeters`,
+/// `Microseconds`, `BasisPoints`, `PortNumber`) preventing dimensional mixups at compile time
+/// while feeding exact range invariants directly into `FormalSAT`.
+
+/// Distance in whole millimeters (`0..1_000_000_000` mm = 1,000 km).
+pub struct Millimeters {
+    let value: u64
+
+    /// Constructs a range-checked [[Millimeters]] quantity.
+    ///
+    /// @req(AVIONICS-001)
+    pub fun create(_ mm: u64) -> Millimeters
+    spec {
+        effects no_alloc, no_recursion
+        requires mm <= 1_000_000_000
+        ensures  result.value == mm
+    } {
+        Millimeters(value: mm)
+    }
+
+    /// Returns raw millimeters.
+    ///
+    /// @req(AVIONICS-001)
+    pub fun raw(self) -> u64
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == self.value
+    } { self.value }
+}
+
+/// Altitude / distance in whole meters (`0..1_000_000` m = 1,000 km).
+pub struct Meters {
+    let value: u64
+
+    /// Constructs a range-checked [[Meters]] quantity.
+    ///
+    /// @req(AVIONICS-001)
+    pub fun create(_ m: u64) -> Meters
+    spec {
+        effects no_alloc, no_recursion
+        requires m <= 1_000_000
+        ensures  result.value == m
+    } {
+        Meters(value: m)
+    }
+
+    /// Exact zero-loss conversion from [[Meters]] to [[Millimeters]] (`m * 1000`).
+    ///
+    /// @req(AVIONICS-001)
+    pub fun to_millimeters(self) -> Millimeters
+    spec {
+        effects no_alloc, no_recursion
+        requires self.value <= 1_000_000
+        ensures  result.value == self.value * 1_000
+    } {
+        Millimeters(value: self.value * 1_000)
+    }
+
+    /// Checked addition of two [[Meters]] quantities (cannot accidentally add [[Microseconds]]).
+    ///
+    /// @req(AVIONICS-002)
+    pub fun plus(self, _ other: Meters) -> Meters
+    spec {
+        effects no_alloc, no_recursion
+        requires self.value <= 500_000 && other.value <= 500_000
+        ensures  result.value == self.value + other.value
+    } {
+        Meters(value: self.value + other.value)
+    }
+}
+
+/// Duration in whole microseconds (`0..86_400_000_000` = 24h bounded mission window).
+pub struct Microseconds {
+    let value: u64
+
+    /// Constructs a [[Microseconds]] duration.
+    ///
+    /// @req(AVIONICS-002)
+    pub fun create(_ us: u64) -> Microseconds
+    spec {
+        effects no_alloc, no_recursion
+        requires us <= 86_400_000_000
+        ensures  result.value == us
+    } {
+        Microseconds(value: us)
+    }
+
+    /// Converts whole milliseconds to [[Microseconds]] without overflow.
+    ///
+    /// @req(AVIONICS-002)
+    pub fun from_millis(_ ms: u64) -> Microseconds
+    spec {
+        effects no_alloc, no_recursion
+        requires ms <= 86_400_000
+        ensures  result.value == ms * 1_000
+    } {
+        Microseconds(value: ms * 1_000)
+    }
+}
+
+/// Constrained financial / telemetry ratio in basis points (`0..10_000`, `100 bps == 1%`).
+pub struct BasisPoints {
+    let value: u16
+
+    /// Clamps any raw `u16` into the valid `[0, 10_000]` basis-point range.
+    ///
+    /// @req(AVIONICS-003)
+    pub fun clamped(_ raw: u16) -> BasisPoints
+    spec {
+        effects no_alloc, no_recursion
+        ensures result.value <= 10_000
+    } {
+        BasisPoints(value: raw > 10_000 ? 10_000 : raw)
+    }
+
+    /// Complement (`10_000 - self.value`) guaranteed never to underflow.
+    ///
+    /// @req(AVIONICS-003)
+    pub fun complement(self) -> u16
+    spec {
+        effects no_alloc, no_recursion
+        requires self.value <= 10_000
+        ensures  result + self.value == 10_000
+    } {
+        10_000 - self.value
+    }
+}
+
+/// Non-zero TCP/UDP port number (`1..65_535`).
+pub struct PortNumber {
+    let value: u16
+
+    /// Returns `true` if `port` is a valid non-zero transport port (`>= 1`).
+    ///
+    /// @req(AVIONICS-004)
+    pub fun is_valid(_ port: u16) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == (port >= 1)
+    } {
+        port >= 1
+    }
+
+    /// Returns `true` for IANA privileged ports (`1..1023`).
+    ///
+    /// @req(AVIONICS-004)
+    pub fun is_privileged(self) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires self.value >= 1
+        ensures  result == (self.value < 1024)
+    } {
+        self.value < 1024
+    }
+
+    /// Constructs a non-zero [[PortNumber]].
+    ///
+    /// @req(AVIONICS-004)
+    pub fun create(_ port: u16) -> PortNumber
+    spec {
+        effects no_alloc, no_recursion
+        requires port >= 1
+        ensures  result.value == port
+    } {
+        PortNumber(value: port)
+    }
+}
+
+suite "Constrained Scalar Domains & Dimensional Physical Units" {
+    test "Meters, Millimeters, Microseconds, BasisPoints & PortNumber enforce exact invariants" {
+        let alt1: Meters = Meters.create(1200)
+        let alt2: Meters = Meters.create(300)
+        let sum: Meters = alt1.plus(alt2)
+        let mm: Millimeters = sum.to_millimeters()
+        let mm2: Millimeters = Millimeters.create(1_500_000)
+        let us1: Microseconds = Microseconds.create(5_000)
+        let us2: Microseconds = Microseconds.from_millis(5)
+        let bps: BasisPoints = BasisPoints.clamped(2500)
+        let p443: PortNumber = PortNumber.create(443)
+        let p8080: PortNumber = PortNumber.create(8080)
+        mm.raw() == mm2.raw()
+            && us1.value == us2.value
+            && bps.complement() == 7500
+            && PortNumber.is_valid(443)
+            && !PortNumber.is_valid(0)
+            && p443.is_privileged()
+            && !p8080.is_privileged()
+    }
+}

@@ -27,7 +27,7 @@ extension AlCLI {
 
     static func runSelfHostCommand(_ args: [String]) {
         guard let sub = args.first else {
-            fputs("usage: al selfhost <build|check|lint|emit-obj> [file.al] [-o out.o] [--elf64]\n", stderr)
+            writeStderr("usage: al selfhost <build|check|lint|emit-obj> [file.al] [-o out.o] [--elf64]\n")
             exit(1)
         }
         let rest = Array(args.dropFirst())
@@ -40,7 +40,7 @@ extension AlCLI {
                 print("ok: regenerated Sources/CAlBootstrap/ from pure-al bootstrap/lexer/*.al")
             case "check", "lint":
                 guard let file = rest.first else {
-                    fputs("usage: al selfhost \(sub) <file.al>\n", stderr)
+                    writeStderr("usage: al selfhost \(sub) <file.al>\n")
                     exit(1)
                 }
                 let binPath = ensureSelfHostedBinary(forceRebuild: false)
@@ -48,7 +48,7 @@ extension AlCLI {
                 exit(code)
             case "emit-obj":
                 guard let file = rest.first else {
-                    fputs("usage: al selfhost emit-obj <file.al> -o <out.o> [--elf64]\n", stderr)
+                    writeStderr("usage: al selfhost emit-obj <file.al> -o <out.o> [--elf64]\n")
                     exit(1)
                 }
                 let isElf = rest.contains("--elf64")
@@ -57,7 +57,7 @@ extension AlCLI {
                 let code = runSelfHostProcess(binPath, args: [isElf ? "emit-elf" : "emit-obj", file, outPath])
                 exit(code)
             default:
-                fputs("unknown selfhost subcommand '\(sub)'\n", stderr)
+                writeStderr("unknown selfhost subcommand '\(sub)'\n")
                 exit(1)
         }
     }
@@ -89,7 +89,7 @@ extension AlCLI {
             try bundle.header.write(toFile: "\(incDir)/al_bootstrap_lexer.h", atomically: true, encoding: .utf8)
             try bundle.source.write(toFile: "\(baseDir)/al_bootstrap_lexer.c", atomically: true, encoding: .utf8)
         } catch {
-            fputs("al selfhost regen-seed error: \(error)\n", stderr)
+            writeStderr("al selfhost regen-seed error: \(error)\n")
             exit(1)
         }
     }
@@ -109,7 +109,7 @@ extension AlCLI {
         if FileManager.default.fileExists(atPath: "\(devRoot)/bootstrap/driver/pipeline.al") {
             return devRoot
         }
-        fputs("al selfhost: cannot locate bootstrap/ directory\n", stderr)
+        writeStderr("al selfhost: cannot locate bootstrap/ directory\n")
         exit(1)
     }
 
@@ -133,7 +133,7 @@ extension AlCLI {
                 let src = try String(contentsOfFile: "\(root)/\(rel)", encoding: .utf8)
                 let checked = Checker.check(try Parser.parse(src))
                 guard checked.isValid else {
-                    fputs("al selfhost: check failed for \(rel): \(checked.diagnostics)\n", stderr)
+                    writeStderr("al selfhost: check failed for \(rel): \(checked.diagnostics)\n")
                     exit(1)
                 }
                 checkedModules.append((rel, checked))
@@ -151,7 +151,7 @@ extension AlCLI {
             try LinkerDriver.linkExecutable(inputs: [shimPath] + llPaths, outputPath: binPath)
             return binPath
         } catch {
-            fputs("al selfhost build error: \(error)\n", stderr)
+            writeStderr("al selfhost build error: \(error)\n")
             exit(1)
         }
     }
@@ -165,7 +165,7 @@ extension AlCLI {
             proc.waitUntilExit()
             return proc.terminationStatus
         } catch {
-            fputs("al selfhost exec error: \(error)\n", stderr)
+            writeStderr("al selfhost exec error: \(error)\n")
             return 1
         }
     }

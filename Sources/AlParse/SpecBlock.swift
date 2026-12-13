@@ -3,6 +3,8 @@ public enum EffectName: Sendable, Equatable, Hashable, CustomStringConvertible {
     case total
     case constantTime
     case alloc
+    case noAlloc
+    case noRecursion
     case div
     case trap
     case async
@@ -15,6 +17,8 @@ public enum EffectName: Sendable, Equatable, Hashable, CustomStringConvertible {
             case .total: return "total"
             case .constantTime: return "constant_time"
             case .alloc: return "alloc"
+            case .noAlloc: return "no_alloc"
+            case .noRecursion: return "no_recursion"
             case .div: return "div"
             case .trap: return "trap"
             case .async: return "async"

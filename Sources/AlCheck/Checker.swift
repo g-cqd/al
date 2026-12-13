@@ -169,6 +169,7 @@ public enum Checker {
             fnSigs: meta.fnSigs,
             into: &meta.diagnostics
         )
+        checkResourceEffectContracts(module: module, into: &meta.diagnostics)
 
         let tables = ModuleTables(
             linearTypes: meta.linearTypes,

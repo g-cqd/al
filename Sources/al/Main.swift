@@ -53,6 +53,10 @@ struct AlCLI {
             runCoverageCommand(Array(args.dropFirst()))
             return
         }
+        if cmd == "audit" {
+            runAuditCommand(Array(args.dropFirst()))
+            return
+        }
         if cmd == "selfhost" {
             runSelfHostCommand(Array(args.dropFirst()))
             return
@@ -91,27 +95,27 @@ struct AlCLI {
                         print("[LINT OK] \(file)")
                     } else {
                         anyFailure = true
-                        for v in violations { fputs("lint [\(v.rule)] \(file): \(v.message)\n", stderr) }
+                        for v in violations { writeStderr("lint [\(v.rule)] \(file): \(v.message)\n") }
                     }
                     continue
                 }
                 let (mod, importDiags) = ModuleLoader.resolveWithDiagnostics(parsed, filePath: file)
                 guard importDiags.isEmpty else {
                     anyFailure = true
-                    for d in importDiags { fputs("import error (\(file)): \(d.message)\n", stderr) }
+                    for d in importDiags { writeStderr("import error (\(file)): \(d.message)\n") }
                     continue
                 }
                 let checked = Checker.check(mod)
                 guard checked.isValid else {
                     anyFailure = true
-                    fputs("check failed: \(file)\n", stderr)
+                    writeStderr("check failed: \(file)\n")
                     continue
                 }
                 let report = Verifier.verify(checked)
                 totalObligations += report.receipts.reduce(0) { $0 + $1.obligationsChecked }
                 guard report.allProven else {
                     anyFailure = true
-                    fputs("verify failed: \(file)\n", stderr)
+                    writeStderr("verify failed: \(file)\n")
                     continue
                 }
                 let outcomes = try AlTestRunner.runTests(checked, filter: filter)
@@ -124,7 +128,7 @@ struct AlCLI {
                 }
             } catch {
                 anyFailure = true
-                fputs("al error (\(file)): \(error)\n", stderr)
+                writeStderr("al error (\(file)): \(error)\n")
             }
         }
         if cmd == "test" {
@@ -148,7 +152,7 @@ struct AlCLI {
 
     private static func runSingleFile(cmd: String, filePath: String, args: [String]) {
         guard let source = try? String(contentsOfFile: filePath, encoding: .utf8) else {
-            fputs("al: cannot read '\(filePath)'\n", stderr)
+            writeStderr("al: cannot read '\(filePath)'\n")
             exit(1)
         }
 
@@ -157,14 +161,14 @@ struct AlCLI {
             print(
                 "tokens: \(res.tokens.count), brace_pairs: \(res.braceJump.count), diagnostics: \(res.diagnostics.count)"
             )
-            for diag in res.diagnostics { fputs("lex error @\(diag.offset): \(diag.message)\n", stderr) }
+            for diag in res.diagnostics { writeStderr("lex error @\(diag.offset): \(diag.message)\n") }
             return
         }
 
         do {
             try runPipeline(cmd: cmd, filePath: filePath, source: source, args: args)
         } catch {
-            fputs("al error: \(error)\n", stderr)
+            writeStderr("al error: \(error)\n")
             exit(1)
         }
     }
@@ -177,14 +181,14 @@ struct AlCLI {
         }
         let (mod, importDiags) = ModuleLoader.resolveWithDiagnostics(parsed, filePath: filePath)
         if !importDiags.isEmpty {
-            for d in importDiags { fputs("import error: \(d.message)\n", stderr) }
+            for d in importDiags { writeStderr("import error: \(d.message)\n") }
             exit(1)
         }
         let checked = Checker.check(mod)
         if !checked.isValid {
             for diag in checked.diagnostics {
                 let scope = diag.functionName.map { " [\($0)]" } ?? ""
-                fputs("check error\(scope): \(diag.message)\n", stderr)
+                writeStderr("check error\(scope): \(diag.message)\n")
             }
             exit(1)
         }
@@ -220,14 +224,14 @@ struct AlCLI {
         }
         for v in violations {
             let sym = v.symbol.map { " [\($0)]" } ?? ""
-            fputs("lint [\(v.rule)]\(sym): \(v.message)\n", stderr)
+            writeStderr("lint [\(v.rule)]\(sym): \(v.message)\n")
         }
         exit(1)
     }
 
     private static func runTestCommand(checked: CheckedModule, filter: String? = nil) throws {
         guard Verifier.verify(checked).allProven else {
-            fputs("test aborted: formal verification failed\n", stderr)
+            writeStderr("test aborted: formal verification failed\n")
             exit(1)
         }
         let outcomes = try AlTestRunner.runTests(checked, filter: filter)
@@ -250,11 +254,15 @@ struct AlCLI {
                         )
                     }
                 case .counterexampleFound(let ob):
-                    fputs("verify failed [\(rec.functionName)]: counterexample found for '\(ob)'\n", stderr)
+                    writeStderr("verify failed [\(rec.functionName)]: counterexample found for '\(ob)'\n")
                 case .solverError(let err):
-                    fputs("verify error [\(rec.functionName)]: \(err)\n", stderr)
+                    writeStderr("verify error [\(rec.functionName)]: \(err)\n")
             }
         }
+    }
+
+    static func writeStderr(_ message: String) {
+        FileHandle.standardError.write(Data(message.utf8))
     }
 
     static func optionValue(_ args: [String], flag: String) -> String? {
@@ -263,17 +271,18 @@ struct AlCLI {
     }
 
     private static func printUsage() {
-        fputs(
+        writeStderr(
             """
             usage:
               al <lex|check|lint|verify|test|run|build> <file.al> [--target arm64|x86_64|llvm|llvm-linux|macho|elf|wasm|c] [--debug] [--filter <pat>] [-o <output>]
               al dev <seam_file.al> [--once] [--freeze] [--symbol <fn>] [--args a,b,c]
-              al coverage <file_or_dir> [--json]
-              al selfhost <build|check|lint|emit-obj> [file.al] [-o out.o] [--elf64]
-              al pkg <build|check|tree|init> <dir> [--target macho|elf|llvm|wasm|arm64|x86_64]
+              al coverage <file_or_dir> [--json] [--rtm]
+              al audit <file_or_dir> [--export-smt <dir>] [--strict-ct] [--json]
+              al selfhost <build|check|lint|emit-obj|regen-seed> [file.al] [-o out.o] [--elf64]
+              al pkg <build|check|tree|init|sbom> <dir> [--target macho|elf|llvm|wasm|arm64|x86_64]
               al doc <dir_or_file> [-o <out_dir>] [--title <title>] [--home-url <url>] [--repo-url <url>]
-            """,
-            stderr
+
+            """
         )
     }
 }

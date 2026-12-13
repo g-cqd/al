@@ -4,9 +4,8 @@ internal import Foundation
 extension AlCLI {
     static func runPackageCommand(_ args: [String]) {
         guard args.count >= 2 else {
-            fputs(
-                "usage: al pkg <build|check|tree|init> <dir> [--target macho|elf|llvm|wasm|arm64|x86_64]\n",
-                stderr
+            writeStderr(
+                "usage: al pkg <build|check|tree|init> <dir> [--target macho|elf|llvm|wasm|arm64|x86_64]\n"
             )
             exit(1)
         }
@@ -34,7 +33,7 @@ extension AlCLI {
                             "pkg check ok: \(report.rootPackage) (\(report.topologicalOrder.count) package(s), 0 cycles, 0 violations)"
                         )
                     } else {
-                        for v in report.violations { fputs("pkg check error: \(v)\n", stderr) }
+                        for v in report.violations { writeStderr("pkg check error: \(v)\n") }
                         exit(1)
                     }
                 case "tree":
@@ -43,12 +42,14 @@ extension AlCLI {
                     let name = args.count >= 3 ? args[2] : nil
                     try DependencyGraph.initPackage(at: dir, name: name)
                     print("initialized al package at \(dir)")
+                case "sbom":
+                    print(try SbomGenerator.generateJSON(packageDir: dir))
                 default:
-                    fputs("unknown al pkg subcommand '\(sub)'\n", stderr)
+                    writeStderr("unknown al pkg subcommand '\(sub)'\n")
                     exit(1)
             }
         } catch {
-            fputs("al pkg error: \(error.message)\n", stderr)
+            writeStderr("al pkg error: \(error.message)\n")
             exit(1)
         }
     }

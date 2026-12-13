@@ -77,6 +77,20 @@ struct CoverageAndHardeningTests {
             """
         let safeChecked = Checker.check(try Parser.parse(safeWithDefer))
         #expect(safeChecked.diagnostics.isEmpty)
+
+        let loopConsumeLeak = """
+            mod test.lin_loop
+            pub linear struct Handle {
+                let fd: i32
+                pub fun close(move self) {}
+            }
+            pub fun bad_loop(_ n: usize) {
+                let h: Handle = Handle(fd: 3)
+                for _i in 0..n { h.close() }
+            }
+            """
+        let loopChecked = Checker.check(try Parser.parse(loopConsumeLeak))
+        #expect(loopChecked.diagnostics.contains { $0.message.contains("cannot be consumed inside a loop") })
     }
 
     @Test("Inter-procedural secret taint forbids passing secret to non-constant_time functions")
