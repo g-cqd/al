@@ -2,16 +2,19 @@ public import AlCheck
 public import Foundation
 
 /// Invokes Apple's `metal`, `metallib`, and offline `metal-tt` tools to turn `al`-emitted AIR LLVM IR
-/// into portable `.metallib` archives and target-specific AGX2/AGX3 GPU Mach-O binaries.
+/// into portable `.metallib` archives and target-specific AGX2/AGX3 GPU Mach-O binaries (macOS & iOS).
 public enum MetalAIRToolchain {
     public struct AGXAuditReport: Sendable, Equatable {
         public let archName: String
+        public let platform: MetalPlatform
         public let kernelNames: [String]
         public let agx2Audits: [AGX2Audit]
         public let agx3Audits: [AGXBinaryArchive.AGX3Audit]
 
         public func formatText() -> String {
-            var lines = ["metal-agx audit [\(archName)] kernels=\(kernelNames.joined(separator: ", "))"]
+            var lines = [
+                "metal-agx audit [\(archName) \(platform.metalTTPlatform)] kernels=\(kernelNames.joined(separator: ", "))"
+            ]
             for a in agx2Audits { lines.append("  \(a.formatText())") }
             for a in agx3Audits { lines.append("  \(a.formatText())") }
             return lines.joined(separator: "\n")
@@ -21,9 +24,14 @@ public enum MetalAIRToolchain {
     /// Compiles `al` `target(metal)` functions -> AIR `.ll` -> `.air` -> `.metallib` bytes.
     public static func compileMetallib(
         _ checked: CheckedModule,
+        platform: MetalPlatform = .macOS,
         includeUntagged: Bool = false
     ) throws(MetalEmitError) -> (metallib: Data, kernelNames: [String]) {
-        let emitted = try MetalAIREmitter.emit(checked, includeUntagged: includeUntagged)
+        let emitted = try MetalAIREmitter.emit(
+            checked,
+            platform: platform,
+            includeUntagged: includeUntagged
+        )
         let fm = FileManager.default
         let workDir = fm.temporaryDirectory.appendingPathComponent("al-air-\(UUID().uuidString)")
         defer { try? fm.removeItem(at: workDir) }
@@ -40,8 +48,8 @@ public enum MetalAIRToolchain {
         } catch {
             throw MetalEmitError("failed to write AIR IR: \(error)")
         }
-        try runXcrun(["metal", "-c", llFile.path, "-o", airFile.path])
-        try runXcrun(["metallib", airFile.path, "-o", libFile.path])
+        try runXcrun(["--sdk", platform.sdkName, "metal", "-c", llFile.path, "-o", airFile.path])
+        try runXcrun(["--sdk", platform.sdkName, "metallib", airFile.path, "-o", libFile.path])
         do {
             let data = try Data(contentsOf: libFile)
             return (data, emitted.kernelNames)
@@ -51,14 +59,22 @@ public enum MetalAIRToolchain {
     }
 
     /// Translates `al` `target(metal)` functions offline to a specific Apple GPU Mach-O archive
-    /// (`applegpu_g14s` for M2/AGX2, `applegpu_g15g` for M3/AGX3, etc.) via `xcrun metal-tt`.
+    /// (`applegpu_g14s` M2/AGX2, `applegpu_g15g` M3/AGX3-RevA, `applegpu_g16p` A17 Pro/AGX3-RevB,
+    /// `applegpu_g17g`/`applegpu_g18p` AGX3-RevC, `applegpu_g19p` AGX3-RevD) via `xcrun metal-tt`.
     public static func compileAGXArchive(
         _ checked: CheckedModule,
         arch: String = "applegpu_g15g",
+        platform: MetalPlatform? = nil,
         platformVersion: String = "27.0",
         includeUntagged: Bool = false
     ) throws(MetalEmitError) -> (archiveData: Data, kernelNames: [String]) {
-        let (metallib, names) = try compileMetallib(checked, includeUntagged: includeUntagged)
+        let resolvedArch = AGXArchitecture.resolveArchName(arch)
+        let resolvedPlatform = resolvePlatform(explicit: platform, arch: resolvedArch)
+        let (metallib, names) = try compileMetallib(
+            checked,
+            platform: resolvedPlatform,
+            includeUntagged: includeUntagged
+        )
         let fm = FileManager.default
         let workDir = fm.temporaryDirectory.appendingPathComponent("al-agx-\(UUID().uuidString)")
         defer { try? fm.removeItem(at: workDir) }
@@ -89,8 +105,8 @@ public enum MetalAIRToolchain {
             throw MetalEmitError("failed to write metal-tt inputs: \(error)")
         }
         try runXcrun([
-            "metal-tt", "-arch", arch,
-            "-platform_version", "macos", platformVersion, platformVersion,
+            "metal-tt", "-arch", resolvedArch,
+            "-platform_version", resolvedPlatform.metalTTPlatform, platformVersion, platformVersion,
             "-o", outFile.path, scriptFile.path, libFile.path
         ])
         do {
@@ -104,12 +120,32 @@ public enum MetalAIRToolchain {
     public static func auditAGX(
         _ checked: CheckedModule,
         arch: String = "applegpu_g15g",
+        platform: MetalPlatform? = nil,
         platformVersion: String = "27.0"
     ) throws(MetalEmitError) -> AGXAuditReport {
-        let (archive, names) = try compileAGXArchive(checked, arch: arch, platformVersion: platformVersion)
+        let resolvedArch = AGXArchitecture.resolveArchName(arch)
+        let resolvedPlatform = resolvePlatform(explicit: platform, arch: resolvedArch)
+        let (archive, names) = try compileAGXArchive(
+            checked,
+            arch: resolvedArch,
+            platform: resolvedPlatform,
+            platformVersion: platformVersion
+        )
         let agx2 = AGXBinaryArchive.auditAGX2Slices(in: archive)
         let agx3 = AGXBinaryArchive.auditAGX3Slices(in: archive)
-        return AGXAuditReport(archName: arch, kernelNames: names, agx2Audits: agx2, agx3Audits: agx3)
+        return AGXAuditReport(
+            archName: resolvedArch,
+            platform: resolvedPlatform,
+            kernelNames: names,
+            agx2Audits: agx2,
+            agx3Audits: agx3
+        )
+    }
+
+    private static func resolvePlatform(explicit: MetalPlatform?, arch: String) -> MetalPlatform {
+        if let explicit { return explicit }
+        if let known = AGXArchitecture.named(arch), known.isPhoneOnly { return .iOS }
+        return .macOS
     }
 
     private static func runXcrun(_ args: [String]) throws(MetalEmitError) {

@@ -14,14 +14,7 @@ extension AlCLI {
         }
         let asJSON = args.contains("--json")
         let strictCT = args.contains("--strict-ct")
-        let runAGX = args.contains("--agx")
-        let agxArch = optionValue(args, flag: "--arch") ?? "applegpu_g15g"
-        let runMutate = args.contains("--mutate")
-        let mutTier =
-            optionValue(args, flag: "--operator-tier").flatMap(AlOperatorTier.init(rawValue:)) ?? .experimental
-        let minMutScore = optionValue(args, flag: "--minimum-score").flatMap(Double.init)
         let exportSMTDir = optionValue(args, flag: "--export-smt")
-        let externalSolver = optionValue(args, flag: "--external-solver")
 
         var isDir: ObjCBool = false
         let paths: [String]
@@ -50,45 +43,69 @@ extension AlCLI {
         }
 
         if asJSON {
-            do {
-                print(try report.encodeJSON())
-            } catch {
-                writeStderr("al audit json error: \(error)\n")
-                exit(1)
-            }
+            emitAuditJSON(report)
         } else {
-            print(report.formatText())
-            if let dir = exportSMTDir {
-                print("exported \(report.totalExportedVCs) standalone SMT-LIB2 VC files to \(dir)")
-                if let solver = externalSolver {
-                    let ext = TrustBoundaryAuditor.verifyExternalSMT(directory: dir, solverCommand: solver)
-                    if ext.failed.isEmpty {
-                        print("external solver (\(solver)): PASS (\(ext.checked)/\(ext.checked) unsat)")
-                    } else {
-                        for item in ext.failed { writeStderr("external solver mismatch: \(item)\n") }
-                        exit(1)
-                    }
-                }
-            }
-            if ctViolations.isEmpty {
-                print(
-                    "constant-time IR audit: PASS (0 violations across \(report.totalConstantTimeFunctions) CT functions)"
-                )
-            } else {
-                for v in ctViolations {
-                    writeStderr("CT IR violation [\(v.functionName)]: \(v.reason)\n")
-                }
-            }
-            if runMutate {
-                runMutationGate(paths: paths, tier: mutTier, minScore: minMutScore)
-            }
-            if runAGX {
-                runAGXAuditGate(paths: paths, arch: agxArch)
-            }
+            emitAuditText(
+                report: report,
+                paths: paths,
+                ctViolations: ctViolations,
+                args: args
+            )
         }
 
         if strictCT && !ctViolations.isEmpty {
             exit(1)
+        }
+    }
+
+    private static func emitAuditJSON(_ report: TrustBoundaryReport) {
+        do {
+            print(try report.encodeJSON())
+        } catch {
+            writeStderr("al audit json error: \(error)\n")
+            exit(1)
+        }
+    }
+
+    private static func emitAuditText(
+        report: TrustBoundaryReport,
+        paths: [String],
+        ctViolations: [ConstantTimeIRViolation],
+        args: [String]
+    ) {
+        print(report.formatText())
+        if let dir = optionValue(args, flag: "--export-smt") {
+            print("exported \(report.totalExportedVCs) standalone SMT-LIB2 VC files to \(dir)")
+            if let solver = optionValue(args, flag: "--external-solver") {
+                let ext = TrustBoundaryAuditor.verifyExternalSMT(directory: dir, solverCommand: solver)
+                if ext.failed.isEmpty {
+                    print("external solver (\(solver)): PASS (\(ext.checked)/\(ext.checked) unsat)")
+                } else {
+                    for item in ext.failed { writeStderr("external solver mismatch: \(item)\n") }
+                    exit(1)
+                }
+            }
+        }
+        if ctViolations.isEmpty {
+            print(
+                "constant-time IR audit: PASS (0 violations across \(report.totalConstantTimeFunctions) CT functions)"
+            )
+        } else {
+            for v in ctViolations { writeStderr("CT IR violation [\(v.functionName)]: \(v.reason)\n") }
+        }
+        if args.contains("--mutate") {
+            let mutTier =
+                optionValue(args, flag: "--operator-tier").flatMap(AlOperatorTier.init(rawValue:)) ?? .experimental
+            let minMutScore = optionValue(args, flag: "--minimum-score").flatMap(Double.init)
+            runMutationGate(paths: paths, tier: mutTier, minScore: minMutScore)
+        }
+        if args.contains("--agx") {
+            let agxPlatform: MetalPlatform? = args.contains("--ios") ? .iOS : nil
+            let agxArch = optionValue(args, flag: "--arch") ?? (agxPlatform == .iOS ? "applegpu_g16p" : "applegpu_g15g")
+            runAGXAuditGate(paths: paths, arch: agxArch, platform: agxPlatform)
+        }
+        if args.contains("--ane") {
+            runANEAuditGate(paths: paths, arch: optionValue(args, flag: "--arch") ?? "h15g")
         }
     }
 
@@ -113,13 +130,25 @@ extension AlCLI {
         }
     }
 
-    private static func runAGXAuditGate(paths: [String], arch: String) {
+    private static func runAGXAuditGate(paths: [String], arch: String, platform: MetalPlatform?) {
         for path in paths {
             guard let src = try? String(contentsOfFile: path, encoding: .utf8),
                 let parsed = try? Parser.parse(src)
             else { continue }
             let checked = Checker.check(ModuleLoader.resolve(parsed, filePath: path))
-            if let rep = try? MetalAIRToolchain.auditAGX(checked, arch: arch) {
+            if let rep = try? MetalAIRToolchain.auditAGX(checked, arch: arch, platform: platform) {
+                print(rep.formatText())
+            }
+        }
+    }
+
+    private static func runANEAuditGate(paths: [String], arch: String) {
+        for path in paths {
+            guard let src = try? String(contentsOfFile: path, encoding: .utf8),
+                let parsed = try? Parser.parse(src)
+            else { continue }
+            let checked = Checker.check(ModuleLoader.resolve(parsed, filePath: path))
+            if let rep = try? ANEToolchain.auditANE(checked, arch: arch) {
                 print(rep.formatText())
             }
         }

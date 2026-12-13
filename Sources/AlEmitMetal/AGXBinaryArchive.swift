@@ -15,6 +15,7 @@ public enum AGXBinaryArchive {
         public let subtype: UInt32
         public let architectureName: String?
         public let isa: AGXISA
+        public let revision: AGXRevision
         public let textRange: Range<Int>
         public let textBytes: [UInt8]
     }
@@ -22,6 +23,7 @@ public enum AGXBinaryArchive {
     public struct AGX3Audit: Sendable, Equatable {
         public let subtype: UInt32
         public let architectureName: String?
+        public let revision: AGXRevision
         public let textByteCount: Int
         public let hmmaCount: Int
         public let raytraceCount: Int
@@ -34,7 +36,7 @@ public enum AGXBinaryArchive {
         public func formatText() -> String {
             let arch = architectureName ?? String(format: "0x%x", subtype)
             return
-                "AGX3 [\(arch)]: \(textByteCount) B, hmma=\(hmmaCount), rt=\(raytraceCount), "
+                "AGX3 [\(arch) \(revision.rawValue)]: \(textByteCount) B, hmma=\(hmmaCount), rt=\(raytraceCount), "
                 + "simd=\(simdCount), barrier=\(barrierCount), wait_mem=\(memoryWaitCount), "
                 + "nop=\(nopCount), stop=\(stopCount)"
         }
@@ -70,6 +72,7 @@ public enum AGXBinaryArchive {
                         subtype: subtype,
                         architectureName: AGXArchitecture.named(subtype: subtype)?.name,
                         isa: AGXISA(cpuSubtype: subtype),
+                        revision: AGXRevision.classify(subtype: subtype),
                         textRange: range,
                         textBytes: Array(bytes[range])
                     )
@@ -88,11 +91,14 @@ public enum AGXBinaryArchive {
         slices(in: archiveData).filter { $0.isa == .agx2 }.map(auditAGX2)
     }
 
-    public static func disassembleAGX3(_ textBytes: [UInt8]) -> [DecodedEntry] {
+    public static func disassembleAGX3(
+        _ textBytes: [UInt8],
+        revision: AGXRevision = .agx3RevA
+    ) -> [DecodedEntry] {
         var entries: [DecodedEntry] = []
         var i = 0
         while i + 2 <= textBytes.count {
-            if let (inst, len) = AGX3Instruction.decode(textBytes, at: i) {
+            if let (inst, len) = AGX3Instruction.decode(textBytes, at: i, revision: revision) {
                 entries.append(DecodedEntry(offset: i, length: len, instruction: inst))
                 i += max(len, 2)
             } else {
@@ -110,21 +116,24 @@ public enum AGXBinaryArchive {
         var waits = 0
         var nops = 0
         var stops = 0
-        for entry in disassembleAGX3(slice.textBytes) {
+        for entry in disassembleAGX3(slice.textBytes, revision: slice.revision) {
             switch entry.instruction {
-                case .simdgroupMma: hmma += 1
+                case .simdgroupMma, .simdgroupMmaRevCD: hmma += 1
                 case .rayTrace: rt += 1
-                case .simdReduce, .simdShuffle: simd += 1
-                case .barrier: barriers += 1
-                case .wait(let mask) where mask == 0x80: waits += 1
+                case .simdReduce, .simdShuffle, .simdReduceRevC, .simdReduceRevD, .simdShuffleRevCD: simd += 1
+                case .barrier, .barrierCompact: barriers += 1
+                case .wait(let mask) where mask == 0x80 || mask == 0x04: waits += 1
+                case .memoryWaitRevC, .memoryWaitRevD: waits += 1
                 case .wait(let mask) where mask == 0x00: nops += 1
-                case .stop: stops += 1
+                case .nopRevD: nops += 1
+                case .stop, .stopRevD: stops += 1
                 default: break
             }
         }
         return AGX3Audit(
             subtype: slice.subtype,
             architectureName: slice.architectureName,
+            revision: slice.revision,
             textByteCount: slice.textBytes.count,
             hmmaCount: hmma,
             raytraceCount: rt,
@@ -157,7 +166,8 @@ public enum AGXBinaryArchive {
         var mutable = [UInt8](archiveData)
         var count = 0
         for slice in slices(in: archiveData) where slice.isa == .agx3 {
-            for entry in disassembleAGX3(slice.textBytes) where entry.instruction == original {
+            for entry in disassembleAGX3(slice.textBytes, revision: slice.revision)
+            where entry.instruction == original {
                 let absStart = slice.textRange.lowerBound + entry.offset
                 mutable.replaceSubrange(absStart ..< (absStart + newBytes.count), with: newBytes)
                 count += 1

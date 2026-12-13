@@ -1,8 +1,8 @@
 /// Apple GPU instruction-set generation declared by the low nibble of a Mach-O GPU `cpusubtype`.
 public enum AGXISA: Sendable, Equatable, Hashable {
-    /// Apple G13 & G14 (M1 and M2 families; byte-identical ISA across M1 and M2 Pro).
+    /// Apple G12–G14 & G15 phone (A13–A16, M1–M2 families).
     case agx2
-    /// Apple G15+ (M3, M4, M5 families; variable-length ISA with Dynamic Caching & HW RT `0x5f`).
+    /// Apple G15+ (M3–M6, A17 Pro–A19 Pro; variable-length ISA with Dynamic Caching & HW RT).
     case agx3
     /// Unrecognised generation nibble.
     case unknown(UInt8)
@@ -16,44 +16,146 @@ public enum AGXISA: Sendable, Equatable, Hashable {
     }
 }
 
-/// Named Apple GPU architecture from `MTLBinaryArchive` / `metal-tt` Mach-O headers.
-public struct AGXArchitecture: Sendable, Equatable, Hashable {
-    public let name: String
-    public let subtype: UInt32
-    public var isa: AGXISA { AGXISA(cpuSubtype: subtype) }
+/// Metal GPU feature family tier (`MTLGPUFamily.apple6` .. `.apple11`).
+public enum AGXGPUFamily: Int, Sendable, Equatable, Hashable, Comparable {
+    case apple6 = 6  // A13 (G12)
+    case apple7 = 7  // A14, M1 (G13)
+    case apple8 = 8  // A15, A16, M2 (G14, G15p)
+    case apple9 = 9  // A17 Pro, A18, M3, M4 (G15g/s/d, G16, G17p)
+    case apple10 = 10  // A19 Pro, M5 (G17g/s/d, G18p — per-core Neural Accelerators)
+    case apple11 = 11  // M6 / next-gen (G18g/m, G19p — fixed-8B FP32 ALU + Neural Accelerators)
 
-    public init(name: String, subtype: UInt32) {
-        self.name = name
-        self.subtype = subtype
-    }
+    public static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
+}
 
-    public static let known: [AGXArchitecture] = [
-        AGXArchitecture(name: "applegpu_g13d", subtype: 0x252),
-        AGXArchitecture(name: "applegpu_g13g", subtype: 0x142),
-        AGXArchitecture(name: "applegpu_g13s", subtype: 0x212),
-        AGXArchitecture(name: "applegpu_g14d", subtype: 0x1f2),
-        AGXArchitecture(name: "applegpu_g14g", subtype: 0x192),
-        AGXArchitecture(name: "applegpu_g14s", subtype: 0x1b2),
-        AGXArchitecture(name: "applegpu_g15d", subtype: 0x0b3),
-        AGXArchitecture(name: "applegpu_g15g", subtype: 0x113),
-        AGXArchitecture(name: "applegpu_g15s", subtype: 0x1a3),
-        AGXArchitecture(name: "applegpu_g16g", subtype: 0x193),
-        AGXArchitecture(name: "applegpu_g16s", subtype: 0x1d3),
-        AGXArchitecture(name: "applegpu_g17d", subtype: 0x183),
-        AGXArchitecture(name: "applegpu_g17g", subtype: 0x153),
-        AGXArchitecture(name: "applegpu_g17p", subtype: 0x143),
-        AGXArchitecture(name: "applegpu_g17s", subtype: 0x163),
-        AGXArchitecture(name: "applegpu_g18g", subtype: 0x1c3),
-        AGXArchitecture(name: "applegpu_g18m", subtype: 0x1f3),
-        AGXArchitecture(name: "applegpu_g19p", subtype: 0x1e3)
-    ]
+/// Empirically verified Apple Silicon GPU machine-code equivalence classes across macOS and iOS.
+/// Parts within the same revision emit bit-for-bit identical `__TEXT,__text` machine code.
+public enum AGXRevision: String, Sendable, Equatable, Hashable {
+    /// A13 (`g12p`): AGX2 without hardware `simd_sum` (software reduction expansion).
+    case agx2Legacy = "agx2-legacy"
+    /// A14–A16 (`g13p`/`g14p`/`g15p`) & M1–M2 (`g13g/s/d`, `g14g/s/d`): unified AGX2 ISA.
+    case agx2Unified = "agx2-unified"
+    /// Base M3 (`g15g`): AGX3 with explicit `06 04`/`06 80` + `06 00`×3 scoreboard waits.
+    case agx3RevA = "agx3-revA"
+    /// M3 Pro/Max (`g15s/d`), M4 (`g16g/s`), A17 Pro (`g16p`), A18 (`g17p`): AGX3 without scoreboard sleds.
+    case agx3RevB = "agx3-revB"
+    /// M5 family (`g17g/s/d`), A19 Pro (`g18p`): compact 8B `0f`/`2f` ld/st, `29 00` ALU, `27 51` barrier, Neural Accelerators.
+    case agx3RevC = "agx3-revC"
+    /// M6 / next-gen (`g18g`, `g18m`, `g19p`): fixed 8B `e5`/`ed`/`a5`/`f5` FP32 ALU, `08 00` nop, `08 04` stop, Neural Accelerators.
+    case agx3RevD = "agx3-revD"
+    /// Unclassified subtype.
+    case unknown
 
-    public static func named(subtype: UInt32) -> AGXArchitecture? {
-        known.first { $0.subtype == subtype }
+    public static func classify(subtype: UInt32) -> Self {
+        if let arch = AGXArchitecture.named(subtype: subtype) { return arch.revision }
+        switch subtype & 0x0f {
+            case 2: return .agx2Unified
+            case 3: return .agx3RevB
+            default: return .unknown
+        }
     }
 }
 
-/// Hardware-verified AGX3 (Apple G15+ / M3–M5) instruction decoder & encoder (ported from Basalt).
+/// Named Apple GPU architecture from `MTLBinaryArchive` / `metal-tt` Mach-O headers with hardware capability profile.
+public struct AGXArchitecture: Sendable, Equatable, Hashable {
+    public let name: String
+    public let subtype: UInt32
+    public let revision: AGXRevision
+    public let gpuFamily: AGXGPUFamily
+    public let isPhoneOnly: Bool
+
+    public var isa: AGXISA { AGXISA(cpuSubtype: subtype) }
+    public var supportsDynamicCaching: Bool { gpuFamily >= .apple9 }
+    public var supportsHardwareRaytracing: Bool { gpuFamily >= .apple9 }
+    public var supportsNeuralAccelerators: Bool { gpuFamily >= .apple10 }
+
+    public init(
+        name: String,
+        subtype: UInt32,
+        revision: AGXRevision,
+        gpuFamily: AGXGPUFamily,
+        isPhoneOnly: Bool = false
+    ) {
+        self.name = name
+        self.subtype = subtype
+        self.revision = revision
+        self.gpuFamily = gpuFamily
+        self.isPhoneOnly = isPhoneOnly
+    }
+
+    public static let known: [Self] = [
+        // AGX2-Legacy (A13)
+        Self(name: "applegpu_g12p", subtype: 0x0d2, revision: .agx2Legacy, gpuFamily: .apple6, isPhoneOnly: true),
+        // AGX2-Unified (A14–A16, M1–M2)
+        Self(name: "applegpu_g13p", subtype: 0x122, revision: .agx2Unified, gpuFamily: .apple7, isPhoneOnly: true),
+        Self(name: "applegpu_g13g", subtype: 0x142, revision: .agx2Unified, gpuFamily: .apple7),
+        Self(name: "applegpu_g13s", subtype: 0x212, revision: .agx2Unified, gpuFamily: .apple7),
+        Self(name: "applegpu_g13d", subtype: 0x252, revision: .agx2Unified, gpuFamily: .apple7),
+        Self(name: "applegpu_g14p", subtype: 0x172, revision: .agx2Unified, gpuFamily: .apple8, isPhoneOnly: true),
+        Self(name: "applegpu_g14g", subtype: 0x192, revision: .agx2Unified, gpuFamily: .apple8),
+        Self(name: "applegpu_g14s", subtype: 0x1b2, revision: .agx2Unified, gpuFamily: .apple8),
+        Self(name: "applegpu_g14d", subtype: 0x1f2, revision: .agx2Unified, gpuFamily: .apple8),
+        Self(name: "applegpu_g15p", subtype: 0x262, revision: .agx2Unified, gpuFamily: .apple8, isPhoneOnly: true),
+        // AGX3-RevA (Base M3)
+        Self(name: "applegpu_g15g", subtype: 0x113, revision: .agx3RevA, gpuFamily: .apple9),
+        // AGX3-RevB (M3 Pro/Max, M4, A17 Pro, A18)
+        Self(name: "applegpu_g15s", subtype: 0x1a3, revision: .agx3RevB, gpuFamily: .apple9),
+        Self(name: "applegpu_g15d", subtype: 0x0b3, revision: .agx3RevB, gpuFamily: .apple9),
+        Self(name: "applegpu_g16p", subtype: 0x1b3, revision: .agx3RevB, gpuFamily: .apple9, isPhoneOnly: true),
+        Self(name: "applegpu_g16g", subtype: 0x193, revision: .agx3RevB, gpuFamily: .apple9),
+        Self(name: "applegpu_g16s", subtype: 0x1d3, revision: .agx3RevB, gpuFamily: .apple9),
+        Self(name: "applegpu_g17p", subtype: 0x143, revision: .agx3RevB, gpuFamily: .apple9),
+        // AGX3-RevC (M5 family, A19 Pro — Apple10 with per-core Neural Accelerators)
+        Self(name: "applegpu_g17g", subtype: 0x153, revision: .agx3RevC, gpuFamily: .apple10),
+        Self(name: "applegpu_g17s", subtype: 0x163, revision: .agx3RevC, gpuFamily: .apple10),
+        Self(name: "applegpu_g17d", subtype: 0x183, revision: .agx3RevC, gpuFamily: .apple10),
+        Self(name: "applegpu_g18p", subtype: 0x173, revision: .agx3RevC, gpuFamily: .apple10, isPhoneOnly: true),
+        // AGX3-RevD (M6 / next-gen — Apple11 with fixed-8B FP32 ALU + Neural Accelerators)
+        Self(name: "applegpu_g18g", subtype: 0x1c3, revision: .agx3RevD, gpuFamily: .apple11),
+        Self(name: "applegpu_g18m", subtype: 0x1f3, revision: .agx3RevD, gpuFamily: .apple11),
+        Self(name: "applegpu_g19p", subtype: 0x1e3, revision: .agx3RevD, gpuFamily: .apple11, isPhoneOnly: true)
+    ]
+
+    public static func named(subtype: UInt32) -> Self? {
+        known.first { $0.subtype == subtype }
+    }
+
+    public static func named(_ name: String) -> Self? {
+        known.first { $0.name == name }
+    }
+
+    /// Resolves friendly chip aliases (`m1`..`m6`, `m4-pro`, `m5-pro`, `a15`..`a19`) or exact `applegpu_*` names.
+    public static func resolveArchName(_ aliasOrArch: String) -> String {
+        switch aliasOrArch.lowercased() {
+            case "m1": return "applegpu_g13g"
+            case "m1-pro": return "applegpu_g13s"
+            case "m1-max": return "applegpu_g13d"
+            case "m2": return "applegpu_g14g"
+            case "m2-pro": return "applegpu_g14s"
+            case "m2-max": return "applegpu_g14d"
+            case "m3": return "applegpu_g15g"
+            case "m3-pro": return "applegpu_g15s"
+            case "m3-max": return "applegpu_g15d"
+            case "m4": return "applegpu_g16g"
+            case "m4-pro": return "applegpu_g16s"
+            case "m5": return "applegpu_g17g"
+            case "m5-pro": return "applegpu_g17s"
+            case "m5-max": return "applegpu_g17d"
+            case "m6": return "applegpu_g18g"
+            case "a13": return "applegpu_g12p"
+            case "a14": return "applegpu_g13p"
+            case "a15": return "applegpu_g14p"
+            case "a16": return "applegpu_g15p"
+            case "a17", "a17-pro": return "applegpu_g16p"
+            case "a18", "a18-pro": return "applegpu_g17p"
+            case "a19", "a19-pro": return "applegpu_g18p"
+            case "a20", "g19p": return "applegpu_g19p"
+            default: return aliasOrArch
+        }
+    }
+}
+
+/// Hardware-verified AGX3 (M3–M6, A17 Pro–A19 Pro) instruction decoder & encoder across RevA, RevB, RevC, and RevD.
 public enum AGX3Instruction: Sendable, Equatable {
     public enum FloatOp: Sendable, Equatable { case add, mul, max, min }
     public enum BitwiseOp: Sendable, Equatable { case xor, and, or }
@@ -62,6 +164,7 @@ public enum AGX3Instruction: Sendable, Equatable {
     public enum SimdShuffleMode: Sendable, Equatable { case simdXor, quadXor, broadcast }
     public enum BarrierScope: Sendable, Equatable { case threadgroup, device }
 
+    // RevA / RevB (M3, M4, A17 Pro, A18) encodings
     case binaryFloatReg(op: FloatOp, srcA: UInt8, srcB: UInt8, negateSrcB: Bool)
     case binaryFloatImm(op: FloatOp, literal: UInt8, src: UInt8)
     case fma32(payload: [UInt8])
@@ -76,6 +179,22 @@ public enum AGX3Instruction: Sendable, Equatable {
     case rayTrace(raw: [UInt8])
     case wait(mask: UInt8)
     case stop
+
+    // RevC (M5, A19 Pro) & RevD (M6, G19p) encodings
+    case barrierCompact(scope: BarrierScope)
+    case simdReduceRevC(op: SimdReduceOp, raw: [UInt8])
+    case simdReduceRevD(op: SimdReduceOp, routing: [UInt8])
+    case simdShuffleRevCD(raw: [UInt8])
+    case simdgroupMmaRevCD(raw: [UInt8])
+    case binaryFloatRevD(op: FloatOp, srcA: UInt8, srcB: UInt8, negateSrcB: Bool)
+    case binaryFloatImmRevD(literal: UInt8, src: UInt8)
+    case fma32RevD(srcA: UInt8, srcB: UInt8, tail: [UInt8])
+    case minMaxFloatRevD(op: FloatOp)
+    case bitwiseRevD(op: BitwiseOp, raw: [UInt8])
+    case memoryWaitRevC
+    case memoryWaitRevD
+    case nopRevD
+    case stopRevD
 
     public static func floatLiteralValue(_ byte: UInt8) -> Float? {
         guard (byte & 0x81) == 0x81 else { return nil }
@@ -95,13 +214,25 @@ public enum AGX3Instruction: Sendable, Equatable {
         return nil
     }
 
-    public static func decode(_ bytes: [UInt8], at offset: Int) -> (AGX3Instruction, Int)? {
-        decodeControlAndSimd(bytes, at: offset)
-            ?? decodeMemoryAndMatrix(bytes, at: offset)
-            ?? decodeALU(bytes, at: offset)
+    public static func decode(
+        _ bytes: [UInt8],
+        at offset: Int,
+        revision: AGXRevision = .agx3RevA
+    ) -> (Self, Int)? {
+        switch revision {
+            case .agx3RevC:
+                return decodeRevC(bytes, at: offset)
+            case .agx3RevD:
+                return decodeRevD(bytes, at: offset)
+            default:
+                return decodeControlAndSimd(bytes, at: offset)
+                    ?? decodeMemoryAndMatrix(bytes, at: offset)
+                    ?? decodeALU(bytes, at: offset)
+        }
     }
 
     public func encode() -> [UInt8] {
+        if let revCD = encodeRevCD() { return revCD }
         switch self {
             case .binaryFloatReg(let op, let a, let b, let neg):
                 return [0x09, a, op == .mul ? 0x1d : 0x1c, b, 0x00, neg ? 0xc8 : 0xc0]
@@ -128,6 +259,7 @@ public enum AGX3Instruction: Sendable, Equatable {
                     : [0x07, 0x04, 0x54, 0x85, 0x08, 0x00]
             case .wait(let mask): return [0x06, mask]
             case .stop: return [0x0e, 0x00]
+            default: return []
         }
     }
 
@@ -153,122 +285,6 @@ public enum AGX3Instruction: Sendable, Equatable {
             case .simdXor: return (0xc7, 0x04)
             case .quadXor: return (0xc7, 0x00)
             case .broadcast: return (0x47, 0x04)
-        }
-    }
-
-    private static func decodeControlAndSimd(_ b: [UInt8], at i: Int) -> (AGX3Instruction, Int)? {
-        let rem = b.count - i
-        guard rem >= 2 else { return nil }
-        if b[i] == 0x0e, b[i + 1] == 0x00 { return (.stop, 2) }
-        if b[i] == 0x06 { return (.wait(mask: b[i + 1]), 2) }
-        if rem >= 6, b[i] == 0x07, b[i + 1] == 0x04, b[i + 2] == 0x54, b[i + 5] == 0x00 {
-            if b[i + 3] == 0x61, b[i + 4] == 0x09 { return (.barrier(scope: .threadgroup), 6) }
-            if b[i + 3] == 0x85, b[i + 4] == 0x08 { return (.barrier(scope: .device), 6) }
-        }
-        if rem >= 8, b[i + 7] == 0x12, let op = decodeSimdReduceOp(b[i], b[i + 1], b[i + 6]) {
-            return (.simdReduce(op: op, routing: Array(b[(i + 2) ..< (i + 6)])), 8)
-        }
-        if rem >= 10, b[i + 7] == 0x2c, b[i + 8] == 0x04, b[i + 9] == 0x00, (b[i + 6] & 1) == 0,
-            let mode = decodeSimdShuffleMode(b[i], b[i + 1])
-        {
-            return (.simdShuffle(mode: mode, routing: Array(b[(i + 2) ..< (i + 6)]), lane: b[i + 6] >> 1), 10)
-        }
-        return nil
-    }
-
-    private static func decodeSimdReduceOp(_ b0: UInt8, _ b1: UInt8, _ b6: UInt8) -> SimdReduceOp? {
-        switch (b0, b1, b6) {
-            case (0x3f, 0x06, 0x14): return .sum
-            case (0xbf, 0x06, 0x14): return .product
-            case (0xbf, 0x05, 0x08): return .min
-            case (0xbf, 0x07, 0x08): return .max
-            default: return nil
-        }
-    }
-
-    private static func decodeSimdShuffleMode(_ b0: UInt8, _ b1: UInt8) -> SimdShuffleMode? {
-        switch (b0, b1) {
-            case (0xc7, 0x04): return .simdXor
-            case (0xc7, 0x00): return .quadXor
-            case (0x47, 0x04): return .broadcast
-            default: return nil
-        }
-    }
-
-    private static func decodeMemoryAndMatrix(_ b: [UInt8], at i: Int) -> (AGX3Instruction, Int)? {
-        let rem = b.count - i
-        if rem >= 14, b[i] == 0x67, b[i + 6] == 0x20, b[i + 5] == 1 || b[i + 5] == 2 || b[i + 5] == 4 {
-            return (.deviceLoad(words: b[i + 5], raw: Array(b[i ..< (i + 14)])), 14)
-        }
-        if rem >= 14, b[i] == 0xe7, b[i + 6] == 0x21, b[i + 5] == 1 || b[i + 5] == 2 || b[i + 5] == 4 {
-            return (.deviceStore(words: b[i + 5], raw: Array(b[i ..< (i + 14)])), 14)
-        }
-        if rem >= 14, b[i] == 0x5f, b[i + 1] == 0x02, b[i + 2] == 0x04 || b[i + 2] == 0x54 || b[i + 2] == 0x56 {
-            return (.rayTrace(raw: Array(b[i ..< (i + 14)])), 14)
-        }
-        if rem >= 12, b[i] == 0xcf, (b[i + 2] & 0xfc) == 0x54,
-            let dtype = decodeMatrixDtype(b[i + 1], b[i + 5] & 0x0c, b[i + 11])
-        {
-            return (.simdgroupMma(dtype: dtype, raw: Array(b[i ..< (i + 12)])), 12)
-        }
-        return nil
-    }
-
-    private static func decodeMatrixDtype(_ b1: UInt8, _ b5: UInt8, _ b11: UInt8) -> MatrixDtype? {
-        switch (b1, b5, b11) {
-            case (0x02, 0x08, 0x01): return .halfToFloat
-            case (0x00, 0x08, 0x00): return .halfToHalf
-            case (0x02, 0x04, 0x01): return .floatToFloat
-            default: return nil
-        }
-    }
-
-    private static func decodeALU(_ b: [UInt8], at i: Int) -> (AGX3Instruction, Int)? {
-        let rem = b.count - i
-        if rem >= 8, b[i] == 0x09, b[i + 2] == 0x1e, b[i + 7] == 0xc0 {
-            return (.fma32(payload: Array(b[(i + 1) ..< (i + 7)])), 8)
-        }
-        if rem >= 6, b[i] == 0x09 {
-            return decodeFloat09(b, at: i)
-        }
-        if rem >= 6, b[i] == 0x12, b[i + 2] == 0x1e, b[i + 5] == 0xc0, b[i + 4] == 0x00 || b[i + 4] == 0x01 {
-            return (.minMaxFloat(op: b[i + 4] == 0x01 ? .min : .max, srcA: b[i + 1], srcB: b[i + 3]), 6)
-        }
-        if rem >= 10, b[i] == 0x0b, b[i + 6] == 0x00, b[i + 7] == 0x80,
-            let op = decodeBitwiseOp(b[i + 2], b[i + 4], b[i + 5])
-        {
-            return (.bitwise(op: op, srcA: b[i + 1], srcB: b[i + 3]), 10)
-        }
-        return nil
-    }
-
-    private static func decodeFloat09(_ b: [UInt8], at i: Int) -> (AGX3Instruction, Int)? {
-        let b2 = b[i + 2]
-        let b4 = b[i + 4]
-        let b5 = b[i + 5]
-        if b2 == 0x1c || b2 == 0x1d, b4 == 0x00, (b5 & 0xf7) == 0xc0 {
-            return (
-                .binaryFloatReg(
-                    op: b2 == 0x1d ? .mul : .add,
-                    srcA: b[i + 1],
-                    srcB: b[i + 3],
-                    negateSrcB: (b5 & 0x08) != 0
-                ),
-                6
-            )
-        }
-        if b2 == 0x14 || b2 == 0x15, b4 == 0x80, b5 == 0xc0, floatLiteralValue(b[i + 1]) != nil {
-            return (.binaryFloatImm(op: b2 == 0x15 ? .mul : .add, literal: b[i + 1], src: b[i + 3]), 6)
-        }
-        return nil
-    }
-
-    private static func decodeBitwiseOp(_ b2: UInt8, _ b4: UInt8, _ b5: UInt8) -> BitwiseOp? {
-        switch (b2, b4, b5) {
-            case (0x1e, 0x02, 0x08): return .xor
-            case (0x1f, 0x00, 0x00): return .and
-            case (0x1f, 0x02, 0x08): return .or
-            default: return nil
         }
     }
 }

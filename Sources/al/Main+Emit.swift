@@ -70,48 +70,81 @@ extension AlCLI {
             case "c":
                 let cSource = CEmitter.emit(checked)
                 try writeOrPrint(bytes: Array(cSource.utf8), text: cSource, label: "C11", outPath: outPath)
-            case "metal-air", "metallib", "agx2", "agx3", "ane-mil":
-                try emitAcceleratorTarget(checked, target: target, outPath: outPath)
+            case "metal-air", "metal-air-ios", "metallib", "metallib-ios",
+                "agx2", "agx2-ios", "agx3", "agx3-ios", "ane-mil", "ane-hwx":
+                try emitAcceleratorTarget(checked, target: target, args: args, outPath: outPath)
             default:
                 writeStderr(
-                    "al: unknown target '\(target)' (expected arm64|x86_64|llvm|llvm-ios|llvm-ios-sim|llvm-linux|macho|elf|wasm|c|metal-air|metallib|agx2|agx3|ane-mil)\n"
+                    "al: unknown target '\(target)' (expected arm64|x86_64|llvm|llvm-ios|llvm-ios-sim|llvm-linux|macho|elf|wasm|c|metal-air|metal-air-ios|metallib|metallib-ios|agx2|agx2-ios|agx3|agx3-ios|ane-mil|ane-hwx)\n"
                 )
                 exit(1)
         }
     }
 
-    private static func emitAcceleratorTarget(_ checked: CheckedModule, target: String, outPath: String?) throws {
+    private static func emitAcceleratorTarget(
+        _ checked: CheckedModule,
+        target: String,
+        args: [String],
+        outPath: String?
+    ) throws {
+        let explicitArch = optionValue(args, flag: "--arch")
         switch target {
-            case "metal-air":
-                let emitted = try MetalAIREmitter.emit(checked)
+            case "metal-air", "metal-air-ios":
+                let plat: MetalPlatform = target == "metal-air-ios" ? .iOS : .macOS
+                let emitted = try MetalAIREmitter.emit(checked, platform: plat)
                 try writeOrPrint(
                     bytes: Array(emitted.airIR.utf8),
                     text: emitted.airIR,
-                    label: "Metal AIR",
+                    label: plat == .iOS ? "Metal AIR (iOS)" : "Metal AIR",
                     outPath: outPath
                 )
-            case "metallib":
-                let (libData, _) = try MetalAIRToolchain.compileMetallib(checked)
-                try writeBinary(Array(libData), defaultPath: "out.metallib", label: "Metal metallib", outPath: outPath)
-            case "agx2":
-                let (bin, _) = try MetalAIRToolchain.compileAGXArchive(checked, arch: "applegpu_g14s")
+            case "metallib", "metallib-ios":
+                let plat: MetalPlatform = target == "metallib-ios" ? .iOS : .macOS
+                let (libData, _) = try MetalAIRToolchain.compileMetallib(checked, platform: plat)
                 try writeBinary(
-                    Array(bin),
-                    defaultPath: "out.agx2.bin",
-                    label: "AGX2 (applegpu_g14s)",
+                    Array(libData),
+                    defaultPath: plat == .iOS ? "out.ios.metallib" : "out.metallib",
+                    label: plat == .iOS ? "Metal metallib (iOS)" : "Metal metallib",
                     outPath: outPath
                 )
-            case "agx3":
-                let (bin, _) = try MetalAIRToolchain.compileAGXArchive(checked, arch: "applegpu_g15g")
+            case "agx2", "agx2-ios":
+                let plat: MetalPlatform = target == "agx2-ios" ? .iOS : .macOS
+                let arch = explicitArch ?? plat.defaultAGX2Arch
+                let (bin, _) = try MetalAIRToolchain.compileAGXArchive(checked, arch: arch, platform: plat)
                 try writeBinary(
                     Array(bin),
-                    defaultPath: "out.agx3.bin",
-                    label: "AGX3 (applegpu_g15g)",
+                    defaultPath: plat == .iOS ? "out.agx2.ios.bin" : "out.agx2.bin",
+                    label: "AGX2 (\(arch))",
+                    outPath: outPath
+                )
+            case "agx3", "agx3-ios":
+                let plat: MetalPlatform = target == "agx3-ios" ? .iOS : .macOS
+                let arch = explicitArch ?? plat.defaultAGX3Arch
+                let (bin, _) = try MetalAIRToolchain.compileAGXArchive(checked, arch: arch, platform: plat)
+                try writeBinary(
+                    Array(bin),
+                    defaultPath: plat == .iOS ? "out.agx3.ios.bin" : "out.agx3.bin",
+                    label: "AGX3 (\(arch))",
                     outPath: outPath
                 )
             case "ane-mil":
-                let mil = try ANEMILEmitter.emit(checked)
-                try writeOrPrint(bytes: Array(mil.text.utf8), text: mil.text, label: "ANE MIL 1.3", outPath: outPath)
+                let aneTarget = explicitArch.flatMap(ANEArchitecture.named) ?? .defaultMac
+                let mil = try ANEMILEmitter.emit(checked, target: aneTarget)
+                try writeOrPrint(
+                    bytes: Array(mil.text.utf8),
+                    text: mil.text,
+                    label: "ANE MIL 1.3 (\(aneTarget.name) \(mil.opset.rawValue))",
+                    outPath: outPath
+                )
+            case "ane-hwx":
+                let arch = explicitArch ?? "h15g"
+                let (hwx, mil) = try ANEToolchain.compileHWX(checked, arch: arch)
+                try writeBinary(
+                    Array(hwx),
+                    defaultPath: "out.\(mil.target.name).hwx",
+                    label: "ANE HWX (\(mil.target.name))",
+                    outPath: outPath
+                )
             default:
                 break
         }

@@ -1,7 +1,48 @@
 public import AlCheck
 internal import AlParse
 
-/// Emits Apple Intermediate Representation (`air64_v29-apple-macosx27.2.0` textual LLVM IR)
+/// Target Apple OS platform for Metal AIR emission and `metal`/`metal-tt` compilation.
+public enum MetalPlatform: String, Sendable, Equatable, Hashable {
+    case macOS
+    case iOS
+
+    public var airTripleOS: String {
+        switch self {
+            case .macOS: return "macosx"
+            case .iOS: return "ios"
+        }
+    }
+
+    public var sdkName: String {
+        switch self {
+            case .macOS: return "macosx"
+            case .iOS: return "iphoneos"
+        }
+    }
+
+    public var metalTTPlatform: String {
+        switch self {
+            case .macOS: return "macos"
+            case .iOS: return "ios"
+        }
+    }
+
+    public var defaultAGX2Arch: String {
+        switch self {
+            case .macOS: return "applegpu_g14s"
+            case .iOS: return "applegpu_g15p"
+        }
+    }
+
+    public var defaultAGX3Arch: String {
+        switch self {
+            case .macOS: return "applegpu_g15g"
+            case .iOS: return "applegpu_g16p"
+        }
+    }
+}
+
+/// Emits Apple Intermediate Representation (`air64_v29-apple-{macosx,ios}27.2.0` textual LLVM IR)
 /// directly from `target(metal)` / `target(agx2)` / `target(agx3)` `al` functions — zero MSL strings.
 ///
 /// The emitted textual `.ll` compiles directly through `xcrun metal -c` -> `xcrun metallib`
@@ -61,6 +102,7 @@ public enum MetalAIREmitter {
     /// (or all eligible public functions when `includeUntagged == true`).
     public static func emit(
         _ checked: CheckedModule,
+        platform: MetalPlatform = .macOS,
         deploymentOSVersion: (major: Int, minor: Int) = (27, 2),
         includeUntagged: Bool = false
     ) throws(MetalEmitError) -> EmittedModule {
@@ -96,6 +138,7 @@ public enum MetalAIREmitter {
 
         let ir = assembleAIRModule(
             moduleName: checked.module.name.joined(separator: "."),
+            platform: platform,
             osVersion: deploymentOSVersion,
             fnBodies: fnBodies,
             kernelEntries: kernelMDEntries,
@@ -230,6 +273,7 @@ public enum MetalAIREmitter {
 extension MetalAIREmitter {
     private static func assembleAIRModule(
         moduleName: String,
+        platform: MetalPlatform,
         osVersion: (major: Int, minor: Int),
         fnBodies: [String],
         kernelEntries: [(sig: String, name: String, params: [AIRParam])],
@@ -238,7 +282,7 @@ extension MetalAIREmitter {
         var out = """
             ; ModuleID = '\(moduleName)'
             target datalayout = "e-p:64:64:64-i1:8:8-i8:8:8-i16:16:16-i32:32:32-i64:64:64-f32:32:32-f64:64:64-v16:16:16-v24:32:32-v32:32:32-v48:64:64-v64:64:64-v96:128:128-v128:128:128-v192:256:256-v256:256:256-v512:512:512-v1024:1024:1024-n8:16:32"
-            target triple = "air64_v29-apple-macosx\(osVersion.major).\(osVersion.minor).0"
+            target triple = "air64_v29-apple-\(platform.airTripleOS)\(osVersion.major).\(osVersion.minor).0"
 
             """
         out += fnBodies.joined(separator: "\n")

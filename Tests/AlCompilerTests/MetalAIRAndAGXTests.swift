@@ -42,7 +42,64 @@ struct MetalAIRAndAGXTests {
         // Exponent-notation float literals must be refused (Basalt MILEmitter safety rule)
         #expect(ANEMILEmitter.fixedPointLiteral(1e-9) == nil)
         #expect(ANEMILEmitter.fixedPointLiteral(0.25) == "0.250000")
+
+        // Legacy A11/A12/A13 (2017-2019) targets emit ios15 & lower SiLU -> mul(x, sigmoid(x)).
+        for legacy in ["a11", "a12", "a13"] {
+            let arch = try #require(ANEArchitecture.named(legacy))
+            #expect(!arch.supportsOfflineANECCompile && !arch.supportsNativeSiLU)
+            let legacyMIL = try ANEMILEmitter.emit(checked, tensorShape: [1, 64, 1, 32], target: arch)
+            #expect(legacyMIL.opset == .ios15)
+            #expect(legacyMIL.text.contains("func main<ios15>"))
+            #expect(legacyMIL.text.contains("sigmoid(x=zulu)"))
+            #expect(!legacyMIL.text.contains("= silu("))
+        }
     }
+
+    #if os(macOS)
+        @Test(
+            "ANEToolchain compiles pure-al target(ane) to 0xBEEFFACE HWX from Watch S6 (m10) & M1 (h13g) to M6 (h18g) & A20 (h19)"
+        )
+        func verifiesANEHWXCompilationAcrossAllGenerations() throws {
+            let src = """
+                safe mod demo.ane_all_gens
+
+                target(ane)
+                pub fun swiglu_hwx(_ zulu: f32, _ alpha: f32) -> f32 {
+                    let gate: f32 = Ane.silu(zulu)
+                    let prod: f32 = gate * alpha
+                    Ane.relu(prod)
+                }
+                """
+            let checked = Checker.check(try Parser.parse(src))
+            #expect(checked.isValid, "diags: \(checked.diagnostics)")
+
+            let matrix: [(alias: String, expectedSubtype: UInt32, expectedGen: ANEISAGeneration)] = [
+                ("s6", 0x00, .watchM10),
+                ("m1", 0x04, .gen13),
+                ("m2", 0x05, .gen14),
+                ("m3", 0x06, .gen15),
+                ("m4", 0x07, .gen16),
+                ("s9", 0x08, .watchM11),
+                ("m5", 0x09, .gen17),
+                ("a19-pro", 0x0a, .gen18Phone),
+                ("m6", 0x0b, .gen18Mac19),
+                ("a20", 0x0b, .gen18Mac19),
+                ("s11", 0x11, .watchM12)
+            ]
+            for row in matrix {
+                let audit = try ANEToolchain.auditANE(checked, arch: row.alias)
+                #expect(audit.cpuType == ANEHWXArchive.cpuTypeANE)
+                #expect(audit.cpuSubtype == row.expectedSubtype, "alias \(row.alias)")
+                #expect(audit.isaGeneration == row.expectedGen, "alias \(row.alias)")
+                #expect(audit.textByteCount > 0, "alias \(row.alias)")
+            }
+
+            // Legacy A11 (2017) cleanly reports CoreML/MIL-only rather than failing silently.
+            #expect(throws: MetalEmitError.self) {
+                _ = try ANEToolchain.compileHWX(checked, arch: "a11")
+            }
+        }
+    #endif
 
     @Test("AGX3Instruction codec round-trips hardware-verified float literals, ALU, SIMD & barriers")
     func verifiesAGX3CodecRoundTrips() {
@@ -70,9 +127,166 @@ struct MetalAIRAndAGXTests {
             let decoded = AGX3Instruction.decode(bytes, at: 0)
             #expect(decoded?.0 == inst && decoded?.1 == bytes.count)
         }
+
+        // M5 / A19 Pro (RevC) codec round-trips
+        let revCSamples: [AGX3Instruction] = [
+            .barrierCompact(scope: .threadgroup),
+            .barrierCompact(scope: .device),
+            .memoryWaitRevC,
+            .simdReduceRevC(op: .sum, raw: [0x2f, 0x00, 0x04, 0x08, 0x27, 0x80, 0xac, 0x02, 0x08, 0x02]),
+            .simdReduceRevC(op: .max, raw: [0x2f, 0x00, 0x04, 0x0a, 0x27, 0x80, 0xaf, 0x02, 0x00, 0x02]),
+            .simdgroupMmaRevCD(
+                raw: [0x2f, 0x00, 0x05, 0xcb, 0x20, 0x20, 0xaf, 0x0a, 0x28, 0x08, 0x14, 0x00, 0x00, 0x09]
+            ),
+            .stop
+        ]
+        for inst in revCSamples {
+            let bytes = inst.encode()
+            let decoded = AGX3Instruction.decode(bytes, at: 0, revision: .agx3RevC)
+            #expect(decoded?.0 == inst && decoded?.1 == bytes.count)
+        }
+
+        // M6 / G19p (RevD) codec round-trips (fixed 8B FP32 ALU, 6B SIMD reduce, compact barriers, 08 00/08 04)
+        let revDSamples: [AGX3Instruction] = [
+            .binaryFloatRevD(op: .add, srcA: 5, srcB: 1, negateSrcB: false),
+            .binaryFloatRevD(op: .mul, srcA: 5, srcB: 1, negateSrcB: false),
+            .binaryFloatRevD(op: .add, srcA: 1, srcB: 5, negateSrcB: true),
+            .binaryFloatImmRevD(literal: 0xb9, src: 1),
+            .fma32RevD(srcA: 1, srcB: 5, tail: [0x21, 0x08]),
+            .minMaxFloatRevD(op: .min),
+            .minMaxFloatRevD(op: .max),
+            .simdReduceRevD(op: .sum, routing: [0x01, 0x00]),
+            .simdReduceRevD(op: .product, routing: [0x01, 0x00]),
+            .simdReduceRevD(op: .min, routing: [0x01, 0x00]),
+            .simdReduceRevD(op: .max, routing: [0x01, 0x00]),
+            .barrierCompact(scope: .threadgroup),
+            .barrierCompact(scope: .device),
+            .memoryWaitRevD,
+            .nopRevD,
+            .stopRevD
+        ]
+        for inst in revDSamples {
+            let bytes = inst.encode()
+            let decoded = AGX3Instruction.decode(bytes, at: 0, revision: .agx3RevD)
+            #expect(decoded?.0 == inst && decoded?.1 == bytes.count)
+        }
+        // RevD 08 00/08 04 must not falsely decode under RevA/RevB.
+        #expect(AGX3Instruction.decode([0x08, 0x00], at: 0, revision: .agx3RevA) == nil)
+        #expect(AGX3Instruction.decode([0x08, 0x04], at: 0, revision: .agx3RevA) == nil)
+    }
+
+    @Test("AGXArchitecture & AGXRevision classify M1–M6 & A13–A19 Pro hardware specs and aliases")
+    func verifiesAGXArchitectureAndRevisionCatalog() {
+        #expect(AGXArchitecture.known.count == 24)
+        #expect(AGXArchitecture.resolveArchName("m4") == "applegpu_g16g")
+        #expect(AGXArchitecture.resolveArchName("m5") == "applegpu_g17g")
+        #expect(AGXArchitecture.resolveArchName("m6") == "applegpu_g18g")
+        #expect(AGXArchitecture.resolveArchName("a17-pro") == "applegpu_g16p")
+        #expect(AGXArchitecture.resolveArchName("a19-pro") == "applegpu_g18p")
+
+        let m2 = AGXArchitecture.named("applegpu_g14s")
+        #expect(m2?.gpuFamily == .apple8 && m2?.supportsDynamicCaching == false)
+        let m4 = AGXArchitecture.named("applegpu_g16g")
+        #expect(m4?.gpuFamily == .apple9 && m4?.revision == .agx3RevB && m4?.supportsNeuralAccelerators == false)
+        let m5 = AGXArchitecture.named("applegpu_g17g")
+        #expect(m5?.gpuFamily == .apple10 && m5?.revision == .agx3RevC && m5?.supportsNeuralAccelerators == true)
+        let m6 = AGXArchitecture.named("applegpu_g18g")
+        #expect(m6?.gpuFamily == .apple11 && m6?.revision == .agx3RevD && m6?.supportsNeuralAccelerators == true)
+        #expect(AGXArchitecture.named("applegpu_g15p")?.isa == .agx2)
+        #expect(AGXArchitecture.named("applegpu_g16p")?.subtype == 0x1b3)
+        // Runtime MTLBinaryArchive serialized on AGX2 emits generic subtype 0x002.
+        #expect(AGXRevision.classify(subtype: 0x002) == .agx2Unified)
     }
 
     #if os(macOS) && canImport(Metal)
+        @Test("Pure-al AIR compiles & audits cleanly across M4 (g16g), M5 (g17g), M6 (g18g) & iOS targets")
+        func verifiesM4M5M6AndIOSCrossRevisionTargets() throws {
+            let src = """
+                safe mod demo.m456_gpu
+
+                target(metal)
+                pub fun al_vec_add_g(_ a: Span<f32>, _ b: Span<f32>, mut out: Span<f32>, gid: u32) {
+                    out[gid] = a[gid] + b[gid]
+                }
+
+                target(metal)
+                pub fun al_fma_simd_g(_ a: Span<f32>, mut out: Span<f32>, scale: f32, gid: u32) {
+                    let v: f32 = Gpu.fma(a[gid], scale, 1.5)
+                    let s: f32 = Gpu.simd_sum(v)
+                    Gpu.barrier()
+                    out[gid] = s
+                }
+                """
+            let checked = Checker.check(try Parser.parse(src))
+            #expect(checked.isValid, "diags: \(checked.diagnostics)")
+
+            let airIOS = try MetalAIREmitter.emit(checked, platform: .iOS)
+            #expect(airIOS.airIR.contains("air64_v29-apple-ios27.2.0"))
+
+            // AGX2-Unified: iOS A16 (g15p) is byte-identical to macOS M2 Pro (g14s).
+            let (g15pBin, _) = try MetalAIRToolchain.compileAGXArchive(checked, arch: "a16")
+            let (g14sBin, _) = try MetalAIRToolchain.compileAGXArchive(checked, arch: "m2-pro")
+            #expect(
+                AGXBinaryArchive.slices(in: g15pBin).map(\.textBytes)
+                    == AGXBinaryArchive.slices(in: g14sBin).map(\.textBytes)
+            )
+
+            // M4 (g16g) vs iOS A17 Pro (g16p) vs Base M3 (g15g): RevB byte-identical & 16B shorter than RevA.
+            let (m3Bin, _) = try MetalAIRToolchain.compileAGXArchive(checked, arch: "m3")
+            let (m4Bin, _) = try MetalAIRToolchain.compileAGXArchive(checked, arch: "m4")
+            let (a17Bin, _) = try MetalAIRToolchain.compileAGXArchive(checked, arch: "a17-pro")
+            let m3Slices = AGXBinaryArchive.slices(in: m3Bin)
+            let m4Slices = AGXBinaryArchive.slices(in: m4Bin)
+            let a17Slices = AGXBinaryArchive.slices(in: a17Bin)
+            #expect(m4Slices.map(\.textBytes) == a17Slices.map(\.textBytes))
+            #expect(m3Slices[0].textBytes.count == m4Slices[0].textBytes.count + 16)
+
+            // M5 (g17g, Apple10 RevC): audits SIMD reduce, compact barrier, memoryWaitRevC, and stop!
+            let m5Rep = try MetalAIRToolchain.auditAGX(checked, arch: "m5")
+            #expect(m5Rep.archName == "applegpu_g17g" && m5Rep.agx3Audits.count == 2)
+            #expect(
+                m5Rep.agx3Audits.allSatisfy { $0.revision == .agx3RevC && $0.memoryWaitCount >= 1 && $0.stopCount >= 1 }
+            )
+            #expect(m5Rep.agx3Audits.contains { $0.simdCount >= 1 && $0.barrierCount >= 1 })
+
+            // M6 (g18g, Apple11 RevD): audits fixed-8B FP32 ALU, 6B SIMD reduce, barrier, wait, nop, stop
+            // AND verifies checked equal-length fadd32 (0xe5) -> fmul32 (0xed) patching on M6!
+            let (m6Bin, _) = try MetalAIRToolchain.compileAGXArchive(checked, arch: "m6")
+            let m6Audits = AGXBinaryArchive.auditAGX3Slices(in: m6Bin)
+            #expect(m6Audits.count == 2)
+            #expect(
+                m6Audits.allSatisfy {
+                    $0.revision == .agx3RevD && $0.memoryWaitCount >= 1 && $0.nopCount > 0 && $0.stopCount >= 1
+                }
+            )
+            #expect(m6Audits.contains { $0.simdCount >= 1 && $0.barrierCount >= 1 })
+
+            let m6Slice0 = try #require(AGXBinaryArchive.slices(in: m6Bin).first)
+            let m6Add = try #require(
+                AGXBinaryArchive.disassembleAGX3(m6Slice0.textBytes, revision: .agx3RevD)
+                    .first {
+                        if case .binaryFloatRevD(op: .add, _, _, false) = $0.instruction { return true }
+                        return false
+                    }?
+                    .instruction
+            )
+            if case .binaryFloatRevD(_, let srcA, let srcB, _) = m6Add {
+                let m6Mul = AGX3Instruction.binaryFloatRevD(op: .mul, srcA: srcA, srcB: srcB, negateSrcB: false)
+                let (patchedM6, replaced) = try AGXBinaryArchive.patchAGX3(
+                    archiveData: m6Bin,
+                    replacing: m6Add,
+                    with: m6Mul
+                )
+                #expect(replaced == 1 && patchedM6.count == m6Bin.count)
+                let patchedSlice0 = try #require(AGXBinaryArchive.slices(in: patchedM6).first)
+                let hasMul = AGXBinaryArchive.disassembleAGX3(patchedSlice0.textBytes, revision: .agx3RevD)
+                    .contains {
+                        $0.instruction == m6Mul
+                    }
+                #expect(hasMul)
+            }
+        }
+
         @Test("Pure-al target(metal) compiles directly to AIR -> .metallib (0 MSL) & executes bit-exact on Apple GPU")
         func verifiesPureAlMetalAIRExecutesOnGPU() throws {
             let src = """

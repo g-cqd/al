@@ -3,10 +3,13 @@ internal import AlParse
 internal import Foundation
 
 /// Compiles `target(ane)` `al` neural/tensor functions into Apple Neural Engine **MIL (`program(1.3)`)**
-/// enforcing Basalt's hardware-verified ANE invariants (`Basalt/Sources/BasaltANE/Lowering/`):
+/// targeting every ANE generation from A11 (`h10`, 2017) through M6 (`h18g`), A20 (`h19`), and Watch S11+ (`m12`).
+///
+/// Enforces hardware-verified ANE invariants:
 /// - Input/output surface indices follow strict **UTF-8 ASCII byte order** of MIL parameter identifiers.
 /// - Float constants use exact **fixed-point spelling** (exponent notation refused to avoid silent 0-epsilons).
 /// - Innermost FP16 tensor extents align to **32 elements (64-byte hardware stride)** (`surfaceByteCount`).
+/// - Legacy A11–A13 (`h10`–`h12`) targets lower `Ane.silu(x)` to `mul(x, sigmoid(x))` under `ios15` opset.
 public enum ANEMILEmitter {
     public struct Binding: Sendable, Equatable {
         public let name: String
@@ -30,6 +33,8 @@ public enum ANEMILEmitter {
     public struct EmittedMIL: Sendable, Equatable {
         public let text: String
         public let functionName: String
+        public let target: ANEArchitecture
+        public let opset: ANEMILOpset
         /// Inputs sorted in exact ANE surface-index order (UTF-8 ASCII byte order of `milIdentifier`).
         public let inputs: [Binding]
         public let outputs: [Binding]
@@ -40,6 +45,7 @@ public enum ANEMILEmitter {
         var env: [String: String] = [:]
         var nextTmp: Int = 0
         var defaultShape: [Int]
+        var supportsNativeSiLU: Bool
 
         mutating func fresh(_ stem: String) -> String {
             nextTmp += 1
@@ -50,7 +56,9 @@ public enum ANEMILEmitter {
     /// Emits Apple MIL `program(1.3)` for the first `target(ane)` function in `checked`.
     public static func emit(
         _ checked: CheckedModule,
-        tensorShape: [Int] = [1, 64, 1, 16]
+        tensorShape: [Int] = [1, 64, 1, 16],
+        target: ANEArchitecture = .defaultMac,
+        opset: ANEMILOpset? = nil
     ) throws(MetalEmitError) -> EmittedMIL {
         guard let fn = findANEFunction(in: checked) else {
             throw MetalEmitError("no target(ane) function found in module '\(checked.module.name)'")
@@ -59,9 +67,10 @@ public enum ANEMILEmitter {
             throw MetalEmitError("ANE MIL requires 4D NCHW shape [1, C, 1, S] with positive extents")
         }
 
+        let resolvedOpset = opset ?? target.recommendedOpset
         let shapeStr = "[\(tensorShape.map(String.init).joined(separator: ", "))]"
         var rawInputs: [Binding] = []
-        var state = LowerState(defaultShape: tensorShape)
+        var state = LowerState(defaultShape: tensorShape, supportsNativeSiLU: target.supportsNativeSiLU)
 
         for p in fn.params {
             let ident = sanitizeMILIdentifier(p.name)
@@ -78,16 +87,26 @@ public enum ANEMILEmitter {
         let outBinding = Binding(name: "out", milIdentifier: resultVar, shape: tensorShape)
 
         let bodyLines = state.statements.map { "        \($0)" }.joined(separator: "\n")
+        let buildInfo =
+            "{{\"coremlc-component-MIL\", \"3510.2.1\"}, {\"coremlc-version\", \"3505.4.1\"}, "
+            + "{\"coremltools-component-milinternal\", \"\"}, {\"coremltools-version\", \"9.0\"}}"
         let program = """
             program(1.3)
-            [buildInfo = dict<string, string>({{"coremlc-component-MIL", "3510.2.1"}, {"coremlc-version", "al-ane-mil"}})]
+            [buildInfo = dict<string, string>(\(buildInfo))]
             {
-                func main<ios18>(\(paramSig)) {
+                func main<\(resolvedOpset.rawValue)>(\(paramSig)) {
             \(bodyLines)
                 } -> (\(resultVar));
             }
             """
-        return EmittedMIL(text: program, functionName: fn.name, inputs: sortedInputs, outputs: [outBinding])
+        return EmittedMIL(
+            text: program,
+            functionName: fn.name,
+            target: target,
+            opset: resolvedOpset,
+            inputs: sortedInputs,
+            outputs: [outBinding]
+        )
     }
 
     /// Formats a finite float in fixed-point MIL spelling; returns `nil` when scientific notation would be required.
@@ -95,8 +114,7 @@ public enum ANEMILEmitter {
         guard value.isFinite else { return nil }
         let absV = abs(value)
         if absV != 0.0 && (absV < 1e-6 || absV >= 1e9) { return nil }
-        let s = String(format: "%.6f", value)
-        return s
+        return String(format: "%.6f", value)
     }
 
     /// Exact C-style UTF-8 byte order matching ANEC's surface-index sorting (`MILBinding.precedes`).
@@ -195,6 +213,17 @@ public enum ANEMILEmitter {
         state: inout LowerState
     ) throws(MetalEmitError) -> String {
         switch opName {
+            case "silu" where args.count >= 1 && !state.supportsNativeSiLU:
+                let x = try lowerExpr(args[0].value, shapeStr: shapeStr, state: &state)
+                let sig = state.fresh("sig")
+                let out = state.fresh("silu")
+                state.statements.append(
+                    "tensor<fp16, \(shapeStr)> \(sig) = sigmoid(x=\(x))[name=string(\"\(sig)\")];"
+                )
+                state.statements.append(
+                    "tensor<fp16, \(shapeStr)> \(out) = mul(x=\(x), y=\(sig))[name=string(\"\(out)\")];"
+                )
+                return out
             case "relu", "sigmoid", "tanh", "silu", "gelu", "exp", "abs",
                 "rsqrt" where args.count >= 1:
                 let x = try lowerExpr(args[0].value, shapeStr: shapeStr, state: &state)
