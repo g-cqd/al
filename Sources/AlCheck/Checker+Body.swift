@@ -3,6 +3,9 @@ internal import AlParse
 extension Checker {
     static func checkBlock(_ block: BlockExpr, ctx: inout FunctionContext) -> AlType {
         let savedDeferCount = ctx.activeDeferBlocks.count
+        // A binding declared inside the block (`let x` shadowing an outer `var x`) ends with it.
+        let savedImmutable = ctx.immutableBindings
+        defer { ctx.immutableBindings = savedImmutable }
         var localDefers: [(onError: Bool, body: BlockExpr)] = []
         for stmt in block.statements {
             if case .deferStmt(let onError, let body) = stmt {
@@ -77,6 +80,7 @@ extension Checker {
                 checkGhostBinding(name: name, tyExpr: tyExpr, val: val, ctx: &ctx)
 
             case .assign(let target, _, let val):
+                checkMutable(target, what: "assign to", ctx: &ctx)
                 let rhsTy = checkExpr(val, ctx: &ctx)
                 if let lhsTy = ctx.env[target] {
                     if rhsTy.isSecret && !lhsTy.isSecret {
@@ -90,9 +94,11 @@ extension Checker {
                 }
 
             case .memberAssign(let target, let field, _, let val):
+                checkMutable(target, what: "mutate a field of", ctx: &ctx)
                 checkMemberAssign(target: target, field: field, val: val, ctx: &ctx)
 
-            case .indexAssign(_, let idx, let val):
+            case .indexAssign(let target, let idx, let val):
+                checkMutable(target, what: "write through", ctx: &ctx)
                 if checkExpr(idx, ctx: &ctx).isSecret {
                     ctx.error("secret value cannot be used as an array/span index (cache timing side-channel)")
                 }
@@ -355,7 +361,7 @@ extension Checker {
     }
 
     private static func checkMember(base: Expr, name: String, ctx: inout FunctionContext) -> AlType {
-        if case .ident("reflect") = base, name == "declassify" {
+        if case .ident("reflect") = base, name == "declassify", ctx.fnName != testFunctionName {
             ctx.error("'reflect.declassify' is only allowed inside 'spec' or 'proof' blocks, never in runtime code")
         }
         if case .ident(let enumName) = base, ctx.enumLayouts[enumName]?.case(name) != nil {

@@ -31,4 +31,10 @@ extension Checker {
         ctx.inAwait = prev
         return ty
     }
+
+    /// `let` bindings and parameters not passed `mut` cannot be reassigned or written through.
+    static func checkMutable(_ target: String, what: String, ctx: inout FunctionContext) {
+        guard ctx.immutableBindings.contains(target) else { return }
+        ctx.error("cannot \(what) '\(target)': it is a 'let' binding or a parameter not declared 'mut'")
+    }
 }

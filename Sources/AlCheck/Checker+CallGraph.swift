@@ -18,8 +18,12 @@ extension Checker {
         )
     }
 
-    /// Test display name (`test` or `suite :: test`) → callee keys resolved in its body. Test bodies are not
-    /// fully diagnosed yet; only errors for code that would silently miscompile (`Str` length/subscript) are kept.
+    /// Name a test body is checked under. Tests may `reflect.declassify` (comparing a secret result is their job),
+    /// loop without a `limit`, and call actor-isolated functions without `await`.
+    static let testFunctionName = "__al_test__"
+
+    /// Test display name (`test` or `suite :: test`) → callee keys resolved in its body. Every diagnostic in a test
+    /// body is reported under `test <name>`.
     static func testCallEdges(
         module: ModuleFile,
         tables: ModuleTables,
@@ -68,7 +72,7 @@ extension Checker {
             isAsync: test.isAsync,
             isThrows: test.isThrows,
             target: nil,
-            name: "__al_test__",
+            name: testFunctionName,
             genericParams: [],
             params: params,
             returnType: .named(name: "bool", args: []),
@@ -77,9 +81,11 @@ extension Checker {
         )
         var ctx = makeContext(fn: fn, qualifiedName: fn.name, enclosingType: nil, policy: module.policy, tables: tables)
         checkFunctionHeader(fn, module: module, ctx: &ctx)
+        // The test runner drives each test: it may loop without a `limit` (a hang is a failing test, bounded by
+        // the runner) and call actor-isolated code synchronously (the harness serializes tests).
+        ctx.allowsDiv = true
         _ = checkBlock(fn.body, ctx: &ctx)
         diagnostics += ctx.diagnostics
-            .filter { $0.message == unsupportedStrAccess }
             .map { CheckDiagnostic(message: $0.message, functionName: "test \(test.name)", code: $0.code) }
         return ctx.resolvedCallees
     }

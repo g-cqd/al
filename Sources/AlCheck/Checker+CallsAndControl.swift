@@ -312,7 +312,7 @@ extension Checker {
             consumeLinear(receiver, ctx: &ctx)
         }
         if let targetIso = ctx.fnIsolation[name], case .actor(let targetActor) = targetIso,
-            !ctx.isolation.matchesDomain(targetIso), !ctx.inAwait
+            !ctx.isolation.matchesDomain(targetIso), !ctx.inAwait, ctx.fnName != testFunctionName
         {
             ctx.error(
                 "calling '\(name)' isolated to 'isolated(\(targetActor))' from a different isolation domain requires 'await'"

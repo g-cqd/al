@@ -6,7 +6,7 @@ public enum Checker {
     struct FunctionContext {
         let policy: SafetyPolicy
         let isCT: Bool
-        let allowsDiv: Bool
+        var allowsDiv: Bool
         let isAsync: Bool
         let thrownType: AlType?
         let isolation: ActorIsolation
@@ -391,7 +391,7 @@ extension Checker {
             if param.isGhost {
                 ctx.ghostBindings.insert(param.name)
             }
-            if param.mode != .mut {
+            if param.mode != .mut, param.mode != .out {
                 ctx.immutableBindings.insert(param.name)
             }
             if ty.isLinear, param.mode == .move, param.name != "self" {
