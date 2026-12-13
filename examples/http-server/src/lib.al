@@ -1,37 +1,43 @@
+/// Pure-`al` multi-threaded HTTP/1.1 loopback server powered by `al.std.http.*` (`proven`),
+/// linear [[TcpListener]]/[[TcpStream]], RFC 9110 `Clock.format_imf_fixdate`, and `async let`.
 mod http_server
 
-use al.std.net.tcp
-use al.std.text.string
 use al.std.concurrency.atomic
+use al.std.http.server.server
+use al.std.http.types
+use al.std.net.tcp
+use al.std.time.clock
 
-/// Pure-`al` multi-threaded HTTP/1.1 loopback server using linear [[TcpListener]]/[[TcpStream]],
-/// typed `throws(NetError)`, linear [[String]], and concurrent `async let` workers.
-pub struct HttpServer {
-    /// Returns `true` when `req[0..<len]` begins with an HTTP `GET ` request line (`'G' 'E' 'T' ' '`).
-    pub fun is_get_request(_ req: Span<u8>, len: usize) -> bool {
-        len >= 4 && req[0] == 71 && req[1] == 69 && req[2] == 84 && req[3] == 32
-    }
-
-    /// Formats a minimal HTTP/1.1 response header + body into a linear [[String]].
-    pub fun format_ok_response(body_len: u64) throws(StringError) -> String {
-        var sb: String = "HTTP/1.1 200 OK\r\nContent-Length: "
-        try sb.push_u64(body_len)
-        try sb.push_str("\r\n\r\n", len: 4)
-        sb
-    }
-
-    /// Serves `expected_requests` sequential HTTP/1.1 connections on `listener`, returning count served.
+/// Loopback HTTP/1.1 example server backed directly by the `100% proven` `al.std.http.server.server` engine.
+pub struct ExampleHttpServer {
+    /// Serves `expected` sequential HTTP/1.1 connections on `listener` via `HttpServer.handle_bytes`,
+    /// enforcing RFC 9110/9112 parsing, `Host` validation, smuggling rejection & RFC 9110 `Date:`.
     pub fun serve_batch(_ listener: TcpListener, expected: u32) throws(NetError) -> u32 {
         var served: u32 = 0
-        var rx = Span<u8>(capacity: 256)
-        for served < expected limit expected - served {
+        var rx = Span<u8>(capacity: 4_096)
+        var tx = Span<u8>(capacity: 8_192)
+        var close_flag = Span<u32>(capacity: 1)
+        var date29 = Span<u8>(capacity: 32)
+        let now_s: i64 = Clock.unix_sec()
+        let safe_s: u64 = (now_s >= 0 && now_s <= 253_402_300_799) ? (now_s as u64) : 784_111_777
+        let _dn: usize = Clock.format_imf_fixdate(safe_s, mut date29)
+        let limits: HttpLimits = HttpLimits.defaults()
+
+        let count: usize = expected as usize
+        for _ in 0..count {
             let conn: TcpStream = try listener.accept_stream()
             let ready: bool = try conn.wait_readable()
             if ready {
-                let n: i64 = try conn.recv_into(mut rx, len: 256)
-                if n > 0 && HttpServer.is_get_request(rx, len: n as usize) {
-                    let _sent: i64 = try conn.send_str("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok", len: 40)
-                    served += 1
+                let n: i64 = try conn.recv_into(mut rx, len: 4_096)
+                if n > 0 && (n as usize) <= 4_096 {
+                    let wn: usize = HttpServer.handle_bytes(
+                        rx, rx_len: n as usize, limits: limits, date29,
+                        max_pipelined: 1, mut tx, mut close_flag
+                    )
+                    if wn > 0 && wn <= tx.len {
+                        let _sent: i64 = try conn.send_bytes(tx, len: wn)
+                        served = served +% 1
+                    }
                 }
             }
         }
@@ -39,39 +45,41 @@ pub struct HttpServer {
     }
 }
 
-suite "Pure-al Multi-Threaded HTTP/1.1 Server (Linear TCP + async let + String)" {
-    serialized async throws test "Serves 4 real HTTP/1.1 GET /health requests over loopback TCP with zero leaked sockets" {
+suite "Pure-al HTTP/1.1 Server powered by al.std.http.* (Linear TCP + async let)" {
+    serialized async throws test "Serves RFC 9112 /plaintext & rejects CL+TE smuggling over loopback TCP" {
         let listener: TcpListener = try TcpListener.bind_loopback(port: 0, backlog: 64)
         let port: u16 = listener.port()
 
         async let server_served: u32 = {
             do {
-                try HttpServer.serve_batch(listener, expected: 4)
+                try ExampleHttpServer.serve_batch(listener, expected: 4)
             } catch _err {
                 0
             }
         }
 
         var ok_responses: Atomic<u64> = Atomic<u64>.create(0)
-        var rx = Span<u8>(capacity: 128)
-        for _i in 0..4 {
+        var rx = Span<u8>(capacity: 512)
+        // 3 valid HTTP/1.1 GET /plaintext requests -> 200 OK
+        for _i in 0..3 {
             let client: TcpStream = try TcpStream.connect_loopback(port: port)
-            let _s: i64 = try client.send_str("GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n", len: 41)
+            let req: Span<u8> = "GET /plaintext HTTP/1.1\r\nHost: localhost\r\n\r\n"
+            let _s: i64 = try client.send_bytes(req, len: req.len)
             let ready: bool = try client.wait_readable()
-            let n: i64 = ready ? (try client.recv_into(mut rx, len: 128)) : 0
-            // Verify "HTTP/1.1 200 OK" + trailing "ok"
-            if n == 40 && rx[9] == 50 && rx[10] == 48 && rx[11] == 48 && rx[38] == 111 && rx[39] == 107 {
+            let n: i64 = ready ? (try client.recv_into(mut rx, len: 512)) : 0
+            if n > 80 && rx[9] == 50 && rx[10] == 48 && rx[11] == 48 {
                 let _prev: u64 = ok_responses.fetch_add(1)
             }
         }
+        // 1 CL+TE smuggling attempt -> 400 Bad Request
+        let bad_client: TcpStream = try TcpStream.connect_loopback(port: port)
+        let smuggle: Span<u8> = "POST /echo HTTP/1.1\r\nHost: localhost\r\nContent-Length: 5\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n"
+        let _bs: i64 = try bad_client.send_bytes(smuggle, len: smuggle.len)
+        let bready: bool = try bad_client.wait_readable()
+        let bn: i64 = bready ? (try bad_client.recv_into(mut rx, len: 512)) : 0
+        let rejected_400: bool = bn > 40 && rx[9] == 52 && rx[10] == 48 && rx[11] == 48
 
         let served: u32 = await server_served
-        let hdr_ok: bool = do {
-            let hdr: String = try HttpServer.format_ok_response(body_len: 2)
-            hdr.equals_str("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n", len: 38)
-        } catch _e {
-            false
-        }
-        served == 4 && ok_responses.load() == 4 && hdr_ok
+        served == 4 && ok_responses.load() == 3 && rejected_400
     }
 }

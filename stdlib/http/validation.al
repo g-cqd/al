@@ -203,21 +203,18 @@ pub struct FieldValidation {
 }
 
 test "FieldValidation validates IPv6 Host, rejects bad port, matches absolute-form & scans Connection tokens" {
-    var b: Span<u8> = StackBuf.alloc(64)
-    // "[::1]:8080" at 0..10
-    b[0]=91;b[1]=58;b[2]=58;b[3]=49;b[4]=93;b[5]=58;b[6]=56;b[7]=48;b[8]=56;b[9]=48
-    // "a:99999" at 10..17 (port > 65535 -> invalid)
-    b[10]=97;b[11]=58;b[12]=57;b[13]=57;b[14]=57;b[15]=57;b[16]=57
-    // "keep-alive, close" at 20..37
-    b[20]=107;b[21]=101;b[22]=101;b[23]=112;b[24]=45;b[25]=97;b[26]=108;b[27]=105;b[28]=118;b[29]=101
-    b[30]=44;b[31]=32;b[32]=99;b[33]=108;b[34]=111;b[35]=115;b[36]=101
-    // "http://x.com/p" at 40..54, host "X.COM" at 55..60
-    b[40]=104;b[41]=116;b[42]=116;b[43]=112;b[44]=58;b[45]=47;b[46]=47;b[47]=120;b[48]=46;b[49]=99;b[50]=111;b[51]=109;b[52]=47;b[53]=112
-    b[55]=88;b[56]=46;b[57]=67;b[58]=79;b[59]=77
+    let v6: Span<u8> = "[::1]:8080"
+    let bad_p: Span<u8> = "a:99999"
+    let conn: Span<u8> = "keep-alive, close"
+    let abs_uri: Span<u8> = "http://x.com/p"
+    var combo = Span<u8>(capacity: 32)
+    for i in 0..14 { combo[i] = abs_uri[i] }
+    let good_h: Span<u8> = "X.COM"
+    for i in 0..5 { combo[16 + i] = good_h[i] }
 
-    FieldValidation.is_valid_host(b, off: 0, len: 10)
-        && !FieldValidation.is_valid_host(b, off: 10, len: 7)
-        && FieldValidation.scan_connection_flags(b, off: 20, len: 17) == 3
-        && FieldValidation.absolute_target_matches_host(b, target_off: 40, target_len: 14, host_off: 55, host_len: 5)
-        && !FieldValidation.absolute_target_matches_host(b, target_off: 40, target_len: 14, host_off: 0, host_len: 5)
+    FieldValidation.is_valid_host(v6, off: 0, len: 10)
+        && !FieldValidation.is_valid_host(bad_p, off: 0, len: 7)
+        && FieldValidation.scan_connection_flags(conn, off: 0, len: 17) == 3
+        && FieldValidation.absolute_target_matches_host(combo, target_off: 0, target_len: 14, host_off: 16, host_len: 5)
+        && !FieldValidation.absolute_target_matches_host(combo, target_off: 0, target_len: 14, host_off: 0, host_len: 5)
 }

@@ -10,6 +10,7 @@ struct ReferenceGraph {
         let isRoot: Bool
         /// Name as written in the source (overloads are registered under their mangled checker name).
         let displayName: String
+        let file: String
 
         var unusedRule: String {
             kind == "function" || kind == "method" ? DeadCode.ruleUnusedFunction : DeadCode.ruleUnusedType
@@ -24,37 +25,75 @@ struct ReferenceGraph {
     /// Every name referenced anywhere (bodies, tests, signatures), including `Type.case` and `.case`.
     private(set) var allReferences: Set<String> = []
 
-    init(module: ModuleFile, local: [Decl]) {
-        for decl in local { register(decl, module: module) }
-        for decl in module.declarations { addEdges(decl) }
+    init() {}
+
+    init(module: ModuleFile, local: [Decl], file: String = "") {
+        addModule(module: module, local: local, file: file, publicIsRoot: true)
     }
 
-    private mutating func register(_ decl: Decl, module: ModuleFile) {
+    mutating func addModule(
+        module: ModuleFile,
+        local: [Decl],
+        file: String,
+        publicIsRoot: Bool = true
+    ) {
+        for decl in local { register(decl, module: module, file: file, publicIsRoot: publicIsRoot) }
+        for decl in local { addEdges(decl) }
+        // Also capture any edges from imported declarations when analyzing a single file
+        if module.localDeclStartIndex > 0, declarations.allSatisfy({ $0.file == file }) {
+            for decl in module.declarations[..<min(module.localDeclStartIndex, module.declarations.count)] {
+                addEdges(decl)
+            }
+        }
+    }
+
+    private mutating func register(_ decl: Decl, module: ModuleFile, file: String, publicIsRoot: Bool) {
         let rootAll = module.isSeam
         switch decl {
             case .function(let fn):
-                add(fn.name, "function", root: rootAll || fn.visibility >= .package || fn.isNative || fn.name == "main")
+                let visRoot = publicIsRoot && fn.visibility >= .package
+                add(
+                    fn.name,
+                    "function",
+                    root: rootAll || visRoot || fn.isNative || fn.name == "main",
+                    file: file
+                )
             case .structDecl(let s):
-                add(s.name, "type", root: rootAll || s.visibility >= .package)
-                for m in s.methods { add("\(s.name).\(m.name)", "method", root: rootAll || m.visibility >= .package) }
+                let visRoot = publicIsRoot && s.visibility >= .package
+                add(s.name, "type", root: rootAll || visRoot, file: file)
+                for m in s.methods {
+                    let mRoot = publicIsRoot && m.visibility >= .package
+                    add("\(s.name).\(m.name)", "method", root: rootAll || mRoot, file: file)
+                }
             case .enumDecl(let e):
-                add(e.name, "type", root: rootAll || e.isPublic)
-                for m in e.methods { add("\(e.name).\(m.name)", "method", root: rootAll || m.visibility >= .package) }
+                let visRoot = publicIsRoot && e.isPublic
+                add(e.name, "type", root: rootAll || visRoot, file: file)
+                for m in e.methods {
+                    let mRoot = publicIsRoot && m.visibility >= .package
+                    add("\(e.name).\(m.name)", "method", root: rootAll || mRoot, file: file)
+                }
             case .actorDecl(let a):
-                add(a.name, "type", root: rootAll || a.isPublic)
-                for m in a.methods { add("\(a.name).\(m.name)", "method", root: rootAll || m.visibility >= .package) }
+                let visRoot = publicIsRoot && a.isPublic
+                add(a.name, "type", root: rootAll || visRoot, file: file)
+                for m in a.methods {
+                    let mRoot = publicIsRoot && m.visibility >= .package
+                    add("\(a.name).\(m.name)", "method", root: rootAll || mRoot, file: file)
+                }
             case .protocolDecl(let p):
-                add(p.name, "type", root: rootAll || p.isPublic)
-                for r in p.requirements { add("\(p.name).\(r.name)", "method", root: true) }
+                let visRoot = publicIsRoot && p.isPublic
+                add(p.name, "type", root: rootAll || visRoot, file: file)
+                for r in p.requirements { add("\(p.name).\(r.name)", "method", root: true, file: file) }
             default:
                 break
         }
     }
 
-    private mutating func add(_ name: String, _ kind: String, root: Bool) {
+    private mutating func add(_ name: String, _ kind: String, root: Bool, file: String) {
         guard index[name] == nil else { return }
         index[name] = declarations.count
-        declarations.append(Node(name: name, kind: kind, isRoot: root, displayName: Self.displayName(name)))
+        declarations.append(
+            Node(name: name, kind: kind, isRoot: root, displayName: Self.displayName(name), file: file)
+        )
     }
 
     private mutating func addEdges(_ decl: Decl) {
@@ -163,7 +202,9 @@ struct ReferenceGraph {
             default: return []
         }
     }
+}
 
+extension ReferenceGraph {
     struct PureAlAnalysis {
         let liveInProduction: Set<String>
         let liveWithTests: Set<String>

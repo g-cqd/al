@@ -1,14 +1,11 @@
-/// Linear POSIX/Darwin UDP socket (`UdpSocket`) with `SO_REUSEPORT`, non-blocking mode & `sendto`/`recvfrom` (`proven`).
+/// Linear POSIX/Darwin UDP socket (`UdpSocket`) with `SO_REUSEPORT` & `sendto`/`recvfrom` (`proven`).
+///
+/// Shares POSIX socket bindings & `sockaddr_in` helpers via `al.std.net.posix` (`PosixNet`).
 proven mod al.std.net.udp
 
 use al.std.core.ops
+use al.std.net.posix
 
-/// Direct POSIX / Darwin `libSystem` UDP syscalls (zero C wrapper).
-native fun socket(_ domain: i32, _ kind: i32, _ proto: i32) -> i32
-native fun setsockopt(_ fd: i32, _ level: i32, _ opt: i32, _ val: Span<u32>, _ len: u32) -> i32
-native fun fcntl(_ fd: i32, _ cmd: i32, _ arg: i32) -> i32
-native fun bind(_ fd: i32, _ addr: Span<u8>, _ len: u32) -> i32
-native fun getsockname(_ fd: i32, mut addr: Span<u8>, mut len: Span<u32>) -> i32
 native fun sendto(_ fd: i32, _ buf: Span<u8>, _ len: usize, _ flags: i32, _ addr: Span<u8>, _ addrlen: u32) -> i64
 native fun recvfrom(
     _ fd: i32,
@@ -18,7 +15,6 @@ native fun recvfrom(
     mut addr: Span<u8>,
     mut addrlen: Span<u32>
 ) -> i64
-native fun close(_ fd: i32) -> i32
 
 /// Typed error domain for UDP socket operations.
 pub enum UdpError {
@@ -29,41 +25,16 @@ pub enum UdpError {
     case option_failed
 }
 
-/// IPv4 sockaddr & POSIX UDP constants (`proven`).
+/// UDP helper facade delegating to shared `PosixNet` (`proven`).
 pub struct Udp {
-    pub fun af_inet() -> i32 spec { ensures result == 2 } { 2 }
-    pub fun sock_dgram() -> i32 spec { ensures result == 2 } { 2 }
-    pub fun ipproto_udp() -> i32 spec { ensures result == 17 } { 17 }
-    pub fun sol_socket() -> i32 spec { ensures result == 0xFFFF } { 0xFFFF }
-    pub fun so_reuseaddr() -> i32 spec { ensures result == 0x0004 } { 0x0004 }
-    pub fun so_reuseport() -> i32 spec { ensures result == 0x0200 } { 0x0200 }
-    pub fun f_getfl() -> i32 spec { ensures result == 3 } { 3 }
-    pub fun f_setfl() -> i32 spec { ensures result == 4 } { 4 }
-    pub fun o_nonblock() -> i32 spec { ensures result == 0x0004 } { 0x0004 }
-
-    /// Encodes a Darwin `sockaddr_in` for `127.0.0.1:port` (16 bytes).
     pub fun encode_loopback(mut addr: Span<u8>, port: u16)
-    spec {
-        effects no_alloc, no_recursion
-        requires addr.len >= 16
-        ensures  addr[0] == 16 && addr[1] == 2 && addr[4] == 127 && addr[7] == 1
-    } {
-        for i in 0..16 { addr[i] = 0 }
-        addr[0] = 16
-        addr[1] = 2
-        addr[2] = ((port >> 8) & 0xFF) as u8
-        addr[3] = (port & 0xFF) as u8
-        addr[4] = 127
-        addr[7] = 1
+    spec { effects no_alloc, no_recursion; requires addr.len >= 16 } {
+        PosixNet.encode_loopback(mut addr, port: port)
     }
 
-    /// Decodes big-endian UDP port from `sockaddr_in`.
     pub fun decode_port(_ addr: Span<u8>) -> u16
-    spec {
-        effects no_alloc, no_recursion
-        requires addr.len >= 4
-    } {
-        (((addr[2] as u16) << 8) | (addr[3] as u16))
+    spec { effects no_alloc, no_recursion; requires addr.len >= 4 } {
+        PosixNet.decode_port(addr)
     }
 }
 
@@ -79,54 +50,39 @@ pub linear struct UdpSocket: Releasable {
     /// Enables `SO_REUSEADDR` + `SO_REUSEPORT` when `reuse_port == true` (for thread-per-core QUIC reactors).
     pub fun bind_loopback(port: u16, reuse_port: bool) throws(UdpError) -> UdpSocket
     spec { effects no_alloc, no_recursion } {
-        let fd: i32 = socket(Udp.af_inet(), Udp.sock_dgram(), Udp.ipproto_udp())
+        let fd: i32 = PosixNet.open_socket(domain: PosixNet.af_inet(), kind: PosixNet.sock_dgram(), proto: PosixNet.ipproto_udp())
         if fd < 0 { throw .socket_failed }
-        let yes: Span<u32> = [1]
-        let _r1: i32 = setsockopt(fd, Udp.sol_socket(), Udp.so_reuseaddr(), yes, 4)
+        let _r1: i32 = PosixNet.set_opt_u32(fd, level: PosixNet.sol_socket(), opt: PosixNet.so_reuseaddr(), val: 1)
         if reuse_port {
-            let _r2: i32 = setsockopt(fd, Udp.sol_socket(), Udp.so_reuseport(), yes, 4)
+            let _r2: i32 = PosixNet.set_opt_u32(fd, level: PosixNet.sol_socket(), opt: PosixNet.so_reuseport(), val: 1)
         }
-        var addr: Span<u8> = StackBuf.alloc(16)
-        Udp.encode_loopback(mut addr, port: port)
-        if bind(fd, addr, 16) != 0 {
-            let _c: i32 = close(fd)
-            throw .bind_failed
+        if PosixNet.bind_loopback_fd(fd, port: port) != 0 {
+            PosixNet.close_fd(fd); throw .bind_failed
         }
-        var bound: Span<u8> = StackBuf.alloc(16)
-        var blen: Span<u32> = [16]
-        let _g: i32 = getsockname(fd, mut bound, mut blen)
-        UdpSocket(fd: fd, local_port: Udp.decode_port(bound))
-    }
-
-    /// Switches this UDP socket into `O_NONBLOCK` mode for event-loop reactors.
-    pub fun set_nonblocking(self) throws(UdpError)
-    spec { effects no_alloc, no_recursion } {
-        let flags: i32 = fcntl(self.fd, Udp.f_getfl(), 0)
-        if flags < 0 { throw .option_failed }
-        if fcntl(self.fd, Udp.f_setfl(), flags | Udp.o_nonblock()) != 0 {
-            throw .option_failed
-        }
+        UdpSocket(fd: fd, local_port: PosixNet.bound_port(fd))
     }
 
     /// Sends a single datagram `buf[0..n)` to `127.0.0.1:peer_port`.
     pub fun send_to_loopback(self, _ buf: Span<u8>, len n: usize, port peer_port: u16) throws(UdpError) -> i64
-    spec {
-        effects no_alloc, no_recursion
-        requires n <= buf.len
-    } {
+    spec { effects no_alloc, no_recursion; requires n <= buf.len } {
         var dst: Span<u8> = StackBuf.alloc(16)
-        Udp.encode_loopback(mut dst, port: peer_port)
+        PosixNet.encode_loopback(mut dst, port: peer_port)
         let sent: i64 = sendto(self.fd, buf, n, 0, dst, 16)
         if sent < 0 { throw .send_failed }
         sent
     }
 
+    /// Sends a non-blocking datagram (`MSG_DONTWAIT`) to `127.0.0.1:peer_port`.
+    pub fun send_to_loopback_nonblock(self, _ buf: Span<u8>, len n: usize, port peer_port: u16) -> i64
+    spec { effects no_alloc, no_recursion; requires n <= buf.len } {
+        var dst: Span<u8> = StackBuf.alloc(16)
+        PosixNet.encode_loopback(mut dst, port: peer_port)
+        sendto(self.fd, buf, n, PosixNet.msg_dontwait(), dst, 16)
+    }
+
     /// Receives a datagram into `buf[0..n)` and writes sender `sockaddr_in` into `peer_addr[0..16)`.
     pub fun recv_from(self, mut buf: Span<u8>, len n: usize, mut peer_addr: Span<u8>) throws(UdpError) -> i64
-    spec {
-        effects no_alloc, no_recursion
-        requires n <= buf.len && peer_addr.len >= 16
-    } {
+    spec { effects no_alloc, no_recursion; requires n <= buf.len && peer_addr.len >= 16 } {
         var plen: Span<u32> = [16]
         let got: i64 = recvfrom(self.fd, mut buf, n, 0, mut peer_addr, mut plen)
         if got < 0 { throw .recv_failed }
@@ -135,9 +91,7 @@ pub linear struct UdpSocket: Releasable {
 
     /// Consumes and closes the UDP socket descriptor.
     pub fun release(move self)
-    spec { effects no_alloc, no_recursion } {
-        let _c: i32 = close(self.fd)
-    }
+    spec { effects no_alloc, no_recursion } { PosixNet.close_fd(self.fd) }
 }
 
 test "UdpSocket loopback datagram round-trip with SO_REUSEPORT" {

@@ -79,29 +79,36 @@ extension AlCLI {
         }
     }
 
-    /// `al deadcode <file-or-dir>...`: unused functions, types, enum cases, test-only code & optional `--dead-stores`.
+    /// `al deadcode <file-or-dir>...`: cross-file unused functions, types, enum cases, test-only code & `--dead-stores`.
     static func runDeadCodeCommand(_ args: [String]) {
         let options = FindingOptions(args)
         let includeDeadStores = args.contains("--dead-stores")
+        let appMode = args.contains("--app")
         let targets = FindingOptions.positionals(args)
         let files = targets.flatMap { isDirectory($0) ? collectAlFiles(in: $0) : [$0] }
         guard !files.isEmpty else {
             writeStderr(
-                "usage: al deadcode <file-or-dir>... [--dead-stores] [--format text|json|sarif] [--baseline f] [--write-baseline f] [--accepted f] [--only-changed ref]\n"
+                "usage: al deadcode <file-or-dir>... [--dead-stores] [--app] [--format text|json|sarif] [--baseline f] [--write-baseline f] [--accepted f] [--only-changed ref]\n"
             )
             exit(1)
         }
+        var checkedFiles: [DeadCode.CheckedFile] = []
         var findings: [Finding] = []
         for file in files {
             do {
                 let loaded = try AlMutationEngine.loadModule(path: file)
-                findings += DeadCode.analyze(loaded.checked, file: file)
+                checkedFiles.append(DeadCode.CheckedFile(file: file, checked: loaded.checked))
                 // Statement-precise liveness on the parsed module (the checked module is desugared).
                 if includeDeadStores { findings += DeadStores.analyze(loaded.resolved, file: file) }
             } catch {
                 findings.append(Finding(ruleID: "not-analyzed", severity: .error, message: error.reason, file: file))
             }
         }
+        findings += DeadCode.analyzeCorpus(
+            checkedFiles,
+            includeDeadStores: false,
+            libraryPublicRoots: !appMode
+        )
         reportFindings(findings, tool: "deadcode", files: files, options: options)
     }
 

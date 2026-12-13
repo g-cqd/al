@@ -185,42 +185,15 @@ pub struct HeaderCodec {
         out_val[0] = acc
         true
     }
-
-    /// RFC 9110 §7.2 `Host` value syntax check (closes Host-header injection & cache poisoning).
-    /// Rejects empty, whitespace, CTLs, `@`, `/`, `?`, `#`, `\`.
-    pub fun is_valid_host(_ buf: Span<u8>, off: usize, len n: usize) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        requires off <= 1_000_000 && n <= 4_096 && off + n <= buf.len
-    } {
-        if n == 0 || n > 255 { return false }
-        for i in 0..n {
-            let b: u8 = buf[off + i]
-            if b <= 32 || b >= 127 || b == 64 || b == 47 || b == 63 || b == 35 || b == 92 {
-                return false
-            }
-        }
-        true
-    }
 }
 
-test "HeaderCodec classifies hot headers, validates Host & parses strict Content-Length" {
-    var b: Span<u8> = StackBuf.alloc(64)
-    // "Content-Length" at 0..14
-    b[0]=67;b[1]=111;b[2]=110;b[3]=116;b[4]=101;b[5]=110;b[6]=116;b[7]=45
-    b[8]=76;b[9]=101;b[10]=110;b[11]=103;b[12]=116;b[13]=104
-    // "Transfer-Encoding" at 16..33
-    b[16]=84;b[17]=114;b[18]=97;b[19]=110;b[20]=115;b[21]=102;b[22]=101;b[23]=114
-    b[24]=45;b[25]=69;b[26]=110;b[27]=99;b[28]=111;b[29]=100;b[30]=105;b[31]=110;b[32]=103
-    // "12345" at 40..45, "evil/host" at 48..57, "example.com:8080" -> "a.co" at 58..62
-    b[40]=49;b[41]=50;b[42]=51;b[43]=52;b[44]=53
-    b[48]=101;b[49]=118;b[50]=105;b[51]=108;b[52]=47;b[53]=104;b[54]=111;b[55]=115;b[56]=116
-    b[58]=97;b[59]=46;b[60]=99;b[61]=111
-
+test "HeaderCodec classifies hot headers & parses strict Content-Length" {
+    let h1: Span<u8> = "Content-Length"
+    let h2: Span<u8> = "Transfer-Encoding"
+    let cl_s: Span<u8> = "12345"
     var cl: Span<u64> = StackBuf.alloc_u64(1)
-    let ok_cl: bool = HeaderCodec.parse_content_length(b, off: 40, len: 5, mut cl) && cl[0] == 12_345
-    let ok_id1: bool = HeaderCodec.classify_name(b, off: 0, len: 14) == KnownHeader.content_length()
-    let ok_id2: bool = HeaderCodec.classify_name(b, off: 16, len: 17) == KnownHeader.transfer_encoding()
-    let ok_host: bool = HeaderCodec.is_valid_host(b, off: 58, len: 4) && !HeaderCodec.is_valid_host(b, off: 48, len: 9)
-    ok_cl && ok_id1 && ok_id2 && ok_host
+    let ok_cl: bool = HeaderCodec.parse_content_length(cl_s, off: 0, len: 5, mut cl) && cl[0] == 12_345
+    let ok_id1: bool = HeaderCodec.classify_name(h1, off: 0, len: 14) == KnownHeader.content_length()
+    let ok_id2: bool = HeaderCodec.classify_name(h2, off: 0, len: 17) == KnownHeader.transfer_encoding()
+    ok_cl && ok_id1 && ok_id2
 }

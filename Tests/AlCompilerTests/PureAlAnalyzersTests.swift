@@ -134,4 +134,32 @@ struct PureAlAnalyzersTests {
         #expect(idom[cfg.entry] == cfg.entry)
         #expect(idom[cfg.normalExit] >= 0)
     }
+
+    @Test("Cross-file DeadCode.analyzeCorpus traces calls across files and flags unused pub APIs in --app mode")
+    func crossFileDeadCode() throws {
+        let libSrc = """
+            safe mod lib
+            pub fun used_by_app(x: u32) -> u32 { helper(x) }
+            fun helper(x: u32) -> u32 { x +% 1 }
+            pub fun orphan_pub(x: u32) -> u32 { x +% 2 }
+            """
+        let appSrc = """
+            safe mod app
+            pub fun used_by_app(x: u32) -> u32 { x }
+            pub fun main() -> u32 { used_by_app(41) }
+            """
+        let libChecked = Checker.check(try Parser.parse(libSrc))
+        let appChecked = Checker.check(try Parser.parse(appSrc))
+        #expect(libChecked.isValid && appChecked.isValid)
+        let corpus = [
+            DeadCode.CheckedFile(file: "lib.al", checked: libChecked),
+            DeadCode.CheckedFile(file: "app.al", checked: appChecked)
+        ]
+        // In app mode (libraryPublicRoots: false), main -> used_by_app -> helper are all live; orphan_pub is dead!
+        let findings = DeadCode.analyzeCorpus(corpus, includeDeadStores: false, libraryPublicRoots: false)
+        let deadNames = Set(findings.map { $0.symbol ?? "" })
+        #expect(deadNames.contains("orphan_pub"), "expected orphan_pub dead, got \(findings)")
+        #expect(!deadNames.contains("used_by_app"))
+        #expect(!deadNames.contains("helper"))
+    }
 }
