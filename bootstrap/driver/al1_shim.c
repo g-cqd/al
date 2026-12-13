@@ -10,6 +10,7 @@
 #include <string.h>
 #include <time.h>
 #include "al1_llvm_dl.h"
+#include "al1_llvm_capi.h"
 
 typedef struct { uint8_t *ptr; size_t len; } al_span_u8;
 typedef struct { uint32_t *ptr; size_t len; } al_span_u32;
@@ -36,6 +37,12 @@ extern size_t al1_emit_llvm(
     uint64_t *syms_p, size_t syms_n, uint32_t sym_cnt, uint32_t mod_root,
     uint8_t *out_p, size_t out_n, uint32_t *cur_p, size_t cur_n
 );
+extern size_t al1_emit_llvm_bin(
+    uint8_t *src_p, size_t src_n, uint64_t *toks_p, size_t toks_n,
+    uint32_t *ast_p, size_t ast_n, uint32_t *ext_p, size_t ext_n,
+    uint64_t *syms_p, size_t syms_n, uint32_t sym_cnt, uint32_t mod_root,
+    uint64_t *bin_p, size_t bin_n, uint32_t *cur_p, size_t cur_n
+);
 extern uint32_t al1_extract_imports(
     uint8_t *src_p, size_t src_n, uint64_t *toks_p, size_t toks_n,
     uint8_t *scr_p, size_t scr_n, uint8_t *out_p, size_t out_n, uint32_t *cur_p, size_t cur_n
@@ -54,6 +61,9 @@ extern size_t al1_topo_sort(
 #define CALL_EMIT_LLVM(src, toks, ast, ext, syms, scnt, root, out, cur) \
     al1_emit_llvm((src).ptr, (src).len, (toks).ptr, (toks).len, (ast).ptr, (ast).len, (ext).ptr, (ext).len, \
         (syms).ptr, (syms).len, (scnt), (root), (out).ptr, (out).len, (cur).ptr, (cur).len)
+#define CALL_EMIT_LLVM_BIN(src, toks, ast, ext, syms, scnt, root, bin, cur) \
+    al1_emit_llvm_bin((src).ptr, (src).len, (toks).ptr, (toks).len, (ast).ptr, (ast).len, (ext).ptr, (ext).len, \
+        (syms).ptr, (syms).len, (scnt), (root), (bin).ptr, (bin).len, (cur).ptr, (cur).len)
 #define CALL_EXTRACT_IMPORTS(src, toks, scr, out, cur) \
     al1_extract_imports((src).ptr, (src).len, (toks).ptr, (toks).len, (scr).ptr, (scr).len, (out).ptr, (out).len, (cur).ptr, (cur).len)
 #define CALL_TOPO_SORT(n, rp, ci, ind, vis, ord) \
@@ -73,6 +83,11 @@ extern size_t al1_emit_llvm(
     al_span_u64 syms, uint32_t sym_cnt, uint32_t mod_root,
     al_span_u8 out, al_span_u32 cur
 );
+extern size_t al1_emit_llvm_bin(
+    al_span_u8 src, al_span_u64 toks, al_span_u32 ast, al_span_u32 extra,
+    al_span_u64 syms, uint32_t sym_cnt, uint32_t mod_root,
+    al_span_u64 bin_out, al_span_u32 cur
+);
 extern uint32_t al1_extract_imports(
     al_span_u8 src, al_span_u64 toks, al_span_u8 scratch, al_span_u8 out, al_span_u32 cur
 );
@@ -87,6 +102,8 @@ extern size_t al1_topo_sort(
     al1_emit_both((src), (toks), (ast), (ext), (root), (pout), (pcur), (bout), (bcur))
 #define CALL_EMIT_LLVM(src, toks, ast, ext, syms, scnt, root, out, cur) \
     al1_emit_llvm((src), (toks), (ast), (ext), (syms), (scnt), (root), (out), (cur))
+#define CALL_EMIT_LLVM_BIN(src, toks, ast, ext, syms, scnt, root, bin, cur) \
+    al1_emit_llvm_bin((src), (toks), (ast), (ext), (syms), (scnt), (root), (bin), (cur))
 #define CALL_EXTRACT_IMPORTS(src, toks, scr, out, cur) \
     al1_extract_imports((src), (toks), (scr), (out), (cur))
 #define CALL_TOPO_SORT(n, rp, ci, ind, vis, ord) \
@@ -119,7 +136,35 @@ typedef struct {
     al_span_u32 ast;
     al_span_u32 extra;
     uint32_t root;
+    size_t bin_off;
+    size_t bin_words;
 } al1_parsed_file;
+
+static uint32_t al1_run_bundle_bin(
+    int nfiles, uint8_t **bufs, size_t *lens, bool emit_tests,
+    al_span_u8 scratch, al_span_u32 st, al_span_u64 syms, al_span_u32 sym_st,
+    al_span_u64 bin_out, al_span_u32 bcur, al1_parsed_file *pf_cache
+) {
+    memset(bcur.ptr, 0, bcur.len * sizeof(uint32_t));
+    bcur.ptr[4] = 0xFFFFFFFFU;
+    bcur.ptr[7] = emit_tests ? 1U : 0U;
+    sym_st.ptr[0] = 0; sym_st.ptr[1] = 0;
+    memset(syms.ptr, 0, 8192U * sizeof(uint64_t));
+    for (int i = 0; i < nfiles; ++i) {
+        al_span_u8 src = { bufs[i], lens[i] };
+        pf_cache[i].root = CALL_PARSE(src, (uint32_t)i, pf_cache[i].toks, scratch, pf_cache[i].ast, pf_cache[i].extra, st, syms, sym_st);
+        if (st.ptr[3] != 0) return (uint32_t)((i + 1) * 100000U + st.ptr[3]);
+    }
+    uint32_t total_syms = sym_st.ptr[0];
+    for (int i = 0; i < nfiles; ++i) {
+        al_span_u8 src = { bufs[i], lens[i] };
+        size_t before = bcur.ptr[0];
+        (void)CALL_EMIT_LLVM_BIN(src, pf_cache[i].toks, pf_cache[i].ast, pf_cache[i].extra, syms, total_syms, pf_cache[i].root, bin_out, bcur);
+        pf_cache[i].bin_off = before;
+        pf_cache[i].bin_words = (size_t)bcur.ptr[0] - before;
+    }
+    return 0;
+}
 
 static uint32_t al1_run_bundle(
     int nfiles, uint8_t **bufs, size_t *lens, bool emit_tests, bool emit_llvm,
@@ -288,10 +333,14 @@ int main(int argc, char **argv) {
     }
     bool is_resolve = (strcmp(argv[1], "resolve") == 0);
     bool is_jit = (strcmp(argv[1], "jit") == 0);
+    bool is_jit_bin = (strcmp(argv[1], "jit-bin") == 0);
     bool is_build_obj = (strcmp(argv[1], "build-obj") == 0);
-    bool is_bench = (strcmp(argv[1], "bench") == 0 || strcmp(argv[1], "bench-llvm") == 0);
+    bool is_build_obj_bin = (strcmp(argv[1], "build-obj-bin") == 0);
+    bool is_bench_bin = (strcmp(argv[1], "bench-bin") == 0);
+    bool is_bin = (is_jit_bin || is_build_obj_bin || is_bench_bin);
+    bool is_bench = (strcmp(argv[1], "bench") == 0 || strcmp(argv[1], "bench-llvm") == 0 || is_bench_bin);
     bool is_test_llvm = (strcmp(argv[1], "test-llvm") == 0);
-    bool is_llvm = (strcmp(argv[1], "emit-llvm") == 0 || strcmp(argv[1], "bench-llvm") == 0 || is_test_llvm || is_jit || is_build_obj);
+    bool is_llvm = (strcmp(argv[1], "emit-llvm") == 0 || strcmp(argv[1], "bench-llvm") == 0 || is_test_llvm || is_jit || is_build_obj || is_bin);
     bool is_test_c = (strcmp(argv[1], "test-c") == 0);
     bool auto_discover = is_resolve;
     const char *opt_passes = "default<O3>";
@@ -309,7 +358,7 @@ int main(int argc, char **argv) {
     int first_file = argi;
     if (is_resolve) {
         first_file = 2;
-    } else if (is_jit && argi < argc) {
+    } else if ((is_jit || is_jit_bin) && argi < argc) {
         first_file = argi;
     } else if (is_bench && argi + 1 < argc) {
         iters = atoi(argv[argi]);
@@ -366,6 +415,40 @@ int main(int argc, char **argv) {
             pf_cache[i].toks  = (al_span_u64){ (uint64_t *)malloc(tcap * sizeof(uint64_t)), tcap };
             pf_cache[i].ast   = (al_span_u32){ (uint32_t *)malloc(acap * sizeof(uint32_t)), acap };
             pf_cache[i].extra = (al_span_u32){ (uint32_t *)malloc(ecap * sizeof(uint32_t)), ecap };
+        }
+    }
+
+    if (is_bin) {
+        al_span_u64 bin_out = { (uint64_t *)malloc(262144U * sizeof(uint64_t)), 262144U };
+        uint32_t brc = al1_run_bundle_bin(nfiles, bufs, lens, is_jit_bin, scratch, st, syms, sym_st, bin_out, bcur, pf_cache);
+        if (brc != 0) { fprintf(stderr, "al1-bin: compile failed (code=%u)\n", brc); return 3; }
+        if (is_bench_bin) {
+            uint64_t t0 = al1_now_ns();
+            uint64_t sink = 0;
+            for (int it = 0; it < iters; ++it) {
+                (void)al1_run_bundle_bin(nfiles, bufs, lens, false, scratch, st, syms, sym_st, bin_out, bcur, pf_cache);
+                sink += bcur.ptr[0];
+            }
+            uint64_t dt_ns = al1_now_ns() - t0;
+            double ms = (double)dt_ns / 1e6 / (double)iters;
+            double mb_s = ((double)total_in * (double)iters / (1024.0 * 1024.0)) / ((double)dt_ns / 1e9);
+            printf("PURE-AL Stage-2 (Zero-Text Binary LlvmBuilder, 1-pass): %d files, %zu B -> %u words (%u B, %u syms) | %.3f ms/pass (%.1f MB/s) [sink=%llu]\n",
+                nfiles, total_in, bcur.ptr[0], bcur.ptr[0] * 8U, sym_st.ptr[0], ms, mb_s, (unsigned long long)sink);
+            return 0;
+        }
+        al1_bin_file *bfiles = (al1_bin_file *)calloc((size_t)nfiles, sizeof(al1_bin_file));
+        for (int i = 0; i < nfiles; ++i) {
+            bfiles[i] = (al1_bin_file){ bufs[i], lens[i], pf_cache[i].toks.ptr, pf_cache[i].toks.len, bin_out.ptr + pf_cache[i].bin_off, pf_cache[i].bin_words };
+        }
+        if (is_jit_bin) return al1_capi_run_jit(nfiles, bfiles, bcur.ptr[3]);
+        if (is_build_obj_bin && out_path) {
+            uint64_t t0 = al1_now_ns();
+            int orc = al1_capi_emit_obj(nfiles, bfiles, opt_passes, out_path);
+            double ms = (double)(al1_now_ns() - t0) / 1e6;
+            if (orc != 0) return orc;
+            printf("al1-zero-text-capi: %d files (%zu B) -> %u B bin-IR -> %s (%s, %.1f ms direct LLVMBuild*)\n",
+                nfiles, total_in, bcur.ptr[0] * 8U, out_path, opt_passes[0] ? opt_passes : "O0", ms);
+            return 0;
         }
     }
 

@@ -211,7 +211,7 @@ pub struct LlvmAstLower {
         }
     }
 
-    private fun lower_block(
+    pub fun lower_block(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, mut lvars: Span<u64>, blk: u32, tail_ret: bool,
         mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>

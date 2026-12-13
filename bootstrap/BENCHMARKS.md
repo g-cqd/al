@@ -149,3 +149,16 @@ Added zero-startup-cost lazy `dlopen("libLLVM.dylib")` loader (`bootstrap/driver
 | **`al3 jit stdlib/crypto/sha256.al`** (dlopen + compile + ORC JIT + run) | **`~45 ms`** warm | In-memory (0 disk writes, 0 AMFI) | **3/3 FIPS 180-4 NIST vectors PASS** |
 | **`al3 build-obj --auto -O0` (22 compiler mods → ARM64 `.o`)** | **`455.1 ms`** | `138 KB` Mach-O `.o` | **`9.6×` faster** than `clang -O3` C11 (`4,355 ms`) |
 | **`al3 build-obj --auto -O3` (22 compiler mods → ARM64 `.o`)** | **`2,643.9 ms`** | `159 KB` Mach-O `.o` | **`1.65×` faster** than `clang -O3` C11; linked `al4_inproc` hits bit-identical fixed point! |
+
+---
+
+## Milestone SH16 — 100% Zero-Text Binary Typed IR → Direct `libLLVM.dylib` C-API (`LLVMBuild*`)
+
+Eliminated textual `.ll` formatting (`LlvmRender`) AND textual `.ll` parsing (`LLVMParseIRInContext2`) completely! Pure-`al` `LlvmBinEmit` (`bootstrap/emit/llvm_bin.al`) packs validated `LlvmBuilder` `ir: Span<u64>` + `cpool` straight into binary records (`365 KB` across all 23 compiler modules), and `bootstrap/driver/al1_llvm_capi.h` materializes them directly via `LLVMBuild*` C-API calls inside `libLLVM.dylib` — passing **`LLVMVerifyModule`** with zero errors!
+
+| Benchmark (`23` Stage-2 Compiler Modules, `254,529 B`, `402` syms) | Time | Throughput / Size | Verification |
+|---|---:|---|---|
+| **Zero-Text Binary `LlvmBuilder` (`bench-bin --auto`, 200 passes)** | **`3.252 ms/pass`** | **`74.6 MB/s`** (`365 KB` bin-IR) | **`1.44×` faster** than text `.ll` (`4.693 ms`), matching C11 (`2.993 ms`)! |
+| **`al2 jit-bin` (`sha256.al`, `chacha20.al`, `sat_rup.al`)** | **`47–62 ms`** warm | Zero `.ll` text, zero `lli`/`clang`/AMFI | **3/3 NIST**, **2/2 RFC 8439**, **2/2 RUP-certified** PASS! |
+| **`al2 build-obj-bin --auto -O0` (23 mods → ARM64 `.o`)** | **`709.7 ms`** (`17%` faster than text `852.9 ms`) | `143 KB` Mach-O `.o` | `LLVMVerifyModule` PASS! |
+| **`al2 build-obj-bin --auto -O3` (23 mods → ARM64 `.o`)** | **`3,966.7 ms`** (`32%` faster than text `5,826.4 ms` under load) | `162 KB` Mach-O `.o` | Linked `al3_zerotext` hits bit-identical fixed point (`227fd57d83...9aa2f01`)! |

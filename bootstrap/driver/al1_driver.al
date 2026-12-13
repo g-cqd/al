@@ -23,6 +23,7 @@ use bootstrap.emit.llvm_builder
 use bootstrap.emit.llvm_render
 use bootstrap.emit.llvm_lower_expr
 use bootstrap.emit.llvm_ast
+use bootstrap.emit.llvm_bin
 use bootstrap.graph.scc
 use bootstrap.graph.imports
 
@@ -121,6 +122,21 @@ pub fun al1_emit_llvm(
     mut cur: Span<u32>
 ) -> usize {
     LlvmAstLower.emit_module(src, toks, ast, extra, syms, sym_cnt: sym_cnt, mod_root: mod_root, mut out, mut cur)
+}
+
+/// Exported pure-`al` C-ABI zero-text binary typed-IR packer entrypoint (SH16).
+pub fun al1_emit_llvm_bin(
+    _ src: Span<u8>,
+    _ toks: Span<u64>,
+    _ ast: Span<u32>,
+    _ extra: Span<u32>,
+    _ syms: Span<u64>,
+    sym_cnt: u32,
+    mod_root: u32,
+    mut bin_out: Span<u64>,
+    mut cur: Span<u32>
+) -> usize {
+    LlvmBinEmit.emit_module_bin(src, toks, ast, extra, syms, sym_cnt: sym_cnt, mod_root: mod_root, mut bin_out, mut cur)
 }
 
 /// Exported pure-`al` C-ABI `use`-import extractor entrypoint (SH10).
