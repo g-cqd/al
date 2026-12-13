@@ -334,9 +334,12 @@ static al_llvm_mod_t al1_capi_build_module(
                 ptys[i] = al1_ty_of(&ct, (uint32_t)((w3 >> (i * 4U)) & 0xFULL));
             }
             al_llvm_ty_t fty = c->fn_ty(al1_ty_of(&ct, ret_id), ptys, p_cnt < 16U ? p_cnt : 16U, 0);
-            al_llvm_val_t fn = c->add_fn(mod, fname, fty);
-            if (flags & 1U) c->set_linkage(fn, 8); /* LLVMInternalLinkage */
-            c->add_attr(fn, ~0U, ct.attr_nounwind);
+            al_llvm_val_t fn = c->get_fn(mod, fname);
+            if (!fn) {
+                fn = c->add_fn(mod, fname, fty);
+                if (flags & 1U) c->set_linkage(fn, 8); /* LLVMInternalLinkage */
+                if (!(flags & 4U)) c->add_attr(fn, ~0U, ct.attr_nounwind);
+            }
 
             pos += 4U + inst_cnt * 2U + ((cp_cnt + 1U) / 2U);
         }
@@ -364,6 +367,7 @@ static al_llvm_mod_t al1_capi_build_module(
             const uint64_t *ir = bf->bin + pos + 4U;
             const uint64_t *cp_w = ir + inst_cnt * 2U;
             size_t cp_words = (cp_cnt + 1U) / 2U;
+            if (flags & 4U) { pos += 4U + inst_cnt * 2U + cp_words; continue; }
             for (size_t i = 0; i < cp_words && i * 2U + 1U < 2048U; ++i) {
                 cpool[i * 2U] = (uint32_t)(cp_w[i] & 0xFFFFFFFFULL);
                 cpool[i * 2U + 1U] = (uint32_t)(cp_w[i] >> 32);

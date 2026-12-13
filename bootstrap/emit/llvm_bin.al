@@ -51,6 +51,24 @@ pub struct LlvmBinEmit {
             (((test_id & 0xFFFF) as u64) << 48)
     }
 
+    private fun pack_extern_fn(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        fn_node: u32, p_off: usize, p_cnt: usize, ret_ty: LlvmTy,
+        _ ir: Span<u64>, _ cpool: Span<u32>, mut bin_out: Span<u64>, mut cur: Span<u32>
+    ) {
+        if (AstArena.node_aux(ast, fn_node) & 2) == 0 { return }
+        var packed_params: u64 = 0
+        for i in 0..p_cnt {
+            if p_off +% i < extra.len && i < 16 {
+                let pty: LlvmTy = LlvmObjOps.param_llvm_ty(src, tokens, ast, extra[p_off +% i])
+                packed_params = packed_params | (((pty.id & 0xF) as u64) << ((i *% 4) as u64))
+            }
+        }
+        let w0e: u64 = LlvmBinEmit.pack_hdr(flags: 4, ret_id: ret_ty.id, p_cnt: p_cnt, test_id: 0)
+        let w1e: u64 = (0xFFFF_FFFF as u64) | ((AstArena.node_tok(ast, fn_node) as u64) << 32)
+        LlvmBinEmit.write_record(w0e, w1e, 0, packed_params, ir, cpool, mut bin_out, mut cur)
+    }
+
     private fun pack_one_fn(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, fn_node: u32,
@@ -58,18 +76,19 @@ pub struct LlvmBinEmit {
         mut bin_out: Span<u64>, mut cur: Span<u32>
     ) {
         let body: u32 = AstArena.node_b(ast, fn_node); let meta_off: usize = AstArena.node_a(ast, fn_node) as usize
-        if body == 0 || meta_off +% 2 >= extra.len { return }
+        if meta_off +% 2 >= extra.len { return }
         let p_off: usize = extra[meta_off] as usize; let p_cnt: usize = extra[meta_off +% 1] as usize
         let ret_ty: LlvmTy = LlvmTy.from_sema(SemaTable.resolve_type(src, tokens, ast, extra[meta_off +% 2]))
+        if body == 0 {
+            LlvmBinEmit.pack_extern_fn(src, tokens, ast, extra, fn_node: fn_node, p_off: p_off, p_cnt: p_cnt, ret_ty: ret_ty, ir, cpool, mut bin_out, mut cur)
+            return
+        }
         let owner_tok: u32 = bst.len >= 29 ? bst[28] : 0xFFFF_FFFF
-
-        LlvmBuilder.init(mut bst); bst[24] = ret_ty.id
-        bst[26] = cur.len >= 10 ? cur[9] : 0
+        LlvmBuilder.init(mut bst); bst[24] = ret_ty.id; bst[26] = cur.len >= 10 ? cur[9] : 0
         var packed_params: u64 = 0
         for i in 0..p_cnt {
             if p_off +% i < extra.len {
-                let pn: u32 = extra[p_off +% i]
-                let pty: LlvmTy = LlvmObjOps.param_llvm_ty(src, tokens, ast, pn)
+                let pn: u32 = extra[p_off +% i]; let pty: LlvmTy = LlvmObjOps.param_llvm_ty(src, tokens, ast, pn)
                 if i < 16 { packed_params = packed_params | (((pty.id & 0xF) as u64) << ((i *% 4) as u64)) }
                 let p_otok: u32 = LlvmObjOps.param_owner_tok(ast, pn, pty: pty, owner_tok: owner_tok)
                 LlvmObjOps.lvar_bind_ssa_owner(src, tokens, AstArena.node_tok(ast, pn), LlvmBuilder.param_ssa(param_idx: i as u32, pty), owner_tok: p_otok, mut lvars, mut bst)

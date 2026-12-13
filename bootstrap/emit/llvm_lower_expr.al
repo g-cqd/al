@@ -153,6 +153,7 @@ pub struct LlvmExprLower {
             return LlvmBuilder.get_field(mut ir, mut bst, base, field_idx: 0, field_ty: LlvmTy.i32())
         }
         if base.ty.id == 13 { return LlvmExprLower.lower_obj_field(src, tokens, syms, lvars, base, btok: btok, mtok: mtok, mut ir, mut bst) }
+        if (mtok as usize) < tokens.len && AstArena.tok_is_word(src, tokens[mtok as usize], 0x727470, len: 3) { return LlvmBuilder.span_ptr(mut ir, mut bst, base) }
         LlvmBuilder.span_len(mut ir, mut bst, base)
     }
 

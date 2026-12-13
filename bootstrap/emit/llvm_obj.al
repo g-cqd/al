@@ -243,6 +243,21 @@ pub struct LlvmObjOps {
         }
     }
 
+    /// Emits `declare <ret> @name(<param_tys>)\n` for `native fun` C-ABI external declarations.
+    pub fun render_extern_decl(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        fn_node: u32, p_off: usize, p_cnt: usize, ret_ty: LlvmTy, mut out: Span<u8>, mut cur: Span<u32>
+    ) {
+        C11Buf.put_w(mut out, mut cur, 0x206572616C636564, len: 8) // "declare "
+        LlvmObjOps.put_ty_quick(mut out, mut cur, ret_ty); C11Buf.put_w(mut out, mut cur, 0x4020, len: 2)
+        C11Buf.put_tok(src, tokens, AstArena.node_tok(ast, fn_node), mut out, mut cur); C11Buf.put_b(mut out, mut cur, 40)
+        for i in 0..p_cnt {
+            if i > 0 { C11Buf.put_w(mut out, mut cur, 0x202C, len: 2) }
+            if p_off +% i < extra.len { LlvmObjOps.put_ty_quick(mut out, mut cur, LlvmObjOps.param_llvm_ty(src, tokens, ast, extra[p_off +% i])) }
+        }
+        C11Buf.put_w(mut out, mut cur, 0x0A29, len: 2)
+    }
+
     /// Emits `define [internal] <ret> @[Owner__]name(<params>) nounwind {\nentry:\n`.
     pub fun render_fn_header(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
@@ -267,18 +282,12 @@ pub struct LlvmObjOps {
 
     private fun put_ty_quick(mut out: Span<u8>, mut cur: Span<u32>, _ ty: LlvmTy) {
         switch ty.id {
-            case 0 { C11Buf.put_w(mut out, mut cur, 0x64696F76, len: 4) }
-            case 1 { C11Buf.put_w(mut out, mut cur, 0x3169, len: 2) }
-            case 2 { C11Buf.put_w(mut out, mut cur, 0x3869, len: 2) }
-            case 3 { C11Buf.put_w(mut out, mut cur, 0x363169, len: 3) }
-            case 4 { C11Buf.put_w(mut out, mut cur, 0x323369, len: 3) }
-            case 5 { C11Buf.put_w(mut out, mut cur, 0x343669, len: 3) }
-            case 6 { C11Buf.put_w(mut out, mut cur, 0x727470, len: 3) }
-            case 7, 8, 9 { C11Buf.put_w(mut out, mut cur, 0x6E6170735F6C6125, len: 8) }
-            case 10 { C11Buf.put_w(mut out, mut cur, 0x79546D766C4C25, len: 7) }
-            case 11 { C11Buf.put_w(mut out, mut cur, 0x704F6D766C4C25, len: 7) }
-            case 12 { C11Buf.put_w(mut out, mut cur, 0x6C61566D766C4C25, len: 8) }
-            case 13 { C11Buf.put_w(mut out, mut cur, 0x6A626F5F6C6125, len: 7) }
+            case 0 { C11Buf.put_w(mut out, mut cur, 0x64696F76, len: 4) }; case 1 { C11Buf.put_w(mut out, mut cur, 0x3169, len: 2) }
+            case 2 { C11Buf.put_w(mut out, mut cur, 0x3869, len: 2) }; case 3 { C11Buf.put_w(mut out, mut cur, 0x363169, len: 3) }
+            case 4 { C11Buf.put_w(mut out, mut cur, 0x323369, len: 3) }; case 5 { C11Buf.put_w(mut out, mut cur, 0x343669, len: 3) }
+            case 6 { C11Buf.put_w(mut out, mut cur, 0x727470, len: 3) }; case 7, 8, 9 { C11Buf.put_w(mut out, mut cur, 0x6E6170735F6C6125, len: 8) }
+            case 10 { C11Buf.put_w(mut out, mut cur, 0x79546D766C4C25, len: 7) }; case 11 { C11Buf.put_w(mut out, mut cur, 0x704F6D766C4C25, len: 7) }
+            case 12 { C11Buf.put_w(mut out, mut cur, 0x6C61566D766C4C25, len: 8) }; case 13 { C11Buf.put_w(mut out, mut cur, 0x6A626F5F6C6125, len: 7) }
             default { C11Buf.put_w(mut out, mut cur, 0x343669, len: 3) }
         }
     }

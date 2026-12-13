@@ -145,6 +145,13 @@ pub struct LlvmBuilder {
     }
 
     /// Extracts `.len` (`LlvmTy.i64()`) from a typed `Span<T>`.
+    /// Extracts raw data pointer (`LlvmTy.ptr_ty()`) from a `%al_span`.
+    pub fun span_ptr(mut ir: Span<u64>, mut bst: Span<u32>, _ span: LlvmVal) -> LlvmVal {
+        let r: u32 = LlvmBuilder.next_vreg(mut bst)
+        LlvmBuilder.push(mut ir, mut bst, LlvmOp.extract_val(), LlvmTy.ptr_ty(), dst: r, lhs: span.reg, rhs: 0, aux: 0)
+        LlvmVal(reg: r, ty: LlvmTy.ptr_ty())
+    }
+
     pub fun span_len(mut ir: Span<u64>, mut bst: Span<u32>, _ span: LlvmVal) -> LlvmVal {
         if LlvmTy.is_eq(LlvmTy.span_elem(span.ty), LlvmTy.void_ty()) && bst.len >= 5 { bst[4] = bst[4] +% 1 }
         let r: u32 = LlvmBuilder.next_vreg(mut bst)

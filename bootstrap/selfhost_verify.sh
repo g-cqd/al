@@ -79,11 +79,13 @@ if [[ -x "$LLI" ]]; then
   done
 
   echo ""
-  echo "=== [SH20 100% Zero-Swift, Zero-C11, Zero-Text, Zero-Clang Native Executable] al3 build (LLVMBuild* + raw ld_prime) ==="
+  echo "=== [SH20/21 100% Zero-Swift, Zero-C11, Zero-Text, Zero-Clang Native Executables] al3 build (LLVMBuild* + raw ld_prime) ==="
   "$TMP/al3" build -O3 -o "$TMP/sh19_exe" bootstrap/tests/sh19_slices_forin_decomp.al
   "$TMP/sh19_exe"
   "$TMP/al3" build -O3 -o "$TMP/sha256_exe" stdlib/crypto/sha256.al
   "$TMP/sha256_exe"
+  "$TMP/al3" build -O3 -o "$TMP/sh21_cli" bootstrap/tests/sh21_pure_al_native_cli.al
+  "$TMP/sh21_cli"
 
   echo ""
   echo "=== [SH16 100% Zero-Text Binary IR -> Direct LLVMBuild* Native .o] al3 build-obj-bin --auto -O3 -> al4_bin.o ==="

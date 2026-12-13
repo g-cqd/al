@@ -268,11 +268,14 @@ pub struct LlvmAstLower {
         mut out: Span<u8>, mut cur: Span<u32>
     ) {
         let body: u32 = AstArena.node_b(ast, fn_node); let meta_off: usize = AstArena.node_a(ast, fn_node) as usize
-        if body == 0 || meta_off +% 2 >= extra.len { return }
+        if meta_off +% 2 >= extra.len { return }
         let p_off: usize = extra[meta_off] as usize; let p_cnt: usize = extra[meta_off +% 1] as usize
         let ret_ty: LlvmTy = LlvmTy.from_sema(SemaTable.resolve_type(src, tokens, ast, extra[meta_off +% 2]))
-        let owner_tok: u32 = bst.len >= 29 ? bst[28] : 0xFFFF_FFFF
-        LlvmBuilder.init(mut bst); bst[24] = ret_ty.id; bst[26] = cur.len >= 10 ? cur[9] : 0
+        if body == 0 {
+            if (AstArena.node_aux(ast, fn_node) & 2) != 0 { LlvmObjOps.render_extern_decl(src, tokens, ast, extra, fn_node: fn_node, p_off: p_off, p_cnt: p_cnt, ret_ty: ret_ty, mut out, mut cur) }
+            return
+        }
+        let owner_tok: u32 = bst.len >= 29 ? bst[28] : 0xFFFF_FFFF; LlvmBuilder.init(mut bst); bst[24] = ret_ty.id; bst[26] = cur.len >= 10 ? cur[9] : 0
         for i in 0..p_cnt {
             if p_off +% i < extra.len {
                 let pn: u32 = extra[p_off +% i]; let pty: LlvmTy = LlvmObjOps.param_llvm_ty(src, tokens, ast, pn)
@@ -292,15 +295,14 @@ pub struct LlvmAstLower {
         mut ir: Span<u64>, mut bst: Span<u32>, mut lvars: Span<u64>, mut cpool: Span<u32>, mut out: Span<u8>, mut cur: Span<u32>
     ) {
         if cur.len < 4 { return }
-        let tid: u32 = cur[3]; cur[3] = tid +% 1
-        LlvmBuilder.init(mut bst); bst[24] = LlvmTy.i1().id; bst[26] = cur.len >= 10 ? cur[9] : 0
+        let tid: u32 = cur[3]; cur[3] = tid +% 1; LlvmBuilder.init(mut bst); bst[24] = LlvmTy.i1().id; bst[26] = cur.len >= 10 ? cur[9] : 0
         LlvmAstLower.lower_block(src, tokens, ast, extra, syms, mut lvars, AstArena.node_b(ast, test_node), tail_ret: true, mut ir, mut bst, mut cpool)
         if bst[3] == 0 { LlvmBuilder.ret(mut ir, mut bst, LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i1(), 0), expected: LlvmTy.i1()) }
         if cur.len >= 10 { cur[9] = bst[26] }
         if bst.len >= 28 && bst[27] != 0 { LlvmRender.render_str_globals(src, tokens, ir, inst_cnt: bst[0] as usize, mut out, mut cur) }
-        C11Buf.put_w(mut out, mut cur, 0x20656E69666564, len: 7); C11Buf.put_w(mut out, mut cur, 0x7478656F72657A, len: 7)
-        C11Buf.put_w(mut out, mut cur, 0x5F4020316920, len: 6); C11Buf.put_w(mut out, mut cur, 0x747365745F6C615F, len: 8)
-        C11Buf.put_b(mut out, mut cur, 95); C11Buf.put_u32(mut out, mut cur, tid); C11Buf.put_w(mut out, mut cur, 0x0A7B202928, len: 5); C11Buf.put_w(mut out, mut cur, 0x0A3A7972746E65, len: 7)
+        C11Buf.put_w(mut out, mut cur, 0x20656E69666564, len: 7); C11Buf.put_w(mut out, mut cur, 0x7478656F72657A, len: 7); C11Buf.put_w(mut out, mut cur, 0x5F4020316920, len: 6)
+        C11Buf.put_w(mut out, mut cur, 0x747365745F6C615F, len: 8); C11Buf.put_b(mut out, mut cur, 95); C11Buf.put_u32(mut out, mut cur, tid)
+        C11Buf.put_w(mut out, mut cur, 0x0A7B202928, len: 5); C11Buf.put_w(mut out, mut cur, 0x0A3A7972746E65, len: 7)
         LlvmRender.render_body(src, tokens, ir, cpool, inst_cnt: bst[0] as usize, mut out, mut cur); C11Buf.put_w(mut out, mut cur, 0x0A0A7D, len: 3)
     }
 
