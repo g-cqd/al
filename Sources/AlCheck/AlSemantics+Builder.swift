@@ -10,8 +10,6 @@ enum SemanticSideTableBuilder {
         var symbols: [SymbolRecord] = []
         var symbolByName: [String: SymbolID] = [:]
         var references: [SymbolReference] = []
-        var bodies: [(owner: String, enclosingType: String?, body: BlockExpr)] = []
-        var testBodies: [(displayName: String, body: BlockExpr)] = []
 
         mutating func addSymbol(
             name: String,
@@ -62,14 +60,15 @@ enum SemanticSideTableBuilder {
                 let q = "\(ownerName).\(m.name)"
                 let sig = functionTypes[q]
                 addSymbol(name: q, kind: .method, isPublic: m.isPublic, fn: m, retType: sig?.returnType)
-                if !m.isNative { bodies.append((q, ownerName, m.body)) }
             }
         }
     }
 
     static func build(
         module: ModuleFile,
-        functionTypes: [String: FunctionSignature]
+        functionTypes: [String: FunctionSignature],
+        resolvedCalls: [String: Set<String>],
+        testCalls: [String: Set<String>]
     ) -> SemanticSideTable {
         let nodeCount = module.syntax?.nodeCount ?? 0
         var state = BuilderState(
@@ -79,10 +78,10 @@ enum SemanticSideTableBuilder {
             nodeSymbols: [SymbolID?](repeating: nil, count: nodeCount)
         )
         collectDecls(module.declarations, into: &state)
-        let (directCallees, directCallers) = buildCallGraph(state: &state)
+        let (directCallees, directCallers) = buildCallGraph(resolvedCalls, state: &state)
         let testReachable = computeTestReachability(
-            testBodies: state.testBodies,
-            knownSymbols: state.symbolByName,
+            testCalls,
+            known: state.symbolByName,
             directCallees: directCallees
         )
         return SemanticSideTable(
@@ -109,7 +108,6 @@ enum SemanticSideTableBuilder {
                         fn: fn,
                         retType: sig?.returnType
                     )
-                    if !fn.isNative { state.bodies.append((fn.name, nil, fn.body)) }
                 case .structDecl(let sd):
                     state.addSymbol(
                         name: sd.name,
@@ -131,43 +129,39 @@ enum SemanticSideTableBuilder {
                     state.registerMethods(ad.methods, ownerName: ad.name)
                 case .protocolDecl(let pd):
                     state.addSymbol(name: pd.name, kind: .protocolType, isPublic: pd.isPublic)
-                case .testDecl(let t):
-                    state.testBodies.append((t.name, t.body))
-                case .suiteDecl(let s):
-                    for t in s.tests {
-                        state.testBodies.append(("\(s.name) :: \(t.name)", t.body))
-                    }
                 default:
                     break
             }
         }
     }
 
+    /// Maps checker names (overload-mangled, generic-specialized) to the declared symbol they belong to.
+    static func canonical(_ name: String, known: [String: SymbolID]) -> String {
+        if known[name] != nil { return name }
+        return CheckedModule.sourceNames(for: name).first { known[$0] != nil } ?? name
+    }
+
     private static func buildCallGraph(
+        _ resolvedCalls: [String: Set<String>],
         state: inout BuilderState
     ) -> (callees: [String: Set<String>], callers: [String: Set<String>]) {
         var directCallees: [String: Set<String>] = [:]
         var directCallers: [String: Set<String>] = [:]
-        for item in state.bodies {
-            var callees: Set<String> = []
-            SemanticCallCollector.collect(
-                in: item.body,
-                enclosingType: item.enclosingType,
-                knownSymbols: state.symbolByName,
-                into: &callees
-            )
-            directCallees[item.owner] = callees
-            for callee in callees.sorted() {
-                directCallers[callee, default: []].insert(item.owner)
-                let symID = state.symbolByName[callee] ?? .invalid
+        for (rawCaller, rawCallees) in resolvedCalls.sorted(by: { $0.key < $1.key }) {
+            let caller = canonical(rawCaller, known: state.symbolByName)
+            for rawCallee in rawCallees.sorted() {
+                let callee = canonical(rawCallee, known: state.symbolByName)
+                guard callee != caller || rawCallee == rawCaller else { continue }
+                guard directCallees[caller, default: []].insert(callee).inserted else { continue }
+                directCallers[callee, default: []].insert(caller)
                 state.references.append(
                     SymbolReference(
-                        symbolID: symID,
+                        symbolID: state.symbolByName[callee] ?? .invalid,
                         targetName: callee,
                         nodeID: .invalid,
                         span: .empty,
                         role: .call,
-                        enclosingSymbol: item.owner
+                        enclosingSymbol: caller
                     )
                 )
             }
@@ -176,21 +170,14 @@ enum SemanticSideTableBuilder {
     }
 
     private static func computeTestReachability(
-        testBodies: [(displayName: String, body: BlockExpr)],
-        knownSymbols: [String: SymbolID],
+        _ testCalls: [String: Set<String>],
+        known: [String: SymbolID],
         directCallees: [String: Set<String>]
     ) -> [String: Set<String>] {
         var testReachable: [String: Set<String>] = [:]
-        for testItem in testBodies {
-            var direct: Set<String> = []
-            SemanticCallCollector.collect(
-                in: testItem.body,
-                enclosingType: nil,
-                knownSymbols: knownSymbols,
-                into: &direct
-            )
-            var visited = direct
-            var queue = Array(direct)
+        for (testName, rawCallees) in testCalls {
+            var visited = Set(rawCallees.map { canonical($0, known: known) })
+            var queue = Array(visited)
             var idx = 0
             while idx < queue.count {
                 let fn = queue[idx]
@@ -199,131 +186,8 @@ enum SemanticSideTableBuilder {
                     queue.append(next)
                 }
             }
-            testReachable[testItem.displayName] = visited
+            testReachable[testName] = visited
         }
         return testReachable
-    }
-}
-
-private enum SemanticCallCollector {
-    static func collect(
-        in block: BlockExpr,
-        enclosingType: String?,
-        knownSymbols: [String: SymbolID],
-        into out: inout Set<String>
-    ) {
-        for stmt in block.statements {
-            collectStmt(stmt, enclosingType: enclosingType, knownSymbols: knownSymbols, into: &out)
-        }
-        if let trailing = block.trailingExpr {
-            collectExpr(trailing, enclosingType: enclosingType, knownSymbols: knownSymbols, into: &out)
-        }
-    }
-
-    private static func collectStmt(
-        _ stmt: Stmt,
-        enclosingType: String?,
-        knownSymbols: [String: SymbolID],
-        into out: inout Set<String>
-    ) {
-        switch stmt {
-            case .letBind(_, _, let v), .varBind(_, _, let v), .asyncLetBind(_, _, let v), .ghostBind(_, _, let v),
-                .assign(_, _, let v), .memberAssign(_, _, _, let v), .throwStmt(let v), .expr(let v):
-                collectExpr(v, enclosingType: enclosingType, knownSymbols: knownSymbols, into: &out)
-            case .indexAssign(_, let idx, let v):
-                collectExpr(idx, enclosingType: enclosingType, knownSymbols: knownSymbols, into: &out)
-                collectExpr(v, enclosingType: enclosingType, knownSymbols: knownSymbols, into: &out)
-            case .returnStmt(let v?):
-                collectExpr(v, enclosingType: enclosingType, knownSymbols: knownSymbols, into: &out)
-            case .deferStmt(_, let body):
-                collect(in: body, enclosingType: enclosingType, knownSymbols: knownSymbols, into: &out)
-            case .forRange(let l):
-                collectExpr(l.start, enclosingType: enclosingType, knownSymbols: knownSymbols, into: &out)
-                collectExpr(l.end, enclosingType: enclosingType, knownSymbols: knownSymbols, into: &out)
-                collect(in: l.body, enclosingType: enclosingType, knownSymbols: knownSymbols, into: &out)
-            case .forCond(let l):
-                collectExpr(l.cond, enclosingType: enclosingType, knownSymbols: knownSymbols, into: &out)
-                collect(in: l.body, enclosingType: enclosingType, knownSymbols: knownSymbols, into: &out)
-            case .returnStmt(nil), .breakStmt, .continueStmt:
-                break
-        }
-    }
-
-    private static func collectExpr(
-        _ expr: Expr,
-        enclosingType: String?,
-        knownSymbols: [String: SymbolID],
-        into out: inout Set<String>
-    ) {
-        switch expr {
-            case .call(let callee, _, let args):
-                if let resolved = resolveCalleeName(callee, enclosingType: enclosingType, knownSymbols: knownSymbols) {
-                    out.insert(resolved)
-                }
-                collectExpr(callee, enclosingType: enclosingType, knownSymbols: knownSymbols, into: &out)
-                for a in args {
-                    collectExpr(a.value, enclosingType: enclosingType, knownSymbols: knownSymbols, into: &out)
-                }
-            case .binary(_, let l, let r):
-                collectExpr(l, enclosingType: enclosingType, knownSymbols: knownSymbols, into: &out)
-                collectExpr(r, enclosingType: enclosingType, knownSymbols: knownSymbols, into: &out)
-            case .unary(_, let inner), .cast(let inner, _), .mutExpr(let inner), .moveExpr(let inner),
-                .awaitExpr(let inner), .tryExpr(let inner), .tryPropagate(let inner), .member(let inner, _):
-                collectExpr(inner, enclosingType: enclosingType, knownSymbols: knownSymbols, into: &out)
-            case .index(let base, let idx):
-                collectExpr(base, enclosingType: enclosingType, knownSymbols: knownSymbols, into: &out)
-                collectExpr(idx, enclosingType: enclosingType, knownSymbols: knownSymbols, into: &out)
-            case .ifExpr(let cond, let t, let e):
-                collectExpr(cond, enclosingType: enclosingType, knownSymbols: knownSymbols, into: &out)
-                collect(in: t, enclosingType: enclosingType, knownSymbols: knownSymbols, into: &out)
-                if let e { collect(in: e, enclosingType: enclosingType, knownSymbols: knownSymbols, into: &out) }
-            case .switchExpr(let subj, let arms):
-                collectExpr(subj, enclosingType: enclosingType, knownSymbols: knownSymbols, into: &out)
-                for a in arms {
-                    collect(in: a.body, enclosingType: enclosingType, knownSymbols: knownSymbols, into: &out)
-                }
-            case .doCatch(let body, _, let handler):
-                collect(in: body, enclosingType: enclosingType, knownSymbols: knownSymbols, into: &out)
-                collect(in: handler, enclosingType: enclosingType, knownSymbols: knownSymbols, into: &out)
-            case .contextualInit(let args):
-                for a in args {
-                    collectExpr(a.value, enclosingType: enclosingType, knownSymbols: knownSymbols, into: &out)
-                }
-            case .contextualMember(_, let args?):
-                for a in args {
-                    collectExpr(a.value, enclosingType: enclosingType, knownSymbols: knownSymbols, into: &out)
-                }
-            case .closure(_, let body):
-                collect(in: body, enclosingType: enclosingType, knownSymbols: knownSymbols, into: &out)
-            case .block(let b):
-                collect(in: b, enclosingType: enclosingType, knownSymbols: knownSymbols, into: &out)
-            case .intLit, .floatLit, .boolLit, .charLit, .stringLit, .ident, .keyPath, .genericType,
-                .contextualMember(_, nil):
-                break
-        }
-    }
-
-    private static func resolveCalleeName(
-        _ callee: Expr,
-        enclosingType: String?,
-        knownSymbols: [String: SymbolID]
-    ) -> String? {
-        switch callee {
-            case .ident(let n):
-                if let enc = enclosingType, knownSymbols["\(enc).\(n)"] != nil { return "\(enc).\(n)" }
-                return knownSymbols[n] != nil ? n : nil
-            case .member(.ident(let base), let m):
-                let q = "\(base).\(m)"
-                if knownSymbols[q] != nil { return q }
-                let suffix = ".\(m)"
-                let matches = knownSymbols.keys.filter { $0.hasSuffix(suffix) }
-                return matches.count == 1 ? matches[0] : nil
-            case .member(_, let m):
-                let suffix = ".\(m)"
-                let matches = knownSymbols.keys.filter { $0.hasSuffix(suffix) }
-                return matches.count == 1 ? matches[0] : nil
-            default:
-                return nil
-        }
     }
 }

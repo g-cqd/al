@@ -127,4 +127,48 @@ struct AlSyntaxSemanticsTests {
             )
         }
     }
+
+    @Test("The call graph uses the callee the checker resolved, even for same-named methods, overloads and generics")
+    func resolvedCallGraph() throws {
+        let src = """
+            safe mod demo.calls
+
+            struct Meters {
+                let v: u32
+                pub fun scaled(self, by k: u32) -> u32 { self.v *% k }
+            }
+            struct Seconds {
+                let v: u32
+                pub fun scaled(self, by k: u32) -> u32 { self.v +% k }
+            }
+            struct Box<T> {
+                let v: T
+                pub fun get(self) -> T { self.v }
+            }
+            fun area(w: u32) -> u32 { w }
+            fun area(w: u32, h: u32) -> u32 { w *% h }
+
+            pub fun distance(_ m: Meters) -> u32 { m.scaled(by: 2) }
+            pub fun boxed() -> u32 {
+                let b: Box<u32> = Box<u32>(v: 3)
+                b.get() +% area(w: 2, h: 3)
+            }
+
+            suite "Calls" {
+                test "duration only" {
+                    let s: Seconds = Seconds(v: 1)
+                    s.scaled(by: 1) == 2
+                }
+            }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        #expect(checked.isValid, "diags: \(checked.diagnostics)")
+        let sem = checked.semantics
+        #expect(sem.directCallees["distance"] == ["Meters.scaled"])
+        #expect(sem.directCallees["boxed"]?.contains("Box.get") == true)
+        #expect(sem.directCallees["boxed"]?.contains { $0.hasPrefix("area") } == true)
+        #expect(sem.directCallers["Seconds.scaled"] == nil)
+        #expect(sem.testsExercising(function: "Seconds.scaled") == ["Calls :: duration only"])
+        #expect(sem.testsExercising(function: "Meters.scaled").isEmpty)
+    }
 }

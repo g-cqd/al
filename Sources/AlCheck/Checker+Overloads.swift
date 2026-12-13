@@ -61,9 +61,22 @@ extension Checker {
             name: module.name,
             imports: module.imports,
             declarations: newDecls,
-            syntax: module.syntax,
+            syntax: module.syntax.map { overloadAliases($0, mangled: mangledByGroupAndIndex) },
             localDeclStartIndex: module.localDeclStartIndex
         )
+    }
+
+    /// Points each mangled overload name at its own declaration: the i-th overload of a group is the i-th
+    /// declaration of that name in source order (imported overloads have no node in this file).
+    private static func overloadAliases(_ syntax: AlSyntaxTable, mangled: [String: [String]]) -> AlSyntaxTable {
+        var aliases: [String: NodeID] = [:]
+        for (key, names) in mangled where names.count > 1 {
+            let nodes = syntax.declOccurrences[key] ?? []
+            guard nodes.count == names.count else { continue }
+            let owner = key.split(separator: ".", maxSplits: 1).count == 2 ? "\(key.split(separator: ".")[0])." : ""
+            for (name, node) in zip(names, nodes) { aliases["\(owner)\(name)"] = node }
+        }
+        return aliases.isEmpty ? syntax : syntax.addingDeclAliases(aliases)
     }
 
     private static func collectOverloadGroup(

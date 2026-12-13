@@ -15,7 +15,7 @@ extension CheckedModule {
 
     /// The checker reports overloads under mangled names (`area__ov2_w_h`) and generic specializations
     /// under specialized type names (`Box__u32.get`); map them back to the names written in the source.
-    static func sourceNames(for name: String) -> [String] {
+    public static func sourceNames(for name: String) -> [String] {
         var names = [name]
         let parts = name.split(separator: ".", maxSplits: 1).map(String.init)
         let owner = parts.count == 2 ? parts[0] : nil

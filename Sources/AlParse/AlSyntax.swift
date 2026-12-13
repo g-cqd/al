@@ -86,6 +86,8 @@ public struct AlSyntaxTable: Sendable {
 
     /// Qualified declaration name (e.g. `"MlKem.compress_1"`, `"add_exact"`) → `NodeID`.
     public let declNodeIDs: [String: NodeID]
+    /// Every declaration node per qualified name, in source order (overloads share a name).
+    public let declOccurrences: [String: [NodeID]]
     /// Named node IDs (`NodeID.rawValue` → qualified name).
     public let nodeNames: [UInt32: String]
 
@@ -98,6 +100,28 @@ public struct AlSyntaxTable: Sendable {
             + tokenKinds.count * 9
             + lineStarts.count * 4
             + nodeKinds.count * 21
+    }
+
+    /// A copy where each `alias` (e.g. an overload's mangled name) points at the given declaration node.
+    public func addingDeclAliases(_ aliases: [String: NodeID]) -> AlSyntaxTable {
+        var ids = declNodeIDs
+        for (name, id) in aliases where id.isValid { ids[name] = id }
+        return AlSyntaxTable(
+            sourceBytes: sourceBytes,
+            tokenKinds: tokenKinds,
+            tokenStarts: tokenStarts,
+            tokenLengths: tokenLengths,
+            lineStarts: lineStarts,
+            nodeKinds: nodeKinds,
+            nodeStartBytes: nodeStartBytes,
+            nodeEndBytes: nodeEndBytes,
+            nodeStartTokens: nodeStartTokens,
+            nodeEndTokens: nodeEndTokens,
+            nodeParents: nodeParents,
+            declNodeIDs: ids,
+            declOccurrences: declOccurrences,
+            nodeNames: nodeNames
+        )
     }
 
     public func tokenKind(at index: Int) -> TokenKind {
@@ -287,6 +311,7 @@ struct AlSyntaxBuilder: Sendable {
     private var nodeEndTokens: [UInt32] = []
     private var nodeParents: [UInt32] = []
     private var declNodeIDs: [String: NodeID] = [:]
+    private var declOccurrences: [String: [NodeID]] = [:]
     private var nodeNames: [UInt32: String] = [:]
     private var activeStack: [UInt32] = []
 
@@ -348,7 +373,8 @@ struct AlSyntaxBuilder: Sendable {
         nodeEndTokens[id.index] = UInt32(clampedEndTok)
         nodeEndBytes[id.index] = max(nodeStartBytes[id.index], endByte)
         if let qualifiedName {
-            declNodeIDs[qualifiedName] = id
+            if declNodeIDs[qualifiedName] == nil { declNodeIDs[qualifiedName] = id }
+            declOccurrences[qualifiedName, default: []].append(id)
             nodeNames[id.rawValue] = qualifiedName
         }
     }
@@ -374,6 +400,7 @@ struct AlSyntaxBuilder: Sendable {
             nodeEndTokens: nodeEndTokens,
             nodeParents: nodeParents,
             declNodeIDs: declNodeIDs,
+            declOccurrences: declOccurrences,
             nodeNames: nodeNames
         )
     }

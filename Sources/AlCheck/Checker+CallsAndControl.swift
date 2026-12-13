@@ -306,6 +306,7 @@ extension Checker {
         let resolved = resolveCalleeName(callee, genericArgs: genericArgs, args: args, ctx: &ctx)
         if let direct = resolved.directType { return direct }
         guard let name = resolved.name else { return .void }
+        if ctx.fnSigs[name] != nil { ctx.resolvedCallees.insert(name) }
         checkCallIFCAndThrowing(name: name, argTypes: argTypes, anySecretArg: anySecretArg, ctx: &ctx)
         if ctx.consumingMethods.contains(name), case .member(.ident(let receiver), _) = callee {
             consumeLinear(receiver, ctx: &ctx)

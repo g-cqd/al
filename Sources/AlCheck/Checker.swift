@@ -31,6 +31,8 @@ public enum Checker {
         var consumedLinear: Set<String> = []
         var activeDeferBlocks: [(onError: Bool, body: BlockExpr)] = []
         var diagnostics: [CheckDiagnostic] = []
+        /// Qualified keys of every function the checker resolved a call to in this body (call graph edges).
+        var resolvedCallees: Set<String> = []
 
         mutating func error(_ message: String) {
             diagnostics.append(CheckDiagnostic(message: message, functionName: fnName))
@@ -196,6 +198,7 @@ public enum Checker {
         let checkableFns =
             collectCheckableFunctions(from: module.declarations, specialized: specializedStructs)
             + specializedFunctions.map { (qualified: $0.name, enclosing: nil as String?, fn: $0) }
+        var callEdges: [String: Set<String>] = [:]
         for item in checkableFns where !item.fn.isNative {
             var ctx = makeContext(
                 fn: item.fn,
@@ -209,11 +212,12 @@ public enum Checker {
                 checkFunctionBodyAndLeaks(item.fn.body, ctx: &ctx)
             }
             meta.diagnostics.append(contentsOf: ctx.diagnostics)
+            callEdges[item.qualified, default: []].formUnion(ctx.resolvedCallees)
         }
 
         meta.diagnostics += safetyDiagnostics(rawModule, checkableFns, specializedStructs, specializedFunctions)
 
-        let semantics = SemanticSideTableBuilder.build(module: module, functionTypes: meta.fnSigs)
+        let semantics = buildSemantics(module: module, fnSigs: meta.fnSigs, callEdges: callEdges, tables: tables)
 
         return CheckedModule(
             module: module,
@@ -303,7 +307,7 @@ extension Checker {
         return out
     }
 
-    private struct ModuleTables {
+    struct ModuleTables {
         let linearTypes: Set<String>
         let consumingMethods: Set<String>
         let ctFunctions: Set<String>
@@ -314,7 +318,7 @@ extension Checker {
         let enumLayouts: [String: EnumLayout]
     }
 
-    private static func makeContext(
+    static func makeContext(
         fn: FunctionDecl,
         qualifiedName: String,
         enclosingType: String?,
