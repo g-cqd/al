@@ -142,6 +142,37 @@ public enum MetalAIRToolchain {
         )
     }
 
+    /// Directly assembles zero-MSL textual Apple AIR (`air64_v29`) into a Metal binary `.metallib`
+    /// (`xcrun metal -c kernel.ll` → `xcrun metallib`).
+    public static func assembleAIRToMetallib(
+        ir: String,
+        platform: MetalPlatform = .macOS
+    ) throws(MetalEmitError) -> Data {
+        let fm = FileManager.default
+        let workDir = fm.temporaryDirectory.appendingPathComponent("al-air-lib-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: workDir) }
+        do {
+            try fm.createDirectory(at: workDir, withIntermediateDirectories: true)
+        } catch {
+            throw MetalEmitError("failed to create temp AIR dir: \(error)")
+        }
+        let llFile = workDir.appendingPathComponent("kernel.ll")
+        let airFile = workDir.appendingPathComponent("kernel.air")
+        let libFile = workDir.appendingPathComponent("kernel.metallib")
+        do {
+            try ir.write(to: llFile, atomically: true, encoding: .utf8)
+        } catch {
+            throw MetalEmitError("failed to write AIR IR: \(error)")
+        }
+        try XcrunProcess.run(["--sdk", platform.sdkName, "metal", "-c", llFile.path, "-o", airFile.path])
+        try XcrunProcess.run(["--sdk", platform.sdkName, "metallib", airFile.path, "-o", libFile.path])
+        do {
+            return try Data(contentsOf: libFile)
+        } catch {
+            throw MetalEmitError("failed to read metallib: \(error)")
+        }
+    }
+
     private static func resolvePlatform(explicit: MetalPlatform?, arch: String) -> MetalPlatform {
         if let explicit { return explicit }
         if let known = AGXArchitecture.named(arch), known.isPhoneOnly { return .iOS }

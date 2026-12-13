@@ -108,6 +108,35 @@
                 }
             }
         }
+
+        /// Executes a native ARM64+NEON `AlIR.contract` FP32 GEMM kernel (`C = A * B`, row-major)
+        /// directly inside `MAP_JIT` executable memory (zero LLVM, zero C compiler).
+        public func callNeonF32Gemm(
+            _ fnPtr: UnsafeMutableRawPointer,
+            a: [Float],
+            b: [Float],
+            m: Int,
+            n: Int,
+            k: Int
+        ) -> [Float] {
+            typealias Fn =
+                @convention(c) (
+                    UnsafePointer<Float>, UnsafePointer<Float>, UnsafeMutablePointer<Float>, UInt64, UInt64, UInt64
+                ) -> Void
+            let fn = unsafeBitCast(fnPtr, to: Fn.self)
+            var out = [Float](repeating: 0, count: m * n)
+            a.withUnsafeBufferPointer { aBuf in
+                b.withUnsafeBufferPointer { bBuf in
+                    out.withUnsafeMutableBufferPointer { cBuf in
+                        guard let ap = aBuf.baseAddress, let bp = bBuf.baseAddress, let cp = cBuf.baseAddress else {
+                            return
+                        }
+                        fn(ap, bp, cp, UInt64(m), UInt64(n), UInt64(k))
+                    }
+                }
+            }
+            return out
+        }
     }
 
     /// 2-generation native ARM64 hot-reload seam slot (demonstrating `<1 ms` live code swap!).

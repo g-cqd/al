@@ -26,6 +26,15 @@ extension X64Assembler {
         )
     }
 
+    /// `vbroadcastss ymm(dst), dword ptr [base]` — broadcasts 32-bit float from memory across all 8 AVX2 lanes.
+    public mutating func vbroadcastssYmmMem(_ dst: UInt8, base: X64Reg) {
+        let bBit: UInt8 = base.isExt ? 0x00 : 0x20
+        emit(
+            [0xC4, 0xC0 | bBit | 0x02, 0x7D, 0x18, Self.modrm(mod: 0, reg: dst, rm: base.low3)],
+            "vbroadcastss ymm\(dst), dword ptr [\(base.name64)]"
+        )
+    }
+
     /// `vxorps ymm(dst), ymm(src1), ymm(src2)` — zero or XOR 8 × f32 lanes.
     public mutating func vxorpsYmm(_ dst: UInt8, _ src1: UInt8, _ src2: UInt8) {
         let vvvv = (~src1) & 0x0F
