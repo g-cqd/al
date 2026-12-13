@@ -163,14 +163,25 @@ extension Checker {
                 }
                 return (nil, "\(baseName).\(methodName)")
             case .member(let baseExpr, let methodName):
-                let bTy = checkExpr(baseExpr, ctx: &ctx)
-                if case .simd(let lanes, let elem) = bTy.unwrappedSecret {
-                    return (checkSimdInstanceType(lanes: lanes, elem: elem, method: methodName), nil)
-                }
-                return (nil, nil)
+                return resolveChainedMemberCallee(baseExpr: baseExpr, methodName: methodName, ctx: &ctx)
             default:
                 return (nil, nil)
         }
+    }
+
+    private static func resolveChainedMemberCallee(
+        baseExpr: Expr,
+        methodName: String,
+        ctx: inout FunctionContext
+    ) -> (AlType?, String?) {
+        let bTy = checkExpr(baseExpr, ctx: &ctx)
+        if case .simd(let lanes, let elem) = bTy.unwrappedSecret {
+            return (checkSimdInstanceType(lanes: lanes, elem: elem, method: methodName), nil)
+        }
+        if let ownerType = structTypeName(bTy), ctx.fnSigs["\(ownerType).\(methodName)"] != nil {
+            return (nil, "\(ownerType).\(methodName)")
+        }
+        return (nil, nil)
     }
 
     private static func checkCallArgumentExclusivity(_ args: [CallArg], ctx: inout FunctionContext) {

@@ -23,10 +23,7 @@ extension LLVMEmitter {
                 if case .ident(let enumName) = base, ir.enumLayouts[enumName]?.case(name) != nil {
                     return emitEnumConstruct(enumName: enumName, caseName: name, payloadExpr: nil, into: &ir)
                 }
-                if case .ident(let baseName) = base {
-                    return emitStructFieldLoad(baseName: baseName, fieldName: name, into: &ir)
-                }
-                return "0"
+                return emitMemberAccess(base: base, name: name, into: &ir)
             case .index(let base, let idx):
                 return emitIndex(base: base, idx: idx, into: &ir)
             case .unary(let op, let inner):
@@ -58,6 +55,9 @@ extension LLVMEmitter {
             case .closure(let params, let body):
                 return emitClosureThunk(params: params, body: body, expectedFnType: hint, into: &ir)
             case .block(let b):
+                if case .fnType = hint.unwrappedSecret {
+                    return emitClosureThunk(params: [], body: b, expectedFnType: hint, into: &ir)
+                }
                 return emitBlock(b, targetType: hint, into: &ir)
             case .awaitExpr(let i):
                 if case .ident(let name) = i, let handle = ir.asyncLetHandles[name] {
@@ -133,7 +133,7 @@ extension LLVMEmitter {
     private static func resolveCallTarget(
         callee: Expr,
         genericArgs: [TypeExpr],
-        ir: IRBuilder
+        into ir: inout IRBuilder
     ) -> (key: String, selfArgIR: String?)? {
         if case .ident(let name) = callee {
             if !genericArgs.isEmpty, let spec = specializeTypeName(name, args: genericArgs), ir.fnSigs[spec] != nil {
@@ -154,9 +154,21 @@ extension LLVMEmitter {
             if let slot = ir.locals[baseName], let owner = structTypeName(slot.type),
                 ir.fnSigs["\(owner).\(methodName)"] != nil
             {
-                return ("\(owner).\(methodName)", "ptr \(slot.irName)")
+                let ptr = ensureStructPointer(slot: slot, into: &ir)
+                return ("\(owner).\(methodName)", "ptr \(ptr)")
             }
             return ("\(baseName).\(methodName)", nil)
+        }
+        if case .member(let baseExpr, let methodName) = callee {
+            let baseTy = inferExprType(baseExpr, ir: ir, hint: .void)
+            if let owner = structTypeName(baseTy), ir.fnSigs["\(owner).\(methodName)"] != nil {
+                let rawVal = emitExpr(baseExpr, hint: baseTy, into: &ir)
+                let tyIR = llvmType(baseTy, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
+                let tmpPtr = ir.fresh("chain_self")
+                ir.emit("\(tmpPtr) = alloca \(tyIR)")
+                ir.emit("store \(tyIR) \(rawVal), ptr \(tmpPtr)")
+                return ("\(owner).\(methodName)", "ptr \(tmpPtr)")
+            }
         }
         return nil
     }
@@ -213,7 +225,7 @@ extension LLVMEmitter {
         if let special = tryEmitSpecialCall(callee: callee, genericArgs: genericArgs, args: args, into: &ir) {
             return special
         }
-        guard let target = resolveCallTarget(callee: callee, genericArgs: genericArgs, ir: ir),
+        guard let target = resolveCallTarget(callee: callee, genericArgs: genericArgs, into: &ir),
             let sig = ir.fnSigs[target.key]
         else { return "0" }
         let key = target.key

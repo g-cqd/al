@@ -64,11 +64,14 @@ extension Checker {
 
     private static func checkStmt(_ stmt: Stmt, ctx: inout FunctionContext) {
         switch stmt {
-            case .letBind(let name, let tyExpr, let val), .varBind(let name, let tyExpr, let val):
-                checkBinding(name: name, tyExpr: tyExpr, val: val, isAsyncLet: false, ctx: &ctx)
+            case .letBind(let name, let tyExpr, let val):
+                checkBinding(name: name, tyExpr: tyExpr, val: val, isAsyncLet: false, isMutable: false, ctx: &ctx)
+
+            case .varBind(let name, let tyExpr, let val):
+                checkBinding(name: name, tyExpr: tyExpr, val: val, isAsyncLet: false, isMutable: true, ctx: &ctx)
 
             case .asyncLetBind(let name, let tyExpr, let val):
-                checkBinding(name: name, tyExpr: tyExpr, val: val, isAsyncLet: true, ctx: &ctx)
+                checkBinding(name: name, tyExpr: tyExpr, val: val, isAsyncLet: true, isMutable: false, ctx: &ctx)
 
             case .assign(let target, _, let val):
                 let rhsTy = checkExpr(val, ctx: &ctx)
@@ -77,17 +80,7 @@ extension Checker {
                 }
 
             case .memberAssign(let target, let field, _, let val):
-                let rhsTy = checkExpr(val, ctx: &ctx)
-                if let baseTy = ctx.env[target], let typeName = structTypeName(baseTy),
-                    let layout = ctx.structLayouts[typeName], let fInfo = layout.field(field)
-                {
-                    if !fInfo.isMutable {
-                        ctx.error("cannot mutate immutable 'let' field '\(field)' on '\(typeName)'")
-                    }
-                    if rhsTy.isSecret && !fInfo.type.isSecret {
-                        ctx.error("cannot assign 'secret' value to public field '\(typeName).\(field)'")
-                    }
-                }
+                checkMemberAssign(target: target, field: field, val: val, ctx: &ctx)
 
             case .indexAssign(_, let idx, let val):
                 if checkExpr(idx, ctx: &ctx).isSecret {
@@ -146,11 +139,43 @@ extension Checker {
         }
     }
 
+    private static func checkMemberAssign(
+        target: String,
+        field: String,
+        val: Expr,
+        ctx: inout FunctionContext
+    ) {
+        let rhsTy = checkExpr(val, ctx: &ctx)
+        guard let baseTy = ctx.env[target], let typeName = structTypeName(baseTy) else { return }
+        if let layout = ctx.structLayouts[typeName], let fInfo = layout.field(field) {
+            if !fInfo.isMutable {
+                ctx.error("cannot mutate immutable 'let' field '\(field)' on '\(typeName)'")
+            }
+            if rhsTy.isSecret && !fInfo.type.isSecret {
+                ctx.error("cannot assign 'secret' value to public field '\(typeName).\(field)'")
+            }
+            return
+        }
+        if let setterSig = ctx.fnSigs["\(typeName).__set_\(field)"] {
+            if ctx.immutableBindings.contains(target) {
+                ctx.error("cannot mutate computed property '\(field)' on immutable 'let' value '\(target)'")
+            }
+            if setterSig.params.count >= 2, rhsTy.isSecret && !setterSig.params[1].isSecret {
+                ctx.error("cannot assign 'secret' value to public computed property '\(typeName).\(field)'")
+            }
+            return
+        }
+        if ctx.fnSigs["\(typeName).__get_\(field)"] != nil {
+            ctx.error("cannot assign to read-only computed property '\(typeName).\(field)'")
+        }
+    }
+
     private static func checkBinding(
         name: String,
         tyExpr: TypeExpr?,
         val: Expr,
         isAsyncLet: Bool,
+        isMutable: Bool,
         ctx: inout FunctionContext
     ) {
         if isAsyncLet, !ctx.isAsync {
@@ -172,6 +197,11 @@ extension Checker {
                 )
             } ?? inferred
         ctx.env[name] = declared
+        if !isMutable {
+            ctx.immutableBindings.insert(name)
+        } else {
+            ctx.immutableBindings.remove(name)
+        }
         if declared.isLinear { ctx.unconsumedLinear.insert(name) }
     }
 
@@ -293,8 +323,13 @@ extension Checker {
         }
         let baseTy = checkExpr(base, ctx: &ctx)
         if name == "len", case .span = baseTy { return .usize }
-        if let typeName = structTypeName(baseTy), let field = ctx.structLayouts[typeName]?.field(name) {
-            return field.type
+        if let typeName = structTypeName(baseTy) {
+            if let field = ctx.structLayouts[typeName]?.field(name) {
+                return field.type
+            }
+            if let getterSig = ctx.fnSigs["\(typeName).__get_\(name)"] {
+                return getterSig.returnType
+            }
         }
         return .i32
     }

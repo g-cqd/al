@@ -448,4 +448,149 @@ struct InstitutionalAssuranceTests {
         let provenIR = LLVMEmitter.emit(Checker.check(try Parser.parse(provenSpecSrc)))
         #expect(provenIR.contains("range(i8 0, 4)"), "Verified proven spec should still emit LLVM range(i8 0, 4)")
     }
+
+    @Test(
+        "Computed properties (get/set + FormalSAT + immutability + SCC acyclicity), chained modifiers & trailing blocks"
+    )
+    func verifiesComputedPropertiesChainedModifiersAndTrailingBlocks() throws {
+        // 1. Read-only & read-write computed properties + FormalSAT verification + native execution
+        let propSrc = """
+            proven mod test.computed_props
+            pub struct Meter {
+                pub var raw: u32
+
+                pub var doubled: u32
+                spec {
+                    requires self.raw <= 500
+                    ensures  result == self.raw * 2
+                } {
+                    self.raw * 2
+                }
+
+                pub var percent: u32 {
+                    get
+                    spec {
+                        requires self.raw <= 100
+                        ensures  result == self.raw
+                    } {
+                        self.raw
+                    }
+                    set(v)
+                    spec {
+                        requires v <= 100
+                    } {
+                        self.raw = v
+                    }
+                }
+
+                pub fun add_raw(self, _ delta: u32) -> Meter
+                spec {
+                    requires self.raw <= 100 && delta <= 100
+                    ensures  result.raw == self.raw + delta
+                } {
+                    Meter(raw: self.raw + delta)
+                }
+            }
+
+            pub fun use_valid() -> u32
+            spec { ensures result == 110 } {
+                var m: Meter = Meter(raw: 10)
+                m.percent = 40
+                m.percent += 15
+                m.doubled
+            }
+
+            pub fun with_block(_ f: () -> u32) -> u32
+            spec { ensures result == result } {
+                f()
+            }
+
+            suite "Computed properties, chained modifiers & trailing blocks" {
+                test "get, set, compound +=, chained struct calls & trailing block closure execute cleanly" {
+                    let base: u32 = use_valid()
+                    let chained: u32 = Meter(raw: 10).add_raw(5).add_raw(7).doubled
+                    let scoped: u32 = with_block {
+                        40 + 2
+                    }
+                    base == 110 && chained == 44 && scoped == 42
+                }
+            }
+            """
+        let parsed = try Parser.parse(propSrc)
+        let checked = Checker.check(parsed)
+        #expect(checked.isValid, "diags: \(checked.diagnostics)")
+        let report = Verifier.verify(checked)
+        #expect(report.allProven, "receipts: \(report.receipts)")
+        let outcomes = try AlTestRunner.runTests(checked)
+        #expect(outcomes.count == 1 && outcomes.allSatisfy(\.passed))
+
+        // 2. FormalSAT MUST reject violating setter `requires v <= 100`
+        let badSetterSrc = """
+            proven mod test.computed_bad_set
+            pub struct Pct {
+                pub var raw: u32
+                pub var percent: u32 {
+                    get { self.raw }
+                    set(v)
+                    spec { requires v <= 100 } {
+                        self.raw = v
+                    }
+                }
+            }
+            pub fun overflow_set() -> u32
+            spec { ensures result == 1 } {
+                var p: Pct = Pct(raw: 0)
+                p.percent = 150
+                1
+            }
+            """
+        let badSetReport = Verifier.verify(Checker.check(try Parser.parse(badSetterSrc)))
+        #expect(!badSetReport.allProven, "Setter precondition v <= 100 MUST reject p.percent = 150!")
+
+        // 3. AlCheck MUST reject writing read-only computed property, mutating on `let`, and cyclic getters!
+        let roWriteSrc = """
+            safe mod test.computed_ro
+            pub struct Box {
+                pub let x: u32
+                pub var y: u32 { self.x }
+            }
+            pub fun bad() -> u32 {
+                var b: Box = Box(x: 1)
+                b.y = 2
+                b.y
+            }
+            """
+        let roChecked = Checker.check(try Parser.parse(roWriteSrc))
+        #expect(
+            !roChecked.isValid && roChecked.diagnostics.contains { $0.message.contains("read-only computed property") }
+        )
+
+        let letMutSrc = """
+            safe mod test.computed_let
+            pub struct Box {
+                pub var x: u32
+                pub var y: u32 {
+                    get { self.x }
+                    set(v) { self.x = v }
+                }
+            }
+            pub fun bad() -> u32 {
+                let b: Box = Box(x: 1)
+                b.y = 2
+                b.y
+            }
+            """
+        let letChecked = Checker.check(try Parser.parse(letMutSrc))
+        #expect(!letChecked.isValid && letChecked.diagnostics.contains { $0.message.contains("immutable 'let'") })
+
+        let cycSrc = """
+            safe mod test.computed_cyc
+            pub struct Loop {
+                pub var a: u32 { self.b }
+                pub var b: u32 { self.a }
+            }
+            """
+        let cycChecked = Checker.check(try Parser.parse(cycSrc))
+        #expect(!cycChecked.isValid && cycChecked.diagnostics.contains { $0.message.contains("no_recursion") })
+    }
 }

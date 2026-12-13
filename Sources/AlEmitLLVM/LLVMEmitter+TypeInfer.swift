@@ -16,10 +16,10 @@ extension LLVMEmitter {
                 if case .ident(let enumName) = base, ir.enumLayouts[enumName]?.case(name) != nil {
                     return .enumType(enumName)
                 }
-                if case .ident(let baseName) = base, let slot = ir.locals[baseName],
-                    let owner = structTypeName(slot.type), let field = ir.structLayouts[owner]?.field(name)
-                {
-                    return field.type
+                let baseTy = inferExprType(base, ir: ir, hint: .void)
+                if let owner = structTypeName(baseTy) {
+                    if let field = ir.structLayouts[owner]?.field(name) { return field.type }
+                    if let getterSig = ir.fnSigs["\(owner).__get_\(name)"] { return getterSig.returnType }
                 }
                 return hint
             case .index(let base, _):
@@ -117,37 +117,56 @@ extension LLVMEmitter {
                 }
                 return ir.fnSigs["\(typeName).\(methodName)"]?.returnType ?? hint
             case .member(let baseExpr, let methodName):
-                let baseTy = inferExprType(baseExpr, ir: ir, hint: .void)
-                if case .simd(let lanes, let elem) = baseTy.unwrappedSecret {
-                    switch methodName {
-                        case "store": return .void
-                        case "lane", "reduce_add", "reduce_or", "reduce_xor": return elem
-                        case "any_nonzero", "all_zero": return .bool
-                        default: return .simd(lanes: lanes, elem: elem)
-                    }
-                }
-                if case .ident(let baseName) = baseExpr {
-                    if let builtinTy = inferBuiltinCallType(
-                        baseName: baseName,
-                        methodName: methodName,
-                        genericArgs: genericArgs,
-                        hint: hint
-                    ) {
-                        return builtinTy
-                    }
-                    if ir.enumLayouts[baseName]?.case(methodName) != nil { return .enumType(baseName) }
-                    if let slot = ir.locals[baseName], let owner = structTypeName(slot.type) {
-                        if let intrinsicTy = inferConcurrencyMethodType(owner: owner, methodName: methodName, ir: ir) {
-                            return intrinsicTy
-                        }
-                        if let sig = ir.fnSigs["\(owner).\(methodName)"] { return sig.returnType }
-                    }
-                    return ir.fnSigs["\(baseName).\(methodName)"]?.returnType ?? hint
-                }
-                return hint
+                return inferMemberCallType(
+                    baseExpr: baseExpr,
+                    methodName: methodName,
+                    genericArgs: genericArgs,
+                    ir: ir,
+                    hint: hint
+                )
             default:
                 return hint
         }
+    }
+
+    private static func inferMemberCallType(
+        baseExpr: Expr,
+        methodName: String,
+        genericArgs: [TypeExpr],
+        ir: IRBuilder,
+        hint: AlType
+    ) -> AlType {
+        let baseTy = inferExprType(baseExpr, ir: ir, hint: .void)
+        if case .simd(let lanes, let elem) = baseTy.unwrappedSecret {
+            switch methodName {
+                case "store": return .void
+                case "lane", "reduce_add", "reduce_or", "reduce_xor": return elem
+                case "any_nonzero", "all_zero": return .bool
+                default: return .simd(lanes: lanes, elem: elem)
+            }
+        }
+        if case .ident(let baseName) = baseExpr {
+            if let builtinTy = inferBuiltinCallType(
+                baseName: baseName,
+                methodName: methodName,
+                genericArgs: genericArgs,
+                hint: hint
+            ) {
+                return builtinTy
+            }
+            if ir.enumLayouts[baseName]?.case(methodName) != nil { return .enumType(baseName) }
+            if let slot = ir.locals[baseName], let owner = structTypeName(slot.type) {
+                if let intrinsicTy = inferConcurrencyMethodType(owner: owner, methodName: methodName, ir: ir) {
+                    return intrinsicTy
+                }
+                if let sig = ir.fnSigs["\(owner).\(methodName)"] { return sig.returnType }
+            }
+            return ir.fnSigs["\(baseName).\(methodName)"]?.returnType ?? hint
+        }
+        if let owner = structTypeName(baseTy), let sig = ir.fnSigs["\(owner).\(methodName)"] {
+            return sig.returnType
+        }
+        return hint
     }
 
     private static func inferBuiltinCallType(

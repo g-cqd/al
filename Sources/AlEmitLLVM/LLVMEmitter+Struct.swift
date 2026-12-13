@@ -238,6 +238,54 @@ extension LLVMEmitter {
         return current
     }
 
+    static func ensureStructPointer(slot: LocalSlot, into ir: inout IRBuilder) -> String {
+        if slot.isPointer { return slot.irName }
+        let tyIR = llvmType(slot.type, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
+        let tmp = ir.fresh("self_tmp")
+        ir.emit("\(tmp) = alloca \(tyIR)")
+        ir.emit("store \(tyIR) \(slot.irName), ptr \(tmp)")
+        return tmp
+    }
+
+    static func emitMemberAccess(base: Expr, name: String, into ir: inout IRBuilder) -> String {
+        if case .ident(let baseName) = base, let slot = ir.locals[baseName], let owner = structTypeName(slot.type) {
+            if ir.structLayouts[owner]?.fieldIndex(name) != nil {
+                return emitStructFieldLoad(baseName: baseName, fieldName: name, into: &ir)
+            }
+            if let getterSig = ir.fnSigs["\(owner).__get_\(name)"] {
+                let ptr = ensureStructPointer(slot: slot, into: &ir)
+                let sym = mangleSymbol("\(owner).__get_\(name)")
+                let retIR = llvmType(getterSig.returnType, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
+                let dst = ir.fresh("prop")
+                ir.emit("\(dst) = call \(retIR) @\(sym)(ptr \(ptr))")
+                return dst
+            }
+            return "0"
+        }
+        let baseTy = inferExprType(base, ir: ir, hint: .void)
+        guard let owner = structTypeName(baseTy) else { return "0" }
+        let rawVal = emitExpr(base, hint: baseTy, into: &ir)
+        if let layout = ir.structLayouts[owner], let idx = layout.fieldIndex(name),
+            isConcreteStruct(owner, layouts: ir.structLayouts)
+        {
+            let extracted = ir.fresh("ext")
+            ir.emit("\(extracted) = extractvalue %struct.\(owner) \(rawVal), \(idx)")
+            return extracted
+        }
+        if let getterSig = ir.fnSigs["\(owner).__get_\(name)"] {
+            let tyIR = llvmType(baseTy, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
+            let tmpPtr = ir.fresh("prop_self")
+            ir.emit("\(tmpPtr) = alloca \(tyIR)")
+            ir.emit("store \(tyIR) \(rawVal), ptr \(tmpPtr)")
+            let sym = mangleSymbol("\(owner).__get_\(name)")
+            let retIR = llvmType(getterSig.returnType, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
+            let dst = ir.fresh("prop")
+            ir.emit("\(dst) = call \(retIR) @\(sym)(ptr \(tmpPtr))")
+            return dst
+        }
+        return "0"
+    }
+
     static func emitStructFieldLoad(baseName: String, fieldName: String, into ir: inout IRBuilder) -> String {
         guard let slot = ir.locals[baseName],
             let typeName = structTypeName(slot.type),
@@ -268,8 +316,43 @@ extension LLVMEmitter {
     ) {
         guard let slot = ir.locals[target],
             slot.isPointer,
-            let typeName = structTypeName(slot.type),
-            let layout = ir.structLayouts[typeName],
+            let typeName = structTypeName(slot.type)
+        else { return }
+
+        if ir.structLayouts[typeName]?.fieldIndex(fieldName) == nil,
+            let setterSig = ir.fnSigs["\(typeName).__set_\(fieldName)"]
+        {
+            let valTy = setterSig.params.count >= 2 ? setterSig.params[1] : .i32
+            let valIR = llvmType(valTy, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
+            let rawRhs = emitExpr(val, hint: valTy, into: &ir)
+            let rhs = coerceValue(rawRhs, from: inferExprType(val, ir: ir, hint: valTy), to: valTy, into: &ir)
+            let finalVal: String
+            if op == .set {
+                finalVal = rhs
+            } else {
+                let getSym = mangleSymbol("\(typeName).__get_\(fieldName)")
+                let cur = ir.fresh("pcur")
+                ir.emit("\(cur) = call \(valIR) @\(getSym)(ptr \(slot.irName))")
+                let upd = ir.fresh("pupd")
+                let inst: String
+                switch op {
+                    case .add: inst = "add"
+                    case .sub: inst = "sub"
+                    case .mul: inst = "mul"
+                    case .bitOr: inst = "or"
+                    case .bitAnd: inst = "and"
+                    case .bitXor: inst = "xor"
+                    case .set: inst = "add"
+                }
+                ir.emit("\(upd) = \(inst) \(valIR) \(cur), \(rhs)")
+                finalVal = upd
+            }
+            let setSym = mangleSymbol("\(typeName).__set_\(fieldName)")
+            ir.emit("call void @\(setSym)(ptr \(slot.irName), \(valIR) \(finalVal))")
+            return
+        }
+
+        guard let layout = ir.structLayouts[typeName],
             let idx = layout.fieldIndex(fieldName),
             isConcreteStruct(typeName, layouts: ir.structLayouts)
         else { return }

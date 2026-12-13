@@ -20,10 +20,14 @@ extension Verifier {
         ) {
             return builtin
         }
-        guard let key = resolveCalleeKey(callee: callee, ctx: ctx),
-            let entry = ctx.functions[key], !entry.decl.isNative, ctx.inlineDepth < 3
-        else {
-            return bvConst(0, width: hint.portableBitWidth ?? 32)
+        guard let key = resolveCalleeKey(callee: callee, ctx: ctx), let entry = ctx.functions[key] else {
+            // Unknown callee: its result is unconstrained (never a constant), and span arguments it
+            // could mutate are havocked.
+            havocMutSpanArgs(args: args, ctx: &ctx)
+            return ctx.havoc(hint, prefix: "unknown_call")
+        }
+        if entry.decl.isNative || ctx.inlineDepth >= 3 {
+            return lowerOpaqueCall(key: key, entry: entry, args: args, env: env, ctx: &ctx, hint: hint)
         }
         let prevSpanLengths = ctx.spanLengths
         let prevSpanElemTypes = ctx.spanElemTypes
@@ -93,6 +97,57 @@ extension Verifier {
         return res
     }
 
+    /// Contract-only lowering for callees whose body is not inlined (native FFI, or past the inline depth):
+    /// checks `requires` at the call site, havocs the result and every `mut Span` argument, and assumes
+    /// `ensures` on the havocked result when the callee states one.
+    private static func lowerOpaqueCall(
+        key: String,
+        entry: (decl: FunctionDecl, sig: FunctionSignature),
+        args: [CallArg],
+        env: [String: SMTBinding],
+        ctx: inout SMTContext,
+        hint: AlType
+    ) -> String {
+        var subEnv: [String: SMTBinding] = [:]
+        for (param, (arg, pTy)) in zip(entry.decl.params, zip(args, entry.sig.params)) {
+            subEnv[param.name] = SMTBinding(smt: lowerExpr(arg.value, env: env, ctx: &ctx, hint: pTy), type: pTy)
+        }
+        let safeKey = String(key.map { $0 == "." ? "_" : $0 })
+        let prevEnc = ctx.enclosingType
+        if key.contains(".") { ctx.enclosingType = String(key.split(separator: ".").first ?? "") }
+        defer { ctx.enclosingType = prevEnc }
+        if let spec = entry.decl.spec {
+            for req in spec.requires {
+                let reqSMT = lowerExpr(req, env: subEnv, ctx: &ctx, hint: .bool)
+                ctx.addSafety(name: "callee_requires_\(safeKey)", condition: reqSMT)
+            }
+        }
+        havocMutSpanArgs(args: args, ctx: &ctx)
+        let retTy = entry.sig.returnType
+        guard retTy != .void else { return bvConst(0, width: hint.portableBitWidth ?? 32) }
+        let resultTy: AlType = (retTy.portableBitWidth != nil || retTy.unwrappedSecret == .bool) ? retTy : hint
+        let resSym = ctx.havoc(resultTy, prefix: "opaque_\(safeKey)")
+        if let spec = entry.decl.spec, !spec.ensures.isEmpty,
+            retTy.portableBitWidth != nil || retTy.unwrappedSecret == .bool
+        {
+            subEnv["result"] = SMTBinding(smt: resSym, type: retTy)
+            for ens in spec.ensures {
+                let ensSMT = lowerExpr(ens, env: subEnv, ctx: &ctx, hint: .bool)
+                ctx.assumptions.append("(assert \(ensSMT))")
+            }
+        }
+        return resSym
+    }
+
+    /// Any `mut` span argument passed to code the encoder does not see has unknown contents afterwards.
+    private static func havocMutSpanArgs(args: [CallArg], ctx: inout SMTContext) {
+        for arg in args where arg.mode == .mut {
+            if let ident = extractSpanIdent(arg.value), let elem = ctx.spanElemTypes[ident] {
+                ctx.havocSpanContents(ident, elemType: elem)
+            }
+        }
+    }
+
     private static func extractSpanIdent(_ expr: Expr) -> String? {
         switch expr {
             case .ident(let n): return n
@@ -133,6 +188,110 @@ extension Verifier {
             return sym
         }
         return nil
+    }
+
+    static func resolveStructOwner(name: String, env: [String: SMTBinding], ctx: SMTContext) -> String? {
+        if let ty = env[name]?.type {
+            switch ty.unwrappedSecret {
+                case .structType(let n), .linear(let n): return n
+                default: return nil
+            }
+        }
+        if name == "self" { return ctx.enclosingType }
+        return nil
+    }
+
+    static func lowerComputedGetter(
+        base: String,
+        owner: String,
+        entry: (decl: FunctionDecl, sig: FunctionSignature),
+        env: [String: SMTBinding],
+        ctx: inout SMTContext
+    ) -> String {
+        guard ctx.inlineDepth < 3 else {
+            return ctx.havoc(entry.sig.returnType, prefix: "opaque_getter")
+        }
+        var subEnv: [String: SMTBinding] = [:]
+        subEnv["self"] = SMTBinding(smt: base, type: .structType(owner))
+        if let layout = ctx.structLayouts[owner] {
+            for f in layout.fields {
+                if let b = env["\(base).\(f.name)"] {
+                    subEnv["self.\(f.name)"] = b
+                }
+            }
+        }
+        let prevEnc = ctx.enclosingType
+        ctx.enclosingType = owner
+        ctx.inlineDepth += 1
+        let res = lowerBlock(entry.decl.body, env: &subEnv, ctx: &ctx, targetType: entry.sig.returnType)
+        ctx.inlineDepth -= 1
+        ctx.enclosingType = prevEnc
+        return res
+    }
+
+    struct ComputedSetterRequest {
+        let target: String
+        let owner: String
+        let field: String
+        let op: AssignOp
+        let val: Expr
+        let entry: (decl: FunctionDecl, sig: FunctionSignature)
+    }
+
+    static func lowerComputedSetter(
+        _ req: ComputedSetterRequest,
+        env: inout [String: SMTBinding],
+        ctx: inout SMTContext
+    ) {
+        let paramTy = req.entry.sig.params.count >= 2 ? req.entry.sig.params[1] : .i32
+        let paramName = req.entry.decl.params.count >= 2 ? req.entry.decl.params[1].name : "new_value"
+        let rhsSMT = lowerExpr(req.val, env: env, ctx: &ctx, hint: paramTy)
+        let assignedSMT: String
+        if req.op == .set {
+            assignedSMT = rhsSMT
+        } else if let getterEntry = ctx.functions["\(req.owner).__get_\(req.field)"] {
+            let curSMT = lowerComputedGetter(
+                base: req.target,
+                owner: req.owner,
+                entry: getterEntry,
+                env: env,
+                ctx: &ctx
+            )
+            assignedSMT = lowerAssignOp(req.op, lhs: curSMT, rhs: rhsSMT)
+        } else {
+            assignedSMT = rhsSMT
+        }
+        var subEnv: [String: SMTBinding] = [:]
+        subEnv["self"] = SMTBinding(smt: req.target, type: .structType(req.owner))
+        subEnv[paramName] = SMTBinding(smt: assignedSMT, type: paramTy)
+        if let layout = ctx.structLayouts[req.owner] {
+            for f in layout.fields {
+                if let b = env["\(req.target).\(f.name)"] {
+                    subEnv["self.\(f.name)"] = b
+                }
+            }
+        }
+        let prevEnc = ctx.enclosingType
+        ctx.enclosingType = req.owner
+        if let spec = req.entry.decl.spec {
+            for reqExpr in spec.requires {
+                let reqSMT = lowerExpr(reqExpr, env: subEnv, ctx: &ctx, hint: .bool)
+                ctx.addSafety(name: "setter_requires_\(req.owner)_\(req.field)", condition: reqSMT)
+            }
+        }
+        if ctx.inlineDepth < 3 {
+            ctx.inlineDepth += 1
+            _ = lowerBlock(req.entry.decl.body, env: &subEnv, ctx: &ctx, targetType: .void)
+            ctx.inlineDepth -= 1
+            if let layout = ctx.structLayouts[req.owner] {
+                for f in layout.fields {
+                    if let updated = subEnv["self.\(f.name)"] {
+                        env["\(req.target).\(f.name)"] = updated
+                    }
+                }
+            }
+        }
+        ctx.enclosingType = prevEnc
     }
 
     private static func resolveCalleeKey(callee: Expr, ctx: SMTContext) -> String? {

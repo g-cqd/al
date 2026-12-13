@@ -123,6 +123,9 @@ extension Verifier {
             default:
                 return false
         }
+        if prefix != "result" {
+            env[prefix] = SMTBinding(smt: prefix, type: .structType(layout.name))
+        }
         let fieldTypes = Dictionary(uniqueKeysWithValues: layout.fields.map { ($0.name, $0.type) })
         for (idx, arg) in args.enumerated() {
             let fieldName = arg.label ?? (idx < layout.fields.count ? layout.fields[idx].name : nil)
@@ -226,21 +229,8 @@ extension Verifier {
                 let prevArr = ctx.spanArray(for: target, elemType: elemTy)
                 ctx.spanArrays[target] = "(store \(prevArr) \(idxSMT) \(valSMT))"
                 return nil
-            case .memberAssign(let target, let field, let op, let val):
-                let key = "\(target).\(field)"
-                let binding = env[key]
-                let varType = binding?.type ?? inferExprType(val, env: env, hint: targetType)
-                let rhsSMT = lowerExpr(val, env: env, ctx: &ctx, hint: varType)
-                let combined: String
-                if let prev = binding {
-                    combined = lowerAssignOp(op, lhs: prev.smt, rhs: rhsSMT)
-                } else {
-                    combined = rhsSMT
-                }
-                let sym = ctx.fresh("f_\(target)_\(field)")
-                ctx.decls.append("(declare-const \(sym) \(smtSort(for: varType)))")
-                ctx.assumptions.append("(assert (= \(sym) \(combined)))")
-                env[key] = SMTBinding(smt: sym, type: varType)
+            case .memberAssign:
+                lowerMemberAssignStmt(stmt, env: &env, ctx: &ctx, targetType: targetType)
                 return nil
             case .deferStmt, .throwStmt, .breakStmt, .continueStmt:
                 return nil
@@ -256,7 +246,7 @@ extension Verifier {
         }
     }
 
-    private static func lowerAssignOp(_ op: AssignOp, lhs: String, rhs: String) -> String {
+    static func lowerAssignOp(_ op: AssignOp, lhs: String, rhs: String) -> String {
         switch op {
             case .set: return rhs
             case .add: return "(bvadd \(lhs) \(rhs))"
@@ -266,6 +256,41 @@ extension Verifier {
             case .bitAnd: return "(bvand \(lhs) \(rhs))"
             case .bitXor: return "(bvxor \(lhs) \(rhs))"
         }
+    }
+
+    private static func lowerMemberAssignStmt(
+        _ stmt: Stmt,
+        env: inout [String: SMTBinding],
+        ctx: inout SMTContext,
+        targetType: AlType
+    ) {
+        guard case .memberAssign(let target, let field, let op, let val) = stmt else { return }
+        if let owner = resolveStructOwner(name: target, env: env, ctx: ctx),
+            let setterEntry = ctx.functions["\(owner).__set_\(field)"]
+        {
+            lowerComputedSetter(
+                ComputedSetterRequest(
+                    target: target,
+                    owner: owner,
+                    field: field,
+                    op: op,
+                    val: val,
+                    entry: setterEntry
+                ),
+                env: &env,
+                ctx: &ctx
+            )
+            return
+        }
+        let key = "\(target).\(field)"
+        let binding = env[key]
+        let varType = binding?.type ?? inferExprType(val, env: env, hint: targetType)
+        let rhsSMT = lowerExpr(val, env: env, ctx: &ctx, hint: varType)
+        let combined = binding.map { lowerAssignOp(op, lhs: $0.smt, rhs: rhsSMT) } ?? rhsSMT
+        let sym = ctx.fresh("f_\(target)_\(field)")
+        ctx.decls.append("(declare-const \(sym) \(smtSort(for: varType)))")
+        ctx.assumptions.append("(assert (= \(sym) \(combined)))")
+        env[key] = SMTBinding(smt: sym, type: varType)
     }
 
     static func inferExprType(
@@ -279,6 +304,16 @@ extension Verifier {
             case .member(.ident(let base), let field):
                 if let fieldBinding = env["\(base).\(field)"] { return fieldBinding.type }
                 if field == "len", env[base] != nil { return .usize }
+                if let baseTy = env[base]?.type {
+                    let owner: String?
+                    switch baseTy.unwrappedSecret {
+                        case .structType(let n), .linear(let n): owner = n
+                        default: owner = nil
+                    }
+                    if let owner, let getter = functions["\(owner).__get_\(field)"] {
+                        return getter.sig.returnType
+                    }
+                }
                 return hint
             case .index(.ident(let base), _):
                 if case .span(let elem) = env[base]?.type.unwrappedSecret { return elem }
@@ -325,7 +360,12 @@ extension Verifier {
             case .member(.ident(let base), let field):
                 if let fieldBinding = env["\(base).\(field)"] { return fieldBinding.smt }
                 if field == "len", let lenSym = ctx.spanLengths[base] { return lenSym }
-                return bvConst(0, width: width)
+                if let owner = resolveStructOwner(name: base, env: env, ctx: ctx),
+                    let getterEntry = ctx.functions["\(owner).__get_\(field)"]
+                {
+                    return lowerComputedGetter(base: base, owner: owner, entry: getterEntry, env: env, ctx: &ctx)
+                }
+                return ctx.havoc(hint, prefix: "unknown_member")
             case .index(.ident(let base), let idx):
                 let idxSMT = lowerExpr(idx, env: env, ctx: &ctx, hint: .usize)
                 if let lenSym = ctx.spanLengths[base] {
@@ -355,7 +395,8 @@ extension Verifier {
                 .tryPropagate(let inner):
                 return lowerExpr(inner, env: env, ctx: &ctx, hint: hint)
             default:
-                return bvConst(0, width: width)
+                // Floats, strings, closures, struct literals…: not modelled, so unconstrained.
+                return ctx.havoc(hint, prefix: "unmodelled")
         }
     }
 

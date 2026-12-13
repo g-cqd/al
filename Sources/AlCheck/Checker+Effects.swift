@@ -127,7 +127,15 @@ extension Checker {
         for stmt in block.statements {
             switch stmt {
                 case .letBind(_, _, let v), .varBind(_, _, let v), .asyncLetBind(_, _, let v),
-                    .assign(_, _, let v), .memberAssign(_, _, _, let v), .expr(let v), .throwStmt(let v):
+                    .assign(_, _, let v), .expr(let v), .throwStmt(let v):
+                    scanExprForEffects(v, state: &state)
+                case .memberAssign(let target, let field, _, let v):
+                    if target == "self", let enc = state.enclosing {
+                        let setName = "\(enc).__set_\(field)"
+                        if state.knownNames.contains(setName) { state.calls.insert(setName) }
+                        let getName = "\(enc).__get_\(field)"
+                        if state.knownNames.contains(getName) { state.calls.insert(getName) }
+                    }
                     scanExprForEffects(v, state: &state)
                 case .indexAssign(_, let idx, let v):
                     scanExprForEffects(idx, state: &state)
@@ -155,7 +163,12 @@ extension Checker {
                 recordCalleeEffect(callee, state: &state)
                 scanExprForEffects(callee, state: &state)
                 for a in args { scanExprForEffects(a.value, state: &state) }
-            case .member(let b, _): scanExprForEffects(b, state: &state)
+            case .member(let b, let m):
+                if case .ident("self") = b, let enc = state.enclosing {
+                    let getterName = "\(enc).__get_\(m)"
+                    if state.knownNames.contains(getterName) { state.calls.insert(getterName) }
+                }
+                scanExprForEffects(b, state: &state)
             case .index(let b, let i):
                 scanExprForEffects(b, state: &state)
                 scanExprForEffects(i, state: &state)

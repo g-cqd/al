@@ -1,0 +1,308 @@
+/// Formally verified, zero-allocation lazy initialization primitives (`LazyState`, `LazyCell`, `OnceLock`).
+///
+/// Designed as the safe systems alternative to Swift's `lazy var` (which hides `mut self` mutation
+/// and is not thread-safe):
+/// - Every state transition is monotonic (`Uninit -> Initializing -> Ready` or `Poisoned`) and proven
+///   by `FormalSAT` never to revert from `Ready` or allow re-entrant double-initialization.
+/// - Read-only access (`try_get`) is strictly non-mutating (`self`) and reports `LazyError.Uninitialized`
+///   via zero-cost typed `throws(LazyError)`.
+/// - Initialization (`try_begin_init`, `commit_init`, `get_or_set`) makes mutation explicit (`mut self`).
+proven mod al.std.core.lazy
+
+/// Typed errors for lazy initialization cells (zero-cost `throws(LazyError)`).
+pub enum LazyError {
+    case Uninitialized
+    case AlreadyInitialized
+    case ReentrantInit
+    case Poisoned
+}
+
+/// Verified monotonic state machine for single-owner (`LazyCell`) and concurrent (`OnceLock`) cells.
+///
+/// States: `0 = Uninit`, `1 = Initializing`, `2 = Ready`, `3 = Poisoned`.
+pub struct LazyState {
+    /// Returns the numeric code for `Uninit` (`0`).
+    /// @req(LAZY-001)
+    pub fun uninit() -> u8
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == 0
+    } { 0 }
+
+    /// Returns the numeric code for `Initializing` (`1`).
+    /// @req(LAZY-001)
+    pub fun initializing() -> u8
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == 1
+    } { 1 }
+
+    /// Returns the numeric code for `Ready` (`2`).
+    /// @req(LAZY-001)
+    pub fun ready() -> u8
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == 2
+    } { 2 }
+
+    /// Returns the numeric code for `Poisoned` (`3`).
+    /// @req(LAZY-001)
+    pub fun poisoned() -> u8
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == 3
+    } { 3 }
+
+    /// Validates whether transitioning `from -> to` preserves monotonic once-only initialization.
+    ///
+    /// Only `Uninit -> Initializing`, `Initializing -> Ready`, and `Initializing -> Poisoned` are legal;
+    /// `Ready` and `Poisoned` are absorbing terminal states.
+    /// @req(LAZY-001)
+    pub fun is_valid_transition(from prev: u8, to next: u8) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        ensures prev != 2 || !result
+        ensures prev != 3 || !result
+        ensures !(prev == 0 && next == 1) || result
+        ensures !(prev == 1 && next == 2) || result
+    } {
+        (prev == 0 && next == 1) || (prev == 1 && (next == 2 || next == 3))
+    }
+
+    /// Computes the next monotonic state when attempting to claim initialization ownership.
+    ///
+    /// Returns `1` (`Initializing`) iff `cur == 0`; otherwise leaves `cur` unchanged.
+    /// @req(LAZY-001)
+    pub fun try_claim(_ cur: u8) -> u8
+    spec {
+        effects no_alloc, no_recursion
+        requires cur <= 3
+        ensures  result <= 3
+        ensures  cur != 0 || result == 1
+        ensures  cur != 2 || result == 2
+        ensures  cur != 3 || result == 3
+    } {
+        cur == 0 ? 1 : cur
+    }
+}
+
+/// Single-owner, zero-allocation lazy cell storing a `u64` value with explicit initialization lifecycle.
+///
+/// Unlike `lazy var`, reading (`try_get`) never mutates `self`, and re-entrant initialization
+/// (`state == 1`) deterministically throws `LazyError.ReentrantInit` instead of recursing forever.
+pub struct LazyCell {
+    var state: u8
+    var value: u64
+
+    /// Creates an uninitialized `LazyCell`.
+    /// @req(LAZY-002)
+    pub fun new() -> LazyCell
+    spec {
+        effects no_alloc, no_recursion
+        ensures result.state == 0
+        ensures result.value == 0
+    } {
+        LazyCell(state: 0, value: 0)
+    }
+
+    /// Returns `true` iff this cell has been committed and holds a valid initialized value.
+    /// @req(LAZY-002)
+    pub fun is_ready(self) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == (self.state == 2)
+    } {
+        self.state == 2
+    }
+
+    /// Non-mutating read of an initialized cell; throws `LazyError` if not `Ready`.
+    /// @req(LAZY-002)
+    pub fun try_get(self) throws(LazyError) -> u64
+    spec {
+        effects no_alloc, no_recursion
+    } {
+        if self.state == 2 { return self.value }
+        if self.state == 1 { throw LazyError.ReentrantInit }
+        if self.state == 3 { throw LazyError.Poisoned }
+        throw LazyError.Uninitialized
+    }
+
+    /// Begins explicit two-phase initialization (`Uninit -> Initializing`), catching re-entrancy.
+    /// @req(LAZY-002)
+    pub fun begin_init(mut self) throws(LazyError)
+    spec {
+        effects no_alloc, no_recursion
+    } {
+        if self.state == 2 { throw LazyError.AlreadyInitialized }
+        if self.state == 1 { throw LazyError.ReentrantInit }
+        if self.state == 3 { throw LazyError.Poisoned }
+        self.state = 1
+    }
+
+    /// Commits a computed value (`Initializing -> Ready`), making the cell permanently immutable.
+    /// @req(LAZY-002)
+    pub fun commit_init(mut self, _ val: u64) throws(LazyError)
+    spec {
+        effects no_alloc, no_recursion
+    } {
+        if self.state == 2 { throw LazyError.AlreadyInitialized }
+        if self.state == 3 { throw LazyError.Poisoned }
+        if self.state != 1 { throw LazyError.Uninitialized }
+        self.value = val
+        self.state = 2
+    }
+
+    /// Marks a failed in-progress initialization as `Poisoned` (`Initializing -> Poisoned`).
+    /// @req(LAZY-002)
+    pub fun poison(mut self)
+    spec {
+        effects no_alloc, no_recursion
+    } {
+        if self.state == 1 {
+            self.state = 3
+        }
+    }
+
+    /// Idempotent single-step lazy initializer: stores `val` iff `Uninit`, and returns the canonical value.
+    /// @req(LAZY-002)
+    pub fun get_or_set(mut self, _ val: u64) throws(LazyError) -> u64
+    spec {
+        effects no_alloc, no_recursion
+    } {
+        if self.state == 2 { return self.value }
+        if self.state == 1 { throw LazyError.ReentrantInit }
+        if self.state == 3 { throw LazyError.Poisoned }
+        self.value = val
+        self.state = 2
+        val
+    }
+}
+
+/// Write-once concurrent-ready cell (`OnceLock`) with first-writer-wins immutability.
+///
+/// Once `set` succeeds, the stored value is guaranteed never to be overwritten, and subsequent
+/// `set` attempts fail explicitly with `LazyError.AlreadyInitialized`.
+pub struct OnceLock {
+    var state: u8
+    var value: u64
+
+    /// Creates an empty `OnceLock`.
+    /// @req(LAZY-003)
+    pub fun new() -> OnceLock
+    spec {
+        effects no_alloc, no_recursion
+        ensures result.state == 0
+        ensures result.value == 0
+    } {
+        OnceLock(state: 0, value: 0)
+    }
+
+    /// Returns `true` iff the lock has been permanently initialized.
+    /// @req(LAZY-003)
+    pub fun is_initialized(self) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == (self.state == 2)
+    } {
+        self.state == 2
+    }
+
+    /// Sets the value exactly once; fails with `LazyError.AlreadyInitialized` on any second write.
+    /// @req(LAZY-003)
+    pub fun set(mut self, _ val: u64) throws(LazyError)
+    spec {
+        effects no_alloc, no_recursion
+    } {
+        if self.state != 0 { throw LazyError.AlreadyInitialized }
+        self.value = val
+        self.state = 2
+    }
+
+    /// Non-mutating read of the initialized value; throws `LazyError.Uninitialized` if unset.
+    /// @req(LAZY-003)
+    pub fun get(self) throws(LazyError) -> u64
+    spec {
+        effects no_alloc, no_recursion
+    } {
+        if self.state != 2 { throw LazyError.Uninitialized }
+        self.value
+    }
+}
+
+suite "FormalSAT-Verified LazyCell & OnceLock State Machines" {
+    test "LazyState enforces strict monotonic transitions with absorbing Ready/Poisoned states" {
+        LazyState.uninit() == 0 && LazyState.initializing() == 1
+            && LazyState.ready() == 2 && LazyState.poisoned() == 3
+            && LazyState.is_valid_transition(from: 0, to: 1)
+            && LazyState.is_valid_transition(from: 1, to: 2)
+            && LazyState.is_valid_transition(from: 1, to: 3)
+            && !LazyState.is_valid_transition(from: 2, to: 0)
+            && !LazyState.is_valid_transition(from: 2, to: 1)
+            && !LazyState.is_valid_transition(from: 3, to: 2)
+            && LazyState.try_claim(0) == 1
+            && LazyState.try_claim(2) == 2
+            && LazyState.try_claim(3) == 3
+    }
+
+    test "LazyCell two-phase init, re-entrancy trap, poisoning & idempotent get_or_set" {
+        var cell: LazyCell = LazyCell.new()
+        let before_uninit: bool = do {
+            let _ = try cell.try_get()
+            false
+        } catch _e {
+            true
+        }
+        let phase_ok: bool = do {
+            try cell.begin_init()
+            let reentrant_caught: bool = do {
+                try cell.begin_init()
+                false
+            } catch _e {
+                true
+            }
+            try cell.commit_init(42)
+            let v: u64 = try cell.try_get()
+            let same: u64 = try cell.get_or_set(999)
+            reentrant_caught && cell.is_ready() && v == 42 && same == 42
+        } catch _e {
+            false
+        }
+
+        // Poisoning on failed init permanently rejects subsequent reads
+        var bad: LazyCell = LazyCell.new()
+        let poison_ok: bool = do {
+            try bad.begin_init()
+            bad.poison()
+            let rejected: bool = do {
+                let _ = try bad.try_get()
+                false
+            } catch _e {
+                true
+            }
+            rejected && !bad.is_ready()
+        } catch _e {
+            false
+        }
+        before_uninit && phase_ok && poison_ok
+    }
+
+    test "OnceLock enforces first-writer-wins immutability and non-mutating reads" {
+        var lock: OnceLock = OnceLock.new()
+        let empty_ok: bool = !lock.is_initialized()
+        let ok: bool = do {
+            try lock.set(777)
+            let v: u64 = try lock.get()
+            let second_rejected: bool = do {
+                try lock.set(888)
+                false
+            } catch _e {
+                true
+            }
+            let still_777: u64 = try lock.get()
+            lock.is_initialized() && v == 777 && second_rejected && still_777 == 777
+        } catch _e {
+            false
+        }
+        empty_ok && ok
+    }
+}

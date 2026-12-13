@@ -24,6 +24,7 @@ public enum Checker {
         var catchDepth: Int = 0
         var caughtErrorType: AlType?
         var env: [String: AlType] = [:]
+        var immutableBindings: Set<String> = []
         var unconsumedLinear: Set<String> = []
         var consumedLinear: Set<String> = []
         var activeDeferBlocks: [(onError: Bool, body: BlockExpr)] = []
@@ -333,6 +334,9 @@ extension Checker {
                     )
                 }
             ctx.env[param.name] = ty
+            if param.mode != .mut {
+                ctx.immutableBindings.insert(param.name)
+            }
             if ty.isLinear, param.mode == .move, param.name != "self" {
                 ctx.unconsumedLinear.insert(param.name)
             }
