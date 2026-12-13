@@ -358,9 +358,9 @@ static void al1_capi_init_types(const al1_llvm_capi *c, al_llvm_ctx_t ctx, al_ll
     c->pos_end(b, c->append_bb(ctx, i2p_fn, "entry"));
     c->b_ret(b, c->b_int2ptr(b, c->get_param(i2p_fn, 0), ct->tys[6], ""));
 
-    const unsigned arities[7] = { 0, 1, 2, 3, 4, 5, 7 };
-    const char *cnames[7] = { "RawBuf__call0", "RawBuf__call1", "RawBuf__call2", "RawBuf__call3", "RawBuf__call4", "RawBuf__call5", "RawBuf__call7" };
-    for (int k = 0; k < 7; ++k) {
+    const unsigned arities[8] = { 0, 1, 2, 3, 4, 5, 6, 7 };
+    const char *cnames[8] = { "RawBuf__call0", "RawBuf__call1", "RawBuf__call2", "RawBuf__call3", "RawBuf__call4", "RawBuf__call5", "RawBuf__call6", "RawBuf__call7" };
+    for (int k = 0; k < 8; ++k) {
         unsigned ar = arities[k];
         al_llvm_ty_t w_ps[8], t_ps[8];
         w_ps[0] = ct->tys[6];

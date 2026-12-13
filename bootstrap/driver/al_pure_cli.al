@@ -110,8 +110,50 @@ pub struct PureCli {
         rep[2] == 0 ? 0 : 4
     }
 
-    private fun runEmitOrBuildLlvm(
+    private fun runZeroTextBackend(
         modeCode: u32, outPath: Str, optPasses: Str, fileCount: usize, _ order: Span<u32>,
+        _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ astPool: Span<u32>,
+        _ extPool: Span<u32>, _ fileMeta: Span<u32>, _ syms: Span<u64>
+    ) -> i32 {
+        var binPool: Span<u64> = HeapBuf.alloc_u64(524_288)
+        var binMeta: Span<u32> = StackBuf.alloc_u32(256)
+        var bcur: Span<u32> = StackBuf.alloc_u32(32)
+        bcur[7] = modeCode == 8 ? 1 : 0
+        let symCnt: u32 = fileMeta[1023]
+        var bUsed: usize = 0
+        for idx in 0..fileCount {
+            let fi: usize = order[idx] as usize; let mBase: usize = idx *% 8
+            let sOff: usize = srcMeta[fi *% 2] as usize; let sLen: usize = srcMeta[fi *% 2 +% 1] as usize
+            let tO: usize = fileMeta[mBase] as usize; let tC: usize = fileMeta[mBase +% 1] as usize
+            let aO: usize = fileMeta[mBase +% 2] as usize; let aC: usize = fileMeta[mBase +% 3] as usize
+            let eO: usize = fileMeta[mBase +% 4] as usize; let eC: usize = fileMeta[mBase +% 5] as usize
+            bcur[0] = 0
+            var bSlice: Span<u64> = binPool[bUsed..binPool.count]
+            let wCnt: usize = al1_emit_llvm_bin(
+                srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)],
+                extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], mut bSlice, mut bcur
+            )
+            binMeta[idx *% 2] = bUsed as u32; binMeta[idx *% 2 +% 1] = wCnt as u32
+            bUsed = bUsed +% wCnt
+        }
+        let kind: u32 = modeCode == 6 ? 0 : (modeCode == 7 ? 1 : 2)
+        let rc: i32 = PureLlvm.executeBinBackend(
+            kind: kind, optPasses, outPath, fileCount: fileCount, order,
+            srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, totalTests: bcur[3]
+        )
+        if rc == 0 && modeCode == 6 {
+            PureFS.printStr("al-pure-build-obj (ZERO Swift, ZERO C, ZERO .ll text, ZERO clang): ")
+            PureFS.printU32(fileCount as u32); PureFS.printStr(" files -> "); PureFS.printStr(outPath); PureFS.printStr("\n")
+        } else if rc == 0 && modeCode == 7 {
+            PureFS.printStr("al-pure-build (ZERO Swift, ZERO C, ZERO .ll text, ZERO clang, direct LLVMBuild* + ld_prime): ")
+            PureFS.printU32(fileCount as u32); PureFS.printStr(" files -> "); PureFS.printStr(outPath); PureFS.printStr("\n")
+        }
+        HeapBuf.free(binPool)
+        rc
+    }
+
+    private fun runEmitLlvmText(
+        outPath: Str, fileCount: usize, _ order: Span<u32>,
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ astPool: Span<u32>,
         _ extPool: Span<u32>, _ fileMeta: Span<u32>, _ syms: Span<u64>
     ) -> i32 {
@@ -124,35 +166,15 @@ pub struct PureCli {
             let tO: usize = fileMeta[mBase] as usize; let tC: usize = fileMeta[mBase +% 1] as usize
             let aO: usize = fileMeta[mBase +% 2] as usize; let aC: usize = fileMeta[mBase +% 3] as usize
             let eO: usize = fileMeta[mBase +% 4] as usize; let eC: usize = fileMeta[mBase +% 5] as usize
-            let srcS: Span<u8> = srcPool[sOff..(sOff +% sLen)]
-            let tokS: Span<u64> = tokPool[tO..(tO +% tC)]
-            let astS: Span<u32> = astPool[aO..(aO +% aC)]
-            let extS: Span<u32> = extPool[eO..(eO +% eC)]
-            let _em: usize = al1_emit_llvm(srcS, tokS, astS, extS, syms, symCnt, fileMeta[mBase +% 6], mut bout, mut bcur)
+            let _em: usize = al1_emit_llvm(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], mut bout, mut bcur)
         }
-        var rc: i32 = 0
-        if modeCode == 4 {
-            let ok: bool = PureFS.writeFile(outPath, bout, byteCount: bcur[0] as usize)
-            PureFS.printStr("al-pure: compiled "); PureFS.printU32(fileCount as u32)
-            PureFS.printStr(" files -> "); PureFS.printStr(outPath)
-            PureFS.printStr(" ("); PureFS.printU32(bcur[0]); PureFS.printStr(" B LLVM-IR, ")
-            PureFS.printU32(symCnt); PureFS.printStr(" symbols)\n")
-            rc = ok ? 0 : 4
-        } else if modeCode == 6 {
-            rc = PureLlvm.emitObject(bout, irLen: bcur[0] as usize, optPasses, outPath)
-            if rc == 0 {
-                PureFS.printStr("al-pure-build-obj (ZERO Swift, ZERO C, ZERO clang): "); PureFS.printU32(fileCount as u32)
-                PureFS.printStr(" files -> "); PureFS.printStr(outPath); PureFS.printStr("\n")
-            }
-        } else {
-            rc = PureLlvm.buildNative(bout, irLen: bcur[0] as usize, optPasses, outPath)
-            if rc == 0 {
-                PureFS.printStr("al-pure-build (ZERO Swift, ZERO C, ZERO clang, in-proc libLLVM + ld_prime): ")
-                PureFS.printU32(fileCount as u32); PureFS.printStr(" files -> "); PureFS.printStr(outPath); PureFS.printStr("\n")
-            }
-        }
+        let ok: bool = PureFS.writeFile(outPath, bout, byteCount: bcur[0] as usize)
+        PureFS.printStr("al-pure: compiled "); PureFS.printU32(fileCount as u32)
+        PureFS.printStr(" files -> "); PureFS.printStr(outPath)
+        PureFS.printStr(" ("); PureFS.printU32(bcur[0]); PureFS.printStr(" B LLVM-IR, ")
+        PureFS.printU32(symCnt); PureFS.printStr(" symbols)\n")
         HeapBuf.free(bout)
-        rc
+        ok ? 0 : 4
     }
 
     private fun runEmitC(
@@ -203,8 +225,10 @@ pub struct PureCli {
         if ok {
             if modeCode == 2 || modeCode == 3 {
                 rc = PureCli.runCheckOrVerify(isVerify: modeCode == 3, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, symCnt: symSt[0])
-            } else if modeCode == 4 || modeCode == 6 || modeCode == 7 {
-                rc = PureCli.runEmitOrBuildLlvm(modeCode: modeCode, outPath: outPath, optPasses: optPasses, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms)
+            } else if modeCode == 4 {
+                rc = PureCli.runEmitLlvmText(outPath: outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms)
+            } else if modeCode == 6 || modeCode == 7 || modeCode == 8 {
+                rc = PureCli.runZeroTextBackend(modeCode: modeCode, outPath: outPath, optPasses: optPasses, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms)
             } else if modeCode == 5 {
                 rc = PureCli.runEmitC(outPath: outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta)
             }
@@ -221,6 +245,7 @@ pub struct PureCli {
         if PureFS.strEquals(modeStr, "emit-c") { return 5 }
         if PureFS.strEquals(modeStr, "build-obj") { return 6 }
         if PureFS.strEquals(modeStr, "build") { return 7 }
+        if PureFS.strEquals(modeStr, "test") || PureFS.strEquals(modeStr, "jit") { return 8 }
         0
     }
 
@@ -237,7 +262,7 @@ pub struct PureCli {
     /// Runs the 100% pure-`al` compiler CLI driver.
     pub fun run(argc: i32, _ argv: Str) -> i32 {
         if argc < 3 {
-            PureFS.printStr("usage: al_pure <resolve|check|verify|emit-llvm|emit-c|build-obj|build> [--auto] [-O0|-O2|-O3] [-o out] <files...>\n")
+            PureFS.printStr("usage: al_pure <resolve|check|verify|emit-llvm|emit-c|build-obj|build|test|jit> [--auto] [-O0|-O2|-O3] [-o out] <files...>\n")
             return 1
         }
         let modeCode: u32 = PureCli.parseMode(RawBuf.argv_at(argv, 1))

@@ -88,7 +88,7 @@ if [[ -x "$LLI" ]]; then
   "$TMP/sh21_cli"
 
   echo ""
-  echo "=== [SH22/SH23 100% Pure-al Self-Hosted Compiler Executable (ZERO Swift, ZERO C, ZERO al1_shim.c, ZERO clang!)] ==="
+  echo "=== [SH22/SH23/SH24 100% Pure-al Zero-Text Compiler Executable (ZERO Swift, ZERO C, ZERO .ll text, ZERO clang!)] ==="
   "$TMP/al3" build --auto -O3 -o "$TMP/al_pure_1" bootstrap/driver/al_pure_cli.al
   PURE_CNT=$("$TMP/al_pure_1" resolve bootstrap/driver/al_pure_cli.al | wc -l | tr -d ' ')
   echo "al_pure_1 resolved $PURE_CNT transitive pure-al compiler modules (zero C shim!)"
@@ -103,12 +103,16 @@ if [[ -x "$LLI" ]]; then
   echo "SHA-256(al_pure_2.o) = $H_O2"
   echo "SHA-256(al_pure_3.o) = $H_O3"
   if [ "$H_O2" != "$H_O3" ]; then
-    echo "FAIL: SH23 pure-al native ARM64 .o fixed point diverged!" >&2
+    echo "FAIL: SH24 pure-al zero-text native ARM64 .o fixed point diverged!" >&2
     exit 1
   fi
+  "$TMP/al_pure_3" test stdlib/crypto/sha256.al
+  "$TMP/al_pure_3" test bootstrap/verify/sat_rup.al
+  "$TMP/al_pure_3" test bootstrap/tests/sh17_structs_enums_throws.al
+  "$TMP/al_pure_3" test bootstrap/tests/sh19_slices_forin_decomp.al
   "$TMP/al_pure_3" build -O3 -o "$TMP/sh21_from_pure" bootstrap/tests/sh21_pure_al_native_cli.al
   "$TMP/sh21_from_pure"
-  echo "PASS: SH22/SH23 100% zero-Swift, zero-C, zero-al1_shim.c, zero-clang native ARM64 Mach-O .o fixed point verified ($H_O2)!"
+  echo "PASS: SH24 100% zero-Swift, zero-C, zero-.ll-text, zero-clang native ARM64 Mach-O .o fixed point & pure-al ORC LLJIT verified ($H_O2)!"
 
   echo ""
   echo "=== [SH16 100% Zero-Text Binary IR -> Direct LLVMBuild* Native .o] al3 build-obj-bin --auto -O3 -> al4_bin.o ==="

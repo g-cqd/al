@@ -27,6 +27,7 @@ pub struct LlvmRtHeader {
         LlvmRtHeader.put_s("define internal i64 @RawBuf__call3(ptr %f, i64 %a, i64 %b, i64 %c) {\nentry:\n  %r = call i64 %f(i64 %a, i64 %b, i64 %c)\n  ret i64 %r\n}\n", mut out, mut cur)
         LlvmRtHeader.put_s("define internal i64 @RawBuf__call4(ptr %f, i64 %a, i64 %b, i64 %c, i64 %d) {\nentry:\n  %r = call i64 %f(i64 %a, i64 %b, i64 %c, i64 %d)\n  ret i64 %r\n}\n", mut out, mut cur)
         LlvmRtHeader.put_s("define internal i64 @RawBuf__call5(ptr %f, i64 %a, i64 %b, i64 %c, i64 %d, i64 %e) {\nentry:\n  %r = call i64 %f(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e)\n  ret i64 %r\n}\n", mut out, mut cur)
+        LlvmRtHeader.put_s("define internal i64 @RawBuf__call6(ptr %f, i64 %a, i64 %b, i64 %c, i64 %d, i64 %e, i64 %g) {\nentry:\n  %r = call i64 %f(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e, i64 %g)\n  ret i64 %r\n}\n", mut out, mut cur)
         LlvmRtHeader.put_s("define internal i64 @RawBuf__call7(ptr %f, i64 %a, i64 %b, i64 %c, i64 %d, i64 %e, i64 %g, i64 %h) {\nentry:\n  %r = call i64 %f(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e, i64 %g, i64 %h)\n  ret i64 %r\n}\n\n", mut out, mut cur)
     }
 

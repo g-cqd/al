@@ -1,0 +1,278 @@
+/// 100% Pure-`al` Zero-Text `libLLVM.dylib` C-API Table, Runtime Helpers & Test Runner (SH24).
+///
+/// Loads all 64 `LLVM*` C-API symbols once via `dlsym` into `api: Span<u64>`, builds the
+/// module types (`%al_span`, `%al_obj`, `%LlvmTy`, `%LlvmOp`, `%LlvmVal`), defines internal
+/// `RawBuf__*` / `HeapBuf__*` helpers, and builds the synthetic `@main` test runner directly
+/// via `LLVMBuild*` — ZERO `.ll` text, ZERO C headers, ZERO Swift!
+mod bootstrap.driver.al_pure_capi_rt
+
+use bootstrap.driver.al_pure_fs
+
+native fun dlsym(_ handle: Str, _ symbol: Str) -> Str
+
+/// Pure-`al` LLVM C-API symbol loader, module type/runtime initializer, and test-main emitter.
+pub struct PureCapiRt {
+    private fun sym(_ lib: Str, _ name: Str) -> u64 { RawBuf.ptr_to_u64(dlsym(lib, name)) }
+
+    private fun loadPart1(_ lib: Str, mut api: Span<u64>) {
+        api[0] = PureCapiRt.sym(lib, "LLVMModuleCreateWithNameInContext")
+        api[1] = PureCapiRt.sym(lib, "LLVMCreateBuilderInContext")
+        api[2] = PureCapiRt.sym(lib, "LLVMDisposeBuilder")
+        api[3] = PureCapiRt.sym(lib, "LLVMPositionBuilderAtEnd")
+        api[4] = PureCapiRt.sym(lib, "LLVMAppendBasicBlockInContext")
+        api[5] = PureCapiRt.sym(lib, "LLVMGetParam")
+        api[6] = PureCapiRt.sym(lib, "LLVMSetLinkage")
+        api[7] = PureCapiRt.sym(lib, "LLVMGetEnumAttributeKindForName")
+        api[8] = PureCapiRt.sym(lib, "LLVMCreateEnumAttribute")
+        api[9] = PureCapiRt.sym(lib, "LLVMAddAttributeAtIndex")
+        api[10] = PureCapiRt.sym(lib, "LLVMAddFunction")
+        api[11] = PureCapiRt.sym(lib, "LLVMGetNamedFunction")
+        api[12] = PureCapiRt.sym(lib, "LLVMGlobalGetValueType")
+        api[13] = PureCapiRt.sym(lib, "LLVMFunctionType")
+        api[14] = PureCapiRt.sym(lib, "LLVMVoidTypeInContext")
+        api[15] = PureCapiRt.sym(lib, "LLVMInt1TypeInContext")
+        api[16] = PureCapiRt.sym(lib, "LLVMInt8TypeInContext")
+        api[17] = PureCapiRt.sym(lib, "LLVMInt16TypeInContext")
+        api[18] = PureCapiRt.sym(lib, "LLVMInt32TypeInContext")
+        api[19] = PureCapiRt.sym(lib, "LLVMInt64TypeInContext")
+        api[20] = PureCapiRt.sym(lib, "LLVMPointerTypeInContext")
+        api[21] = PureCapiRt.sym(lib, "LLVMStructCreateNamed")
+        api[22] = PureCapiRt.sym(lib, "LLVMStructSetBody")
+        api[23] = PureCapiRt.sym(lib, "LLVMArrayType2")
+        api[24] = PureCapiRt.sym(lib, "LLVMConstInt")
+        api[25] = PureCapiRt.sym(lib, "LLVMConstNull")
+        api[26] = PureCapiRt.sym(lib, "LLVMGetUndef")
+        api[27] = PureCapiRt.sym(lib, "LLVMAddGlobal")
+        api[28] = PureCapiRt.sym(lib, "LLVMSetInitializer")
+        api[29] = PureCapiRt.sym(lib, "LLVMSetGlobalConstant")
+        api[30] = PureCapiRt.sym(lib, "LLVMConstStringInContext2")
+        api[31] = PureCapiRt.sym(lib, "LLVMBuildAlloca")
+    }
+
+    private fun loadPart2(_ lib: Str, mut api: Span<u64>) {
+        api[32] = PureCapiRt.sym(lib, "LLVMBuildArrayAlloca")
+        api[33] = PureCapiRt.sym(lib, "LLVMBuildLoad2")
+        api[34] = PureCapiRt.sym(lib, "LLVMBuildStore")
+        api[35] = PureCapiRt.sym(lib, "LLVMBuildAdd")
+        api[36] = PureCapiRt.sym(lib, "LLVMBuildSub")
+        api[37] = PureCapiRt.sym(lib, "LLVMBuildMul")
+        api[38] = PureCapiRt.sym(lib, "LLVMBuildUDiv")
+        api[39] = PureCapiRt.sym(lib, "LLVMBuildURem")
+        api[40] = PureCapiRt.sym(lib, "LLVMBuildAnd")
+        api[41] = PureCapiRt.sym(lib, "LLVMBuildOr")
+        api[42] = PureCapiRt.sym(lib, "LLVMBuildXor")
+        api[43] = PureCapiRt.sym(lib, "LLVMBuildShl")
+        api[44] = PureCapiRt.sym(lib, "LLVMBuildLShr")
+        api[45] = PureCapiRt.sym(lib, "LLVMBuildICmp")
+        api[46] = PureCapiRt.sym(lib, "LLVMBuildZExt")
+        api[47] = PureCapiRt.sym(lib, "LLVMBuildTrunc")
+        api[48] = PureCapiRt.sym(lib, "LLVMBuildPtrToInt")
+        api[49] = PureCapiRt.sym(lib, "LLVMBuildIntToPtr")
+        api[50] = PureCapiRt.sym(lib, "LLVMBuildInBoundsGEP2")
+        api[51] = PureCapiRt.sym(lib, "LLVMBuildExtractValue")
+        api[52] = PureCapiRt.sym(lib, "LLVMBuildInsertValue")
+        api[53] = PureCapiRt.sym(lib, "LLVMBuildBr")
+        api[54] = PureCapiRt.sym(lib, "LLVMBuildCondBr")
+        api[55] = PureCapiRt.sym(lib, "LLVMBuildRet")
+        api[56] = PureCapiRt.sym(lib, "LLVMBuildRetVoid")
+        api[57] = PureCapiRt.sym(lib, "LLVMBuildCall2")
+        api[58] = PureCapiRt.sym(lib, "LLVMBuildPhi")
+        api[59] = PureCapiRt.sym(lib, "LLVMAddIncoming")
+        api[60] = PureCapiRt.sym(lib, "LLVMBuildMemSet")
+        api[61] = PureCapiRt.sym(lib, "LLVMBuildSelect")
+        api[62] = PureCapiRt.sym(lib, "LLVMVerifyModule")
+        api[63] = PureCapiRt.sym(lib, "LLVMDisposeMessage")
+    }
+
+    /// Loads all 64 LLVM C-API symbols from `lib` into `api[0..64]`. Returns `false` if any is missing.
+    pub fun loadApi(_ lib: Str, mut api: Span<u64>) -> bool {
+        PureCapiRt.loadPart1(lib, mut api)
+        PureCapiRt.loadPart2(lib, mut api)
+        for i in 0..64 { if api[i] == 0 { return false } }
+        true
+    }
+
+    private fun c1(_ fnAddr: u64, _ a: u64) -> u64 { RawBuf.call1(RawBuf.u64_to_ptr(fnAddr), a) }
+    private fun c2(_ fnAddr: u64, _ a: u64, _ b: u64) -> u64 { RawBuf.call2(RawBuf.u64_to_ptr(fnAddr), a, b) }
+    private fun c3(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64) -> u64 { RawBuf.call3(RawBuf.u64_to_ptr(fnAddr), a, b, c) }
+    private fun c4(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64) -> u64 { RawBuf.call4(RawBuf.u64_to_ptr(fnAddr), a, b, c, d) }
+    private fun c5(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64) -> u64 { RawBuf.call5(RawBuf.u64_to_ptr(fnAddr), a, b, c, d, e) }
+    private fun c6(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64, _ g: u64) -> u64 { RawBuf.call6(RawBuf.u64_to_ptr(fnAddr), a, b, c, d, e, g) }
+
+    private fun defineInternalFn(_ api: Span<u64>, _ ct: Span<u64>, _ name: Str, fty: u64) -> u64 {
+        let fnVal: u64 = PureCapiRt.c3(api[10], ct[18], RawBuf.ptr_to_u64(name), fty)
+        let _l: u64 = PureCapiRt.c2(api[6], fnVal, 8)
+        let _a: u64 = PureCapiRt.c3(api[9], fnVal, 0xFFFF_FFFF, ct[16])
+        let bb: u64 = PureCapiRt.c3(api[4], ct[17], fnVal, RawBuf.ptr_to_u64("entry"))
+        let _p: u64 = PureCapiRt.c2(api[3], ct[19], bb)
+        fnVal
+    }
+
+    private fun initBaseTypes(_ api: Span<u64>, ctx: u64, modVal: u64, mut ct: Span<u64>) {
+        ct[0] = PureCapiRt.c1(api[14], ctx); ct[1] = PureCapiRt.c1(api[15], ctx)
+        ct[2] = PureCapiRt.c1(api[16], ctx); ct[3] = PureCapiRt.c1(api[17], ctx)
+        ct[4] = PureCapiRt.c1(api[18], ctx); ct[5] = PureCapiRt.c1(api[19], ctx)
+        ct[6] = PureCapiRt.c2(api[20], ctx, 0)
+        var f2: Span<u64> = StackBuf.alloc_u64(2)
+        let sp: u64 = PureCapiRt.c2(api[21], ctx, RawBuf.ptr_to_u64("al_span"))
+        f2[0] = ct[6]; f2[1] = ct[5]
+        let _s0: u64 = PureCapiRt.c4(api[22], sp, RawBuf.ptr_to_u64(f2.ptr), 2, 0)
+        ct[7] = sp; ct[8] = sp; ct[9] = sp
+        let lt: u64 = PureCapiRt.c2(api[21], ctx, RawBuf.ptr_to_u64("LlvmTy"))
+        f2[0] = ct[4]
+        let _s1: u64 = PureCapiRt.c4(api[22], lt, RawBuf.ptr_to_u64(f2.ptr), 1, 0)
+        ct[10] = lt
+        let lo: u64 = PureCapiRt.c2(api[21], ctx, RawBuf.ptr_to_u64("LlvmOp"))
+        let _s2: u64 = PureCapiRt.c4(api[22], lo, RawBuf.ptr_to_u64(f2.ptr), 1, 0)
+        ct[11] = lo
+        let lv: u64 = PureCapiRt.c2(api[21], ctx, RawBuf.ptr_to_u64("LlvmVal"))
+        f2[0] = ct[4]; f2[1] = lt
+        let _s3: u64 = PureCapiRt.c4(api[22], lv, RawBuf.ptr_to_u64(f2.ptr), 2, 0)
+        ct[12] = lv
+        ct[13] = PureCapiRt.c2(api[23], ct[5], 8)
+        ct[14] = PureCapiRt.c3(api[27], modVal, ct[1], RawBuf.ptr_to_u64("__al_err_flag"))
+        let _g0: u64 = PureCapiRt.c2(api[6], ct[14], 8)
+        let _g1: u64 = PureCapiRt.c2(api[28], ct[14], PureCapiRt.c3(api[24], ct[1], 0, 0))
+        ct[15] = PureCapiRt.c3(api[27], modVal, ct[5], RawBuf.ptr_to_u64("__al_err_val"))
+        let _g2: u64 = PureCapiRt.c2(api[6], ct[15], 8)
+        let _g3: u64 = PureCapiRt.c2(api[28], ct[15], PureCapiRt.c3(api[24], ct[5], 0, 0))
+        let nwk: u64 = PureCapiRt.c2(api[7], RawBuf.ptr_to_u64("nounwind"), 8)
+        ct[16] = PureCapiRt.c3(api[8], ctx, nwk, 0)
+        ct[17] = ctx; ct[18] = modVal; ct[19] = PureCapiRt.c1(api[1], ctx)
+    }
+
+    private fun initRawBufCore(_ api: Span<u64>, _ ct: Span<u64>) {
+        let empty: u64 = RawBuf.ptr_to_u64("")
+        var ps: Span<u64> = StackBuf.alloc_u64(4)
+        var idxA: Span<u64> = StackBuf.alloc_u64(2)
+        ps[0] = ct[6]; ps[1] = ct[5]
+        let sbFn: u64 = PureCapiRt.defineInternalFn(api, ct, "RawBuf__str_byte", fty: PureCapiRt.c4(api[13], ct[2], RawBuf.ptr_to_u64(ps.ptr), 2, 0))
+        idxA[0] = PureCapiRt.c2(api[5], sbFn, 1)
+        let ep: u64 = PureCapiRt.c6(api[50], ct[19], ct[2], PureCapiRt.c2(api[5], sbFn, 0), RawBuf.ptr_to_u64(idxA.ptr), 1, empty)
+        let _r0: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c4(api[33], ct[19], ct[2], ep, empty))
+
+        let avFn: u64 = PureCapiRt.defineInternalFn(api, ct, "RawBuf__argv_at", fty: PureCapiRt.c4(api[13], ct[6], RawBuf.ptr_to_u64(ps.ptr), 2, 0))
+        idxA[0] = PureCapiRt.c2(api[5], avFn, 1)
+        let aep: u64 = PureCapiRt.c6(api[50], ct[19], ct[6], PureCapiRt.c2(api[5], avFn, 0), RawBuf.ptr_to_u64(idxA.ptr), 1, empty)
+        let _r1: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c4(api[33], ct[19], ct[6], aep, empty))
+
+        ps[0] = ct[6]
+        let p2i: u64 = PureCapiRt.defineInternalFn(api, ct, "RawBuf__ptr_to_u64", fty: PureCapiRt.c4(api[13], ct[5], RawBuf.ptr_to_u64(ps.ptr), 1, 0))
+        let _r2: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c4(api[48], ct[19], PureCapiRt.c2(api[5], p2i, 0), ct[5], empty))
+
+        ps[0] = ct[5]
+        let i2p: u64 = PureCapiRt.defineInternalFn(api, ct, "RawBuf__u64_to_ptr", fty: PureCapiRt.c4(api[13], ct[6], RawBuf.ptr_to_u64(ps.ptr), 1, 0))
+        let _r3: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c4(api[49], ct[19], PureCapiRt.c2(api[5], i2p, 0), ct[6], empty))
+    }
+
+    private fun initHeapBuf(_ api: Span<u64>, _ ct: Span<u64>) {
+        let empty: u64 = RawBuf.ptr_to_u64("")
+        var ps: Span<u64> = StackBuf.alloc_u64(4)
+        var ca: Span<u64> = StackBuf.alloc_u64(4)
+        ps[0] = ct[5]; ps[1] = ct[5]
+        let calTy: u64 = PureCapiRt.c4(api[13], ct[6], RawBuf.ptr_to_u64(ps.ptr), 2, 0)
+        let calFn: u64 = PureCapiRt.c3(api[10], ct[18], RawBuf.ptr_to_u64("calloc"), calTy)
+        ps[0] = ct[6]
+        let frTy: u64 = PureCapiRt.c4(api[13], ct[0], RawBuf.ptr_to_u64(ps.ptr), 1, 0)
+        let frFn: u64 = PureCapiRt.c3(api[10], ct[18], RawBuf.ptr_to_u64("free"), frTy)
+        ps[0] = ct[5]
+        let haTy: u64 = PureCapiRt.c4(api[13], ct[7], RawBuf.ptr_to_u64(ps.ptr), 1, 0)
+        for k in 0..3 {
+            let nm: Str = k == 0 ? "HeapBuf__alloc" : (k == 1 ? "HeapBuf__alloc_u32" : "HeapBuf__alloc_u64")
+            let sz: u64 = k == 0 ? 1 : (k == 1 ? 4 : 8)
+            let hf: u64 = PureCapiRt.defineInternalFn(api, ct, nm, fty: haTy)
+            let n: u64 = PureCapiRt.c2(api[5], hf, 0)
+            ca[0] = n; ca[1] = PureCapiRt.c3(api[24], ct[5], sz, 0)
+            let ptrV: u64 = PureCapiRt.c6(api[57], ct[19], calTy, calFn, RawBuf.ptr_to_u64(ca.ptr), 2, empty)
+            let s0: u64 = PureCapiRt.c5(api[52], ct[19], PureCapiRt.c1(api[26], ct[7]), ptrV, 0, empty)
+            let s1: u64 = PureCapiRt.c5(api[52], ct[19], s0, n, 1, empty)
+            let _rk: u64 = PureCapiRt.c2(api[55], ct[19], s1)
+        }
+        ps[0] = ct[7]
+        let hfr: u64 = PureCapiRt.defineInternalFn(api, ct, "HeapBuf__free", fty: PureCapiRt.c4(api[13], ct[0], RawBuf.ptr_to_u64(ps.ptr), 1, 0))
+        ca[0] = PureCapiRt.c4(api[51], ct[19], PureCapiRt.c2(api[5], hfr, 0), 0, empty)
+        let _cf: u64 = PureCapiRt.c6(api[57], ct[19], frTy, frFn, RawBuf.ptr_to_u64(ca.ptr), 1, empty)
+        let _rv: u64 = PureCapiRt.c1(api[56], ct[19])
+    }
+
+    private fun initCallTrampolines(_ api: Span<u64>, _ ct: Span<u64>) {
+        let empty: u64 = RawBuf.ptr_to_u64("")
+        var wps: Span<u64> = StackBuf.alloc_u64(10)
+        var tps: Span<u64> = StackBuf.alloc_u64(10)
+        var cargs: Span<u64> = StackBuf.alloc_u64(10)
+        var nm: Span<u8> = StackBuf.alloc(16)
+        nm[0] = 82; nm[1] = 97; nm[2] = 119; nm[3] = 66; nm[4] = 117; nm[5] = 102
+        nm[6] = 95; nm[7] = 95; nm[8] = 99; nm[9] = 97; nm[10] = 108; nm[11] = 108
+        nm[13] = 0
+        for ar in 0..8 {
+            nm[12] = (48 +% ar) as u8
+            wps[0] = ct[6]
+            for j in 0..ar { wps[j +% 1] = ct[5]; tps[j] = ct[5] }
+            let wty: u64 = PureCapiRt.c4(api[13], ct[5], RawBuf.ptr_to_u64(wps.ptr), (ar +% 1) as u64, 0)
+            let tty: u64 = PureCapiRt.c4(api[13], ct[5], ar > 0 ? RawBuf.ptr_to_u64(tps.ptr) : 0, ar as u64, 0)
+            let wf: u64 = PureCapiRt.defineInternalFn(api, ct, nm.ptr, fty: wty)
+            for j in 0..ar { cargs[j] = PureCapiRt.c2(api[5], wf, (j +% 1) as u64) }
+            let rv: u64 = PureCapiRt.c6(api[57], ct[19], tty, PureCapiRt.c2(api[5], wf, 0), ar > 0 ? RawBuf.ptr_to_u64(cargs.ptr) : 0, ar as u64, empty)
+            let _ret: u64 = PureCapiRt.c2(api[55], ct[19], rv)
+        }
+    }
+
+    /// Initializes all LLVM types, globals, and internal runtime helper functions in `modVal`.
+    pub fun initModule(_ api: Span<u64>, ctx: u64, modVal: u64, mut ct: Span<u64>) {
+        PureCapiRt.initBaseTypes(api, ctx: ctx, modVal: modVal, mut ct)
+        PureCapiRt.initRawBufCore(api, ct)
+        PureCapiRt.initHeapBuf(api, ct)
+        PureCapiRt.initCallTrampolines(api, ct)
+    }
+
+    private fun makeConstStrGlobal(_ api: Span<u64>, _ ct: Span<u64>, _ name: Str, _ text: Str, length: u64) -> u64 {
+        let g: u64 = PureCapiRt.c3(api[27], ct[18], PureCapiRt.c2(api[23], ct[2], length +% 1), RawBuf.ptr_to_u64(name))
+        let _l: u64 = PureCapiRt.c2(api[6], g, 9)
+        let _c: u64 = PureCapiRt.c2(api[29], g, 1)
+        let _i: u64 = PureCapiRt.c2(api[28], g, PureCapiRt.c4(api[30], ct[17], RawBuf.ptr_to_u64(text), length, 0))
+        g
+    }
+
+    /// Writes `__al_test_<id>\0` into `out[0...]`.
+    pub fun formatTestName(testId: u32, mut out: Span<u8>) {
+        out[0] = 95; out[1] = 95; out[2] = 97; out[3] = 108; out[4] = 95
+        out[5] = 116; out[6] = 101; out[7] = 115; out[8] = 116; out[9] = 95
+        var rev: Span<u8> = StackBuf.alloc(16)
+        var v: u32 = testId; var n: usize = 0
+        if v == 0 { rev[0] = 48; n = 1 }
+        for v > 0 && n < 12 limit 12 { let q: u32 = v / 10; rev[n] = (48 +% (v -% q *% 10)) as u8; v = q; n = n +% 1 }
+        for i in 0..n { out[10 +% i] = rev[n -% 1 -% i] }
+        out[10 +% n] = 0
+    }
+
+    /// Emits a synthetic test runner (`entryName` = `"main"` or `"__al_jit_entry"`) calling `@__al_test_0..totalTests-1`.
+    pub fun emitTestMain(_ api: Span<u64>, _ ct: Span<u64>, totalTests: u32, _ entryName: Str) {
+        if PureCapiRt.c2(api[11], ct[18], RawBuf.ptr_to_u64(entryName)) != 0 { return }
+        let empty: u64 = RawBuf.ptr_to_u64("")
+        var ps: Span<u64> = StackBuf.alloc_u64(4)
+        ps[0] = ct[6]
+        let pfTy: u64 = PureCapiRt.c4(api[13], ct[4], RawBuf.ptr_to_u64(ps.ptr), 1, 1)
+        let pfFn: u64 = PureCapiRt.c3(api[10], ct[18], RawBuf.ptr_to_u64("printf"), pfTy)
+        let mFn: u64 = PureCapiRt.c3(api[10], ct[18], RawBuf.ptr_to_u64(entryName), PureCapiRt.c4(api[13], ct[4], 0, 0, 0))
+        let _p: u64 = PureCapiRt.c2(api[3], ct[19], PureCapiRt.c3(api[4], ct[17], mFn, RawBuf.ptr_to_u64("entry")))
+        let gp: u64 = PureCapiRt.makeConstStrGlobal(api, ct, ".al_tp", "[PASS] test #%d\n", length: 16)
+        let gf: u64 = PureCapiRt.makeConstStrGlobal(api, ct, ".al_tf", "[FAIL] test #%d\n", length: 16)
+        let gs: u64 = PureCapiRt.makeConstStrGlobal(api, ct, ".al_ts", "al-pure-tests: %d/%d\n", length: 21)
+        var pass: u64 = PureCapiRt.c3(api[24], ct[4], 0, 0)
+        var tname: Span<u8> = StackBuf.alloc(32)
+        for t in 0..(totalTests as usize) {
+            PureCapiRt.formatTestName(testId: t as u32, mut tname)
+            let tfn: u64 = PureCapiRt.c2(api[11], ct[18], RawBuf.ptr_to_u64(tname.ptr))
+            if tfn == 0 { continue }
+            let ok: u64 = PureCapiRt.c6(api[57], ct[19], PureCapiRt.c1(api[12], tfn), tfn, 0, 0, empty)
+            pass = PureCapiRt.c4(api[35], ct[19], pass, PureCapiRt.c4(api[46], ct[19], ok, ct[4], empty), empty)
+            ps[0] = PureCapiRt.c5(api[61], ct[19], ok, gp, gf, empty)
+            ps[1] = PureCapiRt.c3(api[24], ct[4], t as u64, 0)
+            let _pr: u64 = PureCapiRt.c6(api[57], ct[19], pfTy, pfFn, RawBuf.ptr_to_u64(ps.ptr), 2, empty)
+        }
+        ps[0] = gs; ps[1] = pass; ps[2] = PureCapiRt.c3(api[24], ct[4], totalTests as u64, 0)
+        let _ps: u64 = PureCapiRt.c6(api[57], ct[19], pfTy, pfFn, RawBuf.ptr_to_u64(ps.ptr), 3, empty)
+        let allOk: u64 = PureCapiRt.c5(api[45], ct[19], 32, pass, PureCapiRt.c3(api[24], ct[4], totalTests as u64, 0), empty)
+        let _ret: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c5(api[61], ct[19], allOk, PureCapiRt.c3(api[24], ct[4], 0, 0), PureCapiRt.c3(api[24], ct[4], 1, 0), empty))
+    }
+}
