@@ -65,6 +65,8 @@ pub struct ModuleChecker {
             j = ModuleChecker.skip_balanced(tokens, start: j, open_k: 35, close_k: 36)
         }
         for j < n && tok_kind(tokens[j]) != 33 && !is_word(src, tokens[j], expected: 0x63657073, expected_len: 4) limit n - j {
+            let k: u8 = tok_kind(tokens[j])
+            if k == 34 || k == 3 || k == 4 || k == 5 || k == 6 || k == 7 { return n }
             j += 1
         }
         j

@@ -1021,6 +1021,8 @@ AL_INTERNAL size_t ModuleChecker__find_fun_spec_or_body(al_span_u8 src, al_span_
         j = ModuleChecker__skip_balanced(tokens, j, 35, 36);
     }
     while (((j < n) && (tok_kind(tokens.ptr[j]) != 33)) && (!(is_word(src, tokens.ptr[j], 1667592307, 4)))) {
+        const uint8_t k = tok_kind(tokens.ptr[j]);
+        if (k == 34 || k == 3 || k == 4 || k == 5 || k == 6 || k == 7) { return n; }
         j += 1;
     }
     return j;
