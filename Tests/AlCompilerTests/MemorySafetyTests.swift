@@ -1,0 +1,180 @@
+import AlCheck
+import AlParse
+import Testing
+
+/// Memory-safety rules of the checker: heap-buffer ownership, non-escapable spans, duplicate
+/// definitions and linear-value consistency across branches.
+@Suite("Memory safety: heap ownership, non-escapable spans, duplicates, linear branches")
+struct MemorySafetyTests {
+    private func diagnostics(_ body: String) throws -> [String] {
+        Checker.check(try Parser.parse("safe mod t.mem\n" + body)).diagnostics.map(\.message)
+    }
+
+    private func expectRejected(_ body: String, containing fragment: String) throws {
+        let diags = try diagnostics(body)
+        #expect(diags.contains { $0.contains(fragment) }, "expected '\(fragment)', got \(diags)")
+    }
+
+    private func expectAccepted(_ body: String) throws {
+        let diags = try diagnostics(body)
+        #expect(diags.isEmpty, "expected no diagnostics, got \(diags)")
+    }
+
+    @Test("Heap buffers: use after free, double free, leaks, wrong owner or deallocator are rejected")
+    func heapOwnershipRejections() throws {
+        let prelude =
+            "fun apply(_ g: (u8) -> u8) -> u8 { g(1) }\n"
+            + "pub fun f(_ c: bool, _ n: usize, mut p: Span<u8>) -> u8 {\n var h: Span<u8> = HeapBuf.alloc(16)\n"
+        let cases: [(String, String)] = [
+            ("HeapBuf.free(h)\n h[0] }", "used after it is freed"),
+            ("HeapBuf.free(h)\n HeapBuf.free(h)\n 0 }", "freed twice"),
+            ("0 }", "not freed when the function returns"),
+            ("if c { HeapBuf.free(h) }\n 0 }", "may not be freed when the function returns"),
+            ("if c { return 1 }\n HeapBuf.free(h)\n 0 }", "not freed when the function returns"),
+            ("HeapBuf.free(h)\n HeapBuf.free(p)\n 0 }", "'p' was not allocated with HeapBuf"),
+            ("let g: Span<u8> = h\n HeapBuf.free(h)\n g[0] }", "cannot be copied"),
+            ("for i in 0..n { HeapBuf.free(h) }\n 0 }", "cannot be freed inside a loop"),
+            ("defer { HeapBuf.free(h) }\n HeapBuf.free(h)\n 0 }", "freed twice"),
+            ("let k: u8 = apply({ x in h[0] })\n HeapBuf.free(h)\n k }", "cannot be captured by a closure")
+        ]
+        for (tail, fragment) in cases {
+            try expectRejected(prelude + " " + tail, containing: fragment)
+        }
+        try expectRejected(
+            "pub fun g() { var m: Span<u64> = HeapBuf.mmap_u64(8)\n HeapBuf.free(m) }",
+            containing: "matching call"
+        )
+        try expectRejected("pub fun g() -> usize { HeapBuf.alloc(16).len }", containing: "must be bound")
+    }
+
+    @Test("Heap buffers: direct frees, defers, early-exit frees, loop-local buffers and mmap are accepted")
+    func heapOwnershipAccepted() throws {
+        try expectAccepted(
+            """
+            pub fun direct() -> u8 {
+                var h: Span<u8> = HeapBuf.alloc(16)
+                h[0] = 7
+                let v: u8 = h[0]
+                HeapBuf.free(h)
+                v
+            }
+            pub fun deferred(_ c: bool) -> u8 {
+                var h: Span<u8> = HeapBuf.alloc(16)
+                defer { HeapBuf.free(h) }
+                if c { return 1 }
+                h[0]
+            }
+            pub fun early(_ c: bool) -> u8 {
+                var h: Span<u8> = HeapBuf.alloc(16)
+                if c {
+                    HeapBuf.free(h)
+                    return 1
+                }
+                HeapBuf.free(h)
+                0
+            }
+            pub fun per_iteration(_ n: usize) {
+                for i in 0..n {
+                    var t: Span<u8> = HeapBuf.alloc(4)
+                    defer { HeapBuf.free(t) }
+                    t[0] = 1
+                }
+            }
+            pub fun mapped() {
+                var m: Span<u64> = HeapBuf.mmap_u64(8)
+                defer { HeapBuf.munmap_u64(m) }
+                m[0] = 1
+            }
+            """
+        )
+    }
+
+    @Test("Spans cannot be returned or stored, including through generics and enum payloads")
+    func spansDoNotEscape() throws {
+        try expectRejected(
+            "pub fun dangling() -> Span<u8> { var b: Span<u8> = StackBuf.alloc(16)\n b }",
+            containing: "cannot return Span<u8>"
+        )
+        try expectRejected("struct Holder { let s: Span<u8> }", containing: "field 'Holder.s'")
+        try expectRejected("enum E { case some(Span<u8>) }", containing: "cannot carry Span<u8>")
+        try expectRejected(
+            """
+            struct Box<T> { let v: T }
+            pub fun keep(_ s: Span<u8>) -> u32 {
+                let b: Box<Span<u8>> = Box<Span<u8>>(v: s)
+                0
+            }
+            """,
+            containing: "Box__Span__u8.v"
+        )
+    }
+
+    @Test("Duplicate definitions are rejected; overloads with different parameters are not")
+    func duplicateDefinitions() throws {
+        try expectRejected(
+            "fun helper() -> u32 { 1 }\nfun helper() -> u32 { 2 }\npub fun f() -> u32 { helper() }",
+            containing: "defined more than once"
+        )
+        try expectRejected("struct A { let x: u32 }\nstruct A { let y: u32 }", containing: "defined 2 times")
+        try expectAccepted(
+            """
+            fun area(w: u32) -> u32 { w }
+            fun area(w: u32, h: u32) -> u32 { w * h }
+            pub fun f() -> u32 { area(w: 2) + area(w: 2, h: 3) }
+            """
+        )
+    }
+
+    @Test("A linear value consumed on only one branch of an if without else is rejected")
+    func linearBranchConsistency() throws {
+        let leaky = """
+            linear struct Token {
+                let id: u32
+                pub fun burn(move self) -> u32 { self.id }
+            }
+            pub fun maybe(_ c: bool) -> u32 {
+                let t: Token = Token(id: 1)
+                if c { let _: u32 = t.burn() }
+                0
+            }
+            """
+        try expectRejected(leaky, containing: "consumed on some 'if' branches but not others")
+        try expectAccepted(
+            """
+            linear struct Token {
+                let id: u32
+                pub fun burn(move self) -> u32 { self.id }
+            }
+            pub fun early(_ c: bool) -> u32 {
+                let t: Token = Token(id: 1)
+                if c { return t.burn() }
+                t.burn()
+            }
+            """
+        )
+    }
+
+    @Test("Diagnostics map back to the line of the declaration, including overloaded functions")
+    func diagnosticsHaveSourcePositions() throws {
+        let src = """
+            safe mod t.loc
+
+            fun area(w: u32) -> u32 { w }
+            fun area(w: u32, h: u32) -> u32 {
+                var tmp: Span<u8> = HeapBuf.alloc(4)
+                w * h
+            }
+
+            pub fun leaky(_ c: bool) -> u8 {
+                var h: Span<u8> = HeapBuf.alloc(16)
+                if c { HeapBuf.free(h) }
+                0
+            }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        let lines = checked.diagnostics.compactMap { diag in checked.location(of: diag).map { (diag.message, $0.line) }
+        }
+        #expect(lines.contains { $0.0.contains("'h'") && $0.1 == 9 }, "got \(lines)")
+        #expect(lines.contains { $0.0.contains("'tmp'") && $0.1 == 4 }, "got \(lines)")
+    }
+}

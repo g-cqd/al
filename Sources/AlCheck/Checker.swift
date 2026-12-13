@@ -211,6 +211,8 @@ public enum Checker {
             meta.diagnostics.append(contentsOf: ctx.diagnostics)
         }
 
+        meta.diagnostics += safetyDiagnostics(rawModule, checkableFns, specializedStructs, specializedFunctions)
+
         let semantics = SemanticSideTableBuilder.build(module: module, functionTypes: meta.fnSigs)
 
         return CheckedModule(

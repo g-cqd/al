@@ -356,22 +356,13 @@ extension Checker {
         if checkExpr(cond, ctx: &ctx).isSecret {
             ctx.error("branching on a 'secret' condition is forbidden (timing side-channel)")
         }
-        let savedUnconsumed = ctx.unconsumedLinear
-        let savedConsumed = ctx.consumedLinear
-        let tTy = checkBlock(thenB, ctx: &ctx)
-        if let elseB {
-            let thenUnconsumed = ctx.unconsumedLinear
-            let thenConsumed = ctx.consumedLinear
-            ctx.unconsumedLinear = savedUnconsumed
-            ctx.consumedLinear = savedConsumed
-            _ = checkBlock(elseB, ctx: &ctx)
-            if thenUnconsumed != ctx.unconsumedLinear {
-                ctx.error("inconsistent linear value consumption between 'if' and 'else' branches")
-            }
-            ctx.unconsumedLinear = thenUnconsumed
-            ctx.consumedLinear = thenConsumed
-        }
-        return tTy
+        let outcomes = checkBranches(
+            [thenB] + (elseB.map { [$0] } ?? []),
+            hasImplicitEmptyBranch: elseB == nil,
+            construct: "if",
+            ctx: &ctx
+        )
+        return outcomes.first?.type ?? .void
     }
 
     static func checkSwitch(subject: Expr, arms: [SwitchArm], ctx: inout FunctionContext) -> AlType {
@@ -389,8 +380,12 @@ extension Checker {
         var hasCatchAll = false
         var coveredCases: Set<String> = []
         var outTy: AlType = .void
+        let savedLinear = (unconsumed: ctx.unconsumedLinear, consumed: ctx.consumedLinear)
+        var outcomes: [BranchOutcome] = []
 
         for arm in arms {
+            ctx.unconsumedLinear = savedLinear.unconsumed
+            ctx.consumedLinear = savedLinear.consumed
             if arm.isDefault { hasCatchAll = true }
             let savedEnv = ctx.env
             for pat in arm.patterns {
@@ -409,8 +404,23 @@ extension Checker {
                 }
             }
             outTy = checkBlock(arm.body, ctx: &ctx)
+            outcomes.append(
+                BranchOutcome(
+                    fallsThrough: !blockAlwaysExits(arm.body),
+                    unconsumed: ctx.unconsumedLinear,
+                    consumed: ctx.consumedLinear,
+                    type: outTy
+                )
+            )
             ctx.env = savedEnv
         }
+        joinLinearBranches(
+            outcomes,
+            hasImplicitEmptyBranch: !hasCatchAll && enumLayout == nil,
+            saved: savedLinear,
+            construct: "switch",
+            ctx: &ctx
+        )
 
         if let layout = enumLayout, !hasCatchAll {
             let missing = layout.cases.map(\.name).filter { !coveredCases.contains($0) }

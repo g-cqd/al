@@ -122,7 +122,8 @@ struct AlCLI {
         if !checked.isValid {
             for diag in checked.diagnostics {
                 let scope = diag.functionName.map { " [\($0)]" } ?? ""
-                writeStderr("check error\(scope): \(diag.message)\n")
+                let position = checked.location(of: diag).map { "\(filePath):\($0.line):\($0.column): " } ?? ""
+                writeStderr("\(position)check error\(scope): \(diag.message)\n")
             }
             exit(1)
         }
