@@ -84,7 +84,7 @@ pub struct HashMap<K, V> {
         requires self.mask + 1 <= keys.len && self.mask + 1 <= vals.len && self.mask + 1 <= states.len
     } {
         let cap: usize = self.mask + 1
-        if cap > keys.len || cap > vals.len || cap > states.len { throw MapError.table_full }
+        if cap > keys.len || cap > vals.len || cap > states.len { throw .table_full }
         let start: usize = HashMap<K, V>.slot_index(self.hash_of(key), cap_mask: self.mask)
         var first_tomb: usize = cap
         for step in 0..cap {
@@ -107,7 +107,7 @@ pub struct HashMap<K, V> {
             self.count += 1
             return
         }
-        throw MapError.table_full
+        throw .table_full
     }
 
     /// Looks up `key`, throwing `MapError.key_not_found` when absent.
@@ -121,15 +121,15 @@ pub struct HashMap<K, V> {
         requires self.mask + 1 <= keys.len && self.mask + 1 <= vals.len && self.mask + 1 <= states.len
     } {
         let cap: usize = self.mask + 1
-        if cap > keys.len || cap > vals.len || cap > states.len { throw MapError.key_not_found }
+        if cap > keys.len || cap > vals.len || cap > states.len { throw .key_not_found }
         let start: usize = HashMap<K, V>.slot_index(self.hash_of(key), cap_mask: self.mask)
         for step in 0..cap {
             let idx: usize = (start +% step) & self.mask
             let st: u8 = states[idx]
-            if st == 0 { throw MapError.key_not_found }
+            if st == 0 { throw .key_not_found }
             if st == 1 && keys[idx] == key { return vals[idx] }
         }
-        throw MapError.key_not_found
+        throw .key_not_found
     }
 
     /// Removes `key` via tombstone (`2`), returning `true` if the key existed.

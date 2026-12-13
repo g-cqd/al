@@ -121,8 +121,8 @@ pub struct Decimal64: Comparable, Hashable, Additive, ExpressibleByIntegerLitera
         requires b >= -1_000_000_000_000_000 && b <= 1_000_000_000_000_000
         ensures  result == a + b
     } {
-        if a > 1_000_000_000_000_000 || a < -1_000_000_000_000_000 { throw FinanceError.overflow }
-        if b > 1_000_000_000_000_000 || b < -1_000_000_000_000_000 { throw FinanceError.overflow }
+        if a > 1_000_000_000_000_000 || a < -1_000_000_000_000_000 { throw .overflow }
+        if b > 1_000_000_000_000_000 || b < -1_000_000_000_000_000 { throw .overflow }
         a + b
     }
 
@@ -136,8 +136,8 @@ pub struct Decimal64: Comparable, Hashable, Additive, ExpressibleByIntegerLitera
         requires b >= -1_000_000_000_000_000 && b <= 1_000_000_000_000_000
         ensures  result == a - b
     } {
-        if a > 1_000_000_000_000_000 || a < -1_000_000_000_000_000 { throw FinanceError.overflow }
-        if b > 1_000_000_000_000_000 || b < -1_000_000_000_000_000 { throw FinanceError.overflow }
+        if a > 1_000_000_000_000_000 || a < -1_000_000_000_000_000 { throw .overflow }
+        if b > 1_000_000_000_000_000 || b < -1_000_000_000_000_000 { throw .overflow }
         a - b
     }
 

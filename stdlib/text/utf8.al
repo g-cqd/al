@@ -84,10 +84,10 @@ suite "SIMD-Accelerated RFC 3629 UTF-8" {
         let utf8_ok: Span<u8> = "é€😀"
 
         // UTF-16 surrogate U+D800 (ED A0 80) -> MUST be rejected!
-        var surrogate: Span<u8> = [0xED, 0xA0, 0x80]
+        let surrogate: Span<u8> = [0xED, 0xA0, 0x80]
 
         // Overlong 2-byte NUL (C0 80) -> MUST be rejected!
-        var overlong: Span<u8> = [0xC0, 0x80]
+        let overlong: Span<u8> = [0xC0, 0x80]
 
         Utf8.is_ascii_byte(65) && !Utf8.is_ascii_byte(0xC3)
             && Utf8.is_valid(ascii) && Utf8.is_valid(utf8_ok) && !Utf8.is_valid(surrogate) && !Utf8.is_valid(overlong)

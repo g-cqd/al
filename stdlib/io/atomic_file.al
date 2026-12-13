@@ -27,14 +27,14 @@ pub linear struct StagedFile {
     /// Creates (or truncates) `staging` to receive the new content of a file in the same directory.
     pub fun begin(staging: Str) throws(IoError) -> StagedFile {
         let fd: i32 = open(staging, File.write_create_flags(), File.default_mode())
-        if fd < 0 { throw IoError.open_failed }
+        if fd < 0 { throw .open_failed }
         StagedFile(fd: fd)
     }
 
     /// Appends `len` bytes of `data` to the staging file.
     pub fun write_str(self, _ data: Str, len: usize) throws(IoError) -> i64 {
         let n: i64 = write(self.fd, data, len)
-        if n != (len as i64) { throw IoError.write_failed }
+        if n != (len as i64) { throw .write_failed }
         n
     }
 
@@ -45,17 +45,17 @@ pub linear struct StagedFile {
         let closed: i32 = close(self.fd)
         if synced != 0 || closed != 0 {
             let _u: i32 = unlink(staging)
-            throw IoError.write_failed
+            throw .write_failed
         }
         if rename(staging, target) != 0 {
             let _u: i32 = unlink(staging)
-            throw IoError.write_failed
+            throw .write_failed
         }
         let dfd: i32 = open(dir, File.read_only_flags(), 0)
-        if dfd < 0 { throw IoError.open_failed }
+        if dfd < 0 { throw .open_failed }
         let dir_synced: i32 = fsync(dfd)
         let _c: i32 = close(dfd)
-        if dir_synced != 0 { throw IoError.write_failed }
+        if dir_synced != 0 { throw .write_failed }
     }
 
     /// Discards the staged content; the target is untouched.

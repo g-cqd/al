@@ -126,14 +126,14 @@ pub struct MetalDevice {
     /// Acquires the system default Metal GPU device, throwing `MetalError.no_device` if unavailable.
     pub fun system_default() throws(MetalError) -> MetalDevice {
         let raw: u64 = ObjC.metal_device()
-        if raw == 0 { throw MetalError.no_device }
+        if raw == 0 { throw .no_device }
         MetalDevice(handle: raw)
     }
 
     /// Creates a new linear `MetalQueue` on this device, throwing `MetalError.queue_creation_failed` on failure.
     pub fun new_queue(self) throws(MetalError) -> MetalQueue {
         let q: u64 = ObjC.msg0(self.handle, "newCommandQueue")
-        if q == 0 { throw MetalError.queue_creation_failed }
+        if q == 0 { throw .queue_creation_failed }
         MetalQueue(handle: q)
     }
 
@@ -150,27 +150,27 @@ pub struct MetalDevice {
     pub fun compile_pipeline(self, source: Str, entry: Str) throws(MetalError) -> MetalPipeline {
         let src: u64 = ObjC.nsstring(source)
         let library: u64 = ObjC.compile_library(self.handle, src)
-        if library == 0 { throw MetalError.shader_compile_failed }
+        if library == 0 { throw .shader_compile_failed }
         let mtl_fn: u64 = ObjC.msg1(library, "newFunctionWithName:", ObjC.nsstring(entry))
         if mtl_fn == 0 {
             ObjC.void0(library, "release")
-            throw MetalError.function_not_found
+            throw .function_not_found
         }
         let pipe: u64 = ObjC.msg2(self.handle, "newComputePipelineStateWithFunction:error:", mtl_fn, 0)
         ObjC.void0(mtl_fn, "release")
         ObjC.void0(library, "release")
-        if pipe == 0 { throw MetalError.pipeline_creation_failed }
+        if pipe == 0 { throw .pipeline_creation_failed }
         MetalPipeline(handle: pipe)
     }
 
     /// Allocates a linear `storageModeShared` zero-copy Unified Memory `MetalBuffer` of `bytes` bytes.
     pub fun new_shared_buffer(self, bytes: usize) throws(MetalError) -> MetalBuffer {
         let raw: u64 = ObjC.msg2(self.handle, "newBufferWithLength:options:", bytes as u64, 0)
-        if raw == 0 { throw MetalError.buffer_allocation_failed }
+        if raw == 0 { throw .buffer_allocation_failed }
         let ptr: u64 = ObjC.msg0(raw, "contents")
         if ptr == 0 {
             ObjC.void0(raw, "release")
-            throw MetalError.buffer_allocation_failed
+            throw .buffer_allocation_failed
         }
         MetalBuffer(handle: raw, contents: ptr, byte_len: bytes)
     }

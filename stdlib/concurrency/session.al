@@ -32,9 +32,9 @@ pub enum Outcome {
 
 suite "Session IC3 & Tagged Algebraic Enum" {
     test "Outcome constructs unit and payload cases and extracts payloads in exhaustive switch" {
-        let a: Outcome = Outcome.empty
-        let b: Outcome = Outcome.ok(42)
-        let c: Outcome = Outcome.failed(7)
+        let a: Outcome = .empty
+        let b: Outcome = .ok(42)
+        let c: Outcome = .failed(7)
         Outcome.unwrap_or(a, fallback: 99) == 99
             && Outcome.unwrap_or(b, fallback: 0) == 42
             && Outcome.unwrap_or(c, fallback: 0) == -7

@@ -61,28 +61,28 @@ pub linear struct File: Releasable {
     /// Opens a file for atomic write/create, throwing `IoError.open_failed` on error.
     pub fun create_write(path: Str) throws(IoError) -> File {
         let fd: i32 = open(path, File.write_create_flags(), File.default_mode())
-        if fd < 0 { throw IoError.open_failed }
+        if fd < 0 { throw .open_failed }
         File(fd: fd)
     }
 
     /// Opens an existing file read-only, throwing `IoError.open_failed` on error.
     pub fun open_read(path: Str) throws(IoError) -> File {
         let fd: i32 = open(path, File.read_only_flags(), 0)
-        if fd < 0 { throw IoError.open_failed }
+        if fd < 0 { throw .open_failed }
         File(fd: fd)
     }
 
     /// Writes `len` bytes from `data`, throwing `IoError.write_failed` on short/failed write.
     pub fun write_str(self, _ data: Str, len: usize) throws(IoError) -> i64 {
         let n: i64 = write(self.fd, data, len)
-        if n != (len as i64) { throw IoError.write_failed }
+        if n != (len as i64) { throw .write_failed }
         n
     }
 
     /// Reads up to `len` bytes into `buf`, throwing `IoError.read_failed` on syscall error.
     pub fun read_into(self, mut buf: Span<u8>, len: usize) throws(IoError) -> i64 {
         let n: i64 = read(self.fd, mut buf, len)
-        if n < 0 { throw IoError.read_failed }
+        if n < 0 { throw .read_failed }
         n
     }
 
@@ -156,7 +156,7 @@ pub struct InMemoryFileSystem: FileSystem {
         if self.injected_errno != 0 {
             let err: i32 = self.injected_errno
             self.injected_errno = 0
-            throw IoError.permission_denied(err)
+            throw .permission_denied(err)
         }
         self.open_count += 1
         self.bytes_written += byte_len

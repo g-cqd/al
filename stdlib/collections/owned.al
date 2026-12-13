@@ -44,7 +44,7 @@ pub linear struct OwnedVec<T>: MutableCollection, EmptyInitializable, Releasable
     spec { ensures result.len == 0 && result.cap >= 4 } {
         let cap: usize = initial_cap < 4 ? 4 : initial_cap
         let ptr: u64 = RawBuf.alloc(bytes: (cap as u64) *% RawBuf.elem_size<T>())
-        if ptr == 0 { throw OwnedError.allocation_failed }
+        if ptr == 0 { throw .allocation_failed }
         OwnedVec<T>(data_ptr: ptr, len: 0, cap: cap)
     }
 
@@ -56,10 +56,10 @@ pub linear struct OwnedVec<T>: MutableCollection, EmptyInitializable, Releasable
     }
 
     private fun grow(mut self) throws(OwnedError) {
-        if self.cap >= 268_435_456 { throw OwnedError.allocation_failed }
+        if self.cap >= 268_435_456 { throw .allocation_failed }
         let new_cap: usize = self.cap * 2
         let next_ptr: u64 = RawBuf.realloc(self.data_ptr, bytes: (new_cap as u64) *% RawBuf.elem_size<T>())
-        if next_ptr == 0 { throw OwnedError.allocation_failed }
+        if next_ptr == 0 { throw .allocation_failed }
         self.data_ptr = next_ptr; self.cap = new_cap
     }
 
@@ -72,13 +72,13 @@ pub linear struct OwnedVec<T>: MutableCollection, EmptyInitializable, Releasable
 
     /// Returns the element at `index`, throwing `OwnedError.out_of_bounds(index)` if out of range.
     pub fun get(self, at index: usize) throws(OwnedError) -> T {
-        if index >= self.len { throw OwnedError.out_of_bounds(index) }
+        if index >= self.len { throw .out_of_bounds(index) }
         RawBuf.load<T>(self.data_ptr, at: index as u64)
     }
 
     /// Pops and returns the last element, throwing `OwnedError.empty` when empty.
     pub fun pop(mut self) throws(OwnedError) -> T {
-        if self.len == 0 { throw OwnedError.empty }
+        if self.len == 0 { throw .empty }
         self.len -= 1
         RawBuf.load<T>(self.data_ptr, at: self.len as u64)
     }
@@ -128,7 +128,7 @@ pub linear struct OwnedVecU64: MutableCollection, EmptyInitializable, Releasable
     spec { requires initial_cap <= 268_435_456; ensures result.len == 0 && result.cap >= 4 } {
         let cap: usize = initial_cap < 4 ? 4 : initial_cap
         let ptr: u64 = RawBuf.alloc(bytes: (cap * 8) as u64)
-        if ptr == 0 { throw OwnedError.allocation_failed }
+        if ptr == 0 { throw .allocation_failed }
         OwnedVecU64(data_ptr: ptr, len: 0, cap: cap)
     }
 
@@ -142,10 +142,10 @@ pub linear struct OwnedVecU64: MutableCollection, EmptyInitializable, Releasable
     pub subscript(mut self, _ idx: usize, _ val: u64) { if idx < self.len { RawBuf.store_u64(self.data_ptr, at: idx as u64, val) } }
 
     private fun grow(mut self) throws(OwnedError) {
-        if self.cap >= 268_435_456 { throw OwnedError.allocation_failed }
+        if self.cap >= 268_435_456 { throw .allocation_failed }
         let new_cap: usize = self.cap * 2
         let next_ptr: u64 = RawBuf.realloc(self.data_ptr, bytes: (new_cap * 8) as u64)
-        if next_ptr == 0 { throw OwnedError.allocation_failed }
+        if next_ptr == 0 { throw .allocation_failed }
         self.data_ptr = next_ptr; self.cap = new_cap
     }
 
@@ -158,13 +158,13 @@ pub linear struct OwnedVecU64: MutableCollection, EmptyInitializable, Releasable
 
     /// Returns the element at `index`, throwing `OwnedError.out_of_bounds(index)` if out of range.
     pub fun get(self, at index: usize) throws(OwnedError) -> u64 {
-        if index >= self.len { throw OwnedError.out_of_bounds(index) }
+        if index >= self.len { throw .out_of_bounds(index) }
         RawBuf.load_u64(self.data_ptr, at: index as u64)
     }
 
     /// Pops and returns the last element, throwing `OwnedError.empty` when empty.
     pub fun pop(mut self) throws(OwnedError) -> u64 {
-        if self.len == 0 { throw OwnedError.empty }
+        if self.len == 0 { throw .empty }
         self.len -= 1
         RawBuf.load_u64(self.data_ptr, at: self.len as u64)
     }
@@ -197,7 +197,7 @@ pub linear struct OwnedMapU64: Releasable {
             if kp != 0 { RawBuf.free(kp) }
             if vp != 0 { RawBuf.free(vp) }
             if sp != 0 { RawBuf.free(sp) }
-            throw OwnedError.allocation_failed
+            throw .allocation_failed
         }
         OwnedMapU64(keys_ptr: kp, vals_ptr: vp, states_ptr: sp, mask: 7, len: 0)
     }
@@ -234,7 +234,7 @@ pub linear struct OwnedMapU64: Releasable {
     }
 
     private fun rehash(mut self) throws(OwnedError) {
-        if self.mask >= 134_217_728 { throw OwnedError.allocation_failed }
+        if self.mask >= 134_217_728 { throw .allocation_failed }
         let old_cap: usize = self.mask + 1
         let new_cap: usize = old_cap * 2
         let new_mask: usize = new_cap - 1
@@ -245,7 +245,7 @@ pub linear struct OwnedMapU64: Releasable {
             if nkp != 0 { RawBuf.free(nkp) }
             if nvp != 0 { RawBuf.free(nvp) }
             if nsp != 0 { RawBuf.free(nsp) }
-            throw OwnedError.allocation_failed
+            throw .allocation_failed
         }
         for i in 0..old_cap {
             if RawBuf.load_u8(self.states_ptr, at: i as u64) == 1 {
@@ -260,7 +260,7 @@ pub linear struct OwnedMapU64: Releasable {
 
     /// Inserts or updates `(key, value)`, automatically rehashing when load exceeds 70%.
     pub fun put(mut self, key: u64, value: u64) throws(OwnedError) {
-        if self.mask >= 134_217_728 || self.len >= 134_217_728 { throw OwnedError.allocation_failed }
+        if self.mask >= 134_217_728 || self.len >= 134_217_728 { throw .allocation_failed }
         if (self.len + 1) * 10 >= (self.mask + 1) * 7 { try self.rehash() }
         if OwnedMapU64.insert_into(self.keys_ptr, self.vals_ptr, self.states_ptr, mask: self.mask, key: key, value: value) {
             self.len += 1
@@ -269,18 +269,18 @@ pub linear struct OwnedMapU64: Releasable {
 
     /// Looks up `key`, throwing `OwnedError.key_not_found` when absent.
     pub fun get(self, key: u64) throws(OwnedError) -> u64 {
-        if self.mask >= 1_000_000_000 { throw OwnedError.key_not_found }
+        if self.mask >= 1_000_000_000 { throw .key_not_found }
         let cap: usize = self.mask + 1
         let start: usize = (OwnedMapU64.hash_key(key) as usize) & self.mask
         for step in 0..cap {
             let idx: usize = (start +% step) & self.mask
             let st: u8 = RawBuf.load_u8(self.states_ptr, at: idx as u64)
-            if st == 0 { throw OwnedError.key_not_found }
+            if st == 0 { throw .key_not_found }
             if st == 1 && RawBuf.load_u64(self.keys_ptr, at: idx as u64) == key {
                 return RawBuf.load_u64(self.vals_ptr, at: idx as u64)
             }
         }
-        throw OwnedError.key_not_found
+        throw .key_not_found
     }
 
     /// Consumes this linear [[OwnedMapU64]] and frees all backing heap buffers.

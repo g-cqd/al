@@ -33,7 +33,7 @@ pub struct CheckedMath {
         ensures  result == a / b
     } {
         if b == 0 {
-            throw MathError.division_by_zero
+            throw .division_by_zero
         }
         a / b
     }
@@ -56,7 +56,7 @@ pub struct CheckedMath {
         requires idx < xs.len
     } {
         if idx >= xs.len {
-            throw MathError.out_of_bounds(idx)
+            throw .out_of_bounds(idx)
         }
         xs[idx]
     }
@@ -88,7 +88,7 @@ suite "Zero-Cost Typed throws(E), throw, try, do/catch & defer(on_error)" {
             err.code()
         }
 
-        var xs: Span<u64> = [10, 20, 30]
+        let xs: Span<u64> = [10, 20, 30]
         let bad_idx: usize = do {
             let _s: u64 = try CheckedMath.sum_pair(xs, 0, 99)
             0

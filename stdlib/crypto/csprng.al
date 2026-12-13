@@ -19,7 +19,7 @@ pub struct Csprng {
     } {
         if n == 0 { return }
         if getentropy(mut out, n) != 0 {
-            throw RandomError.entropy_failed
+            throw .entropy_failed
         }
     }
 

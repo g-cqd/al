@@ -54,7 +54,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     } {
         let cap: usize = initial_cap < 16 ? 16 : initial_cap
         let ptr: u64 = RawBuf.alloc(bytes: (cap + 1) as u64)
-        if ptr == 0 { throw StringError.allocation_failed }
+        if ptr == 0 { throw .allocation_failed }
         RawBuf.store_u8(ptr, at: 0, 0)
         String(data_ptr: ptr, len: 0, cap: cap)
     }
@@ -110,7 +110,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     private fun ensure_capacity(mut self, extra: usize) throws(StringError) {
         let needed: usize = self.len +% extra
         if needed <= self.cap && self.data_ptr != 0 { return }
-        if !self.grow_to(min_cap: needed) { throw StringError.allocation_failed }
+        if !self.grow_to(min_cap: needed) { throw .allocation_failed }
     }
 
     /// `ExpressibleByArrayLiteral` non-throwing byte append (`s.append(b)`).
@@ -169,7 +169,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
 
     /// Returns the byte at `index`, throwing `StringError.index_out_of_bounds(index)` if out of range.
     pub fun byte_at(self, at index: usize) throws(StringError) -> u8 {
-        if index >= self.len { throw StringError.index_out_of_bounds(index) }
+        if index >= self.len { throw .index_out_of_bounds(index) }
         RawBuf.load_u8(self.data_ptr, at: index as u64)
     }
 

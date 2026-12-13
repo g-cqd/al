@@ -62,7 +62,7 @@ pub struct Vec<T>: Resettable {
         requires self.len < self.cap && self.len < storage.len && self.len < 1_000_000_000
     } {
         if self.len >= self.cap || self.len >= storage.len {
-            throw VecError.capacity_exceeded
+            throw .capacity_exceeded
         }
         storage[self.len] = value
         self.len += 1
@@ -79,7 +79,7 @@ pub struct Vec<T>: Resettable {
         requires index < self.len && index < storage.len
     } {
         if index >= self.len || index >= storage.len {
-            throw VecError.out_of_bounds(index)
+            throw .out_of_bounds(index)
         }
         storage[index]
     }
@@ -90,7 +90,7 @@ pub struct Vec<T>: Resettable {
         requires self.len > 0 && self.len <= storage.len
     } {
         if self.len == 0 || self.len > storage.len {
-            throw VecError.empty
+            throw .empty
         }
         self.len -= 1
         storage[self.len]

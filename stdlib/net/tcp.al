@@ -64,12 +64,12 @@ pub linear struct TcpStream: Releasable {
     /// @see TcpListener.bind_loopback
     pub fun connect_loopback(port: u16) throws(NetError) -> TcpStream {
         let fd: i32 = socket(Tcp.af_inet(), Tcp.sock_stream(), Tcp.ipproto_tcp())
-        if fd < 0 { throw NetError.socket_failed }
+        if fd < 0 { throw .socket_failed }
         var target: Span<u8> = StackBuf.alloc(16)
         Tcp.encode_loopback_sockaddr(mut target, port: port)
         if connect(fd, target, 16) != 0 {
             let _c: i32 = close(fd)
-            throw NetError.connect_failed
+            throw .connect_failed
         }
         TcpStream(fd: fd, peer_port: port)
     }
@@ -87,7 +87,7 @@ pub linear struct TcpStream: Releasable {
     /// @throws NetError `send_failed` on short or failed transmit.
     pub fun send_str(self, _ data: Str, len: usize) throws(NetError) -> i64 {
         let n: i64 = send(self.fd, data, len, 0)
-        if n != (len as i64) { throw NetError.send_failed }
+        if n != (len as i64) { throw .send_failed }
         n
     }
 
@@ -99,7 +99,7 @@ pub linear struct TcpStream: Releasable {
     /// @throws NetError `recv_failed` when `recv(2)` returns `< 0`.
     pub fun recv_into(self, mut buf: Span<u8>, len: usize) throws(NetError) -> i64 {
         let n: i64 = recv(self.fd, mut buf, len, 0)
-        if n < 0 { throw NetError.recv_failed }
+        if n < 0 { throw .recv_failed }
         n
     }
 
@@ -131,24 +131,22 @@ pub linear struct TcpListener: Releasable {
     /// @see TcpStream.connect_loopback
     pub fun bind_loopback(port: u16, backlog: i32) throws(NetError) -> TcpListener {
         let fd: i32 = socket(Tcp.af_inet(), Tcp.sock_stream(), Tcp.ipproto_tcp())
-        if fd < 0 { throw NetError.socket_failed }
-        var yes: Span<u32> = StackBuf.alloc_u32(1)
-        yes[0] = 1
+        if fd < 0 { throw .socket_failed }
+        let yes: Span<u32> = [1]
         let _s: i32 = setsockopt(fd, Tcp.sol_socket(), Tcp.so_reuseaddr(), yes, 4)
 
         var addr: Span<u8> = StackBuf.alloc(16)
         Tcp.encode_loopback_sockaddr(mut addr, port: port)
         if bind(fd, addr, 16) != 0 {
             let _c: i32 = close(fd)
-            throw NetError.bind_failed
+            throw .bind_failed
         }
         if listen(fd, Tcp.clamp_backlog(backlog)) != 0 {
             let _c: i32 = close(fd)
-            throw NetError.listen_failed
+            throw .listen_failed
         }
         var bound: Span<u8> = StackBuf.alloc(16)
-        var blen: Span<u32> = StackBuf.alloc_u32(1)
-        blen[0] = 16
+        var blen: Span<u32> = [16]
         let _g: i32 = getsockname(fd, mut bound, mut blen)
         TcpListener(fd: fd, local_port: Tcp.decode_sockaddr_port(bound))
     }
@@ -159,12 +157,11 @@ pub linear struct TcpListener: Releasable {
     /// @throws NetError `kqueue_failed` or `accept_failed`.
     pub fun accept_stream(self) throws(NetError) -> TcpStream {
         let ready: bool = try Tcp.wait_readable_fd(self.fd)
-        if !ready { throw NetError.accept_failed }
+        if !ready { throw .accept_failed }
         var peer_addr: Span<u8> = StackBuf.alloc(16)
-        var peer_len: Span<u32> = StackBuf.alloc_u32(1)
-        peer_len[0] = 16
+        var peer_len: Span<u32> = [16]
         let sfd: i32 = accept(self.fd, mut peer_addr, mut peer_len)
-        if sfd < 0 { throw NetError.accept_failed }
+        if sfd < 0 { throw .accept_failed }
         TcpStream(fd: sfd, peer_port: Tcp.decode_sockaddr_port(peer_addr))
     }
 
@@ -223,7 +220,7 @@ pub struct Tcp: SocketTransport {
         pfd[3] = ((u >> 24) & 0xFF) as u8
         pfd[4] = 1
         let ready: i32 = poll(mut pfd, 1, 1000)
-        if ready < 0 { throw NetError.kqueue_failed }
+        if ready < 0 { throw .kqueue_failed }
         ready > 0
     }
 
@@ -285,7 +282,7 @@ pub struct FakeTransport: SocketTransport {
     } {
         if self.fail_next_send {
             self.fail_next_send = false
-            throw NetError.send_failed
+            throw .send_failed
         }
         self.bytes_sent += byte_len
     }

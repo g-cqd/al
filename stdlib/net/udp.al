@@ -80,9 +80,8 @@ pub linear struct UdpSocket: Releasable {
     pub fun bind_loopback(port: u16, reuse_port: bool) throws(UdpError) -> UdpSocket
     spec { effects no_alloc, no_recursion } {
         let fd: i32 = socket(Udp.af_inet(), Udp.sock_dgram(), Udp.ipproto_udp())
-        if fd < 0 { throw UdpError.socket_failed }
-        var yes: Span<u32> = StackBuf.alloc_u32(1)
-        yes[0] = 1
+        if fd < 0 { throw .socket_failed }
+        let yes: Span<u32> = [1]
         let _r1: i32 = setsockopt(fd, Udp.sol_socket(), Udp.so_reuseaddr(), yes, 4)
         if reuse_port {
             let _r2: i32 = setsockopt(fd, Udp.sol_socket(), Udp.so_reuseport(), yes, 4)
@@ -91,11 +90,10 @@ pub linear struct UdpSocket: Releasable {
         Udp.encode_loopback(mut addr, port: port)
         if bind(fd, addr, 16) != 0 {
             let _c: i32 = close(fd)
-            throw UdpError.bind_failed
+            throw .bind_failed
         }
         var bound: Span<u8> = StackBuf.alloc(16)
-        var blen: Span<u32> = StackBuf.alloc_u32(1)
-        blen[0] = 16
+        var blen: Span<u32> = [16]
         let _g: i32 = getsockname(fd, mut bound, mut blen)
         UdpSocket(fd: fd, local_port: Udp.decode_port(bound))
     }
@@ -104,9 +102,9 @@ pub linear struct UdpSocket: Releasable {
     pub fun set_nonblocking(self) throws(UdpError)
     spec { effects no_alloc, no_recursion } {
         let flags: i32 = fcntl(self.fd, Udp.f_getfl(), 0)
-        if flags < 0 { throw UdpError.option_failed }
+        if flags < 0 { throw .option_failed }
         if fcntl(self.fd, Udp.f_setfl(), flags | Udp.o_nonblock()) != 0 {
-            throw UdpError.option_failed
+            throw .option_failed
         }
     }
 
@@ -119,7 +117,7 @@ pub linear struct UdpSocket: Releasable {
         var dst: Span<u8> = StackBuf.alloc(16)
         Udp.encode_loopback(mut dst, port: peer_port)
         let sent: i64 = sendto(self.fd, buf, n, 0, dst, 16)
-        if sent < 0 { throw UdpError.send_failed }
+        if sent < 0 { throw .send_failed }
         sent
     }
 
@@ -129,10 +127,9 @@ pub linear struct UdpSocket: Releasable {
         effects no_alloc, no_recursion
         requires n <= buf.len && peer_addr.len >= 16
     } {
-        var plen: Span<u32> = StackBuf.alloc_u32(1)
-        plen[0] = 16
+        var plen: Span<u32> = [16]
         let got: i64 = recvfrom(self.fd, mut buf, n, 0, mut peer_addr, mut plen)
-        if got < 0 { throw UdpError.recv_failed }
+        if got < 0 { throw .recv_failed }
         got
     }
 

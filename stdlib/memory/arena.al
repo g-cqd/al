@@ -139,10 +139,8 @@ suite "Branded BumpArena, Rooted<T> & LIFO defer Cleanup" {
         let o2: usize = region.alloc(words: 2)
         let rooted: Rooted<u64> = Rooted<u64>.create(offset: o2, 777)
 
-        var trace_norm: Span<u64> = StackBuf.alloc_u64(1)
-        var trace_early: Span<u64> = StackBuf.alloc_u64(1)
-        trace_norm[0] = 0
-        trace_early[0] = 0
+        var trace_norm: Span<u64> = [0]
+        var trace_early: Span<u64> = [0]
         let sum_norm: u64 = BumpArena.run_scoped_bump(early_exit: false, mut trace_norm)
         let sum_early: u64 = BumpArena.run_scoped_bump(early_exit: true, mut trace_early)
 

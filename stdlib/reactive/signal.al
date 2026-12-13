@@ -243,10 +243,10 @@ suite "Alien-Signals 4-Color Push-Pull Reactive Engine" {
         // 1: derived is_even = (x == 0) [op=4, k=0]  -> initially 0
         // 2: derived scaled  = is_even * 100 [op=3, k=100] -> initially 0
         // 3: derived sum     = x + scaled [op=1] -> initially 2
-        var ops: Span<u8> = [0, 4, 3, 1]
-        var dep_a: Span<usize> = [0, 0, 1, 0]
-        var dep_b: Span<usize> = [0, 0, 1, 2]
-        var ks: Span<i64> = [0, 0, 100, 0]
+        let ops: Span<u8> = [0, 4, 3, 1]
+        let dep_a: Span<usize> = [0, 0, 1, 0]
+        let dep_b: Span<usize> = [0, 0, 1, 2]
+        let ks: Span<i64> = [0, 0, 100, 0]
         var vals: Span<i64> = [2, 0, 0, 2]
         var states: Span<u8> = [0, 0, 0, 0]
 

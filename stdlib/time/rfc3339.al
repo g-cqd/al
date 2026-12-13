@@ -85,7 +85,7 @@ pub struct Rfc3339 {
         var v: i32 = 0
         for k in 0..n invariant v >= 0 && v < 10000 {
             let c: u8 = src[pos + k]
-            if c < 48 || c > 57 { throw TimestampError.malformed }
+            if c < 48 || c > 57 { throw .malformed }
             v = (v % 1000) * 10 + ((c - 48) as i32)
         }
         v
@@ -96,7 +96,7 @@ pub struct Rfc3339 {
         effects no_alloc, no_recursion
         requires pos < src.len
     } {
-        if src[pos] != a && src[pos] != b { throw TimestampError.malformed }
+        if src[pos] != a && src[pos] != b { throw .malformed }
     }
 
     /// Unix seconds of the RFC 3339 timestamp in `src[0..count]`.
@@ -105,7 +105,7 @@ pub struct Rfc3339 {
         effects no_alloc, no_recursion
         requires count <= src.len && count <= 1_000_000_000
     } {
-        if count < 20 { throw TimestampError.malformed }
+        if count < 20 { throw .malformed }
         let days: i64 = try Rfc3339.parse_date(src)
         let tod: i32 = try Rfc3339.parse_time(src)
         let offset: i64 = try Rfc3339.zone_offset(src, len: count)
@@ -124,11 +124,11 @@ pub struct Rfc3339 {
         let month: i32 = try Rfc3339.digits(src, at: 5, count: 2)
         try Rfc3339.expect(src, at: 7, 45, or: 45)
         let day: i32 = try Rfc3339.digits(src, at: 8, count: 2)
-        if month < 1 || month > 12 || day < 1 || day > 31 { throw TimestampError.out_of_range }
+        if month < 1 || month > 12 || day < 1 || day > 31 { throw .out_of_range }
         let date: CivilDate = CivilDate(year: year as i64, month: month as u32, day: day as u32)
-        if !date.is_valid() { throw TimestampError.out_of_range }
+        if !date.is_valid() { throw .out_of_range }
         let days: i64 = date.to_days()
-        if days < -719528 || days > 2932896 { throw TimestampError.out_of_range }
+        if days < -719528 || days > 2932896 { throw .out_of_range }
         days
     }
 
@@ -145,7 +145,7 @@ pub struct Rfc3339 {
         let minute: i32 = try Rfc3339.digits(src, at: 14, count: 2)
         try Rfc3339.expect(src, at: 16, 58, or: 58)
         let second: i32 = try Rfc3339.digits(src, at: 17, count: 2)
-        if hour > 23 || minute > 59 || second > 59 { throw TimestampError.out_of_range }
+        if hour > 23 || minute > 59 || second > 59 { throw .out_of_range }
         hour * 3600 + minute * 60 + second
     }
 
@@ -161,9 +161,9 @@ pub struct Rfc3339 {
             p += 1
             let frac_start: usize = p
             for p < count && src[p] >= 48 && src[p] <= 57 invariant p >= 20 && p <= count limit count - p { p += 1 }
-            if p == frac_start { throw TimestampError.malformed }
+            if p == frac_start { throw .malformed }
         }
-        if p >= count { throw TimestampError.malformed }
+        if p >= count { throw .malformed }
         p
     }
 
@@ -176,13 +176,13 @@ pub struct Rfc3339 {
     } {
         let p: usize = try Rfc3339.skip_fraction(src, len: count)
         if src[p] == 90 || src[p] == 122 {
-            if p + 1 != count { throw TimestampError.malformed }
+            if p + 1 != count { throw .malformed }
             return 0
         }
-        if p + 6 != count || (src[p] != 43 && src[p] != 45) || src[p + 3] != 58 { throw TimestampError.malformed }
+        if p + 6 != count || (src[p] != 43 && src[p] != 45) || src[p + 3] != 58 { throw .malformed }
         let oh: i32 = try Rfc3339.digits(src, at: p + 1, count: 2)
         let om: i32 = try Rfc3339.digits(src, at: p + 4, count: 2)
-        if oh > 23 || om > 59 { throw TimestampError.out_of_range }
+        if oh > 23 || om > 59 { throw .out_of_range }
         let off: i64 = (oh * 3600 + om * 60) as i64
         src[p] == 45 ? -off : off
     }

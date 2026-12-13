@@ -157,8 +157,7 @@ pub struct Reactor {
     pub fun tune_tcp_fd(_ fd: i32)
     spec { effects no_alloc, no_recursion } {
         if fd < 0 { return }
-        var yes: Span<u32> = StackBuf.alloc_u32(1)
-        yes[0] = 1
+        let yes: Span<u32> = [1]
         let _nd: i32 = setsockopt(fd, Reactor.ipproto_tcp(), Reactor.tcp_nodelay(), yes, 4)
         let _np: i32 = setsockopt(fd, Reactor.sol_socket(), Reactor.so_nosigpipe(), yes, 4)
     }
@@ -171,21 +170,19 @@ pub struct Reactor {
         requires out_port.len >= 1
     } {
         let fd: i32 = socket(Reactor.af_inet(), Reactor.sock_stream(), Reactor.ipproto_tcp())
-        if fd < 0 { throw ReactorError.socket_failed }
-        var yes: Span<u32> = StackBuf.alloc_u32(1)
-        yes[0] = 1
+        if fd < 0 { throw .socket_failed }
+        let yes: Span<u32> = [1]
         let _r1: i32 = setsockopt(fd, Reactor.sol_socket(), Reactor.so_reuseaddr(), yes, 4)
         let _r2: i32 = setsockopt(fd, Reactor.sol_socket(), Reactor.so_reuseport(), yes, 4)
         let _r3: i32 = setsockopt(fd, Reactor.sol_socket(), Reactor.so_nosigpipe(), yes, 4)
         var addr: Span<u8> = StackBuf.alloc(16)
         Reactor.encode_loopback(mut addr, port: port)
-        if bind(fd, addr, 16) != 0 { let _c: i32 = close(fd); throw ReactorError.bind_failed }
+        if bind(fd, addr, 16) != 0 { let _c: i32 = close(fd); throw .bind_failed }
         let bl: i32 = backlog < 1 ? 128 : (backlog > 4096 ? 4096 : backlog)
-        if listen(fd, bl) != 0 { let _c: i32 = close(fd); throw ReactorError.listen_failed }
+        if listen(fd, bl) != 0 { let _c: i32 = close(fd); throw .listen_failed }
         Reactor.tune_tcp_fd(fd)
         var bound: Span<u8> = StackBuf.alloc(16)
-        var blen: Span<u32> = StackBuf.alloc_u32(1)
-        blen[0] = 16
+        var blen: Span<u32> = [16]
         let _g: i32 = getsockname(fd, mut bound, mut blen)
         out_port[0] = (((bound[2] as u32) << 8) | (bound[3] as u32))
         fd
@@ -195,8 +192,7 @@ pub struct Reactor {
     pub fun accept_nonblock(_ listen_fd: i32) -> i32
     spec { effects no_alloc, no_recursion } {
         var peer: Span<u8> = StackBuf.alloc(16)
-        var plen: Span<u32> = StackBuf.alloc_u32(1)
-        plen[0] = 16
+        var plen: Span<u32> = [16]
         let cfd: i32 = accept(listen_fd, mut peer, mut plen)
         if cfd >= 0 { Reactor.tune_tcp_fd(cfd) }
         cfd
@@ -206,12 +202,11 @@ pub struct Reactor {
     pub fun connect_loopback(port: u16) throws(ReactorError) -> i32
     spec { effects no_alloc, no_recursion } {
         let fd: i32 = socket(Reactor.af_inet(), Reactor.sock_stream(), Reactor.ipproto_tcp())
-        if fd < 0 { throw ReactorError.socket_failed }
+        if fd < 0 { throw .socket_failed }
         var addr: Span<u8> = StackBuf.alloc(16)
         Reactor.encode_loopback(mut addr, port: port)
-        if connect(fd, addr, 16) != 0 { let _c: i32 = close(fd); throw ReactorError.connect_failed }
-        var yes: Span<u32> = StackBuf.alloc_u32(1)
-        yes[0] = 1
+        if connect(fd, addr, 16) != 0 { let _c: i32 = close(fd); throw .connect_failed }
+        let yes: Span<u32> = [1]
         let _nd: i32 = setsockopt(fd, Reactor.ipproto_tcp(), Reactor.tcp_nodelay(), yes, 4)
         let _np: i32 = setsockopt(fd, Reactor.sol_socket(), Reactor.so_nosigpipe(), yes, 4)
         fd
@@ -251,7 +246,7 @@ pub linear struct KqueueReactor: Releasable {
     pub fun create() throws(ReactorError) -> KqueueReactor
     spec { effects no_alloc, no_recursion } {
         let kq: i32 = kqueue()
-        if kq < 0 { throw ReactorError.kqueue_failed }
+        if kq < 0 { throw .kqueue_failed }
         KqueueReactor(kq: kq)
     }
 
@@ -262,7 +257,7 @@ pub linear struct KqueueReactor: Releasable {
         var ts: Span<u8> = StackBuf.alloc(16)
         Reactor.encode_kevent(mut ch, at: 0, fd: fd, filter: filter, flags: flags, udata: udata)
         Reactor.encode_timespec_ms(mut ts, ms: 0)
-        if kevent(self.kq, ch, 1, mut empty, 0, ts) < 0 { throw ReactorError.kevent_failed }
+        if kevent(self.kq, ch, 1, mut empty, 0, ts) < 0 { throw .kevent_failed }
     }
 
     /// Registers `fd` for read readiness (`EVFILT_READ | EV_ADD | EV_ENABLE`).
@@ -293,7 +288,7 @@ pub linear struct KqueueReactor: Releasable {
         var ts: Span<u8> = StackBuf.alloc(16)
         Reactor.encode_timespec_ms(mut ts, ms: timeout_ms)
         let n: i32 = kevent(self.kq, changes, nchanges, mut evs, max_events, ts)
-        if n < 0 { throw ReactorError.kevent_failed }
+        if n < 0 { throw .kevent_failed }
         n
     }
 

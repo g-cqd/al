@@ -50,14 +50,14 @@ pub struct Leb128 {
         var value: u64 = 0
         var n: usize = 0
         for n < 10 invariant n <= 10 limit 10 - n {
-            if pos + n >= count { throw EncodingError.bad_length }
+            if pos + n >= count { throw .bad_length }
             let byte: u8 = src[pos + n]
-            if n == 9 && byte > 1 { throw EncodingError.bad_character }
+            if n == 9 && byte > 1 { throw .bad_character }
             value = value | (((byte & 127) as u64) << ((7 * n) as u64))
             n += 1
             if byte < 128 { return LebValue(value: value, length: n) }
         }
-        throw EncodingError.bad_character
+        throw .bad_character
     }
 }
 
