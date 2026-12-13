@@ -7,7 +7,6 @@ proven mod al.std.net.reactor
 /// Direct Darwin / POSIX kernel syscalls (zero C wrapper).
 native fun socket(_ domain: i32, _ kind: i32, _ proto: i32) -> i32
 native fun setsockopt(_ fd: i32, _ level: i32, _ opt: i32, _ val: Span<u32>, _ len: u32) -> i32
-native fun fcntl(_ fd: i32, _ cmd: i32, _ arg: i32) -> i32
 native fun bind(_ fd: i32, _ addr: Span<u8>, _ len: u32) -> i32
 native fun listen(_ fd: i32, _ backlog: i32) -> i32
 native fun getsockname(_ fd: i32, mut addr: Span<u8>, mut len: Span<u32>) -> i32
@@ -47,9 +46,6 @@ pub struct Reactor {
     pub fun so_reuseport() -> i32 spec { ensures result == 0x0200 } { 0x0200 }
     pub fun so_nosigpipe() -> i32 spec { ensures result == 0x1022 } { 0x1022 }
     pub fun tcp_nodelay() -> i32 spec { ensures result == 0x0001 } { 0x0001 }
-    pub fun f_getfl() -> i32 spec { ensures result == 3 } { 3 }
-    pub fun f_setfl() -> i32 spec { ensures result == 4 } { 4 }
-    pub fun o_nonblock() -> i32 spec { ensures result == 0x0004 } { 0x0004 }
     pub fun evfilt_read() -> u16 spec { ensures result == 0xFFFF } { 0xFFFF }
     pub fun evfilt_write() -> u16 spec { ensures result == 0xFFFE } { 0xFFFE }
     pub fun ev_add() -> u16 spec { ensures result == 0x0001 } { 0x0001 }
@@ -132,6 +128,15 @@ pub struct Reactor {
         (hi << 8) | lo
     }
 
+    /// Extracts `data` (`i64` at byte offset 16: pending backlog count on listen sockets, or readable bytes on streams).
+    pub fun event_data(_ evs: Span<u8>, index idx: usize) -> i64
+    spec {
+        effects no_alloc, no_recursion
+        requires idx <= 4096 && (idx *% 32) +% 32 <= evs.len
+    } {
+        Reactor.get_u64(evs, at: (idx *% 32) +% 16) as i64
+    }
+
     /// Extracts `udata` tag from `eventlist` entry `index`.
     pub fun event_udata(_ evs: Span<u8>, index idx: usize) -> u64
     spec {
@@ -168,12 +173,10 @@ pub struct Reactor {
         addr[7] = 1
     }
 
-    /// Tunes an accepted or connected TCP socket (`O_NONBLOCK` + `TCP_NODELAY` + `SO_NOSIGPIPE`).
+    /// Tunes an accepted or connected TCP socket (`TCP_NODELAY` + `SO_NOSIGPIPE`).
     pub fun tune_tcp_fd(_ fd: i32)
     spec { effects no_alloc, no_recursion } {
         if fd < 0 { return }
-        let fl: i32 = fcntl(fd, Reactor.f_getfl(), 0)
-        if fl >= 0 { let _nf: i32 = fcntl(fd, Reactor.f_setfl(), fl | Reactor.o_nonblock()) }
         var yes: Span<u32> = StackBuf.alloc_u32(1)
         yes[0] = 1
         let _nd: i32 = setsockopt(fd, Reactor.ipproto_tcp(), Reactor.tcp_nodelay(), yes, 4)
@@ -330,8 +333,7 @@ test "KqueueReactor accepts non-blocking SO_REUSEPORT connection and echoes Span
         defer { Reactor.close_fd(sfd) }
         if sfd >= 0 {
             try reactor.register_read(fd: sfd, udata: 2)
-            var tx: Span<u8> = StackBuf.alloc(4)
-            tx[0] = 72; tx[1] = 84; tx[2] = 84; tx[3] = 80 // "HTTP"
+            var tx: Span<u8> = [72, 84, 84, 80] // "HTTP"
             let w: i64 = Reactor.send_span(cfd, tx, len: 4)
             let n2: i32 = try reactor.poll(mut evs, max_events: 8, timeout_ms: 1000)
             var rx: Span<u8> = StackBuf.alloc(16)
