@@ -37,6 +37,21 @@ public struct BuildCache: Sendable {
         return Array(data)
     }
 
+    public func lookupInterface(key: String) -> AlModInterface? {
+        let path = URL(fileURLWithPath: directoryPath).appendingPathComponent("\(key).almod")
+        guard let data = try? Data(contentsOf: path) else { return nil }
+        return try? AlModInterface.decodeJSON(data)
+    }
+
+    public func storeInterface(key: String, interface: AlModInterface) {
+        let dirURL = URL(fileURLWithPath: directoryPath)
+        try? FileManager.default.createDirectory(at: dirURL, withIntermediateDirectories: true)
+        if let data = try? interface.encodeJSON() {
+            let path = dirURL.appendingPathComponent("\(key).almod")
+            try? data.write(to: path, options: .atomic)
+        }
+    }
+
     public func store(key: String, artifact: [UInt8], maxCacheBytes: Int = 50 * 1024 * 1024) throws(PackageError) {
         let dirURL = URL(fileURLWithPath: directoryPath)
         do {

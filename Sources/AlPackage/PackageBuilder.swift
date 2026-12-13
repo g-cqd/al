@@ -12,9 +12,31 @@ public struct PackageBuildEntry: Sendable, Equatable {
     public let name: String
     public let version: String
     public let contentHash: String
+    public let interfaceHash: String
     public let cacheHit: Bool
     public let artifactPath: String
+    public let interfacePath: String
     public let artifactBytes: Int
+
+    public init(
+        name: String,
+        version: String,
+        contentHash: String,
+        interfaceHash: String = "",
+        cacheHit: Bool,
+        artifactPath: String,
+        interfacePath: String = "",
+        artifactBytes: Int
+    ) {
+        self.name = name
+        self.version = version
+        self.contentHash = contentHash
+        self.interfaceHash = interfaceHash
+        self.cacheHit = cacheHit
+        self.artifactPath = artifactPath
+        self.interfacePath = interfacePath
+        self.artifactBytes = artifactBytes
+    }
 }
 
 public struct PackageBuildResult: Sendable, Equatable {
@@ -52,22 +74,24 @@ public enum PackageBuilder {
 
         let allSrcRoots = nodes.map { $0.directory.appendingPathComponent("src").path }
         var entries: [PackageBuildEntry] = []
-        var hashesByName: [String: String] = [:]
+        var interfaceHashesByName: [String: String] = [:]
 
         for node in nodes {
-            let depHashes = node.directDependencyNames.compactMap { dep in
-                hashesByName[dep].map { "\(dep)=\($0)" }
+            // Proof-aware early cutoff: downstream packages key on upstream `.almod` interfaceHash
+            // (public signatures + spec contracts + proof status), NOT raw implementation body bytes!
+            let depInterfaceHashes = node.directDependencyNames.compactMap { dep in
+                interfaceHashesByName[dep].map { "\(dep)=\($0)" }
             }
             let entry = try buildSinglePackage(
                 dir: node.directory,
                 manifest: node.manifest,
                 auditSpecs: node.auditSpecs,
-                depHashes: depHashes,
+                depHashes: depInterfaceHashes,
                 searchRoots: allSrcRoots,
                 env: env
             )
             entries.append(entry)
-            hashesByName[node.name] = entry.contentHash
+            interfaceHashesByName[node.name] = entry.interfaceHash
         }
 
         let lockPath = try writeLockfile(entries: entries, target: target, in: rootURL)
@@ -105,35 +129,48 @@ public enum PackageBuilder {
         )
 
         let artifactURL = env.outDir.appendingPathComponent("\(manifest.name).\(fileExtension(for: env.target))")
-        if let cached = env.cache.lookup(key: key) {
+        let interfaceURL = env.outDir.appendingPathComponent("\(manifest.name).almod")
+        if let cached = env.cache.lookup(key: key), let cachedIface = env.cache.lookupInterface(key: key) {
             try writeBytes(cached, to: artifactURL)
+            if let ifaceData = try? cachedIface.encodeJSON() {
+                try writeBytes(Array(ifaceData), to: interfaceURL)
+            }
             return PackageBuildEntry(
                 name: manifest.name,
                 version: manifest.version,
                 contentHash: key,
+                interfaceHash: cachedIface.interfaceHash,
                 cacheHit: true,
                 artifactPath: artifactURL.path,
+                interfacePath: interfaceURL.path,
                 artifactBytes: cached.count
             )
         }
 
-        let checked = try verifyPackage(
+        let (checked, verification) = try verifyPackage(
             source: source,
             srcPath: srcURL.path,
             manifest: manifest,
             auditSpecs: auditSpecs,
             searchRoots: searchRoots
         )
+        let iface = AlModInterface.build(checked: checked, verification: verification)
         let bytes = try emitArtifact(checked, target: env.target)
         try env.cache.store(key: key, artifact: bytes)
+        env.cache.storeInterface(key: key, interface: iface)
         try writeBytes(bytes, to: artifactURL)
+        if let ifaceData = try? iface.encodeJSON() {
+            try writeBytes(Array(ifaceData), to: interfaceURL)
+        }
 
         return PackageBuildEntry(
             name: manifest.name,
             version: manifest.version,
             contentHash: key,
+            interfaceHash: iface.interfaceHash,
             cacheHit: false,
             artifactPath: artifactURL.path,
+            interfacePath: interfaceURL.path,
             artifactBytes: bytes.count
         )
     }
@@ -144,7 +181,7 @@ public enum PackageBuilder {
         manifest: PackageManifest,
         auditSpecs: [DependencySpec],
         searchRoots: [String]
-    ) throws(PackageError) -> CheckedModule {
+    ) throws(PackageError) -> (CheckedModule, ModuleVerificationReport) {
         let parsed = try parseSource(source, pkg: manifest.name)
         for auditSpec in auditSpecs {
             let violations = CapabilityAudit.audit(module: parsed, against: auditSpec)
@@ -168,10 +205,11 @@ public enum PackageBuilder {
                 "check failed in '\(manifest.name)': \(checked.diagnostics.map(\.message).joined(separator: "; "))"
             )
         }
-        guard Verifier.verify(checked).allProven else {
+        let verification = Verifier.verify(checked)
+        guard verification.allProven else {
             throw PackageError("formal verification failed in '\(manifest.name)'")
         }
-        return checked
+        return (checked, verification)
     }
 
     private static func parseSource(_ source: String, pkg: String) throws(PackageError) -> ModuleFile {
@@ -187,6 +225,7 @@ public enum PackageBuilder {
             switch target {
                 case "macho": return MachOObjectEmitter.emit(try Arm64Emitter.emit(checked))
                 case "elf": return Elf64ObjectEmitter.emit(try X64Emitter.emit(checked))
+                case "obj": return try emitNativeObjectViaLLVM(checked)
                 case "llvm": return Array(LLVMEmitter.emit(checked).utf8)
                 case "wasm": return try WasmEmitter.emit(checked)
                 case "arm64": return try Arm64Emitter.emit(checked).functions.flatMap(\.bytes)
@@ -200,9 +239,40 @@ public enum PackageBuilder {
         }
     }
 
+    private static func emitNativeObjectViaLLVM(_ checked: CheckedModule) throws(PackageError) -> [UInt8] {
+        let ir = LLVMEmitter.emit(checked)
+        let fm = FileManager.default
+        let tmpDir = fm.temporaryDirectory.appendingPathComponent("al-obj-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: tmpDir) }
+        do {
+            try fm.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+            let llURL = tmpDir.appendingPathComponent("mod.ll")
+            let objURL = tmpDir.appendingPathComponent("mod.o")
+            try ir.write(to: llURL, atomically: true, encoding: .utf8)
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/clang")
+            p.arguments = ["-O2", "-c", llURL.path, "-o", objURL.path]
+            let errPipe = Pipe()
+            p.standardOutput = Pipe()
+            p.standardError = errPipe
+            try p.run()
+            let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
+            p.waitUntilExit()
+            guard p.terminationStatus == 0 else {
+                let msg = String(decoding: errData, as: UTF8.self)
+                throw PackageError("native object compilation failed: \(msg)")
+            }
+            return Array(try Data(contentsOf: objURL))
+        } catch let err as PackageError {
+            throw err
+        } catch {
+            throw PackageError("native object emission error: \(error)")
+        }
+    }
+
     private static func fileExtension(for target: String) -> String {
         switch target {
-            case "macho", "elf": return "o"
+            case "macho", "elf", "obj": return "o"
             case "llvm": return "ll"
             case "wasm": return "wasm"
             default: return "bin"

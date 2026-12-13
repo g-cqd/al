@@ -17,7 +17,9 @@ public enum CapabilityAudit {
             guard case .function(let fn) = decl, let effects = fn.spec?.effects else { continue }
             for eff in effects {
                 let label = effectLabel(eff)
-                if label == "total" { continue }
+                if label == "total" || label == "no_alloc" || label == "no_recursion" || label == "constant_time" {
+                    continue
+                }
                 if !spec.allowedEffects.contains(label) {
                     violations.append(
                         "dependency '\(spec.name)' function '\(fn.name)' requests unauthorized effect '\(label)' (allowed: \(spec.allowedEffects.sorted()))"

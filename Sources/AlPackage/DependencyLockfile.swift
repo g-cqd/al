@@ -1,3 +1,4 @@
+internal import AlCheck
 public import AlParse
 internal import AlVerify
 internal import Foundation
@@ -65,12 +66,13 @@ extension DependencyGraph {
             }
         }
         var violations: [String] = []
-        var computedByName: [String: String] = [:]
+        var computedIfaceByName: [String: String] = [:]
+        let allSrcRoots = nodes.map { $0.directory.appendingPathComponent("src").path }
         for node in nodes {
             let srcURL = node.directory.appendingPathComponent("src/lib.al")
             guard let source = try? String(contentsOf: srcURL, encoding: .utf8) else { continue }
             let depHashes = node.directDependencyNames.compactMap { dep in
-                computedByName[dep].map { "\(dep)=\($0)" }
+                computedIfaceByName[dep].map { "\(dep)=\($0)" }
             }
             let hash = BuildCache.contentKey(
                 source: source,
@@ -80,7 +82,18 @@ extension DependencyGraph {
                 extraSources: PackageBuilder.collectPackageInputs(in: node.directory),
                 schemaVersion: "al-build-v2|\(ProofCache.schemaVersion)"
             )
-            computedByName[node.name] = hash
+            if let parsed = try? Parser.parse(source) {
+                let (resolved, _) = ModuleLoader.resolveWithDiagnostics(
+                    parsed,
+                    filePath: srcURL.path,
+                    searchRoots: allSrcRoots
+                )
+                let checked = Checker.check(resolved)
+                let ver = Verifier.verify(checked)
+                computedIfaceByName[node.name] = AlModInterface.build(checked: checked, verification: ver).interfaceHash
+            } else {
+                computedIfaceByName[node.name] = hash
+            }
             if let expected = lockedHashes[node.name], expected != hash {
                 violations.append(
                     "lockfile drift for '\(node.name)': al.lock has \(expected.prefix(12)), computed \(hash.prefix(12))"
