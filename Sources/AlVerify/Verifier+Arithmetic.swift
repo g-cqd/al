@@ -3,66 +3,123 @@ internal import AlParse
 
 /// Loop bounds/termination, cast, branch, binary arithmetic, and overflow SMT-LIB2 lowering.
 extension Verifier {
+    private static func collectModifiedVars(in block: BlockExpr) -> Set<String> {
+        var modified: Set<String> = []
+        for stmt in block.statements {
+            switch stmt {
+                case .assign(let name, _, _): modified.insert(name)
+                case .memberAssign(let base, let field, _, _): modified.insert("\(base).\(field)")
+                case .forRange(let l): modified.formUnion(collectModifiedVars(in: l.body))
+                case .forCond(let l): modified.formUnion(collectModifiedVars(in: l.body))
+                case .deferStmt(_, let db): modified.formUnion(collectModifiedVars(in: db))
+                case .expr(.ifExpr(_, let t, let e)):
+                    modified.formUnion(collectModifiedVars(in: t))
+                    if let e { modified.formUnion(collectModifiedVars(in: e)) }
+                case .expr(.switchExpr(_, let arms)):
+                    for a in arms { modified.formUnion(collectModifiedVars(in: a.body)) }
+                default: break
+            }
+        }
+        return modified
+    }
+
+    private static func havocVars(
+        _ names: Set<String>,
+        in env: inout [String: SMTBinding],
+        ctx: inout SMTContext
+    ) {
+        for name in names.sorted() {
+            guard let existing = env[name] else { continue }
+            let safeName = String(name.map { $0 == "." ? "_" : $0 })
+            let freshSym = ctx.fresh("havoc_\(safeName)")
+            ctx.decls.append("(declare-const \(freshSym) \(smtSort(for: existing.type)))")
+            env[name] = SMTBinding(smt: freshSym, type: existing.type)
+        }
+    }
+
     static func emitForRangeBoundsCheck(
         _ loop: ForRangeStmt,
-        env: [String: SMTBinding],
+        env: inout [String: SMTBinding],
         ctx: inout SMTContext
     ) {
         let startSMT = lowerExpr(loop.start, env: env, ctx: &ctx, hint: .usize)
         let endSMT = lowerExpr(loop.end, env: env, ctx: &ctx, hint: .usize)
+        let modified = collectModifiedVars(in: loop.body)
         let sym = ctx.fresh("idx")
         ctx.decls.append("(declare-const \(sym) (_ BitVec 32))")
         var bodyEnv = env
+        havocVars(modified, in: &bodyEnv, ctx: &ctx)
         bodyEnv[loop.binding] = SMTBinding(smt: sym, type: .usize)
 
         let upperCmp = loop.inclusive ? "(bvule \(sym) \(endSMT))" : "(bvult \(sym) \(endSMT))"
         ctx.pathGuard.append("(and (bvuge \(sym) \(startSMT)) \(upperCmp))")
         _ = lowerBlock(loop.body, env: &bodyEnv, ctx: &ctx, targetType: .void)
         ctx.pathGuard.removeLast()
+
+        // Boogie/Dafny sound post-loop havoc: variables mutated inside the loop have unknown post-loop values.
+        havocVars(modified, in: &env, ctx: &ctx)
     }
 
     static func emitLoopTerminationCheck(
         _ loop: ForCondStmt,
-        env: [String: SMTBinding],
+        env: inout [String: SMTBinding],
         ctx: inout SMTContext
     ) {
         guard let limitExpr = loop.limit else { return }
-        let condSMT = lowerExpr(loop.cond, env: env, ctx: &ctx, hint: .bool)
-        if case .intLit(let cap) = limitExpr, cap >= 0 {
-            // Constant iteration cap `limit N` guarantees termination in at most N iterations;
-            // still verify any declared loop invariants & body safety obligations.
-            var stepEnv = env
-            ctx.pathGuard.append(condSMT)
-            if let invExpr = loop.invariant {
-                let invBefore = lowerExpr(invExpr, env: env, ctx: &ctx, hint: .bool)
-                ctx.addSafety(name: "loop_invariant_base", condition: invBefore)
-            }
-            _ = lowerBlock(loop.body, env: &stepEnv, ctx: &ctx, targetType: .void)
-            if let invExpr = loop.invariant {
-                let invAfter = lowerExpr(invExpr, env: stepEnv, ctx: &ctx, hint: .bool)
-                ctx.addSafety(name: "loop_invariant_step", condition: invAfter)
-            }
-            ctx.pathGuard.removeLast()
-            return
-        }
-        let limTy = inferExprType(limitExpr, env: env, hint: .usize, functions: ctx.functions)
-        let beforeLim = lowerExpr(limitExpr, env: env, ctx: &ctx, hint: limTy)
+        let modified = collectModifiedVars(in: loop.body)
 
-        var stepEnv = env
-        ctx.pathGuard.append(condSMT)
+        // 1. Invariant base check on entry state (before havoc)
         if let invExpr = loop.invariant {
             let invBefore = lowerExpr(invExpr, env: env, ctx: &ctx, hint: .bool)
             ctx.addSafety(name: "loop_invariant_base", condition: invBefore)
         }
+
+        // 2. Arbitrary loop iteration: havoc modified variables, assume invariant BEFORE lowering guard
+        var iterEnv = env
+        if loop.invariant != nil {
+            havocVars(modified, in: &iterEnv, ctx: &ctx)
+        }
+        if let invExpr = loop.invariant {
+            let invAssumed = lowerExpr(invExpr, env: iterEnv, ctx: &ctx, hint: .bool)
+            ctx.pathGuard.append(invAssumed)
+        }
+        let condSMT = lowerExpr(loop.cond, env: iterEnv, ctx: &ctx, hint: .bool)
+        ctx.pathGuard.append(condSMT)
+
+        let isConstCap: Bool
+        if case .intLit(let cap) = limitExpr, cap >= 0 {
+            isConstCap = true
+        } else {
+            isConstCap = false
+        }
+
+        let limTy = inferExprType(limitExpr, env: iterEnv, hint: .usize, functions: ctx.functions)
+        let beforeLim = isConstCap ? "" : lowerExpr(limitExpr, env: iterEnv, ctx: &ctx, hint: limTy)
+
+        var stepEnv = iterEnv
         _ = lowerBlock(loop.body, env: &stepEnv, ctx: &ctx, targetType: .void)
         if let invExpr = loop.invariant {
             let invAfter = lowerExpr(invExpr, env: stepEnv, ctx: &ctx, hint: .bool)
             ctx.addSafety(name: "loop_invariant_step", condition: invAfter)
         }
-        let afterLim = lowerExpr(limitExpr, env: stepEnv, ctx: &ctx, hint: limTy)
-        let cmp = limTy.isSignedInt ? "(bvslt \(afterLim) \(beforeLim))" : "(bvult \(afterLim) \(beforeLim))"
-        ctx.addSafety(name: "loop_limit_decreases", condition: cmp)
+        if !isConstCap {
+            let afterLim = lowerExpr(limitExpr, env: stepEnv, ctx: &ctx, hint: limTy)
+            let cmp = limTy.isSignedInt ? "(bvslt \(afterLim) \(beforeLim))" : "(bvult \(afterLim) \(beforeLim))"
+            ctx.addSafety(name: "loop_limit_decreases", condition: cmp)
+        }
         ctx.pathGuard.removeLast()
+        if loop.invariant != nil { ctx.pathGuard.removeLast() }
+
+        // 3. Sound post-loop state: havoc modified vars, assume invariant BEFORE checking !cond
+        havocVars(modified, in: &env, ctx: &ctx)
+        if let invExpr = loop.invariant {
+            let postInv = lowerExpr(invExpr, env: env, ctx: &ctx, hint: .bool)
+            ctx.assumptions.append("(assert \(postInv))")
+            ctx.pathGuard.append(postInv)
+        }
+        let postCond = lowerExpr(loop.cond, env: env, ctx: &ctx, hint: .bool)
+        if loop.invariant != nil { ctx.pathGuard.removeLast() }
+        ctx.assumptions.append("(assert (not \(postCond)))")
     }
 
     static func lowerCast(

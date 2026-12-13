@@ -211,10 +211,10 @@ extension Verifier {
                 _ = lowerExpr(expr, env: env, ctx: &ctx, hint: targetType)
                 return nil
             case .forCond(let loop):
-                emitLoopTerminationCheck(loop, env: env, ctx: &ctx)
+                emitLoopTerminationCheck(loop, env: &env, ctx: &ctx)
                 return nil
             case .forRange(let loop):
-                emitForRangeBoundsCheck(loop, env: env, ctx: &ctx)
+                emitForRangeBoundsCheck(loop, env: &env, ctx: &ctx)
                 return nil
             case .indexAssign(let target, let idx, let val):
                 let idxSMT = lowerExpr(idx, env: env, ctx: &ctx, hint: .usize)
@@ -429,6 +429,15 @@ extension Verifier {
     ) -> String {
         if case .member(.ident("reflect"), "declassify") = callee, let first = args.first {
             return lowerExpr(first.value, env: env, ctx: &ctx, hint: hint)
+        }
+        if case .member(.ident("ConstantTime"), let m) = callee,
+            m == "select_u32" || m == "select_u64", args.count >= 3
+        {
+            let elemTy: AlType = m == "select_u32" ? .u32 : .u64
+            let cSMT = lowerExpr(args[0].value, env: env, ctx: &ctx, hint: .bool)
+            let aSMT = lowerExpr(args[1].value, env: env, ctx: &ctx, hint: elemTy)
+            let bSMT = lowerExpr(args[2].value, env: env, ctx: &ctx, hint: elemTy)
+            return "(ite \(cSMT) \(aSMT) \(bSMT))"
         }
         if case .member(.ident("RawBuf"), let m) = callee {
             let w: Int

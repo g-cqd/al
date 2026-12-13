@@ -282,62 +282,64 @@ struct ConcurrencyAndTypeSystemTests {
             """
         let concChecked = Checker.check(try Parser.parse(concSrc))
         #expect(concChecked.isValid, "unexpected errors: \(concChecked.diagnostics)")
-        let concIR = LLVMEmitter.emit(concChecked)
+        let concIR = LLVMEmitter.emit(concChecked, platform: .darwinArm64)
         #expect(concIR.contains("atomicrmw add ptr"))
         #expect(concIR.contains("call void @os_unfair_lock_lock(ptr"))
         #expect(concIR.contains("call void @os_unfair_lock_unlock(ptr"))
 
-        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("al-mt-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tmpDir) }
+        #if os(macOS)
+            let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("al-mt-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: tmpDir) }
 
-        let llPath = tmpDir.appendingPathComponent("conc.ll").path
-        let driverPath = tmpDir.appendingPathComponent("driver.c").path
-        let binPath = tmpDir.appendingPathComponent("mt_stress").path
-        try concIR.write(toFile: llPath, atomically: true, encoding: .utf8)
+            let llPath = tmpDir.appendingPathComponent("conc.ll").path
+            let driverPath = tmpDir.appendingPathComponent("driver.c").path
+            let binPath = tmpDir.appendingPathComponent("mt_stress").path
+            try concIR.write(toFile: llPath, atomically: true, encoding: .utf8)
 
-        let driverC = """
-            #include <pthread.h>
-            #include <stdint.h>
-            #include <stdio.h>
+            let driverC = """
+                #include <pthread.h>
+                #include <stdint.h>
+                #include <stdio.h>
 
-            typedef struct { uint64_t value; } al_atomic_u64_t;
-            typedef struct { uint32_t lock_word; uint64_t value; } al_mutex_u64_t;
+                typedef struct { uint64_t value; } al_atomic_u64_t;
+                typedef struct { uint32_t lock_word; uint64_t value; } al_mutex_u64_t;
 
-            extern void hammer_atomic(al_atomic_u64_t *c, uint64_t iters);
-            extern void hammer_mutex(al_mutex_u64_t *m, uint64_t iters);
+                extern void hammer_atomic(al_atomic_u64_t *c, uint64_t iters);
+                extern void hammer_mutex(al_mutex_u64_t *m, uint64_t iters);
 
-            static al_atomic_u64_t g_atomic = { 0 };
-            static al_mutex_u64_t g_mutex = { 0, 0 };
+                static al_atomic_u64_t g_atomic = { 0 };
+                static al_mutex_u64_t g_mutex = { 0, 0 };
 
-            static void *worker(void *arg) {
-                (void)arg;
-                hammer_atomic(&g_atomic, 50000);
-                hammer_mutex(&g_mutex, 50000);
-                return NULL;
-            }
+                static void *worker(void *arg) {
+                    (void)arg;
+                    hammer_atomic(&g_atomic, 50000);
+                    hammer_mutex(&g_mutex, 50000);
+                    return NULL;
+                }
 
-            int main(void) {
-                pthread_t th[8];
-                for (int i = 0; i < 8; ++i) pthread_create(&th[i], NULL, worker, NULL);
-                for (int i = 0; i < 8; ++i) pthread_join(th[i], NULL);
-                printf("%llu %llu\\n", (unsigned long long)g_atomic.value, (unsigned long long)g_mutex.value);
-                return (g_atomic.value == 400000ULL && g_mutex.value == 400000ULL) ? 0 : 1;
-            }
-            """
-        try driverC.write(toFile: driverPath, atomically: true, encoding: .utf8)
-        try LinkerDriver.linkExecutable(inputs: [driverPath, llPath], outputPath: binPath, optimization: "-O2")
+                int main(void) {
+                    pthread_t th[8];
+                    for (int i = 0; i < 8; ++i) pthread_create(&th[i], NULL, worker, NULL);
+                    for (int i = 0; i < 8; ++i) pthread_join(th[i], NULL);
+                    printf("%llu %llu\\n", (unsigned long long)g_atomic.value, (unsigned long long)g_mutex.value);
+                    return (g_atomic.value == 400000ULL && g_mutex.value == 400000ULL) ? 0 : 1;
+                }
+                """
+            try driverC.write(toFile: driverPath, atomically: true, encoding: .utf8)
+            try LinkerDriver.linkExecutable(inputs: [driverPath, llPath], outputPath: binPath, optimization: "-O2")
 
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: binPath)
-        let pipe = Pipe()
-        proc.standardOutput = pipe
-        try proc.run()
-        proc.waitUntilExit()
-        let out = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        #expect(proc.terminationStatus == 0, "8-thread race detected! output: \(out)")
-        #expect(out == "400000 400000")
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: binPath)
+            let pipe = Pipe()
+            proc.standardOutput = pipe
+            try proc.run()
+            proc.waitUntilExit()
+            let out = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            #expect(proc.terminationStatus == 0, "8-thread race detected! output: \(out)")
+            #expect(out == "400000 400000")
+        #endif
     }
 
     @Test(
@@ -383,7 +385,7 @@ struct ConcurrencyAndTypeSystemTests {
             """
         let checked = Checker.check(try Parser.parse(src))
         #expect(checked.isValid, "unexpected errors: \(checked.diagnostics)")
-        let ir = LLVMEmitter.emit(checked)
+        let ir = LLVMEmitter.emit(checked, platform: .darwinArm64)
         #expect(ir.contains("@__al_actor_lock_CounterActor = internal global i32 0"))
         #expect(ir.contains("call void @os_unfair_lock_lock(ptr @__al_actor_lock_CounterActor)"))
         #expect(ir.contains("call i32 @pthread_create("))

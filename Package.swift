@@ -123,7 +123,7 @@ let package = Package(
         ),
         .target(
             name: "AlEmitWasm",
-            dependencies: ["AlParse", "AlCheck"],
+            dependencies: ["AlParse", "AlCheck", "CAlBootstrap"],
             swiftSettings: strictSettings
         ),
         .target(

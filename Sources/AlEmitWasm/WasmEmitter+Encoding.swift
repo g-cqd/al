@@ -1,5 +1,6 @@
 internal import AlCheck
 internal import AlParse
+internal import CAlBootstrap
 
 extension WasmEmitter {
     static func wasmValType(_ ty: AlType) -> UInt8 {
@@ -60,28 +61,18 @@ extension WasmEmitter {
     }
 
     static func appendULEB(_ value: UInt32, to out: inout [UInt8]) {
-        var val = value
-        repeat {
-            var byte = UInt8(val & 0x7F)
-            val >>= 7
-            if val != 0 { byte |= 0x80 }
-            out.append(byte)
-        } while val != 0
+        var buf = [UInt8](repeating: 0, count: 5)
+        let n = buf.withUnsafeMutableBufferPointer { ptr in
+            Int(al_wasm_encode_uleb(value, al_span_u8(ptr: ptr.baseAddress, len: ptr.count)))
+        }
+        out.append(contentsOf: buf.prefix(n))
     }
 
     static func appendSLEB(_ value: Int64, to out: inout [UInt8]) {
-        var val = value
-        var more = true
-        while more {
-            var byte = UInt8(val & 0x7F)
-            val >>= 7
-            let signBit = (byte & 0x40) != 0
-            if (val == 0 && !signBit) || (val == -1 && signBit) {
-                more = false
-            } else {
-                byte |= 0x80
-            }
-            out.append(byte)
+        var buf = [UInt8](repeating: 0, count: 10)
+        let n = buf.withUnsafeMutableBufferPointer { ptr in
+            Int(al_wasm_encode_sleb(value, al_span_u8(ptr: ptr.baseAddress, len: ptr.count)))
         }
+        out.append(contentsOf: buf.prefix(n))
     }
 }

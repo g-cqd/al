@@ -72,15 +72,18 @@ pub linear struct StringBuf {
         var digits: Span<u8> = StackBuf.alloc(24)
         var n: u64 = value
         var count: usize = 0
-        for n > 0 limit 24 {
+        for n > 0 && count < 24 limit 24 - count invariant count <= 24 {
             digits[count] = (48 + ((n % 10) as u8))
             n = n / 10
             count += 1
         }
         try self.ensure_capacity(extra: count)
         for i in 0..count {
-            let d: u8 = digits[count - 1 - i]
-            RawBuf.store_u8(self.data_ptr, at: (self.len + i) as u64, d)
+            let idx: usize = count - 1 - i
+            if idx < digits.len {
+                let d: u8 = digits[idx]
+                RawBuf.store_u8(self.data_ptr, at: (self.len +% i) as u64, d)
+            }
         }
         self.len += count
         RawBuf.store_u8(self.data_ptr, at: self.len as u64, 0)

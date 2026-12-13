@@ -59,9 +59,11 @@ public enum LinkerDriver {
                 && ((try? String(contentsOfFile: path, encoding: .utf8))?.contains("@MTLCreateSystemDefaultDevice")
                     == true)
         }
-        if needsMetal {
-            extraFlags.append(contentsOf: ["-framework", "Metal", "-framework", "Foundation", "-lobjc"])
-        }
+        #if os(macOS)
+            if needsMetal {
+                extraFlags.append(contentsOf: ["-framework", "Metal", "-framework", "Foundation", "-lobjc"])
+            }
+        #endif
         #if os(Linux)
             extraFlags.append(contentsOf: ["-lm", "-lpthread"])
         #endif

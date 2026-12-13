@@ -1,5 +1,10 @@
 /// Hardware-verified ARM64 NEON (128-bit SIMD) & speculative constant-time (`CSDB`) encodings.
 extension Arm64Assembler {
+    /// ARMv8.4-A hardware Data Independent Timing PSTATE toggle (`msr dit, #1` / `msr dit, #0`).
+    public mutating func msrDIT(_ enable: Bool) {
+        emit(enable ? 0xD503_415F : 0xD503_405F, enable ? "msr dit, #1" : "msr dit, #0")
+    }
+
     /// ARMv8 Consumption of Speculative Data Barrier (`csdb`) — stops Spectre v1 speculative leakage!
     public mutating func csdb() {
         emit(0xD503_229F, "csdb")

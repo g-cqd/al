@@ -12,7 +12,7 @@ internal import CAlBootstrap
 internal import Foundation
 internal import Testing
 
-@Suite("al Self-Hosting: 17-File Verified Bootstrap Compiler (al1 == al2 Fixed Point)")
+@Suite("al Self-Hosting: 19-File Verified Bootstrap Compiler (al1 == al2 Fixed Point)")
 struct SelfHostTests {
     private static let bootstrapFiles = [
         "bootstrap/lexer/token.al",
@@ -26,6 +26,8 @@ struct SelfHostTests {
         "bootstrap/checker/check.al",
         "bootstrap/lint/linter.al",
         "bootstrap/ir/ssa_ir.al",
+        "bootstrap/emit/ir_arm64.al",
+        "bootstrap/emit/wasm_obj.al",
         "bootstrap/emit/arm64_ops.al",
         "bootstrap/emit/arm64_general.al",
         "bootstrap/emit/arm64_neon.al",
@@ -73,6 +75,8 @@ struct SelfHostTests {
             "bootstrap/checker/check.al",
             "bootstrap/lint/linter.al",
             "bootstrap/ir/ssa_ir.al",
+            "bootstrap/emit/ir_arm64.al",
+            "bootstrap/emit/wasm_obj.al",
             "bootstrap/emit/macho_obj.al",
             "bootstrap/emit/elf64_obj.al"
         ]
@@ -89,6 +93,10 @@ struct SelfHostTests {
                 "al_ir_pack_inst",
                 "al_ir_fold_stream",
                 "al_ir_alloc_regs",
+                "al_ir_emit_arm64",
+                "al_wasm_encode_uleb",
+                "al_wasm_encode_sleb",
+                "al_ir_emit_wasm",
                 "al_emit_macho_object",
                 "al_emit_elf64_object"
             ]
@@ -155,6 +163,73 @@ struct SelfHostTests {
         }
         #expect(assigned == 4)
         #expect(regMap[0] == 0 && regMap[1] == 1 && regMap[2] == 2 && regMap[3] == 3)
+
+        // End-to-end pure-al SoA SSA IR -> executable ARM64 machine code AND standalone WebAssembly 1.0!
+        var program: [UInt64] = [
+            al_ir_pack_inst(1, 0, 0, 0, 10),  // v0 = CONST 10
+            al_ir_pack_inst(1, 1, 0, 0, 32),  // v1 = CONST 32
+            al_ir_pack_inst(2, 2, 0, 1, 0),  // v2 = ADD v0, v1  (folds to CONST 42)
+            al_ir_pack_inst(9, 0, 2, 0, 0)  // RET v2
+        ]
+        _ = program.withUnsafeMutableBufferPointer { iBuf in
+            isConst.withUnsafeMutableBufferPointer { cBuf in
+                constVal.withUnsafeMutableBufferPointer { vBuf in
+                    al_ir_fold_stream(
+                        al_span_u64(ptr: iBuf.baseAddress, len: iBuf.count),
+                        4,
+                        al_span_u8(ptr: cBuf.baseAddress, len: cBuf.count),
+                        al_span_u32(ptr: vBuf.baseAddress, len: vBuf.count)
+                    )
+                }
+            }
+        }
+        _ = program.withUnsafeMutableBufferPointer { iBuf in
+            regMap.withUnsafeMutableBufferPointer { rBuf in
+                al_ir_alloc_regs(
+                    al_span_u64(ptr: iBuf.baseAddress, len: iBuf.count),
+                    4,
+                    8,
+                    al_span_u32(ptr: rBuf.baseAddress, len: rBuf.count)
+                )
+            }
+        }
+        var armBytes = [UInt8](repeating: 0, count: 128)
+        let armLen = program.withUnsafeMutableBufferPointer { iBuf in
+            regMap.withUnsafeMutableBufferPointer { rBuf in
+                armBytes.withUnsafeMutableBufferPointer { oBuf in
+                    Int(
+                        al_ir_emit_arm64(
+                            al_span_u64(ptr: iBuf.baseAddress, len: iBuf.count),
+                            4,
+                            al_span_u32(ptr: rBuf.baseAddress, len: rBuf.count),
+                            al_span_u8(ptr: oBuf.baseAddress, len: oBuf.count)
+                        )
+                    )
+                }
+            }
+        }
+        #expect(armLen >= 16 && armLen % 4 == 0)
+        // Last 4 bytes must be ARM64 RET (0xD65F03C0 little-endian: C0 03 5F D6)
+        #expect(Array(armBytes[(armLen - 4) ..< armLen]) == [0xC0, 0x03, 0x5F, 0xD6])
+
+        var wasmScratch = [UInt8](repeating: 0, count: 256)
+        var wasmOut = [UInt8](repeating: 0, count: 256)
+        let wasmLen = program.withUnsafeMutableBufferPointer { iBuf in
+            wasmScratch.withUnsafeMutableBufferPointer { sBuf in
+                wasmOut.withUnsafeMutableBufferPointer { oBuf in
+                    Int(
+                        al_ir_emit_wasm(
+                            al_span_u64(ptr: iBuf.baseAddress, len: iBuf.count),
+                            4,
+                            al_span_u8(ptr: sBuf.baseAddress, len: sBuf.count),
+                            al_span_u8(ptr: oBuf.baseAddress, len: oBuf.count)
+                        )
+                    )
+                }
+            }
+        }
+        #expect(wasmLen > 32)
+        #expect(Array(wasmOut.prefix(8)) == [0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00])
     }
 
     #if arch(arm64) && os(macOS)

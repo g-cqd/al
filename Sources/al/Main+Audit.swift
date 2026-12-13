@@ -13,6 +13,7 @@ extension AlCLI {
         let asJSON = args.contains("--json")
         let strictCT = args.contains("--strict-ct")
         let exportSMTDir = optionValue(args, flag: "--export-smt")
+        let externalSolver = optionValue(args, flag: "--external-solver")
 
         var isDir: ObjCBool = false
         let paths: [String]
@@ -51,6 +52,15 @@ extension AlCLI {
             print(report.formatText())
             if let dir = exportSMTDir {
                 print("exported \(report.totalExportedVCs) standalone SMT-LIB2 VC files to \(dir)")
+                if let solver = externalSolver {
+                    let ext = TrustBoundaryAuditor.verifyExternalSMT(directory: dir, solverCommand: solver)
+                    if ext.failed.isEmpty {
+                        print("external solver (\(solver)): PASS (\(ext.checked)/\(ext.checked) unsat)")
+                    } else {
+                        for item in ext.failed { writeStderr("external solver mismatch: \(item)\n") }
+                        exit(1)
+                    }
+                }
             }
             if ctViolations.isEmpty {
                 print(

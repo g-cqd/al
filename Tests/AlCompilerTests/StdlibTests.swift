@@ -31,6 +31,8 @@ struct StdlibTests {
         "stdlib/crypto/argon2.al",
         "stdlib/crypto/sha256.al",
         "stdlib/crypto/hmac.al",
+        "stdlib/crypto/chacha20.al",
+        "stdlib/crypto/ml_kem.al",
         "stdlib/io/posix.al",
         "stdlib/io/file.al",
         "stdlib/net/addr.al",
@@ -49,7 +51,9 @@ struct StdlibTests {
     ]
 
     private static let darwinOnlyRuntimeFiles: Set<String> = [
+        "stdlib/concurrency/task.al",
         "stdlib/gpu/device.al",
+        "stdlib/gpu/metal.al",
         "stdlib/io/file.al",
         "stdlib/net/tcp.al"
     ]

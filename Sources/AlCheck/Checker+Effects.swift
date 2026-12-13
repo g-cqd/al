@@ -6,6 +6,7 @@ extension Checker {
         let knownNames: Set<String>
         var calls: Set<String> = []
         var firstAlloc: String?
+        var firstUnsafePrimitive: String?
     }
 
     /// Verifies static hard-real-time / avionics effect contracts across the module call graph:
@@ -19,6 +20,7 @@ extension Checker {
         let knownNames = Set(functions.map(\.name))
         var callGraph: [String: [String]] = [:]
         var directAllocSites: [String: String] = [:]
+        var directUnsafeSites: [String: String] = [:]
 
         for item in functions {
             var state = EffectScanState(enclosing: item.enclosing, knownNames: knownNames)
@@ -28,6 +30,7 @@ extension Checker {
             collectCallsAndAllocs(in: item.fn.body, state: &state)
             callGraph[item.name] = state.calls.sorted()
             if let site = state.firstAlloc { directAllocSites[item.name] = site }
+            if let raw = state.firstUnsafePrimitive { directUnsafeSites[item.name] = raw }
         }
 
         let allocOrigin = propagateAllocOrigins(direct: directAllocSites, callGraph: callGraph)
@@ -35,6 +38,14 @@ extension Checker {
 
         for item in functions {
             let effects = Set(item.fn.spec?.effects ?? [])
+            if module.policy == .sealed, let rawSite = directUnsafeSites[item.name] {
+                diagnostics.append(
+                    CheckDiagnostic(
+                        message: "sealed module forbids raw unsafe primitive '\(rawSite)'",
+                        functionName: item.name
+                    )
+                )
+            }
             if effects.contains(.noAlloc), let origin = allocOrigin[item.name] {
                 diagnostics.append(
                     CheckDiagnostic(
@@ -175,8 +186,11 @@ extension Checker {
                 state.calls.insert(n)
             case .member(.ident("HeapBuf"), let m) where m.hasPrefix("alloc"):
                 if state.firstAlloc == nil { state.firstAlloc = "HeapBuf.\(m)" }
-            case .member(.ident("RawBuf"), let m) where m == "alloc" || m == "realloc":
-                if state.firstAlloc == nil { state.firstAlloc = "RawBuf.\(m)" }
+            case .member(.ident("RawBuf"), let m):
+                if state.firstUnsafePrimitive == nil { state.firstUnsafePrimitive = "RawBuf.\(m)" }
+                if m == "alloc" || m == "realloc", state.firstAlloc == nil { state.firstAlloc = "RawBuf.\(m)" }
+            case .member(.ident("ObjC"), let m):
+                if state.firstUnsafePrimitive == nil { state.firstUnsafePrimitive = "ObjC.\(m)" }
             case .member(.ident(let base), let m):
                 let q = base == "self" && state.enclosing != nil ? "\(state.enclosing!).\(m)" : "\(base).\(m)"
                 if state.knownNames.contains(q) { state.calls.insert(q) }

@@ -57,6 +57,52 @@ public enum ConstantTimeIRAuditor {
         return violations
     }
 
+    /// Disassembles a compiled Mach-O/ELF `.o` file via `/usr/bin/objdump -d` and audits every
+    /// `effects constant_time` symbol to verify LLVM optimization did not introduce variable-latency
+    /// division (`udiv`/`sdiv`/`div`/`idiv`) instructions in final machine code.
+    public static func auditObjectCode(objectPath: String, ctSymbols: Set<String>) -> [ConstantTimeIRViolation] {
+        guard !ctSymbols.isEmpty, FileManager.default.fileExists(atPath: objectPath) else { return [] }
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/usr/bin/objdump")
+        proc.arguments = ["-d", objectPath]
+        let pipe = Pipe()
+        proc.standardOutput = pipe
+        proc.standardError = Pipe()
+        do {
+            try proc.run()
+            proc.waitUntilExit()
+        } catch {
+            return []
+        }
+        guard proc.terminationStatus == 0 else { return [] }
+        let disasm = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        let targetNames = Set(ctSymbols.map { $0.replacingOccurrences(of: ".", with: "__") })
+
+        var activeFn: String?
+        var violations: [ConstantTimeIRViolation] = []
+        for rawLine in disasm.split(separator: "\n") {
+            let line = String(rawLine)
+            if line.hasSuffix(">:"), let lt = line.firstIndex(of: "<"), let gt = line.firstIndex(of: ">") {
+                var sym = String(line[line.index(after: lt) ..< gt])
+                if sym.hasPrefix("_") { sym.removeFirst() }
+                activeFn = targetNames.contains(sym) ? sym : nil
+                continue
+            }
+            guard let fn = activeFn else { continue }
+            for badInst in ["\tudiv\t", "\tsdiv\t", "\tdiv\t", "\tidiv\t", " udiv ", " sdiv "]
+            where line.contains(badInst) {
+                violations.append(
+                    ConstantTimeIRViolation(
+                        functionName: fn,
+                        reason:
+                            "compiled machine code contains variable-latency instruction '\(badInst.trimmingCharacters(in: .whitespaces))'"
+                    )
+                )
+            }
+        }
+        return violations
+    }
+
     private static func collectCTSymbols(_ module: ModuleFile) -> Set<String> {
         var out: Set<String> = []
         for decl in module.declarations {

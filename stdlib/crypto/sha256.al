@@ -195,7 +195,7 @@ pub struct Sha256 {
         Sha256.init_k(mut k)
         var blk: Span<u8> = StackBuf.alloc(64)
         var off: usize = 0
-        for off + 64 <= total_len limit total_len - off {
+        for off + 64 <= total_len limit total_len - off invariant off <= total_len {
             for i in 0..64 {
                 if off + i < msg.len { blk[i] = msg[off + i] }
             }

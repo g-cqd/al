@@ -241,6 +241,38 @@ public enum TrustBoundaryAuditor {
         }
     }
 
+    /// Independently verifies exported `.smt2` verification conditions with an external SMT solver
+    /// (e.g. `z3`, `bitwuzla`, `cvc5`). Returns `(checked, failedFiles)`.
+    public static func verifyExternalSMT(
+        directory: String,
+        solverCommand: String
+    ) -> (checked: Int, failed: [String]) {
+        guard let files = try? FileManager.default.contentsOfDirectory(atPath: directory) else { return (0, []) }
+        let smtFiles = files.filter { $0.hasSuffix(".smt2") }.sorted()
+        var failed: [String] = []
+        for f in smtFiles {
+            let full = (directory as NSString).appendingPathComponent(f)
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+            proc.arguments = [solverCommand, full]
+            let pipe = Pipe()
+            proc.standardOutput = pipe
+            proc.standardError = pipe
+            do {
+                try proc.run()
+                proc.waitUntilExit()
+                let out = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                if proc.terminationStatus != 0 || !out.hasPrefix("unsat") {
+                    failed.append("\(f): \(out)")
+                }
+            } catch {
+                failed.append("\(f): \(error)")
+            }
+        }
+        return (smtFiles.count, failed)
+    }
+
     private static func digestHex(_ text: String) -> String {
         var hash: UInt64 = 14_695_981_039_346_656_037
         for byte in text.utf8 {

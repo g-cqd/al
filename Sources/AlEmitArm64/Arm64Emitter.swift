@@ -112,12 +112,16 @@ public enum Arm64Emitter {
         state.nextTempReg = max(argReg + 1, 8)
 
         let isCT = fn.spec?.effects.contains(.constantTime) ?? false
+        if isCT {
+            state.asm.msrDIT(true)
+        }
         let retReg = try emitBlock(fn.body, targetType: sig.returnType, state: &state)
         if sig.returnType != .void, retReg != .x0 {
             state.asm.movReg(.x0, retReg, is64: is64Bit(sig.returnType))
         }
         if isCT {
             state.asm.csdb()
+            state.asm.msrDIT(false)
             state.usesCSDB = true
         }
         if needsFrame {

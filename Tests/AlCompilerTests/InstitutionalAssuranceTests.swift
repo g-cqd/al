@@ -1,4 +1,5 @@
 import AlCheck
+import AlEmitArm64
 import AlEmitLLVM
 import AlLink
 import AlPackage
@@ -205,5 +206,47 @@ struct InstitutionalAssuranceTests {
         #expect(actorChecked.isValid, "diags: \(actorChecked.diagnostics)")
         let actorOutcomes = try AlTestRunner.runTests(actorChecked)
         #expect(actorOutcomes.count == 1 && actorOutcomes[0].passed)
+    }
+
+    @Test("Sound loop havoc rejects false post-loop ensures, sealed quarantines RawBuf, and ARM64 Lane 1 emits MSR DIT")
+    func enforcesLoopHavocSealedUnsafeAndArm64DIT() throws {
+        // 1. Sound Boogie/Dafny loop havoc: modifying `x` inside a loop MUST invalidate pre-loop `x == 0`!
+        let unsoundLoopSrc = """
+            proven mod test.loop_havoc
+            pub fun mutated_in_loop(_ n: usize) -> u32
+            spec {
+                ensures result == 0
+            } {
+                var x: u32 = 0
+                for _i in 0..n { x = x +% 1 }
+                x
+            }
+            """
+        let loopReport = Verifier.verify(Checker.check(try Parser.parse(unsoundLoopSrc)))
+        #expect(!loopReport.allProven, "loop havoc must reject false `ensures result == 0` after loop mutation!")
+
+        // 2. Sealed module unconditionally forbids RawBuf/ObjC raw memory primitives
+        let unguardedSealed = """
+            sealed mod test.sealed_raw
+            pub fun bad_raw(_ n: u64) -> u64 spec { ensures result == result } { RawBuf.alloc(bytes: n) }
+            pub fun ok_pure(_ n: u64) -> u64 spec { ensures result == n } { n }
+            """
+        let sealedChecked = Checker.check(try Parser.parse(unguardedSealed))
+        #expect(
+            sealedChecked.diagnostics.contains {
+                $0.functionName == "bad_raw" && $0.message.contains("forbids raw unsafe primitive")
+            }
+        )
+        #expect(!sealedChecked.diagnostics.contains { $0.functionName == "ok_pure" })
+
+        // 3. Direct ARM64 Lane 1 emits hardware `msr dit, #1` + `csdb` + `msr dit, #0`
+        let ctArmSrc = """
+            mod test.arm64_dit
+            pub fun ct_mask(_ a: secret u64, _ b: secret u64) -> secret u64
+            spec { effects constant_time } { a ^ b }
+            """
+        let armMod = try Arm64Emitter.emit(Checker.check(try Parser.parse(ctArmSrc)))
+        let dis = armMod.functions.first?.disassembly.joined(separator: "\n") ?? ""
+        #expect(dis.contains("msr dit, #1") && dis.contains("csdb") && dis.contains("msr dit, #0"))
     }
 }

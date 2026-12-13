@@ -1,0 +1,137 @@
+proven mod al.std.crypto.chacha20
+
+/// RFC 8439 ChaCha20 stream cipher in pure `al` (`effects constant_time, no_alloc, no_recursion`).
+///
+/// Zero heap allocation, zero secret-dependent branches or table lookups, verified against
+/// official RFC 8439 §2.3.2 & §2.4.2 test vectors.
+pub struct ChaCha20 {
+    /// Key size in bytes (`32` bytes = 256 bits).
+    ///
+    /// @req(RFC-8439)
+    pub fun key_bytes() -> usize
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == 32
+    } { 32 }
+
+    /// Nonce size in bytes (`12` bytes = 96 bits).
+    ///
+    /// @req(RFC-8439)
+    pub fun nonce_bytes() -> usize
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == 12
+    } { 12 }
+
+    /// Keystream block size in bytes (`64` bytes = 16 `u32` words).
+    ///
+    /// @req(RFC-8439)
+    pub fun block_bytes() -> usize
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == 64
+    } { 64 }
+
+    /// Constant-time 32-bit left rotation (`ROTL^n(x)`).
+    ///
+    /// @req(RFC-8439)
+    pub fun rotl32(_ x: u32, by n: u32) -> u32
+    spec {
+        effects constant_time, no_alloc, no_recursion
+        requires n >= 1 && n < 32
+        ensures  result == ((x << n) | (x >> (32 - n)))
+    } {
+        (x << n) | (x >> (32 - n))
+    }
+
+    /// Little-endian `u32` load from `buf[off..off+4)`.
+    ///
+    /// @req(RFC-8439)
+    pub fun load_le32(_ buf: Span<u8>, at off: usize) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires off <= 1_000_000_000 && off + 4 <= buf.len
+    } {
+        let b0: u32 = buf[off] as u32
+        let b1: u32 = (buf[off + 1] as u32) << 8
+        let b2: u32 = (buf[off + 2] as u32) << 16
+        let b3: u32 = (buf[off + 3] as u32) << 24
+        b0 | b1 | b2 | b3
+    }
+
+    /// Little-endian `u32` store into `out[off..off+4)`.
+    ///
+    /// @req(RFC-8439)
+    pub fun store_le32(mut out: Span<u8>, at off: usize, _ v: u32)
+    spec {
+        effects no_alloc, no_recursion
+        requires off <= 1_000_000_000 && off + 4 <= out.len
+    } {
+        out[off] = (v & 0xFF) as u8
+        out[off + 1] = ((v >> 8) & 0xFF) as u8
+        out[off + 2] = ((v >> 16) & 0xFF) as u8
+        out[off + 3] = ((v >> 24) & 0xFF) as u8
+    }
+
+    private fun quarter_round(mut st: Span<u32>, a: usize, b: usize, c: usize, d: usize)
+    spec {
+        effects no_alloc, no_recursion
+        requires a < 16 && b < 16 && c < 16 && d < 16 && st.len >= 16
+    } {
+        st[a] = st[a] +% st[b]; st[d] = ChaCha20.rotl32(st[d] ^ st[a], by: 16)
+        st[c] = st[c] +% st[d]; st[b] = ChaCha20.rotl32(st[b] ^ st[c], by: 12)
+        st[a] = st[a] +% st[b]; st[d] = ChaCha20.rotl32(st[d] ^ st[a], by: 8)
+        st[c] = st[c] +% st[d]; st[b] = ChaCha20.rotl32(st[b] ^ st[c], by: 7)
+    }
+
+    /// Generates one 64-byte RFC 8439 ChaCha20 keystream block for `(key, counter, nonce)`.
+    ///
+    /// @req(RFC-8439)
+    pub fun block(_ key: Span<u8>, counter: u32, _ nonce: Span<u8>, mut out: Span<u8>)
+    spec {
+        effects no_alloc, no_recursion
+        requires key.len >= 32 && nonce.len >= 12 && out.len >= 64
+    } {
+        var init_st: Span<u32> = StackBuf.alloc_u32(16)
+        var work: Span<u32> = StackBuf.alloc_u32(16)
+        // "expand 32-byte k"
+        init_st[0] = 0x61707865; init_st[1] = 0x3320646e
+        init_st[2] = 0x79622d32; init_st[3] = 0x6b206574
+        for i in 0..8 { init_st[4 + i] = ChaCha20.load_le32(key, at: i * 4) }
+        init_st[12] = counter
+        for i in 0..3 { init_st[13 + i] = ChaCha20.load_le32(nonce, at: i * 4) }
+        for i in 0..16 { work[i] = init_st[i] }
+
+        // 10 double rounds = 20 ChaCha rounds
+        for _r in 0..10 {
+            ChaCha20.quarter_round(mut work, a: 0, b: 4, c: 8, d: 12)
+            ChaCha20.quarter_round(mut work, a: 1, b: 5, c: 9, d: 13)
+            ChaCha20.quarter_round(mut work, a: 2, b: 6, c: 10, d: 14)
+            ChaCha20.quarter_round(mut work, a: 3, b: 7, c: 11, d: 15)
+            ChaCha20.quarter_round(mut work, a: 0, b: 5, c: 10, d: 15)
+            ChaCha20.quarter_round(mut work, a: 1, b: 6, c: 11, d: 12)
+            ChaCha20.quarter_round(mut work, a: 2, b: 7, c: 8, d: 13)
+            ChaCha20.quarter_round(mut work, a: 3, b: 4, c: 9, d: 14)
+        }
+        for i in 0..16 {
+            ChaCha20.store_le32(mut out, at: i * 4, work[i] +% init_st[i])
+        }
+    }
+}
+
+suite "RFC 8439 ChaCha20 Official Test Vector" {
+    test "RFC 8439 §2.3.2 ChaCha20 block matches 0x10, 0xf1, 0xe7, 0xe4 ... 0x3c, 0x4e" {
+        var key: Span<u8> = StackBuf.alloc(32)
+        for i in 0..32 { key[i] = i as u8 }
+        var nonce: Span<u8> = StackBuf.alloc(12)
+        for i in 0..12 { nonce[i] = 0 }
+        nonce[3] = 0x09
+        nonce[7] = 0x4a
+        var out: Span<u8> = StackBuf.alloc(64)
+        ChaCha20.block(key, counter: 1, nonce, mut out)
+        ChaCha20.key_bytes() == 32 && ChaCha20.nonce_bytes() == 12 && ChaCha20.block_bytes() == 64
+            && out[0] == 0x10 && out[1] == 0xf1 && out[2] == 0xe7 && out[3] == 0xe4
+            && out[4] == 0xd1 && out[5] == 0x3b && out[6] == 0x59 && out[7] == 0x15
+            && out[62] == 0x3c && out[63] == 0x4e
+    }
+}

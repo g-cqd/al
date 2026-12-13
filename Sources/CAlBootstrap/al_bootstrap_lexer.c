@@ -96,6 +96,25 @@ AL_INTERNAL uint64_t SsaIR__fold_rhs_identity(uint64_t inst, uint8_t opcode, uin
 AL_INTERNAL uint64_t SsaIR__fold_single(uint64_t inst, al_span_u8 is_const, al_span_u32 const_val);
 AL_INTERNAL size_t SsaIR__fold_stream(al_span_u64 insts, size_t count, al_span_u8 is_const, al_span_u32 const_val);
 AL_INTERNAL size_t SsaIR__alloc_linear_scan(al_span_u64 insts, size_t count, uint32_t phys_regs, al_span_u32 vreg_to_phys);
+AL_INTERNAL uint32_t SsaArm64Backend__enc_movz64(uint32_t rd, uint32_t imm16);
+AL_INTERNAL uint32_t SsaArm64Backend__enc_add64(uint32_t rd, uint32_t rn, uint32_t rm);
+AL_INTERNAL uint32_t SsaArm64Backend__enc_sub64(uint32_t rd, uint32_t rn, uint32_t rm);
+AL_INTERNAL uint32_t SsaArm64Backend__enc_mul64(uint32_t rd, uint32_t rn, uint32_t rm);
+AL_INTERNAL uint32_t SsaArm64Backend__enc_logic64(uint8_t op, uint32_t rd, uint32_t rn, uint32_t rm);
+AL_INTERNAL uint32_t SsaArm64Backend__enc_mov64(uint32_t rd, uint32_t rm);
+AL_INTERNAL size_t SsaArm64Backend__write_word(al_span_u8 out, size_t pos, uint32_t inst);
+AL_INTERNAL uint32_t SsaArm64Backend__phys_of(uint32_t vreg, al_span_u32 reg_map);
+AL_INTERNAL size_t SsaArm64Backend__emit_one(uint64_t w, al_span_u32 reg_map, al_span_u8 out, size_t pos);
+AL_INTERNAL size_t SsaArm64Backend__emit_arm64(al_span_u64 insts, size_t count, al_span_u32 reg_map, al_span_u8 out);
+AL_INTERNAL size_t SelfHostWasm__header_size(void);
+AL_INTERNAL size_t SelfHostWasm__encode_uleb32(uint32_t value, al_span_u8 out);
+AL_INTERNAL size_t SelfHostWasm__encode_sleb64(int64_t value, al_span_u8 out);
+AL_INTERNAL size_t SelfHostWasm__push_byte(al_span_u8 out, size_t pos, uint8_t b);
+AL_INTERNAL size_t SelfHostWasm__push_uleb(al_span_u8 out, size_t pos, uint32_t value);
+AL_INTERNAL size_t SelfHostWasm__push_sleb(al_span_u8 out, size_t pos, int64_t value);
+AL_INTERNAL size_t SelfHostWasm__emit_ir_inst(uint64_t w, al_span_u8 body, size_t pos);
+AL_INTERNAL size_t SelfHostWasm__emit_ir_body(al_span_u64 insts, size_t count, al_span_u8 body);
+AL_INTERNAL size_t SelfHostWasm__emit_ir_module(al_span_u64 insts, size_t count, al_span_u8 scratch, al_span_u8 out);
 AL_INTERNAL size_t SelfHostMachO__header_size(void);
 AL_INTERNAL size_t SelfHostMachO__write_le32(al_span_u8 out, size_t pos, uint32_t v);
 AL_INTERNAL size_t SelfHostMachO__write_le64(al_span_u8 out, size_t pos, uint64_t v);
@@ -1367,6 +1386,303 @@ size_t al_ir_fold_stream(al_span_u64 insts, size_t count, al_span_u8 is_const, a
 
 size_t al_ir_alloc_regs(al_span_u64 insts, size_t count, uint32_t phys_regs, al_span_u32 vreg_to_phys) {
     return SsaIR__alloc_linear_scan(insts, count, phys_regs, vreg_to_phys);
+}
+
+AL_INTERNAL uint32_t SsaArm64Backend__enc_movz64(uint32_t rd, uint32_t imm16) {
+    return ((3531603968ULL | ((imm16 & 65535) << 5)) | (rd & 31));
+}
+
+AL_INTERNAL uint32_t SsaArm64Backend__enc_add64(uint32_t rd, uint32_t rn, uint32_t rm) {
+    return (((2332033024ULL | ((rm & 31) << 16)) | ((rn & 31) << 5)) | (rd & 31));
+}
+
+AL_INTERNAL uint32_t SsaArm64Backend__enc_sub64(uint32_t rd, uint32_t rn, uint32_t rm) {
+    return (((3405774848ULL | ((rm & 31) << 16)) | ((rn & 31) << 5)) | (rd & 31));
+}
+
+AL_INTERNAL uint32_t SsaArm64Backend__enc_mul64(uint32_t rd, uint32_t rn, uint32_t rm) {
+    return (((2600500224ULL | ((rm & 31) << 16)) | ((rn & 31) << 5)) | (rd & 31));
+}
+
+AL_INTERNAL uint32_t SsaArm64Backend__enc_logic64(uint8_t op, uint32_t rd, uint32_t rn, uint32_t rm) {
+    const uint32_t base = (((op == 5)) ? (3388997632ULL) : ((((op == 6)) ? (2315255808ULL) : (2852126720ULL))));
+    return (((base | ((rm & 31) << 16)) | ((rn & 31) << 5)) | (rd & 31));
+}
+
+AL_INTERNAL uint32_t SsaArm64Backend__enc_mov64(uint32_t rd, uint32_t rm) {
+    return ((2852127712ULL | ((rm & 31) << 16)) | (rd & 31));
+}
+
+AL_INTERNAL size_t SsaArm64Backend__write_word(al_span_u8 out, size_t pos, uint32_t inst) {
+    if ((pos + 4) <= out.len) {
+        out.ptr[pos] = ((uint8_t)((inst & 255)));
+        out.ptr[(pos + 1)] = ((uint8_t)(((inst >> 8) & 255)));
+        out.ptr[(pos + 2)] = ((uint8_t)(((inst >> 16) & 255)));
+        out.ptr[(pos + 3)] = ((uint8_t)(((inst >> 24) & 255)));
+    }
+    return (pos + 4);
+}
+
+AL_INTERNAL uint32_t SsaArm64Backend__phys_of(uint32_t vreg, al_span_u32 reg_map) {
+    const size_t idx = ((size_t)(vreg));
+    if ((idx < reg_map.len) && (reg_map.ptr[idx] < 16)) {
+        return reg_map.ptr[idx];
+    }
+    return (vreg & 15);
+}
+
+AL_INTERNAL size_t SsaArm64Backend__emit_one(uint64_t w, al_span_u32 reg_map, al_span_u8 out, size_t pos) {
+    const uint8_t op = SsaIR__op(w);
+    const uint32_t rd = SsaArm64Backend__phys_of(SsaIR__dst(w), reg_map);
+    const uint32_t rn = SsaArm64Backend__phys_of(SsaIR__lhs(w), reg_map);
+    const uint32_t rm = SsaArm64Backend__phys_of(SsaIR__rhs(w), reg_map);
+    if (op == 1) {
+        return SsaArm64Backend__write_word(out, pos, SsaArm64Backend__enc_movz64(rd, (SsaIR__imm20(w) & 65535)));
+    }
+    if (op == 2) {
+        return SsaArm64Backend__write_word(out, pos, SsaArm64Backend__enc_add64(rd, rn, rm));
+    }
+    if (op == 3) {
+        return SsaArm64Backend__write_word(out, pos, SsaArm64Backend__enc_sub64(rd, rn, rm));
+    }
+    if (op == 4) {
+        return SsaArm64Backend__write_word(out, pos, SsaArm64Backend__enc_mul64(rd, rn, rm));
+    }
+    if ((op >= 5) && (op <= 7)) {
+        return SsaArm64Backend__write_word(out, pos, SsaArm64Backend__enc_logic64(op, rd, rn, rm));
+    }
+    if (op == 8) {
+        return SsaArm64Backend__write_word(out, pos, SsaArm64Backend__enc_mov64(rd, rn));
+    }
+    if (op == 9) {
+        size_t p = pos;
+        if (rn != 0) {
+            p = SsaArm64Backend__write_word(out, p, SsaArm64Backend__enc_mov64(0, rn));
+        }
+        return SsaArm64Backend__write_word(out, p, 3596551104ULL);
+    }
+    return pos;
+}
+
+AL_INTERNAL size_t SsaArm64Backend__emit_arm64(al_span_u64 insts, size_t count, al_span_u32 reg_map, al_span_u8 out) {
+    const size_t hi = (((count <= insts.len)) ? (count) : (insts.len));
+    size_t p = 0;
+    for (size_t i = 0; i < hi; ++i) {
+        p = SsaArm64Backend__emit_one(insts.ptr[i], reg_map, out, p);
+    }
+    return p;
+}
+
+size_t al_ir_emit_arm64(al_span_u64 insts, size_t count, al_span_u32 reg_map, al_span_u8 out) {
+    return SsaArm64Backend__emit_arm64(insts, count, reg_map, out);
+}
+
+AL_INTERNAL size_t SelfHostWasm__header_size(void) {
+    return 8;
+}
+
+AL_INTERNAL size_t SelfHostWasm__encode_uleb32(uint32_t value, al_span_u8 out) {
+    uint32_t v = value;
+    size_t n = 0;
+    while (n < 5) {
+        uint8_t b = ((uint8_t)((v & 127)));
+        v = (v >> 7);
+        if (v != 0) {
+            b = (b | 128);
+        }
+        out.ptr[n] = b;
+        n += 1;
+        if (v == 0) {
+            return n;
+        }
+    }
+    if ((n >= 1) && (n <= 5)) {
+        return n;
+    } else {
+        return 5;
+    }
+}
+
+AL_INTERNAL size_t SelfHostWasm__encode_sleb64(int64_t value, al_span_u8 out) {
+    int64_t v = value;
+    size_t n = 0;
+    while (n < 10) {
+        const uint8_t b_raw = ((uint8_t)((v & 127)));
+        v = (v >> 7);
+        const bool sign_bit = ((b_raw & 64) != 0);
+        const bool done = (((v == 0) && (!(sign_bit))) || ((v == (-1)) && sign_bit));
+        out.ptr[n] = ((done) ? (b_raw) : ((b_raw | 128)));
+        n += 1;
+        if (done) {
+            return n;
+        }
+    }
+    if ((n >= 1) && (n <= 10)) {
+        return n;
+    } else {
+        return 10;
+    }
+}
+
+AL_INTERNAL size_t SelfHostWasm__push_byte(al_span_u8 out, size_t pos, uint8_t b) {
+    if (pos < out.len) {
+        out.ptr[pos] = b;
+    }
+    return (pos + 1);
+}
+
+AL_INTERNAL size_t SelfHostWasm__push_uleb(al_span_u8 out, size_t pos, uint32_t value) {
+    uint32_t v = value;
+    size_t p = pos;
+    while (p < (pos + 5)) {
+        uint8_t b = ((uint8_t)((v & 127)));
+        v = (v >> 7);
+        if (v != 0) {
+            b = (b | 128);
+        }
+        if (p < out.len) {
+            out.ptr[p] = b;
+        }
+        p += 1;
+        if (v == 0) {
+            return p;
+        }
+    }
+    return p;
+}
+
+AL_INTERNAL size_t SelfHostWasm__push_sleb(al_span_u8 out, size_t pos, int64_t value) {
+    int64_t v = value;
+    size_t p = pos;
+    while (p < (pos + 10)) {
+        const uint8_t b_raw = ((uint8_t)((v & 127)));
+        v = (v >> 7);
+        const bool sign_bit = ((b_raw & 64) != 0);
+        const bool done = (((v == 0) && (!(sign_bit))) || ((v == (-1)) && sign_bit));
+        if (p < out.len) {
+            out.ptr[p] = ((done) ? (b_raw) : ((b_raw | 128)));
+        }
+        p += 1;
+        if (done) {
+            return p;
+        }
+    }
+    return p;
+}
+
+AL_INTERNAL size_t SelfHostWasm__emit_ir_inst(uint64_t w, al_span_u8 body, size_t pos) {
+    const uint8_t op = SsaIR__op(w);
+    const uint32_t d = (SsaIR__dst(w) & 15);
+    const uint32_t l = (SsaIR__lhs(w) & 15);
+    const uint32_t r = (SsaIR__rhs(w) & 15);
+    size_t p = pos;
+    if (op == 1) {
+        p = SelfHostWasm__push_byte(body, p, 65);
+        p = SelfHostWasm__push_sleb(body, p, ((int64_t)(SsaIR__imm20(w))));
+        p = SelfHostWasm__push_byte(body, p, 33);
+        return SelfHostWasm__push_uleb(body, p, d);
+    }
+    if ((op >= 2) && (op <= 7)) {
+        p = SelfHostWasm__push_byte(body, p, 32);
+        p = SelfHostWasm__push_uleb(body, p, l);
+        p = SelfHostWasm__push_byte(body, p, 32);
+        p = SelfHostWasm__push_uleb(body, p, r);
+        const uint8_t wop = (((op == 2)) ? (106) : ((((op == 3)) ? (107) : ((((op == 4)) ? (108) : ((((op == 5)) ? (115) : ((((op == 6)) ? (113) : (114))))))))));
+        p = SelfHostWasm__push_byte(body, p, wop);
+        p = SelfHostWasm__push_byte(body, p, 33);
+        return SelfHostWasm__push_uleb(body, p, d);
+    }
+    if (op == 8) {
+        p = SelfHostWasm__push_byte(body, p, 32);
+        p = SelfHostWasm__push_uleb(body, p, l);
+        p = SelfHostWasm__push_byte(body, p, 33);
+        return SelfHostWasm__push_uleb(body, p, d);
+    }
+    if (op == 9) {
+        p = SelfHostWasm__push_byte(body, p, 32);
+        return SelfHostWasm__push_uleb(body, p, l);
+    }
+    return p;
+}
+
+AL_INTERNAL size_t SelfHostWasm__emit_ir_body(al_span_u64 insts, size_t count, al_span_u8 body) {
+    size_t p = 0;
+    p = SelfHostWasm__push_byte(body, p, 1);
+    p = SelfHostWasm__push_byte(body, p, 16);
+    p = SelfHostWasm__push_byte(body, p, 127);
+    const size_t hi = (((count <= insts.len)) ? (count) : (insts.len));
+    for (size_t i = 0; i < hi; ++i) {
+        p = SelfHostWasm__emit_ir_inst(insts.ptr[i], body, p);
+    }
+    return SelfHostWasm__push_byte(body, p, 11);
+}
+
+AL_INTERNAL size_t SelfHostWasm__emit_ir_module(al_span_u64 insts, size_t count, al_span_u8 scratch, al_span_u8 out) {
+    if (out.len < 64) {
+        return 0;
+    }
+    out.ptr[0] = 0;
+    out.ptr[1] = 97;
+    out.ptr[2] = 115;
+    out.ptr[3] = 109;
+    out.ptr[4] = 1;
+    out.ptr[5] = 0;
+    out.ptr[6] = 0;
+    out.ptr[7] = 0;
+    size_t p = 8;
+    out.ptr[p] = 1;
+    out.ptr[(p + 1)] = 5;
+    out.ptr[(p + 2)] = 1;
+    out.ptr[(p + 3)] = 96;
+    out.ptr[(p + 4)] = 0;
+    out.ptr[(p + 5)] = 1;
+    out.ptr[(p + 6)] = 127;
+    p += 7;
+    out.ptr[p] = 3;
+    out.ptr[(p + 1)] = 2;
+    out.ptr[(p + 2)] = 1;
+    out.ptr[(p + 3)] = 0;
+    p += 4;
+    out.ptr[p] = 7;
+    out.ptr[(p + 1)] = 8;
+    out.ptr[(p + 2)] = 1;
+    out.ptr[(p + 3)] = 4;
+    out.ptr[(p + 4)] = 109;
+    out.ptr[(p + 5)] = 97;
+    out.ptr[(p + 6)] = 105;
+    out.ptr[(p + 7)] = 110;
+    out.ptr[(p + 8)] = 0;
+    out.ptr[(p + 9)] = 0;
+    p += 10;
+    const size_t blen = SelfHostWasm__emit_ir_body(insts, count, scratch);
+    const size_t body_hdr_len = (((blen < 128)) ? (1) : ((((blen < 16384)) ? (2) : (3))));
+    const uint32_t sec_size = ((uint32_t)(((1 + body_hdr_len) + blen)));
+    p = SelfHostWasm__push_byte(out, p, 10);
+    p = SelfHostWasm__push_uleb(out, p, sec_size);
+    p = SelfHostWasm__push_byte(out, p, 1);
+    p = SelfHostWasm__push_uleb(out, p, ((uint32_t)(blen)));
+    for (size_t i = 0; i < blen; ++i) {
+        p = SelfHostWasm__push_byte(out, p, scratch.ptr[i]);
+    }
+    return p;
+}
+
+size_t al_wasm_encode_uleb(uint32_t value, al_span_u8 out) {
+    if (out.len < 5) {
+        return 0;
+    }
+    return SelfHostWasm__encode_uleb32(value, out);
+}
+
+size_t al_wasm_encode_sleb(int64_t value, al_span_u8 out) {
+    if (out.len < 10) {
+        return 0;
+    }
+    return SelfHostWasm__encode_sleb64(value, out);
+}
+
+size_t al_ir_emit_wasm(al_span_u64 insts, size_t count, al_span_u8 scratch, al_span_u8 out) {
+    return SelfHostWasm__emit_ir_module(insts, count, scratch, out);
 }
 
 AL_INTERNAL size_t SelfHostMachO__header_size(void) {

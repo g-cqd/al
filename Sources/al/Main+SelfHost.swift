@@ -18,6 +18,8 @@ extension AlCLI {
         "bootstrap/checker/check.al",
         "bootstrap/lint/linter.al",
         "bootstrap/ir/ssa_ir.al",
+        "bootstrap/emit/ir_arm64.al",
+        "bootstrap/emit/wasm_obj.al",
         "bootstrap/emit/arm64_ops.al",
         "bootstrap/emit/arm64_general.al",
         "bootstrap/emit/arm64_neon.al",
@@ -35,7 +37,7 @@ extension AlCLI {
         switch sub {
             case "build":
                 let binPath = ensureSelfHostedBinary(forceRebuild: true)
-                print("ok: built 16-file pure-al self-hosted compiler at \(binPath)")
+                print("ok: built \(selfHostBootstrapFiles.count)-file pure-al self-hosted compiler at \(binPath)")
             case "regen-seed":
                 regenerateBootstrapSeed()
                 print("ok: regenerated Sources/CAlBootstrap/ from pure-al bootstrap/lexer/*.al")
@@ -71,6 +73,8 @@ extension AlCLI {
         "bootstrap/checker/check.al",
         "bootstrap/lint/linter.al",
         "bootstrap/ir/ssa_ir.al",
+        "bootstrap/emit/ir_arm64.al",
+        "bootstrap/emit/wasm_obj.al",
         "bootstrap/emit/macho_obj.al",
         "bootstrap/emit/elf64_obj.al"
     ]
@@ -91,6 +95,10 @@ extension AlCLI {
                     "al_ir_pack_inst",
                     "al_ir_fold_stream",
                     "al_ir_alloc_regs",
+                    "al_ir_emit_arm64",
+                    "al_wasm_encode_uleb",
+                    "al_wasm_encode_sleb",
+                    "al_ir_emit_wasm",
                     "al_emit_macho_object",
                     "al_emit_elf64_object"
                 ]
