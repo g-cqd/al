@@ -35,9 +35,9 @@ pub struct C11RtEmit {
         C11RtEmit.put_str("AL_FN uint64_t ConstantTime__begin_timing_safe(void) {\n#if defined(__aarch64__)\n  uint64_t prev = 0; __asm__ volatile(\"mrs %0, S3_3_C4_C2_5\\nmsr S3_3_C4_C2_5, #1\\nisb\" : \"=r\"(prev) :: \"memory\"); return prev;\n#else\n  return 0;\n#endif\n}\n", mut out, mut cur)
         C11RtEmit.put_str("AL_FN void ConstantTime__end_timing_safe(uint64_t prev) {\n#if defined(__aarch64__)\n  __asm__ volatile(\"msr S3_3_C4_C2_5, %0\\nisb\" :: \"r\"(prev) : \"memory\");\n#else\n  (void)prev;\n#endif\n}\n", mut out, mut cur)
         C11RtEmit.put_str("AL_FN bool ConstantTime__is_dit_enabled(void) {\n#if defined(__aarch64__)\n  uint64_t v = 0; __asm__ volatile(\"mrs %0, S3_3_C4_C2_5\" : \"=r\"(v)); return ((v >> 24) & 1ULL) != 0;\n#else\n  return true;\n#endif\n}\n", mut out, mut cur)
-        C11RtEmit.put_str("AL_FN void ConstantTime__wipe_u8(al_span_u8 s) { volatile uint8_t *p = s.ptr; for (size_t i = 0; i < s.len; ++i) p[i] = 0; }\n", mut out, mut cur)
-        C11RtEmit.put_str("AL_FN void ConstantTime__wipe_u32(al_span_u32 s) { volatile uint32_t *p = s.ptr; for (size_t i = 0; i < s.len; ++i) p[i] = 0; }\n", mut out, mut cur)
-        C11RtEmit.put_str("AL_FN void ConstantTime__wipe_u64(al_span_u64 s) { volatile uint64_t *p = s.ptr; for (size_t i = 0; i < s.len; ++i) p[i] = 0; }\n", mut out, mut cur)
+        C11RtEmit.put_str("AL_FN void ConstantTime__wipe_u8(al_span_u8 s) { volatile uint8_t *p = s.ptr; for (size_t i = 0; i < s.count; ++i) p[i] = 0; }\n", mut out, mut cur)
+        C11RtEmit.put_str("AL_FN void ConstantTime__wipe_u32(al_span_u32 s) { volatile uint32_t *p = s.ptr; for (size_t i = 0; i < s.count; ++i) p[i] = 0; }\n", mut out, mut cur)
+        C11RtEmit.put_str("AL_FN void ConstantTime__wipe_u64(al_span_u64 s) { volatile uint64_t *p = s.ptr; for (size_t i = 0; i < s.count; ++i) p[i] = 0; }\n", mut out, mut cur)
         C11RtEmit.put_str("#define ConstantTime__wipe(s) _Generic((s), al_span_u8: ConstantTime__wipe_u8, al_span_u32: ConstantTime__wipe_u32, al_span_u64: ConstantTime__wipe_u64)(s)\n", mut out, mut cur)
         // HeapBuf zero-initialized dynamic spans
         C11RtEmit.put_str("AL_FN al_span_u8 HeapBuf__alloc(size_t n) { return (al_span_u8){ (uint8_t *)calloc(n ? n : 1, 1), n }; }\n", mut out, mut cur)

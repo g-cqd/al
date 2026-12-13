@@ -385,7 +385,7 @@ extension Verifier {
             case .ident(let name): return env[name]?.type ?? hint
             case .member(.ident(let base), let field):
                 if let fieldBinding = env["\(base).\(field)"] { return fieldBinding.type }
-                if field == "len", env[base] != nil { return .usize }
+                if field == "count", env[base] != nil { return .usize }
                 if let baseTy = env[base]?.type {
                     let owner: String?
                     switch baseTy.unwrappedSecret {
@@ -441,7 +441,7 @@ extension Verifier {
             case .ident(let name): return env[name]?.smt ?? name
             case .member(.ident(let base), let field):
                 if let fieldBinding = env["\(base).\(field)"] { return fieldBinding.smt }
-                if field == "len", let lenSym = ctx.spanLengths[base] { return lenSym }
+                if field == "count", let lenSym = ctx.spanLengths[base] { return lenSym }
                 if let owner = resolveStructOwner(name: base, env: env, ctx: ctx),
                     let getterEntry = ctx.functions["\(owner).__get_\(field)"]
                 {

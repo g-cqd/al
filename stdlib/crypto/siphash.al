@@ -84,7 +84,7 @@ pub struct SipHash {
     pub fun load_le64(_ buf: Span<u8>, at off: usize) -> u64
     spec {
         effects no_alloc, no_recursion
-        requires off <= 1_000_000_000 && off + 8 <= buf.len
+        requires off <= 1_000_000_000 && off + 8 <= buf.count
     } {
         var w: u64 = 0
         for j in 0..8 { w = w | ((buf[off + j] as u64) << ((8 * j) as u64)) }
@@ -95,7 +95,7 @@ pub struct SipHash {
     pub fun hash(k0: u64, k1: u64, _ msg: Span<u8>, len count: usize, c_rounds: u32, d_rounds: u32) -> u64
     spec {
         effects no_alloc, no_recursion
-        requires count <= msg.len && count <= 1_000_000_000
+        requires count <= msg.count && count <= 1_000_000_000
         requires c_rounds >= 1 && c_rounds <= 8 && d_rounds >= 1 && d_rounds <= 8
     } {
         var st: SipState = SipState.keyed(k0: k0, k1: k1)
@@ -119,7 +119,7 @@ pub struct SipHash {
     pub fun hash13(k0: u64, k1: u64, _ msg: Span<u8>, len count: usize) -> u64
     spec {
         effects no_alloc, no_recursion
-        requires count <= msg.len && count <= 1_000_000_000
+        requires count <= msg.count && count <= 1_000_000_000
     } {
         SipHash.hash(k0: k0, k1: k1, msg, len: count, c_rounds: 1, d_rounds: 3)
     }
@@ -128,7 +128,7 @@ pub struct SipHash {
     pub fun hash24(k0: u64, k1: u64, _ msg: Span<u8>, len count: usize) -> u64
     spec {
         effects no_alloc, no_recursion
-        requires count <= msg.len && count <= 1_000_000_000
+        requires count <= msg.count && count <= 1_000_000_000
     } {
         SipHash.hash(k0: k0, k1: k1, msg, len: count, c_rounds: 2, d_rounds: 4)
     }

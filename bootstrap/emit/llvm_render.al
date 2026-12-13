@@ -13,9 +13,9 @@ use bootstrap.emit.llvm_obj
 /// Pure serializer from validated `LlvmOp`/`LlvmTy` instructions to LLVM IR text.
 pub struct LlvmRender {
     private fun put_s(_ s: Str, mut out: Span<u8>, mut cur: Span<u32>) {
-        if cur.len == 0 { return }
+        if cur.count == 0 { return }
         var pos: usize = cur[0] as usize
-        let cap: usize = out.len
+        let cap: usize = out.count
         var i: usize = 0
         for i < 256 limit 256 {
             let b: u8 = RawBuf.str_byte(s, at: i)
@@ -31,7 +31,7 @@ pub struct LlvmRender {
         var buf: Span<u8> = StackBuf.alloc(24)
         var n: usize = 0; var x: u64 = v
         for x > 0 limit 24 {
-            if n < buf.len { buf[n] = (48 +% (x % 10)) as u8; n = n +% 1 }
+            if n < buf.count { buf[n] = (48 +% (x % 10)) as u8; n = n +% 1 }
             x = x / 10
         }
         for i in 0..n { C11Buf.put_b(mut out, mut cur, buf[n -% 1 -% i]) }
@@ -77,12 +77,12 @@ pub struct LlvmRender {
     }
 
     private fun count_str_bytes(_ src: Span<u8>, _ tokens: Span<u64>, _ ti: u32) -> usize {
-        let tok: u64 = (ti as usize) < tokens.len ? tokens[ti as usize] : 0
+        let tok: u64 = (ti as usize) < tokens.count ? tokens[ti as usize] : 0
         let off: usize = tok_off(tok) +% 1
         let raw_len: usize = tok_len(tok) >= 2 ? (tok_len(tok) -% 2) : 0
         var cnt: usize = 0; var i: usize = 0
         for i < raw_len limit raw_len {
-            if off +% i < src.len && src[off +% i] == 92 && i +% 1 < raw_len { i = i +% 2 } else { i = i +% 1 }
+            if off +% i < src.count && src[off +% i] == 92 && i +% 1 < raw_len { i = i +% 2 } else { i = i +% 1 }
             cnt = cnt +% 1
         }
         cnt
@@ -101,20 +101,20 @@ pub struct LlvmRender {
     pub fun render_str_globals(_ src: Span<u8>, _ tokens: Span<u64>, _ ir: Span<u64>, inst_cnt: usize, mut out: Span<u8>, mut cur: Span<u32>) {
         for k in 0..inst_cnt {
             let base: usize = k *% 2
-            if base +% 1 >= ir.len { break }
+            if base +% 1 >= ir.count { break }
             let w0: u64 = ir[base]
             let opc: u32 = LlvmInstPack.inst_op(w0).code
             if opc != 35 && opc != 45 { continue }
             let ti: u32 = LlvmInstPack.inst_lhs(w0); let sid: u32 = LlvmInstPack.inst_rhs(w0)
             let bcnt: usize = LlvmRender.count_str_bytes(src, tokens, ti)
-            let tok: u64 = (ti as usize) < tokens.len ? tokens[ti as usize] : 0
+            let tok: u64 = (ti as usize) < tokens.count ? tokens[ti as usize] : 0
             let off: usize = tok_off(tok) +% 1; let raw_len: usize = tok_len(tok) >= 2 ? (tok_len(tok) -% 2) : 0
             LlvmRender.put_s("@.str.", mut out, mut cur); C11Buf.put_u32(mut out, mut cur, sid)
             LlvmRender.put_s(" = private unnamed_addr constant [", mut out, mut cur)
             LlvmRender.put_u64(mut out, mut cur, (bcnt +% 1) as u64); LlvmRender.put_s(" x i8] c\"", mut out, mut cur)
             var j: usize = 0
             for j < raw_len limit raw_len {
-                if off +% j >= src.len { break }
+                if off +% j >= src.count { break }
                 if src[off +% j] == 92 && j +% 1 < raw_len {
                     LlvmRender.emit_escaped_byte(src[off +% j +% 1], mut out, mut cur); j = j +% 2
                 } else { C11Buf.put_b(mut out, mut cur, src[off +% j]); j = j +% 1 }
@@ -219,7 +219,7 @@ pub struct LlvmRender {
         _ src: Span<u8>, _ tokens: Span<u64>, _ cpool: Span<u32>,
         ret_ty: LlvmTy, dst: u32, off: usize, mut out: Span<u8>, mut cur: Span<u32>
     ) {
-        if off +% 2 >= cpool.len { return }
+        if off +% 2 >= cpool.count { return }
         let owner_tok: u32 = cpool[off]; let name_tok: u32 = cpool[off +% 1]
         let argc: usize = cpool[off +% 2] as usize
         LlvmRender.put_s("  ", mut out, mut cur)
@@ -235,7 +235,7 @@ pub struct LlvmRender {
         for i in 0..argc {
             if i > 0 { LlvmRender.put_s(", ", mut out, mut cur) }
             let slot: usize = off +% 3 +% (i *% 2)
-            if slot +% 1 < cpool.len {
+            if slot +% 1 < cpool.count {
                 LlvmRender.put_ty(mut out, mut cur, LlvmTy.from_id(cpool[slot +% 1]))
                 C11Buf.put_b(mut out, mut cur, 32); LlvmRender.put_reg(mut out, mut cur, cpool[slot])
             }
@@ -339,7 +339,7 @@ pub struct LlvmRender {
     ) {
         for i in 0..inst_cnt {
             let base: usize = i *% 2
-            if base +% 1 < ir.len { LlvmRender.render_one(src, tokens, cpool, ir[base], ir[base +% 1], mut out, mut cur) }
+            if base +% 1 < ir.count { LlvmRender.render_one(src, tokens, cpool, ir[base], ir[base +% 1], mut out, mut cur) }
         }
     }
 }

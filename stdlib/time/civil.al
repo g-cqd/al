@@ -11,9 +11,9 @@ pub struct CivilDate: Comparable, Hashable {
     let day: u32
 
     /// Initializes a [[CivilDate]] from a 3-element array literal `[year, month, day]`.
-    pub fun from_array_literal(_ parts: Span<u64>) -> CivilDate
+    pub fun fromArrayLiteral(_ parts: Span<u64>) -> CivilDate
     spec { effects no_alloc, no_recursion } {
-        if parts.len < 3 { return CivilDate(year: 1970, month: 1, day: 1) }
+        if parts.count < 3 { return CivilDate(year: 1970, month: 1, day: 1) }
         CivilDate(year: parts[0] as i64, month: parts[1] as u32, day: parts[2] as u32)
     }
 
@@ -31,7 +31,7 @@ pub struct CivilDate: Comparable, Hashable {
     }
 
     /// Deterministic 64-bit hash (`Hashable`).
-    pub fun hash_u64(self) -> u64
+    pub fun hashValue(self) -> u64
     spec { effects no_alloc, no_recursion } {
         ((self.year as u64) << 16) ^ ((self.month as u64) << 8) ^ (self.day as u64)
     }
@@ -125,7 +125,7 @@ suite "Civil calendar" {
         let before: CivilDate = [1969, 12, 31]
         let back: CivilDate = CivilDate.from_days(11016)
         epoch.to_days() == 0 && leap.to_days() == 11016 && y2k38.to_days() == 24855 && before.to_days() == -1
-            && back == leap && back.hash_u64() == leap.hash_u64()
+            && back == leap && back.hashValue() == leap.hashValue()
             && before < epoch && epoch < leap && leap < y2k38
     }
 

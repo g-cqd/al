@@ -43,7 +43,7 @@ pub struct SelfHostLinter {
 
     /// Counts newlines in `src[from..to)` (`1 + newline count` for non-empty ranges).
     pub fun count_lines_in(_ src: Span<u8>, from start: usize, to end: usize) -> usize {
-        let hi: usize = end <= src.len ? end : src.len
+        let hi: usize = end <= src.count ? end : src.count
         let lo: usize = start <= hi ? start : hi
         var lines: usize = 1
         for i in lo..hi {
@@ -54,7 +54,7 @@ pub struct SelfHostLinter {
 
     /// Counts comma-separated parameters inside `( ... )` starting at `lparen_idx`.
     pub fun count_params(_ tokens: Span<u64>, at lparen_idx: usize) -> usize {
-        let n: usize = tokens.len
+        let n: usize = tokens.count
         if lparen_idx + 1 >= n || tok_kind(tokens[lparen_idx]) != 35 { return 0 }
         if tok_kind(tokens[lparen_idx + 1]) == 36 { return 0 }
         let end: usize = ModuleChecker.skip_balanced(tokens, start: lparen_idx, open_k: 35, close_k: 36)
@@ -71,7 +71,7 @@ pub struct SelfHostLinter {
 
     /// Computes cyclomatic complexity (`1 + branch tokens`) across token range `[start, end)`.
     pub fun measure_complexity(_ tokens: Span<u64>, from start: usize, to end: usize) -> usize {
-        let hi: usize = end <= tokens.len ? end : tokens.len
+        let hi: usize = end <= tokens.count ? end : tokens.count
         var score: usize = 1
         for i in start..hi {
             if SelfHostLinter.is_branch_token(tok_kind(tokens[i])) { score += 1 }
@@ -99,7 +99,7 @@ pub struct SelfHostLinter {
         max_fn_lines: usize,
         max_comp: usize
     ) -> u64 {
-        let n: usize = tokens.len
+        let n: usize = tokens.count
         if brace_pos >= n || tok_kind(tokens[brace_pos]) != 33 { return 0 }
         let body_end: usize = ModuleChecker.skip_balanced(tokens, start: brace_pos, open_k: 33, close_k: 34)
         if body_end <= brace_pos || body_end > n { return 0 }
@@ -125,7 +125,7 @@ pub struct SelfHostLinter {
         max_comp: usize,
         check_total: bool
     ) -> u64 {
-        let n: usize = tokens.len
+        let n: usize = tokens.count
         var mask: u64 = 0
         var j: usize = fun_pos + 2
         if j < n && tok_kind(tokens[j]) == 45 {
@@ -155,10 +155,10 @@ pub struct SelfHostLinter {
         check_total: bool
     ) -> u64 {
         var mask: u64 = 0
-        if SelfHostLinter.count_lines_in(src, from: 0, to: src.len) > max_file_lines {
+        if SelfHostLinter.count_lines_in(src, from: 0, to: src.count) > max_file_lines {
             mask = mask | 1
         }
-        let n: usize = tokens.len
+        let n: usize = tokens.count
         for i in 0..n {
             let is_native: bool = i > 0 && is_word(src, tokens[i - 1], expected: 0x65766974616e, expected_len: 6)
             if tok_kind(tokens[i]) == 4 && !is_native {

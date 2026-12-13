@@ -118,8 +118,8 @@ pub struct ReactiveEngine {
     )
     spec {
         effects no_alloc, no_recursion
-        requires count <= ops.len && count <= dep_a.len && count <= dep_b.len
-        requires count <= states.len && changed_id < count && count <= 1024
+        requires count <= ops.count && count <= dep_a.count && count <= dep_b.count
+        requires count <= states.count && changed_id < count && count <= 1024
     } {
         var j: usize = changed_id + 1
         for j < count
@@ -147,8 +147,8 @@ pub struct ReactiveEngine {
     ) throws(ReactiveError) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires count <= ops.len && count <= dep_a.len && count <= dep_b.len
-        requires count <= vals.len && count <= states.len && count <= 1024
+        requires count <= ops.count && count <= dep_a.count && count <= dep_b.count
+        requires count <= vals.count && count <= states.count && count <= 1024
     } {
         if src_id >= count || ops[src_id] != 0 { throw ReactiveError.InvalidNode }
         if !SignalFlags.should_propagate(old_val: vals[src_id], new_val: new_val) {
@@ -188,8 +188,8 @@ pub struct ReactiveEngine {
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires count <= ops.len && count <= dep_a.len && count <= dep_b.len
-        requires count <= ks.len && count <= vals.len && count <= states.len && count <= 1024
+        requires count <= ops.count && count <= dep_a.count && count <= dep_b.count
+        requires count <= ks.count && count <= vals.count && count <= states.count && count <= 1024
         ensures  result <= count
     } {
         var evals: usize = 0

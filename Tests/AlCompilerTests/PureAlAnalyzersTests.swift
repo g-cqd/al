@@ -83,7 +83,7 @@ struct PureAlAnalyzersTests {
             safe mod probe.rules
             pub struct Utf8 {
                 pub fun prefix_at_boundary(_ b: Span<u8>, max_bytes: usize) -> usize { max_bytes }
-                pub fun is_valid(_ b: Span<u8>) -> bool { b.len >= 0 }
+                pub fun is_valid(_ b: Span<u8>) -> bool { b.count >= 0 }
             }
 
             pub fun bad_cut(_ buf: Span<u8>, n: usize) -> bool {

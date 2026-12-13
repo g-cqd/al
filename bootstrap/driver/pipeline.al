@@ -29,8 +29,8 @@ pub struct SelfHostDriver {
     }
 
     private fun read_exact(_ fd: i32, mut dst: Span<u8>) -> bool {
-        let got: i64 = read(fd, mut dst, dst.len)
-        got == (dst.len as i64)
+        let got: i64 = read(fd, mut dst, dst.count)
+        got == (dst.count as i64)
     }
 
     private fun write_all(_ path: Str, _ data: Span<u8>, len: usize) -> i64 {
@@ -84,7 +84,7 @@ pub struct SelfHostDriver {
     }
 
     private fun emit_from_source(_ src: Span<u8>, out out_path: Str, format fmt: u32) -> i64 {
-        var raw_toks: Span<u64> = HeapBuf.alloc_u64(src.len + 16)
+        var raw_toks: Span<u64> = HeapBuf.alloc_u64(src.count + 16)
         defer { HeapBuf.free(raw_toks) }
         var scratch: Span<u8> = StackBuf.alloc(8)
         let tcnt: usize = al_lex_tokenize(src, mut raw_toks, mut scratch)

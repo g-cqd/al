@@ -20,13 +20,13 @@ pub struct LlvmBinEmit {
         _ w0: u64, _ w1: u64, _ w2: u64, _ w3: u64,
         _ ir: Span<u64>, _ cpool: Span<u32>, mut bin_out: Span<u64>, mut cur: Span<u32>
     ) {
-        if cur.len == 0 { return }
+        if cur.count == 0 { return }
         let inst_cnt: usize = (w2 & 0xFFFF_FFFF) as usize
         let cpool_cnt: usize = ((w2 >> 32) & 0xFFFF_FFFF) as usize
         let cp_words: usize = (cpool_cnt +% 1) / 2
         let need: usize = 4 +% (inst_cnt *% 2) +% cp_words
         var p: usize = cur[0] as usize
-        if p +% need > bin_out.len { return }
+        if p +% need > bin_out.count { return }
 
         bin_out[p] = w0; bin_out[p +% 1] = w1; bin_out[p +% 2] = w2; bin_out[p +% 3] = w3
         p = p +% 4
@@ -59,7 +59,7 @@ pub struct LlvmBinEmit {
         if (AstArena.node_aux(ast, fn_node) & 2) == 0 { return }
         var packed_params: u64 = 0
         for i in 0..p_cnt {
-            if p_off +% i < extra.len && i < 16 {
+            if p_off +% i < extra.count && i < 16 {
                 let pty: LlvmTy = LlvmObjOps.param_llvm_ty(src, tokens, ast, extra[p_off +% i])
                 packed_params = packed_params | (((pty.id & 0xF) as u64) << ((i *% 4) as u64))
             }
@@ -76,18 +76,18 @@ pub struct LlvmBinEmit {
         mut bin_out: Span<u64>, mut cur: Span<u32>
     ) {
         let body: u32 = AstArena.node_b(ast, fn_node); let meta_off: usize = AstArena.node_a(ast, fn_node) as usize
-        if meta_off +% 2 >= extra.len { return }
+        if meta_off +% 2 >= extra.count { return }
         let p_off: usize = extra[meta_off] as usize; let p_cnt: usize = extra[meta_off +% 1] as usize
         let ret_ty: LlvmTy = LlvmTy.from_sema(SemaTable.resolve_type(src, tokens, ast, extra[meta_off +% 2]))
         if body == 0 {
             LlvmBinEmit.pack_extern_fn(src, tokens, ast, extra, fn_node: fn_node, p_off: p_off, p_cnt: p_cnt, ret_ty: ret_ty, ir, cpool, mut bin_out, mut cur)
             return
         }
-        let owner_tok: u32 = bst.len >= 29 ? bst[28] : 0xFFFF_FFFF
-        LlvmBuilder.init(mut bst); bst[24] = ret_ty.id; bst[26] = cur.len >= 10 ? cur[9] : 0
+        let owner_tok: u32 = bst.count >= 29 ? bst[28] : 0xFFFF_FFFF
+        LlvmBuilder.init(mut bst); bst[24] = ret_ty.id; bst[26] = cur.count >= 10 ? cur[9] : 0
         var packed_params: u64 = 0
         for i in 0..p_cnt {
-            if p_off +% i < extra.len {
+            if p_off +% i < extra.count {
                 let pn: u32 = extra[p_off +% i]; let pty: LlvmTy = LlvmObjOps.param_llvm_ty(src, tokens, ast, pn)
                 if i < 16 { packed_params = packed_params | (((pty.id & 0xF) as u64) << ((i *% 4) as u64)) }
                 let p_otok: u32 = LlvmObjOps.param_owner_tok(ast, pn, pty: pty, owner_tok: owner_tok)
@@ -96,7 +96,7 @@ pub struct LlvmBinEmit {
         }
         LlvmAstLower.lower_block(src, tokens, ast, extra, syms, mut lvars, body, tail_ret: !LlvmTy.is_eq(ret_ty, LlvmTy.void_ty()), mut ir, mut bst, mut cpool)
         if bst[3] == 0 { LlvmBuilder.ret_default(mut ir, mut bst, expected: ret_ty) }
-        if cur.len >= 10 { cur[9] = bst[26] }
+        if cur.count >= 10 { cur[9] = bst[26] }
 
         let w0: u64 = LlvmBinEmit.pack_hdr(flags: owner_tok != 0xFFFF_FFFF ? 1 : 0, ret_id: ret_ty.id, p_cnt: p_cnt, test_id: 0)
         let w1: u64 = (owner_tok as u64) | ((AstArena.node_tok(ast, fn_node) as u64) << 32)
@@ -110,13 +110,13 @@ pub struct LlvmBinEmit {
         mut ir: Span<u64>, mut bst: Span<u32>, mut lvars: Span<u64>, mut cpool: Span<u32>,
         mut bin_out: Span<u64>, mut cur: Span<u32>
     ) {
-        if cur.len < 4 { return }
+        if cur.count < 4 { return }
         let tid: u32 = cur[3]; cur[3] = tid +% 1
         LlvmBuilder.init(mut bst); bst[24] = LlvmTy.i1().id
-        bst[26] = cur.len >= 10 ? cur[9] : 0
+        bst[26] = cur.count >= 10 ? cur[9] : 0
         LlvmAstLower.lower_block(src, tokens, ast, extra, syms, mut lvars, AstArena.node_b(ast, test_node), tail_ret: true, mut ir, mut bst, mut cpool)
         if bst[3] == 0 { LlvmBuilder.ret(mut ir, mut bst, LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i1(), 0), expected: LlvmTy.i1()) }
-        if cur.len >= 10 { cur[9] = bst[26] }
+        if cur.count >= 10 { cur[9] = bst[26] }
         let w0: u64 = LlvmBinEmit.pack_hdr(flags: 2, ret_id: LlvmTy.i1().id, p_cnt: 0, test_id: tid)
         let w1: u64 = 0xFFFF_FFFF_FFFF_FFFF
         let w2: u64 = (bst[0] as u64) | ((bst[6] as u64) << 32)
@@ -129,10 +129,10 @@ pub struct LlvmBinEmit {
         mut ir: Span<u64>, mut bst: Span<u32>, mut lvars: Span<u64>, mut cpool: Span<u32>,
         mut bin_out: Span<u64>, mut cur: Span<u32>
     ) {
-        if bst.len >= 29 { bst[28] = AstArena.node_tok(ast, st_node) }
+        if bst.count >= 29 { bst[28] = AstArena.node_tok(ast, st_node) }
         let m_off: usize = AstArena.node_a(ast, st_node) as usize; let m_cnt: usize = AstArena.node_b(ast, st_node) as usize
         for j in 0..m_cnt {
-            if m_off +% j < extra.len && AstArena.node_kind(ast, extra[m_off +% j]) == AstKind.fun_decl() {
+            if m_off +% j < extra.count && AstArena.node_kind(ast, extra[m_off +% j]) == AstKind.fun_decl() {
                 LlvmBinEmit.pack_one_fn(src, tokens, ast, extra, syms, fn_node: extra[m_off +% j], mut ir, mut bst, mut lvars, mut cpool, mut bin_out, mut cur)
             }
         }
@@ -150,17 +150,17 @@ pub struct LlvmBinEmit {
         bst[25] = sym_cnt
         let d_off: usize = AstArena.node_a(ast, mod_root) as usize; let d_cnt: usize = AstArena.node_b(ast, mod_root) as usize
         for i in 0..d_cnt {
-            if d_off +% i >= extra.len { break }
+            if d_off +% i >= extra.count { break }
             let d: u32 = extra[d_off +% i]; let dk: u32 = AstArena.node_kind(ast, d)
             if dk == AstKind.fun_decl() {
                 bst[28] = 0xFFFF_FFFF
                 LlvmBinEmit.pack_one_fn(src, tokens, ast, extra, syms, fn_node: d, mut ir, mut bst, mut lvars, mut cpool, mut bin_out, mut cur)
             } else if dk == AstKind.struct_decl() {
                 LlvmBinEmit.pack_struct_fns(src, tokens, ast, extra, syms, st_node: d, mut ir, mut bst, mut lvars, mut cpool, mut bin_out, mut cur)
-            } else if dk == AstKind.test_decl() && cur.len >= 8 && cur[7] != 0 {
+            } else if dk == AstKind.test_decl() && cur.count >= 8 && cur[7] != 0 {
                 LlvmBinEmit.pack_test_fn(src, tokens, ast, extra, syms, test_node: d, mut ir, mut bst, mut lvars, mut cpool, mut bin_out, mut cur)
             }
         }
-        cur.len > 0 ? (cur[0] as usize) : 0
+        cur.count > 0 ? (cur[0] as usize) : 0
     }
 }

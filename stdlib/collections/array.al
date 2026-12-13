@@ -2,7 +2,7 @@
 ///
 /// Supports zero-allocation lazy construction via `let a = [u8]()`, literal initialization
 /// `var nums: [u64] = [10, 20, 30]`, `for x in nums`, subscript read/write `nums[i]` / `nums[i] = v`,
-/// automatic geometric growth via `realloc`, and compile-time linear cleanup (`defer { a.release() }`).
+/// automatic geometric growth via `realloc`, and automatic RAII linear cleanup at scope exit.
 mod al.std.collections.array
 
 use al.std.core.ops
@@ -13,91 +13,91 @@ use al.std.collections.sequence
 pub linear struct Array<T>: RandomAccessCollection, MutableCollection, EmptyInitializable, CapacityInitializable, Releasable, ExpressibleByArrayLiteral {
     type Element = T
     type ArrayLiteralElement = T
-    var data_ptr: u64
-    var len: usize
-    var cap: usize
+    var dataPtr: u64
+    var elementCount: usize
+    var elementCapacity: usize
 
     /// Creates an empty `Array<T>` with zero heap allocation (`let a = [u8]()`).
     pub fun empty() -> Array<T>
     spec {
-        ensures result.len == 0
-        ensures result.cap == 0
+        ensures result.elementCount == 0
+        ensures result.elementCapacity == 0
     } {
-        Array<T>(data_ptr: 0, len: 0, cap: 0)
+        Array<T>(dataPtr: 0, elementCount: 0, elementCapacity: 0)
     }
 
     /// Creates an empty `Array<T>` pre-allocated for at least `capacity` elements (`let a = [u8](capacity: 16)`).
     pub fun create(capacity: usize) -> Array<T>
     spec {
-        ensures result.len == 0
+        ensures result.elementCount == 0
     } {
-        let cap: usize = capacity < 4 ? 4 : capacity
+        let initialCapacity: usize = capacity < 4 ? 4 : capacity
         let stride: u64 = RawBuf.elem_size<T>()
-        let ptr: u64 = RawBuf.alloc(bytes: (cap as u64) *% stride)
-        Array<T>(data_ptr: ptr, len: 0, cap: ptr != 0 ? cap : 0)
+        let ptr: u64 = RawBuf.alloc(bytes: (initialCapacity as u64) *% stride)
+        Array<T>(dataPtr: ptr, elementCount: 0, elementCapacity: ptr != 0 ? initialCapacity : 0)
     }
 
     /// Returns the number of elements stored in this `Array<T>`.
     pub fun count(self) -> usize
-    spec { ensures result == self.len } { self.len }
+    spec { ensures result == self.elementCount } { self.elementCount }
 
     /// Returns `true` when this `Array<T>` contains zero elements.
-    pub fun is_empty(self) -> bool
-    spec { ensures result == (self.len == 0) } { self.len == 0 }
+    pub fun isEmpty(self) -> bool
+    spec { ensures result == (self.elementCount == 0) } { self.elementCount == 0 }
 
     /// Returns the currently allocated element capacity.
     pub fun capacity(self) -> usize
-    spec { ensures result == self.cap } { self.cap }
+    spec { ensures result == self.elementCapacity } { self.elementCapacity }
 
-    /// Random-access `Collection` subscript getter (`arr[idx]`).
-    pub subscript(self, _ idx: usize) -> T {
-        RawBuf.load<T>(self.data_ptr, at: idx as u64)
+    /// Random-access `Collection` subscript getter (`array[index]`).
+    pub subscript(self, _ index: usize) -> T {
+        RawBuf.load<T>(self.dataPtr, at: index as u64)
     }
 
-    /// Random-access `MutableCollection` subscript setter (`arr[idx] = val`).
-    pub subscript(mut self, _ idx: usize, _ val: T) {
-        if idx < self.len && self.data_ptr != 0 {
-            RawBuf.store<T>(self.data_ptr, at: idx as u64, val)
+    /// Random-access `MutableCollection` subscript setter (`array[index] = value`).
+    pub subscript(mut self, _ index: usize, _ value: T) {
+        if index < self.elementCount && self.dataPtr != 0 {
+            RawBuf.store<T>(self.dataPtr, at: index as u64, value)
         }
     }
 
     private fun grow(mut self) {
-        let next_cap: usize = self.cap < 4 ? 4 : (self.cap *% 2)
+        let nextCapacity: usize = self.elementCapacity < 4 ? 4 : (self.elementCapacity *% 2)
         let stride: u64 = RawBuf.elem_size<T>()
-        let bytes: u64 = (next_cap as u64) *% stride
-        let ptr: u64 = self.data_ptr == 0 ? RawBuf.alloc(bytes: bytes) : RawBuf.realloc(self.data_ptr, bytes: bytes)
+        let bytes: u64 = (nextCapacity as u64) *% stride
+        let ptr: u64 = self.dataPtr == 0 ? RawBuf.alloc(bytes: bytes) : RawBuf.realloc(self.dataPtr, bytes: bytes)
         if ptr != 0 {
-            self.data_ptr = ptr
-            self.cap = next_cap
+            self.dataPtr = ptr
+            self.elementCapacity = nextCapacity
         }
     }
 
     /// Appends `value` to the end of this `Array<T>`, lazily allocating or doubling capacity as needed.
     pub fun append(mut self, _ value: T) {
-        if self.len >= self.cap { self.grow() }
-        if self.len < self.cap && self.data_ptr != 0 {
-            RawBuf.store<T>(self.data_ptr, at: self.len as u64, value)
-            self.len = self.len +% 1
+        if self.elementCount >= self.elementCapacity { self.grow() }
+        if self.elementCount < self.elementCapacity && self.dataPtr != 0 {
+            RawBuf.store<T>(self.dataPtr, at: self.elementCount as u64, value)
+            self.elementCount = self.elementCount +% 1
         }
     }
 
-    /// Removes and returns the last element (caller ensures `!self.is_empty()`).
+    /// Removes and returns the last element (caller ensures `!self.isEmpty`).
     pub fun pop(mut self) -> T {
-        if self.len > 0 { self.len = self.len -% 1 }
-        RawBuf.load<T>(self.data_ptr, at: self.len as u64)
+        if self.elementCount > 0 { self.elementCount = self.elementCount -% 1 }
+        RawBuf.load<T>(self.dataPtr, at: self.elementCount as u64)
     }
 
     /// Transforms every element in place using a closure `(T) -> T`.
-    pub fun map_in_place(mut self, _ transform: (T) -> T) {
-        for i in 0..self.len {
-            let cur: T = RawBuf.load<T>(self.data_ptr, at: i as u64)
-            RawBuf.store<T>(self.data_ptr, at: i as u64, transform(cur))
+    pub fun mapInPlace(mut self, _ transform: (T) -> T) {
+        for i in 0..self.elementCount {
+            let current: T = RawBuf.load<T>(self.dataPtr, at: i as u64)
+            RawBuf.store<T>(self.dataPtr, at: i as u64, transform(current))
         }
     }
 
     /// Consumes this linear `Array<T>` and frees its backing heap buffer if allocated.
     pub fun release(move self) {
-        if self.data_ptr != 0 { RawBuf.free(self.data_ptr) }
+        if self.dataPtr != 0 { RawBuf.free(self.dataPtr) }
     }
 }
 
@@ -113,18 +113,18 @@ suite "Array" {
 
         a.append(65); b.append(66); c.append(67); d.append(68); e.append(69); f.append(70); g.append(71)
 
-        var nums: [u64] = [10, 20, 30, 40]
-        nums[1] = 25
+        var numbers: [u64] = [10, 20, 30, 40]
+        numbers[1] = 25
         var total: u64 = 0
-        for x in nums { total = total +% x }
+        for x in numbers { total = total +% x }
 
         let [first, ...remaining] = [100, 200, 300, 400]
-        var rem_sum: u64 = 0
-        for r in remaining { rem_sum = rem_sum +% r }
+        var remainingSum: u64 = 0
+        for r in remaining { remainingSum = remainingSum +% r }
 
         a[0] == 65 && b[0] == 66 && c[0] == 67 && d[0] == 68 && e[0] == 69 && f[0] == 70
-            && g.capacity() >= 16 && g[0] == 71
-            && nums.count() == 4 && nums[1] == 25 && total == 105
-            && first == 100 && remaining.len == 3 && rem_sum == 900
+            && g.capacity >= 16 && g[0] == 71
+            && numbers.count == 4 && !numbers.isEmpty && numbers[1] == 25 && total == 105
+            && first == 100 && remaining.count == 3 && remainingSum == 900
     }
 }

@@ -14,7 +14,7 @@ pub struct LebValue: Equatable, Hashable {
     spec { effects no_alloc, no_recursion } { self.value == other.value && self.length == other.length }
 
     /// Deterministic 64-bit hash (`Hashable`).
-    pub fun hash_u64(self) -> u64
+    pub fun hashValue(self) -> u64
     spec { effects no_alloc, no_recursion } { self.value ^ (self.length as u64) }
 }
 
@@ -23,7 +23,7 @@ pub struct Leb128 {
     pub fun encode_u64(_ value: u64, mut out: Span<u8>, at pos: usize) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires pos <= 1_000_000_000 && pos + 10 <= out.len
+        requires pos <= 1_000_000_000 && pos + 10 <= out.count
         ensures  result >= 1 && result <= 10
     } {
         var v: u64 = value
@@ -45,7 +45,7 @@ pub struct Leb128 {
     pub fun decode_u64(_ src: Span<u8>, at pos: usize, len count: usize) throws(EncodingError) -> LebValue
     spec {
         effects no_alloc, no_recursion
-        requires count <= src.len && count <= 1_000_000_000 && pos <= count
+        requires count <= src.count && count <= 1_000_000_000 && pos <= count
     } {
         var value: u64 = 0
         var n: usize = 0

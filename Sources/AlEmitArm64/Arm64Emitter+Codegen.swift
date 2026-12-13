@@ -111,7 +111,7 @@ extension Arm64Emitter {
                 guard let slot = state.locals[name] else { throw Arm64EmitError("unknown ident '\(name)'") }
                 return slot.reg
             case .member(let base, let name):
-                if name == "len", case .ident(let sName) = base, let lenReg = state.locals[sName]?.lenReg {
+                if name == "count", case .ident(let sName) = base, let lenReg = state.locals[sName]?.lenReg {
                     return lenReg
                 }
                 throw Arm64EmitError("unsupported member '.\(name)' in ARM64 emitter")

@@ -123,7 +123,7 @@ pub struct MlKem {
     pub fun poly_add(_ a: Span<u32>, _ b: Span<u32>, mut out: Span<u32>)
     spec {
         effects no_alloc, no_recursion
-        requires a.len >= 256 && b.len >= 256 && out.len >= 256
+        requires a.count >= 256 && b.count >= 256 && out.count >= 256
     } {
         for i in 0..256 {
             let ra: u32 = a[i]
@@ -140,7 +140,7 @@ pub struct MlKem {
     pub fun poly_sub(_ a: Span<u32>, _ b: Span<u32>, mut out: Span<u32>)
     spec {
         effects no_alloc, no_recursion
-        requires a.len >= 256 && b.len >= 256 && out.len >= 256
+        requires a.count >= 256 && b.count >= 256 && out.count >= 256
     } {
         for i in 0..256 {
             let ra: u32 = a[i]

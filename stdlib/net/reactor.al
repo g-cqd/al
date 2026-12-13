@@ -41,12 +41,12 @@ pub struct Reactor {
     pub fun kevent_bytes() -> usize spec { ensures result == 32 } { 32 }
 
     private fun put_u64(mut buf: Span<u8>, at off: usize, _ v: u64)
-    spec { effects no_alloc, no_recursion; requires off <= 1_000_000 && off + 8 <= buf.len } {
+    spec { effects no_alloc, no_recursion; requires off <= 1_000_000 && off + 8 <= buf.count } {
         for i in 0..8 { buf[off + i] = ((v >> ((i as u64) * 8)) & 0xFF) as u8 }
     }
 
     private fun get_u64(_ buf: Span<u8>, at off: usize) -> u64
-    spec { effects no_alloc, no_recursion; requires off <= 1_000_000 && off + 8 <= buf.len } {
+    spec { effects no_alloc, no_recursion; requires off <= 1_000_000 && off + 8 <= buf.count } {
         var acc: u64 = 0
         for i in 0..8 { acc = acc | ((buf[off + i] as u64) << ((i as u64) * 8)) }
         acc
@@ -54,7 +54,7 @@ pub struct Reactor {
 
     /// Encodes one 32-byte Darwin `struct kevent` entry into `buf[off..off+32)`.
     pub fun encode_kevent(mut buf: Span<u8>, at off: usize, fd: i32, filter: u16, flags: u16, udata: u64)
-    spec { effects no_alloc, no_recursion; requires off <= 999_900 && off + 32 <= buf.len && fd >= 0 } {
+    spec { effects no_alloc, no_recursion; requires off <= 999_900 && off + 32 <= buf.count && fd >= 0 } {
         for i in 0..32 { buf[off + i] = 0 }
         Reactor.put_u64(mut buf, at: off, fd as u64)
         buf[off + 8] = (filter & 0xFF) as u8
@@ -66,39 +66,39 @@ pub struct Reactor {
 
     /// Encodes a 16-byte POSIX `struct timespec` from `ms` milliseconds.
     pub fun encode_timespec_ms(mut ts: Span<u8>, ms: u32)
-    spec { effects no_alloc, no_recursion; requires ts.len >= 16 } {
+    spec { effects no_alloc, no_recursion; requires ts.count >= 16 } {
         Reactor.put_u64(mut ts, at: 0, (ms / 1000) as u64)
         Reactor.put_u64(mut ts, at: 8, ((ms % 1000) as u64) *% 1_000_000)
     }
 
     pub fun event_fd(_ evs: Span<u8>, index idx: usize) -> i32
-    spec { effects no_alloc, no_recursion; requires idx <= 4096 && (idx *% 32) +% 32 <= evs.len } {
+    spec { effects no_alloc, no_recursion; requires idx <= 4096 && (idx *% 32) +% 32 <= evs.count } {
         (Reactor.get_u64(evs, at: idx *% 32) & 0x7FFF_FFFF) as i32
     }
 
     private fun event_u16(_ evs: Span<u8>, index idx: usize, field_off: usize) -> u16
-    spec { effects no_alloc, no_recursion; requires idx <= 4096 && field_off <= 30 && (idx *% 32) +% field_off +% 2 <= evs.len } {
+    spec { effects no_alloc, no_recursion; requires idx <= 4096 && field_off <= 30 && (idx *% 32) +% field_off +% 2 <= evs.count } {
         let p: usize = (idx *% 32) +% field_off
         ((evs[p + 1] as u16) << 8) | (evs[p] as u16)
     }
 
     pub fun event_filter(_ evs: Span<u8>, index idx: usize) -> u16
-    spec { effects no_alloc, no_recursion; requires idx <= 4096 && (idx *% 32) +% 32 <= evs.len } {
+    spec { effects no_alloc, no_recursion; requires idx <= 4096 && (idx *% 32) +% 32 <= evs.count } {
         Reactor.event_u16(evs, index: idx, field_off: 8)
     }
 
     pub fun event_flags(_ evs: Span<u8>, index idx: usize) -> u16
-    spec { effects no_alloc, no_recursion; requires idx <= 4096 && (idx *% 32) +% 32 <= evs.len } {
+    spec { effects no_alloc, no_recursion; requires idx <= 4096 && (idx *% 32) +% 32 <= evs.count } {
         Reactor.event_u16(evs, index: idx, field_off: 10)
     }
 
     pub fun event_data(_ evs: Span<u8>, index idx: usize) -> i64
-    spec { effects no_alloc, no_recursion; requires idx <= 4096 && (idx *% 32) +% 32 <= evs.len } {
+    spec { effects no_alloc, no_recursion; requires idx <= 4096 && (idx *% 32) +% 32 <= evs.count } {
         Reactor.get_u64(evs, at: (idx *% 32) +% 16) as i64
     }
 
     pub fun event_udata(_ evs: Span<u8>, index idx: usize) -> u64
-    spec { effects no_alloc, no_recursion; requires idx <= 4096 && (idx *% 32) +% 32 <= evs.len } {
+    spec { effects no_alloc, no_recursion; requires idx <= 4096 && (idx *% 32) +% 32 <= evs.count } {
         Reactor.get_u64(evs, at: (idx *% 32) +% 24)
     }
 
@@ -107,7 +107,7 @@ pub struct Reactor {
 
     /// Creates a `SO_REUSEADDR | SO_REUSEPORT | SO_NOSIGPIPE` TCP listener on `127.0.0.1:port`.
     pub fun listen_loopback(port: u16, backlog: i32, mut out_port: Span<u32>) throws(ReactorError) -> i32
-    spec { effects no_alloc, no_recursion; requires out_port.len >= 1 } {
+    spec { effects no_alloc, no_recursion; requires out_port.count >= 1 } {
         let fd: i32 = PosixNet.open_socket(domain: PosixNet.af_inet(), kind: PosixNet.sock_stream(), proto: PosixNet.ipproto_tcp())
         if fd < 0 { throw .socket_failed }
         let _r1: i32 = PosixNet.set_opt_u32(fd, level: PosixNet.sol_socket(), opt: PosixNet.so_reuseaddr(), val: 1)
@@ -145,16 +145,16 @@ pub struct Reactor {
     }
 
     pub fun send_span(_ fd: i32, _ buf: Span<u8>, len n: usize) -> i64
-    spec { effects no_alloc, no_recursion; requires n <= buf.len } { PosixNet.send_span(fd, buf, len: n) }
+    spec { effects no_alloc, no_recursion; requires n <= buf.count } { PosixNet.send_span(fd, buf, len: n) }
 
     pub fun send_nonblock(_ fd: i32, _ buf: Span<u8>, len n: usize) -> i64
-    spec { effects no_alloc, no_recursion; requires n <= buf.len } { PosixNet.send_nonblock(fd, buf, len: n) }
+    spec { effects no_alloc, no_recursion; requires n <= buf.count } { PosixNet.send_nonblock(fd, buf, len: n) }
 
     pub fun recv_span(_ fd: i32, mut buf: Span<u8>, len n: usize) -> i64
-    spec { effects no_alloc, no_recursion; requires n <= buf.len } { PosixNet.recv_span(fd, mut buf, len: n) }
+    spec { effects no_alloc, no_recursion; requires n <= buf.count } { PosixNet.recv_span(fd, mut buf, len: n) }
 
     pub fun recv_nonblock(_ fd: i32, mut buf: Span<u8>, len n: usize) -> i64
-    spec { effects no_alloc, no_recursion; requires n <= buf.len } { PosixNet.recv_nonblock(fd, mut buf, len: n) }
+    spec { effects no_alloc, no_recursion; requires n <= buf.count } { PosixNet.recv_nonblock(fd, mut buf, len: n) }
 
     pub fun shutdown_write(_ fd: i32)
     spec { effects no_alloc, no_recursion } { PosixNet.shutdown_write(fd) }
@@ -205,8 +205,8 @@ pub linear struct KqueueReactor: Releasable {
     pub fun poll_batch(self, _ changes: Span<u8>, nchanges: i32, mut evs: Span<u8>, max_events: i32, timeout_ms: u32) throws(ReactorError) -> i32
     spec {
         effects no_alloc, no_recursion
-        requires nchanges >= 0 && nchanges <= 512 && ((nchanges as usize) *% 32) <= changes.len
-        requires max_events >= 1 && max_events <= 512 && ((max_events as usize) *% 32) <= evs.len
+        requires nchanges >= 0 && nchanges <= 512 && ((nchanges as usize) *% 32) <= changes.count
+        requires max_events >= 1 && max_events <= 512 && ((max_events as usize) *% 32) <= evs.count
     } {
         var ts: Span<u8> = StackBuf.alloc(16)
         Reactor.encode_timespec_ms(mut ts, ms: timeout_ms)
@@ -216,7 +216,7 @@ pub linear struct KqueueReactor: Releasable {
     }
 
     pub fun poll(self, mut evs: Span<u8>, max_events: i32, timeout_ms: u32) throws(ReactorError) -> i32
-    spec { effects no_alloc, no_recursion; requires max_events >= 1 && max_events <= 512 && ((max_events as usize) *% 32) <= evs.len } {
+    spec { effects no_alloc, no_recursion; requires max_events >= 1 && max_events <= 512 && ((max_events as usize) *% 32) <= evs.count } {
         var no_ch: Span<u8> = StackBuf.alloc(32)
         try self.poll_batch(no_ch, nchanges: 0, mut evs, max_events: max_events, timeout_ms: timeout_ms)
     }

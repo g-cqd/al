@@ -62,7 +62,7 @@ pub linear struct TcpStream: Releasable {
 
     /// Sends `len` bytes from a byte `Span<u8>` over this TCP stream.
     pub fun send_bytes(self, _ data: Span<u8>, len: usize) throws(NetError) -> i64
-    spec { requires len <= data.len } {
+    spec { requires len <= data.count } {
         let n: i64 = PosixNet.send_span(self.fd, data, len: len)
         if n != (len as i64) { throw .send_failed }
         n
@@ -70,7 +70,7 @@ pub linear struct TcpStream: Releasable {
 
     /// Receives up to `len` bytes into `buf`.
     pub fun recv_into(self, mut buf: Span<u8>, len: usize) throws(NetError) -> i64
-    spec { requires len <= buf.len } {
+    spec { requires len <= buf.count } {
         let n: i64 = PosixNet.recv_span(self.fd, mut buf, len: len)
         if n < 0 { throw .recv_failed }
         n
@@ -179,13 +179,13 @@ pub struct FakeTransport: SocketTransport {
         self.connects
     }
 
-    pub fun record_send(mut self, byte_len: usize) throws(NetError)
-    spec { requires self.bytes_sent <= 1_000_000_000 && byte_len <= 1_000_000_000 } {
+    pub fun record_send(mut self, count: usize) throws(NetError)
+    spec { requires self.bytes_sent <= 1_000_000_000 && count <= 1_000_000_000 } {
         if self.fail_next_send {
             self.fail_next_send = false
             throw .send_failed
         }
-        self.bytes_sent += byte_len
+        self.bytes_sent += count
     }
 }
 

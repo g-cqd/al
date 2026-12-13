@@ -38,7 +38,7 @@ pub struct H1Parser {
     pub fun is_h2c_preface(_ buf: Span<u8>, len n: usize) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires n <= buf.len
+        requires n <= buf.count
     } {
         if n < 24 { return false }
         let p0: bool = buf[0] == 80 && buf[1] == 82 && buf[2] == 73 && buf[3] == 32 && buf[4] == 42
@@ -65,13 +65,13 @@ pub struct H1Parser {
     private fun validate_host_and_te(_ buf: Span<u8>, ver: u8, path_off: usize, path_len: usize, meta: Span<u64>) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires path_off <= 990_000 && path_len <= 65_536 && path_off + path_len <= buf.len && meta.len >= 9
+        requires path_off <= 990_000 && path_len <= 65_536 && path_off + path_len <= buf.count && meta.count >= 9
     } {
         if ver == HttpVersion.http11() {
             if meta[1] != 1 { return HttpErr.invalid_host() }
             let hoff: usize = meta[7] as usize
             let hlen: usize = meta[8] as usize
-            if hoff > 990_000 || hlen > 4_095 || hoff + hlen > buf.len { return HttpErr.invalid_host() }
+            if hoff > 990_000 || hlen > 4_095 || hoff + hlen > buf.count { return HttpErr.invalid_host() }
             if !FieldValidation.absolute_target_matches_host(
                 buf, target_off: path_off, target_len: path_len, host_off: hoff, host_len: hlen
             ) {
@@ -94,7 +94,7 @@ pub struct H1Parser {
     ) -> H1RequestHead
     spec {
         effects no_alloc, no_recursion
-        requires path_off <= 990_000 && path_len <= 65_536 && path_off + path_len <= buf.len && meta.len >= 9
+        requires path_off <= 990_000 && path_len <= 65_536 && path_off + path_len <= buf.count && meta.count >= 9
     } {
         let vrc: u32 = H1Parser.validate_host_and_te(buf, ver: ver, path_off: path_off, path_len: path_len, meta: meta)
         if vrc != HttpErr.ok() { return H1Parser.err_req(vrc) }
@@ -118,7 +118,7 @@ pub struct H1Parser {
     ) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires lf < buf.len && sp1 < sp2 && sp2 < line_end && line_end <= lf && line_end <= 990_000 && sp1 <= 16
+        requires lf < buf.count && sp1 < sp2 && sp2 < line_end && line_end <= lf && line_end <= 990_000 && sp1 <= 16
     } {
         if lf == 0 || buf[lf - 1] != 13 { return HttpErr.bad_request_line() }
         if HttpMethod.parse(buf, off: 0, len: sp1) == 0 || line_end -% (sp2 + 1) != 8 {
@@ -144,7 +144,7 @@ pub struct H1Parser {
     ) -> H1RequestHead
     spec {
         effects no_alloc, no_recursion
-        requires n <= buf.len && n <= 990_000 && lf < n && sp1 < sp2 && sp2 < line_end && line_end <= lf
+        requires n <= buf.count && n <= 990_000 && lf < n && sp1 < sp2 && sp2 < line_end && line_end <= lf
         requires sp1 <= 16
     } {
         let lrc: u32 = H1Parser.validate_h1_ver(buf, lf: lf, sp1: sp1, sp2: sp2, line_end: line_end)
@@ -171,7 +171,7 @@ pub struct H1Parser {
     private fun parse_h09_as_head(_ buf: Span<u8>, len n: usize, limits: HttpLimits) -> H1RequestHead
     spec {
         effects no_alloc, no_recursion
-        requires n <= buf.len && n <= 1_000_000
+        requires n <= buf.count && n <= 1_000_000
     } {
         let h09: H09Request = Http09.parse_request(
             buf, len: n, allow_http09: limits.allow_http09, max_line: limits.max_request_line
@@ -208,7 +208,7 @@ pub struct H1Parser {
     ) -> H1RequestHead
     spec {
         effects no_alloc, no_recursion
-        requires n <= buf.len && n <= 990_000
+        requires n <= buf.count && n <= 990_000
     } {
         if n == 0 { return H1Parser.err_req(HttpErr.incomplete()) }
         if H1Parser.is_h2c_preface(buf, len: n) { return H1Parser.err_req(HttpErr.h2c_preface()) }
@@ -232,7 +232,7 @@ pub struct H1Parser {
     private fun parse_status_code(_ buf: Span<u8>) -> u16
     spec {
         effects no_alloc, no_recursion
-        requires buf.len >= 12
+        requires buf.count >= 12
     } {
         let d0: u8 = buf[9]; let d1: u8 = buf[10]; let d2: u8 = buf[11]
         if d0 < 48 || d0 > 57 || d1 < 48 || d1 > 57 || d2 < 48 || d2 > 57 { return 0 }
@@ -242,7 +242,7 @@ pub struct H1Parser {
     private fun finalize_response(ver: u8, code: u16, meta: Span<u64>) -> H1ResponseHead
     spec {
         effects no_alloc, no_recursion
-        requires meta.len >= 7
+        requires meta.count >= 7
     } {
         if meta[2] > 0 && meta[3] > 0 { return H1Parser.err_resp(HttpErr.smuggling_cl_te()) }
         let framing: u8 = meta[3] > 0
@@ -264,7 +264,7 @@ pub struct H1Parser {
     ) -> H1ResponseHead
     spec {
         effects no_alloc, no_recursion
-        requires n <= buf.len && n <= 990_000
+        requires n <= buf.count && n <= 990_000
     } {
         if n < 14 { return H1Parser.err_resp(HttpErr.incomplete()) }
         let lim: usize = H1Parser.clamp_lim(n: n, cap: limits.max_header_bytes)

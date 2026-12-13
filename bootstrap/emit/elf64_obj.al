@@ -29,7 +29,7 @@ pub struct SelfHostElf64 {
     }
 
     private fun write_le16(mut out: Span<u8>, at pos: usize, _ v: u16) -> usize {
-        if pos + 2 <= out.len {
+        if pos + 2 <= out.count {
             out[pos] = (v & 0xFF) as u8
             out[pos + 1] = ((v >> 8) & 0xFF) as u8
         }
@@ -37,7 +37,7 @@ pub struct SelfHostElf64 {
     }
 
     private fun write_le32(mut out: Span<u8>, at pos: usize, _ v: u32) -> usize {
-        if pos + 4 <= out.len {
+        if pos + 4 <= out.count {
             out[pos]     = (v & 0xFF) as u8
             out[pos + 1] = ((v >> 8) & 0xFF) as u8
             out[pos + 2] = ((v >> 16) & 0xFF) as u8
@@ -53,7 +53,7 @@ pub struct SelfHostElf64 {
 
     private fun count_syms(_ fn_dir: Span<u64>) -> usize {
         var n: usize = 0
-        for i in 0..fn_dir.len {
+        for i in 0..fn_dir.count {
             if fn_dir[i] == 0 { return n }
             n += 1
         }
@@ -64,15 +64,15 @@ pub struct SelfHostElf64 {
         var sz: usize = 1
         for i in 0..nsyms {
             let tidx: usize = ((fn_dir[i] >> 32) & 0xFFFFFFFF) as usize
-            let nlen: usize = tidx < tokens.len ? tok_len(tokens[tidx]) : 0
+            let nlen: usize = tidx < tokens.count ? tok_len(tokens[tidx]) : 0
             sz += nlen + 1
         }
         SelfHostElf64.align8(sz)
     }
 
     private fun write_ehdr(mut out: Span<u8>, machine: u16, shoff: usize) {
-        for i in 0..64 { if i < out.len { out[i] = 0 } }
-        if out.len < 64 { return }
+        for i in 0..64 { if i < out.count { out[i] = 0 } }
+        if out.count < 64 { return }
         out[0] = 0x7F; out[1] = 0x45; out[2] = 0x4C; out[3] = 0x46 // "\x7FELF"
         out[4] = 2; out[5] = 1; out[6] = 1                         // ELFCLASS64, LSB, EV_CURRENT
         var p: usize = 16
@@ -117,8 +117,8 @@ pub struct SelfHostElf64 {
 
     private fun write_shstrtab(mut out: Span<u8>, at pos: usize) {
         // "\0.text\0.symtab\0.strtab\0.shstrtab\0" (33 bytes, padded to 40)
-        for i in 0..40 { if pos + i < out.len { out[pos + i] = 0 } }
-        if pos + 33 > out.len { return }
+        for i in 0..40 { if pos + i < out.count { out[pos + i] = 0 } }
+        if pos + 33 > out.count { return }
         // [1..6] ".text"
         out[pos + 1] = 46; out[pos + 2] = 116; out[pos + 3] = 101; out[pos + 4] = 120; out[pos + 5] = 116
         // [7..14] ".symtab"
@@ -137,8 +137,8 @@ pub struct SelfHostElf64 {
         nsyms: usize, symoff: usize, stroff: usize, mut out: Span<u8>
     ) {
         // Index 0 = STN_UNDEF (24 zero bytes)
-        for i in 0..24 { if symoff + i < out.len { out[symoff + i] = 0 } }
-        if stroff < out.len { out[stroff] = 0 }
+        for i in 0..24 { if symoff + i < out.count { out[symoff + i] = 0 } }
+        if stroff < out.count { out[stroff] = 0 }
         var str_cur: usize = 1
         for i in 0..nsyms {
             let entry: u64 = fn_dir[i]
@@ -146,22 +146,22 @@ pub struct SelfHostElf64 {
             let tidx: usize = ((entry >> 32) & 0xFFFFFFFF) as usize
             let sp: usize = symoff + (i + 1) * 24
             let _s1: usize = SelfHostElf64.write_le32(mut out, at: sp, str_cur as u32)
-            if sp + 4 < out.len { out[sp + 4] = 0x12 } // STB_GLOBAL (1<<4) | STT_FUNC (2)
-            if sp + 5 < out.len { out[sp + 5] = 0 }
+            if sp + 4 < out.count { out[sp + 4] = 0x12 } // STB_GLOBAL (1<<4) | STT_FUNC (2)
+            if sp + 5 < out.count { out[sp + 5] = 0 }
             let _s2: usize = SelfHostElf64.write_le16(mut out, at: sp + 6, 1) // shndx = .text (1)
             let _s3: usize = SelfHostElf64.write_le64(mut out, at: sp + 8, code_off)
             let _s4: usize = SelfHostElf64.write_le64(mut out, at: sp + 16, 0)
-            if tidx < tokens.len {
+            if tidx < tokens.count {
                 let noff: usize = tok_off(tokens[tidx])
                 let nlen: usize = tok_len(tokens[tidx])
                 for k in 0..nlen {
-                    if noff + k < src.len && stroff + str_cur + k < out.len {
+                    if noff + k < src.count && stroff + str_cur + k < out.count {
                         out[stroff + str_cur + k] = src[noff + k]
                     }
                 }
                 str_cur += nlen
             }
-            if stroff + str_cur < out.len { out[stroff + str_cur] = 0 }
+            if stroff + str_cur < out.count { out[stroff + str_cur] = 0 }
             str_cur += 1
         }
     }
@@ -182,11 +182,11 @@ pub struct SelfHostElf64 {
         let shstroff: usize = stroff + str_bytes
         let shoff: usize = shstroff + 40
         let total: usize = shoff + 5 * 64
-        if total > out.len { return 0 }
+        if total > out.count { return 0 }
 
         SelfHostElf64.write_ehdr(mut out, machine: machine, shoff: shoff)
         for i in 0..aligned_text {
-            out[text_off + i] = i < text_len && i < code.len ? code[i] : 0
+            out[text_off + i] = i < text_len && i < code.count ? code[i] : 0
         }
         SelfHostElf64.write_syms_and_strings(src, tokens, fn_dir, nsyms: nsyms, symoff: symoff, stroff: stroff, mut out)
         SelfHostElf64.write_shstrtab(mut out, at: shstroff)

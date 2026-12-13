@@ -52,7 +52,7 @@ pub struct Tls13Schedule {
     pub fun build_record_nonce(_ iv12: Span<u8>, seq: u64, mut nonce12: Span<u8>)
     spec {
         effects constant_time, no_alloc, no_recursion
-        requires iv12.len >= 12 && nonce12.len >= 12
+        requires iv12.count >= 12 && nonce12.count >= 12
     } {
         for i in 0..4 { nonce12[i] = iv12[i] }
         for j in 0..8 {
@@ -76,7 +76,7 @@ pub struct Tls13Schedule {
     pub fun derive_chacha_key_iv(_ traffic_secret: Span<u8>, mut key32: Span<u8>, mut iv12: Span<u8>)
     spec {
         effects no_alloc, no_recursion
-        requires traffic_secret.len >= 32 && key32.len >= 32 && iv12.len >= 12
+        requires traffic_secret.count >= 32 && key32.count >= 32 && iv12.count >= 12
     } {
         var lbl_key: Span<u8> = StackBuf.alloc(3)
         lbl_key[0] = 107; lbl_key[1] = 101; lbl_key[2] = 121 // "key"

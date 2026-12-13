@@ -17,13 +17,13 @@ struct InstitutionalAssuranceTests {
             pub fun helper_alloc(_ n: usize) -> usize {
                 var b: Span<u8> = HeapBuf.alloc(n)
                 defer { HeapBuf.free(b) }
-                b.len
+                b.count
             }
             pub fun bad_direct(_ n: usize) -> usize
             spec { effects no_alloc } {
                 var b: Span<u8> = HeapBuf.alloc(n)
                 defer { HeapBuf.free(b) }
-                b.len
+                b.count
             }
             pub fun bad_transitive(_ n: usize) -> usize
             spec { effects no_alloc } {
@@ -32,7 +32,7 @@ struct InstitutionalAssuranceTests {
             pub fun good_stack(_ x: u64) -> u64
             spec { effects no_alloc } {
                 var s: Span<u8> = StackBuf.alloc(16)
-                (s.len as u64) +% x
+                (s.count as u64) +% x
             }
             """
         let checked = Checker.check(try Parser.parse(src))
@@ -158,7 +158,7 @@ struct InstitutionalAssuranceTests {
         let provenSrc = """
             proven mod test.traps_proven
             pub fun proven_get(_ xs: Span<u8>, _ idx: usize) -> u8
-            spec { requires idx < xs.len } { xs[idx] }
+            spec { requires idx < xs.count } { xs[idx] }
             """
         let provenIR = LLVMEmitter.emit(Checker.check(try Parser.parse(provenSrc)))
         #expect(!provenIR.contains("call void @llvm.trap()"))
@@ -257,7 +257,7 @@ struct InstitutionalAssuranceTests {
             proven mod test.qfabv
             pub fun write_then_read(mut buf: Span<u32>, idx: usize, val: u32) -> u32
             spec {
-                requires idx < buf.len
+                requires idx < buf.count
                 ensures result == val
             } {
                 buf[idx] = val
@@ -266,7 +266,7 @@ struct InstitutionalAssuranceTests {
 
             pub fun write_disjoint_preserves(mut buf: Span<u32>, val: u32) -> u32
             spec {
-                requires buf.len >= 2
+                requires buf.count >= 2
                 ensures result == val
             } {
                 buf[0] = val
@@ -286,7 +286,7 @@ struct InstitutionalAssuranceTests {
             proven mod test.qfabv_bad
             pub fun bad_read(mut buf: Span<u32>, idx: usize, val: u32) -> u32
             spec {
-                requires idx < buf.len
+                requires idx < buf.count
                 ensures result == (val ^ 1)
             } {
                 buf[idx] = val

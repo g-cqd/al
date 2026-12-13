@@ -55,11 +55,11 @@ pub struct SemaTable {
     pub fun resolve_type(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ ty_node: u32) -> u32 {
         if ty_node == 0 { return SemaTy.ty_void() }
         let ti: usize = AstArena.node_tok(ast, ty_node) as usize
-        if ti >= tokens.len { return SemaTy.ty_u64() }
+        if ti >= tokens.count { return SemaTy.ty_u64() }
         let tok: u64 = tokens[ti]
         let len: usize = tok_len(tok)
         let off: usize = tok_off(tok)
-        if len == 0 || off +% len > src.len { return SemaTy.ty_u64() }
+        if len == 0 || off +% len > src.count { return SemaTy.ty_u64() }
         if len > 8 { return SemaTy.ty_user() }
         var w: u64 = 0
         for i in 0..len { w = w | ((src[off +% i] as u64) << ((i *% 8) as u64)) }
@@ -96,26 +96,26 @@ pub struct SemaTable {
     /// Computes a deterministic 64-bit hash for `owner.name` (or just `name` when `owner_tok == 0xFFFF_FFFF`).
     pub fun qual_hash(_ src: Span<u8>, _ tokens: Span<u64>, owner_tok: u32, name_tok: u32) -> u64 {
         var h: u64 = 14_695_981_039_346_656_037
-        if owner_tok != 0xFFFF_FFFF && (owner_tok as usize) < tokens.len {
+        if owner_tok != 0xFFFF_FFFF && (owner_tok as usize) < tokens.count {
             let ot: u64 = tokens[owner_tok as usize]
             let oo: usize = tok_off(ot); let ol: usize = tok_len(ot)
             for i in 0..ol {
-                if oo +% i < src.len { h = (h ^ (src[oo +% i] as u64)) *% 1_099_511_628_211 }
+                if oo +% i < src.count { h = (h ^ (src[oo +% i] as u64)) *% 1_099_511_628_211 }
             }
             h = (h ^ 0x2E) *% 1_099_511_628_211 // '.'
         }
-        if (name_tok as usize) < tokens.len {
+        if (name_tok as usize) < tokens.count {
             let nt: u64 = tokens[name_tok as usize]
             let no: usize = tok_off(nt); let nl: usize = tok_len(nt)
             for i in 0..nl {
-                if no +% i < src.len { h = (h ^ (src[no +% i] as u64)) *% 1_099_511_628_211 }
+                if no +% i < src.count { h = (h ^ (src[no +% i] as u64)) *% 1_099_511_628_211 }
             }
         }
         h
     }
 
     private fun find_insert_slot(_ syms: Span<u64>, _ key: u64, fallback_idx: usize) -> usize {
-        if syms.len < 8192 { return fallback_idx }
+        if syms.count < 8192 { return fallback_idx }
         var probe: usize = (key as usize) & 2047
         for _ in 0..2048 {
             let k: u64 = syms[probe *% 4]
@@ -136,10 +136,10 @@ pub struct SemaTable {
         mut syms: Span<u64>,
         mut sym_st: Span<u32>
     ) {
-        if sym_st.len < 2 { return }
+        if sym_st.count < 2 { return }
         let idx: usize = sym_st[0] as usize
         let meta_off: usize = AstArena.node_a(ast, fn_node) as usize
-        if meta_off +% 2 >= extra.len { return }
+        if meta_off +% 2 >= extra.count { return }
         let p_off: usize = extra[meta_off] as usize
         let p_cnt: u32 = extra[meta_off +% 1]
         let ret_ty: u32 = SemaTable.resolve_type(src, tokens, ast, extra[meta_off +% 2])
@@ -147,7 +147,7 @@ pub struct SemaTable {
         var packed_params: u64 = 0
         let hi: usize = (p_cnt as usize) <= 16 ? (p_cnt as usize) : 16
         for i in 0..hi {
-            if p_off +% i < extra.len {
+            if p_off +% i < extra.count {
                 let pnode: u32 = extra[p_off +% i]
                 let paux: u32 = AstArena.node_aux(ast, pnode)
                 let pty: u32 = paux == 3 ? SemaTy.ty_str()
@@ -161,7 +161,7 @@ pub struct SemaTable {
         let key: u64 = h != 0 ? h : 1
         let slot: usize = SemaTable.find_insert_slot(syms, key, fallback_idx: idx)
         let sbase: usize = slot *% 4
-        if sbase +% 3 >= syms.len { return }
+        if sbase +% 3 >= syms.count { return }
         let is_new: bool = syms[sbase] == 0
         syms[sbase] = key
         syms[sbase +% 1] = SemaTable.pack_meta(
@@ -177,12 +177,12 @@ pub struct SemaTable {
         _ key_raw: u64, ret_ty: u32, param_cnt: u32, flags: u32, file_id: u32, owner_tok: u32,
         node: u32, name_tok: u32, packed: u64, mut syms: Span<u64>, mut sym_st: Span<u32>
     ) {
-        if sym_st.len < 2 { return }
+        if sym_st.count < 2 { return }
         let idx: usize = sym_st[0] as usize
         let key: u64 = key_raw != 0 ? key_raw : 1
         let slot: usize = SemaTable.find_insert_slot(syms, key, fallback_idx: idx)
         let sbase: usize = slot *% 4
-        if sbase +% 3 >= syms.len { return }
+        if sbase +% 3 >= syms.count { return }
         let is_new: bool = syms[sbase] == 0
         syms[sbase] = key
         syms[sbase +% 1] = SemaTable.pack_meta(
@@ -204,7 +204,7 @@ pub struct SemaTable {
         var fidx: u32 = 0
         var packed_ftys: u64 = 0
         for j in 0..m_cnt {
-            if m_off +% j >= extra.len { break }
+            if m_off +% j >= extra.count { break }
             let m: u32 = extra[m_off +% j]
             let mk: u32 = AstArena.node_kind(ast, m)
             if mk == AstKind.fun_decl() {
@@ -230,7 +230,7 @@ pub struct SemaTable {
         let c_off: usize = AstArena.node_a(ast, en_node) as usize
         let c_cnt: usize = AstArena.node_b(ast, en_node) as usize
         for j in 0..c_cnt {
-            if c_off +% j >= extra.len { break }
+            if c_off +% j >= extra.count { break }
             let cn: u32 = extra[c_off +% j]
             let ctok: u32 = AstArena.node_tok(ast, cn)
             let ch: u64 = SemaTable.qual_hash(src, tokens, owner_tok: en_tok, name_tok: ctok)
@@ -255,7 +255,7 @@ pub struct SemaTable {
         let decl_off: usize = AstArena.node_a(ast, mod_root) as usize
         let decl_cnt: usize = AstArena.node_b(ast, mod_root) as usize
         for i in 0..decl_cnt {
-            if decl_off +% i >= extra.len { break }
+            if decl_off +% i >= extra.count { break }
             let d: u32 = extra[decl_off +% i]
             let dk: u32 = AstArena.node_kind(ast, d)
             if dk == AstKind.fun_decl() {
@@ -268,13 +268,13 @@ pub struct SemaTable {
                 SemaTable.index_enum(src, tokens, ast, extra, en_node: d, file_id: file_id, mut syms, mut sym_st)
             }
         }
-        sym_st.len > 0 ? sym_st[0] : 0
+        sym_st.count > 0 ? sym_st[0] : 0
     }
 
-    /// Looks up a symbol by 64-bit qualified hash in O(1) (open-addressed table when `syms.len >= 8192`).
+    /// Looks up a symbol by 64-bit qualified hash in O(1) (open-addressed table when `syms.count >= 8192`).
     pub fun lookup(_ syms: Span<u64>, sym_cnt: u32, _ hash: u64) -> u32 {
         let key: u64 = hash != 0 ? hash : 1
-        if syms.len >= 8192 {
+        if syms.count >= 8192 {
             var probe: usize = (key as usize) & 2047
             for _ in 0..2048 {
                 let k: u64 = syms[probe *% 4]
@@ -287,7 +287,7 @@ pub struct SemaTable {
         let n: usize = sym_cnt as usize
         for i in 0..n {
             let base: usize = i *% 4
-            if base < syms.len && syms[base] == key { return i as u32 }
+            if base < syms.count && syms[base] == key { return i as u32 }
         }
         0xFFFF_FFFF
     }
@@ -295,25 +295,25 @@ pub struct SemaTable {
     /// Extracts the return type tag of symbol `sym_idx`.
     pub fun sym_ret_ty(_ syms: Span<u64>, _ sym_idx: u32) -> u32 {
         let base: usize = ((sym_idx as usize) *% 4) +% 1
-        base < syms.len ? SemaTable.meta_ret_ty(syms[base]) : 0
+        base < syms.count ? SemaTable.meta_ret_ty(syms[base]) : 0
     }
 
     /// Extracts the flags byte (`0x20` struct, `0x40` field, `0x80` enum/case) of symbol `sym_idx`.
     pub fun sym_flags(_ syms: Span<u64>, _ sym_idx: u32) -> u32 {
         let base: usize = ((sym_idx as usize) *% 4) +% 1
-        base < syms.len ? SemaTable.meta_flags(syms[base]) : 0
+        base < syms.count ? SemaTable.meta_flags(syms[base]) : 0
     }
 
     /// Extracts `param_cnt` (or field index / enum tag) of symbol `sym_idx`.
     pub fun sym_param_cnt(_ syms: Span<u64>, _ sym_idx: u32) -> u32 {
         let base: usize = ((sym_idx as usize) *% 4) +% 1
-        base < syms.len ? SemaTable.meta_param_cnt(syms[base]) : 0
+        base < syms.count ? SemaTable.meta_param_cnt(syms[base]) : 0
     }
 
     /// Extracts parameter `p_idx`'s 4-bit type tag from symbol `sym_idx`.
     pub fun sym_param_ty(_ syms: Span<u64>, _ sym_idx: u32, _ p_idx: usize) -> u32 {
         let base: usize = ((sym_idx as usize) *% 4) +% 3
-        if base >= syms.len || p_idx >= 16 { return SemaTy.ty_u64() }
+        if base >= syms.count || p_idx >= 16 { return SemaTy.ty_u64() }
         ((syms[base] >> ((p_idx *% 4) as u64)) & 0xF) as u32
     }
 }

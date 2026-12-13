@@ -28,14 +28,14 @@ pub struct HttpClient {
     ) throws(ReactorError) -> ClientResponse
     spec {
         effects no_alloc, no_recursion
-        requires plen <= path.len && plen <= 4_096 && rx_buf.len >= 64
+        requires plen <= path.count && plen <= 4_096 && rx_buf.count >= 64
     } {
         let fd: i32 = try Reactor.connect_loopback(port: port)
         defer { Reactor.close_fd(fd) }
         var tx: Span<u8> = StackBuf.alloc(4_128)
         let n: usize = Http09.write_client_request(path, path_len: plen, mut tx)
         let _w: i64 = Reactor.send_span(fd, tx, len: n)
-        let got: i64 = Reactor.recv_span(fd, mut rx_buf, len: rx_buf.len)
+        let got: i64 = Reactor.recv_span(fd, mut rx_buf, len: rx_buf.count)
         let blen: usize = got > 0 ? (got as usize) : 0
         ClientResponse(status: HttpErr.ok(), http_status: 200, body_off: 0, body_len: blen)
     }
@@ -51,8 +51,8 @@ pub struct HttpClient {
     ) throws(ReactorError) -> ClientResponse
     spec {
         effects no_alloc, no_recursion
-        requires plen <= path.len && plen <= 1_024 && hlen <= host.len && hlen <= 255
-        requires blen <= body.len && blen <= 2_048 && rx_buf.len >= 256 && rx_buf.len <= 990_000
+        requires plen <= path.count && plen <= 1_024 && hlen <= host.count && hlen <= 255
+        requires blen <= body.count && blen <= 2_048 && rx_buf.count >= 256 && rx_buf.count <= 990_000
     } {
         let fd: i32 = try Reactor.connect_loopback(port: port)
         defer { Reactor.close_fd(fd) }
@@ -61,11 +61,11 @@ pub struct HttpClient {
             mut tx, method: method, path, path_len: plen, host, host_len: hlen, body, body_len: blen
         )
         let _w: i64 = Reactor.send_span(fd, tx, len: n)
-        let got: i64 = Reactor.recv_span(fd, mut rx_buf, len: rx_buf.len)
+        let got: i64 = Reactor.recv_span(fd, mut rx_buf, len: rx_buf.count)
         if got <= 0 {
             return ClientResponse(status: HttpErr.incomplete(), http_status: 0, body_off: 0, body_len: 0)
         }
-        let got_u: usize = (got as usize) <= rx_buf.len ? (got as usize) : rx_buf.len
+        let got_u: usize = (got as usize) <= rx_buf.count ? (got as usize) : rx_buf.count
         var hdrs: Span<u64> = StackBuf.alloc_u64(64)
         let head: H1ResponseHead = H1Parser.parse_response(
             rx_buf, len: got_u, limits: HttpLimits.defaults(), mut hdrs

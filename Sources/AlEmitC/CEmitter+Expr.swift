@@ -72,9 +72,9 @@ extension CEmitter {
             case .slice(let base, let start, let end, let inc):
                 let b = emitExpr(base, isCT: isCT, structNames: structNames)
                 let lo = start.map { emitExpr($0, isCT: isCT, structNames: structNames) } ?? "0"
-                let hiRaw = end.map { emitExpr($0, isCT: isCT, structNames: structNames) } ?? "(\(b).len)"
+                let hiRaw = end.map { emitExpr($0, isCT: isCT, structNames: structNames) } ?? "(\(b).count)"
                 let hi = inc ? "((\(hiRaw)) + 1)" : "(\(hiRaw))"
-                return "(__typeof__(\(b))){ .ptr = (\(b).ptr + (\(lo))), .len = ((\(hi)) - (\(lo))) }"
+                return "(__typeof__(\(b))){ .ptr = (\(b).ptr + (\(lo))), .count = ((\(hi)) - (\(lo))) }"
             case .range(let lo, let hi, let inc):
                 let l = emitExpr(lo, isCT: isCT, structNames: structNames)
                 let h = emitExpr(hi, isCT: isCT, structNames: structNames)

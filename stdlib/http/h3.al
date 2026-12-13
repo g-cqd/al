@@ -37,7 +37,7 @@ pub struct H3Codec {
     pub fun encode_frame_header(mut out: Span<u8>, at off: usize, frame_type: u64, payload_len: u64) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires off <= 999_992 && off + 16 <= out.len
+        requires off <= 999_992 && off + 16 <= out.count
         requires frame_type <= 4_611_686_018_427_387_903 && payload_len <= 4_611_686_018_427_387_903
         ensures  result >= 2 && result <= 16
     } {
@@ -50,7 +50,7 @@ pub struct H3Codec {
     pub fun decode_frame_header(_ buf: Span<u8>, at off: usize, lim: usize) -> H3FrameHeader
     spec {
         effects no_alloc, no_recursion
-        requires off <= lim && lim <= buf.len && lim <= 1_000_000
+        requires off <= lim && lim <= buf.count && lim <= 1_000_000
     } {
         let t: QuicVarintResult = QuicWire.decode_varint(buf, at: off, lim: lim)
         if !t.ok || off +% t.consumed > lim {

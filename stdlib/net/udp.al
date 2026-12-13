@@ -28,12 +28,12 @@ pub enum UdpError {
 /// UDP helper facade delegating to shared `PosixNet` (`proven`).
 pub struct Udp {
     pub fun encode_loopback(mut addr: Span<u8>, port: u16)
-    spec { effects no_alloc, no_recursion; requires addr.len >= 16 } {
+    spec { effects no_alloc, no_recursion; requires addr.count >= 16 } {
         PosixNet.encode_loopback(mut addr, port: port)
     }
 
     pub fun decode_port(_ addr: Span<u8>) -> u16
-    spec { effects no_alloc, no_recursion; requires addr.len >= 4 } {
+    spec { effects no_alloc, no_recursion; requires addr.count >= 4 } {
         PosixNet.decode_port(addr)
     }
 }
@@ -64,7 +64,7 @@ pub linear struct UdpSocket: Releasable {
 
     /// Sends a single datagram `buf[0..n)` to `127.0.0.1:peer_port`.
     pub fun send_to_loopback(self, _ buf: Span<u8>, len n: usize, port peer_port: u16) throws(UdpError) -> i64
-    spec { effects no_alloc, no_recursion; requires n <= buf.len } {
+    spec { effects no_alloc, no_recursion; requires n <= buf.count } {
         var dst: Span<u8> = StackBuf.alloc(16)
         PosixNet.encode_loopback(mut dst, port: peer_port)
         let sent: i64 = sendto(self.fd, buf, n, 0, dst, 16)
@@ -74,7 +74,7 @@ pub linear struct UdpSocket: Releasable {
 
     /// Sends a non-blocking datagram (`MSG_DONTWAIT`) to `127.0.0.1:peer_port`.
     pub fun send_to_loopback_nonblock(self, _ buf: Span<u8>, len n: usize, port peer_port: u16) -> i64
-    spec { effects no_alloc, no_recursion; requires n <= buf.len } {
+    spec { effects no_alloc, no_recursion; requires n <= buf.count } {
         var dst: Span<u8> = StackBuf.alloc(16)
         PosixNet.encode_loopback(mut dst, port: peer_port)
         sendto(self.fd, buf, n, PosixNet.msg_dontwait(), dst, 16)
@@ -82,7 +82,7 @@ pub linear struct UdpSocket: Releasable {
 
     /// Receives a datagram into `buf[0..n)` and writes sender `sockaddr_in` into `peer_addr[0..16)`.
     pub fun recv_from(self, mut buf: Span<u8>, len n: usize, mut peer_addr: Span<u8>) throws(UdpError) -> i64
-    spec { effects no_alloc, no_recursion; requires n <= buf.len && peer_addr.len >= 16 } {
+    spec { effects no_alloc, no_recursion; requires n <= buf.count && peer_addr.count >= 16 } {
         var plen: Span<u32> = [16]
         let got: i64 = recvfrom(self.fd, mut buf, n, 0, mut peer_addr, mut plen)
         if got < 0 { throw .recv_failed }

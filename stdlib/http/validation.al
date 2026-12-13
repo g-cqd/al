@@ -13,7 +13,7 @@ pub struct FieldValidation {
     pub fun is_valid_request_target(_ buf: Span<u8>, off: usize, len n: usize) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires off <= 1_000_000 && n <= 65_536 && off + n <= buf.len
+        requires off <= 1_000_000 && n <= 65_536 && off + n <= buf.count
     } {
         if n == 0 { return false }
         for i in 0..n {
@@ -27,7 +27,7 @@ pub struct FieldValidation {
     pub fun is_valid_port(_ buf: Span<u8>, off: usize, len n: usize) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires off <= 1_000_255 && n <= 255 && off + n <= buf.len
+        requires off <= 1_000_255 && n <= 255 && off + n <= buf.count
     } {
         if n == 0 || n > 5 { return false }
         var acc: u32 = 0
@@ -53,7 +53,7 @@ pub struct FieldValidation {
     private fun is_valid_ipv6_host(_ buf: Span<u8>, off: usize, len n: usize) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires off <= 1_000_000 && n >= 1 && n <= 255 && off + n <= buf.len
+        requires off <= 1_000_000 && n >= 1 && n <= 255 && off + n <= buf.count
     } {
         var close: usize = n
         for i in 1..n {
@@ -73,7 +73,7 @@ pub struct FieldValidation {
     pub fun is_valid_host(_ buf: Span<u8>, off: usize, len n: usize) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires off <= 1_000_000 && n <= 4_096 && off + n <= buf.len
+        requires off <= 1_000_000 && n <= 4_096 && off + n <= buf.count
     } {
         if n == 0 || n > 255 { return false }
         if buf[off] == 91 { return FieldValidation.is_valid_ipv6_host(buf, off: off, len: n) }
@@ -99,7 +99,7 @@ pub struct FieldValidation {
     private fun http_scheme_len(_ buf: Span<u8>, off: usize, len n: usize) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires off <= 1_000_000 && n <= 65_536 && off + n <= buf.len
+        requires off <= 1_000_000 && n <= 65_536 && off + n <= buf.count
         ensures  result == 0 || (result >= 7 && result <= 8 && result <= n)
     } {
         if n < 7 { return 0 }
@@ -120,8 +120,8 @@ pub struct FieldValidation {
     ) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires target_off <= 1_000_000 && target_len <= 65_536 && target_off + target_len <= buf.len
-        requires host_off <= 1_000_000 && host_len <= 4_096 && host_off + host_len <= buf.len
+        requires target_off <= 1_000_000 && target_len <= 65_536 && target_off + target_len <= buf.count
+        requires host_off <= 1_000_000 && host_len <= 4_096 && host_off + host_len <= buf.count
     } {
         let auth_start: usize = FieldValidation.http_scheme_len(buf, off: target_off, len: target_len)
         if auth_start == 0 { return true }
@@ -146,7 +146,7 @@ pub struct FieldValidation {
     private fun match_conn_token(_ buf: Span<u8>, off: usize, len n: usize) -> u64
     spec {
         effects no_alloc, no_recursion
-        requires off <= 1_004_096 && n <= 4_096 && off + n <= buf.len
+        requires off <= 1_004_096 && n <= 4_096 && off + n <= buf.count
     } {
         if n == 5 && off <= 1_000_000 && HeaderCodec.eq_word_ci(buf, off: off, len: 5, 0x65736F6C63, word_len: 5) {
             return 1
@@ -163,7 +163,7 @@ pub struct FieldValidation {
     pub fun scan_connection_flags(_ buf: Span<u8>, off: usize, len n: usize) -> u64
     spec {
         effects no_alloc, no_recursion
-        requires off <= 990_000 && n <= 4_096 && off + n <= buf.len
+        requires off <= 990_000 && n <= 4_096 && off + n <= buf.count
     } {
         var flags: u64 = 0
         var tok_start: usize = 0
@@ -182,7 +182,7 @@ pub struct FieldValidation {
     private fun classify_trimmed_conn(_ buf: Span<u8>, off: usize, from s0: usize, to e0: usize) -> u64
     spec {
         effects no_alloc, no_recursion
-        requires off <= 990_000 && s0 <= e0 && e0 <= 4_096 && off + e0 <= buf.len
+        requires off <= 990_000 && s0 <= e0 && e0 <= 4_096 && off + e0 <= buf.count
     } {
         var ts: usize = s0
         for i in s0..e0 invariant ts <= e0 {

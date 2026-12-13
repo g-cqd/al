@@ -54,30 +54,30 @@ extension Checker {
                 }
                 return nil
             case .intLit, .unary(.neg, .intLit):
-                guard ctx.hasMethod(typeName, "from_integer_literal") else { return nil }
+                guard ctx.hasMethod(typeName, "fromIntegerLiteral") else { return nil }
                 return .call(
-                    callee: .member(base: baseExpr, name: "from_integer_literal"),
+                    callee: .member(base: baseExpr, name: "fromIntegerLiteral"),
                     genericArgs: [],
                     args: [CallArg(label: nil, mode: .borrow, value: expr)]
                 )
             case .floatLit, .unary(.neg, .floatLit):
-                guard ctx.hasMethod(typeName, "from_float_literal") else { return nil }
+                guard ctx.hasMethod(typeName, "fromFloatLiteral") else { return nil }
                 return .call(
-                    callee: .member(base: baseExpr, name: "from_float_literal"),
+                    callee: .member(base: baseExpr, name: "fromFloatLiteral"),
                     genericArgs: [],
                     args: [CallArg(label: nil, mode: .borrow, value: expr)]
                 )
             case .boolLit:
-                guard ctx.hasMethod(typeName, "from_boolean_literal") else { return nil }
+                guard ctx.hasMethod(typeName, "fromBooleanLiteral") else { return nil }
                 return .call(
-                    callee: .member(base: baseExpr, name: "from_boolean_literal"),
+                    callee: .member(base: baseExpr, name: "fromBooleanLiteral"),
                     genericArgs: [],
                     args: [CallArg(label: nil, mode: .borrow, value: expr)]
                 )
             case .stringLit:
-                guard ctx.hasMethod(typeName, "from_string_literal") else { return nil }
+                guard ctx.hasMethod(typeName, "fromStringLiteral") else { return nil }
                 return .call(
-                    callee: .member(base: baseExpr, name: "from_string_literal"),
+                    callee: .member(base: baseExpr, name: "fromStringLiteral"),
                     genericArgs: [],
                     args: [CallArg(label: nil, mode: .borrow, value: expr)]
                 )
@@ -88,10 +88,10 @@ extension Checker {
                 }) {
                     return nil
                 }
-                guard ctx.hasMethod(typeName, "from_array_literal") else { return nil }
+                guard ctx.hasMethod(typeName, "fromArrayLiteral") else { return nil }
                 let spanExpr = lowerArrayLitToStackSpan(elems, env: env, ctx: &ctx)
                 return .call(
-                    callee: .member(base: baseExpr, name: "from_array_literal"),
+                    callee: .member(base: baseExpr, name: "fromArrayLiteral"),
                     genericArgs: [],
                     args: [CallArg(label: nil, mode: .borrow, value: spanExpr)]
                 )

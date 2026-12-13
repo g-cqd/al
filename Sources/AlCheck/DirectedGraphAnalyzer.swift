@@ -77,11 +77,11 @@ public enum DirectedGraphAnalyzer {
                             Int(
                                 al_graph_kahn_sort(
                                     n,
-                                    al_span_u32(ptr: rBuf.baseAddress, len: rBuf.count),
-                                    al_span_u32(ptr: cBuf.baseAddress, len: cBuf.count),
-                                    al_span_u32(ptr: iBuf.baseAddress, len: iBuf.count),
-                                    al_span_u8(ptr: vBuf.baseAddress, len: vBuf.count),
-                                    al_span_u32(ptr: oBuf.baseAddress, len: oBuf.count)
+                                    al_span_u32(ptr: rBuf.baseAddress, count: rBuf.count),
+                                    al_span_u32(ptr: cBuf.baseAddress, count: cBuf.count),
+                                    al_span_u32(ptr: iBuf.baseAddress, count: iBuf.count),
+                                    al_span_u8(ptr: vBuf.baseAddress, count: vBuf.count),
+                                    al_span_u32(ptr: oBuf.baseAddress, count: oBuf.count)
                                 )
                             )
                         }

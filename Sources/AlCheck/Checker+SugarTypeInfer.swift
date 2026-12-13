@@ -56,11 +56,16 @@ extension Checker {
             return sig.returnType
         }
         guard let bt = inferSugarType(base, env: env, ctx: ctx) else { return nil }
-        if field == "len" { return .usize }
-        if let tn = nominalTypeName(bt), let layout = ctx.structLayouts[tn],
-            let f = layout.fields.first(where: { $0.name == field })
-        {
-            return f.type
+        if field == "count" { return .usize }
+        if let tn = nominalTypeName(bt) {
+            if let layout = ctx.structLayouts[tn],
+                let f = layout.fields.first(where: { $0.name == field })
+            {
+                return f.type
+            }
+            if let sig = ctx.fnSigs["\(tn).\(field)"], sig.params.count == 1 {
+                return sig.returnType
+            }
         }
         return nil
     }

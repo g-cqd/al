@@ -14,7 +14,7 @@ pub struct CfgAnalysis {
     private fun intersect(_ b1_in: u32, _ b2_in: u32, _ idom: Span<u32>, _ rpo_pos: Span<u32>, n: usize) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires n <= 4_096 && n <= idom.len && n <= rpo_pos.len
+        requires n <= 4_096 && n <= idom.count && n <= rpo_pos.count
     } {
         var f1: u32 = b1_in
         var f2: u32 = b2_in
@@ -42,13 +42,13 @@ pub struct CfgAnalysis {
     ) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires b < bb_count && bb_count <= 4_096 && bb_count + 1 <= pred_off.len
-        requires bb_count <= idom.len && bb_count <= rpo_pos.len
+        requires b < bb_count && bb_count <= 4_096 && bb_count + 1 <= pred_off.count
+        requires bb_count <= idom.count && bb_count <= rpo_pos.count
     } {
         let nil: u32 = CfgAnalysis.undef()
         let lo: usize = pred_off[b] as usize
         let hi: usize = pred_off[b + 1] as usize
-        if lo > hi || hi > pred_col.len { return nil }
+        if lo > hi || hi > pred_col.count { return nil }
         var new_idom: u32 = nil
         for e in lo..hi {
             let p: u32 = pred_col[e]
@@ -74,8 +74,8 @@ pub struct CfgAnalysis {
     ) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires bb_count <= 4_096 && bb_count + 1 <= pred_off.len
-        requires bb_count <= rpo_order.len && bb_count <= rpo_pos.len && bb_count <= idom.len
+        requires bb_count <= 4_096 && bb_count + 1 <= pred_off.count
+        requires bb_count <= rpo_order.count && bb_count <= rpo_pos.count && bb_count <= idom.count
     } {
         if bb_count == 0 { return 0 }
         let nil: u32 = CfgAnalysis.undef()
@@ -119,9 +119,9 @@ pub struct CfgAnalysis {
     ) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires bb_count <= 4_096 && bb_count + 1 <= succ_off.len
-        requires bb_count <= use_mask.len && bb_count <= def_mask.len
-        requires bb_count <= live_in.len && bb_count <= live_out.len
+        requires bb_count <= 4_096 && bb_count + 1 <= succ_off.count
+        requires bb_count <= use_mask.count && bb_count <= def_mask.count
+        requires bb_count <= live_in.count && bb_count <= live_out.count
     } {
         for b in 0..bb_count {
             live_in[b] = use_mask[b]
@@ -136,7 +136,7 @@ pub struct CfgAnalysis {
                 let lo: usize = succ_off[b] as usize
                 let hi: usize = succ_off[b + 1] as usize
                 var out_m: u64 = 0
-                if lo <= hi && hi <= succ_col.len {
+                if lo <= hi && hi <= succ_col.count {
                     for e in lo..hi {
                         let s: usize = succ_col[e] as usize
                         if s < bb_count { out_m = out_m | live_in[s] }
@@ -159,11 +159,11 @@ pub struct CfgAnalysis {
     ) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires b < bb_count && bb_count <= 4_096 && bb_count + 1 <= succ_off.len && bb_count <= held_in.len
+        requires b < bb_count && bb_count <= 4_096 && bb_count + 1 <= succ_off.count && bb_count <= held_in.count
     } {
         let lo: usize = succ_off[b] as usize
         let hi: usize = succ_off[b + 1] as usize
-        if lo > hi || hi > succ_col.len { return false }
+        if lo > hi || hi > succ_col.count { return false }
         var changed: bool = false
         for e in lo..hi {
             let s: usize = succ_col[e] as usize
@@ -191,9 +191,9 @@ pub struct CfgAnalysis {
     ) -> u64
     spec {
         effects no_alloc, no_recursion
-        requires bb_count <= 4_096 && bb_count + 1 <= succ_off.len
-        requires bb_count <= gen_mask.len && bb_count <= kill_mask.len && bb_count <= exit_flags.len
-        requires bb_count <= held_in.len && bb_count <= held_out.len
+        requires bb_count <= 4_096 && bb_count + 1 <= succ_off.count
+        requires bb_count <= gen_mask.count && bb_count <= kill_mask.count && bb_count <= exit_flags.count
+        requires bb_count <= held_in.count && bb_count <= held_out.count
     } {
         for b in 0..bb_count {
             held_in[b] = 0
@@ -229,8 +229,8 @@ pub fun al_cfg_dominators(
 ) -> u32
 spec {
     effects no_alloc, no_recursion
-    requires bb_count <= 4_096 && bb_count + 1 <= pred_off.len
-    requires bb_count <= rpo_order.len && bb_count <= rpo_pos.len && bb_count <= idom.len
+    requires bb_count <= 4_096 && bb_count + 1 <= pred_off.count
+    requires bb_count <= rpo_order.count && bb_count <= rpo_pos.count && bb_count <= idom.count
 } {
     CfgAnalysis.compute_idom(bb_count: bb_count, pred_off, pred_col, rpo_order, rpo_pos, mut idom)
 }
@@ -247,9 +247,9 @@ pub fun al_cfg_liveness(
 ) -> u32
 spec {
     effects no_alloc, no_recursion
-    requires bb_count <= 4_096 && bb_count + 1 <= succ_off.len
-    requires bb_count <= use_mask.len && bb_count <= def_mask.len
-    requires bb_count <= live_in.len && bb_count <= live_out.len
+    requires bb_count <= 4_096 && bb_count + 1 <= succ_off.count
+    requires bb_count <= use_mask.count && bb_count <= def_mask.count
+    requires bb_count <= live_in.count && bb_count <= live_out.count
 } {
     CfgAnalysis.compute_liveness(bb_count: bb_count, succ_off, succ_col, use_mask, def_mask, mut live_in, mut live_out)
 }
@@ -267,9 +267,9 @@ pub fun al_cfg_held_exits(
 ) -> u64
 spec {
     effects no_alloc, no_recursion
-    requires bb_count <= 4_096 && bb_count + 1 <= succ_off.len
-    requires bb_count <= gen_mask.len && bb_count <= kill_mask.len && bb_count <= exit_flags.len
-    requires bb_count <= held_in.len && bb_count <= held_out.len
+    requires bb_count <= 4_096 && bb_count + 1 <= succ_off.count
+    requires bb_count <= gen_mask.count && bb_count <= kill_mask.count && bb_count <= exit_flags.count
+    requires bb_count <= held_in.count && bb_count <= held_out.count
 } {
     CfgAnalysis.compute_held_exits(bb_count: bb_count, succ_off, succ_col, gen_mask, kill_mask, exit_flags, mut held_in, mut held_out)
 }

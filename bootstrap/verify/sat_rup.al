@@ -26,7 +26,7 @@ pub struct RupChecker {
     /// Returns `1` if true, `2` if false, `0` if unassigned.
     pub fun lit_val(_ assign: Span<u8>, _ lit: u32) -> u8 {
         let v: usize = (lit >> 1) as usize
-        if v >= assign.len { return 0 }
+        if v >= assign.count { return 0 }
         let a: u8 = assign[v]
         if a == 0 { return 0 }
         let is_neg: bool = (lit & 1) != 0
@@ -37,10 +37,10 @@ pub struct RupChecker {
     /// Assigns literal `lit` to true in `assign` and records `v` on `trail`.
     private fun set_lit_true(mut assign: Span<u8>, mut trail: Span<u32>, mut t_len: Span<u32>, _ lit: u32) {
         let v: usize = (lit >> 1) as usize
-        if v < assign.len && assign[v] == 0 {
+        if v < assign.count && assign[v] == 0 {
             assign[v] = (lit & 1) == 0 ? 1 : 2
             let ti: usize = t_len[0] as usize
-            if ti < trail.len { trail[ti] = v as u32; t_len[0] = (ti +% 1) as u32 }
+            if ti < trail.count { trail[ti] = v as u32; t_len[0] = (ti +% 1) as u32 }
         }
     }
 
@@ -55,7 +55,7 @@ pub struct RupChecker {
         var undef_cnt: u32 = 0
         var unit_lit: u32 = 0
         for _lit in 0..cnf_len {
-            if i >= cnf_len || i >= cnf.len || cnf[i] == 0 { break }
+            if i >= cnf_len || i >= cnf.count || cnf[i] == 0 { break }
             let l: u32 = cnf[i]
             let v: u8 = RupChecker.lit_val(assign, l)
             if v == 1 { sat = true } else if v == 0 { undef_cnt = undef_cnt +% 1; unit_lit = l }
@@ -95,9 +95,9 @@ pub struct RupChecker {
         for _u in 0..4096 {
             if n <= m { break }
             n = n -% 1
-            if n < trail.len {
+            if n < trail.count {
                 let v: usize = trail[n] as usize
-                if v < assign.len { assign[v] = 0 }
+                if v < assign.count { assign[v] = 0 }
             }
         }
         t_len[0] = mark
@@ -119,12 +119,12 @@ pub struct RupChecker {
         var lit_cnt: usize = 0
         var trivial: bool = false
         for _l in 0..proof_len {
-            if pi >= proof_len || pi >= proof.len || proof[pi] == 0 { break }
+            if pi >= proof_len || pi >= proof.count || proof[pi] == 0 { break }
             let nl: u32 = proof[pi] ^ 1
             if RupChecker.lit_val(assign, nl) == 2 {
                 trivial = true
                 for _sk in 0..proof_len {
-                    if pi >= proof_len || pi >= proof.len || proof[pi] == 0 { break }
+                    if pi >= proof_len || pi >= proof.count || proof[pi] == 0 { break }
                     pi = pi +% 1
                 }
                 break
@@ -163,9 +163,9 @@ pub struct RupChecker {
             if step_res[0] == 0 { return false }
             if step_res[1] == 0 { return true }
             for k in step_start..pi {
-                if k < proof.len && cur_cnf_len < cnf.len { cnf[cur_cnf_len] = proof[k]; cur_cnf_len = cur_cnf_len +% 1 }
+                if k < proof.count && cur_cnf_len < cnf.count { cnf[cur_cnf_len] = proof[k]; cur_cnf_len = cur_cnf_len +% 1 }
             }
-            if cur_cnf_len < cnf.len { cnf[cur_cnf_len] = 0; cur_cnf_len = cur_cnf_len +% 1 }
+            if cur_cnf_len < cnf.count { cnf[cur_cnf_len] = 0; cur_cnf_len = cur_cnf_len +% 1 }
             pi = pi +% 1
         }
         false
@@ -178,9 +178,9 @@ pub struct MiniSat {
         _ dec_lits: Span<u32>, depth: usize, mut proof: Span<u32>, mut p_len: Span<u32>
     ) {
         let p: usize = p_len[0] as usize
-        if p +% depth +% 1 > proof.len { return }
+        if p +% depth +% 1 > proof.count { return }
         for i in 0..depth {
-            if i < dec_lits.len { proof[p +% i] = dec_lits[i] ^ 1 }
+            if i < dec_lits.count { proof[p +% i] = dec_lits[i] ^ 1 }
         }
         proof[p +% depth] = 0
         p_len[0] = (p +% depth +% 1) as u32
@@ -188,15 +188,15 @@ pub struct MiniSat {
 
     private fun pick_unassigned(_ assign: Span<u8>, num_vars: usize) -> usize {
         for v in 1..num_vars +% 1 {
-            if v < assign.len && assign[v] == 0 { return v }
+            if v < assign.count && assign[v] == 0 { return v }
         }
         0
     }
 
     private fun push_decision(mut assign: Span<u8>, mut trail: Span<u32>, mut t_len: Span<u32>, v: usize, val: u8) {
-        if v < assign.len { assign[v] = val }
+        if v < assign.count { assign[v] = val }
         let ti: usize = t_len[0] as usize
-        if ti < trail.len { trail[ti] = v as u32; t_len[0] = (ti +% 1) as u32 }
+        if ti < trail.count { trail[ti] = v as u32; t_len[0] = (ti +% 1) as u32 }
     }
 
     private fun unwind(mut assign: Span<u8>, _ trail: Span<u32>, mut t_len: Span<u32>, to mark: u32) {
@@ -204,7 +204,7 @@ pub struct MiniSat {
         for _u in 0..512 {
             if n <= (mark as usize) { break }
             n = n -% 1
-            if n < trail.len && (trail[n] as usize) < assign.len { assign[trail[n] as usize] = 0 }
+            if n < trail.count && (trail[n] as usize) < assign.count { assign[trail[n] as usize] = 0 }
         }
         t_len[0] = mark
     }
@@ -223,7 +223,7 @@ pub struct MiniSat {
         if pick == 0 { return 1 }
 
         let mark: u32 = t_len[0]
-        if depth < dec_lits.len { dec_lits[depth] = (pick as u32) << 1 }
+        if depth < dec_lits.count { dec_lits[depth] = (pick as u32) << 1 }
         MiniSat.push_decision(mut assign, mut trail, mut t_len, v: pick, val: 1)
         let r1: u32 = MiniSat.dpll(
             cnf, cnf_len: cnf_len, num_vars: num_vars, mut assign, mut trail, mut t_len,
@@ -232,7 +232,7 @@ pub struct MiniSat {
         if r1 != 0 { return r1 }
         MiniSat.unwind(mut assign, trail, mut t_len, to: mark)
 
-        if depth < dec_lits.len { dec_lits[depth] = ((pick as u32) << 1) | 1 }
+        if depth < dec_lits.count { dec_lits[depth] = ((pick as u32) << 1) | 1 }
         MiniSat.push_decision(mut assign, mut trail, mut t_len, v: pick, val: 2)
         let r2: u32 = MiniSat.dpll(
             cnf, cnf_len: cnf_len, num_vars: num_vars, mut assign, mut trail, mut t_len,
@@ -265,15 +265,15 @@ pub struct MiniSat {
 /// Bit-blasted Tseitin CNF encoder proving BV properties with RUP-certified UNSAT proofs (SH8).
 pub struct BvVerify {
     private fun push_c2(mut cnf: Span<u32>, mut n: Span<u32>, _ a: u32, _ b: u32) {
-        if n.len == 0 { return }
+        if n.count == 0 { return }
         let p: usize = n[0] as usize
-        if p < cnf.len && cnf.len -% p >= 3 { cnf[p] = a; cnf[p +% 1] = b; cnf[p +% 2] = 0; n[0] = (p +% 3) as u32 }
+        if p < cnf.count && cnf.count -% p >= 3 { cnf[p] = a; cnf[p +% 1] = b; cnf[p +% 2] = 0; n[0] = (p +% 3) as u32 }
     }
 
     private fun push_c3(mut cnf: Span<u32>, mut n: Span<u32>, _ a: u32, _ b: u32, _ c: u32) {
-        if n.len == 0 { return }
+        if n.count == 0 { return }
         let p: usize = n[0] as usize
-        if p < cnf.len && cnf.len -% p >= 4 { cnf[p] = a; cnf[p +% 1] = b; cnf[p +% 2] = c; cnf[p +% 3] = 0; n[0] = (p +% 4) as u32 }
+        if p < cnf.count && cnf.count -% p >= 4 { cnf[p] = a; cnf[p +% 1] = b; cnf[p +% 2] = c; cnf[p +% 3] = 0; n[0] = (p +% 4) as u32 }
     }
 
     /// Encodes `dst <-> (a ^ b)` in 4 Tseitin clauses.
@@ -290,7 +290,7 @@ pub struct BvVerify {
     private fun prove_one_lane(
         mut cnf: Span<u32>, mut cn: Span<u32>, mut proof: Span<u32>, mut plen: Span<u32>
     ) -> bool {
-        if cnf.len < 128 || cn.len < 1 || proof.len < 128 || plen.len < 1 { return false }
+        if cnf.count < 128 || cn.count < 1 || proof.count < 128 || plen.count < 1 { return false }
         cn[0] = 0
         BvVerify.enc_xor(mut cnf, mut cn, a: 1, b: 2, dst: 3)
         BvVerify.enc_xor(mut cnf, mut cn, a: 3, b: 2, dst: 4)

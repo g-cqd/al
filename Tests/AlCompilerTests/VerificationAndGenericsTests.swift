@@ -49,16 +49,16 @@ struct VerificationAndGenericsTests {
 
     @Test("FormalSAT proves Span<T> bounds, catches out-of-bounds bugs, enforces protocol laws & hits ProofCache")
     func spanBoundsProtocolLawsAndProofCache() throws {
-        // 1. Safe Span loop (`0..a.len` with `a.len == b.len`) -> FormalSAT proves `span_index_in_bounds`!
+        // 1. Safe Span loop (`0..a.count` with `a.count == b.count`) -> FormalSAT proves `span_index_in_bounds`!
         let safeSpan = """
             proven mod test.spanok
             pub fun sum_xor(_ a: Span<u8>, _ b: Span<u8>) -> u8
             spec {
-                requires a.len == b.len
+                requires a.count == b.count
                 ensures  true
             } {
                 var acc: u8 = 0
-                for i in 0..a.len {
+                for i in 0..a.count {
                     acc |= a[i] ^ b[i]
                 }
                 acc
@@ -74,16 +74,16 @@ struct VerificationAndGenericsTests {
         _ = Verifier.verify(safeChecked)
         #expect(ProofCache.shared.stats.hits > beforeHits)
 
-        // 2. Buggy Span indexing (`a[i + 1]` inside `0..a.len`) -> FormalSAT catches `span_index_in_bounds`!
+        // 2. Buggy Span indexing (`a[i + 1]` inside `0..a.count`) -> FormalSAT catches `span_index_in_bounds`!
         let badSpan = """
             proven mod test.spanbad
             pub fun oob_read(_ a: Span<u8>) -> u8
             spec {
-                requires a.len > 0 && a.len < 100
+                requires a.count > 0 && a.count < 100
                 ensures  true
             } {
                 var acc: u8 = 0
-                for i in 0..a.len {
+                for i in 0..a.count {
                     acc |= a[i + 1]
                 }
                 acc
@@ -186,8 +186,8 @@ struct VerificationAndGenericsTests {
                 msg[0] = 97; msg[1] = 98; msg[2] = 99
                 var d1: Span<u8> = StackBuf.alloc(32)
                 var d2: Span<u8> = StackBuf.alloc(32)
-                Blake2b.hash(msg, byte_len: 3, mut d1, digest_len: 32)
-                Blake2b.hash(msg, byte_len: 3, mut d2, digest_len: 32)
+                Blake2b.hash(msg, count: 3, mut d1, digest_len: 32)
+                Blake2b.hash(msg, count: 3, mut d2, digest_len: 32)
                 ConstantTime.equal_bytes(d1, d2)
             }
 
@@ -316,13 +316,13 @@ struct VerificationAndGenericsTests {
             native "al" fun al_span_helper(_ buf: Span<u8>) -> bool
             native "C" fun c_buf_helper(_ buf: Span<u8>, _ len: usize) -> i32
             pub fun bridge(_ buf: Span<u8>) -> i32 {
-                if al_span_helper(buf) { c_buf_helper(buf, buf.len) } else { 0 }
+                if al_span_helper(buf) { c_buf_helper(buf, buf.count) } else { 0 }
             }
             """
         let abiIR = LLVMEmitter.emit(Checker.check(try Parser.parse(abiSrc)))
         #expect(abiIR.contains("declare zeroext i1 @al_span_helper(ptr, i64)"))
         #expect(abiIR.contains("declare i32 @c_buf_helper(ptr, i64)"))
-        #expect(abiIR.contains("call i1 @al_span_helper(ptr %buf.ptr, i64 %buf.len)"))
-        #expect(abiIR.contains("call i32 @c_buf_helper(ptr %buf.ptr, i64 %buf.len)"))
+        #expect(abiIR.contains("call i1 @al_span_helper(ptr %buf.ptr, i64 %buf.count)"))
+        #expect(abiIR.contains("call i32 @c_buf_helper(ptr %buf.ptr, i64 %buf.count)"))
     }
 }

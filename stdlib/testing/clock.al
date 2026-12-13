@@ -30,7 +30,7 @@ pub struct Nanoseconds: Instant, Comparable, Hashable, ExpressibleByIntegerLiter
     let raw_ns: u64
 
     /// Initializes [[Nanoseconds]] directly from a non-negative integer literal (`let dt: Nanoseconds = 500_000`).
-    pub fun from_integer_literal(_ raw: i64) -> Nanoseconds
+    pub fun fromIntegerLiteral(_ raw: i64) -> Nanoseconds
     spec {
         requires raw >= 0
         ensures  result.raw_ns == raw as u64
@@ -43,7 +43,7 @@ pub struct Nanoseconds: Instant, Comparable, Hashable, ExpressibleByIntegerLiter
     pub operator fun <(self, _ other: Nanoseconds) -> bool { self.raw_ns < other.raw_ns }
 
     /// Deterministic 64-bit hash (`Hashable`).
-    pub fun hash_u64(self) -> u64 { self.raw_ns }
+    pub fun hashValue(self) -> u64 { self.raw_ns }
 
     /// Returns the monotonic epoch origin (`0` ns), satisfying the [[Instant]] protocol law.
     pub fun zero() -> u64 { 0 }

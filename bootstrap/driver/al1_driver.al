@@ -47,7 +47,7 @@ pub struct Al1Driver {
         let tn: usize = al_lex_tokenize(src, mut toks, mut scratch)
         if tn == 0 { return 0 }
         let root: u32 = AstModParser.parse_module(src, toks, mut ast, mut extra, mut st)
-        if st.len >= 4 && st[3] != 0 { return 0 }
+        if st.count >= 4 && st[3] != 0 { return 0 }
         let _sc: u32 = SemaTable.index_module(
             src, toks, ast, extra, mod_root: root, file_id: file_id, mut syms, mut sym_st
         )

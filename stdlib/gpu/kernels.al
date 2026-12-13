@@ -7,10 +7,10 @@ pub struct GpuKernels {
     target(scalar)
     pub fun vec_add_u32(_ a: Span<u32>, _ b: Span<u32>, mut out: Span<u32>)
     spec {
-        requires a.len == b.len
-        requires out.len == a.len
+        requires a.count == b.count
+        requires out.count == a.count
     } {
-        for i in 0..a.len {
+        for i in 0..a.count {
             out[i] = a[i] +% b[i]
         }
     }
@@ -19,10 +19,10 @@ pub struct GpuKernels {
     target(scalar)
     pub fun fma_u32(_ a: Span<u32>, _ b: Span<u32>, scale: u32, mut out: Span<u32>)
     spec {
-        requires a.len == b.len
-        requires out.len == a.len
+        requires a.count == b.count
+        requires out.count == a.count
     } {
-        for i in 0..a.len {
+        for i in 0..a.count {
             out[i] = (a[i] *% scale) +% b[i]
         }
     }

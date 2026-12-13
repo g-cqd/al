@@ -27,7 +27,7 @@ pub struct Decimal64: Comparable, Hashable, Additive, ExpressibleByIntegerLitera
     /// Initializes [[Decimal64]] directly from a whole currency unit literal (`let d: Decimal64 = 12`).
     ///
     /// @req(FIN-001)
-    pub fun from_integer_literal(_ units: i64) -> Decimal64
+    pub fun fromIntegerLiteral(_ units: i64) -> Decimal64
     spec {
         effects no_alloc, no_recursion
         requires units >= -100_000_000_000 && units <= 100_000_000_000
@@ -37,7 +37,7 @@ pub struct Decimal64: Comparable, Hashable, Additive, ExpressibleByIntegerLitera
     /// Deterministic 64-bit hash (`Hashable`).
     ///
     /// @req(FIN-001)
-    pub fun hash_u64(self) -> u64
+    pub fun hashValue(self) -> u64
     spec { effects no_alloc, no_recursion } { self.ticks as u64 }
 
     /// Exact value equality (`a == b`, derived `a != b`).
@@ -250,7 +250,7 @@ suite "Exact Financial Decimal64 & Double-Entry Ledger Conservation" {
             && s == 130_000
             && d_sum == 13
             && (d_sum - d2) == d
-            && d.hash_u64() == 123_456
+            && d.hashValue() == 123_456
             && d2 < d && d > d2 && d != d2
             && diff == 120_000
             && tie_odd == 2

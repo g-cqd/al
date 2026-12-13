@@ -4,9 +4,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
-typedef struct { uint8_t *ptr; size_t len; } al_span_u8;
-typedef struct { uint32_t *ptr; size_t len; } al_span_u32;
-typedef struct { uint64_t *ptr; size_t len; } al_span_u64;
+typedef struct { uint8_t *ptr; size_t count; } al_span_u8;
+typedef struct { uint32_t *ptr; size_t count; } al_span_u32;
+typedef struct { uint64_t *ptr; size_t count; } al_span_u64;
 #ifdef __cplusplus
 extern "C" {
 #endif

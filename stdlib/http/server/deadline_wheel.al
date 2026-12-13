@@ -14,7 +14,7 @@ pub struct DeadlineWheel {
     pub fun init(mut wheel: Span<u32>, slots: usize)
     spec {
         effects no_alloc, no_recursion
-        requires wheel.len >= 1_024 && slots <= 256
+        requires wheel.count >= 1_024 && slots <= 256
     } {
         let nil: u32 = DeadlineWheel.none()
         for b in 0..256 { wheel[b] = nil }
@@ -34,7 +34,7 @@ pub struct DeadlineWheel {
     pub fun disarm(mut wheel: Span<u32>, slot: usize)
     spec {
         effects no_alloc, no_recursion
-        requires wheel.len >= 1_024 && slot < 256
+        requires wheel.count >= 1_024 && slot < 256
     } {
         let nil: u32 = DeadlineWheel.none()
         let o: usize = 256 +% (slot *% 3)
@@ -57,7 +57,7 @@ pub struct DeadlineWheel {
     pub fun arm(mut wheel: Span<u32>, slot: usize, deadline_ns: u64)
     spec {
         effects no_alloc, no_recursion
-        requires wheel.len >= 1_024 && slot < 256
+        requires wheel.count >= 1_024 && slot < 256
     } {
         let bk: usize = DeadlineWheel.bucket_for(deadline_ns)
         let o: usize = 256 +% (slot *% 3)
@@ -79,21 +79,21 @@ pub struct AdmissionGate {
     pub fun init(mut gate: Span<u64>, cap: usize)
     spec {
         effects no_alloc, no_recursion
-        requires gate.len >= 4 && cap >= 1 && cap <= 256
+        requires gate.count >= 4 && cap >= 1 && cap <= 256
         ensures  gate[0] == 0 && gate[1] == (cap as u64) && gate[3] == 0
     } {
         gate[0] = 0; gate[1] = cap as u64; gate[2] = (((cap as u64) *% 7) / 8); gate[3] = 0
     }
 
     pub fun on_admit(mut gate: Span<u64>) -> bool
-    spec { effects no_alloc, no_recursion; requires gate.len >= 4 } {
+    spec { effects no_alloc, no_recursion; requires gate.count >= 4 } {
         gate[0] = gate[0] +% 1
         if gate[3] == 0 && gate[0] >= gate[1] { gate[3] = 1; return true }
         false
     }
 
     pub fun on_release(mut gate: Span<u64>) -> bool
-    spec { effects no_alloc, no_recursion; requires gate.len >= 4 } {
+    spec { effects no_alloc, no_recursion; requires gate.count >= 4 } {
         if gate[0] > 0 { gate[0] = gate[0] -% 1 }
         if gate[3] != 0 && gate[0] <= gate[2] { gate[3] = 0; return true }
         false

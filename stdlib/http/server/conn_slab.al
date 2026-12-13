@@ -23,7 +23,7 @@ pub struct ConnSlab {
 
     /// Appends one 32-byte `struct kevent` to the batched changelist (`ctrl[5]` = queued count, cap 128).
     pub fun queue_change(mut changes: Span<u8>, mut ctrl: Span<u64>, fd: i32, filter: u16, flags: u16, udata: u64)
-    spec { effects no_alloc, no_recursion; requires changes.len >= 4_096 && ctrl.len >= 12 && fd >= 0 } {
+    spec { effects no_alloc, no_recursion; requires changes.count >= 4_096 && ctrl.count >= 12 && fd >= 0 } {
         let cnt: usize = ctrl[5] <= 128 ? (ctrl[5] as usize) : 128
         if cnt < 128 {
             Reactor.encode_kevent(mut changes, at: cnt *% 32, fd: fd, filter: filter, flags: flags, udata: udata)
@@ -32,14 +32,14 @@ pub struct ConnSlab {
     }
 
     private fun clear_slot_meta(mut meta: Span<u64>, base b: usize)
-    spec { effects no_alloc, no_recursion; requires b <= 2_040 && b + 7 <= meta.len } {
+    spec { effects no_alloc, no_recursion; requires b <= 2_040 && b + 7 <= meta.count } {
         meta[b] = ConnSlab.free_fd()
         meta[b + 1] = 0; meta[b + 2] = 0; meta[b + 3] = 0
         meta[b + 4] = 0; meta[b + 5] = 0; meta[b + 6] = 0
     }
 
     private fun toggle_ingress_read(mut ctrl: Span<u64>, mut changes: Span<u8>, flags: u16)
-    spec { effects no_alloc, no_recursion; requires ctrl.len >= 12 && changes.len >= 4_096 } {
+    spec { effects no_alloc, no_recursion; requires ctrl.count >= 12 && changes.count >= 4_096 } {
         if ctrl[7] != ConnSlab.free_fd() {
             ConnSlab.queue_change(
                 mut changes, mut ctrl, fd: (ctrl[7] & 0x7FFF_FFFF) as i32,
@@ -50,7 +50,7 @@ pub struct ConnSlab {
 
     /// Initializes `slots` metadata entries, O(1) freelist, `DeadlineWheel`, and 87.5% `AdmissionGate`.
     pub fun init(mut meta: Span<u64>, mut ctrl: Span<u64>, mut wheel: Span<u32>, slots: usize, ingress_fd: i32, now_ns: u64, header_timeout_ns: u64)
-    spec { effects no_alloc, no_recursion; requires slots >= 1 && slots <= 256 && slots *% 8 <= meta.len && ctrl.len >= 12 && wheel.len >= 1_024 } {
+    spec { effects no_alloc, no_recursion; requires slots >= 1 && slots <= 256 && slots *% 8 <= meta.count && ctrl.count >= 12 && wheel.count >= 1_024 } {
         for s in 0..slots {
             let b: usize = s *% 8
             ConnSlab.clear_slot_meta(mut meta, base: b)
@@ -68,7 +68,7 @@ pub struct ConnSlab {
     pub fun alloc_slot(mut meta: Span<u64>, mut ctrl: Span<u64>, mut wheel: Span<u32>, mut changes: Span<u8>, slots: usize, fd: i32, now_ns: u64) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires slots >= 1 && slots <= 256 && slots *% 8 <= meta.len && ctrl.len >= 12 && wheel.len >= 1_024 && changes.len >= 4_096 && fd >= 0
+        requires slots >= 1 && slots <= 256 && slots *% 8 <= meta.count && ctrl.count >= 12 && wheel.count >= 1_024 && changes.count >= 4_096 && fd >= 0
         ensures  result <= slots
     } {
         if ctrl[11] != 0 { return slots } // draining: refuse new connections
@@ -99,7 +99,7 @@ pub struct ConnSlab {
     pub fun close_slot(mut meta: Span<u64>, mut ctrl: Span<u64>, mut wheel: Span<u32>, mut changes: Span<u8>, slot: usize)
     spec {
         effects no_alloc, no_recursion
-        requires slot < 256 && (slot *% 8) +% 8 <= meta.len && ctrl.len >= 12 && wheel.len >= 1_024 && changes.len >= 4_096
+        requires slot < 256 && (slot *% 8) +% 8 <= meta.count && ctrl.count >= 12 && wheel.count >= 1_024 && changes.count >= 4_096
     } {
         let b: usize = slot *% 8
         let fdu: u64 = meta[b]
@@ -121,7 +121,7 @@ pub struct ConnSlab {
     private fun compact_rx(mut rx_arena: Span<u8>, rx_base: usize, rx_len: usize, consumed: usize) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires rx_base <= 2_097_152 && consumed <= rx_len && rx_len <= 8_192 && rx_base + rx_len <= rx_arena.len
+        requires rx_base <= 2_097_152 && consumed <= rx_len && rx_len <= 8_192 && rx_base + rx_len <= rx_arena.count
         ensures  result == rx_len - consumed && result <= 8_192
     } {
         let rem: usize = rx_len - consumed
@@ -139,7 +139,7 @@ pub struct ConnSlab {
     pub fun flush_tx(mut meta: Span<u64>, mut ctrl: Span<u64>, mut wheel: Span<u32>, mut changes: Span<u8>, mut tx_arena: Span<u8>, slot: usize)
     spec {
         effects no_alloc, no_recursion
-        requires slot < 256 && (slot *% 8) +% 8 <= meta.len && ctrl.len >= 12 && wheel.len >= 1_024 && changes.len >= 4_096 && (slot *% 16_384) +% 16_384 <= tx_arena.len
+        requires slot < 256 && (slot *% 8) +% 8 <= meta.count && ctrl.count >= 12 && wheel.count >= 1_024 && changes.count >= 4_096 && (slot *% 16_384) +% 16_384 <= tx_arena.count
     } {
         let b: usize = slot *% 8
         let fdu: u64 = meta[b]
@@ -176,7 +176,7 @@ pub struct ConnSlab {
     }
 
     private fun finish_rx_step(mut meta: Span<u64>, _ ctrl: Span<u64>, mut wheel: Span<u32>, slot: usize, new_rx_len: usize, new_tx_len: usize, served: u64, close_bits: u64, now_ns: u64)
-    spec { effects no_alloc, no_recursion; requires slot < 256 && (slot *% 8) +% 8 <= meta.len && ctrl.len >= 12 && wheel.len >= 1_024 } {
+    spec { effects no_alloc, no_recursion; requires slot < 256 && (slot *% 8) +% 8 <= meta.count && ctrl.count >= 12 && wheel.count >= 1_024 } {
         let b: usize = slot *% 8
         meta[b + 1] = new_rx_len as u64
         meta[b + 3] = new_tx_len as u64
@@ -193,7 +193,7 @@ pub struct ConnSlab {
     private fun recv_into_slot(mut rx_arena: Span<u8>, slot: usize, fd: i32, rx_len: usize, ev_eof: bool) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires slot < 256 && rx_len <= 8_192 && (slot *% 8_192) +% 8_192 <= rx_arena.len
+        requires slot < 256 && rx_len <= 8_192 && (slot *% 8_192) +% 8_192 <= rx_arena.count
         ensures  result <= 8_192 || result == 9_000 || result == 9_001
     } {
         if rx_len >= 8_192 { return rx_len }
@@ -222,9 +222,9 @@ pub struct ConnSlab {
     ) -> u64
     spec {
         effects no_alloc, no_recursion
-        requires slot < 256 && (slot *% 8) +% 8 <= meta.len && ctrl.len >= 12 && date29.len >= 29
-        requires wheel.len >= 1_024 && changes.len >= 4_096
-        requires (slot *% 8_192) +% 8_192 <= rx_arena.len && (slot *% 16_384) +% 16_384 <= tx_arena.len
+        requires slot < 256 && (slot *% 8) +% 8 <= meta.count && ctrl.count >= 12 && date29.count >= 29
+        requires wheel.count >= 1_024 && changes.count >= 4_096
+        requires (slot *% 8_192) +% 8_192 <= rx_arena.count && (slot *% 16_384) +% 16_384 <= tx_arena.count
     } {
         let b: usize = slot *% 8
         let fdu: u64 = meta[b]
@@ -261,7 +261,7 @@ pub struct ConnSlab {
     pub fun advance_wheel(mut meta: Span<u64>, mut ctrl: Span<u64>, mut wheel: Span<u32>, mut changes: Span<u8>, slots: usize, _ date29: Span<u8>, now_ns: u64) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires slots >= 1 && slots <= 256 && slots *% 8 <= meta.len && ctrl.len >= 12 && wheel.len >= 1_024 && changes.len >= 4_096 && date29.len >= 29
+        requires slots >= 1 && slots <= 256 && slots *% 8 <= meta.count && ctrl.count >= 12 && wheel.count >= 1_024 && changes.count >= 4_096 && date29.count >= 29
     } {
         let cur_tick: u64 = now_ns / 50_000_000
         let last_tick: u64 = ctrl[6]
@@ -287,7 +287,7 @@ pub struct ConnSlab {
                             rlen = H1Serializer.write_error_at(mut resp408, at: 0, err_code: HttpErr.request_timeout(), date29)
                         }
                         let fd: i32 = (fdu & 0x7FFF_FFFF) as i32
-                        if rlen <= resp408.len { let _w: i64 = Reactor.send_nonblock(fd, resp408, len: rlen) }
+                        if rlen <= resp408.count { let _w: i64 = Reactor.send_nonblock(fd, resp408, len: rlen) }
                         meta[b + 5] = meta[b + 5] | 8
                     }
                     ConnSlab.close_slot(mut meta, mut ctrl, mut wheel, mut changes, slot: s)

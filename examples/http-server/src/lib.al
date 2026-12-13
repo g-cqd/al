@@ -34,7 +34,7 @@ pub struct ExampleHttpServer {
                         rx, rx_len: n as usize, limits: limits, date29,
                         max_pipelined: 1, mut tx, mut close_flag
                     )
-                    if wn > 0 && wn <= tx.len {
+                    if wn > 0 && wn <= tx.count {
                         let _sent: i64 = try conn.send_bytes(tx, len: wn)
                         served = served +% 1
                     }
@@ -64,7 +64,7 @@ suite "Pure-al HTTP/1.1 Server powered by al.std.http.* (Linear TCP + async let)
         for _i in 0..3 {
             let client: TcpStream = try TcpStream.connect_loopback(port: port)
             let req: Span<u8> = "GET /plaintext HTTP/1.1\r\nHost: localhost\r\n\r\n"
-            let _s: i64 = try client.send_bytes(req, len: req.len)
+            let _s: i64 = try client.send_bytes(req, len: req.count)
             let ready: bool = try client.wait_readable()
             let n: i64 = ready ? (try client.recv_into(mut rx, len: 512)) : 0
             if n > 80 && rx[9] == 50 && rx[10] == 48 && rx[11] == 48 {
@@ -74,7 +74,7 @@ suite "Pure-al HTTP/1.1 Server powered by al.std.http.* (Linear TCP + async let)
         // 1 CL+TE smuggling attempt -> 400 Bad Request
         let bad_client: TcpStream = try TcpStream.connect_loopback(port: port)
         let smuggle: Span<u8> = "POST /echo HTTP/1.1\r\nHost: localhost\r\nContent-Length: 5\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n"
-        let _bs: i64 = try bad_client.send_bytes(smuggle, len: smuggle.len)
+        let _bs: i64 = try bad_client.send_bytes(smuggle, len: smuggle.count)
         let bready: bool = try bad_client.wait_readable()
         let bn: i64 = bready ? (try bad_client.recv_into(mut rx, len: 512)) : 0
         let rejected_400: bool = bn > 40 && rx[9] == 52 && rx[10] == 48 && rx[11] == 48

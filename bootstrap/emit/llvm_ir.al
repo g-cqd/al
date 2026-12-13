@@ -25,7 +25,7 @@ pub struct SelfHostLLVM {
     }
 
     private fun emit_byte(mut out: Span<u8>, at pos: usize, _ b: u8) -> usize {
-        if pos < out.len { out[pos] = b }
+        if pos < out.count { out[pos] = b }
         pos + 1
     }
 
@@ -282,8 +282,8 @@ pub struct SelfHostLLVM {
 
     /// Lowers a multi-function `SsaIR` stream (`FN_BEGIN`/`PARAM`/`CALL`) into valid LLVM IR text.
     pub fun emit_llvm_module(_ insts: Span<u64>, count: usize, mut out: Span<u8>) -> usize {
-        if out.len < 64 { return 0 }
-        let hi: usize = count <= insts.len ? count : insts.len
+        if out.count < 64 { return 0 }
+        let hi: usize = count <= insts.count ? count : insts.count
         var p: usize = 0
         var in_fn: bool = false
         for i in 0..hi {
@@ -306,9 +306,9 @@ pub struct SelfHostLLVM {
 
     /// Lowers `insts[0..count)` into complete valid LLVM IR text in `out`; returns byte count.
     pub fun emit_llvm_ir(_ insts: Span<u64>, count: usize, mut out: Span<u8>) -> usize {
-        if out.len < 64 { return 0 }
+        if out.count < 64 { return 0 }
         var p: usize = SelfHostLLVM.emit_header(mut out)
-        let hi: usize = count <= insts.len ? count : insts.len
+        let hi: usize = count <= insts.count ? count : insts.count
         for i in 0..hi {
             p = SelfHostLLVM.emit_inst(insts[i], mut out, at: p)
         }

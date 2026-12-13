@@ -126,8 +126,8 @@ struct VerifierSoundnessTests {
                 0
             }
             pub fun oob(_ xs: Span<u8>, _ i: usize) -> u8
-            spec { requires xs.len > 0 } {
-                if i >= xs.len { return xs[i] }
+            spec { requires xs.count > 0 } {
+                if i >= xs.count { return xs[i] }
                 xs[i]
             }
             pub fun clamp(_ v: u32, _ hi: u32) -> u32
@@ -262,7 +262,7 @@ struct VerifierSoundnessTests {
             pub fun write_many(mut out: Span<u8>, tag: u8, mode: u8, flag: bool) -> usize
             spec {
                 effects no_alloc, no_recursion
-                requires out.len >= 64
+                requires out.count >= 64
                 ensures  result <= 64
             } {
                 var p: usize = 0

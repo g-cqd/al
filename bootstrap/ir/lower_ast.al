@@ -35,7 +35,7 @@ pub struct AstToSsaIR {
         let len: usize = tok_len(tok)
         var h: u64 = 14695981039346656037
         for i in 0..len {
-            if off + i < src.len {
+            if off + i < src.count {
                 h = (h ^ (src[off + i] as u64)) *% 1099511628211
             }
         }
@@ -47,7 +47,7 @@ pub struct AstToSsaIR {
         let len: usize = tok_len(tok)
         var acc: u32 = 0
         for i in 0..len {
-            if off + i < src.len {
+            if off + i < src.count {
                 let b: u8 = src[off + i]
                 if b >= 48 && b <= 57 {
                     acc = acc *% 10 +% ((b - 48) as u32)
@@ -59,7 +59,7 @@ pub struct AstToSsaIR {
 
     private fun lookup_sym(_ key: u64, _ sym_keys: Span<u64>, _ sym_regs: Span<u32>, sym_n: usize) -> u32 {
         for i in 0..sym_n {
-            if i < sym_keys.len && i < sym_regs.len && sym_keys[i] == key {
+            if i < sym_keys.count && i < sym_regs.count && sym_keys[i] == key {
                 return sym_regs[i]
             }
         }
@@ -67,7 +67,7 @@ pub struct AstToSsaIR {
     }
 
     private fun find_first_body(_ src: Span<u8>, _ tokens: Span<u64>) -> usize {
-        let n: usize = tokens.len
+        let n: usize = tokens.count
         for i in 0..n {
             if tok_kind(tokens[i]) == 4 {
                 var j: usize = i + 2
@@ -101,7 +101,7 @@ pub struct AstToSsaIR {
         let val: u32 = k == 26 ? AstToSsaIR.parse_dec(src, tok) : (k == 23 ? 1 : 0)
         let vreg: u32 = state[1]
         let cnt: usize = state[0] as usize
-        if cnt < out_insts.len && vreg < 4096 {
+        if cnt < out_insts.count && vreg < 4096 {
             out_insts[cnt] = SsaIR.pack(1, dst: vreg, lhs: 0, rhs: 0, imm20: val)
             state[0] = (cnt + 1) as u32
             state[1] = vreg + 1
@@ -118,7 +118,7 @@ pub struct AstToSsaIR {
     ) -> u32 {
         let dst: u32 = state[1]
         let cnt: usize = state[0] as usize
-        if cnt < out_insts.len && dst < 4096 && then_reg < 4096 && else_reg < 4096 && cond_reg < 4096 {
+        if cnt < out_insts.count && dst < 4096 && then_reg < 4096 && else_reg < 4096 && cond_reg < 4096 {
             out_insts[cnt] = SsaIR.pack(13, dst: dst, lhs: then_reg, rhs: else_reg, imm20: cond_reg)
             state[0] = (cnt + 1) as u32
             state[1] = dst + 1
@@ -152,7 +152,7 @@ pub struct AstToSsaIR {
             )
             let dst: u32 = state[1]
             let cnt: usize = state[0] as usize
-            if cnt < out_insts.len && dst < 4096 && acc < 4096 && rhs < 4096 {
+            if cnt < out_insts.count && dst < 4096 && acc < 4096 && rhs < 4096 {
                 out_insts[cnt] = SsaIR.pack(op, dst: dst, lhs: acc, rhs: rhs, imm20: 0)
                 state[0] = (cnt + 1) as u32
                 state[1] = dst + 1
@@ -264,7 +264,7 @@ pub struct AstToSsaIR {
         let reg: u32 = AstToSsaIR.lower_expr(
             src, tokens, at: eq_pos + 1, limit_idx: end, sym_keys, sym_regs, sym_n: sym_n, mut state, mut out_insts
         )
-        if sym_n < sym_keys.len && sym_n < sym_regs.len {
+        if sym_n < sym_keys.count && sym_n < sym_regs.count {
             sym_keys[sym_n] = name_key
             sym_regs[sym_n] = reg
             state[3] = (sym_n + 1) as u32
@@ -283,10 +283,10 @@ pub struct AstToSsaIR {
         mut state: Span<u32>,
         mut out_insts: Span<u64>
     ) -> usize {
-        if state.len < 4 { return 0 }
+        if state.count < 4 { return 0 }
         state[0] = 0; state[1] = 0; state[2] = 0; state[3] = 0
         let bstart: usize = AstToSsaIR.find_first_body(src, tokens)
-        if bstart >= tokens.len { return 0 }
+        if bstart >= tokens.count { return 0 }
         let bend: usize = ModuleChecker.skip_balanced(tokens, start: bstart, open_k: 33, close_k: 34)
         let lim: usize = bend > 0 ? bend - 1 : 0
         var i: usize = bstart + 1
@@ -306,7 +306,7 @@ pub struct AstToSsaIR {
             if k == 17 { break }
         }
         let cnt: usize = state[0] as usize
-        if cnt < out_insts.len && last_reg < 4096 {
+        if cnt < out_insts.count && last_reg < 4096 {
             out_insts[cnt] = SsaIR.pack(9, dst: 0, lhs: last_reg, rhs: 0, imm20: 0)
             state[0] = (cnt + 1) as u32
         }

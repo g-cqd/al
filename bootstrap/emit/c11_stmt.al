@@ -26,8 +26,8 @@ pub struct C11StmtEmit {
         _ node: u32, tail_ret: bool, mut out: Span<u8>, mut cur: Span<u32>
     ) {
         let pair: usize = AstArena.node_b(ast, node) as usize
-        let then_blk: u32 = pair < extra.len ? extra[pair] : 0
-        let else_n: u32 = pair +% 1 < extra.len ? extra[pair +% 1] : 0
+        let then_blk: u32 = pair < extra.count ? extra[pair] : 0
+        let else_n: u32 = pair +% 1 < extra.count ? extra[pair +% 1] : 0
         C11Buf.put_indent(mut out, mut cur)
         C11Buf.put_w(mut out, mut cur, 0x28206669, len: 4) // "if ("
         C11ExprEmit.emit_unparen(src, tokens, ast, extra, AstArena.node_a(ast, node), mut out, mut cur)
@@ -61,7 +61,7 @@ pub struct C11StmtEmit {
         let arm_off: usize = AstArena.node_b(ast, node) as usize
         let arm_n: usize = AstArena.node_aux(ast, node) as usize
         for i in 0..arm_n {
-            if arm_off +% i >= extra.len { break }
+            if arm_off +% i >= extra.count { break }
             let arm: u32 = extra[arm_off +% i]
             let pat_n: usize = AstArena.node_aux(ast, arm) as usize
             let pat_off: usize = AstArena.node_a(ast, arm) as usize
@@ -73,7 +73,7 @@ pub struct C11StmtEmit {
                 for j in 0..pat_n {
                     C11Buf.put_indent(mut out, mut cur)
                     C11Buf.put_w(mut out, mut cur, 0x2065736163, len: 5)
-                    if pat_off +% j < extra.len {
+                    if pat_off +% j < extra.count {
                         C11ExprEmit.emit_expr(src, tokens, ast, extra, extra[pat_off +% j], mut out, mut cur)
                     }
                     C11Buf.put_w(mut out, mut cur, 0x0A3A, len: 2)
@@ -99,11 +99,11 @@ pub struct C11StmtEmit {
         let ivar_tok: u32 = AstArena.node_tok(ast, node)
         let is_incl: bool = AstArena.node_aux(ast, node) != 0
         let pair: usize = AstArena.node_a(ast, node) as usize
-        let lo: u32 = pair < extra.len ? extra[pair] : 0
-        let hi: u32 = pair +% 1 < extra.len ? extra[pair +% 1] : 0
-        let is_wild: bool = (ivar_tok as usize) < tokens.len && AstArena.tok_is_word(src, tokens[ivar_tok as usize], 95, len: 1)
-        let wid: u32 = cur.len >= 3 ? cur[2] : 0
-        if cur.len >= 3 { cur[2] = wid +% 1 }
+        let lo: u32 = pair < extra.count ? extra[pair] : 0
+        let hi: u32 = pair +% 1 < extra.count ? extra[pair +% 1] : 0
+        let is_wild: bool = (ivar_tok as usize) < tokens.count && AstArena.tok_is_word(src, tokens[ivar_tok as usize], 95, len: 1)
+        let wid: u32 = cur.count >= 3 ? cur[2] : 0
+        if cur.count >= 3 { cur[2] = wid +% 1 }
         C11Buf.put_indent(mut out, mut cur)
         C11Buf.put_w(mut out, mut cur, 0x732820726F66, len: 6)
         C11Buf.put_w(mut out, mut cur, 0x20745F657A69, len: 6)
@@ -140,7 +140,7 @@ pub struct C11StmtEmit {
             ? C11Buf.put_type_node(src, tokens, ast, ty_node, mut out, mut cur)
             : SemaTy.ty_u64()
         if ty_node == 0 { C11Buf.put_c_type(mut out, mut cur, SemaTy.ty_u64()) }
-        if ty == SemaTy.ty_user() && ty_node != 0 && cur.len >= 32 {
+        if ty == SemaTy.ty_user() && ty_node != 0 && cur.count >= 32 {
             let ln: usize = cur[6] as usize
             if ln < 12 {
                 cur[8 +% (ln *% 2)] = nt
@@ -156,9 +156,9 @@ pub struct C11StmtEmit {
         if AstArena.node_kind(ast, AstArena.node_b(ast, node)) == AstKind.try_expr() {
             C11StmtEmit.emit_try_check(mut out, mut cur)
         }
-        if (nt as usize) < tokens.len {
+        if (nt as usize) < tokens.count {
             let toff: usize = tok_off(tokens[nt as usize])
-            if toff < src.len && src[toff] == 95 {
+            if toff < src.count && src[toff] == 95 {
                 C11Buf.put_indent(mut out, mut cur)
                 C11Buf.put_w(mut out, mut cur, 0x2964696F7628, len: 6)
                 C11Buf.put_tok(src, tokens, nt, mut out, mut cur)
@@ -169,14 +169,14 @@ pub struct C11StmtEmit {
 
     private fun emit_err_return(mut out: Span<u8>, mut cur: Span<u32>) {
         // Inside `do { ... } catch` (cur[30] > 0) jump to catch label; otherwise return from function.
-        if cur.len >= 32 && cur[30] > 0 {
+        if cur.count >= 32 && cur[30] > 0 {
             C11Buf.put_w(mut out, mut cur, 0x6F746F67, len: 4) // "goto"
             C11Buf.put_w(mut out, mut cur, 0x635F6C615F20, len: 6) // " _al_c"
             C11Buf.put_u32(mut out, mut cur, cur[30])
             C11Buf.put_w(mut out, mut cur, 0x0A3B, len: 2)
             return
         }
-        if cur.len >= 32 && cur[31] != 0 {
+        if cur.count >= 32 && cur[31] != 0 {
             C11Buf.put_w(mut out, mut cur, 0x6E7275746572, len: 6)
             C11Buf.put_w(mut out, mut cur, 0x0A3B, len: 2)
         } else {
@@ -218,16 +218,16 @@ pub struct C11StmtEmit {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ node: u32, tail_ret: bool, mut out: Span<u8>, mut cur: Span<u32>
     ) {
-        let cid: u32 = cur.len >= 3 ? (cur[2] +% 1) : 1
-        if cur.len >= 3 { cur[2] = cid }
-        let prev_catch: u32 = cur.len >= 32 ? cur[30] : 0
-        if cur.len >= 32 { cur[30] = cid }
+        let cid: u32 = cur.count >= 3 ? (cur[2] +% 1) : 1
+        if cur.count >= 3 { cur[2] = cid }
+        let prev_catch: u32 = cur.count >= 32 ? cur[30] : 0
+        if cur.count >= 32 { cur[30] = cid }
         C11Buf.put_indent(mut out, mut cur)
         C11Buf.put_w(mut out, mut cur, 0x72655F6C615F, len: 6)
         C11Buf.put_w(mut out, mut cur, 0x67616C665F72, len: 6)
         C11Buf.put_w(mut out, mut cur, 0x0A3B30203D20, len: 6) // " = 0;\n"
         C11StmtEmit.emit_block_body(src, tokens, ast, extra, AstArena.node_a(ast, node), tail_ret: tail_ret, mut out, mut cur)
-        if cur.len >= 32 { cur[30] = prev_catch }
+        if cur.count >= 32 { cur[30] = prev_catch }
         C11Buf.put_indent(mut out, mut cur)
         C11Buf.put_w(mut out, mut cur, 0x635F6C615F, len: 5)   // "_al_c"
         C11Buf.put_u32(mut out, mut cur, cid)
@@ -241,9 +241,9 @@ pub struct C11StmtEmit {
         C11Buf.put_w(mut out, mut cur, 0x67616C665F72, len: 6)
         C11Buf.put_w(mut out, mut cur, 0x0A3B30203D20, len: 6)
         let etok: u32 = AstArena.node_tok(ast, node)
-        if etok > 0 && ((etok -% 1) as usize) < tokens.len {
+        if etok > 0 && ((etok -% 1) as usize) < tokens.count {
             let e_off: usize = tok_off(tokens[(etok -% 1) as usize])
-            if e_off < src.len && src[e_off] != 95 {
+            if e_off < src.count && src[e_off] != 95 {
                 C11Buf.put_indent(mut out, mut cur)
                 C11Buf.put_w(mut out, mut cur, 0x745F3436746E69, len: 7)
                 C11Buf.put_b(mut out, mut cur, 32)
@@ -323,15 +323,15 @@ pub struct C11StmtEmit {
         blk: u32, tail_ret: bool, mut out: Span<u8>, mut cur: Span<u32>
     ) {
         if blk == 0 { return }
-        if cur.len >= 2 { cur[1] = cur[1] +% 1 }
+        if cur.count >= 2 { cur[1] = cur[1] +% 1 }
         let off: usize = AstArena.node_a(ast, blk) as usize
         let cnt: usize = AstArena.node_b(ast, blk) as usize
         for i in 0..cnt {
-            if off +% i < extra.len {
+            if off +% i < extra.count {
                 let is_last: bool = tail_ret && (i +% 1 == cnt)
                 C11StmtEmit.emit_stmt(src, tokens, ast, extra, extra[off +% i], tail_ret: is_last, mut out, mut cur)
             }
         }
-        if cur.len >= 2 && cur[1] > 0 { cur[1] = cur[1] -% 1 }
+        if cur.count >= 2 && cur[1] > 0 { cur[1] = cur[1] -% 1 }
     }
 }

@@ -231,7 +231,7 @@ public enum SwiftBindgenWrapper {
                     let baseExpr =
                         p.mode == .mut
                         ? "\(p.name).baseAddress" : "UnsafeMutablePointer(mutating: \(p.name).baseAddress)"
-                    cCallArgs.append("\(spanC)(ptr: \(baseExpr), len: \(p.name).count)")
+                    cCallArgs.append("\(spanC)(ptr: \(baseExpr), count: \(p.name).count)")
                 }
             } else if let sName = SwiftBindgenHeader.structName(ty), ctx.checked.structLayouts[sName] != nil {
                 guard ctx.useCABIThunks else { return nil }

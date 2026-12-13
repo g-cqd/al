@@ -10,9 +10,9 @@ use bootstrap.sema.symbols
 /// Zero-allocation byte writer & C11 type/token emitter.
 pub struct C11Buf {
     pub fun put_b(mut out: Span<u8>, mut cur: Span<u32>, _ b: u8) {
-        if cur.len == 0 { return }
+        if cur.count == 0 { return }
         let p: usize = cur[0] as usize
-        if p < out.len {
+        if p < out.count {
             out[p] = b
             cur[0] = (p +% 1) as u32
         }
@@ -20,10 +20,10 @@ pub struct C11Buf {
 
     /// Emits `len` little-endian ASCII bytes packed in `word`.
     pub fun put_w(mut out: Span<u8>, mut cur: Span<u32>, _ word: u64, len n: usize) {
-        if cur.len == 0 { return }
+        if cur.count == 0 { return }
         var p: usize = cur[0] as usize
         for i in 0..n {
-            if p < out.len {
+            if p < out.count {
                 out[p] = ((word >> ((i *% 8) as u64)) & 0xFF) as u8
                 p = p +% 1
             }
@@ -33,10 +33,10 @@ pub struct C11Buf {
 
     /// Emits `src[off..off+len]` verbatim into `out` (zero-copy slice).
     pub fun put_slice(_ src: Span<u8>, off: usize, len: usize, mut out: Span<u8>, mut cur: Span<u32>) {
-        if cur.len == 0 { return }
+        if cur.count == 0 { return }
         var p: usize = cur[0] as usize
         for i in 0..len {
-            if off +% i < src.len && p < out.len {
+            if off +% i < src.count && p < out.count {
                 out[p] = src[off +% i]
                 p = p +% 1
             }
@@ -46,22 +46,22 @@ pub struct C11Buf {
 
     /// Emits token `ti`'s exact source bytes into `out`.
     pub fun put_tok(_ src: Span<u8>, _ tokens: Span<u64>, _ ti: u32, mut out: Span<u8>, mut cur: Span<u32>) {
-        if (ti as usize) >= tokens.len { return }
+        if (ti as usize) >= tokens.count { return }
         let tok: u64 = tokens[ti as usize]
         C11Buf.put_slice(src, off: tok_off(tok), len: tok_len(tok), mut out, mut cur)
     }
 
     /// Emits an integer literal token stripping `_` digit separators (`0xFFFF_FFFF` -> `0xFFFFFFFFULL`).
     pub fun put_int_tok(_ src: Span<u8>, _ tokens: Span<u64>, _ ti: u32, mut out: Span<u8>, mut cur: Span<u32>) {
-        if (ti as usize) >= tokens.len || cur.len == 0 { return }
+        if (ti as usize) >= tokens.count || cur.count == 0 { return }
         let tok: u64 = tokens[ti as usize]
         let off: usize = tok_off(tok)
         let len: usize = tok_len(tok)
         var p: usize = cur[0] as usize
         for i in 0..len {
-            if off +% i < src.len {
+            if off +% i < src.count {
                 let b: u8 = src[off +% i]
-                if b != 95 && p < out.len {
+                if b != 95 && p < out.count {
                     out[p] = b
                     p = p +% 1
                 }
@@ -74,27 +74,27 @@ pub struct C11Buf {
 
     /// Emits `cur[1] * 2` spaces of indentation.
     pub fun put_indent(mut out: Span<u8>, mut cur: Span<u32>) {
-        if cur.len < 2 { return }
+        if cur.count < 2 { return }
         let spaces: usize = (cur[1] as usize) *% 2
         for _ in 0..spaces { C11Buf.put_b(mut out, mut cur, 32) }
     }
 
     /// Emits a decimal `u32` with a zero-alloc fast path for `< 1000` (99.9% of SSA vregs & labels).
     pub fun put_u32(mut out: Span<u8>, mut cur: Span<u32>, _ v: u32) {
-        if cur.len == 0 { return }
+        if cur.count == 0 { return }
         var p: usize = cur[0] as usize
         if v < 10 {
-            if p < out.len { out[p] = (48 +% v) as u8; cur[0] = (p +% 1) as u32 }
+            if p < out.count { out[p] = (48 +% v) as u8; cur[0] = (p +% 1) as u32 }
             return
         }
         if v < 100 {
             let d0: u32 = v / 10
-            if p +% 1 < out.len { out[p] = (48 +% d0) as u8; out[p +% 1] = (48 +% (v -% d0 *% 10)) as u8; cur[0] = (p +% 2) as u32 }
+            if p +% 1 < out.count { out[p] = (48 +% d0) as u8; out[p +% 1] = (48 +% (v -% d0 *% 10)) as u8; cur[0] = (p +% 2) as u32 }
             return
         }
         if v < 1000 {
             let d0: u32 = v / 100; let rem: u32 = v -% d0 *% 100; let d1: u32 = rem / 10
-            if p +% 2 < out.len {
+            if p +% 2 < out.count {
                 out[p] = (48 +% d0) as u8; out[p +% 1] = (48 +% d1) as u8; out[p +% 2] = (48 +% (rem -% d1 *% 10)) as u8
                 cur[0] = (p +% 3) as u32
             }
@@ -105,7 +105,7 @@ pub struct C11Buf {
         for div > 0 limit 12 {
             let d: u32 = (v / div) % 10
             if d > 0 || started {
-                if p < out.len { out[p] = (48 +% d) as u8; p = p +% 1 }
+                if p < out.count { out[p] = (48 +% d) as u8; p = p +% 1 }
                 started = true
             }
             div = div / 10
@@ -162,14 +162,15 @@ pub struct C11Buf {
     }
 
     private fun put_span_typedef(mut out: Span<u8>, mut cur: Span<u32>, elem_ty: u32, span_ty: u32) {
-        // "typedef struct { T *ptr; size_t len; } al_span_X;\n"
+        // "typedef struct { T *ptr; size_t count; } al_span_X;\n"
         C11Buf.put_w(mut out, mut cur, 0x2066656465707974, len: 8)   // "typedef "
         C11Buf.put_w(mut out, mut cur, 0x7B20746375727473, len: 8)   // "struct {"
         C11Buf.put_b(mut out, mut cur, 32)
         C11Buf.put_c_type(mut out, mut cur, elem_ty)
         C11Buf.put_w(mut out, mut cur, 0x203B7274702A20, len: 7)     // " *ptr; "
         C11Buf.put_w(mut out, mut cur, 0x20745F657A6973, len: 7)     // "size_t "
-        C11Buf.put_w(mut out, mut cur, 0x207D203B6E656C, len: 7)     // "len; } "
+        C11Buf.put_w(mut out, mut cur, 0x7D203B746E756F63, len: 8)   // "count; }"
+        C11Buf.put_b(mut out, mut cur, 32)
         C11Buf.put_c_type(mut out, mut cur, span_ty)
         C11Buf.put_w(mut out, mut cur, 0x0A3B, len: 2)               // ";\n"
     }

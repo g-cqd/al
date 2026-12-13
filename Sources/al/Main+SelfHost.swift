@@ -168,13 +168,13 @@ extension AlCLI {
         let instCount: Int = srcBytes.withUnsafeMutableBufferPointer { sBuf in
             toks.withUnsafeMutableBufferPointer { tBuf in
                 lexScratch.withUnsafeMutableBufferPointer { scBuf in
-                    let srcSpan = al_span_u8(ptr: sBuf.baseAddress, len: sBuf.count)
+                    let srcSpan = al_span_u8(ptr: sBuf.baseAddress, count: sBuf.count)
                     let tCount = al_lex_tokenize(
                         srcSpan,
-                        al_span_u64(ptr: tBuf.baseAddress, len: tBuf.count),
-                        al_span_u8(ptr: scBuf.baseAddress, len: scBuf.count)
+                        al_span_u64(ptr: tBuf.baseAddress, count: tBuf.count),
+                        al_span_u8(ptr: scBuf.baseAddress, count: scBuf.count)
                     )
-                    let exactToks = al_span_u64(ptr: tBuf.baseAddress, len: tCount)
+                    let exactToks = al_span_u64(ptr: tBuf.baseAddress, count: tCount)
                     return symKeys.withUnsafeMutableBufferPointer { skBuf in
                         symRegs.withUnsafeMutableBufferPointer { srBuf in
                             lowerState.withUnsafeMutableBufferPointer { stBuf in
@@ -183,10 +183,10 @@ extension AlCLI {
                                         al_lower_fn_to_ir(
                                             srcSpan,
                                             exactToks,
-                                            al_span_u64(ptr: skBuf.baseAddress, len: skBuf.count),
-                                            al_span_u32(ptr: srBuf.baseAddress, len: srBuf.count),
-                                            al_span_u32(ptr: stBuf.baseAddress, len: stBuf.count),
-                                            al_span_u64(ptr: iBuf.baseAddress, len: iBuf.count)
+                                            al_span_u64(ptr: skBuf.baseAddress, count: skBuf.count),
+                                            al_span_u32(ptr: srBuf.baseAddress, count: srBuf.count),
+                                            al_span_u32(ptr: stBuf.baseAddress, count: stBuf.count),
+                                            al_span_u64(ptr: iBuf.baseAddress, count: iBuf.count)
                                         )
                                     )
                                 }
@@ -204,10 +204,10 @@ extension AlCLI {
                 constVal.withUnsafeMutableBufferPointer { vBuf in
                     Int(
                         al_ir_fold_stream(
-                            al_span_u64(ptr: iBuf.baseAddress, len: iBuf.count),
+                            al_span_u64(ptr: iBuf.baseAddress, count: iBuf.count),
                             instCount,
-                            al_span_u8(ptr: cBuf.baseAddress, len: cBuf.count),
-                            al_span_u32(ptr: vBuf.baseAddress, len: vBuf.count)
+                            al_span_u8(ptr: cBuf.baseAddress, count: cBuf.count),
+                            al_span_u32(ptr: vBuf.baseAddress, count: vBuf.count)
                         )
                     )
                 }
@@ -216,10 +216,10 @@ extension AlCLI {
         _ = insts.withUnsafeMutableBufferPointer { iBuf in
             regMap.withUnsafeMutableBufferPointer { rBuf in
                 al_ir_alloc_regs(
-                    al_span_u64(ptr: iBuf.baseAddress, len: iBuf.count),
+                    al_span_u64(ptr: iBuf.baseAddress, count: iBuf.count),
                     instCount,
                     8,
-                    al_span_u32(ptr: rBuf.baseAddress, len: rBuf.count)
+                    al_span_u32(ptr: rBuf.baseAddress, count: rBuf.count)
                 )
             }
         }
@@ -244,9 +244,9 @@ extension AlCLI {
         var output = [UInt8](repeating: 0, count: 4096)
         var scratch = [UInt8](repeating: 0, count: 2048)
         let outLen: Int = lowered.insts.withUnsafeMutableBufferPointer { iBuf in
-            let iSpan = al_span_u64(ptr: iBuf.baseAddress, len: iBuf.count)
+            let iSpan = al_span_u64(ptr: iBuf.baseAddress, count: iBuf.count)
             return output.withUnsafeMutableBufferPointer { oBuf in
-                let oSpan = al_span_u8(ptr: oBuf.baseAddress, len: oBuf.count)
+                let oSpan = al_span_u8(ptr: oBuf.baseAddress, count: oBuf.count)
                 switch target {
                     case "wasm":
                         return scratch.withUnsafeMutableBufferPointer { scBuf in
@@ -254,7 +254,7 @@ extension AlCLI {
                                 al_ir_emit_wasm(
                                     iSpan,
                                     instCount,
-                                    al_span_u8(ptr: scBuf.baseAddress, len: scBuf.count),
+                                    al_span_u8(ptr: scBuf.baseAddress, count: scBuf.count),
                                     oSpan
                                 )
                             )
@@ -265,7 +265,7 @@ extension AlCLI {
                                 al_ir_emit_arm64(
                                     iSpan,
                                     instCount,
-                                    al_span_u32(ptr: rBuf.baseAddress, len: rBuf.count),
+                                    al_span_u32(ptr: rBuf.baseAddress, count: rBuf.count),
                                     oSpan
                                 )
                             )

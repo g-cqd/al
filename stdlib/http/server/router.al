@@ -26,7 +26,7 @@ pub struct Router {
     private fun eq_word(_ buf: Span<u8>, off: usize, len n: usize, _ word: u64, word_len: usize) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires off <= 1_000_000 && n <= 65_536 && off + n <= buf.len && word_len <= 8
+        requires off <= 1_000_000 && n <= 65_536 && off + n <= buf.count && word_len <= 8
     } {
         if n != word_len { return false }
         var w: u64 = 0
@@ -40,7 +40,7 @@ pub struct Router {
     private fun has_prefix(_ buf: Span<u8>, off: usize, len n: usize, _ word: u64, plen: usize) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires off <= 1_000_000 && n <= 65_536 && off + n <= buf.len && plen <= 8
+        requires off <= 1_000_000 && n <= 65_536 && off + n <= buf.count && plen <= 8
     } {
         if n < plen { return false }
         var w: u64 = 0
@@ -53,7 +53,7 @@ pub struct Router {
     private fun is_plaintext(_ buf: Span<u8>, off: usize, len n: usize) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires off <= 1_000_000 && n <= 65_536 && off + n <= buf.len
+        requires off <= 1_000_000 && n <= 65_536 && off + n <= buf.count
     } {
         n == 10 && Router.has_prefix(buf, off: off, len: n, 0x65746E69616C702F, plen: 8)
             && buf[off + 8] == 120 && buf[off + 9] == 116
@@ -62,7 +62,7 @@ pub struct Router {
     private fun match_get_route(_ buf: Span<u8>, off: usize, len n: usize) -> RouteMatch
     spec {
         effects no_alloc, no_recursion
-        requires off <= 1_000_000 && n <= 65_536 && off + n <= buf.len
+        requires off <= 1_000_000 && n <= 65_536 && off + n <= buf.count
         ensures  result.route_id <= 4
     } {
         if Router.eq_word(buf, off: off, len: n, 0x6E6F736A2F, word_len: 5) {
@@ -84,7 +84,7 @@ pub struct Router {
     pub fun match_parity(_ buf: Span<u8>, method: u8, path_off off: usize, path_len n: usize) -> RouteMatch
     spec {
         effects no_alloc, no_recursion
-        requires off <= 1_000_000 && n <= 65_536 && off + n <= buf.len
+        requires off <= 1_000_000 && n <= 65_536 && off + n <= buf.count
     } {
         if method == HttpMethod.post() && Router.eq_word(buf, off: off, len: n, 0x6F6863652F, word_len: 5) {
             return RouteMatch(route_id: Router.echo_post(), param_off: 0, param_len: 0)

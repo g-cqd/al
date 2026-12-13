@@ -178,22 +178,22 @@ pub struct Argon2 {
         Argon2.write_le32(mut prefixed, at: 0, target_len as u32)
         for i in 0..in_len { prefixed[4 + i] = input[i] }
         if target_len <= 64 {
-            Blake2b.hash(prefixed, byte_len: in_len + 4, mut out, digest_len: target_len)
+            Blake2b.hash(prefixed, count: in_len + 4, mut out, digest_len: target_len)
             ConstantTime.wipe(mut prefixed); HeapBuf.free(prefixed); return
         }
         var cur: Span<u8> = StackBuf.alloc(64); var nxt: Span<u8> = StackBuf.alloc(64)
-        Blake2b.hash(prefixed, byte_len: in_len + 4, mut cur, digest_len: 64)
+        Blake2b.hash(prefixed, count: in_len + 4, mut cur, digest_len: 64)
         ConstantTime.wipe(mut prefixed); HeapBuf.free(prefixed)
         for i in 0..32 { out[i] = cur[i] }
         var pos: usize = 32
         for (target_len - pos) > 64 limit target_len - pos {
-            Blake2b.hash(cur, byte_len: 64, mut nxt, digest_len: 64)
+            Blake2b.hash(cur, count: 64, mut nxt, digest_len: 64)
             for i in 0..32 { out[pos + i] = nxt[i] }
             for i in 0..64 { cur[i] = nxt[i] }
             pos += 32
         }
         let tail: usize = target_len - pos
-        Blake2b.hash(cur, byte_len: 64, mut nxt, digest_len: tail)
+        Blake2b.hash(cur, count: 64, mut nxt, digest_len: tail)
         for i in 0..tail { out[pos + i] = nxt[i] }
         ConstantTime.wipe(mut cur); ConstantTime.wipe(mut nxt)
     }
@@ -202,17 +202,17 @@ pub struct Argon2 {
         _ pwd: Span<u8>, _ salt: Span<u8>, _ secret: Span<u8>, _ ad: Span<u8>,
         memory_kib: u32, passes: u32, lanes: u32, tag_len: u32, variant: u32, mut seed_out: Span<u8>
     ) {
-        let total: usize = 40 + pwd.len + salt.len + secret.len + ad.len
+        let total: usize = 40 + pwd.count + salt.count + secret.count + ad.count
         var buf: Span<u8> = HeapBuf.alloc(total)
         Argon2.write_le32(mut buf, at: 0, lanes); Argon2.write_le32(mut buf, at: 4, tag_len)
         Argon2.write_le32(mut buf, at: 8, memory_kib); Argon2.write_le32(mut buf, at: 12, passes)
         Argon2.write_le32(mut buf, at: 16, 0x13); Argon2.write_le32(mut buf, at: 20, variant)
         var p: usize = 24
-        Argon2.write_le32(mut buf, at: p, pwd.len as u32); p += 4; for i in 0..pwd.len { buf[p + i] = pwd[i] }; p += pwd.len
-        Argon2.write_le32(mut buf, at: p, salt.len as u32); p += 4; for i in 0..salt.len { buf[p + i] = salt[i] }; p += salt.len
-        Argon2.write_le32(mut buf, at: p, secret.len as u32); p += 4; for i in 0..secret.len { buf[p + i] = secret[i] }; p += secret.len
-        Argon2.write_le32(mut buf, at: p, ad.len as u32); p += 4; for i in 0..ad.len { buf[p + i] = ad[i] }
-        Blake2b.hash(buf, byte_len: total, mut seed_out, digest_len: 64)
+        Argon2.write_le32(mut buf, at: p, pwd.count as u32); p += 4; for i in 0..pwd.count { buf[p + i] = pwd[i] }; p += pwd.count
+        Argon2.write_le32(mut buf, at: p, salt.count as u32); p += 4; for i in 0..salt.count { buf[p + i] = salt[i] }; p += salt.count
+        Argon2.write_le32(mut buf, at: p, secret.count as u32); p += 4; for i in 0..secret.count { buf[p + i] = secret[i] }; p += secret.count
+        Argon2.write_le32(mut buf, at: p, ad.count as u32); p += 4; for i in 0..ad.count { buf[p + i] = ad[i] }
+        Blake2b.hash(buf, count: total, mut seed_out, digest_len: 64)
         ConstantTime.wipe(mut buf); HeapBuf.free(buf)
     }
 
@@ -261,7 +261,7 @@ pub struct Argon2 {
                 for b in 0..8 { last_bytes[w * 8 + b] = last_bytes[w * 8 + b] ^ (((word >> ((b as u64) * 8)) & 0xFF) as u8) }
             }
         }
-        Argon2.variable_hash(last_bytes, in_len: 1024, mut tag_out, target_len: tag_out.len)
+        Argon2.variable_hash(last_bytes, in_len: 1024, mut tag_out, target_len: tag_out.count)
         ConstantTime.wipe(mut last_bytes)
     }
 
@@ -270,12 +270,12 @@ pub struct Argon2 {
         _ pwd: Span<u8>, _ salt: Span<u8>, _ secret: Span<u8>, _ ad: Span<u8>,
         memory_kib: u32, passes: u32, lanes: u32, variant: u32, threads: u32, mut tag_out: Span<u8>
     ) -> i32 {
-        if !Argon2.valid_params(memory_kib: memory_kib, passes: passes, lanes: lanes, tag_len: tag_out.len as u32) { return -1 }
+        if !Argon2.valid_params(memory_kib: memory_kib, passes: passes, lanes: lanes, tag_len: tag_out.count as u32) { return -1 }
         let dit: u64 = ConstantTime.begin_timing_safe()
         let lane_len: u32 = Argon2.lane_length(memory_kib: memory_kib, lanes: lanes)
         let total_words: usize = (lanes as usize) * (lane_len as usize) * 128
         var mem: Span<u64> = HeapBuf.mmap_u64(total_words); var seed: Span<u8> = StackBuf.alloc(64)
-        Argon2.initial_seed(pwd, salt, secret, ad, memory_kib: memory_kib, passes: passes, lanes: lanes, tag_len: tag_out.len as u32, variant: variant, mut seed)
+        Argon2.initial_seed(pwd, salt, secret, ad, memory_kib: memory_kib, passes: passes, lanes: lanes, tag_len: tag_out.count as u32, variant: variant, mut seed)
         Argon2.seed_initial_blocks(mut mem, seed, lanes: lanes, lane_len: lane_len); ConstantTime.wipe(mut seed)
         let workers: u32 = threads < 1 ? 1 : (threads > lanes ? lanes : threads)
         for pass in 0..(passes as usize) {
@@ -293,7 +293,7 @@ pub struct Argon2 {
         _ expected_tag: Span<u8>, _ pwd: Span<u8>, _ salt: Span<u8>, _ secret: Span<u8>, _ ad: Span<u8>,
         memory_kib: u32, passes: u32, lanes: u32, variant: u32, threads: u32
     ) -> bool {
-        var computed: Span<u8> = HeapBuf.alloc(expected_tag.len)
+        var computed: Span<u8> = HeapBuf.alloc(expected_tag.count)
         let rc: i32 = Argon2.hash(pwd, salt, secret, ad, memory_kib: memory_kib, passes: passes, lanes: lanes, variant: variant, threads: threads, mut computed)
         let matches: bool = rc == 0 && ConstantTime.equal_bytes(computed, expected_tag)
         ConstantTime.wipe(mut computed); HeapBuf.free(computed)

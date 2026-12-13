@@ -11,11 +11,11 @@ pub enum RandomError {
 
 /// Cryptographically secure random byte generator backed directly by `getentropy(2)`.
 pub struct Csprng {
-    /// Fills `out[0..len)` with CSPRNG bytes (`len <= 256` per direct syscall).
+    /// Fills `out[0..count)` with CSPRNG bytes (`len <= 256` per direct syscall).
     pub fun fill(mut out: Span<u8>, len n: usize) throws(RandomError)
     spec {
         effects no_alloc, no_recursion
-        requires n <= out.len && n <= 256
+        requires n <= out.count && n <= 256
     } {
         if n == 0 { return }
         if getentropy(mut out, n) != 0 {

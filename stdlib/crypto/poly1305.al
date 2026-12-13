@@ -34,7 +34,7 @@ pub struct Poly1305 {
     )
     spec {
         effects  constant_time, no_alloc, no_recursion
-        requires h.len >= 5 && r.len >= 5 && s.len >= 4 && blk.len >= 16
+        requires h.count >= 5 && r.count >= 5 && s.count >= 4 && blk.count >= 16
     } {
         let t0: u64 = ChaCha20.load_le32(blk, at: 0) as u64
         let t1: u64 = ChaCha20.load_le32(blk, at: 4) as u64
@@ -72,7 +72,7 @@ pub struct Poly1305 {
     private fun finalize(mut h: Span<u64>, _ key: Span<u8>, mut tag: Span<u8>)
     spec {
         effects  constant_time, no_alloc, no_recursion
-        requires h.len >= 5 && key.len >= 32 && tag.len >= 16
+        requires h.count >= 5 && key.count >= 32 && tag.count >= 16
     } {
         var h0: u64 = h[0]; var h1: u64 = h[1]; var h2: u64 = h[2]
         var h3: u64 = h[3]; var h4: u64 = h[4]
@@ -120,7 +120,7 @@ pub struct Poly1305 {
     private fun init_key(_ key: Span<u8>, mut r: Span<u64>, mut s: Span<u64>)
     spec {
         effects  constant_time, no_alloc, no_recursion
-        requires key.len >= 32 && r.len >= 5 && s.len >= 4
+        requires key.count >= 32 && r.count >= 5 && s.count >= 4
     } {
         let k0: u64 = ChaCha20.load_le32(key, at: 0) as u64
         let k1: u64 = ChaCha20.load_le32(key, at: 4) as u64
@@ -140,7 +140,7 @@ pub struct Poly1305 {
     pub fun mac(_ key: Span<u8>, _ msg: Span<u8>, len count: usize, mut tag: Span<u8>)
     spec {
         effects  constant_time, no_alloc, no_recursion
-        requires key.len >= 32 && count <= msg.len && count <= 1_000_000_000 && tag.len >= 16
+        requires key.count >= 32 && count <= msg.count && count <= 1_000_000_000 && tag.count >= 16
     } {
         var r: Span<u64> = StackBuf.alloc_u64(5)
         var s: Span<u64> = StackBuf.alloc_u64(4)
@@ -177,8 +177,8 @@ pub struct Poly1305 {
     )
     spec {
         effects  constant_time, no_alloc, no_recursion
-        requires key.len >= 32 && aad_n <= aad.len && aad_n <= 1_000_000_000
-        requires ct_n <= ct.len && ct_n <= 1_000_000_000 && tag.len >= 16
+        requires key.count >= 32 && aad_n <= aad.count && aad_n <= 1_000_000_000
+        requires ct_n <= ct.count && ct_n <= 1_000_000_000 && tag.count >= 16
     } {
         var r: Span<u64> = StackBuf.alloc_u64(5)
         var s: Span<u64> = StackBuf.alloc_u64(4)
@@ -238,9 +238,9 @@ pub struct ChaCha20Poly1305 {
     )
     spec {
         effects  constant_time, no_alloc, no_recursion
-        requires key.len >= 32 && nonce.len >= 12
-        requires aad_n <= aad.len && aad_n <= 1_000_000_000
-        requires pt_n <= pt.len && pt_n <= ct.len && pt_n <= 1_000_000_000 && tag.len >= 16
+        requires key.count >= 32 && nonce.count >= 12
+        requires aad_n <= aad.count && aad_n <= 1_000_000_000
+        requires pt_n <= pt.count && pt_n <= ct.count && pt_n <= 1_000_000_000 && tag.count >= 16
     } {
         var otk: Span<u8> = StackBuf.alloc(64)
         ChaCha20.block(key, counter: 0, nonce: nonce, mut otk)
@@ -259,9 +259,9 @@ pub struct ChaCha20Poly1305 {
     ) -> bool
     spec {
         effects  constant_time, no_alloc, no_recursion
-        requires key.len >= 32 && nonce.len >= 12
-        requires aad_n <= aad.len && aad_n <= 1_000_000_000
-        requires ct_n <= ct.len && ct_n <= pt.len && ct_n <= 1_000_000_000 && tag.len >= 16
+        requires key.count >= 32 && nonce.count >= 12
+        requires aad_n <= aad.count && aad_n <= 1_000_000_000
+        requires ct_n <= ct.count && ct_n <= pt.count && ct_n <= 1_000_000_000 && tag.count >= 16
     } {
         var otk: Span<u8> = StackBuf.alloc(64)
         var expected: Span<u8> = StackBuf.alloc(16)
@@ -292,7 +292,7 @@ suite "RFC 8439 Poly1305 & ChaCha20-Poly1305 AEAD Official Vectors" {
         let msg: Span<u8> = "Cryptographic Forum Research Group"
 
         var tag: Span<u8> = StackBuf.alloc(16)
-        Poly1305.mac(key, msg, len: msg.len, mut tag)
+        Poly1305.mac(key, msg, len: msg.count, mut tag)
 
         // Expected RFC 8439 §2.5.2 tag: a8:06:1d:c1:30:51:36:c6:c2:2b:8b:af:0c:01:27:a9
         Poly1305.tag_bytes() == 16 && Poly1305.key_bytes() == 32

@@ -26,7 +26,7 @@ pub struct ModToSsaIR {
     }
 
     private fun lookup_fn(_ fn_keys: Span<u64>, fn_n: usize, _ key: u64) -> u32 {
-        let hi: usize = fn_n <= fn_keys.len ? fn_n : fn_keys.len
+        let hi: usize = fn_n <= fn_keys.count ? fn_n : fn_keys.count
         for i in 0..hi {
             if fn_keys[i] == key { return i as u32 }
         }
@@ -34,7 +34,7 @@ pub struct ModToSsaIR {
     }
 
     private fun lookup_sym(_ sym_keys: Span<u64>, _ sym_regs: Span<u32>, sym_n: usize, _ key: u64) -> u32 {
-        let hi: usize = sym_n <= sym_keys.len && sym_n <= sym_regs.len ? sym_n : 0
+        let hi: usize = sym_n <= sym_keys.count && sym_n <= sym_regs.count ? sym_n : 0
         var found: u32 = 0xFFFF
         for i in 0..hi {
             if sym_keys[i] == key { found = sym_regs[i] }
@@ -44,7 +44,7 @@ pub struct ModToSsaIR {
 
     private fun push_inst(mut out: Span<u64>, mut state: Span<u32>, _ word: u64) {
         let cnt: usize = state[0] as usize
-        if cnt < out.len {
+        if cnt < out.count {
             out[cnt] = word
             state[0] = (cnt + 1) as u32
         }
@@ -55,7 +55,7 @@ pub struct ModToSsaIR {
         let len: usize = tok_len(tok)
         var acc: u32 = 0
         for i in 0..len {
-            if off + i < src.len {
+            if off + i < src.count {
                 let b: u8 = src[off + i]
                 if b >= 48 && b <= 57 { acc = (acc *% 10) +% ((b - 48) as u32) }
             }
@@ -151,7 +151,7 @@ pub struct ModToSsaIR {
         for i < rparen limit rparen - i {
             if tok_kind(tokens[i]) == 25 && i + 1 < rparen && tok_kind(tokens[i + 1]) == 41 {
                 let vreg: u32 = state[1]; let sn: usize = state[3] as usize
-                if vreg < 4096 && argc < 4096 && sn < sym_keys.len && sn < sym_regs.len {
+                if vreg < 4096 && argc < 4096 && sn < sym_keys.count && sn < sym_regs.count {
                     ModToSsaIR.push_inst(mut out, mut state, SsaIR.pack(17, dst: vreg, lhs: argc, rhs: 0, imm20: 0))
                     sym_keys[sn] = AstToSsaIR.hash_tok(src, tokens[i]); sym_regs[sn] = vreg
                     state[1] = vreg + 1; state[3] = (sn + 1) as u32; argc += 1
@@ -181,7 +181,7 @@ pub struct ModToSsaIR {
         let nk: u64 = AstToSsaIR.hash_tok(src, tokens[i + 1])
         let r: u32 = ModToSsaIR.lower_expr(src, tokens, at: eqp + 1, lim: end, fn_keys, fn_n: fn_n, sym_keys, sym_regs, mut state, mut out)
         let sn: usize = state[3] as usize
-        if sn < sym_keys.len && sn < sym_regs.len {
+        if sn < sym_keys.count && sn < sym_regs.count {
             sym_keys[sn] = nk; sym_regs[sn] = r; state[3] = (sn + 1) as u32
         }
         r
@@ -213,7 +213,7 @@ pub struct ModToSsaIR {
         _ fn_keys: Span<u64>, fn_n: usize, mut sym_keys: Span<u64>, mut sym_regs: Span<u32>,
         mut state: Span<u32>, mut out: Span<u64>
     ) -> usize {
-        let n: usize = tokens.len
+        let n: usize = tokens.count
         let lp: usize = ModToSsaIR.find_tok(tokens, from: fn_kw_pos + 1, end: n, kind: 35)
         if lp >= n { return n }
         let rp_after: usize = ModuleChecker.skip_balanced(tokens, start: lp, open_k: 35, close_k: 36)
@@ -227,7 +227,7 @@ pub struct ModToSsaIR {
         state[1] = 0; state[3] = 0
         ModToSsaIR.push_inst(mut out, mut state, SsaIR.pack(16, dst: fn_id, lhs: 0, rhs: 0, imm20: 0))
         let argc: u32 = ModToSsaIR.parse_params(src, tokens, lparen: lp, rparen: rp, mut sym_keys, mut sym_regs, mut state, mut out)
-        if begin_idx < out.len { out[begin_idx] = SsaIR.pack(16, dst: fn_id, lhs: argc, rhs: 0, imm20: 0) }
+        if begin_idx < out.count { out[begin_idx] = SsaIR.pack(16, dst: fn_id, lhs: argc, rhs: 0, imm20: 0) }
 
         let last_reg: u32 = ModToSsaIR.lower_fn_body(
             src, tokens, from: lb + 1, end: end, fn_keys, fn_n: fn_n, mut sym_keys, mut sym_regs, mut state, mut out
@@ -241,16 +241,16 @@ pub struct ModToSsaIR {
         _ src: Span<u8>, _ tokens: Span<u64>, mut fn_keys: Span<u64>,
         mut sym_keys: Span<u64>, mut sym_regs: Span<u32>, mut state: Span<u32>, mut out: Span<u64>
     ) -> usize {
-        if state.len < 4 { return 0 }
+        if state.count < 4 { return 0 }
         state[0] = 0; state[1] = 0; state[2] = 0; state[3] = 0
         var fn_n: usize = 0
-        for i in 0..tokens.len {
-            if tok_kind(tokens[i]) == 4 && i + 1 < tokens.len && tok_kind(tokens[i + 1]) == 25 {
-                if fn_n < fn_keys.len { fn_keys[fn_n] = AstToSsaIR.hash_tok(src, tokens[i + 1]); fn_n += 1 }
+        for i in 0..tokens.count {
+            if tok_kind(tokens[i]) == 4 && i + 1 < tokens.count && tok_kind(tokens[i + 1]) == 25 {
+                if fn_n < fn_keys.count { fn_keys[fn_n] = AstToSsaIR.hash_tok(src, tokens[i + 1]); fn_n += 1 }
             }
         }
         var cur: usize = 0; var fn_id: u32 = 0
-        for cur < tokens.len && (fn_id as usize) < fn_n limit tokens.len - cur {
+        for cur < tokens.count && (fn_id as usize) < fn_n limit tokens.count - cur {
             if tok_kind(tokens[cur]) == 4 {
                 cur = ModToSsaIR.lower_one_fn(
                     src, tokens, fn_kw_pos: cur, fn_id: fn_id, fn_keys, fn_n: fn_n, mut sym_keys, mut sym_regs, mut state, mut out

@@ -96,7 +96,7 @@ pub struct SsaIR {
     }
 
     private fun is_const_reg(_ reg: usize, _ is_const: Span<u8>, _ const_val: Span<u32>) -> bool {
-        reg < is_const.len && reg < const_val.len && is_const[reg] != 0
+        reg < is_const.count && reg < const_val.count && is_const[reg] != 0
     }
 
     private fun fold_rhs_identity(_ inst: u64, _ opcode: u8, _ d: u32, _ l: u32, _ rv: u32) -> u64 {
@@ -169,8 +169,8 @@ pub struct SsaIR {
         mut is_const: Span<u8>,
         mut const_val: Span<u32>
     ) -> usize {
-        let hi: usize = count <= insts.len ? count : insts.len
-        for i in 0..is_const.len { is_const[i] = 0 }
+        let hi: usize = count <= insts.count ? count : insts.count
+        for i in 0..is_const.count { is_const[i] = 0 }
         var simplified: usize = 0
         for i in 0..hi {
             let orig: u64 = insts[i]
@@ -180,7 +180,7 @@ pub struct SsaIR {
                 simplified += 1
             }
             let d: usize = SsaIR.dst(next) as usize
-            if SsaIR.op(next) == 1 && d < is_const.len && d < const_val.len {
+            if SsaIR.op(next) == 1 && d < is_const.count && d < const_val.count {
                 is_const[d] = 1
                 const_val[d] = SsaIR.imm20(next)
             }
@@ -196,16 +196,16 @@ pub struct SsaIR {
         phys_regs: u32,
         mut vreg_to_phys: Span<u32>
     ) -> usize {
-        let hi: usize = count <= insts.len ? count : insts.len
+        let hi: usize = count <= insts.count ? count : insts.count
         let pmax: u32 = phys_regs > 0 ? phys_regs : 1
-        for i in 0..vreg_to_phys.len { vreg_to_phys[i] = 0xFFFF }
+        for i in 0..vreg_to_phys.count { vreg_to_phys[i] = 0xFFFF }
         var assigned: usize = 0
         var next_reg: u32 = 0
         for i in 0..hi {
             let opcode: u8 = SsaIR.op(insts[i])
             if opcode >= 1 && opcode <= 15 && opcode != 9 {
                 let d: usize = SsaIR.dst(insts[i]) as usize
-                if d < vreg_to_phys.len && vreg_to_phys[d] == 0xFFFF {
+                if d < vreg_to_phys.count && vreg_to_phys[d] == 0xFFFF {
                     vreg_to_phys[d] = next_reg
                     next_reg = next_reg + 1 < pmax ? next_reg + 1 : 0
                     assigned += 1

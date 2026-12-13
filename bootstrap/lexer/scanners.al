@@ -2,7 +2,7 @@ mod al.bootstrap.lexer.scanners
 
 /// Counts consecutive `#` delimiter bytes starting at `start`.
 pub fun count_hashes(_ src: Span<u8>, from start: usize) -> usize {
-    let n: usize = src.len
+    let n: usize = src.count
     var i: usize = start
     for i < n && src[i] == 0x23 limit n - i { i += 1 }
     i - start
@@ -10,7 +10,7 @@ pub fun count_hashes(_ src: Span<u8>, from start: usize) -> usize {
 
 /// Skips nested `/* ... */` block comment starting at `start`; sets `nl[0] = 1` if newline seen.
 pub fun skip_block_comment(_ src: Span<u8>, from start: usize, mut nl: Span<u8>) -> usize {
-    let n: usize = src.len
+    let n: usize = src.count
     var i: usize = start + 2
     var depth: usize = 1
     for i < n && depth > 0 limit n - i {
@@ -31,7 +31,7 @@ pub fun skip_block_comment(_ src: Span<u8>, from start: usize, mut nl: Span<u8>)
 /// Returns `true` if `src[at..]` begins a string interpolation matching `hashes` `#`s.
 pub fun matches_interp(_ src: Span<u8>, at pos: usize, hashes: usize) -> bool {
     let needed: usize = 2 + hashes
-    if pos + needed > src.len || src[pos + 1 + hashes] != 0x28 { return false }
+    if pos + needed > src.count || src[pos + 1 + hashes] != 0x28 { return false }
     if hashes == 0 { return true }
     for h in 1..=hashes {
         if src[pos + h] != 0x23 { return false }
@@ -41,7 +41,7 @@ pub fun matches_interp(_ src: Span<u8>, at pos: usize, hashes: usize) -> bool {
 
 /// Skips balanced `(...)` inside a string interpolation starting just after `(`.
 pub fun skip_interp_parens(_ src: Span<u8>, from start: usize) -> usize {
-    let n: usize = src.len
+    let n: usize = src.count
     var i: usize = start
     var depth: usize = 1
     for i < n && depth > 0 limit n - i {
@@ -54,7 +54,7 @@ pub fun skip_interp_parens(_ src: Span<u8>, from start: usize) -> usize {
 
 /// Returns `true` if `src[at..]` matches `q_count` quotes followed by `hashes` `#` bytes.
 pub fun matches_close_delim(_ src: Span<u8>, at pos: usize, q_count: usize, hashes: usize) -> bool {
-    if pos + q_count + hashes > src.len { return false }
+    if pos + q_count + hashes > src.count { return false }
     for q in 0..q_count {
         if src[pos + q] != 0x22 { return false }
     }
@@ -66,14 +66,14 @@ pub fun matches_close_delim(_ src: Span<u8>, at pos: usize, q_count: usize, hash
 
 /// Returns `true` if `src[q..]` begins a triple-quoted multiline string `"""`.
 pub fun is_triple_quote(_ src: Span<u8>, at q: usize) -> bool {
-    q + 2 < src.len && src[q] == 0x22 && src[q + 1] == 0x22 && src[q + 2] == 0x22
+    q + 2 < src.count && src[q] == 0x22 && src[q + 1] == 0x22 && src[q + 2] == 0x22
 }
 
 /// Scans a normal, raw (`#"..."#`), multiline (`"""`), or byte (`b"..."`) string literal.
 pub fun scan_string_end(
     _ src: Span<u8>, start: usize, prefix_len: usize, hashes: usize, mut meta: Span<u8>
 ) -> usize {
-    let n: usize = src.len
+    let n: usize = src.count
     let q: usize = start + prefix_len + hashes
     let is_triple: bool = is_triple_quote(src, at: q)
     let q_count: usize = is_triple ? 3 : 1
@@ -104,7 +104,7 @@ pub fun scan_string_end(
 
 /// Scans a single character literal `'x'` or `'\n'`.
 pub fun scan_char_end(_ src: Span<u8>, from start: usize, mut meta: Span<u8>) -> usize {
-    let n: usize = src.len
+    let n: usize = src.count
     var i: usize = start + 1
     for i < n limit n - i {
         if src[i] == 0x5C && i + 1 < n {
@@ -123,7 +123,7 @@ pub fun scan_char_end(_ src: Span<u8>, from start: usize, mut meta: Span<u8>) ->
 
 /// Scans hexadecimal digits (`0-9`, `A-F`, `a-f`, `_`) starting at `start`.
 pub fun scan_hex_digits(_ src: Span<u8>, from start: usize) -> usize {
-    let n: usize = src.len
+    let n: usize = src.count
     var i: usize = start
     for i < n && (is_hex_digit(src[i]) || src[i] == 0x5F) limit n - i { i += 1 }
     i
@@ -131,7 +131,7 @@ pub fun scan_hex_digits(_ src: Span<u8>, from start: usize) -> usize {
 
 /// Scans binary digits (`0`, `1`, `_`) starting at `start`.
 pub fun scan_bin_digits(_ src: Span<u8>, from start: usize) -> usize {
-    let n: usize = src.len
+    let n: usize = src.count
     var i: usize = start
     for i < n && (src[i] == 0x30 || src[i] == 0x31 || src[i] == 0x5F) limit n - i { i += 1 }
     i
@@ -139,7 +139,7 @@ pub fun scan_bin_digits(_ src: Span<u8>, from start: usize) -> usize {
 
 /// Scans decimal digits (`0-9`, `_`) starting at `start`.
 pub fun scan_dec_digits(_ src: Span<u8>, from start: usize) -> usize {
-    let n: usize = src.len
+    let n: usize = src.count
     var i: usize = start
     for i < n && (is_digit(src[i]) || src[i] == 0x5F) limit n - i { i += 1 }
     i
@@ -147,7 +147,7 @@ pub fun scan_dec_digits(_ src: Span<u8>, from start: usize) -> usize {
 
 /// Scans an integer (`0x`, `0b`, decimal) or float literal; writes `26` or `27` to `kind_out[0]`.
 pub fun scan_number_end(_ src: Span<u8>, from start: usize, mut kind_out: Span<u8>) -> usize {
-    let n: usize = src.len
+    let n: usize = src.count
     let b: u8 = src[start]
     let next: u8 = start + 1 < n ? src[start + 1] : 0
     kind_out[0] = 26
@@ -175,7 +175,7 @@ pub fun multi_char_op_len(_ b0: u8, _ b1: u8, _ b2: u8, _ b3: u8, mut kind_out: 
 
 /// Scans an operator token (`<==>`, `==>`, `<@>`, 2-char, or 1-char) and writes its kind to `kind_out[0]`.
 pub fun scan_op_end(_ src: Span<u8>, from start: usize, mut kind_out: Span<u8>) -> usize {
-    let n: usize = src.len
+    let n: usize = src.count
     let b0: u8 = src[start]
     let b1: u8 = start + 1 < n ? src[start + 1] : 0
     let b2: u8 = start + 2 < n ? src[start + 2] : 0

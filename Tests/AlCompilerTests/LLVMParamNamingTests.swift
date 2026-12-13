@@ -14,7 +14,7 @@ struct LLVMParamNamingTests {
             struct P {
                 let a: u32
             }
-            pub fun g(_ xs: Span<u8>, xs_len: usize, xs_ptr: usize) -> usize { xs_len +% xs_ptr +% xs.len }
+            pub fun g(_ xs: Span<u8>, xs_len: usize, xs_ptr: usize) -> usize { xs_len +% xs_ptr +% xs.count }
             pub fun h(_ p: P, p_arg: u32) -> u32 { p.a +% p_arg }
             """
         let checked = Checker.check(try Parser.parse(src))

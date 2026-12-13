@@ -30,11 +30,11 @@ pub fun parse_spec_block(_ src: Span<u8>, _ tokens: Span<u64>, mut nodes: Span<u
     let _s: u64 = advance_tok(tokens, mut meta)
     let _lb: bool = expect_kind(tokens, mut meta, expected: 33)
     var clauses: usize = 0
-    for tok_kind(cur_tok(tokens, meta)) != 34 && tok_kind(cur_tok(tokens, meta)) != 0 && meta[3] == 0 limit tokens.len {
+    for tok_kind(cur_tok(tokens, meta)) != 34 && tok_kind(cur_tok(tokens, meta)) != 0 && meta[3] == 0 limit tokens.count {
         let t: u64 = cur_tok(tokens, meta)
         if is_word(src, t, expected: 0x73746365666665, expected_len: 7) {
             let _e: u64 = advance_tok(tokens, mut meta)
-            for tok_kind(cur_tok(tokens, meta)) != 34 && meta[3] == 0 limit tokens.len {
+            for tok_kind(cur_tok(tokens, meta)) != 34 && meta[3] == 0 limit tokens.count {
                 parse_effect_item(src, tokens, mut meta)
                 if tok_kind(cur_tok(tokens, meta)) == 39 { let _cm: u64 = advance_tok(tokens, mut meta) }
                 else { break }
@@ -91,7 +91,7 @@ pub fun parse_fun_decl(_ src: Span<u8>, _ tokens: Span<u64>, mut nodes: Span<u64
     parse_generic_params(src, tokens, mut meta)
     let _lp: bool = expect_kind(tokens, mut meta, expected: 35)
     var param_count: usize = 0
-    for tok_kind(cur_tok(tokens, meta)) != 36 && tok_kind(cur_tok(tokens, meta)) != 0 && meta[3] == 0 limit tokens.len {
+    for tok_kind(cur_tok(tokens, meta)) != 36 && tok_kind(cur_tok(tokens, meta)) != 0 && meta[3] == 0 limit tokens.count {
         parse_one_param(src, tokens, mut nodes, mut meta)
         param_count += 1
         if tok_kind(cur_tok(tokens, meta)) == 39 { let _cm: u64 = advance_tok(tokens, mut meta) }
@@ -120,7 +120,7 @@ pub fun parse_struct_decl(_ src: Span<u8>, _ tokens: Span<u64>, mut nodes: Span<
     parse_generic_params(src, tokens, mut meta)
     let _lb: bool = expect_kind(tokens, mut meta, expected: 33)
     var field_count: usize = 0
-    for tok_kind(cur_tok(tokens, meta)) != 34 && tok_kind(cur_tok(tokens, meta)) != 0 && meta[3] == 0 limit tokens.len {
+    for tok_kind(cur_tok(tokens, meta)) != 34 && tok_kind(cur_tok(tokens, meta)) != 0 && meta[3] == 0 limit tokens.count {
         var mpub: u8 = 0
         let mt: u64 = cur_tok(tokens, meta)
         if tok_kind(mt) == 3 {
@@ -160,7 +160,7 @@ pub fun parse_enum_case(_ src: Span<u8>, _ tokens: Span<u64>, mut nodes: Span<u6
     let _cn: bool = expect_kind(tokens, mut meta, expected: 25)
     if tok_kind(cur_tok(tokens, meta)) == 35 {
         let _lp: u64 = advance_tok(tokens, mut meta)
-        for tok_kind(cur_tok(tokens, meta)) != 36 && tok_kind(cur_tok(tokens, meta)) != 0 && meta[3] == 0 limit tokens.len {
+        for tok_kind(cur_tok(tokens, meta)) != 36 && tok_kind(cur_tok(tokens, meta)) != 0 && meta[3] == 0 limit tokens.count {
             if tok_kind(cur_tok(tokens, meta)) == 25 && tok_kind(peek_tok(tokens, meta, offset: 1)) == 41 {
                 let _l: u64 = advance_tok(tokens, mut meta)
                 let _cl: u64 = advance_tok(tokens, mut meta)
@@ -188,7 +188,7 @@ pub fun parse_enum_decl(_ src: Span<u8>, _ tokens: Span<u64>, mut nodes: Span<u6
     }
     let _lb: bool = expect_kind(tokens, mut meta, expected: 33)
     var case_count: usize = 0
-    for tok_kind(cur_tok(tokens, meta)) != 34 && tok_kind(cur_tok(tokens, meta)) != 0 && meta[3] == 0 limit tokens.len {
+    for tok_kind(cur_tok(tokens, meta)) != 34 && tok_kind(cur_tok(tokens, meta)) != 0 && meta[3] == 0 limit tokens.count {
         if tok_kind(cur_tok(tokens, meta)) == 8 {
             parse_enum_case(src, tokens, mut nodes, mut meta)
             case_count += 1
@@ -232,7 +232,7 @@ pub fun parse_top_decl(_ src: Span<u8>, _ tokens: Span<u64>, mut nodes: Span<u64
         return
     }
     var is_pub: u8 = 0
-    for meta[3] == 0 limit tokens.len {
+    for meta[3] == 0 limit tokens.count {
         let t: u64 = cur_tok(tokens, meta)
         if is_word(src, t, expected: 0x746567726174, expected_len: 6) {
             let _tg: u64 = advance_tok(tokens, mut meta)
@@ -258,10 +258,10 @@ pub fun parse_top_decl(_ src: Span<u8>, _ tokens: Span<u64>, mut nodes: Span<u64
 
 /// Parses zero or more `use a.b.c` import declarations following `mod`.
 pub fun parse_use_decls(_ tokens: Span<u64>, mut meta: Span<u64>) {
-    for tok_kind(cur_tok(tokens, meta)) == 2 && meta[3] == 0 limit tokens.len {
+    for tok_kind(cur_tok(tokens, meta)) == 2 && meta[3] == 0 limit tokens.count {
         let _u: u64 = advance_tok(tokens, mut meta)
         let _u1: bool = expect_kind(tokens, mut meta, expected: 25)
-        for tok_kind(cur_tok(tokens, meta)) == 42 && meta[3] == 0 limit tokens.len {
+        for tok_kind(cur_tok(tokens, meta)) == 42 && meta[3] == 0 limit tokens.count {
             let _dt: u64 = advance_tok(tokens, mut meta)
             let _us: bool = expect_kind(tokens, mut meta, expected: 25)
         }
@@ -294,7 +294,7 @@ pub fun al_parse_file(_ src: Span<u8>, _ tokens: Span<u64>, mut nodes: Span<u64>
 
     let _m: bool = expect_kind(tokens, mut meta, expected: 1)
     let _m1: bool = expect_kind(tokens, mut meta, expected: 25)
-    for tok_kind(cur_tok(tokens, meta)) == 42 && meta[3] == 0 limit tokens.len {
+    for tok_kind(cur_tok(tokens, meta)) == 42 && meta[3] == 0 limit tokens.count {
         let _dt: u64 = advance_tok(tokens, mut meta)
         let _ms: bool = expect_kind(tokens, mut meta, expected: 25)
     }
@@ -302,7 +302,7 @@ pub fun al_parse_file(_ src: Span<u8>, _ tokens: Span<u64>, mut nodes: Span<u64>
     parse_use_decls(tokens, mut meta)
 
     var decls: u64 = 0
-    for tok_kind(cur_tok(tokens, meta)) != 0 && meta[3] == 0 limit tokens.len {
+    for tok_kind(cur_tok(tokens, meta)) != 0 && meta[3] == 0 limit tokens.count {
         parse_top_decl(src, tokens, mut nodes, mut meta)
         if meta[3] != 0 { break }
         decls += 1

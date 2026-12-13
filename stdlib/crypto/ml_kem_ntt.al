@@ -54,7 +54,7 @@ pub struct MlKemNtt {
     private fun ntt_layer(mut f: Span<u32>, _ zetas: Span<u32>, half: usize, k_start: usize) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires f.len >= 256 && zetas.len >= 128 && half >= 2 && half <= 128 && k_start <= 128
+        requires f.count >= 256 && zetas.count >= 128 && half >= 2 && half <= 128 && k_start <= 128
         ensures  result <= 128
     } {
         var k: usize = k_start
@@ -85,7 +85,7 @@ pub struct MlKemNtt {
     private fun inv_ntt_layer(mut f: Span<u32>, _ zetas: Span<u32>, half: usize, k_start: usize) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires f.len >= 256 && zetas.len >= 128 && half >= 2 && half <= 128 && k_start <= 128
+        requires f.count >= 256 && zetas.count >= 128 && half >= 2 && half <= 128 && k_start <= 128
         ensures  result <= 128
     } {
         var k: usize = k_start
@@ -117,7 +117,7 @@ pub struct MlKemNtt {
     pub fun ntt(mut f: Span<u32>)
     spec {
         effects no_alloc, no_recursion
-        requires f.len >= 256
+        requires f.count >= 256
     } {
         var zetas: Span<u32> = StackBuf.alloc_u32(128)
         for i in 0..128 { zetas[i] = MlKemNtt.pow_mod_q(17, exp: MlKemNtt.bit_rev7(i as u32)) }
@@ -136,7 +136,7 @@ pub struct MlKemNtt {
     pub fun inv_ntt(mut f: Span<u32>)
     spec {
         effects no_alloc, no_recursion
-        requires f.len >= 256
+        requires f.count >= 256
     } {
         var zetas: Span<u32> = StackBuf.alloc_u32(128)
         for i in 0..128 { zetas[i] = MlKemNtt.pow_mod_q(17, exp: MlKemNtt.bit_rev7(i as u32)) }
@@ -159,7 +159,7 @@ pub struct MlKemNtt {
     pub fun multiply_ntts(_ a: Span<u32>, _ b: Span<u32>, mut out: Span<u32>)
     spec {
         effects no_alloc, no_recursion
-        requires a.len >= 256 && b.len >= 256 && out.len >= 256
+        requires a.count >= 256 && b.count >= 256 && out.count >= 256
     } {
         for i in 0..128 {
             let idx0: usize = i * 2

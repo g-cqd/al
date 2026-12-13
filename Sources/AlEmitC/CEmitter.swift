@@ -10,9 +10,9 @@ public enum CEmitter {
         #include <stddef.h>
         #include <stdint.h>
 
-        typedef struct { uint8_t *ptr; size_t len; } al_span_u8;
-        typedef struct { uint32_t *ptr; size_t len; } al_span_u32;
-        typedef struct { uint64_t *ptr; size_t len; } al_span_u64;
+        typedef struct { uint8_t *ptr; size_t count; } al_span_u8;
+        typedef struct { uint32_t *ptr; size_t count; } al_span_u32;
+        typedef struct { uint64_t *ptr; size_t count; } al_span_u64;
 
         static inline uint8_t al_u8_add_sat(uint8_t a, uint8_t b) {
             uint16_t s = (uint16_t)a + (uint16_t)b;
@@ -212,7 +212,7 @@ public enum CEmitter {
     ) -> String {
         let coll = emitExpr(loop.collection, isCT: isCT, structNames: structNames)
         var out =
-            "\(indent)for (size_t __al_i = 0; __al_i < (\(coll)).len; ++__al_i) {\n\(indent)    __typeof__((\(coll)).ptr[0]) \(loop.binding) = (\(coll)).ptr[__al_i];\n"
+            "\(indent)for (size_t __al_i = 0; __al_i < (\(coll)).count; ++__al_i) {\n\(indent)    __typeof__((\(coll)).ptr[0]) \(loop.binding) = (\(coll)).ptr[__al_i];\n"
         out += emitBlock(loop.body, indent: indent + "    ", isReturn: false, isCT: isCT, structNames: structNames)
         return out + "\(indent)}\n"
     }

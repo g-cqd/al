@@ -472,7 +472,7 @@ extension LLVMEmitter {
             } else if case .span = ty.unwrappedSecret {
                 // Dotted names cannot collide with al identifiers (`xs_len`) or fresh temporaries.
                 let pName = "%\(param.name).ptr"
-                let lName = "%\(param.name).len"
+                let lName = "%\(param.name).count"
                 let attr = param.mode == .mut ? "ptr" : "ptr readonly"
                 paramDecls.append("\(attr) \(pName)")
                 paramDecls.append("i64 \(lName)")

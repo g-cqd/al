@@ -21,22 +21,22 @@ spec {
 /// Hardware 128-bit NEON byte scanner (`DUP` + `CMEQ` + `SHRN #4` + `RBIT` + `CLZ`)
 pub fun find_byte(_ buf: Span<u8>, target needle: u8) -> usize
 spec {
-    ensures result <= buf.len
+    ensures result <= buf.count
 } {
-    for i in 0..buf.len {
+    for i in 0..buf.count {
         if buf[i] == needle { return i }
     }
-    buf.len
+    buf.count
 }
 
 /// Hardware 128-bit NEON constant-time equality with ARMv8 `CSDB` barrier
 pub fun ct_eq(_ a: Span<secret u8>, _ b: Span<secret u8>) -> secret bool
 spec {
     effects  constant_time
-    requires a.len == b.len
+    requires a.count == b.count
 } {
     var diff: secret u8 = 0
-    for i in 0..a.len {
+    for i in 0..a.count {
         diff |= a[i] ^ b[i]
     }
     diff == 0

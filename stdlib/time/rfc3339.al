@@ -23,7 +23,7 @@ pub struct Rfc3339 {
     spec {
         effects no_alloc, no_recursion
         requires seconds >= -62167219200 && seconds <= 253402300799
-        requires pos <= 1_000_000_000 && pos + 20 <= out.len
+        requires pos <= 1_000_000_000 && pos + 20 <= out.count
         ensures  result == 20
     } {
         // Floor division; the clamps are no-ops for the required range and keep the proof in 32-bit arithmetic.
@@ -60,7 +60,7 @@ pub struct Rfc3339 {
     private fun put2(mut out: Span<u8>, at pos: usize, _ v: i32)
     spec {
         effects no_alloc, no_recursion
-        requires pos <= out.len && out.len - pos >= 2 && v >= 0 && v < 100
+        requires pos <= out.count && out.count - pos >= 2 && v >= 0 && v < 100
     } {
         out[pos] = (48 + v / 10) as u8
         out[pos + 1] = (48 + v % 10) as u8
@@ -69,7 +69,7 @@ pub struct Rfc3339 {
     private fun put4(mut out: Span<u8>, at pos: usize, _ v: i32)
     spec {
         effects no_alloc, no_recursion
-        requires pos <= out.len && out.len - pos >= 4 && v >= 0 && v < 10000
+        requires pos <= out.count && out.count - pos >= 4 && v >= 0 && v < 10000
     } {
         Rfc3339.put2(mut out, at: pos, v / 100)
         Rfc3339.put2(mut out, at: pos + 2, v % 100)
@@ -79,7 +79,7 @@ pub struct Rfc3339 {
     private fun digits(_ src: Span<u8>, at pos: usize, count n: usize) throws(TimestampError) -> i32
     spec {
         effects no_alloc, no_recursion
-        requires pos <= 1_000_000_000 && n <= 4 && pos + n <= src.len
+        requires pos <= 1_000_000_000 && n <= 4 && pos + n <= src.count
         ensures  result >= 0 && result < 10000
     } {
         var v: i32 = 0
@@ -94,7 +94,7 @@ pub struct Rfc3339 {
     private fun expect(_ src: Span<u8>, at pos: usize, _ a: u8, or b: u8) throws(TimestampError)
     spec {
         effects no_alloc, no_recursion
-        requires pos < src.len
+        requires pos < src.count
     } {
         if src[pos] != a && src[pos] != b { throw .malformed }
     }
@@ -103,7 +103,7 @@ pub struct Rfc3339 {
     pub fun parse(_ src: Span<u8>, len count: usize) throws(TimestampError) -> i64
     spec {
         effects no_alloc, no_recursion
-        requires count <= src.len && count <= 1_000_000_000
+        requires count <= src.count && count <= 1_000_000_000
     } {
         if count < 20 { throw .malformed }
         let days: i64 = try Rfc3339.parse_date(src)
@@ -116,7 +116,7 @@ pub struct Rfc3339 {
     private fun parse_date(_ src: Span<u8>) throws(TimestampError) -> i64
     spec {
         effects no_alloc, no_recursion
-        requires src.len >= 20
+        requires src.count >= 20
         ensures  result >= -719528 && result <= 2932896
     } {
         let year: i32 = try Rfc3339.digits(src, at: 0, count: 4)
@@ -136,7 +136,7 @@ pub struct Rfc3339 {
     private fun parse_time(_ src: Span<u8>) throws(TimestampError) -> i32
     spec {
         effects no_alloc, no_recursion
-        requires src.len >= 20
+        requires src.count >= 20
         ensures  result >= 0 && result < 86400
     } {
         try Rfc3339.expect(src, at: 10, 84, or: 116)
@@ -153,7 +153,7 @@ pub struct Rfc3339 {
     private fun skip_fraction(_ src: Span<u8>, len count: usize) throws(TimestampError) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires count <= src.len && count <= 1_000_000_000 && count >= 20
+        requires count <= src.count && count <= 1_000_000_000 && count >= 20
         ensures  result >= 19 && result < count
     } {
         var p: usize = 19
@@ -171,7 +171,7 @@ pub struct Rfc3339 {
     private fun zone_offset(_ src: Span<u8>, len count: usize) throws(TimestampError) -> i64
     spec {
         effects no_alloc, no_recursion
-        requires count <= src.len && count <= 1_000_000_000 && count >= 20
+        requires count <= src.count && count <= 1_000_000_000 && count >= 20
         ensures  result >= -86400 && result <= 86400
     } {
         let p: usize = try Rfc3339.skip_fraction(src, len: count)
@@ -206,14 +206,14 @@ suite "RFC 3339" {
         let back: i64 = try Rfc3339.parse(buf, len: 20)
         // "2026-12-13T17:15:20.987+01:00" is the same instant
         let off: Span<u8> = "2026-12-13T17:15:20.987+01:00"
-        let shifted: i64 = try Rfc3339.parse(off, len: off.len)
+        let shifted: i64 = try Rfc3339.parse(off, len: off.count)
         back == samples && shifted == samples
     }
 
     test "malformed and out-of-range timestamps are rejected" {
         var b: Span<u8> = "2026-02-30T10:00:00Z"
         let invalid_day: bool = do {
-            let _s: i64 = try Rfc3339.parse(b, len: b.len)
+            let _s: i64 = try Rfc3339.parse(b, len: b.count)
             false
         } catch _ {
             true
@@ -221,7 +221,7 @@ suite "RFC 3339" {
         b[9] = 49  // 2026-02-31 -> still invalid; now break the separator
         b[10] = 32
         let bad_sep: bool = do {
-            let _s: i64 = try Rfc3339.parse(b, len: b.len)
+            let _s: i64 = try Rfc3339.parse(b, len: b.count)
             false
         } catch _ {
             true

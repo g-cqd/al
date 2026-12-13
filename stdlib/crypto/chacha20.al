@@ -26,7 +26,7 @@ pub struct ChaCha20 {
     /// Keystream block size in bytes (`64` bytes = 16 `u32` words).
     ///
     /// @req(RFC-8439)
-    pub fun block_bytes() -> usize
+    pub fun blockByteCount() -> usize
     spec {
         effects no_alloc, no_recursion
         ensures result == 64
@@ -50,7 +50,7 @@ pub struct ChaCha20 {
     pub fun load_le32(_ buf: Span<u8>, at off: usize) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires off <= 1_000_000_000 && off + 4 <= buf.len
+        requires off <= 1_000_000_000 && off + 4 <= buf.count
     } {
         let b0: u32 = buf[off] as u32
         let b1: u32 = (buf[off + 1] as u32) << 8
@@ -65,7 +65,7 @@ pub struct ChaCha20 {
     pub fun store_le32(mut out: Span<u8>, at off: usize, _ v: u32)
     spec {
         effects no_alloc, no_recursion
-        requires off <= 1_000_000_000 && off + 4 <= out.len
+        requires off <= 1_000_000_000 && off + 4 <= out.count
     } {
         out[off] = (v & 0xFF) as u8
         out[off + 1] = ((v >> 8) & 0xFF) as u8
@@ -76,7 +76,7 @@ pub struct ChaCha20 {
     private fun quarter_round(mut st: Span<u32>, a: usize, b: usize, c: usize, d: usize)
     spec {
         effects no_alloc, no_recursion
-        requires a < 16 && b < 16 && c < 16 && d < 16 && st.len >= 16
+        requires a < 16 && b < 16 && c < 16 && d < 16 && st.count >= 16
     } {
         st[a] = st[a] +% st[b]; st[d] = ChaCha20.rotl32(st[d] ^ st[a], by: 16)
         st[c] = st[c] +% st[d]; st[b] = ChaCha20.rotl32(st[b] ^ st[c], by: 12)
@@ -90,7 +90,7 @@ pub struct ChaCha20 {
     pub fun block(_ key: Span<u8>, counter: u32, _ nonce: Span<u8>, mut out: Span<u8>)
     spec {
         effects no_alloc, no_recursion
-        requires key.len >= 32 && nonce.len >= 12 && out.len >= 64
+        requires key.count >= 32 && nonce.count >= 12 && out.count >= 64
     } {
         var init_st: Span<u32> = StackBuf.alloc_u32(16)
         var work: Span<u32> = StackBuf.alloc_u32(16)
@@ -131,8 +131,8 @@ pub struct ChaCha20 {
     )
     spec {
         effects no_alloc, no_recursion
-        requires key.len >= 32 && nonce.len >= 12
-        requires n <= input.len && n <= out.len && n <= 1_000_000_000
+        requires key.count >= 32 && nonce.count >= 12
+        requires n <= input.count && n <= out.count && n <= 1_000_000_000
     } {
         var ks: Span<u8> = StackBuf.alloc(64)
         var off: usize = 0
@@ -142,7 +142,7 @@ pub struct ChaCha20 {
             let rem: usize = n - off
             let chunk: usize = rem < 64 ? rem : 64
             for i in 0..chunk {
-                if off + i < input.len && off + i < out.len && i < 64 {
+                if off + i < input.count && off + i < out.count && i < 64 {
                     out[off + i] = input[off + i] ^ ks[i]
                 }
             }
@@ -162,7 +162,7 @@ suite "RFC 8439 ChaCha20 Official Test Vector" {
         nonce[7] = 0x4a
         var out: Span<u8> = StackBuf.alloc(64)
         ChaCha20.block(key, counter: 1, nonce, mut out)
-        ChaCha20.key_bytes() == 32 && ChaCha20.nonce_bytes() == 12 && ChaCha20.block_bytes() == 64
+        ChaCha20.key_bytes() == 32 && ChaCha20.nonce_bytes() == 12 && ChaCha20.blockByteCount() == 64
             && out[0] == 0x10 && out[1] == 0xf1 && out[2] == 0xe7 && out[3] == 0xe4
             && out[4] == 0xd1 && out[5] == 0x3b && out[6] == 0x59 && out[7] == 0x15
             && out[62] == 0x3c && out[63] == 0x4e

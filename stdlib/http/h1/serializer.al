@@ -13,7 +13,7 @@ pub struct H1Serializer {
     pub fun put_w(mut out: Span<u8>, at pos: usize, _ word: u64, len n: usize) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires pos <= 1_000_000 && n <= 8 && pos + n <= out.len
+        requires pos <= 1_000_000 && n <= 8 && pos + n <= out.count
         ensures  result == pos + n
     } {
         for i in 0..n {
@@ -26,7 +26,7 @@ pub struct H1Serializer {
     pub fun put_bytes(mut out: Span<u8>, at pos: usize, _ src: Span<u8>, len n: usize) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires pos <= 1_000_000 && n <= src.len && n <= 1_000_000 && pos + n <= out.len
+        requires pos <= 1_000_000 && n <= src.count && n <= 1_000_000 && pos + n <= out.count
         ensures  result == pos + n
     } {
         for i in 0..n {
@@ -39,7 +39,7 @@ pub struct H1Serializer {
     pub fun put_u64_dec(mut out: Span<u8>, at pos: usize, _ v: u64) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires pos <= 1_000_000 && pos + 20 <= out.len
+        requires pos <= 1_000_000 && pos + 20 <= out.count
         ensures  result >= pos + 1 && result <= pos + 20
     } {
         if v == 0 {
@@ -59,7 +59,7 @@ pub struct H1Serializer {
             cnt = cnt +% 1
         }
         for i in 0..cnt {
-            if pos +% i < out.len && (cnt -% 1 -% i) < tmp.len {
+            if pos +% i < out.count && (cnt -% 1 -% i) < tmp.count {
                 out[pos +% i] = tmp[cnt -% 1 -% i]
             }
         }
@@ -70,7 +70,7 @@ pub struct H1Serializer {
     private fun put_status_line(mut out: Span<u8>, at pos: usize, version: u8, status: u16) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires pos <= 999_900 && pos + 48 <= out.len
+        requires pos <= 999_900 && pos + 48 <= out.count
         ensures  result >= pos && result <= pos + 48
     } {
         var p: usize = pos
@@ -100,7 +100,7 @@ pub struct H1Serializer {
     private fun put_content_type(mut out: Span<u8>, at pos: usize, kind: u8) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires pos <= 999_900 && pos + 48 <= out.len
+        requires pos <= 999_900 && pos + 48 <= out.count
         ensures  result >= pos && result <= pos + 48
     } {
         if kind == 1 {
@@ -125,7 +125,7 @@ pub struct H1Serializer {
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires pos <= 999_800 && date29.len >= 29 && pos + 128 <= out.len
+        requires pos <= 999_800 && date29.count >= 29 && pos + 128 <= out.count
         ensures  result >= pos && result <= pos + 128
     } {
         let cl_h: Span<u8> = "Content-Length: "
@@ -157,7 +157,7 @@ pub struct H1Serializer {
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires off <= 990_000 && date29.len >= 29 && off + 256 <= out.len
+        requires off <= 990_000 && date29.count >= 29 && off + 256 <= out.count
         ensures  result >= off && result <= off + 256
     } {
         if version == HttpVersion.http09() { return off }
@@ -175,7 +175,7 @@ pub struct H1Serializer {
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires off <= 990_000 && date29.len >= 29 && off + 256 <= out.len
+        requires off <= 990_000 && date29.count >= 29 && off + 256 <= out.count
         ensures  result >= off && result <= off + 256
     } {
         H1Serializer.write_head_at(
@@ -198,9 +198,9 @@ pub struct H1Serializer {
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires date29.len >= 29 && blen <= body.len && blen <= 990_000
-        requires blen + 256 <= out.len
-        ensures  result <= out.len
+        requires date29.count >= 29 && blen <= body.count && blen <= 990_000
+        requires blen + 256 <= out.count
+        ensures  result <= out.count
     } {
         let p: usize = H1Serializer.write_head_at(
             mut out, at: 0, version: version, status: status,
@@ -219,10 +219,10 @@ pub struct H1Serializer {
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires plen <= path.len && plen <= 4_096 && hlen <= host.len && hlen <= 255
-        requires blen <= body.len && blen <= 1_000_000
-        requires plen + hlen + blen + 128 <= out.len
-        ensures  result <= out.len
+        requires plen <= path.count && plen <= 4_096 && hlen <= host.count && hlen <= 255
+        requires blen <= body.count && blen <= 1_000_000
+        requires plen + hlen + blen + 128 <= out.count
+        ensures  result <= out.count
     } {
         var p: usize = 0
         if method == HttpMethod.post() {

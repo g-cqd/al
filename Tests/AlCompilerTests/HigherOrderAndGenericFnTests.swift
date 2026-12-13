@@ -51,20 +51,20 @@ struct HigherOrderAndGenericFnTests {
         let src = """
             mod test.higher_order
             pub fun map_u64(mut xs: Span<u64>, _ f: (u64) -> u64) {
-                for i in 0..xs.len {
+                for i in 0..xs.count {
                     xs[i] = f(xs[i])
                 }
             }
             pub fun filter_count_u64(_ xs: Span<u64>, _ pred: (u64) -> bool) -> usize {
                 var n: usize = 0
-                for i in 0..xs.len {
+                for i in 0..xs.count {
                     if pred(xs[i]) { n += 1 }
                 }
                 n
             }
             pub fun fold_u64(_ xs: Span<u64>, initial: u64, _ combine: (u64, u64) -> u64) -> u64 {
                 var acc: u64 = initial
-                for i in 0..xs.len {
+                for i in 0..xs.count {
                     acc = combine(acc, xs[i])
                 }
                 acc
@@ -92,12 +92,12 @@ struct HigherOrderAndGenericFnTests {
         let src = """
             mod test.capturing_closures
             pub fun apply_each(_ xs: Span<u64>, _ visitor: (u64) -> void) {
-                for i in 0..xs.len {
+                for i in 0..xs.count {
                     visitor(xs[i])
                 }
             }
             pub fun transform_all(mut xs: Span<u64>, _ f: (u64) -> u64) {
-                for i in 0..xs.len {
+                for i in 0..xs.count {
                     xs[i] = f(xs[i])
                 }
             }

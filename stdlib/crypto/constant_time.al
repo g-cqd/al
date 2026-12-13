@@ -9,20 +9,20 @@ mod al.std.crypto.constant_time
 /// before every return.
 /// Common protocol for fixed-block cryptographic hash & MAC algorithms (`Sha256`, `Blake2b`, `Keccak`, `HmacSha256`).
 pub protocol CryptographicDigest {
-    fun digest_bytes() -> usize
-    fun block_bytes() -> usize
+    fun digestByteCount() -> usize
+    fun blockByteCount() -> usize
 }
 
 pub struct ConstantTime {
-    /// Constant-time byte-slice comparison whose runtime depends ONLY on `a.len` (never on content).
+    /// Constant-time byte-slice comparison whose runtime depends ONLY on `a.count` (never on content).
     /// Runs under hardware `PSTATE.DIT` with a compiler optimization barrier on every byte and ARM64 `CSDB`.
     pub fun equal(_ a: Span<secret u8>, _ b: Span<secret u8>) -> secret bool
     spec {
         effects  constant_time
-        requires a.len == b.len
+        requires a.count == b.count
     } {
         var diff: secret u32 = 0
-        for i in 0..a.len {
+        for i in 0..a.count {
             diff = ConstantTime.barrier(diff | ((a[i] ^ b[i]) as secret u32))
         }
         (1 & ((diff -% 1) >> 8)) == 1
@@ -32,10 +32,10 @@ pub struct ConstantTime {
     pub fun equal_bytes(_ a: Span<u8>, _ b: Span<u8>) -> bool
     spec {
         effects  constant_time
-        requires a.len == b.len
+        requires a.count == b.count
     } {
         var diff: u32 = 0
-        for i in 0..a.len {
+        for i in 0..a.count {
             diff = ConstantTime.barrier(diff | ((a[i] ^ b[i]) as u32))
         }
         (1 & ((diff -% 1) >> 8)) == 1

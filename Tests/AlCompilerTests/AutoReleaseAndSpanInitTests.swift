@@ -165,10 +165,10 @@ struct AutoReleaseAndSpanInitTests {
 
                 sum_stack_span() == 120
                     && dynamic_heap_span(8) == 42
-                    && s1.len == 8 && s1[0] == 7 && s1[7] == 9
-                    && s2.len == 4 && s2[0] == 11 && s2[3] == 22
-                    && filled.len == 16 && filled[0] == 0xA3 && filled[15] == 0xA3
-                    && filled_ctx.len == 4 && filled_ctx[0] == 5 && filled_ctx[3] == 5
+                    && s1.count == 8 && s1[0] == 7 && s1[7] == 9
+                    && s2.count == 4 && s2[0] == 11 && s2[3] == 22
+                    && filled.count == 16 && filled[0] == 0xA3 && filled[15] == 0xA3
+                    && filled_ctx.count == 4 && filled_ctx[0] == 5 && filled_ctx[3] == 5
                     && mapped[0] == 1234 && mapped[63] == 5678
                     && c1.cap == 32 && c2.cap == 64
             }

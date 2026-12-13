@@ -114,7 +114,7 @@ pub struct AstExprParser {
             let arg_node: u32 = AstArena.alloc(
                 mut ast, mut st, kind: AstKind.call_arg(), aux: is_mut, tok: lbl_tok, a: val, b: 0
             )
-            if n < args.len { args[n] = arg_node; n = n +% 1 }
+            if n < args.count { args[n] = arg_node; n = n +% 1 }
             if tok_kind(AstArena.cur(tokens, st)) == 39 {
                 let _cm: u32 = AstArena.bump(tokens, mut st)
             } else { break }
@@ -132,7 +132,7 @@ pub struct AstExprParser {
         var n: usize = 0
         for tok_kind(AstArena.cur(tokens, st)) != 38 && tok_kind(AstArena.cur(tokens, st)) != 0 limit 64 {
             let e: u32 = AstExprParser.parse_expr(src, tokens, mut ast, mut extra, mut st)
-            if n < elems.len { elems[n] = e; n = n +% 1 }
+            if n < elems.count { elems[n] = e; n = n +% 1 }
             if tok_kind(AstArena.cur(tokens, st)) == 39 { let _c: u32 = AstArena.bump(tokens, mut st) } else { break }
         }
         if tok_kind(AstArena.cur(tokens, st)) == 38 { let _rb: u32 = AstArena.bump(tokens, mut st) }
@@ -201,7 +201,7 @@ pub struct AstExprParser {
                 let _dot: u32 = AstArena.bump(tokens, mut st)
                 let member_tok: u32 = AstArena.bump(tokens, mut st)
                 expr = AstArena.alloc(mut ast, mut st, kind: AstKind.member(), aux: 0, tok: member_tok, a: expr, b: 0)
-            } else if k == 45 && AstArena.node_kind(ast, expr) == AstKind.ident() && (AstArena.node_tok(ast, expr) as usize) < tokens.len && AstArena.tok_is_word(src, tokens[AstArena.node_tok(ast, expr) as usize], 0x6E617053, len: 4) {
+            } else if k == 45 && AstArena.node_kind(ast, expr) == AstKind.ident() && (AstArena.node_tok(ast, expr) as usize) < tokens.count && AstArena.tok_is_word(src, tokens[AstArena.node_tok(ast, expr) as usize], 0x6E617053, len: 4) {
                 let _lt: u32 = AstArena.bump(tokens, mut st)
                 let etok: u32 = AstArena.bump(tokens, mut st)
                 if tok_kind(AstArena.cur(tokens, st)) == 46 { let _gt: u32 = AstArena.bump(tokens, mut st) }

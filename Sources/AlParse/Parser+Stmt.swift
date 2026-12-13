@@ -194,12 +194,12 @@ extension Parser {
             let endExpr: Expr? =
                 suffixNames.isEmpty
                 ? nil
-                : .binary(.sub, .member(base: srcExpr, name: "len"), .intLit(Int64(suffixNames.count)))
+                : .binary(.sub, .member(base: srcExpr, name: "count"), .intLit(Int64(suffixNames.count)))
             bind(restName, .slice(base: srcExpr, start: startExpr, end: endExpr, inclusive: false))
         }
         for (sIdx, name) in suffixNames.enumerated() where name != "_" {
             let backOffset = Int64(suffixNames.count - sIdx)
-            let idxExpr: Expr = .binary(.sub, .member(base: srcExpr, name: "len"), .intLit(backOffset))
+            let idxExpr: Expr = .binary(.sub, .member(base: srcExpr, name: "count"), .intLit(backOffset))
             bind(name, .index(base: srcExpr, index: idxExpr))
         }
         return out

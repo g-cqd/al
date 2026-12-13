@@ -23,7 +23,7 @@ pub struct Clock {
     private fun put2(mut out: Span<u8>, at off: usize, _ v: u32)
     spec {
         effects no_alloc, no_recursion
-        requires off <= 1_000_000 && off + 2 <= out.len
+        requires off <= 1_000_000 && off + 2 <= out.count
     } {
         let clamped: u32 = v % 100
         out[off] = (48 +% (clamped / 10)) as u8
@@ -34,7 +34,7 @@ pub struct Clock {
     private fun put4(mut out: Span<u8>, at off: usize, _ v: u32)
     spec {
         effects no_alloc, no_recursion
-        requires off <= 1_000_000 && off + 4 <= out.len
+        requires off <= 1_000_000 && off + 4 <= out.count
     } {
         let clamped: u32 = v % 10_000
         out[off] = (48 +% (clamped / 1000)) as u8
@@ -47,7 +47,7 @@ pub struct Clock {
     private fun put_wday(mut out: Span<u8>, at off: usize, _ wday: u32)
     spec {
         effects no_alloc, no_recursion
-        requires off <= 1_000_000 && off + 3 <= out.len
+        requires off <= 1_000_000 && off + 3 <= out.count
     } {
         let w: u32 = wday % 7
         var packed: u32 = 0x6E7553 // "Sun"
@@ -69,7 +69,7 @@ pub struct Clock {
     private fun put_month(mut out: Span<u8>, at off: usize, _ month: u32)
     spec {
         effects no_alloc, no_recursion
-        requires off <= 1_000_000 && off + 3 <= out.len
+        requires off <= 1_000_000 && off + 3 <= out.count
     } {
         var packed: u32 = 0x6E614A // "Jan"
         switch month {
@@ -96,7 +96,7 @@ pub struct Clock {
     pub fun format_imf_fixdate(_ sec: u64, mut out: Span<u8>) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires sec <= 253_402_300_799 && out.len >= 29
+        requires sec <= 253_402_300_799 && out.count >= 29
         ensures  result == 29
     } {
         let days: u64 = sec / 86_400

@@ -53,7 +53,7 @@ pub struct ImportScanner {
         mut out: Span<u8>, mut cur: Span<u32>
     ) -> u32 {
         let tn: usize = al_lex_tokenize(src, mut toks, mut scratch)
-        if tn == 0 || cur.len == 0 { return 0 }
+        if tn == 0 || cur.count == 0 { return 0 }
         cur[0] = 0
         var depth: u32 = 0
         var cnt: u32 = 0

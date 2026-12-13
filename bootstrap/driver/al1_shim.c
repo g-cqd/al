@@ -16,10 +16,10 @@ extern char **environ;
 #include "al1_llvm_dl.h"
 #include "al1_llvm_capi.h"
 
-typedef struct { uint8_t *ptr; size_t len; } al_span_u8;
-typedef struct { uint32_t *ptr; size_t len; } al_span_u32;
-typedef struct { uint64_t *ptr; size_t len; } al_span_u64;
-typedef struct { int64_t *ptr; size_t len; } al_span_i64;
+typedef struct { uint8_t *ptr; size_t count; } al_span_u8;
+typedef struct { uint32_t *ptr; size_t count; } al_span_u32;
+typedef struct { uint64_t *ptr; size_t count; } al_span_u64;
+typedef struct { int64_t *ptr; size_t count; } al_span_i64;
 
 #ifdef AL1_STAGE0_LLVM
 extern void al_emit_c11_prelude(uint8_t *out_p, size_t out_n, uint32_t *cur_p, size_t cur_n);
@@ -67,29 +67,29 @@ extern uint32_t al1_verify_module(
     uint64_t *syms_p, size_t syms_n, uint32_t sym_cnt, uint32_t mod_root,
     uint32_t *rep_p, size_t rep_n
 );
-#define CALL_PRELUDE(out, cur) al_emit_c11_prelude((out).ptr, (out).len, (cur).ptr, (cur).len)
+#define CALL_PRELUDE(out, cur) al_emit_c11_prelude((out).ptr, (out).count, (cur).ptr, (cur).count)
 #define CALL_PARSE(src, fid, toks, scr, ast, ext, st, syms, sst) \
-    al1_parse_and_index((src).ptr, (src).len, (fid), (toks).ptr, (toks).len, (scr).ptr, (scr).len, \
-        (ast).ptr, (ast).len, (ext).ptr, (ext).len, (st).ptr, (st).len, (syms).ptr, (syms).len, (sst).ptr, (sst).len)
+    al1_parse_and_index((src).ptr, (src).count, (fid), (toks).ptr, (toks).count, (scr).ptr, (scr).count, \
+        (ast).ptr, (ast).count, (ext).ptr, (ext).count, (st).ptr, (st).count, (syms).ptr, (syms).count, (sst).ptr, (sst).count)
 #define CALL_EMIT(src, toks, ast, ext, root, pout, pcur, bout, bcur) \
-    al1_emit_both((src).ptr, (src).len, (toks).ptr, (toks).len, (ast).ptr, (ast).len, (ext).ptr, (ext).len, (root), \
-        (pout).ptr, (pout).len, (pcur).ptr, (pcur).len, (bout).ptr, (bout).len, (bcur).ptr, (bcur).len)
+    al1_emit_both((src).ptr, (src).count, (toks).ptr, (toks).count, (ast).ptr, (ast).count, (ext).ptr, (ext).count, (root), \
+        (pout).ptr, (pout).count, (pcur).ptr, (pcur).count, (bout).ptr, (bout).count, (bcur).ptr, (bcur).count)
 #define CALL_EMIT_LLVM(src, toks, ast, ext, syms, scnt, root, out, cur) \
-    al1_emit_llvm((src).ptr, (src).len, (toks).ptr, (toks).len, (ast).ptr, (ast).len, (ext).ptr, (ext).len, \
-        (syms).ptr, (syms).len, (scnt), (root), (out).ptr, (out).len, (cur).ptr, (cur).len)
+    al1_emit_llvm((src).ptr, (src).count, (toks).ptr, (toks).count, (ast).ptr, (ast).count, (ext).ptr, (ext).count, \
+        (syms).ptr, (syms).count, (scnt), (root), (out).ptr, (out).count, (cur).ptr, (cur).count)
 #define CALL_EMIT_LLVM_BIN(src, toks, ast, ext, syms, scnt, root, bin, cur) \
-    al1_emit_llvm_bin((src).ptr, (src).len, (toks).ptr, (toks).len, (ast).ptr, (ast).len, (ext).ptr, (ext).len, \
-        (syms).ptr, (syms).len, (scnt), (root), (bin).ptr, (bin).len, (cur).ptr, (cur).len)
+    al1_emit_llvm_bin((src).ptr, (src).count, (toks).ptr, (toks).count, (ast).ptr, (ast).count, (ext).ptr, (ext).count, \
+        (syms).ptr, (syms).count, (scnt), (root), (bin).ptr, (bin).count, (cur).ptr, (cur).count)
 #define CALL_EXTRACT_IMPORTS(src, toks, scr, out, cur) \
-    al1_extract_imports((src).ptr, (src).len, (toks).ptr, (toks).len, (scr).ptr, (scr).len, (out).ptr, (out).len, (cur).ptr, (cur).len)
+    al1_extract_imports((src).ptr, (src).count, (toks).ptr, (toks).count, (scr).ptr, (scr).count, (out).ptr, (out).count, (cur).ptr, (cur).count)
 #define CALL_TOPO_SORT(n, rp, ci, ind, vis, ord) \
-    al1_topo_sort((n), (rp).ptr, (rp).len, (ci).ptr, (ci).len, (ind).ptr, (ind).len, (vis).ptr, (vis).len, (ord).ptr, (ord).len)
+    al1_topo_sort((n), (rp).ptr, (rp).count, (ci).ptr, (ci).count, (ind).ptr, (ind).count, (vis).ptr, (vis).count, (ord).ptr, (ord).count)
 #define CALL_CHECK_MOD(src, toks, ast, ext, syms, scnt, root, rep) \
-    al1_check_module((src).ptr, (src).len, (toks).ptr, (toks).len, (ast).ptr, (ast).len, (ext).ptr, (ext).len, \
-        (syms).ptr, (syms).len, (scnt), (root), (rep).ptr, (rep).len)
+    al1_check_module((src).ptr, (src).count, (toks).ptr, (toks).count, (ast).ptr, (ast).count, (ext).ptr, (ext).count, \
+        (syms).ptr, (syms).count, (scnt), (root), (rep).ptr, (rep).count)
 #define CALL_VERIFY_MOD(src, toks, ast, ext, syms, scnt, root, rep) \
-    al1_verify_module((src).ptr, (src).len, (toks).ptr, (toks).len, (ast).ptr, (ast).len, (ext).ptr, (ext).len, \
-        (syms).ptr, (syms).len, (scnt), (root), (rep).ptr, (rep).len)
+    al1_verify_module((src).ptr, (src).count, (toks).ptr, (toks).count, (ast).ptr, (ast).count, (ext).ptr, (ext).count, \
+        (syms).ptr, (syms).count, (scnt), (root), (rep).ptr, (rep).count)
 #else
 extern void al_emit_c11_prelude(al_span_u8 out, al_span_u32 cur);
 extern uint32_t al1_parse_and_index(
@@ -179,7 +179,7 @@ static uint32_t al1_run_bundle_bin(
     al_span_u8 scratch, al_span_u32 st, al_span_u64 syms, al_span_u32 sym_st,
     al_span_u64 bin_out, al_span_u32 bcur, al1_parsed_file *pf_cache
 ) {
-    memset(bcur.ptr, 0, bcur.len * sizeof(uint32_t));
+    memset(bcur.ptr, 0, bcur.count * sizeof(uint32_t));
     bcur.ptr[4] = 0xFFFFFFFFU;
     bcur.ptr[7] = emit_tests ? 1U : 0U;
     sym_st.ptr[0] = 0; sym_st.ptr[1] = 0;
@@ -207,8 +207,8 @@ static uint32_t al1_run_bundle(
     al_span_u8 pout, al_span_u32 pcur, al_span_u8 bout, al_span_u32 bcur,
     al1_parsed_file *pf_cache
 ) {
-    memset(pcur.ptr, 0, pcur.len * sizeof(uint32_t));
-    memset(bcur.ptr, 0, bcur.len * sizeof(uint32_t));
+    memset(pcur.ptr, 0, pcur.count * sizeof(uint32_t));
+    memset(bcur.ptr, 0, bcur.count * sizeof(uint32_t));
     pcur.ptr[4] = 0xFFFFFFFFU; bcur.ptr[4] = 0xFFFFFFFFU;
     pcur.ptr[7] = emit_tests ? 1U : 0U; bcur.ptr[7] = emit_tests ? 1U : 0U;
     sym_st.ptr[0] = 0; sym_st.ptr[1] = 0;
@@ -554,7 +554,7 @@ int main(int argc, char **argv) {
         }
         al1_bin_file *bfiles = (al1_bin_file *)calloc((size_t)nfiles, sizeof(al1_bin_file));
         for (int i = 0; i < nfiles; ++i) {
-            bfiles[i] = (al1_bin_file){ bufs[i], lens[i], pf_cache[i].toks.ptr, pf_cache[i].toks.len, bin_out.ptr + pf_cache[i].bin_off, pf_cache[i].bin_words };
+            bfiles[i] = (al1_bin_file){ bufs[i], lens[i], pf_cache[i].toks.ptr, pf_cache[i].toks.count, bin_out.ptr + pf_cache[i].bin_off, pf_cache[i].bin_words };
         }
         if (is_jit_bin) return al1_capi_run_jit(nfiles, bfiles, bcur.ptr[3]);
         if (is_build && out_path) {
@@ -587,7 +587,7 @@ int main(int argc, char **argv) {
 
     uint32_t total_out = pcur.ptr[0] + bcur.ptr[0];
     if (is_jit) {
-        size_t ir_len = al1_append_llvm_test_runner(bout.ptr, bcur.ptr[0], bout.len, bcur.ptr[3]);
+        size_t ir_len = al1_append_llvm_test_runner(bout.ptr, bcur.ptr[0], bout.count, bcur.ptr[3]);
         return al1_llvm_run_jit((const char *)bout.ptr, ir_len, "");
     }
     if (is_build_obj && out_path) {

@@ -99,6 +99,6 @@ suite "Parallel & RingBuffer" {
     }
 
     test "RingBuffer power-of-two slot wraps inside capacity" {
-        RingBuffer.slot(1029, cap: 1024) == 5 && RingBuffer.len(10, tail: 16) == 6
+        RingBuffer.slot(1029, cap: 1024) == 5 && RingBuffer.count(10, tail: 16) == 6
     }
 }

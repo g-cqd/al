@@ -11,7 +11,7 @@ pub struct H1Scan {
     pub fun simd_find_lf(_ buf: Span<u8>, from start: usize, lim: usize) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires start <= lim && lim <= buf.len && lim <= 1_000_000
+        requires start <= lim && lim <= buf.count && lim <= 1_000_000
         ensures  result >= start && result <= lim
     } {
         var i: usize = start
@@ -33,7 +33,7 @@ pub struct H1Scan {
     pub fun find_byte(_ buf: Span<u8>, from start: usize, lim: usize, _ needle: u8) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires start <= lim && lim <= buf.len && lim <= 1_000_000
+        requires start <= lim && lim <= buf.count && lim <= 1_000_000
         ensures  result >= start && result <= lim
     } {
         var i: usize = start
@@ -50,7 +50,7 @@ pub struct H1Scan {
     pub fun parse_version8(_ buf: Span<u8>, off: usize) -> u8
     spec {
         effects no_alloc, no_recursion
-        requires off <= 1_000_000 && off + 8 <= buf.len
+        requires off <= 1_000_000 && off + 8 <= buf.count
         ensures  result <= 2 || result == 255
     } {
         var w: u64 = 0
@@ -65,7 +65,7 @@ pub struct H1Scan {
     private fun trim_ows_start(_ buf: Span<u8>, from start: usize, end: usize) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires start <= end && end <= buf.len && end <= 1_000_000
+        requires start <= end && end <= buf.count && end <= 1_000_000
         ensures  result >= start && result <= end
     } {
         var p: usize = start
@@ -82,7 +82,7 @@ pub struct H1Scan {
     private fun trim_ows_end(_ buf: Span<u8>, start: usize, end: usize) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires start <= end && end <= buf.len && end <= 1_000_000
+        requires start <= end && end <= buf.count && end <= 1_000_000
         ensures  result >= start && result <= end
     } {
         var e: usize = end
@@ -99,7 +99,7 @@ pub struct H1Scan {
     private fun check_val_chars(_ buf: Span<u8>, off: usize, len n: usize) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires off <= 1_000_000 && n <= 65_536 && off + n <= buf.len
+        requires off <= 1_000_000 && n <= 65_536 && off + n <= buf.count
     } {
         for i in 0..n {
             if !HeaderCodec.is_field_vchar(buf[off + i]) { return false }
@@ -116,7 +116,7 @@ pub struct H1Scan {
     ) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires val_off <= 990_000 && val_len <= 4_095 && val_off + val_len <= buf.len && meta.len >= 9
+        requires val_off <= 990_000 && val_len <= 4_095 && val_off + val_len <= buf.count && meta.count >= 9
     } {
         switch kid {
             case 1 {
@@ -158,7 +158,7 @@ pub struct H1Scan {
     ) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires pos < line_end && line_end <= buf.len && line_end <= 990_000 && meta.len >= 9
+        requires pos < line_end && line_end <= buf.count && line_end <= 990_000 && meta.count >= 9
     } {
         if buf[pos] == 32 || buf[pos] == 9 { return HttpErr.obs_fold() }
         let colon: usize = H1Scan.find_byte(buf, from: pos, lim: line_end, 58)
@@ -173,7 +173,7 @@ pub struct H1Scan {
         if vlen > 4_095 || !H1Scan.check_val_chars(buf, off: vs, len: vlen) {
             return HttpErr.invalid_header_value()
         }
-        if (idx as usize) < headers_out.len && pos < 1_048_576 && vs < 1_048_576 {
+        if (idx as usize) < headers_out.count && pos < 1_048_576 && vs < 1_048_576 {
             headers_out[idx as usize] = HeaderCodec.pack_entry(
                 name_off: pos as u32, name_len: nlen as u32, val_off: vs as u32, val_len: vlen as u32
             )
@@ -193,7 +193,7 @@ pub struct H1Scan {
     ) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires start <= lim && lim <= buf.len && lim <= 990_000 && meta.len >= 9
+        requires start <= lim && lim <= buf.count && lim <= 990_000 && meta.count >= 9
     } {
         var pos: usize = start
         var hcnt: u32 = 0

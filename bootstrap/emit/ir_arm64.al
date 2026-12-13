@@ -68,7 +68,7 @@ pub struct SsaArm64Backend {
     }
 
     private fun write_word(mut out: Span<u8>, at pos: usize, _ inst: u32) -> usize {
-        if pos + 4 <= out.len {
+        if pos + 4 <= out.count {
             out[pos]     = (inst & 0xFF) as u8
             out[pos + 1] = ((inst >> 8) & 0xFF) as u8
             out[pos + 2] = ((inst >> 16) & 0xFF) as u8
@@ -79,7 +79,7 @@ pub struct SsaArm64Backend {
 
     private fun phys_of(_ vreg: u32, _ reg_map: Span<u32>) -> u32 {
         let idx: usize = vreg as usize
-        if idx < reg_map.len && reg_map[idx] < 16 { return reg_map[idx] }
+        if idx < reg_map.count && reg_map[idx] < 16 { return reg_map[idx] }
         vreg & 15
     }
 
@@ -113,7 +113,7 @@ pub struct SsaArm64Backend {
         _ reg_map: Span<u32>,
         mut out: Span<u8>
     ) -> usize {
-        let hi: usize = count <= insts.len ? count : insts.len
+        let hi: usize = count <= insts.count ? count : insts.count
         var p: usize = 0
         for i in 0..hi {
             p = SsaArm64Backend.emit_one(insts[i], reg_map, mut out, at: p)

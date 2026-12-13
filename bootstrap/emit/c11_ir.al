@@ -11,7 +11,7 @@ use bootstrap.ir.ssa_ir
 /// Pure-`al` C11 code generator operating over packed `SsaIR` streams.
 pub struct SelfHostC11 {
     private fun emit_byte(mut out: Span<u8>, at pos: usize, _ b: u8) -> usize {
-        if pos < out.len {
+        if pos < out.count {
             out[pos] = b
             return pos + 1
         }
@@ -155,8 +155,8 @@ pub struct SelfHostC11 {
 
     /// Emits complete, warning-free C11 source for a multi-function `SsaIR` stream into `out`.
     pub fun emit_c11(_ insts: Span<u64>, count: usize, mut out: Span<u8>) -> usize {
-        if out.len < 64 { return 0 }
-        let hi: usize = count <= insts.len ? count : insts.len
+        if out.count < 64 { return 0 }
+        let hi: usize = count <= insts.count ? count : insts.count
         // "#include <stdint.h>\n"
         var p: usize = SelfHostC11.emit_ascii(mut out, at: 0, 0x64756C636E6923, len: 7)     // "#includ"
         p = SelfHostC11.emit_ascii(mut out, at: p, 0x6474733C2065, len: 6)                  // "e <std"

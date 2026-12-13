@@ -16,9 +16,9 @@ public enum Lexer {
         let count: Int = mutableBytes.withUnsafeMutableBufferPointer { srcBuf in
             packed.withUnsafeMutableBufferPointer { outBuf in
                 scratch.withUnsafeMutableBufferPointer { scrBuf in
-                    let srcSpan = al_span_u8(ptr: srcBuf.baseAddress, len: srcBuf.count)
-                    let outSpan = al_span_u64(ptr: outBuf.baseAddress, len: outBuf.count)
-                    let scrSpan = al_span_u8(ptr: scrBuf.baseAddress, len: scrBuf.count)
+                    let srcSpan = al_span_u8(ptr: srcBuf.baseAddress, count: srcBuf.count)
+                    let outSpan = al_span_u64(ptr: outBuf.baseAddress, count: outBuf.count)
+                    let scrSpan = al_span_u8(ptr: scrBuf.baseAddress, count: scrBuf.count)
                     return Int(al_lex_tokenize(srcSpan, outSpan, scrSpan))
                 }
             }

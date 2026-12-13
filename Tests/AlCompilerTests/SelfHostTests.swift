@@ -78,6 +78,9 @@ struct SelfHostTests {
             "bootstrap/checker/check.al",
             "bootstrap/lint/linter.al",
             "bootstrap/graph/scc.al",
+            "bootstrap/analyze/cfg.al",
+            "bootstrap/analyze/deadcode.al",
+            "bootstrap/analyze/clones.al",
             "bootstrap/ir/ssa_ir.al",
             "bootstrap/ir/lower_ast.al",
             "bootstrap/ir/lower_mod.al",
@@ -99,6 +102,13 @@ struct SelfHostTests {
                 "al_lex_tokenize",
                 "al_lint_module_with_limits",
                 "al_graph_kahn_sort",
+                "al_cfg_dominators",
+                "al_cfg_liveness",
+                "al_cfg_held_exits",
+                "al_dead_leveled_reach",
+                "al_dead_group_roots",
+                "al_clone_normalize_tokens",
+                "al_clone_find_pairs",
                 "al_ir_pack_inst",
                 "al_ir_fold_stream",
                 "al_ir_alloc_regs",
@@ -152,10 +162,10 @@ struct SelfHostTests {
             isConst.withUnsafeMutableBufferPointer { cBuf in
                 constVal.withUnsafeMutableBufferPointer { vBuf in
                     al_ir_fold_stream(
-                        al_span_u64(ptr: iBuf.baseAddress, len: iBuf.count),
+                        al_span_u64(ptr: iBuf.baseAddress, count: iBuf.count),
                         4,
-                        al_span_u8(ptr: cBuf.baseAddress, len: cBuf.count),
-                        al_span_u32(ptr: vBuf.baseAddress, len: vBuf.count)
+                        al_span_u8(ptr: cBuf.baseAddress, count: cBuf.count),
+                        al_span_u32(ptr: vBuf.baseAddress, count: vBuf.count)
                     )
                 }
             }
@@ -168,10 +178,10 @@ struct SelfHostTests {
         let assigned = insts.withUnsafeMutableBufferPointer { iBuf in
             regMap.withUnsafeMutableBufferPointer { rBuf in
                 al_ir_alloc_regs(
-                    al_span_u64(ptr: iBuf.baseAddress, len: iBuf.count),
+                    al_span_u64(ptr: iBuf.baseAddress, count: iBuf.count),
                     4,
                     8,
-                    al_span_u32(ptr: rBuf.baseAddress, len: rBuf.count)
+                    al_span_u32(ptr: rBuf.baseAddress, count: rBuf.count)
                 )
             }
         }
@@ -189,10 +199,10 @@ struct SelfHostTests {
             isConst.withUnsafeMutableBufferPointer { cBuf in
                 constVal.withUnsafeMutableBufferPointer { vBuf in
                     al_ir_fold_stream(
-                        al_span_u64(ptr: iBuf.baseAddress, len: iBuf.count),
+                        al_span_u64(ptr: iBuf.baseAddress, count: iBuf.count),
                         4,
-                        al_span_u8(ptr: cBuf.baseAddress, len: cBuf.count),
-                        al_span_u32(ptr: vBuf.baseAddress, len: vBuf.count)
+                        al_span_u8(ptr: cBuf.baseAddress, count: cBuf.count),
+                        al_span_u32(ptr: vBuf.baseAddress, count: vBuf.count)
                     )
                 }
             }
@@ -200,10 +210,10 @@ struct SelfHostTests {
         _ = program.withUnsafeMutableBufferPointer { iBuf in
             regMap.withUnsafeMutableBufferPointer { rBuf in
                 al_ir_alloc_regs(
-                    al_span_u64(ptr: iBuf.baseAddress, len: iBuf.count),
+                    al_span_u64(ptr: iBuf.baseAddress, count: iBuf.count),
                     4,
                     8,
-                    al_span_u32(ptr: rBuf.baseAddress, len: rBuf.count)
+                    al_span_u32(ptr: rBuf.baseAddress, count: rBuf.count)
                 )
             }
         }
@@ -213,10 +223,10 @@ struct SelfHostTests {
                 armBytes.withUnsafeMutableBufferPointer { oBuf in
                     Int(
                         al_ir_emit_arm64(
-                            al_span_u64(ptr: iBuf.baseAddress, len: iBuf.count),
+                            al_span_u64(ptr: iBuf.baseAddress, count: iBuf.count),
                             4,
-                            al_span_u32(ptr: rBuf.baseAddress, len: rBuf.count),
-                            al_span_u8(ptr: oBuf.baseAddress, len: oBuf.count)
+                            al_span_u32(ptr: rBuf.baseAddress, count: rBuf.count),
+                            al_span_u8(ptr: oBuf.baseAddress, count: oBuf.count)
                         )
                     )
                 }
@@ -233,10 +243,10 @@ struct SelfHostTests {
                 wasmOut.withUnsafeMutableBufferPointer { oBuf in
                     Int(
                         al_ir_emit_wasm(
-                            al_span_u64(ptr: iBuf.baseAddress, len: iBuf.count),
+                            al_span_u64(ptr: iBuf.baseAddress, count: iBuf.count),
                             4,
-                            al_span_u8(ptr: sBuf.baseAddress, len: sBuf.count),
-                            al_span_u8(ptr: oBuf.baseAddress, len: oBuf.count)
+                            al_span_u8(ptr: sBuf.baseAddress, count: sBuf.count),
+                            al_span_u8(ptr: oBuf.baseAddress, count: oBuf.count)
                         )
                     )
                 }
@@ -251,9 +261,9 @@ struct SelfHostTests {
             llvmOut.withUnsafeMutableBufferPointer { oBuf in
                 Int(
                     al_ir_emit_llvm(
-                        al_span_u64(ptr: iBuf.baseAddress, len: iBuf.count),
+                        al_span_u64(ptr: iBuf.baseAddress, count: iBuf.count),
                         4,
-                        al_span_u8(ptr: oBuf.baseAddress, len: oBuf.count)
+                        al_span_u8(ptr: oBuf.baseAddress, count: oBuf.count)
                     )
                 )
             }
@@ -296,11 +306,11 @@ struct SelfHostTests {
         let nLowered = srcBuf.withUnsafeMutableBufferPointer { sP in
             tokBuf.withUnsafeMutableBufferPointer { tP in
                 lexScr.withUnsafeMutableBufferPointer { scP in
-                    let sSpan = al_span_u8(ptr: sP.baseAddress, len: sP.count)
+                    let sSpan = al_span_u8(ptr: sP.baseAddress, count: sP.count)
                     let tN = al_lex_tokenize(
                         sSpan,
-                        al_span_u64(ptr: tP.baseAddress, len: tP.count),
-                        al_span_u8(ptr: scP.baseAddress, len: scP.count)
+                        al_span_u64(ptr: tP.baseAddress, count: tP.count),
+                        al_span_u8(ptr: scP.baseAddress, count: scP.count)
                     )
                     return symK.withUnsafeMutableBufferPointer { skP in
                         symR.withUnsafeMutableBufferPointer { srP in
@@ -309,11 +319,11 @@ struct SelfHostTests {
                                     Int(
                                         al_lower_fn_to_ir(
                                             sSpan,
-                                            al_span_u64(ptr: tP.baseAddress, len: tN),
-                                            al_span_u64(ptr: skP.baseAddress, len: skP.count),
-                                            al_span_u32(ptr: srP.baseAddress, len: srP.count),
-                                            al_span_u32(ptr: stP.baseAddress, len: stP.count),
-                                            al_span_u64(ptr: iP.baseAddress, len: iP.count)
+                                            al_span_u64(ptr: tP.baseAddress, count: tN),
+                                            al_span_u64(ptr: skP.baseAddress, count: skP.count),
+                                            al_span_u32(ptr: srP.baseAddress, count: srP.count),
+                                            al_span_u32(ptr: stP.baseAddress, count: stP.count),
+                                            al_span_u64(ptr: iP.baseAddress, count: iP.count)
                                         )
                                     )
                                 }
@@ -329,10 +339,10 @@ struct SelfHostTests {
                 constVal.withUnsafeMutableBufferPointer { vP in
                     Int(
                         al_ir_fold_stream(
-                            al_span_u64(ptr: iP.baseAddress, len: iP.count),
+                            al_span_u64(ptr: iP.baseAddress, count: iP.count),
                             nLowered,
-                            al_span_u8(ptr: cP.baseAddress, len: cP.count),
-                            al_span_u32(ptr: vP.baseAddress, len: vP.count)
+                            al_span_u8(ptr: cP.baseAddress, count: cP.count),
+                            al_span_u32(ptr: vP.baseAddress, count: vP.count)
                         )
                     )
                 }
@@ -344,9 +354,9 @@ struct SelfHostTests {
             srcLLVM.withUnsafeMutableBufferPointer { oP in
                 Int(
                     al_ir_emit_llvm(
-                        al_span_u64(ptr: iP.baseAddress, len: iP.count),
+                        al_span_u64(ptr: iP.baseAddress, count: iP.count),
                         nLowered,
-                        al_span_u8(ptr: oP.baseAddress, len: oP.count)
+                        al_span_u8(ptr: oP.baseAddress, count: oP.count)
                     )
                 )
             }
@@ -398,11 +408,11 @@ struct SelfHostTests {
             let count = srcBuf.withUnsafeMutableBufferPointer { sP in
                 tokBuf.withUnsafeMutableBufferPointer { tP in
                     lexScr.withUnsafeMutableBufferPointer { scP in
-                        let sSpan = al_span_u8(ptr: sP.baseAddress, len: sP.count)
+                        let sSpan = al_span_u8(ptr: sP.baseAddress, count: sP.count)
                         let tN = al_lex_tokenize(
                             sSpan,
-                            al_span_u64(ptr: tP.baseAddress, len: tP.count),
-                            al_span_u8(ptr: scP.baseAddress, len: scP.count)
+                            al_span_u64(ptr: tP.baseAddress, count: tP.count),
+                            al_span_u8(ptr: scP.baseAddress, count: scP.count)
                         )
                         return symK.withUnsafeMutableBufferPointer { skP in
                             symR.withUnsafeMutableBufferPointer { srP in
@@ -411,11 +421,11 @@ struct SelfHostTests {
                                         Int(
                                             al_lower_fn_to_ir(
                                                 sSpan,
-                                                al_span_u64(ptr: tP.baseAddress, len: tN),
-                                                al_span_u64(ptr: skP.baseAddress, len: skP.count),
-                                                al_span_u32(ptr: srP.baseAddress, len: srP.count),
-                                                al_span_u32(ptr: stP.baseAddress, len: stP.count),
-                                                al_span_u64(ptr: iP.baseAddress, len: iP.count)
+                                                al_span_u64(ptr: tP.baseAddress, count: tN),
+                                                al_span_u64(ptr: skP.baseAddress, count: skP.count),
+                                                al_span_u32(ptr: srP.baseAddress, count: srP.count),
+                                                al_span_u32(ptr: stP.baseAddress, count: stP.count),
+                                                al_span_u64(ptr: iP.baseAddress, count: iP.count)
                                             )
                                         )
                                     }
@@ -434,10 +444,10 @@ struct SelfHostTests {
                         cVal.withUnsafeMutableBufferPointer { vP in
                             Int(
                                 al_ir_fold_stream(
-                                    al_span_u64(ptr: iP.baseAddress, len: iP.count),
+                                    al_span_u64(ptr: iP.baseAddress, count: iP.count),
                                     count,
-                                    al_span_u8(ptr: cP.baseAddress, len: cP.count),
-                                    al_span_u32(ptr: vP.baseAddress, len: vP.count)
+                                    al_span_u8(ptr: cP.baseAddress, count: cP.count),
+                                    al_span_u32(ptr: vP.baseAddress, count: vP.count)
                                 )
                             )
                         }
@@ -450,9 +460,9 @@ struct SelfHostTests {
                 llvmOut.withUnsafeMutableBufferPointer { oP in
                     Int(
                         al_ir_emit_llvm(
-                            al_span_u64(ptr: iP.baseAddress, len: iP.count),
+                            al_span_u64(ptr: iP.baseAddress, count: iP.count),
                             count,
-                            al_span_u8(ptr: oP.baseAddress, len: oP.count)
+                            al_span_u8(ptr: oP.baseAddress, count: oP.count)
                         )
                     )
                 }
@@ -554,9 +564,9 @@ struct SelfHostTests {
             proven mod selfhost.kernels
             pub fun clamp(_ v: i32, from lo: i32, to hi: i32) -> i32 spec { requires lo <= hi; ensures result >= lo && result <= hi } { v < lo ? lo : (v > hi ? hi : v) }
             pub fun midpoint(_ lo: usize, _ hi: usize) -> usize spec { requires lo <= hi; ensures result >= lo && result <= hi } { lo + ((hi - lo) >> 1) }
-            pub fun find_byte(_ buf: Span<u8>, target needle: u8) -> usize spec { ensures true } { for i in 0..buf.len { if buf[i] == needle { return i } }; buf.len }
-            pub fun ct_eq(_ a: Span<secret u8>, _ b: Span<secret u8>) -> secret bool spec { effects constant_time; requires a.len == b.len } { var diff: secret u8 = 0; for i in 0..a.len { diff |= a[i] ^ b[i] }; diff == 0 }
-            pub fun sum_u64(_ xs: Span<u64>) -> u64 spec { ensures true } { var acc: u64 = 0; for i in 0..xs.len { acc = acc +% xs[i] }; acc }
+            pub fun find_byte(_ buf: Span<u8>, target needle: u8) -> usize spec { ensures true } { for i in 0..buf.count { if buf[i] == needle { return i } }; buf.count }
+            pub fun ct_eq(_ a: Span<secret u8>, _ b: Span<secret u8>) -> secret bool spec { effects constant_time; requires a.count == b.count } { var diff: secret u8 = 0; for i in 0..a.count { diff |= a[i] ^ b[i] }; diff == 0 }
+            pub fun sum_u64(_ xs: Span<u64>) -> u64 spec { ensures true } { var acc: u64 = 0; for i in 0..xs.count { acc = acc +% xs[i] }; acc }
             pub fun add_pair(_ a: u64, _ b: u64) -> u64 spec { ensures true } { a + b }
             """
             .write(toFile: kernelsPath, atomically: true, encoding: .utf8)
@@ -787,11 +797,11 @@ struct SelfHostTests {
         let nInsts = srcBuf.withUnsafeMutableBufferPointer { sP in
             tokBuf.withUnsafeMutableBufferPointer { tP in
                 lexScr.withUnsafeMutableBufferPointer { scP in
-                    let sSpan = al_span_u8(ptr: sP.baseAddress, len: sP.count)
+                    let sSpan = al_span_u8(ptr: sP.baseAddress, count: sP.count)
                     let tN = al_lex_tokenize(
                         sSpan,
-                        al_span_u64(ptr: tP.baseAddress, len: tP.count),
-                        al_span_u8(ptr: scP.baseAddress, len: scP.count)
+                        al_span_u64(ptr: tP.baseAddress, count: tP.count),
+                        al_span_u8(ptr: scP.baseAddress, count: scP.count)
                     )
                     return fnKeys.withUnsafeMutableBufferPointer { fkP in
                         symK.withUnsafeMutableBufferPointer { skP in
@@ -801,12 +811,12 @@ struct SelfHostTests {
                                         Int(
                                             al_lower_module_to_ir(
                                                 sSpan,
-                                                al_span_u64(ptr: tP.baseAddress, len: tN),
-                                                al_span_u64(ptr: fkP.baseAddress, len: fkP.count),
-                                                al_span_u64(ptr: skP.baseAddress, len: skP.count),
-                                                al_span_u32(ptr: srP.baseAddress, len: srP.count),
-                                                al_span_u32(ptr: stP.baseAddress, len: stP.count),
-                                                al_span_u64(ptr: iP.baseAddress, len: iP.count)
+                                                al_span_u64(ptr: tP.baseAddress, count: tN),
+                                                al_span_u64(ptr: fkP.baseAddress, count: fkP.count),
+                                                al_span_u64(ptr: skP.baseAddress, count: skP.count),
+                                                al_span_u32(ptr: srP.baseAddress, count: srP.count),
+                                                al_span_u32(ptr: stP.baseAddress, count: stP.count),
+                                                al_span_u64(ptr: iP.baseAddress, count: iP.count)
                                             )
                                         )
                                     }
@@ -822,12 +832,12 @@ struct SelfHostTests {
         var c11Out = [UInt8](repeating: 0, count: 8192)
         var llvmOut = [UInt8](repeating: 0, count: 8192)
         let (c11Len, llvmLen) = irBuf.withUnsafeMutableBufferPointer { iP in
-            let irSpan = al_span_u64(ptr: iP.baseAddress, len: iP.count)
+            let irSpan = al_span_u64(ptr: iP.baseAddress, count: iP.count)
             let cN = c11Out.withUnsafeMutableBufferPointer { oP in
-                Int(al_ir_emit_c11(irSpan, nInsts, al_span_u8(ptr: oP.baseAddress, len: oP.count)))
+                Int(al_ir_emit_c11(irSpan, nInsts, al_span_u8(ptr: oP.baseAddress, count: oP.count)))
             }
             let lN = llvmOut.withUnsafeMutableBufferPointer { oP in
-                Int(al_ir_emit_llvm_module(irSpan, nInsts, al_span_u8(ptr: oP.baseAddress, len: oP.count)))
+                Int(al_ir_emit_llvm_module(irSpan, nInsts, al_span_u8(ptr: oP.baseAddress, count: oP.count)))
             }
             return (cN, lN)
         }

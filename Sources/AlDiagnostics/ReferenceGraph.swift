@@ -282,20 +282,20 @@ extension ReferenceGraph {
                 rf.withUnsafeMutableBufferPointer { rfb in
                     queue.withUnsafeMutableBufferPointer { qb in
                         status.withUnsafeMutableBufferPointer { sb in
-                            let rpS = al_span_u32(ptr: rpb.baseAddress, len: rpb.count)
-                            let ciS = al_span_u32(ptr: cib.baseAddress, len: cib.count)
-                            let rfS = al_span_u8(ptr: rfb.baseAddress, len: rfb.count)
-                            let qS = al_span_u32(ptr: qb.baseAddress, len: qb.count)
-                            let stS = al_span_u8(ptr: sb.baseAddress, len: sb.count)
+                            let rpS = al_span_u32(ptr: rpb.baseAddress, count: rpb.count)
+                            let ciS = al_span_u32(ptr: cib.baseAddress, count: cib.count)
+                            let rfS = al_span_u8(ptr: rfb.baseAddress, count: rfb.count)
+                            let qS = al_span_u32(ptr: qb.baseAddress, count: qb.count)
+                            let stS = al_span_u8(ptr: sb.baseAddress, count: sb.count)
                             _ = al_dead_leveled_reach(n, rpS, ciS, rfS, qS, stS)
                             inDeg.withUnsafeMutableBufferPointer { idb in
-                                let idS = al_span_u32(ptr: idb.baseAddress, len: idb.count)
+                                let idS = al_span_u32(ptr: idb.baseAddress, count: idb.count)
                                 deadRoots.withUnsafeMutableBufferPointer { dr in
-                                    let drS = al_span_u32(ptr: dr.baseAddress, len: dr.count)
+                                    let drS = al_span_u32(ptr: dr.baseAddress, count: dr.count)
                                     _ = al_dead_group_roots(n, rpS, ciS, stS, 0, idS, qS, drS)
                                 }
                                 testRootsArr.withUnsafeMutableBufferPointer { tr in
-                                    let trS = al_span_u32(ptr: tr.baseAddress, len: tr.count)
+                                    let trS = al_span_u32(ptr: tr.baseAddress, count: tr.count)
                                     _ = al_dead_group_roots(n, rpS, ciS, stS, 1, idS, qS, trS)
                                 }
                             }

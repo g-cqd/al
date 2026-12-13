@@ -63,7 +63,7 @@ extension WasmEmitter {
     static func appendULEB(_ value: UInt32, to out: inout [UInt8]) {
         var buf = [UInt8](repeating: 0, count: 5)
         let n = buf.withUnsafeMutableBufferPointer { ptr in
-            Int(al_wasm_encode_uleb(value, al_span_u8(ptr: ptr.baseAddress, len: ptr.count)))
+            Int(al_wasm_encode_uleb(value, al_span_u8(ptr: ptr.baseAddress, count: ptr.count)))
         }
         out.append(contentsOf: buf.prefix(n))
     }
@@ -71,7 +71,7 @@ extension WasmEmitter {
     static func appendSLEB(_ value: Int64, to out: inout [UInt8]) {
         var buf = [UInt8](repeating: 0, count: 10)
         let n = buf.withUnsafeMutableBufferPointer { ptr in
-            Int(al_wasm_encode_sleb(value, al_span_u8(ptr: ptr.baseAddress, len: ptr.count)))
+            Int(al_wasm_encode_sleb(value, al_span_u8(ptr: ptr.baseAddress, count: ptr.count)))
         }
         out.append(contentsOf: buf.prefix(n))
     }

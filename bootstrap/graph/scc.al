@@ -21,7 +21,7 @@ pub struct SelfHostGraph {
         node_count: usize
     ) -> usize {
         for u in 0..node_count {
-            if u < indeg.len && u < visited.len && visited[u] == 0 && indeg[u] == 0 {
+            if u < indeg.count && u < visited.count && visited[u] == 0 && indeg[u] == 0 {
                 return u
             }
         }
@@ -35,13 +35,13 @@ pub struct SelfHostGraph {
         node_count: usize,
         mut indeg: Span<u32>
     ) {
-        if u + 1 >= row_ptr.len { return }
+        if u + 1 >= row_ptr.count { return }
         let start: usize = row_ptr[u] as usize
         let end: usize = row_ptr[u + 1] as usize
-        if start > end || end > col_idx.len { return }
+        if start > end || end > col_idx.count { return }
         for e in start..end {
             let v: usize = col_idx[e] as usize
-            if v < node_count && v < indeg.len && indeg[v] > 0 {
+            if v < node_count && v < indeg.count && indeg[v] > 0 {
                 indeg[v] = indeg[v] - 1
             }
         }
@@ -54,10 +54,10 @@ pub struct SelfHostGraph {
         mut indeg: Span<u32>
     ) {
         for u in 0..node_count {
-            if u + 1 >= row_ptr.len { continue }
+            if u + 1 >= row_ptr.count { continue }
             let start: usize = row_ptr[u] as usize
             let end: usize = row_ptr[u + 1] as usize
-            if start > end || end > col_idx.len { continue }
+            if start > end || end > col_idx.count { continue }
             for e in start..end {
                 let v: usize = col_idx[e] as usize
                 if v < node_count { indeg[v] = indeg[v] +% 1 }
@@ -77,7 +77,7 @@ pub struct SelfHostGraph {
         mut visited: Span<u8>,
         mut out_order: Span<u32>
     ) -> usize {
-        if node_count > indeg.len || node_count > visited.len || node_count > out_order.len { return 0 }
+        if node_count > indeg.count || node_count > visited.count || node_count > out_order.count { return 0 }
         for i in 0..node_count { indeg[i] = 0; visited[i] = 0 }
         SelfHostGraph.init_indegrees(node_count: node_count, row_ptr, col_idx, mut indeg)
 

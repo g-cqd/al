@@ -23,7 +23,7 @@ pub fun emit_arm64_span_sum_u64(mut code: Span<u8>, at start: usize) -> usize {
 private fun skip_balanced_braces(_ tokens: Span<u64>, from open_idx: usize) -> usize {
     var i: usize = open_idx + 1
     var depth: u32 = 1
-    for i < tokens.len && depth > 0 limit tokens.len - i {
+    for i < tokens.count && depth > 0 limit tokens.count - i {
         let k: u32 = tok_kind(tokens[i])
         if k == 33 { depth += 1 }
         else if k == 34 { depth -= 1 }
@@ -37,7 +37,7 @@ private fun skip_balanced_braces(_ tokens: Span<u64>, from open_idx: usize) -> u
 private fun find_fn_body_lbrace(_ src: Span<u8>, _ tokens: Span<u64>, from name_tok_idx: usize) -> usize {
     var i: usize = name_tok_idx + 1
     var paren_depth: u32 = 0
-    for i < tokens.len limit tokens.len - i {
+    for i < tokens.count limit tokens.count - i {
         let k: u32 = tok_kind(tokens[i])
         if k == 35 { paren_depth += 1 }
         else if k == 36 && paren_depth > 0 { paren_depth -= 1 }
@@ -47,10 +47,10 @@ private fun find_fn_body_lbrace(_ src: Span<u8>, _ tokens: Span<u64>, from name_
                 continue
             }
             return i
-        } else if k == 0 { return tokens.len }
+        } else if k == 0 { return tokens.count }
         i += 1
     }
-    tokens.len
+    tokens.count
 }
 
 /// Maps a body token kind to a feature bitmask (`1=for, 2=index, 4=add, 8=sub, 16=mul`).
@@ -68,7 +68,7 @@ private fun scan_body_flags(_ tokens: Span<u64>, open_idx: usize) -> u32 {
     var i: usize = open_idx + 1
     var depth: u32 = 1
     var flags: u32 = 0
-    for i < tokens.len && depth > 0 limit tokens.len - i {
+    for i < tokens.count && depth > 0 limit tokens.count - i {
         let k: u32 = tok_kind(tokens[i])
         if k == 33 { depth += 1 }
         else if k == 34 { depth -= 1 }
@@ -106,7 +106,7 @@ pub fun emit_generic_arm64_function(
         return emit_arm64_framed_double_sum(mut code, at: start)
     }
     let body_open: usize = find_fn_body_lbrace(src, tokens, from: name_tok_idx)
-    if body_open >= tokens.len { return emit_u32(mut code, at: start, 0xD65F03C0) }
+    if body_open >= tokens.count { return emit_u32(mut code, at: start, 0xD65F03C0) }
 
     let flags: u32 = scan_body_flags(tokens, open_idx: body_open)
     if (flags & 3) == 3 { return emit_arm64_span_sum_u64(mut code, at: start) }

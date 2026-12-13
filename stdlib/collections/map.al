@@ -3,7 +3,7 @@ mod al.std.collections.map
 
 use al.std.crypto.siphash
 
-/// Fills `buf[0..len]` with OS randomness (`len <= 256`); returns `0` on success (macOS 10.12+, Linux glibc 2.25+).
+/// Fills `buf[0..count]` with OS randomness (`len <= 256`); returns `0` on success (macOS 10.12+, Linux glibc 2.25+).
 native fun getentropy(mut buf: Span<u8>, _ len: usize) -> i32
 
 /// Typed error domain for generic open-addressing [[HashMap]] operations.
@@ -81,10 +81,10 @@ pub struct HashMap<K, V> {
     ) throws(MapError)
     spec {
         requires self.mask <= 1_000_000_000 && self.count <= 1_000_000_000
-        requires self.mask + 1 <= keys.len && self.mask + 1 <= vals.len && self.mask + 1 <= states.len
+        requires self.mask + 1 <= keys.count && self.mask + 1 <= vals.count && self.mask + 1 <= states.count
     } {
         let cap: usize = self.mask + 1
-        if cap > keys.len || cap > vals.len || cap > states.len { throw .table_full }
+        if cap > keys.count || cap > vals.count || cap > states.count { throw .table_full }
         let start: usize = HashMap<K, V>.slot_index(self.hash_of(key), cap_mask: self.mask)
         var first_tomb: usize = cap
         for step in 0..cap {
@@ -118,10 +118,10 @@ pub struct HashMap<K, V> {
     ) throws(MapError) -> V
     spec {
         requires self.mask <= 1_000_000_000
-        requires self.mask + 1 <= keys.len && self.mask + 1 <= vals.len && self.mask + 1 <= states.len
+        requires self.mask + 1 <= keys.count && self.mask + 1 <= vals.count && self.mask + 1 <= states.count
     } {
         let cap: usize = self.mask + 1
-        if cap > keys.len || cap > vals.len || cap > states.len { throw .key_not_found }
+        if cap > keys.count || cap > vals.count || cap > states.count { throw .key_not_found }
         let start: usize = HashMap<K, V>.slot_index(self.hash_of(key), cap_mask: self.mask)
         for step in 0..cap {
             let idx: usize = (start +% step) & self.mask
@@ -136,10 +136,10 @@ pub struct HashMap<K, V> {
     pub fun remove(mut self, _ keys: Span<K>, mut states: Span<u8>, key: K) -> bool
     spec {
         requires self.mask <= 1_000_000_000
-        requires self.mask + 1 <= keys.len && self.mask + 1 <= states.len
+        requires self.mask + 1 <= keys.count && self.mask + 1 <= states.count
     } {
         let cap: usize = self.mask + 1
-        if cap > keys.len || cap > states.len { return false }
+        if cap > keys.count || cap > states.count { return false }
         let start: usize = HashMap<K, V>.slot_index(self.hash_of(key), cap_mask: self.mask)
         for step in 0..cap {
             let idx: usize = (start +% step) & self.mask

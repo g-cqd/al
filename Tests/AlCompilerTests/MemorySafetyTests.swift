@@ -44,7 +44,7 @@ struct MemorySafetyTests {
             "pub fun g() { var m: Span<u64> = HeapBuf.mmap_u64(8)\n HeapBuf.free(m) }",
             containing: "matching call"
         )
-        try expectRejected("pub fun g() -> usize { HeapBuf.alloc(16).len }", containing: "must be bound")
+        try expectRejected("pub fun g() -> usize { HeapBuf.alloc(16).count }", containing: "must be bound")
     }
 
     @Test("Heap buffers: direct frees, defers, early-exit frees, loop-local buffers and mmap are accepted")

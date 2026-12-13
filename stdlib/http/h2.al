@@ -47,7 +47,7 @@ pub struct H2Codec {
     pub fun encode_header(mut out: Span<u8>, at off: usize, hdr: H2FrameHeader)
     spec {
         effects no_alloc, no_recursion
-        requires off <= 1_000_000 && off + 9 <= out.len
+        requires off <= 1_000_000 && off + 9 <= out.count
         requires hdr.length <= 16_777_215 && hdr.stream_id <= 2_147_483_647
     } {
         out[off] = ((hdr.length >> 16) & 0xFF) as u8
@@ -66,7 +66,7 @@ pub struct H2Codec {
     pub fun decode_header(_ buf: Span<u8>, at off: usize) -> H2FrameHeader
     spec {
         effects no_alloc, no_recursion
-        requires off <= 1_000_000 && off + 9 <= buf.len
+        requires off <= 1_000_000 && off + 9 <= buf.count
         ensures  result.length <= 16_777_215 && result.stream_id <= 2_147_483_647
     } {
         let len: u32 = ((buf[off] as u32) << 16) | ((buf[off + 1] as u32) << 8) | (buf[off + 2] as u32)

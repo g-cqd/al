@@ -60,6 +60,7 @@ AL_INTERNAL bool ModuleChecker__is_linear_type_name(al_span_u8 src, uint64_t tok
 AL_INTERNAL bool ModuleChecker__is_free_container_name(al_span_u8 src, uint64_t tok);
 AL_INTERNAL size_t ModuleChecker__skip_balanced(al_span_u64 tokens, size_t start, uint8_t open_k, uint8_t close_k);
 AL_INTERNAL uint64_t ModuleChecker__audit_spec_effects(al_span_u8 src, al_span_u64 tokens, size_t brace_pos, uint64_t policy, al_span_u8 div_flag);
+AL_INTERNAL bool ModuleChecker__is_decl_boundary(uint8_t k);
 AL_INTERNAL size_t ModuleChecker__find_fun_spec_or_body(al_span_u8 src, al_span_u64 tokens, size_t start);
 AL_INTERNAL uint64_t ModuleChecker__audit_pub_fun(al_span_u8 src, al_span_u64 tokens, size_t pos, uint64_t policy, uint64_t is_seam, al_span_u8 div_flag);
 AL_INTERNAL bool ModuleChecker__has_loop_limit(al_span_u8 src, al_span_u64 tokens, size_t pos);
@@ -174,7 +175,7 @@ AL_INTERNAL size_t SsaArm64Backend__emit_arm64(al_span_u64 insts, size_t count, 
 AL_INTERNAL size_t SelfHostWasm__header_size(void);
 AL_INTERNAL size_t SelfHostWasm__encode_uleb32(uint32_t value, al_span_u8 out);
 AL_INTERNAL size_t SelfHostWasm__encode_sleb64(int64_t value, al_span_u8 out);
-AL_INTERNAL size_t SelfHostWasm__push_byte(al_span_u8 out, size_t pos, uint8_t b);
+AL_INTERNAL size_t SelfHostWasm__pushByte(al_span_u8 out, size_t pos, uint8_t b);
 AL_INTERNAL size_t SelfHostWasm__push_uleb(al_span_u8 out, size_t pos, uint32_t value);
 AL_INTERNAL size_t SelfHostWasm__push_sleb(al_span_u8 out, size_t pos, int64_t value);
 AL_INTERNAL size_t SelfHostWasm__emit_ir_inst(uint64_t w, al_span_u8 body, size_t pos);
@@ -437,7 +438,7 @@ AL_INTERNAL uint8_t one_char_op(uint8_t b) {
 }
 
 AL_INTERNAL size_t count_hashes(al_span_u8 src, size_t start) {
-    const size_t n = src.len;
+    const size_t n = src.count;
     size_t i = start;
     while ((i < n) && (src.ptr[i] == 35)) {
         i += 1;
@@ -446,7 +447,7 @@ AL_INTERNAL size_t count_hashes(al_span_u8 src, size_t start) {
 }
 
 AL_INTERNAL size_t skip_block_comment(al_span_u8 src, size_t start, al_span_u8 nl) {
-    const size_t n = src.len;
+    const size_t n = src.count;
     size_t i = (start + 2);
     size_t depth = 1;
     while ((i < n) && (depth > 0)) {
@@ -470,7 +471,7 @@ AL_INTERNAL size_t skip_block_comment(al_span_u8 src, size_t start, al_span_u8 n
 
 AL_INTERNAL bool matches_interp(al_span_u8 src, size_t pos, size_t hashes) {
     const size_t needed = (2 + hashes);
-    if (((pos + needed) > src.len) || (src.ptr[((pos + 1) + hashes)] != 40)) {
+    if (((pos + needed) > src.count) || (src.ptr[((pos + 1) + hashes)] != 40)) {
         return false;
     }
     if (hashes == 0) {
@@ -485,7 +486,7 @@ AL_INTERNAL bool matches_interp(al_span_u8 src, size_t pos, size_t hashes) {
 }
 
 AL_INTERNAL size_t skip_interp_parens(al_span_u8 src, size_t start) {
-    const size_t n = src.len;
+    const size_t n = src.count;
     size_t i = start;
     size_t depth = 1;
     while ((i < n) && (depth > 0)) {
@@ -502,7 +503,7 @@ AL_INTERNAL size_t skip_interp_parens(al_span_u8 src, size_t start) {
 }
 
 AL_INTERNAL bool matches_close_delim(al_span_u8 src, size_t pos, size_t q_count, size_t hashes) {
-    if (((pos + q_count) + hashes) > src.len) {
+    if (((pos + q_count) + hashes) > src.count) {
         return false;
     }
     for (size_t q = 0; q < q_count; ++q) {
@@ -519,11 +520,11 @@ AL_INTERNAL bool matches_close_delim(al_span_u8 src, size_t pos, size_t q_count,
 }
 
 AL_INTERNAL bool is_triple_quote(al_span_u8 src, size_t q) {
-    return (((((q + 2) < src.len) && (src.ptr[q] == 34)) && (src.ptr[(q + 1)] == 34)) && (src.ptr[(q + 2)] == 34));
+    return (((((q + 2) < src.count) && (src.ptr[q] == 34)) && (src.ptr[(q + 1)] == 34)) && (src.ptr[(q + 2)] == 34));
 }
 
 AL_INTERNAL size_t scan_string_end(al_span_u8 src, size_t start, size_t prefix_len, size_t hashes, al_span_u8 meta) {
-    const size_t n = src.len;
+    const size_t n = src.count;
     const size_t q = ((start + prefix_len) + hashes);
     const bool is_triple = is_triple_quote(src, q);
     const size_t q_count = ((is_triple) ? (3) : (1));
@@ -554,7 +555,7 @@ AL_INTERNAL size_t scan_string_end(al_span_u8 src, size_t start, size_t prefix_l
 }
 
 AL_INTERNAL size_t scan_char_end(al_span_u8 src, size_t start, al_span_u8 meta) {
-    const size_t n = src.len;
+    const size_t n = src.count;
     size_t i = (start + 1);
     while (i < n) {
         if ((src.ptr[i] == 92) && ((i + 1) < n)) {
@@ -576,7 +577,7 @@ AL_INTERNAL size_t scan_char_end(al_span_u8 src, size_t start, al_span_u8 meta) 
 }
 
 AL_INTERNAL size_t scan_hex_digits(al_span_u8 src, size_t start) {
-    const size_t n = src.len;
+    const size_t n = src.count;
     size_t i = start;
     while ((i < n) && (is_hex_digit(src.ptr[i]) || (src.ptr[i] == 95))) {
         i += 1;
@@ -585,7 +586,7 @@ AL_INTERNAL size_t scan_hex_digits(al_span_u8 src, size_t start) {
 }
 
 AL_INTERNAL size_t scan_bin_digits(al_span_u8 src, size_t start) {
-    const size_t n = src.len;
+    const size_t n = src.count;
     size_t i = start;
     while ((i < n) && (((src.ptr[i] == 48) || (src.ptr[i] == 49)) || (src.ptr[i] == 95))) {
         i += 1;
@@ -594,7 +595,7 @@ AL_INTERNAL size_t scan_bin_digits(al_span_u8 src, size_t start) {
 }
 
 AL_INTERNAL size_t scan_dec_digits(al_span_u8 src, size_t start) {
-    const size_t n = src.len;
+    const size_t n = src.count;
     size_t i = start;
     while ((i < n) && (is_digit(src.ptr[i]) || (src.ptr[i] == 95))) {
         i += 1;
@@ -603,7 +604,7 @@ AL_INTERNAL size_t scan_dec_digits(al_span_u8 src, size_t start) {
 }
 
 AL_INTERNAL size_t scan_number_end(al_span_u8 src, size_t start, al_span_u8 kind_out) {
-    const size_t n = src.len;
+    const size_t n = src.count;
     const uint8_t b = src.ptr[start];
     const uint8_t next = ((((start + 1) < n)) ? (src.ptr[(start + 1)]) : (0));
     kind_out.ptr[0] = 26;
@@ -642,7 +643,7 @@ AL_INTERNAL size_t multi_char_op_len(uint8_t b0, uint8_t b1, uint8_t b2, uint8_t
 }
 
 AL_INTERNAL size_t scan_op_end(al_span_u8 src, size_t start, al_span_u8 kind_out) {
-    const size_t n = src.len;
+    const size_t n = src.count;
     const uint8_t b0 = src.ptr[start];
     const uint8_t b1 = ((((start + 1) < n)) ? (src.ptr[(start + 1)]) : (0));
     const uint8_t b2 = ((((start + 2) < n)) ? (src.ptr[(start + 2)]) : (0));
@@ -662,7 +663,7 @@ AL_INTERNAL size_t scan_op_end(al_span_u8 src, size_t start, al_span_u8 kind_out
 
 AL_INTERNAL size_t scan_hash_or_raw(al_span_u8 src, size_t start, al_span_u8 meta) {
     const size_t hashes = count_hashes(src, start);
-    if (((start + hashes) < src.len) && (src.ptr[(start + hashes)] == 34)) {
+    if (((start + hashes) < src.count) && (src.ptr[(start + hashes)] == 34)) {
         meta.ptr[0] = 29;
         meta.ptr[1] = 4;
         return scan_string_end(src, start, 0, hashes, meta);
@@ -672,7 +673,7 @@ AL_INTERNAL size_t scan_hash_or_raw(al_span_u8 src, size_t start, al_span_u8 met
 }
 
 AL_INTERNAL size_t scan_backtick_ident(al_span_u8 src, size_t start, al_span_u8 meta) {
-    const size_t n = src.len;
+    const size_t n = src.count;
     size_t i = (start + 1);
     while (((i < n) && (src.ptr[i] != 96)) && (src.ptr[i] != 10)) {
         i += 1;
@@ -690,7 +691,7 @@ AL_INTERNAL size_t scan_backtick_ident(al_span_u8 src, size_t start, al_span_u8 
 }
 
 AL_INTERNAL size_t scan_keypath_or_tag(al_span_u8 src, size_t start, al_span_u8 meta) {
-    const size_t n = src.len;
+    const size_t n = src.count;
     if ((start + 1) >= n) {
         return 0;
     }
@@ -751,7 +752,7 @@ AL_INTERNAL size_t scan_single_token(al_span_u8 src, size_t start, al_span_u8 me
 }
 
 AL_INTERNAL size_t scan_ident_or_byte_str(al_span_u8 src, size_t start, al_span_u8 meta) {
-    const size_t n = src.len;
+    const size_t n = src.count;
     if (((src.ptr[start] == 98) && ((start + 1) < n)) && ((src.ptr[(start + 1)] == 34) || (src.ptr[(start + 1)] == 35))) {
         const size_t hashes = count_hashes(src, (start + 1));
         if ((((start + 1) + hashes) < n) && (src.ptr[((start + 1) + hashes)] == 34)) {
@@ -769,7 +770,7 @@ AL_INTERNAL size_t scan_ident_or_byte_str(al_span_u8 src, size_t start, al_span_
 }
 
 AL_INTERNAL size_t scan_dot_gt_or_op(al_span_u8 src, size_t start, al_span_u8 meta) {
-    const size_t n = src.len;
+    const size_t n = src.count;
     const uint8_t b = src.ptr[start];
     if (b == 46) {
         if (((start + 1) < n) && (src.ptr[(start + 1)] == 46)) {
@@ -789,7 +790,7 @@ AL_INTERNAL size_t scan_dot_gt_or_op(al_span_u8 src, size_t start, al_span_u8 me
 }
 
 AL_INTERNAL size_t skip_line_comment(al_span_u8 src, size_t start) {
-    const size_t n = src.len;
+    const size_t n = src.count;
     size_t i = (start + 2);
     while ((i < n) && (src.ptr[i] != 10)) {
         i += 1;
@@ -798,7 +799,7 @@ AL_INTERNAL size_t skip_line_comment(al_span_u8 src, size_t start) {
 }
 
 AL_INTERNAL size_t skip_trivia(al_span_u8 src, size_t start, al_span_u8 nl) {
-    const size_t n = src.len;
+    const size_t n = src.count;
     size_t i = start;
     while (i < n) {
         const uint8_t b = src.ptr[i];
@@ -831,8 +832,8 @@ AL_INTERNAL size_t AlLexer__tokenize(al_span_u8 src, al_span_u64 out, al_span_u8
 }
 
 size_t al_lex_tokenize(al_span_u8 src, al_span_u64 out, al_span_u8 scratch) {
-    const size_t n = src.len;
-    const size_t cap = out.len;
+    const size_t n = src.count;
+    const size_t cap = out.count;
     size_t i = 0;
     size_t count = 0;
     bool first_token = true;
@@ -891,7 +892,7 @@ AL_INTERNAL bool tok_adjacent(uint64_t tok) {
 
 AL_INTERNAL uint64_t cur_tok(al_span_u64 tokens, al_span_u64 meta) {
     const size_t idx = ((size_t)(meta.ptr[4]));
-    if (idx < tokens.len) {
+    if (idx < tokens.count) {
         return tokens.ptr[idx];
     } else {
         return 0;
@@ -900,7 +901,7 @@ AL_INTERNAL uint64_t cur_tok(al_span_u64 tokens, al_span_u64 meta) {
 
 AL_INTERNAL uint64_t peek_tok(al_span_u64 tokens, al_span_u64 meta, size_t offset) {
     const size_t idx = (((size_t)(meta.ptr[4])) + offset);
-    if (idx < tokens.len) {
+    if (idx < tokens.count) {
         return tokens.ptr[idx];
     } else {
         return 0;
@@ -909,8 +910,8 @@ AL_INTERNAL uint64_t peek_tok(al_span_u64 tokens, al_span_u64 meta, size_t offse
 
 AL_INTERNAL uint64_t advance_tok(al_span_u64 tokens, al_span_u64 meta) {
     const size_t idx = ((size_t)(meta.ptr[4]));
-    const uint64_t tok = (((idx < tokens.len)) ? (tokens.ptr[idx]) : (0));
-    if ((idx + 1) < tokens.len) {
+    const uint64_t tok = (((idx < tokens.count)) ? (tokens.ptr[idx]) : (0));
+    if ((idx + 1) < tokens.count) {
         meta.ptr[4] = ((uint64_t)((idx + 1)));
     }
     return tok;
@@ -949,7 +950,7 @@ AL_INTERNAL uint64_t pack_node(uint8_t kind, uint8_t aux, size_t tok_idx, size_t
 
 AL_INTERNAL void emit_node(al_span_u64 nodes, al_span_u64 meta, uint8_t kind, uint8_t aux, size_t tok_idx, size_t payload) {
     const size_t n = ((size_t)(meta.ptr[5]));
-    if (n < nodes.len) {
+    if (n < nodes.count) {
         nodes.ptr[n] = pack_node(kind, aux, tok_idx, payload);
         meta.ptr[5] = ((uint64_t)((n + 1)));
     }
@@ -960,7 +961,7 @@ AL_INTERNAL bool is_word(al_span_u8 src, uint64_t tok, uint64_t expected, size_t
         return false;
     }
     const size_t off = tok_off(tok);
-    if ((off + expected_len) > src.len) {
+    if ((off + expected_len) > src.count) {
         return false;
     }
     uint64_t packed = 0;
@@ -975,7 +976,7 @@ AL_INTERNAL bool is_word_invariant(al_span_u8 src, uint64_t tok) {
         return false;
     }
     const size_t off = tok_off(tok);
-    if ((off + 9) > src.len) {
+    if ((off + 9) > src.count) {
         return false;
     }
     uint64_t p8 = 0;
@@ -990,7 +991,7 @@ AL_INTERNAL bool ModuleChecker__is_word_declassify(al_span_u8 src, uint64_t tok)
         return false;
     }
     const size_t off = tok_off(tok);
-    if ((off + 10) > src.len) {
+    if ((off + 10) > src.count) {
         return false;
     }
     uint64_t p8 = 0;
@@ -1009,7 +1010,7 @@ AL_INTERNAL bool ModuleChecker__is_free_container_name(al_span_u8 src, uint64_t 
 }
 
 AL_INTERNAL size_t ModuleChecker__skip_balanced(al_span_u64 tokens, size_t start, uint8_t open_k, uint8_t close_k) {
-    const size_t n = tokens.len;
+    const size_t n = tokens.count;
     if ((start >= n) || (tok_kind(tokens.ptr[start]) != open_k)) {
         return start;
     }
@@ -1042,8 +1043,12 @@ AL_INTERNAL uint64_t ModuleChecker__audit_spec_effects(al_span_u8 src, al_span_u
     return 0;
 }
 
+AL_INTERNAL bool ModuleChecker__is_decl_boundary(uint8_t k) {
+    return ((k == 34) || ((k >= 3) && (k <= 7)));
+}
+
 AL_INTERNAL size_t ModuleChecker__find_fun_spec_or_body(al_span_u8 src, al_span_u64 tokens, size_t start) {
-    const size_t n = tokens.len;
+    const size_t n = tokens.count;
     size_t j = start;
     if ((j < n) && (tok_kind(tokens.ptr[j]) == 45)) {
         j = ModuleChecker__skip_balanced(tokens, j, 45, 46);
@@ -1052,8 +1057,7 @@ AL_INTERNAL size_t ModuleChecker__find_fun_spec_or_body(al_span_u8 src, al_span_
         j = ModuleChecker__skip_balanced(tokens, j, 35, 36);
     }
     while (((j < n) && (tok_kind(tokens.ptr[j]) != 33)) && (!(is_word(src, tokens.ptr[j], 1667592307, 4)))) {
-        const uint8_t k = tok_kind(tokens.ptr[j]);
-        if ((((((k == 34) || (k == 3)) || (k == 4)) || (k == 5)) || (k == 6)) || (k == 7)) {
+        if (ModuleChecker__is_decl_boundary(tok_kind(tokens.ptr[j]))) {
             return n;
         }
         j += 1;
@@ -1062,7 +1066,7 @@ AL_INTERNAL size_t ModuleChecker__find_fun_spec_or_body(al_span_u8 src, al_span_
 }
 
 AL_INTERNAL uint64_t ModuleChecker__audit_pub_fun(al_span_u8 src, al_span_u64 tokens, size_t pos, uint64_t policy, uint64_t is_seam, al_span_u8 div_flag) {
-    const size_t n = tokens.len;
+    const size_t n = tokens.count;
     if (((is_seam != 0) && ((pos + 3) < n)) && (tok_kind(tokens.ptr[(pos + 3)]) == 45)) {
         return 3;
     }
@@ -1078,7 +1082,7 @@ AL_INTERNAL uint64_t ModuleChecker__audit_pub_fun(al_span_u8 src, al_span_u64 to
 }
 
 AL_INTERNAL bool ModuleChecker__has_loop_limit(al_span_u8 src, al_span_u64 tokens, size_t pos) {
-    const size_t n = tokens.len;
+    const size_t n = tokens.count;
     if ((((pos + 2) < n) && (tok_kind(tokens.ptr[(pos + 1)]) == 25)) && (tok_kind(tokens.ptr[(pos + 2)]) == 20)) {
         return true;
     }
@@ -1093,7 +1097,7 @@ AL_INTERNAL bool ModuleChecker__has_loop_limit(al_span_u8 src, al_span_u64 token
 }
 
 AL_INTERNAL uint64_t ModuleChecker__check_token_safety(al_span_u8 src, al_span_u64 tokens, size_t i, bool in_spec) {
-    const size_t n = tokens.len;
+    const size_t n = tokens.count;
     const uint64_t t = tokens.ptr[i];
     if ((ModuleChecker__is_free_container_name(src, t) && ((i + 2) < n)) && (tok_kind(tokens.ptr[(i + 1)]) == 45)) {
         if (ModuleChecker__is_linear_type_name(src, tokens.ptr[(i + 2)])) {
@@ -1109,7 +1113,7 @@ AL_INTERNAL uint64_t ModuleChecker__check_token_safety(al_span_u8 src, al_span_u
 }
 
 AL_INTERNAL void ModuleChecker__enter_spec_if_needed(al_span_u8 src, al_span_u64 tokens, size_t i, al_span_u8 state) {
-    if ((is_word(src, tokens.ptr[i], 1667592307, 4) && ((i + 1) < tokens.len)) && (tok_kind(tokens.ptr[(i + 1)]) == 33)) {
+    if ((is_word(src, tokens.ptr[i], 1667592307, 4) && ((i + 1) < tokens.count)) && (tok_kind(tokens.ptr[(i + 1)]) == 33)) {
         state.ptr[1] = 1;
         state.ptr[2] = (state.ptr[0] + 1);
     }
@@ -1121,7 +1125,7 @@ AL_INTERNAL uint64_t ModuleChecker__check_step(al_span_u8 src, al_span_u64 token
     if (err != 0) {
         return err;
     }
-    if ((((state.ptr[0] == 0) && (k == 3)) && ((i + 1) < tokens.len)) && (tok_kind(tokens.ptr[(i + 1)]) == 4)) {
+    if ((((state.ptr[0] == 0) && (k == 3)) && ((i + 1) < tokens.count)) && (tok_kind(tokens.ptr[(i + 1)]) == 4)) {
         const uint64_t fn_err = ModuleChecker__audit_pub_fun(src, tokens, i, meta.ptr[0], meta.ptr[1], state);
         if (fn_err != 0) {
             return fn_err;
@@ -1135,7 +1139,7 @@ AL_INTERNAL uint64_t ModuleChecker__check_step(al_span_u8 src, al_span_u64 token
 }
 
 AL_INTERNAL uint64_t ModuleChecker__check(al_span_u8 src, al_span_u64 tokens, al_span_u64 meta, al_span_u8 state) {
-    const size_t n = tokens.len;
+    const size_t n = tokens.count;
     state.ptr[0] = 0;
     state.ptr[1] = 0;
     state.ptr[2] = 0;
@@ -1200,7 +1204,7 @@ AL_INTERNAL bool SelfHostLinter__is_close_delim(uint8_t kind) {
 }
 
 AL_INTERNAL size_t SelfHostLinter__count_lines_in(al_span_u8 src, size_t start, size_t end) {
-    const size_t hi = (((end <= src.len)) ? (end) : (src.len));
+    const size_t hi = (((end <= src.count)) ? (end) : (src.count));
     const size_t lo = (((start <= hi)) ? (start) : (hi));
     size_t lines = 1;
     for (size_t i = lo; i < hi; ++i) {
@@ -1212,7 +1216,7 @@ AL_INTERNAL size_t SelfHostLinter__count_lines_in(al_span_u8 src, size_t start, 
 }
 
 AL_INTERNAL size_t SelfHostLinter__count_params(al_span_u64 tokens, size_t lparen_idx) {
-    const size_t n = tokens.len;
+    const size_t n = tokens.count;
     if (((lparen_idx + 1) >= n) || (tok_kind(tokens.ptr[lparen_idx]) != 35)) {
         return 0;
     }
@@ -1240,7 +1244,7 @@ AL_INTERNAL size_t SelfHostLinter__count_params(al_span_u64 tokens, size_t lpare
 }
 
 AL_INTERNAL size_t SelfHostLinter__measure_complexity(al_span_u64 tokens, size_t start, size_t end) {
-    const size_t hi = (((end <= tokens.len)) ? (end) : (tokens.len));
+    const size_t hi = (((end <= tokens.count)) ? (end) : (tokens.count));
     size_t score = 1;
     for (size_t i = start; i < hi; ++i) {
         if (SelfHostLinter__is_branch_token(tok_kind(tokens.ptr[i]))) {
@@ -1265,7 +1269,7 @@ AL_INTERNAL bool SelfHostLinter__has_redundant_total(al_span_u8 src, al_span_u64
 }
 
 AL_INTERNAL uint64_t SelfHostLinter__audit_body_with(al_span_u8 src, al_span_u64 tokens, size_t brace_pos, size_t max_fn_lines, size_t max_comp) {
-    const size_t n = tokens.len;
+    const size_t n = tokens.count;
     if ((brace_pos >= n) || (tok_kind(tokens.ptr[brace_pos]) != 33)) {
         return 0;
     }
@@ -1286,7 +1290,7 @@ AL_INTERNAL uint64_t SelfHostLinter__audit_body_with(al_span_u8 src, al_span_u64
 }
 
 AL_INTERNAL uint64_t SelfHostLinter__audit_function_with(al_span_u8 src, al_span_u64 tokens, size_t fun_pos, size_t max_fn_lines, size_t max_comp, bool check_total) {
-    const size_t n = tokens.len;
+    const size_t n = tokens.count;
     uint64_t mask = 0;
     size_t j = (fun_pos + 2);
     if ((j < n) && (tok_kind(tokens.ptr[j]) == 45)) {
@@ -1312,10 +1316,10 @@ AL_INTERNAL uint64_t SelfHostLinter__audit_function_with(al_span_u8 src, al_span
 
 AL_INTERNAL uint64_t SelfHostLinter__lint_module_with(al_span_u8 src, al_span_u64 tokens, size_t max_file_lines, size_t max_fn_lines, size_t max_comp, bool check_total) {
     uint64_t mask = 0;
-    if (SelfHostLinter__count_lines_in(src, 0, src.len) > max_file_lines) {
+    if (SelfHostLinter__count_lines_in(src, 0, src.count) > max_file_lines) {
         mask = (mask | 1);
     }
-    const size_t n = tokens.len;
+    const size_t n = tokens.count;
     for (size_t i = 0; i < n; ++i) {
         const bool is_native = ((i > 0) && is_word(src, tokens.ptr[(i - 1)], 111559249781102ULL, 6));
         if ((tok_kind(tokens.ptr[i]) == 4) && (!(is_native))) {
@@ -1343,7 +1347,7 @@ AL_INTERNAL bool SelfHostGraph__is_dag(size_t visited, size_t node_count) {
 
 AL_INTERNAL size_t SelfHostGraph__pop_zero_indegree(al_span_u32 indeg, al_span_u8 visited, size_t node_count) {
     for (size_t u = 0; u < node_count; ++u) {
-        if ((((u < indeg.len) && (u < visited.len)) && (visited.ptr[u] == 0)) && (indeg.ptr[u] == 0)) {
+        if ((((u < indeg.count) && (u < visited.count)) && (visited.ptr[u] == 0)) && (indeg.ptr[u] == 0)) {
             return u;
         }
     }
@@ -1351,17 +1355,17 @@ AL_INTERNAL size_t SelfHostGraph__pop_zero_indegree(al_span_u32 indeg, al_span_u
 }
 
 AL_INTERNAL void SelfHostGraph__release_dependents(size_t u, al_span_u32 row_ptr, al_span_u32 col_idx, size_t node_count, al_span_u32 indeg) {
-    if ((u + 1) >= row_ptr.len) {
+    if ((u + 1) >= row_ptr.count) {
         return;
     }
     const size_t start = ((size_t)(row_ptr.ptr[u]));
     const size_t end = ((size_t)(row_ptr.ptr[(u + 1)]));
-    if ((start > end) || (end > col_idx.len)) {
+    if ((start > end) || (end > col_idx.count)) {
         return;
     }
     for (size_t e = start; e < end; ++e) {
         const size_t v = ((size_t)(col_idx.ptr[e]));
-        if (((v < node_count) && (v < indeg.len)) && (indeg.ptr[v] > 0)) {
+        if (((v < node_count) && (v < indeg.count)) && (indeg.ptr[v] > 0)) {
             indeg.ptr[v] = (indeg.ptr[v] - 1);
         }
     }
@@ -1369,12 +1373,12 @@ AL_INTERNAL void SelfHostGraph__release_dependents(size_t u, al_span_u32 row_ptr
 
 AL_INTERNAL void SelfHostGraph__init_indegrees(size_t node_count, al_span_u32 row_ptr, al_span_u32 col_idx, al_span_u32 indeg) {
     for (size_t u = 0; u < node_count; ++u) {
-        if ((u + 1) >= row_ptr.len) {
+        if ((u + 1) >= row_ptr.count) {
             continue;
         }
         const size_t start = ((size_t)(row_ptr.ptr[u]));
         const size_t end = ((size_t)(row_ptr.ptr[(u + 1)]));
-        if ((start > end) || (end > col_idx.len)) {
+        if ((start > end) || (end > col_idx.count)) {
             continue;
         }
         for (size_t e = start; e < end; ++e) {
@@ -1387,7 +1391,7 @@ AL_INTERNAL void SelfHostGraph__init_indegrees(size_t node_count, al_span_u32 ro
 }
 
 AL_INTERNAL size_t SelfHostGraph__kahn_topo_sort(size_t node_count, al_span_u32 row_ptr, al_span_u32 col_idx, al_span_u32 indeg, al_span_u8 visited, al_span_u32 out_order) {
-    if (((node_count > indeg.len) || (node_count > visited.len)) || (node_count > out_order.len)) {
+    if (((node_count > indeg.count) || (node_count > visited.count)) || (node_count > out_order.count)) {
         return 0;
     }
     for (size_t i = 0; i < node_count; ++i) {
@@ -1451,7 +1455,7 @@ AL_INTERNAL uint32_t CfgAnalysis__join_pred_idom(size_t b, size_t bb_count, al_s
     const uint32_t nil = CfgAnalysis__undef();
     const size_t lo = ((size_t)(pred_off.ptr[b]));
     const size_t hi = ((size_t)(pred_off.ptr[(b + 1)]));
-    if ((lo > hi) || (hi > pred_col.len)) {
+    if ((lo > hi) || (hi > pred_col.count)) {
         return nil;
     }
     uint32_t new_idom = nil;
@@ -1512,7 +1516,7 @@ AL_INTERNAL uint32_t CfgAnalysis__compute_liveness(size_t bb_count, al_span_u32 
             const size_t lo = ((size_t)(succ_off.ptr[b]));
             const size_t hi = ((size_t)(succ_off.ptr[(b + 1)]));
             uint64_t out_m = 0;
-            if ((lo <= hi) && (hi <= succ_col.len)) {
+            if ((lo <= hi) && (hi <= succ_col.count)) {
                 for (size_t e = lo; e < hi; ++e) {
                     const size_t s = ((size_t)(succ_col.ptr[e]));
                     if (s < bb_count) {
@@ -1537,7 +1541,7 @@ AL_INTERNAL uint32_t CfgAnalysis__compute_liveness(size_t bb_count, al_span_u32 
 AL_INTERNAL bool CfgAnalysis__propagate_held_succs(size_t b, size_t bb_count, uint64_t h_out, al_span_u32 succ_off, al_span_u32 succ_col, al_span_u64 held_in) {
     const size_t lo = ((size_t)(succ_off.ptr[b]));
     const size_t hi = ((size_t)(succ_off.ptr[(b + 1)]));
-    if ((lo > hi) || (hi > succ_col.len)) {
+    if ((lo > hi) || (hi > succ_col.count)) {
         return false;
     }
     bool changed = false;
@@ -1604,7 +1608,7 @@ AL_INTERNAL size_t DeadCodeKernel__expand_bfs(size_t u, size_t n, al_span_u32 ro
     size_t tail = tail_in;
     const size_t lo = ((size_t)(row_ptr.ptr[u]));
     const size_t hi = ((size_t)(row_ptr.ptr[(u + 1)]));
-    if ((lo > hi) || (hi > col_idx.len)) {
+    if ((lo > hi) || (hi > col_idx.count)) {
         return tail;
     }
     for (size_t e = lo; e < hi; ++e) {
@@ -1675,7 +1679,7 @@ AL_INTERNAL void DeadCodeKernel__assign_cluster(size_t n, size_t seed, al_span_u
         }
         const size_t lo = ((size_t)(row_ptr.ptr[u]));
         const size_t hi = ((size_t)(row_ptr.ptr[(u + 1)]));
-        if ((lo > hi) || (hi > col_idx.len)) {
+        if ((lo > hi) || (hi > col_idx.count)) {
             continue;
         }
         for (size_t e = lo; e < hi; ++e) {
@@ -1699,7 +1703,7 @@ AL_INTERNAL void DeadCodeKernel__compute_subgraph_indeg(size_t n, al_span_u32 ro
         }
         const size_t lo = ((size_t)(row_ptr.ptr[u]));
         const size_t hi = ((size_t)(row_ptr.ptr[(u + 1)]));
-        if ((lo > hi) || (hi > col_idx.len)) {
+        if ((lo > hi) || (hi > col_idx.count)) {
             continue;
         }
         for (size_t e = lo; e < hi; ++e) {
@@ -1760,7 +1764,7 @@ AL_INTERNAL uint32_t CloneKernel__norm_str(void) {
 AL_INTERNAL uint32_t CloneKernel__hash_token(al_span_u8 src, uint8_t kind, size_t off, size_t n) {
     uint32_t h = (2166136261ULL ^ ((uint32_t)(kind)));
     h = (h * 16777619);
-    if ((off <= src.len) && (n <= (src.len - off))) {
+    if ((off <= src.count) && (n <= (src.count - off))) {
         const size_t cap = (((n <= 64)) ? (n) : (64));
         for (size_t i = 0; i < cap; ++i) {
             h = ((h ^ ((uint32_t)(src.ptr[(off + i)]))) * 16777619);
@@ -1770,7 +1774,7 @@ AL_INTERNAL uint32_t CloneKernel__hash_token(al_span_u8 src, uint8_t kind, size_
 }
 
 AL_INTERNAL bool CloneKernel__is_preserved_ident(al_span_u8 src, size_t off, size_t n) {
-    if ((((n < 2) || (n > 8)) || (off > src.len)) || (n > (src.len - off))) {
+    if ((((n < 2) || (n > 8)) || (off > src.count)) || (n > (src.count - off))) {
         return false;
     }
     uint64_t w = 0;
@@ -2030,7 +2034,7 @@ AL_INTERNAL size_t CloneKernel__find_clone_pairs(al_span_u32 ids, size_t n, size
     size_t out_pos = 0;
     size_t out_cnt = 0;
     for (size_t i = 0; i < n; ++i) {
-        if (((out_pos > 196608) || ((out_pos + 3) > out_triples.len)) || ((i + 1) >= n)) {
+        if (((out_pos > 196608) || ((out_pos + 3) > out_triples.count)) || ((i + 1) >= n)) {
             break;
         }
         const size_t mlen = ((size_t)(lcp.ptr[i]));
@@ -2137,7 +2141,7 @@ AL_INTERNAL uint32_t SsaIR__eval_const_op(uint8_t op, uint32_t a, uint32_t b) {
 }
 
 AL_INTERNAL bool SsaIR__is_const_reg(size_t reg, al_span_u8 is_const, al_span_u32 const_val) {
-    return (((reg < is_const.len) && (reg < const_val.len)) && (is_const.ptr[reg] != 0));
+    return (((reg < is_const.count) && (reg < const_val.count)) && (is_const.ptr[reg] != 0));
 }
 
 AL_INTERNAL uint64_t SsaIR__fold_rhs_identity(uint64_t inst, uint8_t opcode, uint32_t d, uint32_t l, uint32_t rv) {
@@ -2204,8 +2208,8 @@ AL_INTERNAL uint64_t SsaIR__fold_single(uint64_t inst, al_span_u8 is_const, al_s
 }
 
 AL_INTERNAL size_t SsaIR__fold_stream(al_span_u64 insts, size_t count, al_span_u8 is_const, al_span_u32 const_val) {
-    const size_t hi = (((count <= insts.len)) ? (count) : (insts.len));
-    for (size_t i = 0; i < is_const.len; ++i) {
+    const size_t hi = (((count <= insts.count)) ? (count) : (insts.count));
+    for (size_t i = 0; i < is_const.count; ++i) {
         is_const.ptr[i] = 0;
     }
     size_t simplified = 0;
@@ -2217,7 +2221,7 @@ AL_INTERNAL size_t SsaIR__fold_stream(al_span_u64 insts, size_t count, al_span_u
             simplified += 1;
         }
         const size_t d = ((size_t)(SsaIR__dst(next)));
-        if (((SsaIR__op(next) == 1) && (d < is_const.len)) && (d < const_val.len)) {
+        if (((SsaIR__op(next) == 1) && (d < is_const.count)) && (d < const_val.count)) {
             is_const.ptr[d] = 1;
             const_val.ptr[d] = SsaIR__imm20(next);
         }
@@ -2226,9 +2230,9 @@ AL_INTERNAL size_t SsaIR__fold_stream(al_span_u64 insts, size_t count, al_span_u
 }
 
 AL_INTERNAL size_t SsaIR__alloc_linear_scan(al_span_u64 insts, size_t count, uint32_t phys_regs, al_span_u32 vreg_to_phys) {
-    const size_t hi = (((count <= insts.len)) ? (count) : (insts.len));
+    const size_t hi = (((count <= insts.count)) ? (count) : (insts.count));
     const uint32_t pmax = (((phys_regs > 0)) ? (phys_regs) : (1));
-    for (size_t i = 0; i < vreg_to_phys.len; ++i) {
+    for (size_t i = 0; i < vreg_to_phys.count; ++i) {
         vreg_to_phys.ptr[i] = 65535;
     }
     size_t assigned = 0;
@@ -2237,7 +2241,7 @@ AL_INTERNAL size_t SsaIR__alloc_linear_scan(al_span_u64 insts, size_t count, uin
         const uint8_t opcode = SsaIR__op(insts.ptr[i]);
         if (((opcode >= 1) && (opcode <= 15)) && (opcode != 9)) {
             const size_t d = ((size_t)(SsaIR__dst(insts.ptr[i])));
-            if ((d < vreg_to_phys.len) && (vreg_to_phys.ptr[d] == 65535)) {
+            if ((d < vreg_to_phys.count) && (vreg_to_phys.ptr[d] == 65535)) {
                 vreg_to_phys.ptr[d] = next_reg;
                 next_reg = ((((next_reg + 1) < pmax)) ? ((next_reg + 1)) : (0));
                 assigned += 1;
@@ -2299,7 +2303,7 @@ AL_INTERNAL uint64_t AstToSsaIR__hash_tok(al_span_u8 src, uint64_t tok) {
     const size_t len = tok_len(tok);
     uint64_t h = -3750763034362895579;
     for (size_t i = 0; i < len; ++i) {
-        if ((off + i) < src.len) {
+        if ((off + i) < src.count) {
             h = ((h ^ ((uint64_t)(src.ptr[(off + i)]))) * 1099511628211ULL);
         }
     }
@@ -2311,7 +2315,7 @@ AL_INTERNAL uint32_t AstToSsaIR__parse_dec(al_span_u8 src, uint64_t tok) {
     const size_t len = tok_len(tok);
     uint32_t acc = 0;
     for (size_t i = 0; i < len; ++i) {
-        if ((off + i) < src.len) {
+        if ((off + i) < src.count) {
             const uint8_t b = src.ptr[(off + i)];
             if ((b >= 48) && (b <= 57)) {
                 acc = ((acc * 10) + ((uint32_t)((b - 48))));
@@ -2323,7 +2327,7 @@ AL_INTERNAL uint32_t AstToSsaIR__parse_dec(al_span_u8 src, uint64_t tok) {
 
 AL_INTERNAL uint32_t AstToSsaIR__lookup_sym(uint64_t key, al_span_u64 sym_keys, al_span_u32 sym_regs, size_t sym_n) {
     for (size_t i = 0; i < sym_n; ++i) {
-        if (((i < sym_keys.len) && (i < sym_regs.len)) && (sym_keys.ptr[i] == key)) {
+        if (((i < sym_keys.count) && (i < sym_regs.count)) && (sym_keys.ptr[i] == key)) {
             return sym_regs.ptr[i];
         }
     }
@@ -2331,7 +2335,7 @@ AL_INTERNAL uint32_t AstToSsaIR__lookup_sym(uint64_t key, al_span_u64 sym_keys, 
 }
 
 AL_INTERNAL size_t AstToSsaIR__find_first_body(al_span_u8 src, al_span_u64 tokens) {
-    const size_t n = tokens.len;
+    const size_t n = tokens.count;
     for (size_t i = 0; i < n; ++i) {
         if (tok_kind(tokens.ptr[i]) == 4) {
             size_t j = (i + 2);
@@ -2361,7 +2365,7 @@ AL_INTERNAL uint32_t AstToSsaIR__emit_atom(al_span_u8 src, uint64_t tok, al_span
     const uint32_t val = (((k == 26)) ? (AstToSsaIR__parse_dec(src, tok)) : ((((k == 23)) ? (1) : (0))));
     const uint32_t vreg = state.ptr[1];
     const size_t cnt = ((size_t)(state.ptr[0]));
-    if ((cnt < out_insts.len) && (vreg < 4096)) {
+    if ((cnt < out_insts.count) && (vreg < 4096)) {
         out_insts.ptr[cnt] = SsaIR__pack(1, vreg, 0, 0, val);
         state.ptr[0] = ((uint32_t)((cnt + 1)));
         state.ptr[1] = (vreg + 1);
@@ -2372,7 +2376,7 @@ AL_INTERNAL uint32_t AstToSsaIR__emit_atom(al_span_u8 src, uint64_t tok, al_span
 AL_INTERNAL uint32_t AstToSsaIR__emit_select(uint32_t cond_reg, uint32_t then_reg, uint32_t else_reg, al_span_u32 state, al_span_u64 out_insts) {
     const uint32_t dst = state.ptr[1];
     const size_t cnt = ((size_t)(state.ptr[0]));
-    if (((((cnt < out_insts.len) && (dst < 4096)) && (then_reg < 4096)) && (else_reg < 4096)) && (cond_reg < 4096)) {
+    if (((((cnt < out_insts.count) && (dst < 4096)) && (then_reg < 4096)) && (else_reg < 4096)) && (cond_reg < 4096)) {
         out_insts.ptr[cnt] = SsaIR__pack(13, dst, then_reg, else_reg, cond_reg);
         state.ptr[0] = ((uint32_t)((cnt + 1)));
         state.ptr[1] = (dst + 1);
@@ -2396,7 +2400,7 @@ AL_INTERNAL uint32_t AstToSsaIR__lower_bin_expr(al_span_u8 src, al_span_u64 toke
         const uint32_t rhs = AstToSsaIR__emit_atom(src, tokens.ptr[(cur + 1)], sym_keys, sym_regs, sym_n, state, out_insts);
         const uint32_t dst = state.ptr[1];
         const size_t cnt = ((size_t)(state.ptr[0]));
-        if ((((cnt < out_insts.len) && (dst < 4096)) && (acc < 4096)) && (rhs < 4096)) {
+        if ((((cnt < out_insts.count) && (dst < 4096)) && (acc < 4096)) && (rhs < 4096)) {
             out_insts.ptr[cnt] = SsaIR__pack(op, dst, acc, rhs, 0);
             state.ptr[0] = ((uint32_t)((cnt + 1)));
             state.ptr[1] = (dst + 1);
@@ -2471,7 +2475,7 @@ AL_INTERNAL size_t AstToSsaIR__lower_let_stmt(al_span_u8 src, al_span_u64 tokens
     }
     const size_t sym_n = ((size_t)(state.ptr[3]));
     const uint32_t reg = AstToSsaIR__lower_expr(src, tokens, (eq_pos + 1), end, sym_keys, sym_regs, sym_n, state, out_insts);
-    if ((sym_n < sym_keys.len) && (sym_n < sym_regs.len)) {
+    if ((sym_n < sym_keys.count) && (sym_n < sym_regs.count)) {
         sym_keys.ptr[sym_n] = name_key;
         sym_regs.ptr[sym_n] = reg;
         state.ptr[3] = ((uint32_t)((sym_n + 1)));
@@ -2480,7 +2484,7 @@ AL_INTERNAL size_t AstToSsaIR__lower_let_stmt(al_span_u8 src, al_span_u64 tokens
 }
 
 AL_INTERNAL size_t AstToSsaIR__lower_first_fun(al_span_u8 src, al_span_u64 tokens, al_span_u64 sym_keys, al_span_u32 sym_regs, al_span_u32 state, al_span_u64 out_insts) {
-    if (state.len < 4) {
+    if (state.count < 4) {
         return 0;
     }
     state.ptr[0] = 0;
@@ -2488,7 +2492,7 @@ AL_INTERNAL size_t AstToSsaIR__lower_first_fun(al_span_u8 src, al_span_u64 token
     state.ptr[2] = 0;
     state.ptr[3] = 0;
     const size_t bstart = AstToSsaIR__find_first_body(src, tokens);
-    if (bstart >= tokens.len) {
+    if (bstart >= tokens.count) {
         return 0;
     }
     const size_t bend = ModuleChecker__skip_balanced(tokens, bstart, 33, 34);
@@ -2513,7 +2517,7 @@ AL_INTERNAL size_t AstToSsaIR__lower_first_fun(al_span_u8 src, al_span_u64 token
         }
     }
     const size_t cnt = ((size_t)(state.ptr[0]));
-    if ((cnt < out_insts.len) && (last_reg < 4096)) {
+    if ((cnt < out_insts.count) && (last_reg < 4096)) {
         out_insts.ptr[cnt] = SsaIR__pack(9, 0, last_reg, 0, 0);
         state.ptr[0] = ((uint32_t)((cnt + 1)));
     }
@@ -2529,7 +2533,7 @@ AL_INTERNAL uint32_t ModToSsaIR__pack_call_imm(uint32_t callee_id, uint32_t argc
 }
 
 AL_INTERNAL uint32_t ModToSsaIR__lookup_fn(al_span_u64 fn_keys, size_t fn_n, uint64_t key) {
-    const size_t hi = (((fn_n <= fn_keys.len)) ? (fn_n) : (fn_keys.len));
+    const size_t hi = (((fn_n <= fn_keys.count)) ? (fn_n) : (fn_keys.count));
     for (size_t i = 0; i < hi; ++i) {
         if (fn_keys.ptr[i] == key) {
             return ((uint32_t)(i));
@@ -2539,7 +2543,7 @@ AL_INTERNAL uint32_t ModToSsaIR__lookup_fn(al_span_u64 fn_keys, size_t fn_n, uin
 }
 
 AL_INTERNAL uint32_t ModToSsaIR__lookup_sym(al_span_u64 sym_keys, al_span_u32 sym_regs, size_t sym_n, uint64_t key) {
-    const size_t hi = ((((sym_n <= sym_keys.len) && (sym_n <= sym_regs.len))) ? (sym_n) : (0));
+    const size_t hi = ((((sym_n <= sym_keys.count) && (sym_n <= sym_regs.count))) ? (sym_n) : (0));
     uint32_t found = 65535;
     for (size_t i = 0; i < hi; ++i) {
         if (sym_keys.ptr[i] == key) {
@@ -2551,7 +2555,7 @@ AL_INTERNAL uint32_t ModToSsaIR__lookup_sym(al_span_u64 sym_keys, al_span_u32 sy
 
 AL_INTERNAL void ModToSsaIR__push_inst(al_span_u64 out, al_span_u32 state, uint64_t word) {
     const size_t cnt = ((size_t)(state.ptr[0]));
-    if (cnt < out.len) {
+    if (cnt < out.count) {
         out.ptr[cnt] = word;
         state.ptr[0] = ((uint32_t)((cnt + 1)));
     }
@@ -2562,7 +2566,7 @@ AL_INTERNAL uint32_t ModToSsaIR__parse_dec(al_span_u8 src, uint64_t tok) {
     const size_t len = tok_len(tok);
     uint32_t acc = 0;
     for (size_t i = 0; i < len; ++i) {
-        if ((off + i) < src.len) {
+        if ((off + i) < src.count) {
             const uint8_t b = src.ptr[(off + i)];
             if ((b >= 48) && (b <= 57)) {
                 acc = ((acc * 10) + ((uint32_t)((b - 48))));
@@ -2659,7 +2663,7 @@ AL_INTERNAL uint32_t ModToSsaIR__parse_params(al_span_u8 src, al_span_u64 tokens
         if (((tok_kind(tokens.ptr[i]) == 25) && ((i + 1) < rparen)) && (tok_kind(tokens.ptr[(i + 1)]) == 41)) {
             const uint32_t vreg = state.ptr[1];
             const size_t sn = ((size_t)(state.ptr[3]));
-            if ((((vreg < 4096) && (argc < 4096)) && (sn < sym_keys.len)) && (sn < sym_regs.len)) {
+            if ((((vreg < 4096) && (argc < 4096)) && (sn < sym_keys.count)) && (sn < sym_regs.count)) {
                 ModToSsaIR__push_inst(out, state, SsaIR__pack(17, vreg, argc, 0, 0));
                 sym_keys.ptr[sn] = AstToSsaIR__hash_tok(src, tokens.ptr[i]);
                 sym_regs.ptr[sn] = vreg;
@@ -2693,7 +2697,7 @@ AL_INTERNAL uint32_t ModToSsaIR__lower_let_in_fn(al_span_u8 src, al_span_u64 tok
     const uint64_t nk = AstToSsaIR__hash_tok(src, tokens.ptr[(i + 1)]);
     const uint32_t r = ModToSsaIR__lower_expr(src, tokens, (eqp + 1), end, fn_keys, fn_n, sym_keys, sym_regs, state, out);
     const size_t sn = ((size_t)(state.ptr[3]));
-    if ((sn < sym_keys.len) && (sn < sym_regs.len)) {
+    if ((sn < sym_keys.count) && (sn < sym_regs.count)) {
         sym_keys.ptr[sn] = nk;
         sym_regs.ptr[sn] = r;
         state.ptr[3] = ((uint32_t)((sn + 1)));
@@ -2723,7 +2727,7 @@ AL_INTERNAL uint32_t ModToSsaIR__lower_fn_body(al_span_u8 src, al_span_u64 token
 }
 
 AL_INTERNAL size_t ModToSsaIR__lower_one_fn(al_span_u8 src, al_span_u64 tokens, size_t fn_kw_pos, uint32_t fn_id, al_span_u64 fn_keys, size_t fn_n, al_span_u64 sym_keys, al_span_u32 sym_regs, al_span_u32 state, al_span_u64 out) {
-    const size_t n = tokens.len;
+    const size_t n = tokens.count;
     const size_t lp = ModToSsaIR__find_tok(tokens, (fn_kw_pos + 1), n, 35);
     if (lp >= n) {
         return n;
@@ -2741,7 +2745,7 @@ AL_INTERNAL size_t ModToSsaIR__lower_one_fn(al_span_u8 src, al_span_u64 tokens, 
     state.ptr[3] = 0;
     ModToSsaIR__push_inst(out, state, SsaIR__pack(16, fn_id, 0, 0, 0));
     const uint32_t argc = ModToSsaIR__parse_params(src, tokens, lp, rp, sym_keys, sym_regs, state, out);
-    if (begin_idx < out.len) {
+    if (begin_idx < out.count) {
         out.ptr[begin_idx] = SsaIR__pack(16, fn_id, argc, 0, 0);
     }
     const uint32_t last_reg = ModToSsaIR__lower_fn_body(src, tokens, (lb + 1), end, fn_keys, fn_n, sym_keys, sym_regs, state, out);
@@ -2752,7 +2756,7 @@ AL_INTERNAL size_t ModToSsaIR__lower_one_fn(al_span_u8 src, al_span_u64 tokens, 
 }
 
 AL_INTERNAL size_t ModToSsaIR__lower_module(al_span_u8 src, al_span_u64 tokens, al_span_u64 fn_keys, al_span_u64 sym_keys, al_span_u32 sym_regs, al_span_u32 state, al_span_u64 out) {
-    if (state.len < 4) {
+    if (state.count < 4) {
         return 0;
     }
     state.ptr[0] = 0;
@@ -2760,9 +2764,9 @@ AL_INTERNAL size_t ModToSsaIR__lower_module(al_span_u8 src, al_span_u64 tokens, 
     state.ptr[2] = 0;
     state.ptr[3] = 0;
     size_t fn_n = 0;
-    for (size_t i = 0; i < tokens.len; ++i) {
-        if (((tok_kind(tokens.ptr[i]) == 4) && ((i + 1) < tokens.len)) && (tok_kind(tokens.ptr[(i + 1)]) == 25)) {
-            if (fn_n < fn_keys.len) {
+    for (size_t i = 0; i < tokens.count; ++i) {
+        if (((tok_kind(tokens.ptr[i]) == 4) && ((i + 1) < tokens.count)) && (tok_kind(tokens.ptr[(i + 1)]) == 25)) {
+            if (fn_n < fn_keys.count) {
                 fn_keys.ptr[fn_n] = AstToSsaIR__hash_tok(src, tokens.ptr[(i + 1)]);
                 fn_n += 1;
             }
@@ -2770,7 +2774,7 @@ AL_INTERNAL size_t ModToSsaIR__lower_module(al_span_u8 src, al_span_u64 tokens, 
     }
     size_t cur = 0;
     uint32_t fn_id = 0;
-    while ((cur < tokens.len) && (((size_t)(fn_id)) < fn_n)) {
+    while ((cur < tokens.count) && (((size_t)(fn_id)) < fn_n)) {
         if (tok_kind(tokens.ptr[cur]) == 4) {
             cur = ModToSsaIR__lower_one_fn(src, tokens, cur, fn_id, fn_keys, fn_n, sym_keys, sym_regs, state, out);
             fn_id += 1;
@@ -2811,7 +2815,7 @@ AL_INTERNAL uint32_t SsaArm64Backend__enc_mov64(uint32_t rd, uint32_t rm) {
 }
 
 AL_INTERNAL size_t SsaArm64Backend__write_word(al_span_u8 out, size_t pos, uint32_t inst) {
-    if ((pos + 4) <= out.len) {
+    if ((pos + 4) <= out.count) {
         out.ptr[pos] = ((uint8_t)((inst & 255)));
         out.ptr[(pos + 1)] = ((uint8_t)(((inst >> 8) & 255)));
         out.ptr[(pos + 2)] = ((uint8_t)(((inst >> 16) & 255)));
@@ -2822,7 +2826,7 @@ AL_INTERNAL size_t SsaArm64Backend__write_word(al_span_u8 out, size_t pos, uint3
 
 AL_INTERNAL uint32_t SsaArm64Backend__phys_of(uint32_t vreg, al_span_u32 reg_map) {
     const size_t idx = ((size_t)(vreg));
-    if ((idx < reg_map.len) && (reg_map.ptr[idx] < 16)) {
+    if ((idx < reg_map.count) && (reg_map.ptr[idx] < 16)) {
         return reg_map.ptr[idx];
     }
     return (vreg & 15);
@@ -2862,7 +2866,7 @@ AL_INTERNAL size_t SsaArm64Backend__emit_one(uint64_t w, al_span_u32 reg_map, al
 }
 
 AL_INTERNAL size_t SsaArm64Backend__emit_arm64(al_span_u64 insts, size_t count, al_span_u32 reg_map, al_span_u8 out) {
-    const size_t hi = (((count <= insts.len)) ? (count) : (insts.len));
+    const size_t hi = (((count <= insts.count)) ? (count) : (insts.count));
     size_t p = 0;
     for (size_t i = 0; i < hi; ++i) {
         p = SsaArm64Backend__emit_one(insts.ptr[i], reg_map, out, p);
@@ -2921,8 +2925,8 @@ AL_INTERNAL size_t SelfHostWasm__encode_sleb64(int64_t value, al_span_u8 out) {
     }
 }
 
-AL_INTERNAL size_t SelfHostWasm__push_byte(al_span_u8 out, size_t pos, uint8_t b) {
-    if (pos < out.len) {
+AL_INTERNAL size_t SelfHostWasm__pushByte(al_span_u8 out, size_t pos, uint8_t b) {
+    if (pos < out.count) {
         out.ptr[pos] = b;
     }
     return (pos + 1);
@@ -2937,7 +2941,7 @@ AL_INTERNAL size_t SelfHostWasm__push_uleb(al_span_u8 out, size_t pos, uint32_t 
         if (v != 0) {
             b = (b | 128);
         }
-        if (p < out.len) {
+        if (p < out.count) {
             out.ptr[p] = b;
         }
         p += 1;
@@ -2956,7 +2960,7 @@ AL_INTERNAL size_t SelfHostWasm__push_sleb(al_span_u8 out, size_t pos, int64_t v
         v = (v >> 7);
         const bool sign_bit = ((b_raw & 64) != 0);
         const bool done = (((v == 0) && (!(sign_bit))) || ((v == (-1)) && sign_bit));
-        if (p < out.len) {
+        if (p < out.count) {
             out.ptr[p] = ((done) ? (b_raw) : ((b_raw | 128)));
         }
         p += 1;
@@ -2974,29 +2978,29 @@ AL_INTERNAL size_t SelfHostWasm__emit_ir_inst(uint64_t w, al_span_u8 body, size_
     const uint32_t r = (SsaIR__rhs(w) & 15);
     size_t p = pos;
     if (op == 1) {
-        p = SelfHostWasm__push_byte(body, p, 65);
+        p = SelfHostWasm__pushByte(body, p, 65);
         p = SelfHostWasm__push_sleb(body, p, ((int64_t)(SsaIR__imm20(w))));
-        p = SelfHostWasm__push_byte(body, p, 33);
+        p = SelfHostWasm__pushByte(body, p, 33);
         return SelfHostWasm__push_uleb(body, p, d);
     }
     if ((op >= 2) && (op <= 7)) {
-        p = SelfHostWasm__push_byte(body, p, 32);
+        p = SelfHostWasm__pushByte(body, p, 32);
         p = SelfHostWasm__push_uleb(body, p, l);
-        p = SelfHostWasm__push_byte(body, p, 32);
+        p = SelfHostWasm__pushByte(body, p, 32);
         p = SelfHostWasm__push_uleb(body, p, r);
         const uint8_t wop = (((op == 2)) ? (106) : ((((op == 3)) ? (107) : ((((op == 4)) ? (108) : ((((op == 5)) ? (115) : ((((op == 6)) ? (113) : (114))))))))));
-        p = SelfHostWasm__push_byte(body, p, wop);
-        p = SelfHostWasm__push_byte(body, p, 33);
+        p = SelfHostWasm__pushByte(body, p, wop);
+        p = SelfHostWasm__pushByte(body, p, 33);
         return SelfHostWasm__push_uleb(body, p, d);
     }
     if (op == 8) {
-        p = SelfHostWasm__push_byte(body, p, 32);
+        p = SelfHostWasm__pushByte(body, p, 32);
         p = SelfHostWasm__push_uleb(body, p, l);
-        p = SelfHostWasm__push_byte(body, p, 33);
+        p = SelfHostWasm__pushByte(body, p, 33);
         return SelfHostWasm__push_uleb(body, p, d);
     }
     if (op == 9) {
-        p = SelfHostWasm__push_byte(body, p, 32);
+        p = SelfHostWasm__pushByte(body, p, 32);
         return SelfHostWasm__push_uleb(body, p, l);
     }
     return p;
@@ -3004,18 +3008,18 @@ AL_INTERNAL size_t SelfHostWasm__emit_ir_inst(uint64_t w, al_span_u8 body, size_
 
 AL_INTERNAL size_t SelfHostWasm__emit_ir_body(al_span_u64 insts, size_t count, al_span_u8 body) {
     size_t p = 0;
-    p = SelfHostWasm__push_byte(body, p, 1);
-    p = SelfHostWasm__push_byte(body, p, 16);
-    p = SelfHostWasm__push_byte(body, p, 127);
-    const size_t hi = (((count <= insts.len)) ? (count) : (insts.len));
+    p = SelfHostWasm__pushByte(body, p, 1);
+    p = SelfHostWasm__pushByte(body, p, 16);
+    p = SelfHostWasm__pushByte(body, p, 127);
+    const size_t hi = (((count <= insts.count)) ? (count) : (insts.count));
     for (size_t i = 0; i < hi; ++i) {
         p = SelfHostWasm__emit_ir_inst(insts.ptr[i], body, p);
     }
-    return SelfHostWasm__push_byte(body, p, 11);
+    return SelfHostWasm__pushByte(body, p, 11);
 }
 
 AL_INTERNAL size_t SelfHostWasm__emit_ir_module(al_span_u64 insts, size_t count, al_span_u8 scratch, al_span_u8 out) {
-    if (out.len < 64) {
+    if (out.count < 64) {
         return 0;
     }
     out.ptr[0] = 0;
@@ -3054,25 +3058,25 @@ AL_INTERNAL size_t SelfHostWasm__emit_ir_module(al_span_u64 insts, size_t count,
     const size_t blen = SelfHostWasm__emit_ir_body(insts, count, scratch);
     const size_t body_hdr_len = (((blen < 128)) ? (1) : ((((blen < 16384)) ? (2) : (3))));
     const uint32_t sec_size = ((uint32_t)(((1 + body_hdr_len) + blen)));
-    p = SelfHostWasm__push_byte(out, p, 10);
+    p = SelfHostWasm__pushByte(out, p, 10);
     p = SelfHostWasm__push_uleb(out, p, sec_size);
-    p = SelfHostWasm__push_byte(out, p, 1);
+    p = SelfHostWasm__pushByte(out, p, 1);
     p = SelfHostWasm__push_uleb(out, p, ((uint32_t)(blen)));
     for (size_t i = 0; i < blen; ++i) {
-        p = SelfHostWasm__push_byte(out, p, scratch.ptr[i]);
+        p = SelfHostWasm__pushByte(out, p, scratch.ptr[i]);
     }
     return p;
 }
 
 size_t al_wasm_encode_uleb(uint32_t value, al_span_u8 out) {
-    if (out.len < 5) {
+    if (out.count < 5) {
         return 0;
     }
     return SelfHostWasm__encode_uleb32(value, out);
 }
 
 size_t al_wasm_encode_sleb(int64_t value, al_span_u8 out) {
-    if (out.len < 10) {
+    if (out.count < 10) {
         return 0;
     }
     return SelfHostWasm__encode_sleb64(value, out);
@@ -3091,7 +3095,7 @@ AL_INTERNAL bool SelfHostLLVM__is_cmp_op(uint8_t op) {
 }
 
 AL_INTERNAL size_t SelfHostLLVM__emit_byte(al_span_u8 out, size_t pos, uint8_t b) {
-    if (pos < out.len) {
+    if (pos < out.count) {
         out.ptr[pos] = b;
     }
     return (pos + 1);
@@ -3378,10 +3382,10 @@ AL_INTERNAL size_t SelfHostLLVM__emit_param_or_call(uint64_t w, al_span_u8 out, 
 }
 
 AL_INTERNAL size_t SelfHostLLVM__emit_llvm_module(al_span_u64 insts, size_t count, al_span_u8 out) {
-    if (out.len < 64) {
+    if (out.count < 64) {
         return 0;
     }
-    const size_t hi = (((count <= insts.len)) ? (count) : (insts.len));
+    const size_t hi = (((count <= insts.count)) ? (count) : (insts.count));
     size_t p = 0;
     bool in_fn = false;
     for (size_t i = 0; i < hi; ++i) {
@@ -3409,11 +3413,11 @@ AL_INTERNAL size_t SelfHostLLVM__emit_llvm_module(al_span_u64 insts, size_t coun
 }
 
 AL_INTERNAL size_t SelfHostLLVM__emit_llvm_ir(al_span_u64 insts, size_t count, al_span_u8 out) {
-    if (out.len < 64) {
+    if (out.count < 64) {
         return 0;
     }
     size_t p = SelfHostLLVM__emit_header(out);
-    const size_t hi = (((count <= insts.len)) ? (count) : (insts.len));
+    const size_t hi = (((count <= insts.count)) ? (count) : (insts.count));
     for (size_t i = 0; i < hi; ++i) {
         p = SelfHostLLVM__emit_inst(insts.ptr[i], out, p);
     }
@@ -3430,7 +3434,7 @@ size_t al_ir_emit_llvm(al_span_u64 insts, size_t count, al_span_u8 out) {
 }
 
 AL_INTERNAL size_t SelfHostC11__emit_byte(al_span_u8 out, size_t pos, uint8_t b) {
-    if (pos < out.len) {
+    if (pos < out.count) {
         out.ptr[pos] = b;
         return (pos + 1);
     }
@@ -3590,10 +3594,10 @@ AL_INTERNAL size_t SelfHostC11__emit_body_inst(uint64_t w, al_span_u8 out, size_
 }
 
 AL_INTERNAL size_t SelfHostC11__emit_c11(al_span_u64 insts, size_t count, al_span_u8 out) {
-    if (out.len < 64) {
+    if (out.count < 64) {
         return 0;
     }
-    const size_t hi = (((count <= insts.len)) ? (count) : (insts.len));
+    const size_t hi = (((count <= insts.count)) ? (count) : (insts.count));
     size_t p = SelfHostC11__emit_ascii(out, 0, 28276606056163619ULL, 7);
     p = SelfHostC11__emit_ascii(out, p, 110451312304229ULL, 6);
     p = SelfHostC11__emit_ascii(out, p, 2883366944009833ULL, 7);
@@ -3632,7 +3636,7 @@ AL_INTERNAL size_t SelfHostMachO__header_size(void) {
 }
 
 AL_INTERNAL size_t SelfHostMachO__write_le32(al_span_u8 out, size_t pos, uint32_t v) {
-    if ((pos + 4) <= out.len) {
+    if ((pos + 4) <= out.count) {
         out.ptr[pos] = ((uint8_t)((v & 255)));
         out.ptr[(pos + 1)] = ((uint8_t)(((v >> 8) & 255)));
         out.ptr[(pos + 2)] = ((uint8_t)(((v >> 16) & 255)));
@@ -3648,11 +3652,11 @@ AL_INTERNAL size_t SelfHostMachO__write_le64(al_span_u8 out, size_t pos, uint64_
 
 AL_INTERNAL size_t SelfHostMachO__write_name16(al_span_u8 out, size_t pos, uint8_t b0, uint8_t b1, uint8_t b2, uint8_t b3, uint8_t b4, uint8_t b5) {
     for (size_t i = 0; i < 16; ++i) {
-        if ((pos + i) < out.len) {
+        if ((pos + i) < out.count) {
             out.ptr[(pos + i)] = 0;
         }
     }
-    if ((pos + 6) <= out.len) {
+    if ((pos + 6) <= out.count) {
         out.ptr[pos] = b0;
         out.ptr[(pos + 1)] = b1;
         out.ptr[(pos + 2)] = b2;
@@ -3665,7 +3669,7 @@ AL_INTERNAL size_t SelfHostMachO__write_name16(al_span_u8 out, size_t pos, uint8
 
 AL_INTERNAL size_t SelfHostMachO__count_dir_entries(al_span_u64 fn_dir) {
     size_t n = 0;
-    for (size_t i = 0; i < fn_dir.len; ++i) {
+    for (size_t i = 0; i < fn_dir.count; ++i) {
         if (fn_dir.ptr[i] == 0) {
             return n;
         }
@@ -3678,7 +3682,7 @@ AL_INTERNAL size_t SelfHostMachO__measure_strtab(al_span_u64 tokens, al_span_u64
     size_t sz = 1;
     for (size_t i = 0; i < nsyms; ++i) {
         const size_t tidx = ((size_t)(((fn_dir.ptr[i] >> 32) & 4294967295ULL)));
-        const size_t nlen = (((tidx < tokens.len)) ? (tok_len(tokens.ptr[tidx])) : (0));
+        const size_t nlen = (((tidx < tokens.count)) ? (tok_len(tokens.ptr[tidx])) : (0));
         sz += ((1 + nlen) + 1);
     }
     return ((sz + 3) & (~(3)));
@@ -3727,7 +3731,7 @@ AL_INTERNAL size_t SelfHostMachO__emit_headers(al_span_u8 out, size_t text_len, 
 
 AL_INTERNAL void SelfHostMachO__write_symtab_and_strtab(al_span_u8 src, al_span_u64 tokens, al_span_u64 fn_dir, size_t nsyms, size_t symoff, size_t stroff, size_t strsize, al_span_u8 out) {
     for (size_t i = 0; i < strsize; ++i) {
-        if ((stroff + i) < out.len) {
+        if ((stroff + i) < out.count) {
             out.ptr[(stroff + i)] = 0;
         }
     }
@@ -3743,21 +3747,21 @@ AL_INTERNAL void SelfHostMachO__write_symtab_and_strtab(al_span_u8 src, al_span_
         (void)_b;
         const size_t _c = SelfHostMachO__write_le64(out, (nlist_pos + 8), fn_off);
         (void)_c;
-        if ((stroff + str_cur) < out.len) {
+        if ((stroff + str_cur) < out.count) {
             out.ptr[(stroff + str_cur)] = 95;
         }
         str_cur += 1;
-        if (tidx < tokens.len) {
+        if (tidx < tokens.count) {
             const size_t noff = tok_off(tokens.ptr[tidx]);
             const size_t nlen = tok_len(tokens.ptr[tidx]);
             for (size_t k = 0; k < nlen; ++k) {
-                if (((noff + k) < src.len) && (((stroff + str_cur) + k) < out.len)) {
+                if (((noff + k) < src.count) && (((stroff + str_cur) + k) < out.count)) {
                     out.ptr[((stroff + str_cur) + k)] = src.ptr[(noff + k)];
                 }
             }
             str_cur += nlen;
         }
-        if ((stroff + str_cur) < out.len) {
+        if ((stroff + str_cur) < out.count) {
             out.ptr[(stroff + str_cur)] = 0;
         }
         str_cur += 1;
@@ -3771,12 +3775,12 @@ AL_INTERNAL size_t SelfHostMachO__emit_object(al_span_u8 src, al_span_u64 tokens
     const size_t stroff = (symoff + (nsyms * 16));
     const size_t strsize = SelfHostMachO__measure_strtab(tokens, fn_dir, nsyms);
     const size_t total = (stroff + strsize);
-    if (total > out.len) {
+    if (total > out.count) {
         return 0;
     }
     const size_t p = SelfHostMachO__emit_headers(out, text_len, 0, 0, symoff, nsyms, stroff, strsize);
     for (size_t i = 0; i < aligned_text; ++i) {
-        out.ptr[(p + i)] = ((((i < text_len) && (i < code.len))) ? (code.ptr[i]) : (0));
+        out.ptr[(p + i)] = ((((i < text_len) && (i < code.count))) ? (code.ptr[i]) : (0));
     }
     SelfHostMachO__write_symtab_and_strtab(src, tokens, fn_dir, nsyms, symoff, stroff, strsize, out);
     return total;
@@ -3790,14 +3794,14 @@ AL_INTERNAL size_t SelfHostMachO__emit_object_with_branch26_reloc(al_span_u8 src
     const size_t symoff = (reloff + 8);
     const size_t stroff = (symoff + (nsyms * 16));
     const size_t base_str = SelfHostMachO__measure_strtab(tokens, fn_dir, local_syms);
-    const size_t strsize = ((((base_str + ext_sym.len) + 2) + 3) & (~(3)));
+    const size_t strsize = ((((base_str + ext_sym.count) + 2) + 3) & (~(3)));
     const size_t total = (stroff + strsize);
-    if (total > out.len) {
+    if (total > out.count) {
         return 0;
     }
     const size_t p = SelfHostMachO__emit_headers(out, text_len, reloff, 1, symoff, nsyms, stroff, strsize);
     for (size_t i = 0; i < aligned_text; ++i) {
-        out.ptr[(p + i)] = ((((i < text_len) && (i < code.len))) ? (code.ptr[i]) : (0));
+        out.ptr[(p + i)] = ((((i < text_len) && (i < code.count))) ? (code.ptr[i]) : (0));
     }
     const size_t _r1 = SelfHostMachO__write_le32(out, reloff, reloc_addr);
     (void)_r1;
@@ -3813,8 +3817,8 @@ AL_INTERNAL size_t SelfHostMachO__emit_object_with_branch26_reloc(al_span_u8 src
     (void)_e2;
     const size_t _e3 = SelfHostMachO__write_le64(out, (ext_nlist + 8), 0);
     (void)_e3;
-    for (size_t k = 0; k < ext_sym.len; ++k) {
-        if (((stroff + ext_str_off) + k) < out.len) {
+    for (size_t k = 0; k < ext_sym.count; ++k) {
+        if (((stroff + ext_str_off) + k) < out.count) {
             out.ptr[((stroff + ext_str_off) + k)] = ext_sym.ptr[k];
         }
     }
@@ -3846,7 +3850,7 @@ AL_INTERNAL size_t SelfHostElf64__align8(size_t n) {
 }
 
 AL_INTERNAL size_t SelfHostElf64__write_le16(al_span_u8 out, size_t pos, uint16_t v) {
-    if ((pos + 2) <= out.len) {
+    if ((pos + 2) <= out.count) {
         out.ptr[pos] = ((uint8_t)((v & 255)));
         out.ptr[(pos + 1)] = ((uint8_t)(((v >> 8) & 255)));
     }
@@ -3854,7 +3858,7 @@ AL_INTERNAL size_t SelfHostElf64__write_le16(al_span_u8 out, size_t pos, uint16_
 }
 
 AL_INTERNAL size_t SelfHostElf64__write_le32(al_span_u8 out, size_t pos, uint32_t v) {
-    if ((pos + 4) <= out.len) {
+    if ((pos + 4) <= out.count) {
         out.ptr[pos] = ((uint8_t)((v & 255)));
         out.ptr[(pos + 1)] = ((uint8_t)(((v >> 8) & 255)));
         out.ptr[(pos + 2)] = ((uint8_t)(((v >> 16) & 255)));
@@ -3870,7 +3874,7 @@ AL_INTERNAL size_t SelfHostElf64__write_le64(al_span_u8 out, size_t pos, uint64_
 
 AL_INTERNAL size_t SelfHostElf64__count_syms(al_span_u64 fn_dir) {
     size_t n = 0;
-    for (size_t i = 0; i < fn_dir.len; ++i) {
+    for (size_t i = 0; i < fn_dir.count; ++i) {
         if (fn_dir.ptr[i] == 0) {
             return n;
         }
@@ -3883,7 +3887,7 @@ AL_INTERNAL size_t SelfHostElf64__measure_strtab(al_span_u64 tokens, al_span_u64
     size_t sz = 1;
     for (size_t i = 0; i < nsyms; ++i) {
         const size_t tidx = ((size_t)(((fn_dir.ptr[i] >> 32) & 4294967295ULL)));
-        const size_t nlen = (((tidx < tokens.len)) ? (tok_len(tokens.ptr[tidx])) : (0));
+        const size_t nlen = (((tidx < tokens.count)) ? (tok_len(tokens.ptr[tidx])) : (0));
         sz += (nlen + 1);
     }
     return SelfHostElf64__align8(sz);
@@ -3891,11 +3895,11 @@ AL_INTERNAL size_t SelfHostElf64__measure_strtab(al_span_u64 tokens, al_span_u64
 
 AL_INTERNAL void SelfHostElf64__write_ehdr(al_span_u8 out, uint16_t machine, size_t shoff) {
     for (size_t i = 0; i < 64; ++i) {
-        if (i < out.len) {
+        if (i < out.count) {
             out.ptr[i] = 0;
         }
     }
-    if (out.len < 64) {
+    if (out.count < 64) {
         return;
     }
     out.ptr[0] = 127;
@@ -3942,11 +3946,11 @@ AL_INTERNAL size_t SelfHostElf64__write_shdr_tail(al_span_u8 out, size_t pos, si
 
 AL_INTERNAL void SelfHostElf64__write_shstrtab(al_span_u8 out, size_t pos) {
     for (size_t i = 0; i < 40; ++i) {
-        if ((pos + i) < out.len) {
+        if ((pos + i) < out.count) {
             out.ptr[(pos + i)] = 0;
         }
     }
-    if ((pos + 33) > out.len) {
+    if ((pos + 33) > out.count) {
         return;
     }
     out.ptr[(pos + 1)] = 46;
@@ -3981,11 +3985,11 @@ AL_INTERNAL void SelfHostElf64__write_shstrtab(al_span_u8 out, size_t pos) {
 
 AL_INTERNAL void SelfHostElf64__write_syms_and_strings(al_span_u8 src, al_span_u64 tokens, al_span_u64 fn_dir, size_t nsyms, size_t symoff, size_t stroff, al_span_u8 out) {
     for (size_t i = 0; i < 24; ++i) {
-        if ((symoff + i) < out.len) {
+        if ((symoff + i) < out.count) {
             out.ptr[(symoff + i)] = 0;
         }
     }
-    if (stroff < out.len) {
+    if (stroff < out.count) {
         out.ptr[stroff] = 0;
     }
     size_t str_cur = 1;
@@ -3996,10 +4000,10 @@ AL_INTERNAL void SelfHostElf64__write_syms_and_strings(al_span_u8 src, al_span_u
         const size_t sp = (symoff + ((i + 1) * 24));
         const size_t _s1 = SelfHostElf64__write_le32(out, sp, ((uint32_t)(str_cur)));
         (void)_s1;
-        if ((sp + 4) < out.len) {
+        if ((sp + 4) < out.count) {
             out.ptr[(sp + 4)] = 18;
         }
-        if ((sp + 5) < out.len) {
+        if ((sp + 5) < out.count) {
             out.ptr[(sp + 5)] = 0;
         }
         const size_t _s2 = SelfHostElf64__write_le16(out, (sp + 6), 1);
@@ -4008,17 +4012,17 @@ AL_INTERNAL void SelfHostElf64__write_syms_and_strings(al_span_u8 src, al_span_u
         (void)_s3;
         const size_t _s4 = SelfHostElf64__write_le64(out, (sp + 16), 0);
         (void)_s4;
-        if (tidx < tokens.len) {
+        if (tidx < tokens.count) {
             const size_t noff = tok_off(tokens.ptr[tidx]);
             const size_t nlen = tok_len(tokens.ptr[tidx]);
             for (size_t k = 0; k < nlen; ++k) {
-                if (((noff + k) < src.len) && (((stroff + str_cur) + k) < out.len)) {
+                if (((noff + k) < src.count) && (((stroff + str_cur) + k) < out.count)) {
                     out.ptr[((stroff + str_cur) + k)] = src.ptr[(noff + k)];
                 }
             }
             str_cur += nlen;
         }
-        if ((stroff + str_cur) < out.len) {
+        if ((stroff + str_cur) < out.count) {
             out.ptr[(stroff + str_cur)] = 0;
         }
         str_cur += 1;
@@ -4039,12 +4043,12 @@ AL_INTERNAL size_t SelfHostElf64__emit_object(al_span_u8 src, al_span_u64 tokens
     const size_t shstroff = (stroff + str_bytes);
     const size_t shoff = (shstroff + 40);
     const size_t total = (shoff + (5 * 64));
-    if (total > out.len) {
+    if (total > out.count) {
         return 0;
     }
     SelfHostElf64__write_ehdr(out, machine, shoff);
     for (size_t i = 0; i < aligned_text; ++i) {
-        out.ptr[(text_off + i)] = ((((i < text_len) && (i < code.len))) ? (code.ptr[i]) : (0));
+        out.ptr[(text_off + i)] = ((((i < text_len) && (i < code.count))) ? (code.ptr[i]) : (0));
     }
     SelfHostElf64__write_syms_and_strings(src, tokens, fn_dir, nsyms, symoff, stroff, out);
     SelfHostElf64__write_shstrtab(out, shstroff);

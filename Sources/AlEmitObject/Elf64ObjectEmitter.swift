@@ -35,13 +35,13 @@ public enum Elf64ObjectEmitter {
                         out.withUnsafeMutableBufferPointer { outBuf in
                             Int(
                                 al_emit_elf64_object(
-                                    al_span_u8(ptr: srcBuf.baseAddress, len: srcBuf.count),
-                                    al_span_u64(ptr: tokBuf.baseAddress, len: tokBuf.count),
-                                    al_span_u8(ptr: codeBuf.baseAddress, len: codeBuf.count),
+                                    al_span_u8(ptr: srcBuf.baseAddress, count: srcBuf.count),
+                                    al_span_u64(ptr: tokBuf.baseAddress, count: tokBuf.count),
+                                    al_span_u8(ptr: codeBuf.baseAddress, count: codeBuf.count),
                                     textLen,
-                                    al_span_u64(ptr: dirBuf.baseAddress, len: dirBuf.count),
+                                    al_span_u64(ptr: dirBuf.baseAddress, count: dirBuf.count),
                                     62,  // EM_X86_64
-                                    al_span_u8(ptr: outBuf.baseAddress, len: outBuf.count)
+                                    al_span_u8(ptr: outBuf.baseAddress, count: outBuf.count)
                                 )
                             )
                         }

@@ -64,7 +64,7 @@ pub struct HeaderCodec {
     pub fun is_valid_name(_ buf: Span<u8>, off: usize, len n: usize) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires off <= 1_000_000 && n <= 4_096 && off + n <= buf.len
+        requires off <= 1_000_000 && n <= 4_096 && off + n <= buf.count
     } {
         if n == 0 { return false }
         for i in 0..n {
@@ -77,7 +77,7 @@ pub struct HeaderCodec {
     pub fun eq_word_ci(_ buf: Span<u8>, off: usize, len n: usize, _ lower_word: u64, word_len: usize) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires off <= 1_000_000 && n <= 4_096 && off + n <= buf.len && word_len <= 8
+        requires off <= 1_000_000 && n <= 4_096 && off + n <= buf.count && word_len <= 8
     } {
         if n != word_len { return false }
         var w: u64 = 0
@@ -95,7 +95,7 @@ pub struct HeaderCodec {
     ) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires off <= 1_000_000 && n <= 4_096 && off + n <= buf.len
+        requires off <= 1_000_000 && n <= 4_096 && off + n <= buf.count
         requires total_len >= 9 && total_len <= 16
     } {
         if n != total_len { return false }
@@ -116,7 +116,7 @@ pub struct HeaderCodec {
     pub fun classify_name(_ buf: Span<u8>, off: usize, len n: usize) -> u8
     spec {
         effects no_alloc, no_recursion
-        requires off <= 1_000_000 && n <= 4_096 && off + n <= buf.len
+        requires off <= 1_000_000 && n <= 4_096 && off + n <= buf.count
         ensures  result <= 10
     } {
         switch n {
@@ -173,7 +173,7 @@ pub struct HeaderCodec {
     pub fun parse_content_length(_ buf: Span<u8>, off: usize, len n: usize, mut out_val: Span<u64>) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires off <= 1_000_000 && n <= 4_096 && off + n <= buf.len && out_val.len >= 1
+        requires off <= 1_000_000 && n <= 4_096 && off + n <= buf.count && out_val.count >= 1
     } {
         if n == 0 || n > 18 { return false }
         var acc: u64 = 0

@@ -297,7 +297,7 @@ extension Checker {
         if case .ident(let rName) = rb, let rng = ctx.rangeBindings[rName] {
             if name == "start" { return rng.start }
             if name == "end" { return rng.end }
-            if name == "len" {
+            if name == "count" {
                 let effHi = rng.inclusive ? Expr.binary(.add, rng.end, .intLit(1)) : rng.end
                 return .binary(.sub, effHi, rng.start)
             }
@@ -311,13 +311,13 @@ extension Checker {
         {
             return .member(base: rb, name: layout.fields[fieldIdx].name)
         }
-        if name == "len",
-            let bt = inferSugarType(rb, env: env, ctx: ctx),
+        // Zero-arg computed instance property sugar: `arr.count`, `arr.isEmpty`, `arr.capacity`, `s.byteCount`
+        if let bt = inferSugarType(rb, env: env, ctx: ctx),
             let tn = nominalTypeName(bt),
-            !(ctx.structLayouts[tn]?.fields.contains(where: { $0.name == "len" }) ?? false),
-            ctx.hasMethod(tn, "count")
+            !(ctx.structLayouts[tn]?.fields.contains(where: { $0.name == name }) ?? false),
+            let sig = ctx.fnSigs["\(tn).\(name)"], !ctx.isStaticMethod(tn, name), sig.params.count == 1
         {
-            return ctx.makeMethodCall(typeName: tn, method: "count", receiver: rb, args: [])
+            return ctx.makeMethodCall(typeName: tn, method: name, receiver: rb, args: [])
         }
         return .member(base: rb, name: name)
     }
@@ -372,7 +372,7 @@ extension Checker {
                 re
                 ?? (ctx.hasMethod(tn, "count")
                     ? ctx.makeMethodCall(typeName: tn, method: "count", receiver: rb, args: [])
-                    : .member(base: rb, name: "len"))
+                    : .member(base: rb, name: "count"))
             let hiExpr = inclusive ? .binary(.add, rawHi, .intLit(1)) : rawHi
             let startArg = CallArg(label: "start", mode: .borrow, value: loExpr)
             let endArg = CallArg(label: "end", mode: .borrow, value: hiExpr)

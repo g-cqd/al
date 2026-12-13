@@ -1,7 +1,7 @@
 /// Pure-`al` Stage-1 C11 expression emitter over the flat SoA `AstArena` (SH3).
 ///
 /// Emits all expressions in the `bootstrap/` language subset into strict `-std=c11 -Wall -Wextra -Werror`
-/// C11: literals, identifiers, `Span` indexing (`s.ptr[i]`), `.len`, `Struct.fn` -> `Struct__fn`,
+/// C11: literals, identifiers, `Span` indexing (`s.ptr[i]`), `.count`, `Struct.fn` -> `Struct__fn`,
 /// `StackBuf.alloc*` compound literals, casts, unary/binary/wrapping ops, and ternary `?:`.
 mod bootstrap.emit.c11_expr
 
@@ -39,7 +39,7 @@ pub struct C11ExprEmit {
     private fun is_stackbuf_ident(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ node: u32) -> bool {
         if AstArena.node_kind(ast, node) != AstKind.ident() { return false }
         let ti: usize = AstArena.node_tok(ast, node) as usize
-        if ti >= tokens.len { return false }
+        if ti >= tokens.count { return false }
         AstArena.tok_is_word(src, tokens[ti], 0x6675426B63617453, len: 8) // "StackBuf"
     }
 
@@ -53,14 +53,14 @@ pub struct C11ExprEmit {
         mut out: Span<u8>,
         mut cur: Span<u32>
     ) {
-        let mtok: u64 = (method_tok as usize) < tokens.len ? tokens[method_tok as usize] : 0
+        let mtok: u64 = (method_tok as usize) < tokens.count ? tokens[method_tok as usize] : 0
         var span_ty: u32 = SemaTy.ty_span_u8()
         var elem_ty: u32 = SemaTy.ty_u8()
         let mlen: usize = tok_len(mtok)
         if mlen == 9 {
             // alloc_u32 vs alloc_u64: inspect last byte ('2' vs '4')
             let last_off: usize = tok_off(mtok) +% 8
-            let last_b: u8 = last_off < src.len ? src[last_off] : 50
+            let last_b: u8 = last_off < src.count ? src[last_off] : 50
             if last_b == 52 {
                 span_ty = SemaTy.ty_span_u64()
                 elem_ty = SemaTy.ty_u64()
@@ -69,7 +69,7 @@ pub struct C11ExprEmit {
                 elem_ty = SemaTy.ty_u32()
             }
         }
-        let arg_node: u32 = (arg_off as usize) < extra.len ? extra[arg_off as usize] : 0
+        let arg_node: u32 = (arg_off as usize) < extra.count ? extra[arg_off as usize] : 0
         let count_expr: u32 = AstArena.node_a(ast, arg_node)
         // "(al_span_T){ (elem_T[N]){0}, (size_t)(N) }"
         C11Buf.put_b(mut out, mut cur, 40)
@@ -88,27 +88,27 @@ pub struct C11ExprEmit {
     private fun is_upper_ident(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ node: u32) -> bool {
         if AstArena.node_kind(ast, node) != AstKind.ident() { return false }
         let ti: usize = AstArena.node_tok(ast, node) as usize
-        if ti >= tokens.len { return false }
+        if ti >= tokens.count { return false }
         let off: usize = tok_off(tokens[ti])
-        off < src.len && src[off] >= 65 && src[off] <= 90
+        off < src.count && src[off] >= 65 && src[off] <= 90
     }
 
     private fun is_self_ident(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ node: u32) -> bool {
         if AstArena.node_kind(ast, node) != AstKind.ident() { return false }
         let ti: usize = AstArena.node_tok(ast, node) as usize
-        if ti >= tokens.len { return false }
+        if ti >= tokens.count { return false }
         AstArena.tok_is_word(src, tokens[ti], 0x666C6573, len: 4) // "self"
     }
 
     private fun lookup_local_struct(_ src: Span<u8>, _ tokens: Span<u64>, _ cur: Span<u32>, _ var_tok: u32) -> u32 {
-        if cur.len < 8 || (var_tok as usize) >= tokens.len { return 0xFFFF_FFFF }
+        if cur.count < 8 || (var_tok as usize) >= tokens.count { return 0xFFFF_FFFF }
         let vh: u64 = AstArena.tok_hash(src, tokens[var_tok as usize])
         let n: usize = cur[6] as usize
         for i in 0..n {
             let slot: usize = 8 +% (i *% 2)
-            if slot +% 1 < cur.len {
+            if slot +% 1 < cur.count {
                 let st_tok: usize = cur[slot] as usize
-                if st_tok < tokens.len && AstArena.tok_hash(src, tokens[st_tok]) == vh {
+                if st_tok < tokens.count && AstArena.tok_hash(src, tokens[st_tok]) == vh {
                     return cur[slot +% 1]
                 }
             }
@@ -133,7 +133,7 @@ pub struct C11ExprEmit {
         C11Buf.put_w(mut out, mut cur, 0x207B29, len: 3) // "){ "
         for i in 0..argc {
             if i > 0 { C11Buf.put_w(mut out, mut cur, 0x202C, len: 2) }
-            if (arg_off as usize) +% i < extra.len {
+            if (arg_off as usize) +% i < extra.count {
                 let an: u32 = extra[(arg_off as usize) +% i]
                 let lbl: u32 = AstArena.node_tok(ast, an)
                 if lbl > 0 {
@@ -153,7 +153,7 @@ pub struct C11ExprEmit {
     ) {
         for i in 0..argc {
             if has_first || i > 0 { C11Buf.put_w(mut out, mut cur, 0x202C, len: 2) }
-            if (arg_off as usize) +% i < extra.len {
+            if (arg_off as usize) +% i < extra.count {
                 let arg_node: u32 = extra[(arg_off as usize) +% i]
                 C11ExprEmit.emit_expr(src, tokens, ast, extra, AstArena.node_a(ast, arg_node), mut out, mut cur)
             }
@@ -186,7 +186,7 @@ pub struct C11ExprEmit {
                 C11ExprEmit.emit_stackbuf_call(src, tokens, ast, extra, method_tok: mtok, arg_off: arg_off, mut out, mut cur)
                 return
             }
-            if C11ExprEmit.is_self_ident(src, tokens, ast, base) && cur.len >= 6 && cur[4] != 0xFFFF_FFFF {
+            if C11ExprEmit.is_self_ident(src, tokens, ast, base) && cur.count >= 6 && cur[4] != 0xFFFF_FFFF {
                 // `self.method(args)` -> `Owner__method(self, args)`
                 C11Buf.put_tok(src, tokens, cur[4], mut out, mut cur)
                 C11Buf.put_w(mut out, mut cur, 0x5F5F, len: 2)
@@ -249,8 +249,8 @@ pub struct C11ExprEmit {
         _ node: u32, mut out: Span<u8>, mut cur: Span<u32>
     ) {
         let pair: usize = AstArena.node_b(ast, node) as usize
-        let te: u32 = pair < extra.len ? extra[pair] : 0
-        let ee: u32 = pair +% 1 < extra.len ? extra[pair +% 1] : 0
+        let te: u32 = pair < extra.count ? extra[pair] : 0
+        let ee: u32 = pair +% 1 < extra.count ? extra[pair +% 1] : 0
         C11Buf.put_b(mut out, mut cur, 40)
         C11ExprEmit.emit_expr(src, tokens, ast, extra, AstArena.node_a(ast, node), mut out, mut cur)
         C11Buf.put_w(mut out, mut cur, 0x203F20, len: 3)
@@ -310,12 +310,12 @@ pub struct C11ExprEmit {
                 C11Buf.put_b(mut out, mut cur, 93)
             }
             case 40 {
-                // `EnumName.variant` -> `EnumName__variant`; `self.f` -> `self->f`; `s.len` -> `s.len`
+                // `EnumName.variant` -> `EnumName__variant`; `self.f` -> `self->f`; `s.count` -> `s.count`
                 let base_n: u32 = AstArena.node_a(ast, node)
                 C11ExprEmit.emit_expr(src, tokens, ast, extra, base_n, mut out, mut cur)
                 if C11ExprEmit.is_upper_ident(src, tokens, ast, base_n) {
                     C11Buf.put_w(mut out, mut cur, 0x5F5F, len: 2)
-                } else if cur.len >= 6 && cur[5] != 0 && C11ExprEmit.is_self_ident(src, tokens, ast, base_n) {
+                } else if cur.count >= 6 && cur[5] != 0 && C11ExprEmit.is_self_ident(src, tokens, ast, base_n) {
                     C11Buf.put_w(mut out, mut cur, 0x3E2D, len: 2)
                 } else {
                     C11Buf.put_b(mut out, mut cur, 46)

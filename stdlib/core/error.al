@@ -41,7 +41,7 @@ pub struct CheckedMath {
     /// Chains two throwing divisions, executing `defer` on every exit and `defer(on_error)` ONLY on throw.
     pub fun divide_twice(_ a: u64, by b: u64, then c: u64, mut stats: Span<u64>) throws(MathError) -> u64
     spec {
-        requires b != 0 && c != 0 && stats.len >= 2
+        requires b != 0 && c != 0 && stats.count >= 2
     } {
         defer { stats[0] = stats[0] +% 1 }
         defer(on_error) { stats[1] = stats[1] +% 1 }
@@ -53,9 +53,9 @@ pub struct CheckedMath {
     /// Bounds-checked span lookup throwing `MathError.out_of_bounds(idx)`.
     pub fun element_at(_ xs: Span<u64>, at idx: usize) throws(MathError) -> u64
     spec {
-        requires idx < xs.len
+        requires idx < xs.count
     } {
-        if idx >= xs.len {
+        if idx >= xs.count {
             throw .out_of_bounds(idx)
         }
         xs[idx]
@@ -64,7 +64,7 @@ pub struct CheckedMath {
     /// Sums two elements using `try` propagation.
     pub fun sum_pair(_ xs: Span<u64>, _ i: usize, _ j: usize) throws(MathError) -> u64
     spec {
-        requires i < xs.len && j < xs.len
+        requires i < xs.count && j < xs.count
     } {
         let a: u64 = try CheckedMath.element_at(xs, at: i)
         let b: u64 = try CheckedMath.element_at(xs, at: j)

@@ -20,7 +20,7 @@ pub struct BumpArena: Resettable, CapacityInitializable, ExpressibleByIntegerLit
     }
 
     /// Initializes a [[BumpArena]] directly from a word-capacity literal (`var a: BumpArena = 256`).
-    pub fun from_integer_literal(_ capacity_words: i64) -> BumpArena
+    pub fun fromIntegerLiteral(_ capacity_words: i64) -> BumpArena
     spec { requires capacity_words >= 0; ensures result.capacity_words == capacity_words as usize && result.cursor == 0 } {
         BumpArena(capacity_words: capacity_words as usize, cursor: 0)
     }

@@ -12,11 +12,11 @@ use bootstrap.emit.llvm_ir_ty
 /// Type-checked SSA LLVM IR builder emitting strongly-typed `LlvmOp` records (zero strings!).
 pub struct LlvmBuilder {
     pub fun init(mut bst: Span<u32>) {
-        if bst.len < 8 { return }
+        if bst.count < 8 { return }
         bst[0] = 0; bst[1] = 1; bst[2] = 0; bst[3] = 0
         bst[4] = 0; bst[5] = 0; bst[6] = 0; bst[7] = 0
-        if bst.len >= 28 { bst[27] = 0 }
-        if bst.len >= 31 { bst[29] = 0xFFFF_FFFF; bst[30] = 0 }
+        if bst.count >= 28 { bst[27] = 0 }
+        if bst.count >= 31 { bst[29] = 0xFFFF_FFFF; bst[30] = 0 }
     }
 
     pub fun next_vreg(mut bst: Span<u32>) -> u32 { let r: u32 = bst[1]; bst[1] = r +% 1; r }
@@ -28,7 +28,7 @@ pub struct LlvmBuilder {
     ) {
         let n: usize = bst[0] as usize
         let base: usize = n *% 2
-        if base +% 1 >= ir.len { return }
+        if base +% 1 >= ir.count { return }
         ir[base] = LlvmInstPack.pack_w0(op, ty, dst: dst, lhs: lhs, rhs: rhs)
         ir[base +% 1] = aux
         bst[0] = (n +% 1) as u32
@@ -57,7 +57,7 @@ pub struct LlvmBuilder {
         let src_b: u32 = LlvmTy.int_bits(val.ty)
         let dst_b: u32 = LlvmTy.int_bits(target)
         if src_b == 0 || dst_b == 0 {
-            if bst.len >= 5 { bst[4] = bst[4] +% 1 }
+            if bst.count >= 5 { bst[4] = bst[4] +% 1 }
             return val
         }
         // Compile-time fold inline immediates (`0xC000..0xFFFF`) with ZERO instructions!
@@ -86,7 +86,7 @@ pub struct LlvmBuilder {
 
     /// Loads a value of exact type `ty` from `ptr` (validates `ptr.ty == LlvmTy.ptr_ty()`).
     pub fun load(mut ir: Span<u64>, mut bst: Span<u32>, _ ptr: LlvmVal, _ ty: LlvmTy) -> LlvmVal {
-        if !LlvmTy.is_eq(ptr.ty, LlvmTy.ptr_ty()) && bst.len >= 5 { bst[4] = bst[4] +% 1 }
+        if !LlvmTy.is_eq(ptr.ty, LlvmTy.ptr_ty()) && bst.count >= 5 { bst[4] = bst[4] +% 1 }
         let r: u32 = LlvmBuilder.next_vreg(mut bst)
         LlvmBuilder.push(mut ir, mut bst, LlvmOp.load(), ty, dst: r, lhs: ptr.reg, rhs: 0, aux: 0)
         LlvmVal(reg: r, ty: ty)
@@ -94,7 +94,7 @@ pub struct LlvmBuilder {
 
     /// Stores `val` (strictly coerced to `ty`) into `ptr` (validates `ptr.ty == LlvmTy.ptr_ty()`).
     pub fun store(mut ir: Span<u64>, mut bst: Span<u32>, _ val: LlvmVal, into ptr: LlvmVal, ty: LlvmTy) {
-        if !LlvmTy.is_eq(ptr.ty, LlvmTy.ptr_ty()) && bst.len >= 5 { bst[4] = bst[4] +% 1 }
+        if !LlvmTy.is_eq(ptr.ty, LlvmTy.ptr_ty()) && bst.count >= 5 { bst[4] = bst[4] +% 1 }
         let typed_v: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, val, to: ty)
         LlvmBuilder.push(mut ir, mut bst, LlvmOp.store(), ty, dst: 0, lhs: typed_v.reg, rhs: ptr.reg, aux: 0)
     }
@@ -144,7 +144,7 @@ pub struct LlvmBuilder {
         LlvmVal(reg: r, ty: span_ty)
     }
 
-    /// Extracts `.len` (`LlvmTy.i64()`) from a typed `Span<T>`.
+    /// Extracts `.count` (`LlvmTy.i64()`) from a typed `Span<T>`.
     /// Extracts raw data pointer (`LlvmTy.ptr_ty()`) from a `%al_span`.
     pub fun span_ptr(mut ir: Span<u64>, mut bst: Span<u32>, _ span: LlvmVal) -> LlvmVal {
         let r: u32 = LlvmBuilder.next_vreg(mut bst)
@@ -153,7 +153,7 @@ pub struct LlvmBuilder {
     }
 
     pub fun span_len(mut ir: Span<u64>, mut bst: Span<u32>, _ span: LlvmVal) -> LlvmVal {
-        if LlvmTy.is_eq(LlvmTy.span_elem(span.ty), LlvmTy.void_ty()) && bst.len >= 5 { bst[4] = bst[4] +% 1 }
+        if LlvmTy.is_eq(LlvmTy.span_elem(span.ty), LlvmTy.void_ty()) && bst.count >= 5 { bst[4] = bst[4] +% 1 }
         let r: u32 = LlvmBuilder.next_vreg(mut bst)
         LlvmBuilder.push(mut ir, mut bst, LlvmOp.extract_val(), LlvmTy.i64(), dst: r, lhs: span.reg, rhs: 0, aux: 1)
         LlvmVal(reg: r, ty: LlvmTy.i64())
@@ -162,7 +162,7 @@ pub struct LlvmBuilder {
     /// Computes element pointer `&span[idx]` (`LlvmTy.ptr_ty()`) with strict `i64` index coercion.
     pub fun span_elem_ptr(mut ir: Span<u64>, mut bst: Span<u32>, _ span: LlvmVal, _ idx: LlvmVal) -> LlvmVal {
         let elem_ty: LlvmTy = LlvmTy.span_elem(span.ty)
-        if LlvmTy.is_eq(elem_ty, LlvmTy.void_ty()) && bst.len >= 5 { bst[4] = bst[4] +% 1 }
+        if LlvmTy.is_eq(elem_ty, LlvmTy.void_ty()) && bst.count >= 5 { bst[4] = bst[4] +% 1 }
         let idx64: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, idx, to: LlvmTy.i64())
         let base_p: u32 = LlvmBuilder.next_vreg(mut bst)
         LlvmBuilder.push(mut ir, mut bst, LlvmOp.extract_val(), LlvmTy.ptr_ty(), dst: base_p, lhs: span.reg, rhs: 0, aux: 0)
@@ -201,7 +201,7 @@ pub struct LlvmBuilder {
     pub fun label(mut ir: Span<u64>, mut bst: Span<u32>, _ lbl: u32) {
         LlvmBuilder.push(mut ir, mut bst, LlvmOp.label(), LlvmTy.void_ty(), dst: lbl, lhs: 0, rhs: 0, aux: 0)
         bst[3] = 0
-        if bst.len >= 30 { bst[29] = lbl }
+        if bst.count >= 30 { bst[29] = lbl }
     }
 
     /// Emits a 2-incoming SSA `phi` instruction (`%dst = phi <ty> [ %val_a, %lbl_a ], [ %val_b, %lbl_b ]`).
@@ -271,7 +271,7 @@ pub struct LlvmBuilder {
     /// Emits a typed string-literal pointer (`LlvmTy.ptr_ty()`) referencing token `str_tok` and global ID `str_id`.
     pub fun str_const(mut ir: Span<u64>, mut bst: Span<u32>, str_tok: u32, str_id: u32) -> LlvmVal {
         let r: u32 = LlvmBuilder.next_vreg(mut bst)
-        if bst.len >= 28 { bst[27] = 1 }
+        if bst.count >= 28 { bst[27] = 1 }
         LlvmBuilder.push(mut ir, mut bst, LlvmOp.str_lit(), LlvmTy.ptr_ty(), dst: r, lhs: str_tok, rhs: str_id, aux: 0)
         LlvmVal(reg: r, ty: LlvmTy.ptr_ty())
     }
@@ -283,14 +283,14 @@ pub struct LlvmBuilder {
         owner_tok: u32, name_tok: u32, _ arg_regs: Span<u32>, _ arg_tys: Span<u32>,
         argc: usize, ret_ty: LlvmTy
     ) -> LlvmVal {
-        let off: usize = bst.len >= 7 ? (bst[6] as usize) : 0
+        let off: usize = bst.count >= 7 ? (bst[6] as usize) : 0
         let need: usize = 3 +% (argc *% 2)
-        if off +% need <= cpool.len && bst.len >= 7 {
+        if off +% need <= cpool.count && bst.count >= 7 {
             cpool[off] = owner_tok
             cpool[off +% 1] = name_tok
             cpool[off +% 2] = argc as u32
             for i in 0..argc {
-                if i < arg_regs.len && i < arg_tys.len {
+                if i < arg_regs.count && i < arg_tys.count {
                     cpool[off +% 3 +% (i *% 2)] = arg_regs[i]
                     cpool[off +% 3 +% (i *% 2) +% 1] = arg_tys[i]
                 }
@@ -304,7 +304,7 @@ pub struct LlvmBuilder {
     }
 
     pub fun push_loop(mut bst: Span<u32>, cont_l: u32, end_l: u32) {
-        if bst.len < 24 { return }
+        if bst.count < 24 { return }
         let d: usize = bst[7] as usize
         if d < 8 {
             bst[8 +% (d *% 2)] = cont_l
@@ -314,18 +314,18 @@ pub struct LlvmBuilder {
     }
 
     pub fun pop_loop(mut bst: Span<u32>) {
-        if bst.len >= 8 && bst[7] > 0 { bst[7] = bst[7] -% 1 }
+        if bst.count >= 8 && bst[7] > 0 { bst[7] = bst[7] -% 1 }
     }
 
     pub fun emit_break(mut ir: Span<u64>, mut bst: Span<u32>) {
-        if bst.len >= 24 && bst[7] > 0 {
+        if bst.count >= 24 && bst[7] > 0 {
             let end_l: u32 = bst[8 +% (((bst[7] -% 1) as usize) *% 2) +% 1]
             LlvmBuilder.br(mut ir, mut bst, to: end_l)
         }
     }
 
     pub fun emit_continue(mut ir: Span<u64>, mut bst: Span<u32>) {
-        if bst.len >= 24 && bst[7] > 0 {
+        if bst.count >= 24 && bst[7] > 0 {
             let cont_l: u32 = bst[8 +% (((bst[7] -% 1) as usize) *% 2)]
             LlvmBuilder.br(mut ir, mut bst, to: cont_l)
         }

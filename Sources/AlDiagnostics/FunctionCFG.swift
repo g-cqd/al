@@ -48,12 +48,12 @@ public struct FunctionCFG: Sendable {
                             liveOut.withUnsafeMutableBufferPointer { lo in
                                 al_cfg_liveness(
                                     n,
-                                    al_span_u32(ptr: so.baseAddress, len: so.count),
-                                    al_span_u32(ptr: sc.baseAddress, len: sc.count),
-                                    al_span_u64(ptr: um.baseAddress, len: um.count),
-                                    al_span_u64(ptr: dm.baseAddress, len: dm.count),
-                                    al_span_u64(ptr: li.baseAddress, len: li.count),
-                                    al_span_u64(ptr: lo.baseAddress, len: lo.count)
+                                    al_span_u32(ptr: so.baseAddress, count: so.count),
+                                    al_span_u32(ptr: sc.baseAddress, count: sc.count),
+                                    al_span_u64(ptr: um.baseAddress, count: um.count),
+                                    al_span_u64(ptr: dm.baseAddress, count: dm.count),
+                                    al_span_u64(ptr: li.baseAddress, count: li.count),
+                                    al_span_u64(ptr: lo.baseAddress, count: lo.count)
                                 )
                             }
                         }
@@ -83,13 +83,13 @@ public struct FunctionCFG: Sendable {
                                 heldOut.withUnsafeMutableBufferPointer { ho in
                                     al_cfg_held_exits(
                                         n,
-                                        al_span_u32(ptr: so.baseAddress, len: so.count),
-                                        al_span_u32(ptr: sc.baseAddress, len: sc.count),
-                                        al_span_u64(ptr: gm.baseAddress, len: gm.count),
-                                        al_span_u64(ptr: km.baseAddress, len: km.count),
-                                        al_span_u8(ptr: ex.baseAddress, len: ex.count),
-                                        al_span_u64(ptr: hi.baseAddress, len: hi.count),
-                                        al_span_u64(ptr: ho.baseAddress, len: ho.count)
+                                        al_span_u32(ptr: so.baseAddress, count: so.count),
+                                        al_span_u32(ptr: sc.baseAddress, count: sc.count),
+                                        al_span_u64(ptr: gm.baseAddress, count: gm.count),
+                                        al_span_u64(ptr: km.baseAddress, count: km.count),
+                                        al_span_u8(ptr: ex.baseAddress, count: ex.count),
+                                        al_span_u64(ptr: hi.baseAddress, count: hi.count),
+                                        al_span_u64(ptr: ho.baseAddress, count: ho.count)
                                     )
                                 }
                             }
@@ -136,11 +136,11 @@ public struct FunctionCFG: Sendable {
                         idom.withUnsafeMutableBufferPointer { id in
                             al_cfg_dominators(
                                 n,
-                                al_span_u32(ptr: po.baseAddress, len: po.count),
-                                al_span_u32(ptr: pc.baseAddress, len: pc.count),
-                                al_span_u32(ptr: ro.baseAddress, len: ro.count),
-                                al_span_u32(ptr: rp.baseAddress, len: rp.count),
-                                al_span_u32(ptr: id.baseAddress, len: id.count)
+                                al_span_u32(ptr: po.baseAddress, count: po.count),
+                                al_span_u32(ptr: pc.baseAddress, count: pc.count),
+                                al_span_u32(ptr: ro.baseAddress, count: ro.count),
+                                al_span_u32(ptr: rp.baseAddress, count: rp.count),
+                                al_span_u32(ptr: id.baseAddress, count: id.count)
                             )
                         }
                     }

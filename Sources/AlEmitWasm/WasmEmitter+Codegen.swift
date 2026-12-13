@@ -205,7 +205,7 @@ extension WasmEmitter {
     }
 
     private static func compileMember(base: Expr, name: String, into comp: inout FnCompiler) throws(WasmEmitError) {
-        if name == "len", case .ident(let spanName) = base,
+        if name == "count", case .ident(let spanName) = base,
             let slot = comp.locals[spanName], let lenIdx = slot.lenIndex
         {
             comp.emitLocalGet(lenIdx)

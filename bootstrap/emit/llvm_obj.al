@@ -17,7 +17,7 @@ pub struct LlvmObjOps {
     private fun parse_hex(_ src: Span<u8>, off: usize, len: usize) -> u64 {
         var acc: u64 = 0
         for i in 2..len {
-            if off +% i >= src.len || src[off +% i] == 95 { continue }
+            if off +% i >= src.count || src[off +% i] == 95 { continue }
             let b: u8 = src[off +% i]
             let d: u64 = b >= 48 && b <= 57 ? ((b - 48) as u64) : (b >= 97 && b <= 102 ? ((b - 87) as u64) : ((b - 55) as u64))
             acc = (acc << 4) | d
@@ -26,14 +26,14 @@ pub struct LlvmObjOps {
     }
 
     pub fun parse_int(_ src: Span<u8>, _ tokens: Span<u64>, _ ti: u32) -> u64 {
-        if (ti as usize) >= tokens.len { return 0 }
+        if (ti as usize) >= tokens.count { return 0 }
         let tok: u64 = tokens[ti as usize]; let off: usize = tok_off(tok); let len: usize = tok_len(tok)
-        if len >= 2 && off +% 1 < src.len && src[off] == 48 && (src[off +% 1] == 120 || src[off +% 1] == 88) {
+        if len >= 2 && off +% 1 < src.count && src[off] == 48 && (src[off +% 1] == 120 || src[off +% 1] == 88) {
             return LlvmObjOps.parse_hex(src, off: off, len: len)
         }
         var acc: u64 = 0
         for i in 0..len {
-            if off +% i < src.len && src[off +% i] >= 48 && src[off +% i] <= 57 { acc = (acc *% 10) +% ((src[off +% i] - 48) as u64) }
+            if off +% i < src.count && src[off +% i] >= 48 && src[off +% i] <= 57 { acc = (acc *% 10) +% ((src[off +% i] - 48) as u64) }
         }
         acc
     }
@@ -57,9 +57,9 @@ pub struct LlvmObjOps {
         _ src: Span<u8>, _ tokens: Span<u64>, _ name_tok: u32, slot: LlvmVal, val_ty: LlvmTy, owner_tok: u32,
         mut lvars: Span<u64>, mut bst: Span<u32>
     ) {
-        if (name_tok as usize) >= tokens.len { return }
+        if (name_tok as usize) >= tokens.count { return }
         let n: usize = bst[5] as usize; let base: usize = n *% 3
-        if base +% 2 < lvars.len {
+        if base +% 2 < lvars.count {
             lvars[base] = AstArena.tok_hash(src, tokens[name_tok as usize])
             lvars[base +% 1] = slot.reg as u64; lvars[base +% 2] = (val_ty.id as u64) | ((owner_tok as u64) << 32)
             bst[5] = (n +% 1) as u32
@@ -70,9 +70,9 @@ pub struct LlvmObjOps {
         _ src: Span<u8>, _ tokens: Span<u64>, _ name_tok: u32, val: LlvmVal, owner_tok: u32,
         mut lvars: Span<u64>, mut bst: Span<u32>
     ) {
-        if (name_tok as usize) >= tokens.len { return }
+        if (name_tok as usize) >= tokens.count { return }
         let n: usize = bst[5] as usize; let base: usize = n *% 3
-        if base +% 2 < lvars.len {
+        if base +% 2 < lvars.count {
             lvars[base] = AstArena.tok_hash(src, tokens[name_tok as usize])
             lvars[base +% 1] = (val.reg as u64) | 0x10000; lvars[base +% 2] = (val.ty.id as u64) | ((owner_tok as u64) << 32)
             bst[5] = (n +% 1) as u32
@@ -80,11 +80,11 @@ pub struct LlvmObjOps {
     }
 
     pub fun lvar_find(_ src: Span<u8>, _ tokens: Span<u64>, _ name_tok: u32, _ lvars: Span<u64>, _ bst: Span<u32>) -> LlvmVal {
-        if (name_tok as usize) >= tokens.len { return LlvmVal(reg: 0, ty: LlvmTy.void_ty()) }
+        if (name_tok as usize) >= tokens.count { return LlvmVal(reg: 0, ty: LlvmTy.void_ty()) }
         let h: u64 = AstArena.tok_hash(src, tokens[name_tok as usize]); var i: usize = bst[5] as usize
         for i > 0 limit 128 {
             i = i -% 1; let base: usize = i *% 3
-            if base +% 2 < lvars.len && lvars[base] == h {
+            if base +% 2 < lvars.count && lvars[base] == h {
                 return LlvmVal(reg: lvars[base +% 1] as u32, ty: LlvmTy.from_id((lvars[base +% 2] & 0xFFFF_FFFF) as u32))
             }
         }
@@ -92,11 +92,11 @@ pub struct LlvmObjOps {
     }
 
     pub fun lvar_owner(_ src: Span<u8>, _ tokens: Span<u64>, _ name_tok: u32, _ lvars: Span<u64>, _ bst: Span<u32>) -> u32 {
-        if (name_tok as usize) >= tokens.len { return 0xFFFF_FFFF }
+        if (name_tok as usize) >= tokens.count { return 0xFFFF_FFFF }
         let h: u64 = AstArena.tok_hash(src, tokens[name_tok as usize]); var i: usize = bst[5] as usize
         for i > 0 limit 128 {
             i = i -% 1; let base: usize = i *% 3
-            if base +% 2 < lvars.len && lvars[base] == h { return ((lvars[base +% 2] >> 32) & 0xFFFF_FFFF) as u32 }
+            if base +% 2 < lvars.count && lvars[base] == h { return ((lvars[base +% 2] >> 32) & 0xFFFF_FFFF) as u32 }
         }
         0xFFFF_FFFF
     }
@@ -111,11 +111,11 @@ pub struct LlvmObjOps {
         LlvmOp.add()
     }
 
-    /// Emits a zero-copy `Span<u8>` (`%al_span { ptr @.str.<id>, i64 byte_len }`) from a string literal.
-    pub fun str_span_const(mut ir: Span<u64>, mut bst: Span<u32>, str_tok: u32, str_id: u32, byte_len: u64) -> LlvmVal {
+    /// Emits a zero-copy `Span<u8>` (`%al_span { ptr @.str.<id>, i64 count }`) from a string literal.
+    pub fun str_span_const(mut ir: Span<u64>, mut bst: Span<u32>, str_tok: u32, str_id: u32, count: u64) -> LlvmVal {
         let r: u32 = LlvmBuilder.next_vreg(mut bst)
-        if bst.len >= 28 { bst[27] = 1 }
-        LlvmBuilder.push(mut ir, mut bst, LlvmOp.str_span(), LlvmTy.span_u8(), dst: r, lhs: str_tok, rhs: str_id, aux: byte_len)
+        if bst.count >= 28 { bst[27] = 1 }
+        LlvmBuilder.push(mut ir, mut bst, LlvmOp.str_span(), LlvmTy.span_u8(), dst: r, lhs: str_tok, rhs: str_id, aux: count)
         LlvmVal(reg: r, ty: LlvmTy.span_u8())
     }
 
@@ -177,9 +177,9 @@ pub struct LlvmObjOps {
     }
 
     private fun put_s(_ s: Str, mut out: Span<u8>, mut cur: Span<u32>) {
-        if cur.len == 0 { return }
+        if cur.count == 0 { return }
         var pos: usize = cur[0] as usize
-        let cap: usize = out.len
+        let cap: usize = out.count
         var i: usize = 0
         for i < 256 limit 256 {
             let b: u8 = RawBuf.str_byte(s, at: i)
@@ -253,7 +253,7 @@ pub struct LlvmObjOps {
         C11Buf.put_tok(src, tokens, AstArena.node_tok(ast, fn_node), mut out, mut cur); C11Buf.put_b(mut out, mut cur, 40)
         for i in 0..p_cnt {
             if i > 0 { C11Buf.put_w(mut out, mut cur, 0x202C, len: 2) }
-            if p_off +% i < extra.len { LlvmObjOps.put_ty_quick(mut out, mut cur, LlvmObjOps.param_llvm_ty(src, tokens, ast, extra[p_off +% i])) }
+            if p_off +% i < extra.count { LlvmObjOps.put_ty_quick(mut out, mut cur, LlvmObjOps.param_llvm_ty(src, tokens, ast, extra[p_off +% i])) }
         }
         C11Buf.put_w(mut out, mut cur, 0x0A29, len: 2)
     }
@@ -271,7 +271,7 @@ pub struct LlvmObjOps {
         C11Buf.put_tok(src, tokens, AstArena.node_tok(ast, fn_node), mut out, mut cur); C11Buf.put_b(mut out, mut cur, 40)
         for i in 0..p_cnt {
             if i > 0 { C11Buf.put_w(mut out, mut cur, 0x202C, len: 2) }
-            if p_off +% i < extra.len {
+            if p_off +% i < extra.count {
                 LlvmObjOps.put_ty_quick(mut out, mut cur, LlvmObjOps.param_llvm_ty(src, tokens, ast, extra[p_off +% i]))
                 C11Buf.put_w(mut out, mut cur, 0x702520, len: 3); C11Buf.put_u32(mut out, mut cur, i as u32)
             }
@@ -298,10 +298,10 @@ pub struct LlvmObjOps {
         _ node: u32, mut ir: Span<u64>, mut bst: Span<u32>
     ) -> LlvmVal {
         let etok: u32 = AstArena.node_tok(ast, node); let arg_off: usize = AstArena.node_b(ast, node) as usize
-        let is_u64: bool = (etok as usize) < tokens.len && AstArena.tok_is_word(src, tokens[etok as usize], 0x343675, len: 3)
-        let is_u32: bool = (etok as usize) < tokens.len && AstArena.tok_is_word(src, tokens[etok as usize], 0x323375, len: 3)
+        let is_u64: bool = (etok as usize) < tokens.count && AstArena.tok_is_word(src, tokens[etok as usize], 0x343675, len: 3)
+        let is_u32: bool = (etok as usize) < tokens.count && AstArena.tok_is_word(src, tokens[etok as usize], 0x323375, len: 3)
         let sty: LlvmTy = LlvmTy.from_id(is_u64 ? 9 : (is_u32 ? 8 : 7))
-        let arg_e: u32 = arg_off < extra.len ? AstArena.node_a(ast, extra[arg_off]) : 0
+        let arg_e: u32 = arg_off < extra.count ? AstArena.node_a(ast, extra[arg_off]) : 0
         let cnt: u64 = AstArena.node_kind(ast, arg_e) == AstKind.int_lit() ? LlvmObjOps.parse_int(src, tokens, AstArena.node_tok(ast, arg_e)) : 64
         LlvmBuilder.stack_span(mut ir, mut bst, span_ty: sty, count: cnt)
     }
@@ -314,12 +314,12 @@ pub struct LlvmObjOps {
         let aux: u32 = AstArena.node_aux(ast, node); let pcnt: usize = (aux & 0xFF) as usize
         let has_rest: bool = ((aux >> 8) & 1) != 0; let off: usize = AstArena.node_b(ast, node) as usize
         for i in 0..pcnt {
-            if off +% i < extra.len {
+            if off +% i < extra.count {
                 let ev: LlvmVal = LlvmBuilder.load_span(mut ir, mut bst, sp, LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i64(), i as u64))
                 LlvmObjOps.lvar_bind_ssa_owner(src, tokens, extra[off +% i], ev, owner_tok: 0xFFFF_FFFF, mut lvars, mut bst)
             }
         }
-        if has_rest && off +% pcnt < extra.len {
+        if has_rest && off +% pcnt < extra.count {
             let lo: LlvmVal = LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i64(), pcnt as u64)
             let nlen: LlvmVal = LlvmBuilder.binop(mut ir, mut bst, LlvmOp.sub(), LlvmBuilder.span_len(mut ir, mut bst, sp), lo)
             let sub: LlvmVal = LlvmObjOps.span_slice(mut ir, mut bst, sp, lo: lo, new_len: nlen)

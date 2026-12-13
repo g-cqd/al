@@ -48,14 +48,14 @@ pub struct Utf8 {
     private fun sequence_len(_ bytes: Span<u8>, at i: usize) -> usize {
         let b0: u8 = bytes[i]
         let w: usize = Utf8.expected_width(b0)
-        if w == 0 || i + w > bytes.len { return 0 }
+        if w == 0 || i + w > bytes.count { return 0 }
         if w == 1 { return 1 }
         if w == 2 { return Utf8.is_continuation(bytes[i + 1]) ? 2 : 0 }
         if w == 3 { return Utf8.validate_3byte(b0, bytes[i + 1], bytes[i + 2]) ? 3 : 0 }
         Utf8.validate_4byte(b0, bytes[i + 1], bytes[i + 2], bytes[i + 3]) ? 4 : 0
     }
 
-    /// Returns the largest byte offset `<= max_bytes` (and `<= bytes.len`) that lies on a
+    /// Returns the largest byte offset `<= max_bytes` (and `<= bytes.count`) that lies on a
     /// UTF-8 codepoint boundary (`arcleak` `cut-then-decode` safe truncation primitive).
     ///
     /// Never splits a multi-byte sequence: walks back at most 3 continuation bytes (`10xxxxxx`),
@@ -63,10 +63,10 @@ pub struct Utf8 {
     pub fun prefix_at_boundary(_ bytes: Span<u8>, max_bytes: usize) -> usize
     spec {
         effects no_alloc, no_recursion
-        ensures result <= bytes.len && result <= max_bytes
+        ensures result <= bytes.count && result <= max_bytes
     } {
-        let cap: usize = max_bytes <= bytes.len ? max_bytes : bytes.len
-        if cap == 0 || cap == bytes.len { return cap }
+        let cap: usize = max_bytes <= bytes.count ? max_bytes : bytes.count
+        if cap == 0 || cap == bytes.count { return cap }
         if !Utf8.is_continuation(bytes[cap]) { return cap }
         var pos: usize = cap
         for _ in 0..4 invariant pos <= cap {
@@ -81,8 +81,8 @@ pub struct Utf8 {
     pub fun is_valid(_ bytes: Span<u8>) -> bool {
         let hi_mask: Simd16<u8> = Simd16<u8>.splat(0x80)
         var i: usize = 0
-        for i < bytes.len limit bytes.len - i {
-            if i + 16 <= bytes.len {
+        for i < bytes.count limit bytes.count - i {
+            if i + 16 <= bytes.count {
                 let chunk: Simd16<u8> = Simd16<u8>.load(bytes, at: i)
                 if chunk.and(hi_mask).all_zero() {
                     i += 16

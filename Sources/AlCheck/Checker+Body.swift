@@ -362,8 +362,12 @@ extension Checker {
             return .enumType(enumName)
         }
         let baseTy = checkExpr(base, ctx: &ctx)
-        if name == "len", case .span = baseTy { return .usize }
-        if name == "len", isUnsizedStr(base, baseTy, ctx: ctx) {
+        if name == "count", case .span = baseTy { return .usize }
+        if name == "len", case .span = baseTy {
+            ctx.error("Span has no member 'len'; use '.count' instead")
+            return .usize
+        }
+        if name == "count", isUnsizedStr(base, baseTy, ctx: ctx) {
             ctx.error(unsupportedStrAccess)
             return .usize
         }

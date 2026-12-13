@@ -25,14 +25,14 @@ test "SH19 zero-Swift al3: subscript slicing, for-in, and partial decomposition 
     let raw: Span<u8> = "Hello"
     let [h0, ...h_rest] = raw
 
-    mid.len == 3 && mid[0] == 20 && mid[2] == 40
-        && inc.len == 4 && inc[3] == 50
-        && head.len == 3 && sum_span(head) == 60
-        && tail.len == 2 && sum_span(tail) == 110
-        && all.len == 6 && sum_span(all) == 210
-        && nested.len == 2 && nested[0] == 30 && nested[1] == 40
+    mid.count == 3 && mid[0] == 20 && mid[2] == 40
+        && inc.count == 4 && inc[3] == 50
+        && head.count == 3 && sum_span(head) == 60
+        && tail.count == 2 && sum_span(tail) == 110
+        && all.count == 6 && sum_span(all) == 210
+        && nested.count == 2 && nested[0] == 30 && nested[1] == 40
         && sum_span(buf[2..5]) == 120
-        && first == 10 && remaining.len == 5 && sum_span(remaining) == 200
-        && a0 == 10 && a1 == 20 && after_two.len == 4 && after_two[0] == 30
-        && h0 == 72 && h_rest.len == 4 && h_rest[0] == 101 && h_rest[3] == 111
+        && first == 10 && remaining.count == 5 && sum_span(remaining) == 200
+        && a0 == 10 && a1 == 20 && after_two.count == 4 && after_two[0] == 30
+        && h0 == 72 && h_rest.count == 4 && h_rest[0] == 101 && h_rest[3] == 111
 }

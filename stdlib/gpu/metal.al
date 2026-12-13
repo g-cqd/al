@@ -19,7 +19,7 @@ pub protocol ComputeDevice {
 
 /// Linear handle representing a Metal Unified Memory buffer (`storageModeShared` on Apple Silicon).
 pub linear struct UnifiedBuffer: Releasable {
-    let byte_len: usize
+    let count: usize
     let aligned_bytes: usize
 
     /// Releases this linear [[UnifiedBuffer]] handle.

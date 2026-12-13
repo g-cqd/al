@@ -26,12 +26,12 @@ struct SugarSoundnessTests {
             }
             pub fun sum32(_ xs: Span<u32>) -> u64 {
                 var acc: u64 = 0
-                for i in 0..xs.len { acc = acc +% (xs[i] as u64) }
+                for i in 0..xs.count { acc = acc +% (xs[i] as u64) }
                 acc
             }
             test "typed binding" {
                 let b: Span<u8> = [7, 2, 250]
-                sum8(b) == 259 && b.len == 3 && b[2] == 250
+                sum8(b) == 259 && b.count == 3 && b[2] == 250
             }
             test "argument" { sum8([1, 2, 3]) == 6 && sum32([100000, 1]) == 100001 }
             test "slice of literal" {
@@ -48,7 +48,7 @@ struct SugarSoundnessTests {
         let results = try run(
             """
             mod probe.let_buf
-            pub fun lenof(_ xs: Span<u8>) -> usize { xs.len }
+            pub fun lenof(_ xs: Span<u8>) -> usize { xs.count }
             test "let buffer" {
                 let a: Span<u8> = StackBuf.alloc(3)
                 lenof(a) == 3
@@ -97,7 +97,7 @@ struct SugarSoundnessTests {
             test "literal" {
                 var k: u64 = 0
                 for c in "abc" { k = k +% (c as u64) }
-                k == 294 && "abcd".len == 4 && sum8("abc") == 294
+                k == 294 && "abcd".count == 4 && sum8("abc") == 294
             }
             """
         )
@@ -106,7 +106,7 @@ struct SugarSoundnessTests {
             try Parser.parse(
                 """
                 mod probe.str_access
-                pub fun n(_ s: Str) -> usize { s.len }
+                pub fun n(_ s: Str) -> usize { s.count }
                 pub fun mk() -> Str { "xyz" }
                 test "value" {
                     let s: Str = mk()

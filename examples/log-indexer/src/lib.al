@@ -9,7 +9,7 @@ pub struct LogIndexer {
     spec {
         ensures true
     } {
-        if payload.len == 0 { return 0 }
+        if payload.count == 0 { return 0 }
         let newlines: usize = LogScanner.count_byte(payload, target: 10)
         newlines +% 1
     }

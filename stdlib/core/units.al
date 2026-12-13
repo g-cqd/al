@@ -13,7 +13,7 @@ pub struct Millimeters: Comparable, Hashable, ExpressibleByIntegerLiteral {
 
     /// Initializes [[Millimeters]] directly from a non-negative integer literal (`let d: Millimeters = 500`).
     /// @req(AVIONICS-001)
-    pub fun from_integer_literal(_ raw: i64) -> Millimeters
+    pub fun fromIntegerLiteral(_ raw: i64) -> Millimeters
     spec { effects no_alloc, no_recursion; requires raw >= 0 && raw <= 1_000_000_000; ensures result.value == raw as u64 } {
         Millimeters(value: raw as u64)
     }
@@ -30,7 +30,7 @@ pub struct Millimeters: Comparable, Hashable, ExpressibleByIntegerLiteral {
 
     /// Deterministic 64-bit hash (`Hashable`).
     /// @req(AVIONICS-001)
-    pub fun hash_u64(self) -> u64
+    pub fun hashValue(self) -> u64
     spec { effects no_alloc, no_recursion; ensures result == self.value } { self.value }
 
     /// Constructs a range-checked [[Millimeters]] quantity.
@@ -61,7 +61,7 @@ pub struct Meters: Comparable, Hashable, ExpressibleByIntegerLiteral {
 
     /// Initializes [[Meters]] directly from a non-negative integer literal (`let alt: Meters = 250`).
     /// @req(AVIONICS-001)
-    pub fun from_integer_literal(_ raw: i64) -> Meters
+    pub fun fromIntegerLiteral(_ raw: i64) -> Meters
     spec { effects no_alloc, no_recursion; requires raw >= 0 && raw <= 1_000_000; ensures result.value == raw as u64 } {
         Meters(value: raw as u64)
     }
@@ -78,7 +78,7 @@ pub struct Meters: Comparable, Hashable, ExpressibleByIntegerLiteral {
 
     /// Deterministic 64-bit hash (`Hashable`).
     /// @req(AVIONICS-001)
-    pub fun hash_u64(self) -> u64
+    pub fun hashValue(self) -> u64
     spec { effects no_alloc, no_recursion; ensures result == self.value } { self.value }
 
     /// Checked addition operator (`a + b`).
@@ -134,7 +134,7 @@ pub struct Microseconds: Comparable, Hashable, ExpressibleByIntegerLiteral {
 
     /// Initializes [[Microseconds]] directly from a non-negative integer literal (`let us: Microseconds = 5_000`).
     /// @req(AVIONICS-002)
-    pub fun from_integer_literal(_ raw: i64) -> Microseconds
+    pub fun fromIntegerLiteral(_ raw: i64) -> Microseconds
     spec { effects no_alloc, no_recursion; requires raw >= 0 && raw <= 86_400_000_000; ensures result.value == raw as u64 } {
         Microseconds(value: raw as u64)
     }
@@ -151,7 +151,7 @@ pub struct Microseconds: Comparable, Hashable, ExpressibleByIntegerLiteral {
 
     /// Deterministic 64-bit hash (`Hashable`).
     /// @req(AVIONICS-002)
-    pub fun hash_u64(self) -> u64
+    pub fun hashValue(self) -> u64
     spec { effects no_alloc, no_recursion; ensures result == self.value } { self.value }
 
     /// Constructs a [[Microseconds]] duration.
@@ -185,7 +185,7 @@ pub struct BasisPoints: Comparable, Hashable, ExpressibleByIntegerLiteral {
 
     /// Initializes [[BasisPoints]] directly from a bounded integer literal (`let fee: BasisPoints = 2500`).
     /// @req(AVIONICS-003)
-    pub fun from_integer_literal(_ raw: i64) -> BasisPoints
+    pub fun fromIntegerLiteral(_ raw: i64) -> BasisPoints
     spec { effects no_alloc, no_recursion; requires raw >= 0 && raw <= 10_000; ensures result.value == raw as u16 } {
         BasisPoints(value: raw as u16)
     }
@@ -202,7 +202,7 @@ pub struct BasisPoints: Comparable, Hashable, ExpressibleByIntegerLiteral {
 
     /// Deterministic 64-bit hash (`Hashable`).
     /// @req(AVIONICS-003)
-    pub fun hash_u64(self) -> u64
+    pub fun hashValue(self) -> u64
     spec { effects no_alloc, no_recursion; ensures result == (self.value as u64) } { self.value as u64 }
 
     /// Clamps any raw `u16` into the valid `[0, 10_000]` basis-point range.
@@ -235,7 +235,7 @@ pub struct PortNumber: Comparable, Hashable, ExpressibleByIntegerLiteral {
 
     /// Initializes [[PortNumber]] directly from a valid port literal (`let https: PortNumber = 443`).
     /// @req(AVIONICS-004)
-    pub fun from_integer_literal(_ raw: i64) -> PortNumber
+    pub fun fromIntegerLiteral(_ raw: i64) -> PortNumber
     spec { effects no_alloc, no_recursion; requires raw >= 1 && raw <= 65_535; ensures result.value == raw as u16 } {
         PortNumber(value: raw as u16)
     }
@@ -252,7 +252,7 @@ pub struct PortNumber: Comparable, Hashable, ExpressibleByIntegerLiteral {
 
     /// Deterministic 64-bit hash (`Hashable`).
     /// @req(AVIONICS-004)
-    pub fun hash_u64(self) -> u64
+    pub fun hashValue(self) -> u64
     spec { effects no_alloc, no_recursion; ensures result == (self.value as u64) } { self.value as u64 }
 
     /// Returns `true` if `port` is a valid non-zero transport port (`>= 1`).

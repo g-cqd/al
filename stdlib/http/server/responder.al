@@ -20,13 +20,13 @@ pub struct ParityResponder {
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires off <= 980_000 && prefix.len <= 128 && date29.len >= 29 && suffix.len <= 128
-        requires off + prefix.len + 29 + suffix.len <= tx.len
-        ensures  result == off + prefix.len + 29 + suffix.len
+        requires off <= 980_000 && prefix.count <= 128 && date29.count >= 29 && suffix.count <= 128
+        requires off + prefix.count + 29 + suffix.count <= tx.count
+        ensures  result == off + prefix.count + 29 + suffix.count
     } {
-        var p: usize = H1Serializer.put_bytes(mut tx, at: off, prefix, len: prefix.len)
+        var p: usize = H1Serializer.put_bytes(mut tx, at: off, prefix, len: prefix.count)
         p = H1Serializer.put_bytes(mut tx, at: p, date29, len: 29)
-        H1Serializer.put_bytes(mut tx, at: p, suffix, len: suffix.len)
+        H1Serializer.put_bytes(mut tx, at: p, suffix, len: suffix.count)
     }
 
     private fun write_static_body(
@@ -43,19 +43,19 @@ pub struct ParityResponder {
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires fast_pre.len <= 128 && fast_suf.len <= 128 && body.len <= 128
-        requires date29.len >= 29 && tx_off <= 980_000 && tx_off + 2_048 <= tx.len
-        ensures  result >= tx_off && result <= tx.len
+        requires fast_pre.count <= 128 && fast_suf.count <= 128 && body.count <= 128
+        requires date29.count >= 29 && tx_off <= 980_000 && tx_off + 2_048 <= tx.count
+        ensures  result >= tx_off && result <= tx.count
     } {
         if version == HttpVersion.http11() && keep_alive && !omit_body {
             return ParityResponder.emit_template(mut tx, at: tx_off, fast_pre, date29, fast_suf)
         }
         let p: usize = H1Serializer.write_head_at(
             mut tx, at: tx_off, version: version, status: 200,
-            content_type_kind: ct_kind, blen: body.len, date29, keep_alive: keep_alive
+            content_type_kind: ct_kind, blen: body.count, date29, keep_alive: keep_alive
         )
         if omit_body { return p }
-        H1Serializer.put_bytes(mut tx, at: p, body, len: body.len)
+        H1Serializer.put_bytes(mut tx, at: p, body, len: body.count)
     }
 
     private fun write_payload(
@@ -64,8 +64,8 @@ pub struct ParityResponder {
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires date29.len >= 29 && tx_off <= 980_000 && tx_off + 2_048 <= tx.len
-        ensures  result >= tx_off && result <= tx.len
+        requires date29.count >= 29 && tx_off <= 980_000 && tx_off + 2_048 <= tx.count
+        ensures  result >= tx_off && result <= tx.count
     } {
         var p: usize = tx_off
         if version == HttpVersion.http11() && keep_alive {
@@ -86,8 +86,8 @@ pub struct ParityResponder {
     private fun put_hello_body(_ rx: Span<u8>, param_off: usize, param_len: usize, mut tx: Span<u8>, at off: usize) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires param_off <= 990_000 && param_len <= 1_000 && param_off + param_len <= rx.len
-        requires off <= 990_000 && off + param_len + 8 <= tx.len
+        requires param_off <= 990_000 && param_len <= 1_000 && param_off + param_len <= rx.count
+        requires off <= 990_000 && off + param_len + 8 <= tx.count
         ensures  result == off + param_len + 8
     } {
         let greeting: Span<u8> = "Hello, "
@@ -108,8 +108,8 @@ pub struct ParityResponder {
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires info.len >= 6 && date29.len >= 29 && tx_off <= 980_000 && tx_off + 2_048 <= tx.len
-        ensures  result >= tx_off && result <= tx.len
+        requires info.count >= 6 && date29.count >= 29 && tx_off <= 980_000 && tx_off + 2_048 <= tx.count
+        ensures  result >= tx_off && result <= tx.count
     } {
         let route_id: u32 = info[0] as u32
         let param_off: usize = info[1] as usize
@@ -143,7 +143,7 @@ pub struct ParityResponder {
             }
             case 4 {
                 let capped: usize = param_len <= 1_000 ? param_len : 1_000
-                if param_off <= 990_000 && param_off + capped <= rx.len {
+                if param_off <= 990_000 && param_off + capped <= rx.count {
                     let p: usize = H1Serializer.write_head_at(
                         mut tx, at: tx_off, version: version, status: 200,
                         content_type_kind: 0, blen: capped + 8, date29, keep_alive: keep_alive
@@ -180,9 +180,9 @@ pub struct ParityResponder {
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires b_off <= 990_000 && b_len <= 4_096 && b_off + b_len <= body.len
-        requires date29.len >= 29 && tx_off <= 980_000 && tx_off + 256 + b_len <= tx.len
-        ensures  result >= tx_off && result <= tx.len
+        requires b_off <= 990_000 && b_len <= 4_096 && b_off + b_len <= body.count
+        requires date29.count >= 29 && tx_off <= 980_000 && tx_off + 256 + b_len <= tx.count
+        ensures  result >= tx_off && result <= tx.count
     } {
         let p: usize = H1Serializer.write_head_at(
             mut tx, at: tx_off, version: version, status: 200,

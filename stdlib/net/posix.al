@@ -35,7 +35,7 @@ pub struct PosixNet {
     pub fun encode_loopback(mut addr: Span<u8>, port: u16)
     spec {
         effects no_alloc, no_recursion
-        requires addr.len >= 16
+        requires addr.count >= 16
         ensures  addr[0] == 16 && addr[1] == 2 && addr[4] == 127 && addr[7] == 1
     } {
         for i in 0..16 { addr[i] = 0 }
@@ -47,7 +47,7 @@ pub struct PosixNet {
 
     /// Decodes the host-order TCP/UDP port from a `sockaddr_in` buffer.
     pub fun decode_port(_ addr: Span<u8>) -> u16
-    spec { effects no_alloc, no_recursion; requires addr.len >= 4 } {
+    spec { effects no_alloc, no_recursion; requires addr.count >= 4 } {
         ((addr[2] as u16) << 8) | (addr[3] as u16)
     }
 
@@ -104,26 +104,26 @@ pub struct PosixNet {
 
     /// Accepts one peer on `lfd` and writes peer `sockaddr_in` into `peer_addr[0..16)`.
     pub fun accept_peer(_ lfd: i32, mut peer_addr: Span<u8>) -> i32
-    spec { effects no_alloc, no_recursion; requires peer_addr.len >= 16 } {
+    spec { effects no_alloc, no_recursion; requires peer_addr.count >= 16 } {
         var plen: Span<u32> = [16]
         accept(lfd, mut peer_addr, mut plen)
     }
 
     /// Sends `buf[0..n)` over `fd` (blocking).
     pub fun send_span(_ fd: i32, _ buf: Span<u8>, len n: usize) -> i64
-    spec { effects no_alloc, no_recursion; requires n <= buf.len } { send(fd, buf, n, 0) }
+    spec { effects no_alloc, no_recursion; requires n <= buf.count } { send(fd, buf, n, 0) }
 
     /// Sends `buf[0..n)` over `fd` without blocking (`MSG_DONTWAIT`).
     pub fun send_nonblock(_ fd: i32, _ buf: Span<u8>, len n: usize) -> i64
-    spec { effects no_alloc, no_recursion; requires n <= buf.len } { send(fd, buf, n, PosixNet.msg_dontwait()) }
+    spec { effects no_alloc, no_recursion; requires n <= buf.count } { send(fd, buf, n, PosixNet.msg_dontwait()) }
 
     /// Receives up to `n` bytes into `buf[0..n)` from `fd` (blocking).
     pub fun recv_span(_ fd: i32, mut buf: Span<u8>, len n: usize) -> i64
-    spec { effects no_alloc, no_recursion; requires n <= buf.len } { recv(fd, mut buf, n, 0) }
+    spec { effects no_alloc, no_recursion; requires n <= buf.count } { recv(fd, mut buf, n, 0) }
 
     /// Receives up to `n` bytes into `buf[0..n)` from `fd` without blocking (`MSG_DONTWAIT`).
     pub fun recv_nonblock(_ fd: i32, mut buf: Span<u8>, len n: usize) -> i64
-    spec { effects no_alloc, no_recursion; requires n <= buf.len } { recv(fd, mut buf, n, PosixNet.msg_dontwait()) }
+    spec { effects no_alloc, no_recursion; requires n <= buf.count } { recv(fd, mut buf, n, PosixNet.msg_dontwait()) }
 
     /// Half-closes the write side (`SHUT_WR = 1`) for RFC 9112 §9.6 graceful tear-down.
     pub fun shutdown_write(_ fd: i32)

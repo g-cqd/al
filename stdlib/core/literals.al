@@ -5,22 +5,22 @@ proven mod al.std.core.literals
 
 /// A type that can be initialized directly from an integer literal (`let d: Meters = 250`).
 pub protocol ExpressibleByIntegerLiteral {
-    fun from_integer_literal(_ value: i64) -> Self
+    fun fromIntegerLiteral(_ value: i64) -> Self
 }
 
 /// A type that can be initialized directly from a floating-point literal (`let t: Seconds = 1.5`).
 pub protocol ExpressibleByFloatLiteral {
-    fun from_float_literal(_ value: f64) -> Self
+    fun fromFloatLiteral(_ value: f64) -> Self
 }
 
 /// A type that can be initialized directly from a boolean literal (`let f: Flag = true`).
 pub protocol ExpressibleByBooleanLiteral {
-    fun from_boolean_literal(_ value: bool) -> Self
+    fun fromBooleanLiteral(_ value: bool) -> Self
 }
 
 /// A type that can be initialized directly from a string literal (`let h: Tag = "abc"`).
 pub protocol ExpressibleByStringLiteral {
-    fun from_string_literal(_ value: Str) -> Self
+    fun fromStringLiteral(_ value: Str) -> Self
 }
 
 /// A type that can be initialized directly from an array literal (`var xs: [u64] = [1, 2, 3]`).

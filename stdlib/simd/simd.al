@@ -11,11 +11,11 @@ pub struct SimdOps {
     /// Vectorized `u64` XOR-accumulate over 2-lane `Simd2<u64>` pairs.
     pub fun xor_sum_u64(_ a: Span<u64>, _ b: Span<u64>) -> u64
     spec {
-        requires a.len <= b.len && a.len <= 1_000_000_000
+        requires a.count <= b.count && a.count <= 1_000_000_000
     } {
         var acc: Simd2<u64> = Simd2<u64>.zero()
         var i: usize = 0
-        for i + 2 <= a.len limit a.len - i invariant i <= a.len {
+        for i + 2 <= a.count limit a.count - i invariant i <= a.count {
             let va: Simd2<u64> = Simd2<u64>.load(a, at: i)
             let vb: Simd2<u64> = Simd2<u64>.load(b, at: i)
             acc = acc.eor3(va, vb)

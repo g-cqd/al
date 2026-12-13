@@ -24,9 +24,9 @@ pub struct HttpServer {
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires rx_len <= rx.len && rx_len <= 990_000 && info.len >= 9 && date29.len >= 29
-        requires tx_off <= 980_000 && tx_off + 4_608 <= tx_out.len && out_meta.len >= 3
-        ensures  result >= tx_off && result <= tx_out.len
+        requires rx_len <= rx.count && rx_len <= 990_000 && info.count >= 9 && date29.count >= 29
+        requires tx_off <= 980_000 && tx_off + 4_608 <= tx_out.count && out_meta.count >= 3
+        ensures  result >= tx_off && result <= tx_out.count
     } {
         let consumed: usize = info[6] as usize
         if consumed > rx_len { out_meta[2] = HttpErr.incomplete() as u64; return tx_off }
@@ -63,9 +63,9 @@ pub struct HttpServer {
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires rx_len <= rx.len && rx_len <= 990_000 && info.len >= 9 && date29.len >= 29
-        requires tx_off <= 980_000 && tx_off + 4_608 <= tx_out.len && out_meta.len >= 3
-        ensures  result >= tx_off && result <= tx_out.len
+        requires rx_len <= rx.count && rx_len <= 990_000 && info.count >= 9 && date29.count >= 29
+        requires tx_off <= 980_000 && tx_off + 4_608 <= tx_out.count && out_meta.count >= 3
+        ensures  result >= tx_off && result <= tx_out.count
     } {
         out_meta[0] = 0; out_meta[1] = 0; out_meta[2] = 0
         let consumed: usize = info[6] as usize
@@ -86,7 +86,7 @@ pub struct HttpServer {
         if step == 0 || step > rx_len { out_meta[2] = HttpErr.incomplete() as u64; return tx_off }
         out_meta[0] = step as u64
         if info[5] == 0 { out_meta[1] = 1 }
-        if (info[0] as u32) == Router.echo_post() && consumed <= 990_000 && consumed + body_len <= rx.len {
+        if (info[0] as u32) == Router.echo_post() && consumed <= 990_000 && consumed + body_len <= rx.count {
             return ParityResponder.write_echo_at(
                 rx, b_off: consumed, b_len: body_len, version: info[3] as u8, keep_alive: info[5] != 0, date29, mut tx_out, at: tx_off
             )
@@ -113,9 +113,9 @@ pub struct HttpServer {
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires rem_len <= sub_rx.len && rem_len <= 990_000 && date29.len >= 29
-        requires tx_pos <= 980_000 && tx_pos + 4_608 <= tx_out.len && out_meta.len >= 3
-        ensures  result >= tx_pos && result <= tx_out.len
+        requires rem_len <= sub_rx.count && rem_len <= 990_000 && date29.count >= 29
+        requires tx_pos <= 980_000 && tx_pos + 4_608 <= tx_out.count && out_meta.count >= 3
+        ensures  result >= tx_pos && result <= tx_out.count
     } {
         out_meta[0] = 0; out_meta[1] = 0; out_meta[2] = 0
         let req: H1RequestHead = H1Parser.parse_request(sub_rx, len: rem_len, limits: limits, mut hdrs)
@@ -124,7 +124,7 @@ pub struct HttpServer {
             out_meta[1] = 1; out_meta[2] = req.status as u64
             return H1Serializer.write_error_at(mut tx_out, at: tx_pos, err_code: req.status, date29)
         }
-        if req.path_off > 990_000 || req.path_len > 65_536 || req.path_off + req.path_len > sub_rx.len {
+        if req.path_off > 990_000 || req.path_len > 65_536 || req.path_off + req.path_len > sub_rx.count {
             out_meta[1] = 1; out_meta[2] = HttpErr.invalid_target() as u64
             return H1Serializer.write_error_at(mut tx_out, at: tx_pos, err_code: HttpErr.invalid_target(), date29)
         }
@@ -156,8 +156,8 @@ pub struct HttpServer {
     )
     spec {
         effects no_alloc, no_recursion
-        requires rx_len <= rx.len && rx_len <= 990_000 && date29.len >= 29
-        requires tx_start <= tx_out.len && tx_out.len <= 980_000 && out_res.len >= 4
+        requires rx_len <= rx.count && rx_len <= 990_000 && date29.count >= 29
+        requires tx_start <= tx_out.count && tx_out.count <= 980_000 && out_res.count >= 4
     } {
         out_res[0] = 0; out_res[1] = tx_start as u64; out_res[2] = 0; out_res[3] = 0
         var hdrs: Span<u64> = StackBuf.alloc_u64(128)
@@ -167,9 +167,9 @@ pub struct HttpServer {
         var served: u64 = 0
         let budget: u64 = HttpServer.clamp_budget(max_pipelined)
 
-        for _ in 0..64 invariant rx_pos <= rx_len && tx_pos <= tx_out.len {
+        for _ in 0..64 invariant rx_pos <= rx_len && tx_pos <= tx_out.count {
             if served >= budget || rx_pos >= rx_len { break }
-            if tx_out.len - tx_pos < 4_608 { break }
+            if tx_out.count - tx_pos < 4_608 { break }
             let rem_len: usize = rx_len - rx_pos
             let sub_rx: Span<u8> = rx[rx_pos..rx_len]
             let next_tx: usize = HttpServer.process_one_req(
@@ -200,8 +200,8 @@ pub struct HttpServer {
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires rx_len <= rx.len && rx_len <= 990_000 && date29.len >= 29
-        requires tx_out.len >= 4_608 && tx_out.len <= 980_000 && out_close.len >= 1
+        requires rx_len <= rx.count && rx_len <= 990_000 && date29.count >= 29
+        requires tx_out.count >= 4_608 && tx_out.count <= 980_000 && out_close.count >= 1
     } {
         var res: Span<u64> = StackBuf.alloc_u64(4)
         HttpServer.process_conn_rx(

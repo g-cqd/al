@@ -17,13 +17,13 @@ pub struct DeadCodeKernel {
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires u < n && n <= 65_536 && n + 1 <= row_ptr.len && n <= queue.len && n <= status.len && tail_in <= n
+        requires u < n && n <= 65_536 && n + 1 <= row_ptr.count && n <= queue.count && n <= status.count && tail_in <= n
         ensures  result <= n
     } {
         var tail: usize = tail_in
         let lo: usize = row_ptr[u] as usize
         let hi: usize = row_ptr[u + 1] as usize
-        if lo > hi || hi > col_idx.len { return tail }
+        if lo > hi || hi > col_idx.count { return tail }
         for e in lo..hi invariant tail <= n {
             let v: usize = col_idx[e] as usize
             if v < n && status[v] < level && tail < n {
@@ -47,7 +47,7 @@ pub struct DeadCodeKernel {
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires n <= 65_536 && n + 1 <= row_ptr.len && n <= root_flags.len && n <= queue.len && n <= status.len
+        requires n <= 65_536 && n + 1 <= row_ptr.count && n <= root_flags.count && n <= queue.count && n <= status.count
     } {
         var tail: usize = 0
         for i in 0..n invariant tail <= n {
@@ -83,7 +83,7 @@ pub struct DeadCodeKernel {
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires n <= 65_536 && n + 1 <= row_ptr.len && n <= root_flags.len && n <= queue.len && n <= status.len
+        requires n <= 65_536 && n + 1 <= row_ptr.count && n <= root_flags.count && n <= queue.count && n <= status.count
         ensures  result <= n
     } {
         for i in 0..n { status[i] = 0 }
@@ -110,7 +110,7 @@ pub struct DeadCodeKernel {
     )
     spec {
         effects no_alloc, no_recursion
-        requires seed < n && n <= 65_536 && n + 1 <= row_ptr.len && n <= status.len && n <= queue.len && n <= group_root.len
+        requires seed < n && n <= 65_536 && n + 1 <= row_ptr.count && n <= status.count && n <= queue.count && n <= group_root.count
     } {
         let nil: u32 = DeadCodeKernel.none()
         group_root[seed] = seed as u32
@@ -124,7 +124,7 @@ pub struct DeadCodeKernel {
             if u >= n { continue }
             let lo: usize = row_ptr[u] as usize
             let hi: usize = row_ptr[u + 1] as usize
-            if lo > hi || hi > col_idx.len { continue }
+            if lo > hi || hi > col_idx.count { continue }
             for e in lo..hi invariant tail <= n {
                 let v: usize = col_idx[e] as usize
                 if v < n && status[v] == target_status && group_root[v] == nil && tail < n {
@@ -141,14 +141,14 @@ pub struct DeadCodeKernel {
     )
     spec {
         effects no_alloc, no_recursion
-        requires n <= 65_536 && n + 1 <= row_ptr.len && n <= status.len && n <= in_deg.len
+        requires n <= 65_536 && n + 1 <= row_ptr.count && n <= status.count && n <= in_deg.count
     } {
         for i in 0..n { in_deg[i] = 0 }
         for u in 0..n {
             if status[u] != target_status { continue }
             let lo: usize = row_ptr[u] as usize
             let hi: usize = row_ptr[u + 1] as usize
-            if lo > hi || hi > col_idx.len { continue }
+            if lo > hi || hi > col_idx.count { continue }
             for e in lo..hi {
                 let v: usize = col_idx[e] as usize
                 if v < n && v != u && status[v] == target_status { in_deg[v] = in_deg[v] +% 1 }
@@ -169,8 +169,8 @@ pub struct DeadCodeKernel {
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires n <= 65_536 && n + 1 <= row_ptr.len && n <= status.len
-        requires n <= in_deg.len && n <= queue.len && n <= group_root.len
+        requires n <= 65_536 && n + 1 <= row_ptr.count && n <= status.count
+        requires n <= in_deg.count && n <= queue.count && n <= group_root.count
         ensures  result <= n
     } {
         let nil: u32 = DeadCodeKernel.none()
@@ -204,7 +204,7 @@ pub fun al_dead_leveled_reach(
 ) -> usize
 spec {
     effects no_alloc, no_recursion
-    requires n <= 65_536 && n + 1 <= row_ptr.len && n <= root_flags.len && n <= queue.len && n <= status.len
+    requires n <= 65_536 && n + 1 <= row_ptr.count && n <= root_flags.count && n <= queue.count && n <= status.count
 } {
     DeadCodeKernel.leveled_reach(n: n, row_ptr, col_idx, root_flags, mut queue, mut status)
 }
@@ -222,8 +222,8 @@ pub fun al_dead_group_roots(
 ) -> usize
 spec {
     effects no_alloc, no_recursion
-    requires n <= 65_536 && n + 1 <= row_ptr.len && n <= status.len
-    requires n <= in_deg.len && n <= queue.len && n <= group_root.len
+    requires n <= 65_536 && n + 1 <= row_ptr.count && n <= status.count
+    requires n <= in_deg.count && n <= queue.count && n <= group_root.count
 } {
     DeadCodeKernel.dead_group_roots(n: n, row_ptr, col_idx, status, target_status: target_status, mut in_deg, mut queue, mut group_root)
 }

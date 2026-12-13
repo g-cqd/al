@@ -17,7 +17,7 @@ pub protocol Comparable: Equatable {
 
 /// Deterministic 64-bit value hashing protocol.
 pub protocol Hashable: Equatable {
-    fun hash_u64(self) -> u64
+    fun hashValue(self) -> u64
 }
 
 /// Additive algebraic group protocol (`+`, `-`).

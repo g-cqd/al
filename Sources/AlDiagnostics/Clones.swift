@@ -98,9 +98,9 @@ public enum Clones {
                 scratch.withUnsafeMutableBufferPointer { sc in
                     Int(
                         al_lex_tokenize(
-                            al_span_u8(ptr: sb.baseAddress, len: sb.count),
-                            al_span_u64(ptr: tb.baseAddress, len: tb.count),
-                            al_span_u8(ptr: sc.baseAddress, len: sc.count)
+                            al_span_u8(ptr: sb.baseAddress, count: sb.count),
+                            al_span_u64(ptr: tb.baseAddress, count: tb.count),
+                            al_span_u8(ptr: sc.baseAddress, count: sc.count)
                         )
                     )
                 }
@@ -113,10 +113,16 @@ public enum Clones {
         var fNorm = [UInt32](repeating: 0, count: count)
         srcBytes.withUnsafeMutableBufferPointer { sb in
             tokens.withUnsafeMutableBufferPointer { tb in
-                let srcS = al_span_u8(ptr: sb.baseAddress, len: sb.count)
-                let tokS = al_span_u64(ptr: tb.baseAddress, len: tb.count)
+                let srcS = al_span_u8(ptr: sb.baseAddress, count: sb.count)
+                let tokS = al_span_u64(ptr: tb.baseAddress, count: tb.count)
                 fRaw.withUnsafeMutableBufferPointer { rb in
-                    _ = al_clone_normalize_tokens(srcS, tokS, count, 0, al_span_u32(ptr: rb.baseAddress, len: rb.count))
+                    _ = al_clone_normalize_tokens(
+                        srcS,
+                        tokS,
+                        count,
+                        0,
+                        al_span_u32(ptr: rb.baseAddress, count: rb.count)
+                    )
                 }
                 if !exactOnly {
                     fNorm.withUnsafeMutableBufferPointer { nb in
@@ -125,7 +131,7 @@ public enum Clones {
                             tokS,
                             count,
                             1,
-                            al_span_u32(ptr: nb.baseAddress, len: nb.count)
+                            al_span_u32(ptr: nb.baseAddress, count: nb.count)
                         )
                     }
                 }
@@ -179,14 +185,14 @@ public enum Clones {
                             out.withUnsafeMutableBufferPointer { ob in
                                 Int(
                                     al_clone_find_pairs(
-                                        al_span_u32(ptr: ib.baseAddress, len: ib.count),
+                                        al_span_u32(ptr: ib.baseAddress, count: ib.count),
                                         n,
                                         minTokens,
-                                        al_span_u32(ptr: sab.baseAddress, len: sab.count),
-                                        al_span_u32(ptr: rb.baseAddress, len: rb.count),
-                                        al_span_u32(ptr: tb.baseAddress, len: tb.count),
-                                        al_span_u32(ptr: lb.baseAddress, len: lb.count),
-                                        al_span_u32(ptr: ob.baseAddress, len: ob.count)
+                                        al_span_u32(ptr: sab.baseAddress, count: sab.count),
+                                        al_span_u32(ptr: rb.baseAddress, count: rb.count),
+                                        al_span_u32(ptr: tb.baseAddress, count: tb.count),
+                                        al_span_u32(ptr: lb.baseAddress, count: lb.count),
+                                        al_span_u32(ptr: ob.baseAddress, count: ob.count)
                                     )
                                 )
                             }

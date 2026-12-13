@@ -14,7 +14,7 @@ pub struct QuicWire {
     pub fun max_varint() -> u64 spec { ensures result == 4_611_686_018_427_387_903 } { 4_611_686_018_427_387_903 }
 
     /// Returns minimal RFC 9000 §16 byte length (`1`, `2`, `4`, or `8`) for `v <= 2^62 - 1`.
-    pub fun encoded_len(_ v: u64) -> usize
+    pub fun encodedLength(_ v: u64) -> usize
     spec {
         effects no_alloc, no_recursion
         requires v <= 4_611_686_018_427_387_903
@@ -30,7 +30,7 @@ pub struct QuicWire {
     pub fun encode_varint(mut out: Span<u8>, at off: usize, _ v: u64) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires off <= 1_000_000 && off + 8 <= out.len && v <= 4_611_686_018_427_387_903
+        requires off <= 1_000_000 && off + 8 <= out.count && v <= 4_611_686_018_427_387_903
         ensures  result == 1 || result == 2 || result == 4 || result == 8
     } {
         if v <= 63 {
@@ -64,7 +64,7 @@ pub struct QuicWire {
     pub fun decode_varint(_ buf: Span<u8>, at off: usize, lim: usize) -> QuicVarintResult
     spec {
         effects no_alloc, no_recursion
-        requires off <= lim && lim <= buf.len && lim <= 1_000_000
+        requires off <= lim && lim <= buf.count && lim <= 1_000_000
     } {
         if off >= lim { return QuicVarintResult(ok: false, value: 0, consumed: 0) }
         let b0: u8 = buf[off]

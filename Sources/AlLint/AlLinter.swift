@@ -17,11 +17,11 @@ public enum AlLinter {
         let mask: UInt64 = bytes.withUnsafeMutableBufferPointer { srcBuf in
             packed.withUnsafeMutableBufferPointer { tokBuf in
                 scratch.withUnsafeMutableBufferPointer { scrBuf in
-                    let srcSpan = al_span_u8(ptr: srcBuf.baseAddress, len: srcBuf.count)
-                    let rawTokSpan = al_span_u64(ptr: tokBuf.baseAddress, len: tokBuf.count)
-                    let scrSpan = al_span_u8(ptr: scrBuf.baseAddress, len: scrBuf.count)
+                    let srcSpan = al_span_u8(ptr: srcBuf.baseAddress, count: srcBuf.count)
+                    let rawTokSpan = al_span_u64(ptr: tokBuf.baseAddress, count: tokBuf.count)
+                    let scrSpan = al_span_u8(ptr: scrBuf.baseAddress, count: scrBuf.count)
                     let count = al_lex_tokenize(srcSpan, rawTokSpan, scrSpan)
-                    let exactTokSpan = al_span_u64(ptr: tokBuf.baseAddress, len: count)
+                    let exactTokSpan = al_span_u64(ptr: tokBuf.baseAddress, count: count)
                     let fnLineLimit = config.maxFunctionStatements == 45 ? 80 : config.maxFunctionStatements
                     return al_lint_module_with_limits(
                         srcSpan,

@@ -17,7 +17,7 @@ extension LLVMEmitter {
                 }
                 return emitIdent(name, into: &ir)
             case .member(let base, let name):
-                if name == "len", let (_, sLen, _) = emitSpanPair(base, into: &ir) {
+                if name == "count", let (_, sLen, _) = emitSpanPair(base, into: &ir) {
                     return sLen
                 }
                 if case .ident(let enumName) = base, ir.enumLayouts[enumName]?.case(name) != nil {

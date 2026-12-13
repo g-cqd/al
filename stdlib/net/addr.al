@@ -1,36 +1,36 @@
-/// Verified IPv4 packing/unpacking (`Ipv4Addr`) and big-endian network port encoding (`SocketAddrV4`).
+/// Verified IPv4 packing/unpacking (`IPv4Address`) and big-endian network port encoding (`SocketAddressV4`).
 mod al.std.net.addr
 
 use al.std.core.ops
 use al.std.core.literals
 
 /// Network IPv4 address (`u32` host-order octets) & FormalSAT-proven byte-order conversions.
-pub struct Ipv4Addr: Comparable, Hashable, ExpressibleByIntegerLiteral {
+pub struct IPv4Address: Comparable, Hashable, ExpressibleByIntegerLiteral {
     let raw: u32
 
-    /// Initializes [[Ipv4Addr]] directly from a 32-bit integer literal (`let lo: Ipv4Addr = 0x7F000001`).
-    pub fun from_integer_literal(_ value: i64) -> Ipv4Addr {
-        Ipv4Addr(raw: value as u32)
+    /// Initializes [[IPv4Address]] directly from a 32-bit integer literal (`let lo: IPv4Address = 0x7F000001`).
+    pub fun fromIntegerLiteral(_ value: i64) -> IPv4Address {
+        IPv4Address(raw: value as u32)
     }
 
-    /// Initializes [[Ipv4Addr]] directly from a 4-octet array literal (`let lo: Ipv4Addr = [127, 0, 0, 1]`).
-    pub fun from_array_literal(_ octets: Span<u64>) -> Ipv4Addr {
-        if octets.len < 4 { return Ipv4Addr(raw: 0) }
-        Ipv4Addr(raw: Ipv4Addr.pack(octets[0] as u8, octets[1] as u8, octets[2] as u8, octets[3] as u8))
+    /// Initializes [[IPv4Address]] directly from a 4-octet array literal (`let lo: IPv4Address = [127, 0, 0, 1]`).
+    pub fun fromArrayLiteral(_ octets: Span<u64>) -> IPv4Address {
+        if octets.count < 4 { return IPv4Address(raw: 0) }
+        IPv4Address(raw: IPv4Address.pack(octets[0] as u8, octets[1] as u8, octets[2] as u8, octets[3] as u8))
     }
 
-    /// Value equality on `Ipv4Addr` (`a == b` and derived `a != b`).
-    pub operator fun ==(self, _ other: Ipv4Addr) -> bool {
+    /// Value equality on `IPv4Address` (`a == b` and derived `a != b`).
+    pub operator fun ==(self, _ other: IPv4Address) -> bool {
         self.raw == other.raw
     }
 
-    /// Numeric ordering on `Ipv4Addr` (`a < b`, derived `<=`, `>`, `>=`).
-    pub operator fun <(self, _ other: Ipv4Addr) -> bool {
+    /// Numeric ordering on `IPv4Address` (`a < b`, derived `<=`, `>`, `>=`).
+    pub operator fun <(self, _ other: IPv4Address) -> bool {
         self.raw < other.raw
     }
 
     /// Deterministic 64-bit hash (`Hashable`).
-    pub fun hash_u64(self) -> u64 { self.raw as u64 }
+    pub fun hashValue(self) -> u64 { self.raw as u64 }
 
     /// Packs 4 IPv4 octets `a.b.c.d` into host-order `u32`.
     pub fun pack(_ a: u8, _ b: u8, _ c: u8, _ d: u8) -> u32
@@ -46,7 +46,7 @@ pub struct Ipv4Addr: Comparable, Hashable, ExpressibleByIntegerLiteral {
     spec {
         ensures result == 0x7F000001
     } {
-        Ipv4Addr.pack(127, 0, 0, 1)
+        IPv4Address.pack(127, 0, 0, 1)
     }
 
     /// Unspecified wildcard address `0.0.0.0`.
@@ -54,7 +54,7 @@ pub struct Ipv4Addr: Comparable, Hashable, ExpressibleByIntegerLiteral {
     spec {
         ensures result == 0
     } {
-        Ipv4Addr.pack(0, 0, 0, 0)
+        IPv4Address.pack(0, 0, 0, 0)
     }
 
     /// 16-bit host-to-network byte swap (`htons`) — proven self-inverse.
@@ -80,33 +80,33 @@ pub struct Ipv4Addr: Comparable, Hashable, ExpressibleByIntegerLiteral {
 }
 
 /// IPv4 socket endpoint (`addr:port`).
-pub struct SocketAddrV4: Equatable, Hashable {
+pub struct SocketAddressV4: Equatable, Hashable {
     let ip: u32
     let port: u16
 
-    /// Value equality on `SocketAddrV4` (`a == b` and derived `a != b`).
-    pub operator fun ==(self, _ other: SocketAddrV4) -> bool {
+    /// Value equality on `SocketAddressV4` (`a == b` and derived `a != b`).
+    pub operator fun ==(self, _ other: SocketAddressV4) -> bool {
         self.ip == other.ip && self.port == other.port
     }
 
     /// Deterministic 64-bit hash (`Hashable`).
-    pub fun hash_u64(self) -> u64 { ((self.ip as u64) << 16) | (self.port as u64) }
+    pub fun hashValue(self) -> u64 { ((self.ip as u64) << 16) | (self.port as u64) }
 }
 
-suite "Ipv4Addr" {
-    test "Ipv4Addr loopback, endian conversions, literal initialization, and custom == / != operators" {
-        let lo: u32 = Ipv4Addr.loopback()
-        let p: u16 = Ipv4Addr.htons(8080)
-        let a: Ipv4Addr = [127, 0, 0, 1]
-        let b: Ipv4Addr = 0x7F000001
-        let c: Ipv4Addr = 0
-        let s1: SocketAddrV4 = SocketAddrV4(ip: lo, port: 443)
-        let s2: SocketAddrV4 = SocketAddrV4(ip: lo, port: 443)
-        let s3: SocketAddrV4 = SocketAddrV4(ip: lo, port: 80)
-        Ipv4Addr.any() == 0
+suite "IPv4Address" {
+    test "IPv4Address loopback, endian conversions, literal initialization, and custom == / != operators" {
+        let lo: u32 = IPv4Address.loopback()
+        let p: u16 = IPv4Address.htons(8080)
+        let a: IPv4Address = [127, 0, 0, 1]
+        let b: IPv4Address = 0x7F000001
+        let c: IPv4Address = 0
+        let s1: SocketAddressV4 = SocketAddressV4(ip: lo, port: 443)
+        let s2: SocketAddressV4 = SocketAddressV4(ip: lo, port: 443)
+        let s3: SocketAddressV4 = SocketAddressV4(ip: lo, port: 80)
+        IPv4Address.any() == 0
             && lo == 0x7F000001
-            && Ipv4Addr.htons(p) == 8080
-            && Ipv4Addr.htonl(Ipv4Addr.htonl(lo)) == lo
+            && IPv4Address.htons(p) == 8080
+            && IPv4Address.htonl(IPv4Address.htonl(lo)) == lo
             && a == b
             && a == 0x7F000001
             && a != c

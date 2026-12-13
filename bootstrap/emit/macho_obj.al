@@ -15,7 +15,7 @@ pub struct SelfHostMachO {
     }
 
     private fun write_le32(mut out: Span<u8>, at pos: usize, _ v: u32) -> usize {
-        if pos + 4 <= out.len {
+        if pos + 4 <= out.count {
             out[pos]     = (v & 0xFF) as u8
             out[pos + 1] = ((v >> 8) & 0xFF) as u8
             out[pos + 2] = ((v >> 16) & 0xFF) as u8
@@ -34,9 +34,9 @@ pub struct SelfHostMachO {
         _ b0: u8, _ b1: u8, _ b2: u8, _ b3: u8, _ b4: u8, _ b5: u8
     ) -> usize {
         for i in 0..16 {
-            if pos + i < out.len { out[pos + i] = 0 }
+            if pos + i < out.count { out[pos + i] = 0 }
         }
-        if pos + 6 <= out.len {
+        if pos + 6 <= out.count {
             out[pos] = b0; out[pos + 1] = b1; out[pos + 2] = b2
             out[pos + 3] = b3; out[pos + 4] = b4; out[pos + 5] = b5
         }
@@ -45,7 +45,7 @@ pub struct SelfHostMachO {
 
     private fun count_dir_entries(_ fn_dir: Span<u64>) -> usize {
         var n: usize = 0
-        for i in 0..fn_dir.len {
+        for i in 0..fn_dir.count {
             if fn_dir[i] == 0 { return n }
             n += 1
         }
@@ -56,7 +56,7 @@ pub struct SelfHostMachO {
         var sz: usize = 1 // leading NUL byte
         for i in 0..nsyms {
             let tidx: usize = ((fn_dir[i] >> 32) & 0xFFFFFFFF) as usize
-            let nlen: usize = tidx < tokens.len ? tok_len(tokens[tidx]) : 0
+            let nlen: usize = tidx < tokens.count ? tok_len(tokens[tidx]) : 0
             sz += 1 + nlen + 1 // '_' + name + '\0'
         }
         (sz + 3) & (~3)
@@ -119,7 +119,7 @@ pub struct SelfHostMachO {
         symoff: usize, stroff: usize, strsize: usize, mut out: Span<u8>
     ) {
         for i in 0..strsize {
-            if stroff + i < out.len { out[stroff + i] = 0 }
+            if stroff + i < out.count { out[stroff + i] = 0 }
         }
         var str_cur: usize = 1 // index 0 is leading '\0'
         for i in 0..nsyms {
@@ -132,19 +132,19 @@ pub struct SelfHostMachO {
             let _b: usize = SelfHostMachO.write_le32(mut out, at: nlist_pos + 4, 0x0000010F)
             let _c: usize = SelfHostMachO.write_le64(mut out, at: nlist_pos + 8, fn_off)
 
-            if stroff + str_cur < out.len { out[stroff + str_cur] = 95 } // '_'
+            if stroff + str_cur < out.count { out[stroff + str_cur] = 95 } // '_'
             str_cur += 1
-            if tidx < tokens.len {
+            if tidx < tokens.count {
                 let noff: usize = tok_off(tokens[tidx])
                 let nlen: usize = tok_len(tokens[tidx])
                 for k in 0..nlen {
-                    if noff + k < src.len && stroff + str_cur + k < out.len {
+                    if noff + k < src.count && stroff + str_cur + k < out.count {
                         out[stroff + str_cur + k] = src[noff + k]
                     }
                 }
                 str_cur += nlen
             }
-            if stroff + str_cur < out.len { out[stroff + str_cur] = 0 }
+            if stroff + str_cur < out.count { out[stroff + str_cur] = 0 }
             str_cur += 1
         }
     }
@@ -160,14 +160,14 @@ pub struct SelfHostMachO {
         let stroff: usize = symoff + nsyms * 16
         let strsize: usize = SelfHostMachO.measure_strtab(tokens, fn_dir, nsyms: nsyms)
         let total: usize = stroff + strsize
-        if total > out.len { return 0 }
+        if total > out.count { return 0 }
 
         let p: usize = SelfHostMachO.emit_headers(
             mut out, text_len: text_len, reloff: 0, nreloc: 0,
             symoff: symoff, nsyms: nsyms, stroff: stroff, strsize: strsize
         )
         for i in 0..aligned_text {
-            out[p + i] = i < text_len && i < code.len ? code[i] : 0
+            out[p + i] = i < text_len && i < code.count ? code[i] : 0
         }
         SelfHostMachO.write_symtab_and_strtab(
             src, tokens, fn_dir, nsyms: nsyms, symoff: symoff, stroff: stroff, strsize: strsize, mut out
@@ -188,15 +188,15 @@ pub struct SelfHostMachO {
         let symoff: usize = reloff + 8
         let stroff: usize = symoff + nsyms * 16
         let base_str: usize = SelfHostMachO.measure_strtab(tokens, fn_dir, nsyms: local_syms)
-        let strsize: usize = (base_str + ext_sym.len + 2 + 3) & (~3)
+        let strsize: usize = (base_str + ext_sym.count + 2 + 3) & (~3)
         let total: usize = stroff + strsize
-        if total > out.len { return 0 }
+        if total > out.count { return 0 }
 
         let p: usize = SelfHostMachO.emit_headers(
             mut out, text_len: text_len, reloff: reloff, nreloc: 1,
             symoff: symoff, nsyms: nsyms, stroff: stroff, strsize: strsize
         )
-        for i in 0..aligned_text { out[p + i] = i < text_len && i < code.len ? code[i] : 0 }
+        for i in 0..aligned_text { out[p + i] = i < text_len && i < code.count ? code[i] : 0 }
         // Mach-O relocation_info (8 bytes): r_address = reloc_addr,
         // r_info = symnum | (pcrel=1 << 24) | (len=2 << 25) | (extern=1 << 27) | (BRANCH26=2 << 28)
         let _r1: usize = SelfHostMachO.write_le32(mut out, at: reloff, reloc_addr)
@@ -212,8 +212,8 @@ pub struct SelfHostMachO {
         let _e1: usize = SelfHostMachO.write_le32(mut out, at: ext_nlist, ext_str_off as u32)
         let _e2: usize = SelfHostMachO.write_le32(mut out, at: ext_nlist + 4, 0x00000001)
         let _e3: usize = SelfHostMachO.write_le64(mut out, at: ext_nlist + 8, 0)
-        for k in 0..ext_sym.len {
-            if stroff + ext_str_off + k < out.len { out[stroff + ext_str_off + k] = ext_sym[k] }
+        for k in 0..ext_sym.count {
+            if stroff + ext_str_off + k < out.count { out[stroff + ext_str_off + k] = ext_sym[k] }
         }
         total
     }

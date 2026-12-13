@@ -24,7 +24,7 @@ pub fun parse_pattern(_ src: Span<u8>, _ tokens: Span<u64>, mut meta: Span<u64>)
 /// Parses `(let a, move b)` payload bindings inside a `.case(...)` pattern.
 pub fun parse_pattern_bindings(_ src: Span<u8>, _ tokens: Span<u64>, mut meta: Span<u64>) {
     let _lp: u64 = advance_tok(tokens, mut meta)
-    for tok_kind(cur_tok(tokens, meta)) != 36 && tok_kind(cur_tok(tokens, meta)) != 0 && meta[3] == 0 limit tokens.len {
+    for tok_kind(cur_tok(tokens, meta)) != 36 && tok_kind(cur_tok(tokens, meta)) != 0 && meta[3] == 0 limit tokens.count {
         if tok_kind(cur_tok(tokens, meta)) == 11
             || is_word(src, cur_tok(tokens, meta), expected: 0x65766f6d, expected_len: 4)
         {
@@ -60,7 +60,7 @@ pub fun parse_switch_arm(_ src: Span<u8>, _ tokens: Span<u64>, mut nodes: Span<u
         return
     }
     let _c: bool = expect_kind(tokens, mut meta, expected: 8)
-    for meta[3] == 0 limit tokens.len {
+    for meta[3] == 0 limit tokens.count {
         parse_pattern(src, tokens, mut meta)
         if tok_kind(cur_tok(tokens, meta)) == 39 { let _cm: u64 = advance_tok(tokens, mut meta) }
         else { break }
@@ -82,7 +82,7 @@ pub fun parse_switch_expr(_ src: Span<u8>, _ tokens: Span<u64>, mut nodes: Span<
     parse_expr(src, tokens, mut nodes, mut meta, min_prec: 1)
     meta[6] = saved
     let _lb: bool = expect_kind(tokens, mut meta, expected: 33)
-    for tok_kind(cur_tok(tokens, meta)) != 34 && tok_kind(cur_tok(tokens, meta)) != 0 && meta[3] == 0 limit tokens.len {
+    for tok_kind(cur_tok(tokens, meta)) != 34 && tok_kind(cur_tok(tokens, meta)) != 0 && meta[3] == 0 limit tokens.count {
         parse_switch_arm(src, tokens, mut nodes, mut meta, saved: saved)
         skip_semis(tokens, mut meta)
     }
@@ -91,7 +91,7 @@ pub fun parse_switch_expr(_ src: Span<u8>, _ tokens: Span<u64>, mut nodes: Span<
 
 /// Parses optional `invariant <expr>` and `limit <expr>` clauses on a `for` loop.
 pub fun parse_loop_clauses(_ src: Span<u8>, _ tokens: Span<u64>, mut nodes: Span<u64>, mut meta: Span<u64>) {
-    for meta[3] == 0 limit tokens.len {
+    for meta[3] == 0 limit tokens.count {
         let t: u64 = cur_tok(tokens, meta)
         if is_word_invariant(src, t) || is_word(src, t, expected: 0x74696d696c, expected_len: 5) {
             let _kw: u64 = advance_tok(tokens, mut meta)
@@ -182,7 +182,7 @@ pub fun parse_stmt(_ src: Span<u8>, _ tokens: Span<u64>, mut nodes: Span<u64>, m
 /// Parses a brace-delimited `{ stmt* }` block.
 pub fun parse_block(_ src: Span<u8>, _ tokens: Span<u64>, mut nodes: Span<u64>, mut meta: Span<u64>) {
     let _lb: bool = expect_kind(tokens, mut meta, expected: 33)
-    for tok_kind(cur_tok(tokens, meta)) != 34 && tok_kind(cur_tok(tokens, meta)) != 0 && meta[3] == 0 limit tokens.len {
+    for tok_kind(cur_tok(tokens, meta)) != 34 && tok_kind(cur_tok(tokens, meta)) != 0 && meta[3] == 0 limit tokens.count {
         parse_stmt(src, tokens, mut nodes, mut meta)
         skip_semis(tokens, mut meta)
     }

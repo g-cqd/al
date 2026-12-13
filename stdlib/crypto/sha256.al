@@ -8,7 +8,7 @@ pub struct Sha256: CryptographicDigest {
     /// Digest size in bytes (`32` bytes = 256 bits).
     ///
     /// @req(FIPS-180-4)
-    pub fun digest_bytes() -> usize
+    pub fun digestByteCount() -> usize
     spec {
         effects no_alloc, no_recursion
         ensures result == 32
@@ -17,7 +17,7 @@ pub struct Sha256: CryptographicDigest {
     /// Block size in bytes (`64` bytes = 512 bits).
     ///
     /// @req(FIPS-180-4)
-    pub fun block_bytes() -> usize
+    pub fun blockByteCount() -> usize
     spec {
         effects no_alloc, no_recursion
         ensures result == 64
@@ -63,7 +63,7 @@ pub struct Sha256: CryptographicDigest {
     pub fun load_be32(_ buf: Span<u8>, at off: usize) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires off <= 1_000_000_000 && off + 4 <= buf.len
+        requires off <= 1_000_000_000 && off + 4 <= buf.count
     } {
         let b0: u32 = (buf[off] as u32) << 24
         let b1: u32 = (buf[off + 1] as u32) << 16
@@ -78,7 +78,7 @@ pub struct Sha256: CryptographicDigest {
     pub fun store_be32(mut out: Span<u8>, at off: usize, _ v: u32)
     spec {
         effects no_alloc, no_recursion
-        requires off <= 1_000_000_000 && off + 4 <= out.len
+        requires off <= 1_000_000_000 && off + 4 <= out.count
     } {
         out[off] = ((v >> 24) & 0xFF) as u8
         out[off + 1] = ((v >> 16) & 0xFF) as u8
@@ -89,7 +89,7 @@ pub struct Sha256: CryptographicDigest {
     private fun init_k_lo(mut k: Span<u32>)
     spec {
         effects no_alloc, no_recursion
-        requires k.len >= 64
+        requires k.count >= 64
     } {
         k[0] = 0x428a2f98;  k[1] = 0x71374491;  k[2] = 0xb5c0fbcf;  k[3] = 0xe9b5dba5
         k[4] = 0x3956c25b;  k[5] = 0x59f111f1;  k[6] = 0x923f82a4;  k[7] = 0xab1c5ed5
@@ -104,7 +104,7 @@ pub struct Sha256: CryptographicDigest {
     private fun init_k_hi(mut k: Span<u32>)
     spec {
         effects no_alloc, no_recursion
-        requires k.len >= 64
+        requires k.count >= 64
     } {
         k[32] = 0x27b70a85; k[33] = 0x2e1b2138; k[34] = 0x4d2c6dfc; k[35] = 0x53380d13
         k[36] = 0x650a7354; k[37] = 0x766a0abb; k[38] = 0x81c2c92e; k[39] = 0x92722c85
@@ -119,7 +119,7 @@ pub struct Sha256: CryptographicDigest {
     private fun init_k(mut k: Span<u32>)
     spec {
         effects no_alloc, no_recursion
-        requires k.len >= 64
+        requires k.count >= 64
     } {
         Sha256.init_k_lo(mut k)
         Sha256.init_k_hi(mut k)
@@ -128,7 +128,7 @@ pub struct Sha256: CryptographicDigest {
     private fun compress_block(mut h: Span<u32>, _ block: Span<u8>, _ k: Span<u32>)
     spec {
         effects no_alloc, no_recursion
-        requires h.len >= 8 && block.len >= 64 && k.len >= 64
+        requires h.count >= 8 && block.count >= 64 && k.count >= 64
     } {
         var w: Span<u32> = StackBuf.alloc_u32(64)
         for i in 0..16 { w[i] = Sha256.load_be32(block, at: i * 4) }
@@ -159,16 +159,16 @@ pub struct Sha256: CryptographicDigest {
     )
     spec {
         effects no_alloc, no_recursion
-        requires start_off <= total_len && total_len <= msg.len
+        requires start_off <= total_len && total_len <= msg.count
         requires total_len - start_off < 64
-        requires h.len >= 8 && k.len >= 64
+        requires h.count >= 8 && k.count >= 64
     } {
         var blk: Span<u8> = StackBuf.alloc(64)
         for i in 0..64 { blk[i] = 0 }
         let rem: usize = total_len - start_off
         if rem >= 64 { return }
         for i in 0..rem {
-            if start_off + i < msg.len { blk[i] = msg[start_off + i] }
+            if start_off + i < msg.count { blk[i] = msg[start_off + i] }
         }
         blk[rem] = 0x80
         if rem >= 56 {
@@ -187,8 +187,8 @@ pub struct Sha256: CryptographicDigest {
     pub fun hash(_ msg: Span<u8>, len total_len: usize, mut out: Span<u8>)
     spec {
         effects no_alloc, no_recursion
-        requires total_len <= msg.len && total_len <= 1_000_000_000
-        requires out.len >= 32
+        requires total_len <= msg.count && total_len <= 1_000_000_000
+        requires out.count >= 32
     } {
         var h: Span<u32> = [
             0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
@@ -200,7 +200,7 @@ pub struct Sha256: CryptographicDigest {
         var off: usize = 0
         for off + 64 <= total_len limit total_len - off invariant off <= total_len {
             for i in 0..64 {
-                if off + i < msg.len { blk[i] = msg[off + i] }
+                if off + i < msg.count { blk[i] = msg[off + i] }
             }
             Sha256.compress_block(mut h, blk, k)
             off += 64
@@ -218,7 +218,7 @@ suite "FIPS 180-4 SHA-256 Official NIST Test Vectors" {
         Sha256.store_be32(mut tmp, at: 0, 0x12345678)
         let rt: u32 = Sha256.load_be32(tmp, at: 0)
         Sha256.hash(msg, len: 0, mut digest)
-        Sha256.digest_bytes() == 32 && Sha256.block_bytes() == 64
+        Sha256.digestByteCount() == 32 && Sha256.blockByteCount() == 64
             && Sha256.rotr(0x80000001, by: 1) == 0xc0000000
             && Sha256.ch(0xFF00FF00, 0x12345678, 0x9ABCDEF0) == 0x12BC56F0
             && Sha256.maj(0xF0F0F0F0, 0xCCCC0000, 0xAAAA5555) == 0xE8E85050

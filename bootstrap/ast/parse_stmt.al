@@ -33,14 +33,14 @@ pub struct AstStmtParser {
                 rest_tok = AstArena.bump(tokens, mut st); has_rest = 1
             } else {
                 let nt: u32 = AstArena.bump(tokens, mut st)
-                if pcnt < names.len { names[pcnt] = nt; pcnt = pcnt +% 1 }
+                if pcnt < names.count { names[pcnt] = nt; pcnt = pcnt +% 1 }
             }
             if tok_kind(AstArena.cur(tokens, st)) == 39 { let _c: u32 = AstArena.bump(tokens, mut st) } else { break }
         }
         if tok_kind(AstArena.cur(tokens, st)) == 38 { let _rb: u32 = AstArena.bump(tokens, mut st) }
         if tok_kind(AstArena.cur(tokens, st)) == 47 { let _eq: u32 = AstArena.bump(tokens, mut st) }
         let val_n: u32 = AstExprParser.parse_expr(src, tokens, mut ast, mut extra, mut st)
-        if has_rest != 0 && pcnt < names.len { names[pcnt] = rest_tok }
+        if has_rest != 0 && pcnt < names.count { names[pcnt] = rest_tok }
         let off: u32 = AstArena.commit_list(mut extra, mut st, names, count: has_rest != 0 ? (pcnt +% 1) : pcnt)
         AstArena.alloc(mut ast, mut st, kind: AstKind.decomp_stmt(), aux: (pcnt as u32) | (has_rest << 8), tok: lb, a: val_n, b: off)
     }
@@ -106,7 +106,7 @@ pub struct AstStmtParser {
         var pat_n: usize = 0
         for tok_kind(AstArena.cur(tokens, st)) != 33 && tok_kind(AstArena.cur(tokens, st)) != 0 limit 32 {
             let p: u32 = AstExprParser.parse_expr(src, tokens, mut ast, mut extra, mut st)
-            if pat_n < pats.len { pats[pat_n] = p; pat_n = pat_n +% 1 }
+            if pat_n < pats.count { pats[pat_n] = p; pat_n = pat_n +% 1 }
             if tok_kind(AstArena.cur(tokens, st)) == 39 { let _cm: u32 = AstArena.bump(tokens, mut st) }
         }
         let pat_off: u32 = AstArena.commit_list(mut extra, mut st, pats, count: pat_n)
@@ -130,12 +130,12 @@ pub struct AstStmtParser {
             let k: u8 = tok_kind(AstArena.cur(tokens, st))
             if k == 8 {
                 let arm: u32 = AstStmtParser.parse_case_arm(src, tokens, mut ast, mut extra, mut st)
-                if arm_n < arms.len { arms[arm_n] = arm; arm_n = arm_n +% 1 }
+                if arm_n < arms.count { arms[arm_n] = arm; arm_n = arm_n +% 1 }
             } else if k == 10 {
                 let d_tok: u32 = AstArena.bump(tokens, mut st)
                 let body: u32 = AstStmtParser.parse_block(src, tokens, mut ast, mut extra, mut st)
                 let arm: u32 = AstArena.alloc(mut ast, mut st, kind: AstKind.case_arm(), aux: 0, tok: d_tok, a: 0, b: body)
-                if arm_n < arms.len { arms[arm_n] = arm; arm_n = arm_n +% 1 }
+                if arm_n < arms.count { arms[arm_n] = arm; arm_n = arm_n +% 1 }
             } else {
                 let _sk: u32 = AstArena.bump(tokens, mut st)
             }
@@ -301,7 +301,7 @@ pub struct AstStmtParser {
             if tok_kind(AstArena.cur(tokens, st)) == 34 || tok_kind(AstArena.cur(tokens, st)) == 0 { break }
             let before: u32 = st[0]
             let s: u32 = AstStmtParser.parse_stmt(src, tokens, mut ast, mut extra, mut st)
-            if n < stmts.len && s != 0 { stmts[n] = s; n = n +% 1 }
+            if n < stmts.count && s != 0 { stmts[n] = s; n = n +% 1 }
             AstStmtParser.skip_semis(tokens, mut st)
             if st[0] == before { let _adv: u32 = AstArena.bump(tokens, mut st) }
         }

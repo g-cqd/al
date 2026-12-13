@@ -4,11 +4,11 @@ proven mod aemi.kernels.scan
 pub struct Bytes {
     pub fun find_byte(_ buf: Span<u8>, target needle: u8) -> usize
     spec {
-        ensures result <= buf.len
+        ensures result <= buf.count
     } {
-        for i in 0..buf.len {
+        for i in 0..buf.count {
             if buf[i] == needle { return i }
         }
-        buf.len
+        buf.count
     }
 }

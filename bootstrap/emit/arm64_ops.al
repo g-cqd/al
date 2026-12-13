@@ -106,7 +106,7 @@ spec {
 
 /// Writes one 32-bit little-endian ARM64 instruction word at `pos`, returning `pos + 4`.
 pub fun emit_u32(mut code: Span<u8>, at pos: usize, _ word: u32) -> usize {
-    if pos + 4 <= code.len {
+    if pos + 4 <= code.count {
         code[pos]     = (word & 0xFF) as u8
         code[pos + 1] = ((word >> 8) & 0xFF) as u8
         code[pos + 2] = ((word >> 16) & 0xFF) as u8

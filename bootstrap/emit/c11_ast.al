@@ -18,13 +18,13 @@ pub struct C11AstEmit {
         if p_cnt == 0 { C11Buf.put_w(mut out, mut cur, 0x64696F76, len: 4); return }
         for i in 0..p_cnt {
             if i > 0 { C11Buf.put_w(mut out, mut cur, 0x202C, len: 2) }
-            if p_off +% i >= extra.len { continue }
+            if p_off +% i >= extra.count { continue }
             let pn: u32 = extra[p_off +% i]
             let paux: u32 = AstArena.node_aux(ast, pn)
             if paux >= 2 && owner_tok != 0xFFFF_FFFF {
                 C11Buf.put_tok(src, tokens, owner_tok, mut out, mut cur)
                 C11Buf.put_w(mut out, mut cur, 0x666C65732A20, len: 6) // " *self"
-                if cur.len >= 6 { cur[5] = 1 }
+                if cur.count >= 6 { cur[5] = 1 }
             } else {
                 let _pt: u32 = C11Buf.put_type_node(src, tokens, ast, AstArena.node_a(ast, pn), mut out, mut cur)
                 C11Buf.put_b(mut out, mut cur, 32)
@@ -38,7 +38,7 @@ pub struct C11AstEmit {
         fn_node: u32, owner_tok: u32, mut out: Span<u8>, mut cur: Span<u32>
     ) -> u32 {
         let meta_off: usize = AstArena.node_a(ast, fn_node) as usize
-        if meta_off +% 2 >= extra.len { return 0 }
+        if meta_off +% 2 >= extra.count { return 0 }
         let ret_ty: u32 = C11Buf.put_type_node(src, tokens, ast, extra[meta_off +% 2], mut out, mut cur)
         C11Buf.put_b(mut out, mut cur, 32)
         if owner_tok != 0xFFFF_FFFF {
@@ -47,7 +47,7 @@ pub struct C11AstEmit {
         }
         C11Buf.put_tok(src, tokens, AstArena.node_tok(ast, fn_node), mut out, mut cur)
         C11Buf.put_b(mut out, mut cur, 40)
-        if cur.len >= 7 { cur[4] = owner_tok; cur[5] = 0; cur[6] = 0 }
+        if cur.count >= 7 { cur[4] = owner_tok; cur[5] = 0; cur[6] = 0 }
         C11AstEmit.emit_fn_params(
             src, tokens, ast, extra, p_off: extra[meta_off] as usize,
             p_cnt: extra[meta_off +% 1] as usize, owner_tok: owner_tok, mut out, mut cur
@@ -64,7 +64,7 @@ pub struct C11AstEmit {
         let m_cnt: usize = AstArena.node_b(ast, st_node) as usize
         var has_fields: bool = false
         for j in 0..m_cnt {
-            if m_off +% j < extra.len && AstArena.node_kind(ast, extra[m_off +% j]) == AstKind.field_decl() {
+            if m_off +% j < extra.count && AstArena.node_kind(ast, extra[m_off +% j]) == AstKind.field_decl() {
                 has_fields = true
             }
         }
@@ -73,7 +73,7 @@ pub struct C11AstEmit {
         C11Buf.put_w(mut out, mut cur, 0x7B20746375727473, len: 8)
         C11Buf.put_b(mut out, mut cur, 32)
         for j in 0..m_cnt {
-            if m_off +% j < extra.len {
+            if m_off +% j < extra.count {
                 let m: u32 = extra[m_off +% j]
                 if AstArena.node_kind(ast, m) == AstKind.field_decl() {
                     let _ft: u32 = C11Buf.put_type_node(src, tokens, ast, AstArena.node_a(ast, m), mut out, mut cur)
@@ -92,7 +92,7 @@ pub struct C11AstEmit {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         test_node: u32, proto_only: bool, mut out: Span<u8>, mut cur: Span<u32>
     ) {
-        if cur.len < 4 { return }
+        if cur.count < 4 { return }
         let tid: u32 = cur[3]
         cur[3] = tid +% 1
         if !proto_only { C11Buf.put_b(mut out, mut cur, 10) }
@@ -102,7 +102,7 @@ pub struct C11AstEmit {
         C11Buf.put_u32(mut out, mut cur, tid)
         C11Buf.put_w(mut out, mut cur, 0x2964696F7628, len: 6)
         if proto_only { C11Buf.put_w(mut out, mut cur, 0x0A3B, len: 2); return }
-        if cur.len >= 7 { cur[4] = 0xFFFF_FFFF; cur[5] = 0; cur[6] = 0 }
+        if cur.count >= 7 { cur[4] = 0xFFFF_FFFF; cur[5] = 0; cur[6] = 0 }
         C11Buf.put_w(mut out, mut cur, 0x0A7B20, len: 3)
         C11StmtEmit.emit_block_body(src, tokens, ast, extra, AstArena.node_b(ast, test_node), tail_ret: true, mut out, mut cur)
         C11Buf.put_w(mut out, mut cur, 0x0A7D, len: 2)
@@ -119,7 +119,7 @@ pub struct C11AstEmit {
         C11Buf.put_w(mut out, mut cur, 0x207B206D756E65, len: 7)   // "enum { "
         for i in 0..c_cnt {
             if i > 0 { C11Buf.put_w(mut out, mut cur, 0x202C, len: 2) }
-            if c_off +% i < extra.len {
+            if c_off +% i < extra.count {
                 let cn: u32 = extra[c_off +% i]
                 C11Buf.put_tok(src, tokens, en_tok, mut out, mut cur)
                 C11Buf.put_w(mut out, mut cur, 0x5F5F, len: 2)
@@ -147,7 +147,7 @@ pub struct C11AstEmit {
         if !is_exported { C11Buf.put_w(mut out, mut cur, 0x204E465F4C41, len: 6) }
         let ret_ty: u32 = C11AstEmit.emit_fn_sig(src, tokens, ast, extra, fn_node: fn_node, owner_tok: owner_tok, mut out, mut cur)
         if proto_only { C11Buf.put_w(mut out, mut cur, 0x0A3B, len: 2); return }
-        if cur.len >= 32 { cur[30] = 0; cur[31] = ret_ty == 0 ? 1 : 0 }
+        if cur.count >= 32 { cur[30] = 0; cur[31] = ret_ty == 0 ? 1 : 0 }
         C11Buf.put_w(mut out, mut cur, 0x0A7B20, len: 3)
         C11StmtEmit.emit_block_body(src, tokens, ast, extra, body, tail_ret: ret_ty != 0, mut out, mut cur)
         C11Buf.put_w(mut out, mut cur, 0x0A7D, len: 2)
@@ -162,7 +162,7 @@ pub struct C11AstEmit {
         let m_off: usize = AstArena.node_a(ast, st_node) as usize
         let m_cnt: usize = AstArena.node_b(ast, st_node) as usize
         for j in 0..m_cnt {
-            if m_off +% j < extra.len && AstArena.node_kind(ast, extra[m_off +% j]) == AstKind.fun_decl() {
+            if m_off +% j < extra.count && AstArena.node_kind(ast, extra[m_off +% j]) == AstKind.fun_decl() {
                 C11AstEmit.emit_one_fn(src, tokens, ast, extra, fn_node: extra[m_off +% j], owner_tok: st_tok, proto_only: proto_only, mut out, mut cur)
             }
         }
@@ -176,7 +176,7 @@ pub struct C11AstEmit {
         let d_off: usize = AstArena.node_a(ast, mod_root) as usize
         let d_cnt: usize = AstArena.node_b(ast, mod_root) as usize
         for i in 0..d_cnt {
-            if d_off +% i >= extra.len { break }
+            if d_off +% i >= extra.count { break }
             let d: u32 = extra[d_off +% i]
             let dk: u32 = AstArena.node_kind(ast, d)
             if dk == AstKind.enum_decl() && proto_only {
@@ -185,7 +185,7 @@ pub struct C11AstEmit {
                 C11AstEmit.emit_one_fn(src, tokens, ast, extra, fn_node: d, owner_tok: 0xFFFF_FFFF, proto_only: proto_only, mut out, mut cur)
             } else if dk == AstKind.struct_decl() {
                 C11AstEmit.emit_struct_pass(src, tokens, ast, extra, st_node: d, proto_only: proto_only, mut out, mut cur)
-            } else if dk == AstKind.test_decl() && cur.len >= 8 && cur[7] != 0 {
+            } else if dk == AstKind.test_decl() && cur.count >= 8 && cur[7] != 0 {
                 C11AstEmit.emit_test_fn(src, tokens, ast, extra, test_node: d, proto_only: proto_only, mut out, mut cur)
             }
         }

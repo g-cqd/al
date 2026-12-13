@@ -71,6 +71,6 @@ test "SH17 zero-Swift al3 jit-bin: structs, self methods, enums, throws/try/do-c
 
     c.x == 8 && c.y == 10 && d == 39
         && caught_div == 0 && caught_ovf == 1 && ok_val == 70
-        && raw.len == 5 && raw[0] == 72 && raw[4] == 111
-        && nums.len == 3 && nums[0] == 10 && nums[2] == 30
+        && raw.count == 5 && raw[0] == 72 && raw[4] == 111
+        && nums.count == 3 && nums[0] == 10 && nums[2] == 30
 }

@@ -3,7 +3,7 @@ mod al.bootstrap.lexer.main
 /// Scans `#` or a raw extended-delimiter string `#"..."#` / `#"""..."""#`.
 pub fun scan_hash_or_raw(_ src: Span<u8>, from start: usize, mut meta: Span<u8>) -> usize {
     let hashes: usize = count_hashes(src, from: start)
-    if start + hashes < src.len && src[start + hashes] == 0x22 {
+    if start + hashes < src.count && src[start + hashes] == 0x22 {
         meta[0] = 29; meta[1] = 4
         return scan_string_end(src, start: start, prefix_len: 0, hashes: hashes, mut meta)
     }
@@ -13,7 +13,7 @@ pub fun scan_hash_or_raw(_ src: Span<u8>, from start: usize, mut meta: Span<u8>)
 
 /// Scans a backtick-escaped identifier (`` `type` ``, `` `let` ``, etc.).
 pub fun scan_backtick_ident(_ src: Span<u8>, from start: usize, mut meta: Span<u8>) -> usize {
-    let n: usize = src.len
+    let n: usize = src.count
     var i: usize = start + 1
     for i < n && src[i] != 0x60 && src[i] != 0x0A limit n - i { i += 1 }
     if i >= n || src[i] != 0x60 {
@@ -30,7 +30,7 @@ pub fun scan_backtick_ident(_ src: Span<u8>, from start: usize, mut meta: Span<u
 
 /// Scans a `\.field` / `\Type.field` keypath or `@tag` directive if present (`0` otherwise).
 pub fun scan_keypath_or_tag(_ src: Span<u8>, from start: usize, mut meta: Span<u8>) -> usize {
-    let n: usize = src.len
+    let n: usize = src.count
     if start + 1 >= n { return 0 }
     let b: u8 = src[start]
     let next: u8 = src[start + 1]
@@ -68,7 +68,7 @@ pub fun scan_single_token(_ src: Span<u8>, from start: usize, mut meta: Span<u8>
 
 /// Scans an identifier, hard keyword, or `b"..."` / `b#"..."#` byte-string literal.
 pub fun scan_ident_or_byte_str(_ src: Span<u8>, from start: usize, mut meta: Span<u8>) -> usize {
-    let n: usize = src.len
+    let n: usize = src.count
     if src[start] == 0x62 && start + 1 < n && (src[start + 1] == 0x22 || src[start + 1] == 0x23) {
         let hashes: usize = count_hashes(src, from: start + 1)
         if start + 1 + hashes < n && src[start + 1 + hashes] == 0x22 {
@@ -85,7 +85,7 @@ pub fun scan_ident_or_byte_str(_ src: Span<u8>, from start: usize, mut meta: Spa
 
 /// Scans `.`, `..`, `..=`, `>`, `>=`, or any operator sequence.
 pub fun scan_dot_gt_or_op(_ src: Span<u8>, from start: usize, mut meta: Span<u8>) -> usize {
-    let n: usize = src.len
+    let n: usize = src.count
     let b: u8 = src[start]
     if b == 0x2E {
         if start + 1 < n && src[start + 1] == 0x2E {
@@ -106,7 +106,7 @@ pub fun scan_dot_gt_or_op(_ src: Span<u8>, from start: usize, mut meta: Span<u8>
 
 /// Skips a `//` line comment starting at `start`.
 pub fun skip_line_comment(_ src: Span<u8>, from start: usize) -> usize {
-    let n: usize = src.len
+    let n: usize = src.count
     var i: usize = start + 2
     for i < n && src[i] != 0x0A limit n - i { i += 1 }
     i
@@ -114,7 +114,7 @@ pub fun skip_line_comment(_ src: Span<u8>, from start: usize) -> usize {
 
 /// Skips whitespace and `//` or nested `/* */` comments; sets `nl[0] = 1` on newlines.
 pub fun skip_trivia(_ src: Span<u8>, from start: usize, mut nl: Span<u8>) -> usize {
-    let n: usize = src.len
+    let n: usize = src.count
     var i: usize = start
     for i < n limit n - i {
         let b: u8 = src[i]
@@ -138,8 +138,8 @@ pub struct AlLexer {
 
 /// Entry point: tokenizes UTF-8 `src` into packed 64-bit tokens in `out`, returning count (with EOF).
 pub fun al_lex_tokenize(_ src: Span<u8>, mut out: Span<u64>, mut scratch: Span<u8>) -> usize {
-    let n: usize = src.len
-    let cap: usize = out.len
+    let n: usize = src.count
+    let cap: usize = out.count
     var i: usize = 0
     var count: usize = 0
     var first_token: bool = true

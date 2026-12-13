@@ -35,20 +35,20 @@ pub fun tok_adjacent(_ tok: u64) -> bool { (tok_flags(tok) & 2) != 0 }
 /// Returns the current token at `meta[4]`, or `0` (EOF) at end of stream.
 pub fun cur_tok(_ tokens: Span<u64>, _ meta: Span<u64>) -> u64 {
     let idx: usize = meta[4] as usize
-    idx < tokens.len ? tokens[idx] : 0
+    idx < tokens.count ? tokens[idx] : 0
 }
 
 /// Peeks `offset` tokens ahead of the current cursor.
 pub fun peek_tok(_ tokens: Span<u64>, _ meta: Span<u64>, offset: usize) -> u64 {
     let idx: usize = (meta[4] as usize) + offset
-    idx < tokens.len ? tokens[idx] : 0
+    idx < tokens.count ? tokens[idx] : 0
 }
 
 /// Advances the parser cursor by one token and returns the consumed token.
 pub fun advance_tok(_ tokens: Span<u64>, mut meta: Span<u64>) -> u64 {
     let idx: usize = meta[4] as usize
-    let tok: u64 = idx < tokens.len ? tokens[idx] : 0
-    if idx + 1 < tokens.len { meta[4] = (idx + 1) as u64 }
+    let tok: u64 = idx < tokens.count ? tokens[idx] : 0
+    if idx + 1 < tokens.count { meta[4] = (idx + 1) as u64 }
     tok
 }
 
@@ -69,7 +69,7 @@ pub fun expect_kind(_ tokens: Span<u64>, mut meta: Span<u64>, expected: u8) -> b
 
 /// Skips optional statement-separating semicolons `;`.
 pub fun skip_semis(_ tokens: Span<u64>, mut meta: Span<u64>) {
-    for tok_kind(cur_tok(tokens, meta)) == 40 limit tokens.len {
+    for tok_kind(cur_tok(tokens, meta)) == 40 limit tokens.count {
         let _s: u64 = advance_tok(tokens, mut meta)
     }
 }
@@ -92,7 +92,7 @@ spec {
 /// Appends one packed AST node into `nodes` and increments `meta[5]`.
 pub fun emit_node(mut nodes: Span<u64>, mut meta: Span<u64>, kind: u8, aux: u8, tok_idx: usize, payload: usize) {
     let n: usize = meta[5] as usize
-    if n < nodes.len {
+    if n < nodes.count {
         nodes[n] = pack_node(kind, aux: aux, tok_idx: tok_idx, payload: payload)
         meta[5] = (n + 1) as u64
     }
@@ -102,7 +102,7 @@ pub fun emit_node(mut nodes: Span<u64>, mut meta: Span<u64>, kind: u8, aux: u8, 
 pub fun is_word(_ src: Span<u8>, _ tok: u64, expected: u64, expected_len: usize) -> bool {
     if tok_kind(tok) != 25 || tok_len(tok) != expected_len { return false }
     let off: usize = tok_off(tok)
-    if off + expected_len > src.len { return false }
+    if off + expected_len > src.count { return false }
     var packed: u64 = 0
     for k in 0..expected_len {
         packed = packed | ((src[off + k] as u64) << ((k as u64) * 8))
@@ -114,7 +114,7 @@ pub fun is_word(_ src: Span<u8>, _ tok: u64, expected: u64, expected_len: usize)
 pub fun is_word_invariant(_ src: Span<u8>, _ tok: u64) -> bool {
     if tok_kind(tok) != 25 || tok_len(tok) != 9 { return false }
     let off: usize = tok_off(tok)
-    if off + 9 > src.len { return false }
+    if off + 9 > src.count { return false }
     var p8: u64 = 0
     for k in 0..8 {
         p8 = p8 | ((src[off + k] as u64) << ((k as u64) * 8))

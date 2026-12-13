@@ -20,7 +20,7 @@ pub enum MetalError {
 pub linear struct MetalBuffer: Releasable {
     let handle: u64
     let contents: u64
-    let byte_len: usize
+    let count: usize
 
     /// Writes a 32-bit unsigned integer at element index `index` in shared Unified Memory.
     pub fun write_u32(self, at index: usize, _ value: u32) {
@@ -172,7 +172,7 @@ pub struct MetalDevice {
             ObjC.void0(raw, "release")
             throw .buffer_allocation_failed
         }
-        MetalBuffer(handle: raw, contents: ptr, byte_len: bytes)
+        MetalBuffer(handle: raw, contents: ptr, count: bytes)
     }
 }
 

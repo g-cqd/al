@@ -5,7 +5,7 @@ pub fun parse_comptime_fun_type(_ src: Span<u8>, _ tokens: Span<u64>, mut meta: 
     let _h: u64 = advance_tok(tokens, mut meta)
     let _f: u64 = advance_tok(tokens, mut meta)
     let _lp: bool = expect_kind(tokens, mut meta, expected: 35)
-    for tok_kind(cur_tok(tokens, meta)) != 36 && tok_kind(cur_tok(tokens, meta)) != 0 && meta[3] == 0 limit tokens.len {
+    for tok_kind(cur_tok(tokens, meta)) != 36 && tok_kind(cur_tok(tokens, meta)) != 0 && meta[3] == 0 limit tokens.count {
         parse_type(src, tokens, mut meta)
         if tok_kind(cur_tok(tokens, meta)) == 39 { let _c: u64 = advance_tok(tokens, mut meta) }
         else { break }
@@ -18,7 +18,7 @@ pub fun parse_comptime_fun_type(_ src: Span<u8>, _ tokens: Span<u64>, mut meta: 
 /// Parses a `<T, U>` generic type argument list.
 pub fun parse_type_args(_ src: Span<u8>, _ tokens: Span<u64>, mut meta: Span<u64>) {
     let _lt: u64 = advance_tok(tokens, mut meta)
-    for tok_kind(cur_tok(tokens, meta)) != 46 && tok_kind(cur_tok(tokens, meta)) != 0 && meta[3] == 0 limit tokens.len {
+    for tok_kind(cur_tok(tokens, meta)) != 46 && tok_kind(cur_tok(tokens, meta)) != 0 && meta[3] == 0 limit tokens.count {
         parse_type(src, tokens, mut meta)
         if tok_kind(cur_tok(tokens, meta)) == 39 { let _c: u64 = advance_tok(tokens, mut meta) }
         else { break }
@@ -43,12 +43,12 @@ pub fun parse_type(_ src: Span<u8>, _ tokens: Span<u64>, mut meta: Span<u64>) {
     if tok_kind(t) == 26 { let _n: u64 = advance_tok(tokens, mut meta); return }
 
     let _id: bool = expect_kind(tokens, mut meta, expected: 25)
-    for tok_kind(cur_tok(tokens, meta)) == 42 && meta[3] == 0 limit tokens.len {
+    for tok_kind(cur_tok(tokens, meta)) == 42 && meta[3] == 0 limit tokens.count {
         let _dot: u64 = advance_tok(tokens, mut meta)
         let _seg: bool = expect_kind(tokens, mut meta, expected: 25)
     }
     if tok_kind(cur_tok(tokens, meta)) == 45 { parse_type_args(src, tokens, mut meta) }
-    for tok_kind(cur_tok(tokens, meta)) == 44 limit tokens.len {
+    for tok_kind(cur_tok(tokens, meta)) == 44 limit tokens.count {
         let _opt: u64 = advance_tok(tokens, mut meta)
     }
 }
@@ -57,7 +57,7 @@ pub fun parse_type(_ src: Span<u8>, _ tokens: Span<u64>, mut meta: Span<u64>) {
 pub fun parse_generic_params(_ src: Span<u8>, _ tokens: Span<u64>, mut meta: Span<u64>) {
     if tok_kind(cur_tok(tokens, meta)) != 45 { return }
     let _lt: u64 = advance_tok(tokens, mut meta)
-    for tok_kind(cur_tok(tokens, meta)) != 46 && tok_kind(cur_tok(tokens, meta)) != 0 && meta[3] == 0 limit tokens.len {
+    for tok_kind(cur_tok(tokens, meta)) != 46 && tok_kind(cur_tok(tokens, meta)) != 0 && meta[3] == 0 limit tokens.count {
         if tok_kind(cur_tok(tokens, meta)) == 43 { let _h: u64 = advance_tok(tokens, mut meta) }
         let _id: bool = expect_kind(tokens, mut meta, expected: 25)
         if tok_kind(cur_tok(tokens, meta)) == 41 {

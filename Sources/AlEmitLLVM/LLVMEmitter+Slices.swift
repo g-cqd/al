@@ -114,8 +114,8 @@ extension LLVMEmitter {
                 default: nil
             }
         guard let typeName, let layout = ir.structLayouts[typeName],
-            let ptrIdx = layout.fields.firstIndex(where: { $0.name == "data_ptr" }),
-            let lenIdx = layout.fields.firstIndex(where: { $0.name == "len" })
+            let ptrIdx = layout.fields.firstIndex(where: { $0.name == "dataPtr" }),
+            let lenIdx = layout.fields.firstIndex(where: { $0.name == "elementCount" || $0.name == "byteCount" })
         else { return nil }
         let stIR = "%struct.\(typeName)"
         let dataPtrI64: String

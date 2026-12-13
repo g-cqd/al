@@ -7,10 +7,10 @@ use al.std.crypto.constant_time
 /// Uses SWAR nibble-packed `sigma` message schedule (zero table memory traffic!).
 pub struct Blake2b: CryptographicDigest {
     /// Default BLAKE2b-512 digest length (`64` bytes).
-    pub fun digest_bytes() -> usize spec { effects no_alloc, no_recursion; ensures result == 64 } { 64 }
+    pub fun digestByteCount() -> usize spec { effects no_alloc, no_recursion; ensures result == 64 } { 64 }
 
     /// BLAKE2b compression block length (`128` bytes).
-    pub fun block_bytes() -> usize spec { effects no_alloc, no_recursion; ensures result == 128 } { 128 }
+    pub fun blockByteCount() -> usize spec { effects no_alloc, no_recursion; ensures result == 128 } { 128 }
     private fun iv(_ i: usize) -> u64 {
         switch i {
             case 0 { 0x6a09e667f3bcc908 }
@@ -100,7 +100,7 @@ pub struct Blake2b: CryptographicDigest {
     }
 
     /// Computes unkeyed RFC 7693 BLAKE2b digest (`1 <= digest_len <= 64`) under hardware `PSTATE.DIT`.
-    pub fun hash(_ data: Span<u8>, byte_len: usize, mut out: Span<u8>, digest_len: usize) {
+    pub fun hash(_ data: Span<u8>, count: usize, mut out: Span<u8>, digest_len: usize) {
         let dit_tok: u64 = ConstantTime.begin_timing_safe()
         var state: Span<u64> = StackBuf.alloc_u64(8)
         for i in 0..8 { state[i] = Blake2b.iv(i) }
@@ -109,13 +109,13 @@ pub struct Blake2b: CryptographicDigest {
         var m: Span<u64> = StackBuf.alloc_u64(16)
         var offset: usize = 0
         var total: u64 = 0
-        for (byte_len - offset) > 128 limit byte_len - offset {
+        for (count - offset) > 128 limit count - offset {
             Blake2b.load_block(data, offset: offset, count: 128, mut m)
             total = total +% 128
             Blake2b.compress(mut state, m, count_low: total, count_high: 0, is_last: false)
             offset += 128
         }
-        let rem: usize = byte_len - offset
+        let rem: usize = count - offset
         Blake2b.load_block(data, offset: offset, count: rem, mut m)
         total = total +% (rem as u64)
         Blake2b.compress(mut state, m, count_low: total, count_high: 0, is_last: true)
@@ -134,7 +134,7 @@ suite "RFC 7693 BLAKE2b (Pure al)" {
     test "BLAKE2b-512 matches official RFC 7693 test vector for empty input" {
         var empty: Span<u8> = StackBuf.alloc(1)
         var digest = Span<u8>(capacity: 64)
-        Blake2b.hash(empty, byte_len: 0, mut digest, digest_len: 64)
+        Blake2b.hash(empty, count: 0, mut digest, digest_len: 64)
         // RFC 7693 BLAKE2b-512("") = 786a02f742015903...fe9be2ce
         digest[0] == 0x78 && digest[1] == 0x6A && digest[2] == 0x02 && digest[3] == 0xF7
             && digest[60] == 0xFE && digest[61] == 0x9B && digest[62] == 0xE2 && digest[63] == 0xCE
@@ -143,7 +143,7 @@ suite "RFC 7693 BLAKE2b (Pure al)" {
     test "BLAKE2b-512 matches official RFC 7693 test vector for 'abc'" {
         let msg: Span<u8> = "abc"
         var digest = Span<u8>(capacity: 64)
-        Blake2b.hash(msg, byte_len: 3, mut digest, digest_len: 64)
+        Blake2b.hash(msg, count: 3, mut digest, digest_len: 64)
         // RFC 7693 BLAKE2b-512("abc") = ba80a53f981c4d0d...d4009923
         var st: Span<u64> = StackBuf.alloc_u64(8)
         var blk: Span<u64> = StackBuf.alloc_u64(16)

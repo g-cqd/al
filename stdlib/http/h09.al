@@ -19,7 +19,7 @@ pub struct Http09 {
     private fun find_lf(_ buf: Span<u8>, lim: usize) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires lim <= buf.len && lim <= 1_000_000
+        requires lim <= buf.count && lim <= 1_000_000
         ensures  result <= lim
     } {
         for i in 0..lim {
@@ -31,7 +31,7 @@ pub struct Http09 {
     private fun is_valid_h09_path(_ buf: Span<u8>, off: usize, len n: usize) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires off <= 1_000_000 && n <= 1_000_000 && off + n <= buf.len
+        requires off <= 1_000_000 && n <= 1_000_000 && off + n <= buf.count
     } {
         for j in 0..n {
             let b: u8 = buf[off + j]
@@ -43,7 +43,7 @@ pub struct Http09 {
     private fun is_get_prefix(_ buf: Span<u8>, line_end: usize) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires line_end <= buf.len
+        requires line_end <= buf.count
     } {
         line_end >= 5 && buf[0] == 71 && buf[1] == 69 && buf[2] == 84 && buf[3] == 32
     }
@@ -54,7 +54,7 @@ pub struct Http09 {
     pub fun parse_request(_ buf: Span<u8>, len n: usize, allow_http09: bool, max_line: u32) -> H09Request
     spec {
         effects no_alloc, no_recursion
-        requires n <= buf.len && n <= 1_000_000
+        requires n <= buf.count && n <= 1_000_000
     } {
         if !allow_http09 {
             return H09Request(status: HttpErr.http09_disabled(), path_off: 0, path_len: 0, consumed: 0)
@@ -80,7 +80,7 @@ pub struct Http09 {
     pub fun write_client_request(_ path: Span<u8>, path_len plen: usize, mut out: Span<u8>) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires plen <= path.len && plen <= 8_192 && plen + 6 <= out.len
+        requires plen <= path.count && plen <= 8_192 && plen + 6 <= out.count
         ensures  result == plen + 6
     } {
         out[0] = 71; out[1] = 69; out[2] = 84; out[3] = 32 // "GET "
@@ -94,7 +94,7 @@ pub struct Http09 {
     pub fun write_response_body(_ body: Span<u8>, body_len blen: usize, mut out: Span<u8>) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires blen <= body.len && blen <= out.len && blen <= 1_000_000
+        requires blen <= body.count && blen <= out.count && blen <= 1_000_000
         ensures  result == blen
     } {
         for i in 0..blen { out[i] = body[i] }

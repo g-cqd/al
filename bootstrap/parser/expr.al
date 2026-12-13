@@ -41,7 +41,7 @@ pub fun bin_tok_count(_ tokens: Span<u64>, _ meta: Span<u64>) -> usize {
 /// Parses a comma-separated `(label: expr, ...)` call argument list.
 pub fun parse_arg_list(_ src: Span<u8>, _ tokens: Span<u64>, mut nodes: Span<u64>, mut meta: Span<u64>) {
     let _lp: bool = expect_kind(tokens, mut meta, expected: 35)
-    for tok_kind(cur_tok(tokens, meta)) != 36 && tok_kind(cur_tok(tokens, meta)) != 0 && meta[3] == 0 limit tokens.len {
+    for tok_kind(cur_tok(tokens, meta)) != 36 && tok_kind(cur_tok(tokens, meta)) != 0 && meta[3] == 0 limit tokens.count {
         if tok_kind(cur_tok(tokens, meta)) == 25 && tok_kind(peek_tok(tokens, meta, offset: 1)) == 41 {
             let _lbl: u64 = advance_tok(tokens, mut meta)
             let _col: u64 = advance_tok(tokens, mut meta)
@@ -95,7 +95,7 @@ pub fun parse_primary(_ src: Span<u8>, _ tokens: Span<u64>, mut nodes: Span<u64>
 /// Parses postfix `.member`, `[index]`, adjacent `foo<T>(args)`, `(args)`, and `expr?`.
 pub fun parse_postfix(_ src: Span<u8>, _ tokens: Span<u64>, mut nodes: Span<u64>, mut meta: Span<u64>) {
     parse_primary(src, tokens, mut nodes, mut meta)
-    for meta[3] == 0 limit tokens.len {
+    for meta[3] == 0 limit tokens.count {
         let t: u64 = cur_tok(tokens, meta)
         let k: u8 = tok_kind(t)
         if k == 42 {
@@ -135,7 +135,7 @@ pub fun parse_unary(_ src: Span<u8>, _ tokens: Span<u64>, mut nodes: Span<u64>, 
 /// Pratt precedence-climbing expression parser supporting `as Type` and ternary `cond ? a : b`.
 pub fun parse_expr(_ src: Span<u8>, _ tokens: Span<u64>, mut nodes: Span<u64>, mut meta: Span<u64>, min_prec: u8) {
     parse_unary(src, tokens, mut nodes, mut meta)
-    for meta[3] == 0 limit tokens.len {
+    for meta[3] == 0 limit tokens.count {
         let t: u64 = cur_tok(tokens, meta)
         let k: u8 = tok_kind(t)
         if tok_newline(t) && !is_cont_tok(k) { break }

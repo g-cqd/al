@@ -74,7 +74,7 @@ pub struct ByteRing: Resettable, CapacityInitializable, ExpressibleByIntegerLite
     } { ByteRing(head: 0, tail: 0, cap: capacity) }
 
     /// Initializes a [[ByteRing]] directly from a power-of-two capacity literal (`var r: ByteRing = 8`).
-    pub fun from_integer_literal(_ cap: i64) -> ByteRing
+    pub fun fromIntegerLiteral(_ cap: i64) -> ByteRing
     spec {
         effects no_alloc, no_recursion
         requires cap > 0 && ((cap as usize) & ((cap as usize) -% 1)) == 0
@@ -119,9 +119,9 @@ pub struct ByteRing: Resettable, CapacityInitializable, ExpressibleByIntegerLite
     pub fun push(mut self, mut buf: Span<u8>, _ src: Span<u8>, len n: usize) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires self.cap > 0 && (self.cap & (self.cap -% 1)) == 0 && self.cap <= buf.len
+        requires self.cap > 0 && (self.cap & (self.cap -% 1)) == 0 && self.cap <= buf.count
         requires (self.tail -% self.head) <= self.cap
-        requires n <= src.len && n <= 1_000_000
+        requires n <= src.count && n <= 1_000_000
         ensures  result <= n && result <= self.cap
     } {
         let free: usize = self.cap -% (self.tail -% self.head)
@@ -129,7 +129,7 @@ pub struct ByteRing: Resettable, CapacityInitializable, ExpressibleByIntegerLite
         let mask: usize = self.cap -% 1
         for i in 0..take {
             let s: usize = (self.tail +% i) & mask
-            if s < buf.len && i < src.len { buf[s] = src[i] }
+            if s < buf.count && i < src.count { buf[s] = src[i] }
         }
         self.tail = self.tail +% take
         take
@@ -139,9 +139,9 @@ pub struct ByteRing: Resettable, CapacityInitializable, ExpressibleByIntegerLite
     pub fun pop(mut self, _ buf: Span<u8>, mut dst: Span<u8>, len n: usize) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires self.cap > 0 && (self.cap & (self.cap -% 1)) == 0 && self.cap <= buf.len
+        requires self.cap > 0 && (self.cap & (self.cap -% 1)) == 0 && self.cap <= buf.count
         requires (self.tail -% self.head) <= self.cap
-        requires n <= dst.len && n <= 1_000_000
+        requires n <= dst.count && n <= 1_000_000
         ensures  result <= n && result <= self.cap
     } {
         let avail: usize = self.tail -% self.head
@@ -149,7 +149,7 @@ pub struct ByteRing: Resettable, CapacityInitializable, ExpressibleByIntegerLite
         let mask: usize = self.cap -% 1
         for i in 0..take {
             let s: usize = (self.head +% i) & mask
-            if s < buf.len && i < dst.len { dst[i] = buf[s] }
+            if s < buf.count && i < dst.count { dst[i] = buf[s] }
         }
         self.head = self.head +% take
         take
@@ -160,13 +160,13 @@ test "ByteRing wraps across power-of-2 boundary without loss" {
     var backing = Span<u8>(capacity: 8)
     var ring = ByteRing(capacity: 8)
     let src1: Span<u8> = "ABCDEF"
-    let w1: usize = ring.push(mut backing, src1, len: src1.len)
+    let w1: usize = ring.push(mut backing, src1, len: src1.count)
 
     var out1 = Span<u8>(capacity: 4)
     let r1: usize = ring.pop(backing, mut out1, len: 4)
 
     let src2: Span<u8> = "abcde"
-    let w2: usize = ring.push(mut backing, src2, len: src2.len)
+    let w2: usize = ring.push(mut backing, src2, len: src2.count)
 
     var out2 = Span<u8>(capacity: 8)
     let r2: usize = ring.pop(backing, mut out2, len: 7)
@@ -174,5 +174,5 @@ test "ByteRing wraps across power-of-2 boundary without loss" {
 
     w1 == 6 && r1 == 4 && out1[0] == 65 && out1[3] == 68
         && w2 == 5 && r2 == 7 && out2[0] == 69 && out2[1] == 70 && out2[2] == 97 && out2[6] == 101
-        && ring.len() == 0
+        && ring.count() == 0
 }

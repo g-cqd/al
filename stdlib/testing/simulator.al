@@ -19,14 +19,14 @@ pub session TwoPhaseCommit {
 
 /// Fault-injection profile for FoundationDB / TigerBeetle-style Deterministic Simulation Testing.
 /// All probabilities are expressed in exact basis points (`0..10_000`).
-pub struct SimFaultConfig: Equatable {
+pub struct SimulationFaultConfig: Equatable {
     let drop_packet_bps: u16
     let torn_write_bps: u16
     let max_clock_skew_ns: u64
 
     /// Value equality (`a == b`, derived `a != b`).
     /// @req(DST-001)
-    pub operator fun ==(self, _ other: SimFaultConfig) -> bool
+    pub operator fun ==(self, _ other: SimulationFaultConfig) -> bool
     spec { effects no_alloc, no_recursion } {
         self.drop_packet_bps == other.drop_packet_bps
             && self.torn_write_bps == other.torn_write_bps
@@ -36,13 +36,13 @@ pub struct SimFaultConfig: Equatable {
     /// Constructs a fault-injection profile with clamped basis-point rates (`<= 10_000`).
     ///
     /// @req(DST-001)
-    pub fun create(drop_packet_bps: u16, torn_write_bps: u16, max_clock_skew_ns: u64) -> SimFaultConfig
+    pub fun create(drop_packet_bps: u16, torn_write_bps: u16, max_clock_skew_ns: u64) -> SimulationFaultConfig
     spec {
         effects no_alloc, no_recursion
         ensures result.drop_packet_bps <= 10_000
         ensures result.torn_write_bps <= 10_000
     } {
-        SimFaultConfig(
+        SimulationFaultConfig(
             drop_packet_bps: drop_packet_bps > 10_000 ? 10_000 : drop_packet_bps,
             torn_write_bps: torn_write_bps > 10_000 ? 10_000 : torn_write_bps,
             max_clock_skew_ns: max_clock_skew_ns
@@ -64,25 +64,25 @@ pub struct SimFaultConfig: Equatable {
 }
 
 /// Seeded deterministic simulation world uniting virtual time, PRNG, and fault counters.
-pub struct SimWorld: ExpressibleByIntegerLiteral {
+pub struct SimulationWorld: ExpressibleByIntegerLiteral {
     var prng_state: u64
     var clock_ns: u64
     var packets_dropped: u32
     var torn_writes: u32
 
-    /// Initializes a [[SimWorld]] directly from a 64-bit seed literal (`var w: SimWorld = 42`).
+    /// Initializes a [[SimulationWorld]] directly from a 64-bit seed literal (`var w: SimulationWorld = 42`).
     /// @req(DST-001)
-    pub fun from_integer_literal(_ seed: i64) -> SimWorld
+    pub fun fromIntegerLiteral(_ seed: i64) -> SimulationWorld
     spec {
         effects no_alloc, no_recursion
         ensures result.prng_state == seed as u64
         ensures result.clock_ns == 0 && result.packets_dropped == 0 && result.torn_writes == 0
-    } { SimWorld(prng_state: seed as u64, clock_ns: 0, packets_dropped: 0, torn_writes: 0) }
+    } { SimulationWorld(prng_state: seed as u64, clock_ns: 0, packets_dropped: 0, torn_writes: 0) }
 
     /// Creates a deterministic simulation world from a 64-bit `seed`.
     ///
     /// @req(DST-001)
-    pub fun create(seed: u64) -> SimWorld
+    pub fun create(seed: u64) -> SimulationWorld
     spec {
         effects no_alloc, no_recursion
         ensures result.prng_state == seed
@@ -90,7 +90,7 @@ pub struct SimWorld: ExpressibleByIntegerLiteral {
         ensures result.packets_dropped == 0
         ensures result.torn_writes == 0
     } {
-        SimWorld(prng_state: seed, clock_ns: 0, packets_dropped: 0, torn_writes: 0)
+        SimulationWorld(prng_state: seed, clock_ns: 0, packets_dropped: 0, torn_writes: 0)
     }
 
     /// Advances the virtual simulation clock monotonically by `step_ns` without overflow.
@@ -118,7 +118,7 @@ pub struct SimWorld: ExpressibleByIntegerLiteral {
     } {
         self.prng_state = SplitMix64.step(self.prng_state)
         let sample: u64 = SplitMix64.mix(self.prng_state)
-        if SimFaultConfig.should_inject(rate_bps: drop_bps, draw: sample) {
+        if SimulationFaultConfig.should_inject(rate_bps: drop_bps, draw: sample) {
             self.packets_dropped += 1
             return false
         }
@@ -127,14 +127,14 @@ pub struct SimWorld: ExpressibleByIntegerLiteral {
 }
 
 suite "Deterministic Simulation Testing (DST) & IC3 TwoPhaseCommit" {
-    test "SimWorld reproduces identical fault sequences from the same 64-bit seed" {
-        let cfg: SimFaultConfig = SimFaultConfig.create(
+    test "SimulationWorld reproduces identical fault sequences from the same 64-bit seed" {
+        let cfg: SimulationFaultConfig = SimulationFaultConfig.create(
             drop_packet_bps: 2500,
             torn_write_bps: 500,
             max_clock_skew_ns: 1_000_000
         )
-        var w1: SimWorld = 0x1EAD_BEEF_CAFE_0001
-        var w2: SimWorld = 0x1EAD_BEEF_CAFE_0001
+        var w1: SimulationWorld = 0x1EAD_BEEF_CAFE_0001
+        var w2: SimulationWorld = 0x1EAD_BEEF_CAFE_0001
         var identical: bool = true
         for _step in 0..32 {
             let t1: u64 = w1.tick(step_ns: 1000)

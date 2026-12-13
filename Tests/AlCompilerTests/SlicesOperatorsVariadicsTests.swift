@@ -27,12 +27,12 @@ struct SlicesOperatorsVariadicsTests {
                 let all = buf[..]
                 let nested = buf[1..6][1..3]
                 let direct = sum_span(buf[2..5])
-                mid.len == 3 && mid[0] == 20 && mid[2] == 40
-                    && inc.len == 4 && inc[3] == 50
-                    && head.len == 3 && sum_span(head) == 60
-                    && tail.len == 2 && sum_span(tail) == 110
-                    && all.len == 6 && sum_span(all) == 210
-                    && nested.len == 2 && nested[0] == 30 && nested[1] == 40
+                mid.count == 3 && mid[0] == 20 && mid[2] == 40
+                    && inc.count == 4 && inc[3] == 50
+                    && head.count == 3 && sum_span(head) == 60
+                    && tail.count == 2 && sum_span(tail) == 110
+                    && all.count == 6 && sum_span(all) == 210
+                    && nested.count == 2 && nested[0] == 30 && nested[1] == 40
                     && direct == 120
             }
             """
@@ -48,7 +48,7 @@ struct SlicesOperatorsVariadicsTests {
             proven mod test.slice_proven
             pub fun safe_window(_ buf: Span<u64>, lo: usize, hi: usize) -> u64
             spec {
-                requires lo <= hi && hi <= buf.len && hi - lo >= 1
+                requires lo <= hi && hi <= buf.count && hi - lo >= 1
             } {
                 let win = buf[lo..hi]
                 win[0]
@@ -63,7 +63,7 @@ struct SlicesOperatorsVariadicsTests {
             proven mod test.slice_oob
             pub fun bad_inclusive(_ buf: Span<u64>) -> u64
             spec {
-                requires buf.len == 4
+                requires buf.count == 4
             } {
                 let win = buf[0..=4]
                 win[0]
@@ -139,13 +139,13 @@ struct SlicesOperatorsVariadicsTests {
             mod test.seq_coll
             pub protocol IteratorProtocol {
                 associatedtype Element
-                fun has_next(self) -> bool
+                fun hasNext(self) -> bool
                 fun next(mut self) -> Element
             }
             pub protocol Sequence {
                 associatedtype Element
                 associatedtype Iterator
-                fun make_iterator(self) -> Iterator
+                fun makeIterator(self) -> Iterator
             }
             pub protocol Collection {
                 associatedtype Element
@@ -156,7 +156,7 @@ struct SlicesOperatorsVariadicsTests {
                 type Element = u64
                 var cur: u64
                 let stop: u64
-                pub fun has_next(self) -> bool { self.cur < self.stop }
+                pub fun hasNext(self) -> bool { self.cur < self.stop }
                 pub fun next(mut self) -> u64 {
                     let v: u64 = self.cur
                     self.cur = self.cur +% 2
@@ -167,7 +167,7 @@ struct SlicesOperatorsVariadicsTests {
                 type Element = u64
                 type Iterator = StepIter
                 let upper: u64
-                pub fun make_iterator(self) -> StepIter { StepIter(cur: 0, stop: self.upper) }
+                pub fun makeIterator(self) -> StepIter { StepIter(cur: 0, stop: self.upper) }
             }
             pub struct Triple: Collection {
                 type Element = u64
@@ -242,10 +242,10 @@ struct SlicesOperatorsVariadicsTests {
                 let (lx, rx) = pt
 
                 s0 == 0 && s4 == 10 && st == 55
-                    && first == 10 && remaining.len == 4 && spread_sum == 140
-                    && head == 10 && middle.len == 3 && middle[1] == 30 && last == 50
-                    && prefix.len == 4 && tail_elem == 50
-                    && second == 20 && after_two.len == 3 && after_two[0] == 30
+                    && first == 10 && remaining.count == 4 && spread_sum == 140
+                    && head == 10 && middle.count == 3 && middle[1] == 30 && last == 50
+                    && prefix.count == 4 && tail_elem == 50
+                    && second == 20 && after_two.count == 3 && after_two[0] == 30
                     && slice_spread == 90
                     && lx == 7 && rx == 9
             }
@@ -261,7 +261,7 @@ struct SlicesOperatorsVariadicsTests {
 struct ComptimeSliceRangeAndQFABVTests {
     @Test("First-class Range, comptime slice/range invariant rejection & QF_ABV shifted-element slice value proof")
     func comptimeSliceRangeInvariantsAndQFABVContentAxiom() throws {
-        // 1. First-class Range (`let r = 1..4`, `buf[r]`, `for i in r`, `r.start`, `r.end`, `r.len`)
+        // 1. First-class Range (`let r = 1..4`, `buf[r]`, `for i in r`, `r.start`, `r.end`, `r.count`)
         let rangeSrc = """
             mod test.first_class_range
             test "first-class Range works in slicing, for-in, and start/end/len" {
@@ -270,8 +270,8 @@ struct ComptimeSliceRangeAndQFABVTests {
                 let win = buf[r]
                 var idx_sum: usize = 0
                 for i in r { idx_sum = idx_sum +% i }
-                r.start == 1 && r.end == 4 && r.len == 3
-                    && win.len == 3 && win[0] == 20 && win[2] == 40
+                r.start == 1 && r.end == 4 && r.count == 3
+                    && win.count == 3 && win[0] == 20 && win[2] == 40
                     && idx_sum == 6
             }
             """
@@ -288,7 +288,7 @@ struct ComptimeSliceRangeAndQFABVTests {
                 pub fun bad() -> usize {
                     var buf: Span<u64> = StackBuf.alloc_u64(4)
                     let win = buf[0..=4]
-                    win.len
+                    win.count
                 }
                 """
             )
@@ -302,7 +302,7 @@ struct ComptimeSliceRangeAndQFABVTests {
                 mod test.comptime_range_inv
                 pub fun bad() -> usize {
                     let r = 5..2
-                    r.len
+                    r.count
                 }
                 """
             )
@@ -318,7 +318,7 @@ struct ComptimeSliceRangeAndQFABVTests {
             proven mod test.slice_content_axiom
             pub fun verify_shifted_content(_ buf: Span<u64>, lo: usize, hi: usize) -> bool
             spec {
-                requires lo <= hi && hi <= buf.len && hi - lo >= 3
+                requires lo <= hi && hi <= buf.count && hi - lo >= 3
                 ensures  result == true
             } {
                 let win = buf[lo..hi]
@@ -336,10 +336,10 @@ struct ComptimeSliceRangeAndQFABVTests {
     func expressibleByLiteralProtocolsNativeExecution() throws {
         let src = """
             mod test.expressible_literals
-            pub protocol ExpressibleByIntegerLiteral { fun from_integer_literal(_ value: i64) -> Self }
-            pub protocol ExpressibleByFloatLiteral { fun from_float_literal(_ value: f64) -> Self }
-            pub protocol ExpressibleByBooleanLiteral { fun from_boolean_literal(_ value: bool) -> Self }
-            pub protocol ExpressibleByStringLiteral { fun from_string_literal(_ value: Str) -> Self }
+            pub protocol ExpressibleByIntegerLiteral { fun fromIntegerLiteral(_ value: i64) -> Self }
+            pub protocol ExpressibleByFloatLiteral { fun fromFloatLiteral(_ value: f64) -> Self }
+            pub protocol ExpressibleByBooleanLiteral { fun fromBooleanLiteral(_ value: bool) -> Self }
+            pub protocol ExpressibleByStringLiteral { fun fromStringLiteral(_ value: Str) -> Self }
             pub protocol ExpressibleByArrayLiteral {
                 associatedtype ArrayLiteralElement
                 fun empty() -> Self
@@ -354,20 +354,20 @@ struct ComptimeSliceRangeAndQFABVTests {
 
             pub struct Dist: ExpressibleByIntegerLiteral {
                 let meters: i64
-                pub fun from_integer_literal(_ value: i64) -> Dist { Dist(meters: value) }
+                pub fun fromIntegerLiteral(_ value: i64) -> Dist { Dist(meters: value) }
             }
             pub struct Gain: ExpressibleByFloatLiteral {
                 let db: f64
-                pub fun from_float_literal(_ value: f64) -> Gain { Gain(db: value) }
+                pub fun fromFloatLiteral(_ value: f64) -> Gain { Gain(db: value) }
             }
             pub struct SwitchFlag: ExpressibleByBooleanLiteral {
                 let on: bool
-                pub fun from_boolean_literal(_ value: bool) -> SwitchFlag { SwitchFlag(on: value) }
+                pub fun fromBooleanLiteral(_ value: bool) -> SwitchFlag { SwitchFlag(on: value) }
             }
             pub struct TwoCharTag: ExpressibleByStringLiteral {
                 let b0: u8
                 let b1: u8
-                pub fun from_string_literal(_ value: Str) -> TwoCharTag {
+                pub fun fromStringLiteral(_ value: Str) -> TwoCharTag {
                     TwoCharTag(b0: RawBuf.str_byte(value, at: 0), b1: RawBuf.str_byte(value, at: 1))
                 }
             }
@@ -424,7 +424,7 @@ struct ComptimeSliceRangeAndQFABVTests {
             spec { ensures result == true } {
                 let value: Span<u8> = "Hello"
                 let sub = value[1..4]
-                value.len == 5 && sub.len == 3
+                value.count == 5 && sub.count == 3
             }
             """
         let okChecked = Checker.check(try Parser.parse(okSrc))
@@ -438,7 +438,7 @@ struct ComptimeSliceRangeAndQFABVTests {
                 mod test.str_span_oob
                 pub fun bad() -> usize {
                     let value: Span<u8> = "Hello"
-                    value[0..10].len
+                    value[0..10].count
                 }
                 """
             )

@@ -119,7 +119,7 @@ pub fun emit_named_kernel(_ src: Span<u8>, _ tok: u64, mut code: Span<u8>, at po
     if is_word(src, tok, expected: 0x71655f7463, expected_len: 5) { return emit_arm64_neon_ct_eq(mut code, at: pos) }
     if tok_kind(tok) == 25 && tok_len(tok) == 9 {
         let off: usize = tok_off(tok)
-        if off + 9 <= src.len && src[off] == 0x66 && src[off + 4] == 0x5F && src[off + 8] == 0x65 {
+        if off + 9 <= src.count && src[off] == 0x66 && src[off + 4] == 0x5F && src[off + 8] == 0x65 {
             return emit_arm64_neon_find_byte(mut code, at: pos)
         }
     }
@@ -157,14 +157,14 @@ pub fun al_emit_arm64_module(
         let node: u64 = nodes[idx]
         if ((node >> 56) & 0xFF) != 1 { continue }
         let name_tok_idx: usize = ((node >> 24) & 0xFFFFFF) as usize
-        if name_tok_idx >= tokens.len { continue }
+        if name_tok_idx >= tokens.count { continue }
 
         let fn_start: usize = pos
         pos = emit_named_kernel(src, tokens[name_tok_idx], mut code, at: pos)
         if pos == fn_start {
             pos = emit_generic_arm64_function(src, tokens, name_tok_idx: name_tok_idx, mut code, at: pos)
         }
-        if pos > fn_start && dir_count < fn_dir.len {
+        if pos > fn_start && dir_count < fn_dir.count {
             let e_tok: u64 = (name_tok_idx as u64) << 32
             let e_off: u64 = ((fn_start as u64) & 0xFFFF) << 16
             let e_len: u64 = ((pos - fn_start) as u64) & 0xFFFF

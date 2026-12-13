@@ -23,7 +23,7 @@ pub struct Hpack {
     pub fun decode_int(_ buf: Span<u8>, at off: usize, lim: usize, prefix_bits: u8) -> HpackIntResult
     spec {
         effects no_alloc, no_recursion
-        requires off <= lim && lim <= buf.len && lim <= 1_000_000
+        requires off <= lim && lim <= buf.count && lim <= 1_000_000
         requires prefix_bits >= 1 && prefix_bits <= 8
     } {
         if off >= lim { return HpackIntResult(ok: false, value: 0, consumed: 0) }
@@ -61,7 +61,7 @@ pub struct Hpack {
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires off <= 1_000_000 && off + 8 <= out.len
+        requires off <= 1_000_000 && off + 8 <= out.count
         requires prefix_bits >= 1 && prefix_bits <= 8 && value <= 268_435_455
         ensures  result >= 1 && result <= 6
     } {
@@ -117,7 +117,7 @@ pub struct HpackDynTable {
     pub fun evict_for(mut self, _ sizes: Span<u32>, needed: u32)
     spec {
         effects no_alloc, no_recursion
-        requires self.cap > 0 && (self.cap & (self.cap -% 1)) == 0 && self.cap <= sizes.len
+        requires self.cap > 0 && (self.cap & (self.cap -% 1)) == 0 && self.cap <= sizes.count
         requires (self.tail -% self.head) <= self.cap && self.used_bytes <= self.max_bytes
         requires needed <= 1_048_576 && self.max_bytes <= 1_048_576
         ensures  self.used_bytes <= self.max_bytes
@@ -141,7 +141,7 @@ pub struct HpackDynTable {
     pub fun insert(mut self, mut sizes: Span<u32>, entry_size esz: u32) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires self.cap > 0 && (self.cap & (self.cap -% 1)) == 0 && self.cap <= sizes.len
+        requires self.cap > 0 && (self.cap & (self.cap -% 1)) == 0 && self.cap <= sizes.count
         requires (self.tail -% self.head) <= self.cap && self.used_bytes <= self.max_bytes
         requires esz <= 1_048_576 && self.max_bytes <= 1_048_576
         ensures  self.used_bytes <= self.max_bytes

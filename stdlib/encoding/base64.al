@@ -11,13 +11,13 @@ pub enum EncodingError {
 
 /// Common protocol for deterministic binary-to-text byte encoders (`Base64`, `Hex`).
 pub protocol ByteEncoder {
-    fun encoded_len(_ n: usize) -> usize
+    fun encodedLength(_ n: usize) -> usize
 }
 
 /// Base64 encoding and decoding.
 pub struct Base64: ByteEncoder {
     /// Encoded length (with padding) of `n` input bytes.
-    pub fun encoded_len(_ n: usize) -> usize
+    pub fun encodedLength(_ n: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires n <= 1_000_000_000
@@ -53,12 +53,12 @@ pub struct Base64: ByteEncoder {
         64
     }
 
-    /// Encodes `src[0..count]` into `out` with `=` padding; returns the number of bytes written.
+    /// Encodes `src[0..len]` into `out` with `=` padding; returns the number of bytes written.
     pub fun encode(_ src: Span<u8>, len count: usize, mut out: Span<u8>, url: bool) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires count <= src.len && count <= 1_000_000_000
-        requires out.len >= ((count + 2) / 3) * 4
+        requires count <= src.count && count <= 1_000_000_000
+        requires out.count >= ((count + 2) / 3) * 4
     } {
         var i: usize = 0
         var o: usize = 0
@@ -88,7 +88,7 @@ pub struct Base64: ByteEncoder {
     private fun padding(_ src: Span<u8>, at i: usize, len count: usize) throws(EncodingError) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires i <= 1_000_000_000 && count <= src.len && i + 4 <= count
+        requires i <= 1_000_000_000 && count <= src.count && i + 4 <= count
         ensures  result <= 2
     } {
         if i + 4 != count { return 0 }
@@ -102,7 +102,7 @@ pub struct Base64: ByteEncoder {
     private fun quad(_ src: Span<u8>, at i: usize, pad: usize, url: bool) throws(EncodingError) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires i <= 1_000_000_000 && i + 4 <= src.len && pad <= 2
+        requires i <= 1_000_000_000 && i + 4 <= src.count && pad <= 2
         ensures  result < 16777216
     } {
         let v0: u32 = Base64.value(src[i], url: url)
@@ -113,14 +113,14 @@ pub struct Base64: ByteEncoder {
         (v0 << 18) | (v1 << 12) | (v2 << 6) | v3
     }
 
-    /// Decodes padded Base64 `src[0..count]` into `out`; returns the number of bytes written.
+    /// Decodes padded Base64 `src[0..len]` into `out`; returns the number of bytes written.
     pub fun decode(_ src: Span<u8>, len count: usize, mut out: Span<u8>, url: bool) throws(EncodingError) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires count <= src.len && count <= 1_000_000_000
+        requires count <= src.count && count <= 1_000_000_000
     } {
         if count % 4 != 0 { throw .bad_length }
-        if out.len < (count / 4) * 3 { throw .output_too_small }
+        if out.count < (count / 4) * 3 { throw .output_too_small }
         var i: usize = 0
         var o: usize = 0
         for i < count
@@ -141,18 +141,18 @@ pub struct Base64: ByteEncoder {
 /// Lowercase hexadecimal.
 pub struct Hex: ByteEncoder {
     /// Encoded length (`2 * n` hex digits) of `n` input bytes.
-    pub fun encoded_len(_ n: usize) -> usize
+    pub fun encodedLength(_ n: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires n <= 1_000_000_000
         ensures  result == n * 2
     } { n * 2 }
 
-    /// Writes the 2 hex digits of each of `src[0..count]` into `out`.
+    /// Writes the 2 hex digits of each of `src[0..len]` into `out`.
     pub fun encode(_ src: Span<u8>, len count: usize, mut out: Span<u8>)
     spec {
         effects no_alloc, no_recursion
-        requires count <= src.len && count <= 1_000_000_000 && out.len >= count * 2
+        requires count <= src.count && count <= 1_000_000_000 && out.count >= count * 2
     } {
         for i in 0..count {
             out[2 * i] = Hex.digit((src[i] >> 4) & 15)
@@ -180,14 +180,14 @@ pub struct Hex: ByteEncoder {
         16
     }
 
-    /// Decodes `src[0..count]` (even length) into `out`; returns the number of bytes written.
+    /// Decodes `src[0..len]` (even length) into `out`; returns the number of bytes written.
     pub fun decode(_ src: Span<u8>, len count: usize, mut out: Span<u8>) throws(EncodingError) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires count <= src.len && count <= 1_000_000_000
+        requires count <= src.count && count <= 1_000_000_000
     } {
         if count % 2 != 0 { throw .bad_length }
-        if out.len < count / 2 { throw .output_too_small }
+        if out.count < count / 2 { throw .output_too_small }
         for i in 0..(count / 2) {
             let hi: u8 = Hex.value(src[2 * i])
             let lo: u8 = Hex.value(src[2 * i + 1])
@@ -207,7 +207,7 @@ suite "RFC 4648 Base64 and hex" {
         for n in 0..7 {
             let e: usize = Base64.encode(src, len: n, mut enc, url: false)
             let d: usize = try Base64.decode(enc, len: e, mut dec, url: false)
-            if e != Base64.encoded_len(n) || d != n { ok = false }
+            if e != Base64.encodedLength(n) || d != n { ok = false }
             for k in 0..n { if dec[k] != src[k] { ok = false } }
         }
         // "foob" -> "Zm9vYg=="

@@ -180,7 +180,7 @@ extension LLVMEmitter {
             ForRangeStmt(
                 binding: idxName,
                 start: .intLit(0),
-                end: .member(base: loop.collection, name: "len"),
+                end: .member(base: loop.collection, name: "count"),
                 inclusive: false,
                 invariant: loop.invariant,
                 limit: loop.limit,

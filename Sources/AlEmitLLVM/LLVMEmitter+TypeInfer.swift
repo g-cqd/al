@@ -33,7 +33,7 @@ extension LLVMEmitter {
         switch expr {
             case .ident(let name): return ir.locals[name]?.type ?? hint
             case .member(let base, let name):
-                if name == "len", case .ident(let sName) = base, ir.locals[sName]?.lenName != nil { return .usize }
+                if name == "count", case .ident(let sName) = base, ir.locals[sName]?.lenName != nil { return .usize }
                 if case .ident(let enumName) = base, ir.enumLayouts[enumName]?.case(name) != nil {
                     return .enumType(enumName)
                 }

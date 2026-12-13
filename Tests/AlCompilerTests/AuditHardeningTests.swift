@@ -509,7 +509,7 @@ struct AuditHardeningTests {
             pub fun ct_read(_ buf: Span<u8>, _ idx: usize) -> u8
             spec {
                 effects constant_time, no_alloc, no_recursion
-                requires idx < buf.len
+                requires idx < buf.count
             } {
                 buf[idx]
             }

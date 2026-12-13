@@ -15,9 +15,9 @@ pub struct HkdfSha256 {
     )
     spec {
         effects no_alloc, no_recursion
-        requires slen <= salt.len && slen <= 1_000_000_000
-        requires ilen <= ikm.len && ilen <= 448
-        requires prk.len >= 32
+        requires slen <= salt.count && slen <= 1_000_000_000
+        requires ilen <= ikm.count && ilen <= 448
+        requires prk.count >= 32
     } {
         if slen == 0 {
             var zero_salt: Span<u8> = StackBuf.alloc(32)
@@ -37,8 +37,8 @@ pub struct HkdfSha256 {
     )
     spec {
         effects no_alloc, no_recursion
-        requires plen <= prk.len && plen >= 32 && plen <= 1_000_000_000
-        requires t_prev.len >= 32 && ilen <= info.len && ilen <= 256 && t_out.len >= 32
+        requires plen <= prk.count && plen >= 32 && plen <= 1_000_000_000
+        requires t_prev.count >= 32 && ilen <= info.count && ilen <= 256 && t_out.count >= 32
     } {
         var msg: Span<u8> = StackBuf.alloc(320)
         var mlen: usize = 0
@@ -47,10 +47,10 @@ pub struct HkdfSha256 {
             mlen = 32
         }
         for j in 0..ilen {
-            if mlen +% j < msg.len { msg[mlen +% j] = info[j] }
+            if mlen +% j < msg.count { msg[mlen +% j] = info[j] }
         }
         mlen = mlen +% ilen
-        if mlen < msg.len {
+        if mlen < msg.count {
             msg[mlen] = counter
             mlen = mlen +% 1
         }
@@ -68,9 +68,9 @@ pub struct HkdfSha256 {
     )
     spec {
         effects no_alloc, no_recursion
-        requires plen <= prk.len && plen >= 32 && plen <= 1_000_000_000
-        requires ilen <= info.len && ilen <= 256
-        requires olen <= okm.len && olen <= 256
+        requires plen <= prk.count && plen >= 32 && plen <= 1_000_000_000
+        requires ilen <= info.count && ilen <= 256
+        requires olen <= okm.count && olen <= 256
     } {
         var t_prev: Span<u8> = StackBuf.alloc(32)
         var t_cur: Span<u8> = StackBuf.alloc(32)
@@ -85,7 +85,7 @@ pub struct HkdfSha256 {
             let rem: usize = olen -% produced
             let take: usize = rem <= 32 ? rem : 32
             for j in 0..take {
-                if produced +% j < okm.len { okm[produced +% j] = t_cur[j] }
+                if produced +% j < okm.count { okm[produced +% j] = t_cur[j] }
             }
             for j in 0..32 { t_prev[j] = t_cur[j] }
             produced = produced +% take
@@ -105,10 +105,10 @@ pub struct HkdfSha256 {
     )
     spec {
         effects no_alloc, no_recursion
-        requires secret.len >= 32
-        requires llen <= label.len && llen <= 64
-        requires clen <= ctx.len && clen <= 64
-        requires olen <= out.len && olen <= 256
+        requires secret.count >= 32
+        requires llen <= label.count && llen <= 64
+        requires clen <= ctx.count && clen <= 64
+        requires olen <= out.count && olen <= 256
     } {
         var info: Span<u8> = StackBuf.alloc(160)
         // uint16 length (big-endian)
@@ -124,12 +124,12 @@ pub struct HkdfSha256 {
         info[7] = 51  // '3'
         info[8] = 32  // ' '
         for i in 0..llen {
-            if 9 +% i < info.len { info[9 +% i] = label[i] }
+            if 9 +% i < info.count { info[9 +% i] = label[i] }
         }
         let ctx_pos: usize = 9 +% llen
-        if ctx_pos < info.len { info[ctx_pos] = (clen & 0xFF) as u8 }
+        if ctx_pos < info.count { info[ctx_pos] = (clen & 0xFF) as u8 }
         for i in 0..clen {
-            if ctx_pos +% 1 +% i < info.len { info[ctx_pos +% 1 +% i] = ctx[i] }
+            if ctx_pos +% 1 +% i < info.count { info[ctx_pos +% 1 +% i] = ctx[i] }
         }
         let info_len: usize = ctx_pos +% 1 +% clen
         if info_len <= 256 {

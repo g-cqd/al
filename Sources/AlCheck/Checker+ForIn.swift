@@ -45,7 +45,8 @@ extension Checker {
             collExpr = .ident(tmpColl)
         }
         if let collTy, let tn = nominalTypeName(collTy),
-            !ctx.hasMethod(tn, "count"), ctx.hasMethod(tn, "make_iterator")
+            !ctx.hasMethod(tn, "count"),
+            ctx.hasMethod(tn, "makeIterator")
         {
             desugarSequenceForIn(fi, typeName: tn, collExpr: collExpr, env: &env, ctx: &ctx, into: &out)
             return
@@ -62,12 +63,12 @@ extension Checker {
         into out: inout [Stmt]
     ) {
         let itName = ctx.freshTemp("it")
-        let mkCall = ctx.makeMethodCall(typeName: typeName, method: "make_iterator", receiver: collExpr, args: [])
-        let itTy = ctx.fnSigs["\(typeName).make_iterator"]?.returnType
+        let mkCall = ctx.makeMethodCall(typeName: typeName, method: "makeIterator", receiver: collExpr, args: [])
+        let itTy = ctx.fnSigs["\(typeName).makeIterator"]?.returnType
         if let itTy { env[itName] = itTy }
         out.append(.varBind(name: itName, type: nil, value: mkCall))
         let itTypeName = itTy.flatMap(nominalTypeName) ?? ""
-        let condExpr = ctx.makeMethodCall(typeName: itTypeName, method: "has_next", receiver: .ident(itName), args: [])
+        let condExpr = ctx.makeMethodCall(typeName: itTypeName, method: "hasNext", receiver: .ident(itName), args: [])
         let nextExpr = ctx.makeMethodCall(typeName: itTypeName, method: "next", receiver: .ident(itName), args: [])
         var loopEnv = env
         if let nextTy = ctx.fnSigs["\(itTypeName).next"]?.returnType { loopEnv[fi.binding] = nextTy }
@@ -111,7 +112,7 @@ extension Checker {
             )
             elemTy = ctx.fnSigs["\(tn).\(getter)"]?.returnType
         } else {
-            endExpr = .member(base: collExpr, name: "len")
+            endExpr = .member(base: collExpr, name: "count")
             elemExpr = .index(base: collExpr, index: .ident(idxName))
             if case .span(let e)? = collTy?.unwrappedSecret { elemTy = e } else { elemTy = nil }
         }

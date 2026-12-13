@@ -23,7 +23,7 @@ pub struct ChunkedCodec {
     private fun skip_to_cr(_ src: Span<u8>, from start: usize, lim: usize) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires start <= lim && lim <= src.len && lim <= 1_000_000
+        requires start <= lim && lim <= src.count && lim <= 1_000_000
         ensures  result >= start && result <= lim
     } {
         var pos: usize = start
@@ -45,8 +45,8 @@ pub struct ChunkedCodec {
     ) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires start <= lim && lim <= src.len && lim <= 1_000_000
-        requires out_size.len >= 1 && out_next.len >= 1
+        requires start <= lim && lim <= src.count && lim <= 1_000_000
+        requires out_size.count >= 1 && out_next.count >= 1
     } {
         var pos: usize = start
         var acc: u64 = 0
@@ -81,7 +81,7 @@ pub struct ChunkedCodec {
         requires data_start <= 1_000_000 && out_n <= 1_000_000 && csz_u <= 1_000_000
     } {
         for i in 0..csz_u {
-            if out_n +% i < dst.len && data_start +% i < src.len {
+            if out_n +% i < dst.count && data_start +% i < src.count {
                 dst[out_n +% i] = src[data_start +% i]
             }
         }
@@ -96,7 +96,7 @@ pub struct ChunkedCodec {
     ) -> ChunkDecodeResult
     spec {
         effects no_alloc, no_recursion
-        requires n <= src.len && n <= 1_000_000 && data_start <= n
+        requires n <= src.count && n <= 1_000_000 && data_start <= n
     } {
         if data_start +% 1 >= n {
             return ChunkDecodeResult(status: HttpErr.incomplete(), written: out_n, consumed: pos)
@@ -117,7 +117,7 @@ pub struct ChunkedCodec {
     ) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires n <= src.len && n <= 1_000_000 && data_start <= n
+        requires n <= src.count && n <= 1_000_000 && data_start <= n
     } {
         if (out_n as u64) +% csz > max_body || csz > 1_000_000 {
             return HttpErr.body_too_large()
@@ -130,11 +130,11 @@ pub struct ChunkedCodec {
         HttpErr.ok()
     }
 
-    /// Decodes a complete chunked body from `src[0..n)` into `dst[0..dst.len)`.
+    /// Decodes a complete chunked body from `src[0..n)` into `dst[0..dst.count)`.
     pub fun decode(_ src: Span<u8>, len n: usize, mut dst: Span<u8>, max_body: u64) -> ChunkDecodeResult
     spec {
         effects no_alloc, no_recursion
-        requires n <= src.len && n <= 1_000_000
+        requires n <= src.count && n <= 1_000_000
     } {
         var pos: usize = 0
         var out_n: usize = 0

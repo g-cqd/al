@@ -27,7 +27,7 @@ pub struct HttpMethod {
     pub fun parse(_ buf: Span<u8>, off: usize, len n: usize) -> u8
     spec {
         effects no_alloc, no_recursion
-        requires off <= 1_000_000 && n <= 16 && off + n <= buf.len
+        requires off <= 1_000_000 && n <= 16 && off + n <= buf.count
         ensures  result <= 9
     } {
         if n < 3 || n > 7 { return 0 }

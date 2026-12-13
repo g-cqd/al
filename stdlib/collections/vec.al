@@ -13,19 +13,19 @@ pub enum VecError {
 /// Pure-`al` compile-time monomorphized generic vector (`Vec<T>`) with `FormalSAT`-proven
 /// capacity growth, bounds checks, and zero-cost typed `throws(VecError)` accessors.
 pub struct Vec<T>: Resettable {
-    var len: usize
+    var elementCount: usize
     let cap: usize
 
     /// Resets `len` to `0` without reallocating backing storage (`Resettable`).
-    pub fun reset(mut self) spec { ensures self.len == 0 } { self.len = 0 }
+    pub fun reset(mut self) spec { ensures self.elementCount == 0 } { self.elementCount = 0 }
 
     /// Creates an empty vector metadata cursor over a backing `Span<T>` of `capacity` elements.
     pub fun create(capacity: usize) -> Vec<T>
     spec {
-        ensures result.len == 0
+        ensures result.elementCount == 0
         ensures result.cap == capacity
     } {
-        Vec<T>(len: 0, cap: capacity)
+        Vec<T>(elementCount: 0, cap: capacity)
     }
 
     /// Computes next geometric growth capacity (`max(min_needed, cap * 2)`) without overflow.
@@ -52,20 +52,20 @@ pub struct Vec<T>: Resettable {
         index < length
     }
 
-    /// Appends `value` into `storage` at `self.len`, throwing [[VecError]] if full.
+    /// Appends `value` into `storage` at `self.elementCount`, throwing [[VecError]] if full.
     ///
     /// @param storage Backing mutable `Span<T>`.
     /// @param value Element to append.
-    /// @throws VecError `capacity_exceeded` when `self.len >= storage.len`.
+    /// @throws VecError `capacity_exceeded` when `self.elementCount >= storage.count`.
     pub fun push(mut self, mut storage: Span<T>, _ value: T) throws(VecError)
     spec {
-        requires self.len < self.cap && self.len < storage.len && self.len < 1_000_000_000
+        requires self.elementCount < self.cap && self.elementCount < storage.count && self.elementCount < 1_000_000_000
     } {
-        if self.len >= self.cap || self.len >= storage.len {
+        if self.elementCount >= self.cap || self.elementCount >= storage.count {
             throw .capacity_exceeded
         }
-        storage[self.len] = value
-        self.len += 1
+        storage[self.elementCount] = value
+        self.elementCount += 1
     }
 
     /// Reads element at `index`, throwing `VecError.out_of_bounds(index)` if out of range.
@@ -73,12 +73,12 @@ pub struct Vec<T>: Resettable {
     /// @param storage Backing `Span<T>`.
     /// @param index Zero-based element index.
     /// @returns Element value at `storage[index]`.
-    /// @throws VecError `out_of_bounds` when `index >= self.len`.
+    /// @throws VecError `out_of_bounds` when `index >= self.elementCount`.
     pub fun get(self, _ storage: Span<T>, at index: usize) throws(VecError) -> T
     spec {
-        requires index < self.len && index < storage.len
+        requires index < self.elementCount && index < storage.count
     } {
-        if index >= self.len || index >= storage.len {
+        if index >= self.elementCount || index >= storage.count {
             throw .out_of_bounds(index)
         }
         storage[index]
@@ -87,24 +87,24 @@ pub struct Vec<T>: Resettable {
     /// Pops and returns the last element, throwing `VecError.empty` when empty.
     pub fun pop(mut self, _ storage: Span<T>) throws(VecError) -> T
     spec {
-        requires self.len > 0 && self.len <= storage.len
+        requires self.elementCount > 0 && self.elementCount <= storage.count
     } {
-        if self.len == 0 || self.len > storage.len {
+        if self.elementCount == 0 || self.elementCount > storage.count {
             throw .empty
         }
-        self.len -= 1
-        storage[self.len]
+        self.elementCount -= 1
+        storage[self.elementCount]
     }
 
-    /// Reverses `storage[0..<self.len]` in place.
+    /// Reverses `storage[0..<self.elementCount]` in place.
     pub fun reverse(self, mut storage: Span<T>)
     spec {
-        requires self.len <= storage.len && self.len <= 1_000_000_000
+        requires self.elementCount <= storage.count && self.elementCount <= 1_000_000_000
     } {
-        if self.len <= 1 || self.len > storage.len { return }
+        if self.elementCount <= 1 || self.elementCount > storage.count { return }
         var lo: usize = 0
-        var hi: usize = self.len - 1
-        for lo < hi limit hi invariant lo < storage.len && hi < storage.len {
+        var hi: usize = self.elementCount - 1
+        for lo < hi limit hi invariant lo < storage.count && hi < storage.count {
             let tmp: T = storage[lo]
             storage[lo] = storage[hi]
             storage[hi] = tmp
@@ -150,6 +150,6 @@ suite "Generic Vec<T> Monomorphization & Typed throws(VecError)" {
             }
         }
 
-        first64 == 50 && last64 == 10 && v64.len == 4 && second32 == 99 && sum_f32 == 10.0 && oob_idx == 42
+        first64 == 50 && last64 == 10 && v64.elementCount == 4 && second32 == 99 && sum_f32 == 10.0 && oob_idx == 42
     }
 }

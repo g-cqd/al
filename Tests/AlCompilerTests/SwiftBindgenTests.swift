@@ -23,7 +23,7 @@ struct SwiftBindgenTests {
             pub fun xor_sum(_ data: Span<u8>) -> u8
             spec { effects no_alloc, no_recursion } {
                 var acc: u8 = 0
-                for i in 0..data.len {
+                for i in 0..data.count {
                     acc = acc ^ data[i]
                 }
                 acc

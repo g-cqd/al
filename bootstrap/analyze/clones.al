@@ -22,7 +22,7 @@ pub struct CloneKernel {
     } {
         var h: u32 = 0x811C_9DC5 ^ (kind as u32)
         h = h *% 0x0100_0193
-        if off <= src.len && n <= src.len - off {
+        if off <= src.count && n <= src.count - off {
             let cap: usize = n <= 64 ? n : 64
             for i in 0..cap {
                 h = (h ^ (src[off + i] as u32)) *% 0x0100_0193
@@ -34,7 +34,7 @@ pub struct CloneKernel {
     /// Preserves core `al` primitive/builtin identifiers during Type-2 normalization (`self`, `u8`..`u64`, `Span`, `StackBuf`).
     private fun is_preserved_ident(_ src: Span<u8>, off: usize, len n: usize) -> bool
     spec { effects no_alloc, no_recursion } {
-        if n < 2 || n > 8 || off > src.len || n > src.len - off { return false }
+        if n < 2 || n > 8 || off > src.count || n > src.count - off { return false }
         var w: u64 = 0
         for k in 0..n { w = w | ((src[off + k] as u64) << ((k as u64) * 8)) }
         switch w {
@@ -51,7 +51,7 @@ pub struct CloneKernel {
     pub fun normalize_tokens(_ src: Span<u8>, _ tokens: Span<u64>, count: usize, mode: u8, mut out_ids: Span<u32>) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires count <= tokens.len && count <= out_ids.len && count <= 65_536
+        requires count <= tokens.count && count <= out_ids.count && count <= 65_536
         ensures  result == count
     } {
         for i in 0..count {
@@ -80,7 +80,7 @@ pub struct CloneKernel {
 
     /// Compares suffix `a` vs suffix `b` at doubling step `step` using `(rank[p], rank[p + step])`.
     private fun suffix_less(a: usize, b: usize, step: usize, n: usize, _ rank: Span<u32>) -> bool
-    spec { effects no_alloc, no_recursion; requires a < n && b < n && n <= rank.len } {
+    spec { effects no_alloc, no_recursion; requires a < n && b < n && n <= rank.count } {
         let ra: u32 = rank[a]
         let rb: u32 = rank[b]
         if ra != rb { return ra < rb }
@@ -93,7 +93,7 @@ pub struct CloneKernel {
     }
 
     private fun is_valid_maximal_pair(_ ids: Span<u32>, n: usize, pa: usize, pb: usize, mlen: usize) -> bool
-    spec { effects no_alloc, no_recursion; requires n <= 65_536 && n <= ids.len } {
+    spec { effects no_alloc, no_recursion; requires n <= 65_536 && n <= ids.count } {
         if pa > n || mlen > n || pa + mlen > n || pb < pa + mlen { return false }
         if pa > 0 && pb > 0 && pa < n && pb < n {
             if ids[pa - 1] == ids[pb - 1] && ids[pa - 1] < CloneKernel.sentinel_base() { return false }
@@ -104,7 +104,7 @@ pub struct CloneKernel {
     private fun merge_runs(lo: usize, mid: usize, hi: usize, step: usize, n: usize, _ rank: Span<u32>, mut sa: Span<u32>, mut tmp: Span<u32>)
     spec {
         effects no_alloc, no_recursion
-        requires lo <= mid && mid <= hi && hi <= n && n <= 65_536 && n <= rank.len && n <= sa.len && n <= tmp.len
+        requires lo <= mid && mid <= hi && hi <= n && n <= 65_536 && n <= rank.count && n <= sa.count && n <= tmp.count
     } {
         var l: usize = lo
         var r: usize = mid
@@ -130,7 +130,7 @@ pub struct CloneKernel {
     private fun merge_sort_sa(n: usize, step: usize, _ rank: Span<u32>, mut sa: Span<u32>, mut tmp: Span<u32>)
     spec {
         effects no_alloc, no_recursion
-        requires n <= 65_536 && n <= rank.len && n <= sa.len && n <= tmp.len
+        requires n <= 65_536 && n <= rank.count && n <= sa.count && n <= tmp.count
     } {
         var width: usize = 1
         for _ in 0..17 {
@@ -150,7 +150,7 @@ pub struct CloneKernel {
     private fun re_rank_sa(n: usize, step: usize, _ sa: Span<u32>, mut rank: Span<u32>, mut tmp: Span<u32>) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires n >= 1 && n <= 65_536 && n <= sa.len && n <= rank.len && n <= tmp.len
+        requires n >= 1 && n <= 65_536 && n <= sa.count && n <= rank.count && n <= tmp.count
     } {
         var classes: u32 = 1
         let s0: usize = sa[0] as usize
@@ -175,7 +175,7 @@ pub struct CloneKernel {
     pub fun build_suffix_array(_ ids: Span<u32>, n: usize, mut sa: Span<u32>, mut rank: Span<u32>, mut tmp: Span<u32>)
     spec {
         effects no_alloc, no_recursion
-        requires n <= 65_536 && n <= ids.len && n <= sa.len && n <= rank.len && n <= tmp.len
+        requires n <= 65_536 && n <= ids.count && n <= sa.count && n <= rank.count && n <= tmp.count
     } {
         if n == 0 { return }
         for i in 0..n { sa[i] = i as u32; rank[i] = ids[i] }
@@ -192,7 +192,7 @@ pub struct CloneKernel {
     private fun extend_lcp(_ ids: Span<u32>, n: usize, i: usize, j: usize, k_in: usize) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires n <= 65_536 && n <= ids.len && i < n && j < n && k_in <= n
+        requires n <= 65_536 && n <= ids.count && i < n && j < n && k_in <= n
         ensures  result <= n
     } {
         var k: usize = k_in
@@ -213,7 +213,7 @@ pub struct CloneKernel {
     pub fun build_lcp(_ ids: Span<u32>, _ sa: Span<u32>, n: usize, mut inv: Span<u32>, mut lcp: Span<u32>)
     spec {
         effects no_alloc, no_recursion
-        requires n <= 65_536 && n <= ids.len && n <= sa.len && n <= inv.len && n <= lcp.len
+        requires n <= 65_536 && n <= ids.count && n <= sa.count && n <= inv.count && n <= lcp.count
     } {
         for i in 0..n {
             lcp[i] = 0
@@ -238,7 +238,7 @@ pub struct CloneKernel {
     private fun is_repetitive_table(_ ids: Span<u32>, start: usize, len n: usize) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires start <= 65_536 && n <= 65_536 && start + n <= ids.len
+        requires start <= 65_536 && n <= 65_536 && start + n <= ids.count
     } {
         if n < 8 { return false }
         var repeats: usize = 0
@@ -254,7 +254,7 @@ pub struct CloneKernel {
     }
 
     /// Extracts maximal non-overlapping clone pairs `[pos_a, pos_b, match_len]` (`3` `u32` words each)
-    /// into `out_triples`, returning number of clone pairs written (capped at `out_triples.len / 3`).
+    /// into `out_triples`, returning number of clone pairs written (capped at `out_triples.count / 3`).
     pub fun find_clone_pairs(
         _ ids: Span<u32>,
         n: usize,
@@ -267,8 +267,8 @@ pub struct CloneKernel {
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires n <= 65_536 && n <= ids.len && n <= sa.len && n <= rank.len && n <= tmp.len && n <= lcp.len
-        requires min_tokens >= 4 && out_triples.len >= 3
+        requires n <= 65_536 && n <= ids.count && n <= sa.count && n <= rank.count && n <= tmp.count && n <= lcp.count
+        requires min_tokens >= 4 && out_triples.count >= 3
     } {
         if n < min_tokens *% 2 { return 0 }
         CloneKernel.build_suffix_array(ids, n: n, mut sa, mut rank, mut tmp)
@@ -276,7 +276,7 @@ pub struct CloneKernel {
         var out_pos: usize = 0
         var out_cnt: usize = 0
         for i in 0..n {
-            if out_pos > 196_608 || out_pos + 3 > out_triples.len || i + 1 >= n { break }
+            if out_pos > 196_608 || out_pos + 3 > out_triples.count || i + 1 >= n { break }
             let mlen: usize = lcp[i] as usize
             if mlen < min_tokens { continue }
             let raw_a: usize = sa[i] as usize
@@ -296,7 +296,7 @@ pub struct CloneKernel {
 
 /// C-ABI entry point: normalizes `al` packed tokens into Type-1 exact (`mode=0`) or Type-2 near (`mode=1`) IDs.
 pub fun al_clone_normalize_tokens(_ src: Span<u8>, _ tokens: Span<u64>, count: usize, mode: u8, mut out_ids: Span<u32>) -> usize
-spec { effects no_alloc, no_recursion; requires count <= tokens.len && count <= out_ids.len && count <= 65_536 } {
+spec { effects no_alloc, no_recursion; requires count <= tokens.count && count <= out_ids.count && count <= 65_536 } {
     CloneKernel.normalize_tokens(src, tokens, count: count, mode: mode, mut out_ids)
 }
 
@@ -313,8 +313,8 @@ pub fun al_clone_find_pairs(
 ) -> usize
 spec {
     effects no_alloc, no_recursion
-    requires n <= 65_536 && n <= ids.len && n <= sa.len && n <= rank.len && n <= tmp.len && n <= lcp.len
-    requires min_tokens >= 4 && out_triples.len >= 3
+    requires n <= 65_536 && n <= ids.count && n <= sa.count && n <= rank.count && n <= tmp.count && n <= lcp.count
+    requires min_tokens >= 4 && out_triples.count >= 3
 } {
     CloneKernel.find_clone_pairs(ids, n: n, min_tokens: min_tokens, mut sa, mut rank, mut tmp, mut lcp, mut out_triples)
 }
