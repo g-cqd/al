@@ -105,3 +105,14 @@ Added strongly-typed value-struct lowering (`LlvmTy`/`LlvmOp`/`LlvmVal` via `Llv
 | **Direct-LLVM `al3` → `al4.ll` (After: 1× parse, single-alloc scratch, O(1) `SemaTable`, SWAR `LlvmRender`, fast `put_u32`)** | **`4.416 ms`** (**`2.01×` faster!**) | **`50.7 MB/s`** | **`~313 MB/s`** (backend only) | **`sha256(al2.ll) == sha256(al3.ll)`** (`939,744 B` LLVM IR, `0` Swift, `0` C11!) |
 | **Direct-LLVM `al3` → C11 Emit (Wheeler DDC Cross-Check)** | **`2.360 ms`** | **`94.9 MB/s`** | `~234 MB/s` (backend only) | **`sha256(al4_from_llvm.c) == sha256(al3_from_c.c)`** (**`>23×`** faster than Swift `al0` at `4.1 MB/s`!) |
 | **Direct-LLVM `al3` + LLVM 23 ORC JIT (`lli`) Live Tests** | `0.17–0.20 ms` emit | `56–64 MB/s` | — | `sha256.al` (**3/3 NIST**), `chacha20.al` (**2/2 RFC 8439**), `sat_rup.al` (**2/2 RUP-certified**) PASS! |
+
+---
+
+## Milestone SH10 — Pure-`al` Single-Entrypoint Automatic `use`-Import Discovery + Kahn Topo-Sort
+
+Added pure-`al` zero-allocation `ImportScanner` (`bootstrap/graph/imports.al`) + wired `SelfHostGraph.kahn_topo_sort` (`bootstrap/graph/scc.al`) directly into `al1_driver.al` and `al1_shim.c` (`resolve` and `--auto`). `selfhost_verify.sh` now has **ZERO hardcoded file lists**: a single entrypoint `bootstrap/driver/al1_driver.al` discovers all **22** transitive compiler modules (`242,603 B`, `391` symbols) in deterministic topological order with import-cycle detection!
+
+| Single-Entrypoint `--auto` Benchmark (`22` Modules, `242,603 B`, `391` syms) | Time / Pass | Input Throughput | Verification |
+|---|---:|---:|---|
+| **Direct-LLVM `al3` `emit-llvm --auto` (`967,076 B` LLVM IR)** | **`5.563 ms`** | **`41.6 MB/s`** | **`sha256(al2.ll) == sha256(al3.ll)`** (`2f9f1bcb2d...576637`, 0 Swift, 0 C11!) |
+| **Direct-LLVM `al3` `emit-c --auto` (`231,527 B` C11)** | **`3.483 ms`** | **`66.4 MB/s`** | **Wheeler DDC PASS** (`sha256(al3_from_c.c) == sha256(al4_from_llvm.c) == 24c45f3563...aa67e`) |

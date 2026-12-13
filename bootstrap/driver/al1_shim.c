@@ -35,6 +35,14 @@ extern size_t al1_emit_llvm(
     uint64_t *syms_p, size_t syms_n, uint32_t sym_cnt, uint32_t mod_root,
     uint8_t *out_p, size_t out_n, uint32_t *cur_p, size_t cur_n
 );
+extern uint32_t al1_extract_imports(
+    uint8_t *src_p, size_t src_n, uint64_t *toks_p, size_t toks_n,
+    uint8_t *scr_p, size_t scr_n, uint8_t *out_p, size_t out_n, uint32_t *cur_p, size_t cur_n
+);
+extern size_t al1_topo_sort(
+    size_t node_count, uint32_t *rp_p, size_t rp_n, uint32_t *ci_p, size_t ci_n,
+    uint32_t *ind_p, size_t ind_n, uint8_t *vis_p, size_t vis_n, uint32_t *ord_p, size_t ord_n
+);
 #define CALL_PRELUDE(out, cur) al_emit_c11_prelude((out).ptr, (out).len, (cur).ptr, (cur).len)
 #define CALL_PARSE(src, fid, toks, scr, ast, ext, st, syms, sst) \
     al1_parse_and_index((src).ptr, (src).len, (fid), (toks).ptr, (toks).len, (scr).ptr, (scr).len, \
@@ -45,6 +53,10 @@ extern size_t al1_emit_llvm(
 #define CALL_EMIT_LLVM(src, toks, ast, ext, syms, scnt, root, out, cur) \
     al1_emit_llvm((src).ptr, (src).len, (toks).ptr, (toks).len, (ast).ptr, (ast).len, (ext).ptr, (ext).len, \
         (syms).ptr, (syms).len, (scnt), (root), (out).ptr, (out).len, (cur).ptr, (cur).len)
+#define CALL_EXTRACT_IMPORTS(src, toks, scr, out, cur) \
+    al1_extract_imports((src).ptr, (src).len, (toks).ptr, (toks).len, (scr).ptr, (scr).len, (out).ptr, (out).len, (cur).ptr, (cur).len)
+#define CALL_TOPO_SORT(n, rp, ci, ind, vis, ord) \
+    al1_topo_sort((n), (rp).ptr, (rp).len, (ci).ptr, (ci).len, (ind).ptr, (ind).len, (vis).ptr, (vis).len, (ord).ptr, (ord).len)
 #else
 extern void al_emit_c11_prelude(al_span_u8 out, al_span_u32 cur);
 extern uint32_t al1_parse_and_index(
@@ -60,6 +72,13 @@ extern size_t al1_emit_llvm(
     al_span_u64 syms, uint32_t sym_cnt, uint32_t mod_root,
     al_span_u8 out, al_span_u32 cur
 );
+extern uint32_t al1_extract_imports(
+    al_span_u8 src, al_span_u64 toks, al_span_u8 scratch, al_span_u8 out, al_span_u32 cur
+);
+extern size_t al1_topo_sort(
+    size_t node_count, al_span_u32 row_ptr, al_span_u32 col_idx,
+    al_span_u32 indeg, al_span_u8 visited, al_span_u32 out_order
+);
 #define CALL_PRELUDE(out, cur) al_emit_c11_prelude((out), (cur))
 #define CALL_PARSE(src, fid, toks, scr, ast, ext, st, syms, sst) \
     al1_parse_and_index((src), (fid), (toks), (scr), (ast), (ext), (st), (syms), (sst))
@@ -67,6 +86,10 @@ extern size_t al1_emit_llvm(
     al1_emit_both((src), (toks), (ast), (ext), (root), (pout), (pcur), (bout), (bcur))
 #define CALL_EMIT_LLVM(src, toks, ast, ext, syms, scnt, root, out, cur) \
     al1_emit_llvm((src), (toks), (ast), (ext), (syms), (scnt), (root), (out), (cur))
+#define CALL_EXTRACT_IMPORTS(src, toks, scr, out, cur) \
+    al1_extract_imports((src), (toks), (scr), (out), (cur))
+#define CALL_TOPO_SORT(n, rp, ci, ind, vis, ord) \
+    al1_topo_sort((n), (rp), (ci), (ind), (vis), (ord))
 #endif
 
 static uint64_t al1_now_ns(void) {
@@ -134,42 +157,157 @@ static uint32_t al1_run_bundle(
     return 0;
 }
 
+static int al1_discover_graph(
+    int seed_cnt, char **seed_paths, al_span_u64 toks, al_span_u8 scratch,
+    char ***out_paths, uint8_t ***out_bufs, size_t **out_lens, size_t *out_total
+) {
+    enum { MAX_MODS = 256, MAX_EDGES = 2048 };
+    char *paths[MAX_MODS];
+    uint8_t *bufs[MAX_MODS];
+    size_t lens[MAX_MODS];
+    uint32_t edge_from[MAX_EDGES], edge_to[MAX_EDGES];
+    int n = 0, m = 0;
+
+    for (int i = 0; i < seed_cnt && n < MAX_MODS; ++i) {
+        size_t len = 0;
+        uint8_t *b = al1_read_file(seed_paths[i], &len);
+        if (!b) { fprintf(stderr, "al1: cannot read '%s'\n", seed_paths[i]); return -1; }
+        paths[n] = (char *)malloc(strlen(seed_paths[i]) + 1);
+        strcpy(paths[n], seed_paths[i]);
+        bufs[n] = b; lens[n] = len; n++;
+    }
+
+    al_span_u8 imp_buf = { (uint8_t *)malloc(16384), 16384 };
+    al_span_u32 imp_cur = { (uint32_t *)calloc(4, sizeof(uint32_t)), 4 };
+
+    for (int u = 0; u < n; ++u) {
+        al_span_u8 src = { bufs[u], lens[u] };
+        (void)CALL_EXTRACT_IMPORTS(src, toks, scratch, imp_buf, imp_cur);
+        size_t pos = 0, end = imp_cur.ptr[0];
+        while (pos < end) {
+            size_t nl = pos;
+            while (nl < end && imp_buf.ptr[nl] != '\n') nl++;
+            size_t plen = nl - pos;
+            if (plen > 0 && plen < 255) {
+                char cand[256];
+                memcpy(cand, imp_buf.ptr + pos, plen);
+                cand[plen] = '\0';
+                int v = -1;
+                for (int k = 0; k < n; ++k) { if (strcmp(paths[k], cand) == 0) { v = k; break; } }
+                if (v < 0 && n < MAX_MODS) {
+                    size_t clen = 0;
+                    uint8_t *cb = al1_read_file(cand, &clen);
+                    if (cb) {
+                        v = n;
+                        paths[n] = (char *)malloc(plen + 1);
+                        memcpy(paths[n], cand, plen + 1);
+                        bufs[n] = cb; lens[n] = clen; n++;
+                    }
+                }
+                if (v >= 0 && v != u && m < MAX_EDGES) {
+                    bool dup = false;
+                    for (int e = 0; e < m; ++e) {
+                        if (edge_from[e] == (uint32_t)v && edge_to[e] == (uint32_t)u) { dup = true; break; }
+                    }
+                    if (!dup) { edge_from[m] = (uint32_t)v; edge_to[m] = (uint32_t)u; m++; }
+                }
+            }
+            pos = nl + 1;
+        }
+    }
+    free(imp_buf.ptr); free(imp_cur.ptr);
+
+    uint32_t rp_arr[MAX_MODS + 1], ci_arr[MAX_EDGES], ind_arr[MAX_MODS], ord_arr[MAX_MODS];
+    uint8_t vis_arr[MAX_MODS];
+    memset(rp_arr, 0, (size_t)(n + 1) * sizeof(uint32_t));
+    for (int e = 0; e < m; ++e) rp_arr[edge_from[e] + 1]++;
+    for (int i = 0; i < n; ++i) rp_arr[i + 1] += rp_arr[i];
+    uint32_t cur_off[MAX_MODS];
+    memcpy(cur_off, rp_arr, (size_t)n * sizeof(uint32_t));
+    for (int e = 0; e < m; ++e) ci_arr[cur_off[edge_from[e]]++] = edge_to[e];
+
+    al_span_u32 rp  = { rp_arr,  (size_t)(n + 1) };
+    al_span_u32 ci  = { ci_arr,  (size_t)m };
+    al_span_u32 ind = { ind_arr, (size_t)n };
+    al_span_u8  vis = { vis_arr, (size_t)n };
+    al_span_u32 ord = { ord_arr, (size_t)n };
+    size_t written = CALL_TOPO_SORT((size_t)n, rp, ci, ind, vis, ord);
+    if ((int)written < n) {
+        fprintf(stderr, "al1: import cycle detected (%zu/%d modules sorted)\n", written, n);
+        return -1;
+    }
+
+    *out_paths = (char **)calloc((size_t)n, sizeof(char *));
+    *out_bufs  = (uint8_t **)calloc((size_t)n, sizeof(uint8_t *));
+    *out_lens  = (size_t *)calloc((size_t)n, sizeof(size_t));
+    *out_total = 0;
+    for (int i = 0; i < n; ++i) {
+        uint32_t id = ord_arr[i];
+        (*out_paths)[i] = paths[id];
+        (*out_bufs)[i]  = bufs[id];
+        (*out_lens)[i]  = lens[id];
+        *out_total += lens[id];
+    }
+    return n;
+}
+
 int main(int argc, char **argv) {
-    if (argc < 4) {
-        fprintf(stderr, "usage:\n  %s emit-c|test-c|emit-llvm|test-llvm -o <out> <file1.al> ...\n  %s bench|bench-llvm <iters> <file1.al> ...\n", argv[0], argv[0]);
+    if (argc < 3) {
+        fprintf(stderr, "usage:\n  %s resolve <entry.al>\n  %s emit-c|test-c|emit-llvm|test-llvm [--auto] -o <out> <file1.al> ...\n  %s bench|bench-llvm [--auto] <iters> <file1.al> ...\n", argv[0], argv[0], argv[0]);
         return 1;
     }
+    bool is_resolve = (strcmp(argv[1], "resolve") == 0);
     bool is_bench = (strcmp(argv[1], "bench") == 0 || strcmp(argv[1], "bench-llvm") == 0);
     bool is_test_llvm = (strcmp(argv[1], "test-llvm") == 0);
     bool is_llvm = (strcmp(argv[1], "emit-llvm") == 0 || strcmp(argv[1], "bench-llvm") == 0 || is_test_llvm);
     bool is_test_c = (strcmp(argv[1], "test-c") == 0);
+    bool auto_discover = is_resolve;
     int iters = 1;
     const char *out_path = NULL;
-    int first_file = 2;
-    if (is_bench) {
-        iters = atoi(argv[2]);
+    int argi = 2;
+    if (!is_resolve && argi < argc && strcmp(argv[argi], "--auto") == 0) {
+        auto_discover = true;
+        argi++;
+    }
+    int first_file = argi;
+    if (is_resolve) {
+        first_file = 2;
+    } else if (is_bench && argi + 1 < argc) {
+        iters = atoi(argv[argi]);
         if (iters < 1) iters = 1;
-        first_file = 3;
-    } else if ((strcmp(argv[1], "emit-c") == 0 || is_test_c || is_llvm) && strcmp(argv[2], "-o") == 0 && argc >= 5) {
-        out_path = argv[3];
-        first_file = 4;
+        first_file = argi + 1;
+    } else if ((strcmp(argv[1], "emit-c") == 0 || is_test_c || is_llvm) && argi + 2 < argc && strcmp(argv[argi], "-o") == 0) {
+        out_path = argv[argi + 1];
+        first_file = argi + 2;
     } else {
         fprintf(stderr, "invalid arguments\n");
         return 1;
     }
 
-    int nfiles = argc - first_file;
-    uint8_t **bufs = (uint8_t **)calloc((size_t)nfiles, sizeof(uint8_t *));
-    size_t *lens = (size_t *)calloc((size_t)nfiles, sizeof(size_t));
-    size_t total_in = 0;
-    for (int i = 0; i < nfiles; ++i) {
-        bufs[i] = al1_read_file(argv[first_file + i], &lens[i]);
-        if (!bufs[i]) { fprintf(stderr, "al1: cannot read '%s'\n", argv[first_file + i]); return 2; }
-        total_in += lens[i];
-    }
-
     al_span_u64 toks    = { (uint64_t *)calloc(32768, sizeof(uint64_t)), 32768 };
     al_span_u8  scratch = { (uint8_t *)calloc(32, 1), 32 };
+
+    int nfiles = argc - first_file;
+    char **file_paths = NULL;
+    uint8_t **bufs = NULL;
+    size_t *lens = NULL;
+    size_t total_in = 0;
+    if (auto_discover) {
+        nfiles = al1_discover_graph(nfiles, argv + first_file, toks, scratch, &file_paths, &bufs, &lens, &total_in);
+        if (nfiles <= 0) return 5;
+        if (is_resolve) {
+            for (int i = 0; i < nfiles; ++i) printf("%s\n", file_paths[i]);
+            return 0;
+        }
+    } else {
+        bufs = (uint8_t **)calloc((size_t)nfiles, sizeof(uint8_t *));
+        lens = (size_t *)calloc((size_t)nfiles, sizeof(size_t));
+        for (int i = 0; i < nfiles; ++i) {
+            bufs[i] = al1_read_file(argv[first_file + i], &lens[i]);
+            if (!bufs[i]) { fprintf(stderr, "al1: cannot read '%s'\n", argv[first_file + i]); return 2; }
+            total_in += lens[i];
+        }
+    }
     al_span_u32 ast     = { (uint32_t *)calloc(131072, sizeof(uint32_t)), 131072 };
     al_span_u32 extra   = { (uint32_t *)calloc(65536, sizeof(uint32_t)), 65536 };
     al_span_u32 st      = { (uint32_t *)calloc(8, sizeof(uint32_t)), 8 };

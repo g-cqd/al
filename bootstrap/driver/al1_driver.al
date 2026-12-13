@@ -23,6 +23,8 @@ use bootstrap.emit.llvm_builder
 use bootstrap.emit.llvm_render
 use bootstrap.emit.llvm_lower_expr
 use bootstrap.emit.llvm_ast
+use bootstrap.graph.scc
+use bootstrap.graph.imports
 
 /// Stage-1 pure-`al` single-parse compiler driver (`al1`).
 pub struct Al1Driver {
@@ -119,4 +121,29 @@ pub fun al1_emit_llvm(
     mut cur: Span<u32>
 ) -> usize {
     LlvmAstLower.emit_module(src, toks, ast, extra, syms, sym_cnt: sym_cnt, mod_root: mod_root, mut out, mut cur)
+}
+
+/// Exported pure-`al` C-ABI `use`-import extractor entrypoint (SH10).
+pub fun al1_extract_imports(
+    _ src: Span<u8>,
+    mut toks: Span<u64>,
+    mut scratch: Span<u8>,
+    mut out: Span<u8>,
+    mut cur: Span<u32>
+) -> u32 {
+    ImportScanner.extract_imports(src, mut toks, mut scratch, mut out, mut cur)
+}
+
+/// Exported pure-`al` C-ABI Kahn topological sort entrypoint (SH10).
+pub fun al1_topo_sort(
+    node_count: usize,
+    _ row_ptr: Span<u32>,
+    _ col_idx: Span<u32>,
+    mut indeg: Span<u32>,
+    mut visited: Span<u8>,
+    mut out_order: Span<u32>
+) -> usize {
+    SelfHostGraph.kahn_topo_sort(
+        node_count: node_count, row_ptr, col_idx, mut indeg, mut visited, mut out_order
+    )
 }
