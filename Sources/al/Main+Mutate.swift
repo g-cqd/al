@@ -1,3 +1,4 @@
+internal import AemiJSON
 internal import AlCheck
 internal import AlMutate
 internal import AlParse
@@ -37,6 +38,24 @@ extension AlCLI {
         )
     }
 
+    private struct MutatePlanSiteJSON: Encodable {
+        let id: String
+        let file: String
+        let line: Int
+        let column: Int
+        let function: String
+        let rule: String
+        let domain: String
+        let tier: String
+        let description: String
+    }
+
+    private struct MutatePlanPayloadJSON: Encodable {
+        let totalSites: Int
+        let subsumed: Int
+        let sites: [MutatePlanSiteJSON]
+    }
+
     private static func runMutatePlan(_ args: [String]) {
         let paths = collectMutateTargetFiles(from: args)
         guard !paths.isEmpty else {
@@ -49,7 +68,7 @@ extension AlCLI {
 
         var totalSites = 0
         var totalSubsumed = 0
-        var jsonEntries: [[String: Any]] = []
+        var jsonEntries: [MutatePlanSiteJSON] = []
         var textLines: [String] = []
 
         for path in paths {
@@ -73,17 +92,19 @@ extension AlCLI {
             totalSubsumed += plan.subsumedCount
             for s in plan.sites {
                 if asJSON {
-                    jsonEntries.append([
-                        "id": s.id,
-                        "file": s.filePath,
-                        "line": s.line,
-                        "column": s.column,
-                        "function": s.functionName,
-                        "rule": s.rule.rawValue,
-                        "domain": s.domain.rawValue,
-                        "tier": s.tier.rawValue,
-                        "description": s.description
-                    ])
+                    jsonEntries.append(
+                        MutatePlanSiteJSON(
+                            id: s.id,
+                            file: s.filePath,
+                            line: s.line,
+                            column: s.column,
+                            function: s.functionName,
+                            rule: s.rule.rawValue,
+                            domain: s.domain.rawValue,
+                            tier: s.tier.rawValue,
+                            description: s.description
+                        )
+                    )
                 } else {
                     textLines.append(
                         "  [\(s.id)] \(s.filePath):\(s.line):\(s.column) \(s.functionName) (\(s.rule.rawValue)): \(s.description)"
@@ -93,12 +114,15 @@ extension AlCLI {
         }
 
         if asJSON {
-            let payload: [String: Any] = [
-                "totalSites": totalSites,
-                "subsumed": totalSubsumed,
-                "sites": jsonEntries
-            ]
-            if let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]) {
+            let payload = MutatePlanPayloadJSON(
+                totalSites: totalSites,
+                subsumed: totalSubsumed,
+                sites: jsonEntries
+            )
+            var encoder = AemiJSON.JSONEncoder()
+            encoder.prettyPrinted = true
+            encoder.options.keyOrder = .sorted
+            if let data = try? encoder.encode(payload) {
                 print(String(decoding: data, as: UTF8.self))
             }
         } else {
@@ -162,7 +186,7 @@ extension AlCLI {
         var baseline: AlMutationRunReport?
         if let basePath = optionValue(args, flag: "--baseline") {
             guard let data = try? Data(contentsOf: URL(fileURLWithPath: basePath)),
-                let decoded = try? JSONDecoder().decode(AlMutationRunReport.self, from: data)
+                let decoded = try? AemiJSON.JSONDecoder().decode(AlMutationRunReport.self, from: data)
             else {
                 writeStderr("failed reading baseline report '\(basePath)'\n")
                 exit(1)
@@ -179,7 +203,7 @@ extension AlCLI {
     private static func runMutateAnalyze(_ args: [String]) {
         guard let resultsPath = optionValue(args, flag: "--results"),
             let data = try? Data(contentsOf: URL(fileURLWithPath: resultsPath)),
-            let report = try? JSONDecoder().decode(AlMutationRunReport.self, from: data)
+            let report = try? AemiJSON.JSONDecoder().decode(AlMutationRunReport.self, from: data)
         else {
             writeStderr(
                 "usage: al mutate analyze --results <run.json> [--format text|json|agent|github-summary|html|sarif]\n"
@@ -201,7 +225,7 @@ extension AlCLI {
             exit(1)
         }
         guard let data = try? Data(contentsOf: URL(fileURLWithPath: fromPath)),
-            let report = try? JSONDecoder().decode(AlMutationRunReport.self, from: data),
+            let report = try? AemiJSON.JSONDecoder().decode(AlMutationRunReport.self, from: data),
             let outcome = report.outcomes.first(where: { $0.id == mutantID })
         else {
             writeStderr("mutant '\(mutantID)' not found in '\(fromPath)'\n")
@@ -295,13 +319,7 @@ extension AlCLI {
         for target in rawTargets {
             var isDir: ObjCBool = false
             if FileManager.default.fileExists(atPath: target, isDirectory: &isDir), isDir.boolValue {
-                if let enumerator = FileManager.default.enumerator(atPath: target) {
-                    while let rel = enumerator.nextObject() as? String {
-                        if rel.hasSuffix(".al") {
-                            out.append((target as NSString).appendingPathComponent(rel))
-                        }
-                    }
-                }
+                out.append(contentsOf: collectAlFiles(in: target))
             } else if target.hasSuffix(".al") {
                 out.append(target)
             }

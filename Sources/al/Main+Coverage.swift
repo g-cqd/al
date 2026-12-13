@@ -47,13 +47,6 @@ extension AlCLI {
     }
 
     private static func collectCoverageAlFiles(in dirPath: String) -> [String] {
-        guard let enumerator = FileManager.default.enumerator(atPath: dirPath) else { return [] }
-        var out: [String] = []
-        while let rel = enumerator.nextObject() as? String {
-            if rel.hasSuffix(".al") {
-                out.append((dirPath as NSString).appendingPathComponent(rel))
-            }
-        }
-        return out.sorted()
+        collectAlFiles(in: dirPath)
     }
 }

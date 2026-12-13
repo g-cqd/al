@@ -1,3 +1,4 @@
+internal import AemiJSON
 public import AlCheck
 internal import AlParse
 public import AlVerify
@@ -117,13 +118,14 @@ public struct AlModInterface: Codable, Sendable, Equatable {
     }
 
     public func encodeJSON() throws -> Data {
-        let enc = JSONEncoder()
-        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        var enc = AemiJSON.JSONEncoder()
+        enc.prettyPrinted = true
+        enc.options.keyOrder = .sorted
         return try enc.encode(self)
     }
 
     public static func decodeJSON(_ data: Data) throws -> AlModInterface {
-        try JSONDecoder().decode(AlModInterface.self, from: data)
+        try AemiJSON.JSONDecoder().decode(AlModInterface.self, from: data)
     }
 
     private static func summarize(fn: FunctionDecl, qualifiedName: String, proven: Bool) -> AlModFunctionSummary {

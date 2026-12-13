@@ -1,3 +1,4 @@
+internal import AemiJSON
 internal import Foundation
 
 /// Supported report formats for `al mutate run` / `al mutate analyze`.
@@ -66,8 +67,9 @@ public enum AlMutationReporter {
     }
 
     private static func renderJSON(_ report: AlMutationRunReport) -> String {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        var encoder = AemiJSON.JSONEncoder()
+        encoder.prettyPrinted = true
+        encoder.options.keyOrder = .sorted
         guard let data = try? encoder.encode(report) else { return "{}" }
         return String(decoding: data, as: UTF8.self)
     }
@@ -180,35 +182,68 @@ public enum AlMutationReporter {
             """
     }
 
+    private struct SarifRegion: Encodable {
+        let startLine: Int
+        let startColumn: Int
+    }
+    private struct SarifArtifactLocation: Encodable { let uri: String }
+    private struct SarifPhysicalLocation: Encodable {
+        let artifactLocation: SarifArtifactLocation
+        let region: SarifRegion
+    }
+    private struct SarifLocation: Encodable { let physicalLocation: SarifPhysicalLocation }
+    private struct SarifMessage: Encodable { let text: String }
+    private struct SarifResult: Encodable {
+        let ruleId: String
+        let level: String
+        let message: SarifMessage
+        let locations: [SarifLocation]
+    }
+    private struct SarifDriver: Encodable { let name: String }
+    private struct SarifTool: Encodable { let driver: SarifDriver }
+    private struct SarifRun: Encodable {
+        let tool: SarifTool
+        let results: [SarifResult]
+    }
+    private struct SarifReport: Encodable {
+        let version: String
+        let schema: String
+        let runs: [SarifRun]
+        enum CodingKeys: String, CodingKey {
+            case version
+            case schema = "$schema"
+            case runs
+        }
+    }
+
     private static func renderSARIF(_ report: AlMutationRunReport) -> String {
         let gaps = report.outcomes.filter { $0.verdict == .survived || $0.verdict == .uncovered }
-        let results: [[String: Any]] = gaps.map { o in
-            [
-                "ruleId": o.rule.rawValue,
-                "level": o.verdict == .survived ? "error" : "warning",
-                "message": ["text": "\(o.verdict.rawValue) mutant [\(o.id)] in \(o.functionName): \(o.description)"],
-                "locations": [
-                    [
-                        "physicalLocation": [
-                            "artifactLocation": ["uri": o.filePath],
-                            "region": ["startLine": max(1, o.line), "startColumn": max(1, o.column)]
-                        ]
-                    ]
+        let results: [SarifResult] = gaps.map { o in
+            SarifResult(
+                ruleId: o.rule.rawValue,
+                level: o.verdict == .survived ? "error" : "warning",
+                message: SarifMessage(
+                    text: "\(o.verdict.rawValue) mutant [\(o.id)] in \(o.functionName): \(o.description)"
+                ),
+                locations: [
+                    SarifLocation(
+                        physicalLocation: SarifPhysicalLocation(
+                            artifactLocation: SarifArtifactLocation(uri: o.filePath),
+                            region: SarifRegion(startLine: max(1, o.line), startColumn: max(1, o.column))
+                        )
+                    )
                 ]
-            ]
+            )
         }
-        let sarif: [String: Any] = [
-            "version": "2.1.0",
-            "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
-            "runs": [
-                [
-                    "tool": ["driver": ["name": "al mutate"]],
-                    "results": results
-                ]
-            ]
-        ]
-        guard let data = try? JSONSerialization.data(withJSONObject: sarif, options: [.prettyPrinted, .sortedKeys])
-        else { return "{}" }
+        let sarif = SarifReport(
+            version: "2.1.0",
+            schema: "https://json.schemastore.org/sarif-2.1.0.json",
+            runs: [SarifRun(tool: SarifTool(driver: SarifDriver(name: "al mutate")), results: results)]
+        )
+        var encoder = AemiJSON.JSONEncoder()
+        encoder.prettyPrinted = true
+        encoder.options.keyOrder = .sorted
+        guard let data = try? encoder.encode(sarif) else { return "{}" }
         return String(decoding: data, as: UTF8.self)
     }
 

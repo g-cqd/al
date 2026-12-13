@@ -1,3 +1,4 @@
+internal import AemiJSON
 public import AlParse
 public import Foundation
 
@@ -214,8 +215,8 @@ public struct SemanticSideTable: Sendable {
             directCallees: directCallees.mapValues { $0.sorted() },
             testReachableFunctions: testReachableFunctions.mapValues { $0.sorted() }
         )
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
+        var encoder = AemiJSON.JSONEncoder()
+        encoder.options.keyOrder = .sorted
         do {
             return try encoder.encode(snap)
         } catch {
@@ -225,7 +226,7 @@ public struct SemanticSideTable: Sendable {
 
     public static func decodeSnapshot(_ data: Data) throws(SnapshotError) -> Snapshot {
         do {
-            return try JSONDecoder().decode(Snapshot.self, from: data)
+            return try AemiJSON.JSONDecoder().decode(Snapshot.self, from: data)
         } catch {
             throw SnapshotError("failed to decode semantic snapshot: \(error)")
         }

@@ -1,3 +1,4 @@
+internal import AemiJSON
 internal import Foundation
 
 /// Compact JSON content-addressed verdict cache (`.al-mutate-cache/store.json`, ~150 B/mutant, zero build blobs!).
@@ -19,7 +20,7 @@ public struct AlMutationStore: Sendable, Codable {
     public static func load(from directoryOrFile: String) -> AlMutationStore {
         let url = resolveStoreURL(directoryOrFile)
         guard let data = try? Data(contentsOf: url),
-            let decoded = try? JSONDecoder().decode(AlMutationStore.self, from: data)
+            let decoded = try? AemiJSON.JSONDecoder().decode(AlMutationStore.self, from: data)
         else { return AlMutationStore() }
         return decoded
     }
@@ -27,8 +28,8 @@ public struct AlMutationStore: Sendable, Codable {
     public func save(to directoryOrFile: String) throws {
         let url = Self.resolveStoreURL(directoryOrFile)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
+        var encoder = AemiJSON.JSONEncoder()
+        encoder.options.keyOrder = .sorted
         let data = try encoder.encode(self)
         try data.write(to: url, options: .atomic)
     }
@@ -91,7 +92,7 @@ public struct AlAcceptedMutantsFile: Sendable, Equatable, Codable {
 
     public static func load(from path: String) -> AlAcceptedMutantsFile {
         guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
-            let decoded = try? JSONDecoder().decode(AlAcceptedMutantsFile.self, from: data)
+            let decoded = try? AemiJSON.JSONDecoder().decode(AlAcceptedMutantsFile.self, from: data)
         else { return AlAcceptedMutantsFile() }
         return decoded
     }
@@ -99,8 +100,9 @@ public struct AlAcceptedMutantsFile: Sendable, Equatable, Codable {
     public func save(to path: String) throws {
         let url = URL(fileURLWithPath: path)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        var encoder = AemiJSON.JSONEncoder()
+        encoder.prettyPrinted = true
+        encoder.options.keyOrder = .sorted
         let data = try encoder.encode(self)
         try data.write(to: url, options: .atomic)
     }

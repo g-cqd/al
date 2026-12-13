@@ -1,3 +1,4 @@
+internal import AemiJSON
 internal import AlCheck
 internal import AlParse
 internal import Foundation
@@ -46,8 +47,9 @@ public struct RTMAndMCDCReport: Sendable, Equatable, Codable {
     }
 
     public func encodeJSON() throws(VerificationIOError) -> String {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        var encoder = AemiJSON.JSONEncoder()
+        encoder.prettyPrinted = true
+        encoder.options.keyOrder = .sorted
         do {
             return String(decoding: try encoder.encode(self), as: UTF8.self)
         } catch {

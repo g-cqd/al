@@ -208,7 +208,7 @@ public enum LinkerDriver {
         return "\(home)/.cache/al/thinlto"
     }
 
-    internal static func runTool(_ path: String, _ args: [String]) -> (Int32, String) {
+    public static func runTool(_ path: String, _ args: [String]) -> (Int32, String) {
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: path)
         proc.arguments = args

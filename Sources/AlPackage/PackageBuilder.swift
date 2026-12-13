@@ -1,3 +1,4 @@
+internal import AemiFileSystem
 internal import AlCheck
 internal import AlEmitArm64
 internal import AlEmitLLVM
@@ -263,21 +264,12 @@ public enum PackageBuilder {
             }
             let llURL = tmpDir.appendingPathComponent("mod.ll")
             try ir.write(to: llURL, atomically: true, encoding: .utf8)
-            let p = Process()
-            p.executableURL = URL(fileURLWithPath: LinkerDriver.resolveClangPath())
             var args = ["-O3", "-Wno-override-module", "-c"]
             if emitKind == .bitcode { args.append("-flto=thin") }
             args.append(contentsOf: [llURL.path, "-o", outURL.path])
-            p.arguments = args
-            let errPipe = Pipe()
-            p.standardOutput = Pipe()
-            p.standardError = errPipe
-            try p.run()
-            let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
-            p.waitUntilExit()
-            guard p.terminationStatus == 0 else {
-                let msg = String(decoding: errData, as: UTF8.self)
-                throw PackageError("native object compilation failed: \(msg)")
+            let (status, output) = LinkerDriver.runTool(LinkerDriver.resolveClangPath(), args)
+            guard status == 0 else {
+                throw PackageError("native object compilation failed: \(output)")
             }
             return Array(try Data(contentsOf: outURL))
         } catch let err as PackageError {
@@ -332,14 +324,17 @@ public enum PackageBuilder {
             out.append(("al.toml", mTxt))
         }
         let srcDir = dir.appendingPathComponent("src")
-        if let enumerator = FileManager.default.enumerator(at: srcDir, includingPropertiesForKeys: nil) {
-            let prefix = srcDir.path + "/"
-            for case let fileURL as URL in enumerator where fileURL.pathExtension == "al" {
-                let rel =
-                    fileURL.path.hasPrefix(prefix)
-                    ? String(fileURL.path.dropFirst(prefix.count)) : fileURL.lastPathComponent
-                if rel != "lib.al", let contents = try? String(contentsOf: fileURL, encoding: .utf8) {
-                    out.append(("src/\(rel)", contents))
+        let policy = DirectoryWalk.Policy(
+            skippedNames: [".git", ".build", ".al-cache"],
+            accepts: { $0.kind == .directory || $0.name.hasSuffix(".al") }
+        )
+        if let result = try? DirectoryWalk.walk(srcDir.path, policy: policy) {
+            for entry in result.entries where entry.kind == .file && entry.relativePath.hasSuffix(".al") {
+                if entry.relativePath != "lib.al" {
+                    let fileURL = srcDir.appendingPathComponent(entry.relativePath)
+                    if let contents = try? String(contentsOf: fileURL, encoding: .utf8) {
+                        out.append(("src/\(entry.relativePath)", contents))
+                    }
                 }
             }
         }

@@ -1,3 +1,4 @@
+internal import AemiFileSystem
 internal import AlCheck
 internal import AlLink
 internal import AlLint
@@ -136,13 +137,17 @@ extension AlCLI {
     }
 
     static func collectAlFiles(in dirPath: String) -> [String] {
-        guard let enumerator = FileManager.default.enumerator(atPath: dirPath) else { return [] }
-        var out: [String] = []
-        while let rel = enumerator.nextObject() as? String {
-            if rel.hasSuffix(".al") {
-                out.append((dirPath as NSString).appendingPathComponent(rel))
+        let policy = DirectoryWalk.Policy(
+            skippedNames: [".git", ".build", ".al-cache"],
+            includesHidden: false,
+            accepts: { candidate in
+                candidate.kind == .directory || candidate.name.hasSuffix(".al")
             }
-        }
-        return out.sorted()
+        )
+        guard let result = try? DirectoryWalk.walk(dirPath, policy: policy) else { return [] }
+        return result.entries
+            .filter { $0.kind == .file && $0.relativePath.hasSuffix(".al") }
+            .map { (dirPath as NSString).appendingPathComponent($0.relativePath) }
+            .sorted()
     }
 }

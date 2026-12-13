@@ -1,3 +1,4 @@
+internal import AemiJSON
 internal import AlCheck
 internal import AlLex
 internal import AlParse
@@ -90,8 +91,9 @@ public struct AlDocGraph: Sendable, Equatable, Codable {
     }
 
     public func encodeJSON(pretty: Bool = true) throws -> String {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = pretty ? [.prettyPrinted, .sortedKeys] : [.sortedKeys]
+        var encoder = AemiJSON.JSONEncoder()
+        encoder.prettyPrinted = pretty
+        encoder.options.keyOrder = .sorted
         let data = try encoder.encode(self)
         return String(decoding: data, as: UTF8.self)
     }

@@ -1,3 +1,5 @@
+internal import AemiDigest
+internal import AemiJSON
 internal import Foundation
 
 /// Generates a deterministic CycloneDX 1.5 JSON Software Bill of Materials (SBOM)
@@ -46,7 +48,7 @@ public enum SbomGenerator {
             let caps = Set(node.auditSpecs.flatMap(\.allowedEffects)).sorted().joined(separator: ",")
             let entryPath = node.directory.appendingPathComponent("src/lib.al").path
             let entrySrc = (try? String(contentsOfFile: entryPath, encoding: .utf8)) ?? ""
-            let digest = fnv1aHex(entrySrc)
+            let digest = ContentDigest.sha256Hex(Array(entrySrc.utf8))
 
             components.append(
                 CycloneDXComponent(
@@ -69,29 +71,24 @@ public enum SbomGenerator {
         }
 
         let rootName = nodes.last?.name ?? "root"
+        let serialDigest = String(
+            ContentDigest.sha256Hex(Array(nodes.map(\.name).joined(separator: "|").utf8)).prefix(16)
+        )
         let bom = CycloneDXBom(
             bomFormat: "CycloneDX",
             specVersion: "1.5",
-            serialNumber: "urn:al-sbom:\(rootName):\(fnv1aHex(nodes.map(\.name).joined(separator: "|")))",
+            serialNumber: "urn:al-sbom:\(rootName):\(serialDigest)",
             components: components,
             dependencies: deps
         )
 
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        var encoder = AemiJSON.JSONEncoder()
+        encoder.prettyPrinted = true
+        encoder.options.keyOrder = .sorted
         do {
             return String(decoding: try encoder.encode(bom), as: UTF8.self)
         } catch {
             throw PackageError("failed to encode CycloneDX SBOM: \(error)")
         }
-    }
-
-    private static func fnv1aHex(_ text: String) -> String {
-        var hash: UInt64 = 14_695_981_039_346_656_037
-        for byte in text.utf8 {
-            hash ^= UInt64(byte)
-            hash &*= 1_099_511_628_211
-        }
-        return String(format: "%016llx", hash)
     }
 }
