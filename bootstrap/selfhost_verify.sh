@@ -69,7 +69,7 @@ echo "PASS: Wheeler Diverse Double-Compiling (DDC) parity verified (direct-LLVM 
 if [[ -x "$LLI" ]]; then
   echo ""
   echo "=== [SH16 100% Zero-Text Binary IR -> Direct LLVMBuild* ORC LLJIT] al3 jit-bin (ZERO .ll text, ZERO lli/clang/AMFI!) ==="
-  for f in stdlib/crypto/sha256.al stdlib/crypto/chacha20.al bootstrap/verify/sat_rup.al; do
+  for f in stdlib/crypto/sha256.al stdlib/crypto/chacha20.al bootstrap/verify/sat_rup.al bootstrap/tests/sh17_structs_enums_throws.al; do
     "$TMP/al3" jit-bin "$f"
   done
   echo ""

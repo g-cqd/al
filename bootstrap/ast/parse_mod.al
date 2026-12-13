@@ -89,10 +89,22 @@ pub struct AstModParser {
         AstArena.alloc(mut ast, mut st, kind: AstKind.fun_decl(), aux: flags | tf, tok: name_tok, a: meta_off, b: body)
     }
 
+    private fun skip_operator_member(_ tokens: Span<u64>, mut st: Span<u32>) {
+        let _op: u32 = AstArena.bump(tokens, mut st)
+        for tok_kind(AstArena.cur(tokens, st)) != 33 && tok_kind(AstArena.cur(tokens, st)) != 0 limit 64 {
+            let _sk: u32 = AstArena.bump(tokens, mut st)
+        }
+        AstModParser.skip_braces(tokens, mut st)
+    }
+
     private fun parse_struct_member(_ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>) -> u32 {
         var mflags: u32 = 0
         if tok_kind(AstArena.cur(tokens, st)) == 3 { let _p: u32 = AstArena.bump(tokens, mut st); mflags = 1 }
         if AstArena.tok_is_word(src, AstArena.cur(tokens, st), 0x65746176697270, len: 7) { let _pr: u32 = AstArena.bump(tokens, mut st) }
+        if AstArena.tok_is_word(src, AstArena.cur(tokens, st), 0x726F74617265706F, len: 8) {
+            AstModParser.skip_operator_member(tokens, mut st)
+            return 0
+        }
         let mk: u8 = tok_kind(AstArena.cur(tokens, st))
         if mk == 4 { return AstModParser.parse_fun(src, tokens, mut ast, mut extra, mut st, flags: mflags) }
         if mk == 11 || mk == 12 || mk == 25 {
@@ -109,6 +121,10 @@ pub struct AstModParser {
     private fun parse_struct(_ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>, is_pub: u32) -> u32 {
         let _sk: u32 = AstArena.bump(tokens, mut st)
         let name_tok: u32 = AstArena.bump(tokens, mut st)
+        // Skip optional `: Proto1, Proto2` conformance list before `{`
+        for tok_kind(AstArena.cur(tokens, st)) != 33 && tok_kind(AstArena.cur(tokens, st)) != 0 limit 32 {
+            let _skc: u32 = AstArena.bump(tokens, mut st)
+        }
         if tok_kind(AstArena.cur(tokens, st)) == 33 { let _lb: u32 = AstArena.bump(tokens, mut st) }
         var members: Span<u32> = StackBuf.alloc_u32(128)
         var n: usize = 0

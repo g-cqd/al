@@ -162,3 +162,17 @@ Eliminated textual `.ll` formatting (`LlvmRender`) AND textual `.ll` parsing (`L
 | **`al2 jit-bin` (`sha256.al`, `chacha20.al`, `sat_rup.al`)** | **`47–62 ms`** warm | Zero `.ll` text, zero `lli`/`clang`/AMFI | **3/3 NIST**, **2/2 RFC 8439**, **2/2 RUP-certified** PASS! |
 | **`al2 build-obj-bin --auto -O0` (23 mods → ARM64 `.o`)** | **`709.7 ms`** (`17%` faster than text `852.9 ms`) | `143 KB` Mach-O `.o` | `LLVMVerifyModule` PASS! |
 | **`al2 build-obj-bin --auto -O3` (23 mods → ARM64 `.o`)** | **`3,966.7 ms`** (`32%` faster than text `5,826.4 ms` under load) | `162 KB` Mach-O `.o` | Linked `al3_zerotext` hits bit-identical fixed point (`227fd57d83...9aa2f01`)! |
+
+---
+
+## Milestone SH17 — General User Structs (`%al_obj`), `self` Methods, Enums, Typed `throws`/`try`/`do-catch`, Zero-Copy `Span<u8> = "Str"` & `[...]` Array Literals in Pure-`al` `LlvmBuilder` + Direct `libLLVM` C-API
+
+Added `bootstrap/emit/llvm_obj.al` (`LlvmObjOps`) + upgraded `parse_expr.al`, `parse_mod.al`, `symbols.al`, `llvm_ir_ty.al`, `llvm_builder.al`, `llvm_render.al`, `llvm_lower_expr.al`, `llvm_ast.al`, `llvm_bin.al`, and `al1_llvm_capi.h` (`LLVMVerifyModule` enabled on both `build-obj-bin` and `jit-bin`!). All **24** transitive compiler modules (`279,529 B`, `471` symbols) are discovered automatically from a single entrypoint with **0 `al lint` violations**!
+
+| SH17 Verification Target (Compiled & Run by **Zero-Swift, Zero-C11, Zero-Text `al3 jit-bin`**) | Result |
+|---|---|
+| **`bootstrap/tests/sh17_structs_enums_throws.al`** (`Vec2` multi-field struct + `self` methods + `MathErr` enum + `throws`/`try`/`do-catch` + `Span<u8> = "Hello"` + `[10, 20, 30]`) | **1/1 PASS** (`LLVMVerifyModule` + ORC LLJIT!) |
+| **`stdlib/crypto/sha256.al`** (with `[...]` array literal + `let msg: Span<u8> = "abc"`) | **3/3 FIPS 180-4 NIST vectors PASS** |
+| **`stdlib/crypto/chacha20.al`** & **`bootstrap/verify/sat_rup.al`** | **2/2 RFC 8439** & **2/2 RUP-certified SAT** PASS |
+| **24-Module Fixed Point (`al2.ll == al3.ll == al4_zerotext.ll`)** | **`b566958a44...0a9f31`** (`637,712 B` IR, **`4.36–5.17 ms/pass`**, **`51.6–61.1 MB/s`** zero-text binary!) |
+| **Wheeler DDC Cross-Check (`al3` direct-LLVM == `al2_c` C11)** | **`12a6b3574f...253d332`** PASS |

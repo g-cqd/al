@@ -22,6 +22,7 @@ pub struct LlvmTy {
     pub fun llvm_ty() -> LlvmTy  { LlvmTy(id: 10) }
     pub fun llvm_op() -> LlvmTy  { LlvmTy(id: 11) }
     pub fun llvm_val() -> LlvmTy { LlvmTy(id: 12) }
+    pub fun user_obj() -> LlvmTy { LlvmTy(id: 13) }
 
     pub fun from_id(_ raw: u32) -> LlvmTy { LlvmTy(id: raw) }
     pub fun is_eq(_ a: LlvmTy, _ b: LlvmTy) -> bool { a.id == b.id }
@@ -31,7 +32,7 @@ pub struct LlvmTy {
         b
     }
 
-    /// Maps compact `SemaTy` code (`0..15`) to nominal `LlvmTy`.
+    /// Maps compact `SemaTy` code (`0..16`) to nominal `LlvmTy`.
     pub fun from_sema(_ st: u32) -> LlvmTy {
         switch st {
             case 0 { return LlvmTy.void_ty() }; case 1 { return LlvmTy.i1() }
@@ -40,7 +41,7 @@ pub struct LlvmTy {
             case 9 { return LlvmTy.ptr_ty() }; case 10 { return LlvmTy.span_u8() }
             case 11 { return LlvmTy.span_u32() }; case 12 { return LlvmTy.span_u64() }
             case 13 { return LlvmTy.llvm_ty() }; case 14 { return LlvmTy.llvm_op() }
-            case 15 { return LlvmTy.llvm_val() }
+            case 15 { return LlvmTy.llvm_val() }; case 16 { return LlvmTy.user_obj() }
             default { return LlvmTy.i64() }
         }
         LlvmTy.i64()
@@ -121,6 +122,11 @@ pub struct LlvmOp {
     pub fun field_get() -> LlvmOp   { LlvmOp(code: 38) }
     pub fun ret_zero() -> LlvmOp    { LlvmOp(code: 39) }
     pub fun phi2() -> LlvmOp        { LlvmOp(code: 40) }
+    pub fun obj_zero() -> LlvmOp    { LlvmOp(code: 41) }
+    pub fun obj_set() -> LlvmOp     { LlvmOp(code: 42) }
+    pub fun obj_get() -> LlvmOp     { LlvmOp(code: 43) }
+    pub fun err_op() -> LlvmOp      { LlvmOp(code: 44) }
+    pub fun str_span() -> LlvmOp    { LlvmOp(code: 45) }
 
     pub fun from_code(_ raw: u32) -> LlvmOp { LlvmOp(code: raw) }
     pub fun is_cmp(_ op: LlvmOp) -> bool { op.code >= 15 && op.code <= 20 }

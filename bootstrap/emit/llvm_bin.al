@@ -10,6 +10,7 @@ use bootstrap.ast.arena
 use bootstrap.sema.symbols
 use bootstrap.emit.llvm_ir_ty
 use bootstrap.emit.llvm_builder
+use bootstrap.emit.llvm_obj
 use bootstrap.emit.llvm_lower_expr
 use bootstrap.emit.llvm_ast
 
@@ -68,10 +69,10 @@ pub struct LlvmBinEmit {
         for i in 0..p_cnt {
             if p_off +% i < extra.len {
                 let pn: u32 = extra[p_off +% i]
-                let pty: LlvmTy = LlvmTy.from_sema(SemaTable.resolve_type(src, tokens, ast, AstArena.node_a(ast, pn)))
+                let pty: LlvmTy = LlvmObjOps.param_llvm_ty(src, tokens, ast, pn)
                 if i < 16 { packed_params = packed_params | (((pty.id & 0xF) as u64) << ((i *% 4) as u64)) }
-                let pv: LlvmVal = LlvmBuilder.param_ssa(param_idx: i as u32, pty)
-                LlvmExprLower.lvar_bind_ssa(src, tokens, AstArena.node_tok(ast, pn), pv, mut lvars, mut bst)
+                let p_otok: u32 = LlvmObjOps.param_owner_tok(ast, pn, pty: pty, owner_tok: owner_tok)
+                LlvmObjOps.lvar_bind_ssa_owner(src, tokens, AstArena.node_tok(ast, pn), LlvmBuilder.param_ssa(param_idx: i as u32, pty), owner_tok: p_otok, mut lvars, mut bst)
             }
         }
         LlvmAstLower.lower_block(src, tokens, ast, extra, syms, mut lvars, body, tail_ret: !LlvmTy.is_eq(ret_ty, LlvmTy.void_ty()), mut ir, mut bst, mut cpool)

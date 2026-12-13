@@ -124,43 +124,41 @@ pub struct AstExprParser {
         AstArena.commit_list(mut extra, mut st, args, count: n)
     }
 
-    private fun parse_primary(
-        _ src: Span<u8>,
-        _ tokens: Span<u64>,
-        mut ast: Span<u32>,
-        mut extra: Span<u32>,
-        mut st: Span<u32>
+    private fun parse_array_lit(
+        _ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>
     ) -> u32 {
-        let t: u64 = AstArena.cur(tokens, st)
-        let k: u8 = tok_kind(t)
-        if k == 26 {
-            let ti: u32 = AstArena.bump(tokens, mut st)
-            return AstArena.alloc(mut ast, mut st, kind: AstKind.int_lit(), aux: 0, tok: ti, a: 0, b: 0)
+        let lb: u32 = AstArena.bump(tokens, mut st)
+        var elems: Span<u32> = StackBuf.alloc_u32(64)
+        var n: usize = 0
+        for tok_kind(AstArena.cur(tokens, st)) != 38 && tok_kind(AstArena.cur(tokens, st)) != 0 limit 64 {
+            let e: u32 = AstExprParser.parse_expr(src, tokens, mut ast, mut extra, mut st)
+            if n < elems.len { elems[n] = e; n = n +% 1 }
+            if tok_kind(AstArena.cur(tokens, st)) == 39 { let _c: u32 = AstArena.bump(tokens, mut st) } else { break }
         }
-        if k == 23 || k == 24 {
-            let ti: u32 = AstArena.bump(tokens, mut st)
-            return AstArena.alloc(mut ast, mut st, kind: AstKind.bool_lit(), aux: k == 23 ? 1 : 0, tok: ti, a: 0, b: 0)
+        if tok_kind(AstArena.cur(tokens, st)) == 38 { let _rb: u32 = AstArena.bump(tokens, mut st) }
+        let off: u32 = AstArena.commit_list(mut extra, mut st, elems, count: n)
+        AstArena.alloc(mut ast, mut st, kind: AstKind.struct_lit(), aux: n as u32, tok: lb, a: off, b: n as u32)
+    }
+
+    private fun parse_primary(
+        _ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>
+    ) -> u32 {
+        let k: u8 = tok_kind(AstArena.cur(tokens, st))
+        switch k {
+            case 26 { return AstArena.alloc(mut ast, mut st, kind: AstKind.int_lit(), aux: 0, tok: AstArena.bump(tokens, mut st), a: 0, b: 0) }
+            case 23, 24 { return AstArena.alloc(mut ast, mut st, kind: AstKind.bool_lit(), aux: k == 23 ? 1 : 0, tok: AstArena.bump(tokens, mut st), a: 0, b: 0) }
+            case 29, 30 { return AstArena.alloc(mut ast, mut st, kind: AstKind.str_lit(), aux: k == 30 ? 1 : 0, tok: AstArena.bump(tokens, mut st), a: 0, b: 0) }
+            case 28 { return AstArena.alloc(mut ast, mut st, kind: AstKind.char_lit(), aux: 0, tok: AstArena.bump(tokens, mut st), a: 0, b: 0) }
+            case 25 { return AstArena.alloc(mut ast, mut st, kind: AstKind.ident(), aux: 0, tok: AstArena.bump(tokens, mut st), a: 0, b: 0) }
+            case 37 { return AstExprParser.parse_array_lit(src, tokens, mut ast, mut extra, mut st) }
+            case 35 {
+                let _lp: u32 = AstArena.bump(tokens, mut st)
+                let inner: u32 = AstExprParser.parse_expr(src, tokens, mut ast, mut extra, mut st)
+                if tok_kind(AstArena.cur(tokens, st)) == 36 { let _rp: u32 = AstArena.bump(tokens, mut st) }
+                return inner
+            }
+            default { AstArena.fail(mut st); let _skip: u32 = AstArena.bump(tokens, mut st); return 0 }
         }
-        if k == 29 || k == 30 {
-            let ti: u32 = AstArena.bump(tokens, mut st)
-            return AstArena.alloc(mut ast, mut st, kind: AstKind.str_lit(), aux: k == 30 ? 1 : 0, tok: ti, a: 0, b: 0)
-        }
-        if k == 28 {
-            let ti: u32 = AstArena.bump(tokens, mut st)
-            return AstArena.alloc(mut ast, mut st, kind: AstKind.char_lit(), aux: 0, tok: ti, a: 0, b: 0)
-        }
-        if k == 25 {
-            let ti: u32 = AstArena.bump(tokens, mut st)
-            return AstArena.alloc(mut ast, mut st, kind: AstKind.ident(), aux: 0, tok: ti, a: 0, b: 0)
-        }
-        if k == 35 {
-            let _lp: u32 = AstArena.bump(tokens, mut st)
-            let inner: u32 = AstExprParser.parse_expr(src, tokens, mut ast, mut extra, mut st)
-            if tok_kind(AstArena.cur(tokens, st)) == 36 { let _rp: u32 = AstArena.bump(tokens, mut st) }
-            return inner
-        }
-        AstArena.fail(mut st)
-        let _skip: u32 = AstArena.bump(tokens, mut st)
         0
     }
 

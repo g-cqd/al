@@ -151,8 +151,10 @@ static bool al1_llvm_capi_load(al1_llvm_capi *c) {
 }
 
 typedef struct {
-    al_llvm_ty_t tys[16]; /* indexed by LlvmTy.id 0..12 */
+    al_llvm_ty_t tys[16]; /* indexed by LlvmTy.id 0..13 */
     al_llvm_val_t fn_str_byte;
+    al_llvm_val_t g_err_flag;
+    al_llvm_val_t g_err_val;
     al_llvm_attr_t attr_nounwind;
 } al1_capi_types;
 
@@ -193,7 +195,7 @@ static void al1_build_fn_name(const al1_bin_file *bf, uint32_t flags, uint32_t t
 }
 
 static al_llvm_ty_t al1_ty_of(const al1_capi_types *ct, uint32_t id) {
-    return (id <= 12U) ? ct->tys[id] : ct->tys[5];
+    return (id <= 13U) ? ct->tys[id] : ct->tys[5];
 }
 
 static al_llvm_val_t al1_resolve_operand(
@@ -273,6 +275,14 @@ static void al1_capi_init_types(const al1_llvm_capi *c, al_llvm_ctx_t ctx, al_ll
     al_llvm_ty_t lv_f[2] = { ct->tys[4], lt_st };
     c->struct_set_body(lv_st, lv_f, 2, 0);
     ct->tys[12] = lv_st;
+    ct->tys[13] = c->arr_ty2(ct->tys[5], 8); /* %al_obj = [8 x i64] */
+
+    ct->g_err_flag = c->add_global(mod, ct->tys[1], "__al_err_flag");
+    c->set_linkage(ct->g_err_flag, 8);
+    c->set_init(ct->g_err_flag, c->const_int(ct->tys[1], 0, 0));
+    ct->g_err_val = c->add_global(mod, ct->tys[5], "__al_err_val");
+    c->set_linkage(ct->g_err_val, 8);
+    c->set_init(ct->g_err_val, c->const_int(ct->tys[5], 0, 0));
 
     unsigned nw_k = c->attr_kind("nounwind", 8);
     ct->attr_nounwind = c->create_attr(ctx, nw_k, 0);
@@ -363,24 +373,14 @@ static al_llvm_mod_t al1_capi_build_module(
             al1_build_fn_name(bf, flags, test_id, owner_tok, name_tok, fname, sizeof(fname));
             al_llvm_val_t fn = c->get_fn(mod, fname);
 
-            /* Pre-create entry + all labeled basic blocks */
+            /* Pre-create entry + ONLY basic blocks actually emitted (`op == 30`) so unused label IDs never leave empty BBs */
             al_llvm_bb_t entry_bb = c->append_bb(ctx, fn, "entry");
-            uint32_t max_lbl = 0;
-            bool has_lbl = false;
             for (size_t k = 0; k < inst_cnt; ++k) {
                 uint64_t iw = ir[k * 2U];
-                uint32_t op = (uint32_t)(iw & 0xFFULL);
-                if (op == 30U || op == 28U || op == 29U) {
+                if ((uint32_t)(iw & 0xFFULL) == 30U) {
                     uint32_t d = (uint32_t)((iw >> 16) & 0xFFFFULL);
-                    if (d < 2048U && (!has_lbl || d > max_lbl)) { max_lbl = d; has_lbl = true; }
-                    if (op == 29U) {
-                        uint32_t r = (uint32_t)((iw >> 48) & 0xFFFFULL);
-                        if (r < 2048U && (!has_lbl || r > max_lbl)) { max_lbl = r; has_lbl = true; }
-                    }
+                    if (d < 2048U) bbs[d] = c->append_bb(ctx, fn, "L");
                 }
-            }
-            if (has_lbl) {
-                for (uint32_t l = 0; l <= max_lbl; ++l) bbs[l] = c->append_bb(ctx, fn, "L");
             }
             c->pos_end(b, entry_bb);
 
@@ -476,6 +476,28 @@ static al_llvm_mod_t al1_capi_build_module(
                                 res, ty_id, lhs, rhs, (uint32_t)(aux & 0xFFFFFFFFULL), (uint32_t)(aux >> 32)
                             };
                         }
+                        break;
+                    }
+                    case 41: res = c->const_null(ct.tys[13]); break;
+                    case 42: res = c->b_insert(b, al1_resolve_operand(c, &ct, fn, vregs, lhs, 13), al1_resolve_operand(c, &ct, fn, vregs, rhs, 5), (unsigned)aux, ""); break;
+                    case 43: res = c->b_extract(b, al1_resolve_operand(c, &ct, fn, vregs, lhs, 13), rhs, ""); break;
+                    case 44: {
+                        if (aux == 0ULL) {
+                            c->b_store(b, al1_resolve_operand(c, &ct, fn, vregs, lhs, 5), ct.g_err_val);
+                            c->b_store(b, c->const_int(ct.tys[1], 1, 0), ct.g_err_flag);
+                        } else if (aux == 1ULL) {
+                            res = c->b_load2(b, ct.tys[1], ct.g_err_flag, "");
+                        } else if (aux == 2ULL) {
+                            c->b_store(b, c->const_int(ct.tys[1], 0, 0), ct.g_err_flag);
+                        } else {
+                            res = c->b_load2(b, ct.tys[5], ct.g_err_val, "");
+                        }
+                        break;
+                    }
+                    case 45: {
+                        al_llvm_val_t g = al1_make_str_global(c, ctx, mod, bf, lhs, rhs);
+                        al_llvm_val_t s0 = c->b_insert(b, c->get_undef(ct.tys[7]), g, 0, "");
+                        res = c->b_insert(b, s0, c->const_int(ct.tys[5], (unsigned long long)aux, 0), 1, "");
                         break;
                     }
                     default: break;
@@ -591,6 +613,13 @@ static int al1_capi_run_jit(int nfiles, const al1_bin_file *files, uint32_t tota
     if (!al1_llvm_capi_load(&c)) return 40;
     al_llvm_ctx_t ctx = c.base.ctx_create();
     al_llvm_mod_t mod = al1_capi_build_module(&c, ctx, nfiles, files, true, total_tests);
+    char *ver_err = NULL;
+    if (c.verify_mod(mod, 2, &ver_err) != 0) {
+        fprintf(stderr, "al1-capi-jit: LLVMVerifyModule failed:\n%s\n", ver_err ? ver_err : "");
+        if (ver_err) c.base.dispose_msg(ver_err);
+        c.base.dispose_mod(mod); c.base.ctx_dispose(ctx);
+        return 44;
+    }
 
     al_llvm_jit_t jit = NULL;
     if (!al1_llvm_check_err(&c.base, c.base.orc_create_lljit(&jit, NULL), "CAPI LLVMOrcCreateLLJIT")) {

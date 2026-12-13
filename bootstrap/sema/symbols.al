@@ -25,7 +25,7 @@ pub struct SemaTy {
     pub fun ty_span_u64() -> u32 { 12 }
     pub fun ty_span_i64() -> u32 { 13 }
     pub fun ty_span_usize() -> u32 { 14 }
-    pub fun ty_user() -> u32 { 15 }
+    pub fun ty_user() -> u32 { 16 }
 }
 
 /// Flat stride-4 symbol & type table operating over `AstArena` nodes.
@@ -148,7 +148,10 @@ pub struct SemaTable {
         let hi: usize = (p_cnt as usize) <= 16 ? (p_cnt as usize) : 16
         for i in 0..hi {
             if p_off +% i < extra.len {
-                let pty: u32 = SemaTable.resolve_type(src, tokens, ast, AstArena.node_a(ast, extra[p_off +% i]))
+                let pnode: u32 = extra[p_off +% i]
+                let paux: u32 = AstArena.node_aux(ast, pnode)
+                let pty: u32 = paux == 3 ? SemaTy.ty_str()
+                    : (paux == 2 ? SemaTy.ty_user() : SemaTable.resolve_type(src, tokens, ast, AstArena.node_a(ast, pnode)))
                 packed_params = packed_params | (((pty & 0xF) as u64) << ((i *% 4) as u64))
             }
         }
@@ -170,7 +173,74 @@ pub struct SemaTable {
         if is_new { sym_st[0] = (idx +% 1) as u32 }
     }
 
-    /// Indexes all top-level functions and struct methods in `mod_root` into `syms`.
+    private fun register_entry(
+        _ key_raw: u64, ret_ty: u32, param_cnt: u32, flags: u32, file_id: u32, owner_tok: u32,
+        node: u32, name_tok: u32, packed: u64, mut syms: Span<u64>, mut sym_st: Span<u32>
+    ) {
+        if sym_st.len < 2 { return }
+        let idx: usize = sym_st[0] as usize
+        let key: u64 = key_raw != 0 ? key_raw : 1
+        let slot: usize = SemaTable.find_insert_slot(syms, key, fallback_idx: idx)
+        let sbase: usize = slot *% 4
+        if sbase +% 3 >= syms.len { return }
+        let is_new: bool = syms[sbase] == 0
+        syms[sbase] = key
+        syms[sbase +% 1] = SemaTable.pack_meta(
+            ret_ty: ret_ty & 0xFF, param_cnt: param_cnt & 0xFF, flags: flags & 0xFF,
+            file_id: file_id & 0xFF, owner_tok: owner_tok
+        )
+        syms[sbase +% 2] = (node as u64) | ((name_tok as u64) << 32)
+        syms[sbase +% 3] = packed
+        if is_new { sym_st[0] = (idx +% 1) as u32 }
+    }
+
+    private fun index_struct(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        st_node: u32, file_id: u32, mut syms: Span<u64>, mut sym_st: Span<u32>
+    ) {
+        let st_tok: u32 = AstArena.node_tok(ast, st_node)
+        let m_off: usize = AstArena.node_a(ast, st_node) as usize
+        let m_cnt: usize = AstArena.node_b(ast, st_node) as usize
+        var fidx: u32 = 0
+        var packed_ftys: u64 = 0
+        for j in 0..m_cnt {
+            if m_off +% j >= extra.len { break }
+            let m: u32 = extra[m_off +% j]
+            let mk: u32 = AstArena.node_kind(ast, m)
+            if mk == AstKind.fun_decl() {
+                SemaTable.register_fun(src, tokens, ast, extra, fn_node: m, owner_tok: st_tok, file_id: file_id, mut syms, mut sym_st)
+            } else if mk == AstKind.field_decl() {
+                let ftok: u32 = AstArena.node_tok(ast, m)
+                let fty: u32 = SemaTable.resolve_type(src, tokens, ast, AstArena.node_a(ast, m))
+                if fidx < 8 { packed_ftys = packed_ftys | (((fty & 0xFF) as u64) << ((fidx *% 8) as u64)) }
+                let fh: u64 = SemaTable.qual_hash(src, tokens, owner_tok: st_tok, name_tok: ftok)
+                SemaTable.register_entry(fh, ret_ty: fty, param_cnt: fidx, flags: 0x40, file_id: file_id, owner_tok: st_tok, node: m, name_tok: ftok, packed: 0, mut syms, mut sym_st)
+                fidx = fidx +% 1
+            }
+        }
+        let sh: u64 = SemaTable.qual_hash(src, tokens, owner_tok: 0xFFFF_FFFF, name_tok: st_tok)
+        SemaTable.register_entry(sh, ret_ty: SemaTy.ty_user(), param_cnt: fidx, flags: 0x20, file_id: file_id, owner_tok: st_tok, node: st_node, name_tok: st_tok, packed: packed_ftys, mut syms, mut sym_st)
+    }
+
+    private fun index_enum(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        en_node: u32, file_id: u32, mut syms: Span<u64>, mut sym_st: Span<u32>
+    ) {
+        let en_tok: u32 = AstArena.node_tok(ast, en_node)
+        let c_off: usize = AstArena.node_a(ast, en_node) as usize
+        let c_cnt: usize = AstArena.node_b(ast, en_node) as usize
+        for j in 0..c_cnt {
+            if c_off +% j >= extra.len { break }
+            let cn: u32 = extra[c_off +% j]
+            let ctok: u32 = AstArena.node_tok(ast, cn)
+            let ch: u64 = SemaTable.qual_hash(src, tokens, owner_tok: en_tok, name_tok: ctok)
+            SemaTable.register_entry(ch, ret_ty: SemaTy.ty_u32(), param_cnt: j as u32, flags: 0x80, file_id: file_id, owner_tok: en_tok, node: cn, name_tok: ctok, packed: 0, mut syms, mut sym_st)
+        }
+        let eh: u64 = SemaTable.qual_hash(src, tokens, owner_tok: 0xFFFF_FFFF, name_tok: en_tok)
+        SemaTable.register_entry(eh, ret_ty: SemaTy.ty_u32(), param_cnt: c_cnt as u32, flags: 0x80, file_id: file_id, owner_tok: en_tok, node: en_node, name_tok: en_tok, packed: 0, mut syms, mut sym_st)
+    }
+
+    /// Indexes all top-level functions, struct methods/fields, and enum cases in `mod_root` into `syms`.
     /// Returns total registered symbol count (`sym_st[0]`).
     pub fun index_module(
         _ src: Span<u8>,
@@ -193,19 +263,9 @@ pub struct SemaTable {
                     src, tokens, ast, extra, fn_node: d, owner_tok: 0xFFFF_FFFF, file_id: file_id, mut syms, mut sym_st
                 )
             } else if dk == AstKind.struct_decl() {
-                let st_tok: u32 = AstArena.node_tok(ast, d)
-                let m_off: usize = AstArena.node_a(ast, d) as usize
-                let m_cnt: usize = AstArena.node_b(ast, d) as usize
-                for j in 0..m_cnt {
-                    if m_off +% j < extra.len {
-                        let m: u32 = extra[m_off +% j]
-                        if AstArena.node_kind(ast, m) == AstKind.fun_decl() {
-                            SemaTable.register_fun(
-                                src, tokens, ast, extra, fn_node: m, owner_tok: st_tok, file_id: file_id, mut syms, mut sym_st
-                            )
-                        }
-                    }
-                }
+                SemaTable.index_struct(src, tokens, ast, extra, st_node: d, file_id: file_id, mut syms, mut sym_st)
+            } else if dk == AstKind.enum_decl() {
+                SemaTable.index_enum(src, tokens, ast, extra, en_node: d, file_id: file_id, mut syms, mut sym_st)
             }
         }
         sym_st.len > 0 ? sym_st[0] : 0
@@ -236,6 +296,18 @@ pub struct SemaTable {
     pub fun sym_ret_ty(_ syms: Span<u64>, _ sym_idx: u32) -> u32 {
         let base: usize = ((sym_idx as usize) *% 4) +% 1
         base < syms.len ? SemaTable.meta_ret_ty(syms[base]) : 0
+    }
+
+    /// Extracts the flags byte (`0x20` struct, `0x40` field, `0x80` enum/case) of symbol `sym_idx`.
+    pub fun sym_flags(_ syms: Span<u64>, _ sym_idx: u32) -> u32 {
+        let base: usize = ((sym_idx as usize) *% 4) +% 1
+        base < syms.len ? SemaTable.meta_flags(syms[base]) : 0
+    }
+
+    /// Extracts `param_cnt` (or field index / enum tag) of symbol `sym_idx`.
+    pub fun sym_param_cnt(_ syms: Span<u64>, _ sym_idx: u32) -> u32 {
+        let base: usize = ((sym_idx as usize) *% 4) +% 1
+        base < syms.len ? SemaTable.meta_param_cnt(syms[base]) : 0
     }
 
     /// Extracts parameter `p_idx`'s 4-bit type tag from symbol `sym_idx`.

@@ -16,7 +16,7 @@ pub struct LlvmBuilder {
         bst[0] = 0; bst[1] = 1; bst[2] = 0; bst[3] = 0
         bst[4] = 0; bst[5] = 0; bst[6] = 0; bst[7] = 0
         if bst.len >= 28 { bst[27] = 0 }
-        if bst.len >= 30 { bst[29] = 0xFFFF_FFFF }
+        if bst.len >= 31 { bst[29] = 0xFFFF_FFFF; bst[30] = 0 }
     }
 
     pub fun next_vreg(mut bst: Span<u32>) -> u32 { let r: u32 = bst[1]; bst[1] = r +% 1; r }
