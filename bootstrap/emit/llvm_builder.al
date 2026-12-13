@@ -16,19 +16,11 @@ pub struct LlvmBuilder {
         bst[0] = 0; bst[1] = 1; bst[2] = 0; bst[3] = 0
         bst[4] = 0; bst[5] = 0; bst[6] = 0; bst[7] = 0
         if bst.len >= 28 { bst[27] = 0 }
+        if bst.len >= 30 { bst[29] = 0xFFFF_FFFF }
     }
 
-    pub fun next_vreg(mut bst: Span<u32>) -> u32 {
-        let r: u32 = bst[1]
-        bst[1] = r +% 1
-        r
-    }
-
-    pub fun next_lbl(mut bst: Span<u32>) -> u32 {
-        let l: u32 = bst[2]
-        bst[2] = l +% 1
-        l
-    }
+    pub fun next_vreg(mut bst: Span<u32>) -> u32 { let r: u32 = bst[1]; bst[1] = r +% 1; r }
+    pub fun next_lbl(mut bst: Span<u32>) -> u32 { let l: u32 = bst[2]; bst[2] = l +% 1; l }
 
     private fun push(
         mut ir: Span<u64>, mut bst: Span<u32>,
@@ -42,14 +34,24 @@ pub struct LlvmBuilder {
         bst[0] = (n +% 1) as u32
     }
 
-    /// Emits a typed integer constant (`i1`, `i8`, `i16`, `i32`, `i64`).
+    /// Emits a typed integer constant (`i1`..`i64`); packs `0..16383` inline (`0xC000 | val`) with ZERO IR instructions!
     pub fun iconst(mut ir: Span<u64>, mut bst: Span<u32>, _ ty: LlvmTy, _ val: u64) -> LlvmVal {
+        let bits: u32 = LlvmTy.int_bits(ty)
+        let eff: u64 = bits == 1 ? (val != 0 ? 1 : 0) : (bits == 8 ? (val & 0xFF) : (bits == 16 ? (val & 0xFFFF) : val))
+        if bits > 0 && eff < 16384 {
+            return LlvmVal(reg: 0xC000 | (eff as u32), ty: ty)
+        }
         let r: u32 = LlvmBuilder.next_vreg(mut bst)
-        LlvmBuilder.push(mut ir, mut bst, LlvmOp.iconst(), ty, dst: r, lhs: 0, rhs: 0, aux: val)
+        LlvmBuilder.push(mut ir, mut bst, LlvmOp.iconst(), ty, dst: r, lhs: 0, rhs: 0, aux: eff)
         LlvmVal(reg: r, ty: ty)
     }
 
-    /// Strictly coerces an integer `LlvmVal` to `target` via `ZExt`, `Trunc`, or `icmp ne 0` (to `i1`).
+    /// Returns a direct SSA handle to function parameter `%p<param_idx>` (`0x8000 | idx`) — ZERO `alloca`/`store`/`load`!
+    pub fun param_ssa(param_idx: u32, _ ty: LlvmTy) -> LlvmVal {
+        LlvmVal(reg: 0x8000 | (param_idx & 0x3FFF), ty: ty)
+    }
+
+    /// Strictly coerces an integer `LlvmVal` to `target` via compile-time inline folding, `ZExt`, `Trunc`, or `icmp ne 0`.
     pub fun coerce(mut ir: Span<u64>, mut bst: Span<u32>, _ val: LlvmVal, to target: LlvmTy) -> LlvmVal {
         if LlvmTy.is_eq(val.ty, target) { return val }
         let src_b: u32 = LlvmTy.int_bits(val.ty)
@@ -58,12 +60,17 @@ pub struct LlvmBuilder {
             if bst.len >= 5 { bst[4] = bst[4] +% 1 }
             return val
         }
+        // Compile-time fold inline immediates (`0xC000..0xFFFF`) with ZERO instructions!
+        if val.reg >= 0xC000 {
+            let imm: u32 = val.reg & 0x3FFF
+            let clamped: u32 = dst_b == 1 ? (imm != 0 ? 1 : 0) : (dst_b == 8 ? (imm & 0xFF) : imm)
+            return LlvmVal(reg: 0xC000 | clamped, ty: target)
+        }
         let r: u32 = LlvmBuilder.next_vreg(mut bst)
         if dst_b > src_b {
             LlvmBuilder.push(mut ir, mut bst, LlvmOp.zext(), target, dst: r, lhs: val.reg, rhs: 0, aux: val.ty.id as u64)
         } else if LlvmTy.is_eq(target, LlvmTy.i1()) {
-            let z: LlvmVal = LlvmBuilder.iconst(mut ir, mut bst, val.ty, 0)
-            LlvmBuilder.push(mut ir, mut bst, LlvmOp.icmp_ne(), val.ty, dst: r, lhs: val.reg, rhs: z.reg, aux: 0)
+            LlvmBuilder.push(mut ir, mut bst, LlvmOp.icmp_ne(), val.ty, dst: r, lhs: val.reg, rhs: 0xC000, aux: 0)
         } else {
             LlvmBuilder.push(mut ir, mut bst, LlvmOp.trunc(), target, dst: r, lhs: val.reg, rhs: 0, aux: val.ty.id as u64)
         }
@@ -75,13 +82,6 @@ pub struct LlvmBuilder {
         let r: u32 = LlvmBuilder.next_vreg(mut bst)
         LlvmBuilder.push(mut ir, mut bst, LlvmOp.alloca(), ty, dst: r, lhs: 0, rhs: 0, aux: 0)
         LlvmVal(reg: r, ty: LlvmTy.ptr_ty())
-    }
-
-    /// Allocates a parameter slot and stores `%p<param_idx>` of exact type `ty` into it.
-    pub fun bind_param(mut ir: Span<u64>, mut bst: Span<u32>, param_idx: u32, _ ty: LlvmTy) -> LlvmVal {
-        let slot: u32 = LlvmBuilder.next_vreg(mut bst)
-        LlvmBuilder.push(mut ir, mut bst, LlvmOp.param_bind(), ty, dst: slot, lhs: param_idx, rhs: 0, aux: 0)
-        LlvmVal(reg: slot, ty: LlvmTy.ptr_ty())
     }
 
     /// Loads a value of exact type `ty` from `ptr` (validates `ptr.ty == LlvmTy.ptr_ty()`).
@@ -99,11 +99,29 @@ pub struct LlvmBuilder {
         LlvmBuilder.push(mut ir, mut bst, LlvmOp.store(), ty, dst: 0, lhs: typed_v.reg, rhs: ptr.reg, aux: 0)
     }
 
-    /// Emits a type-checked binary arithmetic/bitwise/shift instruction (widens narrower operand cleanly).
+    private fun pow2_shift(_ k: u32) -> u32 {
+        switch k { case 2 { 1 } case 4 { 2 } case 8 { 3 } default { 0 } }
+    }
+
+    private fun is_zero_id_op(_ c: u32) -> bool { c == 5 || c == 6 || (c >= 11 && c <= 14) }
+
+    /// Emits a type-checked binary arithmetic/bitwise/shift instruction with algebraic simplification
+    /// and power-of-two `mul -> shl` strength reduction.
     pub fun binop(mut ir: Span<u64>, mut bst: Span<u32>, _ op: LlvmOp, _ lhs: LlvmVal, _ rhs: LlvmVal) -> LlvmVal {
         let common: LlvmTy = LlvmTy.wider(lhs.ty, rhs.ty)
         let a: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, lhs, to: common)
         let b: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, rhs, to: common)
+        if b.reg == 0xC000 && LlvmBuilder.is_zero_id_op(op.code) { return a }
+        if op.code == 7 && b.reg >= 0xC000 {
+            let k: u32 = b.reg & 0x3FFF
+            if k == 1 { return a }
+            let sh: u32 = LlvmBuilder.pow2_shift(k)
+            if sh != 0 {
+                let r2: u32 = LlvmBuilder.next_vreg(mut bst)
+                LlvmBuilder.push(mut ir, mut bst, LlvmOp.shl(), common, dst: r2, lhs: a.reg, rhs: 0xC000 | sh, aux: 0)
+                return LlvmVal(reg: r2, ty: common)
+            }
+        }
         let r: u32 = LlvmBuilder.next_vreg(mut bst)
         LlvmBuilder.push(mut ir, mut bst, op, common, dst: r, lhs: a.reg, rhs: b.reg, aux: 0)
         LlvmVal(reg: r, ty: common)
@@ -117,19 +135,6 @@ pub struct LlvmBuilder {
         let r: u32 = LlvmBuilder.next_vreg(mut bst)
         LlvmBuilder.push(mut ir, mut bst, op, common, dst: r, lhs: a.reg, rhs: b.reg, aux: 0)
         LlvmVal(reg: r, ty: LlvmTy.i1())
-    }
-
-    /// Emits `select i1 cond, T then_v, T else_v` with strict condition (`i1`) and branch-type matching.
-    pub fun select_val(
-        mut ir: Span<u64>, mut bst: Span<u32>, cond: LlvmVal, _ then_v: LlvmVal, _ else_v: LlvmVal
-    ) -> LlvmVal {
-        let c1: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, cond, to: LlvmTy.i1())
-        let common: LlvmTy = LlvmTy.wider(then_v.ty, else_v.ty)
-        let t: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, then_v, to: common)
-        let e: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, else_v, to: common)
-        let r: u32 = LlvmBuilder.next_vreg(mut bst)
-        LlvmBuilder.push(mut ir, mut bst, LlvmOp.select_op(), common, dst: r, lhs: t.reg, rhs: e.reg, aux: c1.reg as u64)
-        LlvmVal(reg: r, ty: common)
     }
 
     /// Emits zero-initialized stack-backed `%al_span` (`StackBuf.alloc*(count)`).
@@ -189,6 +194,18 @@ pub struct LlvmBuilder {
     pub fun label(mut ir: Span<u64>, mut bst: Span<u32>, _ lbl: u32) {
         LlvmBuilder.push(mut ir, mut bst, LlvmOp.label(), LlvmTy.void_ty(), dst: lbl, lhs: 0, rhs: 0, aux: 0)
         bst[3] = 0
+        if bst.len >= 30 { bst[29] = lbl }
+    }
+
+    /// Emits a 2-incoming SSA `phi` instruction (`%dst = phi <ty> [ %val_a, %lbl_a ], [ %val_b, %lbl_b ]`).
+    pub fun phi2(
+        mut ir: Span<u64>, mut bst: Span<u32>, ty: LlvmTy,
+        val_a: LlvmVal, lbl_a: u32, val_b: LlvmVal, lbl_b: u32
+    ) -> LlvmVal {
+        let r: u32 = LlvmBuilder.next_vreg(mut bst)
+        let aux: u64 = (lbl_a as u64) | ((lbl_b as u64) << 32)
+        LlvmBuilder.push(mut ir, mut bst, LlvmOp.phi2(), ty, dst: r, lhs: val_a.reg, rhs: val_b.reg, aux: aux)
+        LlvmVal(reg: r, ty: ty)
     }
 
     pub fun ret(mut ir: Span<u64>, mut bst: Span<u32>, _ val: LlvmVal, expected: LlvmTy) {

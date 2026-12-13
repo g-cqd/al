@@ -161,6 +161,12 @@ pub struct LlvmAstLower {
         let v: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, sym_cnt: bst[25], lvars, AstArena.node_b(ast, node), mut ir, mut bst, mut cpool)
         let ty_n: u32 = AstArena.node_a(ast, node)
         let ty: LlvmTy = LlvmTy.from_id(ty_n != 0 ? LlvmTy.from_sema(SemaTable.resolve_type(src, tokens, ast, ty_n)).id : v.ty.id)
+        if AstArena.node_kind(ast, node) == AstKind.let_stmt() {
+            // Immutable `let` -> direct SSA binding (ZERO alloca/store/load!)
+            let typed_v: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, v, to: ty)
+            LlvmExprLower.lvar_bind_ssa(src, tokens, AstArena.node_tok(ast, node), typed_v, mut lvars, mut bst)
+            return
+        }
         let slot: LlvmVal = LlvmBuilder.alloca(mut ir, mut bst, ty)
         LlvmExprLower.lvar_bind(src, tokens, AstArena.node_tok(ast, node), slot, ty, mut lvars, mut bst)
         LlvmBuilder.store(mut ir, mut bst, v, into: slot, ty: ty)
@@ -225,10 +231,9 @@ pub struct LlvmAstLower {
         mut out: Span<u8>, mut cur: Span<u32>
     ) {
         C11Buf.put_w(mut out, mut cur, 0x20656E69666564, len: 7)
+        if owner_tok != 0xFFFF_FFFF { C11Buf.put_w(mut out, mut cur, 0x6C616E7265746E69, len: 8); C11Buf.put_b(mut out, mut cur, 32) }
         LlvmRender.put_ty(mut out, mut cur, ret_ty); C11Buf.put_w(mut out, mut cur, 0x4020, len: 2)
-        if owner_tok != 0xFFFF_FFFF {
-            C11Buf.put_tok(src, tokens, owner_tok, mut out, mut cur); C11Buf.put_w(mut out, mut cur, 0x5F5F, len: 2)
-        }
+        if owner_tok != 0xFFFF_FFFF { C11Buf.put_tok(src, tokens, owner_tok, mut out, mut cur); C11Buf.put_w(mut out, mut cur, 0x5F5F, len: 2) }
         C11Buf.put_tok(src, tokens, AstArena.node_tok(ast, fn_node), mut out, mut cur); C11Buf.put_b(mut out, mut cur, 40)
         for i in 0..p_cnt {
             if i > 0 { C11Buf.put_w(mut out, mut cur, 0x202C, len: 2) }
@@ -237,7 +242,8 @@ pub struct LlvmAstLower {
                 C11Buf.put_w(mut out, mut cur, 0x702520, len: 3); C11Buf.put_u32(mut out, mut cur, i as u32)
             }
         }
-        C11Buf.put_w(mut out, mut cur, 0x0A7B2029, len: 4); C11Buf.put_w(mut out, mut cur, 0x0A3A7972746E65, len: 7)
+        C11Buf.put_w(mut out, mut cur, 0x6E756F6E2029, len: 6); C11Buf.put_w(mut out, mut cur, 0x0A7B20646E6977, len: 7)
+        C11Buf.put_w(mut out, mut cur, 0x0A3A7972746E65, len: 7)
     }
 
     private fun emit_one_fn(
@@ -258,8 +264,8 @@ pub struct LlvmAstLower {
             if p_off +% i < extra.len {
                 let pn: u32 = extra[p_off +% i]
                 let pty: LlvmTy = LlvmTy.from_sema(SemaTable.resolve_type(src, tokens, ast, AstArena.node_a(ast, pn)))
-                let slot: LlvmVal = LlvmBuilder.bind_param(mut ir, mut bst, param_idx: i as u32, pty)
-                LlvmExprLower.lvar_bind(src, tokens, AstArena.node_tok(ast, pn), slot, pty, mut lvars, mut bst)
+                let pv: LlvmVal = LlvmBuilder.param_ssa(param_idx: i as u32, pty)
+                LlvmExprLower.lvar_bind_ssa(src, tokens, AstArena.node_tok(ast, pn), pv, mut lvars, mut bst)
             }
         }
         LlvmAstLower.lower_block(src, tokens, ast, extra, syms, mut lvars, body, tail_ret: !LlvmTy.is_eq(ret_ty, LlvmTy.void_ty()), mut ir, mut bst, mut cpool)

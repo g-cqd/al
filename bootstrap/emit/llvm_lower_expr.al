@@ -50,6 +50,20 @@ pub struct LlvmExprLower {
         }
     }
 
+    /// Binds an immutable `let` or parameter directly to its SSA value handle (`0x10000` flag -> ZERO `alloca`/`load`/`store`!).
+    pub fun lvar_bind_ssa(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ name_tok: u32, val: LlvmVal,
+        mut lvars: Span<u64>, mut bst: Span<u32>
+    ) {
+        if (name_tok as usize) >= tokens.len { return }
+        let h: u64 = AstArena.tok_hash(src, tokens[name_tok as usize])
+        let n: usize = bst[5] as usize; let base: usize = n *% 3
+        if base +% 2 < lvars.len {
+            lvars[base] = h; lvars[base +% 1] = (val.reg as u64) | 0x10000; lvars[base +% 2] = val.ty.id as u64
+            bst[5] = (n +% 1) as u32
+        }
+    }
+
     pub fun lvar_find(_ src: Span<u8>, _ tokens: Span<u64>, _ name_tok: u32, _ lvars: Span<u64>, _ bst: Span<u32>) -> LlvmVal {
         if (name_tok as usize) >= tokens.len { return LlvmVal(reg: 0, ty: LlvmTy.void_ty()) }
         let h: u64 = AstArena.tok_hash(src, tokens[name_tok as usize])
@@ -89,17 +103,25 @@ pub struct LlvmExprLower {
         _ syms: Span<u64>, sym_cnt: u32, _ lvars: Span<u64>, _ node: u32, is_and: bool,
         mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
     ) -> LlvmVal {
-        let lv: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, sym_cnt: sym_cnt, lvars, AstArena.node_a(ast, node), mut ir, mut bst, mut cpool)
-        let slot: LlvmVal = LlvmBuilder.alloca(mut ir, mut bst, LlvmTy.i1())
-        LlvmBuilder.store(mut ir, mut bst, LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i1(), is_and ? 0 : 1), into: slot, ty: LlvmTy.i1())
+        let lv: LlvmVal = LlvmBuilder.coerce(
+            mut ir, mut bst,
+            LlvmExprLower.lower(src, tokens, ast, extra, syms, sym_cnt: sym_cnt, lvars, AstArena.node_a(ast, node), mut ir, mut bst, mut cpool),
+            to: LlvmTy.i1()
+        )
+        let pred_l: u32 = bst.len >= 30 ? bst[29] : 0xFFFF_FFFF
         let l_rhs: u32 = LlvmBuilder.next_lbl(mut bst); let l_end: u32 = LlvmBuilder.next_lbl(mut bst)
         LlvmBuilder.cond_br(mut ir, mut bst, lv, then_l: is_and ? l_rhs : l_end, else_l: is_and ? l_end : l_rhs)
         LlvmBuilder.label(mut ir, mut bst, l_rhs)
-        let rv: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, sym_cnt: sym_cnt, lvars, AstArena.node_b(ast, node), mut ir, mut bst, mut cpool)
-        LlvmBuilder.store(mut ir, mut bst, rv, into: slot, ty: LlvmTy.i1())
+        let rv: LlvmVal = LlvmBuilder.coerce(
+            mut ir, mut bst,
+            LlvmExprLower.lower(src, tokens, ast, extra, syms, sym_cnt: sym_cnt, lvars, AstArena.node_b(ast, node), mut ir, mut bst, mut cpool),
+            to: LlvmTy.i1()
+        )
+        let pred_r: u32 = bst.len >= 30 ? bst[29] : l_rhs
         LlvmBuilder.br(mut ir, mut bst, to: l_end)
         LlvmBuilder.label(mut ir, mut bst, l_end)
-        LlvmBuilder.load(mut ir, mut bst, slot, LlvmTy.i1())
+        let short_v: LlvmVal = LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i1(), is_and ? 0 : 1)
+        LlvmBuilder.phi2(mut ir, mut bst, ty: LlvmTy.i1(), val_a: short_v, lbl_a: pred_l, val_b: rv, lbl_b: pred_r)
     }
 
     private fun expected_arg_ty(
@@ -120,21 +142,21 @@ pub struct LlvmExprLower {
     ) -> LlvmVal {
         let c: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, sym_cnt: sym_cnt, lvars, AstArena.node_a(ast, node), mut ir, mut bst, mut cpool)
         let pair: usize = AstArena.node_b(ast, node) as usize
-        let slot: LlvmVal = LlvmBuilder.alloca(mut ir, mut bst, LlvmTy.span_u64())
         let then_l: u32 = LlvmBuilder.next_lbl(mut bst)
         let else_l: u32 = LlvmBuilder.next_lbl(mut bst)
         let end_l: u32 = LlvmBuilder.next_lbl(mut bst)
         LlvmBuilder.cond_br(mut ir, mut bst, c, then_l: then_l, else_l: else_l)
         LlvmBuilder.label(mut ir, mut bst, then_l)
         let t: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, sym_cnt: sym_cnt, lvars, pair < extra.len ? extra[pair] : 0, mut ir, mut bst, mut cpool)
-        LlvmBuilder.store(mut ir, mut bst, t, into: slot, ty: t.ty)
+        let pred_t: u32 = bst.len >= 30 ? bst[29] : then_l
         LlvmBuilder.br(mut ir, mut bst, to: end_l)
         LlvmBuilder.label(mut ir, mut bst, else_l)
-        let e: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, sym_cnt: sym_cnt, lvars, pair +% 1 < extra.len ? extra[pair +% 1] : 0, mut ir, mut bst, mut cpool)
-        LlvmBuilder.store(mut ir, mut bst, e, into: slot, ty: t.ty)
+        let e_raw: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, sym_cnt: sym_cnt, lvars, pair +% 1 < extra.len ? extra[pair +% 1] : 0, mut ir, mut bst, mut cpool)
+        let e: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, e_raw, to: t.ty)
+        let pred_e: u32 = bst.len >= 30 ? bst[29] : else_l
         LlvmBuilder.br(mut ir, mut bst, to: end_l)
         LlvmBuilder.label(mut ir, mut bst, end_l)
-        return LlvmBuilder.load(mut ir, mut bst, slot, t.ty)
+        return LlvmBuilder.phi2(mut ir, mut bst, ty: t.ty, val_a: t, lbl_a: pred_t, val_b: e, lbl_b: pred_e)
     }
 
     private fun lower_struct_ctor(
@@ -236,6 +258,7 @@ pub struct LlvmExprLower {
             }
             case 34 {
                 let si: LlvmVal = LlvmExprLower.lvar_find(src, tokens, AstArena.node_tok(ast, node), lvars, bst)
+                if si.reg >= 0x10000 { return LlvmVal(reg: si.reg & 0xFFFF, ty: si.ty) }
                 return LlvmBuilder.load(mut ir, mut bst, LlvmVal(reg: si.reg, ty: LlvmTy.ptr_ty()), si.ty)
             }
             case 35 {

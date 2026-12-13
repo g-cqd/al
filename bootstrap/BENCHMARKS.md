@@ -116,3 +116,22 @@ Added pure-`al` zero-allocation `ImportScanner` (`bootstrap/graph/imports.al`) +
 |---|---:|---:|---|
 | **Direct-LLVM `al3` `emit-llvm --auto` (`967,076 B` LLVM IR)** | **`5.563 ms`** | **`41.6 MB/s`** | **`sha256(al2.ll) == sha256(al3.ll)`** (`2f9f1bcb2d...576637`, 0 Swift, 0 C11!) |
 | **Direct-LLVM `al3` `emit-c --auto` (`231,527 B` C11)** | **`3.483 ms`** | **`66.4 MB/s`** | **Wheeler DDC PASS** (`sha256(al3_from_c.c) == sha256(al4_from_llvm.c) == 24c45f3563...aa67e`) |
+
+---
+
+## Milestone SH14 — Direct-SSA Optimizing `LlvmBuilder` (Zero-Alloca `let`/Params, Inline Immediates, True `phi`, `internal` + `nounwind`)
+
+Upgraded `LlvmBuilder` (`bootstrap/emit/{llvm_ir_ty,llvm_builder,llvm_render,llvm_lower_expr,llvm_ast}.al`) to exploit the exact advantages of emitting LLVM IR directly instead of going through C11:
+- **Zero-alloca SSA bindings** for all function parameters (`%p0..%pN`, `0x8000` tag) and immutable `let` locals (`0x10000` flag) — eliminating **`83.2%`** of `alloca`s, **`82.0%`** of `load`s, and **`68.5%`** of `store`s.
+- **14-bit inline immediates (`0..16383`, `0xC000` tag)** with compile-time `coerce` folding, algebraic zero-identity elimination (`x + 0 -> x`), and power-of-2 `mul -> shl` strength reduction — eliminating **`78.9%`** of `add`s (`0` fake `add i64 0, K` constants!).
+- **True SSA `phi` (`LlvmOp.phi2`)** with exact tracked predecessor block labels (`bst[29]`) for all short-circuit `&&`/`||` and ternary `cond ? a : b` expressions (`313` `phi` nodes, zero stack temporaries!).
+- **`define internal ... nounwind`** linkage on all struct methods — unlocking LLVM `-O3` interprocedural inlining, specialization, and dead-code stripping.
+
+| Metric (`22` Stage-2 Modules, `246,281 B`, `395` syms) | Before (SH13) | After (SH14 Direct-SSA) | vs C11 Backend (`clang -O3 al2_c.c`) |
+|---|---:|---:|---|
+| **IR size / lines (`al2.ll == al3.ll`)** | `967 KB` (`32,707` lines) | **`562 KB` (`18,318` lines, `-44.0%`)** | Bit-identical fixed point (`825b0c016e...5da94a`) |
+| **`alloca` / `load` / `store` / `add`** | `2,632 / 8,506 / 3,613 / 3,756` | **`443 / 1,530 / 1,138 / 794`** | `-83% / -82% / -69% / -79%` |
+| **`clang -O3` backend compile time** | — | **`4,042.9 ms`** | **7.2% faster** than C11 (`4,354.9 ms`) |
+| **Native ARM64 binary size (`al2`)** | — | **`184.5 KB`** (`188,920 B`) | **8.0% smaller** than C11 (`200.5 KB`) |
+| **Native runtime speed (`bench --auto`, 300 passes)** | — | **`3.165 ms/pass` (`74.2 MB/s`)** | **`1.47×` faster** than C11-built `al2_c` (`4.656 ms` / `50.4 MB/s`)! |
+| **Direct-LLVM self-emit (`bench-llvm --auto`, 200 passes)** | `5.563 ms` (`41.6 MB/s`) | **`4.896 ms` (`48.0 MB/s`)** | **Wheeler DDC PASS** (`sha256(al3_from_c.c) == sha256(al4_from_llvm.c)`) |

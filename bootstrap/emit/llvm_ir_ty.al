@@ -120,6 +120,7 @@ pub struct LlvmOp {
     pub fun struct_new2() -> LlvmOp { LlvmOp(code: 37) }
     pub fun field_get() -> LlvmOp   { LlvmOp(code: 38) }
     pub fun ret_zero() -> LlvmOp    { LlvmOp(code: 39) }
+    pub fun phi2() -> LlvmOp        { LlvmOp(code: 40) }
 
     pub fun from_code(_ raw: u32) -> LlvmOp { LlvmOp(code: raw) }
     pub fun is_cmp(_ op: LlvmOp) -> bool { op.code >= 15 && op.code <= 20 }

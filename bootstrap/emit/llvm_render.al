@@ -37,13 +37,14 @@ pub struct LlvmRender {
     }
 
     private fun put_reg(mut out: Span<u8>, mut cur: Span<u32>, _ r: u32) {
-        C11Buf.put_w(mut out, mut cur, 0x7625, len: 2)
-        C11Buf.put_u32(mut out, mut cur, r)
+        if r >= 0xC000 { C11Buf.put_u32(mut out, mut cur, r & 0x3FFF); return }
+        if r >= 0x8000 { C11Buf.put_w(mut out, mut cur, 0x7025, len: 2); C11Buf.put_u32(mut out, mut cur, r & 0x3FFF); return }
+        C11Buf.put_w(mut out, mut cur, 0x7625, len: 2); C11Buf.put_u32(mut out, mut cur, r)
     }
 
     private fun put_lbl(mut out: Span<u8>, mut cur: Span<u32>, _ l: u32) {
-        C11Buf.put_b(mut out, mut cur, 76)
-        C11Buf.put_u32(mut out, mut cur, l)
+        if l == 0xFFFF_FFFF { C11Buf.put_w(mut out, mut cur, 0x7972746E65, len: 5); return }
+        C11Buf.put_b(mut out, mut cur, 76); C11Buf.put_u32(mut out, mut cur, l)
     }
 
     /// Serializes a nominal `LlvmTy` to its exact LLVM IR type spelling via SWAR `put_w`.
@@ -238,7 +239,7 @@ pub struct LlvmRender {
         LlvmRender.put_s(")\n", mut out, mut cur)
     }
 
-    private fun render_struct_ops(_ op: LlvmOp, _ ty: LlvmTy, dst: u32, lhs: u32, rhs: u32, mut out: Span<u8>, mut cur: Span<u32>) {
+    private fun render_struct_ops(_ op: LlvmOp, _ ty: LlvmTy, dst: u32, lhs: u32, rhs: u32, aux: u64, mut out: Span<u8>, mut cur: Span<u32>) {
         switch op.code {
             case 36 {
                 LlvmRender.put_s("  ", mut out, mut cur); LlvmRender.put_reg(mut out, mut cur, dst)
@@ -264,6 +265,15 @@ pub struct LlvmRender {
                 LlvmRender.put_s("  ret ", mut out, mut cur); LlvmRender.put_ty(mut out, mut cur, ty)
                 LlvmRender.put_s(" zeroinitializer\n", mut out, mut cur)
             }
+            case 40 {
+                LlvmRender.put_s("  ", mut out, mut cur); LlvmRender.put_reg(mut out, mut cur, dst)
+                LlvmRender.put_s(" = phi ", mut out, mut cur); LlvmRender.put_ty(mut out, mut cur, ty)
+                LlvmRender.put_s(" [ ", mut out, mut cur); LlvmRender.put_reg(mut out, mut cur, lhs)
+                LlvmRender.put_s(", %", mut out, mut cur); LlvmRender.put_lbl(mut out, mut cur, (aux & 0xFFFF_FFFF) as u32)
+                LlvmRender.put_s(" ], [ ", mut out, mut cur); LlvmRender.put_reg(mut out, mut cur, rhs)
+                LlvmRender.put_s(", %", mut out, mut cur); LlvmRender.put_lbl(mut out, mut cur, ((aux >> 32) & 0xFFFF_FFFF) as u32)
+                LlvmRender.put_s(" ]\n", mut out, mut cur)
+            }
             default {}
         }
     }
@@ -278,7 +288,7 @@ pub struct LlvmRender {
         if op.code <= 4 || op.code == 21 || op.code == 22 || op.code == 23 || op.code == 33 {
             LlvmRender.render_mem_or_cast(op, ty, dst, lhs, rhs, aux, mut out, mut cur); return
         }
-        if op.code >= 36 && op.code <= 39 { LlvmRender.render_struct_ops(op, ty, dst, lhs, rhs, mut out, mut cur); return }
+        if op.code >= 36 && op.code <= 40 { LlvmRender.render_struct_ops(op, ty, dst, lhs, rhs, aux, mut out, mut cur); return }
         if op.code == 34 { LlvmRender.render_call(src, tokens, cpool, ret_ty: ty, dst: dst, off: lhs as usize, mut out, mut cur); return }
         if op.code == 35 {
             let bcnt: usize = LlvmRender.count_str_bytes(src, tokens, lhs)
