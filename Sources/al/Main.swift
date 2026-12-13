@@ -253,8 +253,15 @@ struct AlCLI {
             switch rec.status {
                 case .proven:
                     if !quietProven {
+                        let label: String =
+                            switch rec.smtHash {
+                                case "non-bv-deferred": "deferred (not modelled in bit-vectors, NOT formally proven)"
+                                case "safe-runtime-bounds": "runtime-checked (safe policy, not formally proven)"
+                                case "native-abi": "trusted (native FFI declaration)"
+                                default: "proven"
+                            }
                         print(
-                            "proven: \(rec.functionName) (\(rec.obligationsChecked) obligations, receipt: \(rec.smtHash))"
+                            "\(label): \(rec.functionName) (\(rec.obligationsChecked) obligations, receipt: \(rec.smtHash))"
                         )
                     }
                 case .counterexampleFound(let ob):

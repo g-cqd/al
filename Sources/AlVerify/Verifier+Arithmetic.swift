@@ -189,6 +189,8 @@ extension Verifier {
                     case "u64": return .u64
                     case "usize": return .usize
                     case "i64": return .i64
+                    case "f32": return .f32
+                    case "f64": return .f64
                     default: return .i32
                 }
             default: return .i32
@@ -252,6 +254,9 @@ extension Verifier {
         }
         let width = opTy.portableBitWidth ?? (hint.portableBitWidth ?? 32)
         let signed = opTy.isSignedInt
+        if let floatResult = lowerFloatBinary(op: op, lhs: lhs, rhs: rhs, env: env, ctx: &ctx, hint: hint) {
+            return floatResult
+        }
         let lSMT = lowerExpr(lhs, env: env, ctx: &ctx, hint: opTy)
         if op == .and {
             ctx.pathGuard.append(lSMT)
