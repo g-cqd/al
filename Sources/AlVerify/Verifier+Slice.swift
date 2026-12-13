@@ -1,7 +1,9 @@
 /// Sound, equisatisfiable cone-of-influence SMT context slicer (`VerifiedSCION`, Dec 2026).
 ///
-/// Drops unreferenced SSA definitional extensions `(declare-const v T)` + `(assert (= v rhs))`
-/// while preserving all non-definitional preconditions/constraints and every transitive dependency.
+/// Drops unreferenced SSA definitional extensions — both unguarded `(assert (= v rhs))` and
+/// guarded `(assert (=> guard (= v rhs)))` — whenever `v` is single-assignment and non-recursive
+/// (`v ∉ FV(guard) ∪ FV(rhs)`). Any parameter or variable constrained by a non-definitional
+/// precondition or referenced by the obligation is automatically seeded into the reachable cone.
 extension Verifier {
     struct SlicedContext {
         let decls: [String]
@@ -23,20 +25,26 @@ extension Verifier {
             }
         }
 
-        // Identify single-assignment definitional equations `(assert (= sym rhs))` for non-parameter SSA temporaries.
+        // Identify single-assignment, acyclic definitional equations:
+        //   (assert (= sym rhs))  OR  (assert (=> guard (= sym rhs)))
+        // Equisatisfiability: if `sym` is referenced nowhere else and `sym ∉ FV(guard ∪ rhs)`,
+        // `∃ sym. (guard => sym = rhs)` is valid (witness: `sym = rhs`), so dropping it is 100% sound.
         var defCounts: [String: Int] = [:]
-        var parsedDefs: [(idx: Int, sym: String, rhs: String)] = []
+        var parsedDefs: [(idx: Int, sym: String, depsExpr: String)] = []
         for (idx, a) in assumptions.enumerated() {
-            if let (sym, rhs) = extractSSADefinition(a), declBySym[sym] != nil, !sym.hasPrefix("p_") {
+            if let (sym, deps) = extractSSADefinition(a),
+                declBySym[sym] != nil,
+                !scanIdentifiers(in: deps).contains(sym)
+            {
                 defCounts[sym, default: 0] += 1
-                parsedDefs.append((idx, sym, rhs))
+                parsedDefs.append((idx, sym, deps))
             }
         }
 
-        var defBySym: [String: (idx: Int, rhs: String)] = [:]
+        var defBySym: [String: (idx: Int, depsExpr: String)] = [:]
         var defIndices: Set<Int> = []
         for d in parsedDefs where defCounts[d.sym] == 1 {
-            defBySym[d.sym] = (d.idx, d.rhs)
+            defBySym[d.sym] = (d.idx, d.depsExpr)
             defIndices.insert(d.idx)
         }
 
@@ -63,7 +71,7 @@ extension Verifier {
             cursor += 1
             if let def = defBySym[sym] {
                 keptDefIndices.insert(def.idx)
-                enqueueSymbols(in: def.rhs)
+                enqueueSymbols(in: def.depsExpr)
             }
         }
 
@@ -94,15 +102,57 @@ extension Verifier {
         return String(rest[..<space])
     }
 
+    private static func trimSpaces(_ s: Substring) -> String {
+        var lo = s.startIndex
+        var hi = s.endIndex
+        while lo < hi && s[lo] == " " { lo = s.index(after: lo) }
+        while hi > lo && s[s.index(before: hi)] == " " { hi = s.index(before: hi) }
+        return String(s[lo ..< hi])
+    }
+
     private static func extractSSADefinition(_ assertion: String) -> (String, String)? {
-        let prefix = "(assert (= "
-        guard assertion.hasPrefix(prefix), assertion.hasSuffix("))") else { return nil }
-        let inner = assertion.dropFirst(prefix.count).dropLast(2)
+        guard assertion.hasPrefix("(assert "), assertion.hasSuffix(")") else { return nil }
+        let body = trimSpaces(assertion.dropFirst(8).dropLast())
+        if let eq = parseTopLevelEq(body) {
+            return eq
+        }
+        if let (guardExpr, inner) = parseTopLevelImplies(body), let (sym, rhs) = parseTopLevelEq(inner) {
+            return (sym, "\(guardExpr) \(rhs)")
+        }
+        return nil
+    }
+
+    private static func parseTopLevelEq(_ expr: String) -> (String, String)? {
+        guard expr.hasPrefix("(= "), expr.hasSuffix(")") else { return nil }
+        let inner = expr.dropFirst(3).dropLast()
         guard let space = inner.firstIndex(of: " ") else { return nil }
         let sym = String(inner[..<space])
         guard !sym.isEmpty, !sym.hasPrefix("(") else { return nil }
         let rhs = String(inner[inner.index(after: space)...])
         return (sym, rhs)
+    }
+
+    private static func parseTopLevelImplies(_ expr: String) -> (String, String)? {
+        guard expr.hasPrefix("(=> "), expr.hasSuffix(")") else { return nil }
+        let inner = expr.dropFirst(4).dropLast()
+        var depth = 0
+        var splitIdx: Substring.Index?
+        for idx in inner.indices {
+            let ch = inner[idx]
+            if ch == "(" {
+                depth += 1
+            } else if ch == ")" {
+                depth -= 1
+            } else if ch == " " && depth == 0 {
+                splitIdx = idx
+                break
+            }
+        }
+        guard let splitIdx else { return nil }
+        let g = trimSpaces(inner[..<splitIdx])
+        let body = trimSpaces(inner[inner.index(after: splitIdx)...])
+        guard !g.isEmpty, !body.isEmpty else { return nil }
+        return (g, body)
     }
 
     static func scanIdentifiers(in expr: String) -> [String] {

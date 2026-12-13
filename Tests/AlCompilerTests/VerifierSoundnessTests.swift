@@ -254,4 +254,42 @@ struct VerifierSoundnessTests {
             #expect(rec.smtHash.count == 64, "smtHash must be 64-hex FIPS 180-4 SHA-256")
         }
     }
+
+    @Test("Post-mortem regression: chained if/else/switch + span writes stay O(N) without 2^N pathGuard explosion")
+    func chainedControlFlowTseitinNoStateExplosion() throws {
+        let src = """
+            proven mod t.tseitin_linear
+            pub fun write_many(mut out: Span<u8>, tag: u8, mode: u8, flag: bool) -> usize
+            spec {
+                effects no_alloc, no_recursion
+                requires out.len >= 64
+                ensures  result <= 64
+            } {
+                var p: usize = 0
+                if tag == 1 { out[0] = 1; p = 1 } else { out[0] = 2; p = 1 }
+                if mode == 1 { out[1] = 3; p = p + 1 } else if mode == 2 { out[1] = 4; p = p + 1 } else { out[1] = 5; p = p + 1 }
+                switch tag {
+                    case 0 { out[2] = 10; p = p + 1 }
+                    case 1 { out[2] = 11; p = p + 1 }
+                    case 2 { out[2] = 12; p = p + 1 }
+                    case 3 { out[2] = 13; p = p + 1 }
+                    default { out[2] = 14; p = p + 1 }
+                }
+                if flag { out[3] = 20; p = p + 1 } else { out[3] = 21; p = p + 1 }
+                if tag == 2 { out[4] = 30; p = p + 1 } else { out[4] = 31; p = p + 1 }
+                if mode == 3 { out[5] = 40; p = p + 1 } else { out[5] = 41; p = p + 1 }
+                if !flag { out[6] = 50; p = p + 1 } else { out[6] = 51; p = p + 1 }
+                p
+            }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        #expect(checked.isValid)
+        ProofCache.shared.clear()
+        let report = Verifier.verify(checked)
+        #expect(report.allProven)
+        // Also ensure exported VCs stay compact (O(N), NOT 2^N hundreds of KB!).
+        let vcs = Verifier.exportSMTObligations(checked)
+        let maxVCBytes = vcs.map { $0.smtLib2.utf8.count }.max() ?? 0
+        #expect(maxVCBytes < 16_384, "VC exploded to \(maxVCBytes) bytes (expected < 16 KB with Tseitin naming)")
+    }
 }

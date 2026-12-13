@@ -251,7 +251,7 @@ extension Verifier {
     static func recordExit(_ kind: ExitKind, value: String?, env: [String: SMTBinding], ctx: inout SMTContext) {
         let wantsLoop = kind == .broke || kind == .continued
         guard let frameIdx = ctx.exitFrames.lastIndex(where: { $0.isLoop == wantsLoop }) else { return }
-        let guardFormula = conjunction(ctx.pathGuard)
+        let guardFormula = nameBool(conjunction(ctx.pathGuard), prefix: "exg", ctx: &ctx)
         var exitEnv = env
         let savedArrays = ctx.spanArrays
         runDefers(from: ctx.exitFrames[frameIdx].deferDepth, thrown: kind == .thrown, env: &exitEnv, ctx: &ctx)
@@ -309,7 +309,12 @@ extension Verifier {
                 continue
             }
             if tArr != eArr {
-                merged[key] = "(ite \(select) \(tArr) \(eArr))"
+                let elemTy = ctx.spanElemTypes[key] ?? .u8
+                let elemSort = smtSort(for: elemTy)
+                let sym = ctx.fresh("arr_phi_\(key)")
+                ctx.decls.append("(declare-const \(sym) (Array (_ BitVec 64) \(elemSort)))")
+                ctx.assumptions.append("(assert (= \(sym) (ite \(select) \(tArr) \(eArr))))")
+                merged[key] = sym
                 ctx.usesArrays = true
             }
         }

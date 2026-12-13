@@ -13,7 +13,7 @@ public struct VerificationIOError: Error, Sendable, Equatable {
 public final class ProofCache: @unchecked Sendable {
     public static let shared = ProofCache()
     /// Version stamp folded into every proof cache key so encoder/solver upgrades never serve stale proofs.
-    public static let schemaVersion = "al-verify-v7|formalsat-qf_abv64-slice-tnum-havoc-paths-rup-sha256"
+    public static let schemaVersion = "al-verify-v8|formalsat-qf_abv64-slice-tnum-havoc-paths-rup-sha256-tseitin"
 
     private let lock = NSLock()
     private var entries: [String: VerificationStatus] = [:]

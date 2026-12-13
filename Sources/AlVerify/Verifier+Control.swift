@@ -10,6 +10,43 @@ extension Verifier {
         return added
     }
 
+    /// Introduces a fresh Tseitin boolean constant (unguarded definitional equality, sliceable by
+    /// `Verifier+Slice`) for compound or long formulas so nested joins stay O(N) instead of `2^N`.
+    /// Small atomic comparisons (e.g. `(bvult i len)`, `(= x 0)`) stay raw so `AbstractBV.tryProveFormula`
+    /// can still refine intervals directly in O(1) without calling CDCL!
+    static func nameBool(_ expr: String, prefix: String, ctx: inout SMTContext) -> String {
+        if expr == "true" || expr == "false" { return expr }
+        if expr.count <= 96,
+            !expr.contains("(or "),
+            !expr.contains("(and "),
+            !expr.contains("(ite ")
+        {
+            return expr
+        }
+        let sym = ctx.fresh(prefix)
+        ctx.decls.append("(declare-const \(sym) Bool)")
+        ctx.assumptions.append("(assert (= \(sym) \(expr)))")
+        return sym
+    }
+
+    /// Binds a non-atomic `(ite ...)` expression to a fresh SSA constant so repeated uses
+    /// never duplicate the tree across overflow/bounds/postcondition VCs.
+    static func nameValue(_ expr: String, type: AlType, prefix: String, ctx: inout SMTContext) -> String {
+        if expr.count <= 24, !expr.contains("("), !expr.contains(" ") { return expr }
+        let sort: String
+        if type.unwrappedSecret == .bool {
+            sort = "Bool"
+        } else if let bits = type.portableBitWidth {
+            sort = "(_ BitVec \(bits))"
+        } else {
+            return expr
+        }
+        let sym = ctx.fresh(prefix)
+        ctx.decls.append("(declare-const \(sym) \(sort))")
+        ctx.assumptions.append("(assert (= \(sym) \(expr)))")
+        return sym
+    }
+
     static func lowerIfControl(
         cond: Expr,
         thenB: BlockExpr,
@@ -18,40 +55,49 @@ extension Verifier {
         ctx: inout SMTContext,
         hint: AlType
     ) -> BlockOutcome {
-        let c = lowerExpr(cond, env: env, ctx: &ctx, hint: .bool)
+        let c = nameBool(lowerExpr(cond, env: env, ctx: &ctx, hint: .bool), prefix: "cond", ctx: &ctx)
         let savedArrays = ctx.spanArrays
         let base = ctx.pathGuard.count
 
         var thenEnv = env
         ctx.pathGuard.append(c)
         let thenOut = lowerBlockPaths(thenB, env: &thenEnv, ctx: &ctx, targetType: hint)
-        let thenGuard = conjunction(popGuards(to: base, ctx: &ctx))
+        let thenAdded = popGuards(to: base, ctx: &ctx)
         let thenArrays = ctx.spanArrays
 
         ctx.spanArrays = savedArrays
         var elseEnv = env
-        ctx.pathGuard.append("(not \(c))")
+        let notC = "(not \(c))"
+        ctx.pathGuard.append(notC)
         let elseOut =
             elseB.map { lowerBlockPaths($0, env: &elseEnv, ctx: &ctx, targetType: hint) }
             ?? BlockOutcome(value: bvConst(0, width: hint.portableBitWidth ?? 32), fallsThrough: true)
-        let elseGuard = conjunction(popGuards(to: base, ctx: &ctx))
+        let elseAdded = popGuards(to: base, ctx: &ctx)
         let elseArrays = ctx.spanArrays
 
         switch (thenOut.fallsThrough, elseOut.fallsThrough) {
             case (true, true):
                 env = phiMerge(select: c, thenEnv: thenEnv, elseEnv: elseEnv, ctx: &ctx)
                 ctx.spanArrays = phiArrays(select: c, thenArrays: thenArrays, elseArrays: elseArrays, ctx: &ctx)
-                ctx.pathGuard.append("(or \(thenGuard) \(elseGuard))")
-                return BlockOutcome(value: "(ite \(c) \(thenOut.value) \(elseOut.value))", fallsThrough: true)
+                // Tautology elision: `(or c (not c))` is identically `true` when neither branch narrowed `pathGuard`.
+                if !(thenAdded == [c] && elseAdded == [notC]) {
+                    let joined = "(or \(conjunction(thenAdded)) \(conjunction(elseAdded)))"
+                    ctx.pathGuard.append(nameBool(joined, prefix: "pg", ctx: &ctx))
+                }
+                let mergedVal =
+                    thenOut.value == elseOut.value
+                    ? thenOut.value
+                    : nameValue("(ite \(c) \(thenOut.value) \(elseOut.value))", type: hint, prefix: "ifv", ctx: &ctx)
+                return BlockOutcome(value: mergedVal, fallsThrough: true)
             case (true, false):
                 env = thenEnv
                 ctx.spanArrays = thenArrays
-                ctx.pathGuard.append(thenGuard)
+                ctx.pathGuard.append(nameBool(conjunction(thenAdded), prefix: "pg", ctx: &ctx))
                 return BlockOutcome(value: thenOut.value, fallsThrough: true)
             case (false, true):
                 env = elseEnv
                 ctx.spanArrays = elseArrays
-                ctx.pathGuard.append(elseGuard)
+                ctx.pathGuard.append(nameBool(conjunction(elseAdded), prefix: "pg", ctx: &ctx))
                 return BlockOutcome(value: elseOut.value, fallsThrough: true)
             case (false, false):
                 ctx.spanArrays = savedArrays
@@ -78,39 +124,48 @@ extension Verifier {
         let subSMT = lowerExpr(subject, env: env, ctx: &ctx, hint: subType)
         let savedArrays = ctx.spanArrays
         let base = ctx.pathGuard.count
-        var priorNegations: [String] = []
+        // O(k) running Tseitin negation ("no earlier arm matched") instead of O(k^2) prior-negation lists!
+        var noPrior = "true"
         var survivors: [ArmResult] = []
         var hasDefault = false
+        var allArmsFellThrough = true
+        var anyInnerGuard = false
 
         for arm in arms {
-            let cond = armCondition(arm, subject: subSMT, subWidth: subType.portableBitWidth ?? 32, env: env, ctx: &ctx)
+            let rawCond = armCondition(
+                arm,
+                subject: subSMT,
+                subWidth: subType.portableBitWidth ?? 32,
+                env: env,
+                ctx: &ctx
+            )
+            let cond = nameBool(rawCond, prefix: "arm", ctx: &ctx)
             hasDefault = hasDefault || cond == "true"
-            ctx.pathGuard.append(contentsOf: priorNegations)
-            ctx.pathGuard.append(cond)
+            let expectedGuard: [String] = noPrior == "true" ? [cond] : [noPrior, cond]
+            ctx.pathGuard.append(contentsOf: expectedGuard)
             ctx.spanArrays = savedArrays
             var armEnv = env
             let out = lowerBlockPaths(arm.body, env: &armEnv, ctx: &ctx, targetType: hint)
-            let guardFormula = conjunction(popGuards(to: base, ctx: &ctx))
+            let added = popGuards(to: base, ctx: &ctx)
             if out.fallsThrough {
+                if added != expectedGuard { anyInnerGuard = true }
+                let sel = nameBool(conjunction(expectedGuard), prefix: "sel", ctx: &ctx)
+                let gf = added == expectedGuard ? sel : nameBool(conjunction(added), prefix: "ag", ctx: &ctx)
                 survivors.append(
-                    ArmResult(
-                        cond: conjunction(priorNegations + [cond]),
-                        guardFormula: guardFormula,
-                        value: out.value,
-                        env: armEnv,
-                        arrays: ctx.spanArrays
-                    )
+                    ArmResult(cond: sel, guardFormula: gf, value: out.value, env: armEnv, arrays: ctx.spanArrays)
                 )
+            } else {
+                allArmsFellThrough = false
             }
             if cond == "true" { break }
-            priorNegations.append("(not \(cond))")
+            let nextNoPrior = noPrior == "true" ? "(not \(cond))" : "(and \(noPrior) (not \(cond)))"
+            noPrior = nameBool(nextNoPrior, prefix: "nop", ctx: &ctx)
         }
         if !hasDefault {
-            let noMatch = conjunction(priorNegations)
             survivors.append(
                 ArmResult(
-                    cond: noMatch,
-                    guardFormula: noMatch,
+                    cond: noPrior,
+                    guardFormula: noPrior,
                     value: bvConst(0, width: hint.portableBitWidth ?? 32),
                     env: env,
                     arrays: savedArrays
@@ -125,13 +180,18 @@ extension Verifier {
         var mergedEnv = last.env
         var mergedArrays = last.arrays
         for arm in survivors.dropLast().reversed() {
-            value = "(ite \(arm.cond) \(arm.value) \(value))"
+            if arm.value != value {
+                value = nameValue("(ite \(arm.cond) \(arm.value) \(value))", type: hint, prefix: "swv", ctx: &ctx)
+            }
             mergedEnv = phiMerge(select: arm.cond, thenEnv: arm.env, elseEnv: mergedEnv, ctx: &ctx)
             mergedArrays = phiArrays(select: arm.cond, thenArrays: arm.arrays, elseArrays: mergedArrays, ctx: &ctx)
         }
         env = mergedEnv
         ctx.spanArrays = mergedArrays
-        ctx.pathGuard.append("(or \(survivors.map(\.guardFormula).joined(separator: " ")) false)")
+        if !(allArmsFellThrough && !anyInnerGuard) {
+            let joined = "(or \(survivors.map(\.guardFormula).joined(separator: " ")) false)"
+            ctx.pathGuard.append(nameBool(joined, prefix: "pg", ctx: &ctx))
+        }
         return BlockOutcome(value: value, fallsThrough: true)
     }
 
@@ -202,10 +262,14 @@ extension Verifier {
         var mergedEnv = last.env
         var mergedArrays = last.spanArrays
         for exit in exits.dropLast().reversed() {
-            value = "(ite \(exit.guardFormula) \(exit.value ?? value) \(value))"
-            mergedEnv = phiMerge(select: exit.guardFormula, thenEnv: exit.env, elseEnv: mergedEnv, ctx: &ctx)
+            let gf = nameBool(exit.guardFormula, prefix: "exg", ctx: &ctx)
+            let exVal = exit.value ?? value
+            if exVal != value {
+                value = nameValue("(ite \(gf) \(exVal) \(value))", type: returnType, prefix: "exv", ctx: &ctx)
+            }
+            mergedEnv = phiMerge(select: gf, thenEnv: exit.env, elseEnv: mergedEnv, ctx: &ctx)
             mergedArrays = phiArrays(
-                select: exit.guardFormula,
+                select: gf,
                 thenArrays: exit.spanArrays,
                 elseArrays: mergedArrays,
                 ctx: &ctx
