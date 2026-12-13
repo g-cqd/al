@@ -64,7 +64,7 @@ struct HeapOwnership {
         _ = checker.walkBlock(fn.body, kind: .function)
         var seen: Set<String> = []
         return checker.messages.filter { seen.insert($0).inserted }
-            .map { CheckDiagnostic(message: $0, functionName: qualifiedName) }
+            .map { CheckDiagnostic(message: $0, functionName: qualifiedName, code: "heap-ownership") }
     }
 
     mutating func report(_ message: String) {

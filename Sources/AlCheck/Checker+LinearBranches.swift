@@ -68,9 +68,13 @@ extension Checker {
         if joining.contains(where: { $0.unconsumed != first.unconsumed }) {
             let differing = joining.reduce(Set<String>()) { $0.union($1.unconsumed) }
                 .subtracting(joining.reduce(first.unconsumed) { $0.intersection($1.unconsumed) })
-            ctx.error(
-                "linear value(s) \(differing.sorted().map { "'\($0)'" }.joined(separator: ", ")) "
-                    + "consumed on some '\(construct)' branches but not others"
+            ctx.diagnostics.append(
+                CheckDiagnostic(
+                    message: "linear value(s) \(differing.sorted().map { "'\($0)'" }.joined(separator: ", ")) "
+                        + "consumed on some '\(construct)' branches but not others",
+                    functionName: ctx.fnName,
+                    code: "linear-branch"
+                )
             )
         }
         ctx.unconsumedLinear = first.unconsumed

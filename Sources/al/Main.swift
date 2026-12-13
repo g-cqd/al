@@ -1,4 +1,5 @@
 internal import AlCheck
+internal import AlDiagnostics
 internal import AlEmitArm64
 internal import AlEmitC
 internal import AlEmitLLVM
@@ -73,13 +74,14 @@ struct AlCLI {
             case "coverage": runCoverageCommand(rest)
             case "audit": runAuditCommand(rest)
             case "mutate": runMutateCommand(rest)
+            case "deadcode": runDeadCodeCommand(rest)
             case "selfhost": runSelfHostCommand(rest)
             default: return false
         }
         return true
     }
 
-    private static func isDirectory(_ path: String) -> Bool {
+    static func isDirectory(_ path: String) -> Bool {
         var isDir: ObjCBool = false
         return FileManager.default.fileExists(atPath: path, isDirectory: &isDir) && isDir.boolValue
     }
@@ -119,6 +121,17 @@ struct AlCLI {
             exit(1)
         }
         let checked = Checker.check(mod)
+        if cmd == "check", usesFindingOptions(args) {
+            // Structured reporting: SARIF/JSON, baselines, acceptances, @al:accept, --only-changed.
+            reportFindings(
+                checked.findings(file: filePath),
+                tool: "check",
+                files: [filePath],
+                options: FindingOptions(args)
+            )
+            print("ok: \(mod.name.joined(separator: ".")) (\(mod.policy), \(checked.functionTypes.count) funs)")
+            return
+        }
         if !checked.isValid {
             for diag in checked.diagnostics {
                 let scope = diag.functionName.map { " [\($0)]" } ?? ""
@@ -220,6 +233,8 @@ struct AlCLI {
               al dev <seam_file.al> [--once] [--freeze] [--symbol <fn>] [--args a,b,c]
               al coverage <file_or_dir> [--json] [--rtm]
               al audit <file_or_dir> [--export-smt <dir>] [--strict-ct] [--json]
+              al check <file.al> [--format text|json|sarif] [--baseline f] [--write-baseline f] [--accepted f] [--only-changed <ref>]
+              al deadcode <file_or_dir>... [--format text|json|sarif] [--baseline f] [--write-baseline f] [--accepted f] [--only-changed <ref>]
               al selfhost <build|check|lint|emit-obj|regen-seed> [file.al] [-o out.o] [--elf64]
               al pkg <build|check|tree|init|sbom> <dir> [--target macho|elf|llvm|wasm|arm64|x86_64]
               al doc <dir_or_file> [-o <out_dir>] [--title <title>] [--home-url <url>] [--repo-url <url>]

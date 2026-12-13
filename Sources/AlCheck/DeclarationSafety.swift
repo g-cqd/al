@@ -41,7 +41,8 @@ enum DeclarationSafety {
                             CheckDiagnostic(
                                 message: "enum case '\(e.name).\(c.name)' cannot carry \(field.type): "
                                     + "a span cannot outlive the buffer it points into",
-                                functionName: e.name
+                                functionName: e.name,
+                                code: "span-escape"
                             )
                         )
                     }
@@ -60,7 +61,8 @@ enum DeclarationSafety {
             CheckDiagnostic(
                 message: "'\(qualifiedName)' cannot return \(ret): a span cannot outlive the buffer it points into; "
                     + "take a 'mut Span' parameter and write into it instead",
-                functionName: qualifiedName
+                functionName: qualifiedName,
+                code: "span-escape"
             )
         )
     }
@@ -71,7 +73,8 @@ enum DeclarationSafety {
                 CheckDiagnostic(
                     message: "field '\(owner).\(field.name)' cannot have type \(field.type): "
                         + "a span cannot be stored, because it cannot outlive the buffer it points into",
-                    functionName: owner
+                    functionName: owner,
+                    code: "span-escape"
                 )
             )
         }
@@ -113,7 +116,13 @@ enum DeclarationSafety {
             }
         }
         for (name, count) in typeNames.sorted(by: { $0.key < $1.key }) where count > 1 {
-            out.append(CheckDiagnostic(message: "type '\(name)' is defined \(count) times", functionName: name))
+            out.append(
+                CheckDiagnostic(
+                    message: "type '\(name)' is defined \(count) times",
+                    functionName: name,
+                    code: "duplicate-definition"
+                )
+            )
         }
         reportDuplicateMethods(functions, owner: nil, into: &out)
     }
@@ -127,7 +136,8 @@ enum DeclarationSafety {
             out.append(
                 CheckDiagnostic(
                     message: "'\(qualified)' is defined more than once with the same parameters",
-                    functionName: qualified
+                    functionName: qualified,
+                    code: "duplicate-definition"
                 )
             )
         }

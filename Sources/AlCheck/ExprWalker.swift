@@ -1,14 +1,14 @@
-internal import AlParse
+public import AlParse
 
 /// Pre-order visit of every expression in a block, including nested blocks, `defer` bodies, loop
 /// headers, closures, and statement targets (reported as `.ident`).
-enum ExprWalker {
-    static func visit(_ block: BlockExpr, _ visitor: (Expr) -> Void) {
+public enum ExprWalker {
+    public static func visit(_ block: BlockExpr, _ visitor: (Expr) -> Void) {
         for stmt in block.statements { visit(stmt, visitor) }
         if let trailing = block.trailingExpr { visit(trailing, visitor) }
     }
 
-    static func visit(_ stmt: Stmt, _ visitor: (Expr) -> Void) {
+    public static func visit(_ stmt: Stmt, _ visitor: (Expr) -> Void) {
         switch stmt {
             case .letBind(_, _, let v), .varBind(_, _, let v), .asyncLetBind(_, _, let v), .ghostBind(_, _, let v),
                 .throwStmt(let v), .expr(let v):
@@ -39,7 +39,7 @@ enum ExprWalker {
         }
     }
 
-    static func visit(_ expr: Expr, _ visitor: (Expr) -> Void) {
+    public static func visit(_ expr: Expr, _ visitor: (Expr) -> Void) {
         visitor(expr)
         switch expr {
             case .call(let callee, _, let args):
@@ -75,7 +75,7 @@ enum ExprWalker {
         }
     }
 
-    static func identifiers(in block: BlockExpr) -> Set<String> {
+    public static func identifiers(in block: BlockExpr) -> Set<String> {
         var names: Set<String> = []
         visit(block) { expr in
             if case .ident(let n) = expr { names.insert(n) }
@@ -83,7 +83,7 @@ enum ExprWalker {
         return names
     }
 
-    static func mentionsHeapBuf(_ block: BlockExpr) -> Bool {
+    public static func mentionsHeapBuf(_ block: BlockExpr) -> Bool {
         var found = false
         visit(block) { expr in
             if case .member(.ident("HeapBuf"), _) = expr { found = true }

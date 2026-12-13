@@ -75,10 +75,13 @@ public struct EnumLayout: Sendable, Equatable {
 public struct CheckDiagnostic: Sendable, Equatable {
     public let message: String
     public let functionName: String?
+    /// Stable rule id (`heap-ownership`, `span-escape`, …); `nil` for general type errors (reported as `check`).
+    public let code: String?
 
-    public init(message: String, functionName: String? = nil) {
+    public init(message: String, functionName: String? = nil, code: String? = nil) {
         self.message = message
         self.functionName = functionName
+        self.code = code
     }
 }
 

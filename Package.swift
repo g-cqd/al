@@ -58,6 +58,7 @@ let package = Package(
         .library(name: "AlLink", targets: ["AlLink"]),
         .library(name: "AlBindgenSwift", targets: ["AlBindgenSwift"]),
         .library(name: "AlMutate", targets: ["AlMutate"]),
+        .library(name: "AlDiagnostics", targets: ["AlDiagnostics"]),
         .library(name: "AlPackage", targets: ["AlPackage"]),
         .library(name: "AlDoc", targets: ["AlDoc"]),
         .library(name: "AlLSP", targets: ["AlLSP"]),
@@ -176,6 +177,16 @@ let package = Package(
             swiftSettings: strictSettings
         ),
         .target(
+            name: "AlDiagnostics",
+            dependencies: [
+                "AlCheck",
+                "AlParse",
+                "AlProcess",
+                .product(name: "AemiJSON", package: "AemiJSON")
+            ],
+            swiftSettings: strictSettings
+        ),
+        .target(
             name: "AlMutate",
             dependencies: [
                 "AlLex",
@@ -257,6 +268,7 @@ let package = Package(
                 "AlLink",
                 "AlBindgenSwift",
                 "AlMutate",
+                "AlDiagnostics",
                 "AlPackage",
                 "AlDoc",
                 "AlLSP",
@@ -286,6 +298,7 @@ let package = Package(
                 "AlLink",
                 "AlBindgenSwift",
                 "AlMutate",
+                "AlDiagnostics",
                 "AlPackage",
                 "AlDoc",
                 "AlLSP",
