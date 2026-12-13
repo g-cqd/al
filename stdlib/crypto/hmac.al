@@ -93,7 +93,7 @@ suite "RFC 4231 / FIPS 198-1 HMAC-SHA256 Official Test Vectors" {
     test "RFC 4231 Test Case 2 (Jefe) matches 5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843" {
         let key: Span<u8> = "Jefe"
         let msg: Span<u8> = "what do ya want for nothing?"
-        var tag: Span<u8> = StackBuf.alloc(32)
+        var tag = Span<u8>(capacity: 32)
         HmacSha256.mac(key, key_len: key.len, msg, msg_len: msg.len, mut tag)
 
         let matches_rfc: bool = HmacSha256.tag_bytes() == 32

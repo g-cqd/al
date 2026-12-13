@@ -82,18 +82,15 @@ pub struct Metal: ComputeDevice {
     } {
         let dev: MetalDevice = try MetalDevice.system_default()
         let queue: MetalQueue = try dev.new_queue()
-        defer { queue.release() }
         let pipe: MetalPipeline = try dev.compile_pipeline(
             source: "#include <metal_stdlib>\nusing namespace metal;\nkernel void vec_add_u32(device const uint *a [[buffer(0)]], device const uint *b [[buffer(1)]], device uint *out [[buffer(2)]], constant uint &n [[buffer(3)]], uint tid [[thread_position_in_grid]]) { if (tid < n) out[tid] = a[tid] + b[tid]; }\n",
             entry: "vec_add_u32"
         )
-        defer { pipe.release() }
 
         let aligned: usize = Metal.align_page(count * 4)
         let buf_a: MetalBuffer = try dev.new_shared_buffer(bytes: aligned)
         let buf_b: MetalBuffer = try dev.new_shared_buffer(bytes: aligned)
         let buf_out: MetalBuffer = try dev.new_shared_buffer(bytes: aligned)
-        defer { buf_a.release(); buf_b.release(); buf_out.release() }
 
         for i in 0..count {
             buf_a.write_u32(at: i, i as u32)
@@ -121,19 +118,16 @@ pub struct Metal: ComputeDevice {
     } {
         let dev: MetalDevice = try MetalDevice.system_default()
         let queue: MetalQueue = try dev.new_queue()
-        defer { queue.release() }
         let pipe: MetalPipeline = try dev.compile_pipeline(
             source: "#include <metal_stdlib>\nusing namespace metal;\nkernel void mat_add_2d(device const uint *a [[buffer(0)]], device const uint *b [[buffer(1)]], device uint *out [[buffer(2)]], constant uint &cols [[buffer(3)]], uint2 gid [[thread_position_in_grid]]) { uint idx = gid.y * cols + gid.x; out[idx] = a[idx] + b[idx]; }\n",
             entry: "mat_add_2d"
         )
-        defer { pipe.release() }
 
         let total: usize = (rows as usize) * (cols as usize)
         let aligned: usize = Metal.align_page(total * 4)
         let buf_a: MetalBuffer = try dev.new_shared_buffer(bytes: aligned)
         let buf_b: MetalBuffer = try dev.new_shared_buffer(bytes: aligned)
         let buf_out: MetalBuffer = try dev.new_shared_buffer(bytes: aligned)
-        defer { buf_a.release(); buf_b.release(); buf_out.release() }
 
         for i in 0..total {
             buf_a.write_u32(at: i, (i as u32) +% 3)
@@ -167,19 +161,16 @@ pub struct Metal: ComputeDevice {
     } {
         let dev: MetalDevice = try MetalDevice.system_default()
         let queue: MetalQueue = try dev.new_queue()
-        defer { queue.release() }
         let pipe: MetalPipeline = try dev.compile_pipeline(
             source: "#include <metal_stdlib>\nusing namespace metal;\nkernel void gemm_tiled_f32(device const float *A [[buffer(0)]], device const float *B [[buffer(1)]], device float *C [[buffer(2)]], constant uint &N [[buffer(3)]], uint2 gid [[thread_position_in_grid]], uint2 lid [[thread_position_in_threadgroup]]) { threadgroup float As[16][16]; threadgroup float Bs[16][16]; float acc = 0.0f; uint tiles = N / 16; for (uint t = 0; t < tiles; ++t) { As[lid.y][lid.x] = A[gid.y * N + t * 16 + lid.x]; Bs[lid.y][lid.x] = B[(t * 16 + lid.y) * N + gid.x]; threadgroup_barrier(mem_flags::mem_threadgroup); for (uint k = 0; k < 16; ++k) { acc = fma(As[lid.y][k], Bs[k][lid.x], acc); } threadgroup_barrier(mem_flags::mem_threadgroup); } C[gid.y * N + gid.x] = acc; }\n",
             entry: "gemm_tiled_f32"
         )
-        defer { pipe.release() }
 
         let total: usize = (n as usize) * (n as usize)
         let aligned: usize = Metal.align_page(total * 4)
         let buf_a: MetalBuffer = try dev.new_shared_buffer(bytes: aligned)
         let buf_b: MetalBuffer = try dev.new_shared_buffer(bytes: aligned)
         let buf_c: MetalBuffer = try dev.new_shared_buffer(bytes: aligned)
-        defer { buf_a.release(); buf_b.release(); buf_c.release() }
 
         // A[r, c] = 1.5f, B[r, c] = 2.0f => every C[r, c] = N * 3.0f!
         for i in 0..total {

@@ -120,6 +120,9 @@ extension Checker {
             out.append(makeBind(spec.ty, .range(start: rLo, end: rHi, inclusive: inc)))
             return
         }
+        if tryEmitSpanConstructorBinding(spec, env: &env, ctx: &ctx, into: &out) {
+            return
+        }
         if tryEmitTypedSpanArrayLiteral(spec, env: &env, ctx: &ctx, into: &out) {
             return
         }
@@ -185,7 +188,9 @@ extension Checker {
         ctx: inout SugarRewriteContext,
         into out: inout [Stmt]
     ) -> Bool {
-        if case .call(.ident("Array"), let gArgs, let args) = spec.val, gArgs.isEmpty, args.count == 1 {
+        if case .call(.ident("Array"), let gArgs, let args) = spec.val, gArgs.isEmpty, args.count == 1,
+            args[0].label == nil
+        {
             let srcExpr = args[0].value
             let elemTyExpr = inferElementTypeExpr(of: srcExpr, env: env, ctx: ctx)
             let targetTy: TypeExpr = spec.ty ?? .named(name: "Array", args: [elemTyExpr])
@@ -200,6 +205,7 @@ extension Checker {
             return true
         }
         if case .call(.ident("String"), let gArgs, let args) = spec.val, gArgs.isEmpty, args.count == 1,
+            args[0].label == nil,
             ctx.hasMethod("String", "empty"), ctx.hasMethod("String", "append")
         {
             let targetTy: TypeExpr = spec.ty ?? .named(name: "String", args: [])

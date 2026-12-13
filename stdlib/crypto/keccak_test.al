@@ -6,7 +6,7 @@ use al.std.crypto.keccak
 suite "FIPS 202 SHA-3 and SHAKE known answers" {
     test "SHA3-256 of the empty string and of 'abc'" {
         let msg: Span<u8> = "abc"
-        var d0: Span<u8> = StackBuf.alloc(32)
+        var d0 = Span<u8>(capacity: 32)
         var d1: Span<u8> = StackBuf.alloc(32)
         Keccak.sha3_256(msg, len: 0, mut d0)
         Keccak.sha3_256(msg, len: 3, mut d1)
@@ -34,7 +34,7 @@ suite "FIPS 202 SHA-3 and SHAKE known answers" {
 
     test "SHA3-512 of 'abc'" {
         let msg: Span<u8> = "abc"
-        var d: Span<u8> = StackBuf.alloc(64)
+        var d = Span<u8>(capacity: 64)
         Keccak.sha3_512(msg, len: 3, mut d)
         // b751850b...4eec53f0
         d[0] == 0xb7 && d[1] == 0x51 && d[62] == 0x53 && d[63] == 0xf0

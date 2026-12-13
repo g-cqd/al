@@ -171,7 +171,7 @@ extension Checker {
         }
     }
 
-    private static func rewriteCallArgs(
+    static func rewriteCallArgs(
         _ args: [CallArg],
         paramTypes: [AlType]? = nil,
         env: [String: AlType],
@@ -220,6 +220,18 @@ extension Checker {
             {
                 return .call(callee: .member(base: callee, name: "empty"), genericArgs: [], args: [])
             }
+        }
+        // Constructor sugar: `Array<u8>(capacity: 16)`, `[u8](capacity: 16)`, `String(capacity: 64)` -> `.create(...)`
+        if args.contains(where: { $0.label != nil }),
+            let ctorCall = tryRewriteCreateConstructorSugar(
+                callee: callee,
+                genArgs: genArgs,
+                args: args,
+                env: env,
+                ctx: &ctx
+            )
+        {
+            return ctorCall
         }
         // Keep static method callees (`Array<u8>.empty()`) from double-expanding in `rewriteMemberSugar`
         let rCallee: Expr =

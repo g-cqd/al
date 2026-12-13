@@ -200,7 +200,7 @@ suite "RFC 3339" {
     }
 
     throws test "parse round trips format and honours offsets and fractions" {
-        var buf: Span<u8> = StackBuf.alloc(32)
+        var buf = Span<u8>(capacity: 32)
         let samples: i64 = 1797178520
         let _n: usize = Rfc3339.format(samples, mut buf, at: 0)
         let back: i64 = try Rfc3339.parse(buf, len: 20)

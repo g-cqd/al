@@ -60,10 +60,18 @@ pub struct RingMath {
 }
 
 /// Zero-allocation byte ring-buffer state (`head`, `tail`, `cap` = power of 2) operating over a caller `Span<u8>`.
-pub struct ByteRing: Resettable, ExpressibleByIntegerLiteral {
+pub struct ByteRing: Resettable, CapacityInitializable, ExpressibleByIntegerLiteral {
     pub var head: usize
     pub var tail: usize
     pub let cap: usize
+
+    /// Initializes a [[ByteRing]] directly from a power-of-two capacity (`var r = ByteRing(capacity: 8)`).
+    pub fun create(capacity: usize) -> ByteRing
+    spec {
+        effects no_alloc, no_recursion
+        requires capacity > 0 && (capacity & (capacity -% 1)) == 0
+        ensures  result.head == 0 && result.tail == 0 && result.cap == capacity
+    } { ByteRing(head: 0, tail: 0, cap: capacity) }
 
     /// Initializes a [[ByteRing]] directly from a power-of-two capacity literal (`var r: ByteRing = 8`).
     pub fun from_integer_literal(_ cap: i64) -> ByteRing
@@ -149,18 +157,18 @@ pub struct ByteRing: Resettable, ExpressibleByIntegerLiteral {
 }
 
 test "ByteRing wraps across power-of-2 boundary without loss" {
-    var backing: Span<u8> = StackBuf.alloc(8)
-    var ring: ByteRing = 8
+    var backing = Span<u8>(capacity: 8)
+    var ring = ByteRing(capacity: 8)
     let src1: Span<u8> = "ABCDEF"
     let w1: usize = ring.push(mut backing, src1, len: src1.len)
 
-    var out1: Span<u8> = StackBuf.alloc(4)
+    var out1 = Span<u8>(capacity: 4)
     let r1: usize = ring.pop(backing, mut out1, len: 4)
 
     let src2: Span<u8> = "abcde"
     let w2: usize = ring.push(mut backing, src2, len: src2.len)
 
-    var out2: Span<u8> = StackBuf.alloc(8)
+    var out2 = Span<u8>(capacity: 8)
     let r2: usize = ring.pop(backing, mut out2, len: 7)
     ring.reset()
 

@@ -182,23 +182,20 @@ suite "FileSystem Protocol (Linear File + Typed throws(IoError) & InMemoryFileSy
             && fs.open_count == 2 && fs.bytes_written == 80 && caught_errno == 13
     }
 
-    serialized throws test "Linear File writes & reads a real file via throws(IoError) + defer { f.release() }" {
+    serialized throws test "Linear File writes & reads a real file via throws(IoError) with automatic release" {
         let path: Str = "/tmp/al-pure-posix-io-test.txt"
         defer { let _u: i32 = unlink(path) }
 
         let wf: File = try File.create_write(path: path)
-        defer { wf.release() }
         let wf_fd: i32 = wf.raw_fd()
         let wrote: i64 = try wf.write_str("al-pure-posix", len: 13)
 
         let rf: File = try File.open_read(path: path)
-        defer { rf.release() }
-        var buf: Span<u8> = StackBuf.alloc(32)
+        var buf = Span<u8>(capacity: 32)
         let nread: i64 = try rf.read_into(mut buf, len: 13)
 
         let missing_caught: bool = do {
-            let bad: File = try File.open_read(path: "/nonexistent/al-path-should-fail")
-            defer { bad.release() }
+            let _bad: File = try File.open_read(path: "/nonexistent/al-path-should-fail")
             false
         } catch err {
             switch err {

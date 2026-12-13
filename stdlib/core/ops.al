@@ -31,7 +31,8 @@ pub protocol Multiplicative {
     operator fun *(self, _ other: Self) -> Self
 }
 
-/// Linear resource ownership protocol (`defer { r.release() }`).
+/// Linear resource ownership protocol — automatically invoked at scope exit (`defer { r.release() }`)
+/// unless ownership is explicitly returned, moved, or released earlier.
 pub protocol Releasable {
     fun release(move self)
 }
@@ -44,4 +45,9 @@ pub protocol Resettable {
 /// Zero-allocation empty construction protocol (`let x: T = .()`).
 pub protocol EmptyInitializable {
     fun empty() -> Self
+}
+
+/// Capacity-reserving construction protocol (`let a = [u8](capacity: 64)`, `let s = String(capacity: 64)`).
+pub protocol CapacityInitializable {
+    fun create(capacity: usize) -> Self
 }

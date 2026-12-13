@@ -201,8 +201,8 @@ pub struct Hex: ByteEncoder {
 suite "RFC 4648 Base64 and hex" {
     throws test "RFC 4648 section 10 test vectors round trip" {
         let src: Span<u8> = "foobar"
-        var enc: Span<u8> = StackBuf.alloc(8)
-        var dec: Span<u8> = StackBuf.alloc(6)
+        var enc = Span<u8>(capacity: 8)
+        var dec = Span<u8>(capacity: 6)
         var ok: bool = true
         for n in 0..7 {
             let e: usize = Base64.encode(src, len: n, mut enc, url: false)
@@ -218,7 +218,7 @@ suite "RFC 4648 Base64 and hex" {
 
     test "malformed Base64 is rejected" {
         let bad: Span<u8> = "Zm=v"  // padding before data
-        var out: Span<u8> = StackBuf.alloc(3)
+        var out = Span<u8>(capacity: 3)
         let rejected: bool = do {
             let _n: usize = try Base64.decode(bad, len: 4, mut out, url: false)
             false
@@ -236,9 +236,9 @@ suite "RFC 4648 Base64 and hex" {
 
     throws test "hex round trip and rejects non-hex digits" {
         let src: Span<u8> = [0, 171, 255]
-        var enc: Span<u8> = StackBuf.alloc(6)
+        var enc = Span<u8>(capacity: 6)
         Hex.encode(src, len: 3, mut enc)
-        var dec: Span<u8> = StackBuf.alloc(3)
+        var dec = Span<u8>(capacity: 3)
         let n: usize = try Hex.decode(enc, len: 6, mut dec)
         enc[2] = 120  // 'x'
         let rejected: bool = do {

@@ -309,9 +309,8 @@ test "KqueueReactor accepts non-blocking SO_REUSEPORT connection and echoes Span
     var ok: bool = false
     do {
         let reactor: KqueueReactor = try KqueueReactor.create()
-        defer { reactor.release() }
 
-        var port_out: Span<u32> = StackBuf.alloc_u32(1)
+        var port_out = Span<u32>(capacity: 1)
         let lfd: i32 = try Reactor.listen_loopback(port: 0, backlog: 128, mut port_out)
         defer { Reactor.close_fd(lfd) }
         try reactor.register_read(fd: lfd, udata: 1)
@@ -319,7 +318,7 @@ test "KqueueReactor accepts non-blocking SO_REUSEPORT connection and echoes Span
         let cfd: i32 = try Reactor.connect_loopback(port: port_out[0] as u16)
         defer { Reactor.close_fd(cfd) }
 
-        var evs: Span<u8> = StackBuf.alloc(256)
+        var evs = Span<u8>(capacity: 256)
         let n1: i32 = try reactor.poll(mut evs, max_events: 8, timeout_ms: 1000)
         let ready_lfd: bool = n1 >= 1 && Reactor.event_fd(evs, index: 0) == lfd && Reactor.event_udata(evs, index: 0) == 1
 
@@ -330,7 +329,7 @@ test "KqueueReactor accepts non-blocking SO_REUSEPORT connection and echoes Span
             let tx: Span<u8> = "HTTP"
             let w: i64 = Reactor.send_span(cfd, tx, len: 4)
             let n2: i32 = try reactor.poll(mut evs, max_events: 8, timeout_ms: 1000)
-            var rx: Span<u8> = StackBuf.alloc(16)
+            var rx = Span<u8>(capacity: 16)
             let r: i64 = Reactor.recv_span(sfd, mut rx, len: 16)
             ok = ready_lfd && w == 4 && n2 >= 1 && Reactor.event_fd(evs, index: 0) == sfd
                 && r == 4 && rx[0] == 72 && rx[1] == 84 && rx[2] == 84 && rx[3] == 80

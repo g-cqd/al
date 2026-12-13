@@ -213,7 +213,7 @@ pub struct Sha256: CryptographicDigest {
 suite "FIPS 180-4 SHA-256 Official NIST Test Vectors" {
     test "SHA-256 empty message matches e3b0c44298fc1c14...b855" {
         var msg: Span<u8> = StackBuf.alloc(1)
-        var digest: Span<u8> = StackBuf.alloc(32)
+        var digest = Span<u8>(capacity: 32)
         var tmp: Span<u8> = StackBuf.alloc(4)
         Sha256.store_be32(mut tmp, at: 0, 0x12345678)
         let rt: u32 = Sha256.load_be32(tmp, at: 0)
@@ -229,7 +229,7 @@ suite "FIPS 180-4 SHA-256 Official NIST Test Vectors" {
 
     test "SHA-256 \"abc\" matches ba7816bf8f01cfea...15ad" {
         let msg: Span<u8> = "abc"
-        var digest: Span<u8> = StackBuf.alloc(32)
+        var digest = Span<u8>(capacity: 32)
         Sha256.hash(msg, len: 3, mut digest)
         digest[0] == 0xba && digest[1] == 0x78 && digest[2] == 0x16 && digest[3] == 0xbf
             && digest[4] == 0x8f && digest[5] == 0x01 && digest[6] == 0xcf && digest[7] == 0xea
@@ -241,7 +241,7 @@ suite "FIPS 180-4 SHA-256 Official NIST Test Vectors" {
         // "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"
         let s: Str = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"
         for i in 0..56 { msg[i] = RawBuf.str_byte(s, at: i) }
-        var digest: Span<u8> = StackBuf.alloc(32)
+        var digest = Span<u8>(capacity: 32)
         Sha256.hash(msg, len: 56, mut digest)
         digest[0] == 0x24 && digest[1] == 0x8d && digest[2] == 0x6a && digest[3] == 0x61
             && digest[4] == 0xd2 && digest[5] == 0x06 && digest[6] == 0x38 && digest[7] == 0xb8

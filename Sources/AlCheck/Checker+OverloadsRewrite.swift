@@ -427,12 +427,10 @@ extension Checker {
         args: [CallArg],
         ctx: OverloadRewriteCtx
     ) -> Expr {
-        if case .ident(let typeName) = callee, let fields = ctx.table.structFields[typeName], gArgs.isEmpty {
-            return .call(
-                callee: callee,
-                genericArgs: gArgs,
-                args: fillStructFieldDefaults(fields: fields, args: args, ctx: ctx)
-            )
+        if case .ident(let typeName) = callee, let fields = ctx.table.structFields[typeName], gArgs.isEmpty,
+            let rewritten = rewriteStructOrCreateOverload(typeName: typeName, fields: fields, args: args, ctx: ctx)
+        {
+            return rewritten
         }
         let (rewrittenCallee, lookupKey) = resolveCallLookupKey(callee: callee, ctx: ctx)
         if let key = lookupKey, let cands = ctx.table.candidates[key], !cands.isEmpty,
@@ -484,7 +482,7 @@ extension Checker {
         }
     }
 
-    private static func fillStructFieldDefaults(
+    static func fillStructFieldDefaults(
         fields: [FieldDecl],
         args: [CallArg],
         ctx: OverloadRewriteCtx

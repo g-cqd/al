@@ -32,7 +32,23 @@ extension Checker {
                 guard case .named(let protoName, _) = protoExpr else { continue }
                 var visited: Set<String> = []
                 for (sourceProto, req) in allRequirements(of: protoName, visited: &visited) {
-                    guard let implSig = fnSigs["\(typeName).\(req.name)"] else {
+                    let implSig: FunctionSignature? =
+                        fnSigs["\(typeName).\(req.name)"]
+                        ?? {
+                            let prefix = "\(typeName).\(req.name)__ov"
+                            let labelSuffix = req.params
+                                .filter { $0.name != "self" }
+                                .map { $0.externalLabel ?? "_" }
+                                .joined(separator: "_")
+                            let exactMangled =
+                                "\(prefix)\(req.params.filter { $0.name != "self" }.count)_\(labelSuffix)"
+                            if let exact = fnSigs[exactMangled] { return exact }
+                            return fnSigs.first {
+                                $0.key.hasPrefix(prefix) && $0.value.params.count == req.params.count
+                            }?
+                            .value
+                        }()
+                    guard let implSig else {
                         diagnostics.append(
                             CheckDiagnostic(
                                 message:

@@ -18,7 +18,7 @@ pub enum StringError {
 }
 
 /// Linear auto-growing NUL-terminated UTF-8 string (`String`) backed by `realloc`.
-pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, EmptyInitializable, Releasable, ExpressibleByStringLiteral, ExpressibleByArrayLiteral {
+pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, EmptyInitializable, CapacityInitializable, Releasable, ExpressibleByStringLiteral, ExpressibleByArrayLiteral {
     type Element = u8
     type ArrayLiteralElement = u8
     var data_ptr: u64
@@ -32,6 +32,16 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         ensures result.cap == 0
     } {
         String(data_ptr: 0, len: 0, cap: 0)
+    }
+
+    /// Creates an empty [[String]] pre-allocated for at least `capacity` bytes (`var s = String(capacity: 64)`).
+    pub fun create(capacity: usize) -> String
+    spec { ensures result.len == 0 } {
+        let cap: usize = capacity < 16 ? 16 : capacity
+        let ptr: u64 = RawBuf.alloc(bytes: cap as u64)
+        if ptr == 0 { return String(data_ptr: 0, len: 0, cap: 0) }
+        RawBuf.store_u8(ptr, at: 0, 0)
+        String(data_ptr: ptr, len: 0, cap: cap)
     }
 
     /// Initializes a linear [[String]] directly from a string literal (`var s: String = "Hello"`).
@@ -208,9 +218,8 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
 }
 
 suite "First-Class UTF-8 String" {
-    throws test "String formatting, equality, zero-copy .utf8, Array(s), Array(s.utf8) & [...s]" {
+    throws test "String formatting, capacity init, equality, zero-copy .utf8, Array(s), Array(s.utf8) & [...s]" {
         var s: String = "port="
-        defer { s.release() }
         try s.push_u64(8080)
         try s.push_str(",workers=", len: 9)
         try s.push_u64(16)
@@ -218,27 +227,24 @@ suite "First-Class UTF-8 String" {
         var commas: usize = 0
         for ch in s { if ch == 44 { commas = commas +% 1 } }
 
+        var reserved = String(capacity: 64)
+        reserved.append(65)
+
         let hello: String = "Hello"
-        defer { hello.release() }
         let hello2: String = "Hello"
-        defer { hello2.release() }
         let raw_span: Span<u8> = "Hello"
         let utf8_view: Span<u8> = hello.utf8
         let mid_slice: Span<u8> = hello.utf8[1..4]
         let [first_b, ...rest_b] = "Hello"
 
         let a1 = Array(hello)
-        defer { a1.release() }
         let a2 = Array(hello.utf8)
-        defer { a2.release() }
         let a3 = [...hello]
-        defer { a3.release() }
         let a4 = [60, ...hello, 62]
-        defer { a4.release() }
         let rebuilt = String(a1)
-        defer { rebuilt.release() }
 
         s.byte_len() == 20 && s.count() == 20 && s[0] == 112 && commas == 1
+            && reserved.capacity() >= 64 && reserved[0] == 65
             && s.equals_str("port=8080,workers=16", len: 20)
             && s.contains_byte(44) && s.count_splits(by: 44) == 2 && b0 == 112
             && hello == hello2 && hello != s

@@ -121,8 +121,7 @@ suite "Generic Vec<T> Monomorphization & Typed throws(VecError)" {
     }
 
     throws test "Generic Vec<u64>, Vec<u32>, and Vec<f32> monomorphize, push, reverse, pop & throw VecError" {
-        var b64: Span<u64> = HeapBuf.alloc_u64(8)
-        defer { HeapBuf.free_u64(b64) }
+        var b64 = Span<u64>(heap: 8)
         var v64: Vec<u64> = Vec<u64>.create(capacity: 8)
         for i in 1..6 { try v64.push(mut b64, (i * 10) as u64) }
         v64.reverse(mut b64)

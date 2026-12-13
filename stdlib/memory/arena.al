@@ -9,9 +9,15 @@ use al.std.core.literals
 /// Allocates objects monotonically inside a fixed-capacity page-aligned backing region (`mmap`)
 /// and releases the entire region in `O(1)` via `defer { HeapBuf.munmap_u64(backing) }` — zero
 /// per-object `free`, zero GC pauses, and `FormalSAT`-proven bump cursor alignment & bounds.
-pub struct BumpArena: Resettable, ExpressibleByIntegerLiteral {
+pub struct BumpArena: Resettable, CapacityInitializable, ExpressibleByIntegerLiteral {
     let capacity_words: usize
     var cursor: usize
+
+    /// Initializes a [[BumpArena]] directly from a capacity (`var a = BumpArena(capacity: 256)`).
+    pub fun create(capacity: usize) -> BumpArena
+    spec { ensures result.capacity_words == capacity && result.cursor == 0 } {
+        BumpArena(capacity_words: capacity, cursor: 0)
+    }
 
     /// Initializes a [[BumpArena]] directly from a word-capacity literal (`var a: BumpArena = 256`).
     pub fun from_integer_literal(_ capacity_words: i64) -> BumpArena
@@ -75,17 +81,16 @@ pub struct BumpArena: Resettable, ExpressibleByIntegerLiteral {
         self.cursor = 0
     }
 
-    /// Exercises LIFO `defer` execution on both normal exit and early `return` with `mmap` backing.
+    /// Exercises LIFO `defer` execution on both normal exit and early `return` with `Span<u64>(mmap:)`.
     pub fun run_scoped_bump(early_exit: bool, mut trace: Span<u64>) -> u64 {
-        var backing: Span<u64> = HeapBuf.mmap_u64(256)
+        var backing = Span<u64>(mmap: 256)
         defer {
             trace[0] = trace[0] *% 10 +% 2
-            HeapBuf.munmap_u64(backing)
         }
         defer {
             trace[0] = trace[0] *% 10 +% 1
         }
-        var region: BumpArena = 256
+        var region = BumpArena(capacity: 256)
         let off_a: usize = region.alloc(words: 3)
         let off_b: usize = region.alloc(words: 5)
         backing[off_a] = 42

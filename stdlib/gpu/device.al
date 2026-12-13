@@ -180,16 +180,14 @@ suite "MetalDevice Linear GPU Wrappers & Typed throws(MetalError)" {
     serialized throws test "MetalDevice allocates linear shared u32/f32 buffers & throws MetalError.shader_compile_failed on bad MSL" {
         let dev: MetalDevice = try MetalDevice.system_default()
         let buf: MetalBuffer = try dev.new_shared_buffer(bytes: 16384)
-        defer { buf.release() }
         buf.write_u32(at: 0, 0xCAFEBABE)
         buf.write_f32(at: 1, 3.5)
 
         let caught_compile_err: bool = do {
-            let bad: MetalPipeline = try dev.compile_pipeline(
+            let _bad: MetalPipeline = try dev.compile_pipeline(
                 source: "this is not valid metal shader syntax {{{",
                 entry: "missing"
             )
-            defer { bad.release() }
             false
         } catch err {
             switch err {

@@ -23,10 +23,9 @@ pub struct HttpServer {
     /// Serves `expected_requests` sequential HTTP/1.1 connections on `listener`, returning count served.
     pub fun serve_batch(_ listener: TcpListener, expected: u32) throws(NetError) -> u32 {
         var served: u32 = 0
-        var rx: Span<u8> = StackBuf.alloc(256)
+        var rx = Span<u8>(capacity: 256)
         for served < expected limit expected - served {
             let conn: TcpStream = try listener.accept_stream()
-            defer { conn.release() }
             let ready: bool = try conn.wait_readable()
             if ready {
                 let n: i64 = try conn.recv_into(mut rx, len: 256)
@@ -40,10 +39,9 @@ pub struct HttpServer {
     }
 }
 
-suite "Pure-al Multi-Threaded HTTP/1.1 Server (Linear TCP + async let + StringBuf)" {
+suite "Pure-al Multi-Threaded HTTP/1.1 Server (Linear TCP + async let + String)" {
     serialized async throws test "Serves 4 real HTTP/1.1 GET /health requests over loopback TCP with zero leaked sockets" {
         let listener: TcpListener = try TcpListener.bind_loopback(port: 0, backlog: 64)
-        defer { listener.release() }
         let port: u16 = listener.port()
 
         async let server_served: u32 = {
@@ -55,10 +53,9 @@ suite "Pure-al Multi-Threaded HTTP/1.1 Server (Linear TCP + async let + StringBu
         }
 
         var ok_responses: Atomic<u64> = Atomic<u64>.create(0)
-        var rx: Span<u8> = StackBuf.alloc(128)
+        var rx = Span<u8>(capacity: 128)
         for _i in 0..4 {
             let client: TcpStream = try TcpStream.connect_loopback(port: port)
-            defer { client.release() }
             let _s: i64 = try client.send_str("GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n", len: 41)
             let ready: bool = try client.wait_readable()
             let n: i64 = ready ? (try client.recv_into(mut rx, len: 128)) : 0
@@ -71,7 +68,6 @@ suite "Pure-al Multi-Threaded HTTP/1.1 Server (Linear TCP + async let + StringBu
         let served: u32 = await server_served
         let hdr_ok: bool = do {
             let hdr: String = try HttpServer.format_ok_response(body_len: 2)
-            defer { hdr.release() }
             hdr.equals_str("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n", len: 38)
         } catch _e {
             false

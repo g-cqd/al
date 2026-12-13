@@ -215,7 +215,7 @@ public enum Checker {
         checkResourceEffectContracts(module: module, into: &meta.diagnostics)
 
         let tables = buildModuleTables(from: meta)
-        let desugaredModule = desugarOperatorsSlicesAndForIn(
+        let desugaredModule = desugarAndSynthesizeAutoRelease(
             module: module,
             specializedStructs: &specializedStructs,
             specializedFunctions: &specializedFunctions,

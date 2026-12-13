@@ -79,12 +79,10 @@ suite "Atomic file replacement" {
         try next.commit(staging: staging, target: target, dir: "/tmp")
 
         let rf: File = try File.open_read(path: target)
-        defer { rf.release() }
-        var buf: Span<u8> = StackBuf.alloc(16)
+        var buf = Span<u8>(capacity: 16)
         let n: i64 = try rf.read_into(mut buf, len: 16)
         let staging_gone: bool = do {
-            let probe: File = try File.open_read(path: staging)
-            probe.release()
+            let _probe: File = try File.open_read(path: staging)
             false
         } catch _ {
             true
@@ -105,8 +103,7 @@ suite "Atomic file replacement" {
         dropped.abandon(staging: staging)
 
         let rf: File = try File.open_read(path: target)
-        defer { rf.release() }
-        var buf: Span<u8> = StackBuf.alloc(16)
+        var buf = Span<u8>(capacity: 16)
         let n: i64 = try rf.read_into(mut buf, len: 16)
         n == 4 && buf[0] == 107 && buf[3] == 112
     }

@@ -73,7 +73,7 @@ extension Checker {
                 }
                 return ctx.fnSigs[fnName]?.returnType
             case .member(.ident(let base), let method):
-                if base == "StackBuf" { return inferStackBufType(method) }
+                if base == "StackBuf" || base == "HeapBuf" { return inferStackBufType(method) }
                 if let bt = env[base], let tn = nominalTypeName(bt), let sig = ctx.fnSigs["\(tn).\(method)"] {
                     return sig.returnType
                 }
@@ -98,7 +98,7 @@ extension Checker {
     private static func inferStackBufType(_ method: String) -> AlType {
         switch method {
             case "alloc_u32": .span(.u32)
-            case "alloc_u64": .span(.u64)
+            case "alloc_u64", "mmap_u64": .span(.u64)
             case "alloc_i64": .span(.i64)
             case "alloc_f32": .span(.f32)
             case "alloc_f64": .span(.f64)

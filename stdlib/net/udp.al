@@ -144,15 +144,13 @@ test "UdpSocket loopback datagram round-trip with SO_REUSEPORT" {
     var ok: bool = false
     do {
         let server: UdpSocket = try UdpSocket.bind_loopback(port: 0, reuse_port: true)
-        defer { server.release() }
         let client: UdpSocket = try UdpSocket.bind_loopback(port: 0, reuse_port: false)
-        defer { client.release() }
 
         let tx: Span<u8> = "QUIC"
         let sent: i64 = try client.send_to_loopback(tx, len: 4, port: server.port())
 
-        var rx: Span<u8> = StackBuf.alloc(16)
-        var peer: Span<u8> = StackBuf.alloc(16)
+        var rx = Span<u8>(capacity: 16)
+        var peer = Span<u8>(capacity: 16)
         let got: i64 = try server.recv_from(mut rx, len: 16, mut peer)
         let peer_p: u16 = Udp.decode_port(peer)
 

@@ -133,7 +133,7 @@ pub struct Blake2b: CryptographicDigest {
 suite "RFC 7693 BLAKE2b (Pure al)" {
     test "BLAKE2b-512 matches official RFC 7693 test vector for empty input" {
         var empty: Span<u8> = StackBuf.alloc(1)
-        var digest: Span<u8> = StackBuf.alloc(64)
+        var digest = Span<u8>(capacity: 64)
         Blake2b.hash(empty, byte_len: 0, mut digest, digest_len: 64)
         // RFC 7693 BLAKE2b-512("") = 786a02f742015903...fe9be2ce
         digest[0] == 0x78 && digest[1] == 0x6A && digest[2] == 0x02 && digest[3] == 0xF7
@@ -142,7 +142,7 @@ suite "RFC 7693 BLAKE2b (Pure al)" {
 
     test "BLAKE2b-512 matches official RFC 7693 test vector for 'abc'" {
         let msg: Span<u8> = "abc"
-        var digest: Span<u8> = StackBuf.alloc(64)
+        var digest = Span<u8>(capacity: 64)
         Blake2b.hash(msg, byte_len: 3, mut digest, digest_len: 64)
         // RFC 7693 BLAKE2b-512("abc") = ba80a53f981c4d0d...d4009923
         var st: Span<u64> = StackBuf.alloc_u64(8)

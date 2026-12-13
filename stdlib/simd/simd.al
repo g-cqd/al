@@ -63,7 +63,7 @@ suite "Hardware 128-bit SIMD Primitives (Simd2<u64>, Simd4<u32>, Simd16<u8>)" {
         let v4a: Simd4<u32> = Simd4<u32>.make(10, 20, 30, 40)
         let v4b: Simd4<u32> = Simd4<u32>.splat(5)
         let v4sum: Simd4<u32> = v4a.add(v4b)
-        var out4: Span<u32> = StackBuf.alloc_u32(4)
+        var out4 = Span<u32>(capacity: 4)
         v4sum.store(mut out4, at: 0)
         let reloaded: Simd4<u32> = Simd4<u32>.load(out4, at: 0)
         let u64_a: Span<u64> = [10, 11, 12, 13]

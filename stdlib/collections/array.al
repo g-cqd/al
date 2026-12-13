@@ -10,7 +10,7 @@ use al.std.core.literals
 use al.std.collections.sequence
 
 /// Linear auto-growing heap-backed dynamic array (`Array<T>`, type sugar `[T]`).
-pub linear struct Array<T>: RandomAccessCollection, MutableCollection, EmptyInitializable, Releasable, ExpressibleByArrayLiteral {
+pub linear struct Array<T>: RandomAccessCollection, MutableCollection, EmptyInitializable, CapacityInitializable, Releasable, ExpressibleByArrayLiteral {
     type Element = T
     type ArrayLiteralElement = T
     var data_ptr: u64
@@ -102,24 +102,18 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, EmptyInit
 }
 
 suite "Array" {
-    test "All 6 empty construction forms, typed literals, subscript, for-in & partial decomposition" {
+    test "All 6 empty construction forms, capacity init, typed literals, subscript, for-in & partial decomposition" {
         var a = Array<u8>.empty()
-        defer { a.release() }
         var b = Array<u8>.empty
-        defer { b.release() }
         var c = Array<u8>()
-        defer { c.release() }
         var d: Array<u8> = .()
-        defer { d.release() }
         var e: Array<u8> = []
-        defer { e.release() }
         var f = [u8]()
-        defer { f.release() }
+        var g = [u8](capacity: 16)
 
-        a.append(65); b.append(66); c.append(67); d.append(68); e.append(69); f.append(70)
+        a.append(65); b.append(66); c.append(67); d.append(68); e.append(69); f.append(70); g.append(71)
 
         var nums: [u64] = [10, 20, 30, 40]
-        defer { nums.release() }
         nums[1] = 25
         var total: u64 = 0
         for x in nums { total = total +% x }
@@ -129,6 +123,7 @@ suite "Array" {
         for r in remaining { rem_sum = rem_sum +% r }
 
         a[0] == 65 && b[0] == 66 && c[0] == 67 && d[0] == 68 && e[0] == 69 && f[0] == 70
+            && g.capacity() >= 16 && g[0] == 71
             && nums.count() == 4 && nums[1] == 25 && total == 105
             && first == 100 && remaining.len == 3 && rem_sum == 900
     }

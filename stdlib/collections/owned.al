@@ -294,7 +294,6 @@ pub linear struct OwnedMapU64: Releasable {
 suite "Linear Heap-Growing OwnedVecU64 & Auto-Rehashing OwnedMapU64" {
     throws test "OwnedVecU64 auto-grows via realloc across 64 pushes and throws out_of_bounds" {
         var v: OwnedVecU64 = try OwnedVecU64.create(initial_cap: 4)
-        defer { v.release() }
         for i in 0..64 { try v.push((i as u64) *% 3 +% 1) }
         let first: u64 = try v.get(at: 0)
         let last: u64 = try v.pop()
@@ -306,7 +305,6 @@ suite "Linear Heap-Growing OwnedVecU64 & Auto-Rehashing OwnedMapU64" {
 
     throws test "OwnedMapU64 auto-rehashes from 8 -> 64 slots across 40 insertions without losing entries" {
         var m: OwnedMapU64 = try OwnedMapU64.create()
-        defer { m.release() }
         for i in 1..41 { try m.put(key: (i as u64) *% 100, value: (i as u64) *% 7) }
         let v1: u64 = try m.get(key: 100)
         let v40: u64 = try m.get(key: 4000)
@@ -318,7 +316,6 @@ suite "Linear Heap-Growing OwnedVecU64 & Auto-Rehashing OwnedMapU64" {
 
     throws test "Generic linear OwnedVec<u32> & OwnedVec<f32> auto-grow and run capturing map_in_place closures" {
         var vu32: OwnedVec<u32> = try OwnedVec<u32>.create(initial_cap: 4)
-        defer { vu32.release() }
         for i in 0..20 { try vu32.push(i as u32) }
         let factor: u32 = 3
         let offset: u32 = 5
@@ -327,13 +324,11 @@ suite "Linear Heap-Growing OwnedVecU64 & Auto-Rehashing OwnedMapU64" {
         let u19: u32 = try vu32.get(at: 19)
 
         var vf32: OwnedVec<f32> = [1.0, 2.0, 3.0]
-        defer { vf32.release() }
         let gain: f32 = 2.5
         vf32.map_in_place({ v in v * gain })
         let f2: f32 = try vf32.get(at: 2)
 
         var lit: OwnedVecU64 = [10, 20, 30]
-        defer { lit.release() }
 
         vu32.capacity() >= 20 && u0 == 5 && u19 == 62 && f2 == 7.5
             && lit.count() == 3 && lit[0] == 10 && lit[2] == 30

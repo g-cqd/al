@@ -317,17 +317,12 @@ suite "SocketTransport Protocol (Linear TcpListener/TcpStream + throws(NetError)
     serialized throws test "Linear TcpListener & TcpStream run full loopback kqueue/accept/send/recv via throws(NetError)" {
         let pid: i32 = getpid()
         let listener: TcpListener = try TcpListener.bind_loopback(port: 0, backlog: 128)
-        defer { listener.release() }
-
         let client: TcpStream = try TcpStream.connect_loopback(port: listener.port())
-        defer { client.release() }
-
         let server: TcpStream = try listener.accept_stream()
-        defer { server.release() }
 
         let sent: i64 = try client.send_str("al-tcp-ok!", len: 10)
         let ready: bool = try server.wait_readable()
-        var rx: Span<u8> = StackBuf.alloc(32)
+        var rx = Span<u8>(capacity: 32)
         let nread: i64 = try server.recv_into(mut rx, len: 10)
 
         pid > 0 && listener.raw_fd() >= 0 && client.raw_fd() >= 0 && listener.port() > 0 && sent == 10 && ready && nread == 10

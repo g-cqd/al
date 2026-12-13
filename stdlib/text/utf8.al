@@ -55,6 +55,28 @@ pub struct Utf8 {
         Utf8.validate_4byte(b0, bytes[i + 1], bytes[i + 2], bytes[i + 3]) ? 4 : 0
     }
 
+    /// Returns the largest byte offset `<= max_bytes` (and `<= bytes.len`) that lies on a
+    /// UTF-8 codepoint boundary (`arcleak` `cut-then-decode` safe truncation primitive).
+    ///
+    /// Never splits a multi-byte sequence: walks back at most 3 continuation bytes (`10xxxxxx`),
+    /// then checks whether the leading byte's sequence fits within `max_bytes`.
+    pub fun prefix_at_boundary(_ bytes: Span<u8>, max_bytes: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        ensures result <= bytes.len && result <= max_bytes
+    } {
+        let cap: usize = max_bytes <= bytes.len ? max_bytes : bytes.len
+        if cap == 0 || cap == bytes.len { return cap }
+        if !Utf8.is_continuation(bytes[cap]) { return cap }
+        var pos: usize = cap
+        for _ in 0..4 invariant pos <= cap {
+            if pos == 0 { return 0 }
+            pos = pos - 1
+            if !Utf8.is_continuation(bytes[pos]) { return pos }
+        }
+        0
+    }
+
     /// Validates an entire byte span as strict RFC 3629 UTF-8 using a 16-byte `Simd16<u8>` ASCII fast-path.
     pub fun is_valid(_ bytes: Span<u8>) -> bool {
         let hi_mask: Simd16<u8> = Simd16<u8>.splat(0x80)
@@ -89,7 +111,15 @@ suite "SIMD-Accelerated RFC 3629 UTF-8" {
         // Overlong 2-byte NUL (C0 80) -> MUST be rejected!
         let overlong: Span<u8> = [0xC0, 0x80]
 
+        let cut_ok: bool = Utf8.prefix_at_boundary(utf8_ok, max_bytes: 1) == 0
+            && Utf8.prefix_at_boundary(utf8_ok, max_bytes: 2) == 2
+            && Utf8.prefix_at_boundary(utf8_ok, max_bytes: 4) == 2
+            && Utf8.prefix_at_boundary(utf8_ok, max_bytes: 5) == 5
+            && Utf8.prefix_at_boundary(utf8_ok, max_bytes: 7) == 5
+            && Utf8.prefix_at_boundary(utf8_ok, max_bytes: 9) == 9
+
         Utf8.is_ascii_byte(65) && !Utf8.is_ascii_byte(0xC3)
             && Utf8.is_valid(ascii) && Utf8.is_valid(utf8_ok) && !Utf8.is_valid(surrogate) && !Utf8.is_valid(overlong)
+            && cut_ok
     }
 }
