@@ -202,6 +202,8 @@ public enum Checker {
             meta.diagnostics.append(contentsOf: ctx.diagnostics)
         }
 
+        let semantics = SemanticSideTableBuilder.build(module: module, functionTypes: meta.fnSigs)
+
         return CheckedModule(
             module: module,
             diagnostics: meta.diagnostics,
@@ -209,7 +211,8 @@ public enum Checker {
             structLayouts: meta.structLayouts,
             enumLayouts: meta.enumLayouts,
             specializedStructs: specializedStructs,
-            specializedFunctions: specializedFunctions
+            specializedFunctions: specializedFunctions,
+            semantics: semantics
         )
     }
 }

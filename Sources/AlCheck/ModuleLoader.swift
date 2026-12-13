@@ -100,7 +100,9 @@ public enum ModuleLoader {
                 isSeam: module.isSeam,
                 name: module.name,
                 imports: module.imports,
-                declarations: importedDecls + module.declarations
+                declarations: importedDecls + module.declarations,
+                syntax: module.syntax,
+                localDeclStartIndex: importedDecls.count
             )
         return (merged, diagnostics)
     }

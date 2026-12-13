@@ -1,5 +1,6 @@
 internal import AlCheck
 internal import AlEmitLLVM
+internal import AlMutate
 internal import AlParse
 internal import AlVerify
 internal import Foundation
@@ -86,36 +87,22 @@ extension AlCLI {
     }
 
     private static func runMutationGate(paths: [String], tier: AlOperatorTier, minScore: Double?) {
-        var totalM = 0
-        var killedM = 0
-        var subsumedM = 0
-        var allSurvivors: [ProofMutantResult] = []
-        for path in paths {
-            guard let src = try? String(contentsOfFile: path, encoding: .utf8),
-                let parsed = try? Parser.parse(src)
-            else { continue }
-            let resolved = ModuleLoader.resolve(parsed, filePath: path)
-            let mRep = MutationAuditor.audit(module: resolved, tier: tier)
-            totalM += mRep.totalMutants
-            killedM += mRep.killedMutants
-            subsumedM += mRep.subsumedMutants
-            allSurvivors.append(contentsOf: mRep.survivors)
-        }
-        let report = ProofMutationReport(
-            totalMutants: totalM,
-            killedMutants: killedM,
-            subsumedMutants: subsumedM,
-            survivors: allSurvivors
+        let mappedTier = AlMutateTier(rawValue: tier.rawValue) ?? .experimental
+        let config = AlMutationRunConfig(
+            oracle: .proof,
+            planOptions: AlPlanOptions(
+                tier: mappedTier,
+                domains: [.logic, .memory],
+                subsumption: .minimal,
+                maxMutantsPerFunction: 8
+            ),
+            proveEquivalence: true
         )
-        print(report.formatText())
-        if let minScore, report.killScorePercent < minScore {
-            writeStderr(
-                String(
-                    format: "mutation quality gate failed: %.1f%% < minimum %.1f%%\n",
-                    report.killScorePercent,
-                    minScore
-                )
-            )
+        let report = AlMutationEngine.run(filePaths: paths, config: config)
+        print(AlMutationReporter.render(report, format: .text))
+        let eval = AlMutationQualityGate(minimumScore: minScore).evaluate(current: report)
+        if !eval.passed {
+            for f in eval.failures { writeStderr("mutation quality gate failed: \(f)\n") }
             exit(1)
         }
     }

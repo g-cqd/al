@@ -3,8 +3,12 @@ internal import AlLex
 /// `struct` and `enum` declaration parsing helpers.
 extension Parser {
     mutating func parseStructDecl(mods: DeclModifiers) throws(ParseError) -> StructDecl {
+        let structNode = syntaxBuilder.beginNode(.structDecl, startToken: cursor)
         try expect(.kwStruct, "'struct'")
         let name = try expectIdent("struct name")
+        let prevScope = currentTypeScope
+        currentTypeScope = name
+        defer { currentTypeScope = prevScope }
         let generics = try parseGenericParams()
         let conformances = try parseConformanceList()
         try expect(.lBrace, "'{'")
@@ -30,6 +34,7 @@ extension Parser {
             consumeOptionalSemicolons()
         }
         try expect(.rBrace, "'}'")
+        syntaxBuilder.endNode(structNode, endTokenExclusive: cursor, qualifiedName: name)
         return StructDecl(
             visibility: mods.visibility,
             isLinear: mods.isLinear,
@@ -64,8 +69,12 @@ extension Parser {
     }
 
     mutating func parseEnumDecl(mods: DeclModifiers) throws(ParseError) -> EnumDecl {
+        let enumNode = syntaxBuilder.beginNode(.enumDecl, startToken: cursor)
         try expect(.kwEnum, "'enum'")
         let name = try expectIdent("enum name")
+        let prevScope = currentTypeScope
+        currentTypeScope = name
+        defer { currentTypeScope = prevScope }
         let generics = try parseGenericParams()
         var rawType: TypeExpr?
         if current.kind == .colon {
@@ -86,6 +95,7 @@ extension Parser {
             consumeOptionalSemicolons()
         }
         try expect(.rBrace, "'}'")
+        syntaxBuilder.endNode(enumNode, endTokenExclusive: cursor, qualifiedName: name)
         return EnumDecl(
             isPublic: mods.isPublic,
             isLinear: mods.isLinear,

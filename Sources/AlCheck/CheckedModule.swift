@@ -88,6 +88,8 @@ public struct CheckedModule: Sendable {
     public let enumLayouts: [String: EnumLayout]
     public let specializedStructs: [StructDecl]
     public let specializedFunctions: [FunctionDecl]
+    /// Compiler-native dense semantic side-table populated directly by `Checker.check(_:)` (zero `IndexStoreDB`).
+    public let semantics: SemanticSideTable
 
     public var isValid: Bool { diagnostics.isEmpty }
 
@@ -98,7 +100,8 @@ public struct CheckedModule: Sendable {
         structLayouts: [String: StructLayout] = [:],
         enumLayouts: [String: EnumLayout] = [:],
         specializedStructs: [StructDecl] = [],
-        specializedFunctions: [FunctionDecl] = []
+        specializedFunctions: [FunctionDecl] = [],
+        semantics: SemanticSideTable = .empty
     ) {
         self.module = module
         self.diagnostics = diagnostics
@@ -107,5 +110,6 @@ public struct CheckedModule: Sendable {
         self.enumLayouts = enumLayouts
         self.specializedStructs = specializedStructs
         self.specializedFunctions = specializedFunctions
+        self.semantics = semantics
     }
 }

@@ -2,13 +2,17 @@ internal import AlLex
 
 extension Parser {
     mutating func parseBlock() throws(ParseError) -> BlockExpr {
+        let blockNode = syntaxBuilder.beginNode(.block, startToken: cursor)
         try expect(.lBrace, "'{'")
         var stmts: [Stmt] = []
         while current.kind != .rBrace && current.kind != .eof {
+            let stmtNode = syntaxBuilder.beginNode(.stmt, startToken: cursor)
             stmts.append(try parseStmt())
+            syntaxBuilder.endNode(stmtNode, endTokenExclusive: cursor)
             consumeOptionalSemicolons()
         }
         try expect(.rBrace, "'}'")
+        syntaxBuilder.endNode(blockNode, endTokenExclusive: cursor)
 
         if let last = stmts.last, case .expr(let trailing) = last {
             stmts.removeLast()

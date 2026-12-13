@@ -39,6 +39,8 @@ public enum LLVMEmitter {
         let nativeFns: Set<String>
         let platform: TargetPlatform
         var debugInfo: DebugMetadataBuilder?
+        var schemaVariants: [String: [MutationSchemaVariant]] = [:]
+        var schemaHitSlots: Int = 1
         var pool: StringPool = StringPool()
         var runtime: RuntimeRequirements = RuntimeRequirements()
         var testIdx: Int = 0
@@ -179,7 +181,7 @@ public enum LLVMEmitter {
         return header + body
     }
 
-    private static func emitTopDecl(_ decl: Decl, ctx: inout EmitContext) -> String {
+    static func emitTopDecl(_ decl: Decl, ctx: inout EmitContext) -> String {
         switch decl {
             case .function(let fn):
                 guard fn.genericParams.isEmpty, let sig = ctx.checked.functionTypes[fn.name] else { return "" }
@@ -223,7 +225,7 @@ public enum LLVMEmitter {
         return true
     }
 
-    private static func emitTypeMethods(_ methods: [FunctionDecl], typeName: String, ctx: inout EmitContext) -> String {
+    static func emitTypeMethods(_ methods: [FunctionDecl], typeName: String, ctx: inout EmitContext) -> String {
         var out = ""
         let concrete =
             isConcreteStruct(typeName, layouts: ctx.checked.structLayouts) || ctx.checked.enumLayouts[typeName] != nil
@@ -322,6 +324,14 @@ extension LLVMEmitter {
             "declare \(retAttr)\(llvmType(sig.returnType)) @\(mangleSymbol(name))(\(params.joined(separator: ", ")))\n"
     }
 
+    struct FunctionEmitSpec {
+        let symbolName: String
+        let enclosingType: String?
+        let sig: FunctionSignature
+        let forceSchemaSafe: Bool
+        let forceInternalLinkage: Bool
+    }
+
     static func emitFunction(
         _ fn: FunctionDecl,
         symbolName: String?,
@@ -329,6 +339,37 @@ extension LLVMEmitter {
         sig: FunctionSignature,
         ctx: inout EmitContext
     ) -> String {
+        let qualifiedName = enclosingType.map { "\($0).\(fn.name)" } ?? fn.name
+        let llvmSym = symbolName ?? fn.name
+        if let variants = ctx.schemaVariants[qualifiedName], !variants.isEmpty {
+            return emitSchemaFunctionFamily(
+                original: fn,
+                variants: variants,
+                symbolName: llvmSym,
+                enclosingType: enclosingType,
+                sig: sig,
+                ctx: &ctx
+            )
+        }
+        return emitFunctionBodyCore(
+            fn,
+            spec: FunctionEmitSpec(
+                symbolName: llvmSym,
+                enclosingType: enclosingType,
+                sig: sig,
+                forceSchemaSafe: false,
+                forceInternalLinkage: false
+            ),
+            ctx: &ctx
+        )
+    }
+
+    static func emitFunctionBodyCore(
+        _ fn: FunctionDecl,
+        spec: FunctionEmitSpec,
+        ctx: inout EmitContext
+    ) -> String {
+        let sig = spec.sig
         let layouts = ctx.checked.structLayouts
         let enums = ctx.checked.enumLayouts
         var ir = IRBuilder()
@@ -339,8 +380,8 @@ extension LLVMEmitter {
         ir.enumLayouts = enums
         ir.stringPool = ctx.pool
         ir.runtime = ctx.runtime
-        ir.enclosingType = enclosingType
-        let llvmSym = symbolName ?? fn.name
+        ir.enclosingType = spec.enclosingType
+        let llvmSym = spec.symbolName
         let dbgTag: String
         if var dbg = ctx.debugInfo {
             let (spID, locID) = dbg.registerSubprogram(name: llvmSym, line: dbg.subprograms.count + 1)
@@ -352,7 +393,7 @@ extension LLVMEmitter {
         }
         ir.currentReturnType = sig.returnType
         ir.currentThrownType = sig.thrownType
-        ir.emitRuntimeChecks = (ctx.checked.module.policy < .proven && fn.spec == nil)
+        ir.emitRuntimeChecks = spec.forceSchemaSafe || (ctx.checked.module.policy < .proven && fn.spec == nil)
         emitFunctionPrologueGuards(fn, into: &ir)
         let paramDecls = bindFunctionParams(fn: fn, sig: sig, layouts: layouts, enums: enums, into: &ir)
 
@@ -367,10 +408,19 @@ extension LLVMEmitter {
             } else {
                 llvmType(sig.returnType, layouts: layouts, enumLayouts: enums)
             }
-        let retAttrs =
-            sig.isThrows ? "" : returnAttributes(for: fn, returnType: sig.returnType, policy: ctx.checked.module.policy)
-        let linkage = fn.visibility == .private ? "internal " : ""
-        let fnAttrs = functionAttributes(for: fn, sig: sig, hasNativeExterns: !ctx.nativeFns.isEmpty)
+        let retAttrs: String
+        if sig.isThrows {
+            retAttrs = ""
+        } else if spec.forceSchemaSafe {
+            retAttrs = sig.returnType.unwrappedSecret == .bool ? "noundef zeroext " : ""
+        } else {
+            retAttrs = returnAttributes(for: fn, returnType: sig.returnType, policy: ctx.checked.module.policy)
+        }
+        let linkage = (spec.forceInternalLinkage || fn.visibility == .private) ? "internal " : ""
+        let fnAttrs =
+            spec.forceSchemaSafe
+            ? "nounwind noinline"
+            : functionAttributes(for: fn, sig: sig, hasNativeExterns: !ctx.nativeFns.isEmpty)
         var out =
             "define \(linkage)\(retAttrs)\(retTy) @\(llvmSym)(\(paramDecls.joined(separator: ", "))) local_unnamed_addr \(fnAttrs)\(dbgTag) {\n"
         out += "__al_entry:\n"

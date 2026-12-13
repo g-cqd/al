@@ -48,6 +48,7 @@ let package = Package(
         .library(name: "AlEmitObject", targets: ["AlEmitObject"]),
         .library(name: "AlEmitWasm", targets: ["AlEmitWasm"]),
         .library(name: "AlLink", targets: ["AlLink"]),
+        .library(name: "AlMutate", targets: ["AlMutate"]),
         .library(name: "AlPackage", targets: ["AlPackage"]),
         .library(name: "AlDoc", targets: ["AlDoc"]),
         .library(name: "AlLSP", targets: ["AlLSP"]),
@@ -133,6 +134,18 @@ let package = Package(
             swiftSettings: strictSettings
         ),
         .target(
+            name: "AlMutate",
+            dependencies: [
+                "AlLex",
+                "AlParse",
+                "AlCheck",
+                "AlVerify",
+                "AlEmitLLVM",
+                "AlLink"
+            ],
+            swiftSettings: strictSettings
+        ),
+        .target(
             name: "AlPackage",
             dependencies: [
                 "AlParse",
@@ -182,6 +195,7 @@ let package = Package(
                 "AlEmitObject",
                 "AlEmitWasm",
                 "AlLink",
+                "AlMutate",
                 "AlPackage",
                 "AlDoc",
                 "AlLSP"
@@ -204,6 +218,7 @@ let package = Package(
                 "AlEmitObject",
                 "AlEmitWasm",
                 "AlLink",
+                "AlMutate",
                 "AlPackage",
                 "AlDoc",
                 "AlLSP",

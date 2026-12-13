@@ -57,6 +57,10 @@ struct AlCLI {
             runAuditCommand(Array(args.dropFirst()))
             return
         }
+        if cmd == "mutate" {
+            runMutateCommand(Array(args.dropFirst()))
+            return
+        }
         if cmd == "selfhost" {
             runSelfHostCommand(Array(args.dropFirst()))
             return

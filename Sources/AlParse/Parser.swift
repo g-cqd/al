@@ -5,9 +5,12 @@ public struct Parser: Sendable {
     let lex: LexResult
     var cursor: Int = 0
     var disallowTrailingBlock: Bool = false
+    var syntaxBuilder: AlSyntaxBuilder
+    var currentTypeScope: String?
 
     public init(lex: LexResult) {
         self.lex = lex
+        self.syntaxBuilder = AlSyntaxBuilder(lex: lex)
     }
 
     public static func parse(_ source: String) throws(ParseError) -> ModuleFile {
@@ -92,12 +95,21 @@ public struct Parser: Sendable {
             consumeOptionalSemicolons()
         }
 
+        let rootNode = syntaxBuilder.beginNode(.module, startToken: 0)
         var decls: [Decl] = []
         while current.kind != .eof {
             decls.append(try parseTopDecl())
             consumeOptionalSemicolons()
         }
-        return ModuleFile(policy: policy, isSeam: isSeam, name: modPath, imports: imports, declarations: decls)
+        syntaxBuilder.endNode(rootNode, endTokenExclusive: cursor, qualifiedName: modPath.joined(separator: "."))
+        return ModuleFile(
+            policy: policy,
+            isSeam: isSeam,
+            name: modPath,
+            imports: imports,
+            declarations: decls,
+            syntax: syntaxBuilder.finish()
+        )
     }
 
     private mutating func parseSafetyPolicy() -> SafetyPolicy {

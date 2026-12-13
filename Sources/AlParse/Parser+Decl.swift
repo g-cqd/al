@@ -240,8 +240,11 @@ extension Parser {
     }
 
     mutating func parseFunctionDecl(mods: DeclModifiers) throws(ParseError) -> FunctionDecl {
+        let startTok = cursor
+        let fnNode = syntaxBuilder.beginNode(.functionDecl, startToken: startTok)
         try expect(.kwFun, "'fun'")
         let name = try expectIdent("function name")
+        let qualified = currentTypeScope.map { "\($0).\(name)" } ?? name
         let generics = try parseGenericParams()
         try expect(.lParen, "'('")
         var params: [ParamDecl] = []
@@ -270,6 +273,7 @@ extension Parser {
         }
         let spec: SpecBlock? = isIdent("spec") ? try parseSpecBlock() : nil
         let body: BlockExpr = mods.isNative ? BlockExpr(statements: [], trailingExpr: nil) : try parseBlock()
+        syntaxBuilder.endNode(fnNode, endTokenExclusive: cursor, qualifiedName: qualified)
         return FunctionDecl(
             visibility: mods.visibility,
             isNative: mods.isNative,

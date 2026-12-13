@@ -40,18 +40,34 @@ public struct ModuleFile: Sendable, Equatable {
     public let name: [String]
     public let imports: [UseDecl]
     public let declarations: [Decl]
+    /// Flat SoA zero-copy lossless syntax table populated by `Parser` (excluded from AST equality).
+    public let syntax: AlSyntaxTable?
+    /// Index in `declarations` where local (non-imported) declarations start (`0` before `ModuleLoader.resolve`).
+    public let localDeclStartIndex: Int
 
     public init(
         policy: SafetyPolicy,
         isSeam: Bool,
         name: [String],
         imports: [UseDecl] = [],
-        declarations: [Decl]
+        declarations: [Decl],
+        syntax: AlSyntaxTable? = nil,
+        localDeclStartIndex: Int = 0
     ) {
         self.policy = policy
         self.isSeam = isSeam
         self.name = name
         self.imports = imports
         self.declarations = declarations
+        self.syntax = syntax
+        self.localDeclStartIndex = localDeclStartIndex
+    }
+
+    public static func == (lhs: ModuleFile, rhs: ModuleFile) -> Bool {
+        lhs.policy == rhs.policy
+            && lhs.isSeam == rhs.isSeam
+            && lhs.name == rhs.name
+            && lhs.imports == rhs.imports
+            && lhs.declarations == rhs.declarations
     }
 }
