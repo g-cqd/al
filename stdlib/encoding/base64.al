@@ -4,9 +4,9 @@ proven mod al.std.encoding.base64
 
 /// Why decoding failed.
 pub enum EncodingError {
-    case bad_length
-    case bad_character
-    case output_too_small
+    case badLength
+    case badCharacter
+    case outputTooSmall
 }
 
 /// Common protocol for deterministic binary-to-text byte encoders (`Base64`, `Hex`).
@@ -94,7 +94,7 @@ pub struct Base64: ByteEncoder {
         if i + 4 != count { return 0 }
         let pad2: bool = src[i + 2] == 61
         let pad3: bool = src[i + 3] == 61
-        if pad2 && !pad3 { throw .bad_character }
+        if pad2 && !pad3 { throw .badCharacter }
         pad2 ? 2 : (pad3 ? 1 : 0)
     }
 
@@ -109,7 +109,7 @@ pub struct Base64: ByteEncoder {
         let v1: u32 = Base64.value(src[i + 1], url: url)
         let v2: u32 = pad == 2 ? 0 : Base64.value(src[i + 2], url: url)
         let v3: u32 = pad >= 1 ? 0 : Base64.value(src[i + 3], url: url)
-        if v0 == 64 || v1 == 64 || v2 == 64 || v3 == 64 { throw .bad_character }
+        if v0 == 64 || v1 == 64 || v2 == 64 || v3 == 64 { throw .badCharacter }
         (v0 << 18) | (v1 << 12) | (v2 << 6) | v3
     }
 
@@ -119,8 +119,8 @@ pub struct Base64: ByteEncoder {
         effects no_alloc, no_recursion
         requires count <= src.count && count <= 1_000_000_000
     } {
-        if count % 4 != 0 { throw .bad_length }
-        if out.count < (count / 4) * 3 { throw .output_too_small }
+        if count % 4 != 0 { throw .badLength }
+        if out.count < (count / 4) * 3 { throw .outputTooSmall }
         var i: usize = 0
         var o: usize = 0
         for i < count
@@ -186,12 +186,12 @@ pub struct Hex: ByteEncoder {
         effects no_alloc, no_recursion
         requires count <= src.count && count <= 1_000_000_000
     } {
-        if count % 2 != 0 { throw .bad_length }
-        if out.count < count / 2 { throw .output_too_small }
+        if count % 2 != 0 { throw .badLength }
+        if out.count < count / 2 { throw .outputTooSmall }
         for i in 0..(count / 2) {
             let hi: u8 = Hex.value(src[2 * i])
             let lo: u8 = Hex.value(src[2 * i + 1])
-            if hi == 16 || lo == 16 { throw .bad_character }
+            if hi == 16 || lo == 16 { throw .badCharacter }
             out[i] = (hi << 4) | lo
         }
         count / 2

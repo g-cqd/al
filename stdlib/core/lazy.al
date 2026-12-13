@@ -13,7 +13,7 @@ use al.std.core.ops
 
 /// Common protocol for verified single-initialization cells (`LazyCell`, `OnceLock`).
 pub protocol OnceInitializable: EmptyInitializable {
-    fun is_ready(self) -> bool
+    fun isReady(self) -> bool
 }
 
 /// Typed errors for lazy initialization cells (zero-cost `throws(LazyError)`).
@@ -65,7 +65,7 @@ pub struct LazyState {
     /// Only `Uninit -> Initializing`, `Initializing -> Ready`, and `Initializing -> Poisoned` are legal;
     /// `Ready` and `Poisoned` are absorbing terminal states.
     /// @req(LAZY-001)
-    pub fun is_valid_transition(from prev: u8, to next: u8) -> bool
+    pub fun isValidTransition(from prev: u8, to next: u8) -> bool
     spec {
         effects no_alloc, no_recursion
         ensures prev != 2 || !result
@@ -80,7 +80,7 @@ pub struct LazyState {
     ///
     /// Returns `1` (`Initializing`) iff `cur == 0`; otherwise leaves `cur` unchanged.
     /// @req(LAZY-001)
-    pub fun try_claim(_ cur: u8) -> u8
+    pub fun tryClaim(_ cur: u8) -> u8
     spec {
         effects no_alloc, no_recursion
         requires cur <= 3
@@ -117,7 +117,7 @@ pub struct LazyCell: OnceInitializable {
 
     /// Returns `true` iff this cell has been committed and holds a valid initialized value.
     /// @req(LAZY-002)
-    pub fun is_ready(self) -> bool
+    pub fun isReady(self) -> bool
     spec {
         effects no_alloc, no_recursion
         ensures result == (self.state == 2)
@@ -127,7 +127,7 @@ pub struct LazyCell: OnceInitializable {
 
     /// Non-mutating read of an initialized cell; throws `LazyError` if not `Ready`.
     /// @req(LAZY-002)
-    pub fun try_get(self) throws(LazyError) -> u64
+    pub fun tryGet(self) throws(LazyError) -> u64
     spec {
         effects no_alloc, no_recursion
     } {
@@ -139,7 +139,7 @@ pub struct LazyCell: OnceInitializable {
 
     /// Begins explicit two-phase initialization (`Uninit -> Initializing`), catching re-entrancy.
     /// @req(LAZY-002)
-    pub fun begin_init(mut self) throws(LazyError)
+    pub fun beginInitialize(mut self) throws(LazyError)
     spec {
         effects no_alloc, no_recursion
     } {
@@ -151,7 +151,7 @@ pub struct LazyCell: OnceInitializable {
 
     /// Commits a computed value (`Initializing -> Ready`), making the cell permanently immutable.
     /// @req(LAZY-002)
-    pub fun commit_init(mut self, _ val: u64) throws(LazyError)
+    pub fun commitInitialize(mut self, _ val: u64) throws(LazyError)
     spec {
         effects no_alloc, no_recursion
     } {
@@ -175,7 +175,7 @@ pub struct LazyCell: OnceInitializable {
 
     /// Idempotent single-step lazy initializer: stores `val` iff `Uninit`, and returns the canonical value.
     /// @req(LAZY-002)
-    pub fun get_or_set(mut self, _ val: u64) throws(LazyError) -> u64
+    pub fun getOrSet(mut self, _ val: u64) throws(LazyError) -> u64
     spec {
         effects no_alloc, no_recursion
     } {
@@ -212,12 +212,12 @@ pub struct OnceLock: OnceInitializable {
 
     /// Protocol conformance: returns `true` iff the lock has been permanently initialized.
     /// @req(LAZY-003)
-    pub fun is_ready(self) -> bool
+    pub fun isReady(self) -> bool
     spec { effects no_alloc, no_recursion; ensures result == (self.state == 2) } { self.state == 2 }
 
     /// Protocol conformance: non-mutating read, throwing `LazyError.Uninitialized` if unset.
     /// @req(LAZY-003)
-    pub fun try_get(self) throws(LazyError) -> u64
+    pub fun tryGet(self) throws(LazyError) -> u64
     spec { effects no_alloc, no_recursion } {
         if self.state != 2 { throw LazyError.Uninitialized }
         self.value
@@ -225,7 +225,7 @@ pub struct OnceLock: OnceInitializable {
 
     /// Returns `true` iff the lock has been permanently initialized.
     /// @req(LAZY-003)
-    pub fun is_initialized(self) -> bool
+    pub fun isInitialized(self) -> bool
     spec { effects no_alloc, no_recursion; ensures result == (self.state == 2) } { self.state == 2 }
 
     /// Sets the value exactly once; fails with `LazyError.AlreadyInitialized` on any second write.
@@ -254,76 +254,76 @@ suite "FormalSAT-Verified LazyCell & OnceLock State Machines" {
     test "LazyState enforces strict monotonic transitions with absorbing Ready/Poisoned states" {
         LazyState.uninit() == 0 && LazyState.initializing() == 1
             && LazyState.ready() == 2 && LazyState.poisoned() == 3
-            && LazyState.is_valid_transition(from: 0, to: 1)
-            && LazyState.is_valid_transition(from: 1, to: 2)
-            && LazyState.is_valid_transition(from: 1, to: 3)
-            && !LazyState.is_valid_transition(from: 2, to: 0)
-            && !LazyState.is_valid_transition(from: 2, to: 1)
-            && !LazyState.is_valid_transition(from: 3, to: 2)
-            && LazyState.try_claim(0) == 1
-            && LazyState.try_claim(2) == 2
-            && LazyState.try_claim(3) == 3
+            && LazyState.isValidTransition(from: 0, to: 1)
+            && LazyState.isValidTransition(from: 1, to: 2)
+            && LazyState.isValidTransition(from: 1, to: 3)
+            && !LazyState.isValidTransition(from: 2, to: 0)
+            && !LazyState.isValidTransition(from: 2, to: 1)
+            && !LazyState.isValidTransition(from: 3, to: 2)
+            && LazyState.tryClaim(0) == 1
+            && LazyState.tryClaim(2) == 2
+            && LazyState.tryClaim(3) == 3
     }
 
     test "LazyCell two-phase init, re-entrancy trap, poisoning & idempotent get_or_set" {
         var cell: LazyCell = .()
-        let before_uninit: bool = do {
-            let _ = try cell.try_get()
+        let beforeUninitialized: bool = do {
+            let _ = try cell.tryGet()
             false
         } catch _e {
             true
         }
-        let phase_ok: bool = do {
-            try cell.begin_init()
-            let reentrant_caught: bool = do {
-                try cell.begin_init()
+        let phaseValid: bool = do {
+            try cell.beginInitialize()
+            let reentrantCaught: bool = do {
+                try cell.beginInitialize()
                 false
             } catch _e {
                 true
             }
-            try cell.commit_init(42)
-            let v: u64 = try cell.try_get()
-            let same: u64 = try cell.get_or_set(999)
-            reentrant_caught && cell.is_ready() && v == 42 && same == 42
+            try cell.commitInitialize(42)
+            let v: u64 = try cell.tryGet()
+            let same: u64 = try cell.getOrSet(999)
+            reentrantCaught && cell.isReady() && v == 42 && same == 42
         } catch _e {
             false
         }
 
         // Poisoning on failed init permanently rejects subsequent reads
         var bad: LazyCell = .()
-        let poison_ok: bool = do {
-            try bad.begin_init()
+        let poisonValid: bool = do {
+            try bad.beginInitialize()
             bad.poison()
             let rejected: bool = do {
-                let _ = try bad.try_get()
+                let _ = try bad.tryGet()
                 false
             } catch _e {
                 true
             }
-            rejected && !bad.is_ready()
+            rejected && !bad.isReady()
         } catch _e {
             false
         }
-        before_uninit && phase_ok && poison_ok
+        beforeUninitialized && phaseValid && poisonValid
     }
 
     test "OnceLock enforces first-writer-wins immutability and non-mutating reads" {
         var lock: OnceLock = .()
-        let empty_ok: bool = !lock.is_ready()
+        let emptyValid: bool = !lock.isReady()
         let ok: bool = do {
             try lock.set(777)
             let v: u64 = try lock.get()
-            let second_rejected: bool = do {
+            let secondRejected: bool = do {
                 try lock.set(888)
                 false
             } catch _e {
                 true
             }
-            let still_777: u64 = try lock.get()
-            lock.is_initialized() && v == 777 && second_rejected && still_777 == 777
+            let still777: u64 = try lock.get()
+            lock.isInitialized() && v == 777 && secondRejected && still777 == 777
         } catch _e {
             false
         }
-        empty_ok && ok
+        emptyValid && ok
     }
 }

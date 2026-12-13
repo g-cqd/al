@@ -19,7 +19,7 @@ spec {
 }
 
 /// Hardware 128-bit NEON byte scanner (`DUP` + `CMEQ` + `SHRN #4` + `RBIT` + `CLZ`)
-pub fun find_byte(_ buf: Span<u8>, target needle: u8) -> usize
+pub fun findByte(_ buf: Span<u8>, target needle: u8) -> usize
 spec {
     ensures result <= buf.count
 } {
@@ -30,7 +30,7 @@ spec {
 }
 
 /// Hardware 128-bit NEON constant-time equality with ARMv8 `CSDB` barrier
-pub fun ct_eq(_ a: Span<secret u8>, _ b: Span<secret u8>) -> secret bool
+pub fun constantTimeEquals(_ a: Span<secret u8>, _ b: Span<secret u8>) -> secret bool
 spec {
     effects  constant_time
     requires a.count == b.count
@@ -49,25 +49,25 @@ spec {
 } {
     io.print("=== Hello from al (direct ARM64 + NEON execution!) ===")
 
-    io.print_raw("clamp(150, from: 0, to: 100)       = ")
+    io.printRaw("clamp(150, from: 0, to: 100)       = ")
     let clamped = clamp(150, from: 0, to: 100)
-    io.print_int(clamped)
+    io.printInt(clamped)
 
-    io.print_raw("midpoint(3_000_000_000, 4_000_000_000) = ")
+    io.printRaw("midpoint(3_000_000_000, 4_000_000_000) = ")
     let mid = midpoint(3_000_000_000, 4_000_000_000)
-    io.print_int(mid)
+    io.printInt(mid)
 
-    io.print_raw("NEON find_byte(\"hello:world:from:al\", ':') = ")
-    let colon_pos = find_byte("hello:world:from:al", target: ':')
-    io.print_int(colon_pos)
+    io.printRaw("NEON find_byte(\"hello:world:from:al\", ':') = ")
+    let colonPosition = findByte("hello:world:from:al", target: ':')
+    io.printInt(colonPosition)
 
-    io.print_raw("NEON+CSDB ct_eq(same, same)        = ")
-    let same = ct_eq("aemi-secret-token-2026!", "aemi-secret-token-2026!")
-    io.print_int(same)
+    io.printRaw("NEON+CSDB ct_eq(same, same)        = ")
+    let same = constantTimeEquals("aemi-secret-token-2026!", "aemi-secret-token-2026!")
+    io.printInt(same)
 
-    io.print_raw("NEON+CSDB ct_eq(same, tampered)    = ")
-    let diff = ct_eq("aemi-secret-token-2026!", "aemi-secret-token-2026?")
-    io.print_int(diff)
+    io.printRaw("NEON+CSDB ct_eq(same, tampered)    = ")
+    let diff = constantTimeEquals("aemi-secret-token-2026!", "aemi-secret-token-2026?")
+    io.printInt(diff)
 
     io.print("All proofs verified & executed natively with zero C/LLVM.")
     0

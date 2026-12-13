@@ -3,7 +3,7 @@ proven mod scanner
 /// Pure-`al` verified SIMD log-line & byte-class scanner (`LogScanner`) with FormalSAT proofs.
 pub struct LogScanner {
     /// Returns `true` when `b` is an ASCII newline (`\n` = `10`).
-    pub fun is_newline(_ b: u8) -> bool
+    pub fun isNewline(_ b: u8) -> bool
     spec {
         ensures result == (b == 10)
     } {
@@ -11,7 +11,7 @@ pub struct LogScanner {
     }
 
     /// Computes a bounded chunk step (`min(16, remaining)`) proven strictly positive when `remaining > 0`.
-    pub fun simd_step(remaining: usize) -> usize
+    pub fun simdStep(remaining: usize) -> usize
     spec {
         requires remaining >= 1
         ensures  result >= 1 && result <= 16 && result <= remaining
@@ -20,7 +20,7 @@ pub struct LogScanner {
     }
 
     /// Counts occurrences of `target` byte across `buf` using a 16-byte `Simd16<u8>` fast-skip path.
-    pub fun count_byte(_ buf: Span<u8>, target: u8) -> usize
+    pub fun countByte(_ buf: Span<u8>, target: u8) -> usize
     spec {
         ensures true
     } {

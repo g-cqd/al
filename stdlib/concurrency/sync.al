@@ -7,57 +7,57 @@ native fun sched_yield() -> i32
 
 /// Protocol seam for lock-rank deadlock prevention enforced by `FormalSAT` on every lock type.
 pub protocol Lockable {
-    fun can_acquire(held held_rank: u16, next next_rank: u16) -> bool
+    fun canAcquire(held heldRank: u16, next nextRank: u16) -> bool
     spec {
-        ensures result == (held_rank < next_rank)
+        ensures result == (heldRank < nextRank)
     }
 }
 
 /// Linear exclusive lock handle (`Lock<T>`) returned by `Mutex<T>` (alongside `with_lock`).
 /// Statically guarantees unlock on every exit path and cannot be held across `await`.
 pub linear struct Lock<T> {
-    let lock_id: u32
+    let lockIdentifier: u32
     let rank: u16
 }
 
 /// Linear shared read lock handle (`ReadLock<T>`) returned by `RwLock<T>`.
 pub linear struct ReadLock<T> {
-    let lock_id: u32
+    let lockIdentifier: u32
     let rank: u16
 }
 
 /// Linear exclusive write lock handle (`WriteLock<T>`) returned by `RwLock<T>`.
 pub linear struct WriteLock<T> {
-    let lock_id: u32
+    let lockIdentifier: u32
     let rank: u16
 }
 
 /// Linear semaphore permit handle (`Permit`) — statically guarantees permit release.
 pub linear struct Permit {
-    let sem_id: u32
+    let semIdentifier: u32
 }
 
 /// Data-owning mutual exclusion lock (`Mutex<T>: Lockable`) backed directly by Darwin `os_unfair_lock`
 /// (`lock_word: u32` is ABI-identical to `os_unfair_lock_s`, zero-initialized = `OS_UNFAIR_LOCK_INIT`).
 pub struct Mutex<T>: Lockable {
-    var lock_word: u32
+    var lockWord: u32
     var value: T
 
     /// Creates an unlocked `Mutex<T>` owning `initial`.
     pub fun create(_ initial: T) -> Mutex<T>
     spec {
-        ensures result.lock_word == 0
+        ensures result.lockWord == 0
         ensures result.value == initial
     } {
-        Mutex<T>(lock_word: 0, value: initial)
+        Mutex<T>(lockWord: 0, value: initial)
     }
 
     /// Strict lock-ordering deadlock prevention check (`held_rank < next_rank`).
-    pub fun can_acquire(held held_rank: u16, next next_rank: u16) -> bool
+    pub fun canAcquire(held heldRank: u16, next nextRank: u16) -> bool
     spec {
-        ensures result == (held_rank < next_rank)
+        ensures result == (heldRank < nextRank)
     } {
-        held_rank < next_rank
+        heldRank < nextRank
     }
 }
 
@@ -71,11 +71,11 @@ pub struct LockSpy: Lockable {
     /// @param held_rank Rank of the currently held lock.
     /// @param next_rank Rank of the lock being acquired next.
     /// @returns `true` iff `held_rank < next_rank`.
-    pub fun can_acquire(held held_rank: u16, next next_rank: u16) -> bool
+    pub fun canAcquire(held heldRank: u16, next nextRank: u16) -> bool
     spec {
-        ensures result == (held_rank < next_rank)
+        ensures result == (heldRank < nextRank)
     } {
-        held_rank < next_rank
+        heldRank < nextRank
     }
 
     /// Creates a fresh zero-count [[LockSpy]] for deterministic unit tests.
@@ -100,7 +100,7 @@ pub struct LockSpy: Lockable {
     /// Returns `true` when every recorded `lock()` has been matched by an `unlock()`.
     ///
     /// @returns `true` iff `acquisitions == releases`.
-    pub fun is_balanced(self) -> bool
+    pub fun isBalanced(self) -> bool
     spec { ensures result == (self.acquisitions == self.releases) } { self.acquisitions == self.releases }
 }
 
@@ -111,7 +111,7 @@ pub struct Semaphore {
     let capacity: u32
 
     /// Acquires one permit when `available > 0`; never underflows.
-    pub fun try_acquire(_ available: u32, capacity: u32) -> u32
+    pub fun tryAcquire(_ available: u32, capacity: u32) -> u32
     spec {
         requires available <= capacity
         ensures  result <= capacity
@@ -149,7 +149,7 @@ pub struct Barrier {
     }
 
     /// Cooperative OS thread yield directly via POSIX `sched_yield(2)`.
-    pub fun yield_now() -> i32 {
+    pub fun yieldNow() -> i32 {
         sched_yield()
     }
 }
@@ -158,29 +158,29 @@ suite "Lockable, Mutex, LockSpy, Semaphore & Barrier" {
     test "Mutex and LockSpy satisfy Lockable protocol and balanced acquisition tracking" {
         var spy: LockSpy = LockSpy.create()
         spy.lock()
-        let held_unbalanced: bool = !spy.is_balanced()
+        let heldUnbalanced: bool = !spy.isBalanced()
         spy.unlock()
-        Mutex<u32>.can_acquire(held: 1, next: 2)
-            && !LockSpy.can_acquire(held: 2, next: 1)
-            && held_unbalanced
-            && spy.is_balanced()
+        Mutex<u32>.canAcquire(held: 1, next: 2)
+            && !LockSpy.canAcquire(held: 2, next: 1)
+            && heldUnbalanced
+            && spy.isBalanced()
             && spy.acquisitions == 1
     }
 
     test "Hardware Mutex<u64> acquires Darwin os_unfair_lock and runs inline with_lock closure" {
         var m: Mutex<u64> = Mutex<u64>.create(40)
-        let after: u64 = m.with_lock { val in
+        let after: u64 = m.withLock { val in
             val += 2
             val
         }
-        let read_back: u64 = m.with_lock { val in val }
-        after == 42 && read_back == 42
+        let readBack: u64 = m.withLock { val in val }
+        after == 42 && readBack == 42
     }
 
     test "Semaphore permits remain within [0, capacity]" for avail in [0, 1, 3, 4] {
-        let after_acq: u32 = Semaphore.try_acquire(avail as u32, capacity: 4)
-        let after_rel: u32 = Semaphore.release(avail as u32, capacity: 4)
-        after_acq <= 4 && after_rel <= 4
+        let afterAcquire: u32 = Semaphore.tryAcquire(avail as u32, capacity: 4)
+        let afterRelease: u32 = Semaphore.release(avail as u32, capacity: 4)
+        afterAcquire <= 4 && afterRelease <= 4
     }
 
     test "OS Semaphore executes live Darwin dispatch_semaphore wait/try_wait/signal/destroy" {
@@ -198,6 +198,6 @@ suite "Lockable, Mutex, LockSpy, Semaphore & Barrier" {
     }
 
     test "Barrier cycles cleanly and native sched_yield succeeds" {
-        Barrier.arrive(2, parties: 3) == 0 && Barrier.arrive(1, parties: 3) == 2 && Barrier.yield_now() == 0
+        Barrier.arrive(2, parties: 3) == 0 && Barrier.arrive(1, parties: 3) == 2 && Barrier.yieldNow() == 0
     }
 }

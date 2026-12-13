@@ -153,7 +153,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
             try self.pushByte(48)
             return
         }
-        var digits: Span<u8> = StackBuf.alloc(24)
+        var digits = Span<u8>(capacity: 24)
         var n: u64 = value
         var digitCount: usize = 0
         for n > 0 && digitCount < 24 limit 24 - digitCount invariant digitCount <= 24 {

@@ -26,15 +26,15 @@ pub linear struct StagedFile {
 
     /// Creates (or truncates) `staging` to receive the new content of a file in the same directory.
     pub fun begin(staging: Str) throws(IoError) -> StagedFile {
-        let fd: i32 = open(staging, File.write_create_flags(), File.default_mode())
-        if fd < 0 { throw .open_failed }
+        let fd: i32 = open(staging, File.writeCreateFlags(), File.defaultMode())
+        if fd < 0 { throw .openFailed }
         StagedFile(fd: fd)
     }
 
     /// Appends `len` bytes of `data` to the staging file.
-    pub fun write_str(self, _ data: Str, len: usize) throws(IoError) -> i64 {
+    pub fun writeString(self, _ data: Str, len: usize) throws(IoError) -> i64 {
         let n: i64 = write(self.fd, data, len)
-        if n != (len as i64) { throw .write_failed }
+        if n != (len as i64) { throw .writeFailed }
         n
     }
 
@@ -45,17 +45,17 @@ pub linear struct StagedFile {
         let closed: i32 = close(self.fd)
         if synced != 0 || closed != 0 {
             let _u: i32 = unlink(staging)
-            throw .write_failed
+            throw .writeFailed
         }
         if rename(staging, target) != 0 {
             let _u: i32 = unlink(staging)
-            throw .write_failed
+            throw .writeFailed
         }
-        let dfd: i32 = open(dir, File.read_only_flags(), 0)
-        if dfd < 0 { throw .open_failed }
-        let dir_synced: i32 = fsync(dfd)
+        let dfd: i32 = open(dir, File.readOnlyFlags(), 0)
+        if dfd < 0 { throw .openFailed }
+        let directorySynced: i32 = fsync(dfd)
         let _c: i32 = close(dfd)
-        if dir_synced != 0 { throw .write_failed }
+        if directorySynced != 0 { throw .writeFailed }
     }
 
     /// Discards the staged content; the target is untouched.
@@ -71,23 +71,23 @@ suite "Atomic file replacement" {
         let staging: Str = "/tmp/al-atomic-target.txt.staging"
         defer { let _u: i32 = unlink(target) }
         let old: StagedFile = try StagedFile.begin(staging: staging)
-        let _w0: i64 = try old.write_str("old", len: 3)
+        let _w0: i64 = try old.writeString("old", len: 3)
         try old.commit(staging: staging, target: target, dir: "/tmp")
 
         let next: StagedFile = try StagedFile.begin(staging: staging)
-        let _w1: i64 = try next.write_str("replaced", len: 8)
+        let _w1: i64 = try next.writeString("replaced", len: 8)
         try next.commit(staging: staging, target: target, dir: "/tmp")
 
-        let rf: File = try File.open_read(path: target)
+        let rf: File = try File.openRead(path: target)
         var buf = Span<u8>(capacity: 16)
-        let n: i64 = try rf.read_into(mut buf, len: 16)
-        let staging_gone: bool = do {
-            let _probe: File = try File.open_read(path: staging)
+        let n: i64 = try rf.readInto(mut buf, len: 16)
+        let stagingRemoved: bool = do {
+            let _probe: File = try File.openRead(path: staging)
             false
         } catch _ {
             true
         }
-        n == 8 && buf[0] == 114 && buf[7] == 100 && staging_gone
+        n == 8 && buf[0] == 114 && buf[7] == 100 && stagingRemoved
     }
 
     serialized throws test "abandon leaves the target untouched" {
@@ -95,16 +95,16 @@ suite "Atomic file replacement" {
         let staging: Str = "/tmp/al-atomic-keep.txt.staging"
         defer { let _u: i32 = unlink(target) }
         let first: StagedFile = try StagedFile.begin(staging: staging)
-        let _w0: i64 = try first.write_str("keep", len: 4)
+        let _w0: i64 = try first.writeString("keep", len: 4)
         try first.commit(staging: staging, target: target, dir: "/tmp")
 
         let dropped: StagedFile = try StagedFile.begin(staging: staging)
-        let _w1: i64 = try dropped.write_str("discarded", len: 9)
+        let _w1: i64 = try dropped.writeString("discarded", len: 9)
         dropped.abandon(staging: staging)
 
-        let rf: File = try File.open_read(path: target)
+        let rf: File = try File.openRead(path: target)
         var buf = Span<u8>(capacity: 16)
-        let n: i64 = try rf.read_into(mut buf, len: 16)
+        let n: i64 = try rf.readInto(mut buf, len: 16)
         n == 4 && buf[0] == 107 && buf[3] == 112
     }
 }

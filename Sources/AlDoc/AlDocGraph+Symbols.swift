@@ -106,8 +106,11 @@ extension AlDocIndexer {
                 members: fields
             )
         )
+        var usedLines: Set<Int> = [range.lowerBound]
         for m in s.methods where m.visibility != .private {
-            out.append(makeFn(m, owner: s.name, scopeLines: range, ctx: ctx))
+            let sym = makeFn(m, owner: s.name, scopeLines: range, ctx: ctx, excluding: usedLines)
+            usedLines.insert(sym.line)
+            out.append(sym)
         }
     }
 
@@ -249,10 +252,11 @@ extension AlDocIndexer {
         _ fn: FunctionDecl,
         owner: String?,
         scopeLines: ClosedRange<Int>,
-        ctx: ExtractCtx
+        ctx: ExtractCtx,
+        excluding usedLines: Set<Int> = []
     ) -> RawSymbol {
         let qualified = owner.map { "\($0).\(fn.name)" } ?? fn.name
-        let lineNo = findScopedFunLine(name: fn.name, in: ctx.lines, within: scopeLines)
+        let lineNo = findScopedFunLine(name: fn.name, in: ctx.lines, within: scopeLines, excluding: usedLines)
         let sig = formatFnSignature(fn, owner: nil)
 
         var specParts: [String] = []
@@ -392,122 +396,5 @@ extension AlDocIndexer {
             if seen.insert(key).inserted { out.append(r) }
         }
         return out.sorted { ($0.fromFile, $0.line) < ($1.fromFile, $1.line) }
-    }
-
-    /// Finds the exact 1-based line range `{ ... }` of a top-level type declaration using word boundaries.
-    private static func findTypeScope(keyword: String, name: String, in lines: [String]) -> ClosedRange<Int> {
-        let total = max(1, lines.count)
-        for idx in lines.indices {
-            let line = lines[idx]
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed.hasPrefix("//") { continue }
-            if matchesDeclHeader(line, keyword: keyword, name: name, requireParen: false) {
-                let startLine = idx + 1
-                var depth = 0
-                var sawOpen = false
-                for j in idx ..< lines.count {
-                    for ch in stripLineComment(lines[j]) {
-                        if ch == "{" {
-                            depth += 1
-                            sawOpen = true
-                        } else if ch == "}" {
-                            depth -= 1
-                            if sawOpen, depth <= 0 {
-                                return startLine ... (j + 1)
-                            }
-                        }
-                    }
-                }
-                return startLine ... total
-            }
-        }
-        return 1 ... total
-    }
-
-    /// Finds the exact 1-based line of `fun <name>(` strictly within `scopeLines`.
-    private static func findScopedFunLine(name: String, in lines: [String], within scopeLines: ClosedRange<Int>) -> Int
-    {
-        let lo = max(0, scopeLines.lowerBound - 1)
-        let hi = min(lines.count - 1, scopeLines.upperBound - 1)
-        guard lo <= hi else { return scopeLines.lowerBound }
-        for idx in lo ... hi {
-            let trimmed = lines[idx].trimmingCharacters(in: .whitespaces)
-            if trimmed.hasPrefix("//") { continue }
-            if matchesDeclHeader(lines[idx], keyword: "fun", name: name, requireParen: true) {
-                return idx + 1
-            }
-        }
-        return scopeLines.lowerBound
-    }
-
-    private static func matchesDeclHeader(
-        _ line: String,
-        keyword: String,
-        name: String,
-        requireParen: Bool
-    ) -> Bool {
-        let code = stripLineComment(line)
-        let targets = ["\(keyword) \(name)", "\(keyword) `\(name)`"]
-        for needle in targets {
-            var searchStart = code.startIndex
-            while let range = code.range(of: needle, range: searchStart ..< code.endIndex) {
-                let beforeOk =
-                    range.lowerBound == code.startIndex
-                    || !isIdentChar(code[code.index(before: range.lowerBound)])
-                let afterIdx = range.upperBound
-                let afterOk: Bool
-                if afterIdx == code.endIndex {
-                    afterOk = !requireParen
-                } else {
-                    let nextCh = code[afterIdx]
-                    if requireParen {
-                        afterOk = nextCh == "(" || nextCh == "<"
-                    } else {
-                        afterOk = !isIdentChar(nextCh)
-                    }
-                }
-                if beforeOk, afterOk { return true }
-                searchStart = range.upperBound
-            }
-        }
-        return false
-    }
-
-    private static func isIdentChar(_ ch: Character) -> Bool {
-        ch.isLetter || ch.isNumber || ch == "_"
-    }
-
-    private static func stripLineComment(_ line: String) -> String {
-        if let r = line.range(of: "//") { return String(line[..<r.lowerBound]) }
-        return line
-    }
-
-    private static func parseDocBefore(line1Based: Int, in lines: [String]) -> AlDocComment {
-        var collected: [String] = []
-        var cursor = line1Based - 2
-        while cursor >= 0 {
-            let trimmed = lines[cursor].trimmingCharacters(in: .whitespaces)
-            guard isStandaloneModifierLine(trimmed) else {
-                break
-            }
-            cursor -= 1
-        }
-        while cursor >= 0 {
-            let trimmed = lines[cursor].trimmingCharacters(in: .whitespaces)
-            guard trimmed.hasPrefix("///") else {
-                break
-            }
-            let body = String(trimmed.dropFirst(3))
-            collected.append(body.hasPrefix(" ") ? String(body.dropFirst()) : body)
-            cursor -= 1
-        }
-        return AlDocCommentParser.parse(collected.reversed().joined(separator: "\n"))
-    }
-
-    private static func isStandaloneModifierLine(_ trimmed: String) -> Bool {
-        if trimmed == "nonisolated" || trimmed == "concurrent" || trimmed == "serialized" { return true }
-        if trimmed.hasPrefix("target("), trimmed.hasSuffix(")") { return true }
-        if trimmed.hasPrefix("isolated("), trimmed.hasSuffix(")") { return true }
-        return false
     }
 }

@@ -17,33 +17,33 @@ pub protocol Instant {
 
 /// Protocol seam separating real wall-clock time (`SystemClock`) from deterministic virtual time (`TestClock`).
 pub protocol ClockSource {
-    fun is_deterministic() -> bool
+    fun isDeterministic() -> bool
 }
 
 /// Inherited protocol for controllable test clocks (`TestClock: ControllableClock`).
 pub protocol ControllableClock: ClockSource {
-    fun sleeper_count(_ live_total: usize, untracked: usize) -> usize
+    fun sleeperCount(_ liveTotal: usize, untracked: usize) -> usize
 }
 
 /// Monotonic nanosecond instant unit conforming to [[Instant]], [[Comparable]], and [[ExpressibleByIntegerLiteral]].
 pub struct Nanoseconds: Instant, Comparable, Hashable, ExpressibleByIntegerLiteral {
-    let raw_ns: u64
+    let rawNanoseconds: u64
 
     /// Initializes [[Nanoseconds]] directly from a non-negative integer literal (`let dt: Nanoseconds = 500_000`).
     pub fun fromIntegerLiteral(_ raw: i64) -> Nanoseconds
     spec {
         requires raw >= 0
-        ensures  result.raw_ns == raw as u64
-    } { Nanoseconds(raw_ns: raw as u64) }
+        ensures  result.rawNanoseconds == raw as u64
+    } { Nanoseconds(rawNanoseconds: raw as u64) }
 
     /// Exact equality (`a == b`, derived `a != b`).
-    pub operator fun ==(self, _ other: Nanoseconds) -> bool { self.raw_ns == other.raw_ns }
+    pub operator fun ==(self, _ other: Nanoseconds) -> bool { self.rawNanoseconds == other.rawNanoseconds }
 
     /// Strict ordering (`a < b`, derived `<=`, `>`, `>=`).
-    pub operator fun <(self, _ other: Nanoseconds) -> bool { self.raw_ns < other.raw_ns }
+    pub operator fun <(self, _ other: Nanoseconds) -> bool { self.rawNanoseconds < other.rawNanoseconds }
 
     /// Deterministic 64-bit hash (`Hashable`).
-    pub fun hashValue(self) -> u64 { self.raw_ns }
+    pub fun hashValue(self) -> u64 { self.rawNanoseconds }
 
     /// Returns the monotonic epoch origin (`0` ns), satisfying the [[Instant]] protocol law.
     pub fun zero() -> u64 { 0 }
@@ -55,7 +55,7 @@ extend Nanoseconds {
     ///
     /// @param ms Duration in milliseconds.
     /// @returns Equivalent duration in nanoseconds (`ms * 1_000_000`).
-    pub fun from_ms(_ ms: u64) -> u64
+    pub fun fromMilliseconds(_ ms: u64) -> u64
     spec {
         requires ms <= 1_000_000_000
         ensures  result == ms * 1_000_000
@@ -67,63 +67,63 @@ extend Nanoseconds {
 /// Live monotonic OS clock seam (`SystemClock: ClockSource`).
 pub struct SystemClock: ClockSource {
     /// Returns `false` because [[SystemClock]] tracks real monotonic OS wall time.
-    pub fun is_deterministic() -> bool
+    pub fun isDeterministic() -> bool
     spec { ensures result == false } { false }
 }
 
 /// Generic clock operations parameterized by an `Instant` unit (`Clock<Nanoseconds>`).
 pub struct Clock<T: Instant> {
-    var now_ns: u64
+    var nowNanoseconds: u64
 
     /// Advances a monotonic timestamp by `delta_ns` with saturating overflow protection.
-    pub fun advance(_ now_ns: u64, by delta_ns: u64) -> u64
+    pub fun advance(_ nowNanoseconds: u64, by deltaNanoseconds: u64) -> u64
     spec {
-        ensures result >= now_ns
+        ensures result >= nowNanoseconds
     } {
-        now_ns +| delta_ns
+        nowNanoseconds +| deltaNanoseconds
     }
 
     /// Advances to `target_ns` if `target_ns > now_ns`; never rewinds time.
-    pub fun advance_to(_ now_ns: u64, target target_ns: u64) -> u64
+    pub fun advanceTo(_ nowNanoseconds: u64, target targetNanoseconds: u64) -> u64
     spec {
-        ensures result >= now_ns
-        ensures result >= target_ns
+        ensures result >= nowNanoseconds
+        ensures result >= targetNanoseconds
     } {
-        target_ns > now_ns ? target_ns : now_ns
+        targetNanoseconds > nowNanoseconds ? targetNanoseconds : nowNanoseconds
     }
 
     /// Returns `true` when `now_ns` has reached or passed `deadline_ns`.
-    pub fun deadline_reached(_ now_ns: u64, deadline deadline_ns: u64) -> bool
+    pub fun deadlineReached(_ nowNanoseconds: u64, deadline deadlineNanoseconds: u64) -> bool
     spec {
-        ensures result == (now_ns >= deadline_ns)
+        ensures result == (nowNanoseconds >= deadlineNanoseconds)
     } {
-        now_ns >= deadline_ns
+        nowNanoseconds >= deadlineNanoseconds
     }
 
     /// Returns remaining nanoseconds until `deadline_ns` (`0` if already expired).
-    pub fun remaining(_ now_ns: u64, until deadline_ns: u64) -> u64
+    pub fun remaining(_ nowNanoseconds: u64, until deadlineNanoseconds: u64) -> u64
     spec {
-        ensures (now_ns >= deadline_ns) ==> (result == 0)
-        ensures (now_ns < deadline_ns) ==> (result == deadline_ns - now_ns)
+        ensures (nowNanoseconds >= deadlineNanoseconds) ==> (result == 0)
+        ensures (nowNanoseconds < deadlineNanoseconds) ==> (result == deadlineNanoseconds - nowNanoseconds)
     } {
-        now_ns >= deadline_ns ? 0 : (deadline_ns - now_ns)
+        nowNanoseconds >= deadlineNanoseconds ? 0 : (deadlineNanoseconds - nowNanoseconds)
     }
 }
 
 /// Deterministic `TestClock: ControllableClock` with sleeper rendezvous, monotonic registration marks,
 /// untracked harness timers, and `run_to_last_sleeper`.
 pub struct TestClock: ControllableClock {
-    var now_ns: u64
+    var nowNanoseconds: u64
     var registrations: u64
-    var live_sleepers: usize
-    var untracked_sleepers: usize
+    var liveSleepers: usize
+    var untrackedSleepers: usize
 
     /// Always returns `true` because [[TestClock]] advances virtual time only under explicit test control.
-    pub fun is_deterministic() -> bool
+    pub fun isDeterministic() -> bool
     spec { ensures result == true } { true }
 
     /// Records a sleeper registration; untracked harness timeouts do not increment `registrations`.
-    pub fun note_registration(_ registrations: u64, counted: bool) -> u64
+    pub fun noteRegistration(_ registrations: u64, counted: bool) -> u64
     spec {
         ensures result >= registrations
     } {
@@ -131,24 +131,24 @@ pub struct TestClock: ControllableClock {
     }
 
     /// Returns counted sleepers currently parked (excluding untracked harness timers).
-    pub fun sleeper_count(_ live_total: usize, untracked: usize) -> usize
+    pub fun sleeperCount(_ liveTotal: usize, untracked: usize) -> usize
     spec {
-        requires untracked <= live_total
-        ensures  result == live_total - untracked
+        requires untracked <= liveTotal
+        ensures  result == liveTotal - untracked
     } {
-        live_total - untracked
+        liveTotal - untracked
     }
 
     /// Checks whether a live sleeper rendezvous (`wait_for_sleepers(at_least:)`) is satisfied.
-    pub fun rendezvous_met(_ live_sleepers: usize, at_least target: usize) -> bool
+    pub fun rendezvousMet(_ liveSleepers: usize, atLeast target: usize) -> bool
     spec {
-        ensures result == (live_sleepers >= target)
+        ensures result == (liveSleepers >= target)
     } {
-        live_sleepers >= target
+        liveSleepers >= target
     }
 
     /// Checks whether `count` new sleepers have registered since `mark`.
-    pub fun registrations_met(_ current: u64, after mark: u64, count: u64) -> bool
+    pub fun registrationsMet(_ current: u64, after mark: u64, count: u64) -> bool
     spec {
         requires mark <= current
         ensures  result == ((current - mark) >= count)
@@ -157,107 +157,107 @@ pub struct TestClock: ControllableClock {
     }
 
     /// Advances `now_ns` to `max_deadline_ns` for `run_to_last_sleeper()`, never rewinding.
-    pub fun run_to_last_sleeper(_ now_ns: u64, furthest_deadline_ns: u64) -> u64
+    pub fun runToLastSleeper(_ nowNanoseconds: u64, furthestDeadlineNanoseconds: u64) -> u64
     spec {
-        ensures result >= now_ns
-        ensures result >= furthest_deadline_ns
+        ensures result >= nowNanoseconds
+        ensures result >= furthestDeadlineNanoseconds
     } {
-        Clock<Nanoseconds>.advance_to(now_ns, target: furthest_deadline_ns)
+        Clock<Nanoseconds>.advanceTo(nowNanoseconds, target: furthestDeadlineNanoseconds)
     }
 
     /// Constructs a fresh `TestClock` starting at `initial_ns`.
-    pub fun create(now_ns initial_ns: u64) -> TestClock
+    pub fun create(nowNanoseconds initialNanoseconds: u64) -> TestClock
     spec {
-        ensures result.now_ns == initial_ns
+        ensures result.nowNanoseconds == initialNanoseconds
         ensures result.registrations == 0
-        ensures result.live_sleepers == 0
-        ensures result.untracked_sleepers == 0
+        ensures result.liveSleepers == 0
+        ensures result.untrackedSleepers == 0
     } {
-        TestClock(now_ns: initial_ns, registrations: 0, live_sleepers: 0, untracked_sleepers: 0)
+        TestClock(nowNanoseconds: initialNanoseconds, registrations: 0, liveSleepers: 0, untrackedSleepers: 0)
     }
 
     /// Instance method: returns the current virtual timestamp (`self.now_ns`).
     pub fun now(self) -> u64
-    spec { ensures result == self.now_ns } { self.now_ns }
+    spec { ensures result == self.nowNanoseconds } { self.nowNanoseconds }
 
     /// Instance method: advances this clock in place by `delta_ns`.
-    pub fun advance_by(mut self, _ delta_ns: u64) -> u64
-    spec { ensures result >= self.now_ns } {
-        self.now_ns = Clock<Nanoseconds>.advance(self.now_ns, by: delta_ns)
-        self.now_ns
+    pub fun advanceBy(mut self, _ deltaNanoseconds: u64) -> u64
+    spec { ensures result >= self.nowNanoseconds } {
+        self.nowNanoseconds = Clock<Nanoseconds>.advance(self.nowNanoseconds, by: deltaNanoseconds)
+        self.nowNanoseconds
     }
 
     /// Instance method: records a sleeper parking on this clock (`counted: false` for harness timers).
-    pub fun park_sleeper(mut self, counted: bool) -> u64
+    pub fun parkSleeper(mut self, counted: bool) -> u64
     spec { ensures result >= self.registrations } {
-        self.live_sleepers += 1
+        self.liveSleepers += 1
         if !counted {
-            self.untracked_sleepers += 1
+            self.untrackedSleepers += 1
         }
-        self.registrations = TestClock.note_registration(self.registrations, counted: counted)
+        self.registrations = TestClock.noteRegistration(self.registrations, counted: counted)
         self.registrations
     }
 
     /// Instance method: returns the number of counted sleepers currently parked.
-    pub fun active_sleepers(self) -> usize
+    pub fun activeSleepers(self) -> usize
     spec {
-        requires self.untracked_sleepers <= self.live_sleepers
-        ensures  result == self.live_sleepers - self.untracked_sleepers
+        requires self.untrackedSleepers <= self.liveSleepers
+        ensures  result == self.liveSleepers - self.untrackedSleepers
     } {
-        TestClock.sleeper_count(self.live_sleepers, untracked: self.untracked_sleepers)
+        TestClock.sleeperCount(self.liveSleepers, untracked: self.untrackedSleepers)
     }
 }
 
 suite "ClockSource, ControllableClock & TestClock" {
     test "SystemClock and TestClock satisfy ClockSource / ControllableClock protocols" {
-        !SystemClock.is_deterministic() && TestClock.is_deterministic()
+        !SystemClock.isDeterministic() && TestClock.isDeterministic()
     }
 
     test "Clock advances monotonically across arbitrary deltas" for delta in [0, 1, 500_000, 1_000_000] {
         let t1: u64 = Clock<Nanoseconds>.advance(1_000_000, by: delta as u64)
-        let t2: u64 = Clock<Nanoseconds>.advance_to(t1, target: 1_200_000)
+        let t2: u64 = Clock<Nanoseconds>.advanceTo(t1, target: 1_200_000)
         t1 >= 1_000_000
             && t2 >= t1
             && t2 >= 1_200_000
-            && Clock<Nanoseconds>.deadline_reached(t2, deadline: 1_200_000)
-            && TestClock.rendezvous_met(2, at_least: 1)
-            && TestClock.registrations_met(5, after: 2, count: 3)
+            && Clock<Nanoseconds>.deadlineReached(t2, deadline: 1_200_000)
+            && TestClock.rendezvousMet(2, atLeast: 1)
+            && TestClock.registrationsMet(5, after: 2, count: 3)
     }
 
     test "Stateful TestClock instance advances time and tracks counted vs untracked sleepers" {
-        var clk: TestClock = TestClock.create(now_ns: 1_000_000)
-        let t1: u64 = clk.advance_by(500_000)
-        let r1: u64 = clk.park_sleeper(counted: true)
-        let r2: u64 = clk.park_sleeper(counted: false)
-        let two_ms: u64 = Nanoseconds.from_ms(2)
+        var clk: TestClock = TestClock.create(nowNanoseconds: 1_000_000)
+        let t1: u64 = clk.advanceBy(500_000)
+        let r1: u64 = clk.parkSleeper(counted: true)
+        let r2: u64 = clk.parkSleeper(counted: false)
+        let twoMilliseconds: u64 = Nanoseconds.fromMilliseconds(2)
         let origin: Nanoseconds = 0
-        let half_ms: Nanoseconds = 500_000
+        let halfMillisecond: Nanoseconds = 500_000
         Nanoseconds.zero() == 0
-            && origin < half_ms
-            && half_ms == 500_000
+            && origin < halfMillisecond
+            && halfMillisecond == 500_000
             && t1 == 1_500_000
             && clk.now() == 1_500_000
             && r1 == 1
             && r2 == 1
-            && clk.active_sleepers() == 1
-            && TestClock.run_to_last_sleeper(clk.now(), furthest_deadline_ns: two_ms) == two_ms
+            && clk.activeSleepers() == 1
+            && TestClock.runToLastSleeper(clk.now(), furthestDeadlineNanoseconds: twoMilliseconds) == twoMilliseconds
     }
 
     async test "Live virtual TestClock sleeper rendezvous across concurrent async let pthread (zero wall sleep)" {
-        var virtual_now: Atomic<u64> = Atomic<u64>.create(1_000_000)
-        var parked_sem: Semaphore = Semaphore.create(0)
-        var wake_sem: Semaphore = Semaphore.create(0)
-        async let woke_at: u64 = {
-            parked_sem.signal()
-            wake_sem.wait()
-            virtual_now.load()
+        var virtualNow: Atomic<u64> = Atomic<u64>.create(1_000_000)
+        var parkedSem: Semaphore = Semaphore.create(0)
+        var wakeSem: Semaphore = Semaphore.create(0)
+        async let wokeAt: u64 = {
+            parkedSem.signal()
+            wakeSem.wait()
+            virtualNow.load()
         }
-        parked_sem.wait()
-        let prev: u64 = virtual_now.fetch_add(Nanoseconds.from_ms(5))
-        wake_sem.signal()
-        let observed_ns: u64 = await woke_at
-        parked_sem.destroy()
-        wake_sem.destroy()
-        prev == 1_000_000 && observed_ns == 6_000_000
+        parkedSem.wait()
+        let prev: u64 = virtualNow.fetch_add(Nanoseconds.fromMilliseconds(5))
+        wakeSem.signal()
+        let observedNanoseconds: u64 = await wokeAt
+        parkedSem.destroy()
+        wakeSem.destroy()
+        prev == 1_000_000 && observedNanoseconds == 6_000_000
     }
 }

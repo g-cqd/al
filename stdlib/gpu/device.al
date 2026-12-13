@@ -5,12 +5,12 @@ use al.std.core.ops
 
 /// Typed error domain for Apple Silicon Metal GPU device, pipeline, and buffer operations.
 pub enum MetalError {
-    case no_device
-    case queue_creation_failed
-    case shader_compile_failed
-    case function_not_found
-    case pipeline_creation_failed
-    case buffer_allocation_failed
+    case noDevice
+    case queueCreationFailed
+    case shaderCompileFailed
+    case functionNotFound
+    case pipelineCreationFailed
+    case bufferAllocationFailed
 }
 
 /// Linear zero-copy Apple Silicon Unified Memory buffer (`MTLBuffer`, `storageModeShared`).
@@ -23,22 +23,22 @@ pub linear struct MetalBuffer: Releasable {
     let count: usize
 
     /// Writes a 32-bit unsigned integer at element index `index` in shared Unified Memory.
-    pub fun write_u32(self, at index: usize, _ value: u32) {
+    pub fun writeU32(self, at index: usize, _ value: u32) {
         ObjC.store_u32(self.contents, at: index, value)
     }
 
     /// Reads a 32-bit unsigned integer from element index `index` in shared Unified Memory.
-    pub fun read_u32(self, at index: usize) -> u32 {
+    pub fun readU32(self, at index: usize) -> u32 {
         ObjC.load_u32(self.contents, at: index)
     }
 
     /// Writes an IEEE-754 `f32` at element index `index` in shared Unified Memory.
-    pub fun write_f32(self, at index: usize, _ value: f32) {
+    pub fun writeF32(self, at index: usize, _ value: f32) {
         ObjC.store_f32(self.contents, at: index, value)
     }
 
     /// Reads an IEEE-754 `f32` from element index `index` in shared Unified Memory.
-    pub fun read_f32(self, at index: usize) -> f32 {
+    pub fun readF32(self, at index: usize) -> f32 {
         ObjC.load_f32(self.contents, at: index)
     }
 
@@ -73,12 +73,12 @@ pub struct MetalEncoder {
     }
 
     /// Binds a `MetalBuffer` at buffer slot `index` with zero offset.
-    pub fun bind_buffer(self, _ buffer: MetalBuffer, at index: u64) {
+    pub fun bindBuffer(self, _ buffer: MetalBuffer, at index: u64) {
         ObjC.void3(self.enc, "setBuffer:offset:atIndex:", buffer.handle, 0, index)
     }
 
     /// Binds a constant 32-bit unsigned integer uniform at buffer slot `index`.
-    pub fun bind_u32(self, _ value: u32, at index: u64) {
+    pub fun bindU32(self, _ value: u32, at index: u64) {
         ObjC.set_bytes_u32(self.enc, value, at: index)
     }
 
@@ -93,7 +93,7 @@ pub struct MetalEncoder {
     }
 
     /// Ends encoding, commits the command buffer to the GPU, and waits synchronously for completion.
-    pub fun commit_and_wait(self) {
+    pub fun commitAndWait(self) {
         ObjC.void0(self.enc, "endEncoding")
         ObjC.void0(self.cmd, "commit")
         ObjC.void0(self.cmd, "waitUntilCompleted")
@@ -105,7 +105,7 @@ pub linear struct MetalQueue: Releasable {
     let handle: u64
 
     /// Allocates a command buffer and opens a compute command encoder on this queue.
-    pub fun begin_compute(self) -> MetalEncoder {
+    pub fun beginCompute(self) -> MetalEncoder {
         let cmd: u64 = ObjC.msg0(self.handle, "commandBuffer")
         let enc: u64 = ObjC.msg0(cmd, "computeCommandEncoder")
         MetalEncoder(cmd: cmd, enc: enc)
@@ -124,16 +124,16 @@ pub struct MetalDevice {
     let handle: u64
 
     /// Acquires the system default Metal GPU device, throwing `MetalError.no_device` if unavailable.
-    pub fun system_default() throws(MetalError) -> MetalDevice {
+    pub fun systemDefault() throws(MetalError) -> MetalDevice {
         let raw: u64 = ObjC.metal_device()
-        if raw == 0 { throw .no_device }
+        if raw == 0 { throw .noDevice }
         MetalDevice(handle: raw)
     }
 
     /// Creates a new linear `MetalQueue` on this device, throwing `MetalError.queue_creation_failed` on failure.
-    pub fun new_queue(self) throws(MetalError) -> MetalQueue {
+    pub fun newQueue(self) throws(MetalError) -> MetalQueue {
         let q: u64 = ObjC.msg0(self.handle, "newCommandQueue")
-        if q == 0 { throw .queue_creation_failed }
+        if q == 0 { throw .queueCreationFailed }
         MetalQueue(handle: q)
     }
 
@@ -147,30 +147,30 @@ pub struct MetalDevice {
     /// @returns Linear [[MetalPipeline]] ready to bind on a [[MetalEncoder]].
     /// @throws MetalError `shader_compile_failed`, `function_not_found`, or `pipeline_creation_failed`.
     /// @see MetalEncoder, MetalBuffer
-    pub fun compile_pipeline(self, source: Str, entry: Str) throws(MetalError) -> MetalPipeline {
+    pub fun compilePipeline(self, source: Str, entry: Str) throws(MetalError) -> MetalPipeline {
         let src: u64 = ObjC.nsstring(source)
         let library: u64 = ObjC.compile_library(self.handle, src)
-        if library == 0 { throw .shader_compile_failed }
-        let mtl_fn: u64 = ObjC.msg1(library, "newFunctionWithName:", ObjC.nsstring(entry))
-        if mtl_fn == 0 {
+        if library == 0 { throw .shaderCompileFailed }
+        let mtlFunction: u64 = ObjC.msg1(library, "newFunctionWithName:", ObjC.nsstring(entry))
+        if mtlFunction == 0 {
             ObjC.void0(library, "release")
-            throw .function_not_found
+            throw .functionNotFound
         }
-        let pipe: u64 = ObjC.msg2(self.handle, "newComputePipelineStateWithFunction:error:", mtl_fn, 0)
-        ObjC.void0(mtl_fn, "release")
+        let pipe: u64 = ObjC.msg2(self.handle, "newComputePipelineStateWithFunction:error:", mtlFunction, 0)
+        ObjC.void0(mtlFunction, "release")
         ObjC.void0(library, "release")
-        if pipe == 0 { throw .pipeline_creation_failed }
+        if pipe == 0 { throw .pipelineCreationFailed }
         MetalPipeline(handle: pipe)
     }
 
     /// Allocates a linear `storageModeShared` zero-copy Unified Memory `MetalBuffer` of `bytes` bytes.
-    pub fun new_shared_buffer(self, bytes: usize) throws(MetalError) -> MetalBuffer {
+    pub fun newSharedBuffer(self, bytes: usize) throws(MetalError) -> MetalBuffer {
         let raw: u64 = ObjC.msg2(self.handle, "newBufferWithLength:options:", bytes as u64, 0)
-        if raw == 0 { throw .buffer_allocation_failed }
+        if raw == 0 { throw .bufferAllocationFailed }
         let ptr: u64 = ObjC.msg0(raw, "contents")
         if ptr == 0 {
             ObjC.void0(raw, "release")
-            throw .buffer_allocation_failed
+            throw .bufferAllocationFailed
         }
         MetalBuffer(handle: raw, contents: ptr, count: bytes)
     }
@@ -178,23 +178,23 @@ pub struct MetalDevice {
 
 suite "MetalDevice Linear GPU Wrappers & Typed throws(MetalError)" {
     serialized throws test "MetalDevice allocates linear shared u32/f32 buffers & throws MetalError.shader_compile_failed on bad MSL" {
-        let dev: MetalDevice = try MetalDevice.system_default()
-        let buf: MetalBuffer = try dev.new_shared_buffer(bytes: 16384)
-        buf.write_u32(at: 0, 0xCAFEBABE)
-        buf.write_f32(at: 1, 3.5)
+        let dev: MetalDevice = try MetalDevice.systemDefault()
+        let buf: MetalBuffer = try dev.newSharedBuffer(bytes: 16384)
+        buf.writeU32(at: 0, 0xCAFEBABE)
+        buf.writeF32(at: 1, 3.5)
 
-        let caught_compile_err: bool = do {
-            let _bad: MetalPipeline = try dev.compile_pipeline(
+        let caughtCompileError: bool = do {
+            let _bad: MetalPipeline = try dev.compilePipeline(
                 source: "this is not valid metal shader syntax {{{",
                 entry: "missing"
             )
             false
         } catch err {
             switch err {
-                case .shader_compile_failed { true }
+                case .shaderCompileFailed { true }
                 default { false }
             }
         }
-        buf.read_u32(at: 0) == 0xCAFEBABE && buf.read_f32(at: 1) == 3.5 && caught_compile_err
+        buf.readU32(at: 0) == 0xCAFEBABE && buf.readF32(at: 1) == 3.5 && caughtCompileError
     }
 }

@@ -11,7 +11,7 @@ pub struct Keccak: CryptographicDigest {
     /// Default SHA3-256 sponge rate / block length (`136` bytes).
     pub fun blockByteCount() -> usize spec { effects no_alloc, no_recursion; ensures result == 136 } { 136 }
     /// Round constant `RC[i]` for round `i` in `[0, 23]` (FIPS 202 §3.2.5).
-    pub fun round_constant(_ i: usize) -> u64
+    pub fun roundConstant(_ i: usize) -> u64
     spec {
         effects constant_time, no_alloc, no_recursion
         requires i < 24
@@ -45,7 +45,7 @@ pub struct Keccak: CryptographicDigest {
     }
 
     /// Rotation offset of lane `x + 5 * y` for the ρ step (FIPS 202 §3.2.2).
-    pub fun rho_offset(_ lane: usize) -> u64
+    pub fun rhoOffset(_ lane: usize) -> u64
     spec {
         effects constant_time, no_alloc, no_recursion
         requires lane < 25
@@ -103,7 +103,7 @@ pub struct Keccak: CryptographicDigest {
         for x in 0..5 {
             for y in 0..5 {
                 let src: usize = x + 5 * y
-                b[y + 5 * ((2 * x + 3 * y) % 5)] = Keccak.rotl(a[src], Keccak.rho_offset(src))
+                b[y + 5 * ((2 * x + 3 * y) % 5)] = Keccak.rotl(a[src], Keccak.rhoOffset(src))
             }
         }
         for y in 0..5 {
@@ -120,13 +120,13 @@ pub struct Keccak: CryptographicDigest {
         effects no_alloc, no_recursion
         requires a.count >= 25
     } {
-        var b: Span<u64> = StackBuf.alloc_u64(25)
-        var c: Span<u64> = StackBuf.alloc_u64(5)
-        for i in 0..24 { Keccak.round(mut a, mut b, mut c, rc: Keccak.round_constant(i)) }
+        var b = Span<u64>(capacity: 25)
+        var c = Span<u64>(capacity: 5)
+        for i in 0..24 { Keccak.round(mut a, mut b, mut c, rc: Keccak.roundConstant(i)) }
     }
 
     /// XORs `byte` into byte position `pos` (`< 200`) of the little-endian lane state.
-    private fun xor_byte(mut a: Span<u64>, at pos: usize, _ byte: u8)
+    private fun xorByte(mut a: Span<u64>, at pos: usize, _ byte: u8)
     spec {
         effects no_alloc, no_recursion
         requires a.count >= 25 && pos < 200
@@ -135,7 +135,7 @@ pub struct Keccak: CryptographicDigest {
     }
 
     /// Byte `pos` (`< 200`) of the little-endian lane state.
-    private fun state_byte(_ a: Span<u64>, at pos: usize) -> u8
+    private fun stateByte(_ a: Span<u64>, at pos: usize) -> u8
     spec {
         effects no_alloc, no_recursion
         requires a.count >= 25 && pos < 200
@@ -145,74 +145,74 @@ pub struct Keccak: CryptographicDigest {
 
     /// Keccak sponge: absorbs `msg[0..len]` at byte rate `rate`, pads with domain byte `pad`,
     /// and squeezes `out_len` bytes into `out`.
-    pub fun sponge(_ msg: Span<u8>, len count: usize, rate: usize, pad: u8, mut out: Span<u8>, out_len: usize)
+    pub fun sponge(_ msg: Span<u8>, len count: usize, rate: usize, pad: u8, mut out: Span<u8>, outputLength: usize)
     spec {
         effects no_alloc, no_recursion
         requires count <= msg.count && count <= 1_000_000_000
         requires rate >= 8 && rate <= 168 && rate % 8 == 0
-        requires out_len <= out.count && out_len <= 1_000_000_000
+        requires outputLength <= out.count && outputLength <= 1_000_000_000
     } {
-        var a: Span<u64> = StackBuf.alloc_u64(25)
+        var a = Span<u64>(capacity: 25)
         for i in 0..25 { a[i] = 0 }
         var pos: usize = 0
         for i in 0..count invariant pos < rate {
-            Keccak.xor_byte(mut a, at: pos, msg[i])
+            Keccak.xorByte(mut a, at: pos, msg[i])
             pos += 1
             if pos >= rate {
                 Keccak.permute(mut a)
                 pos = 0
             }
         }
-        Keccak.xor_byte(mut a, at: pos, pad)
-        Keccak.xor_byte(mut a, at: rate - 1, 0x80)
+        Keccak.xorByte(mut a, at: pos, pad)
+        Keccak.xorByte(mut a, at: rate - 1, 0x80)
         Keccak.permute(mut a)
         var o: usize = 0
-        for o < out_len
-        invariant o <= out_len
-        limit out_len - o {
-            let left: usize = out_len - o
+        for o < outputLength
+        invariant o <= outputLength
+        limit outputLength - o {
+            let left: usize = outputLength - o
             let take: usize = left < rate ? left : rate
-            for j in 0..take { out[o + j] = Keccak.state_byte(a, at: j) }
+            for j in 0..take { out[o + j] = Keccak.stateByte(a, at: j) }
             o += take
-            if o < out_len { Keccak.permute(mut a) }
+            if o < outputLength { Keccak.permute(mut a) }
         }
     }
 
     /// SHA3-256 (FIPS 202): 32-byte digest of `msg[0..len]` into `out[0..32]`.
-    pub fun sha3_256(_ msg: Span<u8>, len count: usize, mut out: Span<u8>)
+    pub fun sha3Digest256(_ msg: Span<u8>, len count: usize, mut out: Span<u8>)
     spec {
         effects no_alloc, no_recursion
         requires count <= msg.count && count <= 1_000_000_000 && out.count >= 32
     } {
-        Keccak.sponge(msg, len: count, rate: 136, pad: 0x06, mut out, out_len: 32)
+        Keccak.sponge(msg, len: count, rate: 136, pad: 0x06, mut out, outputLength: 32)
     }
 
     /// SHA3-512 (FIPS 202): 64-byte digest of `msg[0..len]` into `out[0..64]`.
-    pub fun sha3_512(_ msg: Span<u8>, len count: usize, mut out: Span<u8>)
+    pub fun sha3Digest512(_ msg: Span<u8>, len count: usize, mut out: Span<u8>)
     spec {
         effects no_alloc, no_recursion
         requires count <= msg.count && count <= 1_000_000_000 && out.count >= 64
     } {
-        Keccak.sponge(msg, len: count, rate: 72, pad: 0x06, mut out, out_len: 64)
+        Keccak.sponge(msg, len: count, rate: 72, pad: 0x06, mut out, outputLength: 64)
     }
 
     /// SHAKE128 (FIPS 202): `out_len` bytes of output for `msg[0..len]`.
-    pub fun shake128(_ msg: Span<u8>, len count: usize, mut out: Span<u8>, out_len: usize)
+    pub fun shake128(_ msg: Span<u8>, len count: usize, mut out: Span<u8>, outputLength: usize)
     spec {
         effects no_alloc, no_recursion
         requires count <= msg.count && count <= 1_000_000_000
-        requires out_len <= out.count && out_len <= 1_000_000_000
+        requires outputLength <= out.count && outputLength <= 1_000_000_000
     } {
-        Keccak.sponge(msg, len: count, rate: 168, pad: 0x1f, mut out, out_len: out_len)
+        Keccak.sponge(msg, len: count, rate: 168, pad: 0x1f, mut out, outputLength: outputLength)
     }
 
     /// SHAKE256 (FIPS 202): `out_len` bytes of output for `msg[0..len]`.
-    pub fun shake256(_ msg: Span<u8>, len count: usize, mut out: Span<u8>, out_len: usize)
+    pub fun shake256(_ msg: Span<u8>, len count: usize, mut out: Span<u8>, outputLength: usize)
     spec {
         effects no_alloc, no_recursion
         requires count <= msg.count && count <= 1_000_000_000
-        requires out_len <= out.count && out_len <= 1_000_000_000
+        requires outputLength <= out.count && outputLength <= 1_000_000_000
     } {
-        Keccak.sponge(msg, len: count, rate: 136, pad: 0x1f, mut out, out_len: out_len)
+        Keccak.sponge(msg, len: count, rate: 136, pad: 0x1f, mut out, outputLength: outputLength)
     }
 }

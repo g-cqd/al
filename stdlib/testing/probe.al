@@ -16,11 +16,11 @@ pub struct EventProbe<Event> {
     var waiters: usize
 
     /// Maximum number of recent recorded events included in a timeout diagnostic message.
-    pub fun max_listed_events() -> usize
+    pub fun maximumListedEvents() -> usize
     spec { ensures result == 10 } { 10 }
 
     /// Fast-path boundary check: `true` when `recorded >= requested` (skip TaskGroup & timer!).
-    pub fun threshold_met(_ recorded: usize, at_least requested: usize) -> bool
+    pub fun thresholdMet(_ recorded: usize, atLeast requested: usize) -> bool
     spec {
         ensures result == (recorded >= requested)
     } {
@@ -31,26 +31,26 @@ pub struct EventProbe<Event> {
     ///
     /// When `exact_prefix` is `true`, returns `min(requested, recorded)` so predicate waits
     /// observe every prefix deterministically regardless of producer/waiter interleaving.
-    pub fun prefix_len(_ recorded: usize, requested: usize, exact_prefix: bool) -> usize
+    pub fun prefixLength(_ recorded: usize, requested: usize, exactPrefix: bool) -> usize
     spec {
         ensures result <= recorded
-        ensures (exact_prefix && requested <= recorded) ==> (result == requested)
+        ensures (exactPrefix && requested <= recorded) ==> (result == requested)
     } {
-        (exact_prefix && requested < recorded) ? requested : recorded
+        (exactPrefix && requested < recorded) ? requested : recorded
     }
 
     /// Computes the starting index of the bounded recent-events diagnostic tail.
-    pub fun recent_window_start(_ recorded: usize, max_listed: usize) -> usize
+    pub fun recentWindowStart(_ recorded: usize, maximumListed: usize) -> usize
     spec {
         ensures result <= recorded
-        ensures (recorded <= max_listed) ==> (result == 0)
-        ensures (recorded > max_listed) ==> (result == recorded - max_listed)
+        ensures (recorded <= maximumListed) ==> (result == 0)
+        ensures (recorded > maximumListed) ==> (result == recorded - maximumListed)
     } {
-        recorded > max_listed ? (recorded - max_listed) : 0
+        recorded > maximumListed ? (recorded - maximumListed) : 0
     }
 
     /// Computes how many earlier events were omitted from a bounded timeout message.
-    pub fun omitted_events(_ recorded: usize, listed: usize) -> usize
+    pub fun omittedEvents(_ recorded: usize, listed: usize) -> usize
     spec {
         requires listed <= recorded
         ensures  result == recorded - listed
@@ -61,22 +61,22 @@ pub struct EventProbe<Event> {
 
 /// One-shot async gate (`AsyncGate`): starts closed (`false`), opens permanently (`true`), waking all waiters.
 pub struct AsyncGate: Equatable, ExpressibleByBooleanLiteral {
-    var is_open: bool
+    var isOpen: bool
 
     /// Initializes an [[AsyncGate]] directly from a boolean literal (`var gate: AsyncGate = false`).
     pub fun fromBooleanLiteral(_ open: bool) -> AsyncGate
-    spec { ensures result.is_open == open } { AsyncGate(is_open: open) }
+    spec { ensures result.isOpen == open } { AsyncGate(isOpen: open) }
 
     /// Value equality (`a == b`, derived `a != b`).
     pub operator fun ==(self, _ other: AsyncGate) -> bool
-    spec { ensures result == (self.is_open == other.is_open) } { self.is_open == other.is_open }
+    spec { ensures result == (self.isOpen == other.isOpen) } { self.isOpen == other.isOpen }
 
     /// Opens the gate monotonically (`false -> true`, idempotent once open).
-    pub fun open(_ currently_open: bool) -> bool
+    pub fun open(_ currentlyOpen: bool) -> bool
     spec {
         ensures result == true
     } {
-        currently_open || true
+        currentlyOpen || true
     }
 }
 
@@ -95,7 +95,7 @@ pub struct AsyncLatch: Equatable, ExpressibleByIntegerLiteral {
     spec { ensures result == (self.remaining == other.remaining) } { self.remaining == other.remaining }
 
     /// Decrements remaining count without underflow.
-    pub fun count_down(_ remaining: u32) -> u32
+    pub fun countDown(_ remaining: u32) -> u32
     spec {
         ensures remaining == 0 ==> result == 0
         ensures remaining > 0 ==> result == remaining - 1
@@ -104,7 +104,7 @@ pub struct AsyncLatch: Equatable, ExpressibleByIntegerLiteral {
     }
 
     /// Returns `true` once all expected arrivals have counted down.
-    pub fun is_released(_ remaining: u32) -> bool
+    pub fun isReleased(_ remaining: u32) -> bool
     spec {
         ensures result == (remaining == 0)
     } {
@@ -125,7 +125,7 @@ pub struct AsyncLatch: Equatable, ExpressibleByIntegerLiteral {
         ensures self.remaining == 0 ==> result == 0
         ensures result <= self.remaining
     } {
-        self.remaining = AsyncLatch.count_down(self.remaining)
+        self.remaining = AsyncLatch.countDown(self.remaining)
         self.remaining
     }
 
@@ -140,24 +140,24 @@ pub struct AsyncLatch: Equatable, ExpressibleByIntegerLiteral {
 
 suite "EventProbe<Event>, AsyncGate & AsyncLatch" {
     test "EventProbe threshold fast-path and exact prefix snapshot bounds" for n in [0, 3, 10, 25] {
-        let max_l: usize = EventProbe<u32>.max_listed_events()
-        let start: usize = EventProbe<u32>.recent_window_start(n as usize, max_listed: max_l)
+        let maximumLength: usize = EventProbe<u32>.maximumListedEvents()
+        let start: usize = EventProbe<u32>.recentWindowStart(n as usize, maximumListed: maximumLength)
         let listed: usize = (n as usize) - start
         listed <= 10
-            && EventProbe<u32>.threshold_met(n as usize, at_least: 0)
-            && EventProbe<u32>.omitted_events(n as usize, listed: listed) == start
-            && EventProbe<u32>.prefix_len(n as usize, requested: 3, exact_prefix: true) <= (n as usize)
-            && AsyncLatch.count_down(1) == 0
-            && AsyncLatch.is_released(0)
+            && EventProbe<u32>.thresholdMet(n as usize, atLeast: 0)
+            && EventProbe<u32>.omittedEvents(n as usize, listed: listed) == start
+            && EventProbe<u32>.prefixLength(n as usize, requested: 3, exactPrefix: true) <= (n as usize)
+            && AsyncLatch.countDown(1) == 0
+            && AsyncLatch.isReleased(0)
     }
 
     test "Stateful AsyncLatch counts down via mut self and AsyncGate opens monotonically" {
-        let closed_gate: AsyncGate = false
+        let closedGate: AsyncGate = false
         var latch: AsyncLatch = 2
         let r1: u32 = latch.arrive()
         let r2: u32 = latch.arrive()
-        closed_gate == false
-            && AsyncGate.open(closed_gate.is_open)
+        closedGate == false
+            && AsyncGate.open(closedGate.isOpen)
             && r1 == 1
             && r2 == 0
             && latch == 0
@@ -168,7 +168,7 @@ suite "EventProbe<Event>, AsyncGate & AsyncLatch" {
     async test "Live EventProbe rendezvous across real concurrent async let worker returning typed u64" {
         var count: Atomic<u64> = Atomic<u64>.create(0)
         var wake: Semaphore = Semaphore.create(0)
-        async let producer_sum: u64 = {
+        async let producerSum: u64 = {
             var sum: u64 = 0
             for i in 1..6 {
                 sum += i as u64
@@ -181,7 +181,7 @@ suite "EventProbe<Event>, AsyncGate & AsyncLatch" {
         }
         wake.wait()
         let observed: u64 = count.load()
-        let total: u64 = await producer_sum
+        let total: u64 = await producerSum
         wake.destroy()
         observed == 5 && total == 15
     }

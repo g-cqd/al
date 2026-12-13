@@ -44,7 +44,7 @@ struct AlCLI {
         }
         let useProofCache = !args.contains("--no-proof-cache")
         let proofCachePath = resolveProofCachePath()
-        if useProofCache, cmd == "verify" || cmd == "test" || cmd == "build" || cmd == "run" {
+        if useProofCache, cmd == "verify" || cmd == "test" || cmd == "build" || cmd == "run" || cmd == "doc" {
             ProofCache.shared.load(fromPath: proofCachePath)
         }
         defer {

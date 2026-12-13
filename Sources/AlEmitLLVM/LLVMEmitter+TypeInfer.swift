@@ -262,7 +262,7 @@ extension LLVMEmitter {
             if methodName == "store" { return .void }
             return ir.structLayouts[owner]?.field("value")?.type
         }
-        if owner.hasPrefix("Mutex__"), methodName == "with_lock" {
+        if owner.hasPrefix("Mutex__"), methodName == "with_lock" || methodName == "withLock" {
             return ir.structLayouts[owner]?.field("value")?.type
         }
         return nil

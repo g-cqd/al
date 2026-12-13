@@ -60,7 +60,7 @@ pub struct Sha256: CryptographicDigest {
     /// Big-endian `u32` load from `buf[off..off+4)`.
     ///
     /// @req(FIPS-180-4)
-    pub fun load_be32(_ buf: Span<u8>, at off: usize) -> u32
+    pub fun loadBE32(_ buf: Span<u8>, at off: usize) -> u32
     spec {
         effects no_alloc, no_recursion
         requires off <= 1_000_000_000 && off + 4 <= buf.count
@@ -75,7 +75,7 @@ pub struct Sha256: CryptographicDigest {
     /// Big-endian `u32` store into `out[off..off+4)`.
     ///
     /// @req(FIPS-180-4)
-    pub fun store_be32(mut out: Span<u8>, at off: usize, _ v: u32)
+    pub fun storeBE32(mut out: Span<u8>, at off: usize, _ v: u32)
     spec {
         effects no_alloc, no_recursion
         requires off <= 1_000_000_000 && off + 4 <= out.count
@@ -86,7 +86,7 @@ pub struct Sha256: CryptographicDigest {
         out[off + 3] = (v & 0xFF) as u8
     }
 
-    private fun init_k_lo(mut k: Span<u32>)
+    private fun initializeConstantsLow(mut k: Span<u32>)
     spec {
         effects no_alloc, no_recursion
         requires k.count >= 64
@@ -101,7 +101,7 @@ pub struct Sha256: CryptographicDigest {
         k[28] = 0xc6e00bf3; k[29] = 0xd5a79147; k[30] = 0x06ca6351; k[31] = 0x14292967
     }
 
-    private fun init_k_hi(mut k: Span<u32>)
+    private fun initializeConstantsHigh(mut k: Span<u32>)
     spec {
         effects no_alloc, no_recursion
         requires k.count >= 64
@@ -116,22 +116,22 @@ pub struct Sha256: CryptographicDigest {
         k[60] = 0x90befffa; k[61] = 0xa4506ceb; k[62] = 0xbef9a3f7; k[63] = 0xc67178f2
     }
 
-    private fun init_k(mut k: Span<u32>)
+    private fun initializeConstants(mut k: Span<u32>)
     spec {
         effects no_alloc, no_recursion
         requires k.count >= 64
     } {
-        Sha256.init_k_lo(mut k)
-        Sha256.init_k_hi(mut k)
+        Sha256.initializeConstantsLow(mut k)
+        Sha256.initializeConstantsHigh(mut k)
     }
 
-    private fun compress_block(mut h: Span<u32>, _ block: Span<u8>, _ k: Span<u32>)
+    private fun compressBlock(mut h: Span<u32>, _ block: Span<u8>, _ k: Span<u32>)
     spec {
         effects no_alloc, no_recursion
         requires h.count >= 8 && block.count >= 64 && k.count >= 64
     } {
-        var w: Span<u32> = StackBuf.alloc_u32(64)
-        for i in 0..16 { w[i] = Sha256.load_be32(block, at: i * 4) }
+        var w = Span<u32>(capacity: 64)
+        for i in 0..16 { w[i] = Sha256.loadBE32(block, at: i * 4) }
         for i in 16..64 {
             let w15: u32 = w[i - 15]
             let w2: u32 = w[i - 2]
@@ -153,70 +153,70 @@ pub struct Sha256: CryptographicDigest {
         h[4] = h[4] +% e; h[5] = h[5] +% f; h[6] = h[6] +% g; h[7] = h[7] +% hh
     }
 
-    private fun pad_and_finalize(
-        _ msg: Span<u8>, total_len: usize, start_off: usize,
+    private fun padAndFinalize(
+        _ msg: Span<u8>, totalLength: usize, startOffset: usize,
         mut h: Span<u32>, _ k: Span<u32>
     )
     spec {
         effects no_alloc, no_recursion
-        requires start_off <= total_len && total_len <= msg.count
-        requires total_len - start_off < 64
+        requires startOffset <= totalLength && totalLength <= msg.count
+        requires totalLength - startOffset < 64
         requires h.count >= 8 && k.count >= 64
     } {
-        var blk: Span<u8> = StackBuf.alloc(64)
+        var blk = Span<u8>(capacity: 64)
         for i in 0..64 { blk[i] = 0 }
-        let rem: usize = total_len - start_off
+        let rem: usize = totalLength - startOffset
         if rem >= 64 { return }
         for i in 0..rem {
-            if start_off + i < msg.count { blk[i] = msg[start_off + i] }
+            if startOffset + i < msg.count { blk[i] = msg[startOffset + i] }
         }
         blk[rem] = 0x80
         if rem >= 56 {
-            Sha256.compress_block(mut h, blk, k)
+            Sha256.compressBlock(mut h, blk, k)
             for i in 0..64 { blk[i] = 0 }
         }
-        let bit_len: u64 = (total_len as u64) *% 8
-        Sha256.store_be32(mut blk, at: 56, ((bit_len >> 32) & 0xFFFFFFFF) as u32)
-        Sha256.store_be32(mut blk, at: 60, (bit_len & 0xFFFFFFFF) as u32)
-        Sha256.compress_block(mut h, blk, k)
+        let bitLength: u64 = (totalLength as u64) *% 8
+        Sha256.storeBE32(mut blk, at: 56, ((bitLength >> 32) & 0xFFFFFFFF) as u32)
+        Sha256.storeBE32(mut blk, at: 60, (bitLength & 0xFFFFFFFF) as u32)
+        Sha256.compressBlock(mut h, blk, k)
     }
 
     /// Computes the FIPS 180-4 SHA-256 digest of `msg[0..total_len)` into `out[0..32)`.
     ///
     /// @req(FIPS-180-4)
-    pub fun hash(_ msg: Span<u8>, len total_len: usize, mut out: Span<u8>)
+    pub fun hash(_ msg: Span<u8>, len totalLength: usize, mut out: Span<u8>)
     spec {
         effects no_alloc, no_recursion
-        requires total_len <= msg.count && total_len <= 1_000_000_000
+        requires totalLength <= msg.count && totalLength <= 1_000_000_000
         requires out.count >= 32
     } {
         var h: Span<u32> = [
             0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
             0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
         ]
-        var k: Span<u32> = StackBuf.alloc_u32(64)
-        Sha256.init_k(mut k)
-        var blk: Span<u8> = StackBuf.alloc(64)
+        var k = Span<u32>(capacity: 64)
+        Sha256.initializeConstants(mut k)
+        var blk = Span<u8>(capacity: 64)
         var off: usize = 0
-        for off + 64 <= total_len limit total_len - off invariant off <= total_len {
+        for off + 64 <= totalLength limit totalLength - off invariant off <= totalLength {
             for i in 0..64 {
                 if off + i < msg.count { blk[i] = msg[off + i] }
             }
-            Sha256.compress_block(mut h, blk, k)
+            Sha256.compressBlock(mut h, blk, k)
             off += 64
         }
-        Sha256.pad_and_finalize(msg, total_len: total_len, start_off: off, mut h, k)
-        for i in 0..8 { Sha256.store_be32(mut out, at: i * 4, h[i]) }
+        Sha256.padAndFinalize(msg, totalLength: totalLength, startOffset: off, mut h, k)
+        for i in 0..8 { Sha256.storeBE32(mut out, at: i * 4, h[i]) }
     }
 }
 
 suite "FIPS 180-4 SHA-256 Official NIST Test Vectors" {
     test "SHA-256 empty message matches e3b0c44298fc1c14...b855" {
-        var msg: Span<u8> = StackBuf.alloc(1)
+        var msg = Span<u8>(capacity: 1)
         var digest = Span<u8>(capacity: 32)
-        var tmp: Span<u8> = StackBuf.alloc(4)
-        Sha256.store_be32(mut tmp, at: 0, 0x12345678)
-        let rt: u32 = Sha256.load_be32(tmp, at: 0)
+        var tmp = Span<u8>(capacity: 4)
+        Sha256.storeBE32(mut tmp, at: 0, 0x12345678)
+        let rt: u32 = Sha256.loadBE32(tmp, at: 0)
         Sha256.hash(msg, len: 0, mut digest)
         Sha256.digestByteCount() == 32 && Sha256.blockByteCount() == 64
             && Sha256.rotr(0x80000001, by: 1) == 0xc0000000
@@ -237,7 +237,7 @@ suite "FIPS 180-4 SHA-256 Official NIST Test Vectors" {
     }
 
     test "SHA-256 two-block 56-byte NIST vector matches 248d6a61d20638b8...06c1" {
-        var msg: Span<u8> = StackBuf.alloc(56)
+        var msg = Span<u8>(capacity: 56)
         // "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"
         let s: Str = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"
         for i in 0..56 { msg[i] = RawBuf.str_byte(s, at: i) }

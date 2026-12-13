@@ -29,7 +29,7 @@ pub struct ConstantTime {
     }
 
     /// Plain-span constant-time comparison wrapper for verified tags.
-    pub fun equal_bytes(_ a: Span<u8>, _ b: Span<u8>) -> bool
+    pub fun equalBytes(_ a: Span<u8>, _ b: Span<u8>) -> bool
     spec {
         effects  constant_time
         requires a.count == b.count
@@ -42,7 +42,7 @@ pub struct ConstantTime {
     }
 
     /// Helper verifying hardware `PSTATE.DIT` is active inside any `effects constant_time` function!
-    pub fun check_dit_active() -> bool
+    pub fun checkDITActive() -> bool
     spec {
         effects constant_time
     } {
@@ -52,24 +52,24 @@ pub struct ConstantTime {
 
 suite "Hardware Timing-Safety (PSTATE.DIT, CSDB, Volatile Wipe & ConstantTime.equal)" {
     test "effects constant_time enables hardware ARMv8.4 PSTATE.DIT and restores cleanly on return" {
-        let inside_dit: bool = ConstantTime.check_dit_active()
+        let insideDIT: bool = ConstantTime.checkDITActive()
         let tok: u64 = ConstantTime.begin_timing_safe()
-        let manual_dit: bool = ConstantTime.is_dit_enabled()
+        let manualDIT: bool = ConstantTime.is_dit_enabled()
         ConstantTime.end_timing_safe(tok)
-        inside_dit && manual_dit
+        insideDIT && manualDIT
     }
 
     test "ConstantTime.equal_bytes detects single-bit differences and ConstantTime.wipe zeroes memory" {
-        var a: Span<u8> = StackBuf.alloc(32)
-        var b: Span<u8> = StackBuf.alloc(32)
+        var a = Span<u8>(capacity: 32)
+        var b = Span<u8>(capacity: 32)
         for i in 0..32 {
             a[i] = (i as u8) ^ 0xA5
             b[i] = (i as u8) ^ 0xA5
         }
-        let eq1: bool = ConstantTime.equal_bytes(a, b)
-        let sec_eq: bool = reflect.declassify(ConstantTime.equal(a, b))
+        let eq1: bool = ConstantTime.equalBytes(a, b)
+        let secretEquals: bool = reflect.declassify(ConstantTime.equal(a, b))
         b[31] = b[31] ^ 1
-        let eq2: bool = ConstantTime.equal_bytes(a, b)
+        let eq2: bool = ConstantTime.equalBytes(a, b)
 
         ConstantTime.wipe(mut a)
         ConstantTime.wipe(mut b)
@@ -77,6 +77,6 @@ suite "Hardware Timing-Safety (PSTATE.DIT, CSDB, Volatile Wipe & ConstantTime.eq
         for i in 0..32 {
             if a[i] != 0 || b[i] != 0 { wiped = false }
         }
-        eq1 && sec_eq && !eq2 && wiped
+        eq1 && secretEquals && !eq2 && wiped
     }
 }

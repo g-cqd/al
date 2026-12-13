@@ -81,7 +81,7 @@ pub struct SipHash {
     }
 
     /// Little-endian 64-bit load of `buf[off..off + 8]`.
-    pub fun load_le64(_ buf: Span<u8>, at off: usize) -> u64
+    pub fun loadLE64(_ buf: Span<u8>, at off: usize) -> u64
     spec {
         effects no_alloc, no_recursion
         requires off <= 1_000_000_000 && off + 8 <= buf.count
@@ -92,18 +92,18 @@ pub struct SipHash {
     }
 
     /// SipHash-c-d of `msg[0..count]` under key `(k0, k1)`.
-    pub fun hash(k0: u64, k1: u64, _ msg: Span<u8>, len count: usize, c_rounds: u32, d_rounds: u32) -> u64
+    pub fun hash(k0: u64, k1: u64, _ msg: Span<u8>, len count: usize, cRounds: u32, dRounds: u32) -> u64
     spec {
         effects no_alloc, no_recursion
         requires count <= msg.count && count <= 1_000_000_000
-        requires c_rounds >= 1 && c_rounds <= 8 && d_rounds >= 1 && d_rounds <= 8
+        requires cRounds >= 1 && cRounds <= 8 && dRounds >= 1 && dRounds <= 8
     } {
         var st: SipState = SipState.keyed(k0: k0, k1: k1)
         var off: usize = 0
         for off + 8 <= count
         invariant off <= count
         limit count - off {
-            st.absorb(SipHash.load_le64(msg, at: off), rounds: c_rounds)
+            st.absorb(SipHash.loadLE64(msg, at: off), rounds: cRounds)
             off += 8
         }
         var last: u64 = (count as u64) << 56
@@ -111,8 +111,8 @@ pub struct SipHash {
         for j in 0..rem {
             if j < 8 { last = last | ((msg[off + j] as u64) << ((8 * j) as u64)) }
         }
-        st.absorb(last, rounds: c_rounds)
-        st.finish(rounds: d_rounds)
+        st.absorb(last, rounds: cRounds)
+        st.finish(rounds: dRounds)
     }
 
     /// SipHash-1-3 of `msg[0..count]` (the hash-table variant used by Rust and Swift).
@@ -121,7 +121,7 @@ pub struct SipHash {
         effects no_alloc, no_recursion
         requires count <= msg.count && count <= 1_000_000_000
     } {
-        SipHash.hash(k0: k0, k1: k1, msg, len: count, c_rounds: 1, d_rounds: 3)
+        SipHash.hash(k0: k0, k1: k1, msg, len: count, cRounds: 1, dRounds: 3)
     }
 
     /// SipHash-2-4 of `msg[0..count]` (the conservative PRF variant).
@@ -130,11 +130,11 @@ pub struct SipHash {
         effects no_alloc, no_recursion
         requires count <= msg.count && count <= 1_000_000_000
     } {
-        SipHash.hash(k0: k0, k1: k1, msg, len: count, c_rounds: 2, d_rounds: 4)
+        SipHash.hash(k0: k0, k1: k1, msg, len: count, cRounds: 2, dRounds: 4)
     }
 
     /// SipHash-1-3 of the 8 little-endian bytes of `x` (hash-table keys that are integers).
-    pub fun hash13_u64(k0: u64, k1: u64, _ x: u64) -> u64
+    pub fun hash13U64(k0: u64, k1: u64, _ x: u64) -> u64
     spec {
         effects no_alloc, no_recursion
     } {
@@ -147,7 +147,7 @@ pub struct SipHash {
 
 suite "SipHash reference vectors" {
     test "SipHash-2-4 matches the paper and reference vectors" {
-        var msg: Span<u8> = StackBuf.alloc(16)
+        var msg = Span<u8>(capacity: 16)
         for i in 0..16 { msg[i] = i as u8 }
         let k0: u64 = 0x0706050403020100
         let k1: u64 = 0x0f0e0d0c0b0a0908
@@ -156,7 +156,7 @@ suite "SipHash reference vectors" {
     }
 
     test "SipHash-1-3 matches the reference implementation" {
-        var msg: Span<u8> = StackBuf.alloc(16)
+        var msg = Span<u8>(capacity: 16)
         for i in 0..16 { msg[i] = i as u8 }
         let k0: u64 = 0x0706050403020100
         let k1: u64 = 0x0f0e0d0c0b0a0908
@@ -168,8 +168,8 @@ suite "SipHash reference vectors" {
     test "word hashing equals hashing the word's 8 little-endian bytes" {
         let k0: u64 = 0x0706050403020100
         let k1: u64 = 0x0f0e0d0c0b0a0908
-        SipHash.hash13_u64(k0: k0, k1: k1, 0x0706050403020100) == 0x369095118d299a8e
-            && SipHash.hash13_u64(k0: k0, k1: k1, 42) == 0x2d9b012a807294cb
-            && SipHash.hash13_u64(k0: 0, k1: 0, 0) == 0xbd60acb658c79e45
+        SipHash.hash13U64(k0: k0, k1: k1, 0x0706050403020100) == 0x369095118d299a8e
+            && SipHash.hash13U64(k0: k0, k1: k1, 42) == 0x2d9b012a807294cb
+            && SipHash.hash13U64(k0: 0, k1: 0, 0) == 0xbd60acb658c79e45
     }
 }

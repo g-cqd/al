@@ -24,7 +24,7 @@ pub struct Blake2b: CryptographicDigest {
         }
     }
 
-    private fun sigma_row(_ round: usize) -> u64 {
+    private fun sigmaRow(_ round: usize) -> u64 {
         switch round % 10 {
             case 0 { 0xFEDCBA9876543210 }
             case 1 { 0x357B20C16DF984AE }
@@ -46,7 +46,7 @@ pub struct Blake2b: CryptographicDigest {
         (x >> n) | (x << (64 - n))
     }
 
-    private fun g_mix(mut v: Span<u64>, a: usize, b: usize, c: usize, d: usize, x: u64, y: u64) {
+    private fun mixQuarter(mut v: Span<u64>, a: usize, b: usize, c: usize, d: usize, x: u64, y: u64) {
         var va: u64 = v[a] +% v[b] +% x
         var vd: u64 = Blake2b.rotr64(v[d] ^ va, 32)
         var vc: u64 = v[c] +% vd
@@ -62,27 +62,27 @@ pub struct Blake2b: CryptographicDigest {
     }
 
     /// Compresses one 128-byte block `m` (`16 x u64`) into `state` (`8 x u64`).
-    pub fun compress(mut state: Span<u64>, _ m: Span<u64>, count_low: u64, count_high: u64, is_last: bool) {
-        var v: Span<u64> = StackBuf.alloc_u64(16)
+    pub fun compress(mut state: Span<u64>, _ m: Span<u64>, countLow: u64, countHigh: u64, isLast: bool) {
+        var v = Span<u64>(capacity: 16)
         for i in 0..8 {
             v[i] = state[i]
             v[i + 8] = Blake2b.iv(i)
         }
-        v[12] = v[12] ^ count_low
-        v[13] = v[13] ^ count_high
-        if is_last {
+        v[12] = v[12] ^ countLow
+        v[13] = v[13] ^ countHigh
+        if isLast {
             v[14] = v[14] ^ 0xFFFFFFFFFFFFFFFF
         }
         for r in 0..12 {
-            let row: u64 = Blake2b.sigma_row(r)
-            Blake2b.g_mix(mut v, a: 0, b: 4, c: 8, d: 12, x: m[((row >> 0) & 15) as usize], y: m[((row >> 4) & 15) as usize])
-            Blake2b.g_mix(mut v, a: 1, b: 5, c: 9, d: 13, x: m[((row >> 8) & 15) as usize], y: m[((row >> 12) & 15) as usize])
-            Blake2b.g_mix(mut v, a: 2, b: 6, c: 10, d: 14, x: m[((row >> 16) & 15) as usize], y: m[((row >> 20) & 15) as usize])
-            Blake2b.g_mix(mut v, a: 3, b: 7, c: 11, d: 15, x: m[((row >> 24) & 15) as usize], y: m[((row >> 28) & 15) as usize])
-            Blake2b.g_mix(mut v, a: 0, b: 5, c: 10, d: 15, x: m[((row >> 32) & 15) as usize], y: m[((row >> 36) & 15) as usize])
-            Blake2b.g_mix(mut v, a: 1, b: 6, c: 11, d: 12, x: m[((row >> 40) & 15) as usize], y: m[((row >> 44) & 15) as usize])
-            Blake2b.g_mix(mut v, a: 2, b: 7, c: 8, d: 13, x: m[((row >> 48) & 15) as usize], y: m[((row >> 52) & 15) as usize])
-            Blake2b.g_mix(mut v, a: 3, b: 4, c: 9, d: 14, x: m[((row >> 56) & 15) as usize], y: m[((row >> 60) & 15) as usize])
+            let row: u64 = Blake2b.sigmaRow(r)
+            Blake2b.mixQuarter(mut v, a: 0, b: 4, c: 8, d: 12, x: m[((row >> 0) & 15) as usize], y: m[((row >> 4) & 15) as usize])
+            Blake2b.mixQuarter(mut v, a: 1, b: 5, c: 9, d: 13, x: m[((row >> 8) & 15) as usize], y: m[((row >> 12) & 15) as usize])
+            Blake2b.mixQuarter(mut v, a: 2, b: 6, c: 10, d: 14, x: m[((row >> 16) & 15) as usize], y: m[((row >> 20) & 15) as usize])
+            Blake2b.mixQuarter(mut v, a: 3, b: 7, c: 11, d: 15, x: m[((row >> 24) & 15) as usize], y: m[((row >> 28) & 15) as usize])
+            Blake2b.mixQuarter(mut v, a: 0, b: 5, c: 10, d: 15, x: m[((row >> 32) & 15) as usize], y: m[((row >> 36) & 15) as usize])
+            Blake2b.mixQuarter(mut v, a: 1, b: 6, c: 11, d: 12, x: m[((row >> 40) & 15) as usize], y: m[((row >> 44) & 15) as usize])
+            Blake2b.mixQuarter(mut v, a: 2, b: 7, c: 8, d: 13, x: m[((row >> 48) & 15) as usize], y: m[((row >> 52) & 15) as usize])
+            Blake2b.mixQuarter(mut v, a: 3, b: 4, c: 9, d: 14, x: m[((row >> 56) & 15) as usize], y: m[((row >> 60) & 15) as usize])
         }
         for i in 0..8 {
             state[i] = state[i] ^ v[i] ^ v[i + 8]
@@ -90,7 +90,7 @@ pub struct Blake2b: CryptographicDigest {
         ConstantTime.wipe(mut v)
     }
 
-    private fun load_block(_ data: Span<u8>, offset: usize, count: usize, mut m: Span<u64>) {
+    private fun loadBlock(_ data: Span<u8>, offset: usize, count: usize, mut m: Span<u64>) {
         for w in 0..16 { m[w] = 0 }
         for i in 0..count {
             let word: usize = i >> 3
@@ -100,41 +100,41 @@ pub struct Blake2b: CryptographicDigest {
     }
 
     /// Computes unkeyed RFC 7693 BLAKE2b digest (`1 <= digest_len <= 64`) under hardware `PSTATE.DIT`.
-    pub fun hash(_ data: Span<u8>, count: usize, mut out: Span<u8>, digest_len: usize) {
-        let dit_tok: u64 = ConstantTime.begin_timing_safe()
-        var state: Span<u64> = StackBuf.alloc_u64(8)
+    pub fun hash(_ data: Span<u8>, count: usize, mut out: Span<u8>, digestLength: usize) {
+        let ditToken: u64 = ConstantTime.begin_timing_safe()
+        var state = Span<u64>(capacity: 8)
         for i in 0..8 { state[i] = Blake2b.iv(i) }
-        state[0] = state[0] ^ (0x01010000 | (digest_len as u64))
+        state[0] = state[0] ^ (0x01010000 | (digestLength as u64))
 
-        var m: Span<u64> = StackBuf.alloc_u64(16)
+        var m = Span<u64>(capacity: 16)
         var offset: usize = 0
         var total: u64 = 0
         for (count - offset) > 128 limit count - offset {
-            Blake2b.load_block(data, offset: offset, count: 128, mut m)
+            Blake2b.loadBlock(data, offset: offset, count: 128, mut m)
             total = total +% 128
-            Blake2b.compress(mut state, m, count_low: total, count_high: 0, is_last: false)
+            Blake2b.compress(mut state, m, countLow: total, countHigh: 0, isLast: false)
             offset += 128
         }
         let rem: usize = count - offset
-        Blake2b.load_block(data, offset: offset, count: rem, mut m)
+        Blake2b.loadBlock(data, offset: offset, count: rem, mut m)
         total = total +% (rem as u64)
-        Blake2b.compress(mut state, m, count_low: total, count_high: 0, is_last: true)
+        Blake2b.compress(mut state, m, countLow: total, countHigh: 0, isLast: true)
 
-        for i in 0..digest_len {
+        for i in 0..digestLength {
             let word: u64 = state[i >> 3]
             out[i] = ((word >> (((i & 7) as u64) * 8)) & 0xFF) as u8
         }
         ConstantTime.wipe(mut state)
         ConstantTime.wipe(mut m)
-        ConstantTime.end_timing_safe(dit_tok)
+        ConstantTime.end_timing_safe(ditToken)
     }
 }
 
 suite "RFC 7693 BLAKE2b (Pure al)" {
     test "BLAKE2b-512 matches official RFC 7693 test vector for empty input" {
-        var empty: Span<u8> = StackBuf.alloc(1)
+        var empty = Span<u8>(capacity: 1)
         var digest = Span<u8>(capacity: 64)
-        Blake2b.hash(empty, count: 0, mut digest, digest_len: 64)
+        Blake2b.hash(empty, count: 0, mut digest, digestLength: 64)
         // RFC 7693 BLAKE2b-512("") = 786a02f742015903...fe9be2ce
         digest[0] == 0x78 && digest[1] == 0x6A && digest[2] == 0x02 && digest[3] == 0xF7
             && digest[60] == 0xFE && digest[61] == 0x9B && digest[62] == 0xE2 && digest[63] == 0xCE
@@ -143,18 +143,18 @@ suite "RFC 7693 BLAKE2b (Pure al)" {
     test "BLAKE2b-512 matches official RFC 7693 test vector for 'abc'" {
         let msg: Span<u8> = "abc"
         var digest = Span<u8>(capacity: 64)
-        Blake2b.hash(msg, count: 3, mut digest, digest_len: 64)
+        Blake2b.hash(msg, count: 3, mut digest, digestLength: 64)
         // RFC 7693 BLAKE2b-512("abc") = ba80a53f981c4d0d...d4009923
-        var st: Span<u64> = StackBuf.alloc_u64(8)
-        var blk: Span<u64> = StackBuf.alloc_u64(16)
+        var st = Span<u64>(capacity: 8)
+        var blk = Span<u64>(capacity: 16)
         for i in 0..8 { st[i] = Blake2b.iv(i) }
         st[0] = st[0] ^ 0x01010040
         for i in 0..16 { blk[i] = 0 }
-        Blake2b.compress(mut st, blk, count_low: 0, count_high: 0, is_last: true)
-        let direct_byte0: u8 = (st[0] & 0xFF) as u8
+        Blake2b.compress(mut st, blk, countLow: 0, countHigh: 0, isLast: true)
+        let directByte0: u8 = (st[0] & 0xFF) as u8
 
         digest[0] == 0xBA && digest[1] == 0x80 && digest[2] == 0xA5 && digest[3] == 0x3F
             && digest[60] == 0xD4 && digest[61] == 0x00 && digest[62] == 0x99 && digest[63] == 0x23
-            && direct_byte0 == 0x78
+            && directByte0 == 0x78
     }
 }

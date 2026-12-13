@@ -137,9 +137,9 @@ struct LspDocsAndCompletionTests {
         let source = """
             mod demo.gpu_consumer
             use al.std.gpu.device
-            pub fun check_gpu() -> bool {
-                let dev: MetalDevice = MetalDevice.system_default()
-                dev.is_valid()
+            pub fun checkGPU() -> bool {
+                let device: MetalDevice = MetalDevice.systemDefault()
+                device.isValid()
             }
             """
 

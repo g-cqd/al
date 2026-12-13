@@ -8,7 +8,7 @@ use al.std.concurrency.sync
 /// Every method inside `MainActor` is isolated to `MainActor` by default;
 /// use `nonisolated` or `concurrent` to opt individual methods out.
 pub global actor MainActor {
-    let executor_id: u32
+    let executorIdentifier: u32
 
     /// Isolated to `MainActor` by default (zero boilerplate!).
     pub async fun tick(_ frame: u32) -> u32
@@ -21,7 +21,7 @@ pub global actor MainActor {
 
     /// Opts a pure helper out of `MainActor` isolation via `nonisolated`.
     nonisolated
-    pub fun executor_tag() -> u32
+    pub fun executorTag() -> u32
     spec { ensures result == 1 } { 1 }
 }
 
@@ -61,68 +61,68 @@ pub struct Task<T> {
 
     /// Runs background work on the global cooperative pool and commits on `isolated(main)`.
     concurrent
-    pub async fun compute_and_commit(_ frame: u32) -> u32
+    pub async fun computeAndCommit(_ frame: u32) -> u32
     spec {
         requires frame < 0xFFFFFFFE
         ensures  result == frame + 1
     } {
-        async let next_frame: u32 = MainActor.tick(frame)
-        await next_frame
+        async let nextFrame: u32 = MainActor.tick(frame)
+        await nextFrame
     }
 }
 
 /// Structured `TaskGroup<T>` bounding child task lifetimes & in-flight accounting.
 pub struct TaskGroup<T> {
-    var in_flight: u32
-    let max_children: u32
+    var inFlight: u32
+    let maximumChildren: u32
 
     /// Accounts for spawning one child task up to `max_children`.
-    pub fun spawn(_ in_flight: u32, max_children: u32) -> u32
+    pub fun spawn(_ inFlight: u32, maximumChildren: u32) -> u32
     spec {
-        requires in_flight < max_children
-        ensures  result == in_flight + 1
-        ensures  result <= max_children
+        requires inFlight < maximumChildren
+        ensures  result == inFlight + 1
+        ensures  result <= maximumChildren
     } {
-        in_flight + 1
+        inFlight + 1
     }
 
     /// Accounts for joining one completed child task; never underflows `0`.
-    pub fun join(_ in_flight: u32) -> u32
+    pub fun join(_ inFlight: u32) -> u32
     spec {
-        ensures in_flight == 0 ==> result == 0
-        ensures in_flight > 0 ==> result == in_flight - 1
+        ensures inFlight == 0 ==> result == 0
+        ensures inFlight > 0 ==> result == inFlight - 1
     } {
-        in_flight == 0 ? 0 : (in_flight - 1)
+        inFlight == 0 ? 0 : (inFlight - 1)
     }
 }
 
 suite "Task<T> & TaskGroup<T>" {
     test "Task lifecycle, MainActor tag, async compute_and_commit & cooperative cancellation" {
         let s1: u8 = Task<u32>.start(0)
-        let committed: u32 = Task<u32>.compute_and_commit(41)
+        let committed: u32 = Task<u32>.computeAndCommit(41)
         s1 == 1 && Task<u32>.cancel(s1) == 3 && Task<u32>.cancel(2) == 2
-            && MainActor.executor_tag() == 1 && committed == 42
+            && MainActor.executorTag() == 1 && committed == 42
     }
 
     test "TaskGroup spawn and join accounting" for count in [0, 1, 4, 7] {
-        TaskGroup<u32>.spawn(count as u32, max_children: 8) == (count as u32) + 1
+        TaskGroup<u32>.spawn(count as u32, maximumChildren: 8) == (count as u32) + 1
             && TaskGroup<u32>.join((count as u32) + 1) == (count as u32)
     }
 
     test "Pure-al TaskGroup.run spawns 8 real POSIX threads updating Atomic<u64> and Mutex<u64> with zero C harness" {
         var hits: Atomic<u64> = Atomic<u64>.create(0)
-        var wid_sum: Mutex<u64> = Mutex<u64>.create(0)
+        var widSum: Mutex<u64> = Mutex<u64>.create(0)
         TaskGroup<u64>.run(workers: 8) { wid in
             for _ in 0..5000 {
                 let _ = hits.fetch_add(1)
             }
-            let _ = wid_sum.with_lock { acc in
+            let _ = widSum.withLock { acc in
                 acc += (wid as u64) + 1
                 acc
             }
         }
-        let final_hits: u64 = hits.load()
-        let final_sum: u64 = wid_sum.with_lock { acc in acc }
-        final_hits == 40000 && final_sum == 36
+        let finalHits: u64 = hits.load()
+        let finalSum: u64 = widSum.withLock { acc in acc }
+        finalHits == 40000 && finalSum == 36
     }
 }

@@ -106,7 +106,7 @@ pub struct Meters: Comparable, Hashable, ExpressibleByIntegerLiteral {
     /// Exact zero-loss conversion from [[Meters]] to [[Millimeters]] (`m * 1000`).
     ///
     /// @req(AVIONICS-001)
-    pub fun to_millimeters(self) -> Millimeters
+    pub fun toMillimeters(self) -> Millimeters
     spec {
         effects no_alloc, no_recursion
         requires self.value <= 1_000_000
@@ -169,7 +169,7 @@ pub struct Microseconds: Comparable, Hashable, ExpressibleByIntegerLiteral {
     /// Converts whole milliseconds to [[Microseconds]] without overflow.
     ///
     /// @req(AVIONICS-002)
-    pub fun from_millis(_ ms: u64) -> Microseconds
+    pub fun fromMilliseconds(_ ms: u64) -> Microseconds
     spec {
         effects no_alloc, no_recursion
         requires ms <= 86_400_000
@@ -258,7 +258,7 @@ pub struct PortNumber: Comparable, Hashable, ExpressibleByIntegerLiteral {
     /// Returns `true` if `port` is a valid non-zero transport port (`>= 1`).
     ///
     /// @req(AVIONICS-004)
-    pub fun is_valid(_ port: u16) -> bool
+    pub fun isValid(_ port: u16) -> bool
     spec {
         effects no_alloc, no_recursion
         ensures result == (port >= 1)
@@ -269,7 +269,7 @@ pub struct PortNumber: Comparable, Hashable, ExpressibleByIntegerLiteral {
     /// Returns `true` for IANA privileged ports (`1..1023`).
     ///
     /// @req(AVIONICS-004)
-    pub fun is_privileged(self) -> bool
+    pub fun isPrivileged(self) -> bool
     spec {
         effects no_alloc, no_recursion
         requires self.value >= 1
@@ -295,19 +295,19 @@ suite "Constrained Scalar Domains & Dimensional Physical Units" {
     test "Meters, Millimeters, Microseconds, BasisPoints & PortNumber enforce exact invariants" {
         let alt1: Meters = 1200
         let sum: Meters = alt1 + 300
-        let mm: Millimeters = sum.to_millimeters()
+        let mm: Millimeters = sum.toMillimeters()
         let us1: Microseconds = 5_000
-        let us2: Microseconds = Microseconds.from_millis(5)
+        let us2: Microseconds = Microseconds.fromMilliseconds(5)
         let bps: BasisPoints = 2500
         let p443: PortNumber = 443
         let p8080: PortNumber = 8080
         mm == 1_500_000
             && us1 == us2
             && bps.complement() == 7500
-            && PortNumber.is_valid(443)
-            && !PortNumber.is_valid(0)
-            && p443.is_privileged()
-            && !p8080.is_privileged()
+            && PortNumber.isValid(443)
+            && !PortNumber.isValid(0)
+            && p443.isPrivileged()
+            && !p8080.isPrivileged()
             && p443 < p8080
     }
 }

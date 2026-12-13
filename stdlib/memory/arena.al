@@ -10,23 +10,23 @@ use al.std.core.literals
 /// and releases the entire region in `O(1)` via `defer { HeapBuf.munmap_u64(backing) }` — zero
 /// per-object `free`, zero GC pauses, and `FormalSAT`-proven bump cursor alignment & bounds.
 pub struct BumpArena: Resettable, CapacityInitializable, ExpressibleByIntegerLiteral {
-    let capacity_words: usize
+    let capacityWords: usize
     var cursor: usize
 
     /// Initializes a [[BumpArena]] directly from a capacity (`var a = BumpArena(capacity: 256)`).
     pub fun create(capacity: usize) -> BumpArena
-    spec { ensures result.capacity_words == capacity && result.cursor == 0 } {
-        BumpArena(capacity_words: capacity, cursor: 0)
+    spec { ensures result.capacityWords == capacity && result.cursor == 0 } {
+        BumpArena(capacityWords: capacity, cursor: 0)
     }
 
     /// Initializes a [[BumpArena]] directly from a word-capacity literal (`var a: BumpArena = 256`).
-    pub fun fromIntegerLiteral(_ capacity_words: i64) -> BumpArena
-    spec { requires capacity_words >= 0; ensures result.capacity_words == capacity_words as usize && result.cursor == 0 } {
-        BumpArena(capacity_words: capacity_words as usize, cursor: 0)
+    pub fun fromIntegerLiteral(_ capacityWords: i64) -> BumpArena
+    spec { requires capacityWords >= 0; ensures result.capacityWords == capacityWords as usize && result.cursor == 0 } {
+        BumpArena(capacityWords: capacityWords as usize, cursor: 0)
     }
 
     /// Rounds `words` up to an 8-word (64-byte cache-line) multiple without overflow.
-    pub fun align_words(_ words: usize) -> usize
+    pub fun alignWords(_ words: usize) -> usize
     spec {
         requires words <= 1_000_000_000
         ensures  result >= words
@@ -36,7 +36,7 @@ pub struct BumpArena: Resettable, CapacityInitializable, ExpressibleByIntegerLit
     }
 
     /// Remaining unallocated words in `[0, capacity_words]`.
-    pub fun remaining_words(_ capacity: usize, used: usize) -> usize
+    pub fun remainingWords(_ capacity: usize, used: usize) -> usize
     spec {
         requires used <= capacity
         ensures  result == capacity - used
@@ -45,7 +45,7 @@ pub struct BumpArena: Resettable, CapacityInitializable, ExpressibleByIntegerLit
     }
 
     /// Returns `true` when `words` fit inside `capacity` starting at `used`.
-    pub fun can_alloc(_ capacity: usize, used: usize, words: usize) -> bool
+    pub fun canAllocate(_ capacity: usize, used: usize, words: usize) -> bool
     spec {
         requires used <= capacity
         ensures  result == (words <= capacity - used)
@@ -54,23 +54,23 @@ pub struct BumpArena: Resettable, CapacityInitializable, ExpressibleByIntegerLit
     }
 
     /// Creates a bump cursor over `capacity_words`.
-    pub fun create(capacity_words: usize) -> BumpArena
+    pub fun create(capacityWords: usize) -> BumpArena
     spec {
-        ensures result.capacity_words == capacity_words
+        ensures result.capacityWords == capacityWords
         ensures result.cursor == 0
     } {
-        BumpArena(capacity_words: capacity_words, cursor: 0)
+        BumpArena(capacityWords: capacityWords, cursor: 0)
     }
 
     /// Allocates `words` (cache-line aligned) and returns the starting word offset, or `self.capacity_words` if full.
     pub fun alloc(mut self, words: usize) -> usize
     spec {
-        requires self.cursor <= self.capacity_words
-        ensures  result <= self.capacity_words
+        requires self.cursor <= self.capacityWords
+        ensures  result <= self.capacityWords
     } {
-        if words > 1_000_000_000 { return self.capacity_words }
-        let aligned: usize = BumpArena.align_words(words)
-        if aligned > self.capacity_words - self.cursor { return self.capacity_words }
+        if words > 1_000_000_000 { return self.capacityWords }
+        let aligned: usize = BumpArena.alignWords(words)
+        if aligned > self.capacityWords - self.cursor { return self.capacityWords }
         let start: usize = self.cursor
         self.cursor += aligned
         start
@@ -82,7 +82,7 @@ pub struct BumpArena: Resettable, CapacityInitializable, ExpressibleByIntegerLit
     }
 
     /// Exercises LIFO `defer` execution on both normal exit and early `return` with `Span<u64>(mmap:)`.
-    pub fun run_scoped_bump(early_exit: bool, mut trace: Span<u64>) -> u64 {
+    pub fun runScopedBump(earlyExit: bool, mut trace: Span<u64>) -> u64 {
         var backing = Span<u64>(mmap: 256)
         defer {
             trace[0] = trace[0] *% 10 +% 2
@@ -91,14 +91,14 @@ pub struct BumpArena: Resettable, CapacityInitializable, ExpressibleByIntegerLit
             trace[0] = trace[0] *% 10 +% 1
         }
         var region = BumpArena(capacity: 256)
-        let off_a: usize = region.alloc(words: 3)
-        let off_b: usize = region.alloc(words: 5)
-        backing[off_a] = 42
-        backing[off_b] = 58
-        if early_exit {
-            return backing[off_a]
+        let offsetA: usize = region.alloc(words: 3)
+        let offsetB: usize = region.alloc(words: 5)
+        backing[offsetA] = 42
+        backing[offsetB] = 58
+        if earlyExit {
+            return backing[offsetA]
         }
-        backing[off_a] +% backing[off_b]
+        backing[offsetA] +% backing[offsetB]
     }
 }
 
@@ -131,26 +131,26 @@ pub struct Rooted<T> {
 
 suite "Branded BumpArena, Rooted<T> & LIFO defer Cleanup" {
     test "BumpArena cache-line alignment and remaining bounds hold across sizes" for n in [0, 1, 7, 8, 9, 64] {
-        let a: usize = BumpArena.align_words(n as usize)
-        (a & 7) == 0 && a >= (n as usize) && BumpArena.can_alloc(128, used: 0, words: a)
-            && BumpArena.remaining_words(128, used: a) == 128 - a
+        let a: usize = BumpArena.alignWords(n as usize)
+        (a & 7) == 0 && a >= (n as usize) && BumpArena.canAllocate(128, used: 0, words: a)
+            && BumpArena.remainingWords(128, used: a) == 128 - a
     }
 
     test "BumpArena bump allocation, O(1) reset, Rooted<u64>, and strict LIFO defer (1 then 2 -> 12)" {
-        var region: BumpArena = BumpArena.create(capacity_words: 64)
+        var region: BumpArena = BumpArena.create(capacityWords: 64)
         let o0: usize = region.alloc(words: 3)
         let o1: usize = region.alloc(words: 1)
         region.reset()
         let o2: usize = region.alloc(words: 2)
         let rooted: Rooted<u64> = Rooted<u64>.create(offset: o2, 777)
 
-        var trace_norm: Span<u64> = [0]
-        var trace_early: Span<u64> = [0]
-        let sum_norm: u64 = BumpArena.run_scoped_bump(early_exit: false, mut trace_norm)
-        let sum_early: u64 = BumpArena.run_scoped_bump(early_exit: true, mut trace_early)
+        var traceNorm: Span<u64> = [0]
+        var traceEarly: Span<u64> = [0]
+        let sumNorm: u64 = BumpArena.runScopedBump(earlyExit: false, mut traceNorm)
+        let sumEarly: u64 = BumpArena.runScopedBump(earlyExit: true, mut traceEarly)
 
         o0 == 0 && o1 == 8 && o2 == 0 && rooted.get() == 777
-            && sum_norm == 100 && trace_norm[0] == 12
-            && sum_early == 42 && trace_early[0] == 12
+            && sumNorm == 100 && traceNorm[0] == 12
+            && sumEarly == 42 && traceEarly[0] == 12
     }
 }

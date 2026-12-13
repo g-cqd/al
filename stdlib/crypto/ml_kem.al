@@ -6,7 +6,7 @@ pub struct MlKem {
     /// FIPS 203 prime modulus `q = 3329` (`13 * 2^8 + 1`).
     ///
     /// @req(FIPS-203)
-    pub fun modulus_q() -> u32
+    pub fun modulusQ() -> u32
     spec {
         effects no_alloc, no_recursion
         ensures result == 3329
@@ -15,7 +15,7 @@ pub struct MlKem {
     /// FIPS 203 polynomial ring degree `n = 256`.
     ///
     /// @req(FIPS-203)
-    pub fun ring_degree() -> usize
+    pub fun ringDegree() -> usize
     spec {
         effects no_alloc, no_recursion
         ensures result == 256
@@ -24,7 +24,7 @@ pub struct MlKem {
     /// Constant-time modular addition `(a + b) mod 3329` using branchless mask reduction.
     ///
     /// @req(FIPS-203)
-    pub fun add_mod_q(_ a: u32, _ b: u32) -> u32
+    pub fun addModuloQ(_ a: u32, _ b: u32) -> u32
     spec {
         effects constant_time, no_alloc, no_recursion
         requires a < 3329 && b < 3329
@@ -38,7 +38,7 @@ pub struct MlKem {
     /// Constant-time modular subtraction `(a - b) mod 3329` using branchless select.
     ///
     /// @req(FIPS-203)
-    pub fun sub_mod_q(_ a: u32, _ b: u32) -> u32
+    pub fun subtractModuloQ(_ a: u32, _ b: u32) -> u32
     spec {
         effects constant_time, no_alloc, no_recursion
         requires a < 3329 && b < 3329
@@ -52,7 +52,7 @@ pub struct MlKem {
     /// Uses `t = ((x >> 8) * 20158) >> 18`, mathematically guaranteeing `0 <= x - t * 3329 <= 4032 < 2 * 3329`.
     ///
     /// @req(FIPS-203)
-    pub fun barrett_reduce(_ x: u32) -> u32
+    pub fun barrettReduce(_ x: u32) -> u32
     spec {
         effects constant_time, no_alloc, no_recursion
         requires x < 11_082_241
@@ -67,60 +67,60 @@ pub struct MlKem {
     /// Constant-time modular multiplication `(a * b) mod 3329` via Barrett reduction (zero `udiv`).
     ///
     /// @req(FIPS-203)
-    pub fun mul_mod_q(_ a: u32, _ b: u32) -> u32
+    pub fun multiplyModuloQ(_ a: u32, _ b: u32) -> u32
     spec {
         effects constant_time, no_alloc, no_recursion
         requires a < 3329 && b < 3329
         ensures  result < 3329
     } {
-        MlKem.barrett_reduce(a * b)
+        MlKem.barrettReduce(a * b)
     }
 
     /// Cooley-Tukey NTT butterfly upper output `(a + zeta * b) mod 3329`.
     ///
     /// @req(FIPS-203)
-    pub fun ntt_butterfly_hi(_ a: u32, _ b: u32, zeta: u32) -> u32
+    pub fun nttButterflyHigh(_ a: u32, _ b: u32, zeta: u32) -> u32
     spec {
         effects constant_time, no_alloc, no_recursion
         requires a < 3329 && b < 3329 && zeta < 3329
         ensures  result < 3329
     } {
-        let zb: u32 = MlKem.mul_mod_q(zeta, b)
-        MlKem.add_mod_q(a, zb)
+        let zb: u32 = MlKem.multiplyModuloQ(zeta, b)
+        MlKem.addModuloQ(a, zb)
     }
 
     /// Cooley-Tukey NTT butterfly lower output `(a - zeta * b) mod 3329`.
     ///
     /// @req(FIPS-203)
-    pub fun ntt_butterfly_lo(_ a: u32, _ b: u32, zeta: u32) -> u32
+    pub fun nttButterflyLow(_ a: u32, _ b: u32, zeta: u32) -> u32
     spec {
         effects constant_time, no_alloc, no_recursion
         requires a < 3329 && b < 3329 && zeta < 3329
         ensures  result < 3329
     } {
-        let zb: u32 = MlKem.mul_mod_q(zeta, b)
-        MlKem.sub_mod_q(a, zb)
+        let zb: u32 = MlKem.multiplyModuloQ(zeta, b)
+        MlKem.subtractModuloQ(a, zb)
     }
 
     /// FIPS 203 `Compress_1(x)` mapping a field coefficient `x < 3329` to `{0, 1}` in constant time
     /// without division (`1` iff `833 <= x <= 2496`).
     ///
     /// @req(FIPS-203)
-    pub fun compress_1(_ x: u32) -> u32
+    pub fun compressBit(_ x: u32) -> u32
     spec {
         effects constant_time, no_alloc, no_recursion
         requires x < 3329
         ensures  result <= 1
         ensures  result == ((x >= 833 && x <= 2496) ? 1 : 0)
     } {
-        let in_mid: bool = x >= 833 && x <= 2496
-        ConstantTime.select_u32(in_mid, 1, 0)
+        let inMiddle: bool = x >= 833 && x <= 2496
+        ConstantTime.select_u32(inMiddle, 1, 0)
     }
 
     /// Coefficient-wise polynomial addition `out[i] = (a[i] + b[i]) mod 3329` over `Z_q[X]/(X^256 + 1)`.
     ///
     /// @req(FIPS-203)
-    pub fun poly_add(_ a: Span<u32>, _ b: Span<u32>, mut out: Span<u32>)
+    pub fun polyAdd(_ a: Span<u32>, _ b: Span<u32>, mut out: Span<u32>)
     spec {
         effects no_alloc, no_recursion
         requires a.count >= 256 && b.count >= 256 && out.count >= 256
@@ -130,14 +130,14 @@ pub struct MlKem {
             let rb: u32 = b[i]
             let ca: u32 = ra < 3329 ? ra : 0
             let cb: u32 = rb < 3329 ? rb : 0
-            out[i] = MlKem.add_mod_q(ca, cb)
+            out[i] = MlKem.addModuloQ(ca, cb)
         }
     }
 
     /// Coefficient-wise polynomial subtraction `out[i] = (a[i] - b[i]) mod 3329` over `Z_q[X]/(X^256 + 1)`.
     ///
     /// @req(FIPS-203)
-    pub fun poly_sub(_ a: Span<u32>, _ b: Span<u32>, mut out: Span<u32>)
+    pub fun polySubtract(_ a: Span<u32>, _ b: Span<u32>, mut out: Span<u32>)
     spec {
         effects no_alloc, no_recursion
         requires a.count >= 256 && b.count >= 256 && out.count >= 256
@@ -147,34 +147,34 @@ pub struct MlKem {
             let rb: u32 = b[i]
             let ca: u32 = ra < 3329 ? ra : 0
             let cb: u32 = rb < 3329 ? rb : 0
-            out[i] = MlKem.sub_mod_q(ca, cb)
+            out[i] = MlKem.subtractModuloQ(ca, cb)
         }
     }
 }
 
 suite "NIST FIPS 203 ML-KEM Constant-Time Modular Ring Arithmetic" {
     test "add_mod_q, sub_mod_q, Barrett mul_mod_q, NTT butterfly, poly_add/sub & Compress_1 match exact mod 3329" {
-        let a: u32 = MlKem.add_mod_q(3000, 500)
-        let s: u32 = MlKem.sub_mod_q(100, 300)
-        let m: u32 = MlKem.mul_mod_q(17, 196)
-        let hi: u32 = MlKem.ntt_butterfly_hi(1000, 200, zeta: 17)
-        let lo: u32 = MlKem.ntt_butterfly_lo(1000, 200, zeta: 17)
-        var pa: Span<u32> = StackBuf.alloc_u32(256)
-        var pb: Span<u32> = StackBuf.alloc_u32(256)
-        var psum: Span<u32> = StackBuf.alloc_u32(256)
-        var back: Span<u32> = StackBuf.alloc_u32(256)
+        let a: u32 = MlKem.addModuloQ(3000, 500)
+        let s: u32 = MlKem.subtractModuloQ(100, 300)
+        let m: u32 = MlKem.multiplyModuloQ(17, 196)
+        let hi: u32 = MlKem.nttButterflyHigh(1000, 200, zeta: 17)
+        let lo: u32 = MlKem.nttButterflyLow(1000, 200, zeta: 17)
+        var pa = Span<u32>(capacity: 256)
+        var pb = Span<u32>(capacity: 256)
+        var psum = Span<u32>(capacity: 256)
+        var back = Span<u32>(capacity: 256)
         for i in 0..256 {
             pa[i] = ((i as u32) *% 13) % 3329
             pb[i] = ((i as u32) *% 29 +% 100) % 3329
         }
-        MlKem.poly_add(pa, pb, mut psum)
-        MlKem.poly_sub(psum, pb, mut back)
-        var poly_ok: bool = true
+        MlKem.polyAdd(pa, pb, mut psum)
+        MlKem.polySubtract(psum, pb, mut back)
+        var polyValid: bool = true
         for i in 0..256 {
-            if back[i] != pa[i] { poly_ok = false }
+            if back[i] != pa[i] { polyValid = false }
         }
-        MlKem.modulus_q() == 3329 && MlKem.ring_degree() == 256
+        MlKem.modulusQ() == 3329 && MlKem.ringDegree() == 256
             && a == 171 && s == 3129 && m == 3 && hi == 1071 && lo == 929
-            && poly_ok && MlKem.compress_1(0) == 0 && MlKem.compress_1(1665) == 1 && MlKem.compress_1(3328) == 0
+            && polyValid && MlKem.compressBit(0) == 0 && MlKem.compressBit(1665) == 1 && MlKem.compressBit(3328) == 0
     }
 }

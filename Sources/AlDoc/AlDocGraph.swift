@@ -130,6 +130,13 @@ public enum AlDocIndexer {
 
     public static func index(rootPath: String, title: String = "al API Reference") -> AlDocGraph {
         let rootURL = URL(fileURLWithPath: rootPath).standardizedFileURL
+        // Load persistent ProofCache so indexing reuses proven obligations instead of re-solving from scratch.
+        let cachePath =
+            ProcessInfo.processInfo.environment["AL_PROOF_CACHE"]
+            ?? "\(FileManager.default.homeDirectoryForCurrentUser.path)/.cache/al/proofs.json"
+        if FileManager.default.fileExists(atPath: cachePath) {
+            ProofCache.shared.load(fromPath: cachePath)
+        }
         let files = discoverAlFiles(at: rootURL)
         var rawModules: [RawModuleEntry] = []
         var symbolLookup: [String: AlDocTarget] = [:]

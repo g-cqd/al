@@ -2,7 +2,7 @@ proven mod aemi.kernels.scan
 
 /// SIMD-accelerated byte scanning kernels scoped on `Bytes`.
 pub struct Bytes {
-    pub fun find_byte(_ buf: Span<u8>, target needle: u8) -> usize
+    pub fun findByte(_ buf: Span<u8>, target needle: u8) -> usize
     spec {
         ensures result <= buf.count
     } {

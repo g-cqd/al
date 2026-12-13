@@ -9,7 +9,7 @@ mod al.std.simd
 ///   - WebAssembly: `v128` SIMD
 pub struct SimdOps {
     /// Vectorized `u64` XOR-accumulate over 2-lane `Simd2<u64>` pairs.
-    pub fun xor_sum_u64(_ a: Span<u64>, _ b: Span<u64>) -> u64
+    pub fun xorSumU64(_ a: Span<u64>, _ b: Span<u64>) -> u64
     spec {
         requires a.count <= b.count && a.count <= 1_000_000_000
     } {
@@ -25,7 +25,7 @@ pub struct SimdOps {
     }
 
     /// Vectorized 16-byte constant-time equality check using `Simd16<u8>`.
-    pub fun equal_16(_ a: Span<u8>, _ b: Span<u8>) -> bool {
+    pub fun equals16(_ a: Span<u8>, _ b: Span<u8>) -> bool {
         let va: Simd16<u8> = Simd16<u8>.load(a, at: 0)
         let vb: Simd16<u8> = Simd16<u8>.load(b, at: 0)
         va.xor(vb).all_zero()
@@ -54,11 +54,11 @@ suite "Hardware 128-bit SIMD Primitives (Simd2<u64>, Simd4<u32>, Simd16<u8>)" {
     }
 
     test "Simd4<u32> and Simd16<u8> execute arithmetic, masks, load/store & reductions" {
-        let bytes_a: Span<u8> = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
-        var bytes_b: Span<u8> = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
-        let same: bool = SimdOps.equal_16(bytes_a, bytes_b)
-        bytes_b[15] = 99
-        let diff: bool = !SimdOps.equal_16(bytes_a, bytes_b)
+        let bytesA: Span<u8> = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        var bytesB: Span<u8> = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        let same: bool = SimdOps.equals16(bytesA, bytesB)
+        bytesB[15] = 99
+        let diff: bool = !SimdOps.equals16(bytesA, bytesB)
 
         let v4a: Simd4<u32> = Simd4<u32>.make(10, 20, 30, 40)
         let v4b: Simd4<u32> = Simd4<u32>.splat(5)
@@ -66,10 +66,10 @@ suite "Hardware 128-bit SIMD Primitives (Simd2<u64>, Simd4<u32>, Simd16<u8>)" {
         var out4 = Span<u32>(capacity: 4)
         v4sum.store(mut out4, at: 0)
         let reloaded: Simd4<u32> = Simd4<u32>.load(out4, at: 0)
-        let u64_a: Span<u64> = [10, 11, 12, 13]
-        let u64_b: Span<u64> = [3, 4, 5, 6]
-        let xor_sum: u64 = SimdOps.xor_sum_u64(u64_a, u64_b)
-        same && diff && xor_sum == ((10 ^ 3) ^ (11 ^ 4) ^ (12 ^ 5) ^ (13 ^ 6))
+        let wordsA: Span<u64> = [10, 11, 12, 13]
+        let wordsB: Span<u64> = [3, 4, 5, 6]
+        let xorSum: u64 = SimdOps.xorSumU64(wordsA, wordsB)
+        same && diff && xorSum == ((10 ^ 3) ^ (11 ^ 4) ^ (12 ^ 5) ^ (13 ^ 6))
             && reloaded.reduce_add() == 120 && v4a.min(v4b).lane(0) == 5 && v4a.max(v4b).lane(3) == 40
     }
 
@@ -78,9 +78,9 @@ suite "Hardware 128-bit SIMD Primitives (Simd2<u64>, Simd4<u32>, Simd16<u8>)" {
         let b: Simd4<f32> = Simd4<f32>.splat(2.0)
         let c: Simd4<f32> = Simd4<f32>.splat(0.5)
         // fma: [2.5, 4.5, 6.5, 8.5] => sum = 22.0
-        let fma_res: Simd4<f32> = a.fma(b, c)
-        var buf: Span<f32> = StackBuf.alloc_f32(4)
-        fma_res.store(mut buf, at: 0)
+        let fmaResult: Simd4<f32> = a.fma(b, c)
+        var buf = Span<f32>(capacity: 4)
+        fmaResult.store(mut buf, at: 0)
         let reloaded: Simd4<f32> = Simd4<f32>.load(buf, at: 0)
         reloaded.lane(0) == 2.5 && reloaded.lane(3) == 8.5 && reloaded.reduce_add() == 22.0
     }

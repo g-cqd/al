@@ -195,7 +195,9 @@ extension LLVMEmitter {
                 into: &ir
             )
         }
-        if owner.hasPrefix("Mutex__"), let field = layout.field("value"), methodName == "with_lock" {
+        if owner.hasPrefix("Mutex__"), let field = layout.field("value"),
+            methodName == "with_lock" || methodName == "withLock"
+        {
             ir.runtime.needsUnfairLock = true
             return emitMutexWithLock(
                 slot: slot,

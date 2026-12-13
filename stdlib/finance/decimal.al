@@ -7,16 +7,16 @@ use al.std.core.literals
 pub enum RoundingMode {
     case floor
     case ceil
-    case half_up
-    case half_even
+    case halfUp
+    case halfEven
 }
 
 /// Typed financial arithmetic failure mode (zero-cost register return, zero float NaN/Inf).
 pub enum FinanceError {
     case overflow
-    case insufficient_funds
-    case invalid_divisor
-    case invalid_bps
+    case insufficientFunds
+    case invalidDivisor
+    case invalidBasisPoints
 }
 
 /// Exact base-10 fixed-point financial amount scaled by `10_000` (4 fractional decimal digits:
@@ -92,20 +92,20 @@ pub struct Decimal64: Comparable, Hashable, Additive, ExpressibleByIntegerLitera
     /// Constructs a [[Decimal64]] from whole units and fractional ticks (`0..9_999`).
     ///
     /// @req(FIN-001)
-    pub fun from_parts(units: i64, frac_ticks: i64) -> Decimal64
+    pub fun fromParts(units: i64, fracTicks: i64) -> Decimal64
     spec {
         effects no_alloc, no_recursion
         requires units >= -100_000_000_000 && units <= 100_000_000_000
-        requires frac_ticks >= 0 && frac_ticks < 10_000
-        ensures  result.ticks == units * 10_000 + frac_ticks
+        requires fracTicks >= 0 && fracTicks < 10_000
+        ensures  result.ticks == units * 10_000 + fracTicks
     } {
-        Decimal64(ticks: units * 10_000 + frac_ticks)
+        Decimal64(ticks: units * 10_000 + fracTicks)
     }
 
     /// Returns the raw scaled integer tick value.
     ///
     /// @req(FIN-001)
-    pub fun raw_ticks(self) -> i64
+    pub fun rawTicks(self) -> i64
     spec {
         effects no_alloc, no_recursion
         ensures result == self.ticks
@@ -145,13 +145,13 @@ pub struct Decimal64: Comparable, Hashable, Additive, ExpressibleByIntegerLitera
     /// exact banker's rounding (`half_even`: ties round to the nearest even tick).
     ///
     /// @req(FIN-003)
-    pub fun mul_bps_half_even(_ amount_ticks: u32, bps: u32) -> u32
+    pub fun multiplyBasisPointsHalfEven(_ amountTicks: u32, bps: u32) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires amount_ticks <= 200_000
+        requires amountTicks <= 200_000
         requires bps <= 10_000
     } {
-        let prod: u32 = amount_ticks * bps
+        let prod: u32 = amountTicks * bps
         let q: u32 = prod / 10_000
         let rem: u32 = prod % 10_000
         if rem > 5_000 { return q +% 1 }
@@ -162,106 +162,106 @@ pub struct Decimal64: Comparable, Hashable, Additive, ExpressibleByIntegerLitera
     /// Applies a basis-point rate (`bps` in `0..10_000`) using exact floor rounding.
     ///
     /// @req(FIN-003)
-    pub fun mul_bps_floor(_ amount_ticks: u32, bps: u32) -> u32
+    pub fun multiplyBasisPointsFloor(_ amountTicks: u32, bps: u32) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires amount_ticks <= 200_000
+        requires amountTicks <= 200_000
         requires bps <= 10_000
     } {
-        (amount_ticks * bps) / 10_000
+        (amountTicks * bps) / 10_000
     }
 
     /// Penny-exact allocation share when splitting `total_ticks` across `parts` recipients;
     /// returns the base share (`total_ticks / parts`).
     ///
     /// @req(FIN-004)
-    pub fun split_share(_ total_ticks: u32, parts: u32) -> u32
+    pub fun splitShare(_ totalTicks: u32, parts: u32) -> u32
     spec {
         effects no_alloc, no_recursion
         requires parts >= 1 && parts <= 1_000
-        requires total_ticks <= 1_000_000
-        ensures  result <= total_ticks
+        requires totalTicks <= 1_000_000
+        ensures  result <= totalTicks
     } {
-        total_ticks / parts
+        totalTicks / parts
     }
 
     /// Penny-exact remainder (`total_ticks % parts`) guaranteed strictly less than `parts`.
     ///
     /// @req(FIN-004)
-    pub fun split_remainder(_ total_ticks: u32, parts: u32) -> u32
+    pub fun splitRemainder(_ totalTicks: u32, parts: u32) -> u32
     spec {
         effects no_alloc, no_recursion
         requires parts >= 1 && parts <= 1_000
-        requires total_ticks <= 1_000_000
+        requires totalTicks <= 1_000_000
         ensures  result < parts
     } {
-        total_ticks % parts
+        totalTicks % parts
     }
 }
 
 /// Double-entry accounting ledger pair with statically proven value conservation.
 pub struct LedgerPair {
-    var from_balance: u64
-    var to_balance: u64
+    var fromBalance: u64
+    var toBalance: u64
 
     /// Creates a two-account ledger snapshot.
     ///
     /// @req(FIN-005)
-    pub fun create(from_balance: u64, to_balance: u64) -> LedgerPair
+    pub fun create(fromBalance: u64, toBalance: u64) -> LedgerPair
     spec {
         effects no_alloc, no_recursion
-        ensures result.from_balance == from_balance
-        ensures result.to_balance == to_balance
+        ensures result.fromBalance == fromBalance
+        ensures result.toBalance == toBalance
     } {
-        LedgerPair(from_balance: from_balance, to_balance: to_balance)
+        LedgerPair(fromBalance: fromBalance, toBalance: toBalance)
     }
 
     /// Transfers `amount` from `from_balance` to `to_balance`, returning total conserved funds.
     ///
     /// @req(FIN-005)
-    pub fun transfer_conserved(mut self, amount: u64) -> u64
+    pub fun transferConserved(mut self, amount: u64) -> u64
     spec {
         effects no_alloc, no_recursion
-        requires amount <= self.from_balance
-        requires self.from_balance <= 1_000_000_000_000
-        requires self.to_balance <= 1_000_000_000_000
-        ensures  result == self.from_balance + self.to_balance
+        requires amount <= self.fromBalance
+        requires self.fromBalance <= 1_000_000_000_000
+        requires self.toBalance <= 1_000_000_000_000
+        ensures  result == self.fromBalance + self.toBalance
     } {
-        self.from_balance -= amount
-        self.to_balance += amount
-        self.from_balance + self.to_balance
+        self.fromBalance -= amount
+        self.toBalance += amount
+        self.fromBalance + self.toBalance
     }
 }
 
 suite "Exact Financial Decimal64 & Double-Entry Ledger Conservation" {
     throws test "Decimal64 exact addition, subtraction, banker's rounding & penny-exact split" {
-        let d: Decimal64 = Decimal64.from_parts(units: 12, frac_ticks: 3456)
-        let d2: Decimal64 = Decimal64.from_parts(units: 0, frac_ticks: 6544)
-        let d_sum: Decimal64 = d + d2
-        let s: i64 = try Decimal64.add(d.raw_ticks(), 6544)
+        let d: Decimal64 = Decimal64.fromParts(units: 12, fracTicks: 3456)
+        let d2: Decimal64 = Decimal64.fromParts(units: 0, fracTicks: 6544)
+        let decimalSum: Decimal64 = d + d2
+        let s: i64 = try Decimal64.add(d.rawTicks(), 6544)
         let diff: i64 = try Decimal64.sub(s, 10_000)
         // Banker's rounding (half_even): 1.5 ticks -> 2 (odd tie rounds up), 2.5 -> 2 (even tie stays)
-        let tie_odd: u32 = Decimal64.mul_bps_half_even(3, bps: 5_000)
-        let tie_even: u32 = Decimal64.mul_bps_half_even(5, bps: 5_000)
-        let floored: u32 = Decimal64.mul_bps_floor(5, bps: 5_000)
-        let q: u32 = Decimal64.split_share(100_00, parts: 3)
-        let r: u32 = Decimal64.split_remainder(100_00, parts: 3)
+        let tieOdd: u32 = Decimal64.multiplyBasisPointsHalfEven(3, bps: 5_000)
+        let tieEven: u32 = Decimal64.multiplyBasisPointsHalfEven(5, bps: 5_000)
+        let floored: u32 = Decimal64.multiplyBasisPointsFloor(5, bps: 5_000)
+        let q: u32 = Decimal64.splitShare(100_00, parts: 3)
+        let r: u32 = Decimal64.splitRemainder(100_00, parts: 3)
         Decimal64.scale() == 10_000
             && s == 130_000
-            && d_sum == 13
-            && (d_sum - d2) == d
+            && decimalSum == 13
+            && (decimalSum - d2) == d
             && d.hashValue() == 123_456
             && d2 < d && d > d2 && d != d2
             && diff == 120_000
-            && tie_odd == 2
-            && tie_even == 2
+            && tieOdd == 2
+            && tieEven == 2
             && floored == 2
             && q * 3 + r == 100_00
     }
 
     test "LedgerPair transfer strictly conserves total balance across accounts" {
-        var pair: LedgerPair = LedgerPair.create(from_balance: 500_0000, to_balance: 250_0000)
-        let total: u64 = pair.transfer_conserved(amount: 125_0000)
-        total == 750_0000 && pair.from_balance == 375_0000 && pair.to_balance == 375_0000
+        var pair: LedgerPair = LedgerPair.create(fromBalance: 500_0000, toBalance: 250_0000)
+        let total: u64 = pair.transferConserved(amount: 125_0000)
+        total == 750_0000 && pair.fromBalance == 375_0000 && pair.toBalance == 375_0000
     }
 }

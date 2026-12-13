@@ -5,11 +5,11 @@ mod al.std.concurrency.parallel
 /// and bounded lock-free ring math (`RingBuffer`).
 pub struct Parallel {
     /// Apple Silicon (M1–M4) L1/L2 cache-line size is 128 bytes.
-    pub fun cacheline_bytes() -> usize
+    pub fun cachelineBytes() -> usize
     spec { ensures result == 128 } { 128 }
 
     /// Rounds `size` up to the next 128-byte Apple Silicon cache-line boundary.
-    pub fun align_cacheline(_ size: usize) -> usize
+    pub fun alignCacheline(_ size: usize) -> usize
     spec {
         requires size <= 0xFFFFFF00
         ensures  result >= size
@@ -19,46 +19,46 @@ pub struct Parallel {
     }
 
     /// Clamps requested worker thread count into `[1, max_workers]`.
-    pub fun clamp_workers(_ requested: usize, max_workers: usize) -> usize
+    pub fun clampWorkers(_ requested: usize, maximumWorkers: usize) -> usize
     spec {
-        requires max_workers >= 1
-        ensures  result >= 1 && result <= max_workers
+        requires maximumWorkers >= 1
+        ensures  result >= 1 && result <= maximumWorkers
     } {
-        requested < 1 ? 1 : (requested > max_workers ? max_workers : requested)
+        requested < 1 ? 1 : (requested > maximumWorkers ? maximumWorkers : requested)
     }
 
     /// Computes the 128-byte cache-line-aligned disjoint chunk stride across `workers` threads.
-    pub fun chunk_stride(_ total_len: usize, workers: usize) -> usize
+    pub fun chunkStride(_ totalLength: usize, workers: usize) -> usize
     spec {
         requires workers >= 1 && workers <= 256
-        requires total_len <= 0x7FFFFF00
+        requires totalLength <= 0x7FFFFF00
         ensures  (result & 127) == 0
     } {
-        let raw: usize = total_len == 0 ? 0 : ((total_len - 1) / workers) + 1
-        Parallel.align_cacheline(raw)
+        let raw: usize = totalLength == 0 ? 0 : ((totalLength - 1) / workers) + 1
+        Parallel.alignCacheline(raw)
     }
 
     /// Computes the start index for `worker_id` given `stride` and `total_len`.
-    pub fun chunk_start(_ worker_id: usize, stride: usize, total_len: usize) -> usize
+    pub fun chunkStart(_ workerIdentifier: usize, stride: usize, totalLength: usize) -> usize
     spec {
-        requires worker_id <= 256
+        requires workerIdentifier <= 256
         requires stride <= 0x00FFFFFF
-        ensures  result <= total_len
+        ensures  result <= totalLength
     } {
-        let pos: usize = worker_id * stride
-        pos < total_len ? pos : total_len
+        let pos: usize = workerIdentifier * stride
+        pos < totalLength ? pos : totalLength
     }
 
     /// Computes the exclusive end index (`start <= result <= total_len`).
-    pub fun chunk_end(_ start: usize, stride: usize, total_len: usize) -> usize
+    pub fun chunkEnd(_ start: usize, stride: usize, totalLength: usize) -> usize
     spec {
-        requires start <= total_len
+        requires start <= totalLength
         requires stride <= 0x7FFFFFFF
-        requires total_len <= 0x7FFFFFFF
-        ensures  result >= start && result <= total_len
+        requires totalLength <= 0x7FFFFFFF
+        ensures  result >= start && result <= totalLength
     } {
-        let rem: usize = total_len - start
-        stride < rem ? (start + stride) : total_len
+        let rem: usize = totalLength - start
+        stride < rem ? (start + stride) : totalLength
     }
 }
 
@@ -88,11 +88,11 @@ pub struct RingBuffer {
 
 suite "Parallel & RingBuffer" {
     test "Parallel 128-byte alignment and disjoint chunk bounds" for w in [1, 4, 8] {
-        let stride: usize = Parallel.chunk_stride(4096, workers: w as usize)
-        let s: usize = Parallel.chunk_start(0, stride: stride, total_len: 4096)
-        let e: usize = Parallel.chunk_end(s, stride: stride, total_len: 4096)
-        Parallel.cacheline_bytes() == 128
-            && Parallel.clamp_workers(w as usize, max_workers: 4) <= 4
+        let stride: usize = Parallel.chunkStride(4096, workers: w as usize)
+        let s: usize = Parallel.chunkStart(0, stride: stride, totalLength: 4096)
+        let e: usize = Parallel.chunkEnd(s, stride: stride, totalLength: 4096)
+        Parallel.cachelineBytes() == 128
+            && Parallel.clampWorkers(w as usize, maximumWorkers: 4) <= 4
             && (stride & 127) == 0
             && s <= e
             && e <= 4096

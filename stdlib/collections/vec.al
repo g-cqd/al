@@ -5,8 +5,8 @@ use al.std.core.ops
 
 /// Typed error domain for checked generic [[Vec]] operations.
 pub enum VecError {
-    case capacity_exceeded
-    case out_of_bounds(usize)
+    case capacityExceeded
+    case outOfBounds(usize)
     case empty
 }
 
@@ -33,19 +33,19 @@ pub struct Vec<T>: Resettable {
     /// @param current Current capacity in elements.
     /// @param min_needed Minimum required capacity.
     /// @returns New capacity `>= max(current, min_needed)`.
-    pub fun next_capacity(_ current: usize, min_needed: usize) -> usize
+    pub fun nextCapacity(_ current: usize, minimumNeeded: usize) -> usize
     spec {
         requires current <= 1_000_000_000
-        requires min_needed <= 1_000_000_000
-        ensures  result >= min_needed
+        requires minimumNeeded <= 1_000_000_000
+        ensures  result >= minimumNeeded
         ensures  result >= current
     } {
         let doubled: usize = current == 0 ? 8 : (current * 2)
-        doubled >= min_needed ? doubled : min_needed
+        doubled >= minimumNeeded ? doubled : minimumNeeded
     }
 
     /// Returns `true` when `index` is strictly within `[0, length)`.
-    pub fun index_in_bounds(_ index: usize, length: usize) -> bool
+    pub fun indexInBounds(_ index: usize, length: usize) -> bool
     spec {
         ensures result == (index < length)
     } {
@@ -62,7 +62,7 @@ pub struct Vec<T>: Resettable {
         requires self.elementCount < self.cap && self.elementCount < storage.count && self.elementCount < 1_000_000_000
     } {
         if self.elementCount >= self.cap || self.elementCount >= storage.count {
-            throw .capacity_exceeded
+            throw .capacityExceeded
         }
         storage[self.elementCount] = value
         self.elementCount += 1
@@ -79,7 +79,7 @@ pub struct Vec<T>: Resettable {
         requires index < self.elementCount && index < storage.count
     } {
         if index >= self.elementCount || index >= storage.count {
-            throw .out_of_bounds(index)
+            throw .outOfBounds(index)
         }
         storage[index]
     }
@@ -116,8 +116,8 @@ pub struct Vec<T>: Resettable {
 
 suite "Generic Vec<T> Monomorphization & Typed throws(VecError)" {
     test "Vec<u64> geometric growth and bounds hold across capacities" for c in [0, 4, 8, 64] {
-        let next: usize = Vec<u64>.next_capacity(c as usize, min_needed: (c as usize) + 1)
-        next >= (c as usize) + 1 && Vec<u64>.index_in_bounds(c as usize, length: next)
+        let next: usize = Vec<u64>.nextCapacity(c as usize, minimumNeeded: (c as usize) + 1)
+        next >= (c as usize) + 1 && Vec<u64>.indexInBounds(c as usize, length: next)
     }
 
     throws test "Generic Vec<u64>, Vec<u32>, and Vec<f32> monomorphize, push, reverse, pop & throw VecError" {
@@ -128,28 +128,28 @@ suite "Generic Vec<T> Monomorphization & Typed throws(VecError)" {
         let last64: u64 = try v64.pop(b64)
         let first64: u64 = try v64.get(b64, at: 0)
 
-        var b32: Span<u32> = StackBuf.alloc_u32(4)
+        var b32 = Span<u32>(capacity: 4)
         var v32: Vec<u32> = Vec<u32>.create(capacity: 4)
         try v32.push(mut b32, 7)
         try v32.push(mut b32, 99)
         let second32: u32 = try v32.get(b32, at: 1)
 
-        var bf32: Span<f32> = StackBuf.alloc_f32(4)
+        var bf32 = Span<f32>(capacity: 4)
         var vf32: Vec<f32> = Vec<f32>.create(capacity: 4)
         try vf32.push(mut bf32, 2.5)
         try vf32.push(mut bf32, 7.5)
-        let sum_f32: f32 = (try vf32.get(bf32, at: 0)) + (try vf32.get(bf32, at: 1))
+        let sumF32: f32 = (try vf32.get(bf32, at: 0)) + (try vf32.get(bf32, at: 1))
 
-        let oob_idx: usize = do {
+        let outOfBoundsIndex: usize = do {
             let _bad: u32 = try v32.get(b32, at: 42)
             0
         } catch err {
             switch err {
-                case .out_of_bounds(i) { i }
+                case .outOfBounds(i) { i }
                 default { 0 }
             }
         }
 
-        first64 == 50 && last64 == 10 && v64.elementCount == 4 && second32 == 99 && sum_f32 == 10.0 && oob_idx == 42
+        first64 == 50 && last64 == 10 && v64.elementCount == 4 && second32 == 99 && sumF32 == 10.0 && outOfBoundsIndex == 42
     }
 }

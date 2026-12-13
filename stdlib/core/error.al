@@ -3,14 +3,14 @@ mod al.std.core.error
 
 /// Domain error enum demonstrating zero-cost typed `throws(MathError)` propagation in pure `al`.
 pub enum MathError {
-    case division_by_zero
-    case out_of_bounds(usize)
+    case divisionByZero
+    case outOfBounds(usize)
 
     /// Returns a compact numeric error tag (`1` = divide by zero, `2` = out of bounds).
     pub fun code(self) -> i32 {
         switch self {
-            case .division_by_zero { 1 }
-            case .out_of_bounds(_) { 2 }
+            case .divisionByZero { 1 }
+            case .outOfBounds(_) { 2 }
         }
     }
 }
@@ -33,13 +33,13 @@ pub struct CheckedMath {
         ensures  result == a / b
     } {
         if b == 0 {
-            throw .division_by_zero
+            throw .divisionByZero
         }
         a / b
     }
 
     /// Chains two throwing divisions, executing `defer` on every exit and `defer(on_error)` ONLY on throw.
-    pub fun divide_twice(_ a: u64, by b: u64, then c: u64, mut stats: Span<u64>) throws(MathError) -> u64
+    pub fun divideTwice(_ a: u64, by b: u64, then c: u64, mut stats: Span<u64>) throws(MathError) -> u64
     spec {
         requires b != 0 && c != 0 && stats.count >= 2
     } {
@@ -51,23 +51,23 @@ pub struct CheckedMath {
     }
 
     /// Bounds-checked span lookup throwing `MathError.out_of_bounds(idx)`.
-    pub fun element_at(_ xs: Span<u64>, at idx: usize) throws(MathError) -> u64
+    pub fun elementAt(_ xs: Span<u64>, at idx: usize) throws(MathError) -> u64
     spec {
         requires idx < xs.count
     } {
         if idx >= xs.count {
-            throw .out_of_bounds(idx)
+            throw .outOfBounds(idx)
         }
         xs[idx]
     }
 
     /// Sums two elements using `try` propagation.
-    pub fun sum_pair(_ xs: Span<u64>, _ i: usize, _ j: usize) throws(MathError) -> u64
+    pub fun sumPair(_ xs: Span<u64>, _ i: usize, _ j: usize) throws(MathError) -> u64
     spec {
         requires i < xs.count && j < xs.count
     } {
-        let a: u64 = try CheckedMath.element_at(xs, at: i)
-        let b: u64 = try CheckedMath.element_at(xs, at: j)
+        let a: u64 = try CheckedMath.elementAt(xs, at: i)
+        let b: u64 = try CheckedMath.elementAt(xs, at: j)
         a +% b
     }
 }
@@ -75,29 +75,29 @@ pub struct CheckedMath {
 suite "Zero-Cost Typed throws(E), throw, try, do/catch & defer(on_error)" {
     throws test "Typed throws(MathError) happy path propagates cleanly without firing defer(on_error)" {
         var stats: Span<u64> = [0, 0]
-        let q: u64 = try CheckedMath.divide_twice(100, by: 5, then: 2, mut stats)
+        let q: u64 = try CheckedMath.divideTwice(100, by: 5, then: 2, mut stats)
         q == 10 && stats[0] == 1 && stats[1] == 0
     }
 
     test "do { ... } catch err catches typed MathError payloads and triggers defer(on_error)" {
         var stats: Span<u64> = [0, 0]
-        let div_err_code: i32 = do {
-            let _v: u64 = try CheckedMath.divide_twice(100, by: 0, then: 2, mut stats)
+        let divideErrorCode: i32 = do {
+            let _v: u64 = try CheckedMath.divideTwice(100, by: 0, then: 2, mut stats)
             0
         } catch err {
             err.code()
         }
 
         let xs: Span<u64> = [10, 20, 30]
-        let bad_idx: usize = do {
-            let _s: u64 = try CheckedMath.sum_pair(xs, 0, 99)
+        let badIndex: usize = do {
+            let _s: u64 = try CheckedMath.sumPair(xs, 0, 99)
             0
         } catch err {
             switch err {
-                case .division_by_zero { 0 }
-                case .out_of_bounds(i) { i }
+                case .divisionByZero { 0 }
+                case .outOfBounds(i) { i }
             }
         }
-        div_err_code == 1 && stats[0] == 1 && stats[1] == 1 && bad_idx == 99
+        divideErrorCode == 1 && stats[0] == 1 && stats[1] == 1 && badIndex == 99
     }
 }

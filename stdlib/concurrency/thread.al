@@ -9,15 +9,15 @@ pub struct Thread {
     /// Darwin `sysconf(3)` selector constant `_SC_NPROCESSORS_ONLN` (`58`).
     ///
     /// @returns POSIX sysconf constant for online processor count.
-    pub fun sc_nprocessors_onln() -> i32
+    pub fun sysconfProcessorsOnline() -> i32
     spec { ensures result == 58 } { 58 }
 
     /// Queries the live online CPU core count directly from the macOS kernel via `sysconf(3)`.
     ///
     /// @returns Number of active logical CPU cores (minimum `1`).
     /// @see WorkStealingDeque
-    pub fun online_cpus() -> usize {
-        let raw: i64 = sysconf(Thread.sc_nprocessors_onln())
+    pub fun onlineCPUs() -> usize {
+        let raw: i64 = sysconf(Thread.sysconfProcessorsOnline())
         raw > 0 ? (raw as usize) : 1
     }
 }
@@ -37,26 +37,26 @@ pub struct WorkStealingDeque<T> {
     }
 
     /// Selects a victim worker index guaranteed never to equal `self_id`.
-    pub fun steal_victim(_ self_id: u32, attempt: u32, workers: u32) -> u32
+    pub fun stealVictim(_ selfIdentifier: u32, attempt: u32, workers: u32) -> u32
     spec {
         requires workers >= 2 && workers <= 256
-        requires self_id < workers
+        requires selfIdentifier < workers
         requires attempt >= 1 && attempt < workers
         ensures  result < workers
-        ensures  result != self_id
+        ensures  result != selfIdentifier
     } {
-        let sum: u32 = self_id + attempt
+        let sum: u32 = selfIdentifier + attempt
         sum >= workers ? (sum - workers) : sum
     }
 }
 
 suite "Thread & WorkStealingDeque" {
     test "kernel reports >= 1 online Apple Silicon CPU cores via native sysconf" {
-        Thread.online_cpus() >= 1
+        Thread.onlineCPUs() >= 1
     }
 
     test "WorkStealingDeque victim selection never targets self" for attempt in [1, 2, 3, 7] {
-        let victim: u32 = WorkStealingDeque<u64>.steal_victim(2, attempt: attempt as u32, workers: 8)
+        let victim: u32 = WorkStealingDeque<u64>.stealVictim(2, attempt: attempt as u32, workers: 8)
         victim < 8 && victim != 2
     }
 }

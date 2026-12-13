@@ -8,8 +8,8 @@ native fun getentropy(mut buf: Span<u8>, _ len: usize) -> i32
 
 /// Typed error domain for generic open-addressing [[HashMap]] operations.
 pub enum MapError {
-    case table_full
-    case key_not_found
+    case tableFull
+    case keyNotFound
 }
 
 /// Pure-`al` compile-time monomorphized generic open-addressing hash table (`HashMap<K, V>`)
@@ -35,16 +35,16 @@ pub struct HashMap<K, V> {
         ensures result.mask == mask
         ensures result.count == 0
     } {
-        var seed: Span<u8> = StackBuf.alloc(16)
+        var seed = Span<u8>(capacity: 16)
         for i in 0..16 { seed[i] = 0 }
         let rc: i32 = getentropy(mut seed, 16)
-        let k0: u64 = rc == 0 ? SipHash.load_le64(seed, at: 0) : 0x9e3779b97f4a7c15
-        let k1: u64 = rc == 0 ? SipHash.load_le64(seed, at: 8) : 0xbf58476d1ce4e5b9
+        let k0: u64 = rc == 0 ? SipHash.loadLE64(seed, at: 0) : 0x9e3779b97f4a7c15
+        let k1: u64 = rc == 0 ? SipHash.loadLE64(seed, at: 8) : 0xbf58476d1ce4e5b9
         HashMap<K, V>(mask: mask, count: 0, seed0: k0, seed1: k1)
     }
 
     /// Creates a table with an explicit hashing key (reproducible tests, persisted layouts).
-    pub fun create_seeded(mask: usize, k0: u64, k1: u64) -> HashMap<K, V>
+    pub fun createSeeded(mask: usize, k0: u64, k1: u64) -> HashMap<K, V>
     spec {
         ensures result.mask == mask
         ensures result.count == 0
@@ -54,17 +54,17 @@ pub struct HashMap<K, V> {
     }
 
     /// Computes an in-bounds slot index `[0, mask]` for a power-of-two capacity.
-    pub fun slot_index(_ hash: u64, cap_mask: usize) -> usize
+    pub fun slotIndex(_ hash: u64, capacityMask: usize) -> usize
     spec {
-        requires cap_mask <= 1_000_000_000
-        ensures  result <= cap_mask
+        requires capacityMask <= 1_000_000_000
+        ensures  result <= capacityMask
     } {
-        (hash as usize) & cap_mask
+        (hash as usize) & capacityMask
     }
 
     /// Keyed SipHash-1-3 hash of an integer key under this table's key.
-    pub fun hash_of(self, _ key: K) -> u64 {
-        SipHash.hash13_u64(k0: self.seed0, k1: self.seed1, key as u64)
+    pub fun hashOf(self, _ key: K) -> u64 {
+        SipHash.hash13U64(k0: self.seed0, k1: self.seed1, key as u64)
     }
 
     /// Inserts or overwrites `(key, value)` in the table, throwing `MapError.table_full` if saturated.
@@ -84,9 +84,9 @@ pub struct HashMap<K, V> {
         requires self.mask + 1 <= keys.count && self.mask + 1 <= vals.count && self.mask + 1 <= states.count
     } {
         let cap: usize = self.mask + 1
-        if cap > keys.count || cap > vals.count || cap > states.count { throw .table_full }
-        let start: usize = HashMap<K, V>.slot_index(self.hash_of(key), cap_mask: self.mask)
-        var first_tomb: usize = cap
+        if cap > keys.count || cap > vals.count || cap > states.count { throw .tableFull }
+        let start: usize = HashMap<K, V>.slotIndex(self.hashOf(key), capacityMask: self.mask)
+        var firstTombstone: usize = cap
         for step in 0..cap {
             let idx: usize = (start +% step) & self.mask
             let st: u8 = states[idx]
@@ -94,20 +94,20 @@ pub struct HashMap<K, V> {
                 vals[idx] = value
                 return
             }
-            if st == 2 && first_tomb == cap { first_tomb = idx }
+            if st == 2 && firstTombstone == cap { firstTombstone = idx }
             if st == 0 {
-                let dst: usize = first_tomb < cap ? first_tomb : idx
+                let dst: usize = firstTombstone < cap ? firstTombstone : idx
                 keys[dst] = key; vals[dst] = value; states[dst] = 1
                 self.count += 1
                 return
             }
         }
-        if first_tomb < cap {
-            keys[first_tomb] = key; vals[first_tomb] = value; states[first_tomb] = 1
+        if firstTombstone < cap {
+            keys[firstTombstone] = key; vals[firstTombstone] = value; states[firstTombstone] = 1
             self.count += 1
             return
         }
-        throw .table_full
+        throw .tableFull
     }
 
     /// Looks up `key`, throwing `MapError.key_not_found` when absent.
@@ -121,15 +121,15 @@ pub struct HashMap<K, V> {
         requires self.mask + 1 <= keys.count && self.mask + 1 <= vals.count && self.mask + 1 <= states.count
     } {
         let cap: usize = self.mask + 1
-        if cap > keys.count || cap > vals.count || cap > states.count { throw .key_not_found }
-        let start: usize = HashMap<K, V>.slot_index(self.hash_of(key), cap_mask: self.mask)
+        if cap > keys.count || cap > vals.count || cap > states.count { throw .keyNotFound }
+        let start: usize = HashMap<K, V>.slotIndex(self.hashOf(key), capacityMask: self.mask)
         for step in 0..cap {
             let idx: usize = (start +% step) & self.mask
             let st: u8 = states[idx]
-            if st == 0 { throw .key_not_found }
+            if st == 0 { throw .keyNotFound }
             if st == 1 && keys[idx] == key { return vals[idx] }
         }
-        throw .key_not_found
+        throw .keyNotFound
     }
 
     /// Removes `key` via tombstone (`2`), returning `true` if the key existed.
@@ -140,7 +140,7 @@ pub struct HashMap<K, V> {
     } {
         let cap: usize = self.mask + 1
         if cap > keys.count || cap > states.count { return false }
-        let start: usize = HashMap<K, V>.slot_index(self.hash_of(key), cap_mask: self.mask)
+        let start: usize = HashMap<K, V>.slotIndex(self.hashOf(key), capacityMask: self.mask)
         for step in 0..cap {
             let idx: usize = (start +% step) & self.mask
             let st: u8 = states[idx]
@@ -158,24 +158,24 @@ pub struct HashMap<K, V> {
 suite "Generic HashMap<K, V> Monomorphization & Typed throws(MapError)" {
     test "HashMap<u64, u64> probe slot index is always within power-of-two mask" for m in [7, 15, 63, 255] {
         let probe: HashMap<u64, u64> = HashMap<u64, u64>.create(mask: m as usize)
-        let idx: usize = HashMap<u64, u64>.slot_index(probe.hash_of(0xCAFEBABE), cap_mask: m as usize)
+        let idx: usize = HashMap<u64, u64>.slotIndex(probe.hashOf(0xCAFEBABE), capacityMask: m as usize)
         idx <= (m as usize)
     }
 
     test "seeded tables hash identically and differently keyed tables do not" {
-        let a: HashMap<u64, u64> = HashMap<u64, u64>.create_seeded(mask: 63, k0: 1, k1: 2)
-        let b: HashMap<u64, u64> = HashMap<u64, u64>.create_seeded(mask: 63, k0: 1, k1: 2)
-        let c: HashMap<u64, u64> = HashMap<u64, u64>.create_seeded(mask: 63, k0: 3, k1: 4)
+        let a: HashMap<u64, u64> = HashMap<u64, u64>.createSeeded(mask: 63, k0: 1, k1: 2)
+        let b: HashMap<u64, u64> = HashMap<u64, u64>.createSeeded(mask: 63, k0: 1, k1: 2)
+        let c: HashMap<u64, u64> = HashMap<u64, u64>.createSeeded(mask: 63, k0: 3, k1: 4)
         let r1: HashMap<u64, u64> = HashMap<u64, u64>.create(mask: 63)
         let r2: HashMap<u64, u64> = HashMap<u64, u64>.create(mask: 63)
-        a.hash_of(42) == b.hash_of(42) && a.hash_of(42) != c.hash_of(42)
+        a.hashOf(42) == b.hashOf(42) && a.hashOf(42) != c.hashOf(42)
             && (r1.seed0 != r2.seed0 || r1.seed1 != r2.seed1)
     }
 
     throws test "Generic HashMap<u64, u64> & HashMap<u32, f32> put, get, remove & throw MapError.key_not_found" {
-        var keys: Span<u64> = StackBuf.alloc_u64(32)
-        var vals: Span<u64> = StackBuf.alloc_u64(32)
-        var states: Span<u8> = StackBuf.alloc(32)
+        var keys = Span<u64>(capacity: 32)
+        var vals = Span<u64>(capacity: 32)
+        var states = Span<u8>(capacity: 32)
         for i in 0..32 { keys[i] = 0; vals[i] = 0; states[i] = 0 }
 
         var m64: HashMap<u64, u64> = HashMap<u64, u64>.create(mask: 31)
@@ -185,25 +185,25 @@ suite "Generic HashMap<K, V> Monomorphization & Typed throws(MapError)" {
         let v1: u64 = try m64.get(keys, vals, states, key: 101)
         let v2: u64 = try m64.get(keys, vals, states, key: 202)
         let rm: bool = m64.remove(keys, mut states, key: 101)
-        let missing_caught: bool = do {
+        let missingCaught: bool = do {
             let _x: u64 = try m64.get(keys, vals, states, key: 101)
             false
         } catch err {
             switch err {
-                case .key_not_found { true }
+                case .keyNotFound { true }
                 default { false }
             }
         }
 
         // Second specialization: HashMap<u32, f32>!
-        var k32: Span<u32> = StackBuf.alloc_u32(16)
-        var vf: Span<f32> = StackBuf.alloc_f32(16)
-        var st2: Span<u8> = StackBuf.alloc(16)
+        var k32 = Span<u32>(capacity: 16)
+        var vf = Span<f32>(capacity: 16)
+        var st2 = Span<u8>(capacity: 16)
         for i in 0..16 { k32[i] = 0; vf[i] = 0.0; st2[i] = 0 }
         var m32f: HashMap<u32, f32> = HashMap<u32, f32>.create(mask: 15)
         try m32f.put(mut k32, mut vf, mut st2, key: 7, value: 3.25)
-        let got_f: f32 = try m32f.get(k32, vf, st2, key: 7)
+        let gotValue: f32 = try m32f.get(k32, vf, st2, key: 7)
 
-        v1 == 9999 && v2 == 2002 && rm && m64.count == 1 && missing_caught && got_f == 3.25
+        v1 == 9999 && v2 == 2002 && rm && m64.count == 1 && missingCaught && gotValue == 3.25
     }
 }

@@ -80,7 +80,7 @@ struct AlDocTests {
 
         // Symbol lookup resolves both qualified & top-level names for [[Symbol]] cross-links.
         #expect(graph.symbolLookup["MetalDevice"]?.moduleSlug == "al-std-gpu-device")
-        #expect(graph.symbolLookup["MetalDevice.compile_pipeline"]?.anchor == "metaldevice-compile-pipeline")
+        #expect(graph.symbolLookup["MetalDevice.compilePipeline"]?.anchor == "metaldevice-compilepipeline")
 
         // Round-trip JSON encoding for Esperluette consumption.
         let json = try graph.encodeJSON(pretty: false)
