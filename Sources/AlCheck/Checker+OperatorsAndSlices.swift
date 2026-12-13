@@ -6,6 +6,12 @@ extension Checker {
         let elemType: AlType
     }
 
+    struct RangeBinding {
+        let start: Expr
+        let end: Expr
+        let inclusive: Bool
+    }
+
     struct SugarRewriteContext {
         let fnSigs: [String: FunctionSignature]
         let structLayouts: [String: StructLayout]
@@ -14,6 +20,7 @@ extension Checker {
         let enumNames: Set<String>
         let staticMethods: Set<String>
         let variadicParams: [String: VariadicInfo]
+        var rangeBindings: [String: RangeBinding] = [:]
         var nextTempId: Int = 0
         var pendingPreStmts: [Stmt] = []
 
@@ -313,7 +320,7 @@ extension Checker {
         return BlockExpr(statements: outStmts, trailingExpr: trailing)
     }
 
-    private static func bindInferred(
+    static func bindInferred(
         name: String,
         type: TypeExpr?,
         value: Expr,
@@ -342,15 +349,11 @@ extension Checker {
     ) {
         switch stmt {
             case .letBind(let name, let ty, let val):
-                let rv = rewriteExprSugar(val, env: env, ctx: &ctx)
-                ctx.flushPreStmts(into: &out)
-                bindInferred(name: name, type: ty, value: rv, env: &env, ctx: ctx)
-                out.append(.letBind(name: name, type: ty, value: rv))
+                let spec = BindingRewriteSpec(name: name, ty: ty, val: val, isVar: false)
+                rewriteBindingWithLiteralSugar(spec, env: &env, ctx: &ctx, into: &out)
             case .varBind(let name, let ty, let val):
-                let rv = rewriteExprSugar(val, env: env, ctx: &ctx)
-                ctx.flushPreStmts(into: &out)
-                bindInferred(name: name, type: ty, value: rv, env: &env, ctx: ctx)
-                out.append(.varBind(name: name, type: ty, value: rv))
+                let spec = BindingRewriteSpec(name: name, ty: ty, val: val, isVar: true)
+                rewriteBindingWithLiteralSugar(spec, env: &env, ctx: &ctx, into: &out)
             case .asyncLetBind(let name, let ty, let val):
                 let rv = rewriteExprSugar(val, env: env, ctx: &ctx)
                 ctx.flushPreStmts(into: &out)

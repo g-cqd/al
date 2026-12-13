@@ -272,6 +272,22 @@ extension Parser {
             let binding = text(advance())
             advance()
             let start = try parseExpr()
+            if case .range(let lo, let hi, let inclusive) = start {
+                let (inv, lim) = try parseLoopClauses()
+                disallowTrailingBlock = savedDisallow
+                let body = try parseBlock()
+                return .forRange(
+                    ForRangeStmt(
+                        binding: binding,
+                        start: lo,
+                        end: hi,
+                        inclusive: inclusive,
+                        invariant: inv,
+                        limit: lim,
+                        body: body
+                    )
+                )
+            }
             if current.kind == .dotDot || current.kind == .dotDotEq {
                 let inclusive = current.kind == .dotDotEq
                 advance()

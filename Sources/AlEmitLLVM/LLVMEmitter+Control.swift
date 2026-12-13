@@ -51,7 +51,7 @@ extension LLVMEmitter {
     private static func emitStmt(_ stmt: Stmt, retType: AlType, into ir: inout IRBuilder) {
         switch stmt {
             case .letBind(let name, let tyExpr, let val):
-                if case .slice = val, let (sPtr, sLen, elemTy) = emitSpanPair(val, into: &ir) {
+                if let (sPtr, sLen, elemTy) = emitSpanPair(val, into: &ir) {
                     ir.locals[name] = LocalSlot(irName: sPtr, type: .span(elemTy), isPointer: false, lenName: sLen)
                     return
                 }
@@ -146,7 +146,7 @@ extension LLVMEmitter {
         into ir: inout IRBuilder
     ) {
         if emitBufferBindingIfNeeded(name: name, val: val, into: &ir) { return }
-        if case .slice = val, let (sPtr, sLen, elemTy) = emitSpanPair(val, into: &ir) {
+        if let (sPtr, sLen, elemTy) = emitSpanPair(val, into: &ir) {
             ir.locals[name] = LocalSlot(irName: sPtr, type: .span(elemTy), isPointer: false, lenName: sLen)
             return
         }

@@ -24,6 +24,9 @@ public enum Verifier {
         var spanLengths: [String: String] = [:]
         var spanElemTypes: [String: AlType] = [:]
         var spanArrays: [String: String] = [:]
+        /// Maps derived slice variables (`let win = buf[lo..hi]`) to their root span and symbolic `lo` offset
+        /// so `QF_ABV` relates `win[k] == base[lo + k]` with zero quantifiers!
+        var spanSliceOrigins: [String: (base: String, offsetSMT: String)] = [:]
         var usesArrays: Bool = false
         var structLayouts: [String: StructLayout] = [:]
         var functions: [String: (decl: FunctionDecl, sig: FunctionSignature)] = [:]

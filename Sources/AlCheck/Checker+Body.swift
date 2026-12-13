@@ -230,6 +230,9 @@ extension Checker {
         } else {
             ctx.immutableBindings.remove(name)
         }
+        if let constLen = evalConstSpanLen(val, ctx: ctx) {
+            ctx.constSpanLengths[name] = constLen
+        }
         if declared.isLinear { ctx.unconsumedLinear.insert(name) }
     }
 
@@ -240,6 +243,8 @@ extension Checker {
             case .boolLit: return .bool
             case .charLit: return .u8
             case .stringLit: return .structType("Str")
+            case .arrayLit, .dictLit, .range:
+                return checkCollectionOrRangeExpr(expr, ctx: &ctx)
             case .keyPath: return .structType("KeyPath")
             case .contextualInit, .contextualMember: return .void
             case .ident(let name): return checkIdent(name, ctx: &ctx)
@@ -290,8 +295,8 @@ extension Checker {
                 return bodyTy == .void ? catchTy : bodyTy
             case .member(let base, let name): return checkMember(base: base, name: name, ctx: &ctx)
             case .index(let base, let idx): return checkIndex(base: base, idx: idx, ctx: &ctx)
-            case .slice(let base, let start, let end, _):
-                return checkSlice(base: base, start: start, end: end, ctx: &ctx)
+            case .slice(let base, let start, let end, let inclusive):
+                return checkSlice(base: base, start: start, end: end, inclusive: inclusive, ctx: &ctx)
             case .genericType(let name, let args):
                 if let spec = specializedStructName(name, args: args) {
                     return .structType(spec)
@@ -393,10 +398,83 @@ extension Checker {
         checkLoopBodyLinearSafety(loop.body, ctx: &ctx)
     }
 
+    private static func checkCollectionOrRangeExpr(_ expr: Expr, ctx: inout FunctionContext) -> AlType {
+        switch expr {
+            case .arrayLit(let elems):
+                var elemTy: AlType = .u64
+                for (i, e) in elems.enumerated() {
+                    let t = checkExpr(e, ctx: &ctx)
+                    if i == 0 { elemTy = t }
+                }
+                return .span(elemTy)
+            case .dictLit(let entries):
+                for entry in entries {
+                    _ = checkExpr(entry.key, ctx: &ctx)
+                    _ = checkExpr(entry.value, ctx: &ctx)
+                }
+                return .structType("Dictionary__u64__u64")
+            case .range(let start, let end, let inclusive):
+                if checkExpr(start, ctx: &ctx).isSecret || checkExpr(end, ctx: &ctx).isSecret {
+                    ctx.error("secret value cannot be used as a range bound (cache timing side-channel)")
+                }
+                if let lo = evalConstInt(start), let hi = evalConstInt(end), lo < 0 || hi < 0 || lo > hi {
+                    ctx.error("compile-time range invariant violated: \(lo)\(inclusive ? "..=" : "..")\(hi)")
+                }
+                return .usize
+            default:
+                return .void
+        }
+    }
+
+    private static func evalConstInt(_ expr: Expr) -> Int64? {
+        switch expr {
+            case .intLit(let v):
+                return v
+            case .unary(.neg, let inner):
+                return evalConstInt(inner).map { -$0 }
+            case .binary(let op, let lhs, let rhs):
+                guard let a = evalConstInt(lhs), let b = evalConstInt(rhs) else { return nil }
+                switch op {
+                    case .add, .addWrap: return a &+ b
+                    case .sub, .subWrap: return a &- b
+                    case .mul, .mulWrap: return a &* b
+                    case .div where b != 0: return a / b
+                    default: return nil
+                }
+            default:
+                return nil
+        }
+    }
+
+    private static func evalConstSpanLen(_ expr: Expr, ctx: FunctionContext) -> Int64? {
+        switch expr {
+            case .ident(let n):
+                return ctx.constSpanLengths[n]
+            case .arrayLit(let elems):
+                return Int64(elems.count)
+            case .call(.member(.ident("StackBuf"), _), _, let args):
+                return args.first.flatMap { evalConstInt($0.value) }
+            case .slice(let base, let start, let end, let inc):
+                let baseLen = evalConstSpanLen(base, ctx: ctx)
+                let lo = start.flatMap(evalConstInt) ?? (start == nil ? 0 : nil)
+                let rawHi = end.flatMap(evalConstInt) ?? (end == nil ? baseLen : nil)
+                guard let lo, let rawHi else { return nil }
+                let effHi = inc ? (rawHi &+ 1) : rawHi
+                return effHi >= lo ? (effHi - lo) : nil
+            default:
+                return nil
+        }
+    }
+
     private static func checkIndex(base: Expr, idx: Expr, ctx: inout FunctionContext) -> AlType {
         let baseTy = checkExpr(base, ctx: &ctx)
         if checkExpr(idx, ctx: &ctx).isSecret {
             ctx.error("secret value cannot be used as an array/span index (cache timing side-channel)")
+        }
+        if let baseLen = evalConstSpanLen(base, ctx: ctx), let idxVal = evalConstInt(idx) {
+            if idxVal < 0 || idxVal >= baseLen {
+                ctx.error("compile-time index out of bounds: index \(idxVal) for span of length \(baseLen)")
+            }
         }
         if case .span(let elem) = baseTy.unwrappedSecret { return elem }
         return .u8
@@ -406,6 +484,7 @@ extension Checker {
         base: Expr,
         start: Expr?,
         end: Expr?,
+        inclusive: Bool,
         ctx: inout FunctionContext
     ) -> AlType {
         let baseTy = checkExpr(base, ctx: &ctx)
@@ -414,6 +493,21 @@ extension Checker {
         }
         if let end, checkExpr(end, ctx: &ctx).isSecret {
             ctx.error("secret value cannot be used as a slice end bound (cache timing side-channel)")
+        }
+        let baseLen = evalConstSpanLen(base, ctx: ctx)
+        let loOpt: Int64? = start == nil ? 0 : start.flatMap(evalConstInt)
+        let rawHiOpt: Int64? = end == nil ? baseLen : end.flatMap(evalConstInt)
+        if let lo = loOpt, lo < 0 { ctx.error("compile-time slice invariant violated: negative start bound \(lo)") }
+        if let rawHi = rawHiOpt, rawHi < 0 {
+            ctx.error("compile-time slice invariant violated: negative end bound \(rawHi)")
+        }
+        if let lo = loOpt, let rawHi = rawHiOpt, lo > rawHi {
+            ctx.error("compile-time slice invariant violated: start (\(lo)) > end (\(rawHi))")
+        }
+        if let baseLen, let rawHi = rawHiOpt, inclusive ? (rawHi >= baseLen) : (rawHi > baseLen) {
+            ctx.error(
+                "compile-time slice out of bounds: \(inclusive ? "inclusive " : "")end (\(rawHi)) exceeds span length (\(baseLen))"
+            )
         }
         if case .span(let elem) = baseTy.unwrappedSecret { return .span(elem) }
         return baseTy

@@ -168,6 +168,17 @@ private struct GenericScanner {
                 scanExpr(b)
                 if let s { scanExpr(s) }
                 if let e { scanExpr(e) }
+            case .arrayLit(let elems):
+                for e in elems { scanExpr(e) }
+            case .dictLit(let entries):
+                note(name: "Dictionary", args: [.named(name: "u64", args: []), .named(name: "u64", args: [])])
+                for entry in entries {
+                    scanExpr(entry.key)
+                    scanExpr(entry.value)
+                }
+            case .range(let lo, let hi, _):
+                scanExpr(lo)
+                scanExpr(hi)
             case .binary(_, let l, let r):
                 scanExpr(l)
                 scanExpr(r)
@@ -229,13 +240,15 @@ private struct GenericInstantiator {
             )
         }
         return StructDecl(
-            isPublic: template.isPublic,
+            visibility: template.visibility,
             isLinear: template.isLinear,
             isPacked: template.isPacked,
+            isObservable: template.isObservable,
             isolation: template.isolation,
             name: specName,
             genericParams: [],
             conformances: template.conformances,
+            typeAliases: template.typeAliases.mapValues(substType),
             fields: newFields,
             methods: template.methods.map(substMethod)
         )
@@ -248,7 +261,9 @@ private struct GenericInstantiator {
                 name: $0.name,
                 mode: $0.mode,
                 type: substType($0.type),
-                defaultValue: $0.defaultValue
+                defaultValue: $0.defaultValue,
+                isGhost: $0.isGhost,
+                isVariadic: $0.isVariadic
             )
         }
         return FunctionDecl(
@@ -400,6 +415,12 @@ private struct GenericInstantiator {
             case .index(let b, let i): return .index(base: substExpr(b), index: substExpr(i))
             case .slice(let b, let s, let e, let inc):
                 return .slice(base: substExpr(b), start: s.map(substExpr), end: e.map(substExpr), inclusive: inc)
+            case .arrayLit(let elems):
+                return .arrayLit(elems.map(substExpr))
+            case .dictLit(let entries):
+                return .dictLit(entries.map { DictEntry(key: substExpr($0.key), value: substExpr($0.value)) })
+            case .range(let lo, let hi, let inc):
+                return .range(start: substExpr(lo), end: substExpr(hi), inclusive: inc)
             case .binary(let op, let l, let r): return .binary(op, substExpr(l), substExpr(r))
             case .unary(let op, let i): return .unary(op, substExpr(i))
             case .moveExpr(let i): return .moveExpr(substExpr(i))

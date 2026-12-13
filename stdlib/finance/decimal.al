@@ -1,5 +1,7 @@
 proven mod al.std.finance.decimal
 
+use al.std.core.ops
+
 /// Rounding discipline for exact base-10 financial arithmetic (ISO 20022 / IEEE 754-2008).
 pub enum RoundingMode {
     case floor
@@ -18,8 +20,37 @@ pub enum FinanceError {
 
 /// Exact base-10 fixed-point financial amount scaled by `10_000` (4 fractional decimal digits:
 /// `$1.0000` == `10_000` ticks, `$0.01` == `100` ticks). Zero IEEE-754 binary rounding error.
-pub struct Decimal64 {
+pub struct Decimal64: Comparable {
     let ticks: i64
+
+    /// Exact value equality (`a == b`, derived `a != b`).
+    ///
+    /// @req(FIN-001)
+    pub operator fun ==(self, _ other: Decimal64) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == (self.ticks == other.ticks)
+    } { self.ticks == other.ticks }
+
+    /// Strict total ordering (`a < b`, derived `<=`, `>`, `>=`).
+    ///
+    /// @req(FIN-001)
+    pub operator fun <(self, _ other: Decimal64) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == (self.ticks < other.ticks)
+    } { self.ticks < other.ticks }
+
+    /// Exact checked addition operator (`a + b`).
+    ///
+    /// @req(FIN-002)
+    pub operator fun +(self, _ other: Decimal64) -> Decimal64
+    spec {
+        effects no_alloc, no_recursion
+        requires self.ticks >= -1_000_000_000_000_000 && self.ticks <= 1_000_000_000_000_000
+        requires other.ticks >= -1_000_000_000_000_000 && other.ticks <= 1_000_000_000_000_000
+        ensures  result.ticks == self.ticks + other.ticks
+    } { Decimal64(ticks: self.ticks + other.ticks) }
 
     /// Decimal scale factor (`10_000` ticks per whole currency unit).
     ///
@@ -177,6 +208,8 @@ pub struct LedgerPair {
 suite "Exact Financial Decimal64 & Double-Entry Ledger Conservation" {
     throws test "Decimal64 exact addition, subtraction, banker's rounding & penny-exact split" {
         let d: Decimal64 = Decimal64.from_parts(units: 12, frac_ticks: 3456)
+        let d2: Decimal64 = Decimal64.from_parts(units: 0, frac_ticks: 6544)
+        let d_sum: Decimal64 = d + d2
         let s: i64 = try Decimal64.add(d.raw_ticks(), 6544)
         let diff: i64 = try Decimal64.sub(s, 10_000)
         // Banker's rounding (half_even): 1.5 ticks -> 2 (odd tie rounds up), 2.5 -> 2 (even tie stays)
@@ -187,6 +220,8 @@ suite "Exact Financial Decimal64 & Double-Entry Ledger Conservation" {
         let r: u32 = Decimal64.split_remainder(100_00, parts: 3)
         Decimal64.scale() == 10_000
             && s == 130_000
+            && d_sum == Decimal64(ticks: 130_000)
+            && d2 < d && d > d2 && d != d2
             && diff == 120_000
             && tie_odd == 2
             && tie_even == 2

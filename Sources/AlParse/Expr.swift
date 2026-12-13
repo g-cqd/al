@@ -51,12 +51,25 @@ public enum Pattern: Sendable, Equatable {
     case enumCase(name: String, bindings: [String])
 }
 
+public struct DictEntry: Sendable, Equatable {
+    public let key: Expr
+    public let value: Expr
+
+    public init(key: Expr, value: Expr) {
+        self.key = key
+        self.value = value
+    }
+}
+
 public indirect enum Expr: Sendable, Equatable {
     case intLit(Int64)
     case floatLit(Double)
     case boolLit(Bool)
     case charLit(UInt8)
     case stringLit(String)
+    case arrayLit([Expr])
+    case dictLit([DictEntry])
+    case range(start: Expr, end: Expr, inclusive: Bool)
     case ident(String)
     case keyPath(String)
     case contextualInit([CallArg])

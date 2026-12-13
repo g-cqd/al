@@ -256,3 +256,79 @@ struct SlicesOperatorsVariadicsTests {
         #expect(outcomes.count == 1 && outcomes[0].passed)
     }
 }
+
+@Suite("Comptime Slice/Range Invariants & QF_ABV Shifted-Element Slice Axiom")
+struct ComptimeSliceRangeAndQFABVTests {
+    @Test("First-class Range, comptime slice/range invariant rejection & QF_ABV shifted-element slice value proof")
+    func comptimeSliceRangeInvariantsAndQFABVContentAxiom() throws {
+        // 1. First-class Range (`let r = 1..4`, `buf[r]`, `for i in r`, `r.start`, `r.end`, `r.len`)
+        let rangeSrc = """
+            mod test.first_class_range
+            test "first-class Range works in slicing, for-in, and start/end/len" {
+                let buf = [10, 20, 30, 40, 50]
+                let r = 1..4
+                let win = buf[r]
+                var idx_sum: usize = 0
+                for i in r { idx_sum = idx_sum +% i }
+                r.start == 1 && r.end == 4 && r.len == 3
+                    && win.len == 3 && win[0] == 20 && win[2] == 40
+                    && idx_sum == 6
+            }
+            """
+        let rangeChecked = Checker.check(try Parser.parse(rangeSrc))
+        #expect(rangeChecked.isValid, "unexpected diagnostics: \(rangeChecked.diagnostics)")
+        let rangeOutcomes = try AlTestRunner.runTests(rangeChecked)
+        #expect(rangeOutcomes.count == 1 && rangeOutcomes[0].passed)
+
+        // 2. Eager compile-time slice & range invariant rejection in `al check` (even in non-proven modules!)
+        let oobChecked = Checker.check(
+            try Parser.parse(
+                """
+                mod test.comptime_slice_oob
+                pub fun bad() -> usize {
+                    var buf: Span<u64> = StackBuf.alloc_u64(4)
+                    let win = buf[0..=4]
+                    win.len
+                }
+                """
+            )
+        )
+        #expect(!oobChecked.isValid)
+        #expect(oobChecked.diagnostics.contains { $0.message.contains("compile-time slice out of bounds") })
+
+        let invertedRangeChecked = Checker.check(
+            try Parser.parse(
+                """
+                mod test.comptime_range_inv
+                pub fun bad() -> usize {
+                    let r = 5..2
+                    r.len
+                }
+                """
+            )
+        )
+        #expect(!invertedRangeChecked.isValid)
+        #expect(
+            invertedRangeChecked.diagnostics.contains { $0.message.contains("compile-time range invariant violated") }
+        )
+
+        // 3. QF_ABV quantifier-free shifted-element slice axiom: FormalSAT proves win[1] == buf[lo + 1]
+        //    AND nested slice buf[lo..hi][1..3][0] == buf[lo + 1] automatically!
+        let contentSrc = """
+            proven mod test.slice_content_axiom
+            pub fun verify_shifted_content(_ buf: Span<u64>, lo: usize, hi: usize) -> bool
+            spec {
+                requires lo <= hi && hi <= buf.len && hi - lo >= 3
+                ensures  result == true
+            } {
+                let win = buf[lo..hi]
+                let inner = win[1..3]
+                win[0] == buf[lo] && win[1] == buf[lo + 1] && inner[0] == buf[lo + 1]
+            }
+            """
+        let contentChecked = Checker.check(try Parser.parse(contentSrc))
+        #expect(contentChecked.isValid, "unexpected diagnostics: \(contentChecked.diagnostics)")
+        let contentReport = Verifier.verify(contentChecked)
+        #expect(contentReport.allProven, "expected QF_ABV shifted-element slice axiom to prove: \(contentReport)")
+    }
+}

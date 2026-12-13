@@ -55,6 +55,16 @@ public enum ExprWalker {
                 visit(base, visitor)
                 if let start { visit(start, visitor) }
                 if let end { visit(end, visitor) }
+            case .arrayLit(let elems):
+                for e in elems { visit(e, visitor) }
+            case .dictLit(let entries):
+                for entry in entries {
+                    visit(entry.key, visitor)
+                    visit(entry.value, visitor)
+                }
+            case .range(let lo, let hi, _):
+                visit(lo, visitor)
+                visit(hi, visitor)
             case .unary(_, let inner), .cast(let inner, _), .mutExpr(let inner), .moveExpr(let inner),
                 .awaitExpr(let inner), .tryExpr(let inner), .tryPropagate(let inner), .member(let inner, _):
                 visit(inner, visitor)

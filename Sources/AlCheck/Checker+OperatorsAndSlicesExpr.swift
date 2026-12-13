@@ -36,7 +36,7 @@ extension Checker {
         }
     }
 
-    private static func stackBufAllocMethod(for elemType: AlType) -> String {
+    static func stackBufAllocMethod(for elemType: AlType) -> String {
         switch elemType.unwrappedSecret {
             case .u8, .bool:
                 "alloc"
@@ -76,6 +76,13 @@ extension Checker {
                 return .u8
             case .stringLit:
                 return .span(.u8)
+            case .arrayLit(let elems):
+                if let first = elems.first, let et = inferSugarType(first, env: env, ctx: ctx) { return .span(et) }
+                return .span(.u64)
+            case .dictLit:
+                return .linear("Dictionary__u64__u64")
+            case .range:
+                return .usize
             case .member(let base, let field):
                 return inferMemberSugarType(base: base, field: field, env: env, ctx: ctx)
             case .index(let base, _):
@@ -132,6 +139,13 @@ extension Checker {
                     return sig.returnType
                 }
                 return ctx.fnSigs["\(base).\(method)"]?.returnType
+            case .member(.genericType(let baseName, let gArgs), let method):
+                if let spec = specializedStructName(baseName, args: gArgs),
+                    let sig = ctx.fnSigs["\(spec).\(method)"]
+                {
+                    return sig.returnType
+                }
+                return ctx.fnSigs["\(baseName).\(method)"]?.returnType
             case .member(let base, let method):
                 if let bt = inferSugarType(base, env: env, ctx: ctx), let tn = nominalTypeName(bt) {
                     return ctx.fnSigs["\(tn).\(method)"]?.returnType
@@ -167,6 +181,16 @@ extension Checker {
         switch expr {
             case .intLit, .floatLit, .boolLit, .charLit, .stringLit, .ident, .keyPath, .genericType:
                 return expr
+            case .arrayLit(let elems):
+                return lowerArrayLitToStackSpan(elems, env: env, ctx: &ctx)
+            case .dictLit(let entries):
+                return lowerDictLitExpr(entries, env: env, ctx: &ctx)
+            case .range(let start, let end, let inc):
+                return .range(
+                    start: rewriteExprSugar(start, env: env, ctx: &ctx),
+                    end: rewriteExprSugar(end, env: env, ctx: &ctx),
+                    inclusive: inc
+                )
             case .contextualInit(let args):
                 return .contextualInit(rewriteCallArgs(args, env: env, ctx: &ctx))
             case .contextualMember(let n, let args):
@@ -272,6 +296,14 @@ extension Checker {
         ctx: inout SugarRewriteContext
     ) -> Expr {
         let rb = rewriteExprSugar(base, env: env, ctx: &ctx)
+        if case .ident(let rName) = rb, let rng = ctx.rangeBindings[rName] {
+            if name == "start" { return rng.start }
+            if name == "end" { return rng.end }
+            if name == "len" {
+                let effHi = rng.inclusive ? Expr.binary(.add, rng.end, .intLit(1)) : rng.end
+                return .binary(.sub, effHi, rng.start)
+            }
+        }
         if name.hasPrefix("__al_field_"),
             let fieldIdx = Int(name.dropFirst("__al_field_".count)),
             let bt = inferSugarType(rb, env: env, ctx: ctx),
@@ -299,6 +331,16 @@ extension Checker {
         ctx: inout SugarRewriteContext
     ) -> Expr {
         let rb = rewriteExprSugar(base, env: env, ctx: &ctx)
+        if case .ident(let rName) = idx, let rng = ctx.rangeBindings[rName] {
+            return rewriteSliceSugar(
+                base: rb,
+                start: rng.start,
+                end: rng.end,
+                inclusive: rng.inclusive,
+                env: env,
+                ctx: &ctx
+            )
+        }
         let ri = rewriteExprSugar(idx, env: env, ctx: &ctx)
         if let bt = inferSugarType(rb, env: env, ctx: ctx),
             let tn = nominalTypeName(bt), ctx.hasMethod(tn, "op_subscript")

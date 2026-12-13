@@ -52,6 +52,13 @@ extension LLVMEmitter {
                 let bt = inferExprType(base, ir: ir, hint: .span(.u8))
                 if case .span(let elem) = bt.unwrappedSecret { return .span(elem) }
                 return .span(.u8)
+            case .range:
+                return .usize
+            case .arrayLit(let elems):
+                if let first = elems.first { return .span(inferExprType(first, ir: ir, hint: .u64)) }
+                return .span(.u64)
+            case .dictLit:
+                return .structType("Dictionary__u64__u64")
             case .cast(_, let ty): return resolveTypeExpr(ty)
             case .call(let callee, let gArgs, let args):
                 if case .member(.ident("reflect"), let rfn) = callee,

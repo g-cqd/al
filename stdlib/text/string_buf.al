@@ -1,5 +1,7 @@
 mod al.std.text.string_buf
 
+use al.std.collections.sequence
+
 /// Typed error domain for linear heap-growing [[StringBuf]] operations.
 pub enum StringError {
     case allocation_failed
@@ -10,7 +12,8 @@ pub enum StringError {
 ///
 /// Supports byte/string appending, unsigned integer decimal formatting (`push_u64`),
 /// delimiter split counting, and exact comparison — with compile-time linear cleanup via `defer { s.release() }`.
-pub linear struct StringBuf {
+pub linear struct StringBuf: MutableCollection {
+    type Element = u8
     var data_ptr: u64
     var len: usize
     var cap: usize
@@ -29,6 +32,20 @@ pub linear struct StringBuf {
 
     pub fun byte_len(self) -> usize
     spec { ensures result == self.len } { self.len }
+
+    /// `Collection` element count (`byte_len`).
+    pub fun count(self) -> usize
+    spec { ensures result == self.len } { self.len }
+
+    /// `Collection` byte subscript getter (`sb[idx]`).
+    pub subscript(self, _ idx: usize) -> u8 {
+        idx < self.len ? RawBuf.load_u8(self.data_ptr, at: idx as u64) : 0
+    }
+
+    /// `MutableCollection` byte subscript setter (`sb[idx] = b`).
+    pub subscript(mut self, _ idx: usize, _ val: u8) {
+        if idx < self.len { RawBuf.store_u8(self.data_ptr, at: idx as u64, val) }
+    }
 
     private fun ensure_capacity(mut self, extra: usize) throws(StringError) {
         if self.len >= 1_000_000_000 || extra >= 1_000_000_000 { throw StringError.allocation_failed }
@@ -138,7 +155,12 @@ suite "Linear Heap-Growing UTF-8 StringBuf" {
         try sb.push_str(",workers=", len: 9)
         try sb.push_u64(16)
         let b0: u8 = try sb.byte_at(at: 0)
+        var commas: usize = 0
+        for ch in sb { if ch == 44 { commas = commas +% 1 } }
         sb.byte_len() == 20
+            && sb.count() == 20
+            && sb[0] == 112
+            && commas == 1
             && sb.equals_str("port=8080,workers=16", len: 20)
             && sb.contains_byte(44)
             && sb.count_splits(by: 44) == 2

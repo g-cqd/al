@@ -101,6 +101,26 @@ extension Parser {
             return .intConstant(val)
         }
 
+        if current.kind == .lBracket {
+            advance()  // consume '['
+            let first = try parseType()
+            var result: TypeExpr
+            if current.kind == .colon {
+                advance()  // consume ':'
+                let valTy = try parseType()
+                try expect(.rBracket, "']'")
+                result = .named(name: "Dictionary", args: [first, valTy])
+            } else {
+                try expect(.rBracket, "']'")
+                result = .named(name: "Array", args: [first])
+            }
+            while current.kind == .question {
+                advance()
+                result = .optional(result)
+            }
+            return result
+        }
+
         var name = try expectIdent("type name")
         while current.kind == .dot {
             advance()

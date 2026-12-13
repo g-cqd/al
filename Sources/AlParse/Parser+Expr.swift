@@ -31,6 +31,16 @@ extension Parser {
                 )
                 continue
             }
+            // Range operator: `lo..hi` / `lo..=hi` (prec 6 — below arithmetic/bitwise, above `??`/`&&`/`||`)
+            // Preserves open suffix slices `a[lo..]` by stopping before `]`.
+            if current.kind == .dotDot || current.kind == .dotDotEq, peek().kind != .rBracket {
+                if 6 < minPrec { break }
+                let inclusive = current.kind == .dotDotEq
+                advance()
+                let rhs = try parseExpr(minPrec: 7)
+                lhs = .range(start: lhs, end: rhs, inclusive: inclusive)
+                continue
+            }
             guard let info = binaryOpInfo(), info.prec >= minPrec else { break }
             for _ in 0 ..< info.tokenCount { advance() }
             let rhs = try parseExpr(minPrec: info.prec + 1)
@@ -178,7 +188,12 @@ extension Parser {
             return .slice(base: base, start: nil, end: endExpr, inclusive: inclusive)
         }
         let first = try parseExpr()
-        // Bounded or suffix-open slices: `a[lo..hi]`, `a[lo..=hi]`, `a[lo..]`
+        // If `parseExpr` consumed a range `lo..hi` or `lo..=hi`, promote to `.slice`!
+        if case .range(let lo, let hi, let inclusive) = first {
+            try expect(.rBracket, "']'")
+            return .slice(base: base, start: lo, end: hi, inclusive: inclusive)
+        }
+        // Open suffix slices: `a[lo..]` / `a[lo..=]`
         if current.kind == .dotDot || current.kind == .dotDotEq {
             let inclusive = current.kind == .dotDotEq
             advance()
@@ -254,7 +269,7 @@ extension Parser {
         return BlockExpr(statements: stmts, trailingExpr: nil)
     }
 
-    private mutating func parseArgList() throws(ParseError) -> [CallArg] {
+    mutating func parseArgList() throws(ParseError) -> [CallArg] {
         try expect(.lParen, "'('")
         var args: [CallArg] = []
         while current.kind != .rParen && current.kind != .eof {
@@ -309,6 +324,7 @@ extension Parser {
                 }
                 return .ident(text(advance()))
             case .dot: return try parseContextualPrimary()
+            case .lBracket: return try parseBracketPrimary()
             case .lParen:
                 advance()
                 let inner = try parseExpr()

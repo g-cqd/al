@@ -180,6 +180,16 @@ extension Checker {
                 scanExprForEffects(b, state: &state)
                 if let s { scanExprForEffects(s, state: &state) }
                 if let e { scanExprForEffects(e, state: &state) }
+            case .arrayLit(let elems):
+                for e in elems { scanExprForEffects(e, state: &state) }
+            case .dictLit(let entries):
+                for entry in entries {
+                    scanExprForEffects(entry.key, state: &state)
+                    scanExprForEffects(entry.value, state: &state)
+                }
+            case .range(let lo, let hi, _):
+                scanExprForEffects(lo, state: &state)
+                scanExprForEffects(hi, state: &state)
             case .unary(_, let i), .cast(let i, _), .moveExpr(let i), .mutExpr(let i), .awaitExpr(let i),
                 .tryExpr(let i), .tryPropagate(let i):
                 scanExprForEffects(i, state: &state)

@@ -292,19 +292,22 @@ extension Checker {
             case .member(let base, let name):
                 return .member(base: rewriteOverloadExpr(base, ctx: ctx, expectedType: nil), name: name)
             case .index(let base, let idx):
-                return .index(
-                    base: rewriteOverloadExpr(base, ctx: ctx, expectedType: nil),
-                    index: rewriteOverloadExpr(idx, ctx: ctx, expectedType: nil)
-                )
+                let rw = { rewriteOverloadExpr($0, ctx: ctx, expectedType: nil) }
+                return .index(base: rw(base), index: rw(idx))
             case .slice(let base, let start, let end, let inc):
                 let rw = { rewriteOverloadExpr($0, ctx: ctx, expectedType: nil) }
                 return .slice(base: rw(base), start: start.map(rw), end: end.map(rw), inclusive: inc)
+            case .arrayLit(let elems):
+                return .arrayLit(elems.map { rewriteOverloadExpr($0, ctx: ctx, expectedType: nil) })
+            case .dictLit(let entries):
+                let rw = { rewriteOverloadExpr($0, ctx: ctx, expectedType: nil) }
+                return .dictLit(entries.map { DictEntry(key: rw($0.key), value: rw($0.value)) })
+            case .range(let lo, let hi, let inc):
+                let rw = { rewriteOverloadExpr($0, ctx: ctx, expectedType: nil) }
+                return .range(start: rw(lo), end: rw(hi), inclusive: inc)
             case .binary(let op, let lhs, let rhs):
-                return .binary(
-                    op,
-                    rewriteOverloadExpr(lhs, ctx: ctx, expectedType: nil),
-                    rewriteOverloadExpr(rhs, ctx: ctx, expectedType: nil)
-                )
+                let rw = { rewriteOverloadExpr($0, ctx: ctx, expectedType: nil) }
+                return .binary(op, rw(lhs), rw(rhs))
             case .unary(let op, let inner):
                 return .unary(op, rewriteOverloadExpr(inner, ctx: ctx, expectedType: nil))
             case .cast(let inner, let ty):

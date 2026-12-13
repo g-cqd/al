@@ -27,10 +27,10 @@ extension LLVMEmitter {
             case .index(let base, let idx):
                 return emitIndex(base: base, idx: idx, into: &ir)
             case .slice:
-                if let (sPtr, _, _) = emitSpanPair(expr, into: &ir) {
-                    return sPtr
-                }
-                return "null"
+                return emitSpanPair(expr, into: &ir)?.ptr ?? "null"
+            case .range(let lo, let hi, let inc):
+                return emitRangeLen(lo: lo, hi: hi, inclusive: inc, into: &ir)
+            case .arrayLit, .dictLit: return "0"
             case .unary(let op, let inner):
                 return emitUnary(op, inner: inner, hint: hint, into: &ir)
             case .binary(let op, let lhs, let rhs):
@@ -100,6 +100,32 @@ extension LLVMEmitter {
 
     /// Evaluates a `Span<T>` identifier or zero-copy slice (`buf[lo..hi]`, `buf[lo..=hi]`, `buf[..hi]`,
     /// `buf[lo..]`, `buf[..]`, including nested slices) into its `(ptr, len, elemTy)` LLVM IR values.
+    private static func emitRangeLen(lo: Expr, hi: Expr, inclusive: Bool, into ir: inout IRBuilder) -> String {
+        let loVal = coerceValue(
+            emitExpr(lo, hint: .usize, into: &ir),
+            from: inferExprType(lo, ir: ir, hint: .usize),
+            to: .usize,
+            into: &ir
+        )
+        let hiVal = coerceValue(
+            emitExpr(hi, hint: .usize, into: &ir),
+            from: inferExprType(hi, ir: ir, hint: .usize),
+            to: .usize,
+            into: &ir
+        )
+        let effHi: String
+        if inclusive {
+            let h = ir.fresh("rng_hi")
+            ir.emit("\(h) = add i64 \(hiVal), 1")
+            effHi = h
+        } else {
+            effHi = hiVal
+        }
+        let len = ir.fresh("rng_len")
+        ir.emit("\(len) = sub i64 \(effHi), \(loVal)")
+        return len
+    }
+
     static func emitSpanPair(
         _ expr: Expr,
         into ir: inout IRBuilder

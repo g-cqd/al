@@ -27,6 +27,8 @@ public enum Checker {
         var env: [String: AlType] = [:]
         var immutableBindings: Set<String> = []
         var ghostBindings: Set<String> = []
+        /// Compile-time-known lengths of stack buffers, array literals, and constant slices for eager OOB rejection.
+        var constSpanLengths: [String: Int64] = [:]
         var unconsumedLinear: Set<String> = []
         var consumedLinear: Set<String> = []
         var activeDeferBlocks: [(onError: Bool, body: BlockExpr)] = []

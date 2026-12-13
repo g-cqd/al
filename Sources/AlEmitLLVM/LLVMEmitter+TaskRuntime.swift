@@ -255,19 +255,21 @@ extension LLVMEmitter {
             switch e {
                 case .ident(let n): record(n)
                 case .member(let b, _): scanExpr(b)
-                case .index(let b, let i):
+                case .index(let a, let b), .binary(_, let a, let b), .range(let a, let b, _):
+                    scanExpr(a)
                     scanExpr(b)
-                    scanExpr(i)
                 case .slice(let b, let s, let e, _):
-                    scanExpr(b)
-                    if let s { scanExpr(s) }
-                    if let e { scanExpr(e) }
+                    for sub in [b, s, e].compactMap({ $0 }) { scanExpr(sub) }
+                case .arrayLit(let elems):
+                    for e in elems { scanExpr(e) }
+                case .dictLit(let entries):
+                    for entry in entries {
+                        scanExpr(entry.key)
+                        scanExpr(entry.value)
+                    }
                 case .call(let c, _, let args):
                     scanExpr(c)
                     for a in args { scanExpr(a.value) }
-                case .binary(_, let l, let r):
-                    scanExpr(l)
-                    scanExpr(r)
                 case .unary(_, let i), .moveExpr(let i), .mutExpr(let i), .awaitExpr(let i), .tryExpr(let i),
                     .tryPropagate(let i),
                     .cast(let i, _):

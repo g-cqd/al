@@ -306,6 +306,16 @@ public enum CoverageAnalyzer {
                 scanExpr(b, into: &out)
                 if let s { scanExpr(s, into: &out) }
                 if let e { scanExpr(e, into: &out) }
+            case .arrayLit(let elems):
+                for e in elems { scanExpr(e, into: &out) }
+            case .dictLit(let entries):
+                for entry in entries {
+                    scanExpr(entry.key, into: &out)
+                    scanExpr(entry.value, into: &out)
+                }
+            case .range(let lo, let hi, _):
+                scanExpr(lo, into: &out)
+                scanExpr(hi, into: &out)
             case .unary(_, let i), .cast(let i, _), .moveExpr(let i), .mutExpr(let i), .awaitExpr(let i),
                 .tryExpr(let i), .tryPropagate(let i):
                 scanExpr(i, into: &out)

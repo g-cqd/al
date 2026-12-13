@@ -197,13 +197,8 @@ enum ComptimeFolder {
                     base: foldExpr(b, constMethods: constMethods),
                     index: foldExpr(i, constMethods: constMethods)
                 )
-            case .slice(let b, let s, let e, let inc):
-                return .slice(
-                    base: foldExpr(b, constMethods: constMethods),
-                    start: s.map { foldExpr($0, constMethods: constMethods) },
-                    end: e.map { foldExpr($0, constMethods: constMethods) },
-                    inclusive: inc
-                )
+            case .slice, .arrayLit, .dictLit, .range:
+                return foldCollectionOrRangeExpr(expr, constMethods: constMethods)
             case .cast(let inner, let ty):
                 return .cast(foldExpr(inner, constMethods: constMethods), ty)
             case .moveExpr(let i): return .moveExpr(foldExpr(i, constMethods: constMethods))
@@ -231,6 +226,18 @@ enum ComptimeFolder {
                 return .closure(params: ps, body: foldBlock(b, constMethods: constMethods))
             default:
                 return expr
+        }
+    }
+
+    private static func foldCollectionOrRangeExpr(_ expr: Expr, constMethods: [String: Expr]) -> Expr {
+        let f: (Expr) -> Expr = { foldExpr($0, constMethods: constMethods) }
+        switch expr {
+            case .slice(let b, let s, let e, let inc):
+                return .slice(base: f(b), start: s.map(f), end: e.map(f), inclusive: inc)
+            case .arrayLit(let elems): return .arrayLit(elems.map(f))
+            case .dictLit(let entries): return .dictLit(entries.map { DictEntry(key: f($0.key), value: f($0.value)) })
+            case .range(let lo, let hi, let inc): return .range(start: f(lo), end: f(hi), inclusive: inc)
+            default: return expr
         }
     }
 
@@ -384,6 +391,14 @@ extension ComptimeFolder {
                 return exprMentionsTypeParam(b, names: names)
                     || (s.map { exprMentionsTypeParam($0, names: names) } ?? false)
                     || (e.map { exprMentionsTypeParam($0, names: names) } ?? false)
+            case .arrayLit(let elems):
+                return elems.contains { exprMentionsTypeParam($0, names: names) }
+            case .dictLit(let entries):
+                return entries.contains {
+                    exprMentionsTypeParam($0.key, names: names) || exprMentionsTypeParam($0.value, names: names)
+                }
+            case .range(let lo, let hi, _):
+                return exprMentionsTypeParam(lo, names: names) || exprMentionsTypeParam(hi, names: names)
             case .binary(_, let l, let r):
                 return exprMentionsTypeParam(l, names: names) || exprMentionsTypeParam(r, names: names)
             case .unary(_, let i), .cast(let i, _), .moveExpr(let i), .mutExpr(let i), .awaitExpr(let i),

@@ -7,7 +7,26 @@ extension Checker {
         ctx: inout SugarRewriteContext,
         into out: inout [Stmt]
     ) {
+        if case .ident(let rName) = fi.collection, let rng = ctx.rangeBindings[rName] {
+            var loopEnv = env
+            loopEnv[fi.binding] = .usize
+            out.append(
+                .forRange(
+                    ForRangeStmt(
+                        binding: fi.binding,
+                        start: rng.start,
+                        end: rng.end,
+                        inclusive: rng.inclusive,
+                        invariant: fi.invariant.map { rewriteExprSugar($0, env: loopEnv, ctx: &ctx) },
+                        limit: fi.limit.map { rewriteExprSugar($0, env: env, ctx: &ctx) },
+                        body: rewriteBlockSugar(fi.body, env: &loopEnv, ctx: &ctx)
+                    )
+                )
+            )
+            return
+        }
         let rColl = rewriteExprSugar(fi.collection, env: env, ctx: &ctx)
+        ctx.flushPreStmts(into: &out)
         let collTy = inferSugarType(rColl, env: env, ctx: ctx)
         let collExpr: Expr
         if case .ident = rColl {
