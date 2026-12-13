@@ -415,4 +415,35 @@ struct ComptimeSliceRangeAndQFABVTests {
         let outcomes = try AlTestRunner.runTests(checked)
         #expect(outcomes.count == 1 && outcomes[0].passed)
     }
+
+    @Test("Zero-copy Span<u8> = \"Hello\" carries compile-time length & FormalSAT proof + OOB rejection")
+    func stringLiteralSpanConversionAndComptimeBounds() throws {
+        let okSrc = """
+            proven mod test.str_span_ok
+            pub fun check_hello() -> bool
+            spec { ensures result == true } {
+                let value: Span<u8> = "Hello"
+                let sub = value[1..4]
+                value.len == 5 && sub.len == 3
+            }
+            """
+        let okChecked = Checker.check(try Parser.parse(okSrc))
+        #expect(okChecked.isValid, "unexpected diagnostics: \(okChecked.diagnostics)")
+        let okReport = Verifier.verify(okChecked)
+        #expect(okReport.allProven, "expected Span<u8> = \"Hello\" length proof to verify: \(okReport)")
+
+        let oobChecked = Checker.check(
+            try Parser.parse(
+                """
+                mod test.str_span_oob
+                pub fun bad() -> usize {
+                    let value: Span<u8> = "Hello"
+                    value[0..10].len
+                }
+                """
+            )
+        )
+        #expect(!oobChecked.isValid)
+        #expect(oobChecked.diagnostics.contains { $0.message.contains("compile-time slice out of bounds") })
+    }
 }

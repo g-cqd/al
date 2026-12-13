@@ -72,6 +72,29 @@ private struct GenericScanner {
     let templates: [String: StructDecl]
     var instantiations: [String: (template: StructDecl, args: [TypeExpr])] = [:]
 
+    var varTypes: [String: TypeExpr] = [:]
+
+    private func inferGenericElemType(_ expr: Expr) -> TypeExpr {
+        switch expr {
+            case .stringLit:
+                return .named(name: "u8", args: [])
+            case .member(_, let m) where m == "utf8":
+                return .named(name: "u8", args: [])
+            case .ident(let n):
+                if let t = varTypes[n] {
+                    if case .named(let tn, let args) = t {
+                        if tn == "String" || tn == "Str" { return .named(name: "u8", args: []) }
+                        if tn == "Span" || tn == "Array", let first = args.first { return first }
+                    }
+                }
+                return .named(name: "u8", args: [])
+            case .slice(let base, _, _, _):
+                return inferGenericElemType(base)
+            default:
+                return .named(name: "u8", args: [])
+        }
+    }
+
     mutating func note(name: String, args: [TypeExpr]) {
         guard let tmpl = templates[name],
             args.count == tmpl.genericParams.count,
@@ -97,7 +120,10 @@ private struct GenericScanner {
     }
 
     mutating func scanFn(_ fn: FunctionDecl) {
-        for p in fn.params { scanType(p.type) }
+        for p in fn.params {
+            varTypes[p.name] = p.type
+            scanType(p.type)
+        }
         if let r = fn.returnType { scanType(r) }
         scanBlock(fn.body)
     }
@@ -123,9 +149,12 @@ private struct GenericScanner {
 
     private mutating func scanStmt(_ stmt: Stmt) {
         switch stmt {
-            case .letBind(_, let ty, let v), .asyncLetBind(_, let ty, let v), .ghostBind(_, let ty, let v),
-                .varBind(_, let ty, let v):
-                if let ty { scanType(ty) }
+            case .letBind(let name, let ty, let v), .asyncLetBind(let name, let ty, let v),
+                .ghostBind(let name, let ty, let v), .varBind(let name, let ty, let v):
+                if let ty {
+                    varTypes[name] = ty
+                    scanType(ty)
+                }
                 scanExpr(v)
             case .assign(_, _, let v), .memberAssign(_, _, _, let v), .expr(let v):
                 scanExpr(v)
@@ -156,7 +185,13 @@ private struct GenericScanner {
                 note(name: n, args: args)
                 for a in args { scanType(a) }
             case .call(let callee, let gArgs, let args):
-                if case .ident(let n) = callee { note(name: n, args: gArgs) }
+                if case .ident(let n) = callee {
+                    if !gArgs.isEmpty {
+                        note(name: n, args: gArgs)
+                    } else if n == "Array", args.count == 1 {
+                        note(name: "Array", args: [inferGenericElemType(args[0].value)])
+                    }
+                }
                 scanExpr(callee)
                 for a in gArgs { scanType(a) }
                 for a in args { scanExpr(a.value) }
@@ -169,6 +204,14 @@ private struct GenericScanner {
                 if let s { scanExpr(s) }
                 if let e { scanExpr(e) }
             case .arrayLit(let elems):
+                if let sp = elems.first(where: {
+                    guard case .spread = $0 else { return false }
+                    return true
+                }),
+                    case .spread(let inner) = sp
+                {
+                    note(name: "Array", args: [inferGenericElemType(inner)])
+                }
                 for e in elems { scanExpr(e) }
             case .dictLit(let entries):
                 note(name: "Dictionary", args: [.named(name: "u64", args: []), .named(name: "u64", args: [])])
@@ -179,6 +222,8 @@ private struct GenericScanner {
             case .range(let lo, let hi, _):
                 scanExpr(lo)
                 scanExpr(hi)
+            case .spread(let inner):
+                scanExpr(inner)
             case .binary(_, let l, let r):
                 scanExpr(l)
                 scanExpr(r)
@@ -421,6 +466,8 @@ private struct GenericInstantiator {
                 return .dictLit(entries.map { DictEntry(key: substExpr($0.key), value: substExpr($0.value)) })
             case .range(let lo, let hi, let inc):
                 return .range(start: substExpr(lo), end: substExpr(hi), inclusive: inc)
+            case .spread(let inner):
+                return .spread(substExpr(inner))
             case .binary(let op, let l, let r): return .binary(op, substExpr(l), substExpr(r))
             case .unary(let op, let i): return .unary(op, substExpr(i))
             case .moveExpr(let i): return .moveExpr(substExpr(i))

@@ -19,6 +19,15 @@ extension Parser {
         return .genericType(name: "Array", args: [first])
     }
 
+    private mutating func parseArrayElem() throws(ParseError) -> Expr {
+        if current.kind == .dotDot, peek().kind == .dot {
+            advance()
+            advance()
+            return .spread(try parseExpr())
+        }
+        return try parseExpr()
+    }
+
     mutating func parseBracketPrimary() throws(ParseError) -> Expr {
         if peek().kind == .rBracket {
             advance()
@@ -31,7 +40,7 @@ extension Parser {
             advance()
             return .dictLit([])
         }
-        // Swift-style typed constructor or static access: `[u8]()`, `[u8](capacity: 16)`, `[u64: u64]()`, `[u8].empty()`
+        // Swift-style typed constructor or static access: `[u8]()`, `[u8](capacity: 16)`, `[u64: u64]()`, `[u8].empty`
         let saved = cursor
         if let tyExpr = try? parseBracketTypeExpr(), isBracketTypeFollowedByCallOrDot() {
             if current.kind == .lParen {
@@ -43,7 +52,7 @@ extension Parser {
         }
         cursor = saved
         advance()  // consume '['
-        let first = try parseExpr()
+        let first = try parseArrayElem()
         if current.kind == .colon {
             advance()
             var entries = [DictEntry(key: first, value: try parseExpr())]
@@ -61,7 +70,7 @@ extension Parser {
         while current.kind == .comma {
             advance()
             if current.kind == .rBracket { break }
-            elems.append(try parseExpr())
+            elems.append(try parseArrayElem())
         }
         try expect(.rBracket, "']'")
         return .arrayLit(elems)

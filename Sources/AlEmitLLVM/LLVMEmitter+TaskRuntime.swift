@@ -271,8 +271,7 @@ extension LLVMEmitter {
                     scanExpr(c)
                     for a in args { scanExpr(a.value) }
                 case .unary(_, let i), .moveExpr(let i), .mutExpr(let i), .awaitExpr(let i), .tryExpr(let i),
-                    .tryPropagate(let i),
-                    .cast(let i, _):
+                    .tryPropagate(let i), .cast(let i, _), .spread(let i):
                     scanExpr(i)
                 case .ifExpr(let c, let t, let e):
                     scanExpr(c)

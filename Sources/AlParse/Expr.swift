@@ -70,6 +70,7 @@ public indirect enum Expr: Sendable, Equatable {
     case arrayLit([Expr])
     case dictLit([DictEntry])
     case range(start: Expr, end: Expr, inclusive: Bool)
+    case spread(Expr)
     case ident(String)
     case keyPath(String)
     case contextualInit([CallArg])

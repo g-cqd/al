@@ -30,7 +30,7 @@ extension LLVMEmitter {
                 return emitSpanPair(expr, into: &ir)?.ptr ?? "null"
             case .range(let lo, let hi, let inc):
                 return emitRangeLen(lo: lo, hi: hi, inclusive: inc, into: &ir)
-            case .arrayLit, .dictLit: return "0"
+            case .arrayLit, .dictLit, .spread: return "0"
             case .unary(let op, let inner):
                 return emitUnary(op, inner: inner, hint: hint, into: &ir)
             case .binary(let op, let lhs, let rhs):
@@ -124,65 +124,6 @@ extension LLVMEmitter {
         let len = ir.fresh("rng_len")
         ir.emit("\(len) = sub i64 \(effHi), \(loVal)")
         return len
-    }
-
-    static func emitSpanPair(
-        _ expr: Expr,
-        into ir: inout IRBuilder
-    ) -> (ptr: String, len: String, elemTy: AlType)? {
-        switch expr {
-            case .ident(let sName):
-                guard let slot = ir.locals[sName],
-                    case .span(let elemTy) = slot.type.unwrappedSecret
-                else { return nil }
-                return (slot.irName, slot.lenName ?? "0", elemTy)
-            case .slice(let base, let startExpr, let endExpr, let inclusive):
-                guard let (basePtr, baseLen, elemTy) = emitSpanPair(base, into: &ir) else { return nil }
-                let loVal: String
-                if let startExpr {
-                    let raw = emitExpr(startExpr, hint: .usize, into: &ir)
-                    loVal = coerceValue(
-                        raw,
-                        from: inferExprType(startExpr, ir: ir, hint: .usize),
-                        to: .usize,
-                        into: &ir
-                    )
-                } else {
-                    loVal = "0"
-                }
-                let rawHi: String
-                if let endExpr {
-                    let raw = emitExpr(endExpr, hint: .usize, into: &ir)
-                    rawHi = coerceValue(raw, from: inferExprType(endExpr, ir: ir, hint: .usize), to: .usize, into: &ir)
-                } else {
-                    rawHi = baseLen
-                }
-                let effHi: String
-                if inclusive {
-                    let inc = ir.fresh("slice_hi")
-                    ir.emit("\(inc) = add i64 \(rawHi), 1")
-                    effHi = inc
-                } else {
-                    effHi = rawHi
-                }
-                if ir.emitRuntimeChecks {
-                    let ordOk = ir.fresh("slice_ord")
-                    let hiOk = ir.fresh("slice_bnd")
-                    let bothOk = ir.fresh("slice_ok")
-                    ir.emit("\(ordOk) = icmp ule i64 \(loVal), \(effHi)")
-                    ir.emit("\(hiOk) = icmp ule i64 \(effHi), \(baseLen)")
-                    ir.emit("\(bothOk) = and i1 \(ordOk), \(hiOk)")
-                    emitTrapGuard(cond: bothOk, into: &ir)
-                }
-                let elemStr = llvmType(elemTy)
-                let newPtr = ir.fresh("slice_ptr")
-                let newLen = ir.fresh("slice_len")
-                ir.emit("\(newPtr) = getelementptr inbounds \(elemStr), ptr \(basePtr), i64 \(loVal)")
-                ir.emit("\(newLen) = sub i64 \(effHi), \(loVal)")
-                return (newPtr, newLen, elemTy)
-            default:
-                return nil
-        }
     }
 
     private static func emitIndex(base: Expr, idx: Expr, into ir: inout IRBuilder) -> String {

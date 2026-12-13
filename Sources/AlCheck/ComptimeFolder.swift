@@ -197,7 +197,7 @@ enum ComptimeFolder {
                     base: foldExpr(b, constMethods: constMethods),
                     index: foldExpr(i, constMethods: constMethods)
                 )
-            case .slice, .arrayLit, .dictLit, .range:
+            case .slice, .arrayLit, .dictLit, .range, .spread:
                 return foldCollectionOrRangeExpr(expr, constMethods: constMethods)
             case .cast(let inner, let ty):
                 return .cast(foldExpr(inner, constMethods: constMethods), ty)
@@ -237,6 +237,7 @@ enum ComptimeFolder {
             case .arrayLit(let elems): return .arrayLit(elems.map(f))
             case .dictLit(let entries): return .dictLit(entries.map { DictEntry(key: f($0.key), value: f($0.value)) })
             case .range(let lo, let hi, let inc): return .range(start: f(lo), end: f(hi), inclusive: inc)
+            case .spread(let inner): return .spread(f(inner))
             default: return expr
         }
     }
@@ -399,6 +400,8 @@ extension ComptimeFolder {
                 }
             case .range(let lo, let hi, _):
                 return exprMentionsTypeParam(lo, names: names) || exprMentionsTypeParam(hi, names: names)
+            case .spread(let inner):
+                return exprMentionsTypeParam(inner, names: names)
             case .binary(_, let l, let r):
                 return exprMentionsTypeParam(l, names: names) || exprMentionsTypeParam(r, names: names)
             case .unary(_, let i), .cast(let i, _), .moveExpr(let i), .mutExpr(let i), .awaitExpr(let i),

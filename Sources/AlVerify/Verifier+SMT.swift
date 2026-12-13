@@ -174,6 +174,17 @@ extension Verifier {
         env: inout [String: SMTBinding],
         ctx: inout SMTContext
     ) -> Bool {
+        if case .stringLit(let raw) = val {
+            var s = raw
+            if s.hasPrefix("\""), s.hasSuffix("\""), s.count >= 2 { s = String(s.dropFirst().dropLast()) }
+            let sym = ctx.fresh("\(name)_len")
+            ctx.decls.append("(declare-const \(sym) (_ BitVec 64))")
+            ctx.assumptions.append("(assert (= \(sym) (_ bv\(s.utf8.count) 64)))")
+            ctx.spanLengths[name] = sym
+            ctx.spanElemTypes[name] = .u8
+            env[name] = SMTBinding(smt: sym, type: .span(.u8))
+            return true
+        }
         guard case .slice(let base, let startExpr, let endExpr, let inclusive) = val else { return false }
         let baseLen: String? =
             if case .ident(let bName) = base { ctx.spanLengths[bName] } else { nil }
@@ -438,6 +449,8 @@ extension Verifier {
                 return "(_ bv\(elems.count) 64)"
             case .dictLit(let entries):
                 return "(_ bv\(entries.count) 64)"
+            case .spread(let inner):
+                return lowerExpr(inner, env: env, ctx: &ctx, hint: hint)
             case .slice(let base, let startExpr, let endExpr, let inclusive):
                 let baseLen: String? =
                     if case .ident(let bName) = base { ctx.spanLengths[bName] } else { nil }

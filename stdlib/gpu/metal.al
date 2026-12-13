@@ -1,6 +1,7 @@
 /// Apple Silicon Metal GPU compute geometry, 16 KiB page alignment, 1D/2D/GEMM dispatch (`Metal`), and deterministic CPU reference fallback (`CpuReferenceDevice`).
 mod al.std.gpu.metal
 
+use al.std.core.ops
 use al.std.gpu.device
 
 /// Protocol seam separating Apple Silicon GPU compute (`Metal`) from deterministic headless
@@ -17,9 +18,12 @@ pub protocol ComputeDevice {
 }
 
 /// Linear handle representing a Metal Unified Memory buffer (`storageModeShared` on Apple Silicon).
-pub linear struct UnifiedBuffer {
+pub linear struct UnifiedBuffer: Releasable {
     let byte_len: usize
     let aligned_bytes: usize
+
+    /// Releases this linear [[UnifiedBuffer]] handle.
+    pub fun release(move self) {}
 }
 
 /// Apple Silicon Metal GPU geometry, 16 KiB Unified Memory alignment & typed-throwing kernel dispatch (`Metal: ComputeDevice`).

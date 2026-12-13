@@ -27,6 +27,12 @@ extension LLVMEmitter {
             return sym
         }
 
+        mutating func internWithLength(_ rawLiteral: String) -> (symbol: String, byteLen: Int) {
+            let decoded = decodeString(rawLiteral)
+            let sym = intern(rawLiteral)
+            return (sym, decoded.utf8.count)
+        }
+
         private func decodeString(_ raw: String) -> String {
             var s = raw
             if s.hasPrefix("\""), s.hasSuffix("\""), s.count >= 2 {

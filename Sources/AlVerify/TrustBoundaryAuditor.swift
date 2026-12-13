@@ -245,6 +245,8 @@ public enum TrustBoundaryAuditor {
             case .range(let lo, let hi, _):
                 scanExprRawSites(lo, owner: owner, into: &out)
                 scanExprRawSites(hi, owner: owner, into: &out)
+            case .spread(let inner):
+                scanExprRawSites(inner, owner: owner, into: &out)
             case .unary(_, let i), .cast(let i, _), .moveExpr(let i), .mutExpr(let i), .awaitExpr(let i),
                 .tryExpr(let i), .tryPropagate(let i):
                 scanExprRawSites(i, owner: owner, into: &out)

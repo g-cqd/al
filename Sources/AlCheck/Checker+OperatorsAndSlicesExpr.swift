@@ -62,117 +62,6 @@ extension Checker {
         }
     }
 
-    static func inferSugarType(_ expr: Expr, env: [String: AlType], ctx: SugarRewriteContext) -> AlType? {
-        switch expr {
-            case .ident(let name):
-                return env[name]
-            case .intLit:
-                return .i64
-            case .floatLit:
-                return .f64
-            case .boolLit:
-                return .bool
-            case .charLit:
-                return .u8
-            case .stringLit:
-                return .span(.u8)
-            case .arrayLit(let elems):
-                if let first = elems.first, let et = inferSugarType(first, env: env, ctx: ctx) { return .span(et) }
-                return .span(.u64)
-            case .dictLit:
-                return .linear("Dictionary__u64__u64")
-            case .range:
-                return .usize
-            case .member(let base, let field):
-                return inferMemberSugarType(base: base, field: field, env: env, ctx: ctx)
-            case .index(let base, _):
-                guard let bt = inferSugarType(base, env: env, ctx: ctx) else { return nil }
-                if case .span(let elem) = bt.unwrappedSecret { return elem }
-                if let tn = nominalTypeName(bt) { return ctx.fnSigs["\(tn).op_subscript"]?.returnType }
-                return nil
-            case .slice(let base, _, _, _):
-                guard let bt = inferSugarType(base, env: env, ctx: ctx) else { return nil }
-                if case .span(let elem) = bt.unwrappedSecret { return .span(elem) }
-                if let tn = nominalTypeName(bt) { return ctx.fnSigs["\(tn).slice"]?.returnType }
-                return nil
-            case .call(let callee, _, _):
-                return inferCallSugarType(callee: callee, env: env, ctx: ctx)
-            case .cast(_, let ty):
-                var d: [CheckDiagnostic] = []
-                return resolveType(ty, linearTypes: ctx.linearTypes, enumNames: ctx.enumNames, fn: "", into: &d)
-            case .tryExpr(let inner), .tryPropagate(let inner), .moveExpr(let inner), .mutExpr(let inner),
-                .awaitExpr(let inner):
-                return inferSugarType(inner, env: env, ctx: ctx)
-            default:
-                return nil
-        }
-    }
-
-    private static func inferMemberSugarType(
-        base: Expr,
-        field: String,
-        env: [String: AlType],
-        ctx: SugarRewriteContext
-    ) -> AlType? {
-        guard let bt = inferSugarType(base, env: env, ctx: ctx) else { return nil }
-        if field == "len" { return .usize }
-        if let tn = nominalTypeName(bt), let layout = ctx.structLayouts[tn],
-            let f = layout.fields.first(where: { $0.name == field })
-        {
-            return f.type
-        }
-        return nil
-    }
-
-    private static func inferCallSugarType(callee: Expr, env: [String: AlType], ctx: SugarRewriteContext) -> AlType? {
-        switch callee {
-            case .ident(let fnName):
-                if ctx.structLayouts[fnName] != nil {
-                    return ctx.linearTypes.contains(fnName) ? .linear(fnName) : .structType(fnName)
-                }
-                return ctx.fnSigs[fnName]?.returnType
-            case .member(.ident(let base), let method):
-                if base == "StackBuf" {
-                    return inferStackBufType(method)
-                }
-                if let bt = env[base], let tn = nominalTypeName(bt), let sig = ctx.fnSigs["\(tn).\(method)"] {
-                    return sig.returnType
-                }
-                return ctx.fnSigs["\(base).\(method)"]?.returnType
-            case .member(.genericType(let baseName, let gArgs), let method):
-                if let spec = specializedStructName(baseName, args: gArgs),
-                    let sig = ctx.fnSigs["\(spec).\(method)"]
-                {
-                    return sig.returnType
-                }
-                return ctx.fnSigs["\(baseName).\(method)"]?.returnType
-            case .member(let base, let method):
-                if let bt = inferSugarType(base, env: env, ctx: ctx), let tn = nominalTypeName(bt) {
-                    return ctx.fnSigs["\(tn).\(method)"]?.returnType
-                }
-                return nil
-            default:
-                return nil
-        }
-    }
-
-    private static func inferStackBufType(_ method: String) -> AlType {
-        switch method {
-            case "alloc_u32":
-                .span(.u32)
-            case "alloc_u64":
-                .span(.u64)
-            case "alloc_i64":
-                .span(.i64)
-            case "alloc_f32":
-                .span(.f32)
-            case "alloc_f64":
-                .span(.f64)
-            default:
-                .span(.u8)
-        }
-    }
-
     static func rewriteExprSugar(
         _ expr: Expr,
         env: [String: AlType],
@@ -202,10 +91,7 @@ extension Checker {
             case .slice(let base, let start, let end, let inclusive):
                 return rewriteSliceSugar(base: base, start: start, end: end, inclusive: inclusive, env: env, ctx: &ctx)
             case .call(let callee, let genArgs, let args):
-                let rCallee = rewriteExprSugar(callee, env: env, ctx: &ctx)
-                let rArgs = rewriteCallArgs(args, env: env, ctx: &ctx)
-                let finalArgs = packVariadicCallArgs(callee: rCallee, args: rArgs, env: env, ctx: &ctx)
-                return .call(callee: rCallee, genericArgs: genArgs, args: finalArgs)
+                return rewriteCallSugar(callee: callee, genArgs: genArgs, args: args, env: env, ctx: &ctx)
             case .closure(let params, let body):
                 var cEnv = env
                 return .closure(params: params, body: rewriteBlockSugar(body, env: &cEnv, ctx: &ctx))
@@ -303,6 +189,44 @@ extension Checker {
         }
     }
 
+    private static func rewriteCallSugar(
+        callee: Expr,
+        genArgs: [TypeExpr],
+        args: [CallArg],
+        env: [String: AlType],
+        ctx: inout SugarRewriteContext
+    ) -> Expr {
+        // Empty initializer sugar: `Array<u8>()`, `Dictionary<u64, u64>()`, `String()` -> `.empty()`
+        if args.isEmpty {
+            if case .ident(let tn) = callee, !genArgs.isEmpty,
+                let spec = specializedStructName(tn, args: genArgs),
+                ctx.hasMethod(spec, "empty")
+            {
+                let base = Expr.genericType(name: tn, args: genArgs)
+                return .call(callee: .member(base: base, name: "empty"), genericArgs: [], args: [])
+            }
+            if case .ident(let tn) = callee, genArgs.isEmpty, ctx.hasMethod(tn, "empty") {
+                return .call(callee: .member(base: .ident(tn), name: "empty"), genericArgs: [], args: [])
+            }
+            if case .genericType(let tn, let gArgs) = callee,
+                let spec = specializedStructName(tn, args: gArgs),
+                ctx.hasMethod(spec, "empty")
+            {
+                return .call(callee: .member(base: callee, name: "empty"), genericArgs: [], args: [])
+            }
+        }
+        // Keep static method callees (`Array<u8>.empty()`) from double-expanding in `rewriteMemberSugar`
+        let rCallee: Expr =
+            if case .member(let base, let name) = callee {
+                .member(base: rewriteExprSugar(base, env: env, ctx: &ctx), name: name)
+            } else {
+                rewriteExprSugar(callee, env: env, ctx: &ctx)
+            }
+        let rArgs = rewriteCallArgs(args, env: env, ctx: &ctx)
+        let finalArgs = packVariadicCallArgs(callee: rCallee, args: rArgs, env: env, ctx: &ctx)
+        return .call(callee: rCallee, genericArgs: genArgs, args: finalArgs)
+    }
+
     private static func rewriteMemberSugar(
         base: Expr,
         name: String,
@@ -310,6 +234,25 @@ extension Checker {
         ctx: inout SugarRewriteContext
     ) -> Expr {
         let rb = rewriteExprSugar(base, env: env, ctx: &ctx)
+        // Static computed property / zero-arg static property access: `Array<u8>.empty`, `String.empty`
+        if case .genericType(let baseName, let gArgs) = rb,
+            let spec = specializedStructName(baseName, args: gArgs)
+        {
+            if ctx.hasMethod(spec, "__get_\(name)") {
+                return .call(callee: .member(base: rb, name: "__get_\(name)"), genericArgs: [], args: [])
+            }
+            if ctx.isStaticMethod(spec, name), ctx.fnSigs["\(spec).\(name)"]?.params.isEmpty == true {
+                return .call(callee: .member(base: rb, name: name), genericArgs: [], args: [])
+            }
+        }
+        if case .ident(let tn) = rb, ctx.structLayouts[tn] != nil {
+            if ctx.hasMethod(tn, "__get_\(name)") {
+                return .call(callee: .member(base: rb, name: "__get_\(name)"), genericArgs: [], args: [])
+            }
+            if ctx.isStaticMethod(tn, name), ctx.fnSigs["\(tn).\(name)"]?.params.isEmpty == true {
+                return .call(callee: .member(base: rb, name: name), genericArgs: [], args: [])
+            }
+        }
         if case .ident(let rName) = rb, let rng = ctx.rangeBindings[rName] {
             if name == "start" { return rng.start }
             if name == "end" { return rng.end }

@@ -190,6 +190,8 @@ extension Checker {
             case .range(let lo, let hi, _):
                 scanExprForEffects(lo, state: &state)
                 scanExprForEffects(hi, state: &state)
+            case .spread(let inner):
+                scanExprForEffects(inner, state: &state)
             case .unary(_, let i), .cast(let i, _), .moveExpr(let i), .mutExpr(let i), .awaitExpr(let i),
                 .tryExpr(let i), .tryPropagate(let i):
                 scanExprForEffects(i, state: &state)

@@ -3,10 +3,11 @@
 /// subscript access (`d[k]`, `d[k] = v`), and compile-time linear cleanup (`defer { d.release() }`).
 mod al.std.collections.dictionary
 
+use al.std.core.ops
 use al.std.core.literals
 
 /// Linear auto-rehashing generic hash table (`Dictionary<K, V>`, type sugar `[K: V]`).
-pub linear struct Dictionary<K, V>: ExpressibleByDictionaryLiteral {
+pub linear struct Dictionary<K, V>: EmptyInitializable, Releasable, ExpressibleByDictionaryLiteral {
     type Key = K
     type Value = V
     var keys_ptr: u64
@@ -166,19 +167,29 @@ pub linear struct Dictionary<K, V>: ExpressibleByDictionaryLiteral {
 }
 
 suite "Dictionary" {
-    test "Type-inferred [u64: u64](), literal [k: v], subscript read/write & auto-rehash" {
-        var empty_d = [u64: u64]()
-        defer { empty_d.release() }
-        for i in 1..=35 {
-            empty_d[i as u64] = (i as u64) *% 10
-        }
+    test "All 6 empty construction forms, literal [k: v], subscript read/write & auto-rehash" {
+        var d1 = Dictionary<u64, u64>.empty()
+        defer { d1.release() }
+        var d2 = Dictionary<u64, u64>.empty
+        defer { d2.release() }
+        var d3 = Dictionary<u64, u64>()
+        defer { d3.release() }
+        var d4: [u64: u64] = .()
+        defer { d4.release() }
+        var d5: [u64: u64] = [:]
+        defer { d5.release() }
+        var d6 = [u64: u64]()
+        defer { d6.release() }
+        d1[1] = 11; d2[2] = 22; d3[3] = 33; d4[4] = 44; d5[5] = 55
+        for i in 1..=35 { d6[i as u64] = (i as u64) *% 10 }
 
         var scores: [u64: u64] = [1: 100, 2: 250, 3: 500]
         defer { scores.release() }
         scores[2] = 275
 
-        empty_d.count() == 35 && empty_d.capacity() >= 64
-            && empty_d[1] == 10 && empty_d[35] == 350 && !empty_d.contains(999)
+        d1[1] == 11 && d2[2] == 22 && d3[3] == 33 && d4[4] == 44 && d5[5] == 55
+            && d6.count() == 35 && d6.capacity() >= 64
+            && d6[1] == 10 && d6[35] == 350 && !d6.contains(999)
             && scores.count() == 3 && scores[1] == 100 && scores[2] == 275 && scores[3] == 500
     }
 }

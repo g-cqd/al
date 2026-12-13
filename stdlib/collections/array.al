@@ -5,11 +5,12 @@
 /// automatic geometric growth via `realloc`, and compile-time linear cleanup (`defer { a.release() }`).
 mod al.std.collections.array
 
+use al.std.core.ops
 use al.std.core.literals
 use al.std.collections.sequence
 
 /// Linear auto-growing heap-backed dynamic array (`Array<T>`, type sugar `[T]`).
-pub linear struct Array<T>: MutableCollection, ExpressibleByArrayLiteral {
+pub linear struct Array<T>: RandomAccessCollection, MutableCollection, EmptyInitializable, Releasable, ExpressibleByArrayLiteral {
     type Element = T
     type ArrayLiteralElement = T
     var data_ptr: u64
@@ -101,12 +102,21 @@ pub linear struct Array<T>: MutableCollection, ExpressibleByArrayLiteral {
 }
 
 suite "Array" {
-    test "Type-inferred [u8](), typed [u64] literals, subscript, for-in & partial decomposition" {
-        var bytes = [u8]()
-        defer { bytes.release() }
-        bytes.append(65)
-        bytes.append(66)
-        bytes.append(67)
+    test "All 6 empty construction forms, typed literals, subscript, for-in & partial decomposition" {
+        var a = Array<u8>.empty()
+        defer { a.release() }
+        var b = Array<u8>.empty
+        defer { b.release() }
+        var c = Array<u8>()
+        defer { c.release() }
+        var d: Array<u8> = .()
+        defer { d.release() }
+        var e: Array<u8> = []
+        defer { e.release() }
+        var f = [u8]()
+        defer { f.release() }
+
+        a.append(65); b.append(66); c.append(67); d.append(68); e.append(69); f.append(70)
 
         var nums: [u64] = [10, 20, 30, 40]
         defer { nums.release() }
@@ -118,7 +128,7 @@ suite "Array" {
         var rem_sum: u64 = 0
         for r in remaining { rem_sum = rem_sum +% r }
 
-        bytes.count() == 3 && bytes[0] == 65 && bytes[2] == 67
+        a[0] == 65 && b[0] == 66 && c[0] == 67 && d[0] == 68 && e[0] == 69 && f[0] == 70
             && nums.count() == 4 && nums[1] == 25 && total == 105
             && first == 100 && remaining.len == 3 && rem_sum == 900
     }

@@ -11,7 +11,12 @@ internal import Testing
 struct StdlibTests {
     private static let stdlibFiles = [
         "stdlib/core/error.al",
+        "stdlib/core/ops.al",
+        "stdlib/core/literals.al",
         "stdlib/core/units.al",
+        "stdlib/collections/sequence.al",
+        "stdlib/collections/array.al",
+        "stdlib/collections/dictionary.al",
         "stdlib/finance/decimal.al",
         "stdlib/testing/assert.al",
         "stdlib/testing/registry.al",
@@ -47,7 +52,7 @@ struct StdlibTests {
         "stdlib/collections/map.al",
         "stdlib/collections/owned.al",
         "stdlib/text/utf8.al",
-        "stdlib/text/string_buf.al"
+        "stdlib/text/string.al"
     ]
 
     private static let darwinOnlyRuntimeFiles: Set<String> = [

@@ -305,6 +305,8 @@ extension Checker {
             case .range(let lo, let hi, let inc):
                 let rw = { rewriteOverloadExpr($0, ctx: ctx, expectedType: nil) }
                 return .range(start: rw(lo), end: rw(hi), inclusive: inc)
+            case .spread(let inner):
+                return .spread(rewriteOverloadExpr(inner, ctx: ctx, expectedType: nil))
             case .binary(let op, let lhs, let rhs):
                 let rw = { rewriteOverloadExpr($0, ctx: ctx, expectedType: nil) }
                 return .binary(op, rw(lhs), rw(rhs))

@@ -59,6 +59,8 @@ extension LLVMEmitter {
                 return .span(.u64)
             case .dictLit:
                 return .structType("Dictionary__u64__u64")
+            case .spread(let inner):
+                return inferExprType(inner, ir: ir, hint: hint)
             case .cast(_, let ty): return resolveTypeExpr(ty)
             case .call(let callee, let gArgs, let args):
                 if case .member(.ident("reflect"), let rfn) = callee,

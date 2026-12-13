@@ -316,6 +316,8 @@ public enum CoverageAnalyzer {
             case .range(let lo, let hi, _):
                 scanExpr(lo, into: &out)
                 scanExpr(hi, into: &out)
+            case .spread(let inner):
+                scanExpr(inner, into: &out)
             case .unary(_, let i), .cast(let i, _), .moveExpr(let i), .mutExpr(let i), .awaitExpr(let i),
                 .tryExpr(let i), .tryPropagate(let i):
                 scanExpr(i, into: &out)

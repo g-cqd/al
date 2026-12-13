@@ -37,6 +37,22 @@ extension Checker {
         ctx: inout SugarRewriteContext
     ) -> Expr? {
         switch expr {
+            case .contextualInit(let args):
+                if args.isEmpty, ctx.hasMethod(typeName, "empty") {
+                    return .call(callee: .member(base: baseExpr, name: "empty"), genericArgs: [], args: [])
+                }
+                if !args.isEmpty, ctx.hasMethod(typeName, "create") {
+                    let rArgs = args.map {
+                        CallArg(
+                            label: $0.label,
+                            mode: $0.mode,
+                            value: rewriteExprSugar($0.value, env: env, ctx: &ctx),
+                            isSpread: $0.isSpread
+                        )
+                    }
+                    return .call(callee: .member(base: baseExpr, name: "create"), genericArgs: [], args: rArgs)
+                }
+                return nil
             case .intLit, .unary(.neg, .intLit):
                 guard ctx.hasMethod(typeName, "from_integer_literal") else { return nil }
                 return .call(
@@ -66,6 +82,12 @@ extension Checker {
                     args: [CallArg(label: nil, mode: .borrow, value: expr)]
                 )
             case .arrayLit(let elems):
+                if elems.contains(where: {
+                    guard case .spread = $0 else { return false }
+                    return true
+                }) {
+                    return nil
+                }
                 guard ctx.hasMethod(typeName, "from_array_literal") else { return nil }
                 let spanExpr = lowerArrayLitToStackSpan(elems, env: env, ctx: &ctx)
                 return .call(
@@ -136,6 +158,7 @@ extension Checker {
                 return
             }
         }
+        if tryRewriteCollectionConversionOrSpread(spec, env: &env, ctx: &ctx, into: &out) { return }
         if case .dictLit(let entries) = spec.val {
             let u64Ty = TypeExpr.named(name: "u64", args: [])
             let defaultTy = TypeExpr.named(name: "Dictionary", args: [u64Ty, u64Ty])
@@ -156,6 +179,66 @@ extension Checker {
         out.append(makeBind(spec.ty, rv))
     }
 
+    private static func tryRewriteCollectionConversionOrSpread(
+        _ spec: BindingRewriteSpec,
+        env: inout [String: AlType],
+        ctx: inout SugarRewriteContext,
+        into out: inout [Stmt]
+    ) -> Bool {
+        if case .call(.ident("Array"), let gArgs, let args) = spec.val, gArgs.isEmpty, args.count == 1 {
+            let srcExpr = args[0].value
+            let elemTyExpr = inferElementTypeExpr(of: srcExpr, env: env, ctx: ctx)
+            let targetTy: TypeExpr = spec.ty ?? .named(name: "Array", args: [elemTyExpr])
+            emitArrayLiteralBuilder(
+                BindingRewriteSpec(name: spec.name, ty: targetTy, val: spec.val, isVar: true),
+                baseExpr: .genericType(name: "Array", args: [elemTyExpr]),
+                elems: [.spread(srcExpr)],
+                env: &env,
+                ctx: &ctx,
+                into: &out
+            )
+            return true
+        }
+        if case .call(.ident("String"), let gArgs, let args) = spec.val, gArgs.isEmpty, args.count == 1,
+            ctx.hasMethod("String", "empty"), ctx.hasMethod("String", "append")
+        {
+            let targetTy: TypeExpr = spec.ty ?? .named(name: "String", args: [])
+            emitArrayLiteralBuilder(
+                BindingRewriteSpec(name: spec.name, ty: targetTy, val: spec.val, isVar: true),
+                baseExpr: .ident("String"),
+                elems: [.spread(args[0].value)],
+                env: &env,
+                ctx: &ctx,
+                into: &out
+            )
+            return true
+        }
+        if case .arrayLit(let elems) = spec.val, spec.ty == nil,
+            let sp = elems.first(where: {
+                guard case .spread = $0 else { return false }
+                return true
+            }),
+            case .spread(let inner) = sp
+        {
+            let elemTyExpr = inferElementTypeExpr(of: inner, env: env, ctx: ctx)
+            emitArrayLiteralBuilder(
+                BindingRewriteSpec(
+                    name: spec.name,
+                    ty: .named(name: "Array", args: [elemTyExpr]),
+                    val: spec.val,
+                    isVar: true
+                ),
+                baseExpr: .genericType(name: "Array", args: [elemTyExpr]),
+                elems: elems,
+                env: &env,
+                ctx: &ctx,
+                into: &out
+            )
+            return true
+        }
+        return false
+    }
+
     private static func tryEmitTypedSpanArrayLiteral(
         _ spec: BindingRewriteSpec,
         env: inout [String: AlType],
@@ -163,8 +246,7 @@ extension Checker {
         into out: inout [Stmt]
     ) -> Bool {
         guard let ty = spec.ty, case .named(let typeName, let args) = ty,
-            typeName == "Span", let elemTyExpr = args.first,
-            case .arrayLit(let elems) = spec.val, !elems.isEmpty
+            typeName == "Span", let elemTyExpr = args.first
         else { return false }
         var unusedDiags: [CheckDiagnostic] = []
         let elemAlTy = resolveType(
@@ -174,12 +256,22 @@ extension Checker {
             fn: "",
             into: &unusedDiags
         )
+        let rewrittenElems: [Expr]
+        switch spec.val {
+            case .arrayLit(let elems) where !elems.isEmpty:
+                rewrittenElems = elems.map { rewriteExprSugar($0, env: env, ctx: &ctx) }
+            case .stringLit(let raw) where spec.isVar && elemAlTy == .u8:
+                let bytes = decodeStringLiteralBytes(raw)
+                guard !bytes.isEmpty else { return false }
+                rewrittenElems = bytes.map { Expr.intLit(Int64($0)) }
+            default:
+                return false
+        }
         let allocCall = Expr.call(
             callee: .member(base: .ident("StackBuf"), name: stackBufAllocMethod(for: elemAlTy)),
             genericArgs: [],
-            args: [CallArg(label: nil, mode: .borrow, value: .intLit(Int64(elems.count)))]
+            args: [CallArg(label: nil, mode: .borrow, value: .intLit(Int64(rewrittenElems.count)))]
         )
-        let rewrittenElems = elems.map { rewriteExprSugar($0, env: env, ctx: &ctx) }
         ctx.flushPreStmts(into: &out)
         env[spec.name] = .span(elemAlTy)
         let targetName = spec.isVar ? spec.name : ctx.freshTemp("span")
@@ -193,6 +285,67 @@ extension Checker {
         return true
     }
 
+    private static func decodeStringLiteralBytes(_ raw: String) -> [UInt8] {
+        var s = raw
+        if s.hasPrefix("b\"") { s.removeFirst() }
+        if s.hasPrefix("\""), s.hasSuffix("\""), s.count >= 2 {
+            s.removeFirst()
+            s.removeLast()
+        }
+        var out: [UInt8] = []
+        let chars = Array(s)
+        var i = 0
+        while i < chars.count {
+            if chars[i] == "\\", i + 1 < chars.count {
+                switch chars[i + 1] {
+                    case "n": out.append(0x0A)
+                    case "r": out.append(0x0D)
+                    case "t": out.append(0x09)
+                    case "\\": out.append(0x5C)
+                    case "\"": out.append(0x22)
+                    case "'": out.append(0x27)
+                    case "0": out.append(0x00)
+                    default: out.append(contentsOf: String(chars[i + 1]).utf8)
+                }
+                i += 2
+            } else {
+                out.append(contentsOf: String(chars[i]).utf8)
+                i += 1
+            }
+        }
+        return out
+    }
+
+    static func typeExpr(from alType: AlType) -> TypeExpr {
+        switch alType.unwrappedSecret {
+            case .u8: .named(name: "u8", args: [])
+            case .u16: .named(name: "u16", args: [])
+            case .u32: .named(name: "u32", args: [])
+            case .u64: .named(name: "u64", args: [])
+            case .i32: .named(name: "i32", args: [])
+            case .i64: .named(name: "i64", args: [])
+            case .usize: .named(name: "usize", args: [])
+            case .f32: .named(name: "f32", args: [])
+            case .f64: .named(name: "f64", args: [])
+            case .bool: .named(name: "bool", args: [])
+            default: .named(name: "u64", args: [])
+        }
+    }
+
+    static func inferElementTypeExpr(of expr: Expr, env: [String: AlType], ctx: SugarRewriteContext) -> TypeExpr {
+        if case .stringLit = expr { return .named(name: "u8", args: []) }
+        if case .member(_, let m) = expr, m == "utf8" { return .named(name: "u8", args: []) }
+        if let ty = inferSugarType(expr, env: env, ctx: ctx) {
+            if case .span(let elem) = ty.unwrappedSecret { return typeExpr(from: elem) }
+            if let tn = nominalTypeName(ty) {
+                if tn == "String" || tn == "Str" { return .named(name: "u8", args: []) }
+                if let sig = ctx.fnSigs["\(tn).op_subscript"] { return typeExpr(from: sig.returnType) }
+                if let sig = ctx.fnSigs["\(tn).elem_at"] { return typeExpr(from: sig.returnType) }
+            }
+        }
+        return .named(name: "u8", args: [])
+    }
+
     private static func emitArrayLiteralBuilder(
         _ spec: BindingRewriteSpec,
         baseExpr: Expr,
@@ -202,7 +355,6 @@ extension Checker {
         into out: inout [Stmt]
     ) {
         let arrInit = Expr.call(callee: .member(base: baseExpr, name: "empty"), genericArgs: [], args: [])
-        let rewrittenElems = elems.map { rewriteExprSugar($0, env: env, ctx: &ctx) }
         ctx.flushPreStmts(into: &out)
         bindInferred(name: spec.name, type: spec.ty, value: arrInit, env: &env, ctx: ctx)
         out.append(
@@ -210,11 +362,32 @@ extension Checker {
                 ? .varBind(name: spec.name, type: spec.ty, value: arrInit)
                 : .letBind(name: spec.name, type: spec.ty, value: arrInit)
         )
-        for elem in rewrittenElems {
-            let arg = CallArg(label: nil, mode: .borrow, value: elem)
-            out.append(
-                .expr(.call(callee: .member(base: .ident(spec.name), name: "append"), genericArgs: [], args: [arg]))
-            )
+        for elem in elems {
+            if case .spread(let src) = elem {
+                let itemVar = ctx.freshTemp("el")
+                let appendStmt = Stmt.expr(
+                    .call(
+                        callee: .member(base: .ident(spec.name), name: "append"),
+                        genericArgs: [],
+                        args: [CallArg(label: nil, mode: .borrow, value: .ident(itemVar))]
+                    )
+                )
+                let loop = ForInStmt(
+                    binding: itemVar,
+                    collection: src,
+                    invariant: nil,
+                    limit: nil,
+                    body: BlockExpr(statements: [appendStmt], trailingExpr: nil)
+                )
+                desugarForIn(loop, env: &env, ctx: &ctx, into: &out)
+            } else {
+                let rElem = rewriteExprSugar(elem, env: env, ctx: &ctx)
+                ctx.flushPreStmts(into: &out)
+                let arg = CallArg(label: nil, mode: .borrow, value: rElem)
+                out.append(
+                    .expr(.call(callee: .member(base: .ident(spec.name), name: "append"), genericArgs: [], args: [arg]))
+                )
+            }
         }
     }
 

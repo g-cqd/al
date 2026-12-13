@@ -104,6 +104,8 @@ private struct GenericFnScanner {
             case .range(let lo, let hi, _):
                 scanExpr(lo)
                 scanExpr(hi)
+            case .spread(let inner):
+                scanExpr(inner)
             case .unary(_, let i), .cast(let i, _), .moveExpr(let i), .mutExpr(let i), .awaitExpr(let i),
                 .tryExpr(let i), .tryPropagate(let i):
                 scanExpr(i)
@@ -222,6 +224,8 @@ private struct GenericFnSubstitutor {
                 return .dictLit(entries.map { DictEntry(key: substExpr($0.key), value: substExpr($0.value)) })
             case .range(let lo, let hi, let inc):
                 return .range(start: substExpr(lo), end: substExpr(hi), inclusive: inc)
+            case .spread(let inner):
+                return .spread(substExpr(inner))
             case .call(let c, let g, let args):
                 return .call(
                     callee: substExpr(c),

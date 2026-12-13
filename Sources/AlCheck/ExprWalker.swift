@@ -65,6 +65,8 @@ public enum ExprWalker {
             case .range(let lo, let hi, _):
                 visit(lo, visitor)
                 visit(hi, visitor)
+            case .spread(let inner):
+                visit(inner, visitor)
             case .unary(_, let inner), .cast(let inner, _), .mutExpr(let inner), .moveExpr(let inner),
                 .awaitExpr(let inner), .tryExpr(let inner), .tryPropagate(let inner), .member(let inner, _):
                 visit(inner, visitor)
