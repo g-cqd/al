@@ -65,3 +65,17 @@ Upgraded `al2` to parse & emit value structs (`typedef struct { ... } T;`), desi
 | **Stage-2 Fixed Point (16 modules incl. LLVM backend, `156,659 B` → `144,698 B` C11)** | **`1.452 ms/pass`** | **`102.9 MB/s`** | `sha256(al2.c) == sha256(al3.c) == b53060be...f610`, **0 warnings** `-std=c11 -Wall -Wextra -Werror` |
 | **SH7 Direct LLVM IR (`bootstrap/emit/{llvm_expr,llvm_ast}.al`)** | **`0.005 ms/pass`** (`5 µs`) | **`55.5 MB/s`** | **Wheeler DDC parity PASS** (`al2 emit-c` == `al2 emit-llvm` == `5713252` under `clang -O3`) |
 | **SH8 Pure-`al` `MiniSat` + `RupChecker` (`bootstrap/verify/sat_rup.al`)** | **`118.95 µs` / 64-bit proof** | **`8,407` RUP-certified proofs/sec** | **2/2** tests passed under zero-Swift `al2` (64-lane XOR involution RUP-certified + forged proof rejected) |
+
+---
+
+## Milestones SH9 & SH11 — Strongly-Typed LLVM IR Builder (Zero String Concatenation in Lowering!)
+
+Replaced string-concatenation LLVM emission with a 4-module **strongly-typed LLVM IR Builder** (`bootstrap/emit/{llvm_ir_ty,llvm_builder,llvm_render,llvm_ast}.al`):
+- Nominal value types `LlvmTy`, `LlvmOp`, and `LlvmVal { reg, ty }` — impossible to mix types/opcodes/raw integers during lowering.
+- `LlvmBuilder` validates operand types at IR construction time, auto-inserts exact `ZExt`/`Trunc`/`icmp ne 0` coercions, and packs validated stride-2 instructions into flat `ir: Span<u64>` with **zero string operations**.
+- Isolated `LlvmRender` serializes validated `LlvmInst` streams (1:1 swappable with `libLLVM-C` / binary bitcode `.bc`).
+
+| Corpus / Stage | Pure-`al` Stage-2 `al2` (ZERO Swift!) | Throughput | Verification |
+|---|---:|---:|---|
+| **19-module Stage-2 Fixed Point (`200,464 B` → `189,844 B` C11, `339` syms)** | **`2.312 ms/pass`** | **`82.7 MB/s`** | `sha256(al2.c) == sha256(al3.c) == 1f2530d6...248b`, **0 warnings** `-std=c11 -Wall -Wextra -Werror` |
+| **SH11 Strongly-Typed LLVM IR (`StackBuf.alloc_u32` + `Span<u32>` + `if`/`else` + `for` + `as` casts)** | **`0.009 ms/pass`** (`9 µs`) | **`52.5 MB/s`** | **Wheeler DDC parity PASS** (`al2 emit-c` == `al2 emit-llvm` == `17275` under `clang -O3`), **0 `al lint` violations** |

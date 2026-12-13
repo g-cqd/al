@@ -25,7 +25,9 @@ STAGE1_FILES=(
   bootstrap/emit/c11_expr.al
   bootstrap/emit/c11_stmt.al
   bootstrap/emit/c11_ast.al
-  bootstrap/emit/llvm_expr.al
+  bootstrap/emit/llvm_ir_ty.al
+  bootstrap/emit/llvm_builder.al
+  bootstrap/emit/llvm_render.al
   bootstrap/emit/llvm_ast.al
   bootstrap/driver/al1_driver.al
 )
