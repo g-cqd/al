@@ -137,4 +137,59 @@ struct OverloadsAndObservableTests {
         let outcomes = try AlTestRunner.runTests(checked)
         #expect(outcomes.count == 1 && outcomes.allSatisfy(\.passed))
     }
+
+    @Test("Nested zero-arg trailing closures capture & mutate outer observable struct via zero-heap stack env")
+    func verifiesNestedTrailingClosureCaptureOnObservableStruct() throws {
+        let src = """
+            safe mod test.swiftui_nested_dsl
+
+            observable pub struct AppState {
+                pub var count: u64 = 0
+                pub var doubled: u64 { self.count * 2 }
+            }
+
+            pub struct ViewNode {
+                pub let tag: u32
+                pub let pad: u32 = 0
+
+                pub fun padding(self, _ all: u32) -> ViewNode {
+                    ViewNode(tag: self.tag, pad: all)
+                }
+            }
+
+            pub fun VStack(spacing: u32 = 8, _ content: () -> void) -> ViewNode {
+                content()
+                ViewNode(tag: 1, pad: spacing)
+            }
+
+            pub fun HStack(spacing: u32 = 4, _ content: () -> void) -> ViewNode {
+                content()
+                ViewNode(tag: 2, pad: spacing)
+            }
+
+            pub fun Button(_ title: Str, action: () -> void) -> ViewNode {
+                action()
+                ViewNode(tag: 3, pad: 0)
+            }
+
+            suite "SwiftUI-style nested zero-prefix DSL with capturing closures" {
+                test "VStack { HStack { Button { model.count += 1 } } } mutates outer observable struct cleanly" {
+                    var model: AppState = AppState()
+                    let root: ViewNode = VStack(spacing: 12) {
+                        let _row: ViewNode = HStack {
+                            let _btn: ViewNode = Button("Plus") {
+                                model.count += 21
+                            }
+                        }
+                    }.padding(16)
+                    root.tag == 1 && root.pad == 16 && model.count == 21 && model.doubled == 42 && model.obs_revision == 1
+                }
+            }
+            """
+        let parsed = try Parser.parse(src)
+        let checked = Checker.check(parsed)
+        #expect(checked.isValid, "diags: \(checked.diagnostics)")
+        let outcomes = try AlTestRunner.runTests(checked)
+        #expect(outcomes.count == 1 && outcomes.allSatisfy(\.passed))
+    }
 }

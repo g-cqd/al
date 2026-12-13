@@ -151,6 +151,20 @@ extension Checker {
         return best.map { ($0.candidate, $0.filledArgs) }
     }
 
+    private static func isClosureLike(_ expr: Expr) -> Bool {
+        switch expr {
+            case .block, .closure: return true
+            default: return false
+        }
+    }
+
+    private static func isFnTypeExpr(_ ty: TypeExpr) -> Bool {
+        switch ty {
+            case .fnType, .comptimeFun: return true
+            default: return false
+        }
+    }
+
     private static func matchOverloadCandidate(
         _ cand: OverloadCandidate,
         args: [CallArg],
@@ -164,17 +178,22 @@ extension Checker {
             let expectedLabel: String? = p.externalLabel == "_" ? nil : (p.externalLabel ?? p.name)
             if argIdx < args.count {
                 let arg = args[argIdx]
+                let closureMismatch = isClosureLike(arg.value) && !isFnTypeExpr(p.type)
                 let labelMatches: Bool =
-                    if expectedLabel == nil {
+                    if closureMismatch {
+                        false
+                    } else if expectedLabel == nil {
                         arg.label == nil
                     } else if arg.label == expectedLabel {
+                        true
+                    } else if isClosureLike(arg.value) && isFnTypeExpr(p.type) && arg.label == nil {
                         true
                     } else {
                         !strictLabels && arg.label == nil
                     }
                 if labelMatches {
                     let rVal = rewriteOverloadExpr(arg.value, ctx: ctx, expectedType: p.type)
-                    filled.append(CallArg(label: arg.label, value: rVal))
+                    filled.append(CallArg(label: arg.label, mode: arg.mode, value: rVal))
                     if arg.label == expectedLabel { score += 4 }
                     if let argTy = inferOverloadTypeName(rVal, ctx: ctx),
                         let pTy = overloadTypeBaseName(p.type), argTy == pTy
@@ -187,7 +206,7 @@ extension Checker {
             }
             if let defVal = p.defaultValue {
                 let rDef = rewriteOverloadExpr(defVal, ctx: ctx, expectedType: p.type)
-                filled.append(CallArg(label: expectedLabel, value: rDef))
+                filled.append(CallArg(label: expectedLabel, mode: .borrow, value: rDef))
                 score += 1
                 continue
             }
@@ -195,5 +214,45 @@ extension Checker {
         }
         guard argIdx == args.count else { return nil }
         return (filled, score)
+    }
+
+    static func inferOverloadTypeName(_ expr: Expr, ctx: OverloadRewriteCtx) -> String? {
+        switch expr {
+            case .ident(let n): return ctx.env[n]
+            case .floatLit: return "f32"
+            case .intLit: return "i32"
+            case .boolLit: return "bool"
+            case .stringLit: return "Str"
+            case .member(.ident(let base), let field):
+                if ctx.table.enumCases[base]?.contains(field) == true { return base }
+                if let owner = ctx.env[base] {
+                    if let f = ctx.table.structFields[owner]?.first(where: { $0.name == field }) {
+                        return overloadTypeBaseName(f.type)
+                    }
+                    return ctx.table.fnReturnTypeNames["\(owner).__get_\(field)"]
+                }
+                return nil
+            case .call(.ident(let name), _, _):
+                if ctx.table.structFields[name] != nil { return name }
+                if let enc = ctx.enclosingType, let rt = ctx.table.fnReturnTypeNames["\(enc).\(name)"] { return rt }
+                return ctx.table.fnReturnTypeNames[name]
+            case .call(.member(let baseExpr, let methodName), _, _):
+                if case .ident(let bName) = baseExpr {
+                    if ctx.table.enumCases[bName]?.contains(methodName) == true { return bName }
+                    if let owner = ctx.env[bName], let rt = ctx.table.fnReturnTypeNames["\(owner).\(methodName)"] {
+                        return rt
+                    }
+                    return ctx.table.fnReturnTypeNames["\(bName).\(methodName)"]
+                }
+                if let recv = inferOverloadTypeName(baseExpr, ctx: ctx) {
+                    return ctx.table.fnReturnTypeNames["\(recv).\(methodName)"]
+                }
+                return nil
+            case .tryExpr(let inner), .tryPropagate(let inner), .awaitExpr(let inner),
+                .moveExpr(let inner), .mutExpr(let inner):
+                return inferOverloadTypeName(inner, ctx: ctx)
+            default:
+                return nil
+        }
     }
 }

@@ -341,7 +341,11 @@ extension Checker {
             case .contextualInit(let args):
                 return .contextualInit(
                     args.map {
-                        CallArg(label: $0.label, value: rewriteOverloadExpr($0.value, ctx: ctx, expectedType: nil))
+                        CallArg(
+                            label: $0.label,
+                            mode: $0.mode,
+                            value: rewriteOverloadExpr($0.value, ctx: ctx, expectedType: nil)
+                        )
                     }
                 )
             default:
@@ -361,7 +365,11 @@ extension Checker {
         if ctx.table.enumCases[expName]?.contains(name) == true {
             if let mArgs = args {
                 let rArgs = mArgs.map {
-                    CallArg(label: $0.label, value: rewriteOverloadExpr($0.value, ctx: ctx, expectedType: nil))
+                    CallArg(
+                        label: $0.label,
+                        mode: $0.mode,
+                        value: rewriteOverloadExpr($0.value, ctx: ctx, expectedType: nil)
+                    )
                 }
                 return .call(callee: .member(base: .ident(expName), name: name), genericArgs: [], args: rArgs)
             }
@@ -370,7 +378,11 @@ extension Checker {
         if ctx.table.staticMethods[expName]?.contains(name) == true {
             let rArgs = (args ?? [])
                 .map {
-                    CallArg(label: $0.label, value: rewriteOverloadExpr($0.value, ctx: ctx, expectedType: nil))
+                    CallArg(
+                        label: $0.label,
+                        mode: $0.mode,
+                        value: rewriteOverloadExpr($0.value, ctx: ctx, expectedType: nil)
+                    )
                 }
             return rewriteOverloadCall(
                 callee: .member(base: .ident(expName), name: name),
@@ -408,7 +420,7 @@ extension Checker {
             return .call(callee: finalCallee, genericArgs: gArgs, args: matched.filledArgs)
         }
         let fallbackArgs = args.map {
-            CallArg(label: $0.label, value: rewriteOverloadExpr($0.value, ctx: ctx, expectedType: nil))
+            CallArg(label: $0.label, mode: $0.mode, value: rewriteOverloadExpr($0.value, ctx: ctx, expectedType: nil))
         }
         return .call(callee: rewrittenCallee, genericArgs: gArgs, args: fallbackArgs)
     }
@@ -445,13 +457,13 @@ extension Checker {
         args: [CallArg],
         ctx: OverloadRewriteCtx
     ) -> [CallArg] {
-        var byName: [String: Expr] = [:]
+        var byName: [String: CallArg] = [:]
         var positional: [CallArg] = []
         for (idx, a) in args.enumerated() {
             if let lbl = a.label {
-                byName[lbl] = a.value
+                byName[lbl] = a
             } else if idx < fields.count {
-                byName[fields[idx].name] = a.value
+                byName[fields[idx].name] = a
             } else {
                 positional.append(a)
             }
@@ -459,52 +471,24 @@ extension Checker {
         var out: [CallArg] = []
         for f in fields {
             if let provided = byName[f.name] {
-                out.append(CallArg(label: f.name, value: rewriteOverloadExpr(provided, ctx: ctx, expectedType: f.type)))
+                out.append(
+                    CallArg(
+                        label: f.name,
+                        mode: provided.mode,
+                        value: rewriteOverloadExpr(provided.value, ctx: ctx, expectedType: f.type)
+                    )
+                )
             } else if let defVal = f.defaultValue {
-                out.append(CallArg(label: f.name, value: rewriteOverloadExpr(defVal, ctx: ctx, expectedType: f.type)))
+                out.append(
+                    CallArg(
+                        label: f.name,
+                        mode: .borrow,
+                        value: rewriteOverloadExpr(defVal, ctx: ctx, expectedType: f.type)
+                    )
+                )
             }
         }
         out.append(contentsOf: positional)
         return out
-    }
-
-    static func inferOverloadTypeName(_ expr: Expr, ctx: OverloadRewriteCtx) -> String? {
-        switch expr {
-            case .ident(let n): return ctx.env[n]
-            case .floatLit: return "f32"
-            case .intLit: return "i32"
-            case .boolLit: return "bool"
-            case .stringLit: return "Str"
-            case .member(.ident(let base), let field):
-                if ctx.table.enumCases[base]?.contains(field) == true { return base }
-                if let owner = ctx.env[base] {
-                    if let f = ctx.table.structFields[owner]?.first(where: { $0.name == field }) {
-                        return overloadTypeBaseName(f.type)
-                    }
-                    return ctx.table.fnReturnTypeNames["\(owner).__get_\(field)"]
-                }
-                return nil
-            case .call(.ident(let name), _, _):
-                if ctx.table.structFields[name] != nil { return name }
-                if let enc = ctx.enclosingType, let rt = ctx.table.fnReturnTypeNames["\(enc).\(name)"] { return rt }
-                return ctx.table.fnReturnTypeNames[name]
-            case .call(.member(let baseExpr, let methodName), _, _):
-                if case .ident(let bName) = baseExpr {
-                    if ctx.table.enumCases[bName]?.contains(methodName) == true { return bName }
-                    if let owner = ctx.env[bName], let rt = ctx.table.fnReturnTypeNames["\(owner).\(methodName)"] {
-                        return rt
-                    }
-                    return ctx.table.fnReturnTypeNames["\(bName).\(methodName)"]
-                }
-                if let recv = inferOverloadTypeName(baseExpr, ctx: ctx) {
-                    return ctx.table.fnReturnTypeNames["\(recv).\(methodName)"]
-                }
-                return nil
-            case .tryExpr(let inner), .tryPropagate(let inner), .awaitExpr(let inner),
-                .moveExpr(let inner), .mutExpr(let inner):
-                return inferOverloadTypeName(inner, ctx: ctx)
-            default:
-                return nil
-        }
     }
 }
