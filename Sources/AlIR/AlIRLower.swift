@@ -1,16 +1,30 @@
 public import AlCheck
 internal import AlParse
 
-/// Lowers a typechecked `CheckedModule` into unified `AlIR` with attached integer proof facts.
+/// Lowers a typechecked `CheckedModule` into unified `AlIR` with attached `FormalSAT`-proven integer facts.
 public enum AlIRLower {
-    public static func lower(_ checked: CheckedModule, defaultTensorShape: [Int] = [1, 64, 1, 32]) -> AlIRModule {
+    /// Lowers `checked` into `AlIR`. Pass `verifiedFunctions` from `AlVerify.Verifier` to restrict
+    /// `requires`-derived integer range/divisibility proof propagation strictly to formally verified functions.
+    public static func lower(
+        _ checked: CheckedModule,
+        defaultTensorShape: [Int] = [1, 64, 1, 32],
+        verifiedFunctions: Set<String>? = nil
+    ) -> AlIRModule {
         let start = checked.module.localDeclStartIndex
         var functions: [AlIRFunction] = []
         for decl in checked.module.declarations.dropFirst(start) {
             if case .function(let fn) = decl, !fn.isNative, fn.genericParams.isEmpty,
                 let sig = checked.functionTypes[fn.name]
             {
-                functions.append(lowerFunction(fn, sig: sig, defaultShape: defaultTensorShape))
+                let allowContractProofs = verifiedFunctions?.contains(fn.name) ?? true
+                functions.append(
+                    lowerFunction(
+                        fn,
+                        sig: sig,
+                        defaultShape: defaultTensorShape,
+                        propagateRequiresProofs: allowContractProofs
+                    )
+                )
             }
         }
         return AlIRModule(name: checked.module.name.joined(separator: "."), functions: functions)
@@ -39,7 +53,8 @@ public enum AlIRLower {
     private static func lowerFunction(
         _ fn: FunctionDecl,
         sig: FunctionSignature,
-        defaultShape: [Int]
+        defaultShape: [Int],
+        propagateRequiresProofs: Bool
     ) -> AlIRFunction {
         let engine: ComputeEngine =
             switch fn.target {
@@ -48,12 +63,25 @@ public enum AlIRLower {
                 default: .cpu
             }
         let symShape = defaultShape.map(SymDim.constant)
+        let contractFacts = propagateRequiresProofs ? extractRequiresProofs(fn.spec?.requires ?? []) : [:]
         var builder = Builder(isANE: engine == .ane, defaultShape: symShape)
         var params: [AlIRParam] = []
 
         for (p, ty) in zip(fn.params, sig.params) {
             let id = builder.allocID()
-            let (irTy, proofs) = lowerParamType(name: p.name, type: ty, engine: engine, shape: symShape)
+            var (irTy, proofs) = lowerParamType(name: p.name, type: ty, engine: engine, shape: symShape)
+            if let extra = contractFacts[p.name] {
+                proofs.formUnion(extra)
+            }
+            if case .span(let elem, .symbol(let symName, let lo, _), let layout) = irTy,
+                let div = extractDivisibility(from: proofs)
+            {
+                irTy = .span(
+                    element: elem,
+                    length: .symbol(name: symName, lowerBound: max(lo, div), divisibleBy: div),
+                    layout: layout
+                )
+            }
             params.append(AlIRParam(id: id, name: p.name, type: irTy, isMutable: p.mode == .mut, proofs: proofs))
             builder.env[p.name] = id
         }

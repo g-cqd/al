@@ -4,12 +4,13 @@ public import Foundation
 /// TargetProfile-driven code generator translating optimized unified `AlIR` functions to:
 /// - **Apple GPU (M1–M4 / A14–A18):** `simdgroup_matrix` tiled contractions with register-fused epilogues.
 /// - **Apple GPU (M5–M6 / A19–A20, `apple10`–`apple11`):** Metal 4 `mpp::tensor_ops::matmul2d` Neural
-///   Accelerator contractions with `FormalSAT`-proven static-extent slicing.
+///   Accelerator contractions with `FormalSAT`-proven static-extent slicing and in-register
+///   `cooperative_tensor` fused activation epilogues.
 /// - **Apple Neural Engine (A11–A20 / M1–M6 / Watch S6–S11+):** Whole-graph MIL 1.3 partitioned by
-///   `minDispatchWorkFLOPs`, lowering `silu` for A11–A13 and fusing INT8/INT4 dequant on `h13`–`h19`.
+///   `minDispatchWorkFLOPs`, lowering `silu` for A11–A13 and packing real INT8/INT4 `BLOBFILE` weights.
 public enum AlIRCodegen {
     public enum ANEPlacementDecision: Sendable, Equatable {
-        case offloadToANE(milText: String, target: ANEArchitecture, opset: ANEMILOpset)
+        case offloadToANE(milText: String, weights: Data, target: ANEArchitecture, opset: ANEMILOpset)
         case keepOnHostOrGPU(reason: String)
     }
 
@@ -17,6 +18,7 @@ public enum AlIRCodegen {
         public let source: String
         public let kernelName: String
         public let usesMetal4NeuralAccelerator: Bool
+        public let usesCooperativeTensorEpilogue: Bool
         public let usesStaticExtentSlicing: Bool
         public let fusedEpilogueCount: Int
     }
@@ -42,16 +44,19 @@ public enum AlIRCodegen {
         let tileM = max(profile.preferredTileM, 8)
         let tileN = max(profile.preferredTileN, 8)
         if profile.matrixUnit == .metal4NeuralAccelerator {
+            let usesCoopEpilogue = !epilogue.isEmpty
             let src = emitMetal4NeuralAccelMatmul(
                 name: fn.name,
                 tileM: tileM,
                 tileN: tileN,
-                staticSliced: staticSliced
+                staticSliced: staticSliced,
+                epilogue: epilogue
             )
             return GPUContractionArtifact(
                 source: src,
                 kernelName: fn.name,
                 usesMetal4NeuralAccelerator: true,
+                usesCooperativeTensorEpilogue: usesCoopEpilogue,
                 usesStaticExtentSlicing: staticSliced,
                 fusedEpilogueCount: epilogue.count
             )
@@ -67,9 +72,43 @@ public enum AlIRCodegen {
             source: src,
             kernelName: fn.name,
             usesMetal4NeuralAccelerator: false,
+            usesCooperativeTensorEpilogue: false,
             usesStaticExtentSlicing: staticSliced,
             fusedEpilogueCount: epilogue.count
         )
+    }
+
+    /// Compiles an `AlIRCodegen.GPUContractionArtifact` through `xcrun metal -std=metal4.0` -> portable
+    /// `.metallib` (supports both direct `op.run` and Metal 4 `cooperative_tensor` fused epilogues).
+    public static func compileGPUContractionMetallib(
+        _ artifact: GPUContractionArtifact,
+        platform: MetalPlatform = .macOS
+    ) throws(MetalEmitError) -> Data {
+        let fm = FileManager.default
+        let workDir = fm.temporaryDirectory.appendingPathComponent("al-ir-mtllib-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: workDir) }
+        do {
+            try fm.createDirectory(at: workDir, withIntermediateDirectories: true)
+        } catch {
+            throw MetalEmitError("failed to create temp dir: \(error)")
+        }
+        let mFile = workDir.appendingPathComponent("kernel.metal")
+        let airFile = workDir.appendingPathComponent("kernel.air")
+        let libFile = workDir.appendingPathComponent("kernel.metallib")
+        do {
+            try artifact.source.write(to: mFile, atomically: true, encoding: .utf8)
+        } catch {
+            throw MetalEmitError("failed to write contraction source: \(error)")
+        }
+        try XcrunProcess.run([
+            "--sdk", platform.sdkName, "metal", "-std=metal4.0", "-O2", "-c", mFile.path, "-o", airFile.path
+        ])
+        try XcrunProcess.run(["--sdk", platform.sdkName, "metallib", airFile.path, "-o", libFile.path])
+        do {
+            return try Data(contentsOf: libFile)
+        } catch {
+            throw MetalEmitError("failed to read compiled metallib: \(error)")
+        }
     }
 
     /// Compiles an `AlIRCodegen.GPUContractionArtifact` through `xcrun metal -std=metal4.0` -> `.metallib`
@@ -79,6 +118,7 @@ public enum AlIRCodegen {
         arch: String,
         platform: MetalPlatform = .macOS
     ) throws(MetalEmitError) -> (metallib: Data, archive: Data) {
+        let metallib = try compileGPUContractionMetallib(artifact, platform: platform)
         let fm = FileManager.default
         let workDir = fm.temporaryDirectory.appendingPathComponent("al-ir-gpu-\(UUID().uuidString)")
         defer { try? fm.removeItem(at: workDir) }
@@ -87,8 +127,6 @@ public enum AlIRCodegen {
         } catch {
             throw MetalEmitError("failed to create temp dir: \(error)")
         }
-        let mFile = workDir.appendingPathComponent("kernel.metal")
-        let airFile = workDir.appendingPathComponent("kernel.air")
         let libFile = workDir.appendingPathComponent("kernel.metallib")
         let scFile = workDir.appendingPathComponent("pipelines.mtlp-json")
         let outFile = workDir.appendingPathComponent("out.agx.bin")
@@ -100,23 +138,20 @@ public enum AlIRCodegen {
             }
             """
         do {
-            try artifact.source.write(to: mFile, atomically: true, encoding: .utf8)
+            try metallib.write(to: libFile)
             try scriptJSON.write(to: scFile, atomically: true, encoding: .utf8)
         } catch {
             throw MetalEmitError("failed to write contraction inputs: \(error)")
         }
 
         let resolvedArch = AGXArchitecture.resolveArchName(arch)
-        try XcrunProcess.run(["--sdk", platform.sdkName, "metal", "-std=metal4.0", "-c", mFile.path, "-o", airFile.path]
-        )
-        try XcrunProcess.run(["--sdk", platform.sdkName, "metallib", airFile.path, "-o", libFile.path])
         try XcrunProcess.run([
             "metal-tt", "-arch", resolvedArch,
             "-platform_version", platform.metalTTPlatform, "27.0", "27.0",
             "-o", outFile.path, scFile.path, libFile.path
         ])
         do {
-            return (try Data(contentsOf: libFile), try Data(contentsOf: outFile))
+            return (metallib, try Data(contentsOf: outFile))
         } catch {
             throw MetalEmitError("failed to read compiled contraction outputs: \(error)")
         }
@@ -126,12 +161,45 @@ public enum AlIRCodegen {
         name: String,
         tileM: Int,
         tileN: Int,
-        staticSliced: Bool
+        staticSliced: Bool,
+        epilogue: [AlIREpilogueStage]
     ) -> String {
         let sliceComment =
             staticSliced
             ? "// FormalSAT-proven static extents (zero edge-bounds checks)"
             : "// Dynamic inner extent slicing"
+        let hasEpilogue = !epilogue.isEmpty
+        let outElem = hasEpilogue ? "float" : "half"
+        let runBody: String
+        if hasEpilogue {
+            let epilogueLines =
+                epilogue.compactMap { stage -> String? in
+                    switch stage {
+                        case .activation(.relu): return "            ct[i] = max(ct[i], 0.0f);"
+                        case .activation(.silu): return "            ct[i] = ct[i] / (1.0f + exp(-ct[i]));"
+                        case .activation(.sigmoid): return "            ct[i] = 1.0f / (1.0f + exp(-ct[i]));"
+                        case .activation(.tanh): return "            ct[i] = tanh(ct[i]);"
+                        case .activation(.gelu):
+                            return
+                                "            ct[i] = 0.5f * ct[i] * (1.0f + tanh(0.79788456f * (ct[i] + 0.044715f * ct[i] * ct[i] * ct[i])));"
+                        default: return nil
+                    }
+                }
+                .joined(separator: "\n")
+            runBody = """
+                    auto ct = op.get_destination_cooperative_tensor<decltype(sA), decltype(sB), float>();
+                    op.run(sA, sB, ct);
+                    #pragma clang loop unroll(full)
+                    for (int i = 0; i < ct.get_capacity(); ++i) {
+                        if (ct.is_valid_element(i)) {
+                \(epilogueLines)
+                        }
+                    }
+                    ct.store(sC);
+                """
+        } else {
+            runBody = "    op.run(sA, sB, sC);"
+        }
         return """
             #include <metal_stdlib>
             #include <metal_tensor>
@@ -144,14 +212,14 @@ public enum AlIRCodegen {
                 uint2 tgid [[threadgroup_position_in_grid]],
                 tensor<device half, dextents<int, 2>> A,
                 tensor<device half, dextents<int, 2>> B,
-                tensor<device half, dextents<int, 2>> C)
+                tensor<device \(outElem), dextents<int, 2>> C)
             {
                 constexpr auto desc = matmul2d_descriptor(\(tileM), \(tileN), dynamic_length_v<int>);
                 matmul2d<desc, execution_simdgroups<4>> op;
                 auto sA = A.slice<dynamic_extent, \(tileM)>(0, int(tgid.y) * \(tileM));
                 auto sB = B.slice<\(tileN), dynamic_extent>(int(tgid.x) * \(tileN), 0);
                 auto sC = C.slice<\(tileN), \(tileM)>(int(tgid.x) * \(tileN), int(tgid.y) * \(tileM));
-                op.run(sA, sB, sC);
+            \(runBody)
             }
             """
     }

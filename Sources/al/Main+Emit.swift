@@ -6,6 +6,8 @@ internal import AlEmitMetal
 internal import AlEmitObject
 internal import AlEmitWasm
 internal import AlEmitX86_64
+internal import AlIR
+internal import AlVerify
 internal import Foundation
 
 extension AlCLI {
@@ -41,23 +43,31 @@ extension AlCLI {
                     label: "x86-64+AVX2",
                     outPath: outPath
                 )
-            case "llvm":
-                let ir = LLVMEmitter.emit(checked, debugSourcePath: debugPath)
-                try writeOrPrint(bytes: Array(ir.utf8), text: ir, label: "LLVM IR", outPath: outPath)
-            case "llvm-ios":
-                let ir = LLVMEmitter.emit(checked, platform: .iosArm64, debugSourcePath: debugPath)
-                try writeOrPrint(bytes: Array(ir.utf8), text: ir, label: "LLVM IR (iOS arm64)", outPath: outPath)
-            case "llvm-ios-sim":
-                let ir = LLVMEmitter.emit(checked, platform: .iosArm64Simulator, debugSourcePath: debugPath)
-                try writeOrPrint(
-                    bytes: Array(ir.utf8),
-                    text: ir,
-                    label: "LLVM IR (iOS Simulator arm64)",
-                    outPath: outPath
-                )
-            case "llvm-linux":
-                let ir = LLVMEmitter.emit(checked, platform: .linuxX86_64, debugSourcePath: debugPath)
-                try writeOrPrint(bytes: Array(ir.utf8), text: ir, label: "LLVM IR (Linux x86-64)", outPath: outPath)
+            case "llvm", "llvm-ios", "llvm-ios-sim", "llvm-linux":
+                let llvmPlatform: LLVMEmitter.TargetPlatform =
+                    switch target {
+                        case "llvm-ios": .iosArm64
+                        case "llvm-ios-sim": .iosArm64Simulator
+                        case "llvm-linux": .linuxX86_64
+                        default: .darwinArm64
+                    }
+                let ir: String
+                if args.contains("--opt") {
+                    let profile = resolveCPUProfile(arch: optionValue(args, flag: "--arch"), platform: llvmPlatform)
+                    let report = Verifier.verify(checked)
+                    let verifiedFns = Set(report.receipts.filter { $0.status == .proven }.map(\.functionName))
+                    ir =
+                        LLVMEmitter.emitOptimized(
+                            checked,
+                            profile: profile,
+                            verifiedFunctions: verifiedFns,
+                            platform: llvmPlatform
+                        )
+                        .llvmIR
+                } else {
+                    ir = LLVMEmitter.emit(checked, platform: llvmPlatform, debugSourcePath: debugPath)
+                }
+                try writeOrPrint(bytes: Array(ir.utf8), text: ir, label: "LLVM IR (\(target))", outPath: outPath)
             case "macho":
                 let obj = MachOObjectEmitter.emit(try Arm64Emitter.emit(checked))
                 try writeBinary(obj, defaultPath: "out.o", label: "Mach-O arm64 .o", outPath: outPath)
@@ -88,10 +98,13 @@ extension AlCLI {
         outPath: String?
     ) throws {
         let explicitArch = optionValue(args, flag: "--arch")
+        let cacheDir = optionValue(args, flag: "--cache-dir")
+        let useOpt = args.contains("--opt")
+        let irMod: AlIRModule? = useOpt ? buildOptimizedIR(checked, arch: explicitArch) : nil
         switch target {
             case "metal-air", "metal-air-ios":
                 let plat: MetalPlatform = target == "metal-air-ios" ? .iOS : .macOS
-                let emitted = try MetalAIREmitter.emit(checked, platform: plat)
+                let emitted = try MetalAIREmitter.emit(checked, irModule: irMod, platform: plat)
                 try writeOrPrint(
                     bytes: Array(emitted.airIR.utf8),
                     text: emitted.airIR,
@@ -107,24 +120,17 @@ extension AlCLI {
                     label: plat == .iOS ? "Metal metallib (iOS)" : "Metal metallib",
                     outPath: outPath
                 )
-            case "agx2", "agx2-ios":
-                let plat: MetalPlatform = target == "agx2-ios" ? .iOS : .macOS
-                let arch = explicitArch ?? plat.defaultAGX2Arch
-                let (bin, _) = try MetalAIRToolchain.compileAGXArchive(checked, arch: arch, platform: plat)
+            case "agx2", "agx2-ios", "agx3", "agx3-ios":
+                let isIOS = target.hasSuffix("-ios")
+                let isAGX2 = target.hasPrefix("agx2")
+                let plat: MetalPlatform = isIOS ? .iOS : .macOS
+                let arch = explicitArch ?? (isAGX2 ? plat.defaultAGX2Arch : plat.defaultAGX3Arch)
+                let bin = try compileCachedAGX(checked, arch: arch, platform: plat, cacheDir: cacheDir)
+                let defName = "out.\(isAGX2 ? "agx2" : "agx3")\(isIOS ? ".ios" : "").bin"
                 try writeBinary(
                     Array(bin),
-                    defaultPath: plat == .iOS ? "out.agx2.ios.bin" : "out.agx2.bin",
-                    label: "AGX2 (\(arch))",
-                    outPath: outPath
-                )
-            case "agx3", "agx3-ios":
-                let plat: MetalPlatform = target == "agx3-ios" ? .iOS : .macOS
-                let arch = explicitArch ?? plat.defaultAGX3Arch
-                let (bin, _) = try MetalAIRToolchain.compileAGXArchive(checked, arch: arch, platform: plat)
-                try writeBinary(
-                    Array(bin),
-                    defaultPath: plat == .iOS ? "out.agx3.ios.bin" : "out.agx3.bin",
-                    label: "AGX3 (\(arch))",
+                    defaultPath: defName,
+                    label: "\(isAGX2 ? "AGX2" : "AGX3") (\(arch))",
                     outPath: outPath
                 )
             case "ane-mil":
@@ -138,15 +144,63 @@ extension AlCLI {
                 )
             case "ane-hwx":
                 let arch = explicitArch ?? "h15g"
-                let (hwx, mil) = try ANEToolchain.compileHWX(checked, arch: arch)
+                let hwx = try compileCachedANEHWX(checked, arch: arch, cacheDir: cacheDir)
+                let resolved = ANEArchitecture.named(arch)?.name ?? arch
                 try writeBinary(
                     Array(hwx),
-                    defaultPath: "out.\(mil.target.name).hwx",
-                    label: "ANE HWX (\(mil.target.name))",
+                    defaultPath: "out.\(resolved).hwx",
+                    label: "ANE HWX (\(resolved))",
                     outPath: outPath
                 )
             default:
                 break
+        }
+    }
+
+    private static func resolveCPUProfile(arch: String?, platform: LLVMEmitter.TargetPlatform) -> TargetProfile {
+        if let a = arch?.lowercased() {
+            if a == "m4" || a == "m5" || a == "m6" || a == "sme" { return .cpuArm64M4Plus }
+            if a == "x86_64" || a == "avx2" { return .cpuX86_64AVX2 }
+        }
+        return platform == .linuxX86_64 ? .cpuX86_64AVX2 : .cpuArm64M1ToM3
+    }
+
+    private static func buildOptimizedIR(_ checked: CheckedModule, arch: String?) -> AlIRModule {
+        let report = Verifier.verify(checked)
+        let verifiedFns = Set(report.receipts.filter { $0.status == .proven }.map(\.functionName))
+        let ir = AlIRLower.lower(checked, verifiedFunctions: verifiedFns)
+        let profile = TargetProfile.forGPU(arch ?? "m4")
+        return AlIROptimizer.optimize(ir, for: profile).module
+    }
+
+    private static func compileCachedAGX(
+        _ checked: CheckedModule,
+        arch: String,
+        platform: MetalPlatform,
+        cacheDir: String?
+    ) throws -> Data {
+        guard let cacheDir, let fn = AlIRLower.lower(checked).functions.first else {
+            return try MetalAIRToolchain.compileAGXArchive(checked, arch: arch, platform: platform).archiveData
+        }
+        var cache = TargetArtifactCache(directoryPath: cacheDir)
+        let key = TargetArtifactCache.gpuKey(for: fn, arch: arch)
+        return try cache.lookupOrInsert(key) {
+            try MetalAIRToolchain.compileAGXArchive(checked, arch: arch, platform: platform).archiveData
+        }
+    }
+
+    private static func compileCachedANEHWX(
+        _ checked: CheckedModule,
+        arch: String,
+        cacheDir: String?
+    ) throws -> Data {
+        guard let cacheDir, let fn = AlIRLower.lower(checked).functions.first else {
+            return try ANEToolchain.compileHWX(checked, arch: arch).hwxData
+        }
+        var cache = TargetArtifactCache(directoryPath: cacheDir)
+        let key = TargetArtifactCache.aneKey(for: fn, arch: arch)
+        return try cache.lookupOrInsert(key) {
+            try ANEToolchain.compileHWX(checked, arch: arch).hwxData
         }
     }
 

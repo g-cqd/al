@@ -1,4 +1,5 @@
 public import AlCheck
+public import AlIR
 internal import AlParse
 
 /// Target Apple OS platform for Metal AIR emission and `metal`/`metal-tt` compilation.
@@ -99,9 +100,12 @@ public enum MetalAIREmitter {
     }
 
     /// Emits Apple AIR LLVM IR for every `target(metal)` / `target(agx2)` / `target(agx3)` function
-    /// (or all eligible public functions when `includeUntagged == true`).
+    /// (or all eligible public functions when `includeUntagged == true`). When `irModule` is supplied,
+    /// `FormalSAT`-proven `AlIR` parameter facts (`nonNull`, `noAlias`, `aligned`) are emitted directly
+    /// onto AIR buffer parameter attributes.
     public static func emit(
         _ checked: CheckedModule,
+        irModule: AlIRModule? = nil,
         platform: MetalPlatform = .macOS,
         deploymentOSVersion: (major: Int, minor: Int) = (27, 2),
         includeUntagged: Bool = false
@@ -113,14 +117,22 @@ public enum MetalAIREmitter {
             )
         }
 
+        let irFnsByName: [String: AlIRFunction] =
+            irModule.map { Dictionary(uniqueKeysWithValues: $0.functions.map { ($0.name, $0) }) } ?? [:]
+
         var fnBodies: [String] = []
         var kernelMDEntries: [(sig: String, name: String, params: [AIRParam])] = []
         var usedIntrinsics: Set<String> = []
 
         for (symName, fn, sig) in kernels {
             let params = try classifyParams(fn: fn, sig: sig)
+            let irProofs =
+                irFnsByName[fn.name]
+                .map {
+                    Dictionary(uniqueKeysWithValues: $0.params.map { ($0.name, $0.proofs) })
+                } ?? [:]
             var builder = AIRBuilder()
-            let (paramDecls, fnSigTypes) = bindParams(params, into: &builder)
+            let (paramDecls, fnSigTypes) = bindParams(params, proofsByParam: irProofs, into: &builder)
             emitBlock(fn.body, into: &builder)
             if !builder.terminated { builder.emit("ret void") }
             usedIntrinsics.formUnion(builder.intrinsics)
@@ -234,18 +246,30 @@ public enum MetalAIREmitter {
 
     private static func bindParams(
         _ params: [AIRParam],
+        proofsByParam: [String: Set<ProofFact>],
         into b: inout AIRBuilder
     ) -> (decls: [String], sigTypes: [String]) {
         var decls: [String] = []
         var sigTypes: [String] = []
         for (idx, p) in params.enumerated() {
             let argReg = "%p\(idx)"
+            let proofs = proofsByParam[p.name] ?? []
             switch p.kind {
                 case .deviceBuffer(let elem, let writable, _):
                     let elemIR = airScalarType(elem) ?? "float"
                     let ptrTy = "\(elemIR) addrspace(1)*"
                     let rwAttr = writable ? "writeonly" : "readonly"
-                    decls.append("\(ptrTy) nocapture noundef \(rwAttr) \"air-buffer-no-alias\" \(argReg)")
+                    var extra: [String] = []
+                    if proofs.contains(.noAlias) { extra.append("noalias") }
+                    if proofs.contains(.nonNull) { extra.append("nonnull") }
+                    for f in proofs {
+                        if case .aligned(let bytes) = f, bytes >= 4 {
+                            extra.append("align \(bytes)")
+                            break
+                        }
+                    }
+                    let extraStr = extra.isEmpty ? "" : " " + extra.joined(separator: " ")
+                    decls.append("\(ptrTy)\(extraStr) nocapture noundef \(rwAttr) \"air-buffer-no-alias\" \(argReg)")
                     sigTypes.append(ptrTy)
                     b.buffers[p.name] = (argReg, elem)
                 case .constantScalar(let scalarTy, _):

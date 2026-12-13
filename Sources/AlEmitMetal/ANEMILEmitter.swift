@@ -109,12 +109,21 @@ public enum ANEMILEmitter {
         )
     }
 
-    /// Formats a finite float in fixed-point MIL spelling; returns `nil` when scientific notation would be required.
+    /// Hand-rolled locale-safe fixed-point MIL spelling (never uses C-locale `String(format:)` so
+    /// decimal-comma locales cannot corrupt MIL syntax); returns `nil` when exponent notation is needed.
     public static func fixedPointLiteral(_ value: Double) -> String? {
         guard value.isFinite else { return nil }
         let absV = abs(value)
         if absV != 0.0 && (absV < 1e-6 || absV >= 1e9) { return nil }
-        return String(format: "%.6f", value)
+        let scale = 1_000_000.0
+        let scaled = (value * scale).rounded()
+        guard scaled.isFinite, abs(scaled) < 9.2e18 else { return nil }
+        let mag = UInt64(abs(scaled))
+        let whole = mag / 1_000_000
+        var frac = String(mag % 1_000_000)
+        if frac.count < 6 { frac = String(repeating: "0", count: 6 - frac.count) + frac }
+        let sign = (scaled < 0) ? "-" : ""
+        return "\(sign)\(whole).\(frac)"
     }
 
     /// Exact C-style UTF-8 byte order matching ANEC's surface-index sorting (`MILBinding.precedes`).

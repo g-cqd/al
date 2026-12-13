@@ -1,6 +1,7 @@
 internal import AemiJSON
 internal import AlCheck
 internal import AlParse
+internal import AlProcess
 internal import Foundation
 
 /// Per-file institutional trust-boundary & assurance provenance report.
@@ -259,22 +260,15 @@ public enum TrustBoundaryAuditor {
         var failed: [String] = []
         for f in smtFiles {
             let full = (directory as NSString).appendingPathComponent(f)
-            let proc = Process()
-            proc.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-            proc.arguments = [solverCommand, full]
-            let pipe = Pipe()
-            proc.standardOutput = pipe
-            proc.standardError = pipe
-            do {
-                try proc.run()
-                proc.waitUntilExit()
-                let out = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                if proc.terminationStatus != 0 || !out.hasPrefix("unsat") {
-                    failed.append("\(f): \(out)")
-                }
-            } catch {
-                failed.append("\(f): \(error)")
+            let res = AlProcess.run(
+                "/usr/bin/env",
+                args: [solverCommand, full],
+                captureStdout: true,
+                captureStderr: true
+            )
+            let out = res.combinedOutput.trimmingCharacters(in: .whitespacesAndNewlines)
+            if res.status != 0 || !out.hasPrefix("unsat") {
+                failed.append("\(f): \(out)")
             }
         }
         return (smtFiles.count, failed)

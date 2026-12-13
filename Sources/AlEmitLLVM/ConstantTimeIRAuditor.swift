@@ -1,5 +1,6 @@
 public import AlCheck
 internal import AlParse
+internal import AlProcess
 internal import Foundation
 
 /// Machine/IR-level constant-time audit violation detected in emitted LLVM IR.
@@ -73,20 +74,9 @@ public enum ConstantTimeIRAuditor {
     /// division (`udiv`/`sdiv`/`div`/`idiv`) instructions in final machine code.
     public static func auditObjectCode(objectPath: String, ctSymbols: Set<String>) -> [ConstantTimeIRViolation] {
         guard !ctSymbols.isEmpty, FileManager.default.fileExists(atPath: objectPath) else { return [] }
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: "/usr/bin/objdump")
-        proc.arguments = ["-d", objectPath]
-        let pipe = Pipe()
-        proc.standardOutput = pipe
-        proc.standardError = Pipe()
-        do {
-            try proc.run()
-            proc.waitUntilExit()
-        } catch {
-            return []
-        }
-        guard proc.terminationStatus == 0 else { return [] }
-        let disasm = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        let out = AlProcess.run("/usr/bin/objdump", args: ["-d", objectPath], captureStdout: true, captureStderr: false)
+        guard out.status == 0 else { return [] }
+        let disasm = out.stdout
         let targetNames = Set(ctSymbols.map { $0.replacingOccurrences(of: ".", with: "__") })
 
         var activeFn: String?

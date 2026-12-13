@@ -1,4 +1,5 @@
 internal import AemiJSON
+internal import AlProcess
 internal import Foundation
 
 /// Compact JSON content-addressed verdict cache (`.al-mutate-cache/store.json`, ~150 B/mutant, zero build blobs!).
@@ -112,21 +113,14 @@ public struct AlAcceptedMutantsFile: Sendable, Equatable, Codable {
 public enum AlGitDiffScope {
     /// Returns the set of 1-based added/modified line numbers in `filePath` compared to `diffBase`.
     public static func changedLines(for filePath: String, diffBase: String) -> Set<Int>? {
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: "/usr/bin/git")
-        proc.arguments = ["diff", "--unified=0", "--no-color", diffBase, "--", filePath]
-        let pipe = Pipe()
-        proc.standardOutput = pipe
-        proc.standardError = FileHandle.nullDevice
-        do {
-            try proc.run()
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            proc.waitUntilExit()
-            guard proc.terminationStatus == 0 else { return nil }
-            return parseUnifiedDiffAddedLines(String(decoding: data, as: UTF8.self))
-        } catch {
-            return nil
-        }
+        let out = AlProcess.run(
+            "/usr/bin/git",
+            args: ["diff", "--unified=0", "--no-color", diffBase, "--", filePath],
+            captureStdout: true,
+            captureStderr: false
+        )
+        guard out.status == 0 else { return nil }
+        return parseUnifiedDiffAddedLines(out.stdout)
     }
 
     /// Parses unified diff hunk headers (`@@ -a,b +c,d @@`) into 1-based changed line numbers.

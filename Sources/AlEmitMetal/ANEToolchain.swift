@@ -153,9 +153,11 @@ public enum ANEToolchain {
         return try ANEHWXArchive.audit(hwx)
     }
 
-    /// Compiles raw Apple MIL text to `0xBEEFFACE` HWX bytes via `ANECompiler.framework`.
+    /// Compiles raw Apple MIL text (and optional packed `ANEWeightsBlob` `weights/weight.bin`)
+    /// to `0xBEEFFACE` HWX bytes via `ANECompiler.framework`.
     public static func compileMILToHWX(
         _ milText: String,
+        weights: Data? = nil,
         targetArchitecture: String
     ) throws(MetalEmitError) -> Data {
         #if os(macOS)
@@ -185,8 +187,13 @@ public enum ANEToolchain {
             let hwxFile = workDir.appendingPathComponent("model.hwx")
             do {
                 try milText.write(to: milFile, atomically: true, encoding: .utf8)
+                if let weights, !weights.isEmpty {
+                    let weightsDir = workDir.appendingPathComponent("weights")
+                    try fm.createDirectory(at: weightsDir, withIntermediateDirectories: true)
+                    try weights.write(to: weightsDir.appendingPathComponent("weight.bin"))
+                }
             } catch {
-                throw MetalEmitError("failed to write MIL file: \(error)")
+                throw MetalEmitError("failed to write MIL / weights files: \(error)")
             }
 
             // ANECCompile concatenates directory prefix + filename directly: trailing slash is mandatory.

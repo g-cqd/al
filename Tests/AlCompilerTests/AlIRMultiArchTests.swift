@@ -325,7 +325,7 @@ struct AlIRMultiArchTests {
                 aneArch: try #require(ANEArchitecture.named("a11")),
                 ignoreDispatchFloor: true
             )
-            if case .offloadToANE(let mil, _, let opset) = a11Decision {
+            if case .offloadToANE(let mil, _, _, let opset) = a11Decision {
                 #expect(opset == .ios15 && mil.contains("sigmoid(") && !mil.contains("= silu("))
             } else {
                 Issue.record("expected offloadToANE for A11")
@@ -340,11 +340,11 @@ struct AlIRMultiArchTests {
                     aneArch: arch,
                     ignoreDispatchFloor: true
                 )
-                guard case .offloadToANE(let mil, _, _) = dec else {
+                guard case .offloadToANE(let mil, let weights, _, _) = dec else {
                     Issue.record("expected offloadToANE for \(alias)")
                     continue
                 }
-                let hwx = try ANEToolchain.compileMILToHWX(mil, targetArchitecture: arch.name)
+                let hwx = try ANEToolchain.compileMILToHWX(mil, weights: weights, targetArchitecture: arch.name)
                 let audit = try ANEHWXArchive.audit(hwx)
                 #expect(audit.cpuSubtype == expectedSub && audit.textByteCount > 0)
             }

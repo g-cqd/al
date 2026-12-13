@@ -3,6 +3,7 @@ internal import AlEmitC
 internal import AlEmitLLVM
 internal import AlLink
 internal import AlParse
+internal import AlProcess
 internal import CAlBootstrap
 internal import Foundation
 
@@ -342,17 +343,10 @@ extension AlCLI {
     }
 
     private static func runSelfHostProcess(_ exe: String, args: [String]) -> Int32 {
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: exe)
-        proc.arguments = args
-        do {
-            try proc.run()
-            proc.waitUntilExit()
-            return proc.terminationStatus
-        } catch {
-            writeStderr("al selfhost exec error: \(error)\n")
-            return 1
-        }
+        let out = AlProcess.run(exe, args: args, captureStdout: true, captureStderr: true)
+        if !out.stdout.isEmpty { print(out.stdout, terminator: "") }
+        if !out.stderr.isEmpty { writeStderr(out.stderr) }
+        return out.status
     }
 
     /// Minimal 24-line C `main(argc, argv)` argv-forwarding shim — ALL file I/O, lexing,

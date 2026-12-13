@@ -1,5 +1,6 @@
 public import AlEmitArm64
 internal import AlEmitObject
+internal import AlProcess
 internal import Foundation
 
 public struct LinkError: Error, Sendable, Equatable {
@@ -209,20 +210,7 @@ public enum LinkerDriver {
     }
 
     public static func runTool(_ path: String, _ args: [String]) -> (Int32, String) {
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: path)
-        proc.arguments = args
-        let pipe = Pipe()
-        proc.standardOutput = pipe
-        proc.standardError = pipe
-        do {
-            try proc.run()
-            // Drain pipe BEFORE waitUntilExit to avoid 64 KB pipe-buffer deadlocks on verbose output.
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            proc.waitUntilExit()
-            return (proc.terminationStatus, String(decoding: data, as: UTF8.self))
-        } catch {
-            return (1, String(describing: error))
-        }
+        let out = AlProcess.run(path, args: args, captureStdout: true, captureStderr: true)
+        return (out.status, out.combinedOutput)
     }
 }

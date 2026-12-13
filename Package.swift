@@ -41,6 +41,7 @@ let package = Package(
     name: "al",
     platforms: [.macOS(.v15)],
     products: [
+        .library(name: "AlProcess", targets: ["AlProcess"]),
         .library(name: "AlLex", targets: ["AlLex"]),
         .library(name: "AlParse", targets: ["AlParse"]),
         .library(name: "AlCheck", targets: ["AlCheck"]),
@@ -64,6 +65,15 @@ let package = Package(
     ],
     dependencies: packageDependencies,
     targets: [
+        .target(
+            name: "AlProcess",
+            dependencies: [
+                .product(name: "AemiProcess", package: "Aemi"),
+                .product(name: "Subprocess", package: "swift-subprocess"),
+                .product(name: "SystemPackage", package: "swift-system")
+            ],
+            swiftSettings: strictSettings
+        ),
         .target(
             name: "CAlBootstrap",
             publicHeadersPath: "include"
@@ -100,6 +110,7 @@ let package = Package(
             dependencies: [
                 "AlParse",
                 "AlCheck",
+                "AlProcess",
                 .product(name: "AemiDigest", package: "Aemi"),
                 .product(name: "AemiJSON", package: "AemiJSON"),
                 .product(name: "FormalSAT", package: "AemiFormal"),
@@ -125,13 +136,13 @@ let package = Package(
             swiftSettings: strictSettings
         ),
         .target(
-            name: "AlEmitLLVM",
+            name: "AlIR",
             dependencies: ["AlParse", "AlCheck"],
             swiftSettings: strictSettings
         ),
         .target(
-            name: "AlIR",
-            dependencies: ["AlParse", "AlCheck"],
+            name: "AlEmitLLVM",
+            dependencies: ["AlParse", "AlCheck", "AlIR", "AlProcess"],
             swiftSettings: strictSettings
         ),
         .target(
@@ -140,9 +151,7 @@ let package = Package(
                 "AlParse",
                 "AlCheck",
                 "AlIR",
-                .product(name: "AemiProcess", package: "Aemi"),
-                .product(name: "Subprocess", package: "swift-subprocess"),
-                .product(name: "SystemPackage", package: "swift-system")
+                "AlProcess"
             ],
             swiftSettings: strictSettings
         ),
@@ -158,12 +167,12 @@ let package = Package(
         ),
         .target(
             name: "AlLink",
-            dependencies: ["AlCheck", "AlEmitArm64", "AlEmitLLVM", "AlEmitObject", "AlParse"],
+            dependencies: ["AlCheck", "AlEmitArm64", "AlEmitLLVM", "AlEmitObject", "AlParse", "AlProcess"],
             swiftSettings: strictSettings
         ),
         .target(
             name: "AlBindgenSwift",
-            dependencies: ["AlParse", "AlCheck", "AlVerify", "AlEmitC", "AlEmitLLVM"],
+            dependencies: ["AlParse", "AlCheck", "AlVerify", "AlEmitC", "AlEmitLLVM", "AlProcess"],
             swiftSettings: strictSettings
         ),
         .target(
@@ -175,6 +184,7 @@ let package = Package(
                 "AlVerify",
                 "AlEmitLLVM",
                 "AlLink",
+                "AlProcess",
                 .product(name: "AemiJSON", package: "AemiJSON")
             ],
             swiftSettings: strictSettings
@@ -230,6 +240,7 @@ let package = Package(
             name: "al",
             dependencies: [
                 "CAlBootstrap",
+                "AlProcess",
                 "AlLex",
                 "AlParse",
                 "AlCheck",
@@ -258,6 +269,7 @@ let package = Package(
             name: "AlCompilerTests",
             dependencies: [
                 "CAlBootstrap",
+                "AlProcess",
                 "AlLex",
                 "AlParse",
                 "AlCheck",

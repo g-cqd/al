@@ -2,6 +2,7 @@ public import AlCheck
 internal import AlEmitLLVM
 internal import AlLink
 public import AlParse
+internal import AlProcess
 internal import Foundation
 
 /// Runtime outcome of one mutant executed inside a batched LLVM Mutant Schema binary.
@@ -164,20 +165,8 @@ public enum AlSchemaRunner {
     }
 
     private static func runProcess(_ executable: String, args: [String]) -> (status: Int32, stdout: String) {
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: executable)
-        proc.arguments = args
-        let pipe = Pipe()
-        proc.standardOutput = pipe
-        proc.standardError = FileHandle.nullDevice
-        do {
-            try proc.run()
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            proc.waitUntilExit()
-            return (proc.terminationStatus, String(decoding: data, as: UTF8.self))
-        } catch {
-            return (-1, "")
-        }
+        let out = AlProcess.run(executable, args: args, captureStdout: true, captureStderr: false)
+        return (out.status, out.stdout)
     }
 
     private static func directoryBytes(_ url: URL) -> UInt64 {

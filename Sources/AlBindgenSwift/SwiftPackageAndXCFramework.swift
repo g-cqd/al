@@ -2,6 +2,7 @@ public import AlCheck
 internal import AlEmitC
 internal import AlEmitLLVM
 internal import AlParse
+internal import AlProcess
 internal import AlVerify
 internal import Foundation
 
@@ -258,36 +259,19 @@ public enum SwiftPackageAndXCFramework {
     }
 
     private static func sdkIsInstalled(_ sdk: String) -> Bool {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
-        p.arguments = ["--sdk", sdk, "--show-sdk-path"]
-        p.standardOutput = Pipe()
-        p.standardError = Pipe()
-        do {
-            try p.run()
-            p.waitUntilExit()
-            return p.terminationStatus == 0
-        } catch {
-            return false
-        }
+        let out = AlProcess.run(
+            "/usr/bin/xcrun",
+            args: ["--sdk", sdk, "--show-sdk-path"],
+            captureStdout: false,
+            captureStderr: false
+        )
+        return out.status == 0
     }
 
     private static func runTool(_ path: String, _ args: [String]) throws(SwiftBindgenError) {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: path)
-        p.arguments = args
-        let errPipe = Pipe()
-        p.standardOutput = Pipe()
-        p.standardError = errPipe
-        do {
-            try p.run()
-            p.waitUntilExit()
-        } catch {
-            throw SwiftBindgenError("failed to run \(path): \(error)")
-        }
-        if p.terminationStatus != 0 {
-            let errText = String(decoding: errPipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-            throw SwiftBindgenError("\(path) failed (exit \(p.terminationStatus)): \(errText)")
+        let out = AlProcess.run(path, args: args, captureStdout: false, captureStderr: true)
+        if out.status != 0 {
+            throw SwiftBindgenError("\(path) failed (exit \(out.status)): \(out.stderr)")
         }
     }
 }

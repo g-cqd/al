@@ -1,9 +1,10 @@
 public import AlIR
 public import Foundation
 
-/// Content-addressed binary cache deduplicating compiled GPU (`AGX`) and ANE (`HWX`) slices by
-/// `(semanticHash, machineCodeClass, osBuild)`. Portable AIR `.metallib` and MIL `program(1.3)` remain
-/// canonical truth; OS updates invalidate cached slices cleanly via `osBuild`.
+/// Content-addressed binary cache (in-memory + optional on-disk directory) deduplicating compiled
+/// GPU (`AGX`) and ANE (`HWX`) slices by `(semanticHash, machineCodeClass, osBuild)`.
+/// Portable AIR `.metallib` and MIL `program(1.3)` remain canonical truth; OS updates invalidate
+/// cached slices cleanly via `osBuild`.
 public struct TargetArtifactCache: Sendable {
     public struct Key: Sendable, Equatable, Hashable {
         public let semanticHash: String
@@ -15,6 +16,13 @@ public struct TargetArtifactCache: Sendable {
             self.machineCodeClass = machineCodeClass
             self.osBuild = osBuild
         }
+
+        public var filename: String {
+            let safeBuild = osBuild.map { ch -> Character in
+                (ch.isASCII && (ch.isLetter || ch.isNumber || ch == "." || ch == "-")) ? ch : "_"
+            }
+            return "\(semanticHash)_\(machineCodeClass)_\(String(safeBuild)).bin"
+        }
     }
 
     public struct Stats: Sendable, Equatable {
@@ -24,9 +32,12 @@ public struct TargetArtifactCache: Sendable {
     }
 
     private var store: [Key: Data] = [:]
+    public let directoryPath: String?
     public private(set) var stats = Stats()
 
-    public init() {}
+    public init(directoryPath: String? = nil) {
+        self.directoryPath = directoryPath
+    }
 
     /// Resolves a deduplicated cache key for a GPU architecture (`24 parts -> 6 classes`).
     public static func gpuKey(
@@ -54,10 +65,24 @@ public struct TargetArtifactCache: Sendable {
             stats.hits += 1
             return cached
         }
+        if let dir = directoryPath {
+            let fileURL = URL(fileURLWithPath: dir).appendingPathComponent(key.filename)
+            if let diskData = try? Data(contentsOf: fileURL) {
+                store[key] = diskData
+                stats.hits += 1
+                stats.uniqueEntries = store.count
+                return diskData
+            }
+        }
         stats.misses += 1
         let data = try build()
         store[key] = data
         stats.uniqueEntries = store.count
+        if let dir = directoryPath {
+            let dirURL = URL(fileURLWithPath: dir)
+            try? FileManager.default.createDirectory(at: dirURL, withIntermediateDirectories: true)
+            try? data.write(to: dirURL.appendingPathComponent(key.filename), options: .atomic)
+        }
         return data
     }
 
