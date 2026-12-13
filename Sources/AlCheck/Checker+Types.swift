@@ -6,6 +6,8 @@ extension Checker {
         typeConformances: [String: [TypeExpr]],
         protocols: [String: ProtocolDecl],
         fnSigs: [String: FunctionSignature],
+        linearTypes: Set<String> = [],
+        enumNames: Set<String> = [],
         into diagnostics: inout [CheckDiagnostic]
     ) {
         func allRequirements(of protoName: String, visited: inout Set<String>) -> [(String, FunctionDecl)] {
@@ -23,17 +25,98 @@ extension Checker {
             for protoExpr in protos {
                 guard case .named(let protoName, _) = protoExpr else { continue }
                 var visited: Set<String> = []
-                for (sourceProto, req) in allRequirements(of: protoName, visited: &visited)
-                where fnSigs["\(typeName).\(req.name)"] == nil {
-                    diagnostics.append(
-                        CheckDiagnostic(
-                            message:
-                                "type '\(typeName)' does not conform to protocol '\(sourceProto)': missing method '\(req.name)'",
-                            functionName: typeName
+                for (sourceProto, req) in allRequirements(of: protoName, visited: &visited) {
+                    guard let implSig = fnSigs["\(typeName).\(req.name)"] else {
+                        diagnostics.append(
+                            CheckDiagnostic(
+                                message:
+                                    "type '\(typeName)' does not conform to protocol '\(sourceProto)': missing method '\(req.name)'",
+                                functionName: typeName
+                            )
                         )
+                        continue
+                    }
+                    checkRequirementSignature(
+                        ProtoReqSigCheck(
+                            typeName: typeName,
+                            sourceProto: sourceProto,
+                            req: req,
+                            implSig: implSig,
+                            linearTypes: linearTypes,
+                            enumNames: enumNames
+                        ),
+                        into: &diagnostics
                     )
                 }
             }
+        }
+    }
+
+    private struct ProtoReqSigCheck {
+        let typeName: String
+        let sourceProto: String
+        let req: FunctionDecl
+        let implSig: FunctionSignature
+        let linearTypes: Set<String>
+        let enumNames: Set<String>
+    }
+
+    private static func checkRequirementSignature(
+        _ info: ProtoReqSigCheck,
+        into diagnostics: inout [CheckDiagnostic]
+    ) {
+        var scratch: [CheckDiagnostic] = []
+        let expectedParams = info.req.params.map { param -> AlType in
+            if param.name == "self" { return .structType(info.typeName) }
+            let resolved = resolveType(
+                param.type,
+                linearTypes: info.linearTypes,
+                enumNames: info.enumNames,
+                fn: info.sourceProto,
+                into: &scratch
+            )
+            return resolved == .structType("Self") ? .structType(info.typeName) : resolved
+        }
+        let expectedRet: AlType =
+            info.req.returnType.map {
+                let r = resolveType(
+                    $0,
+                    linearTypes: info.linearTypes,
+                    enumNames: info.enumNames,
+                    fn: info.sourceProto,
+                    into: &scratch
+                )
+                return r == .structType("Self") ? .structType(info.typeName) : r
+            } ?? .void
+
+        guard info.implSig.params.count == expectedParams.count else {
+            diagnostics.append(
+                CheckDiagnostic(
+                    message:
+                        "type '\(info.typeName)' does not conform to protocol '\(info.sourceProto)': method '\(info.req.name)' expects \(expectedParams.count) parameter(s), found \(info.implSig.params.count)",
+                    functionName: info.typeName
+                )
+            )
+            return
+        }
+        for (idx, (exp, got)) in zip(expectedParams, info.implSig.params).enumerated() where exp != got {
+            if idx == 0 && info.req.params[0].name == "self" { continue }
+            diagnostics.append(
+                CheckDiagnostic(
+                    message:
+                        "type '\(info.typeName)' does not conform to protocol '\(info.sourceProto)': parameter \(idx) of '\(info.req.name)' has wrong type",
+                    functionName: info.typeName
+                )
+            )
+        }
+        if expectedRet != info.implSig.returnType {
+            diagnostics.append(
+                CheckDiagnostic(
+                    message:
+                        "type '\(info.typeName)' does not conform to protocol '\(info.sourceProto)': method '\(info.req.name)' has wrong return type",
+                    functionName: info.typeName
+                )
+            )
         }
     }
 

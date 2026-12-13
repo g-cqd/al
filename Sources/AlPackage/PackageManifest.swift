@@ -68,12 +68,19 @@ public struct PackageManifest: Sendable, Equatable {
                     case "name": name = unquote(val)
                     case "version": version = unquote(val)
                     case "policy": policy = try parsePolicy(unquote(val))
-                    default: break
+                    case "edition", "description", "license", "authors": break
+                    default:
+                        throw PackageError("unknown key '\(key)' in [package] section of al.toml")
                 }
             } else if section == "dependencies" {
                 deps.append(try parseDependency(name: key, inlineTable: val))
-            } else if section == "workspace", key == "members" {
+            } else if section == "workspace" {
+                guard key == "members" else {
+                    throw PackageError("unknown key '\(key)' in [workspace] section of al.toml")
+                }
                 workspaceMembers = parseOrderedStringArray(val)
+            } else {
+                throw PackageError("unknown section '[\(section)]' in al.toml")
             }
         }
 
@@ -104,7 +111,8 @@ public struct PackageManifest: Sendable, Equatable {
                 case "path": path = unquote(val)
                 case "min_policy": minPolicy = try parsePolicy(unquote(val))
                 case "allow_effects": allowed = parseStringArray(val)
-                default: break
+                default:
+                    throw PackageError("unknown key '\(key)' in dependency '\(name)' of al.toml")
             }
         }
         guard !path.isEmpty else { throw PackageError("dependency '\(name)' missing 'path'") }

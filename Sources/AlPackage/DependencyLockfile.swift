@@ -1,4 +1,5 @@
 public import AlParse
+internal import AlVerify
 internal import Foundation
 
 extension DependencyGraph {
@@ -75,7 +76,9 @@ extension DependencyGraph {
                 source: source,
                 target: target,
                 policy: "\(node.manifest.policy)",
-                dependencyHashes: depHashes
+                dependencyHashes: depHashes,
+                extraSources: PackageBuilder.collectPackageInputs(in: node.directory),
+                schemaVersion: "al-build-v2|\(ProofCache.schemaVersion)"
             )
             computedByName[node.name] = hash
             if let expected = lockedHashes[node.name], expected != hash {

@@ -89,8 +89,9 @@ public enum LinkerDriver {
         proc.standardError = pipe
         do {
             try proc.run()
-            proc.waitUntilExit()
+            // Drain pipe BEFORE waitUntilExit to avoid 64 KB pipe-buffer deadlocks on verbose linker output.
             let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            proc.waitUntilExit()
             return (proc.terminationStatus, String(decoding: data, as: UTF8.self))
         } catch {
             return (1, String(describing: error))

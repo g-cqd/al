@@ -44,6 +44,8 @@ extension AlCLI {
                     print("initialized al package at \(dir)")
                 case "sbom":
                     print(try SbomGenerator.generateJSON(packageDir: dir))
+                case "swift-c11", "xcframework", "bindgen-swift":
+                    runSwiftBindgenSubcommand(sub: sub, args: args)
                 default:
                     writeStderr("unknown al pkg subcommand '\(sub)'\n")
                     exit(1)

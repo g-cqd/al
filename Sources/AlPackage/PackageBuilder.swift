@@ -92,11 +92,16 @@ public enum PackageBuilder {
             throw PackageError("package '\(manifest.name)' missing 'src/lib.al'")
         }
 
+        // Hash ALL .al files inside the package `src/` tree + `al.toml` + ProofCache schema version
+        // so editing ANY imported intra-package module invalidates cached artifacts & proofs!
+        let extraSources = collectPackageInputs(in: dir)
         let key = BuildCache.contentKey(
             source: source,
             target: env.target,
             policy: "\(manifest.policy)",
-            dependencyHashes: depHashes
+            dependencyHashes: depHashes,
+            extraSources: extraSources,
+            schemaVersion: "al-build-v2|\(ProofCache.schemaVersion)"
         )
 
         let artifactURL = env.outDir.appendingPathComponent("\(manifest.name).\(fileExtension(for: env.target))")
@@ -230,5 +235,26 @@ public enum PackageBuilder {
             throw PackageError("failed writing al.lock: \(error)")
         }
         return lockURL.path
+    }
+
+    static func collectPackageInputs(in dir: URL) -> [(relativePath: String, contents: String)] {
+        var out: [(relativePath: String, contents: String)] = []
+        let manifestURL = dir.appendingPathComponent("al.toml")
+        if let mTxt = try? String(contentsOf: manifestURL, encoding: .utf8) {
+            out.append(("al.toml", mTxt))
+        }
+        let srcDir = dir.appendingPathComponent("src")
+        if let enumerator = FileManager.default.enumerator(at: srcDir, includingPropertiesForKeys: nil) {
+            let prefix = srcDir.path + "/"
+            for case let fileURL as URL in enumerator where fileURL.pathExtension == "al" {
+                let rel =
+                    fileURL.path.hasPrefix(prefix)
+                    ? String(fileURL.path.dropFirst(prefix.count)) : fileURL.lastPathComponent
+                if rel != "lib.al", let contents = try? String(contentsOf: fileURL, encoding: .utf8) {
+                    out.append(("src/\(rel)", contents))
+                }
+            }
+        }
+        return out
     }
 }
