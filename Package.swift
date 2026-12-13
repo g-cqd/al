@@ -74,6 +74,7 @@ let package = Package(
             dependencies: [
                 "AlLex",
                 "AlParse",
+                "CAlBootstrap",
                 .product(name: "FormalSupport", package: "AemiFormal"),
                 .product(name: "TLC", package: "AemiFormal")
             ],

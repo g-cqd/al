@@ -38,7 +38,8 @@ pub struct Atomic<T> {
     var value: T
 
     /// Creates a new hardware atomic initialized to `initial`.
-    pub fun create(_ initial: T) -> Atomic<T> {
+    pub fun create(_ initial: T) -> Atomic<T>
+    spec { ensures result.value == initial } {
         Atomic<T>(value: initial)
     }
 

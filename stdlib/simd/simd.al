@@ -9,10 +9,13 @@ mod al.std.simd
 ///   - WebAssembly: `v128` SIMD
 pub struct SimdOps {
     /// Vectorized `u64` XOR-accumulate over 2-lane `Simd2<u64>` pairs.
-    pub fun xor_sum_u64(_ a: Span<u64>, _ b: Span<u64>) -> u64 {
+    pub fun xor_sum_u64(_ a: Span<u64>, _ b: Span<u64>) -> u64
+    spec {
+        requires a.len <= b.len && a.len <= 1_000_000_000
+    } {
         var acc: Simd2<u64> = Simd2<u64>.zero()
         var i: usize = 0
-        for i + 2 <= a.len limit a.len - i {
+        for i + 2 <= a.len limit a.len - i invariant i <= a.len {
             let va: Simd2<u64> = Simd2<u64>.load(a, at: i)
             let vb: Simd2<u64> = Simd2<u64>.load(b, at: i)
             acc = acc.eor3(va, vb)

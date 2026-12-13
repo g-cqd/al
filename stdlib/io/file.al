@@ -146,7 +146,11 @@ pub struct InMemoryFileSystem: FileSystem {
     ///
     /// @param byte_len Simulated number of bytes written.
     /// @throws IoError `permission_denied(errno_code)` when a fault was injected.
-    pub fun record_write(mut self, byte_len: usize) throws(IoError) {
+    pub fun record_write(mut self, byte_len: usize) throws(IoError)
+    spec {
+        requires self.open_count < 0xFFFFFFFF
+        requires self.bytes_written <= 1_000_000_000 && byte_len <= 1_000_000_000
+    } {
         if self.injected_errno != 0 {
             let err: i32 = self.injected_errno
             self.injected_errno = 0

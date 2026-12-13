@@ -135,17 +135,6 @@ extension LLVMEmitter {
         return "noundef "
     }
 
-    static func emitConcurrencyExternsIfNeeded(in module: CheckedModule) -> String {
-        let usesMutex = module.structLayouts.keys.contains { $0.hasPrefix("Mutex__") }
-        guard usesMutex else { return "" }
-        return """
-            declare void @os_unfair_lock_lock(ptr)
-            declare void @os_unfair_lock_unlock(ptr)
-            declare zeroext i1 @os_unfair_lock_trylock(ptr)
-
-            """
-    }
-
     static func specializeTypeName(_ base: String, args: [TypeExpr]) -> String? {
         guard !args.isEmpty else { return nil }
         var parts: [String] = []

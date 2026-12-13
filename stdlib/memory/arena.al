@@ -98,14 +98,19 @@ pub struct Rooted<T> {
     /// @param offset Starting word offset inside the owning arena.
     /// @param value Value stored at `offset`.
     /// @returns Rooted handle carrying `value` and its arena `offset`.
-    pub fun create(offset: usize, _ value: T) -> Rooted<T> {
+    pub fun create(offset: usize, _ value: T) -> Rooted<T>
+    spec {
+        ensures result.offset == offset
+        ensures result.value == value
+    } {
         Rooted<T>(offset: offset, value: value)
     }
 
     /// Reads the value carried by this [[Rooted]] handle.
     ///
     /// @returns Stored value `T`.
-    pub fun get(self) -> T {
+    pub fun get(self) -> T
+    spec { ensures result == self.value } {
         self.value
     }
 }

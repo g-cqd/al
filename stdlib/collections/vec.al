@@ -52,7 +52,10 @@ pub struct Vec<T> {
     /// @param storage Backing mutable `Span<T>`.
     /// @param value Element to append.
     /// @throws VecError `capacity_exceeded` when `self.len >= storage.len`.
-    pub fun push(mut self, mut storage: Span<T>, _ value: T) throws(VecError) {
+    pub fun push(mut self, mut storage: Span<T>, _ value: T) throws(VecError)
+    spec {
+        requires self.len < self.cap && self.len < storage.len && self.len < 1_000_000_000
+    } {
         if self.len >= self.cap || self.len >= storage.len {
             throw VecError.capacity_exceeded
         }
@@ -66,7 +69,10 @@ pub struct Vec<T> {
     /// @param index Zero-based element index.
     /// @returns Element value at `storage[index]`.
     /// @throws VecError `out_of_bounds` when `index >= self.len`.
-    pub fun get(self, _ storage: Span<T>, at index: usize) throws(VecError) -> T {
+    pub fun get(self, _ storage: Span<T>, at index: usize) throws(VecError) -> T
+    spec {
+        requires index < self.len && index < storage.len
+    } {
         if index >= self.len || index >= storage.len {
             throw VecError.out_of_bounds(index)
         }
@@ -74,7 +80,10 @@ pub struct Vec<T> {
     }
 
     /// Pops and returns the last element, throwing `VecError.empty` when empty.
-    pub fun pop(mut self, _ storage: Span<T>) throws(VecError) -> T {
+    pub fun pop(mut self, _ storage: Span<T>) throws(VecError) -> T
+    spec {
+        requires self.len > 0 && self.len <= storage.len
+    } {
         if self.len == 0 || self.len > storage.len {
             throw VecError.empty
         }
@@ -83,11 +92,14 @@ pub struct Vec<T> {
     }
 
     /// Reverses `storage[0..<self.len]` in place.
-    pub fun reverse(self, mut storage: Span<T>) {
+    pub fun reverse(self, mut storage: Span<T>)
+    spec {
+        requires self.len <= storage.len && self.len <= 1_000_000_000
+    } {
         if self.len <= 1 || self.len > storage.len { return }
         var lo: usize = 0
         var hi: usize = self.len - 1
-        for lo < hi limit hi - lo {
+        for lo < hi limit hi invariant lo < storage.len && hi < storage.len {
             let tmp: T = storage[lo]
             storage[lo] = storage[hi]
             storage[hi] = tmp

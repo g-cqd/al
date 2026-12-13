@@ -21,7 +21,8 @@ pub global actor MainActor {
 
     /// Opts a pure helper out of `MainActor` isolation via `nonisolated`.
     nonisolated
-    pub fun executor_tag() -> u32 { 1 }
+    pub fun executor_tag() -> u32
+    spec { ensures result == 1 } { 1 }
 }
 
 /// Structured task lifecycle states (0=pending, 1=running, 2=completed, 3=cancelled).

@@ -31,7 +31,11 @@ pub struct Argon2 {
     }
 
     /// RFC 9106 BlaMka multiply-add: `x + y + 2 * lo32(x) * lo32(y) (mod 2^64)`.
-    pub fun blamka(_ x: u64, _ y: u64) -> u64 {
+    pub fun blamka(_ x: u64, _ y: u64) -> u64
+    spec {
+        effects constant_time, no_alloc, no_recursion
+        ensures result == (x +% y +% (2 *% ((x & 0xFFFFFFFF) *% (y & 0xFFFFFFFF))))
+    } {
         x +% y +% (2 *% ((x & 0xFFFFFFFF) *% (y & 0xFFFFFFFF)))
     }
 

@@ -44,7 +44,11 @@ pub struct Mutex<T>: Lockable {
     var value: T
 
     /// Creates an unlocked `Mutex<T>` owning `initial`.
-    pub fun create(_ initial: T) -> Mutex<T> {
+    pub fun create(_ initial: T) -> Mutex<T>
+    spec {
+        ensures result.lock_word == 0
+        ensures result.value == initial
+    } {
         Mutex<T>(lock_word: 0, value: initial)
     }
 
@@ -86,10 +90,12 @@ pub struct LockSpy: Lockable {
     }
 
     /// Records a lock acquisition on this spy.
-    pub fun lock(mut self) { self.acquisitions += 1 }
+    pub fun lock(mut self)
+    spec { requires self.acquisitions < 0xFFFFFFFF } { self.acquisitions += 1 }
 
     /// Records a lock release on this spy.
-    pub fun unlock(mut self) { self.releases += 1 }
+    pub fun unlock(mut self)
+    spec { requires self.releases < 0xFFFFFFFF } { self.releases += 1 }
 
     /// Returns `true` when every recorded `lock()` has been matched by an `unlock()`.
     ///

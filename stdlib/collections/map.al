@@ -53,13 +53,17 @@ pub struct HashMap<K, V> {
     pub fun put(
         mut self, mut keys: Span<K>, mut vals: Span<V>, mut states: Span<u8>,
         key: K, value: V
-    ) throws(MapError) {
+    ) throws(MapError)
+    spec {
+        requires self.mask <= 1_000_000_000 && self.count <= 1_000_000_000
+        requires self.mask + 1 <= keys.len && self.mask + 1 <= vals.len && self.mask + 1 <= states.len
+    } {
         let cap: usize = self.mask + 1
         if cap > keys.len || cap > vals.len || cap > states.len { throw MapError.table_full }
         let start: usize = HashMap<K, V>.slot_index(HashMap<K, V>.hash_key(key), cap_mask: self.mask)
         var first_tomb: usize = cap
         for step in 0..cap {
-            let idx: usize = (start + step) & self.mask
+            let idx: usize = (start +% step) & self.mask
             let st: u8 = states[idx]
             if st == 1 && keys[idx] == key {
                 vals[idx] = value
@@ -86,12 +90,16 @@ pub struct HashMap<K, V> {
     /// @throws MapError `key_not_found` when `key` is not in the table.
     pub fun get(
         self, _ keys: Span<K>, _ vals: Span<V>, _ states: Span<u8>, key: K
-    ) throws(MapError) -> V {
+    ) throws(MapError) -> V
+    spec {
+        requires self.mask <= 1_000_000_000
+        requires self.mask + 1 <= keys.len && self.mask + 1 <= vals.len && self.mask + 1 <= states.len
+    } {
         let cap: usize = self.mask + 1
         if cap > keys.len || cap > vals.len || cap > states.len { throw MapError.key_not_found }
         let start: usize = HashMap<K, V>.slot_index(HashMap<K, V>.hash_key(key), cap_mask: self.mask)
         for step in 0..cap {
-            let idx: usize = (start + step) & self.mask
+            let idx: usize = (start +% step) & self.mask
             let st: u8 = states[idx]
             if st == 0 { throw MapError.key_not_found }
             if st == 1 && keys[idx] == key { return vals[idx] }
@@ -100,12 +108,16 @@ pub struct HashMap<K, V> {
     }
 
     /// Removes `key` via tombstone (`2`), returning `true` if the key existed.
-    pub fun remove(mut self, _ keys: Span<K>, mut states: Span<u8>, key: K) -> bool {
+    pub fun remove(mut self, _ keys: Span<K>, mut states: Span<u8>, key: K) -> bool
+    spec {
+        requires self.mask <= 1_000_000_000
+        requires self.mask + 1 <= keys.len && self.mask + 1 <= states.len
+    } {
         let cap: usize = self.mask + 1
         if cap > keys.len || cap > states.len { return false }
         let start: usize = HashMap<K, V>.slot_index(HashMap<K, V>.hash_key(key), cap_mask: self.mask)
         for step in 0..cap {
-            let idx: usize = (start + step) & self.mask
+            let idx: usize = (start +% step) & self.mask
             let st: u8 = states[idx]
             if st == 0 { return false }
             if st == 1 && keys[idx] == key {

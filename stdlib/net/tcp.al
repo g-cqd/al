@@ -277,7 +277,10 @@ pub struct FakeTransport: SocketTransport {
     ///
     /// @param byte_len Number of simulated bytes sent.
     /// @throws NetError `send_failed` when `fail_next_send` is `true`.
-    pub fun record_send(mut self, byte_len: usize) throws(NetError) {
+    pub fun record_send(mut self, byte_len: usize) throws(NetError)
+    spec {
+        requires self.bytes_sent <= 1_000_000_000 && byte_len <= 1_000_000_000
+    } {
         if self.fail_next_send {
             self.fail_next_send = false
             throw NetError.send_failed

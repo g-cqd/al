@@ -12,7 +12,7 @@ internal import CAlBootstrap
 internal import Foundation
 internal import Testing
 
-@Suite("al Self-Hosting: 19-File Verified Bootstrap Compiler (al1 == al2 Fixed Point)")
+@Suite("al Self-Hosting: 21-File Verified Bootstrap Compiler (al1 == al2 Fixed Point)")
 struct SelfHostTests {
     private static let bootstrapFiles = [
         "bootstrap/lexer/token.al",
@@ -25,9 +25,11 @@ struct SelfHostTests {
         "bootstrap/parser/decl.al",
         "bootstrap/checker/check.al",
         "bootstrap/lint/linter.al",
+        "bootstrap/graph/scc.al",
         "bootstrap/ir/ssa_ir.al",
         "bootstrap/emit/ir_arm64.al",
         "bootstrap/emit/wasm_obj.al",
+        "bootstrap/emit/llvm_ir.al",
         "bootstrap/emit/arm64_ops.al",
         "bootstrap/emit/arm64_general.al",
         "bootstrap/emit/arm64_neon.al",
@@ -74,9 +76,11 @@ struct SelfHostTests {
             "bootstrap/parser/cursor.al",
             "bootstrap/checker/check.al",
             "bootstrap/lint/linter.al",
+            "bootstrap/graph/scc.al",
             "bootstrap/ir/ssa_ir.al",
             "bootstrap/emit/ir_arm64.al",
             "bootstrap/emit/wasm_obj.al",
+            "bootstrap/emit/llvm_ir.al",
             "bootstrap/emit/macho_obj.al",
             "bootstrap/emit/elf64_obj.al"
         ]
@@ -90,10 +94,12 @@ struct SelfHostTests {
             publicSymbols: [
                 "al_lex_tokenize",
                 "al_lint_module_with_limits",
+                "al_graph_kahn_sort",
                 "al_ir_pack_inst",
                 "al_ir_fold_stream",
                 "al_ir_alloc_regs",
                 "al_ir_emit_arm64",
+                "al_ir_emit_llvm",
                 "al_wasm_encode_uleb",
                 "al_wasm_encode_sleb",
                 "al_ir_emit_wasm",
@@ -121,8 +127,8 @@ struct SelfHostTests {
         )
     }
 
-    @Test("Pure-al SoA SSA IR packs instructions, constant-folds/simplifies, and allocates linear-scan registers")
-    func pureAlSsaIROptimizerAndRegAlloc() {
+    @Test("Pure-al SoA SSA IR packs instructions, constant-folds/simplifies, and emits ARM64 + WASM + live LLVM IR")
+    func pureAlSsaIROptimizerAndRegAlloc() throws {
         // v0 = CONST 10; v1 = CONST 32; v2 = ADD v0, v1 -> CONST 42; v3 = XOR v2, v2 -> CONST 0
         var insts: [UInt64] = [
             al_ir_pack_inst(1, 0, 0, 0, 10),
@@ -230,6 +236,36 @@ struct SelfHostTests {
         }
         #expect(wasmLen > 32)
         #expect(Array(wasmOut.prefix(8)) == [0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00])
+
+        // 3rd pure-al backend from the SAME SoA SSA IR: portable LLVM IR (`al_ir_emit_llvm`) compiled & executed!
+        var llvmOut = [UInt8](repeating: 0, count: 512)
+        let llvmLen = program.withUnsafeMutableBufferPointer { iBuf in
+            llvmOut.withUnsafeMutableBufferPointer { oBuf in
+                Int(
+                    al_ir_emit_llvm(
+                        al_span_u64(ptr: iBuf.baseAddress, len: iBuf.count),
+                        4,
+                        al_span_u8(ptr: oBuf.baseAddress, len: oBuf.count)
+                    )
+                )
+            }
+        }
+        let llvmText = String(decoding: llvmOut.prefix(llvmLen), as: UTF8.self)
+        #expect(llvmText.contains("define i64 @al_ir_entry()"))
+        #expect(llvmText.contains("ret i64 %v2"))
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("al-ir-llvm-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+        let llPath = tmpDir.appendingPathComponent("ir.ll").path
+        let cPath = tmpDir.appendingPathComponent("main.c").path
+        let binPath = tmpDir.appendingPathComponent("ir_bin").path
+        try llvmText.write(toFile: llPath, atomically: true, encoding: .utf8)
+        try
+            "#include <stdio.h>\n#include <stdint.h>\nextern int64_t al_ir_entry(void);\nint main(void){printf(\"%lld\\n\",(long long)al_ir_entry());return 0;}\n"
+            .write(toFile: cPath, atomically: true, encoding: .utf8)
+        try LinkerDriver.linkExecutable(inputs: [cPath, llPath], outputPath: binPath)
+        let runRes = try TestSupport.runProcess(binPath, [])
+        #expect(runRes.status == 0 && runRes.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == "42")
     }
 
     #if arch(arm64) && os(macOS)

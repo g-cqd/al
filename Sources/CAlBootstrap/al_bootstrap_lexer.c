@@ -84,6 +84,11 @@ AL_INTERNAL uint64_t SelfHostLinter__audit_function_with(al_span_u8 src, al_span
 AL_INTERNAL uint64_t SelfHostLinter__lint_module_with(al_span_u8 src, al_span_u64 tokens, size_t max_file_lines, size_t max_fn_lines, size_t max_comp, bool check_total);
 AL_INTERNAL uint64_t SelfHostLinter__lint_module(al_span_u8 src, al_span_u64 tokens);
 AL_INTERNAL uint64_t al_lint_module(al_span_u8 src, al_span_u64 tokens);
+AL_INTERNAL bool SelfHostGraph__is_dag(size_t visited, size_t node_count);
+AL_INTERNAL size_t SelfHostGraph__pop_zero_indegree(al_span_u32 indeg, al_span_u8 visited, size_t node_count);
+AL_INTERNAL void SelfHostGraph__release_dependents(size_t u, al_span_u32 row_ptr, al_span_u32 col_idx, size_t node_count, al_span_u32 indeg);
+AL_INTERNAL void SelfHostGraph__init_indegrees(size_t node_count, al_span_u32 row_ptr, al_span_u32 col_idx, al_span_u32 indeg);
+AL_INTERNAL size_t SelfHostGraph__kahn_topo_sort(size_t node_count, al_span_u32 row_ptr, al_span_u32 col_idx, al_span_u32 indeg, al_span_u8 visited, al_span_u32 out_order);
 AL_INTERNAL uint64_t SsaIR__pack(uint8_t op, uint32_t dst, uint32_t lhs, uint32_t rhs, uint32_t imm20);
 AL_INTERNAL uint8_t SsaIR__op(uint64_t inst);
 AL_INTERNAL uint32_t SsaIR__dst(uint64_t inst);
@@ -115,6 +120,16 @@ AL_INTERNAL size_t SelfHostWasm__push_sleb(al_span_u8 out, size_t pos, int64_t v
 AL_INTERNAL size_t SelfHostWasm__emit_ir_inst(uint64_t w, al_span_u8 body, size_t pos);
 AL_INTERNAL size_t SelfHostWasm__emit_ir_body(al_span_u64 insts, size_t count, al_span_u8 body);
 AL_INTERNAL size_t SelfHostWasm__emit_ir_module(al_span_u64 insts, size_t count, al_span_u8 scratch, al_span_u8 out);
+AL_INTERNAL bool SelfHostLLVM__is_binary_op(uint8_t op);
+AL_INTERNAL size_t SelfHostLLVM__emit_byte(al_span_u8 out, size_t pos, uint8_t b);
+AL_INTERNAL size_t SelfHostLLVM__emit_u32_dec(al_span_u8 out, size_t pos, uint32_t value);
+AL_INTERNAL size_t SelfHostLLVM__emit_reg(al_span_u8 out, size_t pos, uint32_t r);
+AL_INTERNAL size_t SelfHostLLVM__emit_i64_sp(al_span_u8 out, size_t pos);
+AL_INTERNAL size_t SelfHostLLVM__emit_eq_sp(al_span_u8 out, size_t pos);
+AL_INTERNAL size_t SelfHostLLVM__emit_op_name(al_span_u8 out, size_t pos, uint8_t op);
+AL_INTERNAL size_t SelfHostLLVM__emit_header(al_span_u8 out);
+AL_INTERNAL size_t SelfHostLLVM__emit_inst(uint64_t w, al_span_u8 out, size_t pos);
+AL_INTERNAL size_t SelfHostLLVM__emit_llvm_ir(al_span_u64 insts, size_t count, al_span_u8 out);
 AL_INTERNAL size_t SelfHostMachO__header_size(void);
 AL_INTERNAL size_t SelfHostMachO__write_le32(al_span_u8 out, size_t pos, uint32_t v);
 AL_INTERNAL size_t SelfHostMachO__write_le64(al_span_u8 out, size_t pos, uint64_t v);
@@ -1240,6 +1255,82 @@ uint64_t al_lint_module_with_limits(al_span_u8 src, al_span_u64 tokens, size_t m
     return SelfHostLinter__lint_module_with(src, tokens, max_file_lines, max_fn_lines, max_comp, check_total);
 }
 
+AL_INTERNAL bool SelfHostGraph__is_dag(size_t visited, size_t node_count) {
+    return (visited == node_count);
+}
+
+AL_INTERNAL size_t SelfHostGraph__pop_zero_indegree(al_span_u32 indeg, al_span_u8 visited, size_t node_count) {
+    for (size_t u = 0; u < node_count; ++u) {
+        if ((((u < indeg.len) && (u < visited.len)) && (visited.ptr[u] == 0)) && (indeg.ptr[u] == 0)) {
+            return u;
+        }
+    }
+    return node_count;
+}
+
+AL_INTERNAL void SelfHostGraph__release_dependents(size_t u, al_span_u32 row_ptr, al_span_u32 col_idx, size_t node_count, al_span_u32 indeg) {
+    if ((u + 1) >= row_ptr.len) {
+        return;
+    }
+    const size_t start = ((size_t)(row_ptr.ptr[u]));
+    const size_t end = ((size_t)(row_ptr.ptr[(u + 1)]));
+    if ((start > end) || (end > col_idx.len)) {
+        return;
+    }
+    for (size_t e = start; e < end; ++e) {
+        const size_t v = ((size_t)(col_idx.ptr[e]));
+        if (((v < node_count) && (v < indeg.len)) && (indeg.ptr[v] > 0)) {
+            indeg.ptr[v] = (indeg.ptr[v] - 1);
+        }
+    }
+}
+
+AL_INTERNAL void SelfHostGraph__init_indegrees(size_t node_count, al_span_u32 row_ptr, al_span_u32 col_idx, al_span_u32 indeg) {
+    for (size_t u = 0; u < node_count; ++u) {
+        if ((u + 1) >= row_ptr.len) {
+            continue;
+        }
+        const size_t start = ((size_t)(row_ptr.ptr[u]));
+        const size_t end = ((size_t)(row_ptr.ptr[(u + 1)]));
+        if ((start > end) || (end > col_idx.len)) {
+            continue;
+        }
+        for (size_t e = start; e < end; ++e) {
+            const size_t v = ((size_t)(col_idx.ptr[e]));
+            if (v < node_count) {
+                indeg.ptr[v] = (indeg.ptr[v] + 1);
+            }
+        }
+    }
+}
+
+AL_INTERNAL size_t SelfHostGraph__kahn_topo_sort(size_t node_count, al_span_u32 row_ptr, al_span_u32 col_idx, al_span_u32 indeg, al_span_u8 visited, al_span_u32 out_order) {
+    if (((node_count > indeg.len) || (node_count > visited.len)) || (node_count > out_order.len)) {
+        return 0;
+    }
+    for (size_t i = 0; i < node_count; ++i) {
+        indeg.ptr[i] = 0;
+        visited.ptr[i] = 0;
+    }
+    SelfHostGraph__init_indegrees(node_count, row_ptr, col_idx, indeg);
+    size_t written = 0;
+    for (size_t _step = 0; _step < node_count; ++_step) {
+        const size_t next_u = SelfHostGraph__pop_zero_indegree(indeg, visited, node_count);
+        if (next_u >= node_count) {
+            return written;
+        }
+        visited.ptr[next_u] = 1;
+        out_order.ptr[written] = ((uint32_t)(next_u));
+        written += 1;
+        SelfHostGraph__release_dependents(next_u, row_ptr, col_idx, node_count, indeg);
+    }
+    return written;
+}
+
+size_t al_graph_kahn_sort(size_t node_count, al_span_u32 row_ptr, al_span_u32 col_idx, al_span_u32 indeg, al_span_u8 visited, al_span_u32 out_order) {
+    return SelfHostGraph__kahn_topo_sort(node_count, row_ptr, col_idx, indeg, visited, out_order);
+}
+
 AL_INTERNAL uint64_t SsaIR__pack(uint8_t op, uint32_t dst, uint32_t lhs, uint32_t rhs, uint32_t imm20) {
     const uint64_t hi = ((((uint64_t)(op)) << 56) | ((((uint64_t)(dst)) & 4095) << 44));
     const uint64_t mid = (((((uint64_t)(lhs)) & 4095) << 32) | ((((uint64_t)(rhs)) & 4095) << 20));
@@ -1683,6 +1774,196 @@ size_t al_wasm_encode_sleb(int64_t value, al_span_u8 out) {
 
 size_t al_ir_emit_wasm(al_span_u64 insts, size_t count, al_span_u8 scratch, al_span_u8 out) {
     return SelfHostWasm__emit_ir_module(insts, count, scratch, out);
+}
+
+AL_INTERNAL bool SelfHostLLVM__is_binary_op(uint8_t op) {
+    return ((op >= 2) && (op <= 7));
+}
+
+AL_INTERNAL size_t SelfHostLLVM__emit_byte(al_span_u8 out, size_t pos, uint8_t b) {
+    if (pos < out.len) {
+        out.ptr[pos] = b;
+    }
+    return (pos + 1);
+}
+
+AL_INTERNAL size_t SelfHostLLVM__emit_u32_dec(al_span_u8 out, size_t pos, uint32_t value) {
+    if (value == 0) {
+        return SelfHostLLVM__emit_byte(out, pos, 48);
+    }
+    size_t p = pos;
+    uint32_t div = 1000000000;
+    bool started = false;
+    while (div > 0) {
+        const uint32_t digit = ((value / div) % 10);
+        if ((digit != 0) || started) {
+            p = SelfHostLLVM__emit_byte(out, p, ((uint8_t)((48 + digit))));
+            started = true;
+        }
+        div = (div / 10);
+    }
+    return p;
+}
+
+AL_INTERNAL size_t SelfHostLLVM__emit_reg(al_span_u8 out, size_t pos, uint32_t r) {
+    size_t p = SelfHostLLVM__emit_byte(out, pos, 37);
+    p = SelfHostLLVM__emit_byte(out, p, 118);
+    return SelfHostLLVM__emit_u32_dec(out, p, r);
+}
+
+AL_INTERNAL size_t SelfHostLLVM__emit_i64_sp(al_span_u8 out, size_t pos) {
+    size_t p = SelfHostLLVM__emit_byte(out, pos, 105);
+    p = SelfHostLLVM__emit_byte(out, p, 54);
+    p = SelfHostLLVM__emit_byte(out, p, 52);
+    return SelfHostLLVM__emit_byte(out, p, 32);
+}
+
+AL_INTERNAL size_t SelfHostLLVM__emit_eq_sp(al_span_u8 out, size_t pos) {
+    size_t p = SelfHostLLVM__emit_byte(out, pos, 32);
+    p = SelfHostLLVM__emit_byte(out, p, 61);
+    return SelfHostLLVM__emit_byte(out, p, 32);
+}
+
+AL_INTERNAL size_t SelfHostLLVM__emit_op_name(al_span_u8 out, size_t pos, uint8_t op) {
+    size_t p = pos;
+    if (op == 2) {
+        p = SelfHostLLVM__emit_byte(out, p, 97);
+        p = SelfHostLLVM__emit_byte(out, p, 100);
+        p = SelfHostLLVM__emit_byte(out, p, 100);
+        return SelfHostLLVM__emit_byte(out, p, 32);
+    }
+    if (op == 3) {
+        p = SelfHostLLVM__emit_byte(out, p, 115);
+        p = SelfHostLLVM__emit_byte(out, p, 117);
+        p = SelfHostLLVM__emit_byte(out, p, 98);
+        return SelfHostLLVM__emit_byte(out, p, 32);
+    }
+    if (op == 4) {
+        p = SelfHostLLVM__emit_byte(out, p, 109);
+        p = SelfHostLLVM__emit_byte(out, p, 117);
+        p = SelfHostLLVM__emit_byte(out, p, 108);
+        return SelfHostLLVM__emit_byte(out, p, 32);
+    }
+    if (op == 5) {
+        p = SelfHostLLVM__emit_byte(out, p, 120);
+        p = SelfHostLLVM__emit_byte(out, p, 111);
+        p = SelfHostLLVM__emit_byte(out, p, 114);
+        return SelfHostLLVM__emit_byte(out, p, 32);
+    }
+    if (op == 6) {
+        p = SelfHostLLVM__emit_byte(out, p, 97);
+        p = SelfHostLLVM__emit_byte(out, p, 110);
+        p = SelfHostLLVM__emit_byte(out, p, 100);
+        return SelfHostLLVM__emit_byte(out, p, 32);
+    }
+    p = SelfHostLLVM__emit_byte(out, p, 111);
+    p = SelfHostLLVM__emit_byte(out, p, 114);
+    return SelfHostLLVM__emit_byte(out, p, 32);
+}
+
+AL_INTERNAL size_t SelfHostLLVM__emit_header(al_span_u8 out) {
+    size_t p = 0;
+    p = SelfHostLLVM__emit_byte(out, p, 100);
+    p = SelfHostLLVM__emit_byte(out, p, 101);
+    p = SelfHostLLVM__emit_byte(out, p, 102);
+    p = SelfHostLLVM__emit_byte(out, p, 105);
+    p = SelfHostLLVM__emit_byte(out, p, 110);
+    p = SelfHostLLVM__emit_byte(out, p, 101);
+    p = SelfHostLLVM__emit_byte(out, p, 32);
+    p = SelfHostLLVM__emit_i64_sp(out, p);
+    p = SelfHostLLVM__emit_byte(out, p, 64);
+    p = SelfHostLLVM__emit_byte(out, p, 97);
+    p = SelfHostLLVM__emit_byte(out, p, 108);
+    p = SelfHostLLVM__emit_byte(out, p, 95);
+    p = SelfHostLLVM__emit_byte(out, p, 105);
+    p = SelfHostLLVM__emit_byte(out, p, 114);
+    p = SelfHostLLVM__emit_byte(out, p, 95);
+    p = SelfHostLLVM__emit_byte(out, p, 101);
+    p = SelfHostLLVM__emit_byte(out, p, 110);
+    p = SelfHostLLVM__emit_byte(out, p, 116);
+    p = SelfHostLLVM__emit_byte(out, p, 114);
+    p = SelfHostLLVM__emit_byte(out, p, 121);
+    p = SelfHostLLVM__emit_byte(out, p, 40);
+    p = SelfHostLLVM__emit_byte(out, p, 41);
+    p = SelfHostLLVM__emit_byte(out, p, 32);
+    p = SelfHostLLVM__emit_byte(out, p, 123);
+    p = SelfHostLLVM__emit_byte(out, p, 10);
+    p = SelfHostLLVM__emit_byte(out, p, 101);
+    p = SelfHostLLVM__emit_byte(out, p, 110);
+    p = SelfHostLLVM__emit_byte(out, p, 116);
+    p = SelfHostLLVM__emit_byte(out, p, 114);
+    p = SelfHostLLVM__emit_byte(out, p, 121);
+    p = SelfHostLLVM__emit_byte(out, p, 58);
+    return SelfHostLLVM__emit_byte(out, p, 10);
+}
+
+AL_INTERNAL size_t SelfHostLLVM__emit_inst(uint64_t w, al_span_u8 out, size_t pos) {
+    const uint8_t op = SsaIR__op(w);
+    const uint32_t d = SsaIR__dst(w);
+    const uint32_t l = SsaIR__lhs(w);
+    const uint32_t r = SsaIR__rhs(w);
+    size_t p = SelfHostLLVM__emit_byte(out, pos, 32);
+    p = SelfHostLLVM__emit_byte(out, p, 32);
+    if (op == 1) {
+        p = SelfHostLLVM__emit_reg(out, p, d);
+        p = SelfHostLLVM__emit_eq_sp(out, p);
+        p = SelfHostLLVM__emit_op_name(out, p, 2);
+        p = SelfHostLLVM__emit_i64_sp(out, p);
+        p = SelfHostLLVM__emit_byte(out, p, 48);
+        p = SelfHostLLVM__emit_byte(out, p, 44);
+        p = SelfHostLLVM__emit_byte(out, p, 32);
+        p = SelfHostLLVM__emit_u32_dec(out, p, SsaIR__imm20(w));
+        return SelfHostLLVM__emit_byte(out, p, 10);
+    }
+    if (SelfHostLLVM__is_binary_op(op)) {
+        p = SelfHostLLVM__emit_reg(out, p, d);
+        p = SelfHostLLVM__emit_eq_sp(out, p);
+        p = SelfHostLLVM__emit_op_name(out, p, op);
+        p = SelfHostLLVM__emit_i64_sp(out, p);
+        p = SelfHostLLVM__emit_reg(out, p, l);
+        p = SelfHostLLVM__emit_byte(out, p, 44);
+        p = SelfHostLLVM__emit_byte(out, p, 32);
+        p = SelfHostLLVM__emit_reg(out, p, r);
+        return SelfHostLLVM__emit_byte(out, p, 10);
+    }
+    if (op == 8) {
+        p = SelfHostLLVM__emit_reg(out, p, d);
+        p = SelfHostLLVM__emit_eq_sp(out, p);
+        p = SelfHostLLVM__emit_op_name(out, p, 2);
+        p = SelfHostLLVM__emit_i64_sp(out, p);
+        p = SelfHostLLVM__emit_reg(out, p, l);
+        p = SelfHostLLVM__emit_byte(out, p, 44);
+        p = SelfHostLLVM__emit_byte(out, p, 32);
+        p = SelfHostLLVM__emit_byte(out, p, 48);
+        return SelfHostLLVM__emit_byte(out, p, 10);
+    }
+    if (op == 9) {
+        p = SelfHostLLVM__emit_byte(out, p, 114);
+        p = SelfHostLLVM__emit_byte(out, p, 101);
+        p = SelfHostLLVM__emit_byte(out, p, 116);
+        p = SelfHostLLVM__emit_byte(out, p, 32);
+        p = SelfHostLLVM__emit_i64_sp(out, p);
+        p = SelfHostLLVM__emit_reg(out, p, l);
+        return SelfHostLLVM__emit_byte(out, p, 10);
+    }
+    return pos;
+}
+
+AL_INTERNAL size_t SelfHostLLVM__emit_llvm_ir(al_span_u64 insts, size_t count, al_span_u8 out) {
+    if (out.len < 64) {
+        return 0;
+    }
+    size_t p = SelfHostLLVM__emit_header(out);
+    const size_t hi = (((count <= insts.len)) ? (count) : (insts.len));
+    for (size_t i = 0; i < hi; ++i) {
+        p = SelfHostLLVM__emit_inst(insts.ptr[i], out, p);
+    }
+    p = SelfHostLLVM__emit_byte(out, p, 125);
+    return SelfHostLLVM__emit_byte(out, p, 10);
+}
+
+size_t al_ir_emit_llvm(al_span_u64 insts, size_t count, al_span_u8 out) {
+    return SelfHostLLVM__emit_llvm_ir(insts, count, out);
 }
 
 AL_INTERNAL size_t SelfHostMachO__header_size(void) {

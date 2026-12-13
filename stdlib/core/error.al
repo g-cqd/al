@@ -39,7 +39,10 @@ pub struct CheckedMath {
     }
 
     /// Chains two throwing divisions, executing `defer` on every exit and `defer(on_error)` ONLY on throw.
-    pub fun divide_twice(_ a: u64, by b: u64, then c: u64, mut stats: Span<u64>) throws(MathError) -> u64 {
+    pub fun divide_twice(_ a: u64, by b: u64, then c: u64, mut stats: Span<u64>) throws(MathError) -> u64
+    spec {
+        requires b != 0 && c != 0 && stats.len >= 2
+    } {
         defer { stats[0] = stats[0] +% 1 }
         defer(on_error) { stats[1] = stats[1] +% 1 }
         let q1: u64 = try CheckedMath.divide(a, by: b)
@@ -59,7 +62,10 @@ pub struct CheckedMath {
     }
 
     /// Sums two elements using `try` propagation.
-    pub fun sum_pair(_ xs: Span<u64>, _ i: usize, _ j: usize) throws(MathError) -> u64 {
+    pub fun sum_pair(_ xs: Span<u64>, _ i: usize, _ j: usize) throws(MathError) -> u64
+    spec {
+        requires i < xs.len && j < xs.len
+    } {
         let a: u64 = try CheckedMath.element_at(xs, at: i)
         let b: u64 = try CheckedMath.element_at(xs, at: j)
         a +% b

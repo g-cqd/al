@@ -192,7 +192,12 @@ extension Checker {
             case .member(.ident("ObjC"), let m):
                 if state.firstUnsafePrimitive == nil { state.firstUnsafePrimitive = "ObjC.\(m)" }
             case .member(.ident(let base), let m):
-                let q = base == "self" && state.enclosing != nil ? "\(state.enclosing!).\(m)" : "\(base).\(m)"
+                let q: String
+                if base == "self", let enc = state.enclosing {
+                    q = "\(enc).\(m)"
+                } else {
+                    q = "\(base).\(m)"
+                }
                 if state.knownNames.contains(q) { state.calls.insert(q) }
             default: break
         }

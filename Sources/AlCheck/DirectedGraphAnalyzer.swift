@@ -1,9 +1,9 @@
+internal import CAlBootstrap
 internal import FormalSupport
 internal import TLC
 
-/// Canonical graph analysis built on `AemiFormal`'s strictly iterative `TLC.TarjanSCC`
-/// (zero recursion, `Budget`-bounded `O(V + E)`) paired with deterministic BFS shortest-cycle
-/// extraction (following `arcleak`'s `OwnershipGraph.shortestCycle(in:)`).
+/// Canonical graph analysis combining pure-`al` Kahn DAG fast-path (`bootstrap/graph/scc.al`)
+/// with `AemiFormal`'s strictly iterative `TLC.TarjanSCC` and deterministic BFS shortest-cycle extraction.
 public enum DirectedGraphAnalyzer {
     public struct Result: Sendable, Equatable {
         /// Every node in reverse topological order (dependencies/sinks before dependents) when acyclic.
@@ -14,10 +14,6 @@ public enum DirectedGraphAnalyzer {
         public var isAcyclic: Bool { shortestCycles.isEmpty }
     }
 
-    /// Analyzes a directed graph (`edges[u]` lists outgoing neighbors of `u`) deterministically:
-    /// 1. Canonicalizes node indices sorted by name and deduplicated sorted adjacency lists.
-    /// 2. Runs iterative `TLC.TarjanSCC.components(adjacency:budget:)` in reverse topological order.
-    /// 3. Extracts the canonical shortest elementary cycle via BFS from `component.min()` for every cyclic SCC.
     public static func analyze(nodes rawNodes: [String], edges: [String: [String]]) -> Result {
         let sortedNodes = Array(Set(rawNodes)).sorted()
         let indexByName = Dictionary(uniqueKeysWithValues: sortedNodes.enumerated().map { ($1, $0) })
@@ -27,6 +23,11 @@ public enum DirectedGraphAnalyzer {
         for (idx, name) in sortedNodes.enumerated() {
             let targets = (edges[name] ?? []).compactMap { indexByName[$0] }
             adjacency[idx] = Array(Set(targets)).sorted()
+        }
+
+        // Pure-al Kahn topological sort fast-path: certifies DAG acyclicity & order in O(V+E) zero-alloc al code.
+        if count > 0, let pureAlTopo = pureAlKahnDAGOrder(adjacency: adjacency) {
+            return Result(topologicalOrder: pureAlTopo.reversed().map { sortedNodes[$0] }, shortestCycles: [])
         }
 
         var budget = Budget(maxSteps: max(10_000, count * 64 + 1_000))
@@ -50,6 +51,45 @@ public enum DirectedGraphAnalyzer {
         }
 
         return Result(topologicalOrder: topoOrder, shortestCycles: cycles)
+    }
+
+    private static func pureAlKahnDAGOrder(adjacency: [[Int]]) -> [Int]? {
+        let n = adjacency.count
+        var rowPtr: [UInt32] = []
+        rowPtr.reserveCapacity(n + 1)
+        var colIdx: [UInt32] = []
+        for list in adjacency {
+            rowPtr.append(UInt32(colIdx.count))
+            for dst in list { colIdx.append(UInt32(dst)) }
+        }
+        rowPtr.append(UInt32(colIdx.count))
+        if colIdx.isEmpty { colIdx.append(0) }
+
+        var indeg = [UInt32](repeating: 0, count: n)
+        var visited = [UInt8](repeating: 0, count: n)
+        var outOrder = [UInt32](repeating: 0, count: n)
+
+        let processed = rowPtr.withUnsafeMutableBufferPointer { rBuf in
+            colIdx.withUnsafeMutableBufferPointer { cBuf in
+                indeg.withUnsafeMutableBufferPointer { iBuf in
+                    visited.withUnsafeMutableBufferPointer { vBuf in
+                        outOrder.withUnsafeMutableBufferPointer { oBuf in
+                            Int(
+                                al_graph_kahn_sort(
+                                    n,
+                                    al_span_u32(ptr: rBuf.baseAddress, len: rBuf.count),
+                                    al_span_u32(ptr: cBuf.baseAddress, len: cBuf.count),
+                                    al_span_u32(ptr: iBuf.baseAddress, len: iBuf.count),
+                                    al_span_u8(ptr: vBuf.baseAddress, len: vBuf.count),
+                                    al_span_u32(ptr: oBuf.baseAddress, len: oBuf.count)
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        return processed == n ? outOrder.map(Int.init) : nil
     }
 
     /// Deterministic BFS shortest elementary cycle starting and ending at `component.min()`.
