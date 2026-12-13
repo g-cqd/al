@@ -79,14 +79,15 @@ extension AlCLI {
         }
     }
 
-    /// `al deadcode <file-or-dir>...`: unused functions, types, enum cases, and code only tests use.
+    /// `al deadcode <file-or-dir>...`: unused functions, types, enum cases, test-only code & optional `--dead-stores`.
     static func runDeadCodeCommand(_ args: [String]) {
         let options = FindingOptions(args)
+        let includeDeadStores = args.contains("--dead-stores")
         let targets = FindingOptions.positionals(args)
         let files = targets.flatMap { isDirectory($0) ? collectAlFiles(in: $0) : [$0] }
         guard !files.isEmpty else {
             writeStderr(
-                "usage: al deadcode <file-or-dir>... [--format text|json|sarif] [--baseline f] [--write-baseline f] [--accepted f] [--only-changed ref]\n"
+                "usage: al deadcode <file-or-dir>... [--dead-stores] [--format text|json|sarif] [--baseline f] [--write-baseline f] [--accepted f] [--only-changed ref]\n"
             )
             exit(1)
         }
@@ -94,11 +95,69 @@ extension AlCLI {
         for file in files {
             do {
                 let loaded = try AlMutationEngine.loadModule(path: file)
-                findings += DeadCode.analyze(loaded.checked, file: file)
+                findings += DeadCode.analyze(loaded.checked, file: file, includeDeadStores: includeDeadStores)
             } catch {
                 findings.append(Finding(ruleID: "not-analyzed", severity: .error, message: error.reason, file: file))
             }
         }
         reportFindings(findings, tool: "deadcode", files: files, options: options)
+    }
+
+    /// `al clones <file-or-dir>...`: pure-`al` `dolly` exact (Type-1) & near (Type-2) clone detector.
+    static func runClonesCommand(_ args: [String]) {
+        let options = FindingOptions(args)
+        let minTokens = AlCLI.optionValue(args, flag: "--min-tokens").flatMap(Int.init) ?? 40
+        let exactOnly = args.contains("--exact-only")
+        let targets = FindingOptions.positionals(args, extraValueFlags: ["--min-tokens"])
+        let files = targets.flatMap { isDirectory($0) ? collectAlFiles(in: $0) : [$0] }
+        guard !files.isEmpty else {
+            writeStderr(
+                "usage: al clones <file-or-dir>... [--min-tokens N] [--exact-only] [--format text|json|sarif] [--baseline f] [--write-baseline f] [--accepted f] [--only-changed ref]\n"
+            )
+            exit(1)
+        }
+        var sources: [Clones.SourceFile] = []
+        var findings: [Finding] = []
+        for file in files {
+            do {
+                let text = try String(contentsOfFile: file, encoding: .utf8)
+                sources.append(Clones.SourceFile(path: file, source: text))
+            } catch {
+                findings.append(
+                    Finding(
+                        ruleID: "not-analyzed",
+                        severity: .error,
+                        message: "cannot read '\(file)': \(error)",
+                        file: file
+                    )
+                )
+            }
+        }
+        findings += Clones.analyze(sources, minTokens: minTokens, exactOnly: exactOnly)
+        reportFindings(findings, tool: "clones", files: files, options: options)
+    }
+
+    /// `al obligations <file-or-dir>...`: pure-`al` `arcleak` CFG `native-handle-leak`, `utf8-cut-then-decode` & `dead-store`.
+    static func runObligationsCommand(_ args: [String]) {
+        let options = FindingOptions(args)
+        let includeDeadStores = !args.contains("--no-dead-stores")
+        let targets = FindingOptions.positionals(args)
+        let files = targets.flatMap { isDirectory($0) ? collectAlFiles(in: $0) : [$0] }
+        guard !files.isEmpty else {
+            writeStderr(
+                "usage: al obligations <file-or-dir>... [--no-dead-stores] [--format text|json|sarif] [--baseline f] [--write-baseline f] [--accepted f] [--only-changed ref]\n"
+            )
+            exit(1)
+        }
+        var findings: [Finding] = []
+        for file in files {
+            do {
+                let loaded = try AlMutationEngine.loadModule(path: file)
+                findings += Obligations.analyze(loaded.checked, file: file, includeDeadStores: includeDeadStores)
+            } catch {
+                findings.append(Finding(ruleID: "not-analyzed", severity: .error, message: error.reason, file: file))
+            }
+        }
+        reportFindings(findings, tool: "obligations", files: files, options: options)
     }
 }

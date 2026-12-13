@@ -15,16 +15,15 @@ public enum DeadCode {
     public static let ruleUnusedCase = "unused-enum-case"
     public static let ruleOnlyTests = "referenced-only-by-tests"
 
-    public static func analyze(_ checked: CheckedModule, file: String) -> [Finding] {
+    public static func analyze(_ checked: CheckedModule, file: String, includeDeadStores: Bool = false) -> [Finding] {
         let module = checked.module
         let local = Array(module.declarations[min(module.localDeclStartIndex, module.declarations.count)...])
         var graph = ReferenceGraph(module: module, local: local)
         graph.addResolvedCalls(checked.semantics.directCallees)
-        let productionRoots = graph.roots(includeTests: false)
-        let liveInProduction = graph.reachable(from: productionRoots)
-        let liveWithTests = graph.reachable(from: productionRoots.union(graph.testRoots))
-        let unused = graph.deadGroups(live: liveWithTests)
-        let testOnly = graph.deadGroups(live: liveInProduction)
+        let analysis = graph.analyzeViaPureAl()
+        let liveWithTests = analysis.liveWithTests
+        let unused = analysis.unusedGroups
+        let testOnly = analysis.testOnlyGroups
         var findings: [Finding] = []
         for decl in graph.declarations {
             if let members = unused[decl.name] {
@@ -45,6 +44,9 @@ public enum DeadCode {
             }
         }
         findings += unusedEnumCases(local, references: graph.allReferences, checked: checked, file: file)
+        if includeDeadStores {
+            findings += Obligations.analyzeDeadStores(checked, file: file)
+        }
         return findings
     }
 

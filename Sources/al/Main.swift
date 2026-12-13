@@ -75,6 +75,8 @@ struct AlCLI {
             case "audit": runAuditCommand(rest)
             case "mutate": runMutateCommand(rest)
             case "deadcode": runDeadCodeCommand(rest)
+            case "clones": runClonesCommand(rest)
+            case "obligations": runObligationsCommand(rest)
             case "selfhost": runSelfHostCommand(rest)
             default: return false
         }
@@ -234,7 +236,9 @@ struct AlCLI {
               al coverage <file_or_dir> [--json] [--rtm]
               al audit <file_or_dir> [--export-smt <dir>] [--strict-ct] [--json]
               al check <file.al> [--format text|json|sarif] [--baseline f] [--write-baseline f] [--accepted f] [--only-changed <ref>]
-              al deadcode <file_or_dir>... [--format text|json|sarif] [--baseline f] [--write-baseline f] [--accepted f] [--only-changed <ref>]
+              al deadcode <file_or_dir>... [--dead-stores] [--format text|json|sarif] [--baseline f] [--write-baseline f] [--accepted f] [--only-changed <ref>]
+              al clones <file_or_dir>... [--min-tokens N] [--exact-only] [--format text|json|sarif] [--baseline f] [--write-baseline f] [--accepted f] [--only-changed <ref>]
+              al obligations <file_or_dir>... [--no-dead-stores] [--format text|json|sarif] [--baseline f] [--write-baseline f] [--accepted f] [--only-changed <ref>]
               al selfhost <build|check|lint|emit-obj|regen-seed> [file.al] [-o out.o] [--elf64]
               al pkg <build|check|tree|init|sbom> <dir> [--target macho|elf|llvm|wasm|arm64|x86_64]
               al doc <dir_or_file> [-o <out_dir>] [--title <title>] [--home-url <url>] [--repo-url <url>]

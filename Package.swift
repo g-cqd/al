@@ -182,6 +182,7 @@ let package = Package(
                 "AlCheck",
                 "AlParse",
                 "AlProcess",
+                "CAlBootstrap",
                 .product(name: "AemiJSON", package: "AemiJSON")
             ],
             swiftSettings: strictSettings

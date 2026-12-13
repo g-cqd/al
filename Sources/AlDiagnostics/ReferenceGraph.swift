@@ -1,5 +1,6 @@
 internal import AlCheck
 internal import AlParse
+internal import CAlBootstrap
 
 /// Declarations of one file and the references between them.
 struct ReferenceGraph {
@@ -163,47 +164,138 @@ struct ReferenceGraph {
         }
     }
 
-    func roots(includeTests: Bool) -> Set<String> {
-        var roots = Set(declarations.filter(\.isRoot).map(\.name))
-        if includeTests { roots.formUnion(testRoots) }
-        return roots
+    struct PureAlAnalysis {
+        let liveInProduction: Set<String>
+        let liveWithTests: Set<String>
+        let unusedGroups: [String: [String]]
+        let testOnlyGroups: [String: [String]]
     }
 
-    func reachable(from roots: Set<String>) -> Set<String> {
-        var seen = roots
-        var queue = Array(roots)
-        var cursor = 0
-        while cursor < queue.count {
-            let name = queue[cursor]
-            cursor += 1
-            for next in edges[name] ?? [] where seen.insert(next).inserted { queue.append(next) }
+    private struct CSRGraph {
+        let names: [String]
+        let rowPtr: [UInt32]
+        let colIdx: [UInt32]
+        let rootFlags: [UInt8]
+    }
+
+    /// Computes leveled reachability and dead-code groups via pure-`al` `DeadCodeKernel`.
+    func analyzeViaPureAl() -> PureAlAnalysis {
+        let csr = buildCSR()
+        let n = csr.names.count
+        guard n > 0, n <= 65_536 else {
+            return PureAlAnalysis(liveInProduction: [], liveWithTests: [], unusedGroups: [:], testOnlyGroups: [:])
         }
-        return seen
+        let (status, deadRoots, testRootsArr) = runPureAlKernels(csr: csr)
+        return materializeAnalysis(names: csr.names, status: status, deadRoots: deadRoots, testRoots: testRootsArr)
     }
 
-    /// Groups unreachable declarations: one used only by other unreachable declarations is folded into the
-    /// group of an unreachable user that is not itself folded. Returns group head → members.
-    func deadGroups(live: Set<String>) -> [String: [String]] {
-        let dead = declarations.map(\.name).filter { !live.contains($0) }
-        let deadSet = Set(dead)
-        var usedBy: [String: [String]] = [:]
-        for user in dead.sorted() {
-            for target in edges[user] ?? [] where deadSet.contains(target) && target != user {
-                usedBy[target, default: []].append(user)
+    private func buildCSR() -> CSRGraph {
+        var names = declarations.map(\.name)
+        var nameToID: [String: Int] = [:]
+        for (i, n) in names.enumerated() { nameToID[n] = i }
+        for (src, targets) in edges {
+            if nameToID[src] == nil {
+                nameToID[src] = names.count
+                names.append(src)
+            }
+            for dst in targets where nameToID[dst] == nil {
+                nameToID[dst] = names.count
+                names.append(dst)
             }
         }
-        var head: [String: String] = [:]
-        func resolve(_ name: String, _ seen: Set<String>) -> String {
-            if let known = head[name] { return known }
-            guard let user = usedBy[name]?.first, !seen.contains(user) else { return name }
-            return resolve(user, seen.union([name]))
+        for r in testRoots where nameToID[r] == nil {
+            nameToID[r] = names.count
+            names.append(r)
         }
-        var groups: [String: [String]] = [:]
-        for name in dead {
-            let h = resolve(name, [])
-            head[name] = h
-            if h != name { groups[h, default: []].append(name) } else if groups[h] == nil { groups[h] = [] }
+        var rowPtr: [UInt32] = [0]
+        var colIdx: [UInt32] = []
+        for u in 0 ..< names.count {
+            let targets = (edges[names[u]] ?? []).compactMap { nameToID[$0] }.sorted()
+            for v in targets { colIdx.append(UInt32(v)) }
+            rowPtr.append(UInt32(colIdx.count))
         }
-        return groups
+        if colIdx.isEmpty { colIdx.append(0) }
+        var rootFlags = [UInt8](repeating: 0, count: names.count)
+        for decl in declarations where decl.isRoot {
+            if let id = nameToID[decl.name] { rootFlags[id] |= 1 }
+        }
+        for r in testRoots {
+            if let id = nameToID[r] { rootFlags[id] |= 2 }
+        }
+        return CSRGraph(names: names, rowPtr: rowPtr, colIdx: colIdx, rootFlags: rootFlags)
+    }
+
+    private func runPureAlKernels(csr: CSRGraph) -> ([UInt8], [UInt32], [UInt32]) {
+        let n = csr.names.count
+        var rp = csr.rowPtr
+        var ci = csr.colIdx
+        var rf = csr.rootFlags
+        var queue = [UInt32](repeating: 0, count: n)
+        var status = [UInt8](repeating: 0, count: n)
+        var inDeg = [UInt32](repeating: 0, count: n)
+        var deadRoots = [UInt32](repeating: 0xFFFF_FFFF, count: n)
+        var testRootsArr = [UInt32](repeating: 0xFFFF_FFFF, count: n)
+
+        rp.withUnsafeMutableBufferPointer { rpb in
+            ci.withUnsafeMutableBufferPointer { cib in
+                rf.withUnsafeMutableBufferPointer { rfb in
+                    queue.withUnsafeMutableBufferPointer { qb in
+                        status.withUnsafeMutableBufferPointer { sb in
+                            let rpS = al_span_u32(ptr: rpb.baseAddress, len: rpb.count)
+                            let ciS = al_span_u32(ptr: cib.baseAddress, len: cib.count)
+                            let rfS = al_span_u8(ptr: rfb.baseAddress, len: rfb.count)
+                            let qS = al_span_u32(ptr: qb.baseAddress, len: qb.count)
+                            let stS = al_span_u8(ptr: sb.baseAddress, len: sb.count)
+                            _ = al_dead_leveled_reach(n, rpS, ciS, rfS, qS, stS)
+                            inDeg.withUnsafeMutableBufferPointer { idb in
+                                let idS = al_span_u32(ptr: idb.baseAddress, len: idb.count)
+                                deadRoots.withUnsafeMutableBufferPointer { dr in
+                                    let drS = al_span_u32(ptr: dr.baseAddress, len: dr.count)
+                                    _ = al_dead_group_roots(n, rpS, ciS, stS, 0, idS, qS, drS)
+                                }
+                                testRootsArr.withUnsafeMutableBufferPointer { tr in
+                                    let trS = al_span_u32(ptr: tr.baseAddress, len: tr.count)
+                                    _ = al_dead_group_roots(n, rpS, ciS, stS, 1, idS, qS, trS)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return (status, deadRoots, testRootsArr)
+    }
+
+    private func materializeAnalysis(
+        names: [String],
+        status: [UInt8],
+        deadRoots: [UInt32],
+        testRoots: [UInt32]
+    ) -> PureAlAnalysis {
+        let localSet = Set(declarations.map(\.name))
+        var liveProd: Set<String> = []
+        var liveTests: Set<String> = []
+        var unusedGroups: [String: [String]] = [:]
+        var testOnlyGroups: [String: [String]] = [:]
+        for (i, name) in names.enumerated() {
+            if status[i] >= 2 { liveProd.insert(name) }
+            if status[i] >= 1 { liveTests.insert(name) }
+            guard localSet.contains(name) else { continue }
+            if status[i] == 0, deadRoots[i] < UInt32(names.count) {
+                let rootName = names[Int(deadRoots[i])]
+                if unusedGroups[rootName] == nil { unusedGroups[rootName] = [] }
+                if rootName != name { unusedGroups[rootName, default: []].append(name) }
+            } else if status[i] == 1, testRoots[i] < UInt32(names.count) {
+                let rootName = names[Int(testRoots[i])]
+                if testOnlyGroups[rootName] == nil { testOnlyGroups[rootName] = [] }
+                if rootName != name { testOnlyGroups[rootName, default: []].append(name) }
+            }
+        }
+        return PureAlAnalysis(
+            liveInProduction: liveProd,
+            liveWithTests: liveTests,
+            unusedGroups: unusedGroups,
+            testOnlyGroups: testOnlyGroups
+        )
     }
 }
