@@ -60,5 +60,29 @@ struct ComptimeAndLinterTests {
         )
         #expect(vLen.contains { $0.rule == "function_length" })
         #expect(vLen.contains { $0.rule == "file_length" })
+
+        let snakeSrc = """
+            mod test.naming
+            pub fun compute_total(item_count: u32) -> u32 {
+                let raw_sum: u32 = item_count +% 1
+                raw_sum
+            }
+            """
+        let vNaming = AlLinter.lint(source: snakeSrc, module: try Parser.parse(snakeSrc))
+        #expect(vNaming.contains { $0.rule == "naming_convention" })
+
+        let camelSrc = """
+            mod test.naming
+            native fun get_raw_fd(_ descriptor: i32) -> i32
+            pub fun al_abi_export(_ input: u32) -> u32 {
+                let _ignored: u32 = input
+                input +% 1
+            }
+            pub fun computeTotal(itemCount: u32) -> u32 {
+                let rawSum: u32 = itemCount +% 1
+                rawSum
+            }
+            """
+        #expect(AlLinter.lint(source: camelSrc, module: try Parser.parse(camelSrc)).isEmpty)
     }
 }

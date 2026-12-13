@@ -145,7 +145,34 @@ pub struct SelfHostLinter {
         mask | SelfHostLinter.audit_body_with(src, tokens, at: j, max_fn_lines: max_fn_lines, max_comp: max_comp)
     }
 
-    /// Lints an entire `.al` module with explicit limits; returns `0` if clean or violation bitmask (`1|2|4|8|16`).
+    /// Returns `true` when identifier token `token` uses `snake_case` (internal `_`),
+    /// exempting `_`-prefixed discards, `al_*` C-ABI exports, and `op_*` operator hooks.
+    pub fun isSnakeCaseIdentifier(_ src: Span<u8>, _ token: u64) -> bool {
+        if tok_kind(token) != 25 { return false }
+        let off: usize = tok_off(token)
+        let length: usize = tok_len(token)
+        if length < 2 || off + length > src.count { return false }
+        if src[off] == 95 { return false }
+        if length >= 3 && src[off] == 97 && src[off + 1] == 108 && src[off + 2] == 95 { return false }
+        if length >= 3 && src[off] == 111 && src[off + 1] == 112 && src[off + 2] == 95 { return false }
+        for index in 1..length {
+            if src[off + index] == 95 { return true }
+        }
+        false
+    }
+
+    /// Checks whether a declaration keyword at `index` (`fun`/`let`/`var`/`case`) introduces a `snake_case` name.
+    private fun hasSnakeCaseDecl(_ src: Span<u8>, _ tokens: Span<u64>, at index: usize) -> bool {
+        let kind: u8 = tok_kind(tokens[index])
+        if kind != 4 && kind != 8 && kind != 11 && kind != 12 { return false }
+        if index + 1 >= tokens.count { return false }
+        if kind == 4 && index > 0 && is_word(src, tokens[index - 1], expected: 0x65766974616e, expected_len: 6) {
+            return false
+        }
+        SelfHostLinter.isSnakeCaseIdentifier(src, tokens[index + 1])
+    }
+
+    /// Lints an entire `.al` module with explicit limits; returns `0` if clean or violation bitmask (`1|2|4|8|16|32`).
     pub fun lint_module_with(
         _ src: Span<u8>,
         _ tokens: Span<u64>,
@@ -160,6 +187,9 @@ pub struct SelfHostLinter {
         }
         let n: usize = tokens.count
         for i in 0..n {
+            if SelfHostLinter.hasSnakeCaseDecl(src, tokens, at: i) {
+                mask = mask | 32
+            }
             let is_native: bool = i > 0 && is_word(src, tokens[i - 1], expected: 0x65766974616e, expected_len: 6)
             if tok_kind(tokens[i]) == 4 && !is_native {
                 mask = mask | SelfHostLinter.audit_function_with(

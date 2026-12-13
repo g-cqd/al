@@ -82,6 +82,8 @@ AL_INTERNAL size_t SelfHostLinter__measure_complexity(al_span_u64 tokens, size_t
 AL_INTERNAL bool SelfHostLinter__has_redundant_total(al_span_u8 src, al_span_u64 tokens, size_t brace_pos);
 AL_INTERNAL uint64_t SelfHostLinter__audit_body_with(al_span_u8 src, al_span_u64 tokens, size_t brace_pos, size_t max_fn_lines, size_t max_comp);
 AL_INTERNAL uint64_t SelfHostLinter__audit_function_with(al_span_u8 src, al_span_u64 tokens, size_t fun_pos, size_t max_fn_lines, size_t max_comp, bool check_total);
+AL_INTERNAL bool SelfHostLinter__isSnakeCaseIdentifier(al_span_u8 src, uint64_t token);
+AL_INTERNAL bool SelfHostLinter__hasSnakeCaseDecl(al_span_u8 src, al_span_u64 tokens, size_t index);
 AL_INTERNAL uint64_t SelfHostLinter__lint_module_with(al_span_u8 src, al_span_u64 tokens, size_t max_file_lines, size_t max_fn_lines, size_t max_comp, bool check_total);
 AL_INTERNAL uint64_t SelfHostLinter__lint_module(al_span_u8 src, al_span_u64 tokens);
 AL_INTERNAL uint64_t al_lint_module(al_span_u8 src, al_span_u64 tokens);
@@ -91,36 +93,36 @@ AL_INTERNAL void SelfHostGraph__release_dependents(size_t u, al_span_u32 row_ptr
 AL_INTERNAL void SelfHostGraph__init_indegrees(size_t node_count, al_span_u32 row_ptr, al_span_u32 col_idx, al_span_u32 indeg);
 AL_INTERNAL size_t SelfHostGraph__kahn_topo_sort(size_t node_count, al_span_u32 row_ptr, al_span_u32 col_idx, al_span_u32 indeg, al_span_u8 visited, al_span_u32 out_order);
 AL_INTERNAL uint32_t CfgAnalysis__undef(void);
-AL_INTERNAL uint32_t CfgAnalysis__intersect(uint32_t b1_in, uint32_t b2_in, al_span_u32 idom, al_span_u32 rpo_pos, size_t n);
-AL_INTERNAL uint32_t CfgAnalysis__join_pred_idom(size_t b, size_t bb_count, al_span_u32 pred_off, al_span_u32 pred_col, al_span_u32 idom, al_span_u32 rpo_pos);
-AL_INTERNAL uint32_t CfgAnalysis__compute_idom(size_t bb_count, al_span_u32 pred_off, al_span_u32 pred_col, al_span_u32 rpo_order, al_span_u32 rpo_pos, al_span_u32 idom);
-AL_INTERNAL uint32_t CfgAnalysis__compute_liveness(size_t bb_count, al_span_u32 succ_off, al_span_u32 succ_col, al_span_u64 use_mask, al_span_u64 def_mask, al_span_u64 live_in, al_span_u64 live_out);
-AL_INTERNAL bool CfgAnalysis__propagate_held_succs(size_t b, size_t bb_count, uint64_t h_out, al_span_u32 succ_off, al_span_u32 succ_col, al_span_u64 held_in);
-AL_INTERNAL uint64_t CfgAnalysis__compute_held_exits(size_t bb_count, al_span_u32 succ_off, al_span_u32 succ_col, al_span_u64 gen_mask, al_span_u64 kill_mask, al_span_u8 exit_flags, al_span_u64 held_in, al_span_u64 held_out);
+AL_INTERNAL uint32_t CfgAnalysis__intersect(uint32_t firstInput, uint32_t secondInput, al_span_u32 idom, al_span_u32 rpoPositions, size_t n);
+AL_INTERNAL uint32_t CfgAnalysis__joinPredecessorDominators(size_t b, size_t blockCount, al_span_u32 predecessorOffsets, al_span_u32 predecessorColumns, al_span_u32 idom, al_span_u32 rpoPositions);
+AL_INTERNAL uint32_t CfgAnalysis__computeImmediateDominators(size_t blockCount, al_span_u32 predecessorOffsets, al_span_u32 predecessorColumns, al_span_u32 rpoOrder, al_span_u32 rpoPositions, al_span_u32 idom);
+AL_INTERNAL uint32_t CfgAnalysis__computeLiveness(size_t blockCount, al_span_u32 successorOffsets, al_span_u32 successorColumns, al_span_u64 useMasks, al_span_u64 definitionMasks, al_span_u64 liveIn, al_span_u64 liveOut);
+AL_INTERNAL bool CfgAnalysis__propagateHeldSuccessors(size_t b, size_t blockCount, uint64_t heldOutValue, al_span_u32 successorOffsets, al_span_u32 successorColumns, al_span_u64 heldIn);
+AL_INTERNAL uint64_t CfgAnalysis__computeHeldExits(size_t blockCount, al_span_u32 successorOffsets, al_span_u32 successorColumns, al_span_u64 generateMasks, al_span_u64 killMasks, al_span_u8 exitFlags, al_span_u64 heldIn, al_span_u64 heldOut);
 AL_INTERNAL uint32_t DeadCodeKernel__none(void);
-AL_INTERNAL size_t DeadCodeKernel__expand_bfs(size_t u, size_t n, al_span_u32 row_ptr, al_span_u32 col_idx, uint8_t level, size_t tail_in, al_span_u32 queue, al_span_u8 status);
-AL_INTERNAL size_t DeadCodeKernel__bfs_mark(size_t n, al_span_u32 row_ptr, al_span_u32 col_idx, al_span_u8 root_flags, uint8_t mask, uint8_t level, al_span_u32 queue, al_span_u8 status);
-AL_INTERNAL size_t DeadCodeKernel__leveled_reach(size_t n, al_span_u32 row_ptr, al_span_u32 col_idx, al_span_u8 root_flags, al_span_u32 queue, al_span_u8 status);
-AL_INTERNAL void DeadCodeKernel__assign_cluster(size_t n, size_t seed, al_span_u32 row_ptr, al_span_u32 col_idx, al_span_u8 status, uint8_t target_status, al_span_u32 queue, al_span_u32 group_root);
-AL_INTERNAL void DeadCodeKernel__compute_subgraph_indeg(size_t n, al_span_u32 row_ptr, al_span_u32 col_idx, al_span_u8 status, uint8_t target_status, al_span_u32 in_deg);
-AL_INTERNAL size_t DeadCodeKernel__dead_group_roots(size_t n, al_span_u32 row_ptr, al_span_u32 col_idx, al_span_u8 status, uint8_t target_status, al_span_u32 in_deg, al_span_u32 queue, al_span_u32 group_root);
-AL_INTERNAL uint32_t CloneKernel__sentinel_base(void);
-AL_INTERNAL uint32_t CloneKernel__norm_id(void);
-AL_INTERNAL uint32_t CloneKernel__norm_num(void);
-AL_INTERNAL uint32_t CloneKernel__norm_str(void);
-AL_INTERNAL uint32_t CloneKernel__hash_token(al_span_u8 src, uint8_t kind, size_t off, size_t n);
-AL_INTERNAL bool CloneKernel__is_preserved_ident(al_span_u8 src, size_t off, size_t n);
-AL_INTERNAL size_t CloneKernel__normalize_tokens(al_span_u8 src, al_span_u64 tokens, size_t count, uint8_t mode, al_span_u32 out_ids);
-AL_INTERNAL bool CloneKernel__suffix_less(size_t a, size_t b, size_t step, size_t n, al_span_u32 rank);
-AL_INTERNAL bool CloneKernel__is_valid_maximal_pair(al_span_u32 ids, size_t n, size_t pa, size_t pb, size_t mlen);
-AL_INTERNAL void CloneKernel__merge_runs(size_t lo, size_t mid, size_t hi, size_t step, size_t n, al_span_u32 rank, al_span_u32 sa, al_span_u32 tmp);
-AL_INTERNAL void CloneKernel__merge_sort_sa(size_t n, size_t step, al_span_u32 rank, al_span_u32 sa, al_span_u32 tmp);
-AL_INTERNAL uint32_t CloneKernel__re_rank_sa(size_t n, size_t step, al_span_u32 sa, al_span_u32 rank, al_span_u32 tmp);
-AL_INTERNAL void CloneKernel__build_suffix_array(al_span_u32 ids, size_t n, al_span_u32 sa, al_span_u32 rank, al_span_u32 tmp);
-AL_INTERNAL size_t CloneKernel__extend_lcp(al_span_u32 ids, size_t n, size_t i, size_t j, size_t k_in);
-AL_INTERNAL void CloneKernel__build_lcp(al_span_u32 ids, al_span_u32 sa, size_t n, al_span_u32 inv, al_span_u32 lcp);
-AL_INTERNAL bool CloneKernel__is_repetitive_table(al_span_u32 ids, size_t start, size_t n);
-AL_INTERNAL size_t CloneKernel__find_clone_pairs(al_span_u32 ids, size_t n, size_t min_tokens, al_span_u32 sa, al_span_u32 rank, al_span_u32 tmp, al_span_u32 lcp, al_span_u32 out_triples);
+AL_INTERNAL size_t DeadCodeKernel__expandBreadthFirst(size_t u, size_t n, al_span_u32 rowOffsets, al_span_u32 columnIndices, uint8_t level, size_t tailInput, al_span_u32 queue, al_span_u8 status);
+AL_INTERNAL size_t DeadCodeKernel__breadthFirstMark(size_t n, al_span_u32 rowOffsets, al_span_u32 columnIndices, al_span_u8 rootFlags, uint8_t mask, uint8_t level, al_span_u32 queue, al_span_u8 status);
+AL_INTERNAL size_t DeadCodeKernel__leveledReachability(size_t n, al_span_u32 rowOffsets, al_span_u32 columnIndices, al_span_u8 rootFlags, al_span_u32 queue, al_span_u8 status);
+AL_INTERNAL void DeadCodeKernel__assignCluster(size_t n, size_t seed, al_span_u32 rowOffsets, al_span_u32 columnIndices, al_span_u8 status, uint8_t targetStatus, al_span_u32 queue, al_span_u32 groupRoots);
+AL_INTERNAL void DeadCodeKernel__computeSubgraphInDegree(size_t n, al_span_u32 rowOffsets, al_span_u32 columnIndices, al_span_u8 status, uint8_t targetStatus, al_span_u32 inDegree);
+AL_INTERNAL size_t DeadCodeKernel__deadGroupRoots(size_t n, al_span_u32 rowOffsets, al_span_u32 columnIndices, al_span_u8 status, uint8_t targetStatus, al_span_u32 inDegree, al_span_u32 queue, al_span_u32 groupRoots);
+AL_INTERNAL uint32_t CloneKernel__sentinelBase(void);
+AL_INTERNAL uint32_t CloneKernel__normalizedIdentifier(void);
+AL_INTERNAL uint32_t CloneKernel__normalizedNumber(void);
+AL_INTERNAL uint32_t CloneKernel__normalizedString(void);
+AL_INTERNAL uint32_t CloneKernel__hashToken(al_span_u8 src, uint8_t kind, size_t off, size_t n);
+AL_INTERNAL bool CloneKernel__isPreservedIdentifier(al_span_u8 src, size_t off, size_t n);
+AL_INTERNAL size_t CloneKernel__normalizeTokens(al_span_u8 src, al_span_u64 tokens, size_t count, uint8_t mode, al_span_u32 outputIdentifiers);
+AL_INTERNAL bool CloneKernel__suffixLess(size_t a, size_t b, size_t step, size_t n, al_span_u32 rank);
+AL_INTERNAL bool CloneKernel__isValidMaximalPair(al_span_u32 ids, size_t n, size_t pa, size_t pb, size_t mlen);
+AL_INTERNAL void CloneKernel__mergeRuns(size_t lo, size_t mid, size_t hi, size_t step, size_t n, al_span_u32 rank, al_span_u32 sa, al_span_u32 tmp);
+AL_INTERNAL void CloneKernel__mergeSortSuffixArray(size_t n, size_t step, al_span_u32 rank, al_span_u32 sa, al_span_u32 tmp);
+AL_INTERNAL uint32_t CloneKernel__rerankSuffixArray(size_t n, size_t step, al_span_u32 sa, al_span_u32 rank, al_span_u32 tmp);
+AL_INTERNAL void CloneKernel__buildSuffixArray(al_span_u32 ids, size_t n, al_span_u32 sa, al_span_u32 rank, al_span_u32 tmp);
+AL_INTERNAL size_t CloneKernel__extendLongestCommonPrefix(al_span_u32 ids, size_t n, size_t i, size_t j, size_t matchLengthInput);
+AL_INTERNAL void CloneKernel__buildLongestCommonPrefix(al_span_u32 ids, al_span_u32 sa, size_t n, al_span_u32 inv, al_span_u32 lcp);
+AL_INTERNAL bool CloneKernel__isRepetitiveTable(al_span_u32 ids, size_t start, size_t n);
+AL_INTERNAL size_t CloneKernel__findClonePairs(al_span_u32 ids, size_t n, size_t minimumTokens, al_span_u32 sa, al_span_u32 rank, al_span_u32 tmp, al_span_u32 lcp, al_span_u32 outputTriples);
 AL_INTERNAL uint64_t SsaIR__pack(uint8_t op, uint32_t dst, uint32_t lhs, uint32_t rhs, uint32_t imm20);
 AL_INTERNAL uint8_t SsaIR__op(uint64_t inst);
 AL_INTERNAL uint32_t SsaIR__dst(uint64_t inst);
@@ -1314,6 +1316,46 @@ AL_INTERNAL uint64_t SelfHostLinter__audit_function_with(al_span_u8 src, al_span
     return (mask | SelfHostLinter__audit_body_with(src, tokens, j, max_fn_lines, max_comp));
 }
 
+AL_INTERNAL bool SelfHostLinter__isSnakeCaseIdentifier(al_span_u8 src, uint64_t token) {
+    if (tok_kind(token) != 25) {
+        return false;
+    }
+    const size_t off = tok_off(token);
+    const size_t length = tok_len(token);
+    if ((length < 2) || ((off + length) > src.count)) {
+        return false;
+    }
+    if (src.ptr[off] == 95) {
+        return false;
+    }
+    if ((((length >= 3) && (src.ptr[off] == 97)) && (src.ptr[(off + 1)] == 108)) && (src.ptr[(off + 2)] == 95)) {
+        return false;
+    }
+    if ((((length >= 3) && (src.ptr[off] == 111)) && (src.ptr[(off + 1)] == 112)) && (src.ptr[(off + 2)] == 95)) {
+        return false;
+    }
+    for (size_t index = 1; index < length; ++index) {
+        if (src.ptr[(off + index)] == 95) {
+            return true;
+        }
+    }
+    return false;
+}
+
+AL_INTERNAL bool SelfHostLinter__hasSnakeCaseDecl(al_span_u8 src, al_span_u64 tokens, size_t index) {
+    const uint8_t kind = tok_kind(tokens.ptr[index]);
+    if ((((kind != 4) && (kind != 8)) && (kind != 11)) && (kind != 12)) {
+        return false;
+    }
+    if ((index + 1) >= tokens.count) {
+        return false;
+    }
+    if (((kind == 4) && (index > 0)) && is_word(src, tokens.ptr[(index - 1)], 111559249781102ULL, 6)) {
+        return false;
+    }
+    return SelfHostLinter__isSnakeCaseIdentifier(src, tokens.ptr[(index + 1)]);
+}
+
 AL_INTERNAL uint64_t SelfHostLinter__lint_module_with(al_span_u8 src, al_span_u64 tokens, size_t max_file_lines, size_t max_fn_lines, size_t max_comp, bool check_total) {
     uint64_t mask = 0;
     if (SelfHostLinter__count_lines_in(src, 0, src.count) > max_file_lines) {
@@ -1321,6 +1363,9 @@ AL_INTERNAL uint64_t SelfHostLinter__lint_module_with(al_span_u8 src, al_span_u6
     }
     const size_t n = tokens.count;
     for (size_t i = 0; i < n; ++i) {
+        if (SelfHostLinter__hasSnakeCaseDecl(src, tokens, i)) {
+            mask = (mask | 32);
+        }
         const bool is_native = ((i > 0) && is_word(src, tokens.ptr[(i - 1)], 111559249781102ULL, 6));
         if ((tok_kind(tokens.ptr[i]) == 4) && (!(is_native))) {
             mask = (mask | SelfHostLinter__audit_function_with(src, tokens, i, max_fn_lines, max_comp, check_total));
@@ -1421,15 +1466,15 @@ AL_INTERNAL uint32_t CfgAnalysis__undef(void) {
     return 4294967295ULL;
 }
 
-AL_INTERNAL uint32_t CfgAnalysis__intersect(uint32_t b1_in, uint32_t b2_in, al_span_u32 idom, al_span_u32 rpo_pos, size_t n) {
-    uint32_t f1 = b1_in;
-    uint32_t f2 = b2_in;
+AL_INTERNAL uint32_t CfgAnalysis__intersect(uint32_t firstInput, uint32_t secondInput, al_span_u32 idom, al_span_u32 rpoPositions, size_t n) {
+    uint32_t f1 = firstInput;
+    uint32_t f2 = secondInput;
     for (size_t _ = 0; _ < 4096; ++_) {
         if (((f1 == f2) || (((size_t)(f1)) >= n)) || (((size_t)(f2)) >= n)) {
             break;
         }
-        const uint32_t p1 = rpo_pos.ptr[((size_t)(f1))];
-        const uint32_t p2 = rpo_pos.ptr[((size_t)(f2))];
+        const uint32_t p1 = rpoPositions.ptr[((size_t)(f1))];
+        const uint32_t p2 = rpoPositions.ptr[((size_t)(f2))];
         if (p1 > p2) {
             const uint32_t nxt = idom.ptr[((size_t)(f1))];
             if ((nxt == f1) || (((size_t)(nxt)) >= n)) {
@@ -1451,47 +1496,47 @@ AL_INTERNAL uint32_t CfgAnalysis__intersect(uint32_t b1_in, uint32_t b2_in, al_s
     return f1;
 }
 
-AL_INTERNAL uint32_t CfgAnalysis__join_pred_idom(size_t b, size_t bb_count, al_span_u32 pred_off, al_span_u32 pred_col, al_span_u32 idom, al_span_u32 rpo_pos) {
+AL_INTERNAL uint32_t CfgAnalysis__joinPredecessorDominators(size_t b, size_t blockCount, al_span_u32 predecessorOffsets, al_span_u32 predecessorColumns, al_span_u32 idom, al_span_u32 rpoPositions) {
     const uint32_t nil = CfgAnalysis__undef();
-    const size_t lo = ((size_t)(pred_off.ptr[b]));
-    const size_t hi = ((size_t)(pred_off.ptr[(b + 1)]));
-    if ((lo > hi) || (hi > pred_col.count)) {
+    const size_t lo = ((size_t)(predecessorOffsets.ptr[b]));
+    const size_t hi = ((size_t)(predecessorOffsets.ptr[(b + 1)]));
+    if ((lo > hi) || (hi > predecessorColumns.count)) {
         return nil;
     }
-    uint32_t new_idom = nil;
+    uint32_t newDominator = nil;
     for (size_t e = lo; e < hi; ++e) {
-        const uint32_t p = pred_col.ptr[e];
-        if ((((size_t)(p)) < bb_count) && (idom.ptr[((size_t)(p))] != nil)) {
-            new_idom = (((new_idom == nil)) ? (p) : (CfgAnalysis__intersect(p, new_idom, idom, rpo_pos, bb_count)));
+        const uint32_t p = predecessorColumns.ptr[e];
+        if ((((size_t)(p)) < blockCount) && (idom.ptr[((size_t)(p))] != nil)) {
+            newDominator = (((newDominator == nil)) ? (p) : (CfgAnalysis__intersect(p, newDominator, idom, rpoPositions, blockCount)));
         }
     }
-    return new_idom;
+    return newDominator;
 }
 
-AL_INTERNAL uint32_t CfgAnalysis__compute_idom(size_t bb_count, al_span_u32 pred_off, al_span_u32 pred_col, al_span_u32 rpo_order, al_span_u32 rpo_pos, al_span_u32 idom) {
-    if (bb_count == 0) {
+AL_INTERNAL uint32_t CfgAnalysis__computeImmediateDominators(size_t blockCount, al_span_u32 predecessorOffsets, al_span_u32 predecessorColumns, al_span_u32 rpoOrder, al_span_u32 rpoPositions, al_span_u32 idom) {
+    if (blockCount == 0) {
         return 0;
     }
     const uint32_t nil = CfgAnalysis__undef();
-    for (size_t i = 0; i < bb_count; ++i) {
+    for (size_t i = 0; i < blockCount; ++i) {
         idom.ptr[i] = nil;
     }
-    const uint32_t entry = rpo_order.ptr[0];
-    if (((size_t)(entry)) < bb_count) {
+    const uint32_t entry = rpoOrder.ptr[0];
+    if (((size_t)(entry)) < blockCount) {
         idom.ptr[((size_t)(entry))] = entry;
     }
     uint32_t iters = 0;
     for (size_t _ = 0; _ < 64; ++_) {
         bool changed = false;
         iters = (iters + 1);
-        for (size_t ri = 1; ri < bb_count; ++ri) {
-            const uint32_t b = rpo_order.ptr[ri];
-            if (((size_t)(b)) >= bb_count) {
+        for (size_t ri = 1; ri < blockCount; ++ri) {
+            const uint32_t b = rpoOrder.ptr[ri];
+            if (((size_t)(b)) >= blockCount) {
                 continue;
             }
-            const uint32_t new_idom = CfgAnalysis__join_pred_idom(((size_t)(b)), bb_count, pred_off, pred_col, idom, rpo_pos);
-            if ((new_idom != nil) && (idom.ptr[((size_t)(b))] != new_idom)) {
-                idom.ptr[((size_t)(b))] = new_idom;
+            const uint32_t newDominator = CfgAnalysis__joinPredecessorDominators(((size_t)(b)), blockCount, predecessorOffsets, predecessorColumns, idom, rpoPositions);
+            if ((newDominator != nil) && (idom.ptr[((size_t)(b))] != newDominator)) {
+                idom.ptr[((size_t)(b))] = newDominator;
                 changed = true;
             }
         }
@@ -1502,32 +1547,32 @@ AL_INTERNAL uint32_t CfgAnalysis__compute_idom(size_t bb_count, al_span_u32 pred
     return iters;
 }
 
-AL_INTERNAL uint32_t CfgAnalysis__compute_liveness(size_t bb_count, al_span_u32 succ_off, al_span_u32 succ_col, al_span_u64 use_mask, al_span_u64 def_mask, al_span_u64 live_in, al_span_u64 live_out) {
-    for (size_t b = 0; b < bb_count; ++b) {
-        live_in.ptr[b] = use_mask.ptr[b];
-        live_out.ptr[b] = 0;
+AL_INTERNAL uint32_t CfgAnalysis__computeLiveness(size_t blockCount, al_span_u32 successorOffsets, al_span_u32 successorColumns, al_span_u64 useMasks, al_span_u64 definitionMasks, al_span_u64 liveIn, al_span_u64 liveOut) {
+    for (size_t b = 0; b < blockCount; ++b) {
+        liveIn.ptr[b] = useMasks.ptr[b];
+        liveOut.ptr[b] = 0;
     }
     uint32_t iters = 0;
     for (size_t _ = 0; _ < 64; ++_) {
         bool changed = false;
         iters = (iters + 1);
-        for (size_t k = 0; k < bb_count; ++k) {
-            const size_t b = ((bb_count - 1) - k);
-            const size_t lo = ((size_t)(succ_off.ptr[b]));
-            const size_t hi = ((size_t)(succ_off.ptr[(b + 1)]));
-            uint64_t out_m = 0;
-            if ((lo <= hi) && (hi <= succ_col.count)) {
+        for (size_t k = 0; k < blockCount; ++k) {
+            const size_t b = ((blockCount - 1) - k);
+            const size_t lo = ((size_t)(successorOffsets.ptr[b]));
+            const size_t hi = ((size_t)(successorOffsets.ptr[(b + 1)]));
+            uint64_t outMask = 0;
+            if ((lo <= hi) && (hi <= successorColumns.count)) {
                 for (size_t e = lo; e < hi; ++e) {
-                    const size_t s = ((size_t)(succ_col.ptr[e]));
-                    if (s < bb_count) {
-                        out_m = (out_m | live_in.ptr[s]);
+                    const size_t s = ((size_t)(successorColumns.ptr[e]));
+                    if (s < blockCount) {
+                        outMask = (outMask | liveIn.ptr[s]);
                     }
                 }
             }
-            const uint64_t in_m = (use_mask.ptr[b] | (out_m & (def_mask.ptr[b] ^ -1)));
-            if ((out_m != live_out.ptr[b]) || (in_m != live_in.ptr[b])) {
-                live_out.ptr[b] = out_m;
-                live_in.ptr[b] = in_m;
+            const uint64_t inMask = (useMasks.ptr[b] | (outMask & (definitionMasks.ptr[b] ^ -1)));
+            if ((outMask != liveOut.ptr[b]) || (inMask != liveIn.ptr[b])) {
+                liveOut.ptr[b] = outMask;
+                liveIn.ptr[b] = inMask;
                 changed = true;
             }
         }
@@ -1538,19 +1583,19 @@ AL_INTERNAL uint32_t CfgAnalysis__compute_liveness(size_t bb_count, al_span_u32 
     return iters;
 }
 
-AL_INTERNAL bool CfgAnalysis__propagate_held_succs(size_t b, size_t bb_count, uint64_t h_out, al_span_u32 succ_off, al_span_u32 succ_col, al_span_u64 held_in) {
-    const size_t lo = ((size_t)(succ_off.ptr[b]));
-    const size_t hi = ((size_t)(succ_off.ptr[(b + 1)]));
-    if ((lo > hi) || (hi > succ_col.count)) {
+AL_INTERNAL bool CfgAnalysis__propagateHeldSuccessors(size_t b, size_t blockCount, uint64_t heldOutValue, al_span_u32 successorOffsets, al_span_u32 successorColumns, al_span_u64 heldIn) {
+    const size_t lo = ((size_t)(successorOffsets.ptr[b]));
+    const size_t hi = ((size_t)(successorOffsets.ptr[(b + 1)]));
+    if ((lo > hi) || (hi > successorColumns.count)) {
         return false;
     }
     bool changed = false;
     for (size_t e = lo; e < hi; ++e) {
-        const size_t s = ((size_t)(succ_col.ptr[e]));
-        if (s < bb_count) {
-            const uint64_t next_in = (held_in.ptr[s] | h_out);
-            if (next_in != held_in.ptr[s]) {
-                held_in.ptr[s] = next_in;
+        const size_t s = ((size_t)(successorColumns.ptr[e]));
+        if (s < blockCount) {
+            const uint64_t nextIn = (heldIn.ptr[s] | heldOutValue);
+            if (nextIn != heldIn.ptr[s]) {
+                heldIn.ptr[s] = nextIn;
                 changed = true;
             }
         }
@@ -1558,20 +1603,20 @@ AL_INTERNAL bool CfgAnalysis__propagate_held_succs(size_t b, size_t bb_count, ui
     return changed;
 }
 
-AL_INTERNAL uint64_t CfgAnalysis__compute_held_exits(size_t bb_count, al_span_u32 succ_off, al_span_u32 succ_col, al_span_u64 gen_mask, al_span_u64 kill_mask, al_span_u8 exit_flags, al_span_u64 held_in, al_span_u64 held_out) {
-    for (size_t b = 0; b < bb_count; ++b) {
-        held_in.ptr[b] = 0;
-        held_out.ptr[b] = gen_mask.ptr[b];
+AL_INTERNAL uint64_t CfgAnalysis__computeHeldExits(size_t blockCount, al_span_u32 successorOffsets, al_span_u32 successorColumns, al_span_u64 generateMasks, al_span_u64 killMasks, al_span_u8 exitFlags, al_span_u64 heldIn, al_span_u64 heldOut) {
+    for (size_t b = 0; b < blockCount; ++b) {
+        heldIn.ptr[b] = 0;
+        heldOut.ptr[b] = generateMasks.ptr[b];
     }
     for (size_t _ = 0; _ < 64; ++_) {
         bool changed = false;
-        for (size_t b = 0; b < bb_count; ++b) {
-            const uint64_t h_out = ((held_in.ptr[b] & (kill_mask.ptr[b] ^ -1)) | gen_mask.ptr[b]);
-            if (h_out != held_out.ptr[b]) {
-                held_out.ptr[b] = h_out;
+        for (size_t b = 0; b < blockCount; ++b) {
+            const uint64_t heldOutValue = ((heldIn.ptr[b] & (killMasks.ptr[b] ^ -1)) | generateMasks.ptr[b]);
+            if (heldOutValue != heldOut.ptr[b]) {
+                heldOut.ptr[b] = heldOutValue;
                 changed = true;
             }
-            if (CfgAnalysis__propagate_held_succs(b, bb_count, h_out, succ_off, succ_col, held_in)) {
+            if (CfgAnalysis__propagateHeldSuccessors(b, blockCount, heldOutValue, successorOffsets, successorColumns, heldIn)) {
                 changed = true;
             }
         }
@@ -1580,39 +1625,39 @@ AL_INTERNAL uint64_t CfgAnalysis__compute_held_exits(size_t bb_count, al_span_u3
         }
     }
     uint64_t leaked = 0;
-    for (size_t b = 0; b < bb_count; ++b) {
-        if (exit_flags.ptr[b] != 0) {
-            leaked = (leaked | held_out.ptr[b]);
+    for (size_t b = 0; b < blockCount; ++b) {
+        if (exitFlags.ptr[b] != 0) {
+            leaked = (leaked | heldOut.ptr[b]);
         }
     }
     return leaked;
 }
 
-uint32_t al_cfg_dominators(size_t bb_count, al_span_u32 pred_off, al_span_u32 pred_col, al_span_u32 rpo_order, al_span_u32 rpo_pos, al_span_u32 idom) {
-    return CfgAnalysis__compute_idom(bb_count, pred_off, pred_col, rpo_order, rpo_pos, idom);
+uint32_t al_cfg_dominators(size_t blockCount, al_span_u32 predecessorOffsets, al_span_u32 predecessorColumns, al_span_u32 rpoOrder, al_span_u32 rpoPositions, al_span_u32 idom) {
+    return CfgAnalysis__computeImmediateDominators(blockCount, predecessorOffsets, predecessorColumns, rpoOrder, rpoPositions, idom);
 }
 
-uint32_t al_cfg_liveness(size_t bb_count, al_span_u32 succ_off, al_span_u32 succ_col, al_span_u64 use_mask, al_span_u64 def_mask, al_span_u64 live_in, al_span_u64 live_out) {
-    return CfgAnalysis__compute_liveness(bb_count, succ_off, succ_col, use_mask, def_mask, live_in, live_out);
+uint32_t al_cfg_liveness(size_t blockCount, al_span_u32 successorOffsets, al_span_u32 successorColumns, al_span_u64 useMasks, al_span_u64 definitionMasks, al_span_u64 liveIn, al_span_u64 liveOut) {
+    return CfgAnalysis__computeLiveness(blockCount, successorOffsets, successorColumns, useMasks, definitionMasks, liveIn, liveOut);
 }
 
-uint64_t al_cfg_held_exits(size_t bb_count, al_span_u32 succ_off, al_span_u32 succ_col, al_span_u64 gen_mask, al_span_u64 kill_mask, al_span_u8 exit_flags, al_span_u64 held_in, al_span_u64 held_out) {
-    return CfgAnalysis__compute_held_exits(bb_count, succ_off, succ_col, gen_mask, kill_mask, exit_flags, held_in, held_out);
+uint64_t al_cfg_held_exits(size_t blockCount, al_span_u32 successorOffsets, al_span_u32 successorColumns, al_span_u64 generateMasks, al_span_u64 killMasks, al_span_u8 exitFlags, al_span_u64 heldIn, al_span_u64 heldOut) {
+    return CfgAnalysis__computeHeldExits(blockCount, successorOffsets, successorColumns, generateMasks, killMasks, exitFlags, heldIn, heldOut);
 }
 
 AL_INTERNAL uint32_t DeadCodeKernel__none(void) {
     return 4294967295ULL;
 }
 
-AL_INTERNAL size_t DeadCodeKernel__expand_bfs(size_t u, size_t n, al_span_u32 row_ptr, al_span_u32 col_idx, uint8_t level, size_t tail_in, al_span_u32 queue, al_span_u8 status) {
-    size_t tail = tail_in;
-    const size_t lo = ((size_t)(row_ptr.ptr[u]));
-    const size_t hi = ((size_t)(row_ptr.ptr[(u + 1)]));
-    if ((lo > hi) || (hi > col_idx.count)) {
+AL_INTERNAL size_t DeadCodeKernel__expandBreadthFirst(size_t u, size_t n, al_span_u32 rowOffsets, al_span_u32 columnIndices, uint8_t level, size_t tailInput, al_span_u32 queue, al_span_u8 status) {
+    size_t tail = tailInput;
+    const size_t lo = ((size_t)(rowOffsets.ptr[u]));
+    const size_t hi = ((size_t)(rowOffsets.ptr[(u + 1)]));
+    if ((lo > hi) || (hi > columnIndices.count)) {
         return tail;
     }
     for (size_t e = lo; e < hi; ++e) {
-        const size_t v = ((size_t)(col_idx.ptr[e]));
+        const size_t v = ((size_t)(columnIndices.ptr[e]));
         if (((v < n) && (status.ptr[v] < level)) && (tail < n)) {
             status.ptr[v] = level;
             queue.ptr[tail] = ((uint32_t)(v));
@@ -1622,10 +1667,10 @@ AL_INTERNAL size_t DeadCodeKernel__expand_bfs(size_t u, size_t n, al_span_u32 ro
     return tail;
 }
 
-AL_INTERNAL size_t DeadCodeKernel__bfs_mark(size_t n, al_span_u32 row_ptr, al_span_u32 col_idx, al_span_u8 root_flags, uint8_t mask, uint8_t level, al_span_u32 queue, al_span_u8 status) {
+AL_INTERNAL size_t DeadCodeKernel__breadthFirstMark(size_t n, al_span_u32 rowOffsets, al_span_u32 columnIndices, al_span_u8 rootFlags, uint8_t mask, uint8_t level, al_span_u32 queue, al_span_u8 status) {
     size_t tail = 0;
     for (size_t i = 0; i < n; ++i) {
-        if ((((root_flags.ptr[i] & mask) != 0) && (status.ptr[i] < level)) && (tail < n)) {
+        if ((((rootFlags.ptr[i] & mask) != 0) && (status.ptr[i] < level)) && (tail < n)) {
             status.ptr[i] = level;
             queue.ptr[tail] = ((uint32_t)(i));
             tail = (tail + 1);
@@ -1639,32 +1684,32 @@ AL_INTERNAL size_t DeadCodeKernel__bfs_mark(size_t n, al_span_u32 row_ptr, al_sp
         const size_t u = ((size_t)(queue.ptr[head]));
         head = (head + 1);
         if (u < n) {
-            tail = DeadCodeKernel__expand_bfs(u, n, row_ptr, col_idx, level, tail, queue, status);
+            tail = DeadCodeKernel__expandBreadthFirst(u, n, rowOffsets, columnIndices, level, tail, queue, status);
         }
     }
     return tail;
 }
 
-AL_INTERNAL size_t DeadCodeKernel__leveled_reach(size_t n, al_span_u32 row_ptr, al_span_u32 col_idx, al_span_u8 root_flags, al_span_u32 queue, al_span_u8 status) {
+AL_INTERNAL size_t DeadCodeKernel__leveledReachability(size_t n, al_span_u32 rowOffsets, al_span_u32 columnIndices, al_span_u8 rootFlags, al_span_u32 queue, al_span_u8 status) {
     for (size_t i = 0; i < n; ++i) {
         status.ptr[i] = 0;
     }
-    const size_t _p = DeadCodeKernel__bfs_mark(n, row_ptr, col_idx, root_flags, 1, 2, queue, status);
+    const size_t _p = DeadCodeKernel__breadthFirstMark(n, rowOffsets, columnIndices, rootFlags, 1, 2, queue, status);
     (void)_p;
-    const size_t _t = DeadCodeKernel__bfs_mark(n, row_ptr, col_idx, root_flags, 2, 1, queue, status);
+    const size_t _t = DeadCodeKernel__breadthFirstMark(n, rowOffsets, columnIndices, rootFlags, 2, 1, queue, status);
     (void)_t;
-    size_t dead_cnt = 0;
+    size_t deadCount = 0;
     for (size_t i = 0; i < n; ++i) {
         if (status.ptr[i] == 0) {
-            dead_cnt = (dead_cnt + 1);
+            deadCount = (deadCount + 1);
         }
     }
-    return dead_cnt;
+    return deadCount;
 }
 
-AL_INTERNAL void DeadCodeKernel__assign_cluster(size_t n, size_t seed, al_span_u32 row_ptr, al_span_u32 col_idx, al_span_u8 status, uint8_t target_status, al_span_u32 queue, al_span_u32 group_root) {
+AL_INTERNAL void DeadCodeKernel__assignCluster(size_t n, size_t seed, al_span_u32 rowOffsets, al_span_u32 columnIndices, al_span_u8 status, uint8_t targetStatus, al_span_u32 queue, al_span_u32 groupRoots) {
     const uint32_t nil = DeadCodeKernel__none();
-    group_root.ptr[seed] = ((uint32_t)(seed));
+    groupRoots.ptr[seed] = ((uint32_t)(seed));
     queue.ptr[0] = ((uint32_t)(seed));
     size_t head = 0;
     size_t tail = 1;
@@ -1677,15 +1722,15 @@ AL_INTERNAL void DeadCodeKernel__assign_cluster(size_t n, size_t seed, al_span_u
         if (u >= n) {
             continue;
         }
-        const size_t lo = ((size_t)(row_ptr.ptr[u]));
-        const size_t hi = ((size_t)(row_ptr.ptr[(u + 1)]));
-        if ((lo > hi) || (hi > col_idx.count)) {
+        const size_t lo = ((size_t)(rowOffsets.ptr[u]));
+        const size_t hi = ((size_t)(rowOffsets.ptr[(u + 1)]));
+        if ((lo > hi) || (hi > columnIndices.count)) {
             continue;
         }
         for (size_t e = lo; e < hi; ++e) {
-            const size_t v = ((size_t)(col_idx.ptr[e]));
-            if ((((v < n) && (status.ptr[v] == target_status)) && (group_root.ptr[v] == nil)) && (tail < n)) {
-                group_root.ptr[v] = ((uint32_t)(seed));
+            const size_t v = ((size_t)(columnIndices.ptr[e]));
+            if ((((v < n) && (status.ptr[v] == targetStatus)) && (groupRoots.ptr[v] == nil)) && (tail < n)) {
+                groupRoots.ptr[v] = ((uint32_t)(seed));
                 queue.ptr[tail] = ((uint32_t)(v));
                 tail = (tail + 1);
             }
@@ -1693,75 +1738,75 @@ AL_INTERNAL void DeadCodeKernel__assign_cluster(size_t n, size_t seed, al_span_u
     }
 }
 
-AL_INTERNAL void DeadCodeKernel__compute_subgraph_indeg(size_t n, al_span_u32 row_ptr, al_span_u32 col_idx, al_span_u8 status, uint8_t target_status, al_span_u32 in_deg) {
+AL_INTERNAL void DeadCodeKernel__computeSubgraphInDegree(size_t n, al_span_u32 rowOffsets, al_span_u32 columnIndices, al_span_u8 status, uint8_t targetStatus, al_span_u32 inDegree) {
     for (size_t i = 0; i < n; ++i) {
-        in_deg.ptr[i] = 0;
+        inDegree.ptr[i] = 0;
     }
     for (size_t u = 0; u < n; ++u) {
-        if (status.ptr[u] != target_status) {
+        if (status.ptr[u] != targetStatus) {
             continue;
         }
-        const size_t lo = ((size_t)(row_ptr.ptr[u]));
-        const size_t hi = ((size_t)(row_ptr.ptr[(u + 1)]));
-        if ((lo > hi) || (hi > col_idx.count)) {
+        const size_t lo = ((size_t)(rowOffsets.ptr[u]));
+        const size_t hi = ((size_t)(rowOffsets.ptr[(u + 1)]));
+        if ((lo > hi) || (hi > columnIndices.count)) {
             continue;
         }
         for (size_t e = lo; e < hi; ++e) {
-            const size_t v = ((size_t)(col_idx.ptr[e]));
-            if (((v < n) && (v != u)) && (status.ptr[v] == target_status)) {
-                in_deg.ptr[v] = (in_deg.ptr[v] + 1);
+            const size_t v = ((size_t)(columnIndices.ptr[e]));
+            if (((v < n) && (v != u)) && (status.ptr[v] == targetStatus)) {
+                inDegree.ptr[v] = (inDegree.ptr[v] + 1);
             }
         }
     }
 }
 
-AL_INTERNAL size_t DeadCodeKernel__dead_group_roots(size_t n, al_span_u32 row_ptr, al_span_u32 col_idx, al_span_u8 status, uint8_t target_status, al_span_u32 in_deg, al_span_u32 queue, al_span_u32 group_root) {
+AL_INTERNAL size_t DeadCodeKernel__deadGroupRoots(size_t n, al_span_u32 rowOffsets, al_span_u32 columnIndices, al_span_u8 status, uint8_t targetStatus, al_span_u32 inDegree, al_span_u32 queue, al_span_u32 groupRoots) {
     const uint32_t nil = DeadCodeKernel__none();
     for (size_t i = 0; i < n; ++i) {
-        group_root.ptr[i] = nil;
+        groupRoots.ptr[i] = nil;
     }
-    DeadCodeKernel__compute_subgraph_indeg(n, row_ptr, col_idx, status, target_status, in_deg);
+    DeadCodeKernel__computeSubgraphInDegree(n, rowOffsets, columnIndices, status, targetStatus, inDegree);
     size_t roots = 0;
     for (size_t i = 0; i < n; ++i) {
-        if ((((status.ptr[i] == target_status) && (in_deg.ptr[i] == 0)) && (group_root.ptr[i] == nil)) && (roots < n)) {
-            DeadCodeKernel__assign_cluster(n, i, row_ptr, col_idx, status, target_status, queue, group_root);
+        if ((((status.ptr[i] == targetStatus) && (inDegree.ptr[i] == 0)) && (groupRoots.ptr[i] == nil)) && (roots < n)) {
+            DeadCodeKernel__assignCluster(n, i, rowOffsets, columnIndices, status, targetStatus, queue, groupRoots);
             roots = (roots + 1);
         }
     }
     for (size_t i = 0; i < n; ++i) {
-        if (((status.ptr[i] == target_status) && (group_root.ptr[i] == nil)) && (roots < n)) {
-            DeadCodeKernel__assign_cluster(n, i, row_ptr, col_idx, status, target_status, queue, group_root);
+        if (((status.ptr[i] == targetStatus) && (groupRoots.ptr[i] == nil)) && (roots < n)) {
+            DeadCodeKernel__assignCluster(n, i, rowOffsets, columnIndices, status, targetStatus, queue, groupRoots);
             roots = (roots + 1);
         }
     }
     return roots;
 }
 
-size_t al_dead_leveled_reach(size_t n, al_span_u32 row_ptr, al_span_u32 col_idx, al_span_u8 root_flags, al_span_u32 queue, al_span_u8 status) {
-    return DeadCodeKernel__leveled_reach(n, row_ptr, col_idx, root_flags, queue, status);
+size_t al_dead_leveled_reach(size_t n, al_span_u32 rowOffsets, al_span_u32 columnIndices, al_span_u8 rootFlags, al_span_u32 queue, al_span_u8 status) {
+    return DeadCodeKernel__leveledReachability(n, rowOffsets, columnIndices, rootFlags, queue, status);
 }
 
-size_t al_dead_group_roots(size_t n, al_span_u32 row_ptr, al_span_u32 col_idx, al_span_u8 status, uint8_t target_status, al_span_u32 in_deg, al_span_u32 queue, al_span_u32 group_root) {
-    return DeadCodeKernel__dead_group_roots(n, row_ptr, col_idx, status, target_status, in_deg, queue, group_root);
+size_t al_dead_group_roots(size_t n, al_span_u32 rowOffsets, al_span_u32 columnIndices, al_span_u8 status, uint8_t targetStatus, al_span_u32 inDegree, al_span_u32 queue, al_span_u32 groupRoots) {
+    return DeadCodeKernel__deadGroupRoots(n, rowOffsets, columnIndices, status, targetStatus, inDegree, queue, groupRoots);
 }
 
-AL_INTERNAL uint32_t CloneKernel__sentinel_base(void) {
+AL_INTERNAL uint32_t CloneKernel__sentinelBase(void) {
     return 2147418112;
 }
 
-AL_INTERNAL uint32_t CloneKernel__norm_id(void) {
+AL_INTERNAL uint32_t CloneKernel__normalizedIdentifier(void) {
     return 1879048193;
 }
 
-AL_INTERNAL uint32_t CloneKernel__norm_num(void) {
+AL_INTERNAL uint32_t CloneKernel__normalizedNumber(void) {
     return 1879048194;
 }
 
-AL_INTERNAL uint32_t CloneKernel__norm_str(void) {
+AL_INTERNAL uint32_t CloneKernel__normalizedString(void) {
     return 1879048195;
 }
 
-AL_INTERNAL uint32_t CloneKernel__hash_token(al_span_u8 src, uint8_t kind, size_t off, size_t n) {
+AL_INTERNAL uint32_t CloneKernel__hashToken(al_span_u8 src, uint8_t kind, size_t off, size_t n) {
     uint32_t h = (2166136261ULL ^ ((uint32_t)(kind)));
     h = (h * 16777619);
     if ((off <= src.count) && (n <= (src.count - off))) {
@@ -1773,7 +1818,7 @@ AL_INTERNAL uint32_t CloneKernel__hash_token(al_span_u8 src, uint8_t kind, size_
     return ((h & 1879048191) | 1);
 }
 
-AL_INTERNAL bool CloneKernel__is_preserved_ident(al_span_u8 src, size_t off, size_t n) {
+AL_INTERNAL bool CloneKernel__isPreservedIdentifier(al_span_u8 src, size_t off, size_t n) {
     if ((((n < 2) || (n > 8)) || (off > src.count)) || (n > (src.count - off))) {
         return false;
     }
@@ -1805,7 +1850,7 @@ AL_INTERNAL bool CloneKernel__is_preserved_ident(al_span_u8 src, size_t off, siz
     }
 }
 
-AL_INTERNAL size_t CloneKernel__normalize_tokens(al_span_u8 src, al_span_u64 tokens, size_t count, uint8_t mode, al_span_u32 out_ids) {
+AL_INTERNAL size_t CloneKernel__normalizeTokens(al_span_u8 src, al_span_u64 tokens, size_t count, uint8_t mode, al_span_u32 outputIdentifiers) {
     for (size_t i = 0; i < count; ++i) {
         const uint64_t tok = tokens.ptr[i];
         const uint8_t kind = ((uint8_t)(((tok >> 56) & 255)));
@@ -1813,26 +1858,26 @@ AL_INTERNAL size_t CloneKernel__normalize_tokens(al_span_u8 src, al_span_u64 tok
         const size_t toff = ((size_t)((tok & 4294967295ULL)));
         if (mode == 1) {
             if (kind == 25) {
-                out_ids.ptr[i] = ((CloneKernel__is_preserved_ident(src, toff, tlen)) ? (CloneKernel__hash_token(src, kind, toff, tlen)) : (CloneKernel__norm_id()));
+                outputIdentifiers.ptr[i] = ((CloneKernel__isPreservedIdentifier(src, toff, tlen)) ? (CloneKernel__hashToken(src, kind, toff, tlen)) : (CloneKernel__normalizedIdentifier()));
             } else {
                 if ((kind == 26) || (kind == 27)) {
-                    out_ids.ptr[i] = CloneKernel__norm_num();
+                    outputIdentifiers.ptr[i] = CloneKernel__normalizedNumber();
                 } else {
                     if ((kind == 28) || (kind == 29)) {
-                        out_ids.ptr[i] = CloneKernel__norm_str();
+                        outputIdentifiers.ptr[i] = CloneKernel__normalizedString();
                     } else {
-                        out_ids.ptr[i] = (((uint32_t)(kind)) + 1);
+                        outputIdentifiers.ptr[i] = (((uint32_t)(kind)) + 1);
                     }
                 }
             }
         } else {
-            out_ids.ptr[i] = CloneKernel__hash_token(src, kind, toff, tlen);
+            outputIdentifiers.ptr[i] = CloneKernel__hashToken(src, kind, toff, tlen);
         }
     }
     return count;
 }
 
-AL_INTERNAL bool CloneKernel__suffix_less(size_t a, size_t b, size_t step, size_t n, al_span_u32 rank) {
+AL_INTERNAL bool CloneKernel__suffixLess(size_t a, size_t b, size_t step, size_t n, al_span_u32 rank) {
     const uint32_t ra = rank.ptr[a];
     const uint32_t rb = rank.ptr[b];
     if (ra != rb) {
@@ -1848,33 +1893,33 @@ AL_INTERNAL bool CloneKernel__suffix_less(size_t a, size_t b, size_t step, size_
     return (a < b);
 }
 
-AL_INTERNAL bool CloneKernel__is_valid_maximal_pair(al_span_u32 ids, size_t n, size_t pa, size_t pb, size_t mlen) {
+AL_INTERNAL bool CloneKernel__isValidMaximalPair(al_span_u32 ids, size_t n, size_t pa, size_t pb, size_t mlen) {
     if ((((pa > n) || (mlen > n)) || ((pa + mlen) > n)) || (pb < (pa + mlen))) {
         return false;
     }
     if ((((pa > 0) && (pb > 0)) && (pa < n)) && (pb < n)) {
-        if ((ids.ptr[(pa - 1)] == ids.ptr[(pb - 1)]) && (ids.ptr[(pa - 1)] < CloneKernel__sentinel_base())) {
+        if ((ids.ptr[(pa - 1)] == ids.ptr[(pb - 1)]) && (ids.ptr[(pa - 1)] < CloneKernel__sentinelBase())) {
             return false;
         }
     }
-    return (!(CloneKernel__is_repetitive_table(ids, pa, mlen)));
+    return (!(CloneKernel__isRepetitiveTable(ids, pa, mlen)));
 }
 
-AL_INTERNAL void CloneKernel__merge_runs(size_t lo, size_t mid, size_t hi, size_t step, size_t n, al_span_u32 rank, al_span_u32 sa, al_span_u32 tmp) {
+AL_INTERNAL void CloneKernel__mergeRuns(size_t lo, size_t mid, size_t hi, size_t step, size_t n, al_span_u32 rank, al_span_u32 sa, al_span_u32 tmp) {
     size_t l = lo;
     size_t r = mid;
     for (size_t k = lo; k < hi; ++k) {
-        bool take_left = false;
+        bool takeLeft = false;
         if ((l < mid) && (r < hi)) {
             const size_t a = ((size_t)(sa.ptr[l]));
             const size_t b = ((size_t)(sa.ptr[r]));
-            take_left = (((a < n) && (b < n)) && CloneKernel__suffix_less(a, b, step, n, rank));
+            takeLeft = (((a < n) && (b < n)) && CloneKernel__suffixLess(a, b, step, n, rank));
         } else {
             if (l < mid) {
-                take_left = true;
+                takeLeft = true;
             }
         }
-        if (take_left && (l < mid)) {
+        if (takeLeft && (l < mid)) {
             tmp.ptr[k] = sa.ptr[l];
             l = (l + 1);
         } else {
@@ -1889,7 +1934,7 @@ AL_INTERNAL void CloneKernel__merge_runs(size_t lo, size_t mid, size_t hi, size_
     }
 }
 
-AL_INTERNAL void CloneKernel__merge_sort_sa(size_t n, size_t step, al_span_u32 rank, al_span_u32 sa, al_span_u32 tmp) {
+AL_INTERNAL void CloneKernel__mergeSortSuffixArray(size_t n, size_t step, al_span_u32 rank, al_span_u32 sa, al_span_u32 tmp) {
     size_t width = 1;
     for (size_t _ = 0; _ < 17; ++_) {
         if (width >= n) {
@@ -1902,14 +1947,14 @@ AL_INTERNAL void CloneKernel__merge_sort_sa(size_t n, size_t step, al_span_u32 r
             }
             const size_t mid = ((((lo + width) <= n)) ? ((lo + width)) : (n));
             const size_t hi = ((((mid + width) <= n)) ? ((mid + width)) : (n));
-            CloneKernel__merge_runs(lo, mid, hi, step, n, rank, sa, tmp);
+            CloneKernel__mergeRuns(lo, mid, hi, step, n, rank, sa, tmp);
             lo = hi;
         }
         width = (width * 2);
     }
 }
 
-AL_INTERNAL uint32_t CloneKernel__re_rank_sa(size_t n, size_t step, al_span_u32 sa, al_span_u32 rank, al_span_u32 tmp) {
+AL_INTERNAL uint32_t CloneKernel__rerankSuffixArray(size_t n, size_t step, al_span_u32 sa, al_span_u32 rank, al_span_u32 tmp) {
     uint32_t classes = 1;
     const size_t s0 = ((size_t)(sa.ptr[0]));
     if (s0 < n) {
@@ -1921,9 +1966,9 @@ AL_INTERNAL uint32_t CloneKernel__re_rank_sa(size_t n, size_t step, al_span_u32 
         if ((prev < n) && (cur < n)) {
             const size_t pa = (prev + step);
             const size_t ca = (cur + step);
-            const uint32_t r_prev2 = (((pa < n)) ? (rank.ptr[pa]) : (0));
-            const uint32_t r_cur2 = (((ca < n)) ? (rank.ptr[ca]) : (0));
-            if ((rank.ptr[prev] != rank.ptr[cur]) || (r_prev2 != r_cur2)) {
+            const uint32_t previousSecondRank = (((pa < n)) ? (rank.ptr[pa]) : (0));
+            const uint32_t currentSecondRank = (((ca < n)) ? (rank.ptr[ca]) : (0));
+            if ((rank.ptr[prev] != rank.ptr[cur]) || (previousSecondRank != currentSecondRank)) {
                 classes = (classes + 1);
             }
             tmp.ptr[cur] = classes;
@@ -1935,7 +1980,7 @@ AL_INTERNAL uint32_t CloneKernel__re_rank_sa(size_t n, size_t step, al_span_u32 
     return classes;
 }
 
-AL_INTERNAL void CloneKernel__build_suffix_array(al_span_u32 ids, size_t n, al_span_u32 sa, al_span_u32 rank, al_span_u32 tmp) {
+AL_INTERNAL void CloneKernel__buildSuffixArray(al_span_u32 ids, size_t n, al_span_u32 sa, al_span_u32 rank, al_span_u32 tmp) {
     if (n == 0) {
         return;
     }
@@ -1948,8 +1993,8 @@ AL_INTERNAL void CloneKernel__build_suffix_array(al_span_u32 ids, size_t n, al_s
         if (step >= n) {
             break;
         }
-        CloneKernel__merge_sort_sa(n, step, rank, sa, tmp);
-        const uint32_t classes = CloneKernel__re_rank_sa(n, step, sa, rank, tmp);
+        CloneKernel__mergeSortSuffixArray(n, step, rank, sa, tmp);
+        const uint32_t classes = CloneKernel__rerankSuffixArray(n, step, sa, rank, tmp);
         if (((size_t)(classes)) >= n) {
             break;
         }
@@ -1957,9 +2002,9 @@ AL_INTERNAL void CloneKernel__build_suffix_array(al_span_u32 ids, size_t n, al_s
     }
 }
 
-AL_INTERNAL size_t CloneKernel__extend_lcp(al_span_u32 ids, size_t n, size_t i, size_t j, size_t k_in) {
-    size_t k = k_in;
-    const uint32_t sent = CloneKernel__sentinel_base();
+AL_INTERNAL size_t CloneKernel__extendLongestCommonPrefix(al_span_u32 ids, size_t n, size_t i, size_t j, size_t matchLengthInput) {
+    size_t k = matchLengthInput;
+    const uint32_t sent = CloneKernel__sentinelBase();
     for (size_t _ = 0; _ < 65536; ++_) {
         if (k >= n) {
             break;
@@ -1982,7 +2027,7 @@ AL_INTERNAL size_t CloneKernel__extend_lcp(al_span_u32 ids, size_t n, size_t i, 
     }
 }
 
-AL_INTERNAL void CloneKernel__build_lcp(al_span_u32 ids, al_span_u32 sa, size_t n, al_span_u32 inv, al_span_u32 lcp) {
+AL_INTERNAL void CloneKernel__buildLongestCommonPrefix(al_span_u32 ids, al_span_u32 sa, size_t n, al_span_u32 inv, al_span_u32 lcp) {
     for (size_t i = 0; i < n; ++i) {
         lcp.ptr[i] = 0;
         const size_t p = ((size_t)(sa.ptr[i]));
@@ -2002,8 +2047,8 @@ AL_INTERNAL void CloneKernel__build_lcp(al_span_u32 ids, al_span_u32 sa, size_t 
             k = 0;
             continue;
         }
-        const size_t k_clamped = (((k <= n)) ? (k) : (n));
-        k = CloneKernel__extend_lcp(ids, n, i, j, k_clamped);
+        const size_t clampedMatchLength = (((k <= n)) ? (k) : (n));
+        k = CloneKernel__extendLongestCommonPrefix(ids, n, i, j, clampedMatchLength);
         lcp.ptr[r] = ((uint32_t)(k));
         if (k > 0) {
             k = (k - 1);
@@ -2011,7 +2056,7 @@ AL_INTERNAL void CloneKernel__build_lcp(al_span_u32 ids, al_span_u32 sa, size_t 
     }
 }
 
-AL_INTERNAL bool CloneKernel__is_repetitive_table(al_span_u32 ids, size_t start, size_t n) {
+AL_INTERNAL bool CloneKernel__isRepetitiveTable(al_span_u32 ids, size_t start, size_t n) {
     if (n < 8) {
         return false;
     }
@@ -2025,44 +2070,44 @@ AL_INTERNAL bool CloneKernel__is_repetitive_table(al_span_u32 ids, size_t start,
     return ((repeats * 100) >= ((n - 4) * 62));
 }
 
-AL_INTERNAL size_t CloneKernel__find_clone_pairs(al_span_u32 ids, size_t n, size_t min_tokens, al_span_u32 sa, al_span_u32 rank, al_span_u32 tmp, al_span_u32 lcp, al_span_u32 out_triples) {
-    if (n < (min_tokens * 2)) {
+AL_INTERNAL size_t CloneKernel__findClonePairs(al_span_u32 ids, size_t n, size_t minimumTokens, al_span_u32 sa, al_span_u32 rank, al_span_u32 tmp, al_span_u32 lcp, al_span_u32 outputTriples) {
+    if (n < (minimumTokens * 2)) {
         return 0;
     }
-    CloneKernel__build_suffix_array(ids, n, sa, rank, tmp);
-    CloneKernel__build_lcp(ids, sa, n, rank, lcp);
-    size_t out_pos = 0;
-    size_t out_cnt = 0;
+    CloneKernel__buildSuffixArray(ids, n, sa, rank, tmp);
+    CloneKernel__buildLongestCommonPrefix(ids, sa, n, rank, lcp);
+    size_t outputPosition = 0;
+    size_t outputCount = 0;
     for (size_t i = 0; i < n; ++i) {
-        if (((out_pos > 196608) || ((out_pos + 3) > out_triples.count)) || ((i + 1) >= n)) {
+        if (((outputPosition > 196608) || ((outputPosition + 3) > outputTriples.count)) || ((i + 1) >= n)) {
             break;
         }
         const size_t mlen = ((size_t)(lcp.ptr[i]));
-        if (mlen < min_tokens) {
+        if (mlen < minimumTokens) {
             continue;
         }
-        const size_t raw_a = ((size_t)(sa.ptr[i]));
-        const size_t raw_b = ((size_t)(sa.ptr[(i + 1)]));
-        const size_t pa = (((raw_a <= raw_b)) ? (raw_a) : (raw_b));
-        const size_t pb = (((raw_a <= raw_b)) ? (raw_b) : (raw_a));
-        if ((!(CloneKernel__is_valid_maximal_pair(ids, n, pa, pb, mlen)))) {
+        const size_t firstRawPosition = ((size_t)(sa.ptr[i]));
+        const size_t secondRawPosition = ((size_t)(sa.ptr[(i + 1)]));
+        const size_t pa = (((firstRawPosition <= secondRawPosition)) ? (firstRawPosition) : (secondRawPosition));
+        const size_t pb = (((firstRawPosition <= secondRawPosition)) ? (secondRawPosition) : (firstRawPosition));
+        if ((!(CloneKernel__isValidMaximalPair(ids, n, pa, pb, mlen)))) {
             continue;
         }
-        out_triples.ptr[out_pos] = ((uint32_t)(pa));
-        out_triples.ptr[(out_pos + 1)] = ((uint32_t)(pb));
-        out_triples.ptr[(out_pos + 2)] = ((uint32_t)(mlen));
-        out_pos = (out_pos + 3);
-        out_cnt = (out_cnt + 1);
+        outputTriples.ptr[outputPosition] = ((uint32_t)(pa));
+        outputTriples.ptr[(outputPosition + 1)] = ((uint32_t)(pb));
+        outputTriples.ptr[(outputPosition + 2)] = ((uint32_t)(mlen));
+        outputPosition = (outputPosition + 3);
+        outputCount = (outputCount + 1);
     }
-    return out_cnt;
+    return outputCount;
 }
 
-size_t al_clone_normalize_tokens(al_span_u8 src, al_span_u64 tokens, size_t count, uint8_t mode, al_span_u32 out_ids) {
-    return CloneKernel__normalize_tokens(src, tokens, count, mode, out_ids);
+size_t al_clone_normalize_tokens(al_span_u8 src, al_span_u64 tokens, size_t count, uint8_t mode, al_span_u32 outputIdentifiers) {
+    return CloneKernel__normalizeTokens(src, tokens, count, mode, outputIdentifiers);
 }
 
-size_t al_clone_find_pairs(al_span_u32 ids, size_t n, size_t min_tokens, al_span_u32 sa, al_span_u32 rank, al_span_u32 tmp, al_span_u32 lcp, al_span_u32 out_triples) {
-    return CloneKernel__find_clone_pairs(ids, n, min_tokens, sa, rank, tmp, lcp, out_triples);
+size_t al_clone_find_pairs(al_span_u32 ids, size_t n, size_t minimumTokens, al_span_u32 sa, al_span_u32 rank, al_span_u32 tmp, al_span_u32 lcp, al_span_u32 outputTriples) {
+    return CloneKernel__findClonePairs(ids, n, minimumTokens, sa, rank, tmp, lcp, outputTriples);
 }
 
 AL_INTERNAL uint64_t SsaIR__pack(uint8_t op, uint32_t dst, uint32_t lhs, uint32_t rhs, uint32_t imm20) {

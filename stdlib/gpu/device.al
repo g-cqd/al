@@ -68,7 +68,7 @@ pub struct MetalEncoder {
     let enc: u64
 
     /// Selects the compiled compute pipeline for subsequent dispatches.
-    pub fun set_pipeline(self, _ pipeline: MetalPipeline) {
+    pub fun setPipeline(self, _ pipeline: MetalPipeline) {
         ObjC.void1(self.enc, "setComputePipelineState:", pipeline.handle)
     }
 
@@ -83,12 +83,12 @@ pub struct MetalEncoder {
     }
 
     /// Dispatches a 1D compute grid (`groups` threadgroups × `threads` threads per group).
-    pub fun dispatch_1d(self, groups: u32, threads: u32) {
+    pub fun dispatch1D(self, groups: u32, threads: u32) {
         ObjC.dispatch_1d(self.enc, groups: groups as u64, threads: threads as u64)
     }
 
     /// Dispatches a 2D tiled compute grid (`gx × gy` threadgroups × `tx × ty` threads per tile).
-    pub fun dispatch_2d(self, gx: u32, gy: u32, tx: u32, ty: u32) {
+    pub fun dispatch2D(self, gx: u32, gy: u32, tx: u32, ty: u32) {
         ObjC.dispatch_2d(self.enc, gx: gx as u64, gy: gy as u64, tx: tx as u64, ty: ty as u64)
     }
 

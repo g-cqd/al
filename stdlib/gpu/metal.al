@@ -98,12 +98,12 @@ pub struct Metal: ComputeDevice {
         }
 
         let enc: MetalEncoder = queue.beginCompute()
-        enc.set_pipeline(pipe)
+        enc.setPipeline(pipe)
         enc.bindBuffer(bufferA, at: 0)
         enc.bindBuffer(bufferB, at: 1)
         enc.bindBuffer(outputBuffer, at: 2)
         enc.bindU32(count as u32, at: 3)
-        enc.dispatch_1d(groups: Metal.threadgroupsFor(count as u32, threadsPerGroup: threadsPerGroup), threads: threadsPerGroup)
+        enc.dispatch1D(groups: Metal.threadgroupsFor(count as u32, threadsPerGroup: threadsPerGroup), threads: threadsPerGroup)
         enc.commitAndWait()
 
         let lastIndex: u32 = (count - 1) as u32
@@ -135,12 +135,12 @@ pub struct Metal: ComputeDevice {
         }
 
         let enc: MetalEncoder = queue.beginCompute()
-        enc.set_pipeline(pipe)
+        enc.setPipeline(pipe)
         enc.bindBuffer(bufferA, at: 0)
         enc.bindBuffer(bufferB, at: 1)
         enc.bindBuffer(outputBuffer, at: 2)
         enc.bindU32(cols, at: 3)
-        enc.dispatch_2d(
+        enc.dispatch2D(
             gx: Metal.threadgroupsFor(cols, threadsPerGroup: tile),
             gy: Metal.threadgroupsFor(rows, threadsPerGroup: tile),
             tx: tile,
@@ -179,13 +179,13 @@ pub struct Metal: ComputeDevice {
         }
 
         let enc: MetalEncoder = queue.beginCompute()
-        enc.set_pipeline(pipe)
+        enc.setPipeline(pipe)
         enc.bindBuffer(bufferA, at: 0)
         enc.bindBuffer(bufferB, at: 1)
         enc.bindBuffer(bufferC, at: 2)
         enc.bindU32(n, at: 3)
         let g: u32 = Metal.threadgroupsFor(n, threadsPerGroup: tile)
-        enc.dispatch_2d(gx: g, gy: g, tx: tile, ty: tile)
+        enc.dispatch2D(gx: g, gy: g, tx: tile, ty: tile)
         enc.commitAndWait()
 
         let expected: f32 = (n as f32) * 3.0

@@ -76,6 +76,14 @@ public enum AlLinter {
                 )
             )
         }
+        if config.enforceLowerCamelCase, (mask & 32) != 0 {
+            violations.append(
+                AlLintViolation(
+                    rule: "naming_convention",
+                    message: "declaration uses snake_case; use lowerCamelCase with full unabbreviated words"
+                )
+            )
+        }
         return violations
     }
 }
