@@ -46,28 +46,36 @@ extension Verifier {
         return out
     }
 
+    /// Safety obligations plus `ensures` / protocol laws checked on every normal-return exit under that
+    /// exit's path condition and state.
     static func gatherObligations(
         fn: FunctionDecl,
         protocolLaws: [(proto: String, ensures: [Expr])],
-        env: [String: SMTBinding],
+        exits: [ExitRecord],
+        returnType: AlType,
         ctx: inout SMTContext
     ) -> [SMTObligation] {
         var obligations = ctx.safetyObligations
-        if let ensures = fn.spec?.ensures {
-            for (idx, ens) in ensures.enumerated() {
-                obligations.append(SMTObligation(name: "ensures[\(idx)]", formula: lowerExpr(ens, env: env, ctx: &ctx)))
-            }
-        }
+        var postconditions: [(name: String, expr: Expr)] = []
+        for (idx, ens) in (fn.spec?.ensures ?? []).enumerated() { postconditions.append(("ensures[\(idx)]", ens)) }
         for law in protocolLaws {
             for (idx, ens) in law.ensures.enumerated() {
-                obligations.append(
-                    SMTObligation(
-                        name: "protocol(\(law.proto)).ensures[\(idx)]",
-                        formula: lowerExpr(ens, env: env, ctx: &ctx)
-                    )
-                )
+                postconditions.append(("protocol(\(law.proto)).ensures[\(idx)]", ens))
             }
         }
+        guard !postconditions.isEmpty else { return obligations }
+        let savedArrays = ctx.spanArrays
+        for exit in exits where exit.kind == .returned {
+            var exitEnv = exit.env
+            if let value = exit.value { exitEnv["result"] = SMTBinding(smt: value, type: returnType) }
+            ctx.spanArrays = exit.spanArrays
+            for post in postconditions {
+                let formula = lowerExpr(post.expr, env: exitEnv, ctx: &ctx)
+                let guarded = exit.guardFormula == "true" ? formula : "(=> \(exit.guardFormula) \(formula))"
+                obligations.append(SMTObligation(name: post.name, formula: guarded))
+            }
+        }
+        ctx.spanArrays = savedArrays
         return obligations
     }
 
@@ -82,32 +90,21 @@ extension Verifier {
         return "(_ bv\(bits) \(width))"
     }
 
+    /// Value of `block`; partial exits inside it do not restrict the continuation (sound over-approximation).
     static func lowerBlock(
         _ block: BlockExpr,
         env: inout [String: SMTBinding],
         ctx: inout SMTContext,
         targetType: AlType
     ) -> String {
-        let savedGuardCount = ctx.pathGuard.count
-        defer { ctx.pathGuard.removeLast(ctx.pathGuard.count - savedGuardCount) }
-        for stmt in block.statements {
-            if let returned = lowerStmt(stmt, env: &env, ctx: &ctx, targetType: targetType) {
-                return returned
-            }
-        }
-        if let trailing = block.trailingExpr {
-            if let layout = scalarStructLayout(for: targetType, layouts: ctx.structLayouts),
-                bindStructConstruction(trailing, layout: layout, prefix: "result", env: &env, ctx: &ctx)
-            {
-                return bvConst(0, width: 32)
-            }
-            return lowerExpr(trailing, env: env, ctx: &ctx, hint: targetType)
-        }
-        return bvConst(0, width: targetType.portableBitWidth ?? 32)
+        let base = ctx.pathGuard.count
+        let outcome = lowerBlockPaths(block, env: &env, ctx: &ctx, targetType: targetType)
+        _ = popGuards(to: base, ctx: &ctx)
+        return outcome.value
     }
 
     @discardableResult
-    private static func bindStructConstruction(
+    static func bindStructConstruction(
         _ expr: Expr,
         layout: StructLayout,
         prefix: String,
@@ -165,7 +162,7 @@ extension Verifier {
         return true
     }
 
-    private static func lowerStmt(
+    static func lowerStmt(
         _ stmt: Stmt,
         env: inout [String: SMTBinding],
         ctx: inout SMTContext,
@@ -197,22 +194,8 @@ extension Verifier {
                 ctx.assumptions.append("(assert (= \(sym) \(combined)))")
                 env[target] = SMTBinding(smt: sym, type: prev.type)
                 return nil
-            case .returnStmt(let expr):
-                if let expr,
-                    let layout = scalarStructLayout(for: targetType, layouts: ctx.structLayouts),
-                    bindStructConstruction(expr, layout: layout, prefix: "result", env: &env, ctx: &ctx)
-                {
-                    return bvConst(0, width: 32)
-                }
-                return expr.map { lowerExpr($0, env: env, ctx: &ctx, hint: targetType) }
-            case .expr(let expr):
-                if case .ifExpr(let cond, let thenB, nil) = expr, blockAlwaysExits(thenB) {
-                    let condSMT = lowerExpr(cond, env: env, ctx: &ctx, hint: .bool)
-                    ctx.pathGuard.append("(not \(condSMT))")
-                    return nil
-                }
-                _ = lowerExpr(expr, env: env, ctx: &ctx, hint: targetType)
-                return nil
+            case .returnStmt, .expr:
+                return nil  // lowered path-sensitively by `lowerPathStmt`
             case .forCond(let loop):
                 emitLoopTerminationCheck(loop, env: &env, ctx: &ctx)
                 return nil
@@ -234,15 +217,6 @@ extension Verifier {
                 return nil
             case .deferStmt, .throwStmt, .breakStmt, .continueStmt:
                 return nil
-        }
-    }
-
-    private static func blockAlwaysExits(_ block: BlockExpr) -> Bool {
-        block.statements.contains { stmt in
-            switch stmt {
-                case .returnStmt, .throwStmt: return true
-                default: return false
-            }
         }
     }
 
@@ -395,10 +369,13 @@ extension Verifier {
                 return lowerCast(inner: inner, targetTy: targetTy, env: env, ctx: &ctx, hint: hint)
             case .binary(let op, let lhs, let rhs):
                 return lowerBinary(op: op, lhs: lhs, rhs: rhs, env: env, ctx: &ctx, hint: hint)
-            case .ifExpr(let cond, let thenB, let elseB):
-                return lowerIf(cond: cond, thenB: thenB, elseB: elseB, env: env, ctx: &ctx, hint: hint)
-            case .switchExpr(let subject, let arms):
-                return lowerSwitch(subject: subject, arms: arms, env: env, ctx: &ctx, hint: hint)
+            case .ifExpr, .switchExpr, .block:
+                // Value position: writes in branches are havocked by the enclosing statement.
+                var scratch = env
+                let base = ctx.pathGuard.count
+                let value = lowerValueControl(expr, env: &scratch, ctx: &ctx, hint: hint).value
+                _ = popGuards(to: base, ctx: &ctx)
+                return value
             case .call(let callee, let gArgs, let args):
                 return lowerCall(callee: callee, genericArgs: gArgs, args: args, env: env, ctx: &ctx, hint: hint)
             case .awaitExpr(let inner), .moveExpr(let inner), .mutExpr(let inner), .tryExpr(let inner),
@@ -408,66 +385,5 @@ extension Verifier {
                 // Floats, strings, closures, struct literals…: not modelled, so unconstrained.
                 return ctx.havoc(hint, prefix: "unmodelled")
         }
-    }
-
-    private static func lowerSwitch(
-        subject: Expr,
-        arms: [SwitchArm],
-        env: [String: SMTBinding],
-        ctx: inout SMTContext,
-        hint: AlType
-    ) -> String {
-        let subType = inferExprType(subject, env: env, hint: .i32)
-        let subWidth = subType.portableBitWidth ?? 32
-        let subSMT = lowerExpr(subject, env: env, ctx: &ctx, hint: subType)
-        let width = hint.portableBitWidth ?? 32
-
-        var fallback: String = bvConst(0, width: width)
-        var conditionalArms: [(cond: String, val: String)] = []
-        var priorNegations: [String] = []
-
-        for arm in arms {
-            let savedGuard = ctx.pathGuard
-            ctx.pathGuard.append(contentsOf: priorNegations)
-            if arm.isDefault
-                || arm.patterns.contains(where: {
-                    if case .wildcard = $0 { return true }
-                    return false
-                })
-            {
-                var armEnv = env
-                fallback = lowerBlock(arm.body, env: &armEnv, ctx: &ctx, targetType: hint)
-                ctx.pathGuard = savedGuard
-                break
-            }
-            var patConds: [String] = []
-            for pat in arm.patterns {
-                switch pat {
-                    case .intLit(let v): patConds.append("(= \(subSMT) \(bvConst(v, width: subWidth)))")
-                    case .charLit(let c): patConds.append("(= \(subSMT) \(bvConst(Int64(c), width: subWidth)))")
-                    case .wildcard, .enumCase: break
-                }
-            }
-            guard !patConds.isEmpty else {
-                ctx.pathGuard = savedGuard
-                continue
-            }
-            var armCond = patConds.count == 1 ? patConds[0] : "(or \(patConds.joined(separator: " ")))"
-            if let g = arm.guardExpr {
-                let gSMT = lowerExpr(g, env: env, ctx: &ctx, hint: .bool)
-                armCond = "(and \(armCond) \(gSMT))"
-            }
-            ctx.pathGuard.append(armCond)
-            var armEnv = env
-            let armVal = lowerBlock(arm.body, env: &armEnv, ctx: &ctx, targetType: hint)
-            ctx.pathGuard = savedGuard
-            conditionalArms.append((armCond, armVal))
-            priorNegations.append("(not \(armCond))")
-        }
-
-        return conditionalArms.reversed()
-            .reduce(fallback) { acc, item in
-                "(ite \(item.cond) \(item.val) \(acc))"
-            }
     }
 }

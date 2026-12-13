@@ -29,6 +29,10 @@ public enum Verifier {
         var enclosingType: String?
         var inlineDepth: Int = 0
         var counter: Int = 0
+        /// Function and loop frames collecting `return` / `throw` / `break` / `continue` exits.
+        var exitFrames: [ExitFrame] = []
+        /// Active `defer` bodies, innermost last.
+        var deferStack: [(onError: Bool, body: BlockExpr)] = []
 
         mutating func fresh(_ prefix: String = "v") -> String {
             counter += 1
@@ -194,9 +198,9 @@ public enum Verifier {
             }
         }
         var lhsEnv = env
-        let lhsVal = lowerBlock(lhs.body, env: &lhsEnv, ctx: &ctx, targetType: sig.returnType)
+        let lhsVal = lowerFunctionBody(lhs.body, env: &lhsEnv, ctx: &ctx, returnType: sig.returnType)
         var rhsEnv = env
-        let rhsVal = lowerBlock(rhs.body, env: &rhsEnv, ctx: &ctx, targetType: sig.returnType)
+        let rhsVal = lowerFunctionBody(rhs.body, env: &rhsEnv, ctx: &ctx, returnType: sig.returnType)
 
         let script = buildScript(ctx: ctx, negatedFormula: "(not (= \(lhsVal) \(rhsVal)))")
         return runSMT(script: script, obligationName: "equiv(\(lhs.name), \(rhs.name))")
@@ -249,10 +253,14 @@ public enum Verifier {
             }
         }
 
-        let resultExpr = lowerBlock(req.fn.body, env: &env, ctx: &ctx, targetType: req.sig.returnType)
-        env["result"] = SMTBinding(smt: resultExpr, type: req.sig.returnType)
-
-        let obligations = gatherObligations(fn: req.fn, protocolLaws: req.protocolLaws, env: env, ctx: &ctx)
+        let exits = lowerFunctionExits(req.fn.body, env: &env, ctx: &ctx, returnType: req.sig.returnType)
+        let obligations = gatherObligations(
+            fn: req.fn,
+            protocolLaws: req.protocolLaws,
+            exits: exits,
+            returnType: req.sig.returnType,
+            ctx: &ctx
+        )
 
         var combinedSMT = ""
         for ob in obligations {
@@ -365,9 +373,14 @@ extension Verifier {
                     ctx.assumptions.append("(assert \(lowerExpr(r, env: env, ctx: &ctx)))")
                 }
             }
-            let resultExpr = lowerBlock(req.fn.body, env: &env, ctx: &ctx, targetType: req.sig.returnType)
-            env["result"] = SMTBinding(smt: resultExpr, type: req.sig.returnType)
-            let obligations = gatherObligations(fn: req.fn, protocolLaws: req.protocolLaws, env: env, ctx: &ctx)
+            let exits = lowerFunctionExits(req.fn.body, env: &env, ctx: &ctx, returnType: req.sig.returnType)
+            let obligations = gatherObligations(
+                fn: req.fn,
+                protocolLaws: req.protocolLaws,
+                exits: exits,
+                returnType: req.sig.returnType,
+                ctx: &ctx
+            )
             for ob in obligations {
                 let script =
                     "; al independent verification condition: \(req.qualifiedName) :: \(ob.name)\n"

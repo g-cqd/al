@@ -1,0 +1,316 @@
+internal import AlCheck
+internal import AlParse
+
+/// Path-sensitive statement lowering.
+///
+/// - Joins of `if` / `switch` merge every variable and span assigned in a branch (phi via `ite`).
+/// - `return`, `throw`, `break` and `continue` are recorded as exits carrying their path condition and
+///   state (after running the active `defer` bodies), so `ensures` is checked on every return path and
+///   loop invariants on every `continue`.
+/// - Code after a statement that leaves on every path is unreachable and gets no obligations.
+extension Verifier {
+    enum ExitKind: Equatable {
+        case returned
+        case thrown
+        case broke
+        case continued
+    }
+
+    struct ExitRecord {
+        let kind: ExitKind
+        let guardFormula: String
+        let value: String?
+        let env: [String: SMTBinding]
+        let spanArrays: [String: String]
+    }
+
+    struct ExitFrame {
+        let isLoop: Bool
+        let deferDepth: Int
+        var exits: [ExitRecord] = []
+    }
+
+    struct BlockOutcome {
+        let value: String
+        let fallsThrough: Bool
+    }
+
+    static func conjunction(_ parts: [String]) -> String {
+        switch parts.count {
+            case 0: return "true"
+            case 1: return parts[0]
+            default: return "(and \(parts.joined(separator: " ")))"
+        }
+    }
+
+    /// Lowers `block`, leaving `env` / `ctx.spanArrays` in the fall-through state and the fall-through
+    /// condition on `ctx.pathGuard` (popped by the enclosing block).
+    static func lowerBlockPaths(
+        _ block: BlockExpr,
+        env: inout [String: SMTBinding],
+        ctx: inout SMTContext,
+        targetType: AlType
+    ) -> BlockOutcome {
+        let deferBase = ctx.deferStack.count
+        let outerEnv = env
+        var declared: Set<String> = []
+        defer { ctx.deferStack.removeLast(ctx.deferStack.count - deferBase) }
+        for stmt in block.statements {
+            if let exitValue = lowerPathStmt(stmt, env: &env, ctx: &ctx, targetType: targetType, declared: &declared) {
+                restoreScope(declared, outer: outerEnv, env: &env)
+                return BlockOutcome(value: exitValue, fallsThrough: false)
+            }
+        }
+        var value = bvConst(0, width: targetType.portableBitWidth ?? 32)
+        if let trailing = block.trailingExpr {
+            if let layout = scalarStructLayout(for: targetType, layouts: ctx.structLayouts),
+                bindStructConstruction(trailing, layout: layout, prefix: "result", env: &env, ctx: &ctx)
+            {
+                value = bvConst(0, width: 32)
+            } else {
+                let outcome = lowerValueControl(trailing, env: &env, ctx: &ctx, hint: targetType)
+                if !outcome.fallsThrough {
+                    restoreScope(declared, outer: outerEnv, env: &env)
+                    return outcome
+                }
+                value = outcome.value
+            }
+        }
+        runDefers(from: deferBase, thrown: false, env: &env, ctx: &ctx)
+        restoreScope(declared, outer: outerEnv, env: &env)
+        return BlockOutcome(value: value, fallsThrough: true)
+    }
+
+    /// Returns the exit value when control leaves the enclosing block on every path through `stmt`.
+    private static func lowerPathStmt(
+        _ stmt: Stmt,
+        env: inout [String: SMTBinding],
+        ctx: inout SMTContext,
+        targetType: AlType,
+        declared: inout Set<String>
+    ) -> String? {
+        let dead = bvConst(0, width: targetType.portableBitWidth ?? 32)
+        switch stmt {
+            case .deferStmt(let onError, let body):
+                ctx.deferStack.append((onError: onError, body: body))
+                return nil
+            case .returnStmt(let expr):
+                var value: String?
+                if let expr {
+                    if let layout = scalarStructLayout(for: targetType, layouts: ctx.structLayouts),
+                        bindStructConstruction(expr, layout: layout, prefix: "result", env: &env, ctx: &ctx)
+                    {
+                        value = nil
+                    } else {
+                        value = lowerValueControl(expr, env: &env, ctx: &ctx, hint: targetType).value
+                    }
+                }
+                recordExit(.returned, value: value, env: env, ctx: &ctx)
+                return value ?? dead
+            case .throwStmt(let expr):
+                _ = lowerExpr(expr, env: env, ctx: &ctx, hint: .i32)
+                recordExit(.thrown, value: nil, env: env, ctx: &ctx)
+                return dead
+            case .breakStmt:
+                recordExit(.broke, value: nil, env: env, ctx: &ctx)
+                return dead
+            case .continueStmt:
+                recordExit(.continued, value: nil, env: env, ctx: &ctx)
+                return dead
+            case .expr(let expr):
+                let outcome = lowerValueControl(expr, env: &env, ctx: &ctx, hint: targetType)
+                return outcome.fallsThrough ? nil : outcome.value
+            case .letBind(let name, _, let val), .varBind(let name, _, let val), .asyncLetBind(let name, _, let val):
+                declared.insert(name)
+                lowerBindingStmt(stmt, name: name, val: val, env: &env, ctx: &ctx, targetType: targetType)
+                return nil
+            case .assign(let target, let op, let val) where isControlOrCall(val, env: env, ctx: ctx):
+                guard let prev = env[target] else {
+                    _ = lowerValueControl(val, env: &env, ctx: &ctx, hint: .i32)
+                    return nil
+                }
+                let rhs = lowerValueControl(val, env: &env, ctx: &ctx, hint: prev.type).value
+                bindFresh(
+                    target,
+                    smt: lowerAssignOp(op, lhs: prev.smt, rhs: rhs),
+                    type: prev.type,
+                    env: &env,
+                    ctx: &ctx
+                )
+                return nil
+            default:
+                _ = lowerStmt(stmt, env: &env, ctx: &ctx, targetType: targetType)
+                havocStmtEffects(stmt, env: &env, ctx: &ctx)
+                return nil
+        }
+    }
+
+    private static func lowerBindingStmt(
+        _ stmt: Stmt,
+        name: String,
+        val: Expr,
+        env: inout [String: SMTBinding],
+        ctx: inout SMTContext,
+        targetType: AlType
+    ) {
+        guard isControlOrCall(val, env: env, ctx: ctx), !isStructConstructor(val, ctx: ctx) else {
+            _ = lowerStmt(stmt, env: &env, ctx: &ctx, targetType: targetType)
+            havocExprEffects(val, env: &env, ctx: &ctx)
+            return
+        }
+        let ty: AlType
+        switch stmt {
+            case .letBind(_, let tyExpr, _), .varBind(_, let tyExpr, _), .asyncLetBind(_, let tyExpr, _):
+                ty = tyExpr.map(resolveScalarType) ?? inferExprType(val, env: env, hint: targetType)
+            default:
+                ty = targetType
+        }
+        let value = lowerValueControl(val, env: &env, ctx: &ctx, hint: ty).value
+        bindFresh(name, smt: value, type: ty, env: &env, ctx: &ctx)
+    }
+
+    static func bindFresh(
+        _ name: String,
+        smt: String,
+        type: AlType,
+        env: inout [String: SMTBinding],
+        ctx: inout SMTContext
+    ) {
+        let sym = ctx.fresh(String(name.map { $0 == "." ? "_" : $0 }))
+        ctx.decls.append("(declare-const \(sym) \(smtSort(for: type)))")
+        ctx.assumptions.append("(assert (= \(sym) \(smt)))")
+        env[name] = SMTBinding(smt: sym, type: type)
+    }
+
+    /// Expressions that need state write-back: control flow, and method calls on a struct value
+    /// (which may mutate `self`). Other calls keep the legacy lowering (buffer allocation binding,
+    /// struct construction, modular summaries).
+    private static func isControlOrCall(_ expr: Expr, env: [String: SMTBinding], ctx: SMTContext) -> Bool {
+        switch expr {
+            case .ifExpr, .switchExpr, .block:
+                return true
+            case .call(.member(.ident(let base), let method), _, _):
+                guard ctx.functions["\(base).\(method)"] == nil,
+                    let owner = resolveStructOwner(name: base, env: env, ctx: ctx)
+                else { return false }
+                return ctx.functions["\(owner).\(method)"] != nil
+            default:
+                return false
+        }
+    }
+
+    private static func isStructConstructor(_ expr: Expr, ctx: SMTContext) -> Bool {
+        if case .call(.ident(let name), _, _) = expr { return ctx.structLayouts[name] != nil }
+        return false
+    }
+
+    /// Lowers an expression that may contain control flow or a mutating method call, updating `env`.
+    static func lowerValueControl(
+        _ expr: Expr,
+        env: inout [String: SMTBinding],
+        ctx: inout SMTContext,
+        hint: AlType
+    ) -> BlockOutcome {
+        switch expr {
+            case .ifExpr(let cond, let thenB, let elseB):
+                return lowerIfControl(cond: cond, thenB: thenB, elseB: elseB, env: &env, ctx: &ctx, hint: hint)
+            case .switchExpr(let subject, let arms):
+                return lowerSwitchControl(subject: subject, arms: arms, env: &env, ctx: &ctx, hint: hint)
+            case .block(let b):
+                return lowerBlockPaths(b, env: &env, ctx: &ctx, targetType: hint)
+            case .call(let callee, _, let args):
+                if let value = lowerInstanceMethodCall(callee: callee, args: args, env: &env, ctx: &ctx, hint: hint) {
+                    return BlockOutcome(value: value, fallsThrough: true)
+                }
+                fallthrough
+            default:
+                let value = lowerExpr(expr, env: env, ctx: &ctx, hint: hint)
+                havocExprEffects(expr, env: &env, ctx: &ctx)
+                return BlockOutcome(value: value, fallsThrough: true)
+        }
+    }
+
+    /// Names declared inside a block go out of scope at its end (restores shadowed outer bindings).
+    private static func restoreScope(
+        _ declared: Set<String>,
+        outer: [String: SMTBinding],
+        env: inout [String: SMTBinding]
+    ) {
+        guard !declared.isEmpty else { return }
+        for name in declared {
+            let prefix = "\(name)."
+            for key in env.keys where key == name || key.hasPrefix(prefix) {
+                env[key] = outer[key]
+            }
+        }
+    }
+
+    /// Records an exit in the nearest frame of the right kind, after running the `defer` bodies it leaves.
+    static func recordExit(_ kind: ExitKind, value: String?, env: [String: SMTBinding], ctx: inout SMTContext) {
+        let wantsLoop = kind == .broke || kind == .continued
+        guard let frameIdx = ctx.exitFrames.lastIndex(where: { $0.isLoop == wantsLoop }) else { return }
+        let guardFormula = conjunction(ctx.pathGuard)
+        var exitEnv = env
+        let savedArrays = ctx.spanArrays
+        runDefers(from: ctx.exitFrames[frameIdx].deferDepth, thrown: kind == .thrown, env: &exitEnv, ctx: &ctx)
+        let exitArrays = ctx.spanArrays
+        ctx.spanArrays = savedArrays
+        ctx.exitFrames[frameIdx].exits
+            .append(
+                ExitRecord(kind: kind, guardFormula: guardFormula, value: value, env: exitEnv, spanArrays: exitArrays)
+            )
+    }
+
+    /// Runs `defer` bodies above `depth` in LIFO order (`defer(on_error)` only when `thrown`).
+    private static func runDefers(from depth: Int, thrown: Bool, env: inout [String: SMTBinding], ctx: inout SMTContext)
+    {
+        let saved = ctx.deferStack
+        guard depth < saved.count else { return }
+        for idx in stride(from: saved.count - 1, through: depth, by: -1) where !saved[idx].onError || thrown {
+            ctx.deferStack = Array(saved[..<idx])
+            _ = lowerBlockPaths(saved[idx].body, env: &env, ctx: &ctx, targetType: .void)
+        }
+        ctx.deferStack = saved
+    }
+
+    /// `ite`-merges two states on `select`; bindings that are not bit-vectors or booleans keep `then`.
+    static func phiMerge(
+        select: String,
+        thenEnv: [String: SMTBinding],
+        elseEnv: [String: SMTBinding],
+        ctx: inout SMTContext
+    ) -> [String: SMTBinding] {
+        var merged = thenEnv
+        for (key, tBind) in thenEnv {
+            guard let eBind = elseEnv[key], eBind.smt != tBind.smt else { continue }
+            let mergeable = tBind.type.portableBitWidth != nil || tBind.type.unwrappedSecret == .bool
+            guard mergeable else { continue }
+            let combined = "(ite \(select) \(tBind.smt) \(eBind.smt))"
+            bindFresh(key, smt: combined, type: tBind.type, env: &merged, ctx: &ctx)
+        }
+        for key in merged.keys where elseEnv[key] == nil {
+            merged[key] = nil
+        }
+        return merged
+    }
+
+    static func phiArrays(
+        select: String,
+        thenArrays: [String: String],
+        elseArrays: [String: String],
+        ctx: inout SMTContext
+    ) -> [String: String] {
+        var merged = thenArrays
+        for key in Set(thenArrays.keys).union(elseArrays.keys) {
+            guard let tArr = thenArrays[key], let eArr = elseArrays[key] else {
+                merged[key] = thenArrays[key] ?? elseArrays[key]
+                continue
+            }
+            if tArr != eArr {
+                merged[key] = "(ite \(select) \(tArr) \(eArr))"
+                ctx.usesArrays = true
+            }
+        }
+        return merged
+    }
+}

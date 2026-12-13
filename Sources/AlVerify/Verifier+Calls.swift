@@ -20,6 +20,11 @@ extension Verifier {
         ) {
             return builtin
         }
+        var instanceEnv = env
+        if let value = lowerInstanceMethodCall(callee: callee, args: args, env: &instanceEnv, ctx: &ctx, hint: hint) {
+            // Value position: `mut self` write-back is dropped here and havocked by the enclosing statement.
+            return value
+        }
         guard let key = resolveCalleeKey(callee: callee, ctx: ctx), let entry = ctx.functions[key] else {
             // Unknown callee: its result is unconstrained (never a constant), and span arguments it
             // could mutate are havocked.
@@ -29,13 +34,41 @@ extension Verifier {
         if entry.decl.isNative || ctx.inlineDepth >= 3 {
             return lowerOpaqueCall(key: key, entry: entry, args: args, env: env, ctx: &ctx, hint: hint)
         }
+        return lowerInlinedCall(
+            InlineCall(key: key, entry: entry, args: args, selfBindings: [:]),
+            env: env,
+            ctx: &ctx,
+            hint: hint
+        )
+        .value
+    }
+
+    struct InlineCall {
+        let key: String
+        let entry: (decl: FunctionDecl, sig: FunctionSignature)
+        let args: [CallArg]
+        /// `self` and `self.<field>` bindings for instance-method calls (empty for static calls).
+        let selfBindings: [String: SMTBinding]
+    }
+
+    /// Inlines a callee body: binds parameters (aliasing span arguments), lowers the body with every
+    /// return path merged, and copies `mut` span contents back to the caller. Returns the call value and
+    /// the callee's post-state (for `mut self` write-back).
+    static func lowerInlinedCall(
+        _ call: InlineCall,
+        env: [String: SMTBinding],
+        ctx: inout SMTContext,
+        hint: AlType
+    ) -> (value: String, postEnv: [String: SMTBinding]) {
+        let entry = call.entry
         let prevSpanLengths = ctx.spanLengths
         let prevSpanElemTypes = ctx.spanElemTypes
         let prevSpanArrays = ctx.spanArrays
-        var subEnv: [String: SMTBinding] = [:]
+        var subEnv = call.selfBindings
         var callSpanArrays: [String: String] = [:]
         var mutSpanOutArgs: [(param: String, callerArg: String)] = []
-        for (param, (arg, pTy)) in zip(entry.decl.params, zip(args, entry.sig.params)) {
+        let params = zip(entry.decl.params, entry.sig.params).filter { $0.0.name != "self" }
+        for ((param, pTy), arg) in zip(params, call.args) {
             let lowered = lowerExpr(arg.value, env: env, ctx: &ctx, hint: pTy)
             subEnv[param.name] = SMTBinding(smt: lowered, type: pTy)
             if case .span(let elem) = pTy.unwrappedSecret {
@@ -63,38 +96,39 @@ extension Verifier {
             }
         }
 
-        // Modular verification for void callees with their own `spec`:
-        // Soundness: ALWAYS verify callee `requires` at the call site and havoc any `mut Span` arguments!
-        if entry.sig.returnType == .void, let spec = entry.decl.spec {
-            let safeKey = String(key.map { $0 == "." ? "_" : $0 })
-            let prevEnc = ctx.enclosingType
-            if key.contains(".") { ctx.enclosingType = String(key.split(separator: ".").first ?? "") }
+        let safeKey = String(call.key.map { $0 == "." ? "_" : $0 })
+        let prevEnc = ctx.enclosingType
+        if call.key.contains(".") { ctx.enclosingType = String(call.key.split(separator: ".").first ?? "") }
+        defer { ctx.enclosingType = prevEnc }
+
+        // Modular verification for void callees with their own `spec`: check `requires`, havoc `mut` spans.
+        if entry.sig.returnType == .void, let spec = entry.decl.spec, call.selfBindings.isEmpty {
             for req in spec.requires {
                 let reqSMT = lowerExpr(req, env: subEnv, ctx: &ctx, hint: .bool)
                 ctx.addSafety(name: "callee_requires_\(safeKey)", condition: reqSMT)
             }
-            ctx.enclosingType = prevEnc
             for link in mutSpanOutArgs {
-                let elemTy = ctx.spanElemTypes[link.param] ?? .u8
-                let freshArr = ctx.fresh("havoc_arr_\(link.callerArg)")
-                ctx.decls.append("(declare-const \(freshArr) (Array (_ BitVec 64) \(smtSort(for: elemTy))))")
-                ctx.spanArrays[link.param] = freshArr
-                ctx.usesArrays = true
+                ctx.havocSpanContents(link.param, elemType: ctx.spanElemTypes[link.param] ?? .u8)
             }
-            return bvConst(0, width: hint.portableBitWidth ?? 32)
+            return (bvConst(0, width: hint.portableBitWidth ?? 32), subEnv)
         }
 
-        if let summary = tryModularSummary(key: key, entry: entry, argCount: args.count, subEnv: &subEnv, ctx: &ctx) {
-            return summary
+        if call.selfBindings.isEmpty,
+            let summary = tryModularSummary(
+                key: call.key,
+                entry: entry,
+                argCount: call.args.count,
+                subEnv: &subEnv,
+                ctx: &ctx
+            )
+        {
+            return (summary, subEnv)
         }
 
-        let prevEnc = ctx.enclosingType
-        if key.contains(".") { ctx.enclosingType = String(key.split(separator: ".").first ?? "") }
         ctx.inlineDepth += 1
-        let res = lowerBlock(entry.decl.body, env: &subEnv, ctx: &ctx, targetType: entry.sig.returnType)
+        let res = lowerFunctionBody(entry.decl.body, env: &subEnv, ctx: &ctx, returnType: entry.sig.returnType)
         ctx.inlineDepth -= 1
-        ctx.enclosingType = prevEnc
-        return res
+        return (res, subEnv)
     }
 
     /// Contract-only lowering for callees whose body is not inlined (native FFI, or past the inline depth):
@@ -133,14 +167,14 @@ extension Verifier {
             subEnv["result"] = SMTBinding(smt: resSym, type: retTy)
             for ens in spec.ensures {
                 let ensSMT = lowerExpr(ens, env: subEnv, ctx: &ctx, hint: .bool)
-                ctx.assumptions.append("(assert \(ensSMT))")
+                ctx.assume(ensSMT)
             }
         }
         return resSym
     }
 
     /// Any `mut` span argument passed to code the encoder does not see has unknown contents afterwards.
-    private static func havocMutSpanArgs(args: [CallArg], ctx: inout SMTContext) {
+    static func havocMutSpanArgs(args: [CallArg], ctx: inout SMTContext) {
         for arg in args where arg.mode == .mut {
             if let ident = extractSpanIdent(arg.value), let elem = ctx.spanElemTypes[ident] {
                 ctx.havocSpanContents(ident, elemType: elem)
@@ -257,7 +291,7 @@ extension Verifier {
         let prevEnc = ctx.enclosingType
         ctx.enclosingType = owner
         ctx.inlineDepth += 1
-        let res = lowerBlock(entry.decl.body, env: &subEnv, ctx: &ctx, targetType: entry.sig.returnType)
+        let res = lowerFunctionBody(entry.decl.body, env: &subEnv, ctx: &ctx, returnType: entry.sig.returnType)
         ctx.inlineDepth -= 1
         ctx.enclosingType = prevEnc
         return res
@@ -315,7 +349,7 @@ extension Verifier {
         }
         if ctx.inlineDepth < 3 {
             ctx.inlineDepth += 1
-            _ = lowerBlock(req.entry.decl.body, env: &subEnv, ctx: &ctx, targetType: .void)
+            _ = lowerFunctionBody(req.entry.decl.body, env: &subEnv, ctx: &ctx, returnType: .void)
             ctx.inlineDepth -= 1
             if let layout = ctx.structLayouts[req.owner] {
                 for f in layout.fields {
@@ -324,6 +358,8 @@ extension Verifier {
                     }
                 }
             }
+        } else {
+            havocVars(["\(req.target).*"], in: &env, ctx: &ctx)
         }
         ctx.enclosingType = prevEnc
     }
@@ -385,7 +421,7 @@ extension Verifier {
         subEnv["result"] = SMTBinding(smt: resSym, type: entry.sig.returnType)
         for ens in spec.ensures {
             let ensSMT = lowerExpr(ens, env: subEnv, ctx: &ctx, hint: .bool)
-            ctx.assumptions.append("(assert \(ensSMT))")
+            ctx.assume(ensSMT)
         }
         ctx.enclosingType = prevEnc
         return resSym

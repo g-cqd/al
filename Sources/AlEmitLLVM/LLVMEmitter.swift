@@ -467,8 +467,9 @@ extension LLVMEmitter {
                 paramDecls.append("\(attr) \(pName)")
                 ir.locals[param.name] = LocalSlot(irName: pName, type: ty, isPointer: true, lenName: nil)
             } else if case .span = ty.unwrappedSecret {
-                let pName = "%\(param.name)_ptr"
-                let lName = "%\(param.name)_len"
+                // Dotted names cannot collide with al identifiers (`xs_len`) or fresh temporaries.
+                let pName = "%\(param.name).ptr"
+                let lName = "%\(param.name).len"
                 let attr = param.mode == .mut ? "ptr" : "ptr readonly"
                 paramDecls.append("\(attr) \(pName)")
                 paramDecls.append("i64 \(lName)")
@@ -476,7 +477,7 @@ extension LLVMEmitter {
             } else if let sName = structTypeName(ty),
                 isConcreteStruct(sName, layouts: layouts) || enums[sName] != nil
             {
-                let pName = "%\(param.name)_arg"
+                let pName = "%\(param.name).arg"
                 let tyIR = llvmType(ty, layouts: layouts, enumLayouts: enums)
                 paramDecls.append("\(tyIR) \(pName)")
                 let slot = ir.fresh("\(param.name)_slot")

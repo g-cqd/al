@@ -322,7 +322,7 @@ struct VerificationAndGenericsTests {
         let abiIR = LLVMEmitter.emit(Checker.check(try Parser.parse(abiSrc)))
         #expect(abiIR.contains("declare zeroext i1 @al_span_helper(ptr, i64)"))
         #expect(abiIR.contains("declare i32 @c_buf_helper(ptr, i64)"))
-        #expect(abiIR.contains("call i1 @al_span_helper(ptr %buf_ptr, i64 %buf_len)"))
-        #expect(abiIR.contains("call i32 @c_buf_helper(ptr %buf_ptr, i64 %buf_len)"))
+        #expect(abiIR.contains("call i1 @al_span_helper(ptr %buf.ptr, i64 %buf.len)"))
+        #expect(abiIR.contains("call i32 @c_buf_helper(ptr %buf.ptr, i64 %buf.len)"))
     }
 }

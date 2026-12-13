@@ -1,0 +1,175 @@
+/// SipHash keyed hashing (Aumasson & Bernstein, INDOCRYPT 2012): SipHash-1-3 for hash tables, SipHash-2-4 as a PRF.
+proven mod al.std.crypto.siphash
+
+/// The four 64-bit SipHash lanes.
+pub struct SipState {
+    var v0: u64
+    var v1: u64
+    var v2: u64
+    var v3: u64
+
+    /// Initial lanes for the 128-bit key `(k0, k1)` (little-endian halves of the key bytes).
+    pub fun keyed(k0: u64, k1: u64) -> SipState
+    spec {
+        effects no_alloc, no_recursion
+        ensures result.v0 == (k0 ^ 0x736f6d6570736575)
+        ensures result.v1 == (k1 ^ 0x646f72616e646f6d)
+        ensures result.v2 == (k0 ^ 0x6c7967656e657261)
+        ensures result.v3 == (k1 ^ 0x7465646279746573)
+    } {
+        SipState(
+            v0: k0 ^ 0x736f6d6570736575,
+            v1: k1 ^ 0x646f72616e646f6d,
+            v2: k0 ^ 0x6c7967656e657261,
+            v3: k1 ^ 0x7465646279746573
+        )
+    }
+
+    /// One SipRound: add, rotate, xor (branch-free).
+    pub fun round(mut self)
+    spec {
+        effects constant_time, no_alloc, no_recursion
+    } {
+        self.v0 = self.v0 +% self.v1
+        self.v1 = SipHash.rotl(self.v1, 13)
+        self.v1 = self.v1 ^ self.v0
+        self.v0 = SipHash.rotl(self.v0, 32)
+        self.v2 = self.v2 +% self.v3
+        self.v3 = SipHash.rotl(self.v3, 16)
+        self.v3 = self.v3 ^ self.v2
+        self.v0 = self.v0 +% self.v3
+        self.v3 = SipHash.rotl(self.v3, 21)
+        self.v3 = self.v3 ^ self.v0
+        self.v2 = self.v2 +% self.v1
+        self.v1 = SipHash.rotl(self.v1, 17)
+        self.v1 = self.v1 ^ self.v2
+        self.v2 = SipHash.rotl(self.v2, 32)
+    }
+
+    /// Absorbs one 64-bit message word with `c` compression rounds.
+    pub fun absorb(mut self, _ m: u64, rounds c: u32)
+    spec {
+        effects no_alloc, no_recursion
+        requires c >= 1 && c <= 8
+    } {
+        self.v3 = self.v3 ^ m
+        for r in 0..(c as usize) { self.round() }
+        self.v0 = self.v0 ^ m
+    }
+
+    /// Runs the `d` finalization rounds and returns the 64-bit tag.
+    pub fun finish(mut self, rounds d: u32) -> u64
+    spec {
+        effects no_alloc, no_recursion
+        requires d >= 1 && d <= 8
+    } {
+        self.v2 = self.v2 ^ 0xff
+        for r in 0..(d as usize) { self.round() }
+        self.v0 ^ self.v1 ^ self.v2 ^ self.v3
+    }
+}
+
+/// SipHash-c-d over byte spans and single 64-bit words.
+pub struct SipHash {
+    /// 64-bit left rotation by `n` in `[1, 63]`.
+    pub fun rotl(_ x: u64, _ n: u64) -> u64
+    spec {
+        effects constant_time, no_alloc, no_recursion
+        requires n >= 1 && n < 64
+    } {
+        (x << n) | (x >> (64 - n))
+    }
+
+    /// Little-endian 64-bit load of `buf[off..off + 8]`.
+    pub fun load_le64(_ buf: Span<u8>, at off: usize) -> u64
+    spec {
+        effects no_alloc, no_recursion
+        requires off <= 1_000_000_000 && off + 8 <= buf.len
+    } {
+        var w: u64 = 0
+        for j in 0..8 { w = w | ((buf[off + j] as u64) << ((8 * j) as u64)) }
+        w
+    }
+
+    /// SipHash-c-d of `msg[0..count]` under key `(k0, k1)`.
+    pub fun hash(k0: u64, k1: u64, _ msg: Span<u8>, len count: usize, c_rounds: u32, d_rounds: u32) -> u64
+    spec {
+        effects no_alloc, no_recursion
+        requires count <= msg.len && count <= 1_000_000_000
+        requires c_rounds >= 1 && c_rounds <= 8 && d_rounds >= 1 && d_rounds <= 8
+    } {
+        var st: SipState = SipState.keyed(k0: k0, k1: k1)
+        var off: usize = 0
+        for off + 8 <= count
+        invariant off <= count
+        limit count - off {
+            st.absorb(SipHash.load_le64(msg, at: off), rounds: c_rounds)
+            off += 8
+        }
+        var last: u64 = (count as u64) << 56
+        let rem: usize = count - off
+        for j in 0..rem {
+            if j < 8 { last = last | ((msg[off + j] as u64) << ((8 * j) as u64)) }
+        }
+        st.absorb(last, rounds: c_rounds)
+        st.finish(rounds: d_rounds)
+    }
+
+    /// SipHash-1-3 of `msg[0..count]` (the hash-table variant used by Rust and Swift).
+    pub fun hash13(k0: u64, k1: u64, _ msg: Span<u8>, len count: usize) -> u64
+    spec {
+        effects no_alloc, no_recursion
+        requires count <= msg.len && count <= 1_000_000_000
+    } {
+        SipHash.hash(k0: k0, k1: k1, msg, len: count, c_rounds: 1, d_rounds: 3)
+    }
+
+    /// SipHash-2-4 of `msg[0..count]` (the conservative PRF variant).
+    pub fun hash24(k0: u64, k1: u64, _ msg: Span<u8>, len count: usize) -> u64
+    spec {
+        effects no_alloc, no_recursion
+        requires count <= msg.len && count <= 1_000_000_000
+    } {
+        SipHash.hash(k0: k0, k1: k1, msg, len: count, c_rounds: 2, d_rounds: 4)
+    }
+
+    /// SipHash-1-3 of the 8 little-endian bytes of `x` (hash-table keys that are integers).
+    pub fun hash13_u64(k0: u64, k1: u64, _ x: u64) -> u64
+    spec {
+        effects no_alloc, no_recursion
+    } {
+        var st: SipState = SipState.keyed(k0: k0, k1: k1)
+        st.absorb(x, rounds: 1)
+        st.absorb(0x0800000000000000, rounds: 1)
+        st.finish(rounds: 3)
+    }
+}
+
+suite "SipHash reference vectors" {
+    test "SipHash-2-4 matches the paper and reference vectors" {
+        var msg: Span<u8> = StackBuf.alloc(16)
+        for i in 0..16 { msg[i] = i as u8 }
+        let k0: u64 = 0x0706050403020100
+        let k1: u64 = 0x0f0e0d0c0b0a0908
+        SipHash.hash24(k0: k0, k1: k1, msg, len: 0) == 0x726fdb47dd0e0e31
+            && SipHash.hash24(k0: k0, k1: k1, msg, len: 15) == 0xa129ca6149be45e5
+    }
+
+    test "SipHash-1-3 matches the reference implementation" {
+        var msg: Span<u8> = StackBuf.alloc(16)
+        for i in 0..16 { msg[i] = i as u8 }
+        let k0: u64 = 0x0706050403020100
+        let k1: u64 = 0x0f0e0d0c0b0a0908
+        SipHash.hash13(k0: k0, k1: k1, msg, len: 0) == 0xabac0158050fc4dc
+            && SipHash.hash13(k0: k0, k1: k1, msg, len: 8) == 0x369095118d299a8e
+            && SipHash.hash13(k0: k0, k1: k1, msg, len: 15) == 0xd320d86d2a519956
+    }
+
+    test "word hashing equals hashing the word's 8 little-endian bytes" {
+        let k0: u64 = 0x0706050403020100
+        let k1: u64 = 0x0f0e0d0c0b0a0908
+        SipHash.hash13_u64(k0: k0, k1: k1, 0x0706050403020100) == 0x369095118d299a8e
+            && SipHash.hash13_u64(k0: k0, k1: k1, 42) == 0x2d9b012a807294cb
+            && SipHash.hash13_u64(k0: 0, k1: 0, 0) == 0xbd60acb658c79e45
+    }
+}

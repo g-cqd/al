@@ -13,6 +13,18 @@ extension Verifier.SMTContext {
         return sym
     }
 
+    /// Assumes `formula` only on the current path (`pathGuard ⇒ formula`).
+    ///
+    /// A fact that holds after a loop or call inside one branch must not constrain the other branch:
+    /// an unguarded assumption that is false there makes every obligation vacuously provable.
+    mutating func assume(_ formula: String) {
+        if pathGuard.isEmpty {
+            assumptions.append("(assert \(formula))")
+        } else {
+            assumptions.append("(assert (=> (and \(pathGuard.joined(separator: " ")) true) \(formula)))")
+        }
+    }
+
     /// Unknown contents for span `base` (written by code the encoder does not see).
     mutating func havocSpanContents(_ base: String, elemType: AlType) {
         let sym = fresh("havoc_arr_\(base)")

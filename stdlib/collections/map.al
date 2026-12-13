@@ -1,5 +1,10 @@
-/// Compile-time monomorphized generic open-addressing hash table (`HashMap<K, V>`) with Fibonacci hashing, tombstone reuse, and typed `throws(MapError)`.
+/// Compile-time monomorphized generic open-addressing hash table (`HashMap<K, V>`) with keyed SipHash-1-3 hashing, tombstone reuse, and typed `throws(MapError)`.
 mod al.std.collections.map
+
+use al.std.crypto.siphash
+
+/// Fills `buf[0..len]` with OS randomness (`len <= 256`); returns `0` on success (macOS 10.12+, Linux glibc 2.25+).
+native fun getentropy(mut buf: Span<u8>, _ len: usize) -> i32
 
 /// Typed error domain for generic open-addressing [[HashMap]] operations.
 pub enum MapError {
@@ -12,17 +17,40 @@ pub enum MapError {
 ///
 /// Uses a power-of-two backing triplet `(keys: Span<K>, vals: Span<V>, states: Span<u8>)`
 /// where `states[i]` is `0` (empty), `1` (occupied), or `2` (tombstone).
+///
+/// Keys are hashed with SipHash-1-3 under a per-table random 128-bit key, so an attacker who
+/// chooses the keys cannot force them into one probe chain (HashDoS).
 pub struct HashMap<K, V> {
     let mask: usize
     var count: usize
+    let seed0: u64
+    let seed1: u64
 
-    /// Creates a table descriptor for a power-of-two capacity `cap = mask + 1`.
+    /// Creates a table for a power-of-two capacity `cap = mask + 1`, keyed with fresh OS randomness.
+    ///
+    /// If the OS refuses randomness (not observed on supported platforms) the table falls back to a
+    /// fixed key and is then no longer HashDoS-resistant.
     pub fun create(mask: usize) -> HashMap<K, V>
     spec {
         ensures result.mask == mask
         ensures result.count == 0
     } {
-        HashMap<K, V>(mask: mask, count: 0)
+        var seed: Span<u8> = StackBuf.alloc(16)
+        for i in 0..16 { seed[i] = 0 }
+        let rc: i32 = getentropy(mut seed, 16)
+        let k0: u64 = rc == 0 ? SipHash.load_le64(seed, at: 0) : 0x9e3779b97f4a7c15
+        let k1: u64 = rc == 0 ? SipHash.load_le64(seed, at: 8) : 0xbf58476d1ce4e5b9
+        HashMap<K, V>(mask: mask, count: 0, seed0: k0, seed1: k1)
+    }
+
+    /// Creates a table with an explicit hashing key (reproducible tests, persisted layouts).
+    pub fun create_seeded(mask: usize, k0: u64, k1: u64) -> HashMap<K, V>
+    spec {
+        ensures result.mask == mask
+        ensures result.count == 0
+        ensures result.seed0 == k0 && result.seed1 == k1
+    } {
+        HashMap<K, V>(mask: mask, count: 0, seed0: k0, seed1: k1)
     }
 
     /// Computes an in-bounds slot index `[0, mask]` for a power-of-two capacity.
@@ -34,12 +62,9 @@ pub struct HashMap<K, V> {
         (hash as usize) & cap_mask
     }
 
-    /// SplitMix64 / Fibonacci 64-bit mixing hash over any integer key converted to `u64`.
-    pub fun hash_key(_ key: K) -> u64 {
-        let k64: u64 = key as u64
-        let mixed: u64 = (k64 ^ (k64 >> 30)) *% 0xBF58476D1CE4E5B9
-        let mixed2: u64 = (mixed ^ (mixed >> 27)) *% 0x94D049BB133111EB
-        mixed2 ^ (mixed2 >> 31)
+    /// Keyed SipHash-1-3 hash of an integer key under this table's key.
+    pub fun hash_of(self, _ key: K) -> u64 {
+        SipHash.hash13_u64(k0: self.seed0, k1: self.seed1, key as u64)
     }
 
     /// Inserts or overwrites `(key, value)` in the table, throwing `MapError.table_full` if saturated.
@@ -60,7 +85,7 @@ pub struct HashMap<K, V> {
     } {
         let cap: usize = self.mask + 1
         if cap > keys.len || cap > vals.len || cap > states.len { throw MapError.table_full }
-        let start: usize = HashMap<K, V>.slot_index(HashMap<K, V>.hash_key(key), cap_mask: self.mask)
+        let start: usize = HashMap<K, V>.slot_index(self.hash_of(key), cap_mask: self.mask)
         var first_tomb: usize = cap
         for step in 0..cap {
             let idx: usize = (start +% step) & self.mask
@@ -97,7 +122,7 @@ pub struct HashMap<K, V> {
     } {
         let cap: usize = self.mask + 1
         if cap > keys.len || cap > vals.len || cap > states.len { throw MapError.key_not_found }
-        let start: usize = HashMap<K, V>.slot_index(HashMap<K, V>.hash_key(key), cap_mask: self.mask)
+        let start: usize = HashMap<K, V>.slot_index(self.hash_of(key), cap_mask: self.mask)
         for step in 0..cap {
             let idx: usize = (start +% step) & self.mask
             let st: u8 = states[idx]
@@ -115,7 +140,7 @@ pub struct HashMap<K, V> {
     } {
         let cap: usize = self.mask + 1
         if cap > keys.len || cap > states.len { return false }
-        let start: usize = HashMap<K, V>.slot_index(HashMap<K, V>.hash_key(key), cap_mask: self.mask)
+        let start: usize = HashMap<K, V>.slot_index(self.hash_of(key), cap_mask: self.mask)
         for step in 0..cap {
             let idx: usize = (start +% step) & self.mask
             let st: u8 = states[idx]
@@ -132,8 +157,19 @@ pub struct HashMap<K, V> {
 
 suite "Generic HashMap<K, V> Monomorphization & Typed throws(MapError)" {
     test "HashMap<u64, u64> probe slot index is always within power-of-two mask" for m in [7, 15, 63, 255] {
-        let idx: usize = HashMap<u64, u64>.slot_index(HashMap<u64, u64>.hash_key(0xCAFEBABE), cap_mask: m as usize)
+        let probe: HashMap<u64, u64> = HashMap<u64, u64>.create(mask: m as usize)
+        let idx: usize = HashMap<u64, u64>.slot_index(probe.hash_of(0xCAFEBABE), cap_mask: m as usize)
         idx <= (m as usize)
+    }
+
+    test "seeded tables hash identically and differently keyed tables do not" {
+        let a: HashMap<u64, u64> = HashMap<u64, u64>.create_seeded(mask: 63, k0: 1, k1: 2)
+        let b: HashMap<u64, u64> = HashMap<u64, u64>.create_seeded(mask: 63, k0: 1, k1: 2)
+        let c: HashMap<u64, u64> = HashMap<u64, u64>.create_seeded(mask: 63, k0: 3, k1: 4)
+        let r1: HashMap<u64, u64> = HashMap<u64, u64>.create(mask: 63)
+        let r2: HashMap<u64, u64> = HashMap<u64, u64>.create(mask: 63)
+        a.hash_of(42) == b.hash_of(42) && a.hash_of(42) != c.hash_of(42)
+            && (r1.seed0 != r2.seed0 || r1.seed1 != r2.seed1)
     }
 
     throws test "Generic HashMap<u64, u64> & HashMap<u32, f32> put, get, remove & throw MapError.key_not_found" {
