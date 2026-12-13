@@ -101,6 +101,16 @@ AL_INTERNAL uint64_t SsaIR__fold_rhs_identity(uint64_t inst, uint8_t opcode, uin
 AL_INTERNAL uint64_t SsaIR__fold_single(uint64_t inst, al_span_u8 is_const, al_span_u32 const_val);
 AL_INTERNAL size_t SsaIR__fold_stream(al_span_u64 insts, size_t count, al_span_u8 is_const, al_span_u32 const_val);
 AL_INTERNAL size_t SsaIR__alloc_linear_scan(al_span_u64 insts, size_t count, uint32_t phys_regs, al_span_u32 vreg_to_phys);
+AL_INTERNAL uint8_t AstToSsaIR__token_to_ssa_op(uint8_t kind);
+AL_INTERNAL uint64_t AstToSsaIR__hash_tok(al_span_u8 src, uint64_t tok);
+AL_INTERNAL uint32_t AstToSsaIR__parse_dec(al_span_u8 src, uint64_t tok);
+AL_INTERNAL uint32_t AstToSsaIR__lookup_sym(uint64_t key, al_span_u64 sym_keys, al_span_u32 sym_regs, size_t sym_n);
+AL_INTERNAL size_t AstToSsaIR__find_first_body(al_span_u8 src, al_span_u64 tokens);
+AL_INTERNAL uint32_t AstToSsaIR__emit_atom(al_span_u8 src, uint64_t tok, al_span_u64 sym_keys, al_span_u32 sym_regs, size_t sym_n, al_span_u32 state, al_span_u64 out_insts);
+AL_INTERNAL uint32_t AstToSsaIR__lower_expr(al_span_u8 src, al_span_u64 tokens, size_t pos, size_t limit_idx, al_span_u64 sym_keys, al_span_u32 sym_regs, size_t sym_n, al_span_u32 state, al_span_u64 out_insts);
+AL_INTERNAL size_t AstToSsaIR__skip_to_eq(al_span_u64 tokens, size_t start, size_t end);
+AL_INTERNAL size_t AstToSsaIR__lower_let_stmt(al_span_u8 src, al_span_u64 tokens, size_t i, size_t end, al_span_u64 sym_keys, al_span_u32 sym_regs, al_span_u32 state, al_span_u64 out_insts);
+AL_INTERNAL size_t AstToSsaIR__lower_first_fun(al_span_u8 src, al_span_u64 tokens, al_span_u64 sym_keys, al_span_u32 sym_regs, al_span_u32 state, al_span_u64 out_insts);
 AL_INTERNAL uint32_t SsaArm64Backend__enc_movz64(uint32_t rd, uint32_t imm16);
 AL_INTERNAL uint32_t SsaArm64Backend__enc_add64(uint32_t rd, uint32_t rn, uint32_t rm);
 AL_INTERNAL uint32_t SsaArm64Backend__enc_sub64(uint32_t rd, uint32_t rn, uint32_t rm);
@@ -1477,6 +1487,205 @@ size_t al_ir_fold_stream(al_span_u64 insts, size_t count, al_span_u8 is_const, a
 
 size_t al_ir_alloc_regs(al_span_u64 insts, size_t count, uint32_t phys_regs, al_span_u32 vreg_to_phys) {
     return SsaIR__alloc_linear_scan(insts, count, phys_regs, vreg_to_phys);
+}
+
+AL_INTERNAL uint8_t AstToSsaIR__token_to_ssa_op(uint8_t kind) {
+    switch (kind) {
+        case 52:
+        case 57:
+            return 2;
+        case 53:
+        case 58:
+            return 3;
+        case 54:
+        case 59:
+            return 4;
+        case 69:
+            return 5;
+        case 65:
+            return 6;
+        case 67:
+            return 7;
+        default:
+            return 0;
+    }
+}
+
+AL_INTERNAL uint64_t AstToSsaIR__hash_tok(al_span_u8 src, uint64_t tok) {
+    const size_t off = tok_off(tok);
+    const size_t len = tok_len(tok);
+    uint64_t h = -3750763034362895579;
+    for (size_t i = 0; i < len; ++i) {
+        if ((off + i) < src.len) {
+            h = ((h ^ ((uint64_t)(src.ptr[(off + i)]))) * 1099511628211ULL);
+        }
+    }
+    return h;
+}
+
+AL_INTERNAL uint32_t AstToSsaIR__parse_dec(al_span_u8 src, uint64_t tok) {
+    const size_t off = tok_off(tok);
+    const size_t len = tok_len(tok);
+    uint32_t acc = 0;
+    for (size_t i = 0; i < len; ++i) {
+        if ((off + i) < src.len) {
+            const uint8_t b = src.ptr[(off + i)];
+            if ((b >= 48) && (b <= 57)) {
+                acc = ((acc * 10) + ((uint32_t)((b - 48))));
+            }
+        }
+    }
+    return (acc & 1048575);
+}
+
+AL_INTERNAL uint32_t AstToSsaIR__lookup_sym(uint64_t key, al_span_u64 sym_keys, al_span_u32 sym_regs, size_t sym_n) {
+    for (size_t i = 0; i < sym_n; ++i) {
+        if (((i < sym_keys.len) && (i < sym_regs.len)) && (sym_keys.ptr[i] == key)) {
+            return sym_regs.ptr[i];
+        }
+    }
+    return 65535;
+}
+
+AL_INTERNAL size_t AstToSsaIR__find_first_body(al_span_u8 src, al_span_u64 tokens) {
+    const size_t n = tokens.len;
+    for (size_t i = 0; i < n; ++i) {
+        if (tok_kind(tokens.ptr[i]) == 4) {
+            size_t j = (i + 2);
+            if ((j < n) && (tok_kind(tokens.ptr[j]) == 35)) {
+                j = ModuleChecker__skip_balanced(tokens, j, 35, 36);
+            }
+            j = ModuleChecker__find_fun_spec_or_body(src, tokens, j);
+            if (((j < n) && is_word(src, tokens.ptr[j], 1667592307, 4)) && ((j + 1) < n)) {
+                j = ModuleChecker__skip_balanced(tokens, (j + 1), 33, 34);
+            }
+            if ((j < n) && (tok_kind(tokens.ptr[j]) == 33)) {
+                return j;
+            }
+        }
+    }
+    return n;
+}
+
+AL_INTERNAL uint32_t AstToSsaIR__emit_atom(al_span_u8 src, uint64_t tok, al_span_u64 sym_keys, al_span_u32 sym_regs, size_t sym_n, al_span_u32 state, al_span_u64 out_insts) {
+    const uint8_t k = tok_kind(tok);
+    if (k == 25) {
+        const uint32_t found = AstToSsaIR__lookup_sym(AstToSsaIR__hash_tok(src, tok), sym_keys, sym_regs, sym_n);
+        if (found != 65535) {
+            return found;
+        }
+    }
+    const uint32_t val = (((k == 26)) ? (AstToSsaIR__parse_dec(src, tok)) : (0));
+    const uint32_t vreg = state.ptr[1];
+    const size_t cnt = ((size_t)(state.ptr[0]));
+    if ((cnt < out_insts.len) && (vreg < 4096)) {
+        out_insts.ptr[cnt] = SsaIR__pack(1, vreg, 0, 0, val);
+        state.ptr[0] = ((uint32_t)((cnt + 1)));
+        state.ptr[1] = (vreg + 1);
+    }
+    return vreg;
+}
+
+AL_INTERNAL uint32_t AstToSsaIR__lower_expr(al_span_u8 src, al_span_u64 tokens, size_t pos, size_t limit_idx, al_span_u64 sym_keys, al_span_u32 sym_regs, size_t sym_n, al_span_u32 state, al_span_u64 out_insts) {
+    if (pos >= limit_idx) {
+        return 0;
+    }
+    uint32_t acc = AstToSsaIR__emit_atom(src, tokens.ptr[pos], sym_keys, sym_regs, sym_n, state, out_insts);
+    size_t cur = (pos + 1);
+    while ((cur + 1) < limit_idx) {
+        const uint8_t op = AstToSsaIR__token_to_ssa_op(tok_kind(tokens.ptr[cur]));
+        if (op == 0) {
+            state.ptr[2] = ((uint32_t)(cur));
+            return acc;
+        }
+        const uint32_t rhs = AstToSsaIR__emit_atom(src, tokens.ptr[(cur + 1)], sym_keys, sym_regs, sym_n, state, out_insts);
+        const uint32_t dst = state.ptr[1];
+        const size_t cnt = ((size_t)(state.ptr[0]));
+        if ((((cnt < out_insts.len) && (dst < 4096)) && (acc < 4096)) && (rhs < 4096)) {
+            out_insts.ptr[cnt] = SsaIR__pack(op, dst, acc, rhs, 0);
+            state.ptr[0] = ((uint32_t)((cnt + 1)));
+            state.ptr[1] = (dst + 1);
+            acc = dst;
+        }
+        cur += 2;
+    }
+    state.ptr[2] = ((uint32_t)(cur));
+    return acc;
+}
+
+AL_INTERNAL size_t AstToSsaIR__skip_to_eq(al_span_u64 tokens, size_t start, size_t end) {
+    size_t i = start;
+    while (i < end) {
+        if (tok_kind(tokens.ptr[i]) == 47) {
+            return i;
+        }
+        i += 1;
+    }
+    return end;
+}
+
+AL_INTERNAL size_t AstToSsaIR__lower_let_stmt(al_span_u8 src, al_span_u64 tokens, size_t i, size_t end, al_span_u64 sym_keys, al_span_u32 sym_regs, al_span_u32 state, al_span_u64 out_insts) {
+    if ((i + 2) >= end) {
+        return end;
+    }
+    const uint64_t name_key = AstToSsaIR__hash_tok(src, tokens.ptr[(i + 1)]);
+    const size_t eq_pos = AstToSsaIR__skip_to_eq(tokens, (i + 2), end);
+    if ((eq_pos + 1) >= end) {
+        return end;
+    }
+    const size_t sym_n = ((size_t)(state.ptr[3]));
+    const uint32_t reg = AstToSsaIR__lower_expr(src, tokens, (eq_pos + 1), end, sym_keys, sym_regs, sym_n, state, out_insts);
+    if ((sym_n < sym_keys.len) && (sym_n < sym_regs.len)) {
+        sym_keys.ptr[sym_n] = name_key;
+        sym_regs.ptr[sym_n] = reg;
+        state.ptr[3] = ((uint32_t)((sym_n + 1)));
+    }
+    return ((size_t)(state.ptr[2]));
+}
+
+AL_INTERNAL size_t AstToSsaIR__lower_first_fun(al_span_u8 src, al_span_u64 tokens, al_span_u64 sym_keys, al_span_u32 sym_regs, al_span_u32 state, al_span_u64 out_insts) {
+    if (state.len < 4) {
+        return 0;
+    }
+    state.ptr[0] = 0;
+    state.ptr[1] = 0;
+    state.ptr[2] = 0;
+    state.ptr[3] = 0;
+    const size_t bstart = AstToSsaIR__find_first_body(src, tokens);
+    if (bstart >= tokens.len) {
+        return 0;
+    }
+    const size_t bend = ModuleChecker__skip_balanced(tokens, bstart, 33, 34);
+    const size_t lim = (((bend > 0)) ? ((bend - 1)) : (0));
+    size_t i = (bstart + 1);
+    uint32_t last_reg = 0;
+    while (i < lim) {
+        const uint8_t k = tok_kind(tokens.ptr[i]);
+        if (k == 40) {
+            i += 1;
+            continue;
+        }
+        if ((k == 11) || (k == 12)) {
+            i = AstToSsaIR__lower_let_stmt(src, tokens, i, lim, sym_keys, sym_regs, state, out_insts);
+            continue;
+        }
+        const size_t expr_pos = (((k == 17)) ? ((i + 1)) : (i));
+        last_reg = AstToSsaIR__lower_expr(src, tokens, expr_pos, lim, sym_keys, sym_regs, ((size_t)(state.ptr[3])), state, out_insts);
+        i = ((size_t)(state.ptr[2]));
+        if (k == 17) {
+            break;
+        }
+    }
+    const size_t cnt = ((size_t)(state.ptr[0]));
+    if ((cnt < out_insts.len) && (last_reg < 4096)) {
+        out_insts.ptr[cnt] = SsaIR__pack(9, 0, last_reg, 0, 0);
+        state.ptr[0] = ((uint32_t)((cnt + 1)));
+    }
+    return ((size_t)(state.ptr[0]));
+}
+
+size_t al_lower_fn_to_ir(al_span_u8 src, al_span_u64 tokens, al_span_u64 sym_keys, al_span_u32 sym_regs, al_span_u32 state, al_span_u64 out_insts) {
+    return AstToSsaIR__lower_first_fun(src, tokens, sym_keys, sym_regs, state, out_insts);
 }
 
 AL_INTERNAL uint32_t SsaArm64Backend__enc_movz64(uint32_t rd, uint32_t imm16) {

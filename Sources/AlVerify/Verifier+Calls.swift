@@ -1,0 +1,159 @@
+internal import AlCheck
+internal import AlParse
+
+extension Verifier {
+    static func lowerCall(
+        callee: Expr,
+        genericArgs: [TypeExpr],
+        args: [CallArg],
+        env: [String: SMTBinding],
+        ctx: inout SMTContext,
+        hint: AlType
+    ) -> String {
+        if let builtin = lowerBuiltinCall(
+            callee: callee,
+            genericArgs: genericArgs,
+            args: args,
+            env: env,
+            ctx: &ctx,
+            hint: hint
+        ) {
+            return builtin
+        }
+        guard let key = resolveCalleeKey(callee: callee, ctx: ctx),
+            let entry = ctx.functions[key], !entry.decl.isNative, ctx.inlineDepth < 3
+        else {
+            return bvConst(0, width: hint.portableBitWidth ?? 32)
+        }
+        // Modular verification: void callees with their own `spec` are already verified directly.
+        if entry.sig.returnType == .void, entry.decl.spec != nil {
+            return bvConst(0, width: hint.portableBitWidth ?? 32)
+        }
+
+        let prevSpanLengths = ctx.spanLengths
+        let prevSpanElemTypes = ctx.spanElemTypes
+        var subEnv: [String: SMTBinding] = [:]
+        for (param, (arg, pTy)) in zip(entry.decl.params, zip(args, entry.sig.params)) {
+            let lowered = lowerExpr(arg.value, env: env, ctx: &ctx, hint: pTy)
+            subEnv[param.name] = SMTBinding(smt: lowered, type: pTy)
+            if case .span(let elem) = pTy.unwrappedSecret {
+                ctx.spanLengths[param.name] = lowered
+                ctx.spanElemTypes[param.name] = elem
+            }
+        }
+
+        defer {
+            ctx.spanLengths = prevSpanLengths
+            ctx.spanElemTypes = prevSpanElemTypes
+        }
+
+        if let summary = tryModularSummary(key: key, entry: entry, argCount: args.count, subEnv: &subEnv, ctx: &ctx) {
+            return summary
+        }
+
+        let prevEnc = ctx.enclosingType
+        if key.contains(".") { ctx.enclosingType = String(key.split(separator: ".").first ?? "") }
+        ctx.inlineDepth += 1
+        let res = lowerBlock(entry.decl.body, env: &subEnv, ctx: &ctx, targetType: entry.sig.returnType)
+        ctx.inlineDepth -= 1
+        ctx.enclosingType = prevEnc
+        return res
+    }
+
+    private static func lowerBuiltinCall(
+        callee: Expr,
+        genericArgs: [TypeExpr],
+        args: [CallArg],
+        env: [String: SMTBinding],
+        ctx: inout SMTContext,
+        hint: AlType
+    ) -> String? {
+        if case .member(.ident("reflect"), "declassify") = callee, let first = args.first {
+            return lowerExpr(first.value, env: env, ctx: &ctx, hint: hint)
+        }
+        if case .member(.ident("ConstantTime"), let m) = callee,
+            m == "select_u32" || m == "select_u64", args.count >= 3
+        {
+            let elemTy: AlType = m == "select_u32" ? .u32 : .u64
+            let cSMT = lowerExpr(args[0].value, env: env, ctx: &ctx, hint: .bool)
+            let aSMT = lowerExpr(args[1].value, env: env, ctx: &ctx, hint: elemTy)
+            let bSMT = lowerExpr(args[2].value, env: env, ctx: &ctx, hint: elemTy)
+            return "(ite \(cSMT) \(aSMT) \(bSMT))"
+        }
+        if case .member(.ident("RawBuf"), let m) = callee {
+            let w: Int
+            if m == "load", let first = genericArgs.first {
+                w = resolveScalarType(first).portableBitWidth ?? 64
+            } else {
+                w = (m == "load_u8" || m == "str_byte") ? 8 : 64
+            }
+            let sym = ctx.fresh("rb")
+            ctx.decls.append("(declare-const \(sym) (_ BitVec \(w)))")
+            return sym
+        }
+        return nil
+    }
+
+    private static func resolveCalleeKey(callee: Expr, ctx: SMTContext) -> String? {
+        if case .ident(let fnName) = callee {
+            if let enc = ctx.enclosingType, ctx.functions["\(enc).\(fnName)"] != nil {
+                return "\(enc).\(fnName)"
+            }
+            return fnName
+        }
+        if case .member(.ident(let typeName), let methodName) = callee {
+            return "\(typeName).\(methodName)"
+        }
+        if case .member(.genericType(let typeName, let gArgs), let methodName) = callee {
+            let parts = gArgs.compactMap { arg -> String? in
+                switch arg {
+                    case .intConstant(let v): return "\(v)"
+                    case .named(let n, let inner) where inner.isEmpty: return n
+                    default: return nil
+                }
+            }
+            let spec =
+                parts.count == gArgs.count && !parts.isEmpty
+                ? "\(typeName)__\(parts.joined(separator: "__"))" : typeName
+            return ctx.functions["\(spec).\(methodName)"] != nil
+                ? "\(spec).\(methodName)" : "\(typeName).\(methodName)"
+        }
+        return nil
+    }
+
+    /// Verus/Dafny/SPARK-style modular contract abstraction: asserts callee `requires` at call site
+    /// and assumes callee `ensures` on a fresh result symbol instead of re-blasting deep callee bodies.
+    private static func tryModularSummary(
+        key: String,
+        entry: (decl: FunctionDecl, sig: FunctionSignature),
+        argCount: Int,
+        subEnv: inout [String: SMTBinding],
+        ctx: inout SMTContext
+    ) -> String? {
+        let hasScalarRet = entry.sig.returnType.portableBitWidth != nil || entry.sig.returnType == .bool
+        let hasNoStructParam = !entry.sig.params.contains {
+            scalarStructLayout(for: $0, layouts: ctx.structLayouts) != nil
+        }
+        guard let spec = entry.decl.spec, !spec.ensures.isEmpty,
+            !entry.decl.body.statements.isEmpty,
+            hasScalarRet, hasNoStructParam, entry.decl.params.count == argCount
+        else { return nil }
+
+        let safeKey = String(key.map { $0 == "." ? "_" : $0 })
+        let prevEnc = ctx.enclosingType
+        if key.contains(".") { ctx.enclosingType = String(key.split(separator: ".").first ?? "") }
+        for req in spec.requires {
+            let reqSMT = lowerExpr(req, env: subEnv, ctx: &ctx, hint: .bool)
+            ctx.addSafety(name: "callee_requires_\(safeKey)", condition: reqSMT)
+        }
+        let resSym = ctx.fresh("call_\(safeKey)")
+        ctx.decls.append("(declare-const \(resSym) \(smtSort(for: entry.sig.returnType)))")
+        subEnv["result"] = SMTBinding(smt: resSym, type: entry.sig.returnType)
+        for ens in spec.ensures {
+            let ensSMT = lowerExpr(ens, env: subEnv, ctx: &ctx, hint: .bool)
+            ctx.assumptions.append("(assert \(ensSMT))")
+        }
+        ctx.enclosingType = prevEnc
+        return resSym
+    }
+}

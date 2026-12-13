@@ -12,7 +12,7 @@ internal import CAlBootstrap
 internal import Foundation
 internal import Testing
 
-@Suite("al Self-Hosting: 21-File Verified Bootstrap Compiler (al1 == al2 Fixed Point)")
+@Suite("al Self-Hosting: 22-File Verified Bootstrap Compiler (al1 == al2 Fixed Point)")
 struct SelfHostTests {
     private static let bootstrapFiles = [
         "bootstrap/lexer/token.al",
@@ -27,6 +27,7 @@ struct SelfHostTests {
         "bootstrap/lint/linter.al",
         "bootstrap/graph/scc.al",
         "bootstrap/ir/ssa_ir.al",
+        "bootstrap/ir/lower_ast.al",
         "bootstrap/emit/ir_arm64.al",
         "bootstrap/emit/wasm_obj.al",
         "bootstrap/emit/llvm_ir.al",
@@ -78,6 +79,7 @@ struct SelfHostTests {
             "bootstrap/lint/linter.al",
             "bootstrap/graph/scc.al",
             "bootstrap/ir/ssa_ir.al",
+            "bootstrap/ir/lower_ast.al",
             "bootstrap/emit/ir_arm64.al",
             "bootstrap/emit/wasm_obj.al",
             "bootstrap/emit/llvm_ir.al",
@@ -98,6 +100,7 @@ struct SelfHostTests {
                 "al_ir_pack_inst",
                 "al_ir_fold_stream",
                 "al_ir_alloc_regs",
+                "al_lower_fn_to_ir",
                 "al_ir_emit_arm64",
                 "al_ir_emit_llvm",
                 "al_wasm_encode_uleb",
@@ -266,6 +269,90 @@ struct SelfHostTests {
         try LinkerDriver.linkExecutable(inputs: [cPath, llPath], outputPath: binPath)
         let runRes = try TestSupport.runProcess(binPath, [])
         #expect(runRes.status == 0 && runRes.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == "42")
+
+        // 4. Full 100% pure-al source-to-executable pipeline (zero Swift compiler passes!):
+        //    `.al source` -> `al_lex_tokenize` -> `al_lower_fn_to_ir` -> `al_ir_fold_stream` -> `al_ir_emit_llvm` -> `42`!
+        let alSource = """
+            mod demo.pure_selfhost
+            pub fun answer() -> i64 {
+                let a: i64 = 10
+                let b: i64 = 32
+                let c: i64 = a + b
+                c
+            }
+            """
+        var srcBuf = Array(alSource.utf8)
+        var tokBuf = [UInt64](repeating: 0, count: 256)
+        var lexScr = [UInt8](repeating: 0, count: 8)
+        var symK = [UInt64](repeating: 0, count: 32)
+        var symR = [UInt32](repeating: 0, count: 32)
+        var stBuf = [UInt32](repeating: 0, count: 8)
+        var lowered = [UInt64](repeating: 0, count: 64)
+        let nLowered = srcBuf.withUnsafeMutableBufferPointer { sP in
+            tokBuf.withUnsafeMutableBufferPointer { tP in
+                lexScr.withUnsafeMutableBufferPointer { scP in
+                    let sSpan = al_span_u8(ptr: sP.baseAddress, len: sP.count)
+                    let tN = al_lex_tokenize(
+                        sSpan,
+                        al_span_u64(ptr: tP.baseAddress, len: tP.count),
+                        al_span_u8(ptr: scP.baseAddress, len: scP.count)
+                    )
+                    return symK.withUnsafeMutableBufferPointer { skP in
+                        symR.withUnsafeMutableBufferPointer { srP in
+                            stBuf.withUnsafeMutableBufferPointer { stP in
+                                lowered.withUnsafeMutableBufferPointer { iP in
+                                    Int(
+                                        al_lower_fn_to_ir(
+                                            sSpan,
+                                            al_span_u64(ptr: tP.baseAddress, len: tN),
+                                            al_span_u64(ptr: skP.baseAddress, len: skP.count),
+                                            al_span_u32(ptr: srP.baseAddress, len: srP.count),
+                                            al_span_u32(ptr: stP.baseAddress, len: stP.count),
+                                            al_span_u64(ptr: iP.baseAddress, len: iP.count)
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        #expect(nLowered == 4)
+        let nFolded = lowered.withUnsafeMutableBufferPointer { iP in
+            isConst.withUnsafeMutableBufferPointer { cP in
+                constVal.withUnsafeMutableBufferPointer { vP in
+                    Int(
+                        al_ir_fold_stream(
+                            al_span_u64(ptr: iP.baseAddress, len: iP.count),
+                            nLowered,
+                            al_span_u8(ptr: cP.baseAddress, len: cP.count),
+                            al_span_u32(ptr: vP.baseAddress, len: vP.count)
+                        )
+                    )
+                }
+            }
+        }
+        #expect(nFolded == 1)
+        var srcLLVM = [UInt8](repeating: 0, count: 512)
+        let srcLLVMLen = lowered.withUnsafeMutableBufferPointer { iP in
+            srcLLVM.withUnsafeMutableBufferPointer { oP in
+                Int(
+                    al_ir_emit_llvm(
+                        al_span_u64(ptr: iP.baseAddress, len: iP.count),
+                        nLowered,
+                        al_span_u8(ptr: oP.baseAddress, len: oP.count)
+                    )
+                )
+            }
+        }
+        let llPath2 = tmpDir.appendingPathComponent("from_src.ll").path
+        let binPath2 = tmpDir.appendingPathComponent("from_src_bin").path
+        try String(decoding: srcLLVM.prefix(srcLLVMLen), as: UTF8.self)
+            .write(toFile: llPath2, atomically: true, encoding: .utf8)
+        try LinkerDriver.linkExecutable(inputs: [cPath, llPath2], outputPath: binPath2)
+        let runRes2 = try TestSupport.runProcess(binPath2, [])
+        #expect(runRes2.status == 0 && runRes2.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == "42")
     }
 
     #if arch(arm64) && os(macOS)

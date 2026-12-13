@@ -169,6 +169,7 @@ let package = Package(
         .executableTarget(
             name: "al",
             dependencies: [
+                "CAlBootstrap",
                 "AlLex",
                 "AlParse",
                 "AlCheck",

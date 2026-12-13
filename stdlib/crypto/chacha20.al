@@ -117,6 +117,39 @@ pub struct ChaCha20 {
             ChaCha20.store_le32(mut out, at: i * 4, work[i] +% init_st[i])
         }
     }
+
+    /// Encrypts or decrypts `input[0..n)` into `out[0..n)` using RFC 8439 ChaCha20 XOR keystream.
+    ///
+    /// @req(RFC-8439)
+    pub fun xor_stream(
+        _ key: Span<u8>,
+        counter: u32,
+        _ nonce: Span<u8>,
+        _ input: Span<u8>,
+        len n: usize,
+        mut out: Span<u8>
+    )
+    spec {
+        effects no_alloc, no_recursion
+        requires key.len >= 32 && nonce.len >= 12
+        requires n <= input.len && n <= out.len && n <= 1_000_000_000
+    } {
+        var ks: Span<u8> = StackBuf.alloc(64)
+        var off: usize = 0
+        var ctr: u32 = counter
+        for off < n limit n - off invariant off <= n {
+            ChaCha20.block(key, counter: ctr, nonce, mut ks)
+            let rem: usize = n - off
+            let chunk: usize = rem < 64 ? rem : 64
+            for i in 0..chunk {
+                if off + i < input.len && off + i < out.len && i < 64 {
+                    out[off + i] = input[off + i] ^ ks[i]
+                }
+            }
+            off += chunk
+            ctr = ctr +% 1
+        }
+    }
 }
 
 suite "RFC 8439 ChaCha20 Official Test Vector" {
@@ -133,5 +166,23 @@ suite "RFC 8439 ChaCha20 Official Test Vector" {
             && out[0] == 0x10 && out[1] == 0xf1 && out[2] == 0xe7 && out[3] == 0xe4
             && out[4] == 0xd1 && out[5] == 0x3b && out[6] == 0x59 && out[7] == 0x15
             && out[62] == 0x3c && out[63] == 0x4e
+    }
+
+    test "ChaCha20.xor_stream encrypts and decrypts multi-block plaintext losslessly" {
+        var key: Span<u8> = StackBuf.alloc(32)
+        for i in 0..32 { key[i] = (i +% 1) as u8 }
+        var nonce: Span<u8> = StackBuf.alloc(12)
+        for i in 0..12 { nonce[i] = (i +% 7) as u8 }
+        var plain: Span<u8> = StackBuf.alloc(96)
+        var cipher: Span<u8> = StackBuf.alloc(96)
+        var roundtrip: Span<u8> = StackBuf.alloc(96)
+        for i in 0..96 { plain[i] = ((i *% 3) +% 11) as u8 }
+        ChaCha20.xor_stream(key, counter: 1, nonce, plain, len: 96, mut cipher)
+        ChaCha20.xor_stream(key, counter: 1, nonce, cipher, len: 96, mut roundtrip)
+        var ok: bool = cipher[0] != plain[0]
+        for i in 0..96 {
+            if roundtrip[i] != plain[i] { ok = false }
+        }
+        ok
     }
 }

@@ -3,6 +3,7 @@ internal import AlEmitC
 internal import AlEmitLLVM
 internal import AlLink
 internal import AlParse
+internal import CAlBootstrap
 internal import Foundation
 
 extension AlCLI {
@@ -19,6 +20,7 @@ extension AlCLI {
         "bootstrap/lint/linter.al",
         "bootstrap/graph/scc.al",
         "bootstrap/ir/ssa_ir.al",
+        "bootstrap/ir/lower_ast.al",
         "bootstrap/emit/ir_arm64.al",
         "bootstrap/emit/wasm_obj.al",
         "bootstrap/emit/llvm_ir.al",
@@ -32,7 +34,9 @@ extension AlCLI {
 
     static func runSelfHostCommand(_ args: [String]) {
         guard let sub = args.first else {
-            writeStderr("usage: al selfhost <build|check|lint|emit-obj> [file.al] [-o out.o] [--elf64]\n")
+            writeStderr(
+                "usage: al selfhost <build|check|lint|emit-obj|compile-ir|regen-seed> [file.al] [--target llvm|wasm|arm64] [-o out]\n"
+            )
             exit(1)
         }
         let rest = Array(args.dropFirst())
@@ -42,7 +46,9 @@ extension AlCLI {
                 print("ok: built \(selfHostBootstrapFiles.count)-file pure-al self-hosted compiler at \(binPath)")
             case "regen-seed":
                 regenerateBootstrapSeed()
-                print("ok: regenerated Sources/CAlBootstrap/ from pure-al bootstrap/lexer/*.al")
+                print("ok: regenerated Sources/CAlBootstrap/ from \(selfHostSeedFiles.count) pure-al bootstrap files")
+            case "compile-ir":
+                runSelfHostCompileIR(rest)
             case "check", "lint":
                 guard let file = rest.first else {
                     writeStderr("usage: al selfhost \(sub) <file.al>\n")
@@ -76,6 +82,7 @@ extension AlCLI {
         "bootstrap/lint/linter.al",
         "bootstrap/graph/scc.al",
         "bootstrap/ir/ssa_ir.al",
+        "bootstrap/ir/lower_ast.al",
         "bootstrap/emit/ir_arm64.al",
         "bootstrap/emit/wasm_obj.al",
         "bootstrap/emit/llvm_ir.al",
@@ -100,6 +107,7 @@ extension AlCLI {
                     "al_ir_pack_inst",
                     "al_ir_fold_stream",
                     "al_ir_alloc_regs",
+                    "al_lower_fn_to_ir",
                     "al_ir_emit_arm64",
                     "al_ir_emit_llvm",
                     "al_wasm_encode_uleb",
@@ -117,6 +125,150 @@ extension AlCLI {
         } catch {
             writeStderr("al selfhost regen-seed error: \(error)\n")
             exit(1)
+        }
+    }
+
+    private struct LoweredIRResult {
+        var insts: [UInt64]
+        let count: Int
+        let folded: Int
+        var regMap: [UInt32]
+    }
+
+    private static func lowerAndOptimizeIR(src: String) -> LoweredIRResult {
+        var srcBytes = Array(src.utf8)
+        var toks = [UInt64](repeating: 0, count: max(32, srcBytes.count + 16))
+        var lexScratch = [UInt8](repeating: 0, count: 8)
+        var symKeys = [UInt64](repeating: 0, count: 64)
+        var symRegs = [UInt32](repeating: 0, count: 64)
+        var lowerState = [UInt32](repeating: 0, count: 8)
+        var insts = [UInt64](repeating: 0, count: 256)
+
+        let instCount: Int = srcBytes.withUnsafeMutableBufferPointer { sBuf in
+            toks.withUnsafeMutableBufferPointer { tBuf in
+                lexScratch.withUnsafeMutableBufferPointer { scBuf in
+                    let srcSpan = al_span_u8(ptr: sBuf.baseAddress, len: sBuf.count)
+                    let tCount = al_lex_tokenize(
+                        srcSpan,
+                        al_span_u64(ptr: tBuf.baseAddress, len: tBuf.count),
+                        al_span_u8(ptr: scBuf.baseAddress, len: scBuf.count)
+                    )
+                    let exactToks = al_span_u64(ptr: tBuf.baseAddress, len: tCount)
+                    return symKeys.withUnsafeMutableBufferPointer { skBuf in
+                        symRegs.withUnsafeMutableBufferPointer { srBuf in
+                            lowerState.withUnsafeMutableBufferPointer { stBuf in
+                                insts.withUnsafeMutableBufferPointer { iBuf in
+                                    Int(
+                                        al_lower_fn_to_ir(
+                                            srcSpan,
+                                            exactToks,
+                                            al_span_u64(ptr: skBuf.baseAddress, len: skBuf.count),
+                                            al_span_u32(ptr: srBuf.baseAddress, len: srBuf.count),
+                                            al_span_u32(ptr: stBuf.baseAddress, len: stBuf.count),
+                                            al_span_u64(ptr: iBuf.baseAddress, len: iBuf.count)
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        var isConst = [UInt8](repeating: 0, count: 256)
+        var constVal = [UInt32](repeating: 0, count: 256)
+        var regMap = [UInt32](repeating: 0xFFFF, count: 256)
+        let folded = insts.withUnsafeMutableBufferPointer { iBuf in
+            isConst.withUnsafeMutableBufferPointer { cBuf in
+                constVal.withUnsafeMutableBufferPointer { vBuf in
+                    Int(
+                        al_ir_fold_stream(
+                            al_span_u64(ptr: iBuf.baseAddress, len: iBuf.count),
+                            instCount,
+                            al_span_u8(ptr: cBuf.baseAddress, len: cBuf.count),
+                            al_span_u32(ptr: vBuf.baseAddress, len: vBuf.count)
+                        )
+                    )
+                }
+            }
+        }
+        _ = insts.withUnsafeMutableBufferPointer { iBuf in
+            regMap.withUnsafeMutableBufferPointer { rBuf in
+                al_ir_alloc_regs(
+                    al_span_u64(ptr: iBuf.baseAddress, len: iBuf.count),
+                    instCount,
+                    8,
+                    al_span_u32(ptr: rBuf.baseAddress, len: rBuf.count)
+                )
+            }
+        }
+        return LoweredIRResult(insts: insts, count: instCount, folded: folded, regMap: regMap)
+    }
+
+    private static func runSelfHostCompileIR(_ args: [String]) {
+        guard let file = args.first, let src = try? String(contentsOfFile: file, encoding: .utf8) else {
+            writeStderr("usage: al selfhost compile-ir <file.al> [--target llvm|wasm|arm64] [-o out]\n")
+            exit(1)
+        }
+        let target = selfHostFlagValue("--target", in: args) ?? "llvm"
+        let outPath = selfHostFlagValue("-o", in: args)
+        var lowered = lowerAndOptimizeIR(src: src)
+        let instCount = lowered.count
+        let folded = lowered.folded
+        guard instCount > 0 else {
+            writeStderr("al selfhost compile-ir: no lowerable function found in \(file)\n")
+            exit(1)
+        }
+
+        var output = [UInt8](repeating: 0, count: 4096)
+        var scratch = [UInt8](repeating: 0, count: 2048)
+        let outLen: Int = lowered.insts.withUnsafeMutableBufferPointer { iBuf in
+            let iSpan = al_span_u64(ptr: iBuf.baseAddress, len: iBuf.count)
+            return output.withUnsafeMutableBufferPointer { oBuf in
+                let oSpan = al_span_u8(ptr: oBuf.baseAddress, len: oBuf.count)
+                switch target {
+                    case "wasm":
+                        return scratch.withUnsafeMutableBufferPointer { scBuf in
+                            Int(
+                                al_ir_emit_wasm(
+                                    iSpan,
+                                    instCount,
+                                    al_span_u8(ptr: scBuf.baseAddress, len: scBuf.count),
+                                    oSpan
+                                )
+                            )
+                        }
+                    case "arm64":
+                        return lowered.regMap.withUnsafeMutableBufferPointer { rBuf in
+                            Int(
+                                al_ir_emit_arm64(
+                                    iSpan,
+                                    instCount,
+                                    al_span_u32(ptr: rBuf.baseAddress, len: rBuf.count),
+                                    oSpan
+                                )
+                            )
+                        }
+                    default:
+                        return Int(al_ir_emit_llvm(iSpan, instCount, oSpan))
+                }
+            }
+        }
+        let bytes = Array(output.prefix(outLen))
+        if let outPath {
+            do {
+                try Data(bytes).write(to: URL(fileURLWithPath: outPath))
+                print(
+                    "ok: pure-al SsaIR (\(instCount) insts, \(folded) folded) -> \(target) (\(outLen) bytes) at \(outPath)"
+                )
+            } catch {
+                writeStderr("al selfhost compile-ir write error: \(error)\n")
+                exit(1)
+            }
+        } else if target == "llvm" {
+            print(String(decoding: bytes, as: UTF8.self), terminator: "")
+        } else {
+            print("ok: pure-al SsaIR (\(instCount) insts, \(folded) folded) -> \(target) (\(outLen) bytes)")
         }
     }
 

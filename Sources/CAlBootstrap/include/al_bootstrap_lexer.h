@@ -17,6 +17,7 @@ size_t al_graph_kahn_sort(size_t node_count, al_span_u32 row_ptr, al_span_u32 co
 uint64_t al_ir_pack_inst(uint8_t op, uint32_t dst, uint32_t lhs, uint32_t rhs, uint32_t imm20);
 size_t al_ir_fold_stream(al_span_u64 insts, size_t count, al_span_u8 is_const, al_span_u32 const_val);
 size_t al_ir_alloc_regs(al_span_u64 insts, size_t count, uint32_t phys_regs, al_span_u32 vreg_to_phys);
+size_t al_lower_fn_to_ir(al_span_u8 src, al_span_u64 tokens, al_span_u64 sym_keys, al_span_u32 sym_regs, al_span_u32 state, al_span_u64 out_insts);
 size_t al_ir_emit_arm64(al_span_u64 insts, size_t count, al_span_u32 reg_map, al_span_u8 out);
 size_t al_wasm_encode_uleb(uint32_t value, al_span_u8 out);
 size_t al_wasm_encode_sleb(int64_t value, al_span_u8 out);
