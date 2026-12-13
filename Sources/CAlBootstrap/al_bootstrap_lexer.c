@@ -55,6 +55,47 @@ AL_INTERNAL uint64_t pack_node(uint8_t kind, uint8_t aux, size_t tok_idx, size_t
 AL_INTERNAL void emit_node(al_span_u64 nodes, al_span_u64 meta, uint8_t kind, uint8_t aux, size_t tok_idx, size_t payload);
 AL_INTERNAL bool is_word(al_span_u8 src, uint64_t tok, uint64_t expected, size_t expected_len);
 AL_INTERNAL bool is_word_invariant(al_span_u8 src, uint64_t tok);
+AL_INTERNAL bool ModuleChecker__is_word_declassify(al_span_u8 src, uint64_t tok);
+AL_INTERNAL bool ModuleChecker__is_linear_type_name(al_span_u8 src, uint64_t tok);
+AL_INTERNAL bool ModuleChecker__is_free_container_name(al_span_u8 src, uint64_t tok);
+AL_INTERNAL size_t ModuleChecker__skip_balanced(al_span_u64 tokens, size_t start, uint8_t open_k, uint8_t close_k);
+AL_INTERNAL uint64_t ModuleChecker__audit_spec_effects(al_span_u8 src, al_span_u64 tokens, size_t brace_pos, uint64_t policy, al_span_u8 div_flag);
+AL_INTERNAL size_t ModuleChecker__find_fun_spec_or_body(al_span_u8 src, al_span_u64 tokens, size_t start);
+AL_INTERNAL uint64_t ModuleChecker__audit_pub_fun(al_span_u8 src, al_span_u64 tokens, size_t pos, uint64_t policy, uint64_t is_seam, al_span_u8 div_flag);
+AL_INTERNAL bool ModuleChecker__has_loop_limit(al_span_u8 src, al_span_u64 tokens, size_t pos);
+AL_INTERNAL uint64_t ModuleChecker__check_token_safety(al_span_u8 src, al_span_u64 tokens, size_t i, bool in_spec);
+AL_INTERNAL void ModuleChecker__enter_spec_if_needed(al_span_u8 src, al_span_u64 tokens, size_t i, al_span_u8 state);
+AL_INTERNAL uint64_t ModuleChecker__check_step(al_span_u8 src, al_span_u64 tokens, size_t i, al_span_u64 meta, al_span_u8 state);
+AL_INTERNAL uint64_t ModuleChecker__check(al_span_u8 src, al_span_u64 tokens, al_span_u64 meta, al_span_u8 state);
+AL_INTERNAL uint64_t al_check_module(al_span_u8 src, al_span_u64 tokens, al_span_u64 meta, al_span_u8 state);
+AL_INTERNAL size_t SelfHostLinter__max_file_lines(void);
+AL_INTERNAL size_t SelfHostLinter__max_function_lines(void);
+AL_INTERNAL size_t SelfHostLinter__max_parameters(void);
+AL_INTERNAL size_t SelfHostLinter__max_complexity(void);
+AL_INTERNAL bool SelfHostLinter__is_branch_token(uint8_t kind);
+AL_INTERNAL bool SelfHostLinter__is_open_delim(uint8_t kind);
+AL_INTERNAL bool SelfHostLinter__is_close_delim(uint8_t kind);
+AL_INTERNAL size_t SelfHostLinter__count_lines_in(al_span_u8 src, size_t start, size_t end);
+AL_INTERNAL size_t SelfHostLinter__count_params(al_span_u64 tokens, size_t lparen_idx);
+AL_INTERNAL size_t SelfHostLinter__measure_complexity(al_span_u64 tokens, size_t start, size_t end);
+AL_INTERNAL bool SelfHostLinter__has_redundant_total(al_span_u8 src, al_span_u64 tokens, size_t brace_pos);
+AL_INTERNAL uint64_t SelfHostLinter__audit_body_with(al_span_u8 src, al_span_u64 tokens, size_t brace_pos, size_t max_fn_lines, size_t max_comp);
+AL_INTERNAL uint64_t SelfHostLinter__audit_function_with(al_span_u8 src, al_span_u64 tokens, size_t fun_pos, size_t max_fn_lines, size_t max_comp, bool check_total);
+AL_INTERNAL uint64_t SelfHostLinter__lint_module_with(al_span_u8 src, al_span_u64 tokens, size_t max_file_lines, size_t max_fn_lines, size_t max_comp, bool check_total);
+AL_INTERNAL uint64_t SelfHostLinter__lint_module(al_span_u8 src, al_span_u64 tokens);
+AL_INTERNAL uint64_t al_lint_module(al_span_u8 src, al_span_u64 tokens);
+AL_INTERNAL uint64_t SsaIR__pack(uint8_t op, uint32_t dst, uint32_t lhs, uint32_t rhs, uint32_t imm20);
+AL_INTERNAL uint8_t SsaIR__op(uint64_t inst);
+AL_INTERNAL uint32_t SsaIR__dst(uint64_t inst);
+AL_INTERNAL uint32_t SsaIR__lhs(uint64_t inst);
+AL_INTERNAL uint32_t SsaIR__rhs(uint64_t inst);
+AL_INTERNAL uint32_t SsaIR__imm20(uint64_t inst);
+AL_INTERNAL uint32_t SsaIR__eval_const_op(uint8_t op, uint32_t a, uint32_t b);
+AL_INTERNAL bool SsaIR__is_const_reg(size_t reg, al_span_u8 is_const, al_span_u32 const_val);
+AL_INTERNAL uint64_t SsaIR__fold_rhs_identity(uint64_t inst, uint8_t opcode, uint32_t d, uint32_t l, uint32_t rv);
+AL_INTERNAL uint64_t SsaIR__fold_single(uint64_t inst, al_span_u8 is_const, al_span_u32 const_val);
+AL_INTERNAL size_t SsaIR__fold_stream(al_span_u64 insts, size_t count, al_span_u8 is_const, al_span_u32 const_val);
+AL_INTERNAL size_t SsaIR__alloc_linear_scan(al_span_u64 insts, size_t count, uint32_t phys_regs, al_span_u32 vreg_to_phys);
 AL_INTERNAL size_t SelfHostMachO__header_size(void);
 AL_INTERNAL size_t SelfHostMachO__write_le32(al_span_u8 out, size_t pos, uint32_t v);
 AL_INTERNAL size_t SelfHostMachO__write_le64(al_span_u8 out, size_t pos, uint64_t v);
@@ -830,6 +871,502 @@ AL_INTERNAL bool is_word_invariant(al_span_u8 src, uint64_t tok) {
         p8 = (p8 | (((uint64_t)(src.ptr[(off + k)])) << (((uint64_t)(k)) * 8)));
     }
     return ((p8 == 7953754356895346281ULL) && (src.ptr[(off + 8)] == 116));
+}
+
+AL_INTERNAL bool ModuleChecker__is_word_declassify(al_span_u8 src, uint64_t tok) {
+    if ((tok_kind(tok) != 25) || (tok_len(tok) != 10)) {
+        return false;
+    }
+    const size_t off = tok_off(tok);
+    if ((off + 10) > src.len) {
+        return false;
+    }
+    uint64_t p8 = 0;
+    for (size_t k = 0; k < 8; ++k) {
+        p8 = (p8 | (((uint64_t)(src.ptr[(off + k)])) << (((uint64_t)(k)) * 8)));
+    }
+    return (((p8 == 7598543858571634020ULL) && (src.ptr[(off + 8)] == 102)) && (src.ptr[(off + 9)] == 121));
+}
+
+AL_INTERNAL bool ModuleChecker__is_linear_type_name(al_span_u8 src, uint64_t tok) {
+    return (is_word(src, tok, 418463969857ULL, 5) || is_word(src, tok, 127978942197587ULL, 6));
+}
+
+AL_INTERNAL bool ModuleChecker__is_free_container_name(al_span_u8 src, uint64_t tok) {
+    return (is_word(src, tok, 418463969857ULL, 5) || is_word(src, tok, 110386873460819ULL, 6));
+}
+
+AL_INTERNAL size_t ModuleChecker__skip_balanced(al_span_u64 tokens, size_t start, uint8_t open_k, uint8_t close_k) {
+    const size_t n = tokens.len;
+    if ((start >= n) || (tok_kind(tokens.ptr[start]) != open_k)) {
+        return start;
+    }
+    size_t i = (start + 1);
+    size_t depth = 1;
+    while ((i < n) && (depth > 0)) {
+        const uint8_t k = tok_kind(tokens.ptr[i]);
+        if (k == open_k) {
+            depth += 1;
+        } else {
+            if (k == close_k) {
+                depth -= 1;
+            }
+        }
+        i += 1;
+    }
+    return i;
+}
+
+AL_INTERNAL uint64_t ModuleChecker__audit_spec_effects(al_span_u8 src, al_span_u64 tokens, size_t brace_pos, uint64_t policy, al_span_u8 div_flag) {
+    const size_t end = ModuleChecker__skip_balanced(tokens, brace_pos, 33, 34);
+    for (size_t s = (brace_pos + 1); s < end; ++s) {
+        if ((policy == 3) && is_word(src, tokens.ptr[s], 111490396024437ULL, 6)) {
+            return 2;
+        }
+        if (is_word(src, tokens.ptr[s], 7760228, 3)) {
+            div_flag.ptr[3] = 1;
+        }
+    }
+    return 0;
+}
+
+AL_INTERNAL size_t ModuleChecker__find_fun_spec_or_body(al_span_u8 src, al_span_u64 tokens, size_t start) {
+    const size_t n = tokens.len;
+    size_t j = start;
+    if ((j < n) && (tok_kind(tokens.ptr[j]) == 45)) {
+        j = ModuleChecker__skip_balanced(tokens, j, 45, 46);
+    }
+    if ((j < n) && (tok_kind(tokens.ptr[j]) == 35)) {
+        j = ModuleChecker__skip_balanced(tokens, j, 35, 36);
+    }
+    while (((j < n) && (tok_kind(tokens.ptr[j]) != 33)) && (!(is_word(src, tokens.ptr[j], 1667592307, 4)))) {
+        j += 1;
+    }
+    return j;
+}
+
+AL_INTERNAL uint64_t ModuleChecker__audit_pub_fun(al_span_u8 src, al_span_u64 tokens, size_t pos, uint64_t policy, uint64_t is_seam, al_span_u8 div_flag) {
+    const size_t n = tokens.len;
+    if (((is_seam != 0) && ((pos + 3) < n)) && (tok_kind(tokens.ptr[(pos + 3)]) == 45)) {
+        return 3;
+    }
+    const size_t j = ModuleChecker__find_fun_spec_or_body(src, tokens, (pos + 3));
+    const bool has_spec = ((j < n) && is_word(src, tokens.ptr[j], 1667592307, 4));
+    if ((policy >= 2) && (!(has_spec))) {
+        return 1;
+    }
+    if ((has_spec && ((j + 1) < n)) && (tok_kind(tokens.ptr[(j + 1)]) == 33)) {
+        return ModuleChecker__audit_spec_effects(src, tokens, (j + 1), policy, div_flag);
+    }
+    return 0;
+}
+
+AL_INTERNAL bool ModuleChecker__has_loop_limit(al_span_u8 src, al_span_u64 tokens, size_t pos) {
+    const size_t n = tokens.len;
+    if ((((pos + 2) < n) && (tok_kind(tokens.ptr[(pos + 1)]) == 25)) && (tok_kind(tokens.ptr[(pos + 2)]) == 20)) {
+        return true;
+    }
+    size_t j = (pos + 1);
+    while ((j < n) && (tok_kind(tokens.ptr[j]) != 33)) {
+        if (is_word(src, tokens.ptr[j], 499984984428ULL, 5)) {
+            return true;
+        }
+        j += 1;
+    }
+    return false;
+}
+
+AL_INTERNAL uint64_t ModuleChecker__check_token_safety(al_span_u8 src, al_span_u64 tokens, size_t i, bool in_spec) {
+    const size_t n = tokens.len;
+    const uint64_t t = tokens.ptr[i];
+    if ((ModuleChecker__is_free_container_name(src, t) && ((i + 2) < n)) && (tok_kind(tokens.ptr[(i + 1)]) == 45)) {
+        if (ModuleChecker__is_linear_type_name(src, tokens.ptr[(i + 2)])) {
+            return 4;
+        }
+    }
+    if (((!(in_spec)) && is_word(src, t, 32760384559932786ULL, 7)) && ((i + 2) < n)) {
+        if ((tok_kind(tokens.ptr[(i + 1)]) == 42) && ModuleChecker__is_word_declassify(src, tokens.ptr[(i + 2)])) {
+            return 5;
+        }
+    }
+    return 0;
+}
+
+AL_INTERNAL void ModuleChecker__enter_spec_if_needed(al_span_u8 src, al_span_u64 tokens, size_t i, al_span_u8 state) {
+    if ((is_word(src, tokens.ptr[i], 1667592307, 4) && ((i + 1) < tokens.len)) && (tok_kind(tokens.ptr[(i + 1)]) == 33)) {
+        state.ptr[1] = 1;
+        state.ptr[2] = (state.ptr[0] + 1);
+    }
+}
+
+AL_INTERNAL uint64_t ModuleChecker__check_step(al_span_u8 src, al_span_u64 tokens, size_t i, al_span_u64 meta, al_span_u8 state) {
+    const uint8_t k = tok_kind(tokens.ptr[i]);
+    const uint64_t err = ModuleChecker__check_token_safety(src, tokens, i, (state.ptr[1] != 0));
+    if (err != 0) {
+        return err;
+    }
+    if ((((state.ptr[0] == 0) && (k == 3)) && ((i + 1) < tokens.len)) && (tok_kind(tokens.ptr[(i + 1)]) == 4)) {
+        const uint64_t fn_err = ModuleChecker__audit_pub_fun(src, tokens, i, meta.ptr[0], meta.ptr[1], state);
+        if (fn_err != 0) {
+            return fn_err;
+        }
+    }
+    ModuleChecker__enter_spec_if_needed(src, tokens, i, state);
+    if ((((k == 16) && (meta.ptr[0] >= 1)) && (state.ptr[3] == 0)) && (!(ModuleChecker__has_loop_limit(src, tokens, i)))) {
+        return 6;
+    }
+    return 0;
+}
+
+AL_INTERNAL uint64_t ModuleChecker__check(al_span_u8 src, al_span_u64 tokens, al_span_u64 meta, al_span_u8 state) {
+    const size_t n = tokens.len;
+    state.ptr[0] = 0;
+    state.ptr[1] = 0;
+    state.ptr[2] = 0;
+    state.ptr[3] = 0;
+    for (size_t i = 0; i < n; ++i) {
+        const uint8_t k = tok_kind(tokens.ptr[i]);
+        if (k == 0) {
+            break;
+        }
+        if (k == 33) {
+            state.ptr[0] = (state.ptr[0] + 1);
+            continue;
+        }
+        if (k == 34) {
+            state.ptr[0] = (((state.ptr[0] > 0)) ? ((state.ptr[0] - 1)) : (0));
+            if ((state.ptr[1] != 0) && (state.ptr[0] < state.ptr[2])) {
+                state.ptr[1] = 0;
+            }
+            if (state.ptr[0] == 0) {
+                state.ptr[3] = 0;
+            }
+            continue;
+        }
+        const uint64_t step_err = ModuleChecker__check_step(src, tokens, i, meta, state);
+        if (step_err != 0) {
+            return step_err;
+        }
+    }
+    return 0;
+}
+
+AL_INTERNAL uint64_t al_check_module(al_span_u8 src, al_span_u64 tokens, al_span_u64 meta, al_span_u8 state) {
+    return ModuleChecker__check(src, tokens, meta, state);
+}
+
+AL_INTERNAL size_t SelfHostLinter__max_file_lines(void) {
+    return 350;
+}
+
+AL_INTERNAL size_t SelfHostLinter__max_function_lines(void) {
+    return 80;
+}
+
+AL_INTERNAL size_t SelfHostLinter__max_parameters(void) {
+    return 12;
+}
+
+AL_INTERNAL size_t SelfHostLinter__max_complexity(void) {
+    return 12;
+}
+
+AL_INTERNAL bool SelfHostLinter__is_branch_token(uint8_t kind) {
+    return (((((kind == 14) || (kind == 16)) || (kind == 44)) || (kind == 66)) || (kind == 68));
+}
+
+AL_INTERNAL bool SelfHostLinter__is_open_delim(uint8_t kind) {
+    return (((kind == 35) || (kind == 37)) || (kind == 45));
+}
+
+AL_INTERNAL bool SelfHostLinter__is_close_delim(uint8_t kind) {
+    return (((kind == 36) || (kind == 38)) || (kind == 46));
+}
+
+AL_INTERNAL size_t SelfHostLinter__count_lines_in(al_span_u8 src, size_t start, size_t end) {
+    const size_t hi = (((end <= src.len)) ? (end) : (src.len));
+    const size_t lo = (((start <= hi)) ? (start) : (hi));
+    size_t lines = 1;
+    for (size_t i = lo; i < hi; ++i) {
+        if (src.ptr[i] == 10) {
+            lines += 1;
+        }
+    }
+    return lines;
+}
+
+AL_INTERNAL size_t SelfHostLinter__count_params(al_span_u64 tokens, size_t lparen_idx) {
+    const size_t n = tokens.len;
+    if (((lparen_idx + 1) >= n) || (tok_kind(tokens.ptr[lparen_idx]) != 35)) {
+        return 0;
+    }
+    if (tok_kind(tokens.ptr[(lparen_idx + 1)]) == 36) {
+        return 0;
+    }
+    const size_t end = ModuleChecker__skip_balanced(tokens, lparen_idx, 35, 36);
+    size_t depth = 0;
+    size_t params = 1;
+    for (size_t i = (lparen_idx + 1); i < end; ++i) {
+        const uint8_t k = tok_kind(tokens.ptr[i]);
+        if (SelfHostLinter__is_open_delim(k)) {
+            depth += 1;
+        } else {
+            if (SelfHostLinter__is_close_delim(k) && (depth > 0)) {
+                depth -= 1;
+            } else {
+                if ((((k == 39) && (depth == 0)) && ((i + 1) < end)) && (tok_kind(tokens.ptr[(i + 1)]) != 36)) {
+                    params += 1;
+                }
+            }
+        }
+    }
+    return params;
+}
+
+AL_INTERNAL size_t SelfHostLinter__measure_complexity(al_span_u64 tokens, size_t start, size_t end) {
+    const size_t hi = (((end <= tokens.len)) ? (end) : (tokens.len));
+    size_t score = 1;
+    for (size_t i = start; i < hi; ++i) {
+        if (SelfHostLinter__is_branch_token(tok_kind(tokens.ptr[i]))) {
+            score += 1;
+        }
+    }
+    return score;
+}
+
+AL_INTERNAL bool SelfHostLinter__has_redundant_total(al_span_u8 src, al_span_u64 tokens, size_t brace_pos) {
+    const size_t end = ModuleChecker__skip_balanced(tokens, brace_pos, 33, 34);
+    size_t i = (brace_pos + 1);
+    while ((i + 1) < end) {
+        const bool is_eff = is_word(src, tokens.ptr[i], 32497592573519461ULL, 7);
+        const bool is_tot = is_word(src, tokens.ptr[(i + 1)], 465491488628ULL, 5);
+        if (is_eff && is_tot) {
+            return true;
+        }
+        i += 1;
+    }
+    return false;
+}
+
+AL_INTERNAL uint64_t SelfHostLinter__audit_body_with(al_span_u8 src, al_span_u64 tokens, size_t brace_pos, size_t max_fn_lines, size_t max_comp) {
+    const size_t n = tokens.len;
+    if ((brace_pos >= n) || (tok_kind(tokens.ptr[brace_pos]) != 33)) {
+        return 0;
+    }
+    const size_t body_end = ModuleChecker__skip_balanced(tokens, brace_pos, 33, 34);
+    if ((body_end <= brace_pos) || (body_end > n)) {
+        return 0;
+    }
+    uint64_t mask = 0;
+    const size_t b_start = tok_off(tokens.ptr[brace_pos]);
+    const size_t b_end = tok_off(tokens.ptr[(body_end - 1)]);
+    if (SelfHostLinter__count_lines_in(src, b_start, b_end) > max_fn_lines) {
+        mask = (mask | 8);
+    }
+    if (SelfHostLinter__measure_complexity(tokens, brace_pos, body_end) > max_comp) {
+        mask = (mask | 16);
+    }
+    return mask;
+}
+
+AL_INTERNAL uint64_t SelfHostLinter__audit_function_with(al_span_u8 src, al_span_u64 tokens, size_t fun_pos, size_t max_fn_lines, size_t max_comp, bool check_total) {
+    const size_t n = tokens.len;
+    uint64_t mask = 0;
+    size_t j = (fun_pos + 2);
+    if ((j < n) && (tok_kind(tokens.ptr[j]) == 45)) {
+        j = ModuleChecker__skip_balanced(tokens, j, 45, 46);
+    }
+    if ((j < n) && (tok_kind(tokens.ptr[j]) == 35)) {
+        if (SelfHostLinter__count_params(tokens, j) > SelfHostLinter__max_parameters()) {
+            mask = (mask | 4);
+        }
+        j = ModuleChecker__skip_balanced(tokens, j, 35, 36);
+    }
+    j = ModuleChecker__find_fun_spec_or_body(src, tokens, j);
+    if ((j < n) && is_word(src, tokens.ptr[j], 1667592307, 4)) {
+        if (((j + 1) < n) && (tok_kind(tokens.ptr[(j + 1)]) == 33)) {
+            if (check_total && SelfHostLinter__has_redundant_total(src, tokens, (j + 1))) {
+                mask = (mask | 2);
+            }
+            j = ModuleChecker__skip_balanced(tokens, (j + 1), 33, 34);
+        }
+    }
+    return (mask | SelfHostLinter__audit_body_with(src, tokens, j, max_fn_lines, max_comp));
+}
+
+AL_INTERNAL uint64_t SelfHostLinter__lint_module_with(al_span_u8 src, al_span_u64 tokens, size_t max_file_lines, size_t max_fn_lines, size_t max_comp, bool check_total) {
+    uint64_t mask = 0;
+    if (SelfHostLinter__count_lines_in(src, 0, src.len) > max_file_lines) {
+        mask = (mask | 1);
+    }
+    const size_t n = tokens.len;
+    for (size_t i = 0; i < n; ++i) {
+        const bool is_native = ((i > 0) && is_word(src, tokens.ptr[(i - 1)], 111559249781102ULL, 6));
+        if ((tok_kind(tokens.ptr[i]) == 4) && (!(is_native))) {
+            mask = (mask | SelfHostLinter__audit_function_with(src, tokens, i, max_fn_lines, max_comp, check_total));
+        }
+    }
+    return mask;
+}
+
+AL_INTERNAL uint64_t SelfHostLinter__lint_module(al_span_u8 src, al_span_u64 tokens) {
+    return SelfHostLinter__lint_module_with(src, tokens, SelfHostLinter__max_file_lines(), SelfHostLinter__max_function_lines(), SelfHostLinter__max_complexity(), true);
+}
+
+AL_INTERNAL uint64_t al_lint_module(al_span_u8 src, al_span_u64 tokens) {
+    return SelfHostLinter__lint_module(src, tokens);
+}
+
+uint64_t al_lint_module_with_limits(al_span_u8 src, al_span_u64 tokens, size_t max_file_lines, size_t max_fn_lines, size_t max_comp, bool check_total) {
+    return SelfHostLinter__lint_module_with(src, tokens, max_file_lines, max_fn_lines, max_comp, check_total);
+}
+
+AL_INTERNAL uint64_t SsaIR__pack(uint8_t op, uint32_t dst, uint32_t lhs, uint32_t rhs, uint32_t imm20) {
+    const uint64_t hi = ((((uint64_t)(op)) << 56) | ((((uint64_t)(dst)) & 4095) << 44));
+    const uint64_t mid = (((((uint64_t)(lhs)) & 4095) << 32) | ((((uint64_t)(rhs)) & 4095) << 20));
+    return ((hi | mid) | (((uint64_t)(imm20)) & 1048575));
+}
+
+AL_INTERNAL uint8_t SsaIR__op(uint64_t inst) {
+    return ((uint8_t)(((inst >> 56) & 255)));
+}
+
+AL_INTERNAL uint32_t SsaIR__dst(uint64_t inst) {
+    return ((uint32_t)(((inst >> 44) & 4095)));
+}
+
+AL_INTERNAL uint32_t SsaIR__lhs(uint64_t inst) {
+    return ((uint32_t)(((inst >> 32) & 4095)));
+}
+
+AL_INTERNAL uint32_t SsaIR__rhs(uint64_t inst) {
+    return ((uint32_t)(((inst >> 20) & 4095)));
+}
+
+AL_INTERNAL uint32_t SsaIR__imm20(uint64_t inst) {
+    return ((uint32_t)((inst & 1048575)));
+}
+
+AL_INTERNAL uint32_t SsaIR__eval_const_op(uint8_t op, uint32_t a, uint32_t b) {
+    switch (op) {
+        case 2:
+            return ((a + b) & 1048575);
+        case 3:
+            return ((a - b) & 1048575);
+        case 4:
+            return ((a * b) & 1048575);
+        case 5:
+            return ((a ^ b) & 1048575);
+        case 6:
+            return ((a & b) & 1048575);
+        case 7:
+            return ((a | b) & 1048575);
+        default:
+            return 0;
+    }
+}
+
+AL_INTERNAL bool SsaIR__is_const_reg(size_t reg, al_span_u8 is_const, al_span_u32 const_val) {
+    return (((reg < is_const.len) && (reg < const_val.len)) && (is_const.ptr[reg] != 0));
+}
+
+AL_INTERNAL uint64_t SsaIR__fold_rhs_identity(uint64_t inst, uint8_t opcode, uint32_t d, uint32_t l, uint32_t rv) {
+    if (rv == 0) {
+        if ((((opcode == 2) || (opcode == 3)) || (opcode == 5)) || (opcode == 7)) {
+            return SsaIR__pack(8, d, l, 0, 0);
+        }
+        if ((opcode == 4) || (opcode == 6)) {
+            return SsaIR__pack(1, d, 0, 0, 0);
+        }
+    }
+    if ((opcode == 4) && (rv == 1)) {
+        return SsaIR__pack(8, d, l, 0, 0);
+    }
+    return inst;
+}
+
+AL_INTERNAL uint64_t SsaIR__fold_single(uint64_t inst, al_span_u8 is_const, al_span_u32 const_val) {
+    const uint8_t opcode = SsaIR__op(inst);
+    const uint32_t d = SsaIR__dst(inst);
+    const uint32_t l = SsaIR__lhs(inst);
+    const uint32_t r = SsaIR__rhs(inst);
+    if ((opcode < 2) || (opcode > 7)) {
+        return inst;
+    }
+    if ((l == r) && ((opcode == 3) || (opcode == 5))) {
+        return SsaIR__pack(1, d, 0, 0, 0);
+    }
+    const size_t li = ((size_t)(l));
+    const size_t ri = ((size_t)(r));
+    const bool lc = SsaIR__is_const_reg(li, is_const, const_val);
+    const bool rc = SsaIR__is_const_reg(ri, is_const, const_val);
+    if (lc && rc) {
+        const uint32_t folded = SsaIR__eval_const_op(opcode, const_val.ptr[li], const_val.ptr[ri]);
+        return SsaIR__pack(1, d, 0, 0, folded);
+    }
+    if (rc) {
+        return SsaIR__fold_rhs_identity(inst, opcode, d, l, const_val.ptr[ri]);
+    }
+    return inst;
+}
+
+AL_INTERNAL size_t SsaIR__fold_stream(al_span_u64 insts, size_t count, al_span_u8 is_const, al_span_u32 const_val) {
+    const size_t hi = (((count <= insts.len)) ? (count) : (insts.len));
+    for (size_t i = 0; i < is_const.len; ++i) {
+        is_const.ptr[i] = 0;
+    }
+    size_t simplified = 0;
+    for (size_t i = 0; i < hi; ++i) {
+        const uint64_t orig = insts.ptr[i];
+        const uint64_t next = SsaIR__fold_single(orig, is_const, const_val);
+        if (next != orig) {
+            insts.ptr[i] = next;
+            simplified += 1;
+        }
+        const size_t d = ((size_t)(SsaIR__dst(next)));
+        if (((SsaIR__op(next) == 1) && (d < is_const.len)) && (d < const_val.len)) {
+            is_const.ptr[d] = 1;
+            const_val.ptr[d] = SsaIR__imm20(next);
+        }
+    }
+    return simplified;
+}
+
+AL_INTERNAL size_t SsaIR__alloc_linear_scan(al_span_u64 insts, size_t count, uint32_t phys_regs, al_span_u32 vreg_to_phys) {
+    const size_t hi = (((count <= insts.len)) ? (count) : (insts.len));
+    const uint32_t pmax = (((phys_regs > 0)) ? (phys_regs) : (1));
+    for (size_t i = 0; i < vreg_to_phys.len; ++i) {
+        vreg_to_phys.ptr[i] = 65535;
+    }
+    size_t assigned = 0;
+    uint32_t next_reg = 0;
+    for (size_t i = 0; i < hi; ++i) {
+        const uint8_t opcode = SsaIR__op(insts.ptr[i]);
+        if ((opcode >= 1) && (opcode <= 8)) {
+            const size_t d = ((size_t)(SsaIR__dst(insts.ptr[i])));
+            if ((d < vreg_to_phys.len) && (vreg_to_phys.ptr[d] == 65535)) {
+                vreg_to_phys.ptr[d] = next_reg;
+                next_reg = ((((next_reg + 1) < pmax)) ? ((next_reg + 1)) : (0));
+                assigned += 1;
+            }
+        }
+    }
+    return assigned;
+}
+
+uint64_t al_ir_pack_inst(uint8_t op, uint32_t dst, uint32_t lhs, uint32_t rhs, uint32_t imm20) {
+    if ((((dst >= 4096) || (lhs >= 4096)) || (rhs >= 4096)) || (imm20 >= 1048576)) {
+        return 0;
+    }
+    return SsaIR__pack(op, dst, lhs, rhs, imm20);
+}
+
+size_t al_ir_fold_stream(al_span_u64 insts, size_t count, al_span_u8 is_const, al_span_u32 const_val) {
+    return SsaIR__fold_stream(insts, count, is_const, const_val);
+}
+
+size_t al_ir_alloc_regs(al_span_u64 insts, size_t count, uint32_t phys_regs, al_span_u32 vreg_to_phys) {
+    return SsaIR__alloc_linear_scan(insts, count, phys_regs, vreg_to_phys);
 }
 
 AL_INTERNAL size_t SelfHostMachO__header_size(void) {

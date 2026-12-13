@@ -229,6 +229,11 @@ extension LLVMEmitter {
         guard let slot = ir.locals[target], case .span(let elemTy) = slot.type.unwrappedSecret else { return }
         let idxRaw = emitExpr(idx, hint: .usize, into: &ir)
         let idx64 = coerceValue(idxRaw, from: inferExprType(idx, ir: ir, hint: .usize), to: .usize, into: &ir)
+        if ir.emitRuntimeChecks, let lenName = slot.lenName {
+            let inBounds = ir.fresh("oob_ok")
+            ir.emit("\(inBounds) = icmp ult i64 \(idx64), \(lenName)")
+            emitTrapGuard(cond: inBounds, into: &ir)
+        }
         let valRaw = emitExpr(val, hint: elemTy, into: &ir)
         let valCoerced = coerceValue(valRaw, from: inferExprType(val, ir: ir, hint: elemTy), to: elemTy, into: &ir)
         let elemStr = llvmType(elemTy)

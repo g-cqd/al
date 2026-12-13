@@ -11,15 +11,7 @@ native fun accept(_ fd: i32, mut addr: Span<u8>, mut len: Span<u32>) -> i32
 native fun connect(_ fd: i32, _ addr: Span<u8>, _ len: u32) -> i32
 native fun send(_ fd: i32, _ buf: Str, _ len: usize, _ flags: i32) -> i64
 native fun recv(_ fd: i32, mut buf: Span<u8>, _ len: usize, _ flags: i32) -> i64
-native fun kqueue() -> i32
-native fun kevent(
-    _ kq: i32,
-    _ changelist: Span<u8>,
-    _ nchanges: i32,
-    mut eventlist: Span<u8>,
-    _ nevents: i32,
-    _ timeout: Span<u8>
-) -> i32
+native fun poll(mut fds: Span<u8>, _ nfds: u32, _ timeout_ms: i32) -> i32
 native fun close(_ fd: i32) -> i32
 native fun getpid() -> i32
 
@@ -217,25 +209,19 @@ pub struct Tcp: SocketTransport {
         (((buf[2] as u16) << 8) | (buf[3] as u16))
     }
 
-    /// Waits for `fd` to become readable via Darwin `kqueue(2)` + `kevent(2)` (1-second timeout).
+    /// Waits for `fd` to become readable via portable POSIX `poll(2)` (1-second timeout).
     pub fun wait_readable_fd(_ fd: i32) throws(NetError) -> bool {
-        let kq: i32 = kqueue()
-        if kq < 0 { throw NetError.kqueue_failed }
-        defer { let _c: i32 = close(kq) }
-        var change: Span<u8> = StackBuf.alloc(32)
-        var event: Span<u8> = StackBuf.alloc(32)
-        var ts: Span<u8> = StackBuf.alloc(16)
-        for i in 0..32 { change[i] = 0; event[i] = 0 }
-        for i in 0..16 { ts[i] = 0 }
-        let id: u64 = fd as u64
-        change[0] = (id & 0xFF) as u8
-        change[1] = ((id >> 8) & 0xFF) as u8
-        change[2] = ((id >> 16) & 0xFF) as u8
-        change[3] = ((id >> 24) & 0xFF) as u8
-        change[8] = 0xFF; change[9] = 0xFF
-        change[10] = 0x11
-        ts[0] = 1
-        let ready: i32 = kevent(kq, change, 1, mut event, 1, ts)
+        // struct pollfd { i32 fd; i16 events (POLLIN=1); i16 revents; } — identical layout on macOS & Linux
+        var pfd: Span<u8> = StackBuf.alloc(8)
+        for i in 0..8 { pfd[i] = 0 }
+        let u: u32 = fd as u32
+        pfd[0] = (u & 0xFF) as u8
+        pfd[1] = ((u >> 8) & 0xFF) as u8
+        pfd[2] = ((u >> 16) & 0xFF) as u8
+        pfd[3] = ((u >> 24) & 0xFF) as u8
+        pfd[4] = 1
+        let ready: i32 = poll(mut pfd, 1, 1000)
+        if ready < 0 { throw NetError.kqueue_failed }
         ready > 0
     }
 

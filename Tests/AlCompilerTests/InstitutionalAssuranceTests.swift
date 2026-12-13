@@ -1,5 +1,6 @@
 import AlCheck
 import AlEmitLLVM
+import AlLink
 import AlPackage
 import AlParse
 import AlVerify
@@ -138,5 +139,71 @@ struct InstitutionalAssuranceTests {
         #expect(json.contains("\"specVersion\" : \"1.5\""))
         #expect(json.contains("pkg:al/"))
         #expect(json.contains("al:capabilities"))
+    }
+
+    @Test(
+        "Runtime @llvm.trap guards emit for unproven indexing/div, elide when proven, and exclusivity rejects mut aliasing"
+    )
+    func enforcesTrapsExclusivityActorReentrancyAndCTSelect() throws {
+        let safeSrc = """
+            mod test.traps_safe
+            pub fun unchecked_get(_ xs: Span<u8>, _ idx: usize) -> u8 { xs[idx] }
+            pub fun unchecked_div(_ a: u64, _ b: u64) -> u64 { a / b }
+            """
+        let safeIR = LLVMEmitter.emit(Checker.check(try Parser.parse(safeSrc)))
+        #expect(safeIR.contains("declare void @llvm.trap()"))
+        #expect(safeIR.contains("call void @llvm.trap()"))
+
+        let provenSrc = """
+            proven mod test.traps_proven
+            pub fun proven_get(_ xs: Span<u8>, _ idx: usize) -> u8
+            spec { requires idx < xs.len } { xs[idx] }
+            """
+        let provenIR = LLVMEmitter.emit(Checker.check(try Parser.parse(provenSrc)))
+        #expect(!provenIR.contains("call void @llvm.trap()"))
+
+        let aliasSrc = """
+            mod test.exclusivity
+            pub fun copy_into(_ src: Span<u8>, mut dst: Span<u8>) {}
+            pub fun bad(_ n: usize) {
+                var buf: Span<u8> = StackBuf.alloc(16)
+                copy_into(buf, mut buf)
+            }
+            """
+        let aliasChecked = Checker.check(try Parser.parse(aliasSrc))
+        #expect(aliasChecked.diagnostics.contains { $0.message.contains("exclusivity violation") })
+
+        let ctSelSrc = """
+            mod test.ct_select
+            pub fun pick(_ flag: bool, _ a: u64, _ b: u64) -> u64
+            spec { effects constant_time } {
+                ConstantTime.select_u64(flag, a, b)
+            }
+            test "ConstantTime.select_u64 picks without branching" {
+                pick(true, 42, 99) == 42 && pick(false, 42, 99) == 99
+            }
+            """
+        let ctSelChecked = Checker.check(try Parser.parse(ctSelSrc))
+        #expect(ctSelChecked.isValid)
+        #expect(LLVMEmitter.emit(ctSelChecked, platform: .darwinArm64).contains("csel"))
+        #expect(LLVMEmitter.emit(ctSelChecked, platform: .linuxX86_64).contains("cmovne"))
+        let ctSelOutcomes = try AlTestRunner.runTests(ctSelChecked)
+        #expect(ctSelOutcomes.count == 1 && ctSelOutcomes[0].passed)
+
+        let reentrantActorSrc = """
+            mod test.actor_reentrant
+            isolated(main)
+            pub fun inner(_ x: u64) -> u64 { x +% 1 }
+            isolated(main)
+            pub fun outer(_ x: u64) -> u64 { inner(x) +% 10 }
+            isolated(main)
+            test "same-executor reentrant actor call does not deadlock" {
+                outer(5) == 16
+            }
+            """
+        let actorChecked = Checker.check(try Parser.parse(reentrantActorSrc))
+        #expect(actorChecked.isValid, "diags: \(actorChecked.diagnostics)")
+        let actorOutcomes = try AlTestRunner.runTests(actorChecked)
+        #expect(actorOutcomes.count == 1 && actorOutcomes[0].passed)
     }
 }

@@ -13,6 +13,7 @@ extension LLVMEmitter {
         var needsMmap: Bool = false
         var needsTimingSafe: Bool = false
         var needsVolatileMemset: Bool = false
+        var needsTrap: Bool = false
         var needsObjC: Bool = false
         var simdIntrinsics: Set<String> = []
         var actorLocks: Set<String> = []
@@ -38,6 +39,7 @@ extension LLVMEmitter {
             } else {
                 out += "@__al_actor_lock_\(actor) = internal global i32 0, align 4\n"
             }
+            out += "@__al_actor_depth_\(actor) = internal thread_local global i32 0, align 4\n"
         }
         if !reqs.actorLocks.isEmpty { out += "\n" }
         return out
@@ -78,6 +80,9 @@ extension LLVMEmitter {
         }
         if reqs.needsVolatileMemset {
             out += "declare void @llvm.memset.p0.i64(ptr nocapture writeonly, i8, i64, i1 immarg)\n\n"
+        }
+        if reqs.needsTrap {
+            out += "declare void @llvm.trap() noreturn nounwind\n\n"
         }
         return out
     }

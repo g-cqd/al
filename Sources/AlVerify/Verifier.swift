@@ -252,7 +252,7 @@ public enum Verifier {
     }
 
     private static func runSMT(script: String, obligationName: String) -> VerificationStatus {
-        let cacheKey = "\(fnv1aHex(script))::\(obligationName)"
+        let cacheKey = "\(ProofCache.schemaVersion)::\(script.utf8.count)::\(fnv1aHex(script))::\(obligationName)"
         if let cached = ProofCache.shared.lookup(cacheKey) {
             return cached
         }

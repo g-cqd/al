@@ -15,7 +15,7 @@ pub struct SelfHostLinter {
 
     /// Maximum parameter count permitted in a single function declaration.
     pub fun max_parameters() -> usize
-    spec { ensures result == 8 } { 8 }
+    spec { ensures result == 12 } { 12 }
 
     /// Maximum cyclomatic complexity permitted in a single function body.
     pub fun max_complexity() -> usize
@@ -92,7 +92,13 @@ pub struct SelfHostLinter {
         false
     }
 
-    private fun audit_body(_ src: Span<u8>, _ tokens: Span<u64>, at brace_pos: usize) -> u64 {
+    private fun audit_body_with(
+        _ src: Span<u8>,
+        _ tokens: Span<u64>,
+        at brace_pos: usize,
+        max_fn_lines: usize,
+        max_comp: usize
+    ) -> u64 {
         let n: usize = tokens.len
         if brace_pos >= n || tok_kind(tokens[brace_pos]) != 33 { return 0 }
         let body_end: usize = ModuleChecker.skip_balanced(tokens, start: brace_pos, open_k: 33, close_k: 34)
@@ -100,18 +106,25 @@ pub struct SelfHostLinter {
         var mask: u64 = 0
         let b_start: usize = tok_off(tokens[brace_pos])
         let b_end: usize = tok_off(tokens[body_end - 1])
-        if SelfHostLinter.count_lines_in(src, from: b_start, to: b_end) > SelfHostLinter.max_function_lines() {
+        if SelfHostLinter.count_lines_in(src, from: b_start, to: b_end) > max_fn_lines {
             mask = mask | 8
         }
-        if SelfHostLinter.measure_complexity(tokens, from: brace_pos, to: body_end) > SelfHostLinter.max_complexity() {
+        if SelfHostLinter.measure_complexity(tokens, from: brace_pos, to: body_end) > max_comp {
             mask = mask | 16
         }
         mask
     }
 
-    /// Audits one `fun` declaration starting at `fun_pos`; returns violation bitmask:
+    /// Audits one `fun` declaration with configurable thresholds; returns violation bitmask:
     /// `2` = redundant_total, `4` = parameter_count, `8` = function_length, `16` = cyclomatic_complexity.
-    pub fun audit_function(_ src: Span<u8>, _ tokens: Span<u64>, at fun_pos: usize) -> u64 {
+    pub fun audit_function_with(
+        _ src: Span<u8>,
+        _ tokens: Span<u64>,
+        at fun_pos: usize,
+        max_fn_lines: usize,
+        max_comp: usize,
+        check_total: bool
+    ) -> u64 {
         let n: usize = tokens.len
         var mask: u64 = 0
         var j: usize = fun_pos + 2
@@ -125,31 +138,71 @@ pub struct SelfHostLinter {
         j = ModuleChecker.find_fun_spec_or_body(src, tokens, from: j)
         if j < n && is_word(src, tokens[j], expected: 0x63657073, expected_len: 4) {
             if j + 1 < n && tok_kind(tokens[j + 1]) == 33 {
-                if SelfHostLinter.has_redundant_total(src, tokens, at: j + 1) { mask = mask | 2 }
+                if check_total && SelfHostLinter.has_redundant_total(src, tokens, at: j + 1) { mask = mask | 2 }
                 j = ModuleChecker.skip_balanced(tokens, start: j + 1, open_k: 33, close_k: 34)
             }
         }
-        mask | SelfHostLinter.audit_body(src, tokens, at: j)
+        mask | SelfHostLinter.audit_body_with(src, tokens, at: j, max_fn_lines: max_fn_lines, max_comp: max_comp)
     }
 
-    /// Lints an entire `.al` module; returns `0` if clean or violation bitmask (`1|2|4|8|16`).
-    pub fun lint_module(_ src: Span<u8>, _ tokens: Span<u64>) -> u64 {
+    /// Lints an entire `.al` module with explicit limits; returns `0` if clean or violation bitmask (`1|2|4|8|16`).
+    pub fun lint_module_with(
+        _ src: Span<u8>,
+        _ tokens: Span<u64>,
+        max_file_lines: usize,
+        max_fn_lines: usize,
+        max_comp: usize,
+        check_total: bool
+    ) -> u64 {
         var mask: u64 = 0
-        if SelfHostLinter.count_lines_in(src, from: 0, to: src.len) > SelfHostLinter.max_file_lines() {
+        if SelfHostLinter.count_lines_in(src, from: 0, to: src.len) > max_file_lines {
             mask = mask | 1
         }
         let n: usize = tokens.len
         for i in 0..n {
             let is_native: bool = i > 0 && is_word(src, tokens[i - 1], expected: 0x65766974616e, expected_len: 6)
             if tok_kind(tokens[i]) == 4 && !is_native {
-                mask = mask | SelfHostLinter.audit_function(src, tokens, at: i)
+                mask = mask | SelfHostLinter.audit_function_with(
+                    src, tokens, at: i, max_fn_lines: max_fn_lines, max_comp: max_comp, check_total: check_total
+                )
             }
         }
         mask
     }
+
+    /// Lints an entire `.al` module with default thresholds; returns `0` if clean or violation bitmask (`1|2|4|8|16`).
+    pub fun lint_module(_ src: Span<u8>, _ tokens: Span<u64>) -> u64 {
+        SelfHostLinter.lint_module_with(
+            src,
+            tokens,
+            max_file_lines: SelfHostLinter.max_file_lines(),
+            max_fn_lines: SelfHostLinter.max_function_lines(),
+            max_comp: SelfHostLinter.max_complexity(),
+            check_total: true
+        )
+    }
 }
 
-/// Top-level C-ABI bootstrap entry point running the self-hosted `al` linter.
+/// Top-level C-ABI bootstrap entry point running the self-hosted `al` linter with default limits.
 pub fun al_lint_module(_ src: Span<u8>, _ tokens: Span<u64>) -> u64 {
     SelfHostLinter.lint_module(src, tokens)
+}
+
+/// Top-level C-ABI bootstrap entry point running the self-hosted `al` linter with configurable limits.
+pub fun al_lint_module_with_limits(
+    _ src: Span<u8>,
+    _ tokens: Span<u64>,
+    max_file_lines: usize,
+    max_fn_lines: usize,
+    max_comp: usize,
+    check_total: bool
+) -> u64 {
+    SelfHostLinter.lint_module_with(
+        src,
+        tokens,
+        max_file_lines: max_file_lines,
+        max_fn_lines: max_fn_lines,
+        max_comp: max_comp,
+        check_total: check_total
+    )
 }

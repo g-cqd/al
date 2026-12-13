@@ -99,22 +99,30 @@ struct BackendsAndPackageTests {
         let nativeRun = try TestSupport.runProcess(binPath.path, [])
         #expect(nativeRun.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == "100 3500000000 5 1 0")
 
-        let wasmPath = tmpDir.appendingPathComponent("e2e.wasm")
-        try Data(try WasmEmitter.emit(checked)).write(to: wasmPath)
-        let js = """
-            const fs = require('fs');
-            WebAssembly.instantiate(fs.readFileSync(\(String(reflecting: wasmPath.path)))).then(({ instance }) => {
-                const { memory, clamp, midpoint, find_byte, ct_eq } = instance.exports;
-                const mem = new Uint8Array(memory.buffer);
-                const enc = new TextEncoder();
-                mem.set(enc.encode("hello\\nworld"), 0);
-                mem.set(enc.encode("hello\\nworld"), 32);
-                mem.set(enc.encode("hello\\nworlX"), 64);
-                console.log(`${clamp(150, 0, 100)} ${midpoint(3000000000, 4000000000) >>> 0} ${find_byte(0, 11, 10)} ${ct_eq(0, 11, 32, 11)} ${ct_eq(0, 11, 64, 11)}`);
-            });
-            """
-        let wasmRun = try TestSupport.runProcess("/opt/homebrew/bin/node", ["-e", js])
-        #expect(wasmRun.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == "100 3500000000 5 1 0")
+        let wasmBytes = try WasmEmitter.emit(checked)
+        #expect(Array(wasmBytes.prefix(8)) == [0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00])
+        if let nodePath = ["/opt/homebrew/bin/node", "/usr/local/bin/node", "/usr/bin/node"]
+            .first(where: {
+                FileManager.default.isExecutableFile(atPath: $0)
+            })
+        {
+            let wasmPath = tmpDir.appendingPathComponent("e2e.wasm")
+            try Data(wasmBytes).write(to: wasmPath)
+            let js = """
+                const fs = require('fs');
+                WebAssembly.instantiate(fs.readFileSync(\(String(reflecting: wasmPath.path)))).then(({ instance }) => {
+                    const { memory, clamp, midpoint, find_byte, ct_eq } = instance.exports;
+                    const mem = new Uint8Array(memory.buffer);
+                    const enc = new TextEncoder();
+                    mem.set(enc.encode("hello\\nworld"), 0);
+                    mem.set(enc.encode("hello\\nworld"), 32);
+                    mem.set(enc.encode("hello\\nworlX"), 64);
+                    console.log(`${clamp(150, 0, 100)} ${midpoint(3000000000, 4000000000) >>> 0} ${find_byte(0, 11, 10)} ${ct_eq(0, 11, 32, 11)} ${ct_eq(0, 11, 64, 11)}`);
+                });
+                """
+            let wasmRun = try TestSupport.runProcess(nodePath, ["-e", js])
+            #expect(wasmRun.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == "100 3500000000 5 1 0")
+        }
     }
 
     #if arch(arm64) && os(macOS)

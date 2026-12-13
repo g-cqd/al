@@ -17,6 +17,7 @@ extension AlCLI {
         "bootstrap/parser/decl.al",
         "bootstrap/checker/check.al",
         "bootstrap/lint/linter.al",
+        "bootstrap/ir/ssa_ir.al",
         "bootstrap/emit/arm64_ops.al",
         "bootstrap/emit/arm64_general.al",
         "bootstrap/emit/arm64_neon.al",
@@ -67,6 +68,9 @@ extension AlCLI {
         "bootstrap/lexer/scanners.al",
         "bootstrap/lexer/lexer.al",
         "bootstrap/parser/cursor.al",
+        "bootstrap/checker/check.al",
+        "bootstrap/lint/linter.al",
+        "bootstrap/ir/ssa_ir.al",
         "bootstrap/emit/macho_obj.al",
         "bootstrap/emit/elf64_obj.al"
     ]
@@ -81,7 +85,15 @@ extension AlCLI {
             let bundle = CEmitter.emitBundle(
                 modules,
                 headerName: "al_bootstrap_lexer.h",
-                publicSymbols: ["al_lex_tokenize", "al_emit_macho_object", "al_emit_elf64_object"]
+                publicSymbols: [
+                    "al_lex_tokenize",
+                    "al_lint_module_with_limits",
+                    "al_ir_pack_inst",
+                    "al_ir_fold_stream",
+                    "al_ir_alloc_regs",
+                    "al_emit_macho_object",
+                    "al_emit_elf64_object"
+                ]
             )
             let baseDir = "\(root)/Sources/CAlBootstrap"
             let incDir = "\(baseDir)/include"

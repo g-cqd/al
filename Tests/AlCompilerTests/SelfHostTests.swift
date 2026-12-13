@@ -8,10 +8,11 @@ internal import AlLink
 internal import AlLint
 internal import AlParse
 internal import AlVerify
+internal import CAlBootstrap
 internal import Foundation
 internal import Testing
 
-@Suite("al Self-Hosting: 16-File Verified Bootstrap Compiler (al1 == al2 Fixed Point)")
+@Suite("al Self-Hosting: 17-File Verified Bootstrap Compiler (al1 == al2 Fixed Point)")
 struct SelfHostTests {
     private static let bootstrapFiles = [
         "bootstrap/lexer/token.al",
@@ -24,6 +25,7 @@ struct SelfHostTests {
         "bootstrap/parser/decl.al",
         "bootstrap/checker/check.al",
         "bootstrap/lint/linter.al",
+        "bootstrap/ir/ssa_ir.al",
         "bootstrap/emit/arm64_ops.al",
         "bootstrap/emit/arm64_general.al",
         "bootstrap/emit/arm64_neon.al",
@@ -68,6 +70,9 @@ struct SelfHostTests {
             "bootstrap/lexer/scanners.al",
             "bootstrap/lexer/lexer.al",
             "bootstrap/parser/cursor.al",
+            "bootstrap/checker/check.al",
+            "bootstrap/lint/linter.al",
+            "bootstrap/ir/ssa_ir.al",
             "bootstrap/emit/macho_obj.al",
             "bootstrap/emit/elf64_obj.al"
         ]
@@ -78,7 +83,15 @@ struct SelfHostTests {
         let bundle = CEmitter.emitBundle(
             modules,
             headerName: "al_bootstrap_lexer.h",
-            publicSymbols: ["al_lex_tokenize", "al_emit_macho_object", "al_emit_elf64_object"]
+            publicSymbols: [
+                "al_lex_tokenize",
+                "al_lint_module_with_limits",
+                "al_ir_pack_inst",
+                "al_ir_fold_stream",
+                "al_ir_alloc_regs",
+                "al_emit_macho_object",
+                "al_emit_elf64_object"
+            ]
         )
         let onDiskHeader = try String(
             contentsOf: TestSupport.repoRoot.appendingPathComponent(
@@ -98,6 +111,50 @@ struct SelfHostTests {
             bundle.source == onDiskSource,
             "CAlBootstrap source drifted from bootstrap/*.al — run `al selfhost regen-seed`"
         )
+    }
+
+    @Test("Pure-al SoA SSA IR packs instructions, constant-folds/simplifies, and allocates linear-scan registers")
+    func pureAlSsaIROptimizerAndRegAlloc() {
+        // v0 = CONST 10; v1 = CONST 32; v2 = ADD v0, v1 -> CONST 42; v3 = XOR v2, v2 -> CONST 0
+        var insts: [UInt64] = [
+            al_ir_pack_inst(1, 0, 0, 0, 10),
+            al_ir_pack_inst(1, 1, 0, 0, 32),
+            al_ir_pack_inst(2, 2, 0, 1, 0),
+            al_ir_pack_inst(5, 3, 2, 2, 0)
+        ]
+        var isConst = [UInt8](repeating: 0, count: 16)
+        var constVal = [UInt32](repeating: 0, count: 16)
+        var regMap = [UInt32](repeating: 0xFFFF, count: 16)
+
+        let simplified = insts.withUnsafeMutableBufferPointer { iBuf in
+            isConst.withUnsafeMutableBufferPointer { cBuf in
+                constVal.withUnsafeMutableBufferPointer { vBuf in
+                    al_ir_fold_stream(
+                        al_span_u64(ptr: iBuf.baseAddress, len: iBuf.count),
+                        4,
+                        al_span_u8(ptr: cBuf.baseAddress, len: cBuf.count),
+                        al_span_u32(ptr: vBuf.baseAddress, len: vBuf.count)
+                    )
+                }
+            }
+        }
+        #expect(simplified == 2)
+        // v2 folded to CONST 42, v3 folded via x ^ x == 0 to CONST 0!
+        #expect((insts[2] >> 56) == 1 && (insts[2] & 0xFFFFF) == 42)
+        #expect((insts[3] >> 56) == 1 && (insts[3] & 0xFFFFF) == 0)
+
+        let assigned = insts.withUnsafeMutableBufferPointer { iBuf in
+            regMap.withUnsafeMutableBufferPointer { rBuf in
+                al_ir_alloc_regs(
+                    al_span_u64(ptr: iBuf.baseAddress, len: iBuf.count),
+                    4,
+                    8,
+                    al_span_u32(ptr: rBuf.baseAddress, len: rBuf.count)
+                )
+            }
+        }
+        #expect(assigned == 4)
+        #expect(regMap[0] == 0 && regMap[1] == 1 && regMap[2] == 2 && regMap[3] == 3)
     }
 
     #if arch(arm64) && os(macOS)

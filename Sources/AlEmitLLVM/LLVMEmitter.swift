@@ -62,6 +62,7 @@ public enum LLVMEmitter {
         var catchTargets: [CatchTarget] = []
         var currentReturnType: AlType = .void
         var currentThrownType: AlType?
+        var emitRuntimeChecks: Bool = false
         var nextReg: Int = 0
         var nextLabel: Int = 0
         var terminated: Bool = false
@@ -279,6 +280,17 @@ extension LLVMEmitter {
         return out
     }
 
+    static func emitTrapGuard(cond: String, into ir: inout IRBuilder) {
+        ir.runtime.needsTrap = true
+        let okLbl = ir.freshLabel("chk_ok")
+        let trapLbl = ir.freshLabel("chk_trap")
+        ir.emitTerminator("br i1 \(cond), label %\(okLbl), label %\(trapLbl)")
+        ir.label(trapLbl)
+        ir.emit("call void @llvm.trap()")
+        ir.emitTerminator("unreachable")
+        ir.label(okLbl)
+    }
+
     static func emitExternalDeclaration(name: String, sig: FunctionSignature, isNative: Bool) -> String {
         if isNative, name == "open" {
             return "declare i32 @open(ptr, i32, ...)\n"
@@ -317,6 +329,7 @@ extension LLVMEmitter {
         ir.enclosingType = enclosingType
         ir.currentReturnType = sig.returnType
         ir.currentThrownType = sig.thrownType
+        ir.emitRuntimeChecks = (ctx.checked.module.policy < .proven && fn.spec == nil)
         emitFunctionPrologueGuards(fn, into: &ir)
         let paramDecls = bindFunctionParams(fn: fn, sig: sig, layouts: layouts, enums: enums, into: &ir)
 

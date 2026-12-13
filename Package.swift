@@ -81,7 +81,7 @@ let package = Package(
         ),
         .target(
             name: "AlLint",
-            dependencies: ["AlLex", "AlParse"],
+            dependencies: ["AlLex", "AlParse", "CAlBootstrap"],
             swiftSettings: strictSettings
         ),
         .target(
@@ -189,6 +189,7 @@ let package = Package(
         .testTarget(
             name: "AlCompilerTests",
             dependencies: [
+                "CAlBootstrap",
                 "AlLex",
                 "AlParse",
                 "AlCheck",

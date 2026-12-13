@@ -99,6 +99,11 @@ extension LLVMEmitter {
         else { return "0" }
         let idxRaw = emitExpr(idx, hint: .usize, into: &ir)
         let idx64 = coerceValue(idxRaw, from: inferExprType(idx, ir: ir, hint: .usize), to: .usize, into: &ir)
+        if ir.emitRuntimeChecks, let lenName = slot.lenName {
+            let inBounds = ir.fresh("oob_ok")
+            ir.emit("\(inBounds) = icmp ult i64 \(idx64), \(lenName)")
+            emitTrapGuard(cond: inBounds, into: &ir)
+        }
         let elemStr = llvmType(elemTy)
         let gep = ir.fresh("gep")
         let loaded = ir.fresh("elem")
@@ -313,8 +318,20 @@ extension LLVMEmitter {
             case .subWrap: ir.emit("\(dst) = sub \(tyStr) \(lVal), \(rVal)")
             case .mul: ir.emit("\(dst) = mul \(nwFlag) \(tyStr) \(lVal), \(rVal)")
             case .mulWrap: ir.emit("\(dst) = mul \(tyStr) \(lVal), \(rVal)")
-            case .div: ir.emit("\(dst) = \(signed ? "sdiv" : "udiv") \(tyStr) \(lVal), \(rVal)")
-            case .mod: ir.emit("\(dst) = \(signed ? "srem" : "urem") \(tyStr) \(lVal), \(rVal)")
+            case .div:
+                if ir.emitRuntimeChecks {
+                    let nz = ir.fresh("div_nz")
+                    ir.emit("\(nz) = icmp ne \(tyStr) \(rVal), 0")
+                    emitTrapGuard(cond: nz, into: &ir)
+                }
+                ir.emit("\(dst) = \(signed ? "sdiv" : "udiv") \(tyStr) \(lVal), \(rVal)")
+            case .mod:
+                if ir.emitRuntimeChecks {
+                    let nz = ir.fresh("mod_nz")
+                    ir.emit("\(nz) = icmp ne \(tyStr) \(rVal), 0")
+                    emitTrapGuard(cond: nz, into: &ir)
+                }
+                ir.emit("\(dst) = \(signed ? "srem" : "urem") \(tyStr) \(lVal), \(rVal)")
             case .shl: ir.emit("\(dst) = shl \(tyStr) \(lVal), \(rVal)")
             case .shr: ir.emit("\(dst) = \(signed ? "ashr" : "lshr") \(tyStr) \(lVal), \(rVal)")
             case .bitAnd: ir.emit("\(dst) = and \(tyStr) \(lVal), \(rVal)")

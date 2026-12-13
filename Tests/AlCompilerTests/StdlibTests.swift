@@ -11,12 +11,15 @@ internal import Testing
 struct StdlibTests {
     private static let stdlibFiles = [
         "stdlib/core/error.al",
+        "stdlib/core/units.al",
+        "stdlib/finance/decimal.al",
         "stdlib/testing/assert.al",
         "stdlib/testing/registry.al",
         "stdlib/testing/clock.al",
         "stdlib/testing/probe.al",
         "stdlib/testing/task_spy.al",
         "stdlib/testing/property.al",
+        "stdlib/testing/simulator.al",
         "stdlib/concurrency/parallel.al",
         "stdlib/concurrency/atomic.al",
         "stdlib/concurrency/sync.al",
@@ -26,6 +29,8 @@ struct StdlibTests {
         "stdlib/crypto/constant_time.al",
         "stdlib/crypto/blake2b.al",
         "stdlib/crypto/argon2.al",
+        "stdlib/crypto/sha256.al",
+        "stdlib/crypto/hmac.al",
         "stdlib/io/posix.al",
         "stdlib/io/file.al",
         "stdlib/net/addr.al",
@@ -41,6 +46,12 @@ struct StdlibTests {
         "stdlib/collections/owned.al",
         "stdlib/text/utf8.al",
         "stdlib/text/string_buf.al"
+    ]
+
+    private static let darwinOnlyRuntimeFiles: Set<String> = [
+        "stdlib/gpu/device.al",
+        "stdlib/io/file.al",
+        "stdlib/net/tcp.al"
     ]
 
     @Test("Every stdlib .al file passes AlLinter, FormalSAT inter-procedural proofs, and parallel al test")
@@ -67,6 +78,9 @@ struct StdlibTests {
             let receiptJSON = report.toReceiptJSON()
             #expect(receiptJSON.contains("\"all_proven\": true"))
 
+            #if os(Linux)
+                if Self.darwinOnlyRuntimeFiles.contains(rel) { continue }
+            #endif
             let outcomes = try AlTestRunner.runTests(checked)
             for item in outcomes {
                 #expect(item.passed, "inline test '\(item.name)' failed in \(rel)")

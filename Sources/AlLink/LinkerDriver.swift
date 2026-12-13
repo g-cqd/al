@@ -62,6 +62,9 @@ public enum LinkerDriver {
         if needsMetal {
             extraFlags.append(contentsOf: ["-framework", "Metal", "-framework", "Foundation", "-lobjc"])
         }
+        #if os(Linux)
+            extraFlags.append(contentsOf: ["-lm", "-lpthread"])
+        #endif
         if clang != "/usr/bin/clang" {
             let (sdkStatus, sdkOut) = runTool("/usr/bin/xcrun", ["--show-sdk-path"])
             let sdk = sdkOut.trimmingCharacters(in: .whitespacesAndNewlines)

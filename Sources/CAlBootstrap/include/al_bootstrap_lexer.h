@@ -12,6 +12,10 @@ extern "C" {
 #endif
 
 size_t al_lex_tokenize(al_span_u8 src, al_span_u64 out, al_span_u8 scratch);
+uint64_t al_lint_module_with_limits(al_span_u8 src, al_span_u64 tokens, size_t max_file_lines, size_t max_fn_lines, size_t max_comp, bool check_total);
+uint64_t al_ir_pack_inst(uint8_t op, uint32_t dst, uint32_t lhs, uint32_t rhs, uint32_t imm20);
+size_t al_ir_fold_stream(al_span_u64 insts, size_t count, al_span_u8 is_const, al_span_u32 const_val);
+size_t al_ir_alloc_regs(al_span_u64 insts, size_t count, uint32_t phys_regs, al_span_u32 vreg_to_phys);
 size_t al_emit_macho_object(al_span_u8 src, al_span_u64 tokens, al_span_u8 code, size_t text_len, al_span_u64 fn_dir, al_span_u8 out);
 size_t al_emit_elf64_object(al_span_u8 src, al_span_u64 tokens, al_span_u8 code, size_t text_len, al_span_u64 fn_dir, uint16_t machine, al_span_u8 out);
 

@@ -47,6 +47,8 @@ extension Checker {
         switch method {
             case "begin_timing_safe": return .u64
             case "is_dit_enabled": return .bool
+            case "select_u64": return .u64
+            case "select_u32": return .u32
             case "wipe", "end_timing_safe": return .void
             case "barrier":
                 if let first = args.first?.value { return checkExpr(first, ctx: &ctx) }
@@ -166,6 +168,44 @@ extension Checker {
         }
     }
 
+    private static func checkCallArgumentExclusivity(_ args: [CallArg], ctx: inout FunctionContext) {
+        var seenArgIdents: Set<String> = []
+        var seenMutIdents: Set<String> = []
+        for arg in args {
+            let rootName: String? =
+                switch arg.value {
+                    case .ident(let n): n
+                    case .mutExpr(.ident(let n)): n
+                    case .moveExpr(.ident(let n)): n
+                    default: nil
+                }
+            let isMutArg: Bool
+            if arg.mode == .mut {
+                isMutArg = true
+            } else if case .mutExpr = arg.value {
+                isMutArg = true
+            } else {
+                isMutArg = false
+            }
+            guard let rootName else { continue }
+            if isMutArg {
+                if seenArgIdents.contains(rootName) || seenMutIdents.contains(rootName) {
+                    ctx.error(
+                        "exclusivity violation: 'mut \(rootName)' cannot alias another argument '\(rootName)' in the same call"
+                    )
+                }
+                seenMutIdents.insert(rootName)
+            } else {
+                if seenMutIdents.contains(rootName) {
+                    ctx.error(
+                        "exclusivity violation: '\(rootName)' cannot be read while borrowed as 'mut \(rootName)' in the same call"
+                    )
+                }
+                seenArgIdents.insert(rootName)
+            }
+        }
+    }
+
     static func checkCall(
         callee: Expr,
         genericArgs: [TypeExpr],
@@ -173,6 +213,7 @@ extension Checker {
         ctx: inout FunctionContext
     ) -> AlType {
         _ = checkExpr(callee, ctx: &ctx)
+        checkCallArgumentExclusivity(args, ctx: &ctx)
         var anySecretArg = false
         for arg in args {
             if arg.mode == .move, case .ident(let name) = arg.value {

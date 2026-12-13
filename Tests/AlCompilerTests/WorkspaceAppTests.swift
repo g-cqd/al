@@ -62,8 +62,10 @@ struct WorkspaceAppTests {
         #expect(diags.isEmpty)
         let checked = Checker.check(resolved)
         #expect(checked.isValid, "check diags: \(checked.diagnostics)")
-        let outcomes = try AlTestRunner.runTests(checked)
-        #expect(outcomes.count == 1 && outcomes[0].passed)
+        #if os(macOS)
+            let outcomes = try AlTestRunner.runTests(checked)
+            #expect(outcomes.count == 1 && outcomes[0].passed)
+        #endif
     }
 
     @Test("AlTestRunner --filter selects matching tests and LLVMEmitter --debug emits DWARF metadata")

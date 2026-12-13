@@ -4,6 +4,8 @@ internal import Foundation
 /// Eliminates redundant `FormalSAT` / `AemiFormal.Symbolic` IC3 solving across incremental builds.
 public final class ProofCache: @unchecked Sendable {
     public static let shared = ProofCache()
+    /// Version stamp folded into every proof cache key so encoder/solver upgrades never serve stale proofs.
+    public static let schemaVersion = "al-verify-v2|formalsat-qf_bv"
 
     private let lock = NSLock()
     private var entries: [String: VerificationStatus] = [:]
