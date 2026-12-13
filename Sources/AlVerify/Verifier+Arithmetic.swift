@@ -25,7 +25,7 @@ extension Verifier {
 
     static func resolveScalarType(_ ty: TypeExpr) -> AlType {
         switch ty {
-            case .secret(let i), .linear(let i), .optional(let i): return resolveScalarType(i)
+            case .secret(let i), .untrusted(let i), .linear(let i), .optional(let i): return resolveScalarType(i)
             case .named(let n, _):
                 switch n {
                     case "bool": return .bool

@@ -175,6 +175,7 @@ extension Verifier {
     ) -> String? {
         switch stmt {
             case .letBind(let name, let tyExpr, let val), .asyncLetBind(let name, let tyExpr, let val),
+                .ghostBind(let name, let tyExpr, let val),
                 .varBind(let name, let tyExpr, let val):
                 if case .call(.ident(let sName), _, _) = val,
                     let layout = ctx.structLayouts[sName],

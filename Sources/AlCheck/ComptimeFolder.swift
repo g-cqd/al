@@ -74,6 +74,8 @@ enum ComptimeFolder {
                 return [.letBind(name: n, type: t, value: foldExpr(v, constMethods: constMethods))]
             case .asyncLetBind(let n, let t, let v):
                 return [.asyncLetBind(name: n, type: t, value: foldExpr(v, constMethods: constMethods))]
+            case .ghostBind(let n, let t, let v):
+                return [.ghostBind(name: n, type: t, value: foldExpr(v, constMethods: constMethods))]
             case .varBind(let n, let t, let v):
                 return [.varBind(name: n, type: t, value: foldExpr(v, constMethods: constMethods))]
             case .assign(let n, let op, let v):
@@ -302,7 +304,8 @@ extension ComptimeFolder {
     private static func blockMentionsTypeParam(_ block: BlockExpr, names: Set<String>) -> Bool {
         for stmt in block.statements {
             switch stmt {
-                case .letBind(_, _, let v), .asyncLetBind(_, _, let v), .varBind(_, _, let v),
+                case .letBind(_, _, let v), .asyncLetBind(_, _, let v), .ghostBind(_, _, let v),
+                    .varBind(_, _, let v),
                     .assign(_, _, let v), .memberAssign(_, _, _, let v), .expr(let v):
                     if exprMentionsTypeParam(v, names: names) { return true }
                 case .indexAssign(_, let i, let v):

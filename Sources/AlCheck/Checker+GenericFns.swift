@@ -115,6 +115,7 @@ private struct GenericFnScanner {
         for stmt in block.statements {
             switch stmt {
                 case .letBind(_, _, let v), .varBind(_, _, let v), .asyncLetBind(_, _, let v),
+                    .ghostBind(_, _, let v),
                     .assign(_, _, let v), .memberAssign(_, _, _, let v), .expr(let v), .throwStmt(let v):
                     scanExpr(v)
                 case .indexAssign(_, let idx, let v):
@@ -176,6 +177,7 @@ private struct GenericFnSubstitutor {
                 return .named(name: n, args: args.map(substTy))
             case .optional(let i): return .optional(substTy(i))
             case .secret(let i): return .secret(substTy(i))
+            case .untrusted(let i): return .untrusted(substTy(i))
             case .linear(let i): return .linear(substTy(i))
             case .fnType(let iso, let a, let t, let ps, let r):
                 return .fnType(isolation: iso, isAsync: a, isThrows: t, params: ps.map(substTy), result: substTy(r))

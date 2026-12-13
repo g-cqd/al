@@ -244,6 +244,8 @@ extension LLVMEmitter {
                 switch stmt {
                     case .throwStmt(let e):
                         return inferExprType(e, ir: ir, hint: .i32)
+                    case .ghostBind:
+                        break
                     case .letBind(_, _, let v), .varBind(_, _, let v), .asyncLetBind(_, _, let v),
                         .assign(_, _, let v), .memberAssign(_, _, _, let v), .indexAssign(_, _, let v), .expr(let v):
                         if let t = scanExpr(v) { return t }

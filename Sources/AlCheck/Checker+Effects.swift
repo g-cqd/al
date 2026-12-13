@@ -127,6 +127,7 @@ extension Checker {
         for stmt in block.statements {
             switch stmt {
                 case .letBind(_, _, let v), .varBind(_, _, let v), .asyncLetBind(_, _, let v),
+                    .ghostBind(_, _, let v),
                     .assign(_, _, let v), .expr(let v), .throwStmt(let v):
                     scanExprForEffects(v, state: &state)
                 case .memberAssign(let target, let field, _, let v):

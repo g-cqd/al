@@ -73,7 +73,8 @@ extension LLVMEmitter {
             case .fnType: return "{ ptr, ptr }"
             case .simd(let lanes, let elem):
                 return "<\(lanes) x \(llvmType(elem, layouts: layouts, enumLayouts: enumLayouts))>"
-            case .secret(let inner): return llvmType(inner, layouts: layouts, enumLayouts: enumLayouts)
+            case .secret(let inner), .untrusted(let inner):
+                return llvmType(inner, layouts: layouts, enumLayouts: enumLayouts)
             case .linear(let name), .structType(let name):
                 if enumLayouts[name] != nil { return "%enum.\(name)" }
                 return isConcreteStruct(name, layouts: layouts) ? "%struct.\(name)" : "ptr"
@@ -141,7 +142,7 @@ extension LLVMEmitter {
 
     static func resolveTypeExpr(_ ty: TypeExpr) -> AlType {
         switch ty {
-            case .secret(let inner), .linear(let inner), .optional(let inner):
+            case .secret(let inner), .untrusted(let inner), .linear(let inner), .optional(let inner):
                 return resolveTypeExpr(inner)
             case .named(let name, let args):
                 switch name {

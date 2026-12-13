@@ -222,42 +222,24 @@ extension Checker {
         }
     }
 
-    static func checkCall(
-        callee: Expr,
-        genericArgs: [TypeExpr],
-        args: [CallArg],
+    private static func checkCallIFCAndThrowing(
+        name: String,
+        argTypes: [AlType],
+        anySecretArg: Bool,
         ctx: inout FunctionContext
-    ) -> AlType {
-        _ = checkExpr(callee, ctx: &ctx)
-        checkCallArgumentExclusivity(args, ctx: &ctx)
-        var anySecretArg = false
-        for arg in args {
-            if arg.mode == .move, case .ident(let name) = arg.value {
-                consumeLinear(name, ctx: &ctx)
-            } else {
-                let argTy = checkExpr(arg.value, ctx: &ctx)
-                if argTy.isSecret { anySecretArg = true }
-            }
-        }
-        let resolved = resolveCalleeName(callee, genericArgs: genericArgs, args: args, ctx: &ctx)
-        if let direct = resolved.directType { return direct }
-        guard let name = resolved.name else { return .void }
+    ) {
         if anySecretArg, name != "reflect.declassify", ctx.fnSigs[name] != nil, !ctx.ctFunctions.contains(name) {
             ctx.error(
                 "cannot pass 'secret' argument to '\(name)' without 'effects constant_time' (inter-procedural side-channel)"
             )
         }
-        if ctx.consumingMethods.contains(name), case .member(.ident(let receiver), _) = callee {
-            consumeLinear(receiver, ctx: &ctx)
-        }
-        if let targetIso = ctx.fnIsolation[name], case .actor(let targetActor) = targetIso,
-            !ctx.isolation.matchesDomain(targetIso), !ctx.inAwait
-        {
+        guard let sig = ctx.fnSigs[name] else { return }
+        for (argTy, paramTy) in zip(argTypes, sig.params) where argTy.isUntrusted && !paramTy.isUntrusted {
             ctx.error(
-                "calling '\(name)' isolated to 'isolated(\(targetActor))' from a different isolation domain requires 'await'"
+                "cannot pass 'untrusted' argument to trusted parameter of '\(name)' without 'reflect.endorse(...)'"
             )
         }
-        if let sig = ctx.fnSigs[name], let calleeThrown = sig.thrownType {
+        if let calleeThrown = sig.thrownType {
             if !ctx.inTry {
                 ctx.error("calling throwing function '\(name)' requires 'try'")
             }
@@ -275,6 +257,66 @@ extension Checker {
                 )
             }
         }
+    }
+
+    static func checkCall(
+        callee: Expr,
+        genericArgs: [TypeExpr],
+        args: [CallArg],
+        ctx: inout FunctionContext
+    ) -> AlType {
+        // Explicit integrity endorsement: `reflect.endorse(x)` strips `untrusted` while preserving `secret`!
+        if case .member(.ident("reflect"), "endorse") = callee {
+            guard let first = args.first else {
+                ctx.error("'reflect.endorse' requires an argument")
+                return .void
+            }
+            return checkExpr(first.value, ctx: &ctx).unwrappedUntrusted
+        }
+        _ = checkExpr(callee, ctx: &ctx)
+        checkCallArgumentExclusivity(args, ctx: &ctx)
+        // RoboKAT soundness (Track 3 C5): `.relaxed` atomic memory ordering is forbidden in `proven` modules
+        // (eliminates out-of-thin-air cycles; minimum ordering is `acquire`/`release`/`acq_rel`/`seq_cst`).
+        if ctx.policy >= .proven {
+            for arg in args {
+                if case .contextualMember("relaxed", _) = arg.value {
+                    ctx.error(
+                        "RoboKAT soundness violation: '.relaxed' atomic memory ordering is forbidden in 'proven' modules (use 'acquire', 'release', 'acq_rel', or 'seq_cst')"
+                    )
+                } else if case .member(_, "relaxed") = arg.value {
+                    ctx.error(
+                        "RoboKAT soundness violation: '.relaxed' atomic memory ordering is forbidden in 'proven' modules (use 'acquire', 'release', 'acq_rel', or 'seq_cst')"
+                    )
+                }
+            }
+        }
+        var anySecretArg = false
+        var argTypes: [AlType] = []
+        argTypes.reserveCapacity(args.count)
+        for arg in args {
+            if arg.mode == .move, case .ident(let name) = arg.value {
+                argTypes.append(ctx.env[name] ?? .void)
+                consumeLinear(name, ctx: &ctx)
+            } else {
+                let argTy = checkExpr(arg.value, ctx: &ctx)
+                argTypes.append(argTy)
+                if argTy.isSecret { anySecretArg = true }
+            }
+        }
+        let resolved = resolveCalleeName(callee, genericArgs: genericArgs, args: args, ctx: &ctx)
+        if let direct = resolved.directType { return direct }
+        guard let name = resolved.name else { return .void }
+        checkCallIFCAndThrowing(name: name, argTypes: argTypes, anySecretArg: anySecretArg, ctx: &ctx)
+        if ctx.consumingMethods.contains(name), case .member(.ident(let receiver), _) = callee {
+            consumeLinear(receiver, ctx: &ctx)
+        }
+        if let targetIso = ctx.fnIsolation[name], case .actor(let targetActor) = targetIso,
+            !ctx.isolation.matchesDomain(targetIso), !ctx.inAwait
+        {
+            ctx.error(
+                "calling '\(name)' isolated to 'isolated(\(targetActor))' from a different isolation domain requires 'await'"
+            )
+        }
         return ctx.fnSigs[name]?.returnType ?? .void
     }
 
@@ -282,15 +324,20 @@ extension Checker {
         let lt = checkExpr(lhs, ctx: &ctx)
         let rt = checkExpr(rhs, ctx: &ctx)
         let anySecret = lt.isSecret || rt.isSecret
+        let anyUntrusted = lt.isUntrusted || rt.isUntrusted
         if anySecret && (op == .div || op == .mod) {
             ctx.error("variable-time division/modulo on 'secret' values is forbidden")
         }
+        let baseResult: AlType
         switch op {
             case .eq, .ne, .lt, .le, .gt, .ge, .and, .or, .imply, .equiv:
-                return anySecret ? .secret(.bool) : .bool
+                baseResult = .bool
             default:
-                return anySecret ? .secret(lt.unwrappedSecret) : lt
+                baseResult = lt.unwrappedSecret
         }
+        var out = anySecret ? AlType.secret(baseResult) : baseResult
+        if anyUntrusted { out = .untrusted(out) }
+        return out
     }
 
     static func checkCast(inner: Expr, targetTy: TypeExpr, ctx: inout FunctionContext) -> AlType {
@@ -298,6 +345,9 @@ extension Checker {
         let dst = resolveType(targetTy, linearTypes: ctx.linearTypes, fn: ctx.fnName, into: &ctx.diagnostics)
         if src.isSecret && !dst.isSecret {
             ctx.error("cannot cast 'secret' value to public type '\(dst)'")
+        }
+        if src.isUntrusted && !dst.isUntrusted {
+            ctx.error("cannot cast 'untrusted' value to trusted type '\(dst)' without 'reflect.endorse(...)'")
         }
         return dst
     }

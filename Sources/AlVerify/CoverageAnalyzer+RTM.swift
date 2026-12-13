@@ -45,10 +45,14 @@ public struct RTMAndMCDCReport: Sendable, Equatable, Codable {
         return lines.joined(separator: "\n")
     }
 
-    public func encodeJSON() throws -> String {
+    public func encodeJSON() throws(VerificationIOError) -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return String(decoding: try encoder.encode(self), as: UTF8.self)
+        do {
+            return String(decoding: try encoder.encode(self), as: UTF8.self)
+        } catch {
+            throw VerificationIOError("failed encoding RTM report JSON: \(error)")
+        }
     }
 }
 
@@ -182,6 +186,7 @@ extension CoverageAnalyzer {
         for stmt in b.statements {
             switch stmt {
                 case .letBind(_, _, let v), .varBind(_, _, let v), .asyncLetBind(_, _, let v),
+                    .ghostBind(_, _, let v),
                     .assign(_, _, let v), .memberAssign(_, _, _, let v), .expr(let v), .throwStmt(let v):
                     countExprMCDC(v, d: &d, c: &c)
                 case .indexAssign(_, let i, let v):

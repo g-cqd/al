@@ -82,6 +82,10 @@ extension Parser {
             advance()
             return .secret(try parseType())
         }
+        if isIdent("untrusted") {
+            advance()
+            return .untrusted(try parseType())
+        }
         if isIdent("linear") {
             advance()
             return .linear(try parseType())

@@ -269,6 +269,7 @@ extension Checker {
                 return .named(name: n, args: args.map { substTypeExpr($0, map: map) })
             case .optional(let i): return .optional(substTypeExpr(i, map: map))
             case .secret(let i): return .secret(substTypeExpr(i, map: map))
+            case .untrusted(let i): return .untrusted(substTypeExpr(i, map: map))
             case .linear(let i): return .linear(substTypeExpr(i, map: map))
             case .comptimeFun(let ps, let r):
                 return .comptimeFun(
@@ -305,6 +306,12 @@ extension Checker {
                     )
                 case .asyncLetBind(let n, let ty, let v):
                     return .asyncLetBind(
+                        name: n,
+                        type: ty.map { substTypeExpr($0, map: map) },
+                        value: substExprTypes(v, map: map)
+                    )
+                case .ghostBind(let n, let ty, let v):
+                    return .ghostBind(
                         name: n,
                         type: ty.map { substTypeExpr($0, map: map) },
                         value: substExprTypes(v, map: map)

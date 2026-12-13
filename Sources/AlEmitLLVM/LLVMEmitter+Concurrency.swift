@@ -82,6 +82,7 @@ extension LLVMEmitter {
         for stmt in block.statements {
             switch stmt {
                 case .asyncLetBind: return true
+                case .ghostBind: break
                 case .letBind(_, _, let value), .varBind(_, _, let value),
                     .assign(_, _, let value), .memberAssign(_, _, _, let value):
                     if exprUsesRuntime(value) { return true }

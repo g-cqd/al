@@ -132,6 +132,10 @@ extension Checker {
                 return .secret(
                     resolveType(inner, linearTypes: linearTypes, enumNames: enumNames, fn: fn, into: &diagnostics)
                 )
+            case .untrusted(let inner):
+                return .untrusted(
+                    resolveType(inner, linearTypes: linearTypes, enumNames: enumNames, fn: fn, into: &diagnostics)
+                )
             case .linear(let inner):
                 if case .named(let name, _) = inner { return .linear(name) }
                 return .linear("Linear")

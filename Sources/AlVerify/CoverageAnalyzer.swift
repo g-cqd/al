@@ -103,10 +103,14 @@ public struct WorkspaceCoverageReport: Sendable, Equatable, Codable {
         return lines.joined(separator: "\n")
     }
 
-    public func encodeJSON() throws -> String {
+    public func encodeJSON() throws(VerificationIOError) -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return String(decoding: try encoder.encode(self), as: UTF8.self)
+        do {
+            return String(decoding: try encoder.encode(self), as: UTF8.self)
+        } catch {
+            throw VerificationIOError("failed encoding coverage report JSON: \(error)")
+        }
     }
 }
 
@@ -321,6 +325,7 @@ public enum CoverageAnalyzer {
         for stmt in b.statements {
             switch stmt {
                 case .letBind(_, _, let v), .varBind(_, _, let v), .asyncLetBind(_, _, let v),
+                    .ghostBind(_, _, let v),
                     .assign(_, _, let v), .memberAssign(_, _, _, let v), .expr(let v), .throwStmt(let v):
                     scanExpr(v, into: &out)
                 case .indexAssign(_, let idx, let v):

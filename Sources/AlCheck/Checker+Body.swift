@@ -73,10 +73,20 @@ extension Checker {
             case .asyncLetBind(let name, let tyExpr, let val):
                 checkBinding(name: name, tyExpr: tyExpr, val: val, isAsyncLet: true, isMutable: false, ctx: &ctx)
 
+            case .ghostBind(let name, let tyExpr, let val):
+                checkGhostBinding(name: name, tyExpr: tyExpr, val: val, ctx: &ctx)
+
             case .assign(let target, _, let val):
                 let rhsTy = checkExpr(val, ctx: &ctx)
-                if let lhsTy = ctx.env[target], rhsTy.isSecret && !lhsTy.isSecret {
-                    ctx.error("cannot assign 'secret' value to public variable '\(target)'")
+                if let lhsTy = ctx.env[target] {
+                    if rhsTy.isSecret && !lhsTy.isSecret {
+                        ctx.error("cannot assign 'secret' value to public variable '\(target)'")
+                    }
+                    if rhsTy.isUntrusted && !lhsTy.isUntrusted {
+                        ctx.error(
+                            "cannot assign 'untrusted' value to trusted variable '\(target)' without 'reflect.endorse(...)'"
+                        )
+                    }
                 }
 
             case .memberAssign(let target, let field, _, let val):
@@ -91,7 +101,14 @@ extension Checker {
             case .returnStmt(let expr):
                 var returnedName: String?
                 if let expr {
-                    _ = checkExpr(expr, ctx: &ctx)
+                    let retValTy = checkExpr(expr, ctx: &ctx)
+                    if let expectedRet = ctx.fnSigs[ctx.fnName]?.returnType,
+                        retValTy.isUntrusted && !expectedRet.isUntrusted
+                    {
+                        ctx.error(
+                            "cannot return 'untrusted' value from trusted function '\(ctx.fnName)' without 'reflect.endorse(...)'"
+                        )
+                    }
                     if case .ident(let name) = expr, ctx.unconsumedLinear.contains(name) {
                         returnedName = name
                         consumeLinear(name, ctx: &ctx)
@@ -170,6 +187,19 @@ extension Checker {
         }
     }
 
+    private static func checkGhostBinding(
+        name: String,
+        tyExpr: TypeExpr?,
+        val: Expr,
+        ctx: inout FunctionContext
+    ) {
+        let prevGhost = ctx.inGhostContext
+        ctx.inGhostContext = true
+        checkBinding(name: name, tyExpr: tyExpr, val: val, isAsyncLet: false, isMutable: false, ctx: &ctx)
+        ctx.inGhostContext = prevGhost
+        ctx.ghostBindings.insert(name)
+    }
+
     private static func checkBinding(
         name: String,
         tyExpr: TypeExpr?,
@@ -196,6 +226,11 @@ extension Checker {
                     into: &ctx.diagnostics
                 )
             } ?? inferred
+        if inferred.isUntrusted && !declared.isUntrusted {
+            ctx.error(
+                "cannot bind 'untrusted' value to trusted '\(name)' without explicit 'reflect.endorse(...)'"
+            )
+        }
         ctx.env[name] = declared
         if !isMutable {
             ctx.immutableBindings.insert(name)
@@ -285,6 +320,11 @@ extension Checker {
     }
 
     private static func checkIdent(_ name: String, ctx: inout FunctionContext) -> AlType {
+        if !ctx.inGhostContext, ctx.ghostBindings.contains(name) {
+            ctx.error(
+                "0-graded ghost binding '\(name)' cannot flow into runtime code (only allowed in 'ghost' bindings and 'spec'/'invariant' clauses)"
+            )
+        }
         if ctx.consumedLinear.contains(name) {
             ctx.error("use of already-moved linear value '\(name)'")
         }

@@ -201,7 +201,12 @@ public struct SemanticSideTable: Sendable {
         public let testReachableFunctions: [String: [String]]
     }
 
-    public func encodeSnapshot() throws -> Data {
+    public struct SnapshotError: Error, Sendable, Equatable {
+        public let message: String
+        public init(_ message: String) { self.message = message }
+    }
+
+    public func encodeSnapshot() throws(SnapshotError) -> Data {
         let snap = Snapshot(
             formatVersion: 1,
             symbols: symbols,
@@ -211,10 +216,18 @@ public struct SemanticSideTable: Sendable {
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        return try encoder.encode(snap)
+        do {
+            return try encoder.encode(snap)
+        } catch {
+            throw SnapshotError("failed to encode semantic snapshot: \(error)")
+        }
     }
 
-    public static func decodeSnapshot(_ data: Data) throws -> Snapshot {
-        try JSONDecoder().decode(Snapshot.self, from: data)
+    public static func decodeSnapshot(_ data: Data) throws(SnapshotError) -> Snapshot {
+        do {
+            return try JSONDecoder().decode(Snapshot.self, from: data)
+        } catch {
+            throw SnapshotError("failed to decode semantic snapshot: \(error)")
+        }
     }
 }

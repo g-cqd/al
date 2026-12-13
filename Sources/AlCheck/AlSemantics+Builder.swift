@@ -227,7 +227,7 @@ private enum SemanticCallCollector {
         into out: inout Set<String>
     ) {
         switch stmt {
-            case .letBind(_, _, let v), .varBind(_, _, let v), .asyncLetBind(_, _, let v),
+            case .letBind(_, _, let v), .varBind(_, _, let v), .asyncLetBind(_, _, let v), .ghostBind(_, _, let v),
                 .assign(_, _, let v), .memberAssign(_, _, _, let v), .throwStmt(let v), .expr(let v):
                 collectExpr(v, enclosingType: enclosingType, knownSymbols: knownSymbols, into: &out)
             case .indexAssign(_, let idx, let v):

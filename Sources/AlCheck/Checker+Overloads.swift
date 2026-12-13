@@ -122,7 +122,8 @@ extension Checker {
     static func overloadTypeBaseName(_ ty: TypeExpr) -> String? {
         switch ty {
             case .named(let n, _): return n
-            case .secret(let inner), .optional(let inner), .linear(let inner): return overloadTypeBaseName(inner)
+            case .secret(let inner), .untrusted(let inner), .optional(let inner), .linear(let inner):
+                return overloadTypeBaseName(inner)
             case .fnType, .comptimeFun: return "Fn"
             case .intConstant(let v): return "\(v)"
         }

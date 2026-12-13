@@ -49,6 +49,8 @@ extension WasmEmitter {
 
     private static func compileStmt(_ stmt: Stmt, retType: AlType, into comp: inout FnCompiler) throws(WasmEmitError) {
         switch stmt {
+            case .ghostBind:
+                break  // 0-graded ghost binding: erased at WASM codegen!
             case .letBind(let name, let tyExpr, let val), .asyncLetBind(let name, let tyExpr, let val),
                 .varBind(let name, let tyExpr, let val):
                 let ty = tyExpr.map(resolveScalar) ?? .i32

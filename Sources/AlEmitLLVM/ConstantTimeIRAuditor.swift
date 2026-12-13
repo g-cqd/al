@@ -53,6 +53,17 @@ public enum ConstantTimeIRAuditor {
                     )
                 )
             }
+            if block.body.contains("= getelementptr inbounds ") && block.body.contains("= load ") {
+                let hasSLH = block.body.contains("%slh_idx")
+                if !hasSLH {
+                    violations.append(
+                        ConstantTimeIRViolation(
+                            functionName: sym,
+                            reason: "missing VellSSLH speculative-load index masking ('%slh_idx') before span load"
+                        )
+                    )
+                }
+            }
         }
         return violations
     }

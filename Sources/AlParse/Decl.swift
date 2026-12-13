@@ -259,13 +259,22 @@ public struct ParamDecl: Sendable, Equatable {
     public let mode: ParamMode
     public let type: TypeExpr
     public let defaultValue: Expr?
+    public let isGhost: Bool
 
-    public init(externalLabel: String?, name: String, mode: ParamMode, type: TypeExpr, defaultValue: Expr?) {
+    public init(
+        externalLabel: String?,
+        name: String,
+        mode: ParamMode,
+        type: TypeExpr,
+        defaultValue: Expr?,
+        isGhost: Bool = false
+    ) {
         self.externalLabel = externalLabel
         self.name = name
         self.mode = mode
         self.type = type
         self.defaultValue = defaultValue
+        self.isGhost = isGhost
     }
 }
 

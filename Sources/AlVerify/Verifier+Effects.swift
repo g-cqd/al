@@ -77,6 +77,7 @@ extension Verifier {
                 collectExprEffects(idx, resolver: resolver, into: &out)
                 collectExprEffects(val, resolver: resolver, into: &out)
             case .letBind(_, _, let val), .varBind(_, _, let val), .asyncLetBind(_, _, let val),
+                .ghostBind(_, _, let val),
                 .expr(let val), .throwStmt(let val):
                 collectExprEffects(val, resolver: resolver, into: &out)
             case .returnStmt(let val?):

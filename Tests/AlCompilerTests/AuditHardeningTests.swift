@@ -1,9 +1,11 @@
 import AlCheck
 import AlEmitArm64
+import AlEmitLLVM
 import AlEmitX86_64
 import AlLink
 import AlPackage
 import AlParse
+import AlVerify
 import Foundation
 import Testing
 
@@ -420,5 +422,153 @@ struct AuditHardeningTests {
         #expect(c3.valid && c3.allProven && !c3.earlyCutoff && c3.interfaceHash != c2.interfaceHash)
         let aAfterSpecEdit = db.query(path: appPath, source: appSrc)
         #expect(!aAfterSpecEdit.cacheHit && aAfterSpecEdit.allProven)
+    }
+
+    @Test("C2: Dual IFC integrity lattice (`untrusted T` + `reflect.endorse`, preserves `secret`)")
+    func dualIFCIntegrityLatticeUntrustedAndEndorse() throws {
+        // 1. Direct untrusted -> trusted flow in binding, assignment, param, cast, or return MUST be rejected!
+        let badFlow = """
+            proven mod test.ifc_bad
+            pub fun trusted_sink(_ x: u32) -> u32
+            spec { effects no_alloc, no_recursion; ensures result == x } { x }
+
+            pub fun bad_bind(_ raw: untrusted u32) -> u32
+            spec { effects no_alloc, no_recursion } {
+                let clean: u32 = raw
+                clean
+            }
+
+            pub fun bad_call(_ raw: untrusted u32) -> u32
+            spec { effects no_alloc, no_recursion } {
+                trusted_sink(raw)
+            }
+
+            pub fun bad_taint_prop(_ raw: untrusted u32) -> u32
+            spec { effects no_alloc, no_recursion } {
+                let derived = raw +% 1
+                trusted_sink(derived)
+            }
+
+            pub fun bad_endorse_secret_leak(_ s: secret untrusted u32) -> u32
+            spec { effects no_alloc, no_recursion } {
+                let still_secret = reflect.endorse(s)
+                still_secret as u32
+            }
+            """
+        let badChecked = Checker.check(try Parser.parse(badFlow))
+        #expect(!badChecked.isValid)
+        #expect(badChecked.diagnostics.contains { $0.message.contains("cannot bind 'untrusted'") })
+        #expect(badChecked.diagnostics.contains { $0.message.contains("cannot pass 'untrusted'") })
+        #expect(badChecked.diagnostics.contains { $0.message.contains("cannot cast 'secret'") })
+
+        // 2. Validated + endorsed untrusted input passes Checker, Certified FormalSAT, AND executes natively!
+        let goodFlow = """
+            proven mod test.ifc_good
+            pub fun parse_port(_ raw: untrusted u32) -> u32
+            spec {
+                effects no_alloc, no_recursion
+                ensures result <= 65_535
+            } {
+                let endorsed: u32 = reflect.endorse(raw)
+                endorsed <= 65_535 ? endorsed : 65_535
+            }
+
+            test "endorsed untrusted port validates and clamps" {
+                let ok1: bool = parse_port(8080) == 8080
+                let ok2: bool = parse_port(99_999) == 65_535
+                ok1 && ok2
+            }
+            """
+        let goodChecked = Checker.check(try Parser.parse(goodFlow))
+        #expect(goodChecked.isValid, "unexpected diagnostics: \(goodChecked.diagnostics)")
+        let report = Verifier.verifyCertified(goodChecked)
+        #expect(report.allProven && report.allRUPCertified)
+        let outcomes = try AlTestRunner.runTests(goodChecked)
+        #expect(outcomes.count == 1 && outcomes[0].passed)
+    }
+
+    @Test(
+        "C3+C4+C5: VellSSLH load masking, 0-graded ghost erasure/non-interference, RoboKAT .relaxed ban & sound noalias"
+    )
+    func vellSSLHGhostErasureRoboKATAndSoundNoalias() throws {
+        // 1. C3 (VellSSLH) + C5 (sound noalias: immutable self is `ptr readonly`, NOT `ptr noalias readonly`)
+        let ctSrc = """
+            proven mod test.vell_sslh
+            pub struct Box {
+                pub var v: u32
+                pub fun peek(self) -> u32
+                spec { effects no_alloc, no_recursion; ensures result == self.v } {
+                    self.v
+                }
+                pub fun set_v(mut self, _ x: u32)
+                spec { effects no_alloc, no_recursion } {
+                    self.v = x
+                }
+            }
+
+            pub fun ct_read(_ buf: Span<u8>, _ idx: usize) -> u8
+            spec {
+                effects constant_time, no_alloc, no_recursion
+                requires idx < buf.len
+            } {
+                buf[idx]
+            }
+            """
+        let ctChecked = Checker.check(try Parser.parse(ctSrc))
+        #expect(ctChecked.isValid)
+        let ctIR = LLVMEmitter.emit(ctChecked, platform: .darwinArm64)
+        #expect(ctIR.contains("%slh_idx"), "VellSSLH must mask index data-flow before span load in constant_time fn")
+        #expect(ctIR.contains("asm sideeffect \"csdb\""), "VellSSLH must serialize speculation via csdb on ARM64")
+        #expect(ctIR.contains("ptr readonly %self"), "immutable self borrow must NOT emit unsound noalias")
+        #expect(ctIR.contains("ptr noalias %self"), "exclusive mut self borrow SHOULD emit sound noalias")
+        let ctViolations = ConstantTimeIRAuditor.audit(checked: ctChecked, platform: .darwinArm64)
+        #expect(ctViolations.isEmpty, "ConstantTimeIRAuditor violations: \(ctViolations)")
+
+        // 2. C4 (0-graded ghost): ghost bindings verify in FormalSAT, erase completely from LLVM IR,
+        //    and cannot leak into runtime code!
+        let ghostBad = """
+            proven mod test.ghost_bad
+            pub fun leak_ghost(_ x: u32) -> u32
+            spec { effects no_alloc, no_recursion } {
+                ghost let snap: u32 = x
+                snap
+            }
+            """
+        let ghostBadChecked = Checker.check(try Parser.parse(ghostBad))
+        #expect(!ghostBadChecked.isValid)
+        #expect(ghostBadChecked.diagnostics.contains { $0.message.contains("0-graded ghost binding 'snap'") })
+
+        let ghostGood = """
+            proven mod test.ghost_good
+            pub fun inc_with_ghost(_ x: u32) -> u32
+            spec {
+                effects no_alloc, no_recursion
+                requires x < 100
+                ensures  result == x + 1
+            } {
+                ghost let __ghost_witness_999: u32 = x + 1
+                x + 1
+            }
+            """
+        let ghostGoodChecked = Checker.check(try Parser.parse(ghostGood))
+        #expect(ghostGoodChecked.isValid)
+        #expect(Verifier.verifyCertified(ghostGoodChecked).allProven)
+        let ghostIR = LLVMEmitter.emit(ghostGoodChecked)
+        #expect(!ghostIR.contains("__ghost_witness_999"), "0-graded ghost binding must be 100% erased from LLVM IR")
+
+        // 3. C5 (RoboKAT): `.relaxed` memory ordering MUST be rejected in `proven` modules!
+        let relaxedBad = """
+            proven mod test.robokat_bad
+            pub fun bad_relaxed(_ order: u32) -> u32
+            spec { effects no_alloc, no_recursion } {
+                let x: u32 = load_atomic(.relaxed)
+                x + order
+            }
+            pub fun load_atomic(_ m: u32) -> u32
+            spec { effects no_alloc, no_recursion } { m }
+            """
+        let relaxedChecked = Checker.check(try Parser.parse(relaxedBad))
+        #expect(!relaxedChecked.isValid)
+        #expect(relaxedChecked.diagnostics.contains { $0.message.contains("RoboKAT soundness violation") })
     }
 }

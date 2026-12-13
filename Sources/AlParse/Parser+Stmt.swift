@@ -56,6 +56,10 @@ extension Parser {
                     advance()
                     return try parseAsyncLetStmt()
                 }
+                if isIdent("ghost"), peek().kind == .kwLet || peek().kind == .kwVar {
+                    advance()
+                    return try parseGhostBindStmt()
+                }
                 if isIdent("break") {
                     advance()
                     return .breakStmt
@@ -92,6 +96,18 @@ extension Parser {
         }
         try expect(.eq, "'='")
         return .asyncLetBind(name: name, type: ty, value: try parseExpr())
+    }
+
+    private mutating func parseGhostBindStmt() throws(ParseError) -> Stmt {
+        advance()  // consume 'let' or 'var'
+        let name = try expectIdent("ghost binding name")
+        var ty: TypeExpr?
+        if current.kind == .colon {
+            advance()
+            ty = try parseType()
+        }
+        try expect(.eq, "'='")
+        return .ghostBind(name: name, type: ty, value: try parseExpr())
     }
 
     private mutating func parseBindingStmt() throws(ParseError) -> Stmt {

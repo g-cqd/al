@@ -23,7 +23,7 @@ extension CEmitter {
                 }
             case .simd(let lanes, let elem):
                 return "\(cType(elem)) __attribute__((vector_size(\(lanes) * sizeof(\(cType(elem))))))"
-            case .secret(let inner): return cType(inner)
+            case .secret(let inner), .untrusted(let inner): return cType(inner)
             case .linear(let n), .structType(let n), .enumType(let n): return n
             case .fnType: return "void *"
         }
@@ -31,7 +31,7 @@ extension CEmitter {
 
     static func cTypeFromExpr(_ ty: TypeExpr) -> String {
         switch ty {
-            case .secret(let inner), .linear(let inner), .optional(let inner):
+            case .secret(let inner), .untrusted(let inner), .linear(let inner), .optional(let inner):
                 return cTypeFromExpr(inner)
             case .named(let name, let args):
                 switch name {

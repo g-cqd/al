@@ -198,7 +198,9 @@ extension Verifier {
         ctx: inout SMTContext,
         hint: AlType
     ) -> String? {
-        if case .member(.ident("reflect"), "declassify") = callee, let first = args.first {
+        if case .member(.ident("reflect"), let rfn) = callee,
+            rfn == "declassify" || rfn == "endorse", let first = args.first
+        {
             return lowerExpr(first.value, env: env, ctx: &ctx, hint: hint)
         }
         if case .member(.ident("ConstantTime"), let m) = callee,

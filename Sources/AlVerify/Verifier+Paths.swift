@@ -120,7 +120,8 @@ extension Verifier {
             case .expr(let expr):
                 let outcome = lowerValueControl(expr, env: &env, ctx: &ctx, hint: targetType)
                 return outcome.fallsThrough ? nil : outcome.value
-            case .letBind(let name, _, let val), .varBind(let name, _, let val), .asyncLetBind(let name, _, let val):
+            case .letBind(let name, _, let val), .varBind(let name, _, let val), .asyncLetBind(let name, _, let val),
+                .ghostBind(let name, _, let val):
                 declared.insert(name)
                 lowerBindingStmt(stmt, name: name, val: val, env: &env, ctx: &ctx, targetType: targetType)
                 return nil
@@ -160,7 +161,8 @@ extension Verifier {
         }
         let ty: AlType
         switch stmt {
-            case .letBind(_, let tyExpr, _), .varBind(_, let tyExpr, _), .asyncLetBind(_, let tyExpr, _):
+            case .letBind(_, let tyExpr, _), .varBind(_, let tyExpr, _), .asyncLetBind(_, let tyExpr, _),
+                .ghostBind(_, let tyExpr, _):
                 ty = tyExpr.map(resolveScalarType) ?? inferExprType(val, env: env, hint: targetType)
             default:
                 ty = targetType

@@ -287,6 +287,8 @@ extension LLVMEmitter {
                 switch stmt {
                     case .letBind(_, _, let v), .asyncLetBind(_, _, let v), .varBind(_, _, let v), .expr(let v):
                         scanExpr(v)
+                    case .ghostBind:
+                        break
                     case .assign(let t, _, let v), .memberAssign(let t, _, _, let v):
                         record(t)
                         scanExpr(v)

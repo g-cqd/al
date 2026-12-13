@@ -107,7 +107,7 @@ private struct GenericScanner {
             case .named(let n, let args):
                 note(name: n, args: args)
                 for a in args { scanType(a) }
-            case .optional(let i), .secret(let i), .linear(let i):
+            case .optional(let i), .secret(let i), .untrusted(let i), .linear(let i):
                 scanType(i)
             case .comptimeFun(let ps, let r), .fnType(_, _, _, let ps, let r):
                 for p in ps { scanType(p) }
@@ -123,7 +123,8 @@ private struct GenericScanner {
 
     private mutating func scanStmt(_ stmt: Stmt) {
         switch stmt {
-            case .letBind(_, let ty, let v), .asyncLetBind(_, let ty, let v), .varBind(_, let ty, let v):
+            case .letBind(_, let ty, let v), .asyncLetBind(_, let ty, let v), .ghostBind(_, let ty, let v),
+                .varBind(_, let ty, let v):
                 if let ty { scanType(ty) }
                 scanExpr(v)
             case .assign(_, _, let v), .memberAssign(_, _, _, let v), .expr(let v):
@@ -281,6 +282,7 @@ private struct GenericInstantiator {
                 return .named(name: n, args: innerArgs.map(substType))
             case .optional(let i): return .optional(substType(i))
             case .secret(let i): return .secret(substType(i))
+            case .untrusted(let i): return .untrusted(substType(i))
             case .linear(let i): return .linear(substType(i))
             case .comptimeFun(let ps, let r): return .comptimeFun(params: ps.map(substType), result: substType(r))
             case .fnType(let iso, let a, let t, let ps, let r):
@@ -305,6 +307,8 @@ private struct GenericInstantiator {
                 return .letBind(name: n, type: t.map(substType), value: substExpr(v))
             case .asyncLetBind(let n, let t, let v):
                 return .asyncLetBind(name: n, type: t.map(substType), value: substExpr(v))
+            case .ghostBind(let n, let t, let v):
+                return .ghostBind(name: n, type: t.map(substType), value: substExpr(v))
             case .varBind(let n, let t, let v):
                 return .varBind(name: n, type: t.map(substType), value: substExpr(v))
             case .assign(let n, let op, let v):

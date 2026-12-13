@@ -25,7 +25,7 @@ extension WasmEmitter {
 
     static func resolveScalar(_ ty: TypeExpr) -> AlType {
         switch ty {
-            case .secret(let inner), .linear(let inner), .optional(let inner):
+            case .secret(let inner), .untrusted(let inner), .linear(let inner), .optional(let inner):
                 return resolveScalar(inner)
             case .named(let name, _):
                 switch name {

@@ -107,6 +107,8 @@ public enum CEmitter {
 
     private static func emitStmt(_ stmt: Stmt, indent: String, isCT: Bool, structNames: Set<String>) -> String {
         switch stmt {
+            case .ghostBind:
+                return ""  // 0-graded ghost binding: erased completely from C11 output!
             case .letBind(let name, let ty, let val), .asyncLetBind(let name, let ty, let val):
                 let cVal = emitExpr(val, isCT: isCT, structNames: structNames)
                 let cTy = ty.map(cTypeFromExpr) ?? "int32_t"

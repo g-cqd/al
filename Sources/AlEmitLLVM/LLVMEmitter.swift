@@ -48,6 +48,7 @@ public enum LLVMEmitter {
 
     struct IRBuilder {
         var platform: TargetPlatform = .host
+        var isConstantTime: Bool = false
         var entryAllocas: [String] = []
         var lines: [String] = []
         var locals: [String: LocalSlot] = [:]
@@ -216,7 +217,7 @@ public enum LLVMEmitter {
         func mentionsGeneric(_ ty: TypeExpr) -> Bool {
             switch ty {
                 case .named(let n, let args): return gpNames.contains(n) || args.contains(where: mentionsGeneric)
-                case .optional(let i), .secret(let i), .linear(let i): return mentionsGeneric(i)
+                case .optional(let i), .secret(let i), .untrusted(let i), .linear(let i): return mentionsGeneric(i)
                 case .fnType(_, _, _, let ps, let r), .comptimeFun(let ps, let r):
                     return ps.contains(where: mentionsGeneric) || mentionsGeneric(r)
                 case .intConstant: return false
@@ -395,6 +396,7 @@ extension LLVMEmitter {
         }
         ir.currentReturnType = sig.returnType
         ir.currentThrownType = sig.thrownType
+        ir.isConstantTime = fn.spec?.effects.contains(.constantTime) == true
         ir.emitRuntimeChecks = spec.forceSchemaSafe || (ctx.checked.module.policy < .proven && fn.spec == nil)
         emitFunctionPrologueGuards(fn, into: &ir)
         let paramDecls = bindFunctionParams(fn: fn, sig: sig, layouts: layouts, enums: enums, into: &ir)
@@ -459,10 +461,11 @@ extension LLVMEmitter {
     ) -> [String] {
         var paramDecls: [String] = []
         for (param, ty) in zip(fn.params, sig.params) {
+            if param.isGhost { continue }  // 0-graded ghost parameter: erased completely from native ABI!
             if param.name == "self"
                 || (param.mode == .mut && structTypeName(ty).map({ isConcreteStruct($0, layouts: layouts) }) == true)
             {
-                let attr = param.mode == .mut ? "ptr noalias" : "ptr noalias readonly"
+                let attr = param.mode == .mut ? "ptr noalias" : "ptr readonly"
                 let pName = "%\(param.name)"
                 paramDecls.append("\(attr) \(pName)")
                 ir.locals[param.name] = LocalSlot(irName: pName, type: ty, isPointer: true, lenName: nil)

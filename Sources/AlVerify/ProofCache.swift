@@ -1,5 +1,11 @@
 internal import Foundation
 
+/// Typed I/O & serialization error for `AlVerify` reports and `ProofCache` persistence.
+public struct VerificationIOError: Error, Sendable, Equatable {
+    public let message: String
+    public init(_ message: String) { self.message = message }
+}
+
 /// Content-addressed in-memory + disk-persisted proof cache keyed by FIPS 180-4 SHA-256 SMT-LIB / TLA+ digest.
 /// Eliminates redundant `FormalSAT` / `AemiFormal.Symbolic` IC3 solving across incremental builds.
 public final class ProofCache: @unchecked Sendable {
@@ -139,7 +145,7 @@ public final class ProofCache: @unchecked Sendable {
     }
 
     /// Atomically persists all proven obligations to disk (e.g. `~/.cache/al/proofs.json`).
-    public func save(toPath path: String) throws {
+    public func save(toPath path: String) throws(VerificationIOError) {
         let snapshot: [String: String] = lock.withLock {
             var out: [String: String] = [:]
             for (k, v) in entries where v == .proven {
@@ -148,9 +154,16 @@ public final class ProofCache: @unchecked Sendable {
             return out
         }
         let url = URL(fileURLWithPath: path)
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let data = try JSONSerialization.data(withJSONObject: snapshot, options: [.sortedKeys, .prettyPrinted])
-        try data.write(to: url, options: .atomic)
+        do {
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            let data = try JSONSerialization.data(withJSONObject: snapshot, options: [.sortedKeys, .prettyPrinted])
+            try data.write(to: url, options: .atomic)
+        } catch {
+            throw VerificationIOError("failed saving proof cache to '\(path)': \(error)")
+        }
     }
 
     public var stats: (hits: Int, misses: Int, count: Int) {

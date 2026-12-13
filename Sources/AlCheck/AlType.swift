@@ -8,14 +8,26 @@ public indirect enum AlType: Sendable, Equatable, Hashable {
     case span(AlType)
     case simd(lanes: Int, elem: AlType)
     case secret(AlType)
+    case untrusted(AlType)
     case linear(String)
     case structType(String)
     case enumType(String)
     case fnType(params: [AlType], returnType: AlType)
 
     public var isSecret: Bool {
-        if case .secret = self { return true }
-        return false
+        switch self {
+            case .secret: return true
+            case .untrusted(let inner): return inner.isSecret
+            default: return false
+        }
+    }
+
+    public var isUntrusted: Bool {
+        switch self {
+            case .untrusted: return true
+            case .secret(let inner): return inner.isUntrusted
+            default: return false
+        }
     }
 
     public var isLinear: Bool {
@@ -23,9 +35,20 @@ public indirect enum AlType: Sendable, Equatable, Hashable {
         return false
     }
 
+    /// Strips the integrity taint qualifier (`untrusted`) while preserving confidentiality (`secret`).
+    public var unwrappedUntrusted: AlType {
+        switch self {
+            case .untrusted(let inner): return inner.unwrappedUntrusted
+            case .secret(let inner): return .secret(inner.unwrappedUntrusted)
+            default: return self
+        }
+    }
+
     public var unwrappedSecret: AlType {
-        if case .secret(let inner) = self { return inner }
-        return self
+        switch self {
+            case .secret(let inner), .untrusted(let inner): return inner.unwrappedSecret
+            default: return self
+        }
     }
 
     public var isSignedInt: Bool {

@@ -18,6 +18,8 @@ extension Arm64Emitter {
 
     private static func emitStmt(_ stmt: Stmt, retType: AlType, state: inout CodegenState) throws(Arm64EmitError) {
         switch stmt {
+            case .ghostBind:
+                break  // 0-graded ghost binding: erased at native codegen!
             case .letBind(let name, let tyExpr, let val), .asyncLetBind(let name, let tyExpr, let val),
                 .varBind(let name, let tyExpr, let val):
                 let varTy = tyExpr.map(resolveTypeExpr) ?? inferExprType(val, state: state, hint: retType)
@@ -237,7 +239,7 @@ extension Arm64Emitter {
 
     private static func resolveTypeExpr(_ ty: TypeExpr) -> AlType {
         switch ty {
-            case .secret(let i), .linear(let i), .optional(let i): return resolveTypeExpr(i)
+            case .secret(let i), .untrusted(let i), .linear(let i), .optional(let i): return resolveTypeExpr(i)
             case .named(let n, _):
                 switch n {
                     case "bool": return .bool

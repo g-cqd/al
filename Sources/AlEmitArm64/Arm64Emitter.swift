@@ -214,6 +214,8 @@ public enum Arm64Emitter {
     private static func blockContainsCall(_ block: BlockExpr) -> Bool {
         for stmt in block.statements {
             switch stmt {
+                case .ghostBind:
+                    break
                 case .letBind(_, _, let v), .asyncLetBind(_, _, let v), .varBind(_, _, let v),
                     .assign(_, _, let v), .memberAssign(_, _, _, let v), .expr(let v):
                     if exprContainsCall(v) { return true }

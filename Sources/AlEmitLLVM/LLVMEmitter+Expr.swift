@@ -98,11 +98,25 @@ extension LLVMEmitter {
             case .span(let elemTy) = slot.type.unwrappedSecret
         else { return "0" }
         let idxRaw = emitExpr(idx, hint: .usize, into: &ir)
-        let idx64 = coerceValue(idxRaw, from: inferExprType(idx, ir: ir, hint: .usize), to: .usize, into: &ir)
+        var idx64 = coerceValue(idxRaw, from: inferExprType(idx, ir: ir, hint: .usize), to: .usize, into: &ir)
         if ir.emitRuntimeChecks, let lenName = slot.lenName {
             let inBounds = ir.fresh("oob_ok")
             ir.emit("\(inBounds) = icmp ult i64 \(idx64), \(lenName)")
             emitTrapGuard(cond: inBounds, into: &ir)
+        }
+        // VellSSLH (Track 3 C3): speculative-load hardening inside `effects constant_time` functions!
+        // Masks the index data-flow to `[0, len)` and serializes speculation (`csdb` / `lfence`) before load.
+        if ir.isConstantTime, let lenName = slot.lenName {
+            let inRange = ir.fresh("slh_in")
+            let maskedIdx = ir.fresh("slh_idx")
+            ir.emit("\(inRange) = icmp ult i64 \(idx64), \(lenName)")
+            ir.emit("\(maskedIdx) = select i1 \(inRange), i64 \(idx64), i64 0")
+            if ir.platform == .linuxX86_64 {
+                ir.emit("call void asm sideeffect \"lfence\", \"~{memory}\"()")
+            } else {
+                ir.emit("call void asm sideeffect \"csdb\", \"~{memory}\"()")
+            }
+            idx64 = maskedIdx
         }
         let elemStr = llvmType(elemTy)
         let gep = ir.fresh("gep")
@@ -179,7 +193,9 @@ extension LLVMEmitter {
         args: [CallArg],
         into ir: inout IRBuilder
     ) -> String? {
-        if case .member(.ident("reflect"), "declassify") = callee, let first = args.first {
+        if case .member(.ident("reflect"), let rfn) = callee,
+            rfn == "declassify" || rfn == "endorse", let first = args.first
+        {
             let innerTy = inferExprType(first.value, ir: ir, hint: .i64).unwrappedSecret
             return emitExpr(first.value, hint: innerTy, into: &ir)
         }

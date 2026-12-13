@@ -3,6 +3,7 @@ public indirect enum TypeExpr: Sendable, Equatable, CustomStringConvertible {
     case named(name: String, args: [TypeExpr])
     case optional(TypeExpr)
     case secret(TypeExpr)
+    case untrusted(TypeExpr)
     case linear(TypeExpr)
     case comptimeFun(params: [TypeExpr], result: TypeExpr)
     case fnType(isolation: ActorIsolation, isAsync: Bool, isThrows: Bool, params: [TypeExpr], result: TypeExpr)
@@ -17,6 +18,8 @@ public indirect enum TypeExpr: Sendable, Equatable, CustomStringConvertible {
                 return "\(inner)?"
             case .secret(let inner):
                 return "secret \(inner)"
+            case .untrusted(let inner):
+                return "untrusted \(inner)"
             case .linear(let inner):
                 return "linear \(inner)"
             case .comptimeFun(let params, let result):

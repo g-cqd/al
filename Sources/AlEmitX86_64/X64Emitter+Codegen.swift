@@ -18,6 +18,8 @@ extension X64Emitter {
 
     private static func emitStmt(_ stmt: Stmt, retType: AlType, state: inout CodegenState) throws(X64EmitError) {
         switch stmt {
+            case .ghostBind:
+                break  // 0-graded ghost binding: erased at native codegen!
             case .letBind(let name, _, let val), .asyncLetBind(let name, _, let val),
                 .varBind(let name, _, let val):
                 let reg = try emitExpr(val, hint: retType, state: &state)

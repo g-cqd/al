@@ -302,6 +302,11 @@ extension Parser {
     }
 
     mutating func parseParam() throws(ParseError) -> ParamDecl {
+        var isGhost = false
+        if isIdent("ghost") {
+            advance()
+            isGhost = true
+        }
         var mode = parseParamMode()
         if isIdent("self") {
             advance()
@@ -310,7 +315,8 @@ extension Parser {
                 name: "self",
                 mode: mode,
                 type: .named(name: "Self", args: []),
-                defaultValue: nil
+                defaultValue: nil,
+                isGhost: isGhost
             )
         }
 
@@ -336,7 +342,14 @@ extension Parser {
             advance()
             defVal = try parseExpr()
         }
-        return ParamDecl(externalLabel: label, name: name, mode: mode, type: type, defaultValue: defVal)
+        return ParamDecl(
+            externalLabel: label,
+            name: name,
+            mode: mode,
+            type: type,
+            defaultValue: defVal,
+            isGhost: isGhost
+        )
     }
 
     private mutating func parseParamMode() -> ParamMode {

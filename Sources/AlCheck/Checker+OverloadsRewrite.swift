@@ -215,6 +215,10 @@ extension Checker {
                 let rv = rewriteOverloadExpr(val, ctx: ctx, expectedType: ty)
                 if let tn = ty.flatMap(overloadTypeBaseName) ?? inferOverloadTypeName(rv, ctx: ctx) { env[n] = tn }
                 return .asyncLetBind(name: n, type: ty, value: rv)
+            case .ghostBind(let n, let ty, let val):
+                let rv = rewriteOverloadExpr(val, ctx: ctx, expectedType: ty)
+                if let tn = ty.flatMap(overloadTypeBaseName) ?? inferOverloadTypeName(rv, ctx: ctx) { env[n] = tn }
+                return .ghostBind(name: n, type: ty, value: rv)
             case .assign(let t, let op, let val):
                 let expTy = env[t].map { TypeExpr.named(name: $0, args: []) }
                 return .assign(target: t, op: op, value: rewriteOverloadExpr(val, ctx: ctx, expectedType: expTy))

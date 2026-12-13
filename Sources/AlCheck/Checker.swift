@@ -21,10 +21,12 @@ public enum Checker {
         let enumLayouts: [String: EnumLayout]
         var inAwait: Bool = false
         var inTry: Bool = false
+        var inGhostContext: Bool = false
         var catchDepth: Int = 0
         var caughtErrorType: AlType?
         var env: [String: AlType] = [:]
         var immutableBindings: Set<String> = []
+        var ghostBindings: Set<String> = []
         var unconsumedLinear: Set<String> = []
         var consumedLinear: Set<String> = []
         var activeDeferBlocks: [(onError: Bool, body: BlockExpr)] = []
@@ -204,10 +206,7 @@ public enum Checker {
             )
             checkFunctionHeader(item.fn, module: module, ctx: &ctx)
             if item.fn.genericParams.isEmpty {
-                _ = checkBlock(item.fn.body, ctx: &ctx)
-                for leaked in ctx.unconsumedLinear.sorted() {
-                    ctx.error("linear value '\(leaked)' is never consumed before function exit")
-                }
+                checkFunctionBodyAndLeaks(item.fn.body, ctx: &ctx)
             }
             meta.diagnostics.append(contentsOf: ctx.diagnostics)
         }
@@ -259,6 +258,18 @@ extension Checker {
                 meta.registerFn(f, qualifiedName: f.name)
             case .sessionDecl, .comptimeBlock, .testDecl, .suiteDecl:
                 break
+        }
+    }
+
+    private static func checkFunctionBodyAndLeaks(_ body: BlockExpr, ctx: inout FunctionContext) {
+        let bodyTy = checkBlock(body, ctx: &ctx)
+        if let retTy = ctx.fnSigs[ctx.fnName]?.returnType, bodyTy.isUntrusted && !retTy.isUntrusted {
+            ctx.error(
+                "cannot return 'untrusted' value from trusted function '\(ctx.fnName)' without 'reflect.endorse(...)'"
+            )
+        }
+        for leaked in ctx.unconsumedLinear.sorted() {
+            ctx.error("linear value '\(leaked)' is never consumed before function exit")
         }
     }
 
@@ -345,6 +356,9 @@ extension Checker {
                     )
                 }
             ctx.env[param.name] = ty
+            if param.isGhost {
+                ctx.ghostBindings.insert(param.name)
+            }
             if param.mode != .mut {
                 ctx.immutableBindings.insert(param.name)
             }

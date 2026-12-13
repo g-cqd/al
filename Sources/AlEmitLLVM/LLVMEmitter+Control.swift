@@ -70,6 +70,9 @@ extension LLVMEmitter {
                 let ty = tyExpr.map(resolveTypeExpr) ?? inferExprType(val, ir: ir, hint: retType)
                 emitAsyncLetSpawn(name: name, type: ty, value: val, into: &ir)
 
+            case .ghostBind:
+                return  // 0-graded ghost binding: erased at native LLVM codegen!
+
             case .varBind(let name, let tyExpr, let val):
                 if emitBufferBindingIfNeeded(name: name, val: val, into: &ir) {
                     return
