@@ -230,16 +230,20 @@ extension Verifier {
                 }
                 if bindBufAllocation(name: name, val: val, env: &env, ctx: &ctx) { return nil }
                 if bindSliceBinding(name: name, val: val, env: &env, ctx: &ctx) { return nil }
-                let ty = tyExpr.map(resolveScalarType) ?? inferExprType(val, env: env, hint: targetType)
-                let lowered = lowerExpr(val, env: env, ctx: &ctx, hint: ty)
-                if let layout = scalarStructLayout(for: ty, layouts: ctx.structLayouts) {
-                    env[name] = SMTBinding(smt: lowered, type: ty)
+                if case .named(let sName, _) = tyExpr,
+                    let layout = ctx.structLayouts[sName]
+                {
+                    let structTy: AlType = .structType(sName)
+                    let lowered = lowerExpr(val, env: env, ctx: &ctx, hint: structTy)
+                    env[name] = SMTBinding(smt: lowered, type: structTy)
                     for field in layout.fields {
                         let fSym = ctx.havoc(field.type, prefix: "\(name)_\(field.name)")
                         env["\(name).\(field.name)"] = SMTBinding(smt: fSym, type: field.type)
                     }
                     return nil
                 }
+                let ty = tyExpr.map(resolveScalarType) ?? inferExprType(val, env: env, hint: targetType)
+                let lowered = lowerExpr(val, env: env, ctx: &ctx, hint: ty)
                 let sym = ctx.fresh(name)
                 ctx.decls.append("(declare-const \(sym) \(smtSort(for: ty)))")
                 ctx.assumptions.append("(assert (= \(sym) \(lowered)))")
