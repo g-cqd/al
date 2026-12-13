@@ -4,6 +4,8 @@
 /// hot path, `linear` FD ownership, direct `send`/`recv` over `Span<u8>`, and batched `kevent(2)`.
 proven mod al.std.net.reactor
 
+use al.std.core.ops
+
 /// Direct Darwin / POSIX kernel syscalls (zero C wrapper).
 native fun socket(_ domain: i32, _ kind: i32, _ proto: i32) -> i32
 native fun setsockopt(_ fd: i32, _ level: i32, _ opt: i32, _ val: Span<u32>, _ len: u32) -> i32
@@ -14,6 +16,7 @@ native fun accept(_ fd: i32, mut addr: Span<u8>, mut len: Span<u32>) -> i32
 native fun connect(_ fd: i32, _ addr: Span<u8>, _ len: u32) -> i32
 native fun send(_ fd: i32, _ buf: Span<u8>, _ len: usize, _ flags: i32) -> i64
 native fun recv(_ fd: i32, mut buf: Span<u8>, _ len: usize, _ flags: i32) -> i64
+native fun shutdown(_ fd: i32, _ how: i32) -> i32
 native fun close(_ fd: i32) -> i32
 native fun kqueue() -> i32
 native fun kevent(
@@ -51,6 +54,7 @@ pub struct Reactor {
     pub fun ev_add() -> u16 spec { ensures result == 0x0001 } { 0x0001 }
     pub fun ev_delete() -> u16 spec { ensures result == 0x0002 } { 0x0002 }
     pub fun ev_enable() -> u16 spec { ensures result == 0x0004 } { 0x0004 }
+    pub fun ev_disable() -> u16 spec { ensures result == 0x0008 } { 0x0008 }
     pub fun ev_clear() -> u16 spec { ensures result == 0x0020 } { 0x0020 }
     pub fun ev_eof() -> u16 spec { ensures result == 0x8000 } { 0x8000 }
     pub fun msg_dontwait() -> i32 spec { ensures result == 0x0080 } { 0x0080 }
@@ -142,17 +146,11 @@ pub struct Reactor {
 
     /// Encodes `127.0.0.1:port` Darwin `sockaddr_in` (16 bytes).
     pub fun encode_loopback(mut addr: Span<u8>, port: u16)
-    spec {
-        effects no_alloc, no_recursion
-        requires addr.len >= 16
-    } {
+    spec { effects no_alloc, no_recursion; requires addr.len >= 16 } {
         for i in 0..16 { addr[i] = 0 }
-        addr[0] = 16
-        addr[1] = 2
-        addr[2] = ((port >> 8) & 0xFF) as u8
-        addr[3] = (port & 0xFF) as u8
-        addr[4] = 127
-        addr[7] = 1
+        addr[0] = 16; addr[1] = 2
+        addr[2] = ((port >> 8) & 0xFF) as u8; addr[3] = (port & 0xFF) as u8
+        addr[4] = 127; addr[7] = 1
     }
 
     /// Tunes an accepted or connected TCP socket (`TCP_NODELAY` + `SO_NOSIGPIPE`).
@@ -235,13 +233,17 @@ pub struct Reactor {
     pub fun recv_nonblock(_ fd: i32, mut buf: Span<u8>, len n: usize) -> i64
     spec { effects no_alloc, no_recursion; requires n <= buf.len } { recv(fd, mut buf, n, Reactor.msg_dontwait()) }
 
+    /// Half-closes the write side (`SHUT_WR = 1`) for RFC 9112 §9.6 graceful error tear-down.
+    pub fun shutdown_write(_ fd: i32)
+    spec { effects no_alloc, no_recursion } { if fd >= 0 { let _s: i32 = shutdown(fd, 1) } }
+
     /// Closes a raw socket FD safely.
     pub fun close_fd(_ fd: i32)
     spec { effects no_alloc, no_recursion } { if fd >= 0 { let _c: i32 = close(fd) } }
 }
 
 /// Linear Darwin `kqueue(2)` event reactor (guaranteed exact-once `release()`).
-pub linear struct KqueueReactor {
+pub linear struct KqueueReactor: Releasable {
     let kq: i32
 
     pub fun raw_fd(self) -> i32 spec { ensures result == self.kq } { self.kq }
@@ -281,18 +283,25 @@ pub linear struct KqueueReactor {
         try self.apply_filter(fd: fd, filter: Reactor.evfilt_write(), flags: Reactor.ev_delete(), udata: 0)
     }
 
-    /// Waits up to `timeout_ms` for up to `max_events` ready events into `evs` (`evs.len >= max_events * 32`).
-    pub fun poll(self, mut evs: Span<u8>, max_events: i32, timeout_ms: u32) throws(ReactorError) -> i32
+    /// Submits `nchanges` queued filter updates AND waits up to `timeout_ms` for `max_events` in ONE syscall!
+    pub fun poll_batch(self, _ changes: Span<u8>, nchanges: i32, mut evs: Span<u8>, max_events: i32, timeout_ms: u32) throws(ReactorError) -> i32
     spec {
         effects no_alloc, no_recursion
+        requires nchanges >= 0 && nchanges <= 512 && ((nchanges as usize) *% 32) <= changes.len
         requires max_events >= 1 && max_events <= 512 && ((max_events as usize) *% 32) <= evs.len
     } {
-        var no_ch: Span<u8> = StackBuf.alloc(32)
         var ts: Span<u8> = StackBuf.alloc(16)
         Reactor.encode_timespec_ms(mut ts, ms: timeout_ms)
-        let n: i32 = kevent(self.kq, no_ch, 0, mut evs, max_events, ts)
+        let n: i32 = kevent(self.kq, changes, nchanges, mut evs, max_events, ts)
         if n < 0 { throw ReactorError.kevent_failed }
         n
+    }
+
+    /// Waits up to `timeout_ms` for up to `max_events` ready events into `evs` (`evs.len >= max_events * 32`).
+    pub fun poll(self, mut evs: Span<u8>, max_events: i32, timeout_ms: u32) throws(ReactorError) -> i32
+    spec { effects no_alloc, no_recursion; requires max_events >= 1 && max_events <= 512 && ((max_events as usize) *% 32) <= evs.len } {
+        var no_ch: Span<u8> = StackBuf.alloc(32)
+        try self.poll_batch(no_ch, nchanges: 0, mut evs, max_events: max_events, timeout_ms: timeout_ms)
     }
 
     pub fun release(move self)
@@ -323,7 +332,7 @@ test "KqueueReactor accepts non-blocking SO_REUSEPORT connection and echoes Span
         defer { Reactor.close_fd(sfd) }
         if sfd >= 0 {
             try reactor.register_read(fd: sfd, udata: 2)
-            var tx: Span<u8> = [72, 84, 84, 80] // "HTTP"
+            let tx: Span<u8> = "HTTP"
             let w: i64 = Reactor.send_span(cfd, tx, len: 4)
             let n2: i32 = try reactor.poll(mut evs, max_events: 8, timeout_ms: 1000)
             var rx: Span<u8> = StackBuf.alloc(16)
