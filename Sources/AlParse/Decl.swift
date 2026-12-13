@@ -39,12 +39,35 @@ public enum ActorIsolation: Sendable, Equatable {
     }
 }
 
+/// Associated type requirement inside a protocol (`associatedtype Body: View` or `type Body: View`).
+public struct AssociatedTypeDecl: Sendable, Equatable {
+    public let name: String
+    public let constraint: TypeExpr?
+
+    public init(name: String, constraint: TypeExpr? = nil) {
+        self.name = name
+        self.constraint = constraint
+    }
+}
+
+/// Conditional conformance constraint in `extend Box<T>: Proto where T: OtherProto`.
+public struct WhereConstraint: Sendable, Equatable {
+    public let typeParam: String
+    public let protocolName: String
+
+    public init(typeParam: String, protocolName: String) {
+        self.typeParam = typeParam
+        self.protocolName = protocolName
+    }
+}
+
 /// Protocol (behavioral interface) declaration (`pub protocol Instant { ... }`).
 public struct ProtocolDecl: Sendable, Equatable {
     public let isPublic: Bool
     public let name: String
     public let genericParams: [GenericParam]
     public let inheritedProtocols: [TypeExpr]
+    public let associatedTypes: [AssociatedTypeDecl]
     public let requirements: [FunctionDecl]
 
     public init(
@@ -52,32 +75,40 @@ public struct ProtocolDecl: Sendable, Equatable {
         name: String,
         genericParams: [GenericParam],
         inheritedProtocols: [TypeExpr] = [],
+        associatedTypes: [AssociatedTypeDecl] = [],
         requirements: [FunctionDecl]
     ) {
         self.isPublic = isPublic
         self.name = name
         self.genericParams = genericParams
         self.inheritedProtocols = inheritedProtocols
+        self.associatedTypes = associatedTypes
         self.requirements = requirements
     }
 }
 
-/// Type extension & retroactive/conditional conformance (`extend Type[: Proto] [where ...] { ... }`).
+/// Type extension & retroactive/conditional conformance (`extend Type[<T>][: Proto] [where T: P] { ... }`).
 public struct ExtendDecl: Sendable, Equatable {
     public let targetTypeName: String
+    public let genericParams: [GenericParam]
     public let isolation: ActorIsolation
     public let conformances: [TypeExpr]
+    public let whereConstraints: [WhereConstraint]
     public let methods: [FunctionDecl]
 
     public init(
         targetTypeName: String,
+        genericParams: [GenericParam] = [],
         isolation: ActorIsolation = .inherited,
         conformances: [TypeExpr] = [],
+        whereConstraints: [WhereConstraint] = [],
         methods: [FunctionDecl]
     ) {
         self.targetTypeName = targetTypeName
+        self.genericParams = genericParams
         self.isolation = isolation
         self.conformances = conformances
+        self.whereConstraints = whereConstraints
         self.methods = methods
     }
 }
@@ -323,6 +354,7 @@ public struct StructDecl: Sendable, Equatable {
     public let name: String
     public let genericParams: [GenericParam]
     public let conformances: [TypeExpr]
+    public let typeAliases: [String: TypeExpr]
     public let fields: [FieldDecl]
     public let methods: [FunctionDecl]
 
@@ -336,6 +368,7 @@ public struct StructDecl: Sendable, Equatable {
         name: String,
         genericParams: [GenericParam],
         conformances: [TypeExpr] = [],
+        typeAliases: [String: TypeExpr] = [:],
         fields: [FieldDecl],
         methods: [FunctionDecl]
     ) {
@@ -347,6 +380,7 @@ public struct StructDecl: Sendable, Equatable {
         self.name = name
         self.genericParams = genericParams
         self.conformances = conformances
+        self.typeAliases = typeAliases
         self.fields = fields
         self.methods = methods
     }

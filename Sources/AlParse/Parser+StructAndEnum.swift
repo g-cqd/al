@@ -12,11 +12,20 @@ extension Parser {
         let generics = try parseGenericParams()
         let conformances = try parseConformanceList()
         try expect(.lBrace, "'{'")
+        var typeAliases: [String: TypeExpr] = [:]
         var fields: [FieldDecl] = []
         var methods: [FunctionDecl] = []
 
         while current.kind != .rBrace && current.kind != .eof {
             var memberMods = try parseDeclModifiers()
+            if current.kind == .kwType || isIdent("type") || isIdent("typealias") {
+                advance()
+                let aliasName = try expectIdent("associated type name")
+                try expect(.eq, "'='")
+                typeAliases[aliasName] = try parseType()
+                consumeOptionalSemicolons()
+                continue
+            }
             switch current.kind {
                 case .kwLet, .kwVar:
                     let member = try parseStructFieldOrProperty(
@@ -59,6 +68,7 @@ extension Parser {
             name: name,
             genericParams: generics,
             conformances: conformances,
+            typeAliases: typeAliases,
             fields: fields,
             methods: methods
         )

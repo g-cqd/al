@@ -200,7 +200,9 @@ public enum LLVMEmitter {
                 return emitTypeMethods(s.methods, typeName: s.name, ctx: &ctx)
             case .enumDecl(let e): return emitTypeMethods(e.methods, typeName: e.name, ctx: &ctx)
             case .actorDecl(let a): return emitTypeMethods(a.methods, typeName: a.name, ctx: &ctx)
-            case .extendDecl(let ext): return emitTypeMethods(ext.methods, typeName: ext.targetTypeName, ctx: &ctx)
+            case .extendDecl(let ext):
+                guard ext.genericParams.isEmpty && ext.whereConstraints.isEmpty else { return "" }
+                return emitTypeMethods(ext.methods, typeName: ext.targetTypeName, ctx: &ctx)
             case .testDecl(let test): return emitTestFunctions(test, ctx: &ctx)
             case .suiteDecl(let suite):
                 return suite.tests.reduce(into: "") { acc, test in acc += emitTestFunctions(test, ctx: &ctx) }
@@ -229,7 +231,7 @@ public enum LLVMEmitter {
         var out = ""
         let concrete =
             isConcreteStruct(typeName, layouts: ctx.checked.structLayouts) || ctx.checked.enumLayouts[typeName] != nil
-        for m in methods {
+        for m in methods where m.genericParams.isEmpty {
             let hasSelf = m.params.contains { $0.name == "self" }
             if hasSelf && !concrete { continue }
             let q = "\(typeName).\(m.name)"

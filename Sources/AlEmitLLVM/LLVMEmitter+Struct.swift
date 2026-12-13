@@ -184,12 +184,22 @@ extension LLVMEmitter {
         }
     }
 
-    static func isConcreteStruct(_ name: String, layouts: [String: StructLayout]) -> Bool {
-        guard let layout = layouts[name], !layout.fields.isEmpty else { return false }
+    static func isConcreteStruct(
+        _ name: String,
+        layouts: [String: StructLayout],
+        visited: Set<String> = []
+    ) -> Bool {
+        guard !visited.contains(name), let layout = layouts[name], !layout.fields.isEmpty else { return false }
+        var nextVisited = visited
+        nextVisited.insert(name)
         return layout.fields.allSatisfy { field in
             switch field.type.unwrappedSecret {
-                case .bool, .u8, .u16, .u32, .i32, .u64, .i64, .usize, .f32, .f64: return true
-                default: return false
+                case .bool, .u8, .u16, .u32, .i32, .u64, .i64, .usize, .f32, .f64:
+                    return true
+                case .structType(let inner), .linear(let inner):
+                    return isConcreteStruct(inner, layouts: layouts, visited: nextVisited)
+                default:
+                    return false
             }
         }
     }

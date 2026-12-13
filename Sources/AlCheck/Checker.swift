@@ -145,15 +145,21 @@ public enum Checker {
     }
 
     public static func check(_ rawModule: ModuleFile) -> CheckedModule {
-        let module = normalizeOverloadsAndDefaults(rawModule)
         var meta = ModuleMetadata()
+        let protoNormalized = normalizeProtocolsAndGenericMethods(rawModule, diagnostics: &meta.diagnostics)
+        let module = normalizeOverloadsAndDefaults(protoNormalized)
         for decl in module.declarations {
             if case .enumDecl(let e) = decl { meta.enumNames.insert(e.name) }
         }
-        let specializedStructs = collectSpecializedStructs(from: module)
+        var specializedStructs = collectSpecializedStructs(from: module)
         for decl in module.declarations {
             collectDeclarationMetadata(decl, into: &meta)
         }
+        applyConditionalExtensions(
+            module: module,
+            specializedStructs: &specializedStructs,
+            typeConformances: &meta.typeConformances
+        )
         for specStruct in specializedStructs {
             collectDeclarationMetadata(.structDecl(specStruct), into: &meta)
         }
@@ -169,6 +175,8 @@ public enum Checker {
             typeConformances: meta.typeConformances,
             protocols: meta.protocols,
             fnSigs: meta.fnSigs,
+            linearTypes: meta.linearTypes,
+            enumNames: meta.enumNames,
             into: &meta.diagnostics
         )
         checkResourceEffectContracts(module: module, into: &meta.diagnostics)
@@ -238,6 +246,7 @@ extension Checker {
             case .protocolDecl(let p):
                 meta.protocols[p.name] = p
             case .extendDecl(let ext):
+                guard ext.genericParams.isEmpty && ext.whereConstraints.isEmpty else { break }
                 meta.typeConformances[ext.targetTypeName, default: []].append(contentsOf: ext.conformances)
                 for m in ext.methods {
                     meta.registerFn(
@@ -269,6 +278,7 @@ extension Checker {
                 case .actorDecl(let a):
                     for m in a.methods { out.append(("\(a.name).\(m.name)", a.name, m)) }
                 case .extendDecl(let ext):
+                    guard ext.genericParams.isEmpty && ext.whereConstraints.isEmpty else { continue }
                     for m in ext.methods { out.append(("\(ext.targetTypeName).\(m.name)", ext.targetTypeName, m)) }
                 case .protocolDecl, .sessionDecl, .comptimeBlock, .testDecl, .suiteDecl:
                     break

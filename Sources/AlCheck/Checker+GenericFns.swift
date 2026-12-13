@@ -64,7 +64,8 @@ private struct GenericFnScanner {
             instantiations[specName] == nil
         else { return }
         for (gp, arg) in zip(tmpl.genericParams, args) {
-            if let proto = gp.constraint, case .named(let argName, _) = arg {
+            if let proto = gp.constraint, case .named(let rawName, let inner) = arg {
+                let argName = inner.isEmpty ? rawName : (Checker.specializedStructName(rawName, args: inner) ?? rawName)
                 let conforms = typeConformances[argName] ?? []
                 if !conforms.contains(proto) {
                     diagnostics.append(

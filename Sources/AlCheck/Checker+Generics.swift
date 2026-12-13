@@ -8,17 +8,25 @@ extension Checker {
         guard !args.isEmpty else { return nil }
         var parts: [String] = []
         for arg in args {
-            switch arg {
-                case .intConstant(let v):
-                    parts.append("\(v)")
-                case .named(let n, let inner) where inner.isEmpty:
-                    if n.count == 1, n.first?.isUppercase == true { return nil }
-                    parts.append(n)
-                default:
-                    return nil
-            }
+            guard let part = mangledGenericTypeArg(arg) else { return nil }
+            parts.append(part)
         }
         return "\(base)__\(parts.joined(separator: "__"))"
+    }
+
+    private static func mangledGenericTypeArg(_ arg: TypeExpr) -> String? {
+        switch arg {
+            case .intConstant(let v):
+                return "\(v)"
+            case .named(let n, let inner):
+                if inner.isEmpty {
+                    if n.count == 1, n.first?.isUppercase == true { return nil }
+                    return n
+                }
+                return specializedStructName(n, args: inner)
+            default:
+                return nil
+        }
     }
 
     static func collectSpecializedStructs(from module: ModuleFile) -> [StructDecl] {

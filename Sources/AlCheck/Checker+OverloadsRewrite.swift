@@ -36,8 +36,10 @@ extension Checker {
                 return .extendDecl(
                     ExtendDecl(
                         targetTypeName: ed.targetTypeName,
+                        genericParams: ed.genericParams,
                         isolation: ed.isolation,
                         conformances: ed.conformances,
+                        whereConstraints: ed.whereConstraints,
                         methods: methods
                     )
                 )
@@ -97,6 +99,7 @@ extension Checker {
             name: sd.name,
             genericParams: sd.genericParams,
             conformances: sd.conformances,
+            typeAliases: sd.typeAliases,
             fields: sd.fields,
             methods: methods
         )

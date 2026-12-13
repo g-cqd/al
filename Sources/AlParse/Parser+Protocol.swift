@@ -8,8 +8,21 @@ extension Parser {
         let generics = try parseGenericParams()
         let inherited = try parseConformanceList()
         try expect(.lBrace, "'{'")
+        var assocTypes: [AssociatedTypeDecl] = []
         var reqs: [FunctionDecl] = []
         while current.kind != .rBrace && current.kind != .eof {
+            if current.kind == .kwType || isIdent("associatedtype") || isIdent("type") {
+                advance()
+                let aName = try expectIdent("associated type name")
+                var constraint: TypeExpr?
+                if current.kind == .colon {
+                    advance()
+                    constraint = try parseType()
+                }
+                assocTypes.append(AssociatedTypeDecl(name: aName, constraint: constraint))
+                consumeOptionalSemicolons()
+                continue
+            }
             let mMods = try parseDeclModifiers()
             reqs.append(try parseProtocolRequirement(mods: mMods))
             consumeOptionalSemicolons()
@@ -20,6 +33,7 @@ extension Parser {
             name: name,
             genericParams: generics,
             inheritedProtocols: inherited,
+            associatedTypes: assocTypes,
             requirements: reqs
         )
     }
@@ -65,15 +79,25 @@ extension Parser {
         )
     }
 
-    /// Parses `[isolated(main)] extend TypeName[<T>][: Proto1, Proto2] [where ...] { fun ... }`.
+    /// Parses `[isolated(main)] extend TypeName[<T>][: Proto1, Proto2] [where T: P, ...] { fun ... }`.
     mutating func parseExtendDecl(mods: DeclModifiers) throws(ParseError) -> ExtendDecl {
         advance()  // consume 'extend'
         let targetName = try expectIdent("extended type name")
-        _ = try parseGenericParams()
+        let generics = try parseGenericParams()
         let conformances = try parseConformanceList()
+        var whereClauses: [WhereConstraint] = []
         if isIdent("where") {
             advance()
-            while current.kind != .lBrace && current.kind != .eof { advance() }
+            while current.kind != .lBrace && current.kind != .eof {
+                let paramName = try expectIdent("constrained type parameter")
+                try expect(.colon, "':'")
+                let protoName = try expectIdent("protocol constraint name")
+                whereClauses.append(WhereConstraint(typeParam: paramName, protocolName: protoName))
+                guard current.kind == .comma else {
+                    break
+                }
+                advance()
+            }
         }
         try expect(.lBrace, "'{'")
         var methods: [FunctionDecl] = []
@@ -88,8 +112,10 @@ extension Parser {
         try expect(.rBrace, "'}'")
         return ExtendDecl(
             targetTypeName: targetName,
+            genericParams: generics,
             isolation: mods.isolation,
             conformances: conformances,
+            whereConstraints: whereClauses,
             methods: methods
         )
     }
