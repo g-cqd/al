@@ -2,11 +2,39 @@
 /// day numbers relative to 1970-01-01, leap years, month lengths and weekdays, for years -1,000,000..1,000,000.
 proven mod al.std.time.civil
 
-/// A calendar date.
-pub struct CivilDate {
+use al.std.core.ops
+
+/// A calendar date (`Comparable`, `Hashable`, array-literal constructible as `[year, month, day]`).
+pub struct CivilDate: Comparable, Hashable {
     let year: i64
     let month: u32
     let day: u32
+
+    /// Initializes a [[CivilDate]] from a 3-element array literal `[year, month, day]`.
+    pub fun from_array_literal(_ parts: Span<u64>) -> CivilDate
+    spec { effects no_alloc, no_recursion } {
+        if parts.len < 3 { return CivilDate(year: 1970, month: 1, day: 1) }
+        CivilDate(year: parts[0] as i64, month: parts[1] as u32, day: parts[2] as u32)
+    }
+
+    /// Value equality (`a == b`, derived `a != b`).
+    pub operator fun ==(self, _ other: CivilDate) -> bool
+    spec { effects no_alloc, no_recursion } {
+        self.year == other.year && self.month == other.month && self.day == other.day
+    }
+
+    /// Chronological strict ordering (`a < b`, derived `<=`, `>`, `>=`).
+    pub operator fun <(self, _ other: CivilDate) -> bool
+    spec { effects no_alloc, no_recursion } {
+        self.year < other.year
+            || (self.year == other.year && (self.month < other.month || (self.month == other.month && self.day < other.day)))
+    }
+
+    /// Deterministic 64-bit hash (`Hashable`).
+    pub fun hash_u64(self) -> u64
+    spec { effects no_alloc, no_recursion } {
+        ((self.year as u64) << 16) ^ ((self.month as u64) << 8) ^ (self.day as u64)
+    }
 
     /// `true` for Gregorian leap years (divisible by 4, except centuries not divisible by 400).
     pub fun is_leap_year(_ year: i64) -> bool
@@ -91,13 +119,14 @@ pub struct CivilDate {
 
 suite "Civil calendar" {
     test "known dates convert both ways" {
-        let epoch: CivilDate = CivilDate(year: 1970, month: 1, day: 1)
-        let leap: CivilDate = CivilDate(year: 2000, month: 2, day: 29)
-        let y2k38: CivilDate = CivilDate(year: 2038, month: 1, day: 19)
-        let before: CivilDate = CivilDate(year: 1969, month: 12, day: 31)
+        let epoch: CivilDate = [1970, 1, 1]
+        let leap: CivilDate = [2000, 2, 29]
+        let y2k38: CivilDate = [2038, 1, 19]
+        let before: CivilDate = [1969, 12, 31]
         let back: CivilDate = CivilDate.from_days(11016)
         epoch.to_days() == 0 && leap.to_days() == 11016 && y2k38.to_days() == 24855 && before.to_days() == -1
-            && back.year == 2000 && back.month == 2 && back.day == 29
+            && back == leap && back.hash_u64() == leap.hash_u64()
+            && before < epoch && epoch < leap && leap < y2k38
     }
 
     test "round trip over every day from 1600 to 2400" {

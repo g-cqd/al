@@ -1,8 +1,15 @@
 /// NIST FIPS 202 Keccak-f[1600] permutation, SHA3-256 / SHA3-512 and SHAKE128 / SHAKE256 (no heap, no tables in memory).
 proven mod al.std.crypto.keccak
 
+use al.std.crypto.constant_time
+
 /// Keccak-f[1600] over 25 little-endian 64-bit lanes indexed `x + 5 * y`.
-pub struct Keccak {
+pub struct Keccak: CryptographicDigest {
+    /// Default SHA3-256 digest length (`32` bytes).
+    pub fun digest_bytes() -> usize spec { effects no_alloc, no_recursion; ensures result == 32 } { 32 }
+
+    /// Default SHA3-256 sponge rate / block length (`136` bytes).
+    pub fun block_bytes() -> usize spec { effects no_alloc, no_recursion; ensures result == 136 } { 136 }
     /// Round constant `RC[i]` for round `i` in `[0, 23]` (FIPS 202 §3.2.5).
     pub fun round_constant(_ i: usize) -> u64
     spec {

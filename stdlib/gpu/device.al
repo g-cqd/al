@@ -1,6 +1,8 @@
 /// Typed linear Apple Silicon Metal GPU primitives (`MetalDevice`, `MetalQueue`, `MetalPipeline`, `MetalBuffer`, `MetalEncoder`) with `throws(MetalError)`.
 mod al.std.gpu.device
 
+use al.std.core.ops
+
 /// Typed error domain for Apple Silicon Metal GPU device, pipeline, and buffer operations.
 pub enum MetalError {
     case no_device
@@ -15,7 +17,7 @@ pub enum MetalError {
 ///
 /// Declared `linear` so `AlCheck` proves at compile time that every allocated buffer is
 /// explicitly released (`defer { buf.release() }` or `buf.release()`) and never double-released.
-pub linear struct MetalBuffer {
+pub linear struct MetalBuffer: Releasable {
     let handle: u64
     let contents: u64
     let byte_len: usize
@@ -49,7 +51,7 @@ pub linear struct MetalBuffer {
 }
 
 /// Linear compiled Apple Silicon Metal compute pipeline (`MTLComputePipelineState`).
-pub linear struct MetalPipeline {
+pub linear struct MetalPipeline: Releasable {
     let handle: u64
 
     /// Consumes this linear pipeline handle and releases the underlying `MTLComputePipelineState`.
@@ -99,7 +101,7 @@ pub struct MetalEncoder {
 }
 
 /// Linear Metal GPU command submission queue (`MTLCommandQueue`).
-pub linear struct MetalQueue {
+pub linear struct MetalQueue: Releasable {
     let handle: u64
 
     /// Allocates a command buffer and opens a compute command encoder on this queue.

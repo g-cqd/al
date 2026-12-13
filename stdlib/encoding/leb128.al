@@ -1,12 +1,21 @@
 /// Unsigned LEB128 (DWARF, WebAssembly, protobuf varints): 7 bits per byte, high bit set on every byte but the last.
 proven mod al.std.encoding.leb128
 
+use al.std.core.ops
 use al.std.encoding.base64
 
 /// A decoded value and how many input bytes it used.
-pub struct LebValue {
+pub struct LebValue: Equatable, Hashable {
     let value: u64
     let length: usize
+
+    /// Value equality (`a == b`, derived `a != b`).
+    pub operator fun ==(self, _ other: LebValue) -> bool
+    spec { effects no_alloc, no_recursion } { self.value == other.value && self.length == other.length }
+
+    /// Deterministic 64-bit hash (`Hashable`).
+    pub fun hash_u64(self) -> u64
+    spec { effects no_alloc, no_recursion } { self.value ^ (self.length as u64) }
 }
 
 pub struct Leb128 {

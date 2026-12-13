@@ -1,9 +1,16 @@
 /// Pure-`al` RFC 7693 BLAKE2b cryptographic hash function (`Blake2b.hash`) verified against official RFC test vectors.
 mod al.std.crypto.blake2b
 
+use al.std.crypto.constant_time
+
 /// RFC 7693 BLAKE2b cryptographic hash (1–64 byte digests) written in pure `al`.
 /// Uses SWAR nibble-packed `sigma` message schedule (zero table memory traffic!).
-pub struct Blake2b {
+pub struct Blake2b: CryptographicDigest {
+    /// Default BLAKE2b-512 digest length (`64` bytes).
+    pub fun digest_bytes() -> usize spec { effects no_alloc, no_recursion; ensures result == 64 } { 64 }
+
+    /// BLAKE2b compression block length (`128` bytes).
+    pub fun block_bytes() -> usize spec { effects no_alloc, no_recursion; ensures result == 128 } { 128 }
     private fun iv(_ i: usize) -> u64 {
         switch i {
             case 0 { 0x6a09e667f3bcc908 }
@@ -134,7 +141,7 @@ suite "RFC 7693 BLAKE2b (Pure al)" {
     }
 
     test "BLAKE2b-512 matches official RFC 7693 test vector for 'abc'" {
-        var msg: Span<u8> = ['a', 'b', 'c', 0]
+        let msg: Span<u8> = "abc"
         var digest: Span<u8> = StackBuf.alloc(64)
         Blake2b.hash(msg, byte_len: 3, mut digest, digest_len: 64)
         // RFC 7693 BLAKE2b-512("abc") = ba80a53f981c4d0d...d4009923

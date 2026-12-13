@@ -412,21 +412,34 @@ extension LLVMEmitter {
     }
 
     private static func emitShortCircuit(isAnd: Bool, lhs: Expr, rhs: Expr, into ir: inout IRBuilder) -> String {
+        let targetOp: BinaryOp = isAnd ? .and : .or
+        var operands: [Expr] = [rhs]
+        var cursor = lhs
+        while case .binary(let op, let innerL, let innerR) = cursor, op == targetOp {
+            operands.append(innerR)
+            cursor = innerL
+        }
+        operands.append(cursor)
+        operands.reverse()
+
         let slot = ir.fresh("sc_slot")
         ir.emit("\(slot) = alloca i1")
-        let lVal = emitExpr(lhs, hint: .bool, into: &ir)
-        ir.emit("store i1 \(lVal), ptr \(slot)")
-        let rhsLbl = ir.freshLabel("sc_rhs")
         let endLbl = ir.freshLabel("sc_end")
-        if isAnd {
-            ir.emitTerminator("br i1 \(lVal), label %\(rhsLbl), label %\(endLbl)")
-        } else {
-            ir.emitTerminator("br i1 \(lVal), label %\(endLbl), label %\(rhsLbl)")
+        for (idx, expr) in operands.enumerated() {
+            let val = emitExpr(expr, hint: .bool, into: &ir)
+            ir.emit("store i1 \(val), ptr \(slot)")
+            if idx + 1 < operands.count {
+                let nextLbl = ir.freshLabel("sc_next")
+                if isAnd {
+                    ir.emitTerminator("br i1 \(val), label %\(nextLbl), label %\(endLbl)")
+                } else {
+                    ir.emitTerminator("br i1 \(val), label %\(endLbl), label %\(nextLbl)")
+                }
+                ir.label(nextLbl)
+            } else {
+                ir.emitTerminator("br label %\(endLbl)")
+            }
         }
-        ir.label(rhsLbl)
-        let rVal = emitExpr(rhs, hint: .bool, into: &ir)
-        ir.emit("store i1 \(rVal), ptr \(slot)")
-        ir.emitTerminator("br label %\(endLbl)")
         ir.label(endLbl)
         let res = ir.fresh("sc")
         ir.emit("\(res) = load i1, ptr \(slot)")

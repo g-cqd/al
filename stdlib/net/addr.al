@@ -5,7 +5,7 @@ use al.std.core.ops
 use al.std.core.literals
 
 /// Network IPv4 address (`u32` host-order octets) & FormalSAT-proven byte-order conversions.
-pub struct Ipv4Addr: Equatable, ExpressibleByIntegerLiteral {
+pub struct Ipv4Addr: Comparable, Hashable, ExpressibleByIntegerLiteral {
     let raw: u32
 
     /// Initializes [[Ipv4Addr]] directly from a 32-bit integer literal (`let lo: Ipv4Addr = 0x7F000001`).
@@ -23,6 +23,14 @@ pub struct Ipv4Addr: Equatable, ExpressibleByIntegerLiteral {
     pub operator fun ==(self, _ other: Ipv4Addr) -> bool {
         self.raw == other.raw
     }
+
+    /// Numeric ordering on `Ipv4Addr` (`a < b`, derived `<=`, `>`, `>=`).
+    pub operator fun <(self, _ other: Ipv4Addr) -> bool {
+        self.raw < other.raw
+    }
+
+    /// Deterministic 64-bit hash (`Hashable`).
+    pub fun hash_u64(self) -> u64 { self.raw as u64 }
 
     /// Packs 4 IPv4 octets `a.b.c.d` into host-order `u32`.
     pub fun pack(_ a: u8, _ b: u8, _ c: u8, _ d: u8) -> u32
@@ -72,7 +80,7 @@ pub struct Ipv4Addr: Equatable, ExpressibleByIntegerLiteral {
 }
 
 /// IPv4 socket endpoint (`addr:port`).
-pub struct SocketAddrV4: Equatable {
+pub struct SocketAddrV4: Equatable, Hashable {
     let ip: u32
     let port: u16
 
@@ -80,6 +88,9 @@ pub struct SocketAddrV4: Equatable {
     pub operator fun ==(self, _ other: SocketAddrV4) -> bool {
         self.ip == other.ip && self.port == other.port
     }
+
+    /// Deterministic 64-bit hash (`Hashable`).
+    pub fun hash_u64(self) -> u64 { ((self.ip as u64) << 16) | (self.port as u64) }
 }
 
 suite "Ipv4Addr" {

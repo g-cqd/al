@@ -1,8 +1,10 @@
 proven mod al.std.crypto.sha256
 
+use al.std.crypto.constant_time
+
 /// FIPS 180-4 SHA-256 cryptographic hash in pure `al` (`effects no_alloc, no_recursion`,
 /// constant-time ARX primitives, zero dynamic allocation, verified against NIST FIPS 180-4 vectors).
-pub struct Sha256 {
+pub struct Sha256: CryptographicDigest {
     /// Digest size in bytes (`32` bytes = 256 bits).
     ///
     /// @req(FIPS-180-4)
@@ -226,7 +228,7 @@ suite "FIPS 180-4 SHA-256 Official NIST Test Vectors" {
     }
 
     test "SHA-256 \"abc\" matches ba7816bf8f01cfea...15ad" {
-        var msg: Span<u8> = [97, 98, 99]
+        let msg: Span<u8> = "abc"
         var digest: Span<u8> = StackBuf.alloc(32)
         Sha256.hash(msg, len: 3, mut digest)
         digest[0] == 0xba && digest[1] == 0x78 && digest[2] == 0x16 && digest[3] == 0xbf

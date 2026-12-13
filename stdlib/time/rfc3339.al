@@ -205,19 +205,15 @@ suite "RFC 3339" {
         let _n: usize = Rfc3339.format(samples, mut buf, at: 0)
         let back: i64 = try Rfc3339.parse(buf, len: 20)
         // "2026-12-13T17:15:20.987+01:00" is the same instant
-        let text: Str = "2026-12-13T17:15:20.987+01:00"
-        var off: Span<u8> = StackBuf.alloc(29)
-        for i in 0..29 { off[i] = RawBuf.str_byte(text, at: i) }
-        let shifted: i64 = try Rfc3339.parse(off, len: 29)
+        let off: Span<u8> = "2026-12-13T17:15:20.987+01:00"
+        let shifted: i64 = try Rfc3339.parse(off, len: off.len)
         back == samples && shifted == samples
     }
 
     test "malformed and out-of-range timestamps are rejected" {
-        let bad: Str = "2026-02-30T10:00:00Z"
-        var b: Span<u8> = StackBuf.alloc(20)
-        for i in 0..20 { b[i] = RawBuf.str_byte(bad, at: i) }
+        var b: Span<u8> = "2026-02-30T10:00:00Z"
         let invalid_day: bool = do {
-            let _s: i64 = try Rfc3339.parse(b, len: 20)
+            let _s: i64 = try Rfc3339.parse(b, len: b.len)
             false
         } catch _ {
             true
@@ -225,7 +221,7 @@ suite "RFC 3339" {
         b[9] = 49  // 2026-02-31 -> still invalid; now break the separator
         b[10] = 32
         let bad_sep: bool = do {
-            let _s: i64 = try Rfc3339.parse(b, len: 20)
+            let _s: i64 = try Rfc3339.parse(b, len: b.len)
             false
         } catch _ {
             true

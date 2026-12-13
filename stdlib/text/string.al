@@ -18,7 +18,7 @@ pub enum StringError {
 }
 
 /// Linear auto-growing NUL-terminated UTF-8 string (`String`) backed by `realloc`.
-pub linear struct String: MutableCollection, Equatable, ExpressibleByStringLiteral, ExpressibleByArrayLiteral {
+pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, EmptyInitializable, Releasable, ExpressibleByStringLiteral, ExpressibleByArrayLiteral {
     type Element = u8
     type ArrayLiteralElement = u8
     var data_ptr: u64

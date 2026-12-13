@@ -8,36 +8,30 @@ use al.std.core.literals
 /// while feeding exact range invariants directly into `FormalSAT`.
 
 /// Distance in whole millimeters (`0..1_000_000_000` mm = 1,000 km).
-pub struct Millimeters: Comparable, ExpressibleByIntegerLiteral {
+pub struct Millimeters: Comparable, Hashable, ExpressibleByIntegerLiteral {
     let value: u64
 
     /// Initializes [[Millimeters]] directly from a non-negative integer literal (`let d: Millimeters = 500`).
-    ///
     /// @req(AVIONICS-001)
     pub fun from_integer_literal(_ raw: i64) -> Millimeters
-    spec {
-        effects no_alloc, no_recursion
-        requires raw >= 0 && raw <= 1_000_000_000
-        ensures  result.value == raw as u64
-    } { Millimeters(value: raw as u64) }
+    spec { effects no_alloc, no_recursion; requires raw >= 0 && raw <= 1_000_000_000; ensures result.value == raw as u64 } {
+        Millimeters(value: raw as u64)
+    }
 
     /// Value equality (`a == b`, derived `a != b`).
-    ///
     /// @req(AVIONICS-001)
     pub operator fun ==(self, _ other: Millimeters) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        ensures result == (self.value == other.value)
-    } { self.value == other.value }
+    spec { effects no_alloc, no_recursion; ensures result == (self.value == other.value) } { self.value == other.value }
 
     /// Strict ordering (`a < b`, derived `<=`, `>`, `>=`).
-    ///
     /// @req(AVIONICS-001)
     pub operator fun <(self, _ other: Millimeters) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        ensures result == (self.value < other.value)
-    } { self.value < other.value }
+    spec { effects no_alloc, no_recursion; ensures result == (self.value < other.value) } { self.value < other.value }
+
+    /// Deterministic 64-bit hash (`Hashable`).
+    /// @req(AVIONICS-001)
+    pub fun hash_u64(self) -> u64
+    spec { effects no_alloc, no_recursion; ensures result == self.value } { self.value }
 
     /// Constructs a range-checked [[Millimeters]] quantity.
     ///
@@ -62,36 +56,30 @@ pub struct Millimeters: Comparable, ExpressibleByIntegerLiteral {
 }
 
 /// Altitude / distance in whole meters (`0..1_000_000` m = 1,000 km).
-pub struct Meters: Comparable, ExpressibleByIntegerLiteral {
+pub struct Meters: Comparable, Hashable, ExpressibleByIntegerLiteral {
     let value: u64
 
     /// Initializes [[Meters]] directly from a non-negative integer literal (`let alt: Meters = 250`).
-    ///
     /// @req(AVIONICS-001)
     pub fun from_integer_literal(_ raw: i64) -> Meters
-    spec {
-        effects no_alloc, no_recursion
-        requires raw >= 0 && raw <= 1_000_000
-        ensures  result.value == raw as u64
-    } { Meters(value: raw as u64) }
+    spec { effects no_alloc, no_recursion; requires raw >= 0 && raw <= 1_000_000; ensures result.value == raw as u64 } {
+        Meters(value: raw as u64)
+    }
 
     /// Value equality (`a == b`, derived `a != b`).
-    ///
     /// @req(AVIONICS-001)
     pub operator fun ==(self, _ other: Meters) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        ensures result == (self.value == other.value)
-    } { self.value == other.value }
+    spec { effects no_alloc, no_recursion; ensures result == (self.value == other.value) } { self.value == other.value }
 
     /// Strict ordering (`a < b`, derived `<=`, `>`, `>=`).
-    ///
     /// @req(AVIONICS-001)
     pub operator fun <(self, _ other: Meters) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        ensures result == (self.value < other.value)
-    } { self.value < other.value }
+    spec { effects no_alloc, no_recursion; ensures result == (self.value < other.value) } { self.value < other.value }
+
+    /// Deterministic 64-bit hash (`Hashable`).
+    /// @req(AVIONICS-001)
+    pub fun hash_u64(self) -> u64
+    spec { effects no_alloc, no_recursion; ensures result == self.value } { self.value }
 
     /// Checked addition operator (`a + b`).
     ///
@@ -141,36 +129,30 @@ pub struct Meters: Comparable, ExpressibleByIntegerLiteral {
 }
 
 /// Duration in whole microseconds (`0..86_400_000_000` = 24h bounded mission window).
-pub struct Microseconds: Comparable, ExpressibleByIntegerLiteral {
+pub struct Microseconds: Comparable, Hashable, ExpressibleByIntegerLiteral {
     let value: u64
 
     /// Initializes [[Microseconds]] directly from a non-negative integer literal (`let us: Microseconds = 5_000`).
-    ///
     /// @req(AVIONICS-002)
     pub fun from_integer_literal(_ raw: i64) -> Microseconds
-    spec {
-        effects no_alloc, no_recursion
-        requires raw >= 0 && raw <= 86_400_000_000
-        ensures  result.value == raw as u64
-    } { Microseconds(value: raw as u64) }
+    spec { effects no_alloc, no_recursion; requires raw >= 0 && raw <= 86_400_000_000; ensures result.value == raw as u64 } {
+        Microseconds(value: raw as u64)
+    }
 
     /// Value equality (`a == b`, derived `a != b`).
-    ///
     /// @req(AVIONICS-002)
     pub operator fun ==(self, _ other: Microseconds) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        ensures result == (self.value == other.value)
-    } { self.value == other.value }
+    spec { effects no_alloc, no_recursion; ensures result == (self.value == other.value) } { self.value == other.value }
 
     /// Strict ordering (`a < b`, derived `<=`, `>`, `>=`).
-    ///
     /// @req(AVIONICS-002)
     pub operator fun <(self, _ other: Microseconds) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        ensures result == (self.value < other.value)
-    } { self.value < other.value }
+    spec { effects no_alloc, no_recursion; ensures result == (self.value < other.value) } { self.value < other.value }
+
+    /// Deterministic 64-bit hash (`Hashable`).
+    /// @req(AVIONICS-002)
+    pub fun hash_u64(self) -> u64
+    spec { effects no_alloc, no_recursion; ensures result == self.value } { self.value }
 
     /// Constructs a [[Microseconds]] duration.
     ///
@@ -198,36 +180,30 @@ pub struct Microseconds: Comparable, ExpressibleByIntegerLiteral {
 }
 
 /// Constrained financial / telemetry ratio in basis points (`0..10_000`, `100 bps == 1%`).
-pub struct BasisPoints: Comparable, ExpressibleByIntegerLiteral {
+pub struct BasisPoints: Comparable, Hashable, ExpressibleByIntegerLiteral {
     let value: u16
 
     /// Initializes [[BasisPoints]] directly from a bounded integer literal (`let fee: BasisPoints = 2500`).
-    ///
     /// @req(AVIONICS-003)
     pub fun from_integer_literal(_ raw: i64) -> BasisPoints
-    spec {
-        effects no_alloc, no_recursion
-        requires raw >= 0 && raw <= 10_000
-        ensures  result.value == raw as u16
-    } { BasisPoints(value: raw as u16) }
+    spec { effects no_alloc, no_recursion; requires raw >= 0 && raw <= 10_000; ensures result.value == raw as u16 } {
+        BasisPoints(value: raw as u16)
+    }
 
     /// Value equality (`a == b`, derived `a != b`).
-    ///
     /// @req(AVIONICS-003)
     pub operator fun ==(self, _ other: BasisPoints) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        ensures result == (self.value == other.value)
-    } { self.value == other.value }
+    spec { effects no_alloc, no_recursion; ensures result == (self.value == other.value) } { self.value == other.value }
 
     /// Strict ordering (`a < b`, derived `<=`, `>`, `>=`).
-    ///
     /// @req(AVIONICS-003)
     pub operator fun <(self, _ other: BasisPoints) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        ensures result == (self.value < other.value)
-    } { self.value < other.value }
+    spec { effects no_alloc, no_recursion; ensures result == (self.value < other.value) } { self.value < other.value }
+
+    /// Deterministic 64-bit hash (`Hashable`).
+    /// @req(AVIONICS-003)
+    pub fun hash_u64(self) -> u64
+    spec { effects no_alloc, no_recursion; ensures result == (self.value as u64) } { self.value as u64 }
 
     /// Clamps any raw `u16` into the valid `[0, 10_000]` basis-point range.
     ///
@@ -254,36 +230,30 @@ pub struct BasisPoints: Comparable, ExpressibleByIntegerLiteral {
 }
 
 /// Non-zero TCP/UDP port number (`1..65_535`).
-pub struct PortNumber: Comparable, ExpressibleByIntegerLiteral {
+pub struct PortNumber: Comparable, Hashable, ExpressibleByIntegerLiteral {
     let value: u16
 
     /// Initializes [[PortNumber]] directly from a valid port literal (`let https: PortNumber = 443`).
-    ///
     /// @req(AVIONICS-004)
     pub fun from_integer_literal(_ raw: i64) -> PortNumber
-    spec {
-        effects no_alloc, no_recursion
-        requires raw >= 1 && raw <= 65_535
-        ensures  result.value == raw as u16
-    } { PortNumber(value: raw as u16) }
+    spec { effects no_alloc, no_recursion; requires raw >= 1 && raw <= 65_535; ensures result.value == raw as u16 } {
+        PortNumber(value: raw as u16)
+    }
 
     /// Value equality (`a == b`, derived `a != b`).
-    ///
     /// @req(AVIONICS-004)
     pub operator fun ==(self, _ other: PortNumber) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        ensures result == (self.value == other.value)
-    } { self.value == other.value }
+    spec { effects no_alloc, no_recursion; ensures result == (self.value == other.value) } { self.value == other.value }
 
     /// Strict ordering (`a < b`, derived `<=`, `>`, `>=`).
-    ///
     /// @req(AVIONICS-004)
     pub operator fun <(self, _ other: PortNumber) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        ensures result == (self.value < other.value)
-    } { self.value < other.value }
+    spec { effects no_alloc, no_recursion; ensures result == (self.value < other.value) } { self.value < other.value }
+
+    /// Deterministic 64-bit hash (`Hashable`).
+    /// @req(AVIONICS-004)
+    pub fun hash_u64(self) -> u64
+    spec { effects no_alloc, no_recursion; ensures result == (self.value as u64) } { self.value as u64 }
 
     /// Returns `true` if `port` is a valid non-zero transport port (`>= 1`).
     ///

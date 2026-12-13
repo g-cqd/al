@@ -1,6 +1,8 @@
 /// Pure-`al` POSIX BSD TCP sockets (`TcpListener`, `TcpStream`) with Darwin `kqueue(2)` readiness, typed `throws(NetError)`, and `FakeTransport`.
 mod al.std.net.tcp
 
+use al.std.core.ops
+
 /// Direct POSIX / Darwin `libSystem.B.dylib` native OS syscalls (zero Swift bridge, zero C wrapper!).
 native fun socket(_ domain: i32, _ kind: i32, _ proto: i32) -> i32
 native fun setsockopt(_ fd: i32, _ level: i32, _ opt: i32, _ val: Span<u32>, _ len: u32) -> i32
@@ -42,7 +44,7 @@ pub protocol SocketTransport {
 ///
 /// Declared `linear` so `AlCheck` proves at compile time that every open socket descriptor
 /// is closed on both normal return and `throw` paths with zero descriptor leaks.
-pub linear struct TcpStream {
+pub linear struct TcpStream: Releasable {
     let fd: i32
     let peer_port: u16
 
@@ -108,7 +110,7 @@ pub linear struct TcpStream {
 }
 
 /// Linear POSIX TCP listening socket bound to a local IPv4 address and port.
-pub linear struct TcpListener {
+pub linear struct TcpListener: Releasable {
     let fd: i32
     let local_port: u16
 

@@ -289,12 +289,10 @@ suite "RFC 8439 Poly1305 & ChaCha20-Poly1305 AEAD Official Vectors" {
             0x4a, 0xbf, 0xf6, 0xaf, 0x41, 0x49, 0xf5, 0x1b
         ]
 
-        let txt: Str = "Cryptographic Forum Research Group"
-        var msg: Span<u8> = StackBuf.alloc(34)
-        for i in 0..34 { msg[i] = RawBuf.str_byte(txt, at: i) }
+        let msg: Span<u8> = "Cryptographic Forum Research Group"
 
         var tag: Span<u8> = StackBuf.alloc(16)
-        Poly1305.mac(key, msg, len: 34, mut tag)
+        Poly1305.mac(key, msg, len: msg.len, mut tag)
 
         // Expected RFC 8439 §2.5.2 tag: a8:06:1d:c1:30:51:36:c6:c2:2b:8b:af:0c:01:27:a9
         Poly1305.tag_bytes() == 16 && Poly1305.key_bytes() == 32
@@ -310,9 +308,7 @@ suite "RFC 8439 Poly1305 & ChaCha20-Poly1305 AEAD Official Vectors" {
         var nonce: Span<u8> = [0x07, 0x00, 0x00, 0x00, 0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47]
         var aad: Span<u8> = [0x50, 0x51, 0x52, 0x53, 0xc0, 0xc1, 0xc2, 0xc3, 0xc4, 0xc5, 0xc6, 0xc7]
 
-        let s: Str = "Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, sunscreen would be it."
-        var pt: Span<u8> = StackBuf.alloc(114)
-        for i in 0..114 { pt[i] = RawBuf.str_byte(s, at: i) }
+        let pt: Span<u8> = "Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, sunscreen would be it."
         var ct: Span<u8> = StackBuf.alloc(114)
         var tag: Span<u8> = StackBuf.alloc(16)
         var dec: Span<u8> = StackBuf.alloc(114)

@@ -194,6 +194,8 @@ extension LLVMEmitter {
                     case "alloc_u32": (.u32, "i32")
                     case "alloc_f32": (.f32, "float")
                     case "alloc_u64": (.u64, "i64")
+                    case "alloc_i64": (.i64, "i64")
+                    case "alloc_f64": (.f64, "double")
                     default: nil
                 }
             guard let spec else { return false }
@@ -229,6 +231,8 @@ extension LLVMEmitter {
                     case "alloc_u32": (.u32, 4)
                     case "alloc_f32": (.f32, 4)
                     case "alloc_u64": (.u64, 8)
+                    case "alloc_i64": (.i64, 8)
+                    case "alloc_f64": (.f64, 8)
                     default: nil
                 }
             guard let spec else { return false }

@@ -26,7 +26,7 @@ pub protocol ControllableClock: ClockSource {
 }
 
 /// Monotonic nanosecond instant unit conforming to [[Instant]], [[Comparable]], and [[ExpressibleByIntegerLiteral]].
-pub struct Nanoseconds: Instant, Comparable, ExpressibleByIntegerLiteral {
+pub struct Nanoseconds: Instant, Comparable, Hashable, ExpressibleByIntegerLiteral {
     let raw_ns: u64
 
     /// Initializes [[Nanoseconds]] directly from a non-negative integer literal (`let dt: Nanoseconds = 500_000`).
@@ -41,6 +41,9 @@ pub struct Nanoseconds: Instant, Comparable, ExpressibleByIntegerLiteral {
 
     /// Strict ordering (`a < b`, derived `<=`, `>`, `>=`).
     pub operator fun <(self, _ other: Nanoseconds) -> bool { self.raw_ns < other.raw_ns }
+
+    /// Deterministic 64-bit hash (`Hashable`).
+    pub fun hash_u64(self) -> u64 { self.raw_ns }
 
     /// Returns the monotonic epoch origin (`0` ns), satisfying the [[Instant]] protocol law.
     pub fun zero() -> u64 { 0 }

@@ -21,7 +21,7 @@ pub enum FinanceError {
 
 /// Exact base-10 fixed-point financial amount scaled by `10_000` (4 fractional decimal digits:
 /// `$1.0000` == `10_000` ticks, `$0.01` == `100` ticks). Zero IEEE-754 binary rounding error.
-pub struct Decimal64: Comparable, ExpressibleByIntegerLiteral {
+pub struct Decimal64: Comparable, Hashable, Additive, ExpressibleByIntegerLiteral {
     let ticks: i64
 
     /// Initializes [[Decimal64]] directly from a whole currency unit literal (`let d: Decimal64 = 12`).
@@ -33,6 +33,12 @@ pub struct Decimal64: Comparable, ExpressibleByIntegerLiteral {
         requires units >= -100_000_000_000 && units <= 100_000_000_000
         ensures  result.ticks == units * 10_000
     } { Decimal64(ticks: units * 10_000) }
+
+    /// Deterministic 64-bit hash (`Hashable`).
+    ///
+    /// @req(FIN-001)
+    pub fun hash_u64(self) -> u64
+    spec { effects no_alloc, no_recursion } { self.ticks as u64 }
 
     /// Exact value equality (`a == b`, derived `a != b`).
     ///
@@ -62,6 +68,17 @@ pub struct Decimal64: Comparable, ExpressibleByIntegerLiteral {
         requires other.ticks >= -1_000_000_000_000_000 && other.ticks <= 1_000_000_000_000_000
         ensures  result.ticks == self.ticks + other.ticks
     } { Decimal64(ticks: self.ticks + other.ticks) }
+
+    /// Exact checked subtraction operator (`a - b`).
+    ///
+    /// @req(FIN-002)
+    pub operator fun -(self, _ other: Decimal64) -> Decimal64
+    spec {
+        effects no_alloc, no_recursion
+        requires self.ticks >= -1_000_000_000_000_000 && self.ticks <= 1_000_000_000_000_000
+        requires other.ticks >= -1_000_000_000_000_000 && other.ticks <= 1_000_000_000_000_000
+        ensures  result.ticks == self.ticks - other.ticks
+    } { Decimal64(ticks: self.ticks - other.ticks) }
 
     /// Decimal scale factor (`10_000` ticks per whole currency unit).
     ///
@@ -232,6 +249,8 @@ suite "Exact Financial Decimal64 & Double-Entry Ledger Conservation" {
         Decimal64.scale() == 10_000
             && s == 130_000
             && d_sum == 13
+            && (d_sum - d2) == d
+            && d.hash_u64() == 123_456
             && d2 < d && d > d2 && d != d2
             && diff == 120_000
             && tie_odd == 2

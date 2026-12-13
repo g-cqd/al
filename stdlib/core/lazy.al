@@ -9,6 +9,13 @@
 /// - Initialization (`try_begin_init`, `commit_init`, `get_or_set`) makes mutation explicit (`mut self`).
 proven mod al.std.core.lazy
 
+use al.std.core.ops
+
+/// Common protocol for verified single-initialization cells (`LazyCell`, `OnceLock`).
+pub protocol OnceInitializable: EmptyInitializable {
+    fun is_ready(self) -> bool
+}
+
 /// Typed errors for lazy initialization cells (zero-cost `throws(LazyError)`).
 pub enum LazyError {
     case Uninitialized
@@ -90,18 +97,21 @@ pub struct LazyState {
 ///
 /// Unlike `lazy var`, reading (`try_get`) never mutates `self`, and re-entrant initialization
 /// (`state == 1`) deterministically throws `LazyError.ReentrantInit` instead of recursing forever.
-pub struct LazyCell {
+pub struct LazyCell: OnceInitializable {
     var state: u8
     var value: u64
+
+    /// Creates an uninitialized `LazyCell` (`var c: LazyCell = .()`).
+    /// @req(LAZY-002)
+    pub fun empty() -> LazyCell
+    spec { effects no_alloc, no_recursion; ensures result.state == 0 && result.value == 0 } {
+        LazyCell(state: 0, value: 0)
+    }
 
     /// Creates an uninitialized `LazyCell`.
     /// @req(LAZY-002)
     pub fun new() -> LazyCell
-    spec {
-        effects no_alloc, no_recursion
-        ensures result.state == 0
-        ensures result.value == 0
-    } {
+    spec { effects no_alloc, no_recursion; ensures result.state == 0 && result.value == 0 } {
         LazyCell(state: 0, value: 0)
     }
 
@@ -182,30 +192,41 @@ pub struct LazyCell {
 ///
 /// Once `set` succeeds, the stored value is guaranteed never to be overwritten, and subsequent
 /// `set` attempts fail explicitly with `LazyError.AlreadyInitialized`.
-pub struct OnceLock {
+pub struct OnceLock: OnceInitializable {
     var state: u8
     var value: u64
+
+    /// Creates an empty `OnceLock` (`var lock: OnceLock = .()`).
+    /// @req(LAZY-003)
+    pub fun empty() -> OnceLock
+    spec { effects no_alloc, no_recursion; ensures result.state == 0 && result.value == 0 } {
+        OnceLock(state: 0, value: 0)
+    }
 
     /// Creates an empty `OnceLock`.
     /// @req(LAZY-003)
     pub fun new() -> OnceLock
-    spec {
-        effects no_alloc, no_recursion
-        ensures result.state == 0
-        ensures result.value == 0
-    } {
+    spec { effects no_alloc, no_recursion; ensures result.state == 0 && result.value == 0 } {
         OnceLock(state: 0, value: 0)
+    }
+
+    /// Protocol conformance: returns `true` iff the lock has been permanently initialized.
+    /// @req(LAZY-003)
+    pub fun is_ready(self) -> bool
+    spec { effects no_alloc, no_recursion; ensures result == (self.state == 2) } { self.state == 2 }
+
+    /// Protocol conformance: non-mutating read, throwing `LazyError.Uninitialized` if unset.
+    /// @req(LAZY-003)
+    pub fun try_get(self) throws(LazyError) -> u64
+    spec { effects no_alloc, no_recursion } {
+        if self.state != 2 { throw LazyError.Uninitialized }
+        self.value
     }
 
     /// Returns `true` iff the lock has been permanently initialized.
     /// @req(LAZY-003)
     pub fun is_initialized(self) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        ensures result == (self.state == 2)
-    } {
-        self.state == 2
-    }
+    spec { effects no_alloc, no_recursion; ensures result == (self.state == 2) } { self.state == 2 }
 
     /// Sets the value exactly once; fails with `LazyError.AlreadyInitialized` on any second write.
     /// @req(LAZY-003)
@@ -245,7 +266,7 @@ suite "FormalSAT-Verified LazyCell & OnceLock State Machines" {
     }
 
     test "LazyCell two-phase init, re-entrancy trap, poisoning & idempotent get_or_set" {
-        var cell: LazyCell = LazyCell.new()
+        var cell: LazyCell = .()
         let before_uninit: bool = do {
             let _ = try cell.try_get()
             false
@@ -269,7 +290,7 @@ suite "FormalSAT-Verified LazyCell & OnceLock State Machines" {
         }
 
         // Poisoning on failed init permanently rejects subsequent reads
-        var bad: LazyCell = LazyCell.new()
+        var bad: LazyCell = .()
         let poison_ok: bool = do {
             try bad.begin_init()
             bad.poison()
@@ -287,8 +308,8 @@ suite "FormalSAT-Verified LazyCell & OnceLock State Machines" {
     }
 
     test "OnceLock enforces first-writer-wins immutability and non-mutating reads" {
-        var lock: OnceLock = OnceLock.new()
-        let empty_ok: bool = !lock.is_initialized()
+        var lock: OnceLock = .()
+        let empty_ok: bool = !lock.is_ready()
         let ok: bool = do {
             try lock.set(777)
             let v: u64 = try lock.get()

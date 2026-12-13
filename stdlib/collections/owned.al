@@ -1,5 +1,6 @@
 mod al.std.collections.owned
 
+use al.std.core.ops
 use al.std.core.literals
 use al.std.collections.sequence
 
@@ -12,7 +13,8 @@ pub enum OwnedError {
 }
 
 /// Generic linear auto-growing heap-backed vector (`OwnedVec<T>`) backed by `realloc` + typed `RawBuf`.
-pub linear struct OwnedVec<T>: ExpressibleByArrayLiteral {
+pub linear struct OwnedVec<T>: MutableCollection, EmptyInitializable, Releasable, ExpressibleByArrayLiteral {
+    type Element = T
     type ArrayLiteralElement = T
     var data_ptr: u64
     var len: usize
@@ -48,6 +50,10 @@ pub linear struct OwnedVec<T>: ExpressibleByArrayLiteral {
 
     pub fun count(self) -> usize spec { ensures result == self.len } { self.len }
     pub fun capacity(self) -> usize spec { ensures result == self.cap } { self.cap }
+    pub subscript(self, _ idx: usize) -> T { RawBuf.load<T>(self.data_ptr, at: idx as u64) }
+    pub subscript(mut self, _ idx: usize, _ val: T) {
+        if idx < self.len && self.data_ptr != 0 { RawBuf.store<T>(self.data_ptr, at: idx as u64, val) }
+    }
 
     private fun grow(mut self) throws(OwnedError) {
         if self.cap >= 268_435_456 { throw OwnedError.allocation_failed }
@@ -92,7 +98,7 @@ pub linear struct OwnedVec<T>: ExpressibleByArrayLiteral {
 ///
 /// Declared `linear` so `AlCheck` proves at compile time that every `OwnedVecU64` is
 /// explicitly released (`defer { v.release() }`) on both normal return and `throw` paths.
-pub linear struct OwnedVecU64: MutableCollection, ExpressibleByArrayLiteral {
+pub linear struct OwnedVecU64: MutableCollection, EmptyInitializable, Releasable, ExpressibleByArrayLiteral {
     type Element = u64
     type ArrayLiteralElement = u64
     var data_ptr: u64
@@ -168,7 +174,7 @@ pub linear struct OwnedVecU64: MutableCollection, ExpressibleByArrayLiteral {
 }
 
 /// Linear auto-rehashing open-addressing `u64 -> u64` hash map (doubles at > 70% load factor).
-pub linear struct OwnedMapU64 {
+pub linear struct OwnedMapU64: Releasable {
     var keys_ptr: u64
     var vals_ptr: u64
     var states_ptr: u64

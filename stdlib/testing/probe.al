@@ -1,6 +1,8 @@
 /// Concurrent async test synchronization primitives (`EventProbe`, `AsyncGate`, `AsyncLatch`) for zero-sleep deterministic rendezvous.
 mod al.std.testing.probe
 
+use al.std.core.ops
+use al.std.core.literals
 use al.std.concurrency.atomic
 use al.std.concurrency.sync
 
@@ -57,9 +59,17 @@ pub struct EventProbe<Event> {
     }
 }
 
-/// One-shot async gate (`AsyncGate`): starts closed (`0`), opens permanently (`1`), waking all waiters.
-pub struct AsyncGate {
+/// One-shot async gate (`AsyncGate`): starts closed (`false`), opens permanently (`true`), waking all waiters.
+pub struct AsyncGate: Equatable, ExpressibleByBooleanLiteral {
     var is_open: bool
+
+    /// Initializes an [[AsyncGate]] directly from a boolean literal (`var gate: AsyncGate = false`).
+    pub fun from_boolean_literal(_ open: bool) -> AsyncGate
+    spec { ensures result.is_open == open } { AsyncGate(is_open: open) }
+
+    /// Value equality (`a == b`, derived `a != b`).
+    pub operator fun ==(self, _ other: AsyncGate) -> bool
+    spec { ensures result == (self.is_open == other.is_open) } { self.is_open == other.is_open }
 
     /// Opens the gate monotonically (`false -> true`, idempotent once open).
     pub fun open(_ currently_open: bool) -> bool
@@ -71,8 +81,18 @@ pub struct AsyncGate {
 }
 
 /// Countdown synchronization latch (`AsyncLatch`): releases once `remaining` reaches `0`.
-pub struct AsyncLatch {
+pub struct AsyncLatch: Equatable, ExpressibleByIntegerLiteral {
     var remaining: u32
+
+    /// Initializes an [[AsyncLatch]] directly from an integer literal (`var latch: AsyncLatch = 2`).
+    pub fun from_integer_literal(_ count: i64) -> AsyncLatch
+    spec { requires count >= 0 && count <= 0xFFFFFFFF; ensures result.remaining == count as u32 } {
+        AsyncLatch(remaining: count as u32)
+    }
+
+    /// Value equality (`a == b`, derived `a != b`).
+    pub operator fun ==(self, _ other: AsyncLatch) -> bool
+    spec { ensures result == (self.remaining == other.remaining) } { self.remaining == other.remaining }
 
     /// Decrements remaining count without underflow.
     pub fun count_down(_ remaining: u32) -> u32
@@ -132,12 +152,15 @@ suite "EventProbe<Event>, AsyncGate & AsyncLatch" {
     }
 
     test "Stateful AsyncLatch counts down via mut self and AsyncGate opens monotonically" {
-        var latch: AsyncLatch = AsyncLatch.create(2)
+        let closed_gate: AsyncGate = false
+        var latch: AsyncLatch = 2
         let r1: u32 = latch.arrive()
         let r2: u32 = latch.arrive()
-        AsyncGate.open(false)
+        closed_gate == false
+            && AsyncGate.open(closed_gate.is_open)
             && r1 == 1
             && r2 == 0
+            && latch == 0
             && latch.done()
             && latch.arrive() == 0
     }

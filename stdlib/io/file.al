@@ -1,6 +1,8 @@
 /// Linear POSIX file handles (`File`) with typed `throws(IoError)`, production `PosixFileSystem`, and zero-disk `InMemoryFileSystem`.
 mod al.std.io.file
 
+use al.std.core.ops
+
 /// Direct POSIX / Darwin `libSystem.B.dylib` file I/O syscalls (zero Swift runtime!).
 native fun open(_ path: Str, _ flags: i32, _ mode: u32) -> i32
 native fun write(_ fd: i32, _ buf: Str, _ len: usize) -> i64
@@ -27,7 +29,7 @@ pub protocol FileSystem {
 }
 
 /// Linear POSIX file descriptor handle — must be explicitly closed (`defer { file.release() }`).
-pub linear struct File {
+pub linear struct File: Releasable {
     let fd: i32
 
     /// Returns the underlying open POSIX file descriptor integer.

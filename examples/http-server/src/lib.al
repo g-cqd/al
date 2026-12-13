@@ -1,20 +1,20 @@
 mod http_server
 
 use al.std.net.tcp
-use al.std.text.string_buf
+use al.std.text.string
 use al.std.concurrency.atomic
 
 /// Pure-`al` multi-threaded HTTP/1.1 loopback server using linear [[TcpListener]]/[[TcpStream]],
-/// typed `throws(NetError)`, linear [[StringBuf]], and concurrent `async let` workers.
+/// typed `throws(NetError)`, linear [[String]], and concurrent `async let` workers.
 pub struct HttpServer {
     /// Returns `true` when `req[0..<len]` begins with an HTTP `GET ` request line (`'G' 'E' 'T' ' '`).
     pub fun is_get_request(_ req: Span<u8>, len: usize) -> bool {
         len >= 4 && req[0] == 71 && req[1] == 69 && req[2] == 84 && req[3] == 32
     }
 
-    /// Formats a minimal HTTP/1.1 response header + body into a linear [[StringBuf]].
-    pub fun format_ok_response(body_len: u64) throws(StringError) -> StringBuf {
-        var sb: StringBuf = "HTTP/1.1 200 OK\r\nContent-Length: "
+    /// Formats a minimal HTTP/1.1 response header + body into a linear [[String]].
+    pub fun format_ok_response(body_len: u64) throws(StringError) -> String {
+        var sb: String = "HTTP/1.1 200 OK\r\nContent-Length: "
         try sb.push_u64(body_len)
         try sb.push_str("\r\n\r\n", len: 4)
         sb
@@ -70,7 +70,7 @@ suite "Pure-al Multi-Threaded HTTP/1.1 Server (Linear TCP + async let + StringBu
 
         let served: u32 = await server_served
         let hdr_ok: bool = do {
-            let hdr: StringBuf = try HttpServer.format_ok_response(body_len: 2)
+            let hdr: String = try HttpServer.format_ok_response(body_len: 2)
             defer { hdr.release() }
             hdr.equals_str("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n", len: 38)
         } catch _e {

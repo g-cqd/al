@@ -1,6 +1,8 @@
 /// Linear POSIX/Darwin UDP socket (`UdpSocket`) with `SO_REUSEPORT`, non-blocking mode & `sendto`/`recvfrom` (`proven`).
 proven mod al.std.net.udp
 
+use al.std.core.ops
+
 /// Direct POSIX / Darwin `libSystem` UDP syscalls (zero C wrapper).
 native fun socket(_ domain: i32, _ kind: i32, _ proto: i32) -> i32
 native fun setsockopt(_ fd: i32, _ level: i32, _ opt: i32, _ val: Span<u32>, _ len: u32) -> i32
@@ -66,7 +68,7 @@ pub struct Udp {
 }
 
 /// Linear POSIX UDP socket — guaranteed exact-once `release()` by `AlCheck`.
-pub linear struct UdpSocket {
+pub linear struct UdpSocket: Releasable {
     let fd: i32
     let local_port: u16
 
@@ -149,7 +151,7 @@ test "UdpSocket loopback datagram round-trip with SO_REUSEPORT" {
         let client: UdpSocket = try UdpSocket.bind_loopback(port: 0, reuse_port: false)
         defer { client.release() }
 
-        var tx: Span<u8> = [81, 85, 73, 67] // "QUIC"
+        let tx: Span<u8> = "QUIC"
         let sent: i64 = try client.send_to_loopback(tx, len: 4, port: server.port())
 
         var rx: Span<u8> = StackBuf.alloc(16)

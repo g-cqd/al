@@ -1,6 +1,8 @@
 /// Compile-time monomorphized generic growable vector (`Vec<T>`) with `FormalSAT`-proven capacity bounds and typed `throws(VecError)`.
 mod al.std.collections.vec
 
+use al.std.core.ops
+
 /// Typed error domain for checked generic [[Vec]] operations.
 pub enum VecError {
     case capacity_exceeded
@@ -10,9 +12,12 @@ pub enum VecError {
 
 /// Pure-`al` compile-time monomorphized generic vector (`Vec<T>`) with `FormalSAT`-proven
 /// capacity growth, bounds checks, and zero-cost typed `throws(VecError)` accessors.
-pub struct Vec<T> {
+pub struct Vec<T>: Resettable {
     var len: usize
     let cap: usize
+
+    /// Resets `len` to `0` without reallocating backing storage (`Resettable`).
+    pub fun reset(mut self) spec { ensures self.len == 0 } { self.len = 0 }
 
     /// Creates an empty vector metadata cursor over a backing `Span<T>` of `capacity` elements.
     pub fun create(capacity: usize) -> Vec<T>

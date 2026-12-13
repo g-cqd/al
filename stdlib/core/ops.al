@@ -30,3 +30,18 @@ pub protocol Additive {
 pub protocol Multiplicative {
     operator fun *(self, _ other: Self) -> Self
 }
+
+/// Linear resource ownership protocol (`defer { r.release() }`).
+pub protocol Releasable {
+    fun release(move self)
+}
+
+/// In-place state reset protocol (`arena.reset()`, `ring.reset()`, `vec.reset()`).
+pub protocol Resettable {
+    fun reset(mut self)
+}
+
+/// Zero-allocation empty construction protocol (`let x: T = .()`).
+pub protocol EmptyInitializable {
+    fun empty() -> Self
+}

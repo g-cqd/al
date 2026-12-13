@@ -5,7 +5,12 @@ use al.std.crypto.constant_time
 
 /// FIPS 198-1 / RFC 2104 HMAC-SHA256 keyed message authentication code in pure `al`
 /// (`effects no_alloc, no_recursion`, constant-time tag verification, zero dynamic allocation).
-pub struct HmacSha256 {
+pub struct HmacSha256: CryptographicDigest {
+    /// HMAC-SHA256 digest length (`32` bytes).
+    pub fun digest_bytes() -> usize spec { effects no_alloc, no_recursion; ensures result == 32 } { 32 }
+
+    /// Underlying SHA-256 block length (`64` bytes).
+    pub fun block_bytes() -> usize spec { effects no_alloc, no_recursion; ensures result == 64 } { 64 }
     /// HMAC-SHA256 authentication tag size (`32` bytes).
     ///
     /// @req(FIPS-198-1)
@@ -86,12 +91,10 @@ pub struct HmacSha256 {
 
 suite "RFC 4231 / FIPS 198-1 HMAC-SHA256 Official Test Vectors" {
     test "RFC 4231 Test Case 2 (Jefe) matches 5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843" {
-        var key: Span<u8> = [74, 101, 102, 101] // "Jefe"
-        let text: Str = "what do ya want for nothing?"
-        var msg: Span<u8> = StackBuf.alloc(28)
-        for i in 0..28 { msg[i] = RawBuf.str_byte(text, at: i) }
+        let key: Span<u8> = "Jefe"
+        let msg: Span<u8> = "what do ya want for nothing?"
         var tag: Span<u8> = StackBuf.alloc(32)
-        HmacSha256.mac(key, key_len: 4, msg, msg_len: 28, mut tag)
+        HmacSha256.mac(key, key_len: key.len, msg, msg_len: msg.len, mut tag)
 
         let matches_rfc: bool = HmacSha256.tag_bytes() == 32
             && tag[0] == 0x5b && tag[1] == 0xdc && tag[2] == 0xc1 && tag[3] == 0x46

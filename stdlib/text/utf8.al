@@ -81,7 +81,7 @@ suite "SIMD-Accelerated RFC 3629 UTF-8" {
         for i in 0..24 { ascii[i] = 65 + ((i % 26) as u8) }
 
         // "é" (C3 A9) + "€" (E2 82 AC) + "😀" (F0 9F 98 80)
-        var utf8_ok: Span<u8> = [0xC3, 0xA9, 0xE2, 0x82, 0xAC, 0xF0, 0x9F, 0x98, 0x80]
+        let utf8_ok: Span<u8> = "é€😀"
 
         // UTF-16 surrogate U+D800 (ED A0 80) -> MUST be rejected!
         var surrogate: Span<u8> = [0xED, 0xA0, 0x80]

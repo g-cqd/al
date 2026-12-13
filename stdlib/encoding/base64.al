@@ -9,8 +9,13 @@ pub enum EncodingError {
     case output_too_small
 }
 
+/// Common protocol for deterministic binary-to-text byte encoders (`Base64`, `Hex`).
+pub protocol ByteEncoder {
+    fun encoded_len(_ n: usize) -> usize
+}
+
 /// Base64 encoding and decoding.
-pub struct Base64 {
+pub struct Base64: ByteEncoder {
     /// Encoded length (with padding) of `n` input bytes.
     pub fun encoded_len(_ n: usize) -> usize
     spec {
@@ -134,7 +139,15 @@ pub struct Base64 {
 }
 
 /// Lowercase hexadecimal.
-pub struct Hex {
+pub struct Hex: ByteEncoder {
+    /// Encoded length (`2 * n` hex digits) of `n` input bytes.
+    pub fun encoded_len(_ n: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires n <= 1_000_000_000
+        ensures  result == n * 2
+    } { n * 2 }
+
     /// Writes the 2 hex digits of each of `src[0..count]` into `out`.
     pub fun encode(_ src: Span<u8>, len count: usize, mut out: Span<u8>)
     spec {
@@ -187,7 +200,7 @@ pub struct Hex {
 
 suite "RFC 4648 Base64 and hex" {
     throws test "RFC 4648 section 10 test vectors round trip" {
-        var src: Span<u8> = [102, 111, 111, 98, 97, 114]  // "foobar"
+        let src: Span<u8> = "foobar"
         var enc: Span<u8> = StackBuf.alloc(8)
         var dec: Span<u8> = StackBuf.alloc(6)
         var ok: bool = true
@@ -204,7 +217,7 @@ suite "RFC 4648 Base64 and hex" {
     }
 
     test "malformed Base64 is rejected" {
-        var bad: Span<u8> = [90, 109, 61, 118]  // "Zm=v": padding before data
+        let bad: Span<u8> = "Zm=v"  // padding before data
         var out: Span<u8> = StackBuf.alloc(3)
         let rejected: bool = do {
             let _n: usize = try Base64.decode(bad, len: 4, mut out, url: false)

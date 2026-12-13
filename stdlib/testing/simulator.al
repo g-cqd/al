@@ -1,5 +1,7 @@
 proven mod al.std.testing.simulator
 
+use al.std.core.ops
+use al.std.core.literals
 use al.std.testing.property
 
 /// IC3-verified atomic Two-Phase Commit (2PC) distributed transaction protocol.
@@ -17,10 +19,19 @@ pub session TwoPhaseCommit {
 
 /// Fault-injection profile for FoundationDB / TigerBeetle-style Deterministic Simulation Testing.
 /// All probabilities are expressed in exact basis points (`0..10_000`).
-pub struct SimFaultConfig {
+pub struct SimFaultConfig: Equatable {
     let drop_packet_bps: u16
     let torn_write_bps: u16
     let max_clock_skew_ns: u64
+
+    /// Value equality (`a == b`, derived `a != b`).
+    /// @req(DST-001)
+    pub operator fun ==(self, _ other: SimFaultConfig) -> bool
+    spec { effects no_alloc, no_recursion } {
+        self.drop_packet_bps == other.drop_packet_bps
+            && self.torn_write_bps == other.torn_write_bps
+            && self.max_clock_skew_ns == other.max_clock_skew_ns
+    }
 
     /// Constructs a fault-injection profile with clamped basis-point rates (`<= 10_000`).
     ///
@@ -53,11 +64,20 @@ pub struct SimFaultConfig {
 }
 
 /// Seeded deterministic simulation world uniting virtual time, PRNG, and fault counters.
-pub struct SimWorld {
+pub struct SimWorld: ExpressibleByIntegerLiteral {
     var prng_state: u64
     var clock_ns: u64
     var packets_dropped: u32
     var torn_writes: u32
+
+    /// Initializes a [[SimWorld]] directly from a 64-bit seed literal (`var w: SimWorld = 42`).
+    /// @req(DST-001)
+    pub fun from_integer_literal(_ seed: i64) -> SimWorld
+    spec {
+        effects no_alloc, no_recursion
+        ensures result.prng_state == seed as u64
+        ensures result.clock_ns == 0 && result.packets_dropped == 0 && result.torn_writes == 0
+    } { SimWorld(prng_state: seed as u64, clock_ns: 0, packets_dropped: 0, torn_writes: 0) }
 
     /// Creates a deterministic simulation world from a 64-bit `seed`.
     ///
@@ -113,8 +133,8 @@ suite "Deterministic Simulation Testing (DST) & IC3 TwoPhaseCommit" {
             torn_write_bps: 500,
             max_clock_skew_ns: 1_000_000
         )
-        var w1: SimWorld = SimWorld.create(seed: 0xDEAD_BEEF_CAFE_0001)
-        var w2: SimWorld = SimWorld.create(seed: 0xDEAD_BEEF_CAFE_0001)
+        var w1: SimWorld = 0x1EAD_BEEF_CAFE_0001
+        var w2: SimWorld = 0x1EAD_BEEF_CAFE_0001
         var identical: bool = true
         for _step in 0..32 {
             let t1: u64 = w1.tick(step_ns: 1000)

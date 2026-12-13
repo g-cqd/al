@@ -1,14 +1,23 @@
 /// Branded cache-line-aligned region bump allocator (`BumpArena`) and zero-copy `Rooted<T>` handles with `O(1)` `defer` teardown.
 mod al.std.memory.arena
 
+use al.std.core.ops
+use al.std.core.literals
+
 /// Branded region bump allocator (`BumpArena`) and zero-copy handle (`Rooted<T>`).
 ///
 /// Allocates objects monotonically inside a fixed-capacity page-aligned backing region (`mmap`)
 /// and releases the entire region in `O(1)` via `defer { HeapBuf.munmap_u64(backing) }` — zero
 /// per-object `free`, zero GC pauses, and `FormalSAT`-proven bump cursor alignment & bounds.
-pub struct BumpArena {
+pub struct BumpArena: Resettable, ExpressibleByIntegerLiteral {
     let capacity_words: usize
     var cursor: usize
+
+    /// Initializes a [[BumpArena]] directly from a word-capacity literal (`var a: BumpArena = 256`).
+    pub fun from_integer_literal(_ capacity_words: i64) -> BumpArena
+    spec { requires capacity_words >= 0; ensures result.capacity_words == capacity_words as usize && result.cursor == 0 } {
+        BumpArena(capacity_words: capacity_words as usize, cursor: 0)
+    }
 
     /// Rounds `words` up to an 8-word (64-byte cache-line) multiple without overflow.
     pub fun align_words(_ words: usize) -> usize
@@ -76,7 +85,7 @@ pub struct BumpArena {
         defer {
             trace[0] = trace[0] *% 10 +% 1
         }
-        var region: BumpArena = BumpArena.create(capacity_words: 256)
+        var region: BumpArena = 256
         let off_a: usize = region.alloc(words: 3)
         let off_b: usize = region.alloc(words: 5)
         backing[off_a] = 42

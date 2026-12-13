@@ -54,9 +54,8 @@ suite "Hardware 128-bit SIMD Primitives (Simd2<u64>, Simd4<u32>, Simd16<u8>)" {
     }
 
     test "Simd4<u32> and Simd16<u8> execute arithmetic, masks, load/store & reductions" {
-        var bytes_a: Span<u8> = StackBuf.alloc(16)
-        var bytes_b: Span<u8> = StackBuf.alloc(16)
-        for i in 0..16 { bytes_a[i] = (i as u8) + 1; bytes_b[i] = (i as u8) + 1 }
+        var bytes_a: Span<u8> = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        var bytes_b: Span<u8> = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
         let same: bool = SimdOps.equal_16(bytes_a, bytes_b)
         bytes_b[15] = 99
         let diff: bool = !SimdOps.equal_16(bytes_a, bytes_b)
@@ -67,12 +66,8 @@ suite "Hardware 128-bit SIMD Primitives (Simd2<u64>, Simd4<u32>, Simd16<u8>)" {
         var out4: Span<u32> = StackBuf.alloc_u32(4)
         v4sum.store(mut out4, at: 0)
         let reloaded: Simd4<u32> = Simd4<u32>.load(out4, at: 0)
-        var u64_a: Span<u64> = StackBuf.alloc_u64(4)
-        var u64_b: Span<u64> = StackBuf.alloc_u64(4)
-        for i in 0..4 {
-            u64_a[i] = (i as u64) +% 10
-            u64_b[i] = (i as u64) +% 3
-        }
+        var u64_a: Span<u64> = [10, 11, 12, 13]
+        var u64_b: Span<u64> = [3, 4, 5, 6]
         let xor_sum: u64 = SimdOps.xor_sum_u64(u64_a, u64_b)
         same && diff && xor_sum == ((10 ^ 3) ^ (11 ^ 4) ^ (12 ^ 5) ^ (13 ^ 6))
             && reloaded.reduce_add() == 120 && v4a.min(v4b).lane(0) == 5 && v4a.max(v4b).lane(3) == 40

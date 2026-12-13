@@ -3,6 +3,9 @@
 /// Foundation for HPACK/QPACK dynamic tables, HTTP/2 & QUIC stream buffers, and reactor queues.
 proven mod al.std.collections.ring
 
+use al.std.core.ops
+use al.std.core.literals
+
 /// Power-of-2 circular buffer index math with machine-checked bounds & wrap invariants.
 pub struct RingMath {
     /// Returns `true` iff `cap` is a non-zero power of two (`cap > 0 && (cap & (cap - 1)) == 0`).
@@ -57,10 +60,25 @@ pub struct RingMath {
 }
 
 /// Zero-allocation byte ring-buffer state (`head`, `tail`, `cap` = power of 2) operating over a caller `Span<u8>`.
-pub struct ByteRing {
+pub struct ByteRing: Resettable, ExpressibleByIntegerLiteral {
     pub var head: usize
     pub var tail: usize
     pub let cap: usize
+
+    /// Initializes a [[ByteRing]] directly from a power-of-two capacity literal (`var r: ByteRing = 8`).
+    pub fun from_integer_literal(_ cap: i64) -> ByteRing
+    spec {
+        effects no_alloc, no_recursion
+        requires cap > 0 && ((cap as usize) & ((cap as usize) -% 1)) == 0
+        ensures  result.head == 0 && result.tail == 0 && result.cap == cap as usize
+    } { ByteRing(head: 0, tail: 0, cap: cap as usize) }
+
+    /// Resets `head` and `tail` to empty in `O(1)` (`Resettable`).
+    pub fun reset(mut self)
+    spec { effects no_alloc, no_recursion; ensures self.head == 0 && self.tail == 0 } {
+        self.head = 0
+        self.tail = 0
+    }
 
     pub fun make(cap: usize) -> ByteRing
     spec {
@@ -132,20 +150,19 @@ pub struct ByteRing {
 
 test "ByteRing wraps across power-of-2 boundary without loss" {
     var backing: Span<u8> = StackBuf.alloc(8)
-    var ring: ByteRing = ByteRing.make(cap: 8)
-    var src1: Span<u8> = StackBuf.alloc(6)
-    for i in 0..6 { src1[i] = (65 +% i) as u8 }
-    let w1: usize = ring.push(mut backing, src1, len: 6)
+    var ring: ByteRing = 8
+    let src1: Span<u8> = "ABCDEF"
+    let w1: usize = ring.push(mut backing, src1, len: src1.len)
 
     var out1: Span<u8> = StackBuf.alloc(4)
     let r1: usize = ring.pop(backing, mut out1, len: 4)
 
-    var src2: Span<u8> = StackBuf.alloc(5)
-    for i in 0..5 { src2[i] = (97 +% i) as u8 }
-    let w2: usize = ring.push(mut backing, src2, len: 5)
+    let src2: Span<u8> = "abcde"
+    let w2: usize = ring.push(mut backing, src2, len: src2.len)
 
     var out2: Span<u8> = StackBuf.alloc(8)
     let r2: usize = ring.pop(backing, mut out2, len: 7)
+    ring.reset()
 
     w1 == 6 && r1 == 4 && out1[0] == 65 && out1[3] == 68
         && w2 == 5 && r2 == 7 && out2[0] == 69 && out2[1] == 70 && out2[2] == 97 && out2[6] == 101
