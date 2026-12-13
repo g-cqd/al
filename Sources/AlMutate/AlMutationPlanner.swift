@@ -131,20 +131,27 @@ public enum AlMutationPlanner {
         let declNodeID = acc.syntax?.declNodeIDs[qualifiedName] ?? .invalid
         let declSpan = (declNodeID.isValid ? acc.syntax?.nodeSpan(declNodeID) : nil) ?? .empty
         var tokenHits: [String: Int] = [:]
+        let locator = acc.syntax.flatMap { AlMutationLocator(syntax: $0, declName: qualifiedName, body: fn.body) }
 
         for raw in raws {
-            let occ = tokenHits[raw.original, default: 0]
-            let skipSpec = raw.rule.domain != .spec && raw.rule != .dropConstantTimeEffect
-            let exactSpan =
-                acc.syntax?
-                .findTokenSpan(
-                    inDecl: qualifiedName,
-                    matchingText: raw.original,
-                    occurrence: occ,
-                    skipSpec: skipSpec
-                )
-                ?? declSpan
-            if exactSpan != declSpan { tokenHits[raw.original] = occ + 1 }
+            let exactSpan: SourceSpan
+            if let located = locator?.span(forPath: raw.astPath) {
+                exactSpan = located
+            } else {
+                // Nodes without a single token of their own (`if`/`else` swaps, spec clauses, removed defers).
+                let occ = tokenHits[raw.original, default: 0]
+                let skipSpec = raw.rule.domain != .spec && raw.rule != .dropConstantTimeEffect
+                exactSpan =
+                    acc.syntax?
+                    .findTokenSpan(
+                        inDecl: qualifiedName,
+                        matchingText: raw.original,
+                        occurrence: occ,
+                        skipSpec: skipSpec
+                    )
+                    ?? declSpan
+                if exactSpan != declSpan { tokenHits[raw.original] = occ + 1 }
+            }
             let loc = acc.syntax?.lineColumn(at: exactSpan.start) ?? LineColumn(line: 1, column: 1)
 
             if let changedLines = acc.options.changedLines {
