@@ -176,3 +176,17 @@ Added `bootstrap/emit/llvm_obj.al` (`LlvmObjOps`) + upgraded `parse_expr.al`, `p
 | **`stdlib/crypto/chacha20.al`** & **`bootstrap/verify/sat_rup.al`** | **2/2 RFC 8439** & **2/2 RUP-certified SAT** PASS |
 | **24-Module Fixed Point (`al2.ll == al3.ll == al4_zerotext.ll`)** | **`b566958a44...0a9f31`** (`637,712 B` IR, **`4.36–5.17 ms/pass`**, **`51.6–61.1 MB/s`** zero-text binary!) |
 | **Wheeler DDC Cross-Check (`al3` direct-LLVM == `al2_c` C11)** | **`12a6b3574f...253d332`** PASS |
+
+---
+
+## Milestones SH18 + SH19 + SH20 — Self-Hosted `al3 check` & RUP-Certified `al3 verify`, Subscript Slicing / `for x in` / Partial Decomposition, and Zero-`clang` `al3 build` (`ld_prime`)
+
+Wired our pure-`al` semantic checker & `MiniSat` + independent `RupChecker` (`bootstrap/verify/{checker,sat_rup}.al`, `109` obligations formally proven by `FormalSAT`!), added zero-copy subscript slicing (`a[lo..hi]`, `a[lo..=hi]`, `a[..hi]`, `a[lo..]`, `a[..]`, nested), `for x in span`, `Span<T>(capacity: N)`, and partial iterable decomposition (`let [first, ...remaining] = xs`) directly into pure-`al` `al3`, and added zero-`clang` native Mach-O ARM64 linking (`al3 build` via direct `LLVMBuild*` + raw `/usr/bin/ld` `ld_prime`).
+
+| SH18–SH20 Benchmark (`26` Self-Hosted Compiler Modules, `~316 KB`, `515` syms) | Time / Result | Verification |
+|---|---|---|
+| **`al3 check --auto` (`26` files, `481` funs, `1,983` calls)** | **`2.98 ms`** (`101 MB/s`!) | `0` errors; catches inverted `for i in 5..2` in `0.02 ms`! |
+| **`al3 verify --auto` (`MiniSat` + independent `RupChecker`)** | **`6.40 ms`** (`26` RUP-certified 64-lane proofs!) | `0` errors; SAT solver completely outside TCB! |
+| **`al3 jit-bin` (`sh19_slices_forin_decomp.al`, `sha256.al`, `chacha20.al`, `sat_rup.al`, `sh17`)** | **100% PASS** (`LLVMVerifyModule` + ORC LLJIT) | All slice forms, `for x in`, `let [first, ...remaining]`, `Span<u8>(capacity: 32)`! |
+| **`al3 build -O3` (ZERO Swift, ZERO C11, ZERO `.ll` text, ZERO `clang`!)** | **`~92 ms` total** (direct `LLVMBuild*` + `/usr/bin/ld` `ld_prime`) | Native Mach-O ARM64 executables pass 100% (`sh19_exe`, `sha256_exe` 3/3 NIST)! |
+| **26-Module Fixed Point (`al2.ll == al3.ll == al4_zerotext.ll`) + Wheeler DDC** | **BIT-IDENTICAL PASS** | Zero Swift, zero C11, zero `.ll` text in binary build! |

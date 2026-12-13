@@ -26,6 +26,8 @@ use bootstrap.emit.llvm_ast
 use bootstrap.emit.llvm_bin
 use bootstrap.graph.scc
 use bootstrap.graph.imports
+use bootstrap.verify.sat_rup
+use bootstrap.verify.checker
 
 /// Stage-1 pure-`al` single-parse compiler driver (`al1`).
 pub struct Al1Driver {
@@ -162,4 +164,32 @@ pub fun al1_topo_sort(
     SelfHostGraph.kahn_topo_sort(
         node_count: node_count, row_ptr, col_idx, mut indeg, mut visited, mut out_order
     )
+}
+
+/// Exported pure-`al` C-ABI semantic checker entrypoint (`al3 check`, SH18).
+pub fun al1_check_module(
+    _ src: Span<u8>,
+    _ toks: Span<u64>,
+    _ ast: Span<u32>,
+    _ extra: Span<u32>,
+    _ syms: Span<u64>,
+    sym_cnt: u32,
+    mod_root: u32,
+    mut rep: Span<u32>
+) -> u32 {
+    SelfHostCheck.check_module(src, toks, ast, extra, syms, sym_cnt: sym_cnt, mod_root: mod_root, mut rep)
+}
+
+/// Exported pure-`al` C-ABI RUP-certified verifier entrypoint (`al3 verify`, SH18).
+pub fun al1_verify_module(
+    _ src: Span<u8>,
+    _ toks: Span<u64>,
+    _ ast: Span<u32>,
+    _ extra: Span<u32>,
+    _ syms: Span<u64>,
+    sym_cnt: u32,
+    mod_root: u32,
+    mut rep: Span<u32>
+) -> u32 {
+    SelfHostCheck.verify_module(src, toks, ast, extra, syms, sym_cnt: sym_cnt, mod_root: mod_root, mut rep)
 }

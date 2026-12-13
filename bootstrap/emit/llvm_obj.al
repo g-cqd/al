@@ -119,6 +119,15 @@ pub struct LlvmObjOps {
         LlvmVal(reg: r, ty: LlvmTy.span_u8())
     }
 
+    /// Emits a zero-copy sub-span (`{ gep(span.ptr, lo), new_len }`) preserving the span element type.
+    pub fun span_slice(mut ir: Span<u64>, mut bst: Span<u32>, _ sp: LlvmVal, lo: LlvmVal, new_len: LlvmVal) -> LlvmVal {
+        let lo64: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, lo, to: LlvmTy.i64())
+        let len64: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, new_len, to: LlvmTy.i64())
+        let r: u32 = LlvmBuilder.next_vreg(mut bst)
+        LlvmBuilder.push(mut ir, mut bst, LlvmOp.span_slice(), sp.ty, dst: r, lhs: sp.reg, rhs: lo64.reg, aux: len64.reg as u64)
+        LlvmVal(reg: r, ty: sp.ty)
+    }
+
     /// Creates a zero-initialized universal user value struct (`%al_obj = [8 x i64]`).
     pub fun obj_zero(mut ir: Span<u64>, mut bst: Span<u32>) -> LlvmVal {
         let r: u32 = LlvmBuilder.next_vreg(mut bst)
@@ -187,9 +196,9 @@ pub struct LlvmObjOps {
         C11Buf.put_w(mut out, mut cur, 0x7625, len: 2); C11Buf.put_u32(mut out, mut cur, r)
     }
 
-    /// Renders opcodes `41..44` (`obj_zero`, `obj_set`, `obj_get`, `err_op`) to textual LLVM IR.
+    /// Renders opcodes `41..46` (`obj_zero`, `obj_set`, `obj_get`, `err_op`, `str_span`, `span_slice`) to textual LLVM IR.
     pub fun render_obj_or_err(
-        _ op: LlvmOp, dst: u32, lhs: u32, rhs: u32, aux: u64, mut out: Span<u8>, mut cur: Span<u32>
+        _ op: LlvmOp, _ ty: LlvmTy, dst: u32, lhs: u32, rhs: u32, aux: u64, mut out: Span<u8>, mut cur: Span<u32>
     ) {
         switch op.code {
             case 41 {
@@ -215,7 +224,97 @@ pub struct LlvmObjOps {
                 LlvmObjOps.put_s(" = insertvalue %al_span %ss_", mut out, mut cur); C11Buf.put_u32(mut out, mut cur, dst)
                 LlvmObjOps.put_s(", i64 ", mut out, mut cur); C11Buf.put_u32(mut out, mut cur, aux as u32); LlvmObjOps.put_s(", 1\n", mut out, mut cur)
             }
+            case 46 {
+                LlvmObjOps.put_s("  %slp_", mut out, mut cur); C11Buf.put_u32(mut out, mut cur, dst)
+                LlvmObjOps.put_s(" = extractvalue %al_span ", mut out, mut cur); LlvmObjOps.put_reg(mut out, mut cur, lhs)
+                LlvmObjOps.put_s(", 0\n  %slg_", mut out, mut cur); C11Buf.put_u32(mut out, mut cur, dst)
+                LlvmObjOps.put_s(" = getelementptr inbounds ", mut out, mut cur)
+                LlvmObjOps.put_s(ty.id == 9 ? "i64" : (ty.id == 8 ? "i32" : "i8"), mut out, mut cur)
+                LlvmObjOps.put_s(", ptr %slp_", mut out, mut cur); C11Buf.put_u32(mut out, mut cur, dst)
+                LlvmObjOps.put_s(", i64 ", mut out, mut cur); LlvmObjOps.put_reg(mut out, mut cur, rhs)
+                LlvmObjOps.put_s("\n  %sls_", mut out, mut cur); C11Buf.put_u32(mut out, mut cur, dst)
+                LlvmObjOps.put_s(" = insertvalue %al_span undef, ptr %slg_", mut out, mut cur); C11Buf.put_u32(mut out, mut cur, dst)
+                LlvmObjOps.put_s(", 0\n  ", mut out, mut cur); LlvmObjOps.put_reg(mut out, mut cur, dst)
+                LlvmObjOps.put_s(" = insertvalue %al_span %sls_", mut out, mut cur); C11Buf.put_u32(mut out, mut cur, dst)
+                LlvmObjOps.put_s(", i64 ", mut out, mut cur); LlvmObjOps.put_reg(mut out, mut cur, aux as u32)
+                LlvmObjOps.put_s(", 1\n", mut out, mut cur)
+            }
             default {}
+        }
+    }
+
+    /// Emits `define [internal] <ret> @[Owner__]name(<params>) nounwind {\nentry:\n`.
+    pub fun render_fn_header(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        fn_node: u32, owner_tok: u32, p_off: usize, p_cnt: usize, ret_ty: LlvmTy,
+        mut out: Span<u8>, mut cur: Span<u32>
+    ) {
+        C11Buf.put_w(mut out, mut cur, 0x20656E69666564, len: 7)
+        if owner_tok != 0xFFFF_FFFF { C11Buf.put_w(mut out, mut cur, 0x6C616E7265746E69, len: 8); C11Buf.put_b(mut out, mut cur, 32) }
+        LlvmObjOps.put_ty_quick(mut out, mut cur, ret_ty); C11Buf.put_w(mut out, mut cur, 0x4020, len: 2)
+        if owner_tok != 0xFFFF_FFFF { C11Buf.put_tok(src, tokens, owner_tok, mut out, mut cur); C11Buf.put_w(mut out, mut cur, 0x5F5F, len: 2) }
+        C11Buf.put_tok(src, tokens, AstArena.node_tok(ast, fn_node), mut out, mut cur); C11Buf.put_b(mut out, mut cur, 40)
+        for i in 0..p_cnt {
+            if i > 0 { C11Buf.put_w(mut out, mut cur, 0x202C, len: 2) }
+            if p_off +% i < extra.len {
+                LlvmObjOps.put_ty_quick(mut out, mut cur, LlvmObjOps.param_llvm_ty(src, tokens, ast, extra[p_off +% i]))
+                C11Buf.put_w(mut out, mut cur, 0x702520, len: 3); C11Buf.put_u32(mut out, mut cur, i as u32)
+            }
+        }
+        C11Buf.put_w(mut out, mut cur, 0x6E756F6E2029, len: 6); C11Buf.put_w(mut out, mut cur, 0x0A7B20646E6977, len: 7)
+        C11Buf.put_w(mut out, mut cur, 0x0A3A7972746E65, len: 7)
+    }
+
+    private fun put_ty_quick(mut out: Span<u8>, mut cur: Span<u32>, _ ty: LlvmTy) {
+        switch ty.id {
+            case 0 { C11Buf.put_w(mut out, mut cur, 0x64696F76, len: 4) }
+            case 1 { C11Buf.put_w(mut out, mut cur, 0x3169, len: 2) }
+            case 2 { C11Buf.put_w(mut out, mut cur, 0x3869, len: 2) }
+            case 3 { C11Buf.put_w(mut out, mut cur, 0x363169, len: 3) }
+            case 4 { C11Buf.put_w(mut out, mut cur, 0x323369, len: 3) }
+            case 5 { C11Buf.put_w(mut out, mut cur, 0x343669, len: 3) }
+            case 6 { C11Buf.put_w(mut out, mut cur, 0x727470, len: 3) }
+            case 7, 8, 9 { C11Buf.put_w(mut out, mut cur, 0x6E6170735F6C6125, len: 8) }
+            case 10 { C11Buf.put_w(mut out, mut cur, 0x79546D766C4C25, len: 7) }
+            case 11 { C11Buf.put_w(mut out, mut cur, 0x704F6D766C4C25, len: 7) }
+            case 12 { C11Buf.put_w(mut out, mut cur, 0x6C61566D766C4C25, len: 8) }
+            case 13 { C11Buf.put_w(mut out, mut cur, 0x6A626F5F6C6125, len: 7) }
+            default { C11Buf.put_w(mut out, mut cur, 0x343669, len: 3) }
+        }
+    }
+
+    /// Lowers `Span<T>(capacity: N)` to a zero-initialized stack-backed `%al_span`.
+    pub fun lower_span_ctor(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ node: u32, mut ir: Span<u64>, mut bst: Span<u32>
+    ) -> LlvmVal {
+        let etok: u32 = AstArena.node_tok(ast, node); let arg_off: usize = AstArena.node_b(ast, node) as usize
+        let is_u64: bool = (etok as usize) < tokens.len && AstArena.tok_is_word(src, tokens[etok as usize], 0x343675, len: 3)
+        let is_u32: bool = (etok as usize) < tokens.len && AstArena.tok_is_word(src, tokens[etok as usize], 0x323375, len: 3)
+        let sty: LlvmTy = LlvmTy.from_id(is_u64 ? 9 : (is_u32 ? 8 : 7))
+        let arg_e: u32 = arg_off < extra.len ? AstArena.node_a(ast, extra[arg_off]) : 0
+        let cnt: u64 = AstArena.node_kind(ast, arg_e) == AstKind.int_lit() ? LlvmObjOps.parse_int(src, tokens, AstArena.node_tok(ast, arg_e)) : 64
+        LlvmBuilder.stack_span(mut ir, mut bst, span_ty: sty, count: cnt)
+    }
+
+    /// Lowers `let [a, b, ...rest] = sp` partial iterable decomposition into SSA element loads + zero-copy sub-span.
+    pub fun lower_decomp_stmt(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ sp: LlvmVal, _ node: u32, mut lvars: Span<u64>, mut ir: Span<u64>, mut bst: Span<u32>
+    ) {
+        let aux: u32 = AstArena.node_aux(ast, node); let pcnt: usize = (aux & 0xFF) as usize
+        let has_rest: bool = ((aux >> 8) & 1) != 0; let off: usize = AstArena.node_b(ast, node) as usize
+        for i in 0..pcnt {
+            if off +% i < extra.len {
+                let ev: LlvmVal = LlvmBuilder.load_span(mut ir, mut bst, sp, LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i64(), i as u64))
+                LlvmObjOps.lvar_bind_ssa_owner(src, tokens, extra[off +% i], ev, owner_tok: 0xFFFF_FFFF, mut lvars, mut bst)
+            }
+        }
+        if has_rest && off +% pcnt < extra.len {
+            let lo: LlvmVal = LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i64(), pcnt as u64)
+            let nlen: LlvmVal = LlvmBuilder.binop(mut ir, mut bst, LlvmOp.sub(), LlvmBuilder.span_len(mut ir, mut bst, sp), lo)
+            let sub: LlvmVal = LlvmObjOps.span_slice(mut ir, mut bst, sp, lo: lo, new_len: nlen)
+            LlvmObjOps.lvar_bind_ssa_owner(src, tokens, extra[off +% pcnt], sub, owner_tok: 0xFFFF_FFFF, mut lvars, mut bst)
         }
     }
 

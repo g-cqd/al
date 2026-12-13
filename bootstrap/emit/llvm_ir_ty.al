@@ -127,6 +127,7 @@ pub struct LlvmOp {
     pub fun obj_get() -> LlvmOp     { LlvmOp(code: 43) }
     pub fun err_op() -> LlvmOp      { LlvmOp(code: 44) }
     pub fun str_span() -> LlvmOp    { LlvmOp(code: 45) }
+    pub fun span_slice() -> LlvmOp  { LlvmOp(code: 46) }
 
     pub fun from_code(_ raw: u32) -> LlvmOp { LlvmOp(code: raw) }
     pub fun is_cmp(_ op: LlvmOp) -> bool { op.code >= 15 && op.code <= 20 }

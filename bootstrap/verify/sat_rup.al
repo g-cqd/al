@@ -44,33 +44,46 @@ pub struct RupChecker {
         }
     }
 
+    /// Scans one clause starting at `cnf[pos]`, returning `0` (ok), `1` (conflict), or `2` (propagated unit);
+    /// writes the next clause start offset into `next_pos[0]`.
+    private fun prop_clause(
+        _ cnf: Span<u32>, cnf_len: usize, pos: usize, mut assign: Span<u8>,
+        mut trail: Span<u32>, mut t_len: Span<u32>, mut next_pos: Span<u32>
+    ) -> u32 {
+        var i: usize = pos
+        var sat: bool = false
+        var undef_cnt: u32 = 0
+        var unit_lit: u32 = 0
+        for _lit in 0..cnf_len {
+            if i >= cnf_len || i >= cnf.len || cnf[i] == 0 { break }
+            let l: u32 = cnf[i]
+            let v: u8 = RupChecker.lit_val(assign, l)
+            if v == 1 { sat = true } else if v == 0 { undef_cnt = undef_cnt +% 1; unit_lit = l }
+            i = i +% 1
+        }
+        next_pos[0] = (i +% 1) as u32
+        if sat { return 0 }
+        if undef_cnt == 0 { return 1 }
+        if undef_cnt == 1 { RupChecker.set_lit_true(mut assign, mut trail, mut t_len, unit_lit); return 2 }
+        0
+    }
+
     /// Runs unit propagation across `cnf[0..cnf_len]` until fixed point or conflict (`1` = conflict, `0` = ok).
     pub fun unit_propagate(
         _ cnf: Span<u32>, cnf_len: usize, mut assign: Span<u8>, mut trail: Span<u32>, mut t_len: Span<u32>
     ) -> u32 {
+        var next_pos: Span<u32> = StackBuf.alloc_u32(2)
         var changed: bool = true
-        for changed limit 4096 {
+        for _pass in 0..4096 {
+            if !changed { break }
             changed = false
             var i: usize = 0
-            for i < cnf_len limit cnf_len {
-                var sat: bool = false
-                var undef_cnt: u32 = 0
-                var unit_lit: u32 = 0
-                for i < cnf_len && cnf[i] != 0 limit cnf_len {
-                    let l: u32 = cnf[i]
-                    let v: u8 = RupChecker.lit_val(assign, l)
-                    if v == 1 { sat = true }
-                    else if v == 0 { undef_cnt = undef_cnt +% 1; unit_lit = l }
-                    i = i +% 1
-                }
-                i = i +% 1 // skip 0 terminator
-                if !sat {
-                    if undef_cnt == 0 { return 1 } // CONFLICT!
-                    if undef_cnt == 1 {
-                        RupChecker.set_lit_true(mut assign, mut trail, mut t_len, unit_lit)
-                        changed = true
-                    }
-                }
+            for _cl in 0..cnf_len {
+                if i >= cnf_len { break }
+                let r: u32 = RupChecker.prop_clause(cnf, cnf_len: cnf_len, pos: i, mut assign, mut trail, mut t_len, mut next_pos)
+                i = next_pos[0] as usize
+                if r == 1 { return 1 }
+                if r == 2 { changed = true }
             }
         }
         0
@@ -79,7 +92,8 @@ pub struct RupChecker {
     private fun unwind_trail(mut assign: Span<u8>, _ trail: Span<u32>, mut t_len: Span<u32>, to mark: u32) {
         var n: usize = t_len[0] as usize
         let m: usize = mark as usize
-        for n > m limit 4096 {
+        for _u in 0..4096 {
+            if n <= m { break }
             n = n -% 1
             if n < trail.len {
                 let v: usize = trail[n] as usize
@@ -104,11 +118,15 @@ pub struct RupChecker {
         var pi: usize = start
         var lit_cnt: usize = 0
         var trivial: bool = false
-        for pi < proof_len && proof[pi] != 0 limit proof_len {
+        for _l in 0..proof_len {
+            if pi >= proof_len || pi >= proof.len || proof[pi] == 0 { break }
             let nl: u32 = proof[pi] ^ 1
             if RupChecker.lit_val(assign, nl) == 2 {
                 trivial = true
-                for pi < proof_len && proof[pi] != 0 limit proof_len { pi = pi +% 1 }
+                for _sk in 0..proof_len {
+                    if pi >= proof_len || pi >= proof.len || proof[pi] == 0 { break }
+                    pi = pi +% 1
+                }
                 break
             }
             RupChecker.set_lit_true(mut assign, mut trail, mut t_len, nl)
@@ -135,7 +153,8 @@ pub struct RupChecker {
         if num_vars >= 512 { return false }
         var cur_cnf_len: usize = orig_len
         var pi: usize = 0
-        for pi < proof_len limit proof_len {
+        for _step in 0..proof_len {
+            if pi >= proof_len { break }
             let step_start: usize = pi
             pi = RupChecker.verify_step(
                 mut cnf, cur_cnf_len: cur_cnf_len, proof, proof_len: proof_len, start: step_start,
@@ -144,7 +163,7 @@ pub struct RupChecker {
             if step_res[0] == 0 { return false }
             if step_res[1] == 0 { return true }
             for k in step_start..pi {
-                if cur_cnf_len < cnf.len { cnf[cur_cnf_len] = proof[k]; cur_cnf_len = cur_cnf_len +% 1 }
+                if k < proof.len && cur_cnf_len < cnf.len { cnf[cur_cnf_len] = proof[k]; cur_cnf_len = cur_cnf_len +% 1 }
             }
             if cur_cnf_len < cnf.len { cnf[cur_cnf_len] = 0; cur_cnf_len = cur_cnf_len +% 1 }
             pi = pi +% 1
@@ -182,7 +201,8 @@ pub struct MiniSat {
 
     private fun unwind(mut assign: Span<u8>, _ trail: Span<u32>, mut t_len: Span<u32>, to mark: u32) {
         var n: usize = t_len[0] as usize
-        for n > (mark as usize) limit 512 {
+        for _u in 0..512 {
+            if n <= (mark as usize) { break }
             n = n -% 1
             if n < trail.len && (trail[n] as usize) < assign.len { assign[trail[n] as usize] = 0 }
         }
@@ -245,13 +265,15 @@ pub struct MiniSat {
 /// Bit-blasted Tseitin CNF encoder proving BV properties with RUP-certified UNSAT proofs (SH8).
 pub struct BvVerify {
     private fun push_c2(mut cnf: Span<u32>, mut n: Span<u32>, _ a: u32, _ b: u32) {
+        if n.len == 0 { return }
         let p: usize = n[0] as usize
-        if p +% 3 <= cnf.len { cnf[p] = a; cnf[p +% 1] = b; cnf[p +% 2] = 0; n[0] = (p +% 3) as u32 }
+        if p < cnf.len && cnf.len -% p >= 3 { cnf[p] = a; cnf[p +% 1] = b; cnf[p +% 2] = 0; n[0] = (p +% 3) as u32 }
     }
 
     private fun push_c3(mut cnf: Span<u32>, mut n: Span<u32>, _ a: u32, _ b: u32, _ c: u32) {
+        if n.len == 0 { return }
         let p: usize = n[0] as usize
-        if p +% 4 <= cnf.len { cnf[p] = a; cnf[p +% 1] = b; cnf[p +% 2] = c; cnf[p +% 3] = 0; n[0] = (p +% 4) as u32 }
+        if p < cnf.len && cnf.len -% p >= 4 { cnf[p] = a; cnf[p +% 1] = b; cnf[p +% 2] = c; cnf[p +% 3] = 0; n[0] = (p +% 4) as u32 }
     }
 
     /// Encodes `dst <-> (a ^ b)` in 4 Tseitin clauses.
@@ -265,27 +287,37 @@ pub struct BvVerify {
         BvVerify.push_c3(mut cnf, mut n, na, pb, po)
     }
 
+    private fun prove_one_lane(
+        mut cnf: Span<u32>, mut cn: Span<u32>, mut proof: Span<u32>, mut plen: Span<u32>
+    ) -> bool {
+        if cnf.len < 128 || cn.len < 1 || proof.len < 128 || plen.len < 1 { return false }
+        cn[0] = 0
+        BvVerify.enc_xor(mut cnf, mut cn, a: 1, b: 2, dst: 3)
+        BvVerify.enc_xor(mut cnf, mut cn, a: 3, b: 2, dst: 4)
+        BvVerify.enc_xor(mut cnf, mut cn, a: 4, b: 1, dst: 5)
+        let p1: usize = cn[0] as usize
+        if p1 < 120 { cnf[p1] = 10; cnf[p1 +% 1] = 0; cn[0] = (p1 +% 2) as u32 }
+        let clen: usize = (cn[0] as usize) < 128 ? (cn[0] as usize) : 0
+        let sat: u32 = MiniSat.solve_with_rup(cnf, cnf_len: clen, num_vars: 5, mut proof, mut plen)
+        let prlen: usize = (plen[0] as usize) < 128 ? (plen[0] as usize) : 0
+        let rup_ok: bool = RupChecker.verify_rup_proof(
+            mut cnf, orig_len: clen, proof, proof_len: prlen, num_vars: 5
+        )
+        sat == 0 && rup_ok
+    }
+
     /// Proves 64-bit XOR involution `((x ^ k) ^ k) == x` across all 64 bit lanes via bit-blasted SAT
     /// + independent `RupChecker` UNSAT proof certificate verification!
     /// Returns `true` iff EVERY bit lane's counterexample is proven UNSAT AND certified by `RupChecker`!
     pub fun prove_xor_involution_certified() -> bool {
         var all_ok: bool = true
-        for _ in 0..64 {
-            var cnf: Span<u32> = StackBuf.alloc_u32(128)
-            var cn: Span<u32> = StackBuf.alloc_u32(2)
-            cn[0] = 0
-            BvVerify.enc_xor(mut cnf, mut cn, a: 1, b: 2, dst: 3)
-            BvVerify.enc_xor(mut cnf, mut cn, a: 3, b: 2, dst: 4)
-            BvVerify.enc_xor(mut cnf, mut cn, a: 4, b: 1, dst: 5)
-            let p1: usize = cn[0] as usize
-            if p1 +% 1 < cnf.len { cnf[p1] = 10; cnf[p1 +% 1] = 0; cn[0] = (p1 +% 2) as u32 }
-            var proof: Span<u32> = StackBuf.alloc_u32(128)
-            var plen: Span<u32> = StackBuf.alloc_u32(2)
-            let sat: u32 = MiniSat.solve_with_rup(cnf, cnf_len: cn[0] as usize, num_vars: 5, mut proof, mut plen)
-            let rup_ok: bool = RupChecker.verify_rup_proof(
-                mut cnf, orig_len: cn[0] as usize, proof, proof_len: plen[0] as usize, num_vars: 5
-            )
-            if sat != 0 || !rup_ok { all_ok = false }
+        var cnf: Span<u32> = StackBuf.alloc_u32(128)
+        var cn: Span<u32> = StackBuf.alloc_u32(2)
+        var proof: Span<u32> = StackBuf.alloc_u32(128)
+        var plen: Span<u32> = StackBuf.alloc_u32(2)
+        for lane in 0..64 {
+            let _l: usize = lane
+            if !BvVerify.prove_one_lane(mut cnf, mut cn, mut proof, mut plen) { all_ok = false }
         }
         all_ok
     }

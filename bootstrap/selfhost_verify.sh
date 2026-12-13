@@ -68,10 +68,23 @@ echo "PASS: Wheeler Diverse Double-Compiling (DDC) parity verified (direct-LLVM 
 
 if [[ -x "$LLI" ]]; then
   echo ""
-  echo "=== [SH16 100% Zero-Text Binary IR -> Direct LLVMBuild* ORC LLJIT] al3 jit-bin (ZERO .ll text, ZERO lli/clang/AMFI!) ==="
-  for f in stdlib/crypto/sha256.al stdlib/crypto/chacha20.al bootstrap/verify/sat_rup.al bootstrap/tests/sh17_structs_enums_throws.al; do
+  echo "=== [SH18 Pure-al Self-Hosted Semantic Check & RUP-Certified Verify] al3 check & al3 verify ==="
+  "$TMP/al3" check  --auto "$ENTRY"
+  "$TMP/al3" verify --auto "$ENTRY"
+
+  echo ""
+  echo "=== [SH16/17/19 100% Zero-Text Binary IR -> Direct LLVMBuild* ORC LLJIT] al3 jit-bin ==="
+  for f in stdlib/crypto/sha256.al stdlib/crypto/chacha20.al bootstrap/verify/sat_rup.al bootstrap/tests/sh17_structs_enums_throws.al bootstrap/tests/sh19_slices_forin_decomp.al; do
     "$TMP/al3" jit-bin "$f"
   done
+
+  echo ""
+  echo "=== [SH20 100% Zero-Swift, Zero-C11, Zero-Text, Zero-Clang Native Executable] al3 build (LLVMBuild* + raw ld_prime) ==="
+  "$TMP/al3" build -O3 -o "$TMP/sh19_exe" bootstrap/tests/sh19_slices_forin_decomp.al
+  "$TMP/sh19_exe"
+  "$TMP/al3" build -O3 -o "$TMP/sha256_exe" stdlib/crypto/sha256.al
+  "$TMP/sha256_exe"
+
   echo ""
   echo "=== [SH16 100% Zero-Text Binary IR -> Direct LLVMBuild* Native .o] al3 build-obj-bin --auto -O3 -> al4_bin.o ==="
   "$TMP/al3" build-obj-bin --auto -O3 -o "$TMP/al4_bin.o" "$ENTRY"

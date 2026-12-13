@@ -162,6 +162,31 @@ pub struct AstExprParser {
         0
     }
 
+    private fun parse_index_or_slice(
+        _ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>, base: u32
+    ) -> u32 {
+        let lb_tok: u32 = AstArena.bump(tokens, mut st)
+        let nk: u8 = tok_kind(AstArena.cur(tokens, st))
+        if nk == 76 || nk == 77 {
+            let inc: u32 = nk == 77 ? 1 : 0; let _d: u32 = AstArena.bump(tokens, mut st)
+            let hi: u32 = tok_kind(AstArena.cur(tokens, st)) == 38 ? 0 : AstExprParser.parse_expr(src, tokens, mut ast, mut extra, mut st)
+            if tok_kind(AstArena.cur(tokens, st)) == 38 { let _rb: u32 = AstArena.bump(tokens, mut st) }
+            let off: u32 = st[2]; AstArena.push_extra(mut extra, mut st, 0); AstArena.push_extra(mut extra, mut st, hi)
+            return AstArena.alloc(mut ast, mut st, kind: AstKind.slice_expr(), aux: inc, tok: lb_tok, a: base, b: off)
+        }
+        let first: u32 = AstExprParser.parse_expr(src, tokens, mut ast, mut extra, mut st)
+        let dk: u8 = tok_kind(AstArena.cur(tokens, st))
+        if dk == 76 || dk == 77 {
+            let inc: u32 = dk == 77 ? 1 : 0; let _d: u32 = AstArena.bump(tokens, mut st)
+            let hi: u32 = tok_kind(AstArena.cur(tokens, st)) == 38 ? 0 : AstExprParser.parse_expr(src, tokens, mut ast, mut extra, mut st)
+            if tok_kind(AstArena.cur(tokens, st)) == 38 { let _rb: u32 = AstArena.bump(tokens, mut st) }
+            let off: u32 = st[2]; AstArena.push_extra(mut extra, mut st, first); AstArena.push_extra(mut extra, mut st, hi)
+            return AstArena.alloc(mut ast, mut st, kind: AstKind.slice_expr(), aux: inc, tok: lb_tok, a: base, b: off)
+        }
+        if tok_kind(AstArena.cur(tokens, st)) == 38 { let _rb: u32 = AstArena.bump(tokens, mut st) }
+        AstArena.alloc(mut ast, mut st, kind: AstKind.index(), aux: 0, tok: lb_tok, a: base, b: first)
+    }
+
     private fun parse_postfix(
         _ src: Span<u8>,
         _ tokens: Span<u64>,
@@ -176,16 +201,22 @@ pub struct AstExprParser {
                 let _dot: u32 = AstArena.bump(tokens, mut st)
                 let member_tok: u32 = AstArena.bump(tokens, mut st)
                 expr = AstArena.alloc(mut ast, mut st, kind: AstKind.member(), aux: 0, tok: member_tok, a: expr, b: 0)
+            } else if k == 45 && AstArena.node_kind(ast, expr) == AstKind.ident() && (AstArena.node_tok(ast, expr) as usize) < tokens.len && AstArena.tok_is_word(src, tokens[AstArena.node_tok(ast, expr) as usize], 0x6E617053, len: 4) {
+                let _lt: u32 = AstArena.bump(tokens, mut st)
+                let etok: u32 = AstArena.bump(tokens, mut st)
+                if tok_kind(AstArena.cur(tokens, st)) == 46 { let _gt: u32 = AstArena.bump(tokens, mut st) }
+                if tok_kind(AstArena.cur(tokens, st)) == 35 {
+                    let _lp2: u32 = AstArena.bump(tokens, mut st)
+                    let arg_s2: u32 = AstExprParser.parse_call_args(src, tokens, mut ast, mut extra, mut st)
+                    expr = AstArena.alloc(mut ast, mut st, kind: AstKind.call(), aux: st[7], tok: etok, a: expr, b: arg_s2)
+                }
             } else if k == 35 {
                 let lp_tok: u32 = AstArena.bump(tokens, mut st)
                 let arg_start: u32 = AstExprParser.parse_call_args(src, tokens, mut ast, mut extra, mut st)
                 let argc: u32 = st[7]
                 expr = AstArena.alloc(mut ast, mut st, kind: AstKind.call(), aux: argc, tok: lp_tok, a: expr, b: arg_start)
             } else if k == 37 {
-                let lb_tok: u32 = AstArena.bump(tokens, mut st)
-                let idx_expr: u32 = AstExprParser.parse_expr(src, tokens, mut ast, mut extra, mut st)
-                if tok_kind(AstArena.cur(tokens, st)) == 38 { let _rb: u32 = AstArena.bump(tokens, mut st) }
-                expr = AstArena.alloc(mut ast, mut st, kind: AstKind.index(), aux: 0, tok: lb_tok, a: expr, b: idx_expr)
+                expr = AstExprParser.parse_index_or_slice(src, tokens, mut ast, mut extra, mut st, base: expr)
             } else if k == 21 {
                 let as_tok: u32 = AstArena.bump(tokens, mut st)
                 let ty: u32 = AstExprParser.parse_type(src, tokens, mut ast, mut st)

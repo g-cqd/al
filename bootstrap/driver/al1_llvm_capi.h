@@ -500,6 +500,17 @@ static al_llvm_mod_t al1_capi_build_module(
                         res = c->b_insert(b, s0, c->const_int(ct.tys[5], (unsigned long long)aux, 0), 1, "");
                         break;
                     }
+                    case 46: {
+                        al_llvm_val_t sp = al1_resolve_operand(c, &ct, fn, vregs, lhs, 7);
+                        al_llvm_val_t base_p = c->b_extract(b, sp, 0, "");
+                        al_llvm_val_t lo_v = al1_resolve_operand(c, &ct, fn, vregs, rhs, 5);
+                        al_llvm_val_t len_v = al1_resolve_operand(c, &ct, fn, vregs, (uint32_t)aux, 5);
+                        al_llvm_ty_t ety = al1_ty_of(&ct, (ty_id == 9U) ? 5U : ((ty_id == 8U) ? 4U : 2U));
+                        al_llvm_val_t np = c->b_gep2(b, ety, base_p, &lo_v, 1, "");
+                        al_llvm_val_t s0 = c->b_insert(b, c->get_undef(ct.tys[7]), np, 0, "");
+                        res = c->b_insert(b, s0, len_v, 1, "");
+                        break;
+                    }
                     default: break;
                 }
                 if (res && dst > 0 && dst < 8192U) vregs[dst] = res;
@@ -558,11 +569,14 @@ static al_llvm_mod_t al1_capi_build_module(
     return mod;
 }
 
-static int al1_capi_emit_obj(int nfiles, const al1_bin_file *files, const char *passes, const char *out_obj) {
+static int al1_capi_emit_obj_ex(
+    int nfiles, const al1_bin_file *files, bool with_test_main, uint32_t total_tests,
+    const char *passes, const char *out_obj
+) {
     al1_llvm_capi c;
     if (!al1_llvm_capi_load(&c)) return 30;
     al_llvm_ctx_t ctx = c.base.ctx_create();
-    al_llvm_mod_t mod = al1_capi_build_module(&c, ctx, nfiles, files, false, 0);
+    al_llvm_mod_t mod = al1_capi_build_module(&c, ctx, nfiles, files, with_test_main, total_tests);
 
     char *err_msg = NULL;
     if (c.verify_mod(mod, 2, &err_msg) != 0) {
@@ -606,6 +620,10 @@ static int al1_capi_emit_obj(int nfiles, const al1_bin_file *files, const char *
     c.base.dispose_mod(mod);
     c.base.ctx_dispose(ctx);
     return rc;
+}
+
+static int al1_capi_emit_obj(int nfiles, const al1_bin_file *files, const char *passes, const char *out_obj) {
+    return al1_capi_emit_obj_ex(nfiles, files, false, 0, passes, out_obj);
 }
 
 static int al1_capi_run_jit(int nfiles, const al1_bin_file *files, uint32_t total_tests) {

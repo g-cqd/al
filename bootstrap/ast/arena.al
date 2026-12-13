@@ -57,6 +57,9 @@ pub struct AstKind {
     pub fun call_arg() -> u32 { 43 }
     pub fun try_expr() -> u32 { 44 }
     pub fun enum_case() -> u32 { 45 }
+    pub fun slice_expr() -> u32 { 46 }
+    pub fun for_in() -> u32 { 47 }
+    pub fun decomp_stmt() -> u32 { 48 }
 }
 
 /// Verified stride-4 SoA AST arena operations and token text helpers.

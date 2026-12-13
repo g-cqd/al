@@ -278,7 +278,7 @@ pub struct LlvmRender {
                 LlvmRender.put_s(", %", mut out, mut cur); LlvmRender.put_lbl(mut out, mut cur, ((aux >> 32) & 0xFFFF_FFFF) as u32)
                 LlvmRender.put_s(" ]\n", mut out, mut cur)
             }
-            default { LlvmObjOps.render_obj_or_err(op, dst: dst, lhs: lhs, rhs: rhs, aux: aux, mut out, mut cur) }
+            default { LlvmObjOps.render_obj_or_err(op, ty, dst: dst, lhs: lhs, rhs: rhs, aux: aux, mut out, mut cur) }
         }
     }
 
@@ -292,7 +292,7 @@ pub struct LlvmRender {
         if op.code <= 4 || op.code == 21 || op.code == 22 || op.code == 23 || op.code == 33 {
             LlvmRender.render_mem_or_cast(op, ty, dst, lhs, rhs, aux, mut out, mut cur); return
         }
-        if op.code >= 36 && op.code <= 45 { LlvmRender.render_struct_ops(op, ty, dst, lhs, rhs, aux, mut out, mut cur); return }
+        if op.code >= 36 && op.code <= 46 { LlvmRender.render_struct_ops(op, ty, dst, lhs, rhs, aux, mut out, mut cur); return }
         if op.code == 34 { LlvmRender.render_call(src, tokens, cpool, ret_ty: ty, dst: dst, off: lhs as usize, mut out, mut cur); return }
         if op.code == 35 {
             let bcnt: usize = LlvmRender.count_str_bytes(src, tokens, lhs)

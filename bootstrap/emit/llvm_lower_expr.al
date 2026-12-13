@@ -16,19 +16,9 @@ use bootstrap.emit.llvm_obj
 pub struct LlvmExprLower {
     pub fun parse_int(_ src: Span<u8>, _ tokens: Span<u64>, _ ti: u32) -> u64 { LlvmObjOps.parse_int(src, tokens, ti) }
 
-    pub fun lvar_bind(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ name_tok: u32, slot: LlvmVal, val_ty: LlvmTy,
-        mut lvars: Span<u64>, mut bst: Span<u32>
-    ) { LlvmObjOps.lvar_bind_owner(src, tokens, name_tok, slot, val_ty, owner_tok: 0xFFFF_FFFF, mut lvars, mut bst) }
-
-    pub fun lvar_bind_ssa(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ name_tok: u32, val: LlvmVal,
-        mut lvars: Span<u64>, mut bst: Span<u32>
-    ) { LlvmObjOps.lvar_bind_ssa_owner(src, tokens, name_tok, val, owner_tok: 0xFFFF_FFFF, mut lvars, mut bst) }
-
-    pub fun lvar_find(_ src: Span<u8>, _ tokens: Span<u64>, _ name_tok: u32, _ lvars: Span<u64>, _ bst: Span<u32>) -> LlvmVal {
-        LlvmObjOps.lvar_find(src, tokens, name_tok, lvars, bst)
-    }
+    pub fun lvar_bind(_ src: Span<u8>, _ tokens: Span<u64>, _ name_tok: u32, slot: LlvmVal, val_ty: LlvmTy, mut lvars: Span<u64>, mut bst: Span<u32>) { LlvmObjOps.lvar_bind_owner(src, tokens, name_tok, slot, val_ty, owner_tok: 0xFFFF_FFFF, mut lvars, mut bst) }
+    pub fun lvar_bind_ssa(_ src: Span<u8>, _ tokens: Span<u64>, _ name_tok: u32, val: LlvmVal, mut lvars: Span<u64>, mut bst: Span<u32>) { LlvmObjOps.lvar_bind_ssa_owner(src, tokens, name_tok, val, owner_tok: 0xFFFF_FFFF, mut lvars, mut bst) }
+    pub fun lvar_find(_ src: Span<u8>, _ tokens: Span<u64>, _ name_tok: u32, _ lvars: Span<u64>, _ bst: Span<u32>) -> LlvmVal { LlvmObjOps.lvar_find(src, tokens, name_tok, lvars, bst) }
 
     private fun stackbuf_span_ty(_ src: Span<u8>, _ tokens: Span<u64>, _ mtok: u32) -> LlvmTy {
         let mt: u64 = (mtok as usize) < tokens.len ? tokens[mtok as usize] : 0
@@ -44,11 +34,9 @@ pub struct LlvmExprLower {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         mtok: u32, arg_off: usize, mut ir: Span<u64>, mut bst: Span<u32>
     ) -> LlvmVal {
-        let sty: LlvmTy = LlvmExprLower.stackbuf_span_ty(src, tokens, mtok)
         let arg_e: u32 = arg_off < extra.len ? AstArena.node_a(ast, extra[arg_off]) : 0
-        let cnt: u64 = AstArena.node_kind(ast, arg_e) == AstKind.int_lit()
-            ? LlvmExprLower.parse_int(src, tokens, AstArena.node_tok(ast, arg_e)) : 64
-        LlvmBuilder.stack_span(mut ir, mut bst, span_ty: sty, count: cnt)
+        let cnt: u64 = AstArena.node_kind(ast, arg_e) == AstKind.int_lit() ? LlvmObjOps.parse_int(src, tokens, AstArena.node_tok(ast, arg_e)) : 64
+        LlvmBuilder.stack_span(mut ir, mut bst, span_ty: LlvmExprLower.stackbuf_span_ty(src, tokens, mtok), count: cnt)
     }
 
     private fun lower_short_circuit(
@@ -56,20 +44,12 @@ pub struct LlvmExprLower {
         _ syms: Span<u64>, sym_cnt: u32, _ lvars: Span<u64>, _ node: u32, is_and: bool,
         mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
     ) -> LlvmVal {
-        let lv: LlvmVal = LlvmBuilder.coerce(
-            mut ir, mut bst,
-            LlvmExprLower.lower(src, tokens, ast, extra, syms, sym_cnt: sym_cnt, lvars, AstArena.node_a(ast, node), mut ir, mut bst, mut cpool),
-            to: LlvmTy.i1()
-        )
+        let lv: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, LlvmExprLower.lower(src, tokens, ast, extra, syms, sym_cnt: sym_cnt, lvars, AstArena.node_a(ast, node), mut ir, mut bst, mut cpool), to: LlvmTy.i1())
         let pred_l: u32 = bst.len >= 30 ? bst[29] : 0xFFFF_FFFF
         let l_rhs: u32 = LlvmBuilder.next_lbl(mut bst); let l_end: u32 = LlvmBuilder.next_lbl(mut bst)
         LlvmBuilder.cond_br(mut ir, mut bst, lv, then_l: is_and ? l_rhs : l_end, else_l: is_and ? l_end : l_rhs)
         LlvmBuilder.label(mut ir, mut bst, l_rhs)
-        let rv: LlvmVal = LlvmBuilder.coerce(
-            mut ir, mut bst,
-            LlvmExprLower.lower(src, tokens, ast, extra, syms, sym_cnt: sym_cnt, lvars, AstArena.node_b(ast, node), mut ir, mut bst, mut cpool),
-            to: LlvmTy.i1()
-        )
+        let rv: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, LlvmExprLower.lower(src, tokens, ast, extra, syms, sym_cnt: sym_cnt, lvars, AstArena.node_b(ast, node), mut ir, mut bst, mut cpool), to: LlvmTy.i1())
         let pred_r: u32 = bst.len >= 30 ? bst[29] : l_rhs
         LlvmBuilder.br(mut ir, mut bst, to: l_end)
         LlvmBuilder.label(mut ir, mut bst, l_end)
@@ -178,8 +158,7 @@ pub struct LlvmExprLower {
 
     private fun is_upper_ident(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, callee: u32, name_tok: u32) -> bool {
         if AstArena.node_kind(ast, callee) != AstKind.ident() || (name_tok as usize) >= tokens.len { return false }
-        let off: usize = tok_off(tokens[name_tok as usize])
-        off < src.len && src[off] >= 65 && src[off] <= 90
+        let off: usize = tok_off(tokens[name_tok as usize]); off < src.len && src[off] >= 65 && src[off] <= 90
     }
 
     private fun resolve_call_owner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ lvars: Span<u64>, _ bst: Span<u32>, callee: u32) -> u32 {
@@ -207,6 +186,9 @@ pub struct LlvmExprLower {
         let callee: u32 = AstArena.node_a(ast, node); let name_tok: u32 = AstArena.node_tok(ast, callee)
         let arg_off: usize = AstArena.node_b(ast, node) as usize; let argc: usize = AstArena.node_aux(ast, node) as usize
         if LlvmExprLower.is_upper_ident(src, tokens, ast, callee: callee, name_tok: name_tok) {
+            if (name_tok as usize) < tokens.len && AstArena.tok_is_word(src, tokens[name_tok as usize], 0x6E617053, len: 4) {
+                return LlvmObjOps.lower_span_ctor(src, tokens, ast, extra, node, mut ir, mut bst)
+            }
             return LlvmExprLower.lower_struct_ctor(src, tokens, ast, extra, syms, lvars, node, mut ir, mut bst, mut cpool)
         }
         if LlvmExprLower.is_stackbuf_callee(src, tokens, ast, callee: callee) {
@@ -275,6 +257,30 @@ pub struct LlvmExprLower {
         LlvmExprLower.lower(src, tokens, ast, extra, syms, sym_cnt: bst[25], lvars, init_n, mut ir, mut bst, mut cpool)
     }
 
+    private fun lower_slice_bound(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, bnd_n: u32, sp: LlvmVal, is_end: bool,
+        mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
+    ) -> LlvmVal {
+        if bnd_n != 0 { return LlvmExprLower.lower(src, tokens, ast, extra, syms, sym_cnt: bst[25], lvars, bnd_n, mut ir, mut bst, mut cpool) }
+        if is_end { return LlvmBuilder.span_len(mut ir, mut bst, sp) }
+        LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i64(), 0)
+    }
+
+    private fun lower_slice(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, sym_cnt: u32, _ lvars: Span<u64>, _ node: u32,
+        mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
+    ) -> LlvmVal {
+        let sp: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, sym_cnt: sym_cnt, lvars, AstArena.node_a(ast, node), mut ir, mut bst, mut cpool)
+        let off: usize = AstArena.node_b(ast, node) as usize
+        let lo_v: LlvmVal = LlvmExprLower.lower_slice_bound(src, tokens, ast, extra, syms, lvars, bnd_n: off < extra.len ? extra[off] : 0, sp: sp, is_end: false, mut ir, mut bst, mut cpool)
+        let raw_hi: LlvmVal = LlvmExprLower.lower_slice_bound(src, tokens, ast, extra, syms, lvars, bnd_n: off +% 1 < extra.len ? extra[off +% 1] : 0, sp: sp, is_end: true, mut ir, mut bst, mut cpool)
+        let hi_reg: u32 = AstArena.node_aux(ast, node) != 0 ? LlvmBuilder.binop(mut ir, mut bst, LlvmOp.add(), raw_hi, LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i64(), 1)).reg : raw_hi.reg
+        let new_len: LlvmVal = LlvmBuilder.binop(mut ir, mut bst, LlvmOp.sub(), LlvmVal(reg: hi_reg, ty: raw_hi.ty), lo_v)
+        LlvmObjOps.span_slice(mut ir, mut bst, sp, lo: lo_v, new_len: new_len)
+    }
+
     /// Lowers any expression AST node into typed `LlvmBuilder` SSA instructions (zero strings!).
     pub fun lower(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
@@ -326,6 +332,7 @@ pub struct LlvmExprLower {
                 return LlvmBuilder.coerce(mut ir, mut bst, v, to: LlvmTy.from_sema(SemaTable.resolve_type(src, tokens, ast, AstArena.node_b(ast, node))))
             }
             case 44 { return LlvmExprLower.lower_try(src, tokens, ast, extra, syms, sym_cnt: sym_cnt, lvars, node, mut ir, mut bst, mut cpool) }
+            case 46 { return LlvmExprLower.lower_slice(src, tokens, ast, extra, syms, sym_cnt: sym_cnt, lvars, node, mut ir, mut bst, mut cpool) }
             default { return LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i64(), 0) }
         }
         LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i64(), 0)

@@ -9,6 +9,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
+#include <sys/wait.h>
+#include <spawn.h>
+extern char **environ;
 #include "al1_llvm_dl.h"
 #include "al1_llvm_capi.h"
 
@@ -51,6 +55,18 @@ extern size_t al1_topo_sort(
     size_t node_count, uint32_t *rp_p, size_t rp_n, uint32_t *ci_p, size_t ci_n,
     uint32_t *ind_p, size_t ind_n, uint8_t *vis_p, size_t vis_n, uint32_t *ord_p, size_t ord_n
 );
+extern uint32_t al1_check_module(
+    uint8_t *src_p, size_t src_n, uint64_t *toks_p, size_t toks_n,
+    uint32_t *ast_p, size_t ast_n, uint32_t *ext_p, size_t ext_n,
+    uint64_t *syms_p, size_t syms_n, uint32_t sym_cnt, uint32_t mod_root,
+    uint32_t *rep_p, size_t rep_n
+);
+extern uint32_t al1_verify_module(
+    uint8_t *src_p, size_t src_n, uint64_t *toks_p, size_t toks_n,
+    uint32_t *ast_p, size_t ast_n, uint32_t *ext_p, size_t ext_n,
+    uint64_t *syms_p, size_t syms_n, uint32_t sym_cnt, uint32_t mod_root,
+    uint32_t *rep_p, size_t rep_n
+);
 #define CALL_PRELUDE(out, cur) al_emit_c11_prelude((out).ptr, (out).len, (cur).ptr, (cur).len)
 #define CALL_PARSE(src, fid, toks, scr, ast, ext, st, syms, sst) \
     al1_parse_and_index((src).ptr, (src).len, (fid), (toks).ptr, (toks).len, (scr).ptr, (scr).len, \
@@ -68,6 +84,12 @@ extern size_t al1_topo_sort(
     al1_extract_imports((src).ptr, (src).len, (toks).ptr, (toks).len, (scr).ptr, (scr).len, (out).ptr, (out).len, (cur).ptr, (cur).len)
 #define CALL_TOPO_SORT(n, rp, ci, ind, vis, ord) \
     al1_topo_sort((n), (rp).ptr, (rp).len, (ci).ptr, (ci).len, (ind).ptr, (ind).len, (vis).ptr, (vis).len, (ord).ptr, (ord).len)
+#define CALL_CHECK_MOD(src, toks, ast, ext, syms, scnt, root, rep) \
+    al1_check_module((src).ptr, (src).len, (toks).ptr, (toks).len, (ast).ptr, (ast).len, (ext).ptr, (ext).len, \
+        (syms).ptr, (syms).len, (scnt), (root), (rep).ptr, (rep).len)
+#define CALL_VERIFY_MOD(src, toks, ast, ext, syms, scnt, root, rep) \
+    al1_verify_module((src).ptr, (src).len, (toks).ptr, (toks).len, (ast).ptr, (ast).len, (ext).ptr, (ext).len, \
+        (syms).ptr, (syms).len, (scnt), (root), (rep).ptr, (rep).len)
 #else
 extern void al_emit_c11_prelude(al_span_u8 out, al_span_u32 cur);
 extern uint32_t al1_parse_and_index(
@@ -95,6 +117,14 @@ extern size_t al1_topo_sort(
     size_t node_count, al_span_u32 row_ptr, al_span_u32 col_idx,
     al_span_u32 indeg, al_span_u8 visited, al_span_u32 out_order
 );
+extern uint32_t al1_check_module(
+    al_span_u8 src, al_span_u64 toks, al_span_u32 ast, al_span_u32 extra,
+    al_span_u64 syms, uint32_t sym_cnt, uint32_t mod_root, al_span_u32 rep
+);
+extern uint32_t al1_verify_module(
+    al_span_u8 src, al_span_u64 toks, al_span_u32 ast, al_span_u32 extra,
+    al_span_u64 syms, uint32_t sym_cnt, uint32_t mod_root, al_span_u32 rep
+);
 #define CALL_PRELUDE(out, cur) al_emit_c11_prelude((out), (cur))
 #define CALL_PARSE(src, fid, toks, scr, ast, ext, st, syms, sst) \
     al1_parse_and_index((src), (fid), (toks), (scr), (ast), (ext), (st), (syms), (sst))
@@ -108,6 +138,10 @@ extern size_t al1_topo_sort(
     al1_extract_imports((src), (toks), (scr), (out), (cur))
 #define CALL_TOPO_SORT(n, rp, ci, ind, vis, ord) \
     al1_topo_sort((n), (rp), (ci), (ind), (vis), (ord))
+#define CALL_CHECK_MOD(src, toks, ast, ext, syms, scnt, root, rep) \
+    al1_check_module((src), (toks), (ast), (ext), (syms), (scnt), (root), (rep))
+#define CALL_VERIFY_MOD(src, toks, ast, ext, syms, scnt, root, rep) \
+    al1_verify_module((src), (toks), (ast), (ext), (syms), (scnt), (root), (rep))
 #endif
 
 static uint64_t al1_now_ns(void) {
@@ -326,21 +360,73 @@ static size_t al1_append_llvm_test_runner(uint8_t *buf, size_t pos, size_t cap, 
     return pos;
 }
 
+static int al1_link_native_ld(const char *obj_path, const char *exe_path) {
+#if defined(__APPLE__)
+    const char *sdk = getenv("SDKROOT");
+    if (!sdk || !sdk[0]) {
+        const char *cands[3] = {
+            "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk",
+            "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk",
+            "/"
+        };
+        for (int i = 0; i < 3; ++i) {
+            if (access(cands[i], F_OK) == 0) { sdk = cands[i]; break; }
+        }
+    }
+    char *ld_argv[16];
+    int n = 0;
+    ld_argv[n++] = (char *)"/usr/bin/ld";
+    ld_argv[n++] = (char *)"-arch";
+#if defined(__aarch64__) || defined(__arm64__)
+    ld_argv[n++] = (char *)"arm64";
+#else
+    ld_argv[n++] = (char *)"x86_64";
+#endif
+    ld_argv[n++] = (char *)"-platform_version";
+    ld_argv[n++] = (char *)"macos";
+    ld_argv[n++] = (char *)"27.2.0";
+    ld_argv[n++] = (char *)"27.2.0";
+    ld_argv[n++] = (char *)"-syslibroot";
+    ld_argv[n++] = (char *)sdk;
+    ld_argv[n++] = (char *)"-lSystem";
+    ld_argv[n++] = (char *)"-o";
+    ld_argv[n++] = (char *)exe_path;
+    ld_argv[n++] = (char *)obj_path;
+    ld_argv[n] = NULL;
+    pid_t pid = 0;
+    int sp = posix_spawn(&pid, "/usr/bin/ld", NULL, NULL, ld_argv, environ);
+    if (sp != 0) { fprintf(stderr, "al1-ld: posix_spawn failed (%d)\n", sp); return 50; }
+    int status = 0;
+    if (waitpid(pid, &status, 0) < 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+        fprintf(stderr, "al1-ld: /usr/bin/ld failed\n");
+        return 51;
+    }
+    return 0;
+#else
+    (void)obj_path; (void)exe_path;
+    fprintf(stderr, "al1-ld: direct ld_prime linking is macOS-specific\n");
+    return 52;
+#endif
+}
+
 int main(int argc, char **argv) {
     if (argc < 3) {
-        fprintf(stderr, "usage:\n  %s resolve <entry.al>\n  %s jit [--auto] <file1.al> ...\n  %s build-obj [--auto] [-O0|-O2|-O3] -o <out.o> <file1.al> ...\n  %s emit-c|test-c|emit-llvm|test-llvm [--auto] -o <out> <file1.al> ...\n  %s bench|bench-llvm [--auto] <iters> <file1.al> ...\n", argv[0], argv[0], argv[0], argv[0], argv[0]);
+        fprintf(stderr, "usage:\n  %s resolve <entry.al>\n  %s check|verify|jit|jit-bin [--auto] <file1.al> ...\n  %s build|build-obj|build-obj-bin [--auto] [-O0|-O2|-O3] -o <out> <file1.al> ...\n  %s emit-c|test-c|emit-llvm|test-llvm [--auto] -o <out> <file1.al> ...\n  %s bench|bench-llvm|bench-bin [--auto] <iters> <file1.al> ...\n", argv[0], argv[0], argv[0], argv[0], argv[0]);
         return 1;
     }
     bool is_resolve = (strcmp(argv[1], "resolve") == 0);
+    bool is_check = (strcmp(argv[1], "check") == 0);
+    bool is_verify = (strcmp(argv[1], "verify") == 0);
     bool is_jit = (strcmp(argv[1], "jit") == 0);
     bool is_jit_bin = (strcmp(argv[1], "jit-bin") == 0);
+    bool is_build = (strcmp(argv[1], "build") == 0);
     bool is_build_obj = (strcmp(argv[1], "build-obj") == 0);
     bool is_build_obj_bin = (strcmp(argv[1], "build-obj-bin") == 0);
     bool is_bench_bin = (strcmp(argv[1], "bench-bin") == 0);
-    bool is_bin = (is_jit_bin || is_build_obj_bin || is_bench_bin);
+    bool is_bin = (is_jit_bin || is_build_obj_bin || is_bench_bin || is_build);
     bool is_bench = (strcmp(argv[1], "bench") == 0 || strcmp(argv[1], "bench-llvm") == 0 || is_bench_bin);
     bool is_test_llvm = (strcmp(argv[1], "test-llvm") == 0);
-    bool is_llvm = (strcmp(argv[1], "emit-llvm") == 0 || strcmp(argv[1], "bench-llvm") == 0 || is_test_llvm || is_jit || is_build_obj || is_bin);
+    bool is_llvm = (strcmp(argv[1], "emit-llvm") == 0 || strcmp(argv[1], "bench-llvm") == 0 || is_test_llvm || is_jit || is_build_obj || is_bin || is_check || is_verify);
     bool is_test_c = (strcmp(argv[1], "test-c") == 0);
     bool auto_discover = is_resolve;
     const char *opt_passes = "default<O3>";
@@ -358,7 +444,7 @@ int main(int argc, char **argv) {
     int first_file = argi;
     if (is_resolve) {
         first_file = 2;
-    } else if ((is_jit || is_jit_bin) && argi < argc) {
+    } else if ((is_jit || is_jit_bin || is_check || is_verify) && argi < argc) {
         first_file = argi;
     } else if (is_bench && argi + 1 < argc) {
         iters = atoi(argv[argi]);
@@ -418,9 +504,39 @@ int main(int argc, char **argv) {
         }
     }
 
+    if (is_check || is_verify) {
+        uint64_t t0 = al1_now_ns();
+        sym_st.ptr[0] = 0; sym_st.ptr[1] = 0;
+        memset(syms.ptr, 0, 8192U * sizeof(uint64_t));
+        for (int i = 0; i < nfiles; ++i) {
+            al_span_u8 src = { bufs[i], lens[i] };
+            pf_cache[i].root = CALL_PARSE(src, (uint32_t)i, pf_cache[i].toks, scratch, pf_cache[i].ast, pf_cache[i].extra, st, syms, sym_st);
+            if (st.ptr[3] != 0) { fprintf(stderr, "al1: parse failed in file #%d (tok=%u)\n", i, st.ptr[3]); return 3; }
+        }
+        uint32_t rep_arr[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
+        al_span_u32 rep = { rep_arr, 8 };
+        for (int i = 0; i < nfiles; ++i) {
+            al_span_u8 src = { bufs[i], lens[i] };
+            if (is_verify) {
+                (void)CALL_VERIFY_MOD(src, pf_cache[i].toks, pf_cache[i].ast, pf_cache[i].extra, syms, sym_st.ptr[0], pf_cache[i].root, rep);
+            } else {
+                (void)CALL_CHECK_MOD(src, pf_cache[i].toks, pf_cache[i].ast, pf_cache[i].extra, syms, sym_st.ptr[0], pf_cache[i].root, rep);
+            }
+        }
+        double ms = (double)(al1_now_ns() - t0) / 1e6;
+        if (is_verify) {
+            printf("al3-verify: %d files (%zu B) | %u funs, %u calls, %u range-checks, %u RUP-certified proofs, %u errors (%.2f ms)\n",
+                nfiles, total_in, rep_arr[0], rep_arr[1], rep_arr[4], rep_arr[3], rep_arr[2], ms);
+        } else {
+            printf("al3-check: %d files (%zu B) | %u funs, %u calls, %u range-checks, %u errors (%.2f ms)\n",
+                nfiles, total_in, rep_arr[0], rep_arr[1], rep_arr[4], rep_arr[2], ms);
+        }
+        return rep_arr[2] == 0 ? 0 : 4;
+    }
+
     if (is_bin) {
         al_span_u64 bin_out = { (uint64_t *)malloc(262144U * sizeof(uint64_t)), 262144U };
-        uint32_t brc = al1_run_bundle_bin(nfiles, bufs, lens, is_jit_bin, scratch, st, syms, sym_st, bin_out, bcur, pf_cache);
+        uint32_t brc = al1_run_bundle_bin(nfiles, bufs, lens, is_jit_bin || is_build, scratch, st, syms, sym_st, bin_out, bcur, pf_cache);
         if (brc != 0) { fprintf(stderr, "al1-bin: compile failed (code=%u)\n", brc); return 3; }
         if (is_bench_bin) {
             uint64_t t0 = al1_now_ns();
@@ -441,6 +557,20 @@ int main(int argc, char **argv) {
             bfiles[i] = (al1_bin_file){ bufs[i], lens[i], pf_cache[i].toks.ptr, pf_cache[i].toks.len, bin_out.ptr + pf_cache[i].bin_off, pf_cache[i].bin_words };
         }
         if (is_jit_bin) return al1_capi_run_jit(nfiles, bfiles, bcur.ptr[3]);
+        if (is_build && out_path) {
+            uint64_t t0 = al1_now_ns();
+            char tmp_obj[512];
+            snprintf(tmp_obj, sizeof(tmp_obj), "%s.o", out_path);
+            int orc = al1_capi_emit_obj_ex(nfiles, bfiles, bcur.ptr[3] > 0, bcur.ptr[3], opt_passes, tmp_obj);
+            if (orc != 0) return orc;
+            int lrc = al1_link_native_ld(tmp_obj, out_path);
+            unlink(tmp_obj);
+            if (lrc != 0) return lrc;
+            double ms = (double)(al1_now_ns() - t0) / 1e6;
+            printf("al3-build (ZERO Swift, ZERO clang, direct LLVMBuild* + ld_prime): %d files (%zu B) -> %s (%s, %.1f ms)\n",
+                nfiles, total_in, out_path, opt_passes[0] ? opt_passes : "O0", ms);
+            return 0;
+        }
         if (is_build_obj_bin && out_path) {
             uint64_t t0 = al1_now_ns();
             int orc = al1_capi_emit_obj(nfiles, bfiles, opt_passes, out_path);
