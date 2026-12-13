@@ -15,6 +15,15 @@ pub struct SelfHostLLVM {
         op >= 2 && op <= 7
     }
 
+    /// Returns `true` when `op` is a comparison SSA opcode (`10..12`, `14..15`).
+    pub fun is_cmp_op(_ op: u8) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == ((op >= 10 && op <= 12) || op == 14 || op == 15)
+    } {
+        (op >= 10 && op <= 12) || op == 14 || op == 15
+    }
+
     private fun emit_byte(mut out: Span<u8>, at pos: usize, _ b: u8) -> usize {
         if pos < out.len { out[pos] = b }
         pos + 1
@@ -110,6 +119,59 @@ pub struct SelfHostLLVM {
         SelfHostLLVM.emit_byte(mut out, at: p, 10)
     }
 
+    private fun emit_ascii(mut out: Span<u8>, at pos: usize, _ word: u64, len n: usize) -> usize {
+        var p: usize = pos
+        for i in 0..n {
+            p = SelfHostLLVM.emit_byte(mut out, at: p, ((word >> ((i * 8) as u64)) & 0xFF) as u8)
+        }
+        p
+    }
+
+    private fun emit_cmp_pred(mut out: Span<u8>, at pos: usize, _ op: u8) -> usize {
+        if op == 10 { return SelfHostLLVM.emit_ascii(mut out, at: pos, 0x207165, len: 3) }      // "eq "
+        if op == 11 { return SelfHostLLVM.emit_ascii(mut out, at: pos, 0x20746C73, len: 4) }    // "slt "
+        if op == 12 { return SelfHostLLVM.emit_ascii(mut out, at: pos, 0x20746773, len: 4) }    // "sgt "
+        if op == 14 { return SelfHostLLVM.emit_ascii(mut out, at: pos, 0x20656E, len: 3) }      // "ne "
+        SelfHostLLVM.emit_ascii(mut out, at: pos, 0x20656C73, len: 4)                           // "sle "
+    }
+
+    private fun emit_cmp_inst(_ op: u8, _ d: u32, _ l: u32, _ r: u32, mut out: Span<u8>, at pos: usize) -> usize {
+        // "  %cD = icmp <pred> i64 %vL, %vR\n  %vD = zext i1 %cD to i64\n"
+        var p: usize = SelfHostLLVM.emit_ascii(mut out, at: pos, 0x6325, len: 2)                // "%c"
+        p = SelfHostLLVM.emit_u32_dec(mut out, at: p, d)
+        p = SelfHostLLVM.emit_ascii(mut out, at: p, 0x20706D6369203D20, len: 8)                 // " = icmp "
+        p = SelfHostLLVM.emit_cmp_pred(mut out, at: p, op)
+        p = SelfHostLLVM.emit_i64_sp(mut out, at: p)
+        p = SelfHostLLVM.emit_reg(mut out, at: p, l)
+        p = SelfHostLLVM.emit_ascii(mut out, at: p, 0x202C, len: 2)                             // ", "
+        p = SelfHostLLVM.emit_reg(mut out, at: p, r)
+        p = SelfHostLLVM.emit_ascii(mut out, at: p, 0x20200A, len: 3)                           // "\n  "
+        p = SelfHostLLVM.emit_reg(mut out, at: p, d)
+        p = SelfHostLLVM.emit_ascii(mut out, at: p, 0x207478657A203D20, len: 8)                 // " = zext "
+        p = SelfHostLLVM.emit_ascii(mut out, at: p, 0x6325203169, len: 5)                       // "i1 %c"
+        p = SelfHostLLVM.emit_u32_dec(mut out, at: p, d)
+        SelfHostLLVM.emit_ascii(mut out, at: p, 0x0A343669206F7420, len: 8)                     // " to i64\n"
+    }
+
+    private fun emit_select_inst(_ d: u32, _ c: u32, _ l: u32, _ r: u32, mut out: Span<u8>, at pos: usize) -> usize {
+        // "  %cD = icmp ne i64 %vC, 0\n  %vD = select i1 %cD, i64 %vL, i64 %vR\n"
+        var p: usize = SelfHostLLVM.emit_ascii(mut out, at: pos, 0x6325, len: 2)                // "%c"
+        p = SelfHostLLVM.emit_u32_dec(mut out, at: p, d)
+        p = SelfHostLLVM.emit_ascii(mut out, at: p, 0x20706D6369203D20, len: 8)                 // " = icmp "
+        p = SelfHostLLVM.emit_ascii(mut out, at: p, 0x2034366920656E, len: 7)                   // "ne i64 "
+        p = SelfHostLLVM.emit_reg(mut out, at: p, c)
+        p = SelfHostLLVM.emit_ascii(mut out, at: p, 0x20200A30202C, len: 6)                     // ", 0\n  "
+        p = SelfHostLLVM.emit_reg(mut out, at: p, d)
+        p = SelfHostLLVM.emit_ascii(mut out, at: p, 0x63656C6573203D20, len: 8)                 // " = selec"
+        p = SelfHostLLVM.emit_ascii(mut out, at: p, 0x63252031692074, len: 7)                   // "t i1 %c"
+        p = SelfHostLLVM.emit_u32_dec(mut out, at: p, d)
+        p = SelfHostLLVM.emit_ascii(mut out, at: p, 0x20343669202C, len: 6)                     // ", i64 "
+        p = SelfHostLLVM.emit_reg(mut out, at: p, l)
+        p = SelfHostLLVM.emit_ascii(mut out, at: p, 0x20343669202C, len: 6)                     // ", i64 "
+        p = SelfHostLLVM.emit_reg(mut out, at: p, r)
+        SelfHostLLVM.emit_byte(mut out, at: p, 10)
+    }
+
     private fun emit_inst(_ w: u64, mut out: Span<u8>, at pos: usize) -> usize {
         let op: u8 = SsaIR.op(w)
         let d: u32 = SsaIR.dst(w)
@@ -148,6 +210,12 @@ pub struct SelfHostLLVM {
             p = SelfHostLLVM.emit_byte(mut out, at: p, 44); p = SelfHostLLVM.emit_byte(mut out, at: p, 32)
             p = SelfHostLLVM.emit_byte(mut out, at: p, 48)
             return SelfHostLLVM.emit_byte(mut out, at: p, 10)
+        }
+        if SelfHostLLVM.is_cmp_op(op) {
+            return SelfHostLLVM.emit_cmp_inst(op, d, l, r, mut out, at: p)
+        }
+        if op == 13 {
+            return SelfHostLLVM.emit_select_inst(d, SsaIR.imm20(w), l, r, mut out, at: p)
         }
         if op == 9 {
             // "  ret i64 %vL\n"

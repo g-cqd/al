@@ -7,20 +7,25 @@ mod al.bootstrap.ir.lower_ast
 /// into packed `SsaIR` instructions ready for `al_ir_fold_stream`, `al_ir_alloc_regs`, and
 /// all three pure-`al` backends (`al_ir_emit_arm64`, `al_ir_emit_wasm`, `al_ir_emit_llvm`).
 pub struct AstToSsaIR {
-    /// Maps an `al` binary operator token kind (`+`/`+%`, `-`/`-%`, `*`/`*%`, `^`, `&`, `|`)
-    /// to its `SsaIR` opcode (`2..7`), or `0` if not a supported binary operator.
+    /// Maps an `al` binary operator token kind (`+`, `-`, `*`, `^`, `&`, `|`, `==`, `<`, `>`, `!=`, `<=`)
+    /// to its `SsaIR` opcode (`2..7`, `10..12`, `14..15`), or `0` if not a supported binary operator.
     pub fun token_to_ssa_op(_ kind: u8) -> u8
     spec {
         effects no_alloc, no_recursion
-        ensures result <= 7
+        ensures result <= 15
     } {
         switch kind {
-            case 52, 57 { 2 } // + / +%
-            case 53, 58 { 3 } // - / -%
-            case 54, 59 { 4 } // * / *%
-            case 69     { 5 } // ^
-            case 65     { 6 } // &
-            case 67     { 7 } // |
+            case 52, 57 { 2 }  // + / +%
+            case 53, 58 { 3 }  // - / -%
+            case 54, 59 { 4 }  // * / *%
+            case 69     { 5 }  // ^
+            case 65     { 6 }  // &
+            case 67     { 7 }  // |
+            case 48     { 10 } // ==
+            case 45     { 11 } // <
+            case 46     { 12 } // >
+            case 49     { 14 } // !=
+            case 50     { 15 } // <=
             default     { 0 }
         }
     }
@@ -93,7 +98,7 @@ pub struct AstToSsaIR {
             let found: u32 = AstToSsaIR.lookup_sym(AstToSsaIR.hash_tok(src, tok), sym_keys, sym_regs, sym_n: sym_n)
             if found != 0xFFFF { return found }
         }
-        let val: u32 = k == 26 ? AstToSsaIR.parse_dec(src, tok) : 0
+        let val: u32 = k == 26 ? AstToSsaIR.parse_dec(src, tok) : (k == 23 ? 1 : 0)
         let vreg: u32 = state[1]
         let cnt: usize = state[0] as usize
         if cnt < out_insts.len && vreg < 4096 {
@@ -104,7 +109,25 @@ pub struct AstToSsaIR {
         vreg
     }
 
-    private fun lower_expr(
+    private fun emit_select(
+        cond_reg: u32,
+        then_reg: u32,
+        else_reg: u32,
+        mut state: Span<u32>,
+        mut out_insts: Span<u64>
+    ) -> u32 {
+        let dst: u32 = state[1]
+        let cnt: usize = state[0] as usize
+        if cnt < out_insts.len && dst < 4096 && then_reg < 4096 && else_reg < 4096 && cond_reg < 4096 {
+            out_insts[cnt] = SsaIR.pack(13, dst: dst, lhs: then_reg, rhs: else_reg, imm20: cond_reg)
+            state[0] = (cnt + 1) as u32
+            state[1] = dst + 1
+            return dst
+        }
+        then_reg
+    }
+
+    private fun lower_bin_expr(
         _ src: Span<u8>,
         _ tokens: Span<u64>,
         at pos: usize,
@@ -139,6 +162,79 @@ pub struct AstToSsaIR {
         }
         state[2] = cur as u32
         acc
+    }
+
+    private fun lower_if_expr(
+        _ src: Span<u8>,
+        _ tokens: Span<u64>,
+        at pos: usize,
+        limit_idx: usize,
+        _ sym_keys: Span<u64>,
+        _ sym_regs: Span<u32>,
+        sym_n: usize,
+        mut state: Span<u32>,
+        mut out_insts: Span<u64>
+    ) -> u32 {
+        let cond_reg: u32 = AstToSsaIR.lower_bin_expr(
+            src, tokens, at: pos + 1, limit_idx: limit_idx, sym_keys, sym_regs, sym_n: sym_n, mut state, mut out_insts
+        )
+        let t_open: usize = state[2] as usize
+        if t_open >= limit_idx || tok_kind(tokens[t_open]) != 33 { return cond_reg }
+        let t_end: usize = ModuleChecker.skip_balanced(tokens, start: t_open, open_k: 33, close_k: 34)
+        let t_lim: usize = t_end > 0 ? t_end - 1 : 0
+        let then_reg: u32 = AstToSsaIR.lower_bin_expr(
+            src, tokens, at: t_open + 1, limit_idx: t_lim, sym_keys, sym_regs, sym_n: sym_n, mut state, mut out_insts
+        )
+        if t_end + 1 >= limit_idx || tok_kind(tokens[t_end]) != 15 || tok_kind(tokens[t_end + 1]) != 33 {
+            state[2] = t_end as u32
+            return then_reg
+        }
+        let e_open: usize = t_end + 1
+        let e_end: usize = ModuleChecker.skip_balanced(tokens, start: e_open, open_k: 33, close_k: 34)
+        let e_lim: usize = e_end > 0 ? e_end - 1 : 0
+        let else_reg: u32 = AstToSsaIR.lower_bin_expr(
+            src, tokens, at: e_open + 1, limit_idx: e_lim, sym_keys, sym_regs, sym_n: sym_n, mut state, mut out_insts
+        )
+        state[2] = e_end as u32
+        AstToSsaIR.emit_select(cond_reg: cond_reg, then_reg: then_reg, else_reg: else_reg, mut state, mut out_insts)
+    }
+
+    private fun lower_expr(
+        _ src: Span<u8>,
+        _ tokens: Span<u64>,
+        at pos: usize,
+        limit_idx: usize,
+        _ sym_keys: Span<u64>,
+        _ sym_regs: Span<u32>,
+        sym_n: usize,
+        mut state: Span<u32>,
+        mut out_insts: Span<u64>
+    ) -> u32 {
+        if pos >= limit_idx { return 0 }
+        if tok_kind(tokens[pos]) == 14 {
+            return AstToSsaIR.lower_if_expr(
+                src, tokens, at: pos, limit_idx: limit_idx, sym_keys, sym_regs, sym_n: sym_n, mut state, mut out_insts
+            )
+        }
+        let cond_reg: u32 = AstToSsaIR.lower_bin_expr(
+            src, tokens, at: pos, limit_idx: limit_idx, sym_keys, sym_regs, sym_n: sym_n, mut state, mut out_insts
+        )
+        let qpos: usize = state[2] as usize
+        if qpos + 2 < limit_idx && tok_kind(tokens[qpos]) == 44 {
+            let then_reg: u32 = AstToSsaIR.lower_bin_expr(
+                src, tokens, at: qpos + 1, limit_idx: limit_idx, sym_keys, sym_regs, sym_n: sym_n, mut state, mut out_insts
+            )
+            let cpos: usize = state[2] as usize
+            if cpos + 1 < limit_idx && tok_kind(tokens[cpos]) == 41 {
+                let else_reg: u32 = AstToSsaIR.lower_bin_expr(
+                    src, tokens, at: cpos + 1, limit_idx: limit_idx, sym_keys, sym_regs, sym_n: sym_n, mut state, mut out_insts
+                )
+                return AstToSsaIR.emit_select(
+                    cond_reg: cond_reg, then_reg: then_reg, else_reg: else_reg, mut state, mut out_insts
+                )
+            }
+        }
+        cond_reg
     }
 
     private fun skip_to_eq(_ tokens: Span<u64>, from start: usize, end: usize) -> usize {

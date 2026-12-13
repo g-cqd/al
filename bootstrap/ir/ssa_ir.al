@@ -13,8 +13,14 @@ mod al.bootstrap.ir
 /// - `5` = `XOR`   (dst = lhs ^ rhs)
 /// - `6` = `AND`   (dst = lhs & rhs)
 /// - `7` = `OR`    (dst = lhs | rhs)
-/// - `8` = `COPY`  (dst = lhs)
-/// - `9` = `RET`   (return lhs)
+/// - `8`  = `COPY`   (dst = lhs)
+/// - `9`  = `RET`    (return lhs)
+/// - `10` = `CMP_EQ` (dst = (lhs == rhs) ? 1 : 0)
+/// - `11` = `CMP_LT` (dst = (lhs < rhs) ? 1 : 0)
+/// - `12` = `CMP_GT` (dst = (lhs > rhs) ? 1 : 0)
+/// - `13` = `SELECT` (dst = (v[imm20] != 0) ? lhs : rhs)
+/// - `14` = `CMP_NE` (dst = (lhs != rhs) ? 1 : 0)
+/// - `15` = `CMP_LE` (dst = (lhs <= rhs) ? 1 : 0)
 pub struct SsaIR {
     /// Packs an SSA instruction into a single 64-bit word with proven lossless round-trip fields.
     pub fun pack(_ op: u8, dst: u32, lhs: u32, rhs: u32, imm20: u32) -> u64
@@ -67,19 +73,24 @@ pub struct SsaIR {
         ensures result < 1_048_576
     } { (inst & 0xFFFFF) as u32 }
 
-    /// Pure constant-folding arithmetic evaluator for 20-bit immediate SSA constants.
+    /// Pure constant-folding arithmetic & comparison evaluator for 20-bit immediate SSA constants.
     pub fun eval_const_op(_ op: u8, _ a: u32, _ b: u32) -> u32
     spec {
         effects no_alloc, no_recursion
         ensures result < 1_048_576
     } {
         switch op {
-            case 2 { (a +% b) & 0xFFFFF }
-            case 3 { (a -% b) & 0xFFFFF }
-            case 4 { (a *% b) & 0xFFFFF }
-            case 5 { (a ^ b) & 0xFFFFF }
-            case 6 { (a & b) & 0xFFFFF }
-            case 7 { (a | b) & 0xFFFFF }
+            case 2  { (a +% b) & 0xFFFFF }
+            case 3  { (a -% b) & 0xFFFFF }
+            case 4  { (a *% b) & 0xFFFFF }
+            case 5  { (a ^ b) & 0xFFFFF }
+            case 6  { (a & b) & 0xFFFFF }
+            case 7  { (a | b) & 0xFFFFF }
+            case 10 { a == b ? 1 : 0 }
+            case 11 { a < b ? 1 : 0 }
+            case 12 { a > b ? 1 : 0 }
+            case 14 { a != b ? 1 : 0 }
+            case 15 { a <= b ? 1 : 0 }
             default { 0 }
         }
     }
@@ -103,6 +114,21 @@ pub struct SsaIR {
         inst
     }
 
+    private fun fold_select(_ inst: u64, _ d: u32, _ l: u32, _ r: u32, _ is_const: Span<u8>, _ const_val: Span<u32>) -> u64 {
+        let ci: usize = SsaIR.imm20(inst) as usize
+        if !SsaIR.is_const_reg(ci, is_const, const_val) { return inst }
+        let chosen: u32 = const_val[ci] != 0 ? l : r
+        let chosen_i: usize = chosen as usize
+        if SsaIR.is_const_reg(chosen_i, is_const, const_val) {
+            return SsaIR.pack(1, dst: d, lhs: 0, rhs: 0, imm20: const_val[chosen_i])
+        }
+        SsaIR.pack(8, dst: d, lhs: chosen, rhs: 0, imm20: 0)
+    }
+
+    private fun is_binary_foldable(_ opcode: u8) -> bool {
+        (opcode >= 2 && opcode <= 7) || (opcode >= 10 && opcode <= 12) || opcode == 14 || opcode == 15
+    }
+
     private fun fold_single(
         _ inst: u64,
         _ is_const: Span<u8>,
@@ -112,7 +138,13 @@ pub struct SsaIR {
         let d: u32 = SsaIR.dst(inst)
         let l: u32 = SsaIR.lhs(inst)
         let r: u32 = SsaIR.rhs(inst)
-        if opcode < 2 || opcode > 7 { return inst }
+        if opcode == 13 { return SsaIR.fold_select(inst, d, l, r, is_const, const_val) }
+        if opcode == 8 {
+            let li: usize = l as usize
+            return SsaIR.is_const_reg(li, is_const, const_val)
+                ? SsaIR.pack(1, dst: d, lhs: 0, rhs: 0, imm20: const_val[li]) : inst
+        }
+        if !SsaIR.is_binary_foldable(opcode) { return inst }
         if l == r && (opcode == 3 || opcode == 5) {
             return SsaIR.pack(1, dst: d, lhs: 0, rhs: 0, imm20: 0)
         }
@@ -121,10 +153,9 @@ pub struct SsaIR {
         let lc: bool = SsaIR.is_const_reg(li, is_const, const_val)
         let rc: bool = SsaIR.is_const_reg(ri, is_const, const_val)
         if lc && rc {
-            let folded: u32 = SsaIR.eval_const_op(opcode, const_val[li], const_val[ri])
-            return SsaIR.pack(1, dst: d, lhs: 0, rhs: 0, imm20: folded)
+            return SsaIR.pack(1, dst: d, lhs: 0, rhs: 0, imm20: SsaIR.eval_const_op(opcode, const_val[li], const_val[ri]))
         }
-        if rc {
+        if rc && opcode <= 7 {
             return SsaIR.fold_rhs_identity(inst, opcode, d, l, const_val[ri])
         }
         inst
@@ -172,7 +203,7 @@ pub struct SsaIR {
         var next_reg: u32 = 0
         for i in 0..hi {
             let opcode: u8 = SsaIR.op(insts[i])
-            if opcode >= 1 && opcode <= 8 {
+            if opcode >= 1 && opcode <= 15 && opcode != 9 {
                 let d: usize = SsaIR.dst(insts[i]) as usize
                 if d < vreg_to_phys.len && vreg_to_phys[d] == 0xFFFF {
                     vreg_to_phys[d] = next_reg

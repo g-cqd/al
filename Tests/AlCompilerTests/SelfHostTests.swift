@@ -355,6 +355,118 @@ struct SelfHostTests {
         #expect(runRes2.status == 0 && runRes2.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == "42")
     }
 
+    @Test(
+        "Pure-al SsaIR lowers & executes if/else, ternary & comparisons to live LLVM IR (folded & unfolded icmp/select)"
+    )
+    func selfHostedBranchAndSelectIRPipeline() throws {
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("al-ir-br-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+        let cPath = tmpDir.appendingPathComponent("main.c").path
+        try
+            "#include <stdio.h>\n#include <stdint.h>\nextern int64_t al_ir_entry(void);\nint main(void){printf(\"%lld\\n\",(long long)al_ir_entry());return 0;}\n"
+            .write(toFile: cPath, atomically: true, encoding: .utf8)
+
+        let cases: [(name: String, src: String, expected: String, fold: Bool)] = [
+            (
+                "if_else_unfolded",
+                "mod m\npub fun f() -> i64 { let a: i64 = 7\n let b: i64 = 15\n if a < b { b + 27 } else { a } }",
+                "42",
+                false
+            ),
+            (
+                "ternary_folded",
+                "mod m\npub fun f() -> i64 { let a: i64 = 10\n let b: i64 = 10\n a == b ? a + 32 : 99 }",
+                "42",
+                true
+            )
+        ]
+
+        for item in cases {
+            var srcBuf = Array(item.src.utf8)
+            var tokBuf = [UInt64](repeating: 0, count: 256)
+            var lexScr = [UInt8](repeating: 0, count: 8)
+            var symK = [UInt64](repeating: 0, count: 32)
+            var symR = [UInt32](repeating: 0, count: 32)
+            var stBuf = [UInt32](repeating: 0, count: 8)
+            var insts = [UInt64](repeating: 0, count: 64)
+            let count = srcBuf.withUnsafeMutableBufferPointer { sP in
+                tokBuf.withUnsafeMutableBufferPointer { tP in
+                    lexScr.withUnsafeMutableBufferPointer { scP in
+                        let sSpan = al_span_u8(ptr: sP.baseAddress, len: sP.count)
+                        let tN = al_lex_tokenize(
+                            sSpan,
+                            al_span_u64(ptr: tP.baseAddress, len: tP.count),
+                            al_span_u8(ptr: scP.baseAddress, len: scP.count)
+                        )
+                        return symK.withUnsafeMutableBufferPointer { skP in
+                            symR.withUnsafeMutableBufferPointer { srP in
+                                stBuf.withUnsafeMutableBufferPointer { stP in
+                                    insts.withUnsafeMutableBufferPointer { iP in
+                                        Int(
+                                            al_lower_fn_to_ir(
+                                                sSpan,
+                                                al_span_u64(ptr: tP.baseAddress, len: tN),
+                                                al_span_u64(ptr: skP.baseAddress, len: skP.count),
+                                                al_span_u32(ptr: srP.baseAddress, len: srP.count),
+                                                al_span_u32(ptr: stP.baseAddress, len: stP.count),
+                                                al_span_u64(ptr: iP.baseAddress, len: iP.count)
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            #expect(count >= 5)
+            if item.fold {
+                var isC = [UInt8](repeating: 0, count: 64)
+                var cVal = [UInt32](repeating: 0, count: 64)
+                let folded = insts.withUnsafeMutableBufferPointer { iP in
+                    isC.withUnsafeMutableBufferPointer { cP in
+                        cVal.withUnsafeMutableBufferPointer { vP in
+                            Int(
+                                al_ir_fold_stream(
+                                    al_span_u64(ptr: iP.baseAddress, len: iP.count),
+                                    count,
+                                    al_span_u8(ptr: cP.baseAddress, len: cP.count),
+                                    al_span_u32(ptr: vP.baseAddress, len: vP.count)
+                                )
+                            )
+                        }
+                    }
+                }
+                #expect(folded >= 2)
+            }
+            var llvmOut = [UInt8](repeating: 0, count: 2048)
+            let llvmLen = insts.withUnsafeMutableBufferPointer { iP in
+                llvmOut.withUnsafeMutableBufferPointer { oP in
+                    Int(
+                        al_ir_emit_llvm(
+                            al_span_u64(ptr: iP.baseAddress, len: iP.count),
+                            count,
+                            al_span_u8(ptr: oP.baseAddress, len: oP.count)
+                        )
+                    )
+                }
+            }
+            let llText = String(decoding: llvmOut.prefix(llvmLen), as: UTF8.self)
+            if !item.fold {
+                #expect(llText.contains("icmp slt i64") && llText.contains("select i1"))
+            }
+            let llPath = tmpDir.appendingPathComponent("\(item.name).ll").path
+            let binPath = tmpDir.appendingPathComponent("\(item.name)_bin").path
+            try llText.write(toFile: llPath, atomically: true, encoding: .utf8)
+            try LinkerDriver.linkExecutable(inputs: [cPath, llPath], outputPath: binPath)
+            let runRes = try TestSupport.runProcess(binPath, [])
+            #expect(
+                runRes.status == 0 && runRes.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == item.expected
+            )
+        }
+    }
+
     #if arch(arm64) && os(macOS)
         @Test(
             "16-file self-hosted al1 compiler builds via multi-file LLVM, self-lexes/parses/checks/lints all 16 files in pure al, and emits Mach-O + ELF64"
