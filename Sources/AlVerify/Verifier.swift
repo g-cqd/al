@@ -110,6 +110,29 @@ public enum Verifier {
         return ModuleVerificationReport(moduleName: modName, policy: checked.module.policy, receipts: receipts)
     }
 
+    /// Targeted single-function verification entry point (used by `MutationAuditor` to avoid re-verifying untouched functions).
+    public static func verifySingle(functionNamed qualifiedName: String, in checked: CheckedModule)
+        -> FunctionProofReceipt?
+    {
+        let (items, fnTable) = collectVerifiableFunctions(checked)
+        guard let item = items.first(where: { $0.qualified == qualifiedName }),
+            let sig = checked.functionTypes[item.qualified]
+        else { return nil }
+        let protoLaws = collectProtocolLaws(checked.module)
+        return verifyFunction(
+            VerifyRequest(
+                fn: item.fn,
+                qualifiedName: item.qualified,
+                enclosingType: item.enclosing,
+                policy: checked.module.policy,
+                sig: sig,
+                structLayouts: checked.structLayouts,
+                fnTable: fnTable,
+                protocolLaws: protoLaws[item.qualified] ?? []
+            )
+        )
+    }
+
     private static func collectVerifiableFunctions(
         _ checked: CheckedModule
     ) -> (

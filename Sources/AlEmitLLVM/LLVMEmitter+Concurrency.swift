@@ -118,11 +118,13 @@ extension LLVMEmitter {
     }
 
     /// Translates FormalSAT-proven `spec { ensures result <= K }` into LLVM `noundef range(iN 0, K+1)`!
-    static func returnAttributes(for fn: FunctionDecl, returnType: AlType) -> String {
+    static func returnAttributes(for fn: FunctionDecl, returnType: AlType, policy: SafetyPolicy) -> String {
         let base = returnType.unwrappedSecret
         if base == .bool { return "noundef zeroext " }
         guard base.isInt else { return "" }
         guard let width = base.portableBitWidth, !base.isSignedInt else { return "noundef " }
+        // Soundness (K1): NEVER emit LLVM `range(...)` hints from unverified `draft` specs!
+        guard policy >= .safe else { return "noundef " }
         let irW = base == .usize ? 64 : width
         for ens in fn.spec?.ensures ?? [] {
             if case .binary(.le, .ident("result"), .intLit(let hi)) = ens, hi >= 0 {

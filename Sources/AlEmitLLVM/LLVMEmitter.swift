@@ -367,7 +367,8 @@ extension LLVMEmitter {
             } else {
                 llvmType(sig.returnType, layouts: layouts, enumLayouts: enums)
             }
-        let retAttrs = sig.isThrows ? "" : returnAttributes(for: fn, returnType: sig.returnType)
+        let retAttrs =
+            sig.isThrows ? "" : returnAttributes(for: fn, returnType: sig.returnType, policy: ctx.checked.module.policy)
         let linkage = fn.visibility == .private ? "internal " : ""
         let fnAttrs = functionAttributes(for: fn, sig: sig, hasNativeExterns: !ctx.nativeFns.isEmpty)
         var out =

@@ -111,6 +111,7 @@ pub struct MlKem {
         effects constant_time, no_alloc, no_recursion
         requires x < 3329
         ensures  result <= 1
+        ensures  result == ((x >= 833 && x <= 2496) ? 1 : 0)
     } {
         let in_mid: bool = x >= 833 && x <= 2496
         ConstantTime.select_u32(in_mid, 1, 0)

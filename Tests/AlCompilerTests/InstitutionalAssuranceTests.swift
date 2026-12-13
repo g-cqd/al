@@ -402,4 +402,50 @@ struct InstitutionalAssuranceTests {
         #expect(!undeclChecked.isValid)
         #expect(undeclChecked.diagnostics.contains { $0.message.contains("undeclared generic type 'Mutex__u64'") })
     }
+
+    @Test("MutationAuditor kills strong specs (100%) and exposes weak vacuous specs as survivors")
+    func verifiesFormalProofMutationAuditor() throws {
+        let strongSrc = """
+            proven mod test.mut_strong
+            pub fun add_exact(_ a: u32, _ b: u32) -> u32
+            spec {
+                requires a <= 1000 && b <= 1000
+                ensures  result == a + b
+            } {
+                a + b
+            }
+            """
+        let strongRep = MutationAuditor.audit(module: try Parser.parse(strongSrc))
+        #expect(strongRep.totalMutants == 1 && strongRep.killedMutants == 1 && strongRep.survivors.isEmpty)
+
+        let weakSrc = """
+            proven mod test.mut_weak
+            pub fun weak_spec(_ a: u32, _ b: u32) -> u32
+            spec {
+                requires a <= 1000 && b <= 1000
+                ensures  result >= 0
+            } {
+                a +% b
+            }
+            """
+        let weakRep = MutationAuditor.audit(module: try Parser.parse(weakSrc))
+        #expect(weakRep.totalMutants >= 1 && !weakRep.survivors.isEmpty)
+
+        // K1 soundness regression: unverified `draft` specs MUST NEVER emit LLVM `range(...)` UB hints!
+        let draftSpecSrc = """
+            draft mod test.draft_no_range
+            pub fun lie(_ x: u8) -> u8
+            spec { ensures result <= 3 } { x }
+            """
+        let draftIR = LLVMEmitter.emit(Checker.check(try Parser.parse(draftSpecSrc)))
+        #expect(!draftIR.contains("range(i8"), "Unverified draft specs must NOT emit LLVM range() hints!")
+
+        let provenSpecSrc = """
+            proven mod test.proven_range
+            pub fun truth(_ x: u8) -> u8
+            spec { ensures result <= 3 } { x & 3 }
+            """
+        let provenIR = LLVMEmitter.emit(Checker.check(try Parser.parse(provenSpecSrc)))
+        #expect(provenIR.contains("range(i8 0, 4)"), "Verified proven spec should still emit LLVM range(i8 0, 4)")
+    }
 }
