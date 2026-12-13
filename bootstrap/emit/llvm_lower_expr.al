@@ -167,19 +167,22 @@ pub struct LlvmExprLower {
         LlvmObjOps.lvar_owner(src, tokens, btok, lvars, bst)
     }
 
+    private fun is_rawbuf_u_method(_ src: Span<u8>, _ tokens: Span<u64>, mtok: u32) -> bool { (mtok as usize) < tokens.count && tok_off(tokens[mtok as usize]) < src.count && src[tok_off(tokens[mtok as usize])] == 117 }
     private fun builtin_rt_kind(_ src: Span<u8>, _ tokens: Span<u64>, owner_tok: u32, mtok: u32) -> u32 {
         if owner_tok == 0xFFFF_FFFF || (owner_tok as usize) >= tokens.count { return 0 }
-        let ot: u64 = tokens[owner_tok as usize]
-        if AstArena.tok_is_word(src, ot, 0x667542776152, len: 6) { return ((mtok as usize) < tokens.count && tok_off(tokens[mtok as usize]) < src.count && src[tok_off(tokens[mtok as usize])] == 117) ? 4 : 1 }
-        if AstArena.tok_is_word(src, ot, 0x66754270616548, len: 7) { return (mtok as usize) < tokens.count && AstArena.tok_is_word(src, tokens[mtok as usize], 0x65657266, len: 4) ? 3 : 2 }
+        let ot: u64 = tokens[owner_tok as usize]; let oo: usize = tok_off(ot); if oo >= src.count { return 0 }
+        let b0: u8 = src[oo]
+        if b0 == 82 && AstArena.tok_is_word(src, ot, 0x667542776152, len: 6) { return LlvmExprLower.is_rawbuf_u_method(src, tokens, mtok) ? 4 : 1 }
+        if b0 == 72 && AstArena.tok_is_word(src, ot, 0x66754270616548, len: 7) { return (mtok as usize) < tokens.count && AstArena.tok_is_word(src, tokens[mtok as usize], 0x65657266, len: 4) ? 3 : 2 }
         0
     }
-
+    private fun rawbuf_ret_id(_ src: Span<u8>, _ tokens: Span<u64>, mtok: u32) -> u32 {
+        let mo: usize = (mtok as usize) < tokens.count ? tok_off(tokens[mtok as usize]) : src.count; let m0: u8 = mo < src.count ? src[mo] : 0
+        if m0 == 97 { return LlvmTy.ptr_ty().id }; if m0 == 109 { return LlvmExprLower.stackbuf_span_ty(src, tokens, mtok).id }
+        if m0 == 115 { return mo +% 2 < src.count && src[mo +% 2] == 111 ? 0 : LlvmTy.i8().id }; LlvmTy.i64().id
+    }
     private fun builtin_ret_id(_ src: Span<u8>, _ tokens: Span<u64>, rt_kind: u32, mtok: u32) -> u32 {
-        if rt_kind == 3 { return 0 }; if rt_kind == 2 { return LlvmExprLower.stackbuf_span_ty(src, tokens, mtok).id }
-        if rt_kind == 4 { return LlvmTy.ptr_ty().id }
-        let m0: u8 = (mtok as usize) < tokens.count && tok_off(tokens[mtok as usize]) < src.count ? src[tok_off(tokens[mtok as usize])] : 0
-        if m0 == 97 { return LlvmTy.ptr_ty().id }; if m0 == 115 { return LlvmTy.i8().id }; LlvmTy.i64().id
+        if rt_kind == 3 { return 0 }; if rt_kind == 2 { return LlvmExprLower.stackbuf_span_ty(src, tokens, mtok).id }; if rt_kind == 4 { return LlvmTy.ptr_ty().id }; LlvmExprLower.rawbuf_ret_id(src, tokens, mtok)
     }
 
     private fun is_stackbuf_callee(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, callee: u32) -> bool {

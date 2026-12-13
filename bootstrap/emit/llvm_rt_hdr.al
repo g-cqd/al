@@ -22,6 +22,11 @@ pub struct LlvmRtHeader {
 
     private fun emit_call_trampolines(mut out: Span<u8>, mut cur: Span<u32>) {
         LlvmRtHeader.put_s("define internal i64 @RawBuf__ptr_to_u64(ptr %p) {\nentry:\n  %v = ptrtoint ptr %p to i64\n  ret i64 %v\n}\ndefine internal ptr @RawBuf__u64_to_ptr(i64 %v) {\nentry:\n  %p = inttoptr i64 %v to ptr\n  ret ptr %p\n}\n", mut out, mut cur)
+        LlvmRtHeader.put_s("define internal i64 @RawBuf__load_u64(ptr %p, i64 %i) {\nentry:\n  %e = getelementptr inbounds i64, ptr %p, i64 %i\n  %v = load i64, ptr %e\n  ret i64 %v\n}\n", mut out, mut cur)
+        LlvmRtHeader.put_s("define internal void @RawBuf__store_u64(ptr %p, i64 %i, i64 %v) {\nentry:\n  %e = getelementptr inbounds i64, ptr %p, i64 %i\n  store i64 %v, ptr %e\n  ret void\n}\n", mut out, mut cur)
+        LlvmRtHeader.put_s("define internal %al_span @RawBuf__make_span(ptr %p, i64 %n) {\nentry:\n  %s0 = insertvalue %al_span undef, ptr %p, 0\n  %s1 = insertvalue %al_span %s0, i64 %n, 1\n  ret %al_span %s1\n}\n", mut out, mut cur)
+        LlvmRtHeader.put_s("define internal %al_span @RawBuf__make_span_u32(ptr %p, i64 %n) {\nentry:\n  %s0 = insertvalue %al_span undef, ptr %p, 0\n  %s1 = insertvalue %al_span %s0, i64 %n, 1\n  ret %al_span %s1\n}\n", mut out, mut cur)
+        LlvmRtHeader.put_s("define internal %al_span @RawBuf__make_span_u64(ptr %p, i64 %n) {\nentry:\n  %s0 = insertvalue %al_span undef, ptr %p, 0\n  %s1 = insertvalue %al_span %s0, i64 %n, 1\n  ret %al_span %s1\n}\n", mut out, mut cur)
         LlvmRtHeader.put_s("define internal i64 @RawBuf__call0(ptr %f) {\nentry:\n  %r = call i64 %f()\n  ret i64 %r\n}\ndefine internal i64 @RawBuf__call1(ptr %f, i64 %a) {\nentry:\n  %r = call i64 %f(i64 %a)\n  ret i64 %r\n}\n", mut out, mut cur)
         LlvmRtHeader.put_s("define internal i64 @RawBuf__call2(ptr %f, i64 %a, i64 %b) {\nentry:\n  %r = call i64 %f(i64 %a, i64 %b)\n  ret i64 %r\n}\n", mut out, mut cur)
         LlvmRtHeader.put_s("define internal i64 @RawBuf__call3(ptr %f, i64 %a, i64 %b, i64 %c) {\nentry:\n  %r = call i64 %f(i64 %a, i64 %b, i64 %c)\n  ret i64 %r\n}\n", mut out, mut cur)

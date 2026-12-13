@@ -243,19 +243,19 @@ pub struct LlvmObjOps {
         }
     }
 
-    /// Emits `declare <ret> @name(<param_tys>)\n` for `native fun` C-ABI external declarations.
+    /// Emits `declare <ret> @name(<param_tys>)\n` for `native fun` C-ABI externs (deduped via `cur[10..32]`).
     pub fun render_extern_decl(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         fn_node: u32, p_off: usize, p_cnt: usize, ret_ty: LlvmTy, mut out: Span<u8>, mut cur: Span<u32>
     ) {
-        C11Buf.put_w(mut out, mut cur, 0x206572616C636564, len: 8) // "declare "
-        LlvmObjOps.put_ty_quick(mut out, mut cur, ret_ty); C11Buf.put_w(mut out, mut cur, 0x4020, len: 2)
-        C11Buf.put_tok(src, tokens, AstArena.node_tok(ast, fn_node), mut out, mut cur); C11Buf.put_b(mut out, mut cur, 40)
+        let fn_tok: u32 = AstArena.node_tok(ast, fn_node)
+        if cur.count >= 32 && (fn_tok as usize) < tokens.count { let h: u32 = (AstArena.tok_hash(src, tokens[fn_tok as usize]) as u32) | 1; for k in 10..32 { if cur[k] == h { return }; if cur[k] == 0 { cur[k] = h; break } } }
+        C11Buf.put_w(mut out, mut cur, 0x206572616C636564, len: 8); LlvmObjOps.put_ty_quick(mut out, mut cur, ret_ty)
+        C11Buf.put_w(mut out, mut cur, 0x4020, len: 2); C11Buf.put_tok(src, tokens, fn_tok, mut out, mut cur); C11Buf.put_b(mut out, mut cur, 40)
         for i in 0..p_cnt {
             if i > 0 { C11Buf.put_w(mut out, mut cur, 0x202C, len: 2) }
             if p_off +% i < extra.count { LlvmObjOps.put_ty_quick(mut out, mut cur, LlvmObjOps.param_llvm_ty(src, tokens, ast, extra[p_off +% i])) }
-        }
-        C11Buf.put_w(mut out, mut cur, 0x0A29, len: 2)
+        }; C11Buf.put_w(mut out, mut cur, 0x0A29, len: 2)
     }
 
     /// Emits `define [internal] <ret> @[Owner__]name(<params>) nounwind {\nentry:\n`.

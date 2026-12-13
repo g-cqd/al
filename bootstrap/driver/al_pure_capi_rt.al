@@ -108,7 +108,7 @@ pub struct PureCapiRt {
         fnVal
     }
 
-    private fun initBaseTypes(_ api: Span<u64>, ctx: u64, modVal: u64, mut ct: Span<u64>) {
+    private fun initBaseTypes(_ api: Span<u64>, ctx: u64, modVal: u64, shardMode: u32, mut ct: Span<u64>) {
         ct[0] = PureCapiRt.c1(api[14], ctx); ct[1] = PureCapiRt.c1(api[15], ctx)
         ct[2] = PureCapiRt.c1(api[16], ctx); ct[3] = PureCapiRt.c1(api[17], ctx)
         ct[4] = PureCapiRt.c1(api[18], ctx); ct[5] = PureCapiRt.c1(api[19], ctx)
@@ -131,14 +131,44 @@ pub struct PureCapiRt {
         ct[12] = lv
         ct[13] = PureCapiRt.c2(api[23], ct[5], 8)
         ct[14] = PureCapiRt.c3(api[27], modVal, ct[1], RawBuf.ptr_to_u64("__al_err_flag"))
-        let _g0: u64 = PureCapiRt.c2(api[6], ct[14], 8)
-        let _g1: u64 = PureCapiRt.c2(api[28], ct[14], PureCapiRt.c3(api[24], ct[1], 0, 0))
         ct[15] = PureCapiRt.c3(api[27], modVal, ct[5], RawBuf.ptr_to_u64("__al_err_val"))
-        let _g2: u64 = PureCapiRt.c2(api[6], ct[15], 8)
-        let _g3: u64 = PureCapiRt.c2(api[28], ct[15], PureCapiRt.c3(api[24], ct[5], 0, 0))
+        if shardMode == 0 {
+            let _g0: u64 = PureCapiRt.c2(api[6], ct[14], 8)
+            let _g2: u64 = PureCapiRt.c2(api[6], ct[15], 8)
+        }
+        if shardMode != 2 {
+            let _g1: u64 = PureCapiRt.c2(api[28], ct[14], PureCapiRt.c3(api[24], ct[1], 0, 0))
+            let _g3: u64 = PureCapiRt.c2(api[28], ct[15], PureCapiRt.c3(api[24], ct[5], 0, 0))
+        }
         let nwk: u64 = PureCapiRt.c2(api[7], RawBuf.ptr_to_u64("nounwind"), 8)
         ct[16] = PureCapiRt.c3(api[8], ctx, nwk, 0)
         ct[17] = ctx; ct[18] = modVal; ct[19] = PureCapiRt.c1(api[1], ctx)
+    }
+
+    private fun initRawBufExt(_ api: Span<u64>, _ ct: Span<u64>) {
+        let empty: u64 = RawBuf.ptr_to_u64("")
+        var ps: Span<u64> = StackBuf.alloc_u64(4)
+        var idxA: Span<u64> = StackBuf.alloc_u64(2)
+        ps[0] = ct[6]; ps[1] = ct[5]
+        let lu: u64 = PureCapiRt.defineInternalFn(api, ct, "RawBuf__load_u64", fty: PureCapiRt.c4(api[13], ct[5], RawBuf.ptr_to_u64(ps.ptr), 2, 0))
+        idxA[0] = PureCapiRt.c2(api[5], lu, 1)
+        let lep: u64 = PureCapiRt.c6(api[50], ct[19], ct[5], PureCapiRt.c2(api[5], lu, 0), RawBuf.ptr_to_u64(idxA.ptr), 1, empty)
+        let _r0: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c4(api[33], ct[19], ct[5], lep, empty))
+
+        ps[2] = ct[5]
+        let su: u64 = PureCapiRt.defineInternalFn(api, ct, "RawBuf__store_u64", fty: PureCapiRt.c4(api[13], ct[0], RawBuf.ptr_to_u64(ps.ptr), 3, 0))
+        idxA[0] = PureCapiRt.c2(api[5], su, 1)
+        let sep: u64 = PureCapiRt.c6(api[50], ct[19], ct[5], PureCapiRt.c2(api[5], su, 0), RawBuf.ptr_to_u64(idxA.ptr), 1, empty)
+        let _st: u64 = PureCapiRt.c3(api[34], ct[19], PureCapiRt.c2(api[5], su, 2), sep)
+        let _rv: u64 = PureCapiRt.c1(api[56], ct[19])
+
+        let msTy: u64 = PureCapiRt.c4(api[13], ct[7], RawBuf.ptr_to_u64(ps.ptr), 2, 0)
+        for k in 0..3 {
+            let nm: Str = k == 0 ? "RawBuf__make_span" : (k == 1 ? "RawBuf__make_span_u32" : "RawBuf__make_span_u64")
+            let mf: u64 = PureCapiRt.defineInternalFn(api, ct, nm, fty: msTy)
+            let s0: u64 = PureCapiRt.c5(api[52], ct[19], PureCapiRt.c1(api[26], ct[7]), PureCapiRt.c2(api[5], mf, 0), 0, empty)
+            let _rm: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c5(api[52], ct[19], s0, PureCapiRt.c2(api[5], mf, 1), 1, empty))
+        }
     }
 
     private fun initRawBufCore(_ api: Span<u64>, _ ct: Span<u64>) {
@@ -218,9 +248,11 @@ pub struct PureCapiRt {
     }
 
     /// Initializes all LLVM types, globals, and internal runtime helper functions in `modVal`.
-    pub fun initModule(_ api: Span<u64>, ctx: u64, modVal: u64, mut ct: Span<u64>) {
-        PureCapiRt.initBaseTypes(api, ctx: ctx, modVal: modVal, mut ct)
+    /// `shardMode`: `0` = monolithic, `1` = shard 0 (defines global err state), `2` = shard >0 (extern err state).
+    pub fun initModule(_ api: Span<u64>, ctx: u64, modVal: u64, shardMode: u32, mut ct: Span<u64>) {
+        PureCapiRt.initBaseTypes(api, ctx: ctx, modVal: modVal, shardMode: shardMode, mut ct)
         PureCapiRt.initRawBufCore(api, ct)
+        PureCapiRt.initRawBufExt(api, ct)
         PureCapiRt.initHeapBuf(api, ct)
         PureCapiRt.initCallTrampolines(api, ct)
     }

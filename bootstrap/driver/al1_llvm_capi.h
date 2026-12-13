@@ -358,6 +358,32 @@ static void al1_capi_init_types(const al1_llvm_capi *c, al_llvm_ctx_t ctx, al_ll
     c->pos_end(b, c->append_bb(ctx, i2p_fn, "entry"));
     c->b_ret(b, c->b_int2ptr(b, c->get_param(i2p_fn, 0), ct->tys[6], ""));
 
+    al_llvm_ty_t lu_p[2] = { ct->tys[6], ct->tys[5] };
+    al_llvm_val_t lu_fn = c->add_fn(mod, "RawBuf__load_u64", c->fn_ty(ct->tys[5], lu_p, 2, 0));
+    c->set_linkage(lu_fn, 8); c->add_attr(lu_fn, ~0U, ct->attr_nounwind);
+    c->pos_end(b, c->append_bb(ctx, lu_fn, "entry"));
+    al_llvm_val_t li = c->get_param(lu_fn, 1);
+    al_llvm_val_t lep = c->b_gep2(b, ct->tys[5], c->get_param(lu_fn, 0), &li, 1, "");
+    c->b_ret(b, c->b_load2(b, ct->tys[5], lep, ""));
+
+    al_llvm_ty_t su_p[3] = { ct->tys[6], ct->tys[5], ct->tys[5] };
+    al_llvm_val_t su_fn = c->add_fn(mod, "RawBuf__store_u64", c->fn_ty(ct->tys[0], su_p, 3, 0));
+    c->set_linkage(su_fn, 8); c->add_attr(su_fn, ~0U, ct->attr_nounwind);
+    c->pos_end(b, c->append_bb(ctx, su_fn, "entry"));
+    al_llvm_val_t si = c->get_param(su_fn, 1);
+    al_llvm_val_t sep = c->b_gep2(b, ct->tys[5], c->get_param(su_fn, 0), &si, 1, "");
+    c->b_store(b, c->get_param(su_fn, 2), sep);
+    c->b_ret_void(b);
+
+    const char *mnames[3] = { "RawBuf__make_span", "RawBuf__make_span_u32", "RawBuf__make_span_u64" };
+    for (int k = 0; k < 3; ++k) {
+        al_llvm_val_t ms_fn = c->add_fn(mod, mnames[k], c->fn_ty(ct->tys[7], lu_p, 2, 0));
+        c->set_linkage(ms_fn, 8); c->add_attr(ms_fn, ~0U, ct->attr_nounwind);
+        c->pos_end(b, c->append_bb(ctx, ms_fn, "entry"));
+        al_llvm_val_t ms0 = c->b_insert(b, c->get_undef(ct->tys[7]), c->get_param(ms_fn, 0), 0, "");
+        c->b_ret(b, c->b_insert(b, ms0, c->get_param(ms_fn, 1), 1, ""));
+    }
+
     const unsigned arities[8] = { 0, 1, 2, 3, 4, 5, 6, 7 };
     const char *cnames[8] = { "RawBuf__call0", "RawBuf__call1", "RawBuf__call2", "RawBuf__call3", "RawBuf__call4", "RawBuf__call5", "RawBuf__call6", "RawBuf__call7" };
     for (int k = 0; k < 8; ++k) {

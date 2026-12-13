@@ -6,6 +6,7 @@
 mod bootstrap.driver.al_pure_capi_ops
 
 use bootstrap.parser.cursor
+use bootstrap.driver.al_pure_fs
 use bootstrap.driver.al_pure_capi_rt
 
 /// Pure-`al` binary-IR to `LLVMModuleRef` builder (Pass A declarations + Pass B instruction lowering).
@@ -31,7 +32,7 @@ pub struct PureCapiOps {
     }
 
     private fun buildFnName(
-        _ src: Span<u8>, _ toks: Span<u64>, flags: u32, testId: u32, ownerTok: u32, nameTok: u32, mut out: Span<u8>
+        _ src: Span<u8>, _ toks: Span<u64>, flags: u32, testId: u32, ownerTok: u32, nameTok: u32, renameMain: bool, mut out: Span<u8>
     ) {
         if (flags & 2) != 0 { PureCapiRt.formatTestName(testId: testId, mut out); return }
         var p: usize = 0
@@ -41,6 +42,9 @@ pub struct PureCapiOps {
         }
         p = PureCapiOps.copyTok(src, toks, ti: nameTok, mut out, at: p)
         if p < out.count { out[p] = 0 }
+        if renameMain && ownerTok == 0xFFFF_FFFF && p == 4 && out[0] == 109 && out[1] == 97 && out[2] == 105 && out[3] == 110 {
+            let _c: usize = PureFS.copyStr("__al_jit_user_main", mut out, at: 0)
+        }
     }
 
     private fun resolveOp(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, _ vregs: Span<u64>, enc: u32, tyId: u32) -> u64 {
@@ -85,9 +89,11 @@ pub struct PureCapiOps {
         g
     }
 
-    /// Pass A: declares every function from one file's binary IR slice in `ct[18]` (`LLVMModuleRef`).
+    /// Pass A: declares functions from one file's binary IR slice in `ct[18]` (`LLVMModuleRef`).
+    /// When `isShard` is true (parallel multi-object build), functions keep external linkage for cross-shard calls.
     pub fun declareFileFns(
-        _ api: Span<u64>, _ ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, _ bin: Span<u64>
+        _ api: Span<u64>, _ ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, _ bin: Span<u64>,
+        isShard: bool, renameMain: bool
     ) {
         var pos: usize = 0
         var fname: Span<u8> = StackBuf.alloc(192)
@@ -99,14 +105,14 @@ pub struct PureCapiOps {
             let pCnt: usize = ((w0 >> 40) & 0xFF) as usize; let testId: u32 = ((w0 >> 48) & 0xFFFF) as u32
             let ownerTok: u32 = (w1 & 0xFFFF_FFFF) as u32; let nameTok: u32 = (w1 >> 32) as u32
             let instCnt: usize = (w2 & 0xFFFF_FFFF) as usize; let cpCnt: usize = (w2 >> 32) as usize
-            PureCapiOps.buildFnName(src, toks, flags: flags, testId: testId, ownerTok: ownerTok, nameTok: nameTok, mut fname)
+            PureCapiOps.buildFnName(src, toks, flags: flags, testId: testId, ownerTok: ownerTok, nameTok: nameTok, renameMain: renameMain, mut fname)
             let pLim: usize = pCnt < 16 ? pCnt : 16
             for i in 0..pLim { ptys[i] = PureCapiOps.tyOf(ct, ((w3 >> ((i *% 4) as u64)) & 0xF) as u32) }
             let fty: u64 = PureCapiOps.c4(api[13], PureCapiOps.tyOf(ct, retId), pLim > 0 ? RawBuf.ptr_to_u64(ptys.ptr) : 0, pLim as u64, 0)
             var fnVal: u64 = PureCapiOps.c2(api[11], ct[18], RawBuf.ptr_to_u64(fname.ptr))
             if fnVal == 0 {
                 fnVal = PureCapiOps.c3(api[10], ct[18], RawBuf.ptr_to_u64(fname.ptr), fty)
-                if (flags & 1) != 0 { let _sl: u64 = PureCapiOps.c2(api[6], fnVal, 8) }
+                if !isShard && (flags & 1) != 0 { let _sl: u64 = PureCapiOps.c2(api[6], fnVal, 8) }
                 if (flags & 4) == 0 { let _sa: u64 = PureCapiOps.c3(api[9], fnVal, 0xFFFF_FFFF, ct[16]) }
             }
             pos = pos +% 4 +% instCnt *% 2 +% ((cpCnt +% 1) / 2)
@@ -155,7 +161,7 @@ pub struct PureCapiOps {
         if off +% 2 >= cpCnt { return 0 }
         let ot: u32 = cpool[off]; let nt: u32 = cpool[off +% 1]; let argc: usize = cpool[off +% 2] as usize
         var cname: Span<u8> = StackBuf.alloc(192)
-        PureCapiOps.buildFnName(src, toks, flags: 0, testId: 0, ownerTok: ot, nameTok: nt, mut cname)
+        PureCapiOps.buildFnName(src, toks, flags: 0, testId: 0, ownerTok: ot, nameTok: nt, renameMain: false, mut cname)
         let callee: u64 = PureCapiOps.c2(api[11], ct[18], RawBuf.ptr_to_u64(cname.ptr))
         if callee == 0 { return 0 }
         var args: Span<u64> = StackBuf.alloc_u64(16)
@@ -258,23 +264,16 @@ pub struct PureCapiOps {
     }
 
     private fun initBlocks(
-        _ api: Span<u64>, _ ct: Span<u64>, _ bin: Span<u64>, irOff: usize, instCnt: usize,
-        cpCnt: usize, fnVal: u64, mut bbs: Span<u64>, mut cpool: Span<u32>
+        _ api: Span<u64>, _ ct: Span<u64>, _ bin: Span<u64>, instCnt: usize, cpCnt: usize, fnVal: u64, mut bbs: Span<u64>, mut cpool: Span<u32>
     ) -> u64 {
-        let cpOff: usize = irOff +% instCnt *% 2; let cpWords: usize = (cpCnt +% 1) / 2
+        let cpOff: usize = instCnt *% 2; let cpWords: usize = (cpCnt +% 1) / 2
         for i in 0..cpWords {
-            if i *% 2 +% 1 < cpool.count {
-                let cw: u64 = bin[cpOff +% i]
-                cpool[i *% 2] = (cw & 0xFFFF_FFFF) as u32; cpool[i *% 2 +% 1] = (cw >> 32) as u32
-            }
+            if i *% 2 +% 1 < cpool.count { let cw: u64 = bin[cpOff +% i]; cpool[i *% 2] = (cw & 0xFFFF_FFFF) as u32; cpool[i *% 2 +% 1] = (cw >> 32) as u32 }
         }
         let entryBb: u64 = PureCapiOps.c3(api[4], ct[17], fnVal, RawBuf.ptr_to_u64("entry"))
         for k in 0..instCnt {
-            let iw: u64 = bin[irOff +% k *% 2]
-            if (iw & 0xFF) == 30 {
-                let d: usize = ((iw >> 16) & 0xFFFF) as usize
-                if d < bbs.count { bbs[d] = PureCapiOps.c3(api[4], ct[17], fnVal, RawBuf.ptr_to_u64("L")) }
-            }
+            let iw: u64 = bin[k *% 2]
+            if (iw & 0xFF) == 30 { let d: usize = ((iw >> 16) & 0xFFFF) as usize; if d < bbs.count { bbs[d] = PureCapiOps.c3(api[4], ct[17], fnVal, RawBuf.ptr_to_u64("L")) } }
         }
         let _pe: u64 = PureCapiOps.c2(api[3], ct[19], entryBb)
         entryBb
@@ -288,36 +287,29 @@ pub struct PureCapiOps {
         let dst: u32 = ((iw >> 16) & 0xFFFF) as u32; let lhs: u32 = ((iw >> 32) & 0xFFFF) as u32; let rhs: u32 = ((iw >> 48) & 0xFFFF) as u32
         if op >= 1 && op <= 25 { return PureCapiOps.lowerAluOrMem(api, ct, fnVal, vregs, op: op, tyId: tyId, lhs: lhs, rhs: rhs, aux: aux) }
         if op == 34 { return PureCapiOps.lowerCallInst(api, ct, src, toks, fnVal, vregs, cpool, cpCnt: cpCnt, off: lhs as usize) }
-        if (op >= 28 && op <= 32) || op == 39 || op == 44 {
-            return PureCapiOps.lowerErrOrCtrl(api, ct, fnVal, vregs, bbs, op: op, tyId: tyId, dst: dst, lhs: lhs, rhs: rhs, aux: aux)
-        }
+        if (op >= 28 && op <= 32) || op == 39 || op == 44 { return PureCapiOps.lowerErrOrCtrl(api, ct, fnVal, vregs, bbs, op: op, tyId: tyId, dst: dst, lhs: lhs, rhs: rhs, aux: aux) }
         if op != 0 { return PureCapiOps.lowerSpanOrObj(api, ct, src, toks, fnVal, vregs, op: op, tyId: tyId, lhs: lhs, rhs: rhs, aux: aux) }
         0
     }
 
     private fun emitOneBody(
         _ api: Span<u64>, _ ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, _ bin: Span<u64>,
-        irOff: usize, instCnt: usize, cpCnt: usize, fnVal: u64,
-        mut vregs: Span<u64>, mut bbs: Span<u64>, mut cpool: Span<u32>
+        instCnt: usize, cpCnt: usize, fnVal: u64, mut vregs: Span<u64>, mut bbs: Span<u64>, mut cpool: Span<u32>, mut phis: Span<u64>
     ) {
-        let entryBb: u64 = PureCapiOps.initBlocks(api, ct, bin, irOff: irOff, instCnt: instCnt, cpCnt: cpCnt, fnVal: fnVal, mut bbs, mut cpool)
-        var phis: Span<u64> = StackBuf.alloc_u64(1024); var phiCnt: usize = 0
+        let entryBb: u64 = PureCapiOps.initBlocks(api, ct, bin, instCnt: instCnt, cpCnt: cpCnt, fnVal: fnVal, mut bbs, mut cpool)
+        var phiCnt: usize = 0
         for k in 0..instCnt {
-            let iw: u64 = bin[irOff +% k *% 2]; let aux: u64 = bin[irOff +% k *% 2 +% 1]
-            let op: u32 = (iw & 0xFF) as u32; let tyId: u32 = ((iw >> 8) & 0xFF) as u32
-            let dst: u32 = ((iw >> 16) & 0xFFFF) as u32
+            let iw: u64 = bin[k *% 2]; let aux: u64 = bin[k *% 2 +% 1]
+            let op: u32 = (iw & 0xFF) as u32; let tyId: u32 = ((iw >> 8) & 0xFF) as u32; let dst: u32 = ((iw >> 16) & 0xFFFF) as u32
             var res: u64 = 0
             if op == 40 {
                 res = PureCapiOps.c3(api[58], ct[19], PureCapiOps.tyOf(ct, tyId), RawBuf.ptr_to_u64(""))
                 if phiCnt *% 6 +% 5 < phis.count {
-                    let pb: usize = phiCnt *% 6
-                    phis[pb] = res; phis[pb +% 1] = tyId as u64
+                    let pb: usize = phiCnt *% 6; phis[pb] = res; phis[pb +% 1] = tyId as u64
                     phis[pb +% 2] = (iw >> 32) & 0xFFFF; phis[pb +% 3] = (iw >> 48) & 0xFFFF
                     phis[pb +% 4] = aux & 0xFFFF_FFFF; phis[pb +% 5] = aux >> 32; phiCnt = phiCnt +% 1
                 }
-            } else {
-                res = PureCapiOps.lowerInst(api, ct, src, toks, fnVal, vregs, bbs, cpool, cpCnt: cpCnt, iw: iw, aux: aux)
-            }
+            } else { res = PureCapiOps.lowerInst(api, ct, src, toks, fnVal, vregs, bbs, cpool, cpCnt: cpCnt, iw: iw, aux: aux) }
             if res != 0 && dst > 0 && (dst as usize) < vregs.count { vregs[dst as usize] = res }
         }
         PureCapiOps.patchPhis(api, ct, fnVal, entryBb: entryBb, vregs, bbs, phis, phiCnt: phiCnt)
@@ -326,7 +318,7 @@ pub struct PureCapiOps {
     /// Pass B: lowers every non-external function body in one file's binary IR slice via `LLVMBuild*`.
     pub fun emitFileBodies(
         _ api: Span<u64>, _ ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, _ bin: Span<u64>,
-        mut vregs: Span<u64>, mut bbs: Span<u64>, mut cpool: Span<u32>
+        renameMain: bool, mut vregs: Span<u64>, mut bbs: Span<u64>, mut cpool: Span<u32>, mut phis: Span<u64>
     ) {
         var pos: usize = 0; var fname: Span<u8> = StackBuf.alloc(192)
         for pos +% 4 <= bin.count limit 4096 {
@@ -337,11 +329,9 @@ pub struct PureCapiOps {
             let instCnt: usize = (w2 & 0xFFFF_FFFF) as usize; let cpCnt: usize = (w2 >> 32) as usize
             let cpWords: usize = (cpCnt +% 1) / 2
             if (flags & 4) == 0 {
-                PureCapiOps.buildFnName(src, toks, flags: flags, testId: testId, ownerTok: ownerTok, nameTok: nameTok, mut fname)
+                PureCapiOps.buildFnName(src, toks, flags: flags, testId: testId, ownerTok: ownerTok, nameTok: nameTok, renameMain: renameMain, mut fname)
                 let fnVal: u64 = PureCapiOps.c2(api[11], ct[18], RawBuf.ptr_to_u64(fname.ptr))
-                if fnVal != 0 {
-                    PureCapiOps.emitOneBody(api, ct, src, toks, bin, irOff: pos +% 4, instCnt: instCnt, cpCnt: cpCnt, fnVal: fnVal, mut vregs, mut bbs, mut cpool)
-                }
+                if fnVal != 0 { PureCapiOps.emitOneBody(api, ct, src, toks, bin[(pos +% 4)..bin.count], instCnt: instCnt, cpCnt: cpCnt, fnVal: fnVal, mut vregs, mut bbs, mut cpool, mut phis) }
             }
             pos = pos +% 4 +% instCnt *% 2 +% cpWords
         }

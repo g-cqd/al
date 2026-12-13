@@ -1,10 +1,11 @@
-/// 100% Pure-`al` Zero-Text `LLVMBuild*` Backend, In-Process ORC LLJIT & Raw `/usr/bin/ld` Linker (SH23/SH24).
+/// 100% Pure-`al` Zero-Text `LLVMBuild*` Backend, In-Process ORC LLJIT & Raw `/usr/bin/ld` Linker (SH23–SH25).
 ///
 /// ZERO Swift, ZERO C, ZERO `al1_shim.c`, ZERO `al1_llvm_capi.h`, ZERO `.ll` text, ZERO `clang`!
-/// Lazily `dlopen`s `libLLVM.dylib`, constructs verified LLVM IR directly in memory via `PureCapiRt`
-/// + `PureCapiOps`, runs New Pass Manager (`default<O3>` / `default<O2>` / `-O0`), emits native ARM64
-/// Mach-O `.o` via `LLVMTargetMachineEmitToFile` + links via `posix_spawn("/usr/bin/ld")`, OR executes
-/// `test` / `jit` directly in-process via LLVM 23 ORC LLJIT!
+/// Supports:
+///   - Proper per-level `CodeGenOptLevel` (`-O0` = None/FastISel, `-O1` = Less, `-O2` = Default, `-O3` = Aggressive)
+///   - Shard-aware zero-text `buildShardModule` (used by both monolithic and multi-core `PurePar` builds)
+///   - In-process LLVM 23 ORC LLJIT for `test`, `jit`, and `run` (renaming user `main` -> `__al_jit_user_main`)
+///   - Single- or multi-object raw `/usr/bin/ld` (`ld_prime`) Mach-O ARM64 linking with zero warnings!
 mod bootstrap.driver.al_pure_llvm
 
 use bootstrap.driver.al_pure_fs
@@ -19,7 +20,8 @@ native fun unlink(_ path: Str) -> i32
 
 /// Pure-`al` zero-text LLVM 23 backend: direct `LLVMBuild*`, ORC LLJIT, `.o` codegen & `ld_prime`.
 pub struct PureLlvm {
-    private fun openLibLlvm() -> Str {
+    /// Lazily loads `libLLVM.dylib` from Homebrew or system search paths.
+    pub fun openLibLlvm() -> Str {
         let h1: Str = dlopen("/opt/homebrew/opt/llvm/lib/libLLVM.dylib", 1)
         if RawBuf.ptr_to_u64(h1) != 0 { return h1 }
         let h2: Str = dlopen("/usr/local/opt/llvm/lib/libLLVM.dylib", 1)
@@ -27,12 +29,21 @@ pub struct PureLlvm {
         dlopen("libLLVM.dylib", 1)
     }
 
-    private fun initAArch64(_ lib: Str) {
+    /// Initializes LLVM AArch64 target info, codegen, MC, asm printer, and asm parser (call once on main thread).
+    pub fun initAArch64(_ lib: Str) {
         let _i0: u64 = RawBuf.call0(dlsym(lib, "LLVMInitializeAArch64TargetInfo"))
         let _i1: u64 = RawBuf.call0(dlsym(lib, "LLVMInitializeAArch64Target"))
         let _i2: u64 = RawBuf.call0(dlsym(lib, "LLVMInitializeAArch64TargetMC"))
         let _i3: u64 = RawBuf.call0(dlsym(lib, "LLVMInitializeAArch64AsmPrinter"))
         let _i4: u64 = RawBuf.call0(dlsym(lib, "LLVMInitializeAArch64AsmParser"))
+    }
+
+    /// Maps optimization level (`0..3`) to LLVM New Pass Manager pipeline string.
+    pub fun optPassForLevel(_ optLevel: u32) -> Str {
+        if optLevel == 0 { return "" }
+        if optLevel == 1 { return "default<O1>" }
+        if optLevel == 3 { return "default<O3>" }
+        "default<O2>"
     }
 
     private fun runOptPasses(_ lib: Str, modVal: u64, tmVal: u64, _ passes: Str) -> bool {
@@ -55,68 +66,70 @@ pub struct PureLlvm {
         true
     }
 
-    /// Builds a verified in-memory `LLVMModuleRef` directly from binary IR pools (ZERO `.ll` text!).
-    private fun buildBinModule(
-        _ lib: Str, ctx: u64, fileCount: usize, _ order: Span<u32>,
+    private fun verifyModule(_ api: Span<u64>, modVal: u64) -> bool {
+        var vMsg: Span<u64> = StackBuf.alloc_u64(2)
+        let vrc: u64 = RawBuf.call3(RawBuf.u64_to_ptr(api[62]), modVal, 2, RawBuf.ptr_to_u64(vMsg.ptr))
+        if (vrc & 0xFFFF_FFFF) == 0 { return true }
+        PureFS.printStr("al-pure-llvm: LLVMVerifyModule failed:\n")
+        if vMsg[0] != 0 { PureFS.printStr(RawBuf.u64_to_ptr(vMsg[0])); PureFS.printStr("\n"); let _dm: u64 = RawBuf.call1(RawBuf.u64_to_ptr(api[63]), vMsg[0]) }
+        false
+    }
+
+    /// Builds a verified in-memory `LLVMModuleRef` for files `[fStart..fEnd)` (declaring cross-shard `pub` fns).
+    /// `cfg` packs `[fileCount, fStart, fEnd, shardMode, totalTests, flags]` (`flags`: bit 0 = isJit, bit 1 = renameMain).
+    pub fun buildShardModule(
+        _ lib: Str, ctx: u64, _ cfg: Span<u32>, _ order: Span<u32>,
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>,
-        _ binPool: Span<u64>, _ binMeta: Span<u32>, totalTests: u32, isJit: bool
+        _ binPool: Span<u64>, _ binMeta: Span<u32>
     ) -> u64 {
         var api: Span<u64> = StackBuf.alloc_u64(64)
         if !PureCapiRt.loadApi(lib, mut api) { PureFS.printStr("al-pure-llvm: C-API symbol load failed\n"); return 0 }
         let modVal: u64 = RawBuf.call2(RawBuf.u64_to_ptr(api[0]), RawBuf.ptr_to_u64("al_pure_bin"), ctx)
         var ct: Span<u64> = StackBuf.alloc_u64(24)
-        PureCapiRt.initModule(api, ctx: ctx, modVal: modVal, mut ct)
+        PureCapiRt.initModule(api, ctx: ctx, modVal: modVal, shardMode: cfg[3], mut ct)
+        let fileCount: usize = cfg[0] as usize; let fStart: usize = cfg[1] as usize; let fEnd: usize = cfg[2] as usize
+        let renameMain: bool = (cfg[5] & 2) != 0
+        let isShard: bool = cfg[3] != 0
         for idx in 0..fileCount {
             let fi: usize = order[idx] as usize; let mBase: usize = idx *% 8
             let sOff: usize = srcMeta[fi *% 2] as usize; let sLen: usize = srcMeta[fi *% 2 +% 1] as usize
             let tO: usize = fileMeta[mBase] as usize; let tC: usize = fileMeta[mBase +% 1] as usize
             let bO: usize = binMeta[idx *% 2] as usize; let bW: usize = binMeta[idx *% 2 +% 1] as usize
-            PureCapiOps.declareFileFns(api, ct, srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], binPool[bO..(bO +% bW)])
+            PureCapiOps.declareFileFns(api, ct, srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], binPool[bO..(bO +% bW)], isShard: isShard, renameMain: renameMain)
         }
-        var vregs: Span<u64> = HeapBuf.alloc_u64(8192)
-        var bbs: Span<u64> = HeapBuf.alloc_u64(2048)
-        var cpool: Span<u32> = HeapBuf.alloc_u32(2048)
-        for idx in 0..fileCount {
+        var vregs: Span<u64> = HeapBuf.alloc_u64(8192); var bbs: Span<u64> = HeapBuf.alloc_u64(2048)
+        var cpool: Span<u32> = HeapBuf.alloc_u32(2048); var phis: Span<u64> = HeapBuf.alloc_u64(1024)
+        for idx in fStart..fEnd {
             let fi: usize = order[idx] as usize; let mBase: usize = idx *% 8
             let sOff: usize = srcMeta[fi *% 2] as usize; let sLen: usize = srcMeta[fi *% 2 +% 1] as usize
             let tO: usize = fileMeta[mBase] as usize; let tC: usize = fileMeta[mBase +% 1] as usize
             let bO: usize = binMeta[idx *% 2] as usize; let bW: usize = binMeta[idx *% 2 +% 1] as usize
-            PureCapiOps.emitFileBodies(api, ct, srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], binPool[bO..(bO +% bW)], mut vregs, mut bbs, mut cpool)
+            PureCapiOps.emitFileBodies(api, ct, srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], binPool[bO..(bO +% bW)], renameMain: renameMain, mut vregs, mut bbs, mut cpool, mut phis)
         }
-        HeapBuf.free(vregs); HeapBuf.free(bbs); HeapBuf.free(cpool)
-        if totalTests > 0 {
-            PureCapiRt.emitTestMain(api, ct, totalTests: totalTests, isJit ? "__al_jit_entry" : "main")
-        }
+        HeapBuf.free(vregs); HeapBuf.free(bbs); HeapBuf.free(cpool); HeapBuf.free(phis)
+        if cfg[4] > 0 && cfg[3] != 2 { PureCapiRt.emitTestMain(api, ct, totalTests: cfg[4], (cfg[5] & 1) != 0 ? "__al_jit_entry" : "main") }
         let _db: u64 = RawBuf.call1(RawBuf.u64_to_ptr(api[2]), ct[19])
-        var vMsg: Span<u64> = StackBuf.alloc_u64(2)
-        let vrc: u64 = RawBuf.call3(RawBuf.u64_to_ptr(api[62]), modVal, 2, RawBuf.ptr_to_u64(vMsg.ptr))
-        if (vrc & 0xFFFF_FFFF) != 0 {
-            PureFS.printStr("al-pure-llvm: LLVMVerifyModule failed:\n")
-            if vMsg[0] != 0 {
-                PureFS.printStr(RawBuf.u64_to_ptr(vMsg[0])); PureFS.printStr("\n")
-                let _dm: u64 = RawBuf.call1(RawBuf.u64_to_ptr(api[63]), vMsg[0])
-            }
-            return 0
-        }
-        modVal
+        PureLlvm.verifyModule(api, modVal: modVal) ? modVal : 0
     }
 
-    private fun emitModToObj(_ lib: Str, modVal: u64, _ optPasses: Str, _ outObj: Str) -> i32 {
+    /// Optimizes `modVal` at `optLevel` (`0..3`, matching both NPM passes & `CodeGenOptLevel`) and emits `outObj`.
+    pub fun emitModToObj(_ lib: Str, modVal: u64, optLevel: u32, _ outObj: Str) -> i32 {
         let triple: u64 = RawBuf.ptr_to_u64("arm64-apple-macosx14.0.0")
         var tgtSlot: Span<u64> = StackBuf.alloc_u64(2); var errSlot: Span<u64> = StackBuf.alloc_u64(2)
         let trc: u64 = RawBuf.call3(
             dlsym(lib, "LLVMGetTargetFromTriple"), triple, RawBuf.ptr_to_u64(tgtSlot.ptr), RawBuf.ptr_to_u64(errSlot.ptr)
         )
         if (trc & 0xFFFF_FFFF) != 0 { PureFS.printStr("al-pure-llvm: target lookup failed\n"); return 22 }
+        let cgOpt: u64 = (optLevel <= 3 ? optLevel : 2) as u64
         let tm: u64 = RawBuf.call7(
-            dlsym(lib, "LLVMCreateTargetMachine"), tgtSlot[0], triple, RawBuf.ptr_to_u64("generic"), RawBuf.ptr_to_u64(""), 3, 2, 0
+            dlsym(lib, "LLVMCreateTargetMachine"), tgtSlot[0], triple, RawBuf.ptr_to_u64("generic"), RawBuf.ptr_to_u64(""), cgOpt, 2, 0
         )
         let td: u64 = RawBuf.call1(dlsym(lib, "LLVMCreateTargetDataLayout"), tm)
         let dl: u64 = RawBuf.call1(dlsym(lib, "LLVMCopyStringRepOfTargetData"), td)
         let _st: u64 = RawBuf.call2(dlsym(lib, "LLVMSetTarget"), modVal, triple)
         let _sd: u64 = RawBuf.call2(dlsym(lib, "LLVMSetDataLayout"), modVal, dl)
         let _dm1: u64 = RawBuf.call1(dlsym(lib, "LLVMDisposeMessage"), dl)
-        if !PureLlvm.runOptPasses(lib, modVal: modVal, tmVal: tm, optPasses) {
+        if !PureLlvm.runOptPasses(lib, modVal: modVal, tmVal: tm, PureLlvm.optPassForLevel(optLevel)) {
             let _dtm0: u64 = RawBuf.call1(dlsym(lib, "LLVMDisposeTargetMachine"), tm)
             return 23
         }
@@ -128,7 +141,7 @@ pub struct PureLlvm {
         0
     }
 
-    private fun runModOrcJit(_ lib: Str, ctx: u64, modVal: u64, hasTests: bool) -> i32 {
+    private fun runModOrcJit(_ lib: Str, ctx: u64, modVal: u64, _ entryName: Str) -> i32 {
         var jitSlot: Span<u64> = StackBuf.alloc_u64(2)
         if RawBuf.call2(dlsym(lib, "LLVMOrcCreateLLJIT"), RawBuf.ptr_to_u64(jitSlot.ptr), 0) != 0 {
             PureFS.printStr("al-pure-jit: LLVMOrcCreateLLJIT failed\n"); return 25
@@ -147,10 +160,9 @@ pub struct PureLlvm {
         if RawBuf.call4(dlsym(lib, "LLVMOrcCreateDynamicLibrarySearchGeneratorForProcess"), RawBuf.ptr_to_u64(genSlot.ptr), gp, 0, 0) == 0 {
             let _ag: u64 = RawBuf.call2(dlsym(lib, "LLVMOrcJITDylibAddGenerator"), jd, genSlot[0])
         }
-        let entry: Str = hasTests ? "__al_jit_entry" : "main"
         var mainAddr: Span<u64> = StackBuf.alloc_u64(2)
-        if RawBuf.call3(dlsym(lib, "LLVMOrcLLJITLookup"), jit, RawBuf.ptr_to_u64(mainAddr.ptr), RawBuf.ptr_to_u64(entry)) != 0 {
-            PureFS.printStr("al-pure-jit: Lookup failed\n")
+        if RawBuf.call3(dlsym(lib, "LLVMOrcLLJITLookup"), jit, RawBuf.ptr_to_u64(mainAddr.ptr), RawBuf.ptr_to_u64(entryName)) != 0 {
+            PureFS.printStr("al-pure-jit: Lookup failed for "); PureFS.printStr(entryName); PureFS.printStr("\n")
             let _dj1: u64 = RawBuf.call1(dlsym(lib, "LLVMOrcDisposeLLJIT"), jit)
             return 27
         }
@@ -166,16 +178,19 @@ pub struct PureLlvm {
         "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"
     }
 
-    /// Links a native ARM64 Mach-O `.o` file into a standalone executable via raw `/usr/bin/ld` (`ld_prime`).
-    pub fun linkMachO(_ objPath: Str, _ outExe: Str) -> i32 {
+    /// Links `objCount` native ARM64 Mach-O `.o` paths (`objPtrs[0..objCount]`) into `outExe` via raw `/usr/bin/ld`.
+    pub fun linkMachOMulti(_ objPtrs: Span<u64>, objCount: usize, _ outExe: Str) -> i32 {
         let sdk: Str = PureLlvm.findMacOSSdk()
-        var args: Span<u64> = StackBuf.alloc_u64(16)
+        var args: Span<u64> = StackBuf.alloc_u64(32)
         args[0] = RawBuf.ptr_to_u64("/usr/bin/ld"); args[1] = RawBuf.ptr_to_u64("-arch"); args[2] = RawBuf.ptr_to_u64("arm64")
         args[3] = RawBuf.ptr_to_u64("-platform_version"); args[4] = RawBuf.ptr_to_u64("macos")
         args[5] = RawBuf.ptr_to_u64("14.0"); args[6] = RawBuf.ptr_to_u64("14.0")
         args[7] = RawBuf.ptr_to_u64("-syslibroot"); args[8] = RawBuf.ptr_to_u64(sdk)
         args[9] = RawBuf.ptr_to_u64("-lSystem"); args[10] = RawBuf.ptr_to_u64("-o")
-        args[11] = RawBuf.ptr_to_u64(outExe); args[12] = RawBuf.ptr_to_u64(objPath); args[13] = 0
+        args[11] = RawBuf.ptr_to_u64(outExe)
+        let lim: usize = objCount < 16 ? objCount : 16
+        for i in 0..lim { args[12 +% i] = objPtrs[i] }
+        args[12 +% lim] = 0
         var emptyEnv: Span<u64> = StackBuf.alloc_u64(2); emptyEnv[0] = 0
         var pidBuf: Span<u32> = StackBuf.alloc_u32(2); var statusBuf: Span<u32> = StackBuf.alloc_u32(2)
         let nullPtr: Str = RawBuf.u64_to_ptr(0)
@@ -186,10 +201,15 @@ pub struct PureLlvm {
         statusBuf[0] == 0 ? 0 : 31
     }
 
-    /// Compiles binary IR pools directly via zero-text `LLVMBuild*`:
-    /// `kind == 0`: emit `.o`; `kind == 1`: emit `.o` + link Mach-O executable; `kind == 2`: run ORC LLJIT!
-    pub fun executeBinBackend(
-        kind: u32, _ optPasses: Str, _ outPath: Str, fileCount: usize, _ order: Span<u32>,
+    private fun writeTempObjPath(_ outPath: Str, mut objBuf: Span<u8>) {
+        let n: usize = PureFS.strLength(outPath); var p: usize = 0
+        for i in 0..n { if p +% 4 < objBuf.count { objBuf[p] = RawBuf.str_byte(outPath, at: i as u64); p = p +% 1 } }
+        if p +% 3 <= objBuf.count { objBuf[p] = 46; objBuf[p +% 1] = 111; objBuf[p +% 2] = 0 }
+    }
+
+    /// Monolithic zero-text backend (`kind`: `0` = `.o`, `1` = `.o` + link, `2` = ORC JIT tests, `3` = ORC JIT `run main`).
+    pub fun executeMonolithic(
+        kind: u32, optLevel: u32, _ outPath: Str, fileCount: usize, _ order: Span<u32>,
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>,
         _ binPool: Span<u64>, _ binMeta: Span<u32>, totalTests: u32
     ) -> i32 {
@@ -197,24 +217,24 @@ pub struct PureLlvm {
         if RawBuf.ptr_to_u64(lib) == 0 { PureFS.printStr("al-pure-llvm: cannot dlopen libLLVM.dylib\n"); return 20 }
         PureLlvm.initAArch64(lib)
         let ctx: u64 = RawBuf.call0(dlsym(lib, "LLVMContextCreate"))
-        let modVal: u64 = PureLlvm.buildBinModule(
-            lib, ctx: ctx, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, totalTests: totalTests, isJit: kind == 2
+        var cfg: Span<u32> = StackBuf.alloc_u32(8)
+        cfg[0] = fileCount as u32; cfg[1] = 0; cfg[2] = fileCount as u32; cfg[3] = 0; cfg[4] = totalTests
+        cfg[5] = (kind == 2 ? 1 : 0) | (kind == 3 ? 2 : 0)
+        let modVal: u64 = PureLlvm.buildShardModule(
+            lib, ctx: ctx, cfg, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta
         )
         if modVal == 0 { let _dc0: u64 = RawBuf.call1(dlsym(lib, "LLVMContextDispose"), ctx); return 21 }
-        if kind == 2 { return PureLlvm.runModOrcJit(lib, ctx: ctx, modVal: modVal, hasTests: totalTests > 0) }
-        var objBuf: Span<u8> = StackBuf.alloc(512)
-        var targetObj: Str = outPath
-        if kind == 1 {
-            let n: usize = PureFS.strLength(outPath); var p: usize = 0
-            for i in 0..n { if p +% 4 < objBuf.count { objBuf[p] = RawBuf.str_byte(outPath, at: i as u64); p = p +% 1 } }
-            if p +% 3 <= objBuf.count { objBuf[p] = 46; objBuf[p +% 1] = 111; objBuf[p +% 2] = 0 }
-            targetObj = objBuf.ptr
+        if kind == 2 || kind == 3 {
+            return PureLlvm.runModOrcJit(lib, ctx: ctx, modVal: modVal, kind == 3 ? "__al_jit_user_main" : "__al_jit_entry")
         }
-        let orc: i32 = PureLlvm.emitModToObj(lib, modVal: modVal, optPasses, targetObj)
+        var objBuf: Span<u8> = StackBuf.alloc(512); var targetObj: Str = outPath
+        if kind == 1 { PureLlvm.writeTempObjPath(outPath, mut objBuf); targetObj = objBuf.ptr }
+        let orc: i32 = PureLlvm.emitModToObj(lib, modVal: modVal, optLevel: optLevel, targetObj)
         let _dmd: u64 = RawBuf.call1(dlsym(lib, "LLVMDisposeModule"), modVal)
         let _dctx: u64 = RawBuf.call1(dlsym(lib, "LLVMContextDispose"), ctx)
         if orc != 0 || kind == 0 { return orc }
-        let lrc: i32 = PureLlvm.linkMachO(targetObj, outPath)
+        var objPtrs: Span<u64> = StackBuf.alloc_u64(2); objPtrs[0] = RawBuf.ptr_to_u64(targetObj)
+        let lrc: i32 = PureLlvm.linkMachOMulti(objPtrs, objCount: 1, outPath)
         let _u: i32 = unlink(targetObj)
         lrc
     }
