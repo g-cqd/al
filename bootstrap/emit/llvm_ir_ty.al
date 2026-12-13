@@ -109,6 +109,8 @@ pub struct LlvmOp {
     pub fun ret() -> LlvmOp         { LlvmOp(code: 31) }
     pub fun ret_void() -> LlvmOp    { LlvmOp(code: 32) }
     pub fun param_bind() -> LlvmOp  { LlvmOp(code: 33) }
+    pub fun call_op() -> LlvmOp     { LlvmOp(code: 34) }
+    pub fun str_lit() -> LlvmOp     { LlvmOp(code: 35) }
 
     pub fun from_code(_ raw: u32) -> LlvmOp { LlvmOp(code: raw) }
     pub fun is_cmp(_ op: LlvmOp) -> bool { op.code >= 15 && op.code <= 20 }

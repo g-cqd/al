@@ -31,7 +31,8 @@ extern void al1_emit_both(
 );
 extern size_t al1_emit_llvm(
     uint8_t *src_p, size_t src_n, uint64_t *toks_p, size_t toks_n,
-    uint32_t *ast_p, size_t ast_n, uint32_t *ext_p, size_t ext_n, uint32_t mod_root,
+    uint32_t *ast_p, size_t ast_n, uint32_t *ext_p, size_t ext_n,
+    uint64_t *syms_p, size_t syms_n, uint32_t sym_cnt, uint32_t mod_root,
     uint8_t *out_p, size_t out_n, uint32_t *cur_p, size_t cur_n
 );
 #define CALL_PRELUDE(out, cur) al_emit_c11_prelude((out).ptr, (out).len, (cur).ptr, (cur).len)
@@ -41,9 +42,9 @@ extern size_t al1_emit_llvm(
 #define CALL_EMIT(src, toks, ast, ext, root, pout, pcur, bout, bcur) \
     al1_emit_both((src).ptr, (src).len, (toks).ptr, (toks).len, (ast).ptr, (ast).len, (ext).ptr, (ext).len, (root), \
         (pout).ptr, (pout).len, (pcur).ptr, (pcur).len, (bout).ptr, (bout).len, (bcur).ptr, (bcur).len)
-#define CALL_EMIT_LLVM(src, toks, ast, ext, root, out, cur) \
-    al1_emit_llvm((src).ptr, (src).len, (toks).ptr, (toks).len, (ast).ptr, (ast).len, (ext).ptr, (ext).len, (root), \
-        (out).ptr, (out).len, (cur).ptr, (cur).len)
+#define CALL_EMIT_LLVM(src, toks, ast, ext, syms, scnt, root, out, cur) \
+    al1_emit_llvm((src).ptr, (src).len, (toks).ptr, (toks).len, (ast).ptr, (ast).len, (ext).ptr, (ext).len, \
+        (syms).ptr, (syms).len, (scnt), (root), (out).ptr, (out).len, (cur).ptr, (cur).len)
 #else
 extern void al_emit_c11_prelude(al_span_u8 out, al_span_u32 cur);
 extern uint32_t al1_parse_and_index(
@@ -55,7 +56,8 @@ extern void al1_emit_both(
     al_span_u8 proto_out, al_span_u32 pcur, al_span_u8 body_out, al_span_u32 bcur
 );
 extern size_t al1_emit_llvm(
-    al_span_u8 src, al_span_u64 toks, al_span_u32 ast, al_span_u32 extra, uint32_t mod_root,
+    al_span_u8 src, al_span_u64 toks, al_span_u32 ast, al_span_u32 extra,
+    al_span_u64 syms, uint32_t sym_cnt, uint32_t mod_root,
     al_span_u8 out, al_span_u32 cur
 );
 #define CALL_PRELUDE(out, cur) al_emit_c11_prelude((out), (cur))
@@ -63,8 +65,8 @@ extern size_t al1_emit_llvm(
     al1_parse_and_index((src), (fid), (toks), (scr), (ast), (ext), (st), (syms), (sst))
 #define CALL_EMIT(src, toks, ast, ext, root, pout, pcur, bout, bcur) \
     al1_emit_both((src), (toks), (ast), (ext), (root), (pout), (pcur), (bout), (bcur))
-#define CALL_EMIT_LLVM(src, toks, ast, ext, root, out, cur) \
-    al1_emit_llvm((src), (toks), (ast), (ext), (root), (out), (cur))
+#define CALL_EMIT_LLVM(src, toks, ast, ext, syms, scnt, root, out, cur) \
+    al1_emit_llvm((src), (toks), (ast), (ext), (syms), (scnt), (root), (out), (cur))
 #endif
 
 static uint64_t al1_now_ns(void) {
@@ -105,7 +107,7 @@ static uint32_t al1_run_bundle(
         uint32_t root = CALL_PARSE(src, (uint32_t)i, toks, scratch, ast, extra, st, syms, sym_st);
         if (st.ptr[3] != 0) return (uint32_t)((i + 1) * 100000U + st.ptr[3]);
         if (emit_llvm) {
-            (void)CALL_EMIT_LLVM(src, toks, ast, extra, root, bout, bcur);
+            (void)CALL_EMIT_LLVM(src, toks, ast, extra, syms, sym_st.ptr[0], root, bout, bcur);
         } else {
             CALL_EMIT(src, toks, ast, extra, root, pout, pcur, bout, bcur);
         }
@@ -115,11 +117,12 @@ static uint32_t al1_run_bundle(
 
 int main(int argc, char **argv) {
     if (argc < 4) {
-        fprintf(stderr, "usage:\n  %s emit-c|test-c|emit-llvm -o <out> <file1.al> ...\n  %s bench|bench-llvm <iters> <file1.al> ...\n", argv[0], argv[0]);
+        fprintf(stderr, "usage:\n  %s emit-c|test-c|emit-llvm|test-llvm -o <out> <file1.al> ...\n  %s bench|bench-llvm <iters> <file1.al> ...\n", argv[0], argv[0]);
         return 1;
     }
     bool is_bench = (strcmp(argv[1], "bench") == 0 || strcmp(argv[1], "bench-llvm") == 0);
-    bool is_llvm = (strcmp(argv[1], "emit-llvm") == 0 || strcmp(argv[1], "bench-llvm") == 0);
+    bool is_test_llvm = (strcmp(argv[1], "test-llvm") == 0);
+    bool is_llvm = (strcmp(argv[1], "emit-llvm") == 0 || strcmp(argv[1], "bench-llvm") == 0 || is_test_llvm);
     bool is_test_c = (strcmp(argv[1], "test-c") == 0);
     int iters = 1;
     const char *out_path = NULL;
@@ -158,7 +161,7 @@ int main(int argc, char **argv) {
     al_span_u8  bout    = { (uint8_t *)malloc(4U * 1024U * 1024U), 4U * 1024U * 1024U };
     al_span_u32 bcur    = { (uint32_t *)calloc(32, sizeof(uint32_t)), 32 };
 
-    uint32_t rc = al1_run_bundle(nfiles, bufs, lens, is_test_c, is_llvm, toks, scratch, ast, extra, st, syms, sym_st, pout, pcur, bout, bcur);
+    uint32_t rc = al1_run_bundle(nfiles, bufs, lens, is_test_c || is_test_llvm, is_llvm, toks, scratch, ast, extra, st, syms, sym_st, pout, pcur, bout, bcur);
     if (rc != 0) { fprintf(stderr, "al1: compile failed (code=%u)\n", rc); return 3; }
 
     uint32_t total_out = pcur.ptr[0] + bcur.ptr[0];
@@ -187,10 +190,27 @@ int main(int argc, char **argv) {
                 fprintf(of, "  if (__al_test_%u()) { pass++; printf(\"[PASS] test #%u\\n\"); } else { printf(\"[FAIL] test #%u\\n\"); }\n", t, t, t);
             }
             fprintf(of, "  printf(\"al2-tests: %%d/%u passed\\n\", pass);\n  return pass == %u ? 0 : 1;\n}\n", ntests, ntests);
+        } else if (is_test_llvm) {
+            uint32_t ntests = bcur.ptr[3];
+            fprintf(of, "declare i32 @printf(ptr, ...)\n");
+            fprintf(of, "@.al_tp = private unnamed_addr constant [17 x i8] c\"[PASS] test #%%d\\0A\\00\"\n");
+            fprintf(of, "@.al_tf = private unnamed_addr constant [17 x i8] c\"[FAIL] test #%%d\\0A\\00\"\n");
+            fprintf(of, "@.al_ts = private unnamed_addr constant [23 x i8] c\"al2-llvm-tests: %%d/%%d\\0A\\00\"\n");
+            fprintf(of, "define i32 @main() {\nentry:\n  %%pass = alloca i32\n  store i32 0, ptr %%pass\n");
+            for (uint32_t t = 0; t < ntests; ++t) {
+                fprintf(of, "  %%ok_%u = call zeroext i1 @__al_test_%u()\n", t, t);
+                fprintf(of, "  %%p_%u = load i32, ptr %%pass\n  %%inc_%u = zext i1 %%ok_%u to i32\n", t, t, t);
+                fprintf(of, "  %%np_%u = add i32 %%p_%u, %%inc_%u\n  store i32 %%np_%u, ptr %%pass\n", t, t, t, t);
+                fprintf(of, "  %%fmt_%u = select i1 %%ok_%u, ptr @.al_tp, ptr @.al_tf\n", t, t);
+                fprintf(of, "  %%_pr_%u = call i32 (ptr, ...) @printf(ptr %%fmt_%u, i32 %u)\n", t, t, t);
+            }
+            fprintf(of, "  %%final = load i32, ptr %%pass\n");
+            fprintf(of, "  %%_ps = call i32 (ptr, ...) @printf(ptr @.al_ts, i32 %%final, i32 %u)\n", ntests);
+            fprintf(of, "  %%all_ok = icmp eq i32 %%final, %u\n  %%rc = select i1 %%all_ok, i32 0, i32 1\n  ret i32 %%rc\n}\n", ntests);
         }
         fclose(of);
         printf("al1: compiled %d files (%zu B) -> %s (%u B %s, %u symbols%s)\n",
-            nfiles, total_in, out_path, total_out, is_llvm ? "LLVM-IR" : "C11", sym_st.ptr[0], is_test_c ? ", +test-runner" : "");
+            nfiles, total_in, out_path, total_out, is_llvm ? "LLVM-IR" : "C11", sym_st.ptr[0], (is_test_c || is_test_llvm) ? ", +test-runner" : "");
     }
     return 0;
 }

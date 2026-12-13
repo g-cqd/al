@@ -79,3 +79,16 @@ Replaced string-concatenation LLVM emission with a 4-module **strongly-typed LLV
 |---|---:|---:|---|
 | **19-module Stage-2 Fixed Point (`200,464 B` → `189,844 B` C11, `339` syms)** | **`2.312 ms/pass`** | **`82.7 MB/s`** | `sha256(al2.c) == sha256(al3.c) == 1f2530d6...248b`, **0 warnings** `-std=c11 -Wall -Wextra -Werror` |
 | **SH11 Strongly-Typed LLVM IR (`StackBuf.alloc_u32` + `Span<u32>` + `if`/`else` + `for` + `as` casts)** | **`0.009 ms/pass`** (`9 µs`) | **`52.5 MB/s`** | **Wheeler DDC parity PASS** (`al2 emit-c` == `al2 emit-llvm` == `17275` under `clang -O3`), **0 `al lint` violations** |
+
+---
+
+## Milestone SH12 — Full Strongly-Typed LLVM IR Lowering (`CallDirect`, `&&`/`||`, `switch`, `while`, `Str`, `test`)
+
+Extended `LlvmBuilder` + `LlvmRender` + `LlvmExprLower` + `LlvmAstLower` (still **zero string concatenation in lowering**!) with typed `CallDirect` (`call_pool` + `SemaTable` coercion), short-circuit `&&`/`||`, `switch`/`case`/`default`, `for cond` (`while`), `break`/`continue`, `else if`, compound assigns, typed `Str` literals (`LlvmOp.str_lit()`), and native LLVM `test` runner (`al2 test-llvm`).
+
+| Real Module Compiled **Directly to LLVM IR by Zero-Swift `al2`** (ZERO C11!) | Compile Time (`al2 bench-llvm`) | Throughput | Live Execution Result (LLVM 23 ORC JIT `lli` + `clang -O3`) |
+|---|---:|---:|---|
+| **`stdlib/crypto/sha256.al`** (`10,188 B` → `43,998 B` LLVM IR, `13` syms) | **`0.174 ms/pass`** | **`55.9 MB/s`** | **3/3 official FIPS 180-4 NIST vectors PASS** (both `lli --jit-kind=orc` AND `clang -O3`!) |
+| **`bootstrap/verify/sat_rup.al`** (`13,326 B` → `48,180 B` LLVM IR, `17` syms) | **`0.198 ms/pass`** | **`64.3 MB/s`** | **2/2 PASS** on `lli --jit-kind=orc` (64-lane RUP-certified BV proof + forged proof rejected!) |
+| **`stdlib/crypto/{chacha20,keccak,ml_kem,sha256}.al`** (`31,251 B` → `107,262 B` LLVM IR) | **`0.503 ms/pass`** | **`59.2 MB/s`** | `chacha20.al` (**2/2 PASS**), `keccak.al` (**PASS**), `sha256.al` (**3/3 PASS**) on `lli`! |
+| **20-Module Stage-2 Fixed Point (`223,450 B` → `213,367 B` C11, `363` syms)** | **`2.709 ms/pass`** | **`78.7 MB/s`** | `sha256(al2.c) == sha256(al3.c) == 5b772933...844f2` (**0 warnings** `-std=c11 -Wall -Wextra -Werror`) |
