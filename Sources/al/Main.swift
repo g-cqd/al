@@ -70,8 +70,23 @@ struct AlCLI {
             printUsage()
             exit(1)
         }
-        if cmd == "test" || cmd == "lint", isDirectory(args[1]) {
-            runDirectoryCommand(cmd: cmd, dirPath: args[1], filter: optionValue(args, flag: "--filter"))
+        let useProofCache = !args.contains("--no-proof-cache")
+        let proofCachePath = resolveProofCachePath()
+        if useProofCache, cmd == "verify" || cmd == "test" || cmd == "build" || cmd == "run" {
+            ProofCache.shared.load(fromPath: proofCachePath)
+        }
+        defer {
+            if useProofCache, ProofCache.shared.stats.misses > 0 {
+                try? ProofCache.shared.save(toPath: proofCachePath)
+            }
+        }
+        if cmd == "test" || cmd == "lint" || cmd == "check" || cmd == "verify", isDirectory(args[1]) {
+            runDirectoryCommand(
+                cmd: cmd,
+                dirPath: args[1],
+                filter: optionValue(args, flag: "--filter"),
+                proofCachePath: useProofCache ? proofCachePath : nil
+            )
             return
         }
         runSingleFile(cmd: cmd, filePath: args[1], args: args)
@@ -80,78 +95,6 @@ struct AlCLI {
     private static func isDirectory(_ path: String) -> Bool {
         var isDir: ObjCBool = false
         return FileManager.default.fileExists(atPath: path, isDirectory: &isDir) && isDir.boolValue
-    }
-
-    private static func runDirectoryCommand(cmd: String, dirPath: String, filter: String? = nil) {
-        let files = collectAlFiles(in: dirPath)
-        var totalTests = 0
-        var totalPassed = 0
-        var totalObligations = 0
-        var anyFailure = false
-
-        for file in files {
-            guard let source = try? String(contentsOfFile: file, encoding: .utf8) else { continue }
-            do {
-                let parsed = try Parser.parse(source)
-                if cmd == "lint" {
-                    let violations = AlLinter.lint(source: source, module: parsed)
-                    if violations.isEmpty {
-                        print("[LINT OK] \(file)")
-                    } else {
-                        anyFailure = true
-                        for v in violations { writeStderr("lint [\(v.rule)] \(file): \(v.message)\n") }
-                    }
-                    continue
-                }
-                let (mod, importDiags) = ModuleLoader.resolveWithDiagnostics(parsed, filePath: file)
-                guard importDiags.isEmpty else {
-                    anyFailure = true
-                    for d in importDiags { writeStderr("import error (\(file)): \(d.message)\n") }
-                    continue
-                }
-                let checked = Checker.check(mod)
-                guard checked.isValid else {
-                    anyFailure = true
-                    writeStderr("check failed: \(file)\n")
-                    continue
-                }
-                let report = Verifier.verify(checked)
-                totalObligations += report.receipts.reduce(0) { $0 + $1.obligationsChecked }
-                guard report.allProven else {
-                    anyFailure = true
-                    writeStderr("verify failed: \(file)\n")
-                    continue
-                }
-                let outcomes = try AlTestRunner.runTests(checked, filter: filter)
-                for item in outcomes {
-                    totalTests += 1
-                    if item.passed { totalPassed += 1 } else { anyFailure = true }
-                    print(
-                        "[\(item.passed ? "PASS" : "FAIL")] \(item.traitSummary)\(file) :: \(item.name) (\(item.durationMicros) us)"
-                    )
-                }
-            } catch {
-                anyFailure = true
-                writeStderr("al error (\(file)): \(error)\n")
-            }
-        }
-        if cmd == "test" {
-            print(
-                "summary: \(totalPassed)/\(totalTests) tests passed, \(totalObligations) FormalSAT obligations proven across \(files.count) files"
-            )
-        }
-        if anyFailure { exit(1) }
-    }
-
-    private static func collectAlFiles(in dirPath: String) -> [String] {
-        guard let enumerator = FileManager.default.enumerator(atPath: dirPath) else { return [] }
-        var out: [String] = []
-        while let rel = enumerator.nextObject() as? String {
-            if rel.hasSuffix(".al") {
-                out.append((dirPath as NSString).appendingPathComponent(rel))
-            }
-        }
-        return out.sorted()
     }
 
     private static func runSingleFile(cmd: String, filePath: String, args: [String]) {

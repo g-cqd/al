@@ -1,4 +1,5 @@
 import AlCheck
+import AlLink
 import AlPackage
 import AlParse
 import Foundation
@@ -204,5 +205,67 @@ struct AuditHardeningTests {
         let app3 = try #require(r3.entries.first { $0.name == "app" })
         #expect(core3.interfaceHash != core2.interfaceHash)
         #expect(!app3.cacheHit, "app must rebuild & re-verify when core's exported spec contract changes!")
+    }
+
+    @Test("F1-F3: fast compilation (cached SDK, raw ld_prime, ORC JIT test runner & ThinLTO release link)")
+    func fastCompilationPhase1OrcJitCachedSDKAndThinLTO() throws {
+        // 1. SDK path resolution is cached on macOS and non-empty.
+        #if os(macOS)
+            let sdk1 = try #require(LinkerDriver.resolveMacOSSDKPath())
+            let sdk2 = try #require(LinkerDriver.resolveMacOSSDKPath())
+            #expect(sdk1 == sdk2 && !sdk1.isEmpty)
+        #endif
+
+        // 2. AlTestRunner runs pure-LLVM tests cleanly via ORC JIT (or cached -O0 fallback) with accurate pass/fail.
+        let src = """
+            mod test.fast_phase1
+            pub fun add_mul(_ a: i32, _ b: i32) -> i32 {
+                (a + b) * 2
+            }
+            test "add_mul computes correctly" {
+                add_mul(10, 11) == 42
+            }
+            test "add_mul negative" {
+                add_mul(-3, 8) == 10
+            }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        #expect(checked.isValid)
+        let outcomes = try AlTestRunner.runTests(checked)
+        #expect(outcomes.count == 2)
+        #expect(outcomes.allSatisfy { $0.passed })
+
+        // 3. Release ThinLTO cache link produces a working peak-speed native binary.
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("al-thinlto-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let mainC = tmp.appendingPathComponent("main.c").path
+        let outExe = tmp.appendingPathComponent("thinlto_bin").path
+        let ltoCache = tmp.appendingPathComponent("lto-cache").path
+        try "#include <stdio.h>\nint main(void){printf(\"77\\n\");return 0;}\n"
+            .write(toFile: mainC, atomically: true, encoding: .utf8)
+        try LinkerDriver.linkExecutable(
+            inputs: [mainC],
+            outputPath: outExe,
+            optimization: "-O3",
+            thinLTO: true,
+            thinLTOCacheDir: ltoCache
+        )
+        let runRes = try TestSupport.runProcess(outExe, [])
+        #expect(runRes.status == 0 && runRes.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == "77")
+
+        // 4. Direct raw `/usr/bin/ld` (`ld_prime`) object linking works with zero `clang` wrapper!
+        #if os(macOS)
+            let objPath = tmp.appendingPathComponent("main.o").path
+            let directExe = tmp.appendingPathComponent("direct_ld_bin").path
+            let compileRes = try TestSupport.runProcess(
+                LinkerDriver.resolveDevClangPath(),
+                ["-O0", "-c", mainC, "-o", objPath]
+            )
+            #expect(compileRes.status == 0)
+            try LinkerDriver.linkObjectsDirect(objectPaths: [objPath], outputPath: directExe)
+            let directRun = try TestSupport.runProcess(directExe, [])
+            #expect(directRun.status == 0 && directRun.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == "77")
+        #endif
     }
 }

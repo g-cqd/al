@@ -1,0 +1,148 @@
+internal import AlCheck
+internal import AlLink
+internal import AlLint
+internal import AlParse
+internal import AlVerify
+internal import Foundation
+
+extension AlCLI {
+    static func resolveProofCachePath() -> String {
+        if let env = ProcessInfo.processInfo.environment["AL_PROOF_CACHE"], !env.isEmpty {
+            return env
+        }
+        return "\(FileManager.default.homeDirectoryForCurrentUser.path)/.cache/al/proofs.json"
+    }
+
+    private struct DirectoryFileOutcome: Sendable {
+        var stdoutLines: [String] = []
+        var stderrLines: [String] = []
+        var testsRun: Int = 0
+        var testsPassed: Int = 0
+        var obligations: Int = 0
+        var failed: Bool = false
+    }
+
+    private final class ResultsBox: @unchecked Sendable {
+        private let lock = NSLock()
+        var items: [DirectoryFileOutcome]
+        init(count: Int) { self.items = Array(repeating: DirectoryFileOutcome(), count: count) }
+        func set(_ index: Int, _ value: DirectoryFileOutcome) {
+            lock.lock()
+            items[index] = value
+            lock.unlock()
+        }
+    }
+
+    static func runDirectoryCommand(
+        cmd: String,
+        dirPath: String,
+        filter: String? = nil,
+        proofCachePath: String? = nil
+    ) {
+        let files = collectAlFiles(in: dirPath)
+        guard !files.isEmpty else { return }
+
+        // Evaluate all files in parallel across available CPU cores, then print in deterministic sorted order.
+        let box = ResultsBox(count: files.count)
+        DispatchQueue.concurrentPerform(iterations: files.count) { idx in
+            let outcome = evaluateDirectoryFile(cmd: cmd, file: files[idx], filter: filter)
+            box.set(idx, outcome)
+        }
+
+        var totalTests = 0
+        var totalPassed = 0
+        var totalObligations = 0
+        var anyFailure = false
+        for res in box.items {
+            for line in res.stdoutLines { print(line) }
+            for line in res.stderrLines { writeStderr("\(line)\n") }
+            totalTests += res.testsRun
+            totalPassed += res.testsPassed
+            totalObligations += res.obligations
+            if res.failed { anyFailure = true }
+        }
+        if let proofCachePath, ProofCache.shared.stats.misses > 0 {
+            try? ProofCache.shared.save(toPath: proofCachePath)
+        }
+        if cmd == "test" {
+            print(
+                "summary: \(totalPassed)/\(totalTests) tests passed, \(totalObligations) FormalSAT obligations proven across \(files.count) files"
+            )
+        } else if cmd == "verify" {
+            print("summary: \(totalObligations) FormalSAT obligations verified across \(files.count) files")
+        }
+        if anyFailure { exit(1) }
+    }
+
+    private static func evaluateDirectoryFile(
+        cmd: String,
+        file: String,
+        filter: String?
+    ) -> DirectoryFileOutcome {
+        var out = DirectoryFileOutcome()
+        guard let source = try? String(contentsOfFile: file, encoding: .utf8) else { return out }
+        do {
+            let parsed = try Parser.parse(source)
+            if cmd == "lint" {
+                let violations = AlLinter.lint(source: source, module: parsed)
+                if violations.isEmpty {
+                    out.stdoutLines.append("[LINT OK] \(file)")
+                } else {
+                    out.failed = true
+                    for v in violations { out.stderrLines.append("lint [\(v.rule)] \(file): \(v.message)") }
+                }
+                return out
+            }
+            let (mod, importDiags) = ModuleLoader.resolveWithDiagnostics(parsed, filePath: file)
+            guard importDiags.isEmpty else {
+                out.failed = true
+                for d in importDiags { out.stderrLines.append("import error (\(file)): \(d.message)") }
+                return out
+            }
+            let checked = Checker.check(mod)
+            guard checked.isValid else {
+                out.failed = true
+                out.stderrLines.append("check failed: \(file)")
+                return out
+            }
+            if cmd == "check" {
+                out.stdoutLines.append("[CHECK OK] \(file) (\(mod.policy), \(checked.functionTypes.count) funs)")
+                return out
+            }
+            let report = Verifier.verify(checked)
+            out.obligations = report.receipts.reduce(0) { $0 + $1.obligationsChecked }
+            guard report.allProven else {
+                out.failed = true
+                out.stderrLines.append("verify failed: \(file)")
+                return out
+            }
+            if cmd == "verify" {
+                out.stdoutLines.append("[PROVEN] \(file) (\(out.obligations) obligations)")
+                return out
+            }
+            let outcomes = try AlTestRunner.runTests(checked, filter: filter)
+            for item in outcomes {
+                out.testsRun += 1
+                if item.passed { out.testsPassed += 1 } else { out.failed = true }
+                out.stdoutLines.append(
+                    "[\(item.passed ? "PASS" : "FAIL")] \(item.traitSummary)\(file) :: \(item.name) (\(item.durationMicros) us)"
+                )
+            }
+        } catch {
+            out.failed = true
+            out.stderrLines.append("al error (\(file)): \(error)")
+        }
+        return out
+    }
+
+    static func collectAlFiles(in dirPath: String) -> [String] {
+        guard let enumerator = FileManager.default.enumerator(atPath: dirPath) else { return [] }
+        var out: [String] = []
+        while let rel = enumerator.nextObject() as? String {
+            if rel.hasSuffix(".al") {
+                out.append((dirPath as NSString).appendingPathComponent(rel))
+            }
+        }
+        return out.sorted()
+    }
+}
