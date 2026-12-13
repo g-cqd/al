@@ -15,6 +15,7 @@ use bootstrap.ast.parse_mod
 use bootstrap.sema.symbols
 use bootstrap.emit.c11_buf
 use bootstrap.emit.c11_expr
+use bootstrap.emit.c11_stmt
 use bootstrap.emit.c11_ast
 
 /// Stage-1 pure-`al` single-parse compiler driver (`al1`).

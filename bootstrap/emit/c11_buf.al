@@ -115,7 +115,10 @@ pub struct C11Buf {
             case 6 { C11Buf.put_w(mut out, mut cur, 0x745F3233746E69, len: 7) }     // int32_t
             case 7 { C11Buf.put_w(mut out, mut cur, 0x745F3436746E69, len: 7) }     // int64_t
             case 8 { C11Buf.put_w(mut out, mut cur, 0x745F657A6973, len: 6) }       // size_t
-            case 9 { C11Buf.put_w(mut out, mut cur, 0x38755F6E617073, len: 7) }     // span_u8 (Str)
+            case 9 {
+                C11Buf.put_w(mut out, mut cur, 0x632074736E6F63, len: 7)            // "const c"
+                C11Buf.put_w(mut out, mut cur, 0x2A20726168, len: 5)                // "har *"
+            }
             case 10 {
                 C11Buf.put_w(mut out, mut cur, 0x6E6170735F6C61, len: 7)            // al_span
                 C11Buf.put_w(mut out, mut cur, 0x38755F, len: 3)                    // _u8
@@ -195,5 +198,35 @@ pub struct C11Buf {
         C11Buf.put_w(mut out, mut cur, 0x20636974617473, len: 7)    // "static "
         C11Buf.put_w(mut out, mut cur, 0x0A656E696C6E69, len: 7)    // "inline\n"
         C11Buf.put_w(mut out, mut cur, 0x0A6669646E6523, len: 7)    // "#endif\n"
+        // AL_FN uint8_t RawBuf__str_byte(const char *s, size_t i) { return (uint8_t)s[i]; }\n
+        C11Buf.put_w(mut out, mut cur, 0x204E465F4C41, len: 6)      // "AL_FN "
+        C11Buf.put_w(mut out, mut cur, 0x745F38746E6975, len: 7)    // "uint8_t"
+        C11Buf.put_w(mut out, mut cur, 0x4277615220, len: 5)        // " RawB"
+        C11Buf.put_w(mut out, mut cur, 0x74735F5F6675, len: 6)      // "uf__st"
+        C11Buf.put_w(mut out, mut cur, 0x657479625F72, len: 6)      // "r_byte"
+        C11Buf.put_w(mut out, mut cur, 0x74736E6F6328, len: 6)      // "(const"
+        C11Buf.put_w(mut out, mut cur, 0x7261686320, len: 5)        // " char"
+        C11Buf.put_w(mut out, mut cur, 0x202C732A20, len: 5)        // " *s, "
+        C11Buf.put_w(mut out, mut cur, 0x20745F657A6973, len: 7)    // "size_t "
+        C11Buf.put_w(mut out, mut cur, 0x72207B202969, len: 6)      // "i) { r"
+        C11Buf.put_w(mut out, mut cur, 0x6E72757465, len: 5)        // "eturn"
+        C11Buf.put_w(mut out, mut cur, 0x6E69752820, len: 5)        // " (uin"
+        C11Buf.put_w(mut out, mut cur, 0x29745F3874, len: 5)        // "t8_t)"
+        C11Buf.put_w(mut out, mut cur, 0x3B5D695B73, len: 5)        // "s[i];"
+        C11Buf.put_w(mut out, mut cur, 0x0A7D20, len: 3)            // " }\n"
+    }
+
+    /// Emits either a built-in C11 type or a user-defined struct type name directly from `src`.
+    pub fun put_type_node(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ ty_node: u32,
+        mut out: Span<u8>, mut cur: Span<u32>
+    ) -> u32 {
+        let ty: u32 = SemaTable.resolve_type(src, tokens, ast, ty_node)
+        if ty == SemaTy.ty_user() && ty_node != 0 {
+            C11Buf.put_tok(src, tokens, AstArena.node_tok(ast, ty_node), mut out, mut cur)
+        } else {
+            C11Buf.put_c_type(mut out, mut cur, ty == 0 ? SemaTy.ty_void() : ty)
+        }
+        ty
     }
 }

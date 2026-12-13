@@ -75,13 +75,15 @@ static uint8_t *al1_read_file(const char *path, size_t *out_len) {
 }
 
 static uint32_t al1_run_bundle(
-    int nfiles, uint8_t **bufs, size_t *lens,
+    int nfiles, uint8_t **bufs, size_t *lens, bool emit_tests,
     al_span_u64 toks, al_span_u8 scratch, al_span_u32 ast, al_span_u32 extra, al_span_u32 st,
     al_span_u64 syms, al_span_u32 sym_st,
     al_span_u8 pout, al_span_u32 pcur, al_span_u8 bout, al_span_u32 bcur
 ) {
-    pcur.ptr[0] = 0; pcur.ptr[1] = 0; pcur.ptr[2] = 0;
-    bcur.ptr[0] = 0; bcur.ptr[1] = 0; bcur.ptr[2] = 0;
+    memset(pcur.ptr, 0, pcur.len * sizeof(uint32_t));
+    memset(bcur.ptr, 0, bcur.len * sizeof(uint32_t));
+    pcur.ptr[4] = 0xFFFFFFFFU; bcur.ptr[4] = 0xFFFFFFFFU;
+    pcur.ptr[7] = emit_tests ? 1U : 0U; bcur.ptr[7] = emit_tests ? 1U : 0U;
     sym_st.ptr[0] = 0; sym_st.ptr[1] = 0;
     CALL_PRELUDE(pout, pcur);
     for (int i = 0; i < nfiles; ++i) {
@@ -95,10 +97,11 @@ static uint32_t al1_run_bundle(
 
 int main(int argc, char **argv) {
     if (argc < 4) {
-        fprintf(stderr, "usage:\n  %s emit-c -o <out.c> <file1.al> ...\n  %s bench <iters> <file1.al> ...\n", argv[0], argv[0]);
+        fprintf(stderr, "usage:\n  %s emit-c|test-c -o <out.c> <file1.al> ...\n  %s bench <iters> <file1.al> ...\n", argv[0], argv[0]);
         return 1;
     }
     bool is_bench = (strcmp(argv[1], "bench") == 0);
+    bool is_test_c = (strcmp(argv[1], "test-c") == 0);
     int iters = 1;
     const char *out_path = NULL;
     int first_file = 2;
@@ -106,7 +109,7 @@ int main(int argc, char **argv) {
         iters = atoi(argv[2]);
         if (iters < 1) iters = 1;
         first_file = 3;
-    } else if (strcmp(argv[1], "emit-c") == 0 && strcmp(argv[2], "-o") == 0 && argc >= 5) {
+    } else if ((strcmp(argv[1], "emit-c") == 0 || is_test_c) && strcmp(argv[2], "-o") == 0 && argc >= 5) {
         out_path = argv[3];
         first_file = 4;
     } else {
@@ -132,11 +135,11 @@ int main(int argc, char **argv) {
     al_span_u64 syms    = { (uint64_t *)calloc(16384, sizeof(uint64_t)), 16384 };
     al_span_u32 sym_st  = { (uint32_t *)calloc(4, sizeof(uint32_t)), 4 };
     al_span_u8  pout    = { (uint8_t *)malloc(512U * 1024U), 512U * 1024U };
-    al_span_u32 pcur    = { (uint32_t *)calloc(4, sizeof(uint32_t)), 4 };
+    al_span_u32 pcur    = { (uint32_t *)calloc(32, sizeof(uint32_t)), 32 };
     al_span_u8  bout    = { (uint8_t *)malloc(4U * 1024U * 1024U), 4U * 1024U * 1024U };
-    al_span_u32 bcur    = { (uint32_t *)calloc(4, sizeof(uint32_t)), 4 };
+    al_span_u32 bcur    = { (uint32_t *)calloc(32, sizeof(uint32_t)), 32 };
 
-    uint32_t rc = al1_run_bundle(nfiles, bufs, lens, toks, scratch, ast, extra, st, syms, sym_st, pout, pcur, bout, bcur);
+    uint32_t rc = al1_run_bundle(nfiles, bufs, lens, is_test_c, toks, scratch, ast, extra, st, syms, sym_st, pout, pcur, bout, bcur);
     if (rc != 0) { fprintf(stderr, "al1: compile failed (code=%u)\n", rc); return 3; }
 
     uint32_t total_out = pcur.ptr[0] + bcur.ptr[0];
@@ -144,7 +147,7 @@ int main(int argc, char **argv) {
         uint64_t t0 = al1_now_ns();
         uint64_t sink = 0;
         for (int it = 0; it < iters; ++it) {
-            (void)al1_run_bundle(nfiles, bufs, lens, toks, scratch, ast, extra, st, syms, sym_st, pout, pcur, bout, bcur);
+            (void)al1_run_bundle(nfiles, bufs, lens, false, toks, scratch, ast, extra, st, syms, sym_st, pout, pcur, bout, bcur);
             sink += pcur.ptr[0] + bcur.ptr[0];
         }
         uint64_t dt_ns = al1_now_ns() - t0;
@@ -157,9 +160,17 @@ int main(int argc, char **argv) {
         if (!of) { fprintf(stderr, "al1: cannot open '%s'\n", out_path); return 4; }
         fwrite(pout.ptr, 1, pcur.ptr[0], of);
         fwrite(bout.ptr, 1, bcur.ptr[0], of);
+        if (is_test_c) {
+            uint32_t ntests = bcur.ptr[3];
+            fprintf(of, "\n#include <stdio.h>\nint main(void) {\n  int pass = 0;\n");
+            for (uint32_t t = 0; t < ntests; ++t) {
+                fprintf(of, "  if (__al_test_%u()) { pass++; printf(\"[PASS] test #%u\\n\"); } else { printf(\"[FAIL] test #%u\\n\"); }\n", t, t, t);
+            }
+            fprintf(of, "  printf(\"al2-tests: %%d/%u passed\\n\", pass);\n  return pass == %u ? 0 : 1;\n}\n", ntests, ntests);
+        }
         fclose(of);
-        printf("al1: compiled %d files (%zu B) -> %s (%u B C11, %u symbols)\n",
-            nfiles, total_in, out_path, total_out, sym_st.ptr[0]);
+        printf("al1: compiled %d files (%zu B) -> %s (%u B C11, %u symbols%s)\n",
+            nfiles, total_in, out_path, total_out, sym_st.ptr[0], is_test_c ? ", +test-runner" : "");
     }
     return 0;
 }

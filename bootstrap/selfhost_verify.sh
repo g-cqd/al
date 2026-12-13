@@ -22,6 +22,7 @@ STAGE1_FILES=(
   bootstrap/sema/symbols.al
   bootstrap/emit/c11_buf.al
   bootstrap/emit/c11_expr.al
+  bootstrap/emit/c11_stmt.al
   bootstrap/emit/c11_ast.al
   bootstrap/driver/al1_driver.al
 )

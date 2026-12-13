@@ -43,3 +43,15 @@ Reproduce the full zero-Swift fixed-point bootstrap (`al0 -> al1 -> al2 == al3`)
 - **Stage 1 → Stage 2:** `al1` (**zero Swift!**) compiles all 13 Stage-1 files → `al2.c` (`108,413` B, **0 warnings** under `clang -O3 -std=c11 -Wall -Wextra -Werror`) → `al2`
 - **Stage 2 → Stage 3:** `al2` (**zero Swift!**) compiles all 13 Stage-1 files → `al3.c` (`108,413` B)
 - **Fixed-Point SHA-256:** `sha256(al2.c) == sha256(al3.c) == 65017c5632c554f03eddff6d4f99a865da9aaa9fde3440b1390ff4d5b75ccd6f` (**bit-identical!**)
+
+---
+
+## Milestone SH6 — Self-Hosted Value Structs, `self`/`mut self` Methods, Literals, Inline Tests & `stdlib/` Execution
+
+Upgraded `al2` to parse & emit value structs (`typedef struct { ... } T;`), designated struct constructors `(T){ .f = v }`, uniform `T *self` instance methods, `Str` + `RawBuf.str_byte`, and `suite`/`test` native test runners.
+
+| Corpus | Pure-`al` `al2` (ZERO Swift!) | Verification |
+|---|---:|---|
+| **14 self-hosting compiler modules (`132,808 B` → `121,233 B` C11)** | **`1.672 ms/pass` (`75.8 MB/s`)** | Bit-identical `al2.c == al3.c`, **0 warnings** `-std=c11 -Wall -Wextra -Werror`, **`16.6×` faster** than Swift `al0` |
+| **`stdlib/crypto/{sha256,siphash}.al` (`16,513 B` → `11,341 B` C11)** | **`0.134 ms/pass` (`117.9 MB/s`)** | **6/6** official FIPS 180-4 SHA-256 & SipHash-2-4/1-3 test vectors pass natively |
+| **Standalone `stdlib/` suite sweep (zero Swift)** | **8 real `stdlib/` modules** | `ring`, `units`, `chacha20`, `keccak`, `sha256`, `siphash`, `addr`, `clock` compile & pass 100% of tests! |

@@ -85,6 +85,82 @@ pub struct C11ExprEmit {
         C11Buf.put_w(mut out, mut cur, 0x7D2029, len: 3)       // ") }"
     }
 
+    private fun is_upper_ident(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ node: u32) -> bool {
+        if AstArena.node_kind(ast, node) != AstKind.ident() { return false }
+        let ti: usize = AstArena.node_tok(ast, node) as usize
+        if ti >= tokens.len { return false }
+        let off: usize = tok_off(tokens[ti])
+        off < src.len && src[off] >= 65 && src[off] <= 90
+    }
+
+    private fun is_self_ident(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ node: u32) -> bool {
+        if AstArena.node_kind(ast, node) != AstKind.ident() { return false }
+        let ti: usize = AstArena.node_tok(ast, node) as usize
+        if ti >= tokens.len { return false }
+        AstArena.tok_is_word(src, tokens[ti], 0x666C6573, len: 4) // "self"
+    }
+
+    private fun lookup_local_struct(_ src: Span<u8>, _ tokens: Span<u64>, _ cur: Span<u32>, _ var_tok: u32) -> u32 {
+        if cur.len < 8 || (var_tok as usize) >= tokens.len { return 0xFFFF_FFFF }
+        let vh: u64 = AstArena.tok_hash(src, tokens[var_tok as usize])
+        let n: usize = cur[6] as usize
+        for i in 0..n {
+            let slot: usize = 8 +% (i *% 2)
+            if slot +% 1 < cur.len {
+                let st_tok: usize = cur[slot] as usize
+                if st_tok < tokens.len && AstArena.tok_hash(src, tokens[st_tok]) == vh {
+                    return cur[slot +% 1]
+                }
+            }
+        }
+        0xFFFF_FFFF
+    }
+
+    private fun emit_struct_ctor(
+        _ src: Span<u8>,
+        _ tokens: Span<u64>,
+        _ ast: Span<u32>,
+        _ extra: Span<u32>,
+        type_tok: u32,
+        arg_off: u32,
+        argc: usize,
+        mut out: Span<u8>,
+        mut cur: Span<u32>
+    ) {
+        // "(TypeName){ .f0 = e0, .f1 = e1 }"
+        C11Buf.put_b(mut out, mut cur, 40)
+        C11Buf.put_tok(src, tokens, type_tok, mut out, mut cur)
+        C11Buf.put_w(mut out, mut cur, 0x207B29, len: 3) // "){ "
+        for i in 0..argc {
+            if i > 0 { C11Buf.put_w(mut out, mut cur, 0x202C, len: 2) }
+            if (arg_off as usize) +% i < extra.len {
+                let an: u32 = extra[(arg_off as usize) +% i]
+                let lbl: u32 = AstArena.node_tok(ast, an)
+                if lbl > 0 {
+                    C11Buf.put_b(mut out, mut cur, 46)
+                    C11Buf.put_tok(src, tokens, lbl -% 1, mut out, mut cur)
+                    C11Buf.put_w(mut out, mut cur, 0x203D20, len: 3)
+                }
+                C11ExprEmit.emit_expr(src, tokens, ast, extra, AstArena.node_a(ast, an), mut out, mut cur)
+            }
+        }
+        C11Buf.put_w(mut out, mut cur, 0x7D20, len: 2)
+    }
+
+    private fun emit_call_args_tail(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        arg_off: u32, argc: usize, has_first: bool, mut out: Span<u8>, mut cur: Span<u32>
+    ) {
+        for i in 0..argc {
+            if has_first || i > 0 { C11Buf.put_w(mut out, mut cur, 0x202C, len: 2) }
+            if (arg_off as usize) +% i < extra.len {
+                let arg_node: u32 = extra[(arg_off as usize) +% i]
+                C11ExprEmit.emit_expr(src, tokens, ast, extra, AstArena.node_a(ast, arg_node), mut out, mut cur)
+            }
+        }
+        C11Buf.put_b(mut out, mut cur, 41)
+    }
+
     private fun emit_call(
         _ src: Span<u8>,
         _ tokens: Span<u64>,
@@ -97,6 +173,12 @@ pub struct C11ExprEmit {
         let callee: u32 = AstArena.node_a(ast, node)
         let arg_off: u32 = AstArena.node_b(ast, node)
         let argc: usize = AstArena.node_aux(ast, node) as usize
+        if C11ExprEmit.is_upper_ident(src, tokens, ast, callee) {
+            C11ExprEmit.emit_struct_ctor(
+                src, tokens, ast, extra, type_tok: AstArena.node_tok(ast, callee), arg_off: arg_off, argc: argc, mut out, mut cur
+            )
+            return
+        }
         if AstArena.node_kind(ast, callee) == AstKind.member() {
             let base: u32 = AstArena.node_a(ast, callee)
             let mtok: u32 = AstArena.node_tok(ast, callee)
@@ -104,7 +186,30 @@ pub struct C11ExprEmit {
                 C11ExprEmit.emit_stackbuf_call(src, tokens, ast, extra, method_tok: mtok, arg_off: arg_off, mut out, mut cur)
                 return
             }
-            // Struct.method(...) -> Struct__method(...)
+            if C11ExprEmit.is_self_ident(src, tokens, ast, base) && cur.len >= 6 && cur[4] != 0xFFFF_FFFF {
+                // `self.method(args)` -> `Owner__method(self, args)`
+                C11Buf.put_tok(src, tokens, cur[4], mut out, mut cur)
+                C11Buf.put_w(mut out, mut cur, 0x5F5F, len: 2)
+                C11Buf.put_tok(src, tokens, mtok, mut out, mut cur)
+                C11Buf.put_w(mut out, mut cur, 0x666C657328, len: 5) // "(self"
+                C11ExprEmit.emit_call_args_tail(src, tokens, ast, extra, arg_off: arg_off, argc: argc, has_first: true, mut out, mut cur)
+                return
+            }
+            if AstArena.node_kind(ast, base) == AstKind.ident() {
+                let vtok: u32 = AstArena.node_tok(ast, base)
+                let st_ty: u32 = C11ExprEmit.lookup_local_struct(src, tokens, cur, vtok)
+                if st_ty != 0xFFFF_FFFF {
+                    // `st.method(args)` -> `StructType__method(&st, args)`
+                    C11Buf.put_tok(src, tokens, st_ty, mut out, mut cur)
+                    C11Buf.put_w(mut out, mut cur, 0x5F5F, len: 2)
+                    C11Buf.put_tok(src, tokens, mtok, mut out, mut cur)
+                    C11Buf.put_w(mut out, mut cur, 0x2628, len: 2) // "(&"
+                    C11Buf.put_tok(src, tokens, vtok, mut out, mut cur)
+                    C11ExprEmit.emit_call_args_tail(src, tokens, ast, extra, arg_off: arg_off, argc: argc, has_first: true, mut out, mut cur)
+                    return
+                }
+            }
+            // Static `Struct.method(...)` -> `Struct__method(...)`
             C11ExprEmit.emit_expr(src, tokens, ast, extra, base, mut out, mut cur)
             C11Buf.put_w(mut out, mut cur, 0x5F5F, len: 2)
             C11Buf.put_tok(src, tokens, mtok, mut out, mut cur)
@@ -112,14 +217,7 @@ pub struct C11ExprEmit {
             C11ExprEmit.emit_expr(src, tokens, ast, extra, callee, mut out, mut cur)
         }
         C11Buf.put_b(mut out, mut cur, 40)
-        for i in 0..argc {
-            if i > 0 { C11Buf.put_w(mut out, mut cur, 0x202C, len: 2) }
-            if (arg_off as usize) +% i < extra.len {
-                let arg_node: u32 = extra[(arg_off as usize) +% i]
-                C11ExprEmit.emit_expr(src, tokens, ast, extra, AstArena.node_a(ast, arg_node), mut out, mut cur)
-            }
-        }
-        C11Buf.put_b(mut out, mut cur, 41)
+        C11ExprEmit.emit_call_args_tail(src, tokens, ast, extra, arg_off: arg_off, argc: argc, has_first: false, mut out, mut cur)
     }
 
     private fun emit_unary(
@@ -227,9 +325,14 @@ pub struct C11ExprEmit {
                 C11Buf.put_b(mut out, mut cur, 93)
             }
             case 40 {
-                // Field/property access: `s.len` -> `s.len`
-                C11ExprEmit.emit_expr(src, tokens, ast, extra, AstArena.node_a(ast, node), mut out, mut cur)
-                C11Buf.put_b(mut out, mut cur, 46)
+                // Field/property access: `self.f` -> `self->f` when `mut self`, else `s.f`
+                let base_n: u32 = AstArena.node_a(ast, node)
+                C11ExprEmit.emit_expr(src, tokens, ast, extra, base_n, mut out, mut cur)
+                if cur.len >= 6 && cur[5] != 0 && C11ExprEmit.is_self_ident(src, tokens, ast, base_n) {
+                    C11Buf.put_w(mut out, mut cur, 0x3E2D, len: 2) // "->"
+                } else {
+                    C11Buf.put_b(mut out, mut cur, 46)
+                }
                 C11Buf.put_tok(src, tokens, AstArena.node_tok(ast, node), mut out, mut cur)
             }
             case 41 {

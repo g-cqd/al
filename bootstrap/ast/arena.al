@@ -19,6 +19,7 @@ pub struct AstKind {
     pub fun param_decl() -> u32 { 5 }
     pub fun type_ref() -> u32 { 6 }
     pub fun field_decl() -> u32 { 7 }
+    pub fun test_decl() -> u32 { 8 }
 
     // Statements (10..29)
     pub fun block() -> u32 { 10 }

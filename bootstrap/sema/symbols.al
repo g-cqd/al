@@ -25,6 +25,7 @@ pub struct SemaTy {
     pub fun ty_span_u64() -> u32 { 12 }
     pub fun ty_span_i64() -> u32 { 13 }
     pub fun ty_span_usize() -> u32 { 14 }
+    pub fun ty_user() -> u32 { 15 }
 }
 
 /// Flat stride-4 symbol & type table operating over `AstArena` nodes.
@@ -58,7 +59,8 @@ pub struct SemaTable {
         let tok: u64 = tokens[ti]
         let len: usize = tok_len(tok)
         let off: usize = tok_off(tok)
-        if len == 0 || len > 8 || off +% len > src.len { return SemaTy.ty_u64() }
+        if len == 0 || off +% len > src.len { return SemaTy.ty_u64() }
+        if len > 8 { return SemaTy.ty_user() }
         var w: u64 = 0
         for i in 0..len { w = w | ((src[off +% i] as u64) << ((i *% 8) as u64)) }
         if w == 0x6E617053 && len == 4 {
@@ -84,7 +86,7 @@ pub struct SemaTable {
             case 0x343669       { SemaTy.ty_i64() }    // i64
             case 0x657A697375   { SemaTy.ty_usize() }  // usize
             case 0x727453       { SemaTy.ty_str() }    // Str
-            default             { SemaTy.ty_u64() }
+            default             { SemaTy.ty_user() }
         }
     }
 
