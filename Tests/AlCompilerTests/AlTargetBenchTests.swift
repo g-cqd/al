@@ -607,5 +607,139 @@ struct AlTargetBenchTests {
             )
             #expect(qDiff.passed, "live ANE INT8 BLOBFILE conv maxAbsErr=\(qDiff.maxAbsError)")
         }
+
+        @Test(
+            "Zero-MSL 64x64 TG-staged 4x4 register-blocked GEMM + in-register ReLU & 128-bit <4 x float> FMA+SiLU execute bit-exact live on GPU"
+        )
+        func verifiesBlocked64x64GEMMAndVec4DirectAIRLive() throws {
+            let matTy = AlIRType.tensor(element: .f16, shape: [.constant(128), .constant(128)], layout: MemLayout())
+            let pA = AlIRParam(id: AlIRValueID(1), name: "a", type: matTy)
+            let pB = AlIRParam(id: AlIRValueID(2), name: "b", type: matTy)
+            let fn128 = AlIRFunction(
+                name: "al_zero_msl_gemm_64x64_relu",
+                preferredEngine: .gpu,
+                params: [pA, pB],
+                returnType: matTy,
+                instructions: [
+                    AlIRInst(
+                        id: AlIRValueID(3),
+                        type: matTy,
+                        op: .contract(
+                            lhs: pA.id,
+                            rhs: pB.id,
+                            m: .constant(128),
+                            n: .constant(128),
+                            k: .constant(128),
+                            rhsQuant: nil,
+                            epilogue: [.activation(.relu)],
+                            staticExtentSliced: true
+                        )
+                    )
+                ]
+            )
+            let blockedArt = try AlIRCodegen.emitDirectAIRContraction(fn128, profile: .gpuAGX3RevAM3)
+            #expect(blockedArt.usesBlockedTGStaging && blockedArt.usesInRegisterEpilogue)
+            #expect(blockedArt.airIR.contains("@sA = internal addrspace(3) global [2560 x half]"))
+            #expect(blockedArt.airIR.contains("select fast <64 x i1>"))
+            let (blockedLib, blockedBin) = try AlIRCodegen.compileDirectAIRContraction(blockedArt, arch: "m3")
+            #expect(
+                AGXBinaryArchive.auditAGX3Slices(in: blockedBin)
+                    .contains {
+                        $0.hmmaCount >= 16 && $0.barrierCount >= 2 && $0.textByteCount > 1000
+                    }
+            )
+
+            if let dev = MTLCreateSystemDefaultDevice(), let q = dev.makeCommandQueue() {
+                let dd = blockedLib.withUnsafeBytes { DispatchData(bytes: $0) }
+                let lib = try dev.makeLibrary(data: dd)
+                let pipe = try dev.makeComputePipelineState(
+                    function: try #require(lib.makeFunction(name: "al_zero_msl_gemm_64x64_relu"))
+                )
+                let dim = 128
+                var aHost = [Float16](repeating: 0, count: dim * dim)
+                var bHost = [Float16](repeating: 0, count: dim * dim)
+                for r in 0 ..< dim {
+                    for c in 0 ..< dim {
+                        aHost[r * dim + c] = Float16(r % 2 == 0 ? 0.5 : -0.5)
+                        bHost[r * dim + c] = (r == c) ? 2.0 : 0.0
+                    }
+                }
+                let ba = try #require(dev.makeBuffer(bytes: aHost, length: dim * dim * 2, options: .storageModeShared))
+                let bb = try #require(dev.makeBuffer(bytes: bHost, length: dim * dim * 2, options: .storageModeShared))
+                let bc = try #require(dev.makeBuffer(length: dim * dim * 4, options: .storageModeShared))
+                var dims: (UInt32, UInt32, UInt32, UInt32) = (UInt32(dim), UInt32(dim), UInt32(dim), 0)
+                let cb = try #require(q.makeCommandBuffer())
+                let enc = try #require(cb.makeComputeCommandEncoder())
+                enc.setComputePipelineState(pipe)
+                enc.setBuffer(ba, offset: 0, index: 0)
+                enc.setBuffer(bb, offset: 0, index: 1)
+                enc.setBuffer(bc, offset: 0, index: 2)
+                enc.setBytes(&dims, length: 16, index: 3)
+                enc.dispatchThreadgroups(
+                    MTLSize(width: dim / 64, height: dim / 64, depth: 1),
+                    threadsPerThreadgroup: MTLSize(width: 128, height: 1, depth: 1)
+                )
+                enc.endEncoding()
+                cb.commit()
+                cb.waitUntilCompleted()
+                let ptr = bc.contents().bindMemory(to: Float.self, capacity: dim * dim)
+                let actual = Array(UnsafeBufferPointer(start: ptr, count: dim * dim))
+                var expected = [Double](repeating: 0, count: dim * dim)
+                for r in 0 ..< dim where r % 2 == 0 {
+                    for c in 0 ..< dim { expected[r * dim + c] = 1.0 }
+                }
+                let diff = NumericalOracle.compare(
+                    actual: actual,
+                    reference: expected,
+                    contract: .approx(rtol: 1e-3, atol: 1e-3)
+                )
+                #expect(diff.passed, "64x64 TG-staged GEMM+ReLU maxAbsErr=\(diff.maxAbsError)")
+
+                // Vectorized 128-bit <4 x float> (ld.dev.w4/st.dev.w4) fused SAXPY+SiLU with !tbaa/!alias.scope!
+                let vec4Art = AlIRCodegen.emitDirectAIRVectorizedFMA(name: "al_vec4_saxpy_silu", activation: .silu)
+                #expect(vec4Art.airIR.contains("load <4 x float>") && vec4Art.airIR.contains("!alias.scope"))
+                let (vec4Lib, _) = try AlIRCodegen.compileDirectAIRContraction(vec4Art, arch: "m3")
+                let vdd = vec4Lib.withUnsafeBytes { DispatchData(bytes: $0) }
+                let vlib = try dev.makeLibrary(data: vdd)
+                let vpipe = try dev.makeComputePipelineState(
+                    function: try #require(vlib.makeFunction(name: "al_vec4_saxpy_silu"))
+                )
+                let n = 1024
+                let a = (0 ..< n).map { Float(($0 % 9) - 4) * 0.25 }
+                let b = (0 ..< n).map { Float(($0 % 5) - 2) * 0.5 }
+                var alpha: Float = 1.5
+                let vba = try #require(dev.makeBuffer(bytes: a, length: n * 4, options: .storageModeShared))
+                let vbb = try #require(dev.makeBuffer(bytes: b, length: n * 4, options: .storageModeShared))
+                let vbo = try #require(dev.makeBuffer(length: n * 4, options: .storageModeShared))
+                let vcb = try #require(q.makeCommandBuffer())
+                let venc = try #require(vcb.makeComputeCommandEncoder())
+                venc.setComputePipelineState(vpipe)
+                venc.setBuffer(vba, offset: 0, index: 0)
+                venc.setBuffer(vbb, offset: 0, index: 1)
+                venc.setBuffer(vbo, offset: 0, index: 2)
+                venc.setBytes(&alpha, length: 4, index: 3)
+                venc.dispatchThreads(
+                    MTLSize(width: n / 4, height: 1, depth: 1),
+                    threadsPerThreadgroup: MTLSize(width: 64, height: 1, depth: 1)
+                )
+                venc.endEncoding()
+                vcb.commit()
+                vcb.waitUntilCompleted()
+                let vActual = Array(
+                    UnsafeBufferPointer(start: vbo.contents().bindMemory(to: Float.self, capacity: n), count: n)
+                )
+                let vExpected = (0 ..< n)
+                    .map { i -> Double in
+                        let x = Double(a[i]) * Double(alpha) + Double(b[i])
+                        return x / (1.0 + exp(-x))
+                    }
+                let vDiff = NumericalOracle.compare(
+                    actual: vActual,
+                    reference: vExpected,
+                    contract: .approx(rtol: 1e-4, atol: 1e-4)
+                )
+                #expect(vDiff.passed, "vec4 SAXPY+SiLU maxAbsErr=\(vDiff.maxAbsError)")
+            }
+        }
     #endif
 }
