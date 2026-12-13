@@ -1,0 +1,234 @@
+/// Pure-`al` POSIX File I/O, Stdout Formatting & Transitive Import Graph Discovery (SH22).
+///
+/// Zero C driver code, zero Swift, zero libc stdio — talks directly to POSIX `open`/`read`/`write`/`close`
+/// via `native fun` and invokes `al1_extract_imports` + `al1_topo_sort` in pure `al`.
+mod bootstrap.driver.al_pure_fs
+
+use bootstrap.driver.al1_driver
+
+native fun open(_ path: Str, _ oflag: i32, _ mode: i32) -> i32
+native fun creat(_ path: Str, _ mode: i32) -> i32
+native fun read(_ fd: i32, _ buf: Str, _ count: usize) -> i64
+native fun write(_ fd: i32, _ buf: Str, _ count: usize) -> i64
+native fun close(_ fd: i32) -> i32
+
+/// Pure-`al` POSIX file I/O and transitive module graph loader.
+pub struct PureFS {
+    /// Returns byte count of NUL-terminated `Str` (`RawBuf.str_byte`).
+    pub fun strLength(_ text: Str) -> usize {
+        var n: usize = 0
+        for RawBuf.str_byte(text, at: n as u64) != 0 limit 4096 { n = n +% 1 }
+        n
+    }
+
+    /// Byte-for-byte equality on two NUL-terminated `Str` pointers.
+    pub fun strEquals(_ a: Str, _ b: Str) -> bool {
+        var i: usize = 0
+        for i < 4096 limit 4096 {
+            let ba: u8 = RawBuf.str_byte(a, at: i as u64)
+            let bb: u8 = RawBuf.str_byte(b, at: i as u64)
+            if ba != bb { return false }
+            if ba == 0 { return true }
+            i = i +% 1
+        }
+        true
+    }
+
+    /// Writes `byteCount` bytes from `buf` to file descriptor `fd`.
+    pub fun writeAll(fd: i32, _ buf: Span<u8>, byteCount: usize) -> bool {
+        var written: usize = 0
+        for written < byteCount limit byteCount +% 1 {
+            let chunk: Span<u8> = buf[written..byteCount]
+            let n: i64 = write(fd, chunk.ptr, chunk.count)
+            let nu: u64 = n as u64
+            if nu == 0 || nu >= 0x8000_0000_0000_0000 { return false }
+            written = written +% (nu as usize)
+        }
+        true
+    }
+
+    /// Prints a NUL-terminated `Str` to stdout (fd 1).
+    pub fun printStr(_ text: Str) {
+        let _w: i64 = write(1, text, PureFS.strLength(text))
+    }
+
+    /// Prints an unsigned 32-bit decimal integer to stdout (fd 1).
+    pub fun printU32(_ value: u32) {
+        var digits: Span<u8> = StackBuf.alloc(16)
+        if value == 0 {
+            digits[0] = 48
+            let _w0: i64 = write(1, digits.ptr, 1)
+            return
+        }
+        var rev: Span<u8> = StackBuf.alloc(16)
+        var v: u32 = value
+        var n: usize = 0
+        for v > 0 && n < 12 limit 12 {
+            let q: u32 = v / 10
+            rev[n] = (48 +% (v -% q *% 10)) as u8
+            v = q; n = n +% 1
+        }
+        for i in 0..n { digits[i] = rev[n -% 1 -% i] }
+        let _w1: i64 = write(1, digits.ptr, n)
+    }
+
+    /// Copies NUL-terminated `text` into `dst[offset...]` including trailing NUL; returns new offset.
+    pub fun copyStr(_ text: Str, mut dst: Span<u8>, at offset: usize) -> usize {
+        var p: usize = offset
+        let n: usize = PureFS.strLength(text)
+        for i in 0..n {
+            if p < dst.count { dst[p] = RawBuf.str_byte(text, at: i as u64); p = p +% 1 }
+        }
+        if p < dst.count { dst[p] = 0; p = p +% 1 }
+        p
+    }
+
+    /// Reads an entire file at `path` into `pool[offset...]`; returns bytes read or `0xFFFF_FFFF` on error.
+    pub fun readFileInto(_ path: Str, mut pool: Span<u8>, at offset: usize) -> usize {
+        let fd: i32 = open(path, 0, 0)
+        if (fd as u32) >= 0x8000_0000 { return 0xFFFF_FFFF }
+        var total: usize = 0
+        for offset +% total < pool.count limit 65536 {
+            let avail: usize = pool.count -% (offset +% total)
+            let want: usize = avail > 65536 ? 65536 : avail
+            let dst: Span<u8> = pool[(offset +% total)..(offset +% total +% want)]
+            let n: i64 = read(fd, dst.ptr, dst.count)
+            let nu: u64 = n as u64
+            if nu == 0 || nu >= 0x8000_0000_0000_0000 { break }
+            total = total +% (nu as usize)
+        }
+        let _c: i32 = close(fd)
+        total
+    }
+
+    /// Writes `data[0..byteCount]` to `path` (creating/truncating with mode 0644).
+    pub fun writeFile(_ path: Str, _ data: Span<u8>, byteCount: usize) -> bool {
+        let fd: i32 = creat(path, 420)
+        if (fd as u32) >= 0x8000_0000 { return false }
+        let ok: bool = PureFS.writeAll(fd: fd, data, byteCount: byteCount)
+        let _c: i32 = close(fd)
+        ok
+    }
+
+    /// Writes two contiguous buffers (`partA` + `partB`) to `path`.
+    pub fun writeFilePair(_ path: Str, _ partA: Span<u8>, countA: usize, _ partB: Span<u8>, countB: usize) -> bool {
+        let fd: i32 = creat(path, 420)
+        if (fd as u32) >= 0x8000_0000 { return false }
+        let okA: bool = PureFS.writeAll(fd: fd, partA, byteCount: countA)
+        let okB: bool = okA && PureFS.writeAll(fd: fd, partB, byteCount: countB)
+        let _c: i32 = close(fd)
+        okB
+    }
+
+    private fun copyImportLine(_ buf: Span<u8>, start: usize, end: usize, mut dst: Span<u8>) -> usize {
+        var p: usize = 0
+        for i in start..end {
+            if p +% 1 < dst.count { dst[p] = buf[i]; p = p +% 1 }
+        }
+        if p < dst.count { dst[p] = 0; p = p +% 1 }
+        p
+    }
+
+    private fun findOrAddPath(
+        _ candidate: Str, mut pathPool: Span<u8>, mut pathOffs: Span<u32>, mut counts: Span<u32>
+    ) -> usize {
+        let n: usize = counts[0] as usize
+        for i in 0..n {
+            let off: usize = pathOffs[i] as usize
+            let existing: Span<u8> = pathPool[off..pathPool.count]
+            if PureFS.strEquals(existing.ptr, candidate) { return i }
+        }
+        if n >= pathOffs.count { return 0xFFFF_FFFF }
+        let pOff: usize = counts[1] as usize
+        pathOffs[n] = pOff as u32
+        counts[1] = PureFS.copyStr(candidate, mut pathPool, at: pOff) as u32
+        counts[0] = (n +% 1) as u32
+        n
+    }
+
+    private fun scanImportsForFile(
+        fileIdx: usize, _ src: Span<u8>, mut toks: Span<u64>, mut scratch: Span<u8>,
+        mut impBuf: Span<u8>, mut pathPool: Span<u8>, mut pathOffs: Span<u32>,
+        mut counts: Span<u32>, mut edgeFrom: Span<u32>, mut edgeTo: Span<u32>
+    ) {
+        var icur: Span<u32> = StackBuf.alloc_u32(4)
+        icur[0] = 0
+        let _ic: u32 = al1_extract_imports(src, mut toks, mut scratch, mut impBuf, mut icur)
+        let ilen: usize = icur[0] as usize
+        var p: usize = 0
+        var cand: Span<u8> = StackBuf.alloc(256)
+        for p < ilen limit 128 {
+            var e: usize = p
+            for e < ilen && impBuf[e] != 10 limit 256 { e = e +% 1 }
+            if e > p {
+                let _cn: usize = PureFS.copyImportLine(impBuf, start: p, end: e, mut cand)
+                let depIdx: usize = PureFS.findOrAddPath(cand.ptr, mut pathPool, mut pathOffs, mut counts)
+                let ec: usize = counts[2] as usize
+                if depIdx != 0xFFFF_FFFF && depIdx != fileIdx && ec < edgeFrom.count {
+                    edgeFrom[ec] = depIdx as u32
+                    edgeTo[ec] = fileIdx as u32
+                    counts[2] = (ec +% 1) as u32
+                }
+            }
+            p = e +% 1
+        }
+    }
+
+    private fun topoSortEdges(
+        nodeCount: usize, edgeCount: usize, _ edgeFrom: Span<u32>, _ edgeTo: Span<u32>, mut order: Span<u32>
+    ) -> usize {
+        var rowPtr: Span<u32> = StackBuf.alloc_u32(130)
+        var colIdx: Span<u32> = StackBuf.alloc_u32(1024)
+        var indeg: Span<u32> = StackBuf.alloc_u32(128)
+        var visited: Span<u8> = StackBuf.alloc(128)
+        for i in 0..edgeCount {
+            let u: usize = edgeFrom[i] as usize
+            if u +% 1 < rowPtr.count { rowPtr[u +% 1] = rowPtr[u +% 1] +% 1 }
+        }
+        for i in 0..nodeCount { rowPtr[i +% 1] = rowPtr[i +% 1] +% rowPtr[i] }
+        var cur: Span<u32> = StackBuf.alloc_u32(128)
+        for i in 0..nodeCount { cur[i] = rowPtr[i] }
+        for i in 0..edgeCount {
+            let u: usize = edgeFrom[i] as usize
+            let pos: usize = cur[u] as usize
+            if pos < colIdx.count { colIdx[pos] = edgeTo[i]; cur[u] = (pos +% 1) as u32 }
+        }
+        al1_topo_sort(nodeCount, rowPtr, colIdx, mut indeg, mut visited, mut order)
+    }
+
+    /// Discovers all transitive imports from `entryPath` in pure `al`, reads every file into `srcPool`,
+    /// records `(srcOff, srcLen)` pairs in `srcMeta`, and writes topologically sorted file indices into `order`.
+    pub fun discoverGraph(
+        _ entryPath: Str, mut pathPool: Span<u8>, mut pathOffs: Span<u32>,
+        mut srcPool: Span<u8>, mut srcMeta: Span<u32>, mut order: Span<u32>
+    ) -> usize {
+        var counts: Span<u32> = StackBuf.alloc_u32(4) // [nodeCount, pathPoolUsed, edgeCount, srcPoolUsed]
+        let _root: usize = PureFS.findOrAddPath(entryPath, mut pathPool, mut pathOffs, mut counts)
+        var toks: Span<u64> = HeapBuf.alloc_u64(65536)
+        var scratch: Span<u8> = HeapBuf.alloc(32)
+        var impBuf: Span<u8> = HeapBuf.alloc(4096)
+        var edgeFrom: Span<u32> = StackBuf.alloc_u32(1024)
+        var edgeTo: Span<u32> = StackBuf.alloc_u32(1024)
+        var i: usize = 0
+        for i < (counts[0] as usize) limit 128 {
+            let pOff: usize = pathOffs[i] as usize
+            let pSlice: Span<u8> = pathPool[pOff..pathPool.count]
+            let sOff: usize = counts[3] as usize
+            let sLen: usize = PureFS.readFileInto(pSlice.ptr, mut srcPool, at: sOff)
+            if sLen == 0xFFFF_FFFF {
+                PureFS.printStr("al-pure: cannot read: "); PureFS.printStr(pSlice.ptr); PureFS.printStr("\n")
+                HeapBuf.free(toks); HeapBuf.free(scratch); HeapBuf.free(impBuf)
+                return 0
+            }
+            srcMeta[i *% 2] = sOff as u32; srcMeta[i *% 2 +% 1] = sLen as u32
+            counts[3] = (sOff +% sLen) as u32
+            let srcSlice: Span<u8> = srcPool[sOff..(sOff +% sLen)]
+            PureFS.scanImportsForFile(fileIdx: i, srcSlice, mut toks, mut scratch, mut impBuf, mut pathPool, mut pathOffs, mut counts, mut edgeFrom, mut edgeTo)
+            i = i +% 1
+        }
+        HeapBuf.free(toks); HeapBuf.free(scratch); HeapBuf.free(impBuf)
+        let n: usize = counts[0] as usize
+        let sorted: usize = PureFS.topoSortEdges(nodeCount: n, edgeCount: counts[2] as usize, edgeFrom, edgeTo, mut order)
+        sorted == n ? n : 0
+    }
+}

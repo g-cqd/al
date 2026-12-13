@@ -299,6 +299,48 @@ static void al1_capi_init_types(const al1_llvm_capi *c, al_llvm_ctx_t ctx, al_ll
     al_llvm_val_t idx = c->get_param(sb_fn, 1);
     al_llvm_val_t ep = c->b_gep2(b, ct->tys[2], c->get_param(sb_fn, 0), &idx, 1, "");
     c->b_ret(b, c->b_load2(b, ct->tys[2], ep, ""));
+
+    /* Define internal ptr @RawBuf__argv_at(ptr %a, i64 %i) */
+    al_llvm_ty_t av_ty = c->fn_ty(ct->tys[6], sb_p, 2, 0);
+    al_llvm_val_t av_fn = c->add_fn(mod, "RawBuf__argv_at", av_ty);
+    c->set_linkage(av_fn, 8); c->add_attr(av_fn, ~0U, ct->attr_nounwind);
+    c->pos_end(b, c->append_bb(ctx, av_fn, "entry"));
+    al_llvm_val_t aidx = c->get_param(av_fn, 1);
+    al_llvm_val_t aep = c->b_gep2(b, ct->tys[6], c->get_param(av_fn, 0), &aidx, 1, "");
+    c->b_ret(b, c->b_load2(b, ct->tys[6], aep, ""));
+
+    /* Declare calloc/free & define internal HeapBuf__alloc / alloc_u32 / alloc_u64 / free */
+    al_llvm_ty_t cal_p[2] = { ct->tys[5], ct->tys[5] };
+    al_llvm_ty_t cal_ty = c->fn_ty(ct->tys[6], cal_p, 2, 0);
+    al_llvm_val_t cal_fn = c->add_fn(mod, "calloc", cal_ty);
+    al_llvm_ty_t fr_p[1] = { ct->tys[6] };
+    al_llvm_ty_t fr_ty = c->fn_ty(ct->tys[0], fr_p, 1, 0);
+    al_llvm_val_t fr_fn = c->add_fn(mod, "free", fr_ty);
+
+    const char *hnames[3] = { "HeapBuf__alloc", "HeapBuf__alloc_u32", "HeapBuf__alloc_u64" };
+    const uint64_t hsz[3] = { 1U, 4U, 8U };
+    al_llvm_ty_t ha_p[1] = { ct->tys[5] };
+    al_llvm_ty_t ha_ty = c->fn_ty(ct->tys[7], ha_p, 1, 0);
+    for (int k = 0; k < 3; ++k) {
+        al_llvm_val_t hf = c->add_fn(mod, hnames[k], ha_ty);
+        c->set_linkage(hf, 8); c->add_attr(hf, ~0U, ct->attr_nounwind);
+        c->pos_end(b, c->append_bb(ctx, hf, "entry"));
+        al_llvm_val_t n = c->get_param(hf, 0);
+        al_llvm_val_t ca[2] = { n, c->const_int(ct->tys[5], hsz[k], 0) };
+        al_llvm_val_t ptr = c->b_call2(b, cal_ty, cal_fn, ca, 2, "");
+        al_llvm_val_t s0 = c->b_insert(b, c->get_undef(ct->tys[7]), ptr, 0, "");
+        al_llvm_val_t s1 = c->b_insert(b, s0, n, 1, "");
+        c->b_ret(b, s1);
+    }
+    al_llvm_ty_t hfr_p[1] = { ct->tys[7] };
+    al_llvm_ty_t hfr_ty = c->fn_ty(ct->tys[0], hfr_p, 1, 0);
+    al_llvm_val_t hfr = c->add_fn(mod, "HeapBuf__free", hfr_ty);
+    c->set_linkage(hfr, 8); c->add_attr(hfr, ~0U, ct->attr_nounwind);
+    c->pos_end(b, c->append_bb(ctx, hfr, "entry"));
+    al_llvm_val_t fp = c->b_extract(b, c->get_param(hfr, 0), 0, "");
+    c->b_call2(b, fr_ty, fr_fn, &fp, 1, "");
+    c->b_ret_void(b);
+
     c->bld_dispose(b);
     ct->fn_str_byte = sb_fn;
 }
@@ -535,7 +577,7 @@ static al_llvm_mod_t al1_capi_build_module(
         }
     }
 
-    if (with_test_main) {
+    if (with_test_main && !c->get_fn(mod, "main")) {
         al_llvm_ty_t pf_p[1] = { ct.tys[6] };
         al_llvm_ty_t pf_ty = c->fn_ty(ct.tys[4], pf_p, 1, 1);
         al_llvm_val_t pf_fn = c->add_fn(mod, "printf", pf_ty);

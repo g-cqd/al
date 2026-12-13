@@ -58,12 +58,10 @@ pub struct LlvmExprLower {
     }
 
     private fun expected_arg_ty(
-        _ syms: Span<u64>, sym_idx: u32, is_str_byte: bool, arg_idx: usize, fallback_id: u32
+        _ syms: Span<u64>, sym_idx: u32, rt_kind: u32, arg_idx: usize, fallback_id: u32
     ) -> LlvmTy {
-        if is_str_byte {
-            if arg_idx == 0 { return LlvmTy.ptr_ty() }
-            return LlvmTy.i64()
-        }
+        if rt_kind == 1 { if arg_idx == 0 { return LlvmTy.ptr_ty() }; return LlvmTy.i64() }
+        if rt_kind == 2 { return LlvmTy.i64() }
         if sym_idx != 0xFFFF_FFFF { return LlvmTy.from_sema(SemaTable.sym_param_ty(syms, sym_idx, arg_idx)) }
         LlvmTy.from_id(fallback_id)
     }
@@ -169,8 +167,22 @@ pub struct LlvmExprLower {
         LlvmObjOps.lvar_owner(src, tokens, btok, lvars, bst)
     }
 
-    private fun is_rawbuf_tok(_ src: Span<u8>, _ tokens: Span<u64>, _ tok_i: u32) -> bool {
-        tok_i != 0xFFFF_FFFF && (tok_i as usize) < tokens.count && AstArena.tok_is_word(src, tokens[tok_i as usize], 0x667542776152, len: 6)
+    private fun builtin_rt_kind(_ src: Span<u8>, _ tokens: Span<u64>, owner_tok: u32, mtok: u32) -> u32 {
+        if owner_tok == 0xFFFF_FFFF || (owner_tok as usize) >= tokens.count { return 0 }
+        let ot: u64 = tokens[owner_tok as usize]
+        if AstArena.tok_is_word(src, ot, 0x667542776152, len: 6) { return 1 }
+        if AstArena.tok_is_word(src, ot, 0x66754270616548, len: 7) {
+            let is_fr: bool = (mtok as usize) < tokens.count && AstArena.tok_is_word(src, tokens[mtok as usize], 0x65657266, len: 4)
+            return is_fr ? 3 : 2
+        }
+        0
+    }
+
+    private fun builtin_ret_id(_ src: Span<u8>, _ tokens: Span<u64>, rt_kind: u32, mtok: u32) -> u32 {
+        if rt_kind == 3 { return 0 }
+        if rt_kind == 2 { return LlvmExprLower.stackbuf_span_ty(src, tokens, mtok).id }
+        let is_av: bool = (mtok as usize) < tokens.count && AstArena.tok_is_word(src, tokens[mtok as usize], 0x74615F76677261, len: 7)
+        is_av ? LlvmTy.ptr_ty().id : LlvmTy.i8().id
     }
 
     private fun is_stackbuf_callee(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, callee: u32) -> bool {
@@ -187,20 +199,15 @@ pub struct LlvmExprLower {
         let callee: u32 = AstArena.node_a(ast, node); let name_tok: u32 = AstArena.node_tok(ast, callee)
         let arg_off: usize = AstArena.node_b(ast, node) as usize; let argc: usize = AstArena.node_aux(ast, node) as usize
         if LlvmExprLower.is_upper_ident(src, tokens, ast, callee: callee, name_tok: name_tok) {
-            if (name_tok as usize) < tokens.count && AstArena.tok_is_word(src, tokens[name_tok as usize], 0x6E617053, len: 4) {
-                return LlvmObjOps.lower_span_ctor(src, tokens, ast, extra, node, mut ir, mut bst)
-            }
+            if (name_tok as usize) < tokens.count && AstArena.tok_is_word(src, tokens[name_tok as usize], 0x6E617053, len: 4) { return LlvmObjOps.lower_span_ctor(src, tokens, ast, extra, node, mut ir, mut bst) }
             return LlvmExprLower.lower_struct_ctor(src, tokens, ast, extra, syms, lvars, node, mut ir, mut bst, mut cpool)
         }
-        if LlvmExprLower.is_stackbuf_callee(src, tokens, ast, callee: callee) {
-            return LlvmExprLower.lower_stackbuf(src, tokens, ast, extra, mtok: name_tok, arg_off: arg_off, mut ir, mut bst)
-        }
+        if LlvmExprLower.is_stackbuf_callee(src, tokens, ast, callee: callee) { return LlvmExprLower.lower_stackbuf(src, tokens, ast, extra, mtok: name_tok, arg_off: arg_off, mut ir, mut bst) }
         let owner_tok: u32 = LlvmExprLower.resolve_call_owner(src, tokens, ast, lvars, bst, callee: callee)
         let sym_idx: u32 = SemaTable.lookup(syms, sym_cnt: sym_cnt, SemaTable.qual_hash(src, tokens, owner_tok: owner_tok, name_tok: name_tok))
-        let is_sb: bool = LlvmExprLower.is_rawbuf_tok(src, tokens, owner_tok)
-        let ret_id: u32 = is_sb ? LlvmTy.i8().id : (sym_idx != 0xFFFF_FFFF ? LlvmTy.from_sema(SemaTable.sym_ret_ty(syms, sym_idx)).id : 5)
-        var arg_regs: Span<u32> = StackBuf.alloc_u32(16); var arg_tys: Span<u32> = StackBuf.alloc_u32(16)
-        var n_args: usize = 0
+        let rtk: u32 = LlvmExprLower.builtin_rt_kind(src, tokens, owner_tok: owner_tok, mtok: name_tok)
+        let ret_id: u32 = rtk != 0 ? LlvmExprLower.builtin_ret_id(src, tokens, rt_kind: rtk, mtok: name_tok) : (sym_idx != 0xFFFF_FFFF ? LlvmTy.from_sema(SemaTable.sym_ret_ty(syms, sym_idx)).id : 5)
+        var arg_regs: Span<u32> = StackBuf.alloc_u32(16); var arg_tys: Span<u32> = StackBuf.alloc_u32(16); var n_args: usize = 0
         if AstArena.node_kind(ast, callee) == AstKind.member() && !LlvmExprLower.is_upper_ident(src, tokens, ast, callee: AstArena.node_a(ast, callee), name_tok: AstArena.node_tok(ast, AstArena.node_a(ast, callee))) {
             let sv: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, sym_cnt: sym_cnt, lvars, AstArena.node_a(ast, callee), mut ir, mut bst, mut cpool)
             arg_regs[0] = sv.reg; arg_tys[0] = sv.ty.id; n_args = 1
@@ -208,7 +215,7 @@ pub struct LlvmExprLower {
         for i in 0..argc {
             if arg_off +% i < extra.count && n_args < 16 {
                 let raw_v: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, sym_cnt: sym_cnt, lvars, AstArena.node_a(ast, extra[arg_off +% i]), mut ir, mut bst, mut cpool)
-                let coerced: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, raw_v, to: LlvmExprLower.expected_arg_ty(syms, sym_idx: sym_idx, is_str_byte: is_sb, arg_idx: n_args, fallback_id: raw_v.ty.id))
+                let coerced: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, raw_v, to: LlvmExprLower.expected_arg_ty(syms, sym_idx: sym_idx, rt_kind: rtk, arg_idx: n_args, fallback_id: raw_v.ty.id))
                 arg_regs[n_args] = coerced.reg; arg_tys[n_args] = coerced.ty.id; n_args = n_args +% 1
             }
         }
