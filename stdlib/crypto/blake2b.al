@@ -134,8 +134,7 @@ suite "RFC 7693 BLAKE2b (Pure al)" {
     }
 
     test "BLAKE2b-512 matches official RFC 7693 test vector for 'abc'" {
-        var msg: Span<u8> = StackBuf.alloc(4)
-        msg[0] = 'a'; msg[1] = 'b'; msg[2] = 'c'
+        var msg: Span<u8> = ['a', 'b', 'c', 0]
         var digest: Span<u8> = StackBuf.alloc(64)
         Blake2b.hash(msg, byte_len: 3, mut digest, digest_len: 64)
         // RFC 7693 BLAKE2b-512("abc") = ba80a53f981c4d0d...d4009923

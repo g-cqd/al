@@ -212,8 +212,19 @@ extension Checker {
             case .unary(let op, let inner):
                 return rewriteUnarySugar(op: op, inner: inner, env: env, ctx: &ctx)
             case .binary(let op, let lhs, let rhs):
-                let rl = rewriteExprSugar(lhs, env: env, ctx: &ctx)
-                let rr = rewriteExprSugar(rhs, env: env, ctx: &ctx)
+                let rl0 = rewriteExprSugar(lhs, env: env, ctx: &ctx)
+                let rr0 = rewriteExprSugar(rhs, env: env, ctx: &ctx)
+                var rl = rl0
+                var rr = rr0
+                if let lt = inferSugarType(rl0, env: env, ctx: ctx),
+                    let coercedR = rewriteScalarOrSpanLiteralForTarget(rhs, targetType: lt, env: env, ctx: &ctx)
+                {
+                    rr = coercedR
+                } else if let rt = inferSugarType(rr0, env: env, ctx: ctx),
+                    let coercedL = rewriteScalarOrSpanLiteralForTarget(lhs, targetType: rt, env: env, ctx: &ctx)
+                {
+                    rl = coercedL
+                }
                 return rewriteCustomBinaryOp(op: op, lhs: rl, rhs: rr, env: env, ctx: ctx) ?? .binary(op, rl, rr)
             case .cast(let inner, let ty):
                 return .cast(rewriteExprSugar(inner, env: env, ctx: &ctx), ty)
@@ -279,7 +290,10 @@ extension Checker {
         env: [String: AlType],
         ctx: inout SugarRewriteContext
     ) -> [CallArg] {
-        args.map {
+        let savedRet = ctx.currentReturnType
+        ctx.currentReturnType = nil
+        defer { ctx.currentReturnType = savedRet }
+        return args.map {
             CallArg(
                 label: $0.label,
                 mode: $0.mode,

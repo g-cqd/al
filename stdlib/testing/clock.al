@@ -1,6 +1,8 @@
 /// Monotonic instant & clock protocols (`Instant`, `ClockSource`, `ControllableClock`), `SystemClock`, and deterministic zero-sleep `TestClock`.
 mod al.std.testing.clock
 
+use al.std.core.ops
+use al.std.core.literals
 use al.std.concurrency.atomic
 use al.std.concurrency.sync
 
@@ -23,9 +25,22 @@ pub protocol ControllableClock: ClockSource {
     fun sleeper_count(_ live_total: usize, untracked: usize) -> usize
 }
 
-/// Monotonic nanosecond instant unit conforming to [[Instant]].
-pub struct Nanoseconds: Instant {
+/// Monotonic nanosecond instant unit conforming to [[Instant]], [[Comparable]], and [[ExpressibleByIntegerLiteral]].
+pub struct Nanoseconds: Instant, Comparable, ExpressibleByIntegerLiteral {
     let raw_ns: u64
+
+    /// Initializes [[Nanoseconds]] directly from a non-negative integer literal (`let dt: Nanoseconds = 500_000`).
+    pub fun from_integer_literal(_ raw: i64) -> Nanoseconds
+    spec {
+        requires raw >= 0
+        ensures  result.raw_ns == raw as u64
+    } { Nanoseconds(raw_ns: raw as u64) }
+
+    /// Exact equality (`a == b`, derived `a != b`).
+    pub operator fun ==(self, _ other: Nanoseconds) -> bool { self.raw_ns == other.raw_ns }
+
+    /// Strict ordering (`a < b`, derived `<=`, `>`, `>=`).
+    pub operator fun <(self, _ other: Nanoseconds) -> bool { self.raw_ns < other.raw_ns }
 
     /// Returns the monotonic epoch origin (`0` ns), satisfying the [[Instant]] protocol law.
     pub fun zero() -> u64 { 0 }
@@ -212,7 +227,11 @@ suite "ClockSource, ControllableClock & TestClock" {
         let r1: u64 = clk.park_sleeper(counted: true)
         let r2: u64 = clk.park_sleeper(counted: false)
         let two_ms: u64 = Nanoseconds.from_ms(2)
+        let origin: Nanoseconds = 0
+        let half_ms: Nanoseconds = 500_000
         Nanoseconds.zero() == 0
+            && origin < half_ms
+            && half_ms == 500_000
             && t1 == 1_500_000
             && clk.now() == 1_500_000
             && r1 == 1

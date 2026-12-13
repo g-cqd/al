@@ -231,7 +231,7 @@ suite "Exact Financial Decimal64 & Double-Entry Ledger Conservation" {
         let r: u32 = Decimal64.split_remainder(100_00, parts: 3)
         Decimal64.scale() == 10_000
             && s == 130_000
-            && d_sum == Decimal64(ticks: 130_000)
+            && d_sum == 13
             && d2 < d && d > d2 && d != d2
             && diff == 120_000
             && tie_odd == 2

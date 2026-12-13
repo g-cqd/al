@@ -1,5 +1,6 @@
 mod al.std.text.string_buf
 
+use al.std.core.literals
 use al.std.collections.sequence
 
 /// Typed error domain for linear heap-growing [[StringBuf]] operations.
@@ -12,11 +13,22 @@ pub enum StringError {
 ///
 /// Supports byte/string appending, unsigned integer decimal formatting (`push_u64`),
 /// delimiter split counting, and exact comparison — with compile-time linear cleanup via `defer { s.release() }`.
-pub linear struct StringBuf: MutableCollection {
+pub linear struct StringBuf: MutableCollection, ExpressibleByStringLiteral {
     type Element = u8
     var data_ptr: u64
     var len: usize
     var cap: usize
+
+    /// Initializes a linear [[StringBuf]] directly from a string literal (`var s: StringBuf = "hello"`).
+    pub fun from_string_literal(_ text: Str) -> StringBuf {
+        var n: usize = 0
+        for RawBuf.str_byte(text, at: n as u64) != 0 limit 65_536 { n += 1 }
+        let cap: usize = n < 16 ? 16 : n
+        let ptr: u64 = RawBuf.alloc(bytes: cap as u64)
+        if ptr == 0 { return StringBuf(data_ptr: 0, len: 0, cap: 0) }
+        for i in 0..n { RawBuf.store_u8(ptr, at: i as u64, RawBuf.str_byte(text, at: i as u64)) }
+        StringBuf(data_ptr: ptr, len: n, cap: cap)
+    }
 
     /// Allocates an empty linear [[StringBuf]] with initial capacity `initial_cap` bytes.
     pub fun create(initial_cap: usize) throws(StringError) -> StringBuf
@@ -148,9 +160,8 @@ pub linear struct StringBuf: MutableCollection {
 
 suite "Linear Heap-Growing UTF-8 StringBuf" {
     throws test "StringBuf formats text + u64, auto-grows, splits & compares byte-for-byte" {
-        var sb: StringBuf = try StringBuf.create(initial_cap: 16)
+        var sb: StringBuf = "port="
         defer { sb.release() }
-        try sb.push_str("port=", len: 5)
         try sb.push_u64(8080)
         try sb.push_str(",workers=", len: 9)
         try sb.push_u64(16)

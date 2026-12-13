@@ -141,8 +141,36 @@ pub struct Meters: Comparable, ExpressibleByIntegerLiteral {
 }
 
 /// Duration in whole microseconds (`0..86_400_000_000` = 24h bounded mission window).
-pub struct Microseconds {
+pub struct Microseconds: Comparable, ExpressibleByIntegerLiteral {
     let value: u64
+
+    /// Initializes [[Microseconds]] directly from a non-negative integer literal (`let us: Microseconds = 5_000`).
+    ///
+    /// @req(AVIONICS-002)
+    pub fun from_integer_literal(_ raw: i64) -> Microseconds
+    spec {
+        effects no_alloc, no_recursion
+        requires raw >= 0 && raw <= 86_400_000_000
+        ensures  result.value == raw as u64
+    } { Microseconds(value: raw as u64) }
+
+    /// Value equality (`a == b`, derived `a != b`).
+    ///
+    /// @req(AVIONICS-002)
+    pub operator fun ==(self, _ other: Microseconds) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == (self.value == other.value)
+    } { self.value == other.value }
+
+    /// Strict ordering (`a < b`, derived `<=`, `>`, `>=`).
+    ///
+    /// @req(AVIONICS-002)
+    pub operator fun <(self, _ other: Microseconds) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == (self.value < other.value)
+    } { self.value < other.value }
 
     /// Constructs a [[Microseconds]] duration.
     ///
@@ -170,8 +198,36 @@ pub struct Microseconds {
 }
 
 /// Constrained financial / telemetry ratio in basis points (`0..10_000`, `100 bps == 1%`).
-pub struct BasisPoints {
+pub struct BasisPoints: Comparable, ExpressibleByIntegerLiteral {
     let value: u16
+
+    /// Initializes [[BasisPoints]] directly from a bounded integer literal (`let fee: BasisPoints = 2500`).
+    ///
+    /// @req(AVIONICS-003)
+    pub fun from_integer_literal(_ raw: i64) -> BasisPoints
+    spec {
+        effects no_alloc, no_recursion
+        requires raw >= 0 && raw <= 10_000
+        ensures  result.value == raw as u16
+    } { BasisPoints(value: raw as u16) }
+
+    /// Value equality (`a == b`, derived `a != b`).
+    ///
+    /// @req(AVIONICS-003)
+    pub operator fun ==(self, _ other: BasisPoints) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == (self.value == other.value)
+    } { self.value == other.value }
+
+    /// Strict ordering (`a < b`, derived `<=`, `>`, `>=`).
+    ///
+    /// @req(AVIONICS-003)
+    pub operator fun <(self, _ other: BasisPoints) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == (self.value < other.value)
+    } { self.value < other.value }
 
     /// Clamps any raw `u16` into the valid `[0, 10_000]` basis-point range.
     ///
@@ -198,8 +254,36 @@ pub struct BasisPoints {
 }
 
 /// Non-zero TCP/UDP port number (`1..65_535`).
-pub struct PortNumber {
+pub struct PortNumber: Comparable, ExpressibleByIntegerLiteral {
     let value: u16
+
+    /// Initializes [[PortNumber]] directly from a valid port literal (`let https: PortNumber = 443`).
+    ///
+    /// @req(AVIONICS-004)
+    pub fun from_integer_literal(_ raw: i64) -> PortNumber
+    spec {
+        effects no_alloc, no_recursion
+        requires raw >= 1 && raw <= 65_535
+        ensures  result.value == raw as u16
+    } { PortNumber(value: raw as u16) }
+
+    /// Value equality (`a == b`, derived `a != b`).
+    ///
+    /// @req(AVIONICS-004)
+    pub operator fun ==(self, _ other: PortNumber) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == (self.value == other.value)
+    } { self.value == other.value }
+
+    /// Strict ordering (`a < b`, derived `<=`, `>`, `>=`).
+    ///
+    /// @req(AVIONICS-004)
+    pub operator fun <(self, _ other: PortNumber) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == (self.value < other.value)
+    } { self.value < other.value }
 
     /// Returns `true` if `port` is a valid non-zero transport port (`>= 1`).
     ///
@@ -239,22 +323,21 @@ pub struct PortNumber {
 
 suite "Constrained Scalar Domains & Dimensional Physical Units" {
     test "Meters, Millimeters, Microseconds, BasisPoints & PortNumber enforce exact invariants" {
-        let alt1: Meters = Meters.create(1200)
-        let alt2: Meters = Meters.create(300)
-        let sum: Meters = alt1.plus(alt2)
+        let alt1: Meters = 1200
+        let sum: Meters = alt1 + 300
         let mm: Millimeters = sum.to_millimeters()
-        let mm2: Millimeters = Millimeters.create(1_500_000)
-        let us1: Microseconds = Microseconds.create(5_000)
+        let us1: Microseconds = 5_000
         let us2: Microseconds = Microseconds.from_millis(5)
-        let bps: BasisPoints = BasisPoints.clamped(2500)
-        let p443: PortNumber = PortNumber.create(443)
-        let p8080: PortNumber = PortNumber.create(8080)
-        mm.raw() == mm2.raw()
-            && us1.value == us2.value
+        let bps: BasisPoints = 2500
+        let p443: PortNumber = 443
+        let p8080: PortNumber = 8080
+        mm == 1_500_000
+            && us1 == us2
             && bps.complement() == 7500
             && PortNumber.is_valid(443)
             && !PortNumber.is_valid(0)
             && p443.is_privileged()
             && !p8080.is_privileged()
+            && p443 < p8080
     }
 }

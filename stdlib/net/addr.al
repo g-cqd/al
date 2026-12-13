@@ -2,10 +2,22 @@
 mod al.std.net.addr
 
 use al.std.core.ops
+use al.std.core.literals
 
 /// Network IPv4 address (`u32` host-order octets) & FormalSAT-proven byte-order conversions.
-pub struct Ipv4Addr: Equatable {
+pub struct Ipv4Addr: Equatable, ExpressibleByIntegerLiteral {
     let raw: u32
+
+    /// Initializes [[Ipv4Addr]] directly from a 32-bit integer literal (`let lo: Ipv4Addr = 0x7F000001`).
+    pub fun from_integer_literal(_ value: i64) -> Ipv4Addr {
+        Ipv4Addr(raw: value as u32)
+    }
+
+    /// Initializes [[Ipv4Addr]] directly from a 4-octet array literal (`let lo: Ipv4Addr = [127, 0, 0, 1]`).
+    pub fun from_array_literal(_ octets: Span<u64>) -> Ipv4Addr {
+        if octets.len < 4 { return Ipv4Addr(raw: 0) }
+        Ipv4Addr(raw: Ipv4Addr.pack(octets[0] as u8, octets[1] as u8, octets[2] as u8, octets[3] as u8))
+    }
 
     /// Value equality on `Ipv4Addr` (`a == b` and derived `a != b`).
     pub operator fun ==(self, _ other: Ipv4Addr) -> bool {
@@ -71,12 +83,12 @@ pub struct SocketAddrV4: Equatable {
 }
 
 suite "Ipv4Addr" {
-    test "Ipv4Addr loopback, endian conversions, and custom == / != operators" {
+    test "Ipv4Addr loopback, endian conversions, literal initialization, and custom == / != operators" {
         let lo: u32 = Ipv4Addr.loopback()
         let p: u16 = Ipv4Addr.htons(8080)
-        let a: Ipv4Addr = Ipv4Addr(raw: lo)
-        let b: Ipv4Addr = Ipv4Addr(raw: 0x7F000001)
-        let c: Ipv4Addr = Ipv4Addr(raw: 0)
+        let a: Ipv4Addr = [127, 0, 0, 1]
+        let b: Ipv4Addr = 0x7F000001
+        let c: Ipv4Addr = 0
         let s1: SocketAddrV4 = SocketAddrV4(ip: lo, port: 443)
         let s2: SocketAddrV4 = SocketAddrV4(ip: lo, port: 443)
         let s3: SocketAddrV4 = SocketAddrV4(ip: lo, port: 80)
@@ -85,6 +97,7 @@ suite "Ipv4Addr" {
             && Ipv4Addr.htons(p) == 8080
             && Ipv4Addr.htonl(Ipv4Addr.htonl(lo)) == lo
             && a == b
+            && a == 0x7F000001
             && a != c
             && s1 == s2
             && s1 != s3

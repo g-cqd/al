@@ -243,17 +243,12 @@ suite "Alien-Signals 4-Color Push-Pull Reactive Engine" {
         // 1: derived is_even = (x == 0) [op=4, k=0]  -> initially 0
         // 2: derived scaled  = is_even * 100 [op=3, k=100] -> initially 0
         // 3: derived sum     = x + scaled [op=1] -> initially 2
-        var ops: Span<u8> = StackBuf.alloc(4)
-        var dep_a: Span<usize> = StackBuf.alloc_u64(4)
-        var dep_b: Span<usize> = StackBuf.alloc_u64(4)
-        var ks: Span<i64> = StackBuf.alloc_u64(4)
-        var vals: Span<i64> = StackBuf.alloc_u64(4)
-        var states: Span<u8> = StackBuf.alloc(4)
-
-        ops[0] = 0; dep_a[0] = 0; dep_b[0] = 0; ks[0] = 0; vals[0] = 2; states[0] = 0
-        ops[1] = 4; dep_a[1] = 0; dep_b[1] = 0; ks[1] = 0; vals[1] = 0; states[1] = 0
-        ops[2] = 3; dep_a[2] = 1; dep_b[2] = 1; ks[2] = 100; vals[2] = 0; states[2] = 0
-        ops[3] = 1; dep_a[3] = 0; dep_b[3] = 2; ks[3] = 0; vals[3] = 2; states[3] = 0
+        var ops: Span<u8> = [0, 4, 3, 1]
+        var dep_a: Span<usize> = [0, 0, 1, 0]
+        var dep_b: Span<usize> = [0, 0, 1, 2]
+        var ks: Span<i64> = [0, 0, 100, 0]
+        var vals: Span<i64> = [2, 0, 0, 2]
+        var states: Span<u8> = [0, 0, 0, 0]
 
         // 1. No-op write (x = 2 -> 2): equality cutoff triggers 0 propagations & 0 evals!
         let ch0: bool = try ReactiveEngine.push_source(src_id: 0, new_val: 2, count: 4, ops, dep_a, dep_b, mut vals, mut states)

@@ -74,15 +74,13 @@ pub struct CheckedMath {
 
 suite "Zero-Cost Typed throws(E), throw, try, do/catch & defer(on_error)" {
     throws test "Typed throws(MathError) happy path propagates cleanly without firing defer(on_error)" {
-        var stats: Span<u64> = StackBuf.alloc_u64(2)
-        stats[0] = 0; stats[1] = 0
+        var stats: Span<u64> = [0, 0]
         let q: u64 = try CheckedMath.divide_twice(100, by: 5, then: 2, mut stats)
         q == 10 && stats[0] == 1 && stats[1] == 0
     }
 
     test "do { ... } catch err catches typed MathError payloads and triggers defer(on_error)" {
-        var stats: Span<u64> = StackBuf.alloc_u64(2)
-        stats[0] = 0; stats[1] = 0
+        var stats: Span<u64> = [0, 0]
         let div_err_code: i32 = do {
             let _v: u64 = try CheckedMath.divide_twice(100, by: 0, then: 2, mut stats)
             0
@@ -90,8 +88,7 @@ suite "Zero-Cost Typed throws(E), throw, try, do/catch & defer(on_error)" {
             err.code()
         }
 
-        var xs: Span<u64> = StackBuf.alloc_u64(3)
-        xs[0] = 10; xs[1] = 20; xs[2] = 30
+        var xs: Span<u64> = [10, 20, 30]
         let bad_idx: usize = do {
             let _s: u64 = try CheckedMath.sum_pair(xs, 0, 99)
             0

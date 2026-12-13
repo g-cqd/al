@@ -98,6 +98,9 @@ extension Checker {
             out.append(makeBind(spec.ty, .range(start: rLo, end: rHi, inclusive: inc)))
             return
         }
+        if tryEmitTypedSpanArrayLiteral(spec, env: &env, ctx: &ctx, into: &out) {
+            return
+        }
         if let ty = spec.ty, let target = targetBaseExpr(from: ty) {
             if let litCall = rewriteScalarOrSpanLiteralForTypeName(
                 spec.val,
@@ -151,6 +154,43 @@ extension Checker {
         ctx.flushPreStmts(into: &out)
         bindInferred(name: spec.name, type: spec.ty, value: rv, env: &env, ctx: ctx)
         out.append(makeBind(spec.ty, rv))
+    }
+
+    private static func tryEmitTypedSpanArrayLiteral(
+        _ spec: BindingRewriteSpec,
+        env: inout [String: AlType],
+        ctx: inout SugarRewriteContext,
+        into out: inout [Stmt]
+    ) -> Bool {
+        guard let ty = spec.ty, case .named(let typeName, let args) = ty,
+            typeName == "Span", let elemTyExpr = args.first,
+            case .arrayLit(let elems) = spec.val, !elems.isEmpty
+        else { return false }
+        var unusedDiags: [CheckDiagnostic] = []
+        let elemAlTy = resolveType(
+            elemTyExpr,
+            linearTypes: ctx.linearTypes,
+            enumNames: ctx.enumNames,
+            fn: "",
+            into: &unusedDiags
+        )
+        let allocCall = Expr.call(
+            callee: .member(base: .ident("StackBuf"), name: stackBufAllocMethod(for: elemAlTy)),
+            genericArgs: [],
+            args: [CallArg(label: nil, mode: .borrow, value: .intLit(Int64(elems.count)))]
+        )
+        let rewrittenElems = elems.map { rewriteExprSugar($0, env: env, ctx: &ctx) }
+        ctx.flushPreStmts(into: &out)
+        env[spec.name] = .span(elemAlTy)
+        let targetName = spec.isVar ? spec.name : ctx.freshTemp("span")
+        out.append(.varBind(name: targetName, type: ty, value: allocCall))
+        for (idx, val) in rewrittenElems.enumerated() {
+            out.append(.indexAssign(target: targetName, index: .intLit(Int64(idx)), value: val))
+        }
+        if !spec.isVar {
+            out.append(.letBind(name: spec.name, type: ty, value: .ident(targetName)))
+        }
+        return true
     }
 
     private static func emitArrayLiteralBuilder(

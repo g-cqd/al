@@ -86,8 +86,7 @@ pub struct HmacSha256 {
 
 suite "RFC 4231 / FIPS 198-1 HMAC-SHA256 Official Test Vectors" {
     test "RFC 4231 Test Case 2 (Jefe) matches 5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843" {
-        var key: Span<u8> = StackBuf.alloc(4)
-        key[0] = 74; key[1] = 101; key[2] = 102; key[3] = 101 // "Jefe"
+        var key: Span<u8> = [74, 101, 102, 101] // "Jefe"
         let text: Str = "what do ya want for nothing?"
         var msg: Span<u8> = StackBuf.alloc(28)
         for i in 0..28 { msg[i] = RawBuf.str_byte(text, at: i) }

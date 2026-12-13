@@ -188,9 +188,10 @@ pub struct Sha256 {
         requires total_len <= msg.len && total_len <= 1_000_000_000
         requires out.len >= 32
     } {
-        var h: Span<u32> = StackBuf.alloc_u32(8)
-        h[0] = 0x6a09e667; h[1] = 0xbb67ae85; h[2] = 0x3c6ef372; h[3] = 0xa54ff53a
-        h[4] = 0x510e527f; h[5] = 0x9b05688c; h[6] = 0x1f83d9ab; h[7] = 0x5be0cd19
+        var h: Span<u32> = [
+            0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+            0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
+        ]
         var k: Span<u32> = StackBuf.alloc_u32(64)
         Sha256.init_k(mut k)
         var blk: Span<u8> = StackBuf.alloc(64)
@@ -225,8 +226,7 @@ suite "FIPS 180-4 SHA-256 Official NIST Test Vectors" {
     }
 
     test "SHA-256 \"abc\" matches ba7816bf8f01cfea...15ad" {
-        var msg: Span<u8> = StackBuf.alloc(3)
-        msg[0] = 97; msg[1] = 98; msg[2] = 99
+        var msg: Span<u8> = [97, 98, 99]
         var digest: Span<u8> = StackBuf.alloc(32)
         Sha256.hash(msg, len: 3, mut digest)
         digest[0] == 0xba && digest[1] == 0x78 && digest[2] == 0x16 && digest[3] == 0xbf

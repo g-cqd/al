@@ -14,8 +14,7 @@ pub struct HttpServer {
 
     /// Formats a minimal HTTP/1.1 response header + body into a linear [[StringBuf]].
     pub fun format_ok_response(body_len: u64) throws(StringError) -> StringBuf {
-        var sb: StringBuf = try StringBuf.create(initial_cap: 64)
-        try sb.push_str("HTTP/1.1 200 OK\r\nContent-Length: ", len: 33)
+        var sb: StringBuf = "HTTP/1.1 200 OK\r\nContent-Length: "
         try sb.push_u64(body_len)
         try sb.push_str("\r\n\r\n", len: 4)
         sb

@@ -282,15 +282,12 @@ pub struct ChaCha20Poly1305 {
 suite "RFC 8439 Poly1305 & ChaCha20-Poly1305 AEAD Official Vectors" {
     test "Poly1305 matches RFC 8439 §2.5.2 official test vector (a8061dc1305136c6...)" {
         // Key: 85d6be78 57556d33 7f4452fe 42d506a8 0103808a fb0db2fd 4abff6af 4149f51b
-        var key: Span<u8> = StackBuf.alloc(32)
-        key[0] = 0x85; key[1] = 0xd6; key[2] = 0xbe; key[3] = 0x78
-        key[4] = 0x57; key[5] = 0x55; key[6] = 0x6d; key[7] = 0x33
-        key[8] = 0x7f; key[9] = 0x44; key[10] = 0x52; key[11] = 0xfe
-        key[12] = 0x42; key[13] = 0xd5; key[14] = 0x06; key[15] = 0xa8
-        key[16] = 0x01; key[17] = 0x03; key[18] = 0x80; key[19] = 0x8a
-        key[20] = 0xfb; key[21] = 0x0d; key[22] = 0xb2; key[23] = 0xfd
-        key[24] = 0x4a; key[25] = 0xbf; key[26] = 0xf6; key[27] = 0xaf
-        key[28] = 0x41; key[29] = 0x49; key[30] = 0xf5; key[31] = 0x1b
+        var key: Span<u8> = [
+            0x85, 0xd6, 0xbe, 0x78, 0x57, 0x55, 0x6d, 0x33,
+            0x7f, 0x44, 0x52, 0xfe, 0x42, 0xd5, 0x06, 0xa8,
+            0x01, 0x03, 0x80, 0x8a, 0xfb, 0x0d, 0xb2, 0xfd,
+            0x4a, 0xbf, 0xf6, 0xaf, 0x41, 0x49, 0xf5, 0x1b
+        ]
 
         let txt: Str = "Cryptographic Forum Research Group"
         var msg: Span<u8> = StackBuf.alloc(34)
@@ -310,14 +307,8 @@ suite "RFC 8439 Poly1305 & ChaCha20-Poly1305 AEAD Official Vectors" {
     test "ChaCha20-Poly1305 AEAD matches RFC 8439 §2.8.2 & rejects tampered ciphertext" {
         var key: Span<u8> = StackBuf.alloc(32)
         for i in 0..32 { key[i] = (0x80 + i) as u8 }
-        // Nonce: 07 00 00 00 40 41 42 43 44 45 46 47
-        var nonce: Span<u8> = StackBuf.alloc(12)
-        nonce[0] = 0x07; nonce[1] = 0; nonce[2] = 0; nonce[3] = 0
-        for i in 4..12 { nonce[i] = (0x3c + i) as u8 }
-        // AAD: 50 51 52 53 c0 c1 c2 c3 c4 c5 c6 c7
-        var aad: Span<u8> = StackBuf.alloc(12)
-        aad[0] = 0x50; aad[1] = 0x51; aad[2] = 0x52; aad[3] = 0x53
-        for i in 4..12 { aad[i] = (0xbc + i) as u8 }
+        var nonce: Span<u8> = [0x07, 0x00, 0x00, 0x00, 0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47]
+        var aad: Span<u8> = [0x50, 0x51, 0x52, 0x53, 0xc0, 0xc1, 0xc2, 0xc3, 0xc4, 0xc5, 0xc6, 0xc7]
 
         let s: Str = "Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, sunscreen would be it."
         var pt: Span<u8> = StackBuf.alloc(114)

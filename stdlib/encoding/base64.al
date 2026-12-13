@@ -187,8 +187,7 @@ pub struct Hex {
 
 suite "RFC 4648 Base64 and hex" {
     throws test "RFC 4648 section 10 test vectors round trip" {
-        var src: Span<u8> = StackBuf.alloc(6)
-        src[0] = 102; src[1] = 111; src[2] = 111; src[3] = 98; src[4] = 97; src[5] = 114  // "foobar"
+        var src: Span<u8> = [102, 111, 111, 98, 97, 114]  // "foobar"
         var enc: Span<u8> = StackBuf.alloc(8)
         var dec: Span<u8> = StackBuf.alloc(6)
         var ok: bool = true
@@ -205,8 +204,7 @@ suite "RFC 4648 Base64 and hex" {
     }
 
     test "malformed Base64 is rejected" {
-        var bad: Span<u8> = StackBuf.alloc(4)
-        bad[0] = 90; bad[1] = 109; bad[2] = 61; bad[3] = 118  // "Zm=v": padding before data
+        var bad: Span<u8> = [90, 109, 61, 118]  // "Zm=v": padding before data
         var out: Span<u8> = StackBuf.alloc(3)
         let rejected: bool = do {
             let _n: usize = try Base64.decode(bad, len: 4, mut out, url: false)
@@ -224,8 +222,7 @@ suite "RFC 4648 Base64 and hex" {
     }
 
     throws test "hex round trip and rejects non-hex digits" {
-        var src: Span<u8> = StackBuf.alloc(3)
-        src[0] = 0; src[1] = 171; src[2] = 255
+        var src: Span<u8> = [0, 171, 255]
         var enc: Span<u8> = StackBuf.alloc(6)
         Hex.encode(src, len: 3, mut enc)
         var dec: Span<u8> = StackBuf.alloc(3)
