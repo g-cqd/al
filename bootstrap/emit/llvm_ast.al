@@ -264,10 +264,7 @@ pub struct LlvmAstLower {
             }
         }
         LlvmAstLower.lower_block(src, tokens, ast, extra, syms, mut lvars, body, tail_ret: !LlvmTy.is_eq(ret_ty, LlvmTy.void_ty()), mut ir, mut bst, mut cpool)
-        if bst[3] == 0 {
-            if LlvmTy.is_eq(ret_ty, LlvmTy.void_ty()) { LlvmBuilder.ret_void(mut ir, mut bst) }
-            else { LlvmBuilder.ret(mut ir, mut bst, LlvmBuilder.iconst(mut ir, mut bst, ret_ty, 0), expected: ret_ty) }
-        }
+        if bst[3] == 0 { LlvmBuilder.ret_default(mut ir, mut bst, expected: ret_ty) }
         if cur.len >= 10 { cur[9] = bst[26] }
         LlvmRender.render_str_globals(src, tokens, ir, inst_cnt: bst[0] as usize, mut out, mut cur)
         LlvmAstLower.render_fn_header(src, tokens, ast, extra, fn_node: fn_node, owner_tok: owner_tok, p_off: p_off, p_cnt: p_cnt, ret_ty: ret_ty, mut out, mut cur)

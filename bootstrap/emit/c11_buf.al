@@ -206,7 +206,7 @@ pub struct C11Buf {
         mut out: Span<u8>, mut cur: Span<u32>
     ) -> u32 {
         let ty: u32 = SemaTable.resolve_type(src, tokens, ast, ty_node)
-        if ty == SemaTy.ty_user() && ty_node != 0 {
+        if ty >= 13 && ty_node != 0 {
             C11Buf.put_tok(src, tokens, AstArena.node_tok(ast, ty_node), mut out, mut cur)
         } else {
             C11Buf.put_c_type(mut out, mut cur, ty == 0 ? SemaTy.ty_void() : ty)

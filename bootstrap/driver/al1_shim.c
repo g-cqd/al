@@ -101,15 +101,29 @@ static uint32_t al1_run_bundle(
     pcur.ptr[4] = 0xFFFFFFFFU; bcur.ptr[4] = 0xFFFFFFFFU;
     pcur.ptr[7] = emit_tests ? 1U : 0U; bcur.ptr[7] = emit_tests ? 1U : 0U;
     sym_st.ptr[0] = 0; sym_st.ptr[1] = 0;
-    if (!emit_llvm) CALL_PRELUDE(pout, pcur);
-    for (int i = 0; i < nfiles; ++i) {
-        al_span_u8 src = { bufs[i], lens[i] };
-        uint32_t root = CALL_PARSE(src, (uint32_t)i, toks, scratch, ast, extra, st, syms, sym_st);
-        if (st.ptr[3] != 0) return (uint32_t)((i + 1) * 100000U + st.ptr[3]);
-        if (emit_llvm) {
-            (void)CALL_EMIT_LLVM(src, toks, ast, extra, syms, sym_st.ptr[0], root, bout, bcur);
-        } else {
+    if (!emit_llvm) {
+        CALL_PRELUDE(pout, pcur);
+        for (int i = 0; i < nfiles; ++i) {
+            al_span_u8 src = { bufs[i], lens[i] };
+            uint32_t root = CALL_PARSE(src, (uint32_t)i, toks, scratch, ast, extra, st, syms, sym_st);
+            if (st.ptr[3] != 0) return (uint32_t)((i + 1) * 100000U + st.ptr[3]);
             CALL_EMIT(src, toks, ast, extra, root, pout, pcur, bout, bcur);
+        }
+    } else {
+        // 2-pass cross-file SemaTable indexing for 100% exact multi-file LLVM IR call/return types!
+        for (int i = 0; i < nfiles; ++i) {
+            al_span_u8 src = { bufs[i], lens[i] };
+            (void)CALL_PARSE(src, (uint32_t)i, toks, scratch, ast, extra, st, syms, sym_st);
+            if (st.ptr[3] != 0) return (uint32_t)((i + 1) * 100000U + st.ptr[3]);
+        }
+        uint32_t total_syms = sym_st.ptr[0];
+        al_span_u32 dummy_sst = { (uint32_t[]){ 0, 0, 0, 0 }, 4 };
+        al_span_u64 dummy_syms = { syms.ptr, 0 };
+        for (int i = 0; i < nfiles; ++i) {
+            al_span_u8 src = { bufs[i], lens[i] };
+            uint32_t root = CALL_PARSE(src, (uint32_t)i, toks, scratch, ast, extra, st, dummy_syms, dummy_sst);
+            if (st.ptr[3] != 0) return (uint32_t)((i + 1) * 100000U + st.ptr[3]);
+            (void)CALL_EMIT_LLVM(src, toks, ast, extra, syms, total_syms, root, bout, bcur);
         }
     }
     return 0;

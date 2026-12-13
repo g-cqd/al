@@ -16,9 +16,12 @@ pub struct LlvmTy {
     pub fun i32() -> LlvmTy     { LlvmTy(id: 4) }
     pub fun i64() -> LlvmTy     { LlvmTy(id: 5) }
     pub fun ptr_ty() -> LlvmTy  { LlvmTy(id: 6) }
-    pub fun span_u8() -> LlvmTy { LlvmTy(id: 7) }
+    pub fun span_u8() -> LlvmTy  { LlvmTy(id: 7) }
     pub fun span_u32() -> LlvmTy { LlvmTy(id: 8) }
     pub fun span_u64() -> LlvmTy { LlvmTy(id: 9) }
+    pub fun llvm_ty() -> LlvmTy  { LlvmTy(id: 10) }
+    pub fun llvm_op() -> LlvmTy  { LlvmTy(id: 11) }
+    pub fun llvm_val() -> LlvmTy { LlvmTy(id: 12) }
 
     pub fun from_id(_ raw: u32) -> LlvmTy { LlvmTy(id: raw) }
     pub fun is_eq(_ a: LlvmTy, _ b: LlvmTy) -> bool { a.id == b.id }
@@ -28,14 +31,16 @@ pub struct LlvmTy {
         b
     }
 
-    /// Maps compact `SemaTy` code (`0..14`) to nominal `LlvmTy`.
+    /// Maps compact `SemaTy` code (`0..15`) to nominal `LlvmTy`.
     pub fun from_sema(_ st: u32) -> LlvmTy {
         switch st {
             case 0 { return LlvmTy.void_ty() }; case 1 { return LlvmTy.i1() }
             case 2 { return LlvmTy.i8() }; case 3 { return LlvmTy.i16() }
             case 4, 6 { return LlvmTy.i32() }; case 5, 7, 8 { return LlvmTy.i64() }
             case 9 { return LlvmTy.ptr_ty() }; case 10 { return LlvmTy.span_u8() }
-            case 11 { return LlvmTy.span_u32() }; case 12, 13, 14 { return LlvmTy.span_u64() }
+            case 11 { return LlvmTy.span_u32() }; case 12 { return LlvmTy.span_u64() }
+            case 13 { return LlvmTy.llvm_ty() }; case 14 { return LlvmTy.llvm_op() }
+            case 15 { return LlvmTy.llvm_val() }
             default { return LlvmTy.i64() }
         }
         LlvmTy.i64()
@@ -111,6 +116,10 @@ pub struct LlvmOp {
     pub fun param_bind() -> LlvmOp  { LlvmOp(code: 33) }
     pub fun call_op() -> LlvmOp     { LlvmOp(code: 34) }
     pub fun str_lit() -> LlvmOp     { LlvmOp(code: 35) }
+    pub fun struct_new1() -> LlvmOp { LlvmOp(code: 36) }
+    pub fun struct_new2() -> LlvmOp { LlvmOp(code: 37) }
+    pub fun field_get() -> LlvmOp   { LlvmOp(code: 38) }
+    pub fun ret_zero() -> LlvmOp    { LlvmOp(code: 39) }
 
     pub fun from_code(_ raw: u32) -> LlvmOp { LlvmOp(code: raw) }
     pub fun is_cmp(_ op: LlvmOp) -> bool { op.code >= 15 && op.code <= 20 }

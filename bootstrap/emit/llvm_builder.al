@@ -207,6 +207,42 @@ pub struct LlvmBuilder {
         bst[3] = 1
     }
 
+    /// Emits a zero-initialized return (`ret <ty> zeroinitializer` or `ret void`) for fallthrough safety.
+    pub fun ret_default(mut ir: Span<u64>, mut bst: Span<u32>, expected: LlvmTy) {
+        if bst[3] != 0 { return }
+        if LlvmTy.is_eq(expected, LlvmTy.void_ty()) {
+            LlvmBuilder.ret_void(mut ir, mut bst)
+            return
+        }
+        LlvmBuilder.push(mut ir, mut bst, LlvmOp.ret_zero(), expected, dst: 0, lhs: 0, rhs: 0, aux: 0)
+        bst[3] = 1
+    }
+
+    /// Constructs a 1-field nominal value struct (`%LlvmTy` or `%LlvmOp`) with field 0 coerced to `LlvmTy.i32()`.
+    pub fun make_struct1(mut ir: Span<u64>, mut bst: Span<u32>, struct_ty: LlvmTy, _ f0: LlvmVal) -> LlvmVal {
+        let v0: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, f0, to: LlvmTy.i32())
+        let r: u32 = LlvmBuilder.next_vreg(mut bst)
+        LlvmBuilder.push(mut ir, mut bst, LlvmOp.struct_new1(), struct_ty, dst: r, lhs: v0.reg, rhs: 0, aux: 0)
+        LlvmVal(reg: r, ty: struct_ty)
+    }
+
+    /// Constructs a 2-field nominal `%LlvmVal { reg: i32, ty: %LlvmTy }` struct.
+    pub fun make_struct2(mut ir: Span<u64>, mut bst: Span<u32>, _ f0: LlvmVal, _ f1: LlvmVal) -> LlvmVal {
+        let v0: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, f0, to: LlvmTy.i32())
+        let r: u32 = LlvmBuilder.next_vreg(mut bst)
+        LlvmBuilder.push(mut ir, mut bst, LlvmOp.struct_new2(), LlvmTy.llvm_val(), dst: r, lhs: v0.reg, rhs: f1.reg, aux: 0)
+        LlvmVal(reg: r, ty: LlvmTy.llvm_val())
+    }
+
+    /// Extracts field `field_idx` of exact type `field_ty` from value struct `base`.
+    pub fun get_field(
+        mut ir: Span<u64>, mut bst: Span<u32>, _ base: LlvmVal, field_idx: u32, field_ty: LlvmTy
+    ) -> LlvmVal {
+        let r: u32 = LlvmBuilder.next_vreg(mut bst)
+        LlvmBuilder.push(mut ir, mut bst, LlvmOp.field_get(), base.ty, dst: r, lhs: base.reg, rhs: field_idx, aux: field_ty.id as u64)
+        LlvmVal(reg: r, ty: field_ty)
+    }
+
     /// Emits a typed string-literal pointer (`LlvmTy.ptr_ty()`) referencing token `str_tok` and global ID `str_id`.
     pub fun str_const(mut ir: Span<u64>, mut bst: Span<u32>, str_tok: u32, str_id: u32) -> LlvmVal {
         let r: u32 = LlvmBuilder.next_vreg(mut bst)

@@ -84,9 +84,12 @@ pub struct SemaTable {
             case 0x343675       { SemaTy.ty_u64() }    // u64
             case 0x323369       { SemaTy.ty_i32() }    // i32
             case 0x343669       { SemaTy.ty_i64() }    // i64
-            case 0x657A697375   { SemaTy.ty_usize() }  // usize
-            case 0x727453       { SemaTy.ty_str() }    // Str
-            default             { SemaTy.ty_user() }
+            case 0x657A697375       { SemaTy.ty_usize() }  // usize
+            case 0x727453           { SemaTy.ty_str() }    // Str
+            case 0x79546D766C4C     { 13 }                 // LlvmTy
+            case 0x704F6D766C4C     { 14 }                 // LlvmOp
+            case 0x6C61566D766C4C   { 15 }                 // LlvmVal
+            default                 { SemaTy.ty_user() }
         }
     }
 
