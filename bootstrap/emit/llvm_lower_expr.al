@@ -61,7 +61,7 @@ pub struct LlvmExprLower {
         _ syms: Span<u64>, sym_idx: u32, rt_kind: u32, arg_idx: usize, fallback_id: u32
     ) -> LlvmTy {
         if rt_kind == 1 { if arg_idx == 0 { return LlvmTy.ptr_ty() }; return LlvmTy.i64() }
-        if rt_kind == 2 { return LlvmTy.i64() }
+        if rt_kind == 2 || rt_kind == 4 { return LlvmTy.i64() }
         if sym_idx != 0xFFFF_FFFF { return LlvmTy.from_sema(SemaTable.sym_param_ty(syms, sym_idx, arg_idx)) }
         LlvmTy.from_id(fallback_id)
     }
@@ -170,19 +170,16 @@ pub struct LlvmExprLower {
     private fun builtin_rt_kind(_ src: Span<u8>, _ tokens: Span<u64>, owner_tok: u32, mtok: u32) -> u32 {
         if owner_tok == 0xFFFF_FFFF || (owner_tok as usize) >= tokens.count { return 0 }
         let ot: u64 = tokens[owner_tok as usize]
-        if AstArena.tok_is_word(src, ot, 0x667542776152, len: 6) { return 1 }
-        if AstArena.tok_is_word(src, ot, 0x66754270616548, len: 7) {
-            let is_fr: bool = (mtok as usize) < tokens.count && AstArena.tok_is_word(src, tokens[mtok as usize], 0x65657266, len: 4)
-            return is_fr ? 3 : 2
-        }
+        if AstArena.tok_is_word(src, ot, 0x667542776152, len: 6) { return ((mtok as usize) < tokens.count && tok_off(tokens[mtok as usize]) < src.count && src[tok_off(tokens[mtok as usize])] == 117) ? 4 : 1 }
+        if AstArena.tok_is_word(src, ot, 0x66754270616548, len: 7) { return (mtok as usize) < tokens.count && AstArena.tok_is_word(src, tokens[mtok as usize], 0x65657266, len: 4) ? 3 : 2 }
         0
     }
 
     private fun builtin_ret_id(_ src: Span<u8>, _ tokens: Span<u64>, rt_kind: u32, mtok: u32) -> u32 {
-        if rt_kind == 3 { return 0 }
-        if rt_kind == 2 { return LlvmExprLower.stackbuf_span_ty(src, tokens, mtok).id }
-        let is_av: bool = (mtok as usize) < tokens.count && AstArena.tok_is_word(src, tokens[mtok as usize], 0x74615F76677261, len: 7)
-        is_av ? LlvmTy.ptr_ty().id : LlvmTy.i8().id
+        if rt_kind == 3 { return 0 }; if rt_kind == 2 { return LlvmExprLower.stackbuf_span_ty(src, tokens, mtok).id }
+        if rt_kind == 4 { return LlvmTy.ptr_ty().id }
+        let m0: u8 = (mtok as usize) < tokens.count && tok_off(tokens[mtok as usize]) < src.count ? src[tok_off(tokens[mtok as usize])] : 0
+        if m0 == 97 { return LlvmTy.ptr_ty().id }; if m0 == 115 { return LlvmTy.i8().id }; LlvmTy.i64().id
     }
 
     private fun is_stackbuf_callee(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, callee: u32) -> bool {

@@ -11,6 +11,7 @@ mod bootstrap.driver.al_pure_cli
 
 use bootstrap.driver.al1_driver
 use bootstrap.driver.al_pure_fs
+use bootstrap.driver.al_pure_llvm
 
 /// Pure-`al` CLI orchestrator driving the 28-module self-hosted compiler without any C shim.
 pub struct PureCli {
@@ -24,7 +25,9 @@ pub struct PureCli {
         for i < nArgs limit 128 {
             let arg: Str = RawBuf.argv_at(argv, i as u64)
             if PureFS.strEquals(arg, "-o") { i = i +% 2; continue }
-            if PureFS.strEquals(arg, "--auto") { i = i +% 1; continue }
+            if PureFS.strEquals(arg, "--auto") || PureFS.strEquals(arg, "-O0") || PureFS.strEquals(arg, "-O2") || PureFS.strEquals(arg, "-O3") {
+                i = i +% 1; continue
+            }
             if count < pathOffs.count {
                 pathOffs[count] = pOff as u32
                 pOff = PureFS.copyStr(arg, mut pathPool, at: pOff)
@@ -107,13 +110,14 @@ pub struct PureCli {
         rep[2] == 0 ? 0 : 4
     }
 
-    private fun runEmitLlvm(
-        outPath: Str, fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>,
-        _ tokPool: Span<u64>, _ astPool: Span<u32>, _ extPool: Span<u32>, _ fileMeta: Span<u32>,
-        _ syms: Span<u64>, symCnt: u32
+    private fun runEmitOrBuildLlvm(
+        modeCode: u32, outPath: Str, optPasses: Str, fileCount: usize, _ order: Span<u32>,
+        _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ astPool: Span<u32>,
+        _ extPool: Span<u32>, _ fileMeta: Span<u32>, _ syms: Span<u64>
     ) -> i32 {
         var bout: Span<u8> = HeapBuf.alloc(4_194_304)
         var bcur: Span<u32> = StackBuf.alloc_u32(32)
+        let symCnt: u32 = fileMeta[1023]
         for idx in 0..fileCount {
             let fi: usize = order[idx] as usize; let mBase: usize = idx *% 8
             let sOff: usize = srcMeta[fi *% 2] as usize; let sLen: usize = srcMeta[fi *% 2 +% 1] as usize
@@ -126,13 +130,29 @@ pub struct PureCli {
             let extS: Span<u32> = extPool[eO..(eO +% eC)]
             let _em: usize = al1_emit_llvm(srcS, tokS, astS, extS, syms, symCnt, fileMeta[mBase +% 6], mut bout, mut bcur)
         }
-        let ok: bool = PureFS.writeFile(outPath, bout, byteCount: bcur[0] as usize)
-        PureFS.printStr("al-pure: compiled "); PureFS.printU32(fileCount as u32)
-        PureFS.printStr(" files -> "); PureFS.printStr(outPath)
-        PureFS.printStr(" ("); PureFS.printU32(bcur[0]); PureFS.printStr(" B LLVM-IR, ")
-        PureFS.printU32(symCnt); PureFS.printStr(" symbols)\n")
+        var rc: i32 = 0
+        if modeCode == 4 {
+            let ok: bool = PureFS.writeFile(outPath, bout, byteCount: bcur[0] as usize)
+            PureFS.printStr("al-pure: compiled "); PureFS.printU32(fileCount as u32)
+            PureFS.printStr(" files -> "); PureFS.printStr(outPath)
+            PureFS.printStr(" ("); PureFS.printU32(bcur[0]); PureFS.printStr(" B LLVM-IR, ")
+            PureFS.printU32(symCnt); PureFS.printStr(" symbols)\n")
+            rc = ok ? 0 : 4
+        } else if modeCode == 6 {
+            rc = PureLlvm.emitObject(bout, irLen: bcur[0] as usize, optPasses, outPath)
+            if rc == 0 {
+                PureFS.printStr("al-pure-build-obj (ZERO Swift, ZERO C, ZERO clang): "); PureFS.printU32(fileCount as u32)
+                PureFS.printStr(" files -> "); PureFS.printStr(outPath); PureFS.printStr("\n")
+            }
+        } else {
+            rc = PureLlvm.buildNative(bout, irLen: bcur[0] as usize, optPasses, outPath)
+            if rc == 0 {
+                PureFS.printStr("al-pure-build (ZERO Swift, ZERO C, ZERO clang, in-proc libLLVM + ld_prime): ")
+                PureFS.printU32(fileCount as u32); PureFS.printStr(" files -> "); PureFS.printStr(outPath); PureFS.printStr("\n")
+            }
+        }
         HeapBuf.free(bout)
-        ok ? 0 : 4
+        rc
     }
 
     private fun runEmitC(
@@ -165,7 +185,7 @@ pub struct PureCli {
     }
 
     private fun runPipeline(
-        modeCode: u32, outPath: Str, fileCount: usize, _ order: Span<u32>,
+        modeCode: u32, outPath: Str, optPasses: Str, fileCount: usize, _ order: Span<u32>,
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>
     ) -> i32 {
         var tokPool: Span<u64> = HeapBuf.alloc_u64(327_680)
@@ -178,12 +198,13 @@ pub struct PureCli {
             fileCount: fileCount, order, srcPool, srcMeta,
             mut tokPool, mut astPool, mut extPool, mut fileMeta, mut syms, mut symSt
         )
+        fileMeta[1023] = symSt[0]
         var rc: i32 = 3
         if ok {
             if modeCode == 2 || modeCode == 3 {
                 rc = PureCli.runCheckOrVerify(isVerify: modeCode == 3, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, symCnt: symSt[0])
-            } else if modeCode == 4 {
-                rc = PureCli.runEmitLlvm(outPath: outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, symCnt: symSt[0])
+            } else if modeCode == 4 || modeCode == 6 || modeCode == 7 {
+                rc = PureCli.runEmitOrBuildLlvm(modeCode: modeCode, outPath: outPath, optPasses: optPasses, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms)
             } else if modeCode == 5 {
                 rc = PureCli.runEmitC(outPath: outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta)
             }
@@ -198,25 +219,39 @@ pub struct PureCli {
         if PureFS.strEquals(modeStr, "verify") { return 3 }
         if PureFS.strEquals(modeStr, "emit-llvm") { return 4 }
         if PureFS.strEquals(modeStr, "emit-c") { return 5 }
+        if PureFS.strEquals(modeStr, "build-obj") { return 6 }
+        if PureFS.strEquals(modeStr, "build") { return 7 }
         0
+    }
+
+    private fun isOptFlag(_ arg: Str) -> bool {
+        PureFS.strEquals(arg, "-O0") || PureFS.strEquals(arg, "-O2") || PureFS.strEquals(arg, "-O3")
+    }
+
+    private fun optPassFor(_ arg: Str) -> Str {
+        if PureFS.strEquals(arg, "-O0") { return "" }
+        if PureFS.strEquals(arg, "-O3") { return "default<O3>" }
+        "default<O2>"
     }
 
     /// Runs the 100% pure-`al` compiler CLI driver.
     pub fun run(argc: i32, _ argv: Str) -> i32 {
         if argc < 3 {
-            PureFS.printStr("usage: al_pure <resolve|check|verify|emit-llvm|emit-c> [--auto] [-o out] <files...>\n")
+            PureFS.printStr("usage: al_pure <resolve|check|verify|emit-llvm|emit-c|build-obj|build> [--auto] [-O0|-O2|-O3] [-o out] <files...>\n")
             return 1
         }
         let modeCode: u32 = PureCli.parseMode(RawBuf.argv_at(argv, 1))
         if modeCode == 0 { PureFS.printStr("al-pure: unknown mode\n"); return 1 }
         var isAuto: bool = modeCode == 1
         var outPath: Str = "out.ll"
+        var optPasses: Str = "default<O2>"
         var entryPath: Str = RawBuf.argv_at(argv, 2)
         var i: usize = 2
         let nArgs: usize = argc as usize
         for i < nArgs limit 128 {
             let arg: Str = RawBuf.argv_at(argv, i as u64)
             if PureFS.strEquals(arg, "--auto") { isAuto = true; i = i +% 1 }
+            else if PureCli.isOptFlag(arg) { optPasses = PureCli.optPassFor(arg); i = i +% 1 }
             else if PureFS.strEquals(arg, "-o") && i +% 1 < nArgs { outPath = RawBuf.argv_at(argv, (i +% 1) as u64); i = i +% 2 }
             else { entryPath = arg; i = i +% 1 }
         }
@@ -237,7 +272,7 @@ pub struct PureCli {
                 PureFS.printStr(ps.ptr); PureFS.printStr("\n")
             }
         } else {
-            rc = PureCli.runPipeline(modeCode: modeCode, outPath: outPath, fileCount: nFiles, order, srcPool, srcMeta)
+            rc = PureCli.runPipeline(modeCode: modeCode, outPath: outPath, optPasses: optPasses, fileCount: nFiles, order, srcPool, srcMeta)
         }
         HeapBuf.free(pathPool); HeapBuf.free(srcPool)
         rc

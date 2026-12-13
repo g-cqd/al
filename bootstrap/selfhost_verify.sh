@@ -88,24 +88,27 @@ if [[ -x "$LLI" ]]; then
   "$TMP/sh21_cli"
 
   echo ""
-  echo "=== [SH22 100% Pure-al Self-Hosted Compiler Executable (ZERO Swift, ZERO C, ZERO al1_shim.c, ZERO clang!)] ==="
+  echo "=== [SH22/SH23 100% Pure-al Self-Hosted Compiler Executable (ZERO Swift, ZERO C, ZERO al1_shim.c, ZERO clang!)] ==="
   "$TMP/al3" build --auto -O3 -o "$TMP/al_pure_1" bootstrap/driver/al_pure_cli.al
   PURE_CNT=$("$TMP/al_pure_1" resolve bootstrap/driver/al_pure_cli.al | wc -l | tr -d ' ')
   echo "al_pure_1 resolved $PURE_CNT transitive pure-al compiler modules (zero C shim!)"
   "$TMP/al_pure_1" check --auto bootstrap/driver/al_pure_cli.al
   "$TMP/al_pure_1" verify --auto bootstrap/driver/al_pure_cli.al
-  "$TMP/al_pure_1" emit-llvm --auto -o "$TMP/al_pure_2.ll" bootstrap/driver/al_pure_cli.al
-  clang -O3 -Wno-override-module "$TMP/al_pure_2.ll" -o "$TMP/al_pure_2"
-  "$TMP/al_pure_2" emit-llvm --auto -o "$TMP/al_pure_3.ll" bootstrap/driver/al_pure_cli.al
-  H_P2=$(shasum -a 256 "$TMP/al_pure_2.ll" | awk '{print $1}')
-  H_P3=$(shasum -a 256 "$TMP/al_pure_3.ll" | awk '{print $1}')
-  echo "SHA-256(al_pure_2.ll) = $H_P2"
-  echo "SHA-256(al_pure_3.ll) = $H_P3"
-  if [ "$H_P2" != "$H_P3" ]; then
-    echo "FAIL: pure-al zero-C self-hosted compiler fixed point diverged!" >&2
+  "$TMP/al_pure_1" build --auto -O3 -o "$TMP/al_pure_2" bootstrap/driver/al_pure_cli.al
+  "$TMP/al_pure_2" build --auto -O3 -o "$TMP/al_pure_3" bootstrap/driver/al_pure_cli.al
+  "$TMP/al_pure_2" build-obj --auto -O3 -o "$TMP/al_pure_2.o" bootstrap/driver/al_pure_cli.al
+  "$TMP/al_pure_3" build-obj --auto -O3 -o "$TMP/al_pure_3.o" bootstrap/driver/al_pure_cli.al
+  H_O2=$(shasum -a 256 "$TMP/al_pure_2.o" | awk '{print $1}')
+  H_O3=$(shasum -a 256 "$TMP/al_pure_3.o" | awk '{print $1}')
+  echo "SHA-256(al_pure_2.o) = $H_O2"
+  echo "SHA-256(al_pure_3.o) = $H_O3"
+  if [ "$H_O2" != "$H_O3" ]; then
+    echo "FAIL: SH23 pure-al native ARM64 .o fixed point diverged!" >&2
     exit 1
   fi
-  echo "PASS: SH22 100% zero-Swift, zero-C, zero-al1_shim.c pure-al compiler fixed point verified ($H_P2)!"
+  "$TMP/al_pure_3" build -O3 -o "$TMP/sh21_from_pure" bootstrap/tests/sh21_pure_al_native_cli.al
+  "$TMP/sh21_from_pure"
+  echo "PASS: SH22/SH23 100% zero-Swift, zero-C, zero-al1_shim.c, zero-clang native ARM64 Mach-O .o fixed point verified ($H_O2)!"
 
   echo ""
   echo "=== [SH16 100% Zero-Text Binary IR -> Direct LLVMBuild* Native .o] al3 build-obj-bin --auto -O3 -> al4_bin.o ==="

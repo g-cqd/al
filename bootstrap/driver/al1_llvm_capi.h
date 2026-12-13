@@ -65,6 +65,8 @@ typedef struct {
     al_llvm_val_t (*b_icmp)(al_llvm_bld_t, int, al_llvm_val_t, al_llvm_val_t, const char *);
     al_llvm_val_t (*b_zext)(al_llvm_bld_t, al_llvm_val_t, al_llvm_ty_t, const char *);
     al_llvm_val_t (*b_trunc)(al_llvm_bld_t, al_llvm_val_t, al_llvm_ty_t, const char *);
+    al_llvm_val_t (*b_ptr2int)(al_llvm_bld_t, al_llvm_val_t, al_llvm_ty_t, const char *);
+    al_llvm_val_t (*b_int2ptr)(al_llvm_bld_t, al_llvm_val_t, al_llvm_ty_t, const char *);
     al_llvm_val_t (*b_gep2)(al_llvm_bld_t, al_llvm_ty_t, al_llvm_val_t, al_llvm_val_t *, unsigned, const char *);
     al_llvm_val_t (*b_extract)(al_llvm_bld_t, al_llvm_val_t, unsigned, const char *);
     al_llvm_val_t (*b_insert)(al_llvm_bld_t, al_llvm_val_t, al_llvm_val_t, unsigned, const char *);
@@ -134,6 +136,8 @@ static bool al1_llvm_capi_load(al1_llvm_capi *c) {
     AL1_CLOAD(c, b_icmp,          "LLVMBuildICmp");
     AL1_CLOAD(c, b_zext,          "LLVMBuildZExt");
     AL1_CLOAD(c, b_trunc,         "LLVMBuildTrunc");
+    AL1_CLOAD(c, b_ptr2int,       "LLVMBuildPtrToInt");
+    AL1_CLOAD(c, b_int2ptr,       "LLVMBuildIntToPtr");
     AL1_CLOAD(c, b_gep2,          "LLVMBuildInBoundsGEP2");
     AL1_CLOAD(c, b_extract,       "LLVMBuildExtractValue");
     AL1_CLOAD(c, b_insert,        "LLVMBuildInsertValue");
@@ -340,6 +344,36 @@ static void al1_capi_init_types(const al1_llvm_capi *c, al_llvm_ctx_t ctx, al_ll
     al_llvm_val_t fp = c->b_extract(b, c->get_param(hfr, 0), 0, "");
     c->b_call2(b, fr_ty, fr_fn, &fp, 1, "");
     c->b_ret_void(b);
+
+    /* Define RawBuf__ptr_to_u64, RawBuf__u64_to_ptr & RawBuf__call0..call7 for pure-al dlopen/dlsym */
+    al_llvm_ty_t p2i_ty = c->fn_ty(ct->tys[5], &ct->tys[6], 1, 0);
+    al_llvm_val_t p2i_fn = c->add_fn(mod, "RawBuf__ptr_to_u64", p2i_ty);
+    c->set_linkage(p2i_fn, 8); c->add_attr(p2i_fn, ~0U, ct->attr_nounwind);
+    c->pos_end(b, c->append_bb(ctx, p2i_fn, "entry"));
+    c->b_ret(b, c->b_ptr2int(b, c->get_param(p2i_fn, 0), ct->tys[5], ""));
+
+    al_llvm_ty_t i2p_ty = c->fn_ty(ct->tys[6], &ct->tys[5], 1, 0);
+    al_llvm_val_t i2p_fn = c->add_fn(mod, "RawBuf__u64_to_ptr", i2p_ty);
+    c->set_linkage(i2p_fn, 8); c->add_attr(i2p_fn, ~0U, ct->attr_nounwind);
+    c->pos_end(b, c->append_bb(ctx, i2p_fn, "entry"));
+    c->b_ret(b, c->b_int2ptr(b, c->get_param(i2p_fn, 0), ct->tys[6], ""));
+
+    const unsigned arities[7] = { 0, 1, 2, 3, 4, 5, 7 };
+    const char *cnames[7] = { "RawBuf__call0", "RawBuf__call1", "RawBuf__call2", "RawBuf__call3", "RawBuf__call4", "RawBuf__call5", "RawBuf__call7" };
+    for (int k = 0; k < 7; ++k) {
+        unsigned ar = arities[k];
+        al_llvm_ty_t w_ps[8], t_ps[8];
+        w_ps[0] = ct->tys[6];
+        for (unsigned j = 0; j < ar; ++j) { w_ps[j + 1] = ct->tys[5]; t_ps[j] = ct->tys[5]; }
+        al_llvm_ty_t wty = c->fn_ty(ct->tys[5], w_ps, ar + 1, 0);
+        al_llvm_ty_t tty = c->fn_ty(ct->tys[5], ar ? t_ps : NULL, ar, 0);
+        al_llvm_val_t wf = c->add_fn(mod, cnames[k], wty);
+        c->set_linkage(wf, 8); c->add_attr(wf, ~0U, ct->attr_nounwind);
+        c->pos_end(b, c->append_bb(ctx, wf, "entry"));
+        al_llvm_val_t cargs[8];
+        for (unsigned j = 0; j < ar; ++j) cargs[j] = c->get_param(wf, j + 1);
+        c->b_ret(b, c->b_call2(b, tty, c->get_param(wf, 0), ar ? cargs : NULL, ar, ""));
+    }
 
     c->bld_dispose(b);
     ct->fn_str_byte = sb_fn;
