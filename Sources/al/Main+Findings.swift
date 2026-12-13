@@ -95,7 +95,9 @@ extension AlCLI {
         for file in files {
             do {
                 let loaded = try AlMutationEngine.loadModule(path: file)
-                findings += DeadCode.analyze(loaded.checked, file: file, includeDeadStores: includeDeadStores)
+                findings += DeadCode.analyze(loaded.checked, file: file)
+                // Statement-precise liveness on the parsed module (the checked module is desugared).
+                if includeDeadStores { findings += DeadStores.analyze(loaded.resolved, file: file) }
             } catch {
                 findings.append(Finding(ruleID: "not-analyzed", severity: .error, message: error.reason, file: file))
             }
