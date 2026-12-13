@@ -44,7 +44,9 @@ extension AlSchemaRunner {
             __al_active_mutant_id = 0;
             for (int t = 0; t < AL_TEST_COUNT; t++) {
                 memset(__al_site_hit, 0, sizeof(__al_site_hit));
+                uint64_t t0 = now_us();
                 bool ok = g_tests[t]();
+                printf("BASETIME %d %llu\\n", t, (unsigned long long)(now_us() - t0));
                 printf("BASE %d %s", t, ok ? "PASS" : "FAIL");
                 for (int s = 1; s < AL_HIT_SLOTS; s++) {
                     if (__al_site_hit[s]) printf(" %d", s);
@@ -60,55 +62,63 @@ extension AlSchemaRunner {
     }
 
     private static func driverRunnersAndMain() -> String {
-        """
-        static void run_one_mutant(int32_t mid, const int *tests, int ntests, uint64_t timeout_us) {
-            uint64_t t0 = now_us();
-            pid_t pid = fork();
-            if (pid == 0) {
-                setpgid(0, 0);
-                __al_active_mutant_id = mid;
-                for (int i = 0; i < ntests; i++) {
-                    int idx = tests[i];
-                    if (idx >= 0 && idx < AL_TEST_COUNT) {
-                        if (!g_tests[idx]()) _exit(2);
-                    }
-                }
-                _exit(0);
-            }
-            if (pid < 0) {
-                printf("RES %d CRASH 0 0\\n", mid);
-                return;
-            }
-            int status = 0;
-            while (1) {
-                pid_t r = waitpid(pid, &status, WNOHANG);
-                if (r == pid) break;
-                uint64_t elapsed = now_us() - t0;
-                if (elapsed >= timeout_us) {
-                    kill(-pid, SIGKILL);
-                    kill(pid, SIGKILL);
-                    waitpid(pid, &status, 0);
-                    printf("RES %d TIMEOUT %llu 0\\n", mid, (unsigned long long)elapsed);
-                    fflush(stdout);
-                    return;
-                }
-                struct timespec sl = { 0, 1000000L };
-                nanosleep(&sl, NULL);
-            }
-            uint64_t elapsed = now_us() - t0;
-            if (WIFEXITED(status)) {
-                int code = WEXITSTATUS(status);
-                if (code == 0) printf("RES %d PASS %llu 0\\n", mid, (unsigned long long)elapsed);
-                else printf("RES %d FAIL %llu %d\\n", mid, (unsigned long long)elapsed, code);
-            } else if (WIFSIGNALED(status)) {
-                printf("RES %d CRASH %llu %d\\n", mid, (unsigned long long)elapsed, WTERMSIG(status));
-            } else {
-                printf("RES %d FAIL %llu 1\\n", mid, (unsigned long long)elapsed);
-            }
-            fflush(stdout);
-        }
+        driverMutantRunner() + driverMain()
+    }
 
+    private static func driverMutantRunner() -> String {
+        """
+                static void run_one_mutant(int32_t mid, const int *tests, int ntests, uint64_t timeout_us) {
+                    uint64_t t0 = now_us();
+                    pid_t pid = fork();
+                    if (pid == 0) {
+                        __al_active_mutant_id = mid;
+                        for (int i = 0; i < ntests; i++) {
+                            int idx = tests[i];
+                            if (idx >= 0 && idx < AL_TEST_COUNT) {
+                                if (!g_tests[idx]()) _exit(2);
+                            }
+                        }
+                        _exit(0);
+                    }
+                    if (pid < 0) {
+                        printf("RES %d CRASH 0 0\\n", mid);
+                        return;
+                    }
+                    int status = 0;
+                    while (1) {
+                        pid_t r = waitpid(pid, &status, WNOHANG);
+                        if (r == pid) break;
+                        uint64_t elapsed = now_us() - t0;
+                        if (elapsed >= timeout_us) {
+                            kill(pid, SIGKILL);
+                            waitpid(pid, &status, 0);
+                            printf("RES %d TIMEOUT %llu 0\\n", mid, (unsigned long long)elapsed);
+                            fflush(stdout);
+                            return;
+                        }
+                        struct timespec sl = { 0, 1000000L };
+                        nanosleep(&sl, NULL);
+                    }
+                    uint64_t elapsed = now_us() - t0;
+                    if (WIFEXITED(status)) {
+                        int code = WEXITSTATUS(status);
+                        if (code == 0) printf("RES %d PASS %llu 0\\n", mid, (unsigned long long)elapsed);
+                        else printf("RES %d FAIL %llu %d\\n", mid, (unsigned long long)elapsed, code);
+                    } else if (WIFSIGNALED(status)) {
+                        printf("RES %d CRASH %llu %d\\n", mid, (unsigned long long)elapsed, WTERMSIG(status));
+                    } else {
+                        printf("RES %d FAIL %llu 1\\n", mid, (unsigned long long)elapsed);
+                    }
+                    fflush(stdout);
+                }
+
+        """
+    }
+
+    private static func driverMain() -> String {
+        """
         int main(int argc, char **argv) {
+            setpgid(0, 0);
             uint64_t timeout_ms = 3000;
             bool cov_mode = false;
             const char *batch_path = NULL;
@@ -128,13 +138,19 @@ extension AlSchemaRunner {
                 if (!sp) continue;
                 *sp = '\\0';
                 int32_t mid = (int32_t)atoi(line);
+                char *rest = sp + 1;
+                char *sp2 = strchr(rest, ' ');
+                if (!sp2) continue;
+                *sp2 = '\\0';
+                uint64_t mutant_timeout_us = (uint64_t)strtoull(rest, NULL, 10);
+                if (mutant_timeout_us == 0) mutant_timeout_us = timeout_ms * 1000ULL;
                 int n = 0;
-                char *tok = strtok(sp + 1, ",\\r\\n ");
+                char *tok = strtok(sp2 + 1, ",\\r\\n ");
                 while (tok && n < AL_TEST_COUNT) {
                     test_ids[n++] = atoi(tok);
                     tok = strtok(NULL, ",\\r\\n ");
                 }
-                run_one_mutant(mid, test_ids, n, timeout_ms * 1000ULL);
+                run_one_mutant(mid, test_ids, n, mutant_timeout_us);
             }
             fclose(f);
             return 0;
@@ -156,6 +172,19 @@ extension AlSchemaRunner {
             }
         }
         return (ok, matrix)
+    }
+
+    /// Per-test wall time of the unmutated run, in microseconds.
+    static func parseBaselineTimes(stdout: String) -> [Int: UInt64] {
+        var times: [Int: UInt64] = [:]
+        for line in stdout.split(separator: "\n") {
+            let parts = line.split(separator: " ")
+            guard parts.count == 3, parts[0] == "BASETIME", let t = Int(parts[1]), let us = UInt64(parts[2]) else {
+                continue
+            }
+            times[t] = us
+        }
+        return times
     }
 
     static func parseBatchResults(

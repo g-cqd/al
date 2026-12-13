@@ -12,6 +12,8 @@ public enum AlSchemaRuntimeVerdict: Sendable, Equatable {
     case crashed(signal: Int32)
     case timeout
     case uncovered
+    /// The runner was stopped at its overall deadline before this mutant ran.
+    case notRun
 }
 
 /// Summary of one batched LLVM schema compilation and execution run.
@@ -22,6 +24,8 @@ public struct AlSchemaBatchResult: Sendable {
     public let peakDiskBytes: UInt64
     public let totalTests: Int
     public let baselinePassed: Bool
+    /// Why the unmutated tests could not serve as a baseline (failing, hanging, or not runnable).
+    public var baselineFailure: String? = nil
 }
 
 /// Single-compile batched LLVM Mutant Schema compiler & zero-pthread fork-worker runner.
@@ -44,12 +48,12 @@ public enum AlSchemaRunner {
         }
         let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("al-mutate-\(UUID().uuidString)")
         guard (try? FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)) != nil else {
-            return emptyFailure(testCount: testCount)
+            return emptyFailure(testCount: testCount, reason: "could not create a temporary build directory")
         }
         defer { try? FileManager.default.removeItem(at: tmpDir) }
 
         guard let binPath = compileSchemaBinary(checked: checked, sites: sites, testCount: testCount, in: tmpDir) else {
-            return emptyFailure(testCount: testCount)
+            return emptyFailure(testCount: testCount, reason: "the mutant schema did not compile or link")
         }
         return executeSchemaBinary(
             binPath: binPath,
@@ -96,29 +100,38 @@ public enum AlSchemaRunner {
         timeoutMs: Int,
         in tmpDir: URL
     ) -> AlSchemaBatchResult {
-        let covRun = runProcess(binPath, args: ["--coverage-matrix", "--timeout-ms", "\(timeoutMs)"])
+        let maxMutantUs = UInt64(timeoutMs) * 1_000
+        // The unmutated tests get the full per-mutant budget each; a hang here means no usable baseline.
+        let covRun = runBounded(
+            binPath,
+            args: ["--coverage-matrix"],
+            deadlineSeconds: Double(testCount) * Double(timeoutMs) / 1_000 + 10
+        )
         let (baselineOK, covMatrix) = parseCoverageMatrix(stdout: covRun.stdout)
-        guard covRun.status == 0 && baselineOK else {
-            return AlSchemaBatchResult(
-                verdicts: [:],
-                elapsedMicros: [:],
-                coverageMatrix: covMatrix,
-                peakDiskBytes: directoryBytes(tmpDir),
-                totalTests: testCount,
-                baselinePassed: false
-            )
+        guard !covRun.timedOut, covRun.status == 0, baselineOK else {
+            let reason =
+                covRun.timedOut
+                ? "the unmutated tests did not finish within the time limit"
+                : "the unmutated tests fail, so mutants cannot be judged against them"
+            return failedBaseline(reason, matrix: covMatrix, testCount: testCount, tmpDir: tmpDir)
         }
+        let baseline = parseBaselineTimes(stdout: covRun.stdout)
         var verdicts: [Int: AlSchemaRuntimeVerdict] = [:]
         var elapsed: [Int: UInt64] = [:]
         var planLines: [String] = []
+        var budgetUs: UInt64 = 0
         for site in sites {
             let tests = covMatrix[site.siteIndex] ?? []
             if tests.isEmpty {
                 verdicts[site.siteIndex] = .uncovered
                 elapsed[site.siteIndex] = 0
-            } else {
-                planLines.append("\(site.siteIndex) \(tests.map(String.init).joined(separator: ","))")
+                continue
             }
+            // Litmus-style deadline: 10x the narrowed tests' baseline time plus 2 s, capped by --timeout-ms.
+            let baseUs = tests.reduce(UInt64(0)) { $0 + (baseline[$1] ?? 0) }
+            let mutantUs = min(maxMutantUs, baseUs * 10 + 2_000_000)
+            budgetUs += mutantUs + 50_000
+            planLines.append("\(site.siteIndex) \(mutantUs) \(tests.map(String.init).joined(separator: ","))")
         }
         if !planLines.isEmpty {
             let planPath = tmpDir.appendingPathComponent("batch_plan.txt").path
@@ -126,9 +139,14 @@ public enum AlSchemaRunner {
                 .write(toFile: planPath, atomically: true, encoding: .utf8))
                 != nil
             {
-                let batchRun = runProcess(binPath, args: ["--batch", planPath, "--timeout-ms", "\(timeoutMs)"])
+                let batchRun = runBounded(
+                    binPath,
+                    args: ["--batch", planPath, "--timeout-ms", "\(timeoutMs)"],
+                    deadlineSeconds: Double(budgetUs) / 1_000_000 + 10
+                )
                 parseBatchResults(stdout: batchRun.stdout, verdicts: &verdicts, elapsed: &elapsed)
             }
+            for site in sites where verdicts[site.siteIndex] == nil { verdicts[site.siteIndex] = .notRun }
         }
         return AlSchemaBatchResult(
             verdicts: verdicts,
@@ -138,6 +156,24 @@ public enum AlSchemaRunner {
             totalTests: testCount,
             baselinePassed: true
         )
+    }
+
+    private static func failedBaseline(
+        _ reason: String,
+        matrix: [Int: [Int]],
+        testCount: Int,
+        tmpDir: URL
+    ) -> AlSchemaBatchResult {
+        var result = AlSchemaBatchResult(
+            verdicts: [:],
+            elapsedMicros: [:],
+            coverageMatrix: matrix,
+            peakDiskBytes: directoryBytes(tmpDir),
+            totalTests: testCount,
+            baselinePassed: false
+        )
+        result.baselineFailure = reason
+        return result
     }
 
     public static func countFlattenedTests(in module: ModuleFile) -> Int {
@@ -153,8 +189,8 @@ public enum AlSchemaRunner {
         return count
     }
 
-    private static func emptyFailure(testCount: Int) -> AlSchemaBatchResult {
-        AlSchemaBatchResult(
+    private static func emptyFailure(testCount: Int, reason: String) -> AlSchemaBatchResult {
+        var result = AlSchemaBatchResult(
             verdicts: [:],
             elapsedMicros: [:],
             coverageMatrix: [:],
@@ -162,11 +198,25 @@ public enum AlSchemaRunner {
             totalTests: testCount,
             baselinePassed: false
         )
+        result.baselineFailure = reason
+        return result
     }
 
-    private static func runProcess(_ executable: String, args: [String]) -> (status: Int32, stdout: String) {
-        let out = AlProcess.run(executable, args: args, captureStdout: true, captureStderr: false)
-        return (out.status, out.stdout)
+    /// Runs the schema driver through `AlProcess` (own process group, killed as a group at the deadline).
+    private static func runBounded(
+        _ executable: String,
+        args: [String],
+        deadlineSeconds: Double
+    ) -> (status: Int32, stdout: String, timedOut: Bool) {
+        let out = AlProcess.run(
+            executable,
+            args: args,
+            timeoutSeconds: max(1, Int(deadlineSeconds.rounded(.up))),
+            captureStdout: true,
+            captureStderr: false,
+            limitBytes: 64 << 20
+        )
+        return (out.status, out.stdout, out.timedOut)
     }
 
     private static func directoryBytes(_ url: URL) -> UInt64 {

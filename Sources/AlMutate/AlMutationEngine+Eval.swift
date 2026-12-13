@@ -21,6 +21,7 @@ extension AlMutationEngine {
         let subsumed: Int
         let cacheHits: Int
         let peakDisk: UInt64
+        var unanalyzedReason: String? = nil
     }
 
     struct Stage1State {
@@ -77,7 +78,7 @@ extension AlMutationEngine {
             }
         }
 
-        let peakDisk = evaluateRuntimeCandidates(
+        let runtime = evaluateRuntimeCandidates(
             candidates: runtimeCandidates,
             input: input,
             stage1ByID: stage1ByID,
@@ -95,7 +96,14 @@ extension AlMutationEngine {
                 }
             }
         }
-        return FileEvalResult(outcomes: ordered, subsumed: plan.subsumedCount, cacheHits: cacheHits, peakDisk: peakDisk)
+        var result = FileEvalResult(
+            outcomes: ordered,
+            subsumed: plan.subsumedCount,
+            cacheHits: cacheHits,
+            peakDisk: runtime.peakDisk
+        )
+        result.unanalyzedReason = runtime.baselineFailure
+        return result
     }
 
     private static func matchAccepted(
@@ -181,8 +189,8 @@ extension AlMutationEngine {
         input: FileEvalInput,
         stage1ByID: [String: Stage1State],
         finalByID: inout [String: AlMutantOutcome]
-    ) -> UInt64 {
-        guard !candidates.isEmpty else { return 0 }
+    ) -> (peakDisk: UInt64, baselineFailure: String?) {
+        guard !candidates.isEmpty else { return (0, nil) }
         guard AlSchemaRunner.countFlattenedTests(in: input.resolved) > 0 else {
             for site in candidates {
                 let s1 = stage1ByID[site.id] ?? Stage1State()
@@ -194,10 +202,11 @@ extension AlMutationEngine {
                     elapsedMicros: s1.elapsedMicros
                 )
             }
-            return 0
+            return (0, nil)
         }
 
         var peakDisk: UInt64 = 0
+        var baselineFailure: String?
         var offset = 0
         while offset < candidates.count {
             let end = min(offset + input.config.batchLimit, candidates.count)
@@ -205,6 +214,20 @@ extension AlMutationEngine {
             offset = end
             let res = AlSchemaRunner.runBatch(checked: input.checked, sites: batch, timeoutMs: input.config.timeoutMs)
             peakDisk = max(peakDisk, res.peakDiskBytes)
+            if !res.baselinePassed {
+                let reason = res.baselineFailure ?? "the unmutated tests could not be run"
+                baselineFailure = reason
+                for site in batch {
+                    let s1 = stage1ByID[site.id] ?? Stage1State()
+                    finalByID[site.id] = AlMutantOutcome(
+                        site: site,
+                        verdict: .unviable,
+                        detail: "not run: \(reason)",
+                        elapsedMicros: s1.elapsedMicros
+                    )
+                }
+                continue
+            }
             for site in batch {
                 let s1 = stage1ByID[site.id] ?? Stage1State()
                 let rt = res.verdicts[site.siteIndex] ?? .uncovered
@@ -218,7 +241,7 @@ extension AlMutationEngine {
                 )
             }
         }
-        return peakDisk
+        return (peakDisk, baselineFailure)
     }
 
     static func runStage1(
@@ -330,6 +353,13 @@ extension AlMutationEngine {
             case .passed:
                 let v: AlMutantVerdict = stage1.proofKilled ? .killedByProof : .survived
                 return AlMutantOutcome(site: site, verdict: v, elapsedMicros: totalUs)
+            case .notRun:
+                return AlMutantOutcome(
+                    site: site,
+                    verdict: .unviable,
+                    detail: "not run: the test runner reached its overall deadline",
+                    elapsedMicros: totalUs
+                )
             case .uncovered:
                 let v: AlMutantVerdict = stage1.proofKilled ? .killedByProof : .uncovered
                 return AlMutantOutcome(

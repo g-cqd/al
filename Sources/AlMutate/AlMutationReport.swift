@@ -63,6 +63,9 @@ public enum AlMutationReporter {
         for stale in report.staleAcceptances {
             lines.append("  STALE-ACCEPT [\(stale)] acceptance entry no longer matches any site")
         }
+        for file in report.unanalyzed ?? [] {
+            lines.append("  NOT-ANALYZED \(file.path): \(file.reason)")
+        }
         return lines.joined(separator: "\n")
     }
 
@@ -78,6 +81,11 @@ public enum AlMutationReporter {
     private static func renderAgent(_ report: AlMutationRunReport) -> String {
         let actionable = report.outcomes.filter {
             $0.verdict == .survived || $0.verdict == .uncovered || $0.specWeakness
+        }
+        let unanalyzed = report.unanalyzed ?? []
+        if !unanalyzed.isEmpty {
+            let list = unanalyzed.map { "- `\($0.path)`: \($0.reason)" }.joined(separator: "\n")
+            return "FAIL: \(unanalyzed.count) file(s) could not be analyzed; fix them first.\n\(list)"
         }
         if actionable.isEmpty {
             return String(
@@ -218,23 +226,41 @@ public enum AlMutationReporter {
 
     private static func renderSARIF(_ report: AlMutationRunReport) -> String {
         let gaps = report.outcomes.filter { $0.verdict == .survived || $0.verdict == .uncovered }
-        let results: [SarifResult] = gaps.map { o in
-            SarifResult(
-                ruleId: o.rule.rawValue,
-                level: o.verdict == .survived ? "error" : "warning",
-                message: SarifMessage(
-                    text: "\(o.verdict.rawValue) mutant [\(o.id)] in \(o.functionName): \(o.description)"
-                ),
-                locations: [
-                    SarifLocation(
-                        physicalLocation: SarifPhysicalLocation(
-                            artifactLocation: SarifArtifactLocation(uri: o.filePath),
-                            region: SarifRegion(startLine: max(1, o.line), startColumn: max(1, o.column))
+        let notAnalyzed: [SarifResult] = (report.unanalyzed ?? [])
+            .map { file in
+                SarifResult(
+                    ruleId: "not-analyzed",
+                    level: "error",
+                    message: SarifMessage(text: "file was not mutation-tested: \(file.reason)"),
+                    locations: [
+                        SarifLocation(
+                            physicalLocation: SarifPhysicalLocation(
+                                artifactLocation: SarifArtifactLocation(uri: file.path),
+                                region: SarifRegion(startLine: 1, startColumn: 1)
+                            )
                         )
-                    )
-                ]
-            )
-        }
+                    ]
+                )
+            }
+        let results: [SarifResult] =
+            notAnalyzed
+            + gaps.map { o in
+                SarifResult(
+                    ruleId: o.rule.rawValue,
+                    level: o.verdict == .survived ? "error" : "warning",
+                    message: SarifMessage(
+                        text: "\(o.verdict.rawValue) mutant [\(o.id)] in \(o.functionName): \(o.description)"
+                    ),
+                    locations: [
+                        SarifLocation(
+                            physicalLocation: SarifPhysicalLocation(
+                                artifactLocation: SarifArtifactLocation(uri: o.filePath),
+                                region: SarifRegion(startLine: max(1, o.line), startColumn: max(1, o.column))
+                            )
+                        )
+                    ]
+                )
+            }
         let sarif = SarifReport(
             version: "2.1.0",
             schema: "https://json.schemastore.org/sarif-2.1.0.json",

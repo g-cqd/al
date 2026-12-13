@@ -71,11 +71,15 @@ extension AlCLI {
         var jsonEntries: [MutatePlanSiteJSON] = []
         var textLines: [String] = []
 
+        var unanalyzed: [AlUnanalyzedFile] = []
         for path in paths {
-            guard let src = try? String(contentsOfFile: path, encoding: .utf8),
-                let parsed = try? Parser.parse(src)
-            else { continue }
-            let resolved = ModuleLoader.resolve(parsed, filePath: path)
+            let resolved: ModuleFile
+            do {
+                resolved = try AlMutationEngine.loadModule(path: path).resolved
+            } catch {
+                unanalyzed.append(error)
+                continue
+            }
             let changed = diffBase.flatMap { AlGitDiffScope.changedLines(for: path, diffBase: $0) }
             let fileOpts = AlPlanOptions(
                 tier: opts.tier,
@@ -129,6 +133,10 @@ extension AlCLI {
             print("al mutate plan: \(totalSites) sites across \(paths.count) file(s) (\(totalSubsumed) subsumed)")
             for line in textLines { print(line) }
         }
+        for file in unanalyzed {
+            writeStderr("not analyzed: \(file.path): \(file.reason)\n")
+        }
+        if !unanalyzed.isEmpty { exit(1) }
     }
 
     private static func runMutateRun(_ args: [String]) {
@@ -140,7 +148,7 @@ extension AlCLI {
         let oracle = optionValue(args, flag: "--oracle").flatMap(AlOracleMode.init(rawValue:)) ?? .both
         let planOpts = parsePlanOptions(args)
         let proveEq = !args.contains("--no-prove-equivalence")
-        let timeoutMs = optionValue(args, flag: "--timeout-ms").flatMap(Int.init) ?? 3_000
+        let timeoutMs = optionValue(args, flag: "--timeout-ms").flatMap(Int.init) ?? 30_000
         let batchLimit = optionValue(args, flag: "--batch-limit").flatMap(Int.init) ?? 256
         let storePath = optionValue(args, flag: "--result-store")
         let acceptedPath =

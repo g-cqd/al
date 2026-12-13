@@ -32,6 +32,10 @@ public struct AlMutationQualityGate: Sendable {
         baseline: AlMutationRunReport? = nil
     ) -> Evaluation {
         var failures: [String] = []
+        // Fail closed: a file that could not be analyzed has no mutation score to trust.
+        for file in current.unanalyzed ?? [] {
+            failures.append("\(file.path) was not analyzed: \(file.reason)")
+        }
 
         if let minScore = minimumScore, current.mutationScorePercent + 1e-9 < minScore {
             failures.append(

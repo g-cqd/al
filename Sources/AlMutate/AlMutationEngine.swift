@@ -1,4 +1,4 @@
-internal import AlCheck
+public import AlCheck
 public import AlParse
 internal import AlVerify
 internal import Foundation
@@ -19,7 +19,7 @@ public struct AlMutationRunConfig: Sendable {
         planOptions: AlPlanOptions = AlPlanOptions(),
         proveEquivalence: Bool = true,
         batchLimit: Int = 256,
-        timeoutMs: Int = 3_000,
+        timeoutMs: Int = 30_000,
         storePath: String? = nil,
         acceptedPath: String? = nil,
         diffBase: String? = nil
@@ -36,6 +36,17 @@ public struct AlMutationRunConfig: Sendable {
 }
 
 /// Complete, JSON-serializable result of an `al mutate run` session.
+/// A target file that could not be mutation-tested, and why. Any such file fails the quality gate.
+public struct AlUnanalyzedFile: Error, Sendable, Equatable, Codable {
+    public let path: String
+    public let reason: String
+
+    public init(path: String, reason: String) {
+        self.path = path
+        self.reason = reason
+    }
+}
+
 public struct AlMutationRunReport: Sendable, Equatable, Codable {
     public let schemaVersion: String
     public let oracle: AlOracleMode
@@ -49,6 +60,8 @@ public struct AlMutationRunReport: Sendable, Equatable, Codable {
     public let cacheHits: Int
     public let peakTempDiskBytes: UInt64
     public let elapsedMillis: UInt64
+    /// Files that were requested but not analyzed (optional so reports written before this field still decode).
+    public var unanalyzed: [AlUnanalyzedFile]? = nil
 
     public init(
         schemaVersion: String,
@@ -126,10 +139,16 @@ public enum AlMutationEngine {
         var cacheHits = 0
         var peakDisk: UInt64 = 0
 
+        var unanalyzed: [AlUnanalyzedFile] = []
         for path in sortedFiles {
-            guard let source = try? String(contentsOfFile: path, encoding: .utf8),
-                let parsed = try? Parser.parse(source)
-            else { continue }
+            let module: LoadedModule
+            do {
+                module = try loadModule(path: path)
+            } catch {
+                unanalyzed.append(error)
+                continue
+            }
+            let (source, resolved, checked) = (module.source, module.resolved, module.checked)
 
             let changedLines = config.diffBase.flatMap { AlGitDiffScope.changedLines(for: path, diffBase: $0) }
             let fileOpts = AlPlanOptions(
@@ -143,8 +162,6 @@ public enum AlMutationEngine {
                 changedLines: changedLines ?? config.planOptions.changedLines
             )
 
-            let resolved = ModuleLoader.resolve(parsed, filePath: path)
-            let checked = Checker.check(resolved)
             let input = FileEvalInput(
                 resolved: resolved,
                 checked: checked,
@@ -156,6 +173,9 @@ public enum AlMutationEngine {
             )
             let fileResult = evaluateModule(input: input, store: &store, matchedAcceptIDs: &matchedAcceptanceIDs)
             allOutcomes.append(contentsOf: fileResult.outcomes)
+            if let reason = fileResult.unanalyzedReason {
+                unanalyzed.append(AlUnanalyzedFile(path: path, reason: reason))
+            }
             totalSubsumed += fileResult.subsumed
             cacheHits += fileResult.cacheHits
             peakDisk = max(peakDisk, fileResult.peakDisk)
@@ -173,7 +193,7 @@ public enum AlMutationEngine {
             .map(\.id) ?? []
 
         let elapsedMs = UInt64(max(0, Date().timeIntervalSince(startTime) * 1000.0))
-        return AlMutationRunReport(
+        var report = AlMutationRunReport(
             schemaVersion: storeSchemaVersion,
             oracle: config.oracle,
             tier: config.planOptions.tier,
@@ -187,6 +207,36 @@ public enum AlMutationEngine {
             peakTempDiskBytes: peakDisk,
             elapsedMillis: elapsedMs
         )
+        report.unanalyzed = unanalyzed
+        return report
+    }
+
+    public struct LoadedModule: Sendable {
+        public let source: String
+        public let resolved: ModuleFile
+        public let checked: CheckedModule
+    }
+
+    /// Reads, parses, resolves and type-checks a target file; any failure is reported, never skipped.
+    public static func loadModule(path: String) throws(AlUnanalyzedFile) -> LoadedModule {
+        guard let source = try? String(contentsOfFile: path, encoding: .utf8) else {
+            throw AlUnanalyzedFile(path: path, reason: "cannot be read")
+        }
+        let parsed: ModuleFile
+        do {
+            parsed = try Parser.parse(source)
+        } catch {
+            throw AlUnanalyzedFile(path: path, reason: "does not parse: \(error.message)")
+        }
+        let (resolved, importDiags) = ModuleLoader.resolveWithDiagnostics(parsed, filePath: path)
+        if let first = importDiags.first {
+            throw AlUnanalyzedFile(path: path, reason: "import error: \(first.message)")
+        }
+        let checked = Checker.check(resolved)
+        if let first = checked.diagnostics.first {
+            throw AlUnanalyzedFile(path: path, reason: "does not type-check: \(first.message)")
+        }
+        return LoadedModule(source: source, resolved: resolved, checked: checked)
     }
 
     public static func runOnModule(
