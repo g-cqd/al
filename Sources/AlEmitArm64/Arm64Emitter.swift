@@ -1,5 +1,6 @@
 public import AlCheck
 internal import AlParse
+internal import Foundation
 
 /// Direct `al` -> ARM64 + NEON machine-code compiler (zero C, zero clang, zero LLVM).
 public enum Arm64Emitter {
@@ -54,20 +55,88 @@ public enum Arm64Emitter {
     }
 
     public static func emit(_ checked: CheckedModule) throws(Arm64EmitError) -> Arm64Module {
+        let fnPairs: [(FunctionDecl, FunctionSignature)] = checked.module.declarations.compactMap { decl in
+            guard case .function(let fn) = decl, let sig = checked.functionTypes[fn.name] else { return nil }
+            return (fn, sig)
+        }
+        let modName = checked.module.name.joined(separator: ".")
+        let fnSigs = checked.functionTypes
+
+        // TPDE / Zig-AArch64 style parallel per-function codegen when module has >= 4 functions,
+        // with deterministic declaration-order merge and exact rodata relocation rebasing!
+        if fnPairs.count >= 4 {
+            final class ResultBox: @unchecked Sendable {
+                private let lock = NSLock()
+                var items: [(Arm64Function, [UInt8])?]
+                var firstError: Arm64EmitError?
+                init(count: Int) { self.items = Array(repeating: nil, count: count) }
+                func set(_ i: Int, _ val: (Arm64Function, [UInt8])) {
+                    lock.lock()
+                    items[i] = val
+                    lock.unlock()
+                }
+                func setError(_ err: Arm64EmitError) {
+                    lock.lock()
+                    if firstError == nil { firstError = err }
+                    lock.unlock()
+                }
+            }
+            let box = ResultBox(count: fnPairs.count)
+            DispatchQueue.concurrentPerform(iterations: fnPairs.count) { idx in
+                let (fn, sig) = fnPairs[idx]
+                do {
+                    let compiled = try compileFunction(fn, sig: sig, fnSigs: fnSigs, rodata: [])
+                    box.set(idx, compiled)
+                } catch let err as Arm64EmitError {
+                    box.setError(err)
+                } catch {
+                    box.setError(Arm64EmitError("\(error)"))
+                }
+            }
+            if let err = box.firstError { throw err }
+
+            var compiled: [Arm64Function] = []
+            compiled.reserveCapacity(fnPairs.count)
+            var mergedRodata: [UInt8] = []
+            for entry in box.items {
+                guard let (fnObj, localRodata) = entry else { continue }
+                let baseOff = mergedRodata.count
+                mergedRodata.append(contentsOf: localRodata)
+                if baseOff == 0 || fnObj.rodataRelocs.isEmpty {
+                    compiled.append(fnObj)
+                } else {
+                    let rebased = fnObj.rodataRelocs.map {
+                        Arm64RodataReloc(insnIndex: $0.insnIndex, reg: $0.reg, rodataOffset: $0.rodataOffset + baseOff)
+                    }
+                    compiled.append(
+                        Arm64Function(
+                            name: fnObj.name,
+                            instructions: fnObj.instructions,
+                            disassembly: fnObj.disassembly,
+                            usesNeon: fnObj.usesNeon,
+                            usesConstantTimeBarrier: fnObj.usesConstantTimeBarrier,
+                            callRelocs: fnObj.callRelocs,
+                            rodataRelocs: rebased
+                        )
+                    )
+                }
+            }
+            return Arm64Module(moduleName: modName, functions: compiled, rodata: mergedRodata)
+        }
+
         var compiled: [Arm64Function] = []
         var rodata: [UInt8] = []
-        for decl in checked.module.declarations {
-            guard case .function(let fn) = decl, let sig = checked.functionTypes[fn.name] else { continue }
+        for (fn, sig) in fnPairs {
             let (armFn, updatedRodata) = try compileFunction(
                 fn,
                 sig: sig,
-                fnSigs: checked.functionTypes,
+                fnSigs: fnSigs,
                 rodata: rodata
             )
             compiled.append(armFn)
             rodata = updatedRodata
         }
-        return Arm64Module(moduleName: checked.module.name.joined(separator: "."), functions: compiled, rodata: rodata)
+        return Arm64Module(moduleName: modName, functions: compiled, rodata: rodata)
     }
 
     private static func compileFunction(

@@ -169,6 +169,7 @@ let package = Package(
                 "AlEmitMetal",
                 "AlEmitObject",
                 "AlEmitWasm",
+                "AlLink",
                 .product(name: "FormalSAT", package: "AemiFormal"),
                 .product(name: "FormalSupport", package: "AemiFormal")
             ],

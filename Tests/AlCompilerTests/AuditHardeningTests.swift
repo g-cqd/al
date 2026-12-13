@@ -1,4 +1,6 @@
 import AlCheck
+import AlEmitArm64
+import AlEmitX86_64
 import AlLink
 import AlPackage
 import AlParse
@@ -267,5 +269,74 @@ struct AuditHardeningTests {
             let directRun = try TestSupport.runProcess(directExe, [])
             #expect(directRun.status == 0 && directRun.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == "77")
         #endif
+    }
+
+    @Test("F4+F5: parallel ARM64/x86_64 codegen & lazy in-process LLVM 23 -O3 parallel .o/.bc emission")
+    func parallelNativeCodegenAndInProcessLLVM23() throws {
+        // 1. Parallel per-function ARM64 & x86_64 codegen (>= 4 functions) produces deterministic results.
+        let src = """
+            mod test.parallel_native
+            pub fun f0(_ a: i32, _ b: i32) -> i32 { a + b }
+            pub fun f1(_ a: i32, _ b: i32) -> i32 { a - b }
+            pub fun f2(_ a: i32, _ b: i32) -> i32 { a * b }
+            pub fun f3(_ a: i32, _ b: i32) -> i32 { (a + b) * 2 }
+            pub fun f4(_ a: i32, _ b: i32) -> i32 { a ^ b }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        #expect(checked.isValid)
+        let arm1 = try Arm64Emitter.emit(checked)
+        let arm2 = try Arm64Emitter.emit(checked)
+        #expect(arm1.functions.count == 5)
+        #expect(arm1 == arm2, "parallel ARM64 codegen must be 100% deterministic")
+        let x64a = try X64Emitter.emit(checked)
+        let x64b = try X64Emitter.emit(checked)
+        #expect(x64a.functions.count == 5)
+        #expect(x64a == x64b, "parallel x86_64 codegen must be 100% deterministic")
+
+        // 2. Lazy dlopen InProcessLLVM compiles multiple modules in parallel at -O3 to native .o and .bc!
+        if InProcessLLVM.isAvailable {
+            let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("al-inproc-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: tmp) }
+
+            let helperIR = """
+                define i32 @al_helper_mul(i32 %x, i32 %y) {
+                entry:
+                  %p = mul nsw i32 %x, %y
+                  ret i32 %p
+                }
+                """
+            let mainIR = """
+                declare i32 @al_helper_mul(i32, i32)
+                declare i32 @printf(ptr, ...)
+                @.fmt = private unnamed_addr constant [4 x i8] c"%d\\0A\\00"
+                define i32 @main() {
+                entry:
+                  %r = call i32 @al_helper_mul(i32 6, i32 7)
+                  %p = call i32 (ptr, ...) @printf(ptr @.fmt, i32 %r)
+                  ret i32 0
+                }
+                """
+            let helperObj = tmp.appendingPathComponent("helper.o").path
+            let mainObj = tmp.appendingPathComponent("main.o").path
+            let helperBC = tmp.appendingPathComponent("helper.bc").path
+            let exePath = tmp.appendingPathComponent("inproc_exe").path
+
+            try InProcessLLVM.compileInParallel(
+                jobs: [
+                    .init(llvmIR: helperIR, outputPath: helperObj, emitKind: .objectFile),
+                    .init(llvmIR: mainIR, outputPath: mainObj, emitKind: .objectFile),
+                    .init(llvmIR: helperIR, outputPath: helperBC, emitKind: .bitcode)
+                ],
+                optimization: "-O3"
+            )
+            // Verify bitcode magic ('B','C',0xC0,0xDE) and direct raw ld_prime linking of the -O3 .o files!
+            let bcBytes = try Data(contentsOf: URL(fileURLWithPath: helperBC))
+            #expect(bcBytes.count > 16 && bcBytes[0] == 0x42 && bcBytes[1] == 0x43)
+
+            try LinkerDriver.linkObjectsDirect(objectPaths: [mainObj, helperObj], outputPath: exePath)
+            let res = try TestSupport.runProcess(exePath, [])
+            #expect(res.status == 0 && res.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == "42")
+        }
     }
 }

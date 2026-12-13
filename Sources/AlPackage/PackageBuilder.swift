@@ -4,6 +4,7 @@ internal import AlEmitLLVM
 internal import AlEmitObject
 internal import AlEmitWasm
 internal import AlEmitX86_64
+internal import AlLink
 internal import AlParse
 internal import AlVerify
 internal import Foundation
@@ -225,7 +226,8 @@ public enum PackageBuilder {
             switch target {
                 case "macho": return MachOObjectEmitter.emit(try Arm64Emitter.emit(checked))
                 case "elf": return Elf64ObjectEmitter.emit(try X64Emitter.emit(checked))
-                case "obj": return try emitNativeObjectViaLLVM(checked)
+                case "obj": return try emitNativeObjectViaLLVM(checked, emitKind: .objectFile)
+                case "bc": return try emitNativeObjectViaLLVM(checked, emitKind: .bitcode)
                 case "llvm": return Array(LLVMEmitter.emit(checked).utf8)
                 case "wasm": return try WasmEmitter.emit(checked)
                 case "arm64": return try Arm64Emitter.emit(checked).functions.flatMap(\.bytes)
@@ -239,19 +241,34 @@ public enum PackageBuilder {
         }
     }
 
-    private static func emitNativeObjectViaLLVM(_ checked: CheckedModule) throws(PackageError) -> [UInt8] {
+    private static func emitNativeObjectViaLLVM(
+        _ checked: CheckedModule,
+        emitKind: InProcessLLVM.EmitKind = .objectFile
+    ) throws(PackageError) -> [UInt8] {
         let ir = LLVMEmitter.emit(checked)
         let fm = FileManager.default
         let tmpDir = fm.temporaryDirectory.appendingPathComponent("al-obj-\(UUID().uuidString)")
         defer { try? fm.removeItem(at: tmpDir) }
         do {
             try fm.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+            let outURL = tmpDir.appendingPathComponent(emitKind == .bitcode ? "mod.bc" : "mod.o")
+            if InProcessLLVM.isAvailable {
+                try InProcessLLVM.compile(
+                    llvmIR: ir,
+                    outputPath: outURL.path,
+                    optimization: "-O3",
+                    emitKind: emitKind
+                )
+                return Array(try Data(contentsOf: outURL))
+            }
             let llURL = tmpDir.appendingPathComponent("mod.ll")
-            let objURL = tmpDir.appendingPathComponent("mod.o")
             try ir.write(to: llURL, atomically: true, encoding: .utf8)
             let p = Process()
-            p.executableURL = URL(fileURLWithPath: "/usr/bin/clang")
-            p.arguments = ["-O2", "-c", llURL.path, "-o", objURL.path]
+            p.executableURL = URL(fileURLWithPath: LinkerDriver.resolveClangPath())
+            var args = ["-O3", "-Wno-override-module", "-c"]
+            if emitKind == .bitcode { args.append("-flto=thin") }
+            args.append(contentsOf: [llURL.path, "-o", outURL.path])
+            p.arguments = args
             let errPipe = Pipe()
             p.standardOutput = Pipe()
             p.standardError = errPipe
@@ -262,7 +279,7 @@ public enum PackageBuilder {
                 let msg = String(decoding: errData, as: UTF8.self)
                 throw PackageError("native object compilation failed: \(msg)")
             }
-            return Array(try Data(contentsOf: objURL))
+            return Array(try Data(contentsOf: outURL))
         } catch let err as PackageError {
             throw err
         } catch {
@@ -273,6 +290,7 @@ public enum PackageBuilder {
     private static func fileExtension(for target: String) -> String {
         switch target {
             case "macho", "elf", "obj": return "o"
+            case "bc": return "bc"
             case "llvm": return "ll"
             case "wasm": return "wasm"
             default: return "bin"

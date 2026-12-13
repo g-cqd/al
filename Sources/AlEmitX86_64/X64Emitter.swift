@@ -1,5 +1,6 @@
 public import AlCheck
 internal import AlParse
+internal import Foundation
 
 /// Direct `al` -> x86-64 + 256-bit AVX2 machine-code compiler (System V AMD64 ABI).
 public enum X64Emitter {
@@ -33,12 +34,47 @@ public enum X64Emitter {
     }
 
     public static func emit(_ checked: CheckedModule) throws(X64EmitError) -> X64Module {
+        let fnPairs: [(FunctionDecl, FunctionSignature)] = checked.module.declarations.compactMap { decl in
+            guard case .function(let fn) = decl, let sig = checked.functionTypes[fn.name] else { return nil }
+            return (fn, sig)
+        }
+        let modName = checked.module.name.joined(separator: ".")
+        if fnPairs.count >= 4 {
+            final class ResultBox: @unchecked Sendable {
+                private let lock = NSLock()
+                var items: [X64Function?]
+                var firstError: X64EmitError?
+                init(count: Int) { self.items = Array(repeating: nil, count: count) }
+                func set(_ i: Int, _ val: X64Function) {
+                    lock.lock()
+                    items[i] = val
+                    lock.unlock()
+                }
+                func setError(_ err: X64EmitError) {
+                    lock.lock()
+                    if firstError == nil { firstError = err }
+                    lock.unlock()
+                }
+            }
+            let box = ResultBox(count: fnPairs.count)
+            DispatchQueue.concurrentPerform(iterations: fnPairs.count) { idx in
+                let (fn, sig) = fnPairs[idx]
+                do {
+                    box.set(idx, try compileFunction(fn, sig: sig))
+                } catch let err as X64EmitError {
+                    box.setError(err)
+                } catch {
+                    box.setError(X64EmitError("\(error)"))
+                }
+            }
+            if let err = box.firstError { throw err }
+            return X64Module(moduleName: modName, functions: box.items.compactMap(\.self))
+        }
         var compiled: [X64Function] = []
-        for decl in checked.module.declarations {
-            guard case .function(let fn) = decl, let sig = checked.functionTypes[fn.name] else { continue }
+        for (fn, sig) in fnPairs {
             compiled.append(try compileFunction(fn, sig: sig))
         }
-        return X64Module(moduleName: checked.module.name.joined(separator: "."), functions: compiled)
+        return X64Module(moduleName: modName, functions: compiled)
     }
 
     private static func compileFunction(_ fn: FunctionDecl, sig: FunctionSignature) throws(X64EmitError) -> X64Function
