@@ -1,0 +1,100 @@
+/// Pure-`al` Stage-1 Self-Hosting Compiler Driver (`al1`, SH4).
+///
+/// Single-parse per file: lexes & parses each `.al` module ONCE into the flat SoA `AstArena`,
+/// indexes its symbols into `SemaTable`, and emits both forward prototypes and C11 definitions.
+mod bootstrap.driver.al1_driver
+
+use bootstrap.lexer.token
+use bootstrap.lexer.scanners
+use bootstrap.lexer.lexer
+use bootstrap.parser.cursor
+use bootstrap.ast.arena
+use bootstrap.ast.parse_expr
+use bootstrap.ast.parse_stmt
+use bootstrap.ast.parse_mod
+use bootstrap.sema.symbols
+use bootstrap.emit.c11_buf
+use bootstrap.emit.c11_expr
+use bootstrap.emit.c11_ast
+
+/// Stage-1 pure-`al` single-parse compiler driver (`al1`).
+pub struct Al1Driver {
+    /// Lexes & parses `src` ONCE into `ast`/`extra` and indexes symbols into `syms`.
+    /// Returns the root `AstKind.module_node()` ID (`0` on empty/error; `st[3] != 0` indicates error).
+    pub fun parse_and_index(
+        _ src: Span<u8>,
+        file_id: u32,
+        mut toks: Span<u64>,
+        mut scratch: Span<u8>,
+        mut ast: Span<u32>,
+        mut extra: Span<u32>,
+        mut st: Span<u32>,
+        mut syms: Span<u64>,
+        mut sym_st: Span<u32>
+    ) -> u32 {
+        let tn: usize = al_lex_tokenize(src, mut toks, mut scratch)
+        if tn == 0 { return 0 }
+        let root: u32 = AstModParser.parse_module(src, toks, mut ast, mut extra, mut st)
+        if st.len >= 4 && st[3] != 0 { return 0 }
+        let _sc: u32 = SemaTable.index_module(
+            src, toks, ast, extra, mod_root: root, file_id: file_id, mut syms, mut sym_st
+        )
+        root
+    }
+
+    /// Emits both forward prototypes (`proto_out`/`pcur`) and C11 bodies (`body_out`/`bcur`)
+    /// from an already-parsed module AST without re-lexing or re-parsing!
+    pub fun emit_both(
+        _ src: Span<u8>,
+        _ toks: Span<u64>,
+        _ ast: Span<u32>,
+        _ extra: Span<u32>,
+        mod_root: u32,
+        mut proto_out: Span<u8>,
+        mut pcur: Span<u32>,
+        mut body_out: Span<u8>,
+        mut bcur: Span<u32>
+    ) {
+        if mod_root == 0 { return }
+        C11AstEmit.emit_module_pass(
+            src, toks, ast, extra, mod_root: mod_root, proto_only: true, mut proto_out, mut pcur
+        )
+        C11AstEmit.emit_module_pass(
+            src, toks, ast, extra, mod_root: mod_root, proto_only: false, mut body_out, mut bcur
+        )
+    }
+}
+
+/// Exported pure-`al` C-ABI Stage-1 parse+index entrypoint (`al1` -> `al2` -> `al3`).
+pub fun al1_parse_and_index(
+    _ src: Span<u8>,
+    file_id: u32,
+    mut toks: Span<u64>,
+    mut scratch: Span<u8>,
+    mut ast: Span<u32>,
+    mut extra: Span<u32>,
+    mut st: Span<u32>,
+    mut syms: Span<u64>,
+    mut sym_st: Span<u32>
+) -> u32 {
+    Al1Driver.parse_and_index(
+        src, file_id: file_id, mut toks, mut scratch, mut ast, mut extra, mut st, mut syms, mut sym_st
+    )
+}
+
+/// Exported pure-`al` C-ABI Stage-1 dual-buffer C11 emit entrypoint (`al1` -> `al2` -> `al3`).
+pub fun al1_emit_both(
+    _ src: Span<u8>,
+    _ toks: Span<u64>,
+    _ ast: Span<u32>,
+    _ extra: Span<u32>,
+    mod_root: u32,
+    mut proto_out: Span<u8>,
+    mut pcur: Span<u32>,
+    mut body_out: Span<u8>,
+    mut bcur: Span<u32>
+) {
+    Al1Driver.emit_both(
+        src, toks, ast, extra, mod_root: mod_root, mut proto_out, mut pcur, mut body_out, mut bcur
+    )
+}

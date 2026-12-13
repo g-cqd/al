@@ -1,0 +1,165 @@
+/* Tiny POSIX C11 CLI harness for the pure-al Stage-1 self-hosting compiler (`al1` / `al2` / `al3`).
+ * All lexing, AST parsing, symbol indexing, and C11 code generation execute in 100% pure `al`!
+ * Single-parse per file: emits prototypes into `proto_out` and bodies into `body_out` in 1 pass.
+ */
+#include <stdint.h>
+#include <stddef.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+typedef struct { uint8_t *ptr; size_t len; } al_span_u8;
+typedef struct { uint32_t *ptr; size_t len; } al_span_u32;
+typedef struct { uint64_t *ptr; size_t len; } al_span_u64;
+typedef struct { int64_t *ptr; size_t len; } al_span_i64;
+
+#ifdef AL1_STAGE0_LLVM
+extern void al_emit_c11_prelude(uint8_t *out_p, size_t out_n, uint32_t *cur_p, size_t cur_n);
+extern uint32_t al1_parse_and_index(
+    uint8_t *src_p, size_t src_n, uint32_t file_id,
+    uint64_t *toks_p, size_t toks_n, uint8_t *scr_p, size_t scr_n,
+    uint32_t *ast_p, size_t ast_n, uint32_t *ext_p, size_t ext_n, uint32_t *st_p, size_t st_n,
+    uint64_t *syms_p, size_t syms_n, uint32_t *sst_p, size_t sst_n
+);
+extern void al1_emit_both(
+    uint8_t *src_p, size_t src_n, uint64_t *toks_p, size_t toks_n,
+    uint32_t *ast_p, size_t ast_n, uint32_t *ext_p, size_t ext_n, uint32_t mod_root,
+    uint8_t *pout_p, size_t pout_n, uint32_t *pcur_p, size_t pcur_n,
+    uint8_t *bout_p, size_t bout_n, uint32_t *bcur_p, size_t bcur_n
+);
+#define CALL_PRELUDE(out, cur) al_emit_c11_prelude((out).ptr, (out).len, (cur).ptr, (cur).len)
+#define CALL_PARSE(src, fid, toks, scr, ast, ext, st, syms, sst) \
+    al1_parse_and_index((src).ptr, (src).len, (fid), (toks).ptr, (toks).len, (scr).ptr, (scr).len, \
+        (ast).ptr, (ast).len, (ext).ptr, (ext).len, (st).ptr, (st).len, (syms).ptr, (syms).len, (sst).ptr, (sst).len)
+#define CALL_EMIT(src, toks, ast, ext, root, pout, pcur, bout, bcur) \
+    al1_emit_both((src).ptr, (src).len, (toks).ptr, (toks).len, (ast).ptr, (ast).len, (ext).ptr, (ext).len, (root), \
+        (pout).ptr, (pout).len, (pcur).ptr, (pcur).len, (bout).ptr, (bout).len, (bcur).ptr, (bcur).len)
+#else
+extern void al_emit_c11_prelude(al_span_u8 out, al_span_u32 cur);
+extern uint32_t al1_parse_and_index(
+    al_span_u8 src, uint32_t file_id, al_span_u64 toks, al_span_u8 scratch,
+    al_span_u32 ast, al_span_u32 extra, al_span_u32 st, al_span_u64 syms, al_span_u32 sym_st
+);
+extern void al1_emit_both(
+    al_span_u8 src, al_span_u64 toks, al_span_u32 ast, al_span_u32 extra, uint32_t mod_root,
+    al_span_u8 proto_out, al_span_u32 pcur, al_span_u8 body_out, al_span_u32 bcur
+);
+#define CALL_PRELUDE(out, cur) al_emit_c11_prelude((out), (cur))
+#define CALL_PARSE(src, fid, toks, scr, ast, ext, st, syms, sst) \
+    al1_parse_and_index((src), (fid), (toks), (scr), (ast), (ext), (st), (syms), (sst))
+#define CALL_EMIT(src, toks, ast, ext, root, pout, pcur, bout, bcur) \
+    al1_emit_both((src), (toks), (ast), (ext), (root), (pout), (pcur), (bout), (bcur))
+#endif
+
+static uint64_t al1_now_ns(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC_RAW, &ts);
+    return (uint64_t)ts.tv_sec * 1000000000ULL + (uint64_t)ts.tv_nsec;
+}
+
+static uint8_t *al1_read_file(const char *path, size_t *out_len) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return NULL;
+    fseek(f, 0, SEEK_END);
+    long sz = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    if (sz < 0) { fclose(f); return NULL; }
+    uint8_t *buf = (uint8_t *)malloc((size_t)sz + 1);
+    if (!buf) { fclose(f); return NULL; }
+    *out_len = fread(buf, 1, (size_t)sz, f);
+    buf[*out_len] = 0;
+    fclose(f);
+    return buf;
+}
+
+static uint32_t al1_run_bundle(
+    int nfiles, uint8_t **bufs, size_t *lens,
+    al_span_u64 toks, al_span_u8 scratch, al_span_u32 ast, al_span_u32 extra, al_span_u32 st,
+    al_span_u64 syms, al_span_u32 sym_st,
+    al_span_u8 pout, al_span_u32 pcur, al_span_u8 bout, al_span_u32 bcur
+) {
+    pcur.ptr[0] = 0; pcur.ptr[1] = 0; pcur.ptr[2] = 0;
+    bcur.ptr[0] = 0; bcur.ptr[1] = 0; bcur.ptr[2] = 0;
+    sym_st.ptr[0] = 0; sym_st.ptr[1] = 0;
+    CALL_PRELUDE(pout, pcur);
+    for (int i = 0; i < nfiles; ++i) {
+        al_span_u8 src = { bufs[i], lens[i] };
+        uint32_t root = CALL_PARSE(src, (uint32_t)i, toks, scratch, ast, extra, st, syms, sym_st);
+        if (st.ptr[3] != 0) return (uint32_t)((i + 1) * 100000U + st.ptr[3]);
+        CALL_EMIT(src, toks, ast, extra, root, pout, pcur, bout, bcur);
+    }
+    return 0;
+}
+
+int main(int argc, char **argv) {
+    if (argc < 4) {
+        fprintf(stderr, "usage:\n  %s emit-c -o <out.c> <file1.al> ...\n  %s bench <iters> <file1.al> ...\n", argv[0], argv[0]);
+        return 1;
+    }
+    bool is_bench = (strcmp(argv[1], "bench") == 0);
+    int iters = 1;
+    const char *out_path = NULL;
+    int first_file = 2;
+    if (is_bench) {
+        iters = atoi(argv[2]);
+        if (iters < 1) iters = 1;
+        first_file = 3;
+    } else if (strcmp(argv[1], "emit-c") == 0 && strcmp(argv[2], "-o") == 0 && argc >= 5) {
+        out_path = argv[3];
+        first_file = 4;
+    } else {
+        fprintf(stderr, "invalid arguments\n");
+        return 1;
+    }
+
+    int nfiles = argc - first_file;
+    uint8_t **bufs = (uint8_t **)calloc((size_t)nfiles, sizeof(uint8_t *));
+    size_t *lens = (size_t *)calloc((size_t)nfiles, sizeof(size_t));
+    size_t total_in = 0;
+    for (int i = 0; i < nfiles; ++i) {
+        bufs[i] = al1_read_file(argv[first_file + i], &lens[i]);
+        if (!bufs[i]) { fprintf(stderr, "al1: cannot read '%s'\n", argv[first_file + i]); return 2; }
+        total_in += lens[i];
+    }
+
+    al_span_u64 toks    = { (uint64_t *)calloc(32768, sizeof(uint64_t)), 32768 };
+    al_span_u8  scratch = { (uint8_t *)calloc(32, 1), 32 };
+    al_span_u32 ast     = { (uint32_t *)calloc(131072, sizeof(uint32_t)), 131072 };
+    al_span_u32 extra   = { (uint32_t *)calloc(65536, sizeof(uint32_t)), 65536 };
+    al_span_u32 st      = { (uint32_t *)calloc(8, sizeof(uint32_t)), 8 };
+    al_span_u64 syms    = { (uint64_t *)calloc(16384, sizeof(uint64_t)), 16384 };
+    al_span_u32 sym_st  = { (uint32_t *)calloc(4, sizeof(uint32_t)), 4 };
+    al_span_u8  pout    = { (uint8_t *)malloc(512U * 1024U), 512U * 1024U };
+    al_span_u32 pcur    = { (uint32_t *)calloc(4, sizeof(uint32_t)), 4 };
+    al_span_u8  bout    = { (uint8_t *)malloc(4U * 1024U * 1024U), 4U * 1024U * 1024U };
+    al_span_u32 bcur    = { (uint32_t *)calloc(4, sizeof(uint32_t)), 4 };
+
+    uint32_t rc = al1_run_bundle(nfiles, bufs, lens, toks, scratch, ast, extra, st, syms, sym_st, pout, pcur, bout, bcur);
+    if (rc != 0) { fprintf(stderr, "al1: compile failed (code=%u)\n", rc); return 3; }
+
+    uint32_t total_out = pcur.ptr[0] + bcur.ptr[0];
+    if (is_bench) {
+        uint64_t t0 = al1_now_ns();
+        uint64_t sink = 0;
+        for (int it = 0; it < iters; ++it) {
+            (void)al1_run_bundle(nfiles, bufs, lens, toks, scratch, ast, extra, st, syms, sym_st, pout, pcur, bout, bcur);
+            sink += pcur.ptr[0] + bcur.ptr[0];
+        }
+        uint64_t dt_ns = al1_now_ns() - t0;
+        double ms = (double)dt_ns / 1e6 / (double)iters;
+        double mb_s = ((double)total_in * (double)iters / (1024.0 * 1024.0)) / ((double)dt_ns / 1e9);
+        printf("PURE-AL Stage-1/2 (Lex+Parse+Sema+EmitC11, 1-pass): %d files, %zu B -> %u B C11 (%u syms) | %.3f ms/pass (%.1f MB/s) [sink=%llu]\n",
+            nfiles, total_in, total_out, sym_st.ptr[0], ms, mb_s, (unsigned long long)sink);
+    } else if (out_path) {
+        FILE *of = fopen(out_path, "wb");
+        if (!of) { fprintf(stderr, "al1: cannot open '%s'\n", out_path); return 4; }
+        fwrite(pout.ptr, 1, pcur.ptr[0], of);
+        fwrite(bout.ptr, 1, bcur.ptr[0], of);
+        fclose(of);
+        printf("al1: compiled %d files (%zu B) -> %s (%u B C11, %u symbols)\n",
+            nfiles, total_in, out_path, total_out, sym_st.ptr[0]);
+    }
+    return 0;
+}

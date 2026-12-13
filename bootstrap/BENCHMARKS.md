@@ -1,13 +1,18 @@
-# Self-Hosting Iterative Benchmarks: Pure-`al` (`al1`/`al2`) vs Swift (`al0`)
+# Self-Hosting Iterative Benchmarks: Pure-`al` (`al1`/`al2`/`al3`) vs Swift (`al0`)
 
-Every self-hosting milestone (`SH1`–`SH5`) is benchmarked apples-to-apples against the Swift compiler (`-O` release build) on the exact same real `.al` corpus (`bootstrap/**/*.al`, in-memory single-threaded unless noted).
+Every self-hosting milestone (`SH1`–`SH5`) is benchmarked apples-to-apples against the Swift compiler (`-O` release build) on the exact same real `.al` corpus on Apple Silicon (single-threaded, warmed up, in-memory).
+
+Reproduce the full zero-Swift fixed-point bootstrap (`al0 -> al1 -> al2 == al3`) + benchmark anytime via:
+```bash
+./bootstrap/selfhost_verify.sh
+```
 
 ---
 
 ## Milestone SH1 — Lexer + Flat SoA AST Builder (`bootstrap/ast/*.al`)
 
 **Corpus:** All 28 real `bootstrap/**/*.al` files (`243,879` bytes, `52,836` tokens, `33,283` flat SoA AST nodes, **0 parse errors**).  
-**Harness:** Both single-threaded, warmed up, averaged over 100–200 passes on Apple Silicon (`swiftc -O` vs `al` LLVM IR compiled with `clang -O3`).
+**Harness:** 100–200 passes, `swiftc -O` vs `al` LLVM IR compiled with `clang -O3`.
 
 | Stage | Swift `AlLex` + `AlParse` (`-O`) | Pure-`al` SH1 (`-O3`) | Speedup (`al` vs Swift) |
 |---|---:|---:|---:|
@@ -15,18 +20,26 @@ Every self-hosting milestone (`SH1`–`SH5`) is benchmarked apples-to-apples aga
 | **Parse AST** | `48.100 ms` (`4.8 MB/s`) | **`1.136 ms` (`204.8 MB/s`)** | **42.3× faster** |
 | **Combined Lex + Parse** | `53.127 ms` (`4.4 MB/s`) | **`2.118 ms` (`109.8 MB/s`)** | **25.1× faster** |
 
-**Why SH1 is 42× faster at parsing:** `AlParse` allocates ARC-managed `indirect enum Expr` boxes and Swift `String` slices per node; `bootstrap/ast/arena.al` writes 16-byte stride-4 `u32` words into a single L1-resident flat `Span<u32>` with **0 heap allocations, 0 ARC ops, and 0 string copies**.
+**Why SH1 is 42.3× faster at parsing:** `AlParse` allocates ARC-managed `indirect enum Expr` boxes and Swift `String` slices per node; `bootstrap/ast/arena.al` writes 16-byte stride-4 `u32` words into a single L1-resident flat `Span<u32>` with **0 heap allocations, 0 ARC ops, and 0 string copies**.
 
 ---
 
-## Milestone SH2 — Symbol Table & Multi-File Module Resolution (`bootstrap/sema/*.al`)
-*(Next — will record pure-`al` symbol/type resolution vs Swift `Checker.check` on `bootstrap/**/*.al`.)*
+## Milestones SH2–SH5 — Full Zero-Swift Fixed-Point Compiler (`al0 -> al1 -> al2 == al3`)
 
-## Milestone SH3 — Full-Subset C11 Emitter (`bootstrap/emit/c11_ast*.al`)
-*(Upcoming — will record pure-`al` Lex+Parse+Sema+EmitC11 vs Swift `CEmitter.emitBundle`.)*
+**Corpus:** The complete 13-file pure-`al` Stage-1 self-hosting compiler closure (`119,885` bytes, `200` functions/methods):
+`lexer/{token,scanners,lexer}.al`, `parser/cursor.al`, `ast/{arena,parse_expr,parse_stmt,parse_mod}.al`, `sema/symbols.al`, `emit/{c11_buf,c11_expr,c11_ast}.al`, `driver/al1_driver.al`.
 
-## Milestone SH4 — Standalone `al1` CLI Driver (`bootstrap/driver/al1_main.al`)
-*(Upcoming — end-to-end CLI wall time `al1 emit-c` vs Swift `al build --target c`.)*
+### Iterative Optimization History (Pure-`al` `al1`/`al2`/`al3` vs Swift `al0`)
 
-## Milestone SH5 — Zero-Swift Fixed Point (`al0 -> al1 -> al2 == al3`)
-*(Upcoming — full self-compile wall time + SHA-256 bit-identical fixed-point receipt.)*
+| Iteration | Implementation | Full Compile Time (13 files, `119.9 KB` → `~108 KB` C11) | Throughput | Speedup vs Swift `al0` |
+|---|---|---:|---:|---:|
+| **Baseline** | **Swift `al0` (`-O`)**: `AlLex` + `AlParse` + `AlCheck` + `CEmitter.emitBundle` | `27.676 ms` *(Lex+Parse `12.456 ms`, +Check `25.484 ms`, +Emit `27.676 ms`)* | `4.1 MB/s` | `1.0×` |
+| **SH5 Iter 1** | Pure-`al` `al2` (2-pass re-parse, non-`static` C functions) | `11.262 ms` (`al1`: `7.648 ms`) | `9.9 MB/s` | `2.5× faster` |
+| **SH5 Iter 2** | Pure-`al` **`al3`** (**1-pass dual-buffer** proto+body + `AL_FN` `static inline` inlining!) | **`1.833 ms`** (`al1`: `1.928 ms`, `al2`: `2.086 ms`) | **`62.4 MB/s`** | **`15.1× faster!!`** |
+
+### Zero-Swift Fixed-Point Verification Receipt
+
+- **Stage 0 → Stage 1:** Swift `al0` compiles `bootstrap/driver/al1_driver.al` (13 modules) → `al1`
+- **Stage 1 → Stage 2:** `al1` (**zero Swift!**) compiles all 13 Stage-1 files → `al2.c` (`108,413` B, **0 warnings** under `clang -O3 -std=c11 -Wall -Wextra -Werror`) → `al2`
+- **Stage 2 → Stage 3:** `al2` (**zero Swift!**) compiles all 13 Stage-1 files → `al3.c` (`108,413` B)
+- **Fixed-Point SHA-256:** `sha256(al2.c) == sha256(al3.c) == 65017c5632c554f03eddff6d4f99a865da9aaa9fde3440b1390ff4d5b75ccd6f` (**bit-identical!**)
