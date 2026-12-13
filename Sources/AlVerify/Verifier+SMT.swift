@@ -201,6 +201,13 @@ extension Verifier {
         ctx.assumptions.append("(assert (= \(sym) (bvsub \(effHiSMT) \(loSMT))))")
         ctx.spanLengths[name] = sym
         ctx.spanElemTypes[name] = elemTy
+        if case .ident(let bName) = base {
+            if let parentOrigin = ctx.spanSliceOrigins[bName] {
+                ctx.spanSliceOrigins[name] = (parentOrigin.base, "(bvadd \(parentOrigin.offsetSMT) \(loSMT))")
+            } else {
+                ctx.spanSliceOrigins[name] = (bName, loSMT)
+            }
+        }
         env[name] = SMTBinding(smt: sym, type: .span(elemTy))
         return true
     }
@@ -225,6 +232,14 @@ extension Verifier {
                 if bindSliceBinding(name: name, val: val, env: &env, ctx: &ctx) { return nil }
                 let ty = tyExpr.map(resolveScalarType) ?? inferExprType(val, env: env, hint: targetType)
                 let lowered = lowerExpr(val, env: env, ctx: &ctx, hint: ty)
+                if let layout = scalarStructLayout(for: ty, layouts: ctx.structLayouts) {
+                    env[name] = SMTBinding(smt: lowered, type: ty)
+                    for field in layout.fields {
+                        let fSym = ctx.havoc(field.type, prefix: "\(name)_\(field.name)")
+                        env["\(name).\(field.name)"] = SMTBinding(smt: fSym, type: field.type)
+                    }
+                    return nil
+                }
                 let sym = ctx.fresh(name)
                 ctx.decls.append("(declare-const \(sym) \(smtSort(for: ty)))")
                 ctx.assumptions.append("(assert (= \(sym) \(lowered)))")
@@ -403,8 +418,22 @@ extension Verifier {
                     ctx.addSafety(name: "span_index_in_bounds", condition: "(bvult \(idxSMT) \(lenSym))")
                 }
                 let elemTy = ctx.spanElemTypes[base] ?? hint
+                if let origin = ctx.spanSliceOrigins[base] {
+                    let rootArr = ctx.spanArray(for: origin.base, elemType: elemTy)
+                    return "(select \(rootArr) (bvadd \(origin.offsetSMT) \(idxSMT)))"
+                }
                 let arrSym = ctx.spanArray(for: base, elemType: elemTy)
                 return "(select \(arrSym) \(idxSMT))"
+            case .range(let startExpr, let endExpr, let inclusive):
+                let loSMT = lowerExpr(startExpr, env: env, ctx: &ctx, hint: .usize)
+                let hiSMT = lowerExpr(endExpr, env: env, ctx: &ctx, hint: .usize)
+                ctx.addSafety(name: "range_order", condition: "(bvule \(loSMT) \(hiSMT))")
+                let effHi = inclusive ? "(bvadd \(hiSMT) (_ bv1 64))" : hiSMT
+                return "(bvsub \(effHi) \(loSMT))"
+            case .arrayLit(let elems):
+                return "(_ bv\(elems.count) 64)"
+            case .dictLit(let entries):
+                return "(_ bv\(entries.count) 64)"
             case .slice(let base, let startExpr, let endExpr, let inclusive):
                 let baseLen: String? =
                     if case .ident(let bName) = base { ctx.spanLengths[bName] } else { nil }
