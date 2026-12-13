@@ -153,7 +153,7 @@ extension Verifier {
         else { return false }
         let lenSMT = lowerExpr(lenArg.value, env: env, ctx: &ctx, hint: .usize)
         let sym = ctx.fresh("\(name)_len")
-        ctx.decls.append("(declare-const \(sym) (_ BitVec 32))")
+        ctx.decls.append("(declare-const \(sym) (_ BitVec 64))")
         ctx.assumptions.append("(assert (= \(sym) \(lenSMT)))")
         ctx.spanLengths[name] = sym
         let elemTy: AlType = allocFn.hasSuffix("u64") ? .u64 : (allocFn.hasSuffix("u32") ? .u32 : .u8)
@@ -222,7 +222,9 @@ extension Verifier {
                     ctx.addSafety(name: "span_index_in_bounds", condition: "(bvult \(idxSMT) \(lenSym))")
                 }
                 let elemTy = ctx.spanElemTypes[target] ?? .u8
-                _ = lowerExpr(val, env: env, ctx: &ctx, hint: elemTy)
+                let valSMT = lowerExpr(val, env: env, ctx: &ctx, hint: elemTy)
+                let prevArr = ctx.spanArray(for: target, elemType: elemTy)
+                ctx.spanArrays[target] = "(store \(prevArr) \(idxSMT) \(valSMT))"
                 return nil
             case .memberAssign(let target, let field, let op, let val):
                 let key = "\(target).\(field)"
@@ -330,9 +332,8 @@ extension Verifier {
                     ctx.addSafety(name: "span_index_in_bounds", condition: "(bvult \(idxSMT) \(lenSym))")
                 }
                 let elemTy = ctx.spanElemTypes[base] ?? hint
-                let sym = ctx.fresh("elem")
-                ctx.decls.append("(declare-const \(sym) \(smtSort(for: elemTy)))")
-                return sym
+                let arrSym = ctx.spanArray(for: base, elemType: elemTy)
+                return "(select \(arrSym) \(idxSMT))"
             case .unary(let op, let inner):
                 let lowered = lowerExpr(inner, env: env, ctx: &ctx, hint: hint)
                 switch op {

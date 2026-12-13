@@ -37,6 +37,35 @@ extension Verifier {
         }
     }
 
+    private static func collectModifiedArrays(in block: BlockExpr) -> Set<String> {
+        var modified: Set<String> = []
+        for stmt in block.statements {
+            switch stmt {
+                case .indexAssign(let target, _, _): modified.insert(target)
+                case .forRange(let l): modified.formUnion(collectModifiedArrays(in: l.body))
+                case .forCond(let l): modified.formUnion(collectModifiedArrays(in: l.body))
+                case .deferStmt(_, let db): modified.formUnion(collectModifiedArrays(in: db))
+                case .expr(.ifExpr(_, let t, let e)):
+                    modified.formUnion(collectModifiedArrays(in: t))
+                    if let e { modified.formUnion(collectModifiedArrays(in: e)) }
+                case .expr(.switchExpr(_, let arms)):
+                    for a in arms { modified.formUnion(collectModifiedArrays(in: a.body)) }
+                default: break
+            }
+        }
+        return modified
+    }
+
+    private static func havocArrays(_ names: Set<String>, ctx: inout SMTContext) {
+        for name in names.sorted() where ctx.spanArrays[name] != nil || ctx.spanElemTypes[name] != nil {
+            let elemTy = ctx.spanElemTypes[name] ?? .u8
+            let freshArr = ctx.fresh("havoc_arr_\(name)")
+            ctx.decls.append("(declare-const \(freshArr) (Array (_ BitVec 64) \(smtSort(for: elemTy))))")
+            ctx.spanArrays[name] = freshArr
+            ctx.usesArrays = true
+        }
+    }
+
     static func emitForRangeBoundsCheck(
         _ loop: ForRangeStmt,
         env: inout [String: SMTBinding],
@@ -45,10 +74,12 @@ extension Verifier {
         let startSMT = lowerExpr(loop.start, env: env, ctx: &ctx, hint: .usize)
         let endSMT = lowerExpr(loop.end, env: env, ctx: &ctx, hint: .usize)
         let modified = collectModifiedVars(in: loop.body)
+        let modifiedArrs = collectModifiedArrays(in: loop.body)
         let sym = ctx.fresh("idx")
-        ctx.decls.append("(declare-const \(sym) (_ BitVec 32))")
+        ctx.decls.append("(declare-const \(sym) (_ BitVec 64))")
         var bodyEnv = env
         havocVars(modified, in: &bodyEnv, ctx: &ctx)
+        havocArrays(modifiedArrs, ctx: &ctx)
         bodyEnv[loop.binding] = SMTBinding(smt: sym, type: .usize)
 
         let upperCmp = loop.inclusive ? "(bvule \(sym) \(endSMT))" : "(bvult \(sym) \(endSMT))"
@@ -56,8 +87,9 @@ extension Verifier {
         _ = lowerBlock(loop.body, env: &bodyEnv, ctx: &ctx, targetType: .void)
         ctx.pathGuard.removeLast()
 
-        // Boogie/Dafny sound post-loop havoc: variables mutated inside the loop have unknown post-loop values.
+        // Boogie/Dafny sound post-loop havoc: variables & arrays mutated inside the loop have unknown post-loop values.
         havocVars(modified, in: &env, ctx: &ctx)
+        havocArrays(modifiedArrs, ctx: &ctx)
     }
 
     static func emitLoopTerminationCheck(
@@ -67,6 +99,7 @@ extension Verifier {
     ) {
         guard let limitExpr = loop.limit else { return }
         let modified = collectModifiedVars(in: loop.body)
+        let modifiedArrs = collectModifiedArrays(in: loop.body)
 
         // 1. Invariant base check on entry state (before havoc)
         if let invExpr = loop.invariant {
@@ -78,6 +111,7 @@ extension Verifier {
         var iterEnv = env
         if loop.invariant != nil {
             havocVars(modified, in: &iterEnv, ctx: &ctx)
+            havocArrays(modifiedArrs, ctx: &ctx)
         }
         if let invExpr = loop.invariant {
             let invAssumed = lowerExpr(invExpr, env: iterEnv, ctx: &ctx, hint: .bool)
@@ -110,8 +144,9 @@ extension Verifier {
         ctx.pathGuard.removeLast()
         if loop.invariant != nil { ctx.pathGuard.removeLast() }
 
-        // 3. Sound post-loop state: havoc modified vars, assume invariant BEFORE checking !cond
+        // 3. Sound post-loop state: havoc modified vars & arrays, assume invariant BEFORE checking !cond
         havocVars(modified, in: &env, ctx: &ctx)
+        havocArrays(modifiedArrs, ctx: &ctx)
         if let invExpr = loop.invariant {
             let postInv = lowerExpr(invExpr, env: env, ctx: &ctx, hint: .bool)
             ctx.assumptions.append("(assert \(postInv))")
@@ -169,17 +204,35 @@ extension Verifier {
         hint: AlType
     ) -> String {
         let condSMT = lowerExpr(cond, env: env, ctx: &ctx, hint: .bool)
+        let savedArrays = ctx.spanArrays
         var tEnv = env
         ctx.pathGuard.append(condSMT)
         let tVal = lowerBlock(thenB, env: &tEnv, ctx: &ctx, targetType: hint)
+        let thenArrays = ctx.spanArrays
         ctx.pathGuard.removeLast()
 
+        ctx.spanArrays = savedArrays
         var eEnv = env
         ctx.pathGuard.append("(not \(condSMT))")
         let eVal =
             elseB.map { lowerBlock($0, env: &eEnv, ctx: &ctx, targetType: hint) }
             ?? bvConst(0, width: hint.portableBitWidth ?? 32)
+        let elseArrays = ctx.spanArrays
         ctx.pathGuard.removeLast()
+
+        // Merge any `QF_ABV` arrays mutated in either branch via SSA `(ite cond thenArr elseArr)`.
+        var merged = savedArrays
+        for key in Set(thenArrays.keys).union(elseArrays.keys).sorted() {
+            let tArr = thenArrays[key] ?? savedArrays[key]
+            let eArr = elseArrays[key] ?? savedArrays[key]
+            if let tArr, let eArr, tArr != eArr {
+                merged[key] = "(ite \(condSMT) \(tArr) \(eArr))"
+                ctx.usesArrays = true
+            } else if let a = tArr ?? eArr {
+                merged[key] = a
+            }
+        }
+        ctx.spanArrays = merged
         return "(ite \(condSMT) \(tVal) \(eVal))"
     }
 

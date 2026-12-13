@@ -249,4 +249,117 @@ struct InstitutionalAssuranceTests {
         let dis = armMod.functions.first?.disassembly.joined(separator: "\n") ?? ""
         #expect(dis.contains("msr dit, #1") && dis.contains("csdb") && dis.contains("msr dit, #0"))
     }
+
+    @Test("QF_ABV proves Span read-after-write & 64-bit usize catches 32-bit truncation")
+    func verifiesQFABVAnd64BitUsize() throws {
+        // 1. QF_ABV read-after-write: writing `val` to `buf[idx]` and reading `buf[idx]` proves `result == val`!
+        let arrayProofSrc = """
+            proven mod test.qfabv
+            pub fun write_then_read(mut buf: Span<u32>, idx: usize, val: u32) -> u32
+            spec {
+                requires idx < buf.len
+                ensures result == val
+            } {
+                buf[idx] = val
+                buf[idx]
+            }
+
+            pub fun write_disjoint_preserves(mut buf: Span<u32>, val: u32) -> u32
+            spec {
+                requires buf.len >= 2
+                ensures result == val
+            } {
+                buf[0] = val
+                buf[1] = val ^ 0xFF
+                buf[0]
+            }
+            """
+        let arrChecked = Checker.check(try Parser.parse(arrayProofSrc))
+        #expect(arrChecked.isValid, "diags: \(arrChecked.diagnostics)")
+        let arrReport = Verifier.verify(arrChecked)
+        #expect(arrReport.allProven, "QF_ABV read-after-write must prove: \(arrReport.receipts)")
+        let arrExported = Verifier.exportSMTObligations(arrChecked)
+        #expect(arrExported.contains { $0.smtLib2.contains("(set-logic QF_ABV)") && $0.smtLib2.contains("(store ") })
+
+        // 2. QF_ABV rejects false postcondition after store
+        let badArraySrc = """
+            proven mod test.qfabv_bad
+            pub fun bad_read(mut buf: Span<u32>, idx: usize, val: u32) -> u32
+            spec {
+                requires idx < buf.len
+                ensures result == (val ^ 1)
+            } {
+                buf[idx] = val
+                buf[idx]
+            }
+            """
+        let badArrReport = Verifier.verify(Checker.check(try Parser.parse(badArraySrc)))
+        #expect(!badArrReport.allProven, "QF_ABV must reject false content postcondition!")
+
+        // 3. 64-bit usize catches 32-bit truncation bug!
+        let trunc64Src = """
+            proven mod test.usize64_trunc
+            pub fun trunc_bug(_ x: usize) -> u64
+            spec {
+                ensures result == (x as u64)
+            } {
+                (x as u64) & 0xFFFFFFFF
+            }
+            """
+        let truncReport = Verifier.verify(Checker.check(try Parser.parse(trunc64Src)))
+        #expect(!truncReport.allProven, "64-bit usize must catch 32-bit masking truncation!")
+    }
+
+    @Test("Void callee requires is enforced at call sites & O(1) interval∩tnum tnum_step detects empty intersections")
+    func enforcesVoidCalleeRequiresAndTnumStep() throws {
+        // 1. Soundness regression: calling a void callee without satisfying its `requires` MUST fail!
+        let badVoidCallSrc = """
+            proven mod test.void_req_bad
+            fun need(_ x: u32)
+            spec {
+                requires x > 0
+            } {
+                let _y: u32 = 10 / x
+            }
+            pub fun bad_caller(_ x: u32) -> u32
+            spec { ensures result == x } {
+                need(x)
+                x
+            }
+            """
+        let badReport = Verifier.verify(Checker.check(try Parser.parse(badVoidCallSrc)))
+        #expect(!badReport.allProven, "Void callee `requires x > 0` MUST be rejected when caller does not prove x > 0!")
+
+        let goodVoidCallSrc = """
+            proven mod test.void_req_good
+            fun need(_ x: u32)
+            spec {
+                requires x > 0
+            } {
+                let _y: u32 = 10 / x
+            }
+            pub fun good_caller(_ x: u32) -> u32
+            spec {
+                requires x > 0
+                ensures result == x
+            } {
+                need(x)
+                x
+            }
+            """
+        let goodReport = Verifier.verify(Checker.check(try Parser.parse(goodVoidCallSrc)))
+        #expect(goodReport.allProven, "Satisfied void callee `requires` should verify cleanly: \(goodReport.receipts)")
+
+        // 2. O(1) tnum_step exact interval ∩ bitmask emptiness check (Nov 2026 arXiv:2611.23584)
+        // Even numbers only (bit 0 fixed to 0: value=0, mask=~1):
+        let evenIn5to5 = AbstractBV(width: 8, lo: 5, hi: 5, value: 0, mask: 0xFE)
+        #expect(evenIn5to5.isEmpty, "No even integer lies in [5, 5]")
+        #expect(evenIn5to5.tnumStep(atLeast: 5) == 6)
+
+        // Numbers with bit 2 set (value=4, mask=0xFB) in [1, 3] is empty; first >= 1 is 4!
+        let bit2Set = AbstractBV(width: 8, lo: 1, hi: 3, value: 4, mask: 0xFB)
+        #expect(bit2Set.isEmpty)
+        #expect(bit2Set.tnumStep(atLeast: 1) == 4)
+        #expect(!AbstractBV(width: 8, lo: 1, hi: 4, value: 4, mask: 0xFB).isEmpty)
+    }
 }

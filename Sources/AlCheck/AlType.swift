@@ -44,13 +44,13 @@ public indirect enum AlType: Sendable, Equatable, Hashable {
 
     public var isInt: Bool { isSignedInt || isUnsignedInt }
 
-    /// Portable bit width for verification (`usize` is verified at 32-bit so `wasm32` never overflows).
+    /// Portable 64-bit ABI bit width for formal verification (`usize` matches 64-bit native ABI).
     public var portableBitWidth: Int? {
         switch unwrappedSecret {
             case .u8: return 8
             case .u16: return 16
-            case .u32, .i32, .usize: return 32
-            case .u64, .i64: return 64
+            case .u32, .i32: return 32
+            case .u64, .i64, .usize: return 64
             default: return nil
         }
     }

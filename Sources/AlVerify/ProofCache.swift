@@ -5,7 +5,7 @@ internal import Foundation
 public final class ProofCache: @unchecked Sendable {
     public static let shared = ProofCache()
     /// Version stamp folded into every proof cache key so encoder/solver upgrades never serve stale proofs.
-    public static let schemaVersion = "al-verify-v2|formalsat-qf_bv"
+    public static let schemaVersion = "al-verify-v4|formalsat-qf_abv64-slice-tnum"
 
     private let lock = NSLock()
     private var entries: [String: VerificationStatus] = [:]

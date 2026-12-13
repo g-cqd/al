@@ -25,26 +25,59 @@ extension Verifier {
         else {
             return bvConst(0, width: hint.portableBitWidth ?? 32)
         }
-        // Modular verification: void callees with their own `spec` are already verified directly.
-        if entry.sig.returnType == .void, entry.decl.spec != nil {
-            return bvConst(0, width: hint.portableBitWidth ?? 32)
-        }
-
         let prevSpanLengths = ctx.spanLengths
         let prevSpanElemTypes = ctx.spanElemTypes
+        let prevSpanArrays = ctx.spanArrays
         var subEnv: [String: SMTBinding] = [:]
+        var callSpanArrays: [String: String] = [:]
+        var mutSpanOutArgs: [(param: String, callerArg: String)] = []
         for (param, (arg, pTy)) in zip(entry.decl.params, zip(args, entry.sig.params)) {
             let lowered = lowerExpr(arg.value, env: env, ctx: &ctx, hint: pTy)
             subEnv[param.name] = SMTBinding(smt: lowered, type: pTy)
             if case .span(let elem) = pTy.unwrappedSecret {
                 ctx.spanLengths[param.name] = lowered
                 ctx.spanElemTypes[param.name] = elem
+                if let argIdent = extractSpanIdent(arg.value) {
+                    callSpanArrays[param.name] = ctx.spanArray(for: argIdent, elemType: elem)
+                    if param.mode == .mut {
+                        mutSpanOutArgs.append((param: param.name, callerArg: argIdent))
+                    }
+                }
+            }
+        }
+        ctx.spanArrays = callSpanArrays
+
+        defer {
+            let postCallArrays = ctx.spanArrays
+            ctx.spanLengths = prevSpanLengths
+            ctx.spanElemTypes = prevSpanElemTypes
+            ctx.spanArrays = prevSpanArrays
+            for link in mutSpanOutArgs {
+                if let updated = postCallArrays[link.param] {
+                    ctx.spanArrays[link.callerArg] = updated
+                }
             }
         }
 
-        defer {
-            ctx.spanLengths = prevSpanLengths
-            ctx.spanElemTypes = prevSpanElemTypes
+        // Modular verification for void callees with their own `spec`:
+        // Soundness: ALWAYS verify callee `requires` at the call site and havoc any `mut Span` arguments!
+        if entry.sig.returnType == .void, let spec = entry.decl.spec {
+            let safeKey = String(key.map { $0 == "." ? "_" : $0 })
+            let prevEnc = ctx.enclosingType
+            if key.contains(".") { ctx.enclosingType = String(key.split(separator: ".").first ?? "") }
+            for req in spec.requires {
+                let reqSMT = lowerExpr(req, env: subEnv, ctx: &ctx, hint: .bool)
+                ctx.addSafety(name: "callee_requires_\(safeKey)", condition: reqSMT)
+            }
+            ctx.enclosingType = prevEnc
+            for link in mutSpanOutArgs {
+                let elemTy = ctx.spanElemTypes[link.param] ?? .u8
+                let freshArr = ctx.fresh("havoc_arr_\(link.callerArg)")
+                ctx.decls.append("(declare-const \(freshArr) (Array (_ BitVec 64) \(smtSort(for: elemTy))))")
+                ctx.spanArrays[link.param] = freshArr
+                ctx.usesArrays = true
+            }
+            return bvConst(0, width: hint.portableBitWidth ?? 32)
         }
 
         if let summary = tryModularSummary(key: key, entry: entry, argCount: args.count, subEnv: &subEnv, ctx: &ctx) {
@@ -58,6 +91,14 @@ extension Verifier {
         ctx.inlineDepth -= 1
         ctx.enclosingType = prevEnc
         return res
+    }
+
+    private static func extractSpanIdent(_ expr: Expr) -> String? {
+        switch expr {
+            case .ident(let n): return n
+            case .mutExpr(let inner), .moveExpr(let inner): return extractSpanIdent(inner)
+            default: return nil
+        }
     }
 
     private static func lowerBuiltinCall(

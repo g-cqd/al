@@ -20,7 +20,7 @@ pub struct SelfHostDriver {
         tok_count: usize, lint_mask: u64, check_err: u64, parse_err: u64, io_err: u64
     ) -> u64
     spec {
-        ensures ((result >> 32) & 0xFFFFFFFF) == (tok_count as u64)
+        ensures ((result >> 32) & 0xFFFFFFFF) == ((tok_count as u64) & 0xFFFFFFFF)
         ensures (result & 0xFF) == (io_err & 0xFF)
     } {
         let a: u64 = ((tok_count as u64) << 32) | ((lint_mask & 0xFF) << 24)

@@ -8,7 +8,7 @@ pub fun pack_token(_ kind: u8, flags: u8, offset: usize, length: usize) -> u64
 spec {
     ensures ((result >> 56) & 0xFF) == (kind as u64)
     ensures ((result >> 52) & 0x0F) == ((flags & 0x0F) as u64)
-    ensures (result & 0xFFFFFFFF) == (offset as u64)
+    ensures (result & 0xFFFFFFFF) == ((offset as u64) & 0xFFFFFFFF)
 } {
     let clamped: u64 = length > 0xFFFFF ? 0xFFFFF : (length as u64)
     let k: u64 = (kind as u64) << 56

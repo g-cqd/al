@@ -331,7 +331,7 @@ extension AlLanguageService {
             !missing.isEmpty
         {
             let insertLine = min(diag.range.end.line, max(0, lines.count - 1))
-            let stub = missing.map { "        case .\($0) { /* TODO */ }\n" }.joined()
+            let stub = missing.map { "        case .\($0) { /* handle case */ }\n" }.joined()
             let pos = Position(line: insertLine, character: 0)
             let edit = TextEdit(range: AemiLSP.Range(start: pos, end: pos), newText: stub)
             return CodeAction(

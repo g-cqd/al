@@ -22,6 +22,8 @@ public enum Verifier {
         var pathGuard: [String] = []
         var spanLengths: [String: String] = [:]
         var spanElemTypes: [String: AlType] = [:]
+        var spanArrays: [String: String] = [:]
+        var usesArrays: Bool = false
         var structLayouts: [String: StructLayout] = [:]
         var functions: [String: (decl: FunctionDecl, sig: FunctionSignature)] = [:]
         var enclosingType: String?
@@ -31,6 +33,15 @@ public enum Verifier {
         mutating func fresh(_ prefix: String = "v") -> String {
             counter += 1
             return "\(prefix)_\(counter)"
+        }
+
+        mutating func spanArray(for base: String, elemType: AlType) -> String {
+            if let existing = spanArrays[base] { return existing }
+            let sym = fresh("arr_\(base)")
+            decls.append("(declare-const \(sym) (Array (_ BitVec 64) \(smtSort(for: elemType))))")
+            spanArrays[base] = sym
+            usesArrays = true
+            return sym
         }
 
         mutating func addSafety(name: String, condition: String) {
@@ -222,9 +233,19 @@ public enum Verifier {
 
         var combinedSMT = ""
         for ob in obligations {
-            let script = buildScript(ctx: ctx, negatedFormula: "(not \(ob.formula))")
+            let sliced = sliceContext(
+                decls: ctx.decls,
+                assumptions: ctx.assumptions,
+                negatedFormula: "(not \(ob.formula))"
+            )
+            let script = renderScript(sliced: sliced, negatedFormula: "(not \(ob.formula))")
             combinedSMT += script
-            let status = runSMT(script: script, obligationName: ob.name)
+            let status: VerificationStatus
+            if AbstractBV.tryProveFormula(decls: sliced.decls, assumptions: sliced.assumptions, formula: ob.formula) {
+                status = .proven
+            } else {
+                status = runSMT(script: script, obligationName: ob.name)
+            }
             if status != .proven {
                 return FunctionProofReceipt(
                     functionName: req.qualifiedName,
@@ -244,9 +265,14 @@ public enum Verifier {
     }
 
     private static func buildScript(ctx: SMTContext, negatedFormula: String) -> String {
-        var script = "(set-logic QF_BV)\n"
-        if !ctx.decls.isEmpty { script += ctx.decls.joined(separator: "\n") + "\n" }
-        if !ctx.assumptions.isEmpty { script += ctx.assumptions.joined(separator: "\n") + "\n" }
+        let sliced = sliceContext(decls: ctx.decls, assumptions: ctx.assumptions, negatedFormula: negatedFormula)
+        return renderScript(sliced: sliced, negatedFormula: negatedFormula)
+    }
+
+    private static func renderScript(sliced: SlicedContext, negatedFormula: String) -> String {
+        var script = sliced.usesArrays ? "(set-logic QF_ABV)\n" : "(set-logic QF_BV)\n"
+        if !sliced.decls.isEmpty { script += sliced.decls.joined(separator: "\n") + "\n" }
+        if !sliced.assumptions.isEmpty { script += sliced.assumptions.joined(separator: "\n") + "\n" }
         script += "(assert \(negatedFormula))\n(check-sat)\n"
         return script
     }
@@ -378,7 +404,7 @@ extension Verifier {
         for (param, ty) in zip(req.fn.params, req.sig.params) {
             if case .span(let elem) = ty.unwrappedSecret {
                 let lenSym = "p_\(param.name)_len"
-                ctx.decls.append("(declare-const \(lenSym) (_ BitVec 32))")
+                ctx.decls.append("(declare-const \(lenSym) (_ BitVec 64))")
                 ctx.spanLengths[param.name] = lenSym
                 ctx.spanElemTypes[param.name] = elem
                 env[param.name] = SMTBinding(smt: lenSym, type: ty)

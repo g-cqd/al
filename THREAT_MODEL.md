@@ -8,7 +8,7 @@
 - **Package & Supply-Chain Boundary:** `AlPackage` (`al.toml` capability manifests, `CapabilitySATSolver`, `DependencyLockfile`, `SbomGenerator`).
 - **Standard Library (`stdlib/`):** memory, collections, SIMD, POSIX/TCP I/O, Apple Silicon Metal GPU, exact financial decimal arithmetic, constrained physical units, and constant-time cryptography (`ConstantTime`, `BLAKE2b`, `Argon2`, `SHA-256`, `HMAC-SHA256`, `ChaCha20`, `ML-KEM`).
 
-## Inputs & Trust Boundaries
+## Inputs
 
 | Input | Trust Level | Enforced Limits & Controls |
 |---|---|---|
