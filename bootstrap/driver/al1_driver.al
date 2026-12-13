@@ -17,6 +17,8 @@ use bootstrap.emit.c11_buf
 use bootstrap.emit.c11_expr
 use bootstrap.emit.c11_stmt
 use bootstrap.emit.c11_ast
+use bootstrap.emit.llvm_expr
+use bootstrap.emit.llvm_ast
 
 /// Stage-1 pure-`al` single-parse compiler driver (`al1`).
 pub struct Al1Driver {
@@ -98,4 +100,17 @@ pub fun al1_emit_both(
     Al1Driver.emit_both(
         src, toks, ast, extra, mod_root: mod_root, mut proto_out, mut pcur, mut body_out, mut bcur
     )
+}
+
+/// Exported pure-`al` C-ABI Stage-2 direct LLVM IR emit entrypoint (SH7).
+pub fun al1_emit_llvm(
+    _ src: Span<u8>,
+    _ toks: Span<u64>,
+    _ ast: Span<u32>,
+    _ extra: Span<u32>,
+    mod_root: u32,
+    mut out: Span<u8>,
+    mut cur: Span<u32>
+) -> usize {
+    LlvmAstEmit.emit_module(src, toks, ast, extra, mod_root: mod_root, mut out, mut cur)
 }

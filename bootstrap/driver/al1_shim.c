@@ -29,6 +29,11 @@ extern void al1_emit_both(
     uint8_t *pout_p, size_t pout_n, uint32_t *pcur_p, size_t pcur_n,
     uint8_t *bout_p, size_t bout_n, uint32_t *bcur_p, size_t bcur_n
 );
+extern size_t al1_emit_llvm(
+    uint8_t *src_p, size_t src_n, uint64_t *toks_p, size_t toks_n,
+    uint32_t *ast_p, size_t ast_n, uint32_t *ext_p, size_t ext_n, uint32_t mod_root,
+    uint8_t *out_p, size_t out_n, uint32_t *cur_p, size_t cur_n
+);
 #define CALL_PRELUDE(out, cur) al_emit_c11_prelude((out).ptr, (out).len, (cur).ptr, (cur).len)
 #define CALL_PARSE(src, fid, toks, scr, ast, ext, st, syms, sst) \
     al1_parse_and_index((src).ptr, (src).len, (fid), (toks).ptr, (toks).len, (scr).ptr, (scr).len, \
@@ -36,6 +41,9 @@ extern void al1_emit_both(
 #define CALL_EMIT(src, toks, ast, ext, root, pout, pcur, bout, bcur) \
     al1_emit_both((src).ptr, (src).len, (toks).ptr, (toks).len, (ast).ptr, (ast).len, (ext).ptr, (ext).len, (root), \
         (pout).ptr, (pout).len, (pcur).ptr, (pcur).len, (bout).ptr, (bout).len, (bcur).ptr, (bcur).len)
+#define CALL_EMIT_LLVM(src, toks, ast, ext, root, out, cur) \
+    al1_emit_llvm((src).ptr, (src).len, (toks).ptr, (toks).len, (ast).ptr, (ast).len, (ext).ptr, (ext).len, (root), \
+        (out).ptr, (out).len, (cur).ptr, (cur).len)
 #else
 extern void al_emit_c11_prelude(al_span_u8 out, al_span_u32 cur);
 extern uint32_t al1_parse_and_index(
@@ -46,11 +54,17 @@ extern void al1_emit_both(
     al_span_u8 src, al_span_u64 toks, al_span_u32 ast, al_span_u32 extra, uint32_t mod_root,
     al_span_u8 proto_out, al_span_u32 pcur, al_span_u8 body_out, al_span_u32 bcur
 );
+extern size_t al1_emit_llvm(
+    al_span_u8 src, al_span_u64 toks, al_span_u32 ast, al_span_u32 extra, uint32_t mod_root,
+    al_span_u8 out, al_span_u32 cur
+);
 #define CALL_PRELUDE(out, cur) al_emit_c11_prelude((out), (cur))
 #define CALL_PARSE(src, fid, toks, scr, ast, ext, st, syms, sst) \
     al1_parse_and_index((src), (fid), (toks), (scr), (ast), (ext), (st), (syms), (sst))
 #define CALL_EMIT(src, toks, ast, ext, root, pout, pcur, bout, bcur) \
     al1_emit_both((src), (toks), (ast), (ext), (root), (pout), (pcur), (bout), (bcur))
+#define CALL_EMIT_LLVM(src, toks, ast, ext, root, out, cur) \
+    al1_emit_llvm((src), (toks), (ast), (ext), (root), (out), (cur))
 #endif
 
 static uint64_t al1_now_ns(void) {
@@ -75,7 +89,7 @@ static uint8_t *al1_read_file(const char *path, size_t *out_len) {
 }
 
 static uint32_t al1_run_bundle(
-    int nfiles, uint8_t **bufs, size_t *lens, bool emit_tests,
+    int nfiles, uint8_t **bufs, size_t *lens, bool emit_tests, bool emit_llvm,
     al_span_u64 toks, al_span_u8 scratch, al_span_u32 ast, al_span_u32 extra, al_span_u32 st,
     al_span_u64 syms, al_span_u32 sym_st,
     al_span_u8 pout, al_span_u32 pcur, al_span_u8 bout, al_span_u32 bcur
@@ -85,22 +99,27 @@ static uint32_t al1_run_bundle(
     pcur.ptr[4] = 0xFFFFFFFFU; bcur.ptr[4] = 0xFFFFFFFFU;
     pcur.ptr[7] = emit_tests ? 1U : 0U; bcur.ptr[7] = emit_tests ? 1U : 0U;
     sym_st.ptr[0] = 0; sym_st.ptr[1] = 0;
-    CALL_PRELUDE(pout, pcur);
+    if (!emit_llvm) CALL_PRELUDE(pout, pcur);
     for (int i = 0; i < nfiles; ++i) {
         al_span_u8 src = { bufs[i], lens[i] };
         uint32_t root = CALL_PARSE(src, (uint32_t)i, toks, scratch, ast, extra, st, syms, sym_st);
         if (st.ptr[3] != 0) return (uint32_t)((i + 1) * 100000U + st.ptr[3]);
-        CALL_EMIT(src, toks, ast, extra, root, pout, pcur, bout, bcur);
+        if (emit_llvm) {
+            (void)CALL_EMIT_LLVM(src, toks, ast, extra, root, bout, bcur);
+        } else {
+            CALL_EMIT(src, toks, ast, extra, root, pout, pcur, bout, bcur);
+        }
     }
     return 0;
 }
 
 int main(int argc, char **argv) {
     if (argc < 4) {
-        fprintf(stderr, "usage:\n  %s emit-c|test-c -o <out.c> <file1.al> ...\n  %s bench <iters> <file1.al> ...\n", argv[0], argv[0]);
+        fprintf(stderr, "usage:\n  %s emit-c|test-c|emit-llvm -o <out> <file1.al> ...\n  %s bench|bench-llvm <iters> <file1.al> ...\n", argv[0], argv[0]);
         return 1;
     }
-    bool is_bench = (strcmp(argv[1], "bench") == 0);
+    bool is_bench = (strcmp(argv[1], "bench") == 0 || strcmp(argv[1], "bench-llvm") == 0);
+    bool is_llvm = (strcmp(argv[1], "emit-llvm") == 0 || strcmp(argv[1], "bench-llvm") == 0);
     bool is_test_c = (strcmp(argv[1], "test-c") == 0);
     int iters = 1;
     const char *out_path = NULL;
@@ -109,7 +128,7 @@ int main(int argc, char **argv) {
         iters = atoi(argv[2]);
         if (iters < 1) iters = 1;
         first_file = 3;
-    } else if ((strcmp(argv[1], "emit-c") == 0 || is_test_c) && strcmp(argv[2], "-o") == 0 && argc >= 5) {
+    } else if ((strcmp(argv[1], "emit-c") == 0 || is_test_c || is_llvm) && strcmp(argv[2], "-o") == 0 && argc >= 5) {
         out_path = argv[3];
         first_file = 4;
     } else {
@@ -139,7 +158,7 @@ int main(int argc, char **argv) {
     al_span_u8  bout    = { (uint8_t *)malloc(4U * 1024U * 1024U), 4U * 1024U * 1024U };
     al_span_u32 bcur    = { (uint32_t *)calloc(32, sizeof(uint32_t)), 32 };
 
-    uint32_t rc = al1_run_bundle(nfiles, bufs, lens, is_test_c, toks, scratch, ast, extra, st, syms, sym_st, pout, pcur, bout, bcur);
+    uint32_t rc = al1_run_bundle(nfiles, bufs, lens, is_test_c, is_llvm, toks, scratch, ast, extra, st, syms, sym_st, pout, pcur, bout, bcur);
     if (rc != 0) { fprintf(stderr, "al1: compile failed (code=%u)\n", rc); return 3; }
 
     uint32_t total_out = pcur.ptr[0] + bcur.ptr[0];
@@ -147,18 +166,19 @@ int main(int argc, char **argv) {
         uint64_t t0 = al1_now_ns();
         uint64_t sink = 0;
         for (int it = 0; it < iters; ++it) {
-            (void)al1_run_bundle(nfiles, bufs, lens, false, toks, scratch, ast, extra, st, syms, sym_st, pout, pcur, bout, bcur);
+            (void)al1_run_bundle(nfiles, bufs, lens, false, is_llvm, toks, scratch, ast, extra, st, syms, sym_st, pout, pcur, bout, bcur);
             sink += pcur.ptr[0] + bcur.ptr[0];
         }
         uint64_t dt_ns = al1_now_ns() - t0;
         double ms = (double)dt_ns / 1e6 / (double)iters;
         double mb_s = ((double)total_in * (double)iters / (1024.0 * 1024.0)) / ((double)dt_ns / 1e9);
-        printf("PURE-AL Stage-1/2 (Lex+Parse+Sema+EmitC11, 1-pass): %d files, %zu B -> %u B C11 (%u syms) | %.3f ms/pass (%.1f MB/s) [sink=%llu]\n",
+        printf("PURE-AL Stage-2 (%s, 1-pass): %d files, %zu B -> %u B (%u syms) | %.3f ms/pass (%.1f MB/s) [sink=%llu]\n",
+            is_llvm ? "Lex+Parse+Sema+EmitLLVM" : "Lex+Parse+Sema+EmitC11",
             nfiles, total_in, total_out, sym_st.ptr[0], ms, mb_s, (unsigned long long)sink);
     } else if (out_path) {
         FILE *of = fopen(out_path, "wb");
         if (!of) { fprintf(stderr, "al1: cannot open '%s'\n", out_path); return 4; }
-        fwrite(pout.ptr, 1, pcur.ptr[0], of);
+        if (!is_llvm) fwrite(pout.ptr, 1, pcur.ptr[0], of);
         fwrite(bout.ptr, 1, bcur.ptr[0], of);
         if (is_test_c) {
             uint32_t ntests = bcur.ptr[3];
@@ -169,8 +189,8 @@ int main(int argc, char **argv) {
             fprintf(of, "  printf(\"al2-tests: %%d/%u passed\\n\", pass);\n  return pass == %u ? 0 : 1;\n}\n", ntests, ntests);
         }
         fclose(of);
-        printf("al1: compiled %d files (%zu B) -> %s (%u B C11, %u symbols%s)\n",
-            nfiles, total_in, out_path, total_out, sym_st.ptr[0], is_test_c ? ", +test-runner" : "");
+        printf("al1: compiled %d files (%zu B) -> %s (%u B %s, %u symbols%s)\n",
+            nfiles, total_in, out_path, total_out, is_llvm ? "LLVM-IR" : "C11", sym_st.ptr[0], is_test_c ? ", +test-runner" : "");
     }
     return 0;
 }

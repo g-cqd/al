@@ -55,3 +55,13 @@ Upgraded `al2` to parse & emit value structs (`typedef struct { ... } T;`), desi
 | **14 self-hosting compiler modules (`132,808 B` → `121,233 B` C11)** | **`1.672 ms/pass` (`75.8 MB/s`)** | Bit-identical `al2.c == al3.c`, **0 warnings** `-std=c11 -Wall -Wextra -Werror`, **`16.6×` faster** than Swift `al0` |
 | **`stdlib/crypto/{sha256,siphash}.al` (`16,513 B` → `11,341 B` C11)** | **`0.134 ms/pass` (`117.9 MB/s`)** | **6/6** official FIPS 180-4 SHA-256 & SipHash-2-4/1-3 test vectors pass natively |
 | **Standalone `stdlib/` suite sweep (zero Swift)** | **8 real `stdlib/` modules** | `ring`, `units`, `chacha20`, `keccak`, `sha256`, `siphash`, `addr`, `clock` compile & pass 100% of tests! |
+
+---
+
+## Milestones SH7 & SH8 — Pure-`al` Direct LLVM IR Backend & RUP-Certified SAT/BV Verifier (`zero Swift`)
+
+| Milestone & Corpus | Pure-`al` Stage-2 `al2` (ZERO Swift!) | Throughput | Verification |
+|---|---:|---:|---|
+| **Stage-2 Fixed Point (16 modules incl. LLVM backend, `156,659 B` → `144,698 B` C11)** | **`1.452 ms/pass`** | **`102.9 MB/s`** | `sha256(al2.c) == sha256(al3.c) == b53060be...f610`, **0 warnings** `-std=c11 -Wall -Wextra -Werror` |
+| **SH7 Direct LLVM IR (`bootstrap/emit/{llvm_expr,llvm_ast}.al`)** | **`0.005 ms/pass`** (`5 µs`) | **`55.5 MB/s`** | **Wheeler DDC parity PASS** (`al2 emit-c` == `al2 emit-llvm` == `5713252` under `clang -O3`) |
+| **SH8 Pure-`al` `MiniSat` + `RupChecker` (`bootstrap/verify/sat_rup.al`)** | **`118.95 µs` / 64-bit proof** | **`8,407` RUP-certified proofs/sec** | **2/2** tests passed under zero-Swift `al2` (64-lane XOR involution RUP-certified + forged proof rejected) |
