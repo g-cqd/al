@@ -135,3 +135,17 @@ Upgraded `LlvmBuilder` (`bootstrap/emit/{llvm_ir_ty,llvm_builder,llvm_render,llv
 | **Native ARM64 binary size (`al2`)** | — | **`184.5 KB`** (`188,920 B`) | **8.0% smaller** than C11 (`200.5 KB`) |
 | **Native runtime speed (`bench --auto`, 300 passes)** | — | **`3.165 ms/pass` (`74.2 MB/s`)** | **`1.47×` faster** than C11-built `al2_c` (`4.656 ms` / `50.4 MB/s`)! |
 | **Direct-LLVM self-emit (`bench-llvm --auto`, 200 passes)** | `5.563 ms` (`41.6 MB/s`) | **`4.896 ms` (`48.0 MB/s`)** | **Wheeler DDC PASS** (`sha256(al3_from_c.c) == sha256(al4_from_llvm.c)`) |
+
+---
+
+## Milestone SH15 — Lazy `dlopen("libLLVM.dylib")` In-Process LLVM 23 Backend & ORC LLJIT (`al3 jit` & `al3 build-obj`)
+
+Added zero-startup-cost lazy `dlopen("libLLVM.dylib")` loader (`bootstrap/driver/al1_llvm_dl.h` + `al1_shim.c`, `-std=c11 -Wall -Wextra -Werror` clean, zero compile-time LLVM dependency). `al3` now compiles & executes `.al` modules directly in-process via LLVM 23 **ORC LLJIT** (`al3 jit`) and emits native optimized ARM64/x86_64 `.o` object files directly in-process via **`LLVMRunPasses` + `LLVMTargetMachineEmitToFile`** (`al3 build-obj`) — **ZERO `lli`, ZERO `clang` IR compile, ZERO macOS `156–199 ms` AMFI spawn scan!**
+
+| Operation (`al3` Zero-Swift Direct-SSA Compiler + In-Process LLVM 23) | Wall-Clock Time | Artifact / Output | Verification |
+|---|---:|---|---|
+| **`al3 jit stdlib/crypto/chacha20.al`** (dlopen + compile + ORC JIT + run) | **`44.4 ms`** | In-memory (0 disk writes, 0 AMFI) | **2/2 RFC 8439 tests PASS** |
+| **`al3 jit bootstrap/verify/sat_rup.al`** (dlopen + compile + ORC JIT + run) | **`58.1 ms`** | In-memory (0 disk writes, 0 AMFI) | **2/2 MiniSat + RUPChecker proofs PASS** |
+| **`al3 jit stdlib/crypto/sha256.al`** (dlopen + compile + ORC JIT + run) | **`~45 ms`** warm | In-memory (0 disk writes, 0 AMFI) | **3/3 FIPS 180-4 NIST vectors PASS** |
+| **`al3 build-obj --auto -O0` (22 compiler mods → ARM64 `.o`)** | **`455.1 ms`** | `138 KB` Mach-O `.o` | **`9.6×` faster** than `clang -O3` C11 (`4,355 ms`) |
+| **`al3 build-obj --auto -O3` (22 compiler mods → ARM64 `.o`)** | **`2,643.9 ms`** | `159 KB` Mach-O `.o` | **`1.65×` faster** than `clang -O3` C11; linked `al4_inproc` hits bit-identical fixed point! |

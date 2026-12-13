@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include "al1_llvm_dl.h"
 
 typedef struct { uint8_t *ptr; size_t len; } al_span_u8;
 typedef struct { uint32_t *ptr; size_t len; } al_span_u32;
@@ -251,27 +252,65 @@ static int al1_discover_graph(
     return n;
 }
 
+static size_t al1_append_llvm_test_runner(uint8_t *buf, size_t pos, size_t cap, uint32_t ntests) {
+    char *p = (char *)buf + pos;
+    size_t rem = cap > pos ? cap - pos : 0;
+    int n = snprintf(p, rem,
+        "declare i32 @printf(ptr, ...)\n"
+        "@.al_tp = private unnamed_addr constant [17 x i8] c\"[PASS] test #%%d\\0A\\00\"\n"
+        "@.al_tf = private unnamed_addr constant [17 x i8] c\"[FAIL] test #%%d\\0A\\00\"\n"
+        "@.al_ts = private unnamed_addr constant [23 x i8] c\"al2-llvm-tests: %%d/%%d\\0A\\00\"\n"
+        "define i32 @main() {\nentry:\n  %%pass = alloca i32\n  store i32 0, ptr %%pass\n");
+    if (n > 0 && (size_t)n < rem) { pos += (size_t)n; p += n; rem -= (size_t)n; }
+    for (uint32_t t = 0; t < ntests; ++t) {
+        n = snprintf(p, rem,
+            "  %%ok_%u = call zeroext i1 @__al_test_%u()\n"
+            "  %%p_%u = load i32, ptr %%pass\n  %%inc_%u = zext i1 %%ok_%u to i32\n"
+            "  %%np_%u = add i32 %%p_%u, %%inc_%u\n  store i32 %%np_%u, ptr %%pass\n"
+            "  %%fmt_%u = select i1 %%ok_%u, ptr @.al_tp, ptr @.al_tf\n"
+            "  %%_pr_%u = call i32 (ptr, ...) @printf(ptr %%fmt_%u, i32 %u)\n",
+            t, t, t, t, t, t, t, t, t, t, t, t, t, t);
+        if (n > 0 && (size_t)n < rem) { pos += (size_t)n; p += n; rem -= (size_t)n; }
+    }
+    n = snprintf(p, rem,
+        "  %%final = load i32, ptr %%pass\n"
+        "  %%_ps = call i32 (ptr, ...) @printf(ptr @.al_ts, i32 %%final, i32 %u)\n"
+        "  %%all_ok = icmp eq i32 %%final, %u\n  %%rc = select i1 %%all_ok, i32 0, i32 1\n  ret i32 %%rc\n}\n",
+        ntests, ntests);
+    if (n > 0 && (size_t)n < rem) pos += (size_t)n;
+    return pos;
+}
+
 int main(int argc, char **argv) {
     if (argc < 3) {
-        fprintf(stderr, "usage:\n  %s resolve <entry.al>\n  %s emit-c|test-c|emit-llvm|test-llvm [--auto] -o <out> <file1.al> ...\n  %s bench|bench-llvm [--auto] <iters> <file1.al> ...\n", argv[0], argv[0], argv[0]);
+        fprintf(stderr, "usage:\n  %s resolve <entry.al>\n  %s jit [--auto] <file1.al> ...\n  %s build-obj [--auto] [-O0|-O2|-O3] -o <out.o> <file1.al> ...\n  %s emit-c|test-c|emit-llvm|test-llvm [--auto] -o <out> <file1.al> ...\n  %s bench|bench-llvm [--auto] <iters> <file1.al> ...\n", argv[0], argv[0], argv[0], argv[0], argv[0]);
         return 1;
     }
     bool is_resolve = (strcmp(argv[1], "resolve") == 0);
+    bool is_jit = (strcmp(argv[1], "jit") == 0);
+    bool is_build_obj = (strcmp(argv[1], "build-obj") == 0);
     bool is_bench = (strcmp(argv[1], "bench") == 0 || strcmp(argv[1], "bench-llvm") == 0);
     bool is_test_llvm = (strcmp(argv[1], "test-llvm") == 0);
-    bool is_llvm = (strcmp(argv[1], "emit-llvm") == 0 || strcmp(argv[1], "bench-llvm") == 0 || is_test_llvm);
+    bool is_llvm = (strcmp(argv[1], "emit-llvm") == 0 || strcmp(argv[1], "bench-llvm") == 0 || is_test_llvm || is_jit || is_build_obj);
     bool is_test_c = (strcmp(argv[1], "test-c") == 0);
     bool auto_discover = is_resolve;
+    const char *opt_passes = "default<O3>";
     int iters = 1;
     const char *out_path = NULL;
     int argi = 2;
-    if (!is_resolve && argi < argc && strcmp(argv[argi], "--auto") == 0) {
-        auto_discover = true;
-        argi++;
+    while (!is_resolve && argi < argc) {
+        if (strcmp(argv[argi], "--auto") == 0) { auto_discover = true; argi++; }
+        else if (strcmp(argv[argi], "-O0") == 0) { opt_passes = ""; argi++; }
+        else if (strcmp(argv[argi], "-O1") == 0) { opt_passes = "default<O1>"; argi++; }
+        else if (strcmp(argv[argi], "-O2") == 0) { opt_passes = "default<O2>"; argi++; }
+        else if (strcmp(argv[argi], "-O3") == 0) { opt_passes = "default<O3>"; argi++; }
+        else break;
     }
     int first_file = argi;
     if (is_resolve) {
         first_file = 2;
+    } else if (is_jit && argi < argc) {
+        first_file = argi;
     } else if (is_bench && argi + 1 < argc) {
         iters = atoi(argv[argi]);
         if (iters < 1) iters = 1;
@@ -330,10 +369,23 @@ int main(int argc, char **argv) {
         }
     }
 
-    uint32_t rc = al1_run_bundle(nfiles, bufs, lens, is_test_c || is_test_llvm, is_llvm, toks, scratch, ast, extra, st, syms, sym_st, pout, pcur, bout, bcur, pf_cache);
+    uint32_t rc = al1_run_bundle(nfiles, bufs, lens, is_test_c || is_test_llvm || is_jit, is_llvm, toks, scratch, ast, extra, st, syms, sym_st, pout, pcur, bout, bcur, pf_cache);
     if (rc != 0) { fprintf(stderr, "al1: compile failed (code=%u)\n", rc); return 3; }
 
     uint32_t total_out = pcur.ptr[0] + bcur.ptr[0];
+    if (is_jit) {
+        size_t ir_len = al1_append_llvm_test_runner(bout.ptr, bcur.ptr[0], bout.len, bcur.ptr[3]);
+        return al1_llvm_run_jit((const char *)bout.ptr, ir_len, "");
+    }
+    if (is_build_obj && out_path) {
+        uint64_t t0 = al1_now_ns();
+        int orc = al1_llvm_emit_obj((const char *)bout.ptr, bcur.ptr[0], opt_passes, out_path);
+        double ms = (double)(al1_now_ns() - t0) / 1e6;
+        if (orc != 0) return orc;
+        printf("al1-inproc-llvm: %d files (%zu B) -> %u B IR -> %s (%s, %.1f ms in-process)\n",
+            nfiles, total_in, bcur.ptr[0], out_path, opt_passes[0] ? opt_passes : "O0", ms);
+        return 0;
+    }
     if (is_bench) {
         uint64_t t0 = al1_now_ns();
         uint64_t sink = 0;

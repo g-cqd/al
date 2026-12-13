@@ -68,11 +68,21 @@ echo "PASS: Wheeler Diverse Double-Compiling (DDC) parity verified (direct-LLVM 
 
 if [[ -x "$LLI" ]]; then
   echo ""
-  echo "=== [LLVM 23 ORC JIT Execution] Direct-LLVM al3 compiling & testing real stdlib + SAT/RUP ==="
+  echo "=== [SH15 In-Process LLVM 23 ORC LLJIT] Direct-SSA al3 jit (ZERO lli/clang/ld/AMFI!) ==="
   for f in stdlib/crypto/sha256.al stdlib/crypto/chacha20.al bootstrap/verify/sat_rup.al; do
-    "$TMP/al3" test-llvm -o "$TMP/t.ll" "$f" >/dev/null
-    "$LLI" --jit-kind=orc "$TMP/t.ll"
+    "$TMP/al3" jit "$f"
   done
+  echo ""
+  echo "=== [SH15 In-Process LLVM 23 Object Emission] Direct-SSA al3 build-obj --auto -O3 -> al4.o ==="
+  "$TMP/al3" build-obj --auto -O3 -o "$TMP/al4.o" "$ENTRY"
+  clang -O3 -DAL1_STAGE0_LLVM "$TMP/al4.o" bootstrap/driver/al1_shim.c -o "$TMP/al4_inproc"
+  "$TMP/al4_inproc" emit-llvm --auto -o "$TMP/al4_check.ll" "$ENTRY" >/dev/null
+  H4_LL="$(shasum -a 256 "$TMP/al4_check.ll" | awk '{print $1}')"
+  if [[ "$H4_LL" != "$H3_LL" ]]; then
+    echo "FAIL: in-process LLVM object build al4_inproc diverged from fixed point!" >&2
+    exit 1
+  fi
+  echo "PASS: in-process LLVM 23 build-obj (-O3) fixed point verified ($H4_LL)!"
 fi
 
 echo ""
