@@ -221,31 +221,21 @@ pub struct C11ExprEmit {
     }
 
     private fun emit_unary(
-        _ src: Span<u8>,
-        _ tokens: Span<u64>,
-        _ ast: Span<u32>,
-        _ extra: Span<u32>,
-        _ node: u32,
-        mut out: Span<u8>,
-        mut cur: Span<u32>
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ node: u32, mut out: Span<u8>, mut cur: Span<u32>
     ) {
         let op: u32 = AstArena.node_aux(ast, node)
         C11Buf.put_b(mut out, mut cur, 40)
-        if op == 53 { C11Buf.put_b(mut out, mut cur, 45) }       // '-'
-        else if op == 70 { C11Buf.put_b(mut out, mut cur, 126) } // '~'
-        else { C11Buf.put_b(mut out, mut cur, 33) }              // '!' (kind 71)
+        if op == 53 { C11Buf.put_b(mut out, mut cur, 45) }
+        else if op == 70 { C11Buf.put_b(mut out, mut cur, 126) }
+        else { C11Buf.put_b(mut out, mut cur, 33) }
         C11ExprEmit.emit_expr(src, tokens, ast, extra, AstArena.node_a(ast, node), mut out, mut cur)
         C11Buf.put_b(mut out, mut cur, 41)
     }
 
     private fun emit_binary(
-        _ src: Span<u8>,
-        _ tokens: Span<u64>,
-        _ ast: Span<u32>,
-        _ extra: Span<u32>,
-        _ node: u32,
-        mut out: Span<u8>,
-        mut cur: Span<u32>
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ node: u32, mut out: Span<u8>, mut cur: Span<u32>
     ) {
         C11Buf.put_b(mut out, mut cur, 40)
         C11ExprEmit.emit_expr(src, tokens, ast, extra, AstArena.node_a(ast, node), mut out, mut cur)
@@ -255,13 +245,8 @@ pub struct C11ExprEmit {
     }
 
     private fun emit_ternary(
-        _ src: Span<u8>,
-        _ tokens: Span<u64>,
-        _ ast: Span<u32>,
-        _ extra: Span<u32>,
-        _ node: u32,
-        mut out: Span<u8>,
-        mut cur: Span<u32>
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ node: u32, mut out: Span<u8>, mut cur: Span<u32>
     ) {
         let pair: usize = AstArena.node_b(ast, node) as usize
         let te: u32 = pair < extra.len ? extra[pair] : 0
@@ -325,11 +310,13 @@ pub struct C11ExprEmit {
                 C11Buf.put_b(mut out, mut cur, 93)
             }
             case 40 {
-                // Field/property access: `self.f` -> `self->f` when `mut self`, else `s.f`
+                // `EnumName.variant` -> `EnumName__variant`; `self.f` -> `self->f`; `s.len` -> `s.len`
                 let base_n: u32 = AstArena.node_a(ast, node)
                 C11ExprEmit.emit_expr(src, tokens, ast, extra, base_n, mut out, mut cur)
-                if cur.len >= 6 && cur[5] != 0 && C11ExprEmit.is_self_ident(src, tokens, ast, base_n) {
-                    C11Buf.put_w(mut out, mut cur, 0x3E2D, len: 2) // "->"
+                if C11ExprEmit.is_upper_ident(src, tokens, ast, base_n) {
+                    C11Buf.put_w(mut out, mut cur, 0x5F5F, len: 2)
+                } else if cur.len >= 6 && cur[5] != 0 && C11ExprEmit.is_self_ident(src, tokens, ast, base_n) {
+                    C11Buf.put_w(mut out, mut cur, 0x3E2D, len: 2)
                 } else {
                     C11Buf.put_b(mut out, mut cur, 46)
                 }
@@ -342,6 +329,9 @@ pub struct C11ExprEmit {
                 C11Buf.put_w(mut out, mut cur, 0x2829, len: 2)
                 C11ExprEmit.emit_expr(src, tokens, ast, extra, AstArena.node_a(ast, node), mut out, mut cur)
                 C11Buf.put_w(mut out, mut cur, 0x2929, len: 2)
+            }
+            case 44 {
+                C11ExprEmit.emit_expr(src, tokens, ast, extra, AstArena.node_a(ast, node), mut out, mut cur)
             }
             default { C11Buf.put_b(mut out, mut cur, 48) }
         }

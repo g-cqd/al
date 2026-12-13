@@ -153,6 +153,9 @@ pub struct C11StmtEmit {
         C11Buf.put_w(mut out, mut cur, 0x203D20, len: 3)
         C11ExprEmit.emit_expr(src, tokens, ast, extra, AstArena.node_b(ast, node), mut out, mut cur)
         C11Buf.put_w(mut out, mut cur, 0x0A3B, len: 2)
+        if AstArena.node_kind(ast, AstArena.node_b(ast, node)) == AstKind.try_expr() {
+            C11StmtEmit.emit_try_check(mut out, mut cur)
+        }
         if (nt as usize) < tokens.len {
             let toff: usize = tok_off(tokens[nt as usize])
             if toff < src.len && src[toff] == 95 {
@@ -162,6 +165,98 @@ pub struct C11StmtEmit {
                 C11Buf.put_w(mut out, mut cur, 0x0A3B, len: 2)
             }
         }
+    }
+
+    private fun emit_err_return(mut out: Span<u8>, mut cur: Span<u32>) {
+        // Inside `do { ... } catch` (cur[30] > 0) jump to catch label; otherwise return from function.
+        if cur.len >= 32 && cur[30] > 0 {
+            C11Buf.put_w(mut out, mut cur, 0x6F746F67, len: 4) // "goto"
+            C11Buf.put_w(mut out, mut cur, 0x635F6C615F20, len: 6) // " _al_c"
+            C11Buf.put_u32(mut out, mut cur, cur[30])
+            C11Buf.put_w(mut out, mut cur, 0x0A3B, len: 2)
+            return
+        }
+        if cur.len >= 32 && cur[31] != 0 {
+            C11Buf.put_w(mut out, mut cur, 0x6E7275746572, len: 6)
+            C11Buf.put_w(mut out, mut cur, 0x0A3B, len: 2)
+        } else {
+            C11Buf.put_w(mut out, mut cur, 0x206E7275746572, len: 7)
+            C11Buf.put_w(mut out, mut cur, 0x0A3B30, len: 3)
+        }
+    }
+
+    private fun emit_try_check(mut out: Span<u8>, mut cur: Span<u32>) {
+        C11Buf.put_indent(mut out, mut cur)
+        C11Buf.put_w(mut out, mut cur, 0x28206669, len: 4)          // "if ("
+        C11Buf.put_w(mut out, mut cur, 0x72655F6C615F, len: 6)      // "_al_er"
+        C11Buf.put_w(mut out, mut cur, 0x67616C665F72, len: 6)      // "r_flag"
+        C11Buf.put_w(mut out, mut cur, 0x207B2029, len: 4)          // ") { "
+        C11StmtEmit.emit_err_return(mut out, mut cur)
+        C11Buf.put_indent(mut out, mut cur)
+        C11Buf.put_w(mut out, mut cur, 0x0A7D, len: 2)
+    }
+
+    private fun emit_throw(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ node: u32, mut out: Span<u8>, mut cur: Span<u32>
+    ) {
+        C11Buf.put_indent(mut out, mut cur)
+        C11Buf.put_w(mut out, mut cur, 0x72655F6C615F, len: 6)      // "_al_er"
+        C11Buf.put_w(mut out, mut cur, 0x65646F635F72, len: 6)      // "r_code"
+        C11Buf.put_w(mut out, mut cur, 0x6928203D20, len: 5)        // " = (i"
+        C11Buf.put_w(mut out, mut cur, 0x745F3436746E, len: 6)      // "nt64_t"
+        C11Buf.put_w(mut out, mut cur, 0x2829, len: 2)
+        C11ExprEmit.emit_expr(src, tokens, ast, extra, AstArena.node_a(ast, node), mut out, mut cur)
+        C11Buf.put_w(mut out, mut cur, 0x5F203B29, len: 4)          // "); _"
+        C11Buf.put_w(mut out, mut cur, 0x7272655F6C61, len: 6)      // "al_err"
+        C11Buf.put_w(mut out, mut cur, 0x67616C665F, len: 5)        // "_flag"
+        C11Buf.put_w(mut out, mut cur, 0x203B31203D20, len: 6)      // " = 1; "
+        C11StmtEmit.emit_err_return(mut out, mut cur)
+    }
+
+    private fun emit_do_catch(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ node: u32, tail_ret: bool, mut out: Span<u8>, mut cur: Span<u32>
+    ) {
+        let cid: u32 = cur.len >= 3 ? (cur[2] +% 1) : 1
+        if cur.len >= 3 { cur[2] = cid }
+        let prev_catch: u32 = cur.len >= 32 ? cur[30] : 0
+        if cur.len >= 32 { cur[30] = cid }
+        C11Buf.put_indent(mut out, mut cur)
+        C11Buf.put_w(mut out, mut cur, 0x72655F6C615F, len: 6)
+        C11Buf.put_w(mut out, mut cur, 0x67616C665F72, len: 6)
+        C11Buf.put_w(mut out, mut cur, 0x0A3B30203D20, len: 6) // " = 0;\n"
+        C11StmtEmit.emit_block_body(src, tokens, ast, extra, AstArena.node_a(ast, node), tail_ret: tail_ret, mut out, mut cur)
+        if cur.len >= 32 { cur[30] = prev_catch }
+        C11Buf.put_indent(mut out, mut cur)
+        C11Buf.put_w(mut out, mut cur, 0x635F6C615F, len: 5)   // "_al_c"
+        C11Buf.put_u32(mut out, mut cur, cid)
+        C11Buf.put_w(mut out, mut cur, 0x6669203B3A, len: 5)   // ":; if"
+        C11Buf.put_w(mut out, mut cur, 0x615F2820, len: 4)     // " (_a"
+        C11Buf.put_w(mut out, mut cur, 0x7272655F6C, len: 5)   // "l_err"
+        C11Buf.put_w(mut out, mut cur, 0x67616C665F, len: 5)   // "_flag"
+        C11Buf.put_w(mut out, mut cur, 0x0A7B2029, len: 4)     // ") {\n"
+        C11Buf.put_indent(mut out, mut cur)
+        C11Buf.put_w(mut out, mut cur, 0x72655F6C615F, len: 6)
+        C11Buf.put_w(mut out, mut cur, 0x67616C665F72, len: 6)
+        C11Buf.put_w(mut out, mut cur, 0x0A3B30203D20, len: 6)
+        let etok: u32 = AstArena.node_tok(ast, node)
+        if etok > 0 && ((etok -% 1) as usize) < tokens.len {
+            let e_off: usize = tok_off(tokens[(etok -% 1) as usize])
+            if e_off < src.len && src[e_off] != 95 {
+                C11Buf.put_indent(mut out, mut cur)
+                C11Buf.put_w(mut out, mut cur, 0x745F3436746E69, len: 7)
+                C11Buf.put_b(mut out, mut cur, 32)
+                C11Buf.put_tok(src, tokens, etok -% 1, mut out, mut cur)
+                C11Buf.put_w(mut out, mut cur, 0x5F203D20, len: 4)
+                C11Buf.put_w(mut out, mut cur, 0x7272655F6C61, len: 6)
+                C11Buf.put_w(mut out, mut cur, 0x65646F635F, len: 5)
+                C11Buf.put_w(mut out, mut cur, 0x0A3B, len: 2)
+            }
+        }
+        C11StmtEmit.emit_block_body(src, tokens, ast, extra, AstArena.node_b(ast, node), tail_ret: tail_ret, mut out, mut cur)
+        C11Buf.put_indent(mut out, mut cur)
+        C11Buf.put_w(mut out, mut cur, 0x0A7D, len: 2)
     }
 
     private fun emit_stmt(
@@ -207,11 +302,17 @@ pub struct C11StmtEmit {
                 C11Buf.put_w(mut out, mut cur, 0x0A3B, len: 2)
             }
             case 22 {
+                let inner: u32 = AstArena.node_a(ast, node)
                 C11Buf.put_indent(mut out, mut cur)
                 if tail_ret { C11Buf.put_w(mut out, mut cur, 0x206E7275746572, len: 7) }
-                C11ExprEmit.emit_expr(src, tokens, ast, extra, AstArena.node_a(ast, node), mut out, mut cur)
+                C11ExprEmit.emit_expr(src, tokens, ast, extra, inner, mut out, mut cur)
                 C11Buf.put_w(mut out, mut cur, 0x0A3B, len: 2)
+                if !tail_ret && AstArena.node_kind(ast, inner) == AstKind.try_expr() {
+                    C11StmtEmit.emit_try_check(mut out, mut cur)
+                }
             }
+            case 24 { C11StmtEmit.emit_throw(src, tokens, ast, extra, node, mut out, mut cur) }
+            case 25 { C11StmtEmit.emit_do_catch(src, tokens, ast, extra, node, tail_ret: tail_ret, mut out, mut cur) }
             default {}
         }
     }

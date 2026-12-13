@@ -206,7 +206,13 @@ pub struct AstExprParser {
         mut extra: Span<u32>,
         mut st: Span<u32>
     ) -> u32 {
-        let k: u8 = tok_kind(AstArena.cur(tokens, st))
+        let cur_t: u64 = AstArena.cur(tokens, st)
+        if AstArena.tok_is_word(src, cur_t, 0x797274, len: 3) {
+            let tt: u32 = AstArena.bump(tokens, mut st)
+            let sub: u32 = AstExprParser.parse_unary(src, tokens, mut ast, mut extra, mut st)
+            return AstArena.alloc(mut ast, mut st, kind: AstKind.try_expr(), aux: 0, tok: tt, a: sub, b: 0)
+        }
+        let k: u8 = tok_kind(cur_t)
         if k == 53 || k == 71 || k == 70 {
             let op_tok: u32 = AstArena.bump(tokens, mut st)
             let sub: u32 = AstExprParser.parse_unary(src, tokens, mut ast, mut extra, mut st)

@@ -20,6 +20,7 @@ pub struct AstKind {
     pub fun type_ref() -> u32 { 6 }
     pub fun field_decl() -> u32 { 7 }
     pub fun test_decl() -> u32 { 8 }
+    pub fun enum_decl() -> u32 { 9 }
 
     // Statements (10..29)
     pub fun block() -> u32 { 10 }
@@ -36,6 +37,8 @@ pub struct AstKind {
     pub fun continue_stmt() -> u32 { 21 }
     pub fun expr_stmt() -> u32 { 22 }
     pub fun defer_stmt() -> u32 { 23 }
+    pub fun throw_stmt() -> u32 { 24 }
+    pub fun do_catch_stmt() -> u32 { 25 }
 
     // Expressions (30..49)
     pub fun int_lit() -> u32 { 30 }
@@ -52,6 +55,8 @@ pub struct AstKind {
     pub fun cast_expr() -> u32 { 41 }
     pub fun struct_lit() -> u32 { 42 }
     pub fun call_arg() -> u32 { 43 }
+    pub fun try_expr() -> u32 { 44 }
+    pub fun enum_case() -> u32 { 45 }
 }
 
 /// Verified stride-4 SoA AST arena operations and token text helpers.

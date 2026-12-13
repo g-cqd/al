@@ -14,6 +14,7 @@ use bootstrap.ast.parse_stmt
 use bootstrap.ast.parse_mod
 use bootstrap.sema.symbols
 use bootstrap.emit.c11_buf
+use bootstrap.emit.c11_rt
 use bootstrap.emit.c11_expr
 use bootstrap.emit.c11_stmt
 use bootstrap.emit.c11_ast

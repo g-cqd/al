@@ -21,6 +21,7 @@ STAGE1_FILES=(
   bootstrap/ast/parse_mod.al
   bootstrap/sema/symbols.al
   bootstrap/emit/c11_buf.al
+  bootstrap/emit/c11_rt.al
   bootstrap/emit/c11_expr.al
   bootstrap/emit/c11_stmt.al
   bootstrap/emit/c11_ast.al

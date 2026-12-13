@@ -171,6 +171,52 @@ pub struct AstStmtParser {
         AstArena.alloc(mut ast, mut st, kind: AstKind.return_stmt(), aux: 0, tok: rt, a: val, b: 0)
     }
 
+    private fun parse_do_catch(
+        _ src: Span<u8>,
+        _ tokens: Span<u64>,
+        mut ast: Span<u32>,
+        mut extra: Span<u32>,
+        mut st: Span<u32>
+    ) -> u32 {
+        let _dk: u32 = AstArena.bump(tokens, mut st)
+        let try_blk: u32 = AstStmtParser.parse_block(src, tokens, mut ast, mut extra, mut st)
+        var err_tok: u32 = 0
+        var catch_blk: u32 = 0
+        if AstArena.tok_is_word(src, AstArena.cur(tokens, st), 0x6863746163, len: 5) {
+            let _ck: u32 = AstArena.bump(tokens, mut st)
+            if tok_kind(AstArena.cur(tokens, st)) == 25 { err_tok = AstArena.bump(tokens, mut st) +% 1 }
+            catch_blk = AstStmtParser.parse_block(src, tokens, mut ast, mut extra, mut st)
+        }
+        AstArena.alloc(
+            mut ast, mut st, kind: AstKind.do_catch_stmt(), aux: 0, tok: err_tok, a: try_blk, b: catch_blk
+        )
+    }
+
+    private fun parse_kw_stmt(
+        _ src: Span<u8>,
+        _ tokens: Span<u64>,
+        mut ast: Span<u32>,
+        mut extra: Span<u32>,
+        mut st: Span<u32>,
+        _ t: u64
+    ) -> u32 {
+        if AstArena.tok_is_word(src, t, 0x6B61657262, len: 5) {
+            return AstArena.alloc(mut ast, mut st, kind: AstKind.break_stmt(), aux: 0, tok: AstArena.bump(tokens, mut st), a: 0, b: 0)
+        }
+        if AstArena.tok_is_word(src, t, 0x65756E69746E6F63, len: 8) {
+            return AstArena.alloc(mut ast, mut st, kind: AstKind.continue_stmt(), aux: 0, tok: AstArena.bump(tokens, mut st), a: 0, b: 0)
+        }
+        if AstArena.tok_is_word(src, t, 0x776F726874, len: 5) {
+            let tt: u32 = AstArena.bump(tokens, mut st)
+            let val: u32 = AstExprParser.parse_expr(src, tokens, mut ast, mut extra, mut st)
+            return AstArena.alloc(mut ast, mut st, kind: AstKind.throw_stmt(), aux: 0, tok: tt, a: val, b: 0)
+        }
+        if AstArena.tok_is_word(src, t, 0x6F64, len: 2) && tok_kind(AstArena.peek(tokens, st, 1)) == 33 {
+            return AstStmtParser.parse_do_catch(src, tokens, mut ast, mut extra, mut st)
+        }
+        0
+    }
+
     private fun parse_stmt(
         _ src: Span<u8>,
         _ tokens: Span<u64>,
@@ -194,12 +240,8 @@ pub struct AstStmtParser {
             }
             default {}
         }
-        if AstArena.tok_is_word(src, t, 0x6B61657262, len: 5) {
-            return AstArena.alloc(mut ast, mut st, kind: AstKind.break_stmt(), aux: 0, tok: AstArena.bump(tokens, mut st), a: 0, b: 0)
-        }
-        if AstArena.tok_is_word(src, t, 0x65756E69746E6F63, len: 8) {
-            return AstArena.alloc(mut ast, mut st, kind: AstKind.continue_stmt(), aux: 0, tok: AstArena.bump(tokens, mut st), a: 0, b: 0)
-        }
+        let kw_s: u32 = AstStmtParser.parse_kw_stmt(src, tokens, mut ast, mut extra, mut st, t)
+        if kw_s != 0 { return kw_s }
         let lhs: u32 = AstExprParser.parse_expr(src, tokens, mut ast, mut extra, mut st)
         let ak: u8 = tok_kind(AstArena.cur(tokens, st))
         if AstStmtParser.is_assign_kind(ak) {

@@ -198,22 +198,6 @@ pub struct C11Buf {
         C11Buf.put_w(mut out, mut cur, 0x20636974617473, len: 7)    // "static "
         C11Buf.put_w(mut out, mut cur, 0x0A656E696C6E69, len: 7)    // "inline\n"
         C11Buf.put_w(mut out, mut cur, 0x0A6669646E6523, len: 7)    // "#endif\n"
-        // AL_FN uint8_t RawBuf__str_byte(const char *s, size_t i) { return (uint8_t)s[i]; }\n
-        C11Buf.put_w(mut out, mut cur, 0x204E465F4C41, len: 6)      // "AL_FN "
-        C11Buf.put_w(mut out, mut cur, 0x745F38746E6975, len: 7)    // "uint8_t"
-        C11Buf.put_w(mut out, mut cur, 0x4277615220, len: 5)        // " RawB"
-        C11Buf.put_w(mut out, mut cur, 0x74735F5F6675, len: 6)      // "uf__st"
-        C11Buf.put_w(mut out, mut cur, 0x657479625F72, len: 6)      // "r_byte"
-        C11Buf.put_w(mut out, mut cur, 0x74736E6F6328, len: 6)      // "(const"
-        C11Buf.put_w(mut out, mut cur, 0x7261686320, len: 5)        // " char"
-        C11Buf.put_w(mut out, mut cur, 0x202C732A20, len: 5)        // " *s, "
-        C11Buf.put_w(mut out, mut cur, 0x20745F657A6973, len: 7)    // "size_t "
-        C11Buf.put_w(mut out, mut cur, 0x72207B202969, len: 6)      // "i) { r"
-        C11Buf.put_w(mut out, mut cur, 0x6E72757465, len: 5)        // "eturn"
-        C11Buf.put_w(mut out, mut cur, 0x6E69752820, len: 5)        // " (uin"
-        C11Buf.put_w(mut out, mut cur, 0x29745F3874, len: 5)        // "t8_t)"
-        C11Buf.put_w(mut out, mut cur, 0x3B5D695B73, len: 5)        // "s[i];"
-        C11Buf.put_w(mut out, mut cur, 0x0A7D20, len: 3)            // " }\n"
     }
 
     /// Emits either a built-in C11 type or a user-defined struct type name directly from `src`.

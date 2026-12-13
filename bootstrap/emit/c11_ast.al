@@ -5,6 +5,7 @@ use bootstrap.parser.cursor
 use bootstrap.ast.arena
 use bootstrap.sema.symbols
 use bootstrap.emit.c11_buf
+use bootstrap.emit.c11_rt
 use bootstrap.emit.c11_expr
 use bootstrap.emit.c11_stmt
 
@@ -107,6 +108,34 @@ pub struct C11AstEmit {
         C11Buf.put_w(mut out, mut cur, 0x0A7D, len: 2)
     }
 
+    private fun emit_enum_typedef(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        en_node: u32, mut out: Span<u8>, mut cur: Span<u32>
+    ) {
+        let c_off: usize = AstArena.node_a(ast, en_node) as usize
+        let c_cnt: usize = AstArena.node_b(ast, en_node) as usize
+        let en_tok: u32 = AstArena.node_tok(ast, en_node)
+        C11Buf.put_w(mut out, mut cur, 0x2066656465707974, len: 8) // "typedef "
+        C11Buf.put_w(mut out, mut cur, 0x207B206D756E65, len: 7)   // "enum { "
+        for i in 0..c_cnt {
+            if i > 0 { C11Buf.put_w(mut out, mut cur, 0x202C, len: 2) }
+            if c_off +% i < extra.len {
+                let cn: u32 = extra[c_off +% i]
+                C11Buf.put_tok(src, tokens, en_tok, mut out, mut cur)
+                C11Buf.put_w(mut out, mut cur, 0x5F5F, len: 2)
+                C11Buf.put_tok(src, tokens, AstArena.node_tok(ast, cn), mut out, mut cur)
+                let val_e: u32 = AstArena.node_a(ast, cn)
+                if val_e != 0 {
+                    C11Buf.put_w(mut out, mut cur, 0x203D20, len: 3)
+                    C11ExprEmit.emit_expr(src, tokens, ast, extra, val_e, mut out, mut cur)
+                }
+            }
+        }
+        C11Buf.put_w(mut out, mut cur, 0x207D20, len: 3)
+        C11Buf.put_tok(src, tokens, en_tok, mut out, mut cur)
+        C11Buf.put_w(mut out, mut cur, 0x0A3B, len: 2)
+    }
+
     private fun emit_one_fn(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         fn_node: u32, owner_tok: u32, proto_only: bool, mut out: Span<u8>, mut cur: Span<u32>
@@ -118,9 +147,25 @@ pub struct C11AstEmit {
         if !is_exported { C11Buf.put_w(mut out, mut cur, 0x204E465F4C41, len: 6) }
         let ret_ty: u32 = C11AstEmit.emit_fn_sig(src, tokens, ast, extra, fn_node: fn_node, owner_tok: owner_tok, mut out, mut cur)
         if proto_only { C11Buf.put_w(mut out, mut cur, 0x0A3B, len: 2); return }
+        if cur.len >= 32 { cur[30] = 0; cur[31] = ret_ty == 0 ? 1 : 0 }
         C11Buf.put_w(mut out, mut cur, 0x0A7B20, len: 3)
         C11StmtEmit.emit_block_body(src, tokens, ast, extra, body, tail_ret: ret_ty != 0, mut out, mut cur)
         C11Buf.put_w(mut out, mut cur, 0x0A7D, len: 2)
+    }
+
+    private fun emit_struct_pass(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        st_node: u32, proto_only: bool, mut out: Span<u8>, mut cur: Span<u32>
+    ) {
+        if proto_only { C11AstEmit.emit_struct_typedef(src, tokens, ast, extra, st_node: st_node, mut out, mut cur) }
+        let st_tok: u32 = AstArena.node_tok(ast, st_node)
+        let m_off: usize = AstArena.node_a(ast, st_node) as usize
+        let m_cnt: usize = AstArena.node_b(ast, st_node) as usize
+        for j in 0..m_cnt {
+            if m_off +% j < extra.len && AstArena.node_kind(ast, extra[m_off +% j]) == AstKind.fun_decl() {
+                C11AstEmit.emit_one_fn(src, tokens, ast, extra, fn_node: extra[m_off +% j], owner_tok: st_tok, proto_only: proto_only, mut out, mut cur)
+            }
+        }
     }
 
     /// Emits a complete module's forward prototypes (`proto_only == true`) or definitions into `out`.
@@ -134,18 +179,12 @@ pub struct C11AstEmit {
             if d_off +% i >= extra.len { break }
             let d: u32 = extra[d_off +% i]
             let dk: u32 = AstArena.node_kind(ast, d)
-            if dk == AstKind.fun_decl() {
+            if dk == AstKind.enum_decl() && proto_only {
+                C11AstEmit.emit_enum_typedef(src, tokens, ast, extra, en_node: d, mut out, mut cur)
+            } else if dk == AstKind.fun_decl() {
                 C11AstEmit.emit_one_fn(src, tokens, ast, extra, fn_node: d, owner_tok: 0xFFFF_FFFF, proto_only: proto_only, mut out, mut cur)
             } else if dk == AstKind.struct_decl() {
-                if proto_only { C11AstEmit.emit_struct_typedef(src, tokens, ast, extra, st_node: d, mut out, mut cur) }
-                let st_tok: u32 = AstArena.node_tok(ast, d)
-                let m_off: usize = AstArena.node_a(ast, d) as usize
-                let m_cnt: usize = AstArena.node_b(ast, d) as usize
-                for j in 0..m_cnt {
-                    if m_off +% j < extra.len && AstArena.node_kind(ast, extra[m_off +% j]) == AstKind.fun_decl() {
-                        C11AstEmit.emit_one_fn(src, tokens, ast, extra, fn_node: extra[m_off +% j], owner_tok: st_tok, proto_only: proto_only, mut out, mut cur)
-                    }
-                }
+                C11AstEmit.emit_struct_pass(src, tokens, ast, extra, st_node: d, proto_only: proto_only, mut out, mut cur)
             } else if dk == AstKind.test_decl() && cur.len >= 8 && cur[7] != 0 {
                 C11AstEmit.emit_test_fn(src, tokens, ast, extra, test_node: d, proto_only: proto_only, mut out, mut cur)
             }
@@ -153,9 +192,10 @@ pub struct C11AstEmit {
     }
 }
 
-/// Exported pure-`al` C-ABI full-subset C11 emitter entry points (SH3/SH6).
+/// Exported pure-`al` C-ABI full-subset C11 emitter entry points (SH3/SH6/SH9).
 pub fun al_emit_c11_prelude(mut out: Span<u8>, mut cur: Span<u32>) {
     C11Buf.put_prelude(mut out, mut cur)
+    C11RtEmit.emit_runtime_helpers(mut out, mut cur)
 }
 
 pub fun al_emit_c11_module_pass(
