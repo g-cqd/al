@@ -1,5 +1,6 @@
 import AlCheck
 import AlEmitLLVM
+import AlLink
 import AlParse
 import Testing
 
@@ -69,5 +70,37 @@ struct CompilerFixesTests {
         let diags = Checker.check(try Parser.parse(src)).diagnostics
         let flagged = Set(diags.filter { $0.code == "unsupported-field-type" }.compactMap(\.functionName))
         #expect(flagged == ["Pixel", "Named", "Wrap__Str"], "got \(diags.map(\.message))")
+    }
+
+    @Test("Ternaries and switches producing enums or structs, and enum ==/!= (tag and payload), link and run")
+    func aggregateConditionalsAndEnumEquality() throws {
+        let src = """
+            mod probe.aggregates
+            pub enum R {
+                case ok(i64)
+                case failed(i64)
+                case empty
+            }
+            pub struct P {
+                let x: u32
+                let y: u32
+            }
+            pub fun mk(_ x: i64) -> R { x > 0 ? R.ok(x) : (x < 0 ? R.failed(x) : R.empty) }
+            pub fun pick(_ x: u8) -> P { x == 0 ? P(x: 1, y: 2) : P(x: 3, y: 4) }
+            pub fun sw(_ x: u8) -> R {
+                switch x {
+                    case 0 { R.empty }
+                    default { R.ok(7) }
+                }
+            }
+            test "aggregates" {
+                mk(5) == R.ok(5) && mk(5) != R.ok(6) && mk(5) != R.failed(5) && mk(0) == R.empty
+                    && pick(0).y == 2 && pick(1).x == 3 && sw(0) == R.empty && sw(1) == R.ok(7)
+            }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        #expect(checked.isValid, "diags: \(checked.diagnostics)")
+        let outcomes = try AlTestRunner.runTests(checked)
+        #expect(outcomes.count == 1 && outcomes.allSatisfy(\.passed))
     }
 }

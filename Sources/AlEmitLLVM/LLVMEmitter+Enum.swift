@@ -165,4 +165,41 @@ extension LLVMEmitter {
         guard let okPayloadTy = okCase.payloadType else { return "0" }
         return coerceValue(payload, from: .i64, to: okPayloadTy, into: &ir)
     }
+
+    /// The enum a value of type `ty` lowers to (`%enum.Name`), if any.
+    static func enumTypeName(_ ty: AlType, ir: IRBuilder) -> String? {
+        switch ty.unwrappedSecret {
+            case .enumType(let name), .structType(let name), .linear(let name):
+                return ir.enumLayouts[name] != nil ? name : nil
+            default:
+                return nil
+        }
+    }
+
+    /// `a == b` on enums: same tag and same payload. Every payload is a scalar widened to the `i64` slot and unit
+    /// cases store 0 there, so comparing both fields is exact.
+    static func emitEnumEquality(
+        _ enumName: String,
+        lhs: Expr,
+        rhs: Expr,
+        negate: Bool,
+        into ir: inout IRBuilder
+    ) -> String {
+        let ty = AlType.enumType(enumName)
+        let lVal = emitExpr(lhs, hint: ty, into: &ir)
+        let rVal = emitExpr(rhs, hint: ty, into: &ir)
+        var parts: [String] = []
+        for (field, fieldTy) in [(0, "i8"), (1, "i64")] {
+            let l = ir.fresh("en_l")
+            let r = ir.fresh("en_r")
+            let eq = ir.fresh("en_eq")
+            ir.emit("\(l) = extractvalue %enum.\(enumName) \(lVal), \(field)")
+            ir.emit("\(r) = extractvalue %enum.\(enumName) \(rVal), \(field)")
+            ir.emit("\(eq) = icmp \(negate ? "ne" : "eq") \(fieldTy) \(l), \(r)")
+            parts.append(eq)
+        }
+        let dst = ir.fresh("en_cmp")
+        ir.emit("\(dst) = \(negate ? "or" : "and") i1 \(parts[0]), \(parts[1])")
+        return dst
+    }
 }

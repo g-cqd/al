@@ -121,7 +121,7 @@ extension LLVMEmitter {
             return sel
         }
         let resSlot = ir.fresh("if_res")
-        let tyStr = llvmType(targetType)
+        let tyStr = llvmType(targetType, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
         ir.emit("\(resSlot) = alloca \(tyStr)")
         let condVal = emitExpr(cond, hint: .bool, into: &ir)
         let thenLbl = ir.freshLabel("then")
@@ -165,7 +165,7 @@ extension LLVMEmitter {
             return branchless
         }
         let hasValue = hint != .void
-        let resTyStr = llvmType(hint)
+        let resTyStr = llvmType(hint, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
         let resSlot = hasValue ? ir.fresh("sw_res") : ""
         if hasValue { ir.emit("\(resSlot) = alloca \(resTyStr)") }
 
@@ -256,7 +256,7 @@ extension LLVMEmitter {
         }
         guard let defaultExpr, !cases.isEmpty else { return nil }
 
-        let resTyStr = llvmType(hint)
+        let resTyStr = llvmType(hint, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
         var acc = emitCoercedSwitchArmExpr(defaultExpr, hint: hint, into: &ir)
         for (vals, expr) in cases.reversed() {
             let armVal = emitCoercedSwitchArmExpr(expr, hint: hint, into: &ir)

@@ -53,7 +53,8 @@ extension LLVMEmitter {
                 let tVal = thenB.trailingExpr.map { emitExpr($0, hint: hint, into: &ir) } ?? "0"
                 let eVal = elseB?.trailingExpr.map { emitExpr($0, hint: hint, into: &ir) } ?? "0"
                 let sel = ir.fresh("sel")
-                ir.emit("\(sel) = select i1 \(cVal), \(llvmType(hint)) \(tVal), \(llvmType(hint)) \(eVal)")
+                let tyIR = llvmType(hint, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
+                ir.emit("\(sel) = select i1 \(cVal), \(tyIR) \(tVal), \(tyIR) \(eVal)")
                 return sel
             case .switchExpr(let subject, let arms):
                 return emitSwitch(subject: subject, arms: arms, hint: hint, into: &ir)
@@ -321,6 +322,24 @@ extension LLVMEmitter {
         return dst
     }
 
+    /// Pure scalar `&&` / `||`: emits `and i1` / `or i1` when RHS cannot produce poison
+    /// (enabling LLVM vector `and <N x i1>`), poison-safe `select` when RHS has checked math,
+    /// and short-circuit branching when RHS has calls/indexing/div.
+    private static func emitLogical(isAnd: Bool, lhs: Expr, rhs: Expr, into ir: inout IRBuilder) -> String {
+        guard !exprMayHaveEffect(rhs) else { return emitShortCircuit(isAnd: isAnd, lhs: lhs, rhs: rhs, into: &ir) }
+        let lVal = emitExpr(lhs, hint: .bool, into: &ir)
+        let rVal = emitExpr(rhs, hint: .bool, into: &ir)
+        let dst = ir.fresh("op")
+        if !exprMayProducePoison(rhs) {
+            ir.emit("\(dst) = \(isAnd ? "and" : "or") i1 \(lVal), \(rVal)")
+        } else if isAnd {
+            ir.emit("\(dst) = select i1 \(lVal), i1 \(rVal), i1 false")
+        } else {
+            ir.emit("\(dst) = select i1 \(lVal), i1 true, i1 \(rVal)")
+        }
+        return dst
+    }
+
     private static func emitBinary(
         _ op: BinaryOp,
         lhs: Expr,
@@ -328,27 +347,14 @@ extension LLVMEmitter {
         hint: AlType,
         into ir: inout IRBuilder
     ) -> String {
-        // Pure scalar `&&` / `||`: emits `and i1` / `or i1` when RHS cannot produce poison
-        // (enabling LLVM vector `and <N x i1>`), poison-safe `select` when RHS has checked math,
-        // and short-circuit branching when RHS has calls/indexing/div.
         if op == .and || op == .or {
-            if !exprMayHaveEffect(rhs) {
-                let lVal = emitExpr(lhs, hint: .bool, into: &ir)
-                let rVal = emitExpr(rhs, hint: .bool, into: &ir)
-                let dst = ir.fresh("op")
-                if !exprMayProducePoison(rhs) {
-                    ir.emit("\(dst) = \(op == .and ? "and" : "or") i1 \(lVal), \(rVal)")
-                } else if op == .and {
-                    ir.emit("\(dst) = select i1 \(lVal), i1 \(rVal), i1 false")
-                } else {
-                    ir.emit("\(dst) = select i1 \(lVal), i1 true, i1 \(rVal)")
-                }
-                return dst
-            }
-            return emitShortCircuit(isAnd: op == .and, lhs: lhs, rhs: rhs, into: &ir)
+            return emitLogical(isAnd: op == .and, lhs: lhs, rhs: rhs, into: &ir)
         }
 
         let opTy = pickBinaryOperandType(lhs: lhs, rhs: rhs, ir: ir, hint: hint)
+        if op == .eq || op == .ne || op == .equiv, let enumName = enumTypeName(opTy, ir: ir) {
+            return emitEnumEquality(enumName, lhs: lhs, rhs: rhs, negate: op == .ne, into: &ir)
+        }
         let tyStr = llvmType(opTy)
         let isFloat = opTy == .f32 || opTy == .f64
         let signed = opTy.isSignedInt
