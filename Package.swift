@@ -45,6 +45,7 @@ let package = Package(
         .library(name: "AlEmitArm64", targets: ["AlEmitArm64"]),
         .library(name: "AlEmitX86_64", targets: ["AlEmitX86_64"]),
         .library(name: "AlEmitLLVM", targets: ["AlEmitLLVM"]),
+        .library(name: "AlEmitMetal", targets: ["AlEmitMetal"]),
         .library(name: "AlEmitObject", targets: ["AlEmitObject"]),
         .library(name: "AlEmitWasm", targets: ["AlEmitWasm"]),
         .library(name: "AlLink", targets: ["AlLink"]),
@@ -120,6 +121,11 @@ let package = Package(
             swiftSettings: strictSettings
         ),
         .target(
+            name: "AlEmitMetal",
+            dependencies: ["AlParse", "AlCheck"],
+            swiftSettings: strictSettings
+        ),
+        .target(
             name: "AlEmitObject",
             dependencies: ["AlEmitArm64", "AlEmitX86_64", "CAlBootstrap"],
             swiftSettings: strictSettings
@@ -160,6 +166,7 @@ let package = Package(
                 "AlEmitArm64",
                 "AlEmitX86_64",
                 "AlEmitLLVM",
+                "AlEmitMetal",
                 "AlEmitObject",
                 "AlEmitWasm",
                 .product(name: "FormalSAT", package: "AemiFormal"),
@@ -198,6 +205,7 @@ let package = Package(
                 "AlEmitArm64",
                 "AlEmitX86_64",
                 "AlEmitLLVM",
+                "AlEmitMetal",
                 "AlEmitObject",
                 "AlEmitWasm",
                 "AlLink",
@@ -222,6 +230,7 @@ let package = Package(
                 "AlEmitArm64",
                 "AlEmitX86_64",
                 "AlEmitLLVM",
+                "AlEmitMetal",
                 "AlEmitObject",
                 "AlEmitWasm",
                 "AlLink",

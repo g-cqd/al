@@ -1,5 +1,6 @@
 internal import AlCheck
 internal import AlEmitLLVM
+internal import AlEmitMetal
 internal import AlMutate
 internal import AlParse
 internal import AlVerify
@@ -13,6 +14,8 @@ extension AlCLI {
         }
         let asJSON = args.contains("--json")
         let strictCT = args.contains("--strict-ct")
+        let runAGX = args.contains("--agx")
+        let agxArch = optionValue(args, flag: "--arch") ?? "applegpu_g15g"
         let runMutate = args.contains("--mutate")
         let mutTier =
             optionValue(args, flag: "--operator-tier").flatMap(AlOperatorTier.init(rawValue:)) ?? .experimental
@@ -79,6 +82,9 @@ extension AlCLI {
             if runMutate {
                 runMutationGate(paths: paths, tier: mutTier, minScore: minMutScore)
             }
+            if runAGX {
+                runAGXAuditGate(paths: paths, arch: agxArch)
+            }
         }
 
         if strictCT && !ctViolations.isEmpty {
@@ -104,6 +110,18 @@ extension AlCLI {
         if !eval.passed {
             for f in eval.failures { writeStderr("mutation quality gate failed: \(f)\n") }
             exit(1)
+        }
+    }
+
+    private static func runAGXAuditGate(paths: [String], arch: String) {
+        for path in paths {
+            guard let src = try? String(contentsOfFile: path, encoding: .utf8),
+                let parsed = try? Parser.parse(src)
+            else { continue }
+            let checked = Checker.check(ModuleLoader.resolve(parsed, filePath: path))
+            if let rep = try? MetalAIRToolchain.auditAGX(checked, arch: arch) {
+                print(rep.formatText())
+            }
         }
     }
 

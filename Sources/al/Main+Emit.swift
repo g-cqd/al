@@ -2,6 +2,7 @@ internal import AlCheck
 internal import AlEmitArm64
 internal import AlEmitC
 internal import AlEmitLLVM
+internal import AlEmitMetal
 internal import AlEmitObject
 internal import AlEmitWasm
 internal import AlEmitX86_64
@@ -69,11 +70,50 @@ extension AlCLI {
             case "c":
                 let cSource = CEmitter.emit(checked)
                 try writeOrPrint(bytes: Array(cSource.utf8), text: cSource, label: "C11", outPath: outPath)
+            case "metal-air", "metallib", "agx2", "agx3", "ane-mil":
+                try emitAcceleratorTarget(checked, target: target, outPath: outPath)
             default:
                 writeStderr(
-                    "al: unknown target '\(target)' (expected arm64|x86_64|llvm|llvm-linux|macho|elf|wasm|c)\n"
+                    "al: unknown target '\(target)' (expected arm64|x86_64|llvm|llvm-ios|llvm-ios-sim|llvm-linux|macho|elf|wasm|c|metal-air|metallib|agx2|agx3|ane-mil)\n"
                 )
                 exit(1)
+        }
+    }
+
+    private static func emitAcceleratorTarget(_ checked: CheckedModule, target: String, outPath: String?) throws {
+        switch target {
+            case "metal-air":
+                let emitted = try MetalAIREmitter.emit(checked)
+                try writeOrPrint(
+                    bytes: Array(emitted.airIR.utf8),
+                    text: emitted.airIR,
+                    label: "Metal AIR",
+                    outPath: outPath
+                )
+            case "metallib":
+                let (libData, _) = try MetalAIRToolchain.compileMetallib(checked)
+                try writeBinary(Array(libData), defaultPath: "out.metallib", label: "Metal metallib", outPath: outPath)
+            case "agx2":
+                let (bin, _) = try MetalAIRToolchain.compileAGXArchive(checked, arch: "applegpu_g14s")
+                try writeBinary(
+                    Array(bin),
+                    defaultPath: "out.agx2.bin",
+                    label: "AGX2 (applegpu_g14s)",
+                    outPath: outPath
+                )
+            case "agx3":
+                let (bin, _) = try MetalAIRToolchain.compileAGXArchive(checked, arch: "applegpu_g15g")
+                try writeBinary(
+                    Array(bin),
+                    defaultPath: "out.agx3.bin",
+                    label: "AGX3 (applegpu_g15g)",
+                    outPath: outPath
+                )
+            case "ane-mil":
+                let mil = try ANEMILEmitter.emit(checked)
+                try writeOrPrint(bytes: Array(mil.text.utf8), text: mil.text, label: "ANE MIL 1.3", outPath: outPath)
+            default:
+                break
         }
     }
 

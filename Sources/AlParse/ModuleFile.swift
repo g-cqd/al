@@ -19,6 +19,9 @@ public enum TargetArch: String, Sendable, Equatable {
     case sve2
     case amx
     case metal
+    case agx2
+    case agx3
+    case ane
     case wasm128
 }
 
