@@ -18,6 +18,7 @@ enum DeclarationSafety {
         for specialized in specializedStructs { checkSpanEscape(.structDecl(specialized), into: &out) }
         for fn in specializedFunctions { checkReturn(fn, qualifiedName: fn.name, into: &out) }
         checkDuplicates(local, into: &out)
+        checkFieldLayouts(module: module, local: local, specialized: specializedStructs, into: &out)
         var seen: Set<String> = []
         return out.filter { seen.insert("\($0.functionName ?? "")|\($0.message)").inserted }
     }
@@ -87,6 +88,56 @@ enum DeclarationSafety {
             case .optional(let inner), .secret(let inner), .linear(let inner), .untrusted(let inner):
                 return containsSpan(inner)
             case .comptimeFun, .fnType, .intConstant:
+                return false
+        }
+    }
+
+    // MARK: - Field layouts
+
+    /// Struct fields the code generator can lay out: numbers, `bool`, and other structs (optionally `secret`).
+    /// Anything else (`Str`, enums, optionals, closures) used to compile to invalid machine code; it is
+    /// rejected here with a clear message instead.
+    private static func checkFieldLayouts(
+        module: ModuleFile,
+        local: [Decl],
+        specialized: [StructDecl],
+        into out: inout [CheckDiagnostic]
+    ) {
+        var structNames = Set(specialized.map(\.name))
+        for decl in module.declarations {
+            if case .structDecl(let s) = decl { structNames.insert(s.name) }
+        }
+        var candidates = specialized
+        for decl in local {
+            if case .structDecl(let s) = decl, s.genericParams.isEmpty { candidates.append(s) }
+        }
+        for s in candidates {
+            for field in s.fields where !isLayoutable(field.type, structs: structNames) {
+                out.append(
+                    CheckDiagnostic(
+                        message: "field '\(s.name).\(field.name)' has type \(field.type), which struct fields cannot "
+                            + "hold yet (only numbers, bool and other structs); store an index or a scalar instead",
+                        functionName: s.name,
+                        code: "unsupported-field-type"
+                    )
+                )
+            }
+        }
+    }
+
+    private static let scalarTypeNames: Set<String> = [
+        "bool", "u8", "u16", "u32", "u64", "usize", "i8", "i16", "i32", "i64", "f32", "f64"
+    ]
+
+    private static func isLayoutable(_ type: TypeExpr, structs: Set<String>) -> Bool {
+        switch type {
+            case .named(let name, let args):
+                // A generic struct instance (`Background<Leaf>`) is checked through its own specialization.
+                if !args.isEmpty { return structs.contains(name) }
+                return scalarTypeNames.contains(name) || structs.contains(name)
+            case .secret(let inner), .linear(let inner):
+                return isLayoutable(inner, structs: structs)
+            default:
                 return false
         }
     }

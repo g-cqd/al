@@ -78,6 +78,9 @@ public enum ModuleLoader {
 
         // 3. Merge imported non-test, non-private declarations in reverse topological order.
         var importedDecls: [Decl] = []
+        // A `native fun` names one C symbol: identical declarations repeated across modules (`close`,
+        // `socket`, …) are the same function and must be declared once, not treated as overloads.
+        var nativeKeys = Set(module.declarations.compactMap(nativeKey))
         for modName in analysis.topologicalOrder where modName != rootName {
             guard let parsed = parsedByName[modName] else { continue }
             for decl in parsed.declarations {
@@ -87,6 +90,7 @@ public enum ModuleLoader {
                     case .function(let fn) where fn.visibility == .private:
                         continue
                     default:
+                        if let key = nativeKey(decl), !nativeKeys.insert(key).inserted { continue }
                         importedDecls.append(decl)
                 }
             }
@@ -105,6 +109,13 @@ public enum ModuleLoader {
                 localDeclStartIndex: importedDecls.count
             )
         return (merged, diagnostics)
+    }
+
+    /// `name(param types) -> return type` of a `native fun`; `nil` for anything else.
+    private static func nativeKey(_ decl: Decl) -> String? {
+        guard case .function(let fn) = decl, fn.isNative else { return nil }
+        let params = fn.params.map { "\($0.type)" }.joined(separator: ",")
+        return "\(fn.name)(\(params))->\(fn.returnType.map { "\($0)" } ?? "void")"
     }
 
     /// Returns the transitively resolved `(moduleName, filePath, source)` entries for every `use` import

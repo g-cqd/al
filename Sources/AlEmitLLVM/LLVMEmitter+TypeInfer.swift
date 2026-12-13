@@ -4,8 +4,29 @@ internal import AlParse
 /// Expression type inference, poison/effect purity analysis, and call return-type inference for LLVM IR.
 extension LLVMEmitter {
     static func pickBinaryOperandType(lhs: Expr, rhs: Expr, ir: IRBuilder, hint: AlType) -> AlType {
-        if case .intLit = lhs { return inferExprType(rhs, ir: ir, hint: hint) }
+        if isLiteralOnly(lhs) { return inferExprType(rhs, ir: ir, hint: hint) }
         return inferExprType(lhs, ir: ir, hint: hint)
+    }
+
+    /// Integer literals (possibly negated, combined, or chosen between) take their type from context.
+    static func isLiteralOnly(_ expr: Expr) -> Bool {
+        switch expr {
+            case .intLit: return true
+            case .unary(.neg, let inner): return isLiteralOnly(inner)
+            case .binary(let op, let l, let r):
+                return ![.eq, .ne, .lt, .le, .gt, .ge, .and, .or].contains(op) && isLiteralOnly(l) && isLiteralOnly(r)
+            case .ifExpr(_, let t, let e?):
+                return t.trailingExpr.map(isLiteralOnly) ?? false && e.trailingExpr.map(isLiteralOnly) ?? false
+            default: return false
+        }
+    }
+
+    /// Type of a value-producing `if` / `switch` / block: the first branch result that is not a bare literal.
+    private static func inferBranchType(_ results: [Expr?], ir: IRBuilder, hint: AlType) -> AlType {
+        for case let result? in results where !isLiteralOnly(result) {
+            return inferExprType(result, ir: ir, hint: hint)
+        }
+        return hint
     }
 
     static func inferExprType(_ expr: Expr, ir: IRBuilder, hint: AlType) -> AlType {
@@ -65,6 +86,14 @@ extension LLVMEmitter {
                 }
                 return hint
             case .unary(.not, _): return .bool
+            case .unary(_, let inner), .awaitExpr(let inner), .moveExpr(let inner), .mutExpr(let inner):
+                return inferExprType(inner, ir: ir, hint: hint)
+            case .ifExpr(_, let thenB, let elseB):
+                return inferBranchType([thenB.trailingExpr, elseB?.trailingExpr], ir: ir, hint: hint)
+            case .switchExpr(_, let arms):
+                return inferBranchType(arms.map(\.body.trailingExpr), ir: ir, hint: hint)
+            case .block(let b):
+                return inferBranchType([b.trailingExpr], ir: ir, hint: hint)
             default: return hint
         }
     }
