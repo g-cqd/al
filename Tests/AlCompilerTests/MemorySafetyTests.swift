@@ -177,4 +177,42 @@ struct MemorySafetyTests {
         #expect(lines.contains { $0.0.contains("'h'") && $0.1 == 9 }, "got \(lines)")
         #expect(lines.contains { $0.0.contains("'tmp'") && $0.1 == 4 }, "got \(lines)")
     }
+
+    @Test("An outer buffer freed inside a loop is accepted on a path that then returns, rejected otherwise")
+    func loopFreeThenReturn() throws {
+        let src = """
+            mod probe.loop_free
+            pub fun leave(_ n: usize) -> usize {
+                var b: Span<u8> = HeapBuf.alloc(8)
+                for i in 0..n {
+                    if i == 3 {
+                        HeapBuf.free(b)
+                        return i
+                    }
+                }
+                HeapBuf.free(b)
+                0
+            }
+            pub fun again(_ n: usize) -> usize {
+                var b: Span<u8> = HeapBuf.alloc(8)
+                for i in 0..n {
+                    if i == 3 { HeapBuf.free(b) }
+                }
+                0
+            }
+            pub fun escape(_ n: usize) -> usize {
+                var b: Span<u8> = HeapBuf.alloc(8)
+                for i in 0..n {
+                    if i == 3 {
+                        HeapBuf.free(b)
+                        break
+                    }
+                }
+                0
+            }
+            """
+        let diags = Checker.check(try Parser.parse(src)).diagnostics
+        let looped = Set(diags.filter { $0.message.contains("inside a loop") }.compactMap(\.functionName))
+        #expect(looped == ["again", "escape"], "got \(diags.map(\.message))")
+    }
 }

@@ -17,7 +17,13 @@ struct HeapOwnership {
     enum Status: Hashable {
         case live
         case freed
+        /// Freed inside a loop deeper than its allocation: fine on a path that then leaves the function, an error
+        /// on one that goes round the loop again (end of body, `continue`, `break`).
+        case freedInLoop
     }
+
+    static let freedStates: Set<Status> = [.freed, .freedInLoop]
+    static let loopFreeMessage = "cannot be freed inside a loop that may run zero or several times"
 
     struct Owned {
         let family: Family
@@ -186,7 +192,7 @@ extension HeapOwnership {
     private mutating func walkLoopBody(_ body: BlockExpr) {
         let before = status
         loopDepth += 1
-        _ = walkBlock(body, kind: .loopBody)
+        if walkBlock(body, kind: .loopBody) { rejectLoopFrees(in: status) }
         loopDepth -= 1
         // Outer buffers cannot be released inside the loop, so the loop leaves their state unchanged.
         status = before
@@ -247,9 +253,9 @@ extension HeapOwnership {
 
     mutating func use(_ name: String) {
         guard isTracked(name), let state = status[name] else { return }
-        if state == [.freed] {
+        if state.isSubset(of: Self.freedStates) {
             report("heap span '\(name)' is used after it is freed")
-        } else if state.contains(.freed) {
+        } else if !state.isDisjoint(with: Self.freedStates) {
             report("heap span '\(name)' is used on a path where it may already be freed")
         }
     }
@@ -267,17 +273,13 @@ extension HeapOwnership {
             report("'\(name)' must be released with the matching call (\(Self.describe(info.family)))")
             return
         }
-        if info.loopDepth < loopDepth {
-            report("heap span '\(name)' cannot be freed inside a loop that may run zero or several times")
-            return
-        }
         let state = status[name] ?? [.live]
-        if state == [.freed] {
+        if state.isSubset(of: Self.freedStates) {
             report("heap span '\(name)' is freed twice")
-        } else if state.contains(.freed) {
+        } else if !state.isDisjoint(with: Self.freedStates) {
             report("heap span '\(name)' may be freed twice")
         }
-        status[name] = [.freed]
+        status[name] = [info.loopDepth < loopDepth ? .freedInLoop : .freed]
     }
 
     static func rootName(_ expr: Expr) -> String? {

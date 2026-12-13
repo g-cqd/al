@@ -143,7 +143,15 @@ extension HeapOwnership {
         let inner = Array(scopes[loopIdx...])
         for scope in inner.reversed() { sim.runDefers(of: scope, thrown: false) }
         sim.requireFreed(inner.flatMap(\.owned), context: isBreak ? "on 'break'" : "on 'continue'")
+        sim.rejectLoopFrees(in: sim.status)
         messages = sim.messages
+    }
+
+    /// An outer buffer freed in this loop iteration must not reach the next iteration or the code after the loop.
+    mutating func rejectLoopFrees(in state: [String: Set<Status>]) {
+        for (name, st) in state.sorted(by: { $0.key < $1.key }) where st.contains(.freedInLoop) {
+            report("heap span '\(name)' \(Self.loopFreeMessage)")
+        }
     }
 
     /// Runs a scope's `defer` bodies in LIFO order (`defer(on_error)` only when leaving by error).
