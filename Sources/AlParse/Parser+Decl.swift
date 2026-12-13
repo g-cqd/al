@@ -17,6 +17,7 @@ extension Parser {
         var target: TargetArch?
         var isLinear: Bool = false
         var isPacked: Bool = false
+        var isObservable: Bool = false
     }
 
     mutating func parseTopDecl() throws(ParseError) -> Decl {
@@ -99,6 +100,7 @@ extension Parser {
             case "global": mods.isGlobalActor = true
             case "linear": mods.isLinear = true
             case "packed": mods.isPacked = true
+            case "observable": mods.isObservable = true
             default: return false
         }
         advance()

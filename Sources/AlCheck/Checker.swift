@@ -100,7 +100,7 @@ public enum Checker {
             fnIsolation[qualifiedName] = f.isolation
         }
 
-        mutating func registerStructLayout(name: String, fields: [FieldDecl]) {
+        mutating func registerStructLayout(name: String, fields: [FieldDecl], isObservable: Bool = false) {
             let resolved = fields.map { field -> StructFieldLayout in
                 let fTy = Checker.resolveType(
                     field.type,
@@ -120,7 +120,7 @@ public enum Checker {
                 }
                 return StructFieldLayout(name: field.name, type: fTy, isMutable: field.isMutable)
             }
-            structLayouts[name] = StructLayout(name: name, fields: resolved)
+            structLayouts[name] = StructLayout(name: name, fields: resolved, isObservable: isObservable)
         }
 
         mutating func registerEnumLayout(_ decl: EnumDecl) {
@@ -144,7 +144,8 @@ public enum Checker {
         }
     }
 
-    public static func check(_ module: ModuleFile) -> CheckedModule {
+    public static func check(_ rawModule: ModuleFile) -> CheckedModule {
+        let module = normalizeOverloadsAndDefaults(rawModule)
         var meta = ModuleMetadata()
         for decl in module.declarations {
             if case .enumDecl(let e) = decl { meta.enumNames.insert(e.name) }
@@ -223,7 +224,7 @@ extension Checker {
         switch decl {
             case .structDecl(let s):
                 if s.isLinear { meta.linearTypes.insert(s.name) }
-                meta.registerStructLayout(name: s.name, fields: s.fields)
+                meta.registerStructLayout(name: s.name, fields: s.fields, isObservable: s.isObservable)
                 meta.typeConformances[s.name, default: []].append(contentsOf: s.conformances)
                 for m in s.methods { meta.registerFn(m, qualifiedName: "\(s.name).\(m.name)", enclosingType: s.name) }
             case .enumDecl(let e):

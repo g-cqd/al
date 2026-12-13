@@ -29,10 +29,12 @@ public struct StructFieldLayout: Sendable, Equatable {
 public struct StructLayout: Sendable, Equatable {
     public let name: String
     public let fields: [StructFieldLayout]
+    public let isObservable: Bool
 
-    public init(name: String, fields: [StructFieldLayout]) {
+    public init(name: String, fields: [StructFieldLayout], isObservable: Bool = false) {
         self.name = name
         self.fields = fields
+        self.isObservable = isObservable
     }
 
     public func fieldIndex(_ fieldName: String) -> Int? {

@@ -318,6 +318,7 @@ public struct StructDecl: Sendable, Equatable {
     public var isPublic: Bool { visibility == .public }
     public let isLinear: Bool
     public let isPacked: Bool
+    public let isObservable: Bool
     public let isolation: ActorIsolation
     public let name: String
     public let genericParams: [GenericParam]
@@ -330,6 +331,7 @@ public struct StructDecl: Sendable, Equatable {
         isPublic: Bool = false,
         isLinear: Bool,
         isPacked: Bool,
+        isObservable: Bool = false,
         isolation: ActorIsolation = .inherited,
         name: String,
         genericParams: [GenericParam],
@@ -340,6 +342,7 @@ public struct StructDecl: Sendable, Equatable {
         self.visibility = visibility ?? (isPublic ? .public : .internal)
         self.isLinear = isLinear
         self.isPacked = isPacked
+        self.isObservable = isObservable
         self.isolation = isolation
         self.name = name
         self.genericParams = genericParams
