@@ -5,11 +5,13 @@
 /// automatic geometric growth via `realloc`, and compile-time linear cleanup (`defer { a.release() }`).
 mod al.std.collections.array
 
+use al.std.core.literals
 use al.std.collections.sequence
 
 /// Linear auto-growing heap-backed dynamic array (`Array<T>`, type sugar `[T]`).
-pub linear struct Array<T>: MutableCollection {
+pub linear struct Array<T>: MutableCollection, ExpressibleByArrayLiteral {
     type Element = T
+    type ArrayLiteralElement = T
     var data_ptr: u64
     var len: usize
     var cap: usize

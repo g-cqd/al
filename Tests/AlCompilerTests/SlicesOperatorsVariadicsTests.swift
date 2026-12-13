@@ -331,4 +331,88 @@ struct ComptimeSliceRangeAndQFABVTests {
         let contentReport = Verifier.verify(contentChecked)
         #expect(contentReport.allProven, "expected QF_ABV shifted-element slice axiom to prove: \(contentReport)")
     }
+
+    @Test("All 6 ExpressibleBy*Literal protocols (Integer, Float, Bool, String, Array, Dictionary) execute natively")
+    func expressibleByLiteralProtocolsNativeExecution() throws {
+        let src = """
+            mod test.expressible_literals
+            pub protocol ExpressibleByIntegerLiteral { fun from_integer_literal(_ value: i64) -> Self }
+            pub protocol ExpressibleByFloatLiteral { fun from_float_literal(_ value: f64) -> Self }
+            pub protocol ExpressibleByBooleanLiteral { fun from_boolean_literal(_ value: bool) -> Self }
+            pub protocol ExpressibleByStringLiteral { fun from_string_literal(_ value: Str) -> Self }
+            pub protocol ExpressibleByArrayLiteral {
+                associatedtype ArrayLiteralElement
+                fun empty() -> Self
+                fun append(mut self, _ element: ArrayLiteralElement)
+            }
+            pub protocol ExpressibleByDictionaryLiteral {
+                associatedtype Key
+                associatedtype Value
+                fun empty() -> Self
+                fun set(mut self, _ key: Key, _ value: Value)
+            }
+
+            pub struct Dist: ExpressibleByIntegerLiteral {
+                let meters: i64
+                pub fun from_integer_literal(_ value: i64) -> Dist { Dist(meters: value) }
+            }
+            pub struct Gain: ExpressibleByFloatLiteral {
+                let db: f64
+                pub fun from_float_literal(_ value: f64) -> Gain { Gain(db: value) }
+            }
+            pub struct SwitchFlag: ExpressibleByBooleanLiteral {
+                let on: bool
+                pub fun from_boolean_literal(_ value: bool) -> SwitchFlag { SwitchFlag(on: value) }
+            }
+            pub struct TwoCharTag: ExpressibleByStringLiteral {
+                let b0: u8
+                let b1: u8
+                pub fun from_string_literal(_ value: Str) -> TwoCharTag {
+                    TwoCharTag(b0: RawBuf.str_byte(value, at: 0), b1: RawBuf.str_byte(value, at: 1))
+                }
+            }
+            pub struct SumBag: ExpressibleByArrayLiteral {
+                type ArrayLiteralElement = u64
+                var total: u64
+                var cnt: usize
+                pub fun empty() -> SumBag { SumBag(total: 0, cnt: 0) }
+                pub fun append(mut self, _ element: u64) {
+                    self.total = self.total +% element
+                    self.cnt = self.cnt +% 1
+                }
+            }
+            pub struct PairConfig: ExpressibleByDictionaryLiteral {
+                type Key = u64
+                type Value = u64
+                var ksum: u64
+                var vsum: u64
+                pub fun empty() -> PairConfig { PairConfig(ksum: 0, vsum: 0) }
+                pub fun set(mut self, _ key: u64, _ value: u64) {
+                    self.ksum = self.ksum +% key
+                    self.vsum = self.vsum +% value
+                }
+            }
+
+            pub fun default_dist() -> Dist { 42 }
+
+            test "custom types initialize directly from integer, float, bool, string, array & dict literals" {
+                let d: Dist = 250
+                let d2: Dist = default_dist()
+                let g: Gain = 1.5
+                var fl: SwitchFlag = false
+                fl = true
+                let tag: TwoCharTag = "AL"
+                var bag: SumBag = [10, 20, 30]
+                var cfg: PairConfig = [1: 100, 2: 200]
+                d.meters == 250 && d2.meters == 42 && g.db > 1.0 && fl.on
+                    && tag.b0 == 65 && tag.b1 == 76
+                    && bag.cnt == 3 && bag.total == 60
+                    && cfg.ksum == 3 && cfg.vsum == 300
+            }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        #expect(checked.isValid, "unexpected diagnostics: \(checked.diagnostics)")
+        let outcomes = try AlTestRunner.runTests(checked)
+        #expect(outcomes.count == 1 && outcomes[0].passed)
+    }
 }

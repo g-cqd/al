@@ -3,8 +3,12 @@
 /// subscript access (`d[k]`, `d[k] = v`), and compile-time linear cleanup (`defer { d.release() }`).
 mod al.std.collections.dictionary
 
+use al.std.core.literals
+
 /// Linear auto-rehashing generic hash table (`Dictionary<K, V>`, type sugar `[K: V]`).
-pub linear struct Dictionary<K, V> {
+pub linear struct Dictionary<K, V>: ExpressibleByDictionaryLiteral {
+    type Key = K
+    type Value = V
     var keys_ptr: u64
     var vals_ptr: u64
     var states_ptr: u64

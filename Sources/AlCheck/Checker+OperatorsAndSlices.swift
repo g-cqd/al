@@ -21,6 +21,7 @@ extension Checker {
         let staticMethods: Set<String>
         let variadicParams: [String: VariadicInfo]
         var rangeBindings: [String: RangeBinding] = [:]
+        var currentReturnType: AlType?
         var nextTempId: Int = 0
         var pendingPreStmts: [Stmt] = []
 
@@ -77,15 +78,18 @@ extension Checker {
         }
 
         let seqProtos = ["Sequence", "Collection", "RandomAccessCollection", "Sliceable"]
-        add("Span", seqProtos + ["MutableCollection"])
+        add("Span", seqProtos + ["MutableCollection", "ExpressibleByArrayLiteral"])
         add("HeapBuf", seqProtos + ["MutableCollection"])
-        add("Str", seqProtos + ["Equatable", "Comparable", "Hashable"])
+        add("Str", seqProtos + ["Equatable", "Comparable", "Hashable", "ExpressibleByStringLiteral"])
 
         let numericProtos = ["Equatable", "Comparable", "Hashable", "Addable", "Subtractable", "Multiplicable"]
-        for prim in ["u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "usize", "f32", "f64"] {
-            add(prim, numericProtos)
+        for prim in ["u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "usize"] {
+            add(prim, numericProtos + ["ExpressibleByIntegerLiteral"])
         }
-        add("bool", ["Equatable", "Hashable"])
+        for prim in ["f32", "f64"] {
+            add(prim, numericProtos + ["ExpressibleByFloatLiteral"])
+        }
+        add("bool", ["Equatable", "Hashable", "ExpressibleByBooleanLiteral"])
     }
 
     private static func extractVariadicInfo(
@@ -283,7 +287,12 @@ extension Checker {
                 )
             }
         }
+        let prevRet = ctx.currentReturnType
+        ctx.currentReturnType = fn.returnType.map {
+            resolveType($0, linearTypes: ctx.linearTypes, enumNames: ctx.enumNames, fn: fn.name, into: &unusedDiags)
+        }
         let newBody = rewriteBlockSugar(fn.body, env: &env, ctx: &ctx)
+        ctx.currentReturnType = prevRet
         return FunctionDecl(
             visibility: fn.visibility,
             isNative: fn.isNative,
@@ -313,7 +322,11 @@ extension Checker {
             rewriteStmtSugar(stmt, env: &localEnv, ctx: &ctx, into: &outStmts)
         }
         let trailing = block.trailingExpr.map { expr -> Expr in
-            let rewritten = rewriteExprSugar(expr, env: localEnv, ctx: &ctx)
+            let maybeLit =
+                ctx.currentReturnType.flatMap {
+                    rewriteScalarOrSpanLiteralForTarget(expr, targetType: $0, env: localEnv, ctx: &ctx)
+                }
+            let rewritten = maybeLit ?? rewriteExprSugar(expr, env: localEnv, ctx: &ctx)
             ctx.flushPreStmts(into: &outStmts)
             return rewritten
         }
@@ -364,7 +377,14 @@ extension Checker {
                 ctx.flushPreStmts(into: &out)
                 out.append(.ghostBind(name: name, type: ty, value: rv))
             case .assign(let target, let op, let val):
-                let rv = rewriteExprSugar(val, env: env, ctx: &ctx)
+                let maybeLit =
+                    (op == .set)
+                    ? env[target]
+                        .flatMap {
+                            rewriteScalarOrSpanLiteralForTarget(val, targetType: $0, env: env, ctx: &ctx)
+                        }
+                    : nil
+                let rv = maybeLit ?? rewriteExprSugar(val, env: env, ctx: &ctx)
                 ctx.flushPreStmts(into: &out)
                 out.append(.assign(target: target, op: op, value: rv))
             case .memberAssign(let target, let field, let op, let val):
@@ -374,7 +394,14 @@ extension Checker {
             case .indexAssign(let target, let idx, let val):
                 rewriteIndexAssignSugar(target: target, idx: idx, val: val, env: env, ctx: &ctx, into: &out)
             case .returnStmt(let v):
-                let rv = v.map { rewriteExprSugar($0, env: env, ctx: &ctx) }
+                let rv = v.map { expr -> Expr in
+                    if let retTy = ctx.currentReturnType,
+                        let lit = rewriteScalarOrSpanLiteralForTarget(expr, targetType: retTy, env: env, ctx: &ctx)
+                    {
+                        return lit
+                    }
+                    return rewriteExprSugar(expr, env: env, ctx: &ctx)
+                }
                 ctx.flushPreStmts(into: &out)
                 out.append(.returnStmt(rv))
             case .throwStmt(let v):

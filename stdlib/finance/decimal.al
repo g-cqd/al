@@ -1,6 +1,7 @@
 proven mod al.std.finance.decimal
 
 use al.std.core.ops
+use al.std.core.literals
 
 /// Rounding discipline for exact base-10 financial arithmetic (ISO 20022 / IEEE 754-2008).
 pub enum RoundingMode {
@@ -20,8 +21,18 @@ pub enum FinanceError {
 
 /// Exact base-10 fixed-point financial amount scaled by `10_000` (4 fractional decimal digits:
 /// `$1.0000` == `10_000` ticks, `$0.01` == `100` ticks). Zero IEEE-754 binary rounding error.
-pub struct Decimal64: Comparable {
+pub struct Decimal64: Comparable, ExpressibleByIntegerLiteral {
     let ticks: i64
+
+    /// Initializes [[Decimal64]] directly from a whole currency unit literal (`let d: Decimal64 = 12`).
+    ///
+    /// @req(FIN-001)
+    pub fun from_integer_literal(_ units: i64) -> Decimal64
+    spec {
+        effects no_alloc, no_recursion
+        requires units >= -100_000_000_000 && units <= 100_000_000_000
+        ensures  result.ticks == units * 10_000
+    } { Decimal64(ticks: units * 10_000) }
 
     /// Exact value equality (`a == b`, derived `a != b`).
     ///

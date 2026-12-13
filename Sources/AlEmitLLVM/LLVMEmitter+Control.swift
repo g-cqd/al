@@ -245,7 +245,7 @@ extension LLVMEmitter {
 
     private static func emitAssign(target: String, op: AssignOp, val: Expr, into ir: inout IRBuilder) {
         guard let slot = ir.locals[target], slot.isPointer else { return }
-        let tyStr = llvmType(slot.type)
+        let tyStr = llvmType(slot.type, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
         let rawRhs = emitExpr(val, hint: slot.type, into: &ir)
         let rhs = coerceValue(rawRhs, from: inferExprType(val, ir: ir, hint: slot.type), to: slot.type, into: &ir)
         if op == .set {

@@ -1,14 +1,25 @@
 proven mod al.std.core.units
 
 use al.std.core.ops
+use al.std.core.literals
 
 /// Ada/SPARK-style type-safe physical & constrained domain units (`Meters`, `Millimeters`,
 /// `Microseconds`, `BasisPoints`, `PortNumber`) preventing dimensional mixups at compile time
 /// while feeding exact range invariants directly into `FormalSAT`.
 
 /// Distance in whole millimeters (`0..1_000_000_000` mm = 1,000 km).
-pub struct Millimeters: Comparable {
+pub struct Millimeters: Comparable, ExpressibleByIntegerLiteral {
     let value: u64
+
+    /// Initializes [[Millimeters]] directly from a non-negative integer literal (`let d: Millimeters = 500`).
+    ///
+    /// @req(AVIONICS-001)
+    pub fun from_integer_literal(_ raw: i64) -> Millimeters
+    spec {
+        effects no_alloc, no_recursion
+        requires raw >= 0 && raw <= 1_000_000_000
+        ensures  result.value == raw as u64
+    } { Millimeters(value: raw as u64) }
 
     /// Value equality (`a == b`, derived `a != b`).
     ///
@@ -51,8 +62,18 @@ pub struct Millimeters: Comparable {
 }
 
 /// Altitude / distance in whole meters (`0..1_000_000` m = 1,000 km).
-pub struct Meters: Comparable {
+pub struct Meters: Comparable, ExpressibleByIntegerLiteral {
     let value: u64
+
+    /// Initializes [[Meters]] directly from a non-negative integer literal (`let alt: Meters = 250`).
+    ///
+    /// @req(AVIONICS-001)
+    pub fun from_integer_literal(_ raw: i64) -> Meters
+    spec {
+        effects no_alloc, no_recursion
+        requires raw >= 0 && raw <= 1_000_000
+        ensures  result.value == raw as u64
+    } { Meters(value: raw as u64) }
 
     /// Value equality (`a == b`, derived `a != b`).
     ///
