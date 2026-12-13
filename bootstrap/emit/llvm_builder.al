@@ -15,6 +15,7 @@ pub struct LlvmBuilder {
         if bst.len < 8 { return }
         bst[0] = 0; bst[1] = 1; bst[2] = 0; bst[3] = 0
         bst[4] = 0; bst[5] = 0; bst[6] = 0; bst[7] = 0
+        if bst.len >= 28 { bst[27] = 0 }
     }
 
     pub fun next_vreg(mut bst: Span<u32>) -> u32 {
@@ -246,6 +247,7 @@ pub struct LlvmBuilder {
     /// Emits a typed string-literal pointer (`LlvmTy.ptr_ty()`) referencing token `str_tok` and global ID `str_id`.
     pub fun str_const(mut ir: Span<u64>, mut bst: Span<u32>, str_tok: u32, str_id: u32) -> LlvmVal {
         let r: u32 = LlvmBuilder.next_vreg(mut bst)
+        if bst.len >= 28 { bst[27] = 1 }
         LlvmBuilder.push(mut ir, mut bst, LlvmOp.str_lit(), LlvmTy.ptr_ty(), dst: r, lhs: str_tok, rhs: str_id, aux: 0)
         LlvmVal(reg: r, ty: LlvmTy.ptr_ty())
     }

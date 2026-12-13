@@ -90,17 +90,26 @@ static uint8_t *al1_read_file(const char *path, size_t *out_len) {
     return buf;
 }
 
+typedef struct {
+    al_span_u64 toks;
+    al_span_u32 ast;
+    al_span_u32 extra;
+    uint32_t root;
+} al1_parsed_file;
+
 static uint32_t al1_run_bundle(
     int nfiles, uint8_t **bufs, size_t *lens, bool emit_tests, bool emit_llvm,
     al_span_u64 toks, al_span_u8 scratch, al_span_u32 ast, al_span_u32 extra, al_span_u32 st,
     al_span_u64 syms, al_span_u32 sym_st,
-    al_span_u8 pout, al_span_u32 pcur, al_span_u8 bout, al_span_u32 bcur
+    al_span_u8 pout, al_span_u32 pcur, al_span_u8 bout, al_span_u32 bcur,
+    al1_parsed_file *pf_cache
 ) {
     memset(pcur.ptr, 0, pcur.len * sizeof(uint32_t));
     memset(bcur.ptr, 0, bcur.len * sizeof(uint32_t));
     pcur.ptr[4] = 0xFFFFFFFFU; bcur.ptr[4] = 0xFFFFFFFFU;
     pcur.ptr[7] = emit_tests ? 1U : 0U; bcur.ptr[7] = emit_tests ? 1U : 0U;
     sym_st.ptr[0] = 0; sym_st.ptr[1] = 0;
+    memset(syms.ptr, 0, 8192U * sizeof(uint64_t));
     if (!emit_llvm) {
         CALL_PRELUDE(pout, pcur);
         for (int i = 0; i < nfiles; ++i) {
@@ -110,20 +119,16 @@ static uint32_t al1_run_bundle(
             CALL_EMIT(src, toks, ast, extra, root, pout, pcur, bout, bcur);
         }
     } else {
-        // 2-pass cross-file SemaTable indexing for 100% exact multi-file LLVM IR call/return types!
+        // Single-parse multi-file pipeline: Pass 1 parses ONCE & indexes O(1) SemaTable, Pass 2 emits LLVM IR directly!
         for (int i = 0; i < nfiles; ++i) {
             al_span_u8 src = { bufs[i], lens[i] };
-            (void)CALL_PARSE(src, (uint32_t)i, toks, scratch, ast, extra, st, syms, sym_st);
+            pf_cache[i].root = CALL_PARSE(src, (uint32_t)i, pf_cache[i].toks, scratch, pf_cache[i].ast, pf_cache[i].extra, st, syms, sym_st);
             if (st.ptr[3] != 0) return (uint32_t)((i + 1) * 100000U + st.ptr[3]);
         }
         uint32_t total_syms = sym_st.ptr[0];
-        al_span_u32 dummy_sst = { (uint32_t[]){ 0, 0, 0, 0 }, 4 };
-        al_span_u64 dummy_syms = { syms.ptr, 0 };
         for (int i = 0; i < nfiles; ++i) {
             al_span_u8 src = { bufs[i], lens[i] };
-            uint32_t root = CALL_PARSE(src, (uint32_t)i, toks, scratch, ast, extra, st, dummy_syms, dummy_sst);
-            if (st.ptr[3] != 0) return (uint32_t)((i + 1) * 100000U + st.ptr[3]);
-            (void)CALL_EMIT_LLVM(src, toks, ast, extra, syms, total_syms, root, bout, bcur);
+            (void)CALL_EMIT_LLVM(src, pf_cache[i].toks, pf_cache[i].ast, pf_cache[i].extra, syms, total_syms, pf_cache[i].root, bout, bcur);
         }
     }
     return 0;
@@ -175,7 +180,19 @@ int main(int argc, char **argv) {
     al_span_u8  bout    = { (uint8_t *)malloc(4U * 1024U * 1024U), 4U * 1024U * 1024U };
     al_span_u32 bcur    = { (uint32_t *)calloc(32, sizeof(uint32_t)), 32 };
 
-    uint32_t rc = al1_run_bundle(nfiles, bufs, lens, is_test_c || is_test_llvm, is_llvm, toks, scratch, ast, extra, st, syms, sym_st, pout, pcur, bout, bcur);
+    al1_parsed_file *pf_cache = (al1_parsed_file *)calloc((size_t)nfiles, sizeof(al1_parsed_file));
+    if (is_llvm) {
+        for (int i = 0; i < nfiles; ++i) {
+            size_t tcap = (lens[i] / 2U) + 1024U;
+            size_t acap = tcap * 4U;
+            size_t ecap = tcap * 2U;
+            pf_cache[i].toks  = (al_span_u64){ (uint64_t *)malloc(tcap * sizeof(uint64_t)), tcap };
+            pf_cache[i].ast   = (al_span_u32){ (uint32_t *)malloc(acap * sizeof(uint32_t)), acap };
+            pf_cache[i].extra = (al_span_u32){ (uint32_t *)malloc(ecap * sizeof(uint32_t)), ecap };
+        }
+    }
+
+    uint32_t rc = al1_run_bundle(nfiles, bufs, lens, is_test_c || is_test_llvm, is_llvm, toks, scratch, ast, extra, st, syms, sym_st, pout, pcur, bout, bcur, pf_cache);
     if (rc != 0) { fprintf(stderr, "al1: compile failed (code=%u)\n", rc); return 3; }
 
     uint32_t total_out = pcur.ptr[0] + bcur.ptr[0];
@@ -183,7 +200,7 @@ int main(int argc, char **argv) {
         uint64_t t0 = al1_now_ns();
         uint64_t sink = 0;
         for (int it = 0; it < iters; ++it) {
-            (void)al1_run_bundle(nfiles, bufs, lens, false, is_llvm, toks, scratch, ast, extra, st, syms, sym_st, pout, pcur, bout, bcur);
+            (void)al1_run_bundle(nfiles, bufs, lens, false, is_llvm, toks, scratch, ast, extra, st, syms, sym_st, pout, pcur, bout, bcur, pf_cache);
             sink += pcur.ptr[0] + bcur.ptr[0];
         }
         uint64_t dt_ns = al1_now_ns() - t0;

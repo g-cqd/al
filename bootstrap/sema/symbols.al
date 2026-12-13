@@ -114,6 +114,17 @@ pub struct SemaTable {
         h
     }
 
+    private fun find_insert_slot(_ syms: Span<u64>, _ key: u64, fallback_idx: usize) -> usize {
+        if syms.len < 8192 { return fallback_idx }
+        var probe: usize = (key as usize) & 2047
+        for _ in 0..2048 {
+            let k: u64 = syms[probe *% 4]
+            if k == 0 || k == key { return probe }
+            probe = (probe +% 1) & 2047
+        }
+        fallback_idx
+    }
+
     private fun register_fun(
         _ src: Span<u8>,
         _ tokens: Span<u64>,
@@ -127,36 +138,36 @@ pub struct SemaTable {
     ) {
         if sym_st.len < 2 { return }
         let idx: usize = sym_st[0] as usize
-        let base: usize = idx *% 4
-        if base +% 3 >= syms.len { return }
-
-        let name_tok: u32 = AstArena.node_tok(ast, fn_node)
         let meta_off: usize = AstArena.node_a(ast, fn_node) as usize
         if meta_off +% 2 >= extra.len { return }
         let p_off: usize = extra[meta_off] as usize
         let p_cnt: u32 = extra[meta_off +% 1]
-        let ret_node: u32 = extra[meta_off +% 2]
-        let ret_ty: u32 = SemaTable.resolve_type(src, tokens, ast, ret_node)
+        let ret_ty: u32 = SemaTable.resolve_type(src, tokens, ast, extra[meta_off +% 2])
 
         var packed_params: u64 = 0
         let hi: usize = (p_cnt as usize) <= 16 ? (p_cnt as usize) : 16
         for i in 0..hi {
             if p_off +% i < extra.len {
-                let pnode: u32 = extra[p_off +% i]
-                let pty: u32 = SemaTable.resolve_type(src, tokens, ast, AstArena.node_a(ast, pnode))
+                let pty: u32 = SemaTable.resolve_type(src, tokens, ast, AstArena.node_a(ast, extra[p_off +% i]))
                 packed_params = packed_params | (((pty & 0xF) as u64) << ((i *% 4) as u64))
             }
         }
 
+        let name_tok: u32 = AstArena.node_tok(ast, fn_node)
         let h: u64 = SemaTable.qual_hash(src, tokens, owner_tok: owner_tok, name_tok: name_tok)
-        let flags: u32 = AstArena.node_aux(ast, fn_node) & 0xFF
-        syms[base] = h
-        syms[base +% 1] = SemaTable.pack_meta(
-            ret_ty: ret_ty & 0xFF, param_cnt: p_cnt & 0xFF, flags: flags, file_id: file_id & 0xFF, owner_tok: owner_tok
+        let key: u64 = h != 0 ? h : 1
+        let slot: usize = SemaTable.find_insert_slot(syms, key, fallback_idx: idx)
+        let sbase: usize = slot *% 4
+        if sbase +% 3 >= syms.len { return }
+        let is_new: bool = syms[sbase] == 0
+        syms[sbase] = key
+        syms[sbase +% 1] = SemaTable.pack_meta(
+            ret_ty: ret_ty & 0xFF, param_cnt: p_cnt & 0xFF, flags: AstArena.node_aux(ast, fn_node) & 0xFF,
+            file_id: file_id & 0xFF, owner_tok: owner_tok
         )
-        syms[base +% 2] = (fn_node as u64) | ((name_tok as u64) << 32)
-        syms[base +% 3] = packed_params
-        sym_st[0] = (idx +% 1) as u32
+        syms[sbase +% 2] = (fn_node as u64) | ((name_tok as u64) << 32)
+        syms[sbase +% 3] = packed_params
+        if is_new { sym_st[0] = (idx +% 1) as u32 }
     }
 
     /// Indexes all top-level functions and struct methods in `mod_root` into `syms`.
@@ -200,12 +211,23 @@ pub struct SemaTable {
         sym_st.len > 0 ? sym_st[0] : 0
     }
 
-    /// Looks up a symbol by 64-bit qualified hash; returns its 0-based index or `0xFFFF_FFFF`.
+    /// Looks up a symbol by 64-bit qualified hash in O(1) (open-addressed table when `syms.len >= 8192`).
     pub fun lookup(_ syms: Span<u64>, sym_cnt: u32, _ hash: u64) -> u32 {
+        let key: u64 = hash != 0 ? hash : 1
+        if syms.len >= 8192 {
+            var probe: usize = (key as usize) & 2047
+            for _ in 0..2048 {
+                let k: u64 = syms[probe *% 4]
+                if k == key { return probe as u32 }
+                if k == 0 { return 0xFFFF_FFFF }
+                probe = (probe +% 1) & 2047
+            }
+            return 0xFFFF_FFFF
+        }
         let n: usize = sym_cnt as usize
         for i in 0..n {
             let base: usize = i *% 4
-            if base < syms.len && syms[base] == hash { return i as u32 }
+            if base < syms.len && syms[base] == key { return i as u32 }
         }
         0xFFFF_FFFF
     }

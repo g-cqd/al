@@ -99,9 +99,9 @@ Extended `LlvmBuilder` + `LlvmRender` + `LlvmExprLower` + `LlvmAstLower` (still 
 
 Added strongly-typed value-struct lowering (`LlvmTy`/`LlvmOp`/`LlvmVal` via `LlvmOp.struct_new1/2` + `field_get` + `ret_zero`), short-circuiting CFG ternary (`cond ? a : b`), and 2-pass cross-file `SemaTable` indexing in `al1_shim.c`. All 20 Stage-2 compiler modules (`232,189 B`, `379` symbols) now bootstrap **directly through strongly-typed LLVM IR (ZERO Swift, ZERO C11!)** to a bit-identical fixed point AND pass **Wheeler Diverse Double-Compiling (DDC)** cross-checking against the C11-built compiler!
 
-| Benchmark (`20` Stage-2 Compiler Modules, `232,189 B`, `379` syms) | Time / Pass | Throughput | Verification |
-|---|---:|---:|---|
-| **Direct-LLVM `al2` → `al3.ll` (2-pass Sema + Strongly-Typed `LlvmBuilder` + `LlvmRender`)** | **`7.149 ms`** | **`31.0 MB/s`** | **`sha256(al2.ll) == sha256(al3.ll)`** (`925,730 B` LLVM IR, `0` Swift, `0` C11!) |
-| **Direct-LLVM `al3` → `al4.ll` (Fixed-Point Stability)** | **`7.236 ms`** | **`30.6 MB/s`** | Bit-identical SHA-256 (`282968055d...53c5e0c`) |
-| **Direct-LLVM `al3` → C11 Emit (Wheeler DDC Cross-Check)** | **`2.100 ms`** | **`105.5 MB/s`** | **`sha256(al4_from_llvm.c) == sha256(al3_from_c.c)`** (**33% faster** than C11-built `al2_c` at `78.7 MB/s`, **`>25×`** faster than Swift `al0` at `4.1 MB/s`!) |
-| **Direct-LLVM `al3` + LLVM 23 ORC JIT (`lli`) Live Tests** | `0.17–0.20 ms` emit | `56–64 MB/s` | `sha256.al` (**3/3 NIST**), `chacha20.al` (**2/2 RFC 8439**), `sat_rup.al` (**2/2 RUP-certified**) PASS! |
+| Benchmark (`20` Stage-2 Compiler Modules, `234,768 B`, `380` syms) | Time / Pass | Input Throughput | Output Throughput | Verification |
+|---|---:|---:|---:|---|
+| **Direct-LLVM `al3` → `al4.ll` (Before Optimization: 2× parse, per-fn `memset`, linear `SemaTable`)** | `8.862 ms` | `25.0 MB/s` | `104 MB/s` | `sha256(al2.ll) == sha256(al3.ll)` |
+| **Direct-LLVM `al3` → `al4.ll` (After: 1× parse, single-alloc scratch, O(1) `SemaTable`, SWAR `LlvmRender`, fast `put_u32`)** | **`4.416 ms`** (**`2.01×` faster!**) | **`50.7 MB/s`** | **`~313 MB/s`** (backend only) | **`sha256(al2.ll) == sha256(al3.ll)`** (`939,744 B` LLVM IR, `0` Swift, `0` C11!) |
+| **Direct-LLVM `al3` → C11 Emit (Wheeler DDC Cross-Check)** | **`2.360 ms`** | **`94.9 MB/s`** | `~234 MB/s` (backend only) | **`sha256(al4_from_llvm.c) == sha256(al3_from_c.c)`** (**`>23×`** faster than Swift `al0` at `4.1 MB/s`!) |
+| **Direct-LLVM `al3` + LLVM 23 ORC JIT (`lli`) Live Tests** | `0.17–0.20 ms` emit | `56–64 MB/s` | — | `sha256.al` (**3/3 NIST**), `chacha20.al` (**2/2 RFC 8439**), `sat_rup.al` (**2/2 RUP-certified**) PASS! |

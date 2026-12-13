@@ -12,17 +12,21 @@ use bootstrap.emit.llvm_ir_ty
 /// Pure serializer from validated `LlvmOp`/`LlvmTy` instructions to LLVM IR text.
 pub struct LlvmRender {
     private fun put_s(_ s: Str, mut out: Span<u8>, mut cur: Span<u32>) {
+        if cur.len == 0 { return }
+        var pos: usize = cur[0] as usize
+        let cap: usize = out.len
         var i: usize = 0
         for i < 256 limit 256 {
             let b: u8 = RawBuf.str_byte(s, at: i)
             if b == 0 { break }
-            C11Buf.put_b(mut out, mut cur, b)
+            if pos < cap { out[pos] = b; pos = pos +% 1 }
             i = i +% 1
         }
+        cur[0] = pos as u32
     }
 
     private fun put_u64(mut out: Span<u8>, mut cur: Span<u32>, _ v: u64) {
-        if v == 0 { C11Buf.put_b(mut out, mut cur, 48); return }
+        if v < 1000 { C11Buf.put_u32(mut out, mut cur, v as u32); return }
         var buf: Span<u8> = StackBuf.alloc(24)
         var n: usize = 0; var x: u64 = v
         for x > 0 limit 24 {
@@ -33,30 +37,30 @@ pub struct LlvmRender {
     }
 
     private fun put_reg(mut out: Span<u8>, mut cur: Span<u32>, _ r: u32) {
-        LlvmRender.put_s("%v", mut out, mut cur)
+        C11Buf.put_w(mut out, mut cur, 0x7625, len: 2)
         C11Buf.put_u32(mut out, mut cur, r)
     }
 
     private fun put_lbl(mut out: Span<u8>, mut cur: Span<u32>, _ l: u32) {
-        LlvmRender.put_s("L", mut out, mut cur)
+        C11Buf.put_b(mut out, mut cur, 76)
         C11Buf.put_u32(mut out, mut cur, l)
     }
 
-    /// Serializes a nominal `LlvmTy` to its exact LLVM IR type spelling.
+    /// Serializes a nominal `LlvmTy` to its exact LLVM IR type spelling via SWAR `put_w`.
     pub fun put_ty(mut out: Span<u8>, mut cur: Span<u32>, _ ty: LlvmTy) {
         switch ty.id {
-            case 0 { LlvmRender.put_s("void", mut out, mut cur) }
-            case 1 { LlvmRender.put_s("i1", mut out, mut cur) }
-            case 2 { LlvmRender.put_s("i8", mut out, mut cur) }
-            case 3 { LlvmRender.put_s("i16", mut out, mut cur) }
-            case 4 { LlvmRender.put_s("i32", mut out, mut cur) }
-            case 5 { LlvmRender.put_s("i64", mut out, mut cur) }
-            case 6 { LlvmRender.put_s("ptr", mut out, mut cur) }
-            case 7, 8, 9 { LlvmRender.put_s("%al_span", mut out, mut cur) }
-            case 10 { LlvmRender.put_s("%LlvmTy", mut out, mut cur) }
-            case 11 { LlvmRender.put_s("%LlvmOp", mut out, mut cur) }
-            case 12 { LlvmRender.put_s("%LlvmVal", mut out, mut cur) }
-            default { LlvmRender.put_s("i64", mut out, mut cur) }
+            case 0 { C11Buf.put_w(mut out, mut cur, 0x64696F76, len: 4) }             // void
+            case 1 { C11Buf.put_w(mut out, mut cur, 0x3169, len: 2) }                 // i1
+            case 2 { C11Buf.put_w(mut out, mut cur, 0x3869, len: 2) }                 // i8
+            case 3 { C11Buf.put_w(mut out, mut cur, 0x363169, len: 3) }               // i16
+            case 4 { C11Buf.put_w(mut out, mut cur, 0x323369, len: 3) }               // i32
+            case 5 { C11Buf.put_w(mut out, mut cur, 0x343669, len: 3) }               // i64
+            case 6 { C11Buf.put_w(mut out, mut cur, 0x727470, len: 3) }               // ptr
+            case 7, 8, 9 { C11Buf.put_w(mut out, mut cur, 0x6E6170735F6C6125, len: 8) } // %al_span
+            case 10 { C11Buf.put_w(mut out, mut cur, 0x79546D766C4C25, len: 7) }      // %LlvmTy
+            case 11 { C11Buf.put_w(mut out, mut cur, 0x704F6D766C4C25, len: 7) }      // %LlvmOp
+            case 12 { C11Buf.put_w(mut out, mut cur, 0x6C61566D766C4C25, len: 8) }    // %LlvmVal
+            default { C11Buf.put_w(mut out, mut cur, 0x343669, len: 3) }
         }
     }
 

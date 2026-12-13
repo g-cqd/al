@@ -242,18 +242,17 @@ pub struct LlvmAstLower {
 
     private fun emit_one_fn(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, sym_cnt: u32, fn_node: u32, owner_tok: u32, mut out: Span<u8>, mut cur: Span<u32>
+        _ syms: Span<u64>, fn_node: u32,
+        mut ir: Span<u64>, mut bst: Span<u32>, mut lvars: Span<u64>, mut cpool: Span<u32>,
+        mut out: Span<u8>, mut cur: Span<u32>
     ) {
         let body: u32 = AstArena.node_b(ast, fn_node); let meta_off: usize = AstArena.node_a(ast, fn_node) as usize
         if body == 0 || meta_off +% 2 >= extra.len { return }
         let p_off: usize = extra[meta_off] as usize; let p_cnt: usize = extra[meta_off +% 1] as usize
         let ret_ty: LlvmTy = LlvmTy.from_sema(SemaTable.resolve_type(src, tokens, ast, extra[meta_off +% 2]))
+        let owner_tok: u32 = bst.len >= 29 ? bst[28] : 0xFFFF_FFFF
 
-        var ir: Span<u64> = StackBuf.alloc_u64(4096)
-        var bst: Span<u32> = StackBuf.alloc_u32(32)
-        var lvars: Span<u64> = StackBuf.alloc_u64(256)
-        var cpool: Span<u32> = StackBuf.alloc_u32(1024)
-        LlvmBuilder.init(mut bst); bst[24] = ret_ty.id; bst[25] = sym_cnt
+        LlvmBuilder.init(mut bst); bst[24] = ret_ty.id
         bst[26] = cur.len >= 10 ? cur[9] : 0
         for i in 0..p_cnt {
             if p_off +% i < extra.len {
@@ -266,28 +265,23 @@ pub struct LlvmAstLower {
         LlvmAstLower.lower_block(src, tokens, ast, extra, syms, mut lvars, body, tail_ret: !LlvmTy.is_eq(ret_ty, LlvmTy.void_ty()), mut ir, mut bst, mut cpool)
         if bst[3] == 0 { LlvmBuilder.ret_default(mut ir, mut bst, expected: ret_ty) }
         if cur.len >= 10 { cur[9] = bst[26] }
-        LlvmRender.render_str_globals(src, tokens, ir, inst_cnt: bst[0] as usize, mut out, mut cur)
+        if bst.len >= 28 && bst[27] != 0 { LlvmRender.render_str_globals(src, tokens, ir, inst_cnt: bst[0] as usize, mut out, mut cur) }
         LlvmAstLower.render_fn_header(src, tokens, ast, extra, fn_node: fn_node, owner_tok: owner_tok, p_off: p_off, p_cnt: p_cnt, ret_ty: ret_ty, mut out, mut cur)
         LlvmRender.render_body(src, tokens, ir, cpool, inst_cnt: bst[0] as usize, mut out, mut cur)
         C11Buf.put_w(mut out, mut cur, 0x0A0A7D, len: 3)
     }
 
     private fun emit_test_fn(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, sym_cnt: u32, test_node: u32, mut out: Span<u8>, mut cur: Span<u32>
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, test_node: u32,
+        mut ir: Span<u64>, mut bst: Span<u32>, mut lvars: Span<u64>, mut cpool: Span<u32>, mut out: Span<u8>, mut cur: Span<u32>
     ) {
         if cur.len < 4 { return }
         let tid: u32 = cur[3]; cur[3] = tid +% 1
-        var ir: Span<u64> = StackBuf.alloc_u64(4096)
-        var bst: Span<u32> = StackBuf.alloc_u32(32)
-        var lvars: Span<u64> = StackBuf.alloc_u64(256)
-        var cpool: Span<u32> = StackBuf.alloc_u32(1024)
-        LlvmBuilder.init(mut bst); bst[24] = LlvmTy.i1().id; bst[25] = sym_cnt
-        bst[26] = cur.len >= 10 ? cur[9] : 0
+        LlvmBuilder.init(mut bst); bst[24] = LlvmTy.i1().id; bst[26] = cur.len >= 10 ? cur[9] : 0
         LlvmAstLower.lower_block(src, tokens, ast, extra, syms, mut lvars, AstArena.node_b(ast, test_node), tail_ret: true, mut ir, mut bst, mut cpool)
         if bst[3] == 0 { LlvmBuilder.ret(mut ir, mut bst, LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i1(), 0), expected: LlvmTy.i1()) }
         if cur.len >= 10 { cur[9] = bst[26] }
-        LlvmRender.render_str_globals(src, tokens, ir, inst_cnt: bst[0] as usize, mut out, mut cur)
+        if bst.len >= 28 && bst[27] != 0 { LlvmRender.render_str_globals(src, tokens, ir, inst_cnt: bst[0] as usize, mut out, mut cur) }
         C11Buf.put_w(mut out, mut cur, 0x20656E69666564, len: 7); C11Buf.put_w(mut out, mut cur, 0x7478656F72657A, len: 7)
         C11Buf.put_w(mut out, mut cur, 0x5F4020316920, len: 6); C11Buf.put_w(mut out, mut cur, 0x747365745F6C615F, len: 8)
         C11Buf.put_b(mut out, mut cur, 95); C11Buf.put_u32(mut out, mut cur, tid)
@@ -297,34 +291,41 @@ pub struct LlvmAstLower {
     }
 
     private fun emit_struct_fns(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, sym_cnt: u32, st_node: u32, mut out: Span<u8>, mut cur: Span<u32>
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, st_node: u32,
+        mut ir: Span<u64>, mut bst: Span<u32>, mut lvars: Span<u64>, mut cpool: Span<u32>, mut out: Span<u8>, mut cur: Span<u32>
     ) {
-        let st_tok: u32 = AstArena.node_tok(ast, st_node)
+        if bst.len >= 29 { bst[28] = AstArena.node_tok(ast, st_node) }
         let m_off: usize = AstArena.node_a(ast, st_node) as usize; let m_cnt: usize = AstArena.node_b(ast, st_node) as usize
         for j in 0..m_cnt {
             if m_off +% j < extra.len && AstArena.node_kind(ast, extra[m_off +% j]) == AstKind.fun_decl() {
-                LlvmAstLower.emit_one_fn(src, tokens, ast, extra, syms, sym_cnt: sym_cnt, fn_node: extra[m_off +% j], owner_tok: st_tok, mut out, mut cur)
+                LlvmAstLower.emit_one_fn(src, tokens, ast, extra, syms, fn_node: extra[m_off +% j], mut ir, mut bst, mut lvars, mut cpool, mut out, mut cur)
             }
         }
     }
 
-    /// Lowers & renders an entire parsed module using strictly-typed `LlvmBuilder` + `LlvmRender`.
+    /// Lowers & renders an entire parsed module using strictly-typed `LlvmBuilder` + `LlvmRender`
+    /// with a single reusable scratch allocation per module (eliminates per-function `memset`).
     pub fun emit_module(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, sym_cnt: u32, mod_root: u32, mut out: Span<u8>, mut cur: Span<u32>
     ) -> usize {
         if cur.len > 0 && cur[0] == 0 { LlvmRender.emit_module_header(mut out, mut cur) }
+        var ir: Span<u64> = StackBuf.alloc_u64(4096)
+        var bst: Span<u32> = StackBuf.alloc_u32(32)
+        var lvars: Span<u64> = StackBuf.alloc_u64(256)
+        var cpool: Span<u32> = StackBuf.alloc_u32(1024)
+        bst[25] = sym_cnt
         let d_off: usize = AstArena.node_a(ast, mod_root) as usize; let d_cnt: usize = AstArena.node_b(ast, mod_root) as usize
         for i in 0..d_cnt {
             if d_off +% i >= extra.len { break }
             let d: u32 = extra[d_off +% i]; let dk: u32 = AstArena.node_kind(ast, d)
             if dk == AstKind.fun_decl() {
-                LlvmAstLower.emit_one_fn(src, tokens, ast, extra, syms, sym_cnt: sym_cnt, fn_node: d, owner_tok: 0xFFFF_FFFF, mut out, mut cur)
+                bst[28] = 0xFFFF_FFFF
+                LlvmAstLower.emit_one_fn(src, tokens, ast, extra, syms, fn_node: d, mut ir, mut bst, mut lvars, mut cpool, mut out, mut cur)
             } else if dk == AstKind.struct_decl() {
-                LlvmAstLower.emit_struct_fns(src, tokens, ast, extra, syms, sym_cnt: sym_cnt, st_node: d, mut out, mut cur)
+                LlvmAstLower.emit_struct_fns(src, tokens, ast, extra, syms, st_node: d, mut ir, mut bst, mut lvars, mut cpool, mut out, mut cur)
             } else if dk == AstKind.test_decl() && cur.len >= 8 && cur[7] != 0 {
-                LlvmAstLower.emit_test_fn(src, tokens, ast, extra, syms, sym_cnt: sym_cnt, test_node: d, mut out, mut cur)
+                LlvmAstLower.emit_test_fn(src, tokens, ast, extra, syms, test_node: d, mut ir, mut bst, mut lvars, mut cpool, mut out, mut cur)
             }
         }
         cur.len > 0 ? (cur[0] as usize) : 0
