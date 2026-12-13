@@ -5,9 +5,11 @@ internal import Foundation
 /// Lane 2: Direct LLVM IR (`.ll`) emitter — zero C intermediary, `noalias readonly` Span semantics,
 /// monomorphized generics, hardware LLVM atomics, Darwin `os_unfair_lock`, and direct `native` C-ABI syscalls.
 public enum LLVMEmitter {
-    /// Target OS/architecture ABI for Lane-2 LLVM IR emission (`darwinArm64` vs `linuxX86_64`).
+    /// Target OS/architecture ABI for Lane-2 LLVM IR emission.
     public enum TargetPlatform: Sendable, Equatable {
         case darwinArm64
+        case iosArm64
+        case iosArm64Simulator
         case linuxX86_64
 
         public static var host: TargetPlatform {
@@ -63,6 +65,7 @@ public enum LLVMEmitter {
         var currentReturnType: AlType = .void
         var currentThrownType: AlType?
         var emitRuntimeChecks: Bool = false
+        var activeDebugLocID: Int?
         var nextReg: Int = 0
         var nextLabel: Int = 0
         var terminated: Bool = false
@@ -81,6 +84,8 @@ public enum LLVMEmitter {
             guard !terminated else { return }
             if line.contains(" = alloca ") {
                 entryAllocas.append("  \(line)")
+            } else if let locID = activeDebugLocID, line.contains("call "), !line.contains("!dbg") {
+                lines.append("  \(line), !dbg !\(locID)")
             } else {
                 lines.append("  \(line)")
             }
@@ -116,6 +121,14 @@ public enum LLVMEmitter {
         header += "; module = \"\(checked.module.name.joined(separator: "."))\"\n"
         switch platform {
             case .darwinArm64:
+                header +=
+                    "target datalayout = \"e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32\"\n"
+            case .iosArm64:
+                header += "target triple = \"arm64-apple-ios18.0\"\n"
+                header +=
+                    "target datalayout = \"e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32\"\n"
+            case .iosArm64Simulator:
+                header += "target triple = \"arm64-apple-ios18.0-simulator\"\n"
                 header +=
                     "target datalayout = \"e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32\"\n"
             case .linuxX86_64:
@@ -327,6 +340,16 @@ extension LLVMEmitter {
         ir.stringPool = ctx.pool
         ir.runtime = ctx.runtime
         ir.enclosingType = enclosingType
+        let llvmSym = symbolName ?? fn.name
+        let dbgTag: String
+        if var dbg = ctx.debugInfo {
+            let (spID, locID) = dbg.registerSubprogram(name: llvmSym, line: dbg.subprograms.count + 1)
+            ctx.debugInfo = dbg
+            ir.activeDebugLocID = locID
+            dbgTag = " !dbg !\(spID)"
+        } else {
+            dbgTag = ""
+        }
         ir.currentReturnType = sig.returnType
         ir.currentThrownType = sig.thrownType
         ir.emitRuntimeChecks = (ctx.checked.module.policy < .proven && fn.spec == nil)
@@ -346,16 +369,7 @@ extension LLVMEmitter {
             }
         let retAttrs = sig.isThrows ? "" : returnAttributes(for: fn, returnType: sig.returnType)
         let linkage = fn.visibility == .private ? "internal " : ""
-        let llvmSym = symbolName ?? fn.name
         let fnAttrs = functionAttributes(for: fn, sig: sig, hasNativeExterns: !ctx.nativeFns.isEmpty)
-        let dbgTag: String
-        if var dbg = ctx.debugInfo {
-            let spID = dbg.registerSubprogram(name: llvmSym, line: dbg.subprograms.count + 1)
-            ctx.debugInfo = dbg
-            dbgTag = " !dbg !\(spID)"
-        } else {
-            dbgTag = ""
-        }
         var out =
             "define \(linkage)\(retAttrs)\(retTy) @\(llvmSym)(\(paramDecls.joined(separator: ", "))) local_unnamed_addr \(fnAttrs)\(dbgTag) {\n"
         out += "__al_entry:\n"

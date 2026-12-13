@@ -362,4 +362,44 @@ struct InstitutionalAssuranceTests {
         #expect(bit2Set.tnumStep(atLeast: 1) == 4)
         #expect(!AbstractBV(width: 8, lo: 1, hi: 4, value: 4, mask: 0xFB).isEmpty)
     }
+
+    @Test("iOS Simulator DIT lowering, valid LLVM DWARF --debug calls, and undeclared generic type rejection")
+    func verifiesIosSimDitDebugInfoAndUndeclaredGenericType() throws {
+        // 1. T5: iOS Simulator uses direct ARM64 PSTATE.DIT inline asm (no missing timingsafe_enable_if_supported)
+        let ctSrc = """
+            proven mod test.ios_sim_ct
+            pub fun ct_xor(_ a: secret u64, _ b: secret u64) -> secret u64
+            spec { effects constant_time; ensures result == (a ^ b) } { a ^ b }
+            """
+        let ctChecked = Checker.check(try Parser.parse(ctSrc))
+        let simIR = LLVMEmitter.emit(ctChecked, platform: .iosArm64Simulator)
+        #expect(simIR.contains("target triple = \"arm64-apple-ios18.0-simulator\""))
+        #expect(simIR.contains("mrs $0, dit") && simIR.contains("msr dit, #1") && simIR.contains("msr dit, $0"))
+        #expect(!simIR.contains("timingsafe_enable_if_supported"))
+
+        let iosIR = LLVMEmitter.emit(ctChecked, platform: .iosArm64)
+        #expect(iosIR.contains("target triple = \"arm64-apple-ios18.0\""))
+        #expect(iosIR.contains("timingsafe_enable_if_supported"))
+
+        // 2. T4: --debug emits !DILocation on call sites so LLVM verifier & clang produce real __DWARF sections!
+        let callSrc = """
+            mod test.dbg_calls
+            fun helper(_ x: u32) -> u32 { x +% 1 }
+            pub fun entry(_ x: u32) -> u32 { helper(x) }
+            """
+        let dbgIR = LLVMEmitter.emit(Checker.check(try Parser.parse(callSrc)), debugSourcePath: "/tmp/dbg_calls.al")
+        #expect(dbgIR.contains("!DILocation("))
+        #expect(dbgIR.contains("call i32 @helper(i32 %x), !dbg !"))
+
+        // 3. T10: Calling a method on an undeclared generic type (`Mutex<u64>`) is rejected at `al check`!
+        let undeclSrc = """
+            safe mod test.undeclared_generic
+            pub fun bad(mut m: Mutex<u64>) -> u64 {
+                m.with_lock { v in v }
+            }
+            """
+        let undeclChecked = Checker.check(try Parser.parse(undeclSrc))
+        #expect(!undeclChecked.isValid)
+        #expect(undeclChecked.diagnostics.contains { $0.message.contains("undeclared generic type 'Mutex__u64'") })
+    }
 }

@@ -33,6 +33,11 @@ extension LLVMEmitter {
             if ir.platform == .linuxX86_64 {
                 ir.activeDitToken = "linux_lfence"
                 ir.emit("call void asm sideeffect \"lfence\", \"~{memory}\"()")
+            } else if ir.platform == .iosArm64Simulator {
+                // Apple Simulator libSystem omits `timingsafe_enable_if_supported`; toggle ARMv8.4 PSTATE.DIT directly.
+                let tok = ir.fresh("dit_tok")
+                ir.activeDitToken = tok
+                ir.emit("\(tok) = call i64 asm sideeffect \"mrs $0, dit\\0Amsr dit, #1\", \"=r,~{memory}\"()")
             } else {
                 ir.runtime.needsTimingSafe = true
                 let tok = ir.fresh("dit_tok")
@@ -46,6 +51,8 @@ extension LLVMEmitter {
         if let ditTok = ir.activeDitToken {
             if ir.platform == .linuxX86_64 {
                 ir.emit("call void asm sideeffect \"lfence\", \"~{memory}\"()")
+            } else if ir.platform == .iosArm64Simulator {
+                ir.emit("call void asm sideeffect \"csdb\\0Amsr dit, $0\", \"r,~{memory}\"(i64 \(ditTok))")
             } else {
                 ir.emit("call void asm sideeffect \"csdb\", \"~{memory}\"()")
                 ir.emit("call void @timingsafe_restore_if_supported(i64 \(ditTok))")

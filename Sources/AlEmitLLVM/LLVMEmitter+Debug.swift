@@ -5,9 +5,16 @@ internal import Foundation
 /// Instruments display `.al` source filenames and function symbols natively.
 extension LLVMEmitter {
     struct DebugMetadataBuilder {
+        struct SubprogramEntry {
+            let spID: Int
+            let locID: Int
+            let name: String
+            let line: Int
+        }
+
         let sourceFilename: String
         let directory: String
-        var subprograms: [(id: Int, name: String, line: Int)] = []
+        var subprograms: [SubprogramEntry] = []
         private var nextID: Int = 10
 
         init(sourcePath: String) {
@@ -16,11 +23,12 @@ extension LLVMEmitter {
             self.directory = url.deletingLastPathComponent().path
         }
 
-        mutating func registerSubprogram(name: String, line: Int) -> Int {
-            let id = nextID
-            nextID += 1
-            subprograms.append((id: id, name: name, line: max(1, line)))
-            return id
+        mutating func registerSubprogram(name: String, line: Int) -> (spID: Int, locID: Int) {
+            let spID = nextID
+            let locID = nextID + 1
+            nextID += 2
+            subprograms.append(SubprogramEntry(spID: spID, locID: locID, name: name, line: max(1, line)))
+            return (spID, locID)
         }
 
         func emitTrailer() -> String {
@@ -39,7 +47,8 @@ extension LLVMEmitter {
             for sp in subprograms {
                 let safeName = sp.name.replacing("\"", with: "\\\"")
                 out +=
-                    "!\(sp.id) = distinct !DISubprogram(name: \"\(safeName)\", scope: !1, file: !1, line: \(sp.line), type: !2, scopeLine: \(sp.line), spFlags: DISPFlagDefinition, unit: !0)\n"
+                    "!\(sp.spID) = distinct !DISubprogram(name: \"\(safeName)\", scope: !1, file: !1, line: \(sp.line), type: !2, scopeLine: \(sp.line), spFlags: DISPFlagDefinition, unit: !0)\n"
+                out += "!\(sp.locID) = !DILocation(line: \(sp.line), column: 1, scope: !\(sp.spID))\n"
             }
             return out
         }

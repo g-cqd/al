@@ -151,10 +151,15 @@ extension Checker {
                 if ctx.enumLayouts[baseName]?.case(methodName) != nil {
                     return (.enumType(baseName), nil)
                 }
-                if let localTy = ctx.env[baseName], let ownerType = structTypeName(localTy),
-                    ctx.fnSigs["\(ownerType).\(methodName)"] != nil
-                {
-                    return (nil, "\(ownerType).\(methodName)")
+                if let localTy = ctx.env[baseName], let ownerType = structTypeName(localTy) {
+                    if ctx.fnSigs["\(ownerType).\(methodName)"] != nil {
+                        return (nil, "\(ownerType).\(methodName)")
+                    }
+                    if ctx.structLayouts[ownerType] == nil, ownerType.contains("__") {
+                        ctx.error(
+                            "cannot call '\(methodName)' on undeclared generic type '\(ownerType)': declare or import its struct definition"
+                        )
+                    }
                 }
                 return (nil, "\(baseName).\(methodName)")
             case .member(let baseExpr, let methodName):

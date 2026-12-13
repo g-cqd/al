@@ -43,6 +43,17 @@ extension AlCLI {
             case "llvm":
                 let ir = LLVMEmitter.emit(checked, debugSourcePath: debugPath)
                 try writeOrPrint(bytes: Array(ir.utf8), text: ir, label: "LLVM IR", outPath: outPath)
+            case "llvm-ios":
+                let ir = LLVMEmitter.emit(checked, platform: .iosArm64, debugSourcePath: debugPath)
+                try writeOrPrint(bytes: Array(ir.utf8), text: ir, label: "LLVM IR (iOS arm64)", outPath: outPath)
+            case "llvm-ios-sim":
+                let ir = LLVMEmitter.emit(checked, platform: .iosArm64Simulator, debugSourcePath: debugPath)
+                try writeOrPrint(
+                    bytes: Array(ir.utf8),
+                    text: ir,
+                    label: "LLVM IR (iOS Simulator arm64)",
+                    outPath: outPath
+                )
             case "llvm-linux":
                 let ir = LLVMEmitter.emit(checked, platform: .linuxX86_64, debugSourcePath: debugPath)
                 try writeOrPrint(bytes: Array(ir.utf8), text: ir, label: "LLVM IR (Linux x86-64)", outPath: outPath)
