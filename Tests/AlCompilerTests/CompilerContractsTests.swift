@@ -1,9 +1,16 @@
 import AlCheck
+import AlDiagnostics
+import AlEmitC
 import AlEmitLLVM
+import AlEmitMetal
+import AlIR
+import AlLex
+import AlMutate
 import AlParse
+import AlVerify
 import Testing
 
-@Suite("Formally Proven Swift Compiler Contracts (AlParse, AlCheck, AlEmitLLVM)")
+@Suite("Formally Proven Swift Compiler Contracts (All 10 Compiler Targets)")
 struct CompilerContractsTests {
     @Test("AlParseContracts: SourceSpan, LineColumn, binary search midpoint, cursor bounds & Pratt folding")
     func parseContracts() {
@@ -136,5 +143,53 @@ struct CompilerContractsTests {
 
         #expect(AlEmitLLVMContracts.isValidEnumTag(tag: 0, caseCount: 4))
         #expect(!AlEmitLLVMContracts.isValidEnumTag(tag: 4, caseCount: 4))
+    }
+
+    @Test("AlLexContracts & AlVerifyContracts: 8-byte token packing & 64-bit tnum Galois soundness")
+    func lexAndVerifyContracts() {
+        let packed = AlLexContracts.packTokenWord(kind: 28, flags: 5, length: 12_345, offset: 99_999)
+        #expect(AlLexContracts.unpackTokenKind(packed) == 28)
+        #expect(AlLexContracts.unpackTokenFlags(packed) == 5)
+        #expect(AlLexContracts.unpackTokenLength(packed) == 12_345)
+        #expect(AlLexContracts.unpackTokenOffset(packed) == 99_999)
+        #expect(AlLexContracts.tokenBufferCapacity(byteCount: 0) == 16)
+        #expect(AlLexContracts.literalExceeds20BitLength(spanAvailable: 0x10_0000, closesCleanly: false))
+        #expect(!AlLexContracts.literalExceeds20BitLength(spanAvailable: 0x10_0000, closesCleanly: true))
+
+        #expect(AlVerifyContracts.widthMask(8) == 0xFF)
+        #expect(AlVerifyContracts.widthMask(64) == UInt64.max)
+        #expect(AlVerifyContracts.tnumAddIsSound(vA: 0x10, mA: 0x0F, vB: 0x20, mB: 0x0F, x: 0x17, y: 0x29))
+        #expect(AlVerifyContracts.tnumSubIsSound(vA: 0x40, mA: 0x0F, vB: 0x10, mB: 0x0F, x: 0x4A, y: 0x13))
+        #expect(AlVerifyContracts.tnumBitAndIsSound(vA: 0x10, mA: 0x0F, vB: 0x10, mB: 0x03, x: 0x1F, y: 0x11))
+        #expect(AlVerifyContracts.tnumBitOrIsSound(vA: 0x10, mA: 0x0F, vB: 0x20, mB: 0x03, x: 0x1A, y: 0x21))
+        #expect(AlVerifyContracts.tnumJoinIsSound(vA: 0x10, mA: 0x01, vB: 0x12, mB: 0x04, x: 0x11, y: 0x16))
+        #expect(AlVerifyContracts.tnumBitwiseContradiction(vA: 1, mA: 0, vB: 0, mB: 0, wMask: 0xFF))
+    }
+
+    @Test("AlIR, AlEmitC, AlEmitMetal, AlDiagnostics & AlMutate contracts")
+    func backendAndToolingContracts() {
+        #expect(AlIRContracts.isConstantDivisible(value: 64, factor: 16))
+        #expect(AlIRContracts.isSymbolicDivisible(lowerBound: 32, knownDivisor: 32, factor: 16))
+        #expect(AlIRContracts.isValidRowAlignment(64))
+        #expect(!AlIRContracts.isValidRowAlignment(12))
+
+        #expect(AlEmitCContracts.c11U8AddSat(200, 100) == 255)
+        #expect(AlEmitCContracts.c11U32AddSat(UInt32.max, 1) == UInt32.max)
+        #expect(AlEmitCContracts.c11U32SubSat(3, 10) == 0)
+
+        #expect(AlEmitMetalContracts.aneAlignPage(1) == 4096)
+        #expect(AlEmitMetalContracts.aneHeaderOffset(index: 3) == 256)
+        #expect(AlEmitMetalContracts.aneDataStartOffset(tensorCount: 4) == 4096)
+        #expect(AlEmitMetalContracts.metalGridThreadgroups(totalWork: 1025, threadsPerGroupShift: 8) == 5)
+
+        #expect(AlDiagnosticsContracts.intervalOverlap(a0: 10, a1: 20, b0: 15, b1: 30) == 5)
+        #expect(AlDiagnosticsContracts.isRedundantCloneOverlap(overlapA: 10, overlapB: 10, length: 20))
+
+        #expect(AlMutateContracts.countedMutantTotal(killed: 90, survived: 5, uncovered: 5) == 100)
+        #expect(AlMutateContracts.truncatedMutantCount(planned: 50, limit: 20) == 30)
+        #expect(AlMutateContracts.scoreDropWithinLimit(baselineBps: 9500, currentBps: 9400, maxDropBps: 100))
+        #expect(!AlMutateContracts.scoreDropWithinLimit(baselineBps: 9500, currentBps: 9399, maxDropBps: 100))
+        #expect(AlMutateContracts.strictMutationGatePassed(unanalyzed: 0, survived: 0, uncovered: 0, stale: 0))
+        #expect(!AlMutateContracts.strictMutationGatePassed(unanalyzed: 0, survived: 1, uncovered: 0, stale: 0))
     }
 }

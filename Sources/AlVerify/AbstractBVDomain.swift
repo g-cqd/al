@@ -25,7 +25,7 @@ public struct AbstractBV: Sendable, Equatable {
     }
 
     public static func widthMask(_ width: Int) -> UInt64 {
-        width >= 64 ? UInt64.max : ((UInt64(1) << UInt64(width)) - 1)
+        AlVerifyContracts.widthMask(max(1, min(64, width)))
     }
 
     public static func constant(_ v: UInt64, width: Int) -> AbstractBV {
@@ -93,10 +93,20 @@ public struct AbstractBV: Sendable, Equatable {
     public func bitAnd(_ other: AbstractBV) -> AbstractBV {
         let w = min(width, other.width)
         let wMask = Self.widthMask(w)
-        let alpha = value | mask
-        let beta = other.value | other.mask
-        let newVal = (value & other.value) & wMask
-        let newMask = ((alpha & beta) & ~newVal) & wMask
+        let newVal = AlVerifyContracts.tnumBitAndValue(
+            vA: value,
+            mA: mask,
+            vB: other.value,
+            mB: other.mask,
+            wMask: wMask
+        )
+        let newMask = AlVerifyContracts.tnumBitAndMask(
+            vA: value,
+            mA: mask,
+            vB: other.value,
+            mB: other.mask,
+            wMask: wMask
+        )
         let newLo = newVal
         let newHi = min(min(hi, other.hi), newVal | newMask) & wMask
         return AbstractBV(width: w, lo: newLo, hi: newHi, value: newVal, mask: newMask)
@@ -105,8 +115,7 @@ public struct AbstractBV: Sendable, Equatable {
     public func join(_ other: AbstractBV) -> AbstractBV {
         let w = min(width, other.width)
         let wMask = Self.widthMask(w)
-        let diffBits = (value ^ other.value) & wMask
-        let newMask = (mask | other.mask | diffBits) & wMask
+        let newMask = AlVerifyContracts.tnumJoinMask(vA: value, mA: mask, vB: other.value, mB: other.mask, wMask: wMask)
         let newVal = (value & ~newMask) & wMask
         return AbstractBV(
             width: w,
@@ -121,7 +130,13 @@ public struct AbstractBV: Sendable, Equatable {
         let w = min(width, other.width)
         let wMask = Self.widthMask(w)
         let newVal = (value | other.value) & wMask
-        let newMask = ((mask | other.mask) & ~newVal) & wMask
+        let newMask = AlVerifyContracts.tnumBitOrMask(
+            vA: value,
+            mA: mask,
+            vB: other.value,
+            mB: other.mask,
+            wMask: wMask
+        )
         let newLo = max(max(lo, other.lo), newVal) & wMask
         let newHi = (newVal | newMask) & wMask
         return AbstractBV(width: w, lo: newLo, hi: newHi, value: newVal, mask: newMask)
@@ -143,11 +158,8 @@ public struct AbstractBV: Sendable, Equatable {
     /// Preserves alignment and trailing-zero facts across additions (`((x & ~15) + 16) & 15 == 0`).
     public func add(_ other: AbstractBV) -> AbstractBV {
         let wMask = Self.widthMask(width)
-        let sm = mask &+ other.mask
         let sv = value &+ other.value
-        let sigma = sm &+ sv
-        let chi = sigma ^ sv
-        let mu = (chi | mask | other.mask) & wMask
+        let mu = AlVerifyContracts.tnumAddMask(vA: value, mA: mask, vB: other.value, mB: other.mask, wMask: wMask)
         let newVal = (sv & ~mu) & wMask
         let tnumHi = (newVal | mu) & wMask
         let (sumLo, ovfLo) = lo.addingReportingOverflow(other.lo)
@@ -167,10 +179,7 @@ public struct AbstractBV: Sendable, Equatable {
     public func sub(_ other: AbstractBV) -> AbstractBV {
         let wMask = Self.widthMask(width)
         let dv = value &- other.value
-        let alpha = dv &+ mask
-        let beta = dv &- other.mask
-        let chi = alpha ^ beta
-        let mu = (chi | mask | other.mask) & wMask
+        let mu = AlVerifyContracts.tnumSubMask(vA: value, mA: mask, vB: other.value, mB: other.mask, wMask: wMask)
         let newVal = (dv & ~mu) & wMask
         let tnumHi = (newVal | mu) & wMask
         if lo >= other.hi {
@@ -203,9 +212,13 @@ public struct AbstractBV: Sendable, Equatable {
     /// Soundly returns `true` iff EVERY concrete `a ∈ self, b ∈ other` satisfies `a != b`.
     public func mustBeNotEqual(_ other: AbstractBV) -> Bool {
         if hi < other.lo || other.hi < lo { return true }
-        // Bitwise contradiction: both have fixed bits that disagree.
-        let bothKnown = (~mask) & (~other.mask) & Self.widthMask(width)
-        return ((value ^ other.value) & bothKnown) != 0
+        return AlVerifyContracts.tnumBitwiseContradiction(
+            vA: value,
+            mA: mask,
+            vB: other.value,
+            mB: other.mask,
+            wMask: Self.widthMask(width)
+        )
     }
 }
 

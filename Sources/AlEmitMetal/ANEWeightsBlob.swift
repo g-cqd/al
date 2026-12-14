@@ -32,8 +32,7 @@ public struct ANEWeightsBlob: Sendable, Equatable {
 
     /// Packs v1 FP16 weight constants (`BLOBFILE` offsets point at each 64-byte `0xDEAD_BEEF` header).
     public init(constants: [(name: String, bytes: Data)]) {
-        let tableEnd = Self.headerTableOffset + Self.headerStride * max(constants.count, 1)
-        let dataStart = Self.align(tableEnd)
+        let dataStart = AlEmitMetalContracts.aneDataStartOffset(tensorCount: constants.count)
         var total = dataStart
         for c in constants { total += Self.align(c.bytes.count) }
 
@@ -46,7 +45,7 @@ public struct ANEWeightsBlob: Sendable, Equatable {
         var offsets: [String: UInt64] = [:]
         var cursor = dataStart
         for (idx, c) in constants.enumerated() {
-            let header = Self.headerTableOffset + Self.headerStride * idx
+            let header = AlEmitMetalContracts.aneHeaderOffset(index: idx)
             Self.pad(&buffer, to: header)
             Self.appendU32(Self.magic, to: &buffer)
             Self.appendU32(Self.versionTag, to: &buffer)
@@ -165,7 +164,7 @@ public struct ANEWeightsBlob: Sendable, Equatable {
     }
 
     private static func align(_ value: Int) -> Int {
-        (value + dataAlignment - 1) & ~(dataAlignment - 1)
+        AlEmitMetalContracts.aneAlignPage(value)
     }
 
     private static func pad(_ data: inout Data, to target: Int) {

@@ -10,10 +10,12 @@ public enum SymDim: Sendable, Equatable, Hashable {
     }
 
     public func isProvenDivisible(by factor: Int) -> Bool {
-        guard factor > 0 else { return false }
         switch self {
-            case .constant(let n): return n > 0 && (n % factor) == 0
-            case .symbol(_, let lo, let div): return lo >= factor && (div.map { $0 % factor == 0 } ?? false)
+            case .constant(let n):
+                return AlIRContracts.isConstantDivisible(value: n, factor: factor)
+            case .symbol(_, let lo, let div):
+                return div.map { AlIRContracts.isSymbolicDivisible(lowerBound: lo, knownDivisor: $0, factor: factor) }
+                    ?? false
         }
     }
 }

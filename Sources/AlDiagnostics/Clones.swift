@@ -48,8 +48,11 @@ public enum Clones {
         if !exactOnly {
             for (pa, pb, len) in deduplicateOverlapping(runKernel(ids: corpus.normIDs, minTokens: minTokens)) {
                 let covered = exactSpans.contains { ea, eb, elen in
-                    overlap(pa, pa + len, ea, ea + elen) * 2 >= len
-                        && overlap(pb, pb + len, eb, eb + elen) * 2 >= len
+                    AlDiagnosticsContracts.isRedundantCloneOverlap(
+                        overlapA: overlap(pa, pa + len, ea, ea + elen),
+                        overlapB: overlap(pb, pb + len, eb, eb + elen),
+                        length: len
+                    )
                 }
                 if !covered {
                     findings.append(
@@ -148,7 +151,7 @@ public enum Clones {
     }
 
     private static func overlap(_ a0: Int, _ a1: Int, _ b0: Int, _ b1: Int) -> Int {
-        max(0, min(a1, b1) - max(a0, b0))
+        AlDiagnosticsContracts.intervalOverlap(a0: a0, a1: a1, b0: b0, b1: b1)
     }
 
     private static func deduplicateOverlapping(_ pairs: [(Int, Int, Int)]) -> [(Int, Int, Int)] {
@@ -160,8 +163,11 @@ public enum Clones {
         var kept: [(Int, Int, Int)] = []
         for (pa, pb, len) in sorted {
             let redundant = kept.contains { ka, kb, klen in
-                overlap(pa, pa + len, ka, ka + klen) * 2 >= len
-                    && overlap(pb, pb + len, kb, kb + klen) * 2 >= len
+                AlDiagnosticsContracts.isRedundantCloneOverlap(
+                    overlapA: overlap(pa, pa + len, ka, ka + klen),
+                    overlapB: overlap(pb, pb + len, kb, kb + klen),
+                    length: len
+                )
             }
             if !redundant { kept.append((pa, pb, len)) }
         }
