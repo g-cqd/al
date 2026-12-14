@@ -159,6 +159,15 @@ extension LLVMEmitter {
                 let pred = method == "any_nonzero" ? "ne" : "eq"
                 ir.emit("\(cmp) = icmp \(pred) \(op.eTy) \(red), 0")
                 return cmp
+            case "movemask":
+                guard op.lanes == 16, op.elem == .u8 else { return "0" }
+                let msb = ir.fresh("vmsb")
+                let bits = ir.fresh("vbits")
+                let res = ir.fresh("vmask")
+                ir.emit("\(msb) = icmp slt <16 x i8> \(op.lhs), zeroinitializer")
+                ir.emit("\(bits) = bitcast <16 x i1> \(msb) to i16")
+                ir.emit("\(res) = zext i16 \(bits) to i32")
+                return res
             default:
                 return nil
         }

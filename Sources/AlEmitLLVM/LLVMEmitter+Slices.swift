@@ -155,7 +155,8 @@ extension LLVMEmitter {
         return (newPtr, newLen, elemTy)
     }
 
-    /// Zero-copy `string.utf8` view: extracts `(inttoptr(data_ptr), len)` directly from `String`.
+    /// Zero-copy `string.utf8` view: supports both 24-byte inline SSO (`byteCapacity & 0x8000_0000_0000_0000 != 0`)
+    /// and heap-backed `String` (as well as `Array` with `dataPtr`/`elementCount`).
     private static func emitStringUtf8SpanPair(
         _ base: Expr,
         into ir: inout IRBuilder
@@ -171,30 +172,46 @@ extension LLVMEmitter {
             let lenIdx = layout.fields.firstIndex(where: { $0.name == "elementCount" || $0.name == "byteCount" })
         else { return nil }
         let stIR = "%struct.\(typeName)"
-        let dataPtrI64: String
-        let lenVal: String
+        let capIdx = layout.fields.firstIndex(where: { $0.name == "byteCapacity" })
+        let basePtr: String
         if case .ident(let name) = base, let slot = ir.locals[name], slot.isPointer {
-            let pGep = ir.fresh("utf8_pgep")
-            let pVal = ir.fresh("utf8_pi64")
-            ir.emit("\(pGep) = getelementptr inbounds \(stIR), ptr \(slot.irName), i32 0, i32 \(ptrIdx)")
-            ir.emit("\(pVal) = load i64, ptr \(pGep)")
-            let lGep = ir.fresh("utf8_lgep")
-            let lVal = ir.fresh("utf8_len")
-            ir.emit("\(lGep) = getelementptr inbounds \(stIR), ptr \(slot.irName), i32 0, i32 \(lenIdx)")
-            ir.emit("\(lVal) = load i64, ptr \(lGep)")
-            dataPtrI64 = pVal
-            lenVal = lVal
+            basePtr = slot.irName
         } else {
             let stVal = emitExpr(base, hint: baseTy, into: &ir)
-            let pVal = ir.fresh("utf8_pi64")
-            let lVal = ir.fresh("utf8_len")
-            ir.emit("\(pVal) = extractvalue \(stIR) \(stVal), \(ptrIdx)")
-            ir.emit("\(lVal) = extractvalue \(stIR) \(stVal), \(lenIdx)")
-            dataPtrI64 = pVal
-            lenVal = lVal
+            let tmp = ir.fresh("utf8_tmp")
+            ir.emit("\(tmp) = alloca \(stIR)")
+            ir.emit("store \(stIR) \(stVal), ptr \(tmp)")
+            basePtr = tmp
         }
-        let rawPtr = ir.fresh("utf8_ptr")
-        ir.emit("\(rawPtr) = inttoptr i64 \(dataPtrI64) to ptr")
-        return (rawPtr, lenVal, .u8)
+        let pGep = ir.fresh("utf8_pgep")
+        let pVal = ir.fresh("utf8_pi64")
+        let lGep = ir.fresh("utf8_lgep")
+        let lVal = ir.fresh("utf8_len")
+        ir.emit("\(pGep) = getelementptr inbounds \(stIR), ptr \(basePtr), i32 0, i32 \(ptrIdx)")
+        ir.emit("\(pVal) = load i64, ptr \(pGep)")
+        ir.emit("\(lGep) = getelementptr inbounds \(stIR), ptr \(basePtr), i32 0, i32 \(lenIdx)")
+        ir.emit("\(lVal) = load i64, ptr \(lGep)")
+        let heapPtr = ir.fresh("utf8_hptr")
+        ir.emit("\(heapPtr) = inttoptr i64 \(pVal) to ptr")
+        if let capIdx {
+            // 24-byte inline SSO check: high bit of `byteCapacity` (`(cap >> 63) != 0`) marks inline storage!
+            // When inline, bytes live right at `&self` (field 0..15) and length is `(cap >> 56) & 0x7F`.
+            let cGep = ir.fresh("utf8_cgep")
+            let cVal = ir.fresh("utf8_cap")
+            let isSSO = ir.fresh("utf8_sso")
+            let ssoSh = ir.fresh("utf8_sh")
+            let ssoLen = ir.fresh("utf8_slen")
+            let finalPtr = ir.fresh("utf8_ptr")
+            let finalLen = ir.fresh("utf8_flen")
+            ir.emit("\(cGep) = getelementptr inbounds \(stIR), ptr \(basePtr), i32 0, i32 \(capIdx)")
+            ir.emit("\(cVal) = load i64, ptr \(cGep)")
+            ir.emit("\(isSSO) = icmp slt i64 \(cVal), 0")
+            ir.emit("\(ssoSh) = lshr i64 \(cVal), 56")
+            ir.emit("\(ssoLen) = and i64 \(ssoSh), 127")
+            ir.emit("\(finalPtr) = select i1 \(isSSO), ptr \(basePtr), ptr \(heapPtr)")
+            ir.emit("\(finalLen) = select i1 \(isSSO), i64 \(ssoLen), i64 \(lVal)")
+            return (finalPtr, finalLen, .u8)
+        }
+        return (heapPtr, lVal, .u8)
     }
 }

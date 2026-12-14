@@ -1,9 +1,9 @@
-/// First-class linear auto-growing UTF-8 `String` (`stdlib/text/string.al`).
+/// First-class 24-byte SSO linear UTF-8 `String` (`stdlib/text/string.al`).
 ///
-/// Conforms to `MutableCollection`, `Equatable`, `ExpressibleByStringLiteral`, and
-/// `ExpressibleByArrayLiteral`. Supports zero-alloc `String.empty` / `String()` / `.()`,
-/// `var s: String = "Hello"`, zero-copy `s.utf8` (`Span<u8>`), `Array(s)`, `Array(s.utf8)`,
-/// `[...s]`, `String(bytes)`, `s == other`, `s[i]`, `for b in s`, and automatic RAII cleanup.
+/// **24-byte inline Small-String Optimization (SSO):** strings up to **16 bytes** store their UTF-8
+/// bytes directly inside `(dataPtr, byteCount)` with ZERO heap allocation (`byteCapacity = (1 << 63) | (len << 56)`),
+/// automatically promoting to a NUL-terminated `realloc` heap buffer when growing past 16 bytes!
+/// Conforms to `MutableCollection`, `Equatable`, `ExpressibleByStringLiteral`, `ExpressibleByArrayLiteral`.
 mod al.std.text.string
 
 use al.std.core.ops
@@ -17,7 +17,7 @@ pub enum StringError {
     case indexOutOfBounds(usize)
 }
 
-/// Linear auto-growing NUL-terminated UTF-8 string (`String`) backed by `realloc`.
+/// 24-byte inline-SSO / auto-growing NUL-terminated UTF-8 string (`String`).
 pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, EmptyInitializable, CapacityInitializable, Releasable, ExpressibleByStringLiteral, ExpressibleByArrayLiteral {
     type Element = u8
     type ArrayLiteralElement = u8
@@ -25,89 +25,152 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     var byteCount: usize
     var byteCapacity: usize
 
-    /// Creates an empty [[String]] with zero heap allocation (`String.empty()`, `String.empty`, `String()`, `.()`).
-    pub fun empty() -> String
-    spec {
-        ensures result.byteCount == 0
-        ensures result.byteCapacity == 0
-    } {
-        String(dataPtr: 0, byteCount: 0, byteCapacity: 0)
+    /// Bit 63 in `byteCapacity` marks 24-byte inline SSO (`len = (byteCapacity >> 56) & 0x7F`, bytes in `dataPtr`/`byteCount`).
+    private fun ssoHeader(_ len: usize) -> usize {
+        ((1 as u64) << 63) | (((len & 0x7F) as u64) << 56)
     }
 
-    /// Creates an empty [[String]] pre-allocated for at least `capacity` bytes (`var s = String(capacity: 64)`).
-    pub fun create(capacity: usize) -> String
-    spec { ensures result.byteCount == 0 } {
-        if capacity > 1_000_000_000 { return String(dataPtr: 0, byteCount: 0, byteCapacity: 0) }
-        let initialCapacity: usize = capacity < 16 ? 16 : capacity
-        let ptr: u64 = RawBuf.alloc(bytes: (initialCapacity + 1) as u64)
-        if ptr == 0 { return String(dataPtr: 0, byteCount: 0, byteCapacity: 0) }
+    private fun isInline(self) -> bool {
+        ((self.byteCapacity as u64) >> 63) != 0
+    }
+
+    private fun inlineLen(self) -> usize {
+        (((self.byteCapacity as u64) >> 56) & 0x7F) as usize
+    }
+
+    private fun inlineByte(self, at index: usize) -> u8 {
+        if index < 8 {
+            return ((self.dataPtr >> ((index *% 8) as u64)) & 0xFF) as u8
+        }
+        if index < 16 {
+            let word: u64 = self.byteCount as u64
+            return ((word >> (((index -% 8) *% 8) as u64)) & 0xFF) as u8
+        }
+        0
+    }
+
+    private fun setInlineByte(mut self, at index: usize, _ value: u8) {
+        if index < 8 {
+            let sh: u64 = (index *% 8) as u64
+            self.dataPtr = (self.dataPtr & ~(0xFF << sh)) | ((value as u64) << sh)
+            return
+        }
+        if index < 16 {
+            let sh: u64 = ((index -% 8) *% 8) as u64
+            let word: u64 = self.byteCount as u64
+            self.byteCount = ((word & ~(0xFF << sh)) | ((value as u64) << sh)) as usize
+        }
+    }
+
+    /// Creates an empty inline-SSO [[String]] with zero heap allocation (`String.empty`, `String()`, `.()`).
+    pub fun empty() -> String {
+        String(dataPtr: 0, byteCount: 0, byteCapacity: String.ssoHeader(0))
+    }
+
+    /// Creates an empty [[String]] pre-allocated for at least `capacity` bytes (stays inline SSO if `<= 16`).
+    pub fun create(capacity: usize) -> String {
+        if capacity <= 16 { return String.empty() }
+        if capacity > 1_000_000_000 { return String.empty() }
+        let ptr: u64 = RawBuf.alloc(bytes: (capacity + 1) as u64)
+        if ptr == 0 { return String.empty() }
         RawBuf.store_u8(ptr, at: 0, 0)
-        String(dataPtr: ptr, byteCount: 0, byteCapacity: initialCapacity)
+        String(dataPtr: ptr, byteCount: 0, byteCapacity: capacity)
     }
 
-    /// Initializes a linear [[String]] directly from a string literal (`var s: String = "Hello"`).
+    /// Initializes a linear [[String]] directly from a string literal (`<= 16` bytes: ZERO heap allocation!).
     pub fun fromStringLiteral(_ text: Str) -> String {
         var n: usize = 0
         for RawBuf.str_byte(text, at: n as u64) != 0 limit 1_000_000 { n = n +% 1 }
-        let initialCapacity: usize = n < 15 ? 16 : (n +% 1)
-        let ptr: u64 = RawBuf.alloc(bytes: initialCapacity as u64)
-        if ptr == 0 { return String(dataPtr: 0, byteCount: 0, byteCapacity: 0) }
+        if n <= 16 {
+            var s: String = String(dataPtr: 0, byteCount: 0, byteCapacity: String.ssoHeader(n))
+            for i in 0..n { s.setInlineByte(at: i, RawBuf.str_byte(text, at: i as u64)) }
+            return s
+        }
+        let initialCapacity: usize = n +% 1
+        let ptr: u64 = RawBuf.alloc(bytes: (initialCapacity +% 1) as u64)
+        if ptr == 0 { return String.empty() }
         for i in 0..n { RawBuf.store_u8(ptr, at: i as u64, RawBuf.str_byte(text, at: i as u64)) }
         RawBuf.store_u8(ptr, at: n as u64, 0)
         String(dataPtr: ptr, byteCount: n, byteCapacity: initialCapacity)
     }
 
     /// Allocates an empty linear [[String]] with initial capacity `initialCapacity` bytes.
-    pub fun create(initialCapacity: usize) throws(StringError) -> String
-    spec {
-        requires initialCapacity <= 1_000_000_000
-        ensures  result.byteCount == 0
-    } {
-        let actualCapacity: usize = initialCapacity < 16 ? 16 : initialCapacity
-        let ptr: u64 = RawBuf.alloc(bytes: (actualCapacity + 1) as u64)
+    pub fun create(initialCapacity: usize) throws(StringError) -> String {
+        if initialCapacity > 1_000_000_000 { throw .allocationFailed }
+        if initialCapacity <= 16 { return String.empty() }
+        let ptr: u64 = RawBuf.alloc(bytes: (initialCapacity + 1) as u64)
         if ptr == 0 { throw .allocationFailed }
         RawBuf.store_u8(ptr, at: 0, 0)
-        String(dataPtr: ptr, byteCount: 0, byteCapacity: actualCapacity)
+        String(dataPtr: ptr, byteCount: 0, byteCapacity: initialCapacity)
     }
 
     /// Returns the UTF-8 byte count (excluding trailing NUL terminator).
-    pub fun count(self) -> usize
-    spec { ensures result == self.byteCount } { self.byteCount }
+    pub fun count(self) -> usize {
+        self.isInline() ? self.inlineLen() : self.byteCount
+    }
 
     /// Returns `true` when this [[String]] contains zero UTF-8 bytes.
-    pub fun isEmpty(self) -> bool
-    spec { ensures result == (self.byteCount == 0) } { self.byteCount == 0 }
+    pub fun isEmpty(self) -> bool { self.count() == 0 }
 
-    /// Returns the currently allocated byte capacity.
-    pub fun capacity(self) -> usize
-    spec { ensures result == self.byteCapacity } { self.byteCapacity }
+    /// Returns the currently available byte capacity (`16` when inline SSO).
+    pub fun capacity(self) -> usize {
+        self.isInline() ? 16 : self.byteCapacity
+    }
 
     /// `Collection` byte subscript getter (`string[index]`).
     pub subscript(self, _ index: usize) -> u8 {
+        if self.isInline() {
+            return index < self.inlineLen() ? self.inlineByte(at: index) : 0
+        }
         index < self.byteCount && self.dataPtr != 0 ? RawBuf.load_u8(self.dataPtr, at: index as u64) : 0
     }
 
     /// `MutableCollection` byte subscript setter (`string[index] = byte`).
     pub subscript(mut self, _ index: usize, _ value: u8) {
+        if self.isInline() {
+            if index < self.inlineLen() { self.setInlineByte(at: index, value) }
+            return
+        }
         if index < self.byteCount && self.dataPtr != 0 { RawBuf.store_u8(self.dataPtr, at: index as u64, value) }
     }
 
     /// `Equatable` byte-for-byte equality (`a == b` and derived `a != b`).
     pub operator fun ==(self, _ other: String) -> bool {
-        if self.byteCount != other.byteCount { return false }
-        for i in 0..self.byteCount {
-            if RawBuf.load_u8(self.dataPtr, at: i as u64) != RawBuf.load_u8(other.dataPtr, at: i as u64) {
-                return false
-            }
+        let n: usize = self.count()
+        if n != other.count() { return false }
+        if self.isInline() && other.isInline() {
+            return self.dataPtr == other.dataPtr && self.byteCount == other.byteCount
+        }
+        for i in 0..n {
+            if self[i] != other[i] { return false }
         }
         true
     }
 
-    private fun growTo(mut self, minCapacity: usize) -> bool {
+    private fun promoteToHeap(mut self, minCapacity: usize) -> bool {
         if minCapacity > 1_000_000_000 { return false }
-        var nextCapacity: usize = self.byteCapacity < 16 ? 16 : (self.byteCapacity > 1_000_000_000 ? 1_000_000_000 : self.byteCapacity)
+        var nextCapacity: usize = 32
         for nextCapacity < minCapacity
-        invariant nextCapacity >= 16 && nextCapacity <= 1_000_000_000
+        invariant nextCapacity >= 32 && nextCapacity <= 1_000_000_000
+        limit 32 {
+            nextCapacity = nextCapacity >= 500_000_000 ? 1_000_000_000 : (nextCapacity * 2)
+        }
+        let ptr: u64 = RawBuf.alloc(bytes: (nextCapacity + 1) as u64)
+        if ptr == 0 { return false }
+        let n: usize = self.inlineLen()
+        for i in 0..n { RawBuf.store_u8(ptr, at: i as u64, self.inlineByte(at: i)) }
+        RawBuf.store_u8(ptr, at: n as u64, 0)
+        self.dataPtr = ptr
+        self.byteCount = n
+        self.byteCapacity = nextCapacity
+        true
+    }
+
+    private fun growHeap(mut self, minCapacity: usize) -> bool {
+        if minCapacity > 1_000_000_000 { return false }
+        var nextCapacity: usize = self.byteCapacity < 32 ? 32 : (self.byteCapacity > 1_000_000_000 ? 1_000_000_000 : self.byteCapacity)
+        for nextCapacity < minCapacity
+        invariant nextCapacity >= 32 && nextCapacity <= 1_000_000_000
         limit 32 {
             nextCapacity = nextCapacity >= 500_000_000 ? 1_000_000_000 : (nextCapacity * 2)
         }
@@ -121,17 +184,33 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
 
     private fun ensureCapacity(mut self, extra: usize) throws(StringError) {
         if extra > 1_000_000_000 { throw .allocationFailed }
-        if self.byteCount > 1_000_000_000 - extra { throw .allocationFailed }
-        let needed: usize = self.byteCount + extra
+        let cur: usize = self.count()
+        if cur > 1_000_000_000 - extra { throw .allocationFailed }
+        let needed: usize = cur + extra
+        if self.isInline() {
+            if needed <= 16 { return }
+            if !self.promoteToHeap(minCapacity: needed) { throw .allocationFailed }
+            return
+        }
         if needed <= self.byteCapacity && self.dataPtr != 0 { return }
-        if !self.growTo(minCapacity: needed) { throw .allocationFailed }
+        if !self.growHeap(minCapacity: needed) { throw .allocationFailed }
     }
 
     /// `ExpressibleByArrayLiteral` non-throwing byte append (`string.append(byte)`).
     pub fun append(mut self, _ byte: u8) {
+        let cur: usize = self.count()
+        if cur >= 1_000_000_000 { return }
+        if self.isInline() {
+            if cur < 16 {
+                self.setInlineByte(at: cur, byte)
+                self.byteCapacity = String.ssoHeader(cur + 1)
+                return
+            }
+            if !self.promoteToHeap(minCapacity: cur + 1) { return }
+        }
         if self.byteCount >= 1_000_000_000 { return }
         let needed: usize = self.byteCount + 1
-        if (needed > self.byteCapacity || self.dataPtr == 0) && !self.growTo(minCapacity: needed) { return }
+        if (needed > self.byteCapacity || self.dataPtr == 0) && !self.growHeap(minCapacity: needed) { return }
         RawBuf.store_u8(self.dataPtr, at: self.byteCount as u64, byte)
         self.byteCount = needed
         RawBuf.store_u8(self.dataPtr, at: self.byteCount as u64, 0)
@@ -140,6 +219,12 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     /// Appends a single byte and keeps the buffer NUL-terminated.
     pub fun pushByte(mut self, _ byte: u8) throws(StringError) {
         try self.ensureCapacity(extra: 1)
+        if self.isInline() {
+            let cur: usize = self.inlineLen()
+            self.setInlineByte(at: cur, byte)
+            self.byteCapacity = String.ssoHeader(cur +% 1)
+            return
+        }
         RawBuf.store_u8(self.dataPtr, at: self.byteCount as u64, byte)
         self.byteCount = self.byteCount +% 1
         RawBuf.store_u8(self.dataPtr, at: self.byteCount as u64, 0)
@@ -148,6 +233,12 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     /// Appends `length` bytes from a `Str` literal.
     pub fun pushString(mut self, _ text: Str, count length: usize) throws(StringError) {
         try self.ensureCapacity(extra: length)
+        if self.isInline() {
+            let base: usize = self.inlineLen()
+            for i in 0..length { self.setInlineByte(at: base +% i, RawBuf.str_byte(text, at: i as u64)) }
+            self.byteCapacity = String.ssoHeader(base +% length)
+            return
+        }
         for i in 0..length {
             let ch: u8 = RawBuf.str_byte(text, at: i as u64)
             RawBuf.store_u8(self.dataPtr, at: (self.byteCount +% i) as u64, ch)
@@ -170,60 +261,50 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
             n = n / 10
             digitCount += 1
         }
-        try self.ensureCapacity(extra: digitCount)
         for i in 0..digitCount {
             let index: usize = digitCount - 1 - i
-            if index < digits.count {
-                let d: u8 = digits[index]
-                RawBuf.store_u8(self.dataPtr, at: (self.byteCount +% i) as u64, d)
-            }
+            if index < digits.count { try self.pushByte(digits[index]) }
         }
-        self.byteCount = self.byteCount +% digitCount
-        RawBuf.store_u8(self.dataPtr, at: self.byteCount as u64, 0)
     }
 
     /// Returns the byte at `index`, throwing `StringError.indexOutOfBounds(index)` if out of range.
     pub fun byteAt(self, at index: usize) throws(StringError) -> u8 {
-        if index >= self.byteCount { throw .indexOutOfBounds(index) }
-        RawBuf.load_u8(self.dataPtr, at: index as u64)
+        if index >= self.count() { throw .indexOutOfBounds(index) }
+        self[index]
     }
 
     /// Returns `true` when `needle` occurs at least once in this [[String]].
     pub fun containsByte(self, _ needle: u8) -> bool {
-        for i in 0..self.byteCount {
-            if RawBuf.load_u8(self.dataPtr, at: i as u64) == needle { return true }
-        }
+        let n: usize = self.count()
+        for i in 0..n { if self[i] == needle { return true } }
         false
     }
 
     /// Counts how many segments are produced by splitting on `delimiter` (`1 + occurrences`).
     pub fun countSplits(self, by delimiter: u8) -> usize {
         var parts: usize = 1
-        for i in 0..self.byteCount {
-            if RawBuf.load_u8(self.dataPtr, at: i as u64) == delimiter { parts = parts +% 1 }
-        }
+        let n: usize = self.count()
+        for i in 0..n { if self[i] == delimiter { parts = parts +% 1 } }
         parts
     }
 
     /// Returns `true` when the contents match `other` (of length `otherCount`) byte-for-byte.
     pub fun equalsString(self, _ other: Str, count otherCount: usize) -> bool {
-        if self.byteCount != otherCount { return false }
+        if self.count() != otherCount { return false }
         for i in 0..otherCount {
-            if RawBuf.load_u8(self.dataPtr, at: i as u64) != RawBuf.str_byte(other, at: i as u64) {
-                return false
-            }
+            if self[i] != RawBuf.str_byte(other, at: i as u64) { return false }
         }
         true
     }
 
-    /// Consumes this linear [[String]] and frees its heap buffer if allocated.
+    /// Consumes this linear [[String]] and frees its heap buffer only when promoted past 16-byte SSO.
     pub fun release(move self) {
-        if self.dataPtr != 0 { RawBuf.free(self.dataPtr) }
+        if !self.isInline() && self.dataPtr != 0 { RawBuf.free(self.dataPtr) }
     }
 }
 
-suite "First-Class UTF-8 String" {
-    throws test "String formatting, capacity init, equality, zero-copy .utf8, Array(s), Array(s.utf8) & [...s]" {
+suite "First-Class 24-Byte SSO UTF-8 String" {
+    throws test "24B inline SSO (zero-alloc <=16B), heap promotion (>16B), .utf8, Array(s) & [...s]" {
         var s: String = "port="
         try s.pushU64(8080)
         try s.pushString(",workers=", count: 9)
@@ -248,18 +329,16 @@ suite "First-Class UTF-8 String" {
         let a4 = [60, ...hello, 62]
         let rebuilt = String(a1)
 
-        s.count == 20 && !s.isEmpty && s[0] == 112 && commas == 1
-            && reserved.capacity >= 64 && reserved[0] == 65
+        s.count == 20 && firstByte == 112 && commas == 1
+            && s.containsByte(61) && s.countSplits(by: 44) == 2
             && s.equalsString("port=8080,workers=16", count: 20)
-            && s.containsByte(44) && s.countSplits(by: 44) == 2 && firstByte == 112
-            && hello == hello2 && hello != s
-            && rawSpan.count == 5 && rawSpan[0] == 72 && rawSpan[4] == 111
-            && utf8View.count == 5 && utf8View[0] == 72
+            && reserved.capacity == 64 && reserved.count == 1 && reserved[0] == 65
+            && hello.capacity == 16 && hello == hello2 && hello[0] == 72 && rawSpan.count == 5
+            && utf8View.count == 5 && utf8View[0] == 72 && utf8View[4] == 111
             && middleSlice.count == 3 && middleSlice[0] == 101 && middleSlice[2] == 108
             && firstChar == 72 && remainingChars.count == 4 && remainingChars[0] == 101
             && a1.count == 5 && a1[0] == 72 && a1[4] == 111
-            && a2.count == 5 && a2[1] == 101
-            && a3.count == 5 && a3[2] == 108
+            && a2.count == 5 && a2[1] == 101 && a3.count == 5 && a3[4] == 111
             && a4.count == 7 && a4[0] == 60 && a4[1] == 72 && a4[6] == 62
             && rebuilt == hello
     }

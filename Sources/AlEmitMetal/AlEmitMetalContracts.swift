@@ -70,4 +70,25 @@ public enum AlEmitMetalContracts {
         let groupSize = 1 << threadsPerGroupShift
         return (totalWork + groupSize - 1) >> threadsPerGroupShift
     }
+
+    /// CuTe XOR swizzling for bank-conflict-free threadgroup SRAM (`addrspace(3)`) tiling on Apple GPU:
+    /// maps `(row, colChunk)` into a zero-padding bijective column chunk `colChunk ^ (row & mask)`
+    /// (involution: `cuteXorSwizzle(row, cuteXorSwizzle(row, c, mask), mask) == c`, zero wasted SRAM!).
+    @Pure
+    @Proof(.realizes, .smt2("cuteXorSwizzle"))
+    @Spec(
+        requires: [
+            "row >= 0", "row < 64",
+            "colChunk >= 0", "colChunk <= mask",
+            "mask == 3 || mask == 7"
+        ],
+        ensures: [
+            "result >= 0",
+            "result <= mask",
+            "(result ^ (row & mask)) == colChunk"
+        ]
+    )
+    public static func cuteXorSwizzle(row: Int, colChunk: Int, mask: Int) -> Int {
+        colChunk ^ (row & mask)
+    }
 }

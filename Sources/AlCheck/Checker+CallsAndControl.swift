@@ -35,6 +35,7 @@ extension Checker {
             case "store": return .void
             case "lane", "reduce_add", "reduce_or", "reduce_xor": return elem
             case "any_nonzero", "all_zero": return .bool
+            case "movemask": return .u32
             default: return .simd(lanes: lanes, elem: elem)
         }
     }
@@ -80,6 +81,7 @@ extension Checker {
                         )
                     } ?? .u64
                 case "load_u8", "str_byte": return .u8
+                case "load_simd16": return .simd(lanes: 16, elem: .u8)
                 case "argvAt", "u64ToPointer": return .structType("Str")
                 case "makeSpan": return .span(.u8)
                 case "makeSpanU32": return .span(.u32)
