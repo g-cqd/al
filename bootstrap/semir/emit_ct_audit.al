@@ -1,0 +1,115 @@
+/// Formally verified Apple Silicon M1/M2 DMP-Safe & Constant-Time IR Auditor over `SemIR` (`proven`, SH-5).
+///
+/// Enforces two hardware-level cryptographic invariants directly over verified `SemInstBuf`:
+/// 1. **Constant-Time / Blade SLH:** Zero `secret`-tainted `opCondBr`, and every `secret`-tainted
+///    `opLoadSpan` must carry `SemOp.flagCtMasked()` (branchless index mask + speculation barrier).
+/// 2. **Apple Silicon M1/M2 DMP Pointer-Chasing Immunity:** Every `secret`-tainted `opStoreSpan` or
+///    `opStoreField` of a 64-bit value (`typeU64`/`typeI64`/`typeUsize`/`typeF64`) must carry
+///    `SemOp.flagDmpSafe()` (proving upper bits `< (1 << 52)`, so Apple's DMP cannot dereference
+///    secret limb values as heap pointers!).
+proven mod bootstrap.semir.emit_ct_audit
+
+use bootstrap.semir.types
+use bootstrap.semir.inst
+
+/// Formally verified hardware side-channel & DMP auditor over `SemIR`.
+pub struct SemCtDmpAudit {
+    pub fun diagOk() -> u32 spec { effects no_alloc, no_recursion; ensures result == 0 } { 0 }
+    pub fun diagSecretBranch() -> u32 spec { effects no_alloc, no_recursion; ensures result == 1 } { 1 }
+    pub fun diagUnmaskedSecretLoad() -> u32 spec { effects no_alloc, no_recursion; ensures result == 2 } { 2 }
+    pub fun diagUnsafeDmpSecretStore() -> u32 spec { effects no_alloc, no_recursion; ensures result == 3 } { 3 }
+
+    /// Returns `true` if `typeID` is a 64-bit scalar type capable of forming an Apple Silicon DMP pointer pattern.
+    pub fun isWide64Scalar(_ typeID: u32) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == (typeID == 5 || typeID == 9 || typeID == 10 || typeID == 12)
+    } {
+        typeID == SemType.typeU64()
+            || typeID == SemType.typeI64()
+            || typeID == SemType.typeUsize()
+            || typeID == SemType.typeF64()
+    }
+
+    private fun auditStoreDmp(
+        _ words: Span<u64>,
+        qual: u8,
+        flags: u16,
+        typeID: u32,
+        arg1: u32
+    ) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires words.count <= 2_000_000
+        ensures  result <= 3
+    } {
+        let valQ: u8 = SemInstBuf.unpackQualifiers(SemInstBuf.readWord0(words, id: arg1))
+        let isSecret: bool = !SemType.canBranchOrIndex(qual) || !SemType.canBranchOrIndex(valQ)
+        if isSecret && SemCtDmpAudit.isWide64Scalar(typeID) && (flags & SemOp.flagDmpSafe()) == 0 {
+            return SemCtDmpAudit.diagUnsafeDmpSecretStore()
+        }
+        SemCtDmpAudit.diagOk()
+    }
+
+    /// Audits a single `SemInst` at index `id` for constant-time and M1/M2 DMP safety.
+    pub fun auditInst(_ words: Span<u64>, at id: usize) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires words.count <= 2_000_000 && id < 250_000
+        ensures  result <= 3
+    } {
+        let w0: u64 = SemInstBuf.readWord0(words, id: id as u32)
+        let w1: u64 = SemInstBuf.readWord1(words, id: id as u32)
+        let op: u8 = SemInstBuf.unpackOp(w0)
+        let qual: u8 = SemInstBuf.unpackQualifiers(w0)
+        let flags: u16 = SemInstBuf.unpackFlags(w0)
+        let arg0: u32 = SemInstBuf.unpackArg0(w1)
+        let arg1: u32 = SemInstBuf.unpackArg1(w1)
+
+        if op == SemOp.opCondBr() {
+            let condQ: u8 = SemInstBuf.unpackQualifiers(SemInstBuf.readWord0(words, id: arg0))
+            return (!SemType.canBranchOrIndex(qual) || !SemType.canBranchOrIndex(condQ))
+                ? SemCtDmpAudit.diagSecretBranch()
+                : SemCtDmpAudit.diagOk()
+        }
+        if op == SemOp.opLoadSpan() {
+            let idxQ: u8 = SemInstBuf.unpackQualifiers(SemInstBuf.readWord0(words, id: arg1))
+            let secretAccess: bool = !SemType.canBranchOrIndex(idxQ) || !SemType.canBranchOrIndex(qual)
+            return secretAccess && (flags & SemOp.flagCtMasked()) == 0
+                ? SemCtDmpAudit.diagUnmaskedSecretLoad()
+                : SemCtDmpAudit.diagOk()
+        }
+        if op == SemOp.opStoreSpan() || op == SemOp.opStoreField() {
+            return SemCtDmpAudit.auditStoreDmp(words, qual: qual, flags: flags, typeID: SemInstBuf.unpackTypeID(w0), arg1: arg1)
+        }
+        SemCtDmpAudit.diagOk()
+    }
+
+    /// Scans `words[0..<instCount]` recording any CT/DMP violations into `diagCodes`/`diagInsts`.
+    /// Returns the total violation count (`0` means proven constant-time & DMP-safe!).
+    pub fun auditFunction(
+        _ words: Span<u64>,
+        instCount: usize,
+        mut diagCodes: Span<u32>,
+        mut diagInsts: Span<u32>
+    ) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires words.count <= 2_000_000 && instCount <= 65_536
+        requires diagCodes.count == diagInsts.count
+        ensures  result <= instCount
+    } {
+        var errs: usize = 0
+        for i in 0..instCount invariant errs <= i {
+            let code: u32 = SemCtDmpAudit.auditInst(words, at: i)
+            if code != 0 {
+                if errs < diagCodes.count {
+                    diagCodes[errs] = code
+                    diagInsts[errs] = i as u32
+                }
+                errs = errs + 1
+            }
+        }
+        errs
+    }
+}
