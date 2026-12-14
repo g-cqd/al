@@ -18,9 +18,15 @@ pub struct AstExprParser {
     pub fun op_shr() -> u32 { 91 }
 
     /// Parses a type reference (`u64`, `Span<u8>`, `[T]`, `[K: V]`, `Dictionary<K, V>`, `(A) -> B`).
-    /// `aux = 1` when generic arg `a` is present; `tok` = type name token index.
+    /// `aux`: bit 0 = generic arg present, bit 1 = `secret`, bit 2 = `untrusted`, bit 3 = `linear`.
     pub fun parseType(_ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut st: Span<u32>) -> u32 {
-        if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x746572636573, len: 6) { let _q: u32 = AstArena.bump(tokens, mut st) }
+        var qualBits: u32 = 0
+        for true limit 4 {
+            let curQ: u64 = AstArena.cur(tokens, st)
+            if AstArena.tokenIsWord(src, curQ, 0x746572636573, len: 6) { let _q: u32 = AstArena.bump(tokens, mut st); qualBits = qualBits | 2 }
+            else if AstArena.tokenIsWord(src, curQ, 0x7261656E696C, len: 6) { let _q2: u32 = AstArena.bump(tokens, mut st); qualBits = qualBits | 8 }
+            else { break }
+        }
         let k0: u8 = tokenKind(AstArena.cur(tokens, st))
         if k0 == 37 || k0 == 35 {
             let tok0: u32 = st[0]
@@ -28,7 +34,7 @@ pub struct AstExprParser {
             if k0 == 35 && tokenKind(AstArena.cur(tokens, st)) == 72 {
                 let _ar: u32 = AstArena.bump(tokens, mut st); let _rt: u32 = AstExprParser.parseType(src, tokens, mut ast, mut st)
             }
-            return AstArena.alloc(mut ast, mut st, kind: AstKind.typeReference(), aux: 0, tok: tok0, a: 0, b: 0)
+            return AstArena.alloc(mut ast, mut st, kind: AstKind.typeReference(), aux: qualBits, tok: tok0, a: 0, b: 0)
         }
         let nameToken: u32 = AstArena.bump(tokens, mut st)
         var argumentNode: u32 = 0; var hasArgument: u32 = 0
@@ -40,7 +46,7 @@ pub struct AstExprParser {
             }
             if tokenKind(AstArena.cur(tokens, st)) == 46 { let _gt: u32 = AstArena.bump(tokens, mut st) }
         }
-        AstArena.alloc(mut ast, mut st, kind: AstKind.typeReference(), aux: hasArgument, tok: nameToken, a: argumentNode, b: 0)
+        AstArena.alloc(mut ast, mut st, kind: AstKind.typeReference(), aux: hasArgument | qualBits, tok: nameToken, a: argumentNode, b: 0)
     }
 
     /// Returns binary operator code (`0` if not binary), plus token width (`1` or `2` for `<<`/`>>`) in `st[6]`.

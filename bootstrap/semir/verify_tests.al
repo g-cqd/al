@@ -142,3 +142,18 @@ test "SH-4 Verifier Tier-3: O(|P|) LRAT proof checker accepts valid UNSAT & reje
 test "SH-4 Verifier Pass: promotes flagOverflowProven, flagBoundsProven & flagDmpSafe on SemInstBuf" {
     testVerifyPassPromotion()
 }
+
+test "RT-3 CRITICAL-5: SemVerifyPass NEVER proves overflow-free on unconstrained opParam + opParam" {
+    var words: Span<u64> = StackBuf.alloc_u64(32)
+    var cnt: Span<u32> = StackBuf.alloc_u32(1)
+    let p0: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opParam(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 0, arg1: 0)
+    let p1: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opParam(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 1, arg1: 0)
+    let addP: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opAddChecked(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: p0, arg1: p1)
+    var slots: Span<u64> = StackBuf.alloc_u64(32)
+    var ltRows: Span<u64> = StackBuf.alloc_u64(64)
+    var leRows: Span<u64> = StackBuf.alloc_u64(64)
+    SemPentagon.clear(mut ltRows, mut leRows)
+    let promoted: u32 = SemVerifyPass.runPass(mut words, instCount: cnt[0] as usize, mut slots, ltRows, leRows)
+    let addFlags: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: addP))
+    promoted == 0 && (addFlags & SemOp.flagOverflowProven()) == 0
+}

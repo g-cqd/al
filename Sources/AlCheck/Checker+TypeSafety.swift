@@ -213,38 +213,64 @@ extension Checker {
         }
     }
 
+    static func isNonEscapingType(_ ty: AlType, ctx: FunctionContext) -> Bool {
+        if case .span = ty.unwrappedSecret { return true }
+        if let sName = structTypeName(ty), ctx.structLayouts[sName]?.isLocal == true { return true }
+        return false
+    }
+
     static func invalidateBorrows(of owner: String, ctx: inout FunctionContext) {
         ctx.borrowOwnerGen[owner, default: 0] += 1
     }
 
     static func recordBorrowRef(binding name: String, from expr: Expr, ctx: inout FunctionContext) {
-        if let ref = resolveBorrowRef(expr, ctx: ctx) {
-            ctx.borrowRefs[name] = ref
+        let refs = resolveBorrowRefs(expr, ctx: ctx)
+        if !refs.isEmpty {
+            ctx.borrowRefs[name] = refs
         } else {
             ctx.borrowRefs.removeValue(forKey: name)
         }
     }
 
-    static func resolveBorrowRef(_ expr: Expr, ctx: FunctionContext) -> (owner: String, gen: Int)? {
+    static func appendBorrowRefs(binding name: String, from expr: Expr, ctx: inout FunctionContext) {
+        let refs = resolveBorrowRefs(expr, ctx: ctx)
+        if !refs.isEmpty {
+            ctx.borrowRefs[name, default: []].append(contentsOf: refs)
+        }
+    }
+
+    static func resolveBorrowRefs(_ expr: Expr, ctx: FunctionContext) -> [(owner: String, gen: Int)] {
         switch expr {
             case .member(.ident(let owner), "utf8"):
-                return (owner, ctx.borrowOwnerGen[owner, default: 0])
+                return [(owner, ctx.borrowOwnerGen[owner, default: 0])]
             case .ident(let existing):
-                return ctx.borrowRefs[existing]
+                return ctx.borrowRefs[existing] ?? []
             case .slice(let base, _, _, _):
-                return resolveBorrowRef(base, ctx: ctx)
+                return resolveBorrowRefs(base, ctx: ctx)
             case .block(let b):
-                return b.trailingExpr.flatMap { resolveBorrowRef($0, ctx: ctx) }
+                return b.trailingExpr.map { resolveBorrowRefs($0, ctx: ctx) } ?? []
             case .ifExpr(_, let thenB, let elseB):
-                return thenB.trailingExpr.flatMap { resolveBorrowRef($0, ctx: ctx) }
-                    ?? elseB?.trailingExpr.flatMap { resolveBorrowRef($0, ctx: ctx) }
-            case .call(.ident(let sName), _, let args) where ctx.structLayouts[sName]?.isLocal == true:
-                for arg in args {
-                    if let ref = resolveBorrowRef(arg.value, ctx: ctx) { return ref }
+                var all = thenB.trailingExpr.map { resolveBorrowRefs($0, ctx: ctx) } ?? []
+                if let eExpr = elseB?.trailingExpr {
+                    all.append(contentsOf: resolveBorrowRefs(eExpr, ctx: ctx))
                 }
-                return nil
+                return all
+            case .switchExpr(_, let arms):
+                var all: [(owner: String, gen: Int)] = []
+                for arm in arms {
+                    if let t = arm.body.trailingExpr {
+                        all.append(contentsOf: resolveBorrowRefs(t, ctx: ctx))
+                    }
+                }
+                return all
+            case .call(.ident(let sName), _, let args) where ctx.structLayouts[sName]?.isLocal == true:
+                var all: [(owner: String, gen: Int)] = []
+                for arg in args {
+                    all.append(contentsOf: resolveBorrowRefs(arg.value, ctx: ctx))
+                }
+                return all
             default:
-                return nil
+                return []
         }
     }
 
@@ -322,9 +348,9 @@ extension Checker {
         ctx: inout FunctionContext
     ) {
         guard let fieldTy = resolvePlaceType(target: "\(target).\(field)", ctx: &ctx) else { return }
-        if case .span = fieldTy.unwrappedSecret, ctx.mutParamNames.contains(target) {
+        if isNonEscapingType(fieldTy, ctx: ctx), ctx.mutParamNames.contains(target) {
             ctx.error(
-                "cannot assign span into field '\(target).\(field)' of caller-owned 'mut' parameter (stack buffer would dangle on return)"
+                "cannot assign span or local struct into field '\(target).\(field)' of caller-owned 'mut' parameter (stack buffer would dangle on return)"
             )
         }
         checkConcreteTypeCompatibility(

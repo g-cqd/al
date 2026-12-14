@@ -129,15 +129,21 @@ pub struct SemVerifyPass {
 
             if op == SemOp.opConst() {
                 SemTnum.storeConst(mut slots, at: i, a0 as u64)
+            } else if op == SemOp.opParam() {
+                SemTnum.storeUnknown(mut slots, at: i)
             } else if op == SemOp.opAddWrap() && a0 < instCount && a1 < instCount {
                 SemTnum.tnumAdd(mut slots, dst: i, a: a0, b: a1)
             } else if a0 < instCount && a1 < instCount {
+                // Default unknown before checkArithOverflow/checkBoundsAndDmp refines result interval!
+                SemTnum.storeUnknown(mut slots, at: i)
                 promoted = promoted +% SemVerifyPass.checkArithOverflow(
                     mut words, at: i, op: op, arg0: a0, arg1: a1, mut slots
                 )
                 promoted = promoted +% SemVerifyPass.checkBoundsAndDmp(
                     mut words, at: i, op: op, instQual: qual, arg0: a0, arg1: a1, slots, ltRows, leRows
                 )
+            } else {
+                SemTnum.storeUnknown(mut slots, at: i)
             }
         }
         promoted

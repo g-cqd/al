@@ -80,6 +80,9 @@ extension LLVMEmitter {
             return sig.returnType
         }
         let baseTy = inferExprType(base, ir: ir, hint: .void)
+        if name == "count", case .span = baseTy.unwrappedSecret { return .usize }
+        if name == "ptr", case .span = baseTy.unwrappedSecret { return .structType("Str") }
+        if name == "utf8" { return .span(.u8) }
         if let owner = structTypeName(baseTy) {
             if let field = ir.structLayouts[owner]?.field(name) { return field.type }
             if let getter = ir.fnSigs["\(owner).__get_\(name)"] { return getter.returnType }

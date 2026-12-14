@@ -174,6 +174,14 @@ extension Verifier {
             }
             return true
         }
+        if case .member(_, "utf8") = val {
+            let sym = ctx.fresh("\(name)_len")
+            ctx.decls.append("(declare-const \(sym) (_ BitVec 64))")
+            ctx.spanLengths[name] = sym
+            ctx.spanElemTypes[name] = .u8
+            env[name] = SMTBinding(smt: sym, type: .span(.u8))
+            return true
+        }
         guard case .slice(let base, let startExpr, let endExpr, let inclusive) = val else { return false }
         let baseLen: String? =
             if case .ident(let bName) = base { ctx.spanLengths[bName] } else { nil }

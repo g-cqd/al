@@ -87,7 +87,7 @@ extension LLVMEmitter {
         emitActiveDefers(fromDepth: 0, isErrorPath: false, retType: retType, into: &ir)
     }
 
-    private static func emitStmt(_ stmt: Stmt, retType: AlType, into ir: inout IRBuilder) {
+    static func emitStmt(_ stmt: Stmt, retType: AlType, into ir: inout IRBuilder) {
         switch stmt {
             case .letBind(let name, let tyExpr, let val):
                 // `let b = StackBuf.alloc(n)` binds a buffer exactly like `var` does (the span is immutable, not the bytes).
@@ -364,33 +364,6 @@ extension LLVMEmitter {
         }
     }
 
-    static func emitObservableVersionBump(
-        typeName: String,
-        slotPtr: String,
-        layout: StructLayout,
-        fieldIndex: Int,
-        into ir: inout IRBuilder
-    ) {
-        if let vIdx = layout.fieldIndex("__obs_version") {
-            let vGep = ir.fresh("obs_vgep")
-            let vCur = ir.fresh("obs_vcur")
-            let vNext = ir.fresh("obs_vnext")
-            ir.emit("\(vGep) = getelementptr inbounds %struct.\(typeName), ptr \(slotPtr), i32 0, i32 \(vIdx)")
-            ir.emit("\(vCur) = load i64, ptr \(vGep)")
-            ir.emit("\(vNext) = add i64 \(vCur), 1")
-            ir.emit("store i64 \(vNext), ptr \(vGep)")
-        }
-        if let mIdx = layout.fieldIndex("__obs_dirty_mask"), fieldIndex < 64 {
-            let mGep = ir.fresh("obs_mgep")
-            let mCur = ir.fresh("obs_mcur")
-            let mNext = ir.fresh("obs_mnext")
-            ir.emit("\(mGep) = getelementptr inbounds %struct.\(typeName), ptr \(slotPtr), i32 0, i32 \(mIdx)")
-            ir.emit("\(mCur) = load i64, ptr \(mGep)")
-            ir.emit("\(mNext) = or i64 \(mCur), \(UInt64(1) << UInt64(fieldIndex))")
-            ir.emit("store i64 \(mNext), ptr \(mGep)")
-        }
-    }
-
     static func emitCompoundAssignValue(
         op: AssignOp,
         type: AlType,
@@ -444,6 +417,20 @@ extension LLVMEmitter {
             if let nextOwner = structTypeName(curFieldType) {
                 curTypeName = nextOwner
             }
+        }
+        if case .span(let elemTy) = curFieldType.unwrappedSecret {
+            let agg = emitSpanAggregate(val, expectedElemType: elemTy, into: &ir)
+            ir.emit("store { ptr, i64 } \(agg), ptr \(curPtr)")
+            if let rootLayout = ir.structLayouts[rootTypeName], rootLayout.isObservable, let fIdx = firstFieldIdx {
+                emitObservableVersionBump(
+                    typeName: rootTypeName,
+                    slotPtr: slotPtr,
+                    layout: rootLayout,
+                    fieldIndex: fIdx,
+                    into: &ir
+                )
+            }
+            return
         }
         let fIR = llvmFieldType(curFieldType, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
         let rawRhs = emitExpr(val, hint: curFieldType, into: &ir)

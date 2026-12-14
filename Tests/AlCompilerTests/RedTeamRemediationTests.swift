@@ -358,4 +358,127 @@ struct RedTeamSecondOrderTests {
         #expect(nulChecked.isValid, "unexpected errors: \(nulChecked.diagnostics)")
         #expect(try LLVMOrcSession.runMain(checked: nulChecked) == 0)
     }
+
+    @Test(
+        "RT-3 Exploits: local struct Span field assign len, nested local escape, multi-borrow, memberAssign borrow, .utf8 ternary/switch, String.fromBytes verify"
+    )
+    func thirdOrderRedTeamRegressions() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+
+        // 1. CRITICAL-1 + HIGH-7: local struct Span reassignment updates BOTH ptr AND len (no 60B stack overflow!),
+        //    `v.buf.count as i32` truncates cleanly, AND `.utf8` in ternary/switch/memberAssign compiles cleanly!
+        let spanAssignSrc = """
+            mod probe.rt3_ok
+            use al.std.text.string
+            pub local struct View { pub var buf: Span<u8> }
+            pub fun main() -> i32 {
+                var big: Span<u8> = StackBuf.alloc(64)
+                var tiny: Span<u8> = StackBuf.alloc(4)
+                tiny[0] = 77
+                var v: View = View(buf: big)
+                v.buf = tiny
+                let c: i32 = v.buf.count as i32
+                let s1: String = "alpha"
+                let s2: String = "beta!"
+                let chosen: Span<u8> = false ? s1.utf8 : s2.utf8
+                let switched: Span<u8> = switch 0 { default { s1.utf8 } }
+                v.buf = s1.utf8
+                if c == 4 && chosen.count == 5 && chosen[0] == 98 && switched.count == 5 && v.buf.count == 5 && v.buf[0] == 97 { 0 } else { 1 }
+            }
+            """
+        let okMod = ModuleLoader.resolve(try Parser.parse(spanAssignSrc), searchRoots: [root.path])
+        let okChecked = Checker.check(okMod)
+        #expect(okChecked.isValid, "unexpected errors: \(okChecked.diagnostics)")
+        // 2. CRITICAL-2, 3 & 4: nested local struct escape, multi-borrow in TwoViews/ternary, memberAssign borrow!
+        #expect(try LLVMOrcSession.runMain(checked: okChecked) == 0)
+    }
+
+    @Test(
+        "RT-3 Exploits (part 2): nested local escape, multi-borrow drop, memberAssign borrow & String.fromBytes verify"
+    )
+    func thirdOrderRedTeamRegressionsPart2() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let badSrc = """
+            mod probe.rt3_bad
+            use al.std.text.string
+            pub local struct InnerView { pub var buf: Span<u8> }
+            pub local struct OuterView { pub var inner: InnerView }
+            pub local struct TwoViews { pub let a: Span<u8>; pub let b: Span<u8> }
+
+            pub fun poisonNested(mut out: OuterView) {
+                var dead: Span<u8> = StackBuf.alloc(4)
+                out.inner = InnerView(buf: dead)
+            }
+            pub fun multiBorrowDrop() -> u8 {
+                let s1: String = "aaaaaaaaaaaaaaaaaa"
+                var s2: String = "0123456789ABCDEFGH"
+                let tv: TwoViews = TwoViews(a: s1.utf8, b: s2.utf8)
+                s2.release()
+                tv.b[0]
+            }
+            pub fun ternaryBorrowDrop() -> u8 {
+                let s1: String = "aaaaaaaaaaaaaaaaaa"
+                var s2: String = "0123456789ABCDEFGH"
+                let v: Span<u8> = false ? s1.utf8 : s2.utf8
+                s2.release()
+                v[0]
+            }
+            pub fun memberAssignBorrowLeak() -> u8 {
+                var dummy: Span<u8> = StackBuf.alloc(4)
+                var v: InnerView = InnerView(buf: dummy)
+                var s: String = "0123456789ABCDEF"
+                let u: Span<u8> = s.utf8
+                v.buf = u
+                s.append(33)
+                v.buf[0]
+            }
+            """
+        let badMod = ModuleLoader.resolve(try Parser.parse(badSrc), searchRoots: [root.path])
+        let badChecked = Checker.check(badMod)
+        #expect(!badChecked.isValid)
+        #expect(
+            badChecked.diagnostics.contains { $0.functionName == "poisonNested" && $0.message.contains("local struct") }
+        )
+        #expect(
+            badChecked.diagnostics.contains {
+                $0.functionName == "multiBorrowDrop" && $0.message.contains("dangling span view 'tv'")
+            }
+        )
+        #expect(
+            badChecked.diagnostics.contains {
+                $0.functionName == "ternaryBorrowDrop" && $0.message.contains("dangling span view 'v'")
+            }
+        )
+        #expect(
+            badChecked.diagnostics.contains {
+                $0.functionName == "memberAssignBorrowLeak" && $0.message.contains("dangling span view 'v'")
+            }
+        )
+
+        // 3. MEDIUM-9: String.fromBytes + .utf8 verifies cleanly without sort mismatch!
+        let verifyStr = """
+            mod probe.rt3_str_verify
+            use al.std.text.string
+            pub fun main() -> i32 {
+                let s: String = "ab\\0cd"
+                let u: Span<u8> = s.utf8
+                if s.count == 5 && s[0] == 97 && u.count == 5 && u[4] == 100 { 0 } else { 1 }
+            }
+            """
+        let vsMod = ModuleLoader.resolve(try Parser.parse(verifyStr), searchRoots: [root.path])
+        let vsChecked = Checker.check(vsMod)
+        #expect(vsChecked.isValid, "unexpected errors: \(vsChecked.diagnostics)")
+        let vsReport = Verifier.verify(vsChecked)
+        #expect(
+            !vsReport.receipts.contains { if case .solverError = $0.status { true } else { false } },
+            "receipts: \(vsReport.receipts)"
+        )
+        #expect(try LLVMOrcSession.runMain(checked: vsChecked) == 0)
+    }
 }

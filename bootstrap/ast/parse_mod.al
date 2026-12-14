@@ -73,11 +73,14 @@ pub struct AstModParser {
         let tf: u32 = AstModParser.skipThrowsClause(src, tokens, mut ast, mut st)
         var returnType: u32 = 0
         if tokenKind(AstArena.cur(tokens, st)) == 72 { let _arr: u32 = AstArena.bump(tokens, mut st); returnType = AstExprParser.parseType(src, tokens, mut ast, mut st) }
-        if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x63657073, len: 4) { let _sp: u32 = AstArena.bump(tokens, mut st); AstModParser.skipBraces(tokens, mut st) }
+        var divFlag: u32 = 0
+        if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x63657073, len: 4) {
+            let _sp: u32 = AstArena.bump(tokens, mut st); divFlag = AstParseExt.skipSpecAndScanDiv(src, tokens, mut st)
+        }
         var body: u32 = 0
         if tokenKind(AstArena.cur(tokens, st)) == 33 { body = AstStmtParser.parseBlock(src, tokens, mut ast, mut extra, mut st) }
         let metadataOffset: u32 = st[2]; AstArena.pushExtra(mut extra, mut st, pOffset); AstArena.pushExtra(mut extra, mut st, pCount); AstArena.pushExtra(mut extra, mut st, returnType)
-        AstArena.alloc(mut ast, mut st, kind: AstKind.funDeclaration(), aux: flags | tf, tok: nameToken, a: metadataOffset, b: body)
+        AstArena.alloc(mut ast, mut st, kind: AstKind.funDeclaration(), aux: flags | tf | divFlag, tok: nameToken, a: metadataOffset, b: body)
     }
 
     private fun skipOperatorMember(_ tokens: Span<u64>, mut st: Span<u32>) {

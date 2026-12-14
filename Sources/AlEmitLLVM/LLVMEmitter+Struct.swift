@@ -430,9 +430,17 @@ extension LLVMEmitter {
         else { return }
 
         let fType = layout.fields[idx].type
-        let fIR = llvmType(fType, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
         let gep = ir.fresh("gep")
         ir.emit("\(gep) = getelementptr inbounds %struct.\(typeName), ptr \(slot.irName), i32 0, i32 \(idx)")
+
+        // Span fields in `local struct` are `{ ptr, i64 }` — store BOTH pointer AND length!
+        if case .span(let elemTy) = fType.unwrappedSecret {
+            let agg = emitSpanAggregate(val, expectedElemType: elemTy, into: &ir)
+            ir.emit("store { ptr, i64 } \(agg), ptr \(gep)")
+            return
+        }
+
+        let fIR = llvmType(fType, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
 
         let rawRhs = emitExpr(val, hint: fType, into: &ir)
         let rhs = coerceValue(rawRhs, from: inferExprType(val, ir: ir, hint: fType), to: fType, into: &ir)

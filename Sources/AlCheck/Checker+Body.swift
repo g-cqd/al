@@ -172,6 +172,7 @@ extension Checker {
         let rhsTy = checkExpr(val, ctx: &ctx)
         if field.contains(".") {
             checkNestedMemberAssign(target: target, field: field, rhsTy: rhsTy, ctx: &ctx)
+            appendBorrowRefs(binding: target, from: val, ctx: &ctx)
             return
         }
         guard let baseTy = ctx.env[target], let typeName = structTypeName(baseTy) else { return }
@@ -184,9 +185,9 @@ extension Checker {
             if !fInfo.isMutable {
                 ctx.error("cannot mutate immutable 'let' field '\(field)' on '\(typeName)'")
             }
-            if layout.isLocal, case .span = fInfo.type.unwrappedSecret, ctx.mutParamNames.contains(target) {
+            if layout.isLocal, isNonEscapingType(fInfo.type, ctx: ctx), ctx.mutParamNames.contains(target) {
                 ctx.error(
-                    "cannot assign span into field '\(target).\(field)' of caller-owned 'mut' local struct '\(typeName)' (stack buffer would dangle on return)"
+                    "cannot assign span or local struct into field '\(target).\(field)' of caller-owned 'mut' local struct '\(typeName)' (stack buffer would dangle on return)"
                 )
             }
             checkConcreteTypeCompatibility(
@@ -195,6 +196,7 @@ extension Checker {
                 what: "assignment to '\(target).\(field)'",
                 ctx: &ctx
             )
+            appendBorrowRefs(binding: target, from: val, ctx: &ctx)
             if rhsTy.isSecret && !fInfo.type.isSecret {
                 ctx.error("cannot assign 'secret' value to public field '\(typeName).\(field)'")
             }
@@ -413,10 +415,12 @@ extension Checker {
 
     private static func checkIdent(_ name: String, ctx: inout FunctionContext) -> AlType {
         checkConcurrentCapture(name, ctx: &ctx)
-        if let ref = ctx.borrowRefs[name], ctx.borrowOwnerGen[ref.owner, default: 0] != ref.gen {
-            ctx.error(
-                "use of dangling span view '\(name)' after its owner '\(ref.owner)' was mutated or released"
-            )
+        if let refs = ctx.borrowRefs[name] {
+            for ref in refs where ctx.borrowOwnerGen[ref.owner, default: 0] != ref.gen {
+                ctx.error(
+                    "use of dangling span view '\(name)' after its owner '\(ref.owner)' was mutated or released"
+                )
+            }
         }
         if !ctx.inGhostContext, ctx.ghostBindings.contains(name) {
             ctx.error(

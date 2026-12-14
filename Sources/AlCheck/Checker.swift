@@ -30,9 +30,9 @@ public enum Checker {
         var immutableBindings: Set<String> = []
         var mutParamNames: Set<String> = []
         /// Monotonic generation per owner variable (`owner -> gen`); incremented on any mutation, move,
-        /// `release`, or `mut` argument pass so older `.utf8`/slice/alias borrows stay permanently invalidated.
+        /// `release`, or `mut` argument pass so older `.utf8`/slice/alias/local-struct borrows stay invalidated.
         var borrowOwnerGen: [String: Int] = [:]
-        var borrowRefs: [String: (owner: String, gen: Int)] = [:]
+        var borrowRefs: [String: [(owner: String, gen: Int)]] = [:]
         /// Outer mutable non-thread-safe bindings forbidden from being captured inside `TaskGroup.run` / `async let`.
         var concurrentOuterMutable: Set<String> = []
         var ghostBindings: Set<String> = []
