@@ -106,4 +106,32 @@ struct RuntimeCheckedEntryPointsTests {
         #expect(statuses["spin"] == .counterexampleFound(obligation: "ensures[0]"), "got \(statuses)")
         #expect(statuses["drain"] == .proven, "got \(statuses)")
     }
+
+    @Test("In a draft module, functions with a spec are not verified, so they keep their overflow and bounds checks")
+    func draftModulesKeepChecks() throws {
+        let src = """
+            draft mod probe.draft_checks
+            pub fun add(_ a: u8, _ b: u8) -> u8
+            spec { ensures true } {
+                a + b
+            }
+            pub fun at(_ s: Span<u8>, _ i: usize) -> u8
+            spec { ensures true } {
+                s[i]
+            }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        let ir = LLVMEmitter.emit(checked)
+        for name in ["add", "at"] {
+            guard let start = ir.range(of: "@\(name)(") else {
+                Issue.record("no definition of \(name)")
+                continue
+            }
+            let rest = ir[start.lowerBound...]
+            let body = rest.range(of: "\n}\n").map { rest[..<$0.lowerBound] } ?? rest
+            #expect(body.contains("llvm.trap"), "no runtime check in \(name)")
+        }
+        let statuses = Verifier.verify(checked).receipts.map(\.status)
+        #expect(statuses.allSatisfy { $0 == .deferred(reason: "draft-skipped") }, "got \(statuses)")
+    }
 }
