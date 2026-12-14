@@ -22,22 +22,29 @@ AL_INTERNAL bool matchesInterp(al_span_u8 src, size_t pos, size_t hashes);
 AL_INTERNAL size_t skipInterpParens(al_span_u8 src, size_t start);
 AL_INTERNAL bool matchesCloseDelimiter(al_span_u8 src, size_t pos, size_t qCount, size_t hashes);
 AL_INTERNAL bool isTripleQuote(al_span_u8 src, size_t q);
+AL_INTERNAL size_t stepStringEscape(al_span_u8 src, size_t i, size_t hashes, al_span_u8 meta);
 AL_INTERNAL size_t scanStringEnd(al_span_u8 src, size_t start, size_t prefixLength, size_t hashes, al_span_u8 meta);
 AL_INTERNAL size_t scanCharEnd(al_span_u8 src, size_t start, al_span_u8 meta);
 AL_INTERNAL size_t scanHexDigits(al_span_u8 src, size_t start);
 AL_INTERNAL size_t scanBinaryDigits(al_span_u8 src, size_t start);
 AL_INTERNAL size_t scanDecisionDigits(al_span_u8 src, size_t start);
+AL_INTERNAL size_t scanRadixPrefix(al_span_u8 src, size_t start);
 AL_INTERNAL size_t scanNumberEnd(al_span_u8 src, size_t start, al_span_u8 kindOutput);
 AL_INTERNAL size_t multiCharOpcodeLength(uint8_t b0, uint8_t b1, uint8_t b2, uint8_t b3, al_span_u8 kindOutput);
 AL_INTERNAL size_t scanOpcodeEnd(al_span_u8 src, size_t start, al_span_u8 kindOutput);
 AL_INTERNAL size_t scanHashOrRaw(al_span_u8 src, size_t start, al_span_u8 meta);
 AL_INTERNAL size_t scanBacktickIdentifier(al_span_u8 src, size_t start, al_span_u8 meta);
+AL_INTERNAL size_t scanKeypathEnd(al_span_u8 src, size_t start);
+AL_INTERNAL size_t scanTagEnd(al_span_u8 src, size_t start);
 AL_INTERNAL size_t scanKeypathOrTag(al_span_u8 src, size_t start, al_span_u8 meta);
+AL_INTERNAL size_t scanLiteral(al_span_u8 src, size_t start, al_span_u8 meta);
 AL_INTERNAL size_t scanSingleToken(al_span_u8 src, size_t start, al_span_u8 meta);
 AL_INTERNAL size_t scanIdentifierOrByteString(al_span_u8 src, size_t start, al_span_u8 meta);
 AL_INTERNAL size_t scanDotGtOrOpcode(al_span_u8 src, size_t start, al_span_u8 meta);
 AL_INTERNAL size_t skipLineComment(al_span_u8 src, size_t start);
+AL_INTERNAL size_t stepTrivia(al_span_u8 src, size_t i, al_span_u8 nl);
 AL_INTERNAL size_t skipTrivia(al_span_u8 src, size_t start, al_span_u8 nl);
+AL_INTERNAL size_t appendPackedToken(al_span_u64 out, size_t count, uint8_t kind, uint8_t flags, size_t offset, size_t length);
 AL_INTERNAL size_t AlLexer__tokenize(al_span_u8 src, al_span_u64 out, al_span_u8 scratch);
 AL_INTERNAL uint8_t tokenKind(uint64_t tok);
 AL_INTERNAL uint8_t tokenFlags(uint64_t tok);
@@ -77,10 +84,13 @@ AL_INTERNAL bool SelfHostLinter__isBranchToken(uint8_t kind);
 AL_INTERNAL bool SelfHostLinter__isOpenDelimiter(uint8_t kind);
 AL_INTERNAL bool SelfHostLinter__isCloseDelimiter(uint8_t kind);
 AL_INTERNAL size_t SelfHostLinter__countLinesIn(al_span_u8 src, size_t start, size_t end);
+AL_INTERNAL bool SelfHostLinter__isTrailingComma(al_span_u64 tokens, size_t i, size_t end);
 AL_INTERNAL size_t SelfHostLinter__countParameters(al_span_u64 tokens, size_t lparenIndex);
 AL_INTERNAL size_t SelfHostLinter__measureComplexity(al_span_u64 tokens, size_t start, size_t end);
 AL_INTERNAL bool SelfHostLinter__hasRedundantTotal(al_span_u8 src, al_span_u64 tokens, size_t bracePosition);
 AL_INTERNAL uint64_t SelfHostLinter__auditBodyWith(al_span_u8 src, al_span_u64 tokens, size_t bracePosition, size_t maximumFunctionLines, size_t maximumComplexity);
+AL_INTERNAL size_t SelfHostLinter__skipSpecBlock(al_span_u8 src, al_span_u64 tokens, size_t pos);
+AL_INTERNAL uint64_t SelfHostLinter__checkSpecRedundantTotal(al_span_u8 src, al_span_u64 tokens, size_t pos, bool checkTotal);
 AL_INTERNAL uint64_t SelfHostLinter__auditFunctionWith(al_span_u8 src, al_span_u64 tokens, size_t funPosition, size_t maximumFunctionLines, size_t maximumComplexity, bool checkTotal);
 AL_INTERNAL bool SelfHostLinter__startsWith3(al_span_u8 src, size_t off, size_t length, uint8_t b0, uint8_t b1, uint8_t b2);
 AL_INTERNAL bool SelfHostLinter__isExemptPrefix(al_span_u8 src, size_t off, size_t length);
@@ -345,11 +355,11 @@ AL_INTERNAL size_t skipBlockComment(al_span_u8 src, size_t start, al_span_u8 nl)
             nl.ptr[0] = 1;
         }
         if ((((i + 1) < n) && (src.ptr[i] == 47)) && (src.ptr[(i + 1)] == 42)) {
-            depth += 1;
+            depth = (depth + 1);
             i += 2;
         } else {
             if ((((i + 1) < n) && (src.ptr[i] == 42)) && (src.ptr[(i + 1)] == 47)) {
-                depth -= 1;
+                depth = (depth - 1);
                 i += 2;
             } else {
                 i += 1;
@@ -381,10 +391,10 @@ AL_INTERNAL size_t skipInterpParens(al_span_u8 src, size_t start) {
     size_t depth = 1;
     while ((i < n) && (depth > 0)) {
         if (src.ptr[i] == 40) {
-            depth += 1;
+            depth = (depth + 1);
         } else {
             if (src.ptr[i] == 41) {
-                depth -= 1;
+                depth = (depth - 1);
             }
         }
         i += 1;
@@ -413,28 +423,38 @@ AL_INTERNAL bool isTripleQuote(al_span_u8 src, size_t q) {
     return (((((q + 2) < src.count) && (src.ptr[q] == 34)) && (src.ptr[(q + 1)] == 34)) && (src.ptr[(q + 2)] == 34));
 }
 
+AL_INTERNAL size_t stepStringEscape(al_span_u8 src, size_t i, size_t hashes, al_span_u8 meta) {
+    const size_t n = src.count;
+    if (matchesInterp(src, i, hashes)) {
+        meta.ptr[1] = (meta.ptr[1] | 8);
+        const size_t nextPos = ((i + 2) + hashes);
+        return (((nextPos <= n)) ? (skipInterpParens(src, nextPos)) : (n));
+    }
+    if ((hashes == 0) && ((i + 1) < n)) {
+        meta.ptr[1] = (meta.ptr[1] | 8);
+        return (i + 2);
+    }
+    return (i + 1);
+}
+
 AL_INTERNAL size_t scanStringEnd(al_span_u8 src, size_t start, size_t prefixLength, size_t hashes, al_span_u8 meta) {
     const size_t n = src.count;
     const size_t q = ((start + prefixLength) + hashes);
     const bool isTriple = isTripleQuote(src, q);
     const size_t qCount = ((isTriple) ? (3) : (1));
     size_t i = (q + qCount);
+    if (i > n) {
+        return n;
+    }
     while (i < n) {
         const uint8_t ch = src.ptr[i];
         if (ch == 92) {
-            if (matchesInterp(src, i, hashes)) {
-                meta.ptr[1] = (meta.ptr[1] | 8);
-                i = skipInterpParens(src, ((i + 2) + hashes));
-                continue;
-            }
-            if ((hashes == 0) && ((i + 1) < n)) {
-                meta.ptr[1] = (meta.ptr[1] | 8);
-                i += 2;
-                continue;
-            }
+            i = stepStringEscape(src, i, hashes, meta);
+            continue;
         }
         if ((ch == 34) && matchesCloseDelimiter(src, i, qCount, hashes)) {
-            return ((i + qCount) + hashes);
+            const size_t closeEnd = ((i + qCount) + hashes);
+            return (((closeEnd <= n)) ? (closeEnd) : (n));
         }
         if ((!(isTriple)) && (ch == 10)) {
             return i;
@@ -493,16 +513,27 @@ AL_INTERNAL size_t scanDecisionDigits(al_span_u8 src, size_t start) {
     return i;
 }
 
-AL_INTERNAL size_t scanNumberEnd(al_span_u8 src, size_t start, al_span_u8 kindOutput) {
+AL_INTERNAL size_t scanRadixPrefix(al_span_u8 src, size_t start) {
     const size_t n = src.count;
-    const uint8_t b = src.ptr[start];
-    const uint8_t next = ((((start + 1) < n)) ? (src.ptr[(start + 1)]) : (0));
-    kindOutput.ptr[0] = 26;
-    if ((b == 48) && ((next == 120) || (next == 88))) {
+    if ((src.ptr[start] != 48) || ((start + 2) > n)) {
+        return 0;
+    }
+    const uint8_t next = src.ptr[(start + 1)];
+    if ((next == 120) || (next == 88)) {
         return scanHexDigits(src, (start + 2));
     }
-    if ((b == 48) && ((next == 98) || (next == 66))) {
+    if ((next == 98) || (next == 66)) {
         return scanBinaryDigits(src, (start + 2));
+    }
+    return 0;
+}
+
+AL_INTERNAL size_t scanNumberEnd(al_span_u8 src, size_t start, al_span_u8 kindOutput) {
+    const size_t n = src.count;
+    kindOutput.ptr[0] = 26;
+    const size_t radixEnd = scanRadixPrefix(src, start);
+    if (radixEnd != 0) {
+        return radixEnd;
     }
     const size_t i = scanDecisionDigits(src, (start + 1));
     if ((((i + 1) < n) && (src.ptr[i] == 46)) && isDigit(src.ptr[(i + 1)])) {
@@ -539,11 +570,11 @@ AL_INTERNAL size_t scanOpcodeEnd(al_span_u8 src, size_t start, al_span_u8 kindOu
     const uint8_t b2 = ((((start + 2) < n)) ? (src.ptr[(start + 2)]) : (0));
     const uint8_t b3 = ((((start + 3) < n)) ? (src.ptr[(start + 3)]) : (0));
     const size_t multi = multiCharOpcodeLength(b0, b1, b2, b3, kindOutput);
-    if (multi != 0) {
+    if ((multi != 0) && ((start + multi) <= n)) {
         return (start + multi);
     }
     const uint8_t two = twoCharOpcode(b0, b1);
-    if (two != 0) {
+    if ((two != 0) && ((start + 2) <= n)) {
         kindOutput.ptr[0] = two;
         return (start + 2);
     }
@@ -580,40 +611,43 @@ AL_INTERNAL size_t scanBacktickIdentifier(al_span_u8 src, size_t start, al_span_
     return (i + 1);
 }
 
-AL_INTERNAL size_t scanKeypathOrTag(al_span_u8 src, size_t start, al_span_u8 meta) {
+AL_INTERNAL size_t scanKeypathEnd(al_span_u8 src, size_t start) {
     const size_t n = src.count;
-    if ((start + 1) >= n) {
+    size_t i = (start + 1);
+    while ((i < n) && (isIdentifierContinue(src.ptr[i]) || (src.ptr[i] == 46))) {
+        i += 1;
+    }
+    return i;
+}
+
+AL_INTERNAL size_t scanTagEnd(al_span_u8 src, size_t start) {
+    const size_t n = src.count;
+    size_t i = (start + 1);
+    while ((i < n) && isIdentifierContinue(src.ptr[i])) {
+        i += 1;
+    }
+    return i;
+}
+
+AL_INTERNAL size_t scanKeypathOrTag(al_span_u8 src, size_t start, al_span_u8 meta) {
+    if ((start + 1) >= src.count) {
         return 0;
     }
     const uint8_t b = src.ptr[start];
     const uint8_t next = src.ptr[(start + 1)];
     if ((b == 92) && ((next == 46) || isUpper(next))) {
-        size_t i = (start + 1);
-        while ((i < n) && (isIdentifierContinue(src.ptr[i]) || (src.ptr[i] == 46))) {
-            i += 1;
-        }
         meta.ptr[0] = 31;
-        return i;
+        return scanKeypathEnd(src, start);
     }
     if ((b == 64) && isIdentifierStart(next)) {
-        size_t i = (start + 1);
-        while ((i < n) && isIdentifierContinue(src.ptr[i])) {
-            i += 1;
-        }
         meta.ptr[0] = 32;
-        return i;
+        return scanTagEnd(src, start);
     }
     return 0;
 }
 
-AL_INTERNAL size_t scanSingleToken(al_span_u8 src, size_t start, al_span_u8 meta) {
+AL_INTERNAL size_t scanLiteral(al_span_u8 src, size_t start, al_span_u8 meta) {
     const uint8_t b = src.ptr[start];
-    meta.ptr[1] = 0;
-    const uint8_t delim = singleDelimiterKind(b);
-    if (delim != 0) {
-        meta.ptr[0] = delim;
-        return (start + 1);
-    }
     if (b == 35) {
         return scanHashOrRaw(src, start, meta);
     }
@@ -628,9 +662,20 @@ AL_INTERNAL size_t scanSingleToken(al_span_u8 src, size_t start, al_span_u8 meta
     if (b == 96) {
         return scanBacktickIdentifier(src, start, meta);
     }
-    const size_t kpEnd = scanKeypathOrTag(src, start, meta);
-    if (kpEnd != 0) {
-        return kpEnd;
+    return scanKeypathOrTag(src, start, meta);
+}
+
+AL_INTERNAL size_t scanSingleToken(al_span_u8 src, size_t start, al_span_u8 meta) {
+    meta.ptr[1] = 0;
+    const uint8_t b = src.ptr[start];
+    const uint8_t delim = singleDelimiterKind(b);
+    if (delim != 0) {
+        meta.ptr[0] = delim;
+        return (start + 1);
+    }
+    const size_t specialEnd = scanLiteral(src, start, meta);
+    if (specialEnd != 0) {
+        return specialEnd;
     }
     if (isIdentifierStart(b)) {
         return scanIdentifierOrByteString(src, start, meta);
@@ -688,33 +733,46 @@ AL_INTERNAL size_t skipLineComment(al_span_u8 src, size_t start) {
     return i;
 }
 
+AL_INTERNAL size_t stepTrivia(al_span_u8 src, size_t i, al_span_u8 nl) {
+    const size_t n = src.count;
+    const uint8_t b = src.ptr[i];
+    if (((b == 32) || (b == 9)) || (b == 13)) {
+        return (i + 1);
+    }
+    if (b == 10) {
+        nl.ptr[0] = 1;
+        return (i + 1);
+    }
+    if ((b == 47) && ((i + 1) < n)) {
+        if (src.ptr[(i + 1)] == 47) {
+            return skipLineComment(src, i);
+        }
+        if (src.ptr[(i + 1)] == 42) {
+            return skipBlockComment(src, i, nl);
+        }
+    }
+    return i;
+}
+
 AL_INTERNAL size_t skipTrivia(al_span_u8 src, size_t start, al_span_u8 nl) {
     const size_t n = src.count;
     size_t i = start;
     while (i < n) {
-        const uint8_t b = src.ptr[i];
-        if (((b == 32) || (b == 9)) || (b == 13)) {
-            i += 1;
-            continue;
+        const size_t next = stepTrivia(src, i, nl);
+        if (next == i) {
+            return i;
         }
-        if (b == 10) {
-            nl.ptr[0] = 1;
-            i += 1;
-            continue;
-        }
-        if ((b == 47) && ((i + 1) < n)) {
-            if (src.ptr[(i + 1)] == 47) {
-                i = skipLineComment(src, i);
-                continue;
-            }
-            if (src.ptr[(i + 1)] == 42) {
-                i = skipBlockComment(src, i, nl);
-                continue;
-            }
-        }
-        break;
+        i = next;
     }
     return i;
+}
+
+AL_INTERNAL size_t appendPackedToken(al_span_u64 out, size_t count, uint8_t kind, uint8_t flags, size_t offset, size_t length) {
+    if (count < out.count) {
+        out.ptr[count] = packToken(kind, flags, offset, length);
+        return (count + 1);
+    }
+    return count;
 }
 
 AL_INTERNAL size_t AlLexer__tokenize(al_span_u8 src, al_span_u64 out, al_span_u8 scratch) {
@@ -723,7 +781,6 @@ AL_INTERNAL size_t AlLexer__tokenize(al_span_u8 src, al_span_u64 out, al_span_u8
 
 size_t al_lex_tokenize(al_span_u8 src, al_span_u64 out, al_span_u8 scratch) {
     const size_t n = src.count;
-    const size_t cap = out.count;
     size_t i = 0;
     size_t count = 0;
     bool firstToken2 = true;
@@ -734,26 +791,15 @@ size_t al_lex_tokenize(al_span_u8 src, al_span_u64 out, al_span_u8 scratch) {
         const bool sawNl = (scratch.ptr[0] != 0);
         i = nextI;
         if (i >= n) {
-            if (count < cap) {
-                out.ptr[count] = packToken(0, ((sawNl) ? (1) : (0)), n, 0);
-                count += 1;
-            }
-            return count;
+            return appendPackedToken(out, count, 0, ((sawNl) ? (1) : (0)), n, 0);
         }
         const size_t start = i;
         i = scanSingleToken(src, start, scratch);
         const uint8_t flags = ((((sawNl) ? (1) : (0)) | ((sawGap) ? (0) : (2))) | scratch.ptr[1]);
-        if (count < cap) {
-            out.ptr[count] = packToken(scratch.ptr[0], flags, start, (i - start));
-            count += 1;
-        }
+        count = appendPackedToken(out, count, scratch.ptr[0], flags, start, (i - start));
         firstToken2 = false;
     }
-    if (count < cap) {
-        out.ptr[count] = packToken(0, 0, n, 0);
-        count += 1;
-    }
-    return count;
+    return appendPackedToken(out, count, 0, 0, n, 0);
 }
 
 AL_INTERNAL uint8_t tokenKind(uint64_t tok) {
@@ -790,18 +836,17 @@ AL_INTERNAL uint64_t currentToken(al_span_u64 tokens, al_span_u64 meta) {
 }
 
 AL_INTERNAL uint64_t peekToken(al_span_u64 tokens, al_span_u64 meta, size_t offset) {
-    const size_t idx = (((size_t)(meta.ptr[4])) + offset);
-    if (idx < tokens.count) {
-        return tokens.ptr[idx];
-    } else {
+    const size_t base = ((size_t)(meta.ptr[4]));
+    if ((base >= tokens.count) || (offset >= (tokens.count - base))) {
         return 0;
     }
+    return tokens.ptr[(base + offset)];
 }
 
 AL_INTERNAL uint64_t advanceToken(al_span_u64 tokens, al_span_u64 meta) {
     const size_t idx = ((size_t)(meta.ptr[4]));
     const uint64_t tok = (((idx < tokens.count)) ? (tokens.ptr[idx]) : (0));
-    if ((idx + 1) < tokens.count) {
+    if ((idx < tokens.count) && ((idx + 1) < tokens.count)) {
         meta.ptr[4] = ((uint64_t)((idx + 1)));
     }
     return tok;
@@ -824,7 +869,10 @@ AL_INTERNAL bool expectKind(al_span_u64 tokens, al_span_u64 meta, uint8_t expect
 }
 
 AL_INTERNAL void skipSemis(al_span_u64 tokens, al_span_u64 meta) {
-    while (tokenKind(currentToken(tokens, meta)) == 40) {
+    for (size_t _step = 0; _step < tokens.count; ++_step) {
+        if (tokenKind(currentToken(tokens, meta)) != 40) {
+            break;
+        }
         const uint64_t _s = advanceToken(tokens, meta);
         (void)_s;
     }
@@ -851,7 +899,7 @@ AL_INTERNAL bool isWord(al_span_u8 src, uint64_t tok, uint64_t expected, size_t 
         return false;
     }
     const size_t off = tokenOffset(tok);
-    if ((off + expectedLength) > src.count) {
+    if ((off > src.count) || (expectedLength > (src.count - off))) {
         return false;
     }
     uint64_t packed = 0;
@@ -866,7 +914,7 @@ AL_INTERNAL bool isWordInvariant(al_span_u8 src, uint64_t tok) {
         return false;
     }
     const size_t off = tokenOffset(tok);
-    if ((off + 9) > src.count) {
+    if ((off > src.count) || (9 > (src.count - off))) {
         return false;
     }
     uint64_t p8 = 0;
@@ -881,7 +929,7 @@ AL_INTERNAL bool ModuleChecker__isWordDeclassify(al_span_u8 src, uint64_t tok) {
         return false;
     }
     const size_t off = tokenOffset(tok);
-    if ((off + 10) > src.count) {
+    if ((off > src.count) || (10 > (src.count - off))) {
         return false;
     }
     uint64_t p8 = 0;
@@ -909,10 +957,10 @@ AL_INTERNAL size_t ModuleChecker__skipBalanced(al_span_u64 tokens, size_t start,
     while ((i < n) && (depth > 0)) {
         const uint8_t k = tokenKind(tokens.ptr[i]);
         if (k == openK) {
-            depth += 1;
+            depth = (depth + 1);
         } else {
             if (k == closeK) {
-                depth -= 1;
+                depth = (depth - 1);
             }
         }
         i += 1;
@@ -922,15 +970,20 @@ AL_INTERNAL size_t ModuleChecker__skipBalanced(al_span_u64 tokens, size_t start,
 
 AL_INTERNAL uint64_t ModuleChecker__auditSpecEffects(al_span_u8 src, al_span_u64 tokens, size_t bracePosition, uint64_t policy, al_span_u8 divideFlag) {
     const size_t end = ModuleChecker__skipBalanced(tokens, bracePosition, 33, 34);
+    if ((bracePosition + 1) > end) {
+        return 0;
+    }
+    uint64_t errCode = 0;
     for (size_t s = (bracePosition + 1); s < end; ++s) {
         if ((policy == 3) && isWord(src, tokens.ptr[s], 111490396024437ULL, 6)) {
-            return 2;
-        }
-        if (isWord(src, tokens.ptr[s], 7760228, 3)) {
-            divideFlag.ptr[3] = 1;
+            errCode = 2;
+        } else {
+            if (isWord(src, tokens.ptr[s], 7760228, 3)) {
+                divideFlag.ptr[3] = 1;
+            }
         }
     }
-    return 0;
+    return errCode;
 }
 
 AL_INTERNAL bool ModuleChecker__isDeclarationBoundary(uint8_t k) {
@@ -957,6 +1010,9 @@ AL_INTERNAL size_t ModuleChecker__findFunSpecOrBody(al_span_u8 src, al_span_u64 
 
 AL_INTERNAL uint64_t ModuleChecker__auditPublicFun(al_span_u8 src, al_span_u64 tokens, size_t pos, uint64_t policy, uint64_t isSeam, al_span_u8 divideFlag) {
     const size_t n = tokens.count;
+    if ((pos + 3) > n) {
+        return 0;
+    }
     if (((isSeam != 0) && ((pos + 3) < n)) && (tokenKind(tokens.ptr[(pos + 3)]) == 45)) {
         return 3;
     }
@@ -1037,7 +1093,7 @@ AL_INTERNAL uint64_t ModuleChecker__check(al_span_u8 src, al_span_u64 tokens, al
     for (size_t i = 0; i < n; ++i) {
         const uint8_t k = tokenKind(tokens.ptr[i]);
         if (k == 0) {
-            break;
+            return 0;
         }
         if (k == 33) {
             state.ptr[0] = (state.ptr[0] + 1);
@@ -1099,10 +1155,14 @@ AL_INTERNAL size_t SelfHostLinter__countLinesIn(al_span_u8 src, size_t start, si
     size_t lines = 1;
     for (size_t i = lo; i < hi; ++i) {
         if (src.ptr[i] == 10) {
-            lines += 1;
+            lines = (lines + 1);
         }
     }
     return lines;
+}
+
+AL_INTERNAL bool SelfHostLinter__isTrailingComma(al_span_u64 tokens, size_t i, size_t end) {
+    return (((i + 1) < end) && (tokenKind(tokens.ptr[(i + 1)]) != 36));
 }
 
 AL_INTERNAL size_t SelfHostLinter__countParameters(al_span_u64 tokens, size_t lparenIndex) {
@@ -1114,18 +1174,21 @@ AL_INTERNAL size_t SelfHostLinter__countParameters(al_span_u64 tokens, size_t lp
         return 0;
     }
     const size_t end = ModuleChecker__skipBalanced(tokens, lparenIndex, 35, 36);
+    if ((lparenIndex + 1) > end) {
+        return 0;
+    }
     size_t depth = 0;
     size_t params = 1;
     for (size_t i = (lparenIndex + 1); i < end; ++i) {
         const uint8_t k = tokenKind(tokens.ptr[i]);
         if (SelfHostLinter__isOpenDelimiter(k)) {
-            depth += 1;
+            depth = (depth + 1);
         } else {
             if (SelfHostLinter__isCloseDelimiter(k) && (depth > 0)) {
-                depth -= 1;
+                depth = (depth - 1);
             } else {
-                if ((((k == 39) && (depth == 0)) && ((i + 1) < end)) && (tokenKind(tokens.ptr[(i + 1)]) != 36)) {
-                    params += 1;
+                if (((k == 39) && (depth == 0)) && SelfHostLinter__isTrailingComma(tokens, i, end)) {
+                    params = (params + 1);
                 }
             }
         }
@@ -1135,10 +1198,11 @@ AL_INTERNAL size_t SelfHostLinter__countParameters(al_span_u64 tokens, size_t lp
 
 AL_INTERNAL size_t SelfHostLinter__measureComplexity(al_span_u64 tokens, size_t start, size_t end) {
     const size_t hi = (((end <= tokens.count)) ? (end) : (tokens.count));
+    const size_t lo = (((start <= hi)) ? (start) : (hi));
     size_t score = 1;
-    for (size_t i = start; i < hi; ++i) {
+    for (size_t i = lo; i < hi; ++i) {
         if (SelfHostLinter__isBranchToken(tokenKind(tokens.ptr[i]))) {
-            score += 1;
+            score = (score + 1);
         }
     }
     return score;
@@ -1147,6 +1211,9 @@ AL_INTERNAL size_t SelfHostLinter__measureComplexity(al_span_u64 tokens, size_t 
 AL_INTERNAL bool SelfHostLinter__hasRedundantTotal(al_span_u8 src, al_span_u64 tokens, size_t bracePosition) {
     const size_t end = ModuleChecker__skipBalanced(tokens, bracePosition, 33, 34);
     size_t i = (bracePosition + 1);
+    if (i >= end) {
+        return false;
+    }
     while ((i + 1) < end) {
         const bool isEff = isWord(src, tokens.ptr[i], 32497592573519461ULL, 7);
         const bool isTot = isWord(src, tokens.ptr[(i + 1)], 465491488628ULL, 5);
@@ -1179,9 +1246,28 @@ AL_INTERNAL uint64_t SelfHostLinter__auditBodyWith(al_span_u8 src, al_span_u64 t
     return mask;
 }
 
+AL_INTERNAL size_t SelfHostLinter__skipSpecBlock(al_span_u8 src, al_span_u64 tokens, size_t pos) {
+    const size_t n = tokens.count;
+    if ((((pos + 1) < n) && isWord(src, tokens.ptr[pos], 1667592307, 4)) && (tokenKind(tokens.ptr[(pos + 1)]) == 33)) {
+        return ModuleChecker__skipBalanced(tokens, (pos + 1), 33, 34);
+    }
+    return pos;
+}
+
+AL_INTERNAL uint64_t SelfHostLinter__checkSpecRedundantTotal(al_span_u8 src, al_span_u64 tokens, size_t pos, bool checkTotal) {
+    const size_t n = tokens.count;
+    if (((checkTotal && ((pos + 1) < n)) && isWord(src, tokens.ptr[pos], 1667592307, 4)) && (tokenKind(tokens.ptr[(pos + 1)]) == 33)) {
+        return ((SelfHostLinter__hasRedundantTotal(src, tokens, (pos + 1))) ? (2) : (0));
+    }
+    return 0;
+}
+
 AL_INTERNAL uint64_t SelfHostLinter__auditFunctionWith(al_span_u8 src, al_span_u64 tokens, size_t funPosition, size_t maximumFunctionLines, size_t maximumComplexity, bool checkTotal) {
     const size_t n = tokens.count;
     uint64_t mask = 0;
+    if ((funPosition + 2) > n) {
+        return 0;
+    }
     size_t j = (funPosition + 2);
     if ((j < n) && (tokenKind(tokens.ptr[j]) == 45)) {
         j = ModuleChecker__skipBalanced(tokens, j, 45, 46);
@@ -1193,15 +1279,9 @@ AL_INTERNAL uint64_t SelfHostLinter__auditFunctionWith(al_span_u8 src, al_span_u
         j = ModuleChecker__skipBalanced(tokens, j, 35, 36);
     }
     j = ModuleChecker__findFunSpecOrBody(src, tokens, j);
-    if ((j < n) && isWord(src, tokens.ptr[j], 1667592307, 4)) {
-        if (((j + 1) < n) && (tokenKind(tokens.ptr[(j + 1)]) == 33)) {
-            if (checkTotal && SelfHostLinter__hasRedundantTotal(src, tokens, (j + 1))) {
-                mask = (mask | 2);
-            }
-            j = ModuleChecker__skipBalanced(tokens, (j + 1), 33, 34);
-        }
-    }
-    return (mask | SelfHostLinter__auditBodyWith(src, tokens, j, maximumFunctionLines, maximumComplexity));
+    mask = (mask | SelfHostLinter__checkSpecRedundantTotal(src, tokens, j, checkTotal));
+    const size_t bodyPos = SelfHostLinter__skipSpecBlock(src, tokens, j);
+    return (mask | SelfHostLinter__auditBodyWith(src, tokens, bodyPos, maximumFunctionLines, maximumComplexity));
 }
 
 AL_INTERNAL bool SelfHostLinter__startsWith3(al_span_u8 src, size_t off, size_t length, uint8_t b0, uint8_t b1, uint8_t b2) {
@@ -1227,7 +1307,7 @@ AL_INTERNAL bool SelfHostLinter__isSnakeCaseIdentifier(al_span_u8 src, uint64_t 
     }
     const size_t off = tokenOffset(token);
     const size_t length = tokenLength(token);
-    if ((length < 2) || ((off + length) > src.count)) {
+    if (((length < 2) || (off > src.count)) || (length > (src.count - off))) {
         return false;
     }
     if (SelfHostLinter__isExemptPrefix(src, off, length)) {
@@ -1344,14 +1424,16 @@ AL_INTERNAL size_t SelfHostGraph__kahnTopoSort(size_t nodeCount2, al_span_u32 ro
     }
     SelfHostGraph__initializeIndegrees(nodeCount2, rowPointer, colIndex, indeg);
     size_t written = 0;
-    for (size_t _step = 0; _step < nodeCount2; ++_step) {
+    for (size_t step = 0; step < nodeCount2; ++step) {
         const size_t nextU = SelfHostGraph__popZeroIndegree(indeg, visited, nodeCount2);
         if (nextU >= nodeCount2) {
             return written;
         }
         visited.ptr[nextU] = 1;
-        outputOrder.ptr[written] = ((uint32_t)(nextU));
-        written += 1;
+        if ((written < outputOrder.count) && (written < nodeCount2)) {
+            outputOrder.ptr[written] = ((uint32_t)(nextU));
+            written += 1;
+        }
         SelfHostGraph__releaseDependents(nextU, rowPointer, colIndex, nodeCount2, indeg);
     }
     return written;

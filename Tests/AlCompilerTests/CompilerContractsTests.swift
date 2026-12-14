@@ -112,6 +112,17 @@ struct CompilerContractsTests {
                 usesRawUnsafe: true
             )
         )
+        #expect(AlCheckContracts.slicesAreDisjoint(aStart: 0, aEnd: 4, bStart: 4, bEnd: 8))
+        #expect(AlCheckContracts.slicesAreDisjoint(aStart: 0, aEnd: 10, bStart: 5, bEnd: 5))
+        #expect(!AlCheckContracts.slicesAreDisjoint(aStart: 0, aEnd: 5, bStart: 4, bEnd: 8))
+        #expect(AlCheckContracts.actorFieldAccessAllowed(inEnclosingActor: true, callerActorID: 7, ownerActorID: 7))
+        #expect(!AlCheckContracts.actorFieldAccessAllowed(inEnclosingActor: true, callerActorID: 7, ownerActorID: 8))
+        #expect(AlCheckContracts.deferFrameRunsOnExit(frameScopeDepth: 2, targetScopeDepth: 1))
+        #expect(!AlCheckContracts.deferFrameRunsOnExit(frameScopeDepth: 0, targetScopeDepth: 1))
+        #expect(AlCheckContracts.canBranchOrIndexWithSecurityMask(0))
+        #expect(AlCheckContracts.canBranchOrIndexWithSecurityMask(2))
+        #expect(!AlCheckContracts.canBranchOrIndexWithSecurityMask(1))
+        #expect(!AlCheckContracts.canBranchOrIndexWithSecurityMask(3))
     }
 
     @Test("AlEmitLLVMContracts: ABI alignment, struct layout, coercion, saturating bounds, slices & enum tags")
@@ -178,6 +189,26 @@ struct CompilerContractsTests {
         #expect(AlVerifyContracts.pentagonTransitivityIsSound(a: 2, b: 5, c: 5))
         #expect(!AlVerifyContracts.canAssumeNegatedLoopCondAfterExit(hasConstantLimit: true, exitedViaBreak: false))
         #expect(AlVerifyContracts.canAssumeNegatedLoopCondAfterExit(hasConstantLimit: false, exitedViaBreak: false))
+        #expect(AlVerifyContracts.abstractBVWitnessImpliesConsistent(lo: 4, hi: 12, value: 8, mask: 3, x: 10))
+        #expect(AlVerifyContracts.abstractBVIsQuicklyConsistent(lo: 4, hi: 12, value: 8, mask: 3))
+        #expect(!AlVerifyContracts.abstractBVIsQuicklyConsistent(lo: 12, hi: 15, value: 8, mask: 3))
+        #expect(AbstractBV(width: 64, lo: 12, hi: 15, value: 8, mask: 3).isEmpty)
+        #expect(
+            AlVerifyContracts.canAssumeCalleeEnsures(
+                calleeIsProven: true,
+                calleeIsAuditedNative: false,
+                calleeIsDeferred: false
+            )
+        )
+        #expect(
+            !AlVerifyContracts.canAssumeCalleeEnsures(
+                calleeIsProven: true,
+                calleeIsAuditedNative: false,
+                calleeIsDeferred: true
+            )
+        )
+        #expect(AlVerifyContracts.proofIsNonVacuous(requiresSatisfiable: true, hasUnverifiedAssume: false))
+        #expect(!AlVerifyContracts.proofIsNonVacuous(requiresSatisfiable: false, hasUnverifiedAssume: false))
 
         #expect(
             !AlEmitLLVMContracts.canUseBranchlessSelect(

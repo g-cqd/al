@@ -1,205 +1,53 @@
-/// Pure-`al` Zero-Allocation SAT Solver & Independent RUP UNSAT Proof Certificate Checker (SH8).
-///
-/// Implements the core verification TCB in 100% pure `al` (zero Swift, zero heap allocations):
-/// - Flat CNF clause pool (`clauses: Span<u32>`, literal encoding: `lit = var * 2 + neg`, `0` = clause end)
-/// - `RupChecker.verify_proof`: independent Reverse Unit Propagation (RUP) proof certificate checker
-///   (verifies every derived lemma via unit propagation until empty clause `⊥`, removing the SAT solver from TCB!)
-/// - `MiniSat.solve`: backtracking DPLL/CDCL-style unit-propagation SAT solver with RUP trace recording
-/// - `BvProof`: bit-blasted Tseitin CNF verifier proving 32-bit/64-bit arithmetic & overflow properties
-///   with independently RUP-checked UNSAT proof certificates!
+/// Pure-`al` Zero-Allocation SAT Solver & Certified BV Verifier (SH8), backed by `proven` `RupChecker`.
 mod bootstrap.verify.sat_rup
 
-/// Independent pure-`al` Reverse Unit Propagation (RUP) UNSAT proof certificate checker (SH8).
-/// Literal encoding: variable `v >= 1`, positive lit = `2*v`, negative lit = `2*v + 1`, `0` = clause terminator.
-pub struct RupChecker {
-    /// Returns the negated literal (`lit ^ 1`).
-    pub fun neg(_ lit: u32) -> u32
-    spec {
-        effects no_alloc, no_recursion
-        requires lit >= 2 && lit < 1_000_000
-        ensures  (result ^ 1) == lit
-    } {
-        lit ^ 1
-    }
-
-    /// Evaluates literal under assignment `assign[var]` (`0=unassigned`, `1=true`, `2=false`).
-    /// Returns `1` if true, `2` if false, `0` if unassigned.
-    pub fun literalValue(_ assign: Span<u8>, _ lit: u32) -> u8 {
-        let v: usize = (lit >> 1) as usize
-        if v >= assign.count { return 0 }
-        let a: u8 = assign[v]
-        if a == 0 { return 0 }
-        let isNeg: bool = (lit & 1) != 0
-        if isNeg { return a == 1 ? 2 : 1 }
-        a
-    }
-
-    /// Assigns literal `lit` to true in `assign` and records `v` on `trail`.
-    private fun setLiteralTrue(mut assign: Span<u8>, mut trail: Span<u32>, mut tLength: Span<u32>, _ lit: u32) {
-        let v: usize = (lit >> 1) as usize
-        if v < assign.count && assign[v] == 0 {
-            assign[v] = (lit & 1) == 0 ? 1 : 2
-            let ti: usize = tLength[0] as usize
-            if ti < trail.count { trail[ti] = v as u32; tLength[0] = (ti +% 1) as u32 }
-        }
-    }
-
-    /// Scans one clause starting at `cnf[pos]`, returning `0` (ok), `1` (conflict), or `2` (propagated unit);
-    /// writes the next clause start offset into `next_pos[0]`.
-    private fun propagateClause(
-        _ cnf: Span<u32>, cnfLength: usize, pos: usize, mut assign: Span<u8>,
-        mut trail: Span<u32>, mut tLength: Span<u32>, mut nextPosition: Span<u32>
-    ) -> u32 {
-        var i: usize = pos
-        var sat: bool = false
-        var undefCount: u32 = 0
-        var unitLiteral: u32 = 0
-        for _lit in 0..cnfLength {
-            if i >= cnfLength || i >= cnf.count || cnf[i] == 0 { break }
-            let l: u32 = cnf[i]
-            let v: u8 = RupChecker.literalValue(assign, l)
-            if v == 1 { sat = true } else if v == 0 { undefCount = undefCount +% 1; unitLiteral = l }
-            i = i +% 1
-        }
-        nextPosition[0] = (i +% 1) as u32
-        if sat { return 0 }
-        if undefCount == 0 { return 1 }
-        if undefCount == 1 { RupChecker.setLiteralTrue(mut assign, mut trail, mut tLength, unitLiteral); return 2 }
-        0
-    }
-
-    /// Runs unit propagation across `cnf[0..cnf_len]` until fixed point or conflict (`1` = conflict, `0` = ok).
-    pub fun unitPropagate(
-        _ cnf: Span<u32>, cnfLength: usize, mut assign: Span<u8>, mut trail: Span<u32>, mut tLength: Span<u32>
-    ) -> u32 {
-        var nextPosition: Span<u32> = StackBuf.alloc_u32(2)
-        var changed: bool = true
-        for _pass in 0..4096 {
-            if !changed { break }
-            changed = false
-            var i: usize = 0
-            for _cl in 0..cnfLength {
-                if i >= cnfLength { break }
-                let r: u32 = RupChecker.propagateClause(cnf, cnfLength: cnfLength, pos: i, mut assign, mut trail, mut tLength, mut nextPosition)
-                i = nextPosition[0] as usize
-                if r == 1 { return 1 }
-                if r == 2 { changed = true }
-            }
-        }
-        0
-    }
-
-    private fun unwindTrail(mut assign: Span<u8>, _ trail: Span<u32>, mut tLength: Span<u32>, to mark: u32) {
-        var n: usize = tLength[0] as usize
-        let m: usize = mark as usize
-        for _u in 0..4096 {
-            if n <= m { break }
-            n = n -% 1
-            if n < trail.count {
-                let v: usize = trail[n] as usize
-                if v < assign.count { assign[v] = 0 }
-            }
-        }
-        tLength[0] = mark
-    }
-
-    private fun verifyStep(
-        mut cnf: Span<u32>,
-        currentCNFLength: usize,
-        _ proof: Span<u32>,
-        proofLength: usize,
-        start: usize,
-        mut assign: Span<u8>,
-        mut trail: Span<u32>,
-        mut tLength: Span<u32>,
-        mut res: Span<u32>
-    ) -> usize {
-        let mark: u32 = tLength[0]
-        var pi: usize = start
-        var literalCount: usize = 0
-        var trivial: bool = false
-        for _l in 0..proofLength {
-            if pi >= proofLength || pi >= proof.count || proof[pi] == 0 { break }
-            let nl: u32 = proof[pi] ^ 1
-            if RupChecker.literalValue(assign, nl) == 2 {
-                trivial = true
-                for _sk in 0..proofLength {
-                    if pi >= proofLength || pi >= proof.count || proof[pi] == 0 { break }
-                    pi = pi +% 1
-                }
-                break
-            }
-            RupChecker.setLiteralTrue(mut assign, mut trail, mut tLength, nl)
-            literalCount = literalCount +% 1
-            pi = pi +% 1
-        }
-        let conflict: u32 = trivial ? 1 : RupChecker.unitPropagate(cnf, cnfLength: currentCNFLength, mut assign, mut trail, mut tLength)
-        RupChecker.unwindTrail(mut assign, trail, mut tLength, to: mark)
-        res[0] = conflict
-        res[1] = literalCount as u32
-        pi
-    }
-
-    /// Independently checks a RUP UNSAT proof trace `proof[0..proof_len]` against `cnf[0..orig_len]`.
-    /// Proof succeeds (`true`) iff every step is unit-propagation-conflicting and derives empty clause `⊥`!
-    pub fun verifyRUPProof(
-        mut cnf: Span<u32>, origLength: usize, _ proof: Span<u32>, proofLength: usize, numberVariables: usize
-    ) -> bool {
-        var assign: Span<u8> = StackBuf.alloc(512)
-        var trail: Span<u32> = StackBuf.alloc_u32(512)
-        var tLength: Span<u32> = StackBuf.alloc_u32(2)
-        var stepResult: Span<u32> = StackBuf.alloc_u32(2)
-        tLength[0] = 0
-        if numberVariables >= 512 { return false }
-        var currentCNFLength: usize = origLength
-        var pi: usize = 0
-        for _step in 0..proofLength {
-            if pi >= proofLength { break }
-            let stepStart: usize = pi
-            pi = RupChecker.verifyStep(
-                mut cnf, currentCNFLength: currentCNFLength, proof, proofLength: proofLength, start: stepStart,
-                mut assign, mut trail, mut tLength, mut stepResult
-            )
-            if stepResult[0] == 0 { return false }
-            if stepResult[1] == 0 { return true }
-            for k in stepStart..pi {
-                if k < proof.count && currentCNFLength < cnf.count { cnf[currentCNFLength] = proof[k]; currentCNFLength = currentCNFLength +% 1 }
-            }
-            if currentCNFLength < cnf.count { cnf[currentCNFLength] = 0; currentCNFLength = currentCNFLength +% 1 }
-            pi = pi +% 1
-        }
-        false
-    }
-}
+use bootstrap.verify.rup_checker
 
 /// Zero-allocation pure-`al` DPLL/CDCL SAT solver with complete RUP UNSAT proof recording (SH8).
 pub struct MiniSat {
     private fun recordConflictClause(
         _ decisionLiterals: Span<u32>, depth: usize, mut proof: Span<u32>, mut pLength: Span<u32>
-    ) {
+    )
+    spec {
+        effects no_alloc, no_recursion
+        requires pLength.count >= 1 && depth <= 64 && proof.count <= 1_000_000_000
+    } {
         let p: usize = pLength[0] as usize
-        if p +% depth +% 1 > proof.count { return }
+        if p > proof.count || depth + 1 > proof.count - p { return }
         for i in 0..depth {
-            if i < decisionLiterals.count { proof[p +% i] = decisionLiterals[i] ^ 1 }
+            if i < decisionLiterals.count { proof[p + i] = decisionLiterals[i] ^ 1 }
         }
-        proof[p +% depth] = 0
-        pLength[0] = (p +% depth +% 1) as u32
+        proof[p + depth] = 0
+        pLength[0] = (p + depth + 1) as u32
     }
 
-    private fun pickUnassigned(_ assign: Span<u8>, numberVariables: usize) -> usize {
-        for v in 1..numberVariables +% 1 {
+    private fun pickUnassigned(_ assign: Span<u8>, numberVariables: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires numberVariables <= 512
+        ensures  result <= numberVariables
+    } {
+        for v in 1..numberVariables + 1 {
             if v < assign.count && assign[v] == 0 { return v }
         }
         0
     }
 
-    private fun pushDecision(mut assign: Span<u8>, mut trail: Span<u32>, mut tLength: Span<u32>, v: usize, val: u8) {
+    private fun pushDecision(mut assign: Span<u8>, mut trail: Span<u32>, mut tLength: Span<u32>, v: usize, val: u8)
+    spec {
+        effects no_alloc, no_recursion
+        requires tLength.count >= 1
+    } {
         if v < assign.count { assign[v] = val }
         let ti: usize = tLength[0] as usize
         if ti < trail.count { trail[ti] = v as u32; tLength[0] = (ti +% 1) as u32 }
     }
 
-    private fun unwind(mut assign: Span<u8>, _ trail: Span<u32>, mut tLength: Span<u32>, to mark: u32) {
+    private fun unwind(mut assign: Span<u8>, _ trail: Span<u32>, mut tLength: Span<u32>, to mark: u32)
+    spec {
+        effects no_alloc, no_recursion
+        requires tLength.count >= 1
+    } {
         var n: usize = tLength[0] as usize
         for _u in 0..512 {
             if n <= (mark as usize) { break }
@@ -244,7 +92,7 @@ pub struct MiniSat {
         0
     }
 
-    /// Solves `cnf[0..cnf_len]` and writes complete RUP UNSAT proof trace into `proof[0..p_len[0]]`.
+    /// Solves `cnf[0..cnfLength]` and writes complete RUP UNSAT proof trace into `proof[0..pLength[0]]`.
     /// Returns `0` for UNSAT, `1` for SAT, `2` for unknown.
     pub fun solveWithRUP(
         _ cnf: Span<u32>, cnfLength: usize, numberVariables: usize, mut proof: Span<u32>, mut pLength: Span<u32>
@@ -264,20 +112,36 @@ pub struct MiniSat {
 
 /// Bit-blasted Tseitin CNF encoder proving BV properties with RUP-certified UNSAT proofs (SH8).
 pub struct BvVerify {
-    private fun pushC2(mut cnf: Span<u32>, mut n: Span<u32>, _ a: u32, _ b: u32) {
+    private fun pushC2(mut cnf: Span<u32>, mut n: Span<u32>, _ a: u32, _ b: u32)
+    spec {
+        effects no_alloc, no_recursion
+        requires cnf.count <= 1_000_000_000
+    } {
         if n.count == 0 { return }
         let p: usize = n[0] as usize
-        if p < cnf.count && cnf.count -% p >= 3 { cnf[p] = a; cnf[p +% 1] = b; cnf[p +% 2] = 0; n[0] = (p +% 3) as u32 }
+        if p <= cnf.count && cnf.count - p >= 3 {
+            cnf[p] = a; cnf[p + 1] = b; cnf[p + 2] = 0; n[0] = (p + 3) as u32
+        }
     }
 
-    private fun pushC3(mut cnf: Span<u32>, mut n: Span<u32>, _ a: u32, _ b: u32, _ c: u32) {
+    private fun pushC3(mut cnf: Span<u32>, mut n: Span<u32>, _ a: u32, _ b: u32, _ c: u32)
+    spec {
+        effects no_alloc, no_recursion
+        requires cnf.count <= 1_000_000_000
+    } {
         if n.count == 0 { return }
         let p: usize = n[0] as usize
-        if p < cnf.count && cnf.count -% p >= 4 { cnf[p] = a; cnf[p +% 1] = b; cnf[p +% 2] = c; cnf[p +% 3] = 0; n[0] = (p +% 4) as u32 }
+        if p <= cnf.count && cnf.count - p >= 4 {
+            cnf[p] = a; cnf[p + 1] = b; cnf[p + 2] = c; cnf[p + 3] = 0; n[0] = (p + 4) as u32
+        }
     }
 
     /// Encodes `dst <-> (a ^ b)` in 4 Tseitin clauses.
-    pub fun encXor(mut cnf: Span<u32>, mut n: Span<u32>, a: u32, b: u32, dst: u32) {
+    pub fun encXor(mut cnf: Span<u32>, mut n: Span<u32>, a: u32, b: u32, dst: u32)
+    spec {
+        effects no_alloc, no_recursion
+        requires cnf.count <= 1_000_000_000
+    } {
         let pa: u32 = a << 1; let na: u32 = pa | 1
         let pb: u32 = b << 1; let nb: u32 = pb | 1
         let po: u32 = dst << 1; let no: u32 = po | 1

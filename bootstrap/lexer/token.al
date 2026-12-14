@@ -1,4 +1,5 @@
-mod al.bootstrap.lexer.token
+/// Formally verified packed token layout & O(1) SWAR keyword/operator classifiers (`proven`).
+proven mod al.bootstrap.lexer.token
 
 /// Packs token metadata into a single 64-bit word:
 /// `[ kind: 8 bits | flags: 4 bits | length: 20 bits | offset: 32 bits ]`.
@@ -6,6 +7,7 @@ mod al.bootstrap.lexer.token
 /// Verified by FormalSAT across all $2^{64}$ inputs: bit fields never collide or bleed.
 pub fun packToken(_ kind: u8, flags: u8, offset: usize, length: usize) -> u64
 spec {
+    effects no_alloc, no_recursion
     ensures ((result >> 56) & 0xFF) == (kind as u64)
     ensures ((result >> 52) & 0x0F) == ((flags & 0x0F) as u64)
     ensures (result & 0xFFFFFFFF) == ((offset as u64) & 0xFFFFFFFF)
@@ -21,6 +23,7 @@ spec {
 /// Returns `true` for ASCII identifier start characters (`A-Z`, `a-z`, `_`).
 pub fun isIdentifierStart(_ b: u8) -> bool
 spec {
+    effects no_alloc, no_recursion
     ensures result == ((b >= 0x41 && b <= 0x5A) || (b >= 0x61 && b <= 0x7A) || b == 0x5F)
 } {
     (b >= 0x41 && b <= 0x5A) || (b >= 0x61 && b <= 0x7A) || b == 0x5F
@@ -29,31 +32,46 @@ spec {
 /// Returns `true` for ASCII decimal digits (`0-9`).
 pub fun isDigit(_ b: u8) -> bool
 spec {
+    effects no_alloc, no_recursion
     ensures result == (b >= 0x30 && b <= 0x39)
 } {
     b >= 0x30 && b <= 0x39
 }
 
 /// Returns `true` for ASCII hexadecimal digits (`0-9`, `A-F`, `a-f`).
-pub fun isHexDigit(_ b: u8) -> bool {
+pub fun isHexDigit(_ b: u8) -> bool
+spec {
+    effects no_alloc, no_recursion
+    ensures result == ((b >= 0x30 && b <= 0x39) || (b >= 0x41 && b <= 0x46) || (b >= 0x61 && b <= 0x66))
+} {
     isDigit(b) || (b >= 0x41 && b <= 0x46) || (b >= 0x61 && b <= 0x66)
 }
 
 /// Returns `true` for ASCII identifier continuation characters (`A-Z`, `a-z`, `0-9`, `_`).
-pub fun isIdentifierContinue(_ b: u8) -> bool {
+pub fun isIdentifierContinue(_ b: u8) -> bool
+spec {
+    effects no_alloc, no_recursion
+    ensures result == ((b >= 0x41 && b <= 0x5A) || (b >= 0x61 && b <= 0x7A) || b == 0x5F || (b >= 0x30 && b <= 0x39))
+} {
     isIdentifierStart(b) || isDigit(b)
 }
 
 /// Returns `true` for uppercase ASCII letters (`A-Z`).
 pub fun isUpper(_ b: u8) -> bool
 spec {
+    effects no_alloc, no_recursion
     ensures result == (b >= 0x41 && b <= 0x5A)
 } {
     b >= 0x41 && b <= 0x5A
 }
 
 /// Classifies all 22 hard keywords + `true`/`false` in O(1) via a single 64-bit SWAR switch.
-pub fun classifyKeywordSWAR(_ src: Span<u8>, start: usize, length: usize) -> u8 {
+pub fun classifyKeywordSWAR(_ src: Span<u8>, start: usize, length: usize) -> u8
+spec {
+    effects no_alloc, no_recursion
+    requires start <= 1_000_000_000 && length <= 1_000_000_000 && start + length <= src.count
+    ensures  result >= 1 && result <= 25
+} {
     if length < 2 || length > 7 { return 25 }
     var packed: u64 = 0
     for k in 0..length {
@@ -89,7 +107,11 @@ pub fun classifyKeywordSWAR(_ src: Span<u8>, start: usize, length: usize) -> u8 
 }
 
 /// Maps a 2-byte operator pair to its `TokenKind` tag, or `0` if not a 2-byte operator.
-pub fun twoCharOpcode(_ b0: u8, _ b1: u8) -> u8 {
+pub fun twoCharOpcode(_ b0: u8, _ b1: u8) -> u8
+spec {
+    effects no_alloc, no_recursion
+    ensures result <= 84
+} {
     let pair: u16 = ((b0 as u16) << 8) | (b1 as u16)
     switch pair {
         case 0x3D3D { 48 } // ==
@@ -119,7 +141,11 @@ pub fun twoCharOpcode(_ b0: u8, _ b1: u8) -> u8 {
 }
 
 /// Maps a 1-byte delimiter or operator to its `TokenKind` tag (`0` if not single-char).
-pub fun singleDelimiterKind(_ b: u8) -> u8 {
+pub fun singleDelimiterKind(_ b: u8) -> u8
+spec {
+    effects no_alloc, no_recursion
+    ensures result == 0 || (result >= 33 && result <= 41)
+} {
     switch b {
         case 0x7B { 33 } // {
         case 0x7D { 34 } // }
@@ -135,7 +161,11 @@ pub fun singleDelimiterKind(_ b: u8) -> u8 {
 }
 
 /// Maps a 1-byte operator character to its `TokenKind` tag (`86` = invalid).
-pub fun oneCharOpcode(_ b: u8) -> u8 {
+pub fun oneCharOpcode(_ b: u8) -> u8
+spec {
+    effects no_alloc, no_recursion
+    ensures result >= 44 && result <= 86
+} {
     switch b {
         case 0x3C { 45 } // <
         case 0x3D { 47 } // =

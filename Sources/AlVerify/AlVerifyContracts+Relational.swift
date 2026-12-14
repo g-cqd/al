@@ -118,4 +118,90 @@ extension AlVerifyContracts {
     ) -> Bool {
         !hasConstantLimit && !exitedViaBreak
     }
+
+    /// **Reduced-Product (`Interval ∩ tnum`) Empty-State Soundness (`n5` / arXiv:2611.23584):**
+    /// If ANY concrete `x` satisfies BOTH `lo <= x <= hi` AND `(x & ~mask) == value`,
+    /// then necessarily `lo <= hi`, `value <= hi`, and `lo <= (value | mask)`!
+    /// Contrapositively, whenever any of those fails, the reduced-product state is provably empty (`⊥`).
+    @Pure
+    @Proof(.realizes, .smt2("abstractBVWitnessImpliesConsistent"))
+    @Spec(
+        requires: [
+            "(value & mask) == 0",
+            "lo <= x",
+            "x <= hi",
+            "(x & ~mask) == value"
+        ],
+        ensures: ["result == true"]
+    )
+    public static func abstractBVWitnessImpliesConsistent(
+        lo: UInt64,
+        hi: UInt64,
+        value: UInt64,
+        mask: UInt64,
+        x: UInt64
+    ) -> Bool {
+        lo <= hi && value <= hi && lo <= (value | mask)
+    }
+
+    /// **Fast O(1) Necessary-Consistency Check for `AbstractBV` (`n5`):**
+    /// Returns `false` (guaranteed empty `⊥`) whenever `lo > hi`, `(value & mask) != 0`,
+    /// `value > hi`, or `lo > (value | mask)` — catching reduced-product contradictions before `tnumStep`!
+    @Pure
+    @Proof(.realizes, .smt2("abstractBVIsQuicklyConsistent"))
+    @Spec(
+        ensures: [
+            "implies(lo > hi, !result)",
+            "implies((value & mask) != 0, !result)",
+            "implies(value > hi, !result)",
+            "implies(lo > (value | mask), !result)"
+        ]
+    )
+    public static func abstractBVIsQuicklyConsistent(
+        lo: UInt64,
+        hi: UInt64,
+        value: UInt64,
+        mask: UInt64
+    ) -> Bool {
+        lo <= hi && (value & mask) == 0 && value <= hi && lo <= (value | mask)
+    }
+
+    /// **Callee Postcondition Assumption Soundness (`9d757ca` / `audit 2`):**
+    /// A caller may assume a callee's `ensures` clause ONLY if the callee is an already-proven
+    /// `al` function or an audited native contract — never an unproven/deferred/external stub!
+    @Pure
+    @Proof(.realizes, .smt2("canAssumeCalleeEnsures"))
+    @Spec(
+        ensures: [
+            "implies(calleeIsDeferred, !result)",
+            "implies(!calleeIsProven && !calleeIsAuditedNative, !result)",
+            "implies((calleeIsProven || calleeIsAuditedNative) && !calleeIsDeferred, result)"
+        ]
+    )
+    public static func canAssumeCalleeEnsures(
+        calleeIsProven: Bool,
+        calleeIsAuditedNative: Bool,
+        calleeIsDeferred: Bool
+    ) -> Bool {
+        !calleeIsDeferred && (calleeIsProven || calleeIsAuditedNative)
+    }
+
+    /// **Non-Vacuous Spec Soundness (`64709e7` / `audit 2`):**
+    /// A function's proof certificate is non-vacuous iff its `requires` preconditions are satisfiable
+    /// AND no unverified `assume` axioms were injected!
+    @Pure
+    @Proof(.realizes, .smt2("proofIsNonVacuous"))
+    @Spec(
+        ensures: [
+            "implies(!requiresSatisfiable, !result)",
+            "implies(hasUnverifiedAssume, !result)",
+            "implies(requiresSatisfiable && !hasUnverifiedAssume, result)"
+        ]
+    )
+    public static func proofIsNonVacuous(
+        requiresSatisfiable: Bool,
+        hasUnverifiedAssume: Bool
+    ) -> Bool {
+        requiresSatisfiable && !hasUnverifiedAssume
+    }
 }

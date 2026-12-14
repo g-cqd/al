@@ -72,7 +72,9 @@ public struct AbstractBV: Sendable, Equatable {
 
     /// O(1) exact emptiness test for `interval([lo, hi]) ∩ tnum(value, mask)`.
     public var isEmpty: Bool {
-        if lo > hi { return true }
+        if !AlVerifyContracts.abstractBVIsQuicklyConsistent(lo: lo, hi: hi, value: value, mask: mask) {
+            return true
+        }
         guard let first = tnumStep(atLeast: lo) else { return true }
         return first > hi
     }

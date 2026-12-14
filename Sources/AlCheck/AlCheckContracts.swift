@@ -251,4 +251,78 @@ public enum AlCheckContracts {
         if isUserProvenModule && usesRawUnsafe && !declaresUnsafe { return false }
         return true
     }
+
+    /// **Disjoint Slice Aliasing Premise (`mut Span<T>` noalias guarantee):**
+    /// Two half-open sub-slices `[aStart, aEnd)` and `[bStart, bEnd)` of the same backing buffer
+    /// are strictly non-overlapping (safe for simultaneous `mut` aliasing) iff either is empty
+    /// (`aStart == aEnd || bStart == bEnd`) or they are ordered (`aEnd <= bStart || bEnd <= aStart`).
+    @Pure
+    @Proof(.realizes, .smt2("slicesAreDisjoint"))
+    @Spec(
+        requires: ["aStart <= aEnd", "bStart <= bEnd"],
+        ensures: [
+            "result == (aStart == aEnd || bStart == bEnd || aEnd <= bStart || bEnd <= aStart)",
+            "implies(aStart == aEnd || bStart == bEnd, result)",
+            "implies(result && aStart < aEnd && bStart < bEnd, aStart != bStart)"
+        ]
+    )
+    public static func slicesAreDisjoint(
+        aStart: UInt64,
+        aEnd: UInt64,
+        bStart: UInt64,
+        bEnd: UInt64
+    ) -> Bool {
+        aStart == aEnd || bStart == bEnd || aEnd <= bStart || bEnd <= aStart
+    }
+
+    /// **Actor Isolation Premise (`actor` state encapsulation):**
+    /// Direct mutable access to an `actor`'s field is allowed ONLY from inside a method of that
+    /// exact owning actor (never from free functions or other actors!).
+    @Pure
+    @Proof(.realizes, .smt2("actorFieldAccessAllowed"))
+    @Spec(
+        ensures: [
+            "implies(!inEnclosingActor, !result)",
+            "implies(callerActorID != ownerActorID, !result)",
+            "implies(inEnclosingActor && callerActorID == ownerActorID, result)"
+        ]
+    )
+    public static func actorFieldAccessAllowed(
+        inEnclosingActor: Bool,
+        callerActorID: Int,
+        ownerActorID: Int
+    ) -> Bool {
+        inEnclosingActor && callerActorID == ownerActorID
+    }
+
+    /// **Checked `defer` Unwind Completeness Premise (`return` / `throw` / `break` / `continue`):**
+    /// Every active `defer` frame registered at scope depth `<= targetScopeDepth` MUST execute on exit!
+    @Pure
+    @Proof(.realizes, .smt2("deferFrameRunsOnExit"))
+    @Spec(
+        requires: ["frameScopeDepth >= 0", "targetScopeDepth >= 0"],
+        ensures: [
+            "result == (frameScopeDepth >= targetScopeDepth)",
+            "implies(targetScopeDepth == 0, result)"
+        ]
+    )
+    public static func deferFrameRunsOnExit(frameScopeDepth: Int, targetScopeDepth: Int) -> Bool {
+        frameScopeDepth >= targetScopeDepth
+    }
+
+    /// **Constant-Time Secret Branch Prohibition Premise (Blade CT IFC):**
+    /// Branching on a condition (`if`, `for`, `switch`, `?:`) or indexing memory with a `secret`
+    /// bit (`bit 0` set) is strictly forbidden to eliminate timing & cache-line side channels!
+    @Pure
+    @Proof(.realizes, .smt2("canBranchOrIndexWithSecurityMask"))
+    @Spec(
+        requires: ["mask <= 3"],
+        ensures: [
+            "result == ((mask & 1) == 0)",
+            "implies((mask & 1) != 0, !result)"
+        ]
+    )
+    public static func canBranchOrIndexWithSecurityMask(_ mask: UInt8) -> Bool {
+        (mask & 1) == 0
+    }
 }

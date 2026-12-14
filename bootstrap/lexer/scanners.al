@@ -1,27 +1,38 @@
-mod al.bootstrap.lexer.scanners
+/// Formally verified bounded lexer scanners (`proven`, 0 OOB accesses, 0 overflows, guaranteed progress).
+proven mod al.bootstrap.lexer.scanners
 
 use bootstrap.lexer.token
 
 /// Counts consecutive `#` delimiter bytes starting at `start`.
-pub fun countHashes(_ src: Span<u8>, from start: usize) -> usize {
+pub fun countHashes(_ src: Span<u8>, from start: usize) -> usize
+spec {
+    effects no_alloc, no_recursion
+    requires start <= src.count && src.count <= 1_000_000_000
+    ensures  result <= src.count - start && start + result <= src.count
+} {
     let n: usize = src.count
     var i: usize = start
-    for i < n && src[i] == 0x23 limit n - i { i += 1 }
+    for i < n && src[i] == 0x23 invariant i >= start && i <= n limit n - i { i += 1 }
     i - start
 }
 
 /// Skips nested `/* ... */` block comment starting at `start`; sets `nl[0] = 1` if newline seen.
-pub fun skipBlockComment(_ src: Span<u8>, from start: usize, mut nl: Span<u8>) -> usize {
+pub fun skipBlockComment(_ src: Span<u8>, from start: usize, mut nl: Span<u8>) -> usize
+spec {
+    effects no_alloc, no_recursion
+    requires start <= 1_000_000_000 && start + 2 <= src.count && src.count <= 1_000_000_000 && nl.count >= 1
+    ensures  result >= start + 2 && result <= src.count
+} {
     let n: usize = src.count
     var i: usize = start + 2
     var depth: usize = 1
-    for i < n && depth > 0 limit n - i {
+    for i < n && depth > 0 invariant i >= start + 2 && i <= n limit n - i {
         if src[i] == 0x0A { nl[0] = 1 }
         if i + 1 < n && src[i] == 0x2F && src[i + 1] == 0x2A {
-            depth += 1
+            depth = depth +% 1
             i += 2
         } else if i + 1 < n && src[i] == 0x2A && src[i + 1] == 0x2F {
-            depth -= 1
+            depth = depth -% 1
             i += 2
         } else {
             i += 1
@@ -31,7 +42,11 @@ pub fun skipBlockComment(_ src: Span<u8>, from start: usize, mut nl: Span<u8>) -
 }
 
 /// Returns `true` if `src[at..]` begins a string interpolation matching `hashes` `#`s.
-pub fun matchesInterp(_ src: Span<u8>, at pos: usize, hashes: usize) -> bool {
+pub fun matchesInterp(_ src: Span<u8>, at pos: usize, hashes: usize) -> bool
+spec {
+    effects no_alloc, no_recursion
+    requires pos <= src.count && hashes <= src.count && src.count <= 1_000_000_000
+} {
     let needed: usize = 2 + hashes
     if pos + needed > src.count || src[pos + 1 + hashes] != 0x28 { return false }
     if hashes == 0 { return true }
@@ -42,20 +57,29 @@ pub fun matchesInterp(_ src: Span<u8>, at pos: usize, hashes: usize) -> bool {
 }
 
 /// Skips balanced `(...)` inside a string interpolation starting just after `(`.
-pub fun skipInterpParens(_ src: Span<u8>, from start: usize) -> usize {
+pub fun skipInterpParens(_ src: Span<u8>, from start: usize) -> usize
+spec {
+    effects no_alloc, no_recursion
+    requires start <= src.count && src.count <= 1_000_000_000
+    ensures  result >= start && result <= src.count
+} {
     let n: usize = src.count
     var i: usize = start
     var depth: usize = 1
-    for i < n && depth > 0 limit n - i {
-        if src[i] == 0x28 { depth += 1 }
-        else if src[i] == 0x29 { depth -= 1 }
+    for i < n && depth > 0 invariant i >= start && i <= n limit n - i {
+        if src[i] == 0x28 { depth = depth +% 1 }
+        else if src[i] == 0x29 { depth = depth -% 1 }
         i += 1
     }
     i
 }
 
-/// Returns `true` if `src[at..]` matches `q_count` quotes followed by `hashes` `#` bytes.
-pub fun matchesCloseDelimiter(_ src: Span<u8>, at pos: usize, qCount: usize, hashes: usize) -> bool {
+/// Returns `true` if `src[at..]` matches `qCount` quotes followed by `hashes` `#` bytes.
+pub fun matchesCloseDelimiter(_ src: Span<u8>, at pos: usize, qCount: usize, hashes: usize) -> bool
+spec {
+    effects no_alloc, no_recursion
+    requires pos <= src.count && qCount <= 3 && hashes <= src.count && src.count <= 1_000_000_000
+} {
     if pos + qCount + hashes > src.count { return false }
     for q in 0..qCount {
         if src[pos + q] != 0x22 { return false }
@@ -67,36 +91,61 @@ pub fun matchesCloseDelimiter(_ src: Span<u8>, at pos: usize, qCount: usize, has
 }
 
 /// Returns `true` if `src[q..]` begins a triple-quoted multiline string `"""`.
-pub fun isTripleQuote(_ src: Span<u8>, at q: usize) -> bool {
+pub fun isTripleQuote(_ src: Span<u8>, at q: usize) -> bool
+spec {
+    effects no_alloc, no_recursion
+    requires q <= src.count && src.count <= 1_000_000_000
+} {
     q + 2 < src.count && src[q] == 0x22 && src[q + 1] == 0x22 && src[q + 2] == 0x22
+}
+
+pub fun stepStringEscape(
+    _ src: Span<u8>, at i: usize, hashes: usize, mut meta: Span<u8>
+) -> usize
+spec {
+    effects no_alloc, no_recursion
+    requires i < src.count && hashes <= src.count && src.count <= 1_000_000_000 && meta.count >= 2
+    ensures  result > i && result <= src.count
+} {
+    let n: usize = src.count
+    if matchesInterp(src, at: i, hashes: hashes) {
+        meta[1] = meta[1] | 8
+        let nextPos: usize = i + 2 + hashes
+        return nextPos <= n ? skipInterpParens(src, from: nextPos) : n
+    }
+    if hashes == 0 && i + 1 < n {
+        meta[1] = meta[1] | 8
+        return i + 2
+    }
+    i + 1
 }
 
 /// Scans a normal, raw (`#"..."#`), multiline (`"""`), or byte (`b"..."`) string literal.
 pub fun scanStringEnd(
     _ src: Span<u8>, start: usize, prefixLength: usize, hashes: usize, mut meta: Span<u8>
-) -> usize {
+) -> usize
+spec {
+    effects no_alloc, no_recursion
+    requires prefixLength <= 1 && hashes <= src.count && start + prefixLength + hashes < src.count
+    requires src.count <= 1_000_000_000 && meta.count >= 2
+    ensures  result > start && result <= src.count
+} {
     let n: usize = src.count
     let q: usize = start + prefixLength + hashes
     let isTriple: bool = isTripleQuote(src, at: q)
     let qCount: usize = isTriple ? 3 : 1
     var i: usize = q + qCount
+    if i > n { return n }
 
-    for i < n limit n - i {
+    for i < n invariant i > start && i <= n limit n - i {
         let ch: u8 = src[i]
         if ch == 0x5C {
-            if matchesInterp(src, at: i, hashes: hashes) {
-                meta[1] = meta[1] | 8
-                i = skipInterpParens(src, from: i + 2 + hashes)
-                continue
-            }
-            if hashes == 0 && i + 1 < n {
-                meta[1] = meta[1] | 8
-                i += 2
-                continue
-            }
+            i = stepStringEscape(src, at: i, hashes: hashes, mut meta)
+            continue
         }
         if ch == 0x22 && matchesCloseDelimiter(src, at: i, qCount: qCount, hashes: hashes) {
-            return i + qCount + hashes
+            let closeEnd: usize = i + qCount + hashes
+            return closeEnd <= n ? closeEnd : n
         }
         if !isTriple && ch == 0x0A { return i }
         i += 1
@@ -105,10 +154,15 @@ pub fun scanStringEnd(
 }
 
 /// Scans a single character literal `'x'` or `'\n'`.
-pub fun scanCharEnd(_ src: Span<u8>, from start: usize, mut meta: Span<u8>) -> usize {
+pub fun scanCharEnd(_ src: Span<u8>, from start: usize, mut meta: Span<u8>) -> usize
+spec {
+    effects no_alloc, no_recursion
+    requires start < src.count && src.count <= 1_000_000_000 && meta.count >= 2
+    ensures  result > start && result <= src.count
+} {
     let n: usize = src.count
     var i: usize = start + 1
-    for i < n limit n - i {
+    for i < n invariant i > start && i <= n limit n - i {
         if src[i] == 0x5C && i + 1 < n {
             meta[1] = meta[1] | 8
             i += 2
@@ -124,37 +178,69 @@ pub fun scanCharEnd(_ src: Span<u8>, from start: usize, mut meta: Span<u8>) -> u
 }
 
 /// Scans hexadecimal digits (`0-9`, `A-F`, `a-f`, `_`) starting at `start`.
-pub fun scanHexDigits(_ src: Span<u8>, from start: usize) -> usize {
+pub fun scanHexDigits(_ src: Span<u8>, from start: usize) -> usize
+spec {
+    effects no_alloc, no_recursion
+    requires start <= src.count && src.count <= 1_000_000_000
+    ensures  result >= start && result <= src.count
+} {
     let n: usize = src.count
     var i: usize = start
-    for i < n && (isHexDigit(src[i]) || src[i] == 0x5F) limit n - i { i += 1 }
+    for i < n && (isHexDigit(src[i]) || src[i] == 0x5F) invariant i >= start && i <= n limit n - i { i += 1 }
     i
 }
 
 /// Scans binary digits (`0`, `1`, `_`) starting at `start`.
-pub fun scanBinaryDigits(_ src: Span<u8>, from start: usize) -> usize {
+pub fun scanBinaryDigits(_ src: Span<u8>, from start: usize) -> usize
+spec {
+    effects no_alloc, no_recursion
+    requires start <= src.count && src.count <= 1_000_000_000
+    ensures  result >= start && result <= src.count
+} {
     let n: usize = src.count
     var i: usize = start
-    for i < n && (src[i] == 0x30 || src[i] == 0x31 || src[i] == 0x5F) limit n - i { i += 1 }
+    for i < n && (src[i] == 0x30 || src[i] == 0x31 || src[i] == 0x5F) invariant i >= start && i <= n limit n - i { i += 1 }
     i
 }
 
 /// Scans decimal digits (`0-9`, `_`) starting at `start`.
-pub fun scanDecisionDigits(_ src: Span<u8>, from start: usize) -> usize {
+pub fun scanDecisionDigits(_ src: Span<u8>, from start: usize) -> usize
+spec {
+    effects no_alloc, no_recursion
+    requires start <= src.count && src.count <= 1_000_000_000
+    ensures  result >= start && result <= src.count
+} {
     let n: usize = src.count
     var i: usize = start
-    for i < n && (isDigit(src[i]) || src[i] == 0x5F) limit n - i { i += 1 }
+    for i < n && (isDigit(src[i]) || src[i] == 0x5F) invariant i >= start && i <= n limit n - i { i += 1 }
     i
 }
 
-/// Scans an integer (`0x`, `0b`, decimal) or float literal; writes `26` or `27` to `kind_out[0]`.
-pub fun scanNumberEnd(_ src: Span<u8>, from start: usize, mut kindOutput: Span<u8>) -> usize {
+pub fun scanRadixPrefix(_ src: Span<u8>, from start: usize) -> usize
+spec {
+    effects no_alloc, no_recursion
+    requires start < src.count && src.count <= 1_000_000_000
+    ensures  result == 0 || (result > start && result <= src.count)
+} {
     let n: usize = src.count
-    let b: u8 = src[start]
-    let next: u8 = start + 1 < n ? src[start + 1] : 0
+    if src[start] != 0x30 || start + 2 > n { return 0 }
+    let next: u8 = src[start + 1]
+    if next == 0x78 || next == 0x58 { return scanHexDigits(src, from: start + 2) }
+    if next == 0x62 || next == 0x42 { return scanBinaryDigits(src, from: start + 2) }
+    0
+}
+
+/// Scans an integer (`0x`, `0b`, decimal) or float literal; writes `26` or `27` to `kindOutput[0]`.
+pub fun scanNumberEnd(_ src: Span<u8>, from start: usize, mut kindOutput: Span<u8>) -> usize
+spec {
+    effects no_alloc, no_recursion
+    requires start < src.count && src.count <= 1_000_000_000 && kindOutput.count >= 1
+    ensures  result > start && result <= src.count
+} {
+    let n: usize = src.count
     kindOutput[0] = 26
-    if b == 0x30 && (next == 0x78 || next == 0x58) { return scanHexDigits(src, from: start + 2) }
-    if b == 0x30 && (next == 0x62 || next == 0x42) { return scanBinaryDigits(src, from: start + 2) }
+    let radixEnd: usize = scanRadixPrefix(src, from: start)
+    if radixEnd != 0 { return radixEnd }
     let i: usize = scanDecisionDigits(src, from: start + 1)
     if i + 1 < n && src[i] == 0x2E && isDigit(src[i + 1]) {
         kindOutput[0] = 27
@@ -164,7 +250,12 @@ pub fun scanNumberEnd(_ src: Span<u8>, from start: usize, mut kindOutput: Span<u
 }
 
 /// Returns the kind (`75`/`74`/`85`) and byte length of a 3- or 4-byte operator, or `0`.
-pub fun multiCharOpcodeLength(_ b0: u8, _ b1: u8, _ b2: u8, _ b3: u8, mut kindOutput: Span<u8>) -> usize {
+pub fun multiCharOpcodeLength(_ b0: u8, _ b1: u8, _ b2: u8, _ b3: u8, mut kindOutput: Span<u8>) -> usize
+spec {
+    effects no_alloc, no_recursion
+    requires kindOutput.count >= 1
+    ensures  result <= 4
+} {
     let pack4: u32 = ((b0 as u32) << 24) | ((b1 as u32) << 16) | ((b2 as u32) << 8) | (b3 as u32)
     if pack4 == 0x3C3D3D3E { kindOutput[0] = 75; return 4 } // <==>
     let pack3: u32 = pack4 >> 8
@@ -175,17 +266,22 @@ pub fun multiCharOpcodeLength(_ b0: u8, _ b1: u8, _ b2: u8, _ b3: u8, mut kindOu
     }
 }
 
-/// Scans an operator token (`<==>`, `==>`, `<@>`, 2-char, or 1-char) and writes its kind to `kind_out[0]`.
-pub fun scanOpcodeEnd(_ src: Span<u8>, from start: usize, mut kindOutput: Span<u8>) -> usize {
+/// Scans an operator token (`<==>`, `==>`, `<@>`, 2-char, or 1-char) and writes its kind to `kindOutput[0]`.
+pub fun scanOpcodeEnd(_ src: Span<u8>, from start: usize, mut kindOutput: Span<u8>) -> usize
+spec {
+    effects no_alloc, no_recursion
+    requires start < src.count && src.count <= 1_000_000_000 && kindOutput.count >= 1
+    ensures  result > start && result <= src.count
+} {
     let n: usize = src.count
     let b0: u8 = src[start]
     let b1: u8 = start + 1 < n ? src[start + 1] : 0
     let b2: u8 = start + 2 < n ? src[start + 2] : 0
     let b3: u8 = start + 3 < n ? src[start + 3] : 0
     let multi: usize = multiCharOpcodeLength(b0, b1, b2, b3, mut kindOutput)
-    if multi != 0 { return start + multi }
+    if multi != 0 && start + multi <= n { return start + multi }
     let two: u8 = twoCharOpcode(b0, b1)
-    if two != 0 { kindOutput[0] = two; return start + 2 }
+    if two != 0 && start + 2 <= n { kindOutput[0] = two; return start + 2 }
     kindOutput[0] = oneCharOpcode(b0)
     start + 1
 }

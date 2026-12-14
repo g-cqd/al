@@ -1,4 +1,5 @@
-mod al.bootstrap.graph.scc
+/// Formally verified CSR Kahn topological sort & DAG cycle detector (`proven`, zero heap alloc).
+proven mod al.bootstrap.graph.scc
 
 /// Self-hosted directed-graph topological sort & cycle detector in pure `al`.
 ///
@@ -19,7 +20,12 @@ pub struct SelfHostGraph {
         _ indeg: Span<u32>,
         _ visited: Span<u8>,
         nodeCount2: usize
-    ) -> usize {
+    ) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires nodeCount2 <= 1_000_000_000
+        ensures  result <= nodeCount2
+    } {
         for u in 0..nodeCount2 {
             if u < indeg.count && u < visited.count && visited[u] == 0 && indeg[u] == 0 {
                 return u
@@ -34,7 +40,11 @@ pub struct SelfHostGraph {
         _ colIndex: Span<u32>,
         nodeCount2: usize,
         mut indeg: Span<u32>
-    ) {
+    )
+    spec {
+        effects no_alloc, no_recursion
+        requires u <= 1_000_000_000 && nodeCount2 <= 1_000_000_000
+    } {
         if u + 1 >= rowPointer.count { return }
         let start: usize = rowPointer[u] as usize
         let end: usize = rowPointer[u + 1] as usize
@@ -52,7 +62,11 @@ pub struct SelfHostGraph {
         _ rowPointer: Span<u32>,
         _ colIndex: Span<u32>,
         mut indeg: Span<u32>
-    ) {
+    )
+    spec {
+        effects no_alloc, no_recursion
+        requires nodeCount2 <= 1_000_000_000 && nodeCount2 <= indeg.count
+    } {
         for u in 0..nodeCount2 {
             if u + 1 >= rowPointer.count { continue }
             let start: usize = rowPointer[u] as usize
@@ -76,18 +90,25 @@ pub struct SelfHostGraph {
         mut indeg: Span<u32>,
         mut visited: Span<u8>,
         mut outputOrder: Span<u32>
-    ) -> usize {
+    ) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires nodeCount2 <= 1_000_000_000
+        ensures  result <= nodeCount2 && result <= outputOrder.count
+    } {
         if nodeCount2 > indeg.count || nodeCount2 > visited.count || nodeCount2 > outputOrder.count { return 0 }
         for i in 0..nodeCount2 { indeg[i] = 0; visited[i] = 0 }
         SelfHostGraph.initializeIndegrees(nodeCount2: nodeCount2, rowPointer, colIndex, mut indeg)
 
         var written: usize = 0
-        for _step in 0..nodeCount2 {
+        for step in 0..nodeCount2 invariant written <= nodeCount2 && written <= outputOrder.count {
             let nextU: usize = SelfHostGraph.popZeroIndegree(indeg, visited, nodeCount2: nodeCount2)
             if nextU >= nodeCount2 { return written }
             visited[nextU] = 1
-            outputOrder[written] = nextU as u32
-            written += 1
+            if written < outputOrder.count && written < nodeCount2 {
+                outputOrder[written] = nextU as u32
+                written += 1
+            }
             SelfHostGraph.releaseDependents(nextU, rowPointer, colIndex, nodeCount2: nodeCount2, mut indeg)
         }
         written
@@ -102,7 +123,12 @@ pub fun al_graph_kahn_sort(
     mut indeg: Span<u32>,
     mut visited: Span<u8>,
     mut outputOrder: Span<u32>
-) -> usize {
+) -> usize
+spec {
+    effects no_alloc, no_recursion
+    requires nodeCount2 <= 1_000_000_000
+    ensures  result <= nodeCount2 && result <= outputOrder.count
+} {
     SelfHostGraph.kahnTopoSort(
         nodeCount2: nodeCount2,
         rowPointer,

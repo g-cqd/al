@@ -46,6 +46,7 @@ struct SelfHostTests {
             let fileURL = TestSupport.repoRoot.appendingPathComponent(rel)
             let src = try String(contentsOf: fileURL, encoding: .utf8)
             let rawMod = try Parser.parse(src)
+            #expect(rawMod.policy >= .proven, "Active bootstrap seed \(rel) must be 'proven mod'")
 
             let violations = AlLinter.lint(source: src, module: rawMod)
             #expect(violations.isEmpty, "AlLinter violations in \(rel): \(violations)")
@@ -56,9 +57,13 @@ struct SelfHostTests {
 
             let report = Verifier.verify(checked)
             #expect(report.allProven, "FormalSAT failed on \(rel): \(report.receipts)")
+            #expect(
+                report.receipts.allSatisfy { $0.status == .proven },
+                "Zero deferred functions allowed in proven bootstrap seed \(rel)"
+            )
             totalProvenObligations += report.receipts.reduce(0) { $0 + $1.obligationsChecked }
         }
-        #expect(totalProvenObligations >= 15)
+        #expect(totalProvenObligations >= 500)
     }
 
     @Test("Sources/CAlBootstrap/ seed matches CEmitter.emitBundle(bootstrap/*.al) byte-for-byte (zero drift)")
