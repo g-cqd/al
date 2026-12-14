@@ -43,6 +43,8 @@ struct HeapOwnership {
         var owned: [String] = []
         var shadowed: [String] = []
         var defers: [(onError: Bool, body: BlockExpr)] = []
+        /// Borrow entries of names bound in this scope, as they were before; restored when it ends.
+        var savedBorrows: [(name: String, previous: Set<String>?)] = []
     }
 
     struct CatchFrame {
@@ -54,9 +56,8 @@ struct HeapOwnership {
     var owned: [String: Owned] = [:]
     var status: [String: Set<Status>] = [:]
     var shadowCount: [String: Int] = [:]
-    /// Locals bound to a slice of an owned buffer (`let win = buf[0..2]`), mapped to that buffer: using one after
-    /// the buffer is freed is a use after free.
-    var borrows: [String: String] = [:]
+    /// Locals that may refer into owned buffers (see `derivedOwners`), mapped to those buffers.
+    var borrows: [String: Set<String>] = [:]
     var scopes: [Scope] = []
     var loopDepth = 0
     var catchFrames: [CatchFrame] = []
@@ -131,8 +132,12 @@ extension HeapOwnership {
                 if isTracked(target) {
                     report("heap span '\(target)' cannot be reassigned; free it and bind the new buffer to a new name")
                 }
+                addBorrows(assigning: target, value: value)
                 return fallsThrough
-            case .memberAssign(_, _, _, let value), .ghostBind(_, _, let value):
+            case .memberAssign(let target, _, _, let value):
+                addBorrows(assigning: target, value: value)
+                return walkExpr(value)
+            case .ghostBind(_, _, let value):
                 // Ghost bindings are erased at runtime; their uses are still checked.
                 return walkExpr(value)
             case .indexAssign(let target, let index, let value):
@@ -185,10 +190,7 @@ extension HeapOwnership {
         if case .ident(let src) = value, isTracked(src) {
             report("heap span '\(src)' cannot be copied to '\(name)' (that would alias it); pass it as an argument")
         }
-        borrows[name] = Self.sliceOwner(value)
-            .flatMap { owner in
-                isTracked(owner) ? owner : borrows[owner]
-            }
+        recordBorrows(binding: name, value: value)
         if owned[name] != nil {
             shadowCount[name, default: 0] += 1
             scopes[scopes.count - 1].shadowed.append(name)
@@ -269,10 +271,8 @@ extension HeapOwnership {
     }
 
     mutating func use(_ name: String) {
-        if let owner = borrows[name], isTracked(owner), let state = status[owner],
-            !AlCheckContracts.heapStateAllowsUse(Self.statusMask(for: state))
-        {
-            report("slice '\(name)' of heap span '\(owner)' is used after '\(owner)' may be freed")
+        if let owner = freedOwner(borrowedBy: name) {
+            report("'\(name)' refers into heap span '\(owner)' and is used after '\(owner)' may be freed")
             return
         }
         guard isTracked(name), let state = status[name] else { return }
@@ -309,16 +309,6 @@ extension HeapOwnership {
         }
         let inDeeperLoop = info.loopDepth < loopDepth
         status[name] = [inDeeperLoop ? .freedInLoop : .freed]
-    }
-
-    /// The local a slice expression borrows from: `buf[0..2]`, `buf[1...]`, or a slice of such a slice.
-    static func sliceOwner(_ expr: Expr) -> String? {
-        switch expr {
-            case .slice(.ident(let n), _, _, _): return n
-            case .slice(let inner, _, _, _): return sliceOwner(inner)
-            case .mutExpr(let inner), .moveExpr(let inner): return sliceOwner(inner)
-            default: return nil
-        }
     }
 
     static func rootName(_ expr: Expr) -> String? {

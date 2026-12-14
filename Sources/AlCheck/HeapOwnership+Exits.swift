@@ -112,6 +112,7 @@ extension HeapOwnership {
             shadowCount[name] = nil
         }
         for name in scope.shadowed { shadowCount[name, default: 1] -= 1 }
+        restoreBorrows(of: scope)
     }
 
     mutating func leaveFunction(thrown: Bool) {

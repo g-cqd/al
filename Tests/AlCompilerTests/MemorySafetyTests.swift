@@ -245,4 +245,60 @@ struct MemorySafetyTests {
         let flagged = Set(diags.filter { $0.message.contains("is used after") }.compactMap(\.functionName))
         #expect(flagged == ["bad", "test uaf in a test"], "got \(diags.map(\.message))")
     }
+
+    @Test("Borrows through struct constructors, ternaries, blocks and reassignment are tracked; shadowing ends")
+    func borrowsThroughExpressions() throws {
+        let src = """
+            mod probe.borrows
+            pub local struct View { pub let s: Span<u8> }
+            pub fun viaStruct() -> u8 {
+                var buf: Span<u8> = HeapBuf.alloc(16)
+                let v: View = View(s: buf[0..4])
+                HeapBuf.free(buf)
+                v.s[0]
+            }
+            pub fun viaTernary() -> u8 {
+                var buf: Span<u8> = HeapBuf.alloc(16)
+                let alias: Span<u8> = true ? buf : buf
+                HeapBuf.free(buf)
+                alias[0]
+            }
+            pub fun viaBlock() -> u8 {
+                var buf: Span<u8> = HeapBuf.alloc(16)
+                let win: Span<u8> = { buf[0..4] }
+                HeapBuf.free(buf)
+                win[0]
+            }
+            pub fun viaBranchAssignment(_ c: bool) -> u8 {
+                var dummy: Span<u8> = StackBuf.alloc(4)
+                var win: Span<u8> = dummy
+                var buf: Span<u8> = HeapBuf.alloc(16)
+                if c { win = buf[0..4] } else { win = dummy }
+                HeapBuf.free(buf)
+                win[0]
+            }
+            pub fun shadowEnds() -> u64 {
+                var win: u64 = 42
+                var buf: Span<u8> = HeapBuf.alloc(16)
+                if true {
+                    let win: Span<u8> = buf[0..4]
+                    let _x: u8 = win[0]
+                }
+                HeapBuf.free(buf)
+                win
+            }
+            pub fun metadataIsNotABorrow() -> u64 {
+                var buf: Span<u8> = HeapBuf.alloc(16)
+                let n: usize = buf.count
+                HeapBuf.free(buf)
+                n as u64
+            }
+            """
+        let diags = Checker.check(try Parser.parse(src)).diagnostics
+        let flagged = Set(diags.filter { $0.message.contains("is used after") }.compactMap(\.functionName))
+        #expect(
+            flagged == ["viaStruct", "viaTernary", "viaBlock", "viaBranchAssignment"],
+            "got \(diags.map { "\($0.functionName ?? ""): \($0.message)" })"
+        )
+    }
 }
