@@ -42,7 +42,7 @@ spec {
     i + 1
 }
 
-private fun scanKeypathEnd(_ src: Span<u8>, from start: usize) -> usize
+pub fun scanKeypathEnd(_ src: Span<u8>, from start: usize) -> usize
 spec {
     effects no_alloc, no_recursion
     requires start < src.count && src.count <= 1_000_000_000
@@ -54,7 +54,7 @@ spec {
     i
 }
 
-private fun scanTagEnd(_ src: Span<u8>, from start: usize) -> usize
+pub fun scanTagEnd(_ src: Span<u8>, from start: usize) -> usize
 spec {
     effects no_alloc, no_recursion
     requires start < src.count && src.count <= 1_000_000_000
@@ -87,7 +87,7 @@ spec {
     0
 }
 
-private fun scanLiteral(_ src: Span<u8>, from start: usize, mut meta: Span<u8>) -> usize
+pub fun scanLiteral(_ src: Span<u8>, from start: usize, mut meta: Span<u8>) -> usize
 spec {
     effects no_alloc, no_recursion
     requires start < src.count && src.count <= 1_000_000_000 && meta.count >= 2
@@ -180,7 +180,7 @@ spec {
     i
 }
 
-private fun stepTrivia(_ src: Span<u8>, at i: usize, mut nl: Span<u8>) -> usize
+pub fun stepTrivia(_ src: Span<u8>, at i: usize, mut nl: Span<u8>) -> usize
 spec {
     effects no_alloc, no_recursion
     requires i < src.count && src.count <= 1_000_000_000 && nl.count >= 1
@@ -214,7 +214,7 @@ spec {
     i
 }
 
-private fun appendPackedToken(mut out: Span<u64>, count: usize, kind: u8, flags: u8, offset: usize, length: usize) -> usize
+pub fun appendPackedToken(mut out: Span<u64>, count: usize, kind: u8, flags: u8, offset: usize, length: usize) -> usize
 spec {
     effects no_alloc, no_recursion
     requires count <= out.count && out.count <= 1_000_000_000
