@@ -43,6 +43,17 @@ extension Checker {
         } else {
             return  // arity errors are reported separately
         }
+        checkArgumentCategories(name: name, params: params, args: args, argTypes: argTypes, ctx: &ctx)
+    }
+
+    /// The same check against explicit parameter types (a call through a function-typed local).
+    static func checkArgumentCategories(
+        name: String,
+        params: ArraySlice<AlType>,
+        args: [CallArg],
+        argTypes: [AlType],
+        ctx: inout FunctionContext
+    ) {
         for (index, (argTy, paramTy)) in zip(argTypes, params).enumerated() {
             if index < args.count, case .closure(let cParams, let cBody) = args[index].value,
                 case .fnType(let expParams, let expRet) = paramTy.unwrappedSecret
@@ -68,7 +79,15 @@ extension Checker {
                 }
                 continue
             }
-            if index < args.count, isNamedFunctionValue(args[index].value, ctx: ctx) { continue }
+            if index < args.count, isNamedFunctionValue(args[index].value, ctx: ctx) {
+                // A named function is a value only where a function is expected.
+                if let paramCat = ValueCategory(paramTy), paramCat != .function {
+                    ctx.error(
+                        "argument \(index + 1) of '\(name)' is a function but the parameter expects \(paramCat.description)"
+                    )
+                }
+                continue
+            }
             if index < args.count, case .arrayLit = args[index].value, case .span = paramTy.unwrappedSecret {
                 continue
             }
@@ -88,12 +107,51 @@ extension Checker {
                 )
                 continue
             }
+            if checkNamedTypeMismatch(index: index, name: name, argTy: argTy, paramTy: paramTy, ctx: &ctx) { continue }
             guard let argCat = ValueCategory(argTy), let paramCat = ValueCategory(paramTy), argCat != paramCat else {
                 continue
             }
             ctx.error(
                 "argument \(index + 1) of '\(name)' is \(argCat.description) but the parameter expects \(paramCat.description)"
             )
+        }
+    }
+
+    /// A struct or enum value where an integer, float, bool, span or function is expected, or the reverse. Returns
+    /// whether an error was reported. Generic parameters and `Str` (string literals) are left to other rules.
+    private static func checkNamedTypeMismatch(
+        index: Int,
+        name: String,
+        argTy: AlType,
+        paramTy: AlType,
+        ctx: inout FunctionContext
+    ) -> Bool {
+        let argNamed = namedValueTypeName(argTy, ctx: ctx)
+        let paramNamed = namedValueTypeName(paramTy, ctx: ctx)
+        if let argNamed, let paramCat = ValueCategory(paramTy) {
+            ctx.error(
+                "argument \(index + 1) of '\(name)' is a '\(argNamed)' but the parameter expects \(paramCat.description)"
+            )
+            return true
+        }
+        if let paramNamed, let argCat = ValueCategory(argTy) {
+            ctx.error(
+                "argument \(index + 1) of '\(name)' is \(argCat.description) but the parameter expects a '\(paramNamed)'"
+            )
+            return true
+        }
+        return false
+    }
+
+    /// The name of a declared struct or enum type (not `Str`, not a generic parameter).
+    private static func namedValueTypeName(_ ty: AlType, ctx: FunctionContext) -> String? {
+        switch ty.unwrappedSecret {
+            case .structType(let n), .linear(let n):
+                return n != "Str" && (ctx.structLayouts[n] != nil || ctx.enumLayouts[n] != nil) ? n : nil
+            case .enumType(let n):
+                return n
+            default:
+                return nil
         }
     }
 

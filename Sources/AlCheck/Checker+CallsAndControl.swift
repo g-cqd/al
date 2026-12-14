@@ -85,6 +85,8 @@ extension Checker {
         if let localTy = ctx.env[name], case .fnType(let pTys, let retTy) = localTy.unwrappedSecret {
             if args.count != pTys.count {
                 ctx.error("closure '\(name)' expects \(pTys.count) argument(s), got \(args.count)")
+            } else {
+                checkArgumentCategories(name: name, params: pTys[...], args: args, argTypes: argTypes, ctx: &ctx)
             }
             return (retTy, nil)
         }
