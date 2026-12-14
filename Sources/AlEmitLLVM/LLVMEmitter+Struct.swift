@@ -37,24 +37,15 @@ extension LLVMEmitter {
         /// (`private unnamed_addr constant [N x T] [...]`), avoiding stack `alloca` and element-by-element stores.
         mutating func internConstArray(elemTy: AlType, values: [Int64]) -> (symbol: String, count: Int) {
             let elemIR = LLVMEmitter.llvmType(elemTy)
-            let align: Int =
-                switch elemTy.unwrappedSecret {
-                    case .u8, .bool: 1
-                    case .u16: 2
-                    case .u32, .i32, .f32: 4
-                    default: 8
-                }
+            let bits = LLVMEmitter.bitWidth(elemTy)
+            let align = AlEmitLLVMContracts.scalarByteStride(bitWidth: bits)
             let key = "__arr_\(elemIR):\(values.map(String.init).joined(separator: ","))"
             if let existing = map[key] { return (existing, values.count) }
             let sym = "@.arr.\(defs.count)"
             let mask: UInt64? =
-                switch elemTy.unwrappedSecret {
-                    case .bool: 1
-                    case .u8: 0xFF
-                    case .u16: 0xFFFF
-                    case .u32: 0xFFFF_FFFF
-                    default: nil
-                }
+                bits <= 32 && elemTy.unwrappedSecret != .i32 && elemTy.unwrappedSecret != .f32
+                ? AlEmitLLVMContracts.scalarValueMask(bitWidth: bits)
+                : nil
             let items =
                 values.map { v -> String in
                     if let mask {
@@ -167,13 +158,17 @@ extension LLVMEmitter {
         }
         let srcW = bitWidth(src)
         let dstW = bitWidth(dst)
-        if srcW == dstW { return val }
+        let coercion = AlEmitLLVMContracts.selectIntCoercionKind(
+            srcBits: srcW,
+            dstBits: dstW,
+            srcSigned: src.isSignedInt
+        )
+        if coercion == 0 { return val }
         let res = ir.fresh("conv")
-        if srcW < dstW {
-            let op = src.isSignedInt ? "sext" : "zext"
-            ir.emit("\(res) = \(op) i\(srcW) \(val) to i\(dstW)")
-        } else {
-            ir.emit("\(res) = trunc i\(srcW) \(val) to i\(dstW)")
+        switch coercion {
+            case 1: ir.emit("\(res) = zext i\(srcW) \(val) to i\(dstW)")
+            case 2: ir.emit("\(res) = sext i\(srcW) \(val) to i\(dstW)")
+            default: ir.emit("\(res) = trunc i\(srcW) \(val) to i\(dstW)")
         }
         return res
     }

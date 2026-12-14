@@ -1,6 +1,8 @@
 public import AlLex
+internal import Contracts
 
 /// Compact 8-byte UTF-8 byte range `[start, end)` into a source file's backing byte array.
+@Invariant("start <= end")
 public struct SourceSpan: Sendable, Equatable, Hashable, Codable {
     public let start: UInt32
     public let end: UInt32
@@ -10,14 +12,14 @@ public struct SourceSpan: Sendable, Equatable, Hashable, Codable {
     @inlinable
     public init(start: UInt32, end: UInt32) {
         self.start = start
-        self.end = max(start, end)
+        self.end = AlParseContracts.normalizeSpanEnd(start: start, end: end)
     }
 
-    @inlinable public var byteLength: UInt32 { end - start }
+    @inlinable public var byteLength: UInt32 { AlParseContracts.spanByteLength(start: start, end: end) }
 
     @inlinable
     public func contains(_ offset: UInt32) -> Bool {
-        offset >= start && offset < end
+        AlParseContracts.spanContains(start: start, end: end, offset: offset)
     }
 }
 
@@ -53,6 +55,7 @@ public enum AlSyntaxKind: UInt8, Sendable, Equatable, Hashable, Codable {
 }
 
 /// 1-based line and column source position resolved in O(log L) from `AlSyntaxTable.lineStarts`.
+@Invariant("line >= 1 && column >= 1")
 public struct LineColumn: Sendable, Equatable, Hashable, Codable {
     public let line: Int
     public let column: Int
@@ -96,10 +99,12 @@ public struct AlSyntaxTable: Sendable {
 
     /// Exact estimated RAM footprint in bytes across all flat SoA buffers.
     public var estimatedMemoryBytes: Int {
-        sourceBytes.count
-            + tokenKinds.count * 9
-            + lineStarts.count * 4
-            + nodeKinds.count * 21
+        AlParseContracts.estimatedSyntaxMemoryBytes(
+            sourceBytes: sourceBytes.count,
+            tokenCount: tokenKinds.count,
+            lineCount: lineStarts.count,
+            nodeCount: nodeKinds.count
+        )
     }
 
     /// A copy where each `alias` (e.g. an overload's mangled name) points at the given declaration node.
@@ -141,8 +146,8 @@ public struct AlSyntaxTable: Sendable {
 
     /// Zero-allocation lossless slice of original UTF-8 source text for `span`.
     public func sourceSlice(for span: SourceSpan) -> String {
-        let s = min(Int(span.start), sourceBytes.count)
-        let e = min(Int(span.end), sourceBytes.count)
+        let s = AlParseContracts.clampSliceOffset(Int(span.start), byteCount: sourceBytes.count)
+        let e = AlParseContracts.clampSliceOffset(Int(span.end), byteCount: sourceBytes.count)
         guard s < e else { return "" }
         return String(decoding: sourceBytes[s ..< e], as: UTF8.self)
     }
@@ -189,21 +194,24 @@ public struct AlSyntaxTable: Sendable {
         var lo = 0
         var hi = lineStarts.count - 1
         while lo < hi {
-            let mid = (lo + hi + 1) / 2
+            let mid = AlParseContracts.upperMidpoint(lo: lo, hi: hi)
             if lineStarts[mid] <= byteOffset {
                 lo = mid
             } else {
                 hi = mid - 1
             }
         }
-        let col = Int(byteOffset - lineStarts[lo]) + 1
-        return LineColumn(line: lo + 1, column: max(1, col))
+        let lineStart = lineStarts[lo]
+        let col =
+            byteOffset >= lineStart
+            ? AlParseContracts.resolvedColumnNumber(lineStart: lineStart, byteOffset: byteOffset) : 1
+        return LineColumn(line: AlParseContracts.resolvedLineNumber(lineIndex: lo), column: col)
     }
 
     /// 1-based inclusive line range covered by `span`.
     public func lineRange(for span: SourceSpan) -> ClosedRange<Int> {
         let startLine = lineColumn(at: span.start).line
-        let endByte = span.end > span.start ? span.end - 1 : span.start
+        let endByte = AlParseContracts.inclusiveEndByte(start: span.start, end: span.end)
         let endLine = max(startLine, lineColumn(at: endByte).line)
         return startLine ... endLine
     }

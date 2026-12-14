@@ -153,12 +153,7 @@ extension LLVMEmitter {
     }
 
     private static func byteStride(for ty: AlType) -> Int {
-        switch ty.unwrappedSecret {
-            case .bool, .u8: return 1
-            case .u16: return 2
-            case .u32, .i32, .f32: return 4
-            default: return 8
-        }
+        AlEmitLLVMContracts.scalarByteStride(bitWidth: bitWidth(ty))
     }
 
     private static func emitRawPtr(_ expr: Expr, into ir: inout IRBuilder) -> String {

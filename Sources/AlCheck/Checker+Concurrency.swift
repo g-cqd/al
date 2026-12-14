@@ -16,7 +16,9 @@ extension Checker {
         guard !ctx.isUnsafe else { return [] }
         var unsafe: Set<String> = []
         for (name, ty) in ctx.env {
-            if !ctx.immutableBindings.contains(name), !isThreadSafeSyncType(ty, actorTypes: ctx.actorTypes) {
+            let isMutable =
+                !ctx.immutableBindings.contains(name) && !isThreadSafeSyncType(ty, actorTypes: ctx.actorTypes)
+            if !AlCheckContracts.canCaptureInConcurrentTask(isMutable: isMutable, isSpan: false, isLinear: false) {
                 unsafe.insert(name)
             }
         }

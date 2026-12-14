@@ -167,10 +167,12 @@ extension Parser {
     private func foldBinaryOps(into lhs: inout Expr, opStack: inout [ExprOpFrame], minPrec: Int) {
         while let top = opStack.last {
             switch top {
-                case .binary(let op, let prec, let prevLhs) where prec >= minPrec:
+                case .binary(let op, let prec, let prevLhs)
+                where AlParseContracts.shouldFoldBinaryOp(topPrec: prec, nextPrec: minPrec, minPrec: minPrec):
                     opStack.removeLast()
                     lhs = .binary(op, prevLhs, lhs)
-                case .range(let inc, let start) where 6 >= minPrec:
+                case .range(let inc, let start)
+                where AlParseContracts.shouldFoldBinaryOp(topPrec: 6, nextPrec: minPrec, minPrec: minPrec):
                     opStack.removeLast()
                     lhs = .range(start: start, end: lhs, inclusive: inc)
                 default:

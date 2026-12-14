@@ -22,7 +22,7 @@ public struct Parser: Sendable {
     }
 
     mutating func leaveRecursion() {
-        depth = max(0, depth - 1)
+        depth = AlParseContracts.decrementDepth(depth)
     }
 
     /// Iterative O(n) pre-scan preventing pathological `{` block nesting from exhausting
@@ -31,17 +31,19 @@ public struct Parser: Sendable {
     mutating func validateNestingDepth() throws(ParseError) {
         var braceDepth = 0
         for tok in lex.tokens {
-            if tok.kind == .lBrace {
-                braceDepth += 1
-                if braceDepth > Self.maxBlockDepth {
-                    throw ParseError(
-                        message: "maximum block nesting depth (\(Self.maxBlockDepth)) exceeded",
-                        offset: tok.offset
-                    )
-                }
-            } else if tok.kind == .rBrace {
-                braceDepth = max(0, braceDepth - 1)
+            let next = AlParseContracts.stepBraceDepth(
+                current: braceDepth,
+                isOpen: tok.kind == .lBrace,
+                isClose: tok.kind == .rBrace,
+                maxDepth: Self.maxBlockDepth
+            )
+            if next > Self.maxBlockDepth {
+                throw ParseError(
+                    message: "maximum block nesting depth (\(Self.maxBlockDepth)) exceeded",
+                    offset: tok.offset
+                )
             }
+            braceDepth = next
         }
     }
 
@@ -63,8 +65,8 @@ public struct Parser: Sendable {
     var current: Token { lex.tokens[min(cursor, lex.tokens.count - 1)] }
 
     func peek(_ offset: Int = 1) -> Token {
-        let idx = cursor + offset
-        return idx < lex.tokens.count ? lex.tokens[idx] : lex.tokens[lex.tokens.count - 1]
+        let idx = AlParseContracts.peekCursor(cursor, offset: max(0, offset), tokenCount: lex.tokens.count)
+        return lex.tokens[idx]
     }
 
     func rawText(_ token: Token) -> String { lex.text(of: token) }
@@ -86,7 +88,7 @@ public struct Parser: Sendable {
     @discardableResult
     mutating func advance() -> Token {
         let tok = current
-        if cursor + 1 < lex.tokens.count { cursor += 1 }
+        cursor = AlParseContracts.advanceCursor(cursor, tokenCount: lex.tokens.count)
         return tok
     }
 

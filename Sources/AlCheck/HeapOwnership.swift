@@ -251,11 +251,21 @@ extension HeapOwnership {
         }
     }
 
+    static func statusMask(for states: Set<Status>) -> Int {
+        var mask = 0
+        if states.contains(.live) { mask |= 1 }
+        if states.contains(.freed) { mask |= 2 }
+        if states.contains(.freedInLoop) { mask |= 4 }
+        return mask
+    }
+
     mutating func use(_ name: String) {
         guard isTracked(name), let state = status[name] else { return }
-        if state.isSubset(of: Self.freedStates) {
+        let mask = Self.statusMask(for: state)
+        guard !AlCheckContracts.heapStateAllowsUse(mask) else { return }
+        if !AlCheckContracts.heapStateLeaksOnExit(mask) {
             report("heap span '\(name)' is used after it is freed")
-        } else if !state.isDisjoint(with: Self.freedStates) {
+        } else {
             report("heap span '\(name)' is used on a path where it may already be freed")
         }
     }
@@ -274,12 +284,16 @@ extension HeapOwnership {
             return
         }
         let state = status[name] ?? [.live]
-        if state.isSubset(of: Self.freedStates) {
-            report("heap span '\(name)' is freed twice")
-        } else if !state.isDisjoint(with: Self.freedStates) {
-            report("heap span '\(name)' may be freed twice")
+        let mask = Self.statusMask(for: state)
+        if !AlCheckContracts.heapStateAllowsUse(mask) {
+            if !AlCheckContracts.heapStateLeaksOnExit(mask) {
+                report("heap span '\(name)' is freed twice")
+            } else {
+                report("heap span '\(name)' may be freed twice")
+            }
         }
-        status[name] = [info.loopDepth < loopDepth ? .freedInLoop : .freed]
+        let inDeeperLoop = info.loopDepth < loopDepth
+        status[name] = [inDeeperLoop ? .freedInLoop : .freed]
     }
 
     static func rootName(_ expr: Expr) -> String? {

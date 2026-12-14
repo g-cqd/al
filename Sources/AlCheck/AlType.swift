@@ -35,6 +35,16 @@ public indirect enum AlType: Sendable, Equatable, Hashable {
         return false
     }
 
+    /// Two-bit IFC security mask (`bit 0 = secret`, `bit 1 = untrusted`) proven by `AlCheckContracts`.
+    public var securityMask: UInt8 {
+        AlCheckContracts.encodeSecurityMask(isSecret: isSecret, isUntrusted: isUntrusted)
+    }
+
+    /// Non-interference security flow check `self ⊑ target` proven by `AlCheckContracts.securityCanFlowTo`.
+    public func canFlowSecurity(to target: AlType) -> Bool {
+        AlCheckContracts.securityCanFlowTo(source: securityMask, target: target.securityMask)
+    }
+
     /// Strips the integrity taint qualifier (`untrusted`) while preserving confidentiality (`secret`).
     public var unwrappedUntrusted: AlType {
         switch self {

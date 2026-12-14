@@ -19,7 +19,9 @@ extension LLVMEmitter {
         payloadExpr: Expr?,
         into ir: inout IRBuilder
     ) -> String {
-        guard let layout = ir.enumLayouts[enumName], let cLayout = layout.case(caseName) else {
+        guard let layout = ir.enumLayouts[enumName], let cLayout = layout.case(caseName),
+            AlEmitLLVMContracts.isValidEnumTag(tag: cLayout.tag, caseCount: Int64(max(1, min(layout.cases.count, 256))))
+        else {
             return "undef"
         }
         let withTag = ir.fresh("en_tag")

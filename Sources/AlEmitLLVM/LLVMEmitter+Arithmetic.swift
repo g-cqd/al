@@ -71,8 +71,8 @@ extension LLVMEmitter {
             satVal = "-1"
         } else {
             let bits = tyStr == "i8" ? 8 : (tyStr == "i16" ? 16 : (tyStr == "i32" ? 32 : 64))
-            let maxVal: Int64 = bits == 64 ? Int64.max : (Int64(1) << (bits - 1)) - 1
-            let minVal: Int64 = bits == 64 ? Int64.min : -(Int64(1) << (bits - 1))
+            let maxVal = AlEmitLLVMContracts.signedMaxForBits(bits)
+            let minVal = AlEmitLLVMContracts.signedMinForBits(bits)
             let xored = ir.fresh("smul_x")
             let isNeg = ir.fresh("smul_neg")
             let lim = ir.fresh("smul_lim")

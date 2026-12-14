@@ -1,0 +1,7 @@
+{
+  "paths": [
+    "Sources/AlParse",
+    "Sources/AlCheck",
+    "Sources/AlEmitLLVM"
+  ]
+}
