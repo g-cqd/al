@@ -1,16 +1,23 @@
+import AlBindgenSwift
 import AlCheck
 import AlDiagnostics
+import AlDoc
 import AlEmitC
 import AlEmitLLVM
 import AlEmitMetal
 import AlIR
+import AlLSP
 import AlLex
+import AlLink
+import AlLint
 import AlMutate
+import AlPackage
 import AlParse
+import AlProcess
 import AlVerify
 import Testing
 
-@Suite("Formally Proven Swift Compiler Contracts (All 10 Compiler Targets)")
+@Suite("Formally Proven Swift Compiler Contracts (All 17 Swift Compiler Targets)")
 struct CompilerContractsTests {
     @Test("AlParseContracts: SourceSpan, LineColumn, binary search midpoint, cursor bounds & Pratt folding")
     func parseContracts() {
@@ -191,5 +198,50 @@ struct CompilerContractsTests {
         #expect(!AlMutateContracts.scoreDropWithinLimit(baselineBps: 9500, currentBps: 9399, maxDropBps: 100))
         #expect(AlMutateContracts.strictMutationGatePassed(unanalyzed: 0, survived: 0, uncovered: 0, stale: 0))
         #expect(!AlMutateContracts.strictMutationGatePassed(unanalyzed: 0, survived: 1, uncovered: 0, stale: 0))
+    }
+
+    @Test("AlProcess, AlLint, AlLink, AlBindgenSwift, AlPackage, AlDoc & AlLSP contracts")
+    func runtimeAndIDEContracts() {
+        #expect(AlProcessContracts.clampTimeoutSeconds(0) == 1)
+        #expect(AlProcessContracts.clampTimeoutSeconds(120) == 120)
+        #expect(AlProcessContracts.clampTimeoutSeconds(99_999) == 3600)
+        #expect(AlProcessContracts.remainingCaptureBytes(limitBytes: 1024, capturedBytes: 1200) == 0)
+        #expect(AlProcessContracts.isProcessSuccess(status: 0, timedOut: false))
+        #expect(!AlProcessContracts.isProcessSuccess(status: 0, timedOut: true))
+
+        #expect(AlLintContracts.effectiveFunctionLineLimit(maxFunctionStatements: 45) == 80)
+        #expect(AlLintContracts.filterViolationMask(63, enforceLowerCamelCase: false) == 31)
+        #expect(AlLintContracts.filterViolationMask(63, enforceLowerCamelCase: true) == 63)
+
+        #expect(AlLinkContracts.nextSeamGenerationSlot(0) == 1)
+        #expect(AlLinkContracts.nextSeamGenerationSlot(1) == 0)
+        #expect(!AlLinkContracts.canApplySeamPatch(isFrozen: true, schemaChanged: false, hasMigrateLens: true))
+        #expect(!AlLinkContracts.canApplySeamPatch(isFrozen: false, schemaChanged: true, hasMigrateLens: false))
+        #expect(AlLinkContracts.canApplySeamPatch(isFrozen: false, schemaChanged: true, hasMigrateLens: true))
+
+        #expect(AlBindgenSwiftContracts.requiresZeroizeOnExit(isSecret: true, byteSize: 32))
+        #expect(!AlBindgenSwiftContracts.requiresZeroizeOnExit(isSecret: false, byteSize: 32))
+        #expect(AlBindgenSwiftContracts.isValidBridgedSpan(count: 0, hasNonNullPointer: false))
+        #expect(!AlBindgenSwiftContracts.isValidBridgedSpan(count: 4, hasNonNullPointer: false))
+
+        #expect(!AlPackageContracts.isSafeCacheKeyByte(UInt8(ascii: "/")))
+        #expect(!AlPackageContracts.isSafeCacheKeyByte(UInt8(ascii: ".")))
+        #expect(AlPackageContracts.isSafeCacheKeyByte(UInt8(ascii: "a")))
+        #expect(AlPackageContracts.isValidCacheEnvelopeLength(72))
+        #expect(!AlPackageContracts.isValidCacheEnvelopeLength(71))
+        #expect(!AlPackageContracts.dependencyPolicyAllowed(modulePolicyRank: 1, minPolicyRank: 2))
+        #expect(
+            !AlPackageContracts.dependencyNativeAllowed(declaresNative: true, allowsUnsafe: false, allowsFFI: false)
+        )
+        #expect(AlPackageContracts.dependencyNativeAllowed(declaresNative: true, allowsUnsafe: false, allowsFFI: true))
+
+        #expect(AlDocContracts.scopeStartIndex(lowerLine: 1, lineCount: 10) == 0)
+        #expect(AlDocContracts.scopeEndIndex(upperLine: 99, lineCount: 10) == 9)
+
+        #expect(AlLSPContracts.semanticDeltaLine(line: 5, prevLine: 2) == 3)
+        #expect(AlLSPContracts.semanticDeltaColumn(deltaLine: 0, col: 12, prevCol: 4) == 8)
+        #expect(AlLSPContracts.semanticDeltaColumn(deltaLine: 1, col: 12, prevCol: 4) == 12)
+        #expect(AlLSPContracts.isValidSemanticTokenType(7))
+        #expect(!AlLSPContracts.isValidSemanticTokenType(8))
     }
 }

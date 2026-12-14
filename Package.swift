@@ -69,6 +69,7 @@ let package = Package(
         .target(
             name: "AlProcess",
             dependencies: [
+                .product(name: "Contracts", package: "Contracts"),
                 .product(name: "AemiProcess", package: "Aemi"),
                 .product(name: "Subprocess", package: "swift-subprocess"),
                 .product(name: "SystemPackage", package: "swift-system")
@@ -110,7 +111,12 @@ let package = Package(
         ),
         .target(
             name: "AlLint",
-            dependencies: ["AlLex", "AlParse", "CAlBootstrap"],
+            dependencies: [
+                "AlLex",
+                "AlParse",
+                "CAlBootstrap",
+                .product(name: "Contracts", package: "Contracts")
+            ],
             swiftSettings: strictSettings
         ),
         .target(
@@ -171,12 +177,26 @@ let package = Package(
         ),
         .target(
             name: "AlLink",
-            dependencies: ["AlCheck", "AlEmitLLVM", "AlParse", "AlProcess"],
+            dependencies: [
+                "AlCheck",
+                "AlEmitLLVM",
+                "AlParse",
+                "AlProcess",
+                .product(name: "Contracts", package: "Contracts")
+            ],
             swiftSettings: strictSettings
         ),
         .target(
             name: "AlBindgenSwift",
-            dependencies: ["AlParse", "AlCheck", "AlVerify", "AlEmitC", "AlEmitLLVM", "AlProcess"],
+            dependencies: [
+                "AlParse",
+                "AlCheck",
+                "AlVerify",
+                "AlEmitC",
+                "AlEmitLLVM",
+                "AlProcess",
+                .product(name: "Contracts", package: "Contracts")
+            ],
             swiftSettings: strictSettings
         ),
         .target(
@@ -216,6 +236,7 @@ let package = Package(
                 "AlIR",
                 "AlEmitMetal",
                 "AlLink",
+                .product(name: "Contracts", package: "Contracts"),
                 .product(name: "AemiDigest", package: "Aemi"),
                 .product(name: "AemiFileSystem", package: "Aemi"),
                 .product(name: "AemiJSON", package: "AemiJSON"),
@@ -232,6 +253,7 @@ let package = Package(
                 "AlParse",
                 "AlCheck",
                 "AlVerify",
+                .product(name: "Contracts", package: "Contracts"),
                 .product(name: "AemiJSON", package: "AemiJSON")
             ],
             swiftSettings: strictSettings
@@ -245,6 +267,7 @@ let package = Package(
                 "AlLint",
                 "AlVerify",
                 "AlDoc",
+                .product(name: "Contracts", package: "Contracts"),
                 .product(name: "AemiLSP", package: "AemiLSP")
             ],
             swiftSettings: strictSettings

@@ -22,14 +22,20 @@ public enum AlLinter {
                     let scrSpan = al_span_u8(ptr: scrBuf.baseAddress, count: scrBuf.count)
                     let count = al_lex_tokenize(srcSpan, rawTokSpan, scrSpan)
                     let exactTokSpan = al_span_u64(ptr: tokBuf.baseAddress, count: count)
-                    let fnLineLimit = config.maxFunctionStatements == 45 ? 80 : config.maxFunctionStatements
-                    return al_lint_module_with_limits(
+                    let fnLineLimit = AlLintContracts.effectiveFunctionLineLimit(
+                        maxFunctionStatements: config.maxFunctionStatements
+                    )
+                    let rawMask = al_lint_module_with_limits(
                         srcSpan,
                         exactTokSpan,
                         config.maxFileLines,
                         fnLineLimit,
                         config.maxCyclomaticComplexity,
                         config.forbidRedundantTotal
+                    )
+                    return AlLintContracts.filterViolationMask(
+                        rawMask,
+                        enforceLowerCamelCase: config.enforceLowerCamelCase
                     )
                 }
             }

@@ -35,10 +35,7 @@ public struct BuildCache: Sendable {
     private static let envelopeHeaderSize = 8 + 64
 
     private static func isSafeKey(_ key: String) -> Bool {
-        !key.isEmpty
-            && key.utf8.allSatisfy { b in
-                (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b == 95 || b == 45
-            }
+        !key.isEmpty && key.utf8.allSatisfy(AlPackageContracts.isSafeCacheKeyByte)
     }
 
     private static func envelopeDigest(key: String, artifact: [UInt8]) -> [UInt8] {
@@ -51,7 +48,9 @@ public struct BuildCache: Sendable {
     public func lookup(key: String) -> [UInt8]? {
         guard Self.isSafeKey(key) else { return nil }
         let path = URL(fileURLWithPath: directoryPath).appendingPathComponent("\(key).bin")
-        guard let data = try? Data(contentsOf: path), data.count >= Self.envelopeHeaderSize else { return nil }
+        guard let data = try? Data(contentsOf: path),
+            AlPackageContracts.isValidCacheEnvelopeLength(data.count)
+        else { return nil }
         let raw = Array(data)
         guard Array(raw[0 ..< 8]) == Self.envelopeMagic else { return nil }
         let storedDigest = Array(raw[8 ..< Self.envelopeHeaderSize])

@@ -100,7 +100,9 @@ public final class SeamDispatchTable: @unchecked Sendable {
             } else {
                 .identical
             }
-        if case .requiresMigrateLens(let changed) = compat, !hasMigrateLens {
+        if case .requiresMigrateLens(let changed) = compat,
+            !AlLinkContracts.canApplySeamPatch(isFrozen: isFrozen, schemaChanged: true, hasMigrateLens: hasMigrateLens)
+        {
             throw LinkError(
                 "schema changed for \(changed.joined(separator: ", ")) — supply a verified migrate lens"
             )
@@ -108,7 +110,7 @@ public final class SeamDispatchTable: @unchecked Sendable {
 
         let ir = LLVMEmitter.emit(checked)
         let session = try LLVMOrcSession(llvmIR: ir)
-        let nextIdx = currentSchema == nil ? 0 : (1 - generation)
+        let nextIdx = currentSchema == nil ? 0 : AlLinkContracts.nextSeamGenerationSlot(generation)
         var nextTable: [String: UnsafeMutableRawPointer] = [:]
         for decl in checked.module.declarations {
             if case .function(let fn) = decl, !fn.isNative {

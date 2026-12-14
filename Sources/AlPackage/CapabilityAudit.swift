@@ -14,7 +14,13 @@ public enum CapabilityAudit {
         }
 
         for fn in allFunctions(in: module) {
-            if fn.isNative && !spec.allowedEffects.contains("unsafe") && !spec.allowedEffects.contains("ffi") {
+            let allowsUnsafe = spec.allowedEffects.contains("unsafe")
+            let allowsFFI = spec.allowedEffects.contains("ffi")
+            if !AlPackageContracts.dependencyNativeAllowed(
+                declaresNative: fn.isNative,
+                allowsUnsafe: allowsUnsafe,
+                allowsFFI: allowsFFI
+            ) {
                 violations.append(
                     "dependency '\(spec.name)' declares 'native fun \(fn.name)' without 'unsafe' or 'ffi' in allow_effects (allowed: \(spec.allowedEffects.sorted()))"
                 )

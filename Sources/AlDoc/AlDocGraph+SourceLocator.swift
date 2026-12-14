@@ -57,8 +57,9 @@ extension AlDocIndexer {
         within scopeLines: ClosedRange<Int>,
         excluding usedLines: Set<Int> = []
     ) -> Int {
-        let lo = max(0, scopeLines.lowerBound - 1)
-        let hi = min(lines.count - 1, scopeLines.upperBound - 1)
+        guard !lines.isEmpty else { return scopeLines.lowerBound }
+        let lo = AlDocContracts.scopeStartIndex(lowerLine: scopeLines.lowerBound, lineCount: lines.count)
+        let hi = AlDocContracts.scopeEndIndex(upperLine: scopeLines.upperBound, lineCount: lines.count)
         guard lo <= hi else { return scopeLines.lowerBound }
         let opNeedles = operatorSourceNeedles(for: name)
         for idx in lo ... hi {

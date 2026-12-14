@@ -1,14 +1,21 @@
 {
   "paths": [
+    "Sources/AlProcess",
     "Sources/AlLex",
     "Sources/AlParse",
     "Sources/AlCheck",
+    "Sources/AlLint",
     "Sources/AlVerify",
     "Sources/AlIR",
     "Sources/AlEmitC",
     "Sources/AlEmitLLVM",
     "Sources/AlEmitMetal",
+    "Sources/AlLink",
+    "Sources/AlBindgenSwift",
     "Sources/AlDiagnostics",
-    "Sources/AlMutate"
+    "Sources/AlMutate",
+    "Sources/AlPackage",
+    "Sources/AlDoc",
+    "Sources/AlLSP"
   ]
 }

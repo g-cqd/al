@@ -34,9 +34,10 @@ public enum AlSemanticTokens {
                 )
             else { continue }
 
+            guard AlLSPContracts.isValidSemanticTokenType(typeIdx) else { continue }
             let (line, col) = lineAndColumn(offset: Int(tok.offset), lineStarts: lineStarts)
-            let dLine = line - prevLine
-            let dCol = dLine == 0 ? (col - prevCol) : col
+            let dLine = AlLSPContracts.semanticDeltaLine(line: line, prevLine: prevLine)
+            let dCol = AlLSPContracts.semanticDeltaColumn(deltaLine: dLine, col: col, prevCol: prevCol)
             data.append(contentsOf: [dLine, dCol, Int(tok.length), typeIdx, 0])
             prevLine = line
             prevCol = col
