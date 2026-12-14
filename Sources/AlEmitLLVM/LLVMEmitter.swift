@@ -357,7 +357,7 @@ extension LLVMEmitter {
         }
         let retAttr = sig.returnType.unwrappedSecret == .bool ? "zeroext " : ""
         return
-            "declare \(retAttr)\(llvmType(sig.returnType)) @\(mangleSymbol(name))(\(params.joined(separator: ", ")))\n"
+            "declare \(retAttr)\(llvmReturnType(sig.returnType)) @\(mangleSymbol(name))(\(params.joined(separator: ", ")))\n"
     }
 
     struct FunctionEmitSpec {
@@ -445,7 +445,7 @@ extension LLVMEmitter {
                     enumLayouts: enums
                 )
             } else {
-                llvmType(sig.returnType, layouts: layouts, enumLayouts: enums)
+                llvmReturnType(sig.returnType, layouts: layouts, enumLayouts: enums)
             }
         let retAttrs: String
         if sig.isThrows {

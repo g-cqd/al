@@ -57,7 +57,8 @@ extension CEmitter {
     static func emitExpr(_ expr: Expr, isCT: Bool, structNames: Set<String> = []) -> String {
         switch expr {
             case .intLit(let val):
-                return val > 0x7FFF_FFFF ? "\(UInt64(bitPattern: val))ULL" : "\(val)"
+                if val == Int64.min { return "((uint64_t)0x8000000000000000ULL)" }
+                return (val < 0 || val > 0x7FFF_FFFF) ? "\(UInt64(bitPattern: val))ULL" : "\(val)"
             case .boolLit(let b): return b ? "true" : "false"
             case .charLit(let c): return "\(c)u"
             case .stringLit(let s): return s

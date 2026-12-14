@@ -99,6 +99,7 @@ extension Checker {
                     }
                 }
                 recordBorrowRef(binding: target, from: val, ctx: &ctx)
+                updateInputSpanDerived(binding: target, from: val, ctx: &ctx)
 
             case .memberAssign(let target, let field, _, let val):
                 checkConcurrentCapture(target, ctx: &ctx)
@@ -320,6 +321,7 @@ extension Checker {
             ctx.constSpanLengths[name] = constLen
         }
         recordBorrowRef(binding: name, from: val, ctx: &ctx)
+        updateInputSpanDerived(binding: name, from: val, ctx: &ctx)
         if declared.isLinear { ctx.unconsumedLinear.insert(name) }
     }
 

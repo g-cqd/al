@@ -38,6 +38,7 @@ extension Verifier {
     static func smtSort(for type: AlType) -> String {
         if let width = type.portableBitWidth { return "(_ BitVec \(width))" }
         if case .enumType = type.unwrappedSecret { return "(_ BitVec 8)" }
+        if case .span = type.unwrappedSecret { return "(_ BitVec 64)" }
         return "Bool"
     }
 
@@ -135,6 +136,20 @@ extension Verifier {
         return true
     }
 
+    private static func declareFreshSpan(
+        name: String,
+        elemTy: AlType,
+        env: inout [String: SMTBinding],
+        ctx: inout SMTContext
+    ) -> String {
+        let sym = ctx.fresh("\(name)_len")
+        ctx.decls.append("(declare-const \(sym) (_ BitVec 64))")
+        ctx.spanLengths[name] = sym
+        ctx.spanElemTypes[name] = elemTy
+        env[name] = SMTBinding(smt: sym, type: .span(elemTy))
+        return sym
+    }
+
     @discardableResult
     private static func bindSliceBinding(
         name: String,
@@ -144,12 +159,8 @@ extension Verifier {
         ctx: inout SMTContext
     ) -> Bool {
         if case .stringLit(let raw) = val {
-            let sym = ctx.fresh("\(name)_len")
-            ctx.decls.append("(declare-const \(sym) (_ BitVec 64))")
+            let sym = declareFreshSpan(name: name, elemTy: .u8, env: &env, ctx: &ctx)
             ctx.assumptions.append("(assert (= \(sym) (_ bv\(StringLiteral.byteCount(raw)) 64)))")
-            ctx.spanLengths[name] = sym
-            ctx.spanElemTypes[name] = .u8
-            env[name] = SMTBinding(smt: sym, type: .span(.u8))
             return true
         }
         if case .arrayLit(let elems) = val {
@@ -159,12 +170,8 @@ extension Verifier {
                 } else {
                     .u64
                 }
-            let sym = ctx.fresh("\(name)_len")
-            ctx.decls.append("(declare-const \(sym) (_ BitVec 64))")
+            let sym = declareFreshSpan(name: name, elemTy: elemTy, env: &env, ctx: &ctx)
             ctx.assumptions.append("(assert (= \(sym) (_ bv\(elems.count) 64)))")
-            ctx.spanLengths[name] = sym
-            ctx.spanElemTypes[name] = elemTy
-            env[name] = SMTBinding(smt: sym, type: .span(elemTy))
             let arrSym = ctx.spanArray(for: name, elemType: elemTy)
             for (idx, elemExpr) in elems.enumerated() {
                 let valSMT = lowerExpr(elemExpr, env: env, ctx: &ctx, hint: elemTy)
@@ -173,23 +180,33 @@ extension Verifier {
             return true
         }
         if case .member(_, "utf8") = val {
-            let sym = ctx.fresh("\(name)_len")
-            ctx.decls.append("(declare-const \(sym) (_ BitVec 64))")
-            ctx.spanLengths[name] = sym
-            ctx.spanElemTypes[name] = .u8
-            env[name] = SMTBinding(smt: sym, type: .span(.u8))
+            _ = declareFreshSpan(name: name, elemTy: .u8, env: &env, ctx: &ctx)
             return true
         }
-        guard case .slice(let base, let startExpr, let endExpr, let inclusive) = val else { return false }
-        let baseLen: String? =
-            if case .ident(let bName) = base { ctx.spanLengths[bName] } else { nil }
-        let elemTy: AlType =
-            if case .ident(let bName) = base { ctx.spanElemTypes[bName] ?? .u8 } else { .u8 }
+        if case .slice = val {
+            return bindSliceRange(name: name, sliceExpr: val, env: &env, ctx: &ctx)
+        }
+        if case .named("Span", let args) = tyExpr {
+            let elemTy: AlType = args.first.map(resolveScalarType) ?? .u8
+            _ = declareFreshSpan(name: name, elemTy: elemTy, env: &env, ctx: &ctx)
+            return true
+        }
+        return false
+    }
+
+    private static func bindSliceRange(
+        name: String,
+        sliceExpr: Expr,
+        env: inout [String: SMTBinding],
+        ctx: inout SMTContext
+    ) -> Bool {
+        guard case .slice(let base, let startExpr, let endExpr, let inclusive) = sliceExpr else { return false }
+        let baseLen: String? = if case .ident(let bName) = base { ctx.spanLengths[bName] } else { nil }
+        let elemTy: AlType = if case .ident(let bName) = base { ctx.spanElemTypes[bName] ?? .u8 } else { .u8 }
         let loSMT = startExpr.map { lowerExpr($0, env: env, ctx: &ctx, hint: .usize) } ?? "(_ bv0 64)"
         let rawHiSMT = endExpr.map { lowerExpr($0, env: env, ctx: &ctx, hint: .usize) } ?? (baseLen ?? "(_ bv0 64)")
         let effHiSMT: String
         if inclusive {
-            // Overflow-free inclusive upper bound: require `rawHi < baseLen` (implies `rawHi + 1 <= baseLen` without wrap!)
             if let baseLen {
                 ctx.addSafety(name: "span_slice_in_bounds", condition: "(bvult \(rawHiSMT) \(baseLen))")
             }
@@ -202,11 +219,8 @@ extension Verifier {
             }
             effHiSMT = rawHiSMT
         }
-        let sym = ctx.fresh("\(name)_len")
-        ctx.decls.append("(declare-const \(sym) (_ BitVec 64))")
+        let sym = declareFreshSpan(name: name, elemTy: elemTy, env: &env, ctx: &ctx)
         ctx.assumptions.append("(assert (= \(sym) (bvsub \(effHiSMT) \(loSMT))))")
-        ctx.spanLengths[name] = sym
-        ctx.spanElemTypes[name] = elemTy
         if case .ident(let bName) = base {
             if let parentOrigin = ctx.spanSliceOrigins[bName] {
                 ctx.spanSliceOrigins[name] = (parentOrigin.base, "(bvadd \(parentOrigin.offsetSMT) \(loSMT))")
@@ -214,7 +228,6 @@ extension Verifier {
                 ctx.spanSliceOrigins[name] = (bName, loSMT)
             }
         }
-        env[name] = SMTBinding(smt: sym, type: .span(elemTy))
         return true
     }
 

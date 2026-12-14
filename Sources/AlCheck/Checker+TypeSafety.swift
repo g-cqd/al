@@ -213,82 +213,6 @@ extension Checker {
         }
     }
 
-    static func isNonEscapingType(_ ty: AlType, ctx: FunctionContext) -> Bool {
-        if case .span = ty.unwrappedSecret { return true }
-        if let sName = structTypeName(ty), ctx.structLayouts[sName]?.isLocal == true { return true }
-        return false
-    }
-
-    static func invalidateBorrows(of owner: String, ctx: inout FunctionContext) {
-        ctx.borrowOwnerGen[owner, default: 0] += 1
-    }
-
-    static func recordBorrowRef(binding name: String, from expr: Expr, ctx: inout FunctionContext) {
-        let refs = resolveBorrowRefs(expr, ctx: ctx)
-        if !refs.isEmpty {
-            ctx.borrowRefs[name] = refs
-        } else {
-            ctx.borrowRefs.removeValue(forKey: name)
-        }
-    }
-
-    static func appendBorrowRefs(binding name: String, from expr: Expr, ctx: inout FunctionContext) {
-        let refs = resolveBorrowRefs(expr, ctx: ctx)
-        if !refs.isEmpty {
-            ctx.borrowRefs[name, default: []].append(contentsOf: refs)
-        }
-    }
-
-    private static func rootIdentName(_ expr: Expr) -> String? {
-        switch expr {
-            case .ident(let name): return name
-            case .member(let base, _), .index(let base, _), .slice(let base, _, _, _):
-                return rootIdentName(base)
-            default: return nil
-        }
-    }
-
-    static func resolveBorrowRefs(_ expr: Expr, ctx: FunctionContext) -> [(owner: String, gen: Int)] {
-        switch expr {
-            case .member(let base, "utf8"):
-                var refs = resolveBorrowRefs(base, ctx: ctx)
-                if let owner = rootIdentName(base) {
-                    refs.append((owner, ctx.borrowOwnerGen[owner, default: 0]))
-                }
-                return refs
-            case .member(let base, _):
-                return resolveBorrowRefs(base, ctx: ctx)
-            case .ident(let existing):
-                return ctx.borrowRefs[existing] ?? []
-            case .slice(let base, _, _, _):
-                return resolveBorrowRefs(base, ctx: ctx)
-            case .block(let b):
-                return b.trailingExpr.map { resolveBorrowRefs($0, ctx: ctx) } ?? []
-            case .ifExpr(_, let thenB, let elseB):
-                var all = thenB.trailingExpr.map { resolveBorrowRefs($0, ctx: ctx) } ?? []
-                if let eExpr = elseB?.trailingExpr {
-                    all.append(contentsOf: resolveBorrowRefs(eExpr, ctx: ctx))
-                }
-                return all
-            case .switchExpr(_, let arms):
-                var all: [(owner: String, gen: Int)] = []
-                for arm in arms {
-                    if let t = arm.body.trailingExpr {
-                        all.append(contentsOf: resolveBorrowRefs(t, ctx: ctx))
-                    }
-                }
-                return all
-            case .call(.ident(let sName), _, let args) where ctx.structLayouts[sName]?.isLocal == true:
-                var all: [(owner: String, gen: Int)] = []
-                for arg in args {
-                    all.append(contentsOf: resolveBorrowRefs(arg.value, ctx: ctx))
-                }
-                return all
-            default:
-                return []
-        }
-    }
-
     static func checkThrowStmt(_ expr: Expr, ctx: inout FunctionContext) {
         let errTy = checkExpr(expr, ctx: &ctx)
         if ctx.catchDepth > 0 {
@@ -325,9 +249,17 @@ extension Checker {
         if ctx.borrowOwnerGen != preBorrowGen {
             // Back-edge soundness: an owner was mutated/released inside the loop body.
             // Re-check a second iteration starting with the post-iteration borrow generations
-            // so loop-carried dangling borrows (`v[i]` before `s.append(...)`) are caught!
+            // AND any borrowRefs recorded during iteration 1 (e.g. `v.buf = s.utf8; s.append(33)`)
+            // so loop-carried dangling borrows are caught!
             var iter2 = preCtx
             iter2.borrowOwnerGen = ctx.borrowOwnerGen
+            for (binding, refs) in ctx.borrowRefs {
+                var merged = iter2.borrowRefs[binding] ?? []
+                for ref in refs where !merged.contains(where: { $0.owner == ref.owner && $0.gen == ref.gen }) {
+                    merged.append(ref)
+                }
+                iter2.borrowRefs[binding] = merged
+            }
             let priorCount = iter2.diagnostics.count
             if let loopCond { _ = checkExpr(loopCond, ctx: &iter2) }
             _ = checkBlock(body, ctx: &iter2)
@@ -430,6 +362,11 @@ extension Checker {
         if let expr {
             let retValTy = checkExpr(expr, ctx: &ctx)
             if let expectedRet = ctx.fnSigs[ctx.fnName]?.returnType {
+                if case .span = expectedRet.unwrappedSecret, !exprDerivesFromInputSpan(expr, ctx: ctx) {
+                    ctx.error(
+                        "cannot return span derived from local storage from '\(ctx.fnName)'; returned span must derive from the input Span parameter"
+                    )
+                }
                 checkConcreteTypeCompatibility(
                     expected: expectedRet,
                     actual: retValTy,

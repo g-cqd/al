@@ -61,6 +61,7 @@ pub struct AstExprParser {
             }
             if tokenKind(AstArena.cur(tokens, st)) == 46 { let _gt: u32 = AstArena.bump(tokens, mut st) }
         }
+        if tokenKind(AstArena.cur(tokens, st)) == 44 { let _opt: u32 = AstArena.bump(tokens, mut st) }
         AstArena.alloc(mut ast, mut st, kind: AstKind.typeReference(), aux: hasArgument | qualBits, tok: nameToken, a: argumentNode, b: 0)
     }
 

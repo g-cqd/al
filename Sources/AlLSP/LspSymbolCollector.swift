@@ -25,6 +25,7 @@ extension AlDocumentIndex {
             case .protocolDecl(let p): return [p.name]
             case .sessionDecl(let s): return [s.name, "session.\(s.name)"]
             case .extendDecl(let ext): return ext.methods.map { "\(ext.targetTypeName).\($0.name)" }
+            case .typeAlias(let ta): return [ta.name]
             case .comptimeBlock, .testDecl, .suiteDecl: return []
         }
     }
@@ -60,6 +61,16 @@ extension AlDocumentIndex {
                 out.append(makeSessionSymbol(sess, ctx: ctx))
             case .extendDecl(let ext):
                 for m in ext.methods { out.append(makeFnSymbol(m, owner: ext.targetTypeName, ctx: ctx)) }
+            case .typeAlias(let ta):
+                out.append(
+                    makeTypeSymbol(
+                        name: ta.name,
+                        keyword: "type",
+                        signature: "type \(ta.name) = \(ta.underlying)",
+                        kind: .typeParameter,
+                        ctx: ctx
+                    )
+                )
             case .comptimeBlock, .testDecl, .suiteDecl:
                 break
         }

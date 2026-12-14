@@ -373,7 +373,7 @@ extension Checker {
         let lt = checkExpr(lhs, ctx: &ctx)
         let rt = checkExpr(rhs, ctx: &ctx)
         if op == .coalesce {
-            ctx.error("operator '??' is not supported; match explicitly on an 'Option' enum with 'switch'")
+            ctx.error("operator '??' requires an optional left-hand operand")
         }
         let anySecret = lt.isSecret || rt.isSecret
         let anyUntrusted = lt.isUntrusted || rt.isUntrusted

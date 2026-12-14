@@ -85,6 +85,19 @@ enum DeclarationSafety {
         }
     }
 
+    private static func isDirectSpanType(_ ty: TypeExpr) -> Bool {
+        switch ty {
+            case .named("Span", _): return true
+            case .secret(let i), .untrusted(let i): return isDirectSpanType(i)
+            default: return false
+        }
+    }
+
+    private static func isSingleInputSpanReturn(_ fn: FunctionDecl) -> Bool {
+        guard let ret = fn.returnType, isDirectSpanType(ret) else { return false }
+        return fn.params.filter { isDirectSpanType($0.type) }.count == 1
+    }
+
     private static func checkReturn(
         _ fn: FunctionDecl,
         qualifiedName: String,
@@ -92,6 +105,7 @@ enum DeclarationSafety {
         into out: inout [CheckDiagnostic]
     ) {
         guard let ret = fn.returnType, containsNonEscapable(ret, localStructs: localStructs) else { return }
+        if isSingleInputSpanReturn(fn) { return }
         out.append(
             CheckDiagnostic(
                 message:

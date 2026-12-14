@@ -186,7 +186,7 @@ extension LLVMEmitter {
             }
             idx64 = maskedIdx
         }
-        let elemStr = llvmType(elemTy)
+        let elemStr = llvmType(elemTy, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
         let gep = ir.fresh("gep")
         let loaded = ir.fresh("elem")
         ir.emit("\(gep) = getelementptr inbounds \(elemStr), ptr \(basePtr), i64 \(idx64)")
@@ -351,7 +351,7 @@ extension LLVMEmitter {
             ir.emit("\(rawAgg) = call \(aggIR) @\(llvmSym)(\(argPieces.joined(separator: ", ")))")
             return emitThrowingCallUnwrap(rawAgg: rawAgg, calleeSig: sig, into: &ir)
         }
-        let retStr = llvmType(sig.returnType, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
+        let retStr = llvmReturnType(sig.returnType, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
         let callSig = (isNative && key == "open") ? "i32 (ptr, i32, ...)" : retStr
         if sig.returnType == .void {
             ir.emit("call void @\(llvmSym)(\(argPieces.joined(separator: ", ")))")

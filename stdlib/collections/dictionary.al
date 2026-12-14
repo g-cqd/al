@@ -250,6 +250,15 @@ pub linear struct Dictionary<K, V>: EmptyInitializable, CapacityInitializable, R
         Dictionary<K, V>.findSlot(self.keysPtr, self.ctrlPtr, mask: self.bucketMask, seed: self.hashSeed, key: key) < bucketCount
     }
 
+    /// Looks up `key`, returning a tagged optional `V?` (`nil` when absent, distinguishing missing keys from stored `0`!).
+    pub fun get(self, _ key: K) -> V? {
+        if self.ctrlPtr == 0 { return nil }
+        let bucketCount: usize = self.bucketMask +% 1
+        let slot: usize = Dictionary<K, V>.findSlot(self.keysPtr, self.ctrlPtr, mask: self.bucketMask, seed: self.hashSeed, key: key)
+        if slot < bucketCount { return RawBuf.load<V>(self.valuesPtr, at: slot as u64) }
+        nil
+    }
+
     /// Looks up `key`, returning the stored value (or `0` cast to `V` if absent).
     pub subscript(self, _ key: K) -> V {
         if self.ctrlPtr == 0 { return 0 as V }

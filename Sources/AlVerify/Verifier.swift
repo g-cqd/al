@@ -35,6 +35,9 @@ public enum Verifier {
         var verifiedFunctions: Set<String> = []
         /// Functions whose `requires`/`ensures` cannot be satisfied; their `ensures` is never assumed.
         var contradictoryContracts: Set<String> = []
+        /// Active function's return type so `return` statements inside value-producing `if`/`switch`
+        /// expressions lower with the function's return sort (not the enclosing expression's `targetType`).
+        var currentReturnType: AlType = .void
         /// Trusted contracts assumed at calls, each to be shown satisfiable there (see `vacuityFailure`).
         var satisfiabilityProbes: [SatisfiabilityProbe] = []
         var enclosingType: String?
@@ -198,7 +201,7 @@ public enum Verifier {
                     for m in ext.methods {
                         append("\(ext.targetTypeName).\(m.name)", enclosing: ext.targetTypeName, fn: m)
                     }
-                case .protocolDecl, .sessionDecl, .comptimeBlock, .testDecl, .suiteDecl:
+                case .protocolDecl, .sessionDecl, .comptimeBlock, .testDecl, .suiteDecl, .typeAlias:
                     break
             }
         }

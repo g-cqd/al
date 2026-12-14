@@ -33,6 +33,8 @@ public enum Checker {
         /// `release`, or `mut` argument pass so older `.utf8`/slice/alias/local-struct borrows stay invalidated.
         var borrowOwnerGen: [String: Int] = [:]
         var borrowRefs: [String: [(owner: String, gen: Int)]] = [:]
+        /// Span bindings provably derived from the function's single input `Span` parameter (lifetime-tied return).
+        var spanDerivedFromInputParam: Set<String> = []
         /// Outer mutable non-thread-safe bindings forbidden from being captured inside `TaskGroup.run` / `async let`.
         var concurrentOuterMutable: Set<String> = []
         var ghostBindings: Set<String> = []
@@ -240,12 +242,13 @@ public enum Checker {
 
     public static func check(_ rawModule: ModuleFile) -> CheckedModule {
         var meta = ModuleMetadata()
-        let protoNormalized = normalizeProtocolsAndGenericMethods(rawModule, diagnostics: &meta.diagnostics)
-        let module = normalizeOverloadsAndDefaults(protoNormalized)
+        var (module, specializedStructs, specializedFunctions) = normalizeAndSpecializeModule(
+            rawModule,
+            diagnostics: &meta.diagnostics
+        )
         for decl in module.declarations {
             if case .enumDecl(let e) = decl { meta.enumNames.insert(e.name) }
         }
-        var specializedStructs = collectSpecializedStructs(from: module)
         for decl in module.declarations {
             collectDeclarationMetadata(decl, into: &meta)
         }
@@ -258,11 +261,6 @@ public enum Checker {
         for specStruct in specializedStructs {
             collectDeclarationMetadata(.structDecl(specStruct), into: &meta)
         }
-        var specializedFunctions = collectSpecializedFunctions(
-            from: module,
-            typeConformances: meta.typeConformances,
-            diagnostics: &meta.diagnostics
-        )
         for specFn in specializedFunctions {
             meta.registerFn(specFn, qualifiedName: specFn.name)
         }
@@ -304,7 +302,7 @@ public enum Checker {
             callEdges[item.qualified, default: []].formUnion(ctx.resolvedCallees)
         }
 
-        meta.diagnostics += safetyDiagnostics(rawModule, checkableFns, specializedStructs, specializedFunctions)
+        meta.diagnostics += safetyDiagnostics(desugaredModule, checkableFns, specializedStructs, specializedFunctions)
 
         let semantics = buildSemantics(desugaredModule, callEdges: callEdges, tables: tables, meta: &meta)
 
@@ -322,7 +320,7 @@ public enum Checker {
 }
 
 extension Checker {
-    private static func collectDeclarationMetadata(_ decl: Decl, into meta: inout ModuleMetadata) {
+    static func collectDeclarationMetadata(_ decl: Decl, into meta: inout ModuleMetadata) {
         switch decl {
             case .structDecl(let s):
                 if s.isLinear { meta.linearTypes.insert(s.name) }
@@ -358,7 +356,7 @@ extension Checker {
                 }
             case .function(let f):
                 meta.registerFn(f, qualifiedName: f.name)
-            case .sessionDecl, .comptimeBlock, .testDecl, .suiteDecl:
+            case .sessionDecl, .comptimeBlock, .testDecl, .suiteDecl, .typeAlias:
                 break
         }
     }
@@ -366,6 +364,13 @@ extension Checker {
     private static func checkFunctionBodyAndLeaks(_ body: BlockExpr, ctx: inout FunctionContext) {
         let bodyTy = checkBlock(body, ctx: &ctx)
         if let retTy = ctx.fnSigs[ctx.fnName]?.returnType {
+            if case .span = retTy.unwrappedSecret, let trail = body.trailingExpr,
+                !exprDerivesFromInputSpan(trail, ctx: ctx)
+            {
+                ctx.error(
+                    "cannot return span derived from local storage from '\(ctx.fnName)'; returned span must derive from the input Span parameter"
+                )
+            }
             checkConcreteTypeCompatibility(
                 expected: retTy,
                 actual: bodyTy,
@@ -404,7 +409,7 @@ extension Checker {
                 case .extendDecl(let ext):
                     guard ext.genericParams.isEmpty && ext.whereConstraints.isEmpty else { continue }
                     for m in ext.methods { out.append(("\(ext.targetTypeName).\(m.name)", ext.targetTypeName, m)) }
-                case .protocolDecl, .sessionDecl, .comptimeBlock, .testDecl, .suiteDecl:
+                case .protocolDecl, .sessionDecl, .comptimeBlock, .testDecl, .suiteDecl, .typeAlias:
                     break
             }
         }
@@ -513,8 +518,9 @@ extension Checker {
         }
         if let sig = ctx.fnSigs[ctx.fnName], case .fnType = sig.returnType.unwrappedSecret {
             ctx.error(
-                "non-escaping closure type cannot be returned from '\(fn.name)' (stack environment would dangle)"
+                "non-escaping closure type cannot be returned from '\(ctx.fnName)' (stack environment would dangle)"
             )
         }
+        seedSingleSpanReturnParam(fn, ctx: &ctx)
     }
 }

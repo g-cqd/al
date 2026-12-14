@@ -102,7 +102,8 @@ extension Verifier {
                     {
                         value = nil
                     } else {
-                        value = lowerValueControl(expr, env: &env, ctx: &ctx, hint: targetType).value
+                        let retHint = ctx.currentReturnType == .void ? targetType : ctx.currentReturnType
+                        value = lowerValueControl(expr, env: &env, ctx: &ctx, hint: retHint).value
                     }
                 }
                 recordExit(.returned, value: value, env: env, ctx: &ctx)

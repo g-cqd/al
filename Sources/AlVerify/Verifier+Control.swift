@@ -254,9 +254,12 @@ extension Verifier {
         ctx: inout SMTContext,
         returnType: AlType
     ) -> String {
+        let prevRetType = ctx.currentReturnType
+        ctx.currentReturnType = returnType
         let base = ctx.pathGuard.count
         ctx.exitFrames.append(ExitFrame(isLoop: false, deferDepth: ctx.deferStack.count))
         let outcome = lowerBlockPaths(body, env: &env, ctx: &ctx, targetType: returnType)
+        ctx.currentReturnType = prevRetType
         var exits = ctx.exitFrames.removeLast().exits.filter { $0.kind == .returned }
         if outcome.fallsThrough {
             exits.append(
@@ -364,9 +367,12 @@ extension Verifier {
         ctx: inout SMTContext,
         returnType: AlType
     ) -> [ExitRecord] {
+        let prevRetType = ctx.currentReturnType
+        ctx.currentReturnType = returnType
         let base = ctx.pathGuard.count
         ctx.exitFrames.append(ExitFrame(isLoop: false, deferDepth: ctx.deferStack.count))
         let outcome = lowerBlockPaths(body, env: &env, ctx: &ctx, targetType: returnType)
+        ctx.currentReturnType = prevRetType
         var exits = ctx.exitFrames.removeLast().exits
         if outcome.fallsThrough {
             exits.append(

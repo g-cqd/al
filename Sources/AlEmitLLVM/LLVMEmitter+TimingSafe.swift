@@ -223,7 +223,21 @@ extension LLVMEmitter {
         } else {
             elemBytes = 1
         }
-        let rawLen = slot.lenName ?? "0"
+        let wipePtr: String
+        let rawLen: String
+        if slot.isPointer, case .span = slot.type.unwrappedSecret {
+            let loaded = ir.fresh("wsp")
+            let p = ir.fresh("wsp_ptr")
+            let l = ir.fresh("wsp_len")
+            ir.emit("\(loaded) = load { ptr, i64 }, ptr \(slot.irName)")
+            ir.emit("\(p) = extractvalue { ptr, i64 } \(loaded), 0")
+            ir.emit("\(l) = extractvalue { ptr, i64 } \(loaded), 1")
+            wipePtr = p
+            rawLen = l
+        } else {
+            wipePtr = slot.irName
+            rawLen = slot.lenName ?? "0"
+        }
         let byteCount: String
         if elemBytes == 1 {
             byteCount = rawLen
@@ -232,8 +246,8 @@ extension LLVMEmitter {
             ir.emit("\(scaled) = mul i64 \(rawLen), \(elemBytes)")
             byteCount = scaled
         }
-        ir.emit("call void @llvm.memset.p0.i64(ptr \(slot.irName), i8 0, i64 \(byteCount), i1 true)")
-        ir.emit("call void asm sideeffect \"\", \"r,~{memory}\"(ptr \(slot.irName))")
+        ir.emit("call void @llvm.memset.p0.i64(ptr \(wipePtr), i8 0, i64 \(byteCount), i1 true)")
+        ir.emit("call void asm sideeffect \"\", \"r,~{memory}\"(ptr \(wipePtr))")
     }
 
     static func emitConstantTimeIntrinsic(method: String, args: [CallArg], into ir: inout IRBuilder) -> String? {
@@ -299,20 +313,34 @@ extension LLVMEmitter {
     }
 
     static func emitHeapReleaseIntrinsic(method: String, slot: LocalSlot, into ir: inout IRBuilder) -> String? {
+        let heapPtr: String
+        let heapLen: String
+        if slot.isPointer, case .span = slot.type.unwrappedSecret {
+            let loaded = ir.fresh("hsp")
+            let p = ir.fresh("hsp_ptr")
+            let l = ir.fresh("hsp_len")
+            ir.emit("\(loaded) = load { ptr, i64 }, ptr \(slot.irName)")
+            ir.emit("\(p) = extractvalue { ptr, i64 } \(loaded), 0")
+            ir.emit("\(l) = extractvalue { ptr, i64 } \(loaded), 1")
+            heapPtr = p
+            heapLen = l
+        } else {
+            heapPtr = slot.irName
+            heapLen = slot.lenName ?? "0"
+        }
         if method == "free" || method == "free_u32" || method == "free_f32" || method == "free_u64" {
             ir.runtime.needsHeapAlloc = true
-            ir.emit("call void @free(ptr \(slot.irName))")
+            ir.emit("call void @free(ptr \(heapPtr))")
             return "0"
         }
         if method == "munmap" || method == "munmap_u64" {
             ir.runtime.needsMmap = true
             emitVolatileWipe(slot: slot, into: &ir)
             let scale = method == "munmap_u64" ? 8 : 1
-            let len = slot.lenName ?? "0"
             let bytes = ir.fresh("unmap_bytes")
-            ir.emit("\(bytes) = mul i64 \(len), \(scale)")
+            ir.emit("\(bytes) = mul i64 \(heapLen), \(scale)")
             let rc = ir.fresh("unmap_rc")
-            ir.emit("\(rc) = call i32 @munmap(ptr \(slot.irName), i64 \(bytes))")
+            ir.emit("\(rc) = call i32 @munmap(ptr \(heapPtr), i64 \(bytes))")
             return "0"
         }
         return nil

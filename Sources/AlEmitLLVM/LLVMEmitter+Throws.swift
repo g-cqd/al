@@ -54,7 +54,7 @@ extension LLVMEmitter {
         } else if fnRet == .void {
             ir.emitTerminator("ret void")
         } else {
-            let retIR = llvmType(fnRet, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
+            let retIR = llvmReturnType(fnRet, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
             ir.emitTerminator("ret \(retIR) \(value ?? "0")")
         }
     }

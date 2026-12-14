@@ -56,6 +56,8 @@ extension Parser {
                 return .structDecl(try parseStructDecl(mods: mods))
             case .kwEnum:
                 return .enumDecl(try parseEnumDecl(mods: mods))
+            case .kwType:
+                return .typeAlias(try parseTypeAliasDecl(mods: mods))
             default:
                 throw ParseError(message: "expected declaration, found '\(text(current))'", offset: current.offset)
         }

@@ -122,16 +122,17 @@ pub struct AstParseExt {
         0
     }
 
-    /// Skips a `spec { ... }` block, returning `128` if `div` appears inside `effects` (allowing unbounded loops).
+    /// Skips a `spec { ... }` block, returning `128` if `div` and `256` if `no_alloc` appear inside `effects`.
     pub fun skipSpecAndScanDiv(_ src: Span<u8>, _ tokens: Span<u64>, mut st: Span<u32>) -> u32 {
         if tokenKind(AstArena.cur(tokens, st)) != 33 { return 0 }
-        let _o: u32 = AstArena.bump(tokens, mut st); var depth: u32 = 1; var divFlag: u32 = 0
+        let _o: u32 = AstArena.bump(tokens, mut st); var depth: u32 = 1; var flags: u32 = 0
         for depth > 0 && tokenKind(AstArena.cur(tokens, st)) != 0 limit tokens.count {
             let cur: u64 = AstArena.cur(tokens, st); let k: u8 = tokenKind(cur)
             if k == 33 { depth = depth +% 1 } else if k == 34 { depth = depth -% 1 }
-            else if AstArena.tokenIsWord(src, cur, 0x766964, len: 3) { divFlag = 128 }
+            else if AstArena.tokenIsWord(src, cur, 0x766964, len: 3) { flags = flags | 128 }
+            else if AstArena.tokenIsWord(src, cur, 0x636F6C6C615F6F6E, len: 8) { flags = flags | 256 }
             let _x: u32 = AstArena.bump(tokens, mut st)
         }
-        divFlag
+        flags
     }
 }

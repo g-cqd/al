@@ -1551,7 +1551,7 @@ AL_INTERNAL uint32_t CfgAnalysis__computeLiveness(size_t blockCount, al_span_u32
                     }
                 }
             }
-            const uint64_t inMask = (useMasks.ptr[b] | (outMask & (definitionMasks.ptr[b] ^ -1)));
+            const uint64_t inMask = (useMasks.ptr[b] | (outMask & (definitionMasks.ptr[b] ^ 18446744073709551615ULL)));
             if ((outMask != liveOut.ptr[b]) || (inMask != liveIn.ptr[b])) {
                 liveOut.ptr[b] = outMask;
                 liveIn.ptr[b] = inMask;
@@ -1593,7 +1593,7 @@ AL_INTERNAL uint64_t CfgAnalysis__computeHeldExits(size_t blockCount, al_span_u3
     for (size_t _ = 0; _ < 64; ++_) {
         bool changed = false;
         for (size_t b = 0; b < blockCount; ++b) {
-            const uint64_t heldOutValue = ((heldIn.ptr[b] & (killMasks.ptr[b] ^ -1)) | generateMasks.ptr[b]);
+            const uint64_t heldOutValue = ((heldIn.ptr[b] & (killMasks.ptr[b] ^ 18446744073709551615ULL)) | generateMasks.ptr[b]);
             if (heldOutValue != heldOut.ptr[b]) {
                 heldOut.ptr[b] = heldOutValue;
                 changed = true;

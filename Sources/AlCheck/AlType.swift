@@ -77,6 +77,19 @@ public indirect enum AlType: Sendable, Equatable, Hashable {
 
     public var isInt: Bool { isSignedInt || isUnsignedInt }
 
+    /// Returns `true` iff every value of `self` is exactly representable in `target`
+    /// without truncation, sign flip, or precision loss (`u8 -> u16/u32/u64/usize/i32/i64`, `f32 -> f64`).
+    public func canLosslesslyWiden(to target: AlType) -> Bool {
+        let s = unwrappedSecret
+        let t = target.unwrappedSecret
+        if s == t { return true }
+        if s == .f32 && t == .f64 { return true }
+        guard let sw = s.portableBitWidth, let tw = t.portableBitWidth, s.isInt, t.isInt else { return false }
+        if s.isSignedInt == t.isSignedInt { return sw <= tw }
+        if !s.isSignedInt && t.isSignedInt { return sw < tw }
+        return false
+    }
+
     /// Portable 64-bit ABI bit width for formal verification (`usize` matches 64-bit native ABI).
     public var portableBitWidth: Int? {
         switch unwrappedSecret {

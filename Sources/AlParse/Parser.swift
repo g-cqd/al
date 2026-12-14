@@ -177,6 +177,19 @@ public struct Parser: Sendable {
         )
     }
 
+    mutating func parseTypeAliasDecl(mods: DeclModifiers) throws(ParseError) -> TypeAliasDecl {
+        advance()  // consume 'type'
+        let name = try expectIdent("type alias name")
+        try expect(.eq, "'='")
+        let underlying = try parseType()
+        var pred: Expr?
+        if isIdent("where") {
+            advance()
+            pred = try parseExpr()
+        }
+        return TypeAliasDecl(visibility: mods.visibility, name: name, underlying: underlying, wherePredicate: pred)
+    }
+
     private mutating func parseSafetyPolicy() -> SafetyPolicy {
         if isIdent("draft") {
             advance()

@@ -57,6 +57,15 @@ extension LLVMEmitter {
                 guard let slot = ir.locals[sName],
                     case .span(let elemTy) = slot.type.unwrappedSecret
                 else { return nil }
+                if slot.isPointer {
+                    let loaded = ir.fresh("vsp")
+                    let p = ir.fresh("vsp_ptr")
+                    let l = ir.fresh("vsp_len")
+                    ir.emit("\(loaded) = load { ptr, i64 }, ptr \(slot.irName)")
+                    ir.emit("\(p) = extractvalue { ptr, i64 } \(loaded), 0")
+                    ir.emit("\(l) = extractvalue { ptr, i64 } \(loaded), 1")
+                    return (p, l, elemTy)
+                }
                 return (slot.irName, slot.lenName ?? "0", elemTy)
             case .stringLit(let raw):
                 let (sym, byteLen) = ir.stringPool.internWithLength(raw)
@@ -84,6 +93,8 @@ extension LLVMEmitter {
                 )
                 let elemTy: AlType = method == "makeSpanU64" ? .u64 : (method == "makeSpanU32" ? .u32 : .u8)
                 return (ptrVal, lenVal, elemTy)
+            case .call:
+                return emitCallSpanPair(expr, into: &ir)
             case .slice(let base, let startExpr, let endExpr, let inclusive):
                 return emitSliceSpanPair(
                     base: base,
@@ -144,6 +155,9 @@ extension LLVMEmitter {
                     || (e.trailingExpr.map { exprProducesSpan($0, ir: ir) } ?? false)
             case .switchExpr(_, let arms):
                 return arms.contains { $0.body.trailingExpr.map { exprProducesSpan($0, ir: ir) } == true }
+            case .call:
+                if case .span = inferExprType(expr, ir: ir, hint: .void).unwrappedSecret { return true }
+                return false
             case .block(let b):
                 return b.trailingExpr.map { exprProducesSpan($0, ir: ir) } ?? false
             default:
@@ -273,7 +287,23 @@ extension LLVMEmitter {
             let gLbl = ir.freshLabel("swsp_grd")
             ir.emitTerminator("br i1 \(cond), label %\(gLbl), label %\(nextLbl)")
             ir.label(gLbl)
+            let savedLocals = ir.locals
+            if let eName = disc.enumName, let eVal = disc.enumVal, let layout = disc.enumLayout,
+                case .enumCase(let cName, let bindings)? = arm.patterns.first,
+                let bindName = bindings.first,
+                let cLayout = layout.case(cName),
+                let pTy = cLayout.payloadType
+            {
+                bindEnumCasePayload(
+                    enumName: eName,
+                    subVal: eVal,
+                    bindName: bindName,
+                    payloadType: pTy,
+                    into: &ir
+                )
+            }
             let gVal = emitExpr(guardExpr, hint: .bool, into: &ir)
+            ir.locals = savedLocals
             ir.emitTerminator("br i1 \(gVal), label %\(bodyLbl), label %\(nextLbl)")
         } else {
             ir.emitTerminator("br i1 \(cond), label %\(bodyLbl), label %\(nextLbl)")
@@ -433,71 +463,11 @@ extension LLVMEmitter {
             ir.emit("\(bothOk) = and i1 \(ordOk), \(hiOk)")
             emitTrapGuard(cond: bothOk, into: &ir)
         }
-        let elemStr = llvmType(elemTy)
+        let elemStr = llvmType(elemTy, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
         let newPtr = ir.fresh("slice_ptr")
         let newLen = ir.fresh("slice_len")
         ir.emit("\(newPtr) = getelementptr inbounds \(elemStr), ptr \(basePtr), i64 \(loVal)")
         ir.emit("\(newLen) = sub i64 \(effHi), \(loVal)")
         return (newPtr, newLen, elemTy)
-    }
-
-    /// Zero-copy `string.utf8` view: supports both 24-byte inline SSO (`byteCapacity & 0x8000_0000_0000_0000 != 0`)
-    /// and heap-backed `String` (as well as `Array` with `dataPtr`/`elementCount`).
-    private static func emitStringUtf8SpanPair(
-        _ base: Expr,
-        into ir: inout IRBuilder
-    ) -> (ptr: String, len: String, elemTy: AlType)? {
-        let baseTy = inferExprType(base, ir: ir, hint: .linear("String"))
-        let typeName: String? =
-            switch baseTy.unwrappedSecret {
-                case .linear(let n), .structType(let n): n
-                default: nil
-            }
-        guard let typeName, let layout = ir.structLayouts[typeName],
-            let ptrIdx = layout.fields.firstIndex(where: { $0.name == "dataPtr" }),
-            let lenIdx = layout.fields.firstIndex(where: { $0.name == "elementCount" || $0.name == "byteCount" })
-        else { return nil }
-        let stIR = "%struct.\(typeName)"
-        let capIdx = layout.fields.firstIndex(where: { $0.name == "byteCapacity" })
-        let basePtr: String
-        if case .ident(let name) = base, let slot = ir.locals[name], slot.isPointer {
-            basePtr = slot.irName
-        } else {
-            let stVal = emitExpr(base, hint: baseTy, into: &ir)
-            let tmp = ir.fresh("utf8_tmp")
-            ir.emit("\(tmp) = alloca \(stIR)")
-            ir.emit("store \(stIR) \(stVal), ptr \(tmp)")
-            basePtr = tmp
-        }
-        let pGep = ir.fresh("utf8_pgep")
-        let pVal = ir.fresh("utf8_pi64")
-        let lGep = ir.fresh("utf8_lgep")
-        let lVal = ir.fresh("utf8_len")
-        ir.emit("\(pGep) = getelementptr inbounds \(stIR), ptr \(basePtr), i32 0, i32 \(ptrIdx)")
-        ir.emit("\(pVal) = load i64, ptr \(pGep)")
-        ir.emit("\(lGep) = getelementptr inbounds \(stIR), ptr \(basePtr), i32 0, i32 \(lenIdx)")
-        ir.emit("\(lVal) = load i64, ptr \(lGep)")
-        let heapPtr = ir.fresh("utf8_hptr")
-        ir.emit("\(heapPtr) = inttoptr i64 \(pVal) to ptr")
-        if let capIdx {
-            // 24-byte inline SSO check: high bit of `byteCapacity` (`(cap >> 63) != 0`) marks inline storage!
-            // When inline, bytes live right at `&self` (field 0..15) and length is `(cap >> 56) & 0x7F`.
-            let cGep = ir.fresh("utf8_cgep")
-            let cVal = ir.fresh("utf8_cap")
-            let isSSO = ir.fresh("utf8_sso")
-            let ssoSh = ir.fresh("utf8_sh")
-            let ssoLen = ir.fresh("utf8_slen")
-            let finalPtr = ir.fresh("utf8_ptr")
-            let finalLen = ir.fresh("utf8_flen")
-            ir.emit("\(cGep) = getelementptr inbounds \(stIR), ptr \(basePtr), i32 0, i32 \(capIdx)")
-            ir.emit("\(cVal) = load i64, ptr \(cGep)")
-            ir.emit("\(isSSO) = icmp slt i64 \(cVal), 0")
-            ir.emit("\(ssoSh) = lshr i64 \(cVal), 56")
-            ir.emit("\(ssoLen) = and i64 \(ssoSh), 127")
-            ir.emit("\(finalPtr) = select i1 \(isSSO), ptr \(basePtr), ptr \(heapPtr)")
-            ir.emit("\(finalLen) = select i1 \(isSSO), i64 \(ssoLen), i64 \(lVal)")
-            return (finalPtr, finalLen, .u8)
-        }
-        return (heapPtr, lVal, .u8)
     }
 }

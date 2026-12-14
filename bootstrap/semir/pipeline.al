@@ -82,66 +82,114 @@ pub struct SemPipeline {
 
     private fun isUnaryKind(_ k: u32) -> bool { k == 35 || k == 40 || k == 41 || k == 44 }
 
+    private fun ternaryTaint(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ tbl: Span<u32>, node: u32, depth: u32
+    ) -> u8 {
+        let cT: u8 = SemPipeline.exprTaint(src, tokens, ast, extra, tbl, node: AstArena.nodeA(ast, node), depth: depth +% 1)
+        let p: usize = AstArena.nodeB(ast, node) as usize
+        var armsT: u8 = 0
+        if p +% 1 < extra.count {
+            armsT = SemPipeline.exprTaint(src, tokens, ast, extra, tbl, node: extra[p], depth: depth +% 1)
+            armsT = armsT | SemPipeline.exprTaint(src, tokens, ast, extra, tbl, node: extra[p +% 1], depth: depth +% 1)
+        }
+        cT | armsT | ((cT & 1) != 0 ? 4 : 0)
+    }
+
     private fun exprTaint(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ tbl: Span<u32>, node: u32, depth: u32
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ tbl: Span<u32>, node: u32, depth: u32
     ) -> u8 {
         if node == 0 || depth > 24 || tbl.count == 0 || tbl[0] == 0 { return 0 }
         let k: u32 = AstArena.nodeKind(ast, node)
         if k == 34 { return SemPipeline.lookupTaint(tbl, target: SemPipeline.hashIdentTok(src, tokens, tokIdx: AstArena.nodeToken(ast, node))) }
+        if k == 37 { return SemPipeline.ternaryTaint(src, tokens, ast, extra, tbl, node: node, depth: depth) }
         if k == 36 || k == 39 {
-            let aT: u8 = SemPipeline.exprTaint(src, tokens, ast, tbl, node: AstArena.nodeA(ast, node), depth: depth +% 1)
-            return aT | SemPipeline.exprTaint(src, tokens, ast, tbl, node: AstArena.nodeB(ast, node), depth: depth +% 1)
+            let aT: u8 = SemPipeline.exprTaint(src, tokens, ast, extra, tbl, node: AstArena.nodeA(ast, node), depth: depth +% 1)
+            let bT: u8 = SemPipeline.exprTaint(src, tokens, ast, extra, tbl, node: AstArena.nodeB(ast, node), depth: depth +% 1)
+            return aT | bT | ((k == 39 && (bT & 1) != 0) ? 4 : 0)
         }
-        if SemPipeline.isUnaryKind(k) { return SemPipeline.exprTaint(src, tokens, ast, tbl, node: AstArena.nodeA(ast, node), depth: depth +% 1) }
-        0
+        SemPipeline.isUnaryKind(k) ? SemPipeline.exprTaint(src, tokens, ast, extra, tbl, node: AstArena.nodeA(ast, node), depth: depth +% 1) : 0
     }
 
     private fun taintMismatchErrs(valTaint: u8, allowedQual: u8) -> usize {
         let sErr: usize = ((valTaint & 1) != 0 && (allowedQual & 1) == 0) ? 1 : 0
         let uErr: usize = ((valTaint & 2) != 0 && (allowedQual & 2) == 0) ? 1 : 0
-        sErr +% uErr
+        let scErr: usize = (valTaint & 4) != 0 ? 1 : 0
+        sErr +% uErr +% scErr
     }
 
     private fun auditBindIfc(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, mut tbl: Span<u32>, st: u32
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, mut tbl: Span<u32>, st: u32
     ) -> usize {
-        let vt: u8 = SemPipeline.exprTaint(src, tokens, ast, tbl, node: AstArena.nodeB(ast, st), depth: 0)
+        let vt: u8 = SemPipeline.exprTaint(src, tokens, ast, extra, tbl, node: AstArena.nodeB(ast, st), depth: 0)
         let dq: u8 = SemPipeline.extractTypeQual(ast, typeNode: AstArena.nodeA(ast, st))
         let h: u32 = SemPipeline.hashIdentTok(src, tokens, tokIdx: AstArena.nodeToken(ast, st))
         SemPipeline.recordTaint(mut tbl, h: h, m: (vt | dq) & 3)
         SemPipeline.taintMismatchErrs(valTaint: vt, allowedQual: dq)
     }
 
-    private fun auditIfOrLoopIfc(
+    private fun auditLoopIfc(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         mut tbl: Span<u32>, retQual: u8, st: u32, sk: u32, depth: u32
     ) -> usize {
-        let condT: u8 = SemPipeline.exprTaint(src, tokens, ast, tbl, node: AstArena.nodeA(ast, st), depth: 0)
-        var errs: usize = (condT & 1) != 0 ? 1 : 0
+        var errs: usize = 0
+        if sk == 17 {
+            let rOff: usize = AstArena.nodeA(ast, st) as usize
+            if rOff +% 1 < extra.count && (SemPipeline.exprTaint(src, tokens, ast, extra, tbl, node: extra[rOff +% 1], depth: 0) & 5) != 0 { errs = errs +% 1 }
+        } else if sk == 18 && (SemPipeline.exprTaint(src, tokens, ast, extra, tbl, node: AstArena.nodeA(ast, st), depth: 0) & 5) != 0 {
+            errs = errs +% 1
+        }
+        errs +% SemPipeline.auditBlockIfc(src, tokens, ast, extra, mut tbl, retQual: retQual, blk: AstArena.nodeB(ast, st), depth: depth +% 1)
+    }
+
+    private fun auditSwitchIfc(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        mut tbl: Span<u32>, retQual: u8, st: u32, depth: u32
+    ) -> usize {
+        var errs: usize = (SemPipeline.exprTaint(src, tokens, ast, extra, tbl, node: AstArena.nodeA(ast, st), depth: 0) & 5) != 0 ? 1 : 0
+        let aOff: usize = AstArena.nodeB(ast, st) as usize; let aCnt: usize = AstArena.nodeAux(ast, st) as usize
+        for j in 0..aCnt {
+            if aOff +% j < extra.count {
+                errs = errs +% SemPipeline.auditBlockIfc(src, tokens, ast, extra, mut tbl, retQual: retQual, blk: AstArena.nodeB(ast, extra[aOff +% j]), depth: depth +% 1)
+            }
+        }
+        errs
+    }
+
+    private fun auditControlIfc(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        mut tbl: Span<u32>, retQual: u8, st: u32, sk: u32, depth: u32
+    ) -> usize {
+        if sk == 15 { return SemPipeline.auditSwitchIfc(src, tokens, ast, extra, mut tbl, retQual: retQual, st: st, depth: depth) }
+        if sk != 14 { return SemPipeline.auditLoopIfc(src, tokens, ast, extra, mut tbl, retQual: retQual, st: st, sk: sk, depth: depth) }
+        var errs: usize = (SemPipeline.exprTaint(src, tokens, ast, extra, tbl, node: AstArena.nodeA(ast, st), depth: 0) & 5) != 0 ? 1 : 0
         let pair: usize = AstArena.nodeB(ast, st) as usize
-        if sk == 14 && pair +% 1 < extra.count {
+        if pair +% 1 < extra.count {
             errs = errs +% SemPipeline.auditBlockIfc(src, tokens, ast, extra, mut tbl, retQual: retQual, blk: extra[pair], depth: depth +% 1)
             errs = errs +% SemPipeline.auditBlockIfc(src, tokens, ast, extra, mut tbl, retQual: retQual, blk: extra[pair +% 1], depth: depth +% 1)
         }
         errs
     }
 
+    private fun isControlStmt(_ sk: u32) -> bool { sk == 14 || sk == 15 || sk == 17 || sk == 18 || sk == 47 }
+
     private fun auditStmtIfc(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         mut tbl: Span<u32>, retQual: u8, st: u32, isLast: bool, depth: u32
     ) -> usize {
         let sk: u32 = AstArena.nodeKind(ast, st)
-        if sk == 11 || sk == 12 { return SemPipeline.auditBindIfc(src, tokens, ast, mut tbl, st: st) }
+        if sk == 11 || sk == 12 { return SemPipeline.auditBindIfc(src, tokens, ast, extra, mut tbl, st: st) }
         if sk == 13 {
-            let vt: u8 = SemPipeline.exprTaint(src, tokens, ast, tbl, node: AstArena.nodeB(ast, st), depth: 0)
-            let lt: u8 = SemPipeline.exprTaint(src, tokens, ast, tbl, node: AstArena.nodeA(ast, st), depth: 0)
+            let vt: u8 = SemPipeline.exprTaint(src, tokens, ast, extra, tbl, node: AstArena.nodeB(ast, st), depth: 0)
+            let lt: u8 = SemPipeline.exprTaint(src, tokens, ast, extra, tbl, node: AstArena.nodeA(ast, st), depth: 0)
             return SemPipeline.taintMismatchErrs(valTaint: vt, allowedQual: lt)
         }
-        if sk == 14 || sk == 18 {
-            return SemPipeline.auditIfOrLoopIfc(src, tokens, ast, extra, mut tbl, retQual: retQual, st: st, sk: sk, depth: depth)
+        if SemPipeline.isControlStmt(sk) {
+            return SemPipeline.auditControlIfc(src, tokens, ast, extra, mut tbl, retQual: retQual, st: st, sk: sk, depth: depth)
         }
-        if sk == 19 || (sk == 22 && isLast) {
-            return SemPipeline.taintMismatchErrs(valTaint: SemPipeline.exprTaint(src, tokens, ast, tbl, node: AstArena.nodeA(ast, st), depth: 0), allowedQual: retQual)
+        if sk == 19 || sk == 22 {
+            let et: u8 = SemPipeline.exprTaint(src, tokens, ast, extra, tbl, node: AstArena.nodeA(ast, st), depth: 0)
+            if sk == 19 || isLast { return SemPipeline.taintMismatchErrs(valTaint: et, allowedQual: retQual) }
+            return (et & 4) != 0 ? 1 : 0
         }
         0
     }
@@ -214,6 +262,26 @@ pub struct SemPipeline {
             statsOut[4] = statsOut[4] ^ ((bodyDig[0] & 0xFFFF_FFFF) as u32)
         }
         totalErrs
+    }
+
+    /// Detects whether a function body token range contains a `HeapBuf` allocation (`effAlloc = 16`).
+    pub fun bodyDirectEffectMask(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, bodyNode: u32) -> u64 {
+        if bodyNode == 0 { return 0 }
+        let startTok: usize = AstArena.nodeToken(ast, bodyNode) as usize
+        if startTok >= tokens.count { return 0 }
+        var depth: u32 = 0; var sawOpen: bool = false
+        for i in startTok..tokens.count {
+            let t: u64 = tokens[i]; let k: u8 = tokenKind(t)
+            if k == 0 { break }
+            if k == 33 { depth = depth +% 1; sawOpen = true }
+            else if k == 34 {
+                if depth <= 1 { break }
+                depth = depth -% 1
+            } else if sawOpen && AstArena.tokenIsWord(src, t, 0x66754270616548, len: 7) {
+                return SemEffectCheck.effAlloc()
+            }
+        }
+        0
     }
 
     /// Audits module-level transitive effects (`no_alloc`, `no_recursion`, `unsafe`, `io<Cap>`, `constant_time`)

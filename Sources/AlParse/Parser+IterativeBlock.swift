@@ -13,7 +13,10 @@ extension Parser {
         case forCond(cond: Expr, invariant: Expr?, limit: Expr?)
         case ifThen(cond: Expr, chain: [(cond: Expr, thenBranch: BlockExpr)], isExprRoot: Bool)
         case ifElse(cond: Expr, thenBranch: BlockExpr, chain: [(cond: Expr, thenBranch: BlockExpr)], isExprRoot: Bool)
+        case ifLetThen(binding: String, subject: Expr, isExprRoot: Bool)
+        case ifLetElse(binding: String, subject: Expr, thenBranch: BlockExpr, isExprRoot: Bool)
         case guardElse(cond: Expr, offset: Int)
+        case guardLetElse(binding: String, subject: Expr, offset: Int)
     }
 
     struct BlockFrame {
@@ -46,18 +49,26 @@ extension Parser {
 
     mutating func parseIfExprIterative() throws(ParseError) -> Expr {
         try expect(.kwIf, "'if'")
-        let saved = disallowTrailingBlock
-        disallowTrailingBlock = true
-        let cond = try parseExpr()
-        disallowTrailingBlock = saved
+        let kind: BlockContainer
+        if current.kind == .kwLet {
+            advance()
+            let binding = try expectIdent("optional binding name")
+            try expect(.eq, "'='")
+            let saved = disallowTrailingBlock
+            disallowTrailingBlock = true
+            let subject = try parseExpr()
+            disallowTrailingBlock = saved
+            kind = .ifLetThen(binding: binding, subject: subject, isExprRoot: true)
+        } else {
+            let saved = disallowTrailingBlock
+            disallowTrailingBlock = true
+            let cond = try parseExpr()
+            disallowTrailingBlock = saved
+            kind = .ifThen(cond: cond, chain: [], isExprRoot: true)
+        }
         let node = syntaxBuilder.beginNode(.block, startToken: cursor)
         try expect(.lBrace, "'{'")
-        let initial = BlockFrame(
-            nodeID: node,
-            stmts: [],
-            activeStmtNode: nil,
-            kind: .ifThen(cond: cond, chain: [], isExprRoot: true)
-        )
+        let initial = BlockFrame(nodeID: node, stmts: [], activeStmtNode: nil, kind: kind)
         let res = try runBlockMachine(initialFrame: initial)
         if case .expr(let e) = res { return e }
         return .boolLit(false)
@@ -118,19 +129,42 @@ extension Parser {
         if isIdent("guard") {
             let guardOffset = current.offset
             advance()
-            let saved = disallowTrailingBlock
-            disallowTrailingBlock = true
-            let cond = try parseExpr()
-            disallowTrailingBlock = saved
-            try expect(.kwElse, "'else'")
-            container = .guardElse(cond: cond, offset: guardOffset)
+            if current.kind == .kwLet {
+                advance()
+                let binding = try expectIdent("optional binding name")
+                try expect(.eq, "'='")
+                let saved = disallowTrailingBlock
+                disallowTrailingBlock = true
+                let subject = try parseExpr()
+                disallowTrailingBlock = saved
+                try expect(.kwElse, "'else'")
+                container = .guardLetElse(binding: binding, subject: subject, offset: guardOffset)
+            } else {
+                let saved = disallowTrailingBlock
+                disallowTrailingBlock = true
+                let cond = try parseExpr()
+                disallowTrailingBlock = saved
+                try expect(.kwElse, "'else'")
+                container = .guardElse(cond: cond, offset: guardOffset)
+            }
         } else if current.kind == .kwIf {
             advance()
-            let saved = disallowTrailingBlock
-            disallowTrailingBlock = true
-            let cond = try parseExpr()
-            disallowTrailingBlock = saved
-            container = .ifThen(cond: cond, chain: [], isExprRoot: false)
+            if current.kind == .kwLet {
+                advance()
+                let binding = try expectIdent("optional binding name")
+                try expect(.eq, "'='")
+                let saved = disallowTrailingBlock
+                disallowTrailingBlock = true
+                let subject = try parseExpr()
+                disallowTrailingBlock = saved
+                container = .ifLetThen(binding: binding, subject: subject, isExprRoot: false)
+            } else {
+                let saved = disallowTrailingBlock
+                disallowTrailingBlock = true
+                let cond = try parseExpr()
+                disallowTrailingBlock = saved
+                container = .ifThen(cond: cond, chain: [], isExprRoot: false)
+            }
         } else if isIdent("while") {
             advance()
             let savedDisallow = disallowTrailingBlock
@@ -208,23 +242,39 @@ extension Parser {
                 let fullExpr = try maybeContinueInfix(expr)
                 try finishChildStmt(.expr(fullExpr), into: &frames)
                 return nil
+            case .ifLetThen(let binding, let subject, let isExprRoot):
+                return try completeIfLetThen(
+                    binding: binding,
+                    subject: subject,
+                    thenBlock: completed,
+                    isExprRoot: isExprRoot,
+                    frames: &frames
+                )
+            case .ifLetElse(let binding, let subject, let thenBlock, let isExprRoot):
+                return try completeIfLetElse(
+                    binding: binding,
+                    subject: subject,
+                    thenBlock: thenBlock,
+                    elseBlock: completed,
+                    isExprRoot: isExprRoot,
+                    frames: &frames
+                )
             case .guardElse(let cond, let offset):
-                guard Self.blockExitsScope(completed) else {
-                    throw ParseError(
-                        message:
-                            "'guard' body must exit the current scope via 'return', 'throw', 'break', or 'continue'",
-                        offset: offset
-                    )
-                }
-                try finishChildStmt(
-                    .expr(.ifExpr(cond: .unary(.not, cond), thenBranch: completed, elseBranch: nil)),
-                    into: &frames
+                try finishGuardElse(cond: cond, offset: offset, completed: completed, frames: &frames)
+                return nil
+            case .guardLetElse(let binding, let subject, let offset):
+                try finishGuardLetElse(
+                    binding: binding,
+                    subject: subject,
+                    offset: offset,
+                    completed: completed,
+                    frames: &frames
                 )
                 return nil
         }
     }
 
-    private static func blockExitsScope(_ block: BlockExpr) -> Bool {
+    static func blockExitsScope(_ block: BlockExpr) -> Bool {
         for stmt in block.statements {
             switch stmt {
                 case .returnStmt, .throwStmt, .breakStmt, .continueStmt:
@@ -292,7 +342,7 @@ extension Parser {
         return nil
     }
 
-    private mutating func maybeContinueInfix(_ expr: Expr) throws(ParseError) -> Expr {
+    mutating func maybeContinueInfix(_ expr: Expr) throws(ParseError) -> Expr {
         if !(current.newlineBefore && !isContinuationToken(current.kind)),
             binaryOpInfo() != nil || current.kind == .question || current.kind == .kwAs
                 || current.kind == .dotDot || current.kind == .dotDotEq
@@ -302,7 +352,7 @@ extension Parser {
         return expr
     }
 
-    private mutating func finishChildStmt(_ stmt: Stmt, into frames: inout [BlockFrame]) throws(ParseError) {
+    mutating func finishChildStmt(_ stmt: Stmt, into frames: inout [BlockFrame]) throws(ParseError) {
         guard !frames.isEmpty else { return }
         let parentIdx = frames.count - 1
         if let stmtNode = frames[parentIdx].activeStmtNode {

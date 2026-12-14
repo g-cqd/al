@@ -231,6 +231,25 @@ public enum Decl: Sendable, Equatable {
     case comptimeBlock(BlockExpr)
     case testDecl(TestDecl)
     case suiteDecl(SuiteDecl)
+    case typeAlias(TypeAliasDecl)
+}
+
+/// Top-level type alias or verified refinement subtype:
+/// `pub type Port = u16 where value >= 1 && value <= 65535`
+public struct TypeAliasDecl: Sendable, Equatable {
+    public let visibility: Visibility
+    public let name: String
+    public let underlying: TypeExpr
+    public let wherePredicate: Expr?
+
+    public var isPublic: Bool { visibility == .public }
+
+    public init(visibility: Visibility, name: String, underlying: TypeExpr, wherePredicate: Expr? = nil) {
+        self.visibility = visibility
+        self.name = name
+        self.underlying = underlying
+        self.wherePredicate = wherePredicate
+    }
 }
 
 public struct GenericParam: Sendable, Equatable {

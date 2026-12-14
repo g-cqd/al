@@ -17,7 +17,9 @@ extension LLVMEmitter {
         }
         var result = "0"
         if !ir.terminated, let trailing = block.trailingExpr {
-            if case .ifExpr(let cond, let thenB, let elseB) = trailing {
+            if case .span(let elemTy) = targetType.unwrappedSecret {
+                result = emitSpanAggregate(trailing, expectedElemType: elemTy, into: &ir)
+            } else if case .ifExpr(let cond, let thenB, let elseB) = trailing {
                 if elseB == nil || targetType == .void {
                     emitIfStmt(cond: cond, thenB: thenB, elseB: elseB, retType: retTy, into: &ir)
                 } else if let elseB, !thenB.statements.isEmpty || !elseB.statements.isEmpty {
@@ -137,19 +139,7 @@ extension LLVMEmitter {
                 emitIndexAssign(target: target, idx: idx, val: val, into: &ir)
 
             case .returnStmt(let expr):
-                let fnRet = ir.currentReturnType
-                if let expr {
-                    let val = emitExpr(expr, hint: fnRet, into: &ir)
-                    let coerced = coerceValue(
-                        val,
-                        from: inferExprType(expr, ir: ir, hint: fnRet),
-                        to: fnRet,
-                        into: &ir
-                    )
-                    emitReturnSuccess(value: coerced, into: &ir)
-                } else {
-                    emitReturnSuccess(value: nil, into: &ir)
-                }
+                emitReturnStmt(expr, into: &ir)
 
             case .throwStmt(let expr):
                 emitThrowStmt(expr, into: &ir)
@@ -198,9 +188,14 @@ extension LLVMEmitter {
         retType: AlType,
         into ir: inout IRBuilder
     ) {
-        if emitBufferBindingIfNeeded(name: name, val: val, into: &ir) { return }
+        if emitBufferBindingIfNeeded(name: name, val: val, into: &ir) {
+            if let cur = ir.locals[name], case .span(let elemTy) = cur.type.unwrappedSecret, !cur.isPointer {
+                storeVarSpanSlot(name: name, ptr: cur.irName, len: cur.lenName ?? "0", elemTy: elemTy, into: &ir)
+            }
+            return
+        }
         if let (sPtr, sLen, elemTy) = emitSpanPair(val, into: &ir) {
-            ir.locals[name] = LocalSlot(irName: sPtr, type: .span(elemTy), isPointer: false, lenName: sLen)
+            storeVarSpanSlot(name: name, ptr: sPtr, len: sLen, elemTy: elemTy, into: &ir)
             return
         }
         let ty = tyExpr.map(resolveTypeExpr) ?? inferExprType(val, ir: ir, hint: retType)
@@ -304,6 +299,11 @@ extension LLVMEmitter {
 
     private static func emitAssign(target: String, op: AssignOp, val: Expr, into ir: inout IRBuilder) {
         guard let slot = ir.locals[target], slot.isPointer else { return }
+        if case .span(let elemTy) = slot.type.unwrappedSecret {
+            let agg = emitSpanAggregate(val, expectedElemType: elemTy, into: &ir)
+            ir.emit("store { ptr, i64 } \(agg), ptr \(slot.irName)")
+            return
+        }
         let tyStr = llvmType(slot.type, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
         let rawRhs = emitExpr(val, hint: slot.type, into: &ir)
         let rhs = coerceValue(rawRhs, from: inferExprType(val, ir: ir, hint: slot.type), to: slot.type, into: &ir)
@@ -479,41 +479,5 @@ extension LLVMEmitter {
         }
         let setSym = mangleSymbol("\(typeName).__set_\(fieldName)")
         ir.emit("call void @\(setSym)(ptr \(slot.irName), \(valIR) \(finalVal))")
-    }
-
-    private static func emitIndexAssign(target: String, idx: Expr, val: Expr, into ir: inout IRBuilder) {
-        let basePtr: String
-        let baseLen: String?
-        let elemTy: AlType
-        if target.contains(".") {
-            let parts = target.split(separator: ".").map(String.init)
-            guard parts.count >= 2 else { return }
-            var expr = Expr.ident(parts[0])
-            for seg in parts.dropFirst() {
-                expr = .member(base: expr, name: seg)
-            }
-            guard let pair = emitSpanPair(expr, into: &ir) else { return }
-            basePtr = pair.ptr
-            baseLen = pair.len
-            elemTy = pair.elemTy
-        } else {
-            guard let slot = ir.locals[target], case .span(let elem) = slot.type.unwrappedSecret else { return }
-            basePtr = slot.irName
-            baseLen = slot.lenName
-            elemTy = elem
-        }
-        let idxRaw = emitExpr(idx, hint: .usize, into: &ir)
-        let idx64 = coerceValue(idxRaw, from: inferExprType(idx, ir: ir, hint: .usize), to: .usize, into: &ir)
-        if ir.emitRuntimeChecks, let lenName = baseLen {
-            let inBounds = ir.fresh("oob_ok")
-            ir.emit("\(inBounds) = icmp ult i64 \(idx64), \(lenName)")
-            emitTrapGuard(cond: inBounds, into: &ir)
-        }
-        let valRaw = emitExpr(val, hint: elemTy, into: &ir)
-        let valCoerced = coerceValue(valRaw, from: inferExprType(val, ir: ir, hint: elemTy), to: elemTy, into: &ir)
-        let elemStr = llvmType(elemTy)
-        let gep = ir.fresh("gep")
-        ir.emit("\(gep) = getelementptr inbounds \(elemStr), ptr \(basePtr), i64 \(idx64)")
-        ir.emit("store \(elemStr) \(valCoerced), ptr \(gep)")
     }
 }
