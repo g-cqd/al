@@ -36,6 +36,7 @@ extension Checker {
                     isLinear: sd.isLinear,
                     isPacked: sd.isPacked,
                     isObservable: sd.isObservable,
+                    isLocal: sd.isLocal,
                     isolation: sd.isolation,
                     name: sd.name,
                     genericParams: sd.genericParams,

@@ -196,6 +196,7 @@ extension Checker {
             isLinear: s.isLinear,
             isPacked: s.isPacked,
             isObservable: s.isObservable,
+            isLocal: s.isLocal,
             isolation: s.isolation,
             name: s.name,
             genericParams: s.genericParams,

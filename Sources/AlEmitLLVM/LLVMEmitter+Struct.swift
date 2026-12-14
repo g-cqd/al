@@ -235,12 +235,25 @@ extension LLVMEmitter {
             switch field.type.unwrappedSecret {
                 case .bool, .u8, .u16, .u32, .i32, .u64, .i64, .usize, .f32, .f64, .enumType:
                     return true
+                case .span:
+                    return layout.isLocal
                 case .structType(let inner), .linear(let inner):
                     return isConcreteStruct(inner, layouts: layouts, visited: nextVisited)
                 default:
                     return false
             }
         }
+    }
+
+    static func llvmFieldType(
+        _ ty: AlType,
+        layouts: [String: StructLayout],
+        enumLayouts: [String: EnumLayout]
+    ) -> String {
+        if case .span = ty.unwrappedSecret {
+            return "{ ptr, i64 }"
+        }
+        return llvmType(ty, layouts: layouts, enumLayouts: enumLayouts)
     }
 
     static func emitStructTypeDefinitions(
@@ -250,7 +263,7 @@ extension LLVMEmitter {
         var out = ""
         for name in layouts.keys.sorted() where isConcreteStruct(name, layouts: layouts) {
             guard let layout = layouts[name] else { continue }
-            let fieldIRs = layout.fields.map { llvmType($0.type, layouts: layouts, enumLayouts: enumLayouts) }
+            let fieldIRs = layout.fields.map { llvmFieldType($0.type, layouts: layouts, enumLayouts: enumLayouts) }
             let body = fieldIRs.joined(separator: ", ")
             out += layout.isPacked ? "%struct.\(name) = type <{ \(body) }>\n" : "%struct.\(name) = type { \(body) }\n"
         }
@@ -272,7 +285,20 @@ extension LLVMEmitter {
                 args.first(where: { $0.label == field.name })?.value
                 ?? (idx < args.count ? args[idx].value : nil)
             let fieldVal: String
-            if let expr = argExpr {
+            let fTy = llvmFieldType(field.type, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
+            if case .span(let elemTy) = field.type.unwrappedSecret {
+                if let expr = argExpr,
+                    let (sPtr, sLen, _) = emitSpanPair(expr, expectedElemType: elemTy, into: &ir)
+                {
+                    let sp1 = ir.fresh("sp")
+                    let sp2 = ir.fresh("sp")
+                    ir.emit("\(sp1) = insertvalue { ptr, i64 } undef, ptr \(sPtr), 0")
+                    ir.emit("\(sp2) = insertvalue { ptr, i64 } \(sp1), i64 \(sLen), 1")
+                    fieldVal = sp2
+                } else {
+                    fieldVal = "zeroinitializer"
+                }
+            } else if let expr = argExpr {
                 let raw = emitExpr(expr, hint: field.type, into: &ir)
                 fieldVal = coerceValue(
                     raw,
@@ -284,7 +310,6 @@ extension LLVMEmitter {
                 fieldVal = "0"
             }
             let next = ir.fresh("st")
-            let fTy = llvmType(field.type, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
             ir.emit("\(next) = insertvalue %struct.\(typeName) \(current), \(fTy) \(fieldVal), \(idx)")
             current = next
         }
@@ -369,39 +394,33 @@ extension LLVMEmitter {
     ) {
         guard let slot = ir.locals[target],
             slot.isPointer,
-            let typeName = structTypeName(slot.type)
+            let rootTypeName = structTypeName(slot.type)
         else { return }
 
+        if fieldName.contains(".") {
+            emitNestedMemberAssign(
+                slotPtr: slot.irName,
+                rootTypeName: rootTypeName,
+                fieldPath: fieldName,
+                op: op,
+                val: val,
+                into: &ir
+            )
+            return
+        }
+        let typeName = rootTypeName
+
         if ir.structLayouts[typeName]?.fieldIndex(fieldName) == nil,
-            let setterSig = ir.fnSigs["\(typeName).__set_\(fieldName)"]
+            ir.fnSigs["\(typeName).__set_\(fieldName)"] != nil
         {
-            let valTy = setterSig.params.count >= 2 ? setterSig.params[1] : .i32
-            let valIR = llvmType(valTy, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
-            let rawRhs = emitExpr(val, hint: valTy, into: &ir)
-            let rhs = coerceValue(rawRhs, from: inferExprType(val, ir: ir, hint: valTy), to: valTy, into: &ir)
-            let finalVal: String
-            if op == .set {
-                finalVal = rhs
-            } else {
-                let getSym = mangleSymbol("\(typeName).__get_\(fieldName)")
-                let cur = ir.fresh("pcur")
-                ir.emit("\(cur) = call \(valIR) @\(getSym)(ptr \(slot.irName))")
-                let upd = ir.fresh("pupd")
-                let inst: String
-                switch op {
-                    case .add: inst = "add"
-                    case .sub: inst = "sub"
-                    case .mul: inst = "mul"
-                    case .bitOr: inst = "or"
-                    case .bitAnd: inst = "and"
-                    case .bitXor: inst = "xor"
-                    case .set: inst = "add"
-                }
-                ir.emit("\(upd) = \(inst) \(valIR) \(cur), \(rhs)")
-                finalVal = upd
-            }
-            let setSym = mangleSymbol("\(typeName).__set_\(fieldName)")
-            ir.emit("call void @\(setSym)(ptr \(slot.irName), \(valIR) \(finalVal))")
+            emitPropertySetterAssign(
+                slot: slot,
+                typeName: typeName,
+                fieldName: fieldName,
+                op: op,
+                val: val,
+                into: &ir
+            )
             return
         }
 
@@ -463,19 +482,6 @@ extension LLVMEmitter {
         let fieldType: AlType
         let oldVal: String
         let newVal: String
-    }
-
-    private static func assignInstruction(op: AssignOp, type: AlType) -> String {
-        let isFloat = type.unwrappedSecret == .f32 || type.unwrappedSecret == .f64
-        switch op {
-            case .add: return isFloat ? "fadd" : "add"
-            case .sub: return isFloat ? "fsub" : "sub"
-            case .mul: return isFloat ? "fmul" : "mul"
-            case .bitOr: return "or"
-            case .bitAnd: return "and"
-            case .bitXor: return "xor"
-            case .set: return isFloat ? "fadd" : "add"
-        }
     }
 
     private static func emitObservableDirtyUpdate(_ req: ObsDirtyUpdate, into ir: inout IRBuilder) {

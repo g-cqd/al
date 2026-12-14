@@ -362,6 +362,7 @@ public struct StructDecl: Sendable, Equatable {
     public let isLinear: Bool
     public let isPacked: Bool
     public let isObservable: Bool
+    public let isLocal: Bool
     public let isolation: ActorIsolation
     public let name: String
     public let genericParams: [GenericParam]
@@ -376,6 +377,7 @@ public struct StructDecl: Sendable, Equatable {
         isLinear: Bool,
         isPacked: Bool,
         isObservable: Bool = false,
+        isLocal: Bool = false,
         isolation: ActorIsolation = .inherited,
         name: String,
         genericParams: [GenericParam],
@@ -388,6 +390,7 @@ public struct StructDecl: Sendable, Equatable {
         self.isLinear = isLinear
         self.isPacked = isPacked
         self.isObservable = isObservable
+        self.isLocal = isLocal
         self.isolation = isolation
         self.name = name
         self.genericParams = genericParams

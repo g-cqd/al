@@ -62,6 +62,7 @@ public enum LLVMEmitter {
         var stringPool: StringPool = StringPool()
         var runtime: RuntimeRequirements = RuntimeRequirements()
         var activeActorLock: String?
+        var activeActorLockPtr: String?
         var activeDitToken: String?
         var enclosingType: String?
         var loopStack: [LoopLabels] = []
@@ -431,8 +432,8 @@ extension LLVMEmitter {
         let verifiableSig = isFormallyVerifiableSignature(sig, layouts: layouts)
         ir.emitRuntimeChecks =
             spec.forceSchemaSafe || !verifiableSig || Checker.keepsRuntimeChecks(fn, policy: ctx.checked.module.policy)
-        emitFunctionPrologueGuards(fn, into: &ir)
         let paramDecls = bindFunctionParams(fn: fn, sig: sig, layouts: layouts, enums: enums, into: &ir)
+        emitFunctionPrologueGuards(fn, into: &ir)
 
         let retTy: String =
             if let thrownTy = sig.thrownType {

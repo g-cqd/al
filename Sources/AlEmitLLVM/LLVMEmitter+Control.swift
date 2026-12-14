@@ -351,11 +351,113 @@ extension LLVMEmitter {
         ir.emit("store \(tyStr) \(next), ptr \(slot.irName)")
     }
 
+    static func assignInstruction(op: AssignOp, type: AlType) -> String {
+        let isFloat = type.unwrappedSecret == .f32 || type.unwrappedSecret == .f64
+        switch op {
+            case .add: return isFloat ? "fadd" : "add"
+            case .sub: return isFloat ? "fsub" : "sub"
+            case .mul: return isFloat ? "fmul" : "mul"
+            case .bitOr: return "or"
+            case .bitAnd: return "and"
+            case .bitXor: return "xor"
+            case .set: return isFloat ? "fadd" : "add"
+        }
+    }
+
+    static func emitNestedMemberAssign(
+        slotPtr: String,
+        rootTypeName: String,
+        fieldPath: String,
+        op: AssignOp,
+        val: Expr,
+        into ir: inout IRBuilder
+    ) {
+        let segments = fieldPath.split(separator: ".").map(String.init)
+        guard !segments.isEmpty else { return }
+        var curPtr = slotPtr
+        var curTypeName = rootTypeName
+        var curFieldType: AlType = .structType(rootTypeName)
+        for seg in segments {
+            guard let layout = ir.structLayouts[curTypeName],
+                let idx = layout.fieldIndex(seg),
+                isConcreteStruct(curTypeName, layouts: ir.structLayouts)
+            else { return }
+            let gep = ir.fresh("ngep")
+            ir.emit("\(gep) = getelementptr inbounds %struct.\(curTypeName), ptr \(curPtr), i32 0, i32 \(idx)")
+            curPtr = gep
+            curFieldType = layout.fields[idx].type
+            if let nextOwner = structTypeName(curFieldType) {
+                curTypeName = nextOwner
+            }
+        }
+        let fIR = llvmFieldType(curFieldType, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
+        let rawRhs = emitExpr(val, hint: curFieldType, into: &ir)
+        let rhs = coerceValue(rawRhs, from: inferExprType(val, ir: ir, hint: curFieldType), to: curFieldType, into: &ir)
+        if op == .set {
+            ir.emit("store \(fIR) \(rhs), ptr \(curPtr)")
+            return
+        }
+        let cur = ir.fresh("ncur")
+        ir.emit("\(cur) = load \(fIR), ptr \(curPtr)")
+        let res = ir.fresh("nupd")
+        let inst = assignInstruction(op: op, type: curFieldType)
+        ir.emit("\(res) = \(inst) \(fIR) \(cur), \(rhs)")
+        ir.emit("store \(fIR) \(res), ptr \(curPtr)")
+    }
+
+    static func emitPropertySetterAssign(
+        slot: LocalSlot,
+        typeName: String,
+        fieldName: String,
+        op: AssignOp,
+        val: Expr,
+        into ir: inout IRBuilder
+    ) {
+        guard let setterSig = ir.fnSigs["\(typeName).__set_\(fieldName)"] else { return }
+        let valTy = setterSig.params.count >= 2 ? setterSig.params[1] : .i32
+        let valIR = llvmType(valTy, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
+        let rawRhs = emitExpr(val, hint: valTy, into: &ir)
+        let rhs = coerceValue(rawRhs, from: inferExprType(val, ir: ir, hint: valTy), to: valTy, into: &ir)
+        let finalVal: String
+        if op == .set {
+            finalVal = rhs
+        } else {
+            let getSym = mangleSymbol("\(typeName).__get_\(fieldName)")
+            let cur = ir.fresh("pcur")
+            ir.emit("\(cur) = call \(valIR) @\(getSym)(ptr \(slot.irName))")
+            let upd = ir.fresh("pupd")
+            let inst = assignInstruction(op: op, type: valTy)
+            ir.emit("\(upd) = \(inst) \(valIR) \(cur), \(rhs)")
+            finalVal = upd
+        }
+        let setSym = mangleSymbol("\(typeName).__set_\(fieldName)")
+        ir.emit("call void @\(setSym)(ptr \(slot.irName), \(valIR) \(finalVal))")
+    }
+
     private static func emitIndexAssign(target: String, idx: Expr, val: Expr, into ir: inout IRBuilder) {
-        guard let slot = ir.locals[target], case .span(let elemTy) = slot.type.unwrappedSecret else { return }
+        let basePtr: String
+        let baseLen: String?
+        let elemTy: AlType
+        if target.contains(".") {
+            let parts = target.split(separator: ".").map(String.init)
+            guard parts.count >= 2 else { return }
+            var expr = Expr.ident(parts[0])
+            for seg in parts.dropFirst() {
+                expr = .member(base: expr, name: seg)
+            }
+            guard let pair = emitSpanPair(expr, into: &ir) else { return }
+            basePtr = pair.ptr
+            baseLen = pair.len
+            elemTy = pair.elemTy
+        } else {
+            guard let slot = ir.locals[target], case .span(let elem) = slot.type.unwrappedSecret else { return }
+            basePtr = slot.irName
+            baseLen = slot.lenName
+            elemTy = elem
+        }
         let idxRaw = emitExpr(idx, hint: .usize, into: &ir)
         let idx64 = coerceValue(idxRaw, from: inferExprType(idx, ir: ir, hint: .usize), to: .usize, into: &ir)
-        if ir.emitRuntimeChecks, let lenName = slot.lenName {
+        if ir.emitRuntimeChecks, let lenName = baseLen {
             let inBounds = ir.fresh("oob_ok")
             ir.emit("\(inBounds) = icmp ult i64 \(idx64), \(lenName)")
             emitTrapGuard(cond: inBounds, into: &ir)
@@ -364,7 +466,7 @@ extension LLVMEmitter {
         let valCoerced = coerceValue(valRaw, from: inferExprType(val, ir: ir, hint: elemTy), to: elemTy, into: &ir)
         let elemStr = llvmType(elemTy)
         let gep = ir.fresh("gep")
-        ir.emit("\(gep) = getelementptr inbounds \(elemStr), ptr \(slot.irName), i64 \(idx64)")
+        ir.emit("\(gep) = getelementptr inbounds \(elemStr), ptr \(basePtr), i64 \(idx64)")
         ir.emit("store \(elemStr) \(valCoerced), ptr \(gep)")
     }
 }

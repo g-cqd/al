@@ -289,6 +289,7 @@ private struct GenericInstantiator {
             isLinear: template.isLinear,
             isPacked: template.isPacked,
             isObservable: template.isObservable,
+            isLocal: template.isLocal,
             isolation: template.isolation,
             name: specName,
             genericParams: [],

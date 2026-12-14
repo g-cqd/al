@@ -134,7 +134,9 @@ struct AuditRemediationH3Tests {
         let validChecked = Checker.check(try Parser.parse(validActorSrc))
         #expect(validChecked.isValid, "unexpected errors: \(validChecked.diagnostics)")
         let ir = LLVMEmitter.emit(validChecked, platform: .darwinArm64)
-        #expect(ir.contains("call void @os_unfair_lock_lock(ptr @__al_actor_lock_Vault)"))
+        // Per-instance actor lock: locks `self.__al_actor_lock` via GEP instead of a global per-type lock!
+        #expect(ir.contains("getelementptr inbounds %struct.Vault, ptr %self, i32 0, i32 1"))
+        #expect(ir.contains("call void @os_unfair_lock_lock(ptr %alock_p"))
 
         let missingAwaitSrc = """
             mod test.actornoawait

@@ -58,34 +58,91 @@ extension Parser {
                     return .assign(target: target, op: op, value: try parseExpr())
                 }
                 let expr = try parseExpr()
-                if case .member(.ident(let target), let field) = expr, let op = assignmentOp(current.kind) {
-                    advance()
-                    return .memberAssign(target: target, field: field, op: op, value: try parseExpr())
-                }
-                if case .index(.ident(let target), let idxExpr) = expr, let op = assignmentOp(current.kind) {
+                if let place = Self.encodePlaceLvalue(expr), let op = assignmentOp(current.kind) {
                     advance()
                     let rhs = try parseExpr()
-                    if op == .set {
-                        return .indexAssign(target: target, index: idxExpr, value: rhs)
-                    }
-                    let binOp: BinaryOp =
-                        switch op {
-                            case .add: .add
-                            case .sub: .sub
-                            case .mul: .mul
-                            case .bitOr: .bitOr
-                            case .bitAnd: .bitAnd
-                            case .bitXor: .bitXor
-                            case .set: .add
-                        }
-                    return .indexAssign(
-                        target: target,
-                        index: idxExpr,
-                        value: .binary(binOp, .index(base: .ident(target), index: idxExpr), rhs)
-                    )
+                    return Self.makePlaceAssign(place: place, op: op, rhs: rhs)
                 }
                 return .expr(expr)
         }
+    }
+
+    private enum ParsedPlace {
+        case memberPath(root: String, path: String)
+        case spanIndex(root: String, index: Expr)
+        case nestedSpanIndex(root: String, fieldPath: String, index: Expr)
+    }
+
+    private static func encodePlaceLvalue(_ expr: Expr) -> ParsedPlace? {
+        switch expr {
+            case .member(let base, let field):
+                if let (root, prefix) = flattenMemberChain(base) {
+                    return .memberPath(root: root, path: prefix.isEmpty ? field : "\(prefix).\(field)")
+                }
+                return nil
+            case .index(.ident(let target), let idxExpr):
+                return .spanIndex(root: target, index: idxExpr)
+            case .index(.member(let base, let field), let idxExpr):
+                if let (root, prefix) = flattenMemberChain(base) {
+                    return .nestedSpanIndex(
+                        root: root,
+                        fieldPath: prefix.isEmpty ? field : "\(prefix).\(field)",
+                        index: idxExpr
+                    )
+                }
+                return nil
+            default:
+                return nil
+        }
+    }
+
+    private static func flattenMemberChain(_ expr: Expr) -> (root: String, path: String)? {
+        switch expr {
+            case .ident(let name):
+                return (name, "")
+            case .member(let base, let field):
+                guard let (root, prefix) = flattenMemberChain(base) else { return nil }
+                return (root, prefix.isEmpty ? field : "\(prefix).\(field)")
+            default:
+                return nil
+        }
+    }
+
+    private static func makePlaceAssign(place: ParsedPlace, op: AssignOp, rhs: Expr) -> Stmt {
+        switch place {
+            case .memberPath(let root, let path):
+                return .memberAssign(target: root, field: path, op: op, value: rhs)
+            case .spanIndex(let root, let idxExpr):
+                let finalVal = expandCompoundRhs(lhs: .index(base: .ident(root), index: idxExpr), op: op, rhs: rhs)
+                return .indexAssign(target: root, index: idxExpr, value: finalVal)
+            case .nestedSpanIndex(let root, let fieldPath, let idxExpr):
+                let baseExpr = rebuildMemberExpr(root: root, path: fieldPath)
+                let finalVal = expandCompoundRhs(lhs: .index(base: baseExpr, index: idxExpr), op: op, rhs: rhs)
+                return .indexAssign(target: "\(root).\(fieldPath)", index: idxExpr, value: finalVal)
+        }
+    }
+
+    private static func rebuildMemberExpr(root: String, path: String) -> Expr {
+        var cur = Expr.ident(root)
+        for seg in path.split(separator: ".") {
+            cur = .member(base: cur, name: String(seg))
+        }
+        return cur
+    }
+
+    private static func expandCompoundRhs(lhs: Expr, op: AssignOp, rhs: Expr) -> Expr {
+        guard op != .set else { return rhs }
+        let binOp: BinaryOp =
+            switch op {
+                case .add: .add
+                case .sub: .sub
+                case .mul: .mul
+                case .bitOr: .bitOr
+                case .bitAnd: .bitAnd
+                case .bitXor: .bitXor
+                case .set: .add
+            }
+        return .binary(binOp, lhs, rhs)
     }
 
     private mutating func parseAsyncLetStmt() throws(ParseError) -> Stmt {

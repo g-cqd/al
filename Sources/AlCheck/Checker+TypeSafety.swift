@@ -112,8 +112,51 @@ extension Checker {
                     ctx.error("type mismatch in \(what): expected '\(lhs)', got '\(rn)'")
                 }
             default:
+                if let lhsCat = ValueCategory(lhs), let rhsCat = ValueCategory(rhs), lhsCat != rhsCat {
+                    ctx.error(
+                        "type mismatch in \(what): expected \(lhsCat.description), got \(rhsCat.description)"
+                    )
+                }
                 return
         }
+    }
+
+    static func checkNestedMemberAssign(
+        target: String,
+        field: String,
+        rhsTy: AlType,
+        ctx: inout FunctionContext
+    ) {
+        guard let fieldTy = resolvePlaceType(target: "\(target).\(field)", ctx: &ctx) else { return }
+        if rhsTy.isSecret && !fieldTy.isSecret {
+            ctx.error("cannot assign 'secret' value to public field '\(target).\(field)'")
+        }
+        if rhsTy.isUntrusted && !fieldTy.isUntrusted {
+            ctx.error(
+                "cannot assign 'untrusted' value to trusted field '\(target).\(field)' without 'reflect.endorse(...)'"
+            )
+        }
+    }
+
+    static func resolvePlaceType(target: String, ctx: inout FunctionContext) -> AlType? {
+        let segments = target.split(separator: ".").map(String.init)
+        guard let root = segments.first, var curTy = ctx.env[root] else { return nil }
+        for seg in segments.dropFirst() {
+            guard let owner = structTypeName(curTy),
+                let layout = ctx.structLayouts[owner],
+                let fInfo = layout.field(seg)
+            else { return nil }
+            if layout.isActor, ctx.enclosingType != owner {
+                ctx.error(
+                    "actor field '\(owner).\(seg)' is actor-isolated and cannot be mutated directly outside '\(owner)'"
+                )
+            }
+            if !fInfo.isMutable {
+                ctx.error("cannot mutate immutable 'let' field '\(seg)' on '\(owner)'")
+            }
+            curTy = fInfo.type
+        }
+        return curTy
     }
 
     static func checkReturnStmt(_ expr: Expr?, ctx: inout FunctionContext) {

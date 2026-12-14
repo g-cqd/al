@@ -27,6 +27,8 @@ extension LLVMEmitter {
             case .member(let base, let field) where field == "utf8":
                 if let pair = emitSpanPair(base, expectedElemType: expectedElemType, into: &ir) { return pair }
                 return emitStringUtf8SpanPair(base, into: &ir)
+            case .member(let base, let field):
+                return emitStructSpanFieldPair(base: base, field: field, into: &ir)
             case .call(.member(.ident("RawBuf"), let method), _, let args)
             where method == "makeSpan" || method == "makeSpanU32" || method == "makeSpanU64":
                 guard args.count >= 2 else { return nil }
@@ -51,6 +53,44 @@ extension LLVMEmitter {
             default:
                 return nil
         }
+    }
+
+    private static func emitStructSpanFieldPair(
+        base: Expr,
+        field: String,
+        into ir: inout IRBuilder
+    ) -> (ptr: String, len: String, elemTy: AlType)? {
+        let baseTy = inferExprType(base, ir: ir, hint: .void)
+        guard let owner = structTypeName(baseTy),
+            let layout = ir.structLayouts[owner],
+            let idx = layout.fieldIndex(field),
+            case .span(let elemTy) = layout.fields[idx].type.unwrappedSecret,
+            isConcreteStruct(owner, layouts: ir.structLayouts)
+        else { return nil }
+        let spanAgg: String
+        if case .ident(let baseName) = base, let slot = ir.locals[baseName] {
+            if slot.isPointer {
+                let gep = ir.fresh("spf_p")
+                let loaded = ir.fresh("spf_v")
+                ir.emit("\(gep) = getelementptr inbounds %struct.\(owner), ptr \(slot.irName), i32 0, i32 \(idx)")
+                ir.emit("\(loaded) = load { ptr, i64 }, ptr \(gep)")
+                spanAgg = loaded
+            } else {
+                let ext = ir.fresh("spf_v")
+                ir.emit("\(ext) = extractvalue %struct.\(owner) \(slot.irName), \(idx)")
+                spanAgg = ext
+            }
+        } else {
+            let raw = emitExpr(base, hint: baseTy, into: &ir)
+            let ext = ir.fresh("spf_v")
+            ir.emit("\(ext) = extractvalue %struct.\(owner) \(raw), \(idx)")
+            spanAgg = ext
+        }
+        let p = ir.fresh("sp_ptr")
+        let l = ir.fresh("sp_len")
+        ir.emit("\(p) = extractvalue { ptr, i64 } \(spanAgg), 0")
+        ir.emit("\(l) = extractvalue { ptr, i64 } \(spanAgg), 1")
+        return (p, l, elemTy)
     }
 
     private static func extractConstScalarInts(_ elems: [Expr]) -> [Int64]? {

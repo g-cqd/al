@@ -14,8 +14,16 @@ extension LLVMEmitter {
         expectedFnType: AlType,
         into ir: inout IRBuilder
     ) -> String {
-        guard case .fnType(let paramTypes, let retType) = expectedFnType.unwrappedSecret else {
-            return "zeroinitializer"
+        let paramTypes: [AlType]
+        let retType: AlType
+        if case .fnType(let pTys, let rTy) = expectedFnType.unwrappedSecret {
+            paramTypes = pTys
+            retType = rTy
+        } else {
+            // Never silently emit a null function pointer (`zeroinitializer`) that jumps to 0x0:
+            // synthesize a safe typed fallback thunk using `u64` parameter slots and the inferred body type.
+            paramTypes = params.map { _ in .u64 }
+            retType = expectedFnType == .void ? .void : expectedFnType
         }
         let id = ir.runtime.nextWorkerId
         ir.runtime.nextWorkerId += 1

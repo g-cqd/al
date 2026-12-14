@@ -125,7 +125,8 @@ public enum Checker {
             fields: [FieldDecl],
             isObservable: Bool = false,
             isPacked: Bool = false,
-            isActor: Bool = false
+            isActor: Bool = false,
+            isLocal: Bool = false
         ) {
             if isObservable {
                 let userFields = fields.filter { $0.name != "__obs_version" && $0.name != "__obs_dirty_mask" }
@@ -163,7 +164,8 @@ public enum Checker {
                 fields: resolved,
                 isObservable: isObservable,
                 isPacked: isPacked,
-                isActor: isActor
+                isActor: isActor,
+                isLocal: isLocal
             )
         }
 
@@ -323,7 +325,8 @@ extension Checker {
                     name: s.name,
                     fields: s.fields,
                     isObservable: s.isObservable,
-                    isPacked: s.isPacked
+                    isPacked: s.isPacked,
+                    isLocal: s.isLocal
                 )
                 meta.typeConformances[s.name, default: []].append(contentsOf: s.conformances)
                 for m in s.methods { meta.registerFn(m, qualifiedName: "\(s.name).\(m.name)", enclosingType: s.name) }

@@ -150,12 +150,15 @@ extension Checker {
     }
 
     private static func checkIndexAssign(target: String, idx: Expr, val: Expr, ctx: inout FunctionContext) {
-        checkMutable(target, what: "write through", ctx: &ctx)
+        let rootName = target.split(separator: ".").first.map(String.init) ?? target
+        checkMutable(rootName, what: "write through", ctx: &ctx)
         if checkExpr(idx, ctx: &ctx).isSecret {
             ctx.error("secret value cannot be used as an array/span index (cache timing side-channel)")
         }
         let valTy = checkExpr(val, ctx: &ctx)
-        guard let spanTy = ctx.env[target], case .span(let elemTy) = spanTy.unwrappedSecret else { return }
+        guard let spanTy = resolvePlaceType(target: target, ctx: &ctx),
+            case .span(let elemTy) = spanTy.unwrappedSecret
+        else { return }
         if valTy.isSecret && !elemTy.isSecret {
             ctx.error("cannot write 'secret' value into public span '\(target)'")
         }
@@ -171,6 +174,10 @@ extension Checker {
         ctx: inout FunctionContext
     ) {
         let rhsTy = checkExpr(val, ctx: &ctx)
+        if field.contains(".") {
+            checkNestedMemberAssign(target: target, field: field, rhsTy: rhsTy, ctx: &ctx)
+            return
+        }
         guard let baseTy = ctx.env[target], let typeName = structTypeName(baseTy) else { return }
         if let layout = ctx.structLayouts[typeName], let fInfo = layout.field(field) {
             if layout.isActor, ctx.enclosingType != typeName {
@@ -258,6 +265,10 @@ extension Checker {
             } ?? inferred
         if tyExpr != nil {
             checkConcreteTypeCompatibility(expected: declared, actual: inferred, what: "binding '\(name)'", ctx: &ctx)
+        } else if case .closure = val {
+            ctx.error(
+                "closure binding '\(name)' requires an explicit function type annotation (e.g. 'let \(name): (u64) -> u64 = ...')"
+            )
         }
         if inferred.isSecret && !declared.isSecret {
             ctx.error("cannot bind 'secret' value to public '\(name)'")
@@ -354,7 +365,7 @@ extension Checker {
                 for p in params { ctx.env[p] = .u64 }
                 let res = checkBlock(body, ctx: &ctx)
                 ctx.env = saved
-                return res
+                return .fnType(params: params.map { _ in .u64 }, returnType: res)
             case .call(let callee, let genArgs, let args):
                 return checkCall(callee: callee, genericArgs: genArgs, args: args, ctx: &ctx)
             case .binary(let op, let lhs, let rhs): return checkBinary(op: op, lhs: lhs, rhs: rhs, ctx: &ctx)

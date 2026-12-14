@@ -18,6 +18,7 @@ extension Parser {
         var isLinear: Bool = false
         var isPacked: Bool = false
         var isObservable: Bool = false
+        var isLocal: Bool = false
     }
 
     mutating func parseTopDecl() throws(ParseError) -> Decl {
@@ -132,6 +133,7 @@ extension Parser {
             case "linear": mods.isLinear = true
             case "packed": mods.isPacked = true
             case "observable": mods.isObservable = true
+            case "local": mods.isLocal = true
             default: return false
         }
         advance()
@@ -229,6 +231,19 @@ extension Parser {
             if current.kind == .semicolon { advance() }
         }
         try expect(.rBrace, "'}'")
+        // Every non-global actor embeds a private per-instance lock word so distinct actor instances
+        // execute concurrently without contending on a single global lock.
+        if !mods.isGlobalActor {
+            fields.append(
+                FieldDecl(
+                    visibility: .private,
+                    isMutable: true,
+                    name: "__al_actor_lock",
+                    type: .named(name: "u64", args: []),
+                    defaultValue: .intLit(0)
+                )
+            )
+        }
         return ActorDecl(
             isPublic: mods.isPublic,
             isGlobal: mods.isGlobalActor,

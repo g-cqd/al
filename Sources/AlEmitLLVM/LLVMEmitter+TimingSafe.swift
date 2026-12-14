@@ -15,6 +15,21 @@ extension LLVMEmitter {
             ir.activeActorLock = actorName
             ir.runtime.actorLocks.insert(actorName)
             ir.runtime.needsUnfairLock = true
+            let lockPtr: String
+            if let enc = ir.enclosingType, enc == actorName,
+                let selfSlot = ir.locals["self"], selfSlot.isPointer,
+                let layout = ir.structLayouts[enc], layout.isActor,
+                let lockFieldIdx = layout.fieldIndex("__al_actor_lock")
+            {
+                let gep = ir.fresh("alock_p")
+                ir.emit(
+                    "\(gep) = getelementptr inbounds %struct.\(enc), ptr \(selfSlot.irName), i32 0, i32 \(lockFieldIdx)"
+                )
+                lockPtr = gep
+            } else {
+                lockPtr = "@__al_actor_lock_\(actorName)"
+            }
+            ir.activeActorLockPtr = lockPtr
             let depth = ir.fresh("adepth")
             let needLock = ir.fresh("aneed")
             let acqLbl = ir.freshLabel("actor_acq")
@@ -25,9 +40,9 @@ extension LLVMEmitter {
             ir.label(acqLbl)
             if ir.platform == .linuxX86_64 {
                 let rc = ir.fresh("alk")
-                ir.emit("\(rc) = call i32 @pthread_mutex_lock(ptr @__al_actor_lock_\(actorName))")
+                ir.emit("\(rc) = call i32 @pthread_mutex_lock(ptr \(lockPtr))")
             } else {
-                ir.emit("call void @os_unfair_lock_lock(ptr @__al_actor_lock_\(actorName))")
+                ir.emit("call void @os_unfair_lock_lock(ptr \(lockPtr))")
             }
             ir.emitTerminator("br label %\(heldLbl)")
             ir.label(heldLbl)
@@ -65,6 +80,7 @@ extension LLVMEmitter {
             }
         }
         if let actorName = ir.activeActorLock {
+            let lockPtr = ir.activeActorLockPtr ?? "@__al_actor_lock_\(actorName)"
             let depth = ir.fresh("adepth_cur")
             let nextDepth = ir.fresh("adepth_dec")
             let shouldRel = ir.fresh("arel")
@@ -78,9 +94,9 @@ extension LLVMEmitter {
             ir.label(relLbl)
             if ir.platform == .linuxX86_64 {
                 let rc = ir.fresh("aulk")
-                ir.emit("\(rc) = call i32 @pthread_mutex_unlock(ptr @__al_actor_lock_\(actorName))")
+                ir.emit("\(rc) = call i32 @pthread_mutex_unlock(ptr \(lockPtr))")
             } else {
-                ir.emit("call void @os_unfair_lock_unlock(ptr @__al_actor_lock_\(actorName))")
+                ir.emit("call void @os_unfair_lock_unlock(ptr \(lockPtr))")
             }
             ir.emitTerminator("br label %\(doneLbl)")
             ir.label(doneLbl)

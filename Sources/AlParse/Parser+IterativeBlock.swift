@@ -97,67 +97,9 @@ extension Parser {
     private mutating func stepBlockStatement(_ frames: inout [BlockFrame]) throws(ParseError) {
         let parentIdx = frames.count - 1
         let stmtNode = syntaxBuilder.beginNode(.stmt, startToken: cursor)
-        if isIdent("guard") {
+        if let child = try tryBeginCompoundBlockStmt() {
             frames[parentIdx].activeStmtNode = stmtNode
-            let guardOffset = current.offset
-            advance()
-            let saved = disallowTrailingBlock
-            disallowTrailingBlock = true
-            let cond = try parseExpr()
-            disallowTrailingBlock = saved
-            try expect(.kwElse, "'else'")
-            let bNode = syntaxBuilder.beginNode(.block, startToken: cursor)
-            try expect(.lBrace, "'{'")
-            frames.append(
-                BlockFrame(
-                    nodeID: bNode,
-                    stmts: [],
-                    activeStmtNode: nil,
-                    kind: .guardElse(cond: cond, offset: guardOffset)
-                )
-            )
-            return
-        }
-        if current.kind == .kwIf {
-            frames[parentIdx].activeStmtNode = stmtNode
-            advance()
-            let saved = disallowTrailingBlock
-            disallowTrailingBlock = true
-            let cond = try parseExpr()
-            disallowTrailingBlock = saved
-            let bNode = syntaxBuilder.beginNode(.block, startToken: cursor)
-            try expect(.lBrace, "'{'")
-            frames.append(
-                BlockFrame(
-                    nodeID: bNode,
-                    stmts: [],
-                    activeStmtNode: nil,
-                    kind: .ifThen(cond: cond, chain: [], isExprRoot: false)
-                )
-            )
-            return
-        }
-        if current.kind == .kwFor {
-            frames[parentIdx].activeStmtNode = stmtNode
-            let container = try parseForHeaderIterative()
-            let bNode = syntaxBuilder.beginNode(.block, startToken: cursor)
-            try expect(.lBrace, "'{'")
-            frames.append(BlockFrame(nodeID: bNode, stmts: [], activeStmtNode: nil, kind: container))
-            return
-        }
-        if current.kind == .kwDefer {
-            frames[parentIdx].activeStmtNode = stmtNode
-            let onErr = try parseDeferHeader()
-            let bNode = syntaxBuilder.beginNode(.block, startToken: cursor)
-            try expect(.lBrace, "'{'")
-            frames.append(BlockFrame(nodeID: bNode, stmts: [], activeStmtNode: nil, kind: .deferStmt(onError: onErr)))
-            return
-        }
-        if current.kind == .lBrace && !isClosureHeader() {
-            frames[parentIdx].activeStmtNode = stmtNode
-            let bNode = syntaxBuilder.beginNode(.block, startToken: cursor)
-            try expect(.lBrace, "'{'")
-            frames.append(BlockFrame(nodeID: bNode, stmts: [], activeStmtNode: nil, kind: .blockExpr))
+            frames.append(child)
             return
         }
         if (current.kind == .kwLet || current.kind == .kwVar)
@@ -169,6 +111,46 @@ extension Parser {
         }
         syntaxBuilder.endNode(stmtNode, endTokenExclusive: cursor)
         consumeOptionalSemicolons()
+    }
+
+    private mutating func tryBeginCompoundBlockStmt() throws(ParseError) -> BlockFrame? {
+        let container: BlockContainer
+        if isIdent("guard") {
+            let guardOffset = current.offset
+            advance()
+            let saved = disallowTrailingBlock
+            disallowTrailingBlock = true
+            let cond = try parseExpr()
+            disallowTrailingBlock = saved
+            try expect(.kwElse, "'else'")
+            container = .guardElse(cond: cond, offset: guardOffset)
+        } else if current.kind == .kwIf {
+            advance()
+            let saved = disallowTrailingBlock
+            disallowTrailingBlock = true
+            let cond = try parseExpr()
+            disallowTrailingBlock = saved
+            container = .ifThen(cond: cond, chain: [], isExprRoot: false)
+        } else if isIdent("while") {
+            advance()
+            let savedDisallow = disallowTrailingBlock
+            disallowTrailingBlock = true
+            let cond = try parseExpr()
+            let (inv, lim) = try parseLoopClauses()
+            disallowTrailingBlock = savedDisallow
+            container = .forCond(cond: cond, invariant: inv, limit: lim)
+        } else if current.kind == .kwFor {
+            container = try parseForHeaderIterative()
+        } else if current.kind == .kwDefer {
+            container = .deferStmt(onError: try parseDeferHeader())
+        } else if current.kind == .lBrace && !isClosureHeader() {
+            container = .blockExpr
+        } else {
+            return nil
+        }
+        let bNode = syntaxBuilder.beginNode(.block, startToken: cursor)
+        try expect(.lBrace, "'{'")
+        return BlockFrame(nodeID: bNode, stmts: [], activeStmtNode: nil, kind: container)
     }
 
     private mutating func attachCompletedBlock(

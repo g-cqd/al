@@ -72,6 +72,7 @@ extension Parser {
             isLinear: mods.isLinear,
             isPacked: mods.isPacked,
             isObservable: mods.isObservable,
+            isLocal: mods.isLocal,
             isolation: mods.isolation,
             name: name,
             genericParams: generics,

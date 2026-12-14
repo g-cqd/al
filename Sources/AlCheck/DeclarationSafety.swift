@@ -13,67 +13,106 @@ enum DeclarationSafety {
         specializedFunctions: [FunctionDecl]
     ) -> [CheckDiagnostic] {
         let local = Array(module.declarations[min(module.localDeclStartIndex, module.declarations.count)...])
+        var localStructNames: Set<String> = []
+        for decl in module.declarations {
+            if case .structDecl(let s) = decl, s.isLocal { localStructNames.insert(s.name) }
+        }
+        for s in specializedStructs where s.isLocal { localStructNames.insert(s.name) }
         var out: [CheckDiagnostic] = []
-        for decl in local { checkSpanEscape(decl, into: &out) }
-        for specialized in specializedStructs { checkSpanEscape(.structDecl(specialized), into: &out) }
-        for fn in specializedFunctions { checkReturn(fn, qualifiedName: fn.name, into: &out) }
+        for decl in local { checkSpanEscape(decl, localStructs: localStructNames, into: &out) }
+        for specialized in specializedStructs {
+            checkSpanEscape(.structDecl(specialized), localStructs: localStructNames, into: &out)
+        }
+        for fn in specializedFunctions {
+            checkReturn(fn, qualifiedName: fn.name, localStructs: localStructNames, into: &out)
+        }
         checkDuplicates(local, into: &out)
         checkFieldLayouts(module: module, local: local, specialized: specializedStructs, into: &out)
         var seen: Set<String> = []
         return out.filter { seen.insert("\($0.functionName ?? "")|\($0.message)").inserted }
     }
 
-    // MARK: - Non-escapable spans
+    // MARK: - Non-escapable spans & `local struct` borrow bundles
 
-    private static func checkSpanEscape(_ decl: Decl, into out: inout [CheckDiagnostic]) {
+    private static func checkSpanEscape(
+        _ decl: Decl,
+        localStructs: Set<String>,
+        into out: inout [CheckDiagnostic]
+    ) {
         switch decl {
             case .function(let fn):
-                checkReturn(fn, qualifiedName: fn.name, into: &out)
+                checkReturn(fn, qualifiedName: fn.name, localStructs: localStructs, into: &out)
             case .structDecl(let s):
-                checkFields(s.fields, owner: s.name, into: &out)
-                for m in s.methods { checkReturn(m, qualifiedName: "\(s.name).\(m.name)", into: &out) }
+                if !s.isLocal {
+                    checkFields(s.fields, owner: s.name, localStructs: localStructs, into: &out)
+                }
+                for m in s.methods {
+                    checkReturn(m, qualifiedName: "\(s.name).\(m.name)", localStructs: localStructs, into: &out)
+                }
             case .actorDecl(let a):
-                checkFields(a.fields, owner: a.name, into: &out)
-                for m in a.methods { checkReturn(m, qualifiedName: "\(a.name).\(m.name)", into: &out) }
+                checkFields(a.fields, owner: a.name, localStructs: localStructs, into: &out)
+                for m in a.methods {
+                    checkReturn(m, qualifiedName: "\(a.name).\(m.name)", localStructs: localStructs, into: &out)
+                }
             case .enumDecl(let e):
                 for c in e.cases {
-                    for field in c.payload where containsSpan(field.type) {
+                    for field in c.payload where containsNonEscapable(field.type, localStructs: localStructs) {
                         out.append(
                             CheckDiagnostic(
                                 message: "enum case '\(e.name).\(c.name)' cannot carry \(field.type): "
-                                    + "a span cannot outlive the buffer it points into",
+                                    + "a span or local struct cannot outlive the buffer it points into",
                                 functionName: e.name,
                                 code: "span-escape"
                             )
                         )
                     }
                 }
-                for m in e.methods { checkReturn(m, qualifiedName: "\(e.name).\(m.name)", into: &out) }
+                for m in e.methods {
+                    checkReturn(m, qualifiedName: "\(e.name).\(m.name)", localStructs: localStructs, into: &out)
+                }
             case .extendDecl(let ext):
-                for m in ext.methods { checkReturn(m, qualifiedName: "\(ext.targetTypeName).\(m.name)", into: &out) }
+                for m in ext.methods {
+                    checkReturn(
+                        m,
+                        qualifiedName: "\(ext.targetTypeName).\(m.name)",
+                        localStructs: localStructs,
+                        into: &out
+                    )
+                }
             default:
                 break
         }
     }
 
-    private static func checkReturn(_ fn: FunctionDecl, qualifiedName: String, into out: inout [CheckDiagnostic]) {
-        guard let ret = fn.returnType, containsSpan(ret) else { return }
+    private static func checkReturn(
+        _ fn: FunctionDecl,
+        qualifiedName: String,
+        localStructs: Set<String>,
+        into out: inout [CheckDiagnostic]
+    ) {
+        guard let ret = fn.returnType, containsNonEscapable(ret, localStructs: localStructs) else { return }
         out.append(
             CheckDiagnostic(
-                message: "'\(qualifiedName)' cannot return \(ret): a span cannot outlive the buffer it points into; "
-                    + "take a 'mut Span' parameter and write into it instead",
+                message:
+                    "'\(qualifiedName)' cannot return \(ret): a span or local struct cannot outlive the buffer it points into; "
+                    + "take a 'mut Span' or 'mut' local struct parameter instead",
                 functionName: qualifiedName,
                 code: "span-escape"
             )
         )
     }
 
-    private static func checkFields(_ fields: [FieldDecl], owner: String, into out: inout [CheckDiagnostic]) {
-        for field in fields where containsSpan(field.type) {
+    private static func checkFields(
+        _ fields: [FieldDecl],
+        owner: String,
+        localStructs: Set<String>,
+        into out: inout [CheckDiagnostic]
+    ) {
+        for field in fields where containsNonEscapable(field.type, localStructs: localStructs) {
             out.append(
                 CheckDiagnostic(
                     message: "field '\(owner).\(field.name)' cannot have type \(field.type): "
-                        + "a span cannot be stored, because it cannot outlive the buffer it points into",
+                        + "a span or local struct cannot be stored in an escapable type (declare 'local struct' instead)",
                     functionName: owner,
                     code: "span-escape"
                 )
@@ -82,13 +121,18 @@ enum DeclarationSafety {
     }
 
     static func containsSpan(_ type: TypeExpr) -> Bool {
+        containsNonEscapable(type, localStructs: [])
+    }
+
+    static func containsNonEscapable(_ type: TypeExpr, localStructs: Set<String>) -> Bool {
         switch type {
             case .named(let name, let args):
-                return name == "Span" || args.contains(where: containsSpan)
+                return name == "Span" || localStructs.contains(name)
+                    || args.contains(where: { containsNonEscapable($0, localStructs: localStructs) })
             case .optional(let inner), .secret(let inner), .linear(let inner), .untrusted(let inner):
-                return containsSpan(inner)
+                return containsNonEscapable(inner, localStructs: localStructs)
             case .fnType(_, _, _, _, let result):
-                return containsSpan(result)
+                return containsNonEscapable(result, localStructs: localStructs)
             case .comptimeFun, .intConstant:
                 return false
         }
@@ -115,11 +159,12 @@ enum DeclarationSafety {
             if case .structDecl(let s) = decl, s.genericParams.isEmpty { candidates.append(s) }
         }
         for s in candidates {
-            for field in s.fields where !isLayoutable(field.type, structs: structNames, enums: enumNames) {
+            for field in s.fields
+            where !isLayoutable(field.type, structs: structNames, enums: enumNames, allowSpan: s.isLocal) {
                 out.append(
                     CheckDiagnostic(
                         message: "field '\(s.name).\(field.name)' has type \(field.type), which struct fields cannot "
-                            + "hold yet (only numbers, bool, enums and other structs); store an index or a scalar instead",
+                            + "hold yet (only numbers, bool, enums and other structs; or Span in 'local struct')",
                         functionName: s.name,
                         code: "unsupported-field-type"
                     )
@@ -132,14 +177,23 @@ enum DeclarationSafety {
         "bool", "u8", "u16", "u32", "u64", "usize", "i8", "i16", "i32", "i64", "f32", "f64"
     ]
 
-    private static func isLayoutable(_ type: TypeExpr, structs: Set<String>, enums: Set<String>) -> Bool {
+    private static func isLayoutable(
+        _ type: TypeExpr,
+        structs: Set<String>,
+        enums: Set<String>,
+        allowSpan: Bool = false
+    ) -> Bool {
         switch type {
             case .named(let name, let args):
+                if allowSpan && name == "Span" {
+                    return args.first.map { isLayoutable($0, structs: structs, enums: enums, allowSpan: false) }
+                        ?? true
+                }
                 // A generic struct instance (`Background<Leaf>`) is checked through its own specialization.
                 if !args.isEmpty { return structs.contains(name) || enums.contains(name) }
                 return scalarTypeNames.contains(name) || structs.contains(name) || enums.contains(name)
             case .secret(let inner), .linear(let inner):
-                return isLayoutable(inner, structs: structs, enums: enums)
+                return isLayoutable(inner, structs: structs, enums: enums, allowSpan: allowSpan)
             default:
                 return false
         }
