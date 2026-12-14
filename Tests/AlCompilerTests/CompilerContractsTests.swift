@@ -171,6 +171,32 @@ struct CompilerContractsTests {
         #expect(AlVerifyContracts.tnumBitOrIsSound(vA: 0x10, mA: 0x0F, vB: 0x20, mB: 0x03, x: 0x1A, y: 0x21))
         #expect(AlVerifyContracts.tnumJoinIsSound(vA: 0x10, mA: 0x01, vB: 0x12, mB: 0x04, x: 0x11, y: 0x16))
         #expect(AlVerifyContracts.tnumBitwiseContradiction(vA: 1, mA: 0, vB: 0, mB: 0, wMask: 0xFF))
+        #expect(AlVerifyContracts.tnumLshrIsSound(v: 0x20, m: 0x0F, x: 0x2A, shift: 2))
+        #expect(AlVerifyContracts.tnumShlIsSound(v: 0x04, m: 0x01, x: 0x05, shift: 3))
+        #expect(AlVerifyContracts.tnumBitXorIsSound(vA: 0x10, mA: 0x03, vB: 0x20, mB: 0x0C, x: 0x12, y: 0x28))
+        #expect(AlVerifyContracts.intervalIntersectionIsSound(loA: 4, hiA: 20, loB: 10, hiB: 30, z: 15))
+        #expect(AlVerifyContracts.pentagonTransitivityIsSound(a: 2, b: 5, c: 5))
+        #expect(!AlVerifyContracts.canAssumeNegatedLoopCondAfterExit(hasConstantLimit: true, exitedViaBreak: false))
+        #expect(AlVerifyContracts.canAssumeNegatedLoopCondAfterExit(hasConstantLimit: false, exitedViaBreak: false))
+
+        #expect(
+            !AlEmitLLVMContracts.canUseBranchlessSelect(
+                runtimeChecksEnabled: true,
+                hasCheckedArith: true,
+                hasSideEffectsOrTrap: false
+            )
+        )
+        #expect(
+            AlEmitLLVMContracts.canUseBranchlessSelect(
+                runtimeChecksEnabled: false,
+                hasCheckedArith: true,
+                hasSideEffectsOrTrap: false
+            )
+        )
+        #expect(AlEmitLLVMContracts.signedMulSignBitMatchesProduct(lhs: -3, rhs: 7))
+        #expect(!AlEmitLLVMContracts.signedMulSignBitMatchesProduct(lhs: -3, rhs: -7))
+        #expect(AlEmitLLVMContracts.uaddWrapDetectsOverflow(a: UInt64.max, b: 1))
+        #expect(!AlEmitLLVMContracts.uaddWrapDetectsOverflow(a: 10, b: 20))
     }
 
     @Test("AlIR, AlEmitC, AlEmitMetal, AlDiagnostics & AlMutate contracts")

@@ -139,3 +139,58 @@ test "Live HTTP/0.9 and HTTP/1.1 client <-> KqueueReactor server round-trip over
     }
     ok
 }
+
+serialized async test "HTTPClient.getHTTP09 and HTTPClient.requestHTTP1 execute live over loopback TCP via async let" {
+    var ok: bool = false
+    do {
+        var boundPort = Span<u32>(capacity: 1)
+        let listenFD: i32 = try Reactor.listenLoopback(port: 0, backlog: 16, mut boundPort)
+        defer { Reactor.closeFileDescriptor(listenFD) }
+        let port: u16 = boundPort[0] as u16
+        let dateHeader: Span<u8> = "Sun, 06 Nov 1994 08:49:37 GMT"
+
+        async let servedBoth: bool = {
+            var rx = Span<u8>(capacity: 4_096)
+            var tx = Span<u8>(capacity: 8_192)
+            var closeFlag = Span<u32>(capacity: 1)
+            var count: u32 = 0
+            for _ in 0..2 {
+                let sfd: i32 = Reactor.acceptNonblocking(listenFD)
+                if sfd >= 0 {
+                    let got: i64 = Reactor.receiveSpan(sfd, mut rx, length: 4_096)
+                    let gotU: usize = got > 0 && (got as usize) <= 4_096 ? (got as usize) : 0
+                    let wn: usize = HTTPServer.handleBytes(
+                        rx, receiveLength: gotU, limits: HTTPLimits.withHTTP09Enabled(),
+                        dateHeader, maximumPipelined: 1, mut tx, mut closeFlag
+                    )
+                    if wn > 0 && wn <= tx.count {
+                        let _w: i64 = Reactor.sendSpan(sfd, tx, length: wn)
+                        count = count +% 1
+                    }
+                    Reactor.closeFileDescriptor(sfd)
+                }
+            }
+            count == 2
+        }
+
+        let path: Span<u8> = "/plaintext"
+        let host: Span<u8> = "localhost"
+        let empty: Span<u8> = ""
+        var rx09 = Span<u8>(capacity: 256)
+        let r09: ClientResponse = try HTTPClient.getHTTP09(port: port, path, pathLength: 10, mut rx09)
+
+        var rx11 = Span<u8>(capacity: 512)
+        let r11: ClientResponse = try HTTPClient.requestHTTP1(
+            port: port, method: HTTPMethod.get(), path, pathLength: 10,
+            host, hostLength: 9, empty, bodyLength: 0, mut rx11
+        )
+        let serverDone: bool = await servedBoth
+        ok = serverDone
+            && r09.status == HTTPError.ok() && r09.httpStatus == 200 && r09.bodyLength == 13 && rx09[0] == 72 && rx09[12] == 33
+            && r11.status == HTTPError.ok() && r11.httpStatus == 200 && r11.bodyLength == 13
+            && r11.bodyOffset + 13 <= rx11.count && rx11[r11.bodyOffset] == 72 && rx11[r11.bodyOffset + 12] == 33
+    } catch _ {
+        ok = false
+    }
+    ok
+}

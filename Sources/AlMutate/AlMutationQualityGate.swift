@@ -55,7 +55,14 @@ public struct AlMutationQualityGate: Sendable {
                 )
             )
         }
-        if strict {
+        if strict,
+            !AlMutateContracts.strictMutationGatePassed(
+                unanalyzed: current.unanalyzed?.count ?? 0,
+                survived: current.survivedMutants,
+                uncovered: current.uncoveredMutants,
+                stale: current.staleAcceptances.count
+            )
+        {
             if current.survivedMutants > 0 {
                 failures.append("strict gate failed: \(current.survivedMutants) surviving mutant(s)")
             }

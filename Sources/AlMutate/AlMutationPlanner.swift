@@ -202,7 +202,7 @@ public enum AlMutationPlanner {
             )
         }
         let kept = thin(candidates, to: acc.options.maxMutantsPerFunction)
-        acc.truncated += candidates.count - kept.count
+        acc.truncated += AlMutateContracts.truncatedMutantCount(planned: candidates.count, limit: max(1, kept.count))
         for site in kept {
             acc.sites.append(site.withSiteIndex(acc.nextIndex))
             acc.nextIndex += 1

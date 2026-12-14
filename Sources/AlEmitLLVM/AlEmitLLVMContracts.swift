@@ -207,4 +207,53 @@ public enum AlEmitLLVMContracts {
     public static func isValidEnumTag(tag: Int64, caseCount: Int64) -> Bool {
         tag >= 0 && tag < caseCount
     }
+
+    /// **Short-Circuit Checked-Expression Lowering Safety (`6120623`):**
+    /// A ternary `cond ? a : b` or switch arm may use branchless LLVM `select` ONLY when neither arm
+    /// can trap (checked `+`/`-`/`*` with runtime checks enabled, div/mod, or calls must branch instead!).
+    @Pure
+    @Proof(.realizes, .smt2("canUseBranchlessSelect"))
+    @Spec(
+        ensures: [
+            "implies(runtimeChecksEnabled && hasCheckedArith, !result)",
+            "implies(hasSideEffectsOrTrap, !result)",
+            "implies(!hasSideEffectsOrTrap && (!runtimeChecksEnabled || !hasCheckedArith), result)"
+        ]
+    )
+    public static func canUseBranchlessSelect(
+        runtimeChecksEnabled: Bool,
+        hasCheckedArith: Bool,
+        hasSideEffectsOrTrap: Bool
+    ) -> Bool {
+        !hasSideEffectsOrTrap && (!runtimeChecksEnabled || !hasCheckedArith)
+    }
+
+    /// **Signed Saturating Multiplication Overflow Sign Theorem (`emitSaturatingMul`):**
+    /// When `lhs * rhs` overflows signed 64-bit arithmetic, the exact mathematical sign of the product is
+    /// negative iff `(lhs ^ rhs) < 0`, so clamping to `Int64.min` when `(lhs ^ rhs) < 0` and `Int64.max`
+    /// otherwise is exact for all non-zero operands!
+    @Pure
+    @Proof(.realizes, .smt2("signedMulSignBitMatchesProduct"))
+    @Spec(
+        requires: ["lhs != 0", "rhs != 0"],
+        ensures: ["result == ((lhs < 0) != (rhs < 0))"]
+    )
+    public static func signedMulSignBitMatchesProduct(lhs: Int64, rhs: Int64) -> Bool {
+        (lhs ^ rhs) < 0
+    }
+
+    /// **Unsigned Checked-Add Wrap-Detection Theorem (`llvm.uadd.with.overflow`):**
+    /// `(a &+ b) < a` holds iff the exact mathematical sum `a + b` exceeds `UInt64.max`.
+    @Pure
+    @Proof(.realizes, .smt2("uaddWrapDetectsOverflow"))
+    @Spec(
+        ensures: [
+            "result == ((a &+ b) < a)",
+            "implies(result, (a &+ b) < b)",
+            "implies(!result, (a &+ b) >= a && (a &+ b) >= b)"
+        ]
+    )
+    public static func uaddWrapDetectsOverflow(a: UInt64, b: UInt64) -> Bool {
+        (a &+ b) < a
+    }
 }
