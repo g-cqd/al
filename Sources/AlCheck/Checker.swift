@@ -6,6 +6,7 @@ public enum Checker {
     struct FunctionContext {
         let policy: SafetyPolicy
         let isCT: Bool
+        let isUnsafe: Bool
         var allowsDiv: Bool
         let isAsync: Bool
         let thrownType: AlType?
@@ -13,6 +14,7 @@ public enum Checker {
         let fnName: String
         let enclosingType: String?
         let linearTypes: Set<String>
+        let actorTypes: Set<String>
         let consumingMethods: Set<String>
         let ctFunctions: Set<String>
         let fnSigs: [String: FunctionSignature]
@@ -26,6 +28,8 @@ public enum Checker {
         var caughtErrorType: AlType?
         var env: [String: AlType] = [:]
         var immutableBindings: Set<String> = []
+        /// Outer mutable non-thread-safe bindings forbidden from being captured inside `TaskGroup.run` / `async let`.
+        var concurrentOuterMutable: Set<String> = []
         var ghostBindings: Set<String> = []
         /// Compile-time-known lengths of stack buffers, array literals, and constant slices for eager OOB rejection.
         var constSpanLengths: [String: Int64] = [:]
@@ -46,6 +50,7 @@ public enum Checker {
             "Arena", "Socket", "SecretKey", "HandshakeProof", "VerifiedStream",
             "Lock", "ReadLock", "WriteLock", "Permit"
         ]
+        var actorTypes: Set<String> = []
         var consumingMethods: Set<String> = []
         var ctFunctions: Set<String> = []
         var fnSigs: [String: FunctionSignature] = [:]
@@ -102,16 +107,38 @@ public enum Checker {
                 } else {
                     nil
                 }
-            fnSigs[qualifiedName] = FunctionSignature(params: pTypes, returnType: rType, thrownType: thrownTy)
-            fnIsolation[qualifiedName] = f.isolation
+            fnSigs[qualifiedName] = FunctionSignature(
+                params: pTypes,
+                paramModes: f.params.map(\.mode),
+                returnType: rType,
+                thrownType: thrownTy
+            )
+            if f.isolation == .inherited, let enc = enclosingType, actorTypes.contains(enc) {
+                fnIsolation[qualifiedName] = .actor(enc)
+            } else {
+                fnIsolation[qualifiedName] = f.isolation
+            }
         }
 
         mutating func registerStructLayout(
             name: String,
             fields: [FieldDecl],
             isObservable: Bool = false,
-            isPacked: Bool = false
+            isPacked: Bool = false,
+            isActor: Bool = false
         ) {
+            if isObservable {
+                let userFields = fields.filter { $0.name != "__obs_version" && $0.name != "__obs_dirty_mask" }
+                if userFields.count > 64 {
+                    diagnostics.append(
+                        CheckDiagnostic(
+                            message:
+                                "observable struct '\(name)' has \(userFields.count) fields, exceeding the 64-bit dirty-tracking limit (max 64 fields)",
+                            functionName: name
+                        )
+                    )
+                }
+            }
             let resolved = fields.map { field -> StructFieldLayout in
                 let fTy = Checker.resolveType(
                     field.type,
@@ -135,7 +162,8 @@ public enum Checker {
                 name: name,
                 fields: resolved,
                 isObservable: isObservable,
-                isPacked: isPacked
+                isPacked: isPacked,
+                isActor: isActor
             )
         }
 
@@ -175,6 +203,7 @@ public enum Checker {
     private static func buildModuleTables(from meta: ModuleMetadata) -> ModuleTables {
         ModuleTables(
             linearTypes: meta.linearTypes,
+            actorTypes: meta.actorTypes,
             consumingMethods: meta.consumingMethods,
             ctFunctions: meta.ctFunctions,
             enumNames: meta.enumNames,
@@ -286,7 +315,8 @@ extension Checker {
                 meta.registerEnumLayout(e)
                 for m in e.methods { meta.registerFn(m, qualifiedName: "\(e.name).\(m.name)", enclosingType: e.name) }
             case .actorDecl(let a):
-                meta.registerStructLayout(name: a.name, fields: a.fields)
+                meta.actorTypes.insert(a.name)
+                meta.registerStructLayout(name: a.name, fields: a.fields, isActor: true)
                 meta.typeConformances[a.name, default: []].append(contentsOf: a.conformances)
                 for m in a.methods { meta.registerFn(m, qualifiedName: "\(a.name).\(m.name)", enclosingType: a.name) }
             case .protocolDecl(let p):
@@ -350,6 +380,7 @@ extension Checker {
 
     struct ModuleTables {
         let linearTypes: Set<String>
+        let actorTypes: Set<String>
         let consumingMethods: Set<String>
         let ctFunctions: Set<String>
         let enumNames: Set<String>
@@ -368,16 +399,24 @@ extension Checker {
     ) -> FunctionContext {
         let effects = Set(fn.spec?.effects ?? [])
         let thrownTy = tables.fnSigs[qualifiedName]?.thrownType ?? (fn.isThrows ? .i32 : nil)
+        let effectiveIsolation: ActorIsolation =
+            if fn.isolation == .inherited, let enc = enclosingType, tables.actorTypes.contains(enc) {
+                .actor(enc)
+            } else {
+                fn.isolation
+            }
         var ctx = FunctionContext(
             policy: policy,
             isCT: effects.contains(.constantTime),
+            isUnsafe: effects.contains(.unsafe),
             allowsDiv: effects.contains(.div),
             isAsync: fn.isAsync || effects.contains(.async),
             thrownType: thrownTy,
-            isolation: fn.isolation,
+            isolation: effectiveIsolation,
             fnName: qualifiedName,
             enclosingType: enclosingType,
             linearTypes: tables.linearTypes,
+            actorTypes: tables.actorTypes,
             consumingMethods: tables.consumingMethods,
             ctFunctions: tables.ctFunctions,
             fnSigs: tables.fnSigs,

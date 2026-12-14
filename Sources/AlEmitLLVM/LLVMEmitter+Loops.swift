@@ -190,6 +190,15 @@ extension LLVMEmitter {
         ) {
             return branchless
         }
+        if arms.contains(where: { $0.guardExpr != nil }) {
+            return emitGuardedScalarSwitch(
+                subVal: subVal,
+                subStr: subStr,
+                arms: arms,
+                hint: hint,
+                into: &ir
+            )
+        }
         let hasValue = hint != .void
         let resTyStr = llvmType(hint, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
         let resSlot = hasValue ? ir.fresh("sw_res") : ""
@@ -235,6 +244,92 @@ extension LLVMEmitter {
             ir.emitTerminator("br label %\(endLbl)")
         }
 
+        ir.label(endLbl)
+        if !hasValue { return "0" }
+        let out = ir.fresh("sw_val")
+        ir.emit("\(out) = load \(resTyStr), ptr \(resSlot)")
+        return out
+    }
+
+    private static func emitGuardedScalarSwitch(
+        subVal: String,
+        subStr: String,
+        arms: [SwitchArm],
+        hint: AlType,
+        into ir: inout IRBuilder
+    ) -> String {
+        let hasValue = hint != .void
+        let resTyStr = llvmType(hint, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
+        let resSlot = hasValue ? ir.fresh("sw_res") : ""
+        if hasValue { ir.emit("\(resSlot) = alloca \(resTyStr)") }
+        let endLbl = ir.freshLabel("sw_end")
+        for arm in arms {
+            let bodyLbl = ir.freshLabel("sw_arm")
+            let nextLbl = ir.freshLabel("sw_next")
+            let isWildcard =
+                arm.isDefault
+                || arm.patterns.contains(where: {
+                    if case .wildcard = $0 { return true }
+                    return false
+                })
+            if !isWildcard {
+                var patCond = "false"
+                for pat in arm.patterns {
+                    let val: Int64? =
+                        switch pat {
+                            case .intLit(let v): v
+                            case .charLit(let c): Int64(c)
+                            default: nil
+                        }
+                    guard let val else { continue }
+                    let eq = ir.fresh("sw_eq")
+                    ir.emit("\(eq) = icmp eq \(subStr) \(subVal), \(val)")
+                    if patCond == "false" {
+                        patCond = eq
+                    } else {
+                        let merged = ir.fresh("sw_or")
+                        ir.emit("\(merged) = or i1 \(patCond), \(eq)")
+                        patCond = merged
+                    }
+                }
+                if let guardExpr = arm.guardExpr {
+                    let guardLbl = ir.freshLabel("sw_grd")
+                    ir.emitTerminator("br i1 \(patCond), label %\(guardLbl), label %\(nextLbl)")
+                    ir.label(guardLbl)
+                    let gVal = emitExpr(guardExpr, hint: .bool, into: &ir)
+                    let gBool = coerceValue(
+                        gVal,
+                        from: inferExprType(guardExpr, ir: ir, hint: .bool),
+                        to: .bool,
+                        into: &ir
+                    )
+                    ir.emitTerminator("br i1 \(gBool), label %\(bodyLbl), label %\(nextLbl)")
+                } else {
+                    ir.emitTerminator("br i1 \(patCond), label %\(bodyLbl), label %\(nextLbl)")
+                }
+            } else if let guardExpr = arm.guardExpr {
+                let gVal = emitExpr(guardExpr, hint: .bool, into: &ir)
+                let gBool = coerceValue(gVal, from: inferExprType(guardExpr, ir: ir, hint: .bool), to: .bool, into: &ir)
+                ir.emitTerminator("br i1 \(gBool), label %\(bodyLbl), label %\(nextLbl)")
+            } else {
+                ir.emitTerminator("br label %\(bodyLbl)")
+            }
+
+            ir.label(bodyLbl)
+            let val = emitBlock(arm.body, targetType: hint, into: &ir)
+            if hasValue, !ir.terminated {
+                let coerced = coerceValue(
+                    val,
+                    from: arm.body.trailingExpr.map { inferExprType($0, ir: ir, hint: hint) } ?? hint,
+                    to: hint,
+                    into: &ir
+                )
+                ir.emit("store \(resTyStr) \(coerced), ptr \(resSlot)")
+            }
+            ir.emitTerminator("br label %\(endLbl)")
+            ir.label(nextLbl)
+        }
+        ir.emitTerminator("br label %\(endLbl)")
         ir.label(endLbl)
         if !hasValue { return "0" }
         let out = ir.fresh("sw_val")

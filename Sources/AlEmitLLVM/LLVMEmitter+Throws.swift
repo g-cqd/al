@@ -206,6 +206,7 @@ extension LLVMEmitter {
         retType: AlType,
         into ir: inout IRBuilder
     ) {
+        emitActiveAsyncLetJoins(fromDepth: fromDepth, into: &ir)
         let saved = ir.deferScopes
         let start = min(max(0, fromDepth), saved.count)
         let toRun = Array(saved[start...])

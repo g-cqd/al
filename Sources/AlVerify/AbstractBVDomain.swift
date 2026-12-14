@@ -139,14 +139,51 @@ public struct AbstractBV: Sendable, Equatable {
         )
     }
 
+    /// Exact carry-chain `tnum_add` (Vishwanatha, Narayana, Nagarakatte, CGO 2022) combined with interval bounds.
+    /// Preserves alignment and trailing-zero facts across additions (`((x & ~15) + 16) & 15 == 0`).
     public func add(_ other: AbstractBV) -> AbstractBV {
         let wMask = Self.widthMask(width)
+        let sm = mask &+ other.mask
+        let sv = value &+ other.value
+        let sigma = sm &+ sv
+        let chi = sigma ^ sv
+        let mu = (chi | mask | other.mask) & wMask
+        let newVal = (sv & ~mu) & wMask
+        let tnumHi = (newVal | mu) & wMask
         let (sumLo, ovfLo) = lo.addingReportingOverflow(other.lo)
         let (sumHi, ovfHi) = hi.addingReportingOverflow(other.hi)
         if !ovfLo && !ovfHi && sumHi <= wMask {
-            return AbstractBV(width: width, lo: sumLo, hi: sumHi, value: 0, mask: wMask)
+            let tightLo = max(sumLo, newVal)
+            let tightHi = min(sumHi, tnumHi)
+            if tightLo <= tightHi {
+                return AbstractBV(width: width, lo: tightLo, hi: tightHi, value: newVal, mask: mu)
+            }
+            return AbstractBV(width: width, lo: sumLo, hi: sumHi, value: newVal, mask: mu)
         }
-        return .unknown(width: width)
+        return AbstractBV(width: width, lo: newVal, hi: tnumHi, value: newVal, mask: mu)
+    }
+
+    /// Exact borrow-chain `tnum_sub` (Vishwanatha, Narayana, Nagarakatte, CGO 2022) combined with interval bounds.
+    public func sub(_ other: AbstractBV) -> AbstractBV {
+        let wMask = Self.widthMask(width)
+        let dv = value &- other.value
+        let alpha = dv &+ mask
+        let beta = dv &- other.mask
+        let chi = alpha ^ beta
+        let mu = (chi | mask | other.mask) & wMask
+        let newVal = (dv & ~mu) & wMask
+        let tnumHi = (newVal | mu) & wMask
+        if lo >= other.hi {
+            let diffLo = lo - other.hi
+            let diffHi = hi - other.lo
+            let tightLo = max(diffLo, newVal)
+            let tightHi = min(diffHi, tnumHi)
+            if tightLo <= tightHi {
+                return AbstractBV(width: width, lo: tightLo, hi: tightHi, value: newVal, mask: mu)
+            }
+            return AbstractBV(width: width, lo: diffLo, hi: diffHi, value: newVal, mask: mu)
+        }
+        return AbstractBV(width: width, lo: newVal, hi: tnumHi, value: newVal, mask: mu)
     }
 
     public func zeroExtend(to newWidth: Int) -> AbstractBV {
@@ -172,11 +209,12 @@ public struct AbstractBV: Sendable, Equatable {
     }
 }
 
-/// Fast O(1) abstract pre-pass over sliced SMT-LIB2 obligations.
+/// Fast O(1) abstract pre-pass over sliced SMT-LIB2 obligations (Tier-0 `Interval ∩ tnum` + Tier-1 Pentagons).
 /// Soundness: returns `true` ONLY when every concrete assignment satisfies `formula` (negation is ⊥).
 extension AbstractBV {
-    static func tryProveFormula(decls: [String], assumptions: [String], formula: String) -> Bool {
+    public static func tryProveFormula(decls: [String], assumptions: [String], formula: String) -> Bool {
         var env: [String: AbstractBV] = [:]
+        var rel = PentagonRel()
         for decl in decls {
             if let (sym, w) = parseBVDecl(decl) {
                 env[sym] = .unknown(width: w)
@@ -188,23 +226,23 @@ extension AbstractBV {
         var goal = formula.trimmingCharacters(in: .whitespaces)
         while let parts = splitTopLevel(goal), parts.count == 3, parts[0] == "=>" {
             collectConjuncts(parts[1], into: &activeTrue)
-            if !refineEnv(parts[1], env: &env) { return true }
+            if !refineEnv(parts[1], env: &env, rel: &rel) { return true }
             goal = parts[2].trimmingCharacters(in: .whitespaces)
         }
-        // Apply sound interval/tnum refinements from unguarded AND active-guarded assumptions (fixed-point 2 passes).
+        // Apply sound interval/tnum/pentagon refinements from unguarded AND active-guarded assumptions (2 passes).
         for _ in 0 ..< 2 {
             for a in assumptions {
                 guard a.hasPrefix("(assert "), a.hasSuffix(")") else { continue }
                 let body = String(a.dropFirst(8).dropLast())
                 if let activeBody = unwrapIfGuardActive(body, activeTrue: activeTrue) {
-                    if !refineEnv(activeBody, env: &env) {
-                        // Contradictory preconditions (`interval ∩ tnum == ⊥`) → obligation holds vacuously!
+                    if !refineEnv(activeBody, env: &env, rel: &rel) {
+                        // Contradictory preconditions (`interval ∩ tnum ∩ pentagon == ⊥`) → obligation holds vacuously!
                         return true
                     }
                 }
             }
         }
-        return mustHold(goal, env: env)
+        return mustHold(goal, env: env, rel: rel)
     }
 
     private static func collectConjuncts(_ expr: String, into set: inout Set<String>) {
@@ -294,6 +332,7 @@ extension AbstractBV {
                 case "bvand": return lhs.bitAnd(rhs)
                 case "bvor": return lhs.bitOr(rhs)
                 case "bvadd": return lhs.add(rhs)
+                case "bvsub": return lhs.sub(rhs)
                 case "bvlshr":
                     if rhs.lo == rhs.hi { return lhs.lshr(byConst: rhs.lo) }
                     return .unknown(width: lhs.width)
@@ -309,11 +348,15 @@ extension AbstractBV {
         return nil
     }
 
-    /// Refines `env` from a top-level boolean constraint; returns `false` if a variable's domain becomes empty (`⊥`).
-    private static func refineEnv(_ expr: String, env: inout [String: AbstractBV]) -> Bool {
+    /// Refines `env` and `rel` from a top-level boolean constraint; returns `false` if contradictory (`⊥`).
+    private static func refineEnv(
+        _ expr: String,
+        env: inout [String: AbstractBV],
+        rel: inout PentagonRel
+    ) -> Bool {
         guard let parts = splitTopLevel(expr), parts.count >= 2 else { return true }
         if parts[0] == "and" {
-            for sub in parts.dropFirst() where !refineEnv(sub, env: &env) {
+            for sub in parts.dropFirst() where !refineEnv(sub, env: &env, rel: &rel) {
                 return false
             }
             return true
@@ -322,6 +365,23 @@ extension AbstractBV {
         let op = parts[0]
         let l = parts[1]
         let r = parts[2]
+        // Pentagon relational edges between symbolic variables:
+        if env[l] != nil, env[r] != nil {
+            switch op {
+                case "bvult":
+                    if !rel.addStrictLess(l, r) { return false }
+                case "bvule":
+                    if !rel.addLessOrEqual(l, r) { return false }
+                case "bvugt":
+                    if !rel.addStrictLess(r, l) { return false }
+                case "bvuge":
+                    if !rel.addLessOrEqual(r, l) { return false }
+                case "=":
+                    if !rel.addLessOrEqual(l, r) || !rel.addLessOrEqual(r, l) { return false }
+                default:
+                    break
+            }
+        }
         if op == "=", let cur = env[l], let rhs = evalExpr(r, env: env), cur.width == rhs.width {
             let bothKnown = (~cur.mask) & (~rhs.mask) & Self.widthMask(cur.width)
             if ((cur.value ^ rhs.value) & bothKnown) != 0 { return false }
@@ -385,7 +445,7 @@ extension AbstractBV {
         return !updated.isEmpty
     }
 
-    private static func mustHold(_ formula: String, env: [String: AbstractBV]) -> Bool {
+    private static func mustHold(_ formula: String, env: [String: AbstractBV], rel: PentagonRel) -> Bool {
         let t = formula.trimmingCharacters(in: .whitespaces)
         if t == "true" { return true }
         guard let parts = splitTopLevel(t), !parts.isEmpty else { return false }
@@ -393,31 +453,15 @@ extension AbstractBV {
             case "=>":
                 guard parts.count == 3 else { return false }
                 var guarded = env
-                if !refineEnv(parts[1], env: &guarded) { return true }
-                return mustHold(parts[2], env: guarded)
+                var guardedRel = rel
+                if !refineEnv(parts[1], env: &guarded, rel: &guardedRel) { return true }
+                return mustHold(parts[2], env: guarded, rel: guardedRel)
             case "and":
-                return parts.dropFirst().allSatisfy { mustHold($0, env: env) }
+                return parts.dropFirst().allSatisfy { mustHold($0, env: env, rel: rel) }
             case "not":
-                guard parts.count == 2, let inner = splitTopLevel(parts[1]), inner.count == 3, inner[0] == "=",
-                    let lhs = evalExpr(inner[1], env: env), let rhs = evalExpr(inner[2], env: env)
-                else { return false }
-                return lhs.mustBeNotEqual(rhs)
-            case "bvult":
-                guard parts.count == 3, let lhs = evalExpr(parts[1], env: env), let rhs = evalExpr(parts[2], env: env)
-                else { return false }
-                return lhs.mustBeUnsignedLessThan(rhs)
-            case "bvule":
-                guard parts.count == 3, let lhs = evalExpr(parts[1], env: env), let rhs = evalExpr(parts[2], env: env)
-                else { return false }
-                return lhs.mustBeUnsignedLessOrEqual(rhs)
-            case "bvuge":
-                guard parts.count == 3, let lhs = evalExpr(parts[1], env: env), let rhs = evalExpr(parts[2], env: env)
-                else { return false }
-                return rhs.mustBeUnsignedLessOrEqual(lhs)
-            case "bvugt":
-                guard parts.count == 3, let lhs = evalExpr(parts[1], env: env), let rhs = evalExpr(parts[2], env: env)
-                else { return false }
-                return rhs.mustBeUnsignedLessThan(lhs)
+                return mustHoldNot(parts: parts, env: env, rel: rel)
+            case "bvult", "bvule", "bvuge", "bvugt":
+                return mustHoldUnsignedComparison(op: parts[0], parts: parts, env: env, rel: rel)
             case "=":
                 guard parts.count == 3 else { return false }
                 if mustHoldUnsignedAddNoOverflow(lhsExpr: parts[1], rhsExpr: parts[2], env: env) {
@@ -433,6 +477,38 @@ extension AbstractBV {
 
     /// Sound O(1) check for `(= ((_ extract W W) (bvadd ((_ zero_extend 1) a) ((_ zero_extend 1) b))) (_ bv0 1))`
     /// even when `W == 64` (where the intermediate `zero_extend 1` is 65 bits).
+    private static func mustHoldNot(parts: [String], env: [String: AbstractBV], rel: PentagonRel) -> Bool {
+        guard parts.count == 2, let inner = splitTopLevel(parts[1]), inner.count == 3, inner[0] == "=" else {
+            return false
+        }
+        if rel.provesStrictLess(inner[1], inner[2]) || rel.provesStrictLess(inner[2], inner[1]) {
+            return true
+        }
+        guard let lhs = evalExpr(inner[1], env: env), let rhs = evalExpr(inner[2], env: env) else { return false }
+        return lhs.mustBeNotEqual(rhs)
+    }
+
+    private static func mustHoldUnsignedComparison(
+        op: String,
+        parts: [String],
+        env: [String: AbstractBV],
+        rel: PentagonRel
+    ) -> Bool {
+        guard parts.count == 3 else { return false }
+        let (aName, bName, strict): (String, String, Bool) =
+            switch op {
+                case "bvult": (parts[1], parts[2], true)
+                case "bvule": (parts[1], parts[2], false)
+                case "bvugt": (parts[2], parts[1], true)
+                default: (parts[2], parts[1], false)
+            }
+        if strict ? rel.provesStrictLess(aName, bName) : rel.provesLessOrEqual(aName, bName) {
+            return true
+        }
+        guard let a = evalExpr(aName, env: env), let b = evalExpr(bName, env: env) else { return false }
+        return strict ? a.mustBeUnsignedLessThan(b) : a.mustBeUnsignedLessOrEqual(b)
+    }
+
     private static func mustHoldUnsignedAddNoOverflow(
         lhsExpr: String,
         rhsExpr: String,

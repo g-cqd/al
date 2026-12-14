@@ -36,7 +36,27 @@ public enum Lexer {
             let flagsRaw = UInt8((word >> 52) & 0x0F)
             let length = UInt32((word >> 32) & 0xF_FFFF)
             let offset = UInt32(word & 0xFFFF_FFFF)
-            let kind = TokenKind(rawValue: kindRaw) ?? .invalid
+            var kind = TokenKind(rawValue: kindRaw) ?? .invalid
+            // Detect 20-bit token length overflow (silently truncated by packed token encoding > 1,048,575 B):
+            // if a string/byte-string literal's packed end byte does not land on a closing quote/`#`, it wrapped or clamped.
+            if kind == .stringLit || kind == .byteStringLit {
+                let nextOff: Int =
+                    idx + 1 < count ? Int(packed[idx + 1] & 0xFFFF_FFFF) : bytes.count
+                let spanAvail = max(0, nextOff - Int(offset))
+                let endIdx = Int(offset) + Int(length)
+                let closesCleanly =
+                    endIdx > Int(offset) && endIdx <= bytes.count
+                    && (bytes[endIdx - 1] == 0x22 || bytes[endIdx - 1] == 0x23)
+                if spanAvail > 0xF_FFFF && !closesCleanly {
+                    kind = .invalid
+                    diagnostics.append(
+                        LexDiagnostic(
+                            message: "string literal exceeds maximum 20-bit token length (1048575 bytes)",
+                            offset: Int(offset)
+                        )
+                    )
+                }
+            }
             tokens.append(
                 Token(kind: kind, flags: TokenFlags(rawValue: flagsRaw), offset: offset, length: length)
             )
@@ -45,7 +65,9 @@ public enum Lexer {
             } else if kind == .rBrace, let openIdx = braceStack.popLast() {
                 braceJump[openIdx] = idx
                 braceJump[idx] = openIdx
-            } else if kind == .invalid {
+            } else if kind == .invalid,
+                diagnostics.last?.offset != Int(offset)
+            {
                 diagnostics.append(LexDiagnostic(message: "invalid token at offset \(offset)", offset: Int(offset)))
             }
         }

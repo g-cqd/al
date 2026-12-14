@@ -2,13 +2,20 @@ public import AlParse
 
 public struct FunctionSignature: Sendable, Equatable {
     public let params: [AlType]
+    public let paramModes: [ParamMode]
     public let returnType: AlType
     public let thrownType: AlType?
 
     public var isThrows: Bool { thrownType != nil }
 
-    public init(params: [AlType], returnType: AlType, thrownType: AlType? = nil) {
+    public init(
+        params: [AlType],
+        paramModes: [ParamMode] = [],
+        returnType: AlType,
+        thrownType: AlType? = nil
+    ) {
         self.params = params
+        self.paramModes = paramModes
         self.returnType = returnType
         self.thrownType = thrownType
     }
@@ -31,12 +38,20 @@ public struct StructLayout: Sendable, Equatable {
     public let fields: [StructFieldLayout]
     public let isObservable: Bool
     public let isPacked: Bool
+    public let isActor: Bool
 
-    public init(name: String, fields: [StructFieldLayout], isObservable: Bool = false, isPacked: Bool = false) {
+    public init(
+        name: String,
+        fields: [StructFieldLayout],
+        isObservable: Bool = false,
+        isPacked: Bool = false,
+        isActor: Bool = false
+    ) {
         self.name = name
         self.fields = fields
         self.isObservable = isObservable
         self.isPacked = isPacked
+        self.isActor = isActor
     }
 
     public func fieldIndex(_ fieldName: String) -> Int? {

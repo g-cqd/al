@@ -31,20 +31,49 @@ public struct BuildCache: Sendable {
         return sha256Hex(Array(payload.utf8))
     }
 
+    private static let envelopeMagic: [UInt8] = Array("ALBC1\0\0\0".utf8)
+    private static let envelopeHeaderSize = 8 + 64
+
+    private static func isSafeKey(_ key: String) -> Bool {
+        !key.isEmpty
+            && key.utf8.allSatisfy { b in
+                (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b == 95 || b == 45
+            }
+    }
+
+    private static func envelopeDigest(key: String, artifact: [UInt8]) -> [UInt8] {
+        var msg = Array(key.utf8)
+        msg.append(0)
+        msg.append(contentsOf: artifact)
+        return Array(sha256Hex(msg).utf8)
+    }
+
     public func lookup(key: String) -> [UInt8]? {
+        guard Self.isSafeKey(key) else { return nil }
         let path = URL(fileURLWithPath: directoryPath).appendingPathComponent("\(key).bin")
-        guard let data = try? Data(contentsOf: path) else { return nil }
+        guard let data = try? Data(contentsOf: path), data.count >= Self.envelopeHeaderSize else { return nil }
+        let raw = Array(data)
+        guard Array(raw[0 ..< 8]) == Self.envelopeMagic else { return nil }
+        let storedDigest = Array(raw[8 ..< Self.envelopeHeaderSize])
+        let payload = Array(raw[Self.envelopeHeaderSize...])
+        let expectedDigest = Self.envelopeDigest(key: key, artifact: payload)
+        // Constant-time digest comparison to reject tampered or key-substituted cache artifacts.
+        var diff: UInt8 = 0
+        for i in 0 ..< 64 { diff |= storedDigest[i] ^ expectedDigest[i] }
+        guard diff == 0 else { return nil }
         try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: path.path)
-        return Array(data)
+        return payload
     }
 
     public func lookupInterface(key: String) -> AlModInterface? {
+        guard Self.isSafeKey(key) else { return nil }
         let path = URL(fileURLWithPath: directoryPath).appendingPathComponent("\(key).almod")
         guard let data = try? Data(contentsOf: path) else { return nil }
         return try? AlModInterface.decodeJSON(data)
     }
 
     public func storeInterface(key: String, interface: AlModInterface) {
+        guard Self.isSafeKey(key) else { return }
         let dirURL = URL(fileURLWithPath: directoryPath)
         try? FileManager.default.createDirectory(at: dirURL, withIntermediateDirectories: true)
         if let data = try? interface.encodeJSON() {
@@ -54,18 +83,26 @@ public struct BuildCache: Sendable {
     }
 
     public func store(key: String, artifact: [UInt8], maxCacheBytes: Int = 50 * 1024 * 1024) throws(PackageError) {
+        guard Self.isSafeKey(key) else {
+            throw PackageError("invalid build cache key '\(key)'")
+        }
         let dirURL = URL(fileURLWithPath: directoryPath)
+        var envelope: [UInt8] = []
+        envelope.reserveCapacity(Self.envelopeHeaderSize + artifact.count)
+        envelope.append(contentsOf: Self.envelopeMagic)
+        envelope.append(contentsOf: Self.envelopeDigest(key: key, artifact: artifact))
+        envelope.append(contentsOf: artifact)
         do {
             try FileManager.default.createDirectory(at: dirURL, withIntermediateDirectories: true)
             let path = dirURL.appendingPathComponent("\(key).bin")
-            try Data(artifact).write(to: path, options: .atomic)
+            try Data(envelope).write(to: path, options: .atomic)
         } catch {
             throw PackageError("failed writing build cache entry '\(key)': \(error)")
         }
         prune(maxBytes: maxCacheBytes)
     }
 
-    /// Evicts oldest cache entries (by modification time) whenever total cache size exceeds `maxBytes`.
+    /// Evicts oldest cache entries (by modification time) whenever total cached payload size exceeds `maxBytes`.
     public func prune(maxBytes: Int) {
         let fm = FileManager.default
         let dirURL = URL(fileURLWithPath: directoryPath)
@@ -79,7 +116,8 @@ public struct BuildCache: Sendable {
         var total = 0
         for u in urls where u.pathExtension == "bin" {
             let rv = try? u.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
-            let sz = rv?.fileSize ?? 0
+            let rawSize = rv?.fileSize ?? 0
+            let sz = max(0, rawSize - Self.envelopeHeaderSize)
             let dt = rv?.contentModificationDate ?? .distantPast
             entries.append((u, sz, dt))
             total += sz

@@ -5,7 +5,13 @@ internal import AlParse
 /// (`@llvm.memset.p0.i64(..., i1 true)`), and page-aligned `mmap`/`munmap` arena lowering.
 extension LLVMEmitter {
     static func emitFunctionPrologueGuards(_ fn: FunctionDecl, into ir: inout IRBuilder) {
-        if let actorName = fn.isolation.canonicalActorName {
+        let inferredActor: String? =
+            if fn.isolation == .inherited, let enc = ir.enclosingType, ir.structLayouts[enc]?.isActor == true {
+                enc
+            } else {
+                nil
+            }
+        if let actorName = fn.isolation.canonicalActorName ?? inferredActor {
             ir.activeActorLock = actorName
             ir.runtime.actorLocks.insert(actorName)
             ir.runtime.needsUnfairLock = true

@@ -10,6 +10,7 @@ extension LLVMEmitter {
     ) -> String {
         let retTy = fnReturnType ?? targetType
         ir.deferScopes.append([])
+        ir.asyncLetScopes.append([])
         for stmt in block.statements {
             if ir.terminated { break }
             emitStmt(stmt, retType: retTy, into: &ir)
@@ -36,7 +37,11 @@ extension LLVMEmitter {
             }
         }
         let scopeDefers = ir.deferScopes.popLast() ?? []
+        let scopeAsyncLets = ir.asyncLetScopes.popLast() ?? []
         if !ir.terminated {
+            for handle in scopeAsyncLets.reversed() {
+                emitAsyncLetJoinOnly(handle: handle, into: &ir)
+            }
             for entry in scopeDefers.reversed() where !entry.onError {
                 _ = emitBlock(entry.body, targetType: .void, fnReturnType: retTy, into: &ir)
             }

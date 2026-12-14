@@ -69,9 +69,14 @@ struct VerificationAndGenericsTests {
         #expect(safeReport.allProven, "expected safe Span loop to prove: \(safeReport.receipts)")
         #expect(safeReport.totalObligations >= 2)
 
-        // Running Verifier a second time hits ProofCache!
+        let satChecked = Checker.check(
+            try Parser.parse(
+                "proven mod test.satcache\npub fun xor_rt(_ a: u32, _ b: u32) -> u32 spec { ensures result == a } { (a ^ b) ^ b }\n"
+            )
+        )
+        #expect(Verifier.verify(satChecked).allProven)
         let beforeHits = ProofCache.shared.stats.hits
-        _ = Verifier.verify(safeChecked)
+        #expect(Verifier.verify(satChecked).allProven)
         #expect(ProofCache.shared.stats.hits > beforeHits)
 
         // 2. Buggy Span indexing (`a[i + 1]` inside `0..a.count`) -> FormalSAT catches `span_index_in_bounds`!
@@ -267,7 +272,10 @@ struct VerificationAndGenericsTests {
 
         let outcomes = try AlTestRunner.runTests(checked)
         #expect(outcomes.count == 1 && outcomes[0].passed)
+    }
 
+    @Test("Pure protocol generics fold automatically and native 'al'/'C' ABI lowers Span<T> accurately")
+    func pureProtocolGenericAndNativeABI() throws {
         // Pure protocol generics (`struct ProtoGrid<W: GridDim>`) WITHOUT any `#` annotation
         // ALSO automatically infer `Dim3.width() == 3` & `Dim4.width() == 4`, fold constants & prove in FormalSAT!
         let pureGenericSrc = """

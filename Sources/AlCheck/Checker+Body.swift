@@ -5,7 +5,11 @@ extension Checker {
         let savedDeferCount = ctx.activeDeferBlocks.count
         // A binding declared inside the block (`let x` shadowing an outer `var x`) ends with it.
         let savedImmutable = ctx.immutableBindings
-        defer { ctx.immutableBindings = savedImmutable }
+        let savedConcurrentMutable = ctx.concurrentOuterMutable
+        defer {
+            ctx.immutableBindings = savedImmutable
+            ctx.concurrentOuterMutable = savedConcurrentMutable
+        }
         var localDefers: [(onError: Bool, body: BlockExpr)] = []
         for stmt in block.statements {
             if case .deferStmt(let onError, let body) = stmt {
@@ -80,6 +84,7 @@ extension Checker {
                 checkGhostBinding(name: name, tyExpr: tyExpr, val: val, ctx: &ctx)
 
             case .assign(let target, _, let val):
+                checkConcurrentCapture(target, ctx: &ctx)
                 checkMutable(target, what: "assign to", ctx: &ctx)
                 let rhsTy = checkExpr(val, ctx: &ctx)
                 if let lhsTy = ctx.env[target] {
@@ -94,10 +99,12 @@ extension Checker {
                 }
 
             case .memberAssign(let target, let field, _, let val):
+                checkConcurrentCapture(target, ctx: &ctx)
                 checkMutable(target, what: "mutate a field of", ctx: &ctx)
                 checkMemberAssign(target: target, field: field, val: val, ctx: &ctx)
 
             case .indexAssign(let target, let idx, let val):
+                checkConcurrentCapture(target, ctx: &ctx)
                 checkIndexAssign(target: target, idx: idx, val: val, ctx: &ctx)
 
             case .returnStmt(let expr):
@@ -175,6 +182,11 @@ extension Checker {
         let rhsTy = checkExpr(val, ctx: &ctx)
         guard let baseTy = ctx.env[target], let typeName = structTypeName(baseTy) else { return }
         if let layout = ctx.structLayouts[typeName], let fInfo = layout.field(field) {
+            if layout.isActor, ctx.enclosingType != typeName {
+                ctx.error(
+                    "actor field '\(typeName).\(field)' is actor-isolated and cannot be mutated directly outside '\(typeName)'"
+                )
+            }
             if !fInfo.isMutable {
                 ctx.error("cannot mutate immutable 'let' field '\(field)' on '\(typeName)'")
             }
@@ -232,9 +244,16 @@ extension Checker {
             ctx.error("'async let' can only be used inside an 'async' function")
         }
         let prev = ctx.inAwait
-        if isAsyncLet { ctx.inAwait = true }
+        let prevConcurrent = ctx.concurrentOuterMutable
+        if isAsyncLet {
+            ctx.inAwait = true
+            ctx.concurrentOuterMutable.formUnion(outerUnsafeMutableBindings(in: ctx))
+        }
         let inferred = checkExpr(val, ctx: &ctx)
-        if isAsyncLet { ctx.inAwait = prev }
+        if isAsyncLet {
+            ctx.inAwait = prev
+            ctx.concurrentOuterMutable = prevConcurrent
+        }
         let enumNames = Set(ctx.enumLayouts.keys)
         let declared =
             tyExpr.map {
@@ -258,6 +277,7 @@ extension Checker {
             consumeLinear(srcName, ctx: &ctx)
         }
         ctx.env[name] = declared
+        ctx.concurrentOuterMutable.remove(name)
         if !isMutable {
             ctx.immutableBindings.insert(name)
         } else {
@@ -360,6 +380,7 @@ extension Checker {
     ]
 
     private static func checkIdent(_ name: String, ctx: inout FunctionContext) -> AlType {
+        checkConcurrentCapture(name, ctx: &ctx)
         if !ctx.inGhostContext, ctx.ghostBindings.contains(name) {
             ctx.error(
                 "0-graded ghost binding '\(name)' cannot flow into runtime code (only allowed in 'ghost' bindings and 'spec'/'invariant' clauses)"
@@ -422,7 +443,12 @@ extension Checker {
         }
         if name == "utf8" { return .span(.u8) }
         if let typeName = structTypeName(baseTy) {
-            if let field = ctx.structLayouts[typeName]?.field(name) {
+            if let layout = ctx.structLayouts[typeName], let field = layout.field(name) {
+                if layout.isActor, ctx.enclosingType != typeName {
+                    ctx.error(
+                        "actor field '\(typeName).\(name)' is actor-isolated and cannot be read directly outside '\(typeName)'"
+                    )
+                }
                 return field.type
             }
             if let getterSig = ctx.fnSigs["\(typeName).__get_\(name)"] {

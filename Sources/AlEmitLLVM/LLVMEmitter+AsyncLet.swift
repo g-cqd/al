@@ -56,6 +56,9 @@ extension LLVMEmitter {
             into: &ir
         )
         ir.asyncLetHandles[name] = handle
+        if !ir.asyncLetScopes.isEmpty {
+            ir.asyncLetScopes[ir.asyncLetScopes.count - 1].append(handle)
+        }
         ir.locals[name] = LocalSlot(irName: handle.ctxPtr, type: type, isPointer: false, lenName: nil)
     }
 
@@ -170,7 +173,10 @@ extension LLVMEmitter {
             }
         }
         let rc = ir.fresh("al_rc")
+        let spawnFailed = ir.fresh("al_fail")
         ir.emit("\(rc) = call i32 @pthread_create(ptr \(tidPtr), ptr null, ptr \(fnName), ptr \(ctxPtr))")
+        ir.emit("\(spawnFailed) = icmp ne i32 \(rc), 0")
+        ir.emit("store i1 \(spawnFailed), ptr \(joinedPtr)")
 
         return AsyncLetHandle(
             tidPtr: tidPtr,
@@ -181,7 +187,8 @@ extension LLVMEmitter {
         )
     }
 
-    static func emitAsyncLetJoin(handle: AsyncLetHandle, into ir: inout IRBuilder) -> String {
+    static func emitAsyncLetJoinOnly(handle: AsyncLetHandle, into ir: inout IRBuilder) {
+        guard !ir.terminated else { return }
         let already = ir.fresh("al_done")
         let doJoin = ir.freshLabel("al_join")
         let afterJoin = ir.freshLabel("al_ready")
@@ -197,6 +204,21 @@ extension LLVMEmitter {
         ir.emitTerminator("br label %\(afterJoin)")
 
         ir.label(afterJoin)
+    }
+
+    static func emitActiveAsyncLetJoins(fromDepth: Int, into ir: inout IRBuilder) {
+        guard !ir.terminated, !ir.asyncLetScopes.isEmpty else { return }
+        let start = min(max(0, fromDepth), ir.asyncLetScopes.count)
+        let scopesToJoin = Array(ir.asyncLetScopes[start...])
+        for scope in scopesToJoin.reversed() {
+            for handle in scope.reversed() {
+                emitAsyncLetJoinOnly(handle: handle, into: &ir)
+            }
+        }
+    }
+
+    static func emitAsyncLetJoin(handle: AsyncLetHandle, into ir: inout IRBuilder) -> String {
+        emitAsyncLetJoinOnly(handle: handle, into: &ir)
         let resIR = llvmType(handle.resultType, layouts: ir.structLayouts)
         let resPtr = ir.fresh("al_out_p")
         let resVal = ir.fresh("al_out_v")

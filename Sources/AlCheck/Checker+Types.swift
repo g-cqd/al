@@ -172,6 +172,12 @@ extension Checker {
                 if case .named(let name, _) = inner { return .linear(name) }
                 return .linear("Linear")
             case .optional(let inner):
+                diagnostics.append(
+                    CheckDiagnostic(
+                        message: "optional type sugar 'T?' is not supported; use an explicit 'Option' enum instead",
+                        functionName: fn
+                    )
+                )
                 return resolveType(inner, linearTypes: linearTypes, enumNames: enumNames, fn: fn, into: &diagnostics)
             case .fnType(_, _, _, let params, let result):
                 let pTys = params.map {

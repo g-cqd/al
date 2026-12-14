@@ -54,6 +54,7 @@ public enum LLVMEmitter {
         var lines: [String] = []
         var locals: [String: LocalSlot] = [:]
         var asyncLetHandles: [String: AsyncLetHandle] = [:]
+        var asyncLetScopes: [[AsyncLetHandle]] = []
         var fnSigs: [String: FunctionSignature] = [:]
         var nativeFns: Set<String> = []
         var structLayouts: [String: StructLayout] = [:]
@@ -341,10 +342,13 @@ extension LLVMEmitter {
             return "declare i32 @open(ptr, i32, ...)\n"
         }
         var params: [String] = []
-        for ty in sig.params {
+        for (idx, ty) in sig.params.enumerated() {
+            let isMut = idx < sig.paramModes.count && sig.paramModes[idx] == .mut
             if case .span = ty.unwrappedSecret {
                 params.append("ptr")
                 if !isNative { params.append("i64") }
+            } else if isMut {
+                params.append("ptr")
             } else {
                 params.append(llvmType(ty))
             }
@@ -491,9 +495,7 @@ extension LLVMEmitter {
         var paramDecls: [String] = []
         for (param, ty) in zip(fn.params, sig.params) {
             if param.isGhost { continue }  // 0-graded ghost parameter: erased completely from native ABI!
-            if param.name == "self"
-                || (param.mode == .mut && structTypeName(ty).map({ isConcreteStruct($0, layouts: layouts) }) == true)
-            {
+            if param.name == "self" {
                 let attr = param.mode == .mut ? "ptr noalias" : "ptr readonly"
                 let pName = "%\(param.name)"
                 paramDecls.append("\(attr) \(pName)")
@@ -506,6 +508,11 @@ extension LLVMEmitter {
                 paramDecls.append("\(attr) \(pName)")
                 paramDecls.append("i64 \(lName)")
                 ir.locals[param.name] = LocalSlot(irName: pName, type: ty, isPointer: false, lenName: lName)
+            } else if param.mode == .mut {
+                // Pass all mutable non-span parameters (`mut x: T`) uniformly by `ptr noalias`.
+                let pName = "%\(param.name)"
+                paramDecls.append("ptr noalias \(pName)")
+                ir.locals[param.name] = LocalSlot(irName: pName, type: ty, isPointer: true, lenName: nil)
             } else if let sName = structTypeName(ty),
                 isConcreteStruct(sName, layouts: layouts) || enums[sName] != nil
             {

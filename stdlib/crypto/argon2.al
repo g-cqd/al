@@ -233,7 +233,9 @@ pub struct Argon2 {
         ConstantTime.wipe(mut inp); ConstantTime.wipe(mut blk)
     }
 
-    private fun fillSlice(mut mem: Span<u64>, lanes: u32, laneLength: u32, passes: u32, variant: u32, pass: u32, slice: u32, workers: u32) {
+    /// Parallel disjoint-lane Argon2 segment filling (`effects unsafe`: workers write disjoint `ln = wid + k * workers` lanes).
+    private fun fillSlice(mut mem: Span<u64>, lanes: u32, laneLength: u32, passes: u32, variant: u32, pass: u32, slice: u32, workers: u32)
+    spec { effects unsafe } {
         if workers <= 1 {
             for lane in 0..(lanes as usize) {
                 Argon2.fillSegment(mut mem, lanes: lanes, laneLength: laneLength, passes: passes, variant: variant, pass: pass, slice: slice, lane: lane as u32)

@@ -45,6 +45,18 @@ extension Checker {
                         functionName: item.name
                     )
                 )
+            } else if module.policy == .proven,
+                !module.name.starts(with: ["al", "std"]),
+                !module.name.starts(with: ["al", "bootstrap"]),
+                !effects.contains(.unsafe),
+                let rawSite = directUnsafeSites[item.name]
+            {
+                diagnostics.append(
+                    CheckDiagnostic(
+                        message: "proven module requires 'effects unsafe' to use raw primitive '\(rawSite)'",
+                        functionName: item.name
+                    )
+                )
             }
             if effects.contains(.noAlloc), let origin = allocOrigin[item.name] {
                 diagnostics.append(

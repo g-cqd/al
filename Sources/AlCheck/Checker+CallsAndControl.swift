@@ -349,19 +349,7 @@ extension Checker {
                 }
             }
         }
-        var anySecretArg = false
-        var argTypes: [AlType] = []
-        argTypes.reserveCapacity(args.count)
-        for arg in args {
-            if arg.mode == .move, case .ident(let name) = arg.value {
-                argTypes.append(ctx.env[name] ?? .void)
-                consumeLinear(name, ctx: &ctx)
-            } else {
-                let argTy = checkExpr(arg.value, ctx: &ctx)
-                argTypes.append(argTy)
-                if argTy.isSecret { anySecretArg = true }
-            }
-        }
+        let (argTypes, anySecretArg) = checkCallArguments(callee: callee, args: args, ctx: &ctx)
         let resolved = resolveCalleeName(callee, genericArgs: genericArgs, args: args, ctx: &ctx)
         if let direct = resolved.directType { return direct }
         guard let name = resolved.name else { return .void }
@@ -384,6 +372,9 @@ extension Checker {
     static func checkBinary(op: BinaryOp, lhs: Expr, rhs: Expr, ctx: inout FunctionContext) -> AlType {
         let lt = checkExpr(lhs, ctx: &ctx)
         let rt = checkExpr(rhs, ctx: &ctx)
+        if op == .coalesce {
+            ctx.error("operator '??' is not supported; match explicitly on an 'Option' enum with 'switch'")
+        }
         let anySecret = lt.isSecret || rt.isSecret
         let anyUntrusted = lt.isUntrusted || rt.isUntrusted
         if anySecret && (op == .div || op == .mod) {
