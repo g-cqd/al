@@ -29,7 +29,7 @@ extension AlCLI {
             """
             usage:
               al mutate plan <path...> [--operator-tier stable|standard|experimental] [--domain logic,security,memory,spec] [--subsumption minimal|none] [--diff-base <ref>] [--function <name>] [--format text|json]
-              al mutate run <path...> [--oracle proof|test|both] [--operator-tier ...] [--domain ...] [--subsumption minimal|none] [--prove-equivalence] [--no-prove-equivalence] [--diff-base <ref>] [--only-id <id>] [--function <name>] [--timeout-ms <ms>] [--result-store <dir>] [--accepted <file>] [--output <run.json>] [--format text|json|agent|github-summary|html|sarif] [--minimum-score <pct>] [--minimum-proof-score <pct>] [--maximum-score-drop <pp> --baseline <run.json>] [--gate new-survivors] [--strict]
+              al mutate run <path...> [--oracle proof|test|both] [--operator-tier ...] [--domain ...] [--subsumption minimal|none] [--prove-equivalence] [--no-prove-equivalence] [--diff-base <ref>] [--only-id <id>] [--function <name>] [--timeout-ms <ms>] [--result-store <dir>] [--accepted <file>] [--output <run.json>] [--format text|json|agent|github-summary|html|sarif] [--minimum-score <pct>] [--minimum-proof-score <pct>] [--maximum-score-drop <pp> --baseline <run.json>] [--gate new-survivors] [--strict] [--no-dependent-tests]
               al mutate analyze --results <run.json> [--format text|json|agent|github-summary|html|sarif]
               al mutate accept <mutant-id> --from <run.json> --reason "<text>" [--accepted .al-mutate-accepted.json]
               al mutate clean [--result-store .al-mutate-cache]
@@ -201,7 +201,8 @@ extension AlCLI {
             timeoutMs: timeoutMs,
             storePath: storePath,
             acceptedPath: acceptedPath,
-            diffBase: diffBase
+            diffBase: diffBase,
+            dependentTests: !args.contains("--no-dependent-tests")
         )
         let report = AlMutationEngine.run(filePaths: paths, config: config)
 

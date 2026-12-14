@@ -132,7 +132,7 @@ struct AlMutateTests {
 
             pub fun count_down(_ n: u32) -> u32 {
                 var i: u32 = n
-                for i > 0 limit 1000 {
+                for i > 0 limit 4_000_000_000 {
                     i = i -% 1
                 }
                 i
@@ -168,7 +168,8 @@ struct AlMutateTests {
         let deadOut = try #require(report.outcomes.first { $0.functionName == "dead_code" })
         #expect(deadOut.verdict == .uncovered)
 
-        // 4. count_down (`i > 0` -> `i >= 0` infinite loop): killed cleanly by SIGKILL timeout!
+        // 4. count_down (`i > 0` -> `i >= 0`): `limit` stops a runaway loop at run time, so the limit is set far
+        //    beyond what the 600 ms budget allows and the mutant is killed by the SIGKILL timeout.
         let loopOut = try #require(
             report.outcomes.first { $0.functionName == "count_down" && $0.rule == .replaceRelational }
         )

@@ -13,6 +13,8 @@ public struct AlMutationRunConfig: Sendable {
     public let storePath: String?
     public let acceptedPath: String?
     public let diffBase: String?
+    /// Also run the tests of package modules that import the target (`--no-dependent-tests` turns this off).
+    public let dependentTests: Bool
 
     public init(
         oracle: AlOracleMode = .both,
@@ -22,8 +24,10 @@ public struct AlMutationRunConfig: Sendable {
         timeoutMs: Int = 30_000,
         storePath: String? = nil,
         acceptedPath: String? = nil,
-        diffBase: String? = nil
+        diffBase: String? = nil,
+        dependentTests: Bool = true
     ) {
+        self.dependentTests = dependentTests
         self.oracle = oracle
         self.planOptions = planOptions
         self.proveEquivalence = proveEquivalence
@@ -151,29 +155,7 @@ public enum AlMutationEngine {
                 unanalyzed.append(error)
                 continue
             }
-            let (source, resolved, checked) = (module.source, module.resolved, module.checked)
-
-            let changedLines = config.diffBase.flatMap { AlGitDiffScope.changedLines(for: path, diffBase: $0) }
-            let fileOpts = AlPlanOptions(
-                tier: config.planOptions.tier,
-                domains: config.planOptions.domains,
-                allowedRules: config.planOptions.allowedRules,
-                subsumption: config.planOptions.subsumption,
-                maxMutantsPerFunction: config.planOptions.maxMutantsPerFunction,
-                functionFilter: config.planOptions.functionFilter,
-                onlyID: config.planOptions.onlyID,
-                changedLines: changedLines ?? config.planOptions.changedLines
-            )
-
-            let input = FileEvalInput(
-                resolved: resolved,
-                checked: checked,
-                filePath: path,
-                sourceHash: AlMutationSite.fnv1a64Hex(source),
-                planOptions: fileOpts,
-                config: config,
-                acceptFile: acceptFile
-            )
+            let input = fileInput(path: path, module: module, config: config, acceptFile: acceptFile)
             let fileResult = evaluateModule(input: input, store: &store, matchedAcceptIDs: &matchedAcceptanceIDs)
             allOutcomes.append(contentsOf: fileResult.outcomes)
             if let reason = fileResult.unanalyzedReason {
@@ -222,6 +204,46 @@ public enum AlMutationEngine {
         public let checked: CheckedModule
     }
 
+    /// The evaluation input of one target: its plan options (narrowed to the diff when `--diff-base` is set), its
+    /// dependent test hosts, and a cache key covering the target and every host's source.
+    static func fileInput(
+        path: String,
+        module: LoadedModule,
+        config: AlMutationRunConfig,
+        acceptFile: AlAcceptedMutantsFile?
+    ) -> FileEvalInput {
+        let (source, resolved, checked) = (module.source, module.resolved, module.checked)
+        let changedLines = config.diffBase.flatMap { AlGitDiffScope.changedLines(for: path, diffBase: $0) }
+        let fileOpts = AlPlanOptions(
+            tier: config.planOptions.tier,
+            domains: config.planOptions.domains,
+            allowedRules: config.planOptions.allowedRules,
+            subsumption: config.planOptions.subsumption,
+            maxMutantsPerFunction: config.planOptions.maxMutantsPerFunction,
+            functionFilter: config.planOptions.functionFilter,
+            onlyID: config.planOptions.onlyID,
+            changedLines: changedLines ?? config.planOptions.changedLines
+        )
+
+        let dependents =
+            config.dependentTests
+            ? AlTestHosts.load(
+                AlTestHosts.dependents(ofModule: resolved.name.joined(separator: "."), targetPath: path)
+            )
+            .hosts : []
+        let hostHashes = dependents.map { "\($0.path)=\($0.sourceHash)" }.joined(separator: "|")
+        return FileEvalInput(
+            resolved: resolved,
+            checked: checked,
+            filePath: path,
+            sourceHash: AlMutationSite.fnv1a64Hex(source + "\u{0}" + hostHashes),
+            dependentHosts: dependents,
+            planOptions: fileOpts,
+            config: config,
+            acceptFile: acceptFile
+        )
+    }
+
     /// Reads, parses, resolves and type-checks a target file; any failure is reported, never skipped.
     public static func loadModule(path: String) throws(AlUnanalyzedFile) -> LoadedModule {
         guard let source = try? String(contentsOfFile: path, encoding: .utf8) else {
@@ -258,6 +280,7 @@ public enum AlMutationEngine {
             checked: checked,
             filePath: filePath,
             sourceHash: AlMutationSite.fnv1a64Hex("\(module.name.joined(separator: "."))|\(module.declarations.count)"),
+            dependentHosts: [],
             planOptions: config.planOptions,
             config: config,
             acceptFile: nil

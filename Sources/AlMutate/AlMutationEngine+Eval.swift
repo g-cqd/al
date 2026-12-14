@@ -11,6 +11,8 @@ extension AlMutationEngine {
         let checked: CheckedModule
         let filePath: String
         let sourceHash: String
+        /// Importing modules whose tests also run against the mutants (see `AlTestHosts`).
+        let dependentHosts: [AlTestHost]
         let planOptions: AlPlanOptions
         let config: AlMutationRunConfig
         let acceptFile: AlAcceptedMutantsFile?
@@ -198,14 +200,16 @@ extension AlMutationEngine {
         finalByID: inout [String: AlMutantOutcome]
     ) -> (peakDisk: UInt64, baselineFailure: String?) {
         guard !candidates.isEmpty else { return (0, nil) }
-        guard AlSchemaRunner.countFlattenedTests(in: input.resolved) > 0 else {
+        let ownTests = AlSchemaRunner.countFlattenedTests(in: input.resolved) > 0
+        let hosts = (ownTests ? [input.checked] : []) + input.dependentHosts.map(\.checked)
+        guard !hosts.isEmpty else {
             for site in candidates {
                 let s1 = stage1ByID[site.id] ?? Stage1State()
                 let v: AlMutantVerdict = s1.proofKilled ? .killedByProof : .uncovered
                 finalByID[site.id] = AlMutantOutcome(
                     site: site,
                     verdict: v,
-                    detail: s1.proofKilled ? nil : "module has no inline tests",
+                    detail: s1.proofKilled ? nil : "no tests in the module or in modules that import it",
                     elapsedMicros: s1.elapsedMicros
                 )
             }
@@ -222,10 +226,9 @@ extension AlMutationEngine {
                     stage1ByID[site.id]?.checkedFunction.map { site.withMutatedFunction($0) } ?? site
                 }
             offset = end
-            let res = AlSchemaRunner.runBatch(checked: input.checked, sites: batch, timeoutMs: input.config.timeoutMs)
-            peakDisk = max(peakDisk, res.peakDiskBytes)
-            if !res.baselinePassed {
-                let reason = res.baselineFailure ?? "the unmutated tests could not be run"
+            let run = runOnHosts(hosts, batch: batch, ownTests: ownTests, timeoutMs: input.config.timeoutMs)
+            peakDisk = max(peakDisk, run.peakDisk)
+            if let reason = run.baselineFailure {
                 baselineFailure = reason
                 for site in batch {
                     let s1 = stage1ByID[site.id] ?? Stage1State()
@@ -240,18 +243,69 @@ extension AlMutationEngine {
             }
             for site in batch {
                 let s1 = stage1ByID[site.id] ?? Stage1State()
-                let rt = res.verdicts[site.siteIndex] ?? .uncovered
-                let rtUs = res.elapsedMicros[site.siteIndex] ?? 0
                 finalByID[site.id] = combineVerdicts(
                     site: site,
                     stage1: s1,
-                    runtime: rt,
-                    runtimeMicros: rtUs,
+                    runtime: run.verdicts[site.siteIndex] ?? .uncovered,
+                    runtimeMicros: run.micros[site.siteIndex] ?? 0,
                     hasSpec: site.originalFunction.spec != nil
                 )
             }
         }
         return (peakDisk, baselineFailure)
+    }
+
+    struct HostRun {
+        var verdicts: [Int: AlSchemaRuntimeVerdict] = [:]
+        var micros: [Int: UInt64] = [:]
+        var peakDisk: UInt64 = 0
+        var baselineFailure: String?
+    }
+
+    /// Runs a batch on every test host and keeps, per mutant, the strongest verdict: a kill by any host's tests
+    /// beats a pass, which beats not run and uncovered. The target's own tests must pass unmutated; an importer
+    /// whose tests fail unmutated is left out (its breakage is not the target's).
+    static func runOnHosts(
+        _ hosts: [CheckedModule],
+        batch: [AlMutationSite],
+        ownTests: Bool,
+        timeoutMs: Int
+    ) -> HostRun {
+        var run = HostRun()
+        var usable = 0
+        var firstFailure: String?
+        for (i, host) in hosts.enumerated() {
+            let res = AlSchemaRunner.runBatch(checked: host, sites: batch, timeoutMs: timeoutMs)
+            run.peakDisk = max(run.peakDisk, res.peakDiskBytes)
+            guard res.baselinePassed else {
+                let reason = res.baselineFailure ?? "the unmutated tests could not be run"
+                if i == 0, ownTests {
+                    run.baselineFailure = reason
+                    return run
+                }
+                firstFailure = firstFailure ?? reason
+                continue
+            }
+            usable += 1
+            for site in batch {
+                let v = res.verdicts[site.siteIndex] ?? .uncovered
+                run.micros[site.siteIndex, default: 0] += res.elapsedMicros[site.siteIndex] ?? 0
+                if strength(v) > strength(run.verdicts[site.siteIndex] ?? .uncovered) {
+                    run.verdicts[site.siteIndex] = v
+                }
+            }
+        }
+        if usable == 0 { run.baselineFailure = firstFailure }
+        return run
+    }
+
+    private static func strength(_ v: AlSchemaRuntimeVerdict) -> Int {
+        switch v {
+            case .failed, .crashed, .timeout: 3
+            case .passed: 2
+            case .notRun: 1
+            case .uncovered: 0
+        }
     }
 
     static func runStage1(
