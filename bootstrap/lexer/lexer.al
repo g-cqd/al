@@ -1,5 +1,8 @@
 mod al.bootstrap.lexer.main
 
+use bootstrap.lexer.token
+use bootstrap.lexer.scanners
+
 /// Scans `#` or a raw extended-delimiter string `#"..."#` / `#"""..."""#`.
 pub fun scanHashOrRaw(_ src: Span<u8>, from start: usize, mut meta: Span<u8>) -> usize {
     let hashes: usize = countHashes(src, from: start)

@@ -188,17 +188,54 @@ extension Checker {
         return (nil, nil)
     }
 
+    private static func checkKnownCalleeAndArity(
+        name: String,
+        callee: Expr,
+        argCount: Int,
+        ctx: inout FunctionContext
+    ) {
+        if let sig = ctx.fnSigs[name] {
+            let isInstanceCall: Bool =
+                if case .member(.ident(let base), _) = callee,
+                    ctx.env[base] != nil
+                {
+                    true
+                } else if case .member(let baseExpr, _) = callee,
+                    !(baseExpr == .ident(name.split(separator: ".").first.map(String.init) ?? "")),
+                    case .genericType = baseExpr
+                {
+                    false
+                } else if case .member(let baseExpr, _) = callee,
+                    case .ident = baseExpr
+                {
+                    false
+                } else if case .member = callee {
+                    true
+                } else {
+                    false
+                }
+            let expectedArgs = isInstanceCall ? max(0, sig.params.count - 1) : sig.params.count
+            if argCount != expectedArgs {
+                ctx.error("call to '\(name)' expects \(expectedArgs) argument(s), got \(argCount)")
+            }
+            return
+        }
+        if case .ident(let bare) = callee,
+            ctx.env[bare] == nil,
+            ctx.structLayouts[bare] == nil,
+            ctx.enumLayouts[bare] == nil,
+            !ctx.linearTypes.contains(bare),
+            bare != "assert", bare != "trap"
+        {
+            ctx.error("call to undeclared function '\(bare)'")
+        }
+    }
+
     private static func checkCallArgumentExclusivity(_ args: [CallArg], ctx: inout FunctionContext) {
         var seenArgIdents: Set<String> = []
         var seenMutIdents: Set<String> = []
         for arg in args {
-            let rootName: String? =
-                switch arg.value {
-                    case .ident(let n): n
-                    case .mutExpr(.ident(let n)): n
-                    case .moveExpr(.ident(let n)): n
-                    default: nil
-                }
+            let rootName = rootBindingName(of: arg.value)
             let isMutArg: Bool
             if arg.mode == .mut {
                 isMutArg = true
@@ -223,6 +260,20 @@ extension Checker {
                 }
                 seenArgIdents.insert(rootName)
             }
+        }
+    }
+
+    private static func rootBindingName(of expr: Expr) -> String? {
+        switch expr {
+            case .ident(let n): return n
+            case .mutExpr(let inner), .moveExpr(let inner), .tryExpr(let inner), .awaitExpr(let inner):
+                return rootBindingName(of: inner)
+            case .slice(let base, _, _, _):
+                return rootBindingName(of: base)
+            case .member(let base, let name) where name == "ptr" || name == "utf8":
+                return rootBindingName(of: base)
+            default:
+                return nil
         }
     }
 
@@ -277,7 +328,11 @@ extension Checker {
             }
             return checkExpr(first.value, ctx: &ctx).unwrappedUntrusted
         }
-        _ = checkExpr(callee, ctx: &ctx)
+        if case .ident = callee {
+            // Bare function/constructor call: validated by `checkKnownCalleeAndArity` below.
+        } else {
+            _ = checkExpr(callee, ctx: &ctx)
+        }
         checkCallArgumentExclusivity(args, ctx: &ctx)
         // RoboKAT soundness (Track 3 C5): `.relaxed` atomic memory ordering is forbidden in `proven` modules
         // (eliminates out-of-thin-air cycles; minimum ordering is `acquire`/`release`/`acq_rel`/`seq_cst`).
@@ -310,6 +365,7 @@ extension Checker {
         let resolved = resolveCalleeName(callee, genericArgs: genericArgs, args: args, ctx: &ctx)
         if let direct = resolved.directType { return direct }
         guard let name = resolved.name else { return .void }
+        checkKnownCalleeAndArity(name: name, callee: callee, argCount: args.count, ctx: &ctx)
         if ctx.fnSigs[name] != nil { ctx.resolvedCallees.insert(name) }
         checkCallIFCAndThrowing(name: name, argTypes: argTypes, anySecretArg: anySecretArg, ctx: &ctx)
         if ctx.consumingMethods.contains(name), case .member(.ident(let receiver), _) = callee {

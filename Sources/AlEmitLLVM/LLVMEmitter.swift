@@ -31,6 +31,7 @@ public enum LLVMEmitter {
     struct LoopLabels {
         let continueLabel: String
         let breakLabel: String
+        let deferDepth: Int
     }
 
     struct EmitContext {

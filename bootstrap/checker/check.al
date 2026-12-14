@@ -1,5 +1,7 @@
 mod al.bootstrap.checker
 
+use bootstrap.parser.cursor
+
 /// Self-hosted Stage-1 static safety & policy auditor scoped on `ModuleChecker`.
 pub struct ModuleChecker {
     /// Exact 10-byte matcher for `declassify`.

@@ -1,5 +1,7 @@
 mod al.bootstrap.lexer.scanners
 
+use bootstrap.lexer.token
+
 /// Counts consecutive `#` delimiter bytes starting at `start`.
 pub fun countHashes(_ src: Span<u8>, from start: usize) -> usize {
     let n: usize = src.count

@@ -31,7 +31,9 @@ extension Checker {
                     ?? false
             case .deferStmt(_, let body):
                 return blockConsumesOrEscapes(name, block: body, isTailResult: false, env: env, ctx: ctx)
-            case .letBind(_, _, let v), .varBind(_, _, let v), .asyncLetBind(_, _, let v), .ghostBind(_, _, let v):
+            case .letBind(_, _, let v), .varBind(_, _, let v), .asyncLetBind(_, _, let v):
+                return exprTransfersOrConsumes(name, expr: v, isTailResult: true, env: env, ctx: ctx)
+            case .ghostBind(_, _, let v):
                 return exprTransfersOrConsumes(name, expr: v, isTailResult: false, env: env, ctx: ctx)
             case .assign(_, _, let v), .memberAssign(_, _, _, let v), .indexAssign(_, _, let v), .throwStmt(let v),
                 .expr(let v):

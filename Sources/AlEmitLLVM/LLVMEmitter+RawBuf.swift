@@ -13,7 +13,12 @@ extension LLVMEmitter {
         switch method {
             case "elem_size":
                 let elemTy = genericArgs.first.map(resolveTypeExpr) ?? .u64
-                return "\(byteStride(for: elemTy))"
+                let irTy = llvmType(elemTy, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
+                let gep = ir.fresh("sz_p")
+                let sz = ir.fresh("sz_v")
+                ir.emit("\(gep) = getelementptr \(irTy), ptr null, i64 1")
+                ir.emit("\(sz) = ptrtoint ptr \(gep) to i64")
+                return sz
             case "load":
                 let elemTy = genericArgs.first.map(resolveTypeExpr) ?? .u64
                 let irTy = llvmType(elemTy, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)

@@ -25,7 +25,7 @@ extension LLVMEmitter {
         ir.emitTerminator("br i1 \(cmp), label %\(bodyLbl), label %\(exitLbl)")
 
         ir.label(bodyLbl)
-        ir.loopStack.append(LoopLabels(continueLabel: stepLbl, breakLabel: exitLbl))
+        ir.loopStack.append(LoopLabels(continueLabel: stepLbl, breakLabel: exitLbl, deferDepth: ir.deferScopes.count))
         _ = emitBlock(loop.body, targetType: .void, fnReturnType: retType, into: &ir)
         ir.loopStack.removeLast()
         ir.emitTerminator("br label %\(stepLbl)")
@@ -52,7 +52,7 @@ extension LLVMEmitter {
         ir.emitTerminator("br i1 \(condVal), label %\(bodyLbl), label %\(exitLbl)")
 
         ir.label(bodyLbl)
-        ir.loopStack.append(LoopLabels(continueLabel: headLbl, breakLabel: exitLbl))
+        ir.loopStack.append(LoopLabels(continueLabel: headLbl, breakLabel: exitLbl, deferDepth: ir.deferScopes.count))
         _ = emitBlock(loop.body, targetType: .void, fnReturnType: retType, into: &ir)
         ir.loopStack.removeLast()
         ir.emitTerminator("br label %\(headLbl)")

@@ -1,5 +1,8 @@
 mod al.bootstrap.lint
 
+use bootstrap.parser.cursor
+use bootstrap.checker.check
+
 /// Self-hosted Stage-1 code quality & complexity linter (`SelfHostLinter`) in pure `al`.
 ///
 /// Mirrors `Sources/AlLint/AlLinter.swift`: enforces max file lines (400), max function lines (80),

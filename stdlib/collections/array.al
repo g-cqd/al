@@ -51,7 +51,9 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, EmptyInit
 
     /// Random-access `Collection` subscript getter (`array[index]`).
     pub subscript(self, _ index: usize) -> T {
-        RawBuf.load<T>(self.dataPtr, at: index as u64)
+        index < self.elementCount && self.dataPtr != 0
+            ? RawBuf.load<T>(self.dataPtr, at: index as u64)
+            : (0 as T)
     }
 
     /// Random-access `MutableCollection` subscript setter (`array[index] = value`).
@@ -81,9 +83,10 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, EmptyInit
         }
     }
 
-    /// Removes and returns the last element (caller ensures `!self.isEmpty`).
+    /// Removes and returns the last element (returns zeroed `T` when empty).
     pub fun pop(mut self) -> T {
-        if self.elementCount > 0 { self.elementCount = self.elementCount -% 1 }
+        if self.elementCount == 0 || self.dataPtr == 0 { return 0 as T }
+        self.elementCount = self.elementCount -% 1
         RawBuf.load<T>(self.dataPtr, at: self.elementCount as u64)
     }
 

@@ -43,12 +43,14 @@ struct SelfHostTests {
     func bootstrapSelfVerificationAndLinting() throws {
         var totalProvenObligations = 0
         for rel in Self.seedFiles {
-            let src = try String(contentsOf: TestSupport.repoRoot.appendingPathComponent(rel), encoding: .utf8)
-            let mod = try Parser.parse(src)
+            let fileURL = TestSupport.repoRoot.appendingPathComponent(rel)
+            let src = try String(contentsOf: fileURL, encoding: .utf8)
+            let rawMod = try Parser.parse(src)
 
-            let violations = AlLinter.lint(source: src, module: mod)
+            let violations = AlLinter.lint(source: src, module: rawMod)
             #expect(violations.isEmpty, "AlLinter violations in \(rel): \(violations)")
 
+            let mod = ModuleLoader.resolve(rawMod, filePath: fileURL.path)
             let checked = Checker.check(mod)
             #expect(checked.isValid, "Checker diagnostics in \(rel): \(checked.diagnostics)")
 

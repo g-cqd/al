@@ -116,10 +116,10 @@ extension LLVMEmitter {
                 emitThrowStmt(expr, into: &ir)
 
             case .breakStmt:
-                if let loop = ir.loopStack.last { ir.emitTerminator("br label %\(loop.breakLabel)") }
+                emitLoopJump(isBreak: true, retType: retType, into: &ir)
 
             case .continueStmt:
-                if let loop = ir.loopStack.last { ir.emitTerminator("br label %\(loop.continueLabel)") }
+                emitLoopJump(isBreak: false, retType: retType, into: &ir)
 
             case .forRange(let loop):
                 emitForRange(loop, retType: retType, into: &ir)
@@ -144,6 +144,12 @@ extension LLVMEmitter {
                     _ = emitExpr(expr, hint: retType, into: &ir)
                 }
         }
+    }
+
+    private static func emitLoopJump(isBreak: Bool, retType: AlType, into ir: inout IRBuilder) {
+        guard let loop = ir.loopStack.last else { return }
+        emitActiveDefers(fromDepth: loop.deferDepth, isErrorPath: false, retType: retType, into: &ir)
+        ir.emitTerminator("br label %\(isBreak ? loop.breakLabel : loop.continueLabel)")
     }
 
     private static func emitVarBindStmt(

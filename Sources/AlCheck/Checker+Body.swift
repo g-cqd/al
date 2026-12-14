@@ -98,11 +98,7 @@ extension Checker {
                 checkMemberAssign(target: target, field: field, val: val, ctx: &ctx)
 
             case .indexAssign(let target, let idx, let val):
-                checkMutable(target, what: "write through", ctx: &ctx)
-                if checkExpr(idx, ctx: &ctx).isSecret {
-                    ctx.error("secret value cannot be used as an array/span index (cache timing side-channel)")
-                }
-                _ = checkExpr(val, ctx: &ctx)
+                checkIndexAssign(target: target, idx: idx, val: val, ctx: &ctx)
 
             case .returnStmt(let expr):
                 var returnedName: String?
@@ -155,6 +151,21 @@ extension Checker {
         }
     }
 
+    private static func checkIndexAssign(target: String, idx: Expr, val: Expr, ctx: inout FunctionContext) {
+        checkMutable(target, what: "write through", ctx: &ctx)
+        if checkExpr(idx, ctx: &ctx).isSecret {
+            ctx.error("secret value cannot be used as an array/span index (cache timing side-channel)")
+        }
+        let valTy = checkExpr(val, ctx: &ctx)
+        guard let spanTy = ctx.env[target], case .span(let elemTy) = spanTy.unwrappedSecret else { return }
+        if valTy.isSecret && !elemTy.isSecret {
+            ctx.error("cannot write 'secret' value into public span '\(target)'")
+        }
+        if valTy.isUntrusted && !elemTy.isUntrusted {
+            ctx.error("cannot write 'untrusted' value into trusted span '\(target)' without 'reflect.endorse(...)'")
+        }
+    }
+
     private static func checkMemberAssign(
         target: String,
         field: String,
@@ -170,6 +181,11 @@ extension Checker {
             if rhsTy.isSecret && !fInfo.type.isSecret {
                 ctx.error("cannot assign 'secret' value to public field '\(typeName).\(field)'")
             }
+            if rhsTy.isUntrusted && !fInfo.type.isUntrusted {
+                ctx.error(
+                    "cannot assign 'untrusted' value to trusted field '\(typeName).\(field)' without 'reflect.endorse(...)'"
+                )
+            }
             return
         }
         if let setterSig = ctx.fnSigs["\(typeName).__set_\(field)"] {
@@ -178,6 +194,11 @@ extension Checker {
             }
             if setterSig.params.count >= 2, rhsTy.isSecret && !setterSig.params[1].isSecret {
                 ctx.error("cannot assign 'secret' value to public computed property '\(typeName).\(field)'")
+            }
+            if setterSig.params.count >= 2, rhsTy.isUntrusted && !setterSig.params[1].isUntrusted {
+                ctx.error(
+                    "cannot assign 'untrusted' value to trusted computed property '\(typeName).\(field)' without 'reflect.endorse(...)'"
+                )
             }
             return
         }
@@ -225,10 +246,16 @@ extension Checker {
                     into: &ctx.diagnostics
                 )
             } ?? inferred
+        if inferred.isSecret && !declared.isSecret {
+            ctx.error("cannot bind 'secret' value to public '\(name)'")
+        }
         if inferred.isUntrusted && !declared.isUntrusted {
             ctx.error(
                 "cannot bind 'untrusted' value to trusted '\(name)' without explicit 'reflect.endorse(...)'"
             )
+        }
+        if declared.isLinear, case .ident(let srcName) = val {
+            consumeLinear(srcName, ctx: &ctx)
         }
         ctx.env[name] = declared
         if !isMutable {
@@ -325,6 +352,13 @@ extension Checker {
         }
     }
 
+    private static let builtinNamespaces: Set<String> = [
+        "Span", "StackBuf", "HeapBuf", "RawBuf", "ConstantTime", "TaskGroup", "Simd", "Atomic",
+        "Mutex", "Semaphore", "ConsoleCap", "Math", "ObjC", "reflect", "self", "Self",
+        "Array", "Dictionary", "String", "Range", "KeyPath", "i8", "i16", "i32", "i64",
+        "u8", "u16", "u32", "u64", "usize", "isize", "f32", "f64", "bool", "Str"
+    ]
+
     private static func checkIdent(_ name: String, ctx: inout FunctionContext) -> AlType {
         if !ctx.inGhostContext, ctx.ghostBindings.contains(name) {
             ctx.error(
@@ -334,7 +368,15 @@ extension Checker {
         if ctx.consumedLinear.contains(name) {
             ctx.error("use of already-moved linear value '\(name)'")
         }
-        return ctx.env[name] ?? .i32
+        if let ty = ctx.env[name] { return ty }
+        if ctx.fnSigs[name] != nil || ctx.structLayouts[name] != nil || ctx.enumLayouts[name] != nil
+            || ctx.linearTypes.contains(name) || builtinNamespaces.contains(name)
+            || (ctx.enclosingType.map { ctx.fnSigs["\($0).\(name)"] != nil } ?? false)
+        {
+            return .i32
+        }
+        ctx.error("use of undeclared identifier '\(name)'")
+        return .i32
     }
 
     private static func checkMove(_ inner: Expr, ctx: inout FunctionContext) -> AlType {
