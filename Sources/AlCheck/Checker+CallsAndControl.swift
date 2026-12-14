@@ -381,6 +381,7 @@ extension Checker {
         checkKnownCalleeAndArity(name: name, callee: callee, argCount: args.count, ctx: &ctx)
         if ctx.fnSigs[name] != nil { ctx.resolvedCallees.insert(name) }
         checkCallIFCAndThrowing(name: name, argTypes: argTypes, anySecretArg: anySecretArg, ctx: &ctx)
+        checkArgumentCategories(name: name, args: args, argTypes: argTypes, ctx: &ctx)
         if ctx.consumingMethods.contains(name), case .member(.ident(let receiver), _) = callee {
             consumeLinear(receiver, ctx: &ctx)
         }
