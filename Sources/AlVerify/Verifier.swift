@@ -323,11 +323,15 @@ extension Verifier {
             if certifyRUP {
                 let res = try SMTSolver.checkCertified(source: script, budget: &budget)
                 if res.result == .unsat {
-                    if let cert = res.certificate, !cert.verifiedByRUP {
-                        status = .solverError("RUP proof certificate rejected by RUPChecker for '\(obligationName)'")
-                    } else {
+                    // Certified mode fails closed: an unsat answer counts only with a certificate the RUP checker
+                    // accepted (a missing certificate is not a proof).
+                    if let cert = res.certificate, cert.verifiedByRUP {
                         status = .proven
                         certified = true
+                    } else if res.certificate == nil {
+                        status = .solverError("no RUP proof certificate was produced for '\(obligationName)'")
+                    } else {
+                        status = .solverError("RUP proof certificate rejected by RUPChecker for '\(obligationName)'")
                     }
                 } else {
                     status = .counterexampleFound(obligation: obligationName)
