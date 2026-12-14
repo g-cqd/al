@@ -38,6 +38,41 @@ pub struct PureLlvm {
         let _i4: u64 = RawBuf.call0(dlsym(lib, "LLVMInitializeAArch64AsmParser"))
     }
 
+    /// Initializes target backend (`0` = arm64, `1` = x86_64/AVX2, `2` = wasm32/SIMD128).
+    pub fun initTarget(_ lib: Str, targetCode: u32) {
+        if targetCode == 1 {
+            let _x0: u64 = RawBuf.call0(dlsym(lib, "LLVMInitializeX86TargetInfo"))
+            let _x1: u64 = RawBuf.call0(dlsym(lib, "LLVMInitializeX86Target"))
+            let _x2: u64 = RawBuf.call0(dlsym(lib, "LLVMInitializeX86TargetMC"))
+            let _x3: u64 = RawBuf.call0(dlsym(lib, "LLVMInitializeX86AsmPrinter"))
+            let _x4: u64 = RawBuf.call0(dlsym(lib, "LLVMInitializeX86AsmParser"))
+            return
+        }
+        if targetCode == 2 {
+            let _w0: u64 = RawBuf.call0(dlsym(lib, "LLVMInitializeWebAssemblyTargetInfo"))
+            let _w1: u64 = RawBuf.call0(dlsym(lib, "LLVMInitializeWebAssemblyTarget"))
+            let _w2: u64 = RawBuf.call0(dlsym(lib, "LLVMInitializeWebAssemblyTargetMC"))
+            let _w3: u64 = RawBuf.call0(dlsym(lib, "LLVMInitializeWebAssemblyAsmPrinter"))
+            let _w4: u64 = RawBuf.call0(dlsym(lib, "LLVMInitializeWebAssemblyAsmParser"))
+            return
+        }
+        PureLlvm.initAArch64(lib)
+    }
+
+    private fun tripleForTarget(_ targetCode: u32) -> Str {
+        if targetCode == 1 { return "x86_64-unknown-linux-gnu" }
+        if targetCode == 2 { return "wasm32-unknown-unknown" }
+        "arm64-apple-macosx14.0.0"
+    }
+
+    private fun cpuForTarget(_ targetCode: u32) -> Str {
+        targetCode == 1 ? "x86-64-v3" : "generic"
+    }
+
+    private fun featuresForTarget(_ targetCode: u32) -> Str {
+        targetCode == 2 ? "+simd128" : ""
+    }
+
     /// Maps optimization level (`0..3`) to LLVM New Pass Manager pipeline string.
     pub fun optPassForLevel(_ optLevel: u32) -> Str {
         if optLevel == 0 { return "" }
@@ -82,7 +117,7 @@ pub struct PureLlvm {
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>,
         _ binPool: Span<u64>, _ binMeta: Span<u32>
     ) -> u64 {
-        var api: Span<u64> = StackBuf.alloc_u64(64)
+        var api: Span<u64> = StackBuf.alloc_u64(72)
         if !PureCapiRt.loadApi(lib, mut api) { PureFS.printStr("al-pure-llvm: C-API symbol load failed\n"); return 0 }
         let modVal: u64 = RawBuf.call2(RawBuf.u64ToPointer(api[0]), RawBuf.pointerToU64("al_pure_bin"), ctx)
         var ct: Span<u64> = StackBuf.alloc_u64(24)
@@ -112,24 +147,28 @@ pub struct PureLlvm {
         PureLlvm.verifyModule(api, modVal: modVal) ? modVal : 0
     }
 
-    /// Optimizes `modVal` at `optLevel` (`0..3`, matching both NPM passes & `CodeGenOptLevel`) and emits `outObj`.
+    /// Optimizes `modVal` at `optLevel` (`optSpec = (targetCode << 5) | optLevel`) and emits `outObj`.
     pub fun emitModToObj(_ lib: Str, modVal: u64, optLevel: u32, _ outObj: Str) -> i32 {
-        let triple: u64 = RawBuf.pointerToU64("arm64-apple-macosx14.0.0")
+        let tgtCode: u32 = (optLevel >> 5) & 3; let level: u32 = optLevel & 7
+        let triple: u64 = RawBuf.pointerToU64(PureLlvm.tripleForTarget(tgtCode))
         var tgtSlot: Span<u64> = StackBuf.alloc_u64(2); var errSlot: Span<u64> = StackBuf.alloc_u64(2)
         let trc: u64 = RawBuf.call3(
             dlsym(lib, "LLVMGetTargetFromTriple"), triple, RawBuf.pointerToU64(tgtSlot.ptr), RawBuf.pointerToU64(errSlot.ptr)
         )
         if (trc & 0xFFFF_FFFF) != 0 { PureFS.printStr("al-pure-llvm: target lookup failed\n"); return 22 }
-        let cgOpt: u64 = (optLevel <= 3 ? optLevel : 2) as u64
+        let cgOpt: u64 = (level <= 3 ? level : 2) as u64
+        let reloc: u64 = tgtCode == 2 ? 0 : 2
         let tm: u64 = RawBuf.call7(
-            dlsym(lib, "LLVMCreateTargetMachine"), tgtSlot[0], triple, RawBuf.pointerToU64("generic"), RawBuf.pointerToU64(""), cgOpt, 2, 0
+            dlsym(lib, "LLVMCreateTargetMachine"), tgtSlot[0], triple,
+            RawBuf.pointerToU64(PureLlvm.cpuForTarget(tgtCode)), RawBuf.pointerToU64(PureLlvm.featuresForTarget(tgtCode)),
+            cgOpt, reloc, 0
         )
         let td: u64 = RawBuf.call1(dlsym(lib, "LLVMCreateTargetDataLayout"), tm)
         let dl: u64 = RawBuf.call1(dlsym(lib, "LLVMCopyStringRepOfTargetData"), td)
         let _st: u64 = RawBuf.call2(dlsym(lib, "LLVMSetTarget"), modVal, triple)
         let _sd: u64 = RawBuf.call2(dlsym(lib, "LLVMSetDataLayout"), modVal, dl)
         let _dm1: u64 = RawBuf.call1(dlsym(lib, "LLVMDisposeMessage"), dl)
-        if !PureLlvm.runOptPasses(lib, modVal: modVal, tmVal: tm, PureLlvm.optPassForLevel(optLevel)) {
+        if !PureLlvm.runOptPasses(lib, modVal: modVal, tmVal: tm, PureLlvm.optPassForLevel(level)) {
             let _dtm0: u64 = RawBuf.call1(dlsym(lib, "LLVMDisposeTargetMachine"), tm)
             return 23
         }
@@ -215,7 +254,7 @@ pub struct PureLlvm {
     ) -> i32 {
         let lib: Str = PureLlvm.openLibLlvm()
         if RawBuf.pointerToU64(lib) == 0 { PureFS.printStr("al-pure-llvm: cannot dlopen libLLVM.dylib\n"); return 20 }
-        PureLlvm.initAArch64(lib)
+        PureLlvm.initTarget(lib, targetCode: (optLevel >> 5) & 3)
         let ctx: u64 = RawBuf.call0(dlsym(lib, "LLVMContextCreate"))
         var cfg: Span<u32> = StackBuf.alloc_u32(8)
         cfg[0] = fileCount as u32; cfg[1] = 0; cfg[2] = fileCount as u32; cfg[3] = 0; cfg[4] = totalTests

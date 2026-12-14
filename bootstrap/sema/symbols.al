@@ -152,7 +152,8 @@ pub struct SemaTable {
                 let paux: u32 = AstArena.nodeAux(ast, pnode)
                 let pty: u32 = paux == 3 ? SemaTy.typeString()
                     : (paux == 2 ? SemaTy.typeUser() : SemaTable.resolveType(src, tokens, ast, AstArena.nodeA(ast, pnode)))
-                packedParameters = packedParameters | (((pty & 0xF) as u64) << ((i *% 4) as u64))
+                let packedTy: u32 = pty == 16 ? 15 : (pty & 0xF)
+                packedParameters = packedParameters | ((packedTy as u64) << ((i *% 4) as u64))
             }
         }
 

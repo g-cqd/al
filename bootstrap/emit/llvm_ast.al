@@ -108,27 +108,26 @@ pub struct LlvmAstLower {
         LlvmBuilder.br(mut ir, mut bst, to: lc); LlvmBuilder.label(mut ir, mut bst, le)
     }
 
-    private fun lowerForCondition(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, mut lvars: Span<u64>, _ node: u32,
-        mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
-    ) {
+    private fun lowerForCondition(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, mut lvars: Span<u64>, _ node: u32, mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>) {
         let lc: u32 = LlvmBuilder.nextLabel(mut bst); let lb: u32 = LlvmBuilder.nextLabel(mut bst); let le: u32 = LlvmBuilder.nextLabel(mut bst)
         LlvmBuilder.br(mut ir, mut bst, to: lc); LlvmBuilder.label(mut ir, mut bst, lc)
-        let c: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, node), mut ir, mut bst, mut cpool)
-        LlvmBuilder.conditionBranch(mut ir, mut bst, c, thenL: lb, elseL: le)
-        LlvmBuilder.pushLoop(mut bst, contL: lc, endL: le)
-        LlvmBuilder.label(mut ir, mut bst, lb)
+        LlvmBuilder.conditionBranch(mut ir, mut bst, LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, node), mut ir, mut bst, mut cpool), thenL: lb, elseL: le)
+        LlvmBuilder.pushLoop(mut bst, contL: lc, endL: le); LlvmBuilder.label(mut ir, mut bst, lb)
         LlvmAstLower.lowerBlock(src, tokens, ast, extra, syms, mut lvars, AstArena.nodeB(ast, node), tailReturn: false, mut ir, mut bst, mut cpool)
-        LlvmBuilder.popLoop(mut bst)
-        LlvmBuilder.br(mut ir, mut bst, to: lc); LlvmBuilder.label(mut ir, mut bst, le)
+        LlvmBuilder.popLoop(mut bst); LlvmBuilder.br(mut ir, mut bst, to: lc); LlvmBuilder.label(mut ir, mut bst, le)
     }
 
-    private fun lowerAssign(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, _ lvars: Span<u64>, _ node: u32,
-        mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
-    ) {
+    private fun lowerFieldAssign(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, lhs: u32, ak: u32, v: LlvmVal, mut ir: Span<u64>, mut bst: Span<u32>) {
+        let btok: u32 = AstArena.nodeToken(ast, AstArena.nodeA(ast, lhs)); let mtok: u32 = AstArena.nodeToken(ast, lhs)
+        let ptrV: LlvmVal = LlvmVal(reg: LlvmExprLower.lvarFind(src, tokens, btok, lvars, bst).reg & 0xFFFF, ty: LlvmTy.pointerType())
+        let fs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: LlvmObjOps.lvarOwner(src, tokens, btok, lvars, bst), nameToken: mtok))
+        let fidx: u32 = fs != 0xFFFF_FFFF ? SemaTable.symbolParameterCount(syms, fs) : 0; let fty: LlvmTy = LlvmTy.fromIdentifier(fs != 0xFFFF_FFFF ? LlvmTy.fromSema(SemaTable.symbolReturnType(syms, fs)).id : 5)
+        let curObj: LlvmVal = LlvmBuilder.load(mut ir, mut bst, ptrV, LlvmTy.userObject())
+        let nv: LlvmVal = ak == 47 ? v : LlvmBuilder.binop(mut ir, mut bst, LlvmObjOps.compoundOpcode(ak), LlvmObjOps.objectGet(mut ir, mut bst, curObj, fieldIndex: fidx, fieldType: fty), v)
+        LlvmBuilder.store(mut ir, mut bst, LlvmObjOps.objectSet(mut ir, mut bst, curObj, fieldIndex: fidx, nv), into: ptrV, ty: LlvmTy.userObject())
+    }
+
+    private fun lowerAssign(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ node: u32, mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>) {
         let lhs: u32 = AstArena.nodeA(ast, node); let ak: u32 = AstArena.nodeAux(ast, node)
         let v: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeB(ast, node), mut ir, mut bst, mut cpool)
         if AstArena.nodeKind(ast, lhs) == AstKind.index() {
@@ -136,11 +135,10 @@ pub struct LlvmAstLower {
             let ix: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeB(ast, lhs), mut ir, mut bst, mut cpool)
             LlvmBuilder.storeSpan(mut ir, mut bst, sp, ix, v); return
         }
-        let si: LlvmVal = LlvmExprLower.lvarFind(src, tokens, AstArena.nodeToken(ast, lhs), lvars, bst)
-        let pointerV: LlvmVal = LlvmVal(reg: si.reg, ty: LlvmTy.pointerType())
+        if AstArena.nodeKind(ast, lhs) == AstKind.member() { LlvmAstLower.lowerFieldAssign(src, tokens, ast, syms, lvars, lhs: lhs, ak: ak, v: v, mut ir, mut bst); return }
+        let si: LlvmVal = LlvmExprLower.lvarFind(src, tokens, AstArena.nodeToken(ast, lhs), lvars, bst); let pointerV: LlvmVal = LlvmVal(reg: si.reg, ty: LlvmTy.pointerType())
         if ak == 47 { LlvmBuilder.store(mut ir, mut bst, v, into: pointerV, ty: si.ty); return }
-        let oldV: LlvmVal = LlvmBuilder.load(mut ir, mut bst, pointerV, si.ty)
-        LlvmBuilder.store(mut ir, mut bst, LlvmBuilder.binop(mut ir, mut bst, LlvmObjOps.compoundOpcode(ak), oldV, v), into: pointerV, ty: si.ty)
+        LlvmBuilder.store(mut ir, mut bst, LlvmBuilder.binop(mut ir, mut bst, LlvmObjOps.compoundOpcode(ak), LlvmBuilder.load(mut ir, mut bst, pointerV, si.ty), v), into: pointerV, ty: si.ty)
     }
 
     private fun lowerLet(

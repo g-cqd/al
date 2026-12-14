@@ -23,21 +23,27 @@ pub struct LlvmTy {
     pub fun llvmOpcode() -> LlvmTy  { LlvmTy(id: 11) }
     pub fun llvmValue() -> LlvmTy { LlvmTy(id: 12) }
     pub fun userObject() -> LlvmTy { LlvmTy(id: 13) }
+    pub fun si32() -> LlvmTy { LlvmTy(id: 14) }
+    pub fun si64() -> LlvmTy { LlvmTy(id: 15) }
 
     pub fun fromIdentifier(_ raw: u32) -> LlvmTy { LlvmTy(id: raw) }
     pub fun isEquals(_ a: LlvmTy, _ b: LlvmTy) -> bool { a.id == b.id }
+    pub fun isSigned(_ ty: LlvmTy) -> bool { ty.id == 14 || ty.id == 15 }
 
     pub fun wider(_ a: LlvmTy, _ b: LlvmTy) -> LlvmTy {
-        if LlvmTy.intBits(a) >= LlvmTy.intBits(b) { return a }
-        b
+        let ba: u32 = LlvmTy.intBits(a); let bb: u32 = LlvmTy.intBits(b)
+        let sgn: bool = LlvmTy.isSigned(a) || LlvmTy.isSigned(b)
+        if ba >= bb { return sgn && ba == 64 ? LlvmTy.si64() : (sgn && ba == 32 ? LlvmTy.si32() : a) }
+        sgn && bb == 64 ? LlvmTy.si64() : (sgn && bb == 32 ? LlvmTy.si32() : b)
     }
 
-    /// Maps compact `SemaTy` code (`0..16`) to nominal `LlvmTy`.
+    /// Maps compact `SemaTy` code (`0..16`) to nominal `LlvmTy` (preserving `i32`/`i64` signedness!).
     pub fun fromSema(_ st: u32) -> LlvmTy {
         switch st {
             case 0 { return LlvmTy.voidType() }; case 1 { return LlvmTy.i1() }
             case 2 { return LlvmTy.i8() }; case 3 { return LlvmTy.i16() }
-            case 4, 6 { return LlvmTy.i32() }; case 5, 7, 8 { return LlvmTy.i64() }
+            case 4 { return LlvmTy.i32() }; case 6 { return LlvmTy.si32() }
+            case 5, 8 { return LlvmTy.i64() }; case 7 { return LlvmTy.si64() }
             case 9 { return LlvmTy.pointerType() }; case 10 { return LlvmTy.spanU8() }
             case 11 { return LlvmTy.spanU32() }; case 12 { return LlvmTy.spanU64() }
             case 13 { return LlvmTy.llvmType() }; case 14 { return LlvmTy.llvmOpcode() }
@@ -53,8 +59,8 @@ pub struct LlvmTy {
             case 1 { 1 }
             case 2 { 8 }
             case 3 { 16 }
-            case 4 { 32 }
-            case 5 { 64 }
+            case 4, 14 { 32 }
+            case 5, 15 { 64 }
             default { 0 }
         }
     }
@@ -128,9 +134,31 @@ pub struct LlvmOp {
     pub fun errorOpcode() -> LlvmOp      { LlvmOp(code: 44) }
     pub fun stringSpan() -> LlvmOp    { LlvmOp(code: 45) }
     pub fun spanSlice() -> LlvmOp  { LlvmOp(code: 46) }
+    pub fun sdiv() -> LlvmOp       { LlvmOp(code: 47) }
+    pub fun srem() -> LlvmOp       { LlvmOp(code: 48) }
+    pub fun ashr() -> LlvmOp       { LlvmOp(code: 49) }
+    pub fun icmpSlt() -> LlvmOp    { LlvmOp(code: 50) }
+    pub fun icmpSle() -> LlvmOp    { LlvmOp(code: 51) }
+    pub fun icmpSgt() -> LlvmOp    { LlvmOp(code: 52) }
+    pub fun icmpSge() -> LlvmOp    { LlvmOp(code: 53) }
+    pub fun sext() -> LlvmOp       { LlvmOp(code: 54) }
 
     pub fun fromCode(_ raw: u32) -> LlvmOp { LlvmOp(code: raw) }
-    pub fun isCmp(_ op: LlvmOp) -> bool { op.code >= 15 && op.code <= 20 }
+    pub fun isCmp(_ op: LlvmOp) -> bool { (op.code >= 15 && op.code <= 20) || (op.code >= 50 && op.code <= 53) }
+
+    /// Upgrades unsigned division/remainder/shift/comparison opcodes to signed variants for `i32`/`i64`.
+    pub fun signedVariant(_ op: LlvmOp) -> LlvmOp {
+        switch op.code {
+            case 8  { LlvmOp.sdiv() }
+            case 9  { LlvmOp.srem() }
+            case 14 { LlvmOp.ashr() }
+            case 17 { LlvmOp.icmpSlt() }
+            case 18 { LlvmOp.icmpSle() }
+            case 19 { LlvmOp.icmpSgt() }
+            case 20 { LlvmOp.icmpSge() }
+            default { op }
+        }
+    }
 
     /// Maps token operator code to nominal `LlvmOp`.
     pub fun fromTokenOpcode(_ tokenOpcode: u32) -> LlvmOp {

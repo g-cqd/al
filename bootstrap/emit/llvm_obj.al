@@ -284,7 +284,7 @@ pub struct LlvmObjOps {
         switch ty.id {
             case 0 { C11Buf.putW(mut out, mut cur, 0x64696F76, len: 4) }; case 1 { C11Buf.putW(mut out, mut cur, 0x3169, len: 2) }
             case 2 { C11Buf.putW(mut out, mut cur, 0x3869, len: 2) }; case 3 { C11Buf.putW(mut out, mut cur, 0x363169, len: 3) }
-            case 4 { C11Buf.putW(mut out, mut cur, 0x323369, len: 3) }; case 5 { C11Buf.putW(mut out, mut cur, 0x343669, len: 3) }
+            case 4, 14 { C11Buf.putW(mut out, mut cur, 0x323369, len: 3) }; case 5, 15 { C11Buf.putW(mut out, mut cur, 0x343669, len: 3) }
             case 6 { C11Buf.putW(mut out, mut cur, 0x727470, len: 3) }; case 7, 8, 9 { C11Buf.putW(mut out, mut cur, 0x6E6170735F6C6125, len: 8) }
             case 10 { C11Buf.putW(mut out, mut cur, 0x79546D766C4C25, len: 7) }; case 11 { C11Buf.putW(mut out, mut cur, 0x704F6D766C4C25, len: 7) }
             case 12 { C11Buf.putW(mut out, mut cur, 0x6C61566D766C4C25, len: 8) }; case 13 { C11Buf.putW(mut out, mut cur, 0x6A626F5F6C6125, len: 7) }

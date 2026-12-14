@@ -39,7 +39,7 @@ pub struct PureCli {
         var i: usize = firstArg; let nArgs: usize = argc as usize
         for i < nArgs limit 128 {
             let arg: Str = RawBuf.argvAt(argv, i as u64)
-            if PureFS.strEquals(arg, "-o") || PureFS.strEquals(arg, "--cache") { i = i +% 2; continue }
+            if PureFS.strEquals(arg, "-o") || PureFS.strEquals(arg, "--cache") || PureFS.strEquals(arg, "--target") { i = i +% 2; continue }
             if PureCli.isFlag(arg) { i = i +% 1; continue }
             if count < pathOffs.count {
                 pathOffs[count] = pOff as u32
@@ -160,17 +160,18 @@ pub struct PureCli {
             let tO: usize = fileMeta[mBase] as usize; let tC: usize = fileMeta[mBase +% 1] as usize
             let aO: usize = fileMeta[mBase +% 2] as usize; let aC: usize = fileMeta[mBase +% 3] as usize
             let eO: usize = fileMeta[mBase +% 4] as usize; let eC: usize = fileMeta[mBase +% 5] as usize
-            bcur[0] = 0; var bSlice: Span<u64> = binPool[bUsed..binPool.count]
+            bcur[0] = 0; bcur[7] = (modeCode == 8 && idx +% 1 == fileCount) ? 1 : 0
+            var bSlice: Span<u64> = binPool[bUsed..binPool.count]
             let wCnt: usize = al1_emit_llvm_bin(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], mut bSlice, mut bcur)
             binMeta[idx *% 2] = bUsed as u32; binMeta[idx *% 2 +% 1] = wCnt as u32; bUsed = bUsed +% wCnt
         }
-        let optLevel: u32 = optFlags & 7; let singleThread: bool = (optFlags & 8) != 0
+        let optLevel: u32 = optFlags & 7; let targetBits: u32 = optFlags & 96; let singleThread: bool = (optFlags & 8) != 0
         var cacheStats: Span<u32> = StackBuf.alloc_u32(4); cacheStats[2] = bcur[3]
         var rc: i32 = 0
         if modeCode == 7 && fileCount >= 6 && !singleThread {
             rc = PurePar.buildParallel(optLevel: optLevel, outPath, cacheDir, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, mut cacheStats)
         } else {
-            rc = PureLlvm.executeMonolithic(kind: PureCli.kindForMode(modeCode), optLevel: optLevel, outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, totalTests: bcur[3])
+            rc = PureLlvm.executeMonolithic(kind: PureCli.kindForMode(modeCode), optLevel: optLevel | targetBits, outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, totalTests: bcur[3])
         }
         if rc == 0 { PureCli.printBuildBanner(modeCode: modeCode, fileCount: fileCount, outPath, optLevel: optLevel, cacheStats, t0: t0) }
         HeapBuf.free(binPool)
@@ -285,6 +286,13 @@ pub struct PureCli {
         curFlags
     }
 
+    private fun parseTargetFlag(_ val: Str, curFlags: u32) -> u32 {
+        let base: u32 = curFlags & 31
+        if PureFS.strEquals(val, "x86_64") || PureFS.strEquals(val, "x64") { return base | 32 }
+        if PureFS.strEquals(val, "wasm32") || PureFS.strEquals(val, "wasm") { return base | 64 }
+        base
+    }
+
     private fun parseCliArgs(argc: i32, _ argv: Str, modeCode: u32, mut parsed: Span<u64>) {
         var isAuto: u64 = modeCode == 1 ? 1 : 0; var optFlags: u32 = 2
         var outAddr: u64 = RawBuf.pointerToU64("out.ll"); var cacheAddr: u64 = RawBuf.pointerToU64("")
@@ -296,6 +304,7 @@ pub struct PureCli {
             else if PureCli.isFlag(arg) { optFlags = PureCli.parseOptFlag(arg, curFlags: optFlags); i = i +% 1 }
             else if PureFS.strEquals(arg, "-o") && i +% 1 < nArgs { outAddr = RawBuf.pointerToU64(RawBuf.argvAt(argv, (i +% 1) as u64)); i = i +% 2 }
             else if PureFS.strEquals(arg, "--cache") && i +% 1 < nArgs { cacheAddr = RawBuf.pointerToU64(RawBuf.argvAt(argv, (i +% 1) as u64)); i = i +% 2 }
+            else if PureFS.strEquals(arg, "--target") && i +% 1 < nArgs { optFlags = PureCli.parseTargetFlag(RawBuf.argvAt(argv, (i +% 1) as u64), curFlags: optFlags); i = i +% 2 }
             else { entryAddr = RawBuf.pointerToU64(arg); i = i +% 1 }
         }
         parsed[0] = isAuto; parsed[1] = optFlags as u64; parsed[2] = outAddr; parsed[3] = cacheAddr; parsed[4] = entryAddr

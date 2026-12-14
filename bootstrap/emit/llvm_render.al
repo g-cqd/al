@@ -56,8 +56,8 @@ pub struct LlvmRender {
             case 1 { C11Buf.putW(mut out, mut cur, 0x3169, len: 2) }                 // i1
             case 2 { C11Buf.putW(mut out, mut cur, 0x3869, len: 2) }                 // i8
             case 3 { C11Buf.putW(mut out, mut cur, 0x363169, len: 3) }               // i16
-            case 4 { C11Buf.putW(mut out, mut cur, 0x323369, len: 3) }               // i32
-            case 5 { C11Buf.putW(mut out, mut cur, 0x343669, len: 3) }               // i64
+            case 4, 14 { C11Buf.putW(mut out, mut cur, 0x323369, len: 3) }           // i32
+            case 5, 15 { C11Buf.putW(mut out, mut cur, 0x343669, len: 3) }           // i64
             case 6 { C11Buf.putW(mut out, mut cur, 0x727470, len: 3) }               // ptr
             case 7, 8, 9 { C11Buf.putW(mut out, mut cur, 0x6E6170735F6C6125, len: 8) } // %al_span
             case 10 { C11Buf.putW(mut out, mut cur, 0x79546D766C4C25, len: 7) }      // %LlvmTy
@@ -120,27 +120,31 @@ pub struct LlvmRender {
         }
     }
 
+    private fun renderSignedOp(_ code: u32, mut out: Span<u8>, mut cur: Span<u32>) {
+        switch code {
+            case 47 { LlvmRender.putS("sdiv ", mut out, mut cur) }; case 48 { LlvmRender.putS("srem ", mut out, mut cur) }
+            case 49 { LlvmRender.putS("ashr ", mut out, mut cur) }; case 50 { LlvmRender.putS("icmp slt ", mut out, mut cur) }
+            case 51 { LlvmRender.putS("icmp sle ", mut out, mut cur) }; case 52 { LlvmRender.putS("icmp sgt ", mut out, mut cur) }
+            default { LlvmRender.putS("icmp sge ", mut out, mut cur) }
+        }
+    }
+
     private fun renderBinaryOrCmp(
         _ op: LlvmOp, _ ty: LlvmTy, dst: u32, lhs: u32, rhs: u32, mut out: Span<u8>, mut cur: Span<u32>
     ) {
         LlvmRender.putS("  ", mut out, mut cur); LlvmRender.putRegister(mut out, mut cur, dst); LlvmRender.putS(" = ", mut out, mut cur)
-        switch op.code {
-            case 5  { LlvmRender.putS("add ", mut out, mut cur) }
-            case 6  { LlvmRender.putS("sub ", mut out, mut cur) }
-            case 7  { LlvmRender.putS("mul ", mut out, mut cur) }
-            case 8  { LlvmRender.putS("udiv ", mut out, mut cur) }
-            case 9  { LlvmRender.putS("urem ", mut out, mut cur) }
-            case 10 { LlvmRender.putS("and ", mut out, mut cur) }
-            case 11 { LlvmRender.putS("or ", mut out, mut cur) }
-            case 12 { LlvmRender.putS("xor ", mut out, mut cur) }
-            case 13 { LlvmRender.putS("shl ", mut out, mut cur) }
-            case 14 { LlvmRender.putS("lshr ", mut out, mut cur) }
-            case 15 { LlvmRender.putS("icmp eq ", mut out, mut cur) }
-            case 16 { LlvmRender.putS("icmp ne ", mut out, mut cur) }
-            case 17 { LlvmRender.putS("icmp ult ", mut out, mut cur) }
-            case 18 { LlvmRender.putS("icmp ule ", mut out, mut cur) }
-            case 19 { LlvmRender.putS("icmp ugt ", mut out, mut cur) }
-            default { LlvmRender.putS("icmp uge ", mut out, mut cur) }
+        if op.code >= 47 { LlvmRender.renderSignedOp(op.code, mut out, mut cur) }
+        else {
+            switch op.code {
+                case 5 { LlvmRender.putS("add ", mut out, mut cur) }; case 6 { LlvmRender.putS("sub ", mut out, mut cur) }
+                case 7 { LlvmRender.putS("mul ", mut out, mut cur) }; case 8 { LlvmRender.putS("udiv ", mut out, mut cur) }
+                case 9 { LlvmRender.putS("urem ", mut out, mut cur) }; case 10 { LlvmRender.putS("and ", mut out, mut cur) }
+                case 11 { LlvmRender.putS("or ", mut out, mut cur) }; case 12 { LlvmRender.putS("xor ", mut out, mut cur) }
+                case 13 { LlvmRender.putS("shl ", mut out, mut cur) }; case 14 { LlvmRender.putS("lshr ", mut out, mut cur) }
+                case 15 { LlvmRender.putS("icmp eq ", mut out, mut cur) }; case 16 { LlvmRender.putS("icmp ne ", mut out, mut cur) }
+                case 17 { LlvmRender.putS("icmp ult ", mut out, mut cur) }; case 18 { LlvmRender.putS("icmp ule ", mut out, mut cur) }
+                case 19 { LlvmRender.putS("icmp ugt ", mut out, mut cur) }; default { LlvmRender.putS("icmp uge ", mut out, mut cur) }
+            }
         }
         LlvmRender.putType(mut out, mut cur, ty); C11Buf.putB(mut out, mut cur, 32)
         LlvmRender.putRegister(mut out, mut cur, lhs); LlvmRender.putS(", ", mut out, mut cur)
@@ -193,9 +197,9 @@ pub struct LlvmRender {
                 C11Buf.putB(mut out, mut cur, 32); LlvmRender.putRegister(mut out, mut cur, lhs)
                 LlvmRender.putS(", ptr ", mut out, mut cur); LlvmRender.putRegister(mut out, mut cur, rhs); C11Buf.putB(mut out, mut cur, 10)
             }
-            case 21, 22 {
+            case 21, 22, 54 {
                 LlvmRender.putS("  ", mut out, mut cur); LlvmRender.putRegister(mut out, mut cur, dst)
-                LlvmRender.putS(op.code == 21 ? " = zext " : " = trunc ", mut out, mut cur)
+                LlvmRender.putS(op.code == 21 ? " = zext " : (op.code == 54 ? " = sext " : " = trunc "), mut out, mut cur)
                 LlvmRender.putType(mut out, mut cur, LlvmTy.fromIdentifier((aux & 0xFF) as u32)); C11Buf.putB(mut out, mut cur, 32)
                 LlvmRender.putRegister(mut out, mut cur, lhs); LlvmRender.putS(" to ", mut out, mut cur)
                 LlvmRender.putType(mut out, mut cur, ty); C11Buf.putB(mut out, mut cur, 10)
@@ -279,16 +283,17 @@ pub struct LlvmRender {
         }
     }
 
+    private fun isMemOrCastOp(_ code: u32) -> bool { code <= 4 || code == 21 || code == 22 || code == 23 || code == 33 || code == 54 }
+    private fun isBinOrCmpOp(_ code: u32) -> bool { (code >= 5 && code <= 20) || (code >= 47 && code <= 53) }
+
     private fun renderOne(
         _ src: Span<u8>, _ tokens: Span<u64>, _ cpool: Span<u32>,
         _ w0: u64, _ aux: u64, mut out: Span<u8>, mut cur: Span<u32>
     ) {
         let op: LlvmOp = LlvmInstPack.instructionOpcode(w0); let ty: LlvmTy = LlvmInstPack.instructionType(w0)
         let dst: u32 = LlvmInstPack.instructionDestination(w0); let lhs: u32 = LlvmInstPack.instructionLeft(w0); let rhs: u32 = LlvmInstPack.instructionRight(w0)
-        if op.code >= 5 && op.code <= 20 { LlvmRender.renderBinaryOrCmp(op, ty, dst, lhs, rhs, mut out, mut cur); return }
-        if op.code <= 4 || op.code == 21 || op.code == 22 || op.code == 23 || op.code == 33 {
-            LlvmRender.renderMemoryOrCast(op, ty, dst, lhs, rhs, aux, mut out, mut cur); return
-        }
+        if LlvmRender.isBinOrCmpOp(op.code) { LlvmRender.renderBinaryOrCmp(op, ty, dst, lhs, rhs, mut out, mut cur); return }
+        if LlvmRender.isMemOrCastOp(op.code) { LlvmRender.renderMemoryOrCast(op, ty, dst, lhs, rhs, aux, mut out, mut cur); return }
         if op.code >= 36 && op.code <= 46 { LlvmRender.renderStructOps(op, ty, dst, lhs, rhs, aux, mut out, mut cur); return }
         if op.code == 34 { LlvmRender.renderCall(src, tokens, cpool, returnType: ty, dst: dst, off: lhs as usize, mut out, mut cur); return }
         if op.code == 35 {

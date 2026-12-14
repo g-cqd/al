@@ -82,13 +82,17 @@ pub struct PureCapiRt {
         api[61] = PureCapiRt.sym(lib, "LLVMBuildSelect")
         api[62] = PureCapiRt.sym(lib, "LLVMVerifyModule")
         api[63] = PureCapiRt.sym(lib, "LLVMDisposeMessage")
+        api[64] = PureCapiRt.sym(lib, "LLVMBuildSDiv")
+        api[65] = PureCapiRt.sym(lib, "LLVMBuildSRem")
+        api[66] = PureCapiRt.sym(lib, "LLVMBuildAShr")
+        api[67] = PureCapiRt.sym(lib, "LLVMBuildSExt")
     }
 
-    /// Loads all 64 LLVM C-API symbols from `lib` into `api[0..64]`. Returns `false` if any is missing.
+    /// Loads all 68 LLVM C-API symbols from `lib` into `api[0..68]`. Returns `false` if any is missing.
     pub fun loadApi(_ lib: Str, mut api: Span<u64>) -> bool {
         PureCapiRt.loadPart1(lib, mut api)
         PureCapiRt.loadPart2(lib, mut api)
-        for i in 0..64 { if api[i] == 0 { return false } }
+        for i in 0..68 { if api[i] == 0 { return false } }
         true
     }
 
@@ -141,7 +145,8 @@ pub struct PureCapiRt {
             let _g3: u64 = PureCapiRt.c2(api[28], ct[15], PureCapiRt.c3(api[24], ct[5], 0, 0))
         }
         let nwk: u64 = PureCapiRt.c2(api[7], RawBuf.pointerToU64("nounwind"), 8)
-        ct[16] = PureCapiRt.c3(api[8], ctx, nwk, 0)
+        let wrk: u64 = PureCapiRt.c2(api[7], RawBuf.pointerToU64("willreturn"), 10)
+        ct[16] = PureCapiRt.c3(api[8], ctx, nwk, 0); ct[20] = PureCapiRt.c3(api[8], ctx, wrk, 0)
         ct[17] = ctx; ct[18] = modVal; ct[19] = PureCapiRt.c1(api[1], ctx)
     }
 
@@ -247,6 +252,32 @@ pub struct PureCapiRt {
         }
     }
 
+    private fun initConstantTime(_ api: Span<u64>, _ ct: Span<u64>) {
+        let em: u64 = RawBuf.pointerToU64(""); var ps: Span<u64> = StackBuf.alloc_u64(4)
+        ps[0] = ct[4]
+        let bf: u64 = PureCapiRt.defineInternalFn(api, ct, "ConstantTime__barrier", fty: PureCapiRt.c4(api[13], ct[4], RawBuf.pointerToU64(ps.ptr), 1, 0))
+        let _rb: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c2(api[5], bf, 0))
+        for k in 0..3 {
+            let ty: u64 = k == 0 ? ct[2] : (k == 1 ? ct[4] : ct[5])
+            let nm: Str = k == 0 ? "ConstantTime__select_u8" : (k == 1 ? "ConstantTime__select_u32" : "ConstantTime__select_u64")
+            ps[0] = ct[1]; ps[1] = ty; ps[2] = ty
+            let sf: u64 = PureCapiRt.defineInternalFn(api, ct, nm, fty: PureCapiRt.c4(api[13], ty, RawBuf.pointerToU64(ps.ptr), 3, 0))
+            let _rs: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c5(api[61], ct[19], PureCapiRt.c2(api[5], sf, 0), PureCapiRt.c2(api[5], sf, 1), PureCapiRt.c2(api[5], sf, 2), em))
+        }
+        let _bt: u64 = PureCapiRt.defineInternalFn(api, ct, "ConstantTime__begin_timing_safe", fty: PureCapiRt.c4(api[13], ct[5], 0, 0, 0))
+        let _r0: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c3(api[24], ct[5], 0, 0))
+        ps[0] = ct[5]
+        let _et: u64 = PureCapiRt.defineInternalFn(api, ct, "ConstantTime__end_timing_safe", fty: PureCapiRt.c4(api[13], ct[0], RawBuf.pointerToU64(ps.ptr), 1, 0))
+        let _r1: u64 = PureCapiRt.c1(api[56], ct[19])
+        let _dt: u64 = PureCapiRt.defineInternalFn(api, ct, "ConstantTime__is_dit_enabled", fty: PureCapiRt.c4(api[13], ct[1], 0, 0, 0))
+        let _r2: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c3(api[24], ct[1], 1, 0))
+        ps[0] = ct[7]
+        let wf: u64 = PureCapiRt.defineInternalFn(api, ct, "ConstantTime__wipe", fty: PureCapiRt.c4(api[13], ct[0], RawBuf.pointerToU64(ps.ptr), 1, 0))
+        let sp: u64 = PureCapiRt.c2(api[5], wf, 0)
+        let _ms: u64 = PureCapiRt.c5(api[60], ct[19], PureCapiRt.c4(api[51], ct[19], sp, 0, em), PureCapiRt.c3(api[24], ct[2], 0, 0), PureCapiRt.c4(api[51], ct[19], sp, 1, em), 1)
+        let _r3: u64 = PureCapiRt.c1(api[56], ct[19])
+    }
+
     /// Initializes all LLVM types, globals, and internal runtime helper functions in `modVal`.
     /// `shardMode`: `0` = monolithic, `1` = shard 0 (defines global err state), `2` = shard >0 (extern err state).
     pub fun initModule(_ api: Span<u64>, ctx: u64, modVal: u64, shardMode: u32, mut ct: Span<u64>) {
@@ -255,6 +286,7 @@ pub struct PureCapiRt {
         PureCapiRt.initRawBufExt(api, ct)
         PureCapiRt.initHeapBuf(api, ct)
         PureCapiRt.initCallTrampolines(api, ct)
+        PureCapiRt.initConstantTime(api, ct)
     }
 
     private fun makeConstStrGlobal(_ api: Span<u64>, _ ct: Span<u64>, _ name: Str, _ text: Str, length: u64) -> u64 {
