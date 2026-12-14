@@ -177,9 +177,11 @@ extension Verifier {
             retTy.portableBitWidth != nil || retTy.unwrappedSecret == .bool
         {
             subEnv["result"] = SMTBinding(smt: resSym, type: retTy)
-            for ens in spec.ensures {
-                let ensSMT = lowerExpr(ens, env: subEnv, ctx: &ctx, hint: .bool)
-                ctx.assume(ensSMT)
+            let ensSMT = spec.ensures.map { lowerExpr($0, env: subEnv, ctx: &ctx, hint: .bool) }
+            if ctx.verifiedFunctions.contains(key) {
+                for formula in ensSMT { ctx.assume(formula) }
+            } else {
+                ctx.assumeTrustedContract(of: key, ensSMT)  // native: must be satisfiable at this call
             }
         }
         return resSym

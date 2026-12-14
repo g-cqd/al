@@ -35,6 +35,8 @@ public enum Verifier {
         var verifiedFunctions: Set<String> = []
         /// Functions whose `requires`/`ensures` cannot be satisfied; their `ensures` is never assumed.
         var contradictoryContracts: Set<String> = []
+        /// Trusted contracts assumed at calls, each to be shown satisfiable there (see `vacuityFailure`).
+        var satisfiabilityProbes: [SatisfiabilityProbe] = []
         var enclosingType: String?
         var inlineDepth: Int = 0
         var counter: Int = 0
@@ -241,6 +243,7 @@ public enum Verifier {
                 ctx.assumptions.append("(assert \(lowerExpr(r, env: env, ctx: &ctx)))")
             }
         }
+        let requiresEnd = ctx.assumptions.count
 
         let exits = lowerFunctionExits(req.fn.body, env: &env, ctx: &ctx, returnType: req.sig.returnType)
         let obligations = gatherObligations(
@@ -250,6 +253,16 @@ public enum Verifier {
             returnType: req.sig.returnType,
             ctx: &ctx
         )
+
+        let hasRequires = !(req.fn.spec?.requires.isEmpty ?? true)
+        if let vacuous = vacuityFailure(ctx: ctx, requiresEnd: requiresEnd, hasRequires: hasRequires) {
+            return FunctionProofReceipt(
+                functionName: req.qualifiedName,
+                obligationsChecked: obligations.count,
+                status: .counterexampleFound(obligation: vacuous),
+                smtHash: "vacuous-assumption"
+            )
+        }
 
         var combinedSMT = ""
         var rupCertCount = 0
