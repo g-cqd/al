@@ -130,6 +130,8 @@ extension AlDocumentIndex {
                         rec.obligationsChecked > 0
                         ? "FormalSAT PROVEN (\(rec.obligationsChecked) obligations, #\(rec.smtHash.prefix(8)))"
                         : "FormalSAT VERIFIED (\(rec.smtHash))"
+                case .deferred(let reason):
+                    badge = "FormalSAT DEFERRED (\(reason))"
                 case .counterexampleFound(let ob):
                     badge = "FormalSAT COUNTEREXAMPLE (\(ob))"
                 case .solverError(let err):

@@ -13,8 +13,13 @@ public enum CapabilityAudit {
             )
         }
 
-        for decl in module.declarations {
-            guard case .function(let fn) = decl, let effects = fn.spec?.effects else { continue }
+        for fn in allFunctions(in: module) {
+            if fn.isNative && !spec.allowedEffects.contains("unsafe") && !spec.allowedEffects.contains("ffi") {
+                violations.append(
+                    "dependency '\(spec.name)' declares 'native fun \(fn.name)' without 'unsafe' or 'ffi' in allow_effects (allowed: \(spec.allowedEffects.sorted()))"
+                )
+            }
+            guard let effects = fn.spec?.effects else { continue }
             for eff in effects {
                 let label = effectLabel(eff)
                 if label == "total" || label == "no_alloc" || label == "no_recursion" || label == "constant_time" {
@@ -28,6 +33,21 @@ public enum CapabilityAudit {
             }
         }
         return violations
+    }
+
+    private static func allFunctions(in module: ModuleFile) -> [FunctionDecl] {
+        var fns: [FunctionDecl] = []
+        for decl in module.declarations {
+            switch decl {
+                case .function(let fn): fns.append(fn)
+                case .structDecl(let s): fns.append(contentsOf: s.methods)
+                case .enumDecl(let e): fns.append(contentsOf: e.methods)
+                case .actorDecl(let a): fns.append(contentsOf: a.methods)
+                case .extendDecl(let x): fns.append(contentsOf: x.methods)
+                default: break
+            }
+        }
+        return fns
     }
 
     private static func effectLabel(_ effect: EffectName) -> String {

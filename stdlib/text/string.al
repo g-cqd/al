@@ -191,7 +191,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     pub fun countSplits(self, by delimiter: u8) -> usize {
         var parts: usize = 1
         for i in 0..self.byteCount {
-            if RawBuf.load_u8(self.dataPtr, at: i as u64) == delimiter { parts += 1 }
+            if RawBuf.load_u8(self.dataPtr, at: i as u64) == delimiter { parts = parts +% 1 }
         }
         parts
     }

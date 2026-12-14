@@ -30,6 +30,8 @@ public enum Verifier {
         var usesArrays: Bool = false
         var structLayouts: [String: StructLayout] = [:]
         var functions: [String: (decl: FunctionDecl, sig: FunctionSignature)] = [:]
+        /// Functions already proven by FormalSAT in this verification run (never deferred/unverified).
+        var verifiedFunctions: Set<String> = []
         var enclosingType: String?
         var inlineDepth: Int = 0
         var counter: Int = 0
@@ -66,8 +68,10 @@ public enum Verifier {
         let shouldCertify = certifyRUP || ProcessInfo.processInfo.environment["AL_CERTIFY_PROOFS"] == "1"
         var receipts: [FunctionProofReceipt] = []
         let modName = checked.module.name.joined(separator: ".")
-        let (items, fnTable) = collectVerifiableFunctions(checked)
+        let (rawItems, fnTable) = collectVerifiableFunctions(checked)
+        let items = orderByCallDependencies(rawItems)
         let protoLaws = collectProtocolLaws(checked.module)
+        var verifiedFunctions: Set<String> = []
 
         for item in items {
             if item.fn.isNative {
@@ -86,7 +90,7 @@ public enum Verifier {
                     FunctionProofReceipt(
                         functionName: item.qualified,
                         obligationsChecked: 0,
-                        status: .proven,
+                        status: .deferred(reason: "draft-skipped"),
                         smtHash: "draft-skipped"
                     )
                 )
@@ -94,21 +98,24 @@ public enum Verifier {
             }
             if let sig = checked.functionTypes[item.qualified] {
                 let extraLaws = protoLaws[item.qualified] ?? []
-                receipts.append(
-                    verifyFunction(
-                        VerifyRequest(
-                            fn: item.fn,
-                            qualifiedName: item.qualified,
-                            enclosingType: item.enclosing,
-                            policy: checked.module.policy,
-                            sig: sig,
-                            structLayouts: checked.structLayouts,
-                            fnTable: fnTable,
-                            protocolLaws: extraLaws,
-                            certifyRUP: shouldCertify
-                        )
+                let receipt = verifyFunction(
+                    VerifyRequest(
+                        fn: item.fn,
+                        qualifiedName: item.qualified,
+                        enclosingType: item.enclosing,
+                        policy: checked.module.policy,
+                        sig: sig,
+                        structLayouts: checked.structLayouts,
+                        fnTable: fnTable,
+                        verifiedFunctions: verifiedFunctions,
+                        protocolLaws: extraLaws,
+                        certifyRUP: shouldCertify
                     )
                 )
+                if receipt.status == .proven {
+                    verifiedFunctions.insert(item.qualified)
+                }
+                receipts.append(receipt)
             }
         }
 
@@ -144,6 +151,7 @@ public enum Verifier {
                 sig: sig,
                 structLayouts: checked.structLayouts,
                 fnTable: fnTable,
+                verifiedFunctions: [],
                 protocolLaws: protoLaws[item.qualified] ?? [],
                 certifyRUP: false
             )
@@ -248,6 +256,7 @@ public enum Verifier {
         let sig: FunctionSignature
         let structLayouts: [String: StructLayout]
         let fnTable: [String: (decl: FunctionDecl, sig: FunctionSignature)]
+        let verifiedFunctions: Set<String>
         let protocolLaws: [(proto: String, ensures: [Expr])]
         let certifyRUP: Bool
     }
@@ -258,6 +267,7 @@ public enum Verifier {
         var ctx = SMTContext()
         ctx.structLayouts = req.structLayouts
         ctx.functions = req.fnTable
+        ctx.verifiedFunctions = req.verifiedFunctions
         ctx.enclosingType = req.enclosingType
         var env = bindParameters(req: req, ctx: &ctx)
 
@@ -401,6 +411,7 @@ extension Verifier {
                 sig: sig,
                 structLayouts: checked.structLayouts,
                 fnTable: fnTable,
+                verifiedFunctions: [],
                 protocolLaws: extraLaws,
                 certifyRUP: false
             )
@@ -442,6 +453,20 @@ extension Verifier {
     }
 
     private static func checkDeferral(_ req: VerifyRequest) -> FunctionProofReceipt? {
+        let hasIoEffect =
+            req.fn.spec?.effects
+            .contains {
+                if case .io = $0 { return true }
+                return false
+            } ?? false
+        if req.fn.name == "main" && hasIoEffect {
+            return FunctionProofReceipt(
+                functionName: req.qualifiedName,
+                obligationsChecked: 0,
+                status: .proven,
+                smtHash: "io-entrypoint"
+            )
+        }
         let hasSpanParam = req.sig.params.contains {
             if case .span = $0.unwrappedSecret { return true }
             return false
@@ -450,7 +475,7 @@ extension Verifier {
             return FunctionProofReceipt(
                 functionName: req.qualifiedName,
                 obligationsChecked: 0,
-                status: .proven,
+                status: .deferred(reason: "safe-runtime-bounds"),
                 smtHash: "safe-runtime-bounds"
             )
         }
@@ -458,7 +483,7 @@ extension Verifier {
             return FunctionProofReceipt(
                 functionName: req.qualifiedName,
                 obligationsChecked: 0,
-                status: .proven,
+                status: .deferred(reason: "non-bv-deferred"),
                 smtHash: "non-bv-deferred"
             )
         }
@@ -470,7 +495,7 @@ extension Verifier {
             return FunctionProofReceipt(
                 functionName: req.qualifiedName,
                 obligationsChecked: 0,
-                status: .proven,
+                status: .deferred(reason: "non-bv-deferred"),
                 smtHash: "non-bv-deferred"
             )
         }

@@ -46,12 +46,38 @@ extension LLVMEmitter {
         let bodyLbl = ir.freshLabel("while_body")
         let exitLbl = ir.freshLabel("while_exit")
 
+        // If `limit` is a constant integer cap (`limit 5`), enforce it as a hard runtime iteration ceiling
+        // so `for true limit 5 { ... }` is guaranteed to terminate!
+        var capSlot: String?
+        if case .intLit(let cap) = loop.limit, cap >= 0 {
+            let slot = ir.fresh("lim_rem")
+            ir.emit("\(slot) = alloca i64")
+            ir.emit("store i64 \(cap), ptr \(slot)")
+            capSlot = slot
+        }
+
         ir.emitTerminator("br label %\(headLbl)")
         ir.label(headLbl)
-        let condVal = emitExpr(loop.cond, hint: .bool, into: &ir)
+        var condVal = emitExpr(loop.cond, hint: .bool, into: &ir)
+        if let capSlot {
+            let rem = ir.fresh("rem")
+            let hasRem = ir.fresh("rem_ok")
+            let both = ir.fresh("cond_lim")
+            ir.emit("\(rem) = load i64, ptr \(capSlot)")
+            ir.emit("\(hasRem) = icmp ugt i64 \(rem), 0")
+            ir.emit("\(both) = and i1 \(condVal), \(hasRem)")
+            condVal = both
+        }
         ir.emitTerminator("br i1 \(condVal), label %\(bodyLbl), label %\(exitLbl)")
 
         ir.label(bodyLbl)
+        if let capSlot {
+            let rem = ir.fresh("rem")
+            let dec = ir.fresh("rem_dec")
+            ir.emit("\(rem) = load i64, ptr \(capSlot)")
+            ir.emit("\(dec) = sub i64 \(rem), 1")
+            ir.emit("store i64 \(dec), ptr \(capSlot)")
+        }
         ir.loopStack.append(LoopLabels(continueLabel: headLbl, breakLabel: exitLbl, deferDepth: ir.deferScopes.count))
         _ = emitBlock(loop.body, targetType: .void, fnReturnType: retType, into: &ir)
         ir.loopStack.removeLast()

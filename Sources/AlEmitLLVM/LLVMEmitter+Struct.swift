@@ -253,7 +253,8 @@ extension LLVMEmitter {
         for name in layouts.keys.sorted() where isConcreteStruct(name, layouts: layouts) {
             guard let layout = layouts[name] else { continue }
             let fieldIRs = layout.fields.map { llvmType($0.type, layouts: layouts) }
-            out += "%struct.\(name) = type { \(fieldIRs.joined(separator: ", ")) }\n"
+            let body = fieldIRs.joined(separator: ", ")
+            out += layout.isPacked ? "%struct.\(name) = type <{ \(body) }>\n" : "%struct.\(name) = type { \(body) }\n"
         }
         if !out.isEmpty { out += "\n" }
         return out

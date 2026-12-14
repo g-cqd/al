@@ -195,16 +195,18 @@ struct AlCLI {
             switch rec.status {
                 case .proven:
                     if !quietProven {
-                        let label: String =
-                            switch rec.smtHash {
-                                case "non-bv-deferred": "deferred (not modelled in bit-vectors, NOT formally proven)"
-                                case "safe-runtime-bounds": "runtime-checked (safe policy, not formally proven)"
-                                case "native-abi": "trusted (native FFI declaration)"
-                                default: "proven"
-                            }
+                        let label = rec.smtHash == "native-abi" ? "trusted (native FFI declaration)" : "proven"
                         print(
                             "\(label): \(rec.functionName) (\(rec.obligationsChecked) obligations, receipt: \(rec.smtHash))"
                         )
+                    }
+                case .deferred(let reason):
+                    if report.policy >= .proven {
+                        writeStderr(
+                            "verify deferred [\(rec.functionName)]: \(reason) (unproven under '\(report.policy)' policy)\n"
+                        )
+                    } else if !quietProven {
+                        print("deferred (\(reason)): \(rec.functionName) (runtime-checked, not formally proven)")
                     }
                 case .counterexampleFound(let ob):
                     writeStderr("verify failed [\(rec.functionName)]: counterexample found for '\(ob)'\n")

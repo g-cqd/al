@@ -2,6 +2,7 @@ public import AlParse
 
 public enum VerificationStatus: Sendable, Equatable {
     case proven
+    case deferred(reason: String)
     case counterexampleFound(obligation: String)
     case solverError(String)
 }
@@ -39,7 +40,13 @@ public struct ModuleVerificationReport: Sendable, Equatable {
     public let receipts: [FunctionProofReceipt]
 
     public var allProven: Bool {
-        receipts.allSatisfy { $0.status == .proven }
+        receipts.allSatisfy { rec in
+            switch rec.status {
+                case .proven: return true
+                case .deferred: return policy < .proven
+                case .counterexampleFound, .solverError: return false
+            }
+        }
     }
 
     public var allRUPCertified: Bool {
@@ -72,6 +79,7 @@ public struct ModuleVerificationReport: Sendable, Equatable {
             let statusStr: String
             switch rec.status {
                 case .proven: statusStr = "proven"
+                case .deferred(let reason): statusStr = "deferred:\(reason)"
                 case .counterexampleFound(let ob): statusStr = "counterexample:\(ob)"
                 case .solverError(let err): statusStr = "error:\(err)"
             }

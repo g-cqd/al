@@ -284,6 +284,7 @@ extension Verifier {
             case .assign(let target, let op, let val):
                 guard let prev = env[target] else { return nil }
                 let rhs = lowerExpr(val, env: env, ctx: &ctx, hint: prev.type)
+                emitAssignOverflowCheck(op: op, lhs: prev.smt, rhs: rhs, type: prev.type, ctx: &ctx)
                 let combined = lowerAssignOp(op, lhs: prev.smt, rhs: rhs)
                 let sym = ctx.fresh(target)
                 ctx.decls.append("(declare-const \(sym) \(smtSort(for: prev.type)))")
@@ -298,7 +299,8 @@ extension Verifier {
             case .forRange(let loop):
                 emitForRangeBoundsCheck(loop, env: &env, ctx: &ctx)
                 return nil
-            case .forIn:
+            case .forIn(let loop):
+                lowerForInBoundsCheck(loop, env: &env, ctx: &ctx)
                 return nil
             case .indexAssign(let target, let idx, let val):
                 let idxSMT = lowerExpr(idx, env: env, ctx: &ctx, hint: .usize)

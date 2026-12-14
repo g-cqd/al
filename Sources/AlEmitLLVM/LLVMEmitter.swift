@@ -299,6 +299,32 @@ extension LLVMEmitter {
         return out
     }
 
+    private static func isScalarStruct(_ ty: AlType, layouts: [String: StructLayout]) -> Bool {
+        let name: String
+        switch ty.unwrappedSecret {
+            case .structType(let n), .linear(let n): name = n
+            default: return false
+        }
+        guard let layout = layouts[name], !layout.fields.isEmpty else { return false }
+        return layout.fields.allSatisfy { f in
+            f.type.portableBitWidth != nil || f.type.unwrappedSecret == .bool
+        }
+    }
+
+    static func isFormallyVerifiableSignature(_ sig: FunctionSignature, layouts: [String: StructLayout]) -> Bool {
+        for ty in sig.params {
+            let ok: Bool =
+                switch ty.unwrappedSecret {
+                    case .span(let elem): elem.portableBitWidth != nil
+                    case .bool: true
+                    default: ty.portableBitWidth != nil || isScalarStruct(ty, layouts: layouts)
+                }
+            if !ok { return false }
+        }
+        return sig.returnType.portableBitWidth != nil || sig.returnType.unwrappedSecret == .bool
+            || sig.returnType == .void || isScalarStruct(sig.returnType, layouts: layouts)
+    }
+
     static func emitTrapGuard(cond: String, into ir: inout IRBuilder) {
         ir.runtime.needsTrap = true
         let okLbl = ir.freshLabel("chk_ok")
@@ -398,7 +424,9 @@ extension LLVMEmitter {
         ir.currentReturnType = sig.returnType
         ir.currentThrownType = sig.thrownType
         ir.isConstantTime = fn.spec?.effects.contains(.constantTime) == true
-        ir.emitRuntimeChecks = spec.forceSchemaSafe || (ctx.checked.module.policy < .proven && fn.spec == nil)
+        let verifiableSig = isFormallyVerifiableSignature(sig, layouts: layouts)
+        ir.emitRuntimeChecks =
+            spec.forceSchemaSafe || !verifiableSig || (ctx.checked.module.policy < .proven && fn.spec == nil)
         emitFunctionPrologueGuards(fn, into: &ir)
         let paramDecls = bindFunctionParams(fn: fn, sig: sig, layouts: layouts, enums: enums, into: &ir)
 
@@ -416,7 +444,7 @@ extension LLVMEmitter {
         let retAttrs: String
         if sig.isThrows {
             retAttrs = ""
-        } else if spec.forceSchemaSafe {
+        } else if spec.forceSchemaSafe || ir.emitRuntimeChecks {
             retAttrs = sig.returnType.unwrappedSecret == .bool ? "noundef zeroext " : ""
         } else {
             retAttrs = returnAttributes(for: fn, returnType: sig.returnType, policy: ctx.checked.module.policy)

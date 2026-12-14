@@ -2,6 +2,8 @@ internal import AlLex
 
 extension Parser {
     mutating func parseBlock() throws(ParseError) -> BlockExpr {
+        try enterRecursion()
+        defer { leaveRecursion() }
         let blockNode = syntaxBuilder.beginNode(.block, startToken: cursor)
         try expect(.lBrace, "'{'")
         var stmts: [Stmt] = []

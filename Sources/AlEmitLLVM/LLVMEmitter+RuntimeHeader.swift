@@ -15,6 +15,7 @@ extension LLVMEmitter {
         var needsVolatileMemset: Bool = false
         var needsTrap: Bool = false
         var needsObjC: Bool = false
+        var overflowIntrinsics: Set<String> = []
         var simdIntrinsics: Set<String> = []
         var actorLocks: Set<String> = []
         var workerTypeDefs: [String] = []
@@ -30,6 +31,9 @@ extension LLVMEmitter {
         out += emitSyncExterns(reqs, platform: platform)
         out += emitMemoryAndTimingExterns(reqs)
         out += emitObjCHeader(reqs.needsObjC)
+        if !reqs.overflowIntrinsics.isEmpty {
+            out += reqs.overflowIntrinsics.sorted().joined(separator: "\n") + "\n\n"
+        }
         if !reqs.simdIntrinsics.isEmpty {
             out += reqs.simdIntrinsics.sorted().joined(separator: "\n") + "\n\n"
         }

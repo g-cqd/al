@@ -131,6 +131,7 @@ extension Verifier {
                     return nil
                 }
                 let rhs = lowerValueControl(val, env: &env, ctx: &ctx, hint: prev.type).value
+                emitAssignOverflowCheck(op: op, lhs: prev.smt, rhs: rhs, type: prev.type, ctx: &ctx)
                 bindFresh(
                     target,
                     smt: lowerAssignOp(op, lhs: prev.smt, rhs: rhs),

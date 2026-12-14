@@ -140,6 +140,23 @@ extension Verifier {
         return "(ite \(ovf) \(maxVal) (bvadd \(l) \(r)))"
     }
 
+    static func emitAssignOverflowCheck(
+        op: AssignOp,
+        lhs: String,
+        rhs: String,
+        type: AlType,
+        ctx: inout SMTContext
+    ) {
+        guard let width = type.portableBitWidth else { return }
+        let signed = type.isSignedInt
+        switch op {
+            case .add: emitAddOverflowCheck(l: lhs, r: rhs, width: width, signed: signed, ctx: &ctx)
+            case .sub: emitSubOverflowCheck(l: lhs, r: rhs, width: width, signed: signed, ctx: &ctx)
+            case .mul: emitMulOverflowCheck(l: lhs, r: rhs, width: width, signed: signed, ctx: &ctx)
+            default: break
+        }
+    }
+
     private static func emitAddOverflowCheck(l: String, r: String, width: Int, signed: Bool, ctx: inout SMTContext) {
         if signed {
             let sum = "(bvadd ((_ sign_extend 1) \(l)) ((_ sign_extend 1) \(r)))"

@@ -461,7 +461,9 @@ extension Verifier {
         let retTy = entry.sig.returnType
         let resultSortTy: AlType = hasScalarRet ? retTy : hint
         let resSym = ctx.havoc(resultSortTy, prefix: "call_\(safeKey)")
-        if hasScalarRet && !spec.ensures.isEmpty {
+        // Soundness: ONLY assume a callee's `ensures` contract if the callee itself has been
+        // formally verified `.proven` (never trust deferred, skipped, or failed callees!).
+        if hasScalarRet && !spec.ensures.isEmpty && ctx.verifiedFunctions.contains(key) {
             subEnv["result"] = SMTBinding(smt: resSym, type: retTy)
             for ens in spec.ensures {
                 let ensSMT = lowerExpr(ens, env: subEnv, ctx: &ctx, hint: .bool)

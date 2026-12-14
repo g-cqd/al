@@ -274,19 +274,41 @@ extension LLVMEmitter {
         }
         let cur = ir.fresh("cur")
         ir.emit("\(cur) = load \(tyStr), ptr \(slot.irName)")
-        let next = ir.fresh("upd")
-        let nwFlag = slot.type.isSignedInt ? "nsw" : "nuw"
-        let inst: String
+        let next: String
         switch op {
-            case .add: inst = "add \(nwFlag)"
-            case .sub: inst = "sub \(nwFlag)"
-            case .mul: inst = "mul \(nwFlag)"
-            case .bitOr: inst = "or"
-            case .bitAnd: inst = "and"
-            case .bitXor: inst = "xor"
-            case .set: inst = "add"
+            case .add:
+                next = emitCheckedIntArith(
+                    op: "add",
+                    signed: slot.type.isSignedInt,
+                    tyStr: tyStr,
+                    lhs: cur,
+                    rhs: rhs,
+                    into: &ir
+                )
+            case .sub:
+                next = emitCheckedIntArith(
+                    op: "sub",
+                    signed: slot.type.isSignedInt,
+                    tyStr: tyStr,
+                    lhs: cur,
+                    rhs: rhs,
+                    into: &ir
+                )
+            case .mul:
+                next = emitCheckedIntArith(
+                    op: "mul",
+                    signed: slot.type.isSignedInt,
+                    tyStr: tyStr,
+                    lhs: cur,
+                    rhs: rhs,
+                    into: &ir
+                )
+            case .bitOr, .bitAnd, .bitXor, .set:
+                let upd = ir.fresh("upd")
+                let bitInst = op == .bitOr ? "or" : (op == .bitAnd ? "and" : "xor")
+                ir.emit("\(upd) = \(bitInst) \(tyStr) \(cur), \(rhs)")
+                next = upd
         }
-        ir.emit("\(next) = \(inst) \(tyStr) \(cur), \(rhs)")
         ir.emit("store \(tyStr) \(next), ptr \(slot.irName)")
     }
 

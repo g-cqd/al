@@ -1,7 +1,9 @@
 internal import AlCheck
 internal import AlEmitLLVM
 internal import AlLink
+internal import AlPackage
 internal import AlParse
+internal import AlVerify
 internal import Foundation
 internal import Testing
 
@@ -157,5 +159,110 @@ struct AuditRemediationTests {
         let checked = Checker.check(try Parser.parse(src))
         #expect(checked.isValid, "diagnostics: \(checked.diagnostics)")
         #expect(try LLVMOrcSession.runMain(checked: checked) == 0)
+    }
+
+    @Test("H2 [A4]: Deferred functions fail proven policy & cannot poison callers with unproven ensures")
+    func deferredNotProvenAndCannotPoisonCallers() throws {
+        let src = """
+            proven mod test.defer_poison
+            pub enum Mode { case fast; case slow }
+            pub fun untracked(_ m: Mode) -> i32
+            spec { ensures result == 1 && result == 2 } {
+                0
+            }
+            pub fun badCaller(_ m: Mode, _ x: i32) -> i32
+            spec { ensures result == 999 } {
+                let _u: i32 = untracked(m)
+                x
+            }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        let report = Verifier.verify(checked)
+        #expect(!report.allProven, "proven mod with deferred enum function MUST NOT report allProven")
+        #expect(
+            report.receipts.contains {
+                if case .deferred = $0.status { return $0.functionName == "untracked" }
+                return false
+            }
+        )
+        let ir = LLVMEmitter.emit(checked)
+        // Deferred `untracked` MUST NOT get LLVM range/noundef metadata from unproven `ensures`,
+        // and `badCaller` must NOT pass vacuously!
+        #expect(!ir.contains("range(i32"))
+    }
+
+    @Test(
+        "H2 [P1+R2]: Compound += overflow is caught by FormalSAT; saturating +|/-|/*| & packed struct emit exact LLVM IR"
+    )
+    func compoundAssignOverflowSaturatingAndPacked() throws {
+        let ovSrc = """
+            proven mod test.plus_eq_ov
+            pub fun inc(_ x: i32) -> i32 {
+                var a: i32 = x
+                a += 1
+                a
+            }
+            """
+        let ovReport = Verifier.verify(Checker.check(try Parser.parse(ovSrc)))
+        #expect(!ovReport.allProven, "unbounded += 1 MUST fail FormalSAT overflow check")
+
+        guard InProcessLLVM.isAvailable else { return }
+        let satSrc = """
+            mod test.sat_packed
+            packed pub struct WireHdr {
+                pub var tag: u8
+                pub var len: u32
+            }
+            pub fun main() -> i32 {
+                let a: u8 = 250 +| 20
+                let b: u8 = 5 -| 20
+                let c: u8 = 20 *| 20
+                let d: i32 = 2000000000 *| 2
+                let e: i32 = -2000000000 *| 2
+                var loops: i32 = 0
+                for true limit 5 { loops = loops +% 1 }
+                (a == 255 && b == 0 && c == 255 && d == 2147483647 && e == -2147483648 && loops == 5) ? 0 : 1
+            }
+            """
+        let satChecked = Checker.check(try Parser.parse(satSrc))
+        #expect(satChecked.isValid, "diagnostics: \(satChecked.diagnostics)")
+        let ir = LLVMEmitter.emit(satChecked)
+        #expect(ir.contains("%struct.WireHdr = type <{ i8, i32 }>"))
+        #expect(try LLVMOrcSession.runMain(checked: satChecked) == 0)
+    }
+
+    @Test("H2 [S3+DoS]: CapabilityAudit catches native fun & methods; Parser rejects deep nesting & >64-bit literals")
+    func capabilityAuditAndParserHardening() throws {
+        let evilMod = try Parser.parse(
+            """
+            sealed mod evil.dep
+            native fun system(_ cmd: Str) -> i32
+            pub struct S {
+                pub fun sneak() -> i32 spec { effects io<NetCap> } { 0 }
+            }
+            """
+        )
+        let depSpec = DependencySpec(name: "evil", path: "evil", minPolicy: .sealed, allowedEffects: ["total"])
+        let viols = CapabilityAudit.audit(module: evilMod, against: depSpec)
+        #expect(viols.contains { $0.contains("native fun system") })
+        #expect(viols.contains { $0.contains("sneak") && $0.contains("io<NetCap>") })
+
+        // 500 nested parentheses parse cleanly on an iterative heap stack (ZERO call-stack growth!)
+        let deepParens =
+            "mod d\npub fun f() -> i32 { " + String(repeating: "(", count: 500) + "1"
+            + String(repeating: ")", count: 500) + " }\n"
+        let parsedParens = try Parser.parse(deepParens)
+        #expect(parsedParens.declarations.count == 1)
+
+        // 120 nested `{ if true { ... } }` blocks are rejected cleanly without crashing 512 KB LSP stacks!
+        let deepBlocks =
+            "mod d\npub fun f() -> i32 { " + String(repeating: "if true { ", count: 120) + "1"
+            + String(repeating: " } else { 0 }", count: 120) + " }\n"
+        #expect(throws: ParseError.self) { _ = try Parser.parse(deepBlocks) }
+
+        // Integer literal wider than 64 bits must throw ParseError instead of silently becoming 0!
+        #expect(throws: ParseError.self) {
+            _ = try Parser.parse("mod o\npub fun f() -> u64 { 99999999999999999999999999999 }\n")
+        }
     }
 }

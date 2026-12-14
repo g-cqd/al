@@ -380,14 +380,17 @@ extension LLVMEmitter {
             }
             return dst
         }
-        let nwFlag = signed ? "nsw" : "nuw"
-
         switch op {
-            case .add: ir.emit("\(dst) = add \(nwFlag) \(tyStr) \(lVal), \(rVal)")
+            case .add, .sub, .mul:
+                let inst = op == .add ? "add" : (op == .sub ? "sub" : "mul")
+                return emitCheckedIntArith(op: inst, signed: signed, tyStr: tyStr, lhs: lVal, rhs: rVal, into: &ir)
+            case .addSat, .subSat:
+                let inst = op == .addSat ? "add" : "sub"
+                return emitSaturatingIntArith(op: inst, signed: signed, tyStr: tyStr, lhs: lVal, rhs: rVal, into: &ir)
+            case .mulSat:
+                return emitSaturatingMul(signed: signed, tyStr: tyStr, lhs: lVal, rhs: rVal, into: &ir)
             case .addWrap: ir.emit("\(dst) = add \(tyStr) \(lVal), \(rVal)")
-            case .sub: ir.emit("\(dst) = sub \(nwFlag) \(tyStr) \(lVal), \(rVal)")
             case .subWrap: ir.emit("\(dst) = sub \(tyStr) \(lVal), \(rVal)")
-            case .mul: ir.emit("\(dst) = mul \(nwFlag) \(tyStr) \(lVal), \(rVal)")
             case .mulWrap: ir.emit("\(dst) = mul \(tyStr) \(lVal), \(rVal)")
             case .div:
                 if ir.emitRuntimeChecks {

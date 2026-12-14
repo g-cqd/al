@@ -184,9 +184,16 @@ public enum ModuleLoader {
 
     private static func locateModuleFile(pathSegments: [String], roots: [String]) -> String? {
         let fm = FileManager.default
+        let isStdlib = pathSegments.count >= 3 && pathSegments[0] == "al" && pathSegments[1] == "std"
         var relCandidates: [String] = []
-        if pathSegments.count >= 3, pathSegments[0] == "al", pathSegments[1] == "std" {
-            relCandidates.append(pathSegments.dropFirst(2).joined(separator: "/") + ".al")
+        if isStdlib {
+            // Security: `al.std.*` MUST resolve ONLY inside an actual `stdlib` root (never shadowed by a local sibling file!).
+            let stdRel = pathSegments.dropFirst(2).joined(separator: "/") + ".al"
+            for root in roots where root.hasSuffix("/stdlib") || root == "stdlib" {
+                let candidate = (root as NSString).appendingPathComponent(stdRel)
+                if fm.fileExists(atPath: candidate) { return candidate }
+            }
+            return nil
         }
         relCandidates.append(pathSegments.joined(separator: "/") + ".al")
         if let last = pathSegments.last {

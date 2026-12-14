@@ -7,56 +7,14 @@ extension Parser {
         let tokenCount: Int
     }
 
-    mutating func parseExpr(minPrec: Int = 1) throws(ParseError) -> Expr {
-        var lhs = try parseUnary()
-        while true {
-            if current.newlineBefore && !isContinuationToken(current.kind) { break }
-            if current.kind == .kwAs {
-                if 11 < minPrec { break }
-                advance()
-                lhs = .cast(lhs, try parseType())
-                continue
-            }
-            // Ternary conditional: `cond ? then_expr : else_expr` (right-associative, prec 2)
-            if current.kind == .question, !current.adjacentPrev {
-                if 2 < minPrec { break }
-                advance()
-                let thenExpr = try parseExpr(minPrec: 1)
-                try expect(.colon, "':' in ternary expression")
-                let elseExpr = try parseExpr(minPrec: 2)
-                lhs = .ifExpr(
-                    cond: lhs,
-                    thenBranch: BlockExpr(statements: [], trailingExpr: thenExpr),
-                    elseBranch: BlockExpr(statements: [], trailingExpr: elseExpr)
-                )
-                continue
-            }
-            // Range operator: `lo..hi` / `lo..=hi` (prec 6 — below arithmetic/bitwise, above `??`/`&&`/`||`)
-            // Preserves open suffix slices `a[lo..]` by stopping before `]`.
-            if current.kind == .dotDot || current.kind == .dotDotEq, peek().kind != .rBracket {
-                if 6 < minPrec { break }
-                let inclusive = current.kind == .dotDotEq
-                advance()
-                let rhs = try parseExpr(minPrec: 7)
-                lhs = .range(start: lhs, end: rhs, inclusive: inclusive)
-                continue
-            }
-            guard let info = binaryOpInfo(), info.prec >= minPrec else { break }
-            for _ in 0 ..< info.tokenCount { advance() }
-            let rhs = try parseExpr(minPrec: info.prec + 1)
-            lhs = .binary(info.op, lhs, rhs)
-        }
-        return lhs
-    }
-
-    private func isContinuationToken(_ kind: TokenKind) -> Bool {
+    func isContinuationToken(_ kind: TokenKind) -> Bool {
         switch kind {
             case .dot, .pipePipe, .ampAmp, .questionQ, .question, .imply, .equiv: return true
             default: return false
         }
     }
 
-    private func binaryOpInfo() -> BinaryOpInfo? {
+    func binaryOpInfo() -> BinaryOpInfo? {
         if current.kind == .lt, peek().kind == .lt, peek().adjacentPrev {
             return BinaryOpInfo(op: .shl, prec: 8, tokenCount: 2)
         }
@@ -124,8 +82,13 @@ extension Parser {
         }
     }
 
-    private mutating func parsePostfix() throws(ParseError) -> Expr {
-        var expr = try parsePrimary()
+    mutating func parsePostfix() throws(ParseError) -> Expr {
+        let base = try parsePrimary()
+        return try parsePostfixSuffix(startingWith: base)
+    }
+
+    mutating func parsePostfixSuffix(startingWith initial: Expr) throws(ParseError) -> Expr {
+        var expr = initial
         while true {
             if current.kind == .dot {
                 advance()
@@ -302,7 +265,9 @@ extension Parser {
 
     private mutating func parsePrimary() throws(ParseError) -> Expr {
         switch current.kind {
-            case .intLit: return .intLit(parseIntLiteral(text(advance())))
+            case .intLit:
+                let tok = advance()
+                return .intLit(try parseIntLiteral(text(tok), offset: tok.offset))
             case .floatLit:
                 let raw = String(text(advance()).filter { $0 != "_" })
                 return .floatLit(Double(raw) ?? 0.0)
@@ -448,7 +413,10 @@ extension Parser {
             }
             return .enumCase(name: caseName, bindings: bindings)
         }
-        if current.kind == .intLit { return .intLit(parseIntLiteral(text(advance()))) }
+        if current.kind == .intLit {
+            let tok = advance()
+            return .intLit(try parseIntLiteral(text(tok), offset: tok.offset))
+        }
         if current.kind == .charLit { return .charLit(decodeCharLiteral(text(advance()))) }
         if isIdent("_") {
             advance()
@@ -457,16 +425,25 @@ extension Parser {
         throw ParseError(message: "expected pattern, found '\(text(current))'", offset: current.offset)
     }
 
-    private func parseIntLiteral(_ raw: String) -> Int64 {
+    private func parseIntLiteral(_ raw: String, offset: Int) throws(ParseError) -> Int64 {
         let clean = raw.replacing("_", with: "")
         if clean.hasPrefix("0x") || clean.hasPrefix("0X") {
-            return UInt64(clean.dropFirst(2), radix: 16).map { Int64(bitPattern: $0) } ?? 0
+            guard let u = UInt64(clean.dropFirst(2), radix: 16) else {
+                throw ParseError(message: "integer literal '\(raw)' overflows 64-bit range", offset: offset)
+            }
+            return Int64(bitPattern: u)
         }
         if clean.hasPrefix("0b") || clean.hasPrefix("0B") {
-            return UInt64(clean.dropFirst(2), radix: 2).map { Int64(bitPattern: $0) } ?? 0
+            guard let u = UInt64(clean.dropFirst(2), radix: 2) else {
+                throw ParseError(message: "integer literal '\(raw)' overflows 64-bit range", offset: offset)
+            }
+            return Int64(bitPattern: u)
         }
         if let signed = Int64(clean) { return signed }
-        return UInt64(clean).map { Int64(bitPattern: $0) } ?? 0
+        guard let u = UInt64(clean) else {
+            throw ParseError(message: "integer literal '\(raw)' overflows 64-bit range", offset: offset)
+        }
+        return Int64(bitPattern: u)
     }
 
     private func decodeCharLiteral(_ raw: String) -> UInt8 {

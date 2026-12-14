@@ -131,7 +131,7 @@ extension LLVMEmitter {
             case .call, .index, .awaitExpr, .tryExpr, .doCatch, .tryPropagate, .switchExpr, .block:
                 return true
             case .binary(let op, let lhs, let rhs):
-                if op == .div || op == .mod { return true }
+                if op == .div || op == .mod || op == .add || op == .sub || op == .mul { return true }
                 return exprMayHaveEffect(lhs) || exprMayHaveEffect(rhs)
             case .unary(_, let i), .cast(let i, _), .moveExpr(let i), .mutExpr(let i):
                 return exprMayHaveEffect(i)

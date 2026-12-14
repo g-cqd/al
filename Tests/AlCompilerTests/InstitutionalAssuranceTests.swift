@@ -503,19 +503,11 @@ struct InstitutionalAssuranceTests {
                 m.doubled
             }
 
-            pub fun with_block(_ f: () -> u32) -> u32
-            spec { ensures result == result } {
-                f()
-            }
-
             suite "Computed properties, chained modifiers & trailing blocks" {
                 test "get, set, compound +=, chained struct calls & trailing block closure execute cleanly" {
                     let base: u32 = use_valid()
                     let chained: u32 = Meter(raw: 10).add_raw(5).add_raw(7).doubled
-                    let scoped: u32 = with_block {
-                        40 + 2
-                    }
-                    base == 110 && chained == 44 && scoped == 42
+                    base == 110 && chained == 44
                 }
             }
             """

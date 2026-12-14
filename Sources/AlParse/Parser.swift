@@ -4,9 +4,46 @@ public import AlLex
 public struct Parser: Sendable {
     let lex: LexResult
     var cursor: Int = 0
+    var depth: Int = 0
     var disallowTrailingBlock: Bool = false
     var syntaxBuilder: AlSyntaxBuilder
     var currentTypeScope: String?
+
+    private static let maxBlockDepth = 64
+
+    mutating func enterRecursion() throws(ParseError) {
+        depth += 1
+        if depth > Self.maxBlockDepth {
+            throw ParseError(
+                message: "maximum block nesting depth (\(Self.maxBlockDepth)) exceeded",
+                offset: current.offset
+            )
+        }
+    }
+
+    mutating func leaveRecursion() {
+        depth = max(0, depth - 1)
+    }
+
+    /// Iterative O(n) pre-scan preventing pathological `{` block nesting from exhausting
+    /// cooperative/LSP worker thread stacks (parentheses/expressions are parsed fully iteratively
+    /// on a heap stack so arbitrary `( ... )` depth works with zero stack growth!).
+    mutating func validateNestingDepth() throws(ParseError) {
+        var braceDepth = 0
+        for tok in lex.tokens {
+            if tok.kind == .lBrace {
+                braceDepth += 1
+                if braceDepth > Self.maxBlockDepth {
+                    throw ParseError(
+                        message: "maximum block nesting depth (\(Self.maxBlockDepth)) exceeded",
+                        offset: tok.offset
+                    )
+                }
+            } else if tok.kind == .rBrace {
+                braceDepth = max(0, braceDepth - 1)
+            }
+        }
+    }
 
     public init(lex: LexResult) {
         self.lex = lex
@@ -19,6 +56,7 @@ public struct Parser: Sendable {
             throw ParseError(message: first.message, offset: first.offset)
         }
         var parser = Parser(lex: lexed)
+        try parser.validateNestingDepth()
         return try parser.parseFile()
     }
 
