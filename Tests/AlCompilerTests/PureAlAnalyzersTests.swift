@@ -109,8 +109,10 @@ struct PureAlAnalyzersTests {
         let findings = Obligations.analyze(checked, file: "probe.al", includeDeadStores: true)
         let cuts = findings.filter { $0.ruleID == Obligations.ruleUtf8CutDecode }
         #expect(cuts.count == 1 && cuts.first?.symbol == "bad_cut", "got \(cuts)")
+        // Both writes before the last are dead: the initial `x` and the `42`, each reported at its own line.
         let stores = findings.filter { $0.ruleID == Obligations.ruleDeadStore }
-        #expect(stores.count == 1 && stores.first?.symbol == "has_dead_store.a", "got \(stores)")
+            .map { "\($0.symbol ?? "")@\($0.line ?? 0)" }
+        #expect(stores == ["has_dead_store.a@19", "has_dead_store.a@20"], "got \(stores)")
     }
 
     @Test("FunctionCFG computes Cooper-Harvey-Kennedy dominators via pure-al al_cfg_dominators")

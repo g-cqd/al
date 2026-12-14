@@ -5,7 +5,7 @@ internal import AlParse
 public enum Obligations {
     public static let ruleNativeHandleLeak = "native-handle-leak"
     public static let ruleUtf8CutDecode = "utf8-cut-then-decode"
-    public static let ruleDeadStore = "dead-store"
+    public static let ruleDeadStore = DeadStores.ruleDeadStore
 
     private static let rawHandleAcquirers: Set<String> = [
         "socket", "accept", "open", "kqueue", "epoll_create1", "dup", "dup2"
@@ -25,21 +25,15 @@ public enum Obligations {
             let cfg = FunctionCFG.build(for: fn)
             findings += checkNativeHandleLeaks(cfg: cfg, name: name, checked: checked, file: file)
             findings += checkUtf8CutThenDecode(fn, name: name, checked: checked, file: file)
-            if includeDeadStores {
-                findings += checkDeadStores(cfg: cfg, name: name, checked: checked, file: file)
-            }
         }
+        if includeDeadStores { findings += analyzeDeadStores(checked, file: file) }
         return findings
     }
 
-    /// Runs ONLY `dead-store` analysis (used by `al deadcode --dead-stores`).
+    /// `dead-store` and `unused-binding` findings, from the statement-level liveness in `DeadStores` (one
+    /// implementation for `al deadcode --dead-stores` and the obligation rules).
     public static func analyzeDeadStores(_ checked: CheckedModule, file: String) -> [Finding] {
-        var findings: [Finding] = []
-        for (fn, name) in localFunctions(in: checked.module) {
-            let cfg = FunctionCFG.build(for: fn)
-            findings += checkDeadStores(cfg: cfg, name: name, checked: checked, file: file)
-        }
-        return findings
+        DeadStores.analyze(checked.module, file: file)
     }
 
     static func localFunctions(in module: ModuleFile) -> [(FunctionDecl, String)] {

@@ -31,9 +31,9 @@ struct DeadStoreTests {
         let summary = found.map { "\($0.ruleID) \($0.symbol ?? "") \($0.line ?? 0):\($0.column ?? 0)" }
         #expect(
             summary == [
-                "dead-store overwritten:x 3:9",
-                "dead-store lost_last:acc 9:5",
-                "unused-binding unused_let:tmp 13:9"
+                "dead-store overwritten.x 3:9",
+                "dead-store lost_last.acc 9:5",
+                "unused-binding unused_let.tmp 13:9"
             ],
             "got \(summary)"
         )

@@ -67,7 +67,7 @@ public enum DeadStores {
                     file: file,
                     line: at?.line,
                     column: at?.column,
-                    symbol: "\(owner):\(store.name)"
+                    symbol: "\(owner).\(store.name)"
                 )
             )
         }
@@ -81,7 +81,7 @@ public enum DeadStores {
                     file: file,
                     line: at?.line,
                     column: at?.column,
-                    symbol: "\(owner):\(name)"
+                    symbol: "\(owner).\(name)"
                 )
             )
         }
