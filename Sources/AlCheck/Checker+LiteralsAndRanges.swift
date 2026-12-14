@@ -318,34 +318,7 @@ extension Checker {
     }
 
     private static func decodeStringLiteralBytes(_ raw: String) -> [UInt8] {
-        var s = raw
-        if s.hasPrefix("b\"") { s.removeFirst() }
-        if s.hasPrefix("\""), s.hasSuffix("\""), s.count >= 2 {
-            s.removeFirst()
-            s.removeLast()
-        }
-        var out: [UInt8] = []
-        let chars = Array(s)
-        var i = 0
-        while i < chars.count {
-            if chars[i] == "\\", i + 1 < chars.count {
-                switch chars[i + 1] {
-                    case "n": out.append(0x0A)
-                    case "r": out.append(0x0D)
-                    case "t": out.append(0x09)
-                    case "\\": out.append(0x5C)
-                    case "\"": out.append(0x22)
-                    case "'": out.append(0x27)
-                    case "0": out.append(0x00)
-                    default: out.append(contentsOf: String(chars[i + 1]).utf8)
-                }
-                i += 2
-            } else {
-                out.append(contentsOf: String(chars[i]).utf8)
-                i += 1
-            }
-        }
-        return out
+        StringLiteral.bytes(raw)
     }
 
     static func typeExpr(from alType: AlType) -> TypeExpr {

@@ -491,9 +491,7 @@ extension Verifier {
     static func literalSpanCount(_ expr: Expr) -> Int? {
         switch expr {
             case .stringLit(let raw):
-                var s = raw
-                if s.hasPrefix("\""), s.hasSuffix("\""), s.count >= 2 { s = String(s.dropFirst().dropLast()) }
-                return s.utf8.count
+                return StringLiteral.byteCount(raw)
             case .arrayLit(let elems):
                 return elems.count
             default:

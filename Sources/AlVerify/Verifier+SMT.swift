@@ -144,11 +144,9 @@ extension Verifier {
         ctx: inout SMTContext
     ) -> Bool {
         if case .stringLit(let raw) = val {
-            var s = raw
-            if s.hasPrefix("\""), s.hasSuffix("\""), s.count >= 2 { s = String(s.dropFirst().dropLast()) }
             let sym = ctx.fresh("\(name)_len")
             ctx.decls.append("(declare-const \(sym) (_ BitVec 64))")
-            ctx.assumptions.append("(assert (= \(sym) (_ bv\(s.utf8.count) 64)))")
+            ctx.assumptions.append("(assert (= \(sym) (_ bv\(StringLiteral.byteCount(raw)) 64)))")
             ctx.spanLengths[name] = sym
             ctx.spanElemTypes[name] = .u8
             env[name] = SMTBinding(smt: sym, type: .span(.u8))

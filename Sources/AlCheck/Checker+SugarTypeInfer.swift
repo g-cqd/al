@@ -132,9 +132,7 @@ extension Checker {
         switch expr {
             case .ident(let n): return ctx.constSpanLengths[n]
             case .stringLit(let raw):
-                var s = raw
-                if s.hasPrefix("\""), s.hasSuffix("\""), s.count >= 2 { s = String(s.dropFirst().dropLast()) }
-                return Int64(s.utf8.count)
+                return Int64(StringLiteral.byteCount(raw))
             case .arrayLit(let elems): return Int64(elems.count)
             case .call(.member(.ident("StackBuf"), _), _, let args):
                 return args.first.flatMap { evalConstInt($0.value) }

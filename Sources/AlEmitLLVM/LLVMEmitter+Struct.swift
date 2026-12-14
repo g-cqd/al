@@ -7,12 +7,13 @@ extension LLVMEmitter {
     struct StringPool {
         var defs: [String] = []
         var map: [String: String] = [:]
+        /// String literals by their bytes (see `StringLiteral.bytes`).
+        var stringMap: [[UInt8]: String] = [:]
 
         mutating func intern(_ rawLiteral: String) -> String {
-            let decoded = decodeString(rawLiteral)
-            if let existing = map[decoded] { return existing }
+            let utf8 = StringLiteral.bytes(rawLiteral)
+            if let existing = stringMap[utf8] { return existing }
             let sym = "@.str.\(defs.count)"
-            let utf8 = Array(decoded.utf8)
             var escaped = ""
             for b in utf8 {
                 if b >= 0x20 && b <= 0x7E && b != 0x22 && b != 0x5C {
@@ -23,14 +24,12 @@ extension LLVMEmitter {
                 }
             }
             defs.append("\(sym) = private unnamed_addr constant [\(utf8.count + 1) x i8] c\"\(escaped)\\00\", align 1")
-            map[decoded] = sym
+            stringMap[utf8] = sym
             return sym
         }
 
         mutating func internWithLength(_ rawLiteral: String) -> (symbol: String, byteLen: Int) {
-            let decoded = decodeString(rawLiteral)
-            let sym = intern(rawLiteral)
-            return (sym, decoded.utf8.count)
+            (intern(rawLiteral), StringLiteral.byteCount(rawLiteral))
         }
 
         /// Interns a constant scalar array literal (`[2, 1, 3, ...]`) into deduplicated read-only `.rodata`
@@ -59,33 +58,6 @@ extension LLVMEmitter {
             )
             map[key] = sym
             return (sym, values.count)
-        }
-
-        private func decodeString(_ raw: String) -> String {
-            var s = raw
-            if s.hasPrefix("\""), s.hasSuffix("\""), s.count >= 2 {
-                s = String(s.dropFirst().dropLast())
-            }
-            var out = ""
-            var iter = s.makeIterator()
-            while let ch = iter.next() {
-                if ch == "\\", let next = iter.next() {
-                    switch next {
-                        case "n": out.append("\n")
-                        case "r": out.append("\r")
-                        case "t": out.append("\t")
-                        case "\"": out.append("\"")
-                        case "\\": out.append("\\")
-                        case "0": out.append("\0")
-                        default:
-                            out.append("\\")
-                            out.append(next)
-                    }
-                } else {
-                    out.append(ch)
-                }
-            }
-            return out
         }
     }
 
