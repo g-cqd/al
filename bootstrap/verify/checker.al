@@ -22,6 +22,7 @@ use bootstrap.semir.verify_tnum
 use bootstrap.semir.verify_pentagon
 use bootstrap.semir.verify_pass
 use bootstrap.semir.emit_ct_audit
+use bootstrap.semir.pipeline
 
 /// Pure-`al` semantic checker & RUP-certified verifier for zero-Swift `al3`.
 pub struct SelfHostCheck {
@@ -128,121 +129,48 @@ pub struct SelfHostCheck {
         h
     }
 
-    private fun extractTypeQual(_ ast: Span<u32>, typeNode: u32) -> u8 {
-        if typeNode == 0 { return 0 }
-        let aux: u32 = AstArena.nodeAux(ast, typeNode)
-        let sec: u8 = (aux & 2) != 0 ? SemType.qualSecret() : 0
-        let lin: u8 = (aux & 8) != 0 ? SemType.qualLinear() : 0
-        sec | lin
-    }
-
-    private fun hasHash(_ secHashes: Span<u32>, secCount: usize, target: u32) -> bool {
-        for i in 0..secCount { if i < secHashes.count && secHashes[i] == target { return true } }
-        false
-    }
-
-    private fun isUnaryExprKind(_ k: u32) -> bool { k == 35 || k == 40 || k == 41 || k == 44 }
-
-    private fun exprMentionsSecret(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ secHashes: Span<u32>, secCount: usize, node: u32, depth: u32) -> bool {
-        if node == 0 || depth > 24 || secCount == 0 { return false }
-        let k: u32 = AstArena.nodeKind(ast, node)
-        if k == 34 { return SelfHostCheck.hasHash(secHashes, secCount: secCount, target: SelfHostCheck.hashIdentTok(src, tokens, tokIdx: AstArena.nodeToken(ast, node))) }
-        if k == 36 || k == 39 {
-            let aHit: bool = SelfHostCheck.exprMentionsSecret(src, tokens, ast, secHashes, secCount: secCount, node: AstArena.nodeA(ast, node), depth: depth +% 1)
-            return aHit || SelfHostCheck.exprMentionsSecret(src, tokens, ast, secHashes, secCount: secCount, node: AstArena.nodeB(ast, node), depth: depth +% 1)
-        }
-        SelfHostCheck.isUnaryExprKind(k) && SelfHostCheck.exprMentionsSecret(src, tokens, ast, secHashes, secCount: secCount, node: AstArena.nodeA(ast, node), depth: depth +% 1)
-    }
-
-    private fun auditStmtSecretFlow(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ secHashes: Span<u32>, secCount: usize, retIsSecret: bool, st: u32, isLast: bool, depth: u32) -> usize {
-        let sk: u32 = AstArena.nodeKind(ast, st)
-        var errs: usize = 0
-        if sk == 14 || sk == 18 {
-            if SelfHostCheck.exprMentionsSecret(src, tokens, ast, secHashes, secCount: secCount, node: AstArena.nodeA(ast, st), depth: 0) { errs = errs +% 1 }
-            let pair: usize = AstArena.nodeB(ast, st) as usize
-            if sk == 14 && pair +% 1 < extra.count {
-                errs = errs +% SelfHostCheck.auditBlockSecretFlow(src, tokens, ast, extra, secHashes, secCount: secCount, retIsSecret: retIsSecret, blk: extra[pair], depth: depth +% 1)
-                errs = errs +% SelfHostCheck.auditBlockSecretFlow(src, tokens, ast, extra, secHashes, secCount: secCount, retIsSecret: retIsSecret, blk: extra[pair +% 1], depth: depth +% 1)
-            }
-            return errs
-        }
-        let isReturnVal: bool = sk == 19 || (sk == 22 && isLast)
-        if !retIsSecret && isReturnVal {
-            if SelfHostCheck.exprMentionsSecret(src, tokens, ast, secHashes, secCount: secCount, node: AstArena.nodeA(ast, st), depth: 0) { return 1 }
-        }
-        0
-    }
-
-    private fun auditBlockSecretFlow(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ secHashes: Span<u32>, secCount: usize, retIsSecret: bool, blk: u32, depth: u32) -> usize {
-        if blk == 0 || depth > 16 || secCount == 0 { return 0 }
-        let off: usize = AstArena.nodeA(ast, blk) as usize; let cnt: usize = AstArena.nodeB(ast, blk) as usize
-        var errs: usize = 0
-        for i in 0..cnt {
-            if off +% i >= extra.count { break }
-            errs = errs +% SelfHostCheck.auditStmtSecretFlow(
-                src, tokens, ast, extra, secHashes, secCount: secCount, retIsSecret: retIsSecret,
-                st: extra[off +% i], isLast: i +% 1 == cnt, depth: depth
-            )
-        }
-        errs
-    }
-
-    private fun bindParamsAndSecrets(
+    private fun bindParamsAndTaints(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         pOff: usize, pCnt: usize, mut locals: Span<u32>, mut localCnt: Span<u32>,
-        mut words: Span<u64>, mut instCnt: Span<u32>, mut secHashes: Span<u32>
-    ) -> usize {
-        var secCount: usize = 0
+        mut words: Span<u64>, mut instCnt: Span<u32>, mut taintTbl: Span<u32>
+    ) {
         for pi in 0..pCnt {
             if pOff +% pi < extra.count {
                 let pNode: u32 = extra[pOff +% pi]
-                let pQual: u8 = SelfHostCheck.extractTypeQual(ast, typeNode: AstArena.nodeA(ast, pNode))
+                let pQual: u8 = SemPipeline.extractTypeQual(ast, typeNode: AstArena.nodeA(ast, pNode))
                 let pSsa: u32 = SemInstBuf.append(mut words, mut instCnt, op: SemOp.opParam(), qualifiers: pQual, flags: 0, typeID: SemType.typeU64(), arg0: pi as u32, arg1: 0)
                 let pTok: u32 = AstArena.nodeToken(ast, pNode)
                 let _b: bool = SemExprLower.bindLocal(mut locals, mut localCnt, key: pTok, ssaID: pSsa)
-                if (pQual & SemType.qualSecret()) != 0 && secCount < secHashes.count {
-                    secHashes[secCount] = SelfHostCheck.hashIdentTok(src, tokens, tokIdx: pTok); secCount = secCount +% 1
-                }
+                SemPipeline.recordTaint(mut taintTbl, h: SemPipeline.hashIdentTok(src, tokens, tokIdx: pTok), m: pQual & 3)
             }
         }
-        secCount
     }
 
     private fun runSemIrChecksOnWords(mut words: Span<u64>, nInst: usize, retQual: u8) -> usize {
-        if nInst == 0 { return 0 }
-        var ifcDiag: Span<u32> = StackBuf.alloc_u32(4)
-        let ifcErr: u32 = SemIfcCheck.checkFunction(words, instCount: nInst, retQual: retQual, mut ifcDiag)
-        var absBuf: Span<u64> = StackBuf.alloc_u64(512); var penLt: Span<u64> = StackBuf.alloc_u64(64); var penLe: Span<u64> = StackBuf.alloc_u64(64)
-        for s in 0..nInst { SemTnum.storeUnknown(mut absBuf, at: s) }
-        SemPentagon.clear(mut penLt, mut penLe)
-        let _prom: u32 = SemVerifyPass.runPass(mut words, instCount: nInst, mut absBuf, penLt, penLe)
-        var dCodes: Span<u32> = StackBuf.alloc_u32(16); var dInsts: Span<u32> = StackBuf.alloc_u32(16)
-        let ctErrs: usize = SemCtDmpAudit.auditFunction(words, instCount: nInst, mut dCodes, mut dInsts)
-        (ifcErr != 0 ? 1 : 0) +% ctErrs
+        var stats: Span<u32> = StackBuf.alloc_u32(8)
+        SemPipeline.runOnWords(mut words, nInst: nInst, retQual: retQual, nameHash: nInst as u64, mut stats)
     }
 
-    /// Runs the formally proven `SemIR` lowering + IFC + 4-tier verification (soundly initialized to unknown!) + CT/DMP audit.
+    /// Runs the formally proven `SemIR` lowering + IFC (`secret`/`untrusted`) + ownership + 4-tier verification + CT/DMP audit.
     private fun runSemIrAudit(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, functionNode: u32, bodyNode: u32) -> usize {
         if bodyNode == 0 { return 0 }
         let metaOff: usize = AstArena.nodeA(ast, functionNode) as usize
         let pOff: usize = metaOff < extra.count ? (extra[metaOff] as usize) : 0
         let pCnt: usize = metaOff +% 1 < extra.count ? (extra[metaOff +% 1] as usize) : 0
-        let retQual: u8 = SelfHostCheck.extractTypeQual(ast, typeNode: metaOff +% 2 < extra.count ? extra[metaOff +% 2] : 0)
+        let retQual: u8 = SemPipeline.extractTypeQual(ast, typeNode: metaOff +% 2 < extra.count ? extra[metaOff +% 2] : 0)
 
         var locals: Span<u32> = StackBuf.alloc_u32(128); var localCnt: Span<u32> = StackBuf.alloc_u32(1)
         var blocks: Span<u64> = StackBuf.alloc_u64(4); var words: Span<u64> = StackBuf.alloc_u64(256)
-        var instCnt: Span<u32> = StackBuf.alloc_u32(1); var secHashes: Span<u32> = StackBuf.alloc_u32(32)
-        localCnt[0] = 0; instCnt[0] = 0
+        var instCnt: Span<u32> = StackBuf.alloc_u32(1); var taintTbl: Span<u32> = StackBuf.alloc_u32(65)
+        localCnt[0] = 0; instCnt[0] = 0; taintTbl[0] = 0
 
-        let secCount: usize = SelfHostCheck.bindParamsAndSecrets(
-            src, tokens, ast, extra, pOff: pOff, pCnt: pCnt, mut locals, mut localCnt, mut words, mut instCnt, mut secHashes
+        SelfHostCheck.bindParamsAndTaints(
+            src, tokens, ast, extra, pOff: pOff, pCnt: pCnt, mut locals, mut localCnt, mut words, mut instCnt, mut taintTbl
         )
-        let secFlowErrs: usize = SelfHostCheck.auditBlockSecretFlow(
-            src, tokens, ast, extra, secHashes, secCount: secCount, retIsSecret: (retQual & SemType.qualSecret()) != 0, blk: bodyNode, depth: 0
-        )
+        let ifcFlowErrs: usize = SemPipeline.auditBlockIfc(src, tokens, ast, extra, mut taintTbl, retQual: retQual, blk: bodyNode, depth: 0)
         let _last: u32 = SemAstLower.lowerBlock(ast, extra, blockNode: bodyNode, mut locals, mut localCnt, mut blocks, blockID: 0, mut words, mut instCnt)
         let nInst: usize = (instCnt[0] as usize) <= 128 ? (instCnt[0] as usize) : 128
-        secFlowErrs +% SelfHostCheck.runSemIrChecksOnWords(mut words, nInst: nInst, retQual: retQual)
+        ifcFlowErrs +% SelfHostCheck.runSemIrChecksOnWords(mut words, nInst: nInst, retQual: retQual)
     }
 
     private fun checkOneFunction(
@@ -294,8 +222,8 @@ pub struct SelfHostCheck {
     ) -> u32 {
         let errs: u32 = SelfHostCheck.checkModule(src, tokens, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, mut rep)
         if errs != 0 { return errs }
-        // Certify 64-lane BV involution proof obligation per module via MiniSat + independent RupChecker!
-        let ok: bool = BvVerify.proveXorInvolutionCertified()
+        // Certify 64-lane BV involution proof obligation via MiniSat + RupChecker AND O(|P|) LRAT self-check!
+        let ok: bool = BvVerify.proveXorInvolutionCertified() && SemPipeline.verifyLratSelfCheck()
         if ok {
             if rep.count >= 4 { rep[3] = rep[3] +% 1 }
             return 0

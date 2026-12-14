@@ -17,16 +17,31 @@ pub struct AstExprParser {
     pub fun op_shl() -> u32 { 90 }
     pub fun op_shr() -> u32 { 91 }
 
-    /// Parses a type reference (`u64`, `Span<u8>`, `[T]`, `[K: V]`, `Dictionary<K, V>`, `(A) -> B`).
-    /// `aux`: bit 0 = generic arg present, bit 1 = `secret`, bit 2 = `untrusted`, bit 3 = `linear`.
-    pub fun parseType(_ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut st: Span<u32>) -> u32 {
+    private fun tokenIsUntrusted(_ src: Span<u8>, _ tok: u64) -> bool {
+        if tokenKind(tok) != 25 || tokenLength(tok) != 9 { return false }
+        let off: usize = tokenOffset(tok)
+        if off +% 9 > src.count { return false }
+        var lo: u64 = 0
+        for i in 0..8 { lo = lo | ((src[off +% i] as u64) << ((i *% 8) as u64)) }
+        lo == 0x6574737572746E75 && src[off +% 8] == 100
+    }
+
+    private fun parseTypeQualifiers(_ src: Span<u8>, _ tokens: Span<u64>, mut st: Span<u32>) -> u32 {
         var qualBits: u32 = 0
         for true limit 4 {
             let curQ: u64 = AstArena.cur(tokens, st)
             if AstArena.tokenIsWord(src, curQ, 0x746572636573, len: 6) { let _q: u32 = AstArena.bump(tokens, mut st); qualBits = qualBits | 2 }
+            else if AstExprParser.tokenIsUntrusted(src, curQ) { let _q1: u32 = AstArena.bump(tokens, mut st); qualBits = qualBits | 4 }
             else if AstArena.tokenIsWord(src, curQ, 0x7261656E696C, len: 6) { let _q2: u32 = AstArena.bump(tokens, mut st); qualBits = qualBits | 8 }
             else { break }
         }
+        qualBits
+    }
+
+    /// Parses a type reference (`u64`, `Span<u8>`, `[T]`, `[K: V]`, `Dictionary<K, V>`, `(A) -> B`).
+    /// `aux`: bit 0 = generic arg present, bit 1 = `secret`, bit 2 = `untrusted`, bit 3 = `linear`.
+    pub fun parseType(_ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut st: Span<u32>) -> u32 {
+        let qualBits: u32 = AstExprParser.parseTypeQualifiers(src, tokens, mut st)
         let k0: u8 = tokenKind(AstArena.cur(tokens, st))
         if k0 == 37 || k0 == 35 {
             let tok0: u32 = st[0]

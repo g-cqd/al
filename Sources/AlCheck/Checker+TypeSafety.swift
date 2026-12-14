@@ -239,10 +239,25 @@ extension Checker {
         }
     }
 
+    private static func rootIdentName(_ expr: Expr) -> String? {
+        switch expr {
+            case .ident(let name): return name
+            case .member(let base, _), .index(let base, _), .slice(let base, _, _, _):
+                return rootIdentName(base)
+            default: return nil
+        }
+    }
+
     static func resolveBorrowRefs(_ expr: Expr, ctx: FunctionContext) -> [(owner: String, gen: Int)] {
         switch expr {
-            case .member(.ident(let owner), "utf8"):
-                return [(owner, ctx.borrowOwnerGen[owner, default: 0])]
+            case .member(let base, "utf8"):
+                var refs = resolveBorrowRefs(base, ctx: ctx)
+                if let owner = rootIdentName(base) {
+                    refs.append((owner, ctx.borrowOwnerGen[owner, default: 0]))
+                }
+                return refs
+            case .member(let base, _):
+                return resolveBorrowRefs(base, ctx: ctx)
             case .ident(let existing):
                 return ctx.borrowRefs[existing] ?? []
             case .slice(let base, _, _, _):
@@ -298,9 +313,29 @@ extension Checker {
         checkLoopBodyLinearSafety(loop.body, ctx: &ctx)
     }
 
-    static func checkLoopBodyLinearSafety(_ body: BlockExpr, ctx: inout FunctionContext) {
+    static func checkLoopBodyLinearSafety(
+        _ body: BlockExpr,
+        loopCond: Expr? = nil,
+        ctx: inout FunctionContext
+    ) {
         let outerLinearBefore = ctx.unconsumedLinear
+        let preBorrowGen = ctx.borrowOwnerGen
+        let preCtx = ctx
         _ = checkBlock(body, ctx: &ctx)
+        if ctx.borrowOwnerGen != preBorrowGen {
+            // Back-edge soundness: an owner was mutated/released inside the loop body.
+            // Re-check a second iteration starting with the post-iteration borrow generations
+            // so loop-carried dangling borrows (`v[i]` before `s.append(...)`) are caught!
+            var iter2 = preCtx
+            iter2.borrowOwnerGen = ctx.borrowOwnerGen
+            let priorCount = iter2.diagnostics.count
+            if let loopCond { _ = checkExpr(loopCond, ctx: &iter2) }
+            _ = checkBlock(body, ctx: &iter2)
+            for diag in iter2.diagnostics.dropFirst(priorCount)
+            where !ctx.diagnostics.contains(where: { $0.message == diag.message }) {
+                ctx.diagnostics.append(diag)
+            }
+        }
         for consumedOuter in outerLinearBefore.subtracting(ctx.unconsumedLinear).sorted() {
             ctx.error(
                 "outer linear value '\(consumedOuter)' cannot be consumed inside a loop (may execute 0 or multiple times)"

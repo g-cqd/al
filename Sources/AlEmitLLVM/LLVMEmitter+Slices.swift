@@ -93,9 +93,9 @@ extension LLVMEmitter {
                     into: &ir
                 )
             case .ifExpr(let cond, let thenB, let elseB?):
-                guard let tExpr = thenB.trailingExpr, let eExpr = elseB.trailingExpr,
-                    exprProducesSpan(tExpr, ir: ir) || exprProducesSpan(eExpr, ir: ir)
-                else { return nil }
+                let tSpan = thenB.trailingExpr.map { exprProducesSpan($0, ir: ir) } ?? false
+                let eSpan = elseB.trailingExpr.map { exprProducesSpan($0, ir: ir) } ?? false
+                guard tSpan || eSpan else { return nil }
                 return emitIfSpanPair(
                     cond: cond,
                     thenB: thenB,
@@ -158,9 +158,9 @@ extension LLVMEmitter {
         expectedElemType: AlType?,
         into ir: inout IRBuilder
     ) -> (ptr: String, len: String, elemTy: AlType)? {
-        guard let tExpr = thenB.trailingExpr, let eExpr = elseB.trailingExpr else { return nil }
         let slot = ir.fresh("if_sp")
         ir.emit("\(slot) = alloca { ptr, i64 }")
+        ir.emit("store { ptr, i64 } zeroinitializer, ptr \(slot)")
         let condVal = emitExpr(cond, hint: .bool, into: &ir)
         let thenLbl = ir.freshLabel("sp_then")
         let elseLbl = ir.freshLabel("sp_else")
@@ -169,24 +169,36 @@ extension LLVMEmitter {
 
         ir.emitTerminator("br i1 \(condVal), label %\(thenLbl), label %\(elseLbl)")
         ir.label(thenLbl)
-        for s in thenB.statements { emitStmt(s, retType: .void, into: &ir) }
-        if let (tp, tl, tElem) = emitSpanPair(tExpr, expectedElemType: expectedElemType, into: &ir) {
-            resolvedElem = tElem
-            let a1 = ir.fresh("sp")
-            let a2 = ir.fresh("sp")
-            ir.emit("\(a1) = insertvalue { ptr, i64 } undef, ptr \(tp), 0")
-            ir.emit("\(a2) = insertvalue { ptr, i64 } \(a1), i64 \(tl), 1")
-            ir.emit("store { ptr, i64 } \(a2), ptr \(slot)")
-        } else {
-            ir.emit("store { ptr, i64 } zeroinitializer, ptr \(slot)")
+        for s in thenB.statements { emitStmt(s, retType: ir.currentReturnType, into: &ir) }
+        if !ir.terminated {
+            if let tExpr = thenB.trailingExpr,
+                let (tp, tl, tElem) = emitSpanPair(tExpr, expectedElemType: expectedElemType, into: &ir)
+            {
+                resolvedElem = tElem
+                let a1 = ir.fresh("sp")
+                let a2 = ir.fresh("sp")
+                ir.emit("\(a1) = insertvalue { ptr, i64 } undef, ptr \(tp), 0")
+                ir.emit("\(a2) = insertvalue { ptr, i64 } \(a1), i64 \(tl), 1")
+                ir.emit("store { ptr, i64 } \(a2), ptr \(slot)")
+            }
+            ir.emitTerminator("br label %\(mergeLbl)")
         }
-        ir.emitTerminator("br label %\(mergeLbl)")
 
         ir.label(elseLbl)
-        for s in elseB.statements { emitStmt(s, retType: .void, into: &ir) }
-        let eAgg = emitSpanAggregate(eExpr, expectedElemType: resolvedElem, into: &ir)
-        ir.emit("store { ptr, i64 } \(eAgg), ptr \(slot)")
-        ir.emitTerminator("br label %\(mergeLbl)")
+        for s in elseB.statements { emitStmt(s, retType: ir.currentReturnType, into: &ir) }
+        if !ir.terminated {
+            if let eExpr = elseB.trailingExpr,
+                let (ep, el, eElem) = emitSpanPair(eExpr, expectedElemType: resolvedElem, into: &ir)
+            {
+                resolvedElem = eElem
+                let b1 = ir.fresh("sp")
+                let b2 = ir.fresh("sp")
+                ir.emit("\(b1) = insertvalue { ptr, i64 } undef, ptr \(ep), 0")
+                ir.emit("\(b2) = insertvalue { ptr, i64 } \(b1), i64 \(el), 1")
+                ir.emit("store { ptr, i64 } \(b2), ptr \(slot)")
+            }
+            ir.emitTerminator("br label %\(mergeLbl)")
+        }
 
         ir.label(mergeLbl)
         let loaded = ir.fresh("if_spv")
@@ -198,6 +210,76 @@ extension LLVMEmitter {
         return (p, l, resolvedElem)
     }
 
+    private struct SwitchSpanDisc {
+        let val: String
+        let irTy: String
+        let enumName: String?
+        let enumVal: String?
+        let enumLayout: EnumLayout?
+    }
+
+    private static func emitSwitchSpanMatchTag(subject: Expr, into ir: inout IRBuilder) -> SwitchSpanDisc {
+        let subTy: AlType = isLiteralOnly(subject) ? .i64 : inferExprType(subject, ir: ir, hint: .i64)
+        let enumName: String? =
+            switch subTy.unwrappedSecret {
+                case .enumType(let n) where ir.enumLayouts[n] != nil: n
+                case .structType(let n) where ir.enumLayouts[n] != nil: n
+                default: nil
+            }
+        if let eName = enumName, let layout = ir.enumLayouts[eName] {
+            let eVal = emitExpr(subject, hint: .enumType(eName), into: &ir)
+            let tag = ir.fresh("swsp_tag")
+            ir.emit("\(tag) = extractvalue %enum.\(eName) \(eVal), 0")
+            return SwitchSpanDisc(val: tag, irTy: "i8", enumName: eName, enumVal: eVal, enumLayout: layout)
+        }
+        let subVal = emitExpr(subject, hint: subTy, into: &ir)
+        let subIR = llvmType(subTy, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
+        return SwitchSpanDisc(val: subVal, irTy: subIR, enumName: nil, enumVal: nil, enumLayout: nil)
+    }
+
+    private static func emitSwitchSpanArmCondition(
+        arm: SwitchArm,
+        disc: SwitchSpanDisc,
+        bodyLbl: String,
+        nextLbl: String,
+        into ir: inout IRBuilder
+    ) {
+        let isWild = arm.isDefault || arm.patterns.contains { if case .wildcard = $0 { true } else { false } }
+        if isWild && arm.guardExpr == nil {
+            ir.emitTerminator("br label %\(bodyLbl)")
+            return
+        }
+        var cond = isWild ? "true" : "false"
+        for pat in arm.patterns {
+            let v: Int64? =
+                switch pat {
+                    case .intLit(let n): n
+                    case .charLit(let c): Int64(c)
+                    case .enumCase(let cName, _): disc.enumLayout?.case(cName)?.tag
+                    case .wildcard: nil
+                }
+            guard let v else { continue }
+            let eq = ir.fresh("swsp_eq")
+            ir.emit("\(eq) = icmp eq \(disc.irTy) \(disc.val), \(v)")
+            if cond == "false" {
+                cond = eq
+            } else {
+                let orV = ir.fresh("swsp_or")
+                ir.emit("\(orV) = or i1 \(cond), \(eq)")
+                cond = orV
+            }
+        }
+        if let guardExpr = arm.guardExpr {
+            let gLbl = ir.freshLabel("swsp_grd")
+            ir.emitTerminator("br i1 \(cond), label %\(gLbl), label %\(nextLbl)")
+            ir.label(gLbl)
+            let gVal = emitExpr(guardExpr, hint: .bool, into: &ir)
+            ir.emitTerminator("br i1 \(gVal), label %\(bodyLbl), label %\(nextLbl)")
+        } else {
+            ir.emitTerminator("br i1 \(cond), label %\(bodyLbl), label %\(nextLbl)")
+        }
+    }
+
     private static func emitSwitchSpanPair(
         subject: Expr,
         arms: [SwitchArm],
@@ -207,53 +289,45 @@ extension LLVMEmitter {
         let slot = ir.fresh("sw_sp")
         ir.emit("\(slot) = alloca { ptr, i64 }")
         ir.emit("store { ptr, i64 } zeroinitializer, ptr \(slot)")
-        let subTy: AlType = isLiteralOnly(subject) ? .i64 : inferExprType(subject, ir: ir, hint: .i64)
-        let subVal = emitExpr(subject, hint: subTy, into: &ir)
-        let subIR = llvmType(subTy, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
+        let disc = emitSwitchSpanMatchTag(subject: subject, into: &ir)
         let endLbl = ir.freshLabel("swsp_end")
         var resolvedElem = expectedElemType ?? .u8
 
         for arm in arms {
             let bodyLbl = ir.freshLabel("swsp_arm")
             let nextLbl = ir.freshLabel("swsp_nxt")
-            let isWild = arm.isDefault || arm.patterns.contains { if case .wildcard = $0 { true } else { false } }
-            if isWild {
-                ir.emitTerminator("br label %\(bodyLbl)")
-            } else {
-                var cond = "false"
-                for pat in arm.patterns {
-                    let v: Int64? =
-                        switch pat {
-                            case .intLit(let n): n
-                            case .charLit(let c): Int64(c)
-                            default: nil
-                        }
-                    guard let v else { continue }
-                    let eq = ir.fresh("swsp_eq")
-                    ir.emit("\(eq) = icmp eq \(subIR) \(subVal), \(v)")
-                    if cond == "false" {
-                        cond = eq
-                    } else {
-                        let orV = ir.fresh("swsp_or")
-                        ir.emit("\(orV) = or i1 \(cond), \(eq)")
-                        cond = orV
-                    }
-                }
-                ir.emitTerminator("br i1 \(cond), label %\(bodyLbl), label %\(nextLbl)")
-            }
+            emitSwitchSpanArmCondition(arm: arm, disc: disc, bodyLbl: bodyLbl, nextLbl: nextLbl, into: &ir)
             ir.label(bodyLbl)
-            for s in arm.body.statements { emitStmt(s, retType: .void, into: &ir) }
-            if let tExpr = arm.body.trailingExpr,
-                let (ap, al, aElem) = emitSpanPair(tExpr, expectedElemType: expectedElemType, into: &ir)
+            let savedLocals = ir.locals
+            if let eName = disc.enumName, let eVal = disc.enumVal, let layout = disc.enumLayout,
+                case .enumCase(let cName, let bindings)? = arm.patterns.first,
+                let bindName = bindings.first,
+                let cLayout = layout.case(cName),
+                let pTy = cLayout.payloadType
             {
-                resolvedElem = aElem
-                let a1 = ir.fresh("sp")
-                let a2 = ir.fresh("sp")
-                ir.emit("\(a1) = insertvalue { ptr, i64 } undef, ptr \(ap), 0")
-                ir.emit("\(a2) = insertvalue { ptr, i64 } \(a1), i64 \(al), 1")
-                ir.emit("store { ptr, i64 } \(a2), ptr \(slot)")
+                bindEnumCasePayload(
+                    enumName: eName,
+                    subVal: eVal,
+                    bindName: bindName,
+                    payloadType: pTy,
+                    into: &ir
+                )
             }
-            ir.emitTerminator("br label %\(endLbl)")
+            for s in arm.body.statements { emitStmt(s, retType: ir.currentReturnType, into: &ir) }
+            if !ir.terminated {
+                if let tExpr = arm.body.trailingExpr,
+                    let (ap, al, aElem) = emitSpanPair(tExpr, expectedElemType: expectedElemType, into: &ir)
+                {
+                    resolvedElem = aElem
+                    let a1 = ir.fresh("sp")
+                    let a2 = ir.fresh("sp")
+                    ir.emit("\(a1) = insertvalue { ptr, i64 } undef, ptr \(ap), 0")
+                    ir.emit("\(a2) = insertvalue { ptr, i64 } \(a1), i64 \(al), 1")
+                    ir.emit("store { ptr, i64 } \(a2), ptr \(slot)")
+                }
+                ir.emitTerminator("br label %\(endLbl)")
+            }
+            ir.locals = savedLocals
             ir.label(nextLbl)
         }
         ir.emitTerminator("br label %\(endLbl)")

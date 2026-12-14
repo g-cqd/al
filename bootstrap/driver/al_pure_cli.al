@@ -1,21 +1,11 @@
-/// 100% Pure-`al` Self-Hosted Compiler Executable (`al_pure`) (SH22–SH25).
-///
-/// ZERO Swift, ZERO C, ZERO `al1_shim.c`, ZERO `al1_llvm_capi.h`, ZERO `.ll` text, ZERO `clang`!
-/// Commands:
-///   - `al_pure resolve <entry.al>`
-///   - `al_pure lint [--auto] <files...>`
-///   - `al_pure check [--auto] <files...>`
-///   - `al_pure verify [--auto] <files...>`
-///   - `al_pure test|jit [--auto] <files...>`
-///   - `al_pure run [--auto] <files...>`
-///   - `al_pure build [--auto] [-O0|-O1|-O2|-O3] [--single-thread] -o <exe> <files...>`
-///   - `al_pure build-obj [--auto] [-O0|-O1|-O2|-O3] -o <out.o> <files...>`
-///   - `al_pure emit-llvm|emit-c [--auto] -o <out> <files...>`
-///   - `al_pure bench [--auto] <files...>`
+/// 100% Pure-`al` Self-Hosted Compiler Executable (`al_pure`) (SH22–SH26).
+/// ZERO Swift, ZERO C, ZERO `.ll` text, ZERO `clang`!
+/// Modes: resolve|lint|check|verify|audit|doc|test|jit|run|build|build-obj|emit-llvm|emit-c|bench
 mod bootstrap.driver.al_pure_cli
 
 use bootstrap.checker.check
 use bootstrap.lint.linter
+use bootstrap.semir.pipeline
 use bootstrap.driver.al1_driver
 use bootstrap.driver.al_pure_fs
 use bootstrap.driver.al_pure_llvm
@@ -106,6 +96,25 @@ pub struct PureCli {
         totalViol == 0 ? 0 : 4
     }
 
+    private fun runAuditOrDoc(
+        t0: u64, isDoc: bool, fileCount: usize, _ order: Span<u32>,
+        _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>
+    ) -> i32 {
+        var counts: Span<u32> = StackBuf.alloc_u32(4)
+        for idx in 0..fileCount {
+            let fi: usize = order[idx] as usize; let mBase: usize = idx *% 8
+            let sOff: usize = srcMeta[fi *% 2] as usize; let sLen: usize = srcMeta[fi *% 2 +% 1] as usize
+            let tO: usize = fileMeta[mBase] as usize; let tC: usize = fileMeta[mBase +% 1] as usize
+            SemPipeline.auditSourceCapabilities(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], mut counts)
+        }
+        PureFS.printStr(isDoc ? "al-pure-doc: " : "al-pure-audit: ")
+        PureFS.printU32(fileCount as u32); PureFS.printStr(" files | ")
+        if isDoc { PureFS.printU32(counts[3]); PureFS.printStr(" pub-decls (") }
+        else { PureFS.printU32(counts[0]); PureFS.printStr(" native, "); PureFS.printU32(counts[1]); PureFS.printStr(" RawBuf, "); PureFS.printU32(counts[2]); PureFS.printStr(" HeapBuf (") }
+        PureFS.printMs(PureFS.nowNs() -% t0); PureFS.printStr(")\n")
+        0
+    }
+
     private fun runCheckOrVerify(
         t0: u64, isVerify: bool, fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>,
         _ tokPool: Span<u64>, _ astPool: Span<u32>, _ extPool: Span<u32>, _ fileMeta: Span<u32>,
@@ -127,12 +136,6 @@ pub struct PureCli {
         if isVerify { PureFS.printStr(", "); PureFS.printU32(rep[3]); PureFS.printStr(" RUP-certified proofs") }
         PureFS.printStr(", "); PureFS.printU32(rep[2]); PureFS.printStr(" errors ("); PureFS.printMs(PureFS.nowNs() -% t0); PureFS.printStr(")\n")
         rep[2] == 0 ? 0 : 4
-    }
-
-    private fun kindForMode(_ modeCode: u32) -> u32 {
-        if modeCode == 6 { return 0 }
-        if modeCode == 7 { return 1 }
-        modeCode == 8 ? 2 : 3
     }
 
     private fun printBuildBanner(modeCode: u32, fileCount: usize, _ outPath: Str, optLevel: u32, _ cacheStats: Span<u32>, t0: u64) {
@@ -251,6 +254,7 @@ pub struct PureCli {
             else if modeCode == 2 || modeCode == 3 { rc = PureCli.runCheckOrVerify(t0: t0, isVerify: modeCode == 3, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, symCnt: symSt[0]) }
             else if modeCode == 4 || modeCode == 5 { rc = PureCli.runEmitText(t0: t0, isC11: modeCode == 5, outPath: outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms) }
             else if modeCode == 11 { rc = PureCli.runBench(fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms) }
+            else if modeCode == 12 || modeCode == 13 { rc = PureCli.runAuditOrDoc(t0: t0, isDoc: modeCode == 13, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta) }
             else { rc = PureCli.runZeroTextBackend(t0: t0, modeCode: modeCode, optFlags: optFlags, outPath: outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta) }
         }
         HeapBuf.free(tokPool); HeapBuf.free(astPool); HeapBuf.free(extPool); HeapBuf.free(syms)
@@ -264,9 +268,9 @@ pub struct PureCli {
         if PureFS.strEquals(modeStr, "run") { return 9 }
         if PureFS.strEquals(modeStr, "lint") { return 10 }
         if PureFS.strEquals(modeStr, "bench") { return 11 }
-        0
+        if PureFS.strEquals(modeStr, "audit") { return 12 }
+        PureFS.strEquals(modeStr, "doc") ? 13 : 0
     }
-
     private fun parseMode(_ modeStr: Str) -> u32 {
         if PureFS.strEquals(modeStr, "resolve") { return 1 }
         if PureFS.strEquals(modeStr, "check") { return 2 }
@@ -275,7 +279,6 @@ pub struct PureCli {
         if PureFS.strEquals(modeStr, "emit-c") { return 5 }
         PureCli.parseExecMode(modeStr)
     }
-
     private fun parseOptFlag(_ arg: Str, curFlags: u32) -> u32 {
         if PureFS.strEquals(arg, "-O0") { return (curFlags & 24) | 0 }
         if PureFS.strEquals(arg, "-O1") { return (curFlags & 24) | 1 }
@@ -285,13 +288,13 @@ pub struct PureCli {
         if PureFS.strEquals(arg, "--allow-legacy-naming") { return curFlags | 16 }
         curFlags
     }
-
     private fun parseTargetFlag(_ val: Str, curFlags: u32) -> u32 {
         let base: u32 = curFlags & 31
         if PureFS.strEquals(val, "x86_64") || PureFS.strEquals(val, "x64") { return base | 32 }
         if PureFS.strEquals(val, "wasm32") || PureFS.strEquals(val, "wasm") { return base | 64 }
         base
     }
+    private fun kindForMode(_ modeCode: u32) -> u32 { modeCode == 6 ? 0 : (modeCode == 7 ? 1 : (modeCode == 8 ? 2 : 3)) }
 
     private fun parseCliArgs(argc: i32, _ argv: Str, modeCode: u32, mut parsed: Span<u64>) {
         var isAuto: u64 = modeCode == 1 ? 1 : 0; var optFlags: u32 = 2
@@ -314,7 +317,7 @@ pub struct PureCli {
     pub fun run(argc: i32, _ argv: Str) -> i32 {
         let t0: u64 = PureFS.nowNs()
         if argc < 3 {
-            PureFS.printStr("usage: al_pure <resolve|lint|check|verify|test|jit|run|build|build-obj|emit-llvm|emit-c|bench> [--auto] [-O0|-O1|-O2|-O3] [--single-thread] [--cache dir] [-o out] <files...>\n")
+            PureFS.printStr("usage: al_pure <resolve|lint|check|verify|audit|doc|test|jit|run|build|build-obj|emit-llvm|emit-c|bench> [--auto] [-O0..-O3] [-o out] <files...>\n")
             return 1
         }
         let modeCode: u32 = PureCli.parseMode(RawBuf.argvAt(argv, 1))

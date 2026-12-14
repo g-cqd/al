@@ -135,7 +135,7 @@ extension Checker {
                 if checkExpr(loop.cond, ctx: &ctx).isSecret {
                     ctx.error("secret value cannot control conditional loop (timing side-channel)")
                 }
-                checkLoopBodyLinearSafety(loop.body, ctx: &ctx)
+                checkLoopBodyLinearSafety(loop.body, loopCond: loop.cond, ctx: &ctx)
 
             case .deferStmt(_, let body):
                 _ = checkBlock(body, ctx: &ctx)
