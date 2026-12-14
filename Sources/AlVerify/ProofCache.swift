@@ -20,7 +20,8 @@ public final class ProofCache: @unchecked Sendable {
     private var hits: Int = 0
     private var misses: Int = 0
 
-    private init() {}
+    /// A separate cache (tests and tools that must not share state with the process-wide one).
+    public init() {}
 
     /// Hardware-accelerated FIPS 180-4 SHA-256 hex digest via `AemiDigest`.
     public static func sha256Hex(_ text: String) -> String {

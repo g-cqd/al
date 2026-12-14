@@ -172,9 +172,12 @@ struct VerificationAndGenericsTests {
         let cachePath = FileManager.default.temporaryDirectory
             .appendingPathComponent("al-proof-cache-\(UUID().uuidString)/proofs.json").path
         defer { try? FileManager.default.removeItem(atPath: (cachePath as NSString).deletingLastPathComponent) }
-        try ProofCache.shared.save(toPath: cachePath)
-        ProofCache.shared.clear()
-        let reloaded = ProofCache.shared.load(fromPath: cachePath)
+        // A private cache: the shared one is cleared concurrently by other suites.
+        let cache = ProofCache()
+        cache.store(.proven, for: "\(ProofCache.schemaVersion)|round-trip-key")
+        try cache.save(toPath: cachePath)
+        cache.clear()
+        let reloaded = cache.load(fromPath: cachePath)
         #expect(reloaded >= 1)
     }
 
