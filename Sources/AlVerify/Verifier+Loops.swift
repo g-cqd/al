@@ -132,8 +132,10 @@ extension Verifier {
             ctx.assume(postInv)
             ctx.pathGuard.append(postInv)
         }
+        defer { if loop.invariant != nil { ctx.pathGuard.removeLast() } }
+        // A constant `limit N` is a run-time iteration cap: the loop can also stop with `cond` still true.
+        if case .intLit = loop.limit { return }
         let postCond = lowerExpr(loop.cond, env: env, ctx: &ctx, hint: .bool)
-        if loop.invariant != nil { ctx.pathGuard.removeLast() }
         ctx.assume("(not \(postCond))")
     }
 

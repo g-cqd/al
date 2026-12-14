@@ -77,4 +77,31 @@ struct RuntimeCheckedEntryPointsTests {
         #expect(report.allProven, "got \(report.receipts.map { "\($0.functionName) \($0.status)" })")
         #expect(report.receipts.first { $0.functionName == "main" }?.smtHash != "io-entrypoint")
     }
+
+    @Test("After a loop with a constant limit, the loop condition is not assumed false (the cap may end it)")
+    func constantLimitDoesNotImplyExit() throws {
+        let src = """
+            mod probe.capped
+            pub fun spin(_ x: u64) -> u64
+            spec { ensures result == 0 } {
+                var k: u64 = x
+                for k > 0 limit 5 {
+                    k = k | 1
+                }
+                k
+            }
+            pub fun drain(_ x: u64) -> u64
+            spec { ensures result == 0 } {
+                var k: u64 = x
+                for k > 0 limit k {
+                    k = k - 1
+                }
+                k
+            }
+            """
+        let report = Verifier.verify(Checker.check(try Parser.parse(src)))
+        let statuses = Dictionary(uniqueKeysWithValues: report.receipts.map { ($0.functionName, $0.status) })
+        #expect(statuses["spin"] == .counterexampleFound(obligation: "ensures[0]"), "got \(statuses)")
+        #expect(statuses["drain"] == .proven, "got \(statuses)")
+    }
 }
