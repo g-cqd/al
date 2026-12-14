@@ -215,4 +215,34 @@ struct MemorySafetyTests {
         let looped = Set(diags.filter { $0.message.contains("inside a loop") }.compactMap(\.functionName))
         #expect(looped == ["again", "escape"], "got \(diags.map(\.message))")
     }
+
+    @Test("A slice of a heap buffer used after the buffer is freed is rejected, in functions and in tests")
+    func sliceUseAfterFree() throws {
+        let src = """
+            mod probe.slice_uaf
+            pub fun bad() -> u64 {
+                var buf: Span<u64> = HeapBuf.alloc_u64(4)
+                let win = buf[0..2]
+                HeapBuf.free(buf)
+                win[0]
+            }
+            pub fun fine() -> u64 {
+                var buf: Span<u64> = HeapBuf.alloc_u64(4)
+                buf[0] = 7
+                let win = buf[0..2]
+                let v: u64 = win[0]
+                HeapBuf.free(buf)
+                v
+            }
+            test "uaf in a test" {
+                var buf: Span<u64> = HeapBuf.alloc_u64(4)
+                let win = buf[1..4]
+                HeapBuf.free(buf)
+                win[0] == 0
+            }
+            """
+        let diags = Checker.check(try Parser.parse(src)).diagnostics
+        let flagged = Set(diags.filter { $0.message.contains("is used after") }.compactMap(\.functionName))
+        #expect(flagged == ["bad", "test uaf in a test"], "got \(diags.map(\.message))")
+    }
 }

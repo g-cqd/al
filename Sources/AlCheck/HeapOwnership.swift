@@ -54,6 +54,9 @@ struct HeapOwnership {
     var owned: [String: Owned] = [:]
     var status: [String: Set<Status>] = [:]
     var shadowCount: [String: Int] = [:]
+    /// Locals bound to a slice of an owned buffer (`let win = buf[0..2]`), mapped to that buffer: using one after
+    /// the buffer is freed is a use after free.
+    var borrows: [String: String] = [:]
     var scopes: [Scope] = []
     var loopDepth = 0
     var catchFrames: [CatchFrame] = []
@@ -182,6 +185,10 @@ extension HeapOwnership {
         if case .ident(let src) = value, isTracked(src) {
             report("heap span '\(src)' cannot be copied to '\(name)' (that would alias it); pass it as an argument")
         }
+        borrows[name] = Self.sliceOwner(value)
+            .flatMap { owner in
+                isTracked(owner) ? owner : borrows[owner]
+            }
         if owned[name] != nil {
             shadowCount[name, default: 0] += 1
             scopes[scopes.count - 1].shadowed.append(name)
@@ -239,6 +246,8 @@ extension HeapOwnership {
                 return args.allSatisfy { walkExpr($0.value) }
             case .binary(_, let lhs, let rhs), .index(let lhs, let rhs):
                 return walkExpr(lhs) && walkExpr(rhs)
+            case .slice(let base, let lo, let hi, _):
+                return walkExpr(base) && (lo.map { walkExpr($0) } ?? true) && (hi.map { walkExpr($0) } ?? true)
             case .unary(_, let inner), .cast(let inner, _), .mutExpr(let inner), .moveExpr(let inner),
                 .awaitExpr(let inner), .member(let inner, _):
                 return walkExpr(inner)
@@ -260,6 +269,12 @@ extension HeapOwnership {
     }
 
     mutating func use(_ name: String) {
+        if let owner = borrows[name], isTracked(owner), let state = status[owner],
+            !AlCheckContracts.heapStateAllowsUse(Self.statusMask(for: state))
+        {
+            report("slice '\(name)' of heap span '\(owner)' is used after '\(owner)' may be freed")
+            return
+        }
         guard isTracked(name), let state = status[name] else { return }
         let mask = Self.statusMask(for: state)
         guard !AlCheckContracts.heapStateAllowsUse(mask) else { return }
@@ -294,6 +309,16 @@ extension HeapOwnership {
         }
         let inDeeperLoop = info.loopDepth < loopDepth
         status[name] = [inDeeperLoop ? .freedInLoop : .freed]
+    }
+
+    /// The local a slice expression borrows from: `buf[0..2]`, `buf[1...]`, or a slice of such a slice.
+    static func sliceOwner(_ expr: Expr) -> String? {
+        switch expr {
+            case .slice(.ident(let n), _, _, _): return n
+            case .slice(let inner, _, _, _): return sliceOwner(inner)
+            case .mutExpr(let inner), .moveExpr(let inner): return sliceOwner(inner)
+            default: return nil
+        }
     }
 
     static func rootName(_ expr: Expr) -> String? {

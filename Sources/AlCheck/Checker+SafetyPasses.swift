@@ -13,6 +13,21 @@ extension Checker {
         for item in checkable where !item.fn.isNative && item.fn.genericParams.isEmpty {
             out.append(contentsOf: HeapOwnership.check(item.fn, qualifiedName: item.qualified))
         }
+        // Test bodies allocate and free buffers too; they get the same ownership rules.
+        for test in localTests(rawModule) {
+            let body = FunctionDecl(
+                isAsync: test.isAsync,
+                isThrows: test.isThrows,
+                target: nil,
+                name: testFunctionName,
+                genericParams: [],
+                params: [],
+                returnType: .named(name: "bool", args: []),
+                spec: nil,
+                body: test.body
+            )
+            out.append(contentsOf: HeapOwnership.check(body, qualifiedName: "test \(test.name)"))
+        }
         out.append(
             contentsOf: DeclarationSafety.check(
                 module: rawModule,
@@ -21,5 +36,18 @@ extension Checker {
             )
         )
         return out
+    }
+
+    /// Tests declared in this file (not in imported modules), standalone or in suites.
+    static func localTests(_ module: ModuleFile) -> [TestDecl] {
+        let start = min(module.localDeclStartIndex, module.declarations.count)
+        return module.declarations[start...]
+            .flatMap { decl -> [TestDecl] in
+                switch decl {
+                    case .testDecl(let t): return [t]
+                    case .suiteDecl(let s): return s.tests
+                    default: return []
+                }
+            }
     }
 }
