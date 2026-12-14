@@ -23,7 +23,7 @@ pub struct Argon2 {
     /// Computes RFC 9106 `lane_length = (memory_kib / (4 * lanes)) * 4` (proven multiple of 4).
     pub fun laneLength(memoryKib: u32, lanes: u32) -> u32
     spec {
-        requires lanes >= 1 && lanes <= 1024
+        requires lanes >= 1 && lanes < 0x01000000
         requires memoryKib >= 8 * lanes
         ensures  (result & 3) == 0
     } {

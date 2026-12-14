@@ -32,6 +32,8 @@ public enum Verifier {
         var functions: [String: (decl: FunctionDecl, sig: FunctionSignature)] = [:]
         /// Functions already proven by FormalSAT in this verification run (never deferred/unverified).
         var verifiedFunctions: Set<String> = []
+        /// Functions whose `requires`/`ensures` cannot be satisfied; their `ensures` is never assumed.
+        var contradictoryContracts: Set<String> = []
         var enclosingType: String?
         var inlineDepth: Int = 0
         var counter: Int = 0
@@ -72,8 +74,13 @@ public enum Verifier {
         let items = orderByCallDependencies(rawItems)
         let protoLaws = collectProtocolLaws(checked.module)
         var verifiedFunctions: Set<String> = []
+        let contradictions = specContradictions(of: items, in: checked)
 
         for item in items {
+            if let kind = contradictions[item.qualified] {
+                receipts.append(contradictionReceipt(item.qualified, kind))
+                continue
+            }
             if item.fn.isNative {
                 receipts.append(
                     FunctionProofReceipt(
@@ -108,6 +115,7 @@ public enum Verifier {
                         structLayouts: checked.structLayouts,
                         fnTable: fnTable,
                         verifiedFunctions: verifiedFunctions,
+                        contradictoryContracts: Set(contradictions.keys),
                         protocolLaws: extraLaws,
                         certifyRUP: shouldCertify
                     )
@@ -242,6 +250,7 @@ public enum Verifier {
 
     private static func isVerifiableParam(_ ty: AlType, layouts: [String: StructLayout]) -> Bool {
         if ty.portableBitWidth != nil || ty.unwrappedSecret == .bool { return true }
+        if case .structType(let name) = ty.unwrappedSecret, capabilityTypes.contains(name) { return true }
         if case .span(let elem) = ty.unwrappedSecret {
             return elem.portableBitWidth != nil || elem.unwrappedSecret == .bool
         }
@@ -257,6 +266,7 @@ public enum Verifier {
         let structLayouts: [String: StructLayout]
         let fnTable: [String: (decl: FunctionDecl, sig: FunctionSignature)]
         let verifiedFunctions: Set<String>
+        var contradictoryContracts: Set<String> = []
         let protocolLaws: [(proto: String, ensures: [Expr])]
         let certifyRUP: Bool
     }
@@ -268,6 +278,7 @@ public enum Verifier {
         ctx.structLayouts = req.structLayouts
         ctx.functions = req.fnTable
         ctx.verifiedFunctions = req.verifiedFunctions
+        ctx.contradictoryContracts = req.contradictoryContracts
         ctx.enclosingType = req.enclosingType
         var env = bindParameters(req: req, ctx: &ctx)
 
@@ -453,18 +464,15 @@ extension Verifier {
     }
 
     private static func checkDeferral(_ req: VerifyRequest) -> FunctionProofReceipt? {
-        let hasIoEffect =
-            req.fn.spec?.effects
-            .contains {
-                if case .io = $0 { return true }
-                return false
-            } ?? false
-        if req.fn.name == "main" && hasIoEffect {
+        // An I/O entry point or `effects unsafe` function below `proven` is runtime-checked, not proven; in a
+        // `proven` module it is verified like any other function.
+        if Checker.keepsRuntimeChecks(req.fn, policy: req.policy) {
+            let reason = req.fn.spec?.effects.contains(.unsafe) == true ? "unsafe-runtime-checked" : "io-entrypoint"
             return FunctionProofReceipt(
                 functionName: req.qualifiedName,
                 obligationsChecked: 0,
-                status: .proven,
-                smtHash: "io-entrypoint"
+                status: .deferred(reason: reason),
+                smtHash: reason
             )
         }
         let hasSpanParam = req.sig.params.contains {
@@ -511,6 +519,8 @@ extension Verifier {
                 ctx.spanLengths[param.name] = lenSym
                 ctx.spanElemTypes[param.name] = elem
                 env[param.name] = SMTBinding(smt: lenSym, type: ty)
+            } else if case .structType(let name) = ty.unwrappedSecret, capabilityTypes.contains(name) {
+                continue
             } else if let layout = scalarStructLayout(for: ty, layouts: req.structLayouts) {
                 for field in layout.fields {
                     let fSym = "p_\(param.name)__\(field.name)"

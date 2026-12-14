@@ -65,4 +65,29 @@ struct SpecSatisfiabilityTests {
         }
         #expect(found.isEmpty, "got \(found)")
     }
+
+    @Test("A contradictory native contract fails verification and is never assumed by its callers")
+    func contradictoryNativeIsNotAssumed() throws {
+        let src = """
+            sealed mod probe.native_axiom
+            native fun absurd() -> u64
+            spec { ensures result < 0 }
+            pub fun claimsFive(_ x: u64) -> u64
+            spec { ensures result == 5 } {
+                let _z: u64 = absurd()
+                x
+            }
+            """
+        let report = Verifier.verify(Checker.check(try Parser.parse(src)))
+        let failed = Set(
+            report.receipts
+                .filter {
+                    if case .counterexampleFound = $0.status { return true }
+                    return false
+                }
+                .map(\.functionName)
+        )
+        #expect(failed == ["absurd", "claimsFive"], "got \(report.receipts.map { "\($0.functionName) \($0.status)" })")
+        #expect(!report.allProven)
+    }
 }

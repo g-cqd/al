@@ -119,11 +119,14 @@ public struct WorkspaceCoverageReport: Sendable, Equatable, Codable {
 /// Computes honest Proof Coverage (`FormalSAT` + IC3) and Test Coverage across `.al` files.
 public enum CoverageAnalyzer {
     public static func classify(_ receipt: FunctionProofReceipt) -> ProofCategory {
-        guard receipt.status == .proven else { return .failed }
+        switch receipt.status {
+            case .counterexampleFound, .solverError: return .failed
+            case .proven, .deferred: break
+        }
         switch receipt.smtHash {
             case "native-abi": return .nativeABI
             case "draft-skipped": return .draftSkipped
-            case "safe-runtime-bounds": return .safeRuntimeBounds
+            case "safe-runtime-bounds", "io-entrypoint", "unsafe-runtime-checked": return .safeRuntimeBounds
             case "non-bv-deferred": return .deferredNonBV
             default:
                 return receipt.obligationsChecked > 0 || receipt.functionName.hasPrefix("session.")

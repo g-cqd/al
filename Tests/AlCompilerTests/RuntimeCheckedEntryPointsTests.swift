@@ -1,0 +1,80 @@
+import AlCheck
+import AlEmitLLVM
+import AlParse
+import AlVerify
+import Foundation
+import Testing
+
+@Suite("Functions the verifier does not prove keep their runtime checks")
+struct RuntimeCheckedEntryPointsTests {
+    private let src = """
+        mod probe.entry_points
+        pub fun mixer(mut out: Span<u8>, _ i: usize)
+        spec { effects unsafe } {
+            out[i] = 1
+        }
+        fun main() -> i32
+        spec { effects io<Console> } {
+            let b: Span<u8> = [1, 2, 3]
+            let i: usize = 4096
+            b[i] as i32
+        }
+        """
+
+    @Test("main with an io effect and effects-unsafe functions are reported runtime-checked, not proven")
+    func reportedRuntimeChecked() throws {
+        let report = Verifier.verify(Checker.check(try Parser.parse(src)))
+        let statuses = Dictionary(uniqueKeysWithValues: report.receipts.map { ($0.functionName, $0.status) })
+        #expect(statuses["main"] == .deferred(reason: "io-entrypoint"), "got \(statuses)")
+        #expect(statuses["mixer"] == .deferred(reason: "unsafe-runtime-checked"), "got \(statuses)")
+        let categories = report.receipts.map { CoverageAnalyzer.classify($0) }
+        #expect(categories.allSatisfy { $0 == .safeRuntimeBounds }, "got \(categories)")
+    }
+
+    @Test("Their span accesses are emitted with bounds checks")
+    func emittedWithChecks() throws {
+        let ir = LLVMEmitter.emit(Checker.check(try Parser.parse(src)))
+        for name in ["mixer", "main"] {
+            guard let start = ir.range(of: "@\(name)(") else {
+                Issue.record("no definition of \(name)")
+                continue
+            }
+            let body = ir[start.lowerBound...].prefix { $0 != "}" }
+            #expect(body.contains("llvm.trap"), "no bounds trap in \(name)")
+        }
+    }
+
+    @Test("In a proven module, main is verified like any other function")
+    func provenMainIsVerified() throws {
+        let proven = src.replacingOccurrences(of: "mod probe.entry_points", with: "proven mod probe.entry_points")
+            .replacingOccurrences(of: "spec { effects unsafe } {", with: "{")
+        let report = Verifier.verify(Checker.check(try Parser.parse(proven)))
+        let mainStatus = report.receipts.first { $0.functionName == "main" }?.status
+        #expect(
+            mainStatus == .counterexampleFound(obligation: "span_index_in_bounds"),
+            "got \(String(describing: mainStatus))"
+        )
+    }
+
+    @Test("A proven main taking a capability and passing literals to span parameters is verified")
+    func provenMainWithCapabilityAndLiterals() throws {
+        let src = """
+            proven mod probe.capability_main
+            pub fun firstLen(_ buf: Span<u8>) -> usize
+            spec { ensures result <= buf.count } {
+                buf.count
+            }
+            pub fun main(io: ConsoleCap) -> i32
+            spec { effects io<ConsoleCap> } {
+                let n: usize = firstLen("hello")
+                io.printInt(n)
+                let m: usize = firstLen([1, 2, 3])
+                io.printInt(m)
+                0
+            }
+            """
+        let report = Verifier.verify(Checker.check(try Parser.parse(src)))
+        #expect(report.allProven, "got \(report.receipts.map { "\($0.functionName) \($0.status)" })")
+        #expect(report.receipts.first { $0.functionName == "main" }?.smtHash != "io-entrypoint")
+    }
+}

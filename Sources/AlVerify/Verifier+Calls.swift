@@ -69,7 +69,13 @@ extension Verifier {
         var mutSpanOutArgs: [(param: String, callerArg: String)] = []
         let params = zip(entry.decl.params, entry.sig.params).filter { $0.0.name != "self" }
         for ((param, pTy), arg) in zip(params, call.args) {
-            let lowered = lowerExpr(arg.value, env: env, ctx: &ctx, hint: pTy)
+            // A literal passed to a span parameter is a span of known length (its contents are not modelled).
+            let lowered: String =
+                if case .span = pTy.unwrappedSecret, let count = literalSpanCount(arg.value) {
+                    "(_ bv\(count) 64)"
+                } else {
+                    lowerExpr(arg.value, env: env, ctx: &ctx, hint: pTy)
+                }
             subEnv[param.name] = SMTBinding(smt: lowered, type: pTy)
             if case .span(let elem) = pTy.unwrappedSecret {
                 ctx.spanLengths[param.name] = lowered
@@ -164,7 +170,10 @@ extension Verifier {
         guard retTy != .void else { return bvConst(0, width: hint.portableBitWidth ?? 32) }
         let resultTy: AlType = (retTy.portableBitWidth != nil || retTy.unwrappedSecret == .bool) ? retTy : hint
         let resSym = ctx.havoc(resultTy, prefix: "opaque_\(safeKey)")
-        if let spec = entry.decl.spec, !spec.ensures.isEmpty,
+        // A callee's `ensures` is a fact only when it is trusted (native FFI) or proven, and never when the
+        // contract itself is contradictory: assuming one would make everything after the call provable.
+        let trusted = entry.decl.isNative || ctx.verifiedFunctions.contains(key)
+        if let spec = entry.decl.spec, !spec.ensures.isEmpty, trusted, !ctx.contradictoryContracts.contains(key),
             retTy.portableBitWidth != nil || retTy.unwrappedSecret == .bool
         {
             subEnv["result"] = SMTBinding(smt: resSym, type: retTy)
@@ -463,7 +472,9 @@ extension Verifier {
         let resSym = ctx.havoc(resultSortTy, prefix: "call_\(safeKey)")
         // Soundness: ONLY assume a callee's `ensures` contract if the callee itself has been
         // formally verified `.proven` (never trust deferred, skipped, or failed callees!).
-        if hasScalarRet && !spec.ensures.isEmpty && ctx.verifiedFunctions.contains(key) {
+        if hasScalarRet && !spec.ensures.isEmpty && ctx.verifiedFunctions.contains(key)
+            && !ctx.contradictoryContracts.contains(key)
+        {
             subEnv["result"] = SMTBinding(smt: resSym, type: retTy)
             for ens in spec.ensures {
                 let ensSMT = lowerExpr(ens, env: subEnv, ctx: &ctx, hint: .bool)
@@ -472,5 +483,19 @@ extension Verifier {
         }
         ctx.enclosingType = prevEnc
         return resSym
+    }
+
+    /// Byte length of a string literal or element count of an array literal, as passed to a `Span<T>` parameter.
+    static func literalSpanCount(_ expr: Expr) -> Int? {
+        switch expr {
+            case .stringLit(let raw):
+                var s = raw
+                if s.hasPrefix("\""), s.hasSuffix("\""), s.count >= 2 { s = String(s.dropFirst().dropLast()) }
+                return s.utf8.count
+            case .arrayLit(let elems):
+                return elems.count
+            default:
+                return nil
+        }
     }
 }

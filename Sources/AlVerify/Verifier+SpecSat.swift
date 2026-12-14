@@ -60,6 +60,38 @@ extension Verifier {
         return out
     }
 
+    /// Contradictory contracts among the functions `verify` is about to check, keyed by qualified name.
+    static func specContradictions(
+        of items: [(qualified: String, enclosing: String?, fn: FunctionDecl)],
+        in checked: CheckedModule
+    ) -> [String: SpecContradiction] {
+        var out: [String: SpecContradiction] = [:]
+        for item in items {
+            guard let sig = checked.functionTypes[item.qualified],
+                let kind = specContradiction(of: item.fn, sig: sig, enclosingType: item.enclosing)
+            else { continue }
+            out[item.qualified] = kind
+        }
+        return out
+    }
+
+    static func contradictionReceipt(_ name: String, _ kind: SpecContradiction) -> FunctionProofReceipt {
+        let what =
+            switch kind {
+                case .requires: "spec: no argument satisfies requires"
+                case .ensures: "spec: no result satisfies ensures under requires"
+            }
+        return FunctionProofReceipt(
+            functionName: name,
+            obligationsChecked: 1,
+            status: .counterexampleFound(obligation: what),
+            smtHash: "spec-contradiction"
+        )
+    }
+
+    /// Built-in capability tokens: they carry no data a proof could depend on, so they are modelled as unused.
+    static let capabilityTypes: Set<String> = ["ConsoleCap"]
+
     private static func isScalar(_ ty: AlType) -> Bool {
         ty.unwrappedSecret == .bool || ty.unwrappedSecret.portableBitWidth != nil
     }

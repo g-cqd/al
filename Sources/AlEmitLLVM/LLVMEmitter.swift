@@ -430,7 +430,7 @@ extension LLVMEmitter {
         ir.isConstantTime = fn.spec?.effects.contains(.constantTime) == true
         let verifiableSig = isFormallyVerifiableSignature(sig, layouts: layouts)
         ir.emitRuntimeChecks =
-            spec.forceSchemaSafe || !verifiableSig || (ctx.checked.module.policy < .proven && fn.spec == nil)
+            spec.forceSchemaSafe || !verifiableSig || Checker.keepsRuntimeChecks(fn, policy: ctx.checked.module.policy)
         emitFunctionPrologueGuards(fn, into: &ir)
         let paramDecls = bindFunctionParams(fn: fn, sig: sig, layouts: layouts, enums: enums, into: &ir)
 
