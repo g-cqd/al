@@ -27,9 +27,10 @@ struct ArithmeticProgramGenerator {
     ]
 
     enum EvalError: Error {
-        /// Checked `+`, `-` or `*` left the type's range: the verifier must refuse to prove the function.
-        case overflow
-        /// A case the generator does not model (signed `MIN / -1`).
+        /// A runtime fault on these inputs: checked `+`, `-` or `*` out of range, a shift by the width or more, a
+        /// zero divisor, or signed `MIN / -1`. The verifier must refuse the function and compiled code must trap.
+        case fault
+        /// A case the generator does not model.
         case unsupported
     }
 
@@ -43,7 +44,7 @@ struct ArithmeticProgramGenerator {
         let source: String
         let a: Int128
         let b: Int128
-        /// `nil` when evaluating overflows a checked operator.
+        /// `nil` when evaluating faults (see `EvalError.fault`).
         let expected: Int128?
     }
 
@@ -52,7 +53,7 @@ struct ArithmeticProgramGenerator {
     init(seed: UInt64) { state = seed }
 
     /// SplitMix64.
-    private mutating func next() -> UInt64 {
+    mutating func next() -> UInt64 {
         state &+= 0x9E37_79B9_7F4A_7C15
         var z = state
         z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
@@ -60,11 +61,11 @@ struct ArithmeticProgramGenerator {
         return z ^ (z >> 31)
     }
 
-    private mutating func int(_ range: ClosedRange<Int>) -> Int {
+    mutating func int(_ range: ClosedRange<Int>) -> Int {
         range.lowerBound + Int(next() % UInt64(range.count))
     }
 
-    private mutating func value(in ty: IntType) -> Int128 {
+    mutating func value(in ty: IntType) -> Int128 {
         switch int(0 ... 4) {
             case 0: return 0
             case 1: return 1
@@ -84,7 +85,7 @@ struct ArithmeticProgramGenerator {
         let b = value(in: ty)
         do throws(EvalError) {
             return Program(type: ty, source: expr.source, a: a, b: b, expected: try expr.evaluate(a, b))
-        } catch .overflow {
+        } catch .fault {
             return Program(type: ty, source: expr.source, a: a, b: b, expected: nil)
         } catch {
             return program()
@@ -95,17 +96,21 @@ struct ArithmeticProgramGenerator {
     mutating func expression(_ ty: IntType, depth: Int, literalAllowed: Bool) -> Expression {
         if !literalAllowed { return leaf(ty, literalAllowed: false) }
         if depth == 0 || int(0 ... 3) == 0 { return leaf(ty, literalAllowed: literalAllowed) }
-        switch int(0 ... 6) {
+        switch int(0 ... 10) {
             case 0, 1: return arithmetic(ty, depth: depth)
             case 2: return bitwise(ty, depth: depth)
             case 3: return shift(ty, depth: depth)
             case 4: return division(ty, depth: depth)
             case 5: return ternary(ty, depth: depth)
-            default: return cast(ty, depth: depth)
+            case 6: return cast(ty, depth: depth)
+            case 7: return computedShift(ty, depth: depth)
+            case 8: return computedDivision(ty, depth: depth)
+            case 9: return switchExpression(ty, depth: depth)
+            default: return castChain(ty, depth: depth)
         }
     }
 
-    private mutating func leaf(_ ty: IntType, literalAllowed: Bool) -> Expression {
+    mutating func leaf(_ ty: IntType, literalAllowed: Bool) -> Expression {
         switch int(literalAllowed ? 0 ... 2 : 0 ... 1) {
             case 0: return Expression(source: "a") { a, _ in a }
             case 1: return Expression(source: "b") { _, b in b }
@@ -118,7 +123,7 @@ struct ArithmeticProgramGenerator {
         }
     }
 
-    private mutating func operands(_ ty: IntType, depth: Int) -> (Expression, Expression) {
+    mutating func operands(_ ty: IntType, depth: Int) -> (Expression, Expression) {
         (
             expression(ty, depth: depth - 1, literalAllowed: true),
             expression(ty, depth: depth - 1, literalAllowed: true)
@@ -134,7 +139,7 @@ struct ArithmeticProgramGenerator {
         let (op, f, isChecked) = ops[int(0 ... 5)]
         return Expression(source: "(\(l.source) \(op) \(r.source))") { a, b throws(EvalError) in
             let v = f(try l.evaluate(a, b), try r.evaluate(a, b))
-            if isChecked, v < ty.min || v > ty.max { throw .overflow }
+            if isChecked, v < ty.min || v > ty.max { throw .fault }
             return ty.wrap(v)
         }
     }
@@ -178,7 +183,7 @@ struct ArithmeticProgramGenerator {
         let isDiv = int(0 ... 1) == 0
         return Expression(source: "(\(l.source) \(isDiv ? "/" : "%") \(ty.literal(c)))") { a, b throws(EvalError) in
             let x = try l.evaluate(a, b)
-            if c == -1, x == ty.min { throw .unsupported }
+            if c == -1, x == ty.min { throw .fault }
             let q = x / c  // Int128 division truncates toward zero, like al's
             return ty.wrap(isDiv ? q : x - q * c)
         }
@@ -211,7 +216,7 @@ struct ArithmeticProgramGenerator {
     }
 
     /// One `proven` module: each program pinned to its inputs by `requires`, with the reference result as `ensures`
-    /// (0 for an overflowing program, which must fail), plus a test per non-overflowing program.
+    /// (0 for a faulting program, which must fail), plus a test per non-faulting program.
     static func module(_ programs: [Program], policy: String) -> String {
         var lines = ["\(policy) mod probe.differential", ""]
         for (i, p) in programs.enumerated() {
