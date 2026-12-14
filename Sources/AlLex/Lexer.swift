@@ -10,7 +10,7 @@ public enum Lexer {
     public static func lex(_ bytes: [UInt8]) -> LexResult {
         // Adaptive output capacity: average token length is ~5 bytes, so `bytes.count / 2 + 64` avoids
         // allocating 8 bytes per input byte on large files while retrying with full capacity if dense.
-        let initialCap = max(64, bytes.count / 2 + 64)
+        let initialCap = AlLexContracts.adaptiveInitialTokenCapacity(byteCount: bytes.count)
         var packed = [UInt64](repeating: 0, count: initialCap)
         var scratch = [UInt8](repeating: 0, count: 8)
 
@@ -31,8 +31,8 @@ public enum Lexer {
         }
 
         var count = runKernel(out: &packed)
-        if count >= initialCap - 1, initialCap < bytes.count + 16 {
-            packed = [UInt64](repeating: 0, count: bytes.count + 16)
+        if AlLexContracts.needsFullTokenCapacityRetry(count: count, initialCap: initialCap, byteCount: bytes.count) {
+            packed = [UInt64](repeating: 0, count: AlLexContracts.tokenBufferCapacity(byteCount: bytes.count))
             count = runKernel(out: &packed)
         }
 
@@ -44,22 +44,22 @@ public enum Lexer {
 
         for idx in 0 ..< count {
             let word = packed[idx]
-            let kindRaw = UInt8((word >> 56) & 0xFF)
-            let flagsRaw = UInt8((word >> 52) & 0x0F)
-            let length = UInt32((word >> 32) & 0xF_FFFF)
-            let offset = UInt32(word & 0xFFFF_FFFF)
+            let kindRaw = AlLexContracts.unpackTokenKind(word)
+            let flagsRaw = AlLexContracts.unpackTokenFlags(word)
+            let length = AlLexContracts.unpackTokenLength(word)
+            let offset = AlLexContracts.unpackTokenOffset(word)
             var kind = TokenKind(rawValue: kindRaw) ?? .invalid
             // Detect 20-bit token length overflow (silently truncated by packed token encoding > 1,048,575 B):
             // if a string/byte-string literal's packed end byte does not land on a closing quote/`#`, it wrapped or clamped.
             if kind == .stringLit || kind == .byteStringLit {
                 let nextOff: Int =
-                    idx + 1 < count ? Int(packed[idx + 1] & 0xFFFF_FFFF) : bytes.count
+                    idx + 1 < count ? Int(AlLexContracts.unpackTokenOffset(packed[idx + 1])) : bytes.count
                 let spanAvail = max(0, nextOff - Int(offset))
                 let endIdx = Int(offset) + Int(length)
                 let closesCleanly =
                     endIdx > Int(offset) && endIdx <= bytes.count
                     && (bytes[endIdx - 1] == 0x22 || bytes[endIdx - 1] == 0x23)
-                if spanAvail > 0xF_FFFF && !closesCleanly {
+                if AlLexContracts.literalExceeds20BitLength(spanAvailable: spanAvail, closesCleanly: closesCleanly) {
                     kind = .invalid
                     diagnostics.append(
                         LexDiagnostic(

@@ -53,6 +53,40 @@ public enum AlLexContracts {
         (UInt64(kind) << 56) | (UInt64(flags) << 52) | (UInt64(length) << 32) | UInt64(offset)
     }
 
+    /// Allocates the adaptive initial packed token buffer capacity (`>= 64`, `byteCount / 2 + 64`)
+    /// without overflow, avoiding allocating 8 bytes per input byte on typical files.
+    @Pure
+    @Proof(.realizes, .smt2("adaptiveInitialTokenCapacity"))
+    @Spec(
+        requires: ["byteCount >= 0", "byteCount <= 1073741824"],
+        ensures: ["result >= 64", "result <= byteCount + 64"]
+    )
+    public static func adaptiveInitialTokenCapacity(byteCount: Int) -> Int {
+        (byteCount >> 1) + 64
+    }
+
+    /// Determines whether the adaptive lexer output buffer saturated (`count >= initialCap - 1`)
+    /// and must be retried with worst-case `tokenBufferCapacity(byteCount:)`.
+    @Pure
+    @Proof(.realizes, .smt2("needsFullTokenCapacityRetry"))
+    @Spec(
+        requires: [
+            "count >= 0",
+            "count <= initialCap",
+            "initialCap >= 64",
+            "byteCount >= 0",
+            "byteCount <= 1073741824"
+        ],
+        ensures: [
+            "result == (count >= initialCap - 1 && initialCap < byteCount + 16)",
+            "implies(initialCap >= byteCount + 16, !result)",
+            "implies(count < initialCap - 1, !result)"
+        ]
+    )
+    public static func needsFullTokenCapacityRetry(count: Int, initialCap: Int, byteCount: Int) -> Bool {
+        count >= initialCap - 1 && initialCap < byteCount + 16
+    }
+
     /// Allocates the worst-case packed token buffer capacity (`>= 16`, `>= byteCount + 16`) without overflow.
     @Pure
     @Proof(.realizes, .smt2("tokenBufferCapacity"))
