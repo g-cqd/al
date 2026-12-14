@@ -41,12 +41,34 @@ pub struct C11RtEmit {
         C11RtEmit.putString("#define ConstantTime__wipe(s) _Generic((s), al_span_u8: ConstantTime__wipe_u8, al_span_u32: ConstantTime__wipe_u32, al_span_u64: ConstantTime__wipe_u64)(s)\n", mut out, mut cur)
         // HeapBuf zero-initialized dynamic spans
         C11RtEmit.putString("AL_FN al_span_u8 HeapBuf__alloc(size_t n) { return (al_span_u8){ (uint8_t *)calloc(n ? n : 1, 1), n }; }\n", mut out, mut cur)
-        C11RtEmit.putString("AL_FN void HeapBuf__free(al_span_u8 s) { free(s.ptr); }\n", mut out, mut cur)
+        C11RtEmit.putString("AL_FN void HeapBuf__free_u8(al_span_u8 s) { free(s.ptr); }\n", mut out, mut cur)
         C11RtEmit.putString("AL_FN al_span_u32 HeapBuf__alloc_u32(size_t n) { return (al_span_u32){ (uint32_t *)calloc(n ? n : 1, sizeof(uint32_t)), n }; }\n", mut out, mut cur)
         C11RtEmit.putString("AL_FN void HeapBuf__free_u32(al_span_u32 s) { free(s.ptr); }\n", mut out, mut cur)
         C11RtEmit.putString("AL_FN al_span_u64 HeapBuf__alloc_u64(size_t n) { return (al_span_u64){ (uint64_t *)calloc(n ? n : 1, sizeof(uint64_t)), n }; }\n", mut out, mut cur)
         C11RtEmit.putString("AL_FN void HeapBuf__free_u64(al_span_u64 s) { free(s.ptr); }\n", mut out, mut cur)
+        C11RtEmit.putString("#define HeapBuf__free(s) _Generic((s), al_span_u8: HeapBuf__free_u8, al_span_u32: HeapBuf__free_u32, al_span_u64: HeapBuf__free_u64)(s)\n", mut out, mut cur)
         C11RtEmit.putString("AL_FN al_span_u64 HeapBuf__mmap_u64(size_t n) { return HeapBuf__alloc_u64(n); }\n", mut out, mut cur)
         C11RtEmit.putString("AL_FN void HeapBuf__munmap_u64(al_span_u64 s) { free(s.ptr); }\n", mut out, mut cur)
+        C11RtEmit.emitPureRuntimeBridge(mut out, mut cur)
+    }
+
+    private fun emitPureRuntimeBridge(mut out: Span<u8>, mut cur: Span<u32>) {
+        C11RtEmit.putString("AL_FN const char *RawBuf__argvAt(const char *a, uint64_t i) { return ((const char *const *)a)[i]; }\n", mut out, mut cur)
+        C11RtEmit.putString("AL_FN uint64_t RawBuf__pointerToU64(const char *p) { return (uint64_t)(uintptr_t)p; }\n", mut out, mut cur)
+        C11RtEmit.putString("AL_FN const char *RawBuf__u64ToPointer(uint64_t v) { return (const char *)(uintptr_t)v; }\n", mut out, mut cur)
+        C11RtEmit.putString("AL_FN uint64_t RawBuf__load_u64(const char *p, uint64_t i) { return ((const uint64_t *)p)[i]; }\n", mut out, mut cur)
+        C11RtEmit.putString("AL_FN void RawBuf__store_u64(const char *p, uint64_t i, uint64_t v) { ((uint64_t *)(uintptr_t)p)[i] = v; }\n", mut out, mut cur)
+        C11RtEmit.putString("AL_FN al_span_u8 RawBuf__makeSpan(const char *p, size_t n) { return (al_span_u8){ (uint8_t *)(uintptr_t)p, n }; }\n", mut out, mut cur)
+        C11RtEmit.putString("AL_FN al_span_u32 RawBuf__makeSpanU32(const char *p, size_t n) { return (al_span_u32){ (uint32_t *)(uintptr_t)p, n }; }\n", mut out, mut cur)
+        C11RtEmit.putString("AL_FN al_span_u64 RawBuf__makeSpanU64(const char *p, size_t n) { return (al_span_u64){ (uint64_t *)(uintptr_t)p, n }; }\n", mut out, mut cur)
+        C11RtEmit.putString("AL_FN uint64_t RawBuf__call0(const char *f) { return ((uint64_t(*)(void))(uintptr_t)f)(); }\n", mut out, mut cur)
+        C11RtEmit.putString("AL_FN uint64_t RawBuf__call1(const char *f, uint64_t a) { return ((uint64_t(*)(uint64_t))(uintptr_t)f)(a); }\n", mut out, mut cur)
+        C11RtEmit.putString("AL_FN uint64_t RawBuf__call2(const char *f, uint64_t a, uint64_t b) { return ((uint64_t(*)(uint64_t,uint64_t))(uintptr_t)f)(a,b); }\n", mut out, mut cur)
+        C11RtEmit.putString("AL_FN uint64_t RawBuf__call3(const char *f, uint64_t a, uint64_t b, uint64_t c) { return ((uint64_t(*)(uint64_t,uint64_t,uint64_t))(uintptr_t)f)(a,b,c); }\n", mut out, mut cur)
+        C11RtEmit.putString("AL_FN uint64_t RawBuf__call4(const char *f, uint64_t a, uint64_t b, uint64_t c, uint64_t d) { return ((uint64_t(*)(uint64_t,uint64_t,uint64_t,uint64_t))(uintptr_t)f)(a,b,c,d); }\n", mut out, mut cur)
+        C11RtEmit.putString("AL_FN uint64_t RawBuf__call5(const char *f, uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e) { return ((uint64_t(*)(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t))(uintptr_t)f)(a,b,c,d,e); }\n", mut out, mut cur)
+        C11RtEmit.putString("AL_FN uint64_t RawBuf__call6(const char *f, uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t g) { return ((uint64_t(*)(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t))(uintptr_t)f)(a,b,c,d,e,g); }\n", mut out, mut cur)
+        C11RtEmit.putString("AL_FN uint64_t RawBuf__call7(const char *f, uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t g, uint64_t h) { return ((uint64_t(*)(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t))(uintptr_t)f)(a,b,c,d,e,g,h); }\n", mut out, mut cur)
+        C11RtEmit.putString("#define waitpid(p, s, o) (waitpid)((p), (int *)(uintptr_t)(s), (o))\n", mut out, mut cur)
     }
 }

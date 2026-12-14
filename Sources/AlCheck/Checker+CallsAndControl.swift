@@ -80,6 +80,10 @@ extension Checker {
                         )
                     } ?? .u64
                 case "load_u8", "str_byte": return .u8
+                case "argvAt", "u64ToPointer": return .structType("Str")
+                case "makeSpan": return .span(.u8)
+                case "makeSpanU32": return .span(.u32)
+                case "makeSpanU64": return .span(.u64)
                 case "free", "store", "store_u8", "store_u64": return .void
                 default: return .u64
             }

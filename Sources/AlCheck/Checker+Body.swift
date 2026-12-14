@@ -369,6 +369,7 @@ extension Checker {
         }
         let baseTy = checkExpr(base, ctx: &ctx)
         if name == "count", case .span = baseTy { return .usize }
+        if name == "ptr", case .span = baseTy { return .structType("Str") }
         if name == "len", case .span = baseTy {
             ctx.error("Span has no member 'len'; use '.count' instead")
             return .usize

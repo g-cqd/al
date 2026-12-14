@@ -34,6 +34,9 @@ extension LLVMEmitter {
             case .ident(let name): return ir.locals[name]?.type ?? hint
             case .member(let base, let name):
                 if name == "count", case .ident(let sName) = base, ir.locals[sName]?.lenName != nil { return .usize }
+                if name == "ptr", case .ident(let sName) = base, ir.locals[sName]?.lenName != nil {
+                    return .structType("Str")
+                }
                 if case .ident(let enumName) = base, ir.enumLayouts[enumName]?.case(name) != nil {
                     return .enumType(enumName)
                 }
@@ -79,6 +82,7 @@ extension LLVMEmitter {
             case .boolLit: return .bool
             case .intLit: return hint == .bool ? .i64 : hint
             case .charLit: return .u8
+            case .stringLit: return .structType("Str")
             case .binary(let op, let lhs, let rhs):
                 switch op {
                     case .eq, .ne, .lt, .le, .gt, .ge, .and, .or, .imply, .equiv: return .bool
@@ -232,6 +236,10 @@ extension LLVMEmitter {
                 switch methodName {
                     case "load": return genericArgs.first.map(resolveTypeExpr) ?? .u64
                     case "load_u8", "str_byte": return .u8
+                    case "argvAt", "u64ToPointer": return .structType("Str")
+                    case "makeSpan": return .span(.u8)
+                    case "makeSpanU32": return .span(.u32)
+                    case "makeSpanU64": return .span(.u64)
                     case "free", "store", "store_u8", "store_u64": return .void
                     default: return .u64
                 }

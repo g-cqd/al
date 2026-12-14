@@ -136,13 +136,75 @@ pub struct C11AstEmit {
         C11Buf.putW(mut out, mut cur, 0x0A3B, len: 2)
     }
 
+    private fun seenExtern(_ src: Span<u8>, _ tokens: Span<u64>, functionToken: u32, mut cur: Span<u32>) -> bool {
+        if cur.count < 30 || (functionToken as usize) >= tokens.count { return false }
+        let h: u32 = (AstArena.tokenHash(src, tokens[functionToken as usize]) as u32) | 1
+        for k in 10..30 {
+            if cur[k] == h { return true }
+            if cur[k] == 0 { cur[k] = h; return false }
+        }
+        false
+    }
+
+    private fun emitNativeExtern(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        functionNode: u32, mut out: Span<u8>, mut cur: Span<u32>
+    ) {
+        let fnTok: u32 = AstArena.nodeToken(ast, functionNode)
+        if C11AstEmit.seenExtern(src, tokens, fnTok, mut cur) { return }
+        if (fnTok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[fnTok as usize], 0x64697074696177, len: 7) {
+            return
+        }
+        if (fnTok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[fnTok as usize], 0x6E65706F, len: 4) {
+            C11Buf.putW(mut out, mut cur, 0x206E7265747865, len: 7) // "extern "
+            C11Buf.putW(mut out, mut cur, 0x20745F3233746E69, len: 8) // "int32_t "
+            C11Buf.putW(mut out, mut cur, 0x6F63286E65706F, len: 7) // "open(co"
+            C11Buf.putW(mut out, mut cur, 0x6168632074736E, len: 7) // "nst cha"
+            C11Buf.putW(mut out, mut cur, 0x6E69202C2A2072, len: 7) // "r *, in"
+            C11Buf.putW(mut out, mut cur, 0x2C745F323374, len: 6) // "t32_t,"
+            C11Buf.putW(mut out, mut cur, 0x0A3B292E2E2E20, len: 7) // " ...);\n"
+            return
+        }
+        C11Buf.putW(mut out, mut cur, 0x206E7265747865, len: 7)
+        let _r: u32 = C11AstEmit.emitFunctionSignature(src, tokens, ast, extra, functionNode: functionNode, ownerToken: 0xFFFF_FFFF, mut out, mut cur)
+        C11Buf.putW(mut out, mut cur, 0x0A3B, len: 2)
+    }
+
+    private fun emitMainEntry(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        body: u32, mut out: Span<u8>, mut cur: Span<u32>
+    ) {
+        C11Buf.putW(mut out, mut cur, 0x69616D20746E69, len: 7); C11Buf.putW(mut out, mut cur, 0x20746E69286E, len: 6)
+        C11Buf.putW(mut out, mut cur, 0x63202C63677261, len: 7); C11Buf.putW(mut out, mut cur, 0x2A2A726168, len: 5)
+        C11Buf.putW(mut out, mut cur, 0x7B20295F76, len: 5); C11Buf.putW(mut out, mut cur, 0x74736E6F6320, len: 6)
+        C11Buf.putW(mut out, mut cur, 0x2A7261686320, len: 6); C11Buf.putW(mut out, mut cur, 0x283D76677261, len: 6)
+        C11Buf.putW(mut out, mut cur, 0x2074736E6F63, len: 6); C11Buf.putW(mut out, mut cur, 0x292A72616863, len: 6)
+        C11Buf.putW(mut out, mut cur, 0x0A3B5F76, len: 4)
+        if cur.count >= 32 { cur[30] = 0; cur[31] = 0 }
+        C11StmtEmit.emitBlockBody(src, tokens, ast, extra, body, tailReturn: true, mut out, mut cur)
+        C11Buf.putW(mut out, mut cur, 0x0A7D, len: 2)
+    }
+
+    private fun isMainToken(_ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32, fnTok: u32) -> bool {
+        ownerToken == 0xFFFF_FFFF && (fnTok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[fnTok as usize], 0x6E69616D, len: 4)
+    }
+
     private fun emitOneFunction(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         functionNode: u32, ownerToken: u32, prototypeOnly: bool, mut out: Span<u8>, mut cur: Span<u32>
     ) {
         let body: u32 = AstArena.nodeB(ast, functionNode)
-        if body == 0 && !prototypeOnly { return }
+        if body == 0 {
+            if prototypeOnly && (AstArena.nodeAux(ast, functionNode) & 2) != 0 {
+                C11AstEmit.emitNativeExtern(src, tokens, ast, extra, functionNode: functionNode, mut out, mut cur)
+            }
+            return
+        }
         if !prototypeOnly { C11Buf.putB(mut out, mut cur, 10) }
+        if C11AstEmit.isMainToken(src, tokens, ownerToken: ownerToken, fnTok: AstArena.nodeToken(ast, functionNode)) {
+            if !prototypeOnly { C11AstEmit.emitMainEntry(src, tokens, ast, extra, body: body, mut out, mut cur) }
+            return
+        }
         let isExported: bool = ownerToken == 0xFFFF_FFFF && (AstArena.nodeAux(ast, functionNode) & 1) != 0
         if !isExported { C11Buf.putW(mut out, mut cur, 0x204E465F4C41, len: 6) }
         let returnType: u32 = C11AstEmit.emitFunctionSignature(src, tokens, ast, extra, functionNode: functionNode, ownerToken: ownerToken, mut out, mut cur)

@@ -196,19 +196,21 @@ extension LLVMEmitter {
             return false
         }
         if base == "StackBuf", case .intLit(let cap) = first {
-            let spec: (elem: AlType, irTy: String)? =
+            let spec: (elem: AlType, irTy: String, stride: Int64)? =
                 switch fn {
-                    case "alloc": (.u8, "i8")
-                    case "alloc_u32": (.u32, "i32")
-                    case "alloc_f32": (.f32, "float")
-                    case "alloc_u64": (.u64, "i64")
-                    case "alloc_i64": (.i64, "i64")
-                    case "alloc_f64": (.f64, "double")
+                    case "alloc": (.u8, "i8", 1)
+                    case "alloc_u32": (.u32, "i32", 4)
+                    case "alloc_f32": (.f32, "float", 4)
+                    case "alloc_u64": (.u64, "i64", 8)
+                    case "alloc_i64": (.i64, "i64", 8)
+                    case "alloc_f64": (.f64, "double", 8)
                     default: nil
                 }
             guard let spec else { return false }
             let ptr = ir.fresh("\(name)_buf")
             ir.emit("\(ptr) = alloca [\(cap) x \(spec.irTy)], align 16")
+            ir.runtime.needsVolatileMemset = true
+            ir.emit("call void @llvm.memset.p0.i64(ptr align 16 \(ptr), i8 0, i64 \(cap * spec.stride), i1 false)")
             ir.locals[name] = LocalSlot(irName: ptr, type: .span(spec.elem), isPointer: false, lenName: "\(cap)")
             return true
         }

@@ -62,16 +62,54 @@ extension LLVMEmitter {
             case "store_u64":
                 return emitRawStore(args: args, elemType: .u64, elemIR: "i64", align: 8, into: &ir)
             case "str_byte":
-                guard args.count >= 2 else { return "0" }
-                let strPtr = emitExpr(args[0].value, hint: .span(.u8), into: &ir)
-                let idx = emitRawU64(args[1].value, into: &ir)
-                let gep = ir.fresh("sb_p")
-                let val = ir.fresh("sb_v")
-                ir.emit("\(gep) = getelementptr inbounds i8, ptr \(strPtr), i64 \(idx)")
-                ir.emit("\(val) = load i8, ptr \(gep), align 1")
-                return val
+                return emitRawStrByte(args: args, into: &ir)
+            case "argvAt", "pointerToU64", "u64ToPointer",
+                "call0", "call1", "call2", "call3", "call4", "call5", "call6", "call7":
+                return emitRawPureBridge(method: method, args: args, into: &ir)
             default:
                 return nil
+        }
+    }
+
+    private static func emitRawStrByte(args: [CallArg], into ir: inout IRBuilder) -> String {
+        guard args.count >= 2 else { return "0" }
+        let strPtr = emitExpr(args[0].value, hint: .structType("Str"), into: &ir)
+        let idx = emitRawU64(args[1].value, into: &ir)
+        let gep = ir.fresh("sb_p")
+        let val = ir.fresh("sb_v")
+        ir.emit("\(gep) = getelementptr inbounds i8, ptr \(strPtr), i64 \(idx)")
+        ir.emit("\(val) = load i8, ptr \(gep), align 1")
+        return val
+    }
+
+    private static func emitRawPureBridge(method: String, args: [CallArg], into ir: inout IRBuilder) -> String {
+        switch method {
+            case "argvAt":
+                guard args.count >= 2 else { return "null" }
+                let argvPtr = emitRawPtr(args[0].value, into: &ir)
+                let idx = emitRawU64(args[1].value, into: &ir)
+                let gep = ir.fresh("av_p")
+                let val = ir.fresh("av_v")
+                ir.emit("\(gep) = getelementptr inbounds ptr, ptr \(argvPtr), i64 \(idx)")
+                ir.emit("\(val) = load ptr, ptr \(gep), align 8")
+                return val
+            case "pointerToU64":
+                guard let pExpr = args.first?.value else { return "0" }
+                let iv = ir.fresh("p2i")
+                ir.emit("\(iv) = ptrtoint ptr \(emitRawPtr(pExpr, into: &ir)) to i64")
+                return iv
+            case "u64ToPointer":
+                guard let vExpr = args.first?.value else { return "null" }
+                let p = ir.fresh("i2p")
+                ir.emit("\(p) = inttoptr i64 \(emitRawU64(vExpr, into: &ir)) to ptr")
+                return p
+            default:
+                guard let fnExpr = args.first?.value else { return "0" }
+                let fnPtr = emitRawPtr(fnExpr, into: &ir)
+                let callArgs = args.dropFirst().map { "i64 \(emitRawU64($0.value, into: &ir))" }
+                let res = ir.fresh("rcall")
+                ir.emit("\(res) = call i64 \(fnPtr)(\(callArgs.joined(separator: ", ")))")
+                return res
         }
     }
 
@@ -119,6 +157,13 @@ extension LLVMEmitter {
     }
 
     private static func emitRawPtr(_ expr: Expr, into ir: inout IRBuilder) -> String {
+        let ty = inferExprType(expr, ir: ir, hint: .u64).unwrappedSecret
+        if ty == .structType("Str") {
+            return emitExpr(expr, hint: .structType("Str"), into: &ir)
+        }
+        if case .span = ty, let (sPtr, _, _) = emitSpanPair(expr, into: &ir) {
+            return sPtr
+        }
         let intVal = emitRawU64(expr, into: &ir)
         let ptr = ir.fresh("rb_p")
         ir.emit("\(ptr) = inttoptr i64 \(intVal) to ptr")

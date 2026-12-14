@@ -64,12 +64,15 @@ pub struct PureFS {
         var rev: Span<u8> = StackBuf.alloc(16)
         var v: u32 = value
         var n: usize = 0
-        for v > 0 && n < 12 limit 12 {
+        for v > 0 && n < 12 limit 12 invariant n <= 12 {
             let q: u32 = v / 10
             rev[n] = (48 +% (v -% q *% 10)) as u8
             v = q; n = n +% 1
         }
-        for i in 0..n { digits[i] = rev[n -% 1 -% i] }
+        if n > 12 { n = 12 }
+        for i in 0..n {
+            if i < digits.count && n -% 1 -% i < rev.count { digits[i] = rev[n -% 1 -% i] }
+        }
         let _w1: i64 = write(1, digits.ptr, n)
     }
 

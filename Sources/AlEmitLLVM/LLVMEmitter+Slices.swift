@@ -27,6 +27,19 @@ extension LLVMEmitter {
             case .member(let base, let field) where field == "utf8":
                 if let pair = emitSpanPair(base, expectedElemType: expectedElemType, into: &ir) { return pair }
                 return emitStringUtf8SpanPair(base, into: &ir)
+            case .call(.member(.ident("RawBuf"), let method), _, let args)
+            where method == "makeSpan" || method == "makeSpanU32" || method == "makeSpanU64":
+                guard args.count >= 2 else { return nil }
+                let ptrVal = emitExpr(args[0].value, hint: .structType("Str"), into: &ir)
+                let rawLen = emitExpr(args[1].value, hint: .usize, into: &ir)
+                let lenVal = coerceValue(
+                    rawLen,
+                    from: inferExprType(args[1].value, ir: ir, hint: .usize),
+                    to: .usize,
+                    into: &ir
+                )
+                let elemTy: AlType = method == "makeSpanU64" ? .u64 : (method == "makeSpanU32" ? .u32 : .u8)
+                return (ptrVal, lenVal, elemTy)
             case .slice(let base, let startExpr, let endExpr, let inclusive):
                 return emitSliceSpanPair(
                     base: base,
