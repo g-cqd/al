@@ -225,14 +225,34 @@ pub struct AstStmtParser {
         )
     }
 
-    private fun parseKeywordStatement(
-        _ src: Span<u8>,
-        _ tokens: Span<u64>,
-        mut ast: Span<u32>,
-        mut extra: Span<u32>,
-        mut st: Span<u32>,
-        _ t: u64
+    private fun parseGuardStatement(
+        _ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>
     ) -> u32 {
+        let gTok: u32 = AstArena.bump(tokens, mut st)
+        let cond: u32 = AstExprParser.parseExpression(src, tokens, mut ast, mut extra, mut st)
+        let negCond: u32 = AstArena.alloc(mut ast, mut st, kind: AstKind.unary(), aux: 71, tok: gTok, a: cond, b: 0)
+        if tokenKind(AstArena.cur(tokens, st)) == 15 { let _el: u32 = AstArena.bump(tokens, mut st) }
+        let elseBlock: u32 = AstStmtParser.parseBlock(src, tokens, mut ast, mut extra, mut st)
+        let pairOffset: u32 = st[2]
+        AstArena.pushExtra(mut extra, mut st, elseBlock); AstArena.pushExtra(mut extra, mut st, 0)
+        AstArena.alloc(mut ast, mut st, kind: AstKind.ifStatement(), aux: 0, tok: gTok, a: negCond, b: pairOffset)
+    }
+
+    private fun parseWhileStatement(
+        _ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>
+    ) -> u32 {
+        let _wk: u32 = AstArena.bump(tokens, mut st)
+        let cond: u32 = AstExprParser.parseExpression(src, tokens, mut ast, mut extra, mut st)
+        AstStmtParser.skipUntilLbrace(tokens, mut st)
+        let body: u32 = AstStmtParser.parseBlock(src, tokens, mut ast, mut extra, mut st)
+        AstArena.alloc(mut ast, mut st, kind: AstKind.forCondition(), aux: 0, tok: 0, a: cond, b: body)
+    }
+
+    private fun parseKeywordStatement(
+        _ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>, _ t: u64
+    ) -> u32 {
+        if AstArena.tokenIsWord(src, t, 0x6472617567, len: 5) { return AstStmtParser.parseGuardStatement(src, tokens, mut ast, mut extra, mut st) }
+        if AstArena.tokenIsWord(src, t, 0x656C696877, len: 5) { return AstStmtParser.parseWhileStatement(src, tokens, mut ast, mut extra, mut st) }
         if AstArena.tokenIsWord(src, t, 0x6B61657262, len: 5) {
             return AstArena.alloc(mut ast, mut st, kind: AstKind.breakStatement(), aux: 0, tok: AstArena.bump(tokens, mut st), a: 0, b: 0)
         }
