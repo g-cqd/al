@@ -9,6 +9,7 @@ import Testing
 struct RuntimeCheckedEntryPointsTests {
     private let src = """
         mod probe.entry_points
+        pub fun readAt(_ b: Span<u8>, _ i: usize) -> u8 { b[i] }
         pub fun mixer(mut out: Span<u8>, _ i: usize)
         spec { effects unsafe } {
             out[i] = 1
@@ -27,6 +28,7 @@ struct RuntimeCheckedEntryPointsTests {
         let statuses = Dictionary(uniqueKeysWithValues: report.receipts.map { ($0.functionName, $0.status) })
         #expect(statuses["main"] == .deferred(reason: "io-entrypoint"), "got \(statuses)")
         #expect(statuses["mixer"] == .deferred(reason: "unsafe-runtime-checked"), "got \(statuses)")
+        #expect(statuses["readAt"] == .deferred(reason: "safe-runtime-bounds"), "got \(statuses)")
         let categories = report.receipts.map { CoverageAnalyzer.classify($0) }
         #expect(categories.allSatisfy { $0 == .safeRuntimeBounds }, "got \(categories)")
     }

@@ -466,7 +466,7 @@ extension Verifier {
     private static func checkDeferral(_ req: VerifyRequest) -> FunctionProofReceipt? {
         // An I/O entry point or `effects unsafe` function below `proven` is runtime-checked, not proven; in a
         // `proven` module it is verified like any other function.
-        if Checker.keepsRuntimeChecks(req.fn, policy: req.policy) {
+        if req.fn.spec != nil, Checker.keepsRuntimeChecks(req.fn, policy: req.policy) {
             let reason = req.fn.spec?.effects.contains(.unsafe) == true ? "unsafe-runtime-checked" : "io-entrypoint"
             return FunctionProofReceipt(
                 functionName: req.qualifiedName,
