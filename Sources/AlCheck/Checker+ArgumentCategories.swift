@@ -80,12 +80,7 @@ extension Checker {
                 continue
             }
             if index < args.count, isNamedFunctionValue(args[index].value, ctx: ctx) {
-                // A named function is a value only where a function is expected.
-                if let paramCat = ValueCategory(paramTy), paramCat != .function {
-                    ctx.error(
-                        "argument \(index + 1) of '\(name)' is a function but the parameter expects \(paramCat.description)"
-                    )
-                }
+                checkNamedFunctionArgument(args[index].value, index: index, name: name, paramTy: paramTy, ctx: &ctx)
                 continue
             }
             if index < args.count, case .arrayLit = args[index].value, case .span = paramTy.unwrappedSecret {
@@ -108,6 +103,7 @@ extension Checker {
                 continue
             }
             if checkNamedTypeMismatch(index: index, name: name, argTy: argTy, paramTy: paramTy, ctx: &ctx) { continue }
+            if checkSimdMismatch(index: index, name: name, argTy: argTy, paramTy: paramTy, ctx: &ctx) { continue }
             guard let argCat = ValueCategory(argTy), let paramCat = ValueCategory(paramTy), argCat != paramCat else {
                 continue
             }
@@ -128,6 +124,12 @@ extension Checker {
     ) -> Bool {
         let argNamed = namedValueTypeName(argTy, ctx: ctx)
         let paramNamed = namedValueTypeName(paramTy, ctx: ctx)
+        if let argNamed, let paramNamed, argNamed != paramNamed {
+            ctx.error(
+                "argument \(index + 1) of '\(name)' is a '\(argNamed)' but the parameter expects a '\(paramNamed)'"
+            )
+            return true
+        }
         if let argNamed, let paramCat = ValueCategory(paramTy) {
             ctx.error(
                 "argument \(index + 1) of '\(name)' is a '\(argNamed)' but the parameter expects \(paramCat.description)"
@@ -153,6 +155,75 @@ extension Checker {
             default:
                 return nil
         }
+    }
+
+    /// A named function passed as a value: the parameter must be a function type of the same shape (arity,
+    /// parameter and result types). Anywhere else, a function is the wrong kind of value.
+    private static func checkNamedFunctionArgument(
+        _ value: Expr,
+        index: Int,
+        name: String,
+        paramTy: AlType,
+        ctx: inout FunctionContext
+    ) {
+        guard case .fnType(let expParams, let expRet) = paramTy.unwrappedSecret else {
+            let expected =
+                ValueCategory(paramTy)?.description ?? namedValueTypeName(paramTy, ctx: ctx).map { "a '\($0)'" }
+            if let expected {
+                ctx.error("argument \(index + 1) of '\(name)' is a function but the parameter expects \(expected)")
+            }
+            return
+        }
+        let key: String? =
+            switch value {
+                case .ident(let n): n
+                case .member(.ident(let owner), let m): "\(owner).\(m)"
+                default: nil
+            }
+        guard let key, let sig = ctx.fnSigs[key] else { return }
+        checkConcreteTypeCompatibility(
+            expected: .fnType(params: expParams, returnType: expRet),
+            actual: .fnType(params: sig.params, returnType: sig.returnType),
+            what: "function argument \(index + 1) of '\(name)'",
+            ctx: &ctx
+        )
+    }
+
+    /// A SIMD vector where another kind of value is expected, or a vector of a different shape.
+    private static func checkSimdMismatch(
+        index: Int,
+        name: String,
+        argTy: AlType,
+        paramTy: AlType,
+        ctx: inout FunctionContext
+    ) -> Bool {
+        let arg = argTy.unwrappedSecret
+        let param = paramTy.unwrappedSecret
+        switch (arg, param) {
+            case (.simd(let aLanes, let aElem), .simd(let pLanes, let pElem)):
+                guard aLanes != pLanes || aElem.unwrappedSecret != pElem.unwrappedSecret else { return false }
+            case (.simd, _):
+                guard ValueCategory(param) != nil || namedValueTypeName(param, ctx: ctx) != nil else { return false }
+            case (_, .simd):
+                guard ValueCategory(arg) != nil || namedValueTypeName(arg, ctx: ctx) != nil else { return false }
+            default:
+                return false
+        }
+        ctx.error(
+            "argument \(index + 1) of '\(name)' is \(valueDescription(arg, ctx: ctx)) "
+                + "but the parameter expects \(valueDescription(param, ctx: ctx))"
+        )
+        return true
+    }
+
+    /// How a value's type reads in a diagnostic: `a 'Simd16<u8>'`, `an integer`, `a 'Pair'`.
+    private static func valueDescription(_ ty: AlType, ctx: FunctionContext) -> String {
+        if case .simd(let lanes, let elem) = ty.unwrappedSecret {
+            let elemName = ValueCategory(elem) == .float ? (elem == .f32 ? "f32" : "f64") : "\(elem)"
+            return "a 'Simd\(lanes)<\(elemName)>'"
+        }
+        if let named = namedValueTypeName(ty, ctx: ctx) { return "a '\(named)'" }
+        return ValueCategory(ty)?.description ?? "a value of another type"
     }
 
     private static func isNamedFunctionValue(_ expr: Expr, ctx: FunctionContext) -> Bool {

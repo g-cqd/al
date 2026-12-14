@@ -39,8 +39,8 @@ extension HeapOwnership {
     }
 
     /// A new binding's borrows; the previous entry of that name is restored when the scope ends.
-    mutating func recordBorrows(binding name: String, value: Expr) {
-        let owners = derivedOwners(value)
+    mutating func recordBorrows(binding name: String, value: Expr, extra: Set<String> = []) {
+        let owners = derivedOwners(value).union(extra)
         if !scopes.isEmpty, !scopes[scopes.count - 1].savedBorrows.contains(where: { $0.name == name }) {
             scopes[scopes.count - 1].savedBorrows.append((name, borrows[name]))
         }
@@ -48,8 +48,8 @@ extension HeapOwnership {
     }
 
     /// An assignment adds borrows and never removes them: an earlier one may still hold on another path.
-    mutating func addBorrows(assigning target: String, value: Expr) {
-        let owners = derivedOwners(value)
+    mutating func addBorrows(assigning target: String, value: Expr, extra: Set<String> = []) {
+        let owners = derivedOwners(value).union(extra)
         guard !owners.isEmpty else { return }
         borrows[target, default: []].formUnion(owners)
     }

@@ -38,18 +38,19 @@ extension Verifier {
         let frame = ctx.exitFrames.removeLast()
         if let inv = loop.invariant {
             let next = SMTBinding(smt: "(bvadd \(sym) (_ bv1 64))", type: .usize)
+            // The step is taken only when the loop goes on: not after the last index of a `..=` range.
+            let continues = loop.inclusive ? "(not (= \(sym) \(endSMT)))" : "true"
             if outcome.fallsThrough {
                 var nextEnv = bodyEnv
                 nextEnv[loop.binding] = next
-                ctx.addSafety(
-                    name: "loop_invariant_step",
-                    condition: lowerExpr(inv, env: nextEnv, ctx: &ctx, hint: .bool)
-                )
+                let stepped = lowerExpr(inv, env: nextEnv, ctx: &ctx, hint: .bool)
+                ctx.addSafety(name: "loop_invariant_step", condition: "(=> \(continues) \(stepped))")
             }
             checkAtContinues(frame, headGuards: headGuards, ctx: &ctx) { exitEnv, ctx in
                 var nextEnv = exitEnv
                 nextEnv[loop.binding] = next
-                return [("loop_invariant_step", lowerExpr(inv, env: nextEnv, ctx: &ctx, hint: .bool))]
+                let stepped = lowerExpr(inv, env: nextEnv, ctx: &ctx, hint: .bool)
+                return [("loop_invariant_step", "(=> \(continues) \(stepped))")]
             }
         }
         _ = popGuards(to: base, ctx: &ctx)
@@ -58,12 +59,13 @@ extension Verifier {
         havocVars(modified, in: &env, ctx: &ctx)
         havocArrays(modifiedArrs, ctx: &ctx)
         let leavesByBreak = frame.exits.contains { $0.kind == .broke }
-        if let inv = loop.invariant, !leavesByBreak {
-            // The invariant holds at the exit index: `end` (`end + 1` for `..=`) for a non-empty range, else `start`.
-            let exitIdx = loop.inclusive ? "(bvadd \(endSMT) (_ bv1 64))" : endSMT
+        // After a `..` loop the invariant holds at its exit index (`end` for a non-empty range, else `start`): the
+        // last step re-established it there. A `..=` loop leaves after the body runs at `end` without stepping (so
+        // `end + 1` never wraps), and nothing re-establishes the invariant after that last body: assume nothing.
+        if let inv = loop.invariant, !leavesByBreak, !loop.inclusive {
             var postEnv = env
             postEnv[loop.binding] = SMTBinding(
-                smt: "(ite (bvule \(startSMT) \(endSMT)) \(exitIdx) \(startSMT))",
+                smt: "(ite (bvult \(startSMT) \(endSMT)) \(endSMT) \(startSMT))",
                 type: .usize
             )
             ctx.assume(lowerExpr(inv, env: postEnv, ctx: &ctx, hint: .bool))

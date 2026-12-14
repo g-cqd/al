@@ -312,6 +312,7 @@ extension Checker {
         args: [CallArg],
         ctx: inout FunctionContext
     ) -> AlType {
+        checkBufferMethod(callee, ctx: &ctx)
         // Explicit integrity endorsement: `reflect.endorse(x)` strips `untrusted` while preserving `secret`!
         if case .member(.ident("reflect"), "endorse") = callee {
             guard let first = args.first else {

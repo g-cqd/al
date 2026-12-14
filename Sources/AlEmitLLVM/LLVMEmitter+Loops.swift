@@ -34,7 +34,15 @@ extension LLVMEmitter {
         let cur2 = ir.fresh("i")
         let inc = ir.fresh("inc")
         ir.emit("\(cur2) = load i64, ptr \(iSlot)")
-        ir.emit("\(inc) = add \(loop.inclusive ? "" : "nuw ")i64 \(cur2), 1")
+        if loop.inclusive {
+            // `..=` stops after `end`: leave before `end + 1` wraps (`10..=u64.max` would otherwise loop forever).
+            let atEnd = ir.fresh("at_end")
+            let stepOn = ir.freshLabel("for_step_on")
+            ir.emit("\(atEnd) = icmp eq i64 \(cur2), \(endVal)")
+            ir.emitTerminator("br i1 \(atEnd), label %\(exitLbl), label %\(stepOn)")
+            ir.label(stepOn)
+        }
+        ir.emit("\(inc) = add nuw i64 \(cur2), 1")
         ir.emit("store i64 \(inc), ptr \(iSlot)")
         ir.emitTerminator("br label %\(headLbl)")
 

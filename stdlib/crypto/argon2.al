@@ -286,7 +286,7 @@ pub struct Argon2 {
             }
         }
         Argon2.finalizeTag(mem, lanes: lanes, laneLength: laneLength, mut tagOut)
-        HeapBuf.munmapU64(mem); ConstantTime.end_timing_safe(dit)
+        HeapBuf.munmap_u64(mem); ConstantTime.end_timing_safe(dit)
         0
     }
 
