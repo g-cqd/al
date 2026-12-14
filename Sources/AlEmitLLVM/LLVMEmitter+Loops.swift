@@ -173,7 +173,7 @@ extension LLVMEmitter {
     }
 
     static func emitSwitch(subject: Expr, arms: [SwitchArm], hint: AlType, into ir: inout IRBuilder) -> String {
-        let subTy = inferExprType(subject, ir: ir, hint: .i64)
+        let subTy: AlType = isLiteralOnly(subject) ? .i64 : inferExprType(subject, ir: ir, hint: .i64)
         if case .enumType(let enumName) = subTy.unwrappedSecret, ir.enumLayouts[enumName] != nil {
             return emitEnumSwitch(enumName: enumName, subject: subject, arms: arms, hint: hint, into: &ir)
         }
@@ -417,12 +417,12 @@ extension LLVMEmitter {
     }
 
     /// Returns `true` iff `expr` is guaranteed side-effect-free, non-trapping, and cheap to speculate.
-    /// With runtime checks on, `+`, `-` and `*` lower to overflow-checked arithmetic that traps. A branchless
+    /// With runtime checks on, `+`, `-`, `*`, `/`, `%`, `<<` and `>>` lower to checked operations that trap. A branchless
     /// `select` evaluates both arms, so `x == 0 ? 0 : x - 1` would trap at `x == 0` on the arm it does not take.
     static func mayTrapWhenChecked(_ expr: Expr) -> Bool {
         switch expr {
             case .binary(let op, let lhs, let rhs):
-                if op == .add || op == .sub || op == .mul { return true }
+                if [.add, .sub, .mul, .div, .mod, .shl, .shr].contains(op) { return true }
                 return mayTrapWhenChecked(lhs) || mayTrapWhenChecked(rhs)
             case .unary(_, let inner), .cast(let inner, _):
                 return mayTrapWhenChecked(inner)

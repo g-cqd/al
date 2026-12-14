@@ -3,27 +3,51 @@ internal import AlParse
 
 /// Expression type inference, poison/effect purity analysis, and call return-type inference for LLVM IR.
 extension LLVMEmitter {
-    static func pickBinaryOperandType(lhs: Expr, rhs: Expr, ir: IRBuilder, hint: AlType) -> AlType {
+    /// Operand type of a binary operator. A literal-only operand takes the other side's type; when both sides are
+    /// literal-only, a comparison is evaluated as `i64` (the verifier uses the same rule) and arithmetic takes the
+    /// context's integer type, else `i64`.
+    static func pickBinaryOperandType(
+        _ op: BinaryOp? = nil,
+        lhs: Expr,
+        rhs: Expr,
+        ir: IRBuilder,
+        hint: AlType
+    ) -> AlType {
+        if isLiteralOnly(lhs), isLiteralOnly(rhs) {
+            if let op, comparisonOps.contains(op) { return .i64 }
+            return hint.portableBitWidth != nil ? hint : .i64
+        }
         if isLiteralOnly(lhs) { return inferExprType(rhs, ir: ir, hint: hint) }
         return inferExprType(lhs, ir: ir, hint: hint)
     }
 
-    /// Integer literals (possibly negated, combined, or chosen between) take their type from context.
+    static let comparisonOps: Set<BinaryOp> = [.eq, .ne, .lt, .le, .gt, .ge, .equiv]
+
     /// The type a literal-only cast operand is evaluated at: 64 bits, signed when the target is.
     static func literalCastSource(_ target: AlType) -> AlType {
         target.isSignedInt ? .i64 : .u64
     }
 
+    /// Integer literals (possibly negated, combined, chosen between, or the result of a block or switch whose
+    /// results are all literal-only) have no type of their own; they take it from context.
     static func isLiteralOnly(_ expr: Expr) -> Bool {
         switch expr {
             case .intLit: return true
-            case .unary(.neg, let inner): return isLiteralOnly(inner)
+            case .unary(.neg, let inner), .unary(.bitNot, let inner): return isLiteralOnly(inner)
             case .binary(let op, let l, let r):
                 return ![.eq, .ne, .lt, .le, .gt, .ge, .and, .or].contains(op) && isLiteralOnly(l) && isLiteralOnly(r)
             case .ifExpr(_, let t, let e?):
-                return t.trailingExpr.map(isLiteralOnly) ?? false && e.trailingExpr.map(isLiteralOnly) ?? false
+                return isLiteralOnlyBlock(t) && isLiteralOnlyBlock(e)
+            case .block(let b):
+                return isLiteralOnlyBlock(b)
+            case .switchExpr(_, let arms):
+                return !arms.isEmpty && arms.allSatisfy { isLiteralOnlyBlock($0.body) }
             default: return false
         }
+    }
+
+    private static func isLiteralOnlyBlock(_ b: BlockExpr) -> Bool {
+        b.statements.isEmpty && (b.trailingExpr.map(isLiteralOnly) ?? false)
     }
 
     /// Type of a value-producing `if` / `switch` / block: the first branch result that is not a bare literal.

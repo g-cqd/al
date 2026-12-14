@@ -46,6 +46,27 @@ extension Verifier {
         }
     }
 
+    /// Operand type of a binary operator. A literal-only operand (`7`, `(7 & 1)`, `(255 % 1)`) takes its width from
+    /// the other side. When both are literal-only, a comparison is evaluated as `i64` and arithmetic takes the
+    /// context's integer type, else `i64` (the code generator's rule, see `LLVMEmitter.pickBinaryOperandType`).
+    static func binaryOperandType(
+        _ op: BinaryOp,
+        lhs: Expr,
+        rhs: Expr,
+        env: [String: SMTBinding],
+        ctx: SMTContext,
+        hint: AlType
+    ) -> AlType {
+        if isLiteralOnlyExpr(lhs), isLiteralOnlyExpr(rhs) {
+            let isComparison = [.eq, .ne, .lt, .le, .gt, .ge, .equiv].contains(op)
+            return !isComparison && hint.portableBitWidth != nil ? hint : .i64
+        } else if isLiteralOnlyExpr(lhs) {
+            return inferExprType(rhs, env: env, hint: hint, functions: ctx.functions)
+        } else {
+            return inferExprType(lhs, env: env, hint: hint, functions: ctx.functions)
+        }
+    }
+
     static func lowerBinary(
         op: BinaryOp,
         lhs: Expr,
@@ -54,13 +75,7 @@ extension Verifier {
         ctx: inout SMTContext,
         hint: AlType
     ) -> String {
-        let opTy: AlType
-        // A literal-only operand (`7`, `(7 & 1)`, `(255 % 1)`) takes its width from the other side.
-        if isLiteralOnlyExpr(lhs) {
-            opTy = inferExprType(rhs, env: env, hint: hint, functions: ctx.functions)
-        } else {
-            opTy = inferExprType(lhs, env: env, hint: hint, functions: ctx.functions)
-        }
+        let opTy = binaryOperandType(op, lhs: lhs, rhs: rhs, env: env, ctx: ctx, hint: hint)
         let width = opTy.portableBitWidth ?? (hint.portableBitWidth ?? 32)
         let signed = opTy.isSignedInt
         if let floatResult = lowerFloatBinary(op: op, lhs: lhs, rhs: rhs, env: env, ctx: &ctx, hint: hint) {
@@ -104,9 +119,11 @@ extension Verifier {
             case .subSat: return "(ite (bvult \(lSMT) \(rSMT)) \(bvConst(0, width: width)) (bvsub \(lSMT) \(rSMT)))"
             case .div:
                 ctx.addSafety(name: "div_by_zero", condition: "(not (= \(rSMT) \(bvConst(0, width: width))))")
+                if signed { addSignedDivisionSafety(l: lSMT, r: rSMT, width: width, ctx: &ctx) }
                 return signed ? "(bvsdiv \(lSMT) \(rSMT))" : "(bvudiv \(lSMT) \(rSMT))"
             case .mod:
                 ctx.addSafety(name: "mod_by_zero", condition: "(not (= \(rSMT) \(bvConst(0, width: width))))")
+                if signed { addSignedDivisionSafety(l: lSMT, r: rSMT, width: width, ctx: &ctx) }
                 return signed ? "(bvsrem \(lSMT) \(rSMT))" : "(bvurem \(lSMT) \(rSMT))"
             case .shl:
                 ctx.addSafety(
@@ -197,5 +214,13 @@ extension Verifier {
             let hi = "((_ extract \(2 * width - 1) \(width)) \(prod))"
             ctx.addSafety(name: "unsigned_mul_no_overflow", condition: "(= \(hi) \(bvConst(0, width: width)))")
         }
+    }
+
+    /// Signed `MIN / -1` and `MIN % -1` overflow (LLVM `sdiv`/`srem` are undefined there; x86 `idiv` faults), even
+    /// though SMT-LIB's `bvsdiv`/`bvsrem` define them.
+    static func addSignedDivisionSafety(l: String, r: String, width: Int, ctx: inout SMTContext) {
+        let minValue = "(concat #b1 (_ bv0 \(width - 1)))"
+        let minusOne = "(bvnot (_ bv0 \(width)))"
+        ctx.addSafety(name: "signed_div_overflow", condition: "(not (and (= \(l) \(minValue)) (= \(r) \(minusOne))))")
     }
 }

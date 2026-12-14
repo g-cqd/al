@@ -120,7 +120,7 @@ extension Verifier {
         ctx: inout SMTContext,
         hint: AlType
     ) -> BlockOutcome {
-        let subType = inferExprType(subject, env: env, hint: .i32)
+        let subType: AlType = isLiteralOnlyExpr(subject) ? .i64 : inferExprType(subject, env: env, hint: .i32)
         let subSMT = lowerExpr(subject, env: env, ctx: &ctx, hint: subType)
         let savedArrays = ctx.spanArrays
         let base = ctx.pathGuard.count

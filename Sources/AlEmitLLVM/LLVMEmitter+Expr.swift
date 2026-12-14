@@ -39,9 +39,14 @@ extension LLVMEmitter {
             case .call(let callee, let genArgs, let args):
                 return emitCall(callee: callee, genericArgs: genArgs, args: args, into: &ir)
             case .ifExpr(let cond, let thenB, let elseB):
+                // Branch whenever an arm has statements or effects, or could trap under runtime checks: a `select`
+                // evaluates both arms, so `b < 32 ? a << b : 0` would trap on the arm it does not take.
                 if let elseB,
                     !thenB.statements.isEmpty || !elseB.statements.isEmpty
                         || exprMayHaveEffect(thenB.trailingExpr) || exprMayHaveEffect(elseB.trailingExpr)
+                        || (ir.emitRuntimeChecks
+                            && (thenB.trailingExpr.map(mayTrapWhenChecked) == true
+                                || elseB.trailingExpr.map(mayTrapWhenChecked) == true))
                 {
                     return emitIfValue(cond: cond, thenB: thenB, elseB: elseB, targetType: hint, into: &ir)
                 }
@@ -386,7 +391,7 @@ extension LLVMEmitter {
             return emitLogical(isAnd: op == .and, lhs: lhs, rhs: rhs, into: &ir)
         }
 
-        let opTy = pickBinaryOperandType(lhs: lhs, rhs: rhs, ir: ir, hint: hint)
+        let opTy = pickBinaryOperandType(op, lhs: lhs, rhs: rhs, ir: ir, hint: hint)
         if op == .eq || op == .ne || op == .equiv, let enumName = enumTypeName(opTy, ir: ir) {
             return emitEnumEquality(enumName, lhs: lhs, rhs: rhs, negate: op == .ne, into: &ir)
         }
@@ -427,22 +432,18 @@ extension LLVMEmitter {
             case .addWrap: ir.emit("\(dst) = add \(tyStr) \(lVal), \(rVal)")
             case .subWrap: ir.emit("\(dst) = sub \(tyStr) \(lVal), \(rVal)")
             case .mulWrap: ir.emit("\(dst) = mul \(tyStr) \(lVal), \(rVal)")
-            case .div:
+            case .div, .mod:
+                let width = opTy.portableBitWidth ?? 64
                 if ir.emitRuntimeChecks {
-                    let nz = ir.fresh("div_nz")
-                    ir.emit("\(nz) = icmp ne \(tyStr) \(rVal), 0")
-                    emitTrapGuard(cond: nz, into: &ir)
+                    emitDivisionGuards(signed: signed, width: width, tyStr: tyStr, lhs: lVal, rhs: rVal, into: &ir)
                 }
-                ir.emit("\(dst) = \(signed ? "sdiv" : "udiv") \(tyStr) \(lVal), \(rVal)")
-            case .mod:
+                let inst = op == .div ? (signed ? "sdiv" : "udiv") : (signed ? "srem" : "urem")
+                ir.emit("\(dst) = \(inst) \(tyStr) \(lVal), \(rVal)")
+            case .shl, .shr:
                 if ir.emitRuntimeChecks {
-                    let nz = ir.fresh("mod_nz")
-                    ir.emit("\(nz) = icmp ne \(tyStr) \(rVal), 0")
-                    emitTrapGuard(cond: nz, into: &ir)
+                    emitShiftGuard(width: opTy.portableBitWidth ?? 64, tyStr: tyStr, amount: rVal, into: &ir)
                 }
-                ir.emit("\(dst) = \(signed ? "srem" : "urem") \(tyStr) \(lVal), \(rVal)")
-            case .shl: ir.emit("\(dst) = shl \(tyStr) \(lVal), \(rVal)")
-            case .shr: ir.emit("\(dst) = \(signed ? "ashr" : "lshr") \(tyStr) \(lVal), \(rVal)")
+                ir.emit("\(dst) = \(op == .shl ? "shl" : (signed ? "ashr" : "lshr")) \(tyStr) \(lVal), \(rVal)")
             case .bitAnd: ir.emit("\(dst) = and \(tyStr) \(lVal), \(rVal)")
             case .bitOr: ir.emit("\(dst) = or \(tyStr) \(lVal), \(rVal)")
             case .bitXor: ir.emit("\(dst) = xor \(tyStr) \(lVal), \(rVal)")

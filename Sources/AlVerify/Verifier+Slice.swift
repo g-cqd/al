@@ -270,6 +270,8 @@ extension Verifier {
         return out
     }
 
+    /// Mirrors `LLVMEmitter.isLiteralOnly`: literals, combined, chosen between, or the result of a block or switch
+    /// whose results are all literal-only. Such an expression has no width of its own.
     static func isLiteralOnlyExpr(_ expr: Expr) -> Bool {
         switch expr {
             case .intLit, .charLit: return true
@@ -280,9 +282,11 @@ extension Verifier {
                     default: return isLiteralOnlyExpr(lhs) && isLiteralOnlyExpr(rhs)
                 }
             case .ifExpr(_, let thenB, let elseB?):
-                // A value `if` whose both results are literal-only has no width of its own either.
-                return (thenB.trailingExpr.map(isLiteralOnlyExpr) ?? false)
-                    && (elseB.trailingExpr.map(isLiteralOnlyExpr) ?? false)
+                return isLiteralOnlyBlock(thenB) && isLiteralOnlyBlock(elseB)
+            case .block(let b):
+                return isLiteralOnlyBlock(b)
+            case .switchExpr(_, let arms):
+                return !arms.isEmpty && arms.allSatisfy { isLiteralOnlyBlock($0.body) }
             default: return false
         }
     }
@@ -373,6 +377,22 @@ extension Verifier {
             case .member(let inner, let seg): return flattenMemberPath(inner, tail: "\(seg).\(tail)")
             default: return nil
         }
+    }
+
+    /// Type of a value `if`, `switch` or block: its first result that is not literal-only, else the context's.
+    static func inferResultType(
+        _ results: [Expr?],
+        env: [String: SMTBinding],
+        hint: AlType,
+        functions: [String: (decl: FunctionDecl, sig: FunctionSignature)]
+    ) -> AlType {
+        let present = results.compactMap(\.self)
+        guard let typed = present.first(where: { !isLiteralOnlyExpr($0) }) ?? present.first else { return hint }
+        return inferExprType(typed, env: env, hint: hint, functions: functions)
+    }
+
+    private static func isLiteralOnlyBlock(_ b: BlockExpr) -> Bool {
+        b.statements.isEmpty && (b.trailingExpr.map(isLiteralOnlyExpr) ?? false)
     }
 
     static func lowerIdentOrConst(_ name: String, env: [String: SMTBinding], ctx: inout SMTContext) -> String {
