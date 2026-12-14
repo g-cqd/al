@@ -149,7 +149,7 @@ pub struct PureCli {
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ astPool: Span<u32>,
         _ extPool: Span<u32>, _ fileMeta: Span<u32>
     ) -> i32 {
-        var binPool: Span<u64> = HeapBuf.alloc_u64(524_288); var binMeta: Span<u32> = StackBuf.alloc_u32(256)
+        var binPool: Span<u64> = HeapBuf.alloc_u64(1_048_576); var binMeta: Span<u32> = StackBuf.alloc_u32(256)
         var bcur: Span<u32> = StackBuf.alloc_u32(32); bcur[7] = modeCode == 8 ? 1 : 0
         let syms: Span<u64> = RawBuf.makeSpanU64(RawBuf.u64ToPointer((fileMeta[1020] as u64) | ((fileMeta[1021] as u64) << 32)), 16_384)
         let cacheDir: Str = RawBuf.u64ToPointer((fileMeta[1018] as u64) | ((fileMeta[1019] as u64) << 32))
@@ -182,7 +182,7 @@ pub struct PureCli {
         fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>,
         _ tokPool: Span<u64>, _ astPool: Span<u32>, _ extPool: Span<u32>, _ fileMeta: Span<u32>, _ syms: Span<u64>
     ) -> i32 {
-        var binPool: Span<u64> = HeapBuf.alloc_u64(524_288); var bcur: Span<u32> = StackBuf.alloc_u32(32)
+        var binPool: Span<u64> = HeapBuf.alloc_u64(1_048_576); var bcur: Span<u32> = StackBuf.alloc_u32(32)
         let symCnt: u32 = fileMeta[1023]; var totalBytes: u64 = 0
         for idx in 0..fileCount { totalBytes = totalBytes +% (srcMeta[(order[idx] as usize) *% 2 +% 1] as u64) }
         let t0: u64 = PureFS.nowNs(); var wordsSink: u64 = 0
@@ -237,8 +237,8 @@ pub struct PureCli {
         t0: u64, modeCode: u32, optFlags: u32, outPath: Str, cacheDir: Str, fileCount: usize, _ order: Span<u32>,
         _ pathPool: Span<u8>, _ pathOffs: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>
     ) -> i32 {
-        var tokPool: Span<u64> = HeapBuf.alloc_u64(327_680); var astPool: Span<u32> = HeapBuf.alloc_u32(1_310_720)
-        var extPool: Span<u32> = HeapBuf.alloc_u32(655_360); var fileMeta: Span<u32> = StackBuf.alloc_u32(1024)
+        var tokPool: Span<u64> = HeapBuf.alloc_u64(524_288); var astPool: Span<u32> = HeapBuf.alloc_u32(2_097_152)
+        var extPool: Span<u32> = HeapBuf.alloc_u32(1_048_576); var fileMeta: Span<u32> = StackBuf.alloc_u32(1024)
         var syms: Span<u64> = HeapBuf.alloc_u64(16_384); var symSt: Span<u32> = StackBuf.alloc_u32(4)
         let ok: bool = PureCli.parseAllFiles(fileCount: fileCount, order, srcPool, srcMeta, mut tokPool, mut astPool, mut extPool, mut fileMeta, mut syms, mut symSt)
         let cAddr: u64 = RawBuf.pointerToU64(cacheDir)

@@ -147,7 +147,7 @@ extension Checker {
                 if let localTy = ctx.env[baseName], let ownerType = structTypeName(localTy) {
                     if let mSig = ctx.fnSigs["\(ownerType).\(methodName)"] {
                         if let firstMode = mSig.paramModes.first, firstMode == .mut || firstMode == .move {
-                            ctx.invalidatedBorrowOwners.insert(baseName)
+                            invalidateBorrows(of: baseName, ctx: &ctx)
                         }
                         return (nil, "\(ownerType).\(methodName)")
                     }

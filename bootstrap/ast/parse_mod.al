@@ -9,6 +9,7 @@ use bootstrap.lexer.scanners
 use bootstrap.lexer.lexer
 use bootstrap.parser.cursor
 use bootstrap.ast.arena
+use bootstrap.ast.parse_ext
 use bootstrap.ast.parse_expr
 use bootstrap.ast.parse_stmt
 
@@ -66,26 +67,16 @@ pub struct AstModParser {
     }
 
     private fun parseFun(_ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>, flags: u32) -> u32 {
-        let _fk: u32 = AstArena.bump(tokens, mut st)
-        let nameToken: u32 = AstArena.bump(tokens, mut st)
-        let pOffset: u32 = AstModParser.parseParameters(src, tokens, mut ast, mut extra, mut st)
-        let pCount: u32 = st[7]
+        let _fk: u32 = AstArena.bump(tokens, mut st); let nameToken: u32 = AstArena.bump(tokens, mut st)
+        AstParseExt.skipAngleList(tokens, mut st)
+        let pOffset: u32 = AstModParser.parseParameters(src, tokens, mut ast, mut extra, mut st); let pCount: u32 = st[7]
         let tf: u32 = AstModParser.skipThrowsClause(src, tokens, mut ast, mut st)
         var returnType: u32 = 0
-        if tokenKind(AstArena.cur(tokens, st)) == 72 {
-            let _arr: u32 = AstArena.bump(tokens, mut st)
-            returnType = AstExprParser.parseType(src, tokens, mut ast, mut st)
-        }
-        if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x63657073, len: 4) {
-            let _sp: u32 = AstArena.bump(tokens, mut st)
-            AstModParser.skipBraces(tokens, mut st)
-        }
+        if tokenKind(AstArena.cur(tokens, st)) == 72 { let _arr: u32 = AstArena.bump(tokens, mut st); returnType = AstExprParser.parseType(src, tokens, mut ast, mut st) }
+        if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x63657073, len: 4) { let _sp: u32 = AstArena.bump(tokens, mut st); AstModParser.skipBraces(tokens, mut st) }
         var body: u32 = 0
         if tokenKind(AstArena.cur(tokens, st)) == 33 { body = AstStmtParser.parseBlock(src, tokens, mut ast, mut extra, mut st) }
-        let metadataOffset: u32 = st[2]
-        AstArena.pushExtra(mut extra, mut st, pOffset)
-        AstArena.pushExtra(mut extra, mut st, pCount)
-        AstArena.pushExtra(mut extra, mut st, returnType)
+        let metadataOffset: u32 = st[2]; AstArena.pushExtra(mut extra, mut st, pOffset); AstArena.pushExtra(mut extra, mut st, pCount); AstArena.pushExtra(mut extra, mut st, returnType)
         AstArena.alloc(mut ast, mut st, kind: AstKind.funDeclaration(), aux: flags | tf, tok: nameToken, a: metadataOffset, b: body)
     }
 
@@ -114,21 +105,26 @@ pub struct AstModParser {
         AstArena.alloc(mut ast, mut st, kind: AstKind.funDeclaration(), aux: flags, tok: nameToken, a: metaOff, b: body)
     }
 
+    private fun parseFieldMember(_ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut st: Span<u32>, mflags: u32) -> u32 {
+        let mk: u8 = tokenKind(AstArena.cur(tokens, st))
+        if mk == 11 || mk == 12 { let _kv: u32 = AstArena.bump(tokens, mut st) }
+        let ftok: u32 = AstArena.bump(tokens, mut st)
+        if tokenKind(AstArena.cur(tokens, st)) == 41 { let _c: u32 = AstArena.bump(tokens, mut st) }
+        let fty: u32 = AstExprParser.parseType(src, tokens, mut ast, mut st)
+        AstArena.alloc(mut ast, mut st, kind: AstKind.fieldDeclaration(), aux: mflags, tok: ftok, a: fty, b: 0)
+    }
+
     private fun parseStructMember(_ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>) -> u32 {
         var mflags: u32 = 0
         if tokenKind(AstArena.cur(tokens, st)) == 3 { let _p: u32 = AstArena.bump(tokens, mut st); mflags = 1 }
         if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x65746176697270, len: 7) { let _pr: u32 = AstArena.bump(tokens, mut st) }
-        if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x74736E6F63, len: 5) { return AstModParser.parseConstAsFun(src, tokens, mut ast, mut extra, mut st, flags: mflags) }
-        if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x726F74617265706F, len: 8) { AstModParser.skipOperatorMember(tokens, mut st); return 0 }
-        let mk: u8 = tokenKind(AstArena.cur(tokens, st))
+        let curM: u64 = AstArena.cur(tokens, st)
+        if AstArena.tokenIsWord(src, curM, 0x74736E6F63, len: 5) { return AstModParser.parseConstAsFun(src, tokens, mut ast, mut extra, mut st, flags: mflags) }
+        if AstParseExt.isSkippedMemberWord(src, curM) { AstModParser.skipOperatorMember(tokens, mut st); return 0 }
+        if AstArena.tokenIsWord(src, curM, 0x65707974, len: 4) { AstParseExt.skipTypeAliasLine(tokens, mut st); return 0 }
+        let mk: u8 = tokenKind(curM)
         if mk == 4 { return AstModParser.parseFun(src, tokens, mut ast, mut extra, mut st, flags: mflags) }
-        if mk == 11 || mk == 12 || mk == 25 {
-            if mk == 11 || mk == 12 { let _kv: u32 = AstArena.bump(tokens, mut st) }
-            let ftok: u32 = AstArena.bump(tokens, mut st)
-            if tokenKind(AstArena.cur(tokens, st)) == 41 { let _c: u32 = AstArena.bump(tokens, mut st) }
-            let fty: u32 = AstExprParser.parseType(src, tokens, mut ast, mut st)
-            return AstArena.alloc(mut ast, mut st, kind: AstKind.fieldDeclaration(), aux: mflags, tok: ftok, a: fty, b: 0)
-        }
+        if mk == 11 || mk == 12 || mk == 25 { return AstModParser.parseFieldMember(src, tokens, mut ast, mut st, mflags: mflags) }
         let _sk2: u32 = AstArena.bump(tokens, mut st); 0
     }
 
@@ -203,23 +199,13 @@ pub struct AstModParser {
         startToken
     }
 
-    private fun isObservableWord(_ src: Span<u8>, _ tok: u64) -> bool {
-        let len: usize = tokenLength(tok); let off: usize = tokenOffset(tok)
-        len == 10 && off +% 10 <= src.count && src[off] == 111 && src[off +% 1] == 98 && src[off +% 2] == 115 && src[off +% 9] == 101
-    }
-
     private fun parseDeclModifiers(_ src: Span<u8>, _ tokens: Span<u64>, mut st: Span<u32>) -> u32 {
         var flags: u32 = 0
         for true limit 8 {
-            let cur: u64 = AstArena.cur(tokens, st)
-            if tokenKind(cur) == 3 { let _p: u32 = AstArena.bump(tokens, mut st); flags = flags | 1 }
-            else if AstArena.tokenIsWord(src, cur, 0x65766974616E, len: 6) { let _nv: u32 = AstArena.bump(tokens, mut st); flags = flags | 2 }
-            else if AstArena.tokenIsWord(src, cur, 0x6C61636F6C, len: 5) { let _lc: u32 = AstArena.bump(tokens, mut st); flags = flags | 8 }
-            else if AstArena.tokenIsWord(src, cur, 0x7261656E696C, len: 6) { let _ln: u32 = AstArena.bump(tokens, mut st); flags = flags | 16 }
-            else if AstArena.tokenIsWord(src, cur, 0x64656B636170, len: 6) { let _pk: u32 = AstArena.bump(tokens, mut st); flags = flags | 32 }
-            else if AstArena.tokenIsWord(src, cur, 0x636E797361, len: 5) { let _as: u32 = AstArena.bump(tokens, mut st); flags = flags | 64 }
-            else if AstModParser.isObservableWord(src, cur) { let _ob: u32 = AstArena.bump(tokens, mut st); flags = flags | 128 }
-            else { break }
+            let f: u32 = AstParseExt.matchModifierFlag(src, AstArena.cur(tokens, st))
+            if f == 0 { break }
+            let _m: u32 = AstArena.bump(tokens, mut st)
+            flags = flags | f
         }
         flags
     }
@@ -228,7 +214,9 @@ pub struct AstModParser {
         let flags: u32 = AstModParser.parseDeclModifiers(src, tokens, mut st)
         let cur: u64 = AstArena.cur(tokens, st)
         if AstArena.tokenIsWord(src, cur, 0x74736E6F63, len: 5) { return AstModParser.parseConstAsFun(src, tokens, mut ast, mut extra, mut st, flags: flags) }
-        if AstArena.tokenIsWord(src, cur, 0x6C6F636F746F7270, len: 8) { AstModParser.skipProtocol(tokens, mut st); return 0 }
+        if AstArena.tokenIsWord(src, cur, 0x6C6F636F746F7270, len: 8)
+            || AstArena.tokenIsWord(src, cur, 0x646E65747865, len: 6)
+        { AstModParser.skipProtocol(tokens, mut st); return 0 }
         let dk: u8 = tokenKind(cur)
         if dk == 4 { return AstModParser.parseFun(src, tokens, mut ast, mut extra, mut st, flags: flags) }
         if dk == 6 || AstArena.tokenIsWord(src, cur, 0x726F746361, len: 5) { return AstModParser.parseStruct(src, tokens, mut ast, mut extra, mut st, isPublic: flags) }

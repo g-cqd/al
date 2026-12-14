@@ -33,6 +33,7 @@ pub struct SemLlvmOp {
     pub fun callOp() -> u32 spec { effects no_alloc, no_recursion; ensures result == 34 } { 34 }
     pub fun fieldGet() -> u32 spec { effects no_alloc, no_recursion; ensures result == 38 } { 38 }
     pub fun trapOp() -> u32 spec { effects no_alloc, no_recursion; ensures result == 44 } { 44 }
+    pub fun sext() -> u32 spec { effects no_alloc, no_recursion; ensures result == 54 } { 54 }
     pub fun checkedAddOvf() -> u32 spec { effects no_alloc, no_recursion; ensures result == 55 } { 55 }
     pub fun checkedSubOvf() -> u32 spec { effects no_alloc, no_recursion; ensures result == 56 } { 56 }
     pub fun checkedMulOvf() -> u32 spec { effects no_alloc, no_recursion; ensures result == 57 } { 57 }
@@ -147,11 +148,16 @@ pub struct SemLlvmEmit {
     } {
         effIdxOut[0] = idxReg
         if (flags & SemOp.flagCtMasked()) != 0 {
-            // Blade CT branchless index mask: `mask = (idx < len) ? ~0 : 0; effIdx = idx & mask` (exact 2-operand bitAnd!).
+            // Blade CT branchless index mask:
+            //   cmp  = icmp ult idx, len      (i1: 0 or 1)
+            //   mask = sext i1 cmp to i64     (0x0000... or 0xFFFF...)
+            //   eff  = and i64 idx, mask      (exact 64-bit mask: preserves every valid index >= 2!)
             let cmpR: u32 = nextReg[0]; nextReg[0] = cmpR +% 1
+            let mask64: u32 = nextReg[0]; nextReg[0] = mask64 +% 1
             let mskR: u32 = nextReg[0]; nextReg[0] = mskR +% 1
             let _c: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: SemLlvmOp.icmpUlt(), ty: 1, dst: cmpR, a: idxReg, b: baseOrLen)
-            let _m: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: SemLlvmOp.bitAnd(), ty: 5, dst: mskR, a: idxReg, b: cmpR)
+            let _x: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: SemLlvmOp.sext(), ty: 5, dst: mask64, a: cmpR, b: 0)
+            let _m: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: SemLlvmOp.bitAnd(), ty: 5, dst: mskR, a: idxReg, b: mask64)
             effIdxOut[0] = mskR
             return 1
         }

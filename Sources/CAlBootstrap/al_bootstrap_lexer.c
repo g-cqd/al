@@ -1078,7 +1078,8 @@ AL_INTERNAL uint64_t ModuleChecker__checkStep(al_span_u8 src, al_span_u64 tokens
         }
     }
     ModuleChecker__enterSpecIfNeeded(src, tokens, i, state);
-    if ((((k == 16) && (meta.ptr[0] >= 1)) && (state.ptr[3] == 0)) && (!(ModuleChecker__hasLoopLimit(src, tokens, i)))) {
+    const bool isLoopKw = ((k == 16) || isWord(src, tokens.ptr[i], 435610544247ULL, 5));
+    if (((isLoopKw && (meta.ptr[0] >= 1)) && (state.ptr[3] == 0)) && (!(ModuleChecker__hasLoopLimit(src, tokens, i)))) {
         return 6;
     }
     return 0;

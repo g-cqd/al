@@ -219,7 +219,8 @@ pub struct ModuleChecker {
             if functionError != 0 { return functionError }
         }
         ModuleChecker.enterSpecIfNeeded(src, tokens, at: i, mut state)
-        if k == 16 && meta[0] >= 1 && state[3] == 0 && !ModuleChecker.hasLoopLimit(src, tokens, at: i) {
+        let isLoopKw: bool = k == 16 || isWord(src, tokens[i], expected: 0x656c696877, expectedLength: 5)
+        if isLoopKw && meta[0] >= 1 && state[3] == 0 && !ModuleChecker.hasLoopLimit(src, tokens, at: i) {
             return 6
         }
         0

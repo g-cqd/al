@@ -53,28 +53,27 @@ extension Checker {
                     return .call(callee: .member(base: baseExpr, name: "create"), genericArgs: [], args: rArgs)
                 }
                 return nil
-            case .intLit, .unary(.neg, .intLit):
-                guard ctx.hasMethod(typeName, "fromIntegerLiteral") else { return nil }
+            case .intLit, .unary(.neg, .intLit), .floatLit, .unary(.neg, .floatLit), .boolLit:
+                let methodName: String =
+                    switch expr {
+                        case .boolLit: "fromBooleanLiteral"
+                        case .floatLit, .unary(.neg, .floatLit): "fromFloatLiteral"
+                        default: "fromIntegerLiteral"
+                    }
+                guard ctx.hasMethod(typeName, methodName) else { return nil }
                 return .call(
-                    callee: .member(base: baseExpr, name: "fromIntegerLiteral"),
-                    genericArgs: [],
-                    args: [CallArg(label: nil, mode: .borrow, value: expr)]
-                )
-            case .floatLit, .unary(.neg, .floatLit):
-                guard ctx.hasMethod(typeName, "fromFloatLiteral") else { return nil }
-                return .call(
-                    callee: .member(base: baseExpr, name: "fromFloatLiteral"),
-                    genericArgs: [],
-                    args: [CallArg(label: nil, mode: .borrow, value: expr)]
-                )
-            case .boolLit:
-                guard ctx.hasMethod(typeName, "fromBooleanLiteral") else { return nil }
-                return .call(
-                    callee: .member(base: baseExpr, name: "fromBooleanLiteral"),
+                    callee: .member(base: baseExpr, name: methodName),
                     genericArgs: [],
                     args: [CallArg(label: nil, mode: .borrow, value: expr)]
                 )
             case .stringLit:
+                if ctx.hasMethod(typeName, "fromBytes") {
+                    return .call(
+                        callee: .member(base: baseExpr, name: "fromBytes"),
+                        genericArgs: [],
+                        args: [CallArg(label: nil, mode: .borrow, value: expr)]
+                    )
+                }
                 guard ctx.hasMethod(typeName, "fromStringLiteral") else { return nil }
                 return .call(
                     callee: .member(base: baseExpr, name: "fromStringLiteral"),

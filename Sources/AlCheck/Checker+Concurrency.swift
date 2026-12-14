@@ -60,6 +60,11 @@ extension Checker {
         var argTypes: [AlType] = []
         argTypes.reserveCapacity(args.count)
         for arg in args {
+            if arg.mode == .mut, case .ident(let mutName) = arg.value {
+                invalidateBorrows(of: mutName, ctx: &ctx)
+            } else if case .mutExpr(.ident(let mutName)) = arg.value {
+                invalidateBorrows(of: mutName, ctx: &ctx)
+            }
             if arg.mode == .move, case .ident(let name) = arg.value {
                 argTypes.append(ctx.env[name] ?? .void)
                 consumeLinear(name, ctx: &ctx)

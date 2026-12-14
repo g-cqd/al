@@ -106,6 +106,14 @@ extension Checker {
                         "function arity mismatch in \(what): expected \(lParams.count) parameter(s), got \(rParams.count)"
                     )
                 }
+                for (pIdx, (lp, rp)) in zip(lParams, rParams).enumerated() {
+                    checkConcreteTypeCompatibility(
+                        expected: lp,
+                        actual: rp,
+                        what: "parameter \(pIdx + 1) of \(what)",
+                        ctx: &ctx
+                    )
+                }
                 checkConcreteTypeCompatibility(expected: lRet, actual: rRet, what: "return type of \(what)", ctx: &ctx)
             case (.structType(let ln), .structType(let rn)),
                 (.linear(let ln), .linear(let rn)),
@@ -205,12 +213,36 @@ extension Checker {
         }
     }
 
-    static func extractUtf8BorrowOwner(_ expr: Expr) -> String? {
+    static func invalidateBorrows(of owner: String, ctx: inout FunctionContext) {
+        ctx.borrowOwnerGen[owner, default: 0] += 1
+    }
+
+    static func recordBorrowRef(binding name: String, from expr: Expr, ctx: inout FunctionContext) {
+        if let ref = resolveBorrowRef(expr, ctx: ctx) {
+            ctx.borrowRefs[name] = ref
+        } else {
+            ctx.borrowRefs.removeValue(forKey: name)
+        }
+    }
+
+    static func resolveBorrowRef(_ expr: Expr, ctx: FunctionContext) -> (owner: String, gen: Int)? {
         switch expr {
             case .member(.ident(let owner), "utf8"):
-                return owner
+                return (owner, ctx.borrowOwnerGen[owner, default: 0])
+            case .ident(let existing):
+                return ctx.borrowRefs[existing]
             case .slice(let base, _, _, _):
-                return extractUtf8BorrowOwner(base)
+                return resolveBorrowRef(base, ctx: ctx)
+            case .block(let b):
+                return b.trailingExpr.flatMap { resolveBorrowRef($0, ctx: ctx) }
+            case .ifExpr(_, let thenB, let elseB):
+                return thenB.trailingExpr.flatMap { resolveBorrowRef($0, ctx: ctx) }
+                    ?? elseB?.trailingExpr.flatMap { resolveBorrowRef($0, ctx: ctx) }
+            case .call(.ident(let sName), _, let args) where ctx.structLayouts[sName]?.isLocal == true:
+                for arg in args {
+                    if let ref = resolveBorrowRef(arg.value, ctx: ctx) { return ref }
+                }
+                return nil
             default:
                 return nil
         }

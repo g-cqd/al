@@ -59,7 +59,23 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         String(dataPtr: ptr, byteCount: 0, byteCapacity: capacity)
     }
 
-    /// Initializes a linear [[String]] directly from a string literal (`<= 16` bytes: ZERO heap allocation!).
+    /// Initializes a linear [[String]] from a bounded `Span<u8>` (O(1) known length, preserves embedded NULs, zero-alloc `<= 16`B!).
+    pub fun fromBytes(_ bytes: Span<u8>) -> String {
+        let n: usize = bytes.count
+        if n <= 16 {
+            var s: String = String(dataPtr: 0, byteCount: 0, byteCapacity: String.ssoHeader(n))
+            for i in 0..n { s.setInlineByte(at: i, bytes[i]) }
+            return s
+        }
+        let initialCapacity: usize = n +% 1
+        let ptr: u64 = RawBuf.alloc(bytes: (initialCapacity +% 1) as u64)
+        if ptr == 0 { return String.empty() }
+        for i in 0..n { RawBuf.store_u8(ptr, at: i as u64, bytes[i]) }
+        RawBuf.store_u8(ptr, at: n as u64, 0)
+        String(dataPtr: ptr, byteCount: n, byteCapacity: initialCapacity)
+    }
+
+    /// Initializes a linear [[String]] from a NUL-terminated `Str` (`<= 16` bytes: ZERO heap allocation!).
     pub fun fromStringLiteral(_ text: Str) -> String {
         var n: usize = 0
         for RawBuf.str_byte(text, at: n as u64) != 0 limit 1_000_000 { n = n +% 1 }

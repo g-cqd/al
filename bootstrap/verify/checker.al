@@ -13,6 +13,15 @@ use bootstrap.ast.arena
 use bootstrap.sema.symbols
 use bootstrap.emit.llvm_obj
 use bootstrap.verify.sat_rup
+use bootstrap.semir.types
+use bootstrap.semir.inst
+use bootstrap.semir.lower_expr
+use bootstrap.semir.lower_ast
+use bootstrap.semir.check_ifc
+use bootstrap.semir.verify_tnum
+use bootstrap.semir.verify_pentagon
+use bootstrap.semir.verify_pass
+use bootstrap.semir.emit_ct_audit
 
 /// Pure-`al` semantic checker & RUP-certified verifier for zero-Swift `al3`.
 pub struct SelfHostCheck {
@@ -62,6 +71,12 @@ pub struct SelfHostCheck {
         _ syms: Span<u64>, symbolCount: u32, st: u32, depth: u32, mut rep: Span<u32>
     ) {
         switch AstArena.nodeKind(ast, st) {
+            case 18 {
+                // `while` / `for cond` (`AstKind.forCondition() == 18`): in `proven`/`sealed` (`rep[5] >= 2`), missing `limit` (`aux == 0`) is a termination error!
+                if AstArena.nodeAux(ast, st) == 0 && rep.count >= 6 && rep[5] >= 2 { rep[2] = rep[2] +% 1 }
+                SelfHostCheck.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, node: AstArena.nodeA(ast, st), depth: 0, mut rep)
+                SelfHostCheck.checkBlockWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, blk: AstArena.nodeB(ast, st), depth: depth +% 1, mut rep)
+            }
             case 17 {
                 SelfHostCheck.checkConstRange(src, tokens, ast, extra, node: st, mut rep)
                 SelfHostCheck.checkBlockWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, blk: AstArena.nodeB(ast, st), depth: depth +% 1, mut rep)
@@ -92,6 +107,40 @@ pub struct SelfHostCheck {
         }
     }
 
+    private fun detectPolicy(_ src: Span<u8>, _ tokens: Span<u64>) -> u32 {
+        if tokens.count == 0 { return 0 }
+        let t0: u64 = tokens[0]
+        if AstArena.tokenIsWord(src, t0, 0x6E65766F7270, len: 6) { return 2 }
+        if AstArena.tokenIsWord(src, t0, 0x64656C616573, len: 6) { return 3 }
+        0
+    }
+
+    /// Runs the formally proven `SemIR` lowering + IFC + 4-tier verification + CT/DMP audit over a function body!
+    private fun runSemIrAudit(_ ast: Span<u32>, _ extra: Span<u32>, bodyNode: u32) -> usize {
+        if bodyNode == 0 { return 0 }
+        var locals: Span<u32> = StackBuf.alloc_u32(128)
+        var localCnt: Span<u32> = StackBuf.alloc_u32(1)
+        var blocks: Span<u64> = StackBuf.alloc_u64(4)
+        var words: Span<u64> = StackBuf.alloc_u64(256)
+        var instCnt: Span<u32> = StackBuf.alloc_u32(1)
+        localCnt[0] = 0; instCnt[0] = 0
+        let _last: u32 = SemAstLower.lowerBlock(
+            ast, extra, blockNode: bodyNode, mut locals, mut localCnt, mut blocks, blockID: 0, mut words, mut instCnt
+        )
+        let nInst: usize = (instCnt[0] as usize) <= 128 ? (instCnt[0] as usize) : 128
+        if nInst == 0 { return 0 }
+        var ifcDiag: Span<u32> = StackBuf.alloc_u32(4)
+        let ifcErr: u32 = SemIfcCheck.checkFunction(words, instCount: nInst, retQual: 0, mut ifcDiag)
+        var absBuf: Span<u64> = StackBuf.alloc_u64(512)
+        var penLt: Span<u64> = StackBuf.alloc_u64(64)
+        var penLe: Span<u64> = StackBuf.alloc_u64(64)
+        let _prom: usize = SemVerifyPass.runPass(mut words, instCount: nInst, mut absBuf, mut penLt, mut penLe)
+        var dCodes: Span<u32> = StackBuf.alloc_u32(16)
+        var dInsts: Span<u32> = StackBuf.alloc_u32(16)
+        let ctErrs: usize = SemCtDmpAudit.auditFunction(words, instCount: nInst, mut dCodes, mut dInsts)
+        (ifcErr != 0 ? 1 : 0) +% ctErrs
+    }
+
     private fun checkOneFunction(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, symbolCount: u32, functionNode: u32, mut rep: Span<u32>
@@ -100,16 +149,20 @@ pub struct SelfHostCheck {
         let body: u32 = AstArena.nodeB(ast, functionNode)
         if body != 0 {
             SelfHostCheck.checkBlockWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, blk: body, depth: 0, mut rep)
+            let semErrs: usize = SelfHostCheck.runSemIrAudit(ast, extra, bodyNode: body)
+            if semErrs > 0 && rep.count >= 3 { rep[2] = rep[2] +% (semErrs as u32) }
         }
     }
 
     /// Semantically checks all declarations in `mod_root`, updating `rep`:
     /// `rep[0]` = checked functions, `rep[1]` = checked calls, `rep[2]` = error count,
-    /// `rep[3]` = verified RUP proofs, `rep[4]` = checked constant range/bounds obligations.
+    /// `rep[3]` = verified RUP proofs, `rep[4]` = checked constant range/bounds obligations,
+    /// `rep[5]` = active module policy (`0` = default, `2` = proven, `3` = sealed).
     pub fun checkModule(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, symbolCount: u32, moduleRoot: u32, mut rep: Span<u32>
     ) -> u32 {
+        if rep.count >= 6 { rep[5] = SelfHostCheck.detectPolicy(src, tokens) }
         let dOffset: usize = AstArena.nodeA(ast, moduleRoot) as usize; let dCount: usize = AstArena.nodeB(ast, moduleRoot) as usize
         for i in 0..dCount {
             if dOffset +% i >= extra.count { break }

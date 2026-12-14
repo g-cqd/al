@@ -272,3 +272,90 @@ struct RedTeamRemediationTests {
         }
     }
 }
+
+@Suite("Red-Team Second-Order Bypass Regressions (RT-2)")
+struct RedTeamSecondOrderTests {
+    @Test(
+        "RT-2 Bypasses: whole-struct local escape, .utf8 gen/alias/mut-arg, fnType param mismatch & embedded NUL String"
+    )
+    func secondOrderBypassRegressions() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+
+        let badSrc = """
+            mod probe.rt2
+            use al.std.text.string
+            pub local struct View { pub var buf: Span<u8> }
+            pub fun growIt(mut s: String) { s.append(33) }
+            pub fun poisonWhole(mut out: View) {
+                var dead: Span<u8> = StackBuf.alloc(4)
+                out = View(buf: dead)
+            }
+            pub fun revalidateBypass() -> u8 {
+                var s: String = "0123456789ABCDEF"
+                let v1: Span<u8> = s.utf8
+                s.append(33)
+                let _v2: Span<u8> = s.utf8
+                v1[8]
+            }
+            pub fun aliasBypass() -> u8 {
+                var s: String = "0123456789ABCDEFGH"
+                let v: Span<u8> = s.utf8
+                let w: Span<u8> = v
+                s.release()
+                w[0]
+            }
+            pub fun mutArgBypass() -> u8 {
+                var s: String = "0123456789ABCDEF"
+                let v: Span<u8> = s.utf8
+                growIt(mut s)
+                v[8]
+            }
+            pub fun fnParamMismatch() -> u64 {
+                let g: (Span<u8>) -> u64 = { s in s[0] as u64 }
+                let f: (u64) -> u64 = g
+                f(4096)
+            }
+            """
+        let badMod = ModuleLoader.resolve(try Parser.parse(badSrc), searchRoots: [root.path])
+        let checked = Checker.check(badMod)
+        #expect(!checked.isValid)
+        #expect(
+            checked.diagnostics.contains { $0.functionName == "poisonWhole" && $0.message.contains("local struct") }
+        )
+        #expect(
+            checked.diagnostics.contains {
+                $0.functionName == "revalidateBypass" && $0.message.contains("dangling span view 'v1'")
+            }
+        )
+        #expect(
+            checked.diagnostics.contains {
+                $0.functionName == "aliasBypass" && $0.message.contains("dangling span view 'w'")
+            }
+        )
+        #expect(
+            checked.diagnostics.contains {
+                $0.functionName == "mutArgBypass" && $0.message.contains("dangling span view 'v'")
+            }
+        )
+        #expect(
+            checked.diagnostics.contains { $0.functionName == "fnParamMismatch" && $0.message.contains("parameter 1") }
+        )
+
+        // Embedded NUL literal preserves exact byte count (5, not 2!) via O(1) String.fromLiteralBytes:
+        let nulSrc = """
+            mod probe.nul_str
+            use al.std.text.string
+            pub fun main() -> i32 {
+                let s: String = "ab\\0cd"
+                if s.count == 5 && s[0] == 97 && s[2] == 0 && s[4] == 100 { 0 } else { 1 }
+            }
+            """
+        let nulMod = ModuleLoader.resolve(try Parser.parse(nulSrc), searchRoots: [root.path])
+        let nulChecked = Checker.check(nulMod)
+        #expect(nulChecked.isValid, "unexpected errors: \(nulChecked.diagnostics)")
+        #expect(try LLVMOrcSession.runMain(checked: nulChecked) == 0)
+    }
+}

@@ -72,11 +72,8 @@ test "SH-2 iterative AST -> SemIR lowerer builds typed SSA, LIFO defer exit edge
     let defArg: u32 = SemInstBuf.unpackArg0(SemInstBuf.readWord1(words, id: 3))
     let opRet: u8 = SemInstBuf.unpackOp(SemInstBuf.readWord0(words, id: 4))
 
-    var diagCodes: Span<u32> = StackBuf.alloc_u32(16)
-    var diagInsts: Span<u32> = StackBuf.alloc_u32(16)
-    let ifcErrs: usize = SemIfcCheck.checkBuffer(
-        words, instCount: total as usize, fnRetQual: 0, mut diagCodes, mut diagInsts
-    )
+    var ifcDiag: Span<u32> = StackBuf.alloc_u32(4)
+    let ifcErr: u32 = SemIfcCheck.checkFunction(words, instCount: total as usize, retQual: 0, mut ifcDiag)
     var absBuf: Span<u64> = StackBuf.alloc_u64(128)
     var penLt: Span<u64> = StackBuf.alloc_u64(64)
     var penLe: Span<u64> = StackBuf.alloc_u64(64)
@@ -87,5 +84,5 @@ test "SH-2 iterative AST -> SemIR lowerer builds typed SSA, LIFO defer exit edge
     let overflowProved: bool = (addFlags & SemOp.flagOverflowProven()) != 0
 
     total == 5 && lastID == 4 && opAdd == SemOp.opAddChecked() && opDef == SemOp.opDeferEdge()
-        && defArg == 77 && opRet == SemOp.opRet() && ifcErrs == 0 && promoted >= 1 && overflowProved
+        && defArg == 77 && opRet == SemOp.opRet() && ifcErr == 0 && promoted >= 1 && overflowProved
 }

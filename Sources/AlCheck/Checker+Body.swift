@@ -73,9 +73,16 @@ extension Checker {
             case .assign(let target, _, let val):
                 checkConcurrentCapture(target, ctx: &ctx)
                 checkMutable(target, what: "assign to", ctx: &ctx)
-                ctx.invalidatedBorrowOwners.insert(target)
+                invalidateBorrows(of: target, ctx: &ctx)
                 let rhsTy = checkExpr(val, ctx: &ctx)
                 if let lhsTy = ctx.env[target] {
+                    if ctx.mutParamNames.contains(target),
+                        let ownerName = structTypeName(lhsTy), ctx.structLayouts[ownerName]?.isLocal == true
+                    {
+                        ctx.error(
+                            "cannot assign local struct '\(ownerName)' into caller-owned 'mut' parameter '\(target)' (stack buffers inside it would dangle on return)"
+                        )
+                    }
                     checkConcreteTypeCompatibility(
                         expected: lhsTy,
                         actual: rhsTy,
@@ -91,6 +98,7 @@ extension Checker {
                         )
                     }
                 }
+                recordBorrowRef(binding: target, from: val, ctx: &ctx)
 
             case .memberAssign(let target, let field, _, let val):
                 checkConcurrentCapture(target, ctx: &ctx)
@@ -309,12 +317,7 @@ extension Checker {
         if let constLen = evalConstSpanLen(val, ctx: ctx) {
             ctx.constSpanLengths[name] = constLen
         }
-        if let borrowedOwner = extractUtf8BorrowOwner(val) {
-            ctx.borrowOwners[name] = borrowedOwner
-            ctx.invalidatedBorrowOwners.remove(borrowedOwner)
-        } else {
-            ctx.borrowOwners.removeValue(forKey: name)
-        }
+        recordBorrowRef(binding: name, from: val, ctx: &ctx)
         if declared.isLinear { ctx.unconsumedLinear.insert(name) }
     }
 
@@ -410,9 +413,9 @@ extension Checker {
 
     private static func checkIdent(_ name: String, ctx: inout FunctionContext) -> AlType {
         checkConcurrentCapture(name, ctx: &ctx)
-        if let owner = ctx.borrowOwners[name], ctx.invalidatedBorrowOwners.contains(owner) {
+        if let ref = ctx.borrowRefs[name], ctx.borrowOwnerGen[ref.owner, default: 0] != ref.gen {
             ctx.error(
-                "use of dangling span view '\(name)' after its owner '\(owner)' was mutated or released"
+                "use of dangling span view '\(name)' after its owner '\(ref.owner)' was mutated or released"
             )
         }
         if !ctx.inGhostContext, ctx.ghostBindings.contains(name) {
@@ -448,7 +451,7 @@ extension Checker {
     }
 
     static func consumeLinear(_ name: String, ctx: inout FunctionContext) {
-        ctx.invalidatedBorrowOwners.insert(name)
+        invalidateBorrows(of: name, ctx: &ctx)
         if ctx.consumedLinear.contains(name) {
             ctx.error("linear value '\(name)' cannot be moved more than once")
         } else if ctx.unconsumedLinear.remove(name) != nil {

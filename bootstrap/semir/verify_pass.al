@@ -16,8 +16,8 @@ use bootstrap.semir.verify_pentagon
 /// Integrated Tier-0 (`AbstractBV`) + Tier-1 (`Pentagon`) proof-flag promotion pass over `SemIR` (`proven`).
 pub struct SemVerifyPass {
     /// Apple Silicon M1/M2 DMP pointer-exclusion threshold (`1 << 52`): values strictly below cannot form valid pointers.
-    pub fun dmpSafeLimit() -> u64 spec { effects no_alloc, no_recursion; ensures result == (1 << 52) } {
-        1 << 52
+    pub fun dmpSafeLimit() -> u64 spec { effects no_alloc, no_recursion; ensures result == ((1 as u64) << 52) } {
+        (1 as u64) << 52
     }
 
     private fun checkArithOverflow(

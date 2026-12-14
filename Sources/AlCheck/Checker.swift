@@ -29,10 +29,10 @@ public enum Checker {
         var env: [String: AlType] = [:]
         var immutableBindings: Set<String> = []
         var mutParamNames: Set<String> = []
-        /// Active `.utf8` / slice views borrowing a linear owner (`viewVar -> ownerVar`), plus owners whose
-        /// storage was mutated/released (`invalidatedBorrowOwners`): reading a view after mutation/release is an error!
-        var borrowOwners: [String: String] = [:]
-        var invalidatedBorrowOwners: Set<String> = []
+        /// Monotonic generation per owner variable (`owner -> gen`); incremented on any mutation, move,
+        /// `release`, or `mut` argument pass so older `.utf8`/slice/alias borrows stay permanently invalidated.
+        var borrowOwnerGen: [String: Int] = [:]
+        var borrowRefs: [String: (owner: String, gen: Int)] = [:]
         /// Outer mutable non-thread-safe bindings forbidden from being captured inside `TaskGroup.run` / `async let`.
         var concurrentOuterMutable: Set<String> = []
         var ghostBindings: Set<String> = []

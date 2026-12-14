@@ -273,7 +273,7 @@ pub struct SemTnum {
         if hi <= 0xFF { return 8 }
         if hi <= 0xFFFF { return 16 }
         if hi <= 0xFFFF_FFFF { return 32 }
-        if hi < (1 << 52) { return 52 }
+        if hi < ((1 as u64) << 52) { return 52 }
         64
     }
 }
