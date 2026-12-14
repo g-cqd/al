@@ -54,19 +54,41 @@ public enum ConstantTimeIRAuditor {
                     )
                 )
             }
-            if block.body.contains("= getelementptr inbounds ") && block.body.contains("= load ") {
-                let hasSLH = block.body.contains("%slh_idx")
-                if !hasSLH {
-                    violations.append(
-                        ConstantTimeIRViolation(
-                            functionName: sym,
-                            reason: "missing VellSSLH speculative-load index masking ('%slh_idx') before span load"
-                        )
+            if hasUnmaskedDynamicSpanLoad(in: block.body) {
+                violations.append(
+                    ConstantTimeIRViolation(
+                        functionName: sym,
+                        reason: "missing VellSSLH speculative-load index masking ('%slh_idx') before span load"
                     )
-                }
+                )
             }
         }
         return violations
+    }
+
+    /// Returns `true` if `body` loads from a dynamically-indexed GEP (`%gep = getelementptr ..., i64 %reg`
+    /// followed by `= load ..., ptr %gep`) without VellSSLH `%slh_idx` masking.
+    private static func hasUnmaskedDynamicSpanLoad(in body: String) -> Bool {
+        if body.contains("%slh_idx") { return false }
+        var dynamicGepRegs: Set<String> = []
+        for rawLine in body.split(separator: "\n") {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            if let eqRange = line.range(of: " = getelementptr inbounds ") {
+                let reg = String(line[..<eqRange.lowerBound])
+                if let lastComma = line.lastIndex(of: ",") {
+                    let idxPart = line[line.index(after: lastComma)...].trimmingCharacters(in: .whitespaces)
+                    // Dynamic index register (e.g. `i64 %idx` or `i64 %gep_idx`) vs constant (`i64 0`).
+                    if idxPart.contains("%") {
+                        dynamicGepRegs.insert(reg)
+                    }
+                }
+            } else if line.contains(" = load "), !dynamicGepRegs.isEmpty {
+                for reg in dynamicGepRegs where line.hasSuffix("ptr \(reg)") || line.contains("ptr \(reg),") {
+                    return true
+                }
+            }
+        }
+        return false
     }
 
     /// Disassembles a compiled Mach-O/ELF `.o` file via `/usr/bin/objdump -d` and audits every

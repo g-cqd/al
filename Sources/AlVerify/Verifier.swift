@@ -29,6 +29,7 @@ public enum Verifier {
         var spanSliceOrigins: [String: (base: String, offsetSMT: String)] = [:]
         var usesArrays: Bool = false
         var structLayouts: [String: StructLayout] = [:]
+        var enumLayouts: [String: EnumLayout] = [:]
         var functions: [String: (decl: FunctionDecl, sig: FunctionSignature)] = [:]
         /// Functions already proven by FormalSAT in this verification run (never deferred/unverified).
         var verifiedFunctions: Set<String> = []
@@ -113,6 +114,7 @@ public enum Verifier {
                         policy: checked.module.policy,
                         sig: sig,
                         structLayouts: checked.structLayouts,
+                        enumLayouts: checked.enumLayouts,
                         fnTable: fnTable,
                         verifiedFunctions: verifiedFunctions,
                         contradictoryContracts: Set(contradictions.keys),
@@ -158,6 +160,7 @@ public enum Verifier {
                 policy: checked.module.policy,
                 sig: sig,
                 structLayouts: checked.structLayouts,
+                enumLayouts: checked.enumLayouts,
                 fnTable: fnTable,
                 verifiedFunctions: [],
                 protocolLaws: protoLaws[item.qualified] ?? [],
@@ -206,57 +209,6 @@ public enum Verifier {
         return (items, table)
     }
 
-    /// Proves bit-for-bit equivalence between `lhs` and `rhs` across all $2^N$ bitvector inputs.
-    public static func verifyEquivalence(
-        _ lhs: FunctionDecl,
-        _ rhs: FunctionDecl,
-        sig: FunctionSignature
-    ) -> VerificationStatus {
-        guard sig.returnType.portableBitWidth != nil || sig.returnType.unwrappedSecret == .bool else {
-            return .solverError("unsupported return type for bitvector equivalence")
-        }
-        var ctx = SMTContext()
-        var env: [String: SMTBinding] = [:]
-        for (param, ty) in zip(lhs.params, sig.params) {
-            ctx.decls.append("(declare-const \(param.name) \(smtSort(for: ty)))")
-            env[param.name] = SMTBinding(smt: param.name, type: ty)
-        }
-        if let reqs = lhs.spec?.requires {
-            for req in reqs {
-                ctx.assumptions.append("(assert \(lowerExpr(req, env: env, ctx: &ctx)))")
-            }
-        }
-        var lhsEnv = env
-        let lhsVal = lowerFunctionBody(lhs.body, env: &lhsEnv, ctx: &ctx, returnType: sig.returnType)
-        var rhsEnv = env
-        let rhsVal = lowerFunctionBody(rhs.body, env: &rhsEnv, ctx: &ctx, returnType: sig.returnType)
-
-        let script = buildScript(ctx: ctx, negatedFormula: "(not (= \(lhsVal) \(rhsVal)))")
-        return runSMT(script: script, obligationName: "equiv(\(lhs.name), \(rhs.name))").0
-    }
-
-    static func scalarStructLayout(for ty: AlType, layouts: [String: StructLayout]) -> StructLayout? {
-        let name: String
-        switch ty.unwrappedSecret {
-            case .structType(let n), .linear(let n): name = n
-            default: return nil
-        }
-        guard let layout = layouts[name], !layout.fields.isEmpty else { return nil }
-        let allScalar = layout.fields.allSatisfy {
-            $0.type.portableBitWidth != nil || $0.type.unwrappedSecret == .bool
-        }
-        return allScalar ? layout : nil
-    }
-
-    private static func isVerifiableParam(_ ty: AlType, layouts: [String: StructLayout]) -> Bool {
-        if ty.portableBitWidth != nil || ty.unwrappedSecret == .bool { return true }
-        if case .structType(let name) = ty.unwrappedSecret, capabilityTypes.contains(name) { return true }
-        if case .span(let elem) = ty.unwrappedSecret {
-            return elem.portableBitWidth != nil || elem.unwrappedSecret == .bool
-        }
-        return scalarStructLayout(for: ty, layouts: layouts) != nil
-    }
-
     private struct VerifyRequest {
         let fn: FunctionDecl
         let qualifiedName: String
@@ -264,6 +216,7 @@ public enum Verifier {
         let policy: SafetyPolicy
         let sig: FunctionSignature
         let structLayouts: [String: StructLayout]
+        let enumLayouts: [String: EnumLayout]
         let fnTable: [String: (decl: FunctionDecl, sig: FunctionSignature)]
         let verifiedFunctions: Set<String>
         var contradictoryContracts: Set<String> = []
@@ -276,6 +229,7 @@ public enum Verifier {
 
         var ctx = SMTContext()
         ctx.structLayouts = req.structLayouts
+        ctx.enumLayouts = req.enumLayouts
         ctx.functions = req.fnTable
         ctx.verifiedFunctions = req.verifiedFunctions
         ctx.contradictoryContracts = req.contradictoryContracts
@@ -299,12 +253,9 @@ public enum Verifier {
 
         var combinedSMT = ""
         var rupCertCount = 0
+        let sliceIndex = SliceIndex(decls: ctx.decls, assumptions: ctx.assumptions)
         for ob in obligations {
-            let sliced = sliceContext(
-                decls: ctx.decls,
-                assumptions: ctx.assumptions,
-                negatedFormula: "(not \(ob.formula))"
-            )
+            let sliced = sliceIndex.slice(negatedFormula: "(not \(ob.formula))")
             let script = renderScript(sliced: sliced, negatedFormula: "(not \(ob.formula))")
             combinedSMT += script
             let status: VerificationStatus
@@ -341,7 +292,7 @@ public enum Verifier {
 }
 
 extension Verifier {
-    private static func buildScript(ctx: SMTContext, negatedFormula: String) -> String {
+    static func buildScript(ctx: SMTContext, negatedFormula: String) -> String {
         let sliced = sliceContext(decls: ctx.decls, assumptions: ctx.assumptions, negatedFormula: negatedFormula)
         return renderScript(sliced: sliced, negatedFormula: negatedFormula)
     }
@@ -354,7 +305,7 @@ extension Verifier {
         return script
     }
 
-    private static func runSMT(
+    static func runSMT(
         script: String,
         obligationName: String,
         certifyRUP: Bool = false
@@ -421,6 +372,7 @@ extension Verifier {
                 policy: checked.module.policy,
                 sig: sig,
                 structLayouts: checked.structLayouts,
+                enumLayouts: checked.enumLayouts,
                 fnTable: fnTable,
                 verifiedFunctions: [],
                 protocolLaws: extraLaws,
@@ -487,7 +439,8 @@ extension Verifier {
                 smtHash: "safe-runtime-bounds"
             )
         }
-        for ty in req.sig.params where !isVerifiableParam(ty, layouts: req.structLayouts) {
+        for ty in req.sig.params
+        where !isVerifiableParam(ty, layouts: req.structLayouts, enumLayouts: req.enumLayouts) {
             return FunctionProofReceipt(
                 functionName: req.qualifiedName,
                 obligationsChecked: 0,
@@ -498,6 +451,7 @@ extension Verifier {
         let retOK =
             req.sig.returnType.portableBitWidth != nil || req.sig.returnType.unwrappedSecret == .bool
             || req.sig.returnType == .void
+            || isUnitEnum(req.sig.returnType, enumLayouts: req.enumLayouts)
             || scalarStructLayout(for: req.sig.returnType, layouts: req.structLayouts) != nil
         if !retOK {
             return FunctionProofReceipt(

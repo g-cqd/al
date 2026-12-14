@@ -8,20 +8,32 @@ public enum Lexer {
     }
 
     public static func lex(_ bytes: [UInt8]) -> LexResult {
-        var mutableBytes = bytes
-        let cap = max(16, bytes.count + 16)
-        var packed = [UInt64](repeating: 0, count: cap)
+        // Adaptive output capacity: average token length is ~5 bytes, so `bytes.count / 2 + 64` avoids
+        // allocating 8 bytes per input byte on large files while retrying with full capacity if dense.
+        let initialCap = max(64, bytes.count / 2 + 64)
+        var packed = [UInt64](repeating: 0, count: initialCap)
         var scratch = [UInt8](repeating: 0, count: 8)
 
-        let count: Int = mutableBytes.withUnsafeMutableBufferPointer { srcBuf in
-            packed.withUnsafeMutableBufferPointer { outBuf in
-                scratch.withUnsafeMutableBufferPointer { scrBuf in
-                    let srcSpan = al_span_u8(ptr: srcBuf.baseAddress, count: srcBuf.count)
-                    let outSpan = al_span_u64(ptr: outBuf.baseAddress, count: outBuf.count)
-                    let scrSpan = al_span_u8(ptr: scrBuf.baseAddress, count: scrBuf.count)
-                    return Int(al_lex_tokenize(srcSpan, outSpan, scrSpan))
+        func runKernel(out: inout [UInt64]) -> Int {
+            bytes.withUnsafeBufferPointer { srcBuf in
+                out.withUnsafeMutableBufferPointer { outBuf in
+                    scratch.withUnsafeMutableBufferPointer { scrBuf in
+                        let srcSpan = al_span_u8(
+                            ptr: UnsafeMutablePointer(mutating: srcBuf.baseAddress),
+                            count: srcBuf.count
+                        )
+                        let outSpan = al_span_u64(ptr: outBuf.baseAddress, count: outBuf.count)
+                        let scrSpan = al_span_u8(ptr: scrBuf.baseAddress, count: scrBuf.count)
+                        return Int(al_lex_tokenize(srcSpan, outSpan, scrSpan))
+                    }
                 }
             }
+        }
+
+        var count = runKernel(out: &packed)
+        if count >= initialCap - 1, initialCap < bytes.count + 16 {
+            packed = [UInt64](repeating: 0, count: bytes.count + 16)
+            count = runKernel(out: &packed)
         }
 
         var tokens: [Token] = []

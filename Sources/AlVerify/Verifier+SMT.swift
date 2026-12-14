@@ -81,6 +81,7 @@ extension Verifier {
 
     static func smtSort(for type: AlType) -> String {
         if let width = type.portableBitWidth { return "(_ BitVec \(width))" }
+        if case .enumType = type.unwrappedSecret { return "(_ BitVec 8)" }
         return "Bool"
     }
 
@@ -384,9 +385,13 @@ extension Verifier {
         functions: [String: (decl: FunctionDecl, sig: FunctionSignature)] = [:]
     ) -> AlType {
         switch expr {
-            case .ident(let name): return env[name]?.type ?? hint
+            case .ident(let name):
+                if let ty = env[name]?.type { return ty }
+                if let constEntry = functions["__const_\(name)"] { return constEntry.sig.returnType }
+                return hint
             case .member(.ident(let base), let field):
                 if let fieldBinding = env["\(base).\(field)"] { return fieldBinding.type }
+                if let constEntry = functions["\(base).__const_\(field)"] { return constEntry.sig.returnType }
                 if field == "count", env[base] != nil { return .usize }
                 if let baseTy = env[base]?.type {
                     let owner: String?
@@ -415,11 +420,15 @@ extension Verifier {
                 return functions[fnName]?.sig.returnType ?? hint
             case .call(.member(.ident(let typeName), let methodName), _, _):
                 return functions["\(typeName).\(methodName)"]?.sig.returnType ?? hint
+            case .unary(let op, let inner):
+                return op == .not ? .bool : inferExprType(inner, env: env, hint: hint, functions: functions)
             case .binary(let op, let lhs, let rhs):
                 switch op {
                     case .eq, .ne, .lt, .le, .gt, .ge, .and, .or, .imply, .equiv: return .bool
                     default:
-                        if case .intLit = lhs { return inferExprType(rhs, env: env, hint: hint, functions: functions) }
+                        if isLiteralOnlyExpr(lhs) {
+                            return inferExprType(rhs, env: env, hint: hint, functions: functions)
+                        }
                         return inferExprType(lhs, env: env, hint: hint, functions: functions)
                 }
             case .ifExpr(_, let thenB, _):
@@ -440,16 +449,10 @@ extension Verifier {
             case .intLit(let val): return bvConst(val, width: width)
             case .boolLit(let b): return b ? "true" : "false"
             case .charLit(let c): return bvConst(Int64(c), width: 8)
-            case .ident(let name): return env[name]?.smt ?? name
+            case .ident(let name):
+                return lowerIdentOrConst(name, env: env, ctx: &ctx)
             case .member(.ident(let base), let field):
-                if let fieldBinding = env["\(base).\(field)"] { return fieldBinding.smt }
-                if field == "count", let lenSym = ctx.spanLengths[base] { return lenSym }
-                if let owner = resolveStructOwner(name: base, env: env, ctx: ctx),
-                    let getterEntry = ctx.functions["\(owner).__get_\(field)"]
-                {
-                    return lowerComputedGetter(base: base, owner: owner, entry: getterEntry, env: env, ctx: &ctx)
-                }
-                return ctx.havoc(hint, prefix: "unknown_member")
+                return lowerMemberOrConst(base: base, field: field, env: env, ctx: &ctx, hint: hint)
             case .index(.ident(let base), let idx):
                 let idxSMT = lowerExpr(idx, env: env, ctx: &ctx, hint: .usize)
                 if let lenSym = ctx.spanLengths[base] {

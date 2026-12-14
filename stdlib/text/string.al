@@ -37,8 +37,9 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     /// Creates an empty [[String]] pre-allocated for at least `capacity` bytes (`var s = String(capacity: 64)`).
     pub fun create(capacity: usize) -> String
     spec { ensures result.byteCount == 0 } {
+        if capacity > 1_000_000_000 { return String(dataPtr: 0, byteCount: 0, byteCapacity: 0) }
         let initialCapacity: usize = capacity < 16 ? 16 : capacity
-        let ptr: u64 = RawBuf.alloc(bytes: initialCapacity as u64)
+        let ptr: u64 = RawBuf.alloc(bytes: (initialCapacity + 1) as u64)
         if ptr == 0 { return String(dataPtr: 0, byteCount: 0, byteCapacity: 0) }
         RawBuf.store_u8(ptr, at: 0, 0)
         String(dataPtr: ptr, byteCount: 0, byteCapacity: initialCapacity)
@@ -103,9 +104,14 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     }
 
     private fun growTo(mut self, minCapacity: usize) -> bool {
-        var nextCapacity: usize = self.byteCapacity < 16 ? 16 : self.byteCapacity
-        for nextCapacity < minCapacity limit 32 { nextCapacity = nextCapacity *% 2 }
-        let bytes: u64 = (nextCapacity +% 1) as u64
+        if minCapacity > 1_000_000_000 { return false }
+        var nextCapacity: usize = self.byteCapacity < 16 ? 16 : (self.byteCapacity > 1_000_000_000 ? 1_000_000_000 : self.byteCapacity)
+        for nextCapacity < minCapacity
+        invariant nextCapacity >= 16 && nextCapacity <= 1_000_000_000
+        limit 32 {
+            nextCapacity = nextCapacity >= 500_000_000 ? 1_000_000_000 : (nextCapacity * 2)
+        }
+        let bytes: u64 = (nextCapacity + 1) as u64
         let next: u64 = self.dataPtr == 0 ? RawBuf.alloc(bytes: bytes) : RawBuf.realloc(self.dataPtr, bytes: bytes)
         if next == 0 { return false }
         self.dataPtr = next
@@ -114,17 +120,20 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     }
 
     private fun ensureCapacity(mut self, extra: usize) throws(StringError) {
-        let needed: usize = self.byteCount +% extra
+        if extra > 1_000_000_000 { throw .allocationFailed }
+        if self.byteCount > 1_000_000_000 - extra { throw .allocationFailed }
+        let needed: usize = self.byteCount + extra
         if needed <= self.byteCapacity && self.dataPtr != 0 { return }
         if !self.growTo(minCapacity: needed) { throw .allocationFailed }
     }
 
     /// `ExpressibleByArrayLiteral` non-throwing byte append (`string.append(byte)`).
     pub fun append(mut self, _ byte: u8) {
-        let needed: usize = self.byteCount +% 1
+        if self.byteCount >= 1_000_000_000 { return }
+        let needed: usize = self.byteCount + 1
         if (needed > self.byteCapacity || self.dataPtr == 0) && !self.growTo(minCapacity: needed) { return }
         RawBuf.store_u8(self.dataPtr, at: self.byteCount as u64, byte)
-        self.byteCount = self.byteCount +% 1
+        self.byteCount = needed
         RawBuf.store_u8(self.dataPtr, at: self.byteCount as u64, 0)
     }
 
@@ -132,7 +141,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     pub fun pushByte(mut self, _ byte: u8) throws(StringError) {
         try self.ensureCapacity(extra: 1)
         RawBuf.store_u8(self.dataPtr, at: self.byteCount as u64, byte)
-        self.byteCount += 1
+        self.byteCount = self.byteCount +% 1
         RawBuf.store_u8(self.dataPtr, at: self.byteCount as u64, 0)
     }
 
@@ -143,7 +152,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
             let ch: u8 = RawBuf.str_byte(text, at: i as u64)
             RawBuf.store_u8(self.dataPtr, at: (self.byteCount +% i) as u64, ch)
         }
-        self.byteCount += length
+        self.byteCount = self.byteCount +% length
         RawBuf.store_u8(self.dataPtr, at: self.byteCount as u64, 0)
     }
 
@@ -169,7 +178,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
                 RawBuf.store_u8(self.dataPtr, at: (self.byteCount +% i) as u64, d)
             }
         }
-        self.byteCount += digitCount
+        self.byteCount = self.byteCount +% digitCount
         RawBuf.store_u8(self.dataPtr, at: self.byteCount as u64, 0)
     }
 

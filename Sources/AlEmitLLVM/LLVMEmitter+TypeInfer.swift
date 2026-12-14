@@ -29,23 +29,40 @@ extension LLVMEmitter {
         return hint
     }
 
+    private static func inferIdentOrMemberType(ident name: String, ir: IRBuilder, hint: AlType) -> AlType {
+        if let ty = ir.locals[name]?.type { return ty }
+        if let sig = ir.fnSigs["__const_\(name)"]
+            ?? ir.enclosingType.flatMap({ ir.fnSigs["\($0).__const_\(name)"] })
+        {
+            return sig.returnType
+        }
+        return hint
+    }
+
+    private static func inferMemberExprType(base: Expr, name: String, ir: IRBuilder, hint: AlType) -> AlType {
+        if name == "count", case .ident(let sName) = base, ir.locals[sName]?.lenName != nil { return .usize }
+        if name == "ptr", case .ident(let sName) = base, ir.locals[sName]?.lenName != nil {
+            return .structType("Str")
+        }
+        if case .ident(let enumName) = base, ir.enumLayouts[enumName]?.case(name) != nil {
+            return .enumType(enumName)
+        }
+        if case .ident(let owner) = base, let sig = ir.fnSigs["\(owner).__const_\(name)"] {
+            return sig.returnType
+        }
+        let baseTy = inferExprType(base, ir: ir, hint: .void)
+        if let owner = structTypeName(baseTy) {
+            if let field = ir.structLayouts[owner]?.field(name) { return field.type }
+            if let getter = ir.fnSigs["\(owner).__get_\(name)"] { return getter.returnType }
+        }
+        return hint
+    }
+
     static func inferExprType(_ expr: Expr, ir: IRBuilder, hint: AlType) -> AlType {
         switch expr {
-            case .ident(let name): return ir.locals[name]?.type ?? hint
+            case .ident(let name): return inferIdentOrMemberType(ident: name, ir: ir, hint: hint)
             case .member(let base, let name):
-                if name == "count", case .ident(let sName) = base, ir.locals[sName]?.lenName != nil { return .usize }
-                if name == "ptr", case .ident(let sName) = base, ir.locals[sName]?.lenName != nil {
-                    return .structType("Str")
-                }
-                if case .ident(let enumName) = base, ir.enumLayouts[enumName]?.case(name) != nil {
-                    return .enumType(enumName)
-                }
-                let baseTy = inferExprType(base, ir: ir, hint: .void)
-                if let owner = structTypeName(baseTy) {
-                    if let field = ir.structLayouts[owner]?.field(name) { return field.type }
-                    if let getterSig = ir.fnSigs["\(owner).__get_\(name)"] { return getterSig.returnType }
-                }
-                return hint
+                return inferMemberExprType(base: base, name: name, ir: ir, hint: hint)
             case .index(let base, _):
                 if case .span(let elem) = inferExprType(base, ir: ir, hint: .span(.u8)).unwrappedSecret {
                     return elem

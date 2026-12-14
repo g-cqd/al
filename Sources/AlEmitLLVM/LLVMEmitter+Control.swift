@@ -49,6 +49,40 @@ extension LLVMEmitter {
         return result
     }
 
+    static func emitMutArgPointer(_ expr: Expr, expectedType: AlType, into ir: inout IRBuilder) -> String {
+        let target: Expr
+        if case .mutExpr(let inner) = expr {
+            target = inner
+        } else {
+            target = expr
+        }
+        if case .ident(let varName) = target, let slot = ir.locals[varName], slot.isPointer {
+            return slot.irName
+        }
+        if case .member(.ident(let baseName), let fieldName) = target,
+            let slot = ir.locals[baseName], slot.isPointer,
+            let sName = structTypeName(slot.type),
+            let layout = ir.structLayouts[sName],
+            let fIdx = layout.fieldIndex(fieldName)
+        {
+            let fPtr = ir.fresh("mut_fp")
+            ir.emit("\(fPtr) = getelementptr inbounds %struct.\(sName), ptr \(slot.irName), i32 0, i32 \(fIdx)")
+            return fPtr
+        }
+        let rawVal = emitExpr(target, hint: expectedType, into: &ir)
+        let coerced = coerceValue(
+            rawVal,
+            from: inferExprType(target, ir: ir, hint: expectedType),
+            to: expectedType,
+            into: &ir
+        )
+        let tyIR = llvmType(expectedType, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
+        let tmp = ir.fresh("mut_tmp")
+        ir.emit("\(tmp) = alloca \(tyIR)")
+        ir.emit("store \(tyIR) \(coerced), ptr \(tmp)")
+        return tmp
+    }
+
     static func emitAllActiveDefers(retType: AlType, into ir: inout IRBuilder) {
         emitActiveDefers(fromDepth: 0, isErrorPath: false, retType: retType, into: &ir)
     }

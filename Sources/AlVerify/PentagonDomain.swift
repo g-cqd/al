@@ -4,6 +4,7 @@
 struct PentagonRel: Sendable {
     var strictLess: [String: Set<String>] = [:]
     var lessOrEqual: [String: Set<String>] = [:]
+    var arrayWidths: [String: Int] = [:]
 
     mutating func addStrictLess(_ a: String, _ b: String) -> Bool {
         if a == b { return false }

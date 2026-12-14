@@ -135,7 +135,7 @@ extension Verifier {
             let rawCond = armCondition(
                 arm,
                 subject: subSMT,
-                subWidth: subType.portableBitWidth ?? 32,
+                subType: subType,
                 env: env,
                 ctx: &ctx
             )
@@ -200,10 +200,16 @@ extension Verifier {
     private static func armCondition(
         _ arm: SwitchArm,
         subject: String,
-        subWidth: Int,
+        subType: AlType,
         env: [String: SMTBinding],
         ctx: inout SMTContext
     ) -> String {
+        let subWidth: Int =
+            if case .enumType = subType.unwrappedSecret {
+                8
+            } else {
+                subType.portableBitWidth ?? 32
+            }
         let isWildcard = arm.patterns.contains {
             if case .wildcard = $0 { return true }
             return false
@@ -216,7 +222,14 @@ extension Verifier {
                 case .intLit(let v): patConds.append("(= \(subject) \(bvConst(v, width: subWidth)))")
                 case .charLit(let c): patConds.append("(= \(subject) \(bvConst(Int64(c), width: subWidth)))")
                 case .wildcard: patConds.append("true")
-                case .enumCase: opaque = true
+                case .enumCase(let cName, _):
+                    if case .enumType(let eName) = subType.unwrappedSecret,
+                        let tag = ctx.enumLayouts[eName]?.case(cName)?.tag
+                    {
+                        patConds.append("(= \(subject) \(bvConst(tag, width: 8)))")
+                    } else {
+                        opaque = true
+                    }
             }
         }
         var cond: String

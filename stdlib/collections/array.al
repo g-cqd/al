@@ -33,7 +33,10 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, EmptyInit
     } {
         let initialCapacity: usize = capacity < 4 ? 4 : capacity
         let stride: u64 = RawBuf.elem_size<T>()
-        let ptr: u64 = RawBuf.alloc(bytes: (initialCapacity as u64) *% stride)
+        if stride == 0 || (initialCapacity as u64) > (0x3FFF_FFFF_FFFF_FFFF / stride) {
+            return Array<T>(dataPtr: 0, elementCount: 0, elementCapacity: 0)
+        }
+        let ptr: u64 = RawBuf.alloc(bytes: (initialCapacity as u64) * stride)
         Array<T>(dataPtr: ptr, elementCount: 0, elementCapacity: ptr != 0 ? initialCapacity : 0)
     }
 
@@ -64,9 +67,11 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, EmptyInit
     }
 
     private fun grow(mut self) {
-        let nextCapacity: usize = self.elementCapacity < 4 ? 4 : (self.elementCapacity *% 2)
+        if self.elementCapacity >= 0x1FFF_FFFF_FFFF_FFFF { return }
+        let nextCapacity: usize = self.elementCapacity < 4 ? 4 : (self.elementCapacity * 2)
         let stride: u64 = RawBuf.elem_size<T>()
-        let bytes: u64 = (nextCapacity as u64) *% stride
+        if stride == 0 || (nextCapacity as u64) > (0x3FFF_FFFF_FFFF_FFFF / stride) { return }
+        let bytes: u64 = (nextCapacity as u64) * stride
         let ptr: u64 = self.dataPtr == 0 ? RawBuf.alloc(bytes: bytes) : RawBuf.realloc(self.dataPtr, bytes: bytes)
         if ptr != 0 {
             self.dataPtr = ptr

@@ -368,7 +368,7 @@ extension Checker {
 
     private static let builtinNamespaces: Set<String> = [
         "Span", "StackBuf", "HeapBuf", "RawBuf", "ConstantTime", "TaskGroup", "Simd", "Atomic",
-        "Mutex", "Semaphore", "ConsoleCap", "Math", "ObjC", "reflect", "self", "Self",
+        "Mutex", "Semaphore", "ConsoleCap", "Math", "ObjC", "Ane", "Gpu", "reflect", "self", "Self",
         "Array", "Dictionary", "String", "Range", "KeyPath", "i8", "i16", "i32", "i64",
         "u8", "u16", "u32", "u64", "usize", "isize", "f32", "f64", "bool", "Str"
     ]
@@ -384,6 +384,11 @@ extension Checker {
             ctx.error("use of already-moved linear value '\(name)'")
         }
         if let ty = ctx.env[name] { return ty }
+        if let constSig = ctx.fnSigs["__const_\(name)"]
+            ?? ctx.enclosingType.flatMap({ ctx.fnSigs["\($0).__const_\(name)"] })
+        {
+            return constSig.returnType
+        }
         if ctx.fnSigs[name] != nil || ctx.structLayouts[name] != nil || ctx.enumLayouts[name] != nil
             || ctx.linearTypes.contains(name) || builtinNamespaces.contains(name)
             || (ctx.enclosingType.map { ctx.fnSigs["\($0).\(name)"] != nil } ?? false)
@@ -423,6 +428,9 @@ extension Checker {
         }
         if case .ident(let enumName) = base, ctx.enumLayouts[enumName]?.case(name) != nil {
             return .enumType(enumName)
+        }
+        if case .ident(let owner) = base, let constSig = ctx.fnSigs["\(owner).__const_\(name)"] {
+            return constSig.returnType
         }
         let baseTy = checkExpr(base, ctx: &ctx)
         if name == "count", case .span = baseTy { return .usize }

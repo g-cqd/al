@@ -1,7 +1,70 @@
-internal import AlCheck
-internal import AlParse
+public import AlCheck
+public import AlParse
 
 extension Verifier {
+    /// Proves bit-for-bit equivalence between `lhs` and `rhs` across all $2^N$ bitvector inputs.
+    public static func verifyEquivalence(
+        _ lhs: FunctionDecl,
+        _ rhs: FunctionDecl,
+        sig: FunctionSignature
+    ) -> VerificationStatus {
+        guard sig.returnType.portableBitWidth != nil || sig.returnType.unwrappedSecret == .bool else {
+            return .solverError("unsupported return type for bitvector equivalence")
+        }
+        var ctx = SMTContext()
+        var env: [String: SMTBinding] = [:]
+        for (param, ty) in zip(lhs.params, sig.params) {
+            ctx.decls.append("(declare-const \(param.name) \(smtSort(for: ty)))")
+            env[param.name] = SMTBinding(smt: param.name, type: ty)
+        }
+        if let reqs = lhs.spec?.requires {
+            for req in reqs {
+                ctx.assumptions.append("(assert \(lowerExpr(req, env: env, ctx: &ctx)))")
+            }
+        }
+        var lhsEnv = env
+        let lhsVal = lowerFunctionBody(lhs.body, env: &lhsEnv, ctx: &ctx, returnType: sig.returnType)
+        var rhsEnv = env
+        let rhsVal = lowerFunctionBody(rhs.body, env: &rhsEnv, ctx: &ctx, returnType: sig.returnType)
+
+        let script = buildScript(ctx: ctx, negatedFormula: "(not (= \(lhsVal) \(rhsVal)))")
+        return runSMT(script: script, obligationName: "equiv(\(lhs.name), \(rhs.name))").0
+    }
+
+    static func scalarStructLayout(for ty: AlType, layouts: [String: StructLayout]) -> StructLayout? {
+        let name: String
+        switch ty.unwrappedSecret {
+            case .structType(let n), .linear(let n): name = n
+            default: return nil
+        }
+        guard let layout = layouts[name], !layout.fields.isEmpty else { return nil }
+        let allScalar = layout.fields.allSatisfy {
+            $0.type.portableBitWidth != nil || $0.type.unwrappedSecret == .bool
+        }
+        return allScalar ? layout : nil
+    }
+
+    static func isUnitEnum(_ ty: AlType, enumLayouts: [String: EnumLayout]) -> Bool {
+        guard case .enumType(let name) = ty.unwrappedSecret,
+            let layout = enumLayouts[name], !layout.cases.isEmpty
+        else { return false }
+        return layout.cases.allSatisfy { $0.payloadType == nil }
+    }
+
+    static func isVerifiableParam(
+        _ ty: AlType,
+        layouts: [String: StructLayout],
+        enumLayouts: [String: EnumLayout]
+    ) -> Bool {
+        if ty.portableBitWidth != nil || ty.unwrappedSecret == .bool { return true }
+        if isUnitEnum(ty, enumLayouts: enumLayouts) { return true }
+        if case .structType(let name) = ty.unwrappedSecret, capabilityTypes.contains(name) { return true }
+        if case .span(let elem) = ty.unwrappedSecret {
+            return elem.portableBitWidth != nil || elem.unwrappedSecret == .bool
+        }
+        return scalarStructLayout(for: ty, layouts: layouts) != nil
+    }
+
     static func orderByCallDependencies(
         _ items: [(qualified: String, enclosing: String?, fn: FunctionDecl)]
     ) -> [(qualified: String, enclosing: String?, fn: FunctionDecl)] {

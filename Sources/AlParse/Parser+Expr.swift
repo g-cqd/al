@@ -99,7 +99,7 @@ extension Parser {
                 expr = try parseSubscriptOrSlice(base: expr)
                 continue
             }
-            if current.kind == .lt, current.adjacentPrev {
+            if current.kind == .lt, looksLikeGenericArgList() {
                 let genExpr = try parseGenericCallOrType(callee: expr)
                 expr = genExpr
                 continue
@@ -166,6 +166,33 @@ extension Parser {
         }
         try expect(.rBracket, "']'")
         return .index(base: base, index: first)
+    }
+
+    /// Disambiguates `foo<T>(x)` / `Array<u8>.empty()` from less-than comparisons `a<b` without
+    /// relying on whitespace: scans balanced `< Type, ... >` and requires `(`, `.`, or `{` after `>`.
+    private func looksLikeGenericArgList() -> Bool {
+        var offset = 1
+        var angleDepth = 1
+        while offset < 64 {
+            let tok = peek(offset)
+            switch tok.kind {
+                case .ident, .comma, .intLit, .hash, .lBracket, .rBracket, .colon, .dot:
+                    offset += 1
+                case .lt:
+                    angleDepth += 1
+                    offset += 1
+                case .gt:
+                    angleDepth -= 1
+                    offset += 1
+                    if angleDepth == 0 {
+                        let next = peek(offset).kind
+                        return next == .lParen || next == .dot || next == .lBrace
+                    }
+                default:
+                    return false
+            }
+        }
+        return false
     }
 
     private mutating func parseGenericCallOrType(callee: Expr) throws(ParseError) -> Expr {

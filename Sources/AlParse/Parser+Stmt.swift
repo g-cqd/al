@@ -62,9 +62,27 @@ extension Parser {
                     advance()
                     return .memberAssign(target: target, field: field, op: op, value: try parseExpr())
                 }
-                if case .index(.ident(let target), let idxExpr) = expr, current.kind == .eq {
+                if case .index(.ident(let target), let idxExpr) = expr, let op = assignmentOp(current.kind) {
                     advance()
-                    return .indexAssign(target: target, index: idxExpr, value: try parseExpr())
+                    let rhs = try parseExpr()
+                    if op == .set {
+                        return .indexAssign(target: target, index: idxExpr, value: rhs)
+                    }
+                    let binOp: BinaryOp =
+                        switch op {
+                            case .add: .add
+                            case .sub: .sub
+                            case .mul: .mul
+                            case .bitOr: .bitOr
+                            case .bitAnd: .bitAnd
+                            case .bitXor: .bitXor
+                            case .set: .add
+                        }
+                    return .indexAssign(
+                        target: target,
+                        index: idxExpr,
+                        value: .binary(binOp, .index(base: .ident(target), index: idxExpr), rhs)
+                    )
                 }
                 return .expr(expr)
         }

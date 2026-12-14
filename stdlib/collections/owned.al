@@ -27,11 +27,14 @@ pub linear struct OwnedVec<T>: MutableCollection, EmptyInitializable, Releasable
     /// Infallibly appends `value` (auto-growing heap storage), enabling `var v: OwnedVec<f32> = [1.0, 2.0, 3.0]`.
     pub fun append(mut self, _ value: T) {
         if self.elementCount >= self.cap {
-            let nextCapacity: usize = self.cap < 4 ? 4 : self.cap *% 2
+            if self.cap >= 268_435_456 { return }
+            let nextCapacity: usize = self.cap < 4 ? 4 : self.cap * 2
             let stride: u64 = RawBuf.elem_size<T>()
+            if stride == 0 || (nextCapacity as u64) > (0x3FFF_FFFF_FFFF_FFFF / stride) { return }
+            let bytes: u64 = (nextCapacity as u64) * stride
             let nextPointer: u64 = self.dataPointer == 0
-                ? RawBuf.alloc(bytes: (nextCapacity as u64) *% stride)
-                : RawBuf.realloc(self.dataPointer, bytes: (nextCapacity as u64) *% stride)
+                ? RawBuf.alloc(bytes: bytes)
+                : RawBuf.realloc(self.dataPointer, bytes: bytes)
             if nextPointer == 0 { return }
             self.dataPointer = nextPointer; self.cap = nextCapacity
         }
@@ -43,14 +46,18 @@ pub linear struct OwnedVec<T>: MutableCollection, EmptyInitializable, Releasable
     pub fun create(initialCapacity: usize) throws(OwnedError) -> OwnedVec<T>
     spec { ensures result.elementCount == 0 && result.cap >= 4 } {
         let cap: usize = initialCapacity < 4 ? 4 : initialCapacity
-        let ptr: u64 = RawBuf.alloc(bytes: (cap as u64) *% RawBuf.elem_size<T>())
+        let stride: u64 = RawBuf.elem_size<T>()
+        if stride == 0 || (cap as u64) > (0x3FFF_FFFF_FFFF_FFFF / stride) { throw .allocationFailed }
+        let ptr: u64 = RawBuf.alloc(bytes: (cap as u64) * stride)
         if ptr == 0 { throw .allocationFailed }
         OwnedVec<T>(dataPointer: ptr, elementCount: 0, cap: cap)
     }
 
     pub fun count(self) -> usize spec { ensures result == self.elementCount } { self.elementCount }
     pub fun capacity(self) -> usize spec { ensures result == self.cap } { self.cap }
-    pub subscript(self, _ idx: usize) -> T { RawBuf.load<T>(self.dataPointer, at: idx as u64) }
+    pub subscript(self, _ idx: usize) -> T {
+        idx < self.elementCount && self.dataPointer != 0 ? RawBuf.load<T>(self.dataPointer, at: idx as u64) : (0 as T)
+    }
     pub subscript(mut self, _ idx: usize, _ val: T) {
         if idx < self.elementCount && self.dataPointer != 0 { RawBuf.store<T>(self.dataPointer, at: idx as u64, val) }
     }

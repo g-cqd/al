@@ -18,11 +18,12 @@ extension Parser {
 
         while current.kind != .rBrace && current.kind != .eof {
             var memberMods = try parseDeclModifiers()
-            if current.kind == .kwType || isIdent("type") || isIdent("typealias") {
-                advance()
-                let aliasName = try expectIdent("associated type name")
-                try expect(.eq, "'='")
-                typeAliases[aliasName] = try parseType()
+            if try parseStructTypeOrConst(
+                memberMods: &memberMods,
+                ownerIsolation: mods.isolation,
+                typeAliases: &typeAliases,
+                methods: &methods
+            ) {
                 consumeOptionalSemicolons()
                 continue
             }
@@ -219,6 +220,29 @@ extension Parser {
             spec: spec,
             body: body
         )
+    }
+
+    private mutating func parseStructTypeOrConst(
+        memberMods: inout DeclModifiers,
+        ownerIsolation: ActorIsolation,
+        typeAliases: inout [String: TypeExpr],
+        methods: inout [FunctionDecl]
+    ) throws(ParseError) -> Bool {
+        if current.kind == .kwType || isIdent("type") || isIdent("typealias") {
+            advance()
+            let aliasName = try expectIdent("associated type name")
+            try expect(.eq, "'='")
+            typeAliases[aliasName] = try parseType()
+            return true
+        }
+        if isIdent("const") {
+            if memberMods.isolation == .inherited && ownerIsolation != .inherited {
+                memberMods.isolation = ownerIsolation
+            }
+            methods.append(try parseConstDecl(mods: memberMods))
+            return true
+        }
+        return false
     }
 
     private mutating func parseStructFieldOrProperty(

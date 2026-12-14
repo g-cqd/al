@@ -1,9 +1,10 @@
+internal import AlCheck
+internal import AlParse
+
 /// Sound, equisatisfiable cone-of-influence SMT context slicer (`VerifiedSCION`, Dec 2026).
 ///
-/// Drops unreferenced SSA definitional extensions — both unguarded `(assert (= v rhs))` and
-/// guarded `(assert (=> guard (= v rhs)))` — whenever `v` is single-assignment and non-recursive
-/// (`v ∉ FV(guard) ∪ FV(rhs)`). Any parameter or variable constrained by a non-definitional
-/// precondition or referenced by the obligation is automatically seeded into the reachable cone.
+/// Precomputes an integer-indexed dependency graph (`SliceIndex`) ONCE per function using zero-copy
+/// UTF-8 byte scanning, turning per-obligation slicing from O(O * A * L) into O(A * L + O * |cone|).
 extension Verifier {
     struct SlicedContext {
         let decls: [String]
@@ -11,90 +12,177 @@ extension Verifier {
         let usesArrays: Bool
     }
 
+    struct SliceIndex {
+        let decls: [String]
+        let assumptions: [String]
+        let symToID: [String: Int]
+        let declForSym: [String]
+        let declIsArray: [Bool]
+        let defIdxForSym: [Int]
+        let defDepsForSym: [[Int]]
+        let isDefAssumption: [Bool]
+        let assumptionIsArray: [Bool]
+        var coreReachable: [Bool]
+        var coreKeptDefs: [Bool]
+        var coreNeedsArrays: Bool
+
+        init(decls: [String], assumptions: [String]) {
+            self.decls = decls
+            self.assumptions = assumptions
+
+            var symToID: [String: Int] = [:]
+            symToID.reserveCapacity(decls.count)
+            var declForSym: [String] = []
+            declForSym.reserveCapacity(decls.count)
+            var declIsArray: [Bool] = []
+            declIsArray.reserveCapacity(decls.count)
+
+            for decl in decls {
+                if let sym = Verifier.extractDeclaredSymbol(decl) {
+                    if let existing = symToID[sym] {
+                        declForSym[existing] = decl
+                        declIsArray[existing] = decl.contains("(Array ")
+                    } else {
+                        symToID[sym] = declForSym.count
+                        declForSym.append(decl)
+                        declIsArray.append(decl.contains("(Array "))
+                    }
+                }
+            }
+            let symCount = declForSym.count
+            self.symToID = symToID
+            self.declForSym = declForSym
+            self.declIsArray = declIsArray
+
+            var assumptionIsArray = [Bool](repeating: false, count: assumptions.count)
+            var defCounts = [Int](repeating: 0, count: symCount)
+            var parsedDefs: [(idx: Int, symID: Int, deps: [Int])] = []
+            parsedDefs.reserveCapacity(assumptions.count)
+
+            for (idx, a) in assumptions.enumerated() {
+                if a.contains("(Array ") { assumptionIsArray[idx] = true }
+                if let (sym, depsExpr) = Verifier.extractSSADefinition(a), let symID = symToID[sym] {
+                    let depIDs = Verifier.scanSymbolIDs(in: depsExpr, symToID: symToID)
+                    if !depIDs.contains(symID) {
+                        defCounts[symID] += 1
+                        parsedDefs.append((idx, symID, depIDs))
+                    }
+                }
+            }
+            self.assumptionIsArray = assumptionIsArray
+
+            var defIdxForSym = [Int](repeating: -1, count: symCount)
+            var defDepsForSym = [[Int]](repeating: [], count: symCount)
+            var isDefAssumption = [Bool](repeating: false, count: assumptions.count)
+            for d in parsedDefs where defCounts[d.symID] == 1 {
+                defIdxForSym[d.symID] = d.idx
+                defDepsForSym[d.symID] = d.deps
+                isDefAssumption[d.idx] = true
+            }
+            self.defIdxForSym = defIdxForSym
+            self.defDepsForSym = defDepsForSym
+            self.isDefAssumption = isDefAssumption
+
+            var coreReachable = [Bool](repeating: false, count: symCount)
+            var coreKeptDefs = [Bool](repeating: false, count: assumptions.count)
+            var coreNeedsArrays = false
+            self.coreReachable = coreReachable
+            self.coreKeptDefs = coreKeptDefs
+            self.coreNeedsArrays = false
+            Self.expandCoreCone(
+                index: self,
+                reachable: &coreReachable,
+                keptDefs: &coreKeptDefs,
+                needsArrays: &coreNeedsArrays
+            )
+            self.coreReachable = coreReachable
+            self.coreKeptDefs = coreKeptDefs
+            self.coreNeedsArrays = coreNeedsArrays
+        }
+
+        private static func expandCoreCone(
+            index: SliceIndex,
+            reachable: inout [Bool],
+            keptDefs: inout [Bool],
+            needsArrays: inout Bool
+        ) {
+            var worklist: [Int] = []
+            for (idx, a) in index.assumptions.enumerated() where !index.isDefAssumption[idx] {
+                if index.assumptionIsArray[idx] { needsArrays = true }
+                for id in Verifier.scanSymbolIDs(in: a, symToID: index.symToID) where !reachable[id] {
+                    reachable[id] = true
+                    worklist.append(id)
+                }
+            }
+            var cursor = 0
+            while cursor < worklist.count {
+                let id = worklist[cursor]
+                cursor += 1
+                if index.declIsArray[id] { needsArrays = true }
+                let defIdx = index.defIdxForSym[id]
+                if defIdx >= 0 {
+                    keptDefs[defIdx] = true
+                    if index.assumptionIsArray[defIdx] { needsArrays = true }
+                    for dep in index.defDepsForSym[id] where !reachable[dep] {
+                        reachable[dep] = true
+                        worklist.append(dep)
+                    }
+                }
+            }
+        }
+
+        func slice(negatedFormula: String) -> SlicedContext {
+            var reachable = coreReachable
+            var keptDefs = coreKeptDefs
+            var needsArrays = coreNeedsArrays || negatedFormula.contains("(Array ")
+            var worklist: [Int] = []
+
+            for id in Verifier.scanSymbolIDs(in: negatedFormula, symToID: symToID) where !reachable[id] {
+                reachable[id] = true
+                worklist.append(id)
+            }
+
+            var cursor = 0
+            while cursor < worklist.count {
+                let id = worklist[cursor]
+                cursor += 1
+                if declIsArray[id] { needsArrays = true }
+                let defIdx = defIdxForSym[id]
+                if defIdx >= 0 {
+                    keptDefs[defIdx] = true
+                    if assumptionIsArray[defIdx] { needsArrays = true }
+                    for dep in defDepsForSym[id] where !reachable[dep] {
+                        reachable[dep] = true
+                        worklist.append(dep)
+                    }
+                }
+            }
+
+            var keptDecls: [String] = []
+            keptDecls.reserveCapacity(declForSym.count)
+            for id in 0 ..< declForSym.count where reachable[id] {
+                keptDecls.append(declForSym[id])
+            }
+
+            var keptAssumptions: [String] = []
+            keptAssumptions.reserveCapacity(assumptions.count)
+            for idx in 0 ..< assumptions.count where !isDefAssumption[idx] || keptDefs[idx] {
+                keptAssumptions.append(assumptions[idx])
+            }
+
+            return SlicedContext(decls: keptDecls, assumptions: keptAssumptions, usesArrays: needsArrays)
+        }
+    }
+
     static func sliceContext(
         decls: [String],
         assumptions: [String],
         negatedFormula: String
     ) -> SlicedContext {
-        var declBySym: [String: String] = [:]
-        var declOrder: [String] = []
-        for decl in decls {
-            if let sym = extractDeclaredSymbol(decl) {
-                declBySym[sym] = decl
-                declOrder.append(sym)
-            }
-        }
-
-        // Identify single-assignment, acyclic definitional equations:
-        //   (assert (= sym rhs))  OR  (assert (=> guard (= sym rhs)))
-        // Equisatisfiability: if `sym` is referenced nowhere else and `sym ∉ FV(guard ∪ rhs)`,
-        // `∃ sym. (guard => sym = rhs)` is valid (witness: `sym = rhs`), so dropping it is 100% sound.
-        var defCounts: [String: Int] = [:]
-        var parsedDefs: [(idx: Int, sym: String, depsExpr: String)] = []
-        for (idx, a) in assumptions.enumerated() {
-            if let (sym, deps) = extractSSADefinition(a),
-                declBySym[sym] != nil,
-                !scanIdentifiers(in: deps).contains(sym)
-            {
-                defCounts[sym, default: 0] += 1
-                parsedDefs.append((idx, sym, deps))
-            }
-        }
-
-        var defBySym: [String: (idx: Int, depsExpr: String)] = [:]
-        var defIndices: Set<Int> = []
-        for d in parsedDefs where defCounts[d.sym] == 1 {
-            defBySym[d.sym] = (d.idx, d.depsExpr)
-            defIndices.insert(d.idx)
-        }
-
-        // Seed reachability from the negated obligation AND all non-definitional (core) assumptions.
-        var reachable: Set<String> = []
-        var worklist: [String] = []
-        func enqueueSymbols(in expr: String) {
-            for tok in scanIdentifiers(in: expr) where declBySym[tok] != nil {
-                if reachable.insert(tok).inserted {
-                    worklist.append(tok)
-                }
-            }
-        }
-
-        enqueueSymbols(in: negatedFormula)
-        for (idx, a) in assumptions.enumerated() where !defIndices.contains(idx) {
-            enqueueSymbols(in: a)
-        }
-
-        var keptDefIndices: Set<Int> = []
-        var cursor = 0
-        while cursor < worklist.count {
-            let sym = worklist[cursor]
-            cursor += 1
-            if let def = defBySym[sym] {
-                keptDefIndices.insert(def.idx)
-                enqueueSymbols(in: def.depsExpr)
-            }
-        }
-
-        var keptDecls: [String] = []
-        var needsArrays = false
-        for sym in declOrder where reachable.contains(sym) {
-            if let d = declBySym[sym] {
-                keptDecls.append(d)
-                if d.contains("(Array ") { needsArrays = true }
-            }
-        }
-
-        var keptAssumptions: [String] = []
-        for (idx, a) in assumptions.enumerated() where !defIndices.contains(idx) || keptDefIndices.contains(idx) {
-            keptAssumptions.append(a)
-            if a.contains("(Array ") { needsArrays = true }
-        }
-        if negatedFormula.contains("(Array ") { needsArrays = true }
-
-        return SlicedContext(decls: keptDecls, assumptions: keptAssumptions, usesArrays: needsArrays)
+        SliceIndex(decls: decls, assumptions: assumptions).slice(negatedFormula: negatedFormula)
     }
 
-    private static func extractDeclaredSymbol(_ decl: String) -> String? {
+    fileprivate static func extractDeclaredSymbol(_ decl: String) -> String? {
         let prefix = "(declare-const "
         guard decl.hasPrefix(prefix) else { return nil }
         let rest = decl.dropFirst(prefix.count)
@@ -110,7 +198,7 @@ extension Verifier {
         return String(s[lo ..< hi])
     }
 
-    private static func extractSSADefinition(_ assertion: String) -> (String, String)? {
+    fileprivate static func extractSSADefinition(_ assertion: String) -> (String, String)? {
         guard assertion.hasPrefix("(assert "), assertion.hasSuffix(")") else { return nil }
         let body = trimSpaces(assertion.dropFirst(8).dropLast())
         if let eq = parseTopLevelEq(body) {
@@ -155,18 +243,98 @@ extension Verifier {
         return (g, body)
     }
 
-    static func scanIdentifiers(in expr: String) -> [String] {
-        var out: [String] = []
-        var current = ""
-        for ch in expr {
-            if ch.isLetter || ch.isNumber || ch == "_" || ch == "." {
-                current.append(ch)
-            } else if !current.isEmpty {
-                out.append(current)
-                current = ""
+    @inline(__always)
+    private static func isIdentByte(_ b: UInt8) -> Bool {
+        (b >= 97 && b <= 122) || (b >= 65 && b <= 90) || (b >= 48 && b <= 57) || b == 95 || b == 46
+    }
+
+    /// Fast UTF-8 byte scanner resolving identifier tokens directly to declared symbol IDs.
+    fileprivate static func scanSymbolIDs(in expr: String, symToID: [String: Int]) -> [Int] {
+        var out: [Int] = []
+        let utf8 = expr.utf8
+        var idx = utf8.startIndex
+        let end = utf8.endIndex
+        while idx < end {
+            if isIdentByte(utf8[idx]) {
+                let start = idx
+                repeat {
+                    idx = utf8.index(after: idx)
+                } while idx < end && isIdentByte(utf8[idx])
+                if let id = symToID[String(decoding: utf8[start ..< idx], as: UTF8.self)] {
+                    out.append(id)
+                }
+            } else {
+                idx = utf8.index(after: idx)
             }
         }
-        if !current.isEmpty { out.append(current) }
+        return out
+    }
+
+    static func isLiteralOnlyExpr(_ expr: Expr) -> Bool {
+        switch expr {
+            case .intLit, .charLit: return true
+            case .unary(let op, let inner): return op != .not && isLiteralOnlyExpr(inner)
+            case .binary(let op, let lhs, let rhs):
+                switch op {
+                    case .eq, .ne, .lt, .le, .gt, .ge, .and, .or, .imply, .equiv: return false
+                    default: return isLiteralOnlyExpr(lhs) && isLiteralOnlyExpr(rhs)
+                }
+            default: return false
+        }
+    }
+
+    static func lowerIdentOrConst(_ name: String, env: [String: SMTBinding], ctx: inout SMTContext) -> String {
+        if let bound = env[name] { return bound.smt }
+        if let constEntry = ctx.functions["__const_\(name)"]
+            ?? ctx.enclosingType.flatMap({ ctx.functions["\($0).__const_\(name)"] }),
+            let valExpr = constEntry.decl.body.trailingExpr
+        {
+            return lowerExpr(valExpr, env: [:], ctx: &ctx, hint: constEntry.sig.returnType)
+        }
+        return name
+    }
+
+    static func lowerMemberOrConst(
+        base: String,
+        field: String,
+        env: [String: SMTBinding],
+        ctx: inout SMTContext,
+        hint: AlType
+    ) -> String {
+        if let fieldBinding = env["\(base).\(field)"] { return fieldBinding.smt }
+        if let tag = ctx.enumLayouts[base]?.case(field)?.tag {
+            return bvConst(tag, width: 8)
+        }
+        if let constEntry = ctx.functions["\(base).__const_\(field)"],
+            let valExpr = constEntry.decl.body.trailingExpr
+        {
+            return lowerExpr(valExpr, env: [:], ctx: &ctx, hint: constEntry.sig.returnType)
+        }
+        if field == "count", let lenSym = ctx.spanLengths[base] { return lenSym }
+        if let owner = resolveStructOwner(name: base, env: env, ctx: ctx),
+            let getterEntry = ctx.functions["\(owner).__get_\(field)"]
+        {
+            return lowerComputedGetter(base: base, owner: owner, entry: getterEntry, env: env, ctx: &ctx)
+        }
+        return ctx.havoc(hint, prefix: "unknown_member")
+    }
+
+    static func scanIdentifiers(in expr: String) -> [String] {
+        var out: [String] = []
+        let utf8 = expr.utf8
+        var idx = utf8.startIndex
+        let end = utf8.endIndex
+        while idx < end {
+            if isIdentByte(utf8[idx]) {
+                let start = idx
+                repeat {
+                    idx = utf8.index(after: idx)
+                } while idx < end && isIdentByte(utf8[idx])
+                out.append(String(decoding: utf8[start ..< idx], as: UTF8.self))
+            } else {
+                idx = utf8.index(after: idx)
+            }
+        }
         return out
     }
 }

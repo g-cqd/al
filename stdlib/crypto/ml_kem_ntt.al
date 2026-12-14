@@ -53,7 +53,7 @@ pub struct MlKemNtt {
     /// Single Cooley-Tukey forward NTT layer of butterfly half-width `half`.
     private fun nttLayer(mut f: Span<u32>, _ zetas: Span<u32>, half: usize, kStart: usize) -> usize
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires f.count >= 256 && zetas.count >= 128 && half >= 2 && half <= 128 && kStart <= 128
         ensures  result <= 128
     } {
@@ -63,14 +63,16 @@ pub struct MlKemNtt {
         invariant start <= 256 && k <= 128
         limit 256 - start {
             let zv: u32 = k < 128 ? zetas[k] : 1
-            let z: u32 = zv < 3329 ? zv : 1
+            let z: u32 = ConstantTime.select_u32(zv < 3329, zv, 1)
             k = k < 128 ? k + 1 : 128
             for j in 0..half {
                 let indexA: usize = start + j
                 let indexB: usize = indexA + half
                 if indexB < 256 {
-                    let fa: u32 = f[indexA] < 3329 ? f[indexA] : 0
-                    let fb: u32 = f[indexB] < 3329 ? f[indexB] : 0
+                    let rawA: u32 = f[indexA]
+                    let rawB: u32 = f[indexB]
+                    let fa: u32 = ConstantTime.select_u32(rawA < 3329, rawA, 0)
+                    let fb: u32 = ConstantTime.select_u32(rawB < 3329, rawB, 0)
                     f[indexA] = MlKem.nttButterflyHigh(fa, fb, zeta: z)
                     f[indexB] = MlKem.nttButterflyLow(fa, fb, zeta: z)
                 }
@@ -84,7 +86,7 @@ pub struct MlKemNtt {
     /// Single Gentleman-Sande inverse NTT layer of butterfly half-width `half`.
     private fun inverseNTTLayer(mut f: Span<u32>, _ zetas: Span<u32>, half: usize, kStart: usize) -> usize
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires f.count >= 256 && zetas.count >= 128 && half >= 2 && half <= 128 && kStart <= 128
         ensures  result <= 128
     } {
@@ -95,13 +97,15 @@ pub struct MlKemNtt {
         limit 256 - start {
             k = k > 0 ? k - 1 : 0
             let zv: u32 = k < 128 ? zetas[k] : 1
-            let z: u32 = zv < 3329 ? zv : 1
+            let z: u32 = ConstantTime.select_u32(zv < 3329, zv, 1)
             for j in 0..half {
                 let indexA: usize = start + j
                 let indexB: usize = indexA + half
                 if indexB < 256 {
-                    let fa: u32 = f[indexA] < 3329 ? f[indexA] : 0
-                    let fb: u32 = f[indexB] < 3329 ? f[indexB] : 0
+                    let rawA: u32 = f[indexA]
+                    let rawB: u32 = f[indexB]
+                    let fa: u32 = ConstantTime.select_u32(rawA < 3329, rawA, 0)
+                    let fb: u32 = ConstantTime.select_u32(rawB < 3329, rawB, 0)
                     f[indexA] = MlKem.addModuloQ(fa, fb)
                     f[indexB] = MlKem.multiplyModuloQ(z, MlKem.subtractModuloQ(fb, fa))
                 }
@@ -116,7 +120,7 @@ pub struct MlKemNtt {
     /// @req(FIPS-203)
     pub fun ntt(mut f: Span<u32>)
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires f.count >= 256
     } {
         var zetas = Span<u32>(capacity: 128)

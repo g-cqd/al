@@ -17,13 +17,7 @@ extension LLVMEmitter {
                 }
                 return emitIdent(name, into: &ir)
             case .member(let base, let name):
-                if name == "count" || name == "ptr", let pair = emitSpanPair(base, into: &ir) {
-                    return name == "count" ? pair.len : pair.ptr
-                }
-                if case .ident(let enumName) = base, ir.enumLayouts[enumName]?.case(name) != nil {
-                    return emitEnumConstruct(enumName: enumName, caseName: name, payloadExpr: nil, into: &ir)
-                }
-                return emitMemberAccess(base: base, name: name, into: &ir)
+                return emitMemberExpr(base: base, name: name, into: &ir)
             case .index(let base, let idx):
                 return emitIndex(base: base, idx: idx, into: &ir)
             case .slice:
@@ -83,11 +77,43 @@ extension LLVMEmitter {
         }
     }
 
+    private static func emitMemberExpr(base: Expr, name: String, into ir: inout IRBuilder) -> String {
+        if name == "count" || name == "ptr", let pair = emitSpanPair(base, into: &ir) {
+            return name == "count" ? pair.len : pair.ptr
+        }
+        if case .ident(let enumName) = base, ir.enumLayouts[enumName]?.case(name) != nil {
+            return emitEnumConstruct(enumName: enumName, caseName: name, payloadExpr: nil, into: &ir)
+        }
+        if case .ident(let owner) = base, let sig = ir.fnSigs["\(owner).__const_\(name)"] {
+            let retIR = llvmType(sig.returnType, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
+            let sym = mangleSymbol("\(owner).__const_\(name)")
+            let dst = ir.fresh("c_\(name)")
+            ir.emit("\(dst) = call \(retIR) @\(sym)()")
+            return dst
+        }
+        return emitMemberAccess(base: base, name: name, into: &ir)
+    }
+
     private static func emitIdent(_ name: String, into ir: inout IRBuilder) -> String {
         if let handle = ir.asyncLetHandles[name] {
             return emitAsyncLetJoin(handle: handle, into: &ir)
         }
         guard let slot = ir.locals[name] else {
+            let constKey: String? =
+                if ir.fnSigs["__const_\(name)"] != nil {
+                    "__const_\(name)"
+                } else if let enc = ir.enclosingType, ir.fnSigs["\(enc).__const_\(name)"] != nil {
+                    "\(enc).__const_\(name)"
+                } else {
+                    nil
+                }
+            if let constKey, let sig = ir.fnSigs[constKey] {
+                let retIR = llvmType(sig.returnType, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
+                let sym = mangleSymbol(constKey)
+                let dst = ir.fresh("c_\(name)")
+                ir.emit("\(dst) = call \(retIR) @\(sym)()")
+                return dst
+            }
             if ir.fnSigs[name] != nil { return "@\(name)" }
             return "%\(name)"
         }
@@ -327,40 +353,6 @@ extension LLVMEmitter {
         let dst = ir.fresh("call")
         ir.emit("\(dst) = call \(callSig) @\(llvmSym)(\(argPieces.joined(separator: ", ")))")
         return dst
-    }
-
-    private static func emitMutArgPointer(_ expr: Expr, expectedType: AlType, into ir: inout IRBuilder) -> String {
-        let target: Expr
-        if case .mutExpr(let inner) = expr {
-            target = inner
-        } else {
-            target = expr
-        }
-        if case .ident(let varName) = target, let slot = ir.locals[varName], slot.isPointer {
-            return slot.irName
-        }
-        if case .member(.ident(let baseName), let fieldName) = target,
-            let slot = ir.locals[baseName], slot.isPointer,
-            let sName = structTypeName(slot.type),
-            let layout = ir.structLayouts[sName],
-            let fIdx = layout.fieldIndex(fieldName)
-        {
-            let fPtr = ir.fresh("mut_fp")
-            ir.emit("\(fPtr) = getelementptr inbounds %struct.\(sName), ptr \(slot.irName), i32 0, i32 \(fIdx)")
-            return fPtr
-        }
-        let rawVal = emitExpr(target, hint: expectedType, into: &ir)
-        let coerced = coerceValue(
-            rawVal,
-            from: inferExprType(target, ir: ir, hint: expectedType),
-            to: expectedType,
-            into: &ir
-        )
-        let tyIR = llvmType(expectedType, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
-        let tmp = ir.fresh("mut_tmp")
-        ir.emit("\(tmp) = alloca \(tyIR)")
-        ir.emit("store \(tyIR) \(coerced), ptr \(tmp)")
-        return tmp
     }
 
     /// Pure scalar `&&` / `||`: emits `and i1` / `or i1` when RHS cannot produce poison

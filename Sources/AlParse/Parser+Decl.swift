@@ -45,6 +45,9 @@ extension Parser {
         if isIdent("actor") {
             return .actorDecl(try parseActorDecl(mods: mods))
         }
+        if isIdent("const") {
+            return .function(try parseConstDecl(mods: mods))
+        }
         switch current.kind {
             case .kwFun:
                 return .function(try parseFunctionDecl(mods: mods))
@@ -55,6 +58,34 @@ extension Parser {
             default:
                 throw ParseError(message: "expected declaration, found '\(text(current))'", offset: current.offset)
         }
+    }
+
+    mutating func parseConstDecl(mods: DeclModifiers) throws(ParseError) -> FunctionDecl {
+        advance()  // consume 'const'
+        let name = try expectIdent("constant name")
+        try expect(.colon, "':'")
+        let ty = try parseType()
+        try expect(.eq, "'='")
+        let val = try parseExpr()
+        let spec = SpecBlock(
+            effects: [.noAlloc, .noRecursion],
+            requires: [],
+            ensures: [.binary(.eq, .ident("result"), val)],
+            invariants: [],
+            limits: [],
+            proves: []
+        )
+        return FunctionDecl(
+            visibility: mods.visibility,
+            isolation: mods.isolation,
+            target: mods.target,
+            name: "__const_\(name)",
+            genericParams: [],
+            params: [],
+            returnType: ty,
+            spec: spec,
+            body: BlockExpr(statements: [], trailingExpr: val)
+        )
     }
 
     mutating func parseDeclModifiers() throws(ParseError) -> DeclModifiers {

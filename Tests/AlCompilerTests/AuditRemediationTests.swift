@@ -165,7 +165,7 @@ struct AuditRemediationTests {
     func deferredNotProvenAndCannotPoisonCallers() throws {
         let src = """
             proven mod test.defer_poison
-            pub enum Mode { case fast; case slow }
+            pub enum Mode { case fast(Str); case slow(Str) }
             pub fun untracked(_ m: Mode) -> i32
             spec { ensures result == 1 && result == 2 } {
                 0

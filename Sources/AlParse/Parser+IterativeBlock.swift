@@ -13,6 +13,7 @@ extension Parser {
         case forCond(cond: Expr, invariant: Expr?, limit: Expr?)
         case ifThen(cond: Expr, chain: [(cond: Expr, thenBranch: BlockExpr)], isExprRoot: Bool)
         case ifElse(cond: Expr, thenBranch: BlockExpr, chain: [(cond: Expr, thenBranch: BlockExpr)], isExprRoot: Bool)
+        case guardElse(cond: Expr, offset: Int)
     }
 
     struct BlockFrame {
@@ -96,6 +97,27 @@ extension Parser {
     private mutating func stepBlockStatement(_ frames: inout [BlockFrame]) throws(ParseError) {
         let parentIdx = frames.count - 1
         let stmtNode = syntaxBuilder.beginNode(.stmt, startToken: cursor)
+        if isIdent("guard") {
+            frames[parentIdx].activeStmtNode = stmtNode
+            let guardOffset = current.offset
+            advance()
+            let saved = disallowTrailingBlock
+            disallowTrailingBlock = true
+            let cond = try parseExpr()
+            disallowTrailingBlock = saved
+            try expect(.kwElse, "'else'")
+            let bNode = syntaxBuilder.beginNode(.block, startToken: cursor)
+            try expect(.lBrace, "'{'")
+            frames.append(
+                BlockFrame(
+                    nodeID: bNode,
+                    stmts: [],
+                    activeStmtNode: nil,
+                    kind: .guardElse(cond: cond, offset: guardOffset)
+                )
+            )
+            return
+        }
         if current.kind == .kwIf {
             frames[parentIdx].activeStmtNode = stmtNode
             advance()
@@ -204,7 +226,37 @@ extension Parser {
                 let fullExpr = try maybeContinueInfix(expr)
                 try finishChildStmt(.expr(fullExpr), into: &frames)
                 return nil
+            case .guardElse(let cond, let offset):
+                guard Self.blockExitsScope(completed) else {
+                    throw ParseError(
+                        message:
+                            "'guard' body must exit the current scope via 'return', 'throw', 'break', or 'continue'",
+                        offset: offset
+                    )
+                }
+                try finishChildStmt(
+                    .expr(.ifExpr(cond: .unary(.not, cond), thenBranch: completed, elseBranch: nil)),
+                    into: &frames
+                )
+                return nil
         }
+    }
+
+    private static func blockExitsScope(_ block: BlockExpr) -> Bool {
+        for stmt in block.statements {
+            switch stmt {
+                case .returnStmt, .throwStmt, .breakStmt, .continueStmt:
+                    return true
+                case .expr(.ifExpr(_, let thenB, let elseB?)):
+                    if blockExitsScope(thenB) && blockExitsScope(elseB) { return true }
+                default:
+                    continue
+            }
+        }
+        if case .ifExpr(_, let thenB, let elseB?)? = block.trailingExpr {
+            return blockExitsScope(thenB) && blockExitsScope(elseB)
+        }
+        return false
     }
 
     private mutating func completeIfThen(
