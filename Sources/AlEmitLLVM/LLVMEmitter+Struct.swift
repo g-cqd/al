@@ -451,10 +451,7 @@ extension LLVMEmitter {
         if op == .set {
             newVal = rhs
         } else {
-            let res = ir.fresh("upd")
-            let inst = assignInstruction(op: op, type: fType)
-            ir.emit("\(res) = \(inst) \(fIR) \(prevVal ?? "0"), \(rhs)")
-            newVal = res
+            newVal = emitCompoundAssignValue(op: op, type: fType, lhs: prevVal ?? "0", rhs: rhs, into: &ir)
         }
         ir.emit("store \(fIR) \(newVal), ptr \(gep)")
 

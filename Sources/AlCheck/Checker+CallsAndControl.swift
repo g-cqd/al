@@ -2,44 +2,6 @@ internal import AlParse
 
 /// Intrinsic resolution (`Simd*`, `ConstantTime`, `ObjC`), call checking, binary/cast ops, and `if`/`switch` control flow.
 extension Checker {
-    static func checkSimdStaticType(
-        baseName: String,
-        genericArgs: [TypeExpr],
-        method: String,
-        ctx: inout FunctionContext
-    ) -> AlType? {
-        let lanes: Int
-        let defaultElem: AlType
-        switch baseName {
-            case "Simd2": (lanes, defaultElem) = (2, .u64)
-            case "Simd4": (lanes, defaultElem) = (4, .u32)
-            case "Simd16": (lanes, defaultElem) = (16, .u8)
-            default: return nil
-        }
-        guard method == "load" || method == "splat" || method == "make" || method == "zero" else { return nil }
-        let elem =
-            genericArgs.first.map {
-                resolveType(
-                    $0,
-                    linearTypes: ctx.linearTypes,
-                    enumNames: Set(ctx.enumLayouts.keys),
-                    fn: ctx.fnName,
-                    into: &ctx.diagnostics
-                )
-            } ?? defaultElem
-        return .simd(lanes: lanes, elem: elem)
-    }
-
-    static func checkSimdInstanceType(lanes: Int, elem: AlType, method: String) -> AlType {
-        switch method {
-            case "store": return .void
-            case "lane", "reduce_add", "reduce_or", "reduce_xor": return elem
-            case "any_nonzero", "all_zero": return .bool
-            case "movemask": return .u32
-            default: return .simd(lanes: lanes, elem: elem)
-        }
-    }
-
     static func checkConstantTimeIntrinsic(
         method: String,
         args: [CallArg],
@@ -106,6 +68,34 @@ extension Checker {
         return nil
     }
 
+    private static func resolveIdentCallee(
+        _ name: String,
+        genericArgs: [TypeExpr],
+        args: [CallArg],
+        argTypes: [AlType],
+        ctx: inout FunctionContext
+    ) -> (directType: AlType?, name: String?) {
+        if !genericArgs.isEmpty, let spec = specializedStructName(name, args: genericArgs) {
+            if ctx.structLayouts[spec] != nil {
+                checkStructConstructorSafety(typeName: spec, args: args, argTypes: argTypes, ctx: &ctx)
+                return (ctx.linearTypes.contains(name) ? .linear(spec) : .structType(spec), nil)
+            }
+            if ctx.fnSigs[spec] != nil { return (nil, spec) }
+        }
+        if let localTy = ctx.env[name], case .fnType(let pTys, let retTy) = localTy.unwrappedSecret {
+            if args.count != pTys.count {
+                ctx.error("closure '\(name)' expects \(pTys.count) argument(s), got \(args.count)")
+            }
+            return (retTy, nil)
+        }
+        if ctx.structLayouts[name] != nil {
+            checkStructConstructorSafety(typeName: name, args: args, argTypes: argTypes, ctx: &ctx)
+            return (ctx.linearTypes.contains(name) ? .linear(name) : .structType(name), nil)
+        }
+        if let enc = ctx.enclosingType, ctx.fnSigs["\(enc).\(name)"] != nil { return (nil, "\(enc).\(name)") }
+        return (nil, name)
+    }
+
     private static func resolveCalleeName(
         _ callee: Expr,
         genericArgs: [TypeExpr],
@@ -115,31 +105,7 @@ extension Checker {
     ) -> (directType: AlType?, name: String?) {
         switch callee {
             case .ident(let name):
-                if !genericArgs.isEmpty, let spec = specializedStructName(name, args: genericArgs) {
-                    if ctx.structLayouts[spec] != nil {
-                        checkStructConstructorSafety(typeName: spec, args: args, argTypes: argTypes, ctx: &ctx)
-                        return (ctx.linearTypes.contains(name) ? .linear(spec) : .structType(spec), nil)
-                    }
-                    if ctx.fnSigs[spec] != nil {
-                        return (nil, spec)
-                    }
-                }
-                if let localTy = ctx.env[name], case .fnType(let pTys, let retTy) = localTy.unwrappedSecret {
-                    if args.count != pTys.count {
-                        ctx.error(
-                            "closure '\(name)' expects \(pTys.count) argument(s), got \(args.count)"
-                        )
-                    }
-                    return (retTy, nil)
-                }
-                if ctx.structLayouts[name] != nil {
-                    checkStructConstructorSafety(typeName: name, args: args, argTypes: argTypes, ctx: &ctx)
-                    return (ctx.linearTypes.contains(name) ? .linear(name) : .structType(name), nil)
-                }
-                if let enc = ctx.enclosingType, ctx.fnSigs["\(enc).\(name)"] != nil {
-                    return (nil, "\(enc).\(name)")
-                }
-                return (nil, name)
+                return resolveIdentCallee(name, genericArgs: genericArgs, args: args, argTypes: argTypes, ctx: &ctx)
             case .member(.genericType(let baseName, let gArgs), let methodName):
                 if let simdTy = checkSimdStaticType(
                     baseName: baseName,
@@ -164,7 +130,7 @@ extension Checker {
                     return (intrinsic, nil)
                 }
                 if let localTy = ctx.env[baseName], case .simd(let lanes, let elem) = localTy.unwrappedSecret {
-                    return (checkSimdInstanceType(lanes: lanes, elem: elem, method: methodName), nil)
+                    return (checkSimdInstanceType(lanes: lanes, elem: elem, method: methodName, ctx: &ctx), nil)
                 }
                 if ctx.enumLayouts[baseName]?.case(methodName) != nil {
                     checkEnumConstructorSafety(
@@ -177,7 +143,10 @@ extension Checker {
                     return (.enumType(baseName), nil)
                 }
                 if let localTy = ctx.env[baseName], let ownerType = structTypeName(localTy) {
-                    if ctx.fnSigs["\(ownerType).\(methodName)"] != nil {
+                    if let mSig = ctx.fnSigs["\(ownerType).\(methodName)"] {
+                        if let firstMode = mSig.paramModes.first, firstMode == .mut || firstMode == .move {
+                            ctx.invalidatedBorrowOwners.insert(baseName)
+                        }
                         return (nil, "\(ownerType).\(methodName)")
                     }
                     if ctx.structLayouts[ownerType] == nil, ownerType.contains("__") {
@@ -201,7 +170,7 @@ extension Checker {
     ) -> (AlType?, String?) {
         let bTy = checkExpr(baseExpr, ctx: &ctx)
         if case .simd(let lanes, let elem) = bTy.unwrappedSecret {
-            return (checkSimdInstanceType(lanes: lanes, elem: elem, method: methodName), nil)
+            return (checkSimdInstanceType(lanes: lanes, elem: elem, method: methodName, ctx: &ctx), nil)
         }
         if let ownerType = structTypeName(bTy), ctx.fnSigs["\(ownerType).\(methodName)"] != nil {
             return (nil, "\(ownerType).\(methodName)")

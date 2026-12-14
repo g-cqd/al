@@ -26,46 +26,28 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     var byteCapacity: usize
 
     /// Bit 63 in `byteCapacity` marks 24-byte inline SSO (`len = (byteCapacity >> 56) & 0x7F`, bytes in `dataPtr`/`byteCount`).
-    private fun ssoHeader(_ len: usize) -> usize {
-        ((1 as u64) << 63) | (((len & 0x7F) as u64) << 56)
-    }
-
-    private fun isInline(self) -> bool {
-        ((self.byteCapacity as u64) >> 63) != 0
-    }
-
-    private fun inlineLen(self) -> usize {
-        (((self.byteCapacity as u64) >> 56) & 0x7F) as usize
-    }
+    private fun ssoHeader(_ len: usize) -> usize { ((1 as u64) << 63) | (((len & 0x7F) as u64) << 56) }
+    private fun isInline(self) -> bool { ((self.byteCapacity as u64) >> 63) != 0 }
+    private fun inlineLen(self) -> usize { (((self.byteCapacity as u64) >> 56) & 0x7F) as usize }
 
     private fun inlineByte(self, at index: usize) -> u8 {
-        if index < 8 {
-            return ((self.dataPtr >> ((index *% 8) as u64)) & 0xFF) as u8
-        }
-        if index < 16 {
-            let word: u64 = self.byteCount as u64
-            return ((word >> (((index -% 8) *% 8) as u64)) & 0xFF) as u8
-        }
-        0
+        if index < 8 { return ((self.dataPtr >> ((index *% 8) as u64)) & 0xFF) as u8 }
+        index < 16 ? (((self.byteCount as u64) >> (((index -% 8) *% 8) as u64)) & 0xFF) as u8 : 0
     }
 
     private fun setInlineByte(mut self, at index: usize, _ value: u8) {
         if index < 8 {
             let sh: u64 = (index *% 8) as u64
-            self.dataPtr = (self.dataPtr & ~(0xFF << sh)) | ((value as u64) << sh)
-            return
+            self.dataPtr = (self.dataPtr & ~(0xFF << sh)) | ((value as u64) << sh); return
         }
         if index < 16 {
             let sh: u64 = ((index -% 8) *% 8) as u64
-            let word: u64 = self.byteCount as u64
-            self.byteCount = ((word & ~(0xFF << sh)) | ((value as u64) << sh)) as usize
+            self.byteCount = (((self.byteCount as u64) & ~(0xFF << sh)) | ((value as u64) << sh)) as usize
         }
     }
 
     /// Creates an empty inline-SSO [[String]] with zero heap allocation (`String.empty`, `String()`, `.()`).
-    pub fun empty() -> String {
-        String(dataPtr: 0, byteCount: 0, byteCapacity: String.ssoHeader(0))
-    }
+    pub fun empty() -> String { String(dataPtr: 0, byteCount: 0, byteCapacity: String.ssoHeader(0)) }
 
     /// Creates an empty [[String]] pre-allocated for at least `capacity` bytes (stays inline SSO if `<= 16`).
     pub fun create(capacity: usize) -> String {
@@ -230,20 +212,25 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         RawBuf.store_u8(self.dataPtr, at: self.byteCount as u64, 0)
     }
 
-    /// Appends `length` bytes from a `Str` literal.
+    /// Appends up to `length` bytes from a NUL-terminated `Str` literal, stopping cleanly at NUL (prevents `.rodata` OOB reads!).
     pub fun pushString(mut self, _ text: Str, count length: usize) throws(StringError) {
-        try self.ensureCapacity(extra: length)
+        var actual: usize = 0
+        for actual < length && actual < 1_000_000 limit 1_000_000 {
+            if RawBuf.str_byte(text, at: actual as u64) == 0 { break }
+            actual = actual +% 1
+        }
+        try self.ensureCapacity(extra: actual)
         if self.isInline() {
             let base: usize = self.inlineLen()
-            for i in 0..length { self.setInlineByte(at: base +% i, RawBuf.str_byte(text, at: i as u64)) }
-            self.byteCapacity = String.ssoHeader(base +% length)
+            for i in 0..actual { self.setInlineByte(at: base +% i, RawBuf.str_byte(text, at: i as u64)) }
+            self.byteCapacity = String.ssoHeader(base +% actual)
             return
         }
-        for i in 0..length {
+        for i in 0..actual {
             let ch: u8 = RawBuf.str_byte(text, at: i as u64)
             RawBuf.store_u8(self.dataPtr, at: (self.byteCount +% i) as u64, ch)
         }
-        self.byteCount = self.byteCount +% length
+        self.byteCount = self.byteCount +% actual
         RawBuf.store_u8(self.dataPtr, at: self.byteCount as u64, 0)
     }
 
@@ -288,11 +275,12 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         parts
     }
 
-    /// Returns `true` when the contents match `other` (of length `otherCount`) byte-for-byte.
+    /// Returns `true` when the contents match NUL-terminated `other` (bounded by `otherCount`) without reading past NUL.
     pub fun equalsString(self, _ other: Str, count otherCount: usize) -> bool {
         if self.count() != otherCount { return false }
         for i in 0..otherCount {
-            if self[i] != RawBuf.str_byte(other, at: i as u64) { return false }
+            let ch: u8 = RawBuf.str_byte(other, at: i as u64)
+            if ch == 0 || self[i] != ch { return false }
         }
         true
     }

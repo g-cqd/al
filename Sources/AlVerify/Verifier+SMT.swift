@@ -2,50 +2,6 @@ internal import AlCheck
 internal import AlParse
 
 extension Verifier {
-    static func collectProtocolLaws(_ module: ModuleFile) -> [String: [(proto: String, ensures: [Expr])]] {
-        var protocols: [String: ProtocolDecl] = [:]
-        var conformances: [String: [String]] = [:]
-        for decl in module.declarations {
-            switch decl {
-                case .protocolDecl(let p): protocols[p.name] = p
-                case .structDecl(let s):
-                    for c in s.conformances {
-                        if case .named(let pn, _) = c { conformances[s.name, default: []].append(pn) }
-                    }
-                case .actorDecl(let a):
-                    for c in a.conformances {
-                        if case .named(let pn, _) = c { conformances[a.name, default: []].append(pn) }
-                    }
-                case .extendDecl(let ext):
-                    for c in ext.conformances {
-                        if case .named(let pn, _) = c { conformances[ext.targetTypeName, default: []].append(pn) }
-                    }
-                default: break
-            }
-        }
-        var out: [String: [(proto: String, ensures: [Expr])]] = [:]
-        func collectReqs(_ protoName: String, visited: inout Set<String>) -> [(String, FunctionDecl)] {
-            guard visited.insert(protoName).inserted, let proto = protocols[protoName] else { return [] }
-            var reqs = proto.requirements.map { (protoName, $0) }
-            for parent in proto.inheritedProtocols {
-                if case .named(let parentName, _) = parent {
-                    reqs.append(contentsOf: collectReqs(parentName, visited: &visited))
-                }
-            }
-            return reqs
-        }
-        for (typeName, protoNames) in conformances {
-            for protoName in protoNames {
-                var visited: Set<String> = []
-                for (originProto, req) in collectReqs(protoName, visited: &visited) {
-                    guard let ensures = req.spec?.ensures, !ensures.isEmpty else { continue }
-                    out["\(typeName).\(req.name)", default: []].append((originProto, ensures))
-                }
-            }
-        }
-        return out
-    }
-
     /// Safety obligations plus `ensures` / protocol laws checked on every normal-return exit under that
     /// exit's path condition and state.
     static func gatherObligations(
@@ -128,11 +84,22 @@ extension Verifier {
         for (idx, arg) in args.enumerated() {
             let fieldName = arg.label ?? (idx < layout.fields.count ? layout.fields[idx].name : nil)
             guard let fieldName, let fTy = fieldTypes[fieldName] else { continue }
+            if let innerLayout = scalarStructLayout(for: fTy, layouts: ctx.structLayouts) {
+                _ = bindStructConstruction(
+                    arg.value,
+                    layout: innerLayout,
+                    prefix: "\(prefix).\(fieldName)",
+                    env: &env,
+                    ctx: &ctx
+                )
+                continue
+            }
             let lowered = lowerExpr(arg.value, env: env, ctx: &ctx, hint: fTy)
             if prefix == "result" {
                 env["result.\(fieldName)"] = SMTBinding(smt: lowered, type: fTy)
             } else {
-                let fSym = ctx.fresh("f_\(prefix)_\(fieldName)")
+                let safePrefix = prefix.split(separator: ".").joined(separator: "_")
+                let fSym = ctx.fresh("f_\(safePrefix)_\(fieldName)")
                 ctx.decls.append("(declare-const \(fSym) \(smtSort(for: fTy)))")
                 ctx.assumptions.append("(assert (= \(fSym) \(lowered)))")
                 env["\(prefix).\(fieldName)"] = SMTBinding(smt: fSym, type: fTy)
@@ -361,8 +328,15 @@ extension Verifier {
         let binding = env[key]
         let varType = binding?.type ?? inferExprType(val, env: env, hint: targetType)
         let rhsSMT = lowerExpr(val, env: env, ctx: &ctx, hint: varType)
+        if let prev = binding {
+            emitAssignOverflowCheck(op: op, lhs: prev.smt, rhs: rhsSMT, type: varType, ctx: &ctx)
+        } else if op == .add || op == .sub || op == .mul {
+            let havocLHS = ctx.havoc(varType, prefix: "m_lhs")
+            emitAssignOverflowCheck(op: op, lhs: havocLHS, rhs: rhsSMT, type: varType, ctx: &ctx)
+        }
         let combined = binding.map { lowerAssignOp(op, lhs: $0.smt, rhs: rhsSMT) } ?? rhsSMT
-        let sym = ctx.fresh("f_\(target)_\(field)")
+        let safeField = field.split(separator: ".").joined(separator: "_")
+        let sym = ctx.fresh("f_\(target)_\(safeField)")
         ctx.decls.append("(declare-const \(sym) \(smtSort(for: varType)))")
         ctx.assumptions.append("(assert (= \(sym) \(combined)))")
         env[key] = SMTBinding(smt: sym, type: varType)
@@ -456,24 +430,18 @@ extension Verifier {
                 return lowerIdentOrConst(name, env: env, ctx: &ctx)
             case .member(.ident(let base), let field):
                 return lowerMemberOrConst(base: base, field: field, env: env, ctx: &ctx, hint: hint)
+            case .member(let baseExpr, let field):
+                if let key = flattenMemberPath(baseExpr, tail: field), let nested = env[key] {
+                    return nested.smt
+                }
+                return ctx.havoc(hint, prefix: "nested_member")
             case .index(.ident(let base), let idx):
-                let idxSMT = lowerExpr(idx, env: env, ctx: &ctx, hint: .usize)
-                if let lenSym = ctx.spanLengths[base] {
-                    ctx.addSafety(name: "span_index_in_bounds", condition: "(bvult \(idxSMT) \(lenSym))")
-                }
-                let elemTy = ctx.spanElemTypes[base] ?? hint
-                if let origin = ctx.spanSliceOrigins[base] {
-                    let rootArr = ctx.spanArray(for: origin.base, elemType: elemTy)
-                    return "(select \(rootArr) (bvadd \(origin.offsetSMT) \(idxSMT)))"
-                }
-                let arrSym = ctx.spanArray(for: base, elemType: elemTy)
-                return "(select \(arrSym) \(idxSMT))"
+                return lowerIndexExpr(base: base, idx: idx, env: env, ctx: &ctx, hint: hint)
             case .range(let startExpr, let endExpr, let inclusive):
                 let loSMT = lowerExpr(startExpr, env: env, ctx: &ctx, hint: .usize)
                 let hiSMT = lowerExpr(endExpr, env: env, ctx: &ctx, hint: .usize)
                 ctx.addSafety(name: "range_order", condition: "(bvule \(loSMT) \(hiSMT))")
-                let effHi = inclusive ? "(bvadd \(hiSMT) (_ bv1 64))" : hiSMT
-                return "(bvsub \(effHi) \(loSMT))"
+                return "(bvsub \(inclusive ? "(bvadd \(hiSMT) (_ bv1 64))" : hiSMT) \(loSMT))"
             case .arrayLit(let elems):
                 return "(_ bv\(elems.count) 64)"
             case .dictLit(let entries):
@@ -481,17 +449,14 @@ extension Verifier {
             case .spread(let inner):
                 return lowerExpr(inner, env: env, ctx: &ctx, hint: hint)
             case .slice(let base, let startExpr, let endExpr, let inclusive):
-                let baseLen: String? =
-                    if case .ident(let bName) = base { ctx.spanLengths[bName] } else { nil }
-                let loSMT = startExpr.map { lowerExpr($0, env: env, ctx: &ctx, hint: .usize) } ?? "(_ bv0 64)"
-                let rawHiSMT =
-                    endExpr.map { lowerExpr($0, env: env, ctx: &ctx, hint: .usize) } ?? (baseLen ?? "(_ bv0 64)")
-                let effHiSMT = inclusive ? "(bvadd \(rawHiSMT) (_ bv1 64))" : rawHiSMT
-                ctx.addSafety(name: "span_slice_order", condition: "(bvule \(loSMT) \(effHiSMT))")
-                if let baseLen {
-                    ctx.addSafety(name: "span_slice_in_bounds", condition: "(bvule \(effHiSMT) \(baseLen))")
-                }
-                return "(bvsub \(effHiSMT) \(loSMT))"
+                return lowerSliceExpr(
+                    base: base,
+                    start: startExpr,
+                    end: endExpr,
+                    inclusive: inclusive,
+                    env: env,
+                    ctx: &ctx
+                )
             case .unary(let op, let inner):
                 let lowered = lowerExpr(inner, env: env, ctx: &ctx, hint: hint)
                 switch op {

@@ -39,7 +39,7 @@ pub linear struct OwnedVec<T>: MutableCollection, EmptyInitializable, Releasable
             self.dataPointer = nextPointer; self.cap = nextCapacity
         }
         RawBuf.store<T>(self.dataPointer, at: self.elementCount as u64, value)
-        self.elementCount += 1
+        self.elementCount = self.elementCount +% 1
     }
 
     /// Allocates an empty linear [[OwnedVec]] with initial capacity `initial_cap`.
@@ -74,7 +74,7 @@ pub linear struct OwnedVec<T>: MutableCollection, EmptyInitializable, Releasable
     pub fun push(mut self, _ value: T) throws(OwnedError) {
         if self.elementCount >= self.cap { try self.grow() }
         RawBuf.store<T>(self.dataPointer, at: self.elementCount as u64, value)
-        self.elementCount += 1
+        self.elementCount = self.elementCount +% 1
     }
 
     /// Returns the element at `index`, throwing `OwnedError.out_of_bounds(index)` if out of range.
@@ -127,7 +127,7 @@ pub linear struct OwnedVecU64: MutableCollection, EmptyInitializable, Releasable
             self.dataPointer = nextPointer; self.cap = nextCapacity
         }
         RawBuf.store_u64(self.dataPointer, at: self.elementCount as u64, value)
-        self.elementCount += 1
+        self.elementCount = self.elementCount +% 1
     }
 
     /// Allocates an empty linear [[OwnedVecU64]] with initial capacity `initial_cap`.
@@ -160,7 +160,7 @@ pub linear struct OwnedVecU64: MutableCollection, EmptyInitializable, Releasable
     pub fun push(mut self, _ value: u64) throws(OwnedError) {
         if self.elementCount >= self.cap { try self.grow() }
         RawBuf.store_u64(self.dataPointer, at: self.elementCount as u64, value)
-        self.elementCount += 1
+        self.elementCount = self.elementCount +% 1
     }
 
     /// Returns the element at `index`, throwing `OwnedError.out_of_bounds(index)` if out of range.
@@ -270,7 +270,7 @@ pub linear struct OwnedMapU64: Releasable {
         if self.mask >= 134_217_728 || self.elementCount >= 134_217_728 { throw .allocationFailed }
         if (self.elementCount + 1) * 10 >= (self.mask + 1) * 7 { try self.rehash() }
         if OwnedMapU64.insertInto(self.keysPointer, self.valuesPointer, self.statesPointer, mask: self.mask, key: key, value: value) {
-            self.elementCount += 1
+            self.elementCount = self.elementCount +% 1
         }
     }
 

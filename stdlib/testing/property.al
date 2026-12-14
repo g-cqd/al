@@ -99,7 +99,7 @@ pub struct FixedRandom: RandomSource {
     /// @returns Configured `fixed_value`.
     pub fun draw(mut self) -> u64
     spec { ensures result == self.fixedValue } {
-        self.draws += 1
+        self.draws = self.draws +% 1
         self.fixedValue
     }
 

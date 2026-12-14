@@ -224,8 +224,17 @@ pub linear struct Dictionary<K, V>: EmptyInitializable, CapacityInitializable, R
         self.keysPtr = nkp; self.valuesPtr = nvp; self.ctrlPtr = ncp; self.bucketMask = newMask; self.hashSeed = nextSeed
     }
 
-    /// Inserts or updates `key -> value`, lazily allocating and auto-rehashing at 87.5% SwissTable load!
+    /// Inserts or updates `key -> value`, updating existing keys in place without spurious rehash,
+    /// and auto-rehashing only when inserting a new key would exceed 87.5% SwissTable load!
     pub fun set(mut self, _ key: K, _ value: V) {
+        if self.ctrlPtr != 0 {
+            let bucketCount: usize = self.bucketMask +% 1
+            let existing: usize = Dictionary<K, V>.findSlot(self.keysPtr, self.ctrlPtr, mask: self.bucketMask, seed: self.hashSeed, key: key)
+            if existing < bucketCount {
+                RawBuf.store<V>(self.valuesPtr, at: existing as u64, value)
+                return
+            }
+        }
         let bucketCount: usize = self.ctrlPtr == 0 ? 0 : (self.bucketMask +% 1)
         if bucketCount == 0 || (self.entryCount +% 1) *% 8 >= bucketCount *% 7 { self.grow() }
         if self.ctrlPtr == 0 { return }

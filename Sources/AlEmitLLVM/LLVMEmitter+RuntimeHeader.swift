@@ -8,6 +8,7 @@ extension LLVMEmitter {
         var needsUnfairLock: Bool = false
         var needsDispatchSem: Bool = false
         var needsPthread: Bool = false
+        var needsPthreadSelf: Bool = false
         var needsHeapAlloc: Bool = false
         var needsRealloc: Bool = false
         var needsMmap: Bool = false
@@ -65,6 +66,9 @@ extension LLVMEmitter {
         }
         if reqs.needsPthread {
             out += "declare i32 @pthread_create(ptr, ptr, ptr, ptr)\ndeclare i32 @pthread_join(ptr, ptr)\n\n"
+        }
+        if reqs.needsPthreadSelf {
+            out += "declare ptr @pthread_self()\n\n"
         }
         return out
     }

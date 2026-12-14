@@ -1,10 +1,11 @@
 /// Formally verified Proof-Guided `SemIR` -> Strict C11 Emitter (`proven`, SH-5 Wheeler DDC Parity).
 ///
-/// Lowers verified `SemInstBuf` into flat ASCII C11 bytes (`out: Span<u8>`) with proof-guided check elision:
-/// - `flagOverflowProven == 1` -> direct `v2 = v0 + v1;`
-/// - `flagOverflowProven == 0` -> checked `al_ck_add(v0, v1)` helper (never silently wraps or invokes UB!)
-/// - `flagBoundsProven == 1` -> direct `v2 = s[i];`
-/// - `flagBoundsProven == 0` -> `al_ck_load(s, i)` bounds-trapping helper (or `al_ct_load` when `flagCtMasked == 1`)
+/// Lowers verified `SemInstBuf` into flat ASCII C11 bytes (`out: Span<u8>`) with:
+/// - Exact full-width decimal `v<id>` names (ZERO `% 1000` SSA collisions for arbitrary `u32` IDs!)
+/// - Type-accurate C11 types (`bool`, `uint8_t`..`uint64_t`, `int8_t`..`int64_t`)
+/// - Complete opcode coverage (`opConst`, `opParam`, `opAddWrap`, `opAddChecked`/`Sub`/`Mul`,
+///   `opLoadSpan`/`opStoreSpan`, `opLoadField`/`opStoreField`, `opMove`, `opRelease`, `opCall`,
+///   `opBranch`, `opCondBr`, `opDeferEdge`, `opAsyncSpawn`, `opAsyncJoin`, `opRet`, `opThrow`).
 proven mod bootstrap.semir.emit_c11
 
 use bootstrap.semir.types
@@ -29,27 +30,74 @@ pub struct SemC11Emit {
         cur[0] = p as u32
     }
 
-    /// Writes a compact decimal SSA register name `v<id>` (`id < 1000`).
+    /// Writes an exact collision-free decimal `u32` (`0..4_294_967_295`, NO `% 1000` truncation!).
+    pub fun putU32(mut out: Span<u8>, mut cur: Span<u32>, _ val: u32)
+    spec {
+        effects no_alloc, no_recursion
+        requires out.count <= 2_000_000 && cur.count >= 1
+    } {
+        if val == 0 {
+            SemC11Emit.putWord(mut out, mut cur, 48, len: 1)
+            return
+        }
+        var digits: Span<u8> = StackBuf.alloc(12)
+        var n: u32 = val
+        var cnt: usize = 0
+        for n > 0 && cnt < 10 limit 10 invariant cnt <= 10 {
+            digits[cnt] = (48 + (n % 10)) as u8
+            n = n / 10
+            cnt = cnt + 1
+        }
+        for i in 0..cnt {
+            let idx: usize = cnt - 1 - i
+            if idx < digits.count { SemC11Emit.putWord(mut out, mut cur, digits[idx] as u64, len: 1) }
+        }
+    }
+
+    /// Writes a collision-free SSA register name `v<id>` for any `u32` instruction index.
     pub fun putVreg(mut out: Span<u8>, mut cur: Span<u32>, _ id: u32)
     spec {
         effects no_alloc, no_recursion
         requires out.count <= 2_000_000 && cur.count >= 1
     } {
         SemC11Emit.putWord(mut out, mut cur, 118, len: 1)  // 'v'
-        let v: u32 = id % 1000
-        if v >= 100 {
-            SemC11Emit.putWord(mut out, mut cur, (48 + (v / 100)) as u64, len: 1)
+        SemC11Emit.putU32(mut out, mut cur, id)
+    }
+
+    /// Emits the C11 scalar type prefix `"  <type> "` matching canonical `SemType` IDs.
+    pub fun putTypePrefix(mut out: Span<u8>, mut cur: Span<u32>, _ typeID: u32)
+    spec {
+        effects no_alloc, no_recursion
+        requires out.count <= 2_000_000 && cur.count >= 1
+    } {
+        if typeID == SemType.typeBool() {
+            SemC11Emit.putWord(mut out, mut cur, 0x206C6F6F622020, len: 7)  // "  bool "
+            return
         }
-        if v >= 10 {
-            SemC11Emit.putWord(mut out, mut cur, (48 + ((v / 10) % 10)) as u64, len: 1)
+        if typeID == SemType.typeI32() {
+            SemC11Emit.putWord(mut out, mut cur, 0x203233692020, len: 6)  // "  i32 "
+            return
         }
-        SemC11Emit.putWord(mut out, mut cur, (48 + (v % 10)) as u64, len: 1)
+        if typeID == SemType.typeI64() {
+            SemC11Emit.putWord(mut out, mut cur, 0x203436692020, len: 6)  // "  i64 "
+            return
+        }
+        if typeID == SemType.typeU32() {
+            SemC11Emit.putWord(mut out, mut cur, 0x203233752020, len: 6)  // "  u32 "
+            return
+        }
+        if typeID == SemType.typeU8() {
+            SemC11Emit.putWord(mut out, mut cur, 0x2038752020, len: 5)  // "  u8 "
+            return
+        }
+        SemC11Emit.putWord(mut out, mut cur, 0x203436752020, len: 6)  // "  u64 "
     }
 
     private fun emitArithStmt(
         mut out: Span<u8>,
         mut cur: Span<u32>,
         op: u8,
+        typeID: u32,
         dst: u32,
         a: u32,
         b: u32,
@@ -60,38 +108,42 @@ pub struct SemC11Emit {
         requires out.count <= 2_000_000 && cur.count >= 1
         ensures  result <= 1
     } {
-        SemC11Emit.putWord(mut out, mut cur, 0x203436752020, len: 6)  // "  u64 "
+        SemC11Emit.putTypePrefix(mut out, mut cur, typeID)
         SemC11Emit.putVreg(mut out, mut cur, dst)
         SemC11Emit.putWord(mut out, mut cur, 0x203D20, len: 3)  // " = "
-        if isProven {
+        if isProven || op == SemOp.opAddWrap() {
             SemC11Emit.putVreg(mut out, mut cur, a)
-            let opWord: u64 = op == SemOp.opAddChecked()
+            let opWord: u64 = (op == SemOp.opAddChecked() || op == SemOp.opAddWrap())
                 ? 0x202B20
                 : (op == SemOp.opSubChecked() ? 0x202D20 : 0x202A20)
             SemC11Emit.putWord(mut out, mut cur, opWord, len: 3)
             SemC11Emit.putVreg(mut out, mut cur, b)
-            SemC11Emit.putWord(mut out, mut cur, 0x0A3B, len: 2)  // ";\n"
+            SemC11Emit.putWord(mut out, mut cur, 0x0A3B, len: 2)
             return 0
         }
-        // Unproven checked math: emit `al_ck_add(` / `al_ck_sub(` / `al_ck_mul(`
         SemC11Emit.putWord(mut out, mut cur, 0x5F6B635F6C61, len: 6)  // "al_ck_"
+        let isSigned: bool = typeID == SemType.typeI8() || typeID == SemType.typeI16()
+            || typeID == SemType.typeI32() || typeID == SemType.typeI64()
+        SemC11Emit.putWord(mut out, mut cur, isSigned ? 115 : 117, len: 1)  // 's' or 'u'
         let fnWord: u64 = op == SemOp.opAddChecked()
             ? 0x28646461
             : (op == SemOp.opSubChecked() ? 0x28627573 : 0x286C756D)
         SemC11Emit.putWord(mut out, mut cur, fnWord, len: 4)
         SemC11Emit.putVreg(mut out, mut cur, a)
-        SemC11Emit.putWord(mut out, mut cur, 0x202C, len: 2)  // ", "
+        SemC11Emit.putWord(mut out, mut cur, 0x202C, len: 2)
         SemC11Emit.putVreg(mut out, mut cur, b)
-        SemC11Emit.putWord(mut out, mut cur, 0x0A3B29, len: 3)  // ");\n"
+        SemC11Emit.putWord(mut out, mut cur, 0x0A3B29, len: 3)
         1
     }
 
-    private fun emitLoadStmt(
+    private fun emitMemStmt(
         mut out: Span<u8>,
         mut cur: Span<u32>,
+        op: u8,
+        typeID: u32,
         dst: u32,
-        base: u32,
-        idx: u32,
+        a: u32,
+        b: u32,
         flags: u16
     ) -> u32
     spec {
@@ -99,32 +151,74 @@ pub struct SemC11Emit {
         requires out.count <= 2_000_000 && cur.count >= 1
         ensures  result <= 1
     } {
-        SemC11Emit.putWord(mut out, mut cur, 0x203436752020, len: 6)  // "  u64 "
-        SemC11Emit.putVreg(mut out, mut cur, dst)
-        SemC11Emit.putWord(mut out, mut cur, 0x203D20, len: 3)  // " = "
-        if (flags & SemOp.flagCtMasked()) != 0 {
-            SemC11Emit.putWord(mut out, mut cur, 0x5F74635F6C61, len: 6)  // "al_ct_"
-            SemC11Emit.putWord(mut out, mut cur, 0x28646C, len: 3)  // "ld("
-            SemC11Emit.putVreg(mut out, mut cur, base)
+        if op == SemOp.opStoreSpan() || op == SemOp.opStoreField() {
+            let checked: bool = op == SemOp.opStoreSpan() && (flags & SemOp.flagBoundsProven()) == 0
+            SemC11Emit.putWord(mut out, mut cur, 0x5F6C612020, len: 5)  // "  al_"
+            SemC11Emit.putWord(mut out, mut cur, checked ? 0x2874735F6B63 : 0x287473, len: checked ? 6 : 3)
+            SemC11Emit.putVreg(mut out, mut cur, a)
             SemC11Emit.putWord(mut out, mut cur, 0x202C, len: 2)
-            SemC11Emit.putVreg(mut out, mut cur, idx)
+            SemC11Emit.putVreg(mut out, mut cur, b)
             SemC11Emit.putWord(mut out, mut cur, 0x0A3B29, len: 3)
+            return checked ? 1 : 0
+        }
+        SemC11Emit.putTypePrefix(mut out, mut cur, typeID)
+        SemC11Emit.putVreg(mut out, mut cur, dst)
+        SemC11Emit.putWord(mut out, mut cur, 0x203D20, len: 3)
+        if op == SemOp.opLoadField() {
+            SemC11Emit.putWord(mut out, mut cur, 0x28646C665F6C61, len: 7)  // "al_fld("
+            SemC11Emit.putVreg(mut out, mut cur, a); SemC11Emit.putWord(mut out, mut cur, 0x202C, len: 2)
+            SemC11Emit.putU32(mut out, mut cur, b); SemC11Emit.putWord(mut out, mut cur, 0x0A3B29, len: 3)
+            return 0
+        }
+        if (flags & SemOp.flagCtMasked()) != 0 {
+            SemC11Emit.putWord(mut out, mut cur, 0x5F74635F6C61, len: 6); SemC11Emit.putWord(mut out, mut cur, 0x28646C, len: 3)
+            SemC11Emit.putVreg(mut out, mut cur, a); SemC11Emit.putWord(mut out, mut cur, 0x202C, len: 2)
+            SemC11Emit.putVreg(mut out, mut cur, b); SemC11Emit.putWord(mut out, mut cur, 0x0A3B29, len: 3)
             return 1
         }
         if (flags & SemOp.flagBoundsProven()) != 0 {
-            SemC11Emit.putVreg(mut out, mut cur, base)
-            SemC11Emit.putWord(mut out, mut cur, 91, len: 1)  // "["
-            SemC11Emit.putVreg(mut out, mut cur, idx)
-            SemC11Emit.putWord(mut out, mut cur, 0x0A3B5D, len: 3)  // "];\n"
+            SemC11Emit.putVreg(mut out, mut cur, a); SemC11Emit.putWord(mut out, mut cur, 91, len: 1)
+            SemC11Emit.putVreg(mut out, mut cur, b); SemC11Emit.putWord(mut out, mut cur, 0x0A3B5D, len: 3)
             return 0
         }
-        SemC11Emit.putWord(mut out, mut cur, 0x5F6B635F6C61, len: 6)  // "al_ck_"
-        SemC11Emit.putWord(mut out, mut cur, 0x28646C, len: 3)  // "ld("
-        SemC11Emit.putVreg(mut out, mut cur, base)
-        SemC11Emit.putWord(mut out, mut cur, 0x202C, len: 2)
-        SemC11Emit.putVreg(mut out, mut cur, idx)
-        SemC11Emit.putWord(mut out, mut cur, 0x0A3B29, len: 3)
+        SemC11Emit.putWord(mut out, mut cur, 0x5F6B635F6C61, len: 6); SemC11Emit.putWord(mut out, mut cur, 0x28646C, len: 3)
+        SemC11Emit.putVreg(mut out, mut cur, a); SemC11Emit.putWord(mut out, mut cur, 0x202C, len: 2)
+        SemC11Emit.putVreg(mut out, mut cur, b); SemC11Emit.putWord(mut out, mut cur, 0x0A3B29, len: 3)
         1
+    }
+
+    private fun emitControlOrValue(
+        mut out: Span<u8>,
+        mut cur: Span<u32>,
+        op: u8,
+        typeID: u32,
+        dst: u32,
+        a: u32,
+        b: u32
+    )
+    spec {
+        effects no_alloc, no_recursion
+        requires out.count <= 2_000_000 && cur.count >= 1
+    } {
+        if op == SemOp.opConst() || op == SemOp.opParam() || op == SemOp.opMove() {
+            SemC11Emit.putTypePrefix(mut out, mut cur, typeID)
+            SemC11Emit.putVreg(mut out, mut cur, dst); SemC11Emit.putWord(mut out, mut cur, 0x203D20, len: 3)
+            if op == SemOp.opConst() { SemC11Emit.putU32(mut out, mut cur, a) }
+            else if op == SemOp.opParam() { SemC11Emit.putWord(mut out, mut cur, 112, len: 1); SemC11Emit.putU32(mut out, mut cur, a) }
+            else { SemC11Emit.putVreg(mut out, mut cur, a) }
+            SemC11Emit.putWord(mut out, mut cur, 0x0A3B, len: 2)
+            return
+        }
+        if op == SemOp.opRet() || op == SemOp.opThrow() {
+            SemC11Emit.putWord(mut out, mut cur, 0x72757465722020, len: 7); SemC11Emit.putWord(mut out, mut cur, 0x206E, len: 2)
+            SemC11Emit.putVreg(mut out, mut cur, a); SemC11Emit.putWord(mut out, mut cur, 0x0A3B, len: 2)
+            return
+        }
+        // Calls, releases, defer edges, async spawn/join, branches: emit structured C11 helper call.
+        SemC11Emit.putWord(mut out, mut cur, 0x706F5F6C612020, len: 7)  // "  al_op"
+        SemC11Emit.putU32(mut out, mut cur, op as u32); SemC11Emit.putWord(mut out, mut cur, 40, len: 1)
+        SemC11Emit.putU32(mut out, mut cur, a); SemC11Emit.putWord(mut out, mut cur, 0x202C, len: 2)
+        SemC11Emit.putU32(mut out, mut cur, b); SemC11Emit.putWord(mut out, mut cur, 0x0A3B29, len: 3)
     }
 
     private fun emitOne(
@@ -143,25 +237,25 @@ pub struct SemC11Emit {
         let w1: u64 = SemInstBuf.readWord1(words, id: id as u32)
         let op: u8 = SemInstBuf.unpackOp(w0)
         let flags: u16 = SemInstBuf.unpackFlags(w0)
+        let ty: u32 = SemInstBuf.unpackTypeID(w0)
         let a: u32 = SemInstBuf.unpackArg0(w1)
         let b: u32 = SemInstBuf.unpackArg1(w1)
         let dst: u32 = id as u32
 
-        if op == SemOp.opAddChecked() || op == SemOp.opSubChecked() || op == SemOp.opMulChecked() {
+        if op == SemOp.opAddChecked() || op == SemOp.opSubChecked()
+            || op == SemOp.opMulChecked() || op == SemOp.opAddWrap()
+        {
             return SemC11Emit.emitArithStmt(
-                mut out, mut cur, op: op, dst: dst, a: a, b: b,
+                mut out, mut cur, op: op, typeID: ty, dst: dst, a: a, b: b,
                 isProven: (flags & SemOp.flagOverflowProven()) != 0
             )
         }
-        if op == SemOp.opLoadSpan() {
-            return SemC11Emit.emitLoadStmt(mut out, mut cur, dst: dst, base: a, idx: b, flags: flags)
+        if op == SemOp.opLoadSpan() || op == SemOp.opStoreSpan()
+            || op == SemOp.opLoadField() || op == SemOp.opStoreField()
+        {
+            return SemC11Emit.emitMemStmt(mut out, mut cur, op: op, typeID: ty, dst: dst, a: a, b: b, flags: flags)
         }
-        if op == SemOp.opRet() {
-            SemC11Emit.putWord(mut out, mut cur, 0x72757465722020, len: 7)  // "  retur"
-            SemC11Emit.putWord(mut out, mut cur, 0x206E, len: 2)  // "n "
-            SemC11Emit.putVreg(mut out, mut cur, a)
-            SemC11Emit.putWord(mut out, mut cur, 0x0A3B, len: 2)  // ";\n"
-        }
+        SemC11Emit.emitControlOrValue(mut out, mut cur, op: op, typeID: ty, dst: dst, a: a, b: b)
         0
     }
 

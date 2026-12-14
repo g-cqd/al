@@ -64,3 +64,33 @@ test "SH-5 CT & Apple Silicon M1/M2 DMP auditor rejects unmasked secret load and
     badErrs == 2 && dCodes[0] == SemCtDmpAudit.diagUnmaskedSecretLoad()
         && dCodes[1] == SemCtDmpAudit.diagUnsafeDmpSecretStore() && goodErrs == 0
 }
+
+test "SH-5 RT-Fix: secret-indexed opStoreSpan caught, unproven opStoreSpan traps, C11 putVreg has no mod-1000 collision" {
+    var words: Span<u64> = StackBuf.alloc_u64(64)
+    var cnt: Span<u32> = StackBuf.alloc_u32(1)
+    let secQ: u8 = SemType.qualSecret()
+    let secIdx: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opParam(), qualifiers: secQ, flags: 0, typeID: SemType.typeU64(), arg0: 0, arg1: 0)
+    let pubVal: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU8(), arg0: 7, arg1: 0)
+    let badSecStore: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opStoreSpan(), qualifiers: 0, flags: 0, typeID: SemType.typeU8(), arg0: secIdx, arg1: pubVal)
+    let _subUnp: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opSubChecked(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: secIdx, arg1: pubVal)
+
+    var dCodes: Span<u32> = StackBuf.alloc_u32(8)
+    var dInsts: Span<u32> = StackBuf.alloc_u32(8)
+    let secStoreErrs: usize = SemCtDmpAudit.auditFunction(words, instCount: cnt[0] as usize, mut dCodes, mut dInsts)
+
+    var irOut: Span<u64> = StackBuf.alloc_u64(128)
+    var irCnt: Span<u32> = StackBuf.alloc_u32(1)
+    let llvmChecks: usize = SemLlvmEmit.emitFunction(words, instCount: cnt[0] as usize, mut irOut, mut irCnt)
+
+    var c11A: Span<u8> = StackBuf.alloc(32)
+    var c11ACur: Span<u32> = StackBuf.alloc_u32(1)
+    SemC11Emit.putVreg(mut c11A, mut c11ACur, 1000)
+
+    var c11Fn: Span<u8> = StackBuf.alloc(256)
+    var c11FnCur: Span<u32> = StackBuf.alloc_u32(1)
+    let c11Checks: usize = SemC11Emit.emitFunction(words, instCount: cnt[0] as usize, mut c11Fn, mut c11FnCur)
+
+    secStoreErrs == 1 && dCodes[0] == SemCtDmpAudit.diagUnmaskedSecretLoad()
+        && badSecStore == 2 && llvmChecks == 2 && c11Checks == 2
+        && c11ACur[0] == 5 && c11A[0] == 118 && c11A[1] == 49 && c11A[4] == 48 && c11FnCur[0] > 0
+}

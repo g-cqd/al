@@ -33,19 +33,6 @@ extension Checker {
         return result
     }
 
-    private static func checkLoopBodyLinearSafety(_ body: BlockExpr, ctx: inout FunctionContext) {
-        let outerLinearBefore = ctx.unconsumedLinear
-        _ = checkBlock(body, ctx: &ctx)
-        for consumedOuter in outerLinearBefore.subtracting(ctx.unconsumedLinear).sorted() {
-            ctx.error(
-                "outer linear value '\(consumedOuter)' cannot be consumed inside a loop (may execute 0 or multiple times)"
-            )
-        }
-        for leakedLocal in ctx.unconsumedLinear.subtracting(outerLinearBefore).sorted() {
-            ctx.error("linear value '\(leakedLocal)' created inside a loop must be consumed before the iteration ends")
-        }
-    }
-
     static func verifyLinearExitSafety(
         isErrorExit: Bool,
         returningName: String?,
@@ -86,6 +73,7 @@ extension Checker {
             case .assign(let target, _, let val):
                 checkConcurrentCapture(target, ctx: &ctx)
                 checkMutable(target, what: "assign to", ctx: &ctx)
+                ctx.invalidatedBorrowOwners.insert(target)
                 let rhsTy = checkExpr(val, ctx: &ctx)
                 if let lhsTy = ctx.env[target] {
                     checkConcreteTypeCompatibility(
@@ -188,6 +176,17 @@ extension Checker {
             if !fInfo.isMutable {
                 ctx.error("cannot mutate immutable 'let' field '\(field)' on '\(typeName)'")
             }
+            if layout.isLocal, case .span = fInfo.type.unwrappedSecret, ctx.mutParamNames.contains(target) {
+                ctx.error(
+                    "cannot assign span into field '\(target).\(field)' of caller-owned 'mut' local struct '\(typeName)' (stack buffer would dangle on return)"
+                )
+            }
+            checkConcreteTypeCompatibility(
+                expected: fInfo.type,
+                actual: rhsTy,
+                what: "assignment to '\(target).\(field)'",
+                ctx: &ctx
+            )
             if rhsTy.isSecret && !fInfo.type.isSecret {
                 ctx.error("cannot assign 'secret' value to public field '\(typeName).\(field)'")
             }
@@ -230,6 +229,15 @@ extension Checker {
         ctx.ghostBindings.insert(name)
     }
 
+    private static func isPureNumericLiteralExpr(_ expr: Expr) -> Bool {
+        switch expr {
+            case .intLit, .charLit: return true
+            case .arrayLit(let elems): return elems.allSatisfy(isPureNumericLiteralExpr)
+            case .unary(let op, let inner): return op != .not && isPureNumericLiteralExpr(inner)
+            default: return false
+        }
+    }
+
     private static func checkBinding(
         name: String,
         tyExpr: TypeExpr?,
@@ -247,24 +255,34 @@ extension Checker {
             ctx.inAwait = true
             ctx.concurrentOuterMutable.formUnion(outerUnsafeMutableBindings(in: ctx))
         }
-        let inferred = checkExpr(val, ctx: &ctx)
+        let enumNames = Set(ctx.enumLayouts.keys)
+        let declaredOpt = tyExpr.map {
+            resolveType($0, linearTypes: ctx.linearTypes, enumNames: enumNames, fn: ctx.fnName, into: &ctx.diagnostics)
+        }
+        let inferred: AlType
+        if case .closure(let cParams, let cBody) = val,
+            let decl = declaredOpt, case .fnType(let expParams, _) = decl.unwrappedSecret
+        {
+            inferred = checkClosureWithExpected(params: cParams, body: cBody, expectedParams: expParams, ctx: &ctx)
+        } else {
+            inferred = checkExpr(val, ctx: &ctx)
+        }
         if isAsyncLet {
             ctx.inAwait = prev
             ctx.concurrentOuterMutable = prevConcurrent
         }
-        let enumNames = Set(ctx.enumLayouts.keys)
-        let declared =
-            tyExpr.map {
-                resolveType(
-                    $0,
-                    linearTypes: ctx.linearTypes,
-                    enumNames: enumNames,
-                    fn: ctx.fnName,
-                    into: &ctx.diagnostics
-                )
-            } ?? inferred
+        let declared = declaredOpt ?? inferred
         if tyExpr != nil {
-            checkConcreteTypeCompatibility(expected: declared, actual: inferred, what: "binding '\(name)'", ctx: &ctx)
+            if case .span = declared.unwrappedSecret, case .arrayLit = val, isPureNumericLiteralExpr(val) {
+                // Integer array literals (`let k: Span<u8> = [1, 2, 3]`) adopt the declared integer element width.
+            } else {
+                checkConcreteTypeCompatibility(
+                    expected: declared,
+                    actual: inferred,
+                    what: "binding '\(name)'",
+                    ctx: &ctx
+                )
+            }
         } else if case .closure = val {
             ctx.error(
                 "closure binding '\(name)' requires an explicit function type annotation (e.g. 'let \(name): (u64) -> u64 = ...')"
@@ -290,6 +308,12 @@ extension Checker {
         }
         if let constLen = evalConstSpanLen(val, ctx: ctx) {
             ctx.constSpanLengths[name] = constLen
+        }
+        if let borrowedOwner = extractUtf8BorrowOwner(val) {
+            ctx.borrowOwners[name] = borrowedOwner
+            ctx.invalidatedBorrowOwners.remove(borrowedOwner)
+        } else {
+            ctx.borrowOwners.removeValue(forKey: name)
         }
         if declared.isLinear { ctx.unconsumedLinear.insert(name) }
     }
@@ -386,6 +410,11 @@ extension Checker {
 
     private static func checkIdent(_ name: String, ctx: inout FunctionContext) -> AlType {
         checkConcurrentCapture(name, ctx: &ctx)
+        if let owner = ctx.borrowOwners[name], ctx.invalidatedBorrowOwners.contains(owner) {
+            ctx.error(
+                "use of dangling span view '\(name)' after its owner '\(owner)' was mutated or released"
+            )
+        }
         if !ctx.inGhostContext, ctx.ghostBindings.contains(name) {
             ctx.error(
                 "0-graded ghost binding '\(name)' cannot flow into runtime code (only allowed in 'ghost' bindings and 'spec'/'invariant' clauses)"
@@ -419,6 +448,7 @@ extension Checker {
     }
 
     static func consumeLinear(_ name: String, ctx: inout FunctionContext) {
+        ctx.invalidatedBorrowOwners.insert(name)
         if ctx.consumedLinear.contains(name) {
             ctx.error("linear value '\(name)' cannot be moved more than once")
         } else if ctx.unconsumedLinear.remove(name) != nil {
@@ -454,65 +484,20 @@ extension Checker {
             ctx.error(unsupportedStrAccess)
             return .usize
         }
-        if name == "utf8" { return .span(.u8) }
+        if name == "utf8" {
+            if baseTy.isLinear, case .ident = base {
+                // OK: borrowing an owned local/param binding (tracked via `borrowOwners`).
+            } else if baseTy.isLinear {
+                ctx.error(
+                    "cannot take '.utf8' view of temporary linear '\(baseTy)' (heap storage would leak); bind it to a local variable first"
+                )
+            }
+            return .span(.u8)
+        }
         if let typeName = structTypeName(baseTy) {
             return checkStructMemberAccess(typeName: typeName, name: name, ctx: &ctx)
         }
         return .i32
-    }
-
-    private static func checkThrowStmt(_ expr: Expr, ctx: inout FunctionContext) {
-        let errTy = checkExpr(expr, ctx: &ctx)
-        if ctx.catchDepth > 0 {
-            if ctx.caughtErrorType == nil { ctx.caughtErrorType = errTy }
-        } else if let expected = ctx.thrownType {
-            if expected != .i32, errTy != expected {
-                ctx.error("cannot throw '\(errTy)' from function declared 'throws(\(expected))'")
-            }
-        } else {
-            ctx.error("'throw' is only allowed inside a 'throws' function or 'do { ... } catch' block")
-        }
-        verifyLinearExitSafety(isErrorExit: true, returningName: nil, ctx: &ctx)
-    }
-
-    private static func checkForInStmt(_ loop: ForInStmt, ctx: inout FunctionContext) {
-        let collTy = checkExpr(loop.collection, ctx: &ctx)
-        if case .span(let elem) = collTy.unwrappedSecret {
-            ctx.env[loop.binding] = elem
-        } else {
-            ctx.env[loop.binding] = .u64
-        }
-        checkLoopBodyLinearSafety(loop.body, ctx: &ctx)
-    }
-
-    private static func checkCollectionOrRangeExpr(_ expr: Expr, ctx: inout FunctionContext) -> AlType {
-        switch expr {
-            case .arrayLit(let elems):
-                var elemTy: AlType = .u64
-                for (i, e) in elems.enumerated() {
-                    let t = checkExpr(e, ctx: &ctx)
-                    if i == 0 { elemTy = t }
-                }
-                return .span(elemTy)
-            case .dictLit(let entries):
-                for entry in entries {
-                    _ = checkExpr(entry.key, ctx: &ctx)
-                    _ = checkExpr(entry.value, ctx: &ctx)
-                }
-                return .structType("Dictionary__u64__u64")
-            case .range(let start, let end, let inclusive):
-                if checkExpr(start, ctx: &ctx).isSecret || checkExpr(end, ctx: &ctx).isSecret {
-                    ctx.error("secret value cannot be used as a range bound (cache timing side-channel)")
-                }
-                if let lo = evalConstInt(start), let hi = evalConstInt(end), lo < 0 || hi < 0 || lo > hi {
-                    ctx.error("compile-time range invariant violated: \(lo)\(inclusive ? "..=" : "..")\(hi)")
-                }
-                return .usize
-            case .spread(let inner):
-                return checkExpr(inner, ctx: &ctx)
-            default:
-                return .void
-        }
     }
 
     private static func checkIndex(base: Expr, idx: Expr, ctx: inout FunctionContext) -> AlType {

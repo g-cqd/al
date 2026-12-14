@@ -36,16 +36,26 @@ pub struct SemCtDmpAudit {
         qual: u8,
         flags: u16,
         typeID: u32,
-        arg1: u32
+        arg0: u32,
+        arg1: u32,
+        isSpanStore: bool
     ) -> u32
     spec {
         effects no_alloc, no_recursion
         requires words.count <= 2_000_000
         ensures  result <= 3
     } {
+        if isSpanStore {
+            let idxQ: u8 = SemInstBuf.unpackQualifiers(SemInstBuf.readWord0(words, id: arg0))
+            if !SemType.canBranchOrIndex(idxQ) && (flags & SemOp.flagCtMasked()) == 0 {
+                return SemCtDmpAudit.diagUnmaskedSecretLoad()
+            }
+        }
         let valQ: u8 = SemInstBuf.unpackQualifiers(SemInstBuf.readWord0(words, id: arg1))
         let isSecret: bool = !SemType.canBranchOrIndex(qual) || !SemType.canBranchOrIndex(valQ)
-        if isSecret && SemCtDmpAudit.isWide64Scalar(typeID) && (flags & SemOp.flagDmpSafe()) == 0 {
+        // Flag both 64-bit scalars AND aggregate struct/enum types (typeID >= 13) unless DMP-safe proven!
+        let mayContainPtr: bool = SemCtDmpAudit.isWide64Scalar(typeID) || typeID >= 13
+        if isSecret && mayContainPtr && (flags & SemOp.flagDmpSafe()) == 0 {
             return SemCtDmpAudit.diagUnsafeDmpSecretStore()
         }
         SemCtDmpAudit.diagOk()
@@ -80,7 +90,10 @@ pub struct SemCtDmpAudit {
                 : SemCtDmpAudit.diagOk()
         }
         if op == SemOp.opStoreSpan() || op == SemOp.opStoreField() {
-            return SemCtDmpAudit.auditStoreDmp(words, qual: qual, flags: flags, typeID: SemInstBuf.unpackTypeID(w0), arg1: arg1)
+            return SemCtDmpAudit.auditStoreDmp(
+                words, qual: qual, flags: flags, typeID: SemInstBuf.unpackTypeID(w0),
+                arg0: arg0, arg1: arg1, isSpanStore: op == SemOp.opStoreSpan()
+            )
         }
         SemCtDmpAudit.diagOk()
     }

@@ -67,8 +67,12 @@ struct SelfHostPrepTests {
         let checked = Checker.check(try Parser.parse(src))
         #expect(checked.isValid, "unexpected errors: \(checked.diagnostics)")
         let ir = LLVMEmitter.emit(checked, platform: .darwinArm64)
-        #expect(ir.contains("%struct.Counter = type { i64, i64 }"))
+        #expect(ir.contains("%struct.Counter = type { i64, i64, i64, i32 }"))
         #expect(ir.contains("call void @os_unfair_lock_lock(ptr %alock_p"))
+        let linuxIR = LLVMEmitter.emit(checked, platform: .linuxX86_64)
+        // Linux uses a 4-byte atomic cmpxchg lock inside the 8-byte embedded field (never 40-byte pthread_mutex_t OOB!).
+        #expect(linuxIR.contains("cmpxchg ptr %alock_p"))
+        #expect(!linuxIR.contains("call i32 @pthread_mutex_lock(ptr %alock_p"))
         let outcomes = try AlTestRunner.runTests(checked)
         #expect(outcomes.count == 1 && outcomes[0].passed, "outcomes: \(outcomes)")
     }

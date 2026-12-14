@@ -98,13 +98,13 @@ pub struct HashMap<K, V> {
             if st == 0 {
                 let dst: usize = firstTombstone < cap ? firstTombstone : idx
                 keys[dst] = key; vals[dst] = value; states[dst] = 1
-                self.count += 1
+                self.count = self.count +% 1
                 return
             }
         }
         if firstTombstone < cap {
             keys[firstTombstone] = key; vals[firstTombstone] = value; states[firstTombstone] = 1
-            self.count += 1
+            self.count = self.count +% 1
             return
         }
         throw .tableFull

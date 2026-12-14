@@ -207,6 +207,38 @@ extension Checker {
         }
     }
 
+    private static func validateDictionaryKeyType(
+        _ keyArg: TypeExpr,
+        linearTypes: Set<String>,
+        enumNames: Set<String>,
+        fn: String,
+        into diagnostics: inout [CheckDiagnostic]
+    ) {
+        // Inside the generic `Dictionary<K, V>` declaration itself, `K` is an unresolved type parameter (single uppercase letter).
+        if case .named(let rawName, let subArgs) = keyArg, subArgs.isEmpty,
+            rawName.count == 1, rawName.first?.isUppercase == true
+        {
+            return
+        }
+        let keyTy = resolveType(
+            keyArg,
+            linearTypes: linearTypes,
+            enumNames: enumNames,
+            fn: fn,
+            into: &diagnostics
+        )
+        .unwrappedSecret
+        if !keyTy.isInt && keyTy != .bool {
+            diagnostics.append(
+                CheckDiagnostic(
+                    message:
+                        "Dictionary key type '\(keyTy)' must be an integer or bool (struct/float keys are not supported)",
+                    functionName: fn
+                )
+            )
+        }
+    }
+
     private static func resolveNamedType(
         _ name: String,
         args: [TypeExpr],
@@ -215,6 +247,15 @@ extension Checker {
         fn: String,
         into diagnostics: inout [CheckDiagnostic]
     ) -> AlType {
+        if name == "Dictionary", let keyArg = args.first {
+            validateDictionaryKeyType(
+                keyArg,
+                linearTypes: linearTypes,
+                enumNames: enumNames,
+                fn: fn,
+                into: &diagnostics
+            )
+        }
         if name == "Shared" || name == "Arena" {
             for arg in args {
                 let resolved = resolveType(

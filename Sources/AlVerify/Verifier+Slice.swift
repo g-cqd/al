@@ -287,6 +287,94 @@ extension Verifier {
         }
     }
 
+    static func collectProtocolLaws(_ module: ModuleFile) -> [String: [(proto: String, ensures: [Expr])]] {
+        var protocols: [String: ProtocolDecl] = [:]
+        var conformances: [String: [String]] = [:]
+        for decl in module.declarations {
+            switch decl {
+                case .protocolDecl(let p): protocols[p.name] = p
+                case .structDecl(let s):
+                    for c in s.conformances {
+                        if case .named(let pn, _) = c { conformances[s.name, default: []].append(pn) }
+                    }
+                case .actorDecl(let a):
+                    for c in a.conformances {
+                        if case .named(let pn, _) = c { conformances[a.name, default: []].append(pn) }
+                    }
+                case .extendDecl(let ext):
+                    for c in ext.conformances {
+                        if case .named(let pn, _) = c { conformances[ext.targetTypeName, default: []].append(pn) }
+                    }
+                default: break
+            }
+        }
+        var out: [String: [(proto: String, ensures: [Expr])]] = [:]
+        func collectReqs(_ protoName: String, visited: inout Set<String>) -> [(String, FunctionDecl)] {
+            guard visited.insert(protoName).inserted, let proto = protocols[protoName] else { return [] }
+            var reqs = proto.requirements.map { (protoName, $0) }
+            for parent in proto.inheritedProtocols {
+                if case .named(let parentName, _) = parent {
+                    reqs.append(contentsOf: collectReqs(parentName, visited: &visited))
+                }
+            }
+            return reqs
+        }
+        for (typeName, protoNames) in conformances {
+            for protoName in protoNames {
+                var visited: Set<String> = []
+                for (originProto, req) in collectReqs(protoName, visited: &visited) {
+                    guard let ensures = req.spec?.ensures, !ensures.isEmpty else { continue }
+                    out["\(typeName).\(req.name)", default: []].append((originProto, ensures))
+                }
+            }
+        }
+        return out
+    }
+
+    static func lowerIndexExpr(
+        base: String,
+        idx: Expr,
+        env: [String: SMTBinding],
+        ctx: inout SMTContext,
+        hint: AlType
+    ) -> String {
+        let idxSMT = lowerExpr(idx, env: env, ctx: &ctx, hint: .usize)
+        if let lenSym = ctx.spanLengths[base] {
+            ctx.addSafety(name: "span_index_in_bounds", condition: "(bvult \(idxSMT) \(lenSym))")
+        }
+        let elemTy = ctx.spanElemTypes[base] ?? hint
+        if let origin = ctx.spanSliceOrigins[base] {
+            let rootArr = ctx.spanArray(for: origin.base, elemType: elemTy)
+            return "(select \(rootArr) (bvadd \(origin.offsetSMT) \(idxSMT)))"
+        }
+        return "(select \(ctx.spanArray(for: base, elemType: elemTy)) \(idxSMT))"
+    }
+
+    static func lowerSliceExpr(
+        base: Expr,
+        start: Expr?,
+        end: Expr?,
+        inclusive: Bool,
+        env: [String: SMTBinding],
+        ctx: inout SMTContext
+    ) -> String {
+        let baseLen: String? = if case .ident(let bName) = base { ctx.spanLengths[bName] } else { nil }
+        let loSMT = start.map { lowerExpr($0, env: env, ctx: &ctx, hint: .usize) } ?? "(_ bv0 64)"
+        let rawHiSMT = end.map { lowerExpr($0, env: env, ctx: &ctx, hint: .usize) } ?? (baseLen ?? "(_ bv0 64)")
+        let effHiSMT = inclusive ? "(bvadd \(rawHiSMT) (_ bv1 64))" : rawHiSMT
+        ctx.addSafety(name: "span_slice_order", condition: "(bvule \(loSMT) \(effHiSMT))")
+        if let baseLen { ctx.addSafety(name: "span_slice_in_bounds", condition: "(bvule \(effHiSMT) \(baseLen))") }
+        return "(bvsub \(effHiSMT) \(loSMT))"
+    }
+
+    static func flattenMemberPath(_ base: Expr, tail: String) -> String? {
+        switch base {
+            case .ident(let root): return "\(root).\(tail)"
+            case .member(let inner, let seg): return flattenMemberPath(inner, tail: "\(seg).\(tail)")
+            default: return nil
+        }
+    }
+
     static func lowerIdentOrConst(_ name: String, env: [String: SMTBinding], ctx: inout SMTContext) -> String {
         if let bound = env[name] { return bound.smt }
         if let constEntry = ctx.functions["__const_\(name)"]

@@ -364,6 +364,59 @@ extension LLVMEmitter {
         }
     }
 
+    static func emitObservableVersionBump(
+        typeName: String,
+        slotPtr: String,
+        layout: StructLayout,
+        fieldIndex: Int,
+        into ir: inout IRBuilder
+    ) {
+        if let vIdx = layout.fieldIndex("__obs_version") {
+            let vGep = ir.fresh("obs_vgep")
+            let vCur = ir.fresh("obs_vcur")
+            let vNext = ir.fresh("obs_vnext")
+            ir.emit("\(vGep) = getelementptr inbounds %struct.\(typeName), ptr \(slotPtr), i32 0, i32 \(vIdx)")
+            ir.emit("\(vCur) = load i64, ptr \(vGep)")
+            ir.emit("\(vNext) = add i64 \(vCur), 1")
+            ir.emit("store i64 \(vNext), ptr \(vGep)")
+        }
+        if let mIdx = layout.fieldIndex("__obs_dirty_mask"), fieldIndex < 64 {
+            let mGep = ir.fresh("obs_mgep")
+            let mCur = ir.fresh("obs_mcur")
+            let mNext = ir.fresh("obs_mnext")
+            ir.emit("\(mGep) = getelementptr inbounds %struct.\(typeName), ptr \(slotPtr), i32 0, i32 \(mIdx)")
+            ir.emit("\(mCur) = load i64, ptr \(mGep)")
+            ir.emit("\(mNext) = or i64 \(mCur), \(UInt64(1) << UInt64(fieldIndex))")
+            ir.emit("store i64 \(mNext), ptr \(mGep)")
+        }
+    }
+
+    static func emitCompoundAssignValue(
+        op: AssignOp,
+        type: AlType,
+        lhs: String,
+        rhs: String,
+        into ir: inout IRBuilder
+    ) -> String {
+        let tyStr = llvmType(type, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
+        let isFloat = type.unwrappedSecret == .f32 || type.unwrappedSecret == .f64
+        if !isFloat, type.isInt, op == .add || op == .sub || op == .mul {
+            let opName = op == .add ? "add" : (op == .sub ? "sub" : "mul")
+            return emitCheckedIntArith(
+                op: opName,
+                signed: type.isSignedInt,
+                tyStr: tyStr,
+                lhs: lhs,
+                rhs: rhs,
+                into: &ir
+            )
+        }
+        let res = ir.fresh("upd")
+        let inst = assignInstruction(op: op, type: type)
+        ir.emit("\(res) = \(inst) \(tyStr) \(lhs), \(rhs)")
+        return res
+    }
+
     static func emitNestedMemberAssign(
         slotPtr: String,
         rootTypeName: String,
@@ -377,11 +430,13 @@ extension LLVMEmitter {
         var curPtr = slotPtr
         var curTypeName = rootTypeName
         var curFieldType: AlType = .structType(rootTypeName)
+        var firstFieldIdx: Int?
         for seg in segments {
             guard let layout = ir.structLayouts[curTypeName],
                 let idx = layout.fieldIndex(seg),
                 isConcreteStruct(curTypeName, layouts: ir.structLayouts)
             else { return }
+            if firstFieldIdx == nil { firstFieldIdx = idx }
             let gep = ir.fresh("ngep")
             ir.emit("\(gep) = getelementptr inbounds %struct.\(curTypeName), ptr \(curPtr), i32 0, i32 \(idx)")
             curPtr = gep
@@ -393,16 +448,24 @@ extension LLVMEmitter {
         let fIR = llvmFieldType(curFieldType, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
         let rawRhs = emitExpr(val, hint: curFieldType, into: &ir)
         let rhs = coerceValue(rawRhs, from: inferExprType(val, ir: ir, hint: curFieldType), to: curFieldType, into: &ir)
+        let finalVal: String
         if op == .set {
-            ir.emit("store \(fIR) \(rhs), ptr \(curPtr)")
-            return
+            finalVal = rhs
+        } else {
+            let cur = ir.fresh("ncur")
+            ir.emit("\(cur) = load \(fIR), ptr \(curPtr)")
+            finalVal = emitCompoundAssignValue(op: op, type: curFieldType, lhs: cur, rhs: rhs, into: &ir)
         }
-        let cur = ir.fresh("ncur")
-        ir.emit("\(cur) = load \(fIR), ptr \(curPtr)")
-        let res = ir.fresh("nupd")
-        let inst = assignInstruction(op: op, type: curFieldType)
-        ir.emit("\(res) = \(inst) \(fIR) \(cur), \(rhs)")
-        ir.emit("store \(fIR) \(res), ptr \(curPtr)")
+        ir.emit("store \(fIR) \(finalVal), ptr \(curPtr)")
+        if let rootLayout = ir.structLayouts[rootTypeName], rootLayout.isObservable, let fIdx = firstFieldIdx {
+            emitObservableVersionBump(
+                typeName: rootTypeName,
+                slotPtr: slotPtr,
+                layout: rootLayout,
+                fieldIndex: fIdx,
+                into: &ir
+            )
+        }
     }
 
     static func emitPropertySetterAssign(
@@ -425,10 +488,7 @@ extension LLVMEmitter {
             let getSym = mangleSymbol("\(typeName).__get_\(fieldName)")
             let cur = ir.fresh("pcur")
             ir.emit("\(cur) = call \(valIR) @\(getSym)(ptr \(slot.irName))")
-            let upd = ir.fresh("pupd")
-            let inst = assignInstruction(op: op, type: valTy)
-            ir.emit("\(upd) = \(inst) \(valIR) \(cur), \(rhs)")
-            finalVal = upd
+            finalVal = emitCompoundAssignValue(op: op, type: valTy, lhs: cur, rhs: rhs, into: &ir)
         }
         let setSym = mangleSymbol("\(typeName).__set_\(fieldName)")
         ir.emit("call void @\(setSym)(ptr \(slot.irName), \(valIR) \(finalVal))")

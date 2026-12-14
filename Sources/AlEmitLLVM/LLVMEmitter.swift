@@ -63,6 +63,7 @@ public enum LLVMEmitter {
         var runtime: RuntimeRequirements = RuntimeRequirements()
         var activeActorLock: String?
         var activeActorLockPtr: String?
+        var activeActorInstanceLock: (lockPtr: String, ownerPtr: String, depthPtr: String)?
         var activeDitToken: String?
         var enclosingType: String?
         var loopStack: [LoopLabels] = []
@@ -497,28 +498,21 @@ extension LLVMEmitter {
         for (param, ty) in zip(fn.params, sig.params) {
             if param.isGhost { continue }  // 0-graded ghost parameter: erased completely from native ABI!
             if param.name == "self" {
-                let attr = param.mode == .mut ? "ptr noalias" : "ptr readonly"
-                let pName = "%\(param.name)"
-                paramDecls.append("\(attr) \(pName)")
-                ir.locals[param.name] = LocalSlot(irName: pName, type: ty, isPointer: true, lenName: nil)
+                let isActorSelf = structTypeName(ty).map({ layouts[$0]?.isActor == true }) == true
+                let attr = (param.mode == .mut || isActorSelf) ? "ptr noalias" : "ptr readonly"
+                paramDecls.append("\(attr) %self")
+                ir.locals["self"] = LocalSlot(irName: "%self", type: ty, isPointer: true, lenName: nil)
             } else if case .span = ty.unwrappedSecret {
-                // Dotted names cannot collide with al identifiers (`xs_len`) or fresh temporaries.
-                let pName = "%\(param.name).ptr"
-                let lName = "%\(param.name).count"
-                let attr = param.mode == .mut ? "ptr" : "ptr readonly"
-                paramDecls.append("\(attr) \(pName)")
+                let (pName, lName) = ("%\(param.name).ptr", "%\(param.name).count")
+                paramDecls.append("\(param.mode == .mut ? "ptr" : "ptr readonly") \(pName)")
                 paramDecls.append("i64 \(lName)")
                 ir.locals[param.name] = LocalSlot(irName: pName, type: ty, isPointer: false, lenName: lName)
             } else if param.mode == .mut {
-                // Pass all mutable non-span parameters (`mut x: T`) uniformly by `ptr noalias`.
                 let pName = "%\(param.name)"
                 paramDecls.append("ptr noalias \(pName)")
                 ir.locals[param.name] = LocalSlot(irName: pName, type: ty, isPointer: true, lenName: nil)
-            } else if let sName = structTypeName(ty),
-                isConcreteStruct(sName, layouts: layouts) || enums[sName] != nil
-            {
-                let pName = "%\(param.name).arg"
-                let tyIR = llvmType(ty, layouts: layouts, enumLayouts: enums)
+            } else if let sName = structTypeName(ty), isConcreteStruct(sName, layouts: layouts) || enums[sName] != nil {
+                let (pName, tyIR) = ("%\(param.name).arg", llvmType(ty, layouts: layouts, enumLayouts: enums))
                 paramDecls.append("\(tyIR) \(pName)")
                 let slot = ir.fresh("\(param.name)_slot")
                 ir.emit("\(slot) = alloca \(tyIR)")

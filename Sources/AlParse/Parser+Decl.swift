@@ -231,18 +231,9 @@ extension Parser {
             if current.kind == .semicolon { advance() }
         }
         try expect(.rBrace, "'}'")
-        // Every non-global actor embeds a private per-instance lock word so distinct actor instances
-        // execute concurrently without contending on a single global lock.
+        // Every non-global actor embeds a private per-instance lock word + owner/depth state.
         if !mods.isGlobalActor {
-            fields.append(
-                FieldDecl(
-                    visibility: .private,
-                    isMutable: true,
-                    name: "__al_actor_lock",
-                    type: .named(name: "u64", args: []),
-                    defaultValue: .intLit(0)
-                )
-            )
+            fields.append(contentsOf: Self.makeActorLockFields())
         }
         return ActorDecl(
             isPublic: mods.isPublic,

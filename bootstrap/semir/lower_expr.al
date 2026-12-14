@@ -65,6 +65,7 @@ pub struct SemExprLower {
     }
 
     /// Maps an AST binary operator token code to its canonical `SemOp` arithmetic opcode.
+    /// Returns `0` (`opInvalid`) for unsupported operators — NEVER silently miscompiles `/`, `==`, `^`, etc. into `opAddWrap`!
     pub fun mapBinaryOp(_ astOp: u32) -> u8
     spec {
         effects no_alloc, no_recursion
@@ -72,13 +73,14 @@ pub struct SemExprLower {
         ensures astOp == 53 ==> result == 5
         ensures astOp == 54 ==> result == 6
         ensures astOp == 57 ==> result == 4
+        ensures (astOp != 52 && astOp != 53 && astOp != 54 && astOp != 57) ==> result == 0
     } {
         switch astOp {
             case 52 { SemOp.opAddChecked() }
             case 53 { SemOp.opSubChecked() }
             case 54 { SemOp.opMulChecked() }
             case 57 { SemOp.opAddWrap() }
-            default { SemOp.opAddWrap() }
+            default { 0 }
         }
     }
 
@@ -169,6 +171,7 @@ pub struct SemExprLower {
         let joinedQ: u8 = SemType.joinQualifiers(qL, qR)
         if kind == SemLowerKind.binary() {
             let op: u8 = SemExprLower.mapBinaryOp(SemExprLower.readAux(ast, nodeID))
+            if op == 0 { return 0xFFFF_FFFF }
             return SemInstBuf.append(
                 mut words, mut instCount, op: op, qualifiers: joinedQ, flags: 0,
                 typeID: SemInstBuf.unpackTypeID(w0L), arg0: lhsVal, arg1: rhsVal
@@ -187,8 +190,9 @@ pub struct SemExprLower {
             )
         }
         if kind == SemLowerKind.call() {
+            // Propagate callee/argument qualifiers onto opCall so IFC never loses taint across calls!
             return SemInstBuf.append(
-                mut words, mut instCount, op: SemOp.opCall(), qualifiers: 0, flags: 0,
+                mut words, mut instCount, op: SemOp.opCall(), qualifiers: joinedQ, flags: 0,
                 typeID: SemType.typeU64(), arg0: lhsVal, arg1: SemExprLower.readAux(ast, nodeID)
             )
         }
@@ -260,6 +264,55 @@ pub struct SemExprLower {
         sp
     }
 
+    private fun stepLowerFrame(
+        _ ast: Span<u32>,
+        _ locals: Span<u32>,
+        localCount: usize,
+        mut nodeStack: Span<u32>,
+        mut stateStack: Span<u32>,
+        mut valStack: Span<u32>,
+        mut spBox: Span<u64>,
+        mut vspBox: Span<u64>,
+        mut words: Span<u64>,
+        mut instCount: Span<u32>
+    ) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires ast.count <= 2_000_000 && locals.count <= 2_000_000 && localCount <= 256
+        requires nodeStack.count >= 64 && stateStack.count >= 64 && valStack.count >= 64
+        requires spBox.count >= 1 && vspBox.count >= 1 && words.count <= 2_000_000 && instCount.count >= 1
+    } {
+        let sp: usize = spBox[0] as usize
+        if sp == 0 || sp > 64 { return false }
+        let top: usize = sp - 1
+        let nid: u32 = nodeStack[top]
+        let st: u32 = stateStack[top]
+        let kind: u32 = SemExprLower.readKind(ast, nid)
+        let isBin: bool = SemExprLower.isBinaryKind(kind)
+        let isUn: bool = SemExprLower.isUnaryChildKind(kind)
+        if st == 0 && (isBin || isUn) {
+            stateStack[top] = isBin ? 1 : 2
+            let nextSp: usize = SemExprLower.pushChildFrame(mut nodeStack, mut stateStack, sp: sp, child: SemExprLower.readA(ast, nid))
+            spBox[0] = nextSp as u64
+            return nextSp > sp
+        }
+        if st == 1 && isBin {
+            stateStack[top] = 2
+            let nextSp: usize = SemExprLower.pushChildFrame(mut nodeStack, mut stateStack, sp: sp, child: SemExprLower.readB(ast, nid))
+            spBox[0] = nextSp as u64
+            return nextSp > sp
+        }
+        spBox[0] = top as u64
+        let outID: u32 = SemExprLower.emitReducedNode(
+            ast, nid: nid, kind: kind, isBin: isBin, isUn: isUn,
+            valStack, mut vspBox, locals, localCount: localCount, mut words, mut instCount
+        )
+        let curVsp: usize = vspBox[0] as usize
+        if outID == 0xFFFF_FFFF || curVsp >= 64 { return false }
+        valStack[curVsp] = outID; vspBox[0] = (curVsp + 1) as u64
+        true
+    }
+
     /// **Iterative (ZERO recursion)** post-order expression lowerer from `AstArena` -> `SemInstBuf`.
     pub fun lowerIterative(
         _ ast: Span<u32>,
@@ -277,37 +330,17 @@ pub struct SemExprLower {
         var nodeStack: Span<u32> = StackBuf.alloc_u32(64)
         var stateStack: Span<u32> = StackBuf.alloc_u32(64)
         var valStack: Span<u32> = StackBuf.alloc_u32(64)
+        var spBox: Span<u64> = StackBuf.alloc_u64(1)
         var vspBox: Span<u64> = StackBuf.alloc_u64(1)
-        var sp: usize = 1
-        vspBox[0] = 0
-        nodeStack[0] = rootNode
-        stateStack[0] = 0
+        spBox[0] = 1; vspBox[0] = 0; nodeStack[0] = rootNode; stateStack[0] = 0
 
-        for sp > 0 limit 256 invariant sp <= 64 {
-            let top: usize = sp - 1
-            let nid: u32 = nodeStack[top]
-            let st: u32 = stateStack[top]
-            let kind: u32 = SemExprLower.readKind(ast, nid)
-            let isBin: bool = SemExprLower.isBinaryKind(kind)
-            let isUn: bool = SemExprLower.isUnaryChildKind(kind)
-            let hasChild: bool = isBin || isUn
-            if hasChild && st == 0 {
-                stateStack[top] = isBin ? 1 : 2
-                sp = SemExprLower.pushChildFrame(mut nodeStack, mut stateStack, sp: sp, child: SemExprLower.readA(ast, nid))
-            } else if isBin && st == 1 {
-                stateStack[top] = 2
-                sp = SemExprLower.pushChildFrame(mut nodeStack, mut stateStack, sp: sp, child: SemExprLower.readB(ast, nid))
-            } else {
-                sp = top
-                let outID: u32 = SemExprLower.emitReducedNode(
-                    ast, nid: nid, kind: kind, isBin: isBin, isUn: isUn,
-                    valStack, mut vspBox, locals, localCount: localCount, mut words, mut instCount
-                )
-                let curVsp: usize = vspBox[0] as usize
-                if curVsp < 64 { valStack[curVsp] = outID; vspBox[0] = (curVsp + 1) as u64 }
-            }
+        for spBox[0] > 0 limit 256 {
+            if !SemExprLower.stepLowerFrame(
+                ast, locals, localCount: localCount, mut nodeStack, mut stateStack,
+                mut valStack, mut spBox, mut vspBox, mut words, mut instCount
+            ) { return 0xFFFF_FFFF }
         }
-        let finalVsp: usize = vspBox[0] as usize
-        finalVsp > 0 && finalVsp <= 64 ? valStack[finalVsp - 1] : 0xFFFF_FFFF
+        if spBox[0] != 0 { return 0xFFFF_FFFF }
+        vspBox[0] == 1 ? valStack[0] : 0xFFFF_FFFF
     }
 }

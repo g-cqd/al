@@ -19,7 +19,10 @@ pub struct SemLlvmOp {
     pub fun add() -> u32 spec { effects no_alloc, no_recursion; ensures result == 5 } { 5 }
     pub fun sub() -> u32 spec { effects no_alloc, no_recursion; ensures result == 6 } { 6 }
     pub fun mul() -> u32 spec { effects no_alloc, no_recursion; ensures result == 7 } { 7 }
+    pub fun udiv() -> u32 spec { effects no_alloc, no_recursion; ensures result == 8 } { 8 }
+    pub fun icmpNe() -> u32 spec { effects no_alloc, no_recursion; ensures result == 16 } { 16 }
     pub fun icmpUlt() -> u32 spec { effects no_alloc, no_recursion; ensures result == 17 } { 17 }
+    pub fun icmpUgt() -> u32 spec { effects no_alloc, no_recursion; ensures result == 19 } { 19 }
     pub fun selectOp() -> u32 spec { effects no_alloc, no_recursion; ensures result == 23 } { 23 }
     pub fun gep() -> u32 spec { effects no_alloc, no_recursion; ensures result == 24 } { 24 }
     pub fun br() -> u32 spec { effects no_alloc, no_recursion; ensures result == 28 } { 28 }
@@ -30,6 +33,10 @@ pub struct SemLlvmOp {
     pub fun callOp() -> u32 spec { effects no_alloc, no_recursion; ensures result == 34 } { 34 }
     pub fun fieldGet() -> u32 spec { effects no_alloc, no_recursion; ensures result == 38 } { 38 }
     pub fun trapOp() -> u32 spec { effects no_alloc, no_recursion; ensures result == 44 } { 44 }
+    pub fun checkedAddOvf() -> u32 spec { effects no_alloc, no_recursion; ensures result == 55 } { 55 }
+    pub fun checkedSubOvf() -> u32 spec { effects no_alloc, no_recursion; ensures result == 56 } { 56 }
+    pub fun checkedMulOvf() -> u32 spec { effects no_alloc, no_recursion; ensures result == 57 } { 57 }
+    pub fun bitAnd() -> u32 spec { effects no_alloc, no_recursion; ensures result == 10 } { 10 }
 }
 
 /// Formally verified `SemIR` -> binary LLVM IR emitter (`proven`).
@@ -104,50 +111,51 @@ pub struct SemLlvmEmit {
         requires irOut.count <= 2_000_000 && irCount.count >= 1 && nextReg.count >= 1
         ensures  result <= 1
     } {
-        let _ok1: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: llvmOp, ty: llvmTy, dst: dst, a: a, b: b)
-        if isProven { return 0 }
-        // Unproven arithmetic: emit poison-free overflow check + trap branch!
-        let cmpReg: u32 = nextReg[0]
-        nextReg[0] = cmpReg +% 1
-        let trapLbl: u32 = nextReg[0]
-        nextReg[0] = trapLbl +% 1
-        let okLbl: u32 = nextReg[0]
-        nextReg[0] = okLbl +% 1
-        let _c: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: SemLlvmOp.icmpUlt(), ty: 1, dst: cmpReg, a: dst, b: a)
-        let _b: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: SemLlvmOp.condBr(), ty: 0, dst: cmpReg, a: trapLbl, b: okLbl)
+        if isProven {
+            let _ok1: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: llvmOp, ty: llvmTy, dst: dst, a: a, b: b)
+            return 0
+        }
+        // Unproven checked math: emit exact signed/unsigned intrinsic overflow check opcodes
+        // (`@llvm.{s,u}{add,sub,mul}.with.overflow`) + conditional trap — NEVER uses broken `icmpUlt(dst, a)`!
+        let ovfOp: u32 = llvmOp == SemLlvmOp.add()
+            ? SemLlvmOp.checkedAddOvf()
+            : (llvmOp == SemLlvmOp.sub() ? SemLlvmOp.checkedSubOvf() : SemLlvmOp.checkedMulOvf())
+        let ovfFlag: u32 = nextReg[0]; nextReg[0] = ovfFlag +% 1
+        let trapLbl: u32 = nextReg[0]; nextReg[0] = trapLbl +% 1
+        let okLbl: u32 = nextReg[0]; nextReg[0] = okLbl +% 1
+        let _ov: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: ovfOp, ty: llvmTy, dst: dst, a: a, b: b)
+        let _b: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: SemLlvmOp.condBr(), ty: 0, dst: ovfFlag, a: trapLbl, b: okLbl)
         let _lt: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: SemLlvmOp.label(), ty: 0, dst: trapLbl, a: 0, b: 0)
         let _tr: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: SemLlvmOp.trapOp(), ty: 0, dst: 0, a: 0, b: 0)
         let _lo: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: SemLlvmOp.label(), ty: 0, dst: okLbl, a: 0, b: 0)
         1
     }
 
-    private fun emitSpanLoad(
+    private fun emitBoundsOrCtGuard(
         mut irOut: Span<u64>,
         mut irCount: Span<u32>,
         mut nextReg: Span<u32>,
-        llvmTy: u32,
-        dst: u32,
         baseOrLen: u32,
         idxReg: u32,
-        flags: u16
+        flags: u16,
+        mut effIdxOut: Span<u32>
     ) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires irOut.count <= 2_000_000 && irCount.count >= 1 && nextReg.count >= 1
+        requires irOut.count <= 2_000_000 && irCount.count >= 1 && nextReg.count >= 1 && effIdxOut.count >= 1
         ensures  result <= 1
     } {
-        var effectiveIdx: u32 = idxReg
-        var checksEmitted: u32 = 0
+        effIdxOut[0] = idxReg
         if (flags & SemOp.flagCtMasked()) != 0 {
-            // Blade CT branchless masking: `select (idx < len), idx, 0`
+            // Blade CT branchless index mask: `mask = (idx < len) ? ~0 : 0; effIdx = idx & mask` (exact 2-operand bitAnd!).
             let cmpR: u32 = nextReg[0]; nextReg[0] = cmpR +% 1
             let mskR: u32 = nextReg[0]; nextReg[0] = mskR +% 1
             let _c: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: SemLlvmOp.icmpUlt(), ty: 1, dst: cmpR, a: idxReg, b: baseOrLen)
-            let _s: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: SemLlvmOp.selectOp(), ty: 5, dst: mskR, a: cmpR, b: idxReg)
-            effectiveIdx = mskR
-            checksEmitted = 1
-        } else if (flags & SemOp.flagBoundsProven()) == 0 {
-            // Unproven dynamic index: emit bounds check + conditional trap!
+            let _m: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: SemLlvmOp.bitAnd(), ty: 5, dst: mskR, a: idxReg, b: cmpR)
+            effIdxOut[0] = mskR
+            return 1
+        }
+        if (flags & SemOp.flagBoundsProven()) == 0 {
             let cmpR: u32 = nextReg[0]; nextReg[0] = cmpR +% 1
             let okLbl: u32 = nextReg[0]; nextReg[0] = okLbl +% 1
             let trapLbl: u32 = nextReg[0]; nextReg[0] = trapLbl +% 1
@@ -156,11 +164,39 @@ pub struct SemLlvmEmit {
             let _lt: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: SemLlvmOp.label(), ty: 0, dst: trapLbl, a: 0, b: 0)
             let _tr: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: SemLlvmOp.trapOp(), ty: 0, dst: 0, a: 0, b: 0)
             let _lo: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: SemLlvmOp.label(), ty: 0, dst: okLbl, a: 0, b: 0)
-            checksEmitted = 1
+            return 1
         }
+        0
+    }
+
+    private fun emitSpanAccess(
+        mut irOut: Span<u64>,
+        mut irCount: Span<u32>,
+        mut nextReg: Span<u32>,
+        llvmTy: u32,
+        dst: u32,
+        baseOrLen: u32,
+        idxOrVal: u32,
+        flags: u16,
+        isStore: bool
+    ) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires irOut.count <= 2_000_000 && irCount.count >= 1 && nextReg.count >= 1
+        ensures  result <= 1
+    } {
+        var effIdx: Span<u32> = StackBuf.alloc_u32(1)
+        let checksEmitted: u32 = SemLlvmEmit.emitBoundsOrCtGuard(
+            mut irOut, mut irCount, mut nextReg, baseOrLen: baseOrLen,
+            idxReg: isStore ? baseOrLen : idxOrVal, flags: flags, mut effIdx
+        )
         let gepR: u32 = nextReg[0]; nextReg[0] = gepR +% 1
-        let _g: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: SemLlvmOp.gep(), ty: 6, dst: gepR, a: baseOrLen, b: effectiveIdx)
-        let _ld: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: SemLlvmOp.load(), ty: llvmTy, dst: dst, a: gepR, b: 0)
+        let _g: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: SemLlvmOp.gep(), ty: 6, dst: gepR, a: baseOrLen, b: effIdx[0])
+        if isStore {
+            let _st: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: SemLlvmOp.store(), ty: llvmTy, dst: 0, a: idxOrVal, b: gepR)
+        } else {
+            let _ld: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: SemLlvmOp.load(), ty: llvmTy, dst: dst, a: gepR, b: 0)
+        }
         checksEmitted
     }
 
@@ -207,11 +243,20 @@ pub struct SemLlvmEmit {
             let _ok: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: SemLlvmOp.add(), ty: ty, dst: dst, a: a, b: b)
             return 0
         }
-        if op == SemOp.opLoadSpan() {
-            return SemLlvmEmit.emitSpanLoad(mut irOut, mut irCount, mut nextReg, llvmTy: ty, dst: dst, baseOrLen: a, idxReg: b, flags: flags)
+        if op == SemOp.opLoadSpan() || op == SemOp.opStoreSpan() {
+            return SemLlvmEmit.emitSpanAccess(
+                mut irOut, mut irCount, mut nextReg, llvmTy: ty, dst: dst, baseOrLen: a, idxOrVal: b,
+                flags: flags, isStore: op == SemOp.opStoreSpan()
+            )
         }
         SemLlvmEmit.emitControlOrMem(mut irOut, mut irCount, op: op, ty: ty, dst: dst, a: a, b: b)
         0
+    }
+
+    private fun isCallLikeOp(_ op: u8) -> bool
+    spec { effects no_alloc, no_recursion } {
+        op == SemOp.opCall() || op == SemOp.opRelease() || op == SemOp.opDeferEdge()
+            || op == SemOp.opAsyncSpawn() || op == SemOp.opAsyncJoin()
     }
 
     private fun emitControlOrMem(
@@ -227,7 +272,7 @@ pub struct SemLlvmEmit {
         effects no_alloc, no_recursion
         requires irOut.count <= 2_000_000 && irCount.count >= 1
     } {
-        if op == SemOp.opStoreSpan() || op == SemOp.opStoreField() {
+        if op == SemOp.opStoreField() {
             let _ok: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: SemLlvmOp.store(), ty: ty, dst: 0, a: b, b: a)
             return
         }
@@ -235,7 +280,11 @@ pub struct SemLlvmEmit {
             let _ok: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: SemLlvmOp.fieldGet(), ty: ty, dst: dst, a: a, b: b)
             return
         }
-        if op == SemOp.opCall() || op == SemOp.opRelease() || op == SemOp.opDeferEdge() || op == SemOp.opAsyncJoin() {
+        if op == SemOp.opMove() {
+            let _ok: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: SemLlvmOp.add(), ty: ty, dst: dst, a: a, b: 0)
+            return
+        }
+        if SemLlvmEmit.isCallLikeOp(op) {
             let _ok: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: SemLlvmOp.callOp(), ty: ty, dst: dst, a: a, b: b)
             return
         }
@@ -244,7 +293,9 @@ pub struct SemLlvmEmit {
             return
         }
         if op == SemOp.opCondBr() {
-            let _ok: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: SemLlvmOp.condBr(), ty: 0, dst: a, a: b, b: 0)
+            let thenBlk: u32 = (b >> 16) & 0xFFFF
+            let elseBlk: u32 = b & 0xFFFF
+            let _ok: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: SemLlvmOp.condBr(), ty: 0, dst: a, a: thenBlk, b: elseBlk)
             return
         }
         if op == SemOp.opRet() || op == SemOp.opThrow() {

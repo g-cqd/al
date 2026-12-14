@@ -18,7 +18,17 @@ extension Checker {
         for (name, ty) in ctx.env {
             let isMutable =
                 !ctx.immutableBindings.contains(name) && !isThreadSafeSyncType(ty, actorTypes: ctx.actorTypes)
-            if !AlCheckContracts.canCaptureInConcurrentTask(isMutable: isMutable, isSpan: false, isLinear: false) {
+            let isLocalStruct: Bool =
+                if let sName = structTypeName(ty), ctx.structLayouts[sName]?.isLocal == true {
+                    true
+                } else {
+                    false
+                }
+            if !AlCheckContracts.canCaptureInConcurrentTask(
+                isMutable: isMutable,
+                isSpan: isLocalStruct,
+                isLinear: false
+            ) {
                 unsafe.insert(name)
             }
         }

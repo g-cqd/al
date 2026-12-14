@@ -59,12 +59,23 @@ pub struct SemAstLower {
         let lhsNode: u32 = SemExprLower.readA(ast, stmtID)
         let rhsNode: u32 = SemExprLower.readB(ast, stmtID)
         let rhsVal: u32 = SemExprLower.lowerIterative(ast, rootNode: rhsNode, locals, localCount: localCount, mut words, mut instCount)
+        if rhsVal == 0xFFFF_FFFF { return 0xFFFF_FFFF }
         let lhsKind: u32 = SemExprLower.readKind(ast, lhsNode)
+        let lhsKey: u32 = SemExprLower.readTok(ast, lhsNode)
+        let lhsBound: u32 = SemExprLower.lookupLocal(locals, localCount: localCount, key: lhsKey)
+        // CRITICAL IFC INVARIANT: destination qualifier MUST come from the LHS target (default 0 = public/trusted),
+        // NEVER from rhsVal — otherwise secret-to-public stores would stamp dstQual == srcQual and bypass SemIfcCheck!
+        let dstQual: u8 = lhsBound != 0xFFFF_FFFF
+            ? SemInstBuf.unpackQualifiers(SemInstBuf.readWord0(words, id: lhsBound))
+            : 0
         let w0R: u64 = SemInstBuf.readWord0(words, id: rhsVal)
         let storeOp: u8 = lhsKind == SemLowerKind.index() ? SemOp.opStoreSpan() : SemOp.opStoreField()
+        let arg0Val: u32 = lhsKind == SemLowerKind.index()
+            ? SemExprLower.lowerIterative(ast, rootNode: SemExprLower.readB(ast, lhsNode), locals, localCount: localCount, mut words, mut instCount)
+            : lhsKey
         SemInstBuf.append(
-            mut words, mut instCount, op: storeOp, qualifiers: SemInstBuf.unpackQualifiers(w0R), flags: 0,
-            typeID: SemInstBuf.unpackTypeID(w0R), arg0: SemExprLower.readTok(ast, lhsNode), arg1: rhsVal
+            mut words, mut instCount, op: storeOp, qualifiers: dstQual, flags: 0,
+            typeID: SemInstBuf.unpackTypeID(w0R), arg0: arg0Val, arg1: rhsVal
         )
     }
 

@@ -13,42 +13,46 @@ extension LLVMEmitter {
             }
         if let actorName = fn.isolation.canonicalActorName ?? inferredActor {
             ir.activeActorLock = actorName
-            ir.runtime.actorLocks.insert(actorName)
-            ir.runtime.needsUnfairLock = true
-            let lockPtr: String
             if let enc = ir.enclosingType, enc == actorName,
                 let selfSlot = ir.locals["self"], selfSlot.isPointer,
                 let layout = ir.structLayouts[enc], layout.isActor,
-                let lockFieldIdx = layout.fieldIndex("__al_actor_lock")
+                let lockIdx = layout.fieldIndex("__al_actor_lock"),
+                let ownerIdx = layout.fieldIndex("__al_actor_owner"),
+                let depthIdx = layout.fieldIndex("__al_actor_depth")
             {
-                let gep = ir.fresh("alock_p")
-                ir.emit(
-                    "\(gep) = getelementptr inbounds %struct.\(enc), ptr \(selfSlot.irName), i32 0, i32 \(lockFieldIdx)"
+                emitPerInstanceActorLockPrologue(
+                    enc: enc,
+                    selfPtr: selfSlot.irName,
+                    lockIdx: lockIdx,
+                    ownerIdx: ownerIdx,
+                    depthIdx: depthIdx,
+                    into: &ir
                 )
-                lockPtr = gep
             } else {
-                lockPtr = "@__al_actor_lock_\(actorName)"
+                ir.runtime.actorLocks.insert(actorName)
+                ir.runtime.needsUnfairLock = true
+                let lockPtr = "@__al_actor_lock_\(actorName)"
+                ir.activeActorLockPtr = lockPtr
+                let depth = ir.fresh("adepth")
+                let needLock = ir.fresh("aneed")
+                let acqLbl = ir.freshLabel("actor_acq")
+                let heldLbl = ir.freshLabel("actor_held")
+                ir.emit("\(depth) = load i32, ptr @__al_actor_depth_\(actorName)")
+                ir.emit("\(needLock) = icmp eq i32 \(depth), 0")
+                ir.emitTerminator("br i1 \(needLock), label %\(acqLbl), label %\(heldLbl)")
+                ir.label(acqLbl)
+                if ir.platform == .linuxX86_64 {
+                    let rc = ir.fresh("alk")
+                    ir.emit("\(rc) = call i32 @pthread_mutex_lock(ptr \(lockPtr))")
+                } else {
+                    ir.emit("call void @os_unfair_lock_lock(ptr \(lockPtr))")
+                }
+                ir.emitTerminator("br label %\(heldLbl)")
+                ir.label(heldLbl)
+                let nextDepth = ir.fresh("adepth_inc")
+                ir.emit("\(nextDepth) = add i32 \(depth), 1")
+                ir.emit("store i32 \(nextDepth), ptr @__al_actor_depth_\(actorName)")
             }
-            ir.activeActorLockPtr = lockPtr
-            let depth = ir.fresh("adepth")
-            let needLock = ir.fresh("aneed")
-            let acqLbl = ir.freshLabel("actor_acq")
-            let heldLbl = ir.freshLabel("actor_held")
-            ir.emit("\(depth) = load i32, ptr @__al_actor_depth_\(actorName)")
-            ir.emit("\(needLock) = icmp eq i32 \(depth), 0")
-            ir.emitTerminator("br i1 \(needLock), label %\(acqLbl), label %\(heldLbl)")
-            ir.label(acqLbl)
-            if ir.platform == .linuxX86_64 {
-                let rc = ir.fresh("alk")
-                ir.emit("\(rc) = call i32 @pthread_mutex_lock(ptr \(lockPtr))")
-            } else {
-                ir.emit("call void @os_unfair_lock_lock(ptr \(lockPtr))")
-            }
-            ir.emitTerminator("br label %\(heldLbl)")
-            ir.label(heldLbl)
-            let nextDepth = ir.fresh("adepth_inc")
-            ir.emit("\(nextDepth) = add i32 \(depth), 1")
-            ir.emit("store i32 \(nextDepth), ptr @__al_actor_depth_\(actorName)")
         }
         if fn.spec?.effects.contains(.constantTime) == true {
             if ir.platform == .linuxX86_64 {
@@ -79,7 +83,27 @@ extension LLVMEmitter {
                 ir.emit("call void @timingsafe_restore_if_supported(i64 \(ditTok))")
             }
         }
-        if let actorName = ir.activeActorLock {
+        if let instLock = ir.activeActorInstanceLock {
+            let depth = ir.fresh("adepth_cur")
+            let nextDepth = ir.fresh("adepth_dec")
+            let shouldRel = ir.fresh("arel")
+            let relLbl = ir.freshLabel("actor_rel")
+            let doneLbl = ir.freshLabel("actor_done")
+            ir.emit("\(depth) = load i32, ptr \(instLock.depthPtr)")
+            ir.emit("\(nextDepth) = sub i32 \(depth), 1")
+            ir.emit("store i32 \(nextDepth), ptr \(instLock.depthPtr)")
+            ir.emit("\(shouldRel) = icmp eq i32 \(nextDepth), 0")
+            ir.emitTerminator("br i1 \(shouldRel), label %\(relLbl), label %\(doneLbl)")
+            ir.label(relLbl)
+            ir.emit("store atomic i64 0, ptr \(instLock.ownerPtr) release, align 8")
+            if ir.platform == .linuxX86_64 {
+                ir.emit("store atomic i32 0, ptr \(instLock.lockPtr) release, align 4")
+            } else {
+                ir.emit("call void @os_unfair_lock_unlock(ptr \(instLock.lockPtr))")
+            }
+            ir.emitTerminator("br label %\(doneLbl)")
+            ir.label(doneLbl)
+        } else if let actorName = ir.activeActorLock {
             let lockPtr = ir.activeActorLockPtr ?? "@__al_actor_lock_\(actorName)"
             let depth = ir.fresh("adepth_cur")
             let nextDepth = ir.fresh("adepth_dec")
@@ -101,6 +125,63 @@ extension LLVMEmitter {
             ir.emitTerminator("br label %\(doneLbl)")
             ir.label(doneLbl)
         }
+    }
+
+    /// Portable per-instance reentrant actor lock: uses embedded `self.__al_actor_{lock,owner,depth}` fields
+    /// so distinct actor instances NEVER share a TLS depth counter, and Linux uses a 4-byte atomic acquire/release
+    /// lock inside the 8-byte `__al_actor_lock` field (zero 40-byte `pthread_mutex_t` OOB!).
+    private static func emitPerInstanceActorLockPrologue(
+        enc: String,
+        selfPtr: String,
+        lockIdx: Int,
+        ownerIdx: Int,
+        depthIdx: Int,
+        into ir: inout IRBuilder
+    ) {
+        ir.runtime.needsPthreadSelf = true
+        if ir.platform != .linuxX86_64 { ir.runtime.needsUnfairLock = true }
+        let lockPtr = ir.fresh("alock_p")
+        let ownerPtr = ir.fresh("aown_p")
+        let depthPtr = ir.fresh("adep_p")
+        ir.emit("\(lockPtr) = getelementptr inbounds %struct.\(enc), ptr \(selfPtr), i32 0, i32 \(lockIdx)")
+        ir.emit("\(ownerPtr) = getelementptr inbounds %struct.\(enc), ptr \(selfPtr), i32 0, i32 \(ownerIdx)")
+        ir.emit("\(depthPtr) = getelementptr inbounds %struct.\(enc), ptr \(selfPtr), i32 0, i32 \(depthIdx)")
+        ir.activeActorInstanceLock = (lockPtr: lockPtr, ownerPtr: ownerPtr, depthPtr: depthPtr)
+
+        let tidPtr = ir.fresh("atid_p")
+        let tidVal = ir.fresh("atid")
+        let curOwn = ir.fresh("aown_v")
+        let isSame = ir.fresh("aown_eq")
+        let acqLbl = ir.freshLabel("actor_acq")
+        let heldLbl = ir.freshLabel("actor_held")
+        ir.emit("\(tidPtr) = call ptr @pthread_self()")
+        ir.emit("\(tidVal) = ptrtoint ptr \(tidPtr) to i64")
+        ir.emit("\(curOwn) = load atomic i64, ptr \(ownerPtr) acquire, align 8")
+        ir.emit("\(isSame) = icmp eq i64 \(curOwn), \(tidVal)")
+        ir.emitTerminator("br i1 \(isSame), label %\(heldLbl), label %\(acqLbl)")
+
+        ir.label(acqLbl)
+        if ir.platform == .linuxX86_64 {
+            let spinLbl = ir.freshLabel("actor_spin")
+            ir.emitTerminator("br label %\(spinLbl)")
+            ir.label(spinLbl)
+            let cas = ir.fresh("acas")
+            let ok = ir.fresh("acas_ok")
+            ir.emit("\(cas) = cmpxchg ptr \(lockPtr), i32 0, i32 1 acquire monotonic")
+            ir.emit("\(ok) = extractvalue { i32, i1 } \(cas), 1")
+            ir.emitTerminator("br i1 \(ok), label %\(heldLbl), label %\(spinLbl)")
+        } else {
+            ir.emit("call void @os_unfair_lock_lock(ptr \(lockPtr))")
+            ir.emitTerminator("br label %\(heldLbl)")
+        }
+
+        ir.label(heldLbl)
+        ir.emit("store atomic i64 \(tidVal), ptr \(ownerPtr) release, align 8")
+        let depth = ir.fresh("adepth")
+        let nextDepth = ir.fresh("adepth_inc")
+        ir.emit("\(depth) = load i32, ptr \(depthPtr)")
+        ir.emit("\(nextDepth) = add i32 \(depth), 1")
+        ir.emit("store i32 \(nextDepth), ptr \(depthPtr)")
     }
 
     private static func emitConstantTimeSelect(is32: Bool, args: [CallArg], into ir: inout IRBuilder) -> String {

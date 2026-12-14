@@ -44,8 +44,50 @@ extension Checker {
             return  // arity errors are reported separately
         }
         for (index, (argTy, paramTy)) in zip(argTypes, params).enumerated() {
-            // Closure literals and named functions passed as values are typed by their result, not as functions.
-            if index < args.count, isFunctionValue(args[index].value, ctx: ctx) { continue }
+            if index < args.count, case .closure(let cParams, let cBody) = args[index].value,
+                case .fnType(let expParams, let expRet) = paramTy.unwrappedSecret
+            {
+                if cParams.count != expParams.count {
+                    ctx.error(
+                        "closure argument \(index + 1) of '\(name)' expects \(expParams.count) parameter(s), got \(cParams.count)"
+                    )
+                }
+                let retyped = checkClosureWithExpected(
+                    params: cParams,
+                    body: cBody,
+                    expectedParams: expParams,
+                    ctx: &ctx
+                )
+                if case .fnType(_, let gotRet) = retyped.unwrappedSecret {
+                    checkConcreteTypeCompatibility(
+                        expected: expRet,
+                        actual: gotRet,
+                        what: "closure argument \(index + 1) of '\(name)'",
+                        ctx: &ctx
+                    )
+                }
+                continue
+            }
+            if index < args.count, isNamedFunctionValue(args[index].value, ctx: ctx) { continue }
+            if index < args.count, case .arrayLit = args[index].value, case .span = paramTy.unwrappedSecret {
+                continue
+            }
+            if case .span(let aElem) = argTy.unwrappedSecret, case .span(let pElem) = paramTy.unwrappedSecret,
+                aElem.unwrappedSecret != pElem.unwrappedSecret
+            {
+                ctx.error(
+                    "argument \(index + 1) of '\(name)' is 'Span<\(aElem)>' but the parameter expects 'Span<\(pElem)>'"
+                )
+                continue
+            }
+            if case .structType("Str") = argTy.unwrappedSecret,
+                let pOwner = structTypeName(paramTy), pOwner != "Str"
+            {
+                ctx.error(
+                    "argument \(index + 1) of '\(name)' is string literal 'Str' but the parameter expects '\(pOwner)'"
+                )
+                continue
+            }
             guard let argCat = ValueCategory(argTy), let paramCat = ValueCategory(paramTy), argCat != paramCat else {
                 continue
             }
@@ -55,9 +97,8 @@ extension Checker {
         }
     }
 
-    private static func isFunctionValue(_ expr: Expr, ctx: FunctionContext) -> Bool {
+    private static func isNamedFunctionValue(_ expr: Expr, ctx: FunctionContext) -> Bool {
         switch expr {
-            case .closure: return true
             case .ident(let n): return ctx.env[n] == nil && ctx.fnSigs[n] != nil
             case .member(.ident(let owner), let m): return ctx.env[owner] == nil && ctx.fnSigs["\(owner).\(m)"] != nil
             default: return false

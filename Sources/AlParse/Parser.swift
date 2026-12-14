@@ -52,6 +52,32 @@ public struct Parser: Sendable {
         self.syntaxBuilder = AlSyntaxBuilder(lex: lex)
     }
 
+    static func makeActorLockFields() -> [FieldDecl] {
+        [
+            FieldDecl(
+                visibility: .private,
+                isMutable: true,
+                name: "__al_actor_lock",
+                type: .named(name: "u64", args: []),
+                defaultValue: .intLit(0)
+            ),
+            FieldDecl(
+                visibility: .private,
+                isMutable: true,
+                name: "__al_actor_owner",
+                type: .named(name: "u64", args: []),
+                defaultValue: .intLit(0)
+            ),
+            FieldDecl(
+                visibility: .private,
+                isMutable: true,
+                name: "__al_actor_depth",
+                type: .named(name: "u32", args: []),
+                defaultValue: .intLit(0)
+            )
+        ]
+    }
+
     public static func parse(_ source: String) throws(ParseError) -> ModuleFile {
         let lexed = Lexer.lex(source)
         if let first = lexed.diagnostics.first {

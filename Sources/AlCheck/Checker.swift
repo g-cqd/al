@@ -28,6 +28,11 @@ public enum Checker {
         var caughtErrorType: AlType?
         var env: [String: AlType] = [:]
         var immutableBindings: Set<String> = []
+        var mutParamNames: Set<String> = []
+        /// Active `.utf8` / slice views borrowing a linear owner (`viewVar -> ownerVar`), plus owners whose
+        /// storage was mutated/released (`invalidatedBorrowOwners`): reading a view after mutation/release is an error!
+        var borrowOwners: [String: String] = [:]
+        var invalidatedBorrowOwners: Set<String> = []
         /// Outer mutable non-thread-safe bindings forbidden from being captured inside `TaskGroup.run` / `async let`.
         var concurrentOuterMutable: Set<String> = []
         var ghostBindings: Set<String> = []
@@ -361,6 +366,12 @@ extension Checker {
     private static func checkFunctionBodyAndLeaks(_ body: BlockExpr, ctx: inout FunctionContext) {
         let bodyTy = checkBlock(body, ctx: &ctx)
         if let retTy = ctx.fnSigs[ctx.fnName]?.returnType {
+            checkConcreteTypeCompatibility(
+                expected: retTy,
+                actual: bodyTy,
+                what: "return from '\(ctx.fnName)'",
+                ctx: &ctx
+            )
             if bodyTy.isSecret && !retTy.isSecret {
                 ctx.error("cannot return 'secret' value from public function '\(ctx.fnName)'")
             }
@@ -472,6 +483,8 @@ extension Checker {
             }
             if param.mode != .mut, param.mode != .out {
                 ctx.immutableBindings.insert(param.name)
+            } else {
+                ctx.mutParamNames.insert(param.name)
             }
             if ty.isLinear, param.mode == .move, param.name != "self" {
                 ctx.unconsumedLinear.insert(param.name)

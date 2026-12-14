@@ -36,6 +36,12 @@ extension Checker {
                 ?? (idx < args.count ? idx : nil)
             guard let argIdx, argIdx < argTypes.count else { continue }
             let argTy = argTypes[argIdx]
+            checkConcreteTypeCompatibility(
+                expected: field.type,
+                actual: argTy,
+                what: "field '\(typeName).\(field.name)' initializer",
+                ctx: &ctx
+            )
             if argTy.isSecret && !field.type.isSecret {
                 ctx.error("cannot initialize public field '\(typeName).\(field.name)' with 'secret' value")
             }
@@ -88,6 +94,19 @@ extension Checker {
         let rhs = actual.unwrappedSecret
         if lhs == rhs || lhs == .void || rhs == .void { return }
         switch (lhs, rhs) {
+            case (.span(let lElem), .span(let rElem)):
+                if lElem.unwrappedSecret != rElem.unwrappedSecret {
+                    ctx.error(
+                        "type mismatch in \(what): expected 'Span<\(lElem)>', got 'Span<\(rElem)>'"
+                    )
+                }
+            case (.fnType(let lParams, let lRet), .fnType(let rParams, let rRet)):
+                if lParams.count != rParams.count {
+                    ctx.error(
+                        "function arity mismatch in \(what): expected \(lParams.count) parameter(s), got \(rParams.count)"
+                    )
+                }
+                checkConcreteTypeCompatibility(expected: lRet, actual: rRet, what: "return type of \(what)", ctx: &ctx)
             case (.structType(let ln), .structType(let rn)),
                 (.linear(let ln), .linear(let rn)),
                 (.structType(let ln), .linear(let rn)),
@@ -121,6 +140,149 @@ extension Checker {
         }
     }
 
+    static func checkClosureWithExpected(
+        params: [String],
+        body: BlockExpr,
+        expectedParams: [AlType],
+        ctx: inout FunctionContext
+    ) -> AlType {
+        let saved = ctx.env
+        for (i, p) in params.enumerated() {
+            ctx.env[p] = i < expectedParams.count ? expectedParams[i] : .u64
+        }
+        let res = checkBlock(body, ctx: &ctx)
+        ctx.env = saved
+        return .fnType(
+            params: params.indices.map { $0 < expectedParams.count ? expectedParams[$0] : .u64 },
+            returnType: res
+        )
+    }
+
+    static func checkSimdStaticType(
+        baseName: String,
+        genericArgs: [TypeExpr],
+        method: String,
+        ctx: inout FunctionContext
+    ) -> AlType? {
+        let lanes: Int
+        let defaultElem: AlType
+        switch baseName {
+            case "Simd2": (lanes, defaultElem) = (2, .u64)
+            case "Simd4": (lanes, defaultElem) = (4, .u32)
+            case "Simd16": (lanes, defaultElem) = (16, .u8)
+            default: return nil
+        }
+        guard method == "load" || method == "splat" || method == "make" || method == "zero" else { return nil }
+        let elem =
+            genericArgs.first.map {
+                resolveType(
+                    $0,
+                    linearTypes: ctx.linearTypes,
+                    enumNames: Set(ctx.enumLayouts.keys),
+                    fn: ctx.fnName,
+                    into: &ctx.diagnostics
+                )
+            } ?? defaultElem
+        return .simd(lanes: lanes, elem: elem)
+    }
+
+    static func checkSimdInstanceType(
+        lanes: Int,
+        elem: AlType,
+        method: String,
+        ctx: inout FunctionContext
+    ) -> AlType {
+        switch method {
+            case "store": return .void
+            case "lane", "reduce_add", "reduce_or", "reduce_xor": return elem
+            case "any_nonzero", "all_zero": return .bool
+            case "movemask":
+                if !(lanes == 16 && elem.unwrappedSecret == .u8) {
+                    ctx.error("'movemask()' is only supported on 'Simd16<u8>' (not 'Simd\(lanes)<\(elem)>')")
+                }
+                return .u32
+            default: return .simd(lanes: lanes, elem: elem)
+        }
+    }
+
+    static func extractUtf8BorrowOwner(_ expr: Expr) -> String? {
+        switch expr {
+            case .member(.ident(let owner), "utf8"):
+                return owner
+            case .slice(let base, _, _, _):
+                return extractUtf8BorrowOwner(base)
+            default:
+                return nil
+        }
+    }
+
+    static func checkThrowStmt(_ expr: Expr, ctx: inout FunctionContext) {
+        let errTy = checkExpr(expr, ctx: &ctx)
+        if ctx.catchDepth > 0 {
+            if ctx.caughtErrorType == nil { ctx.caughtErrorType = errTy }
+        } else if let expected = ctx.thrownType {
+            if expected != .i32, errTy != expected {
+                ctx.error("cannot throw '\(errTy)' from function declared 'throws(\(expected))'")
+            }
+        } else {
+            ctx.error("'throw' is only allowed inside a 'throws' function or 'do { ... } catch' block")
+        }
+        verifyLinearExitSafety(isErrorExit: true, returningName: nil, ctx: &ctx)
+    }
+
+    static func checkForInStmt(_ loop: ForInStmt, ctx: inout FunctionContext) {
+        let collTy = checkExpr(loop.collection, ctx: &ctx)
+        if case .span(let elem) = collTy.unwrappedSecret {
+            ctx.env[loop.binding] = elem
+        } else {
+            ctx.env[loop.binding] = .u64
+        }
+        checkLoopBodyLinearSafety(loop.body, ctx: &ctx)
+    }
+
+    static func checkLoopBodyLinearSafety(_ body: BlockExpr, ctx: inout FunctionContext) {
+        let outerLinearBefore = ctx.unconsumedLinear
+        _ = checkBlock(body, ctx: &ctx)
+        for consumedOuter in outerLinearBefore.subtracting(ctx.unconsumedLinear).sorted() {
+            ctx.error(
+                "outer linear value '\(consumedOuter)' cannot be consumed inside a loop (may execute 0 or multiple times)"
+            )
+        }
+        for leakedLocal in ctx.unconsumedLinear.subtracting(outerLinearBefore).sorted() {
+            ctx.error("linear value '\(leakedLocal)' created inside a loop must be consumed before the iteration ends")
+        }
+    }
+
+    static func checkCollectionOrRangeExpr(_ expr: Expr, ctx: inout FunctionContext) -> AlType {
+        switch expr {
+            case .arrayLit(let elems):
+                var elemTy: AlType = .u64
+                for (i, e) in elems.enumerated() {
+                    let t = checkExpr(e, ctx: &ctx)
+                    if i == 0 { elemTy = t }
+                }
+                return .span(elemTy)
+            case .dictLit(let entries):
+                for entry in entries {
+                    _ = checkExpr(entry.key, ctx: &ctx)
+                    _ = checkExpr(entry.value, ctx: &ctx)
+                }
+                return .structType("Dictionary__u64__u64")
+            case .range(let start, let end, let inclusive):
+                if checkExpr(start, ctx: &ctx).isSecret || checkExpr(end, ctx: &ctx).isSecret {
+                    ctx.error("secret value cannot be used as a range bound (cache timing side-channel)")
+                }
+                if let lo = evalConstInt(start), let hi = evalConstInt(end), lo < 0 || hi < 0 || lo > hi {
+                    ctx.error("compile-time range invariant violated: \(lo)\(inclusive ? "..=" : "..")\(hi)")
+                }
+                return .usize
+            case .spread(let inner):
+                return checkExpr(inner, ctx: &ctx)
+            default:
+                return .void
+        }
+    }
+
     static func checkNestedMemberAssign(
         target: String,
         field: String,
@@ -128,6 +290,17 @@ extension Checker {
         ctx: inout FunctionContext
     ) {
         guard let fieldTy = resolvePlaceType(target: "\(target).\(field)", ctx: &ctx) else { return }
+        if case .span = fieldTy.unwrappedSecret, ctx.mutParamNames.contains(target) {
+            ctx.error(
+                "cannot assign span into field '\(target).\(field)' of caller-owned 'mut' parameter (stack buffer would dangle on return)"
+            )
+        }
+        checkConcreteTypeCompatibility(
+            expected: fieldTy,
+            actual: rhsTy,
+            what: "assignment to '\(target).\(field)'",
+            ctx: &ctx
+        )
         if rhsTy.isSecret && !fieldTy.isSecret {
             ctx.error("cannot assign 'secret' value to public field '\(target).\(field)'")
         }
@@ -164,6 +337,12 @@ extension Checker {
         if let expr {
             let retValTy = checkExpr(expr, ctx: &ctx)
             if let expectedRet = ctx.fnSigs[ctx.fnName]?.returnType {
+                checkConcreteTypeCompatibility(
+                    expected: expectedRet,
+                    actual: retValTy,
+                    what: "return from '\(ctx.fnName)'",
+                    ctx: &ctx
+                )
                 if retValTy.isSecret && !expectedRet.isSecret {
                     ctx.error("cannot return 'secret' value from public function '\(ctx.fnName)'")
                 }
