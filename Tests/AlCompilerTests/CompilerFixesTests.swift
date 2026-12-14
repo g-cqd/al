@@ -124,4 +124,34 @@ struct CompilerFixesTests {
         let outcomes = try AlTestRunner.runTests(checked)
         #expect(outcomes.count == 2 && outcomes.allSatisfy(\.passed))
     }
+
+    @Test("Unknown type names in signatures, fields and payloads are rejected; generics and imports are not")
+    func unknownTypeNames() throws {
+        let src = """
+            safe mod probe.types
+            pub struct Box<T> {
+                let v: T
+                let n: Quux
+            }
+            pub enum E {
+                case some(Zork)
+            }
+            pub fun f(_ a: i8, _ s: Span<Spam>) -> u32 { 1 }
+            pub fun g<U>(_ x: U, _ b: Box<U>) -> U { x }
+            pub fun h(_ t: Str, _ k: u64) -> bool { true }
+            """
+        let flagged = Checker.check(try Parser.parse(src)).diagnostics
+            .filter { $0.code == "unknown-type" }
+            .map(\.message)
+            .sorted()
+        #expect(
+            flagged == [
+                "unknown type 'Quux' in field 'Box.n'",
+                "unknown type 'Spam' in parameter 's' of 'f'",
+                "unknown type 'Zork' in case 'E.some'",
+                "unknown type 'i8' in parameter 'a' of 'f'"
+            ],
+            "got \(flagged)"
+        )
+    }
 }

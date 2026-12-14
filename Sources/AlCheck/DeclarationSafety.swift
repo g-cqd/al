@@ -28,6 +28,7 @@ enum DeclarationSafety {
         }
         checkDuplicates(local, into: &out)
         checkFieldLayouts(module: module, local: local, specialized: specializedStructs, into: &out)
+        checkKnownTypes(module: module, local: local, into: &out)
         var seen: Set<String> = []
         return out.filter { seen.insert("\($0.functionName ?? "")|\($0.message)").inserted }
     }
