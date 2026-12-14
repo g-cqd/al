@@ -1,5 +1,3 @@
-public import AlEmitArm64
-internal import AlEmitObject
 internal import AlProcess
 internal import Foundation
 
@@ -20,19 +18,16 @@ public enum LinkerDriver {
     private nonisolated(unsafe) static var cachedSDKPath: String?
     private nonisolated(unsafe) static var didResolveSDK = false
 
-    /// Emits a Mach-O arm64 `.o` and packages it into a static library archive (`.a`) using `ar`.
+    /// Compiles `llvmIR` to a native `.o` and packages it into a static library archive (`.a`) using `ar`.
     public static func buildStaticLibrary(
-        _ module: Arm64Module,
-        outputArchivePath: String
+        llvmIR: String,
+        outputArchivePath: String,
+        optimization: String = "-O3"
     ) throws(LinkError) {
         let tmpObj = outputArchivePath + ".tmp.o"
         defer { try? FileManager.default.removeItem(atPath: tmpObj) }
 
-        do {
-            try Data(MachOObjectEmitter.emit(module)).write(to: URL(fileURLWithPath: tmpObj))
-        } catch {
-            throw LinkError("failed writing object file: \(error)")
-        }
+        try InProcessLLVM.compile(llvmIR: llvmIR, outputPath: tmpObj, optimization: optimization, emitKind: .objectFile)
 
         let (status, output) = runTool("/usr/bin/ar", ["rcs", outputArchivePath, tmpObj])
         guard status == 0 else {

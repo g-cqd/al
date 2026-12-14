@@ -48,13 +48,9 @@ let package = Package(
         .library(name: "AlLint", targets: ["AlLint"]),
         .library(name: "AlVerify", targets: ["AlVerify"]),
         .library(name: "AlEmitC", targets: ["AlEmitC"]),
-        .library(name: "AlEmitArm64", targets: ["AlEmitArm64"]),
-        .library(name: "AlEmitX86_64", targets: ["AlEmitX86_64"]),
         .library(name: "AlEmitLLVM", targets: ["AlEmitLLVM"]),
         .library(name: "AlIR", targets: ["AlIR"]),
         .library(name: "AlEmitMetal", targets: ["AlEmitMetal"]),
-        .library(name: "AlEmitObject", targets: ["AlEmitObject"]),
-        .library(name: "AlEmitWasm", targets: ["AlEmitWasm"]),
         .library(name: "AlLink", targets: ["AlLink"]),
         .library(name: "AlBindgenSwift", targets: ["AlBindgenSwift"]),
         .library(name: "AlMutate", targets: ["AlMutate"]),
@@ -127,16 +123,6 @@ let package = Package(
             swiftSettings: strictSettings
         ),
         .target(
-            name: "AlEmitArm64",
-            dependencies: ["AlParse", "AlCheck", "AlIR"],
-            swiftSettings: strictSettings
-        ),
-        .target(
-            name: "AlEmitX86_64",
-            dependencies: ["AlParse", "AlCheck", "AlIR"],
-            swiftSettings: strictSettings
-        ),
-        .target(
             name: "AlIR",
             dependencies: ["AlParse", "AlCheck"],
             swiftSettings: strictSettings
@@ -157,18 +143,8 @@ let package = Package(
             swiftSettings: strictSettings
         ),
         .target(
-            name: "AlEmitObject",
-            dependencies: ["AlEmitArm64", "AlEmitX86_64", "CAlBootstrap"],
-            swiftSettings: strictSettings
-        ),
-        .target(
-            name: "AlEmitWasm",
-            dependencies: ["AlParse", "AlCheck", "CAlBootstrap"],
-            swiftSettings: strictSettings
-        ),
-        .target(
             name: "AlLink",
-            dependencies: ["AlCheck", "AlEmitArm64", "AlEmitLLVM", "AlEmitObject", "AlParse", "AlProcess"],
+            dependencies: ["AlCheck", "AlEmitLLVM", "AlParse", "AlProcess"],
             swiftSettings: strictSettings
         ),
         .target(
@@ -207,13 +183,9 @@ let package = Package(
                 "AlParse",
                 "AlCheck",
                 "AlVerify",
-                "AlEmitArm64",
-                "AlEmitX86_64",
                 "AlEmitLLVM",
                 "AlIR",
                 "AlEmitMetal",
-                "AlEmitObject",
-                "AlEmitWasm",
                 "AlLink",
                 .product(name: "AemiDigest", package: "Aemi"),
                 .product(name: "AemiFileSystem", package: "Aemi"),
@@ -259,13 +231,9 @@ let package = Package(
                 "AlLint",
                 "AlVerify",
                 "AlEmitC",
-                "AlEmitArm64",
-                "AlEmitX86_64",
                 "AlEmitLLVM",
                 "AlIR",
                 "AlEmitMetal",
-                "AlEmitObject",
-                "AlEmitWasm",
                 "AlLink",
                 "AlBindgenSwift",
                 "AlMutate",
@@ -289,13 +257,9 @@ let package = Package(
                 "AlLint",
                 "AlVerify",
                 "AlEmitC",
-                "AlEmitArm64",
-                "AlEmitX86_64",
                 "AlEmitLLVM",
                 "AlIR",
                 "AlEmitMetal",
-                "AlEmitObject",
-                "AlEmitWasm",
                 "AlLink",
                 "AlBindgenSwift",
                 "AlMutate",

@@ -1,70 +1,27 @@
 internal import AlCheck
-internal import AlEmitArm64
 internal import AlEmitC
 internal import AlEmitLLVM
 internal import AlEmitMetal
-internal import AlEmitObject
-internal import AlEmitWasm
-internal import AlEmitX86_64
 internal import AlIR
+internal import AlLink
 internal import AlVerify
 internal import Foundation
 
 extension AlCLI {
-    static func runDirectArm64(checked: CheckedModule) throws {
-        #if arch(arm64) && os(macOS)
-            let code = try Arm64ModuleRunner.runMain(try Arm64Emitter.emit(checked))
-            if code != 0 { exit(code) }
-        #else
-            writeStderr("al run: direct ARM64 JIT runner requires macOS arm64\n")
-            exit(1)
-        #endif
+    static func runViaOrcJIT(checked: CheckedModule) throws {
+        let code = try LLVMOrcSession.runMain(checked: checked)
+        if code != 0 { exit(code) }
     }
 
     static func emitTarget(_ checked: CheckedModule, filePath: String, args: [String]) throws {
-        let target = optionValue(args, flag: "--target") ?? "arm64"
+        let target = optionValue(args, flag: "--target") ?? "llvm"
         let outPath = optionValue(args, flag: "-o")
         let debugPath: String? = args.contains("--debug") ? filePath : nil
 
         switch target {
-            case "arm64":
-                let armMod =
-                    args.contains("--opt")
-                    ? try Arm64Emitter.emitOptimized(
-                        checked,
-                        profile: resolveCPUProfile(arch: optionValue(args, flag: "--arch"), platform: .darwinArm64)
-                    )
-                    .module
-                    : try Arm64Emitter.emit(checked)
-                try writeOrPrint(
-                    bytes: armMod.functions.flatMap(\.bytes),
-                    text: armMod.formatDisassembly(),
-                    label: "ARM64+NEON",
-                    outPath: outPath
-                )
-            case "x86_64":
-                let x64Mod =
-                    args.contains("--opt")
-                    ? try X64Emitter.emitOptimized(checked).module
-                    : try X64Emitter.emit(checked)
-                try writeOrPrint(
-                    bytes: x64Mod.functions.flatMap(\.bytes),
-                    text: x64Mod.formatDisassembly(),
-                    label: "x86-64+AVX2",
-                    outPath: outPath
-                )
             case "llvm", "llvm-ios", "llvm-ios-sim", "llvm-linux":
                 let ir = emitLLVMTarget(checked, target: target, args: args, debugPath: debugPath)
                 try writeOrPrint(bytes: Array(ir.utf8), text: ir, label: "LLVM IR (\(target))", outPath: outPath)
-            case "macho":
-                let obj = MachOObjectEmitter.emit(try Arm64Emitter.emit(checked))
-                try writeBinary(obj, defaultPath: "out.o", label: "Mach-O arm64 .o", outPath: outPath)
-            case "elf":
-                let obj = Elf64ObjectEmitter.emit(try X64Emitter.emit(checked))
-                try writeBinary(obj, defaultPath: "out.o", label: "ELF64 x86-64 .o", outPath: outPath)
-            case "wasm":
-                let wasmBytes = try WasmEmitter.emit(checked)
-                try writeBinary(wasmBytes, defaultPath: "out.wasm", label: "WASM", outPath: outPath)
             case "c":
                 let cSource = CEmitter.emit(checked)
                 try writeOrPrint(bytes: Array(cSource.utf8), text: cSource, label: "C11", outPath: outPath)
@@ -73,7 +30,7 @@ extension AlCLI {
                 try emitAcceleratorTarget(checked, target: target, args: args, outPath: outPath)
             default:
                 writeStderr(
-                    "al: unknown target '\(target)' (expected arm64|x86_64|llvm|llvm-ios|llvm-ios-sim|llvm-linux|macho|elf|wasm|c|metal-air|metal-air-ios|metallib|metallib-ios|agx2|agx2-ios|agx3|agx3-ios|ane-mil|ane-hwx)\n"
+                    "al: unknown target '\(target)' (expected llvm|llvm-ios|llvm-ios-sim|llvm-linux|c|metal-air|metal-air-ios|metallib|metallib-ios|agx2|agx2-ios|agx3|agx3-ios|ane-mil|ane-hwx)\n"
                 )
                 exit(1)
         }

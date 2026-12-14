@@ -76,6 +76,7 @@ public enum InProcessLLVM {
             ) -> Int32
         typealias WriteBCFn = @convention(c) (OpaquePointer?, UnsafePointer<CChar>?) -> Int32
 
+        let handle: UnsafeMutableRawPointer
         let contextCreate: ContextCreateFn
         let contextDispose: ContextDisposeFn
         let createMemBuf: MemBufCopyFn
@@ -125,13 +126,14 @@ public enum InProcessLLVM {
                 "LLVMInitializeAArch64TargetMC", "LLVMInitializeAArch64AsmPrinter",
                 "LLVMInitializeAArch64AsmParser",
                 "LLVMInitializeX86TargetInfo", "LLVMInitializeX86Target",
-                "LLVMInitializeX86TargetMC", "LLVMInitializeX86AsmPrinter",
-                "LLVMInitializeX86AsmParser"
+                "LLVMInitializeX86TargetMC", "LLVMInitializeX86AsmPrinter", "LLVMInitializeX86AsmParser",
+                "LLVMInitializeWebAssemblyTargetInfo", "LLVMInitializeWebAssemblyTarget",
+                "LLVMInitializeWebAssemblyTargetMC", "LLVMInitializeWebAssemblyAsmPrinter",
+                "LLVMInitializeWebAssemblyAsmParser"
             ]
-            for name in targetInits {
-                if let fn = sym(name, as: VoidFn.self) { fn() }
-            }
+            for name in targetInits { sym(name, as: VoidFn.self)?() }
 
+            self.handle = handle
             self.contextCreate = contextCreate
             self.contextDispose = contextDispose
             self.createMemBuf = createMemBuf
@@ -159,6 +161,8 @@ public enum InProcessLLVM {
     /// Returns `true` if a shared `libLLVM` library is available on this host for in-process Lane-2 compilation.
     public static var isAvailable: Bool { loadAPI() != nil }
 
+    static func loadedHandle() -> UnsafeMutableRawPointer? { loadAPI()?.handle }
+
     private static func loadAPI() -> API? {
         loadLock.lock()
         defer { loadLock.unlock() }
@@ -185,16 +189,16 @@ public enum InProcessLLVM {
         #endif
 
         for path in candidates {
-            if let handle = dlopen(path, RTLD_LAZY | RTLD_LOCAL),
-                let api = API(handle: handle)
-            {
+            if let handle = dlopen(path, RTLD_LAZY | RTLD_LOCAL), let api = API(handle: handle) {
                 cachedAPI = api
                 return api
             }
         }
         return nil
     }
+}
 
+extension InProcessLLVM {
     /// Compiles one LLVM IR string directly to a native object file (`.o`) or ThinLTO bitcode (`.bc`) in-process.
     public static func compile(
         llvmIR: String,

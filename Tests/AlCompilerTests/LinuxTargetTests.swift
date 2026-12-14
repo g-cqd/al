@@ -1,11 +1,9 @@
 internal import AlCheck
 internal import AlEmitLLVM
-internal import AlEmitObject
-internal import AlEmitX86_64
 internal import AlParse
 internal import Testing
 
-@Suite("Cross-Platform Linux x86-64 LLVM IR (pthread_mutex / sem_t / mmap) & ELF64")
+@Suite("Cross-Platform Linux x86-64 LLVM IR (pthread_mutex / sem_t / mmap)")
 struct LinuxTargetTests {
     @Test(
         "LLVMEmitter(.linuxX86_64) emits x86_64-unknown-linux-gnu triple, pthread_mutex, POSIX sem_t & Linux MAP_ANONYMOUS"
@@ -52,12 +50,5 @@ struct LinuxTargetTests {
         #expect(linuxIR.contains(", i32 34, i32 -1, i64 0)"))
         #expect(!linuxIR.contains("os_unfair_lock"))
         #expect(!linuxIR.contains("dispatch_semaphore"))
-
-        // And ELF64 x86-64 relocatable object verifies cleanly alongside Linux IR!
-        let elfSrc =
-            "proven mod test.elf\npub fun add2(_ a: i32, _ b: i32) -> i32 spec { requires a >= 0 && a <= 100 && b >= 0 && b <= 100; ensures result == a + b } { a + b }\n"
-        let elf = Elf64ObjectEmitter.emit(try X64Emitter.emit(Checker.check(try Parser.parse(elfSrc))))
-        #expect(Array(elf.prefix(6)) == [0x7F, 0x45, 0x4C, 0x46, 0x02, 0x01])
-        #expect(elf[18] == 0x3E)
     }
 }

@@ -1,10 +1,6 @@
 internal import AemiFileSystem
 internal import AlCheck
-internal import AlEmitArm64
 internal import AlEmitLLVM
-internal import AlEmitObject
-internal import AlEmitWasm
-internal import AlEmitX86_64
 internal import AlLink
 internal import AlParse
 internal import AlVerify
@@ -225,15 +221,10 @@ public enum PackageBuilder {
     private static func emitArtifact(_ checked: CheckedModule, target: String) throws(PackageError) -> [UInt8] {
         do {
             switch target {
-                case "macho": return MachOObjectEmitter.emit(try Arm64Emitter.emit(checked))
-                case "elf": return Elf64ObjectEmitter.emit(try X64Emitter.emit(checked))
-                case "obj": return try emitNativeObjectViaLLVM(checked, emitKind: .objectFile)
+                case "obj", "macho": return try emitNativeObjectViaLLVM(checked, emitKind: .objectFile)
                 case "bc": return try emitNativeObjectViaLLVM(checked, emitKind: .bitcode)
                 case "llvm": return Array(LLVMEmitter.emit(checked).utf8)
-                case "wasm": return try WasmEmitter.emit(checked)
-                case "arm64": return try Arm64Emitter.emit(checked).functions.flatMap(\.bytes)
-                case "x86_64": return try X64Emitter.emit(checked).functions.flatMap(\.bytes)
-                default: throw PackageError("unsupported package target '\(target)'")
+                default: throw PackageError("unsupported package target '\(target)' (expected llvm|obj|bc)")
             }
         } catch let err as PackageError {
             throw err

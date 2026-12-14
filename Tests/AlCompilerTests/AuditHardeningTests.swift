@@ -1,7 +1,5 @@
 import AlCheck
-import AlEmitArm64
 import AlEmitLLVM
-import AlEmitX86_64
 import AlLink
 import AlPackage
 import AlParse
@@ -273,9 +271,9 @@ struct AuditHardeningTests {
         #endif
     }
 
-    @Test("F4+F5: parallel ARM64/x86_64 codegen & lazy in-process LLVM 23 -O3 parallel .o/.bc emission")
+    @Test("F4+F5: deterministic LLVM IR & lazy in-process LLVM 23 -O3 parallel .o/.bc emission")
     func parallelNativeCodegenAndInProcessLLVM23() throws {
-        // 1. Parallel per-function ARM64 & x86_64 codegen (>= 4 functions) produces deterministic results.
+        // 1. Deterministic LLVM IR emission across multiple functions.
         let src = """
             mod test.parallel_native
             pub fun f0(_ a: i32, _ b: i32) -> i32 { a + b }
@@ -286,14 +284,10 @@ struct AuditHardeningTests {
             """
         let checked = Checker.check(try Parser.parse(src))
         #expect(checked.isValid)
-        let arm1 = try Arm64Emitter.emit(checked)
-        let arm2 = try Arm64Emitter.emit(checked)
-        #expect(arm1.functions.count == 5)
-        #expect(arm1 == arm2, "parallel ARM64 codegen must be 100% deterministic")
-        let x64a = try X64Emitter.emit(checked)
-        let x64b = try X64Emitter.emit(checked)
-        #expect(x64a.functions.count == 5)
-        #expect(x64a == x64b, "parallel x86_64 codegen must be 100% deterministic")
+        let ir1 = LLVMEmitter.emit(checked)
+        let ir2 = LLVMEmitter.emit(checked)
+        #expect(ir1 == ir2, "LLVM IR emission must be 100% deterministic")
+        #expect(ir1.contains("@f4("))
 
         // 2. Lazy dlopen InProcessLLVM compiles multiple modules in parallel at -O3 to native .o and .bc!
         if InProcessLLVM.isAvailable {

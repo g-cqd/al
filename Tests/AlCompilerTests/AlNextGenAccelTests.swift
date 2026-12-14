@@ -1,6 +1,4 @@
-import AlEmitArm64
 import AlEmitMetal
-import AlEmitX86_64
 import AlIR
 import Foundation
 import Testing
@@ -317,81 +315,4 @@ struct AlNextGenAccelTests {
             #expect(report.directFirmwareSubmitted)
         }
     #endif
-}
-
-@Suite("Native AlIR.contract ARM64+NEON & AVX2+FMA3 GEMM Tests")
-struct AlNextGenCPUGemmTests {
-    @Test("LIVE ARM64+NEON & AVX2+FMA3: Native AlIR.contract FP32 GEMM (with fused ReLU + non-divisible tail)")
-    func testNativeAlIRContractGEMM() throws {
-        let aTy = AlIRType.tensor(element: .f32, shape: [.constant(17), .constant(19)], layout: MemLayout())
-        let bTy = AlIRType.tensor(element: .f32, shape: [.constant(19), .constant(23)], layout: MemLayout())
-        let cTy = AlIRType.tensor(element: .f32, shape: [.constant(17), .constant(23)], layout: MemLayout())
-        let fn = AlIRFunction(
-            name: "alir_native_gemm_relu",
-            preferredEngine: .cpu,
-            params: [
-                AlIRParam(id: AlIRValueID(0), name: "a", type: aTy),
-                AlIRParam(id: AlIRValueID(1), name: "b", type: bTy)
-            ],
-            returnType: cTy,
-            instructions: [
-                AlIRInst(
-                    id: AlIRValueID(2),
-                    type: cTy,
-                    op: .contract(
-                        lhs: AlIRValueID(0),
-                        rhs: AlIRValueID(1),
-                        m: .constant(17),
-                        n: .constant(23),
-                        k: .constant(19),
-                        rhsQuant: nil,
-                        epilogue: [.activation(.relu)],
-                        staticExtentSliced: false
-                    )
-                )
-            ]
-        )
-        let irMod = AlIRModule(name: "native_gemm_mod", functions: [fn])
-
-        // 1. x86-64 AVX2+FMA3 emission verification
-        let x64Mod = X64Emitter.emitFromAlIR(irMod)
-        let x64Fn = try #require(x64Mod.functions.first)
-        #expect(x64Fn.usesAvx2)
-        #expect(x64Fn.disassemblyLines.contains { $0.contains("vbroadcastss") })
-        #expect(x64Fn.disassemblyLines.contains { $0.contains("vfmadd231ps") })
-        #expect(x64Fn.disassemblyLines.contains { $0.contains("vmaxps") })
-
-        // 2. ARM64+NEON emission + LIVE MAP_JIT execution on Apple Silicon CPU!
-        let armMod = Arm64Emitter.emitFromAlIR(irMod)
-        let armFn = try #require(armMod.functions.first)
-        #expect(armFn.usesNeon)
-        #expect(armFn.disassembly.contains { $0.contains("fmla") })
-        #expect(armFn.disassembly.contains { $0.contains("fmax") })
-
-        #if arch(arm64) && os(macOS)
-            let m = 17
-            let n = 23
-            let k = 19
-            let a = (0 ..< (m * k)).map { Float(($0 * 5 + 1) % 13 - 6) * 0.25 }
-            let b = (0 ..< (k * n)).map { Float(($0 * 7 + 3) % 11 - 5) * 0.25 }
-
-            let jit = Arm64JitExecutor()
-            let ptr = try jit.load(armFn)
-            let c = jit.callNeonF32Gemm(ptr, a: a, b: b, m: m, n: n, k: k)
-            #expect(c.count == m * n)
-
-            var maxDiff: Double = 0
-            for i in 0 ..< m {
-                for j in 0 ..< n {
-                    var acc = 0.0
-                    for kk in 0 ..< k {
-                        acc += Double(a[i * k + kk]) * Double(b[kk * n + j])
-                    }
-                    let expected = max(0.0, acc)
-                    maxDiff = max(maxDiff, abs(Double(c[i * n + j]) - expected))
-                }
-            }
-            #expect(maxDiff < 1e-4, "LIVE ARM64+NEON MAP_JIT GEMM maxDiff=\(maxDiff)")
-        #endif
-    }
 }

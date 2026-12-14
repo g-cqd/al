@@ -1,5 +1,4 @@
 import AlCheck
-import AlEmitArm64
 import AlEmitLLVM
 import AlLink
 import AlPackage
@@ -239,15 +238,19 @@ struct InstitutionalAssuranceTests {
         )
         #expect(!sealedChecked.diagnostics.contains { $0.functionName == "ok_pure" })
 
-        // 3. Direct ARM64 Lane 1 emits hardware `msr dit, #1` + `csdb` + `msr dit, #0`
+        // 3. LLVM backend emits hardware timing-safe prologue/epilogue + csdb + speculative_load_hardening
         let ctArmSrc = """
             mod test.arm64_dit
             pub fun ct_mask(_ a: secret u64, _ b: secret u64) -> secret u64
             spec { effects constant_time } { a ^ b }
             """
-        let armMod = try Arm64Emitter.emit(Checker.check(try Parser.parse(ctArmSrc)))
-        let dis = armMod.functions.first?.disassembly.joined(separator: "\n") ?? ""
-        #expect(dis.contains("msr dit, #1") && dis.contains("csdb") && dis.contains("msr dit, #0"))
+        let ctChecked = Checker.check(try Parser.parse(ctArmSrc))
+        let ctIR = LLVMEmitter.emit(ctChecked)
+        #expect(
+            ctIR.contains("speculative_load_hardening") && ctIR.contains("@timingsafe_enable_if_supported")
+                && ctIR.contains("\"csdb\"")
+        )
+        #expect(ConstantTimeIRAuditor.audit(checked: ctChecked).isEmpty)
     }
 
     @Test("QF_ABV proves Span read-after-write & 64-bit usize catches 32-bit truncation")

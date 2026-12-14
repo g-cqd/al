@@ -1,11 +1,7 @@
 internal import AlCheck
 internal import AlDiagnostics
-internal import AlEmitArm64
 internal import AlEmitC
 internal import AlEmitLLVM
-internal import AlEmitObject
-internal import AlEmitWasm
-internal import AlEmitX86_64
 internal import AlLSP
 internal import AlLex
 internal import AlLink
@@ -156,7 +152,7 @@ struct AlCLI {
         guard report.allProven else { exit(1) }
         if cmd == "verify" { return }
         if cmd == "run" {
-            try runDirectArm64(checked: checked)
+            try runViaOrcJIT(checked: checked)
             return
         }
         guard cmd == "build" else {

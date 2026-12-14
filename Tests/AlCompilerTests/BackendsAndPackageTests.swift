@@ -1,10 +1,6 @@
 internal import AlCheck
-internal import AlEmitArm64
 internal import AlEmitC
 internal import AlEmitLLVM
-internal import AlEmitObject
-internal import AlEmitWasm
-internal import AlEmitX86_64
 internal import AlLink
 internal import AlPackage
 internal import AlParse
@@ -98,102 +94,33 @@ struct BackendsAndPackageTests {
         )
         let nativeRun = try TestSupport.runProcess(binPath.path, [])
         #expect(nativeRun.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == "100 3500000000 5 1 0")
-
-        let wasmBytes = try WasmEmitter.emit(checked)
-        #expect(Array(wasmBytes.prefix(8)) == [0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00])
-        if let nodePath = ["/opt/homebrew/bin/node", "/usr/local/bin/node", "/usr/bin/node"]
-            .first(where: {
-                FileManager.default.isExecutableFile(atPath: $0)
-            })
-        {
-            let wasmPath = tmpDir.appendingPathComponent("e2e.wasm")
-            try Data(wasmBytes).write(to: wasmPath)
-            let js = """
-                const fs = require('fs');
-                WebAssembly.instantiate(fs.readFileSync(\(String(reflecting: wasmPath.path)))).then(({ instance }) => {
-                    const { memory, clamp, midpoint, find_byte, ct_eq } = instance.exports;
-                    const mem = new Uint8Array(memory.buffer);
-                    const enc = new TextEncoder();
-                    mem.set(enc.encode("hello\\nworld"), 0);
-                    mem.set(enc.encode("hello\\nworld"), 32);
-                    mem.set(enc.encode("hello\\nworlX"), 64);
-                    console.log(`${clamp(150, 0, 100)} ${midpoint(3000000000, 4000000000) >>> 0} ${find_byte(0, 11, 10)} ${ct_eq(0, 11, 32, 11)} ${ct_eq(0, 11, 64, 11)}`);
-                });
-                """
-            let wasmRun = try TestSupport.runProcess(nodePath, ["-e", js])
-            #expect(wasmRun.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == "100 3500000000 5 1 0")
-        }
     }
 
-    #if arch(arm64) && os(macOS)
-        @Test("Lane 1 Direct ARM64+NEON+CSDB, hot reload, Mach-O/ELF64 .o, Lane 2 LLVM IR & hello-project runner")
-        func nativeSiliconLanesAndObjects() throws {
-            let checked = Checker.check(try Parser.parse(Self.sampleProgram))
-            let armMod = try Arm64Emitter.emit(checked)
-            let jit = Arm64JitExecutor()
+    @Test("LLVM IR static archive, ORC LLJIT execution & hello-project runner")
+    func llvmLanesAndObjects() throws {
+        guard InProcessLLVM.isAvailable else { return }
+        let checked = Checker.check(try Parser.parse(Self.sampleProgram))
+        let llvmIR = LLVMEmitter.emit(checked)
+        let session = try LLVMOrcSession(llvmIR: llvmIR)
+        let pClamp = try session.lookup("clamp")
+        typealias FnI32x3 = @convention(c) (Int32, Int32, Int32) -> Int32
+        let clampFn = unsafeBitCast(pClamp, to: FnI32x3.self)
+        #expect(clampFn(-50, 0, 100) == 0)
+        #expect(clampFn(999, 0, 100) == 100)
 
-            let pClamp = try jit.load(try #require(armMod.function(named: "clamp")))
-            let pMid = try jit.load(try #require(armMod.function(named: "midpoint")))
-            let pFind = try jit.load(try #require(armMod.function(named: "find_byte")))
-            let pCt = try jit.load(try #require(armMod.function(named: "ct_eq")))
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("al-lanes-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
 
-            #expect(jit.callI32x3(pClamp, -50, 0, 100) == 0)
-            #expect(jit.callI32x3(pClamp, 999, 0, 100) == 100)
-            #expect(jit.callUsize2(pMid, 3_000_000_000, 4_000_000_000) == 3_500_000_000)
-            let big = Array(repeating: UInt8(ascii: "a"), count: 73) + [UInt8(ascii: "!")] + Array("tail".utf8)
-            #expect(jit.callFindByte(pFind, bytes: big, needle: UInt8(ascii: "!")) == 73)
-            let secret = Array("0123456789abcdef0123456789abcdef_secret!".utf8)
-            var flipped = secret
-            flipped[flipped.count - 1] ^= 1
-            #expect(jit.callCtEq(pCt, lhs: secret, rhs: secret) == true)
-            #expect(jit.callCtEq(pCt, lhs: secret, rhs: flipped) == false)
+        let archivePath = tmpDir.appendingPathComponent("libal.a").path
+        try LinkerDriver.buildStaticLibrary(llvmIR: llvmIR, outputArchivePath: archivePath)
+        #expect(FileManager.default.fileExists(atPath: archivePath))
 
-            // Live 2-generation ARM64 hot-reload seam swap
-            let v1 = try #require(
-                try Arm64Emitter.emit(
-                    Checker.check(
-                        try Parser.parse("mod h\npub fun c(_ a: i32, _ b: i32, _ c: i32) -> i32 { a + b + c }")
-                    )
-                )
-                .function(named: "c")
-            )
-            let v2 = try #require(
-                try Arm64Emitter.emit(
-                    Checker.check(
-                        try Parser.parse("mod h\npub fun c(_ a: i32, _ b: i32, _ c: i32) -> i32 { (a * b) + c }")
-                    )
-                )
-                .function(named: "c")
-            )
-            let seam = Arm64SeamSlot()
-            try seam.swap(to: v1)
-            #expect(seam.callI32x3(3, 4, 5) == 12)
-            try seam.swap(to: v2)
-            #expect(seam.callI32x3(3, 4, 5) == 17)
-
-            // Mach-O .a archive + Lane 2 LLVM IR + ELF64 x86-64 AVX2 objdump verification
-            let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("al-lanes-\(UUID().uuidString)")
-            try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
-            defer { try? FileManager.default.removeItem(at: tmpDir) }
-
-            let archivePath = tmpDir.appendingPathComponent("libal.a").path
-            let llPath = tmpDir.appendingPathComponent("kernels.ll").path
-            let elfPath = tmpDir.appendingPathComponent("x64.o").path
-            try LinkerDriver.buildStaticLibrary(armMod, outputArchivePath: archivePath)
-            try LLVMEmitter.emit(checked).write(toFile: llPath, atomically: true, encoding: .utf8)
-            try Data(Elf64ObjectEmitter.emit(try X64Emitter.emit(checked))).write(to: URL(fileURLWithPath: elfPath))
-
-            let disasm = try TestSupport.runProcess("/usr/bin/objdump", ["-d", "--x86-asm-syntax=intel", elfPath])
-            #expect(disasm.status == 0)
-            #expect(disasm.stdout.contains("vpbroadcastb") && disasm.stdout.contains("lfence"))
-
-            // Direct `hello-project` execution on Apple Silicon
-            let helloSrc = try String(
-                contentsOf: TestSupport.repoRoot.appendingPathComponent("examples/hello-project/src/lib.al"),
-                encoding: .utf8
-            )
-            let helloChecked = Checker.check(try Parser.parse(helloSrc))
-            #expect(try Arm64ModuleRunner.runMain(try Arm64Emitter.emit(helloChecked)) == 0)
-        }
-    #endif
+        let helloSrc = try String(
+            contentsOf: TestSupport.repoRoot.appendingPathComponent("examples/hello-project/src/lib.al"),
+            encoding: .utf8
+        )
+        let helloChecked = Checker.check(try Parser.parse(helloSrc))
+        #expect(try LLVMOrcSession.runMain(checked: helloChecked) == 0)
+    }
 }
