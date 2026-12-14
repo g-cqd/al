@@ -9,6 +9,11 @@ extension LLVMEmitter {
     }
 
     /// Integer literals (possibly negated, combined, or chosen between) take their type from context.
+    /// The type a literal-only cast operand is evaluated at: 64 bits, signed when the target is.
+    static func literalCastSource(_ target: AlType) -> AlType {
+        target.isSignedInt ? .i64 : .u64
+    }
+
     static func isLiteralOnly(_ expr: Expr) -> Bool {
         switch expr {
             case .intLit: return true

@@ -11,7 +11,10 @@ extension Verifier {
         hint: AlType
     ) -> String {
         let dstTy = resolveScalarType(targetTy)
-        let srcTy = inferExprType(inner, env: env, hint: hint, functions: ctx.functions)
+        // A literal-only operand is evaluated at 64 bits (as the code generator does), not at the target width.
+        let srcTy: AlType =
+            isLiteralOnlyExpr(inner)
+            ? (dstTy.isSignedInt ? .i64 : .u64) : inferExprType(inner, env: env, hint: hint, functions: ctx.functions)
         let srcW = srcTy.portableBitWidth ?? 32
         let dstW = dstTy.portableBitWidth ?? 32
         let val = lowerExpr(inner, env: env, ctx: &ctx, hint: srcTy)
@@ -52,7 +55,8 @@ extension Verifier {
         hint: AlType
     ) -> String {
         let opTy: AlType
-        if case .intLit = lhs {
+        // A literal-only operand (`7`, `(7 & 1)`, `(255 % 1)`) takes its width from the other side.
+        if isLiteralOnlyExpr(lhs) {
             opTy = inferExprType(rhs, env: env, hint: hint, functions: ctx.functions)
         } else {
             opTy = inferExprType(lhs, env: env, hint: hint, functions: ctx.functions)

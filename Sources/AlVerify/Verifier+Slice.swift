@@ -279,6 +279,10 @@ extension Verifier {
                     case .eq, .ne, .lt, .le, .gt, .ge, .and, .or, .imply, .equiv: return false
                     default: return isLiteralOnlyExpr(lhs) && isLiteralOnlyExpr(rhs)
                 }
+            case .ifExpr(_, let thenB, let elseB?):
+                // A value `if` whose both results are literal-only has no width of its own either.
+                return (thenB.trailingExpr.map(isLiteralOnlyExpr) ?? false)
+                    && (elseB.trailingExpr.map(isLiteralOnlyExpr) ?? false)
             default: return false
         }
     }

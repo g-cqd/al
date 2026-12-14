@@ -431,8 +431,11 @@ extension Verifier {
                         }
                         return inferExprType(lhs, env: env, hint: hint, functions: functions)
                 }
-            case .ifExpr(_, let thenB, _):
-                return thenB.trailingExpr.map { inferExprType($0, env: env, hint: hint, functions: functions) } ?? hint
+            case .ifExpr(_, let thenB, let elseB):
+                // The first result that is not literal-only carries the type (`c ? 7 : x` has x's type).
+                let results = [thenB.trailingExpr, elseB?.trailingExpr].compactMap(\.self)
+                guard let typed = results.first(where: { !isLiteralOnlyExpr($0) }) ?? results.first else { return hint }
+                return inferExprType(typed, env: env, hint: hint, functions: functions)
             default:
                 return hint
         }

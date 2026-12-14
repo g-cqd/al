@@ -31,7 +31,9 @@ extension LLVMEmitter {
                 return emitBinary(op, lhs: lhs, rhs: rhs, hint: hint, into: &ir)
             case .cast(let inner, let targetTy):
                 let dst = resolveTypeExpr(targetTy)
-                let src = inferExprType(inner, ir: ir, hint: dst)
+                // A literal-only operand is computed at 64 bits, then converted: `(0x7FFFFFFF >> 7) as u8` is 255,
+                // and `0 << 43` must not become an `i8` shift past the width.
+                let src = isLiteralOnly(inner) ? Self.literalCastSource(dst) : inferExprType(inner, ir: ir, hint: dst)
                 let val = emitExpr(inner, hint: src, into: &ir)
                 return coerceValue(val, from: src, to: dst, into: &ir)
             case .call(let callee, let genArgs, let args):

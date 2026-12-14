@@ -9,7 +9,7 @@ import Testing
 /// compiled code (run by the test runner in a `draft` copy, which keeps runtime checks).
 @Suite("Differential arithmetic: reference evaluator vs verifier vs compiled code")
 struct DifferentialArithmeticTests {
-    @Test("Verifier and compiled code agree with the reference evaluator", arguments: [1, 2, 3] as [UInt64])
+    @Test("Verifier and compiled code agree with the reference evaluator", arguments: Array(1 ... 20) as [UInt64])
     func agree(seed: UInt64) throws {
         var generator = ArithmeticProgramGenerator(seed: seed)
         let programs = (0 ..< 40).map { _ in generator.program() }

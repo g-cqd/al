@@ -91,9 +91,9 @@ struct ArithmeticProgramGenerator {
         }
     }
 
-    /// Left operands and cast operands are never literal-only: the verifier infers their width from the other
-    /// operand or the cast target only when they mention a parameter.
+    /// `literalAllowed: false` returns a bare parameter, so the expression is never literal-only.
     mutating func expression(_ ty: IntType, depth: Int, literalAllowed: Bool) -> Expression {
+        if !literalAllowed { return leaf(ty, literalAllowed: false) }
         if depth == 0 || int(0 ... 3) == 0 { return leaf(ty, literalAllowed: literalAllowed) }
         switch int(0 ... 6) {
             case 0, 1: return arithmetic(ty, depth: depth)
@@ -110,14 +110,17 @@ struct ArithmeticProgramGenerator {
             case 0: return Expression(source: "a") { a, _ in a }
             case 1: return Expression(source: "b") { _, b in b }
             default:
-                let c = value(in: ty)
+                // A literal must fit in i64: the parser stores literals as Int64 bit patterns, so in a context with no
+                // typed operand (`(0 - 18446744073709551615) / 10 <= 1`) 2^64 - 1 is indistinguishable from -1.
+                var c = value(in: ty)
+                if c > Int128(Int64.max) { c = Int128(Int64.max) }
                 return Expression(source: ty.literal(c)) { _, _ in c }
         }
     }
 
     private mutating func operands(_ ty: IntType, depth: Int) -> (Expression, Expression) {
         (
-            expression(ty, depth: depth - 1, literalAllowed: false),
+            expression(ty, depth: depth - 1, literalAllowed: true),
             expression(ty, depth: depth - 1, literalAllowed: true)
         )
     }
@@ -156,7 +159,7 @@ struct ArithmeticProgramGenerator {
     }
 
     private mutating func shift(_ ty: IntType, depth: Int) -> Expression {
-        let l = expression(ty, depth: depth - 1, literalAllowed: false)
+        let l = expression(ty, depth: depth - 1, literalAllowed: true)
         let k = int(0 ... (ty.width - 1))
         if int(0 ... 1) == 0 {
             return Expression(source: "(\(l.source) >> \(k))") { a, b throws(EvalError) in
@@ -169,7 +172,7 @@ struct ArithmeticProgramGenerator {
     }
 
     private mutating func division(_ ty: IntType, depth: Int) -> Expression {
-        let l = expression(ty, depth: depth - 1, literalAllowed: false)
+        let l = expression(ty, depth: depth - 1, literalAllowed: true)
         let divisors: [Int128] = ty.signed ? [1, 2, 3, 7, 10, -1, -3, -7] : [1, 2, 3, 7, 10, 255]
         let c = divisors[int(0 ... (divisors.count - 1))]
         let isDiv = int(0 ... 1) == 0
@@ -182,7 +185,10 @@ struct ArithmeticProgramGenerator {
     }
 
     private mutating func ternary(_ ty: IntType, depth: Int) -> Expression {
-        let (c, d) = operands(ty, depth: depth)
+        // The compared side always mentions a parameter: a comparison of two literal-only operands is typed i64 by
+        // the language, not the function's type, which this evaluator does not model.
+        let c = expression(ty, depth: depth - 1, literalAllowed: false)
+        let d = expression(ty, depth: depth - 1, literalAllowed: true)
         let (t, e) = operands(ty, depth: depth)
         let ops: [(String, (Int128, Int128) -> Bool)] = [
             ("<", { $0 < $1 }), ("<=", { $0 <= $1 }), ("==", { $0 == $1 }),
@@ -198,7 +204,7 @@ struct ArithmeticProgramGenerator {
 
     private mutating func cast(_ ty: IntType, depth: Int) -> Expression {
         let mid = Self.types[int(0 ... (Self.types.count - 1))]
-        let inner = expression(ty, depth: depth - 1, literalAllowed: false)
+        let inner = expression(ty, depth: depth - 1, literalAllowed: true)
         return Expression(source: "((\(inner.source) as \(mid.name)) as \(ty.name))") { a, b throws(EvalError) in
             ty.wrap(mid.wrap(try inner.evaluate(a, b)))
         }
