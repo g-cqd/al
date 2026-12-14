@@ -137,7 +137,8 @@ extension LLVMEmitter {
         if targetType != .void, isBranchlessScalarType(targetType),
             thenB.statements.isEmpty, elseB.statements.isEmpty,
             let tExpr = thenB.trailingExpr, let eExpr = elseB.trailingExpr,
-            isPureBranchlessExpr(cond), isPureBranchlessExpr(tExpr), isPureBranchlessExpr(eExpr)
+            isPureBranchlessExpr(cond), isPureBranchlessExpr(tExpr), isPureBranchlessExpr(eExpr),
+            !ir.emitRuntimeChecks || (!mayTrapWhenChecked(tExpr) && !mayTrapWhenChecked(eExpr))
         {
             let condVal = emitExpr(cond, hint: .bool, into: &ir)
             let tVal = emitCoercedSwitchArmExpr(tExpr, hint: targetType, into: &ir)
@@ -353,7 +354,8 @@ extension LLVMEmitter {
         for arm in arms {
             guard arm.guardExpr == nil, arm.body.statements.isEmpty,
                 let expr = arm.body.trailingExpr,
-                isPureBranchlessExpr(expr)
+                isPureBranchlessExpr(expr),
+                !ir.emitRuntimeChecks || !mayTrapWhenChecked(expr)
             else { return nil }
             if arm.isDefault
                 || arm.patterns.contains(where: {
@@ -415,6 +417,23 @@ extension LLVMEmitter {
     }
 
     /// Returns `true` iff `expr` is guaranteed side-effect-free, non-trapping, and cheap to speculate.
+    /// With runtime checks on, `+`, `-` and `*` lower to overflow-checked arithmetic that traps. A branchless
+    /// `select` evaluates both arms, so `x == 0 ? 0 : x - 1` would trap at `x == 0` on the arm it does not take.
+    static func mayTrapWhenChecked(_ expr: Expr) -> Bool {
+        switch expr {
+            case .binary(let op, let lhs, let rhs):
+                if op == .add || op == .sub || op == .mul { return true }
+                return mayTrapWhenChecked(lhs) || mayTrapWhenChecked(rhs)
+            case .unary(_, let inner), .cast(let inner, _):
+                return mayTrapWhenChecked(inner)
+            case .ifExpr(let c, let t, let e):
+                return mayTrapWhenChecked(c) || (t.trailingExpr.map(mayTrapWhenChecked) ?? false)
+                    || (e?.trailingExpr.map(mayTrapWhenChecked) ?? false)
+            default:
+                return false
+        }
+    }
+
     private static func isPureBranchlessExpr(_ expr: Expr) -> Bool {
         switch expr {
             case .intLit, .floatLit, .boolLit, .charLit, .ident:

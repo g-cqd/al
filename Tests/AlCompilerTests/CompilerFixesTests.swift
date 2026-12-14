@@ -25,7 +25,7 @@ struct CompilerFixesTests {
             safe mod probe.cast
             pub fun weekday(_ days: i64) -> u32 {
                 let r: i64 = (days + 3) % 7
-                ((r < 0 ? r + 7 : r) + 1) as u32
+                ((r < 0 ? r +% 7 : r) +% 1) as u32
             }
             """
         let ir = LLVMEmitter.emit(Checker.check(try Parser.parse(src)))
@@ -103,5 +103,25 @@ struct CompilerFixesTests {
         #expect(checked.isValid, "diags: \(checked.diagnostics)")
         let outcomes = try AlTestRunner.runTests(checked)
         #expect(outcomes.count == 1 && outcomes.allSatisfy(\.passed))
+    }
+
+    @Test("With runtime checks on, a ternary or switch arm that would trap is not evaluated when not taken")
+    func guardedArmsDoNotTrap() throws {
+        let src = """
+            mod probe.guarded_arms
+            pub fun dec(_ x: u32) -> u32 { x == 0 ? 0 : x - 1 }
+            pub fun dec2(_ x: u32) -> u32 {
+                switch x {
+                    case 0 { 0 }
+                    default { x - 1 }
+                }
+            }
+            test "ternary" { dec(0) == 0 && dec(5) == 4 }
+            test "switch" { dec2(0) == 0 && dec2(3) == 2 }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        #expect(checked.isValid, "diags: \(checked.diagnostics)")
+        let outcomes = try AlTestRunner.runTests(checked)
+        #expect(outcomes.count == 2 && outcomes.allSatisfy(\.passed))
     }
 }
