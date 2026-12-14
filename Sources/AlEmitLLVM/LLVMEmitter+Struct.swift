@@ -233,7 +233,7 @@ extension LLVMEmitter {
         nextVisited.insert(name)
         return layout.fields.allSatisfy { field in
             switch field.type.unwrappedSecret {
-                case .bool, .u8, .u16, .u32, .i32, .u64, .i64, .usize, .f32, .f64:
+                case .bool, .u8, .u16, .u32, .i32, .u64, .i64, .usize, .f32, .f64, .enumType:
                     return true
                 case .structType(let inner), .linear(let inner):
                     return isConcreteStruct(inner, layouts: layouts, visited: nextVisited)
@@ -243,11 +243,14 @@ extension LLVMEmitter {
         }
     }
 
-    static func emitStructTypeDefinitions(_ layouts: [String: StructLayout]) -> String {
+    static func emitStructTypeDefinitions(
+        _ layouts: [String: StructLayout],
+        enumLayouts: [String: EnumLayout] = [:]
+    ) -> String {
         var out = ""
         for name in layouts.keys.sorted() where isConcreteStruct(name, layouts: layouts) {
             guard let layout = layouts[name] else { continue }
-            let fieldIRs = layout.fields.map { llvmType($0.type, layouts: layouts) }
+            let fieldIRs = layout.fields.map { llvmType($0.type, layouts: layouts, enumLayouts: enumLayouts) }
             let body = fieldIRs.joined(separator: ", ")
             out += layout.isPacked ? "%struct.\(name) = type <{ \(body) }>\n" : "%struct.\(name) = type { \(body) }\n"
         }
@@ -281,7 +284,7 @@ extension LLVMEmitter {
                 fieldVal = "0"
             }
             let next = ir.fresh("st")
-            let fTy = llvmType(field.type, layouts: ir.structLayouts)
+            let fTy = llvmType(field.type, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
             ir.emit("\(next) = insertvalue %struct.\(typeName) \(current), \(fTy) \(fieldVal), \(idx)")
             current = next
         }
@@ -344,7 +347,7 @@ extension LLVMEmitter {
             isConcreteStruct(typeName, layouts: ir.structLayouts)
         else { return "0" }
 
-        let fTy = llvmType(layout.fields[idx].type, layouts: ir.structLayouts)
+        let fTy = llvmType(layout.fields[idx].type, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
         if slot.isPointer {
             let gep = ir.fresh("gep")
             let loaded = ir.fresh("fld")
@@ -408,7 +411,7 @@ extension LLVMEmitter {
         else { return }
 
         let fType = layout.fields[idx].type
-        let fIR = llvmType(fType, layouts: ir.structLayouts)
+        let fIR = llvmType(fType, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
         let gep = ir.fresh("gep")
         ir.emit("\(gep) = getelementptr inbounds %struct.\(typeName), ptr \(slot.irName), i32 0, i32 \(idx)")
 

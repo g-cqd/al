@@ -34,10 +34,31 @@ extension Checker {
         }
 
         let allocOrigin = propagateAllocOrigins(direct: directAllocSites, callGraph: callGraph)
+        let ioCapsByFn = propagateIOCapabilities(functions: functions, callGraph: callGraph)
         let cycleByFn = computeRecursionCycles(nodes: functions.map(\.name), callGraph: callGraph)
 
         for item in functions {
             let effects = Set(item.fn.spec?.effects ?? [])
+            let declaredIO = Set(
+                (item.fn.spec?.effects ?? [])
+                    .compactMap { eff -> String? in
+                        if case .io(let cap) = eff { return cap }
+                        return nil
+                    }
+            )
+            if module.policy >= .proven || effects.contains(.total),
+                let requiredIO = ioCapsByFn[item.name]
+            {
+                for cap in requiredIO.sorted() where !declaredIO.contains(cap) {
+                    diagnostics.append(
+                        CheckDiagnostic(
+                            message:
+                                "function '\(item.name)' transitively uses capability 'io<\(cap)>' without declaring 'effects io<\(cap)>'",
+                            functionName: item.name
+                        )
+                    )
+                }
+            }
             if module.policy == .sealed, let rawSite = directUnsafeSites[item.name] {
                 diagnostics.append(
                     CheckDiagnostic(
@@ -100,6 +121,33 @@ extension Checker {
             }
         }
         return functions
+    }
+
+    private static func propagateIOCapabilities(
+        functions: [(name: String, enclosing: String?, fn: FunctionDecl)],
+        callGraph: [String: [String]]
+    ) -> [String: Set<String>] {
+        var caps: [String: Set<String>] = [:]
+        for item in functions {
+            var direct: Set<String> = []
+            for eff in item.fn.spec?.effects ?? [] {
+                if case .io(let cap) = eff { direct.insert(cap) }
+            }
+            if !direct.isEmpty { caps[item.name] = direct }
+        }
+        var changed = true
+        while changed {
+            changed = false
+            for (caller, callees) in callGraph {
+                for callee in callees {
+                    guard let calleeCaps = caps[callee] else { continue }
+                    let before = caps[caller]?.count ?? 0
+                    caps[caller, default: []].formUnion(calleeCaps)
+                    if (caps[caller]?.count ?? 0) > before { changed = true }
+                }
+            }
+        }
+        return caps
     }
 
     private static func propagateAllocOrigins(

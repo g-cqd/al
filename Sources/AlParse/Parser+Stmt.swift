@@ -2,31 +2,7 @@ internal import AlLex
 
 extension Parser {
     mutating func parseBlock() throws(ParseError) -> BlockExpr {
-        try enterRecursion()
-        defer { leaveRecursion() }
-        let blockNode = syntaxBuilder.beginNode(.block, startToken: cursor)
-        try expect(.lBrace, "'{'")
-        var stmts: [Stmt] = []
-        while current.kind != .rBrace && current.kind != .eof {
-            let stmtNode = syntaxBuilder.beginNode(.stmt, startToken: cursor)
-            if (current.kind == .kwLet || current.kind == .kwVar)
-                && (peek().kind == .lBracket || peek().kind == .lParen)
-            {
-                stmts.append(contentsOf: try parseDestructuringBindingStmts())
-            } else {
-                stmts.append(try parseStmt())
-            }
-            syntaxBuilder.endNode(stmtNode, endTokenExclusive: cursor)
-            consumeOptionalSemicolons()
-        }
-        try expect(.rBrace, "'}'")
-        syntaxBuilder.endNode(blockNode, endTokenExclusive: cursor)
-
-        if let last = stmts.last, case .expr(let trailing) = last {
-            stmts.removeLast()
-            return BlockExpr(statements: stmts, trailingExpr: trailing)
-        }
-        return BlockExpr(statements: stmts, trailingExpr: nil)
+        try parseBlockIterative()
     }
 
     mutating func parseStmt() throws(ParseError) -> Stmt {
@@ -120,7 +96,7 @@ extension Parser {
 
     /// Parses iterable decomposition (`let [first, ...remaining] = xs`, `let [h, ...m, l] = xs`)
     /// or positional struct decomposition (`let (x, y) = pt`) into core binding statements.
-    private mutating func parseDestructuringBindingStmts() throws(ParseError) -> [Stmt] {
+    mutating func parseDestructuringBindingStmts() throws(ParseError) -> [Stmt] {
         let isVar = current.kind == .kwVar
         let anchorOffset = current.offset
         advance()  // consume 'let' or 'var'
@@ -325,7 +301,7 @@ extension Parser {
         return .forCond(ForCondStmt(cond: cond, invariant: inv, limit: lim, body: body))
     }
 
-    private mutating func parseLoopClauses() throws(ParseError) -> (invariant: Expr?, limit: Expr?) {
+    mutating func parseLoopClauses() throws(ParseError) -> (invariant: Expr?, limit: Expr?) {
         var inv: Expr?
         var lim: Expr?
         while true {

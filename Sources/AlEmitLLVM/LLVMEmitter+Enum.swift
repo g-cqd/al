@@ -4,10 +4,19 @@ internal import AlParse
 /// Tagged algebraic `enum` representation (`%enum.Name = type { i8, i64 }`), unit & payload
 /// construction, and exhaustive `switch` tag dispatch + payload extraction for Lane-2 LLVM IR.
 extension LLVMEmitter {
-    static func emitEnumTypeDefinitions(_ enumLayouts: [String: EnumLayout]) -> String {
+    static func emitEnumTypeDefinitions(
+        _ enumLayouts: [String: EnumLayout],
+        structLayouts: [String: StructLayout] = [:]
+    ) -> String {
         var out = ""
         for name in enumLayouts.keys.sorted() {
-            out += "%enum.\(name) = type { i8, i64 }\n"
+            guard let layout = enumLayouts[name] else { continue }
+            let words = enumPayloadWords(layout, structLayouts: structLayouts, enumLayouts: enumLayouts)
+            if words == 1 {
+                out += "%enum.\(name) = type { i8, i64 }\n"
+            } else {
+                out += "%enum.\(name) = type { i8, [\(words) x i64] }\n"
+            }
         }
         if !out.isEmpty { out += "\n" }
         return out
@@ -24,18 +33,40 @@ extension LLVMEmitter {
         else {
             return "undef"
         }
-        let withTag = ir.fresh("en_tag")
-        ir.emit("\(withTag) = insertvalue %enum.\(enumName) undef, i8 \(cLayout.tag), 0")
-        let payload64: String
+        let words = enumPayloadWords(layout, structLayouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
+        let aggPayload = cLayout.payloadType.map { isAggregatePayload($0, ir: ir) } ?? false
+        if words == 1 && !aggPayload {
+            let withTag = ir.fresh("en_tag")
+            ir.emit("\(withTag) = insertvalue %enum.\(enumName) undef, i8 \(cLayout.tag), 0")
+            let payload64: String
+            if let expr = payloadExpr, let pTy = cLayout.payloadType {
+                let raw = emitExpr(expr, hint: pTy, into: &ir)
+                let coerced = coerceValue(raw, from: inferExprType(expr, ir: ir, hint: pTy), to: pTy, into: &ir)
+                payload64 = coerceValue(coerced, from: pTy, to: .i64, into: &ir)
+            } else {
+                payload64 = "0"
+            }
+            let complete = ir.fresh("en_val")
+            ir.emit("\(complete) = insertvalue %enum.\(enumName) \(withTag), i64 \(payload64), 1")
+            return complete
+        }
+        // Arbitrary-size or aggregate payload (structs, nested enums, SIMD): pack via zero-initialized alloca.
+        let slot = ir.fresh("en_slot")
+        let tagPtr = ir.fresh("en_tp")
+        ir.emit("\(slot) = alloca %enum.\(enumName), align 8")
+        ir.emit("store %enum.\(enumName) zeroinitializer, ptr \(slot)")
+        ir.emit("\(tagPtr) = getelementptr inbounds %enum.\(enumName), ptr \(slot), i32 0, i32 0")
+        ir.emit("store i8 \(cLayout.tag), ptr \(tagPtr)")
         if let expr = payloadExpr, let pTy = cLayout.payloadType {
             let raw = emitExpr(expr, hint: pTy, into: &ir)
             let coerced = coerceValue(raw, from: inferExprType(expr, ir: ir, hint: pTy), to: pTy, into: &ir)
-            payload64 = coerceValue(coerced, from: pTy, to: .i64, into: &ir)
-        } else {
-            payload64 = "0"
+            let pIR = llvmType(pTy, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
+            let payPtr = ir.fresh("en_pp")
+            ir.emit("\(payPtr) = getelementptr inbounds %enum.\(enumName), ptr \(slot), i32 0, i32 1")
+            ir.emit("store \(pIR) \(coerced), ptr \(payPtr)")
         }
         let complete = ir.fresh("en_val")
-        ir.emit("\(complete) = insertvalue %enum.\(enumName) \(withTag), i64 \(payload64), 1")
+        ir.emit("\(complete) = load %enum.\(enumName), ptr \(slot)")
         return complete
     }
 
@@ -105,10 +136,13 @@ extension LLVMEmitter {
                 let cLayout = layout.case(cName),
                 let pTy = cLayout.payloadType
             {
-                let rawPayload = ir.fresh("en_pay")
-                ir.emit("\(rawPayload) = extractvalue %enum.\(enumName) \(subVal), 1")
-                let typedPayload = coerceValue(rawPayload, from: .i64, to: pTy, into: &ir)
-                ir.locals[bindName] = LocalSlot(irName: typedPayload, type: pTy, isPointer: false, lenName: nil)
+                bindEnumCasePayload(
+                    enumName: enumName,
+                    subVal: subVal,
+                    bindName: bindName,
+                    payloadType: pTy,
+                    into: &ir
+                )
             }
             let val = emitBlock(arm.body, targetType: hint, into: &ir)
             if hasValue, !ir.terminated {
@@ -183,10 +217,13 @@ extension LLVMEmitter {
                 let cLayout = layout.case(cName),
                 let pTy = cLayout.payloadType
             {
-                let rawPayload = ir.fresh("en_pay")
-                ir.emit("\(rawPayload) = extractvalue %enum.\(enumName) \(subVal), 1")
-                let typedPayload = coerceValue(rawPayload, from: .i64, to: pTy, into: &ir)
-                ir.locals[bindName] = LocalSlot(irName: typedPayload, type: pTy, isPointer: false, lenName: nil)
+                bindEnumCasePayload(
+                    enumName: enumName,
+                    subVal: subVal,
+                    bindName: bindName,
+                    payloadType: pTy,
+                    into: &ir
+                )
             }
             if let guardExpr = arm.guardExpr {
                 let gVal = emitExpr(guardExpr, hint: .bool, into: &ir)
@@ -277,8 +314,7 @@ extension LLVMEmitter {
         }
     }
 
-    /// `a == b` on enums: same tag and same payload. Every payload is a scalar widened to the `i64` slot and unit
-    /// cases store 0 there, so comparing both fields is exact.
+    /// `a == b` on enums: same tag and same payload words (unused payload bytes are zero-initialized).
     static func emitEnumEquality(
         _ enumName: String,
         lhs: Expr,
@@ -289,18 +325,43 @@ extension LLVMEmitter {
         let ty = AlType.enumType(enumName)
         let lVal = emitExpr(lhs, hint: ty, into: &ir)
         let rVal = emitExpr(rhs, hint: ty, into: &ir)
-        var parts: [String] = []
-        for (field, fieldTy) in [(0, "i8"), (1, "i64")] {
+        let cmpOp = negate ? "ne" : "eq"
+        let combineOp = negate ? "or" : "and"
+        let lTag = ir.fresh("en_l")
+        let rTag = ir.fresh("en_r")
+        var acc = ir.fresh("en_eq")
+        ir.emit("\(lTag) = extractvalue %enum.\(enumName) \(lVal), 0")
+        ir.emit("\(rTag) = extractvalue %enum.\(enumName) \(rVal), 0")
+        ir.emit("\(acc) = icmp \(cmpOp) i8 \(lTag), \(rTag)")
+
+        let words =
+            ir.enumLayouts[enumName]
+            .map {
+                enumPayloadWords($0, structLayouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
+            } ?? 1
+        if words == 1 {
             let l = ir.fresh("en_l")
             let r = ir.fresh("en_r")
             let eq = ir.fresh("en_eq")
-            ir.emit("\(l) = extractvalue %enum.\(enumName) \(lVal), \(field)")
-            ir.emit("\(r) = extractvalue %enum.\(enumName) \(rVal), \(field)")
-            ir.emit("\(eq) = icmp \(negate ? "ne" : "eq") \(fieldTy) \(l), \(r)")
-            parts.append(eq)
+            let next = ir.fresh("en_cmp")
+            ir.emit("\(l) = extractvalue %enum.\(enumName) \(lVal), 1")
+            ir.emit("\(r) = extractvalue %enum.\(enumName) \(rVal), 1")
+            ir.emit("\(eq) = icmp \(cmpOp) i64 \(l), \(r)")
+            ir.emit("\(next) = \(combineOp) i1 \(acc), \(eq)")
+            acc = next
+        } else {
+            for w in 0 ..< words {
+                let l = ir.fresh("en_l")
+                let r = ir.fresh("en_r")
+                let eq = ir.fresh("en_eq")
+                let next = ir.fresh("en_cmp")
+                ir.emit("\(l) = extractvalue %enum.\(enumName) \(lVal), 1, \(w)")
+                ir.emit("\(r) = extractvalue %enum.\(enumName) \(rVal), 1, \(w)")
+                ir.emit("\(eq) = icmp \(cmpOp) i64 \(l), \(r)")
+                ir.emit("\(next) = \(combineOp) i1 \(acc), \(eq)")
+                acc = next
+            }
         }
-        let dst = ir.fresh("en_cmp")
-        ir.emit("\(dst) = \(negate ? "or" : "and") i1 \(parts[0]), \(parts[1])")
-        return dst
+        return acc
     }
 }

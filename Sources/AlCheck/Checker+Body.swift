@@ -46,7 +46,7 @@ extension Checker {
         }
     }
 
-    private static func verifyLinearExitSafety(
+    static func verifyLinearExitSafety(
         isErrorExit: Bool,
         returningName: String?,
         ctx: inout FunctionContext
@@ -88,6 +88,12 @@ extension Checker {
                 checkMutable(target, what: "assign to", ctx: &ctx)
                 let rhsTy = checkExpr(val, ctx: &ctx)
                 if let lhsTy = ctx.env[target] {
+                    checkConcreteTypeCompatibility(
+                        expected: lhsTy,
+                        actual: rhsTy,
+                        what: "assignment to '\(target)'",
+                        ctx: &ctx
+                    )
                     if rhsTy.isSecret && !lhsTy.isSecret {
                         ctx.error("cannot assign 'secret' value to public variable '\(target)'")
                     }
@@ -108,22 +114,7 @@ extension Checker {
                 checkIndexAssign(target: target, idx: idx, val: val, ctx: &ctx)
 
             case .returnStmt(let expr):
-                var returnedName: String?
-                if let expr {
-                    let retValTy = checkExpr(expr, ctx: &ctx)
-                    if let expectedRet = ctx.fnSigs[ctx.fnName]?.returnType,
-                        retValTy.isUntrusted && !expectedRet.isUntrusted
-                    {
-                        ctx.error(
-                            "cannot return 'untrusted' value from trusted function '\(ctx.fnName)' without 'reflect.endorse(...)'"
-                        )
-                    }
-                    if case .ident(let name) = expr, ctx.unconsumedLinear.contains(name) {
-                        returnedName = name
-                        consumeLinear(name, ctx: &ctx)
-                    }
-                }
-                verifyLinearExitSafety(isErrorExit: false, returningName: returnedName, ctx: &ctx)
+                checkReturnStmt(expr, ctx: &ctx)
             case .throwStmt(let expr):
                 checkThrowStmt(expr, ctx: &ctx)
 
@@ -265,6 +256,9 @@ extension Checker {
                     into: &ctx.diagnostics
                 )
             } ?? inferred
+        if tyExpr != nil {
+            checkConcreteTypeCompatibility(expected: declared, actual: inferred, what: "binding '\(name)'", ctx: &ctx)
+        }
         if inferred.isSecret && !declared.isSecret {
             ctx.error("cannot bind 'secret' value to public '\(name)'")
         }
@@ -443,17 +437,7 @@ extension Checker {
         }
         if name == "utf8" { return .span(.u8) }
         if let typeName = structTypeName(baseTy) {
-            if let layout = ctx.structLayouts[typeName], let field = layout.field(name) {
-                if layout.isActor, ctx.enclosingType != typeName {
-                    ctx.error(
-                        "actor field '\(typeName).\(name)' is actor-isolated and cannot be read directly outside '\(typeName)'"
-                    )
-                }
-                return field.type
-            }
-            if let getterSig = ctx.fnSigs["\(typeName).__get_\(name)"] {
-                return getterSig.returnType
-            }
+            return checkStructMemberAccess(typeName: typeName, name: name, ctx: &ctx)
         }
         return .i32
     }

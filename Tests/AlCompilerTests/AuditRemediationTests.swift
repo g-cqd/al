@@ -254,11 +254,12 @@ struct AuditRemediationTests {
         let parsedParens = try Parser.parse(deepParens)
         #expect(parsedParens.declarations.count == 1)
 
-        // 120 nested `{ if true { ... } }` blocks are rejected cleanly without crashing 512 KB LSP stacks!
+        // 500 nested `{ if true { ... } }` blocks ALSO parse cleanly on an iterative heap stack (ZERO stack overflow!)
         let deepBlocks =
-            "mod d\npub fun f() -> i32 { " + String(repeating: "if true { ", count: 120) + "1"
-            + String(repeating: " } else { 0 }", count: 120) + " }\n"
-        #expect(throws: ParseError.self) { _ = try Parser.parse(deepBlocks) }
+            "mod d\npub fun f() -> i32 { " + String(repeating: "if true { ", count: 500) + "1"
+            + String(repeating: " } else { 0 }", count: 500) + " }\n"
+        let parsedBlocks = try Parser.parse(deepBlocks)
+        #expect(parsedBlocks.declarations.count == 1)
 
         // Integer literal wider than 64 bits must throw ParseError instead of silently becoming 0!
         #expect(throws: ParseError.self) {

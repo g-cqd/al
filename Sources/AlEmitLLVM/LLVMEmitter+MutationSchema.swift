@@ -49,8 +49,8 @@ extension LLVMEmitter {
         header += targetHeader(for: platform)
         header += "@__al_active_mutant_id = external global i32\n"
         header += "@__al_site_hit = external global [\(hitSlots) x i8]\n\n"
-        header += emitStructTypeDefinitions(checked.structLayouts)
-        header += emitEnumTypeDefinitions(checked.enumLayouts)
+        header += emitStructTypeDefinitions(checked.structLayouts, enumLayouts: checked.enumLayouts)
+        header += emitEnumTypeDefinitions(checked.enumLayouts, structLayouts: checked.structLayouts)
 
         var ctx = EmitContext(
             checked: checked,

@@ -136,17 +136,20 @@ extension LLVMEmitter {
             ir.emit("\(inBounds) = icmp ult i64 \(idx64), \(baseLen)")
             emitTrapGuard(cond: inBounds, into: &ir)
         }
-        // VellSSLH (Track 3 C3): speculative-load hardening inside `effects constant_time` functions!
-        // Masks the index data-flow to `[0, len)` and serializes speculation (`csdb` / `lfence`) before load.
-        if ir.isConstantTime {
+        // Blade/VellSSLH (Track 3 C3): speculative-load hardening inside `effects constant_time` functions.
+        // Constant-offset loads (`r[0]`, `h[4]`) do not depend on speculative index values; dynamic indices
+        // are masked to `[0, len)` and serialized (`csdb` without `"~{memory}"` clobber so LLVM promotes registers).
+        let isConstIndex: Bool =
+            if case .intLit = idx { true } else { false }
+        if ir.isConstantTime && !isConstIndex {
             let inRange = ir.fresh("slh_in")
             let maskedIdx = ir.fresh("slh_idx")
             ir.emit("\(inRange) = icmp ult i64 \(idx64), \(baseLen)")
             ir.emit("\(maskedIdx) = select i1 \(inRange), i64 \(idx64), i64 0")
             if ir.platform == .linuxX86_64 {
-                ir.emit("call void asm sideeffect \"lfence\", \"~{memory}\"()")
+                ir.emit("call void asm sideeffect \"lfence\", \"\"()")
             } else {
-                ir.emit("call void asm sideeffect \"csdb\", \"~{memory}\"()")
+                ir.emit("call void asm sideeffect \"csdb\", \"\"()")
             }
             idx64 = maskedIdx
         }

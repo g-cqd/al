@@ -54,6 +54,44 @@ extension Parser {
         case done
     }
 
+    mutating func parsePrattContinuation(initialLHS: Expr, minPrec: Int = 1) throws(ParseError) -> Expr {
+        var opStack: [ExprOpFrame] = []
+        var lhs = initialLHS
+        var needOperand = false
+
+        while true {
+            if needOperand {
+                pushPrefixFrames(into: &opStack)
+                lhs = try parsePostfix()
+                needOperand = false
+            }
+            foldPrefixFrames(into: &lhs, opStack: &opStack)
+            let levelMinPrec = hasOpenParen(in: opStack) ? 1 : minPrec
+
+            if !(current.newlineBefore && !isContinuationToken(current.kind)) {
+                let step = try stepInfixOperator(lhs: &lhs, opStack: &opStack, levelMinPrec: levelMinPrec)
+                switch step {
+                    case .continueOperand:
+                        needOperand = true
+                        continue
+                    case .continueInfix:
+                        continue
+                    case .done:
+                        break
+                }
+            }
+
+            foldBinaryOps(into: &lhs, opStack: &opStack, minPrec: 0)
+            if let top = opStack.last, case .lparen = top {
+                opStack.removeLast()
+                try expect(.rParen, "')'")
+                lhs = try parsePostfixSuffix(startingWith: lhs)
+                continue
+            }
+            return lhs
+        }
+    }
+
     private mutating func pushPrefixFrames(into opStack: inout [ExprOpFrame]) {
         while let frame = nextPrefixFrame() {
             opStack.append(frame)

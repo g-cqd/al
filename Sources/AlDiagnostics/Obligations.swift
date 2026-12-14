@@ -70,46 +70,45 @@ public enum Obligations {
         checked: CheckedModule,
         file: String
     ) -> [Finding] {
-        let (handleToBit, bitToHandle) = collectRawHandles(in: cfg)
-        guard !bitToHandle.isEmpty else { return [] }
-        var (genMasks, killMasks) = buildHandleMasks(cfg: cfg, map: handleToBit)
-        applyNegativeGuardKills(cfg: cfg, map: handleToBit, killMasks: &killMasks)
-        let leakedMask = cfg.computeHeldExits(genMasks: genMasks, killMasks: killMasks)
-        guard leakedMask != 0 else { return [] }
+        let allHandles = collectRawHandles(in: cfg)
+        guard !allHandles.isEmpty else { return [] }
         let loc = checked.location(of: CheckDiagnostic(message: "", functionName: name))
-        return bitToHandle.enumerated()
-            .compactMap { bit, handleName in
-                guard (leakedMask & (UInt64(1) << bit)) != 0 else { return nil }
-                let msg =
-                    "raw native handle '\(handleName)' in '\(name)' may leak on an exit or error path"
-                    + " without being closed or wrapped in a linear struct"
-                return Finding(
-                    ruleID: ruleNativeHandleLeak,
-                    severity: .warning,
-                    message: msg,
-                    file: file,
-                    line: loc?.line,
-                    column: loc?.column,
-                    symbol: name
+        var findings: [Finding] = []
+        for windowStart in stride(from: 0, to: allHandles.count, by: 64) {
+            let chunk = Array(allHandles[windowStart ..< min(allHandles.count, windowStart + 64)])
+            var handleToBit: [String: Int] = [:]
+            for (bit, hName) in chunk.enumerated() { handleToBit[hName] = bit }
+            var (genMasks, killMasks) = buildHandleMasks(cfg: cfg, map: handleToBit)
+            applyNegativeGuardKills(cfg: cfg, map: handleToBit, killMasks: &killMasks)
+            let leakedMask = cfg.computeHeldExits(genMasks: genMasks, killMasks: killMasks)
+            guard leakedMask != 0 else { continue }
+            for (bit, handleName) in chunk.enumerated() where (leakedMask & (UInt64(1) << bit)) != 0 {
+                findings.append(
+                    Finding(
+                        ruleID: ruleNativeHandleLeak,
+                        severity: .warning,
+                        message: "raw native handle '\(handleName)' in '\(name)' may leak on an exit or error path"
+                            + " without being closed or wrapped in a linear struct",
+                        file: file,
+                        line: loc?.line,
+                        column: loc?.column,
+                        symbol: name
+                    )
                 )
             }
+        }
+        return findings
     }
 
-    private static func collectRawHandles(in cfg: FunctionCFG) -> ([String: Int], [String]) {
-        var handleToBit: [String: Int] = [:]
-        var bitToHandle: [String] = []
-        for bb in cfg.blocks {
-            for stmt in bb.stmts {
-                guard let (v, rhs) = boundInit(stmt),
-                    isRawHandleAcquisition(rhs),
-                    handleToBit[v] == nil,
-                    bitToHandle.count < 64
-                else { continue }
-                handleToBit[v] = bitToHandle.count
-                bitToHandle.append(v)
+    private static func collectRawHandles(in cfg: FunctionCFG) -> [String] {
+        var seen: Set<String> = []
+        return cfg.blocks.flatMap(\.stmts)
+            .compactMap { stmt in
+                guard let (v, rhs) = boundInit(stmt), isRawHandleAcquisition(rhs), seen.insert(v).inserted else {
+                    return nil
+                }
+                return v
             }
-        }
-        return (handleToBit, bitToHandle)
     }
 
     private static func boundInit(_ stmt: Stmt) -> (String, Expr)? {

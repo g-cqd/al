@@ -201,7 +201,7 @@ extension Parser {
         return .block(try parseBlock())
     }
 
-    private func isClosureHeader() -> Bool {
+    func isClosureHeader() -> Bool {
         guard current.kind == .lBrace else { return false }
         var offset = 1
         while true {
@@ -219,17 +219,7 @@ extension Parser {
     }
 
     private mutating func parseBlockBodyUntilBrace() throws(ParseError) -> BlockExpr {
-        var stmts: [Stmt] = []
-        while current.kind != .rBrace && current.kind != .eof {
-            stmts.append(try parseStmt())
-            consumeOptionalSemicolons()
-        }
-        try expect(.rBrace, "'}'")
-        if let last = stmts.last, case .expr(let trailing) = last {
-            stmts.removeLast()
-            return BlockExpr(statements: stmts, trailingExpr: trailing)
-        }
-        return BlockExpr(statements: stmts, trailingExpr: nil)
+        try parseBlockBodyUntilBraceIterative()
     }
 
     mutating func parseArgList() throws(ParseError) -> [CallArg] {
@@ -312,6 +302,8 @@ extension Parser {
     }
 
     private mutating func parseDoCatchExpr() throws(ParseError) -> Expr {
+        try enterRecursion()
+        defer { leaveRecursion() }
         advance()  // 'do'
         let body = try parseBlock()
         guard isIdent("catch") else {
@@ -340,25 +332,12 @@ extension Parser {
     }
 
     private mutating func parseIfExpr() throws(ParseError) -> Expr {
-        try expect(.kwIf, "'if'")
-        let saved = disallowTrailingBlock
-        disallowTrailingBlock = true
-        let cond = try parseExpr()
-        disallowTrailingBlock = saved
-        let thenBranch = try parseBlock()
-        var elseBranch: BlockExpr?
-        if current.kind == .kwElse {
-            advance()
-            if current.kind == .kwIf {
-                elseBranch = BlockExpr(statements: [], trailingExpr: try parseIfExpr())
-            } else {
-                elseBranch = try parseBlock()
-            }
-        }
-        return .ifExpr(cond: cond, thenBranch: thenBranch, elseBranch: elseBranch)
+        try parseIfExprIterative()
     }
 
     private mutating func parseSwitchExpr() throws(ParseError) -> Expr {
+        try enterRecursion()
+        defer { leaveRecursion() }
         try expect(.kwSwitch, "'switch'")
         let saved = disallowTrailingBlock
         disallowTrailingBlock = true

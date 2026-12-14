@@ -58,7 +58,6 @@ public struct Parser: Sendable {
             throw ParseError(message: first.message, offset: first.offset)
         }
         var parser = Parser(lex: lexed)
-        try parser.validateNestingDepth()
         return try parser.parseFile()
     }
 

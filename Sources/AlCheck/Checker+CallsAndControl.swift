@@ -88,6 +88,10 @@ extension Checker {
                 default: return .u64
             }
         }
+        if baseName == "StackBuf" {
+            checkStackBufCap(methodName: methodName, args: args, ctx: &ctx)
+            return nil
+        }
         if baseName == "ObjC" {
             switch methodName {
                 case "load_u32": return .u32
@@ -104,22 +108,30 @@ extension Checker {
         _ callee: Expr,
         genericArgs: [TypeExpr],
         args: [CallArg],
+        argTypes: [AlType],
         ctx: inout FunctionContext
     ) -> (directType: AlType?, name: String?) {
         switch callee {
             case .ident(let name):
                 if !genericArgs.isEmpty, let spec = specializedStructName(name, args: genericArgs) {
                     if ctx.structLayouts[spec] != nil {
+                        checkStructConstructorSafety(typeName: spec, args: args, argTypes: argTypes, ctx: &ctx)
                         return (ctx.linearTypes.contains(name) ? .linear(spec) : .structType(spec), nil)
                     }
                     if ctx.fnSigs[spec] != nil {
                         return (nil, spec)
                     }
                 }
-                if let localTy = ctx.env[name], case .fnType(_, let retTy) = localTy.unwrappedSecret {
+                if let localTy = ctx.env[name], case .fnType(let pTys, let retTy) = localTy.unwrappedSecret {
+                    if args.count != pTys.count {
+                        ctx.error(
+                            "closure '\(name)' expects \(pTys.count) argument(s), got \(args.count)"
+                        )
+                    }
                     return (retTy, nil)
                 }
                 if ctx.structLayouts[name] != nil {
+                    checkStructConstructorSafety(typeName: name, args: args, argTypes: argTypes, ctx: &ctx)
                     return (ctx.linearTypes.contains(name) ? .linear(name) : .structType(name), nil)
                 }
                 if let enc = ctx.enclosingType, ctx.fnSigs["\(enc).\(name)"] != nil {
@@ -153,6 +165,13 @@ extension Checker {
                     return (checkSimdInstanceType(lanes: lanes, elem: elem, method: methodName), nil)
                 }
                 if ctx.enumLayouts[baseName]?.case(methodName) != nil {
+                    checkEnumConstructorSafety(
+                        enumName: baseName,
+                        caseName: methodName,
+                        args: args,
+                        argTypes: argTypes,
+                        ctx: &ctx
+                    )
                     return (.enumType(baseName), nil)
                 }
                 if let localTy = ctx.env[baseName], let ownerType = structTypeName(localTy) {
@@ -350,7 +369,13 @@ extension Checker {
             }
         }
         let (argTypes, anySecretArg) = checkCallArguments(callee: callee, args: args, ctx: &ctx)
-        let resolved = resolveCalleeName(callee, genericArgs: genericArgs, args: args, ctx: &ctx)
+        let resolved = resolveCalleeName(
+            callee,
+            genericArgs: genericArgs,
+            args: args,
+            argTypes: argTypes,
+            ctx: &ctx
+        )
         if let direct = resolved.directType { return direct }
         guard let name = resolved.name else { return .void }
         checkKnownCalleeAndArity(name: name, callee: callee, argCount: args.count, ctx: &ctx)

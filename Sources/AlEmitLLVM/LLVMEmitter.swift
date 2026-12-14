@@ -142,8 +142,8 @@ public enum LLVMEmitter {
                     "target datalayout = \"e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128\"\n"
         }
         header += "\n"
-        header += emitStructTypeDefinitions(checked.structLayouts)
-        header += emitEnumTypeDefinitions(checked.enumLayouts)
+        header += emitStructTypeDefinitions(checked.structLayouts, enumLayouts: checked.enumLayouts)
+        header += emitEnumTypeDefinitions(checked.enumLayouts, structLayouts: checked.structLayouts)
 
         for (name, sig) in externalSignatures.sorted(by: { $0.key < $1.key })
         where checked.functionTypes[name] == nil {

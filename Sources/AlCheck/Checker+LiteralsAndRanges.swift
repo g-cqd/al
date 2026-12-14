@@ -143,7 +143,7 @@ extension Checker {
                 ctx.hasMethod(target.typeName, "empty"),
                 ctx.hasMethod(target.typeName, "append")
             {
-                emitArrayLiteralBuilder(spec, baseExpr: target.baseExpr, elems: elems, env: &env, ctx: &ctx, into: &out)
+                emitArrayLiteralBuilder(spec, target: target, elems: elems, env: &env, ctx: &ctx, into: &out)
                 return
             }
             if case .dictLit(let entries) = spec.val,
@@ -196,7 +196,7 @@ extension Checker {
             let targetTy: TypeExpr = spec.ty ?? .named(name: "Array", args: [elemTyExpr])
             emitArrayLiteralBuilder(
                 BindingRewriteSpec(name: spec.name, ty: targetTy, val: spec.val, isVar: true),
-                baseExpr: .genericType(name: "Array", args: [elemTyExpr]),
+                target: ("Array", .genericType(name: "Array", args: [elemTyExpr])),
                 elems: [.spread(srcExpr)],
                 env: &env,
                 ctx: &ctx,
@@ -211,7 +211,7 @@ extension Checker {
             let targetTy: TypeExpr = spec.ty ?? .named(name: "String", args: [])
             emitArrayLiteralBuilder(
                 BindingRewriteSpec(name: spec.name, ty: targetTy, val: spec.val, isVar: true),
-                baseExpr: .ident("String"),
+                target: ("String", .ident("String")),
                 elems: [.spread(args[0].value)],
                 env: &env,
                 ctx: &ctx,
@@ -234,7 +234,7 @@ extension Checker {
                     val: spec.val,
                     isVar: true
                 ),
-                baseExpr: .genericType(name: "Array", args: [elemTyExpr]),
+                target: ("Array", .genericType(name: "Array", args: [elemTyExpr])),
                 elems: elems,
                 env: &env,
                 ctx: &ctx,
@@ -381,13 +381,29 @@ extension Checker {
 
     private static func emitArrayLiteralBuilder(
         _ spec: BindingRewriteSpec,
-        baseExpr: Expr,
+        target: (typeName: String, baseExpr: Expr),
         elems: [Expr],
         env: inout [String: AlType],
         ctx: inout SugarRewriteContext,
         into out: inout [Stmt]
     ) {
-        let arrInit = Expr.call(callee: .member(base: baseExpr, name: "empty"), genericArgs: [], args: [])
+        let hasSpread = elems.contains {
+            if case .spread = $0 { return true }
+            return false
+        }
+        let canPresize =
+            !elems.isEmpty && !hasSpread && ctx.hasMethod(target.typeName, "create")
+            && !(ctx.fnSigs["\(target.typeName).create"]?.isThrows ?? false)
+        let arrInit: Expr =
+            if canPresize {
+                .call(
+                    callee: .member(base: target.baseExpr, name: "create"),
+                    genericArgs: [],
+                    args: [CallArg(label: "capacity", mode: .borrow, value: .intLit(Int64(elems.count)))]
+                )
+            } else {
+                .call(callee: .member(base: target.baseExpr, name: "empty"), genericArgs: [], args: [])
+            }
         ctx.flushPreStmts(into: &out)
         bindInferred(name: spec.name, type: spec.ty, value: arrInit, env: &env, ctx: ctx)
         out.append(

@@ -1,0 +1,184 @@
+internal import AlParse
+
+/// Constructor IFC/linearity checks, concrete type-kind compatibility, `StackBuf` stack-frame cap,
+/// and closure call arity validation.
+extension Checker {
+    static let maxStackBufBytes: Int64 = 65_536
+
+    static func checkStackBufCap(methodName: String, args: [CallArg], ctx: inout FunctionContext) {
+        let stride: Int64? =
+            switch methodName {
+                case "alloc": 1
+                case "alloc_u32", "alloc_f32": 4
+                case "alloc_u64", "alloc_i64", "alloc_f64": 8
+                default: nil
+            }
+        guard let stride, let first = args.first?.value, let count = evalConstInt(first) else { return }
+        if count < 0 {
+            ctx.error("StackBuf.\(methodName) count cannot be negative (\(count))")
+        } else if count > maxStackBufBytes / stride {
+            ctx.error(
+                "StackBuf.\(methodName)(\(count)) exceeds \(maxStackBufBytes)-byte stack frame limit (use HeapBuf or Span(heap: ...))"
+            )
+        }
+    }
+
+    static func checkStructConstructorSafety(
+        typeName: String,
+        args: [CallArg],
+        argTypes: [AlType],
+        ctx: inout FunctionContext
+    ) {
+        guard let layout = ctx.structLayouts[typeName] else { return }
+        for (idx, field) in layout.fields.enumerated() {
+            let argIdx: Int? =
+                args.firstIndex(where: { $0.label == field.name })
+                ?? (idx < args.count ? idx : nil)
+            guard let argIdx, argIdx < argTypes.count else { continue }
+            let argTy = argTypes[argIdx]
+            if argTy.isSecret && !field.type.isSecret {
+                ctx.error("cannot initialize public field '\(typeName).\(field.name)' with 'secret' value")
+            }
+            if argTy.isUntrusted && !field.type.isUntrusted {
+                ctx.error(
+                    "cannot initialize trusted field '\(typeName).\(field.name)' with 'untrusted' value without 'reflect.endorse(...)'"
+                )
+            }
+            if field.type.isLinear, case .ident(let argName) = args[argIdx].value,
+                ctx.unconsumedLinear.contains(argName)
+            {
+                consumeLinear(argName, ctx: &ctx)
+            }
+        }
+    }
+
+    static func checkEnumConstructorSafety(
+        enumName: String,
+        caseName: String,
+        args: [CallArg],
+        argTypes: [AlType],
+        ctx: inout FunctionContext
+    ) {
+        guard let cLayout = ctx.enumLayouts[enumName]?.case(caseName),
+            let payloadTy = cLayout.payloadType,
+            let argTy = argTypes.first
+        else { return }
+        if argTy.isSecret && !payloadTy.isSecret {
+            ctx.error("cannot construct public enum payload '\(enumName).\(caseName)' with 'secret' value")
+        }
+        if argTy.isUntrusted && !payloadTy.isUntrusted {
+            ctx.error(
+                "cannot construct trusted enum payload '\(enumName).\(caseName)' with 'untrusted' value without 'reflect.endorse(...)'"
+            )
+        }
+        if payloadTy.isLinear, let firstArg = args.first, case .ident(let argName) = firstArg.value,
+            ctx.unconsumedLinear.contains(argName)
+        {
+            consumeLinear(argName, ctx: &ctx)
+        }
+    }
+
+    static func checkConcreteTypeCompatibility(
+        expected: AlType,
+        actual: AlType,
+        what: String,
+        ctx: inout FunctionContext
+    ) {
+        let lhs = expected.unwrappedSecret
+        let rhs = actual.unwrappedSecret
+        if lhs == rhs || lhs == .void || rhs == .void { return }
+        switch (lhs, rhs) {
+            case (.structType(let ln), .structType(let rn)),
+                (.linear(let ln), .linear(let rn)),
+                (.structType(let ln), .linear(let rn)),
+                (.linear(let ln), .structType(let rn)):
+                if ln != rn && !ln.hasPrefix("\(rn)__") && !rn.hasPrefix("\(ln)__") {
+                    ctx.error("type mismatch in \(what): expected '\(ln)', got '\(rn)'")
+                }
+            case (.enumType(let ln), .enumType(let rn)):
+                if ln != rn {
+                    ctx.error("type mismatch in \(what): expected enum '\(ln)', got '\(rn)'")
+                }
+            case (.structType("Str"), .span(.u8)), (.span(.u8), .structType("Str")):
+                return
+            case (.structType(let ln), _) where ln == "Str" || ctx.structLayouts[ln] != nil:
+                if case .enumType = rhs {
+                    ctx.error("type mismatch in \(what): expected '\(ln)', got '\(rhs)'")
+                } else if isScalarType(rhs) {
+                    ctx.error("type mismatch in \(what): expected '\(ln)', got '\(rhs)'")
+                }
+            case (_, .structType(let rn)) where rn == "Str" || ctx.structLayouts[rn] != nil:
+                if isScalarType(lhs) {
+                    ctx.error("type mismatch in \(what): expected '\(lhs)', got '\(rn)'")
+                }
+            default:
+                return
+        }
+    }
+
+    static func checkReturnStmt(_ expr: Expr?, ctx: inout FunctionContext) {
+        var returnedName: String?
+        if let expr {
+            let retValTy = checkExpr(expr, ctx: &ctx)
+            if let expectedRet = ctx.fnSigs[ctx.fnName]?.returnType {
+                if retValTy.isSecret && !expectedRet.isSecret {
+                    ctx.error("cannot return 'secret' value from public function '\(ctx.fnName)'")
+                }
+                if retValTy.isUntrusted && !expectedRet.isUntrusted {
+                    ctx.error(
+                        "cannot return 'untrusted' value from trusted function '\(ctx.fnName)' without 'reflect.endorse(...)'"
+                    )
+                }
+            }
+            if case .ident(let name) = expr, ctx.unconsumedLinear.contains(name) {
+                returnedName = name
+                consumeLinear(name, ctx: &ctx)
+            }
+        }
+        verifyLinearExitSafety(isErrorExit: false, returningName: returnedName, ctx: &ctx)
+    }
+
+    static func checkStructMemberAccess(typeName: String, name: String, ctx: inout FunctionContext) -> AlType {
+        if let layout = ctx.structLayouts[typeName], let field = layout.field(name) {
+            if layout.isActor, ctx.enclosingType != typeName {
+                ctx.error(
+                    "actor field '\(typeName).\(name)' is actor-isolated and cannot be read directly outside '\(typeName)'"
+                )
+            }
+            return field.type
+        }
+        if let getterSig = ctx.fnSigs["\(typeName).__get_\(name)"] {
+            return getterSig.returnType
+        }
+        if ctx.structLayouts[typeName] != nil,
+            ctx.fnSigs["\(typeName).\(name)"] == nil,
+            !name.hasPrefix("__al_"),
+            !isRuntimeIntrinsicType(typeName),
+            !builtinRuntimeMethodNames.contains(name)
+        {
+            ctx.error("type '\(typeName)' has no member '\(name)'")
+        }
+        return .i32
+    }
+
+    private static func isRuntimeIntrinsicType(_ name: String) -> Bool {
+        name == "TaskGroup" || name.hasPrefix("TaskGroup__")
+            || name == "Atomic" || name.hasPrefix("Atomic__")
+            || name == "Mutex" || name.hasPrefix("Mutex__")
+            || name == "Semaphore"
+    }
+
+    private static let builtinRuntimeMethodNames: Set<String> = [
+        "withLock", "with_lock", "fetch_add", "fetch_sub", "load", "store", "compare_exchange",
+        "signal", "wait", "try_wait", "destroy", "run", "create"
+    ]
+
+    private static func isScalarType(_ ty: AlType) -> Bool {
+        switch ty.unwrappedSecret {
+            case .bool, .u8, .u16, .u32, .u64, .usize, .i32, .i64, .f32, .f64:
+                return true
+            default:
+                return false
+        }
+    }
+}

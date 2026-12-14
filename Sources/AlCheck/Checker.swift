@@ -168,10 +168,27 @@ public enum Checker {
         }
 
         mutating func registerEnumLayout(_ decl: EnumDecl) {
+            if decl.cases.count > 256 {
+                diagnostics.append(
+                    CheckDiagnostic(
+                        message:
+                            "enum '\(decl.name)' has \(decl.cases.count) cases, exceeding the 256-case u8 tag limit",
+                        functionName: decl.name
+                    )
+                )
+            }
             var nextTag: Int64 = 0
             let resolved = decl.cases.map { c -> EnumCaseLayout in
                 let tag: Int64 =
                     if case .intLit(let explicit)? = c.rawValue { explicit } else { nextTag }
+                if tag < 0 || tag > 255 {
+                    diagnostics.append(
+                        CheckDiagnostic(
+                            message: "enum case '\(decl.name).\(c.name)' has tag \(tag) outside valid u8 range 0...255",
+                            functionName: decl.name
+                        )
+                    )
+                }
                 nextTag = tag + 1
                 let payloadTy = c.payload.first.map {
                     Checker.resolveType(
@@ -340,10 +357,15 @@ extension Checker {
 
     private static func checkFunctionBodyAndLeaks(_ body: BlockExpr, ctx: inout FunctionContext) {
         let bodyTy = checkBlock(body, ctx: &ctx)
-        if let retTy = ctx.fnSigs[ctx.fnName]?.returnType, bodyTy.isUntrusted && !retTy.isUntrusted {
-            ctx.error(
-                "cannot return 'untrusted' value from trusted function '\(ctx.fnName)' without 'reflect.endorse(...)'"
-            )
+        if let retTy = ctx.fnSigs[ctx.fnName]?.returnType {
+            if bodyTy.isSecret && !retTy.isSecret {
+                ctx.error("cannot return 'secret' value from public function '\(ctx.fnName)'")
+            }
+            if bodyTy.isUntrusted && !retTy.isUntrusted {
+                ctx.error(
+                    "cannot return 'untrusted' value from trusted function '\(ctx.fnName)' without 'reflect.endorse(...)'"
+                )
+            }
         }
         for leaked in ctx.unconsumedLinear.sorted() {
             ctx.error("linear value '\(leaked)' is never consumed before function exit")

@@ -69,7 +69,8 @@ struct CompilerFixesTests {
             """
         let diags = Checker.check(try Parser.parse(src)).diagnostics
         let flagged = Set(diags.filter { $0.code == "unsupported-field-type" }.compactMap(\.functionName))
-        #expect(flagged == ["Pixel", "Named", "Wrap__Str"], "got \(diags.map(\.message))")
+        // `Pixel` with `enum Color` is now layoutable (`%enum.Color`); `Named` (`Str`) and `Wrap<Str>` stay rejected.
+        #expect(flagged == ["Named", "Wrap__Str"], "got \(diags.map(\.message))")
     }
 
     @Test("Ternaries and switches producing enums or structs, and enum ==/!= (tag and payload), link and run")
