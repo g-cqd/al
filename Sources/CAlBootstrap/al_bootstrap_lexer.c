@@ -167,9 +167,32 @@ AL_INTERNAL bool isHexDigit(uint8_t b) {
 }
 
 AL_INTERNAL uint8_t asciiClass(uint8_t b) {
-    static const uint8_t __al_arr_lut[256] = { 64, 64, 64, 64, 64, 64, 64, 64, 64, 130, 129, 64, 64, 130, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 128, 64, 64, 64, 64, 64, 64, 64, 35, 36, 64, 64, 39, 64, 64, 131, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 41, 40, 64, 64, 64, 64, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 37, 64, 38, 64, 0, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 33, 64, 34, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64 };
-    const al_span_u8 lut = { .ptr = (uint8_t *)__al_arr_lut, .count = 256u };
-    return lut.ptr[((size_t)(b))];
+    if (b >= 128) {
+        return 64;
+    }
+    if (isIdentifierStart(b)) {
+        return 0;
+    }
+    if (isDigit(b)) {
+        return 1;
+    }
+    const uint8_t d = singleDelimiterKind(b);
+    if (d != 0) {
+        return d;
+    }
+    switch (b) {
+        case 32:
+            return 128;
+        case 10:
+            return 129;
+        case 9:
+        case 13:
+            return 130;
+        case 47:
+            return 131;
+        default:
+            return 64;
+    }
 }
 
 AL_INTERNAL bool isIdentifierContinue(uint8_t b) {
@@ -842,8 +865,6 @@ AL_INTERNAL size_t AlLexer__tokenize(al_span_u8 src, al_span_u64 out, al_span_u8
 AL_INTERNAL uint64_t scanSlowTokenPacked(al_span_u8 src, size_t start, uint8_t cls) {
     uint8_t __al_stack_meta[2] = { 0 };
     al_span_u8 meta = { .ptr = __al_stack_meta, .count = 2u };
-    meta.ptr[0] = 0;
-    meta.ptr[1] = 0;
     size_t end = (start + 1);
     if (cls == 0) {
         end = scanIdentifierOrByteString(src, start, meta);
@@ -880,8 +901,6 @@ AL_INTERNAL uint64_t skipTriviaPacked(al_span_u8 src, size_t start, uint8_t cls)
     }
     uint8_t __al_stack_nl[2] = { 0 };
     al_span_u8 nl = { .ptr = __al_stack_nl, .count = 2u };
-    nl.ptr[0] = 0;
-    nl.ptr[1] = 0;
     const size_t nextI = skipTrivia(src, start, nl);
     const uint64_t nlBit = (((nl.ptr[0] != 0)) ? ((((uint64_t)(1)) << 56)) : (0));
     const uint64_t unclosedBit = (((nl.ptr[1] != 0)) ? ((((uint64_t)(1)) << 52)) : (0));

@@ -238,7 +238,7 @@ spec {
     requires start < src.count && src.count <= 1_000_000_000
     ensures  (result & 0xFFFFFFFF) > (start as u64) && (result & 0xFFFFFFFF) <= (src.count as u64)
 } {
-    var meta: Span<u8> = [0, 0]
+    var meta: Span<u8> = StackBuf.alloc(2)
     var end: usize = start + 1
     if cls == 0 { end = scanIdentifierOrByteString(src, from: start, mut meta) }
     else if cls == 1 { end = scanNumberEnd(src, from: start, mut meta) }
@@ -282,7 +282,7 @@ spec {
         let s1: usize = start + 1
         if s1 >= src.count || asciiClass(src[s1]) < 128 { return (s1 as u64) & 0xFFFFFFFF }
     }
-    var nl: Span<u8> = [0, 0]
+    var nl: Span<u8> = StackBuf.alloc(2)
     let nextI: usize = skipTrivia(src, from: start, mut nl)
     let nlBit: u64 = nl[0] != 0 ? (1 as u64) << 56 : 0
     let unclosedBit: u64 = nl[1] != 0 ? (1 as u64) << 52 : 0

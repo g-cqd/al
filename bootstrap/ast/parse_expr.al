@@ -155,8 +155,8 @@ pub struct AstExprParser {
             if tokenKind(AstArena.cur(tokens, st)) == 38 { let _rb: u32 = AstArena.bump(tokens, mut st) }
             return AstArena.alloc(mut ast, mut st, kind: AstKind.structLiteral(), aux: 0, tok: lb, a: 0, b: 0)
         }
-        var elems: Span<u32> = StackBuf.alloc_u32(64); var n: usize = 0
-        for tokenKind(AstArena.cur(tokens, st)) != 38 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
+        var elems: Span<u32> = StackBuf.alloc_u32(512); var n: usize = 0
+        for tokenKind(AstArena.cur(tokens, st)) != 38 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 512 {
             for tokenKind(AstArena.cur(tokens, st)) == 42 || tokenKind(AstArena.cur(tokens, st)) == 76 limit 4 { let _sp: u32 = AstArena.bump(tokens, mut st) }
             let e: u32 = AstExprParser.parseExpression(src, tokens, mut ast, mut extra, mut st)
             if tokenKind(AstArena.cur(tokens, st)) == 41 {

@@ -47,40 +47,30 @@ spec {
     isDigit(b) || (b >= 0x41 && b <= 0x46) || (b >= 0x61 && b <= 0x66)
 }
 
-/// Fast-path O(1) ASCII character-class table (1 byte per ASCII code 0..255):
+/// Fast-path O(1) ASCII character-class classifier (`0..131`):
 /// - `0` = identifier start (`A-Z`, `a-z`, `_`)
 /// - `1` = decimal digit (`0-9`) -> `asciiClass(b) <= 1` tests identifier-continue in 1 compare!
 /// - `33..41` = single-char delimiter (`{ } ( ) [ ] , ; :`) -> directly equals its `TokenKind`!
 /// - `64` = operator / literal / other non-trivia
-/// - `128` = `' '` (ASCII space)
-/// - `129` = `'\n'` (newline)
-/// - `130` = `'\t'` / `'\r'` (other whitespace)
-/// - `131` = `'/'` (possible comment or slash operator)
+/// - `128` = `' '` (ASCII space), `129` = `'\n'`, `130` = `'\t'`/`'\r'`, `131` = `'/'`
 /// -> `asciiClass(b) < 128` rules out ALL trivia in 1 sign-bit test (`tbz`)!
 pub fun asciiClass(_ b: u8) -> u8
 spec {
     effects no_alloc, no_recursion
     ensures result <= 131
 } {
-    let lut: Span<u8> = [
-        64, 64, 64, 64, 64, 64, 64, 64, 64, 130, 129, 64, 64, 130, 64, 64,
-        64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64,
-        128, 64, 64, 64, 64, 64, 64, 64, 35, 36, 64, 64, 39, 64, 64, 131,
-        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 41, 40, 64, 64, 64, 64,
-        64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 37, 64, 38, 64, 0,
-        64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 33, 64, 34, 64, 64,
-        64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64,
-        64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64,
-        64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64,
-        64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64,
-        64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64,
-        64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64,
-        64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64,
-        64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64
-    ]
-    lut[b as usize]
+    if b >= 0x80 { return 64 }
+    if isIdentifierStart(b) { return 0 }
+    if isDigit(b) { return 1 }
+    let d: u8 = singleDelimiterKind(b)
+    if d != 0 { return d }
+    switch b {
+        case 0x20 { 128 }
+        case 0x0A { 129 }
+        case 0x09, 0x0D { 130 }
+        case 0x2F { 131 }
+        default { 64 }
+    }
 }
 
 /// Returns `true` for ASCII identifier continuation characters (`A-Z`, `a-z`, `0-9`, `_`).
