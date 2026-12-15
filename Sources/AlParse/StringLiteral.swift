@@ -55,13 +55,22 @@ public enum StringLiteral {
     }
 
     /// Drops the line break after `"""` and before the closing `"""`, and strips the closing line's indentation
-    /// (spaces and tabs before the closing delimiter) from the start of every line.
+    /// (spaces and tabs before the closing delimiter) from the start of every line. A `\r\n` line break counts as
+    /// one break. When the closing delimiter shares a line with text (`"""\nhello"""`), that text is kept and no
+    /// indentation is stripped.
     private static func dedentMultiline(_ body: [UInt8]) -> [UInt8] {
-        var lines = body.split(separator: 0x0A, omittingEmptySubsequences: false).map(Array.init)
+        var lines = body.split(separator: 0x0A, omittingEmptySubsequences: false)
+            .map { line -> [UInt8] in
+                line.last == 0x0D ? Array(line.dropLast()) : Array(line)
+            }
         guard lines.count >= 2 else { return body }
-        let lastLine = lines.removeLast()
-        let indent = lastLine.allSatisfy { $0 == 0x20 || $0 == 0x09 } ? lastLine : []
-        if lines.first?.allSatisfy({ $0 == 0x20 || $0 == 0x09 }) == true { lines.removeFirst() }
+        let isBlank: ([UInt8]) -> Bool = { $0.allSatisfy { $0 == 0x20 || $0 == 0x09 } }
+        var indent: [UInt8] = []
+        if let last = lines.last, isBlank(last) {
+            indent = last
+            lines.removeLast()
+        }
+        if let first = lines.first, isBlank(first) { lines.removeFirst() }
         let dedented = lines.map { line in line.starts(with: indent) ? Array(line.dropFirst(indent.count)) : line }
         return Array(dedented.joined(separator: [0x0A]))
     }

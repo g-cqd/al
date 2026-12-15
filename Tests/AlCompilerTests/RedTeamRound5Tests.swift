@@ -131,4 +131,77 @@ struct RedTeamRound5Tests {
             """
         #expect(try flagged(src, "is a function but the parameter expects") == ["main"])
     }
+
+    @Test("Round 6: block borrows through field writes, branches and loops; multiline edges; types in calls and tests")
+    func roundSix() throws {
+        let borrowSrc = """
+            mod probe.round6
+            pub local struct View { pub var s: Span<u8> }
+            pub fun viaField() -> u8 {
+                var dummy: Span<u8> = StackBuf.alloc(4)
+                var buf: Span<u8> = HeapBuf.alloc(16)
+                let v: View = {
+                    var tmp: View = View(s: dummy)
+                    tmp.s = buf[0..4]
+                    tmp
+                }
+                HeapBuf.free(buf)
+                v.s[0]
+            }
+            pub fun viaBranch() -> u8 {
+                var dummy: Span<u8> = StackBuf.alloc(4)
+                var buf: Span<u8> = HeapBuf.alloc(16)
+                let v: View = {
+                    var tmp: View = View(s: dummy)
+                    if true { tmp = View(s: buf[0..4]) }
+                    tmp
+                }
+                HeapBuf.free(buf)
+                v.s[0]
+            }
+            pub fun viaLoop() -> u8 {
+                var dummy: Span<u8> = StackBuf.alloc(4)
+                var buf: Span<u8> = HeapBuf.alloc(16)
+                let v: View = {
+                    var tmp: View = View(s: dummy)
+                    for i in 0..1 { tmp.s = buf[0..4] }
+                    tmp
+                }
+                HeapBuf.free(buf)
+                v.s[0]
+            }
+            pub fun innerOnly() -> u8 {
+                var dummy: Span<u8> = StackBuf.alloc(4)
+                var buf: Span<u8> = HeapBuf.alloc(16)
+                let v: View = {
+                    var tmp: View = View(s: dummy)
+                    if true {
+                        let inner: View = View(s: buf[0..4])
+                        let _x: u8 = inner.s[0]
+                    }
+                    tmp
+                }
+                HeapBuf.free(buf)
+                v.s[0]
+            }
+            """
+        #expect(try flagged(borrowSrc, "is used after") == ["viaField", "viaBranch", "viaLoop"])
+        #expect(StringLiteral.bytes("\"\"\"\nhello\"\"\"") == Array("hello".utf8))
+        #expect(StringLiteral.bytes("\"\"\"\r\n  hi\r\n  \"\"\"") == Array("hi".utf8))
+        let typeSrc = """
+            mod probe.round6_types
+            pub fun id<T>(_ x: T) -> T { x }
+            pub fun main() -> u64 { id<Zork>(1) }
+            test "body" {
+                let bad: Quux = 1
+                true
+            }
+            """
+        let messages = Checker.check(try Parser.parse(typeSrc)).diagnostics.filter { $0.code == "unknown-type" }
+            .map(\.message)
+        #expect(
+            messages.contains { $0.contains("'Zork'") } && messages.contains { $0.contains("'Quux'") },
+            "got \(messages)"
+        )
+    }
 }

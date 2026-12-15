@@ -86,6 +86,10 @@ extension DeclarationSafety {
             case .protocolDecl(let p):
                 let scope = known.union(p.genericParams.map(\.name)).union(associatedTypes(of: p.name, protocols))
                 for r in p.requirements { checkSignature(r, owner: p.name, scope: scope, into: &out) }
+            case .testDecl(let t):
+                checkBody(t.body, in: "test \(t.name)", scope: known, into: &out)
+            case .suiteDecl(let suite):
+                for t in suite.tests { checkBody(t.body, in: "test \(t.name)", scope: known, into: &out) }
             default:
                 break
         }
@@ -113,7 +117,16 @@ extension DeclarationSafety {
         into out: inout [CheckDiagnostic]
     ) {
         ExprWalker.visit(body) { expr in
-            if case .cast(_, let ty) = expr { checkType(ty, where: "a cast in '\(name)'", scope: scope, into: &out) }
+            switch expr {
+                case .cast(_, let ty):
+                    checkType(ty, where: "a cast in '\(name)'", scope: scope, into: &out)
+                case .call(_, let typeArgs, _):
+                    for ty in typeArgs {
+                        checkType(ty, where: "a type argument in '\(name)'", scope: scope, into: &out)
+                    }
+                default:
+                    break
+            }
         }
         for stmt in allStatements(body) {
             switch stmt {

@@ -52,21 +52,74 @@ extension HeapOwnership {
         return viewReturning.contains { $0.hasSuffix(".\(method)") }
     }
 
-    /// Owners of a block's value, with the block's own bindings and assignments resolved in order.
+    /// Owners of a block's value, with the block's own bindings and every assignment inside it (nested branches,
+    /// loops and `defer` included, field writes counting for their root) resolved. Assignments only ever add
+    /// owners, so a write that may or may not run is accounted for.
     private func blockOwners(_ b: BlockExpr, locals outer: [String: Set<String>]) -> Set<String> {
         var locals = outer
-        for stmt in b.statements {
+        accumulate(b.statements, into: &locals)
+        return b.trailingExpr.map { derivedOwners($0, locals: locals) } ?? []
+    }
+
+    private func accumulate(_ statements: [Stmt], into locals: inout [String: Set<String>]) {
+        for stmt in statements {
             switch stmt {
                 case .letBind(let n, _, let v), .varBind(let n, _, let v), .asyncLetBind(let n, _, let v):
+                    accumulateNested(in: v, into: &locals)
                     locals[n] = derivedOwners(v, locals: locals)
-                case .assign(let target, _, let v):
-                    let previous = locals[target] ?? (isTracked(target) ? [target] : borrows[target] ?? [])
-                    locals[target] = previous.union(derivedOwners(v, locals: locals))
-                default:
-                    break
+                case .assign(let target, _, let v), .memberAssign(let target, _, _, let v):
+                    accumulateNested(in: v, into: &locals)
+                    addAssigned(target, derivedOwners(v, locals: locals), into: &locals)
+                case .forRange(let l): accumulateScoped(l.body.statements, into: &locals)
+                case .forIn(let l): accumulateScoped(l.body.statements, into: &locals)
+                case .forCond(let l): accumulateScoped(l.body.statements, into: &locals)
+                case .deferStmt(_, let d): accumulateScoped(d.statements, into: &locals)
+                case .expr(let e): accumulateNested(in: e, into: &locals)
+                default: break
             }
         }
-        return b.trailingExpr.map { derivedOwners($0, locals: locals) } ?? []
+    }
+
+    /// Assignments inside blocks nested in an expression (`if c { tmp = ... }` used as a statement or value).
+    private func accumulateNested(in expr: Expr, into locals: inout [String: Set<String>]) {
+        switch expr {
+            case .ifExpr(_, let t, let e):
+                accumulateScoped(t.statements, into: &locals)
+                if let e { accumulateScoped(e.statements, into: &locals) }
+            case .switchExpr(_, let arms):
+                for arm in arms { accumulateScoped(arm.body.statements, into: &locals) }
+            case .block(let b):
+                accumulateScoped(b.statements, into: &locals)
+            case .doCatch(let body, _, let handler):
+                accumulateScoped(body.statements, into: &locals)
+                accumulateScoped(handler.statements, into: &locals)
+            default:
+                break
+        }
+    }
+
+    /// A nested scope: its own bindings end with it, while its assignments to outer names add owners to them.
+    private func accumulateScoped(_ statements: [Stmt], into locals: inout [String: Set<String>]) {
+        var inner = locals
+        accumulate(statements, into: &inner)
+        for (name, owners) in inner where locals[name] != nil || !isLocalOf(statements, name) {
+            addAssigned(name, owners.subtracting(locals[name] ?? []), into: &locals)
+        }
+    }
+
+    private func isLocalOf(_ statements: [Stmt], _ name: String) -> Bool {
+        statements.contains {
+            switch $0 {
+                case .letBind(let n, _, _), .varBind(let n, _, _), .asyncLetBind(let n, _, _): n == name
+                default: false
+            }
+        }
+    }
+
+    private func addAssigned(_ target: String, _ owners: Set<String>, into locals: inout [String: Set<String>]) {
+        guard !owners.isEmpty else { return }
+        let previous = locals[target] ?? (isTracked(target) ? [target] : borrows[target] ?? [])
+        locals[target] = previous.union(owners)
     }
 
     /// A new binding's borrows; the previous entry of that name is restored when the scope ends.
