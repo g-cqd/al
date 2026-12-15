@@ -18,8 +18,17 @@ public enum CEmitter {
         #include <stdint.h>
 
         typedef struct { uint8_t *ptr; size_t count; } al_span_u8;
+        typedef struct { uint16_t *ptr; size_t count; } al_span_u16;
         typedef struct { uint32_t *ptr; size_t count; } al_span_u32;
         typedef struct { uint64_t *ptr; size_t count; } al_span_u64;
+        typedef struct { int8_t *ptr; size_t count; } al_span_i8;
+        typedef struct { int16_t *ptr; size_t count; } al_span_i16;
+        typedef struct { int32_t *ptr; size_t count; } al_span_i32;
+        typedef struct { int64_t *ptr; size_t count; } al_span_i64;
+        typedef struct { size_t *ptr; size_t count; } al_span_usize;
+        typedef struct { bool *ptr; size_t count; } al_span_bool;
+        typedef struct { float *ptr; size_t count; } al_span_f32;
+        typedef struct { double *ptr; size_t count; } al_span_f64;
 
         static inline uint8_t al_u8_add_sat(uint8_t a, uint8_t b) { uint16_t s = (uint16_t)a + (uint16_t)b; return s > 255u ? 255u : (uint8_t)s; }
         static inline uint8_t al_u8_sub_sat(uint8_t a, uint8_t b) { return a < b ? 0u : (uint8_t)(a - b); }

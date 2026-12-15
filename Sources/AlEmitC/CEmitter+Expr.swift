@@ -19,8 +19,15 @@ extension CEmitter {
             case .bool: return "bool"
             case .void: return "void"
             case .span(.u8): return "al_span_u8"
+            case .span(.u16): return "al_span_u16"
             case .span(.u32): return "al_span_u32"
             case .span(.u64): return "al_span_u64"
+            case .span(.i32): return "al_span_i32"
+            case .span(.i64): return "al_span_i64"
+            case .span(.usize): return "al_span_usize"
+            case .span(.bool): return "al_span_bool"
+            case .span(.f32): return "al_span_f32"
+            case .span(.f64): return "al_span_f64"
             case .span: return "al_span_u8"
             case .secret(let inner), .untrusted(let inner): return cType(inner)
             case .linear(let name), .structType(let name), .enumType(let name): return name
@@ -53,6 +60,38 @@ extension CEmitter {
         }
     }
 
+    /// Exact C11 `(spanType, elemType)` pair for primitive `Span<T>` element types; returns `nil`
+    /// for unsupported element types so `CEmitter` never silently truncates elements into `uint8_t`.
+    static func cSpanSpec(_ elemType: TypeExpr?) -> (spanType: String, elemType: String)? {
+        guard let elemType else { return nil }
+        switch elemType {
+            case .secret(let inner), .untrusted(let inner):
+                return cSpanSpec(inner)
+            case .named(let elemName, _):
+                switch elemName {
+                    case "u8": return ("al_span_u8", "uint8_t")
+                    case "u16": return ("al_span_u16", "uint16_t")
+                    case "u32": return ("al_span_u32", "uint32_t")
+                    case "u64": return ("al_span_u64", "uint64_t")
+                    case "i8": return ("al_span_i8", "int8_t")
+                    case "i16": return ("al_span_i16", "int16_t")
+                    case "i32": return ("al_span_i32", "int32_t")
+                    case "i64": return ("al_span_i64", "int64_t")
+                    case "usize": return ("al_span_usize", "size_t")
+                    case "bool": return ("al_span_bool", "bool")
+                    case "f32": return ("al_span_f32", "float")
+                    case "f64": return ("al_span_f64", "double")
+                    default: return nil
+                }
+            default:
+                return nil
+        }
+    }
+
+    static func cSpanTypeName(_ elemType: TypeExpr?) -> String? {
+        cSpanSpec(elemType)?.spanType
+    }
+
     static func cTypeFromExpr(_ ty: TypeExpr) -> String {
         switch ty {
             case .secret(let inner), .untrusted(let inner):
@@ -73,9 +112,7 @@ extension CEmitter {
                     case "i64": return "int64_t"
                     case "i128": return "__int128"
                     case "Span":
-                        if case .named("u64", _) = args.first { return "al_span_u64" }
-                        if case .named("u32", _) = args.first { return "al_span_u32" }
-                        return "al_span_u8"
+                        return cSpanTypeName(args.first) ?? "al_span_u8"
                     default: return name
                 }
             default:

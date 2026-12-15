@@ -39,6 +39,7 @@ extension CEmitter {
                     return spanDecl
                 }
                 let cVal = emitBoundExpr(val, targetType: ty, ctx: ctx)
+                if name == "_" { return "\(indent)(void)(\(cVal));\n" }
                 let bind = "\(indent)const \(ty.map(cTypeFromExpr) ?? "int32_t") \(name) = \(cVal);\n"
                 return name.hasPrefix("_") ? bind + "\(indent)(void)\(name);\n" : bind
             case .varBind(let name, let ty, let val):
@@ -124,12 +125,18 @@ extension CEmitter {
         {
             let qual = isImmutable ? "const " : ""
             if cap == 0 {
+                if name == "_" {
+                    return "\(indent){ \(qual)\(spanSpec.spanType) _ = { .ptr = NULL, .count = 0u }; (void)_; }\n"
+                }
                 let bind = "\(indent)\(qual)\(spanSpec.spanType) \(name) = { .ptr = NULL, .count = 0u };\n"
                 return name.hasPrefix("_") ? bind + "\(indent)(void)\(name);\n" : bind
             }
             let backing = "__al_stack_\(name)"
             let arrDecl = "\(indent)\(spanSpec.elemType) \(backing)[\(cap)] = { 0 };\n"
             let bind = "\(indent)\(qual)\(spanSpec.spanType) \(name) = { .ptr = \(backing), .count = \(cap)u };\n"
+            if name == "_" {
+                return "\(indent){\n    \(arrDecl)    \(bind)\(indent)    (void)_;\n\(indent)}\n"
+            }
             return arrDecl + (name.hasPrefix("_") ? bind + "\(indent)(void)\(name);\n" : bind)
         }
         return nil
@@ -140,15 +147,16 @@ extension CEmitter {
             case "alloc": return ("al_span_u8", "uint8_t")
             case "alloc_u32": return ("al_span_u32", "uint32_t")
             case "alloc_u64": return ("al_span_u64", "uint64_t")
+            case "alloc_i64": return ("al_span_i64", "int64_t")
+            case "alloc_f32": return ("al_span_f32", "float")
+            case "alloc_f64": return ("al_span_f64", "double")
             default: return nil
         }
     }
 
     private static func spanArraySpec(for ty: TypeExpr?) -> (spanType: String, elemType: String)? {
         guard case .named("Span", let args) = ty else { return nil }
-        if case .named("u64", _) = args.first { return ("al_span_u64", "uint64_t") }
-        if case .named("u32", _) = args.first { return ("al_span_u32", "uint32_t") }
-        return ("al_span_u8", "uint8_t")
+        return cSpanSpec(args.first)
     }
 
     private static func isConstArrayElem(_ expr: Expr) -> Bool {
@@ -173,6 +181,9 @@ extension CEmitter {
     ) -> String {
         let qual = isImmutable ? "const " : ""
         if elems.isEmpty {
+            if name == "_" {
+                return "\(indent){ \(qual)\(spec.spanType) _ = { .ptr = NULL, .count = 0u }; (void)_; }\n"
+            }
             let bind = "\(indent)\(qual)\(spec.spanType) \(name) = { .ptr = NULL, .count = 0u };\n"
             return name.hasPrefix("_") ? bind + "\(indent)(void)\(name);\n" : bind
         }
@@ -187,6 +198,9 @@ extension CEmitter {
         let ptrExpr = useStaticConst ? "(\(spec.elemType) *)\(backing)" : backing
         let bind =
             "\(indent)\(qual)\(spec.spanType) \(name) = { .ptr = \(ptrExpr), .count = \(elems.count)u };\n"
+        if name == "_" {
+            return "\(indent){\n    \(arrDecl)    \(bind)\(indent)    (void)_;\n\(indent)}\n"
+        }
         return arrDecl + (name.hasPrefix("_") ? bind + "\(indent)(void)\(name);\n" : bind)
     }
 

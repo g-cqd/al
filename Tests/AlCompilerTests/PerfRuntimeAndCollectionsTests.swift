@@ -1,4 +1,5 @@
 import AlCheck
+import AlEmitC
 import AlEmitLLVM
 import AlLex
 import AlLink
@@ -217,7 +218,10 @@ struct PerfRuntimeAndCollectionsTests {
             #expect(res.braceJump[closeIdx] == openIdx)
         }
     }
+}
 
+@Suite("Performance & Soundness Regressions: Parallel AlLex, C11 Span Literals & Disjunctive Batching (RT-5/RT-6)")
+struct PerfLexerEmitCAndVerifyTests {
     @Test("Parallel line-aligned Lexer.lex is bit-for-bit identical to sequential across edge cases")
     func testParallelLexerBitForBitIdentical() throws {
         // 1. Large pure-al corpus (> 64 KiB) with comments, strings, empty lines, trailing spaces, invalid token
@@ -294,5 +298,62 @@ struct PerfRuntimeAndCollectionsTests {
         #expect(wsChecked.isValid)
         let wsRep = Verifier.verify(wsChecked)
         #expect(wsRep.allProven, "stdlib/concurrency/worksteal.al MUST be 100% proven: \(wsRep)")
+    }
+
+    @Test("RT-6: CEmitter preserves Span<usize>/Span<i32> element types and isolates duplicate wildcard bindings")
+    func testRT6CEmitterSpanElementTypesAndWildcardIsolation() throws {
+        let src = """
+            mod probe.rt6_c11
+            pub fun testSpanUsize() -> usize {
+                let xs: Span<usize> = [1000, 2000, 3000]
+                xs[0] +% xs[1] +% xs[2]
+            }
+            pub fun testSpanI32() -> i32 {
+                let ys: Span<i32> = [-10, 500, 1000]
+                ys[0] +% ys[1] +% ys[2]
+            }
+            pub fun dupUnderscore() -> u64 {
+                let _: Span<u8> = [1, 2]
+                let _: Span<u8> = [3, 4]
+                0
+            }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        #expect(checked.isValid)
+        let cCode = CEmitter.emit(checked)
+        #expect(cCode.contains("static const size_t __al_arr_xs[3] = { 1000, 2000, 3000 };"))
+        #expect(cCode.contains("const al_span_usize xs"))
+        #expect(cCode.contains("static const int32_t __al_arr_ys[3]"))
+        #expect(cCode.contains("const al_span_i32 ys"))
+
+        // Compile and execute the emitted C11 with strict `-std=c11 -Wall -Wextra -Werror`!
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("al-rt6-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+        let hdr = tmpDir.appendingPathComponent("probe.h")
+        let drv = tmpDir.appendingPathComponent("main.c")
+        let bin = tmpDir.appendingPathComponent("main")
+        try cCode.write(to: hdr, atomically: true, encoding: .utf8)
+        let driver = """
+            #include "probe.h"
+            int main(void) {
+                if (testSpanUsize() != 6000u) return 1;
+                if (testSpanI32() != 1490) return 2;
+                if (dupUnderscore() != 0ULL) return 3;
+                return 0;
+            }
+            """
+        try driver.write(to: drv, atomically: true, encoding: .utf8)
+        let cc = Process()
+        cc.executableURL = URL(fileURLWithPath: "/usr/bin/clang")
+        cc.arguments = ["-std=c11", "-Wall", "-Wextra", "-Werror", drv.path, "-o", bin.path]
+        try cc.run()
+        cc.waitUntilExit()
+        #expect(cc.terminationStatus == 0, "Emitted C11 must compile cleanly under -std=c11 -Wall -Wextra -Werror")
+        let run = Process()
+        run.executableURL = bin
+        try run.run()
+        run.waitUntilExit()
+        #expect(run.terminationStatus == 0, "Emitted C11 must return exact un-truncated values 6000 and 1490")
     }
 }
