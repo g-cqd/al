@@ -373,13 +373,19 @@ extension Verifier {
         return (status, certified)
     }
 
+    /// Bit-width narrowing is disabled: `BitWidthNarrower` bounds only the declared variables, not intermediate
+    /// results, so a narrowed script can prove what the 64-bit one refutes (thread-6 RT-7: `x +% x +% … ` six
+    /// times with x <= 50 wraps at 8 bits; `~x` and `-%` change meaning). It needs a per-term range analysis that
+    /// shows every intermediate value fits before it can be re-enabled.
+    static let bitWidthNarrowingEnabled = false
+
     private static func narrowedOrOriginalScript(
         sliced: SlicedContext,
         negatedFormula: String,
         fallback: String,
         certifyRUP: Bool
     ) -> String {
-        guard !certifyRUP,
+        guard bitWidthNarrowingEnabled, !certifyRUP,
             let narrowed = BitWidthNarrower.tryNarrowScript(
                 decls: sliced.decls,
                 assumptions: sliced.assumptions,

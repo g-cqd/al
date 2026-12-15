@@ -292,4 +292,32 @@ struct VerifierSoundnessTests {
         let maxVCBytes = vcs.map { $0.smtLib2.utf8.count }.max() ?? 0
         #expect(maxVCBytes < 16_384, "VC exploded to \(maxVCBytes) bytes (expected < 16 KB with Tseitin naming)")
     }
+
+    @Test("Bounded inputs do not make wrapping intermediates narrow: chained +% and ~x/-% keep 64-bit meaning")
+    func noUnsoundNarrowing() throws {
+        let src = """
+            proven mod probe.narrowing
+            pub fun six(_ x: u64) -> u64
+            spec { requires x <= 50; ensures (x == 50) ==> (result == 44) } {
+                x +% x +% x +% x +% x +% x
+            }
+            pub fun notsub(_ x: u64) -> u64
+            spec { requires x <= 1; ensures (x == 0) ==> (result == 5) } {
+                (~x) -% 50 -% 50 -% 50 -% 50 -% 50
+            }
+            pub fun honest(_ x: u64) -> u64
+            spec { requires x <= 50; ensures result == x * 6 } {
+                x +% x +% x +% x +% x +% x
+            }
+            """
+        let statuses = Dictionary(
+            uniqueKeysWithValues: Verifier.verify(Checker.check(try Parser.parse(src))).receipts
+                .map {
+                    ($0.functionName, $0.status)
+                }
+        )
+        #expect(statuses["six"] == .counterexampleFound(obligation: "ensures[0]"), "got \(statuses)")
+        #expect(statuses["notsub"] == .counterexampleFound(obligation: "ensures[0]"), "got \(statuses)")
+        #expect(statuses["honest"] == .proven, "got \(statuses)")
+    }
 }
