@@ -71,9 +71,10 @@ pub struct X25519 {
         X25519.storeLE64(mut out, at: 24, (h3 >> 39) | (h4 << 12))
     }
 
+    /// Constant-time `feAdd(a, b)` unrolled over 5 limbs (zero loop-variable `csdb` barriers!).
     private fun feAdd(_ a: Span<u64>, _ b: Span<u64>, mut out: Span<u64>)
     spec { effects constant_time, no_alloc, no_recursion; requires a.count >= 5 && b.count >= 5 && out.count >= 5 } {
-        for i in 0..5 { out[i] = a[i] +% b[i] }
+        out[0] = a[0] +% b[0]; out[1] = a[1] +% b[1]; out[2] = a[2] +% b[2]; out[3] = a[3] +% b[3]; out[4] = a[4] +% b[4]
     }
 
     /// Constant-time field subtraction `(a - b) mod p` adding `2*p` bias (`2 * (2^51 - 1)` per limb, `- 38` on limb 0).
@@ -88,14 +89,19 @@ pub struct X25519 {
         out[4] = (a[4] +% biasN) -% b[4]
     }
 
-    /// Constant-time `feMul(a, b) = (a * b) mod (2^255 - 19)` via exact `u128` schoolbook products + reduction.
+    /// Constant-time `feMul(a, b) = (a * b) mod (2^255 - 19)` via exact 64x64->128 `u128` products.
+    /// Pre-multiplies `b1..b4` by 19 in `u64` (limbs < 2^52 so `b_i * 19 < 2^57`, zero overflow!) so
+    /// LLVM lowers EVERY product directly to 1-cycle ARM64 `mul` + `umulh` instead of 128-bit software mul!
     private fun feMul(_ a: Span<u64>, _ b: Span<u64>, mut out: Span<u64>)
     spec { effects constant_time, no_alloc, no_recursion; requires a.count >= 5 && b.count >= 5 && out.count >= 5 } {
-        let a0: u128 = a[0] as u128; let a1: u128 = a[1] as u128; let a2: u128 = a[2] as u128; let a3: u128 = a[3] as u128; let a4: u128 = a[4] as u128
-        let b0: u128 = b[0] as u128; let b1: u128 = b[1] as u128; let b2: u128 = b[2] as u128; let b3: u128 = b[3] as u128; let b4: u128 = b[4] as u128
-        let b1Times19: u128 = b1 *% 19; let b2Times19: u128 = b2 *% 19; let b3Times19: u128 = b3 *% 19; let b4Times19: u128 = b4 *% 19
+        let a0: u128 = a[0] as u128; let a1: u128 = a[1] as u128; let a2: u128 = a[2] as u128
+        let a3: u128 = a[3] as u128; let a4: u128 = a[4] as u128
+        let b0: u128 = b[0] as u128; let b1: u128 = b[1] as u128; let b2: u128 = b[2] as u128
+        let b3: u128 = b[3] as u128; let b4: u128 = b[4] as u128
+        let b1Times19: u128 = (b[1] *% 19) as u128; let b2Times19: u128 = (b[2] *% 19) as u128
+        let b3Times19: u128 = (b[3] *% 19) as u128; let b4Times19: u128 = (b[4] *% 19) as u128
 
-        var t0: u128 = (a0 *% b0) +% (a1 *% b4Times19) +% (a2 *% b3Times19) +% (a3 *% b2Times19) +% (a4 *% b1Times19)
+        let t0: u128 = (a0 *% b0) +% (a1 *% b4Times19) +% (a2 *% b3Times19) +% (a3 *% b2Times19) +% (a4 *% b1Times19)
         var t1: u128 = (a0 *% b1) +% (a1 *% b0) +% (a2 *% b4Times19) +% (a3 *% b3Times19) +% (a4 *% b2Times19)
         var t2: u128 = (a0 *% b2) +% (a1 *% b1) +% (a2 *% b0) +% (a3 *% b4Times19) +% (a4 *% b3Times19)
         var t3: u128 = (a0 *% b3) +% (a1 *% b2) +% (a2 *% b1) +% (a3 *% b0) +% (a4 *% b4Times19)
@@ -104,12 +110,11 @@ pub struct X25519 {
         let m: u128 = 0x7FFFF_FFFFFFFF
         var r0: u128 = t0 & m; t1 = t1 +% (t0 >> 51)
         var r1: u128 = t1 & m; t2 = t2 +% (t1 >> 51)
-        var r2: u128 = t2 & m; t3 = t3 +% (t2 >> 51)
-        var r3: u128 = t3 & m; t4 = t4 +% (t3 >> 51)
-        let r4: u128 = t4 & m; r0 = r0 +% ((t4 >> 51) *% 19)
-        let c0: u128 = r0 >> 51; r0 = r0 & m; r1 = r1 +% c0
-
-        out[0] = r0 as u64; out[1] = r1 as u64; out[2] = r2 as u64; out[3] = r3 as u64; out[4] = r4 as u64
+        let r2: u128 = t2 & m; t3 = t3 +% (t2 >> 51)
+        let r3: u128 = t3 & m; t4 = t4 +% (t3 >> 51)
+        let r4: u128 = t4 & m; r0 = r0 +% ((((t4 >> 51) as u64) *% 19) as u128)
+        let c0: u64 = (r0 >> 51) as u64
+        out[0] = (r0 & m) as u64; out[1] = (r1 as u64) +% c0; out[2] = r2 as u64; out[3] = r3 as u64; out[4] = r4 as u64
     }
 
     private fun feMulA24(_ a: Span<u64>, mut out: Span<u64>)
@@ -126,16 +131,44 @@ pub struct X25519 {
         out[0] = t0 as u64; out[1] = t1 as u64; out[2] = t2 as u64; out[3] = t3 as u64; out[4] = t4 as u64
     }
 
+    /// Constant-time dedicated squaring `feSquare(a) = a^2 mod (2^255 - 19)`: only 15 `umulh` products instead of 25!
+    /// All doubled / `*19` / `*38` factors are computed in `u64` (`< 2^59`) so every product is pure 64x64->128 `mul`+`umulh`!
+    private fun feSquare(_ a: Span<u64>, mut out: Span<u64>)
+    spec { effects constant_time, no_alloc, no_recursion; requires a.count >= 5 && out.count >= 5 } {
+        let h0: u64 = a[0]; let h1: u64 = a[1]; let h2: u64 = a[2]; let h3: u64 = a[3]; let h4: u64 = a[4]
+        let a0: u128 = h0 as u128; let a1: u128 = h1 as u128; let a2: u128 = h2 as u128
+        let a3: u128 = h3 as u128; let a4: u128 = h4 as u128
+        let a0x2: u128 = (h0 << 1) as u128; let a1x2: u128 = (h1 << 1) as u128
+        let a1x38: u128 = (h1 *% 38) as u128; let a2x38: u128 = (h2 *% 38) as u128
+        let a3x38: u128 = (h3 *% 38) as u128; let a3x19: u128 = (h3 *% 19) as u128
+        let a4x19: u128 = (h4 *% 19) as u128
+
+        let t0: u128 = (a0 *% a0) +% (a1x38 *% a4) +% (a2x38 *% a3)
+        var t1: u128 = (a0x2 *% a1) +% (a2x38 *% a4) +% (a3x19 *% a3)
+        var t2: u128 = (a0x2 *% a2) +% (a1 *% a1) +% (a3x38 *% a4)
+        var t3: u128 = (a0x2 *% a3) +% (a1x2 *% a2) +% (a4x19 *% a4)
+        var t4: u128 = (a0x2 *% a4) +% (a1x2 *% a3) +% (a2 *% a2)
+
+        let m: u128 = 0x7FFFF_FFFFFFFF
+        var r0: u128 = t0 & m; t1 = t1 +% (t0 >> 51)
+        var r1: u128 = t1 & m; t2 = t2 +% (t1 >> 51)
+        let r2: u128 = t2 & m; t3 = t3 +% (t2 >> 51)
+        let r3: u128 = t3 & m; t4 = t4 +% (t3 >> 51)
+        let r4: u128 = t4 & m; r0 = r0 +% ((((t4 >> 51) as u64) *% 19) as u128)
+        let c0: u64 = (r0 >> 51) as u64
+        out[0] = (r0 & m) as u64; out[1] = (r1 as u64) +% c0; out[2] = r2 as u64; out[3] = r3 as u64; out[4] = r4 as u64
+    }
+
     private fun feSquareN(_ a: Span<u64>, rounds: usize, mut out: Span<u64>)
     spec { effects constant_time, no_alloc, no_recursion; requires a.count >= 5 && out.count >= 5 && rounds >= 1 && rounds <= 128 } {
         var cur = Span<u64>(capacity: 5)
         var nxt = Span<u64>(capacity: 5)
-        for i in 0..5 { cur[i] = a[i] }
+        cur[0] = a[0]; cur[1] = a[1]; cur[2] = a[2]; cur[3] = a[3]; cur[4] = a[4]
         for _ in 0..rounds {
-            X25519.feMul(cur, cur, mut nxt)
-            for i in 0..5 { cur[i] = nxt[i] }
+            X25519.feSquare(cur, mut nxt)
+            cur[0] = nxt[0]; cur[1] = nxt[1]; cur[2] = nxt[2]; cur[3] = nxt[3]; cur[4] = nxt[4]
         }
-        for i in 0..5 { out[i] = cur[i] }
+        out[0] = cur[0]; out[1] = cur[1]; out[2] = cur[2]; out[3] = cur[3]; out[4] = cur[4]
         ConstantTime.wipe(mut cur); ConstantTime.wipe(mut nxt)
     }
 
@@ -147,10 +180,10 @@ pub struct X25519 {
         var z2p10 = Span<u64>(capacity: 5); var z2p20 = Span<u64>(capacity: 5); var z2p50 = Span<u64>(capacity: 5)
         var z2p100 = Span<u64>(capacity: 5)
 
-        X25519.feMul(z, z, mut z2)
+        X25519.feSquare(z, mut z2)
         X25519.feSquareN(z2, rounds: 2, mut t0); X25519.feMul(t0, z, mut z9)
         X25519.feMul(z9, z2, mut z11)
-        X25519.feMul(z11, z11, mut t0); X25519.feMul(t0, z9, mut z2p5)
+        X25519.feSquare(z11, mut t0); X25519.feMul(t0, z9, mut z2p5)
         X25519.feSquareN(z2p5, rounds: 5, mut t0); X25519.feMul(t0, z2p5, mut z2p10)
         X25519.feSquareN(z2p10, rounds: 10, mut t0); X25519.feMul(t0, z2p10, mut z2p20)
         X25519.feSquareN(z2p20, rounds: 20, mut t0); X25519.feMul(t0, z2p20, mut t1)
@@ -164,14 +197,15 @@ pub struct X25519 {
         ConstantTime.wipe(mut z2p10); ConstantTime.wipe(mut z2p20); ConstantTime.wipe(mut z2p50); ConstantTime.wipe(mut z2p100)
     }
 
+    /// Unrolled 5-limb constant-time `cswap` (zero dynamic-index `csdb` barriers!).
     private fun cswap(swap: u64, mut a: Span<u64>, mut b: Span<u64>)
     spec { effects constant_time, no_alloc, no_recursion; requires a.count >= 5 && b.count >= 5 } {
         let mask: u64 = 0 -% (swap & 1)
-        for i in 0..5 {
-            let diff: u64 = mask & (a[i] ^ b[i])
-            a[i] = a[i] ^ diff
-            b[i] = b[i] ^ diff
-        }
+        let d0: u64 = mask & (a[0] ^ b[0]); a[0] = a[0] ^ d0; b[0] = b[0] ^ d0
+        let d1: u64 = mask & (a[1] ^ b[1]); a[1] = a[1] ^ d1; b[1] = b[1] ^ d1
+        let d2: u64 = mask & (a[2] ^ b[2]); a[2] = a[2] ^ d2; b[2] = b[2] ^ d2
+        let d3: u64 = mask & (a[3] ^ b[3]); a[3] = a[3] ^ d3; b[3] = b[3] ^ d3
+        let d4: u64 = mask & (a[4] ^ b[4]); a[4] = a[4] ^ d4; b[4] = b[4] ^ d4
     }
 
     private fun ladderStep(_ x1: Span<u64>, mut x2: Span<u64>, mut z2: Span<u64>, mut x3: Span<u64>, mut z3: Span<u64>)
@@ -183,13 +217,13 @@ pub struct X25519 {
         var bb = Span<u64>(capacity: 5); var e = Span<u64>(capacity: 5); var c = Span<u64>(capacity: 5)
         var d = Span<u64>(capacity: 5); var da = Span<u64>(capacity: 5); var cb = Span<u64>(capacity: 5)
         var tmp = Span<u64>(capacity: 5)
-        X25519.feAdd(x2, z2, mut a); X25519.feMul(a, a, mut aa)
-        X25519.feSub(x2, z2, mut b); X25519.feMul(b, b, mut bb)
+        X25519.feAdd(x2, z2, mut a); X25519.feSquare(a, mut aa)
+        X25519.feSub(x2, z2, mut b); X25519.feSquare(b, mut bb)
         X25519.feSub(aa, bb, mut e)
         X25519.feAdd(x3, z3, mut c); X25519.feSub(x3, z3, mut d)
         X25519.feMul(d, a, mut da); X25519.feMul(c, b, mut cb)
-        X25519.feAdd(da, cb, mut tmp); X25519.feMul(tmp, tmp, mut x3)
-        X25519.feSub(da, cb, mut tmp); X25519.feMul(tmp, tmp, mut d)
+        X25519.feAdd(da, cb, mut tmp); X25519.feSquare(tmp, mut x3)
+        X25519.feSub(da, cb, mut tmp); X25519.feSquare(tmp, mut d)
         X25519.feMul(x1, d, mut z3); X25519.feMul(aa, bb, mut x2)
         X25519.feMulA24(e, mut tmp); X25519.feAdd(aa, tmp, mut d)
         X25519.feMul(e, d, mut z2)
@@ -208,6 +242,13 @@ pub struct X25519 {
         var k = Span<u8>(capacity: 32)
         for i in 0..32 { k[i] = scalar32[i] }
         k[0] = k[0] & 248; k[31] = (k[31] & 127) | 64
+        // Pack clamped 256-bit scalar into 4 u64 registers so the 255-step ladder performs ZERO dynamic `k[t >> 3]`
+        // loads or per-step `csdb` barriers!
+        let kw0: u64 = X25519.loadLE64(k, at: 0)
+        let kw1: u64 = X25519.loadLE64(k, at: 8)
+        let kw2: u64 = X25519.loadLE64(k, at: 16)
+        let kw3: u64 = X25519.loadLE64(k, at: 24)
+        ConstantTime.wipe(mut k)
 
         var x1 = Span<u64>(capacity: 5); var x2 = Span<u64>(capacity: 5); var z2 = Span<u64>(capacity: 5)
         var x3 = Span<u64>(capacity: 5); var z3 = Span<u64>(capacity: 5); var tmp = Span<u64>(capacity: 5)
@@ -218,7 +259,8 @@ pub struct X25519 {
         var swap: u64 = 0
         for step in 0..255 {
             let t: usize = 254 -% step
-            let kt: u64 = ((k[t >> 3] >> ((t & 7) as u8)) & 1) as u64
+            let w: u64 = t >= 192 ? kw3 : (t >= 128 ? kw2 : (t >= 64 ? kw1 : kw0))
+            let kt: u64 = (w >> ((t & 63) as u64)) & 1
             swap = swap ^ kt
             X25519.cswap(swap, mut x2, mut x3); X25519.cswap(swap, mut z2, mut z3)
             swap = kt
@@ -230,7 +272,6 @@ pub struct X25519 {
         X25519.feInvert(z2, mut z2Inv)
         X25519.feMul(x2, z2Inv, mut tmp)
         X25519.encodeField(tmp, mut out32)
-        ConstantTime.wipe(mut k)
         ConstantTime.wipe(mut x1); ConstantTime.wipe(mut x2); ConstantTime.wipe(mut z2)
         ConstantTime.wipe(mut x3); ConstantTime.wipe(mut z3); ConstantTime.wipe(mut tmp); ConstantTime.wipe(mut z2Inv)
         var acc: u8 = 0

@@ -25,7 +25,8 @@ extension AlCLI {
                     }
                     if let ltoObj = res.ltoObjectPath {
                         let ltoBytes = (try? Data(contentsOf: URL(fileURLWithPath: ltoObj)).count) ?? 0
-                        print("[lto] \(res.rootPackage).lto.o (\(ltoBytes)B) -> \(ltoObj)")
+                        let ltoName = URL(fileURLWithPath: ltoObj).lastPathComponent
+                        print("[lto] \(ltoName) (\(ltoBytes)B) -> \(ltoObj)")
                     }
                     print("lockfile: \(res.lockfilePath)")
                 case "check":
