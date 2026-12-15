@@ -266,12 +266,13 @@ pub linear struct Dictionary<K, V>: EmptyInitializable, CapacityInitializable, R
         nil
     }
 
-    /// Looks up `key`, returning the stored value (or `0` cast to `V` if absent).
+    /// Looks up `key`, returning the stored value or trapping cleanly if absent (use `.get(key) -> V?` for optional lookup).
     pub subscript(self, _ key: K) -> V {
-        if self.ctrlPtr == 0 { return 0 as V }
+        if self.ctrlPtr == 0 { RawBuf.trap() }
         let bucketCount: usize = self.bucketMask +% 1
         let slot: usize = Dictionary<K, V>.findSlot(self.keysPtr, self.ctrlPtr, mask: self.bucketMask, seed: self.hashSeed, key: key)
-        slot < bucketCount ? RawBuf.load<V>(self.valuesPtr, at: slot as u64) : (0 as V)
+        if slot >= bucketCount { RawBuf.trap() }
+        RawBuf.load<V>(self.valuesPtr, at: slot as u64)
     }
 
     /// Subscript setter (`dictionary[key] = value`).

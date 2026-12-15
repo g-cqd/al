@@ -7,6 +7,33 @@ internal import Synchronization
 /// Preserves 100% deterministic receipt order, deterministic first-failing obligation reporting,
 /// and strict call-dependency soundness (wave `k` only sees `verifiedFunctions` from waves `< k`).
 extension Verifier {
+    /// Computes the transitive call-dependency closure starting from `localNames` so verifying a
+    /// module never wastes time re-verifying unreferenced declarations from imported modules while
+    /// STILL proving every imported callee that local functions actually call!
+    static func filterReachableFromLocal(
+        _ ordered: [(qualified: String, enclosing: String?, fn: FunctionDecl)],
+        localNames: Set<String>
+    ) -> [(qualified: String, enclosing: String?, fn: FunctionDecl)] {
+        guard !localNames.isEmpty, localNames.count < ordered.count else { return ordered }
+        var byName: [String: (qualified: String, enclosing: String?, fn: FunctionDecl)] = [:]
+        byName.reserveCapacity(ordered.count)
+        for item in ordered { byName[item.qualified] = item }
+        var reachable = localNames
+        var worklist = Array(localNames)
+        var cursor = 0
+        while cursor < worklist.count {
+            let name = worklist[cursor]
+            cursor += 1
+            guard let item = byName[name] else { continue }
+            for callee in collectDirectCallees(in: item.fn.body, enclosing: item.enclosing)
+            where byName[callee] != nil && !reachable.contains(callee) {
+                reachable.insert(callee)
+                worklist.append(callee)
+            }
+        }
+        return ordered.filter { reachable.contains($0.qualified) }
+    }
+
     /// Partitions topologically ordered functions into dependency-free parallel waves.
     static func groupIntoDependencyWaves(
         _ ordered: [(qualified: String, enclosing: String?, fn: FunctionDecl)]
@@ -45,35 +72,55 @@ extension Verifier {
         certifyRUP: Bool
     ) -> (firstFailure: VerificationStatus?, rupCertCount: Int) {
         if smtPending.isEmpty { return (nil, 0) }
-        if smtPending.count == 1 {
-            let item = smtPending[0]
+        // Deduplicate identical `(assumptionPrefix, formula)` obligations in O(N) before solving!
+        // Repeated bounds/overflow obligations across the same prefix (e.g. `i < len`, `o + k < out_len`)
+        // solve ONCE and fan out their exact status & RUP count.
+        var uniqueIndices: [Int] = []
+        var uniqueMap: [String: Int] = [:]
+        var remap = [Int](repeating: 0, count: smtPending.count)
+        uniqueIndices.reserveCapacity(smtPending.count)
+        uniqueMap.reserveCapacity(smtPending.count)
+        for (i, item) in smtPending.enumerated() {
+            let key = "\(item.ob.assumptionPrefix)|\(item.ob.formula)"
+            if let existing = uniqueMap[key] {
+                remap[i] = existing
+            } else {
+                let uid = uniqueIndices.count
+                uniqueMap[key] = uid
+                uniqueIndices.append(i)
+                remap[i] = uid
+            }
+        }
+        let uCount = uniqueIndices.count
+        if uCount == 1 {
+            let item = smtPending[uniqueIndices[0]]
             let rawNeg = "(not \(item.ob.formula))"
-            let sliced = sliceIndex.slice(negatedFormula: rawNeg)
+            let sliced = sliceIndex.slice(negatedFormula: rawNeg, assumptionPrefix: item.ob.assumptionPrefix)
             let (rwSliced, rwNeg) = rewriteConstUnsignedDivMod(sliced: sliced, negatedFormula: rawNeg)
             let script = renderScript(sliced: rwSliced, negatedFormula: SMTTermGraph.compactFormula(rwNeg))
             let (st, certified) = runSMT(script: script, obligationName: item.ob.name, certifyRUP: certifyRUP)
-            return (st == .proven ? nil : st, certified ? 1 : 0)
+            return (st == .proven ? nil : st, certified ? smtPending.count : 0)
         }
-        let count = smtPending.count
         let lock = Mutex<[(status: VerificationStatus, certified: Bool)]>(
-            Array(repeating: (.proven, false), count: count)
+            Array(repeating: (.proven, false), count: uCount)
         )
         let earliestFail = Atomic<Int>(Int.max)
-        DispatchQueue.concurrentPerform(iterations: count) { i in
-            if i >= earliestFail.load(ordering: .relaxed) { return }
-            let item = smtPending[i]
+        DispatchQueue.concurrentPerform(iterations: uCount) { u in
+            let origIdx = uniqueIndices[u]
+            if origIdx >= earliestFail.load(ordering: .relaxed) { return }
+            let item = smtPending[origIdx]
             let rawNeg = "(not \(item.ob.formula))"
-            let sliced = sliceIndex.slice(negatedFormula: rawNeg)
+            let sliced = sliceIndex.slice(negatedFormula: rawNeg, assumptionPrefix: item.ob.assumptionPrefix)
             let (rwSliced, rwNeg) = rewriteConstUnsignedDivMod(sliced: sliced, negatedFormula: rawNeg)
             let script = renderScript(sliced: rwSliced, negatedFormula: SMTTermGraph.compactFormula(rwNeg))
             let (st, certified) = runSMT(script: script, obligationName: item.ob.name, certifyRUP: certifyRUP)
-            lock.withLock { $0[i] = (st, certified) }
+            lock.withLock { $0[u] = (st, certified) }
             if st != .proven {
                 var cur = earliestFail.load(ordering: .relaxed)
-                while i < cur {
+                while origIdx < cur {
                     let (exchanged, prev) = earliestFail.compareExchange(
                         expected: cur,
-                        desired: i,
+                        desired: origIdx,
                         ordering: .relaxed
                     )
                     if exchanged { break }
@@ -81,9 +128,10 @@ extension Verifier {
                 }
             }
         }
-        let results = lock.withLock { $0 }
+        let uResults = lock.withLock { $0 }
         var rupCerts = 0
-        for r in results {
+        for i in 0 ..< smtPending.count {
+            let r = uResults[remap[i]]
             if r.status != .proven { return (r.status, rupCerts) }
             if r.certified { rupCerts += 1 }
         }

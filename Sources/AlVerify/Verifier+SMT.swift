@@ -28,7 +28,9 @@ extension Verifier {
             for post in postconditions {
                 let formula = lowerExpr(post.expr, env: exitEnv, ctx: &ctx)
                 let guarded = exit.guardFormula == "true" ? formula : "(=> \(exit.guardFormula) \(formula))"
-                obligations.append(SMTObligation(name: post.name, formula: guarded))
+                obligations.append(
+                    SMTObligation(name: post.name, formula: guarded, assumptionPrefix: ctx.assumptions.count)
+                )
             }
         }
         ctx.spanArrays = savedArrays

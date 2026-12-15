@@ -63,21 +63,12 @@ extension LLVMEmitter {
                 let ptr = emitRawPtr(pExpr, into: &ir)
                 ir.emit("call void @free(ptr \(ptr))")
                 return "0"
-            case "load_u8":
-                return emitRawLoad(args: args, elemIR: "i8", align: 1, into: &ir)
-            case "load_u64":
-                return emitRawLoad(args: args, elemIR: "i64", align: 8, into: &ir)
-            case "load_simd16":
-                guard args.count >= 2 else { return "zeroinitializer" }
-                let ptr = emitRawPtr(args[0].value, into: &ir)
-                let idx = emitRawU64(args[1].value, into: &ir)
-                let gep = ir.fresh("rb_v16p")
-                let val = ir.fresh("rb_v16v")
-                ir.emit("\(gep) = getelementptr inbounds i8, ptr \(ptr), i64 \(idx)")
-                ir.emit("\(val) = load <16 x i8>, ptr \(gep), align 1")
-                return val
-            case "store_u8":
-                return emitRawStore(args: args, elemType: .u8, elemIR: "i8", align: 1, into: &ir)
+            case "load_u8": return emitRawLoad(args: args, elemIR: "i8", align: 1, into: &ir)
+            case "load_u64": return emitRawLoad(args: args, elemIR: "i64", align: 8, into: &ir)
+            case "atomic_load_u64": return emitRawAtomicLoadU64(args: args, into: &ir)
+            case "atomic_store_u64": return emitRawAtomicStoreU64(args: args, into: &ir)
+            case "load_simd16": return emitRawLoadSimd16(args: args, into: &ir)
+            case "store_u8": return emitRawStore(args: args, elemType: .u8, elemIR: "i8", align: 1, into: &ir)
             case "store_u64":
                 return emitRawStore(args: args, elemType: .u64, elemIR: "i64", align: 8, into: &ir)
             case "str_byte":
@@ -130,6 +121,39 @@ extension LLVMEmitter {
                 ir.emit("\(res) = call i64 \(fnPtr)(\(callArgs.joined(separator: ", ")))")
                 return res
         }
+    }
+
+    private static func emitRawLoadSimd16(args: [CallArg], into ir: inout IRBuilder) -> String {
+        guard args.count >= 2 else { return "zeroinitializer" }
+        let ptr = emitRawPtr(args[0].value, into: &ir)
+        let idx = emitRawU64(args[1].value, into: &ir)
+        let gep = ir.fresh("rb_v16p")
+        let val = ir.fresh("rb_v16v")
+        ir.emit("\(gep) = getelementptr inbounds i8, ptr \(ptr), i64 \(idx)")
+        ir.emit("\(val) = load <16 x i8>, ptr \(gep), align 1")
+        return val
+    }
+
+    private static func emitRawAtomicLoadU64(args: [CallArg], into ir: inout IRBuilder) -> String {
+        guard args.count >= 2 else { return "0" }
+        let ptr = emitRawPtr(args[0].value, into: &ir)
+        let idx = emitRawU64(args[1].value, into: &ir)
+        let gep = ir.fresh("rb_alp")
+        let val = ir.fresh("rb_alv")
+        ir.emit("\(gep) = getelementptr inbounds i64, ptr \(ptr), i64 \(idx)")
+        ir.emit("\(val) = load atomic i64, ptr \(gep) monotonic, align 8")
+        return val
+    }
+
+    private static func emitRawAtomicStoreU64(args: [CallArg], into ir: inout IRBuilder) -> String {
+        guard args.count >= 3 else { return "0" }
+        let ptr = emitRawPtr(args[0].value, into: &ir)
+        let idx = emitRawU64(args[1].value, into: &ir)
+        let val = emitRawU64(args[2].value, into: &ir)
+        let gep = ir.fresh("rb_asp")
+        ir.emit("\(gep) = getelementptr inbounds i64, ptr \(ptr), i64 \(idx)")
+        ir.emit("store atomic i64 \(val), ptr \(gep) monotonic, align 8")
+        return "0"
     }
 
     private static func emitRawLoad(args: [CallArg], elemIR: String, align: Int, into ir: inout IRBuilder) -> String {

@@ -439,7 +439,8 @@ extension Checker {
     }
 
     private static let builtinRuntimeMethodNames: Set<String> = [
-        "withLock", "with_lock", "fetch_add", "fetch_sub", "load", "store", "compare_exchange",
+        "withLock", "with_lock", "fetch_add", "fetch_sub", "load", "store", "load_seq_cst", "store_seq_cst",
+        "fence_seq_cst", "compare_exchange",
         "signal", "wait", "try_wait", "destroy", "run", "create"
     ]
 

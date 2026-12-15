@@ -15,6 +15,9 @@ public enum Verifier {
     struct SMTObligation: Sendable {
         let name: String
         let formula: String
+        /// Number of `ctx.assumptions` prefixes active when this obligation was emitted (temporal prefix slicing:
+        /// later loop post-exit havocs and unrelated statements can NEVER pollute earlier obligations!).
+        let assumptionPrefix: Int
     }
 
     struct SMTContext {
@@ -64,11 +67,14 @@ public enum Verifier {
         }
 
         mutating func addSafety(name: String, condition: String) {
+            let prefix = assumptions.count
             if pathGuard.isEmpty {
-                safetyObligations.append(SMTObligation(name: name, formula: condition))
+                safetyObligations.append(SMTObligation(name: name, formula: condition, assumptionPrefix: prefix))
             } else {
                 let guardExpr = pathGuard.count == 1 ? pathGuard[0] : "(and \(pathGuard.joined(separator: " ")))"
-                safetyObligations.append(SMTObligation(name: name, formula: "(=> \(guardExpr) \(condition))"))
+                safetyObligations.append(
+                    SMTObligation(name: name, formula: "(=> \(guardExpr) \(condition))", assumptionPrefix: prefix)
+                )
             }
         }
     }
@@ -77,8 +83,9 @@ public enum Verifier {
         let shouldCertify = certifyRUP || ProcessInfo.processInfo.environment["AL_CERTIFY_PROOFS"] == "1"
         var receipts: [FunctionProofReceipt] = []
         let modName = checked.module.name.joined(separator: ".")
-        let (rawItems, fnTable) = collectVerifiableFunctions(checked)
-        let items = orderByCallDependencies(rawItems)
+        let (rawItems, fnTable, localNames) = collectVerifiableFunctions(checked)
+        let orderedAll = orderByCallDependencies(rawItems)
+        let items = filterReachableFromLocal(orderedAll, localNames: localNames)
         let protoLaws = collectProtocolLaws(checked.module)
         var verifiedFunctions: Set<String> = []
         let contradictions = specContradictions(of: items, in: checked)
@@ -165,7 +172,7 @@ public enum Verifier {
     public static func verifySingle(functionNamed qualifiedName: String, in checked: CheckedModule)
         -> FunctionProofReceipt?
     {
-        let (items, fnTable) = collectVerifiableFunctions(checked)
+        let (items, fnTable, _) = collectVerifiableFunctions(checked)
         guard let item = items.first(where: { $0.qualified == qualifiedName }),
             let sig = checked.functionTypes[item.qualified]
         else { return nil }
@@ -191,40 +198,50 @@ public enum Verifier {
         _ checked: CheckedModule
     ) -> (
         items: [(qualified: String, enclosing: String?, fn: FunctionDecl)],
-        table: [String: (decl: FunctionDecl, sig: FunctionSignature)]
+        table: [String: (decl: FunctionDecl, sig: FunctionSignature)],
+        localNames: Set<String>
     ) {
         var table: [String: (decl: FunctionDecl, sig: FunctionSignature)] = [:]
         var items: [(qualified: String, enclosing: String?, fn: FunctionDecl)] = []
-        func append(_ qualified: String, enclosing: String?, fn: FunctionDecl) {
+        var localNames: Set<String> = []
+        let localStart = min(checked.module.localDeclStartIndex, checked.module.declarations.count)
+        func append(_ qualified: String, enclosing: String?, fn: FunctionDecl, isLocal: Bool) {
             guard let sig = checked.functionTypes[qualified] else { return }
             table[qualified] = (fn, sig)
             items.append((qualified, enclosing, fn))
+            if isLocal { localNames.insert(qualified) }
         }
-        for decl in checked.module.declarations {
+        for (declIdx, decl) in checked.module.declarations.enumerated() {
+            let isLocal = declIdx >= localStart
             switch decl {
-                case .function(let fn): append(fn.name, enclosing: nil, fn: fn)
+                case .function(let fn): append(fn.name, enclosing: nil, fn: fn, isLocal: isLocal)
                 case .structDecl(let s):
                     guard !Checker.requiresSpecialization(s) else { continue }
-                    for m in s.methods { append("\(s.name).\(m.name)", enclosing: s.name, fn: m) }
+                    for m in s.methods { append("\(s.name).\(m.name)", enclosing: s.name, fn: m, isLocal: isLocal) }
                 case .enumDecl(let e):
-                    for m in e.methods { append("\(e.name).\(m.name)", enclosing: e.name, fn: m) }
+                    for m in e.methods { append("\(e.name).\(m.name)", enclosing: e.name, fn: m, isLocal: isLocal) }
                 case .actorDecl(let a):
-                    for m in a.methods { append("\(a.name).\(m.name)", enclosing: a.name, fn: m) }
+                    for m in a.methods { append("\(a.name).\(m.name)", enclosing: a.name, fn: m, isLocal: isLocal) }
                 case .extendDecl(let ext):
                     for m in ext.methods {
-                        append("\(ext.targetTypeName).\(m.name)", enclosing: ext.targetTypeName, fn: m)
+                        append(
+                            "\(ext.targetTypeName).\(m.name)",
+                            enclosing: ext.targetTypeName,
+                            fn: m,
+                            isLocal: isLocal
+                        )
                     }
                 case .protocolDecl, .sessionDecl, .comptimeBlock, .testDecl, .suiteDecl, .typeAlias:
                     break
             }
         }
         for fn in checked.specializedFunctions {
-            append(fn.name, enclosing: nil, fn: fn)
+            append(fn.name, enclosing: nil, fn: fn, isLocal: true)
         }
         for s in checked.specializedStructs {
-            for m in s.methods { append("\(s.name).\(m.name)", enclosing: s.name, fn: m) }
+            for m in s.methods { append("\(s.name).\(m.name)", enclosing: s.name, fn: m, isLocal: true) }
         }
-        return (items, table)
+        return (items, table, localNames)
     }
 
     private struct VerifyRequest {
@@ -379,31 +396,6 @@ extension Verifier {
         return (status, certified)
     }
 
-    /// Bit-width narrowing is disabled: `BitWidthNarrower` bounds only the declared variables, not intermediate
-    /// results, so a narrowed script can prove what the 64-bit one refutes (thread-6 RT-7: `x +% x +% … ` six
-    /// times with x <= 50 wraps at 8 bits; `~x` and `-%` change meaning). It needs a per-term range analysis that
-    /// shows every intermediate value fits before it can be re-enabled.
-    static let bitWidthNarrowingEnabled = false
-
-    private static func narrowedOrOriginalScript(
-        sliced: SlicedContext,
-        negatedFormula: String,
-        fallback: String,
-        certifyRUP: Bool
-    ) -> String {
-        guard bitWidthNarrowingEnabled, !certifyRUP,
-            let narrowed = BitWidthNarrower.tryNarrowScript(
-                decls: sliced.decls,
-                assumptions: sliced.assumptions,
-                negatedFormula: negatedFormula
-            )
-        else { return fallback }
-        return renderScript(
-            sliced: SlicedContext(decls: narrowed.decls, assumptions: narrowed.assumptions, usesArrays: false),
-            negatedFormula: narrowed.negatedFormula
-        )
-    }
-
     static func fnv1aHex(_ text: String) -> String {
         ProofCache.sha256Hex(text)
     }
@@ -420,7 +412,7 @@ extension Verifier {
     /// Exports standalone SMT-LIB2 verification conditions for independent external auditing (Z3 / cvc5 / Bitwuzla).
     public static func exportSMTObligations(_ checked: CheckedModule) -> [ExportedSMTObligation] {
         guard checked.module.policy != .draft else { return [] }
-        let (items, fnTable) = collectVerifiableFunctions(checked)
+        let (items, fnTable, _) = collectVerifiableFunctions(checked)
         let protoLaws = collectProtocolLaws(checked.module)
         var out: [ExportedSMTObligation] = []
         for item in items where !item.fn.isNative {
@@ -458,11 +450,14 @@ extension Verifier {
                 returnType: req.sig.returnType,
                 ctx: &ctx
             )
+            let sliceIndex = SliceIndex(decls: ctx.decls, assumptions: ctx.assumptions)
             for ob in obligations {
+                let neg = "(not \(ob.formula))"
+                let sliced = sliceIndex.slice(negatedFormula: neg, assumptionPrefix: ob.assumptionPrefix)
                 let script =
                     "; al independent verification condition: \(req.qualifiedName) :: \(ob.name)\n"
                     + "; Expected result: unsat (no counterexample exists)\n"
-                    + buildScript(ctx: ctx, negatedFormula: "(not \(ob.formula))")
+                    + renderScript(sliced: sliced, negatedFormula: neg)
                 out.append(
                     ExportedSMTObligation(
                         functionName: req.qualifiedName,

@@ -22,9 +22,7 @@ extension Verifier {
         let defDepsForSym: [[Int]]
         let isDefAssumption: [Bool]
         let assumptionIsArray: [Bool]
-        var coreReachable: [Bool]
-        var coreKeptDefs: [Bool]
-        var coreNeedsArrays: Bool
+        let nonDefAssumptionSyms: [(idx: Int, syms: [Int])]
 
         init(decls: [String], assumptions: [String]) {
             self.decls = decls
@@ -83,60 +81,31 @@ extension Verifier {
             self.defDepsForSym = defDepsForSym
             self.isDefAssumption = isDefAssumption
 
-            var coreReachable = [Bool](repeating: false, count: symCount)
-            var coreKeptDefs = [Bool](repeating: false, count: assumptions.count)
-            var coreNeedsArrays = false
-            self.coreReachable = coreReachable
-            self.coreKeptDefs = coreKeptDefs
-            self.coreNeedsArrays = false
-            Self.expandCoreCone(
-                index: self,
-                reachable: &coreReachable,
-                keptDefs: &coreKeptDefs,
-                needsArrays: &coreNeedsArrays
-            )
-            self.coreReachable = coreReachable
-            self.coreKeptDefs = coreKeptDefs
-            self.coreNeedsArrays = coreNeedsArrays
+            var nonDefs: [(idx: Int, syms: [Int])] = []
+            for (idx, a) in assumptions.enumerated() where !isDefAssumption[idx] {
+                nonDefs.append((idx, Verifier.scanSymbolIDs(in: a, symToID: symToID)))
+            }
+            self.nonDefAssumptionSyms = nonDefs
         }
 
-        private static func expandCoreCone(
-            index: SliceIndex,
-            reachable: inout [Bool],
-            keptDefs: inout [Bool],
-            needsArrays: inout Bool
-        ) {
+        /// Temporal-prefix + cone-of-influence slicer: only considers assumptions in `0 ..< prefixLimit`
+        /// (assumptions emitted AFTER an obligation cannot have executed before it and are soundly excluded!).
+        func slice(negatedFormula: String, assumptionPrefix: Int? = nil) -> SlicedContext {
+            let limit = min(assumptionPrefix ?? assumptions.count, assumptions.count)
+            let symCount = declForSym.count
+            var reachable = [Bool](repeating: false, count: symCount)
+            var keptDefs = [Bool](repeating: false, count: limit)
+            var needsArrays = negatedFormula.contains("(Array ")
             var worklist: [Int] = []
-            for (idx, a) in index.assumptions.enumerated() where !index.isDefAssumption[idx] {
-                if index.assumptionIsArray[idx] { needsArrays = true }
-                for id in Verifier.scanSymbolIDs(in: a, symToID: index.symToID) where !reachable[id] {
+            worklist.reserveCapacity(min(symCount, 64))
+
+            for entry in nonDefAssumptionSyms where entry.idx < limit {
+                if assumptionIsArray[entry.idx] { needsArrays = true }
+                for id in entry.syms where !reachable[id] {
                     reachable[id] = true
                     worklist.append(id)
                 }
             }
-            var cursor = 0
-            while cursor < worklist.count {
-                let id = worklist[cursor]
-                cursor += 1
-                if index.declIsArray[id] { needsArrays = true }
-                let defIdx = index.defIdxForSym[id]
-                if defIdx >= 0 {
-                    keptDefs[defIdx] = true
-                    if index.assumptionIsArray[defIdx] { needsArrays = true }
-                    for dep in index.defDepsForSym[id] where !reachable[dep] {
-                        reachable[dep] = true
-                        worklist.append(dep)
-                    }
-                }
-            }
-        }
-
-        func slice(negatedFormula: String) -> SlicedContext {
-            var reachable = coreReachable
-            var keptDefs = coreKeptDefs
-            var needsArrays = coreNeedsArrays || negatedFormula.contains("(Array ")
-            var worklist: [Int] = []
-
             for id in Verifier.scanSymbolIDs(in: negatedFormula, symToID: symToID) where !reachable[id] {
                 reachable[id] = true
                 worklist.append(id)
@@ -148,7 +117,7 @@ extension Verifier {
                 cursor += 1
                 if declIsArray[id] { needsArrays = true }
                 let defIdx = defIdxForSym[id]
-                if defIdx >= 0 {
+                if defIdx >= 0 && defIdx < limit {
                     keptDefs[defIdx] = true
                     if assumptionIsArray[defIdx] { needsArrays = true }
                     for dep in defDepsForSym[id] where !reachable[dep] {
@@ -159,14 +128,14 @@ extension Verifier {
             }
 
             var keptDecls: [String] = []
-            keptDecls.reserveCapacity(declForSym.count)
-            for id in 0 ..< declForSym.count where reachable[id] {
+            keptDecls.reserveCapacity(worklist.count)
+            for id in 0 ..< symCount where reachable[id] {
                 keptDecls.append(declForSym[id])
             }
 
             var keptAssumptions: [String] = []
-            keptAssumptions.reserveCapacity(assumptions.count)
-            for idx in 0 ..< assumptions.count where !isDefAssumption[idx] || keptDefs[idx] {
+            keptAssumptions.reserveCapacity(limit)
+            for idx in 0 ..< limit where !isDefAssumption[idx] || keptDefs[idx] {
                 keptAssumptions.append(assumptions[idx])
             }
 

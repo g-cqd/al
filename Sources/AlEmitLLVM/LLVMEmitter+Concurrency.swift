@@ -244,6 +244,27 @@ extension LLVMEmitter {
                 ir.emit("store atomic \(irTy) \(val), ptr \(gep) release, align \(align)")
                 return "0"
 
+            case "load_seq_cst":
+                let dst = ir.fresh("aload_sc")
+                ir.emit("\(dst) = load atomic \(irTy), ptr \(gep) seq_cst, align \(align)")
+                return dst
+
+            case "store_seq_cst":
+                guard let first = args.first?.value else { return "0" }
+                let raw = emitExpr(first, hint: valueType, into: &ir)
+                let val = coerceValue(
+                    raw,
+                    from: inferExprType(first, ir: ir, hint: valueType),
+                    to: valueType,
+                    into: &ir
+                )
+                ir.emit("store atomic \(irTy) \(val), ptr \(gep) seq_cst, align \(align)")
+                return "0"
+
+            case "fence_seq_cst":
+                ir.emit("fence seq_cst")
+                return "0"
+
             case "fetch_add", "fetch_sub":
                 guard let first = args.first?.value else { return "0" }
                 let raw = emitExpr(first, hint: valueType, into: &ir)
@@ -255,7 +276,7 @@ extension LLVMEmitter {
                 )
                 let op = methodName == "fetch_add" ? "add" : "sub"
                 let old = ir.fresh("armw")
-                ir.emit("\(old) = atomicrmw \(op) ptr \(gep), \(irTy) \(val) acq_rel, align \(align)")
+                ir.emit("\(old) = atomicrmw \(op) ptr \(gep), \(irTy) \(val) seq_cst, align \(align)")
                 return old
 
             case "compare_exchange":
@@ -278,7 +299,7 @@ extension LLVMEmitter {
                 )
                 let pair = ir.fresh("cmpxchg")
                 let ok = ir.fresh("cxok")
-                ir.emit("\(pair) = cmpxchg ptr \(gep), \(irTy) \(exp), \(irTy) \(des) acq_rel acquire, align \(align)")
+                ir.emit("\(pair) = cmpxchg ptr \(gep), \(irTy) \(exp), \(irTy) \(des) seq_cst seq_cst, align \(align)")
                 ir.emit("\(ok) = extractvalue { \(irTy), i1 } \(pair), 1")
                 return ok
 

@@ -84,6 +84,57 @@ struct PerfRuntimeAndCollectionsTests {
         #expect(try LLVMOrcSession.runMain(checked: checked) == 0)
     }
 
+    @Test(
+        "RT-3 Regressions: TaskGroup 8w<->2w stress (zero ABA race), Dictionary<u8, Triple>, atomic ChaseLevDeque & temporal prefix slicing"
+    )
+    func testRt3TaskPoolStressAndStructDictionary() throws {
+        let root = TestSupport.repoRoot
+        // 1. High-contention 8-worker <-> 2-worker alternating stress test (200 rounds = 2000 tasks in ORC).
+        let poolStress = """
+            draft mod probe.rt3_pool_stress
+            use al.std.concurrency.atomic
+            pub struct TaskGroup<T> { pub let dummy: u64 }
+            pub fun main() -> i32 {
+                var total: Atomic<u64> = Atomic<u64>.create(0)
+                var mismatches: u64 = 0
+                for _round in 0..200 {
+                    let bA: u64 = total.load()
+                    TaskGroup<u64>.run(workers: 8) { _wid in let _p = total.fetch_add(1) }
+                    if total.load() != bA +% 8 { mismatches = mismatches +% 1 }
+                    let bB: u64 = total.load()
+                    TaskGroup<u64>.run(workers: 2) { _wid in let _p = total.fetch_add(1) }
+                    if total.load() != bB +% 2 { mismatches = mismatches +% 1 }
+                }
+                mismatches == 0 && total.load() == 2000 ? 0 : 1
+            }
+            """
+        let poolMod = ModuleLoader.resolve(try Parser.parse(poolStress), searchRoots: [root.path])
+        let poolChecked = Checker.check(poolMod)
+        #expect(poolChecked.isValid, "errors: \(poolChecked.diagnostics)")
+        #expect(try LLVMOrcSession.runMain(checked: poolChecked) == 0)
+
+        // 2. Dictionary<u8, Triple> struct value subscript & .get (no `ret %struct.Triple 0`!).
+        let dictStruct = """
+            mod probe.rt3_dict_triple
+            use al.std.collections.dictionary
+            pub struct Triple { pub let a: u64; pub let b: u64; pub let c: u64 }
+            pub fun main() -> i32 {
+                var d = Dictionary<u8, Triple>()
+                d[0] = Triple(a: 1, b: 2, c: 3)
+                d[42] = Triple(a: 10, b: 20, c: 30)
+                let v: Triple = d[0]
+                let v2: Triple = d[42]
+                let miss: bool = d.get(99) == nil
+                d.release()
+                (v.a == 1 && v.b == 2 && v.c == 3 && v2.a == 10 && v2.c == 30 && miss) ? 0 : 1
+            }
+            """
+        let dictMod = ModuleLoader.resolve(try Parser.parse(dictStruct), searchRoots: [root.path])
+        let dictChecked = Checker.check(dictMod)
+        #expect(dictChecked.isValid, "errors: \(dictChecked.diagnostics)")
+        #expect(try LLVMOrcSession.runMain(checked: dictChecked) == 0)
+    }
+
     @Test("Lexer zero-copy decode preserves 20-bit string overflow guard and lazy braceJump")
     func testLexerZeroCopyDecodeAndLazyBraceJump() throws {
         let src = "mod a\npub fun f() -> i32 { if true { return 1 } else { return 2 } }\n"

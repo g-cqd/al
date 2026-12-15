@@ -88,7 +88,7 @@ extension Checker {
                 case "makeSpan": return .span(.u8)
                 case "makeSpanU32": return .span(.u32)
                 case "makeSpanU64": return .span(.u64)
-                case "free", "store", "store_u8", "store_u64", "trap": return .void
+                case "free", "store", "store_u8", "store_u64", "atomic_store_u64", "trap": return .void
                 default: return .u64
             }
         }

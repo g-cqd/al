@@ -1,20 +1,21 @@
-/// Lock-free Chase-Lev Work-Stealing Deque (`ChaseLevDeque`) with Hardware `Atomic<u64>` CAS Ordering.
+/// Lock-free Chase-Lev Work-Stealing Deque (`ChaseLevDeque`) with C11/LLVM `seq_cst` & Atomic Ring Slots.
 ///
-/// Implements the classic Chase-Lev (SPAA 2005) / Le et al. (PPoPP 2013) C11/ARM64 LSE work-stealing deque:
-/// - **Owner-thread `pushLocal`:** release store of `bottom = bot + 1` after writing `ring[bot & mask]`
-///   (`STLR` on ARM64 LSE) so any thief observing the new `bottom` sees the written task payload.
-/// - **Owner-thread `popLocal`:** decrements `bottom` with release store, loads `top` with acquire (`LDAR`),
-///   and on the **last-element race (`top == nextBot`)** arbitrates with thieves via hardware
-///   `top.compare_exchange(expected: top, desired: top +% 1)` (`CASAL` on ARM64 LSE) — guaranteeing
-///   exactly-once execution of every pushed task with zero data races or duplicate pops!
-/// - **Thief-thread `stealFifo`:** loads `top` (acquire), loads `bottom` (acquire), speculatively reads
-///   `ring[top & mask]`, and claims the slot via `top.compare_exchange(expected: top, desired: top +% 1)`
-///   (`CASAL`) — lock-free FIFO steal with zero mutexes!
+/// Implements the exact Le, Pop, Cohen & Zappa Nardelli (PPoPP 2013) C11/ARM64 Chase-Lev deque:
+/// - **Atomic ring slot accesses:** `RawBuf.atomic_store_u64` / `RawBuf.atomic_load_u64` (`monotonic`, align 8)
+///   eliminate C11/LLVM data-race UB when a preempted thief speculatively reads `ring[top & mask]` while
+///   the owner wraps around and overwrites the slot!
+/// - **Owner-thread `pushLocal`:** atomic store of `ring[bot & mask]` followed by release `bottom.store(bot +% 1)`
+///   (`STLR` on ARM64 LSE).
+/// - **Owner-thread `popLocal`:** `seq_cst` `bottom.fetch_sub(1)` followed by `seq_cst` `top.load_seq_cst()`
+///   establishes the strict C11/LLVM total order between `popLocal` and `stealFifo`; last-element races
+///   (`top == nextBot`) arbitrate via `seq_cst` `top.compare_exchange(expected: top, desired: top +% 1)` (`CASAL`).
+/// - **Thief-thread `stealFifo`:** `seq_cst` `top.load_seq_cst()` -> `acquire` `bottom.load()` ->
+///   atomic speculative load of `ring[top & mask]` -> `seq_cst` `top.compare_exchange` (`CASAL`).
 proven mod al.std.concurrency.worksteal
 
 use al.std.concurrency.atomic
 
-/// Verified Chase-Lev work-stealing deque index algebra & lock-free hardware-atomic ring buffer (`capacity = 2^k`).
+/// Verified Chase-Lev work-stealing deque index algebra & lock-free C11/LLVM-sound ring buffer (`capacity = 2^k`).
 pub struct ChaseLevDeque {
     /// Computes the circular ring index `cursor & (capacity - 1)` for a power-of-two `capacity`.
     pub fun slotIndex(cursor: u64, capacity: u64) -> u64
@@ -48,7 +49,7 @@ pub struct ChaseLevDeque {
     }
 
     /// Owner-thread LIFO push into ring buffer `ring` (power-of-two capacity `<= ring.count`).
-    /// Uses `top.load()` (acquire) and `bottom.store(bot +% 1)` (release `STLR`) after writing `ring[idx]`.
+    /// Writes `ring[idx]` via `RawBuf.atomic_store_u64` (zero C11 data-race UB) then publishes `bottom` release.
     pub fun pushLocal(
         mut ring: Span<u64>,
         mut topAtom: Atomic<u64>,
@@ -56,7 +57,7 @@ pub struct ChaseLevDeque {
         taskID: u64
     ) -> bool
     spec {
-        effects no_alloc, no_recursion
+        effects no_alloc, no_recursion, unsafe
         requires ring.count >= 1 && ring.count <= 65536
         requires (ring.count & (ring.count - 1)) == 0
     } {
@@ -64,15 +65,15 @@ pub struct ChaseLevDeque {
         let bot: u64 = bottomAtom.load()
         let top: u64 = topAtom.load()
         if !ChaseLevDeque.canPush(top: top, bottom: bot, capacity: cap) { return false }
-        let idx: usize = ChaseLevDeque.slotIndex(cursor: bot, capacity: cap) as usize
-        ring[idx] = taskID
+        let idx: u64 = ChaseLevDeque.slotIndex(cursor: bot, capacity: cap)
+        RawBuf.atomic_store_u64(ring, at: idx, taskID)
         bottomAtom.store(bot +% 1)
         true
     }
 
     /// Owner-thread LIFO pop (`outTask[0]` receives the popped task ID).
-    /// Arbitrates the last-element race (`top == nextBot`) via hardware `topAtom.compare_exchange` (`CASAL`)
-    /// so a concurrent `stealFifo` and `popLocal` can NEVER both claim the final element!
+    /// Establishes the Le et al. (PPoPP 2013) `seq_cst` total order (`fetch_sub` seq_cst + `load_seq_cst`)
+    /// and arbitrates the last-element race via `seq_cst` `compare_exchange`.
     pub fun popLocal(
         _ ring: Span<u64>,
         mut topAtom: Atomic<u64>,
@@ -80,7 +81,7 @@ pub struct ChaseLevDeque {
         mut outTask: Span<u64>
     ) -> bool
     spec {
-        effects no_alloc, no_recursion
+        effects no_alloc, no_recursion, unsafe
         requires ring.count >= 1 && ring.count <= 65536
         requires (ring.count & (ring.count - 1)) == 0
         requires outTask.count >= 1
@@ -88,17 +89,17 @@ pub struct ChaseLevDeque {
         let bot: u64 = bottomAtom.load()
         if bot == 0 { return false }
         let nextBot: u64 = bot - 1
-        // Publish decremented bottom via seq-cst RMW (strong full barrier on ARM64 LSE: `SWPAL`/`STLR`+`LDAR`).
+        // `seq_cst` decrement + `seq_cst` load of `top` prevents store-load reordering on ARM64 & x86-64!
         let _prevBot: u64 = bottomAtom.fetch_sub(1)
-        let top: u64 = topAtom.load()
+        let top: u64 = topAtom.load_seq_cst()
         if top < nextBot {
-            let idx: usize = ChaseLevDeque.slotIndex(cursor: nextBot, capacity: ring.count as u64) as usize
-            outTask[0] = ring[idx]
+            let idx: u64 = ChaseLevDeque.slotIndex(cursor: nextBot, capacity: ring.count as u64)
+            outTask[0] = RawBuf.atomic_load_u64(ring, at: idx)
             return true
         }
         if top == nextBot {
-            let idx: usize = ChaseLevDeque.slotIndex(cursor: nextBot, capacity: ring.count as u64) as usize
-            let task: u64 = ring[idx]
+            let idx: u64 = ChaseLevDeque.slotIndex(cursor: nextBot, capacity: ring.count as u64)
+            let task: u64 = RawBuf.atomic_load_u64(ring, at: idx)
             let won: bool = topAtom.compare_exchange(expected: top, desired: top +% 1)
             bottomAtom.store(top +% 1)
             if won {
@@ -107,13 +108,13 @@ pub struct ChaseLevDeque {
             }
             return false
         }
-        // Deque was already empty (`top > nextBot`): restore `bottom = top`.
         bottomAtom.store(top)
         false
     }
 
     /// Thief-thread lock-free FIFO steal (`outTask[0]` receives the stolen task ID).
-    /// Claims `top` via hardware `topAtom.compare_exchange` (`CASAL`); returns `false` on empty or CAS contention.
+    /// Uses `seq_cst` `top.load_seq_cst()`, `acquire` `bottom.load()`, atomic speculative ring load,
+    /// and `seq_cst` `top.compare_exchange`.
     pub fun stealFifo(
         _ ring: Span<u64>,
         mut topAtom: Atomic<u64>,
@@ -121,16 +122,16 @@ pub struct ChaseLevDeque {
         mut outTask: Span<u64>
     ) -> bool
     spec {
-        effects no_alloc, no_recursion
+        effects no_alloc, no_recursion, unsafe
         requires ring.count >= 1 && ring.count <= 65536
         requires (ring.count & (ring.count - 1)) == 0
         requires outTask.count >= 1
     } {
-        let top: u64 = topAtom.load()
+        let top: u64 = topAtom.load_seq_cst()
         let bot: u64 = bottomAtom.load()
         if top >= bot { return false }
-        let idx: usize = ChaseLevDeque.slotIndex(cursor: top, capacity: ring.count as u64) as usize
-        let task: u64 = ring[idx]
+        let idx: u64 = ChaseLevDeque.slotIndex(cursor: top, capacity: ring.count as u64)
+        let task: u64 = RawBuf.atomic_load_u64(ring, at: idx)
         if topAtom.compare_exchange(expected: top, desired: top +% 1) {
             outTask[0] = task
             return true
@@ -153,7 +154,7 @@ pub struct ChaseLevDeque {
     }
 }
 
-test "ChaseLevDeque atomic LIFO owner pop + CAS FIFO thief steal + last-element arbitration" {
+test "ChaseLevDeque C11 seq_cst atomic LIFO pop + atomic-ring CAS FIFO steal + last-element arbitration" {
     var ring: Span<u64> = StackBuf.alloc_u64(4)
     var topAtom: Atomic<u64> = Atomic<u64>.create(0)
     var botAtom: Atomic<u64> = Atomic<u64>.create(0)
@@ -161,10 +162,8 @@ test "ChaseLevDeque atomic LIFO owner pop + CAS FIFO thief steal + last-element 
     let p1: bool = ChaseLevDeque.pushLocal(mut ring, mut topAtom, mut botAtom, taskID: 101)
     let p2: bool = ChaseLevDeque.pushLocal(mut ring, mut topAtom, mut botAtom, taskID: 202)
     let p3: bool = ChaseLevDeque.pushLocal(mut ring, mut topAtom, mut botAtom, taskID: 303)
-    // Thief steals oldest (FIFO -> 101 via hardware CAS)
     let s1: bool = ChaseLevDeque.stealFifo(ring, mut topAtom, mut botAtom, mut out)
     let vSteal: u64 = out[0]
-    // Owner pops newest (LIFO -> 303), then last element (202 via hardware CAS), then empty!
     let l1: bool = ChaseLevDeque.popLocal(ring, mut topAtom, mut botAtom, mut out)
     let vPop1: u64 = out[0]
     let l2: bool = ChaseLevDeque.popLocal(ring, mut topAtom, mut botAtom, mut out)

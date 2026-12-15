@@ -3,29 +3,33 @@ internal import AlParse
 
 /// Reusable persistent worker pool runtime emitted into LLVM IR whenever `TaskGroup<T>.run` is used.
 ///
-/// Replaces per-call `pthread_create` + `pthread_join` (~10–25 µs/task syscall overhead) with a
-/// persistent lazy-initialized worker pool backed by cache-line-padded 128-byte slots, an atomic
-/// generation broadcast + spin-then-yield wakeup, and an atomic completion counter (caller runs
-/// worker 0 inline!).
-/// - **Thread-safety:** Concurrent/nested `TaskGroup.run` calls serialize cleanly via an atomic
-///   try-acquire on `@__al_tg_pool_busy`: the primary holder uses the persistent pool at **< 300 ns/task**,
-///   while any concurrent nested `TaskGroup.run` falls back cleanly to stack-allocated `pthread_create`/`join`
-///   with zero deadlock and zero shared-state race!
+/// **Zero-ABA Per-Worker Wakeup Design (closes RT-3 CRITICAL-1 & CRITICAL-2):**
+/// - Each worker `wid ∈ 1..63` owns its **own** 128-byte cache-line-aligned state slot
+///   (`@__al_tg_wstate[wid]` = `[16 x i64]` = 128 bytes):
+///     - `slot[0]` (`i64`): per-worker monotonic `reqGen` (written release by dispatcher ONLY for active `wid < workerCount`)
+///     - `slot[1]` (`i64`): per-worker `ackGen` (written release by worker ONLY after completing `fn(arg)`!)
+/// - **Zero ABA / zero generation-skipping / zero stack UAF:**
+///   - Idle workers (`wid >= workerCount`) are NEVER woken, so they NEVER observe or race on `fn`/`args`!
+///   - Every active worker `1..<workerCount` MUST write `ackGen = reqGen` (release) before the caller
+///     returns and tears down `%tg_args`, guaranteeing strict happens-before with zero spurious wakeups!
+/// - **Safe shutdown & restart:** `@__al_tg_pool_shutdown` stops all workers, joins every thread, and
+///   resets `stop = 0`, `ready = 0`, `init = 0`, and all per-worker `reqGen`/`ackGen` to `0` so a
+///   subsequent `TaskGroup.run` after shutdown starts cleanly without hanging!
+/// - **Nested/concurrent safety:** Concurrent or nested `TaskGroup.run` calls try-acquire `@__al_tg_pool_busy`;
+///   secondary callers cleanly fall back to stack-allocated `pthread_create`/`pthread_join`.
 extension LLVMEmitter {
     static let taskGroupPoolIR: String = """
-        @__al_tg_pool_init = internal global i32 0, align 128
-        @__al_tg_pool_busy = internal global i32 0, align 128
-        @__al_tg_pool_gen  = internal global i64 0, align 128
-        @__al_tg_pool_done = internal global i64 0, align 128
-        @__al_tg_pool_ready = internal global i64 0, align 128
-        @__al_tg_pool_stop = internal global i32 0, align 128
-        @__al_tg_pool_fn   = internal global ptr null, align 8
-        @__al_tg_pool_args = internal global ptr null, align 8
+        @__al_tg_pool_init   = internal global i32 0, align 128
+        @__al_tg_pool_busy   = internal global i32 0, align 128
+        @__al_tg_pool_stop   = internal global i32 0, align 128
+        @__al_tg_pool_fn     = internal global ptr null, align 8
+        @__al_tg_pool_args   = internal global ptr null, align 8
         @__al_tg_pool_stride = internal global i64 0, align 8
-        @__al_tg_pool_cnt  = internal global i64 0, align 8
-        @__al_tg_pool_th   = internal global [64 x ptr] zeroinitializer, align 8
-        @__al_tg_pool_wids = internal global [64 x i64] zeroinitializer, align 8
-        @llvm.global_dtors = appending global [1 x { i32, ptr, ptr }] [{ i32, ptr, ptr } { i32 65535, ptr @__al_tg_pool_shutdown, ptr null }]
+        @__al_tg_pool_th     = internal global [64 x ptr] zeroinitializer, align 8
+        @__al_tg_pool_wids   = internal global [64 x i64] zeroinitializer, align 8
+        ; 64 cache-line-isolated 128-byte per-worker slots: [0]=reqGen, [1]=ackGen (zero false sharing!)
+        @__al_tg_wstate      = internal global [64 x [16 x i64]] zeroinitializer, align 128
+        @llvm.global_dtors   = appending global [1 x { i32, ptr, ptr }] [{ i32, ptr, ptr } { i32 65535, ptr @__al_tg_pool_shutdown, ptr null }]
 
         define void @__al_tg_pool_shutdown() nounwind {
         entry:
@@ -35,7 +39,6 @@ extension LLVMEmitter {
 
         stop_all:
           store atomic i32 1, ptr @__al_tg_pool_stop release, align 128
-          %g = atomicrmw add ptr @__al_tg_pool_gen, i64 1 acq_rel, align 128
           %i_slot = alloca i64, align 8
           store i64 1, ptr %i_slot, align 8
           %limit = sext i32 %cur to i64
@@ -49,12 +52,25 @@ extension LLVMEmitter {
         jn_body:
           %tp = getelementptr inbounds [64 x ptr], ptr @__al_tg_pool_th, i64 0, i64 %i
           %th = load ptr, ptr %tp, align 8
+          %th_valid = icmp ne ptr %th, null
+          br i1 %th_valid, label %do_join, label %skip_join
+
+        do_join:
           %rc = call i32 @pthread_join(ptr %th, ptr null)
+          store ptr null, ptr %tp, align 8
+          br label %skip_join
+
+        skip_join:
+          %req_p = getelementptr inbounds [64 x [16 x i64]], ptr @__al_tg_wstate, i64 0, i64 %i, i64 0
+          %ack_p = getelementptr inbounds [64 x [16 x i64]], ptr @__al_tg_wstate, i64 0, i64 %i, i64 1
+          store atomic i64 0, ptr %req_p release, align 128
+          store atomic i64 0, ptr %ack_p release, align 8
           %i_next = add i64 %i, 1
           store i64 %i_next, ptr %i_slot, align 8
           br label %jn_head
 
         jn_done:
+          store atomic i32 0, ptr @__al_tg_pool_stop release, align 128
           store atomic i32 0, ptr @__al_tg_pool_init release, align 128
           br label %done
 
@@ -65,13 +81,11 @@ extension LLVMEmitter {
         define internal ptr @__al_tg_pool_loop(ptr %id_ptr) nounwind {
         entry:
           %wid = load i64, ptr %id_ptr, align 8
+          %req_p = getelementptr inbounds [64 x [16 x i64]], ptr @__al_tg_wstate, i64 0, i64 %wid, i64 0
+          %ack_p = getelementptr inbounds [64 x [16 x i64]], ptr @__al_tg_wstate, i64 0, i64 %wid, i64 1
           %seen_slot = alloca i64, align 8
           %spin_slot = alloca i32, align 4
-          ; Seed `%seen` with the generation at spawn time, then signal `@__al_tg_pool_ready`
-          ; BEFORE the caller can increment `@__al_tg_pool_gen` (eliminating any spawn-vs-broadcast race!).
-          %init_gen = load atomic i64, ptr @__al_tg_pool_gen acquire, align 128
-          store i64 %init_gen, ptr %seen_slot, align 8
-          %prev_rdy = atomicrmw add ptr @__al_tg_pool_ready, i64 1 acq_rel, align 128
+          store i64 0, ptr %seen_slot, align 8
           br label %wait_head
 
         wait_head:
@@ -80,14 +94,14 @@ extension LLVMEmitter {
           br label %poll
 
         poll:
+          %req = load atomic i64, ptr %req_p acquire, align 128
+          %has_work = icmp ugt i64 %req, %seen
+          br i1 %has_work, label %run_work, label %check_stop
+
+        check_stop:
           %stop_now = load atomic i32, ptr @__al_tg_pool_stop acquire, align 128
           %should_exit = icmp ne i32 %stop_now, 0
-          br i1 %should_exit, label %exit_worker, label %check_gen
-
-        check_gen:
-          %gen = load atomic i64, ptr @__al_tg_pool_gen acquire, align 128
-          %has_work = icmp ugt i64 %gen, %seen
-          br i1 %has_work, label %dispatch, label %spin_step
+          br i1 %should_exit, label %exit_worker, label %spin_step
 
         spin_step:
           %sc = load i32, ptr %spin_slot, align 4
@@ -100,37 +114,28 @@ extension LLVMEmitter {
           %yr = call i32 @sched_yield()
           br label %poll
 
-        dispatch:
-          %stop_d = load atomic i32, ptr @__al_tg_pool_stop acquire, align 128
-          %exit_d = icmp ne i32 %stop_d, 0
-          br i1 %exit_d, label %exit_worker, label %dispatch_live
-
-        dispatch_live:
-          store i64 %gen, ptr %seen_slot, align 8
-          %cnt = load i64, ptr @__al_tg_pool_cnt, align 8
-          %active = icmp slt i64 %wid, %cnt
-          br i1 %active, label %run_work, label %wait_head
-
         run_work:
+          store i64 %req, ptr %seen_slot, align 8
           %fn = load ptr, ptr @__al_tg_pool_fn, align 8
           %base = load ptr, ptr @__al_tg_pool_args, align 8
           %stride = load i64, ptr @__al_tg_pool_stride, align 8
           %off = mul i64 %wid, %stride
           %arg_p = getelementptr inbounds i8, ptr %base, i64 %off
           %res = call ptr %fn(ptr %arg_p)
-          %prev_done = atomicrmw add ptr @__al_tg_pool_done, i64 1 acq_rel, align 128
+          store atomic i64 %req, ptr %ack_p release, align 8
           br label %wait_head
 
         exit_worker:
           ret ptr null
         }
 
-        define internal void @__al_tg_pool_ensure(i64 %need) nounwind {
+        ; Ensures workers 1..<need are spawned. Returns 1 on success, 0 if pthread_create failed.
+        define internal i32 @__al_tg_pool_ensure(i64 %need) nounwind {
         entry:
           %cur = load atomic i32, ptr @__al_tg_pool_init acquire, align 128
           %need32 = trunc i64 %need to i32
           %enough = icmp sge i32 %cur, %need32
-          br i1 %enough, label %done, label %spawn_init
+          br i1 %enough, label %ok, label %spawn_init
 
         spawn_init:
           %i_slot = alloca i64, align 8
@@ -146,30 +151,34 @@ extension LLVMEmitter {
           br i1 %more, label %sp_body, label %sp_finish
 
         sp_body:
+          %req_p = getelementptr inbounds [64 x [16 x i64]], ptr @__al_tg_wstate, i64 0, i64 %i, i64 0
+          %ack_p = getelementptr inbounds [64 x [16 x i64]], ptr @__al_tg_wstate, i64 0, i64 %i, i64 1
+          store atomic i64 0, ptr %req_p release, align 128
+          store atomic i64 0, ptr %ack_p release, align 8
           %wp = getelementptr inbounds [64 x i64], ptr @__al_tg_pool_wids, i64 0, i64 %i
           store i64 %i, ptr %wp, align 8
           %tp = getelementptr inbounds [64 x ptr], ptr @__al_tg_pool_th, i64 0, i64 %i
+          store ptr null, ptr %tp, align 8
           %rc = call i32 @pthread_create(ptr %tp, ptr null, ptr @__al_tg_pool_loop, ptr %wp)
+          %failed = icmp ne i32 %rc, 0
+          br i1 %failed, label %sp_fail, label %sp_next
+
+        sp_next:
           %i_next = add i64 %i, 1
           store i64 %i_next, ptr %i_slot, align 8
           br label %sp_head
 
+        sp_fail:
+          %i_cur32 = trunc i64 %i to i32
+          store atomic i32 %i_cur32, ptr @__al_tg_pool_init release, align 128
+          ret i32 0
+
         sp_finish:
-          ; Wait until all newly spawned workers have captured `%init_gen` so none miss the upcoming broadcast!
-          %need_rdy = sub i64 %need, 1
-          br label %rdy_wait
-
-        rdy_wait:
-          %cur_rdy = load atomic i64, ptr @__al_tg_pool_ready acquire, align 128
-          %rdy_ok = icmp sge i64 %cur_rdy, %need_rdy
-          br i1 %rdy_ok, label %rdy_done, label %rdy_wait
-
-        rdy_done:
           store atomic i32 %need32, ptr @__al_tg_pool_init release, align 128
-          br label %done
+          br label %ok
 
-        done:
-          ret void
+        ok:
+          ret i32 1
         }
         """
 
@@ -203,6 +212,76 @@ extension LLVMEmitter {
         ir.label(prepDone)
     }
 
+    private static func emitPoolWakeAndJoin(
+        workerCount: String,
+        idxSlot: String,
+        fnName: String,
+        argsArr: String,
+        into ir: inout IRBuilder
+    ) {
+        // Wake ONLY active workers 1..<workerCount by incrementing each worker's own `@__al_tg_wstate[w][0]` (release).
+        let wkHead = ir.freshLabel("tg_wk_h")
+        let wkBody = ir.freshLabel("tg_wk_b")
+        let wkDone = ir.freshLabel("tg_wk_d")
+        ir.emit("store i64 1, ptr \(idxSlot)")
+        ir.emitTerminator("br label %\(wkHead)")
+        ir.label(wkHead)
+        let wi = ir.fresh("wi")
+        let wcmp = ir.fresh("wcmp")
+        ir.emit("\(wi) = load i64, ptr \(idxSlot)")
+        ir.emit("\(wcmp) = icmp slt i64 \(wi), \(workerCount)")
+        ir.emitTerminator("br i1 \(wcmp), label %\(wkBody), label %\(wkDone)")
+        ir.label(wkBody)
+        let wReqP = ir.fresh("wreq_p")
+        let wOld = ir.fresh("wreq_old")
+        let wNext = ir.fresh("wreq_new")
+        let wiNext = ir.fresh("wi_next")
+        ir.emit("\(wReqP) = getelementptr inbounds [64 x [16 x i64]], ptr @__al_tg_wstate, i64 0, i64 \(wi), i64 0")
+        ir.emit("\(wOld) = load i64, ptr \(wReqP), align 128")
+        ir.emit("\(wNext) = add i64 \(wOld), 1")
+        ir.emit("store atomic i64 \(wNext), ptr \(wReqP) release, align 128")
+        ir.emit("\(wiNext) = add i64 \(wi), 1")
+        ir.emit("store i64 \(wiNext), ptr \(idxSlot)")
+        ir.emitTerminator("br label %\(wkHead)")
+
+        ir.label(wkDone)
+        // Execute worker 0 inline while workers 1..<workerCount run in parallel!
+        let rPool0 = ir.fresh("tg_p0")
+        ir.emit("\(rPool0) = call ptr \(fnName)(ptr \(argsArr))")
+
+        // Wait for EVERY active worker 1..<workerCount to acknowledge its exact `reqGen` via acquire load on `ackGen`.
+        let jHead = ir.freshLabel("tg_ack_h")
+        let jSpin = ir.freshLabel("tg_ack_spin")
+        let jNext = ir.freshLabel("tg_ack_next")
+        let jDone = ir.freshLabel("tg_ack_d")
+        ir.emit("store i64 1, ptr \(idxSlot)")
+        ir.emitTerminator("br label %\(jHead)")
+        ir.label(jHead)
+        let ji = ir.fresh("ji")
+        let jcmp = ir.fresh("jcmp")
+        ir.emit("\(ji) = load i64, ptr \(idxSlot)")
+        ir.emit("\(jcmp) = icmp slt i64 \(ji), \(workerCount)")
+        ir.emitTerminator("br i1 \(jcmp), label %\(jSpin), label %\(jDone)")
+        ir.label(jSpin)
+        let jReqP = ir.fresh("jreq_p")
+        let jAckP = ir.fresh("jack_p")
+        let jExp = ir.fresh("jexp")
+        let jGot = ir.fresh("jgot")
+        let jOk = ir.fresh("jok")
+        ir.emit("\(jReqP) = getelementptr inbounds [64 x [16 x i64]], ptr @__al_tg_wstate, i64 0, i64 \(ji), i64 0")
+        ir.emit("\(jAckP) = getelementptr inbounds [64 x [16 x i64]], ptr @__al_tg_wstate, i64 0, i64 \(ji), i64 1")
+        ir.emit("\(jExp) = load i64, ptr \(jReqP), align 128")
+        ir.emit("\(jGot) = load atomic i64, ptr \(jAckP) acquire, align 8")
+        ir.emit("\(jOk) = icmp eq i64 \(jGot), \(jExp)")
+        ir.emitTerminator("br i1 \(jOk), label %\(jNext), label %\(jSpin)")
+        ir.label(jNext)
+        let jiNext = ir.fresh("ji_next")
+        ir.emit("\(jiNext) = add i64 \(ji), 1")
+        ir.emit("store i64 \(jiNext), ptr \(idxSlot)")
+        ir.emitTerminator("br label %\(jHead)")
+        ir.label(jDone)
+    }
+
     static func emitPooledDispatchOrFallback(
         argTyName: String,
         fnName: String,
@@ -224,7 +303,7 @@ extension LLVMEmitter {
             captures: captures,
             into: &ir
         )
-        // Fast path: 1 worker -> run worker 0 directly inline with zero atomics!
+
         let onlyOne = ir.fresh("tg_one")
         let inlineLbl = ir.freshLabel("tg_inline")
         let multiLbl = ir.freshLabel("tg_multi")
@@ -238,17 +317,24 @@ extension LLVMEmitter {
         ir.emitTerminator("br label %\(exitLbl)")
 
         ir.label(multiLbl)
-        // Try acquiring the persistent pool via atomic cmpxchg (0 -> 1); nested concurrent groups fall back to pthreads.
         let busyPair = ir.fresh("pool_cas")
         let gotPool = ir.fresh("got_pool")
         let poolLbl = ir.freshLabel("tg_pool")
+        let poolGoLbl = ir.freshLabel("tg_pool_go")
+        let poolFailLbl = ir.freshLabel("tg_pool_fail")
         let fbLbl = ir.freshLabel("tg_fb")
         ir.emit("\(busyPair) = cmpxchg ptr @__al_tg_pool_busy, i32 0, i32 1 acq_rel acquire, align 128")
         ir.emit("\(gotPool) = extractvalue { i32, i1 } \(busyPair), 1")
         ir.emitTerminator("br i1 \(gotPool), label %\(poolLbl), label %\(fbLbl)")
 
         ir.label(poolLbl)
-        ir.emit("call void @__al_tg_pool_ensure(i64 \(workerCount))")
+        let ensOk = ir.fresh("ens_ok")
+        let ensBool = ir.fresh("ens_b")
+        ir.emit("\(ensOk) = call i32 @__al_tg_pool_ensure(i64 \(workerCount))")
+        ir.emit("\(ensBool) = icmp ne i32 \(ensOk), 0")
+        ir.emitTerminator("br i1 \(ensBool), label %\(poolGoLbl), label %\(poolFailLbl)")
+
+        ir.label(poolGoLbl)
         let strideGep = ir.fresh("stride_p")
         let strideBytes = ir.fresh("stride_i")
         ir.emit("\(strideGep) = getelementptr inbounds \(argTyName), ptr null, i64 1")
@@ -256,27 +342,13 @@ extension LLVMEmitter {
         ir.emit("store ptr \(fnName), ptr @__al_tg_pool_fn, align 8")
         ir.emit("store ptr \(argsArr), ptr @__al_tg_pool_args, align 8")
         ir.emit("store i64 \(strideBytes), ptr @__al_tg_pool_stride, align 8")
-        ir.emit("store i64 \(workerCount), ptr @__al_tg_pool_cnt, align 8")
-        ir.emit("store atomic i64 0, ptr @__al_tg_pool_done release, align 128")
-        let oldGen = ir.fresh("gen_old")
-        ir.emit("\(oldGen) = atomicrmw add ptr @__al_tg_pool_gen, i64 1 acq_rel, align 128")
-        // Execute worker 0 inline while workers 1..<workerCount run in parallel on the pool!
-        let rPool0 = ir.fresh("tg_p0")
-        ir.emit("\(rPool0) = call ptr \(fnName)(ptr \(argsArr))")
-        let expectedDone = ir.fresh("exp_done")
-        ir.emit("\(expectedDone) = sub i64 \(workerCount), 1")
-        let waitDoneLbl = ir.freshLabel("tg_wait_done")
-        let poolRelLbl = ir.freshLabel("tg_pool_rel")
-        ir.emitTerminator("br label %\(waitDoneLbl)")
-        ir.label(waitDoneLbl)
-        let curDone = ir.fresh("cur_done")
-        let allDone = ir.fresh("all_done")
-        ir.emit("\(curDone) = load atomic i64, ptr @__al_tg_pool_done acquire, align 128")
-        ir.emit("\(allDone) = icmp sge i64 \(curDone), \(expectedDone)")
-        ir.emitTerminator("br i1 \(allDone), label %\(poolRelLbl), label %\(waitDoneLbl)")
-        ir.label(poolRelLbl)
+        emitPoolWakeAndJoin(workerCount: workerCount, idxSlot: idxSlot, fnName: fnName, argsArr: argsArr, into: &ir)
         ir.emit("store atomic i32 0, ptr @__al_tg_pool_busy release, align 128")
         ir.emitTerminator("br label %\(exitLbl)")
+
+        ir.label(poolFailLbl)
+        ir.emit("store atomic i32 0, ptr @__al_tg_pool_busy release, align 128")
+        ir.emitTerminator("br label %\(fbLbl)")
 
         ir.label(fbLbl)
         emitFallbackPthreads(

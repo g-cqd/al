@@ -328,7 +328,7 @@ extension LLVMEmitter {
         }
         if owner.hasPrefix("Atomic__") {
             if methodName == "compare_exchange" { return .bool }
-            if methodName == "store" { return .void }
+            if methodName == "store" || methodName == "store_seq_cst" || methodName == "fence_seq_cst" { return .void }
             return ir.structLayouts[owner]?.field("value")?.type
         }
         if owner.hasPrefix("Mutex__"), methodName == "with_lock" || methodName == "withLock" {
