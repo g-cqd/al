@@ -42,10 +42,27 @@ public struct PackageBuildResult: Sendable, Equatable {
     public let target: String
     public let entries: [PackageBuildEntry]
     public let lockfilePath: String
+    /// Non-nil when built with `lto: true`: path to the whole-program cross-module linked `.o` object.
+    public let ltoObjectPath: String?
+
+    public init(
+        rootPackage: String,
+        target: String,
+        entries: [PackageBuildEntry],
+        lockfilePath: String,
+        ltoObjectPath: String? = nil
+    ) {
+        self.rootPackage = rootPackage
+        self.target = target
+        self.entries = entries
+        self.lockfilePath = lockfilePath
+        self.ltoObjectPath = ltoObjectPath
+    }
 }
 
 /// Multi-package builder with capability auditing, content-addressed proof/build caching,
-/// 3-lane codegen (`macho` / `elf` / `llvm` / `wasm`), and deterministic `al.lock` generation.
+/// 3-lane codegen (`macho` / `elf` / `llvm` / `bc` / `wasm`), optional in-process whole-program LTO
+/// (`InProcessLLVM.linkBitcodeFilesAndCompile`), and deterministic `al.lock` generation.
 public enum PackageBuilder {
     private struct BuildEnv {
         let target: String
@@ -53,11 +70,20 @@ public enum PackageBuilder {
         let outDir: URL
     }
 
-    public static func build(packageDir: String, target: String = "macho") throws(PackageError) -> PackageBuildResult {
+    public static func build(
+        packageDir: String,
+        target: String = "macho",
+        lto: Bool = false
+    ) throws(PackageError) -> PackageBuildResult {
         let rootURL = URL(fileURLWithPath: packageDir).standardizedFileURL
         let nodes = try DependencyGraph.resolve(packageDir: packageDir)
         guard let rootNode = nodes.last else {
             throw PackageError("empty package graph at '\(packageDir)'")
+        }
+        if lto && target != "macho" && target != "obj" && target != "bc" {
+            throw PackageError(
+                "--lto is only supported with native object/bitcode targets (macho|obj|bc), got '\(target)'"
+            )
         }
         let distURL = rootURL.appendingPathComponent("dist")
         // Security (RT-11 H-3): refuse a pre-existing symlinked `dist/` directory (prevents writing outside package root!).
@@ -68,8 +94,10 @@ public enum PackageBuilder {
         }
         let resolvedRoot = rootURL.resolvingSymlinksInPath().standardizedFileURL
         let rootPrefix = resolvedRoot.path.hasSuffix("/") ? resolvedRoot.path : resolvedRoot.path + "/"
+        // When LTO is enabled, emit per-package `.bc` bitcode artifacts first, then link them in-process.
+        let perPkgTarget = lto ? "bc" : target
         let env = BuildEnv(
-            target: target,
+            target: perPkgTarget,
             cache: BuildCache(directoryPath: rootURL.appendingPathComponent(".al-cache").path),
             outDir: distURL
         )
@@ -104,12 +132,22 @@ public enum PackageBuilder {
             interfaceHashesByName[node.name] = entry.interfaceHash
         }
 
-        let lockPath = try writeLockfile(entries: entries, target: target, in: rootURL)
+        var ltoObjectPath: String?
+        if lto {
+            ltoObjectPath = try linkPackagesWithLTO(
+                entries: entries,
+                rootName: rootNode.name,
+                outDir: env.outDir
+            )
+        }
+
+        let lockPath = try writeLockfile(entries: entries, target: lto ? "\(target)+lto" : target, in: rootURL)
         return PackageBuildResult(
             rootPackage: rootNode.name,
             target: target,
             entries: entries,
-            lockfilePath: lockPath
+            lockfilePath: lockPath,
+            ltoObjectPath: ltoObjectPath
         )
     }
 

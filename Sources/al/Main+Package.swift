@@ -5,7 +5,7 @@ extension AlCLI {
     static func runPackageCommand(_ args: [String]) {
         guard args.count >= 2 else {
             writeStderr(
-                "usage: al pkg <build|check|tree|init> <dir> [--target macho|elf|llvm|wasm|arm64|x86_64]\n"
+                "usage: al pkg <build|check|tree|init> <dir> [--target macho|elf|llvm|bc|wasm] [--lto]\n"
             )
             exit(1)
         }
@@ -15,12 +15,17 @@ extension AlCLI {
             switch sub {
                 case "build":
                     let target = optionValue(args, flag: "--target") ?? "macho"
-                    let res = try PackageBuilder.build(packageDir: dir, target: target)
+                    let useLTO = args.contains("--lto")
+                    let res = try PackageBuilder.build(packageDir: dir, target: target, lto: useLTO)
                     for entry in res.entries {
                         let state = entry.cacheHit ? "cached" : "built"
                         print(
                             "[\(state)] \(entry.name) (\(entry.artifactBytes)B, hash: \(entry.contentHash.prefix(12)))"
                         )
+                    }
+                    if let ltoObj = res.ltoObjectPath {
+                        let ltoBytes = (try? Data(contentsOf: URL(fileURLWithPath: ltoObj)).count) ?? 0
+                        print("[lto] \(res.rootPackage).lto.o (\(ltoBytes)B) -> \(ltoObj)")
                     }
                     print("lockfile: \(res.lockfilePath)")
                 case "check":

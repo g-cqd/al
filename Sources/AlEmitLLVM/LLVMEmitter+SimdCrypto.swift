@@ -84,9 +84,81 @@ extension LLVMEmitter {
                 return res
             case "aese", "aesd", "aesmc", "aesimc":
                 return emitSimdAesOp(op, method: method, args: args, into: &ir)
+            case "pmull", "pmull_hi":
+                return emitSimdPmullOp(op, method: method, args: args, into: &ir)
             default:
                 return nil
         }
+    }
+
+    /// 64×64 -> 128-bit carry-less polynomial multiplication (`GF(2)[x]`) for AES-GCM GHASH.
+    /// - ARM64: lowers directly to `@llvm.aarch64.neon.pmull64(i64, i64)` (single `PMULL` / `PMULL2` instruction!).
+    /// - Non-ARM64 (`x86_64`, etc.): lowers to a branchless, zero-table constant-time 64-step GF(2) helper.
+    private static func emitSimdPmullOp(
+        _ op: SimdOperand,
+        method: String,
+        args: [CallArg],
+        into ir: inout IRBuilder
+    ) -> String {
+        guard op.lanes == 2, op.elem == .u64, let rhsExpr = args.first?.value else { return op.lhs }
+        let rhs = emitExpr(rhsExpr, hint: op.simdTy, into: &ir)
+        let lane = method == "pmull_hi" ? 1 : 0
+        let a = ir.fresh("pmull_a")
+        let b = ir.fresh("pmull_b")
+        let res = ir.fresh("vpmull")
+        ir.emit("\(a) = extractelement <2 x i64> \(op.lhs), i32 \(lane)")
+        ir.emit("\(b) = extractelement <2 x i64> \(rhs), i32 \(lane)")
+        if isArm64Platform(ir.platform) {
+            ir.runtime.simdIntrinsics.insert(
+                "declare <16 x i8> @llvm.aarch64.neon.pmull64(i64, i64) nounwind readnone"
+            )
+            let raw = ir.fresh("pmull_raw")
+            ir.emit("\(raw) = call <16 x i8> @llvm.aarch64.neon.pmull64(i64 \(a), i64 \(b))")
+            ir.emit("\(res) = bitcast <16 x i8> \(raw) to <2 x i64>")
+        } else {
+            ir.runtime.simdHelpers["__al_pmull64"] = portablePmull64HelperIR()
+            ir.emit("\(res) = call <2 x i64> @__al_pmull64(i64 \(a), i64 \(b))")
+        }
+        return res
+    }
+
+    /// Constant-time, branchless 64×64 -> 128-bit carry-less polynomial multiply in `GF(2)[x]`.
+    private static func portablePmull64HelperIR() -> String {
+        var lines: [String] = [
+            "define internal <2 x i64> @__al_pmull64(i64 %a, i64 %b) nounwind readnone speculative_load_hardening {",
+            "entry:",
+            "  %a128 = zext i64 %a to i128",
+            "  %b128 = zext i64 %b to i128"
+        ]
+        var acc = "0"
+        for i in 0 ..< 64 {
+            let bit = "%bit\(i)"
+            let msk = "%msk\(i)"
+            let sh = "%sh\(i)"
+            let term = "%t\(i)"
+            let nextAcc = "%acc\(i)"
+            if i == 0 {
+                lines.append("  \(bit) = and i128 %b128, 1")
+                lines.append("  \(msk) = sub i128 0, \(bit)")
+                lines.append("  \(nextAcc) = and i128 %a128, \(msk)")
+            } else {
+                lines.append("  %bs\(i) = lshr i128 %b128, \(i)")
+                lines.append("  \(bit) = and i128 %bs\(i), 1")
+                lines.append("  \(msk) = sub i128 0, \(bit)")
+                lines.append("  \(sh) = shl i128 %a128, \(i)")
+                lines.append("  \(term) = and i128 \(sh), \(msk)")
+                lines.append("  \(nextAcc) = xor i128 \(acc), \(term)")
+            }
+            acc = nextAcc
+        }
+        lines.append("  %lo = trunc i128 \(acc) to i64")
+        lines.append("  %hi128 = lshr i128 \(acc), 64")
+        lines.append("  %hi = trunc i128 %hi128 to i64")
+        lines.append("  %v0 = insertelement <2 x i64> poison, i64 %lo, i32 0")
+        lines.append("  %v1 = insertelement <2 x i64> %v0, i64 %hi, i32 1")
+        lines.append("  ret <2 x i64> %v1")
+        lines.append("}")
+        return lines.joined(separator: "\n")
     }
 
     private static func emitSimdAesOp(

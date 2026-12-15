@@ -155,8 +155,15 @@ extension CEmitter {
     }
 
     private static func spanArraySpec(for ty: TypeExpr?) -> (spanType: String, elemType: String)? {
-        guard case .named("Span", let args) = ty else { return nil }
-        return cSpanSpec(args.first)
+        guard let ty else { return nil }
+        switch ty {
+            case .secret(let inner), .untrusted(let inner):
+                return spanArraySpec(for: inner)
+            case .named("Span", let args):
+                return cSpanSpec(args.first)
+            default:
+                return nil
+        }
     }
 
     private static func isConstArrayElem(_ expr: Expr) -> Bool {

@@ -3,6 +3,7 @@ import AlEmitC
 import AlEmitLLVM
 import AlLex
 import AlLink
+import AlPackage
 import AlParse
 import AlVerify
 import Foundation
@@ -355,5 +356,122 @@ struct PerfLexerEmitCAndVerifyTests {
         try run.run()
         run.waitUntilExit()
         #expect(run.terminationStatus == 0, "Emitted C11 must return exact un-truncated values 6000 and 1490")
+    }
+
+    @Test("Simd2<u64>.pmull and pmull_hi lower to ARM64 pmull64 & CT portable x86_64 helper with exact GF(2) results")
+    func testSimd2PmullArm64AndPortableX86() throws {
+        let src = """
+            proven mod probe.pmull_test
+            pub fun clmulLo(_ a: u64, _ b: u64) -> u64
+            spec { effects no_alloc, no_recursion } {
+                let va: Simd2<u64> = Simd2<u64>.splat(a)
+                let vb: Simd2<u64> = Simd2<u64>.splat(b)
+                let p: Simd2<u64> = va.pmull(vb)
+                p.lane(0) ^ p.lane(1)
+            }
+            pub fun clmulHi(_ a: u64, _ b: u64) -> u64
+            spec { effects no_alloc, no_recursion } {
+                let va: Simd2<u64> = Simd2<u64>.splat(a)
+                let vb: Simd2<u64> = Simd2<u64>.splat(b)
+                let p: Simd2<u64> = va.pmull_hi(vb)
+                p.lane(0) ^ p.lane(1)
+            }
+            pub fun main() -> i32
+            spec { effects no_alloc, no_recursion } {
+                // GF(2)[x]: (x + 1) * (x + 1) = x^2 + 1 = 5 (0b11 * 0b11 = 0b101)
+                let p1: u64 = clmulLo(3, 3)
+                if p1 != 5 { return 1 }
+                // High-bit overflow into lane(1): (2^63) * (2^63) = 2^126 -> lane(0)=0, lane(1)=1<<62
+                let hiBit: u64 = (1 as u64) << 63
+                let p2: u64 = clmulHi(hiBit, hiBit)
+                if p2 != ((1 as u64) << 62) { return 2 }
+                // Cross-lane test: 0x8000_0000_0000_0001 * 0x0000_0000_0000_0003
+                // = (x^63 + 1)*(x + 1) = x^64 + x^63 + x + 1 -> lane(0)=(1<<63)|3, lane(1)=1 -> xor = (1<<63)|2
+                let p3: u64 = clmulLo(hiBit | 1, 3)
+                if p3 != (hiBit | 2) { return 3 }
+                0
+            }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        #expect(checked.isValid, "Expected valid pmull module: \(checked.diagnostics)")
+        // 1. ARM64 IR emits hardware `@llvm.aarch64.neon.pmull64`
+        let armIR = LLVMEmitter.emit(checked, platform: .darwinArm64)
+        #expect(armIR.contains("@llvm.aarch64.neon.pmull64"))
+        // 2. Linux x86_64 IR emits constant-time branchless `@__al_pmull64` with SLH
+        let x86IR = LLVMEmitter.emit(checked, platform: .linuxX86_64)
+        #expect(x86IR.contains("define internal <2 x i64> @__al_pmull64"))
+        #expect(x86IR.contains("speculative_load_hardening"))
+        // 3. Execute live on host via OrcJIT to verify bit-exact 128-bit GF(2) carry-less multiplication!
+        let rc = try LLVMOrcSession.runMain(checked: checked)
+        #expect(rc == 0, "Hardware pmull64 execution must match exact GF(2)[x] test vectors (rc=\(rc))")
+    }
+
+    @Test("PackageBuilder.build(lto: true) links multi-package .bc in-process and internalizes dependency helpers")
+    func testPackageBuilderWholeProgramLTO() throws {
+        guard InProcessLLVM.isAvailable else { return }
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("al-lto-pkg-\(UUID().uuidString)")
+        let depDir = root.appendingPathComponent("mathlib")
+        let appDir = root.appendingPathComponent("app")
+        try fm.createDirectory(at: depDir.appendingPathComponent("src"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: appDir.appendingPathComponent("src"), withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+
+        try """
+        [package]
+        name = "mathlib"
+        version = "0.1.0"
+        policy = "proven"
+        """
+        .write(to: depDir.appendingPathComponent("al.toml"), atomically: true, encoding: .utf8)
+        try """
+        proven mod mathlib
+        pub fun mulAdd(_ a: u64, _ b: u64, _ c: u64) -> u64
+        spec { effects no_alloc, no_recursion } {
+            (a *% b) +% c
+        }
+        """
+        .write(to: depDir.appendingPathComponent("src/lib.al"), atomically: true, encoding: .utf8)
+
+        try """
+        [package]
+        name = "app"
+        version = "0.1.0"
+        policy = "proven"
+
+        [dependencies]
+        mathlib = { path = "../mathlib", min_policy = "proven" }
+        """
+        .write(to: appDir.appendingPathComponent("al.toml"), atomically: true, encoding: .utf8)
+        try """
+        proven mod app
+        use mathlib
+        pub fun computeScore(_ x: u64) -> u64
+        spec { effects no_alloc, no_recursion } {
+            mulAdd(x, 7, 13)
+        }
+        """
+        .write(to: appDir.appendingPathComponent("src/lib.al"), atomically: true, encoding: .utf8)
+
+        let res = try PackageBuilder.build(packageDir: appDir.path, target: "macho", lto: true)
+        #expect(res.entries.count == 2)
+        #expect(res.entries.allSatisfy { $0.artifactPath.hasSuffix(".bc") })
+        let ltoPath = try #require(res.ltoObjectPath)
+        #expect(fm.fileExists(atPath: ltoPath))
+        let objData = try Data(contentsOf: URL(fileURLWithPath: ltoPath))
+        #expect(objData.count > 64)
+
+        // Verify via `nm` that root public symbol `_computeScore` is exported (`T`) and dependency `mulAdd`
+        // was internalized / inlined away (not an external `T` symbol)!
+        let nm = Process()
+        nm.executableURL = URL(fileURLWithPath: "/usr/bin/nm")
+        nm.arguments = [ltoPath]
+        let pipe = Pipe()
+        nm.standardOutput = pipe
+        try nm.run()
+        nm.waitUntilExit()
+        let syms = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        #expect(syms.contains(" T _computeScore"), "Root public function must be exported: \(syms)")
+        #expect(!syms.contains(" T _mulAdd"), "Dependency helper must be internalized by LTO: \(syms)")
     }
 }

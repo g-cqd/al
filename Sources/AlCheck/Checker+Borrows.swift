@@ -186,7 +186,8 @@ extension Checker {
                     ctx.error("'rotate_lanes()' requires 1 integer shift argument, got '\(got)'")
                 }
                 return wrap(.simd(lanes: lanes, elem: elem))
-            case "bswap", "sha256su0", "sha256h", "sha256h2", "sha256su1", "aese", "aesd", "aesmc", "aesimc":
+            case "bswap", "sha256su0", "sha256h", "sha256h2", "sha256su1", "aese", "aesd", "aesmc", "aesimc",
+                "pmull", "pmull_hi":
                 return validateSimdCryptoInstanceMethod(
                     lanes: lanes,
                     elem: elem,
@@ -263,96 +264,74 @@ extension Checker {
                 }
                 return wrap(.simd(lanes: lanes, elem: elem))
             case "sha256su0":
-                validateSimd4U32Crypto(
-                    lanes: lanes,
-                    elem: elem,
+                return checkFixedSimdCrypto(
+                    req: (4, .u32, 1),
+                    got: (lanes, elem, argTypes),
                     method: method,
-                    expectedArgs: 1,
-                    argTypes: argTypes,
+                    wrap: wrap,
                     ctx: &ctx
                 )
-                return wrap(.simd(lanes: 4, elem: .u32))
             case "sha256h", "sha256h2", "sha256su1":
-                validateSimd4U32Crypto(
-                    lanes: lanes,
-                    elem: elem,
+                return checkFixedSimdCrypto(
+                    req: (4, .u32, 2),
+                    got: (lanes, elem, argTypes),
                     method: method,
-                    expectedArgs: 2,
-                    argTypes: argTypes,
+                    wrap: wrap,
                     ctx: &ctx
                 )
-                return wrap(.simd(lanes: 4, elem: .u32))
             case "aese", "aesd":
-                validateSimd16U8Crypto(
-                    lanes: lanes,
-                    elem: elem,
+                return checkFixedSimdCrypto(
+                    req: (16, .u8, 1),
+                    got: (lanes, elem, argTypes),
                     method: method,
-                    expectedArgs: 1,
-                    argTypes: argTypes,
+                    wrap: wrap,
                     ctx: &ctx
                 )
-                return wrap(.simd(lanes: 16, elem: .u8))
+            case "pmull", "pmull_hi":
+                return checkFixedSimdCrypto(
+                    req: (2, .u64, 1),
+                    got: (lanes, elem, argTypes),
+                    method: method,
+                    wrap: wrap,
+                    ctx: &ctx
+                )
             default:
-                validateSimd16U8Crypto(
-                    lanes: lanes,
-                    elem: elem,
+                return checkFixedSimdCrypto(
+                    req: (16, .u8, 0),
+                    got: (lanes, elem, argTypes),
                     method: method,
-                    expectedArgs: 0,
-                    argTypes: argTypes,
+                    wrap: wrap,
                     ctx: &ctx
                 )
-                return wrap(.simd(lanes: 16, elem: .u8))
         }
     }
 
-    private static func validateSimd16U8Crypto(
-        lanes: Int,
-        elem: AlType,
+    private static func checkFixedSimdCrypto(
+        req: (lanes: Int, elem: AlType, arity: Int),
+        got: (lanes: Int, elem: AlType, argTypes: [AlType]),
         method: String,
-        expectedArgs: Int,
-        argTypes: [AlType],
+        wrap: (AlType) -> AlType,
         ctx: inout FunctionContext
-    ) {
-        if !(lanes == 16 && elem.unwrappedSecret == .u8) {
-            ctx.error("'\(method)()' is only supported on 'Simd16<u8>' (not 'Simd\(lanes)<\(elem)>')")
-            return
-        }
-        if argTypes.count != expectedArgs {
+    ) -> AlType {
+        let targetTy = AlType.simd(lanes: req.lanes, elem: req.elem)
+        if !(got.lanes == req.lanes && got.elem.unwrappedSecret == req.elem) {
             ctx.error(
-                "'Simd16<u8>.\(method)()' requires \(expectedArgs) 'Simd16<u8>' argument(s), got \(argTypes.count)"
+                "'\(method)()' is only supported on 'Simd\(req.lanes)<\(req.elem)>' (not 'Simd\(got.lanes)<\(got.elem)>')"
             )
-            return
+            return wrap(targetTy)
         }
-        for (idx, aTy) in argTypes.enumerated() where aTy.unwrappedSecret != .simd(lanes: 16, elem: .u8) {
+        if got.argTypes.count != req.arity {
             ctx.error(
-                "'Simd16<u8>.\(method)()' argument \(idx + 1) requires 'Simd16<u8>', got '\(aTy.unwrappedSecret)'"
+                "'Simd\(req.lanes)<\(req.elem)>.\(method)()' requires \(req.arity) 'Simd\(req.lanes)<\(req.elem)>' argument(s), got \(got.argTypes.count)"
             )
+            return wrap(targetTy)
         }
-    }
-
-    private static func validateSimd4U32Crypto(
-        lanes: Int,
-        elem: AlType,
-        method: String,
-        expectedArgs: Int,
-        argTypes: [AlType],
-        ctx: inout FunctionContext
-    ) {
-        if !(lanes == 4 && elem.unwrappedSecret == .u32) {
-            ctx.error("'\(method)()' is only supported on 'Simd4<u32>' (not 'Simd\(lanes)<\(elem)>')")
-            return
-        }
-        if argTypes.count != expectedArgs {
+        for (idx, aTy) in got.argTypes.enumerated() where aTy.unwrappedSecret != targetTy {
             ctx.error(
-                "'Simd4<u32>.\(method)()' requires \(expectedArgs) 'Simd4<u32>' argument(s), got \(argTypes.count)"
-            )
-            return
-        }
-        for (idx, aTy) in argTypes.enumerated() where aTy.unwrappedSecret != .simd(lanes: 4, elem: .u32) {
-            ctx.error(
-                "'Simd4<u32>.\(method)()' argument \(idx + 1) requires 'Simd4<u32>', got '\(aTy.unwrappedSecret)'"
+                "'Simd\(req.lanes)<\(req.elem)>.\(method)()' argument \(idx + 1) requires 'Simd\(req.lanes)<\(req.elem)>', got '\(aTy.unwrappedSecret)'"
             )
         }
+        return wrap(targetTy)
     }
 
     static func isNonEscapingType(_ ty: AlType, ctx: FunctionContext) -> Bool {

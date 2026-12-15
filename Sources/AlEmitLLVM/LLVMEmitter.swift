@@ -184,16 +184,19 @@ public enum LLVMEmitter {
             debugInfo: dbg
         )
         var body = ""
-        for decl in checked.module.declarations {
-            body += emitTopDecl(decl, ctx: &ctx)
+        for (declIdx, decl) in checked.module.declarations.enumerated() {
+            let isImported = declIdx < checked.module.localDeclStartIndex
+            body += emitTopDecl(decl, isImported: isImported, ctx: &ctx)
         }
         for specFn in checked.specializedFunctions {
             if let sig = checked.functionTypes[specFn.name] {
-                body += emitFunction(specFn, symbolName: nil, enclosingType: nil, sig: sig, ctx: &ctx) + "\n"
+                body +=
+                    emitFunction(specFn, symbolName: nil, enclosingType: nil, sig: sig, isImported: true, ctx: &ctx)
+                    + "\n"
             }
         }
         for specStruct in checked.specializedStructs {
-            body += emitTypeMethods(specStruct.methods, typeName: specStruct.name, ctx: &ctx)
+            body += emitTypeMethods(specStruct.methods, typeName: specStruct.name, isImported: true, ctx: &ctx)
         }
         header += emitRuntimeHeader(ctx.runtime, platform: platform)
         if !ctx.pool.defs.isEmpty {
@@ -211,13 +214,20 @@ public enum LLVMEmitter {
         return header + body
     }
 
-    static func emitTopDecl(_ decl: Decl, ctx: inout EmitContext) -> String {
+    static func emitTopDecl(_ decl: Decl, isImported: Bool = false, ctx: inout EmitContext) -> String {
         switch decl {
             case .function(let fn):
                 guard fn.genericParams.isEmpty, let sig = ctx.checked.functionTypes[fn.name] else { return "" }
                 return fn.isNative
                     ? emitExternalDeclaration(name: fn.name, sig: sig, isNative: fn.nativeABI != "al")
-                    : emitFunction(fn, symbolName: fn.name, enclosingType: nil, sig: sig, ctx: &ctx) + "\n"
+                    : emitFunction(
+                        fn,
+                        symbolName: fn.name,
+                        enclosingType: nil,
+                        sig: sig,
+                        isImported: isImported,
+                        ctx: &ctx
+                    ) + "\n"
             case .structDecl(let s):
                 guard s.genericParams.isEmpty else {
                     guard !Checker.requiresSpecialization(s) else { return "" }
@@ -225,14 +235,16 @@ public enum LLVMEmitter {
                         !m.params.contains { $0.name == "self" }
                             && isNonGenericSignature(m, genericParams: s.genericParams)
                     }
-                    return emitTypeMethods(typeOnly, typeName: s.name, ctx: &ctx)
+                    return emitTypeMethods(typeOnly, typeName: s.name, isImported: isImported, ctx: &ctx)
                 }
-                return emitTypeMethods(s.methods, typeName: s.name, ctx: &ctx)
-            case .enumDecl(let e): return emitTypeMethods(e.methods, typeName: e.name, ctx: &ctx)
-            case .actorDecl(let a): return emitTypeMethods(a.methods, typeName: a.name, ctx: &ctx)
+                return emitTypeMethods(s.methods, typeName: s.name, isImported: isImported, ctx: &ctx)
+            case .enumDecl(let e):
+                return emitTypeMethods(e.methods, typeName: e.name, isImported: isImported, ctx: &ctx)
+            case .actorDecl(let a):
+                return emitTypeMethods(a.methods, typeName: a.name, isImported: isImported, ctx: &ctx)
             case .extendDecl(let ext):
                 guard ext.genericParams.isEmpty && ext.whereConstraints.isEmpty else { return "" }
-                return emitTypeMethods(ext.methods, typeName: ext.targetTypeName, ctx: &ctx)
+                return emitTypeMethods(ext.methods, typeName: ext.targetTypeName, isImported: isImported, ctx: &ctx)
             case .testDecl(let test): return emitTestFunctions(test, ctx: &ctx)
             case .suiteDecl(let suite):
                 return suite.tests.reduce(into: "") { acc, test in acc += emitTestFunctions(test, ctx: &ctx) }
@@ -257,7 +269,12 @@ public enum LLVMEmitter {
         return true
     }
 
-    static func emitTypeMethods(_ methods: [FunctionDecl], typeName: String, ctx: inout EmitContext) -> String {
+    static func emitTypeMethods(
+        _ methods: [FunctionDecl],
+        typeName: String,
+        isImported: Bool = false,
+        ctx: inout EmitContext
+    ) -> String {
         var out = ""
         let concrete =
             isConcreteStruct(typeName, layouts: ctx.checked.structLayouts) || ctx.checked.enumLayouts[typeName] != nil
@@ -266,11 +283,28 @@ public enum LLVMEmitter {
             if hasSelf && !concrete { continue }
             let q = "\(typeName).\(m.name)"
             if let sig = ctx.checked.functionTypes[q] {
-                out += emitFunction(m, symbolName: mangleSymbol(q), enclosingType: typeName, sig: sig, ctx: &ctx)
+                out += emitFunction(
+                    m,
+                    symbolName: mangleSymbol(q),
+                    enclosingType: typeName,
+                    sig: sig,
+                    isImported: isImported,
+                    ctx: &ctx
+                )
                 out += "\n"
             }
         }
         return out
+    }
+
+    static func llvmLinkagePrefix(
+        for fn: FunctionDecl,
+        spec: FunctionEmitSpec,
+        platform: TargetPlatform
+    ) -> String {
+        if spec.forceInternalLinkage || fn.visibility == .private { return "internal " }
+        if spec.isLinkOnceODR { return "linkonce_odr " }
+        return platform == .linuxX86_64 ? "dso_local " : ""
     }
 
     static func mangleSymbol(_ qualified: String) -> String {
@@ -279,54 +313,6 @@ public enum LLVMEmitter {
 }
 
 extension LLVMEmitter {
-    static func emitTestFunctions(_ test: TestDecl, ctx: inout EmitContext) -> String {
-        var out = ""
-        let sig = FunctionSignature(params: [], returnType: .bool)
-        let bodies: [BlockExpr]
-        if let paramName = test.paramName, !test.paramCases.isEmpty {
-            bodies = test.paramCases.map { caseExpr in
-                let pTy: TypeExpr =
-                    if case .boolLit = caseExpr { .named(name: "bool", args: []) } else {
-                        .named(name: "i64", args: [])
-                    }
-                return BlockExpr(
-                    statements: [.letBind(name: paramName, type: pTy, value: caseExpr)] + test.body.statements,
-                    trailingExpr: test.body.trailingExpr
-                )
-            }
-        } else {
-            bodies = [test.body]
-        }
-        for body in bodies {
-            let effectiveBody: BlockExpr =
-                if test.isThrows {
-                    BlockExpr(
-                        statements: [],
-                        trailingExpr: .doCatch(
-                            body: body,
-                            errorBinding: nil,
-                            catchBody: BlockExpr(statements: [], trailingExpr: .boolLit(false))
-                        )
-                    )
-                } else {
-                    body
-                }
-            let synth = FunctionDecl(
-                isPublic: true,
-                target: nil,
-                name: "__al_test_\(ctx.testIdx)",
-                genericParams: [],
-                params: [],
-                returnType: .named(name: "bool", args: []),
-                spec: nil,
-                body: effectiveBody
-            )
-            out += emitFunction(synth, symbolName: nil, enclosingType: nil, sig: sig, ctx: &ctx) + "\n"
-            ctx.testIdx += 1
-        }
-        return out
-    }
-
     private static func isScalarStruct(_ ty: AlType, layouts: [String: StructLayout]) -> Bool {
         let name: String
         switch ty.unwrappedSecret {
@@ -392,6 +378,7 @@ extension LLVMEmitter {
         let sig: FunctionSignature
         let forceSchemaSafe: Bool
         let forceInternalLinkage: Bool
+        var isLinkOnceODR: Bool = false
         var omitDitGuards: Bool = false
     }
 
@@ -400,6 +387,7 @@ extension LLVMEmitter {
         symbolName: String?,
         enclosingType: String?,
         sig: FunctionSignature,
+        isImported: Bool = false,
         ctx: inout EmitContext
     ) -> String {
         let qualifiedName = enclosingType.map { "\($0).\(fn.name)" } ?? fn.name
@@ -421,7 +409,8 @@ extension LLVMEmitter {
                 enclosingType: enclosingType,
                 sig: sig,
                 forceSchemaSafe: false,
-                forceInternalLinkage: false
+                forceInternalLinkage: false,
+                isLinkOnceODR: isImported
             ),
             ctx: &ctx
         )
@@ -485,10 +474,7 @@ extension LLVMEmitter {
         } else {
             retAttrs = returnAttributes(for: fn, returnType: sig.returnType, policy: ctx.checked.module.policy)
         }
-        let linkage =
-            (spec.forceInternalLinkage || fn.visibility == .private)
-            ? "internal "
-            : (ctx.platform == .linuxX86_64 ? "dso_local " : "")
+        let linkage = llvmLinkagePrefix(for: fn, spec: spec, platform: ctx.platform)
         let fnAttrs =
             spec.forceSchemaSafe
             ? "nounwind noinline"
