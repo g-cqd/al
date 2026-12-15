@@ -114,6 +114,22 @@ struct LiteralCheckTests {
             """
         #expect(Checker.check(try Parser.parse(badSpec)).diagnostics.contains { $0.message.contains("does not fit") })
 
+        let badSpecSwitch = """
+            proven mod t
+            pub fun f(_ x: u8) -> u64
+            spec {
+                ensures result == (switch x { case 300 { 1 } default { 0 } })
+            } {
+                0
+            }
+            """
+        #expect(
+            Checker.check(try Parser.parse(badSpecSwitch)).diagnostics
+                .contains {
+                    $0.message.contains("switch case pattern") && $0.message.contains("does not fit")
+                }
+        )
+
         let badUntypedCmp = """
             mod t
             fun f(_ c: bool) -> bool {

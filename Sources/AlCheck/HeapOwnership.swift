@@ -238,8 +238,8 @@ extension HeapOwnership {
                 return walkBlock(b, kind: .plain)
             case .doCatch(let body, _, let handler):
                 return walkDoCatch(body: body, handler: handler)
-            case .closure(_, let body):
-                checkClosure(body)
+            case .closure(let params, let body):
+                checkClosure(params: params, body: body)
                 return true
             case .tryExpr(let inner), .tryPropagate(let inner):
                 guard walkExpr(inner) else { return false }

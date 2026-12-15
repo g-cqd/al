@@ -225,6 +225,24 @@ extension Checker {
                 checkSpecExprLiterals(c, ctx: &ctx)
                 if let e = t.trailingExpr { checkSpecExprLiterals(e, ctx: &ctx) }
                 if let e = el?.trailingExpr { checkSpecExprLiterals(e, ctx: &ctx) }
+            case .switchExpr(let subject, let arms):
+                checkSpecExprLiterals(subject, ctx: &ctx)
+                let subjectTy = inferSpecExprType(subject, ctx: ctx)
+                for arm in arms {
+                    for pat in arm.patterns {
+                        switch pat {
+                            case .intLit(let v):
+                                checkLiteralFits(.intLit(v), as: subjectTy, what: "switch case pattern", ctx: &ctx)
+                            case .bigIntLit(let v):
+                                checkLiteralFits(.bigIntLit(v), as: subjectTy, what: "switch case pattern", ctx: &ctx)
+                            case .wildcard, .charLit, .enumCase: break
+                        }
+                    }
+                    if let g = arm.guardExpr { checkSpecExprLiterals(g, ctx: &ctx) }
+                    if let e = arm.body.trailingExpr { checkSpecExprLiterals(e, ctx: &ctx) }
+                }
+            case .block(let b):
+                if let e = b.trailingExpr { checkSpecExprLiterals(e, ctx: &ctx) }
             case .index(let b, let i):
                 checkSpecExprLiterals(b, ctx: &ctx)
                 checkSpecExprLiterals(i, ctx: &ctx)

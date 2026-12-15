@@ -327,5 +327,20 @@ struct MemorySafetyTests {
         let diags = Checker.check(try Parser.parse(src)).diagnostics.map(\.message)
         #expect(diags.contains { $0.contains("cannot be captured by a closure") }, "got \(diags)")
         #expect(diags.contains { $0.contains("is used after") }, "got \(diags)")
+
+        // A closure parameter that merely shadows an outer heap borrow is NOT a capture.
+        let shadowedSrc = """
+            mod probe.closure_shadow
+            pub fun shadowParam() -> u64 {
+                var buf: Span<u8> = HeapBuf.alloc(16)
+                let w: Span<u8> = buf[0..4]
+                let f: (u64) -> u64 = { w in w +% 1 }
+                let r: u64 = f(w[0] as u64)
+                HeapBuf.free(buf)
+                r
+            }
+            """
+        let shadowDiags = Checker.check(try Parser.parse(shadowedSrc)).diagnostics
+        #expect(shadowDiags.isEmpty, "unexpected diagnostics: \(shadowDiags)")
     }
 }

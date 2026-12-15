@@ -87,29 +87,36 @@ extension HeapOwnership {
     /// Assignments inside every block nested anywhere in an expression (`1 +% { tmp = …; 0 }`, `f(if c {…})`),
     /// each block walked as its own scope.
     private func accumulateNested(in expr: Expr, into locals: inout [String: Set<String>]) {
-        var blocks: [BlockExpr] = []
+        var blocks: [(block: BlockExpr, shadowed: Set<String>)] = []
         ExprWalker.visit(expr) { sub in
             switch sub {
                 case .ifExpr(_, let t, let e):
-                    blocks.append(t)
-                    if let e { blocks.append(e) }
-                case .switchExpr(_, let arms): blocks += arms.map(\.body)
-                case .block(let b): blocks.append(b)
-                case .closure(_, let body): blocks.append(body)
-                case .doCatch(let body, _, let handler): blocks += [body, handler]
+                    blocks.append((t, []))
+                    if let e { blocks.append((e, [])) }
+                case .switchExpr(_, let arms): blocks += arms.map { (block: $0.body, shadowed: Set<String>()) }
+                case .block(let b): blocks.append((b, []))
+                case .closure(let params, let body): blocks.append((body, Set(params)))
+                case .doCatch(let body, _, let handler):
+                    blocks += [(block: body, shadowed: Set<String>()), (block: handler, shadowed: Set<String>())]
                 default: break
             }
         }
-        for b in blocks { accumulateScoped(b, into: &locals) }
+        for item in blocks { accumulateScoped(item.block, shadowed: item.shadowed, into: &locals) }
     }
 
-    /// A nested scope: its own bindings end with it, while its assignments to outer names (in its statements and
-    /// in its trailing expression) add owners to them.
-    private func accumulateScoped(_ block: BlockExpr, into locals: inout [String: Set<String>]) {
+    /// A nested scope: its own bindings (and shadowed closure params) end with it, while its assignments to outer
+    /// names (in its statements and in its trailing expression) add owners to them.
+    private func accumulateScoped(
+        _ block: BlockExpr,
+        shadowed: Set<String> = [],
+        into locals: inout [String: Set<String>]
+    ) {
         var inner = locals
+        for p in shadowed { inner[p] = [] }
         accumulate(block.statements, into: &inner)
         if let trailing = block.trailingExpr { accumulateNested(in: trailing, into: &inner) }
-        for (name, owners) in inner where locals[name] != nil || !isLocalOf(block.statements, name) {
+        for (name, owners) in inner
+        where !shadowed.contains(name) && (locals[name] != nil || !isLocalOf(block.statements, name)) {
             addAssigned(name, owners.subtracting(locals[name] ?? []), into: &locals)
         }
     }
