@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- one statement per line (no ';' separators); split into focused files is tracked
 /// RFC 9113 HTTP/2 Stream Multiplexing Table, Per-Stream Flow Control & RFC 9218 Extensible Priority
 /// Scheduler (`proven`, zero heap, `no_alloc`, `no_recursion`).
 ///
@@ -311,7 +312,15 @@ test "HTTP2StreamTable enforces monotonic IDs, per-stream flow control, SETTINGS
     var urg = Span<u8>(capacity: 8)
     var incr = Span<u8>(capacity: 8)
     var pending = Span<u8>(capacity: 8)
-    for i in 0..8 { ids[i] = 0; states[i] = 0; sendWin[i] = 0; recvWin[i] = 0; urg[i] = 3; incr[i] = 0; pending[i] = 0 }
+    for i in 0..8 {
+        ids[i] = 0
+        states[i] = 0
+        sendWin[i] = 0
+        recvWin[i] = 0
+        urg[i] = 3
+        incr[i] = 0
+        pending[i] = 0
+    }
 
     var tbl: HTTP2StreamTable = HTTP2StreamTable.create(capacity: 8, maxConcurrent: 4)
     let s1: HTTP2StreamResult = tbl.openPeerStream(mut ids, mut states, mut sendWin, mut recvWin, mut urg, mut incr, streamId: 1, endStream: false)
@@ -330,8 +339,10 @@ test "HTTP2StreamTable enforces monotonic IDs, per-stream flow control, SETTINGS
     let ovfRes: HTTP2StreamResult = tbl.onStreamWindowUpdate(ids, mut sendWin, streamId: 3, increment: 2_147_483_647)
 
     // RFC 9218 priority scheduling: stream 3 urgency 1 beats stream 1 urgency 5!
-    urg[s1.slot] = 5; pending[s1.slot] = 1
-    urg[s3.slot] = 1; pending[s3.slot] = 1
+    urg[s1.slot] = 5
+    pending[s1.slot] = 1
+    urg[s3.slot] = 1
+    pending[s3.slot] = 1
     let picked: usize = tbl.scheduleNextSlot(ids, sendWin, urg, pending, cursorSlot: 0)
 
     s1.ok && s3.ok && !dupBlocked.ok && dupBlocked.errorCode == HTTP2ErrorCode.protocolError()

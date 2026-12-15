@@ -10,49 +10,89 @@ use bootstrap.lint.style_directives
 pub struct AlStyleLinter {
     /// Fills `cfg[0..16)` with official `al` defaults (4sp/120col, 350/60/250/CC12, flexible braces, no `;`/`,`).
     pub fun fillDefaultConfig(mut cfg: Span<u32>)
-    spec { effects no_alloc, no_recursion; requires cfg.count >= 16 } {
-        cfg[0] = 4; cfg[1] = 120; cfg[2] = 1; cfg[3] = 350; cfg[4] = 60; cfg[5] = 250
-        cfg[6] = 12; cfg[7] = 4; cfg[8] = 6; cfg[9] = 251; cfg[10] = 0; cfg[11] = 0
-        cfg[12] = 0; cfg[13] = 0; cfg[14] = 0; cfg[15] = 0
+    spec {
+        effects no_alloc, no_recursion
+        requires cfg.count >= 16
+    } {
+        cfg[0] = 4
+        cfg[1] = 120
+        cfg[2] = 1
+        cfg[3] = 350
+        cfg[4] = 60
+        cfg[5] = 250
+        cfg[6] = 12
+        cfg[7] = 4
+        cfg[8] = 6
+        cfg[9] = 251
+        cfg[10] = 0
+        cfg[11] = 0
+        cfg[12] = 0
+        cfg[13] = 0
+        cfg[14] = 0
+        cfg[15] = 0
     }
 
     private fun recordDiag(mut diagLines: Span<u32>, mut diagCodes: Span<u32>, mut count: Span<usize>, line: u32, code: u32, suppressMask: u32)
-    spec { effects no_alloc, no_recursion; requires diagLines.count == diagCodes.count && count.count >= 1 } {
+    spec {
+        effects no_alloc, no_recursion
+        requires diagLines.count == diagCodes.count && count.count >= 1
+    } {
         if (suppressMask & AlStyleDirectives.ruleBit(code)) != 0 { return }
         let idx: usize = count[0]
-        if idx < diagLines.count { diagLines[idx] = line; diagCodes[idx] = code }
+        if idx < diagLines.count {
+            diagLines[idx] = line
+            diagCodes[idx] = code
+        }
         count[0] = idx < 1_000_000 ? idx + 1 : 1_000_000
     }
 
     private fun matchWord3(_ src: Span<u8>, at lo: usize, to hi: usize, _ b0: u8, _ b1: u8, _ b2: u8) -> bool
-    spec { effects no_alloc, no_recursion; requires src.count <= 200_000_000 && lo <= hi && hi <= src.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
+    } {
         if hi - lo < 3 || src[lo] != b0 || src[lo + 1] != b1 || src[lo + 2] != b2 { return false }
         lo + 3 == hi || !FormatHelpers.isWordByte(src[lo + 3])
     }
     private fun matchWord4(_ src: Span<u8>, at lo: usize, to hi: usize, _ b0: u8, _ b1: u8, _ b2: u8, _ b3: u8) -> bool
-    spec { effects no_alloc, no_recursion; requires src.count <= 200_000_000 && lo <= hi && hi <= src.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
+    } {
         if hi - lo < 4 || src[lo] != b0 || src[lo + 1] != b1 || src[lo + 2] != b2 || src[lo + 3] != b3 { return false }
         lo + 4 == hi || !FormatHelpers.isWordByte(src[lo + 4])
     }
     private fun isStructAt(_ src: Span<u8>, at i: usize, to hi: usize) -> bool
-    spec { effects no_alloc, no_recursion; requires src.count <= 200_000_000 && i <= hi && hi <= src.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && i <= hi && hi <= src.count
+    } {
         if i + 6 > hi { return false }
         let ok: bool = src[i] == 115 && src[i + 1] == 116 && src[i + 2] == 114 && src[i + 3] == 117 && src[i + 4] == 99 && src[i + 5] == 116
         ok && (i + 6 == hi || !FormatHelpers.isWordByte(src[i + 6]))
     }
     private fun isActorAt(_ src: Span<u8>, at i: usize, to hi: usize) -> bool
-    spec { effects no_alloc, no_recursion; requires src.count <= 200_000_000 && i <= hi && hi <= src.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && i <= hi && hi <= src.count
+    } {
         if i + 5 > hi { return false }
         let ok: bool = src[i] == 97 && src[i + 1] == 99 && src[i + 2] == 116 && src[i + 3] == 111 && src[i + 4] == 114
         ok && (i + 5 == hi || !FormatHelpers.isWordByte(src[i + 5]))
     }
     private fun isTypeKwAt(_ src: Span<u8>, at i: usize, to hi: usize) -> bool
-    spec { effects no_alloc, no_recursion; requires src.count <= 200_000_000 && i <= hi && hi <= src.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && i <= hi && hi <= src.count
+    } {
         AlStyleLinter.matchWord4(src, at: i, to: hi, 101, 110, 117, 109) || AlStyleLinter.isStructAt(src, at: i, to: hi) || AlStyleLinter.isActorAt(src, at: i, to: hi)
     }
 
     private fun hasFunOrType(_ src: Span<u8>, from lo: usize, to hi: usize, checkType: bool) -> bool
-    spec { effects no_alloc, no_recursion; requires src.count <= 200_000_000 && lo <= hi && hi <= src.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
+    } {
         var i: usize = lo
         for i < hi invariant i >= lo && i <= hi limit hi - i {
             let c: u8 = src[i]
@@ -69,7 +109,10 @@ pub struct AlStyleLinter {
     }
 
     private fun isDecisionWordAt(_ src: Span<u8>, at i: usize, to hi: usize) -> bool
-    spec { effects no_alloc, no_recursion; requires src.count <= 200_000_000 && i <= hi && hi <= src.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && i <= hi && hi <= src.count
+    } {
         let isIf: bool = i + 2 <= hi && src[i] == 105 && src[i + 1] == 102 && (i + 2 == hi || !FormatHelpers.isWordByte(src[i + 2]))
         if isIf { return true }
         if AlStyleLinter.matchWord3(src, at: i, to: hi, 102, 111, 114) { return true }
@@ -77,7 +120,10 @@ pub struct AlStyleLinter {
     }
 
     private fun isLogicalOpAt(_ src: Span<u8>, at i: usize, to hi: usize) -> bool
-    spec { effects no_alloc, no_recursion; requires src.count <= 200_000_000 && i < hi && hi <= src.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && i < hi && hi <= src.count
+    } {
         if i + 1 >= hi { return false }
         (src[i] == 38 && src[i + 1] == 38) || (src[i] == 124 && src[i + 1] == 124)
     }
@@ -88,15 +134,18 @@ pub struct AlStyleLinter {
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
         ensures  result <= hi - lo
     } {
-        var pts: usize = 0; var i: usize = lo
+        var pts: usize = 0
+        var i: usize = lo
         for i < hi invariant i >= lo && i <= hi && pts <= i - lo limit hi - i {
             let c: u8 = src[i]
             if c == 34 || c == 39 {
                 i = FormatHelpers.scanQuotedLiteral(src, from: i, to: hi)
             } else if c == 63 {
-                pts += 1; i += 1
+                pts += 1
+                i += 1
             } else if AlStyleLinter.isLogicalOpAt(src, at: i, to: hi) {
-                pts += 1; i += 2
+                pts += 1
+                i += 2
             } else {
                 let prevOk: bool = i == lo || !FormatHelpers.isWordByte(src[i - 1])
                 if prevOk && AlStyleLinter.isDecisionWordAt(src, at: i, to: hi) { pts += 1 }
@@ -107,7 +156,10 @@ pub struct AlStyleLinter {
     }
 
     private fun lineHasRedundantVoid(_ src: Span<u8>, from lo: usize, to hi: usize) -> bool
-    spec { effects no_alloc, no_recursion; requires src.count <= 200_000_000 && lo <= hi && hi <= src.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
+    } {
         var i: usize = lo
         for i < hi invariant i >= lo && i <= hi limit hi - i {
             let c: u8 = src[i]
@@ -121,15 +173,24 @@ pub struct AlStyleLinter {
     }
 
     private fun isTodoAt(_ src: Span<u8>, at i: usize, to hi: usize) -> bool
-    spec { effects no_alloc, no_recursion; requires src.count <= 200_000_000 && i <= hi && hi <= src.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && i <= hi && hi <= src.count
+    } {
         i + 4 <= hi && src[i] == 84 && src[i + 1] == 79 && src[i + 2] == 68 && src[i + 3] == 79
     }
     private fun isFixmeAt(_ src: Span<u8>, at i: usize, to hi: usize) -> bool
-    spec { effects no_alloc, no_recursion; requires src.count <= 200_000_000 && i <= hi && hi <= src.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && i <= hi && hi <= src.count
+    } {
         i + 5 <= hi && src[i] == 70 && src[i + 1] == 73 && src[i + 2] == 88 && src[i + 3] == 77 && src[i + 4] == 69
     }
     private fun lineHasTodoComment(_ src: Span<u8>, from cmtAt: usize, to hi: usize) -> bool
-    spec { effects no_alloc, no_recursion; requires src.count <= 200_000_000 && cmtAt <= hi && hi <= src.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && cmtAt <= hi && hi <= src.count
+    } {
         var i: usize = cmtAt
         for i + 4 <= hi invariant i >= cmtAt && i <= hi limit hi - i {
             if AlStyleLinter.isTodoAt(src, at: i, to: hi) || AlStyleLinter.isFixmeAt(src, at: i, to: hi) { return true }
@@ -139,7 +200,10 @@ pub struct AlStyleLinter {
     }
 
     private fun updateBraceDepth(_ src: Span<u8>, from lo: usize, to hi: usize, mut st: Span<usize>)
-    spec { effects no_alloc, no_recursion; requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && st.count >= 16 } {
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && st.count >= 16
+    } {
         var i: usize = lo
         for i < hi invariant i >= lo && i <= hi limit hi - i {
             let c: u8 = src[i]
@@ -158,12 +222,19 @@ pub struct AlStyleLinter {
     private fun checkOneLineFlagRule(
         _ cond: bool, lineNo: u32, code: u32, suppressMask: u32, mut diagLines: Span<u32>, mut diagCodes: Span<u32>, mut dCount: Span<usize>
     )
-    spec { effects no_alloc, no_recursion; requires diagLines.count == diagCodes.count && dCount.count >= 1 } {
+    spec {
+        effects no_alloc, no_recursion
+        requires diagLines.count == diagCodes.count && dCount.count >= 1
+    } {
         if cond { AlStyleLinter.recordDiag(mut diagLines, mut diagCodes, mut dCount, line: lineNo, code: code, suppressMask: suppressMask) }
     }
 
     private fun clampRange(_ v: usize, lo: usize, hi: usize) -> usize
-    spec { effects no_alloc, no_recursion; requires lo <= hi; ensures result >= lo && result <= hi } {
+    spec {
+        effects no_alloc, no_recursion
+        requires lo <= hi
+        ensures result >= lo && result <= hi
+    } {
         (v <= hi && v >= lo) ? v : lo
     }
 
@@ -182,7 +253,8 @@ pub struct AlStyleLinter {
         let tHi: usize = AlStyleLinter.clampRange(bounds[3], lo: tLo, hi: cleanHi)
         let cmtAt: usize = AlStyleLinter.clampRange(bounds[4], lo: tLo, hi: tHi)
         let codeHi: usize = AlStyleLinter.clampRange(bounds[5], lo: tLo, hi: cmtAt)
-        let flags: u32 = cfg[9]; let sup: u32 = (st[14] & 0xFFFF) as u32
+        let flags: u32 = cfg[9]
+        let sup: u32 = (st[14] & 0xFFFF) as u32
         let hasTrailingSemi: bool = (flags & 2) != 0 && codeHi > tLo && src[codeHi - 1] == 59
         AlStyleLinter.checkOneLineFlagRule(cfg[1] > 0 && cleanHi - lo > (cfg[1] as usize), lineNo: lineNo, code: 1, suppressMask: sup, mut diagLines, mut diagCodes, mut dCount)
         AlStyleLinter.checkOneLineFlagRule((flags & 8) != 0 && tHi < cleanHi, lineNo: lineNo, code: 7, suppressMask: sup, mut diagLines, mut diagCodes, mut dCount)
@@ -196,7 +268,10 @@ pub struct AlStyleLinter {
         lineNo: u32, suppressMask: u32, _ cfg: Span<u32>, mut st: Span<usize>,
         mut diagLines: Span<u32>, mut diagCodes: Span<u32>, mut dCount: Span<usize>
     )
-    spec { effects no_alloc, no_recursion; requires cfg.count >= 16 && st.count >= 16 && diagLines.count == diagCodes.count && dCount.count >= 1 } {
+    spec {
+        effects no_alloc, no_recursion
+        requires cfg.count >= 16 && st.count >= 16 && diagLines.count == diagCodes.count && dCount.count >= 1
+    } {
         let fnLen: usize = (lineNo as usize) >= st[4] ? ((lineNo as usize) - st[4]) +% 1 : 0
         let basePlus1: usize = st[3] < 64 ? st[3] + 1 : 64
         let nest: usize = st[6] > basePlus1 ? st[6] - basePlus1 : 0
@@ -204,14 +279,20 @@ pub struct AlStyleLinter {
         AlStyleLinter.checkOneLineFlagRule(cfg[4] > 0 && fnLen > (cfg[4] as usize), lineNo: st[4] as u32, code: 3, suppressMask: fnSup, mut diagLines, mut diagCodes, mut dCount)
         AlStyleLinter.checkOneLineFlagRule(cfg[6] > 0 && st[5] > (cfg[6] as usize), lineNo: st[4] as u32, code: 5, suppressMask: fnSup, mut diagLines, mut diagCodes, mut dCount)
         AlStyleLinter.checkOneLineFlagRule(cfg[7] > 0 && nest > (cfg[7] as usize), lineNo: st[4] as u32, code: 6, suppressMask: fnSup, mut diagLines, mut diagCodes, mut dCount)
-        st[2] = 0; st[5] = 0; st[6] = 0; st[15] = 0
+        st[2] = 0
+        st[5] = 0
+        st[6] = 0
+        st[15] = 0
     }
 
     private fun checkScopeClosings(
         lineNo: u32, suppressMask: u32, _ cfg: Span<u32>, mut st: Span<usize>,
         mut diagLines: Span<u32>, mut diagCodes: Span<u32>, mut dCount: Span<usize>
     )
-    spec { effects no_alloc, no_recursion; requires cfg.count >= 16 && st.count >= 16 && diagLines.count == diagCodes.count && dCount.count >= 1 } {
+    spec {
+        effects no_alloc, no_recursion
+        requires cfg.count >= 16 && st.count >= 16 && diagLines.count == diagCodes.count && dCount.count >= 1
+    } {
         if st[2] != 0 && st[0] <= st[3] { AlStyleLinter.closeFnScope(lineNo: lineNo, suppressMask: suppressMask, cfg, mut st, mut diagLines, mut diagCodes, mut dCount) }
         if st[7] != 0 && st[0] <= st[8] {
             let tyLen: usize = (lineNo as usize) >= st[9] ? ((lineNo as usize) - st[9]) +% 1 : 0
@@ -236,7 +317,9 @@ pub struct AlStyleLinter {
                 AlStyleLinter.recordDiag(mut diagLines, mut diagCodes, mut dCount, line: lineNo, code: 12, suppressMask: suppressMask)
             }
         }
-        st[10] = 1; st[11] = tLo; st[12] = tHi
+        st[10] = 1
+        st[11] = tLo
+        st[12] = tHi
     }
 
     private fun checkTabsAndIndent(
@@ -259,20 +342,33 @@ pub struct AlStyleLinter {
     }
 
     private fun satAdd100k(_ a: usize, _ b: usize) -> usize
-    spec { effects no_alloc, no_recursion; ensures result <= 100_000 } {
+    spec {
+        effects no_alloc, no_recursion
+        ensures result <= 100_000
+    } {
         let ca: usize = a <= 100_000 ? a : 100_000
         let cb: usize = b <= 100_000 ? b : 100_000
         ca + cb <= 100_000 ? ca + cb : 100_000
     }
 
     private fun scanDecls(_ src: Span<u8>, from tLo: usize, to codeHi: usize, lineNo: u32, effMask: u32, mut st: Span<usize>)
-    spec { effects no_alloc, no_recursion; requires src.count <= 200_000_000 && tLo <= codeHi && codeHi <= src.count && st.count >= 16 } {
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && tLo <= codeHi && codeHi <= src.count && st.count >= 16
+    } {
         let depthBefore: usize = st[0] <= 64 ? st[0] : 64
         if st[7] == 0 && AlStyleLinter.hasFunOrType(src, from: tLo, to: codeHi, checkType: true) {
-            st[7] = 1; st[8] = depthBefore; st[9] = lineNo as usize
+            st[7] = 1
+            st[8] = depthBefore
+            st[9] = lineNo as usize
         }
         if st[2] == 0 && AlStyleLinter.hasFunOrType(src, from: tLo, to: codeHi, checkType: false) {
-            st[2] = 1; st[3] = depthBefore; st[4] = lineNo as usize; st[5] = 1; st[6] = depthBefore + 1; st[15] = effMask as usize
+            st[2] = 1
+            st[3] = depthBefore
+            st[4] = lineNo as usize
+            st[5] = 1
+            st[6] = depthBefore + 1
+            st[15] = effMask as usize
         }
         if st[2] != 0 {
             st[5] = AlStyleLinter.satAdd100k(st[5], AlStyleLinter.countDecisionPoints(src, from: tLo, to: codeHi))
@@ -328,7 +424,8 @@ pub struct AlStyleLinter {
         let tHi: usize = FormatHelpers.trimEnd(src, from: tLo, to: cleanHi)
         if tLo >= tHi {
             let bMask: u32 = (st[13] & 0xFFFF) as u32
-            st[10] = 0; st[1] = st[1] < 100 ? st[1] + 1 : 100
+            st[10] = 0
+            st[1] = st[1] < 100 ? st[1] + 1 : 100
             if st[1] > (cfg[2] as usize) {
                 AlStyleLinter.recordDiag(mut diagLines, mut diagCodes, mut dCount, line: lineNo, code: 9, suppressMask: bMask)
             }
@@ -345,7 +442,12 @@ pub struct AlStyleLinter {
         let indentWidth: usize = (cfg[0] >= 1 && cfg[0] <= 8) ? (cfg[0] as usize) : 4
         AlStyleLinter.checkTabsAndIndent(src, from: lo, to: tLo, lineNo: lineNo, indentWidth: indentWidth, flags: cfg[9], suppressMask: effMask, mut diagLines, mut diagCodes, mut dCount)
         var bounds: Span<usize> = StackBuf.alloc_u64(6)
-        bounds[0] = lo; bounds[1] = cleanHi; bounds[2] = tLo; bounds[3] = tHi; bounds[4] = cmtAt; bounds[5] = codeHi
+        bounds[0] = lo
+        bounds[1] = cleanHi
+        bounds[2] = tLo
+        bounds[3] = tHi
+        bounds[4] = cmtAt
+        bounds[5] = codeHi
         AlStyleLinter.checkDocRule(src, tLo: tLo, tHi: tHi, codeHi: codeHi, lineNo: lineNo, effMask: effMask, reqDocs: cfg[11] != 0, mut st, mut diagLines, mut diagCodes, mut dCount)
         AlStyleLinter.checkMultilineCommaRule(src, tLo: tLo, codeHi: codeHi, lineNo: lineNo, effMask: effMask, checkComma: (cfg[9] & 128) != 0, mut st, mut diagLines, mut diagCodes, mut dCount)
         AlStyleLinter.checkLineStyleRules(src, bounds, lineNo: lineNo, cfg, st, mut diagLines, mut diagCodes, mut dCount)
@@ -361,10 +463,15 @@ pub struct AlStyleLinter {
     /// Runs all configured lint rules on `src`, honoring unified
     /// `// style:[ignore|disable|enable]:[this|next|file] [lint|format]? [rules]?` directives.
     pub fun lintSource(_ src: Span<u8>, _ cfg: Span<u32>, mut diagLines: Span<u32>, mut diagCodes: Span<u32>) -> usize
-    spec { effects no_alloc, no_recursion; requires src.count <= 200_000_000 && cfg.count >= 16 && diagLines.count == diagCodes.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && cfg.count >= 16 && diagLines.count == diagCodes.count
+    } {
         if src.count == 0 { return 0 }
         var st: Span<usize> = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-        var dCount: Span<usize> = [0]; var cur: usize = 0; var lineNo: u32 = 0
+        var dCount: Span<usize> = [0]
+        var cur: usize = 0
+        var lineNo: u32 = 0
         for cur < src.count invariant cur <= src.count limit src.count - cur {
             lineNo = lineNo < 10_000_000 ? lineNo + 1 : 10_000_000
             var endIdx: usize = cur
@@ -381,6 +488,9 @@ pub struct AlStyleLinter {
 
 /// Top-level C-ABI bootstrap entry point for unified pure-`al` style & static linting.
 pub fun al_style_lint_source(_ src: Span<u8>, _ cfg: Span<u32>, mut diagLines: Span<u32>, mut diagCodes: Span<u32>) -> usize
-spec { effects no_alloc, no_recursion; requires src.count <= 200_000_000 && cfg.count >= 16 && diagLines.count == diagCodes.count } {
+spec {
+    effects no_alloc, no_recursion
+    requires src.count <= 200_000_000 && cfg.count >= 16 && diagLines.count == diagCodes.count
+} {
     AlStyleLinter.lintSource(src, cfg, mut diagLines, mut diagCodes)
 }

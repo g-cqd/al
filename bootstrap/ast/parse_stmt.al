@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- one statement per line (no ';' separators); split into focused files is tracked
 /// Pure-`al` statement & block AST builder (SH1).
 ///
 /// Parses `let`, `var`, assignments (`=`, `+=`, `-=`, `*=`, `|=`, `&=`, `^=`), `if`/`else`,
@@ -26,14 +27,21 @@ pub struct AstStmtParser {
     ) -> u32 {
         let lb: u32 = AstArena.bump(tokens, mut st)
         var names: Span<u32> = StackBuf.alloc_u32(16)
-        var pcnt: usize = 0; var hasRest: u32 = 0; var restToken: u32 = 0
+        var pcnt: usize = 0
+        var hasRest: u32 = 0
+        var restToken: u32 = 0
         for tokenKind(AstArena.cur(tokens, st)) != 38 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 16 {
             if tokenKind(AstArena.cur(tokens, st)) == 76 && tokenKind(AstArena.peek(tokens, st, 1)) == 42 {
-                let _dd: u32 = AstArena.bump(tokens, mut st); let _d: u32 = AstArena.bump(tokens, mut st)
-                restToken = AstArena.bump(tokens, mut st); hasRest = 1
+                let _dd: u32 = AstArena.bump(tokens, mut st)
+                let _d: u32 = AstArena.bump(tokens, mut st)
+                restToken = AstArena.bump(tokens, mut st)
+                hasRest = 1
             } else {
                 let nt: u32 = AstArena.bump(tokens, mut st)
-                if pcnt < names.count { names[pcnt] = nt; pcnt = pcnt +% 1 }
+                if pcnt < names.count {
+                    names[pcnt] = nt
+                    pcnt = pcnt +% 1
+                }
             }
             if tokenKind(AstArena.cur(tokens, st)) == 39 { let _c: u32 = AstArena.bump(tokens, mut st) } else { break }
         }
@@ -106,7 +114,10 @@ pub struct AstStmtParser {
         var patternN: usize = 0
         for tokenKind(AstArena.cur(tokens, st)) != 33 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 32 {
             let p: u32 = AstExprParser.parseExpression(src, tokens, mut ast, mut extra, mut st)
-            if patternN < pats.count { pats[patternN] = p; patternN = patternN +% 1 }
+            if patternN < pats.count {
+                pats[patternN] = p
+                patternN = patternN +% 1
+            }
             if tokenKind(AstArena.cur(tokens, st)) == 39 { let _cm: u32 = AstArena.bump(tokens, mut st) }
         }
         let patternOffset: u32 = AstArena.commitList(mut extra, mut st, pats, count: patternN)
@@ -130,12 +141,18 @@ pub struct AstStmtParser {
             let k: u8 = tokenKind(AstArena.cur(tokens, st))
             if k == 8 {
                 let arm: u32 = AstStmtParser.parseCaseArm(src, tokens, mut ast, mut extra, mut st)
-                if armN < arms.count { arms[armN] = arm; armN = armN +% 1 }
+                if armN < arms.count {
+                    arms[armN] = arm
+                    armN = armN +% 1
+                }
             } else if k == 10 {
                 let dToken: u32 = AstArena.bump(tokens, mut st)
                 let body: u32 = AstStmtParser.parseBlock(src, tokens, mut ast, mut extra, mut st)
                 let arm: u32 = AstArena.alloc(mut ast, mut st, kind: AstKind.caseArm(), aux: 0, tok: dToken, a: 0, b: body)
-                if armN < arms.count { arms[armN] = arm; armN = armN +% 1 }
+                if armN < arms.count {
+                    arms[armN] = arm
+                    armN = armN +% 1
+                }
             } else {
                 let _sk: u32 = AstArena.bump(tokens, mut st)
             }
@@ -197,14 +214,18 @@ pub struct AstStmtParser {
     }
 
     private fun parseReturn(_ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>) -> u32 {
-        let rt: u32 = AstArena.bump(tokens, mut st); let next: u64 = AstArena.cur(tokens, st); let nk: u8 = tokenKind(next)
+        let rt: u32 = AstArena.bump(tokens, mut st)
+        let next: u64 = AstArena.cur(tokens, st)
+        let nk: u8 = tokenKind(next)
         let val: u32 = (nk != 34 && nk != 40 && nk != 0 && !tokenNewline(next)) ? AstExprParser.parseExpression(src, tokens, mut ast, mut extra, mut st) : 0
         AstArena.alloc(mut ast, mut st, kind: AstKind.returnStatement(), aux: 0, tok: rt, a: val, b: 0)
     }
 
     private fun parseDoCatch(_ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>) -> u32 {
-        let _dk: u32 = AstArena.bump(tokens, mut st); let tryBlock: u32 = AstStmtParser.parseBlock(src, tokens, mut ast, mut extra, mut st)
-        var errorToken: u32 = 0; var catchBlock: u32 = 0
+        let _dk: u32 = AstArena.bump(tokens, mut st)
+        let tryBlock: u32 = AstStmtParser.parseBlock(src, tokens, mut ast, mut extra, mut st)
+        var errorToken: u32 = 0
+        var catchBlock: u32 = 0
         if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x6863746163, len: 5) {
             let _ck: u32 = AstArena.bump(tokens, mut st)
             if tokenKind(AstArena.cur(tokens, st)) == 25 { errorToken = AstArena.bump(tokens, mut st) +% 1 }
@@ -214,7 +235,8 @@ pub struct AstStmtParser {
     }
 
     private fun blockExitsScope(_ ast: Span<u32>, _ extra: Span<u32>, _ blk: u32) -> bool {
-        let off: usize = AstArena.nodeA(ast, blk) as usize; let cnt: usize = AstArena.nodeB(ast, blk) as usize
+        let off: usize = AstArena.nodeA(ast, blk) as usize
+        let cnt: usize = AstArena.nodeB(ast, blk) as usize
         for i in 0..cnt {
             if off +% i >= extra.count { break }
             let sk: u32 = AstArena.nodeKind(ast, extra[off +% i])
@@ -233,7 +255,9 @@ pub struct AstStmtParser {
         if tokenKind(AstArena.cur(tokens, st)) == 15 { let _el: u32 = AstArena.bump(tokens, mut st) }
         let elseBlock: u32 = AstStmtParser.parseBlock(src, tokens, mut ast, mut extra, mut st)
         if !AstStmtParser.blockExitsScope(ast, extra, elseBlock) && st.count > 3 { st[3] = st[3] +% 1 }
-        let pairOffset: u32 = st[2]; AstArena.pushExtra(mut extra, mut st, elseBlock); AstArena.pushExtra(mut extra, mut st, 0)
+        let pairOffset: u32 = st[2]
+        AstArena.pushExtra(mut extra, mut st, elseBlock)
+        AstArena.pushExtra(mut extra, mut st, 0)
         AstArena.alloc(mut ast, mut st, kind: AstKind.ifStatement(), aux: 0, tok: gTok, a: negCond, b: pairOffset)
     }
 
@@ -286,9 +310,11 @@ pub struct AstStmtParser {
             case 16 { return AstStmtParser.parseFor(src, tokens, mut ast, mut extra, mut st) }
             case 17 { return AstStmtParser.parseReturn(src, tokens, mut ast, mut extra, mut st) }
             case 18 {
-                let dt: u32 = AstArena.bump(tokens, mut st); var onErr: u32 = 0
+                let dt: u32 = AstArena.bump(tokens, mut st)
+                var onErr: u32 = 0
                 if tokenKind(AstArena.cur(tokens, st)) == 35 {
-                    let _lp: u32 = AstArena.bump(tokens, mut st); onErr = 1
+                    let _lp: u32 = AstArena.bump(tokens, mut st)
+                    onErr = 1
                     for tokenKind(AstArena.cur(tokens, st)) != 36 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 8 { let _x: u32 = AstArena.bump(tokens, mut st) }
                     if tokenKind(AstArena.cur(tokens, st)) == 36 { let _rp: u32 = AstArena.bump(tokens, mut st) }
                 }
@@ -325,7 +351,10 @@ pub struct AstStmtParser {
             if tokenKind(AstArena.cur(tokens, st)) == 34 || tokenKind(AstArena.cur(tokens, st)) == 0 { break }
             let before: u32 = st[0]
             let s: u32 = AstStmtParser.parseStatement(src, tokens, mut ast, mut extra, mut st)
-            if n < stmts.count && s != 0 { stmts[n] = s; n = n +% 1 }
+            if n < stmts.count && s != 0 {
+                stmts[n] = s
+                n = n +% 1
+            }
             AstStmtParser.skipSemis(tokens, mut st)
             if st[0] == before { let _adv: u32 = AstArena.bump(tokens, mut st) }
         }

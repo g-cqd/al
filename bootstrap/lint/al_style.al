@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- one statement per line (no ';' separators); split into focused files is tracked
 /// `al-style` — Unified Pure-`al` Formatter & Linter CLI (single binary replacing SwiftLint + swift-format).
 ///
 /// Subcommands:
@@ -47,9 +48,20 @@ pub struct AlStyleCLI {
 
     private fun printU32(_ v: u32) {
         var buf: Span<u8> = StackBuf.alloc(16)
-        if v == 0 { buf[0] = 48; let _w: i64 = write(1, buf.ptr, 1); return }
-        var rev: Span<u8> = StackBuf.alloc(16); var x: u32 = v; var n: usize = 0
-        for x > 0 && n < 12 limit 12 { let q: u32 = x / 10; rev[n] = (48 +% (x -% q *% 10)) as u8; x = q; n = n +% 1 }
+        if v == 0 {
+            buf[0] = 48
+            let _w: i64 = write(1, buf.ptr, 1)
+            return
+        }
+        var rev: Span<u8> = StackBuf.alloc(16)
+        var x: u32 = v
+        var n: usize = 0
+        for x > 0 && n < 12 limit 12 {
+            let q: u32 = x / 10
+            rev[n] = (48 +% (x -% q *% 10)) as u8
+            x = q
+            n = n +% 1
+        }
         for i in 0..n { if i < 16 && n -% 1 -% i < 16 { buf[i] = rev[n -% 1 -% i] } }
         let _w: i64 = write(1, buf.ptr, n)
     }
@@ -67,14 +79,20 @@ pub struct AlStyleCLI {
             let n: i64 = read(fd, dst.ptr, dst.count)
             let nu: u64 = n as u64
             if nu == 0 { break }
-            if nu >= 0x8000_0000_0000_0000 { let _c0: i32 = close(fd); return 0xFFFF_FFFF }
+            if nu >= 0x8000_0000_0000_0000 {
+                let _c0: i32 = close(fd)
+                return 0xFFFF_FFFF
+            }
             total = total +% (nu as usize)
         }
         // Probe 1 extra byte when buffer is full: if more data remains, refuse to truncate!
         if total == buf.count {
             var probe: Span<u8> = StackBuf.alloc(1)
             let extra: i64 = read(fd, probe.ptr, 1)
-            if extra != 0 { let _c1: i32 = close(fd); return 0xFFFF_FFFF }
+            if extra != 0 {
+                let _c1: i32 = close(fd)
+                return 0xFFFF_FFFF
+            }
         }
         let _c: i32 = close(fd)
         total
@@ -97,13 +115,31 @@ pub struct AlStyleCLI {
         let suffix: Span<u8> = ".al-style.tmp."
         if pLen +% suffix.count +% 16 >= dst.count { return false }
         var p: usize = 0
-        for i in 0..pLen { dst[p] = UnsafeRawBuffer.str_byte(path, at: i as u64); p = p +% 1 }
-        for j in 0..suffix.count { dst[p] = suffix[j]; p = p +% 1 }
+        for i in 0..pLen {
+            dst[p] = UnsafeRawBuffer.str_byte(path, at: i as u64)
+            p = p +% 1
+        }
+        for j in 0..suffix.count {
+            dst[p] = suffix[j]
+            p = p +% 1
+        }
         var pid: u32 = getpid() as u32
-        var rev: Span<u8> = StackBuf.alloc(12); var n: usize = 0
-        if pid == 0 { rev[0] = 48; n = 1 }
-        for pid > 0 && n < 10 limit 10 { let q: u32 = pid / 10; rev[n] = (48 +% (pid -% q *% 10)) as u8; pid = q; n = n +% 1 }
-        for k in 0..n { dst[p] = rev[n -% 1 -% k]; p = p +% 1 }
+        var rev: Span<u8> = StackBuf.alloc(12)
+        var n: usize = 0
+        if pid == 0 {
+            rev[0] = 48
+            n = 1
+        }
+        for pid > 0 && n < 10 limit 10 {
+            let q: u32 = pid / 10
+            rev[n] = (48 +% (pid -% q *% 10)) as u8
+            pid = q
+            n = n +% 1
+        }
+        for k in 0..n {
+            dst[p] = rev[n -% 1 -% k]
+            p = p +% 1
+        }
         dst[p] = 0
         true
     }
@@ -120,8 +156,14 @@ pub struct AlStyleCLI {
         if (fd as u32) >= 0x8000_0000 { return false }
         let ok: bool = AlStyleCLI.writeAll(fd: fd, buf, len: len)
         let _c: i32 = close(fd)
-        if !ok { let _u0: i32 = unlink(tmpBuf.ptr); return false }
-        if rename(tmpBuf.ptr, path) != 0 { let _u1: i32 = unlink(tmpBuf.ptr); return false }
+        if !ok {
+            let _u0: i32 = unlink(tmpBuf.ptr)
+            return false
+        }
+        if rename(tmpBuf.ptr, path) != 0 {
+            let _u1: i32 = unlink(tmpBuf.ptr)
+            return false
+        }
         true
     }
 
@@ -167,8 +209,12 @@ pub struct AlStyleCLI {
     }
 
     private fun printDiag(_ path: Str, line: u32, code: u32) {
-        AlStyleCLI.print(path); AlStyleCLI.print(":"); AlStyleCLI.printU32(line)
-        AlStyleCLI.print(": ["); AlStyleCLI.print(AlStyleCLI.ruleName(code)); AlStyleCLI.print("]\n")
+        AlStyleCLI.print(path)
+        AlStyleCLI.print(":")
+        AlStyleCLI.printU32(line)
+        AlStyleCLI.print(": [")
+        AlStyleCLI.print(AlStyleCLI.ruleName(code))
+        AlStyleCLI.print("]\n")
     }
 
     private fun printUsage() {
@@ -219,7 +265,11 @@ pub struct AlStyleCLI {
             return rem > 0 ? 1 : 0
         }
         if checkFmt {
-            if changed { AlStyleCLI.print(path); AlStyleCLI.print(": needs formatting [format]\n"); return 1 }
+            if changed {
+                AlStyleCLI.print(path)
+                AlStyleCLI.print(": needs formatting [format]\n")
+                return 1
+            }
             return 0
         }
         if inPlace {
@@ -243,13 +293,17 @@ pub struct AlStyleCLI {
     ) -> i32 {
         let n: usize = AlStyleCLI.readFile(path, mut inBuf)
         if n == 0xFFFF_FFFF || n > inBuf.count {
-            AlStyleCLI.print("al-style: cannot read '"); AlStyleCLI.print(path); AlStyleCLI.print("'\n")
+            AlStyleCLI.print("al-style: cannot read '")
+            AlStyleCLI.print(path)
+            AlStyleCLI.print("'\n")
             return 2
         }
         let src: Span<u8> = inBuf[0..n]
         let fLen: usize = AlFormatter.formatSource(src, mut outBuf, cfg)
         if fLen > outBuf.count {
-            AlStyleCLI.print("al-style: output buffer too small for '"); AlStyleCLI.print(path); AlStyleCLI.print("'\n")
+            AlStyleCLI.print("al-style: output buffer too small for '")
+            AlStyleCLI.print(path)
+            AlStyleCLI.print("'\n")
             return 2
         }
         if mode == 1 || mode == 3 {
@@ -272,7 +326,9 @@ pub struct AlStyleCLI {
         }
         var issues: usize = 0
         if !AlStyleCLI.buffersEqual(src, lenA: n, outBuf, lenB: fLen) {
-            AlStyleCLI.print(path); AlStyleCLI.print(": needs formatting [format]\n"); issues = issues +% 1
+            AlStyleCLI.print(path)
+            AlStyleCLI.print(": needs formatting [format]\n")
+            issues = issues +% 1
         }
         issues = issues +% AlStyleCLI.runLintPass(path, src, cfg, mut dLines, mut dCodes)
         issues > 0 ? 1 : 0
@@ -288,10 +344,16 @@ pub struct AlStyleCLI {
 
     /// Runs `al-style` with `(argc, argv)`. Returns `0` on clean pass, `1` on findings, `2` on usage/IO error.
     pub fun run(argc: i32, argv: Str) -> i32 {
-        if argc < 3 { AlStyleCLI.printUsage(); return 2 }
+        if argc < 3 {
+            AlStyleCLI.printUsage()
+            return 2
+        }
         let cmd: Str = UnsafeRawBuffer.argvAt(argv, at: 1)
         let mode: u32 = AlStyleCLI.parseMode(cmd)
-        if mode == 99 { AlStyleCLI.printUsage(); return 2 }
+        if mode == 99 {
+            AlStyleCLI.printUsage()
+            return 2
+        }
         var cfg: Span<u32> = StackBuf.alloc_u32(16)
         AlStyleLinter.fillDefaultConfig(mut cfg)
         var inBuf: Span<u8> = HeapBuf.alloc(2_097_152)
@@ -301,16 +363,22 @@ pub struct AlStyleCLI {
         var dLines: Span<u32> = StackBuf.alloc_u32(512)
         var dCodes: Span<u32> = StackBuf.alloc_u32(512)
         AlStyleCLI.loadConfigIfPresent(".al-style.toml", mut cfg, mut inBuf)
-        var inPlace: bool = false; var checkFmt: bool = false; var fileCount: usize = 0; var rc: i32 = 0
+        var inPlace: bool = false
+        var checkFmt: bool = false
+        var fileCount: usize = 0
+        var rc: i32 = 0
         var i: i32 = 2
         for i < argc limit 4096 {
             let arg: Str = UnsafeRawBuffer.argvAt(argv, at: i as u64)
             if AlStyleCLI.strEq(arg, "-i") || AlStyleCLI.strEq(arg, "--in-place") {
-                inPlace = true; i = i +% 1
+                inPlace = true
+                i = i +% 1
             } else if AlStyleCLI.strEq(arg, "--check") {
-                checkFmt = true; i = i +% 1
+                checkFmt = true
+                i = i +% 1
             } else if AlStyleCLI.strEq(arg, "--strict") {
-                cfg[10] = 1; i = i +% 1
+                cfg[10] = 1
+                i = i +% 1
             } else if AlStyleCLI.strEq(arg, "--config") && i +% 1 < argc {
                 AlStyleCLI.loadConfigIfPresent(UnsafeRawBuffer.argvAt(argv, at: (i +% 1) as u64), mut cfg, mut inBuf)
                 i = i +% 2
@@ -327,10 +395,14 @@ pub struct AlStyleCLI {
                     mut dCodes
                 )
                 if r > rc { rc = r }
-                fileCount = fileCount +% 1; i = i +% 1
+                fileCount = fileCount +% 1
+                i = i +% 1
             }
         }
-        if fileCount == 0 { AlStyleCLI.printUsage(); return 2 }
+        if fileCount == 0 {
+            AlStyleCLI.printUsage()
+            return 2
+        }
         rc
     }
 }

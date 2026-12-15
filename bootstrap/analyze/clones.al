@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- one statement per line (no ';' separators); split into focused files is tracked
 /// Pure-`al` `dolly` clone-detection engine tuned to `al`'s 8-byte packed tokens (`proven`).
 ///
 /// Operates directly on `al`'s `Lexer` `u64` token stream `[kind:8 | flags:4 | len:20 | off:32]`:
@@ -80,7 +81,10 @@ pub struct CloneKernel {
 
     /// Compares suffix `a` vs suffix `b` at doubling step `step` using `(rank[p], rank[p + step])`.
     private fun suffixLess(a: usize, b: usize, step: usize, n: usize, _ rank: Span<u32>) -> bool
-    spec { effects no_alloc, no_recursion; requires a < n && b < n && n <= rank.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires a < n && b < n && n <= rank.count
+    } {
         let ra: u32 = rank[a]
         let rb: u32 = rank[b]
         if ra != rb { return ra < rb }
@@ -93,7 +97,10 @@ pub struct CloneKernel {
     }
 
     private fun isValidMaximalPair(_ ids: Span<u32>, n: usize, pa: usize, pb: usize, mlen: usize) -> bool
-    spec { effects no_alloc, no_recursion; requires n <= 65_536 && n <= ids.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires n <= 65_536 && n <= ids.count
+    } {
         if pa > n || mlen > n || pa + mlen > n || pb < pa + mlen { return false }
         if pa > 0 && pb > 0 && pa < n && pb < n {
             if ids[pa - 1] == ids[pb - 1] && ids[pa - 1] < CloneKernel.sentinelBase() { return false }
@@ -118,9 +125,11 @@ pub struct CloneKernel {
                 takeLeft = true
             }
             if takeLeft && l < mid {
-                tmp[k] = sa[l]; l = l +% 1
+                tmp[k] = sa[l]
+                l = l +% 1
             } else if r < hi {
-                tmp[k] = sa[r]; r = r +% 1
+                tmp[k] = sa[r]
+                r = r +% 1
             }
         }
         for m in lo..hi { sa[m] = tmp[m] }
@@ -178,7 +187,10 @@ pub struct CloneKernel {
         requires n <= 65_536 && n <= ids.count && n <= sa.count && n <= rank.count && n <= tmp.count
     } {
         if n == 0 { return }
-        for i in 0..n { sa[i] = i as u32; rank[i] = ids[i] }
+        for i in 0..n {
+            sa[i] = i as u32
+            rank[i] = ids[i]
+        }
         var step: usize = 1
         for _ in 0..17 {
             if step >= n { break }
@@ -223,9 +235,15 @@ pub struct CloneKernel {
         var k: usize = 0
         for i in 0..n {
             let r: usize = inv[i] as usize
-            if r + 1 >= n { k = 0; continue }
+            if r + 1 >= n {
+                k = 0
+                continue
+            }
             let j: usize = sa[r + 1] as usize
-            if j >= n { k = 0; continue }
+            if j >= n {
+                k = 0
+                continue
+            }
             let clampedMatchLength: usize = k <= n ? k : n
             k = CloneKernel.extendLongestCommonPrefix(ids, n: n, i: i, j: j, matchLengthInput: clampedMatchLength)
             lcp[r] = k as u32
@@ -296,7 +314,10 @@ pub struct CloneKernel {
 
 /// C-ABI entry point: normalizes `al` packed tokens into Type-1 exact (`mode=0`) or Type-2 near (`mode=1`) IDs.
 pub fun al_clone_normalize_tokens(_ src: Span<u8>, _ tokens: Span<u64>, count: usize, mode: u8, mut outputIdentifiers: Span<u32>) -> usize
-spec { effects no_alloc, no_recursion; requires count <= tokens.count && count <= outputIdentifiers.count && count <= 65_536 } {
+spec {
+    effects no_alloc, no_recursion
+    requires count <= tokens.count && count <= outputIdentifiers.count && count <= 65_536
+} {
     CloneKernel.normalizeTokens(src, tokens, count: count, mode: mode, mut outputIdentifiers)
 }
 

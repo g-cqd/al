@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- one statement per line (no ';' separators); split into focused files is tracked
 /// Pure-`al` AST -> Canonical 16-Byte Typed SSA `SemIR` Expression Lowerer (`proven`, SH-2).
 ///
 /// Iterative (ZERO recursion) post-order expression lowering over flat `Span<u32>` `AstArena` into
@@ -9,56 +10,116 @@ use bootstrap.semir.inst
 
 /// Canonical AST node kind codes matching `bootstrap.ast.arena.AstKind` for zero-dependency proven lowering.
 pub struct SemLowerKind {
-    pub fun block() -> u32 spec { effects no_alloc, no_recursion; ensures result == 10 } { 10 }
-    pub fun letStmt() -> u32 spec { effects no_alloc, no_recursion; ensures result == 11 } { 11 }
-    pub fun varStmt() -> u32 spec { effects no_alloc, no_recursion; ensures result == 12 } { 12 }
-    pub fun assignStmt() -> u32 spec { effects no_alloc, no_recursion; ensures result == 13 } { 13 }
-    pub fun returnStmt() -> u32 spec { effects no_alloc, no_recursion; ensures result == 19 } { 19 }
-    pub fun exprStmt() -> u32 spec { effects no_alloc, no_recursion; ensures result == 22 } { 22 }
-    pub fun deferStmt() -> u32 spec { effects no_alloc, no_recursion; ensures result == 23 } { 23 }
-    pub fun throwStmt() -> u32 spec { effects no_alloc, no_recursion; ensures result == 24 } { 24 }
+    pub fun block() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 10
+    } { 10 }
+    pub fun letStmt() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 11
+    } { 11 }
+    pub fun varStmt() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 12
+    } { 12 }
+    pub fun assignStmt() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 13
+    } { 13 }
+    pub fun returnStmt() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 19
+    } { 19 }
+    pub fun exprStmt() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 22
+    } { 22 }
+    pub fun deferStmt() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 23
+    } { 23 }
+    pub fun throwStmt() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 24
+    } { 24 }
 
-    pub fun intLit() -> u32 spec { effects no_alloc, no_recursion; ensures result == 30 } { 30 }
-    pub fun boolLit() -> u32 spec { effects no_alloc, no_recursion; ensures result == 31 } { 31 }
-    pub fun ident() -> u32 spec { effects no_alloc, no_recursion; ensures result == 34 } { 34 }
-    pub fun binary() -> u32 spec { effects no_alloc, no_recursion; ensures result == 36 } { 36 }
-    pub fun call() -> u32 spec { effects no_alloc, no_recursion; ensures result == 38 } { 38 }
-    pub fun index() -> u32 spec { effects no_alloc, no_recursion; ensures result == 39 } { 39 }
-    pub fun member() -> u32 spec { effects no_alloc, no_recursion; ensures result == 40 } { 40 }
+    pub fun intLit() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 30
+    } { 30 }
+    pub fun boolLit() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 31
+    } { 31 }
+    pub fun ident() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 34
+    } { 34 }
+    pub fun binary() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 36
+    } { 36 }
+    pub fun call() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 38
+    } { 38 }
+    pub fun index() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 39
+    } { 39 }
+    pub fun member() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 40
+    } { 40 }
 }
 
 /// Formally proven AST readers, local symbol table, and iterative expression lowerer.
 pub struct SemExprLower {
     pub fun readKind(_ ast: Span<u32>, _ id: u32) -> u32
-    spec { effects no_alloc, no_recursion; requires ast.count <= 2_000_000 } {
+    spec {
+        effects no_alloc, no_recursion
+        requires ast.count <= 2_000_000
+    } {
         if id >= 500_000 { return 0 }
         let base: usize = (id as usize) << 2
         base < ast.count ? (ast[base] & 0xFFFF) : 0
     }
 
     pub fun readAux(_ ast: Span<u32>, _ id: u32) -> u32
-    spec { effects no_alloc, no_recursion; requires ast.count <= 2_000_000 } {
+    spec {
+        effects no_alloc, no_recursion
+        requires ast.count <= 2_000_000
+    } {
         if id >= 500_000 { return 0 }
         let base: usize = (id as usize) << 2
         base < ast.count ? ((ast[base] >> 16) & 0xFFFF) : 0
     }
 
     pub fun readTok(_ ast: Span<u32>, _ id: u32) -> u32
-    spec { effects no_alloc, no_recursion; requires ast.count <= 2_000_000 } {
+    spec {
+        effects no_alloc, no_recursion
+        requires ast.count <= 2_000_000
+    } {
         if id >= 500_000 { return 0 }
         let idx: usize = ((id as usize) << 2) + 1
         idx < ast.count ? ast[idx] : 0
     }
 
     pub fun readA(_ ast: Span<u32>, _ id: u32) -> u32
-    spec { effects no_alloc, no_recursion; requires ast.count <= 2_000_000 } {
+    spec {
+        effects no_alloc, no_recursion
+        requires ast.count <= 2_000_000
+    } {
         if id >= 500_000 { return 0 }
         let idx: usize = ((id as usize) << 2) + 2
         idx < ast.count ? ast[idx] : 0
     }
 
     pub fun readB(_ ast: Span<u32>, _ id: u32) -> u32
-    spec { effects no_alloc, no_recursion; requires ast.count <= 2_000_000 } {
+    spec {
+        effects no_alloc, no_recursion
+        requires ast.count <= 2_000_000
+    } {
         if id >= 500_000 { return 0 }
         let idx: usize = ((id as usize) << 2) + 3
         idx < ast.count ? ast[idx] : 0
@@ -86,7 +147,10 @@ pub struct SemExprLower {
 
     /// Looks up a local binding's SSA `ValueID` in `locals` (`stride 2: [tokKey, ssaValID]`).
     pub fun lookupLocal(_ locals: Span<u32>, localCount: usize, key: u32) -> u32
-    spec { effects no_alloc, no_recursion; requires locals.count <= 2_000_000 && localCount <= 256 } {
+    spec {
+        effects no_alloc, no_recursion
+        requires locals.count <= 2_000_000 && localCount <= 256
+    } {
         var found: u32 = 0xFFFF_FFFF
         for i in 0..localCount {
             let slot: usize = localCount - 1 - i
@@ -100,7 +164,10 @@ pub struct SemExprLower {
 
     /// Records a local binding `(key -> ssaValID)` in `locals` (updating `localCountOut[0]`).
     pub fun bindLocal(mut locals: Span<u32>, mut localCountOut: Span<u32>, key: u32, ssaID: u32) -> bool
-    spec { effects no_alloc, no_recursion; requires locals.count <= 2_000_000 && localCountOut.count >= 1 } {
+    spec {
+        effects no_alloc, no_recursion
+        requires locals.count <= 2_000_000 && localCountOut.count >= 1
+    } {
         let idx: usize = localCountOut[0] as usize
         if idx >= 256 { return false }
         let base: usize = idx << 1
@@ -200,12 +267,18 @@ pub struct SemExprLower {
     }
 
     private fun isBinaryKind(_ kind: u32) -> bool
-    spec { effects no_alloc, no_recursion; ensures result == (kind == 36 || kind == 39) } {
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == (kind == 36 || kind == 39)
+    } {
         kind == 36 || kind == 39
     }
 
     private fun isUnaryChildKind(_ kind: u32) -> bool
-    spec { effects no_alloc, no_recursion; ensures result == (kind == 40 || kind == 38) } {
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == (kind == 40 || kind == 38)
+    } {
         kind == 40 || kind == 38
     }
 
@@ -309,7 +382,8 @@ pub struct SemExprLower {
         )
         let curVsp: usize = vspBox[0] as usize
         if outID == 0xFFFF_FFFF || curVsp >= 64 { return false }
-        valStack[curVsp] = outID; vspBox[0] = (curVsp + 1) as u64
+        valStack[curVsp] = outID
+        vspBox[0] = (curVsp + 1) as u64
         true
     }
 
@@ -332,7 +406,10 @@ pub struct SemExprLower {
         var valStack: Span<u32> = StackBuf.alloc_u32(64)
         var spBox: Span<u64> = StackBuf.alloc_u64(1)
         var vspBox: Span<u64> = StackBuf.alloc_u64(1)
-        spBox[0] = 1; vspBox[0] = 0; nodeStack[0] = rootNode; stateStack[0] = 0
+        spBox[0] = 1
+        vspBox[0] = 0
+        nodeStack[0] = rootNode
+        stateStack[0] = 0
 
         for spBox[0] > 0 limit 256 {
             if !SemExprLower.stepLowerFrame(

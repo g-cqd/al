@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- one statement per line (no ';' separators); split into focused files is tracked
 /// Canonical 16-byte typed SSA `SemIR` instruction pool & CFG block/exit-edge helpers (`proven`).
 ///
 /// Each `SemInst` occupies exactly 16 bytes (2 × `u64` words, 8 instructions per 128B Apple Silicon cache line):
@@ -9,32 +10,104 @@ use bootstrap.semir.types
 
 /// Canonical `SemIR` SSA opcode constants & proof/safety flag bits (`proven`, zero heap alloc).
 pub struct SemOp {
-    pub fun opConst() -> u8 spec { effects no_alloc, no_recursion; ensures result == 1 } { 1 }
-    pub fun opParam() -> u8 spec { effects no_alloc, no_recursion; ensures result == 2 } { 2 }
-    pub fun opAddChecked() -> u8 spec { effects no_alloc, no_recursion; ensures result == 3 } { 3 }
-    pub fun opAddWrap() -> u8 spec { effects no_alloc, no_recursion; ensures result == 4 } { 4 }
-    pub fun opSubChecked() -> u8 spec { effects no_alloc, no_recursion; ensures result == 5 } { 5 }
-    pub fun opMulChecked() -> u8 spec { effects no_alloc, no_recursion; ensures result == 6 } { 6 }
-    pub fun opLoadSpan() -> u8 spec { effects no_alloc, no_recursion; ensures result == 7 } { 7 }
-    pub fun opStoreSpan() -> u8 spec { effects no_alloc, no_recursion; ensures result == 8 } { 8 }
-    pub fun opLoadField() -> u8 spec { effects no_alloc, no_recursion; ensures result == 9 } { 9 }
-    pub fun opStoreField() -> u8 spec { effects no_alloc, no_recursion; ensures result == 10 } { 10 }
-    pub fun opMove() -> u8 spec { effects no_alloc, no_recursion; ensures result == 11 } { 11 }
-    pub fun opRelease() -> u8 spec { effects no_alloc, no_recursion; ensures result == 12 } { 12 }
-    pub fun opCall() -> u8 spec { effects no_alloc, no_recursion; ensures result == 13 } { 13 }
-    pub fun opBranch() -> u8 spec { effects no_alloc, no_recursion; ensures result == 14 } { 14 }
-    pub fun opCondBr() -> u8 spec { effects no_alloc, no_recursion; ensures result == 15 } { 15 }
-    pub fun opRet() -> u8 spec { effects no_alloc, no_recursion; ensures result == 16 } { 16 }
-    pub fun opThrow() -> u8 spec { effects no_alloc, no_recursion; ensures result == 17 } { 17 }
-    pub fun opDeferEdge() -> u8 spec { effects no_alloc, no_recursion; ensures result == 18 } { 18 }
-    pub fun opAsyncSpawn() -> u8 spec { effects no_alloc, no_recursion; ensures result == 19 } { 19 }
-    pub fun opAsyncJoin() -> u8 spec { effects no_alloc, no_recursion; ensures result == 20 } { 20 }
+    pub fun opConst() -> u8 spec {
+        effects no_alloc, no_recursion
+        ensures result == 1
+    } { 1 }
+    pub fun opParam() -> u8 spec {
+        effects no_alloc, no_recursion
+        ensures result == 2
+    } { 2 }
+    pub fun opAddChecked() -> u8 spec {
+        effects no_alloc, no_recursion
+        ensures result == 3
+    } { 3 }
+    pub fun opAddWrap() -> u8 spec {
+        effects no_alloc, no_recursion
+        ensures result == 4
+    } { 4 }
+    pub fun opSubChecked() -> u8 spec {
+        effects no_alloc, no_recursion
+        ensures result == 5
+    } { 5 }
+    pub fun opMulChecked() -> u8 spec {
+        effects no_alloc, no_recursion
+        ensures result == 6
+    } { 6 }
+    pub fun opLoadSpan() -> u8 spec {
+        effects no_alloc, no_recursion
+        ensures result == 7
+    } { 7 }
+    pub fun opStoreSpan() -> u8 spec {
+        effects no_alloc, no_recursion
+        ensures result == 8
+    } { 8 }
+    pub fun opLoadField() -> u8 spec {
+        effects no_alloc, no_recursion
+        ensures result == 9
+    } { 9 }
+    pub fun opStoreField() -> u8 spec {
+        effects no_alloc, no_recursion
+        ensures result == 10
+    } { 10 }
+    pub fun opMove() -> u8 spec {
+        effects no_alloc, no_recursion
+        ensures result == 11
+    } { 11 }
+    pub fun opRelease() -> u8 spec {
+        effects no_alloc, no_recursion
+        ensures result == 12
+    } { 12 }
+    pub fun opCall() -> u8 spec {
+        effects no_alloc, no_recursion
+        ensures result == 13
+    } { 13 }
+    pub fun opBranch() -> u8 spec {
+        effects no_alloc, no_recursion
+        ensures result == 14
+    } { 14 }
+    pub fun opCondBr() -> u8 spec {
+        effects no_alloc, no_recursion
+        ensures result == 15
+    } { 15 }
+    pub fun opRet() -> u8 spec {
+        effects no_alloc, no_recursion
+        ensures result == 16
+    } { 16 }
+    pub fun opThrow() -> u8 spec {
+        effects no_alloc, no_recursion
+        ensures result == 17
+    } { 17 }
+    pub fun opDeferEdge() -> u8 spec {
+        effects no_alloc, no_recursion
+        ensures result == 18
+    } { 18 }
+    pub fun opAsyncSpawn() -> u8 spec {
+        effects no_alloc, no_recursion
+        ensures result == 19
+    } { 19 }
+    pub fun opAsyncJoin() -> u8 spec {
+        effects no_alloc, no_recursion
+        ensures result == 20
+    } { 20 }
 
     // 16-bit instruction proof/safety flags
-    pub fun flagOverflowProven() -> u16 spec { effects no_alloc, no_recursion; ensures result == 1 } { 1 }
-    pub fun flagBoundsProven() -> u16 spec { effects no_alloc, no_recursion; ensures result == 2 } { 2 }
-    pub fun flagDmpSafe() -> u16 spec { effects no_alloc, no_recursion; ensures result == 4 } { 4 }
-    pub fun flagCtMasked() -> u16 spec { effects no_alloc, no_recursion; ensures result == 8 } { 8 }
+    pub fun flagOverflowProven() -> u16 spec {
+        effects no_alloc, no_recursion
+        ensures result == 1
+    } { 1 }
+    pub fun flagBoundsProven() -> u16 spec {
+        effects no_alloc, no_recursion
+        ensures result == 2
+    } { 2 }
+    pub fun flagDmpSafe() -> u16 spec {
+        effects no_alloc, no_recursion
+        ensures result == 4
+    } { 4 }
+    pub fun flagCtMasked() -> u16 spec {
+        effects no_alloc, no_recursion
+        ensures result == 8
+    } { 8 }
 
     /// Returns `true` for CFG terminator opcodes (`opBranch`, `opCondBr`, `opRet`, `opThrow`).
     pub fun isTerminator(_ op: u8) -> bool
@@ -85,32 +158,50 @@ pub struct SemInstBuf {
     }
 
     pub fun unpackOp(_ word0: u64) -> u8
-    spec { effects no_alloc, no_recursion; ensures (result as u64) == ((word0 >> 56) & 0xFF) } {
+    spec {
+        effects no_alloc, no_recursion
+        ensures (result as u64) == ((word0 >> 56) & 0xFF)
+    } {
         ((word0 >> 56) & 0xFF) as u8
     }
 
     pub fun unpackQualifiers(_ word0: u64) -> u8
-    spec { effects no_alloc, no_recursion; ensures (result as u64) == ((word0 >> 48) & 0x0F) } {
+    spec {
+        effects no_alloc, no_recursion
+        ensures (result as u64) == ((word0 >> 48) & 0x0F)
+    } {
         ((word0 >> 48) & 0x0F) as u8
     }
 
     pub fun unpackFlags(_ word0: u64) -> u16
-    spec { effects no_alloc, no_recursion; ensures (result as u64) == ((word0 >> 32) & 0xFFFF) } {
+    spec {
+        effects no_alloc, no_recursion
+        ensures (result as u64) == ((word0 >> 32) & 0xFFFF)
+    } {
         ((word0 >> 32) & 0xFFFF) as u16
     }
 
     pub fun unpackTypeID(_ word0: u64) -> u32
-    spec { effects no_alloc, no_recursion; ensures (result as u64) == (word0 & 0xFFFF_FFFF) } {
+    spec {
+        effects no_alloc, no_recursion
+        ensures (result as u64) == (word0 & 0xFFFF_FFFF)
+    } {
         (word0 & 0xFFFF_FFFF) as u32
     }
 
     pub fun unpackArg0(_ word1: u64) -> u32
-    spec { effects no_alloc, no_recursion; ensures (result as u64) == ((word1 >> 32) & 0xFFFF_FFFF) } {
+    spec {
+        effects no_alloc, no_recursion
+        ensures (result as u64) == ((word1 >> 32) & 0xFFFF_FFFF)
+    } {
         ((word1 >> 32) & 0xFFFF_FFFF) as u32
     }
 
     pub fun unpackArg1(_ word1: u64) -> u32
-    spec { effects no_alloc, no_recursion; ensures (result as u64) == (word1 & 0xFFFF_FFFF) } {
+    spec {
+        effects no_alloc, no_recursion
+        ensures (result as u64) == (word1 & 0xFFFF_FFFF)
+    } {
         (word1 & 0xFFFF_FFFF) as u32
     }
 

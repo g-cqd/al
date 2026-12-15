@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- one statement per line (no ';' separators); split into focused files is tracked
 /// Timing-safe NEON+SHA3 RFC 9106 Argon2 (`Argon2d`, `Argon2i`, `Argon2id`) password KDF under hardware `PSTATE.DIT` + `mmap`/`munmap` + volatile wipe.
 mod al.std.crypto.argon2
 
@@ -5,7 +6,11 @@ use al.std.crypto.blake2b
 use al.std.crypto.constant_time
 
 /// RFC 9106 Argon2 variants (`d = 0`, `i = 1`, `id = 2`).
-pub enum Argon2Variant: u32 { case d = 0; case i = 1; case id = 2 }
+pub enum Argon2Variant: u32 {
+    case d = 0
+    case i = 1
+    case id = 2
+}
 
 /// Timing-safe NEON+SHA3 RFC 9106 Argon2 (`Argon2d`, `Argon2i`, `Argon2id`) in 100% pure `al`:
 ///   - Imports `Blake2b` (`al.std.crypto.blake2b`) and `ConstantTime` (`al.std.crypto.constant_time`) via `use`
@@ -40,25 +45,51 @@ pub struct Argon2 {
     }
 
     private fun permuteStripe(mut z: Span<u64>, base: usize, s: usize) {
-        var a0: Simd2<u64> = Simd2<u64>.load(z, at: base);         var a1: Simd2<u64> = Simd2<u64>.load(z, at: base + s)
-        var b0: Simd2<u64> = Simd2<u64>.load(z, at: base + 2 * s); var b1: Simd2<u64> = Simd2<u64>.load(z, at: base + 3 * s)
-        var c0: Simd2<u64> = Simd2<u64>.load(z, at: base + 4 * s); var c1: Simd2<u64> = Simd2<u64>.load(z, at: base + 5 * s)
-        var d0: Simd2<u64> = Simd2<u64>.load(z, at: base + 6 * s); var d1: Simd2<u64> = Simd2<u64>.load(z, at: base + 7 * s)
+        var a0: Simd2<u64> = Simd2<u64>.load(z, at: base)
+        var a1: Simd2<u64> = Simd2<u64>.load(z, at: base + s)
+        var b0: Simd2<u64> = Simd2<u64>.load(z, at: base + 2 * s)
+        var b1: Simd2<u64> = Simd2<u64>.load(z, at: base + 3 * s)
+        var c0: Simd2<u64> = Simd2<u64>.load(z, at: base + 4 * s)
+        var c1: Simd2<u64> = Simd2<u64>.load(z, at: base + 5 * s)
+        var d0: Simd2<u64> = Simd2<u64>.load(z, at: base + 6 * s)
+        var d1: Simd2<u64> = Simd2<u64>.load(z, at: base + 7 * s)
         for half in 0..2 {
-            a0 = a0.blamka(b0); a1 = a1.blamka(b1); d0 = d0.xar(a0, 32); d1 = d1.xar(a1, 32)
-            c0 = c0.blamka(d0); c1 = c1.blamka(d1); b0 = b0.xar(c0, 24); b1 = b1.xar(c1, 24)
-            a0 = a0.blamka(b0); a1 = a1.blamka(b1); d0 = d0.xar(a0, 16); d1 = d1.xar(a1, 16)
-            c0 = c0.blamka(d0); c1 = c1.blamka(d1); b0 = b0.xar(c0, 63); b1 = b1.xar(c1, 63)
+            a0 = a0.blamka(b0)
+            a1 = a1.blamka(b1)
+            d0 = d0.xar(a0, 32)
+            d1 = d1.xar(a1, 32)
+            c0 = c0.blamka(d0)
+            c1 = c1.blamka(d1)
+            b0 = b0.xar(c0, 24)
+            b1 = b1.xar(c1, 24)
+            a0 = a0.blamka(b0)
+            a1 = a1.blamka(b1)
+            d0 = d0.xar(a0, 16)
+            d1 = d1.xar(a1, 16)
+            c0 = c0.blamka(d0)
+            c1 = c1.blamka(d1)
+            b0 = b0.xar(c0, 63)
+            b1 = b1.xar(c1, 63)
             let nb0: Simd2<u64> = half == 0 ? b0.blend_hl(b1) : b1.blend_hl(b0)
             let nb1: Simd2<u64> = half == 0 ? b1.blend_hl(b0) : b0.blend_hl(b1)
             let nd0: Simd2<u64> = half == 0 ? d1.blend_hl(d0) : d0.blend_hl(d1)
             let nd1: Simd2<u64> = half == 0 ? d0.blend_hl(d1) : d1.blend_hl(d0)
-            let tc: Simd2<u64> = c0; c0 = c1; c1 = tc; b0 = nb0; b1 = nb1; d0 = nd0; d1 = nd1
+            let tc: Simd2<u64> = c0
+            c0 = c1
+            c1 = tc
+            b0 = nb0
+            b1 = nb1
+            d0 = nd0
+            d1 = nd1
         }
-        a0.store(mut z, at: base);          a1.store(mut z, at: base + s)
-        b0.store(mut z, at: base + 2 * s);  b1.store(mut z, at: base + 3 * s)
-        c0.store(mut z, at: base + 4 * s);  c1.store(mut z, at: base + 5 * s)
-        d0.store(mut z, at: base + 6 * s);  d1.store(mut z, at: base + 7 * s)
+        a0.store(mut z, at: base)
+        a1.store(mut z, at: base + s)
+        b0.store(mut z, at: base + 2 * s)
+        b1.store(mut z, at: base + 3 * s)
+        c0.store(mut z, at: base + 4 * s)
+        c1.store(mut z, at: base + 5 * s)
+        d0.store(mut z, at: base + 6 * s)
+        d1.store(mut z, at: base + 7 * s)
     }
 
     private fun permuteBlock(mut z: Span<u64>) {
@@ -73,7 +104,8 @@ pub struct Argon2 {
         for k in 0..64 {
             let o: usize = k * 2
             let x: Simd2<u64> = Simd2<u64>.load(mem, at: previousOffset + o).xor(Simd2<u64>.load(mem, at: referenceOffset + o))
-            x.store(mut r, at: o); x.store(mut z, at: o)
+            x.store(mut r, at: o)
+            x.store(mut z, at: o)
         }
         Argon2.permuteBlock(mut z)
         if withXor {
@@ -124,8 +156,12 @@ pub struct Argon2 {
         lanes: u32, laneLength: u32, passes: u32, variant: u32, pass: u32, slice: u32, lane: u32
     ) {
         for i in 0..128 { input[i] = 0 }
-        input[0] = pass as u64; input[1] = lane as u64; input[2] = slice as u64
-        input[3] = (lanes as u64) * (laneLength as u64); input[4] = passes as u64; input[5] = variant as u64
+        input[0] = pass as u64
+        input[1] = lane as u64
+        input[2] = slice as u64
+        input[3] = (lanes as u64) * (laneLength as u64)
+        input[4] = passes as u64
+        input[5] = variant as u64
         if pass == 0 && slice == 0 { Argon2.nextAddresses(mut address, mut input, mut scratch) }
     }
 
@@ -141,8 +177,11 @@ pub struct Argon2 {
     private fun fillSegment(mut mem: Span<u64>, lanes: u32, laneLength: u32, passes: u32, variant: u32, pass: u32, slice: u32, lane: u32) {
         let seg: u32 = laneLength >> 2
         let indep: bool = variant == 1 || (variant == 2 && pass == 0 && slice < 2)
-        var address = Span<u64>(capacity: 128); var input = Span<u64>(capacity: 128); var scratch = Span<u64>(capacity: 128)
-        var rBuffer = Span<u64>(capacity: 128); var zBuffer = Span<u64>(capacity: 128)
+        var address = Span<u64>(capacity: 128)
+        var input = Span<u64>(capacity: 128)
+        var scratch = Span<u64>(capacity: 128)
+        var rBuffer = Span<u64>(capacity: 128)
+        var zBuffer = Span<u64>(capacity: 128)
         if indep {
             Argon2.initializeAddressState(
                 mut address, mut input, mut scratch,
@@ -164,13 +203,18 @@ pub struct Argon2 {
             )
             idx += 1
         }
-        ConstantTime.wipe(mut rBuffer); ConstantTime.wipe(mut zBuffer)
-        ConstantTime.wipe(mut address); ConstantTime.wipe(mut input); ConstantTime.wipe(mut scratch)
+        ConstantTime.wipe(mut rBuffer)
+        ConstantTime.wipe(mut zBuffer)
+        ConstantTime.wipe(mut address)
+        ConstantTime.wipe(mut input)
+        ConstantTime.wipe(mut scratch)
     }
 
     private fun writeLE32(mut buf: Span<u8>, at off: usize, _ v: u32) {
-        buf[off] = (v & 0xFF) as u8; buf[off + 1] = ((v >> 8) & 0xFF) as u8
-        buf[off + 2] = ((v >> 16) & 0xFF) as u8; buf[off + 3] = ((v >> 24) & 0xFF) as u8
+        buf[off] = (v & 0xFF) as u8
+        buf[off + 1] = ((v >> 8) & 0xFF) as u8
+        buf[off + 2] = ((v >> 16) & 0xFF) as u8
+        buf[off + 3] = ((v >> 24) & 0xFF) as u8
     }
 
     private fun variableHash(_ input: Span<u8>, inLength: usize, mut out: Span<u8>, targetLength: usize) {
@@ -179,9 +223,11 @@ pub struct Argon2 {
         for i in 0..inLength { prefixed[4 + i] = input[i] }
         if targetLength <= 64 {
             Blake2b.hash(prefixed, count: inLength + 4, mut out, digestLength: targetLength)
-            ConstantTime.wipe(mut prefixed); return
+            ConstantTime.wipe(mut prefixed)
+            return
         }
-        var cur = Span<u8>(capacity: 64); var nxt = Span<u8>(capacity: 64)
+        var cur = Span<u8>(capacity: 64)
+        var nxt = Span<u8>(capacity: 64)
         Blake2b.hash(prefixed, count: inLength + 4, mut cur, digestLength: 64)
         ConstantTime.wipe(mut prefixed)
         for i in 0..32 { out[i] = cur[i] }
@@ -195,7 +241,8 @@ pub struct Argon2 {
         let tail: usize = targetLength - pos
         Blake2b.hash(cur, count: 64, mut nxt, digestLength: tail)
         for i in 0..tail { out[pos + i] = nxt[i] }
-        ConstantTime.wipe(mut cur); ConstantTime.wipe(mut nxt)
+        ConstantTime.wipe(mut cur)
+        ConstantTime.wipe(mut nxt)
     }
 
     private fun initialSeed(
@@ -204,33 +251,51 @@ pub struct Argon2 {
     ) {
         let total: usize = 40 + pwd.count + salt.count + secret.count + ad.count
         var buf = Span<u8>(heap: total)
-        Argon2.writeLE32(mut buf, at: 0, lanes); Argon2.writeLE32(mut buf, at: 4, tagLength)
-        Argon2.writeLE32(mut buf, at: 8, memoryKib); Argon2.writeLE32(mut buf, at: 12, passes)
-        Argon2.writeLE32(mut buf, at: 16, 0x13); Argon2.writeLE32(mut buf, at: 20, variant)
+        Argon2.writeLE32(mut buf, at: 0, lanes)
+        Argon2.writeLE32(mut buf, at: 4, tagLength)
+        Argon2.writeLE32(mut buf, at: 8, memoryKib)
+        Argon2.writeLE32(mut buf, at: 12, passes)
+        Argon2.writeLE32(mut buf, at: 16, 0x13)
+        Argon2.writeLE32(mut buf, at: 20, variant)
         var p: usize = 24
-        Argon2.writeLE32(mut buf, at: p, pwd.count as u32); p += 4; for i in 0..pwd.count { buf[p + i] = pwd[i] }; p += pwd.count
-        Argon2.writeLE32(mut buf, at: p, salt.count as u32); p += 4; for i in 0..salt.count { buf[p + i] = salt[i] }; p += salt.count
-        Argon2.writeLE32(mut buf, at: p, secret.count as u32); p += 4; for i in 0..secret.count { buf[p + i] = secret[i] }; p += secret.count
-        Argon2.writeLE32(mut buf, at: p, ad.count as u32); p += 4; for i in 0..ad.count { buf[p + i] = ad[i] }
+        Argon2.writeLE32(mut buf, at: p, pwd.count as u32)
+        p += 4
+        for i in 0..pwd.count { buf[p + i] = pwd[i] }
+        p += pwd.count
+        Argon2.writeLE32(mut buf, at: p, salt.count as u32)
+        p += 4
+        for i in 0..salt.count { buf[p + i] = salt[i] }
+        p += salt.count
+        Argon2.writeLE32(mut buf, at: p, secret.count as u32)
+        p += 4
+        for i in 0..secret.count { buf[p + i] = secret[i] }
+        p += secret.count
+        Argon2.writeLE32(mut buf, at: p, ad.count as u32)
+        p += 4
+        for i in 0..ad.count { buf[p + i] = ad[i] }
         Blake2b.hash(buf, count: total, mut seedOut, digestLength: 64)
         ConstantTime.wipe(mut buf)
     }
 
     private fun seedInitialBlocks(mut mem: Span<u64>, _ seed: Span<u8>, lanes: u32, laneLength: u32) {
-        var inp = Span<u8>(capacity: 72); var blk = Span<u8>(capacity: 1024)
+        var inp = Span<u8>(capacity: 72)
+        var blk = Span<u8>(capacity: 1024)
         for i in 0..64 { inp[i] = seed[i] }
         for lane in 0..(lanes as usize) {
             for col in 0..2 {
-                Argon2.writeLE32(mut inp, at: 64, col as u32); Argon2.writeLE32(mut inp, at: 68, lane as u32)
+                Argon2.writeLE32(mut inp, at: 64, col as u32)
+                Argon2.writeLE32(mut inp, at: 68, lane as u32)
                 Argon2.variableHash(inp, inLength: 72, mut blk, targetLength: 1024)
                 let base: usize = (lane * (laneLength as usize) + col) * 128
                 for w in 0..128 {
-                    var word: u64 = 0; for b in 0..8 { word = word | ((blk[w * 8 + b] as u64) << ((b as u64) * 8)) }
+                    var word: u64 = 0
+                    for b in 0..8 { word = word | ((blk[w * 8 + b] as u64) << ((b as u64) * 8)) }
                     mem[base + w] = word
                 }
             }
         }
-        ConstantTime.wipe(mut inp); ConstantTime.wipe(mut blk)
+        ConstantTime.wipe(mut inp)
+        ConstantTime.wipe(mut blk)
     }
 
     /// Parallel disjoint-lane Argon2 segment filling (`effects unsafe`: workers write disjoint `ln = wid + k * workers` lanes).
@@ -278,9 +343,11 @@ pub struct Argon2 {
         let dit: u64 = ConstantTime.beginTimingSafe()
         let laneLength: u32 = Argon2.laneLength(memoryKib: memoryKib, lanes: lanes)
         let totalWords: usize = (lanes as usize) * (laneLength as usize) * 128
-        var mem = Span<u64>(mapped: totalWords); var seed = Span<u8>(capacity: 64)
+        var mem = Span<u64>(mapped: totalWords)
+        var seed = Span<u8>(capacity: 64)
         Argon2.initialSeed(pwd, salt, secret, ad, memoryKib: memoryKib, passes: passes, lanes: lanes, tagLength: tagOut.count as u32, variant: variant, mut seed)
-        Argon2.seedInitialBlocks(mut mem, seed, lanes: lanes, laneLength: laneLength); ConstantTime.wipe(mut seed)
+        Argon2.seedInitialBlocks(mut mem, seed, lanes: lanes, laneLength: laneLength)
+        ConstantTime.wipe(mut seed)
         let workers: u32 = threads < 1 ? 1 : (threads > lanes ? lanes : threads)
         for pass in 0..(passes as usize) {
             for slice in 0..4 {
@@ -308,10 +375,16 @@ pub struct Argon2 {
 
 suite "Timing-Safe RFC 9106 Argon2 (use Blake2b + ConstantTime + NEON+SHA3)" {
     test "Argon2id matches RFC 9106 vector (1T & 4T) and constant-time verify accepts exact / rejects 1-bit flip" {
-        var pwd = Span<u8>(capacity: 32); var salt = Span<u8>(capacity: 16)
-        var sec = Span<u8>(capacity: 8);  var ad = Span<u8>(capacity: 12)
-        for i in 0..32 { pwd[i] = 1 }; for i in 0..16 { salt[i] = 2 }; for i in 0..8 { sec[i] = 3 }; for i in 0..12 { ad[i] = 4 }
-        var tag1 = Span<u8>(capacity: 32); var tag4 = Span<u8>(capacity: 32)
+        var pwd = Span<u8>(capacity: 32)
+        var salt = Span<u8>(capacity: 16)
+        var sec = Span<u8>(capacity: 8)
+        var ad = Span<u8>(capacity: 12)
+        for i in 0..32 { pwd[i] = 1 }
+        for i in 0..16 { salt[i] = 2 }
+        for i in 0..8 { sec[i] = 3 }
+        for i in 0..12 { ad[i] = 4 }
+        var tag1 = Span<u8>(capacity: 32)
+        var tag4 = Span<u8>(capacity: 32)
         let rc1: i32 = Argon2.hash(pwd, salt, sec, ad, memoryKib: 32, passes: 3, lanes: 4, variant: 2, threads: 1, mut tag1)
         let rc4: i32 = Argon2.hash(pwd, salt, sec, ad, memoryKib: 32, passes: 3, lanes: 4, variant: 2, threads: 4, mut tag4)
         let validVersion: bool = Argon2.verify(tag1, pwd, salt, sec, ad, memoryKib: 32, passes: 3, lanes: 4, variant: 2, threads: 4)
@@ -321,10 +394,16 @@ suite "Timing-Safe RFC 9106 Argon2 (use Blake2b + ConstantTime + NEON+SHA3)" {
     }
 
     test "Argon2d and Argon2i match official RFC 9106 section 5 test vectors bit-for-bit" {
-        var pwd = Span<u8>(capacity: 32); var salt = Span<u8>(capacity: 16)
-        var sec = Span<u8>(capacity: 8);  var ad = Span<u8>(capacity: 12)
-        for i in 0..32 { pwd[i] = 1 }; for i in 0..16 { salt[i] = 2 }; for i in 0..8 { sec[i] = 3 }; for i in 0..12 { ad[i] = 4 }
-        var tagD = Span<u8>(capacity: 32); var tagI = Span<u8>(capacity: 32)
+        var pwd = Span<u8>(capacity: 32)
+        var salt = Span<u8>(capacity: 16)
+        var sec = Span<u8>(capacity: 8)
+        var ad = Span<u8>(capacity: 12)
+        for i in 0..32 { pwd[i] = 1 }
+        for i in 0..16 { salt[i] = 2 }
+        for i in 0..8 { sec[i] = 3 }
+        for i in 0..12 { ad[i] = 4 }
+        var tagD = Span<u8>(capacity: 32)
+        var tagI = Span<u8>(capacity: 32)
         let rcd: i32 = Argon2.hash(pwd, salt, sec, ad, memoryKib: 32, passes: 3, lanes: 4, variant: 0, threads: 2, mut tagD)
         let rci: i32 = Argon2.hash(pwd, salt, sec, ad, memoryKib: 32, passes: 3, lanes: 4, variant: 1, threads: 2, mut tagI)
         rcd == 0 && rci == 0 && tagD[0] == 0x51 && tagD[31] == 0xCB && tagI[0] == 0xC8 && tagI[31] == 0xE8

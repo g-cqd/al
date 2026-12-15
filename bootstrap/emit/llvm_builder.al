@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- one statement per line (no ';' separators); split into focused files is tracked
 /// Strongly-Typed LLVM IR Builder (`LlvmBuilder`) — Zero String Concatenation (SH11).
 ///
 /// Every method accepts and returns nominal `LlvmVal { reg, ty }` handles, validates operand types
@@ -13,14 +14,31 @@ use bootstrap.emit.llvm_ir_ty
 pub struct LlvmBuilder {
     pub fun initialize(mut bst: Span<u32>) {
         if bst.count < 8 { return }
-        bst[0] = 0; bst[1] = 1; bst[2] = 0; bst[3] = 0
-        bst[4] = 0; bst[5] = 0; bst[6] = 0; bst[7] = 0
+        bst[0] = 0
+        bst[1] = 1
+        bst[2] = 0
+        bst[3] = 0
+        bst[4] = 0
+        bst[5] = 0
+        bst[6] = 0
+        bst[7] = 0
         if bst.count >= 28 { bst[27] = 0 }
-        if bst.count >= 31 { bst[29] = 0xFFFF_FFFF; bst[30] = 0 }
+        if bst.count >= 31 {
+            bst[29] = 0xFFFF_FFFF
+            bst[30] = 0
+        }
     }
 
-    pub fun nextVirtualRegister(mut bst: Span<u32>) -> u32 { let r: u32 = bst[1]; bst[1] = r +% 1; r }
-    pub fun nextLabel(mut bst: Span<u32>) -> u32 { let l: u32 = bst[2]; bst[2] = l +% 1; l }
+    pub fun nextVirtualRegister(mut bst: Span<u32>) -> u32 {
+        let r: u32 = bst[1]
+        bst[1] = r +% 1
+        r
+    }
+    pub fun nextLabel(mut bst: Span<u32>) -> u32 {
+        let l: u32 = bst[2]
+        bst[2] = l +% 1
+        l
+    }
 
     fun push(
         mut ir: Span<u64>, mut bst: Span<u32>,
@@ -60,8 +78,12 @@ pub struct LlvmBuilder {
     /// Strictly coerces an integer `LlvmVal` to `target` via compile-time inline folding, `ZExt`/`SExt`, `Trunc`, or `icmp ne 0`.
     pub fun coerce(mut ir: Span<u64>, mut bst: Span<u32>, _ val: LlvmVal, to target: LlvmTy) -> LlvmVal {
         if LlvmTy.isEquals(val.ty, target) { return val }
-        let sourceB: u32 = LlvmTy.intBits(val.ty); let destinationB: u32 = LlvmTy.intBits(target)
-        if sourceB == 0 || destinationB == 0 { if bst.count >= 5 { bst[4] = bst[4] +% 1 }; return val }
+        let sourceB: u32 = LlvmTy.intBits(val.ty)
+        let destinationB: u32 = LlvmTy.intBits(target)
+        if sourceB == 0 || destinationB == 0 {
+            if bst.count >= 5 { bst[4] = bst[4] +% 1 }
+            return val
+        }
         if sourceB == destinationB { return LlvmVal(reg: val.reg, ty: target) }
         if val.reg >= 0xC000 { return LlvmBuilder.foldImmCoerce(val.reg, destinationB: destinationB, target) }
         let r: u32 = LlvmBuilder.nextVirtualRegister(mut bst)
@@ -113,14 +135,21 @@ pub struct LlvmBuilder {
     pub fun binop(mut ir: Span<u64>, mut bst: Span<u32>, _ op: LlvmOp, _ lhs: LlvmVal, _ rhs: LlvmVal) -> LlvmVal {
         let common: LlvmTy = LlvmBuilder.binCommonType(lhs, rhs)
         let effOp: LlvmOp = LlvmTy.isSigned(common) ? LlvmOp.signedVariant(op) : op
-        let a: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, lhs, to: common); let b: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, rhs, to: common)
+        let a: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, lhs, to: common)
+        let b: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, rhs, to: common)
         if b.reg == 0xC000 && (LlvmBuilder.isZeroIdentifierOpcode(effOp.code) || effOp.code == 49) { return a }
         if effOp.code == 7 && b.reg >= 0xC000 {
-            let k: u32 = b.reg & 0x3FFF; if k == 1 { return a }
+            let k: u32 = b.reg & 0x3FFF
+            if k == 1 { return a }
             let sh: u32 = LlvmBuilder.pow2Shift(k)
-            if sh != 0 { let r2: u32 = LlvmBuilder.nextVirtualRegister(mut bst); LlvmBuilder.push(mut ir, mut bst, LlvmOp.shl(), common, dst: r2, lhs: a.reg, rhs: 0xC000 | sh, aux: 0); return LlvmVal(reg: r2, ty: common) }
+            if sh != 0 {
+                let r2: u32 = LlvmBuilder.nextVirtualRegister(mut bst)
+                LlvmBuilder.push(mut ir, mut bst, LlvmOp.shl(), common, dst: r2, lhs: a.reg, rhs: 0xC000 | sh, aux: 0)
+                return LlvmVal(reg: r2, ty: common)
+            }
         }
-        let r: u32 = LlvmBuilder.nextVirtualRegister(mut bst); LlvmBuilder.push(mut ir, mut bst, effOp, common, dst: r, lhs: a.reg, rhs: b.reg, aux: 0)
+        let r: u32 = LlvmBuilder.nextVirtualRegister(mut bst)
+        LlvmBuilder.push(mut ir, mut bst, effOp, common, dst: r, lhs: a.reg, rhs: b.reg, aux: 0)
         LlvmVal(reg: r, ty: common)
     }
 

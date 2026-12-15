@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- one statement per line (no ';' separators); split into focused files is tracked
 /// Pure-`al` Stage-1 C11 expression emitter over the flat SoA `AstArena` (SH3).
 ///
 /// Emits all expressions in the `bootstrap/` language subset into strict `-std=c11 -Wall -Wextra -Werror`
@@ -280,16 +281,26 @@ pub struct C11ExprEmit {
     }
 
     private fun emitSlice(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ node: u32, mut out: Span<u8>, mut cur: Span<u32>) {
-        let baseN: u32 = AstArena.nodeA(ast, node); let off: usize = AstArena.nodeB(ast, node) as usize
-        let loN: u32 = off < extra.count ? extra[off] : 0; let hiN: u32 = off +% 1 < extra.count ? extra[off +% 1] : 0
-        C11Buf.putW(mut out, mut cur, 0x657079745F5F28, len: 7); C11Buf.putW(mut out, mut cur, 0x285F5F666F, len: 5)
+        let baseN: u32 = AstArena.nodeA(ast, node)
+        let off: usize = AstArena.nodeB(ast, node) as usize
+        let loN: u32 = off < extra.count ? extra[off] : 0
+        let hiN: u32 = off +% 1 < extra.count ? extra[off +% 1] : 0
+        C11Buf.putW(mut out, mut cur, 0x657079745F5F28, len: 7)
+        C11Buf.putW(mut out, mut cur, 0x285F5F666F, len: 5)
         C11ExprEmit.emitExpression(src, tokens, ast, extra, baseN, mut out, mut cur)
-        C11Buf.putW(mut out, mut cur, 0x702E7B2929, len: 5); C11Buf.putW(mut out, mut cur, 0x283D7274, len: 4)
+        C11Buf.putW(mut out, mut cur, 0x702E7B2929, len: 5)
+        C11Buf.putW(mut out, mut cur, 0x283D7274, len: 4)
         C11ExprEmit.emitExpression(src, tokens, ast, extra, baseN, mut out, mut cur)
-        C11Buf.putW(mut out, mut cur, 0x2B7274702E29, len: 6); C11Buf.putB(mut out, mut cur, 40)
+        C11Buf.putW(mut out, mut cur, 0x2B7274702E29, len: 6)
+        C11Buf.putB(mut out, mut cur, 40)
         if loN != 0 { C11ExprEmit.emitExpression(src, tokens, ast, extra, loN, mut out, mut cur) } else { C11Buf.putB(mut out, mut cur, 48) }
-        C11Buf.putW(mut out, mut cur, 0x756F632E2C29, len: 6); C11Buf.putW(mut out, mut cur, 0x283D746E, len: 4)
-        if hiN != 0 { C11ExprEmit.emitExpression(src, tokens, ast, extra, hiN, mut out, mut cur) } else { C11Buf.putB(mut out, mut cur, 40); C11ExprEmit.emitExpression(src, tokens, ast, extra, baseN, mut out, mut cur); C11Buf.putW(mut out, mut cur, 0x746E756F632E29, len: 7) }
+        C11Buf.putW(mut out, mut cur, 0x756F632E2C29, len: 6)
+        C11Buf.putW(mut out, mut cur, 0x283D746E, len: 4)
+        if hiN != 0 { C11ExprEmit.emitExpression(src, tokens, ast, extra, hiN, mut out, mut cur) } else {
+            C11Buf.putB(mut out, mut cur, 40)
+            C11ExprEmit.emitExpression(src, tokens, ast, extra, baseN, mut out, mut cur)
+            C11Buf.putW(mut out, mut cur, 0x746E756F632E29, len: 7)
+        }
         if AstArena.nodeAux(ast, node) != 0 { C11Buf.putW(mut out, mut cur, 0x312B, len: 2) }
         C11Buf.putW(mut out, mut cur, 0x282D29, len: 3)
         if loN != 0 { C11ExprEmit.emitExpression(src, tokens, ast, extra, loN, mut out, mut cur) } else { C11Buf.putB(mut out, mut cur, 48) }
@@ -298,7 +309,10 @@ pub struct C11ExprEmit {
 
     /// Emits any expression AST node into `out`.
     pub fun emitExpression(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ node: u32, mut out: Span<u8>, mut cur: Span<u32>) {
-        if node == 0 { C11Buf.putB(mut out, mut cur, 48); return }
+        if node == 0 {
+            C11Buf.putB(mut out, mut cur, 48)
+            return
+        }
         let k: u32 = AstArena.nodeKind(ast, node)
         switch k {
             case 30 { C11Buf.putIntToken(src, tokens, AstArena.nodeToken(ast, node), mut out, mut cur) }
@@ -318,9 +332,13 @@ pub struct C11ExprEmit {
                 C11Buf.putB(mut out, mut cur, 93)
             }
             case 40 {
-                let baseN: u32 = AstArena.nodeA(ast, node); let mtok: u32 = AstArena.nodeToken(ast, node)
+                let baseN: u32 = AstArena.nodeA(ast, node)
+                let mtok: u32 = AstArena.nodeToken(ast, node)
                 let isPtr: bool = (mtok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[mtok as usize], 0x727470, len: 3)
-                if isPtr { C11Buf.putW(mut out, mut cur, 0x74736E6F632828, len: 7); C11Buf.putW(mut out, mut cur, 0x28292A7261686320, len: 8) }
+                if isPtr {
+                    C11Buf.putW(mut out, mut cur, 0x74736E6F632828, len: 7)
+                    C11Buf.putW(mut out, mut cur, 0x28292A7261686320, len: 8)
+                }
                 C11ExprEmit.emitExpression(src, tokens, ast, extra, baseN, mut out, mut cur)
                 if C11ExprEmit.isUpperIdentifier(src, tokens, ast, baseN) { C11Buf.putW(mut out, mut cur, 0x5F5F, len: 2) }
                 else if cur.count >= 6 && cur[5] != 0 && C11ExprEmit.isSelfIdentifier(src, tokens, ast, baseN) { C11Buf.putW(mut out, mut cur, 0x3E2D, len: 2) }
@@ -330,8 +348,11 @@ pub struct C11ExprEmit {
             }
             case 41 {
                 let ty: u32 = SemaTable.resolveType(src, tokens, ast, AstArena.nodeB(ast, node))
-                C11Buf.putW(mut out, mut cur, 0x2828, len: 2); C11Buf.putCType(mut out, mut cur, ty); C11Buf.putW(mut out, mut cur, 0x2829, len: 2)
-                C11ExprEmit.emitExpression(src, tokens, ast, extra, AstArena.nodeA(ast, node), mut out, mut cur); C11Buf.putW(mut out, mut cur, 0x2929, len: 2)
+                C11Buf.putW(mut out, mut cur, 0x2828, len: 2)
+                C11Buf.putCType(mut out, mut cur, ty)
+                C11Buf.putW(mut out, mut cur, 0x2829, len: 2)
+                C11ExprEmit.emitExpression(src, tokens, ast, extra, AstArena.nodeA(ast, node), mut out, mut cur)
+                C11Buf.putW(mut out, mut cur, 0x2929, len: 2)
             }
             case 44 { C11ExprEmit.emitExpression(src, tokens, ast, extra, AstArena.nodeA(ast, node), mut out, mut cur) }
             case 46 { C11ExprEmit.emitSlice(src, tokens, ast, extra, node, mut out, mut cur) }

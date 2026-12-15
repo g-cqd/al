@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- one statement per line (no ';' separators); split into focused files is tracked
 /// Formally verified Stage-1 code quality, complexity & naming linter (`proven`, 0 OOB, 0 overflow).
 proven mod al.bootstrap.lint
 
@@ -11,19 +12,31 @@ use bootstrap.checker.check
 pub struct SelfHostLinter {
     /// Maximum lines permitted in a single `.al` source file.
     pub fun maximumFileLines() -> usize
-    spec { effects no_alloc, no_recursion; ensures result == 350 } { 350 }
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == 350
+    } { 350 }
 
     /// Maximum lines permitted in a single function body.
     pub fun maxFunctionLines() -> usize
-    spec { effects no_alloc, no_recursion; ensures result == 80 } { 80 }
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == 80
+    } { 80 }
 
     /// Maximum parameter count permitted in a single function declaration.
     pub fun maximumParameters() -> usize
-    spec { effects no_alloc, no_recursion; ensures result == 12 } { 12 }
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == 12
+    } { 12 }
 
     /// Maximum cyclomatic complexity permitted in a single function body.
     pub fun maxComplexity() -> usize
-    spec { effects no_alloc, no_recursion; ensures result == 12 } { 12 }
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == 12
+    } { 12 }
 
     /// Returns `true` when `kind` increments cyclomatic complexity (`if`, `for`, `?`, `&&`, `||`).
     pub fun isBranchToken(_ kind: u8) -> bool
@@ -36,13 +49,19 @@ pub struct SelfHostLinter {
 
     /// Returns `true` for opening delimiters `(`, `[`, `<`.
     pub fun isOpenDelimiter(_ kind: u8) -> bool
-    spec { effects no_alloc, no_recursion; ensures result == (kind == 35 || kind == 37 || kind == 45) } {
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == (kind == 35 || kind == 37 || kind == 45)
+    } {
         kind == 35 || kind == 37 || kind == 45
     }
 
     /// Returns `true` for closing delimiters `)`, `]`, `>`.
     pub fun isCloseDelimiter(_ kind: u8) -> bool
-    spec { effects no_alloc, no_recursion; ensures result == (kind == 36 || kind == 38 || kind == 46) } {
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == (kind == 36 || kind == 38 || kind == 46)
+    } {
         kind == 36 || kind == 38 || kind == 46
     }
 

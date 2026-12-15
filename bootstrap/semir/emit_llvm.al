@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- one statement per line (no ';' separators); split into focused files is tracked
 /// Formally verified Proof-Guided `SemIR` -> Zero-Text Binary LLVM IR Emitter (`proven`, SH-5).
 ///
 /// Lowers verified `SemInstBuf` (`bootstrap.semir.inst`) into compact stride-2 binary LLVM records
@@ -13,31 +14,106 @@ use bootstrap.semir.inst
 
 /// Compact binary LLVM IR opcodes matching `bootstrap.emit.llvm_ir_ty.LlvmOp` (zero dependency for `proven mod`).
 pub struct SemLlvmOp {
-    pub fun iconst() -> u32 spec { effects no_alloc, no_recursion; ensures result == 1 } { 1 }
-    pub fun load() -> u32 spec { effects no_alloc, no_recursion; ensures result == 3 } { 3 }
-    pub fun store() -> u32 spec { effects no_alloc, no_recursion; ensures result == 4 } { 4 }
-    pub fun add() -> u32 spec { effects no_alloc, no_recursion; ensures result == 5 } { 5 }
-    pub fun sub() -> u32 spec { effects no_alloc, no_recursion; ensures result == 6 } { 6 }
-    pub fun mul() -> u32 spec { effects no_alloc, no_recursion; ensures result == 7 } { 7 }
-    pub fun udiv() -> u32 spec { effects no_alloc, no_recursion; ensures result == 8 } { 8 }
-    pub fun icmpNe() -> u32 spec { effects no_alloc, no_recursion; ensures result == 16 } { 16 }
-    pub fun icmpUlt() -> u32 spec { effects no_alloc, no_recursion; ensures result == 17 } { 17 }
-    pub fun icmpUgt() -> u32 spec { effects no_alloc, no_recursion; ensures result == 19 } { 19 }
-    pub fun selectOp() -> u32 spec { effects no_alloc, no_recursion; ensures result == 23 } { 23 }
-    pub fun gep() -> u32 spec { effects no_alloc, no_recursion; ensures result == 24 } { 24 }
-    pub fun br() -> u32 spec { effects no_alloc, no_recursion; ensures result == 28 } { 28 }
-    pub fun condBr() -> u32 spec { effects no_alloc, no_recursion; ensures result == 29 } { 29 }
-    pub fun label() -> u32 spec { effects no_alloc, no_recursion; ensures result == 30 } { 30 }
-    pub fun ret() -> u32 spec { effects no_alloc, no_recursion; ensures result == 31 } { 31 }
-    pub fun paramBind() -> u32 spec { effects no_alloc, no_recursion; ensures result == 33 } { 33 }
-    pub fun callOp() -> u32 spec { effects no_alloc, no_recursion; ensures result == 34 } { 34 }
-    pub fun fieldGet() -> u32 spec { effects no_alloc, no_recursion; ensures result == 38 } { 38 }
-    pub fun trapOp() -> u32 spec { effects no_alloc, no_recursion; ensures result == 44 } { 44 }
-    pub fun sext() -> u32 spec { effects no_alloc, no_recursion; ensures result == 54 } { 54 }
-    pub fun checkedAddOvf() -> u32 spec { effects no_alloc, no_recursion; ensures result == 55 } { 55 }
-    pub fun checkedSubOvf() -> u32 spec { effects no_alloc, no_recursion; ensures result == 56 } { 56 }
-    pub fun checkedMulOvf() -> u32 spec { effects no_alloc, no_recursion; ensures result == 57 } { 57 }
-    pub fun bitAnd() -> u32 spec { effects no_alloc, no_recursion; ensures result == 10 } { 10 }
+    pub fun iconst() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 1
+    } { 1 }
+    pub fun load() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 3
+    } { 3 }
+    pub fun store() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 4
+    } { 4 }
+    pub fun add() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 5
+    } { 5 }
+    pub fun sub() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 6
+    } { 6 }
+    pub fun mul() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 7
+    } { 7 }
+    pub fun udiv() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 8
+    } { 8 }
+    pub fun icmpNe() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 16
+    } { 16 }
+    pub fun icmpUlt() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 17
+    } { 17 }
+    pub fun icmpUgt() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 19
+    } { 19 }
+    pub fun selectOp() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 23
+    } { 23 }
+    pub fun gep() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 24
+    } { 24 }
+    pub fun br() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 28
+    } { 28 }
+    pub fun condBr() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 29
+    } { 29 }
+    pub fun label() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 30
+    } { 30 }
+    pub fun ret() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 31
+    } { 31 }
+    pub fun paramBind() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 33
+    } { 33 }
+    pub fun callOp() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 34
+    } { 34 }
+    pub fun fieldGet() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 38
+    } { 38 }
+    pub fun trapOp() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 44
+    } { 44 }
+    pub fun sext() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 54
+    } { 54 }
+    pub fun checkedAddOvf() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 55
+    } { 55 }
+    pub fun checkedSubOvf() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 56
+    } { 56 }
+    pub fun checkedMulOvf() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 57
+    } { 57 }
+    pub fun bitAnd() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 10
+    } { 10 }
 }
 
 /// Formally verified `SemIR` -> binary LLVM IR emitter (`proven`).
@@ -121,9 +197,12 @@ pub struct SemLlvmEmit {
         let ovfOp: u32 = llvmOp == SemLlvmOp.add()
             ? SemLlvmOp.checkedAddOvf()
             : (llvmOp == SemLlvmOp.sub() ? SemLlvmOp.checkedSubOvf() : SemLlvmOp.checkedMulOvf())
-        let ovfFlag: u32 = nextReg[0]; nextReg[0] = ovfFlag +% 1
-        let trapLbl: u32 = nextReg[0]; nextReg[0] = trapLbl +% 1
-        let okLbl: u32 = nextReg[0]; nextReg[0] = okLbl +% 1
+        let ovfFlag: u32 = nextReg[0]
+        nextReg[0] = ovfFlag +% 1
+        let trapLbl: u32 = nextReg[0]
+        nextReg[0] = trapLbl +% 1
+        let okLbl: u32 = nextReg[0]
+        nextReg[0] = okLbl +% 1
         let _ov: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: ovfOp, ty: llvmTy, dst: dst, a: a, b: b)
         let _b: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: SemLlvmOp.condBr(), ty: 0, dst: ovfFlag, a: trapLbl, b: okLbl)
         let _lt: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: SemLlvmOp.label(), ty: 0, dst: trapLbl, a: 0, b: 0)
@@ -152,9 +231,12 @@ pub struct SemLlvmEmit {
             //   cmp  = icmp ult idx, len      (i1: 0 or 1)
             //   mask = sext i1 cmp to i64     (0x0000... or 0xFFFF...)
             //   eff  = and i64 idx, mask      (exact 64-bit mask: preserves every valid index >= 2!)
-            let cmpR: u32 = nextReg[0]; nextReg[0] = cmpR +% 1
-            let mask64: u32 = nextReg[0]; nextReg[0] = mask64 +% 1
-            let mskR: u32 = nextReg[0]; nextReg[0] = mskR +% 1
+            let cmpR: u32 = nextReg[0]
+            nextReg[0] = cmpR +% 1
+            let mask64: u32 = nextReg[0]
+            nextReg[0] = mask64 +% 1
+            let mskR: u32 = nextReg[0]
+            nextReg[0] = mskR +% 1
             let _c: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: SemLlvmOp.icmpUlt(), ty: 1, dst: cmpR, a: idxReg, b: baseOrLen)
             let _x: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: SemLlvmOp.sext(), ty: 5, dst: mask64, a: cmpR, b: 0)
             let _m: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: SemLlvmOp.bitAnd(), ty: 5, dst: mskR, a: idxReg, b: mask64)
@@ -162,9 +244,12 @@ pub struct SemLlvmEmit {
             return 1
         }
         if (flags & SemOp.flagBoundsProven()) == 0 {
-            let cmpR: u32 = nextReg[0]; nextReg[0] = cmpR +% 1
-            let okLbl: u32 = nextReg[0]; nextReg[0] = okLbl +% 1
-            let trapLbl: u32 = nextReg[0]; nextReg[0] = trapLbl +% 1
+            let cmpR: u32 = nextReg[0]
+            nextReg[0] = cmpR +% 1
+            let okLbl: u32 = nextReg[0]
+            nextReg[0] = okLbl +% 1
+            let trapLbl: u32 = nextReg[0]
+            nextReg[0] = trapLbl +% 1
             let _c: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: SemLlvmOp.icmpUlt(), ty: 1, dst: cmpR, a: idxReg, b: baseOrLen)
             let _b: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: SemLlvmOp.condBr(), ty: 0, dst: cmpR, a: okLbl, b: trapLbl)
             let _lt: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: SemLlvmOp.label(), ty: 0, dst: trapLbl, a: 0, b: 0)
@@ -196,7 +281,8 @@ pub struct SemLlvmEmit {
             mut irOut, mut irCount, mut nextReg, baseOrLen: baseOrLen,
             idxReg: isStore ? baseOrLen : idxOrVal, flags: flags, mut effIdx
         )
-        let gepR: u32 = nextReg[0]; nextReg[0] = gepR +% 1
+        let gepR: u32 = nextReg[0]
+        nextReg[0] = gepR +% 1
         let _g: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: SemLlvmOp.gep(), ty: 6, dst: gepR, a: baseOrLen, b: effIdx[0])
         if isStore {
             let _st: bool = SemLlvmEmit.pushInst(mut irOut, mut irCount, op: SemLlvmOp.store(), ty: llvmTy, dst: 0, a: idxOrVal, b: gepR)

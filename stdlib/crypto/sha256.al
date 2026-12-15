@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- one statement per line (no ';' separators); split into focused files is tracked
 proven mod al.std.crypto.sha256
 
 use al.std.crypto.constant_time
@@ -91,14 +92,38 @@ pub struct Sha256: CryptographicDigest {
         effects constant_time, no_alloc, no_recursion
         requires k.count >= 64
     } {
-        k[0] = 0x428a2f98;  k[1] = 0x71374491;  k[2] = 0xb5c0fbcf;  k[3] = 0xe9b5dba5
-        k[4] = 0x3956c25b;  k[5] = 0x59f111f1;  k[6] = 0x923f82a4;  k[7] = 0xab1c5ed5
-        k[8] = 0xd807aa98;  k[9] = 0x12835b01;  k[10] = 0x243185be; k[11] = 0x550c7dc3
-        k[12] = 0x72be5d74; k[13] = 0x80deb1fe; k[14] = 0x9bdc06a7; k[15] = 0xc19bf174
-        k[16] = 0xe49b69c1; k[17] = 0xefbe4786; k[18] = 0x0fc19dc6; k[19] = 0x240ca1cc
-        k[20] = 0x2de92c6f; k[21] = 0x4a7484aa; k[22] = 0x5cb0a9dc; k[23] = 0x76f988da
-        k[24] = 0x983e5152; k[25] = 0xa831c66d; k[26] = 0xb00327c8; k[27] = 0xbf597fc7
-        k[28] = 0xc6e00bf3; k[29] = 0xd5a79147; k[30] = 0x06ca6351; k[31] = 0x14292967
+        k[0] = 0x428a2f98
+        k[1] = 0x71374491
+        k[2] = 0xb5c0fbcf
+        k[3] = 0xe9b5dba5
+        k[4] = 0x3956c25b
+        k[5] = 0x59f111f1
+        k[6] = 0x923f82a4
+        k[7] = 0xab1c5ed5
+        k[8] = 0xd807aa98
+        k[9] = 0x12835b01
+        k[10] = 0x243185be
+        k[11] = 0x550c7dc3
+        k[12] = 0x72be5d74
+        k[13] = 0x80deb1fe
+        k[14] = 0x9bdc06a7
+        k[15] = 0xc19bf174
+        k[16] = 0xe49b69c1
+        k[17] = 0xefbe4786
+        k[18] = 0x0fc19dc6
+        k[19] = 0x240ca1cc
+        k[20] = 0x2de92c6f
+        k[21] = 0x4a7484aa
+        k[22] = 0x5cb0a9dc
+        k[23] = 0x76f988da
+        k[24] = 0x983e5152
+        k[25] = 0xa831c66d
+        k[26] = 0xb00327c8
+        k[27] = 0xbf597fc7
+        k[28] = 0xc6e00bf3
+        k[29] = 0xd5a79147
+        k[30] = 0x06ca6351
+        k[31] = 0x14292967
     }
 
     private fun initializeConstantsHigh(mut k: Span<u32>)
@@ -106,14 +131,38 @@ pub struct Sha256: CryptographicDigest {
         effects constant_time, no_alloc, no_recursion
         requires k.count >= 64
     } {
-        k[32] = 0x27b70a85; k[33] = 0x2e1b2138; k[34] = 0x4d2c6dfc; k[35] = 0x53380d13
-        k[36] = 0x650a7354; k[37] = 0x766a0abb; k[38] = 0x81c2c92e; k[39] = 0x92722c85
-        k[40] = 0xa2bfe8a1; k[41] = 0xa81a664b; k[42] = 0xc24b8b70; k[43] = 0xc76c51a3
-        k[44] = 0xd192e819; k[45] = 0xd6990624; k[46] = 0xf40e3585; k[47] = 0x106aa070
-        k[48] = 0x19a4c116; k[49] = 0x1e376c08; k[50] = 0x2748774c; k[51] = 0x34b0bcb5
-        k[52] = 0x391c0cb3; k[53] = 0x4ed8aa4a; k[54] = 0x5b9cca4f; k[55] = 0x682e6ff3
-        k[56] = 0x748f82ee; k[57] = 0x78a5636f; k[58] = 0x84c87814; k[59] = 0x8cc70208
-        k[60] = 0x90befffa; k[61] = 0xa4506ceb; k[62] = 0xbef9a3f7; k[63] = 0xc67178f2
+        k[32] = 0x27b70a85
+        k[33] = 0x2e1b2138
+        k[34] = 0x4d2c6dfc
+        k[35] = 0x53380d13
+        k[36] = 0x650a7354
+        k[37] = 0x766a0abb
+        k[38] = 0x81c2c92e
+        k[39] = 0x92722c85
+        k[40] = 0xa2bfe8a1
+        k[41] = 0xa81a664b
+        k[42] = 0xc24b8b70
+        k[43] = 0xc76c51a3
+        k[44] = 0xd192e819
+        k[45] = 0xd6990624
+        k[46] = 0xf40e3585
+        k[47] = 0x106aa070
+        k[48] = 0x19a4c116
+        k[49] = 0x1e376c08
+        k[50] = 0x2748774c
+        k[51] = 0x34b0bcb5
+        k[52] = 0x391c0cb3
+        k[53] = 0x4ed8aa4a
+        k[54] = 0x5b9cca4f
+        k[55] = 0x682e6ff3
+        k[56] = 0x748f82ee
+        k[57] = 0x78a5636f
+        k[58] = 0x84c87814
+        k[59] = 0x8cc70208
+        k[60] = 0x90befffa
+        k[61] = 0xa4506ceb
+        k[62] = 0xbef9a3f7
+        k[63] = 0xc67178f2
     }
 
     private fun initializeConstants(mut k: Span<u32>)
@@ -125,6 +174,7 @@ pub struct Sha256: CryptographicDigest {
         Sha256.initializeConstantsHigh(mut k)
     }
 
+    // style:disable:next lint function_body_length -- one statement per line (no ';' separators); straight-line crypto/IR kernel, split tracked
     private fun compressBlock(mut h: Span<u32>, _ block: Span<u8>, _ k: Span<u32>)
     spec {
         effects constant_time, no_alloc, no_recursion
@@ -139,18 +189,36 @@ pub struct Sha256: CryptographicDigest {
             let s1: u32 = Sha256.rotr(w2, by: 17) ^ Sha256.rotr(w2, by: 19) ^ (w2 >> 10)
             w[i] = w[i - 16] +% s0 +% w[i - 7] +% s1
         }
-        var a: u32 = h[0]; var b: u32 = h[1]; var c: u32 = h[2]; var d: u32 = h[3]
-        var e: u32 = h[4]; var f: u32 = h[5]; var g: u32 = h[6]; var hh: u32 = h[7]
+        var a: u32 = h[0]
+        var b: u32 = h[1]
+        var c: u32 = h[2]
+        var d: u32 = h[3]
+        var e: u32 = h[4]
+        var f: u32 = h[5]
+        var g: u32 = h[6]
+        var hh: u32 = h[7]
         for i in 0..64 {
             let S1: u32 = Sha256.rotr(e, by: 6) ^ Sha256.rotr(e, by: 11) ^ Sha256.rotr(e, by: 25)
             let temp1: u32 = hh +% S1 +% Sha256.ch(e, f, g) +% k[i] +% w[i]
             let S0: u32 = Sha256.rotr(a, by: 2) ^ Sha256.rotr(a, by: 13) ^ Sha256.rotr(a, by: 22)
             let temp2: u32 = S0 +% Sha256.maj(a, b, c)
-            hh = g; g = f; f = e; e = d +% temp1
-            d = c; c = b; b = a; a = temp1 +% temp2
+            hh = g
+            g = f
+            f = e
+            e = d +% temp1
+            d = c
+            c = b
+            b = a
+            a = temp1 +% temp2
         }
-        h[0] = h[0] +% a; h[1] = h[1] +% b; h[2] = h[2] +% c; h[3] = h[3] +% d
-        h[4] = h[4] +% e; h[5] = h[5] +% f; h[6] = h[6] +% g; h[7] = h[7] +% hh
+        h[0] = h[0] +% a
+        h[1] = h[1] +% b
+        h[2] = h[2] +% c
+        h[3] = h[3] +% d
+        h[4] = h[4] +% e
+        h[5] = h[5] +% f
+        h[6] = h[6] +% g
+        h[7] = h[7] +% hh
         ConstantTime.wipe(mut w)
     }
 
@@ -218,6 +286,7 @@ pub struct Sha256: CryptographicDigest {
     /// (and bit-exact constant-time LLVM IR helpers on non-ARM64 targets).
     ///
     /// @req(FIPS-180-4)
+    // style:disable:next lint function_body_length -- one statement per line (no ';' separators); straight-line crypto/IR kernel, split tracked
     private fun compressBlockSimd(mut h: Span<u32>, _ blk: Span<u8>, _ k: Span<u32>)
     spec {
         effects constant_time, no_alloc, no_recursion
@@ -232,49 +301,81 @@ pub struct Sha256: CryptographicDigest {
         var w2: Simd4<u32> = Simd4<u32>.load(blk, at: 32).bswap()
         var w3: Simd4<u32> = Simd4<u32>.load(blk, at: 48).bswap()
         var t: Simd4<u32> = w0.add(Simd4<u32>.load(k, at: 0))
-        var p: Simd4<u32> = ab; ab = ab.sha256h(ef, t); ef = ef.sha256h2(p, t)
+        var p: Simd4<u32> = ab
+        ab = ab.sha256h(ef, t)
+        ef = ef.sha256h2(p, t)
         w0 = w0.sha256su0(w1).sha256su1(w2, w3)
         t = w1.add(Simd4<u32>.load(k, at: 4))
-        p = ab; ab = ab.sha256h(ef, t); ef = ef.sha256h2(p, t)
+        p = ab
+        ab = ab.sha256h(ef, t)
+        ef = ef.sha256h2(p, t)
         w1 = w1.sha256su0(w2).sha256su1(w3, w0)
         t = w2.add(Simd4<u32>.load(k, at: 8))
-        p = ab; ab = ab.sha256h(ef, t); ef = ef.sha256h2(p, t)
+        p = ab
+        ab = ab.sha256h(ef, t)
+        ef = ef.sha256h2(p, t)
         w2 = w2.sha256su0(w3).sha256su1(w0, w1)
         t = w3.add(Simd4<u32>.load(k, at: 12))
-        p = ab; ab = ab.sha256h(ef, t); ef = ef.sha256h2(p, t)
+        p = ab
+        ab = ab.sha256h(ef, t)
+        ef = ef.sha256h2(p, t)
         w3 = w3.sha256su0(w0).sha256su1(w1, w2)
         t = w0.add(Simd4<u32>.load(k, at: 16))
-        p = ab; ab = ab.sha256h(ef, t); ef = ef.sha256h2(p, t)
+        p = ab
+        ab = ab.sha256h(ef, t)
+        ef = ef.sha256h2(p, t)
         w0 = w0.sha256su0(w1).sha256su1(w2, w3)
         t = w1.add(Simd4<u32>.load(k, at: 20))
-        p = ab; ab = ab.sha256h(ef, t); ef = ef.sha256h2(p, t)
+        p = ab
+        ab = ab.sha256h(ef, t)
+        ef = ef.sha256h2(p, t)
         w1 = w1.sha256su0(w2).sha256su1(w3, w0)
         t = w2.add(Simd4<u32>.load(k, at: 24))
-        p = ab; ab = ab.sha256h(ef, t); ef = ef.sha256h2(p, t)
+        p = ab
+        ab = ab.sha256h(ef, t)
+        ef = ef.sha256h2(p, t)
         w2 = w2.sha256su0(w3).sha256su1(w0, w1)
         t = w3.add(Simd4<u32>.load(k, at: 28))
-        p = ab; ab = ab.sha256h(ef, t); ef = ef.sha256h2(p, t)
+        p = ab
+        ab = ab.sha256h(ef, t)
+        ef = ef.sha256h2(p, t)
         w3 = w3.sha256su0(w0).sha256su1(w1, w2)
         t = w0.add(Simd4<u32>.load(k, at: 32))
-        p = ab; ab = ab.sha256h(ef, t); ef = ef.sha256h2(p, t)
+        p = ab
+        ab = ab.sha256h(ef, t)
+        ef = ef.sha256h2(p, t)
         w0 = w0.sha256su0(w1).sha256su1(w2, w3)
         t = w1.add(Simd4<u32>.load(k, at: 36))
-        p = ab; ab = ab.sha256h(ef, t); ef = ef.sha256h2(p, t)
+        p = ab
+        ab = ab.sha256h(ef, t)
+        ef = ef.sha256h2(p, t)
         w1 = w1.sha256su0(w2).sha256su1(w3, w0)
         t = w2.add(Simd4<u32>.load(k, at: 40))
-        p = ab; ab = ab.sha256h(ef, t); ef = ef.sha256h2(p, t)
+        p = ab
+        ab = ab.sha256h(ef, t)
+        ef = ef.sha256h2(p, t)
         w2 = w2.sha256su0(w3).sha256su1(w0, w1)
         t = w3.add(Simd4<u32>.load(k, at: 44))
-        p = ab; ab = ab.sha256h(ef, t); ef = ef.sha256h2(p, t)
+        p = ab
+        ab = ab.sha256h(ef, t)
+        ef = ef.sha256h2(p, t)
         w3 = w3.sha256su0(w0).sha256su1(w1, w2)
         t = w0.add(Simd4<u32>.load(k, at: 48))
-        p = ab; ab = ab.sha256h(ef, t); ef = ef.sha256h2(p, t)
+        p = ab
+        ab = ab.sha256h(ef, t)
+        ef = ef.sha256h2(p, t)
         t = w1.add(Simd4<u32>.load(k, at: 52))
-        p = ab; ab = ab.sha256h(ef, t); ef = ef.sha256h2(p, t)
+        p = ab
+        ab = ab.sha256h(ef, t)
+        ef = ef.sha256h2(p, t)
         t = w2.add(Simd4<u32>.load(k, at: 56))
-        p = ab; ab = ab.sha256h(ef, t); ef = ef.sha256h2(p, t)
+        p = ab
+        ab = ab.sha256h(ef, t)
+        ef = ef.sha256h2(p, t)
         t = w3.add(Simd4<u32>.load(k, at: 60))
-        p = ab; ab = ab.sha256h(ef, t); ef = ef.sha256h2(p, t)
+        p = ab
+        ab = ab.sha256h(ef, t)
+        ef = ef.sha256h2(p, t)
         ab.add(h0).store(mut h, at: 0)
         ef.add(h1).store(mut h, at: 4)
     }

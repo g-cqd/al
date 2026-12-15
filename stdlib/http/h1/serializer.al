@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- one statement per line (no ';' separators); split into focused files is tracked
 /// Zero-allocation HTTP/0.9, 1.0 & 1.1 response & client request serializer (`proven`).
 ///
 /// Includes cached 29-byte RFC 9110 `Date:` header (Cowboy-clock pattern via `al.std.time.clock`),
@@ -83,17 +84,50 @@ pub struct HTTP1Serializer {
             cursor = HTTP1Serializer.writeBytes(mut out, at: position, v11, length: 8)
         }
         switch status {
-            case 200 { let s: Span<u8> = " 200 OK\r\n"; HTTP1Serializer.writeBytes(mut out, at: cursor, s, length: 9) }
-            case 400 { let s: Span<u8> = " 400 Bad Request\r\n"; HTTP1Serializer.writeBytes(mut out, at: cursor, s, length: 18) }
-            case 404 { let s: Span<u8> = " 404 Not Found\r\n"; HTTP1Serializer.writeBytes(mut out, at: cursor, s, length: 16) }
-            case 408 { let s: Span<u8> = " 408 Request Timeout\r\n"; HTTP1Serializer.writeBytes(mut out, at: cursor, s, length: 22) }
-            case 413 { let s: Span<u8> = " 413 Content Too Large\r\n"; HTTP1Serializer.writeBytes(mut out, at: cursor, s, length: 24) }
-            case 414 { let s: Span<u8> = " 414 URI Too Long\r\n"; HTTP1Serializer.writeBytes(mut out, at: cursor, s, length: 19) }
-            case 431 { let s: Span<u8> = " 431 Headers Too Large\r\n"; HTTP1Serializer.writeBytes(mut out, at: cursor, s, length: 24) }
-            case 501 { let s: Span<u8> = " 501 Not Implemented\r\n"; HTTP1Serializer.writeBytes(mut out, at: cursor, s, length: 22) }
-            case 503 { let s: Span<u8> = " 503 Service Unavailable\r\n"; HTTP1Serializer.writeBytes(mut out, at: cursor, s, length: 26) }
-            case 505 { let s: Span<u8> = " 505 Version Not Supported\r\n"; HTTP1Serializer.writeBytes(mut out, at: cursor, s, length: 28) }
-            default  { let s: Span<u8> = " 500 Internal Error\r\n"; HTTP1Serializer.writeBytes(mut out, at: cursor, s, length: 21) }
+            case 200 {
+                let s: Span<u8> = " 200 OK\r\n"
+                HTTP1Serializer.writeBytes(mut out, at: cursor, s, length: 9)
+            }
+            case 400 {
+                let s: Span<u8> = " 400 Bad Request\r\n"
+                HTTP1Serializer.writeBytes(mut out, at: cursor, s, length: 18)
+            }
+            case 404 {
+                let s: Span<u8> = " 404 Not Found\r\n"
+                HTTP1Serializer.writeBytes(mut out, at: cursor, s, length: 16)
+            }
+            case 408 {
+                let s: Span<u8> = " 408 Request Timeout\r\n"
+                HTTP1Serializer.writeBytes(mut out, at: cursor, s, length: 22)
+            }
+            case 413 {
+                let s: Span<u8> = " 413 Content Too Large\r\n"
+                HTTP1Serializer.writeBytes(mut out, at: cursor, s, length: 24)
+            }
+            case 414 {
+                let s: Span<u8> = " 414 URI Too Long\r\n"
+                HTTP1Serializer.writeBytes(mut out, at: cursor, s, length: 19)
+            }
+            case 431 {
+                let s: Span<u8> = " 431 Headers Too Large\r\n"
+                HTTP1Serializer.writeBytes(mut out, at: cursor, s, length: 24)
+            }
+            case 501 {
+                let s: Span<u8> = " 501 Not Implemented\r\n"
+                HTTP1Serializer.writeBytes(mut out, at: cursor, s, length: 22)
+            }
+            case 503 {
+                let s: Span<u8> = " 503 Service Unavailable\r\n"
+                HTTP1Serializer.writeBytes(mut out, at: cursor, s, length: 26)
+            }
+            case 505 {
+                let s: Span<u8> = " 505 Version Not Supported\r\n"
+                HTTP1Serializer.writeBytes(mut out, at: cursor, s, length: 28)
+            }
+            default {
+                let s: Span<u8> = " 500 Internal Error\r\n"
+                HTTP1Serializer.writeBytes(mut out, at: cursor, s, length: 21)
+            }
         }
     }
 

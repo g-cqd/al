@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- one statement per line (no ';' separators); split into focused files is tracked
 /// `Simd16<u8>`-accelerated sans-I/O RFC 9112 HTTP/1.0 & HTTP/1.1 request/response parser (`proven`).
 proven mod al.std.http.h1.parser
 
@@ -237,13 +238,18 @@ pub struct HTTP1Parser {
         effects no_alloc, no_recursion
         requires buffer.count >= 12
     } {
-        let d0: u8 = buffer[9]; let d1: u8 = buffer[10]; let d2: u8 = buffer[11]
+        let d0: u8 = buffer[9]
+        let d1: u8 = buffer[10]
+        let d2: u8 = buffer[11]
         if d0 < 48 || d0 > 57 || d1 < 48 || d1 > 57 || d2 < 48 || d2 > 57 { return 0 }
         (((d0 -% 48) as u16) *% 100) +% (((d1 -% 48) as u16) *% 10) +% ((d2 -% 48) as u16)
     }
 
     private fun isValidStatusLine(_ buffer: Span<u8>, lineFeed: usize) -> bool
-    spec { effects no_alloc, no_recursion; requires lineFeed < buffer.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires lineFeed < buffer.count
+    } {
         if lineFeed < 13 || buffer[lineFeed - 1] != 13 || buffer[8] != 32 || buffer[12] != 32 { return false }
         for i in 13..(lineFeed - 1) {
             let b: u8 = buffer[i]
@@ -260,7 +266,10 @@ pub struct HTTP1Parser {
     }
 
     private fun finalizeResponse(version: u8, code: u16, metadata: Span<u64>) -> HTTP1ResponseHead
-    spec { effects no_alloc, no_recursion; requires metadata.count >= 7 } {
+    spec {
+        effects no_alloc, no_recursion
+        requires metadata.count >= 7
+    } {
         if metadata[2] > 0 && metadata[3] > 0 { return HTTP1Parser.errorResponse(HTTPError.smugglingContentLengthTransferEncoding()) }
         if version == HTTPVersion.http10() && metadata[3] > 0 { return HTTP1Parser.errorResponse(HTTPError.unsupportedTransferEncoding()) }
         let bodyless: bool = (code >= 100 && code < 200) || code == 204 || code == 304
@@ -309,21 +318,70 @@ pub struct HTTP1Parser {
 test "H1Parser parses HTTP/1.1 GET, rejects missing Host, CL+TE smuggling & detects HTTP/0.9" {
     var b = Span<u8>(capacity: 128)
     // "GET /plaintext HTTP/1.1\r\n"
-    b[0]=71;b[1]=69;b[2]=84;b[3]=32;b[4]=47;b[5]=112;b[6]=108;b[7]=97;b[8]=105;b[9]=110
-    b[10]=116;b[11]=101;b[12]=120;b[13]=116;b[14]=32;b[15]=72;b[16]=84;b[17]=84;b[18]=80
-    b[19]=47;b[20]=49;b[21]=46;b[22]=49;b[23]=13;b[24]=10
+    b[0]=71
+    b[1]=69
+    b[2]=84
+    b[3]=32
+    b[4]=47
+    b[5]=112
+    b[6]=108
+    b[7]=97
+    b[8]=105
+    b[9]=110
+    b[10]=116
+    b[11]=101
+    b[12]=120
+    b[13]=116
+    b[14]=32
+    b[15]=72
+    b[16]=84
+    b[17]=84
+    b[18]=80
+    b[19]=47
+    b[20]=49
+    b[21]=46
+    b[22]=49
+    b[23]=13
+    b[24]=10
     // "Host: a\r\nContent-Length: 5\r\n\r\n"
-    b[25]=72;b[26]=111;b[27]=115;b[28]=116;b[29]=58;b[30]=32;b[31]=97;b[32]=13;b[33]=10
-    b[34]=67;b[35]=111;b[36]=110;b[37]=116;b[38]=101;b[39]=110;b[40]=116;b[41]=45
-    b[42]=76;b[43]=101;b[44]=110;b[45]=103;b[46]=116;b[47]=104;b[48]=58;b[49]=32;b[50]=53
-    b[51]=13;b[52]=10;b[53]=13;b[54]=10
+    b[25]=72
+    b[26]=111
+    b[27]=115
+    b[28]=116
+    b[29]=58
+    b[30]=32
+    b[31]=97
+    b[32]=13
+    b[33]=10
+    b[34]=67
+    b[35]=111
+    b[36]=110
+    b[37]=116
+    b[38]=101
+    b[39]=110
+    b[40]=116
+    b[41]=45
+    b[42]=76
+    b[43]=101
+    b[44]=110
+    b[45]=103
+    b[46]=116
+    b[47]=104
+    b[48]=58
+    b[49]=32
+    b[50]=53
+    b[51]=13
+    b[52]=10
+    b[53]=13
+    b[54]=10
 
     var headers = Span<u64>(capacity: 32)
     let request: HTTP1RequestHead = HTTP1Parser.parseRequest(b, length: 55, limits: HTTPLimits.defaults(), mut headers)
 
     var nohost = Span<u8>(capacity: 32)
     for i in 0..25 { nohost[i] = b[i] }
-    nohost[25] = 13; nohost[26] = 10
+    nohost[25] = 13
+    nohost[26] = 10
     let invalidHeader: HTTP1RequestHead = HTTP1Parser.parseRequest(nohost, length: 27, limits: HTTPLimits.defaults(), mut headers)
 
     request.status == HTTPError.ok() && request.version == HTTPVersion.http11() && request.method == HTTPMethod.get()

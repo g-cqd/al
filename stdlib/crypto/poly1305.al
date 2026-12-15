@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- one statement per line (no ';' separators); split into focused files is tracked
 /// Verified constant-time RFC 8439 Poly1305 MAC & ChaCha20-Poly1305 AEAD (`Poly1305`, `ChaCha20Poly1305`).
 ///
 /// Implements radix-2^26 (5-limb) constant-time arithmetic modulo 2^130 - 5 with zero heap
@@ -47,9 +48,15 @@ pub struct Poly1305 {
         let h3: u64 = h[3] +% (((t2 >> 14) | (t3 << 18)) & 0x3FFFFFF)
         let h4: u64 = h[4] +% ((t3 >> 8) | hibits)
 
-        let r0: u64 = r[0]; let r1: u64 = r[1]; let r2: u64 = r[2]
-        let r3: u64 = r[3]; let r4: u64 = r[4]
-        let s1: u64 = s[0]; let s2: u64 = s[1]; let s3: u64 = s[2]; let s4: u64 = s[3]
+        let r0: u64 = r[0]
+        let r1: u64 = r[1]
+        let r2: u64 = r[2]
+        let r3: u64 = r[3]
+        let r4: u64 = r[4]
+        let s1: u64 = s[0]
+        let s2: u64 = s[1]
+        let s3: u64 = s[2]
+        let s4: u64 = s[3]
 
         let d0: u64 = (h0 *% r0) +% (h1 *% s4) +% (h2 *% s3) +% (h3 *% s2) +% (h4 *% s1)
         let d1: u64 = (h0 *% r1) +% (h1 *% r0) +% (h2 *% s4) +% (h3 *% s3) +% (h4 *% s2)
@@ -57,11 +64,20 @@ pub struct Poly1305 {
         let d3: u64 = (h0 *% r3) +% (h1 *% r2) +% (h2 *% r1) +% (h3 *% r0) +% (h4 *% s4)
         let d4: u64 = (h0 *% r4) +% (h1 *% r3) +% (h2 *% r2) +% (h3 *% r1) +% (h4 *% r0)
 
-        var c: u64 = d0 >> 26; let n0: u64 = d0 & 0x3FFFFFF
-        let e1: u64 = d1 +% c; c = e1 >> 26; h[1] = e1 & 0x3FFFFFF
-        let e2: u64 = d2 +% c; c = e2 >> 26; h[2] = e2 & 0x3FFFFFF
-        let e3: u64 = d3 +% c; c = e3 >> 26; h[3] = e3 & 0x3FFFFFF
-        let e4: u64 = d4 +% c; c = e4 >> 26; h[4] = e4 & 0x3FFFFFF
+        var c: u64 = d0 >> 26
+        let n0: u64 = d0 & 0x3FFFFFF
+        let e1: u64 = d1 +% c
+        c = e1 >> 26
+        h[1] = e1 & 0x3FFFFFF
+        let e2: u64 = d2 +% c
+        c = e2 >> 26
+        h[2] = e2 & 0x3FFFFFF
+        let e3: u64 = d3 +% c
+        c = e3 >> 26
+        h[3] = e3 & 0x3FFFFFF
+        let e4: u64 = d4 +% c
+        c = e4 >> 26
+        h[4] = e4 & 0x3FFFFFF
         let f0: u64 = n0 +% (c *% 5)
         h[0] = f0 & 0x3FFFFFF
         h[1] = h[1] +% (f0 >> 26)
@@ -74,21 +90,41 @@ pub struct Poly1305 {
         effects  constant_time, no_alloc, no_recursion
         requires h.count >= 5 && key.count >= 32 && tag.count >= 16
     } {
-        var h0: u64 = h[0]; var h1: u64 = h[1]; var h2: u64 = h[2]
-        var h3: u64 = h[3]; var h4: u64 = h[4]
+        var h0: u64 = h[0]
+        var h1: u64 = h[1]
+        var h2: u64 = h[2]
+        var h3: u64 = h[3]
+        var h4: u64 = h[4]
 
-        var c: u64 = h1 >> 26; h1 = h1 & 0x3FFFFFF
-        h2 = h2 +% c; c = h2 >> 26; h2 = h2 & 0x3FFFFFF
-        h3 = h3 +% c; c = h3 >> 26; h3 = h3 & 0x3FFFFFF
-        h4 = h4 +% c; c = h4 >> 26; h4 = h4 & 0x3FFFFFF
-        h0 = h0 +% (c *% 5); c = h0 >> 26; h0 = h0 & 0x3FFFFFF
+        var c: u64 = h1 >> 26
+        h1 = h1 & 0x3FFFFFF
+        h2 = h2 +% c
+        c = h2 >> 26
+        h2 = h2 & 0x3FFFFFF
+        h3 = h3 +% c
+        c = h3 >> 26
+        h3 = h3 & 0x3FFFFFF
+        h4 = h4 +% c
+        c = h4 >> 26
+        h4 = h4 & 0x3FFFFFF
+        h0 = h0 +% (c *% 5)
+        c = h0 >> 26
+        h0 = h0 & 0x3FFFFFF
         h1 = h1 +% c
 
         // Compute h + 5 - 2^130 branchlessly
-        var g0: u64 = h0 +% 5; c = g0 >> 26; g0 = g0 & 0x3FFFFFF
-        var g1: u64 = h1 +% c; c = g1 >> 26; g1 = g1 & 0x3FFFFFF
-        var g2: u64 = h2 +% c; c = g2 >> 26; g2 = g2 & 0x3FFFFFF
-        var g3: u64 = h3 +% c; c = g3 >> 26; g3 = g3 & 0x3FFFFFF
+        var g0: u64 = h0 +% 5
+        c = g0 >> 26
+        g0 = g0 & 0x3FFFFFF
+        var g1: u64 = h1 +% c
+        c = g1 >> 26
+        g1 = g1 & 0x3FFFFFF
+        var g2: u64 = h2 +% c
+        c = g2 >> 26
+        g2 = g2 & 0x3FFFFFF
+        var g3: u64 = h3 +% c
+        c = g3 >> 26
+        g3 = g3 & 0x3FFFFFF
         let g4: u64 = h4 +% c -% (1 << 26)
 
         // Constant-time select: mask = all-1s if h >= 2^130 - 5 (i.e. g4 bit 63 == 0)
@@ -132,7 +168,10 @@ pub struct Poly1305 {
         r[2] = ((k1 >> 20) | (k2 << 12)) & 0x3FFC0FF
         r[3] = ((k2 >> 14) | (k3 << 18)) & 0x3F03FFF
         r[4] = (k3 >> 8) & 0x00FFFFF
-        s[0] = r[1] *% 5; s[1] = r[2] *% 5; s[2] = r[3] *% 5; s[3] = r[4] *% 5
+        s[0] = r[1] *% 5
+        s[1] = r[2] *% 5
+        s[2] = r[3] *% 5
+        s[3] = r[4] *% 5
     }
 
     /// Computes RFC 8439 Poly1305 16-byte MAC over `msg[0..count]` using 32-byte `key`.

@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- one statement per line (no ';' separators); split into focused files is tracked
 mod al.std.collections.owned
 
 use al.std.core.ops
@@ -36,7 +37,8 @@ pub linear struct OwnedVec<T>: MutableCollection, Releasable, ExpressibleByArray
                 ? UnsafeRawBuffer.alloc(bytes: bytes)
                 : UnsafeRawBuffer.realloc(self.dataPointer, bytes: bytes)
             if nextPointer == 0 { return }
-            self.dataPointer = nextPointer; self.cap = nextCapacity
+            self.dataPointer = nextPointer
+            self.cap = nextCapacity
         }
         UnsafeRawBuffer.store<T>(self.dataPointer, at: self.elementCount as u64, value)
         self.elementCount = self.elementCount +% 1
@@ -67,7 +69,8 @@ pub linear struct OwnedVec<T>: MutableCollection, Releasable, ExpressibleByArray
         let newCapacity: usize = self.cap * 2
         let nextPointer: u64 = UnsafeRawBuffer.realloc(self.dataPointer, bytes: (newCapacity as u64) *% UnsafeRawBuffer.stride<T>())
         if nextPointer == 0 { throw .allocationFailed }
-        self.dataPointer = nextPointer; self.cap = newCapacity
+        self.dataPointer = nextPointer
+        self.cap = newCapacity
     }
 
     /// Appends `value`, automatically doubling heap capacity via `realloc` when full.
@@ -124,7 +127,8 @@ pub linear struct OwnedVecU64: MutableCollection, Releasable, ExpressibleByArray
                 ? UnsafeRawBuffer.alloc(bytes: (nextCapacity *% 8) as u64)
                 : UnsafeRawBuffer.realloc(self.dataPointer, bytes: (nextCapacity *% 8) as u64)
             if nextPointer == 0 { return }
-            self.dataPointer = nextPointer; self.cap = nextCapacity
+            self.dataPointer = nextPointer
+            self.cap = nextCapacity
         }
         UnsafeRawBuffer.store<u64>(self.dataPointer, at: self.elementCount as u64, value)
         self.elementCount = self.elementCount +% 1
@@ -132,7 +136,10 @@ pub linear struct OwnedVecU64: MutableCollection, Releasable, ExpressibleByArray
 
     /// Allocates an empty linear [[OwnedVecU64]] with initial capacity `initial_cap`.
     pub fun create(initialCapacity: usize) throws(OwnedError) -> OwnedVecU64
-    spec { requires initialCapacity <= 268_435_456; ensures result.elementCount == 0 && result.cap >= 4 } {
+    spec {
+        requires initialCapacity <= 268_435_456
+        ensures result.elementCount == 0 && result.cap >= 4
+    } {
         let cap: usize = initialCapacity < 4 ? 4 : initialCapacity
         let ptr: u64 = UnsafeRawBuffer.alloc(bytes: (cap * 8) as u64)
         if ptr == 0 { throw .allocationFailed }
@@ -153,7 +160,8 @@ pub linear struct OwnedVecU64: MutableCollection, Releasable, ExpressibleByArray
         let newCapacity: usize = self.cap * 2
         let nextPointer: u64 = UnsafeRawBuffer.realloc(self.dataPointer, bytes: (newCapacity * 8) as u64)
         if nextPointer == 0 { throw .allocationFailed }
-        self.dataPointer = nextPointer; self.cap = newCapacity
+        self.dataPointer = nextPointer
+        self.cap = newCapacity
     }
 
     /// Appends `value`, automatically doubling heap capacity via `realloc` when full.
@@ -211,7 +219,10 @@ pub linear struct OwnedMapU64: Releasable {
 
     pub fun count(self) -> usize spec { ensures result == self.elementCount } { self.elementCount }
     pub fun capacity(self) -> usize
-    spec { requires self.mask < 1_000_000_000; ensures result == self.mask + 1 } { self.mask + 1 }
+    spec {
+        requires self.mask < 1_000_000_000
+        ensures result == self.mask + 1
+    } { self.mask + 1 }
 
     private fun insertInto(
         kp: u64, vp: u64, sp: u64, mask: usize, key: u64, value: u64
@@ -261,8 +272,13 @@ pub linear struct OwnedMapU64: Releasable {
                 let _ins: bool = OwnedMapU64.insertInto(nkp, nvp, nsp, mask: newMask, key: k, value: v)
             }
         }
-        UnsafeRawBuffer.free(self.keysPointer); UnsafeRawBuffer.free(self.valuesPointer); UnsafeRawBuffer.free(self.statesPointer)
-        self.keysPointer = nkp; self.valuesPointer = nvp; self.statesPointer = nsp; self.mask = newMask
+        UnsafeRawBuffer.free(self.keysPointer)
+        UnsafeRawBuffer.free(self.valuesPointer)
+        UnsafeRawBuffer.free(self.statesPointer)
+        self.keysPointer = nkp
+        self.valuesPointer = nvp
+        self.statesPointer = nsp
+        self.mask = newMask
     }
 
     /// Inserts or updates `(key, value)`, automatically rehashing when load exceeds 70%.
@@ -304,7 +320,10 @@ suite "Linear Heap-Growing OwnedVecU64 & Auto-Rehashing OwnedMapU64" {
         for i in 0..64 { try v.push((i as u64) *% 3 +% 1) }
         let first: u64 = try v.get(at: 0)
         let last: u64 = try v.pop()
-        let oob: usize = do { let _x: u64 = try v.get(at: 999); 0 } catch err {
+        let oob: usize = do {
+            let _x: u64 = try v.get(at: 999)
+            0
+        } catch err {
             switch err { case .outOfBounds(i) { i } default { 0 } }
         }
         v.capacity() >= 64 && v.count() == 63 && first == 1 && last == 190 && oob == 999
@@ -315,7 +334,10 @@ suite "Linear Heap-Growing OwnedVecU64 & Auto-Rehashing OwnedMapU64" {
         for i in 1..41 { try m.put(key: (i as u64) *% 100, value: (i as u64) *% 7) }
         let v1: u64 = try m.get(key: 100)
         let v40: u64 = try m.get(key: 4000)
-        let missing: bool = do { let _x: u64 = try m.get(key: 999_999); false } catch err {
+        let missing: bool = do {
+            let _x: u64 = try m.get(key: 999_999)
+            false
+        } catch err {
             switch err { case .keyNotFound { true } default { false } }
         }
         m.count() == 40 && m.capacity() >= 64 && v1 == 7 && v40 == 280 && missing

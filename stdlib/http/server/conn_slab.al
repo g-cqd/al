@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- one statement per line (no ';' separators); split into focused files is tracked
 /// Zero-allocation O(1) non-blocking per-connection slab with batched `kevent` changelist,
 /// O(1) freelist, O(1) 50 ms `DeadlineWheel`, 87.5% hysteresis `AdmissionGate`, and `SHUT_WR` tear-down (`proven`).
 proven mod al.std.http.server.conn_slab
@@ -24,7 +25,10 @@ pub struct ConnSlab {
     /// Appends one 32-byte `struct kevent` to the batched changelist (`ctrl[5]` = queued count, cap 128).
     /// Returns `true` if enqueued, `false` if the 128-entry batch is full (so callers never drop critical state transitions!).
     pub fun queueChange(mut changes: Span<u8>, mut control: Span<u64>, fileDescriptor: i32, filter: u16, flags: u16, udata: u64) -> bool
-    spec { effects no_alloc, no_recursion; requires changes.count >= 4_096 && control.count >= 12 && fileDescriptor >= 0 } {
+    spec {
+        effects no_alloc, no_recursion
+        requires changes.count >= 4_096 && control.count >= 12 && fileDescriptor >= 0
+    } {
         let cnt: usize = control[5] <= 128 ? (control[5] as usize) : 128
         if cnt < 128 {
             Reactor.encodeKevent(mut changes, at: cnt *% 32, fileDescriptor: fileDescriptor, filter: filter, flags: flags, udata: udata)
@@ -35,14 +39,24 @@ pub struct ConnSlab {
     }
 
     private fun clearSlotMetadata(mut metadata: Span<u64>, base b: usize)
-    spec { effects no_alloc, no_recursion; requires b <= 2_040 && b + 7 <= metadata.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires b <= 2_040 && b + 7 <= metadata.count
+    } {
         metadata[b] = ConnSlab.freeFileDescriptor()
-        metadata[b + 1] = 0; metadata[b + 2] = 0; metadata[b + 3] = 0
-        metadata[b + 4] = 0; metadata[b + 5] = 0; metadata[b + 6] = 0
+        metadata[b + 1] = 0
+        metadata[b + 2] = 0
+        metadata[b + 3] = 0
+        metadata[b + 4] = 0
+        metadata[b + 5] = 0
+        metadata[b + 6] = 0
     }
 
     private fun toggleIngressRead(mut control: Span<u64>, mut changes: Span<u8>, flags: u16) -> bool
-    spec { effects no_alloc, no_recursion; requires control.count >= 12 && changes.count >= 4_096 } {
+    spec {
+        effects no_alloc, no_recursion
+        requires control.count >= 12 && changes.count >= 4_096
+    } {
         if control[7] != ConnSlab.freeFileDescriptor() {
             return ConnSlab.queueChange(
                 mut changes, mut control, fileDescriptor: (control[7] & 0x7FFF_FFFF) as i32,
@@ -53,7 +67,10 @@ pub struct ConnSlab {
     }
 
     private fun maybeReenableIngress(mut control: Span<u64>, mut changes: Span<u8>)
-    spec { effects no_alloc, no_recursion; requires control.count >= 12 && changes.count >= 4_096 } {
+    spec {
+        effects no_alloc, no_recursion
+        requires control.count >= 12 && changes.count >= 4_096
+    } {
         if control[4] != 0 && control[11] == 0 && control[1] <= control[3] {
             if ConnSlab.toggleIngressRead(mut control, mut changes, flags: Reactor.eventEnable()) {
                 control[4] = 0
@@ -63,17 +80,27 @@ pub struct ConnSlab {
 
     /// Initializes `slots` metadata entries, O(1) freelist, `DeadlineWheel`, and 87.5% `AdmissionGate`.
     pub fun initialize(mut metadata: Span<u64>, mut control: Span<u64>, mut wheel: Span<u32>, slots: usize, ingressFileDescriptor: i32, nowNanoseconds: u64, headerTimeoutNanoseconds: u64)
-    spec { effects no_alloc, no_recursion; requires slots >= 1 && slots <= 256 && slots *% 8 <= metadata.count && control.count >= 12 && wheel.count >= 1_024 } {
+    spec {
+        effects no_alloc, no_recursion
+        requires slots >= 1 && slots <= 256 && slots *% 8 <= metadata.count && control.count >= 12 && wheel.count >= 1_024
+    } {
         for s in 0..slots {
             let b: usize = s *% 8
             ConnSlab.clearSlotMetadata(mut metadata, base: b)
             metadata[b + 7] = (s + 1 < slots) ? ((s + 1) as u64) : 256
         }
-        control[0] = 0; control[1] = 0; control[2] = slots as u64
-        control[3] = (((slots as u64) *% 7) / 8); control[4] = 0; control[5] = 0
+        control[0] = 0
+        control[1] = 0
+        control[2] = slots as u64
+        control[3] = (((slots as u64) *% 7) / 8)
+        control[4] = 0
+        control[5] = 0
         control[6] = nowNanoseconds / 50_000_000
         control[7] = ingressFileDescriptor >= 0 ? (ingressFileDescriptor as u64) : ConnSlab.freeFileDescriptor()
-        control[8] = headerTimeoutNanoseconds; control[9] = 60_000_000_000; control[10] = 1_000_000; control[11] = 0
+        control[8] = headerTimeoutNanoseconds
+        control[9] = 60_000_000_000
+        control[10] = 1_000_000
+        control[11] = 0
         DeadlineWheel.initialize(mut wheel, slots: slots)
     }
 
@@ -91,9 +118,13 @@ pub struct ConnSlab {
         let b: usize = s *% 8
         control[0] = metadata[b + 7]
         metadata[b] = fileDescriptor as u64
-        metadata[b + 1] = 0; metadata[b + 2] = 0; metadata[b + 3] = 0
+        metadata[b + 1] = 0
+        metadata[b + 2] = 0
+        metadata[b + 3] = 0
         let deadline: u64 = nowNanoseconds +% control[8]
-        metadata[b + 4] = deadline; metadata[b + 5] = 4; metadata[b + 6] = 0
+        metadata[b + 4] = deadline
+        metadata[b + 5] = 4
+        metadata[b + 6] = 0
         DeadlineWheel.arm(mut wheel, slot: s, deadlineNanoseconds: deadline)
         let _q: bool = ConnSlab.queueChange(
             mut changes, mut control, fileDescriptor: fileDescriptor, filter: Reactor.eventFilterRead(),
@@ -142,7 +173,10 @@ pub struct ConnSlab {
     }
 
     private fun clampUsize(_ v: u64, capacity: usize) -> usize
-    spec { effects no_alloc, no_recursion; ensures result <= capacity } {
+    spec {
+        effects no_alloc, no_recursion
+        ensures result <= capacity
+    } {
         v <= (capacity as u64) ? (v as usize) : capacity
     }
 
@@ -155,7 +189,8 @@ pub struct ConnSlab {
         requires slot < 256 && b == slot *% 8 && (slot *% 8) +% 8 <= metadata.count && control.count >= 12 && wheel.count >= 1_024 && changes.count >= 4_096 && fileDescriptor >= 0
     } {
         if metadata[b + 2] >= metadata[b + 3] {
-            metadata[b + 2] = 0; metadata[b + 3] = 0
+            metadata[b + 2] = 0
+            metadata[b + 3] = 0
             if (metadata[b + 5] & 2) != 0 {
                 if ConnSlab.queueChange(mut changes, mut control, fileDescriptor: fileDescriptor, filter: Reactor.eventFilterWrite(), flags: Reactor.eventDelete(), udata: 0) {
                     metadata[b + 5] = metadata[b + 5] & 0xFFFF_FFFF_FFFF_FFFD
@@ -203,7 +238,10 @@ pub struct ConnSlab {
     }
 
     private fun finishReceiveStep(mut metadata: Span<u64>, _ control: Span<u64>, mut wheel: Span<u32>, slot: usize, newReceiveLength: usize, newTransmitLength: usize, served: u64, closeBits: u64, nowNanoseconds: u64)
-    spec { effects no_alloc, no_recursion; requires slot < 256 && (slot *% 8) +% 8 <= metadata.count && control.count >= 12 && wheel.count >= 1_024 } {
+    spec {
+        effects no_alloc, no_recursion
+        requires slot < 256 && (slot *% 8) +% 8 <= metadata.count && control.count >= 12 && wheel.count >= 1_024
+    } {
         let b: usize = slot *% 8
         metadata[b + 1] = newReceiveLength as u64
         metadata[b + 3] = newTransmitLength as u64
@@ -258,7 +296,10 @@ pub struct ConnSlab {
         if fileDescriptorBits == ConnSlab.freeFileDescriptor() { return 0 }
         let fileDescriptor: i32 = (fileDescriptorBits & 0x7FFF_FFFF) as i32
         let receiveLength: usize = ConnSlab.receiveIntoSlot(mut receiveArena, slot: slot, fileDescriptor: fileDescriptor, receiveLength: ConnSlab.clampUsize(metadata[b + 1], capacity: 8_192), eventEOF: eventEOF)
-        if receiveLength == 9_000 { ConnSlab.closeSlot(mut metadata, mut control, mut wheel, mut changes, slot: slot); return 0 }
+        if receiveLength == 9_000 {
+            ConnSlab.closeSlot(mut metadata, mut control, mut wheel, mut changes, slot: slot)
+            return 0
+        }
         if receiveLength > 8_192 { return 0 }
         let receiveBase: usize = slot *% 8_192
         let transmitBase: usize = slot *% 16_384

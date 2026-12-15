@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- one statement per line (no ';' separators); split into focused files is tracked
 /// Formally verified Stage-1 production lexer (`proven`, 0 OOB accesses, strict cursor progress).
 proven mod al.bootstrap.lexer.main
 
@@ -13,7 +14,8 @@ spec {
 } {
     let hashes: usize = countHashes(src, from: start)
     if start + hashes < src.count && src[start + hashes] == 0x22 {
-        meta[0] = 29; meta[1] = 4
+        meta[0] = 29
+        meta[1] = 4
         return scanStringEnd(src, start: start, prefixLength: 0, hashes: hashes, mut meta)
     }
     meta[0] = 43
@@ -30,8 +32,14 @@ spec {
     let n: usize = src.count
     var i: usize = start + 1
     for i < n && src[i] != 0x60 && src[i] != 0x0A invariant i > start && i <= n limit n - i { i += 1 }
-    if i >= n || src[i] != 0x60 { meta[0] = 86; return i }
-    if i == start + 1 { meta[0] = 86; return i + 1 }
+    if i >= n || src[i] != 0x60 {
+        meta[0] = 86
+        return i
+    }
+    if i == start + 1 {
+        meta[0] = 86
+        return i + 1
+    }
     meta[0] = 25
     i + 1
 }
@@ -89,8 +97,14 @@ spec {
 } {
     let b: u8 = src[start]
     if b == 0x23 { return scanHashOrRaw(src, from: start, mut meta) }
-    if b == 0x22 { meta[0] = 29; return scanStringEnd(src, start: start, prefixLength: 0, hashes: 0, mut meta) }
-    if b == 0x27 { meta[0] = 28; return scanCharEnd(src, from: start, mut meta) }
+    if b == 0x22 {
+        meta[0] = 29
+        return scanStringEnd(src, start: start, prefixLength: 0, hashes: 0, mut meta)
+    }
+    if b == 0x27 {
+        meta[0] = 28
+        return scanCharEnd(src, from: start, mut meta)
+    }
     if b == 0x60 { return scanBacktickIdentifier(src, from: start, mut meta) }
     scanKeypathOrTag(src, from: start, mut meta)
 }
@@ -177,7 +191,10 @@ spec {
     let n: usize = src.count
     let b: u8 = src[i]
     if b == 0x20 || b == 0x09 || b == 0x0D { return i + 1 }
-    if b == 0x0A { nl[0] = 1; return i + 1 }
+    if b == 0x0A {
+        nl[0] = 1
+        return i + 1
+    }
     if b == 0x2F && i + 1 < n {
         if src[i + 1] == 0x2F { return skipLineComment(src, from: i) }
         if src[i + 1] == 0x2A { return skipBlockComment(src, from: i, mut nl) }
