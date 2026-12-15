@@ -45,7 +45,21 @@ extension AlCLI {
                 case "tree":
                     print(try DependencyGraph.renderTree(packageDir: dir))
                 case "init":
-                    let name = args.count >= 3 ? args[2] : nil
+                    let explicitName = optionValue(args, flag: "--name")
+                    let name: String?
+                    if let explicitName {
+                        name = explicitName
+                    } else if args.count >= 3 {
+                        if args[2].hasPrefix("-") {
+                            writeStderr(
+                                "al pkg init error: unknown or incomplete option '\(args[2])' (use --name <identifier>)\n"
+                            )
+                            exit(1)
+                        }
+                        name = args[2]
+                    } else {
+                        name = nil
+                    }
                     try DependencyGraph.initPackage(at: dir, name: name)
                     print("initialized al package at \(dir)")
                 case "sbom":

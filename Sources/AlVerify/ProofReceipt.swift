@@ -1,3 +1,4 @@
+internal import AemiJSON
 public import AlParse
 
 public enum VerificationStatus: Sendable, Equatable {
@@ -39,6 +40,44 @@ public struct ModuleVerificationReport: Sendable, Equatable {
     public let policy: SafetyPolicy
     public let receipts: [FunctionProofReceipt]
 
+    private struct FunctionReceiptPayload: Encodable {
+        let name: String
+        let obligations: Int
+        let status: String
+        let rupCertified: Bool
+        let smtHash: String
+
+        enum CodingKeys: String, CodingKey {
+            case name
+            case obligations
+            case status
+            case rupCertified = "rup_certified"
+            case smtHash = "smt_hash"
+        }
+    }
+
+    private struct ModuleReceiptPayload: Encodable {
+        let module: String
+        let policy: String
+        let ctGuarantee: String
+        let allProven: Bool
+        let allRupCertified: Bool
+        let totalObligations: Int
+        let rupCertificatesVerified: Int
+        let functions: [FunctionReceiptPayload]
+
+        enum CodingKeys: String, CodingKey {
+            case module
+            case policy
+            case ctGuarantee = "ct_guarantee"
+            case allProven = "all_proven"
+            case allRupCertified = "all_rup_certified"
+            case totalObligations = "total_obligations"
+            case rupCertificatesVerified = "rup_certificates_verified"
+            case functions
+        }
+    }
+
     public var allProven: Bool {
         receipts.allSatisfy { rec in
             switch rec.status {
@@ -61,21 +100,9 @@ public struct ModuleVerificationReport: Sendable, Equatable {
         receipts.reduce(0) { $0 + $1.rupCertificatesVerified }
     }
 
-    /// Emits a deterministic `SafetyManifest` JSON proof receipt (compatible with `AemiFormal` receipts).
+    /// Emits a deterministic, strictly escaped `SafetyManifest` JSON proof receipt via `AemiJSON.JSONEncoder`.
     public func toReceiptJSON(ctGuarantee: String = "speculative_native") -> String {
-        var lines = [
-            "{",
-            "  \"module\": \"\(moduleName)\",",
-            "  \"policy\": \"\(policy)\",",
-            "  \"ct_guarantee\": \"\(ctGuarantee)\",",
-            "  \"all_proven\": \(allProven ? "true" : "false"),",
-            "  \"all_rup_certified\": \(allRUPCertified ? "true" : "false"),",
-            "  \"total_obligations\": \(totalObligations),",
-            "  \"rup_certificates_verified\": \(totalRUPCertificatesVerified),",
-            "  \"functions\": ["
-        ]
-        for (idx, rec) in receipts.enumerated() {
-            let comma = idx + 1 < receipts.count ? "," : ""
+        let fnPayloads = receipts.map { rec -> FunctionReceiptPayload in
             let statusStr: String
             switch rec.status {
                 case .proven: statusStr = "proven"
@@ -83,13 +110,29 @@ public struct ModuleVerificationReport: Sendable, Equatable {
                 case .counterexampleFound(let ob): statusStr = "counterexample:\(ob)"
                 case .solverError(let err): statusStr = "error:\(err)"
             }
-            lines.append(
-                "    {\"name\": \"\(rec.functionName)\", \"obligations\": \(rec.obligationsChecked), \"status\": \"\(statusStr)\", \"rup_certified\": \(rec.rupCertified ? "true" : "false"), \"smt_hash\": \"\(rec.smtHash)\"}\(comma)"
+            return FunctionReceiptPayload(
+                name: rec.functionName,
+                obligations: rec.obligationsChecked,
+                status: statusStr,
+                rupCertified: rec.rupCertified,
+                smtHash: rec.smtHash
             )
         }
-        lines.append("  ]")
-        lines.append("}")
-        return lines.joined(separator: "\n")
+        let payload = ModuleReceiptPayload(
+            module: moduleName,
+            policy: "\(policy)",
+            ctGuarantee: ctGuarantee,
+            allProven: allProven,
+            allRupCertified: allRUPCertified,
+            totalObligations: totalObligations,
+            rupCertificatesVerified: totalRUPCertificatesVerified,
+            functions: fnPayloads
+        )
+        var encoder = AemiJSON.JSONEncoder()
+        encoder.prettyPrinted = true
+        encoder.options.keyOrder = .sorted
+        guard let data = try? encoder.encode(payload) else { return "{}" }
+        return String(decoding: data, as: UTF8.self)
     }
 
     public init(moduleName: String, policy: SafetyPolicy, receipts: [FunctionProofReceipt]) {

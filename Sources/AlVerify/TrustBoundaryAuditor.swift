@@ -1,3 +1,4 @@
+internal import AemiDigest
 internal import AemiJSON
 internal import AlCheck
 internal import AlParse
@@ -268,37 +269,110 @@ public enum TrustBoundaryAuditor {
         }
     }
 
-    /// Independently verifies exported `.smt2` verification conditions with an external SMT solver
-    /// (e.g. `z3`, `bitwuzla`, `cvc5`). Returns `(checked, failedFiles)`.
+    /// Allow-listed external SMT solvers accepted by `verifyExternalSMT` (blocks arbitrary command/flag injection).
+    public static let allowedExternalSolvers: Set<String> = ["z3", "bitwuzla", "cvc5"]
+
+    private static func resolveAllowedSolverExecutable(_ solverCommand: String) -> String? {
+        let trimmed = solverCommand.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+            !trimmed.hasPrefix("-"),
+            !trimmed.contains("\0"),
+            !trimmed.contains(" "),
+            !trimmed.contains("\t"),
+            !trimmed.contains("\n")
+        else { return nil }
+        let fm = FileManager.default
+        if trimmed.contains("/") {
+            guard trimmed.hasPrefix("/") else { return nil }
+            let resolvedURL = URL(fileURLWithPath: trimmed).resolvingSymlinksInPath().standardizedFileURL
+            let baseName = resolvedURL.lastPathComponent
+            guard allowedExternalSolvers.contains(baseName),
+                fm.isExecutableFile(atPath: resolvedURL.path)
+            else { return nil }
+            return resolvedURL.path
+        }
+        guard allowedExternalSolvers.contains(trimmed) else { return nil }
+        let searchPaths = (ProcessInfo.processInfo.environment["PATH"] ?? "/usr/local/bin:/opt/homebrew/bin:/usr/bin")
+            .split(separator: ":")
+            .map(String.init)
+        for dir in searchPaths where !dir.isEmpty {
+            let candidate = URL(fileURLWithPath: dir).appendingPathComponent(trimmed).path
+            if fm.isExecutableFile(atPath: candidate) {
+                return candidate
+            }
+        }
+        return nil
+    }
+
+    private static func countCheckSatCommands(in smtSource: String) -> Int {
+        var count = 0
+        for rawLine in smtSource.split(separator: "\n", omittingEmptySubsequences: false) {
+            let stripped: Substring =
+                if let commentIdx = rawLine.firstIndex(of: ";") {
+                    rawLine[..<commentIdx]
+                } else {
+                    rawLine
+                }
+            var searchRange = stripped.startIndex ..< stripped.endIndex
+            while let found = stripped.range(of: "(check-sat)", range: searchRange) {
+                count += 1
+                searchRange = found.upperBound ..< stripped.endIndex
+            }
+        }
+        return count
+    }
+
+    /// Independently verifies exported `.smt2` verification conditions with an allow-listed external SMT solver
+    /// (`z3`, `bitwuzla`, `cvc5`). Requires exit status 0, zero stderr errors, and every output line to be `"unsat"`
+    /// matching the file's `(check-sat)` count. Returns `(checked, failedFiles)`.
     public static func verifyExternalSMT(
         directory: String,
         solverCommand: String
     ) -> (checked: Int, failed: [String]) {
         guard let files = try? FileManager.default.contentsOfDirectory(atPath: directory) else { return (0, []) }
         let smtFiles = files.filter { $0.hasSuffix(".smt2") }.sorted()
+        guard let solverPath = resolveAllowedSolverExecutable(solverCommand) else {
+            let err =
+                "external solver '\(solverCommand)' is not an allowed executable (allowed: \(allowedExternalSolvers.sorted().joined(separator: ", ")))"
+            return (smtFiles.count, [err])
+        }
         var failed: [String] = []
         for f in smtFiles {
             let full = (directory as NSString).appendingPathComponent(f)
+            guard let source = try? String(contentsOfFile: full, encoding: .utf8) else {
+                failed.append("\(f): unreadable smt2 file")
+                continue
+            }
+            let expectedChecks = countCheckSatCommands(in: source)
+            guard expectedChecks > 0 else {
+                failed.append("\(f): contains no (check-sat) command")
+                continue
+            }
             let res = AlProcess.run(
-                "/usr/bin/env",
-                args: [solverCommand, full],
+                solverPath,
+                args: [full],
                 captureStdout: true,
                 captureStderr: true
             )
-            let out = res.combinedOutput.trimmingCharacters(in: .whitespacesAndNewlines)
-            if res.status != 0 || !out.hasPrefix("unsat") {
-                failed.append("\(f): \(out)")
+            let stdoutLines = res.stdout
+                .split(whereSeparator: \.isNewline)
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+            let stderrText = res.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+            let allUnsat =
+                res.status == 0
+                && stderrText.isEmpty
+                && stdoutLines.count == expectedChecks
+                && stdoutLines.allSatisfy { $0 == "unsat" }
+            if !allUnsat {
+                let summary = res.combinedOutput.trimmingCharacters(in: .whitespacesAndNewlines)
+                failed.append("\(f): expected \(expectedChecks)x unsat, got: \(summary)")
             }
         }
         return (smtFiles.count, failed)
     }
 
     private static func digestHex(_ text: String) -> String {
-        var hash: UInt64 = 14_695_981_039_346_656_037
-        for byte in text.utf8 {
-            hash ^= UInt64(byte)
-            hash &*= 1_099_511_628_211
-        }
-        return String(format: "%016llx", hash)
+        ContentDigest.sha256Hex(Array(text.utf8))
     }
 }

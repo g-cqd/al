@@ -354,11 +354,12 @@ extension Verifier {
         obligationName: String,
         certifyRUP: Bool = false
     ) -> (VerificationStatus, Bool) {
-        let modeTag = certifyRUP ? "rup" : "fast"
         let digest = ProofCache.sha256Hex(script)
-        let cacheKey = "\(ProofCache.schemaVersion)::\(modeTag)::\(script.utf8.count)::\(digest)::\(obligationName)"
-        if let cached = ProofCache.shared.lookup(cacheKey) {
-            return (cached, certifyRUP && cached == .proven)
+        let cacheKey = "\(ProofCache.schemaVersion)::fast::\(script.utf8.count)::\(digest)::\(obligationName)"
+        // Never serve cached proofs when `--certify-rup` is requested: every certified verification must
+        // re-run `SMTSolver.checkCertified` and independently check a live RUP proof trace (F1).
+        if !certifyRUP, let cached = ProofCache.shared.lookup(cacheKey) {
+            return (cached, false)
         }
         var budget = Budget()
         let status: VerificationStatus
@@ -387,7 +388,9 @@ extension Verifier {
         } catch {
             status = .solverError(String(describing: error))
         }
-        ProofCache.shared.store(status, for: cacheKey)
+        if !certifyRUP {
+            ProofCache.shared.store(status, for: cacheKey)
+        }
         return (status, certified)
     }
 

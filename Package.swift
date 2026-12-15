@@ -29,8 +29,11 @@ let packageDependencies: [Package.Dependency] =
             .package(path: "../family/Contracts")
         ]
         : [
-            .package(url: "https://github.com/g-cqd/AemiFormal.git", branch: "main"),
-            .package(url: "https://github.com/g-cqd/AemiLSP.git", branch: "main"),
+            .package(
+                url: "https://github.com/g-cqd/AemiFormal.git",
+                revision: "8915416183f876fe2309f73f7c02c7644103227a"
+            ),
+            .package(url: "https://github.com/g-cqd/AemiLSP.git", revision: "15adb5cc095753be1f1afcd36b2203d9470c9708"),
             .package(url: "https://github.com/g-cqd/Contracts.git", from: "0.1.0")
         ])
     + [

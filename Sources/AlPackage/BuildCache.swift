@@ -45,12 +45,17 @@ public struct BuildCache: Sendable {
         return Array(sha256Hex(msg).utf8)
     }
 
-    public func lookup(key: String) -> [UInt8]? {
-        guard Self.isSafeKey(key) else { return nil }
-        let path = URL(fileURLWithPath: directoryPath).appendingPathComponent("\(key).bin")
-        guard let data = try? Data(contentsOf: path),
-            AlPackageContracts.isValidCacheEnvelopeLength(data.count)
-        else { return nil }
+    private static func wrapEnvelope(key: String, payload: [UInt8]) -> [UInt8] {
+        var envelope: [UInt8] = []
+        envelope.reserveCapacity(Self.envelopeHeaderSize + payload.count)
+        envelope.append(contentsOf: Self.envelopeMagic)
+        envelope.append(contentsOf: Self.envelopeDigest(key: key, artifact: payload))
+        envelope.append(contentsOf: payload)
+        return envelope
+    }
+
+    private static func unwrapEnvelope(key: String, data: Data) -> [UInt8]? {
+        guard AlPackageContracts.isValidCacheEnvelopeLength(data.count) else { return nil }
         let raw = Array(data)
         guard Array(raw[0 ..< 8]) == Self.envelopeMagic else { return nil }
         let storedDigest = Array(raw[8 ..< Self.envelopeHeaderSize])
@@ -59,7 +64,15 @@ public struct BuildCache: Sendable {
         // Constant-time digest comparison to reject tampered or key-substituted cache artifacts.
         var diff: UInt8 = 0
         for i in 0 ..< 64 { diff |= storedDigest[i] ^ expectedDigest[i] }
-        guard diff == 0 else { return nil }
+        return diff == 0 ? payload : nil
+    }
+
+    public func lookup(key: String) -> [UInt8]? {
+        guard Self.isSafeKey(key) else { return nil }
+        let path = URL(fileURLWithPath: directoryPath).appendingPathComponent("\(key).bin")
+        guard let data = try? Data(contentsOf: path),
+            let payload = Self.unwrapEnvelope(key: key, data: data)
+        else { return nil }
         try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: path.path)
         return payload
     }
@@ -67,17 +80,22 @@ public struct BuildCache: Sendable {
     public func lookupInterface(key: String) -> AlModInterface? {
         guard Self.isSafeKey(key) else { return nil }
         let path = URL(fileURLWithPath: directoryPath).appendingPathComponent("\(key).almod")
-        guard let data = try? Data(contentsOf: path) else { return nil }
-        return try? AlModInterface.decodeJSON(data)
+        guard let data = try? Data(contentsOf: path),
+            let payload = Self.unwrapEnvelope(key: "almod:\(key)", data: data)
+        else { return nil }
+        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: path.path)
+        return try? AlModInterface.decodeJSON(Data(payload))
     }
 
-    public func storeInterface(key: String, interface: AlModInterface) {
+    public func storeInterface(key: String, interface: AlModInterface, maxCacheBytes: Int = 50 * 1024 * 1024) {
         guard Self.isSafeKey(key) else { return }
         let dirURL = URL(fileURLWithPath: directoryPath)
         try? FileManager.default.createDirectory(at: dirURL, withIntermediateDirectories: true)
-        if let data = try? interface.encodeJSON() {
+        if let rawData = try? interface.encodeJSON() {
+            let envelope = Self.wrapEnvelope(key: "almod:\(key)", payload: Array(rawData))
             let path = dirURL.appendingPathComponent("\(key).almod")
-            try? data.write(to: path, options: .atomic)
+            try? Data(envelope).write(to: path, options: .atomic)
+            prune(maxBytes: maxCacheBytes)
         }
     }
 
@@ -86,11 +104,7 @@ public struct BuildCache: Sendable {
             throw PackageError("invalid build cache key '\(key)'")
         }
         let dirURL = URL(fileURLWithPath: directoryPath)
-        var envelope: [UInt8] = []
-        envelope.reserveCapacity(Self.envelopeHeaderSize + artifact.count)
-        envelope.append(contentsOf: Self.envelopeMagic)
-        envelope.append(contentsOf: Self.envelopeDigest(key: key, artifact: artifact))
-        envelope.append(contentsOf: artifact)
+        let envelope = Self.wrapEnvelope(key: key, payload: artifact)
         do {
             try FileManager.default.createDirectory(at: dirURL, withIntermediateDirectories: true)
             let path = dirURL.appendingPathComponent("\(key).bin")
@@ -101,7 +115,7 @@ public struct BuildCache: Sendable {
         prune(maxBytes: maxCacheBytes)
     }
 
-    /// Evicts oldest cache entries (by modification time) whenever total cached payload size exceeds `maxBytes`.
+    /// Evicts oldest `.bin` and `.almod` cache entries (by modification time) whenever total cached payload size exceeds `maxBytes`.
     public func prune(maxBytes: Int) {
         let fm = FileManager.default
         let dirURL = URL(fileURLWithPath: directoryPath)
@@ -113,7 +127,7 @@ public struct BuildCache: Sendable {
         else { return }
         var entries: [(url: URL, size: Int, mtime: Date)] = []
         var total = 0
-        for u in urls where u.pathExtension == "bin" {
+        for u in urls where u.pathExtension == "bin" || u.pathExtension == "almod" {
             let rv = try? u.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
             let rawSize = rv?.fileSize ?? 0
             let sz = max(0, rawSize - Self.envelopeHeaderSize)

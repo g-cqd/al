@@ -1,6 +1,7 @@
 import AlCheck
 import AlParse
 import AlVerify
+import Foundation
 import Testing
 
 /// Regression tests for values the SMT encoder cannot model. Each one used to be lowered to the
@@ -248,8 +249,10 @@ struct VerifierSoundnessTests {
         #expect(certReport.allRUPCertified)
         #expect(certReport.totalRUPCertificatesVerified >= 2)
         let json = certReport.toReceiptJSON()
-        #expect(json.contains("\"all_rup_certified\": true"))
-        #expect(json.contains("\"rup_certified\": true"))
+        let parsedJSON = try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]
+        #expect(parsedJSON?["all_rup_certified"] as? Bool == true)
+        let fnsJSON = parsedJSON?["functions"] as? [[String: Any]]
+        #expect(fnsJSON?.allSatisfy { $0["rup_certified"] as? Bool == true } == true)
         for rec in certReport.receipts where rec.obligationsChecked > 0 {
             #expect(rec.smtHash.count == 64, "smtHash must be 64-hex FIPS 180-4 SHA-256")
         }

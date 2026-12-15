@@ -87,4 +87,114 @@ struct AlDocTests {
         let decoded = try JSONDecoder().decode(AlDocGraph.self, from: Data(json.utf8))
         #expect(decoded == graph)
     }
+
+    @Test("AlDocCommentParser handles empty input, fenced @-directives, @warning/@requires/@ensures, and unknown tags")
+    func docCommentEdgeCasesAndFences() {
+        let empty = AlDocCommentParser.parse("")
+        #expect(empty.isEmpty)
+        #expect(empty.toHoverMarkdown().isEmpty)
+
+        let raw = """
+            First summary line
+            second summary line.
+
+            ```al
+            @param not_a_directive inside fence
+            @throws NotAnError
+            ```
+
+            @param `x`: The x coordinate.
+            @return The normalized length.
+            @throws JustDescription
+            @requires x >= 0
+            @ensures result >= 0
+            @warning Overflow wraps when unchecked.
+            @see [[Vec2]], `Point`
+            @customtag kept in prose
+            """
+        let doc = AlDocCommentParser.parse(raw)
+        #expect(doc.summary == "First summary line second summary line.")
+        #expect(doc.discussion.contains("@param not_a_directive inside fence"))
+        #expect(doc.discussion.contains("@customtag kept in prose"))
+        #expect(doc.params == [.init(name: "x", description: "The x coordinate.")])
+        #expect(doc.returns == "The normalized length.")
+        #expect(doc.throwsList == [.init(typeName: "JustDescription", description: "")])
+        #expect(doc.requires == ["x >= 0"])
+        #expect(doc.ensures == ["result >= 0"])
+        #expect(doc.warnings == ["Overflow wraps when unchecked."])
+        #expect(doc.seeAlso == ["Vec2", "Point"])
+        let hover = doc.toHoverMarkdown()
+        #expect(hover.contains("> **Warning:** Overflow wraps when unchecked."))
+        #expect(hover.contains("`Vec2`, `Point`"))
+    }
+
+    @Test(
+        "AlDocContracts clamps out-of-range line bounds and AlDocIndexer handles malformed/empty directories and special characters"
+    )
+    func docContractsAndEdgeCaseIndexing() throws {
+        // Line clamping boundary cases
+        #expect(AlDocContracts.scopeStartIndex(lowerLine: -5, lineCount: 10) == 0)
+        #expect(AlDocContracts.scopeStartIndex(lowerLine: 1, lineCount: 10) == 0)
+        #expect(AlDocContracts.scopeStartIndex(lowerLine: 5, lineCount: 10) == 4)
+        #expect(AlDocContracts.scopeStartIndex(lowerLine: 99, lineCount: 10) == 9)
+        #expect(AlDocContracts.scopeEndIndex(upperLine: 0, lineCount: 10) == 0)
+        #expect(AlDocContracts.scopeEndIndex(upperLine: 10, lineCount: 10) == 9)
+        #expect(AlDocContracts.scopeEndIndex(upperLine: 50, lineCount: 10) == 9)
+
+        let tmpDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("al-doc-edge-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+        // Empty directory produces an empty but valid JSON-encodable graph.
+        let emptyGraph = AlDocIndexer.index(rootPath: tmpDir.path, title: "Empty")
+        #expect(emptyGraph.modules.isEmpty && emptyGraph.totalSymbols == 0)
+        let emptyJSON = try emptyGraph.encodeJSON(pretty: true)
+        #expect(emptyJSON.contains("\"rootTitle\""))
+
+        // Directory containing a valid documented module (with quotes/backslashes in docstrings) + an unparseable file.
+        let validFile = tmpDir.appendingPathComponent("widget.al")
+        try """
+        /// Module with "quotes" & \\backslashes\\ in docs.
+        proven mod demo.widget
+
+        /// A widget with `escaped` "quotes".
+        pub struct Widget {
+            /// Width in pixels.
+            pub let width: u32
+
+            /// Computes doubled width.
+            /// @param scale Multiplier.
+            /// @returns Scaled value.
+            pub fun scaled(self, scale: u32) -> u32
+            spec { requires scale <= 100 && self.width <= 1000 } {
+                self.width * scale
+            }
+        }
+
+        /// Status codes.
+        pub enum WidgetState {
+            case idle
+            case busy(u32)
+        }
+        """
+        .write(to: validFile, atomically: true, encoding: .utf8)
+
+        let brokenFile = tmpDir.appendingPathComponent("broken.al")
+        try "this is {{{ not valid al syntax".write(to: brokenFile, atomically: true, encoding: .utf8)
+
+        let graph = AlDocIndexer.index(rootPath: tmpDir.path, title: "Demo \"Docs\"")
+        #expect(graph.modules.count == 1)
+        let mod = try #require(graph.modules.first)
+        #expect(mod.name == "demo.widget")
+        #expect(mod.summary.contains("\"quotes\""))
+        #expect(graph.symbolLookup["Widget"] != nil)
+        #expect(graph.symbolLookup["Widget.scaled"] != nil)
+        #expect(graph.symbolLookup["WidgetState"] != nil)
+
+        // Ensure JSON output escapes quotes and backslashes cleanly and round-trips.
+        let json = try graph.encodeJSON(pretty: false)
+        let roundTrip = try JSONDecoder().decode(AlDocGraph.self, from: Data(json.utf8))
+        #expect(roundTrip == graph)
+    }
 }

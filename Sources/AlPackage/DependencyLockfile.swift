@@ -10,6 +10,11 @@ extension DependencyGraph {
     {
         let rootURL = URL(fileURLWithPath: dirPath)
         let pkgName = name ?? rootURL.lastPathComponent
+        guard PackageManifest.isValidIdentifier(pkgName) else {
+            throw PackageError(
+                "invalid package name '\(pkgName)': must be a valid identifier (alphanumeric/underscore, starting with a letter or underscore)"
+            )
+        }
         let srcDir = rootURL.appendingPathComponent("src")
         do {
             try FileManager.default.createDirectory(at: srcDir, withIntermediateDirectories: true)
@@ -67,10 +72,15 @@ extension DependencyGraph {
         }
         var violations: [String] = []
         var computedIfaceByName: [String: String] = [:]
+        var resolvedNames: Set<String> = []
         let allSrcRoots = nodes.map { $0.directory.appendingPathComponent("src").path }
         for node in nodes {
+            resolvedNames.insert(node.name)
             let srcURL = node.directory.appendingPathComponent("src/lib.al")
-            guard let source = try? String(contentsOf: srcURL, encoding: .utf8) else { continue }
+            guard let source = try? String(contentsOf: srcURL, encoding: .utf8) else {
+                violations.append("lockfile check failed: cannot read '\(srcURL.path)' for package '\(node.name)'")
+                continue
+            }
             let depHashes = node.directDependencyNames.compactMap { dep in
                 computedIfaceByName[dep].map { "\(dep)=\($0)" }
             }
@@ -94,11 +104,19 @@ extension DependencyGraph {
             } else {
                 computedIfaceByName[node.name] = hash
             }
-            if let expected = lockedHashes[node.name], expected != hash {
+            guard let expected = lockedHashes[node.name], !expected.isEmpty else {
+                violations.append("lockfile missing entry for resolved package '\(node.name)'")
+                continue
+            }
+            if expected != hash {
                 violations.append(
                     "lockfile drift for '\(node.name)': al.lock has \(expected.prefix(12)), computed \(hash.prefix(12))"
                 )
             }
+        }
+        // Require an exact bijection: stale/extra entries in `al.lock` that are no longer in the dependency graph fail check.
+        for lockedName in lockedHashes.keys.sorted() where !resolvedNames.contains(lockedName) {
+            violations.append("lockfile contains extra/stale package entry '\(lockedName)' not in dependency graph")
         }
         return violations
     }

@@ -86,7 +86,8 @@ struct StdlibTests {
             totalObligations += report.totalObligations
 
             let receiptJSON = report.toReceiptJSON()
-            #expect(receiptJSON.contains("\"all_proven\": true"))
+            let receiptObj = try JSONSerialization.jsonObject(with: Data(receiptJSON.utf8)) as? [String: Any]
+            #expect(receiptObj?["all_proven"] as? Bool == true)
 
             #if os(Linux)
                 if Self.darwinOnlyRuntimeFiles.contains(rel) { continue }

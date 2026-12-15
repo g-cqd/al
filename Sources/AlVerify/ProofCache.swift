@@ -1,5 +1,6 @@
 internal import AemiDigest
 internal import AemiJSON
+internal import Darwin
 internal import Foundation
 
 /// Typed I/O & serialization error for `AlVerify` reports and `ProofCache` persistence.
@@ -9,14 +10,27 @@ public struct VerificationIOError: Error, Sendable, Equatable {
 }
 
 /// Content-addressed in-memory + disk-persisted proof cache keyed by `AemiDigest` SHA-256 SMT-LIB / TLA+ digest
-/// and serialized via `AemiJSON`. Eliminates redundant `FormalSAT` / `AemiFormal.Symbolic` IC3 solving across builds.
+/// and serialized via `AemiJSON` inside a versioned SHA-256 integrity envelope with LRU capping and `flock` merge-on-save.
 public final class ProofCache: @unchecked Sendable {
     public static let shared = ProofCache()
     /// Version stamp folded into every proof cache key so encoder/solver upgrades never serve stale proofs.
     public static let schemaVersion = "al-verify-v10|formalsat-qf_abv64-slice-tnum-signed-termgraph-rup-sha256"
+    /// Integrity envelope version for on-disk `proofs.json` files.
+    public static let envelopeVersion = 2
+    /// Maximum number of cached proof entries persisted on disk (LRU-capped by access order).
+    public static let maxDiskEntries = 16_384
+
+    private struct DiskEnvelope: Codable {
+        let version: Int
+        let schema: String
+        let digest: String
+        let entries: [String]
+    }
 
     private let lock = NSLock()
     private var entries: [String: VerificationStatus] = [:]
+    private var accessOrder: [String: UInt64] = [:]
+    private var accessCounter: UInt64 = 0
     private var hits: Int = 0
     private var misses: Int = 0
 
@@ -28,11 +42,36 @@ public final class ProofCache: @unchecked Sendable {
         ContentDigest.sha256Hex(Array(text.utf8))
     }
 
+    private static func envelopeDigest(version: Int, schema: String, keys: [String]) -> String {
+        var payload = "ALPC\(version)\0\(schema)\0"
+        for k in keys {
+            payload += k
+            payload += "\0"
+        }
+        return sha256Hex(payload)
+    }
+
+    private static func constantTimeEqual(_ a: String, _ b: String) -> Bool {
+        let lhs = Array(a.utf8)
+        let rhs = Array(b.utf8)
+        guard lhs.count == rhs.count else { return false }
+        var diff: UInt8 = 0
+        for i in 0 ..< lhs.count { diff |= lhs[i] ^ rhs[i] }
+        return diff == 0
+    }
+
+    private static func isValidProvenKey(_ key: String) -> Bool {
+        // Never allow RUP-certified mode keys to be restored from disk cache (F1).
+        key.hasPrefix(schemaVersion) && !key.contains("::rup::")
+    }
+
     public func lookup(_ key: String) -> VerificationStatus? {
         lock.lock()
         defer { lock.unlock() }
         if let found = entries[key] {
             hits += 1
+            accessCounter &+= 1
+            accessOrder[key] = accessCounter
             return found
         }
         misses += 1
@@ -43,51 +82,114 @@ public final class ProofCache: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         entries[key] = status
+        accessCounter &+= 1
+        accessOrder[key] = accessCounter
     }
 
     public func clear() {
         lock.lock()
         defer { lock.unlock() }
         entries.removeAll()
+        accessOrder.removeAll()
+        accessCounter = 0
         hits = 0
         misses = 0
     }
 
-    /// Loads previously proven obligations from a disk JSON cache (e.g. `~/.cache/al/proofs.json`).
+    /// Loads previously proven obligations from a verified disk JSON cache envelope (e.g. `~/.cache/al/proofs.json`).
+    /// Rejects legacy/tampered/corrupt files whose SHA-256 envelope digest does not match.
     @discardableResult
     public func load(fromPath path: String) -> Int {
-        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
-            let dict = try? AemiJSON.JSONDecoder().decode([String: String].self, from: data)
-        else { return 0 }
+        guard let keys = Self.decodeVerifiedKeys(fromPath: path) else { return 0 }
         lock.lock()
         defer { lock.unlock() }
         var loaded = 0
-        for (key, value) in dict where value == "proven" && key.hasPrefix(Self.schemaVersion) {
+        for key in keys where Self.isValidProvenKey(key) {
             entries[key] = .proven
+            accessCounter &+= 1
+            accessOrder[key] = accessCounter
             loaded += 1
         }
         return loaded
     }
 
-    /// Atomically persists all proven obligations to disk (e.g. `~/.cache/al/proofs.json`) via `AemiJSON`.
-    public func save(toPath path: String) throws(VerificationIOError) {
-        let snapshot: [String: String] = lock.withLock {
-            var out: [String: String] = [:]
-            for (k, v) in entries where v == .proven {
-                out[k] = "proven"
+    private static func decodeVerifiedKeys(fromPath path: String) -> [String]? {
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
+            let env = try? AemiJSON.JSONDecoder().decode(DiskEnvelope.self, from: data),
+            env.version == envelopeVersion,
+            env.schema == schemaVersion
+        else { return nil }
+        let expected = envelopeDigest(version: env.version, schema: env.schema, keys: env.entries)
+        guard constantTimeEqual(env.digest, expected) else { return nil }
+        return env.entries
+    }
+
+    /// Atomically merges and persists proven non-RUP obligations to disk under an exclusive `flock`,
+    /// wrapped in a versioned SHA-256 integrity envelope and LRU-capped to `maxDiskEntries`.
+    public func save(toPath path: String, maxEntries: Int = ProofCache.maxDiskEntries) throws(VerificationIOError) {
+        let localSnapshot: [(key: String, rank: UInt64)] = lock.withLock {
+            var out: [(String, UInt64)] = []
+            out.reserveCapacity(entries.count)
+            for (k, v) in entries where v == .proven && Self.isValidProvenKey(k) {
+                out.append((k, accessOrder[k] ?? 0))
             }
             return out
         }
         let url = URL(fileURLWithPath: path)
+        let dirURL = url.deletingLastPathComponent()
         do {
-            try FileManager.default.createDirectory(
-                at: url.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
+            try FileManager.default.createDirectory(at: dirURL, withIntermediateDirectories: true)
+        } catch {
+            throw VerificationIOError("failed creating proof cache directory for '\(path)': \(error)")
+        }
+        let lockPath = path + ".lock"
+        let fd = open(lockPath, O_CREAT | O_RDWR, 0o600)
+        if fd >= 0 {
+            _ = flock(fd, LOCK_EX)
+        }
+        defer {
+            if fd >= 0 {
+                _ = flock(fd, LOCK_UN)
+                close(fd)
+            }
+        }
+        // Merge with existing verified disk entries so concurrent `al` processes never clobber each other's proofs.
+        var merged: [String: UInt64] = [:]
+        if let existing = Self.decodeVerifiedKeys(fromPath: path) {
+            for (idx, k) in existing.enumerated() where Self.isValidProvenKey(k) {
+                merged[k] = UInt64(idx + 1)
+            }
+        }
+        let offset = UInt64(merged.count + 1)
+        for (k, rank) in localSnapshot {
+            merged[k] = offset &+ rank
+        }
+        let cap = max(1, maxEntries)
+        let retained: [String]
+        if merged.count > cap {
+            retained =
+                merged.sorted {
+                    if $0.value != $1.value { return $0.value > $1.value }
+                    return $0.key < $1.key
+                }
+                .prefix(cap)
+                .map(\.key)
+                .sorted()
+        } else {
+            retained = merged.keys.sorted()
+        }
+        let digest = Self.envelopeDigest(version: Self.envelopeVersion, schema: Self.schemaVersion, keys: retained)
+        let envelope = DiskEnvelope(
+            version: Self.envelopeVersion,
+            schema: Self.schemaVersion,
+            digest: digest,
+            entries: retained
+        )
+        do {
             var encoder = AemiJSON.JSONEncoder()
-            encoder.prettyPrinted = true
+            encoder.prettyPrinted = false
             encoder.options.keyOrder = .sorted
-            let data = try encoder.encode(snapshot)
+            let data = try encoder.encode(envelope)
             try data.write(to: url, options: .atomic)
         } catch {
             throw VerificationIOError("failed saving proof cache to '\(path)': \(error)")

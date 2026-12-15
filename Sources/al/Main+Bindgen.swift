@@ -12,7 +12,7 @@ extension AlCLI {
             exit(1)
         }
         let filePath = args[1]
-        let outPath = optionValue(args, flag: "-o") ?? "/tmp/AlSwiftOutput"
+        let outPath = optionValue(args, flag: "-o") ?? "./AlSwiftOutput"
         let modName = optionValue(args, flag: "--name") ?? defaultSwiftModuleName(from: filePath)
         guard let src = try? String(contentsOfFile: filePath, encoding: .utf8) else {
             writeStderr("al pkg \(sub) error: cannot read '\(filePath)'\n")
