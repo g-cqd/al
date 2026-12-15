@@ -165,6 +165,10 @@ pub struct Poly1305 {
             Poly1305.processBlock(mut h, r, s, blk, hibits: 0)
         }
         Poly1305.finalize(mut h, key, mut tag)
+        ConstantTime.wipe(mut r)
+        ConstantTime.wipe(mut s)
+        ConstantTime.wipe(mut h)
+        ConstantTime.wipe(mut blk)
     }
 
     /// Computes the RFC 8439 §2.8 AEAD Poly1305 tag over `(aad[0..aad_n] || pad16 || ct[0..ct_n] || pad16 || le64(aad_n) || le64(ct_n))`.
@@ -223,12 +227,17 @@ pub struct Poly1305 {
         Poly1305.processBlock(mut h, r, s, blk, hibits: 1 << 24)
 
         Poly1305.finalize(mut h, key, mut tag)
+        ConstantTime.wipe(mut r)
+        ConstantTime.wipe(mut s)
+        ConstantTime.wipe(mut h)
+        ConstantTime.wipe(mut blk)
     }
 }
 
 /// Complete RFC 8439 §2.8 ChaCha20-Poly1305 Authenticated Encryption with Associated Data (AEAD).
 pub struct ChaCha20Poly1305 {
     /// Encrypts `pt[0..pt_n]` into `ct` and emits 16-byte authentication `tag`.
+    /// Zeroizes the Poly1305 one-time key `otk` before returning.
     /// @req(RFC-8439)
     pub fun seal(
         _ key: Span<u8>, nonce: Span<u8>,
@@ -246,10 +255,11 @@ pub struct ChaCha20Poly1305 {
         ChaCha20.block(key, counter: 0, nonce: nonce, mut otk)
         ChaCha20.xorStream(key, counter: 1, nonce: nonce, input: pt, len: ptN, mut ct)
         Poly1305.macAEAD(otk, aad: aad, associatedDataLength: aadN, ct: ct, ciphertextLength: ptN, mut tag)
+        ConstantTime.wipe(mut otk)
     }
 
     /// Constant-time authenticates `tag` over `(aad, ct)` and decrypts `ct[0..ct_n]` into `pt`.
-    /// Returns `true` iff authentication succeeded; on failure zeroes `pt[0..ct_n]`.
+    /// Branchlessly masks `pt[0..ct_n]` to zero on authentication failure and zeroizes `otk`/`expected`/`t16`.
     /// @req(RFC-8439)
     pub fun open(
         _ key: Span<u8>, nonce: Span<u8>,
@@ -270,11 +280,14 @@ pub struct ChaCha20Poly1305 {
         var t16 = Span<u8>(capacity: 16)
         for i in 0..16 { t16[i] = tag[i] }
         let ok: bool = ConstantTime.equalBytes(expected, t16)
-        if ok {
-            ChaCha20.xorStream(key, counter: 1, nonce: nonce, input: ct, len: constantTimeN, mut pt)
-        } else {
-            for i in 0..constantTimeN { pt[i] = 0 }
+        // Branchless constant-time decrypt + mask (zero secret-dependent control flow on tag match!).
+        ChaCha20.xorStream(key, counter: 1, nonce: nonce, input: ct, len: constantTimeN, mut pt)
+        for i in 0..constantTimeN {
+            pt[i] = ConstantTime.select_u32(ok, pt[i] as u32, 0) as u8
         }
+        ConstantTime.wipe(mut otk)
+        ConstantTime.wipe(mut expected)
+        ConstantTime.wipe(mut t16)
         ok
     }
 }

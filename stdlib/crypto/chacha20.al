@@ -1,5 +1,7 @@
 proven mod al.std.crypto.chacha20
 
+use al.std.crypto.constant_time
+
 /// RFC 8439 ChaCha20 stream cipher in pure `al` (`effects constant_time, no_alloc, no_recursion`).
 ///
 /// Zero heap allocation, zero secret-dependent branches or table lookups, verified against
@@ -49,7 +51,7 @@ pub struct ChaCha20 {
     /// @req(RFC-8439)
     pub fun loadLE32(_ buf: Span<u8>, at off: usize) -> u32
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires off <= 1_000_000_000 && off + 4 <= buf.count
     } {
         let b0: u32 = buf[off] as u32
@@ -64,7 +66,7 @@ pub struct ChaCha20 {
     /// @req(RFC-8439)
     pub fun storeLE32(mut out: Span<u8>, at off: usize, _ v: u32)
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires off <= 1_000_000_000 && off + 4 <= out.count
     } {
         out[off] = (v & 0xFF) as u8
@@ -75,7 +77,7 @@ pub struct ChaCha20 {
 
     private fun quarterRound(mut st: Span<u32>, a: usize, b: usize, c: usize, d: usize)
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires a < 16 && b < 16 && c < 16 && d < 16 && st.count >= 16
     } {
         st[a] = st[a] +% st[b]; st[d] = ChaCha20.rotl32(st[d] ^ st[a], by: 16)
@@ -85,11 +87,12 @@ pub struct ChaCha20 {
     }
 
     /// Generates one 64-byte RFC 8439 ChaCha20 keystream block for `(key, counter, nonce)`.
+    /// Zeroizes stack key state before returning.
     ///
     /// @req(RFC-8439)
     pub fun block(_ key: Span<u8>, counter: u32, _ nonce: Span<u8>, mut out: Span<u8>)
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires key.count >= 32 && nonce.count >= 12 && out.count >= 64
     } {
         var initializeState = Span<u32>(capacity: 16)
@@ -116,9 +119,13 @@ pub struct ChaCha20 {
         for i in 0..16 {
             ChaCha20.storeLE32(mut out, at: i * 4, work[i] +% initializeState[i])
         }
+        ConstantTime.wipe(mut initializeState)
+        ConstantTime.wipe(mut work)
     }
 
     /// Encrypts or decrypts `input[0..n)` into `out[0..n)` using RFC 8439 ChaCha20 XOR keystream.
+    /// Formally forbids 32-bit block-counter wrap-around to `0` (which would leak the Poly1305 one-time key!)
+    /// and zeroizes the stack keystream buffer before returning.
     ///
     /// @req(RFC-8439)
     pub fun xorStream(
@@ -130,9 +137,10 @@ pub struct ChaCha20 {
         mut out: Span<u8>
     )
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires key.count >= 32 && nonce.count >= 12
         requires n <= input.count && n <= out.count && n <= 1_000_000_000
+        requires (counter as u64) + (((n as u64) + 63) >> 6) <= 0x1_0000_0000
     } {
         var ks = Span<u8>(capacity: 64)
         var off: usize = 0
@@ -149,6 +157,7 @@ pub struct ChaCha20 {
             off += chunk
             ctr = ctr +% 1
         }
+        ConstantTime.wipe(mut ks)
     }
 }
 

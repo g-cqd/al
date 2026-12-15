@@ -109,4 +109,31 @@ struct ConcurrencyAndThrowSafetyTests {
         #expect(goodChecked.isValid, "unexpected errors: \(goodChecked.diagnostics)")
         #expect(try LLVMOrcSession.runMain(checked: goodChecked) == 0)
     }
+
+    @Test(
+        "RT-11 C-2: Rejects double-free of outer linear String across do { s.release(); try fail() } catch { s.release() }"
+    )
+    func testRt11DoCatchLinearDoubleFreeRejected() throws {
+        let root = TestSupport.repoRoot
+        let dfSrc = """
+            mod probe.rt11_df
+            use al.std.text.string
+            pub enum MyErr { case boom }
+            pub fun fail() throws(MyErr) -> u64 { throw .boom }
+            pub fun main() -> i32 {
+                let s: String = "0123456789ABCDEFGH"
+                let _r: u64 = do {
+                    s.release()
+                    try fail()
+                } catch _ {
+                    s.release()
+                    0
+                }
+                0
+            }
+            """
+        let dfChecked = Checker.check(ModuleLoader.resolve(try Parser.parse(dfSrc), searchRoots: [root.path]))
+        #expect(!dfChecked.isValid)
+        #expect(dfChecked.diagnostics.contains { $0.message.contains("already-moved linear value 's'") })
+    }
 }

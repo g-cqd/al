@@ -105,6 +105,29 @@ extension DependencyGraph {
 }
 
 extension PackageBuilder {
+    static func containedArtifactURL(
+        name: String,
+        ext: String,
+        in outDir: URL
+    ) throws(PackageError) -> URL {
+        guard PackageManifest.isValidIdentifier(name) else {
+            throw PackageError("refusing to emit artifact for invalid package name '\(name)'")
+        }
+        let base = outDir.resolvingSymlinksInPath().standardizedFileURL
+        let rawCandidate = base.appendingPathComponent("\(name).\(ext)")
+        if let attrs = try? FileManager.default.attributesOfItem(atPath: rawCandidate.path),
+            (attrs[.type] as? FileAttributeType) == .typeSymbolicLink
+        {
+            throw PackageError("refusing to overwrite symlinked artifact path '\(rawCandidate.path)'")
+        }
+        let candidate = rawCandidate.resolvingSymlinksInPath().standardizedFileURL
+        let prefix = base.path.hasSuffix("/") ? base.path : base.path + "/"
+        guard candidate.path.hasPrefix(prefix) else {
+            throw PackageError("artifact path '\(candidate.path)' escapes output directory '\(base.path)'")
+        }
+        return candidate
+    }
+
     static func packageContentKey(
         dir: URL,
         source: String,

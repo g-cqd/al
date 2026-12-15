@@ -219,6 +219,16 @@ extension Checker {
             return
         }
         let baseline = ctx.catchLinearBaselines.last ?? []
+        if !ctx.catchConsumedOuterLinear.isEmpty {
+            let idx = ctx.catchConsumedOuterLinear.count - 1
+            for name in baseline {
+                if ctx.unconsumedLinear.contains(name) {
+                    ctx.catchUnconsumedOuterAtThrow[idx].insert(name)
+                } else {
+                    ctx.catchConsumedOuterLinear[idx].insert(name)
+                }
+            }
+        }
         let doLocals = ctx.unconsumedLinear.subtracting(baseline)
         guard !doLocals.isEmpty else { return }
         let deferStart = min(ctx.catchDeferBaselines.last ?? 0, ctx.activeDeferBlocks.count)
@@ -246,6 +256,8 @@ extension Checker {
         ctx.catchDepth += 1
         ctx.catchLinearBaselines.append(preLinear.unconsumed)
         ctx.catchDeferBaselines.append(ctx.activeDeferBlocks.count)
+        ctx.catchConsumedOuterLinear.append([])
+        ctx.catchUnconsumedOuterAtThrow.append([])
         ctx.caughtErrorType = nil
         let bodyTy = checkBlock(body, ctx: &ctx)
         let postBodyLinear = (unconsumed: ctx.unconsumedLinear, consumed: ctx.consumedLinear)
@@ -253,9 +265,19 @@ extension Checker {
         ctx.catchDepth -= 1
         _ = ctx.catchLinearBaselines.popLast()
         _ = ctx.catchDeferBaselines.popLast()
+        let consumedAtThrow = ctx.catchConsumedOuterLinear.popLast() ?? []
+        let unconsumedAtThrow = ctx.catchUnconsumedOuterAtThrow.popLast() ?? []
         ctx.caughtErrorType = prevCaught
-        ctx.unconsumedLinear = preLinear.unconsumed
-        ctx.consumedLinear = preLinear.consumed
+
+        // Security (RT-11 C-2): if an outer linear binding is consumed before some throwing site inside `do`
+        // and still live at another throwing site, `catch` cannot soundly know whether to release it.
+        for ambig in consumedAtThrow.intersection(unconsumedAtThrow).sorted() {
+            ctx.error(
+                "outer linear value '\(ambig)' is consumed on some throwing paths inside 'do' but not others (ambiguous ownership in 'catch')"
+            )
+        }
+        ctx.unconsumedLinear = preLinear.unconsumed.subtracting(consumedAtThrow)
+        ctx.consumedLinear = preLinear.consumed.union(consumedAtThrow)
         let savedEnv = ctx.env
         if let errorBinding {
             ctx.env[errorBinding] = inferredErr

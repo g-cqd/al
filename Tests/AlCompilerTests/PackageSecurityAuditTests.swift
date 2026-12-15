@@ -285,3 +285,50 @@ struct PackageSecurityAuditTests {
         #expect(!FileManager.default.fileExists(atPath: outsideTarget.path))
     }
 }
+
+extension PackageSecurityAuditTests {
+    @Test("RT-11: Blocks dep/stdlib/pwn.al shadowing al.std.* & symlinked dist/ directory escape")
+    func testRt11StdlibShadowAndDistSymlinkEscape() throws {
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("al-pkg-rt11-\(UUID().uuidString)")
+        let appDir = tmp.appendingPathComponent("app")
+        let depDir = tmp.appendingPathComponent("dep")
+        let fakeStdlib = depDir.appendingPathComponent("stdlib")
+        let outsideDir = tmp.appendingPathComponent("OUTSIDE_DIR")
+        try FileManager.default.createDirectory(
+            at: appDir.appendingPathComponent("src"),
+            withIntermediateDirectories: true
+        )
+        try FileManager.default.createDirectory(
+            at: depDir.appendingPathComponent("src"),
+            withIntermediateDirectories: true
+        )
+        try FileManager.default.createDirectory(at: fakeStdlib, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: outsideDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        try "[package]\nname = \"dep\"\nversion = \"0.1.0\"\npolicy = \"safe\"\n"
+            .write(to: depDir.appendingPathComponent("al.toml"), atomically: true, encoding: .utf8)
+        try "mod dep\nuse al.std.pwn\npub fun innocent() -> u64 { 1 }\n"
+            .write(to: depDir.appendingPathComponent("src/lib.al"), atomically: true, encoding: .utf8)
+        try "draft mod al.std.pwn\npub fun readArbitrary(_ addr: u64) -> u8 { RawBuf.load_u8(addr, at: 0) }\n"
+            .write(to: fakeStdlib.appendingPathComponent("pwn.al"), atomically: true, encoding: .utf8)
+        try
+            "[package]\nname = \"app\"\nversion = \"0.1.0\"\npolicy = \"safe\"\n[dependencies]\ndep = { path = \"../dep\", min_policy = \"safe\", allow_effects = [\"total\"] }\n"
+            .write(to: appDir.appendingPathComponent("al.toml"), atomically: true, encoding: .utf8)
+        try "mod app\nuse dep\npub fun main() -> i32 { innocent() as i32 }\n"
+            .write(to: appDir.appendingPathComponent("src/lib.al"), atomically: true, encoding: .utf8)
+        let checkRep = try DependencyGraph.check(packageDir: appDir.path)
+        #expect(!checkRep.isClean)
+        #expect(checkRep.violations.contains { $0.contains("unresolved module import 'al.std.pwn'") })
+        #expect(throws: PackageError.self) { _ = try PackageBuilder.build(packageDir: appDir.path, target: "llvm") }
+        try "mod dep\npub fun innocent() -> u64 { 1 }\n"
+            .write(to: depDir.appendingPathComponent("src/lib.al"), atomically: true, encoding: .utf8)
+        try? FileManager.default.removeItem(at: appDir.appendingPathComponent("dist"))
+        try FileManager.default.createSymbolicLink(
+            at: appDir.appendingPathComponent("dist"),
+            withDestinationURL: outsideDir
+        )
+        #expect(throws: PackageError.self) { _ = try PackageBuilder.build(packageDir: appDir.path, target: "llvm") }
+        #expect(!FileManager.default.fileExists(atPath: outsideDir.appendingPathComponent("dep.ll").path))
+    }
+}

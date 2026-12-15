@@ -36,66 +36,105 @@ extension Checker {
         let allocOrigin = propagateAllocOrigins(direct: directAllocSites, callGraph: callGraph)
         let ioCapsByFn = propagateIOCapabilities(functions: functions, callGraph: callGraph)
         let cycleByFn = computeRecursionCycles(nodes: functions.map(\.name), callGraph: callGraph)
+        let ctNames = Set(
+            functions.compactMap { $0.fn.spec?.effects.contains(.constantTime) == true ? $0.name : nil }
+        )
+        let nonCTByFn = propagateNonConstantTimeCallees(ctNames: ctNames, callGraph: callGraph)
 
         for item in functions {
-            let effects = Set(item.fn.spec?.effects ?? [])
-            let declaredIO = Set(
-                (item.fn.spec?.effects ?? [])
-                    .compactMap { eff -> String? in
-                        if case .io(let cap) = eff { return cap }
-                        return nil
-                    }
+            emitFunctionEffectDiagnostics(
+                item: item,
+                module: module,
+                ev: FunctionEffectEvidence(
+                    ioCaps: ioCapsByFn[item.name],
+                    rawSite: directUnsafeSites[item.name],
+                    allocOrigin: allocOrigin[item.name],
+                    cycle: cycleByFn[item.name],
+                    nonCTCallee: nonCTByFn[item.name]
+                ),
+                into: &diagnostics
             )
-            if module.policy >= .proven || effects.contains(.total),
-                let requiredIO = ioCapsByFn[item.name]
-            {
-                for cap in requiredIO.sorted() where !declaredIO.contains(cap) {
-                    diagnostics.append(
-                        CheckDiagnostic(
-                            message:
-                                "function '\(item.name)' transitively uses capability 'io<\(cap)>' without declaring 'effects io<\(cap)>'",
-                            functionName: item.name
-                        )
-                    )
+        }
+    }
+
+    private struct FunctionEffectEvidence {
+        let ioCaps: Set<String>?
+        let rawSite: String?
+        let allocOrigin: String?
+        let cycle: [String]?
+        let nonCTCallee: String?
+    }
+
+    private static func emitFunctionEffectDiagnostics(
+        item: (name: String, enclosing: String?, fn: FunctionDecl),
+        module: ModuleFile,
+        ev: FunctionEffectEvidence,
+        into diagnostics: inout [CheckDiagnostic]
+    ) {
+        let effects = Set(item.fn.spec?.effects ?? [])
+        let declaredIO = Set(
+            (item.fn.spec?.effects ?? [])
+                .compactMap { eff -> String? in
+                    if case .io(let cap) = eff { return cap }
+                    return nil
                 }
-            }
-            if module.policy == .sealed, let rawSite = directUnsafeSites[item.name] {
-                diagnostics.append(
-                    CheckDiagnostic(
-                        message: "sealed module forbids raw unsafe primitive '\(rawSite)'",
-                        functionName: item.name
-                    )
+        )
+        if effects.contains(.constantTime), let nonCTCallee = ev.nonCTCallee {
+            diagnostics.append(
+                CheckDiagnostic(
+                    message:
+                        "function '\(item.name)' declares 'effects constant_time' but calls non-constant-time function '\(nonCTCallee)'",
+                    functionName: item.name
                 )
-            } else if module.policy == .proven,
-                !module.name.starts(with: ["al", "std"]),
-                !module.name.starts(with: ["al", "bootstrap"]),
-                !effects.contains(.unsafe),
-                let rawSite = directUnsafeSites[item.name]
-            {
-                diagnostics.append(
-                    CheckDiagnostic(
-                        message: "proven module requires 'effects unsafe' to use raw primitive '\(rawSite)'",
-                        functionName: item.name
-                    )
-                )
-            }
-            if effects.contains(.noAlloc), let origin = allocOrigin[item.name] {
-                diagnostics.append(
-                    CheckDiagnostic(
-                        message: "function '\(item.name)' declares 'effects no_alloc' but allocates via \(origin)",
-                        functionName: item.name
-                    )
-                )
-            }
-            if effects.contains(.noRecursion), let cycle = cycleByFn[item.name] {
+            )
+        }
+        if module.policy >= .proven || effects.contains(.total), let requiredIO = ev.ioCaps {
+            for cap in requiredIO.sorted() where !declaredIO.contains(cap) {
                 diagnostics.append(
                     CheckDiagnostic(
                         message:
-                            "function '\(item.name)' declares 'effects no_recursion' but participates in recursive cycle: \(cycle.joined(separator: " -> "))",
+                            "function '\(item.name)' transitively uses capability 'io<\(cap)>' without declaring 'effects io<\(cap)>'",
                         functionName: item.name
                     )
                 )
             }
+        }
+        if module.policy == .sealed, let rawSite = ev.rawSite {
+            diagnostics.append(
+                CheckDiagnostic(
+                    message: "sealed module forbids raw unsafe primitive '\(rawSite)'",
+                    functionName: item.name
+                )
+            )
+        } else if module.policy == .proven,
+            !module.name.starts(with: ["al", "std"]),
+            !module.name.starts(with: ["al", "bootstrap"]),
+            !effects.contains(.unsafe),
+            let rawSite = ev.rawSite
+        {
+            diagnostics.append(
+                CheckDiagnostic(
+                    message: "proven module requires 'effects unsafe' to use raw primitive '\(rawSite)'",
+                    functionName: item.name
+                )
+            )
+        }
+        if effects.contains(.noAlloc), let allocOrigin = ev.allocOrigin {
+            diagnostics.append(
+                CheckDiagnostic(
+                    message: "function '\(item.name)' declares 'effects no_alloc' but allocates via \(allocOrigin)",
+                    functionName: item.name
+                )
+            )
+        }
+        if effects.contains(.noRecursion), let cycle = ev.cycle {
+            diagnostics.append(
+                CheckDiagnostic(
+                    message:
+                        "function '\(item.name)' declares 'effects no_recursion' but participates in recursive cycle: \(cycle.joined(separator: " -> "))",
+                    functionName: item.name
+                )
+            )
         }
     }
 
@@ -121,6 +160,33 @@ extension Checker {
             }
         }
         return functions
+    }
+
+    private static func propagateNonConstantTimeCallees(
+        ctNames: Set<String>,
+        callGraph: [String: [String]]
+    ) -> [String: String] {
+        var violations: [String: String] = [:]
+        for (fnName, callees) in callGraph where ctNames.contains(fnName) {
+            for callee in callees where !ctNames.contains(callee) {
+                violations[fnName] = callee
+                break
+            }
+        }
+        var changed = true
+        while changed {
+            changed = false
+            for (fnName, callees) in callGraph where ctNames.contains(fnName) && violations[fnName] == nil {
+                for callee in callees {
+                    if let downstream = violations[callee] {
+                        violations[fnName] = "\(callee) -> \(downstream)"
+                        changed = true
+                        break
+                    }
+                }
+            }
+        }
+        return violations
     }
 
     private static func propagateIOCapabilities(

@@ -27,6 +27,8 @@ public enum Checker {
         var catchDepth: Int = 0
         var catchLinearBaselines: [Set<String>] = []
         var catchDeferBaselines: [Int] = []
+        var catchConsumedOuterLinear: [Set<String>] = []
+        var catchUnconsumedOuterAtThrow: [Set<String>] = []
         var caughtErrorType: AlType?
         var env: [String: AlType] = [:]
         var immutableBindings: Set<String> = []

@@ -276,7 +276,8 @@ extension LLVMEmitter {
         switch baseName {
             case "ConstantTime":
                 switch methodName {
-                    case "begin_timing_safe": return .u64
+                    case "begin_timing_safe", "select_u64": return .u64
+                    case "select_u32": return .u32
                     case "is_dit_enabled": return .bool
                     case "wipe", "end_timing_safe": return .void
                     case "barrier": return hint

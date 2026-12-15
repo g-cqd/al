@@ -59,15 +59,27 @@ public enum PackageBuilder {
         guard let rootNode = nodes.last else {
             throw PackageError("empty package graph at '\(packageDir)'")
         }
+        let distURL = rootURL.appendingPathComponent("dist")
+        // Security (RT-11 H-3): refuse a pre-existing symlinked `dist/` directory (prevents writing outside package root!).
+        if let attrs = try? FileManager.default.attributesOfItem(atPath: distURL.path),
+            (attrs[.type] as? FileAttributeType) == .typeSymbolicLink
+        {
+            throw PackageError("refusing to build into symlinked dist directory '\(distURL.path)'")
+        }
+        let resolvedRoot = rootURL.resolvingSymlinksInPath().standardizedFileURL
+        let rootPrefix = resolvedRoot.path.hasSuffix("/") ? resolvedRoot.path : resolvedRoot.path + "/"
         let env = BuildEnv(
             target: target,
             cache: BuildCache(directoryPath: rootURL.appendingPathComponent(".al-cache").path),
-            outDir: rootURL.appendingPathComponent("dist")
+            outDir: distURL
         )
         do {
             try FileManager.default.createDirectory(at: env.outDir, withIntermediateDirectories: true)
         } catch {
             throw PackageError("failed creating dist directory: \(error)")
+        }
+        guard env.outDir.resolvingSymlinksInPath().standardizedFileURL.path.hasPrefix(rootPrefix) else {
+            throw PackageError("dist directory '\(env.outDir.path)' escapes package root '\(resolvedRoot.path)'")
         }
 
         let allSrcRoots = nodes.map { $0.directory.appendingPathComponent("src").path }
@@ -174,30 +186,6 @@ public enum PackageBuilder {
             interfacePath: interfaceURL.path,
             artifactBytes: bytes.count
         )
-    }
-
-    private static func containedArtifactURL(
-        name: String,
-        ext: String,
-        in outDir: URL
-    ) throws(PackageError) -> URL {
-        guard PackageManifest.isValidIdentifier(name) else {
-            throw PackageError("refusing to emit artifact for invalid package name '\(name)'")
-        }
-        let base = outDir.resolvingSymlinksInPath().standardizedFileURL
-        let rawCandidate = base.appendingPathComponent("\(name).\(ext)")
-        // Security (RT-10 H-3): refuse pre-existing symlinks in `dist/` and verify symlink-resolved containment!
-        if let attrs = try? FileManager.default.attributesOfItem(atPath: rawCandidate.path),
-            (attrs[.type] as? FileAttributeType) == .typeSymbolicLink
-        {
-            throw PackageError("refusing to overwrite symlinked artifact path '\(rawCandidate.path)'")
-        }
-        let candidate = rawCandidate.resolvingSymlinksInPath().standardizedFileURL
-        let prefix = base.path.hasSuffix("/") ? base.path : base.path + "/"
-        guard candidate.path.hasPrefix(prefix) else {
-            throw PackageError("artifact path '\(candidate.path)' escapes output directory '\(base.path)'")
-        }
-        return candidate
     }
 
     private static func verifyPackage(

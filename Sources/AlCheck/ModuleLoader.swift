@@ -75,7 +75,7 @@ public enum ModuleLoader {
                 let canonicalPath = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
                 let fromStdlibRoot =
                     imp.path.count >= 2 && imp.path[0] == "al" && imp.path[1] == "std"
-                    && (canonicalPath.contains("/stdlib/") || canonicalPath.hasPrefix("stdlib/"))
+                    && isPathInTrustedStdlib(canonicalPath)
                 parsedByName[target] = parsed
                 isStdlibByName[target] = fromStdlibRoot
                 worklist.append(target)
@@ -229,14 +229,52 @@ public enum ModuleLoader {
         return roots
     }
 
+    /// Canonical compiler-owned `stdlib/` roots (NEVER derived from untrusted dependency directories!).
+    private static func trustedStdlibRoots() -> [String] {
+        let fm = FileManager.default
+        var roots: [String] = []
+        let compilerRepoStdlib = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()  // AlCheck
+            .deletingLastPathComponent()  // Sources
+            .deletingLastPathComponent()  // repo root
+            .appendingPathComponent("stdlib")
+            .resolvingSymlinksInPath()
+            .path
+        if fm.fileExists(atPath: compilerRepoStdlib) { roots.append(compilerRepoStdlib) }
+
+        if let exeArg = ProcessInfo.processInfo.arguments.first {
+            var dir = URL(fileURLWithPath: exeArg).resolvingSymlinksInPath().deletingLastPathComponent()
+            for _ in 0 ..< 5 {
+                let candidate = dir.appendingPathComponent("stdlib").resolvingSymlinksInPath().path
+                if fm.fileExists(atPath: candidate), !roots.contains(candidate) {
+                    roots.append(candidate)
+                    break
+                }
+                let parent = dir.deletingLastPathComponent()
+                if parent.path == dir.path { break }
+                dir = parent
+            }
+        }
+        return roots
+    }
+
+    private static func isPathInTrustedStdlib(_ canonicalPath: String) -> Bool {
+        for root in trustedStdlibRoots() {
+            let prefix = root.hasSuffix("/") ? root : root + "/"
+            if canonicalPath.hasPrefix(prefix) { return true }
+        }
+        return false
+    }
+
     private static func locateModuleFile(pathSegments: [String], roots: [String]) -> String? {
         let fm = FileManager.default
         let isStdlib = pathSegments.count >= 3 && pathSegments[0] == "al" && pathSegments[1] == "std"
         var relCandidates: [String] = []
         if isStdlib {
-            // Security: `al.std.*` MUST resolve ONLY inside an actual `stdlib` root (never shadowed by a local sibling file!).
+            // Security (RT-11 C-1): `al.std.*` MUST resolve ONLY inside compiler-owned `trustedStdlibRoots()`
+            // (never inside an untrusted dependency's `dep/stdlib/` directory!).
             let stdRel = pathSegments.dropFirst(2).joined(separator: "/") + ".al"
-            for root in roots where root.hasSuffix("/stdlib") || root == "stdlib" {
+            for root in trustedStdlibRoots() {
                 let candidate = (root as NSString).appendingPathComponent(stdRel)
                 if fm.fileExists(atPath: candidate) { return candidate }
             }

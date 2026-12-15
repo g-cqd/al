@@ -17,15 +17,15 @@ public enum ConstantTimeIRAuditor {
         checked: CheckedModule,
         platform: LLVMEmitter.TargetPlatform = .darwinArm64
     ) -> [ConstantTimeIRViolation] {
-        let ctSymbols = collectCTSymbols(checked.module)
-        guard !ctSymbols.isEmpty else { return [] }
+        let ctFns = collectCTFunctions(checked.module)
+        guard !ctFns.isEmpty else { return [] }
         let ir = LLVMEmitter.emit(checked, platform: platform)
         let bodies = splitFunctionBodies(ir)
 
         var violations: [ConstantTimeIRViolation] = []
-        for sym in ctSymbols.sorted() {
+        for sym in ctFns.keys.sorted() {
             let llvmName = sym.replacingOccurrences(of: ".", with: "__")
-            guard let block = bodies[llvmName] else { continue }
+            guard let block = bodies[llvmName], let fnDecl = ctFns[sym] else { continue }
             if !block.header.contains("speculative_load_hardening") {
                 violations.append(
                     ConstantTimeIRViolation(
@@ -62,7 +62,9 @@ public enum ConstantTimeIRAuditor {
                     )
                 )
             }
-            if platform == .darwinArm64, let dmpReg = findPotentialDmpStoreValue(in: block.body) {
+            if platform == .darwinArm64,
+                let dmpReg = findPotentialDmpStoreValue(in: block.body, secretParamNames: secretParams(of: fnDecl))
+            {
                 violations.append(
                     ConstantTimeIRViolation(
                         functionName: sym,
@@ -75,6 +77,231 @@ public enum ConstantTimeIRAuditor {
         return violations
     }
 
+    private static func secretParams(of fn: FunctionDecl) -> Set<String> {
+        var names: Set<String> = []
+        for p in fn.params where isSecretTypeExpr(p.type) {
+            names.insert("%\(p.name)")
+        }
+        return names
+    }
+
+    private static func isSecretTypeExpr(_ ty: TypeExpr) -> Bool {
+        switch ty {
+            case .secret: return true
+            case .optional(let i), .untrusted(let i), .linear(let i): return isSecretTypeExpr(i)
+            default: return false
+        }
+    }
+
+    /// Apple Silicon M1/M2 Data Memory-Dependent Prefetcher (DMP / GoFetch) audit (RT-7 H-3 hardened):
+    /// tracks SSA taint forward from ALL `secret`-typed parameters (not just registers named "secret"/"key"!)
+    /// through arithmetic/bitwise/select/alloca slots, clearing taint ONLY on `< (1 << 52)` masking or
+    /// narrow `zext`, and flags ANY unmasked 64-bit tainted store into an escaped pointer (`Span` GEP or `inttoptr`).
+    private static func findPotentialDmpStoreValue(in body: String, secretParamNames: Set<String>) -> String? {
+        var taintedRegs = secretParamNames
+        var localAllocas: Set<String> = []
+        var taintedAllocas: Set<String> = []
+
+        for rawLine in body.split(separator: "\n") {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            if let eq = line.range(of: " = ") {
+                let lhs = String(line[..<eq.lowerBound])
+                let rhs = String(line[eq.upperBound...])
+                if rhs.hasPrefix("alloca ") {
+                    localAllocas.insert(lhs)
+                    continue
+                }
+                if isBoundedUnder52Bits(rhs) {
+                    taintedRegs.remove(lhs)
+                    continue
+                }
+                if rhs.hasPrefix("load ") {
+                    if taintedAllocas.contains(where: { rhs.contains("ptr \($0)") }) {
+                        taintedRegs.insert(lhs)
+                    }
+                    continue
+                }
+                if rhsContainsAnyReg(rhs, regs: taintedRegs) {
+                    taintedRegs.insert(lhs)
+                }
+            } else if line.hasPrefix("store "), let comma = line.firstIndex(of: ",") {
+                let valPart = String(line[..<comma])
+                let destPart = String(line[line.index(after: comma)...]).trimmingCharacters(in: .whitespaces)
+                guard let valReg = extractTrailingReg(from: valPart) else { continue }
+                let isTainted = taintedRegs.contains(valReg)
+                if let destReg = extractPtrReg(from: destPart), localAllocas.contains(destReg) {
+                    if isTainted { taintedAllocas.insert(destReg) } else { taintedAllocas.remove(destReg) }
+                    continue
+                }
+                if line.hasPrefix("store i64 "), isTainted {
+                    return valReg
+                }
+            }
+        }
+        return nil
+    }
+
+    private static func isBoundedUnder52Bits(_ rhs: String) -> Bool {
+        if rhs.hasPrefix("zext i32 ") || rhs.hasPrefix("zext i16 ") || rhs.hasPrefix("zext i8 ")
+            || rhs.hasPrefix("zext i1 ")
+        {
+            return true
+        }
+        if rhs.hasPrefix("and i64 "), let comma = rhs.lastIndex(of: ",") {
+            let maskStr = rhs[rhs.index(after: comma)...].trimmingCharacters(in: .whitespaces)
+            if let maskVal = UInt64(maskStr), maskVal < (UInt64(1) << 52) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private static func rhsContainsAnyReg(_ rhs: String, regs: Set<String>) -> Bool {
+        for reg in regs where rhs.contains(reg) {
+            if let r = rhs.range(of: reg) {
+                let next = r.upperBound
+                if next == rhs.endIndex || (!rhs[next].isLetter && !rhs[next].isNumber && rhs[next] != "_") {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    private static func extractTrailingReg(from s: String) -> String? {
+        guard let pct = s.lastIndex(of: "%") else { return nil }
+        let token = s[pct...].trimmingCharacters(in: .whitespaces)
+        return token.isEmpty ? nil : token
+    }
+
+    private static func extractPtrReg(from destPart: String) -> String? {
+        guard destPart.hasPrefix("ptr %") else { return nil }
+        let rest = destPart.dropFirst(4)
+        let end = rest.firstIndex(where: { $0 == "," || $0 == " " }) ?? rest.endIndex
+        return String(rest[..<end])
+    }
+
+    /// Per-load VellSSLH audit (RT-7 H-3 hardened — NO global short-circuit!):
+    /// returns `true` if ANY dynamically-indexed GEP load uses an index register NOT produced by `%slh_idx`.
+    private static func hasUnmaskedDynamicSpanLoad(in body: String) -> Bool {
+        var slhMaskedRegs: Set<String> = []
+        var unmaskedDynamicGepRegs: Set<String> = []
+        for rawLine in body.split(separator: "\n") {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            if let eqRange = line.range(of: " = ") {
+                let lhs = String(line[..<eqRange.lowerBound])
+                let rhs = String(line[eqRange.upperBound...])
+                if lhs.hasPrefix("%slh_idx") {
+                    slhMaskedRegs.insert(lhs)
+                    continue
+                }
+                if rhs.hasPrefix("getelementptr inbounds "), let lastComma = rhs.lastIndex(of: ",") {
+                    let idxPart = rhs[rhs.index(after: lastComma)...].trimmingCharacters(in: .whitespaces)
+                    if let idxReg = extractTrailingReg(from: idxPart), !slhMaskedRegs.contains(idxReg) {
+                        unmaskedDynamicGepRegs.insert(lhs)
+                    }
+                    continue
+                }
+                if rhs.hasPrefix("load "), !unmaskedDynamicGepRegs.isEmpty {
+                    for reg in unmaskedDynamicGepRegs
+                    where rhs.hasSuffix("ptr \(reg)") || rhs.contains("ptr \(reg),") {
+                        return true
+                    }
+                }
+            }
+        }
+        return false
+    }
+
+    /// Disassembles a compiled Mach-O/ELF `.o` file via `/usr/bin/objdump -d` and audits every
+    /// `effects constant_time` symbol to verify LLVM optimization did not introduce variable-latency
+    /// division (`udiv`/`sdiv`/`div`/`idiv`) instructions in final machine code.
+    public static func auditObjectCode(objectPath: String, ctSymbols: Set<String>) -> [ConstantTimeIRViolation] {
+        guard !ctSymbols.isEmpty, FileManager.default.fileExists(atPath: objectPath) else { return [] }
+        let out = AlProcess.run("/usr/bin/objdump", args: ["-d", objectPath], captureStdout: true, captureStderr: false)
+        guard out.status == 0 else { return [] }
+        let disasm = out.stdout
+        let targetNames = Set(ctSymbols.map { $0.replacingOccurrences(of: ".", with: "__") })
+
+        var activeFn: String?
+        var violations: [ConstantTimeIRViolation] = []
+        for rawLine in disasm.split(separator: "\n") {
+            let line = String(rawLine)
+            if line.hasSuffix(">:"), let lt = line.firstIndex(of: "<"), let gt = line.firstIndex(of: ">") {
+                var sym = String(line[line.index(after: lt) ..< gt])
+                if sym.hasPrefix("_") { sym.removeFirst() }
+                activeFn = targetNames.contains(sym) ? sym : nil
+                continue
+            }
+            guard let fn = activeFn else { continue }
+            for badInst in ["\tudiv\t", "\tsdiv\t", "\tdiv\t", "\tidiv\t", " udiv ", " sdiv "]
+            where line.contains(badInst) {
+                violations.append(
+                    ConstantTimeIRViolation(
+                        functionName: fn,
+                        reason:
+                            "compiled machine code contains variable-latency instruction '\(badInst.trimmingCharacters(in: .whitespaces))'"
+                    )
+                )
+            }
+        }
+        return violations
+    }
+
+    private static func collectCTFunctions(_ module: ModuleFile) -> [String: FunctionDecl] {
+        var out: [String: FunctionDecl] = [:]
+        for decl in module.declarations {
+            switch decl {
+                case .function(let fn) where !fn.isNative && fn.spec?.effects.contains(.constantTime) == true:
+                    out[fn.name] = fn
+                case .structDecl(let s):
+                    for m in s.methods where !m.isNative && m.spec?.effects.contains(.constantTime) == true {
+                        out["\(s.name).\(m.name)"] = m
+                    }
+                case .enumDecl(let e):
+                    for m in e.methods where !m.isNative && m.spec?.effects.contains(.constantTime) == true {
+                        out["\(e.name).\(m.name)"] = m
+                    }
+                case .extendDecl(let ext):
+                    for m in ext.methods where !m.isNative && m.spec?.effects.contains(.constantTime) == true {
+                        out["\(ext.targetTypeName).\(m.name)"] = m
+                    }
+                default: break
+            }
+        }
+        return out
+    }
+
+    private static func splitFunctionBodies(_ ir: String) -> [String: (header: String, body: String)] {
+        var map: [String: (header: String, body: String)] = [:]
+        var currentName: String?
+        var currentHeader = ""
+        var currentLines: [String] = []
+        for line in ir.split(separator: "\n", omittingEmptySubsequences: false) {
+            let s = String(line)
+            if s.hasPrefix("define "), let atIdx = s.firstIndex(of: "@") {
+                let afterAt = s[s.index(after: atIdx)...]
+                if let paren = afterAt.firstIndex(of: "(") {
+                    currentName = String(afterAt[..<paren])
+                    currentHeader = s
+                    currentLines = []
+                }
+            } else if currentName != nil {
+                if s == "}" {
+                    if let name = currentName {
+                        map[name] = (currentHeader, currentLines.joined(separator: "\n"))
+                    }
+                    currentName = nil
+                } else {
+                    currentLines.append(s)
+                }
+            }
+        }
+        return map
+    }
+}
+
+extension ConstantTimeIRAuditor {
     /// Computes a Blade-style min-cut protection plan over a secret dataflow graph:
     /// given `(sources, sinks, edges)`, returns the minimum set of edges whose protection
     /// (`protect(v)` / masking) separates all secret sources from all public/memory sinks
@@ -102,7 +329,6 @@ public enum ConstantTimeIRAuditor {
                 cap[path[i + 1]][path[i]] += 1
             }
         }
-        // Nodes reachable from `superSrc` in the residual graph define the S-side of the min-cut.
         var reachable = Array(repeating: false, count: totalNodes)
         var queue = [superSrc]
         reachable[superSrc] = true
@@ -145,147 +371,5 @@ public enum ConstantTimeIRAuditor {
         }
         path.append(source)
         return path.reversed()
-    }
-
-    /// Apple Silicon M1/M2 Data Memory-Dependent Prefetcher (DMP / GoFetch) audit:
-    /// detects storing a 64-bit value directly from a secret parameter into heap/span memory
-    /// without proving or masking the upper 12 bits (`and i64 ..., 4503599627370495` = `(1 << 52) - 1`).
-    private static func findPotentialDmpStoreValue(in body: String) -> String? {
-        var maskedRegs: Set<String> = []
-        var ptrRegs: Set<String> = []
-        for rawLine in body.split(separator: "\n") {
-            let line = rawLine.trimmingCharacters(in: .whitespaces)
-            if let eq = line.range(of: " = ") {
-                let lhs = String(line[..<eq.lowerBound])
-                let rhs = String(line[eq.upperBound...])
-                if rhs.hasPrefix("inttoptr i64 ") {
-                    ptrRegs.insert(lhs)
-                } else if rhs.hasPrefix("and i64 "), let comma = rhs.lastIndex(of: ",") {
-                    let maskStr = rhs[rhs.index(after: comma)...].trimmingCharacters(in: .whitespaces)
-                    if let maskVal = UInt64(maskStr), maskVal < (UInt64(1) << 52) {
-                        maskedRegs.insert(lhs)
-                    }
-                } else if rhs.hasPrefix("zext i32 ") || rhs.hasPrefix("zext i16 ") || rhs.hasPrefix("zext i8 ") {
-                    maskedRegs.insert(lhs)
-                }
-            }
-        }
-        for rawLine in body.split(separator: "\n") {
-            let line = rawLine.trimmingCharacters(in: .whitespaces)
-            guard line.hasPrefix("store i64 %"), let comma = line.firstIndex(of: ",") else { continue }
-            let valReg = String(line[line.index(line.startIndex, offsetBy: 10) ..< comma])
-            let destPart = String(line[line.index(after: comma)...])
-            // Flag heap/inttoptr stores of unmasked 64-bit values whose name indicates secret/key material.
-            let isHeapStore = ptrRegs.contains { destPart.contains($0) }
-            let isSecretNamed = valReg.contains("secret") || valReg.contains("key")
-            if isHeapStore && isSecretNamed && !maskedRegs.contains(valReg) {
-                return valReg
-            }
-        }
-        return nil
-    }
-
-    /// Returns `true` if `body` loads from a dynamically-indexed GEP (`%gep = getelementptr ..., i64 %reg`
-    /// followed by `= load ..., ptr %gep`) without VellSSLH `%slh_idx` masking.
-    private static func hasUnmaskedDynamicSpanLoad(in body: String) -> Bool {
-        if body.contains("%slh_idx") { return false }
-        var dynamicGepRegs: Set<String> = []
-        for rawLine in body.split(separator: "\n") {
-            let line = rawLine.trimmingCharacters(in: .whitespaces)
-            if let eqRange = line.range(of: " = getelementptr inbounds ") {
-                let reg = String(line[..<eqRange.lowerBound])
-                if let lastComma = line.lastIndex(of: ",") {
-                    let idxPart = line[line.index(after: lastComma)...].trimmingCharacters(in: .whitespaces)
-                    // Dynamic index register (e.g. `i64 %idx` or `i64 %gep_idx`) vs constant (`i64 0`).
-                    if idxPart.contains("%") {
-                        dynamicGepRegs.insert(reg)
-                    }
-                }
-            } else if line.contains(" = load "), !dynamicGepRegs.isEmpty {
-                for reg in dynamicGepRegs where line.hasSuffix("ptr \(reg)") || line.contains("ptr \(reg),") {
-                    return true
-                }
-            }
-        }
-        return false
-    }
-
-    /// Disassembles a compiled Mach-O/ELF `.o` file via `/usr/bin/objdump -d` and audits every
-    /// `effects constant_time` symbol to verify LLVM optimization did not introduce variable-latency
-    /// division (`udiv`/`sdiv`/`div`/`idiv`) instructions in final machine code.
-    public static func auditObjectCode(objectPath: String, ctSymbols: Set<String>) -> [ConstantTimeIRViolation] {
-        guard !ctSymbols.isEmpty, FileManager.default.fileExists(atPath: objectPath) else { return [] }
-        let out = AlProcess.run("/usr/bin/objdump", args: ["-d", objectPath], captureStdout: true, captureStderr: false)
-        guard out.status == 0 else { return [] }
-        let disasm = out.stdout
-        let targetNames = Set(ctSymbols.map { $0.replacingOccurrences(of: ".", with: "__") })
-
-        var activeFn: String?
-        var violations: [ConstantTimeIRViolation] = []
-        for rawLine in disasm.split(separator: "\n") {
-            let line = String(rawLine)
-            if line.hasSuffix(">:"), let lt = line.firstIndex(of: "<"), let gt = line.firstIndex(of: ">") {
-                var sym = String(line[line.index(after: lt) ..< gt])
-                if sym.hasPrefix("_") { sym.removeFirst() }
-                activeFn = targetNames.contains(sym) ? sym : nil
-                continue
-            }
-            guard let fn = activeFn else { continue }
-            for badInst in ["\tudiv\t", "\tsdiv\t", "\tdiv\t", "\tidiv\t", " udiv ", " sdiv "]
-            where line.contains(badInst) {
-                violations.append(
-                    ConstantTimeIRViolation(
-                        functionName: fn,
-                        reason:
-                            "compiled machine code contains variable-latency instruction '\(badInst.trimmingCharacters(in: .whitespaces))'"
-                    )
-                )
-            }
-        }
-        return violations
-    }
-
-    private static func collectCTSymbols(_ module: ModuleFile) -> Set<String> {
-        var out: Set<String> = []
-        for decl in module.declarations {
-            switch decl {
-                case .function(let fn) where !fn.isNative && fn.spec?.effects.contains(.constantTime) == true:
-                    out.insert(fn.name)
-                case .structDecl(let s):
-                    for m in s.methods where !m.isNative && m.spec?.effects.contains(.constantTime) == true {
-                        out.insert("\(s.name).\(m.name)")
-                    }
-                default: break
-            }
-        }
-        return out
-    }
-
-    private static func splitFunctionBodies(_ ir: String) -> [String: (header: String, body: String)] {
-        var map: [String: (header: String, body: String)] = [:]
-        var currentName: String?
-        var currentHeader = ""
-        var currentLines: [String] = []
-        for line in ir.split(separator: "\n", omittingEmptySubsequences: false) {
-            let s = String(line)
-            if s.hasPrefix("define "), let atIdx = s.firstIndex(of: "@") {
-                let afterAt = s[s.index(after: atIdx)...]
-                if let paren = afterAt.firstIndex(of: "(") {
-                    currentName = String(afterAt[..<paren])
-                    currentHeader = s
-                    currentLines = []
-                }
-            } else if currentName != nil {
-                if s == "}" {
-                    if let name = currentName {
-                        map[name] = (currentHeader, currentLines.joined(separator: "\n"))
-                    }
-                    currentName = nil
-                } else {
-                    currentLines.append(s)
-                }
-            }
-        }
-        return map
     }
 }
