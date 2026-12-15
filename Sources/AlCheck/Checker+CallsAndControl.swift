@@ -90,6 +90,13 @@ extension Checker {
                     if let mSig = ctx.fnSigs["\(ownerType).\(methodName)"] {
                         if let firstMode = mSig.paramModes.first, firstMode == .mut || firstMode == .move {
                             invalidateBorrows(of: baseName, ctx: &ctx)
+                            if firstMode == .mut, !ctx.actorTypes.contains(ownerType) {
+                                checkWritableBacking(
+                                    baseName,
+                                    what: "call mutating method '\(methodName)' on",
+                                    ctx: &ctx
+                                )
+                            }
                         }
                         return (nil, "\(ownerType).\(methodName)")
                     }
@@ -131,7 +138,15 @@ extension Checker {
             )
             return (r, nil)
         }
-        if let ownerType = structTypeName(bTy), ctx.fnSigs["\(ownerType).\(methodName)"] != nil {
+        if let ownerType = structTypeName(bTy), let mSig = ctx.fnSigs["\(ownerType).\(methodName)"] {
+            if let firstMode = mSig.paramModes.first, firstMode == .mut, !ctx.actorTypes.contains(ownerType) {
+                if let root = rootBindingName(of: baseExpr) {
+                    invalidateBorrows(of: root, ctx: &ctx)
+                    checkWritableBacking(root, what: "call mutating method '\(methodName)' on", ctx: &ctx)
+                } else {
+                    ctx.error("cannot call mutating method '\(methodName)' on a non-lvalue expression")
+                }
+            }
             return (nil, "\(ownerType).\(methodName)")
         }
         return (nil, nil)

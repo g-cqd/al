@@ -228,14 +228,17 @@ extension LLVMEmitter {
         var impure: Set<String> = nativeFns
         var calleesByFn: [String: Set<String>] = [:]
         for entry in definedFns {
+            let sig = checked.functionTypes[entry.name]
+            let verifiableSig = sig.map { isFormallyVerifiableSignature($0, layouts: checked.structLayouts) } ?? false
+            let keepsTraps = !verifiableSig || Checker.keepsRuntimeChecks(entry.decl, policy: checked.module.policy)
             let (direct, callees) = scanDirectImpurityAndCallees(
                 entry.decl,
                 owner: entry.owner,
-                sig: checked.functionTypes[entry.name],
+                sig: sig,
                 definedNames: definedNames,
                 nativeFns: nativeFns
             )
-            if direct { impure.insert(entry.name) }
+            if direct || keepsTraps { impure.insert(entry.name) }
             if !callees.isEmpty { calleesByFn[entry.name] = callees }
         }
         var changed = true

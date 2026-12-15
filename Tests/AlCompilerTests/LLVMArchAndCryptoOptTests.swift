@@ -495,4 +495,47 @@ struct LLVMLtoAndRT6Tests {
             """
         #expect(!Checker.check(try Parser.parse(crossFnSmuggle)).isValid)
     }
+
+    @Test("RT-9 soundness fixes: mut self receiver readOnlySpans check & transitive trapping-callee impurity")
+    func rt9SoundnessFixes() throws {
+        // 1. CRITICAL-1: calling `mut self` method `b.writeZero()` on `var b = Box(s: out)` (direct or chained) rejected!
+        let mutSelfSmuggle = """
+            mod probe.rt9_ms
+            pub local struct Box {
+                pub var s: Span<u8>
+                pub fun writeZero(mut self) {
+                    if self.s.count >= 16 { self.s[0] = 77 }
+                }
+            }
+            pub fun smuggleMutSelf(_ out: Span<u8>) -> u64
+            spec { effects no_alloc, no_recursion } {
+                var b: Box = Box(s: out)
+                b.writeZero()
+                0
+            }
+            """
+        #expect(!Checker.check(try Parser.parse(mutSelfSmuggle)).isValid)
+
+        // 2. CRITICAL-2: caller of a runtime-checked (trapping) callee MUST NOT receive `willreturn` or `memory(...)`!
+        let trappingCalleeSrc = """
+            safe mod probe.rt9_trap_callee
+            pub local struct Box {
+                pub var s: Span<u8>
+                pub fun writeZero(mut self) {
+                    if self.s.count >= 16 { self.s[0] = 77 }
+                }
+            }
+            pub fun callerOfTrappingCallee(mut out: Span<u8>) -> u64
+            spec { effects no_alloc, no_recursion } {
+                var b: Box = Box(s: out)
+                b.writeZero()
+                0
+            }
+            """
+        let tcChecked = Checker.check(try Parser.parse(trappingCalleeSrc))
+        #expect(tcChecked.isValid)
+        let tcIR = LLVMEmitter.emit(tcChecked, platform: .darwinArm64)
+        let callerLine = try #require(tcIR.split(separator: "\n").first { $0.contains("@callerOfTrappingCallee(") })
+        #expect(!callerLine.contains("willreturn") && !callerLine.contains("memory("))
+    }
 }
