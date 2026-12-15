@@ -165,12 +165,20 @@ extension LLVMEmitter {
 
         ir.emitTerminator("br i1 \(condVal), label %\(thenLbl), label %\(elseLbl)")
         ir.label(thenLbl)
-        let tVal = emitBlock(thenB, targetType: targetType, fnReturnType: fnReturnType ?? targetType, into: &ir)
+        let tRaw = emitBlock(thenB, targetType: targetType, fnReturnType: fnReturnType ?? targetType, into: &ir)
+        let tVal =
+            if let tExpr = thenB.trailingExpr, !isLiteralOnly(tExpr) {
+                coerceValue(tRaw, from: inferExprType(tExpr, ir: ir, hint: targetType), to: targetType, into: &ir)
+            } else { tRaw }
         ir.emit("store \(tyStr) \(tVal), ptr \(resSlot)")
         ir.emitTerminator("br label %\(mergeLbl)")
 
         ir.label(elseLbl)
-        let eVal = emitBlock(elseB, targetType: targetType, fnReturnType: fnReturnType ?? targetType, into: &ir)
+        let eRaw = emitBlock(elseB, targetType: targetType, fnReturnType: fnReturnType ?? targetType, into: &ir)
+        let eVal =
+            if let eExpr = elseB.trailingExpr, !isLiteralOnly(eExpr) {
+                coerceValue(eRaw, from: inferExprType(eExpr, ir: ir, hint: targetType), to: targetType, into: &ir)
+            } else { eRaw }
         ir.emit("store \(tyStr) \(eVal), ptr \(resSlot)")
         ir.emitTerminator("br label %\(mergeLbl)")
 
@@ -413,7 +421,7 @@ extension LLVMEmitter {
         return acc
     }
 
-    private static func emitCoercedSwitchArmExpr(_ expr: Expr, hint: AlType, into ir: inout IRBuilder) -> String {
+    static func emitCoercedSwitchArmExpr(_ expr: Expr, hint: AlType, into ir: inout IRBuilder) -> String {
         let raw = emitExpr(expr, hint: hint, into: &ir)
         return coerceValue(raw, from: inferExprType(expr, ir: ir, hint: hint), to: hint, into: &ir)
     }

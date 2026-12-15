@@ -30,7 +30,7 @@ pub struct Epoll {
 
 suite "Linux epoll(7) Cross-Platform Multiplexer Primitives" {
     test "Epoll.clampMaximumEvents stays within [1, 4096]" for requested in [0, 1, 64, 4096, 50000] {
-        let clamped: i32 = Epoll.clampMaximumEvents(requested)
+        let clamped: i32 = Epoll.clampMaximumEvents(requested as i32)
         clamped >= 1 && clamped <= 4096
     }
 

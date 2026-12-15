@@ -161,6 +161,13 @@ extension Checker {
         if valTy.isSecret && !elemTy.isSecret {
             ctx.error("cannot write 'secret' value into public span '\(target)'")
         }
+        checkConcreteTypeCompatibility(
+            expected: elemTy,
+            actual: valTy,
+            actualExpr: val,
+            what: "element assignment to '\(target)'",
+            ctx: &ctx
+        )
         checkLiteralFits(val, as: elemTy, what: "element assignment to '\(target)'", ctx: &ctx)
         if valTy.isUntrusted && !elemTy.isUntrusted {
             ctx.error("cannot write 'untrusted' value into trusted span '\(target)' without 'reflect.endorse(...)'")

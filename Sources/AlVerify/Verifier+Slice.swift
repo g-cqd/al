@@ -348,7 +348,7 @@ extension Verifier {
         }
     }
 
-    /// Type of a value `if`, `switch` or block: its first result that is not literal-only, else the context's.
+    /// Type of a value `if`, `switch` or block: widened join across non-literal results, else the context's.
     static func inferResultType(
         _ results: [Expr?],
         env: [String: SMTBinding],
@@ -356,8 +356,16 @@ extension Verifier {
         functions: [String: (decl: FunctionDecl, sig: FunctionSignature)]
     ) -> AlType {
         let present = results.compactMap(\.self)
-        guard let typed = present.first(where: { !isLiteralOnlyExpr($0) }) ?? present.first else { return hint }
-        return inferExprType(typed, env: env, hint: hint, functions: functions)
+        let typed = present.filter { !isLiteralOnlyExpr($0) }
+        guard !typed.isEmpty else {
+            return present.first.map { inferExprType($0, env: env, hint: hint, functions: functions) } ?? hint
+        }
+        var merged = inferExprType(typed[0], env: env, hint: hint, functions: functions)
+        for expr in typed.dropFirst() {
+            let next = inferExprType(expr, env: env, hint: hint, functions: functions)
+            if merged.canLosslesslyWiden(to: next) { merged = next }
+        }
+        return merged
     }
 
     private static func isLiteralOnlyBlock(_ b: BlockExpr) -> Bool {

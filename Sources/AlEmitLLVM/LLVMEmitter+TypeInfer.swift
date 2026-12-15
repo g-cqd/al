@@ -57,12 +57,18 @@ extension LLVMEmitter {
         b.statements.isEmpty && (b.trailingExpr.map(isLiteralOnly) ?? false)
     }
 
-    /// Type of a value-producing `if` / `switch` / block: the first branch result that is not a bare literal.
+    /// Type of a value-producing `if` / `switch` / block: widened join across non-literal branch results.
     private static func inferBranchType(_ results: [Expr?], ir: IRBuilder, hint: AlType) -> AlType {
+        var merged: AlType?
         for case let result? in results where !isLiteralOnly(result) {
-            return inferExprType(result, ir: ir, hint: hint)
+            let next = inferExprType(result, ir: ir, hint: hint)
+            if let cur = merged {
+                if cur.canLosslesslyWiden(to: next) { merged = next }
+            } else {
+                merged = next
+            }
         }
-        return hint
+        return merged ?? hint
     }
 
     private static func inferIdentOrMemberType(ident name: String, ir: IRBuilder, hint: AlType) -> AlType {

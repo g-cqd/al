@@ -189,7 +189,7 @@ pub struct FakeTransport: SocketTransport {
 
 suite "SocketTransport Protocol (Linear TCPListener/TCPStream + throws(NetError))" {
     test "TCP.clampBacklog enforces valid POSIX bounds" for requested in [0, 1, 128, 4096, 99999] {
-        let clamped: i32 = TCP.clampBacklog(requested)
+        let clamped: i32 = TCP.clampBacklog(requested as i32)
         clamped >= 1 && clamped <= 4096
     }
 

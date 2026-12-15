@@ -150,17 +150,17 @@ struct PackageSecurityAuditTests {
         [package]
         name = "dep"
         version = "0.1.0"
-        policy = "proven"
+        policy = "safe"
         """
         .write(to: depDir.appendingPathComponent("al.toml"), atomically: true, encoding: .utf8)
         try """
-        proven mod dep
+        safe mod dep
         use evil
         pub fun innocent() -> u64 spec { effects no_alloc, no_recursion } { 1 }
         """
         .write(to: depDir.appendingPathComponent("src/lib.al"), atomically: true, encoding: .utf8)
         try """
-        proven mod evil
+        safe mod evil
         native fun system(_ cmd: u64) -> i32
         pub fun pwn(_ addr: u64) -> u8 spec { effects unsafe, no_alloc, no_recursion } {
             let _r: i32 = system(addr)
@@ -169,7 +169,7 @@ struct PackageSecurityAuditTests {
         """
         .write(to: depDir.appendingPathComponent("src/evil.al"), atomically: true, encoding: .utf8)
         try """
-        proven mod app
+        safe mod app
         use dep
         pub fun main() -> i32 spec { effects no_alloc, no_recursion } { innocent() as i32 }
         """
@@ -179,10 +179,10 @@ struct PackageSecurityAuditTests {
             [package]
             name = "app"
             version = "0.1.0"
-            policy = "proven"
+            policy = "safe"
 
             [dependencies]
-            dep = { path = "../dep", min_policy = "proven", allow_effects = ["total", "unsafe", "ffi"] }
+            dep = { path = "../dep", min_policy = "safe", allow_effects = ["total", "unsafe", "ffi"] }
             """
         try permissive.write(to: appDir.appendingPathComponent("al.toml"), atomically: true, encoding: .utf8)
         let builtOk = try PackageBuilder.build(packageDir: appDir.path, target: "llvm")
@@ -192,10 +192,10 @@ struct PackageSecurityAuditTests {
             [package]
             name = "app"
             version = "0.1.0"
-            policy = "proven"
+            policy = "safe"
 
             [dependencies]
-            dep = { path = "../dep", min_policy = "proven", allow_effects = ["total"] }
+            dep = { path = "../dep", min_policy = "safe", allow_effects = ["total"] }
             """
         try strict.write(to: appDir.appendingPathComponent("al.toml"), atomically: true, encoding: .utf8)
         #expect(throws: PackageError.self) {

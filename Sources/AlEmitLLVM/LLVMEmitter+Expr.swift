@@ -54,8 +54,8 @@ extension LLVMEmitter {
                     return emitIfValue(cond: cond, thenB: thenB, elseB: elseB, targetType: hint, into: &ir)
                 }
                 let cVal = emitExpr(cond, hint: .bool, into: &ir)
-                let tVal = thenB.trailingExpr.map { emitExpr($0, hint: hint, into: &ir) } ?? "0"
-                let eVal = elseB?.trailingExpr.map { emitExpr($0, hint: hint, into: &ir) } ?? "0"
+                let tVal = thenB.trailingExpr.map { emitCoercedSwitchArmExpr($0, hint: hint, into: &ir) } ?? "0"
+                let eVal = elseB?.trailingExpr.map { emitCoercedSwitchArmExpr($0, hint: hint, into: &ir) } ?? "0"
                 let sel = ir.fresh("sel")
                 let tyIR = llvmType(hint, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
                 ir.emit("\(sel) = select i1 \(cVal), \(tyIR) \(tVal), \(tyIR) \(eVal)")

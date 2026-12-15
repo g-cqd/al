@@ -56,9 +56,10 @@ pub struct Assert {
 
 suite "Assert" {
     test "Assert comparisons and bounds match exact predicates" for v in [0, 5, 10] {
-        Assert.equalsI32(v, v)
+        let vi: i32 = v as i32
+        Assert.equalsI32(vi, vi)
             && Assert.equalsU64(42, 42)
             && Assert.equalsUsize(128, 128)
-            && Assert.inRange(v, from: 0, to: 10)
+            && Assert.inRange(vi, from: 0, to: 10)
     }
 }

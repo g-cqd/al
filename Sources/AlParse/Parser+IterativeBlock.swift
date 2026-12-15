@@ -309,6 +309,12 @@ extension Parser {
             advance()
             if current.kind == .kwIf {
                 advance()
+                if chain.count >= 512 {
+                    throw ParseError(
+                        message: "maximum 'else if' chain depth (512) exceeded",
+                        offset: current.offset
+                    )
+                }
                 let saved = disallowTrailingBlock
                 disallowTrailingBlock = true
                 let nextCond = try parseExpr()

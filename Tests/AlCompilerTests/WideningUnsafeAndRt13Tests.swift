@@ -217,4 +217,81 @@ struct WideningUnsafeAndRt13Tests {
         #expect(swift.contains("return try key.withUnsafeBytes"))
         #expect(swift.contains("return try nonce.withUnsafeBytes"))
     }
+
+    @Test(
+        "RT-15 C-1..M-5: self.port refinement, call/index narrowing, 5000 else-if cap, branch widening & unsafe receipt"
+    )
+    func testRt15SecurityFixes() throws {
+        // C-1: self.port = 0 inside struct method must fail refinement check
+        let selfPortBad = """
+            proven mod probe.rt15_c1
+            pub type Port = u16 where value >= 1 && value <= 65535
+            pub struct Config {
+                pub var port: Port
+                pub fun breakSelf(mut self) spec { effects no_alloc, no_recursion } {
+                    self.port = 0
+                }
+            }
+            """
+        #expect(!Checker.check(try Parser.parse(selfPortBad)).isValid)
+
+        // C-2: call arg & span index narrowing must be rejected
+        let callIdxNarrow = """
+            proven mod probe.rt15_c2
+            pub fun takeU8(_ x: u8) -> u8 spec { effects no_alloc, no_recursion } { x }
+            pub fun testCall(_ big: u64) -> u8 spec { effects no_alloc, no_recursion } { takeU8(big) }
+            pub fun testIndex(_ big: u64) -> u8 spec { effects no_alloc, no_recursion } {
+                var b: Span<u8> = StackBuf.alloc(2)
+                b[0] = big
+                b[0]
+            }
+            """
+        let c2Checked = Checker.check(try Parser.parse(callIdxNarrow))
+        #expect(!c2Checked.isValid)
+        #expect(c2Checked.diagnostics.filter { $0.message.contains("lossy conversion") }.count == 2)
+
+        // C-3: 5000-deep else-if chain throws clean ParseError (zero SIGSEGV)
+        let deepElseIf =
+            "mod f\npub fun x(_ c: bool) -> u64 { if c { 1 } "
+            + String(repeating: "else if c { 1 } ", count: 5000) + "else { 0 } }"
+        #expect(throws: ParseError.self) { _ = try Parser.parse(deepElseIf) }
+
+        // H-4: branch widening `c ? a : b` (u8 vs u64) verifies AND executes cleanly
+        let branchWiden = """
+            proven mod probe.rt15_h4
+            pub fun branchWiden(_ c: bool, _ a: u8, _ b: u64) -> u64
+            spec {
+                effects no_alloc, no_recursion
+                requires a == 200 && b == 1000
+                ensures c ? (result == 200) : (result == 1000)
+            } {
+                c ? a : b
+            }
+            pub fun main() -> i32 spec { effects no_alloc, no_recursion } {
+                (branchWiden(true, 200, 1000) == 200 && branchWiden(false, 200, 1000) == 1000) ? 0 : 1
+            }
+            """
+        let h4Checked = Checker.check(try Parser.parse(branchWiden))
+        #expect(h4Checked.isValid, "unexpected errors: \(h4Checked.diagnostics)")
+        #expect(Verifier.verify(h4Checked).allProven)
+        #expect(try LLVMOrcSession.runMain(checked: h4Checked) == 0)
+
+        // M-5: proven mod function with `effects unsafe` is deferred, never stamped `proven`
+        let unsafeProven = """
+            proven mod probe.rt15_m5
+            pub fun writeMem(_ addr: u64) -> u64 spec { effects unsafe, no_alloc, no_recursion } {
+                unsafe { RawBuf.store_u8(addr, at: 0, 0x41) }
+                0
+            }
+            """
+        let m5Checked = Checker.check(try Parser.parse(unsafeProven))
+        #expect(m5Checked.isValid)
+        let m5Report = Verifier.verify(m5Checked)
+        #expect(!m5Report.allProven)
+        #expect(
+            m5Report.receipts.contains {
+                $0.functionName == "writeMem" && $0.status == .deferred(reason: "unsafe-runtime-checked")
+            }
+        )
+    }
 }

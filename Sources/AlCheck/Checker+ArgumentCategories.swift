@@ -107,12 +107,23 @@ extension Checker {
             }
             if checkNamedTypeMismatch(index: index, name: name, argTy: argTy, paramTy: paramTy, ctx: &ctx) { continue }
             if checkSimdMismatch(index: index, name: name, argTy: argTy, paramTy: paramTy, ctx: &ctx) { continue }
-            guard let argCat = ValueCategory(argTy), let paramCat = ValueCategory(paramTy), argCat != paramCat else {
+            guard let argCat = ValueCategory(argTy), let paramCat = ValueCategory(paramTy) else {
                 continue
             }
-            ctx.error(
-                "argument \(index + 1) of '\(name)' is \(argCat.description) but the parameter expects \(paramCat.description)"
-            )
+            if argCat != paramCat {
+                ctx.error(
+                    "argument \(index + 1) of '\(name)' is \(argCat.description) but the parameter expects \(paramCat.description)"
+                )
+            } else {
+                let argExpr = index < args.count ? args[index].value : nil
+                checkConcreteTypeCompatibility(
+                    expected: paramTy,
+                    actual: argTy,
+                    actualExpr: argExpr,
+                    what: "argument \(index + 1) of '\(name)'",
+                    ctx: &ctx
+                )
+            }
         }
     }
 

@@ -26,7 +26,7 @@ extension Verifier {
             if let value = exit.value { exitEnv["result"] = SMTBinding(smt: value, type: returnType) }
             ctx.spanArrays = exit.spanArrays
             for post in postconditions {
-                let formula = lowerExpr(post.expr, env: exitEnv, ctx: &ctx)
+                let formula = lowerExpr(post.expr, env: exitEnv, ctx: &ctx, hint: .bool)
                 let guarded = exit.guardFormula == "true" ? formula : "(=> \(exit.guardFormula) \(formula))"
                 obligations.append(
                     SMTObligation(name: post.name, formula: guarded, assumptionPrefix: ctx.assumptions.count)
@@ -302,7 +302,7 @@ extension Verifier {
                     ctx.addSafety(name: "span_index_in_bounds", condition: "(bvult \(idxSMT) \(lenSym))")
                 }
                 let elemTy = ctx.spanElemTypes[target] ?? .u8
-                let valSMT = lowerExpr(val, env: env, ctx: &ctx, hint: elemTy)
+                let valSMT = lowerCoercedExpr(val, env: env, ctx: &ctx, targetType: elemTy)
                 let prevArr = ctx.spanArray(for: target, elemType: elemTy)
                 ctx.spanArrays[target] = "(store \(prevArr) \(idxSMT) \(valSMT))"
                 return nil
@@ -353,7 +353,7 @@ extension Verifier {
         let key = "\(target).\(field)"
         let binding = env[key]
         let varType = binding?.type ?? inferExprType(val, env: env, hint: targetType)
-        let rhsSMT = lowerExpr(val, env: env, ctx: &ctx, hint: varType)
+        let rhsSMT = lowerCoercedExpr(val, env: env, ctx: &ctx, targetType: varType)
         if let prev = binding {
             emitAssignOverflowCheck(op: op, lhs: prev.smt, rhs: rhsSMT, type: varType, ctx: &ctx)
         } else if op == .add || op == .sub || op == .mul {

@@ -273,7 +273,7 @@ public enum Verifier {
 
         if let reqs = req.fn.spec?.requires {
             for r in reqs {
-                ctx.assumptions.append("(assert \(lowerExpr(r, env: env, ctx: &ctx)))")
+                ctx.assumptions.append("(assert \(lowerExpr(r, env: env, ctx: &ctx, hint: .bool)))")
             }
         }
         let requiresEnd = ctx.assumptions.count
@@ -471,53 +471,42 @@ extension Verifier {
         return out
     }
 
+    private static func deferredReceipt(_ name: String, _ reason: String) -> FunctionProofReceipt {
+        FunctionProofReceipt(
+            functionName: name,
+            obligationsChecked: 0,
+            status: .deferred(reason: reason),
+            smtHash: reason
+        )
+    }
+
     private static func checkDeferral(_ req: VerifyRequest) -> FunctionProofReceipt? {
-        // An I/O entry point or `effects unsafe` function below `proven` is runtime-checked, not proven; in a
-        // `proven` module it is verified like any other function.
+        // An `effects unsafe` function is NEVER stamped `proven` (even in a `proven` module, because unchecked
+        // `RawBuf` pointer arithmetic is outside the FormalSAT soundness boundary); an I/O entry point below
+        // `proven` is likewise deferred/runtime-checked.
+        if req.fn.spec?.effects.contains(.unsafe) == true {
+            return deferredReceipt(req.qualifiedName, "unsafe-runtime-checked")
+        }
         if req.fn.spec != nil, Checker.keepsRuntimeChecks(req.fn, policy: req.policy) {
-            let reason = req.fn.spec?.effects.contains(.unsafe) == true ? "unsafe-runtime-checked" : "io-entrypoint"
-            return FunctionProofReceipt(
-                functionName: req.qualifiedName,
-                obligationsChecked: 0,
-                status: .deferred(reason: reason),
-                smtHash: reason
-            )
+            return deferredReceipt(req.qualifiedName, "io-entrypoint")
         }
         let hasSpanParam = req.sig.params.contains {
             if case .span = $0.unwrappedSecret { return true }
             return false
         }
         if hasSpanParam && req.policy < .proven && req.fn.spec == nil && req.protocolLaws.isEmpty {
-            return FunctionProofReceipt(
-                functionName: req.qualifiedName,
-                obligationsChecked: 0,
-                status: .deferred(reason: "safe-runtime-bounds"),
-                smtHash: "safe-runtime-bounds"
-            )
+            return deferredReceipt(req.qualifiedName, "safe-runtime-bounds")
         }
         for ty in req.sig.params
         where !isVerifiableParam(ty, layouts: req.structLayouts, enumLayouts: req.enumLayouts) {
-            return FunctionProofReceipt(
-                functionName: req.qualifiedName,
-                obligationsChecked: 0,
-                status: .deferred(reason: "non-bv-deferred"),
-                smtHash: "non-bv-deferred"
-            )
+            return deferredReceipt(req.qualifiedName, "non-bv-deferred")
         }
         let retOK =
             req.sig.returnType.portableBitWidth != nil || req.sig.returnType.unwrappedSecret == .bool
             || req.sig.returnType == .void
             || isUnitEnum(req.sig.returnType, enumLayouts: req.enumLayouts)
             || scalarStructLayout(for: req.sig.returnType, layouts: req.structLayouts) != nil
-        if !retOK {
-            return FunctionProofReceipt(
-                functionName: req.qualifiedName,
-                obligationsChecked: 0,
-                status: .deferred(reason: "non-bv-deferred"),
-                smtHash: "non-bv-deferred"
-            )
-        }
-        return nil
+        return retOK ? nil : deferredReceipt(req.qualifiedName, "non-bv-deferred")
     }
 
     private static func bindParameters(req: VerifyRequest, ctx: inout SMTContext) -> [String: SMTBinding] {

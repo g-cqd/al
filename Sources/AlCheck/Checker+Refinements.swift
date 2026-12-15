@@ -129,7 +129,12 @@ extension Checker {
                         conformances: ext.conformances,
                         whereConstraints: ext.whereConstraints,
                         methods: ext.methods.map {
-                            rewriteFunctionRefinements($0, tables: tables, diagnostics: &diagnostics)
+                            rewriteFunctionRefinements(
+                                $0,
+                                enclosingType: ext.targetTypeName,
+                                tables: tables,
+                                diagnostics: &diagnostics
+                            )
                         }
                     )
                 )
@@ -266,10 +271,10 @@ extension Checker {
                 paramScope.varRefinement[p.name] = aName
                 for pred in pPreds { extraRequires.append(substRefinementVar(pred, replacement: .ident(p.name))) }
             }
-            if case .named(let tn, _) = p.type {
-                paramScope.varStructType[p.name] = tn
-            } else if p.name == "self", let enc = enclosingType {
+            if p.name == "self", let enc = enclosingType {
                 paramScope.varStructType["self"] = enc
+            } else if case .named(let tn, _) = p.type {
+                paramScope.varStructType[p.name] = tn
             }
             return ParamDecl(
                 externalLabel: p.externalLabel,
