@@ -26,55 +26,64 @@ public enum ConstantTimeIRAuditor {
         for sym in ctFns.keys.sorted() {
             let llvmName = sym.replacingOccurrences(of: ".", with: "__")
             guard let block = bodies[llvmName], let fnDecl = ctFns[sym] else { continue }
-            if !block.header.contains("speculative_load_hardening") {
-                violations.append(
-                    ConstantTimeIRViolation(
-                        functionName: sym,
-                        reason: "missing LLVM 'speculative_load_hardening' attribute"
-                    )
-                )
+            let secParams = secretParams(of: fnDecl, structs: checked.structLayouts)
+            var targets: [(name: String, block: (header: String, body: String), needDit: Bool)] = [
+                (sym, block, true)
+            ]
+            if let inner = bodies["\(llvmName)__al_ct_inner"] {
+                targets.append(("\(sym)__al_ct_inner", inner, false))
             }
-            let hasBarrier =
-                platform == .linuxX86_64
-                ? block.body.contains("\"lfence\"")
-                : (block.body.contains("@timingsafe_enable_if_supported") && block.body.contains("\"csdb\""))
-            if !hasBarrier {
-                violations.append(
-                    ConstantTimeIRViolation(
-                        functionName: sym,
-                        reason: "missing hardware timing-safe prologue/epilogue barrier"
+            for t in targets {
+                if !t.block.header.contains("speculative_load_hardening") {
+                    violations.append(
+                        ConstantTimeIRViolation(
+                            functionName: t.name,
+                            reason: "missing LLVM 'speculative_load_hardening' attribute"
+                        )
                     )
-                )
-            }
-            for forbidden in [" sdiv ", " udiv ", " srem ", " urem "] where block.body.contains(forbidden) {
-                violations.append(
-                    ConstantTimeIRViolation(
-                        functionName: sym,
-                        reason: "emits variable-latency instruction '\(forbidden.trimmingCharacters(in: .whitespaces))'"
+                }
+                let hasBarrier =
+                    !t.needDit
+                    || (platform == .linuxX86_64
+                        ? t.block.body.contains("\"lfence\"")
+                        : (t.block.body.contains("@timingsafe_enable_if_supported")
+                            && t.block.body.contains("\"csdb\"")))
+                if !hasBarrier {
+                    violations.append(
+                        ConstantTimeIRViolation(
+                            functionName: t.name,
+                            reason: "missing hardware timing-safe prologue/epilogue barrier"
+                        )
                     )
-                )
-            }
-            if hasUnmaskedDynamicSpanLoad(in: block.body) {
-                violations.append(
-                    ConstantTimeIRViolation(
-                        functionName: sym,
-                        reason: "missing VellSSLH speculative-load index masking ('%slh_idx') before span load"
+                }
+                for forbidden in [" sdiv ", " udiv ", " srem ", " urem "] where t.block.body.contains(forbidden) {
+                    violations.append(
+                        ConstantTimeIRViolation(
+                            functionName: t.name,
+                            reason:
+                                "emits variable-latency instruction '\(forbidden.trimmingCharacters(in: .whitespaces))'"
+                        )
                     )
-                )
-            }
-            if platform == .darwinArm64,
-                let dmpReg = findPotentialDmpStoreValue(
-                    in: block.body,
-                    secretParamNames: secretParams(of: fnDecl, structs: checked.structLayouts)
-                )
-            {
-                violations.append(
-                    ConstantTimeIRViolation(
-                        functionName: sym,
-                        reason:
-                            "potential Apple Silicon DMP (GoFetch) 64-bit secret store '\(dmpReg)' without 52-bit bound mask (< (1 << 52))"
+                }
+                if hasUnmaskedDynamicSpanLoad(in: t.block.body) {
+                    violations.append(
+                        ConstantTimeIRViolation(
+                            functionName: t.name,
+                            reason: "missing VellSSLH speculative-load index masking ('%slh_idx') before span load"
+                        )
                     )
-                )
+                }
+                if platform == .darwinArm64,
+                    let dmpReg = findPotentialDmpStoreValue(in: t.block.body, secretParamNames: secParams)
+                {
+                    violations.append(
+                        ConstantTimeIRViolation(
+                            functionName: t.name,
+                            reason:
+                                "potential Apple Silicon DMP (GoFetch) 64-bit secret store '\(dmpReg)' without 52-bit bound mask (< (1 << 52))"
+                        )
+                    )
+                }
             }
         }
         return violations

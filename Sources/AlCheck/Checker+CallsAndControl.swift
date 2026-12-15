@@ -27,7 +27,7 @@ extension Checker {
         args: [CallArg],
         ctx: inout FunctionContext
     ) -> AlType? {
-        if let bitMathTy = checkBitsOrMathIntrinsic(base: baseName, method: methodName) {
+        if let bitMathTy = validateBitsOrMathIntrinsic(base: baseName, method: methodName, args: args, ctx: &ctx) {
             return bitMathTy
         }
         if baseName == "ConstantTime" {

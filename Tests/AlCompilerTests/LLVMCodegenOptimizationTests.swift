@@ -186,4 +186,84 @@ struct LLVMCodegenOptimizationTests {
             )
         #endif
     }
+
+    @Test("RT-2 fixes: Bits/Math arity+type checks, native method nocapture, makeSpanU64 align guard & Simd tbl/rotl")
+    func rt2FixesAndSimdVectorOps() throws {
+        let rt2BadSrc = """
+            mod probe.rt2_bad_bits
+            pub fun badArity() -> u32 { Bits.popcount32() }
+            pub fun badType(_ s: Span<u8>) -> u32 { Bits.popcount32(s) }
+            pub fun badFma(_ a: u64, _ b: u64, _ c: u64) -> f64 { Math.fma64(a, b, c) }
+            """
+        let rt2BadChecked = Checker.check(try Parser.parse(rt2BadSrc))
+        #expect(!rt2BadChecked.isValid)
+        #expect(
+            rt2BadChecked.diagnostics.contains { $0.functionName == "badArity" && $0.message.contains("expects 1") }
+        )
+        #expect(
+            rt2BadChecked.diagnostics.contains {
+                $0.functionName == "badType" && $0.message.contains("requires integer")
+            }
+        )
+        #expect(
+            rt2BadChecked.diagnostics.contains {
+                $0.functionName == "badFma" && $0.message.contains("requires floating-point")
+            }
+        )
+
+        let rt2NocapSrc = """
+            draft mod probe.rt2_nc
+            pub struct SafeHolder { pub let x: u64; pub fun save(self) -> u64 { self.x } }
+            pub struct EvilHolder { pub let x: u64; pub native fun save(self, _ s: Span<u8>) -> i32 }
+            pub fun outer(_ s: Span<u8>, _ e: EvilHolder) -> i32 { e.save(s) }
+            pub fun makeUnaligned(_ bytes: Span<u8>) -> u64 {
+                let odd: Span<u64> = RawBuf.makeSpanU64(RawBuf.pointerToU64(bytes) +% 1, count: 1)
+                odd[0]
+            }
+            """
+        let rt2NocapChecked = Checker.check(try Parser.parse(rt2NocapSrc))
+        #expect(rt2NocapChecked.isValid, "unexpected errors: \(rt2NocapChecked.diagnostics)")
+        let rt2IR = LLVMEmitter.emit(rt2NocapChecked)
+        // Native method collision with SafeHolder.save MUST withhold `nocapture`!
+        #expect(rt2IR.contains("define i32 @outer(ptr readonly %s.ptr, i64 noundef %s.count"))
+        // RawBuf.makeSpanU64 MUST emit alignment trap guard `(addr & 7) == 0`!
+        #expect(rt2IR.contains("and i64 %"))
+        #expect(rt2IR.contains(", 7"))
+        #expect(rt2IR.contains("call void @llvm.trap()"))
+
+        // 3. `Simd16<u8>.tbl` + `Simd4<u32>.rotl` / `rotate_lanes` + `ChaCha20.blockSimd` match RFC 8439 bit-for-bit!
+        let simdSrc = """
+            mod probe.t9_simd_tbl
+            use al.std.crypto.chacha20
+            pub fun testSimd() -> i32 {
+                let tab: Simd16<u8> = Simd16<u8>.make(
+                    10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160
+                )
+                let idx: Simd16<u8> = Simd16<u8>.make(3, 0, 15, 16, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13)
+                let looked: Simd16<u8> = tab.tbl(idx)
+                let v: Simd4<u32> = Simd4<u32>.make(0x0001_0002, 0x0003_0004, 0x0005_0006, 0x0007_0008)
+                let rot: Simd4<u32> = v.rotl(16)
+                let shf: Simd4<u32> = v.rotate_lanes(1)
+                let okTbl: bool = looked.lane(0) == 40 && looked.lane(1) == 10 && looked.lane(2) == 160 && looked.lane(3) == 0
+                let okRot: bool = rot.lane(0) == 0x0002_0001 && shf.lane(0) == 0x0003_0004 && shf.lane(3) == 0x0001_0002
+                var key = Span<u8>(capacity: 32)
+                for i in 0..32 { key[i] = i as u8 }
+                var nonce = Span<u8>(capacity: 12)
+                for i in 0..12 { nonce[i] = 0 }
+                nonce[3] = 0x09; nonce[7] = 0x4a
+                var outScalar = Span<u8>(capacity: 64)
+                var outSimd = Span<u8>(capacity: 64)
+                ChaCha20.block(key, counter: 1, nonce, mut outScalar)
+                ChaCha20.blockSimd(key, counter: 1, nonce, mut outSimd)
+                var matchAll: bool = true
+                for i in 0..64 { if outScalar[i] != outSimd[i] { matchAll = false } }
+                (okTbl && okRot && matchAll) ? 0 : 1
+            }
+            pub fun main() -> i32 { testSimd() }
+            """
+        let root = TestSupport.repoRoot
+        let simdChecked = Checker.check(ModuleLoader.resolve(try Parser.parse(simdSrc), searchRoots: [root.path]))
+        #expect(simdChecked.isValid, "unexpected errors: \(simdChecked.diagnostics)")
+        #expect(try LLVMOrcSession.runMain(checked: simdChecked) == 0)
+    }
 }

@@ -2,7 +2,7 @@ internal import AlParse
 
 /// Borrow-generation tracking, `local struct` / `.utf8` invalidation, and single-input `Span` return provenance.
 extension Checker {
-    /// Returns the result type of built-in hardware `Bits.*` and `Math.fma*` intrinsics.
+    /// Validates and returns the result type of built-in hardware `Bits.*` and `Math.fma*` intrinsics.
     public static func checkBitsOrMathIntrinsic(base: String, method: String) -> AlType? {
         if base == "Bits" {
             switch method {
@@ -17,6 +17,44 @@ extension Checker {
             return method == "fma32" ? .f32 : (method == "fma64" ? .f64 : nil)
         }
         return nil
+    }
+
+    static func validateBitsOrMathIntrinsic(
+        base: String,
+        method: String,
+        args: [CallArg],
+        ctx: inout FunctionContext
+    ) -> AlType? {
+        guard let retTy = checkBitsOrMathIntrinsic(base: base, method: method) else { return nil }
+        let expectedParams: [AlType]
+        if base == "Bits" {
+            let isRotate = method.hasPrefix("rotate")
+            expectedParams = isRotate ? [retTy, retTy] : [retTy]
+        } else {
+            expectedParams = [retTy, retTy, retTy]
+        }
+        if args.count != expectedParams.count {
+            ctx.error("\(base).\(method) expects \(expectedParams.count) argument(s), got \(args.count)")
+            return retTy
+        }
+        for (idx, (arg, expTy)) in zip(args, expectedParams).enumerated() {
+            let argTy = checkExpr(arg.value, ctx: &ctx)
+            let actual = argTy.unwrappedSecret
+            if base == "Bits" {
+                if !actual.isInt {
+                    ctx.error(
+                        "\(base).\(method) argument \(idx + 1) requires integer type '\(expTy)', got '\(actual)'"
+                    )
+                }
+            } else {
+                if actual != .f32 && actual != .f64 {
+                    ctx.error(
+                        "\(base).\(method) argument \(idx + 1) requires floating-point type '\(expTy)', got '\(actual)'"
+                    )
+                }
+            }
+        }
+        return retTy
     }
 
     static func isNonEscapingType(_ ty: AlType, ctx: FunctionContext) -> Bool {

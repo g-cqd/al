@@ -151,6 +151,7 @@ pub struct Sha256: CryptographicDigest {
         }
         h[0] = h[0] +% a; h[1] = h[1] +% b; h[2] = h[2] +% c; h[3] = h[3] +% d
         h[4] = h[4] +% e; h[5] = h[5] +% f; h[6] = h[6] +% g; h[7] = h[7] +% hh
+        ConstantTime.wipe(mut w)
     }
 
     private fun padAndFinalize(
@@ -179,6 +180,7 @@ pub struct Sha256: CryptographicDigest {
         Sha256.storeBE32(mut blk, at: 56, ((bitLength >> 32) & 0xFFFFFFFF) as u32)
         Sha256.storeBE32(mut blk, at: 60, (bitLength & 0xFFFFFFFF) as u32)
         Sha256.compressBlock(mut h, blk, k)
+        ConstantTime.wipe(mut blk)
     }
 
     /// Computes the FIPS 180-4 SHA-256 digest of `msg[0..total_len)` into `out[0..32)`.

@@ -90,12 +90,12 @@ Every attribute emitted by `AlEmitLLVM` obeys a strict soundness proof obligatio
 | `noundef` | Scalar integer/bool/float params & non-throwing scalar returns | `al` has no uninitialized locals (`StackBuf` zero-inits, all `let`/`var` require initializers) | Aggregate structs/enums with potential padding bytes; throwing return structs |
 | `nonnull` | `self` and `mut` non-Span params | Always backed by a valid caller stack/heap object address | **`Span<T>` `.ptr`** (empty span `count == 0` may be null!), raw `Str` pointers |
 | `noalias` | `mut` scalar/struct params, `mut self`, actor `self` | Checker exclusivity prevents passing the same binding twice as `mut` | **`mut Span<T>`** (until full inter-Span slice exclusivity is proven across all call paths!) |
-| `nocapture` | `self`, `mut` params, and `Span<T>` `.ptr` params | Whole-module inter-procedural fixpoint (`computeMayCapturePointerFunctions`) proves pointer cannot escape | **Withheld** if the function (or transitively any callee) returns a `Span`, calls a `native`/external fn, uses `async let`, `TaskGroup`, `.closure`, or `RawBuf.pointerToU64`/`makeSpan*`/`.ptr` |
+| `nocapture` | `self`, `mut` params, and `Span<T>` `.ptr` params | Whole-module inter-procedural fixpoint (`computeMayCapturePointerFunctions`) proves pointer cannot escape | **Withheld** if the function (or transitively any callee) returns a `Span`, calls a `native` fn/method or external fn, uses `async let`, `TaskGroup`, `.closure`, or `RawBuf.pointerToU64`/`makeSpan*`/`.ptr` |
 | `readonly` | Non-`mut` `self` (non-actor) and non-`mut` `Span<T>` `.ptr` | Immutable borrows cannot write through the pointer | `mut` params, **actor `self`** (mutates embedded `__al_actor_lock`) |
 | `willreturn` / `memory(none)` / `memory(argmem: read)` | Leaf non-diverging pure functions (`LLVMEmitter+Concurrency.swift`) | Requires `!mayDiverge && !hasSideEffect && !hasNativeExterns && !blockHasLoop` | Functions with loops, calls, `div`/`unsafe`/`async`/`io`/`constant_time`, or closure params |
 | `range(iN 0, K+1)` | Unsigned return values in `safe`/`proven`/`sealed` when `spec { ensures result <= K }` is proven | **Never emitted** when `ir.emitRuntimeChecks == true` or in `draft mod` (K1 soundness!) | `draft` modules, unverified/deferred functions, signed types |
 | `nuw` / `nsw` | Checked `+`/`-`/`*` **ONLY** when `ir.emitRuntimeChecks == false` (Formally Proven!) and `forRange` step `add nuw i64 %i, 1` | Proven overflow-free by FormalSAT; `forRange` guards `i < end` (or `i == end` exit before step for `..=`) | **NEVER** on wrapping `+%`/`-%`/`*%` or unchecked/draft arithmetic (`with.overflow` + `@llvm.trap()` used instead!) |
-| `align N` on `load`/`store` | Typed `Span<T>` scalar loads/stores (`LLVMEmitter+Expr`, `LLVMEmitter+SpanHelpers`) | `N = AlEmitLLVMContracts.scalarByteStride(bitWidth)` (`1`/`2`/`4`/`8`) for `StackBuf`/`HeapBuf`/typed spans | **`align 1` forced** on `RawBuf.makeSpan*`-derived spans (`unalignedSpans` tracking — prevents unaligned load/store UB!); `RawBuf.load_simd16` stays `align 1` |
+| `align N` on `load`/`store` | Typed `Span<T>` scalar loads/stores (`LLVMEmitter+Expr`, `LLVMEmitter+SpanHelpers`) | `N = AlEmitLLVMContracts.scalarByteStride(bitWidth)` (`1`/`2`/`4`/`8`); `RawBuf.makeSpanU32` / `makeSpanU64` enforce `(addr & (align - 1)) == 0 || len == 0` via `@llvm.trap()` at construction so alignment holds across calls & `local struct` fields! | `Simd*.load`/`store` uses source `Span` element alignment (`align 1` for `Span<u8>`), `RawBuf.load_simd16` stays `align 1` |
 | `cold` + `!prof !9` (`2000:1`) | `emitTrapGuard` (`@llvm.trap()`) | Purely an optimization hint (block placement + register allocation); semantics identical whether hint is honored or ignored | Never changes control-flow semantics |
 | Strict IEEE-754 + explicit `Math.fma32`/`fma64` | Scalar `fadd`/`fsub`/`fmul` have **no** `contract`/`fast` flags; `Math.fma32`/`fma64` emit `@llvm.fma.f32`/`f64` | Guarantees bit-exact `-O0` == `-O3` floating-point equivalence while giving explicit single-rounding hardware `fmadd` where desired | Never silently alters rounding across optimization levels |
 
@@ -128,6 +128,9 @@ Implemented in `Sources/AlEmitLLVM/LLVMEmitter+BitMath.swift` and type-checked i
 | `Bits.popcount32(x)` / `popcount64(x)` | `@llvm.ctpop.i32/i64(x)` | `fmov + cnt + addv` | `popcnt` | Total |
 | `Bits.byteSwap32(x)` / `byteSwap64(x)` | `@llvm.bswap.i32/i64(x)` | `rev` | `bswap` | Total |
 | `Bits.rotateLeft32/64(x, n)` / `rotateRight32/64(x, n)` | `@llvm.fshl`/`@llvm.fshr.i32/i64(x, x, n)` | `ror` / `extr` | `rol` / `ror` | Total (shift count modulo bit-width; never UB!) |
+| `Simd4<u32>.rotl(n)` / `rotr(n)` | `@llvm.fshl.v4i32` / `@llvm.fshr.v4i32` | `rev32.8h` (`n=16`), `shl.4s + usra.4s` | `vprold` / `vpslld+vpsrld+vpor` | Total (modulo 32) |
+| `Simd4<u32>.rotate_lanes(k)` | `shufflevector <4 x i32>` | `ext.16b` (single-cycle NEON) | `pshufd` | Compile-time `k` |
+| `Simd16<u8>.tbl(idx)` | `@llvm.aarch64.neon.tbl1.v16i8` (ARM64) / portable clamped LUT | `tbl.16b` (single-cycle 16-byte LUT) | Portable clamped LUT (or `pshufb`) | Returns `0` for any `idx >= 16` |
 | `Math.fma32(a, b, c)` / `Math.fma64(a, b, c)` | `@llvm.fma.f32`/`f64(a, b, c)` | `fmadd` | `vfmadd213ss/sd` | IEEE-754 single-rounding FMA (`-O0` == `-O3`) |
 
 ---
@@ -138,10 +141,10 @@ Measured on Apple M2 (`arm64-apple-macosx27.2.0`, Homebrew LLVM 23 `libLLVM.dyli
 
 | Workload | Baseline | Optimized | Speedup / ASM Delta |
 |---|---|---|---|
+| **ChaCha20 `xorStreamSimd` (16 MB, full CT + NEON)** (`stdlib/crypto/chacha20.al`) | `2 MB/s` (`1055.9 ms` / 2 MB) | **`420 MB/s`** (`38.0 ms` / 16 MB) | **`~210×` faster!** `Simd4<u32>` NEON `rev32.8h` + `shl/usra` + `ext.16b` + hoisted key/nonce (100% FormalSAT proven, full DIT + SLH, RFC 8439 bit-exact; portable scalar `block`/`xorStream` also sped up **`2.36×`** via `__al_ct_inner` for `al_pure` compatibility!) |
 | **ML-KEM-NTT (500×)** (`stdlib/crypto/ml_kem_ntt.al`) | `182.1 ms` median | **`16.2 ms` median** | **`11.2×` faster (-91.1%)** — inner-CT `__al_ct_inner` eliminates nested `timingsafe_enable/restore` per butterfly while keeping outer DIT + SLH! |
-| **SHA-256 (1 MB)** (`stdlib/crypto/sha256.al`, full CT) | `428.8 ms` median | **`115.4 ms` median** | **`3.72×` faster (-73.1%)** — `0` external calls in `Sha256__compressBlock` (down from 24) + full `effects constant_time` coverage! |
-| **ChaCha20 (2 MB)** (`stdlib/crypto/chacha20.al`, full CT) | `1055.9 ms` median | **`446.5 ms` median** | **`2.36×` faster (-57.7%)** — `ChaCha20__block` drops from `64` BL relocs to `2` (entry/exit DIT only) + `-20.5%` IR lines! |
-| `atomicOnly(20M)` + `saxpy` | `116.4 ms` median | **`101.7 ms` median** | **`1.15×` faster (-12.7%)** — `ldaxr`/`stlxr` -> **`ldaddal`**; `InProcessLLVM` compiles `xar.2d`, `rbit+clz`, `fmadd` natively |
+| **SHA-256 (1 MB, full CT)** (`stdlib/crypto/sha256.al`) | `428.8 ms` median | **`115.4 ms` median** (peaks `84 MB/s`) | **`3.72×` faster (-73.1%)** — `0` external calls in `Sha256__compressBlock` (down from 24) + full `effects constant_time` + stack secret wipes! |
+| `atomicOnly(20M)` + `saxpy` | `116.4 ms` median | **`101.7 ms` median** | **`1.15×` faster (-12.7%)** — `ldaxr`/`stlxr` -> **`ldaddal`**; `InProcessLLVM` compiles `xar.2d`, `rbit+clz`, `fmadd`, `tbl.16b` natively |
 
 ---
 

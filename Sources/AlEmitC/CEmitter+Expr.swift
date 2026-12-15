@@ -149,12 +149,71 @@ extension CEmitter {
                     elseB?.trailingExpr.map { emitExpr($0, isCT: isCT, structNames: structNames, varTypes: varTypes) }
                     ?? "0"
                 return "((\(cStr)) ? (\(tStr)) : (\(eStr)))"
+            case .call(.member(.ident("Bits"), let m), _, let args):
+                return emitCBitsIntrinsic(
+                    method: m,
+                    args: args,
+                    isCT: isCT,
+                    structNames: structNames,
+                    varTypes: varTypes
+                )
+            case .call(.member(.ident("Math"), let m), _, let args) where m == "fma32" || m == "fma64":
+                guard args.count >= 3 else { return "0" }
+                let a = emitExpr(args[0].value, isCT: isCT, structNames: structNames, varTypes: varTypes)
+                let b = emitExpr(args[1].value, isCT: isCT, structNames: structNames, varTypes: varTypes)
+                let c = emitExpr(args[2].value, isCT: isCT, structNames: structNames, varTypes: varTypes)
+                return m == "fma32" ? "__builtin_fmaf((\(a)), (\(b)), (\(c)))" : "__builtin_fma((\(a)), (\(b)), (\(c)))"
             case .call(let callee, _, let args):
                 let argStr = args.map { emitExpr($0.value, isCT: isCT, structNames: structNames, varTypes: varTypes) }
                     .joined(separator: ", ")
                 return "\(emitExpr(callee, isCT: isCT, structNames: structNames, varTypes: varTypes))(\(argStr))"
             case .moveExpr(let i), .mutExpr(let i), .tryExpr(let i), .tryPropagate(let i):
                 return emitExpr(i, isCT: isCT, structNames: structNames, varTypes: varTypes)
+            default:
+                return "0"
+        }
+    }
+
+    private static func emitCBitsIntrinsic(
+        method: String,
+        args: [CallArg],
+        isCT: Bool,
+        structNames: Set<String>,
+        varTypes: [String: AlType]
+    ) -> String {
+        guard let a0Expr = args.first?.value else { return "0" }
+        let a0 = emitExpr(a0Expr, isCT: isCT, structNames: structNames, varTypes: varTypes)
+        let a1 =
+            args.count >= 2 ? emitExpr(args[1].value, isCT: isCT, structNames: structNames, varTypes: varTypes) : "0"
+        switch method {
+            case "trailingZeros32":
+                return "((uint32_t)((\(a0)) == 0u ? 32u : (uint32_t)__builtin_ctz((uint32_t)(\(a0)))))"
+            case "trailingZeros64":
+                return "((uint64_t)((\(a0)) == 0ULL ? 64ULL : (uint64_t)__builtin_ctzll((uint64_t)(\(a0)))))"
+            case "leadingZeros32":
+                return "((uint32_t)((\(a0)) == 0u ? 32u : (uint32_t)__builtin_clz((uint32_t)(\(a0)))))"
+            case "leadingZeros64":
+                return "((uint64_t)((\(a0)) == 0ULL ? 64ULL : (uint64_t)__builtin_clzll((uint64_t)(\(a0)))))"
+            case "popcount32":
+                return "((uint32_t)__builtin_popcount((uint32_t)(\(a0))))"
+            case "popcount64":
+                return "((uint64_t)__builtin_popcountll((uint64_t)(\(a0))))"
+            case "byteSwap32":
+                return "((uint32_t)__builtin_bswap32((uint32_t)(\(a0))))"
+            case "byteSwap64":
+                return "((uint64_t)__builtin_bswap64((uint64_t)(\(a0))))"
+            case "rotateLeft32":
+                return
+                    "((uint32_t)((((uint32_t)(\(a0))) << (((uint32_t)(\(a1))) & 31u)) | (((uint32_t)(\(a0))) >> ((32u - (((uint32_t)(\(a1))) & 31u)) & 31u))))"
+            case "rotateLeft64":
+                return
+                    "((uint64_t)((((uint64_t)(\(a0))) << (((uint64_t)(\(a1))) & 63ULL)) | (((uint64_t)(\(a0))) >> ((64ULL - (((uint64_t)(\(a1))) & 63ULL)) & 63ULL))))"
+            case "rotateRight32":
+                return
+                    "((uint32_t)((((uint32_t)(\(a0))) >> (((uint32_t)(\(a1))) & 31u)) | (((uint32_t)(\(a0))) << ((32u - (((uint32_t)(\(a1))) & 31u)) & 31u))))"
+            case "rotateRight64":
+                return
+                    "((uint64_t)((((uint64_t)(\(a0))) >> (((uint64_t)(\(a1))) & 63ULL)) | (((uint64_t)(\(a0))) << ((64ULL - (((uint64_t)(\(a1))) & 63ULL)) & 63ULL))))"
             default:
                 return "0"
         }
