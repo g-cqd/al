@@ -1,6 +1,7 @@
 internal import AlCheck
 internal import AlEmitLLVM
 internal import AlLink
+internal import AlLint
 internal import AlParse
 internal import AlVerify
 internal import Foundation
@@ -262,5 +263,67 @@ struct AlStyleTests {
             #expect(r3.count == 1 && r3[0].passed)
             #expect(try String(contentsOfFile: victim, encoding: .utf8) == "KEEP_ME")
         #endif
+    }
+
+    @Test("AlLinter honors unified // style: directives with mandatory -- <reason> and fails closed on typos")
+    func alLinterHonorsUnifiedStyleDirectives() throws {
+        // 1. File > 350 lines suppressed ONLY when `-- <reason>` is provided
+        let padding = String(repeating: "// pad\n", count: 355)
+        let suppressedFile = """
+            // style:disable:file lint file_length -- one statement per line; split tracked
+            mod probe.big_ok
+            \(padding)
+            pub fun ok() -> u32 { 1 }
+            """
+        let supMod = try Parser.parse(suppressedFile)
+        #expect(AlLinter.lint(source: suppressedFile, module: supMod).isEmpty)
+
+        // Missing `-- <reason>` MUST NOT suppress `file_length`
+        let missingReason = """
+            // style:disable:file lint file_length
+            mod probe.big_no_reason
+            \(padding)
+            pub fun ok() -> u32 { 1 }
+            """
+        let mrViol = AlLinter.lint(source: missingReason, module: try Parser.parse(missingReason))
+        #expect(mrViol.contains { $0.rule == "file_length" })
+
+        // Typo rule name MUST fail closed and still flag `file_length`
+        let typoRule = """
+            // style:disable:file lint file_len -- typo must fail closed
+            mod probe.big_typo
+            \(padding)
+            pub fun ok() -> u32 { 1 }
+            """
+        let typoViol = AlLinter.lint(source: typoRule, module: try Parser.parse(typoRule))
+        #expect(typoViol.contains { $0.rule == "file_length" })
+
+        // 2. Per-function `// style:disable:next lint function_body_length -- <reason>` suppresses ONLY that function
+        let fnBody = String(repeating: "    let _x: u32 = 1\n", count: 85)
+        let bigFnSuppressed = """
+            mod probe.big_fn_ok
+            // style:disable:next lint function_body_length -- unrolled crypto block; split tracked
+            pub fun bigBlock() -> u32 {
+            \(fnBody)
+                0
+            }
+            """
+        #expect(AlLinter.lint(source: bigFnSuppressed, module: try Parser.parse(bigFnSuppressed)).isEmpty)
+
+        // If a SECOND oversized function lacks a directive, `function_length` MUST still fire!
+        let secondUnsuppressed = """
+            mod probe.big_fn_two
+            // style:disable:next lint function_body_length -- first is suppressed
+            pub fun firstBig() -> u32 {
+            \(fnBody)
+                0
+            }
+            pub fun secondBig() -> u32 {
+            \(fnBody)
+                0
+            }
+            """
+        let secondViol = AlLinter.lint(source: secondUnsuppressed, module: try Parser.parse(secondUnsuppressed))
+        #expect(secondViol.contains { $0.rule == "function_length" })
     }
 }
