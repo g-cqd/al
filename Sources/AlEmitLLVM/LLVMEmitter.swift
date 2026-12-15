@@ -41,6 +41,7 @@ public enum LLVMEmitter {
         /// Functions whose pointer parameters may be captured (directly or transitively through callees,
         /// native FFI, `async let`, `TaskGroup`, closures, `RawBuf.pointerToU64`, or `Span` returns).
         let mayCapturePointerParams: Set<String>
+        let impureFunctions: Set<String>
         let ctFunctions: Set<String>
         let platform: TargetPlatform
         var debugInfo: DebugMetadataBuilder?
@@ -168,11 +169,13 @@ public enum LLVMEmitter {
         let dbg = debugSourcePath.map(DebugMetadataBuilder.init(sourcePath:))
         let ctFunctions = collectConstantTimeFunctions(in: checked)
         let mayCapture = computeMayCapturePointerFunctions(in: checked, nativeFns: nativeFns)
+        let impureFns = computeImpureOrDivergingFunctions(in: checked, nativeFns: nativeFns)
         var ctx = EmitContext(
             checked: checked,
             allSigs: allSigs,
             nativeFns: nativeFns,
             mayCapturePointerParams: mayCapture,
+            impureFunctions: impureFns,
             ctFunctions: ctFunctions,
             platform: platform,
             debugInfo: dbg
@@ -458,6 +461,7 @@ extension LLVMEmitter {
             into: &ir
         )
         emitFunctionPrologueGuards(fn, into: &ir)
+        emitVerifiedRequiresAssumes(fn, policy: ctx.checked.module.policy, into: &ir)
 
         let retTy: String =
             if let thrownTy = sig.thrownType {
@@ -478,11 +482,19 @@ extension LLVMEmitter {
         } else {
             retAttrs = returnAttributes(for: fn, returnType: sig.returnType, policy: ctx.checked.module.policy)
         }
-        let linkage = (spec.forceInternalLinkage || fn.visibility == .private) ? "internal " : ""
+        let linkage =
+            (spec.forceInternalLinkage || fn.visibility == .private)
+            ? "internal "
+            : (ctx.platform == .linuxX86_64 ? "dso_local " : "")
         let fnAttrs =
             spec.forceSchemaSafe
             ? "nounwind noinline"
-            : functionAttributes(for: fn, sig: sig, hasNativeExterns: !ctx.nativeFns.isEmpty)
+            : functionAttributes(
+                for: fn,
+                sig: sig,
+                emitRuntimeChecks: ir.emitRuntimeChecks,
+                isImpure: ctx.impureFunctions.contains(qualifiedName)
+            )
         var out =
             "define \(linkage)\(retAttrs)\(retTy) @\(llvmSym)(\(paramDecls.joined(separator: ", "))) local_unnamed_addr \(fnAttrs)\(dbgTag) {\n"
         out += "__al_entry:\n"

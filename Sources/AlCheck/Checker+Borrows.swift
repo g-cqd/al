@@ -178,10 +178,31 @@ extension Checker {
                     ctx.error("'rotate_lanes()' requires 1 integer shift argument, got '\(got)'")
                 }
                 return wrap(.simd(lanes: lanes, elem: elem))
+            case "bswap", "sha256su0", "sha256h", "sha256h2", "sha256su1", "aese", "aesd", "aesmc", "aesimc":
+                return validateSimdCryptoInstanceMethod(
+                    lanes: lanes,
+                    elem: elem,
+                    method: method,
+                    argTypes: argTypes,
+                    wrap: wrap,
+                    ctx: &ctx
+                )
+            default: return wrap(.simd(lanes: lanes, elem: elem))
+        }
+    }
+
+    private static func validateSimdCryptoInstanceMethod(
+        lanes: Int,
+        elem: AlType,
+        method: String,
+        argTypes: [AlType],
+        wrap: (AlType) -> AlType,
+        ctx: inout FunctionContext
+    ) -> AlType {
+        switch method {
             case "bswap":
-                let okElem =
-                    (lanes == 4 && elem.unwrappedSecret == .u32) || (lanes == 2 && elem.unwrappedSecret == .u64)
-                if !okElem {
+                let ok = (lanes == 4 && elem.unwrappedSecret == .u32) || (lanes == 2 && elem.unwrappedSecret == .u64)
+                if !ok {
                     ctx.error(
                         "'bswap()' is only supported on 'Simd4<u32>' or 'Simd2<u64>' (not 'Simd\(lanes)<\(elem)>')"
                     )
@@ -209,7 +230,51 @@ extension Checker {
                     ctx: &ctx
                 )
                 return wrap(.simd(lanes: 4, elem: .u32))
-            default: return wrap(.simd(lanes: lanes, elem: elem))
+            case "aese", "aesd":
+                validateSimd16U8Crypto(
+                    lanes: lanes,
+                    elem: elem,
+                    method: method,
+                    expectedArgs: 1,
+                    argTypes: argTypes,
+                    ctx: &ctx
+                )
+                return wrap(.simd(lanes: 16, elem: .u8))
+            default:
+                validateSimd16U8Crypto(
+                    lanes: lanes,
+                    elem: elem,
+                    method: method,
+                    expectedArgs: 0,
+                    argTypes: argTypes,
+                    ctx: &ctx
+                )
+                return wrap(.simd(lanes: 16, elem: .u8))
+        }
+    }
+
+    private static func validateSimd16U8Crypto(
+        lanes: Int,
+        elem: AlType,
+        method: String,
+        expectedArgs: Int,
+        argTypes: [AlType],
+        ctx: inout FunctionContext
+    ) {
+        if !(lanes == 16 && elem.unwrappedSecret == .u8) {
+            ctx.error("'\(method)()' is only supported on 'Simd16<u8>' (not 'Simd\(lanes)<\(elem)>')")
+            return
+        }
+        if argTypes.count != expectedArgs {
+            ctx.error(
+                "'Simd16<u8>.\(method)()' requires \(expectedArgs) 'Simd16<u8>' argument(s), got \(argTypes.count)"
+            )
+            return
+        }
+        for (idx, aTy) in argTypes.enumerated() where aTy.unwrappedSecret != .simd(lanes: 16, elem: .u8) {
+            ctx.error(
+                "'Simd16<u8>.\(method)()' argument \(idx + 1) requires 'Simd16<u8>', got '\(aTy.unwrappedSecret)'"
+            )
         }
     }
 

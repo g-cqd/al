@@ -82,9 +82,206 @@ extension LLVMEmitter {
                     )
                 }
                 return res
+            case "aese", "aesd", "aesmc", "aesimc":
+                return emitSimdAesOp(op, method: method, args: args, into: &ir)
             default:
                 return nil
         }
+    }
+
+    private static func emitSimdAesOp(
+        _ op: SimdOperand,
+        method: String,
+        args: [CallArg],
+        into ir: inout IRBuilder
+    ) -> String {
+        guard op.lanes == 16, op.elem == .u8 else { return op.lhs }
+        if method == "aese" || method == "aesd" {
+            guard let keyExpr = args.first?.value else { return op.lhs }
+            let keyVal = emitExpr(keyExpr, hint: op.simdTy, into: &ir)
+            let isDec = method == "aesd"
+            let res = ir.fresh(isDec ? "vaesd" : "vaese")
+            if isArm64Platform(ir.platform) {
+                let intr = isDec ? "llvm.aarch64.crypto.aesd" : "llvm.aarch64.crypto.aese"
+                ir.runtime.simdIntrinsics.insert(
+                    "declare <16 x i8> @\(intr)(<16 x i8>, <16 x i8>) nounwind readnone"
+                )
+                ir.emit("\(res) = call <16 x i8> @\(intr)(<16 x i8> \(op.lhs), <16 x i8> \(keyVal))")
+            } else {
+                let sym = isDec ? "__al_aesd" : "__al_aese"
+                ir.runtime.simdIntrinsics.insert(
+                    "declare <16 x i8> @llvm.fshl.v16i8(<16 x i8>, <16 x i8>, <16 x i8>) nounwind readnone"
+                )
+                ir.runtime.simdHelpers["__al_aes_gf_mul"] = portableAesGfMulHelperIR()
+                ir.runtime.simdHelpers["__al_aes_gf_inv"] = portableAesGfInvHelperIR()
+                ir.runtime.simdHelpers[sym] = portableAesRoundHelperIR(isDec: isDec)
+                ir.emit("\(res) = call <16 x i8> @\(sym)(<16 x i8> \(op.lhs), <16 x i8> \(keyVal))")
+            }
+            return res
+        }
+        let isInv = method == "aesimc"
+        let res = ir.fresh(isInv ? "vaesimc" : "vaesmc")
+        if isArm64Platform(ir.platform) {
+            let intr = isInv ? "llvm.aarch64.crypto.aesimc" : "llvm.aarch64.crypto.aesmc"
+            ir.runtime.simdIntrinsics.insert("declare <16 x i8> @\(intr)(<16 x i8>) nounwind readnone")
+            ir.emit("\(res) = call <16 x i8> @\(intr)(<16 x i8> \(op.lhs))")
+        } else {
+            let sym = isInv ? "__al_aesimc" : "__al_aesmc"
+            ir.runtime.simdHelpers["__al_aesmc"] = portableAesMcHelperIR()
+            if isInv { ir.runtime.simdHelpers["__al_aesimc"] = portableAesImcHelperIR() }
+            ir.emit("\(res) = call <16 x i8> @\(sym)(<16 x i8> \(op.lhs))")
+        }
+        return res
+    }
+
+    /// Constant-time, zero-table-lookup vectorized GF(2^8) multiplication (`x^8+x^4+x^3+x+1`, `0x1b`) over 16 lanes.
+    private static func portableAesGfMulHelperIR() -> String {
+        let splat1 = "<i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1>"
+        let splat7 = "<i8 7, i8 7, i8 7, i8 7, i8 7, i8 7, i8 7, i8 7, i8 7, i8 7, i8 7, i8 7, i8 7, i8 7, i8 7, i8 7>"
+        let splat1b =
+            "<i8 27, i8 27, i8 27, i8 27, i8 27, i8 27, i8 27, i8 27, i8 27, i8 27, i8 27, i8 27, i8 27, i8 27, i8 27, i8 27>"
+        var lines: [String] = [
+            "define internal <16 x i8> @__al_aes_gf_mul(<16 x i8> %a0, <16 x i8> %b0) nounwind readnone speculative_load_hardening {",
+            "entry:"
+        ]
+        var (a, b, p) = ("%a0", "%b0", "zeroinitializer")
+        for i in 0 ..< 8 {
+            lines.append("  %bit\(i) = shl <16 x i8> \(b), \(splat7)")
+            lines.append("  %msk\(i) = ashr <16 x i8> %bit\(i), \(splat7)")
+            lines.append("  %term\(i) = and <16 x i8> \(a), %msk\(i)")
+            lines.append("  %p\(i) = xor <16 x i8> \(p), %term\(i)")
+            p = "%p\(i)"
+            if i < 7 {
+                lines.append("  %hi\(i) = ashr <16 x i8> \(a), \(splat7)")
+                lines.append("  %red\(i) = and <16 x i8> %hi\(i), \(splat1b)")
+                lines.append("  %sh\(i) = shl <16 x i8> \(a), \(splat1)")
+                lines.append("  %na\(i) = xor <16 x i8> %sh\(i), %red\(i)")
+                lines.append("  %nb\(i) = lshr <16 x i8> \(b), \(splat1)")
+                a = "%na\(i)"
+                b = "%nb\(i)"
+            }
+        }
+        lines.append("  ret <16 x i8> \(p)")
+        lines.append("}")
+        return lines.joined(separator: "\n")
+    }
+
+    /// Constant-time GF(2^8) multiplicative inverse `x^254` (`inv(0) = 0`) via 11-step Fermat addition chain.
+    private static func portableAesGfInvHelperIR() -> String {
+        """
+        define internal <16 x i8> @__al_aes_gf_inv(<16 x i8> %x) nounwind readnone speculative_load_hardening {
+        entry:
+          %x2 = call <16 x i8> @__al_aes_gf_mul(<16 x i8> %x, <16 x i8> %x)
+          %x3 = call <16 x i8> @__al_aes_gf_mul(<16 x i8> %x2, <16 x i8> %x)
+          %x6 = call <16 x i8> @__al_aes_gf_mul(<16 x i8> %x3, <16 x i8> %x3)
+          %x12 = call <16 x i8> @__al_aes_gf_mul(<16 x i8> %x6, <16 x i8> %x6)
+          %x15 = call <16 x i8> @__al_aes_gf_mul(<16 x i8> %x12, <16 x i8> %x3)
+          %x30 = call <16 x i8> @__al_aes_gf_mul(<16 x i8> %x15, <16 x i8> %x15)
+          %x60 = call <16 x i8> @__al_aes_gf_mul(<16 x i8> %x30, <16 x i8> %x30)
+          %x120 = call <16 x i8> @__al_aes_gf_mul(<16 x i8> %x60, <16 x i8> %x60)
+          %x240 = call <16 x i8> @__al_aes_gf_mul(<16 x i8> %x120, <16 x i8> %x120)
+          %x252 = call <16 x i8> @__al_aes_gf_mul(<16 x i8> %x240, <16 x i8> %x12)
+          %x254 = call <16 x i8> @__al_aes_gf_mul(<16 x i8> %x252, <16 x i8> %x2)
+          ret <16 x i8> %x254
+        }
+        """
+    }
+
+    /// Portable constant-time ARMv8 `AESE` (`AddRoundKey -> ShiftRows -> SubBytes`) or
+    /// `AESD` (`AddRoundKey -> InvShiftRows -> InvSubBytes`) with ZERO table lookups.
+    private static func portableAesRoundHelperIR(isDec: Bool) -> String {
+        func splat(_ v: Int) -> String {
+            "<" + Array(repeating: "i8 \(v)", count: 16).joined(separator: ", ") + ">"
+        }
+        let sym = isDec ? "__al_aesd" : "__al_aese"
+        let shiftMask =
+            isDec
+            ? "<i32 0, i32 13, i32 10, i32 7, i32 4, i32 1, i32 14, i32 11, i32 8, i32 5, i32 2, i32 15, i32 12, i32 9, i32 6, i32 3>"
+            : "<i32 0, i32 5, i32 10, i32 15, i32 4, i32 9, i32 14, i32 3, i32 8, i32 13, i32 2, i32 7, i32 12, i32 1, i32 6, i32 11>"
+        if !isDec {
+            return """
+                define internal <16 x i8> @\(sym)(<16 x i8> %s, <16 x i8> %k) nounwind readnone speculative_load_hardening {
+                entry:
+                  %ark = xor <16 x i8> %s, %k
+                  %sr = shufflevector <16 x i8> %ark, <16 x i8> poison, <16 x i32> \(shiftMask)
+                  %inv = call <16 x i8> @__al_aes_gf_inv(<16 x i8> %sr)
+                  %r1 = call <16 x i8> @llvm.fshl.v16i8(<16 x i8> %inv, <16 x i8> %inv, <16 x i8> \(splat(1)))
+                  %r2 = call <16 x i8> @llvm.fshl.v16i8(<16 x i8> %inv, <16 x i8> %inv, <16 x i8> \(splat(2)))
+                  %r3 = call <16 x i8> @llvm.fshl.v16i8(<16 x i8> %inv, <16 x i8> %inv, <16 x i8> \(splat(3)))
+                  %r4 = call <16 x i8> @llvm.fshl.v16i8(<16 x i8> %inv, <16 x i8> %inv, <16 x i8> \(splat(4)))
+                  %x1 = xor <16 x i8> %inv, %r1
+                  %x2 = xor <16 x i8> %x1, %r2
+                  %x3 = xor <16 x i8> %x2, %r3
+                  %x4 = xor <16 x i8> %x3, %r4
+                  %out = xor <16 x i8> %x4, \(splat(0x63))
+                  ret <16 x i8> %out
+                }
+                """
+        }
+        return """
+            define internal <16 x i8> @\(sym)(<16 x i8> %s, <16 x i8> %k) nounwind readnone speculative_load_hardening {
+            entry:
+              %ark = xor <16 x i8> %s, %k
+              %sr = shufflevector <16 x i8> %ark, <16 x i8> poison, <16 x i32> \(shiftMask)
+              %r1 = call <16 x i8> @llvm.fshl.v16i8(<16 x i8> %sr, <16 x i8> %sr, <16 x i8> \(splat(1)))
+              %r3 = call <16 x i8> @llvm.fshl.v16i8(<16 x i8> %sr, <16 x i8> %sr, <16 x i8> \(splat(3)))
+              %r6 = call <16 x i8> @llvm.fshl.v16i8(<16 x i8> %sr, <16 x i8> %sr, <16 x i8> \(splat(6)))
+              %x1 = xor <16 x i8> %r1, %r3
+              %x2 = xor <16 x i8> %x1, %r6
+              %aff = xor <16 x i8> %x2, \(splat(5))
+              %out = call <16 x i8> @__al_aes_gf_inv(<16 x i8> %aff)
+              ret <16 x i8> %out
+            }
+            """
+    }
+
+    /// Portable constant-time ARMv8 `AESMC` (`MixColumns`) over all 4 columns in parallel.
+    private static func portableAesMcHelperIR() -> String {
+        func splat(_ v: Int) -> String {
+            "<" + Array(repeating: "i8 \(v)", count: 16).joined(separator: ", ") + ">"
+        }
+        return """
+            define internal <16 x i8> @__al_aesmc(<16 x i8> %s) nounwind readnone speculative_load_hardening {
+            entry:
+              %r1 = shufflevector <16 x i8> %s, <16 x i8> poison, <16 x i32> <i32 1, i32 2, i32 3, i32 0, i32 5, i32 6, i32 7, i32 4, i32 9, i32 10, i32 11, i32 8, i32 13, i32 14, i32 15, i32 12>
+              %r2 = shufflevector <16 x i8> %s, <16 x i8> poison, <16 x i32> <i32 2, i32 3, i32 0, i32 1, i32 6, i32 7, i32 4, i32 5, i32 10, i32 11, i32 8, i32 9, i32 14, i32 15, i32 12, i32 13>
+              %r3 = shufflevector <16 x i8> %s, <16 x i8> poison, <16 x i32> <i32 3, i32 0, i32 1, i32 2, i32 7, i32 4, i32 5, i32 6, i32 11, i32 8, i32 9, i32 10, i32 15, i32 12, i32 13, i32 14>
+              %t = xor <16 x i8> %s, %r1
+              %hi = ashr <16 x i8> %t, \(splat(7))
+              %red = and <16 x i8> %hi, \(splat(27))
+              %sh = shl <16 x i8> %t, \(splat(1))
+              %xt = xor <16 x i8> %sh, %red
+              %a1 = xor <16 x i8> %xt, %r1
+              %a2 = xor <16 x i8> %a1, %r2
+              %out = xor <16 x i8> %a2, %r3
+              ret <16 x i8> %out
+            }
+            """
+    }
+
+    /// Portable constant-time ARMv8 `AESIMC` (`InvMixColumns(s) = MixColumns(s ^ xtime^2(s ^ r2))`).
+    private static func portableAesImcHelperIR() -> String {
+        func splat(_ v: Int) -> String {
+            "<" + Array(repeating: "i8 \(v)", count: 16).joined(separator: ", ") + ">"
+        }
+        return """
+            define internal <16 x i8> @__al_aesimc(<16 x i8> %s) nounwind readnone speculative_load_hardening {
+            entry:
+              %r2 = shufflevector <16 x i8> %s, <16 x i8> poison, <16 x i32> <i32 2, i32 3, i32 0, i32 1, i32 6, i32 7, i32 4, i32 5, i32 10, i32 11, i32 8, i32 9, i32 14, i32 15, i32 12, i32 13>
+              %d = xor <16 x i8> %s, %r2
+              %h1 = ashr <16 x i8> %d, \(splat(7))
+              %m1 = and <16 x i8> %h1, \(splat(27))
+              %s1 = shl <16 x i8> %d, \(splat(1))
+              %x1 = xor <16 x i8> %s1, %m1
+              %h2 = ashr <16 x i8> %x1, \(splat(7))
+              %m2 = and <16 x i8> %h2, \(splat(27))
+              %s2 = shl <16 x i8> %x1, \(splat(1))
+              %x2 = xor <16 x i8> %s2, %m2
+              %pre = xor <16 x i8> %s, %x2
+              %out = call <16 x i8> @__al_aesmc(<16 x i8> %pre)
+              ret <16 x i8> %out
+            }
+            """
     }
 
     private static func isArm64Platform(_ platform: TargetPlatform) -> Bool {

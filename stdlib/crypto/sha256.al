@@ -209,6 +209,7 @@ pub struct Sha256: CryptographicDigest {
         }
         Sha256.padAndFinalize(msg, totalLength: totalLength, startOffset: off, mut h, k)
         for i in 0..8 { Sha256.storeBE32(mut out, at: i * 4, h[i]) }
+        ConstantTime.wipe(mut blk)
         ConstantTime.wipe(mut h)
     }
 

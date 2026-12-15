@@ -15,29 +15,14 @@ extension LLVMEmitter {
     static func functionAttributes(
         for fn: FunctionDecl,
         sig: FunctionSignature,
-        hasNativeExterns: Bool
+        emitRuntimeChecks: Bool,
+        isImpure: Bool
     ) -> String {
         var attrs = ["nounwind"]
         let effects = Set(fn.spec?.effects ?? [])
         if effects.contains(.constantTime) {
             attrs.append("speculative_load_hardening")
         }
-        let mayDiverge =
-            effects.contains(.div) || effects.contains(.unsafe) || effects.contains(.async)
-            || fn.isAsync || fn.isolation.canonicalActorName != nil
-            || fn.name.hasPrefix("__al_test_")
-        let hasClosureParam = sig.params.contains {
-            if case .fnType = $0.unwrappedSecret { return true }
-            return false
-        }
-        let hasSideEffect =
-            hasClosureParam
-            || effects.contains {
-                switch $0 {
-                    case .io, .alloc, .unsafe, .async, .constantTime: return true
-                    default: return false
-                }
-            } || blockHasRuntimeCall(fn.body)
         let hasMut = fn.params.contains { $0.mode == .mut }
         let hasPtrParam =
             fn.params.contains { $0.name == "self" }
@@ -45,12 +30,16 @@ extension LLVMEmitter {
                 if case .span = $0.unwrappedSecret { return true }
                 return false
             }
-        if !mayDiverge && !hasSideEffect && !hasNativeExterns && !blockHasLoop(fn.body) {
+        // Soundness: NEVER emit `willreturn` or `memory(...)` when runtime `@llvm.trap()` checks are present
+        // (calling a `noreturn` trap inside `willreturn` is LLVM UB!) or when the function (or any callee) is impure.
+        if !emitRuntimeChecks && !isImpure {
             attrs.append("willreturn")
             if !hasMut && !hasPtrParam {
                 attrs.append("memory(none)")
             } else if !hasMut {
                 attrs.append("memory(argmem: read)")
+            } else {
+                attrs.append("memory(argmem: readwrite)")
             }
         }
         let isLeaf = !blockHasLoop(fn.body)

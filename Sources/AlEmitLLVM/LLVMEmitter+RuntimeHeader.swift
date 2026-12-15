@@ -18,6 +18,7 @@ extension LLVMEmitter {
         var needsVolatileMemset: Bool = false
         var bitIntrinsics: Set<String> = []
         var needsTrap: Bool = false
+        var needsAssume: Bool = false
         var needsUnlikelyBranchWeights: Bool = false
         var needsObjC: Bool = false
         var overflowIntrinsics: Set<String> = []
@@ -115,6 +116,9 @@ extension LLVMEmitter {
         }
         if reqs.needsTrap {
             out += "declare void @llvm.trap() noreturn nounwind cold\n\n"
+        }
+        if reqs.needsAssume {
+            out += "declare void @llvm.assume(i1 noundef)\n\n"
         }
         return out
     }
