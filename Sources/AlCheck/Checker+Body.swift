@@ -186,6 +186,7 @@ extension Checker {
         if field.contains(".") {
             checkNestedMemberAssign(target: target, field: field, op: op, val: val, rhsTy: rhsTy, ctx: &ctx)
             appendBorrowRefs(binding: target, from: val, ctx: &ctx)
+            updateReadOnlySpanBacking(name: target, type: rhsTy, from: val, isReassign: true, ctx: &ctx)
             return
         }
         guard let baseTy = ctx.env[target], let typeName = structTypeName(baseTy) else { return }
@@ -203,6 +204,7 @@ extension Checker {
                     "cannot assign span or local struct into field '\(target).\(field)' of caller-owned 'mut' local struct '\(typeName)' (stack buffer would dangle on return)"
                 )
             }
+            updateReadOnlySpanBacking(name: target, type: baseTy, from: val, isReassign: true, ctx: &ctx)
             checkConcreteTypeCompatibility(
                 expected: fInfo.type,
                 actual: rhsTy,

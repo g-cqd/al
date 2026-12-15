@@ -254,6 +254,7 @@ extension Checker {
         loopCond: Expr? = nil,
         ctx: inout FunctionContext
     ) {
+        propagateLoopBackedgeReadOnlySpans(in: body, ctx: &ctx)
         let outerLinearBefore = ctx.unconsumedLinear
         let preBorrowGen = ctx.borrowOwnerGen
         let preCtx = ctx
@@ -265,6 +266,7 @@ extension Checker {
             // so loop-carried dangling borrows are caught!
             var iter2 = preCtx
             iter2.borrowOwnerGen = ctx.borrowOwnerGen
+            iter2.readOnlySpans = ctx.readOnlySpans
             for (binding, refs) in ctx.borrowRefs {
                 var merged = iter2.borrowRefs[binding] ?? []
                 for ref in refs where !merged.contains(where: { $0.owner == ref.owner && $0.gen == ref.gen }) {

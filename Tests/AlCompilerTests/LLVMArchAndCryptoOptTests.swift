@@ -434,4 +434,65 @@ struct LLVMLtoAndRT6Tests {
         let suOutcomes = try AlTestRunner.runTests(suChecked)
         #expect(suOutcomes.count == 1 && suOutcomes[0].passed)
     }
+
+    @Test(
+        "RT-8 soundness fixes: loop back-edge readOnlySpans fixpoint, field reassignment & mut-param escape rejection"
+    )
+    func rt8SoundnessFixes() throws {
+        // 1. CRITICAL-1a: single-hop loop back-edge `alias[0] = 77; alias = out` rejected!
+        let loopBackedge = """
+            proven mod probe.rt8_loop
+            pub fun smuggleLoopBackedge(_ out: Span<u8>) -> u64
+            spec { effects no_alloc, no_recursion; requires out.count == 16 } {
+                var alias: Span<u8> = StackBuf.alloc(16)
+                for i in 0..2 {
+                    if alias.count >= 16 { alias[0] = 77 }
+                    alias = out
+                }
+                0
+            }
+            """
+        #expect(!Checker.check(try Parser.parse(loopBackedge)).isValid)
+
+        // 2. CRITICAL-1b: multi-hop chained back-edge `a[0] = 77; a = b; b = out` rejected!
+        let chainedBackedge = """
+            proven mod probe.rt8_chain_loop
+            pub fun smuggleChain(_ out: Span<u8>) -> u64
+            spec { effects no_alloc, no_recursion; requires out.count == 16 } {
+                var a: Span<u8> = StackBuf.alloc(16)
+                var b: Span<u8> = StackBuf.alloc(16)
+                for i in 0..3 {
+                    if a.count >= 16 { a[0] = 77 }
+                    a = b
+                    b = out
+                }
+                0
+            }
+            """
+        #expect(!Checker.check(try Parser.parse(chainedBackedge)).isValid)
+
+        // 3. HIGH-2: struct field reassignment `b.s = out; b.s[0] = 77` rejected!
+        let fieldReassign = """
+            mod probe.rt8_fld
+            pub local struct Box { pub var s: Span<u8> }
+            pub fun smuggleField(_ out: Span<u8>) -> u64 {
+                var fresh: Span<u8> = StackBuf.alloc(16)
+                var b: Box = Box(s: fresh)
+                b.s = out
+                if b.s.count >= 16 { b.s[0] = 77 }
+                0
+            }
+            """
+        #expect(!Checker.check(try Parser.parse(fieldReassign)).isValid)
+
+        // 4. Cross-function `mut self` field smuggling rejected!
+        let crossFnSmuggle = """
+            mod probe.rt8_mut_param
+            pub struct Holder {
+                pub var s: Span<u8>
+                pub fun stash(mut self, _ out: Span<u8>) { self.s = out }
+            }
+            """
+        #expect(!Checker.check(try Parser.parse(crossFnSmuggle)).isValid)
+    }
 }

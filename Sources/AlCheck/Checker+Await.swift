@@ -91,14 +91,103 @@ extension Checker {
         isReassign: Bool,
         ctx: inout FunctionContext
     ) {
-        guard typeMayHoldSpan(type, layouts: ctx.structLayouts) else {
-            if !isReassign { ctx.readOnlySpans.remove(name) }
+        let rootName = name.split(separator: ".").first.map(String.init) ?? name
+        let rootType = ctx.env[rootName] ?? type
+        guard typeMayHoldSpan(rootType, layouts: ctx.structLayouts) else {
+            if !isReassign { ctx.readOnlySpans.remove(rootName) }
             return
         }
         if exprHasReadOnlySpanBacking(val, ctx: ctx) {
-            ctx.readOnlySpans.insert(name)
+            if isReassign && ctx.mutParamNames.contains(rootName) {
+                ctx.error(
+                    "cannot store immutable span into caller-owned 'mut' parameter '\(rootName)'"
+                )
+            }
+            ctx.readOnlySpans.insert(rootName)
         } else if !isReassign {
-            ctx.readOnlySpans.remove(name)
+            ctx.readOnlySpans.remove(rootName)
+        }
+    }
+
+    /// Monotonic fixpoint pre-pass over a loop body: pre-populates `ctx.readOnlySpans` with any
+    /// outer binding (or struct root) that can receive a read-only `Span` along a loop back-edge
+    /// (including multi-hop chains `a = b; b = out`, field writes `b.s = out`, and local bridges).
+    static func propagateLoopBackedgeReadOnlySpans(in body: BlockExpr, ctx: inout FunctionContext) {
+        var edges: [(lhs: String, rhs: Expr, isLocal: Bool)] = []
+        collectLoopSpanEdges(in: body, into: &edges)
+        guard !edges.isEmpty else { return }
+        var localTainted: Set<String> = []
+        var changed = true
+        while changed {
+            changed = false
+            for edge in edges {
+                let lhsTainted = edge.isLocal ? localTainted.contains(edge.lhs) : ctx.readOnlySpans.contains(edge.lhs)
+                guard !lhsTainted else { continue }
+                var probeCtx = ctx
+                probeCtx.readOnlySpans.formUnion(localTainted)
+                if exprHasReadOnlySpanBacking(edge.rhs, ctx: probeCtx) {
+                    if edge.isLocal {
+                        localTainted.insert(edge.lhs)
+                    } else if let ty = ctx.env[edge.lhs], typeMayHoldSpan(ty, layouts: ctx.structLayouts) {
+                        ctx.readOnlySpans.insert(edge.lhs)
+                    } else {
+                        continue
+                    }
+                    changed = true
+                }
+            }
+        }
+    }
+
+    private static func collectLoopSpanEdges(
+        in block: BlockExpr,
+        into edges: inout [(lhs: String, rhs: Expr, isLocal: Bool)]
+    ) {
+        for stmt in block.statements {
+            switch stmt {
+                case .assign(let target, _, let val):
+                    let root = target.split(separator: ".").first.map(String.init) ?? target
+                    edges.append((root, val, false))
+                case .memberAssign(let target, _, _, let val):
+                    let root = target.split(separator: ".").first.map(String.init) ?? target
+                    edges.append((root, val, false))
+                case .letBind(let name, _, let val), .varBind(let name, _, let val),
+                    .asyncLetBind(let name, _, let val):
+                    edges.append((name, val, true))
+                case .forRange(let l):
+                    collectLoopSpanEdges(in: l.body, into: &edges)
+                case .forIn(let l):
+                    collectLoopSpanEdges(in: l.body, into: &edges)
+                case .forCond(let l):
+                    collectLoopSpanEdges(in: l.body, into: &edges)
+                case .deferStmt(_, let b):
+                    collectLoopSpanEdges(in: b, into: &edges)
+                case .expr(let e):
+                    collectLoopSpanEdges(inExpr: e, into: &edges)
+                default:
+                    break
+            }
+        }
+        if let tail = block.trailingExpr { collectLoopSpanEdges(inExpr: tail, into: &edges) }
+    }
+
+    private static func collectLoopSpanEdges(
+        inExpr expr: Expr,
+        into edges: inout [(lhs: String, rhs: Expr, isLocal: Bool)]
+    ) {
+        switch expr {
+            case .ifExpr(_, let thenB, let elseB):
+                collectLoopSpanEdges(in: thenB, into: &edges)
+                if let elseB { collectLoopSpanEdges(in: elseB, into: &edges) }
+            case .switchExpr(_, let arms):
+                for arm in arms { collectLoopSpanEdges(in: arm.body, into: &edges) }
+            case .block(let b):
+                collectLoopSpanEdges(in: b, into: &edges)
+            case .doCatch(let body, _, let catchBody):
+                collectLoopSpanEdges(in: body, into: &edges)
+                collectLoopSpanEdges(in: catchBody, into: &edges)
+            default:
+                break
         }
     }
 
