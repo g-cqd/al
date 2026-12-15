@@ -64,7 +64,7 @@ extension AlCLI {
             if runOnce || freeze { return }
 
             print("[al dev] watching '\(filePath)' via kqueue EVFILT_VNODE (0% idle CPU, Ctrl-C to stop)...")
-            KernelFileWatcher.watch(path: filePath) {
+            KernelFileWatcher.watchBlocking(path: filePath) {
                 let cur = fileModDate(filePath)
                 if cur != lastMod {
                     lastMod = cur

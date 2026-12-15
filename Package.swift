@@ -294,6 +294,7 @@ let package = Package(
                 "AlDoc",
                 "AlLSP",
                 .product(name: "AemiFileSystem", package: "Aemi"),
+                .product(name: "AemiIO", package: "Aemi"),
                 .product(name: "AemiJSON", package: "AemiJSON")
             ],
             swiftSettings: strictSettings

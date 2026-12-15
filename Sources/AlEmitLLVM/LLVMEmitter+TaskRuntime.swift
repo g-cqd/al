@@ -45,7 +45,7 @@ extension LLVMEmitter {
             parentIR: &ir
         )
 
-        emitPthreadSpawnJoin(
+        emitPooledDispatchOrFallback(
             argTyName: argTyName,
             fnName: fnName,
             workerCount: count,
@@ -135,7 +135,7 @@ extension LLVMEmitter {
         parentIR.runtime.workerThunks.append(thunkDef)
     }
 
-    private static func emitStoreCaptures(
+    static func emitStoreCaptures(
         into argSlot: String,
         argTyName: String,
         widValue: String,
@@ -162,80 +162,6 @@ extension LLVMEmitter {
                 storeIdx += 1
             }
         }
-    }
-
-    private static func emitPthreadSpawnJoin(
-        argTyName: String,
-        fnName: String,
-        workerCount: String,
-        captures: [(name: String, slot: LocalSlot)],
-        into ir: inout IRBuilder
-    ) {
-        let threadsArr = ir.fresh("tg_threads")
-        let argsArr = ir.fresh("tg_args")
-        let idxSlot = ir.fresh("tg_i")
-        ir.emit("\(threadsArr) = alloca [64 x ptr], align 8")
-        ir.emit("\(argsArr) = alloca [64 x \(argTyName)], align 8")
-        ir.emit("\(idxSlot) = alloca i64")
-
-        // Spawn workers 1 ..< workerCount on pthreads, then run worker 0 inline on calling thread!
-        let spHead = ir.freshLabel("tg_sp_head")
-        let spBody = ir.freshLabel("tg_sp_body")
-        let spDone = ir.freshLabel("tg_sp_done")
-        ir.emit("store i64 1, ptr \(idxSlot)")
-        ir.emitTerminator("br label %\(spHead)")
-        ir.label(spHead)
-        let si = ir.fresh("si")
-        let scmp = ir.fresh("scmp")
-        ir.emit("\(si) = load i64, ptr \(idxSlot)")
-        ir.emit("\(scmp) = icmp slt i64 \(si), \(workerCount)")
-        ir.emitTerminator("br i1 \(scmp), label %\(spBody), label %\(spDone)")
-
-        ir.label(spBody)
-        let argSlot = ir.fresh("arg_slot")
-        ir.emit("\(argSlot) = getelementptr inbounds [64 x \(argTyName)], ptr \(argsArr), i64 0, i64 \(si)")
-        emitStoreCaptures(into: argSlot, argTyName: argTyName, widValue: si, captures: captures, ir: &ir)
-        let thSlot = ir.fresh("th_slot")
-        let rc = ir.fresh("pth_rc")
-        ir.emit("\(thSlot) = getelementptr inbounds [64 x ptr], ptr \(threadsArr), i64 0, i64 \(si)")
-        ir.emit("\(rc) = call i32 @pthread_create(ptr \(thSlot), ptr null, ptr \(fnName), ptr \(argSlot))")
-        let nextS = ir.fresh("si_next")
-        ir.emit("\(nextS) = add i64 \(si), 1")
-        ir.emit("store i64 \(nextS), ptr \(idxSlot)")
-        ir.emitTerminator("br label %\(spHead)")
-
-        ir.label(spDone)
-        let arg0 = ir.fresh("arg0_slot")
-        ir.emit("\(arg0) = getelementptr inbounds [64 x \(argTyName)], ptr \(argsArr), i64 0, i64 0")
-        emitStoreCaptures(into: arg0, argTyName: argTyName, widValue: "0", captures: captures, ir: &ir)
-        let w0Res = ir.fresh("w0_ret")
-        ir.emit("\(w0Res) = call ptr \(fnName)(ptr \(arg0))")
-
-        let jnHead = ir.freshLabel("tg_jn_head")
-        let jnBody = ir.freshLabel("tg_jn_body")
-        let jnDone = ir.freshLabel("tg_jn_done")
-        ir.emit("store i64 1, ptr \(idxSlot)")
-        ir.emitTerminator("br label %\(jnHead)")
-        ir.label(jnHead)
-        let ji = ir.fresh("ji")
-        let jcmp = ir.fresh("jcmp")
-        ir.emit("\(ji) = load i64, ptr \(idxSlot)")
-        ir.emit("\(jcmp) = icmp slt i64 \(ji), \(workerCount)")
-        ir.emitTerminator("br i1 \(jcmp), label %\(jnBody), label %\(jnDone)")
-
-        ir.label(jnBody)
-        let jThPtr = ir.fresh("jth_ptr")
-        let jTh = ir.fresh("jth")
-        let jrc = ir.fresh("jn_rc")
-        ir.emit("\(jThPtr) = getelementptr inbounds [64 x ptr], ptr \(threadsArr), i64 0, i64 \(ji)")
-        ir.emit("\(jTh) = load ptr, ptr \(jThPtr)")
-        ir.emit("\(jrc) = call i32 @pthread_join(ptr \(jTh), ptr null)")
-        let nextJ = ir.fresh("ji_next")
-        ir.emit("\(nextJ) = add i64 \(ji), 1")
-        ir.emit("store i64 \(nextJ), ptr \(idxSlot)")
-        ir.emitTerminator("br label %\(jnHead)")
-
-        ir.label(jnDone)
     }
 
     static func collectCaptures(

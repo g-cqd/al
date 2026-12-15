@@ -1,28 +1,29 @@
-/// `Simd16<u8>` SwissTable generic hash map (`Dictionary<K, V>`, sugar `[K: V]`).
+/// `Simd16<u8>` Single-Allocation SwissTable generic hash map (`Dictionary<K, V>`, sugar `[K: V]`).
 ///
 /// **SOTA SwissTable layout (Abseil / Rust `hashbrown`):**
+/// - **Single contiguous allocation** `[ctrl (N+16) | pad | keys (N*sizeof(K)) | pad | values (N*sizeof(V))]`
+///   with natural alignment (`>= 16` for `keys` and `values`) and overflow-checked CWE-190 sizing —
+///   1 `malloc`/1 `free` per resize instead of 3, improving TLB & cache locality!
 /// - **16-byte SIMD control groups:** probes 16 `h2` 7-bit tags in parallel via `Simd16<u8>.eq_mask(...).movemask()`,
-///   achieving ~87.5% load factor with O(1) expected 1-cache-line lookups!
-/// - **Per-table ASLR-salted hashing** (HashDoS mitigation) + overflow-checked CWE-190 allocation sizing.
-/// - Lazy zero-allocation `empty()`, automatic geometric rehashing, subscript access, and automatic RAII cleanup.
+///   achieving ~87.5% load factor with O(1) expected 1-cache-line lookups and O(1) De Bruijn `ctz` bit scan!
+/// - **Per-table ASLR-salted hashing** (HashDoS mitigation), lazy zero-allocation `empty()`,
+///   automatic geometric rehashing, tagged `get -> V?`, subscript access, and automatic RAII cleanup.
 mod al.std.collections.dictionary
 
 use al.std.core.ops
 use al.std.core.literals
 
-/// Linear `Simd16<u8>` SwissTable hash map (`Dictionary<K, V>`, type sugar `[K: V]`).
+/// Linear `Simd16<u8>` single-allocation SwissTable hash map (`Dictionary<K, V>`, type sugar `[K: V]`).
 pub linear struct Dictionary<K, V>: EmptyInitializable, CapacityInitializable, Releasable, ExpressibleByDictionaryLiteral {
     type Key = K
     type Value = V
+    /// Single contiguous heap block starting with `ctrl[0..bucketCount+16]`; `0` when empty.
+    var ctrlPtr: u64
     var keysPtr: u64
     var valuesPtr: u64
-    var ctrlPtr: u64
     var bucketMask: usize
     var entryCount: usize
     var hashSeed: u64
-
-    /// SwissTable control-byte sentinel for empty slot (`0x80`: high bit set, distinct from `0x00..0x7F` `h2` tags).
-    private fun ctrlEmpty() -> u8 { 0x80 }
 
     /// Creates an empty `Dictionary<K, V>` with zero heap allocation (`let d = [u64: u64]()`).
     pub fun empty() -> Dictionary<K, V>
@@ -30,12 +31,17 @@ pub linear struct Dictionary<K, V>: EmptyInitializable, CapacityInitializable, R
         ensures result.entryCount == 0
         ensures result.bucketMask == 0
     } {
-        Dictionary<K, V>(keysPtr: 0, valuesPtr: 0, ctrlPtr: 0, bucketMask: 0, entryCount: 0, hashSeed: 0x9e3779b97f4a7c15)
+        Dictionary<K, V>(ctrlPtr: 0, keysPtr: 0, valuesPtr: 0, bucketMask: 0, entryCount: 0, hashSeed: 0x9e3779b97f4a7c15)
     }
 
     private fun checkedAllocBytes(_ count: usize, stride: u64) -> u64 {
-        if stride == 0 || (count as u64) > (0x3FFF_FFFF_FFFF_FFFF / stride) { return 0 }
+        if stride == 0 || (count as u64) > (0x1FFF_FFFF_FFFF_FFFF / stride) { return 0 }
         (count as u64) * stride
+    }
+
+    /// Rounds `offset` up to a 16-byte boundary (satisfies natural alignment for scalars, `Simd16`, and structs).
+    private fun align16(_ offset: u64) -> u64 {
+        (offset +% 15) & 0xFFFF_FFFF_FFFF_FFF0
     }
 
     /// Computes a power-of-two capacity `>= max(16, capacity)` (always a multiple of 16 for `Simd16<u8>` groups!).
@@ -65,10 +71,32 @@ pub linear struct Dictionary<K, V>: EmptyInitializable, CapacityInitializable, R
         ((hash >> 57) & 0x7F) as u8
     }
 
-    private fun freeBuffers(_ kp: u64, _ vp: u64, _ cp: u64) {
-        if kp != 0 { RawBuf.free(kp) }
-        if vp != 0 { RawBuf.free(vp) }
-        if cp != 0 { RawBuf.free(cp) }
+    private fun allocRawBlock(bucketCount: usize) -> u64 {
+        let ctrlBytes: u64 = Dictionary<K, V>.align16((bucketCount +% 16) as u64)
+        let kBytes: u64 = Dictionary<K, V>.checkedAllocBytes(bucketCount, stride: RawBuf.elem_size<K>())
+        let vBytes: u64 = Dictionary<K, V>.checkedAllocBytes(bucketCount, stride: RawBuf.elem_size<V>())
+        if kBytes == 0 || vBytes == 0 { return 0 }
+        let kAligned: u64 = Dictionary<K, V>.align16(kBytes)
+        if kAligned < kBytes || ctrlBytes > 0x3FFF_FFFF_FFFF_FFFF -% kAligned { return 0 }
+        let vOff: u64 = ctrlBytes +% kAligned
+        if vBytes > 0x3FFF_FFFF_FFFF_FFFF -% vOff { return 0 }
+        let totalBytes: u64 = vOff +% vBytes
+        let base: u64 = RawBuf.alloc(bytes: totalBytes)
+        if base == 0 { return 0 }
+        // Fast 8-byte vectorized fill of `ctrl[0..bucketCount+16]` with `0x8080_8080_8080_8080`!
+        let words: usize = (bucketCount +% 16) / 8
+        for w in 0..words { RawBuf.store_u64(base, at: w as u64, 0x8080_8080_8080_8080) }
+        base
+    }
+
+    private fun keysOffset(bucketCount: usize) -> u64 {
+        Dictionary<K, V>.align16((bucketCount +% 16) as u64)
+    }
+
+    private fun valuesOffset(bucketCount: usize) -> u64 {
+        let ctrlBytes: u64 = Dictionary<K, V>.keysOffset(bucketCount)
+        let kBytes: u64 = Dictionary<K, V>.checkedAllocBytes(bucketCount, stride: RawBuf.elem_size<K>())
+        ctrlBytes +% Dictionary<K, V>.align16(kBytes)
     }
 
     /// Creates an empty `Dictionary<K, V>` pre-allocated to a 16-aligned power-of-two capacity `>= capacity`.
@@ -77,25 +105,17 @@ pub linear struct Dictionary<K, V>: EmptyInitializable, CapacityInitializable, R
         ensures result.entryCount == 0
     } {
         if capacity > 16_777_216 {
-            return Dictionary<K, V>(keysPtr: 0, valuesPtr: 0, ctrlPtr: 0, bucketMask: 0, entryCount: 0, hashSeed: 0x9e3779b97f4a7c15)
+            return Dictionary<K, V>(ctrlPtr: 0, keysPtr: 0, valuesPtr: 0, bucketMask: 0, entryCount: 0, hashSeed: 0x9e3779b97f4a7c15)
         }
         let bucketCount: usize = Dictionary<K, V>.computeBucketCount(capacity)
-        let kBytes: u64 = Dictionary<K, V>.checkedAllocBytes(bucketCount, stride: RawBuf.elem_size<K>())
-        let vBytes: u64 = Dictionary<K, V>.checkedAllocBytes(bucketCount, stride: RawBuf.elem_size<V>())
-        if kBytes == 0 || vBytes == 0 {
-            return Dictionary<K, V>(keysPtr: 0, valuesPtr: 0, ctrlPtr: 0, bucketMask: 0, entryCount: 0, hashSeed: 0x9e3779b97f4a7c15)
+        let base: u64 = Dictionary<K, V>.allocRawBlock(bucketCount)
+        if base == 0 {
+            return Dictionary<K, V>(ctrlPtr: 0, keysPtr: 0, valuesPtr: 0, bucketMask: 0, entryCount: 0, hashSeed: 0x9e3779b97f4a7c15)
         }
-        let kp: u64 = RawBuf.alloc(bytes: kBytes)
-        let vp: u64 = RawBuf.alloc(bytes: vBytes)
-        // Allocate `bucketCount + 16` mirror bytes so unaligned 16-byte `Simd16<u8>` group loads never cross end!
-        let cp: u64 = RawBuf.alloc(bytes: (bucketCount +% 16) as u64)
-        if kp == 0 || vp == 0 || cp == 0 {
-            Dictionary<K, V>.freeBuffers(kp, vp, cp)
-            return Dictionary<K, V>(keysPtr: 0, valuesPtr: 0, ctrlPtr: 0, bucketMask: 0, entryCount: 0, hashSeed: 0x9e3779b97f4a7c15)
-        }
-        for i in 0..(bucketCount +% 16) { RawBuf.store_u8(cp, at: i as u64, 0x80) }
-        let seed: u64 = kp ^ (vp << 13) ^ (cp >> 7) ^ 0x9e3779b97f4a7c15
-        Dictionary<K, V>(keysPtr: kp, valuesPtr: vp, ctrlPtr: cp, bucketMask: bucketCount - 1, entryCount: 0, hashSeed: seed)
+        let kp: u64 = base +% Dictionary<K, V>.keysOffset(bucketCount)
+        let vp: u64 = base +% Dictionary<K, V>.valuesOffset(bucketCount)
+        let seed: u64 = base ^ (kp << 13) ^ (vp >> 7) ^ 0x9e3779b97f4a7c15
+        Dictionary<K, V>(ctrlPtr: base, keysPtr: kp, valuesPtr: vp, bucketMask: bucketCount - 1, entryCount: 0, hashSeed: seed)
     }
 
     /// Returns the number of entries currently stored in this `Dictionary<K, V>`.
@@ -113,6 +133,11 @@ pub linear struct Dictionary<K, V>: EmptyInitializable, CapacityInitializable, R
     private fun setCtrl(_ cp: u64, slot: usize, bucketCount: usize, tag: u8) {
         RawBuf.store_u8(cp, at: slot as u64, tag)
         if slot < 16 { RawBuf.store_u8(cp, at: (slot +% bucketCount) as u64, tag) }
+    }
+
+    /// Hardware O(1) trailing-zero bit index for non-zero 16-bit `movemask()` via `Bits.trailingZeros32` (`rbit+clz` / `tzcnt`)!
+    private fun lowestBitIndex(_ mask: u32) -> usize {
+        Bits.trailingZeros32(mask) as usize
     }
 
     /// Finds the matching slot index via 16-way `Simd16<u8>` tag probing, or returns `bucketCount` if absent.
@@ -135,16 +160,6 @@ pub linear struct Dictionary<K, V>: EmptyInitializable, CapacityInitializable, R
             group = (group +% 16) & mask
         }
         bucketCount
-    }
-
-    private fun lowestBitIndex(_ mask: u32) -> usize {
-        var bit: usize = 0
-        var m: u32 = mask
-        for (m & 1) == 0 && bit < 16 limit 16 {
-            m = m >> 1
-            bit = bit +% 1
-        }
-        bit
     }
 
     private fun insertRaw(
@@ -187,11 +202,9 @@ pub linear struct Dictionary<K, V>: EmptyInitializable, CapacityInitializable, R
         _ nvp: u64,
         _ ncp: u64,
         oldCapacity: usize,
-        newCapacity: usize,
         newMask: usize,
         seed: u64
     ) {
-        for i in 0..(newCapacity +% 16) { RawBuf.store_u8(ncp, at: i as u64, 0x80) }
         for i in 0..oldCapacity {
             if (RawBuf.load_u8(self.ctrlPtr, at: i as u64) & 0x80) == 0 {
                 let k: K = RawBuf.load<K>(self.keysPtr, at: i as u64)
@@ -205,23 +218,17 @@ pub linear struct Dictionary<K, V>: EmptyInitializable, CapacityInitializable, R
         let oldCapacity: usize = self.ctrlPtr == 0 ? 0 : (self.bucketMask +% 1)
         if oldCapacity >= 16_777_216 { return }
         let newCapacity: usize = oldCapacity < 16 ? 16 : (oldCapacity * 2)
+        let ncp: u64 = Dictionary<K, V>.allocRawBlock(newCapacity)
+        if ncp == 0 { return }
+        let nkp: u64 = ncp +% Dictionary<K, V>.keysOffset(newCapacity)
+        let nvp: u64 = ncp +% Dictionary<K, V>.valuesOffset(newCapacity)
         let newMask: usize = newCapacity - 1
-        let kBytes: u64 = Dictionary<K, V>.checkedAllocBytes(newCapacity, stride: RawBuf.elem_size<K>())
-        let vBytes: u64 = Dictionary<K, V>.checkedAllocBytes(newCapacity, stride: RawBuf.elem_size<V>())
-        if kBytes == 0 || vBytes == 0 { return }
-        let nkp: u64 = RawBuf.alloc(bytes: kBytes)
-        let nvp: u64 = RawBuf.alloc(bytes: vBytes)
-        let ncp: u64 = RawBuf.alloc(bytes: (newCapacity +% 16) as u64)
-        if nkp == 0 || nvp == 0 || ncp == 0 {
-            Dictionary<K, V>.freeBuffers(nkp, nvp, ncp)
-            return
-        }
         let nextSeed: u64 = self.ctrlPtr == 0
-            ? (nkp ^ (nvp << 13) ^ (ncp >> 7) ^ 0x9e3779b97f4a7c15)
+            ? (ncp ^ (nkp << 13) ^ (nvp >> 7) ^ 0x9e3779b97f4a7c15)
             : self.hashSeed
-        self.rehashInto(nkp, nvp, ncp, oldCapacity: oldCapacity, newCapacity: newCapacity, newMask: newMask, seed: nextSeed)
-        Dictionary<K, V>.freeBuffers(self.keysPtr, self.valuesPtr, self.ctrlPtr)
-        self.keysPtr = nkp; self.valuesPtr = nvp; self.ctrlPtr = ncp; self.bucketMask = newMask; self.hashSeed = nextSeed
+        self.rehashInto(nkp, nvp, ncp, oldCapacity: oldCapacity, newMask: newMask, seed: nextSeed)
+        if self.ctrlPtr != 0 { RawBuf.free(self.ctrlPtr) }
+        self.ctrlPtr = ncp; self.keysPtr = nkp; self.valuesPtr = nvp; self.bucketMask = newMask; self.hashSeed = nextSeed
     }
 
     /// Inserts or updates `key -> value`, updating existing keys in place without spurious rehash,
@@ -272,14 +279,14 @@ pub linear struct Dictionary<K, V>: EmptyInitializable, CapacityInitializable, R
         self.set(key, value)
     }
 
-    /// Consumes this linear `Dictionary<K, V>` and frees all backing heap buffers.
+    /// Consumes this linear `Dictionary<K, V>` and frees the single contiguous heap allocation.
     pub fun release(move self) {
-        Dictionary<K, V>.freeBuffers(self.keysPtr, self.valuesPtr, self.ctrlPtr)
+        if self.ctrlPtr != 0 { RawBuf.free(self.ctrlPtr) }
     }
 }
 
 suite "Simd16 SwissTable Dictionary" {
-    test "All 6 empty forms, capacity init, [k: v] literal, Simd16 16-way probing & 87.5% auto-rehash" {
+    test "All 6 empty forms, capacity init, [k: v] literal, single-alloc Simd16 probing & 87.5% auto-rehash" {
         var d1 = Dictionary<u64, u64>.empty()
         var d2 = Dictionary<u64, u64>.empty
         var d3 = Dictionary<u64, u64>()

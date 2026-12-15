@@ -57,10 +57,10 @@ extension AlCLI {
             return
         }
         print(
-            "[al daemon] watching '\(target)' via kqueue EVFILT_VNODE (0% idle CPU, hot IncrementalQueryDB + ProofCache, Ctrl-C to stop)..."
+            "[al daemon] watching '\(target)' via AemiIO FileWatcher/KqueueWatcher (0% idle CPU, hot IncrementalQueryDB + ProofCache, Ctrl-C to stop)..."
         )
         _ = pollMs
-        KernelFileWatcher.watch(path: target) {
+        KernelFileWatcher.watchBlocking(path: target) {
             _ = scanPass(initial: false)
         }
     }

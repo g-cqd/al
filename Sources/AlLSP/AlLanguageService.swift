@@ -12,8 +12,13 @@ public final class AlLanguageService: LanguageService {
         let verified: Bool
     }
 
+    private struct VerifyEntry: Sendable {
+        let version: Int
+        let task: Task<Void, Never>
+    }
+
     private let cache = Mutex<[DocumentURI: CacheEntry]>([:])
-    private let verifyTasks = Mutex<[DocumentURI: Task<Void, Never>]>([:])
+    private let verifyTasks = Mutex<[DocumentURI: VerifyEntry]>([:])
 
     public init() {}
 
@@ -72,6 +77,12 @@ public final class AlLanguageService: LanguageService {
         let uri = document.uri
         let version = document.version
         let task = Task.detached(priority: .userInitiated) { [weak self] in
+            defer {
+                self?.verifyTasks
+                    .withLock { tasks in
+                        if tasks[uri]?.version == version { tasks.removeValue(forKey: uri) }
+                    }
+            }
             guard !Task.isCancelled else { return }
             let verifiedSnap = AlDocumentIndex.analyze(document, includeVerify: true)
             guard !Task.isCancelled, let self else { return }
@@ -85,17 +96,28 @@ public final class AlLanguageService: LanguageService {
             }
         }
         let prev = verifyTasks.withLock { tasks -> Task<Void, Never>? in
-            let old = tasks[uri]
-            tasks[uri] = task
+            if let cur = tasks[uri], cur.version > version {
+                task.cancel()
+                return nil
+            }
+            let old = tasks[uri]?.task
+            tasks[uri] = VerifyEntry(version: version, task: task)
             return old
         }
         prev?.cancel()
     }
 
+    public func documentClosed(_ uri: DocumentURI, client: LanguageClient) async {
+        let old = verifyTasks.withLock { $0.removeValue(forKey: uri)?.task }
+        old?.cancel()
+        cache.withLock { _ = $0.removeValue(forKey: uri) }
+        await client.publishDiagnostics([], for: uri, version: nil)
+    }
+
     /// Awaits completion of any in-flight background verification tasks on shutdown so diagnostics are never lost.
     public func shutdown() async {
         let pending = verifyTasks.withLock { tasks -> [Task<Void, Never>] in
-            let list = Array(tasks.values)
+            let list = tasks.values.map(\.task)
             tasks.removeAll()
             return list
         }

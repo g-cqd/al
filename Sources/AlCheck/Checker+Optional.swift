@@ -168,8 +168,7 @@ extension Checker {
     static func mangleOptionalType(_ inner: TypeExpr) -> String {
         switch inner {
             case .named(let n, let args):
-                if args.isEmpty { return n }
-                return "\(n)_\(args.map(mangleOptionalType).joined(separator: "_"))"
+                return args.isEmpty ? n : "\(n)_\(args.map(mangleOptionalType).joined(separator: "_"))"
             case .optional(let sub): return "Opt_\(mangleOptionalType(sub))"
             case .secret(let sub): return "secret_\(mangleOptionalType(sub))"
             case .untrusted(let sub): return "untrusted_\(mangleOptionalType(sub))"

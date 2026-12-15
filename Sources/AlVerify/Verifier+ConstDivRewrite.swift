@@ -12,6 +12,8 @@ internal import Foundation
 ///   native Booth/Wallace multiplier except for `K = 0, 1, 2^s`.)
 extension Verifier {
     private struct DivRewriteState {
+        let qPrefix: String
+        let rPrefix: String
         var extraDecls: [String] = []
         var extraAssumptions: [String] = []
         var cache: [String: (q: String, r: String)] = [:]
@@ -22,8 +24,8 @@ extension Verifier {
             if let existing = cache[key] { return existing }
             let id = nextID
             nextID += 1
-            let q = "__al_euq_\(id)"
-            let r = "__al_eur_\(id)"
+            let q = "\(qPrefix)\(id)"
+            let r = "\(rPrefix)\(id)"
             let wMask = AbstractBV.widthMask(w)
             let maxQ = wMask / k
             let kLit = "(_ bv\(k) \(w))"
@@ -49,7 +51,25 @@ extension Verifier {
         guard interesting(negatedFormula) || sliced.assumptions.contains(where: interesting) else {
             return (sliced, negatedFormula)
         }
-        var state = DivRewriteState()
+        let hasBinder: (String) -> Bool = {
+            $0.contains("(let ") || $0.contains("(forall ") || $0.contains("(exists ")
+        }
+        guard !hasBinder(negatedFormula), !sliced.assumptions.contains(where: hasBinder) else {
+            return (sliced, negatedFormula)
+        }
+        var prefix = "__al_euq_"
+        var rPrefix = "__al_eur_"
+        let allText =
+            sliced.decls.joined(separator: "\n") + "\n" + sliced.assumptions.joined(separator: "\n") + "\n"
+            + negatedFormula
+        if allText.contains(prefix) || allText.contains(rPrefix) {
+            prefix = "__al_euq_f_"
+            rPrefix = "__al_eur_f_"
+            guard !allText.contains(prefix) && !allText.contains(rPrefix) else {
+                return (sliced, negatedFormula)
+            }
+        }
+        var state = DivRewriteState(qPrefix: prefix, rPrefix: rPrefix)
         let newAssumptions = sliced.assumptions.map { rewriteFormula($0, state: &state) }
         let newNeg = rewriteFormula(negatedFormula, state: &state)
         if state.extraDecls.isEmpty && newAssumptions == sliced.assumptions && newNeg == negatedFormula {

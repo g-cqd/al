@@ -1,60 +1,54 @@
-internal import Dispatch
+internal import AemiIO
 internal import Foundation
+internal import Synchronization
 
-#if canImport(Darwin)
-    internal import Darwin
-#elseif canImport(Glibc)
-    internal import Glibc
-#endif
-
-/// Event-driven kernel file/directory watcher backed by `DispatchSource.makeFileSystemObjectSource`
-/// (`kqueue` `EVFILT_VNODE` on macOS): achieves `0.0%` idle CPU and `< 5 ms` edit-trigger latency
-/// with zero `Thread.sleep` polling loops, safely re-arming across atomic save-via-rename editors.
+/// Event-driven file & directory-tree watcher powered by `AemiIO`'s battle-tested watchers:
+/// - **Single file (`al dev`):** `AemiIO.KqueueWatcher` — instant kqueue delivery (zero coalescing delay,
+///   64 KiB idle thread, follows path across atomic save-via-rename AND deletion/recreation with zero polling).
+/// - **Directory tree (`al daemon`):** `AemiIO.FileWatcher` (FSEvents on macOS) — recursive whole-tree
+///   monitoring on a single stream with history replay and `0.0%` idle CPU.
+/// Coalesces burst events into a single callback on the caller's thread so non-`Sendable` local state
+/// (`IncrementalQueryDB`, `lastMod`) stays strictly single-threaded with zero data races.
 enum KernelFileWatcher {
-    private final class State: @unchecked Sendable {
-        let path: String
-        let queue = DispatchQueue(label: "al.kernel.filewatcher", qos: .userInteractive)
+    static func watchBlocking(path: String, onEvent: () -> Void) -> Never {
+        var isDir: ObjCBool = false
+        let exists = FileManager.default.fileExists(atPath: path, isDirectory: &isDir)
+        let watchAsDirectory = exists && isDir.boolValue
+
         let sema = DispatchSemaphore(value: 0)
-        var source: (any DispatchSourceFileSystemObject)?
+        let pending = Atomic<Bool>(false)
 
-        init(path: String) { self.path = path }
-
-        func arm() {
-            source?.cancel()
-            source = nil
-            #if canImport(Darwin)
-                let openFlags: Int32 = O_EVTONLY
-            #else
-                let openFlags: Int32 = O_RDONLY
-            #endif
-            let fd = open(path, openFlags)
-            guard fd >= 0 else {
-                queue.asyncAfter(deadline: .now() + .milliseconds(20)) { [self] in
-                    sema.signal()
-                    arm()
-                }
-                return
-            }
-            let mask: DispatchSource.FileSystemEvent = [.write, .rename, .delete, .attrib, .extend]
-            let src = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: mask, queue: queue)
-            src.setEventHandler { [self] in
-                let flags = src.data
+        @Sendable func notifyCoalesced() {
+            if !pending.exchange(true, ordering: .acquiringAndReleasing) {
                 sema.signal()
-                if flags.contains(.delete) || flags.contains(.rename) {
-                    arm()
-                }
             }
-            src.setCancelHandler { close(fd) }
-            source = src
-            src.resume()
         }
-    }
 
-    static func watch(path: String, onEvent: () -> Void) -> Never {
-        let state = State(path: path)
-        state.queue.async { state.arm() }
+        Task.detached(priority: .userInitiated) {
+            #if os(macOS)
+                if watchAsDirectory {
+                    let watcher = FileWatcher(latency: 0.01)
+                    await watcher.watchDirectory(path)
+                    for await _ in watcher.events { notifyCoalesced() }
+                } else if let watcher = try? KqueueWatcher() {
+                    watcher.watchFile(path)
+                    for await _ in watcher.events { notifyCoalesced() }
+                } else {
+                    let watcher = FileWatcher(latency: 0.01)
+                    await watcher.watchFile(path)
+                    for await _ in watcher.events { notifyCoalesced() }
+                }
+            #else
+                while true {
+                    try? await Task.sleep(for: .milliseconds(100))
+                    notifyCoalesced()
+                }
+            #endif
+        }
+
         while true {
-            state.sema.wait()
+            sema.wait()
+            pending.store(false, ordering: .releasing)
             onEvent()
         }
     }

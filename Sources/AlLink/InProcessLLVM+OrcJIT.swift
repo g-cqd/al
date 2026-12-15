@@ -188,6 +188,12 @@ public final class LLVMOrcSession: @unchecked Sendable {
             throw LinkError("module defines no 'fun main()' entrypoint")
         }
         let session = try LLVMOrcSession(llvmIR: ir)
+        defer {
+            if let shutdownPtr = try? session.lookup("__al_tg_pool_shutdown") {
+                typealias ShutdownFn = @convention(c) () -> Void
+                unsafeBitCast(shutdownPtr, to: ShutdownFn.self)()
+            }
+        }
         let ptr = try session.lookup(entryName)
         let takesPtr = line.contains("@\(entryName)(ptr ")
         let isVoid = line.contains(" void @\(entryName)(")

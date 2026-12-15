@@ -86,7 +86,7 @@ public struct SMTTermGraph: Sendable {
     /// Guarantees 100% alpha-equivalent semantics (skips formulas already containing binders).
     public static func compactFormula(_ formula: String) -> String {
         guard formula.utf8.count >= 256, !formula.contains("(let "), !formula.contains("(forall "),
-            !formula.contains("(exists ")
+            !formula.contains("(exists "), !formula.contains("__t")
         else { return formula }
         var graph = SMTTermGraph()
         let bytes = Array(formula.utf8)

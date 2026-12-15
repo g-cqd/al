@@ -13,14 +13,28 @@ public struct LexDiagnostic: Sendable, Equatable {
 public struct LexResult: Sendable {
     public let source: [UInt8]
     public let tokens: [Token]
-    /// Maps each `{` token index to its matching `}` token index for O(1) parallel body skipping.
-    public let braceJump: [Int: Int]
+    /// Maps each `{` token index to its matching `}` token index (computed lazily on demand when not prebuilt).
+    public var braceJump: [Int: Int] {
+        if !storedBraceJump.isEmpty { return storedBraceJump }
+        var map: [Int: Int] = [:]
+        var stack: [Int] = []
+        for (idx, tok) in tokens.enumerated() {
+            if tok.kind == .lBrace {
+                stack.append(idx)
+            } else if tok.kind == .rBrace, let openIdx = stack.popLast() {
+                map[openIdx] = idx
+                map[idx] = openIdx
+            }
+        }
+        return map
+    }
+    private let storedBraceJump: [Int: Int]
     public let diagnostics: [LexDiagnostic]
 
     public init(source: [UInt8], tokens: [Token], braceJump: [Int: Int], diagnostics: [LexDiagnostic]) {
         self.source = source
         self.tokens = tokens
-        self.braceJump = braceJump
+        self.storedBraceJump = braceJump
         self.diagnostics = diagnostics
     }
 
