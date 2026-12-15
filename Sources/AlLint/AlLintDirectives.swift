@@ -34,6 +34,9 @@ internal enum AlLintDirectives {
         var active = RuleMask()
         var nextDis = RuleMask()
         var nextEn = RuleMask()
+        var inTripleString = false
+        var blockCommentDepth = 0
+        var sawNonCommentCode = false
 
         let lines = source.split(separator: "\n", omittingEmptySubsequences: false)
         for (idx, rawLine) in lines.enumerated() {
@@ -46,12 +49,26 @@ internal enum AlLintDirectives {
             var thisDis = RuleMask()
             var thisEn = RuleMask()
 
-            if let (comment, isTrailing) = extractLineComment(rawLine),
-                let dir = parseDirectiveComment(comment, isTrailing: isTrailing)
+            let scan = scanLineForComment(
+                rawLine,
+                inTripleString: &inTripleString,
+                blockCommentDepth: &blockCommentDepth
+            )
+            if scan.sawCode { sawNonCommentCode = true }
+
+            if let comment = scan.comment,
+                let dir = parseDirectiveComment(comment, isTrailing: scan.sawCode)
             {
                 switch dir.action {
                     case .disableRegion:
-                        if dir.hasReason { active.formUnion(dir.mask) }
+                        if dir.hasReason {
+                            active.formUnion(dir.mask)
+                            // Only a top-of-file header `// style:disable` (before any code) suppresses file-wide rules;
+                            // mid-file or bottom-of-file unclosed `// style:disable` NEVER retroactively suppresses earlier lines!
+                            if !sawNonCommentCode {
+                                fileSuppressed.formUnion(dir.mask)
+                            }
+                        }
                     case .disableFile:
                         if dir.hasReason {
                             active.formUnion(dir.mask)
@@ -76,9 +93,87 @@ internal enum AlLintDirectives {
                 lineSuppressed[lineNo] = effective
             }
         }
-        // Any rule still disabled via `style:disable lint file_length -- <reason>` at EOF also suppresses file-level rules.
-        fileSuppressed.formUnion(active)
         return ParsedFileDirectives(fileSuppressed: fileSuppressed, lineSuppressed: lineSuppressed)
+    }
+
+    /// Scans one line while maintaining cross-line `"""` triple-quoted string and `/* ... */` block-comment state,
+    /// returning the code outside comments/literals and any top-level `//` comment on that line.
+    static func scanLineForComment(
+        _ line: Substring,
+        inTripleString: inout Bool,
+        blockCommentDepth: inout Int
+    ) -> (code: String, comment: Substring?, sawCode: Bool) {
+        var code = ""
+        var sawCode = false
+        var quote: Character?
+        var esc = false
+        var i = line.startIndex
+
+        while i < line.endIndex {
+            let ch = line[i]
+            let next = line.index(after: i)
+            if inTripleString {
+                sawCode = true
+                if ch == "\"", line[i...].hasPrefix("\"\"\"") {
+                    inTripleString = false
+                    i = line.index(i, offsetBy: 3)
+                } else {
+                    i = next
+                }
+                continue
+            }
+            if blockCommentDepth > 0 {
+                i = advanceBlockComment(line, at: i, next: next, depth: &blockCommentDepth)
+                continue
+            }
+            if let activeQuote = quote {
+                if esc { esc = false } else if ch == "\\" { esc = true } else if ch == activeQuote { quote = nil }
+                i = next
+                continue
+            }
+            if ch == "\"", line[i...].hasPrefix("\"\"\"") {
+                inTripleString = true
+                sawCode = true
+                i = line.index(i, offsetBy: 3)
+                continue
+            }
+            if ch == "\"" || ch == "'" {
+                quote = ch
+                sawCode = true
+                i = next
+                continue
+            }
+            if ch == "/", next < line.endIndex {
+                if line[next] == "/" { return (code, line[i...], sawCode) }
+                if line[next] == "*" {
+                    blockCommentDepth += 1
+                    i = line.index(after: next)
+                    continue
+                }
+            }
+            if ch != " " && ch != "\t" && ch != "\r" { sawCode = true }
+            code.append(ch)
+            i = next
+        }
+        return (code, nil, sawCode)
+    }
+
+    private static func advanceBlockComment(
+        _ line: Substring,
+        at i: Substring.Index,
+        next: Substring.Index,
+        depth: inout Int
+    ) -> Substring.Index {
+        let ch = line[i]
+        if ch == "/", next < line.endIndex, line[next] == "*" {
+            depth += 1
+            return line.index(after: next)
+        }
+        if ch == "*", next < line.endIndex, line[next] == "/" {
+            depth -= 1
+            return line.index(after: next)
+        }
+        return next
     }
 
     private enum Action {
@@ -95,40 +190,6 @@ internal enum AlLintDirectives {
         let action: Action
         let mask: RuleMask
         let hasReason: Bool
-    }
-
-    private static func extractLineComment(_ line: Substring) -> (comment: Substring, isTrailing: Bool)? {
-        var inStr = false
-        var inChr = false
-        var esc = false
-        var sawCode = false
-        var i = line.startIndex
-        while i < line.endIndex {
-            let ch = line[i]
-            if esc {
-                esc = false
-            } else if inStr {
-                if ch == "\\" { esc = true } else if ch == "\"" { inStr = false }
-            } else if inChr {
-                if ch == "\\" { esc = true } else if ch == "'" { inChr = false }
-            } else if ch == "\"" {
-                inStr = true
-                sawCode = true
-            } else if ch == "'" {
-                inChr = true
-                sawCode = true
-            } else if ch == "/" {
-                let next = line.index(after: i)
-                if next < line.endIndex, line[next] == "/" {
-                    return (line[i...], sawCode)
-                }
-                sawCode = true
-            } else if ch != " " && ch != "\t" && ch != "\r" {
-                sawCode = true
-            }
-            i = line.index(after: i)
-        }
-        return nil
     }
 
     private static func parseDirectiveComment(_ comment: Substring, isTrailing: Bool) -> Directive? {
@@ -236,7 +297,7 @@ internal enum AlLintDirectives {
                 case "line_length", "type_body_length", "nesting", "trailing_whitespace",
                     "trailing_newline", "vertical_whitespace", "redundant_semicolon",
                     "redundant_void_return", "unsorted_imports", "indentation",
-                    "trailing_comma", "todo_comment":
+                    "trailing_comma", "todo_comment", "missing_doc_comment":
                     sawSpecificStyleRule = true
                 default:
                     // Unknown/typo rule name fails closed!

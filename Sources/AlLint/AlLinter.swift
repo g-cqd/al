@@ -116,93 +116,112 @@ public enum AlLinter {
         return violations
     }
 
+    private struct FnScanState {
+        var braceDepth = 0
+        var inFn = false
+        var fnStartLine = 0
+        var fnBaseDepth = 0
+        var fnHasBodyBrace = false
+        var inSpecBlock = false
+        var specBaseDepth = 0
+        var pendingSpecKeyword = false
+
+        mutating func feedLineCode(_ code: String, lineNo: Int) {
+            if !inFn, AlLinter.containsFnDeclKeyword(code) {
+                inFn = true
+                fnStartLine = lineNo
+                fnBaseDepth = braceDepth
+                fnHasBodyBrace = false
+                inSpecBlock = false
+                pendingSpecKeyword = false
+            }
+            var word = ""
+            for ch in code {
+                if ch.isLetter || ch.isNumber || ch == "_" {
+                    word.append(ch)
+                    continue
+                }
+                flushWord(&word)
+                if ch == "{" {
+                    handleOpenBrace()
+                } else if ch == "}" {
+                    handleCloseBrace()
+                }
+            }
+            flushWord(&word)
+        }
+
+        private mutating func flushWord(_ word: inout String) {
+            guard !word.isEmpty else { return }
+            if inFn && !fnHasBodyBrace && !inSpecBlock && word == "spec" {
+                pendingSpecKeyword = true
+            }
+            word.removeAll(keepingCapacity: true)
+        }
+
+        private mutating func handleOpenBrace() {
+            if inFn && !fnHasBodyBrace && !inSpecBlock && pendingSpecKeyword {
+                inSpecBlock = true
+                specBaseDepth = braceDepth
+                pendingSpecKeyword = false
+            } else if inFn && !inSpecBlock && braceDepth == fnBaseDepth {
+                fnHasBodyBrace = true
+            }
+            braceDepth += 1
+        }
+
+        private mutating func handleCloseBrace() {
+            if braceDepth > 0 { braceDepth -= 1 }
+            if inSpecBlock && braceDepth <= specBaseDepth { inSpecBlock = false }
+        }
+    }
+
     /// Returns `true` iff every function exceeding `maxLines` in `source` has `function_body_length`
-    /// suppressed on its `fun` declaration line via `// style:disable:next` / region directive with `-- <reason>`.
+    /// suppressed on its declaration line via `// style:disable:next` / region directive with `-- <reason>`.
+    /// Correctly skips `spec { ... }` blocks, `"""` multiline strings, and `/* ... */` block comments!
     private static func allOversizedFunctionsSuppressed(
         source: String,
         maxLines: Int,
         directives: AlLintDirectives.ParsedFileDirectives
     ) -> Bool {
         let lines = source.split(separator: "\n", omittingEmptySubsequences: false)
-        var braceDepth = 0
-        var inFn = false
-        var fnStartLine = 0
-        var fnBaseDepth = 0
-        var fnHasBodyBrace = false
+        var state = FnScanState()
+        var inTripleString = false
+        var blockCommentDepth = 0
         var sawOversized = false
 
         for (idx, rawLine) in lines.enumerated() {
             let lineNo = idx + 1
-            let code = stripLineComment(rawLine)
-            if !inFn, containsFunKeyword(code) {
-                inFn = true
-                fnStartLine = lineNo
-                fnBaseDepth = braceDepth
-                fnHasBodyBrace = false
-            }
-            for ch in code {
-                if ch == "{" {
-                    braceDepth += 1
-                    if inFn && braceDepth > fnBaseDepth { fnHasBodyBrace = true }
-                } else if ch == "}" {
-                    if braceDepth > 0 { braceDepth -= 1 }
-                }
-            }
-            if inFn && fnHasBodyBrace && braceDepth <= fnBaseDepth {
-                let fnLines = lineNo - fnStartLine + 1
-                if fnLines > maxLines {
+            let scan = AlLintDirectives.scanLineForComment(
+                rawLine,
+                inTripleString: &inTripleString,
+                blockCommentDepth: &blockCommentDepth
+            )
+            state.feedLineCode(scan.code, lineNo: lineNo)
+            if state.inFn && state.fnHasBodyBrace && state.braceDepth <= state.fnBaseDepth {
+                if lineNo - state.fnStartLine + 1 > maxLines {
                     sawOversized = true
-                    let sup = directives.lineSuppressed[fnStartLine] ?? []
-                    if !sup.contains(.functionLength) { return false }
+                    if !(directives.lineSuppressed[state.fnStartLine]?.contains(.functionLength) ?? false) {
+                        return false
+                    }
                 }
-                inFn = false
+                state.inFn = false
             }
         }
         return sawOversized
     }
 
-    private static func stripLineComment(_ line: Substring) -> String {
-        var out = ""
-        var inStr = false
-        var inChr = false
-        var esc = false
-        var i = line.startIndex
-        while i < line.endIndex {
-            let ch = line[i]
-            if esc {
-                esc = false
-            } else if inStr {
-                if ch == "\\" { esc = true } else if ch == "\"" { inStr = false }
-            } else if inChr {
-                if ch == "\\" { esc = true } else if ch == "'" { inChr = false }
-            } else if ch == "\"" {
-                inStr = true
-            } else if ch == "'" {
-                inChr = true
-            } else if ch == "/" {
-                let next = line.index(after: i)
-                if next < line.endIndex, line[next] == "/" { break }
-                out.append(ch)
+    private static func containsFnDeclKeyword(_ code: String) -> Bool {
+        let keywords: Set<String> = ["fun", "init"]
+        var word = ""
+        for ch in code {
+            if ch.isLetter || ch.isNumber || ch == "_" {
+                word.append(ch)
             } else {
-                out.append(ch)
-            }
-            i = line.index(after: i)
-        }
-        return out
-    }
-
-    private static func containsFunKeyword(_ code: String) -> Bool {
-        let chars = Array(code)
-        guard chars.count >= 3 else { return false }
-        for i in 0 ... (chars.count - 3) {
-            if chars[i] == "f", chars[i + 1] == "u", chars[i + 2] == "n" {
-                let prevOk = i == 0 || (!chars[i - 1].isLetter && !chars[i - 1].isNumber && chars[i - 1] != "_")
-                let nextOk =
-                    i + 3 == chars.count
-                    || (!chars[i + 3].isLetter && !chars[i + 3].isNumber && chars[i + 3] != "_")
-                if prevOk && nextOk { return true }
+                if keywords.contains(word) { return true }
+                word.removeAll(keepingCapacity: true)
             }
         }
-        return false
+        return keywords.contains(word)
     }
 }

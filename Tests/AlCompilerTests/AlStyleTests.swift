@@ -180,6 +180,8 @@ struct AlStyleTests {
         #expect(fmtDefaults.status == 0)
         #expect(fmtDefaults.stdout.contains("pub fun g(_ a: u32, _ b: u32) -> u32 {\n\n"))
 
+        try verifyRT14ConfigAndMultilineComma(binPath: binPath, tmp: tmp)
+
         // RT-11 CRITICAL-2: > 2 MiB file fails cleanly without truncating; symlink is never overwritten!
         let bigFile = tmp.appendingPathComponent("big_2_2mb.al")
         let bigContent = String(repeating: "// pad line 0123456789abcdef\n", count: 80_000) + "// SENTINEL_EOF\n"
@@ -199,6 +201,37 @@ struct AlStyleTests {
         #expect(try String(contentsOf: victim, encoding: .utf8) == "mod keep\n  let x = 1;\n")
     }
 
+    private func verifyRT14ConfigAndMultilineComma(binPath: String, tmp: URL) throws {
+        let rt14Cfg = tmp.appendingPathComponent("rt14.toml")
+        try "no_trailing_comma = false\nrequire_public_docs = true\n"
+            .write(to: rt14Cfg, atomically: true, encoding: .utf8)
+        let rt14File = tmp.appendingPathComponent("rt14.al")
+        try """
+        mod d
+        /// Documented fn.
+        pub fun ok(_ a: u32,) -> u32 { a }
+        pub fun undocumented(_ a: u32) -> u32 { a }
+        """
+        .write(to: rt14File, atomically: true, encoding: .utf8)
+        let fmtKeepComma = try TestSupport.runProcess(binPath, ["format", "--config", rt14Cfg.path, rt14File.path])
+        #expect(fmtKeepComma.status == 0)
+        #expect(fmtKeepComma.stdout.contains("pub fun ok(_ a: u32,) -> u32"))
+        let lintDocs = try TestSupport.runProcess(binPath, ["lint", "--config", rt14Cfg.path, rt14File.path])
+        #expect(lintDocs.status == 1)
+        #expect(!lintDocs.stdout.contains(":3: [missing_doc_comment]"))
+        #expect(lintDocs.stdout.contains(":4: [missing_doc_comment]"))
+
+        let mlComma = tmp.appendingPathComponent("ml_comma.al")
+        try "mod d\npub fun f(\n    _ a: u32,\n) -> u32 { a }\n"
+            .write(to: mlComma, atomically: true, encoding: .utf8)
+        let lintMl = try TestSupport.runProcess(binPath, ["lint", mlComma.path])
+        #expect(lintMl.status == 1)
+        #expect(lintMl.stdout.contains("[trailing_comma]"))
+    }
+}
+
+@Suite("F9b Cache Integrity & AlLinter Unified Directives")
+struct AlLinterDirectiveTests {
     @Test(
         "F9b: AlTestRunner binary cache uses SHA-256 + 0700 perms, rejects tampered & symlinked binaries, and rebuilds cleanly"
     )
@@ -325,5 +358,58 @@ struct AlStyleTests {
             """
         let secondViol = AlLinter.lint(source: secondUnsuppressed, module: try Parser.parse(secondUnsuppressed))
         #expect(secondViol.contains { $0.rule == "function_length" })
+    }
+
+    @Test("RT-15 fixes: spec-split body tracking, triple-quoted string isolation & no retroactive EOF disable")
+    func rt15AlLinterSoundnessFixes() throws {
+        let fnBody = String(repeating: "    let _x: u32 = 1\n", count: 85)
+
+        // HIGH-1: `spec { ... }\n{` on an unsuppressed oversized function MUST still fire `function_length`!
+        let specSplitUnsup = """
+            mod probe.rt15_spec
+            // style:disable:next lint function_body_length -- first is suppressed
+            pub fun big1() -> u64 {
+            \(fnBody)
+                0
+            }
+            pub fun big2() -> u64
+            spec { effects no_alloc }
+            {
+            \(fnBody)
+                0
+            }
+            """
+        let specViol = AlLinter.lint(source: specSplitUnsup, module: try Parser.parse(specSplitUnsup))
+        #expect(specViol.contains { $0.rule == "function_length" })
+
+        // HIGH-2: `// style:disable:file` inside `"""` multiline string literal MUST NOT suppress rules!
+        let tripleStrFake = """
+            mod probe.rt15_triple
+            pub fun shader() -> Str {
+                \"\"\"
+                // style:disable:file -- inside string literal!
+                \"\"\"
+            }
+            pub fun bad_snake_fn() -> u64 {
+            \(fnBody)
+                0
+            }
+            """
+        let tripleViol = AlLinter.lint(source: tripleStrFake, module: try Parser.parse(tripleStrFake))
+        #expect(tripleViol.contains { $0.rule == "naming_convention" })
+        #expect(tripleViol.contains { $0.rule == "function_length" })
+
+        // HIGH-3: unclosed `// style:disable` at bottom of file MUST NOT retroactively suppress top!
+        let eofDisable = """
+            mod probe.rt15_eof
+            pub fun bad_snake_top() -> u64 {
+            \(fnBody)
+                0
+            }
+            // style:disable -- only meant for bottom
+            """
+        let eofViol = AlLinter.lint(source: eofDisable, module: try Parser.parse(eofDisable))
+        #expect(eofViol.contains { $0.rule == "naming_convention" })
+        #expect(eofViol.contains { $0.rule == "function_length" })
     }
 }

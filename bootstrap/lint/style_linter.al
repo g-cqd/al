@@ -1,4 +1,5 @@
 /// Formally verified unified linter & style checker for `.al` files (`proven`, zero alloc, zero recursion).
+// style:disable:file lint file_length -- unified 17-rule pure-al linter; split tracked
 proven mod al.bootstrap.lint.style_linter
 
 use bootstrap.lint.format_helpers
@@ -278,13 +279,48 @@ pub struct AlStyleLinter {
         }
     }
 
+    private fun checkDocRule(
+        _ src: Span<u8>, tLo: usize, tHi: usize, codeHi: usize, lineNo: u32, effMask: u32,
+        reqDocs: bool, mut st: Span<usize>,
+        mut diagLines: Span<u32>, mut diagCodes: Span<u32>, mut dCount: Span<usize>
+    )
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && tLo <= codeHi && codeHi <= tHi && tHi <= src.count
+        requires st.count >= 18 && diagLines.count == diagCodes.count && dCount.count >= 1
+    } {
+        let isPub: bool = codeHi > tLo && FormatHelpers.startsWithPubDecl(src, from: tLo, to: codeHi)
+        AlStyleLinter.checkOneLineFlagRule(reqDocs && isPub && st[16] == 0, lineNo: lineNo, code: 17, suppressMask: effMask, mut diagLines, mut diagCodes, mut dCount)
+        if codeHi == tLo && FormatHelpers.startsWithDocComment(src, from: tLo, to: tHi) {
+            st[16] = 1
+        } else if codeHi > tLo {
+            st[16] = 0
+        }
+    }
+
+    private fun checkMultilineCommaRule(
+        _ src: Span<u8>, tLo: usize, codeHi: usize, lineNo: u32, effMask: u32,
+        checkComma: bool, mut st: Span<usize>,
+        mut diagLines: Span<u32>, mut diagCodes: Span<u32>, mut dCount: Span<usize>
+    )
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && tLo <= codeHi && codeHi <= src.count
+        requires st.count >= 18 && diagLines.count == diagCodes.count && dCount.count >= 1
+    } {
+        let isClose: bool = codeHi > tLo && FormatHelpers.isClosingDelim(src[tLo])
+        let prevLine: u32 = lineNo > 1 ? lineNo - 1 : 1
+        AlStyleLinter.checkOneLineFlagRule(checkComma && st[17] != 0 && isClose, lineNo: prevLine, code: 14, suppressMask: effMask, mut diagLines, mut diagCodes, mut dCount)
+        if codeHi > tLo { st[17] = src[codeHi - 1] == 44 ? 1 : 0 }
+    }
+
     private fun lintOneLine(
         _ src: Span<u8>, from lo: usize, to hi: usize, lineNo: u32, _ cfg: Span<u32>, mut st: Span<usize>,
         mut diagLines: Span<u32>, mut diagCodes: Span<u32>, mut dCount: Span<usize>
     )
     spec {
         effects no_alloc, no_recursion
-        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && cfg.count >= 16 && st.count >= 16
+        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && cfg.count >= 16 && st.count >= 18
         requires diagLines.count == diagCodes.count && dCount.count >= 1
     } {
         let cleanHi: usize = (hi > lo && src[hi - 1] == 13) ? hi - 1 : hi
@@ -302,7 +338,7 @@ pub struct AlStyleLinter {
         let cmtAt: usize = FormatHelpers.findLineComment(src, from: tLo, to: tHi)
         let codeHi: usize = FormatHelpers.trimEnd(src, from: tLo, to: cmtAt)
         let rawDir: u32 = AlStyleDirectives.parseAndStep(src, from: cmtAt, to: tHi, isTrailing: codeHi > tLo, mut st, offset: 13)
-        let effMask: u32 = rawDir & 0xFFFF
+        let effMask: u32 = rawDir & 0x2_FFFF
         AlStyleLinter.checkOneLineFlagRule(cfg[10] != 0 && (rawDir & 0x1_0000) != 0, lineNo: lineNo, code: 16, suppressMask: 0, mut diagLines, mut diagCodes, mut dCount)
         let savedNext: usize = st[14]
         st[14] = effMask as usize
@@ -310,6 +346,8 @@ pub struct AlStyleLinter {
         AlStyleLinter.checkTabsAndIndent(src, from: lo, to: tLo, lineNo: lineNo, indentWidth: indentWidth, flags: cfg[9], suppressMask: effMask, mut diagLines, mut diagCodes, mut dCount)
         var bounds: Span<usize> = StackBuf.alloc_u64(6)
         bounds[0] = lo; bounds[1] = cleanHi; bounds[2] = tLo; bounds[3] = tHi; bounds[4] = cmtAt; bounds[5] = codeHi
+        AlStyleLinter.checkDocRule(src, tLo: tLo, tHi: tHi, codeHi: codeHi, lineNo: lineNo, effMask: effMask, reqDocs: cfg[11] != 0, mut st, mut diagLines, mut diagCodes, mut dCount)
+        AlStyleLinter.checkMultilineCommaRule(src, tLo: tLo, codeHi: codeHi, lineNo: lineNo, effMask: effMask, checkComma: (cfg[9] & 128) != 0, mut st, mut diagLines, mut diagCodes, mut dCount)
         AlStyleLinter.checkLineStyleRules(src, bounds, lineNo: lineNo, cfg, st, mut diagLines, mut diagCodes, mut dCount)
         st[14] = savedNext
         if (cfg[9] & 1) != 0 && st[0] == 0 && FormatHelpers.startsWithUse(src, from: tLo, to: tHi) {
@@ -325,7 +363,7 @@ pub struct AlStyleLinter {
     pub fun lintSource(_ src: Span<u8>, _ cfg: Span<u32>, mut diagLines: Span<u32>, mut diagCodes: Span<u32>) -> usize
     spec { effects no_alloc, no_recursion; requires src.count <= 200_000_000 && cfg.count >= 16 && diagLines.count == diagCodes.count } {
         if src.count == 0 { return 0 }
-        var st: Span<usize> = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        var st: Span<usize> = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
         var dCount: Span<usize> = [0]; var cur: usize = 0; var lineNo: u32 = 0
         for cur < src.count invariant cur <= src.count limit src.count - cur {
             lineNo = lineNo < 10_000_000 ? lineNo + 1 : 10_000_000

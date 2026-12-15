@@ -157,6 +157,7 @@ pub struct AlStyleCLI {
             case 14 { "trailing_comma" }
             case 15 { "todo_comment" }
             case 16 { "directive_missing_reason" }
+            case 17 { "missing_doc_comment" }
             default { "style" }
         }
     }

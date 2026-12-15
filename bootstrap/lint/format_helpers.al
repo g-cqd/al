@@ -1,4 +1,5 @@
 /// Formally verified byte, line, spacing, and import-sorting helpers for the pure-`al` formatter (`proven`).
+// style:disable:file lint file_length -- pure-al formatting primitives; split tracked
 proven mod al.bootstrap.lint.format_helpers
 
 /// Pure-`al` low-level formatting primitives (zero allocation, zero recursion, FormalSAT-proven bounds).
@@ -191,6 +192,19 @@ pub struct FormatHelpers {
         FormatHelpers.shouldDropSpace(src[nxt]) ? pos : FormatHelpers.emitByte(mut out, at: pos, 32)
     }
 
+    /// Returns `true` when `src[lo..hi)` begins with `///` (doc comment) or `pub ` (public declaration).
+    pub fun startsWithDocComment(_ src: Span<u8>, from lo: usize, to hi: usize) -> bool
+    spec { effects no_alloc, no_recursion; requires src.count <= 200_000_000 && lo <= hi && hi <= src.count } {
+        hi - lo >= 3 && src[lo] == 47 && src[lo + 1] == 47 && src[lo + 2] == 47
+    }
+    pub fun startsWithPubDecl(_ src: Span<u8>, from lo: usize, to hi: usize) -> bool
+    spec { effects no_alloc, no_recursion; requires src.count <= 200_000_000 && lo <= hi && hi <= src.count } {
+        hi - lo >= 4 && src[lo] == 112 && src[lo + 1] == 117 && src[lo + 2] == 98 && src[lo + 3] == 32
+    }
+
+    pub fun isClosingDelim(_ b: u8) -> bool
+    spec { effects no_alloc, no_recursion } { b == 41 || b == 93 || b == 125 }
+
     /// Returns `true` when `src[i..hi)` is a trailing comma before `)`, `]`, or `}`.
     pub fun isTrailingCommaBeforeClose(_ src: Span<u8>, at i: usize, to hi: usize) -> bool
     spec { effects no_alloc, no_recursion; requires src.count <= 200_000_000 && i < hi && hi <= src.count } {
@@ -214,14 +228,15 @@ pub struct FormatHelpers {
         false
     }
 
-    private fun emitCodeByte(_ src: Span<u8>, at i: usize, to hi: usize, prev: u8, mut out: Span<u8>, at startPos: usize) -> usize
+    private fun emitCodeByte(_ src: Span<u8>, at i: usize, to hi: usize, prev: u8, stripComma: bool, mut out: Span<u8>, at startPos: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && i < hi && hi <= src.count && startPos <= 999_999_990
         ensures  result >= startPos && result <= startPos + 2
     } {
-        if FormatHelpers.isTrailingCommaBeforeClose(src, at: i, to: hi) { return startPos }
-        let c: u8 = src[i]; var pos: usize = startPos
+        if stripComma && FormatHelpers.isTrailingCommaBeforeClose(src, at: i, to: hi) { return startPos }
+        let c: u8 = src[i]
+        var pos: usize = startPos
         let nb: u8 = i + 1 < hi ? src[i + 1] : 0
         if c == 123 && FormatHelpers.shouldSpaceBrace(prev, nb) { pos = FormatHelpers.emitByte(mut out, at: pos, 32) }
         pos = FormatHelpers.emitByte(mut out, at: pos, c)
@@ -246,37 +261,44 @@ pub struct FormatHelpers {
     }
 
     /// Emits a single code slice `src[lo..hi)` (before any `//` comment) with canonical token spacing,
-    /// preserving all string/char literals verbatim.
+    /// preserving all string/char literals verbatim. `codeFlags`: bit 0 = strip `-> void`, bit 1 = strip trailing `,`.
     pub fun emitSpacedCode(
         _ src: Span<u8>,
         from lo: usize,
         to hi: usize,
         mut out: Span<u8>,
         at startPos: usize,
-        stripVoid: bool
+        codeFlags: u32
     ) -> usize
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && startPos <= 500_000_000
     } {
-        var pos: usize = startPos; var i: usize = lo; var prev: u8 = 0
+        let stripVoid: bool = (codeFlags & 1) != 0
+        let stripComma: bool = (codeFlags & 2) != 0
+        var pos: usize = startPos
+        var i: usize = lo
+        var prev: u8 = 0
         for i < hi invariant i >= lo && i <= hi && pos <= 900_000_000 limit hi - i {
             let c: u8 = src[i]
             if c == 34 || c == 39 {
                 let endQ: usize = FormatHelpers.scanQuotedLiteral(src, from: i, to: hi)
                 pos = FormatHelpers.clampPos(FormatHelpers.emitRange(src, from: i, to: endQ, mut out, at: pos))
-                prev = c; i = endQ
+                prev = c
+                i = endQ
             } else if FormatHelpers.isHorizSpace(c) {
                 let np: usize = FormatHelpers.emitSpacedSpace(src, at: i, to: hi, prev: prev, mut out, at: pos)
                 if np > pos { prev = 32 }
-                pos = FormatHelpers.clampPos(np); i = FormatHelpers.trimStart(src, from: i + 1, to: hi)
+                pos = FormatHelpers.clampPos(np)
+                i = FormatHelpers.trimStart(src, from: i + 1, to: hi)
             } else if FormatHelpers.shouldStripVoid(src, at: i, to: hi, enabled: stripVoid) {
                 if pos > startPos && prev == 32 { pos -= 1; prev = 41 }
                 i = FormatHelpers.skipRedundantVoid(src, at: i, to: hi)
             } else {
-                let np: usize = FormatHelpers.emitCodeByte(src, at: i, to: hi, prev: prev, mut out, at: pos)
+                let np: usize = FormatHelpers.emitCodeByte(src, at: i, to: hi, prev: prev, stripComma: stripComma, mut out, at: pos)
                 prev = FormatHelpers.nextPrevAfterCode(c, oldPos: pos, newPos: np)
-                pos = FormatHelpers.clampPos(np); i += 1
+                pos = FormatHelpers.clampPos(np)
+                i += 1
             }
         }
         pos
@@ -336,7 +358,7 @@ pub struct FormatHelpers {
             let pHi: usize = (prevHi <= src.count && prevHi >= pLo) ? prevHi : pLo
             let isDup: bool = hasPrev && FormatHelpers.compareRanges(src, pLo, pHi, lo, hi) == 0
             if !isDup && pos <= 500_000_000 {
-                pos = FormatHelpers.emitSpacedCode(src, from: lo, to: hi, mut out, at: pos, stripVoid: false)
+                pos = FormatHelpers.emitSpacedCode(src, from: lo, to: hi, mut out, at: pos, codeFlags: 0)
                 if pos <= 1_000_000_000 { pos = FormatHelpers.emitByte(mut out, at: pos, 10) }
                 prevLo = lo; prevHi = hi; hasPrev = true
             }

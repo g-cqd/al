@@ -186,7 +186,8 @@ pub struct AlFormatter {
         let rawCodeHi: usize = FormatHelpers.trimEnd(src, from: tLo, to: cmtAt)
         let codeHi: usize = AlFormatter.trimCodeTrailingSemi(src, from: tLo, to: rawCodeHi, stripSemi: (flags & 2) != 0)
         if codeHi > tLo {
-            pos = AlFormatter.clampPos(FormatHelpers.emitSpacedCode(src, from: tLo, to: codeHi, mut out, at: pos, stripVoid: (flags & 64) != 0))
+            let cFlags: u32 = ((flags & 64) != 0 ? 1 : 0) | ((flags & 128) != 0 ? 2 : 0)
+            pos = AlFormatter.clampPos(FormatHelpers.emitSpacedCode(src, from: tLo, to: codeHi, mut out, at: pos, codeFlags: cFlags))
             if cmtAt < tHi { pos = AlFormatter.clampPos(FormatHelpers.emitByte(mut out, at: pos, 32)) }
         }
         if cmtAt < tHi { pos = AlFormatter.clampPos(FormatHelpers.emitRange(src, from: cmtAt, to: tHi, mut out, at: pos)) }
