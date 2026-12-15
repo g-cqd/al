@@ -302,8 +302,7 @@ pub struct AlStyleLinter {
         st[1] = 0
         let cmtAt: usize = FormatHelpers.findLineComment(src, from: tLo, to: tHi)
         let codeHi: usize = FormatHelpers.trimEnd(src, from: tLo, to: cmtAt)
-        let packed: u64 = cmtAt < tHi ? AlStyleDirectives.parseComment(src, from: cmtAt, to: tHi, isTrailing: codeHi > tLo) : 0
-        let effMask: u32 = AlStyleDirectives.stepLineDirectivesAt(packed, mut st, offset: 13)
+        let effMask: u32 = AlStyleDirectives.parseAndStep(src, from: cmtAt, to: tHi, isTrailing: codeHi > tLo, mut st, offset: 13)
         let savedNext: usize = st[14]
         st[14] = effMask as usize
         let indentWidth: usize = (cfg[0] >= 1 && cfg[0] <= 8) ? (cfg[0] as usize) : 4
@@ -320,8 +319,8 @@ pub struct AlStyleLinter {
         AlStyleLinter.checkScopeClosings(lineNo: lineNo, suppressMask: effMask, cfg, mut st, mut diagLines, mut diagCodes, mut dCount)
     }
 
-    /// Runs all configured lint rules on `src`, honoring inline `// al-style-ignore`, `// al-style-ignore-file`,
-    /// `// al-lint-ignore`, and `// al-style:disable/enable` directives.
+    /// Runs all configured lint rules on `src`, honoring unified
+    /// `// style:[ignore|disable|enable]:[this|next|file] [lint|format]? [rules]?` directives.
     pub fun lintSource(_ src: Span<u8>, _ cfg: Span<u32>, mut diagLines: Span<u32>, mut diagCodes: Span<u32>) -> usize
     spec { effects no_alloc, no_recursion; requires src.count <= 200_000_000 && cfg.count >= 16 && diagLines.count == diagCodes.count } {
         if src.count == 0 { return 0 }

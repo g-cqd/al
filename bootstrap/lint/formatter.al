@@ -187,8 +187,7 @@ pub struct AlFormatter {
 
     private fun stepFormatDirectives(_ src: Span<u8>, tLo: usize, codeHi: usize, cmtAt: usize, tHi: usize, mut state: Span<usize>) -> u32
     spec { effects no_alloc, no_recursion; requires src.count <= 200_000_000 && tLo <= codeHi && codeHi <= cmtAt && cmtAt <= tHi && tHi <= src.count && state.count >= 10 } {
-        let packed: u64 = cmtAt < tHi ? AlStyleDirectives.parseComment(src, from: cmtAt, to: tHi, isTrailing: codeHi > tLo) : 0
-        AlStyleDirectives.stepLineDirectivesAt(packed, mut state, offset: 8)
+        AlStyleDirectives.parseAndStep(src, from: cmtAt, to: tHi, isTrailing: codeHi > tLo, mut state, offset: 8)
     }
 
     private fun handleBlankLine(_ src: Span<u8>, mut impStarts: Span<u32>, mut impEnds: Span<u32>, mut state: Span<usize>, mut out: Span<u8>, at startPos: usize) -> usize
@@ -243,7 +242,7 @@ pub struct AlFormatter {
     }
 
     /// Formats `.al` source bytes `src` into `out` according to `cfg[0..16)`, returning formatted byte length.
-    /// Respects `// al-style-ignore`, `// al-style-ignore-file`, `// al-format-ignore`, and `// al-style:disable/enable`.
+    /// Respects unified `// style:[ignore|disable|enable]:[this|next|file] [lint|format]? [rules]?` directives.
     pub fun formatSource(_ src: Span<u8>, mut out: Span<u8>, _ cfg: Span<u32>) -> usize
     spec { effects no_alloc, no_recursion; requires src.count <= 200_000_000 && cfg.count >= 16 } {
         if src.count == 0 { return 0 }

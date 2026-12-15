@@ -113,19 +113,21 @@ struct AlStyleTests {
     }
 
     private func verifyDirectivesAndRT11Hardening(binPath: String, tmp: URL) throws {
-        // Inline ignore/disable directives + RT-11 `// """` comment fix
+        // Unified `// style:[ignore|disable|enable]:[this|next|file] [lint|format]? [rules]?` directives + RT-11/RT-12 fixes
         let dirSample = tmp.appendingPathComponent("directives.al")
         let dirSrc = """
             mod demo.directives
             // Look at triple quotes in a comment: \"\"\"
             pub fun f() -> void {
-                // al-style-ignore
+                // style:ignore:next
               let   raw   =   1;
-                // al-style:disable redundant_semicolon, todo_comment
+                // style:disable lint redundant_semicolon, todo_comment
                 let x: u32 = 2; // TODO: kept intentionally
-                // al-style:enable redundant_semicolon, todo_comment
-                let y: u32 = 3; // al-style:disable:this redundant_semicolon
-                let z: u32 = 4;
+                // style:enable lint redundant_semicolon, todo_comment
+                let y: u32 = 3; // style:disable:this lint redundant_semicolon
+                // style:ignore:next format
+              let   fmtOnly = 4;
+                let z: u32 = 5;
             }
             """
         try dirSrc.write(to: dirSample, atomically: true, encoding: .utf8)
@@ -133,21 +135,34 @@ struct AlStyleTests {
         #expect(fmtDir.status == 0)
         #expect(fmtDir.stdout.contains("pub fun f() {\n"))
         #expect(fmtDir.stdout.contains("  let   raw   =   1;\n"))
-        #expect(fmtDir.stdout.contains("    let z: u32 = 4\n"))
+        #expect(fmtDir.stdout.contains("  let   fmtOnly = 4;\n"))
+        #expect(fmtDir.stdout.contains("    let z: u32 = 5\n"))
 
         let lintDir = try TestSupport.runProcess(binPath, ["lint", dirSample.path])
         #expect(lintDir.status == 1)
         #expect(!lintDir.stdout.contains(":5:"))
         #expect(!lintDir.stdout.contains(":7:"))
         #expect(!lintDir.stdout.contains(":9:"))
-        #expect(lintDir.stdout.contains(":10: [redundant_semicolon]"))
+        // Line 11 ignored ONLY `format`, so lint (`indentation` + `redundant_semicolon`) STILL fires!
+        #expect(lintDir.stdout.contains(":11: [indentation]"))
+        #expect(lintDir.stdout.contains(":11: [redundant_semicolon]"))
+        #expect(lintDir.stdout.contains(":12: [redundant_semicolon]"))
 
-        // `// al-style-ignore-file` suppresses both formatting & lint across the whole file
+        // `// style:ignore:file` (nothing passed -> all: format + all lint rules!)
         let ignFile = tmp.appendingPathComponent("ignored_file.al")
-        try "// al-style-ignore-file\n  pub fun   ugly() -> void { let x = 1; }\n"
+        try "// style:ignore:file\n  pub fun   ugly() -> void { let x = 1; }\n"
             .write(to: ignFile, atomically: true, encoding: .utf8)
         let chkIgn = try TestSupport.runProcess(binPath, ["check", ignFile.path])
-        #expect(chkIgn.status == 0, "expected 0 on al-style-ignore-file: \(chkIgn.stdout)")
+        #expect(chkIgn.status == 0, "expected 0 on style:ignore:file: \(chkIgn.stdout)")
+
+        // RT-12 MEDIUM-2: typo rule name (`line_len`) MUST fail closed (NOT disable all rules/format!)
+        let typoFile = tmp.appendingPathComponent("typo_directive.al")
+        try "mod t\n// style:disable:next line_len\npub fun   bad()   ->   void { let   x = 1; }\n"
+            .write(to: typoFile, atomically: true, encoding: .utf8)
+        let chkTypo = try TestSupport.runProcess(binPath, ["check", typoFile.path])
+        #expect(chkTypo.status == 1)
+        #expect(chkTypo.stdout.contains("[format]"))
+        #expect(chkTypo.stdout.contains("[redundant_void_return]"))
 
         // RT-11 CRITICAL-2: > 2 MiB file fails cleanly without truncating; symlink is never overwritten!
         let bigFile = tmp.appendingPathComponent("big_2_2mb.al")

@@ -1,23 +1,29 @@
-/// Formally verified inline ignore / disable directive parser for `al-style` (`proven`, zero alloc, zero recursion).
+/// Formally verified unified inline directive parser for `al-style` (`proven`, zero alloc, zero recursion).
 ///
-/// Supported comment directives (matching swift-format + SwiftLint ergonomics in one syntax):
-/// - `// al-style-ignore`                       — ignore formatting & all lint rules on the next line (or trailing on current line)
-/// - `// al-style-ignore-file`                  — ignore formatting & all lint rules for the entire file
-/// - `// al-style:disable <rule|all>`           — disable `<rule>` (or `all`) from this point until `enable`
-/// - `// al-style:enable <rule|all>`            — re-enable `<rule>` (or `all`)
-/// - `// al-style:disable:next <rule|all>`      — disable `<rule>` (or `all`) on the next line only
-/// - `// al-style:disable:this <rule|all>`      — disable `<rule>` (or `all`) on the current line only
-/// - `// al-format-ignore` / `// al-lint-ignore`— short aliases for `format` / `all` next-line/this-line ignore
+/// Single clean directive grammar (for formatting, linting, and style in one prefix):
+///   `// style:<action>[:<scope>] [lint|format]? [rules...]`
 ///
-/// Rule bitmask layout (`u32`):
-/// - bit 0 (`1`)       = `format` (suppresses formatter edits on the line/region)
-/// - bit `code` (`1<<code` for `code` in `1..15`) = lint rule `code`
-/// - `0xFFFF`          = `all` (formatting + every lint rule)
+/// - `<action>`: `ignore` | `disable` | `enable`
+/// - `<scope>` (optional):
+///   - `:this`  — current line only
+///   - `:next`  — next line only
+///   - `:file`  — entire file from this line onward
+///   - omitted  — region toggle for `disable`/`enable` (or `:this` if trailing on a code line);
+///                `:next` for `ignore` (or `:this` if trailing on a code line)
+/// - Optional targets & rules (comma/space-separated):
+///   - nothing passed -> `all` (`0xFFFF`: formatting + every lint rule)
+///   - `format`       -> formatting only (`bit 0`)
+///   - `lint`         -> all lint rules (`0xFFFE`)
+///   - specific rules -> `line_length`, `file_length`, `function_body_length`, `type_body_length`,
+///                       `cyclomatic_complexity`, `nesting`, `trailing_whitespace`, `trailing_newline`,
+///                       `vertical_whitespace`, `redundant_semicolon`, `redundant_void_return`,
+///                       `unsorted_imports`, `indentation`, `todo_comment`, `all`
+///   - Unknown/typo rule tokens fail closed (`0` — never silently disable everything!).
 proven mod al.bootstrap.lint.style_directives
 
 use bootstrap.lint.format_helpers
 
-/// Pure-`al` inline directive parser (`AlStyleDirectives`) shared by `AlFormatter` and `AlStyleLinter`.
+/// Pure-`al` unified `// style:...` directive parser (`AlStyleDirectives`) shared by `AlFormatter` and `AlStyleLinter`.
 pub struct AlStyleDirectives {
     /// Returns the bitmask for a rule code (`0` = format, `1..15` = lint rule codes).
     pub fun ruleBit(_ code: u32) -> u32
@@ -60,6 +66,7 @@ pub struct AlStyleDirectives {
     spec { effects no_alloc, no_recursion; requires src.count <= 200_000_000 && lo <= hi && hi <= src.count } {
         if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "all") { return 0xFFFF }
         if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "format") { return 1 }
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "lint") { return 0xFFFE }
         if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "line_length") { return 2 }
         if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "file_length") { return 4 }
         if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "function_body_length") { return 8 }
@@ -82,109 +89,126 @@ pub struct AlStyleDirectives {
         0
     }
 
-    /// Parses a comma/space-separated list of rule names in `src[lo..hi)` into a rule bitmask.
-    /// An empty list defaults to `0xFFFF` (`all`).
+    private fun applyRuleBit(_ bit: u32, mut acc: Span<u32>)
+    spec { effects no_alloc, no_recursion; requires acc.count >= 3 } {
+        if bit == 0xFFFF { acc[0] = 1; acc[1] = 1 }
+        else if bit == 1 { acc[0] = 1 }
+        else if bit == 0xFFFE { acc[1] = 1 }
+        else { acc[2] = acc[2] | bit }
+    }
+
+    /// Parses optional `[lint|format]? [rules...]` in `src[lo..hi)` into a rule bitmask.
+    /// - Empty list -> `0xFFFF` (`all`: format + all lint rules).
+    /// - `lint` followed by specific rules narrows to those specific rules (plus `format` if also listed).
+    /// - Unknown/typo tokens FAIL CLOSED (do not widen to `all`!).
     pub fun parseRuleMask(_ src: Span<u8>, from lo: usize, to hi: usize) -> u32
     spec { effects no_alloc, no_recursion; requires src.count <= 200_000_000 && lo <= hi && hi <= src.count } {
-        var mask: u32 = 0
-        var i: usize = lo
+        var acc: Span<u32> = [0, 0, 0]
+        var sawToken: bool = false; var i: usize = lo
         for i < hi invariant i >= lo && i <= hi limit hi - i {
             let c: u8 = src[i]
-            if FormatHelpers.isHorizSpace(c) || c == 44 || c == 58 {
+            if FormatHelpers.isHorizSpace(c) || c == 44 {
                 i += 1
             } else {
                 let endW: usize = AlStyleDirectives.scanRuleTokenEnd(src, from: i, to: hi)
                 if endW <= i { break }
+                sawToken = true
                 let low: u32 = AlStyleDirectives.matchRuleBitLow(src, from: i, to: endW)
                 let bit: u32 = low != 0 ? low : AlStyleDirectives.matchRuleBitHigh(src, from: i, to: endW)
-                if bit == 0 { break }
-                mask = mask | bit
+                if bit == 0 { return 0 }
+                AlStyleDirectives.applyRuleBit(bit, mut acc)
                 i = endW
             }
         }
-        mask == 0 ? 0xFFFF : mask
+        if !sawToken { return 0xFFFF }
+        let effLint: u32 = acc[2] != 0 ? acc[2] : (acc[1] != 0 ? 0xFFFE : 0)
+        acc[0] | effLint
     }
 
     private fun packDirective(action: u32, mask: u32) -> u64
     spec { effects no_alloc, no_recursion } {
-        ((action as u64) << 32) | (mask as u64)
+        mask == 0 ? 0 : (((action as u64) << 32) | (mask as u64))
     }
 
-    private fun parseColonDirective(_ src: Span<u8>, from lo: usize, to hi: usize, isTrailing: bool) -> u64
+    private fun isSepOrEnd(_ src: Span<u8>, at idx: usize, to hi: usize) -> bool
+    spec { effects no_alloc, no_recursion; requires src.count <= 200_000_000 && idx <= hi && hi <= src.count } {
+        idx >= hi || FormatHelpers.isHorizSpace(src[idx]) || src[idx] == 58 || src[idx] == 44
+    }
+
+    private fun matchScopeAt(_ src: Span<u8>, at lo: usize, to hi: usize, verb: u32) -> u32
     spec { effects no_alloc, no_recursion; requires src.count <= 200_000_000 && lo <= hi && hi <= src.count } {
-        if AlStyleDirectives.startsWithLit(src, at: lo, to: hi, "disable:next") {
-            let p: usize = lo + 12 <= hi ? lo + 12 : hi
-            return AlStyleDirectives.packDirective(action: 3, mask: AlStyleDirectives.parseRuleMask(src, from: p, to: hi))
-        }
-        if AlStyleDirectives.startsWithLit(src, at: lo, to: hi, "disable:this") {
-            let p: usize = lo + 12 <= hi ? lo + 12 : hi
-            return AlStyleDirectives.packDirective(action: 4, mask: AlStyleDirectives.parseRuleMask(src, from: p, to: hi))
-        }
-        if AlStyleDirectives.startsWithLit(src, at: lo, to: hi, "disable") {
-            let p: usize = lo + 7 <= hi ? lo + 7 : hi
-            return AlStyleDirectives.packDirective(action: isTrailing ? 4 : 1, mask: AlStyleDirectives.parseRuleMask(src, from: p, to: hi))
-        }
-        if AlStyleDirectives.startsWithLit(src, at: lo, to: hi, "enable") {
-            let p: usize = lo + 6 <= hi ? lo + 6 : hi
-            return AlStyleDirectives.packDirective(action: 2, mask: AlStyleDirectives.parseRuleMask(src, from: p, to: hi))
-        }
+        if hi - lo < 5 || !AlStyleDirectives.isSepOrEnd(src, at: lo + 5, to: hi) { return 0 }
+        if AlStyleDirectives.startsWithLit(src, at: lo, to: hi, ":this") { return verb == 3 ? 6 : 4 }
+        if AlStyleDirectives.startsWithLit(src, at: lo, to: hi, ":next") { return verb == 3 ? 7 : 3 }
+        if AlStyleDirectives.startsWithLit(src, at: lo, to: hi, ":file") { return verb == 3 ? 2 : 5 }
         0
     }
 
-    private fun parseIgnoreDirective(_ src: Span<u8>, from s: usize, to hi: usize, isTrailing: bool) -> u64
-    spec { effects no_alloc, no_recursion; requires src.count <= 200_000_000 && s <= hi && hi <= src.count } {
-        if AlStyleDirectives.startsWithLit(src, at: s, to: hi, "al-style-ignore-file") {
-            return AlStyleDirectives.packDirective(action: 5, mask: 0xFFFF)
+    /// Parses optional `:this` | `:next` | `:file` scope after `<action>` (`verb`: `1=ignore`, `2=disable`, `3=enable`).
+    private fun parseScopeAndRules(_ src: Span<u8>, from lo: usize, to hi: usize, verb: u32, isTrailing: bool) -> u64
+    spec { effects no_alloc, no_recursion; requires src.count <= 200_000_000 && lo <= hi && hi <= src.count } {
+        var action: u32 = verb == 3 ? 2 : (isTrailing ? 4 : (verb == 1 ? 3 : 1))
+        var rest: usize = lo
+        if lo < hi && src[lo] == 58 {
+            let scoped: u32 = AlStyleDirectives.matchScopeAt(src, at: lo, to: hi, verb: verb)
+            if scoped == 0 { return 0 }
+            action = scoped; rest = lo + 5 <= hi ? lo + 5 : hi
         }
-        if AlStyleDirectives.startsWithLit(src, at: s, to: hi, "al-style-ignore") {
-            let p: usize = s + 15 <= hi ? s + 15 : hi
-            return AlStyleDirectives.packDirective(action: isTrailing ? 4 : 3, mask: AlStyleDirectives.parseRuleMask(src, from: p, to: hi))
-        }
-        if AlStyleDirectives.startsWithLit(src, at: s, to: hi, "al-format-ignore") {
-            return AlStyleDirectives.packDirective(action: isTrailing ? 4 : 3, mask: 1)
-        }
-        if AlStyleDirectives.startsWithLit(src, at: s, to: hi, "al-lint-ignore") {
-            let p: usize = s + 14 <= hi ? s + 14 : hi
-            return AlStyleDirectives.packDirective(action: isTrailing ? 4 : 3, mask: AlStyleDirectives.parseRuleMask(src, from: p, to: hi) & 0xFFFE)
-        }
-        0
+        if rest < hi && !FormatHelpers.isHorizSpace(src[rest]) { return 0 }
+        let mask: u32 = AlStyleDirectives.parseRuleMask(src, from: rest, to: hi)
+        AlStyleDirectives.packDirective(action: action, mask: mask)
     }
 
-    /// Parses a `// ...` comment slice `src[cmtAt..hi)` for an `al-style` / `al-format` / `al-lint` directive.
-    /// Returns packed `(action << 32) | ruleMask`:
-    /// - `action == 0`: no directive
-    /// - `action == 1`: disable region (`activeMask |= mask`)
-    /// - `action == 2`: enable region (`activeMask &= ~mask`)
-    /// - `action == 3`: disable next line (`nextMask |= mask`)
-    /// - `action == 4`: disable current line (`thisMask |= mask`)
-    /// - `action == 5`: disable entire file (`activeMask = 0xFFFF`)
+    /// Parses `// style:<ignore|disable|enable>[:this|:next|:file] [lint|format]? [rules...]` in `src[cmtAt..hi)`.
     pub fun parseComment(_ src: Span<u8>, from cmtAt: usize, to hi: usize, isTrailing: bool) -> u64
     spec { effects no_alloc, no_recursion; requires src.count <= 200_000_000 && cmtAt <= hi && hi <= src.count } {
-        if hi - cmtAt < 10 || src[cmtAt] != 47 || src[cmtAt + 1] != 47 { return 0 }
+        if hi - cmtAt < 9 || src[cmtAt] != 47 || src[cmtAt + 1] != 47 { return 0 }
         let s: usize = FormatHelpers.trimStart(src, from: cmtAt + 2, to: hi)
-        if AlStyleDirectives.startsWithLit(src, at: s, to: hi, "al-style:") {
-            let p: usize = s + 9 <= hi ? s + 9 : hi
-            return AlStyleDirectives.parseColonDirective(src, from: p, to: hi, isTrailing: isTrailing)
+        if !AlStyleDirectives.startsWithLit(src, at: s, to: hi, "style:") { return 0 }
+        let p: usize = s + 6 <= hi ? s + 6 : hi
+        if AlStyleDirectives.startsWithLit(src, at: p, to: hi, "ignore") && AlStyleDirectives.isSepOrEnd(src, at: p + 6, to: hi) {
+            return AlStyleDirectives.parseScopeAndRules(src, from: p + 6, to: hi, verb: 1, isTrailing: isTrailing)
         }
-        AlStyleDirectives.parseIgnoreDirective(src, from: s, to: hi, isTrailing: isTrailing)
+        if AlStyleDirectives.startsWithLit(src, at: p, to: hi, "disable") && AlStyleDirectives.isSepOrEnd(src, at: p + 7, to: hi) {
+            return AlStyleDirectives.parseScopeAndRules(src, from: p + 7, to: hi, verb: 2, isTrailing: isTrailing)
+        }
+        if AlStyleDirectives.startsWithLit(src, at: p, to: hi, "enable") && AlStyleDirectives.isSepOrEnd(src, at: p + 6, to: hi) {
+            return AlStyleDirectives.parseScopeAndRules(src, from: p + 6, to: hi, verb: 3, isTrailing: isTrailing)
+        }
+        0
     }
 
-    /// Applies a parsed directive `packed` to `(st[offset]=activeMask, st[offset+1]=nextMask)`
-    /// and returns the effective disable bitmask for the current line (combining `prevNext`, `active`, `this`).
+    /// Applies packed directive to `st[offset]` (`activeMask`) and `st[offset+1]` (`nextDis | (nextEn << 16)`),
+    /// returning the effective disable bitmask for the current line.
     pub fun stepLineDirectivesAt(_ packed: u64, mut st: Span<usize>, offset: usize) -> u32
     spec { effects no_alloc, no_recursion; requires offset <= 64 && offset + 2 <= st.count } {
-        let prevNext: u32 = (st[offset + 1] & 0xFFFF) as u32
+        let prevNextDis: u32 = (st[offset + 1] & 0xFFFF) as u32
+        let prevNextEn: u32 = ((st[offset + 1] >> 16) & 0xFFFF) as u32
         st[offset + 1] = 0
         var active: u32 = (st[offset] & 0xFFFF) as u32
         let action: u32 = ((packed >> 32) & 0xFF) as u32
         let mask: u32 = (packed & 0xFFFF) as u32
-        var thisLine: u32 = 0
-        if action == 1 { active = active | mask }
+        var thisDis: u32 = 0; var thisEn: u32 = 0
+        if action == 1 || action == 5 { active = active | mask }
         else if action == 2 { active = active & (0xFFFF ^ mask) }
         else if action == 3 { st[offset + 1] = mask as usize }
-        else if action == 4 { thisLine = mask }
-        else if action == 5 { active = 0xFFFF }
+        else if action == 4 { thisDis = mask }
+        else if action == 6 { thisEn = mask }
+        else if action == 7 { st[offset + 1] = ((mask as usize) << 16) }
         st[offset] = active as usize
-        active | prevNext | thisLine
+        let combined: u32 = active | prevNextDis | thisDis
+        combined & (0xFFFF ^ (prevNextEn | thisEn))
+    }
+
+    /// Parses and applies any `// style:...` directive in `src[cmtAt..hi)` directly to `st[offset..offset+2)`,
+    /// returning the effective disable bitmask for the current line (keeps caller SMT compact!).
+    pub fun parseAndStep(_ src: Span<u8>, from cmtAt: usize, to hi: usize, isTrailing: bool, mut st: Span<usize>, offset: usize) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && cmtAt <= hi && hi <= src.count && offset <= 64 && offset + 2 <= st.count
+        ensures  result <= 0xFFFF
+    } {
+        let packed: u64 = cmtAt < hi ? AlStyleDirectives.parseComment(src, from: cmtAt, to: hi, isTrailing: isTrailing) : 0
+        AlStyleDirectives.stepLineDirectivesAt(packed, mut st, offset: offset) & 0xFFFF
     }
 }

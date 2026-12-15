@@ -43,13 +43,29 @@ extension AlCLI {
 
     private static func findAlStyleSourceRoot() -> URL? {
         let fm = FileManager.default
-        let candidates: [URL] = [
-            URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent(),
-            URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
-                .deletingLastPathComponent()
-                .deletingLastPathComponent(),
-            URL(fileURLWithPath: fm.currentDirectoryPath)
-        ]
+        var candidates: [URL] = []
+
+        // 1. Explicit trusted toolchain root env vars (never untrusted CWD!)
+        for envKey in ["AL_HOME", "AL_STDLIB_ROOT"] {
+            if let v = ProcessInfo.processInfo.environment[envKey], !v.isEmpty {
+                candidates.append(URL(fileURLWithPath: v))
+            }
+        }
+
+        // 2. Ancestors of the `al` executable (both logical and symlink-resolved), plus `<prefix>/share/al`
+        let exeURL = URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL
+        for base in [exeURL.deletingLastPathComponent(), exeURL.resolvingSymlinksInPath().deletingLastPathComponent()] {
+            candidates.append(base)
+            candidates.append(base.deletingLastPathComponent().appendingPathComponent("share/al"))
+        }
+
+        // 3. Compile-time source tree anchor for SwiftPM / dev builds (NEVER falls back to untrusted CWD!)
+        let compileAnchor = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        candidates.append(compileAnchor)
+
         for start in candidates {
             var cur = start.standardizedFileURL
             for _ in 0 ..< 8 {
