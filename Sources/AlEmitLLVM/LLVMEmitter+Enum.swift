@@ -111,15 +111,11 @@ extension LLVMEmitter {
                 for pat in arm.patterns {
                     switch pat {
                         case .enumCase(let cName, _):
-                            if let cLayout = layout.case(cName) {
-                                cases.append((cLayout.tag, lbl))
-                            }
-                        case .wildcard:
-                            defaultLbl = lbl
-                        case .intLit(let v):
-                            cases.append((v, lbl))
-                        case .charLit(let c):
-                            cases.append((Int64(c), lbl))
+                            if let cLayout = layout.case(cName) { cases.append((cLayout.tag, lbl)) }
+                        case .wildcard: defaultLbl = lbl
+                        case .intLit(let v): cases.append((v, lbl))
+                        case .charLit(let c): cases.append((Int64(c), lbl))
+                        case .bigIntLit: break
                     }
                 }
             }
@@ -192,7 +188,7 @@ extension LLVMEmitter {
                             case .enumCase(let cName, _): layout.case(cName)?.tag
                             case .intLit(let v): v
                             case .charLit(let c): Int64(c)
-                            case .wildcard: nil
+                            case .bigIntLit, .wildcard: nil
                         }
                     guard let tag else { continue }
                     let eq = ir.fresh("sw_eq")

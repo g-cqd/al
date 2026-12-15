@@ -120,7 +120,8 @@ extension LiteralInt {
         let a = twosComplement(width: width)
         let b = other.twosComplement(width: width)
         let raw = zip(a, b).map { op($0, $1) }
-        return Self.fromTwosComplement(raw)
+        let result = Self.fromTwosComplement(raw)
+        return result.limbs.count <= Self.maxLimbs ? result : nil
     }
 
     public func bitNot() -> LiteralInt? { negated().subtracting(LiteralInt(Int64(1))) }

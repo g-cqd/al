@@ -301,4 +301,31 @@ struct MemorySafetyTests {
             "got \(diags.map { "\($0.functionName ?? ""): \($0.message)" })"
         )
     }
+
+    @Test("Closures cannot capture heap borrows or smuggle them into outer locals across free")
+    func closureCannotCaptureOrSmuggleHeapBorrow() throws {
+        let src = """
+            mod probe.closure_borrow
+            pub local struct View { pub var s: Span<u8> }
+            fun run(_ f: (u64) -> u64) -> u64 { f(0) }
+            pub fun viaClosureBorrow() -> u8 {
+                var dummy: Span<u8> = StackBuf.alloc(4)
+                var buf: Span<u8> = HeapBuf.alloc(16)
+                let w: Span<u8> = buf[0..4]
+                let v: View = {
+                    var tmp: View = View(s: dummy)
+                    let _r: u64 = run({ _val in
+                        tmp = View(s: w)
+                        0
+                    })
+                    tmp
+                }
+                HeapBuf.free(buf)
+                v.s[0]
+            }
+            """
+        let diags = Checker.check(try Parser.parse(src)).diagnostics.map(\.message)
+        #expect(diags.contains { $0.contains("cannot be captured by a closure") }, "got \(diags)")
+        #expect(diags.contains { $0.contains("is used after") }, "got \(diags)")
+    }
 }

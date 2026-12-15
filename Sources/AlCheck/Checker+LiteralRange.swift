@@ -38,12 +38,26 @@ extension Checker {
                     checkLiteralFits(e, as: type, what: what, asBitPattern: asBitPattern, ctx: &ctx)
                 }
                 return
-            case .binary(let op, let lhs, let rhs)
-            where op == .addWrap || op == .subWrap || op == .mulWrap || op == .addSat || op == .subSat
-                || op == .mulSat:
-                checkLiteralFits(lhs, as: type, what: what, asBitPattern: asBitPattern, ctx: &ctx)
-                checkLiteralFits(rhs, as: type, what: what, asBitPattern: asBitPattern, ctx: &ctx)
+            case .unary(let op, let inner)
+            where (op == .neg || op == .bitNot) && constantIntegerValue(expr) == nil && !hasDefiniteType(inner):
+                checkLiteralFits(inner, as: type, what: what, asBitPattern: false, ctx: &ctx)
                 return
+            case .binary(let op, let lhs, let rhs) where !hasDefiniteType(expr):
+                switch op {
+                    case .shl, .shr:
+                        checkLiteralFits(lhs, as: type, what: what, asBitPattern: false, ctx: &ctx)
+                        return
+                    case .bitAnd, .bitOr, .bitXor:
+                        checkLiteralFits(lhs, as: type, what: what, asBitPattern: true, ctx: &ctx)
+                        checkLiteralFits(rhs, as: type, what: what, asBitPattern: true, ctx: &ctx)
+                        return
+                    case .add, .sub, .mul, .div, .mod, .addWrap, .subWrap, .mulWrap, .addSat, .subSat, .mulSat:
+                        checkLiteralFits(lhs, as: type, what: what, asBitPattern: false, ctx: &ctx)
+                        checkLiteralFits(rhs, as: type, what: what, asBitPattern: false, ctx: &ctx)
+                        return
+                    default:
+                        break
+                }
             default:
                 break
         }

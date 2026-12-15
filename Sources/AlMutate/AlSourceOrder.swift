@@ -127,6 +127,7 @@ enum AlSourceOrder {
     private static func switchArm(_ arm: SwitchArm, _ p: String, _ out: inout [Node]) {
         for (j, pattern) in arm.patterns.enumerated() {
             if case .intLit(let n) = pattern { out.append(Node(path: "\(p).p[\(j)]", key: "#\(n)")) }
+            if case .bigIntLit(let n) = pattern { out.append(Node(path: "\(p).p[\(j)]", key: "#\(n)")) }
         }
         if let g = arm.guardExpr { expr(g, "\(p).g", &out) }
         block(arm.body, p, &out)

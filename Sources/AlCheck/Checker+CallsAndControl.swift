@@ -474,7 +474,11 @@ extension Checker {
                                 ctx.env[firstBinding] = payloadTy
                             }
                         }
-                    case .intLit, .charLit:
+                    case .intLit(let v):
+                        checkLiteralFits(.intLit(v), as: subjectTy, what: "switch case pattern", ctx: &ctx)
+                    case .bigIntLit(let v):
+                        checkLiteralFits(.bigIntLit(v), as: subjectTy, what: "switch case pattern", ctx: &ctx)
+                    case .charLit:
                         break
                 }
             }

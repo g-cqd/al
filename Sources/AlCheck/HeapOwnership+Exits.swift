@@ -78,10 +78,16 @@ extension HeapOwnership {
 
     /// Closures get their own ownership check and may not capture this function's heap spans.
     mutating func checkClosure(_ body: BlockExpr) {
-        for name in ExprWalker.identifiers(in: body).sorted() where isTracked(name) {
-            report("heap span '\(name)' cannot be captured by a closure")
+        for name in ExprWalker.identifiers(in: body).sorted() {
+            if isTracked(name) {
+                report("heap span '\(name)' cannot be captured by a closure")
+            } else if let owners = borrows[name], !owners.isEmpty {
+                let ownerList = owners.sorted().joined(separator: ", ")
+                report("borrow '\(name)' of heap span '\(ownerList)' cannot be captured by a closure")
+            }
         }
         var inner = HeapOwnership(functionName: functionName)
+        inner.viewReturning = viewReturning
         _ = inner.walkBlock(body, kind: .function)
         messages.append(contentsOf: inner.messages)
     }

@@ -1,5 +1,8 @@
 import AlCheck
+import AlEmitC
+import AlLink
 import AlParse
+import AlVerify
 import Testing
 
 /// Integer constants follow the Go/Zig model: literal-only expressions fold exactly (up to 256 bits) before type
@@ -149,5 +152,73 @@ struct LiteralCheckTests {
             let diags = Checker.check(try Parser.parse(src)).diagnostics.map(\.message)
             #expect(diags.contains { $0.contains("outside valid u8 range") })
         }
+    }
+
+    @Test(
+        "Nested non-folded wrapping/unary ops, out-of-range switch patterns, and 5-limb bitwise overflow are rejected"
+    )
+    func rejectsRound8Bypasses() throws {
+        for body in [
+            "    let x: u8 = 0 + (1000 +% 1)\n    0",
+            "    let x: u8 = ~(1000 +% 1)\n    0",
+            "    let x: u8 = -(1000 +% 1)\n    0",
+            "    let x: u8 = (1000 +% 1) << 1\n    0",
+            "    let c: bool = true\n    let x: u8 = 0 + (c ? 1000 : 1)\n    0"
+        ] {
+            #expect(try diagnostics(body).contains { $0.contains("does not fit") }, "missed: \(body)")
+        }
+
+        let badSwitch = """
+            proven mod t
+            pub fun sw(_ x: u8) -> u64 spec { effects no_alloc, no_recursion } {
+                switch x {
+                    case 300 { 99 }
+                    case -1 { 88 }
+                    default { 0 }
+                }
+            }
+            """
+        let swDiags = Checker.check(try Parser.parse(badSwitch)).diagnostics.map(\.message)
+        #expect(swDiags.filter { $0.contains("switch case pattern") && $0.contains("does not fit") }.count == 2)
+
+        // 5-limb bitwise intermediate (-2^256) must be rejected as exceeding 256 bits.
+        let fiveLimb = "    ((((1 << 255) - 1) + (1 << 255)) ^ (-1)) + 1"
+        #expect(try diagnostics(fiveLimb, ret: "i32").contains { $0.contains("exceeds 256 bits") })
+    }
+
+    @Test("128-bit switch patterns work end-to-end and secret u128/i128 emit C11 CT barriers")
+    func wideSwitchPatternsAndCTBarriers() throws {
+        let swSrc = """
+            proven mod probe.sw128
+            pub fun swU(_ x: u128) -> u64 spec { effects no_alloc, no_recursion } {
+                switch x {
+                    case 340282366920938463463374607431768211455 { 1 }
+                    default { 0 }
+                }
+            }
+            pub fun swI(_ x: i128) -> u64 spec { effects no_alloc, no_recursion } {
+                switch x {
+                    case -170141183460469231731687303715884105728 { 2 }
+                    default { 0 }
+                }
+            }
+            test "128-bit switch" {
+                swU((1 << 128) - 1) == 1 && swU(0) == 0 && swI(-(1 << 127)) == 2 && swI(0) == 0
+            }
+            """
+        let checked = Checker.check(try Parser.parse(swSrc))
+        #expect(checked.isValid, "diags: \(checked.diagnostics)")
+        #expect(Verifier.verify(checked).allProven)
+        let outcomes = try AlTestRunner.runTests(checked)
+        #expect(outcomes.count == 1 && outcomes[0].passed)
+
+        let ctSrc = """
+            proven mod probe.ct128
+            pub fun ctU(_ a: secret u128) -> secret u128 spec { effects constant_time, no_alloc, no_recursion } { a }
+            pub fun ctI(_ a: secret i128) -> secret i128 spec { effects constant_time, no_alloc, no_recursion } { a }
+            """
+        let ctC = CEmitter.emit(Checker.check(try Parser.parse(ctSrc)))
+        #expect(ctC.contains("al_ct_barrier_u128"))
+        #expect(ctC.contains("al_ct_barrier_i128"))
     }
 }

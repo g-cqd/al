@@ -220,6 +220,7 @@ extension Verifier {
         for pat in arm.patterns {
             switch pat {
                 case .intLit(let v): patConds.append("(= \(subject) \(bvConst(v, width: subWidth)))")
+                case .bigIntLit(let v): patConds.append("(= \(subject) \(bvConst(v, width: subWidth)))")
                 case .charLit(let c): patConds.append("(= \(subject) \(bvConst(Int64(c), width: subWidth)))")
                 case .wildcard: patConds.append("true")
                 case .enumCase(let cName, _):

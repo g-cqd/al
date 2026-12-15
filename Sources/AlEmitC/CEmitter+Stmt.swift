@@ -137,6 +137,7 @@ extension CEmitter {
                 for pat in arm.patterns {
                     switch pat {
                         case .intLit(let v): out += "\(indent)    case \(v):\n"
+                        case .bigIntLit(let v): out += "\(indent)    case \(Self.cBigLiteral(v)):\n"
                         case .charLit(let c): out += "\(indent)    case \(c)u:\n"
                         case .enumCase(let name, _): out += "\(indent)    case \(name):\n"
                         case .wildcard: out += "\(indent)    default:\n"

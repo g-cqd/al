@@ -67,6 +67,14 @@ public enum CEmitter {
         static inline uint64_t al_ct_barrier_u64(uint64_t x) { return AL_CT_BARRIER(uint64_t, x); }
         static inline int32_t al_ct_barrier_i32(int32_t x) { return AL_CT_BARRIER(int32_t, x); }
         static inline int64_t al_ct_barrier_i64(int64_t x) { return AL_CT_BARRIER(int64_t, x); }
+        static inline unsigned __int128 al_ct_barrier_u128(unsigned __int128 x) {
+            uint64_t lo = al_ct_barrier_u64((uint64_t)x);
+            uint64_t hi = al_ct_barrier_u64((uint64_t)(x >> 64));
+            return ((unsigned __int128)hi << 64) | (unsigned __int128)lo;
+        }
+        static inline __int128 al_ct_barrier_i128(__int128 x) {
+            return (__int128)al_ct_barrier_u128((unsigned __int128)x);
+        }
 
         """
 
@@ -139,6 +147,8 @@ public enum CEmitter {
             case .u64, .usize: return "al_ct_barrier_u64((uint64_t)(\(exprStr)))"
             case .i32: return "al_ct_barrier_i32((int32_t)(\(exprStr)))"
             case .i64: return "al_ct_barrier_i64((int64_t)(\(exprStr)))"
+            case .u128: return "al_ct_barrier_u128((unsigned __int128)(\(exprStr)))"
+            case .i128: return "al_ct_barrier_i128((__int128)(\(exprStr)))"
             case .bool: return "(al_ct_barrier_u8((uint8_t)(\(exprStr))) != 0)"
             default: return exprStr
         }

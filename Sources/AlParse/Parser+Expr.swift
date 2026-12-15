@@ -432,9 +432,27 @@ extension Parser {
             }
             return .enumCase(name: caseName, bindings: bindings)
         }
+        if current.kind == .minus {
+            let minusTok = advance()
+            let tok = try expect(.intLit, "integer literal after '-'")
+            guard let raw = LiteralInt.parse(text(tok)) else {
+                throw ParseError(
+                    message: "integer literal '-\(text(tok))' is out of range (more than 256 bits)",
+                    offset: minusTok.offset
+                )
+            }
+            let value = raw.negated()
+            return value.int64Value.map { .intLit($0) } ?? .bigIntLit(value)
+        }
         if current.kind == .intLit {
             let tok = advance()
-            return .intLit(try parseIntLiteral(text(tok), offset: tok.offset))
+            guard let value = LiteralInt.parse(text(tok)) else {
+                throw ParseError(
+                    message: "integer literal '\(text(tok))' is out of range (more than 256 bits)",
+                    offset: tok.offset
+                )
+            }
+            return value.int64Value.map { .intLit($0) } ?? .bigIntLit(value)
         }
         if current.kind == .charLit { return .charLit(decodeCharLiteral(text(advance()))) }
         if isIdent("_") {

@@ -95,6 +95,7 @@ extension HeapOwnership {
                     if let e { blocks.append(e) }
                 case .switchExpr(_, let arms): blocks += arms.map(\.body)
                 case .block(let b): blocks.append(b)
+                case .closure(_, let body): blocks.append(body)
                 case .doCatch(let body, _, let handler): blocks += [body, handler]
                 default: break
             }

@@ -120,6 +120,8 @@ extension CEmitter {
                         case .intLit(let v):
                             let lit = v > 0x7FFF_FFFF ? "\(UInt64(bitPattern: v))ULL" : "\(v)"
                             out += "\(indent)    case \(lit):\n"
+                        case .bigIntLit(let v):
+                            out += "\(indent)    case \(Self.cBigLiteral(v)):\n"
                         case .charLit(let c):
                             out += "\(indent)    case \(c)u:\n"
                         case .wildcard, .enumCase: break

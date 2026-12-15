@@ -252,11 +252,12 @@ extension LLVMEmitter {
         }
         var cond = isWild ? "true" : "false"
         for pat in arm.patterns {
-            let v: Int64? =
+            let v: String? =
                 switch pat {
-                    case .intLit(let n): n
-                    case .charLit(let c): Int64(c)
-                    case .enumCase(let cName, _): disc.enumLayout?.case(cName)?.tag
+                    case .intLit(let n): "\(n)"
+                    case .bigIntLit(let n): n.description
+                    case .charLit(let c): "\(c)"
+                    case .enumCase(let cName, _): disc.enumLayout?.case(cName).map { "\($0.tag)" }
                     case .wildcard: nil
                 }
             guard let v else { continue }

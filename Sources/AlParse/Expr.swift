@@ -47,6 +47,7 @@ public struct SwitchArm: Sendable, Equatable {
 public enum Pattern: Sendable, Equatable {
     case wildcard
     case intLit(Int64)
+    case bigIntLit(LiteralInt)
     case charLit(UInt8)
     case enumCase(name: String, bindings: [String])
 }

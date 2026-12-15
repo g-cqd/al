@@ -216,7 +216,7 @@ extension LLVMEmitter {
         let endLbl = ir.freshLabel("sw_end")
         var defaultLbl = endLbl
         var armLabels: [String] = []
-        var cases: [(val: Int64, label: String)] = []
+        var cases: [(val: String, label: String)] = []
 
         for arm in arms {
             let lbl = ir.freshLabel("sw_arm")
@@ -226,8 +226,9 @@ extension LLVMEmitter {
             } else {
                 for pat in arm.patterns {
                     switch pat {
-                        case .intLit(let v): cases.append((v, lbl))
-                        case .charLit(let c): cases.append((Int64(c), lbl))
+                        case .intLit(let v): cases.append(("\(v)", lbl))
+                        case .bigIntLit(let v): cases.append((v.description, lbl))
+                        case .charLit(let c): cases.append(("\(c)", lbl))
                         case .wildcard: defaultLbl = lbl
                         case .enumCase: break
                     }
@@ -284,10 +285,11 @@ extension LLVMEmitter {
             if !isWildcard {
                 var patCond = "false"
                 for pat in arm.patterns {
-                    let val: Int64? =
+                    let val: String? =
                         switch pat {
-                            case .intLit(let v): v
-                            case .charLit(let c): Int64(c)
+                            case .intLit(let v): "\(v)"
+                            case .bigIntLit(let v): v.description
+                            case .charLit(let c): "\(c)"
                             default: nil
                         }
                     guard let val else { continue }
@@ -358,7 +360,7 @@ extension LLVMEmitter {
     ) -> String? {
         guard hint != .void, isBranchlessScalarType(hint), arms.count >= 2, arms.count <= 8 else { return nil }
         var defaultExpr: Expr?
-        var cases: [(values: [Int64], expr: Expr)] = []
+        var cases: [(values: [String], expr: Expr)] = []
         for arm in arms {
             guard arm.guardExpr == nil, arm.body.statements.isEmpty,
                 let expr = arm.body.trailingExpr,
@@ -373,11 +375,12 @@ extension LLVMEmitter {
             {
                 defaultExpr = expr
             } else {
-                var vals: [Int64] = []
+                var vals: [String] = []
                 for pat in arm.patterns {
                     switch pat {
-                        case .intLit(let v): vals.append(v)
-                        case .charLit(let c): vals.append(Int64(c))
+                        case .intLit(let v): vals.append("\(v)")
+                        case .bigIntLit(let v): vals.append(v.description)
+                        case .charLit(let c): vals.append("\(c)")
                         default: return nil
                     }
                 }
