@@ -381,6 +381,7 @@ extension Checker {
         }
         let lu = lt.unwrappedSecret
         let ru = rt.unwrappedSecret
+        checkConstantOperands(op: op, lhs: lhs, rhs: rhs, lhsType: lu, rhsType: ru, ctx: &ctx)
         switch op {
             case .eq, .ne, .coalesce:
                 break
@@ -400,13 +401,7 @@ extension Checker {
             case .eq, .ne, .lt, .le, .gt, .ge, .and, .or, .imply, .equiv:
                 baseResult = .bool
             default:
-                let lu = lt.unwrappedSecret
-                let ru = rt.unwrappedSecret
-                if lu.canLosslesslyWiden(to: ru) {
-                    baseResult = ru
-                } else {
-                    baseResult = lu
-                }
+                baseResult = resolveBinaryResultType(op: op, lhs: lhs, rhs: rhs, lu: lu, ru: ru)
         }
         var out = anySecret ? AlType.secret(baseResult) : baseResult
         if anyUntrusted { out = .untrusted(out) }
@@ -422,6 +417,7 @@ extension Checker {
         if src.isUntrusted && !dst.isUntrusted {
             ctx.error("cannot cast 'untrusted' value to trusted type '\(dst)' without 'reflect.endorse(...)'")
         }
+        checkCastLiteral(inner: inner, dst: dst, ctx: &ctx)
         return dst
     }
 
@@ -429,13 +425,19 @@ extension Checker {
         if checkExpr(cond, ctx: &ctx).isSecret {
             ctx.error("branching on a 'secret' condition is forbidden (timing side-channel)")
         }
+        let branches = [thenB] + (elseB.map { [$0] } ?? [])
         let outcomes = checkBranches(
-            [thenB] + (elseB.map { [$0] } ?? []),
+            branches,
             hasImplicitEmptyBranch: elseB == nil,
             construct: "if",
             ctx: &ctx
         )
-        return outcomes.first?.type ?? .void
+        return checkBranchLiterals(
+            exprs: branches.map(\.trailingExpr),
+            types: outcomes.map(\.type),
+            what: "branch of 'if'",
+            ctx: &ctx
+        ) ?? outcomes.first?.type ?? .void
     }
 
     static func checkSwitch(subject: Expr, arms: [SwitchArm], ctx: inout FunctionContext) -> AlType {
@@ -503,6 +505,11 @@ extension Checker {
                 )
             }
         }
-        return outTy
+        return checkBranchLiterals(
+            exprs: arms.map(\.body.trailingExpr),
+            types: outcomes.map(\.type),
+            what: "arm of 'switch'",
+            ctx: &ctx
+        ) ?? outTy
     }
 }

@@ -4,15 +4,17 @@ import AlParse
 import AlVerify
 import Testing
 
-/// Random arithmetic programs, each checked three ways that must agree: a reference evaluator (128-bit integers),
-/// the verifier (which must prove `ensures result == expected` for the pinned inputs, or find the overflow), and the
-/// compiled code (run by the test runner in a `draft` copy, which keeps runtime checks).
+/// Random arithmetic programs across all widths (`u8` ... `u128`, `i32` ... `i128`), checked four ways that must
+/// agree: an exact `LiteralInt` reference evaluator, the checker (accepting valid programs and rejecting invalid
+/// constant expressions / out-of-range constants), the verifier (proving `ensures result == expected` or finding the
+/// safety fault), and compiled code (matching the exact value or trapping in `draft` mode).
 @Suite("Differential arithmetic: reference evaluator vs verifier vs compiled code", .serialized)
 struct DifferentialArithmeticTests {
     @Test("Verifier and compiled code agree with the reference evaluator", arguments: Array(1 ... 20) as [UInt64])
     func agree(seed: UInt64) throws {
         var generator = ArithmeticProgramGenerator(seed: seed)
-        let programs = (0 ..< 40).map { _ in generator.program() }
+        var compileErrors: [ArithmeticProgramGenerator.Program] = []
+        let programs = (0 ..< 40).map { _ in generator.program(compileErrors: &compileErrors) }
 
         let proven = Checker.check(try Parser.parse(ArithmeticProgramGenerator.module(programs, policy: "proven")))
         #expect(proven.isValid, "diags: \(proven.diagnostics.prefix(3))")
@@ -30,7 +32,10 @@ struct DifferentialArithmeticTests {
                 let safety = ["overflow", "underflow", "shift_in_bounds", "div_by_zero", "mod_by_zero"]
                 #expect(safety.contains { obligation.contains($0) }, "\(obligation) for \(detail)")
             } else {
-                #expect(status == .proven, "got \(String(describing: status)) for \(detail) = \(program.expected ?? 0)")
+                #expect(
+                    status == .proven,
+                    "got \(String(describing: status)) for \(detail) = \(program.expected?.description ?? "?")"
+                )
             }
         }
 
@@ -51,6 +56,12 @@ struct DifferentialArithmeticTests {
             {
                 _ = try AlTestRunner.runTests(faulting)
             }
+        }
+
+        // Compile-error constant expressions (div by zero, out-of-range constants, >256-bit shifts) must be rejected.
+        for bad in compileErrors {
+            let checked = Checker.check(try Parser.parse(ArithmeticProgramGenerator.module([bad], policy: "draft")))
+            #expect(!checked.isValid, "expected compile error for \(bad.type.name): \(bad.source)")
         }
     }
 }

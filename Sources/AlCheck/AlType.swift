@@ -2,8 +2,8 @@
 public indirect enum AlType: Sendable, Equatable, Hashable {
     case void
     case bool
-    case u8, u16, u32, u64, usize
-    case i32, i64
+    case u8, u16, u32, u64, usize, u128
+    case i32, i64, i128
     case f32, f64
     case span(AlType)
     case simd(lanes: Int, elem: AlType)
@@ -63,14 +63,14 @@ public indirect enum AlType: Sendable, Equatable, Hashable {
 
     public var isSignedInt: Bool {
         switch unwrappedSecret {
-            case .i32, .i64: return true
+            case .i32, .i64, .i128: return true
             default: return false
         }
     }
 
     public var isUnsignedInt: Bool {
         switch unwrappedSecret {
-            case .u8, .u16, .u32, .u64, .usize: return true
+            case .u8, .u16, .u32, .u64, .usize, .u128: return true
             default: return false
         }
     }
@@ -97,6 +97,7 @@ public indirect enum AlType: Sendable, Equatable, Hashable {
             case .u16: return 16
             case .u32, .i32: return 32
             case .u64, .i64, .usize: return 64
+            case .u128, .i128: return 128
             default: return nil
         }
     }

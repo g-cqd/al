@@ -12,7 +12,7 @@ extension Checker {
 
         init?(_ ty: AlType) {
             switch ty.unwrappedSecret {
-                case .u8, .u16, .u32, .u64, .usize, .i32, .i64: self = .integer
+                case .u8, .u16, .u32, .u64, .usize, .u128, .i32, .i64, .i128: self = .integer
                 case .f32, .f64: self = .float
                 case .bool: self = .bool
                 case .span: self = .span
@@ -55,6 +55,9 @@ extension Checker {
         ctx: inout FunctionContext
     ) {
         for (index, (argTy, paramTy)) in zip(argTypes, params).enumerated() {
+            if index < args.count {
+                checkLiteralFits(args[index].value, as: paramTy, what: "argument \(index + 1) of '\(name)'", ctx: &ctx)
+            }
             if index < args.count, case .closure(let cParams, let cBody) = args[index].value,
                 case .fnType(let expParams, let expRet) = paramTy.unwrappedSecret
             {

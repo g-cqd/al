@@ -4,7 +4,7 @@ extension Checker {
     static func inferSugarType(_ expr: Expr, env: [String: AlType], ctx: SugarRewriteContext) -> AlType? {
         switch expr {
             case .ident(let name): return env[name]
-            case .intLit: return .i64
+            case .intLit, .bigIntLit: return .i64
             case .floatLit: return .f64
             case .boolLit: return .bool
             case .charLit: return .u8

@@ -63,6 +63,8 @@ public struct DictEntry: Sendable, Equatable {
 
 public indirect enum Expr: Sendable, Equatable {
     case intLit(Int64)
+    /// An integer literal whose exact value does not fit `Int64` (`18446744073709551615`, 128-bit constants).
+    case bigIntLit(LiteralInt)
     case floatLit(Double)
     case boolLit(Bool)
     case charLit(UInt8)

@@ -11,10 +11,13 @@ extension Verifier {
         hint: AlType
     ) -> String {
         let dstTy = resolveScalarType(targetTy)
-        // A literal-only operand is evaluated at 64 bits (as the code generator does), not at the target width.
+        // A literal-only operand is evaluated at 128 bits for 128-bit targets, else 64 bits (matching LLVM).
+        let literalSrc: AlType =
+            (dstTy.unwrappedSecret == .u128 || dstTy.unwrappedSecret == .i128)
+            ? dstTy.unwrappedSecret : (dstTy.isSignedInt ? .i64 : .u64)
         let srcTy: AlType =
             isLiteralOnlyExpr(inner)
-            ? (dstTy.isSignedInt ? .i64 : .u64) : inferExprType(inner, env: env, hint: hint, functions: ctx.functions)
+            ? literalSrc : inferExprType(inner, env: env, hint: hint, functions: ctx.functions)
         let srcW = srcTy.portableBitWidth ?? 32
         let dstW = dstTy.portableBitWidth ?? 32
         let val = lowerExpr(inner, env: env, ctx: &ctx, hint: srcTy)
@@ -36,6 +39,8 @@ extension Verifier {
                     case "u16": return .u16
                     case "u32": return .u32
                     case "u64": return .u64
+                    case "u128": return .u128
+                    case "i128": return .i128
                     case "usize": return .usize
                     case "i64": return .i64
                     case "f32": return .f32
@@ -155,8 +160,7 @@ extension Verifier {
 
     private static func lowerAddSat(l: String, r: String, width: Int) -> String {
         let sum = "(bvadd ((_ zero_extend 1) \(l)) ((_ zero_extend 1) \(r)))"
-        let maxBits: UInt64 = width == 64 ? UInt64.max : ((UInt64(1) << UInt64(width)) - 1)
-        let maxVal = bvConst(Int64(bitPattern: maxBits), width: width)
+        let maxVal = bvConst(Int64(-1), width: width)
         let ovf = "(= ((_ extract \(width) \(width)) \(sum)) (_ bv1 1))"
         return "(ite \(ovf) \(maxVal) (bvadd \(l) \(r)))"
     }

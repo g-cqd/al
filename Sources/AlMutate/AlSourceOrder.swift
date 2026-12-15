@@ -72,6 +72,8 @@ enum AlSourceOrder {
                 expr(inner, "\(p).u", &out)
             case .intLit(let n):
                 out.append(Node(path: p, key: "#\(n)"))
+            case .bigIntLit(let n):
+                out.append(Node(path: p, key: "#\(n)"))
             case .boolLit(let b):
                 out.append(Node(path: p, key: b ? "true" : "false"))
             case .ifExpr(let c, let t, let el):

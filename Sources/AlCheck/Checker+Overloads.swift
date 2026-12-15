@@ -234,7 +234,7 @@ extension Checker {
         switch expr {
             case .ident(let n): return ctx.env[n]
             case .floatLit: return "f32"
-            case .intLit: return "i32"
+            case .intLit, .bigIntLit: return "i32"
             case .boolLit: return "bool"
             case .stringLit: return "Str"
             case .member(.ident(let base), let field):

@@ -192,8 +192,7 @@ public enum Checker {
             }
             var nextTag: Int64 = 0
             let resolved = decl.cases.map { c -> EnumCaseLayout in
-                let tag: Int64 =
-                    if case .intLit(let explicit)? = c.rawValue { explicit } else { nextTag }
+                let tag = Checker.explicitEnumTag(c.rawValue) ?? nextTag
                 if tag < 0 || tag > 255 {
                     diagnostics.append(
                         CheckDiagnostic(
@@ -202,7 +201,7 @@ public enum Checker {
                         )
                     )
                 }
-                nextTag = tag + 1
+                nextTag = tag &+ 1  // an out-of-range tag is already an error; never trap here
                 let payloadTy = c.payload.first.map {
                     Checker.resolveType(
                         $0.type,
@@ -244,10 +243,11 @@ public enum Checker {
         )
     }
 
-    public static func check(_ rawModule: ModuleFile) -> CheckedModule {
+    public static func check(_ parsedModule: ModuleFile) -> CheckedModule {
         var meta = ModuleMetadata()
+        let folded = foldLiteralExpressions(parsedModule, diagnostics: &meta.diagnostics)
         var (module, specializedStructs, specializedFunctions) = normalizeAndSpecializeModule(
-            rawModule,
+            folded,
             diagnostics: &meta.diagnostics
         )
         for decl in module.declarations {
@@ -300,7 +300,7 @@ public enum Checker {
             )
             checkFunctionHeader(item.fn, module: desugaredModule, ctx: &ctx)
             if item.fn.genericParams.isEmpty {
-                checkFunctionBodyAndLeaks(item.fn.body, ctx: &ctx)
+                checkFunctionBodyAndLeaks(item.fn, ctx: &ctx)
             }
             meta.diagnostics.append(contentsOf: ctx.diagnostics)
             callEdges[item.qualified, default: []].formUnion(ctx.resolvedCallees)
@@ -365,22 +365,18 @@ extension Checker {
         }
     }
 
-    private static func checkFunctionBodyAndLeaks(_ body: BlockExpr, ctx: inout FunctionContext) {
-        let bodyTy = checkBlock(body, ctx: &ctx)
+    private static func checkFunctionBodyAndLeaks(_ fn: FunctionDecl, ctx: inout FunctionContext) {
+        checkSpecLiterals(fn.spec, ctx: &ctx)
+        let bodyTy = checkBlock(fn.body, ctx: &ctx)
         if let retTy = ctx.fnSigs[ctx.fnName]?.returnType {
-            if case .span = retTy.unwrappedSecret, let trail = body.trailingExpr,
+            if case .span = retTy.unwrappedSecret, let trail = fn.body.trailingExpr,
                 !exprDerivesFromInputSpan(trail, ctx: ctx)
             {
                 ctx.error(
                     "cannot return span derived from local storage from '\(ctx.fnName)'; returned span must derive from the input Span parameter"
                 )
             }
-            checkConcreteTypeCompatibility(
-                expected: retTy,
-                actual: bodyTy,
-                what: "return from '\(ctx.fnName)'",
-                ctx: &ctx
-            )
+            checkReturnValueTypeAndLiteral(fn.body.trailingExpr, expected: retTy, actual: bodyTy, ctx: &ctx)
             if bodyTy.isSecret && !retTy.isSecret {
                 ctx.error("cannot return 'secret' value from public function '\(ctx.fnName)'")
             }

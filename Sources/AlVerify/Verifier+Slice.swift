@@ -274,7 +274,7 @@ extension Verifier {
     /// whose results are all literal-only. Such an expression has no width of its own.
     static func isLiteralOnlyExpr(_ expr: Expr) -> Bool {
         switch expr {
-            case .intLit, .charLit: return true
+            case .intLit, .bigIntLit, .charLit: return true
             case .unary(let op, let inner): return op != .not && isLiteralOnlyExpr(inner)
             case .binary(let op, let lhs, let rhs):
                 switch op {

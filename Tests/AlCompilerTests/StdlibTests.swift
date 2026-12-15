@@ -14,6 +14,7 @@ struct StdlibTests {
         "stdlib/core/ops.al",
         "stdlib/core/literals.al",
         "stdlib/core/units.al",
+        "stdlib/core/wide_int.al",
         "stdlib/collections/sequence.al",
         "stdlib/collections/array.al",
         "stdlib/collections/dictionary.al",

@@ -68,7 +68,7 @@ extension Checker {
         ctx: inout SugarRewriteContext
     ) -> Expr {
         switch expr {
-            case .intLit, .floatLit, .boolLit, .charLit, .stringLit, .ident, .keyPath, .genericType:
+            case .intLit, .bigIntLit, .floatLit, .boolLit, .charLit, .stringLit, .ident, .keyPath, .genericType:
                 return expr
             case .arrayLit(let elems):
                 return lowerArrayLitToStackSpan(elems, env: env, ctx: &ctx)

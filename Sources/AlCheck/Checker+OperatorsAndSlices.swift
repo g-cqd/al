@@ -83,7 +83,7 @@ extension Checker {
         add("Str", seqProtos + ["Equatable", "Comparable", "Hashable", "ExpressibleByStringLiteral"])
 
         let numericProtos = ["Equatable", "Comparable", "Hashable", "Addable", "Subtractable", "Multiplicable"]
-        for prim in ["u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "usize"] {
+        for prim in ["u8", "u16", "u32", "u64", "u128", "i8", "i16", "i32", "i64", "i128", "usize"] {
             add(prim, numericProtos + ["ExpressibleByIntegerLiteral"])
         }
         for prim in ["f32", "f64"] {

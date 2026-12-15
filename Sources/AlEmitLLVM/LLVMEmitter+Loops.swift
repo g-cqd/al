@@ -444,7 +444,7 @@ extension LLVMEmitter {
 
     private static func isPureBranchlessExpr(_ expr: Expr) -> Bool {
         switch expr {
-            case .intLit, .floatLit, .boolLit, .charLit, .ident:
+            case .intLit, .bigIntLit, .floatLit, .boolLit, .charLit, .ident:
                 return true
             case .unary(let op, let inner):
                 return op != .neg && isPureBranchlessExpr(inner)

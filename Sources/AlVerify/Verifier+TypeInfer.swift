@@ -175,7 +175,7 @@ extension Verifier {
                 return .u8
             case .boolLit: return .bool
             case .charLit: return .u8
-            case .intLit: return hint.isInt ? hint : .i32
+            case .intLit, .bigIntLit: return hint.isInt ? hint : .i32
             case .cast(_, let ty): return resolveScalarType(ty)
             case .call(.member(.ident("RawBuf"), let m), let gArgs, _):
                 if m == "load", let first = gArgs.first { return resolveScalarType(first) }

@@ -7,24 +7,28 @@ internal import Contracts
 /// on the live LLVM IR codegen paths in `LLVMEmitter+Struct`, `LLVMEmitter+Arithmetic`,
 /// `LLVMEmitter+RawBuf`, `LLVMEmitter+Slices`, and `LLVMEmitter+Enum`.
 public enum AlEmitLLVMContracts {
-    /// Maps a scalar LLVM integer/float bit width (`1`, `8`, `16`, `32`, `64`) to its ABI byte stride/alignment.
+    /// Maps a scalar LLVM integer/float bit width (`1`, `8`, `16`, `32`, `64`, `128`) to its ABI byte stride/alignment.
     @Pure
     @Proof(.realizes, .smt2("scalarByteStride"))
     @Spec(
-        requires: ["bitWidth == 1 || bitWidth == 8 || bitWidth == 16 || bitWidth == 32 || bitWidth == 64"],
+        requires: [
+            "bitWidth == 1 || bitWidth == 8 || bitWidth == 16 || bitWidth == 32 || bitWidth == 64 || bitWidth == 128"
+        ],
         ensures: [
-            "result == 1 || result == 2 || result == 4 || result == 8",
+            "result == 1 || result == 2 || result == 4 || result == 8 || result == 16",
             "implies(bitWidth <= 8, result == 1)",
             "implies(bitWidth == 16, result == 2)",
             "implies(bitWidth == 32, result == 4)",
-            "implies(bitWidth == 64, result == 8)"
+            "implies(bitWidth == 64, result == 8)",
+            "implies(bitWidth == 128, result == 16)"
         ]
     )
     public static func scalarByteStride(bitWidth: Int) -> Int {
         if bitWidth <= 8 { return 1 }
         if bitWidth == 16 { return 2 }
         if bitWidth == 32 { return 4 }
-        return 8
+        if bitWidth == 64 { return 8 }
+        return 16
     }
 
     /// Rounds `offset` up to the next multiple of power-of-two `alignment` (`1`, `2`, `4`, `8`, or `16`).
@@ -80,8 +84,8 @@ public enum AlEmitLLVMContracts {
     @Proof(.realizes, .smt2("selectIntCoercionKind"))
     @Spec(
         requires: [
-            "srcBits == 1 || srcBits == 8 || srcBits == 16 || srcBits == 32 || srcBits == 64",
-            "dstBits == 1 || dstBits == 8 || dstBits == 16 || dstBits == 32 || dstBits == 64"
+            "srcBits == 1 || srcBits == 8 || srcBits == 16 || srcBits == 32 || srcBits == 64 || srcBits == 128",
+            "dstBits == 1 || dstBits == 8 || dstBits == 16 || dstBits == 32 || dstBits == 64 || dstBits == 128"
         ],
         ensures: [
             "result >= 0 && result <= 3",

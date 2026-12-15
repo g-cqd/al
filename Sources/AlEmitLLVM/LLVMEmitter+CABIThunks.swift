@@ -232,7 +232,7 @@ extension LLVMEmitter {
         allowSpan: Bool
     ) -> Bool {
         switch ty.unwrappedSecret {
-            case .bool, .u8, .u16, .u32, .i32, .u64, .i64, .usize, .f32, .f64:
+            case .bool, .u8, .u16, .u32, .i32, .u64, .i64, .usize, .u128, .i128, .f32, .f64:
                 return true
             case .structType("Str"):
                 return true

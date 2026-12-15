@@ -53,7 +53,9 @@ extension Checker {
                     return .call(callee: .member(base: baseExpr, name: "create"), genericArgs: [], args: rArgs)
                 }
                 return nil
-            case .intLit, .unary(.neg, .intLit), .floatLit, .unary(.neg, .floatLit), .boolLit:
+            case .intLit, .bigIntLit, .unary(.neg, .intLit), .unary(.neg, .bigIntLit), .floatLit,
+                .unary(.neg, .floatLit),
+                .boolLit:
                 let methodName: String =
                     switch expr {
                         case .boolLit: "fromBooleanLiteral"
@@ -256,7 +258,7 @@ extension Checker {
         }
         return elems.allSatisfy { expr in
             switch expr {
-                case .intLit, .charLit, .boolLit: true
+                case .intLit, .bigIntLit, .charLit, .boolLit: true
                 case .unary(.neg, .intLit): true
                 default: false
             }
@@ -332,6 +334,8 @@ extension Checker {
             case .u16: .named(name: "u16", args: [])
             case .u32: .named(name: "u32", args: [])
             case .u64: .named(name: "u64", args: [])
+            case .u128: .named(name: "u128", args: [])
+            case .i128: .named(name: "i128", args: [])
             case .i32: .named(name: "i32", args: [])
             case .i64: .named(name: "i64", args: [])
             case .usize: .named(name: "usize", args: [])

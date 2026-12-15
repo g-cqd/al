@@ -7,6 +7,9 @@ extension LLVMEmitter {
             case .intLit(let val):
                 if hint == .f32 || hint == .f64 { return llvmFloatLiteral(Double(val), isF32: hint == .f32) }
                 return "\(val)"
+            case .bigIntLit(let value):
+                // LLVM reads a decimal integer constant at the operand's width; the checker guarantees it fits.
+                return value.description
             case .floatLit(let val): return llvmFloatLiteral(val, isF32: hint == .f32)
             case .boolLit(let b): return b ? "true" : "false"
             case .charLit(let ch): return "\(ch)"
@@ -165,7 +168,7 @@ extension LLVMEmitter {
 
     private static func isCompileTimeConstIndex(_ expr: Expr) -> Bool {
         switch expr {
-            case .intLit: return true
+            case .intLit, .bigIntLit: return true
             case .cast(let inner, _): return isCompileTimeConstIndex(inner)
             case .binary(_, let lhs, let rhs): return isCompileTimeConstIndex(lhs) && isCompileTimeConstIndex(rhs)
             default: return false

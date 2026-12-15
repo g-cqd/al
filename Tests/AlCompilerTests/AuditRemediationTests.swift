@@ -261,9 +261,12 @@ struct AuditRemediationTests {
         let parsedBlocks = try Parser.parse(deepBlocks)
         #expect(parsedBlocks.declarations.count == 1)
 
-        // Integer literal wider than 64 bits must throw ParseError instead of silently becoming 0!
+        // An integer literal is exact up to 256 bits and never silently becomes 0: one that does not fit its use
+        // site is a checker error, and one wider than 256 bits a ParseError.
+        let wide = Checker.check(try Parser.parse("mod o\npub fun f() -> u64 { 99999999999999999999999999999 }\n"))
+        #expect(wide.diagnostics.contains { $0.message.contains("does not fit") })
         #expect(throws: ParseError.self) {
-            _ = try Parser.parse("mod o\npub fun f() -> u64 { 99999999999999999999999999999 }\n")
+            _ = try Parser.parse("mod o\npub fun f() -> u64 { 0x1\(String(repeating: "0", count: 64)) }\n")
         }
     }
 }

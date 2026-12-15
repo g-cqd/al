@@ -14,6 +14,7 @@ extension LLVMEmitter {
             case .u16: return 2
             case .u32, .i32, .f32: return 4
             case .u64, .i64, .usize, .f64, .fnType: return 8
+            case .u128, .i128: return 16
             case .span: return 16
             case .simd(let lanes, let elem):
                 return lanes

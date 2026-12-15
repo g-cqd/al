@@ -42,6 +42,7 @@ extension Checker {
                 what: "field '\(typeName).\(field.name)' initializer",
                 ctx: &ctx
             )
+            checkLiteralFits(args[argIdx].value, as: field.type, what: "field '\(typeName).\(field.name)'", ctx: &ctx)
             if argTy.isSecret && !field.type.isSecret {
                 ctx.error("cannot initialize public field '\(typeName).\(field.name)' with 'secret' value")
             }
@@ -81,14 +82,6 @@ extension Checker {
             ctx.unconsumedLinear.contains(argName)
         {
             consumeLinear(argName, ctx: &ctx)
-        }
-    }
-
-    private static func isPureIntegerLiteral(_ expr: Expr) -> Bool {
-        switch expr {
-            case .intLit, .charLit: return true
-            case .unary(let op, let inner): return op != .not && isPureIntegerLiteral(inner)
-            default: return false
         }
     }
 
@@ -384,6 +377,8 @@ extension Checker {
     static func checkNestedMemberAssign(
         target: String,
         field: String,
+        op: AssignOp,
+        val: Expr,
         rhsTy: AlType,
         ctx: inout FunctionContext
     ) {
@@ -399,6 +394,7 @@ extension Checker {
             what: "assignment to '\(target).\(field)'",
             ctx: &ctx
         )
+        checkAssignLiteralFits(val, op: op, as: fieldTy, target: "\(target).\(field)", ctx: &ctx)
         if rhsTy.isSecret && !fieldTy.isSecret {
             ctx.error("cannot assign 'secret' value to public field '\(target).\(field)'")
         }
@@ -446,6 +442,7 @@ extension Checker {
                     what: "return from '\(ctx.fnName)'",
                     ctx: &ctx
                 )
+                checkLiteralFits(expr, as: expectedRet, what: "return from '\(ctx.fnName)'", ctx: &ctx)
                 if retValTy.isSecret && !expectedRet.isSecret {
                     ctx.error("cannot return 'secret' value from public function '\(ctx.fnName)'")
                 }
@@ -500,7 +497,7 @@ extension Checker {
 
     private static func isScalarType(_ ty: AlType) -> Bool {
         switch ty.unwrappedSecret {
-            case .bool, .u8, .u16, .u32, .u64, .usize, .i32, .i64, .f32, .f64:
+            case .bool, .u8, .u16, .u32, .u64, .usize, .u128, .i32, .i64, .i128, .f32, .f64:
                 return true
             default:
                 return false

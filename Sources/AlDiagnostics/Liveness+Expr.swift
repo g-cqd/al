@@ -61,7 +61,7 @@ extension Liveness {
     /// Literals: an initial `var x = 0` or a reset `x = 0` is a deliberate default or wipe, not a lost result.
     static func isConstant(_ e: Expr) -> Bool {
         switch e {
-            case .intLit, .floatLit, .boolLit, .charLit, .stringLit, .contextualMember(_, nil):
+            case .intLit, .bigIntLit, .floatLit, .boolLit, .charLit, .stringLit, .contextualMember(_, nil):
                 return true
             case .unary(_, let inner), .cast(let inner, _):
                 return isConstant(inner)

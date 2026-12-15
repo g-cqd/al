@@ -6,7 +6,7 @@ internal import AlParse
 /// `Spna<u8>`, or a missing import all compiled).
 extension DeclarationSafety {
     static let builtinTypeNames: Set<String> = [
-        "bool", "void", "Void", "u8", "u16", "u32", "u64", "usize", "i32", "i64", "f32", "f64",
+        "bool", "void", "Void", "u8", "u16", "u32", "u64", "u128", "usize", "i32", "i64", "i128", "f32", "f64",
         "Span", "Simd2", "Simd4", "Simd16", "Str", "Self", "Linear", "ConsoleCap", "RawBuf", "StackBuf", "HeapBuf",
         "Shared", "Arena"
     ]

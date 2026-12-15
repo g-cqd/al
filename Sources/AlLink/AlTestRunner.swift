@@ -177,6 +177,7 @@ public enum AlTestRunner {
     private static func formatCaseExpr(_ expr: Expr, index: Int) -> String {
         switch expr {
             case .intLit(let v): return "\(v)"
+            case .bigIntLit(let v): return v.description
             case .boolLit(let b): return b ? "true" : "false"
             case .ident(let n): return n
             default: return "#\(index)"

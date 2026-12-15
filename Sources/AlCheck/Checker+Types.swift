@@ -24,7 +24,7 @@ extension Checker {
 
         let builtInCompilerTypes: Set<String> = [
             "Span", "HeapBuf", "Str", "bool",
-            "u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "usize", "f32", "f64"
+            "u8", "u16", "u32", "u64", "u128", "i8", "i16", "i32", "i64", "i128", "usize", "f32", "f64"
         ]
         for (typeName, protos) in typeConformances.sorted(by: { $0.key < $1.key }) {
             if builtInCompilerTypes.contains(typeName) { continue }
@@ -276,6 +276,8 @@ extension Checker {
             case "u16": return .u16
             case "u32": return .u32
             case "u64": return .u64
+            case "u128": return .u128
+            case "i128": return .i128
             case "usize": return .usize
             case "i32": return .i32
             case "i64": return .i64

@@ -402,6 +402,9 @@ extension LLVMEmitter {
         for e in elems {
             switch e {
                 case .intLit(let v): vals.append(v)
+                // Int64.max < v < 2^64 (a u64 element): its 64-bit pattern. Wider values take the non-constant path.
+                case .bigIntLit(let v) where v.fits(width: 64, signed: false):
+                    vals.append(Int64(bitPattern: v.twosComplement(width: 64)[0]))
                 case .charLit(let c): vals.append(Int64(c))
                 case .boolLit(let b): vals.append(b ? 1 : 0)
                 case .unary(.neg, .intLit(let v)): vals.append(-v)

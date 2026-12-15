@@ -70,7 +70,7 @@ extension Checker {
             case .ghostBind(let name, let tyExpr, let val):
                 checkGhostBinding(name: name, tyExpr: tyExpr, val: val, ctx: &ctx)
 
-            case .assign(let target, _, let val):
+            case .assign(let target, let op, let val):
                 checkConcurrentCapture(target, ctx: &ctx)
                 checkMutable(target, what: "assign to", ctx: &ctx)
                 invalidateBorrows(of: target, ctx: &ctx)
@@ -89,6 +89,7 @@ extension Checker {
                         what: "assignment to '\(target)'",
                         ctx: &ctx
                     )
+                    checkAssignLiteralFits(val, op: op, as: lhsTy, target: target, ctx: &ctx)
                     if rhsTy.isSecret && !lhsTy.isSecret {
                         ctx.error("cannot assign 'secret' value to public variable '\(target)'")
                     }
@@ -101,10 +102,10 @@ extension Checker {
                 recordBorrowRef(binding: target, from: val, ctx: &ctx)
                 updateInputSpanDerived(binding: target, from: val, ctx: &ctx)
 
-            case .memberAssign(let target, let field, _, let val):
+            case .memberAssign(let target, let field, let op, let val):
                 checkConcurrentCapture(target, ctx: &ctx)
                 checkMutable(target, what: "mutate a field of", ctx: &ctx)
-                checkMemberAssign(target: target, field: field, val: val, ctx: &ctx)
+                checkMemberAssign(target: target, field: field, op: op, val: val, ctx: &ctx)
 
             case .indexAssign(let target, let idx, let val):
                 checkConcurrentCapture(target, ctx: &ctx)
@@ -159,6 +160,7 @@ extension Checker {
         if valTy.isSecret && !elemTy.isSecret {
             ctx.error("cannot write 'secret' value into public span '\(target)'")
         }
+        checkLiteralFits(val, as: elemTy, what: "element assignment to '\(target)'", ctx: &ctx)
         if valTy.isUntrusted && !elemTy.isUntrusted {
             ctx.error("cannot write 'untrusted' value into trusted span '\(target)' without 'reflect.endorse(...)'")
         }
@@ -167,12 +169,13 @@ extension Checker {
     private static func checkMemberAssign(
         target: String,
         field: String,
+        op: AssignOp,
         val: Expr,
         ctx: inout FunctionContext
     ) {
         let rhsTy = checkExpr(val, ctx: &ctx)
         if field.contains(".") {
-            checkNestedMemberAssign(target: target, field: field, rhsTy: rhsTy, ctx: &ctx)
+            checkNestedMemberAssign(target: target, field: field, op: op, val: val, rhsTy: rhsTy, ctx: &ctx)
             appendBorrowRefs(binding: target, from: val, ctx: &ctx)
             return
         }
@@ -197,6 +200,7 @@ extension Checker {
                 what: "assignment to '\(target).\(field)'",
                 ctx: &ctx
             )
+            checkAssignLiteralFits(val, op: op, as: fInfo.type, target: "\(target).\(field)", ctx: &ctx)
             appendBorrowRefs(binding: target, from: val, ctx: &ctx)
             if rhsTy.isSecret && !fInfo.type.isSecret {
                 ctx.error("cannot assign 'secret' value to public field '\(typeName).\(field)'")
@@ -240,15 +244,6 @@ extension Checker {
         ctx.ghostBindings.insert(name)
     }
 
-    private static func isPureNumericLiteralExpr(_ expr: Expr) -> Bool {
-        switch expr {
-            case .intLit, .charLit: return true
-            case .arrayLit(let elems): return elems.allSatisfy(isPureNumericLiteralExpr)
-            case .unary(let op, let inner): return op != .not && isPureNumericLiteralExpr(inner)
-            default: return false
-        }
-    }
-
     private static func checkBinding(
         name: String,
         tyExpr: TypeExpr?,
@@ -284,8 +279,13 @@ extension Checker {
         }
         let declared = declaredOpt ?? inferred
         if tyExpr != nil {
-            if case .span = declared.unwrappedSecret, case .arrayLit = val, isPureNumericLiteralExpr(val) {
-                // Integer array literals (`let k: Span<u8> = [1, 2, 3]`) adopt the declared integer element width.
+            checkLiteralFits(val, as: declared, what: "binding '\(name)'", ctx: &ctx)
+            if case .span(let elem) = declared.unwrappedSecret, case .arrayLit(let elems) = val,
+                isPureNumericLiteralExpr(val)
+            {
+                // Integer array literals (`let k: Span<u8> = [1, 2, 3]`) adopt the declared integer element width,
+                // so each element must fit it.
+                checkLiteralElementsFit(elems, as: elem, binding: name, ctx: &ctx)
             } else {
                 checkConcreteTypeCompatibility(
                     expected: declared,
@@ -298,6 +298,8 @@ extension Checker {
             ctx.error(
                 "closure binding '\(name)' requires an explicit function type annotation (e.g. 'let \(name): (u64) -> u64 = ...')"
             )
+        } else {
+            checkUntypedBindingLiteral(val, name: name, ctx: &ctx)
         }
         if inferred.isSecret && !declared.isSecret {
             ctx.error("cannot bind 'secret' value to public '\(name)'")
@@ -327,7 +329,7 @@ extension Checker {
 
     static func checkExpr(_ expr: Expr, ctx: inout FunctionContext) -> AlType {
         switch expr {
-            case .intLit: return .i32
+            case .intLit, .bigIntLit: return .i32
             case .floatLit: return .f64
             case .boolLit: return .bool
             case .charLit: return .u8
@@ -401,7 +403,7 @@ extension Checker {
         "Span", "StackBuf", "HeapBuf", "RawBuf", "ConstantTime", "Bits", "Math", "TaskGroup", "Simd", "Atomic",
         "Mutex", "Semaphore", "ConsoleCap", "Math", "ObjC", "Ane", "Gpu", "reflect", "self", "Self",
         "Array", "Dictionary", "String", "Range", "KeyPath", "i8", "i16", "i32", "i64",
-        "u8", "u16", "u32", "u64", "usize", "isize", "f32", "f64", "bool", "Str"
+        "u8", "u16", "u32", "u64", "u128", "usize", "isize", "i128", "f32", "f64", "bool", "Str"
     ]
 
     private static func checkIdent(_ name: String, ctx: inout FunctionContext) -> AlType {

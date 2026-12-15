@@ -23,16 +23,18 @@ extension LLVMEmitter {
 
     static let comparisonOps: Set<BinaryOp> = [.eq, .ne, .lt, .le, .gt, .ge, .equiv]
 
-    /// The type a literal-only cast operand is evaluated at: 64 bits, signed when the target is.
+    /// The type a literal-only cast operand is evaluated at: 128 bits for 128-bit targets, else 64 bits.
     static func literalCastSource(_ target: AlType) -> AlType {
-        target.isSignedInt ? .i64 : .u64
+        let u = target.unwrappedSecret
+        if u == .u128 || u == .i128 { return u }
+        return u.isSignedInt ? .i64 : .u64
     }
 
     /// Integer literals (possibly negated, combined, chosen between, or the result of a block or switch whose
     /// results are all literal-only) have no type of their own; they take it from context.
     static func isLiteralOnly(_ expr: Expr) -> Bool {
         switch expr {
-            case .intLit: return true
+            case .intLit, .bigIntLit: return true
             case .unary(.neg, let inner), .unary(.bitNot, let inner): return isLiteralOnly(inner)
             case .binary(let op, let l, let r):
                 return ![.eq, .ne, .lt, .le, .gt, .ge, .and, .or].contains(op) && isLiteralOnly(l) && isLiteralOnly(r)
@@ -129,7 +131,7 @@ extension LLVMEmitter {
             case .floatLit:
                 return hint == .f32 ? .f32 : .f64
             case .boolLit: return .bool
-            case .intLit: return hint == .bool ? .i64 : hint
+            case .intLit, .bigIntLit: return hint == .bool ? .i64 : hint
             case .charLit: return .u8
             case .stringLit: return .structType("Str")
             case .binary(let op, let lhs, let rhs):

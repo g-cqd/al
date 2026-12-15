@@ -11,6 +11,8 @@ extension CEmitter {
             case .u64: return "uint64_t"
             case .i32: return "int32_t"
             case .i64: return "int64_t"
+            case .u128: return "unsigned __int128"
+            case .i128: return "__int128"
             case .f32: return "float"
             case .f64: return "double"
             case .usize: return "size_t"
@@ -35,8 +37,10 @@ extension CEmitter {
                     case "u16": return .u16
                     case "u32": return .u32
                     case "u64": return .u64
+                    case "u128": return .u128
                     case "i8", "i16", "i32": return .i32
                     case "i64": return .i64
+                    case "i128": return .i128
                     case "usize": return .usize
                     case "isize": return .i64
                     case "bool": return .bool
@@ -62,10 +66,12 @@ extension CEmitter {
                     case "u16": return "uint16_t"
                     case "u32": return "uint32_t"
                     case "u64": return "uint64_t"
+                    case "u128": return "unsigned __int128"
                     case "i8": return "int8_t"
                     case "i16": return "int16_t"
                     case "i32": return "int32_t"
                     case "i64": return "int64_t"
+                    case "i128": return "__int128"
                     case "Span":
                         if case .named("u64", _) = args.first { return "al_span_u64" }
                         if case .named("u32", _) = args.first { return "al_span_u32" }
@@ -105,9 +111,13 @@ extension CEmitter {
         varTypes: [String: AlType] = [:]
     ) -> String {
         switch expr {
+            case .bigIntLit(let val):
+                return Self.cBigLiteral(val)
             case .intLit(let val):
-                if val == Int64.min { return "((uint64_t)0x8000000000000000ULL)" }
-                return (val < 0 || val > 0x7FFF_FFFF) ? "\(UInt64(bitPattern: val))ULL" : "\(val)"
+                // Values above Int64.max are `.bigIntLit`; any negative `.intLit` is a true folded negative integer.
+                if val == Int64.min { return "(-9223372036854775807LL - 1)" }
+                if val < 0 { return "(\(val)LL)" }
+                return val > 0x7FFF_FFFF ? "\(UInt64(bitPattern: val))ULL" : "\(val)"
             case .boolLit(let b): return b ? "true" : "false"
             case .charLit(let c): return "\(c)u"
             case .stringLit(let s): return encodeCStringBytes(StringLiteral.bytes(s))
@@ -240,8 +250,26 @@ extension CEmitter {
             case .u64, .usize: return "al_u64_\(kind)_sat((uint64_t)(\(lStr)), (uint64_t)(\(rStr)))"
             case .i32: return "al_i32_\(kind)_sat((int32_t)(\(lStr)), (int32_t)(\(rStr)))"
             case .i64: return "al_i64_\(kind)_sat((int64_t)(\(lStr)), (int64_t)(\(rStr)))"
+            case .u128: return emitSaturating128(kind: kind, signed: false, lStr: lStr, rStr: rStr)
+            case .i128: return emitSaturating128(kind: kind, signed: true, lStr: lStr, rStr: rStr)
             default: return "al_u32_\(kind)_sat((uint32_t)(\(lStr)), (uint32_t)(\(rStr)))"
         }
+    }
+
+    private static func emitSaturating128(kind: String, signed: Bool, lStr: String, rStr: String) -> String {
+        if !signed {
+            if kind == "sub" {
+                return "({ unsigned __int128 _a = (unsigned __int128)(\(lStr)), _b = (unsigned __int128)(\(rStr)); "
+                    + "_a < _b ? (unsigned __int128)0 : (_a - _b); })"
+            }
+            return "({ unsigned __int128 _a = (unsigned __int128)(\(lStr)), _b = (unsigned __int128)(\(rStr)), _r; "
+                + "__builtin_\(kind)_overflow(_a, _b, &_r) ? ~(unsigned __int128)0 : _r; })"
+        }
+        let min128 = "((__int128)((unsigned __int128)1 << 127))"
+        let max128 = "((__int128)(~(unsigned __int128)0 >> 1))"
+        let negCond = kind == "add" ? "_b < 0" : (kind == "sub" ? "_b > 0" : "((_a < 0) != (_b < 0))")
+        return "({ __int128 _a = (__int128)(\(lStr)), _b = (__int128)(\(rStr)), _r; "
+            + "__builtin_\(kind)_overflow(_a, _b, &_r) ? (\(negCond) ? \(min128) : \(max128)) : _r; })"
     }
 
     private static func emitWrappingOp(
@@ -253,6 +281,7 @@ extension CEmitter {
         switch ty?.unwrappedSecret {
             case .i32: return "((int32_t)((uint32_t)(\(lStr)) \(symbol) (uint32_t)(\(rStr))))"
             case .i64: return "((int64_t)((uint64_t)(\(lStr)) \(symbol) (uint64_t)(\(rStr))))"
+            case .i128: return "((__int128)((unsigned __int128)(\(lStr)) \(symbol) (unsigned __int128)(\(rStr))))"
             default: return "(\(lStr) \(symbol) \(rStr))"
         }
     }
@@ -296,5 +325,20 @@ extension CEmitter {
             case .imply: return "(!(\(lStr)) || (\(rStr)))"
             case .coalesce: return "((\(lStr)) ? (\(lStr)) : (\(rStr)))"
         }
+    }
+}
+
+extension CEmitter {
+    /// C has no integer literal wider than 64 bits: a larger value is built from two 64-bit halves of its 128-bit
+    /// two's complement (the checker guarantees every literal fits its 128-bit or smaller type).
+    static func cBigLiteral(_ value: LiteralInt) -> String {
+        // Int64.max < value < 2^64 (a u64): spelled as the 64-bit path always has, so emitted C is unchanged.
+        if value.fits(width: 64, signed: false) {
+            return value.description == "9223372036854775808" ? "((uint64_t)0x8000000000000000ULL)" : "\(value)ULL"
+        }
+        let halves = value.twosComplement(width: 128)
+        let hex = { (v: UInt64) in "0x" + String(v, radix: 16) + "ULL" }
+        let unsigned = "(((unsigned __int128)\(hex(halves[1])) << 64) | (unsigned __int128)\(hex(halves[0])))"
+        return value.isNegative ? "((__int128)\(unsigned))" : unsigned
     }
 }

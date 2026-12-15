@@ -292,7 +292,7 @@ extension Parser {
         switch current.kind {
             case .intLit:
                 let tok = advance()
-                return .intLit(try parseIntLiteral(text(tok), offset: tok.offset))
+                return try parseIntLiteralExpr(text(tok), offset: tok.offset)
             case .floatLit:
                 let raw = String(text(advance()).filter { $0 != "_" })
                 return .floatLit(Double(raw) ?? 0.0)
@@ -444,6 +444,16 @@ extension Parser {
         throw ParseError(message: "expected pattern, found '\(text(current))'", offset: current.offset)
     }
 
+    /// An integer literal with its exact value: `.intLit` when it fits `Int64`, `.bigIntLit` up to 256 bits.
+    private func parseIntLiteralExpr(_ raw: String, offset: Int) throws(ParseError) -> Expr {
+        guard let value = LiteralInt.parse(raw) else {
+            throw ParseError(message: "integer literal '\(raw)' is out of range (more than 256 bits)", offset: offset)
+        }
+        if let small = value.int64Value { return .intLit(small) }
+        return .bigIntLit(value)
+    }
+
+    /// Pattern literals stay 64-bit: a pattern above `Int64.max` keeps its two's complement bit pattern.
     private func parseIntLiteral(_ raw: String, offset: Int) throws(ParseError) -> Int64 {
         let clean = raw.replacing("_", with: "")
         if clean.hasPrefix("0x") || clean.hasPrefix("0X") {

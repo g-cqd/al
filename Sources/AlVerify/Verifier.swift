@@ -140,7 +140,9 @@ public enum Verifier {
                 waveReceipts = slots.withLock { $0 }
             }
             for receipt in waveReceipts.compactMap({ $0 }) {
-                if receipt.status == .proven { verifiedFunctions.insert(receipt.functionName) }
+                if receipt.status == .proven, receipt.smtHash != "native-abi" {
+                    verifiedFunctions.insert(receipt.functionName)
+                }
                 receipts.append(receipt)
             }
         }

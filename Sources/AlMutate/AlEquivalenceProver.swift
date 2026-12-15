@@ -138,7 +138,7 @@ public enum AlEquivalenceProver {
 
     private static func isExprPureBV(_ expr: Expr) -> Bool {
         switch expr {
-            case .intLit, .boolLit, .charLit, .ident:
+            case .intLit, .bigIntLit, .boolLit, .charLit, .ident:
                 return true
             case .unary(_, let inner):
                 return isExprPureBV(inner)

@@ -73,6 +73,7 @@ extension LLVMEmitter {
             case .u16: return "i16"
             case .u32, .i32: return "i32"
             case .u64, .i64, .usize: return "i64"
+            case .u128, .i128: return "i128"
             case .f32: return "float"
             case .f64: return "double"
             case .span: return "ptr"
@@ -96,6 +97,7 @@ extension LLVMEmitter {
             case .u16: return 16
             case .u32, .i32, .f32: return 32
             case .u64, .i64, .usize, .f64: return 64
+            case .u128, .i128: return 128
             default: return 64
         }
     }
@@ -162,6 +164,8 @@ extension LLVMEmitter {
                     case "u16": return .u16
                     case "u32": return .u32
                     case "u64": return .u64
+                    case "u128": return .u128
+                    case "i128": return .i128
                     case "usize": return .usize
                     case "i32": return .i32
                     case "i64": return .i64
@@ -205,7 +209,7 @@ extension LLVMEmitter {
         nextVisited.insert(name)
         return layout.fields.allSatisfy { field in
             switch field.type.unwrappedSecret {
-                case .bool, .u8, .u16, .u32, .i32, .u64, .i64, .usize, .f32, .f64, .enumType:
+                case .bool, .u8, .u16, .u32, .i32, .u64, .i64, .usize, .u128, .i128, .f32, .f64, .enumType:
                     return true
                 case .span:
                     return layout.isLocal

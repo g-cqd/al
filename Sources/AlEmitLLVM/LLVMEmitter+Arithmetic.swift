@@ -11,7 +11,9 @@ extension LLVMEmitter {
         into ir: inout IRBuilder
     ) -> String {
         let dst = ir.fresh("op")
-        if ir.emitRuntimeChecks && (tyStr == "i8" || tyStr == "i16" || tyStr == "i32" || tyStr == "i64") {
+        if ir.emitRuntimeChecks
+            && (tyStr == "i8" || tyStr == "i16" || tyStr == "i32" || tyStr == "i64" || tyStr == "i128")
+        {
             let prefix = signed ? "s" : "u"
             let intr = "@llvm.\(prefix)\(op).with.overflow.\(tyStr)"
             ir.runtime.overflowIntrinsics.insert(
@@ -70,9 +72,9 @@ extension LLVMEmitter {
         if !signed {
             satVal = "-1"
         } else {
-            let bits = tyStr == "i8" ? 8 : (tyStr == "i16" ? 16 : (tyStr == "i32" ? 32 : 64))
-            let maxVal = AlEmitLLVMContracts.signedMaxForBits(bits)
-            let minVal = AlEmitLLVMContracts.signedMinForBits(bits)
+            let bits = tyStr == "i8" ? 8 : (tyStr == "i16" ? 16 : (tyStr == "i32" ? 32 : (tyStr == "i64" ? 64 : 128)))
+            let maxVal = bits <= 64 ? "\(AlEmitLLVMContracts.signedMaxForBits(bits))" : signedMaxLiteral(width: bits)
+            let minVal = bits <= 64 ? "\(AlEmitLLVMContracts.signedMinForBits(bits))" : signedMinLiteral(width: bits)
             let xored = ir.fresh("smul_x")
             let isNeg = ir.fresh("smul_neg")
             let lim = ir.fresh("smul_lim")
@@ -120,6 +122,11 @@ extension LLVMEmitter {
 
     /// The most negative value of a signed integer of `width` bits, as an LLVM integer literal.
     static func signedMinLiteral(width: Int) -> String {
-        width >= 64 ? "\(Int64.min)" : "-\(Int64(1) << (width - 1))"
+        LiteralInt(Int64(1)).shiftedLeft(width - 1)?.negated().description ?? "\(Int64.min)"
+    }
+
+    /// The largest positive value of a signed integer of `width` bits, as an LLVM integer literal.
+    static func signedMaxLiteral(width: Int) -> String {
+        LiteralInt(Int64(1)).shiftedLeft(width - 1)?.subtracting(LiteralInt(Int64(1)))?.description ?? "\(Int64.max)"
     }
 }

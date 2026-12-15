@@ -131,6 +131,7 @@ struct CompilerContractsTests {
         #expect(AlEmitLLVMContracts.scalarByteStride(bitWidth: 16) == 2)
         #expect(AlEmitLLVMContracts.scalarByteStride(bitWidth: 32) == 4)
         #expect(AlEmitLLVMContracts.scalarByteStride(bitWidth: 64) == 8)
+        #expect(AlEmitLLVMContracts.scalarByteStride(bitWidth: 128) == 16)
 
         #expect(AlEmitLLVMContracts.alignUp(offset: 1, alignment: 8) == 8)
         #expect(AlEmitLLVMContracts.alignUp(offset: 16, alignment: 8) == 16)
@@ -147,6 +148,8 @@ struct CompilerContractsTests {
         #expect(AlEmitLLVMContracts.selectIntCoercionKind(srcBits: 8, dstBits: 64, srcSigned: false) == 1)
         #expect(AlEmitLLVMContracts.selectIntCoercionKind(srcBits: 32, dstBits: 64, srcSigned: true) == 2)
         #expect(AlEmitLLVMContracts.selectIntCoercionKind(srcBits: 64, dstBits: 8, srcSigned: false) == 3)
+        #expect(AlEmitLLVMContracts.selectIntCoercionKind(srcBits: 64, dstBits: 128, srcSigned: false) == 1)
+        #expect(AlEmitLLVMContracts.selectIntCoercionKind(srcBits: 128, dstBits: 64, srcSigned: true) == 3)
 
         #expect(AlEmitLLVMContracts.signedMaxForBits(8) == 127)
         #expect(AlEmitLLVMContracts.signedMinForBits(8) == -128)

@@ -43,9 +43,13 @@ extension Verifier {
     }
 
     static func bvConst(_ value: Int64, width: Int) -> String {
-        let mask: UInt64 = width == 64 ? UInt64.max : ((UInt64(1) << UInt64(width)) - 1)
-        let bits = UInt64(bitPattern: value) & mask
-        return "(_ bv\(bits) \(width))"
+        bvConst(LiteralInt(value), width: width)
+    }
+
+    /// A bit-vector constant of any width: the value's low `width` bits in two's complement.
+    static func bvConst(_ value: LiteralInt, width: Int) -> String {
+        let bits = LiteralInt(limbs: value.twosComplement(width: width), isNegative: false)
+        return "(_ bv\(bits.description) \(width))"
     }
 
     /// Value of `block`; partial exits inside it do not restrict the continuation (sound over-approximation).
@@ -380,6 +384,7 @@ extension Verifier {
         let width = hint.portableBitWidth ?? 32
         switch expr {
             case .intLit(let val): return bvConst(val, width: width)
+            case .bigIntLit(let val): return bvConst(val, width: width)
             case .boolLit(let b): return b ? "true" : "false"
             case .charLit(let c): return bvConst(Int64(c), width: 8)
             case .ident(let name):
