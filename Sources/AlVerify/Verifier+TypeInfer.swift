@@ -25,7 +25,15 @@ extension Verifier {
                 guard let parent = resolveSimdSpanLengthSMT(base, env: env, ctx: &ctx) else { return nil }
                 let loSMT = startExpr.map { lowerExpr($0, env: env, ctx: &ctx, hint: .usize) } ?? "(_ bv0 64)"
                 let rawHiSMT = endExpr.map { lowerExpr($0, env: env, ctx: &ctx, hint: .usize) } ?? parent.lenSMT
+                if inclusive {
+                    ctx.addSafety(
+                        name: "simd_slice_inclusive_no_overflow",
+                        condition: "(bvult \(rawHiSMT) (_ bv18446744073709551615 64))"
+                    )
+                }
                 let effHiSMT = inclusive ? "(bvadd \(rawHiSMT) (_ bv1 64))" : rawHiSMT
+                ctx.addSafety(name: "simd_slice_range_valid", condition: "(bvule \(loSMT) \(effHiSMT))")
+                ctx.addSafety(name: "simd_slice_in_bounds", condition: "(bvule \(effHiSMT) \(parent.lenSMT))")
                 return ("(bvsub \(effHiSMT) \(loSMT))", parent.elemTy)
             case .member(.ident(let base), let field):
                 if let len = ctx.spanLengths["\(base).\(field)"] {
@@ -63,31 +71,67 @@ extension Verifier {
             return ctx.havoc(hint, prefix: "simd_ld")
         }
         if case .member(let recv, "store") = callee, args.count >= 2 {
-            // Only treat as a SIMD vector store when the receiver is NOT `RawBuf` / `Atomic` / a struct!
+            // Never hijack non-SIMD static/instance `.store` methods (e.g., `RawBuf.store`, `KvStore.store`, `Atomic.store`).
             if case .ident("RawBuf") = recv { return nil }
-            if case .ident(let n) = recv,
-                let ty = env[n]?.type.unwrappedSecret
-            {
-                guard case .simd = ty else { return nil }
+            if case .ident(let n) = recv {
+                if ctx.functions["\(n).store"] != nil || ctx.structLayouts[n] != nil || ctx.enumLayouts[n] != nil {
+                    return nil
+                }
+                if let ty = env[n]?.type.unwrappedSecret {
+                    guard case .simd = ty else { return nil }
+                }
             }
-            _ = lowerExpr(recv, env: env, ctx: &ctx, hint: .u64)
-            let vecBytes = inferSimdVectorBytes(of: recv, env: env)
-            emitSimdSpanBoundsCheck(
-                spanArg: args[0].value,
-                idxArg: args[1].value,
-                vecBytes: vecBytes,
-                name: "simd_store_in_bounds",
-                env: env,
-                ctx: &ctx
-            )
-            if case .ident(let spanName) = args[0].value, let elem = ctx.spanElemTypes[spanName] {
-                ctx.havocSpanContents(spanName, elemType: elem)
-            } else if case .mutExpr(.ident(let spanName)) = args[0].value, let elem = ctx.spanElemTypes[spanName] {
-                ctx.havocSpanContents(spanName, elemType: elem)
+            if let vecBytes = inferSimdVectorBytes(of: recv, env: env, ctx: ctx) {
+                _ = lowerExpr(recv, env: env, ctx: &ctx, hint: .u64)
+                emitSimdSpanBoundsCheck(
+                    spanArg: args[0].value,
+                    idxArg: args[1].value,
+                    vecBytes: vecBytes,
+                    name: "simd_store_in_bounds",
+                    env: env,
+                    ctx: &ctx
+                )
+                if case .ident(let spanName) = args[0].value, let elem = ctx.spanElemTypes[spanName] {
+                    ctx.havocSpanContents(spanName, elemType: elem)
+                } else if case .mutExpr(.ident(let spanName)) = args[0].value, let elem = ctx.spanElemTypes[spanName] {
+                    ctx.havocSpanContents(spanName, elemType: elem)
+                }
+                return "(_ bv0 64)"
             }
-            return "(_ bv0 64)"
+            // Fail closed if receiver is NOT a known struct method but targets a mutable Span!
+            if isLikelySpanArg(args[0].value, ctx: ctx), !isKnownNonSimdReceiver(recv, env: env, ctx: ctx) {
+                _ = lowerExpr(recv, env: env, ctx: &ctx, hint: .u64)
+                ctx.addSafety(name: "simd_store_in_bounds", condition: "false")
+                return "(_ bv0 64)"
+            }
+            return nil
         }
         return nil
+    }
+
+    private static func isLikelySpanArg(_ expr: Expr, ctx: SMTContext) -> Bool {
+        switch expr {
+            case .ident(let n): return ctx.spanLengths[n] != nil
+            case .mutExpr(let inner), .moveExpr(let inner): return isLikelySpanArg(inner, ctx: ctx)
+            case .slice: return true
+            default: return false
+        }
+    }
+
+    private static func isKnownNonSimdReceiver(_ recv: Expr, env: [String: SMTBinding], ctx: SMTContext) -> Bool {
+        switch recv {
+            case .ident(let n):
+                if ctx.functions["\(n).store"] != nil || ctx.structLayouts[n] != nil || ctx.enumLayouts[n] != nil {
+                    return true
+                }
+                if let ty = env[n]?.type.unwrappedSecret {
+                    if case .simd = ty { return false }
+                    return true
+                }
+                return false
+            default:
+                return false
+        }
     }
 
     static func emitSimdSpanBoundsCheck(
@@ -110,19 +154,64 @@ extension Verifier {
         ctx.addSafety(name: name, condition: cond)
     }
 
-    static func inferSimdVectorBytes(of expr: Expr, env: [String: SMTBinding]) -> Int {
+    static func inferSimdVectorBytes(of expr: Expr, env: [String: SMTBinding], ctx: SMTContext) -> Int? {
         switch expr {
             case .ident(let name):
                 if let ty = env[name]?.type.unwrappedSecret, case .simd(let lanes, let elem) = ty {
                     return lanes * max((elem.portableBitWidth ?? 8) / 8, 1)
                 }
-                return 16
+                return nil
             case .call(.member(.genericType(let base, let gArgs), _), _, _):
+                guard base == "Simd2" || base == "Simd4" || base == "Simd16" else { return nil }
                 return simdVectorBytes(baseName: base, genericArgs: gArgs)
-            case .call(.member(let innerRecv, _), _, _):
-                return inferSimdVectorBytes(of: innerRecv, env: env)
+            case .call(.member(let innerRecv, let method), _, _):
+                if case .ident(let owner) = innerRecv, let fn = ctx.functions["\(owner).\(method)"],
+                    case .simd(let lanes, let elem) = fn.sig.returnType.unwrappedSecret
+                {
+                    return lanes * max((elem.portableBitWidth ?? 8) / 8, 1)
+                }
+                let scalarMethods: Set<String> = [
+                    "lane", "store", "reduce_add", "reduce_or", "reduce_xor", "movemask", "any_nonzero", "all_zero"
+                ]
+                guard !scalarMethods.contains(method) else { return nil }
+                return inferSimdVectorBytes(of: innerRecv, env: env, ctx: ctx)
+            case .call(.ident(let fnName), _, _):
+                let fn = ctx.enclosingType.flatMap { ctx.functions["\($0).\(fnName)"] } ?? ctx.functions[fnName]
+                if let ret = fn?.sig.returnType.unwrappedSecret, case .simd(let lanes, let elem) = ret {
+                    return lanes * max((elem.portableBitWidth ?? 8) / 8, 1)
+                }
+                return nil
+            case .ifExpr(_, let thenB, let elseB):
+                guard let tExpr = thenB.trailingExpr,
+                    let tBytes = inferSimdVectorBytes(of: tExpr, env: env, ctx: ctx)
+                else { return nil }
+                if let eExpr = elseB?.trailingExpr {
+                    guard let eBytes = inferSimdVectorBytes(of: eExpr, env: env, ctx: ctx) else { return nil }
+                    return max(tBytes, eBytes)
+                }
+                return tBytes
+            case .block(let b):
+                guard b.statements.isEmpty, let tail = b.trailingExpr else { return nil }
+                return inferSimdVectorBytes(of: tail, env: env, ctx: ctx)
+            case .switchExpr(_, let arms):
+                var maxBytes: Int?
+                for arm in arms {
+                    guard let tail = arm.body.trailingExpr,
+                        let b = inferSimdVectorBytes(of: tail, env: env, ctx: ctx)
+                    else { return nil }
+                    maxBytes = max(maxBytes ?? b, b)
+                }
+                return maxBytes
+            case .member(.ident(let base), let field):
+                if let ty = env[base]?.type.unwrappedSecret, case .structType(let sName) = ty,
+                    let fTy = ctx.structLayouts[sName]?.fields.first(where: { $0.name == field })?.type.unwrappedSecret,
+                    case .simd(let lanes, let elem) = fTy
+                {
+                    return lanes * max((elem.portableBitWidth ?? 8) / 8, 1)
+                }
+                return nil
             default:
-                return 16
+                return nil
         }
     }
 
@@ -142,6 +231,47 @@ extension Verifier {
                 defaultBytes
             }
         return lanes * elemBytes
+    }
+
+    private static func inferCallExprType(
+        callee: Expr,
+        genericArgs: [TypeExpr],
+        env: [String: SMTBinding],
+        hint: AlType,
+        functions: [String: (decl: FunctionDecl, sig: FunctionSignature)]
+    ) -> AlType {
+        switch callee {
+            case .member(.genericType(let simdBase, let simdGArgs), _)
+            where simdBase == "Simd2" || simdBase == "Simd4" || simdBase == "Simd16":
+                let lanes = simdBase == "Simd2" ? 2 : (simdBase == "Simd4" ? 4 : 16)
+                let defElem: AlType = simdBase == "Simd2" ? .u64 : (simdBase == "Simd4" ? .u32 : .u8)
+                return .simd(lanes: lanes, elem: simdGArgs.first.map(resolveScalarType) ?? defElem)
+            case .member(.ident("RawBuf"), let m):
+                if m == "load", let first = genericArgs.first { return resolveScalarType(first) }
+                return m == "load_u8" || m == "str_byte" ? .u8 : .u64
+            case .member(.ident("ObjC"), let m):
+                return m == "load_u32" ? .u32 : .u64
+            case .ident(let fnName):
+                return functions[fnName]?.sig.returnType ?? hint
+            case .member(.ident(let base), let methodName):
+                if let bitMathTy = Checker.checkBitsOrMathIntrinsic(base: base, method: methodName) {
+                    return bitMathTy
+                }
+                if let direct = functions["\(base).\(methodName)"] { return direct.sig.returnType }
+                if let baseTy = env[base]?.type {
+                    let owner: String? =
+                        switch baseTy.unwrappedSecret {
+                            case .structType(let n), .linear(let n): n
+                            default: nil
+                        }
+                    if let owner, let inst = functions["\(owner).\(methodName)"] {
+                        return inst.sig.returnType
+                    }
+                }
+                return hint
+            default:
+                return hint
+        }
     }
 
     static func inferExprType(
@@ -177,29 +307,8 @@ extension Verifier {
             case .charLit: return .u8
             case .intLit, .bigIntLit: return hint.isInt ? hint : .i32
             case .cast(_, let ty): return resolveScalarType(ty)
-            case .call(.member(.ident("RawBuf"), let m), let gArgs, _):
-                if m == "load", let first = gArgs.first { return resolveScalarType(first) }
-                return m == "load_u8" || m == "str_byte" ? .u8 : .u64
-            case .call(.member(.ident("ObjC"), let m), _, _):
-                return m == "load_u32" ? .u32 : .u64
-            case .call(.ident(let fnName), _, _):
-                return functions[fnName]?.sig.returnType ?? hint
-            case .call(.member(.ident(let base), let methodName), _, _):
-                if let bitMathTy = Checker.checkBitsOrMathIntrinsic(base: base, method: methodName) {
-                    return bitMathTy
-                }
-                if let direct = functions["\(base).\(methodName)"] { return direct.sig.returnType }
-                if let baseTy = env[base]?.type {
-                    let owner: String? =
-                        switch baseTy.unwrappedSecret {
-                            case .structType(let n), .linear(let n): n
-                            default: nil
-                        }
-                    if let owner, let inst = functions["\(owner).\(methodName)"] {
-                        return inst.sig.returnType
-                    }
-                }
-                return hint
+            case .call(let callee, let gArgs, _):
+                return inferCallExprType(callee: callee, genericArgs: gArgs, env: env, hint: hint, functions: functions)
             case .unary(let op, let inner):
                 return op == .not ? .bool : inferExprType(inner, env: env, hint: hint, functions: functions)
             case .binary(let op, let lhs, let rhs):

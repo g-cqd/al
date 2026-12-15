@@ -348,4 +348,136 @@ struct LLVMSimdSafetyAndRT3Tests {
         let wideReport = Verifier.verify(Checker.check(try Parser.parse(wideSimdOob)))
         #expect(!wideReport.allProven)
     }
+
+    @Test("RT-4 fixes: checked SIMD slice bounds, ternary Simd4<u64> width, secret SIMD index & KvStore.store")
+    func rt4SimdSafetyFixes() throws {
+        // CRITICAL-1: unchecked .slice in SIMD load (OOB slice & underflowing lo > hi slice)
+        let sliceOob = """
+            proven mod probe.rt4_slice
+            pub fun oobSlice(_ tiny: Span<u8>) -> u32 spec { effects no_alloc, no_recursion; requires tiny.count == 4 } {
+                Simd4<u32>.load(tiny[0..1000], at: 0).lane(0)
+            }
+            pub fun underflowSlice(_ tiny: Span<u8>, _ lo: usize, _ hi: usize) -> u32
+            spec { effects no_alloc, no_recursion; requires tiny.count == 4 && lo == 5 && hi == 2 } {
+                Simd4<u32>.load(tiny[lo..hi], at: 0).lane(0)
+            }
+            """
+        let sliceRep = Verifier.verify(Checker.check(try Parser.parse(sliceOob)))
+        #expect(!sliceRep.allProven)
+        #expect(sliceRep.receipts.allSatisfy { $0.status != .proven })
+
+        // CRITICAL-2: 32-byte Simd4<u64> via ternary into 16-byte StackBuf MUST fail verification!
+        let smash32 = """
+            proven mod probe.rt4_smash32
+            pub fun smash32() -> u64 spec { effects no_alloc, no_recursion } {
+                var buf16: Span<u8> = StackBuf.alloc(16)
+                let v: Simd4<u64> = Simd4<u64>.splat(0x4141_4141_4141_4141)
+                (true ? v : v).store(mut buf16, at: 0)
+                0
+            }
+            """
+        #expect(!Verifier.verify(Checker.check(try Parser.parse(smash32))).allProven)
+
+        // CRITICAL-3: secret index in Simd*.load or Simd*.store rejected by Checker!
+        let secretIdxLoad = """
+            proven mod probe.rt4_sec_load
+            pub fun leak(_ buf: Span<u8>, _ secIdx: secret usize) -> u32
+            spec { effects constant_time, no_alloc, no_recursion; requires buf.count >= 4096 && secIdx <= 4000 } {
+                Simd4<u32>.load(buf, at: secIdx).lane(0)
+            }
+            """
+        #expect(!Checker.check(try Parser.parse(secretIdxLoad)).isValid)
+
+        let secretIdxStore = """
+            proven mod probe.rt4_sec_store
+            pub fun leakSt(mut buf: Span<u8>, _ secIdx: secret usize)
+            spec { effects constant_time, no_alloc, no_recursion; requires buf.count >= 4096 && secIdx <= 4000 } {
+                let v: Simd4<u32> = Simd4<u32>.splat(1)
+                v.store(mut buf, at: secIdx)
+            }
+            """
+        #expect(!Checker.check(try Parser.parse(secretIdxStore)).isValid)
+
+        // HIGH-4: valid struct static method `KvStore.store(10, 20)` is NOT hijacked as SIMD store!
+        let kvSrc = """
+            proven mod probe.rt4_kv
+            pub struct KvStore {
+                pub fun store(_ key: u64, _ val: u64) -> u64
+                spec { effects no_alloc, no_recursion; ensures result == key +% val } { key +% val }
+            }
+            pub fun useKv() -> u64 spec { effects no_alloc, no_recursion; ensures result == 30 } {
+                KvStore.store(10, 20)
+            }
+            """
+        let kvChecked = Checker.check(try Parser.parse(kvSrc))
+        #expect(kvChecked.isValid)
+        #expect(Verifier.verify(kvChecked).allProven)
+    }
+
+    @Test("Hardware ARMv8 SHA-256 SIMD intrinsics & Sha256.hashSimd (ARM64 + portable x86-64, CT-audited & bit-exact)")
+    func sha256HardwareSimdAndPortableParity() throws {
+        // 1. Checker rejects invalid bswap / sha256* arguments and wrong vector types
+        let badCrypto = """
+            mod probe.bad_sha_simd
+            pub fun f() -> u32 {
+                let b: Simd16<u8> = Simd16<u8>.splat(1)
+                let _x = b.bswap()
+                let v: Simd4<u32> = Simd4<u32>.splat(1)
+                let _y = v.sha256su0(42)
+                let _z = v.sha256h(v)
+                0
+            }
+            """
+        let badChecked = Checker.check(try Parser.parse(badCrypto))
+        #expect(!badChecked.isValid)
+        #expect(badChecked.diagnostics.count >= 3)
+
+        // 2. stdlib/crypto/sha256.al emits ARM64 crypto intrinsics AND Linux portable helpers, both CT-clean!
+        let shaURL = TestSupport.repoRoot.appendingPathComponent("stdlib/crypto/sha256.al")
+        let shaSrc = try String(contentsOf: shaURL, encoding: .utf8)
+        let shaMod = ModuleLoader.resolve(try Parser.parse(shaSrc), filePath: shaURL.path)
+        let shaChecked = Checker.check(shaMod)
+        #expect(shaChecked.isValid)
+
+        let armIR = LLVMEmitter.emit(shaChecked, platform: .darwinArm64)
+        #expect(armIR.contains("@llvm.bswap.v4i32"))
+        #expect(armIR.contains("@llvm.aarch64.crypto.sha256h("))
+        #expect(armIR.contains("@llvm.aarch64.crypto.sha256h2("))
+        #expect(armIR.contains("@llvm.aarch64.crypto.sha256su0("))
+        #expect(armIR.contains("@llvm.aarch64.crypto.sha256su1("))
+        #expect(ConstantTimeIRAuditor.audit(checked: shaChecked, platform: .darwinArm64).isEmpty)
+
+        let linuxIR = LLVMEmitter.emit(shaChecked, platform: .linuxX86_64)
+        #expect(linuxIR.contains("define internal <4 x i32> @__al_sha256h("))
+        #expect(linuxIR.contains("define internal <4 x i32> @__al_sha256h2("))
+        #expect(linuxIR.contains("define internal <4 x i32> @__al_sha256su0("))
+        #expect(linuxIR.contains("define internal <4 x i32> @__al_sha256su1("))
+        #expect(ConstantTimeIRAuditor.audit(checked: shaChecked, platform: .linuxX86_64).isEmpty)
+
+        // 3. Execute Sha256.hashSimd via LLVM ORC JIT and verify bit-exact NIST vectors vs Sha256.hash!
+        let runSrc = """
+            mod probe.sha_simd_exec
+            use al.std.crypto.sha256
+            pub fun main() -> i32 {
+                var d1 = Span<u8>(capacity: 32)
+                var d2 = Span<u8>(capacity: 32)
+                let abc: Span<u8> = "abc"
+                Sha256.hash(abc, len: 3, mut d1)
+                Sha256.hashSimd(abc, len: 3, mut d2)
+                for i in 0..32 { if d1[i] != d2[i] { return 1 } }
+                if d2[0] != 0xba || d2[31] != 0xad { return 2 }
+
+                var m = Span<u8>(capacity: 256)
+                for i in 0..256 { m[i] = ((i * 53 + 11) & 0xFF) as u8 }
+                Sha256.hash(m, len: 256, mut d1)
+                Sha256.hashSimd(m, len: 256, mut d2)
+                for i in 0..32 { if d1[i] != d2[i] { return 3 } }
+                0
+            }
+            """
+        let runMod = ModuleLoader.resolve(try Parser.parse(runSrc), filePath: shaURL.path)
+        let runChecked = Checker.check(runMod)
+        #expect(runChecked.isValid)
+        #expect(try LLVMOrcSession.runMain(checked: runChecked) == 0)
+    }
 }

@@ -118,7 +118,7 @@ extension LLVMEmitter {
         }
     }
 
-    private struct SimdOperand {
+    struct SimdOperand {
         let lhs: String
         let lanes: Int
         let elem: AlType
@@ -147,6 +147,7 @@ extension LLVMEmitter {
         return emitSimdMemoryOrLane(op, method: method, args: args, into: &ir)
             ?? emitSimdArithmetic(op, method: method, args: args, into: &ir)
             ?? emitSimdBitAndShuffle(op, method: method, args: args, into: &ir)
+            ?? emitSimdCryptoOp(op, method: method, args: args, into: &ir)
     }
 
     private static func emitSimdMemoryOrLane(

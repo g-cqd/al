@@ -32,7 +32,7 @@ extension Verifier {
     static func resolveScalarType(_ ty: TypeExpr) -> AlType {
         switch ty {
             case .secret(let i), .untrusted(let i), .linear(let i), .optional(let i): return resolveScalarType(i)
-            case .named(let n, _):
+            case .named(let n, let args):
                 switch n {
                     case "bool": return .bool
                     case "u8": return .u8
@@ -45,6 +45,9 @@ extension Verifier {
                     case "i64": return .i64
                     case "f32": return .f32
                     case "f64": return .f64
+                    case "Simd2": return .simd(lanes: 2, elem: args.first.map(resolveScalarType) ?? .u64)
+                    case "Simd4": return .simd(lanes: 4, elem: args.first.map(resolveScalarType) ?? .u32)
+                    case "Simd16": return .simd(lanes: 16, elem: args.first.map(resolveScalarType) ?? .u8)
                     default: return .i32
                 }
             default: return .i32

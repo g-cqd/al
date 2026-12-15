@@ -108,6 +108,7 @@ extension Checker {
         baseName: String,
         genericArgs: [TypeExpr],
         method: String,
+        argTypes: [AlType] = [],
         ctx: inout FunctionContext
     ) -> AlType? {
         let lanes: Int
@@ -119,6 +120,9 @@ extension Checker {
             default: return nil
         }
         guard method == "load" || method == "splat" || method == "make" || method == "zero" else { return nil }
+        if method == "load", argTypes.count >= 2, argTypes[1].isSecret {
+            ctx.error("secret value cannot be used as a SIMD load index (cache timing side-channel)")
+        }
         let elem =
             genericArgs.first.map {
                 resolveType(
@@ -129,7 +133,12 @@ extension Checker {
                     into: &ctx.diagnostics
                 )
             } ?? defaultElem
-        return .simd(lanes: lanes, elem: elem)
+        let baseTy: AlType = .simd(lanes: lanes, elem: elem)
+        let tainted =
+            method == "load"
+            ? (argTypes.first?.isSecret == true)
+            : argTypes.contains(where: \.isSecret)
+        return tainted ? .secret(baseTy) : baseTy
     }
 
     static func verifyLinearThrowSafety(ctx: inout FunctionContext) {

@@ -129,9 +129,17 @@ Implemented in `Sources/AlEmitLLVM/LLVMEmitter+BitMath.swift` and type-checked i
 | `Bits.byteSwap32(x)` / `byteSwap64(x)` | `@llvm.bswap.i32/i64(x)` | `rev` | `bswap` | Total |
 | `Bits.rotateLeft32/64(x, n)` / `rotateRight32/64(x, n)` | `@llvm.fshl`/`@llvm.fshr.i32/i64(x, x, n)` | `ror` / `extr` | `rol` / `ror` | Total (shift count modulo bit-width; never UB!) |
 | `Simd4<u32>.rotl(n)` / `rotr(n)` | `@llvm.fshl.v4i32` / `@llvm.fshr.v4i32` | `rev32.8h` (`n=16`), `shl.4s + usra.4s` | `vprold` / `vpslld+vpsrld+vpor` | Total (modulo 32) |
-| `Simd4<u32>.rotate_lanes(k)` | `shufflevector <4 x i32>` | `ext.16b` (single-cycle NEON) | `pshufd` | Compile-time `k` |
+| `Simd4<u32>.rotate_lanes(k)` | `shufflevector <4 x i32>` (const) / branchless 3-shuffle + 2-level `select` (dynamic) | `ext.16b` (const) / CT `csel`+`ext` | `pshufd` | Total (`k & 3`, CT-safe) |
 | `Simd16<u8>.tbl(idx)` | `@llvm.aarch64.neon.tbl1.v16i8` (ARM64) / portable clamped LUT | `tbl.16b` (single-cycle 16-byte LUT) | Portable clamped LUT (or `pshufb`) | Returns `0` for any `idx >= 16` |
+| `Simd4<u32>.bswap()` / `Simd2<u64>.bswap()` | `@llvm.bswap.v4i32` / `@llvm.bswap.v2i64` | `rev32.16b` / `rev64.16b` | `pshufb` | Total |
+| `Simd4<u32>.sha256h/h2/su0/su1` | `@llvm.aarch64.crypto.sha256*` (ARM64) / `@__al_sha256*` CT LLVM IR helpers (non-ARM64) | `sha256h.4s` / `sha256h2.4s` / `sha256su0.4s` / `sha256su1.4s` | Portable branchless CT `@__al_sha256*` (`288 MB/s`, `34.6×` vs scalar) | Bit-exact FIPS 180-4 / ARMv8.2-A semantics across all targets |
 | `Math.fma32(a, b, c)` / `Math.fma64(a, b, c)` | `@llvm.fma.f32`/`f64(a, b, c)` | `fmadd` | `vfmadd213ss/sd` | IEEE-754 single-rounding FMA (`-O0` == `-O3`) |
+
+### SIMD Memory Safety & Constant-Time Invariants (RT-3 / RT-4 Hardened)
+
+- **Exact vector byte width (`Verifier+TypeInfer.swift` & `LLVMEmitter+Simd.swift`):** `Simd*.load`/`store` computes `vecBytes = lanes * elemBytes` and `neededElems = ceil(vecBytes / spanElemBytes)` (never hardcoding 16 bytes — e.g., `Simd4<u64>` checks 32 bytes). FormalSAT resolves `.ident`, `.mutExpr`/`.moveExpr`, `.member`, and `.slice` (also verifying `lo <= effHi <= parent.len` and no inclusive `u64.max` wraparound!) and **fails closed (`condition: "false"`)** if span length or vector byte width cannot be determined statically.
+- **Draft/unverified runtime trap guards:** Unverified functions emit overflow-free `len >= neededElems && idx <= len - neededElems` -> cold `@llvm.trap()`.
+- **Constant-time side-channel defenses:** `Checker` rejects `secret`-tainted indices on `Simd*.load`/`store` and forbids storing `secret` SIMD values into public spans. Inside `effects constant_time`, dynamic-index `Simd*.load` AND dynamic-start slices (`msg[off..hi]`) emit VellSSLH index masking (`%slh_idx` + `csdb`/`lfence`) and are audited by `ConstantTimeIRAuditor` (including `__al_ct_inner` clones).
 
 ---
 
@@ -141,10 +149,11 @@ Measured on Apple M2 (`arm64-apple-macosx27.2.0`, Homebrew LLVM 23 `libLLVM.dyli
 
 | Workload | Baseline | Optimized | Speedup / ASM Delta |
 |---|---|---|---|
+| **SHA-256 `hashSimd` (64 MB, full CT + ARMv8 SHA2)** (`stdlib/crypto/sha256.al`) | `428.8 ms/MB` (`2.3 MB/s`, pre-thread-9); `114.2 ms/MB` (`8.8 MB/s`, scalar CT) | **`0.537 ms/MB`** (**`1,861.7 MB/s`** median, peaks `1,903.7 MB/s`, `34.38 ms` / 64 MB) | **`211.8×` vs scalar CT (`~800×` vs original baseline)!** Zero-copy `msg[off..(off+64)]` slice + `ldp q, q` + `rev32.16b` + 16×`sha256h/h2` + 12×`sha256su0/su1` + all 16 `K` vectors live in NEON regs; 100% FormalSAT proven, CT-audited on macOS & Linux (`288 MB/s` portable non-ARM64 fallback!), FIPS 180-4 bit-exact |
 | **ChaCha20 `xorStreamSimd` (16 MB, full CT + NEON)** (`stdlib/crypto/chacha20.al`) | `2 MB/s` (`1055.9 ms` / 2 MB) | **`420 MB/s`** (`38.0 ms` / 16 MB) | **`~210×` faster!** `Simd4<u32>` NEON `rev32.8h` + `shl/usra` + `ext.16b` + hoisted key/nonce (100% FormalSAT proven, full DIT + SLH, RFC 8439 bit-exact; portable scalar `block`/`xorStream` also sped up **`2.36×`** via `__al_ct_inner` for `al_pure` compatibility!) |
 | **ML-KEM-NTT (500×)** (`stdlib/crypto/ml_kem_ntt.al`) | `182.1 ms` median | **`16.2 ms` median** | **`11.2×` faster (-91.1%)** — inner-CT `__al_ct_inner` eliminates nested `timingsafe_enable/restore` per butterfly while keeping outer DIT + SLH! |
-| **SHA-256 (1 MB, full CT)** (`stdlib/crypto/sha256.al`) | `428.8 ms` median | **`115.4 ms` median** (peaks `84 MB/s`) | **`3.72×` faster (-73.1%)** — `0` external calls in `Sha256__compressBlock` (down from 24) + full `effects constant_time` + stack secret wipes! |
-| `atomicOnly(20M)` + `saxpy` | `116.4 ms` median | **`101.7 ms` median** | **`1.15×` faster (-12.7%)** — `ldaxr`/`stlxr` -> **`ldaddal`**; `InProcessLLVM` compiles `xar.2d`, `rbit+clz`, `fmadd`, `tbl.16b` natively |
+| **SHA-256 scalar `hash` (1 MB, full CT)** (`stdlib/crypto/sha256.al`) | `428.8 ms` median | **`114.2 ms` median** | **`3.75×` faster (-73.4%)** — `0` external calls in `Sha256__compressBlock` (down from 24) + full `effects constant_time` + stack secret wipes! |
+| `atomicOnly(20M)` + `saxpy` | `116.4 ms` median | **`101.7 ms` median** | **`1.15×` faster (-12.7%)** — `ldaxr`/`stlxr` -> **`ldaddal`**; `InProcessLLVM` compiles `xar.2d`, `rbit+clz`, `fmadd`, `tbl.16b`, `sha256h/h2/su0/su1` natively |
 
 ---
 
@@ -152,11 +161,11 @@ Measured on Apple M2 (`arm64-apple-macosx27.2.0`, Homebrew LLVM 23 `libLLVM.dyli
 
 Planned increments (each gated by ABAB release measurements + `thread-6` red-teaming):
 
-1. **Vectorized ChaCha20 (`Simd4<u32>`) & Hardware SHA-256 / AES Crypto Intrinsics:**
-   - Add `Simd4<u32>` vector rotation (`@llvm.fshl.v4i32`) and ARMv8 Crypto Extension intrinsics (`sha256h`, `sha256h2`, `sha256su0`, `sha256su1` — present on all Apple Silicon M1–M4 Macs!) to push ChaCha20 past `>1 GB/s` and SHA-256 past `>2 GB/s` while keeping full CT guarantees.
-2. **Proof-Guided `@llvm.assume` & Loop-Invariant Facts in Stage-0 `LLVMEmitter`:**
-   - Emit sound `@llvm.assume(i1 ...)` ONLY from FormalSAT-verified non-vacuous `requires` predicates in `proven`/`sealed` functions (gated by `SpecSat`!) so LLVM's LoopVectorize/SCEV can prove alignment and trip counts cleanly.
-3. **NEON 16-Byte Table Lookup (`Simd16<u8>.tbl`):**
-   - Lower to `@llvm.aarch64.neon.tbl1` (ARM64) / `pshufb` (x86-64) / `i8x16.swizzle` (WASM) for single-cycle 16-byte SIMD classification in Base64, HTTP token/whitespace scanning, and JSON structural indexing.
+1. **ARMv8.2-A Hardware AES (`aese`/`aesd`/`aesmc`/`aesimc`) & 4-Block Interleaved ChaCha20 (`>1.2 GB/s`):**
+   - Add `Simd16<u8>` AES-128/256 round intrinsics (`@llvm.aarch64.crypto.aese`/`aesmc` + portable CT fallback) and 4-block parallel ChaCha20 keystream generation to saturate all 4 Apple Silicon NEON execution pipes.
+2. **Proof-Guided `@llvm.assume` & Pure Function Attributes (`memory(none)` / `memory(read)` / `willreturn`):**
+   - Emit sound `@llvm.assume(i1 ...)` ONLY from FormalSAT-verified non-vacuous `requires` predicates in `proven`/`sealed` functions (gated by `SpecSat`!) and `memory(none)`/`willreturn` on verified `no_alloc, no_recursion` pure functions so LLVM's LoopVectorize/SCEV/GVN/LICM can hoist bounds and vectorize loops cleanly.
+3. **Pure-`al` Self-Hosted Compiler (`al_pure`) Codegen Parity:**
+   - Bring cold `@llvm.trap`, explicit scalar `align`, `noundef`, and host CPU tuning to `bootstrap/driver/al_pure_capi_ops.al` & `al_pure_llvm.al`.
 4. **ThinLTO & Cross-Module `internal` Visibility Tuning:**
-   - Enable in-process ThinLTO bitcode linking in `InProcessLLVM` so cross-module `stdlib` helpers (`String`, `Dictionary`, `ChaCha20`) inline across package boundaries at zero runtime overhead.
+   - Enable in-process ThinLTO bitcode linking in `InProcessLLVM` so cross-module `stdlib` helpers (`String`, `Dictionary`, `ChaCha20`, `Sha256`) inline across package boundaries at zero runtime overhead.

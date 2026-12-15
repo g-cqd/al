@@ -22,6 +22,7 @@ extension LLVMEmitter {
         var needsObjC: Bool = false
         var overflowIntrinsics: Set<String> = []
         var simdIntrinsics: Set<String> = []
+        var simdHelpers: [String: String] = [:]
         var actorLocks: Set<String> = []
         var workerTypeDefs: [String] = []
         var workerThunks: [String] = []
@@ -41,6 +42,13 @@ extension LLVMEmitter {
         }
         if !reqs.simdIntrinsics.isEmpty {
             out += reqs.simdIntrinsics.sorted().joined(separator: "\n") + "\n\n"
+        }
+        if !reqs.simdHelpers.isEmpty {
+            for key in reqs.simdHelpers.keys.sorted() {
+                if let def = reqs.simdHelpers[key] {
+                    out += def + "\n\n"
+                }
+            }
         }
         for actor in reqs.actorLocks.sorted() {
             if platform == .linuxX86_64 {

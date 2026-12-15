@@ -39,6 +39,7 @@ extension Verifier {
         if let width = type.portableBitWidth { return "(_ BitVec \(width))" }
         if case .enumType = type.unwrappedSecret { return "(_ BitVec 8)" }
         if case .span = type.unwrappedSecret { return "(_ BitVec 64)" }
+        if case .simd = type.unwrappedSecret { return "(_ BitVec 64)" }
         return "Bool"
     }
 

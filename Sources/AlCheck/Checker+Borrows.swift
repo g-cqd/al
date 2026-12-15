@@ -57,6 +57,57 @@ extension Checker {
         return retTy
     }
 
+    static func checkBuiltinStaticType(
+        baseName: String,
+        methodName: String,
+        genericArgs: [TypeExpr],
+        args: [CallArg],
+        ctx: inout FunctionContext
+    ) -> AlType? {
+        if let bitMathTy = validateBitsOrMathIntrinsic(base: baseName, method: methodName, args: args, ctx: &ctx) {
+            return bitMathTy
+        }
+        if baseName == "ConstantTime" {
+            return checkConstantTimeIntrinsic(method: methodName, args: args, ctx: &ctx)
+        }
+        if baseName == "RawBuf" {
+            switch methodName {
+                case "load":
+                    return genericArgs.first.map {
+                        resolveType(
+                            $0,
+                            linearTypes: ctx.linearTypes,
+                            enumNames: Set(ctx.enumLayouts.keys),
+                            fn: ctx.fnName,
+                            into: &ctx.diagnostics
+                        )
+                    } ?? .u64
+                case "load_u8", "str_byte": return .u8
+                case "load_simd16": return .simd(lanes: 16, elem: .u8)
+                case "argvAt", "u64ToPointer": return .structType("Str")
+                case "makeSpan": return .span(.u8)
+                case "makeSpanU32": return .span(.u32)
+                case "makeSpanU64": return .span(.u64)
+                case "free", "store", "store_u8", "store_u64", "trap": return .void
+                default: return .u64
+            }
+        }
+        if baseName == "StackBuf" {
+            checkStackBufCap(methodName: methodName, args: args, ctx: &ctx)
+            return nil
+        }
+        if baseName == "ObjC" {
+            switch methodName {
+                case "load_u32": return .u32
+                case "load_f32": return .f32
+                case "void0", "void1", "void3", "set_bytes_u32", "dispatch_1d", "dispatch_2d", "store_u32", "store_f32":
+                    return .void
+                default: return .u64
+            }
+        }
+        return nil
+    }
+
     static func checkConstantTimeIntrinsic(
         method: String,
         args: [CallArg],
@@ -80,17 +131,27 @@ extension Checker {
         elem: AlType,
         method: String,
         argTypes: [AlType] = [],
+        isReceiverSecret: Bool = false,
         ctx: inout FunctionContext
     ) -> AlType {
+        let anySecret = isReceiverSecret || argTypes.contains(where: \.isSecret)
+        let wrap: (AlType) -> AlType = { ty in anySecret ? .secret(ty) : ty }
         switch method {
-            case "store": return .void
-            case "lane", "reduce_add", "reduce_or", "reduce_xor": return elem
-            case "any_nonzero", "all_zero": return .bool
+            case "store":
+                if argTypes.count >= 2, argTypes[1].isSecret {
+                    ctx.error("secret value cannot be used as a SIMD store index (cache timing side-channel)")
+                }
+                if isReceiverSecret, let destTy = argTypes.first, !destTy.isSecret {
+                    ctx.error("cannot write 'secret' SIMD value into public span")
+                }
+                return .void
+            case "lane", "reduce_add", "reduce_or", "reduce_xor": return wrap(elem)
+            case "any_nonzero", "all_zero": return wrap(.bool)
             case "movemask":
                 if !(lanes == 16 && elem.unwrappedSecret == .u8) {
                     ctx.error("'movemask()' is only supported on 'Simd16<u8>' (not 'Simd\(lanes)<\(elem)>')")
                 }
-                return .u32
+                return wrap(.u32)
             case "tbl":
                 if !(lanes == 16 && elem.unwrappedSecret == .u8) {
                     ctx.error("'tbl()' is only supported on 'Simd16<u8>' (not 'Simd\(lanes)<\(elem)>')")
@@ -98,7 +159,7 @@ extension Checker {
                     let got = argTypes.first.map { "\($0.unwrappedSecret)" } ?? "none"
                     ctx.error("'Simd16<u8>.tbl()' requires 1 'Simd16<u8>' argument, got '\(got)'")
                 }
-                return .simd(lanes: 16, elem: .u8)
+                return wrap(.simd(lanes: 16, elem: .u8))
             case "rotate_lanes":
                 if lanes != 4 {
                     ctx.error("'rotate_lanes()' is only supported on 'Simd4<T>' (not 'Simd\(lanes)<\(elem)>')")
@@ -106,8 +167,64 @@ extension Checker {
                     let got = argTypes.first.map { "\($0.unwrappedSecret)" } ?? "none"
                     ctx.error("'rotate_lanes()' requires 1 integer shift argument, got '\(got)'")
                 }
-                return .simd(lanes: lanes, elem: elem)
-            default: return .simd(lanes: lanes, elem: elem)
+                return wrap(.simd(lanes: lanes, elem: elem))
+            case "bswap":
+                let okElem =
+                    (lanes == 4 && elem.unwrappedSecret == .u32) || (lanes == 2 && elem.unwrappedSecret == .u64)
+                if !okElem {
+                    ctx.error(
+                        "'bswap()' is only supported on 'Simd4<u32>' or 'Simd2<u64>' (not 'Simd\(lanes)<\(elem)>')"
+                    )
+                } else if !argTypes.isEmpty {
+                    ctx.error("'bswap()' takes 0 arguments, got \(argTypes.count)")
+                }
+                return wrap(.simd(lanes: lanes, elem: elem))
+            case "sha256su0":
+                validateSimd4U32Crypto(
+                    lanes: lanes,
+                    elem: elem,
+                    method: method,
+                    expectedArgs: 1,
+                    argTypes: argTypes,
+                    ctx: &ctx
+                )
+                return wrap(.simd(lanes: 4, elem: .u32))
+            case "sha256h", "sha256h2", "sha256su1":
+                validateSimd4U32Crypto(
+                    lanes: lanes,
+                    elem: elem,
+                    method: method,
+                    expectedArgs: 2,
+                    argTypes: argTypes,
+                    ctx: &ctx
+                )
+                return wrap(.simd(lanes: 4, elem: .u32))
+            default: return wrap(.simd(lanes: lanes, elem: elem))
+        }
+    }
+
+    private static func validateSimd4U32Crypto(
+        lanes: Int,
+        elem: AlType,
+        method: String,
+        expectedArgs: Int,
+        argTypes: [AlType],
+        ctx: inout FunctionContext
+    ) {
+        if !(lanes == 4 && elem.unwrappedSecret == .u32) {
+            ctx.error("'\(method)()' is only supported on 'Simd4<u32>' (not 'Simd\(lanes)<\(elem)>')")
+            return
+        }
+        if argTypes.count != expectedArgs {
+            ctx.error(
+                "'Simd4<u32>.\(method)()' requires \(expectedArgs) 'Simd4<u32>' argument(s), got \(argTypes.count)"
+            )
+            return
+        }
+        for (idx, aTy) in argTypes.enumerated() where aTy.unwrappedSecret != .simd(lanes: 4, elem: .u32) {
+            ctx.error(
+                "'Simd4<u32>.\(method)()' argument \(idx + 1) requires 'Simd4<u32>', got '\(aTy.unwrappedSecret)'"
+            )
         }
     }
 

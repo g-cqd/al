@@ -454,11 +454,28 @@ extension LLVMEmitter {
             ir.emit("\(bothOk) = and i1 \(ordOk), \(hiOk)")
             emitTrapGuard(cond: bothOk, into: &ir)
         }
+        var effLo = loVal
+        if ir.isConstantTime && loVal != "0" {
+            let ordOk = ir.fresh("slh_sord")
+            let hiOk = ir.fresh("slh_shi")
+            let ok = ir.fresh("slh_sok")
+            let maskedLo = ir.fresh("slh_idx")
+            ir.emit("\(ordOk) = icmp ule i64 \(loVal), \(effHi)")
+            ir.emit("\(hiOk) = icmp ule i64 \(effHi), \(baseLen)")
+            ir.emit("\(ok) = and i1 \(ordOk), \(hiOk)")
+            ir.emit("\(maskedLo) = select i1 \(ok), i64 \(loVal), i64 0")
+            if ir.platform == .linuxX86_64 {
+                ir.emit("call void asm sideeffect \"lfence\", \"\"()")
+            } else {
+                ir.emit("call void asm sideeffect \"csdb\", \"\"()")
+            }
+            effLo = maskedLo
+        }
         let elemStr = llvmType(elemTy, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
         let newPtr = ir.fresh("slice_ptr")
         let newLen = ir.fresh("slice_len")
-        ir.emit("\(newPtr) = getelementptr inbounds \(elemStr), ptr \(basePtr), i64 \(loVal)")
-        ir.emit("\(newLen) = sub i64 \(effHi), \(loVal)")
+        ir.emit("\(newPtr) = getelementptr inbounds \(elemStr), ptr \(basePtr), i64 \(effLo)")
+        ir.emit("\(newLen) = sub i64 \(effHi), \(effLo)")
         return (newPtr, newLen, elemTy)
     }
 }

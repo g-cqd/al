@@ -3,6 +3,7 @@ internal import AlDiagnostics
 internal import AlEmitLLVM
 internal import AlLink
 internal import AlParse
+internal import AlVerify
 internal import Foundation
 internal import Testing
 
@@ -172,8 +173,11 @@ struct AuditRemediationH4Tests {
         let ctChecked = Checker.check(try Parser.parse(ctSrc))
         #expect(ctChecked.isValid)
         let ctIR = LLVMEmitter.emit(ctChecked, platform: .darwinArm64)
-        // Dynamic index still has %slh_idx + csdb, while constant index buf[0] avoids redundant SLH mask!
-        #expect(ctIR.components(separatedBy: "= select i1 %slh_in").count - 1 == 1)
+        // Dynamic index still has %slh_idx + csdb (1 per emitted outer/inner CT clone),
+        // while constant index buf[0] avoids redundant SLH mask!
+        let outerBody = ctIR.components(separatedBy: "define internal ").first ?? ctIR
+        #expect(outerBody.components(separatedBy: "= select i1 %slh_in").count - 1 == 1)
+        #expect(ctIR.components(separatedBy: "= select i1 %slh_in").count - 1 == 2)
         #expect(ctIR.contains("asm sideeffect \"csdb\", \"\"()"))
 
         let arrSrc = """
@@ -193,5 +197,87 @@ struct AuditRemediationH4Tests {
         #expect(arrChecked.isValid, "unexpected errors: \(arrChecked.diagnostics)")
         let arrIR = LLVMEmitter.emit(arrChecked)
         #expect(arrIR.contains("@BoxArr__create(i64 4)"))
+    }
+
+    @Test(
+        "C3+C4+C5: VellSSLH load masking, 0-graded ghost erasure/non-interference, RoboKAT .relaxed ban & sound noalias"
+    )
+    func vellSSLHGhostErasureRoboKATAndSoundNoalias() throws {
+        let ctSrc = """
+            proven mod test.vell_sslh
+            pub struct Box {
+                pub var v: u32
+                pub fun peek(self) -> u32
+                spec { effects no_alloc, no_recursion; ensures result == self.v } {
+                    self.v
+                }
+                pub fun set_v(mut self, _ x: u32)
+                spec { effects no_alloc, no_recursion } {
+                    self.v = x
+                }
+            }
+
+            pub fun ct_read(_ buf: Span<u8>, _ idx: usize) -> u8
+            spec {
+                effects constant_time, no_alloc, no_recursion
+                requires idx < buf.count
+            } {
+                buf[idx]
+            }
+            """
+        let ctChecked = Checker.check(try Parser.parse(ctSrc))
+        #expect(ctChecked.isValid)
+        let ctIR = LLVMEmitter.emit(ctChecked, platform: .darwinArm64)
+        #expect(ctIR.contains("%slh_idx"), "VellSSLH must mask index data-flow before span load in constant_time fn")
+        #expect(ctIR.contains("asm sideeffect \"csdb\""), "VellSSLH must serialize speculation via csdb on ARM64")
+        #expect(ctIR.contains("@Box__peek(ptr readonly "), "immutable self borrow must emit readonly")
+        #expect(!ctIR.contains("@Box__peek(ptr noalias"), "immutable self borrow must NOT emit unsound noalias")
+        #expect(ctIR.contains("@Box__set_v(ptr noalias "), "exclusive mut self borrow SHOULD emit sound noalias")
+        let ctViolations = ConstantTimeIRAuditor.audit(checked: ctChecked, platform: .darwinArm64)
+        #expect(ctViolations.isEmpty, "ConstantTimeIRAuditor violations: \(ctViolations)")
+
+        let ghostBad = """
+            proven mod test.ghost_bad
+            pub fun leak_ghost(_ x: u32) -> u32
+            spec { effects no_alloc, no_recursion } {
+                ghost let snap: u32 = x
+                snap
+            }
+            """
+        let ghostBadChecked = Checker.check(try Parser.parse(ghostBad))
+        #expect(!ghostBadChecked.isValid)
+        #expect(ghostBadChecked.diagnostics.contains { $0.message.contains("0-graded ghost binding 'snap'") })
+
+        let ghostGood = """
+            proven mod test.ghost_good
+            pub fun inc_with_ghost(_ x: u32) -> u32
+            spec {
+                effects no_alloc, no_recursion
+                requires x < 100
+                ensures  result == x + 1
+            } {
+                ghost let __ghost_witness_999: u32 = x + 1
+                x + 1
+            }
+            """
+        let ghostGoodChecked = Checker.check(try Parser.parse(ghostGood))
+        #expect(ghostGoodChecked.isValid)
+        #expect(Verifier.verifyCertified(ghostGoodChecked).allProven)
+        let ghostIR = LLVMEmitter.emit(ghostGoodChecked)
+        #expect(!ghostIR.contains("__ghost_witness_999"), "0-graded ghost binding must be 100% erased from LLVM IR")
+
+        let relaxedBad = """
+            proven mod test.robokat_bad
+            pub fun bad_relaxed(_ order: u32) -> u32
+            spec { effects no_alloc, no_recursion } {
+                let x: u32 = load_atomic(.relaxed)
+                x + order
+            }
+            pub fun load_atomic(_ m: u32) -> u32
+            spec { effects no_alloc, no_recursion } { m }
+            """
+        let relaxedChecked = Checker.check(try Parser.parse(relaxedBad))
+        #expect(!relaxedChecked.isValid)
+        #expect(relaxedChecked.diagnostics.contains { $0.message.contains("RoboKAT soundness violation") })
     }
 }

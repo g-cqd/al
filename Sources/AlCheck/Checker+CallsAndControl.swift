@@ -2,57 +2,6 @@ internal import AlParse
 
 /// Intrinsic resolution (`Simd*`, `ConstantTime`, `ObjC`), call checking, binary/cast ops, and `if`/`switch` control flow.
 extension Checker {
-    private static func checkBuiltinStaticType(
-        baseName: String,
-        methodName: String,
-        genericArgs: [TypeExpr],
-        args: [CallArg],
-        ctx: inout FunctionContext
-    ) -> AlType? {
-        if let bitMathTy = validateBitsOrMathIntrinsic(base: baseName, method: methodName, args: args, ctx: &ctx) {
-            return bitMathTy
-        }
-        if baseName == "ConstantTime" {
-            return checkConstantTimeIntrinsic(method: methodName, args: args, ctx: &ctx)
-        }
-        if baseName == "RawBuf" {
-            switch methodName {
-                case "load":
-                    return genericArgs.first.map {
-                        resolveType(
-                            $0,
-                            linearTypes: ctx.linearTypes,
-                            enumNames: Set(ctx.enumLayouts.keys),
-                            fn: ctx.fnName,
-                            into: &ctx.diagnostics
-                        )
-                    } ?? .u64
-                case "load_u8", "str_byte": return .u8
-                case "load_simd16": return .simd(lanes: 16, elem: .u8)
-                case "argvAt", "u64ToPointer": return .structType("Str")
-                case "makeSpan": return .span(.u8)
-                case "makeSpanU32": return .span(.u32)
-                case "makeSpanU64": return .span(.u64)
-                case "free", "store", "store_u8", "store_u64", "trap": return .void
-                default: return .u64
-            }
-        }
-        if baseName == "StackBuf" {
-            checkStackBufCap(methodName: methodName, args: args, ctx: &ctx)
-            return nil
-        }
-        if baseName == "ObjC" {
-            switch methodName {
-                case "load_u32": return .u32
-                case "load_f32": return .f32
-                case "void0", "void1", "void3", "set_bytes_u32", "dispatch_1d", "dispatch_2d", "store_u32", "store_f32":
-                    return .void
-                default: return .u64
-            }
-        }
-        return nil
-    }
-
     private static func resolveIdentCallee(
         _ name: String,
         genericArgs: [TypeExpr],
@@ -98,6 +47,7 @@ extension Checker {
                     baseName: baseName,
                     genericArgs: gArgs,
                     method: methodName,
+                    argTypes: argTypes,
                     ctx: &ctx
                 ) {
                     return (simdTy, nil)
@@ -122,6 +72,7 @@ extension Checker {
                         elem: elem,
                         method: methodName,
                         argTypes: argTypes,
+                        isReceiverSecret: localTy.isSecret,
                         ctx: &ctx
                     )
                     return (r, nil)
@@ -170,7 +121,14 @@ extension Checker {
     ) -> (AlType?, String?) {
         let bTy = checkExpr(baseExpr, ctx: &ctx)
         if case .simd(let lanes, let elem) = bTy.unwrappedSecret {
-            let r = checkSimdInstanceType(lanes: lanes, elem: elem, method: methodName, argTypes: argTypes, ctx: &ctx)
+            let r = checkSimdInstanceType(
+                lanes: lanes,
+                elem: elem,
+                method: methodName,
+                argTypes: argTypes,
+                isReceiverSecret: bTy.isSecret,
+                ctx: &ctx
+            )
             return (r, nil)
         }
         if let ownerType = structTypeName(bTy), ctx.fnSigs["\(ownerType).\(methodName)"] != nil {

@@ -108,6 +108,17 @@ struct AuditHardeningTests {
         #expect(remaining.count == 1)
     }
 
+    private func writeEarlyCutoffPackageFiles(coreDir: URL, appDir: URL) throws {
+        let fm = FileManager.default
+        try fm.createDirectory(at: coreDir.appendingPathComponent("src"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: appDir.appendingPathComponent("src"), withIntermediateDirectories: true)
+        try "[package]\nname = \"core\"\npolicy = \"proven\"\n"
+            .write(to: coreDir.appendingPathComponent("al.toml"), atomically: true, encoding: .utf8)
+        try
+            "[package]\nname = \"app\"\npolicy = \"proven\"\n[dependencies]\ncore = { path = \"../core\", min_policy = \"proven\" }\n"
+            .write(to: appDir.appendingPathComponent("al.toml"), atomically: true, encoding: .utf8)
+    }
+
     @Test("B1+B2: .almod proof-aware early cutoff skips rebuilding/re-verifying dependents on body-only edits")
     func verifiesAlModProofAwareEarlyCutoffAndObjEmission() throws {
         let fm = FileManager.default
@@ -115,23 +126,7 @@ struct AuditHardeningTests {
         defer { try? fm.removeItem(at: root) }
         let coreDir = root.appendingPathComponent("core")
         let appDir = root.appendingPathComponent("app")
-        try fm.createDirectory(at: coreDir.appendingPathComponent("src"), withIntermediateDirectories: true)
-        try fm.createDirectory(at: appDir.appendingPathComponent("src"), withIntermediateDirectories: true)
-
-        try """
-        [package]
-        name = "core"
-        policy = "proven"
-        """
-        .write(to: coreDir.appendingPathComponent("al.toml"), atomically: true, encoding: .utf8)
-        try """
-        [package]
-        name = "app"
-        policy = "proven"
-        [dependencies]
-        core = { path = "../core", min_policy = "proven" }
-        """
-        .write(to: appDir.appendingPathComponent("al.toml"), atomically: true, encoding: .utf8)
+        try writeEarlyCutoffPackageFiles(coreDir: coreDir, appDir: appDir)
 
         let coreV1 = """
             proven mod core
@@ -270,7 +265,10 @@ struct AuditHardeningTests {
             #expect(directRun.status == 0 && directRun.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == "77")
         #endif
     }
+}
 
+@Suite("Audit Hardening Extended: Parallel Codegen, Endorsement & Safety")
+struct AuditHardeningExtendedTests {
     @Test("F4+F5: deterministic LLVM IR & lazy in-process LLVM 23 -O3 parallel .o/.bc emission")
     func parallelNativeCodegenAndInProcessLLVM23() throws {
         // 1. Deterministic LLVM IR emission across multiple functions.
@@ -479,90 +477,5 @@ struct AuditHardeningTests {
         #expect(report.allProven && report.allRUPCertified)
         let outcomes = try AlTestRunner.runTests(goodChecked)
         #expect(outcomes.count == 1 && outcomes[0].passed)
-    }
-
-    @Test(
-        "C3+C4+C5: VellSSLH load masking, 0-graded ghost erasure/non-interference, RoboKAT .relaxed ban & sound noalias"
-    )
-    func vellSSLHGhostErasureRoboKATAndSoundNoalias() throws {
-        // 1. C3 (VellSSLH) + C5 (sound noalias: immutable self is `ptr readonly`, NOT `ptr noalias readonly`)
-        let ctSrc = """
-            proven mod test.vell_sslh
-            pub struct Box {
-                pub var v: u32
-                pub fun peek(self) -> u32
-                spec { effects no_alloc, no_recursion; ensures result == self.v } {
-                    self.v
-                }
-                pub fun set_v(mut self, _ x: u32)
-                spec { effects no_alloc, no_recursion } {
-                    self.v = x
-                }
-            }
-
-            pub fun ct_read(_ buf: Span<u8>, _ idx: usize) -> u8
-            spec {
-                effects constant_time, no_alloc, no_recursion
-                requires idx < buf.count
-            } {
-                buf[idx]
-            }
-            """
-        let ctChecked = Checker.check(try Parser.parse(ctSrc))
-        #expect(ctChecked.isValid)
-        let ctIR = LLVMEmitter.emit(ctChecked, platform: .darwinArm64)
-        #expect(ctIR.contains("%slh_idx"), "VellSSLH must mask index data-flow before span load in constant_time fn")
-        #expect(ctIR.contains("asm sideeffect \"csdb\""), "VellSSLH must serialize speculation via csdb on ARM64")
-        #expect(ctIR.contains("ptr readonly %self"), "immutable self borrow must NOT emit unsound noalias")
-        #expect(ctIR.contains("ptr noalias %self"), "exclusive mut self borrow SHOULD emit sound noalias")
-        let ctViolations = ConstantTimeIRAuditor.audit(checked: ctChecked, platform: .darwinArm64)
-        #expect(ctViolations.isEmpty, "ConstantTimeIRAuditor violations: \(ctViolations)")
-
-        // 2. C4 (0-graded ghost): ghost bindings verify in FormalSAT, erase completely from LLVM IR,
-        //    and cannot leak into runtime code!
-        let ghostBad = """
-            proven mod test.ghost_bad
-            pub fun leak_ghost(_ x: u32) -> u32
-            spec { effects no_alloc, no_recursion } {
-                ghost let snap: u32 = x
-                snap
-            }
-            """
-        let ghostBadChecked = Checker.check(try Parser.parse(ghostBad))
-        #expect(!ghostBadChecked.isValid)
-        #expect(ghostBadChecked.diagnostics.contains { $0.message.contains("0-graded ghost binding 'snap'") })
-
-        let ghostGood = """
-            proven mod test.ghost_good
-            pub fun inc_with_ghost(_ x: u32) -> u32
-            spec {
-                effects no_alloc, no_recursion
-                requires x < 100
-                ensures  result == x + 1
-            } {
-                ghost let __ghost_witness_999: u32 = x + 1
-                x + 1
-            }
-            """
-        let ghostGoodChecked = Checker.check(try Parser.parse(ghostGood))
-        #expect(ghostGoodChecked.isValid)
-        #expect(Verifier.verifyCertified(ghostGoodChecked).allProven)
-        let ghostIR = LLVMEmitter.emit(ghostGoodChecked)
-        #expect(!ghostIR.contains("__ghost_witness_999"), "0-graded ghost binding must be 100% erased from LLVM IR")
-
-        // 3. C5 (RoboKAT): `.relaxed` memory ordering MUST be rejected in `proven` modules!
-        let relaxedBad = """
-            proven mod test.robokat_bad
-            pub fun bad_relaxed(_ order: u32) -> u32
-            spec { effects no_alloc, no_recursion } {
-                let x: u32 = load_atomic(.relaxed)
-                x + order
-            }
-            pub fun load_atomic(_ m: u32) -> u32
-            spec { effects no_alloc, no_recursion } { m }
-            """
-        let relaxedChecked = Checker.check(try Parser.parse(relaxedBad))
-        #expect(!relaxedChecked.isValid)
-        #expect(relaxedChecked.diagnostics.contains { $0.message.contains("RoboKAT soundness violation") })
     }
 }
