@@ -50,7 +50,36 @@ extension AlDocIndexer {
         }
     }
 
-    /// Finds the exact 1-based line of `fun <name>(`, `operator fun <op>(`, or `subscript(` within `scopeLines`.
+    static func isInitializerName(_ name: String) -> Bool {
+        name == "init" || name.hasPrefix("init__ov")
+    }
+
+    private static func matchesInitHeader(_ line: String) -> Bool {
+        let code = stripLineComment(line)
+        var searchStart = code.startIndex
+        while let range = code.range(of: "init", range: searchStart ..< code.endIndex) {
+            let beforeOk =
+                range.lowerBound == code.startIndex
+                || !isIdentChar(code[code.index(before: range.lowerBound)])
+            let afterIdx = range.upperBound
+            let afterOk = afterIdx < code.endIndex && (code[afterIdx] == "(" || code[afterIdx] == "<")
+            if beforeOk, afterOk {
+                // Reject `foo.init(` calls — only match declarations preceded by whitespace or modifiers.
+                let prefix = code[..<range.lowerBound].trimmingCharacters(in: .whitespaces)
+                let modifierOk =
+                    prefix.isEmpty
+                    || prefix.split(whereSeparator: \.isWhitespace)
+                        .allSatisfy {
+                            $0 == "pub" || $0 == "private" || $0 == "nonisolated" || $0 == "concurrent" || $0 == "async"
+                        }
+                if modifierOk { return true }
+            }
+            searchStart = range.upperBound
+        }
+        return false
+    }
+
+    /// Finds the exact 1-based line of `fun <name>(`, `init(`, `operator fun <op>(`, or `subscript(` within `scopeLines`.
     static func findScopedFunLine(
         name: String,
         in lines: [String],
@@ -61,11 +90,15 @@ extension AlDocIndexer {
         let lo = AlDocContracts.scopeStartIndex(lowerLine: scopeLines.lowerBound, lineCount: lines.count)
         let hi = AlDocContracts.scopeEndIndex(upperLine: scopeLines.upperBound, lineCount: lines.count)
         guard lo <= hi else { return scopeLines.lowerBound }
+        let isInit = isInitializerName(name)
         let opNeedles = operatorSourceNeedles(for: name)
         for idx in lo ... hi {
             if usedLines.contains(idx + 1) { continue }
             let trimmed = lines[idx].trimmingCharacters(in: .whitespaces)
             if trimmed.hasPrefix("//") { continue }
+            if isInit, matchesInitHeader(lines[idx]) {
+                return idx + 1
+            }
             if matchesDeclHeader(lines[idx], keyword: "fun", name: name, requireParen: true) {
                 return idx + 1
             }

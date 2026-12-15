@@ -197,4 +197,51 @@ struct AlDocTests {
         let roundTrip = try JSONDecoder().decode(AlDocGraph.self, from: Data(json.utf8))
         #expect(roundTrip == graph)
     }
+
+    @Test("AlDocIndexer locates overloaded init(...) declarations on distinct lines and renders init(...) signatures")
+    func docIndexerOverloadedInitializers() throws {
+        let tmpDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("al-doc-init-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+        let file = tmpDir.appendingPathComponent("box.al")
+        try """
+        mod demo.box
+
+        /// A container with multiple overloaded initializers.
+        pub struct Box {
+            pub let cap: usize
+
+            /// Creates an empty box.
+            pub init() {
+                Box(cap: 0)
+            }
+
+            /// Creates a box with reserved capacity.
+            pub init(capacity: usize) {
+                Box(cap: capacity)
+            }
+
+            /// Creates a box from an unlabeled count.
+            init(_ n: usize) {
+                Box(cap: n)
+            }
+        }
+        """
+        .write(to: file, atomically: true, encoding: .utf8)
+
+        let graph = AlDocIndexer.index(rootPath: tmpDir.path, title: "Box Docs")
+        let mod = try #require(graph.modules.first)
+        let inits = mod.symbols.filter { $0.kind == "initializer" }
+        #expect(inits.count == 3, "expected 3 initializers, got: \(mod.symbols)")
+        let lines = Set(inits.map(\.line))
+        #expect(lines.count == 3, "overloaded inits must resolve to 3 distinct lines, got \(inits.map(\.line))")
+        #expect(inits[0].signature == "pub init()")
+        #expect(inits[0].doc.summary == "Creates an empty box.")
+        #expect(inits[1].signature == "pub init(capacity: usize)")
+        #expect(inits[1].doc.summary == "Creates a box with reserved capacity.")
+        #expect(inits[2].signature == "init(_ n: usize)")
+        #expect(inits[2].doc.summary == "Creates a box from an unlabeled count.")
+    }
 }

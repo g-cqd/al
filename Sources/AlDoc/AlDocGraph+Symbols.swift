@@ -70,8 +70,11 @@ extension AlDocIndexer {
                 extractSession(sess, ctx: ctx, into: &out)
             case .extendDecl(let ext):
                 let range = findTypeScope(keyword: "extend", name: ext.targetTypeName, in: ctx.lines)
+                var usedLines: Set<Int> = [range.lowerBound]
                 for m in ext.methods where m.visibility != .private {
-                    out.append(makeFn(m, owner: ext.targetTypeName, scopeLines: range, ctx: ctx))
+                    let sym = makeFn(m, owner: ext.targetTypeName, scopeLines: range, ctx: ctx, excluding: usedLines)
+                    usedLines.insert(sym.line)
+                    out.append(sym)
                 }
             default:
                 break
@@ -150,8 +153,11 @@ extension AlDocIndexer {
                 members: cases
             )
         )
+        var usedLines: Set<Int> = [range.lowerBound]
         for m in e.methods where m.visibility != .private {
-            out.append(makeFn(m, owner: e.name, scopeLines: range, ctx: ctx))
+            let sym = makeFn(m, owner: e.name, scopeLines: range, ctx: ctx, excluding: usedLines)
+            usedLines.insert(sym.line)
+            out.append(sym)
         }
     }
 
@@ -213,8 +219,11 @@ extension AlDocIndexer {
                 members: fields
             )
         )
+        var usedLines: Set<Int> = [range.lowerBound]
         for m in a.methods where m.visibility != .private {
-            out.append(makeFn(m, owner: a.name, scopeLines: range, ctx: ctx))
+            let sym = makeFn(m, owner: a.name, scopeLines: range, ctx: ctx, excluding: usedLines)
+            usedLines.insert(sym.line)
+            out.append(sym)
         }
     }
 
@@ -274,11 +283,12 @@ extension AlDocIndexer {
                 nil
             }
 
+        let isInit = isInitializerName(fn.name)
         return RawSymbol(
-            name: fn.name,
+            name: isInit ? "init" : fn.name,
             owner: owner,
             moduleName: ctx.moduleName,
-            kind: fn.isNative ? "native fun" : (owner == nil ? "function" : "method"),
+            kind: isInit ? "initializer" : (fn.isNative ? "native fun" : (owner == nil ? "function" : "method")),
             visibility: "\(fn.visibility)",
             isNative: fn.isNative,
             signature: sig,
@@ -326,6 +336,9 @@ extension AlDocIndexer {
             .joined(separator: ", ")
         let throwsPart: String =
             if let tt = fn.thrownType { " throws(\(tt))" } else if fn.isThrows { " throws" } else { "" }
+        if isInitializerName(fn.name) {
+            return "\(prefix)init\(formatGenerics(fn.genericParams))(\(params))\(throwsPart)"
+        }
         let retPart = fn.returnType.map { " -> \($0)" } ?? ""
         let namePart = owner.map { "\($0).\(fn.name)" } ?? fn.name
         return "\(prefix)fun \(namePart)\(formatGenerics(fn.genericParams))(\(params))\(throwsPart)\(retPart)"
