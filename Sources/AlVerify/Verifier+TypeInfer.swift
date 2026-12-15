@@ -2,6 +2,31 @@ internal import AlCheck
 internal import AlParse
 
 extension Verifier {
+    /// Verifies that a 16-byte SIMD vector load/store at element offset `idx` on `spanArg`
+    /// stays strictly within `span.count` without wrapping (`neededElems <= len && idx <= len - neededElems`).
+    static func emitSimdSpanBoundsCheck(
+        spanArg: Expr,
+        idxArg: Expr,
+        name: String,
+        env: [String: SMTBinding],
+        ctx: inout SMTContext
+    ) {
+        let spanName: String? =
+            switch spanArg {
+                case .ident(let n): n
+                case .mutExpr(.ident(let n)), .moveExpr(.ident(let n)): n
+                default: nil
+            }
+        guard let spanName, let lenSym = ctx.spanLengths[spanName] else { return }
+        let spanElem = ctx.spanElemTypes[spanName] ?? .u8
+        let elemBytes = max((spanElem.portableBitWidth ?? 8) / 8, 1)
+        let neededElems = max(16 / elemBytes, 1)
+        let idxSMT = lowerExpr(idxArg, env: env, ctx: &ctx, hint: .usize)
+        let cond =
+            "(and (bvule (_ bv\(neededElems) 64) \(lenSym)) (bvule \(idxSMT) (bvsub \(lenSym) (_ bv\(neededElems) 64))))"
+        ctx.addSafety(name: name, condition: cond)
+    }
+
     static func inferExprType(
         _ expr: Expr,
         env: [String: SMTBinding],

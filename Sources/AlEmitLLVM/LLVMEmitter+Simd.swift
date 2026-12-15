@@ -56,18 +56,31 @@ extension LLVMEmitter {
                 }
                 return cur
             case "load":
-                guard args.count >= 2, let (bufPtr, _, spanElemTy) = emitSpanPair(args[0].value, into: &ir) else {
+                guard args.count >= 2, let (bufPtr, bufLen, spanElemTy) = emitSpanPair(args[0].value, into: &ir) else {
                     return "zeroinitializer"
                 }
                 let idxExpr = args[1].value
                 let rawIdx = emitExpr(idxExpr, hint: .usize, into: &ir)
                 let idx = coerceValue(rawIdx, from: inferExprType(idxExpr, ir: ir, hint: .usize), to: .usize, into: &ir)
+                let elemBytes = max(bitWidth(spanElemTy) / 8, 1)
+                let neededElems = max(16 / elemBytes, 1)
+                if ir.emitRuntimeChecks {
+                    let hasCap = ir.fresh("vld_cap")
+                    let maxOff = ir.fresh("vld_max")
+                    let inRange = ir.fresh("vld_in")
+                    let ok = ir.fresh("vld_ok")
+                    ir.emit("\(hasCap) = icmp uge i64 \(bufLen), \(neededElems)")
+                    ir.emit("\(maxOff) = sub i64 \(bufLen), \(neededElems)")
+                    ir.emit("\(inRange) = icmp ule i64 \(idx), \(maxOff)")
+                    ir.emit("\(ok) = and i1 \(hasCap), \(inRange)")
+                    emitTrapGuard(cond: ok, into: &ir)
+                }
                 let ptrElemTy = llvmType(spanElemTy)
                 let gep = ir.fresh("vptr")
                 let loaded = ir.fresh("vld")
                 let align =
                     exprMayBeUnalignedSpan(args[0].value, ir: ir)
-                    ? 1 : max(bitWidth(spanElemTy) / 8, 1)
+                    ? 1 : elemBytes
                 ir.emit("\(gep) = getelementptr inbounds \(ptrElemTy), ptr \(bufPtr), i64 \(idx)")
                 ir.emit("\(loaded) = load \(vTy), ptr \(gep), align \(align)")
                 return loaded
@@ -118,15 +131,28 @@ extension LLVMEmitter {
                 guard args.count >= 2 else { return "0" }
                 let targetExpr: Expr =
                     if case .mutExpr(let inner) = args[0].value { inner } else { args[0].value }
-                guard let (bufPtr, _, spanElemTy) = emitSpanPair(targetExpr, into: &ir) else { return "0" }
+                guard let (bufPtr, bufLen, spanElemTy) = emitSpanPair(targetExpr, into: &ir) else { return "0" }
                 let idxExpr = args[1].value
                 let rawIdx = emitExpr(idxExpr, hint: .usize, into: &ir)
                 let idx = coerceValue(rawIdx, from: inferExprType(idxExpr, ir: ir, hint: .usize), to: .usize, into: &ir)
+                let elemBytes = max(bitWidth(spanElemTy) / 8, 1)
+                let neededElems = max(16 / elemBytes, 1)
+                if ir.emitRuntimeChecks {
+                    let hasCap = ir.fresh("vst_cap")
+                    let maxOff = ir.fresh("vst_max")
+                    let inRange = ir.fresh("vst_in")
+                    let ok = ir.fresh("vst_ok")
+                    ir.emit("\(hasCap) = icmp uge i64 \(bufLen), \(neededElems)")
+                    ir.emit("\(maxOff) = sub i64 \(bufLen), \(neededElems)")
+                    ir.emit("\(inRange) = icmp ule i64 \(idx), \(maxOff)")
+                    ir.emit("\(ok) = and i1 \(hasCap), \(inRange)")
+                    emitTrapGuard(cond: ok, into: &ir)
+                }
                 let ptrElemTy = llvmType(spanElemTy)
                 let gep = ir.fresh("vst_ptr")
                 let align =
                     exprMayBeUnalignedSpan(targetExpr, ir: ir)
-                    ? 1 : max(bitWidth(spanElemTy) / 8, 1)
+                    ? 1 : elemBytes
                 ir.emit("\(gep) = getelementptr inbounds \(ptrElemTy), ptr \(bufPtr), i64 \(idx)")
                 ir.emit("store \(op.vTy) \(op.lhs), ptr \(gep), align \(align)")
                 return "0"

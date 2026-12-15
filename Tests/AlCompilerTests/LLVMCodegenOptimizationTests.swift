@@ -2,6 +2,7 @@ import AlCheck
 import AlEmitLLVM
 import AlLink
 import AlParse
+import AlVerify
 import Foundation
 import Testing
 
@@ -265,5 +266,29 @@ struct LLVMCodegenOptimizationTests {
         let simdChecked = Checker.check(ModuleLoader.resolve(try Parser.parse(simdSrc), searchRoots: [root.path]))
         #expect(simdChecked.isValid, "unexpected errors: \(simdChecked.diagnostics)")
         #expect(try LLVMOrcSession.runMain(checked: simdChecked) == 0)
+    }
+
+    @Test("16-byte SIMD load/store bounds are enforced by FormalSAT (proven) AND runtime @llvm.trap() (draft)")
+    func simdLoadStoreBoundsEnforcement() throws {
+        let badSimdLoad = """
+            proven mod probe.simd_oob_load
+            pub fun badLoad(_ buf: Span<u8>) -> u32 spec { effects no_alloc, no_recursion; requires buf.count >= 4 } {
+                Simd4<u32>.load(buf, at: 0).lane(0)
+            }
+            """
+        let badSimdChecked = Checker.check(try Parser.parse(badSimdLoad))
+        #expect(badSimdChecked.isValid)
+        let badSimdReport = Verifier.verify(badSimdChecked)
+        #expect(!badSimdReport.allProven)
+
+        let draftSimdLoad = """
+            draft mod probe.simd_draft_guard
+            pub fun loadAt(_ buf: Span<u8>, _ off: usize) -> u32 {
+                Simd4<u32>.load(buf, at: off).lane(0)
+            }
+            """
+        let draftSimdIR = LLVMEmitter.emit(Checker.check(try Parser.parse(draftSimdLoad)))
+        #expect(draftSimdIR.contains("icmp uge i64 %buf.count, 16"))
+        #expect(draftSimdIR.contains("call void @llvm.trap()"))
     }
 }
