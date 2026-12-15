@@ -51,9 +51,32 @@ extension Verifier {
         }
     }
 
+    static func coerceBitVec(_ smt: String, from srcTy: AlType, to dstTy: AlType) -> String {
+        guard let srcW = srcTy.portableBitWidth, let dstW = dstTy.portableBitWidth, srcW != dstW else { return smt }
+        if srcW < dstW {
+            let ext = srcTy.isSignedInt ? "sign_extend" : "zero_extend"
+            return "((_ \(ext) \(dstW - srcW)) \(smt))"
+        }
+        return "((_ extract \(dstW - 1) 0) \(smt))"
+    }
+
+    static func lowerCoercedExpr(
+        _ expr: Expr,
+        env: [String: SMTBinding],
+        ctx: inout SMTContext,
+        targetType: AlType
+    ) -> String {
+        let raw = lowerExpr(expr, env: env, ctx: &ctx, hint: targetType)
+        if isLiteralOnlyExpr(expr) { return raw }
+        let srcTy = inferExprType(expr, env: env, hint: targetType, functions: ctx.functions)
+        if srcTy.unwrappedSecret == .bool || targetType.unwrappedSecret == .bool { return raw }
+        return coerceBitVec(raw, from: srcTy, to: targetType)
+    }
+
     /// Operand type of a binary operator. A literal-only operand (`7`, `(7 & 1)`, `(255 % 1)`) takes its width from
     /// the other side. When both are literal-only, a comparison is evaluated as `i64` and arithmetic takes the
     /// context's integer type, else `i64` (the code generator's rule, see `LLVMEmitter.pickBinaryOperandType`).
+    /// When one side losslessly widens to the other (`u8 +% u64`), promote to the wider type.
     static func binaryOperandType(
         _ op: BinaryOp,
         lhs: Expr,
@@ -67,8 +90,12 @@ extension Verifier {
             return !isComparison && hint.portableBitWidth != nil ? hint : .i64
         } else if isLiteralOnlyExpr(lhs) {
             return inferExprType(rhs, env: env, hint: hint, functions: ctx.functions)
-        } else {
+        } else if isLiteralOnlyExpr(rhs) {
             return inferExprType(lhs, env: env, hint: hint, functions: ctx.functions)
+        } else {
+            let lt = inferExprType(lhs, env: env, hint: hint, functions: ctx.functions)
+            let rt = inferExprType(rhs, env: env, hint: hint, functions: ctx.functions)
+            return lt.canLosslesslyWiden(to: rt) ? rt : lt
         }
     }
 
@@ -80,32 +107,33 @@ extension Verifier {
         ctx: inout SMTContext,
         hint: AlType
     ) -> String {
+        if op == .and || op == .or || op == .imply {
+            let lSMT = lowerExpr(lhs, env: env, ctx: &ctx, hint: .bool)
+            if op == .and {
+                ctx.pathGuard.append(lSMT)
+                let rSMT = lowerExpr(rhs, env: env, ctx: &ctx, hint: .bool)
+                ctx.pathGuard.removeLast()
+                return "(and \(lSMT) \(rSMT))"
+            }
+            if op == .or {
+                ctx.pathGuard.append("(not \(lSMT))")
+                let rSMT = lowerExpr(rhs, env: env, ctx: &ctx, hint: .bool)
+                ctx.pathGuard.removeLast()
+                return "(or \(lSMT) \(rSMT))"
+            }
+            ctx.pathGuard.append(lSMT)
+            let rSMT = lowerExpr(rhs, env: env, ctx: &ctx, hint: .bool)
+            ctx.pathGuard.removeLast()
+            return "(=> \(lSMT) \(rSMT))"
+        }
         let opTy = binaryOperandType(op, lhs: lhs, rhs: rhs, env: env, ctx: ctx, hint: hint)
         let width = opTy.portableBitWidth ?? (hint.portableBitWidth ?? 32)
         let signed = opTy.isSignedInt
         if let floatResult = lowerFloatBinary(op: op, lhs: lhs, rhs: rhs, env: env, ctx: &ctx, hint: hint) {
             return floatResult
         }
-        let lSMT = lowerExpr(lhs, env: env, ctx: &ctx, hint: opTy)
-        if op == .and {
-            ctx.pathGuard.append(lSMT)
-            let rSMT = lowerExpr(rhs, env: env, ctx: &ctx, hint: opTy)
-            ctx.pathGuard.removeLast()
-            return "(and \(lSMT) \(rSMT))"
-        }
-        if op == .or {
-            ctx.pathGuard.append("(not \(lSMT))")
-            let rSMT = lowerExpr(rhs, env: env, ctx: &ctx, hint: opTy)
-            ctx.pathGuard.removeLast()
-            return "(or \(lSMT) \(rSMT))"
-        }
-        if op == .imply {
-            ctx.pathGuard.append(lSMT)
-            let rSMT = lowerExpr(rhs, env: env, ctx: &ctx, hint: opTy)
-            ctx.pathGuard.removeLast()
-            return "(=> \(lSMT) \(rSMT))"
-        }
-        let rSMT = lowerExpr(rhs, env: env, ctx: &ctx, hint: opTy)
+        let lSMT = lowerCoercedExpr(lhs, env: env, ctx: &ctx, targetType: opTy)
+        let rSMT = lowerCoercedExpr(rhs, env: env, ctx: &ctx, targetType: opTy)
 
         switch op {
             case .add:

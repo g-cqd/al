@@ -209,7 +209,10 @@ extension Verifier {
                         if isLiteralOnlyExpr(lhs) {
                             return inferExprType(rhs, env: env, hint: hint, functions: functions)
                         }
-                        return inferExprType(lhs, env: env, hint: hint, functions: functions)
+                        let lt = inferExprType(lhs, env: env, hint: hint, functions: functions)
+                        if isLiteralOnlyExpr(rhs) { return lt }
+                        let rt = inferExprType(rhs, env: env, hint: hint, functions: functions)
+                        return lt.canLosslesslyWiden(to: rt) ? rt : lt
                 }
             case .ifExpr(_, let thenB, let elseB):
                 // The first result that is not literal-only carries the type (`c ? 7 : x` has x's type).

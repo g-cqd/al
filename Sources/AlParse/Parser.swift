@@ -97,7 +97,14 @@ public struct Parser: Sendable {
             } else if k == .lBrace || k == .semicolon || k == .eq {
                 angle = 0
             }
-            unary = (k == .tilde || k == .bang || k == .minus) ? unary + 1 : 0
+            let isPrefixKw: Bool
+            if k == .ident {
+                let s = lex.text(of: tok)
+                isPrefixKw = (s == "try" || s == "await" || s == "move")
+            } else {
+                isPrefixKw = (k == .tilde || k == .bang || k == .minus || k == .kwMut)
+            }
+            unary = isPrefixKw ? unary + 1 : 0
             if unary > Self.maxExprChainDepth {
                 throw ParseError(
                     message: "maximum unary operator chain depth (\(Self.maxExprChainDepth)) exceeded",

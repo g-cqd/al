@@ -498,29 +498,3 @@ extension Checker {
         return ctx
     }
 }
-
-extension Checker {
-    static func checkFunctionHeader(_ fn: FunctionDecl, module: ModuleFile, ctx: inout FunctionContext) {
-        // Note: `effects total` is the IMPLICIT DEFAULT of every function in `al` —
-        // functions only declare `effects ...` inside `spec` when opting into non-total effects
-        // (`alloc`, `io<Cap>`, `throws(E)`, `constant_time`, `div`, `async`, `unsafe`).
-        let effects = Set(fn.spec?.effects ?? [])
-        if module.policy >= .proven, fn.isPublic, fn.spec == nil {
-            ctx.error("'\(module.policy)' module requires a 'spec { ... }' contract on public function '\(fn.name)'")
-        }
-        if module.policy == .sealed, effects.contains(.unsafe) {
-            ctx.error("'sealed' module forbids 'unsafe' effect in '\(fn.name)'")
-        }
-        if module.isSeam, fn.isPublic, !fn.genericParams.isEmpty {
-            ctx.error(
-                "public function '\(fn.name)' exported across a 'seam' boundary cannot have open generic parameters"
-            )
-        }
-        if let sig = ctx.fnSigs[ctx.fnName], case .fnType = sig.returnType.unwrappedSecret {
-            ctx.error(
-                "non-escaping closure type cannot be returned from '\(ctx.fnName)' (stack environment would dangle)"
-            )
-        }
-        seedSingleSpanReturnParam(fn, ctx: &ctx)
-    }
-}

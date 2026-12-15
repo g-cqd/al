@@ -6,6 +6,7 @@ extension Checker {
         let knownNames: Set<String>
         let fnParamNames: Set<String>
         var inUnsafeBlock: Bool = false
+        var hasUnsafeBlock: Bool = false
         var calls: Set<String> = []
         var firstAlloc: String?
         var firstUnsafePrimitive: String?
@@ -25,6 +26,7 @@ extension Checker {
         var directAllocSites: [String: String] = [:]
         var directUnsafeSites: [String: String] = [:]
         var directUnguardedUnsafeSites: [String: String] = [:]
+        var hasUnsafeBlockFns: Set<String> = []
 
         for item in functions {
             let fnParams = Set(
@@ -44,6 +46,7 @@ extension Checker {
             if let unguarded = state.firstUnguardedUnsafePrimitive {
                 directUnguardedUnsafeSites[item.name] = unguarded
             }
+            if state.hasUnsafeBlock { hasUnsafeBlockFns.insert(item.name) }
         }
 
         let allocOrigin = propagateAllocOrigins(direct: directAllocSites, callGraph: callGraph)
@@ -62,6 +65,7 @@ extension Checker {
                     ioCaps: ioCapsByFn[item.name],
                     rawSite: directUnsafeSites[item.name],
                     unguardedRawSite: directUnguardedUnsafeSites[item.name],
+                    hasUnsafeBlock: hasUnsafeBlockFns.contains(item.name),
                     allocOrigin: allocOrigin[item.name],
                     cycle: cycleByFn[item.name],
                     nonCTCallee: nonCTByFn[item.name]
@@ -75,6 +79,7 @@ extension Checker {
         let ioCaps: Set<String>?
         let rawSite: String?
         let unguardedRawSite: String?
+        let hasUnsafeBlock: Bool
         let allocOrigin: String?
         let cycle: [String]?
         let nonCTCallee: String?
@@ -85,6 +90,54 @@ extension Checker {
         let enclosing: String?
         let fn: FunctionDecl
         let isLocal: Bool
+    }
+
+    private static func emitUnsafePolicyDiagnostics(
+        item: EffectFnItem,
+        module: ModuleFile,
+        hasUnsafeEffect: Bool,
+        ev: FunctionEffectEvidence,
+        into diagnostics: inout [CheckDiagnostic]
+    ) {
+        if module.policy == .sealed, item.isLocal {
+            if let rawSite = ev.rawSite {
+                diagnostics.append(
+                    CheckDiagnostic(
+                        message: "sealed module forbids raw unsafe primitive '\(rawSite)'",
+                        functionName: item.name
+                    )
+                )
+            }
+            if ev.hasUnsafeBlock {
+                diagnostics.append(
+                    CheckDiagnostic(message: "sealed module forbids 'unsafe { ... }' blocks", functionName: item.name)
+                )
+            }
+            return
+        }
+        guard item.isLocal,
+            !module.name.starts(with: ["al", "std"]),
+            !module.name.starts(with: ["al", "bootstrap"]),
+            !module.name.starts(with: ["bootstrap"]),
+            !hasUnsafeEffect
+        else { return }
+        if module.policy >= .proven, let rawSite = ev.rawSite {
+            diagnostics.append(
+                CheckDiagnostic(
+                    message:
+                        "proven module requires 'effects unsafe' in function signature to use raw primitive '\(rawSite)' (even inside 'unsafe { ... }')",
+                    functionName: item.name
+                )
+            )
+        } else if module.policy >= .safe, let rawSite = ev.unguardedRawSite {
+            diagnostics.append(
+                CheckDiagnostic(
+                    message:
+                        "\(module.policy) module requires 'effects unsafe' or an 'unsafe { ... }' block to use raw primitive '\(rawSite)'",
+                    functionName: item.name
+                )
+            )
+        }
     }
 
     private static func emitFunctionEffectDiagnostics(
@@ -121,29 +174,13 @@ extension Checker {
                 )
             }
         }
-        if module.policy == .sealed, item.isLocal, let rawSite = ev.rawSite {
-            diagnostics.append(
-                CheckDiagnostic(
-                    message: "sealed module forbids raw unsafe primitive '\(rawSite)'",
-                    functionName: item.name
-                )
-            )
-        } else if module.policy >= .safe,
-            item.isLocal,
-            !module.name.starts(with: ["al", "std"]),
-            !module.name.starts(with: ["al", "bootstrap"]),
-            !module.name.starts(with: ["bootstrap"]),
-            !effects.contains(.unsafe),
-            let rawSite = ev.unguardedRawSite
-        {
-            diagnostics.append(
-                CheckDiagnostic(
-                    message:
-                        "\(module.policy) module requires 'effects unsafe' or an 'unsafe { ... }' block to use raw primitive '\(rawSite)'",
-                    functionName: item.name
-                )
-            )
-        }
+        emitUnsafePolicyDiagnostics(
+            item: item,
+            module: module,
+            hasUnsafeEffect: effects.contains(.unsafe),
+            ev: ev,
+            into: &diagnostics
+        )
         if effects.contains(.noAlloc), let allocOrigin = ev.allocOrigin {
             diagnostics.append(
                 CheckDiagnostic(
@@ -166,20 +203,6 @@ extension Checker {
     private static func collectEffectFunctions(
         in module: ModuleFile
     ) -> [EffectFnItem] {
-        // Track names of imported (non-local) generic templates so their monomorphized specializations
-        // (`Array__u64`, `Dictionary__u64__u64`, etc.) inherit imported provenance instead of being
-        // mistaken for user-written code in `safe`/`sealed` RawBuf checks (RT-13 C-1)!
-        var importedGenericTemplates: Set<String> = []
-        for (idx, decl) in module.declarations.enumerated() where idx < module.localDeclStartIndex {
-            if case .structDecl(let s) = decl, !s.genericParams.isEmpty {
-                importedGenericTemplates.insert(s.name)
-            }
-        }
-        func isSpecializedFromImported(_ name: String) -> Bool {
-            let parts = name.split(separator: "__", maxSplits: 1)
-            guard parts.count == 2 else { return false }
-            return importedGenericTemplates.contains(String(parts[0]))
-        }
         var functions: [EffectFnItem] = []
         for (idx, decl) in module.declarations.enumerated() {
             let isLocal = idx >= module.localDeclStartIndex
@@ -187,7 +210,10 @@ extension Checker {
                 case .function(let fn) where !fn.isNative:
                     functions.append(EffectFnItem(name: fn.name, enclosing: nil, fn: fn, isLocal: isLocal))
                 case .structDecl(let s):
-                    let localStruct = isLocal && !isSpecializedFromImported(s.name)
+                    // Compiler-tagged provenance (RT-14 C-1): ONLY structs synthesized by GenericInstantiator
+                    // from an imported generic template carry `isImportedSpecialization == true`.
+                    // User-defined `struct Array__Spoof` has `isImportedSpecialization == false`!
+                    let localStruct = isLocal && !s.isImportedSpecialization
                     for m in s.methods where !m.isNative {
                         functions.append(
                             EffectFnItem(name: "\(s.name).\(m.name)", enclosing: s.name, fn: m, isLocal: localStruct)
@@ -311,7 +337,10 @@ extension Checker {
 
     private static func collectCallsAndAllocs(in block: BlockExpr, state: inout EffectScanState) {
         let prevUnsafe = state.inUnsafeBlock
-        if block.isUnsafe { state.inUnsafeBlock = true }
+        if block.isUnsafe {
+            state.inUnsafeBlock = true
+            state.hasUnsafeBlock = true
+        }
         defer { state.inUnsafeBlock = prevUnsafe }
         for stmt in block.statements {
             switch stmt {

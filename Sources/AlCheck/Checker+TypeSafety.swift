@@ -39,6 +39,7 @@ extension Checker {
             checkConcreteTypeCompatibility(
                 expected: field.type,
                 actual: argTy,
+                actualExpr: args[argIdx].value,
                 what: "field '\(typeName).\(field.name)' initializer",
                 ctx: &ctx
             )
@@ -82,73 +83,6 @@ extension Checker {
             ctx.unconsumedLinear.contains(argName)
         {
             consumeLinear(argName, ctx: &ctx)
-        }
-    }
-
-    static func checkConcreteTypeCompatibility(
-        expected: AlType,
-        actual: AlType,
-        actualExpr: Expr? = nil,
-        what: String,
-        ctx: inout FunctionContext
-    ) {
-        let lhs = expected.unwrappedSecret
-        let rhs = actual.unwrappedSecret
-        if lhs == rhs || lhs == .void || rhs == .void { return }
-        switch (lhs, rhs) {
-            case (.span(let lElem), .span(let rElem)):
-                if lElem.unwrappedSecret != rElem.unwrappedSecret {
-                    ctx.error(
-                        "type mismatch in \(what): expected 'Span<\(lElem)>', got 'Span<\(rElem)>'"
-                    )
-                }
-            case (.fnType(let lParams, let lRet), .fnType(let rParams, let rRet)):
-                if lParams.count != rParams.count {
-                    ctx.error(
-                        "function arity mismatch in \(what): expected \(lParams.count) parameter(s), got \(rParams.count)"
-                    )
-                }
-                for (pIdx, (lp, rp)) in zip(lParams, rParams).enumerated() {
-                    checkConcreteTypeCompatibility(
-                        expected: lp,
-                        actual: rp,
-                        what: "parameter \(pIdx + 1) of \(what)",
-                        ctx: &ctx
-                    )
-                }
-                checkConcreteTypeCompatibility(expected: lRet, actual: rRet, what: "return type of \(what)", ctx: &ctx)
-            case (.structType(let ln), .structType(let rn)),
-                (.linear(let ln), .linear(let rn)),
-                (.structType(let ln), .linear(let rn)),
-                (.linear(let ln), .structType(let rn)):
-                if ln != rn && !ln.hasPrefix("\(rn)__") && !rn.hasPrefix("\(ln)__") {
-                    ctx.error("type mismatch in \(what): expected '\(ln)', got '\(rn)'")
-                }
-            case (.enumType(let ln), .enumType(let rn)):
-                if ln != rn {
-                    ctx.error("type mismatch in \(what): expected enum '\(ln)', got '\(rn)'")
-                }
-            case (.structType("Str"), .span(.u8)), (.span(.u8), .structType("Str")):
-                return
-            case (.structType(let ln), _) where ln == "Str" || ctx.structLayouts[ln] != nil:
-                if case .enumType = rhs {
-                    ctx.error("type mismatch in \(what): expected '\(ln)', got '\(rhs)'")
-                } else if isScalarType(rhs) {
-                    ctx.error("type mismatch in \(what): expected '\(ln)', got '\(rhs)'")
-                }
-            case (_, .structType(let rn)) where rn == "Str" || ctx.structLayouts[rn] != nil:
-                if isScalarType(lhs) {
-                    ctx.error("type mismatch in \(what): expected '\(lhs)', got '\(rn)'")
-                }
-            default:
-                if rhs.canLosslesslyWiden(to: lhs) { return }
-                if let expr = actualExpr, isPureIntegerLiteral(expr), lhs.isInt { return }
-                if let lhsCat = ValueCategory(lhs), let rhsCat = ValueCategory(rhs), lhsCat != rhsCat {
-                    ctx.error(
-                        "type mismatch in \(what): expected \(lhsCat.description), got \(rhsCat.description)"
-                    )
-                }
-                return
         }
     }
 
@@ -276,6 +210,9 @@ extension Checker {
             ctx.unconsumedLinear = postBodyLinear.unconsumed
             ctx.consumedLinear = postBodyLinear.consumed
         }
+        if let bodyTrail = body.trailingExpr, !hasDefiniteType(bodyTrail), catchTy != .void {
+            return catchTy
+        }
         return bodyTy == .void ? catchTy : bodyTy
     }
 
@@ -391,6 +328,7 @@ extension Checker {
         checkConcreteTypeCompatibility(
             expected: fieldTy,
             actual: rhsTy,
+            actualExpr: val,
             what: "assignment to '\(target).\(field)'",
             ctx: &ctx
         )
@@ -439,6 +377,7 @@ extension Checker {
                 checkConcreteTypeCompatibility(
                     expected: expectedRet,
                     actual: retValTy,
+                    actualExpr: expr,
                     what: "return from '\(ctx.fnName)'",
                     ctx: &ctx
                 )
@@ -495,7 +434,7 @@ extension Checker {
         "signal", "wait", "try_wait", "destroy", "run", "create"
     ]
 
-    private static func isScalarType(_ ty: AlType) -> Bool {
+    static func isScalarType(_ ty: AlType) -> Bool {
         switch ty.unwrappedSecret {
             case .bool, .u8, .u16, .u32, .u64, .usize, .u128, .i32, .i64, .i128, .f32, .f64:
                 return true

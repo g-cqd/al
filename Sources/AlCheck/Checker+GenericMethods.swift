@@ -37,6 +37,7 @@ extension Checker {
                     isPacked: sd.isPacked,
                     isObservable: sd.isObservable,
                     isLocal: sd.isLocal,
+                    isImportedSpecialization: sd.isImportedSpecialization,
                     isolation: sd.isolation,
                     name: sd.name,
                     genericParams: sd.genericParams,

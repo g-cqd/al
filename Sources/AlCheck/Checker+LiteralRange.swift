@@ -345,6 +345,7 @@ extension Checker {
         checkConcreteTypeCompatibility(
             expected: expected,
             actual: actual,
+            actualExpr: expr,
             what: "return from '\(ctx.fnName)'",
             ctx: &ctx
         )

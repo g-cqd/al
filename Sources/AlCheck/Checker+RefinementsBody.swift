@@ -10,11 +10,27 @@ extension Checker {
         let val: Expr
     }
 
+    struct RefinedAssignSpec {
+        let target: String
+        let op: AssignOp
+        let val: Expr
+    }
+
     struct RefinedMemberAssignSpec {
         let target: String
         let field: String
         let op: AssignOp
         let val: Expr
+    }
+
+    struct RefinementScope {
+        var varStructType: [String: String] = [:]
+        var varRefinement: [String: String] = [:]
+    }
+
+    struct RefinementRewriteCtx {
+        let fnName: String
+        let tables: RefinementTables
     }
 
     static func wrapWithRefinementGuard(_ expr: Expr, aliasName: String) -> Expr {
@@ -30,69 +46,160 @@ extension Checker {
         _ block: BlockExpr,
         fnName: String,
         tables: RefinementTables,
+        initialScope: RefinementScope = RefinementScope(),
         diagnostics: inout [CheckDiagnostic]
     ) -> BlockExpr {
-        var varStructType: [String: String] = [:]
-        let stmts = block.statements.map { stmt -> Stmt in
-            switch stmt {
-                case .letBind(let n, let ty, let val):
-                    return rewriteRefinedBind(
-                        RefinedBindSpec(isVar: false, name: n, ty: ty, val: val),
-                        fnName: fnName,
-                        tables: tables,
-                        varStructType: &varStructType,
-                        diagnostics: &diagnostics
-                    )
-                case .varBind(let n, let ty, let val):
-                    return rewriteRefinedBind(
-                        RefinedBindSpec(isVar: true, name: n, ty: ty, val: val),
-                        fnName: fnName,
-                        tables: tables,
-                        varStructType: &varStructType,
-                        diagnostics: &diagnostics
-                    )
-                case .memberAssign(let target, let field, let op, let val):
-                    return rewriteRefinedMemberAssign(
-                        RefinedMemberAssignSpec(target: target, field: field, op: op, val: val),
-                        fnName: fnName,
-                        tables: tables,
-                        varStructType: varStructType,
-                        diagnostics: &diagnostics
-                    )
-                case .expr(let e):
-                    return .expr(rewriteExprRefinements(e, fnName: fnName, tables: tables, diagnostics: &diagnostics))
-                case .returnStmt(let e?):
-                    return .returnStmt(
-                        rewriteExprRefinements(e, fnName: fnName, tables: tables, diagnostics: &diagnostics)
-                    )
-                default:
-                    return stmt
-            }
-        }
-        let trail = block.trailingExpr.map {
-            rewriteExprRefinements($0, fnName: fnName, tables: tables, diagnostics: &diagnostics)
-        }
+        let rctx = RefinementRewriteCtx(fnName: fnName, tables: tables)
+        return rewriteBlock(block, rctx: rctx, initialScope: initialScope, diagnostics: &diagnostics)
+    }
+
+    private static func rewriteBlock(
+        _ block: BlockExpr,
+        rctx: RefinementRewriteCtx,
+        initialScope: RefinementScope,
+        diagnostics: inout [CheckDiagnostic]
+    ) -> BlockExpr {
+        var scope = initialScope
+        let stmts = block.statements.map { rewriteStmt($0, rctx: rctx, scope: &scope, diagnostics: &diagnostics) }
+        let trail = block.trailingExpr.map { rewriteExpr($0, rctx: rctx, scope: scope, diagnostics: &diagnostics) }
         return BlockExpr(statements: stmts, trailingExpr: trail, isUnsafe: block.isUnsafe)
+    }
+
+    private static func rewriteStmt(
+        _ stmt: Stmt,
+        rctx: RefinementRewriteCtx,
+        scope: inout RefinementScope,
+        diagnostics: inout [CheckDiagnostic]
+    ) -> Stmt {
+        switch stmt {
+            case .letBind(let n, let ty, let val):
+                return rewriteRefinedBind(
+                    RefinedBindSpec(isVar: false, name: n, ty: ty, val: val),
+                    rctx: rctx,
+                    scope: &scope,
+                    diagnostics: &diagnostics
+                )
+            case .varBind(let n, let ty, let val):
+                return rewriteRefinedBind(
+                    RefinedBindSpec(isVar: true, name: n, ty: ty, val: val),
+                    rctx: rctx,
+                    scope: &scope,
+                    diagnostics: &diagnostics
+                )
+            case .assign(let target, let op, let val):
+                return rewriteRefinedVarAssign(
+                    RefinedAssignSpec(target: target, op: op, val: val),
+                    rctx: rctx,
+                    scope: scope,
+                    diagnostics: &diagnostics
+                )
+            case .memberAssign(let target, let field, let op, let val):
+                return rewriteRefinedMemberAssign(
+                    RefinedMemberAssignSpec(target: target, field: field, op: op, val: val),
+                    rctx: rctx,
+                    scope: scope,
+                    diagnostics: &diagnostics
+                )
+            case .forRange(let l):
+                let s = rewriteExpr(l.start, rctx: rctx, scope: scope, diagnostics: &diagnostics)
+                let e = rewriteExpr(l.end, rctx: rctx, scope: scope, diagnostics: &diagnostics)
+                let b = rewriteBlock(l.body, rctx: rctx, initialScope: scope, diagnostics: &diagnostics)
+                return .forRange(
+                    ForRangeStmt(
+                        binding: l.binding,
+                        start: s,
+                        end: e,
+                        inclusive: l.inclusive,
+                        invariant: l.invariant,
+                        limit: l.limit,
+                        body: b
+                    )
+                )
+            case .forCond(let l):
+                let c = rewriteExpr(l.cond, rctx: rctx, scope: scope, diagnostics: &diagnostics)
+                let b = rewriteBlock(l.body, rctx: rctx, initialScope: scope, diagnostics: &diagnostics)
+                return .forCond(ForCondStmt(cond: c, invariant: l.invariant, limit: l.limit, body: b))
+            case .forIn(let l):
+                let c = rewriteExpr(l.collection, rctx: rctx, scope: scope, diagnostics: &diagnostics)
+                let b = rewriteBlock(l.body, rctx: rctx, initialScope: scope, diagnostics: &diagnostics)
+                return .forIn(
+                    ForInStmt(binding: l.binding, collection: c, invariant: l.invariant, limit: l.limit, body: b)
+                )
+            case .deferStmt(let onErr, let b):
+                return .deferStmt(
+                    onError: onErr,
+                    body: rewriteBlock(b, rctx: rctx, initialScope: scope, diagnostics: &diagnostics)
+                )
+            case .expr(let e):
+                return .expr(rewriteExpr(e, rctx: rctx, scope: scope, diagnostics: &diagnostics))
+            case .returnStmt(let e?):
+                return .returnStmt(rewriteExpr(e, rctx: rctx, scope: scope, diagnostics: &diagnostics))
+            default:
+                return stmt
+        }
+    }
+
+    private static func assignBinaryOp(_ op: AssignOp) -> BinaryOp {
+        switch op {
+            case .add: .add
+            case .sub: .sub
+            case .mul: .mul
+            case .bitOr: .bitOr
+            case .bitAnd: .bitAnd
+            case .bitXor: .bitXor
+            case .set: .add
+        }
+    }
+
+    private static func rewriteRefinedVarAssign(
+        _ spec: RefinedAssignSpec,
+        rctx: RefinementRewriteCtx,
+        scope: RefinementScope,
+        diagnostics: inout [CheckDiagnostic]
+    ) -> Stmt {
+        var newVal = rewriteExpr(spec.val, rctx: rctx, scope: scope, diagnostics: &diagnostics)
+        guard let aliasName = scope.varRefinement[spec.target] else {
+            return .assign(target: spec.target, op: spec.op, value: newVal)
+        }
+        if spec.op == .set {
+            checkAliasConstValue(
+                aliasName: aliasName,
+                val: spec.val,
+                fnName: rctx.fnName,
+                preds: rctx.tables.preds,
+                diagnostics: &diagnostics
+            )
+            newVal = wrapWithRefinementGuard(newVal, aliasName: aliasName)
+            return .assign(target: spec.target, op: .set, value: newVal)
+        }
+        let combined = Expr.binary(assignBinaryOp(spec.op), .ident(spec.target), newVal)
+        return .assign(target: spec.target, op: .set, value: wrapWithRefinementGuard(combined, aliasName: aliasName))
     }
 
     private static func rewriteRefinedBind(
         _ bind: RefinedBindSpec,
-        fnName: String,
-        tables: RefinementTables,
-        varStructType: inout [String: String],
+        rctx: RefinementRewriteCtx,
+        scope: inout RefinementScope,
         diagnostics: inout [CheckDiagnostic]
     ) -> Stmt {
         if let ty = bind.ty {
-            checkConstRefinement(ty: ty, val: bind.val, fnName: fnName, preds: tables.preds, diagnostics: &diagnostics)
-            if case .named(let tn, _) = ty { varStructType[bind.name] = tn }
+            checkConstRefinement(
+                ty: ty,
+                val: bind.val,
+                fnName: rctx.fnName,
+                preds: rctx.tables.preds,
+                diagnostics: &diagnostics
+            )
+            if case .named(let tn, _) = ty { scope.varStructType[bind.name] = tn }
         } else if case .call(.ident(let tn), _, _) = bind.val {
-            varStructType[bind.name] = tn
+            scope.varStructType[bind.name] = tn
         }
-        var newVal = rewriteExprRefinements(bind.val, fnName: fnName, tables: tables, diagnostics: &diagnostics)
-        if let ty = bind.ty, let aName = aliasNameOf(ty), tables.preds[aName] != nil {
+        var newVal = rewriteExpr(bind.val, rctx: rctx, scope: scope, diagnostics: &diagnostics)
+        if let ty = bind.ty, let aName = aliasNameOf(ty), rctx.tables.preds[aName] != nil {
+            scope.varRefinement[bind.name] = aName
             newVal = wrapWithRefinementGuard(newVal, aliasName: aName)
         }
-        let subTy = bind.ty.map { substAliasType($0, aliases: tables.aliases) }
+        let subTy = bind.ty.map { substAliasType($0, aliases: rctx.tables.aliases) }
         return bind.isVar
             ? .varBind(name: bind.name, type: subTy, value: newVal)
             : .letBind(name: bind.name, type: subTy, value: newVal)
@@ -116,14 +223,17 @@ extension Checker {
 
     private static func rewriteRefinedMemberAssign(
         _ spec: RefinedMemberAssignSpec,
-        fnName: String,
-        tables: RefinementTables,
-        varStructType: [String: String],
+        rctx: RefinementRewriteCtx,
+        scope: RefinementScope,
         diagnostics: inout [CheckDiagnostic]
     ) -> Stmt {
-        var newVal = rewriteExprRefinements(spec.val, fnName: fnName, tables: tables, diagnostics: &diagnostics)
-        guard let rootStruct = varStructType[spec.target],
-            let aliasName = resolveFieldRefinementAlias(rootStruct: rootStruct, fieldPath: spec.field, tables: tables)
+        var newVal = rewriteExpr(spec.val, rctx: rctx, scope: scope, diagnostics: &diagnostics)
+        guard let rootStruct = scope.varStructType[spec.target],
+            let aliasName = resolveFieldRefinementAlias(
+                rootStruct: rootStruct,
+                fieldPath: spec.field,
+                tables: rctx.tables
+            )
         else {
             return .memberAssign(target: spec.target, field: spec.field, op: spec.op, value: newVal)
         }
@@ -131,84 +241,83 @@ extension Checker {
             checkAliasConstValue(
                 aliasName: aliasName,
                 val: spec.val,
-                fnName: fnName,
-                preds: tables.preds,
+                fnName: rctx.fnName,
+                preds: rctx.tables.preds,
                 diagnostics: &diagnostics
             )
             newVal = wrapWithRefinementGuard(newVal, aliasName: aliasName)
             return .memberAssign(target: spec.target, field: spec.field, op: .set, value: newVal)
         }
-        let binOp: BinaryOp =
-            switch spec.op {
-                case .add: .add
-                case .sub: .sub
-                case .mul: .mul
-                case .bitOr: .bitOr
-                case .bitAnd: .bitAnd
-                case .bitXor: .bitXor
-                case .set: .add
-            }
         var lhsExpr: Expr = .ident(spec.target)
         for seg in spec.field.split(separator: ".").map(String.init) {
             lhsExpr = .member(base: lhsExpr, name: seg)
         }
-        let guarded = wrapWithRefinementGuard(.binary(binOp, lhsExpr, newVal), aliasName: aliasName)
+        let guarded = wrapWithRefinementGuard(.binary(assignBinaryOp(spec.op), lhsExpr, newVal), aliasName: aliasName)
         return .memberAssign(target: spec.target, field: spec.field, op: .set, value: guarded)
     }
 
-    static func rewriteExprRefinements(
+    private static func rewriteStructCallArgs(
+        sName: String,
+        args: [CallArg],
+        rctx: RefinementRewriteCtx,
+        scope: RefinementScope,
+        diagnostics: inout [CheckDiagnostic]
+    ) -> [CallArg] {
+        let fRefs = rctx.tables.structFieldRefs[sName]
+        return args.enumerated()
+            .map { idx, arg -> CallArg in
+                var val = rewriteExpr(arg.value, rctx: rctx, scope: scope, diagnostics: &diagnostics)
+                if let fRefs {
+                    let matched: String? =
+                        if let lbl = arg.label {
+                            fRefs.first(where: { $0.field == lbl })?.aliasName
+                        } else if idx < fRefs.count {
+                            fRefs[idx].aliasName
+                        } else { nil }
+                    if let aName = matched {
+                        checkAliasConstValue(
+                            aliasName: aName,
+                            val: arg.value,
+                            fnName: rctx.fnName,
+                            preds: rctx.tables.preds,
+                            diagnostics: &diagnostics
+                        )
+                        val = wrapWithRefinementGuard(val, aliasName: aName)
+                    }
+                }
+                return CallArg(label: arg.label, mode: arg.mode, value: val, isSpread: arg.isSpread)
+            }
+    }
+
+    private static func rewriteExpr(
         _ expr: Expr,
-        fnName: String,
-        tables: RefinementTables,
+        rctx: RefinementRewriteCtx,
+        scope: RefinementScope,
         diagnostics: inout [CheckDiagnostic]
     ) -> Expr {
         switch expr {
             case .call(.ident(let sName), let gArgs, let args):
-                let fRefs = tables.structFieldRefs[sName]
-                let newArgs = args.enumerated()
-                    .map { idx, arg -> CallArg in
-                        var val = rewriteExprRefinements(
-                            arg.value,
-                            fnName: fnName,
-                            tables: tables,
-                            diagnostics: &diagnostics
-                        )
-                        if let fRefs {
-                            let matched: String? =
-                                if let lbl = arg.label {
-                                    fRefs.first(where: { $0.field == lbl })?.aliasName
-                                } else if idx < fRefs.count {
-                                    fRefs[idx].aliasName
-                                } else { nil }
-                            if let aName = matched {
-                                checkAliasConstValue(
-                                    aliasName: aName,
-                                    val: arg.value,
-                                    fnName: fnName,
-                                    preds: tables.preds,
-                                    diagnostics: &diagnostics
-                                )
-                                val = wrapWithRefinementGuard(val, aliasName: aName)
-                            }
-                        }
-                        return CallArg(label: arg.label, mode: arg.mode, value: val, isSpread: arg.isSpread)
-                    }
+                let newArgs = rewriteStructCallArgs(
+                    sName: sName,
+                    args: args,
+                    rctx: rctx,
+                    scope: scope,
+                    diagnostics: &diagnostics
+                )
                 return .call(callee: .ident(sName), genericArgs: gArgs, args: newArgs)
             case .cast(let inner, let ty):
                 return .cast(
-                    rewriteExprRefinements(inner, fnName: fnName, tables: tables, diagnostics: &diagnostics),
-                    substAliasType(ty, aliases: tables.aliases)
+                    rewriteExpr(inner, rctx: rctx, scope: scope, diagnostics: &diagnostics),
+                    substAliasType(ty, aliases: rctx.tables.aliases)
                 )
             case .ifExpr(let c, let t, let e):
                 return .ifExpr(
-                    cond: rewriteExprRefinements(c, fnName: fnName, tables: tables, diagnostics: &diagnostics),
-                    thenBranch: rewriteBlockRefinements(t, fnName: fnName, tables: tables, diagnostics: &diagnostics),
-                    elseBranch: e.map {
-                        rewriteBlockRefinements($0, fnName: fnName, tables: tables, diagnostics: &diagnostics)
-                    }
+                    cond: rewriteExpr(c, rctx: rctx, scope: scope, diagnostics: &diagnostics),
+                    thenBranch: rewriteBlock(t, rctx: rctx, initialScope: scope, diagnostics: &diagnostics),
+                    elseBranch: e.map { rewriteBlock($0, rctx: rctx, initialScope: scope, diagnostics: &diagnostics) }
                 )
             case .block(let b):
-                return .block(rewriteBlockRefinements(b, fnName: fnName, tables: tables, diagnostics: &diagnostics))
+                return .block(rewriteBlock(b, rctx: rctx, initialScope: scope, diagnostics: &diagnostics))
             default:
                 return expr
         }

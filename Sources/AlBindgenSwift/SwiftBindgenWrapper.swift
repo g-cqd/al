@@ -340,9 +340,9 @@ extension SwiftBindgenWrapper {
     ) -> [String] {
         var out: [String] = []
         var curPad = "\(indent)    "
-        for (idx, secParam) in wraps.enumerated() {
-            let prefixRet = (idx == 0 && hasReturn) ? "return " : ""
-            let tryPrefix = (idx == 0 && isThrowing) ? "try " : ""
+        let prefixRet = hasReturn ? "return " : ""
+        let tryPrefix = isThrowing ? "try " : ""
+        for secParam in wraps {
             out.append("\(curPad)\(prefixRet)\(tryPrefix)\(secParam).withUnsafeBytes { __al_sec_\(secParam) in")
             curPad += "    "
         }

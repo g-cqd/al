@@ -31,9 +31,11 @@ extension Checker {
 
     static func collectSpecializedStructs(from module: ModuleFile) -> [StructDecl] {
         var templates: [String: StructDecl] = [:]
-        for decl in module.declarations {
+        var importedTemplates: Set<String> = []
+        for (idx, decl) in module.declarations.enumerated() {
             if case .structDecl(let s) = decl, !s.genericParams.isEmpty {
                 templates[s.name] = s
+                if idx < module.localDeclStartIndex { importedTemplates.insert(s.name) }
             }
         }
         guard !templates.isEmpty else { return [] }
@@ -52,7 +54,8 @@ extension Checker {
                     template: entry.template,
                     specName: specName,
                     args: entry.args,
-                    constMethods: constMethods
+                    constMethods: constMethods,
+                    isImportedSpecialization: importedTemplates.contains(entry.template.name)
                 )
                 .build()
                 built[specName] = specDecl
@@ -274,12 +277,20 @@ private struct GenericInstantiator {
     let typeSubst: [String: TypeExpr]
     let constSubst: [String: Int64]
     let constMethods: [String: Expr]
+    let isImportedSpecialization: Bool
     let specType: TypeExpr
 
-    init(template: StructDecl, specName: String, args: [TypeExpr], constMethods: [String: Expr] = [:]) {
+    init(
+        template: StructDecl,
+        specName: String,
+        args: [TypeExpr],
+        constMethods: [String: Expr] = [:],
+        isImportedSpecialization: Bool = false
+    ) {
         self.template = template
         self.specName = specName
         self.constMethods = constMethods
+        self.isImportedSpecialization = isImportedSpecialization
         var tMap: [String: TypeExpr] = [:]
         var cMap: [String: Int64] = [:]
         for (gp, arg) in zip(template.genericParams, args) {
@@ -309,6 +320,7 @@ private struct GenericInstantiator {
             isPacked: template.isPacked,
             isObservable: template.isObservable,
             isLocal: template.isLocal,
+            isImportedSpecialization: isImportedSpecialization,
             isolation: template.isolation,
             name: specName,
             genericParams: [],

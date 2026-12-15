@@ -74,7 +74,7 @@ extension Verifier {
                 if case .span = pTy.unwrappedSecret, let count = literalSpanCount(arg.value) {
                     "(_ bv\(count) 64)"
                 } else {
-                    lowerExpr(arg.value, env: env, ctx: &ctx, hint: pTy)
+                    lowerCoercedExpr(arg.value, env: env, ctx: &ctx, targetType: pTy)
                 }
             subEnv[param.name] = SMTBinding(smt: lowered, type: pTy)
             if case .span(let elem) = pTy.unwrappedSecret {
@@ -164,7 +164,10 @@ extension Verifier {
     ) -> String {
         var subEnv: [String: SMTBinding] = [:]
         for (param, (arg, pTy)) in zip(entry.decl.params, zip(args, entry.sig.params)) {
-            subEnv[param.name] = SMTBinding(smt: lowerExpr(arg.value, env: env, ctx: &ctx, hint: pTy), type: pTy)
+            subEnv[param.name] = SMTBinding(
+                smt: lowerCoercedExpr(arg.value, env: env, ctx: &ctx, targetType: pTy),
+                type: pTy
+            )
         }
         let safeKey = String(key.map { $0 == "." ? "_" : $0 })
         let prevEnc = ctx.enclosingType

@@ -253,14 +253,23 @@ extension Checker {
 
     private static func rewriteFunctionRefinements(
         _ fn: FunctionDecl,
+        enclosingType: String? = nil,
         tables: RefinementTables,
         diagnostics: inout [CheckDiagnostic]
     ) -> FunctionDecl {
         var extraRequires: [Expr] = []
         var extraEnsures: [Expr] = []
+        var paramScope = RefinementScope()
+        if let enc = enclosingType { paramScope.varStructType["self"] = enc }
         let newParams = fn.params.map { p -> ParamDecl in
             if let aName = aliasNameOf(p.type), let pPreds = tables.preds[aName] {
+                paramScope.varRefinement[p.name] = aName
                 for pred in pPreds { extraRequires.append(substRefinementVar(pred, replacement: .ident(p.name))) }
+            }
+            if case .named(let tn, _) = p.type {
+                paramScope.varStructType[p.name] = tn
+            } else if p.name == "self", let enc = enclosingType {
+                paramScope.varStructType["self"] = enc
             }
             return ParamDecl(
                 externalLabel: p.externalLabel,
@@ -304,7 +313,13 @@ extension Checker {
             params: newParams,
             returnType: fn.returnType.map { substAliasType($0, aliases: tables.aliases) },
             spec: newSpec,
-            body: rewriteBlockRefinements(fn.body, fnName: fn.name, tables: tables, diagnostics: &diagnostics)
+            body: rewriteBlockRefinements(
+                fn.body,
+                fnName: fn.name,
+                tables: tables,
+                initialScope: paramScope,
+                diagnostics: &diagnostics
+            )
         )
     }
 
@@ -319,6 +334,7 @@ extension Checker {
             isPacked: s.isPacked,
             isObservable: s.isObservable,
             isLocal: s.isLocal,
+            isImportedSpecialization: s.isImportedSpecialization,
             isolation: s.isolation,
             name: s.name,
             genericParams: s.genericParams,
@@ -333,7 +349,9 @@ extension Checker {
                     defaultValue: $0.defaultValue
                 )
             },
-            methods: s.methods.map { rewriteFunctionRefinements($0, tables: tables, diagnostics: &diagnostics) }
+            methods: s.methods.map {
+                rewriteFunctionRefinements($0, enclosingType: s.name, tables: tables, diagnostics: &diagnostics)
+            }
         )
     }
 
@@ -382,7 +400,9 @@ extension Checker {
                     defaultValue: $0.defaultValue
                 )
             },
-            methods: a.methods.map { rewriteFunctionRefinements($0, tables: tables, diagnostics: &diagnostics) }
+            methods: a.methods.map {
+                rewriteFunctionRefinements($0, enclosingType: a.name, tables: tables, diagnostics: &diagnostics)
+            }
         )
     }
 

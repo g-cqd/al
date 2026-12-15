@@ -133,6 +133,7 @@ extension Checker {
                     isPacked: spec.isPacked,
                     isObservable: spec.isObservable,
                     isLocal: spec.isLocal,
+                    isImportedSpecialization: spec.isImportedSpecialization,
                     isolation: spec.isolation,
                     name: spec.name,
                     genericParams: spec.genericParams,

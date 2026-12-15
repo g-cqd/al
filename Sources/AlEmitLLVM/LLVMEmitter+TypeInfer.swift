@@ -5,7 +5,8 @@ internal import AlParse
 extension LLVMEmitter {
     /// Operand type of a binary operator. A literal-only operand takes the other side's type; when both sides are
     /// literal-only, a comparison is evaluated as `i64` (the verifier uses the same rule) and arithmetic takes the
-    /// context's integer type, else `i64`.
+    /// context's integer type, else `i64`. When one non-literal side can losslessly widen to the other (e.g. `u8 +% u64`),
+    /// both operands promote to the wider type so zero truncation occurs!
     static func pickBinaryOperandType(
         _ op: BinaryOp? = nil,
         lhs: Expr,
@@ -18,7 +19,11 @@ extension LLVMEmitter {
             return hint.portableBitWidth != nil ? hint : .i64
         }
         if isLiteralOnly(lhs) { return inferExprType(rhs, ir: ir, hint: hint) }
-        return inferExprType(lhs, ir: ir, hint: hint)
+        let lt = inferExprType(lhs, ir: ir, hint: hint)
+        if isLiteralOnly(rhs) { return lt }
+        let rt = inferExprType(rhs, ir: ir, hint: hint)
+        if lt.canLosslesslyWiden(to: rt) { return rt }
+        return lt
     }
 
     static let comparisonOps: Set<BinaryOp> = [.eq, .ne, .lt, .le, .gt, .ge, .equiv]

@@ -86,6 +86,7 @@ extension Checker {
                     checkConcreteTypeCompatibility(
                         expected: lhsTy,
                         actual: rhsTy,
+                        actualExpr: val,
                         what: "assignment to '\(target)'",
                         ctx: &ctx
                     )
@@ -197,6 +198,7 @@ extension Checker {
             checkConcreteTypeCompatibility(
                 expected: fInfo.type,
                 actual: rhsTy,
+                actualExpr: val,
                 what: "assignment to '\(target).\(field)'",
                 ctx: &ctx
             )
@@ -290,6 +292,7 @@ extension Checker {
                 checkConcreteTypeCompatibility(
                     expected: declared,
                     actual: inferred,
+                    actualExpr: val,
                     what: "binding '\(name)'",
                     ctx: &ctx
                 )

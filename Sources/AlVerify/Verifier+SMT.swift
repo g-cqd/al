@@ -266,7 +266,7 @@ extension Verifier {
                     return nil
                 }
                 let ty = tyExpr.map(resolveScalarType) ?? inferExprType(val, env: env, hint: targetType)
-                let lowered = lowerExpr(val, env: env, ctx: &ctx, hint: ty)
+                let lowered = lowerCoercedExpr(val, env: env, ctx: &ctx, targetType: ty)
                 let sym = ctx.fresh(name)
                 ctx.decls.append("(declare-const \(sym) \(smtSort(for: ty)))")
                 ctx.assumptions.append("(assert (= \(sym) \(lowered)))")
@@ -274,7 +274,7 @@ extension Verifier {
                 return nil
             case .assign(let target, let op, let val):
                 guard let prev = env[target] else { return nil }
-                let rhs = lowerExpr(val, env: env, ctx: &ctx, hint: prev.type)
+                let rhs = lowerCoercedExpr(val, env: env, ctx: &ctx, targetType: prev.type)
                 emitAssignOverflowCheck(op: op, lhs: prev.smt, rhs: rhs, type: prev.type, ctx: &ctx)
                 let combined = lowerAssignOp(op, lhs: prev.smt, rhs: rhs)
                 let sym = ctx.fresh(target)

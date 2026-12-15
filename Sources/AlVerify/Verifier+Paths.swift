@@ -73,7 +73,11 @@ extension Verifier {
                     restoreScope(declared, outer: outerEnv, env: &env)
                     return outcome
                 }
-                value = outcome.value
+                let srcTy = inferExprType(trailing, env: env, hint: targetType, functions: ctx.functions)
+                value =
+                    isLiteralOnlyExpr(trailing)
+                    ? outcome.value
+                    : coerceBitVec(outcome.value, from: srcTy, to: targetType)
             }
         }
         runDefers(from: deferBase, thrown: false, env: &env, ctx: &ctx)
@@ -103,7 +107,9 @@ extension Verifier {
                         value = nil
                     } else {
                         let retHint = ctx.currentReturnType == .void ? targetType : ctx.currentReturnType
-                        value = lowerValueControl(expr, env: &env, ctx: &ctx, hint: retHint).value
+                        let raw = lowerValueControl(expr, env: &env, ctx: &ctx, hint: retHint).value
+                        let srcTy = inferExprType(expr, env: env, hint: retHint, functions: ctx.functions)
+                        value = isLiteralOnlyExpr(expr) ? raw : coerceBitVec(raw, from: srcTy, to: retHint)
                     }
                 }
                 recordExit(.returned, value: value, env: env, ctx: &ctx)
