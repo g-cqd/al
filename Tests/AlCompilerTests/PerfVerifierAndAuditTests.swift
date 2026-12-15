@@ -134,6 +134,77 @@ struct PerfVerifierAndAuditTests {
         #expect(changed?.status != .proven, "Written `self.value` MUST be havocked after `bumpLoop`!")
     }
 
+    @Test(
+        "RT-11 CRITICAL-1: Instance modular summary havocs fields mutated via `mut self.x` and nested `self`-rooted calls"
+    )
+    func testRT11MutSelfFieldArgAndNestedSelfCallsHavocked() throws {
+        // 1. Exact RT-11 reproducer: `bump(mut self.x)` inside a looping `mut self` method MUST havoc `self.x`!
+        let mutFieldSrc = """
+            proven mod probe.t8_rt11_mf
+            pub fun bump(mut v: u64) -> u64 spec { effects no_alloc, no_recursion } { v = 99; v }
+            pub struct Counter {
+                pub var x: u64
+                pub var y: u64
+                pub var keep: u64
+                pub fun sneakMutate(mut self) -> u64 spec { effects no_alloc, no_recursion } {
+                    var acc: u64 = 0
+                    for i in 0..4 { acc = acc +% i }
+                    let _r: u64 = bump(mut self.x)
+                    self.y = acc
+                    acc
+                }
+                pub fun proveLie(mut self) -> u64
+                spec { effects no_alloc, no_recursion; requires self.x == 1; ensures result == 1 } {
+                    let _k: u64 = self.sneakMutate()
+                    self.x
+                }
+                pub fun keepPreserved(mut self) -> u64
+                spec { effects no_alloc, no_recursion; requires self.keep == 7; ensures result == 7 } {
+                    let _k: u64 = self.sneakMutate()
+                    self.keep
+                }
+            }
+            """
+        let mfChecked = Checker.check(try Parser.parse(mutFieldSrc))
+        #expect(mfChecked.isValid)
+        let mfRep = Verifier.verify(mfChecked)
+        let lie = mfRep.receipts.first(where: { $0.functionName == "Counter.proveLie" })
+        let keep = mfRep.receipts.first(where: { $0.functionName == "Counter.keepPreserved" })
+        #expect(
+            lie?.status != .proven,
+            "RT-11 CRITICAL-1: `proveLie` MUST FAIL because `bump(mut self.x)` mutates `self.x`!"
+        )
+        #expect(keep?.status == .proven, "Truly untouched `self.keep` should remain proven")
+
+        // 2. Nested `self.sub.mutate()` inside a looping `mut self` method MUST conservatively havoc `self.*`!
+        let nestedSrc = """
+            proven mod probe.t8_rt11_nested
+            pub struct Inner {
+                pub var v: u64
+                pub fun mutate(mut self) spec { effects no_alloc, no_recursion } { self.v = 77 }
+            }
+            pub struct Outer {
+                pub var sub: Inner
+                pub fun sneakNested(mut self) -> u64 spec { effects no_alloc, no_recursion } {
+                    var acc: u64 = 0
+                    for i in 0..4 { acc = acc +% i }
+                    self.sub.mutate()
+                    acc
+                }
+                pub fun proveNestedLie(mut self) -> u64
+                spec { effects no_alloc, no_recursion; requires self.sub.v == 1; ensures result == 1 } {
+                    let _k: u64 = self.sneakNested()
+                    self.sub.v
+                }
+            }
+            """
+        let nChecked = Checker.check(try Parser.parse(nestedSrc))
+        #expect(nChecked.isValid)
+        let nRep = Verifier.verify(nChecked)
+        let nLie = nRep.receipts.first(where: { $0.functionName == "Outer.proveNestedLie" })
+        #expect(nLie?.status != .proven, "Nested `self.sub.mutate()` MUST havoc `self.sub.v`!")
+    }
+
     @Test("F4: Parallel CoverageAnalyzer returns deterministic sorted file order matching input files")
     func testParallelCoverageAnalyzerDeterministicOrder() throws {
         let repoRoot = URL(fileURLWithPath: #filePath)

@@ -10,8 +10,9 @@ extension Verifier {
     /// - Asserts every `spec.requires` at the call site using `subEnv` (including `self.<field>` and
     ///   struct-parameter fields).
     /// - Havocs every `mut Span` argument AND, for `mut self` methods, computes the exact frame of `self.<field>`
-    ///   written by the callee body (conservatively havocking ALL `self.<field>` if `self` is reassigned or
-    ///   passed mutably to any sub-call), preserving unmodified read-only fields like `self.capacity`.
+    ///   written or passed mutably by the callee body (conservatively havocking ALL `self.<field>` if `self` is
+    ///   reassigned, indexed, `@observable`, invokes a computed setter or any `self`-rooted method, or passes a
+    ///   deep `self`-rooted path mutably), preserving only provably unmodified fields like `self.capacity`.
     /// - Assumes `spec.ensures` ONLY for non-mutating (`!mutatesSelf`) scalar-returning verified methods without
     ///   contradictory contracts.
     static func tryInstanceModularSummary(
@@ -56,9 +57,15 @@ extension Verifier {
         }
         let mutatesSelf = entry.decl.params.contains { $0.name == "self" && $0.mode == .mut }
         if mutatesSelf {
-            let writtenFields = collectSelfWrittenFields(entry.decl.body)
+            let owner = ctx.enclosingType
+            let writtenFields = collectSelfWrittenFields(entry.decl.body, owner: owner, ctx: ctx)
             for (k, b) in call.selfBindings where k.hasPrefix("self.") {
-                if let written = writtenFields, !written.contains(k) { continue }
+                if let written = writtenFields,
+                    !written.contains(k),
+                    !written.contains(where: { k.hasPrefix("\($0).") })
+                {
+                    continue
+                }
                 let fresh = ctx.havoc(b.type, prefix: "post_\(safeKey)")
                 subEnv[k] = SMTBinding(smt: fresh, type: b.type)
             }
@@ -77,98 +84,180 @@ extension Verifier {
         return resSym
     }
 
-    /// Soundly collects the exact set of `"self.<field>"` bindings written anywhere in `block`.
-    /// Returns `nil` (conservative "all `self` fields may be modified") if `self` is reassigned as a whole,
-    /// passed as `mut`/`move` to any call, or invoked as the receiver of a sub-method call.
-    static func collectSelfWrittenFields(_ block: BlockExpr) -> Set<String>? {
+    private struct SelfWriteScanContext {
+        let owner: String?
+        let isObservable: Bool
+        let functions: [String: (decl: FunctionDecl, sig: FunctionSignature)]
+    }
+
+    /// Soundly collects the exact set of `"self.<field>"` bindings written or passed mutably anywhere in `block`.
+    /// Returns `nil` (conservative "all `self` fields may be modified") if `self` is `@observable`, invokes a
+    /// computed setter, is reassigned/indexed, is invoked as receiver of any `self`-rooted method call, or is
+    /// passed as `mut`/`move` (whole `self` or deep `self.<field>.<sub...>` path).
+    static func collectSelfWrittenFields(
+        _ block: BlockExpr,
+        owner: String? = nil,
+        ctx: SMTContext? = nil
+    ) -> Set<String>? {
+        let isObservable = owner.flatMap { ctx?.structLayouts[$0]?.isObservable } ?? false
+        if isObservable { return nil }
+        let scanCtx = SelfWriteScanContext(
+            owner: owner,
+            isObservable: isObservable,
+            functions: ctx?.functions ?? [:]
+        )
         var written: Set<String> = []
-        guard scanBlockForSelfWrites(block, into: &written) else { return nil }
+        guard scanBlockForSelfWrites(block, scanCtx: scanCtx, into: &written) else { return nil }
         return written
     }
 
-    private static func scanBlockForSelfWrites(_ block: BlockExpr, into written: inout Set<String>) -> Bool {
-        for stmt in block.statements where !scanStmtForSelfWrites(stmt, into: &written) {
+    private static func isSelfRooted(_ expr: Expr) -> Bool {
+        switch expr {
+            case .ident("self"):
+                return true
+            case .member(let base, _), .index(let base, _), .slice(let base, _, _, _),
+                .mutExpr(let base), .moveExpr(let base), .cast(let base, _):
+                return isSelfRooted(base)
+            default:
+                return false
+        }
+    }
+
+    /// Records a mutable/consuming target rooted at `self`.
+    /// - `self.<field>` (direct stored field without computed setter) -> inserts `"self.<field>"`, returns `true`.
+    /// - Whole `self`, computed setter target, or deep `self.<field>.<sub...>` -> returns `false` (havoc ALL `self.*`).
+    /// - Non-`self`-rooted target -> returns `true`.
+    private static func recordSelfMutation(
+        _ expr: Expr,
+        scanCtx: SelfWriteScanContext,
+        into written: inout Set<String>
+    ) -> Bool {
+        switch expr {
+            case .mutExpr(let inner), .moveExpr(let inner):
+                return recordSelfMutation(inner, scanCtx: scanCtx, into: &written)
+            case .ident("self"):
+                return false
+            case .member(.ident("self"), let field):
+                if let owner = scanCtx.owner, scanCtx.functions["\(owner).__set_\(field)"] != nil {
+                    return false
+                }
+                written.insert("self.\(field)")
+                return true
+            default:
+                return !isSelfRooted(expr)
+        }
+    }
+
+    private static func scanBlockForSelfWrites(
+        _ block: BlockExpr,
+        scanCtx: SelfWriteScanContext,
+        into written: inout Set<String>
+    ) -> Bool {
+        for stmt in block.statements where !scanStmtForSelfWrites(stmt, scanCtx: scanCtx, into: &written) {
             return false
         }
-        if let trailing = block.trailingExpr, !scanExprForSelfWrites(trailing, into: &written) {
+        if let trailing = block.trailingExpr,
+            !scanExprForSelfWrites(trailing, scanCtx: scanCtx, into: &written)
+        {
             return false
         }
         return true
     }
 
-    private static func scanStmtForSelfWrites(_ stmt: Stmt, into written: inout Set<String>) -> Bool {
+    private static func scanStmtForSelfWrites(
+        _ stmt: Stmt,
+        scanCtx: SelfWriteScanContext,
+        into written: inout Set<String>
+    ) -> Bool {
         switch stmt {
             case .letBind(_, _, let val), .asyncLetBind(_, _, let val), .ghostBind(_, _, let val),
                 .varBind(_, _, let val), .expr(let val), .throwStmt(let val):
-                return scanExprForSelfWrites(val, into: &written)
+                return scanExprForSelfWrites(val, scanCtx: scanCtx, into: &written)
             case .assign(let name, _, let val):
-                if name == "self" { return false }
-                return scanExprForSelfWrites(val, into: &written)
+                if name == "self" || name.hasPrefix("self.") { return false }
+                return scanExprForSelfWrites(val, scanCtx: scanCtx, into: &written)
             case .memberAssign(let base, let field, _, let val):
-                if base == "self" { written.insert("self.\(field)") }
-                return scanExprForSelfWrites(val, into: &written)
+                if base == "self" {
+                    if let owner = scanCtx.owner, scanCtx.functions["\(owner).__set_\(field)"] != nil {
+                        return false
+                    }
+                    written.insert("self.\(field)")
+                } else if base.hasPrefix("self.") {
+                    return false
+                }
+                return scanExprForSelfWrites(val, scanCtx: scanCtx, into: &written)
             case .indexAssign(let base, let idx, let val):
-                if base == "self" { return false }
-                return scanExprForSelfWrites(idx, into: &written) && scanExprForSelfWrites(val, into: &written)
+                if base == "self" || base.hasPrefix("self.") { return false }
+                return scanExprForSelfWrites(idx, scanCtx: scanCtx, into: &written)
+                    && scanExprForSelfWrites(val, scanCtx: scanCtx, into: &written)
             case .returnStmt(let opt):
-                return opt.map { scanExprForSelfWrites($0, into: &written) } ?? true
+                return opt.map { scanExprForSelfWrites($0, scanCtx: scanCtx, into: &written) } ?? true
             case .forRange(let fr):
-                return scanExprForSelfWrites(fr.start, into: &written)
-                    && scanExprForSelfWrites(fr.end, into: &written)
-                    && scanBlockForSelfWrites(fr.body, into: &written)
+                return scanExprForSelfWrites(fr.start, scanCtx: scanCtx, into: &written)
+                    && scanExprForSelfWrites(fr.end, scanCtx: scanCtx, into: &written)
+                    && scanBlockForSelfWrites(fr.body, scanCtx: scanCtx, into: &written)
             case .forIn(let fi):
-                return scanExprForSelfWrites(fi.collection, into: &written)
-                    && scanBlockForSelfWrites(fi.body, into: &written)
+                return scanExprForSelfWrites(fi.collection, scanCtx: scanCtx, into: &written)
+                    && scanBlockForSelfWrites(fi.body, scanCtx: scanCtx, into: &written)
             case .forCond(let fc):
-                return scanExprForSelfWrites(fc.cond, into: &written)
-                    && scanBlockForSelfWrites(fc.body, into: &written)
+                return scanExprForSelfWrites(fc.cond, scanCtx: scanCtx, into: &written)
+                    && scanBlockForSelfWrites(fc.body, scanCtx: scanCtx, into: &written)
             case .deferStmt(_, let body):
-                return scanBlockForSelfWrites(body, into: &written)
+                return scanBlockForSelfWrites(body, scanCtx: scanCtx, into: &written)
             case .breakStmt, .continueStmt:
                 return true
         }
     }
 
-    private static func scanExprForSelfWrites(_ expr: Expr, into written: inout Set<String>) -> Bool {
+    private static func scanExprForSelfWrites(
+        _ expr: Expr,
+        scanCtx: SelfWriteScanContext,
+        into written: inout Set<String>
+    ) -> Bool {
         switch expr {
             case .intLit, .bigIntLit, .floatLit, .boolLit, .charLit, .stringLit, .ident, .keyPath, .genericType:
                 return true
             case .unary(_, let inner), .tryExpr(let inner), .tryPropagate(let inner), .awaitExpr(let inner),
                 .cast(let inner, _), .spread(let inner):
-                return scanExprForSelfWrites(inner, into: &written)
+                return scanExprForSelfWrites(inner, scanCtx: scanCtx, into: &written)
             case .mutExpr(let inner), .moveExpr(let inner):
-                if case .ident("self") = inner { return false }
-                return scanExprForSelfWrites(inner, into: &written)
+                guard recordSelfMutation(inner, scanCtx: scanCtx, into: &written) else { return false }
+                return scanExprForSelfWrites(inner, scanCtx: scanCtx, into: &written)
             case .binary(_, let lhs, let rhs):
-                return scanExprForSelfWrites(lhs, into: &written) && scanExprForSelfWrites(rhs, into: &written)
+                return scanExprForSelfWrites(lhs, scanCtx: scanCtx, into: &written)
+                    && scanExprForSelfWrites(rhs, scanCtx: scanCtx, into: &written)
             case .range(let start, let end, _):
-                return scanExprForSelfWrites(start, into: &written) && scanExprForSelfWrites(end, into: &written)
+                return scanExprForSelfWrites(start, scanCtx: scanCtx, into: &written)
+                    && scanExprForSelfWrites(end, scanCtx: scanCtx, into: &written)
             case .member(let base, _):
-                return scanExprForSelfWrites(base, into: &written)
+                return scanExprForSelfWrites(base, scanCtx: scanCtx, into: &written)
             case .index(let base, let idx):
-                return scanExprForSelfWrites(base, into: &written) && scanExprForSelfWrites(idx, into: &written)
+                return scanExprForSelfWrites(base, scanCtx: scanCtx, into: &written)
+                    && scanExprForSelfWrites(idx, scanCtx: scanCtx, into: &written)
             case .slice(let base, let start, let end, _):
-                return scanExprForSelfWrites(base, into: &written)
-                    && (start.map { scanExprForSelfWrites($0, into: &written) } ?? true)
-                    && (end.map { scanExprForSelfWrites($0, into: &written) } ?? true)
+                return scanExprForSelfWrites(base, scanCtx: scanCtx, into: &written)
+                    && (start.map { scanExprForSelfWrites($0, scanCtx: scanCtx, into: &written) } ?? true)
+                    && (end.map { scanExprForSelfWrites($0, scanCtx: scanCtx, into: &written) } ?? true)
             case .call(let callee, _, let args):
-                if case .member(.ident("self"), _) = callee { return false }
-                if !scanExprForSelfWrites(callee, into: &written) { return false }
+                if case .member(let recv, _) = callee, isSelfRooted(recv) { return false }
+                if !scanExprForSelfWrites(callee, scanCtx: scanCtx, into: &written) { return false }
                 for arg in args {
-                    if arg.mode != .borrow, case .ident("self") = arg.value { return false }
-                    if !scanExprForSelfWrites(arg.value, into: &written) { return false }
+                    if arg.mode != .borrow, !recordSelfMutation(arg.value, scanCtx: scanCtx, into: &written) {
+                        return false
+                    }
+                    if !scanExprForSelfWrites(arg.value, scanCtx: scanCtx, into: &written) { return false }
                 }
                 return true
             case .ifExpr(let cond, let thenB, let elseB):
-                guard scanExprForSelfWrites(cond, into: &written),
-                    scanBlockForSelfWrites(thenB, into: &written)
+                guard scanExprForSelfWrites(cond, scanCtx: scanCtx, into: &written),
+                    scanBlockForSelfWrites(thenB, scanCtx: scanCtx, into: &written)
                 else { return false }
-                if let elseB { return scanBlockForSelfWrites(elseB, into: &written) }
+                if let elseB { return scanBlockForSelfWrites(elseB, scanCtx: scanCtx, into: &written) }
                 return true
             case .block(let b):
-                return scanBlockForSelfWrites(b, into: &written)
+                return scanBlockForSelfWrites(b, scanCtx: scanCtx, into: &written)
             case .arrayLit(let elems):
-                return elems.allSatisfy { scanExprForSelfWrites($0, into: &written) }
+                return elems.allSatisfy { scanExprForSelfWrites($0, scanCtx: scanCtx, into: &written) }
             default:
                 return false
         }
