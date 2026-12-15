@@ -63,7 +63,9 @@ extension LLVMEmitter {
                 let rawIdx = emitExpr(idxExpr, hint: .usize, into: &ir)
                 let idx = coerceValue(rawIdx, from: inferExprType(idxExpr, ir: ir, hint: .usize), to: .usize, into: &ir)
                 let elemBytes = max(bitWidth(spanElemTy) / 8, 1)
-                let neededElems = max(16 / elemBytes, 1)
+                let vecBytes = spec.lanes * max(bitWidth(spec.elem) / 8, 1)
+                let neededElems = max((vecBytes + elemBytes - 1) / elemBytes, 1)
+                var effIdx = idx
                 if ir.emitRuntimeChecks {
                     let hasCap = ir.fresh("vld_cap")
                     let maxOff = ir.fresh("vld_max")
@@ -71,9 +73,27 @@ extension LLVMEmitter {
                     let ok = ir.fresh("vld_ok")
                     ir.emit("\(hasCap) = icmp uge i64 \(bufLen), \(neededElems)")
                     ir.emit("\(maxOff) = sub i64 \(bufLen), \(neededElems)")
-                    ir.emit("\(inRange) = icmp ule i64 \(idx), \(maxOff)")
+                    ir.emit("\(inRange) = icmp ule i64 \(effIdx), \(maxOff)")
                     ir.emit("\(ok) = and i1 \(hasCap), \(inRange)")
                     emitTrapGuard(cond: ok, into: &ir)
+                }
+                if ir.isConstantTime && !isSimdConstIndex(idxExpr) {
+                    let hasCap = ir.fresh("slh_vcap")
+                    let maxOff = ir.fresh("slh_vmax")
+                    let inRange = ir.fresh("slh_vin")
+                    let ok = ir.fresh("slh_vok")
+                    let maskedIdx = ir.fresh("slh_idx")
+                    ir.emit("\(hasCap) = icmp uge i64 \(bufLen), \(neededElems)")
+                    ir.emit("\(maxOff) = sub i64 \(bufLen), \(neededElems)")
+                    ir.emit("\(inRange) = icmp ule i64 \(effIdx), \(maxOff)")
+                    ir.emit("\(ok) = and i1 \(hasCap), \(inRange)")
+                    ir.emit("\(maskedIdx) = select i1 \(ok), i64 \(effIdx), i64 0")
+                    if ir.platform == .linuxX86_64 {
+                        ir.emit("call void asm sideeffect \"lfence\", \"\"()")
+                    } else {
+                        ir.emit("call void asm sideeffect \"csdb\", \"\"()")
+                    }
+                    effIdx = maskedIdx
                 }
                 let ptrElemTy = llvmType(spanElemTy)
                 let gep = ir.fresh("vptr")
@@ -81,11 +101,20 @@ extension LLVMEmitter {
                 let align =
                     exprMayBeUnalignedSpan(args[0].value, ir: ir)
                     ? 1 : elemBytes
-                ir.emit("\(gep) = getelementptr inbounds \(ptrElemTy), ptr \(bufPtr), i64 \(idx)")
+                ir.emit("\(gep) = getelementptr inbounds \(ptrElemTy), ptr \(bufPtr), i64 \(effIdx)")
                 ir.emit("\(loaded) = load \(vTy), ptr \(gep), align \(align)")
                 return loaded
             default:
                 return nil
+        }
+    }
+
+    private static func isSimdConstIndex(_ expr: Expr) -> Bool {
+        switch expr {
+            case .intLit: return true
+            case .cast(let inner, _): return isSimdConstIndex(inner)
+            case .binary(_, let lhs, let rhs): return isSimdConstIndex(lhs) && isSimdConstIndex(rhs)
+            default: return false
         }
     }
 
@@ -136,7 +165,8 @@ extension LLVMEmitter {
                 let rawIdx = emitExpr(idxExpr, hint: .usize, into: &ir)
                 let idx = coerceValue(rawIdx, from: inferExprType(idxExpr, ir: ir, hint: .usize), to: .usize, into: &ir)
                 let elemBytes = max(bitWidth(spanElemTy) / 8, 1)
-                let neededElems = max(16 / elemBytes, 1)
+                let vecBytes = op.lanes * max(bitWidth(op.elem) / 8, 1)
+                let neededElems = max((vecBytes + elemBytes - 1) / elemBytes, 1)
                 if ir.emitRuntimeChecks {
                     let hasCap = ir.fresh("vst_cap")
                     let maxOff = ir.fresh("vst_max")
@@ -411,12 +441,45 @@ extension LLVMEmitter {
         into ir: inout IRBuilder
     ) -> String {
         if method == "rotate_lanes" {
-            guard op.lanes == 4, case .intLit(let shift) = args.first?.value else { return op.lhs }
-            let s = ((Int(shift) % 4) + 4) % 4
-            let idxs = (0 ..< 4).map { "i32 \(($0 + s) % 4)" }.joined(separator: ", ")
-            let res = ir.fresh("vrl")
-            ir.emit("\(res) = shufflevector \(op.vTy) \(op.lhs), \(op.vTy) poison, <4 x i32> <\(idxs)>")
-            return res
+            guard op.lanes == 4, let shiftExpr = args.first?.value else { return op.lhs }
+            if case .intLit(let shift) = shiftExpr {
+                let s = ((Int(shift) % 4) + 4) % 4
+                if s == 0 { return op.lhs }
+                let idxs = (0 ..< 4).map { "i32 \(($0 + s) % 4)" }.joined(separator: ", ")
+                let res = ir.fresh("vrl")
+                ir.emit("\(res) = shufflevector \(op.vTy) \(op.lhs), \(op.vTy) poison, <4 x i32> <\(idxs)>")
+                return res
+            }
+            // Branchless dynamic lane rotation (`shift & 3`): 3 constant shuffles + 2-level select (CT-safe!).
+            let rawS = emitExpr(shiftExpr, hint: .u32, into: &ir)
+            let s32 = coerceValue(rawS, from: inferExprType(shiftExpr, ir: ir, hint: .u32), to: .u32, into: &ir)
+            let bit0 = ir.fresh("vrl_b0")
+            let bit1 = ir.fresh("vrl_b1")
+            let c0 = ir.fresh("vrl_c0")
+            let c1 = ir.fresh("vrl_c1")
+            let r1 = ir.fresh("vrl_1")
+            let r2 = ir.fresh("vrl_2")
+            let r3 = ir.fresh("vrl_3")
+            let lo = ir.fresh("vrl_lo")
+            let hi = ir.fresh("vrl_hi")
+            let out = ir.fresh("vrl_dyn")
+            ir.emit("\(bit0) = and i32 \(s32), 1")
+            ir.emit("\(c0) = icmp ne i32 \(bit0), 0")
+            ir.emit("\(bit1) = and i32 \(s32), 2")
+            ir.emit("\(c1) = icmp ne i32 \(bit1), 0")
+            ir.emit(
+                "\(r1) = shufflevector \(op.vTy) \(op.lhs), \(op.vTy) poison, <4 x i32> <i32 1, i32 2, i32 3, i32 0>"
+            )
+            ir.emit(
+                "\(r2) = shufflevector \(op.vTy) \(op.lhs), \(op.vTy) poison, <4 x i32> <i32 2, i32 3, i32 0, i32 1>"
+            )
+            ir.emit(
+                "\(r3) = shufflevector \(op.vTy) \(op.lhs), \(op.vTy) poison, <4 x i32> <i32 3, i32 0, i32 1, i32 2>"
+            )
+            ir.emit("\(lo) = select i1 \(c0), \(op.vTy) \(r1), \(op.vTy) \(op.lhs)")
+            ir.emit("\(hi) = select i1 \(c0), \(op.vTy) \(r3), \(op.vTy) \(r2)")
+            ir.emit("\(out) = select i1 \(c1), \(op.vTy) \(hi), \(op.vTy) \(lo)")
+            return out
         }
         guard op.lanes == 16, op.elem == .u8, let idxExpr = args.first?.value else { return op.lhs }
         let idxVec = emitExpr(idxExpr, hint: op.simdTy, into: &ir)
@@ -431,34 +494,6 @@ extension LLVMEmitter {
             return res
         }
         return emitPortableTbl16(table: op.lhs, indices: idxVec, into: &ir)
-    }
-
-    /// Portable 16-byte SIMD lookup (`table[indices[i]]`, `0` if `indices[i] >= 16`) for non-ARM64 targets.
-    private static func emitPortableTbl16(table: String, indices: String, into ir: inout IRBuilder) -> String {
-        let tabSlot = ir.fresh("vtbl_tab")
-        ir.emit("\(tabSlot) = alloca <16 x i8>, align 16")
-        ir.emit("store <16 x i8> \(table), ptr \(tabSlot), align 16")
-        var acc = "zeroinitializer"
-        for lane in 0 ..< 16 {
-            let idx = ir.fresh("vt_i")
-            let inRange = ir.fresh("vt_ok")
-            let clamped = ir.fresh("vt_ci")
-            let idx64 = ir.fresh("vt_64")
-            let gep = ir.fresh("vt_p")
-            let byte = ir.fresh("vt_b")
-            let sel = ir.fresh("vt_v")
-            let next = ir.fresh("vt_a")
-            ir.emit("\(idx) = extractelement <16 x i8> \(indices), i32 \(lane)")
-            ir.emit("\(inRange) = icmp ult i8 \(idx), 16")
-            ir.emit("\(clamped) = select i1 \(inRange), i8 \(idx), i8 0")
-            ir.emit("\(idx64) = zext i8 \(clamped) to i64")
-            ir.emit("\(gep) = getelementptr inbounds i8, ptr \(tabSlot), i64 \(idx64)")
-            ir.emit("\(byte) = load i8, ptr \(gep), align 1")
-            ir.emit("\(sel) = select i1 \(inRange), i8 \(byte), i8 0")
-            ir.emit("\(next) = insertelement <16 x i8> \(acc), i8 \(sel), i32 \(lane)")
-            acc = next
-        }
-        return acc
     }
 
     private static func emitSimdSplat(expr: Expr, lanes: Int, elem: AlType, into ir: inout IRBuilder) -> String {

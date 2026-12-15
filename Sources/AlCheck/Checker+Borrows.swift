@@ -57,6 +57,60 @@ extension Checker {
         return retTy
     }
 
+    static func checkConstantTimeIntrinsic(
+        method: String,
+        args: [CallArg],
+        ctx: inout FunctionContext
+    ) -> AlType? {
+        switch method {
+            case "begin_timing_safe": return .u64
+            case "is_dit_enabled": return .bool
+            case "select_u64": return .u64
+            case "select_u32": return .u32
+            case "wipe", "end_timing_safe": return .void
+            case "barrier":
+                if let first = args.first?.value { return checkExpr(first, ctx: &ctx) }
+                return .u64
+            default: return nil
+        }
+    }
+
+    static func checkSimdInstanceType(
+        lanes: Int,
+        elem: AlType,
+        method: String,
+        argTypes: [AlType] = [],
+        ctx: inout FunctionContext
+    ) -> AlType {
+        switch method {
+            case "store": return .void
+            case "lane", "reduce_add", "reduce_or", "reduce_xor": return elem
+            case "any_nonzero", "all_zero": return .bool
+            case "movemask":
+                if !(lanes == 16 && elem.unwrappedSecret == .u8) {
+                    ctx.error("'movemask()' is only supported on 'Simd16<u8>' (not 'Simd\(lanes)<\(elem)>')")
+                }
+                return .u32
+            case "tbl":
+                if !(lanes == 16 && elem.unwrappedSecret == .u8) {
+                    ctx.error("'tbl()' is only supported on 'Simd16<u8>' (not 'Simd\(lanes)<\(elem)>')")
+                } else if argTypes.count != 1 || argTypes[0].unwrappedSecret != .simd(lanes: 16, elem: .u8) {
+                    let got = argTypes.first.map { "\($0.unwrappedSecret)" } ?? "none"
+                    ctx.error("'Simd16<u8>.tbl()' requires 1 'Simd16<u8>' argument, got '\(got)'")
+                }
+                return .simd(lanes: 16, elem: .u8)
+            case "rotate_lanes":
+                if lanes != 4 {
+                    ctx.error("'rotate_lanes()' is only supported on 'Simd4<T>' (not 'Simd\(lanes)<\(elem)>')")
+                } else if argTypes.count != 1 || !argTypes[0].unwrappedSecret.isInt {
+                    let got = argTypes.first.map { "\($0.unwrappedSecret)" } ?? "none"
+                    ctx.error("'rotate_lanes()' requires 1 integer shift argument, got '\(got)'")
+                }
+                return .simd(lanes: lanes, elem: elem)
+            default: return .simd(lanes: lanes, elem: elem)
+        }
+    }
+
     static func isNonEscapingType(_ ty: AlType, ctx: FunctionContext) -> Bool {
         if case .span = ty.unwrappedSecret { return true }
         if let sName = structTypeName(ty), ctx.structLayouts[sName]?.isLocal == true { return true }

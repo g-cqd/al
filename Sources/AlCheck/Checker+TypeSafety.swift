@@ -205,25 +205,6 @@ extension Checker {
         return .simd(lanes: lanes, elem: elem)
     }
 
-    static func checkSimdInstanceType(
-        lanes: Int,
-        elem: AlType,
-        method: String,
-        ctx: inout FunctionContext
-    ) -> AlType {
-        switch method {
-            case "store": return .void
-            case "lane", "reduce_add", "reduce_or", "reduce_xor": return elem
-            case "any_nonzero", "all_zero": return .bool
-            case "movemask":
-                if !(lanes == 16 && elem.unwrappedSecret == .u8) {
-                    ctx.error("'movemask()' is only supported on 'Simd16<u8>' (not 'Simd\(lanes)<\(elem)>')")
-                }
-                return .u32
-            default: return .simd(lanes: lanes, elem: elem)
-        }
-    }
-
     static func verifyLinearThrowSafety(ctx: inout FunctionContext) {
         if ctx.catchDepth == 0 {
             verifyLinearExitSafety(isErrorExit: true, returningName: nil, ctx: &ctx)

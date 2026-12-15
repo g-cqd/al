@@ -223,34 +223,8 @@ extension Verifier {
         ctx: inout SMTContext,
         hint: AlType
     ) -> String? {
-        if case .member(.genericType(let simdBase, _), "load") = callee,
-            simdBase == "Simd2" || simdBase == "Simd4" || simdBase == "Simd16",
-            args.count >= 2
-        {
-            emitSimdSpanBoundsCheck(
-                spanArg: args[0].value,
-                idxArg: args[1].value,
-                name: "simd_load_in_bounds",
-                env: env,
-                ctx: &ctx
-            )
-            return ctx.havoc(hint, prefix: "simd_ld")
-        }
-        if case .member(let recv, "store") = callee, args.count >= 2 {
-            // Lower receiver first (so nested `.load(...)` inside `Simd16.load(...).xor(...).store(...)` is checked!),
-            // then assert 16-byte SIMD store bounds and havoc mutated span contents!
-            _ = lowerExpr(recv, env: env, ctx: &ctx, hint: .u64)
-            emitSimdSpanBoundsCheck(
-                spanArg: args[0].value,
-                idxArg: args[1].value,
-                name: "simd_store_in_bounds",
-                env: env,
-                ctx: &ctx
-            )
-            if let spanName = extractSpanIdent(args[0].value), let elem = ctx.spanElemTypes[spanName] {
-                ctx.havocSpanContents(spanName, elemType: elem)
-            }
-            return "(_ bv0 64)"
+        if let simdRes = lowerSimdBuiltinCall(callee: callee, args: args, env: env, ctx: &ctx, hint: hint) {
+            return simdRes
         }
         if case .member(let recv, let method) = callee, method != "store" {
             // If the receiver itself is a chained SIMD call (`Simd4<u32>.load(...).lane(0)` or `.xor(...)`),

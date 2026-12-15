@@ -1,4 +1,5 @@
 import AlCheck
+import AlEmitC
 import AlEmitLLVM
 import AlLink
 import AlParse
@@ -267,9 +268,12 @@ struct LLVMCodegenOptimizationTests {
         #expect(simdChecked.isValid, "unexpected errors: \(simdChecked.diagnostics)")
         #expect(try LLVMOrcSession.runMain(checked: simdChecked) == 0)
     }
+}
 
-    @Test("16-byte SIMD load/store bounds are enforced by FormalSAT (proven) AND runtime @llvm.trap() (draft)")
-    func simdLoadStoreBoundsEnforcement() throws {
+@Suite("SIMD Bounds, Dynamic Lane Rotate, tbl Validation & C11 Single-Eval Bits (RT-3)")
+struct LLVMSimdSafetyAndRT3Tests {
+    @Test("SIMD load/store bounds (exact vector width + fail-closed slice), dynamic rotate_lanes, tbl check & C11 Bits")
+    func simdLoadStoreBoundsAndRt3Fixes() throws {
         let badSimdLoad = """
             proven mod probe.simd_oob_load
             pub fun badLoad(_ buf: Span<u8>) -> u32 spec { effects no_alloc, no_recursion; requires buf.count >= 4 } {
@@ -290,5 +294,58 @@ struct LLVMCodegenOptimizationTests {
         let draftSimdIR = LLVMEmitter.emit(Checker.check(try Parser.parse(draftSimdLoad)))
         #expect(draftSimdIR.contains("icmp uge i64 %buf.count, 16"))
         #expect(draftSimdIR.contains("call void @llvm.trap()"))
+
+        // RT-3 HIGH-2 (dynamic rotate_lanes), HIGH-3 (tbl type check), MEDIUM-4 (C11 single-eval Bits helpers):
+        let badTbl = """
+            mod probe.rt3_tbl
+            pub fun bad() -> Simd16<u8> {
+                let tab: Simd16<u8> = Simd16<u8>.splat(7)
+                tab.tbl(42)
+            }
+            """
+        let badTblChecked = Checker.check(try Parser.parse(badTbl))
+        #expect(!badTblChecked.isValid)
+        #expect(badTblChecked.diagnostics.contains { $0.message.contains("requires 1 'Simd16<u8>' argument") })
+
+        let dynRotSrc = """
+            proven mod probe.rt3_dynrot
+            pub fun rotDyn(_ shift: u32) -> u32 spec { effects no_alloc, no_recursion } {
+                var buf = Span<u32>(capacity: 4); buf[0] = 10; buf[1] = 20; buf[2] = 30; buf[3] = 40
+                Simd4<u32>.load(buf, at: 0).rotate_lanes(shift).lane(0)
+            }
+            pub fun main() -> i32 spec { effects no_alloc, no_recursion } {
+                (rotDyn(0) == 10 && rotDyn(1) == 20 && rotDyn(2) == 30 && rotDyn(3) == 40 && rotDyn(5) == 20) ? 0 : 1
+            }
+            """
+        let dynRotChecked = Checker.check(try Parser.parse(dynRotSrc))
+        #expect(dynRotChecked.isValid, "unexpected errors: \(dynRotChecked.diagnostics)")
+        #expect(try LLVMOrcSession.runMain(checked: dynRotChecked) == 0)
+
+        let cBitsSrc = """
+            mod probe.rt3_cbits
+            pub fun f(_ x: u32) -> u32 { Bits.trailingZeros32(x) +% Bits.rotateLeft32(x, 7) }
+            """
+        let cOut = CEmitter.emit(Checker.check(try Parser.parse(cBitsSrc)))
+        #expect(cOut.contains("al_ctz32((uint32_t)(x))"))
+        #expect(cOut.contains("al_rotl32((uint32_t)(x), (uint32_t)(7))"))
+
+        // b2d72d2 follow-up: slice/non-ident SIMD load fail-closed + wide Simd4<u64> (32-byte) bounds!
+        let sliceOob = """
+            proven mod probe.simd_slice_oob
+            pub fun badSlice(_ big: Span<u8>) -> u32 spec { effects no_alloc, no_recursion; requires big.count >= 64 } {
+                Simd4<u32>.load(big[0..4], at: 0).lane(0)
+            }
+            """
+        let sliceReport = Verifier.verify(Checker.check(try Parser.parse(sliceOob)))
+        #expect(!sliceReport.allProven)
+
+        let wideSimdOob = """
+            proven mod probe.simd_wide_oob
+            pub fun badWide(_ buf: Span<u8>) -> u64 spec { effects no_alloc, no_recursion; requires buf.count >= 16 } {
+                Simd4<u64>.load(buf, at: 0).lane(0)
+            }
+            """
+        let wideReport = Verifier.verify(Checker.check(try Parser.parse(wideSimdOob)))
+        #expect(!wideReport.allProven)
     }
 }

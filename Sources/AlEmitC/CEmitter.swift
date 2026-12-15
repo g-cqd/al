@@ -52,6 +52,14 @@ public enum CEmitter {
             __int128 p = (__int128)a * (__int128)b;
             return p > INT64_MAX ? INT64_MAX : (p < INT64_MIN ? INT64_MIN : (int64_t)p);
         }
+        static inline uint32_t al_ctz32(uint32_t x) { return x == 0u ? 32u : (uint32_t)__builtin_ctz(x); }
+        static inline uint64_t al_ctz64(uint64_t x) { return x == 0ULL ? 64ULL : (uint64_t)__builtin_ctzll(x); }
+        static inline uint32_t al_clz32(uint32_t x) { return x == 0u ? 32u : (uint32_t)__builtin_clz(x); }
+        static inline uint64_t al_clz64(uint64_t x) { return x == 0ULL ? 64ULL : (uint64_t)__builtin_clzll(x); }
+        static inline uint32_t al_rotl32(uint32_t x, uint32_t n) { uint32_t s = n & 31u; return s == 0u ? x : ((x << s) | (x >> (32u - s))); }
+        static inline uint64_t al_rotl64(uint64_t x, uint64_t n) { uint64_t s = n & 63ULL; return s == 0ULL ? x : ((x << s) | (x >> (64ULL - s))); }
+        static inline uint32_t al_rotr32(uint32_t x, uint32_t n) { uint32_t s = n & 31u; return s == 0u ? x : ((x >> s) | (x << (32u - s))); }
+        static inline uint64_t al_rotr64(uint64_t x, uint64_t n) { uint64_t s = n & 63ULL; return s == 0ULL ? x : ((x >> s) | (x << (64ULL - s))); }
         #define AL_CT_BARRIER(T, x) ({ T __al_v = (x); __asm__ volatile("" : "+r"(__al_v) : : "memory"); __al_v; })
         static inline uint8_t al_ct_barrier_u8(uint8_t x) { return AL_CT_BARRIER(uint8_t, x); }
         static inline uint16_t al_ct_barrier_u16(uint16_t x) { return AL_CT_BARRIER(uint16_t, x); }

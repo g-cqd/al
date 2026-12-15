@@ -248,7 +248,12 @@ public enum ConstantTimeIRAuditor {
         let out = AlProcess.run("/usr/bin/objdump", args: ["-d", objectPath], captureStdout: true, captureStderr: false)
         guard out.status == 0 else { return [] }
         let disasm = out.stdout
-        let targetNames = Set(ctSymbols.map { $0.replacingOccurrences(of: ".", with: "__") })
+        var targetNames = Set<String>()
+        for sym in ctSymbols {
+            let mangled = sym.replacingOccurrences(of: ".", with: "__")
+            targetNames.insert(mangled)
+            targetNames.insert("\(mangled)__al_ct_inner")
+        }
 
         var activeFn: String?
         var violations: [ConstantTimeIRViolation] = []

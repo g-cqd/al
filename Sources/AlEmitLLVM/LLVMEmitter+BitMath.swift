@@ -6,6 +6,34 @@ internal import AlParse
 /// `@llvm.bswap`, `@llvm.fma`) -> single-cycle ARM64 (`rbit+clz`, `clz`, `cnt`, `extr`, `rev`, `fmadd`)
 /// and x86-64 (`tzcnt`, `lzcnt`, `popcnt`, `rol`/`ror`, `bswap`, `vfmadd`) instructions.
 extension LLVMEmitter {
+    /// Portable 16-byte SIMD lookup (`table[indices[i]]`, `0` if `indices[i] >= 16`) for non-ARM64 targets.
+    static func emitPortableTbl16(table: String, indices: String, into ir: inout IRBuilder) -> String {
+        let tabSlot = ir.fresh("vtbl_tab")
+        ir.emit("\(tabSlot) = alloca <16 x i8>, align 16")
+        ir.emit("store <16 x i8> \(table), ptr \(tabSlot), align 16")
+        var acc = "zeroinitializer"
+        for lane in 0 ..< 16 {
+            let idx = ir.fresh("vt_i")
+            let inRange = ir.fresh("vt_ok")
+            let clamped = ir.fresh("vt_ci")
+            let idx64 = ir.fresh("vt_64")
+            let gep = ir.fresh("vt_p")
+            let byte = ir.fresh("vt_b")
+            let sel = ir.fresh("vt_v")
+            let next = ir.fresh("vt_a")
+            ir.emit("\(idx) = extractelement <16 x i8> \(indices), i32 \(lane)")
+            ir.emit("\(inRange) = icmp ult i8 \(idx), 16")
+            ir.emit("\(clamped) = select i1 \(inRange), i8 \(idx), i8 0")
+            ir.emit("\(idx64) = zext i8 \(clamped) to i64")
+            ir.emit("\(gep) = getelementptr inbounds i8, ptr \(tabSlot), i64 \(idx64)")
+            ir.emit("\(byte) = load i8, ptr \(gep), align 1")
+            ir.emit("\(sel) = select i1 \(inRange), i8 \(byte), i8 0")
+            ir.emit("\(next) = insertelement <16 x i8> \(acc), i8 \(sel), i32 \(lane)")
+            acc = next
+        }
+        return acc
+    }
+
     static func tryEmitHardwareBitOrMathCall(
         callee: Expr,
         args: [CallArg],

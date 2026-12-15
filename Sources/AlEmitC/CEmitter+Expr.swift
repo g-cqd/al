@@ -186,36 +186,19 @@ extension CEmitter {
         let a1 =
             args.count >= 2 ? emitExpr(args[1].value, isCT: isCT, structNames: structNames, varTypes: varTypes) : "0"
         switch method {
-            case "trailingZeros32":
-                return "((uint32_t)((\(a0)) == 0u ? 32u : (uint32_t)__builtin_ctz((uint32_t)(\(a0)))))"
-            case "trailingZeros64":
-                return "((uint64_t)((\(a0)) == 0ULL ? 64ULL : (uint64_t)__builtin_ctzll((uint64_t)(\(a0)))))"
-            case "leadingZeros32":
-                return "((uint32_t)((\(a0)) == 0u ? 32u : (uint32_t)__builtin_clz((uint32_t)(\(a0)))))"
-            case "leadingZeros64":
-                return "((uint64_t)((\(a0)) == 0ULL ? 64ULL : (uint64_t)__builtin_clzll((uint64_t)(\(a0)))))"
-            case "popcount32":
-                return "((uint32_t)__builtin_popcount((uint32_t)(\(a0))))"
-            case "popcount64":
-                return "((uint64_t)__builtin_popcountll((uint64_t)(\(a0))))"
-            case "byteSwap32":
-                return "((uint32_t)__builtin_bswap32((uint32_t)(\(a0))))"
-            case "byteSwap64":
-                return "((uint64_t)__builtin_bswap64((uint64_t)(\(a0))))"
-            case "rotateLeft32":
-                return
-                    "((uint32_t)((((uint32_t)(\(a0))) << (((uint32_t)(\(a1))) & 31u)) | (((uint32_t)(\(a0))) >> ((32u - (((uint32_t)(\(a1))) & 31u)) & 31u))))"
-            case "rotateLeft64":
-                return
-                    "((uint64_t)((((uint64_t)(\(a0))) << (((uint64_t)(\(a1))) & 63ULL)) | (((uint64_t)(\(a0))) >> ((64ULL - (((uint64_t)(\(a1))) & 63ULL)) & 63ULL))))"
-            case "rotateRight32":
-                return
-                    "((uint32_t)((((uint32_t)(\(a0))) >> (((uint32_t)(\(a1))) & 31u)) | (((uint32_t)(\(a0))) << ((32u - (((uint32_t)(\(a1))) & 31u)) & 31u))))"
-            case "rotateRight64":
-                return
-                    "((uint64_t)((((uint64_t)(\(a0))) >> (((uint64_t)(\(a1))) & 63ULL)) | (((uint64_t)(\(a0))) << ((64ULL - (((uint64_t)(\(a1))) & 63ULL)) & 63ULL))))"
-            default:
-                return "0"
+            case "trailingZeros32": return "al_ctz32((uint32_t)(\(a0)))"
+            case "trailingZeros64": return "al_ctz64((uint64_t)(\(a0)))"
+            case "leadingZeros32": return "al_clz32((uint32_t)(\(a0)))"
+            case "leadingZeros64": return "al_clz64((uint64_t)(\(a0)))"
+            case "popcount32": return "((uint32_t)__builtin_popcount((uint32_t)(\(a0))))"
+            case "popcount64": return "((uint64_t)__builtin_popcountll((uint64_t)(\(a0))))"
+            case "byteSwap32": return "((uint32_t)__builtin_bswap32((uint32_t)(\(a0))))"
+            case "byteSwap64": return "((uint64_t)__builtin_bswap64((uint64_t)(\(a0))))"
+            case "rotateLeft32": return "al_rotl32((uint32_t)(\(a0)), (uint32_t)(\(a1)))"
+            case "rotateLeft64": return "al_rotl64((uint64_t)(\(a0)), (uint64_t)(\(a1)))"
+            case "rotateRight32": return "al_rotr32((uint32_t)(\(a0)), (uint32_t)(\(a1)))"
+            case "rotateRight64": return "al_rotr64((uint64_t)(\(a0)), (uint64_t)(\(a1)))"
+            default: return "0"
         }
     }
 

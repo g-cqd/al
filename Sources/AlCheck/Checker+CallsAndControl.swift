@@ -2,24 +2,6 @@ internal import AlParse
 
 /// Intrinsic resolution (`Simd*`, `ConstantTime`, `ObjC`), call checking, binary/cast ops, and `if`/`switch` control flow.
 extension Checker {
-    static func checkConstantTimeIntrinsic(
-        method: String,
-        args: [CallArg],
-        ctx: inout FunctionContext
-    ) -> AlType? {
-        switch method {
-            case "begin_timing_safe": return .u64
-            case "is_dit_enabled": return .bool
-            case "select_u64": return .u64
-            case "select_u32": return .u32
-            case "wipe", "end_timing_safe": return .void
-            case "barrier":
-                if let first = args.first?.value { return checkExpr(first, ctx: &ctx) }
-                return .u64
-            default: return nil
-        }
-    }
-
     private static func checkBuiltinStaticType(
         baseName: String,
         methodName: String,
@@ -135,7 +117,14 @@ extension Checker {
                     return (intrinsic, nil)
                 }
                 if let localTy = ctx.env[baseName], case .simd(let lanes, let elem) = localTy.unwrappedSecret {
-                    return (checkSimdInstanceType(lanes: lanes, elem: elem, method: methodName, ctx: &ctx), nil)
+                    let r = checkSimdInstanceType(
+                        lanes: lanes,
+                        elem: elem,
+                        method: methodName,
+                        argTypes: argTypes,
+                        ctx: &ctx
+                    )
+                    return (r, nil)
                 }
                 if ctx.enumLayouts[baseName]?.case(methodName) != nil {
                     checkEnumConstructorSafety(
@@ -162,7 +151,12 @@ extension Checker {
                 }
                 return (nil, "\(baseName).\(methodName)")
             case .member(let baseExpr, let methodName):
-                return resolveChainedMemberCallee(baseExpr: baseExpr, methodName: methodName, ctx: &ctx)
+                return resolveChainedMemberCallee(
+                    baseExpr: baseExpr,
+                    methodName: methodName,
+                    argTypes: argTypes,
+                    ctx: &ctx
+                )
             default:
                 return (nil, nil)
         }
@@ -171,11 +165,13 @@ extension Checker {
     private static func resolveChainedMemberCallee(
         baseExpr: Expr,
         methodName: String,
+        argTypes: [AlType],
         ctx: inout FunctionContext
     ) -> (AlType?, String?) {
         let bTy = checkExpr(baseExpr, ctx: &ctx)
         if case .simd(let lanes, let elem) = bTy.unwrappedSecret {
-            return (checkSimdInstanceType(lanes: lanes, elem: elem, method: methodName, ctx: &ctx), nil)
+            let r = checkSimdInstanceType(lanes: lanes, elem: elem, method: methodName, argTypes: argTypes, ctx: &ctx)
+            return (r, nil)
         }
         if let ownerType = structTypeName(bTy), ctx.fnSigs["\(ownerType).\(methodName)"] != nil {
             return (nil, "\(ownerType).\(methodName)")
