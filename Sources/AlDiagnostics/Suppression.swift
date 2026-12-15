@@ -166,9 +166,9 @@ public struct FindingFilter: Sendable {
         let rest = line[marker.upperBound...]
         guard let dashes = rest.firstRange(of: "--") else { return nil }
         let rules = rest[..<dashes.lowerBound].split(whereSeparator: { $0 == " " || $0 == "," }).map(String.init)
-        let reason = rest[dashes.upperBound...].trimmingPrefix(" ")
+        let reason = rest[dashes.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
         guard rules.contains(rule) || rules.contains("all"), !reason.isEmpty else { return nil }
-        return String(reason)
+        return reason
     }
 }
 

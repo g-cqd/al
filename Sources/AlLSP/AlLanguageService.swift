@@ -1,5 +1,6 @@
 public import AemiJSON
 public import AemiLSP
+internal import Dispatch
 internal import Synchronization
 
 /// `al` Language Service built directly on top of the Aemi family's ``AemiLSP.LanguageServer``
@@ -17,7 +18,16 @@ public final class AlLanguageService: LanguageService {
         let task: Task<Void, Never>
     }
 
+    /// Dedicated non-cooperative queue for CPU-bound FormalSAT verification so heavy SMT jobs
+    /// never starve Swift Concurrency's cooperative thread pool (F10b).
+    private static let verifyQueue = DispatchQueue(
+        label: "al.lsp.verify",
+        qos: .userInitiated,
+        attributes: .concurrent
+    )
+
     private let cache = Mutex<[DocumentURI: CacheEntry]>([:])
+    private let latestVersion = Mutex<[DocumentURI: Int]>([:])
     private let verifyTasks = Mutex<[DocumentURI: VerifyEntry]>([:])
 
     public init() {}
@@ -65,27 +75,63 @@ public final class AlLanguageService: LanguageService {
         return analyzed
     }
 
-    public func documentChanged(_ document: TextDocument, client: LanguageClient) async {
-        // 1. Immediately publish fast parse + lint + check diagnostics without blocking on FormalSAT.
-        let fastSnap = AlDocumentIndex.analyze(document, includeVerify: false)
-        cache.withLock { $0[document.uri] = CacheEntry(version: document.version, snapshot: fastSnap, verified: false) }
-        await client.publishDiagnostics(fastSnap.diagnostics, for: document.uri, version: document.version)
+    /// Offloads blocking `AlDocumentIndex.analyze(..., includeVerify: true)` onto `verifyQueue`
+    /// with a version-superseding gate before starting CPU work so stale edits exit immediately.
+    private func verifyOffCooperativePool(
+        document: TextDocument,
+        uri: DocumentURI,
+        version: Int
+    ) async -> AlDocumentSnapshot? {
+        await withCheckedContinuation { continuation in
+            Self.verifyQueue.async { [weak self] in
+                guard let self else {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                let stillLatest = self.latestVersion.withLock { $0[uri] == version }
+                guard stillLatest else {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                let verifiedSnap = AlDocumentIndex.analyze(document, includeVerify: true)
+                let stillLatestAfter = self.latestVersion.withLock { $0[uri] == version }
+                continuation.resume(returning: stillLatestAfter ? verifiedSnap : nil)
+            }
+        }
+    }
 
-        // 2. Cancel any stale verification for this URI and verify asynchronously on a background task.
-        //    High priority ensures interactive proof badges/counterexamples publish immediately without
-        //    starving behind background work, while never blocking the fast parse+check response.
+    public func documentChanged(_ document: TextDocument, client: LanguageClient) async {
         let uri = document.uri
         let version = document.version
-        let task = Task.detached(priority: .userInitiated) { [weak self] in
+        let accepted = latestVersion.withLock { versions -> Bool in
+            if let existing = versions[uri], existing > version {
+                return false
+            }
+            versions[uri] = version
+            return true
+        }
+        guard accepted else { return }
+
+        // 1. Immediately publish fast parse + lint + check diagnostics without blocking on FormalSAT.
+        let fastSnap = AlDocumentIndex.analyze(document, includeVerify: false)
+        cache.withLock { state in
+            if let existing = state[uri], existing.version > version { return }
+            state[uri] = CacheEntry(version: version, snapshot: fastSnap, verified: false)
+        }
+        await client.publishDiagnostics(fastSnap.diagnostics, for: uri, version: version)
+
+        // 2. Cancel any stale verification for this URI and run FormalSAT off the Swift cooperative pool.
+        let task = Task(priority: .userInitiated) { [weak self] in
             defer {
                 self?.verifyTasks
                     .withLock { tasks in
                         if tasks[uri]?.version == version { tasks.removeValue(forKey: uri) }
                     }
             }
-            guard !Task.isCancelled else { return }
-            let verifiedSnap = AlDocumentIndex.analyze(document, includeVerify: true)
             guard !Task.isCancelled, let self else { return }
+            guard let verifiedSnap = await self.verifyOffCooperativePool(document: document, uri: uri, version: version)
+            else { return }
+            guard !Task.isCancelled else { return }
             let stillCurrent = self.cache.withLock { state -> Bool in
                 guard state[uri]?.version == version else { return false }
                 state[uri] = CacheEntry(version: version, snapshot: verifiedSnap, verified: true)
@@ -108,6 +154,7 @@ public final class AlLanguageService: LanguageService {
     }
 
     public func documentClosed(_ uri: DocumentURI, client: LanguageClient) async {
+        latestVersion.withLock { _ = $0.removeValue(forKey: uri) }
         let old = verifyTasks.withLock { $0.removeValue(forKey: uri)?.task }
         old?.cancel()
         cache.withLock { _ = $0.removeValue(forKey: uri) }
