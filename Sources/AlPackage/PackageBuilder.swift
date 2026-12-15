@@ -114,20 +114,23 @@ public enum PackageBuilder {
             throw PackageError("package '\(manifest.name)' missing 'src/lib.al'")
         }
 
-        // Hash ALL .al files inside the package `src/` tree + `al.toml` + ProofCache schema version
-        // so editing ANY imported intra-package module invalidates cached artifacts & proofs!
-        let extraSources = collectPackageInputs(in: dir)
-        let key = BuildCache.contentKey(
+        // Hash ALL .al files inside the package `src/` tree + `al.toml` + active audit specs + ProofCache schema
+        // so editing ANY imported submodule or revoking `allow_effects`/`min_policy` invalidates cached artifacts!
+        let key = packageContentKey(
+            dir: dir,
             source: source,
             target: env.target,
-            policy: "\(manifest.policy)",
-            dependencyHashes: depHashes,
-            extraSources: extraSources,
-            schemaVersion: "al-build-v2|\(ProofCache.schemaVersion)"
+            policy: manifest.policy,
+            auditSpecs: auditSpecs,
+            depHashes: depHashes
         )
 
-        let artifactURL = env.outDir.appendingPathComponent("\(manifest.name).\(fileExtension(for: env.target))")
-        let interfaceURL = env.outDir.appendingPathComponent("\(manifest.name).almod")
+        let artifactURL = try containedArtifactURL(
+            name: manifest.name,
+            ext: fileExtension(for: env.target),
+            in: env.outDir
+        )
+        let interfaceURL = try containedArtifactURL(name: manifest.name, ext: "almod", in: env.outDir)
         if let cached = env.cache.lookup(key: key), let cachedIface = env.cache.lookupInterface(key: key) {
             try writeBytes(cached, to: artifactURL)
             if let ifaceData = try? cachedIface.encodeJSON() {
@@ -173,6 +176,23 @@ public enum PackageBuilder {
         )
     }
 
+    private static func containedArtifactURL(
+        name: String,
+        ext: String,
+        in outDir: URL
+    ) throws(PackageError) -> URL {
+        guard PackageManifest.isValidIdentifier(name) else {
+            throw PackageError("refusing to emit artifact for invalid package name '\(name)'")
+        }
+        let base = outDir.standardizedFileURL
+        let candidate = base.appendingPathComponent("\(name).\(ext)").standardizedFileURL
+        let prefix = base.path.hasSuffix("/") ? base.path : base.path + "/"
+        guard candidate.path.hasPrefix(prefix) else {
+            throw PackageError("artifact path '\(candidate.path)' escapes output directory '\(base.path)'")
+        }
+        return candidate
+    }
+
     private static func verifyPackage(
         source: String,
         srcPath: String,
@@ -181,13 +201,7 @@ public enum PackageBuilder {
         searchRoots: [String]
     ) throws(PackageError) -> (CheckedModule, ModuleVerificationReport) {
         let parsed = try parseSource(source, pkg: manifest.name)
-        for auditSpec in auditSpecs {
-            let violations = CapabilityAudit.audit(module: parsed, against: auditSpec)
-            if !violations.isEmpty {
-                throw PackageError("capability audit failed:\n" + violations.joined(separator: "\n"))
-            }
-        }
-        let (module, importDiags) = ModuleLoader.resolveWithDiagnostics(
+        let (module, importedMods, importDiags) = ModuleLoader.resolveDetailed(
             parsed,
             filePath: srcPath,
             searchRoots: searchRoots
@@ -196,6 +210,17 @@ public enum PackageBuilder {
             throw PackageError(
                 "import check failed in '\(manifest.name)': \(importDiags.map(\.message).joined(separator: "; "))"
             )
+        }
+        // Audit the root module AND every transitively imported submodule after resolution!
+        for auditSpec in auditSpecs {
+            let violations = CapabilityAudit.audit(
+                module: parsed,
+                importedModules: importedMods,
+                against: auditSpec
+            )
+            if !violations.isEmpty {
+                throw PackageError("capability audit failed:\n" + violations.joined(separator: "\n"))
+            }
         }
         let checked = Checker.check(module)
         guard checked.isValid else {

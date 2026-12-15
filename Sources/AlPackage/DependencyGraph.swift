@@ -144,6 +144,7 @@ public enum DependencyGraph {
         var violations: [String] = []
         let allSrcRoots = nodes.map { $0.directory.appendingPathComponent("src").path }
         var parsedByName: [String: ModuleFile] = [:]
+        var importedByName: [String: [ModuleFile]] = [:]
 
         for node in nodes {
             let srcURL = node.directory.appendingPathComponent("src/lib.al")
@@ -159,17 +160,22 @@ public enum DependencyGraph {
                 continue
             }
             parsedByName[node.name] = parsed
-            let (_, importDiags) = ModuleLoader.resolveWithDiagnostics(
+            let (_, importedMods, importDiags) = ModuleLoader.resolveDetailed(
                 parsed,
                 filePath: srcURL.path,
                 searchRoots: allSrcRoots
             )
+            importedByName[node.name] = importedMods
             for diag in importDiags {
                 violations.append("[\(node.name)] \(diag.message)")
             }
         }
 
-        let satOutcome = CapabilitySATSolver.verify(nodes: nodes, parsedModules: parsedByName)
+        let satOutcome = CapabilitySATSolver.verify(
+            nodes: nodes,
+            parsedModules: parsedByName,
+            importedModulesByPackage: importedByName
+        )
         if !satOutcome.isSatisfiable {
             violations.append(contentsOf: satOutcome.minimalConflicts)
         }

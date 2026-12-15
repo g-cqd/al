@@ -20,14 +20,14 @@ public struct ModuleLoadDiagnostic: Sendable, Equatable {
 /// Resolves cross-file `use a.b.c` module imports using `AemiFormal`'s iterative `TLC.TarjanSCC`
 /// + canonical BFS shortest-cycle witnesses, enforcing Swift-style `private` visibility isolation.
 public enum ModuleLoader {
-    /// Resolves all transitive `use` imports in reverse topological order and reports every minimal
-    /// cycle and unresolved import deterministically.
-    public static func resolveWithDiagnostics(
+    /// Resolves all transitive `use` imports in reverse topological order and returns the merged module,
+    /// the individual imported `ModuleFile`s (for per-submodule policy & capability auditing), and diagnostics.
+    public static func resolveDetailed(
         _ module: ModuleFile,
         filePath: String? = nil,
         searchRoots: [String] = []
-    ) -> (module: ModuleFile, diagnostics: [ModuleLoadDiagnostic]) {
-        guard !module.imports.isEmpty else { return (module, []) }
+    ) -> (module: ModuleFile, importedModules: [ModuleFile], diagnostics: [ModuleLoadDiagnostic]) {
+        guard !module.imports.isEmpty else { return (module, [], []) }
         let roots = discoverSearchRoots(filePath: filePath, extra: searchRoots)
         let rootName = module.name.joined(separator: ".")
 
@@ -78,11 +78,13 @@ public enum ModuleLoader {
 
         // 3. Merge imported non-test, non-private declarations in reverse topological order.
         var importedDecls: [Decl] = []
+        var importedModules: [ModuleFile] = []
         // A `native fun` names one C symbol: identical declarations repeated across modules (`close`,
         // `socket`, …) are the same function and must be declared once, not treated as overloads.
         var nativeKeys = Set(module.declarations.compactMap(nativeKey))
         for modName in analysis.topologicalOrder where modName != rootName {
             guard let parsed = parsedByName[modName] else { continue }
+            importedModules.append(parsed)
             for decl in parsed.declarations {
                 switch decl {
                     case .testDecl, .suiteDecl:
@@ -108,7 +110,18 @@ public enum ModuleLoader {
                 syntax: module.syntax,
                 localDeclStartIndex: importedDecls.count
             )
-        return (merged, diagnostics)
+        return (merged, importedModules, diagnostics)
+    }
+
+    /// Resolves all transitive `use` imports in reverse topological order and reports every minimal
+    /// cycle and unresolved import deterministically.
+    public static func resolveWithDiagnostics(
+        _ module: ModuleFile,
+        filePath: String? = nil,
+        searchRoots: [String] = []
+    ) -> (module: ModuleFile, diagnostics: [ModuleLoadDiagnostic]) {
+        let res = resolveDetailed(module, filePath: filePath, searchRoots: searchRoots)
+        return (res.module, res.diagnostics)
     }
 
     /// `name(param types) -> return type` of a `native fun`; `nil` for anything else.

@@ -74,13 +74,13 @@ extension DependencyGraph {
             let depHashes = node.directDependencyNames.compactMap { dep in
                 computedIfaceByName[dep].map { "\(dep)=\($0)" }
             }
-            let hash = BuildCache.contentKey(
+            let hash = PackageBuilder.packageContentKey(
+                dir: node.directory,
                 source: source,
                 target: target,
-                policy: "\(node.manifest.policy)",
-                dependencyHashes: depHashes,
-                extraSources: PackageBuilder.collectPackageInputs(in: node.directory),
-                schemaVersion: "al-build-v2|\(ProofCache.schemaVersion)"
+                policy: node.manifest.policy,
+                auditSpecs: node.auditSpecs,
+                depHashes: depHashes
             )
             if let parsed = try? Parser.parse(source) {
                 let (resolved, _) = ModuleLoader.resolveWithDiagnostics(
@@ -101,5 +101,30 @@ extension DependencyGraph {
             }
         }
         return violations
+    }
+}
+
+extension PackageBuilder {
+    static func packageContentKey(
+        dir: URL,
+        source: String,
+        target: String,
+        policy: SafetyPolicy,
+        auditSpecs: [DependencySpec],
+        depHashes: [String]
+    ) -> String {
+        let auditSig =
+            auditSpecs
+            .map { "\($0.name):\($0.minPolicy):\($0.allowedEffects.sorted().joined(separator: ","))" }
+            .sorted()
+            .joined(separator: ";")
+        return BuildCache.contentKey(
+            source: source,
+            target: target,
+            policy: "\(policy)|audit:\(auditSig)",
+            dependencyHashes: depHashes,
+            extraSources: collectPackageInputs(in: dir),
+            schemaVersion: "al-build-v3|\(ProofCache.schemaVersion)"
+        )
     }
 }

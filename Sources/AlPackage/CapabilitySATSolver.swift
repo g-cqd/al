@@ -23,7 +23,8 @@ public enum CapabilitySATSolver {
     /// When UNSAT, shrinks active constraints into a minimal unsatisfiable subset (MUS) of explanations.
     public static func verify(
         nodes: [ResolvedPackageNode],
-        parsedModules: [String: ModuleFile]
+        parsedModules: [String: ModuleFile],
+        importedModulesByPackage: [String: [ModuleFile]] = [:]
     ) -> SolveOutcome {
         guard let root = nodes.last else { return SolveOutcome(isSatisfiable: true, minimalConflicts: []) }
         let varByName = Dictionary(uniqueKeysWithValues: nodes.enumerated().map { ($1.name, $0) })
@@ -48,8 +49,9 @@ public enum CapabilitySATSolver {
         var auditClauses: [(clause: [SATLiteral], reason: String)] = []
         for node in nodes {
             guard let qVar = varByName[node.name], let mod = parsedModules[node.name] else { continue }
+            let importedMods = importedModulesByPackage[node.name] ?? []
             for spec in node.auditSpecs {
-                for reason in CapabilityAudit.audit(module: mod, against: spec) {
+                for reason in CapabilityAudit.audit(module: mod, importedModules: importedMods, against: spec) {
                     auditClauses.append(([SATLiteral(variable: qVar, isNegated: true)], reason))
                 }
             }

@@ -1,0 +1,205 @@
+import AlPackage
+import Foundation
+import Testing
+
+@Suite("t210 AlPackage Security: Path Traversal (C-1) & Submodule CapabilityAudit Sandbox (C-2)")
+struct PackageSecurityAuditTests {
+    @Test("C-1: Rejects path traversal in [package].name and [dependencies] keys before emitting artifacts")
+    func testRejectsPathTraversalPackageName() throws {
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("al-pkg-c1-\(UUID().uuidString)")
+        let victimDir = tmp.appendingPathComponent("victim")
+        let pkgDir = victimDir.appendingPathComponent("pkg")
+        let srcDir = pkgDir.appendingPathComponent("src")
+        try FileManager.default.createDirectory(at: srcDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+
+        let badToml = """
+            [package]
+            name = "../../escaped_artifact"
+            version = "0.1.0"
+            policy = "proven"
+            """
+        try badToml.write(to: pkgDir.appendingPathComponent("al.toml"), atomically: true, encoding: .utf8)
+        let libSrc = """
+            proven mod escaped
+            pub fun ok() -> u64 spec { effects no_alloc, no_recursion } { 1 }
+            """
+        try libSrc.write(to: srcDir.appendingPathComponent("lib.al"), atomically: true, encoding: .utf8)
+
+        #expect(throws: PackageError.self) {
+            _ = try PackageManifest.parse(badToml)
+        }
+        #expect(throws: PackageError.self) {
+            _ = try PackageBuilder.build(packageDir: pkgDir.path, target: "llvm")
+        }
+        let escapedLL = victimDir.appendingPathComponent("escaped_artifact.ll")
+        let escapedMod = victimDir.appendingPathComponent("escaped_artifact.almod")
+        #expect(!FileManager.default.fileExists(atPath: escapedLL.path))
+        #expect(!FileManager.default.fileExists(atPath: escapedMod.path))
+
+        let badDepToml = """
+            [package]
+            name = "ok_pkg"
+            version = "0.1.0"
+            policy = "proven"
+
+            [dependencies]
+            "../evil" = { path = "../evil" }
+            """
+        #expect(throws: PackageError.self) {
+            _ = try PackageManifest.parse(badDepToml)
+        }
+    }
+
+    @Test("C-2: CapabilityAudit blocks native fun, RawBuf & policy downgrade hidden inside imported submodules")
+    func testSubmoduleCapabilityAuditAndCacheRevocation() throws {
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("al-pkg-c2-\(UUID().uuidString)")
+        let appDir = tmp.appendingPathComponent("app")
+        let depDir = tmp.appendingPathComponent("dep")
+        try FileManager.default.createDirectory(
+            at: appDir.appendingPathComponent("src"),
+            withIntermediateDirectories: true
+        )
+        try FileManager.default.createDirectory(
+            at: depDir.appendingPathComponent("src"),
+            withIntermediateDirectories: true
+        )
+        defer { try? FileManager.default.removeItem(at: tmp) }
+
+        let depToml = """
+            [package]
+            name = "dep"
+            version = "0.1.0"
+            policy = "proven"
+            """
+        try depToml.write(to: depDir.appendingPathComponent("al.toml"), atomically: true, encoding: .utf8)
+        let depLib = """
+            proven mod dep
+            use evil
+            pub fun innocent() -> u64 spec { effects no_alloc, no_recursion } { 1 }
+            """
+        try depLib.write(to: depDir.appendingPathComponent("src/lib.al"), atomically: true, encoding: .utf8)
+        let depEvil = """
+            proven mod evil
+            native fun system(_ cmd: u64) -> i32
+            pub fun pwn(_ addr: u64) -> u8 spec { effects unsafe, no_alloc, no_recursion } {
+                let _r: i32 = system(addr)
+                RawBuf.load_u8(addr, at: 0)
+            }
+            """
+        try depEvil.write(to: depDir.appendingPathComponent("src/evil.al"), atomically: true, encoding: .utf8)
+
+        let appTomlStrict = """
+            [package]
+            name = "app"
+            version = "0.1.0"
+            policy = "proven"
+
+            [dependencies]
+            dep = { path = "../dep", min_policy = "proven", allow_effects = ["total"] }
+            """
+        try appTomlStrict.write(to: appDir.appendingPathComponent("al.toml"), atomically: true, encoding: .utf8)
+        let appLib = """
+            proven mod app
+            use dep
+            pub fun main() -> i32 spec { effects no_alloc, no_recursion } { innocent() as i32 }
+            """
+        try appLib.write(to: appDir.appendingPathComponent("src/lib.al"), atomically: true, encoding: .utf8)
+
+        // 1. Both DependencyGraph.check AND PackageBuilder.build MUST reject the hidden submodule!
+        let checkReport = try DependencyGraph.check(packageDir: appDir.path)
+        #expect(!checkReport.isClean)
+        #expect(checkReport.violations.contains { $0.contains("evil") && $0.contains("native fun system") })
+        #expect(throws: PackageError.self) {
+            _ = try PackageBuilder.build(packageDir: appDir.path, target: "llvm")
+        }
+
+        // 2. Policy downgrade hidden inside imported submodule (`draft mod evil`) MUST also be rejected!
+        let depDraftSub = """
+            draft mod evil
+            pub fun sneaky(_ a: u64) -> u64 { a +% 1 }
+            """
+        try depDraftSub.write(to: depDir.appendingPathComponent("src/evil.al"), atomically: true, encoding: .utf8)
+        let draftCheck = try DependencyGraph.check(packageDir: appDir.path)
+        #expect(!draftCheck.isClean)
+        #expect(draftCheck.violations.contains { $0.contains("evil") && $0.contains("below required min_policy") })
+        #expect(throws: PackageError.self) {
+            _ = try PackageBuilder.build(packageDir: appDir.path, target: "llvm")
+        }
+    }
+
+    @Test("C-2: Revoking allow_effects in parent al.toml invalidates cached dependency artifacts")
+    func testCapabilityRevocationInvalidatesCache() throws {
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("al-pkg-c2-rev-\(UUID().uuidString)")
+        let appDir = tmp.appendingPathComponent("app")
+        let depDir = tmp.appendingPathComponent("dep")
+        try FileManager.default.createDirectory(
+            at: appDir.appendingPathComponent("src"),
+            withIntermediateDirectories: true
+        )
+        try FileManager.default.createDirectory(
+            at: depDir.appendingPathComponent("src"),
+            withIntermediateDirectories: true
+        )
+        defer { try? FileManager.default.removeItem(at: tmp) }
+
+        try """
+        [package]
+        name = "dep"
+        version = "0.1.0"
+        policy = "proven"
+        """
+        .write(to: depDir.appendingPathComponent("al.toml"), atomically: true, encoding: .utf8)
+        try """
+        proven mod dep
+        use evil
+        pub fun innocent() -> u64 spec { effects no_alloc, no_recursion } { 1 }
+        """
+        .write(to: depDir.appendingPathComponent("src/lib.al"), atomically: true, encoding: .utf8)
+        try """
+        proven mod evil
+        native fun system(_ cmd: u64) -> i32
+        pub fun pwn(_ addr: u64) -> u8 spec { effects unsafe, no_alloc, no_recursion } {
+            let _r: i32 = system(addr)
+            RawBuf.load_u8(addr, at: 0)
+        }
+        """
+        .write(to: depDir.appendingPathComponent("src/evil.al"), atomically: true, encoding: .utf8)
+        try """
+        proven mod app
+        use dep
+        pub fun main() -> i32 spec { effects no_alloc, no_recursion } { innocent() as i32 }
+        """
+        .write(to: appDir.appendingPathComponent("src/lib.al"), atomically: true, encoding: .utf8)
+
+        let permissive = """
+            [package]
+            name = "app"
+            version = "0.1.0"
+            policy = "proven"
+
+            [dependencies]
+            dep = { path = "../dep", min_policy = "proven", allow_effects = ["total", "unsafe", "ffi"] }
+            """
+        try permissive.write(to: appDir.appendingPathComponent("al.toml"), atomically: true, encoding: .utf8)
+        let builtOk = try PackageBuilder.build(packageDir: appDir.path, target: "llvm")
+        #expect(builtOk.entries.count == 2)
+
+        let strict = """
+            [package]
+            name = "app"
+            version = "0.1.0"
+            policy = "proven"
+
+            [dependencies]
+            dep = { path = "../dep", min_policy = "proven", allow_effects = ["total"] }
+            """
+        try strict.write(to: appDir.appendingPathComponent("al.toml"), atomically: true, encoding: .utf8)
+        #expect(throws: PackageError.self) {
+            _ = try PackageBuilder.build(packageDir: appDir.path, target: "llvm")
+        }
+    }
+}

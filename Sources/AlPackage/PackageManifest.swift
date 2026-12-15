@@ -89,6 +89,23 @@ public struct PackageManifest: Sendable, Equatable {
         )
     }
 
+    /// Strictly validates a package or dependency identifier (`^[A-Za-z_][A-Za-z0-9_-]*$`, max 128 chars)
+    /// to prevent path traversal (`..`, `/`, `\`, leading `.`) when emitting build artifacts.
+    public static func isValidIdentifier(_ name: String) -> Bool {
+        let bytes = Array(name.utf8)
+        guard !bytes.isEmpty, bytes.count <= 128 else { return false }
+        let first = bytes[0]
+        let firstOK = (first >= 65 && first <= 90) || (first >= 97 && first <= 122) || first == 95
+        guard firstOK else { return false }
+        for b in bytes.dropFirst() {
+            let ok =
+                (b >= 65 && b <= 90) || (b >= 97 && b <= 122)
+                || (b >= 48 && b <= 57) || b == 95 || b == 45
+            if !ok { return false }
+        }
+        return true
+    }
+
     private static func parsePackageSection(
         _ table: TOMLValue
     ) throws(PackageError) -> (name: String, version: String, policy: SafetyPolicy) {
@@ -99,6 +116,11 @@ public struct PackageManifest: Sendable, Equatable {
             switch key {
                 case "name":
                     guard let s = val.string else { throw PackageError("[package].name must be a string") }
+                    guard isValidIdentifier(s) else {
+                        throw PackageError(
+                            "invalid [package].name '\(s)': must match ^[A-Za-z_][A-Za-z0-9_-]*$ (no path separators or '..')"
+                        )
+                    }
                     name = s
                 case "version":
                     guard let s = val.string else { throw PackageError("[package].version must be a string") }
@@ -130,6 +152,11 @@ public struct PackageManifest: Sendable, Equatable {
     }
 
     private static func parseDependency(name: String, value: TOMLValue) throws(PackageError) -> DependencySpec {
+        guard isValidIdentifier(name) else {
+            throw PackageError(
+                "invalid dependency name '\(name)': must match ^[A-Za-z_][A-Za-z0-9_-]*$"
+            )
+        }
         guard value.kind == .table else {
             throw PackageError("dependency '\(name)' must use inline table '{ path = \"...\", ... }'")
         }
