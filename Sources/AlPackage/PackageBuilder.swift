@@ -80,11 +80,7 @@ public enum PackageBuilder {
         guard let rootNode = nodes.last else {
             throw PackageError("empty package graph at '\(packageDir)'")
         }
-        if lto && target != "macho" && target != "obj" && target != "bc" {
-            throw PackageError(
-                "--lto is only supported with native object/bitcode targets (macho|obj|bc), got '\(target)'"
-            )
-        }
+        if lto { try validateLTOTarget(target) }
         let distURL = rootURL.appendingPathComponent("dist")
         // Security (RT-11 H-3): refuse a pre-existing symlinked `dist/` directory (prevents writing outside package root!).
         if let attrs = try? FileManager.default.attributesOfItem(atPath: distURL.path),
@@ -137,6 +133,7 @@ public enum PackageBuilder {
             ltoObjectPath = try linkPackagesWithLTO(
                 entries: entries,
                 rootName: rootNode.name,
+                target: target,
                 outDir: env.outDir
             )
         }
@@ -279,10 +276,10 @@ public enum PackageBuilder {
     private static func emitArtifact(_ checked: CheckedModule, target: String) throws(PackageError) -> [UInt8] {
         do {
             switch target {
-                case "obj", "macho": return try emitNativeObjectViaLLVM(checked, emitKind: .objectFile)
+                case "obj", "macho", "elf": return try emitNativeObjectViaLLVM(checked, emitKind: .objectFile)
                 case "bc": return try emitNativeObjectViaLLVM(checked, emitKind: .bitcode)
                 case "llvm": return Array(LLVMEmitter.emit(checked).utf8)
-                default: throw PackageError("unsupported package target '\(target)' (expected llvm|obj|bc)")
+                default: throw PackageError("unsupported package target '\(target)' (expected llvm|obj|macho|elf|bc)")
             }
         } catch let err as PackageError {
             throw err

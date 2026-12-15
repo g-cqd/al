@@ -318,6 +318,11 @@ struct PerfLexerEmitCAndVerifyTests {
                 let _: Span<u8> = [3, 4]
                 0
             }
+            pub fun secSpan() -> u16 {
+                let s: secret Span<u16> = [1000, 2000]
+                let _ = s.count
+                0
+            }
             """
         let checked = Checker.check(try Parser.parse(src))
         #expect(checked.isValid)
@@ -341,6 +346,7 @@ struct PerfLexerEmitCAndVerifyTests {
                 if (testSpanUsize() != 6000u) return 1;
                 if (testSpanI32() != 1490) return 2;
                 if (dupUnderscore() != 0ULL) return 3;
+                if (secSpan() != 0u) return 4;
                 return 0;
             }
             """

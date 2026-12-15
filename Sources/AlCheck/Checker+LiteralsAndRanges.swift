@@ -265,14 +265,24 @@ extension Checker {
         }
     }
 
+    private static func unwrapSpanElemTypeExpr(_ ty: TypeExpr) -> TypeExpr? {
+        switch ty {
+            case .secret(let inner), .untrusted(let inner):
+                return unwrapSpanElemTypeExpr(inner)
+            case .named("Span", let args):
+                return args.first
+            default:
+                return nil
+        }
+    }
+
     private static func tryEmitTypedSpanArrayLiteral(
         _ spec: BindingRewriteSpec,
         env: inout [String: AlType],
         ctx: inout SugarRewriteContext,
         into out: inout [Stmt]
     ) -> Bool {
-        guard let ty = spec.ty, case .named(let typeName, let args) = ty,
-            typeName == "Span", let elemTyExpr = args.first
+        guard let ty = spec.ty, let elemTyExpr = unwrapSpanElemTypeExpr(ty)
         else { return false }
         var unusedDiags: [CheckDiagnostic] = []
         let elemAlTy = resolveType(
@@ -291,7 +301,13 @@ extension Checker {
                 let isAggregateElem = elemAlTy.portableBitWidth == nil
                 if isAggregateElem || (!spec.isVar && isConstScalarArrayLit(rewrittenElems, elemType: elemAlTy)) {
                     ctx.flushPreStmts(into: &out)
-                    env[spec.name] = .span(elemAlTy)
+                    env[spec.name] = resolveType(
+                        ty,
+                        linearTypes: ctx.linearTypes,
+                        enumNames: ctx.enumNames,
+                        fn: "",
+                        into: &unusedDiags
+                    )
                     if spec.isVar {
                         out.append(.varBind(name: spec.name, type: ty, value: .arrayLit(rewrittenElems)))
                     } else {
