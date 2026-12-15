@@ -62,7 +62,7 @@ extension LLVMEmitter {
         var names: Set<String> = []
         func isRawMakeSpan(_ e: Expr) -> Bool {
             switch e {
-                case .call(.member(.ident("RawBuf"), let m), _, _)
+                case .call(.member(.ident("UnsafeRawBuffer"), let m), _, _)
                 where m == "makeSpan" || m == "makeSpanU32" || m == "makeSpanU64":
                     return true
                 case .slice(let base, _, _, _):
@@ -91,7 +91,7 @@ extension LLVMEmitter {
         switch expr {
             case .ident(let n): return ir.unalignedSpans.contains(n)
             case .slice(let base, _, _, _): return exprMayBeUnalignedSpan(base, ir: ir)
-            case .call(.member(.ident("RawBuf"), let m), _, _)
+            case .call(.member(.ident("UnsafeRawBuffer"), let m), _, _)
             where m == "makeSpan" || m == "makeSpanU32" || m == "makeSpanU64":
                 return true
             default: return false

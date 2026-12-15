@@ -70,7 +70,7 @@ extension Checker {
         if baseName == "ConstantTime" {
             return checkConstantTimeIntrinsic(method: methodName, args: args, ctx: &ctx)
         }
-        if baseName == "RawBuf" {
+        if baseName == "UnsafeRawBuffer" {
             switch methodName {
                 case "load":
                     return genericArgs.first.map {
@@ -93,7 +93,7 @@ extension Checker {
                         let firstTy = checkExpr(first, ctx: &ctx).unwrappedSecret
                         if firstTy != .span(.u64) {
                             ctx.error(
-                                "'RawBuf.\(methodName)' requires a 'Span<u64>' buffer (8-byte aligned), got '\(firstTy)'"
+                                "'UnsafeRawBuffer.\(methodName)' requires a 'Span<u64>' buffer (8-byte aligned), got '\(firstTy)'"
                             )
                         }
                     }

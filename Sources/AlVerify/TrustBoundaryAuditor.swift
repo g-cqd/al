@@ -222,7 +222,7 @@ public enum TrustBoundaryAuditor {
         switch expr {
             case .call(let callee, _, let args):
                 if case .member(.ident(let base), let m) = callee,
-                    base == "RawBuf" || base == "ObjC" || base == "HeapBuf"
+                    base == "UnsafeRawBuffer" || base == "ObjC" || base == "HeapBuf"
                 {
                     out.append("\(owner) -> \(base).\(m)")
                 }

@@ -60,7 +60,7 @@ extension LLVMEmitter {
     ///
     /// A function `f` is placed in `mayCapture` if ANY of the following holds:
     /// 1. `f` returns a `Span` (single-input Span return tying).
-    /// 2. `f`'s body contains `RawBuf.pointerToU64` / `RawBuf.makeSpan*` / `.ptr` / `async let` /
+    /// 2. `f`'s body contains `UnsafeRawBuffer.pointerToU64` / `UnsafeRawBuffer.makeSpan*` / `.ptr` / `async let` /
     ///    `TaskGroup` / `.closure`.
     /// 3. `f` calls any `native fun` / `native` method or external (cross-module) function not defined in `checked`.
     /// 4. `f` calls any same-module function `g` already in `mayCapture` (fixpoint closure).
@@ -132,7 +132,7 @@ extension LLVMEmitter {
         if let ret = sig?.returnType, case .span = ret.unwrappedSecret { direct = true }
         var callees: Set<String> = []
         let builtinStaticBases: Set<String> = [
-            "StackBuf", "HeapBuf", "RawBuf", "ConstantTime", "Bits", "Math",
+            "StackBuf", "HeapBuf", "UnsafeRawBuffer", "ConstantTime", "Bits", "Math",
             "Simd2", "Simd4", "Simd16", "Atomic", "Mutex"
         ]
         ExprWalker.visitAll(
@@ -144,7 +144,7 @@ extension LLVMEmitter {
                 switch expr {
                     case .closure, .member(.ident("TaskGroup"), _), .member(_, "ptr"):
                         direct = true
-                    case .member(.ident("RawBuf"), let m)
+                    case .member(.ident("UnsafeRawBuffer"), let m)
                     where m == "pointerToU64" || m == "makeSpan" || m == "makeSpanU32" || m == "makeSpanU64":
                         direct = true
                     case .call(.ident(let name), _, _):
@@ -190,7 +190,7 @@ extension LLVMEmitter {
     /// 1. `f` is `native`, `async`, `throws`, actor-isolated, a test wrapper, or has closure params.
     /// 2. `f.spec?.effects` includes `.io`, `.alloc`, `.unsafe`, `.async`, `.div`, or `.constantTime`.
     /// 3. `f`'s body contains unbounded `forCond` loops, `async let`, `throw`, `.closure`,
-    ///    runtime/FFI/sync intrinsics (`RawBuf`, `HeapBuf`, `ObjC`, `Atomic`, `Mutex`, `Semaphore`,
+    ///    runtime/FFI/sync intrinsics (`UnsafeRawBuffer`, `HeapBuf`, `ObjC`, `Atomic`, `Mutex`, `Semaphore`,
     ///    `TaskGroup`, `ConstantTime`), or calls any native/external/unknown function.
     /// 4. `f` calls any function without `effects no_recursion` (could recurse infinitely).
     /// 5. `f` calls any same-module function already in `impure` (fixpoint closure).
@@ -283,7 +283,7 @@ extension LLVMEmitter {
         var callees: Set<String> = []
         let pureStaticBases: Set<String> = ["StackBuf", "Bits", "Math", "Simd2", "Simd4", "Simd16"]
         let impureStaticBases: Set<String> = [
-            "RawBuf", "HeapBuf", "ObjC", "Atomic", "Mutex", "Semaphore", "TaskGroup", "ConstantTime"
+            "UnsafeRawBuffer", "HeapBuf", "ObjC", "Atomic", "Mutex", "Semaphore", "TaskGroup", "ConstantTime"
         ]
         ExprWalker.visitAll(
             fn.body,

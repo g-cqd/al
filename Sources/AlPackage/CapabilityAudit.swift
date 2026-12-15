@@ -5,7 +5,7 @@ public import AlParse
 /// across the root module AND every transitively imported submodule.
 ///
 /// Prevents supply-chain authority escalation: if a dependency (or any submodule it `use`s)
-/// attempts to use `io<NetCap>`, `unsafe`, `RawBuf`, `native fun`, or drop below `min_policy`
+/// attempts to use `io<NetCap>`, `unsafe`, `UnsafeRawBuffer`, `native fun`, or drop below `min_policy`
 /// without explicit manifest approval, the build and `pkg check` fail!
 public enum CapabilityAudit {
     public static func audit(
@@ -64,7 +64,7 @@ public enum CapabilityAudit {
             }
             if !isStdlib && !allowsUnsafe && bodyUsesRawPrimitive(fn.body) {
                 violations.append(
-                    "dependency '\(spec.name)'\(scope) function '\(fn.name)' uses unsafe raw primitive 'RawBuf'/'HeapBuf.mmap' without 'unsafe' in allow_effects (allowed: \(spec.allowedEffects.sorted()))"
+                    "dependency '\(spec.name)'\(scope) function '\(fn.name)' uses unsafe raw primitive 'UnsafeRawBuffer'/'HeapBuf.mmap' without 'unsafe' in allow_effects (allowed: \(spec.allowedEffects.sorted()))"
                 )
             }
             guard let effects = fn.spec?.effects else { continue }
@@ -85,13 +85,13 @@ public enum CapabilityAudit {
     }
 
     /// Walks EVERY expression variant via `ExprWalker.anyExpr` (including `.arrayLit`, `.slice`, `.dictLit`,
-    /// `.stringInterp`, `.contextualInit`, closures, etc.) so `RawBuf` can never be smuggled inside a container literal.
+    /// `.stringInterp`, `.contextualInit`, closures, etc.) so `UnsafeRawBuffer` can never be smuggled inside a container literal.
     private static func bodyUsesRawPrimitive(_ block: BlockExpr) -> Bool {
         var found = false
         ExprWalker.visit(block) { expr in
             if found { return }
             switch expr {
-                case .member(.ident("RawBuf"), _):
+                case .member(.ident("UnsafeRawBuffer"), _):
                     found = true
                 case .member(.ident("HeapBuf"), let m) where m.hasPrefix("mmap") || m.hasPrefix("munmap"):
                     found = true

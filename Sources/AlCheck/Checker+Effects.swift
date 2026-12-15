@@ -14,7 +14,7 @@ extension Checker {
     }
 
     /// Verifies static hard-real-time / avionics effect contracts across the module call graph:
-    /// - `effects no_alloc`: forbids direct or transitive `HeapBuf.alloc*`, `RawBuf.alloc`/`realloc`, or `effects alloc`.
+    /// - `effects no_alloc`: forbids direct or transitive `HeapBuf.alloc*`, `UnsafeRawBuffer.alloc`/`realloc`, or `effects alloc`.
     /// - `effects no_recursion`: uses `DirectedGraphAnalyzer` (Tarjan SCC) to forbid direct or mutual recursion.
     static func checkResourceEffectContracts(
         module: ModuleFile,
@@ -439,12 +439,12 @@ extension Checker {
                 state.calls.insert("<indirect:\(n)>")
             case .member(.ident("HeapBuf"), let m) where m.hasPrefix("alloc"):
                 if state.firstAlloc == nil { state.firstAlloc = "HeapBuf.\(m)" }
-            case .member(.ident("RawBuf"), let m):
-                if state.firstUnsafePrimitive == nil { state.firstUnsafePrimitive = "RawBuf.\(m)" }
+            case .member(.ident("UnsafeRawBuffer"), let m):
+                if state.firstUnsafePrimitive == nil { state.firstUnsafePrimitive = "UnsafeRawBuffer.\(m)" }
                 if !state.inUnsafeBlock, state.firstUnguardedUnsafePrimitive == nil {
-                    state.firstUnguardedUnsafePrimitive = "RawBuf.\(m)"
+                    state.firstUnguardedUnsafePrimitive = "UnsafeRawBuffer.\(m)"
                 }
-                if m == "alloc" || m == "realloc", state.firstAlloc == nil { state.firstAlloc = "RawBuf.\(m)" }
+                if m == "alloc" || m == "realloc", state.firstAlloc == nil { state.firstAlloc = "UnsafeRawBuffer.\(m)" }
             case .member(.ident("ObjC"), let m):
                 if state.firstUnsafePrimitive == nil { state.firstUnsafePrimitive = "ObjC.\(m)" }
                 if !state.inUnsafeBlock, state.firstUnguardedUnsafePrimitive == nil {

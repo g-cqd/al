@@ -39,7 +39,7 @@ public enum LLVMEmitter {
         let allSigs: [String: FunctionSignature]
         let nativeFns: Set<String>
         /// Functions whose pointer parameters may be captured (directly or transitively through callees,
-        /// native FFI, `async let`, `TaskGroup`, closures, `RawBuf.pointerToU64`, or `Span` returns).
+        /// native FFI, `async let`, `TaskGroup`, closures, `UnsafeRawBuffer.pointerToU64`, or `Span` returns).
         let mayCapturePointerParams: Set<String>
         let impureFunctions: Set<String>
         let allowVerifiedAssumes: Bool
@@ -83,7 +83,7 @@ public enum LLVMEmitter {
         var currentReturnType: AlType = .void
         var currentThrownType: AlType?
         var emitRuntimeChecks: Bool = false
-        /// Local `Span` bindings derived from `RawBuf.makeSpan*` (arbitrary address — may be unaligned,
+        /// Local `Span` bindings derived from `UnsafeRawBuffer.makeSpan*` (arbitrary address — may be unaligned,
         /// so loads/stores MUST use `align 1` instead of natural scalar alignment!).
         var unalignedSpans: Set<String> = []
         /// Local variable names that appear as the LHS of a `.assign` statement (`v = ...`) anywhere in the function body.

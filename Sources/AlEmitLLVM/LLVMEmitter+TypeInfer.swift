@@ -298,7 +298,7 @@ extension LLVMEmitter {
                     case "barrier": return hint
                     default: return nil
                 }
-            case "RawBuf":
+            case "UnsafeRawBuffer":
                 switch methodName {
                     case "load": return genericArgs.first.map(resolveTypeExpr) ?? .u64
                     case "load_u8", "str_byte": return .u8

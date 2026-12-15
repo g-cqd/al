@@ -476,7 +476,7 @@ extension Verifier {
 
     private static func checkDeferral(_ req: VerifyRequest) -> FunctionProofReceipt? {
         // An `effects unsafe` function is NEVER stamped `proven` (even in a `proven` module, because unchecked
-        // `RawBuf` pointer arithmetic is outside the FormalSAT soundness boundary); an I/O entry point below
+        // `UnsafeRawBuffer` pointer arithmetic is outside the FormalSAT soundness boundary); an I/O entry point below
         // `proven` is likewise deferred/runtime-checked.
         if req.fn.spec?.effects.contains(.unsafe) == true {
             return deferredReceipt(req.qualifiedName, "unsafe-runtime-checked")

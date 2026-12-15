@@ -19,7 +19,7 @@ pub struct LlvmRender {
         let cap: usize = out.count
         var i: usize = 0
         for i < 256 limit 256 {
-            let b: u8 = RawBuf.str_byte(s, at: i)
+            let b: u8 = UnsafeRawBuffer.str_byte(s, at: i)
             if b == 0 { break }
             if pos < cap { out[pos] = b; pos = pos +% 1 }
             i = i +% 1
@@ -68,7 +68,7 @@ pub struct LlvmRender {
         }
     }
 
-    /// Emits the module header (`%al_span`, `%al_obj`, `%LlvmTy`, `%LlvmOp`, `%LlvmVal`, error globals, `llvm.memset`, `RawBuf`, `HeapBuf`).
+    /// Emits the module header (`%al_span`, `%al_obj`, `%LlvmTy`, `%LlvmOp`, `%LlvmVal`, error globals, `llvm.memset`, `UnsafeRawBuffer`, `HeapBuf`).
     pub fun emitModuleHeader(mut out: Span<u8>, mut cur: Span<u32>) {
         LlvmRtHeader.emit(mut out, mut cur)
     }

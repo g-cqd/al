@@ -27,15 +27,15 @@ native fun getpid() -> i32
 pub struct AlStyleCLI {
     private fun strLen(_ s: Str) -> usize {
         var n: usize = 0
-        for RawBuf.str_byte(s, at: n as u64) != 0 limit 4096 { n = n +% 1 }
+        for UnsafeRawBuffer.str_byte(s, at: n as u64) != 0 limit 4096 { n = n +% 1 }
         n
     }
 
     private fun strEq(_ a: Str, _ b: Str) -> bool {
         var i: usize = 0
         for i < 4096 limit 4096 {
-            let ba: u8 = RawBuf.str_byte(a, at: i as u64)
-            let bb: u8 = RawBuf.str_byte(b, at: i as u64)
+            let ba: u8 = UnsafeRawBuffer.str_byte(a, at: i as u64)
+            let bb: u8 = UnsafeRawBuffer.str_byte(b, at: i as u64)
             if ba != bb { return false }
             if ba == 0 { return true }
             i = i +% 1
@@ -97,7 +97,7 @@ pub struct AlStyleCLI {
         let suffix: Span<u8> = ".al-style.tmp."
         if pLen +% suffix.count +% 16 >= dst.count { return false }
         var p: usize = 0
-        for i in 0..pLen { dst[p] = RawBuf.str_byte(path, at: i as u64); p = p +% 1 }
+        for i in 0..pLen { dst[p] = UnsafeRawBuffer.str_byte(path, at: i as u64); p = p +% 1 }
         for j in 0..suffix.count { dst[p] = suffix[j]; p = p +% 1 }
         var pid: u32 = getpid() as u32
         var rev: Span<u8> = StackBuf.alloc(12); var n: usize = 0
@@ -286,7 +286,7 @@ pub struct AlStyleCLI {
     /// Runs `al-style` with `(argc, argv)`. Returns `0` on clean pass, `1` on findings, `2` on usage/IO error.
     pub fun run(argc: i32, argv: Str) -> i32 {
         if argc < 3 { AlStyleCLI.printUsage(); return 2 }
-        let cmd: Str = RawBuf.argvAt(argv, at: 1)
+        let cmd: Str = UnsafeRawBuffer.argvAt(argv, at: 1)
         let mode: u32 = AlStyleCLI.parseMode(cmd)
         if mode == 99 { AlStyleCLI.printUsage(); return 2 }
         var cfg: Span<u32> = StackBuf.alloc_u32(16)
@@ -301,7 +301,7 @@ pub struct AlStyleCLI {
         var inPlace: bool = false; var checkFmt: bool = false; var fileCount: usize = 0; var rc: i32 = 0
         var i: i32 = 2
         for i < argc limit 4096 {
-            let arg: Str = RawBuf.argvAt(argv, at: i as u64)
+            let arg: Str = UnsafeRawBuffer.argvAt(argv, at: i as u64)
             if AlStyleCLI.strEq(arg, "-i") || AlStyleCLI.strEq(arg, "--in-place") {
                 inPlace = true; i = i +% 1
             } else if AlStyleCLI.strEq(arg, "--check") {
@@ -309,7 +309,7 @@ pub struct AlStyleCLI {
             } else if AlStyleCLI.strEq(arg, "--strict") {
                 cfg[10] = 1; i = i +% 1
             } else if AlStyleCLI.strEq(arg, "--config") && i +% 1 < argc {
-                AlStyleCLI.loadConfigIfPresent(RawBuf.argvAt(argv, at: (i +% 1) as u64), mut cfg, mut inBuf)
+                AlStyleCLI.loadConfigIfPresent(UnsafeRawBuffer.argvAt(argv, at: (i +% 1) as u64), mut cfg, mut inBuf)
                 i = i +% 2
             } else {
                 let r: i32 = AlStyleCLI.runFile(

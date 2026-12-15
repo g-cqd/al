@@ -194,6 +194,23 @@ pub struct AstArena {
         acc == word
     }
 
+    /// Whether identifier token `tok` spells the 9-16 byte word packed little-endian into `low` (bytes 0-7) and
+    /// `high` (bytes 8 onward).
+    pub fun tokenIsLongWord(_ src: Span<u8>, _ tok: u64, _ low: u64, _ high: u64, len: usize) -> bool {
+        if len <= 8 || len > 16 || tokenKind(tok) != 25 || tokenLength(tok) != len { return false }
+        let off: usize = tokenOffset(tok)
+        if off +% len > src.count { return false }
+        var lo: u64 = 0
+        var hi: u64 = 0
+        for i in 0..8 {
+            lo = lo | ((src[off +% i] as u64) << ((i *% 8) as u64))
+        }
+        for i in 8..len {
+            hi = hi | ((src[off +% i] as u64) << (((i -% 8) *% 8) as u64))
+        }
+        lo == low && hi == high
+    }
+
     /// Computes a deterministic 64-bit FNV-1a hash of a token's source bytes.
     pub fun tokenHash(_ src: Span<u8>, _ tok: u64) -> u64 {
         let off: usize = tokenOffset(tok)
@@ -217,4 +234,14 @@ test "AstArena packs headers, allocates stride-4 nodes & matches ASCII words" {
     let ok1: bool = id1 == 1 && AstArena.nodeKind(ast, id1) == 30 && AstArena.nodeAux(ast, id1) == 7
     let ok2: bool = id2 == 2 && AstArena.nodeA(ast, id2) == 1 && AstArena.nodeB(ast, id2) == 99
     ok1 && ok2
+}
+
+test "AstArena matches long identifiers word by word" {
+    let src: Span<u8> = [0x55, 0x6E, 0x73, 0x61, 0x66, 0x65, 0x52, 0x61, 0x77, 0x42, 0x75, 0x66, 0x66, 0x65, 0x72]
+    let tok: u64 = (25 << 56) | (15 << 32)
+    let short: u64 = (25 << 56) | (14 << 32)
+    let exact: bool = AstArena.tokenIsLongWord(src, tok, 0x6152656661736E55, 0x72656666754277, len: 15)
+    let wrongHigh: bool = AstArena.tokenIsLongWord(src, tok, 0x6152656661736E55, 0x72656666754278, len: 15)
+    let wrongLength: bool = AstArena.tokenIsLongWord(src, short, 0x6152656661736E55, 0x72656666754277, len: 15)
+    exact && !wrongHigh && !wrongLength
 }

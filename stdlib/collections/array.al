@@ -32,11 +32,11 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
         ensures result.elementCount == 0
     } {
         let initialCapacity: usize = capacity < 4 ? 4 : capacity
-        let stride: u64 = RawBuf.elem_size<T>()
+        let stride: u64 = UnsafeRawBuffer.elem_size<T>()
         if stride == 0 || (initialCapacity as u64) > (0x3FFF_FFFF_FFFF_FFFF / stride) {
             return Array<T>(dataPtr: 0, elementCount: 0, elementCapacity: 0)
         }
-        let ptr: u64 = RawBuf.alloc(bytes: (initialCapacity as u64) * stride)
+        let ptr: u64 = UnsafeRawBuffer.alloc(bytes: (initialCapacity as u64) * stride)
         Array<T>(dataPtr: ptr, elementCount: 0, elementCapacity: ptr != 0 ? initialCapacity : 0)
     }
 
@@ -54,23 +54,23 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
 
     /// Random-access `Collection` subscript getter (`array[index]`); traps cleanly on out-of-bounds.
     pub subscript(self, _ index: usize) -> T {
-        if index >= self.elementCount || self.dataPtr == 0 { RawBuf.trap() }
-        RawBuf.load<T>(self.dataPtr, at: index as u64)
+        if index >= self.elementCount || self.dataPtr == 0 { UnsafeRawBuffer.trap() }
+        UnsafeRawBuffer.load<T>(self.dataPtr, at: index as u64)
     }
 
     /// Random-access `MutableCollection` subscript setter (`array[index] = value`); traps cleanly on out-of-bounds.
     pub subscript(mut self, _ index: usize, _ value: T) {
-        if index >= self.elementCount || self.dataPtr == 0 { RawBuf.trap() }
-        RawBuf.store<T>(self.dataPtr, at: index as u64, value)
+        if index >= self.elementCount || self.dataPtr == 0 { UnsafeRawBuffer.trap() }
+        UnsafeRawBuffer.store<T>(self.dataPtr, at: index as u64, value)
     }
 
     private fun grow(mut self) {
         if self.elementCapacity >= 0x1FFF_FFFF_FFFF_FFFF { return }
         let nextCapacity: usize = self.elementCapacity < 4 ? 4 : (self.elementCapacity * 2)
-        let stride: u64 = RawBuf.elem_size<T>()
+        let stride: u64 = UnsafeRawBuffer.elem_size<T>()
         if stride == 0 || (nextCapacity as u64) > (0x3FFF_FFFF_FFFF_FFFF / stride) { return }
         let bytes: u64 = (nextCapacity as u64) * stride
-        let ptr: u64 = self.dataPtr == 0 ? RawBuf.alloc(bytes: bytes) : RawBuf.realloc(self.dataPtr, bytes: bytes)
+        let ptr: u64 = self.dataPtr == 0 ? UnsafeRawBuffer.alloc(bytes: bytes) : UnsafeRawBuffer.realloc(self.dataPtr, bytes: bytes)
         if ptr != 0 {
             self.dataPtr = ptr
             self.elementCapacity = nextCapacity
@@ -81,7 +81,7 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
     pub fun append(mut self, _ value: T) {
         if self.elementCount >= self.elementCapacity { self.grow() }
         if self.elementCount < self.elementCapacity && self.dataPtr != 0 {
-            RawBuf.store<T>(self.dataPtr, at: self.elementCount as u64, value)
+            UnsafeRawBuffer.store<T>(self.dataPtr, at: self.elementCount as u64, value)
             self.elementCount = self.elementCount +% 1
         }
     }
@@ -90,20 +90,20 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
     pub fun pop(mut self) -> T? {
         if self.elementCount == 0 || self.dataPtr == 0 { return nil }
         self.elementCount = self.elementCount -% 1
-        RawBuf.load<T>(self.dataPtr, at: self.elementCount as u64)
+        UnsafeRawBuffer.load<T>(self.dataPtr, at: self.elementCount as u64)
     }
 
     /// Transforms every element in place using a closure `(T) -> T`.
     pub fun mapInPlace(mut self, _ transform: (T) -> T) {
         for i in 0..self.elementCount {
-            let current: T = RawBuf.load<T>(self.dataPtr, at: i as u64)
-            RawBuf.store<T>(self.dataPtr, at: i as u64, transform(current))
+            let current: T = UnsafeRawBuffer.load<T>(self.dataPtr, at: i as u64)
+            UnsafeRawBuffer.store<T>(self.dataPtr, at: i as u64, transform(current))
         }
     }
 
     /// Consumes this linear `Array<T>` and frees its backing heap buffer if allocated.
     pub fun release(move self) {
-        if self.dataPtr != 0 { RawBuf.free(self.dataPtr) }
+        if self.dataPtr != 0 { UnsafeRawBuffer.free(self.dataPtr) }
     }
 }
 

@@ -1,5 +1,5 @@
 /// Brace-delimited block with optional implicit trailing expression return.
-/// `isUnsafe` is `true` for explicit `unsafe { ... }` blocks gating `RawBuf`/`ObjC` in `safe`/`proven` modules.
+/// `isUnsafe` is `true` for explicit `unsafe { ... }` blocks gating `UnsafeRawBuffer`/`ObjC` in `safe`/`proven` modules.
 public struct BlockExpr: Sendable, Equatable {
     public let statements: [Stmt]
     public let trailingExpr: Expr?

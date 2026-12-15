@@ -1,4 +1,4 @@
-/// Pure-`al` Stage-2 C11 Runtime Prelude Helpers (`ConstantTime`, `HeapBuf`, `RawBuf`, typed `throws`) (SH9).
+/// Pure-`al` Stage-2 C11 Runtime Prelude Helpers (`ConstantTime`, `HeapBuf`, `UnsafeRawBuffer`, typed `throws`) (SH9).
 ///
 /// Emits strict `-std=c11 -Wall -Wextra -Werror` inline helpers for hardware timing-safety
 /// (`PSTATE.DIT` on ARM64, `volatile` wipe, branchless `select_*`, `barrier`), `HeapBuf`, and
@@ -12,20 +12,20 @@ pub struct C11RtEmit {
     private fun putString(_ s: Str, mut out: Span<u8>, mut cur: Span<u32>) {
         var i: usize = 0
         for i < 512 limit 512 {
-            let b: u8 = RawBuf.str_byte(s, at: i)
+            let b: u8 = UnsafeRawBuffer.str_byte(s, at: i)
             if b == 0 { break }
             C11Buf.putB(mut out, mut cur, b)
             i = i +% 1
         }
     }
 
-    /// Emits `ConstantTime`, `HeapBuf`, `RawBuf`, and `_Thread_local` error-slot helpers into `out`.
+    /// Emits `ConstantTime`, `HeapBuf`, `UnsafeRawBuffer`, and `_Thread_local` error-slot helpers into `out`.
     pub fun emitRuntimeHelpers(mut out: Span<u8>, mut cur: Span<u32>) {
         C11RtEmit.putString("#include <stdlib.h>\n", mut out, mut cur)
         C11RtEmit.putString("#if defined(__GNUC__) || defined(__clang__)\n#define AL_TLS static _Thread_local __attribute__((unused))\n#else\n#define AL_TLS static _Thread_local\n#endif\n", mut out, mut cur)
         C11RtEmit.putString("AL_TLS int64_t _al_err_flag = 0;\n", mut out, mut cur)
         C11RtEmit.putString("AL_TLS int64_t _al_err_code = 0;\n", mut out, mut cur)
-        C11RtEmit.putString("AL_FN uint8_t RawBuf__str_byte(const char *s, size_t i) { return (uint8_t)s[i]; }\n", mut out, mut cur)
+        C11RtEmit.putString("AL_FN uint8_t UnsafeRawBuffer__str_byte(const char *s, size_t i) { return (uint8_t)s[i]; }\n", mut out, mut cur)
         // Branchless constant-time select & compiler barrier
         C11RtEmit.putString("AL_FN uint32_t ConstantTime__select_u32(bool c, uint32_t a, uint32_t b) { uint32_t m = -(uint32_t)(c != 0); return (a & m) | (b & ~m); }\n", mut out, mut cur)
         C11RtEmit.putString("AL_FN uint64_t ConstantTime__select_u64(bool c, uint64_t a, uint64_t b) { uint64_t m = -(uint64_t)(c != 0); return (a & m) | (b & ~m); }\n", mut out, mut cur)
@@ -53,22 +53,22 @@ pub struct C11RtEmit {
     }
 
     private fun emitPureRuntimeBridge(mut out: Span<u8>, mut cur: Span<u32>) {
-        C11RtEmit.putString("AL_FN const char *RawBuf__argvAt(const char *a, uint64_t i) { return ((const char *const *)a)[i]; }\n", mut out, mut cur)
-        C11RtEmit.putString("AL_FN uint64_t RawBuf__pointerToU64(const char *p) { return (uint64_t)(uintptr_t)p; }\n", mut out, mut cur)
-        C11RtEmit.putString("AL_FN const char *RawBuf__u64ToPointer(uint64_t v) { return (const char *)(uintptr_t)v; }\n", mut out, mut cur)
-        C11RtEmit.putString("AL_FN uint64_t RawBuf__load_u64(const char *p, uint64_t i) { return ((const uint64_t *)p)[i]; }\n", mut out, mut cur)
-        C11RtEmit.putString("AL_FN void RawBuf__store_u64(const char *p, uint64_t i, uint64_t v) { ((uint64_t *)(uintptr_t)p)[i] = v; }\n", mut out, mut cur)
-        C11RtEmit.putString("AL_FN al_span_u8 RawBuf__makeSpan(const char *p, size_t n) { return (al_span_u8){ (uint8_t *)(uintptr_t)p, n }; }\n", mut out, mut cur)
-        C11RtEmit.putString("AL_FN al_span_u32 RawBuf__makeSpanU32(const char *p, size_t n) { return (al_span_u32){ (uint32_t *)(uintptr_t)p, n }; }\n", mut out, mut cur)
-        C11RtEmit.putString("AL_FN al_span_u64 RawBuf__makeSpanU64(const char *p, size_t n) { return (al_span_u64){ (uint64_t *)(uintptr_t)p, n }; }\n", mut out, mut cur)
-        C11RtEmit.putString("AL_FN uint64_t RawBuf__call0(const char *f) { return ((uint64_t(*)(void))(uintptr_t)f)(); }\n", mut out, mut cur)
-        C11RtEmit.putString("AL_FN uint64_t RawBuf__call1(const char *f, uint64_t a) { return ((uint64_t(*)(uint64_t))(uintptr_t)f)(a); }\n", mut out, mut cur)
-        C11RtEmit.putString("AL_FN uint64_t RawBuf__call2(const char *f, uint64_t a, uint64_t b) { return ((uint64_t(*)(uint64_t,uint64_t))(uintptr_t)f)(a,b); }\n", mut out, mut cur)
-        C11RtEmit.putString("AL_FN uint64_t RawBuf__call3(const char *f, uint64_t a, uint64_t b, uint64_t c) { return ((uint64_t(*)(uint64_t,uint64_t,uint64_t))(uintptr_t)f)(a,b,c); }\n", mut out, mut cur)
-        C11RtEmit.putString("AL_FN uint64_t RawBuf__call4(const char *f, uint64_t a, uint64_t b, uint64_t c, uint64_t d) { return ((uint64_t(*)(uint64_t,uint64_t,uint64_t,uint64_t))(uintptr_t)f)(a,b,c,d); }\n", mut out, mut cur)
-        C11RtEmit.putString("AL_FN uint64_t RawBuf__call5(const char *f, uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e) { return ((uint64_t(*)(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t))(uintptr_t)f)(a,b,c,d,e); }\n", mut out, mut cur)
-        C11RtEmit.putString("AL_FN uint64_t RawBuf__call6(const char *f, uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t g) { return ((uint64_t(*)(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t))(uintptr_t)f)(a,b,c,d,e,g); }\n", mut out, mut cur)
-        C11RtEmit.putString("AL_FN uint64_t RawBuf__call7(const char *f, uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t g, uint64_t h) { return ((uint64_t(*)(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t))(uintptr_t)f)(a,b,c,d,e,g,h); }\n", mut out, mut cur)
+        C11RtEmit.putString("AL_FN const char *UnsafeRawBuffer__argvAt(const char *a, uint64_t i) { return ((const char *const *)a)[i]; }\n", mut out, mut cur)
+        C11RtEmit.putString("AL_FN uint64_t UnsafeRawBuffer__pointerToU64(const char *p) { return (uint64_t)(uintptr_t)p; }\n", mut out, mut cur)
+        C11RtEmit.putString("AL_FN const char *UnsafeRawBuffer__u64ToPointer(uint64_t v) { return (const char *)(uintptr_t)v; }\n", mut out, mut cur)
+        C11RtEmit.putString("AL_FN uint64_t UnsafeRawBuffer__load_u64(const char *p, uint64_t i) { return ((const uint64_t *)p)[i]; }\n", mut out, mut cur)
+        C11RtEmit.putString("AL_FN void UnsafeRawBuffer__store_u64(const char *p, uint64_t i, uint64_t v) { ((uint64_t *)(uintptr_t)p)[i] = v; }\n", mut out, mut cur)
+        C11RtEmit.putString("AL_FN al_span_u8 UnsafeRawBuffer__makeSpan(const char *p, size_t n) { return (al_span_u8){ (uint8_t *)(uintptr_t)p, n }; }\n", mut out, mut cur)
+        C11RtEmit.putString("AL_FN al_span_u32 UnsafeRawBuffer__makeSpanU32(const char *p, size_t n) { return (al_span_u32){ (uint32_t *)(uintptr_t)p, n }; }\n", mut out, mut cur)
+        C11RtEmit.putString("AL_FN al_span_u64 UnsafeRawBuffer__makeSpanU64(const char *p, size_t n) { return (al_span_u64){ (uint64_t *)(uintptr_t)p, n }; }\n", mut out, mut cur)
+        C11RtEmit.putString("AL_FN uint64_t UnsafeRawBuffer__call0(const char *f) { return ((uint64_t(*)(void))(uintptr_t)f)(); }\n", mut out, mut cur)
+        C11RtEmit.putString("AL_FN uint64_t UnsafeRawBuffer__call1(const char *f, uint64_t a) { return ((uint64_t(*)(uint64_t))(uintptr_t)f)(a); }\n", mut out, mut cur)
+        C11RtEmit.putString("AL_FN uint64_t UnsafeRawBuffer__call2(const char *f, uint64_t a, uint64_t b) { return ((uint64_t(*)(uint64_t,uint64_t))(uintptr_t)f)(a,b); }\n", mut out, mut cur)
+        C11RtEmit.putString("AL_FN uint64_t UnsafeRawBuffer__call3(const char *f, uint64_t a, uint64_t b, uint64_t c) { return ((uint64_t(*)(uint64_t,uint64_t,uint64_t))(uintptr_t)f)(a,b,c); }\n", mut out, mut cur)
+        C11RtEmit.putString("AL_FN uint64_t UnsafeRawBuffer__call4(const char *f, uint64_t a, uint64_t b, uint64_t c, uint64_t d) { return ((uint64_t(*)(uint64_t,uint64_t,uint64_t,uint64_t))(uintptr_t)f)(a,b,c,d); }\n", mut out, mut cur)
+        C11RtEmit.putString("AL_FN uint64_t UnsafeRawBuffer__call5(const char *f, uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e) { return ((uint64_t(*)(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t))(uintptr_t)f)(a,b,c,d,e); }\n", mut out, mut cur)
+        C11RtEmit.putString("AL_FN uint64_t UnsafeRawBuffer__call6(const char *f, uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t g) { return ((uint64_t(*)(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t))(uintptr_t)f)(a,b,c,d,e,g); }\n", mut out, mut cur)
+        C11RtEmit.putString("AL_FN uint64_t UnsafeRawBuffer__call7(const char *f, uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t g, uint64_t h) { return ((uint64_t(*)(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t))(uintptr_t)f)(a,b,c,d,e,g,h); }\n", mut out, mut cur)
         C11RtEmit.putString("#define waitpid(p, s, o) (waitpid)((p), (int *)(uintptr_t)(s), (o))\n", mut out, mut cur)
     }
 }

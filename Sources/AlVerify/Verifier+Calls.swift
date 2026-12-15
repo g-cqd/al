@@ -263,7 +263,7 @@ extension Verifier {
             let bSMT = lowerExpr(args[2].value, env: env, ctx: &ctx, hint: elemTy)
             return "(ite \(cSMT) \(aSMT) \(bSMT))"
         }
-        if case .member(.ident("RawBuf"), let m) = callee {
+        if case .member(.ident("UnsafeRawBuffer"), let m) = callee {
             if m == "atomic_load_u64" || m == "atomic_store_u64", args.count >= 2 {
                 let idxSMT = lowerExpr(args[1].value, env: env, ctx: &ctx, hint: .usize)
                 if case .ident(let bufName) = args[0].value, let lenSMT = ctx.spanLengths[bufName] {

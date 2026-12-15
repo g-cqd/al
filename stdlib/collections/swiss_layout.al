@@ -44,8 +44,8 @@ pub struct SwissLayout {
 
     /// Writes `tag` at `slot` and mirrors `slot < 16` into `slot + bucketCount` for wrap-free SIMD loads.
     pub fun setCtrl(_ cp: u64, slot: usize, bucketCount: usize, tag: u8) {
-        RawBuf.store_u8(cp, at: slot as u64, tag)
-        if slot < 16 { RawBuf.store_u8(cp, at: (slot +% bucketCount) as u64, tag) }
+        UnsafeRawBuffer.store_u8(cp, at: slot as u64, tag)
+        if slot < 16 { UnsafeRawBuffer.store_u8(cp, at: (slot +% bucketCount) as u64, tag) }
     }
 
     /// Draws 16 bytes of OS CSPRNG entropy into `seedOut` (falling back to ASLR pointer mix only on OS error).

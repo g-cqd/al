@@ -77,7 +77,7 @@ extension LLVMEmitter {
                 return emitStringUtf8SpanPair(base, into: &ir)
             case .member(let base, let field):
                 return emitStructSpanFieldPair(base: base, field: field, into: &ir)
-            case .call(.member(.ident("RawBuf"), let method), _, let args)
+            case .call(.member(.ident("UnsafeRawBuffer"), let method), _, let args)
             where method == "makeSpan" || method == "makeSpanU32" || method == "makeSpanU64":
                 return emitMakeSpanPair(method: method, args: args, into: &ir)
             case .call:

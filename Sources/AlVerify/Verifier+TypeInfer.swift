@@ -71,8 +71,8 @@ extension Verifier {
             return ctx.havoc(hint, prefix: "simd_ld")
         }
         if case .member(let recv, "store") = callee, args.count >= 2 {
-            // Never hijack non-SIMD static/instance `.store` methods (e.g., `RawBuf.store`, `KvStore.store`, `Atomic.store`).
-            if case .ident("RawBuf") = recv { return nil }
+            // Never hijack non-SIMD static/instance `.store` methods (e.g., `UnsafeRawBuffer.store`, `KvStore.store`, `Atomic.store`).
+            if case .ident("UnsafeRawBuffer") = recv { return nil }
             if case .ident(let n) = recv {
                 if ctx.functions["\(n).store"] != nil || ctx.structLayouts[n] != nil || ctx.enumLayouts[n] != nil {
                     return nil
@@ -246,7 +246,7 @@ extension Verifier {
                 let lanes = simdBase == "Simd2" ? 2 : (simdBase == "Simd4" ? 4 : 16)
                 let defElem: AlType = simdBase == "Simd2" ? .u64 : (simdBase == "Simd4" ? .u32 : .u8)
                 return .simd(lanes: lanes, elem: simdGArgs.first.map(resolveScalarType) ?? defElem)
-            case .member(.ident("RawBuf"), let m):
+            case .member(.ident("UnsafeRawBuffer"), let m):
                 if m == "load", let first = genericArgs.first { return resolveScalarType(first) }
                 return m == "load_u8" || m == "str_byte" ? .u8 : .u64
             case .member(.ident("ObjC"), let m):

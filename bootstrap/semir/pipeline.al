@@ -154,7 +154,14 @@ pub struct SemPipeline {
         )
     }
 
-    /// Scans `src` for capability-sensitive tokens (`native`, `RawBuf`, `HeapBuf`, `pub` decls) for `al_pure audit`/`doc`.
+    /// Scans `src` for capability-sensitive tokens (`native`, `UnsafeRawBuffer` or its old spelling `RawBuf`, `HeapBuf`,
+    /// `pub` decls) for `al_pure audit`/`doc`.
+    /// `UnsafeRawBuffer`, or `RawBuf` (accepted as its old spelling, so it must be counted too).
+    fun isRawBufferToken(_ src: Span<u8>, _ t: u64) -> bool {
+        AstArena.tokenIsWord(src, t, 0x667542776152, len: 6)
+            || AstArena.tokenIsLongWord(src, t, 0x6152656661736E55, 0x72656666754277, len: 15)
+    }
+
     pub fun auditSourceCapabilities(_ src: Span<u8>, _ tokens: Span<u64>, mut outCounts: Span<u32>) {
         let n: usize = tokens.count
         for i in 0..n {
@@ -163,7 +170,7 @@ pub struct SemPipeline {
             if k == 0 { break }
             if AstArena.tokenIsWord(src, t, 0x65766974616E, len: 6) && outCounts.count >= 1 {
                 outCounts[0] = outCounts[0] +% 1
-            } else if AstArena.tokenIsWord(src, t, 0x667542776152, len: 6) && outCounts.count >= 2 {
+            } else if isRawBufferToken(src, t) && outCounts.count >= 2 {
                 outCounts[1] = outCounts[1] +% 1
             } else if AstArena.tokenIsWord(src, t, 0x66754270616548, len: 7) && outCounts.count >= 3 {
                 outCounts[2] = outCounts[2] +% 1

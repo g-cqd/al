@@ -13,7 +13,7 @@ public enum AlEquivalenceResult: Sendable, Equatable {
 /// Strictly-gated `FormalSAT` semantic equivalence prover (`∀ x: requires(x) => orig(x) == mutated(x)`).
 ///
 /// **Soundness Gate (Zero False Positives):**
-/// Because `AlVerify` lowers unmodeled floats (`f32`/`f64`), `RawBuf`/`ObjC`/`Metal*`/`native` calls,
+/// Because `AlVerify` lowers unmodeled floats (`f32`/`f64`), `UnsafeRawBuffer`/`ObjC`/`Metal*`/`native` calls,
 /// and unresolved callees to fallback `bvConst(0)`, `AlEquivalenceProver` refuses to certify equivalence
 /// unless BOTH `orig` and `mutated` stay strictly inside the pure scalar `QF_BV` integer/bool fragment.
 public enum AlEquivalenceProver {
@@ -97,7 +97,7 @@ public enum AlEquivalenceProver {
     }
 
     /// Strict soundness gate: returns `true` ONLY for pure scalar integer/bool functions with no loops,
-    /// no floats, no `RawBuf`/`ObjC`/`native`/external calls, no `Span`/struct params, and no `throws`/`async`.
+    /// no floats, no `UnsafeRawBuffer`/`ObjC`/`native`/external calls, no `Span`/struct params, and no `throws`/`async`.
     public static func isEquivalenceDecidable(
         fn: FunctionDecl,
         sig: FunctionSignature,
@@ -155,7 +155,7 @@ public enum AlEquivalenceProver {
             case .block(let b):
                 return isBlockPureBV(b)
             default:
-                // Floats, calls (potential RawBuf/native/unresolved bvConst(0) fallback!), structs, indices -> false!
+                // Floats, calls (potential UnsafeRawBuffer/native/unresolved bvConst(0) fallback!), structs, indices -> false!
                 return false
         }
     }

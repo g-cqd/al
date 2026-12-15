@@ -20,22 +20,22 @@ native fun unlink(_ path: Str) -> i32
 pub struct PurePar {
     /// POSIX pthread entry point compiling one contiguous file shard `[fStart..fEnd)` into `outObj`.
     pub fun shardWorker(_ argPtr: Str) -> Str {
-        let lib: Str = RawBuf.u64ToPointer(RawBuf.load_u64(argPtr, at: 0))
-        let fileCount: u32 = RawBuf.load_u64(argPtr, at: 1) as u32
-        let fStart: u32 = RawBuf.load_u64(argPtr, at: 2) as u32
-        let fEnd: u32 = RawBuf.load_u64(argPtr, at: 3) as u32
-        let shardMode: u32 = RawBuf.load_u64(argPtr, at: 4) as u32
-        let optLevel: u32 = RawBuf.load_u64(argPtr, at: 5) as u32
-        let totalTests: u32 = RawBuf.load_u64(argPtr, at: 6) as u32
-        let order: Span<u32> = RawBuf.makeSpanU32(RawBuf.u64ToPointer(RawBuf.load_u64(argPtr, at: 7)), 128)
-        let srcPool: Span<u8> = RawBuf.makeSpan(RawBuf.u64ToPointer(RawBuf.load_u64(argPtr, at: 8)), 2_097_152)
-        let srcMeta: Span<u32> = RawBuf.makeSpanU32(RawBuf.u64ToPointer(RawBuf.load_u64(argPtr, at: 9)), 256)
-        let tokPool: Span<u64> = RawBuf.makeSpanU64(RawBuf.u64ToPointer(RawBuf.load_u64(argPtr, at: 10)), 524_288)
-        let fileMeta: Span<u32> = RawBuf.makeSpanU32(RawBuf.u64ToPointer(RawBuf.load_u64(argPtr, at: 11)), 1024)
-        let binPool: Span<u64> = RawBuf.makeSpanU64(RawBuf.u64ToPointer(RawBuf.load_u64(argPtr, at: 12)), 1_048_576)
-        let binMeta: Span<u32> = RawBuf.makeSpanU32(RawBuf.u64ToPointer(RawBuf.load_u64(argPtr, at: 13)), 256)
-        let outObj: Str = RawBuf.u64ToPointer(RawBuf.load_u64(argPtr, at: 14))
-        let ctx: u64 = RawBuf.call0(dlsym(lib, "LLVMContextCreate"))
+        let lib: Str = UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load_u64(argPtr, at: 0))
+        let fileCount: u32 = UnsafeRawBuffer.load_u64(argPtr, at: 1) as u32
+        let fStart: u32 = UnsafeRawBuffer.load_u64(argPtr, at: 2) as u32
+        let fEnd: u32 = UnsafeRawBuffer.load_u64(argPtr, at: 3) as u32
+        let shardMode: u32 = UnsafeRawBuffer.load_u64(argPtr, at: 4) as u32
+        let optLevel: u32 = UnsafeRawBuffer.load_u64(argPtr, at: 5) as u32
+        let totalTests: u32 = UnsafeRawBuffer.load_u64(argPtr, at: 6) as u32
+        let order: Span<u32> = UnsafeRawBuffer.makeSpanU32(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load_u64(argPtr, at: 7)), 128)
+        let srcPool: Span<u8> = UnsafeRawBuffer.makeSpan(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load_u64(argPtr, at: 8)), 2_097_152)
+        let srcMeta: Span<u32> = UnsafeRawBuffer.makeSpanU32(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load_u64(argPtr, at: 9)), 256)
+        let tokPool: Span<u64> = UnsafeRawBuffer.makeSpanU64(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load_u64(argPtr, at: 10)), 524_288)
+        let fileMeta: Span<u32> = UnsafeRawBuffer.makeSpanU32(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load_u64(argPtr, at: 11)), 1024)
+        let binPool: Span<u64> = UnsafeRawBuffer.makeSpanU64(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load_u64(argPtr, at: 12)), 1_048_576)
+        let binMeta: Span<u32> = UnsafeRawBuffer.makeSpanU32(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load_u64(argPtr, at: 13)), 256)
+        let outObj: Str = UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load_u64(argPtr, at: 14))
+        let ctx: u64 = UnsafeRawBuffer.call0(dlsym(lib, "LLVMContextCreate"))
         var cfg: Span<u32> = StackBuf.alloc_u32(8)
         cfg[0] = fileCount; cfg[1] = fStart; cfg[2] = fEnd; cfg[3] = shardMode; cfg[4] = totalTests; cfg[5] = 0
         let modVal: u64 = PureLlvm.buildShardModule(
@@ -44,11 +44,11 @@ pub struct PurePar {
         var rc: i32 = 21
         if modVal != 0 {
             rc = PureLlvm.emitModToObj(lib, modVal: modVal, optLevel: optLevel, outObj)
-            let _dm: u64 = RawBuf.call1(dlsym(lib, "LLVMDisposeModule"), modVal)
+            let _dm: u64 = UnsafeRawBuffer.call1(dlsym(lib, "LLVMDisposeModule"), modVal)
         }
-        let _dc: u64 = RawBuf.call1(dlsym(lib, "LLVMContextDispose"), ctx)
-        RawBuf.store_u64(argPtr, at: 15, rc as u64)
-        RawBuf.u64ToPointer(0)
+        let _dc: u64 = UnsafeRawBuffer.call1(dlsym(lib, "LLVMContextDispose"), ctx)
+        UnsafeRawBuffer.store_u64(argPtr, at: 15, rc as u64)
+        UnsafeRawBuffer.u64ToPointer(0)
     }
 
     private fun mixA(_ h: u64, _ x: u64) -> u64 {
@@ -73,7 +73,7 @@ pub struct PurePar {
 
     private fun writeCachedPath(_ cacheDir: Str, h0: u64, h1: u64, mut pathBuf: Span<u8>, at off: usize) {
         let n: usize = PureFS.strLength(cacheDir); var p: usize = off
-        for i in 0..n { if p +% 42 < pathBuf.count { pathBuf[p] = RawBuf.str_byte(cacheDir, at: i as u64); p = p +% 1 } }
+        for i in 0..n { if p +% 42 < pathBuf.count { pathBuf[p] = UnsafeRawBuffer.str_byte(cacheDir, at: i as u64); p = p +% 1 } }
         if p +% 40 <= pathBuf.count {
             pathBuf[p] = 47; pathBuf[p +% 1] = 97; pathBuf[p +% 2] = 108; pathBuf[p +% 3] = 95
             p = PurePar.putHex64(h0, mut pathBuf, at: p +% 4)
@@ -84,7 +84,7 @@ pub struct PurePar {
 
     private fun writeTempShardPath(_ outExe: Str, shardIdx: usize, mut pathBuf: Span<u8>, at off: usize) {
         let n: usize = PureFS.strLength(outExe); var p: usize = off
-        for i in 0..n { if p +% 8 < pathBuf.count { pathBuf[p] = RawBuf.str_byte(outExe, at: i as u64); p = p +% 1 } }
+        for i in 0..n { if p +% 8 < pathBuf.count { pathBuf[p] = UnsafeRawBuffer.str_byte(outExe, at: i as u64); p = p +% 1 } }
         if p +% 6 <= pathBuf.count {
             pathBuf[p] = 46; pathBuf[p +% 1] = 115; pathBuf[p +% 2] = (48 +% shardIdx) as u8
             pathBuf[p +% 3] = 46; pathBuf[p +% 4] = 111; pathBuf[p +% 5] = 0
@@ -171,7 +171,7 @@ pub struct PurePar {
     private fun dispatchMisses(
         numShards: usize, _ shardState: Span<u8>, _ workerFn: Str, mut tasks: Span<u64>, mut threads: Span<u64>
     ) -> i32 {
-        let nullPtr: Str = RawBuf.u64ToPointer(0)
+        let nullPtr: Str = UnsafeRawBuffer.u64ToPointer(0)
         var firstMiss: usize = 999
         for s in 0..numShards {
             if shardState[s] != 0 { continue }
@@ -199,12 +199,12 @@ pub struct PurePar {
         _ bounds: Span<u32>, _ shardState: Span<u8>, _ sharedPtrs: Span<u64>, _ objPtrs: Span<u64>, _ workerFn: Str
     ) -> i32 {
         let lib: Str = PureLlvm.openLibLlvm()
-        if RawBuf.pointerToU64(lib) == 0 { PureFS.printStr("al-pure-par: cannot dlopen libLLVM.dylib\n"); return 20 }
+        if UnsafeRawBuffer.pointerToU64(lib) == 0 { PureFS.printStr("al-pure-par: cannot dlopen libLLVM.dylib\n"); return 20 }
         PureLlvm.initAArch64(lib)
         var tasks: Span<u64> = StackBuf.alloc_u64(144); var threads: Span<u64> = StackBuf.alloc_u64(16)
         for s in 0..numShards {
             if shardState[s] == 0 {
-                PurePar.fillTask(mut tasks, base: s *% 16, libAddr: RawBuf.pointerToU64(lib), fileCount: fileCount, fStart: bounds[s], fEnd: bounds[s +% 1], shardMode: s == 0 ? 1 : 2, optLevel: optLevel, totalTests: totalTests, sharedPtrs, objPathAddr: objPtrs[s])
+                PurePar.fillTask(mut tasks, base: s *% 16, libAddr: UnsafeRawBuffer.pointerToU64(lib), fileCount: fileCount, fStart: bounds[s], fEnd: bounds[s +% 1], shardMode: s == 0 ? 1 : 2, optLevel: optLevel, totalTests: totalTests, sharedPtrs, objPathAddr: objPtrs[s])
             }
         }
         PurePar.dispatchMisses(numShards: numShards, shardState, workerFn, mut tasks, mut threads)
@@ -215,11 +215,11 @@ pub struct PurePar {
         _ sharedPtrs: Span<u64>, mut hcfg: Span<u32>, _ apiH: Span<u64>,
         mut pathBuf: Span<u8>, mut objPtrs: Span<u64>, mut shardState: Span<u8>
     ) -> u32 {
-        let order: Span<u32> = RawBuf.makeSpanU32(RawBuf.u64ToPointer(sharedPtrs[0]), 128)
-        let srcPool: Span<u8> = RawBuf.makeSpan(RawBuf.u64ToPointer(sharedPtrs[1]), 2_097_152)
-        let srcMeta: Span<u32> = RawBuf.makeSpanU32(RawBuf.u64ToPointer(sharedPtrs[2]), 256)
-        let binPool: Span<u64> = RawBuf.makeSpanU64(RawBuf.u64ToPointer(sharedPtrs[5]), 524_288)
-        let binMeta: Span<u32> = RawBuf.makeSpanU32(RawBuf.u64ToPointer(sharedPtrs[6]), 256)
+        let order: Span<u32> = UnsafeRawBuffer.makeSpanU32(UnsafeRawBuffer.u64ToPointer(sharedPtrs[0]), 128)
+        let srcPool: Span<u8> = UnsafeRawBuffer.makeSpan(UnsafeRawBuffer.u64ToPointer(sharedPtrs[1]), 2_097_152)
+        let srcMeta: Span<u32> = UnsafeRawBuffer.makeSpanU32(UnsafeRawBuffer.u64ToPointer(sharedPtrs[2]), 256)
+        let binPool: Span<u64> = UnsafeRawBuffer.makeSpanU64(UnsafeRawBuffer.u64ToPointer(sharedPtrs[5]), 524_288)
+        let binMeta: Span<u32> = UnsafeRawBuffer.makeSpanU32(UnsafeRawBuffer.u64ToPointer(sharedPtrs[6]), 256)
         var shH: Span<u64> = StackBuf.alloc_u64(2); var hits: u32 = 0
         for s in 0..numShards {
             let pOff: usize = s *% 512
@@ -228,7 +228,7 @@ pub struct PurePar {
                 PurePar.computeShardHash(hcfg, order, srcPool, srcMeta, binPool, binMeta, apiH, mut shH)
                 PurePar.writeCachedPath(cacheDir, h0: shH[0], h1: shH[1], mut pathBuf, at: pOff)
             } else { PurePar.writeTempShardPath(outExe, shardIdx: s, mut pathBuf, at: pOff) }
-            let objSlice: Span<u8> = pathBuf[pOff..(pOff +% 512)]; objPtrs[s] = RawBuf.pointerToU64(objSlice.ptr)
+            let objSlice: Span<u8> = pathBuf[pOff..(pOff +% 512)]; objPtrs[s] = UnsafeRawBuffer.pointerToU64(objSlice.ptr)
             shardState[s] = (hasCache && PurePar.fileExists(objSlice.ptr)) ? 1 : 0
             if shardState[s] != 0 { hits = hits +% 1 }
         }
@@ -243,21 +243,21 @@ pub struct PurePar {
         _ binPool: Span<u64>, _ binMeta: Span<u32>, mut cacheStats: Span<u32>
     ) -> i32 {
         let totalTests: u32 = cacheStats[2]
-        let workerFn: Str = dlsym(RawBuf.u64ToPointer(0xFFFF_FFFF_FFFF_FFFE), "alPureShardWorker")
-        if RawBuf.pointerToU64(workerFn) == 0 {
+        let workerFn: Str = dlsym(UnsafeRawBuffer.u64ToPointer(0xFFFF_FFFF_FFFF_FFFE), "alPureShardWorker")
+        if UnsafeRawBuffer.pointerToU64(workerFn) == 0 {
             return PureLlvm.executeMonolithic(kind: 1, optLevel: optLevel, outExe, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, totalTests: totalTests)
         }
-        let hasCache: bool = RawBuf.str_byte(cacheDir, at: 0) != 0
+        let hasCache: bool = UnsafeRawBuffer.str_byte(cacheDir, at: 0) != 0
         if hasCache { let _mk: i32 = mkdir(cacheDir, 493) }
         let numShards: usize = PurePar.chooseShardCount(fileCount: fileCount)
         var bounds: Span<u32> = StackBuf.alloc_u32(16); PurePar.partitionByWeight(binMeta, fileCount: fileCount, numShards: numShards, mut bounds)
-        let syms: Span<u64> = RawBuf.makeSpanU64(RawBuf.u64ToPointer((fileMeta[1020] as u64) | ((fileMeta[1021] as u64) << 32)), 16_384)
+        let syms: Span<u64> = UnsafeRawBuffer.makeSpanU64(UnsafeRawBuffer.u64ToPointer((fileMeta[1020] as u64) | ((fileMeta[1021] as u64) << 32)), 16_384)
         var apiH: Span<u64> = StackBuf.alloc_u64(2); var hcfg: Span<u32> = StackBuf.alloc_u32(8)
         if hasCache { PurePar.hashApiTable(syms, mut apiH) }
         var sharedPtrs: Span<u64> = StackBuf.alloc_u64(8)
-        sharedPtrs[0] = RawBuf.pointerToU64(order.ptr); sharedPtrs[1] = RawBuf.pointerToU64(srcPool.ptr)
-        sharedPtrs[2] = RawBuf.pointerToU64(srcMeta.ptr); sharedPtrs[3] = RawBuf.pointerToU64(tokPool.ptr)
-        sharedPtrs[4] = RawBuf.pointerToU64(fileMeta.ptr); sharedPtrs[5] = RawBuf.pointerToU64(binPool.ptr); sharedPtrs[6] = RawBuf.pointerToU64(binMeta.ptr)
+        sharedPtrs[0] = UnsafeRawBuffer.pointerToU64(order.ptr); sharedPtrs[1] = UnsafeRawBuffer.pointerToU64(srcPool.ptr)
+        sharedPtrs[2] = UnsafeRawBuffer.pointerToU64(srcMeta.ptr); sharedPtrs[3] = UnsafeRawBuffer.pointerToU64(tokPool.ptr)
+        sharedPtrs[4] = UnsafeRawBuffer.pointerToU64(fileMeta.ptr); sharedPtrs[5] = UnsafeRawBuffer.pointerToU64(binPool.ptr); sharedPtrs[6] = UnsafeRawBuffer.pointerToU64(binMeta.ptr)
         var pathBuf: Span<u8> = StackBuf.alloc(4096); var objPtrs: Span<u64> = StackBuf.alloc_u64(16); var shardState: Span<u8> = StackBuf.alloc(16)
         hcfg[0] = optLevel; hcfg[2] = totalTests; hcfg[3] = fileCount as u32
         let hits: u32 = PurePar.prepareShardPaths(numShards: numShards, hasCache: hasCache, outExe, cacheDir, bounds, sharedPtrs, mut hcfg, apiH, mut pathBuf, mut objPtrs, mut shardState)
@@ -267,7 +267,7 @@ pub struct PurePar {
         }
         cacheStats[0] = hits; cacheStats[1] = numShards as u32
         let lrc: i32 = anyErr == 0 ? PureLlvm.linkMachOMulti(objPtrs, objCount: numShards, outExe) : anyErr
-        if !hasCache { for s in 0..numShards { let _u: i32 = unlink(RawBuf.u64ToPointer(objPtrs[s])) } }
+        if !hasCache { for s in 0..numShards { let _u: i32 = unlink(UnsafeRawBuffer.u64ToPointer(objPtrs[s])) } }
         lrc
     }
 }

@@ -136,7 +136,7 @@ extension LLVMEmitter {
         if case .member(.ident("ObjC"), let method) = callee {
             return tryEmitObjCCall(method: method, args: args, into: &ir)
         }
-        if case .member(.ident("RawBuf"), let method) = callee {
+        if case .member(.ident("UnsafeRawBuffer"), let method) = callee {
             return tryEmitRawBufCall(method: method, genericArgs: genericArgs, args: args, into: &ir)
         }
         if case .member(.ident("HeapBuf"), let method) = callee,

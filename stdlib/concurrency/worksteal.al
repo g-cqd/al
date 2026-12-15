@@ -1,7 +1,7 @@
 /// Lock-free Chase-Lev Work-Stealing Deque (`ChaseLevDeque`) with C11/LLVM `seq_cst` & Atomic Ring Slots.
 ///
 /// Implements the exact Le, Pop, Cohen & Zappa Nardelli (PPoPP 2013) C11/ARM64 Chase-Lev deque:
-/// - **Atomic ring slot accesses:** `RawBuf.atomic_store_u64` / `RawBuf.atomic_load_u64` (`monotonic`, align 8)
+/// - **Atomic ring slot accesses:** `UnsafeRawBuffer.atomic_store_u64` / `UnsafeRawBuffer.atomic_load_u64` (`monotonic`, align 8)
 ///   eliminate C11/LLVM data-race UB when a preempted thief speculatively reads `ring[top & mask]` while
 ///   the owner wraps around and overwrites the slot!
 /// - **Owner-thread `pushLocal`:** atomic store of `ring[bot & mask]` followed by release `bottom.store(bot +% 1)`
@@ -49,7 +49,7 @@ pub struct ChaseLevDeque {
     }
 
     /// Owner-thread LIFO push into ring buffer `ring` (power-of-two capacity `<= ring.count`).
-    /// Writes `ring[idx]` via `RawBuf.atomic_store_u64` (zero C11 data-race UB) then publishes `bottom` release.
+    /// Writes `ring[idx]` via `UnsafeRawBuffer.atomic_store_u64` (zero C11 data-race UB) then publishes `bottom` release.
     pub fun pushLocal(
         mut ring: Span<u64>,
         mut topAtom: Atomic<u64>,
@@ -66,7 +66,7 @@ pub struct ChaseLevDeque {
         let top: u64 = topAtom.load()
         if !ChaseLevDeque.canPush(top: top, bottom: bot, capacity: cap) { return false }
         let idx: u64 = ChaseLevDeque.slotIndex(cursor: bot, capacity: cap)
-        RawBuf.atomic_store_u64(ring, at: idx, taskID)
+        UnsafeRawBuffer.atomic_store_u64(ring, at: idx, taskID)
         bottomAtom.store(bot +% 1)
         true
     }
@@ -94,12 +94,12 @@ pub struct ChaseLevDeque {
         let top: u64 = topAtom.load_seq_cst()
         if top < nextBot {
             let idx: u64 = ChaseLevDeque.slotIndex(cursor: nextBot, capacity: ring.count as u64)
-            outTask[0] = RawBuf.atomic_load_u64(ring, at: idx)
+            outTask[0] = UnsafeRawBuffer.atomic_load_u64(ring, at: idx)
             return true
         }
         if top == nextBot {
             let idx: u64 = ChaseLevDeque.slotIndex(cursor: nextBot, capacity: ring.count as u64)
-            let task: u64 = RawBuf.atomic_load_u64(ring, at: idx)
+            let task: u64 = UnsafeRawBuffer.atomic_load_u64(ring, at: idx)
             let won: bool = topAtom.compare_exchange(expected: top, desired: top +% 1)
             bottomAtom.store(top +% 1)
             if won {
@@ -131,7 +131,7 @@ pub struct ChaseLevDeque {
         let bot: u64 = bottomAtom.load()
         if top >= bot { return false }
         let idx: u64 = ChaseLevDeque.slotIndex(cursor: top, capacity: ring.count as u64)
-        let task: u64 = RawBuf.atomic_load_u64(ring, at: idx)
+        let task: u64 = UnsafeRawBuffer.atomic_load_u64(ring, at: idx)
         if topAtom.compare_exchange(expected: top, desired: top +% 1) {
             outTask[0] = task
             return true

@@ -28,7 +28,7 @@ pub struct PureCli {
         var count: usize = 0; var pOff: usize = 0; var sOff: usize = 0
         var i: usize = firstArg; let nArgs: usize = argc as usize
         for i < nArgs limit 128 {
-            let arg: Str = RawBuf.argvAt(argv, i as u64)
+            let arg: Str = UnsafeRawBuffer.argvAt(argv, i as u64)
             if PureFS.strEquals(arg, "-o") || PureFS.strEquals(arg, "--cache") || PureFS.strEquals(arg, "--target") { i = i +% 2; continue }
             if PureCli.isFlag(arg) { i = i +% 1; continue }
             if count < pathOffs.count {
@@ -110,7 +110,7 @@ pub struct PureCli {
         PureFS.printStr(isDoc ? "al-pure-doc: " : "al-pure-audit: ")
         PureFS.printU32(fileCount as u32); PureFS.printStr(" files | ")
         if isDoc { PureFS.printU32(counts[3]); PureFS.printStr(" pub-decls (") }
-        else { PureFS.printU32(counts[0]); PureFS.printStr(" native, "); PureFS.printU32(counts[1]); PureFS.printStr(" RawBuf, "); PureFS.printU32(counts[2]); PureFS.printStr(" HeapBuf (") }
+        else { PureFS.printU32(counts[0]); PureFS.printStr(" native, "); PureFS.printU32(counts[1]); PureFS.printStr(" UnsafeRawBuffer, "); PureFS.printU32(counts[2]); PureFS.printStr(" HeapBuf (") }
         PureFS.printMs(PureFS.nowNs() -% t0); PureFS.printStr(")\n")
         0
     }
@@ -154,8 +154,8 @@ pub struct PureCli {
     ) -> i32 {
         var binPool: Span<u64> = HeapBuf.alloc_u64(1_048_576); var binMeta: Span<u32> = StackBuf.alloc_u32(256)
         var bcur: Span<u32> = StackBuf.alloc_u32(32); bcur[7] = modeCode == 8 ? 1 : 0
-        let syms: Span<u64> = RawBuf.makeSpanU64(RawBuf.u64ToPointer((fileMeta[1020] as u64) | ((fileMeta[1021] as u64) << 32)), 16_384)
-        let cacheDir: Str = RawBuf.u64ToPointer((fileMeta[1018] as u64) | ((fileMeta[1019] as u64) << 32))
+        let syms: Span<u64> = UnsafeRawBuffer.makeSpanU64(UnsafeRawBuffer.u64ToPointer((fileMeta[1020] as u64) | ((fileMeta[1021] as u64) << 32)), 16_384)
+        let cacheDir: Str = UnsafeRawBuffer.u64ToPointer((fileMeta[1018] as u64) | ((fileMeta[1019] as u64) << 32))
         let symCnt: u32 = fileMeta[1023]; var bUsed: usize = 0
         for idx in 0..fileCount {
             let fi: usize = order[idx] as usize; let mBase: usize = idx *% 8
@@ -244,8 +244,8 @@ pub struct PureCli {
         var extPool: Span<u32> = HeapBuf.alloc_u32(1_048_576); var fileMeta: Span<u32> = StackBuf.alloc_u32(1024)
         var syms: Span<u64> = HeapBuf.alloc_u64(16_384); var symSt: Span<u32> = StackBuf.alloc_u32(4)
         let ok: bool = PureCli.parseAllFiles(fileCount: fileCount, order, srcPool, srcMeta, mut tokPool, mut astPool, mut extPool, mut fileMeta, mut syms, mut symSt)
-        let cAddr: u64 = RawBuf.pointerToU64(cacheDir)
-        let symsAddr: u64 = RawBuf.pointerToU64(syms.ptr)
+        let cAddr: u64 = UnsafeRawBuffer.pointerToU64(cacheDir)
+        let symsAddr: u64 = UnsafeRawBuffer.pointerToU64(syms.ptr)
         fileMeta[1018] = (cAddr & 0xFFFF_FFFF) as u32; fileMeta[1019] = (cAddr >> 32) as u32
         fileMeta[1020] = (symsAddr & 0xFFFF_FFFF) as u32; fileMeta[1021] = (symsAddr >> 32) as u32; fileMeta[1023] = symSt[0]
         var rc: i32 = 3
@@ -298,17 +298,17 @@ pub struct PureCli {
 
     private fun parseCliArgs(argc: i32, _ argv: Str, modeCode: u32, mut parsed: Span<u64>) {
         var isAuto: u64 = modeCode == 1 ? 1 : 0; var optFlags: u32 = 2
-        var outAddr: u64 = RawBuf.pointerToU64("out.ll"); var cacheAddr: u64 = RawBuf.pointerToU64("")
-        var entryAddr: u64 = RawBuf.pointerToU64(RawBuf.argvAt(argv, 2))
+        var outAddr: u64 = UnsafeRawBuffer.pointerToU64("out.ll"); var cacheAddr: u64 = UnsafeRawBuffer.pointerToU64("")
+        var entryAddr: u64 = UnsafeRawBuffer.pointerToU64(UnsafeRawBuffer.argvAt(argv, 2))
         var i: usize = 2; let nArgs: usize = argc as usize
         for i < nArgs limit 128 {
-            let arg: Str = RawBuf.argvAt(argv, i as u64)
+            let arg: Str = UnsafeRawBuffer.argvAt(argv, i as u64)
             if PureFS.strEquals(arg, "--auto") { isAuto = 1; i = i +% 1 }
             else if PureCli.isFlag(arg) { optFlags = PureCli.parseOptFlag(arg, curFlags: optFlags); i = i +% 1 }
-            else if PureFS.strEquals(arg, "-o") && i +% 1 < nArgs { outAddr = RawBuf.pointerToU64(RawBuf.argvAt(argv, (i +% 1) as u64)); i = i +% 2 }
-            else if PureFS.strEquals(arg, "--cache") && i +% 1 < nArgs { cacheAddr = RawBuf.pointerToU64(RawBuf.argvAt(argv, (i +% 1) as u64)); i = i +% 2 }
-            else if PureFS.strEquals(arg, "--target") && i +% 1 < nArgs { optFlags = PureCli.parseTargetFlag(RawBuf.argvAt(argv, (i +% 1) as u64), curFlags: optFlags); i = i +% 2 }
-            else { entryAddr = RawBuf.pointerToU64(arg); i = i +% 1 }
+            else if PureFS.strEquals(arg, "-o") && i +% 1 < nArgs { outAddr = UnsafeRawBuffer.pointerToU64(UnsafeRawBuffer.argvAt(argv, (i +% 1) as u64)); i = i +% 2 }
+            else if PureFS.strEquals(arg, "--cache") && i +% 1 < nArgs { cacheAddr = UnsafeRawBuffer.pointerToU64(UnsafeRawBuffer.argvAt(argv, (i +% 1) as u64)); i = i +% 2 }
+            else if PureFS.strEquals(arg, "--target") && i +% 1 < nArgs { optFlags = PureCli.parseTargetFlag(UnsafeRawBuffer.argvAt(argv, (i +% 1) as u64), curFlags: optFlags); i = i +% 2 }
+            else { entryAddr = UnsafeRawBuffer.pointerToU64(arg); i = i +% 1 }
         }
         parsed[0] = isAuto; parsed[1] = optFlags as u64; parsed[2] = outAddr; parsed[3] = cacheAddr; parsed[4] = entryAddr
     }
@@ -320,7 +320,7 @@ pub struct PureCli {
             PureFS.printStr("usage: al_pure <resolve|lint|check|verify|audit|doc|test|jit|run|build|build-obj|emit-llvm|emit-c|bench> [--auto] [-O0..-O3] [-o out] <files...>\n")
             return 1
         }
-        let modeCode: u32 = PureCli.parseMode(RawBuf.argvAt(argv, 1))
+        let modeCode: u32 = PureCli.parseMode(UnsafeRawBuffer.argvAt(argv, 1))
         if modeCode == 0 { PureFS.printStr("al-pure: unknown mode\n"); return 1 }
         var parsed: Span<u64> = StackBuf.alloc_u64(8)
         PureCli.parseCliArgs(argc: argc, argv, modeCode: modeCode, mut parsed)
@@ -328,14 +328,14 @@ pub struct PureCli {
         var srcPool: Span<u8> = HeapBuf.alloc(2_097_152); var srcMeta: Span<u32> = StackBuf.alloc_u32(256)
         var order: Span<u32> = StackBuf.alloc_u32(128)
         let nFiles: usize = parsed[0] != 0
-            ? PureFS.discoverGraph(RawBuf.u64ToPointer(parsed[4]), mut pathPool, mut pathOffs, mut srcPool, mut srcMeta, mut order)
+            ? PureFS.discoverGraph(UnsafeRawBuffer.u64ToPointer(parsed[4]), mut pathPool, mut pathOffs, mut srcPool, mut srcMeta, mut order)
             : PureCli.loadExplicitFiles(argc: argc, argv, firstArg: 2, mut pathPool, mut pathOffs, mut srcPool, mut srcMeta, mut order)
         if nFiles == 0 { HeapBuf.free(pathPool); HeapBuf.free(srcPool); return 5 }
         var rc: i32 = 0
         if modeCode == 1 {
             for k in 0..nFiles { let pOff: usize = pathOffs[order[k] as usize] as usize; let ps: Span<u8> = pathPool[pOff..pathPool.count]; PureFS.printStr(ps.ptr); PureFS.printStr("\n") }
         } else {
-            rc = PureCli.runPipeline(t0: t0, modeCode: modeCode, optFlags: parsed[1] as u32, outPath: RawBuf.u64ToPointer(parsed[2]), cacheDir: RawBuf.u64ToPointer(parsed[3]), fileCount: nFiles, order, pathPool, pathOffs, srcPool, srcMeta)
+            rc = PureCli.runPipeline(t0: t0, modeCode: modeCode, optFlags: parsed[1] as u32, outPath: UnsafeRawBuffer.u64ToPointer(parsed[2]), cacheDir: UnsafeRawBuffer.u64ToPointer(parsed[3]), fileCount: nFiles, order, pathPool, pathOffs, srcPool, srcMeta)
         }
         HeapBuf.free(pathPool); HeapBuf.free(srcPool)
         rc

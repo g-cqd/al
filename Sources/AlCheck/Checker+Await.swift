@@ -5,7 +5,7 @@ extension Checker {
     /// have no lowering for its `s.len`, `s[i]` or `for c in s`, which used to compile to the constant 0.
     static let unsupportedStrAccess =
         "this 'Str' has no known length (only literals and locals bound to them do): "
-        + "use 'RawBuf.str_byte(s, at: i)', a 'String', or a 'Span<u8>' literal"
+        + "use 'UnsafeRawBuffer.str_byte(s, at: i)', a 'String', or a 'Span<u8>' literal"
 
     /// A `Str` whose length the code generator cannot know: a literal, or a local bound to one, carries its byte
     /// length; a parameter or call result is only a pointer.
@@ -71,7 +71,7 @@ extension Checker {
             case .member(let base, _):
                 return exprHasReadOnlySpanBacking(base, ctx: ctx)
             case .call(.member(.ident(let base), _), _, _)
-            where base == "StackBuf" || base == "HeapBuf" || base == "RawBuf":
+            where base == "StackBuf" || base == "HeapBuf" || base == "UnsafeRawBuffer":
                 return false
             case .call(.genericType("Span", _), _, _), .call(.ident("Span"), _, _):
                 return false

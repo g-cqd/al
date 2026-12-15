@@ -15,10 +15,10 @@ native fun clock_gettime_nsec_np(_ clockId: i32) -> u64
 
 /// Pure-`al` POSIX file I/O and transitive module graph loader.
 pub struct PureFS {
-    /// Returns byte count of NUL-terminated `Str` (`RawBuf.str_byte`).
+    /// Returns byte count of NUL-terminated `Str` (`UnsafeRawBuffer.str_byte`).
     pub fun strLength(_ text: Str) -> usize {
         var n: usize = 0
-        for RawBuf.str_byte(text, at: n as u64) != 0 limit 4096 { n = n +% 1 }
+        for UnsafeRawBuffer.str_byte(text, at: n as u64) != 0 limit 4096 { n = n +% 1 }
         n
     }
 
@@ -26,8 +26,8 @@ pub struct PureFS {
     pub fun strEquals(_ a: Str, _ b: Str) -> bool {
         var i: usize = 0
         for i < 4096 limit 4096 {
-            let ba: u8 = RawBuf.str_byte(a, at: i as u64)
-            let bb: u8 = RawBuf.str_byte(b, at: i as u64)
+            let ba: u8 = UnsafeRawBuffer.str_byte(a, at: i as u64)
+            let bb: u8 = UnsafeRawBuffer.str_byte(b, at: i as u64)
             if ba != bb { return false }
             if ba == 0 { return true }
             i = i +% 1
@@ -96,7 +96,7 @@ pub struct PureFS {
         var p: usize = offset
         let n: usize = PureFS.strLength(text)
         for i in 0..n {
-            if p < dst.count { dst[p] = RawBuf.str_byte(text, at: i as u64); p = p +% 1 }
+            if p < dst.count { dst[p] = UnsafeRawBuffer.str_byte(text, at: i as u64); p = p +% 1 }
         }
         if p < dst.count { dst[p] = 0; p = p +% 1 }
         p
