@@ -32,6 +32,8 @@ public enum Checker {
         var caughtErrorType: AlType?
         var env: [String: AlType] = [:]
         var immutableBindings: Set<String> = []
+        /// Span bindings (including `var` aliases/slices) whose backing memory is read-only.
+        var readOnlySpans: Set<String> = []
         var mutParamNames: Set<String> = []
         /// Monotonic generation per owner variable (`owner -> gen`); incremented on any mutation, move,
         /// `release`, or `mut` argument pass so older `.utf8`/slice/alias/local-struct borrows stay invalidated.
@@ -178,42 +180,6 @@ public enum Checker {
                 isActor: isActor,
                 isLocal: isLocal
             )
-        }
-
-        mutating func registerEnumLayout(_ decl: EnumDecl) {
-            if decl.cases.count > 256 {
-                diagnostics.append(
-                    CheckDiagnostic(
-                        message:
-                            "enum '\(decl.name)' has \(decl.cases.count) cases, exceeding the 256-case u8 tag limit",
-                        functionName: decl.name
-                    )
-                )
-            }
-            var nextTag: Int64 = 0
-            let resolved = decl.cases.map { c -> EnumCaseLayout in
-                let tag = Checker.explicitEnumTag(c.rawValue) ?? nextTag
-                if tag < 0 || tag > 255 {
-                    diagnostics.append(
-                        CheckDiagnostic(
-                            message: "enum case '\(decl.name).\(c.name)' has tag \(tag) outside valid u8 range 0...255",
-                            functionName: decl.name
-                        )
-                    )
-                }
-                nextTag = tag &+ 1  // an out-of-range tag is already an error; never trap here
-                let payloadTy = c.payload.first.map {
-                    Checker.resolveType(
-                        $0.type,
-                        linearTypes: linearTypes,
-                        enumNames: enumNames,
-                        fn: decl.name,
-                        into: &diagnostics
-                    )
-                }
-                return EnumCaseLayout(name: c.name, tag: tag, payloadType: payloadTy)
-            }
-            enumLayouts[decl.name] = EnumLayout(name: decl.name, cases: resolved)
         }
     }
 

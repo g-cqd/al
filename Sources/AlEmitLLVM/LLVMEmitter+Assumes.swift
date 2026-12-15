@@ -30,7 +30,7 @@ extension LLVMEmitter {
         }
         for decl in checked.module.declarations {
             switch decl {
-                case .testDecl:
+                case .testDecl, .suiteDecl, .actorDecl:
                     return false
                 case .function(let fn):
                     if !isVerifiedFn(fn, owner: nil) { return false }
@@ -38,13 +38,15 @@ extension LLVMEmitter {
                     for m in s.methods where !isVerifiedFn(m, owner: s.name) { return false }
                 case .enumDecl(let e) where e.genericParams.isEmpty:
                     for m in e.methods where !isVerifiedFn(m, owner: e.name) { return false }
-                case .actorDecl:
-                    return false
                 case .extendDecl(let ext) where ext.genericParams.isEmpty && ext.whereConstraints.isEmpty:
                     for m in ext.methods where !isVerifiedFn(m, owner: ext.targetTypeName) { return false }
                 default:
                     break
             }
+        }
+        for fn in checked.specializedFunctions where !isVerifiedFn(fn, owner: nil) { return false }
+        for s in checked.specializedStructs {
+            for m in s.methods where !isVerifiedFn(m, owner: s.name) { return false }
         }
         return true
     }

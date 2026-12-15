@@ -354,4 +354,84 @@ struct LLVMLtoAndRT6Tests {
         let outcomes = try AlTestRunner.runTests(taChecked)
         #expect(outcomes.count == 1 && outcomes[0].passed)
     }
+
+    @Test("RT-7 soundness fixes: immutable Span alias/ternary/struct write rejection & suiteDecl assume suppression")
+    func rt7SoundnessFixes() throws {
+        // 1. CRITICAL-1a: `var alias: Span<u8> = out` scalar write + SIMD store + mut-borrow laundering rejected!
+        let aliasScalar = """
+            proven mod probe.rt7_alias_scalar
+            pub fun smuggleScalar(_ out: Span<u8>) -> u64
+            spec { effects no_alloc, no_recursion; requires out.count == 16 } {
+                var alias: Span<u8> = out
+                if alias.count >= 16 { alias[0] = 77 }
+                0
+            }
+            """
+        #expect(!Checker.check(try Parser.parse(aliasScalar)).isValid)
+
+        let aliasSimd = """
+            proven mod probe.rt7_alias_simd
+            pub fun smuggleSimd(_ out: Span<u8>) -> u64
+            spec { effects no_alloc, no_recursion; requires out.count == 16 } {
+                var alias: Span<u8> = out
+                if alias.count >= 16 { Simd16<u8>.splat(77).store(mut alias, at: 0) }
+                0
+            }
+            """
+        #expect(!Checker.check(try Parser.parse(aliasSimd)).isValid)
+
+        // 2. CRITICAL-1b: non-lvalue ternary `mut (c ? out : out)` rejected!
+        let ternaryMut = """
+            proven mod probe.rt7_ternary_mut
+            pub fun smuggleTernary(_ out: Span<u8>, _ c: bool) -> u64
+            spec { effects no_alloc, no_recursion; requires out.count == 16 } {
+                Simd16<u8>.splat(77).store(mut (c ? out : out), at: 0)
+                0
+            }
+            """
+        #expect(!Checker.check(try Parser.parse(ternaryMut)).isValid)
+
+        // 3. CRITICAL-1c: struct-field laundering `var b = Box(s: out); b.s[0] = 77` rejected,
+        //    while read-only cursor advancing `var cur: Span<u8> = out; cur = cur[1..]` stays VALID!
+        let structLaunder = """
+            proven mod probe.rt7_struct_launder
+            local struct Box { pub var s: Span<u8> }
+            pub fun smuggleStruct(_ out: Span<u8>) -> u64
+            spec { effects no_alloc, no_recursion; requires out.count == 16 } {
+                var b = Box(s: out)
+                if b.s.count >= 16 { b.s[0] = 77 }
+                0
+            }
+            """
+        #expect(!Checker.check(try Parser.parse(structLaunder)).isValid)
+
+        let readOnlyCursor = """
+            proven mod probe.rt7_ro_cursor
+            pub fun sumBytes(_ inp: Span<u8>) -> u64
+            spec { effects no_alloc, no_recursion; requires inp.count >= 2 } {
+                var cur: Span<u8> = inp
+                let a: u64 = cur[0] as u64
+                cur = cur[1..cur.count]
+                a +% (cur[0] as u64)
+            }
+            """
+        #expect(Checker.check(try Parser.parse(readOnlyCursor)).isValid)
+
+        // 4. HIGH-2: `suite "s" { test "t" { ... } }` MUST suppress `@llvm.assume` on `private fun`!
+        let suiteSrc = """
+            proven mod probe.rt7_suite_assume
+            private fun mustBePos(_ x: u64) -> u64
+            spec { effects no_alloc, no_recursion; requires x > 0 } { x == 0 ? 42 : 1 }
+            pub fun okCaller() -> u64 spec { effects no_alloc, no_recursion } { mustBePos(5) }
+            suite "s" {
+                test "t" { let r: u64 = mustBePos(0); r == 42 }
+            }
+            """
+        let suChecked = Checker.check(try Parser.parse(suiteSrc))
+        #expect(suChecked.isValid)
+        let suIR = LLVMEmitter.emit(suChecked, platform: .darwinArm64)
+        #expect(!suIR.contains("@llvm.assume("))
+        let suOutcomes = try AlTestRunner.runTests(suChecked)
+        #expect(suOutcomes.count == 1 && suOutcomes[0].passed)
+    }
 }

@@ -193,15 +193,19 @@ extension Checker {
             } else {
                 isMutArg = false
             }
-            guard let rootName else { continue }
             if isMutArg {
+                guard let rootName else {
+                    ctx.error("cannot pass non-lvalue expression as 'mut' argument")
+                    continue
+                }
+                checkWritableBacking(rootName, what: "mutably borrow", ctx: &ctx)
                 if seenArgIdents.contains(rootName) || seenMutIdents.contains(rootName) {
                     ctx.error(
                         "exclusivity violation: 'mut \(rootName)' cannot alias another argument '\(rootName)' in the same call"
                     )
                 }
                 seenMutIdents.insert(rootName)
-            } else {
+            } else if let rootName {
                 if seenMutIdents.contains(rootName) {
                     ctx.error(
                         "exclusivity violation: '\(rootName)' cannot be read while borrowed as 'mut \(rootName)' in the same call"
@@ -219,7 +223,7 @@ extension Checker {
                 return rootBindingName(of: inner)
             case .slice(let base, _, _, _):
                 return rootBindingName(of: base)
-            case .member(let base, let name) where name == "ptr" || name == "utf8":
+            case .member(let base, let name) where name != "count" && name != "len":
                 return rootBindingName(of: base)
             default:
                 return nil

@@ -220,8 +220,10 @@ extension Checker {
         if !isMutArg {
             ctx.error("'Simd.store()' requires a 'mut' destination span argument (use 'mut <span_var>')")
         }
-        if let root = simdStoreRootBinding(args[0].value), ctx.immutableBindings.contains(root) {
-            ctx.error("cannot mutate immutable binding '\(root)' via 'Simd.store()'")
+        if let root = simdStoreRootBinding(args[0].value) {
+            checkWritableBacking(root, what: "write through via 'Simd.store()'", ctx: &ctx)
+        } else {
+            ctx.error("'Simd.store()' requires a mutable span variable or field (cannot store into a non-lvalue)")
         }
         if argTypes.count >= 2, argTypes[1].isSecret {
             ctx.error("secret value cannot be used as a SIMD store index (cache timing side-channel)")

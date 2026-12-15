@@ -91,6 +91,7 @@ extension Checker {
                         ctx: &ctx
                     )
                     checkAssignLiteralFits(val, op: op, as: lhsTy, target: target, ctx: &ctx)
+                    updateReadOnlySpanBacking(name: target, type: lhsTy, from: val, isReassign: true, ctx: &ctx)
                     if rhsTy.isSecret && !lhsTy.isSecret {
                         ctx.error("cannot assign 'secret' value to public variable '\(target)'")
                     }
@@ -150,7 +151,7 @@ extension Checker {
 
     private static func checkIndexAssign(target: String, idx: Expr, val: Expr, ctx: inout FunctionContext) {
         let rootName = target.split(separator: ".").first.map(String.init) ?? target
-        checkMutable(rootName, what: "write through", ctx: &ctx)
+        checkWritableBacking(rootName, what: "write through", ctx: &ctx)
         if checkExpr(idx, ctx: &ctx).isSecret {
             ctx.error("secret value cannot be used as an array/span index (cache timing side-channel)")
         }
@@ -329,6 +330,7 @@ extension Checker {
         } else {
             ctx.immutableBindings.remove(name)
         }
+        updateReadOnlySpanBacking(name: name, type: declared, from: val, isReassign: false, ctx: &ctx)
         if let constLen = evalConstSpanLen(val, ctx: ctx) {
             ctx.constSpanLengths[name] = constLen
         }
