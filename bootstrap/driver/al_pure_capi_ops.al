@@ -26,6 +26,9 @@ pub struct PureCapiOps {
             case 16, 17 { ct[23] }
             case 18 { ct[24] }
             case 19 { ct[25] }
+            case 20 { ct[26] }
+            case 21 { ct[27] }
+            case 22 { ct[28] }
             default { id <= 13 ? ct[id as usize] : ct[5] }
         }
     }
@@ -51,6 +54,16 @@ pub struct PureCapiOps {
             case 0xFFFF_FFE3 { "HeapBuf__mmap" }
             case 0xFFFF_FFE2 { "HeapBuf__alloc_u64" }
             case 0xFFFF_FFE1 { "HeapBuf__alloc_u32" }
+            case 0xFFFF_FFE5 { "Simd16__eq_mask" }
+            case 0xFFFF_FFE6 { "Simd16__any_nonzero" }
+            case 0xFFFF_FFE7 { "Simd16__all_zero" }
+            case 0xFFFF_FFE8 { "Hasher__combineI64" }
+            case 0xFFFF_FFE9 { "Hasher__combineU32" }
+            case 0xFFFF_FFEA { "Hasher__combineI32" }
+            case 0xFFFF_FFEB { "Hasher__combineU8" }
+            case 0xFFFF_FFEC { "Hasher__combineBool" }
+            case 0xFFFF_FFED { "Hasher__combineBytes" }
+            case 0xFFFF_FFEE { "Hasher__combineU64" }
             default { "HeapBuf__alloc" }
         }
     }

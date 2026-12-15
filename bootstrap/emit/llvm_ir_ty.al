@@ -29,6 +29,9 @@ pub struct LlvmTy {
     pub fun si128() -> LlvmTy { LlvmTy(id: 17) }
     pub fun f32() -> LlvmTy { LlvmTy(id: 18) }
     pub fun f64() -> LlvmTy { LlvmTy(id: 19) }
+    pub fun simd16() -> LlvmTy { LlvmTy(id: 20) }
+    pub fun simd4() -> LlvmTy { LlvmTy(id: 21) }
+    pub fun simd2() -> LlvmTy { LlvmTy(id: 22) }
 
     pub fun fromIdentifier(_ raw: u32) -> LlvmTy { LlvmTy(id: raw) }
     pub fun isEquals(_ a: LlvmTy, _ b: LlvmTy) -> bool { a.id == b.id }
@@ -63,7 +66,7 @@ pub struct LlvmTy {
             case 9 { return LlvmTy.pointerType() }
             case 10 { return LlvmTy.spanU8() }
             case 11, 21 { return LlvmTy.spanU32() }
-            case 12, 22 { return LlvmTy.spanU64() }
+            case 12, 22, 23, 24 { return LlvmTy.spanU64() }
             case 13 { return LlvmTy.llvmType() }
             case 14 { return LlvmTy.llvmOpcode() }
             case 15 { return LlvmTy.llvmValue() }
@@ -72,6 +75,9 @@ pub struct LlvmTy {
             case 18 { return LlvmTy.si128() }
             case 19 { return LlvmTy.f32() }
             case 20 { return LlvmTy.f64() }
+            case 25 { return LlvmTy.simd16() }
+            case 26 { return LlvmTy.simd4() }
+            case 27 { return LlvmTy.simd2() }
             default { return LlvmTy.i64() }
         }
         LlvmTy.i64()

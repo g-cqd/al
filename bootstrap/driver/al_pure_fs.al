@@ -209,16 +209,16 @@ pub struct PureFS {
     private fun topoSortEdges(
         nodeCount: usize, edgeCount: usize, _ edgeFrom: Span<u32>, _ edgeTo: Span<u32>, mut order: Span<u32>
     ) -> usize {
-        var rowPtr: Span<u32> = StackBuf.alloc_u32(130)
-        var colIdx: Span<u32> = StackBuf.alloc_u32(1024)
-        var indeg: Span<u32> = StackBuf.alloc_u32(128)
-        var visited: Span<u8> = StackBuf.alloc(128)
+        var rowPtr: Span<u32> = StackBuf.alloc_u32(514)
+        var colIdx: Span<u32> = StackBuf.alloc_u32(4096)
+        var indeg: Span<u32> = StackBuf.alloc_u32(512)
+        var visited: Span<u8> = StackBuf.alloc(512)
         for i in 0..edgeCount {
             let u: usize = edgeFrom[i] as usize
             if u +% 1 < rowPtr.count { rowPtr[u +% 1] = rowPtr[u +% 1] +% 1 }
         }
         for i in 0..nodeCount { rowPtr[i +% 1] = rowPtr[i +% 1] +% rowPtr[i] }
-        var cur: Span<u32> = StackBuf.alloc_u32(128)
+        var cur: Span<u32> = StackBuf.alloc_u32(512)
         for i in 0..nodeCount { cur[i] = rowPtr[i] }
         for i in 0..edgeCount {
             let u: usize = edgeFrom[i] as usize
@@ -242,10 +242,10 @@ pub struct PureFS {
         var toks: Span<u64> = HeapBuf.alloc_u64(65536)
         var scratch: Span<u8> = HeapBuf.alloc(32)
         var impBuf: Span<u8> = HeapBuf.alloc(4096)
-        var edgeFrom: Span<u32> = StackBuf.alloc_u32(1024)
-        var edgeTo: Span<u32> = StackBuf.alloc_u32(1024)
+        var edgeFrom: Span<u32> = HeapBuf.alloc_u32(4096)
+        var edgeTo: Span<u32> = HeapBuf.alloc_u32(4096)
         var i: usize = 0
-        for i < (counts[0] as usize) limit 128 {
+        for i < (counts[0] as usize) limit 512 {
             let pOff: usize = pathOffs[i] as usize
             let pSlice: Span<u8> = pathPool[pOff..pathPool.count]
             let sOff: usize = counts[3] as usize
@@ -257,6 +257,8 @@ pub struct PureFS {
                 HeapBuf.free(toks)
                 HeapBuf.free(scratch)
                 HeapBuf.free(impBuf)
+                HeapBuf.free(edgeFrom)
+                HeapBuf.free(edgeTo)
                 return 0
             }
             srcMeta[i *% 2] = sOff as u32
@@ -266,11 +268,13 @@ pub struct PureFS {
             PureFS.scanImportsForFile(fileIdx: i, srcSlice, mut toks, mut scratch, mut impBuf, mut pathPool, mut pathOffs, mut counts, mut edgeFrom, mut edgeTo)
             i = i +% 1
         }
+        let n: usize = counts[0] as usize
+        let sorted: usize = PureFS.topoSortEdges(nodeCount: n, edgeCount: counts[2] as usize, edgeFrom, edgeTo, mut order)
         HeapBuf.free(toks)
         HeapBuf.free(scratch)
         HeapBuf.free(impBuf)
-        let n: usize = counts[0] as usize
-        let sorted: usize = PureFS.topoSortEdges(nodeCount: n, edgeCount: counts[2] as usize, edgeFrom, edgeTo, mut order)
+        HeapBuf.free(edgeFrom)
+        HeapBuf.free(edgeTo)
         sorted == n ? n : 0
     }
 }

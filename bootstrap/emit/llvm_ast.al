@@ -171,6 +171,17 @@ pub struct LlvmAstLower {
         LlvmBuilder.store(mut ir, mut bst, LlvmBuilder.binop(mut ir, mut bst, LlvmObjOps.compoundOpcode(ak), LlvmBuilder.load(mut ir, mut bst, pointerV, si.ty), v), into: pointerV, ty: si.ty)
     }
 
+    private fun resolveInitOwner(_ ast: Span<u32>, typeN: u32, initializeN: u32) -> u32 {
+        if typeN != 0 { return AstArena.nodeToken(ast, typeN) }
+        if AstArena.nodeKind(ast, initializeN) == AstKind.call() {
+            let callee: u32 = AstArena.nodeA(ast, initializeN)
+            let ck: u32 = AstArena.nodeKind(ast, callee)
+            if ck == AstKind.ident() { return AstArena.nodeToken(ast, callee) }
+            if ck == AstKind.member() { return AstArena.nodeToken(ast, AstArena.nodeA(ast, callee)) }
+        }
+        0xFFFF_FFFF
+    }
+
     private fun lowerLet(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, mut lvars: Span<u64>, _ node: u32,
@@ -181,7 +192,7 @@ pub struct LlvmAstLower {
         let declarationType: LlvmTy = LlvmTy.fromIdentifier(typeN != 0 ? LlvmTy.fromSema(SemaTable.resolveType(src, tokens, ast, typeN)).id : 5)
         let v: LlvmVal = LlvmExprLower.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: initializeN, ty: declarationType, mut ir, mut bst, mut cpool)
         let ty: LlvmTy = LlvmTy.fromIdentifier(typeN != 0 ? declarationType.id : v.ty.id)
-        let otok: u32 = typeN != 0 && ty.id == 13 ? AstArena.nodeToken(ast, typeN) : 0xFFFF_FFFF
+        let otok: u32 = ty.id == 13 ? LlvmAstLower.resolveInitOwner(ast, typeN: typeN, initializeN: initializeN) : 0xFFFF_FFFF
         if AstArena.nodeKind(ast, node) == AstKind.letStatement() {
             LlvmObjOps.lvarBindSSAOwner(src, tokens, AstArena.nodeToken(ast, node), LlvmBuilder.coerce(mut ir, mut bst, v, to: ty), ownerToken: otok, mut lvars, mut bst)
             return
@@ -263,6 +274,15 @@ pub struct LlvmAstLower {
         }
     }
 
+    private fun lowerReturn(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, rv: u32, returnType: LlvmTy, mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>) {
+        if rv == 0 {
+            LlvmBuilder.returnVoid(mut ir, mut bst)
+            return
+        }
+        let v: LlvmVal = LlvmExprLower.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: rv, ty: returnType, mut ir, mut bst, mut cpool)
+        LlvmBuilder.ret(mut ir, mut bst, v, expected: returnType)
+    }
+
     /// Lowers one AST statement (exported for `LlvmBinEmit.lowerParamTest`).
     pub fun lowerStatement(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, mut lvars: Span<u64>, _ node: u32, tailReturn: bool, mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>) {
         if bst[3] != 0 { return }
@@ -270,13 +290,12 @@ pub struct LlvmAstLower {
         switch AstArena.nodeKind(ast, node) {
             case 11, 12 { LlvmAstLower.lowerLet(src, tokens, ast, extra, syms, mut lvars, node, mut ir, mut bst, mut cpool) }
             case 13 { LlvmAstLower.lowerAssign(src, tokens, ast, extra, syms, lvars, node, mut ir, mut bst, mut cpool) }
-            case 19 {
-                let rv: u32 = AstArena.nodeA(ast, node)
-                if rv == 0 { LlvmBuilder.returnVoid(mut ir, mut bst) }
-                else { LlvmBuilder.ret(mut ir, mut bst, LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, rv, mut ir, mut bst, mut cpool), expected: returnType) }
-            }
+            case 19 { LlvmAstLower.lowerReturn(src, tokens, ast, extra, syms, lvars, rv: AstArena.nodeA(ast, node), returnType: returnType, mut ir, mut bst, mut cpool) }
             case 22 {
-                let v: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, node), mut ir, mut bst, mut cpool)
+                let exprN: u32 = AstArena.nodeA(ast, node)
+                let v: LlvmVal = tailReturn
+                    ? LlvmExprLower.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: exprN, ty: returnType, mut ir, mut bst, mut cpool)
+                    : LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, exprN, mut ir, mut bst, mut cpool)
                 if tailReturn { LlvmBuilder.ret(mut ir, mut bst, v, expected: returnType) }
             }
             default { LlvmAstLower.lowerCtrlStatement(src, tokens, ast, extra, syms, mut lvars, node, tailReturn: tailReturn, mut ir, mut bst, mut cpool) }

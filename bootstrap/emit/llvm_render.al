@@ -90,6 +90,9 @@ pub struct LlvmRender {
             case 16, 17 { C11Buf.putW(mut out, mut cur, 0x38323169, len: 4) }        // i128
             case 18 { C11Buf.putW(mut out, mut cur, 0x74616F6C66, len: 5) }          // float
             case 19 { C11Buf.putW(mut out, mut cur, 0x656C62756F64, len: 6) }        // double
+            case 20 { LlvmRender.putS("<16 x i8>", mut out, mut cur) }
+            case 21 { LlvmRender.putS("<4 x i32>", mut out, mut cur) }
+            case 22 { LlvmRender.putS("<2 x i64>", mut out, mut cur) }
             default { C11Buf.putW(mut out, mut cur, 0x343669, len: 3) }
         }
     }
@@ -308,6 +311,26 @@ pub struct LlvmRender {
         }
     }
 
+    private fun synthBuiltinName(_ nameToken: u32) -> Str {
+        switch nameToken {
+            case 0xFFFF_FFE4 { "HeapBuf__mmap_u64" }
+            case 0xFFFF_FFE3 { "HeapBuf__mmap" }
+            case 0xFFFF_FFE2 { "HeapBuf__alloc_u64" }
+            case 0xFFFF_FFE1 { "HeapBuf__alloc_u32" }
+            case 0xFFFF_FFE5 { "Simd16__eq_mask" }
+            case 0xFFFF_FFE6 { "Simd16__any_nonzero" }
+            case 0xFFFF_FFE7 { "Simd16__all_zero" }
+            case 0xFFFF_FFE8 { "Hasher__combineI64" }
+            case 0xFFFF_FFE9 { "Hasher__combineU32" }
+            case 0xFFFF_FFEA { "Hasher__combineI32" }
+            case 0xFFFF_FFEB { "Hasher__combineU8" }
+            case 0xFFFF_FFEC { "Hasher__combineBool" }
+            case 0xFFFF_FFED { "Hasher__combineBytes" }
+            case 0xFFFF_FFEE { "Hasher__combineU64" }
+            default { "HeapBuf__alloc" }
+        }
+    }
+
     private fun renderCall(
         _ src: Span<u8>, _ tokens: Span<u64>, _ cpool: Span<u32>,
         returnType: LlvmTy, dst: u32, off: usize, mut out: Span<u8>, mut cur: Span<u32>
@@ -325,8 +348,7 @@ pub struct LlvmRender {
         LlvmRender.putType(mut out, mut cur, returnType)
         LlvmRender.putS(" @", mut out, mut cur)
         if ownerToken == 0xFFFF_FFDF {
-            let sName: Str = nameToken == 0xFFFF_FFE4 ? "HeapBuf__mmap_u64" : (nameToken == 0xFFFF_FFE3 ? "HeapBuf__mmap" : (nameToken == 0xFFFF_FFE2 ? "HeapBuf__alloc_u64" : (nameToken == 0xFFFF_FFE1 ? "HeapBuf__alloc_u32" : "HeapBuf__alloc")))
-            LlvmRender.putS(sName, mut out, mut cur)
+            LlvmRender.putS(LlvmRender.synthBuiltinName(nameToken), mut out, mut cur)
         } else {
             if ownerToken != 0xFFFF_FFFF {
                 C11Buf.putToken(src, tokens, ownerToken, mut out, mut cur)

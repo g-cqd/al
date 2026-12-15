@@ -24,14 +24,17 @@ pub struct SemaTy {
     pub fun typeSpanU8() -> u32 { 10 }
     pub fun typeSpanU32() -> u32 { 11 }
     pub fun typeSpanU64() -> u32 { 12 }
-    pub fun typeSpanI64() -> u32 { 13 }
-    pub fun typeSpanUsize() -> u32 { 14 }
+    pub fun typeSpanI64() -> u32 { 23 }
+    pub fun typeSpanUsize() -> u32 { 24 }
     pub fun typeU128() -> u32 { 17 }
     pub fun typeI128() -> u32 { 18 }
     pub fun typeF32() -> u32 { 19 }
     pub fun typeF64() -> u32 { 20 }
     pub fun typeSpanF32() -> u32 { 21 }
     pub fun typeSpanF64() -> u32 { 22 }
+    pub fun typeSimd16() -> u32 { 25 }
+    pub fun typeSimd4() -> u32 { 26 }
+    pub fun typeSimd2() -> u32 { 27 }
     pub fun typeUser() -> u32 { 16 }
 }
 
@@ -99,6 +102,9 @@ pub struct SemaTable {
             case 0x343666       { SemaTy.typeF64() }    // f64
             case 0x657A697375       { SemaTy.typeUsize() }  // usize
             case 0x727453           { SemaTy.typeString() }    // Str
+            case 0x3631646D6953     { SemaTy.typeSimd16() }    // Simd16
+            case 0x34646D6953       { SemaTy.typeSimd4() }     // Simd4
+            case 0x32646D6953       { SemaTy.typeSimd2() }     // Simd2
             case 0x79546D766C4C     { 13 }                 // LlvmTy
             case 0x704F6D766C4C     { 14 }                 // LlvmOp
             case 0x6C61566D766C4C   { 15 }                 // LlvmVal
@@ -129,25 +135,48 @@ pub struct SemaTable {
         h
     }
 
+    /// Allocates 8-word stride when `syms.count >= 16384` (4096 open-addressed slots when `syms.count >= 32768`,
+    /// 2048 slots when `syms.count >= 16384`) for full 8-bit `SemaTy` parameter types!
+    private fun symStride(_ syms: Span<u64>) -> usize { syms.count >= 16_384 ? 8 : 4 }
+    private fun symMask(_ syms: Span<u64>) -> usize { syms.count >= 32_768 ? 4095 : 2047 }
+
     private fun findInsertSlot(_ syms: Span<u64>, _ key: u64, fallbackIndex: usize) -> usize {
         if syms.count < 8192 { return fallbackIndex }
-        var probe: usize = (key as usize) & 2047
-        for _ in 0..2048 {
-            let k: u64 = syms[probe *% 4]
+        let stride: usize = SemaTable.symStride(syms)
+        let mask: usize = SemaTable.symMask(syms)
+        var probe: usize = (key as usize) & mask
+        for _ in 0..4096 {
+            let k: u64 = syms[probe *% stride]
             if k == 0 || k == key { return probe }
-            probe = (probe +% 1) & 2047
+            probe = (probe +% 1) & mask
         }
         fallbackIndex
     }
 
-    private fun packParamCode(_ pty: u32) -> u32 {
-        if pty == 16 { return 15 }
-        if pty == 17 { return 13 }
-        if pty == 18 { return 14 }
-        if pty == 19 || pty == 20 { return 14 }
-        if pty == 21 { return 11 }
-        if pty == 22 { return 12 }
-        pty & 0xF
+    private fun packParams(
+        _ pOffset: usize, _ pCount: u32, _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        stride: usize, mut out: Span<u64>
+    ) {
+        var lo: u64 = 0
+        var hi: u64 = 0
+        let n: usize = (pCount as usize) <= 16 ? (pCount as usize) : 16
+        for i in 0..n {
+            if pOffset +% i < extra.count {
+                let pnode: u32 = extra[pOffset +% i]
+                let paux: u32 = AstArena.nodeAux(ast, pnode)
+                let baseTy: u32 = paux == 3 ? SemaTy.typeString() : (paux == 2 ? SemaTy.typeUser() : SemaTable.resolveType(src, tokens, ast, AstArena.nodeA(ast, pnode)))
+                let pty: u32 = (paux == 1 && baseTy == SemaTy.typeUser()) ? SemaTy.typeString() : baseTy
+                if stride == 8 {
+                    if i < 8 { lo = lo | (((pty & 0xFF) as u64) << ((i *% 8) as u64)) }
+                    else { hi = hi | (((pty & 0xFF) as u64) << (((i -% 8) *% 8) as u64)) }
+                } else {
+                    let pt4: u32 = pty == 16 ? 15 : (pty & 0xF)
+                    lo = lo | ((pt4 as u64) << ((i *% 4) as u64))
+                }
+            }
+        }
+        out[0] = lo
+        out[1] = hi
     }
 
     private fun registerFun(
@@ -168,25 +197,15 @@ pub struct SemaTable {
         let pOffset: usize = extra[metadataOffset] as usize
         let pCount: u32 = extra[metadataOffset +% 1]
         let returnType: u32 = SemaTable.resolveType(src, tokens, ast, extra[metadataOffset +% 2])
-
-        var packedParameters: u64 = 0
-        let hi: usize = (pCount as usize) <= 16 ? (pCount as usize) : 16
-        for i in 0..hi {
-            if pOffset +% i < extra.count {
-                let pnode: u32 = extra[pOffset +% i]
-                let paux: u32 = AstArena.nodeAux(ast, pnode)
-                let pty: u32 = paux == 3 ? SemaTy.typeString()
-                    : (paux == 2 ? SemaTy.typeUser() : SemaTable.resolveType(src, tokens, ast, AstArena.nodeA(ast, pnode)))
-                let packedTy: u32 = SemaTable.packParamCode(pty)
-                packedParameters = packedParameters | ((packedTy as u64) << ((i *% 4) as u64))
-            }
-        }
+        let stride: usize = SemaTable.symStride(syms)
+        var packed: Span<u64> = StackBuf.alloc_u64(2)
+        SemaTable.packParams(pOffset, pCount, src, tokens, ast, extra, stride: stride, mut packed)
 
         let nameToken: u32 = AstArena.nodeToken(ast, functionNode)
         let h: u64 = SemaTable.qualHash(src, tokens, ownerToken: ownerToken, nameToken: nameToken)
         let key: u64 = h != 0 ? h : 1
         let slot: usize = SemaTable.findInsertSlot(syms, key, fallbackIndex: idx)
-        let sbase: usize = slot *% 4
+        let sbase: usize = slot *% stride
         if sbase +% 3 >= syms.count { return }
         let isNew: bool = syms[sbase] == 0
         syms[sbase] = key
@@ -195,7 +214,8 @@ pub struct SemaTable {
             fileIdentifier: fileIdentifier & 0xFF, ownerToken: ownerToken
         )
         syms[sbase +% 2] = (functionNode as u64) | ((nameToken as u64) << 32)
-        syms[sbase +% 3] = packedParameters
+        syms[sbase +% 3] = packed[0]
+        if stride == 8 && sbase +% 4 < syms.count { syms[sbase +% 4] = packed[1] }
         if isNew { symbolState[0] = (idx +% 1) as u32 }
     }
 
@@ -206,8 +226,9 @@ pub struct SemaTable {
         if symbolState.count < 2 { return }
         let idx: usize = symbolState[0] as usize
         let key: u64 = keyRaw != 0 ? keyRaw : 1
+        let stride: usize = SemaTable.symStride(syms)
         let slot: usize = SemaTable.findInsertSlot(syms, key, fallbackIndex: idx)
-        let sbase: usize = slot *% 4
+        let sbase: usize = slot *% stride
         if sbase +% 3 >= syms.count { return }
         let isNew: bool = syms[sbase] == 0
         syms[sbase] = key
@@ -306,19 +327,21 @@ pub struct SemaTable {
     /// Looks up a symbol by 64-bit qualified hash in O(1) (open-addressed table when `syms.count >= 8192`).
     pub fun lookup(_ syms: Span<u64>, symbolCount: u32, _ hash: u64) -> u32 {
         let key: u64 = hash != 0 ? hash : 1
+        let stride: usize = SemaTable.symStride(syms)
         if syms.count >= 8192 {
-            var probe: usize = (key as usize) & 2047
-            for _ in 0..2048 {
-                let k: u64 = syms[probe *% 4]
+            let mask: usize = SemaTable.symMask(syms)
+            var probe: usize = (key as usize) & mask
+            for _ in 0..4096 {
+                let k: u64 = syms[probe *% stride]
                 if k == key { return probe as u32 }
                 if k == 0 { return 0xFFFF_FFFF }
-                probe = (probe +% 1) & 2047
+                probe = (probe +% 1) & mask
             }
             return 0xFFFF_FFFF
         }
         let n: usize = symbolCount as usize
         for i in 0..n {
-            let base: usize = i *% 4
+            let base: usize = i *% stride
             if base < syms.count && syms[base] == key { return i as u32 }
         }
         0xFFFF_FFFF
@@ -326,27 +349,32 @@ pub struct SemaTable {
 
     /// Extracts the return type tag of symbol `sym_idx`.
     pub fun symbolReturnType(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 {
-        let base: usize = ((symbolIndex as usize) *% 4) +% 1
+        let base: usize = ((symbolIndex as usize) *% SemaTable.symStride(syms)) +% 1
         base < syms.count ? SemaTable.metadataReturnType(syms[base]) : 0
     }
 
     /// Extracts the flags byte (`0x20` struct, `0x40` field, `0x80` enum/case) of symbol `sym_idx`.
     pub fun symbolFlags(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 {
-        let base: usize = ((symbolIndex as usize) *% 4) +% 1
+        let base: usize = ((symbolIndex as usize) *% SemaTable.symStride(syms)) +% 1
         base < syms.count ? SemaTable.metadataFlags(syms[base]) : 0
     }
 
     /// Extracts `param_cnt` (or field index / enum tag) of symbol `sym_idx`.
     pub fun symbolParameterCount(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 {
-        let base: usize = ((symbolIndex as usize) *% 4) +% 1
+        let base: usize = ((symbolIndex as usize) *% SemaTable.symStride(syms)) +% 1
         base < syms.count ? SemaTable.metadataParameterCount(syms[base]) : 0
     }
 
-    /// Extracts parameter `p_idx`'s 4-bit type tag from symbol `sym_idx`.
+    /// Extracts parameter `p_idx`'s full 8-bit `SemaTy` tag from symbol `sym_idx` (or 4-bit in legacy small tables).
     pub fun symbolParameterType(_ syms: Span<u64>, _ symbolIndex: u32, _ pIndex: usize) -> u32 {
-        let base: usize = ((symbolIndex as usize) *% 4) +% 3
-        if base >= syms.count || pIndex >= 16 { return SemaTy.typeU64() }
-        ((syms[base] >> ((pIndex *% 4) as u64)) & 0xF) as u32
+        let stride: usize = SemaTable.symStride(syms)
+        let sbase: usize = (symbolIndex as usize) *% stride
+        if pIndex >= 16 || sbase +% 3 >= syms.count { return SemaTy.typeU64() }
+        if stride == 8 {
+            if pIndex < 8 { return ((syms[sbase +% 3] >> ((pIndex *% 8) as u64)) & 0xFF) as u32 }
+            return sbase +% 4 < syms.count ? (((syms[sbase +% 4] >> (((pIndex -% 8) *% 8) as u64)) & 0xFF) as u32) : SemaTy.typeU64()
+        }
+        ((syms[sbase +% 3] >> ((pIndex *% 4) as u64)) & 0xF) as u32
     }
 }
 

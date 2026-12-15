@@ -164,9 +164,13 @@ pub struct C11Buf {
                 C11Buf.putW(mut out, mut cur, 0x6E6170735F6C61, len: 7)
                 C11Buf.putW(mut out, mut cur, 0x3436755F, len: 4)                  // _u64
             }
-            case 13 {
+            case 23 {
                 C11Buf.putW(mut out, mut cur, 0x6E6170735F6C61, len: 7)
                 C11Buf.putW(mut out, mut cur, 0x3436695F, len: 4)                  // _i64
+            }
+            case 24 {
+                C11Buf.putW(mut out, mut cur, 0x6E6170735F6C61, len: 7)
+                C11Buf.putW(mut out, mut cur, 0x3436755F, len: 4)                  // _u64 (usize)
             }
             default {
                 C11Buf.putW(mut out, mut cur, 0x3436746E6975, len: 6)

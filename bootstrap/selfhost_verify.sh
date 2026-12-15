@@ -80,17 +80,29 @@ echo "=== [Pure-al Cross-Target Codegen via libLLVM.dylib (x86_64/AVX2 ELF + was
 file "$TMP/blake_x64.o" "$TMP/blake_wasm.o"
 
 echo ""
-echo "=== [Pure-al In-Process LLVM 23 ORC LLJIT Multi-Module (--auto) Stdlib & Self-Host Suites (14/14 PASS!)] ==="
+echo "=== [Pure-al In-Process LLVM 23 ORC LLJIT Multi-Module (--auto) Stdlib & Self-Host Suites (26/26 PASS!)] ==="
 for tf in \
+  stdlib/core/ops.al \
   stdlib/crypto/blake2b.al \
   stdlib/crypto/keccak_test.al \
   stdlib/crypto/siphash.al \
+  stdlib/crypto/x25519.al \
   stdlib/http/h09.al \
+  stdlib/http/h2_frames.al \
+  stdlib/http/h2_headers.al \
+  stdlib/http/h2_streams.al \
+  stdlib/http/hpack_codec.al \
+  stdlib/http/hpack_store.al \
+  stdlib/http/qpack.al \
+  stdlib/http/server/conn_slab.al \
   stdlib/http/server/deadline_wheel.al \
   stdlib/http/server/router.al \
   stdlib/http/server/supervisor.al \
+  stdlib/http/sse.al \
   stdlib/http/types.al \
+  stdlib/http/websocket.al \
   stdlib/testing/assert.al \
+  stdlib/text/utf8.al \
   stdlib/time/clock.al \
   bootstrap/driver/al_pure_cache.al \
   bootstrap/verify/sat_rup.al \

@@ -92,13 +92,17 @@ pub struct PureCapiRt {
         api[70] = PureCapiRt.sym(lib, "LLVMFloatTypeInContext")
         api[71] = PureCapiRt.sym(lib, "LLVMDoubleTypeInContext")
         api[72] = PureCapiRt.sym(lib, "LLVMBuildUnreachable")
+        api[73] = PureCapiRt.sym(lib, "LLVMVectorType")
+        api[74] = PureCapiRt.sym(lib, "LLVMBuildInsertElement")
+        api[75] = PureCapiRt.sym(lib, "LLVMBuildExtractElement")
+        api[76] = PureCapiRt.sym(lib, "LLVMBuildBitCast")
     }
 
-    /// Loads all 73 LLVM C-API symbols from `lib` into `api[0..73]`. Returns `false` if any is missing.
+    /// Loads all 77 LLVM C-API symbols from `lib` into `api[0..77]`. Returns `false` if any is missing.
     pub fun loadApi(_ lib: Str, mut api: Span<u64>) -> bool {
         PureCapiRt.loadPart1(lib, mut api)
         PureCapiRt.loadPart2(lib, mut api)
-        for i in 0..73 { if api[i] == 0 { return false } }
+        for i in 0..77 { if api[i] == 0 { return false } }
         true
     }
 
@@ -161,7 +165,7 @@ pub struct PureCapiRt {
         f2[1] = lt
         let _s3: u64 = PureCapiRt.c4(api[22], lv, UnsafeRawBuffer.pointerToU64(f2.ptr), 2, 0)
         ct[12] = lv
-        ct[13] = PureCapiRt.c2(api[23], ct[5], 8)
+        ct[13] = PureCapiRt.c2(api[23], ct[5], 32)
         ct[14] = PureCapiRt.c3(api[27], modVal, ct[1], UnsafeRawBuffer.pointerToU64("__al_err_flag"))
         ct[15] = PureCapiRt.c3(api[27], modVal, ct[5], UnsafeRawBuffer.pointerToU64("__al_err_val"))
         if shardMode == 0 {
@@ -185,6 +189,9 @@ pub struct PureCapiRt {
         ct[23] = PureCapiRt.c1(api[69], ctx)
         ct[24] = PureCapiRt.c1(api[70], ctx)
         ct[25] = PureCapiRt.c1(api[71], ctx)
+        ct[26] = PureCapiRt.c2(api[73], ct[2], 16)
+        ct[27] = PureCapiRt.c2(api[73], ct[4], 4)
+        ct[28] = PureCapiRt.c2(api[73], ct[5], 2)
     }
 
     private fun initRawBufExt(_ api: Span<u64>, _ ct: Span<u64>) {
@@ -394,6 +401,52 @@ pub struct PureCapiRt {
         let _r3: u64 = PureCapiRt.c1(api[56], ct[19])
     }
 
+    private fun initSimd16AndBits(_ api: Span<u64>, _ ct: Span<u64>) {
+        let em: u64 = UnsafeRawBuffer.pointerToU64("")
+        var ps: Span<u64> = StackBuf.alloc_u64(4)
+        var ca: Span<u64> = StackBuf.alloc_u64(4)
+        let v16: u64 = ct[26]
+        // Bits__trailingZeros32(i32) -> i32 via @llvm.cttz.i32(x, i1 false)
+        ps[0] = ct[4]
+        ps[1] = ct[1]
+        let cttzTy: u64 = PureCapiRt.c4(api[13], ct[4], UnsafeRawBuffer.pointerToU64(ps.ptr), 2, 0)
+        let cttzFn: u64 = PureCapiRt.c3(api[10], ct[18], UnsafeRawBuffer.pointerToU64("llvm.cttz.i32"), cttzTy)
+        let tzFn: u64 = PureCapiRt.defineInternalFn(api, ct, "Bits__trailingZeros32", fty: PureCapiRt.c4(api[13], ct[4], UnsafeRawBuffer.pointerToU64(ps.ptr), 1, 0))
+        ca[0] = PureCapiRt.c2(api[5], tzFn, 0)
+        ca[1] = PureCapiRt.c3(api[24], ct[1], 0, 0)
+        let _rtz: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c6(api[57], ct[19], cttzTy, cttzFn, UnsafeRawBuffer.pointerToU64(ca.ptr), 2, em))
+        // Simd16__splat(i8) -> <16 x i8>
+        ps[0] = ct[2]
+        let spFn: u64 = PureCapiRt.defineInternalFn(api, ct, "Simd16__splat", fty: PureCapiRt.c4(api[13], v16, UnsafeRawBuffer.pointerToU64(ps.ptr), 1, 0))
+        var vec: u64 = PureCapiRt.c1(api[26], v16)
+        let sv: u64 = PureCapiRt.c2(api[5], spFn, 0)
+        for i in 0..16 { vec = PureCapiRt.c5(api[74], ct[19], vec, sv, PureCapiRt.c3(api[24], ct[4], i as u64, 0), em) }
+        let _rsp: u64 = PureCapiRt.c2(api[55], ct[19], vec)
+        // Simd16__load(%al_span, i64) -> <16 x i8>
+        ps[0] = ct[7]
+        ps[1] = ct[5]
+        let ldFn: u64 = PureCapiRt.defineInternalFn(api, ct, "Simd16__load", fty: PureCapiRt.c4(api[13], v16, UnsafeRawBuffer.pointerToU64(ps.ptr), 2, 0))
+        let baseP: u64 = PureCapiRt.c4(api[51], ct[19], PureCapiRt.c2(api[5], ldFn, 0), 0, em)
+        ca[0] = PureCapiRt.c2(api[5], ldFn, 1)
+        let gepP: u64 = PureCapiRt.c6(api[50], ct[19], ct[2], baseP, UnsafeRawBuffer.pointerToU64(ca.ptr), 1, em)
+        let ldV: u64 = PureCapiRt.c4(api[33], ct[19], v16, gepP, em)
+        let _al: u64 = PureCapiRt.c2(api[68], ldV, 1)
+        let _rld: u64 = PureCapiRt.c2(api[55], ct[19], ldV)
+        // Simd16__eq_mask(<16 x i8>, <16 x i8>) -> <16 x i8>
+        ps[0] = v16
+        ps[1] = v16
+        let eqFn: u64 = PureCapiRt.defineInternalFn(api, ct, "Simd16__eq_mask", fty: PureCapiRt.c4(api[13], v16, UnsafeRawBuffer.pointerToU64(ps.ptr), 2, 0))
+        let cmpV: u64 = PureCapiRt.c5(api[45], ct[19], 32, PureCapiRt.c2(api[5], eqFn, 0), PureCapiRt.c2(api[5], eqFn, 1), em)
+        let _req: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c4(api[67], ct[19], cmpV, v16, em))
+        // Simd16__any_nonzero(<16 x i8>) -> i1 & Simd16__all_zero(<16 x i8>) -> i1
+        ps[0] = v16
+        for k in 0..2 {
+            let fnV: u64 = PureCapiRt.defineInternalFn(api, ct, k == 0 ? "Simd16__any_nonzero" : "Simd16__all_zero", fty: PureCapiRt.c4(api[13], ct[1], UnsafeRawBuffer.pointerToU64(ps.ptr), 1, 0))
+            let bc: u64 = PureCapiRt.c4(api[76], ct[19], PureCapiRt.c2(api[5], fnV, 0), ct[23], em)
+            let _ra: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c5(api[45], ct[19], k == 0 ? 33 : 32, bc, PureCapiRt.c3(api[24], ct[23], 0, 0), em))
+        }
+    }
+
     /// Initializes all LLVM types, globals, and internal runtime helper functions in `modVal`.
     /// `shardMode`: `0` = monolithic, `1` = shard 0 (defines global err state), `2` = shard >0 (extern err state).
     pub fun initModule(_ api: Span<u64>, ctx: u64, modVal: u64, shardMode: u32, mut ct: Span<u64>) {
@@ -403,6 +456,7 @@ pub struct PureCapiRt {
         PureCapiRt.initHeapBuf(api, ct)
         PureCapiRt.initCallTrampolines(api, ct)
         PureCapiRt.initConstantTime(api, ct)
+        PureCapiRt.initSimd16AndBits(api, ct)
     }
 
     private fun makeConstStrGlobal(_ api: Span<u64>, _ ct: Span<u64>, _ name: Str, _ text: Str, length: u64) -> u64 {
