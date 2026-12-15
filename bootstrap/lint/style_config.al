@@ -78,14 +78,22 @@ pub struct AlStyleConfig {
 
     private fun applyBoolKey(_ src: Span<u8>, _ kLo: usize, _ kHi: usize, bVal: bool, mut cfg: Span<u32>)
     spec { effects no_alloc, no_recursion; requires src.count <= 200_000_000 && kLo <= kHi && kHi <= src.count && cfg.count >= 16 } {
-        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "sort_imports") { AlStyleConfig.setFlagBit(mut cfg, bit: 1, enabled: bVal); return }
-        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "no_trailing_semicolon") { AlStyleConfig.setFlagBit(mut cfg, bit: 2, enabled: bVal); return }
-        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "no_blank_around_braces") { AlStyleConfig.setFlagBit(mut cfg, bit: 4, enabled: bVal); return }
-        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "no_trailing_whitespace") { AlStyleConfig.setFlagBit(mut cfg, bit: 8, enabled: bVal); return }
-        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "trailing_newline") { AlStyleConfig.setFlagBit(mut cfg, bit: 16, enabled: bVal); return }
+        if AlStyleConfig.applyFormatBoolKey(src, kLo, kHi, bVal: bVal, mut cfg) { return }
         if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "check_indentation") { AlStyleConfig.setFlagBit(mut cfg, bit: 32, enabled: bVal); return }
         if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "strip_void_return") { AlStyleConfig.setFlagBit(mut cfg, bit: 64, enabled: bVal); return }
-        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "strict") { cfg[10] = bVal ? 1 : 0 }
+        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "no_trailing_comma") { AlStyleConfig.setFlagBit(mut cfg, bit: 128, enabled: bVal); return }
+        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "strict") { cfg[10] = bVal ? 1 : 0; return }
+        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "require_public_docs") { cfg[11] = bVal ? 1 : 0 }
+    }
+
+    private fun applyFormatBoolKey(_ src: Span<u8>, _ kLo: usize, _ kHi: usize, bVal: bool, mut cfg: Span<u32>) -> bool
+    spec { effects no_alloc, no_recursion; requires src.count <= 200_000_000 && kLo <= kHi && kHi <= src.count && cfg.count >= 16 } {
+        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "sort_imports") { AlStyleConfig.setFlagBit(mut cfg, bit: 1, enabled: bVal); return true }
+        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "no_trailing_semicolon") { AlStyleConfig.setFlagBit(mut cfg, bit: 2, enabled: bVal); return true }
+        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "no_blank_around_braces") { AlStyleConfig.setFlagBit(mut cfg, bit: 4, enabled: bVal); return true }
+        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "no_trailing_whitespace") { AlStyleConfig.setFlagBit(mut cfg, bit: 8, enabled: bVal); return true }
+        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "trailing_newline") { AlStyleConfig.setFlagBit(mut cfg, bit: 16, enabled: bVal); return true }
+        false
     }
 
     private fun findChar(_ src: Span<u8>, from lo: usize, to hi: usize, target: u8) -> usize

@@ -191,12 +191,36 @@ pub struct FormatHelpers {
         FormatHelpers.shouldDropSpace(src[nxt]) ? pos : FormatHelpers.emitByte(mut out, at: pos, 32)
     }
 
+    /// Returns `true` when `src[i..hi)` is a trailing comma before `)`, `]`, or `}`.
+    pub fun isTrailingCommaBeforeClose(_ src: Span<u8>, at i: usize, to hi: usize) -> bool
+    spec { effects no_alloc, no_recursion; requires src.count <= 200_000_000 && i < hi && hi <= src.count } {
+        if src[i] != 44 { return false }
+        let nxt: usize = FormatHelpers.trimStart(src, from: i + 1, to: hi)
+        nxt < hi && (src[nxt] == 41 || src[nxt] == 93 || src[nxt] == 125)
+    }
+
+    /// Returns `true` when code range `src[lo..hi)` contains a trailing comma before `)`, `]`, or `}` outside literals.
+    pub fun lineHasTrailingComma(_ src: Span<u8>, from lo: usize, to hi: usize) -> bool
+    spec { effects no_alloc, no_recursion; requires src.count <= 200_000_000 && lo <= hi && hi <= src.count } {
+        var i: usize = lo
+        for i < hi invariant i >= lo && i <= hi limit hi - i {
+            let c: u8 = src[i]
+            if c == 34 || c == 39 {
+                i = FormatHelpers.scanQuotedLiteral(src, from: i, to: hi)
+            } else if FormatHelpers.isTrailingCommaBeforeClose(src, at: i, to: hi) {
+                return true
+            } else { i += 1 }
+        }
+        false
+    }
+
     private fun emitCodeByte(_ src: Span<u8>, at i: usize, to hi: usize, prev: u8, mut out: Span<u8>, at startPos: usize) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires src.count <= 1_000_000_000 && i < hi && hi <= src.count && startPos <= 999_999_990
-        ensures  result >= startPos + 1 && result <= startPos + 2
+        requires src.count <= 200_000_000 && i < hi && hi <= src.count && startPos <= 999_999_990
+        ensures  result >= startPos && result <= startPos + 2
     } {
+        if FormatHelpers.isTrailingCommaBeforeClose(src, at: i, to: hi) { return startPos }
         let c: u8 = src[i]; var pos: usize = startPos
         let nb: u8 = i + 1 < hi ? src[i + 1] : 0
         if c == 123 && FormatHelpers.shouldSpaceBrace(prev, nb) { pos = FormatHelpers.emitByte(mut out, at: pos, 32) }

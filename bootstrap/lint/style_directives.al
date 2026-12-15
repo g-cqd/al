@@ -76,6 +76,29 @@ pub struct AlStyleDirectives {
         0
     }
 
+    private fun findReasonSplit(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
+        ensures  result >= lo && result <= hi
+    } {
+        var i: usize = lo
+        for i + 1 < hi invariant i >= lo && i <= hi limit hi - i {
+            if src[i] == 45 && src[i + 1] == 45 && (i == lo || FormatHelpers.isHorizSpace(src[i - 1])) {
+                return i
+            }
+            i += 1
+        }
+        hi
+    }
+
+    private fun hasNonEmptyReason(_ src: Span<u8>, from dashAt: usize, to hi: usize) -> bool
+    spec { effects no_alloc, no_recursion; requires src.count <= 200_000_000 && dashAt <= hi && hi <= src.count } {
+        if dashAt + 2 >= hi { return false }
+        let s: usize = FormatHelpers.trimStart(src, from: dashAt + 2, to: hi)
+        s < hi
+    }
+
     private fun matchRuleBitHigh(_ src: Span<u8>, from lo: usize, to hi: usize) -> u32
     spec { effects no_alloc, no_recursion; requires src.count <= 200_000_000 && lo <= hi && hi <= src.count } {
         if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "trailing_whitespace") { return 128 }
@@ -85,6 +108,7 @@ pub struct AlStyleDirectives {
         if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "redundant_void_return") { return 2048 }
         if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "unsorted_imports") { return 4096 }
         if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "indentation") { return 8192 }
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "trailing_comma") { return 16384 }
         if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "todo_comment") { return 32768 }
         0
     }
@@ -97,20 +121,21 @@ pub struct AlStyleDirectives {
         else { acc[2] = acc[2] | bit }
     }
 
-    /// Parses optional `[lint|format]? [rules...]` in `src[lo..hi)` into a rule bitmask.
+    /// Parses optional `[lint|format]? [rules...]` before any `-- <reason>` in `src[lo..hi)`.
     /// - Empty list -> `0xFFFF` (`all`: format + all lint rules).
     /// - `lint` followed by specific rules narrows to those specific rules (plus `format` if also listed).
     /// - Unknown/typo tokens FAIL CLOSED (do not widen to `all`!).
     pub fun parseRuleMask(_ src: Span<u8>, from lo: usize, to hi: usize) -> u32
     spec { effects no_alloc, no_recursion; requires src.count <= 200_000_000 && lo <= hi && hi <= src.count } {
+        let stopAt: usize = AlStyleDirectives.findReasonSplit(src, from: lo, to: hi)
         var acc: Span<u32> = [0, 0, 0]
         var sawToken: bool = false; var i: usize = lo
-        for i < hi invariant i >= lo && i <= hi limit hi - i {
+        for i < stopAt invariant i >= lo && i <= stopAt limit stopAt - i {
             let c: u8 = src[i]
             if FormatHelpers.isHorizSpace(c) || c == 44 {
                 i += 1
             } else {
-                let endW: usize = AlStyleDirectives.scanRuleTokenEnd(src, from: i, to: hi)
+                let endW: usize = AlStyleDirectives.scanRuleTokenEnd(src, from: i, to: stopAt)
                 if endW <= i { break }
                 sawToken = true
                 let low: u32 = AlStyleDirectives.matchRuleBitLow(src, from: i, to: endW)
@@ -125,9 +150,10 @@ pub struct AlStyleDirectives {
         acc[0] | effLint
     }
 
-    private fun packDirective(action: u32, mask: u32) -> u64
+    private fun packDirective(action: u32, mask: u32, hasReason: bool) -> u64
     spec { effects no_alloc, no_recursion } {
-        mask == 0 ? 0 : (((action as u64) << 32) | (mask as u64))
+        let rBit: u64 = hasReason ? (1 << 40) : 0
+        mask == 0 ? 0 : (((action as u64) << 32) | rBit | (mask as u64))
     }
 
     private fun isSepOrEnd(_ src: Span<u8>, at idx: usize, to hi: usize) -> bool
@@ -155,8 +181,10 @@ pub struct AlStyleDirectives {
             action = scoped; rest = lo + 5 <= hi ? lo + 5 : hi
         }
         if rest < hi && !FormatHelpers.isHorizSpace(src[rest]) { return 0 }
+        let reasonAt: usize = AlStyleDirectives.findReasonSplit(src, from: rest, to: hi)
+        let hasReason: bool = AlStyleDirectives.hasNonEmptyReason(src, from: reasonAt, to: hi)
         let mask: u32 = AlStyleDirectives.parseRuleMask(src, from: rest, to: hi)
-        AlStyleDirectives.packDirective(action: action, mask: mask)
+        AlStyleDirectives.packDirective(action: action, mask: mask, hasReason: hasReason)
     }
 
     /// Parses `// style:<ignore|disable|enable>[:this|:next|:file] [lint|format]? [rules...]` in `src[cmtAt..hi)`.
@@ -201,14 +229,18 @@ pub struct AlStyleDirectives {
     }
 
     /// Parses and applies any `// style:...` directive in `src[cmtAt..hi)` directly to `st[offset..offset+2)`,
-    /// returning the effective disable bitmask for the current line (keeps caller SMT compact!).
+    /// returning the effective disable bitmask (low 16 bits) plus bit 16 (`0x10000`) when a directive
+    /// lacks a `-- <reason>` explanation (enforced in `--strict` mode).
     pub fun parseAndStep(_ src: Span<u8>, from cmtAt: usize, to hi: usize, isTrailing: bool, mut st: Span<usize>, offset: usize) -> u32
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && cmtAt <= hi && hi <= src.count && offset <= 64 && offset + 2 <= st.count
-        ensures  result <= 0xFFFF
+        ensures  result <= 0x1_FFFF
     } {
         let packed: u64 = cmtAt < hi ? AlStyleDirectives.parseComment(src, from: cmtAt, to: hi, isTrailing: isTrailing) : 0
-        AlStyleDirectives.stepLineDirectivesAt(packed, mut st, offset: offset) & 0xFFFF
+        let action: u32 = ((packed >> 32) & 0xFF) as u32
+        let hasReason: bool = ((packed >> 40) & 1) != 0
+        let missingReason: u32 = (action == 1 || action == 3 || action == 4 || action == 5) && !hasReason ? 0x1_0000 : 0
+        (AlStyleDirectives.stepLineDirectivesAt(packed, mut st, offset: offset) & 0xFFFF) | missingReason
     }
 }

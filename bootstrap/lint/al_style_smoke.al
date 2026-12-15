@@ -23,7 +23,7 @@ pub struct AlStyleSmoke {
         var out2: Span<u8> = StackBuf.alloc(1024)
         let len2: usize = AlFormatter.formatSource(out1[0..len1], mut out2, cfg)
         if !AlStyleSmoke.spansEqual(out1, lenA: len1, out2, lenB: len2) { return 0 }
-        let expected: Span<u8> = "mod demo\n\nuse a.mod\nuse b.mod\n\npub struct S {\n    pub fun f(_ a: u32, _ b: u32) {\n        let s: Str = \"keep  ,  ; -> void {}\"\n        let x: u32 = a +% b\n    }\n}\n"
+        let expected: Span<u8> = "mod demo\n\nuse a.mod\nuse b.mod\n\npub struct S {\n\n    pub fun f(_ a: u32, _ b: u32) {\n        let s: Str = \"keep  ,  ; -> void {}\"\n        let x: u32 = a +% b\n    }\n}\n"
         AlStyleSmoke.spansEqual(out1, lenA: len1, expected, lenB: expected.count) ? len1 : 0
     }
 

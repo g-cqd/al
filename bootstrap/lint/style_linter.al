@@ -5,16 +5,13 @@ use bootstrap.lint.format_helpers
 use bootstrap.lint.style_directives
 
 /// Pure-`al` unified style & static linter (`AlStyleLinter`), driven by shared `cfg[0..16)`.
-/// Rule codes: `1=line_length`, `2=file_length`, `3=function_body_length`, `4=type_body_length`,
-/// `5=cyclomatic_complexity`, `6=nesting`, `7=trailing_whitespace`, `8=trailing_newline`,
-/// `9=vertical_whitespace`, `10=redundant_semicolon`, `11=redundant_void_return`,
-/// `12=unsorted_imports`, `13=indentation`, `15=todo_comment`.
+/// Codes: `1=line_length 2=file_length 3=fn_len 4=type_len 5=cc 6=nest 7=trail_ws 8=newline 9=blanks 10=semi 11=void 12=imports 13=indent 14=comma 15=todo 16=reason`.
 pub struct AlStyleLinter {
-    /// Fills `cfg[0..16)` with canonical `al-style` defaults matching `.swift-format` + `.swiftlint.yml`.
+    /// Fills `cfg[0..16)` with official `al` defaults (4sp/120col, 350/60/250/CC12, flexible braces, no `;`/`,`).
     pub fun fillDefaultConfig(mut cfg: Span<u32>)
     spec { effects no_alloc, no_recursion; requires cfg.count >= 16 } {
-        cfg[0] = 4; cfg[1] = 120; cfg[2] = 1; cfg[3] = 500; cfg[4] = 80; cfg[5] = 300
-        cfg[6] = 12; cfg[7] = 4; cfg[8] = 6; cfg[9] = 127; cfg[10] = 0; cfg[11] = 0
+        cfg[0] = 4; cfg[1] = 120; cfg[2] = 1; cfg[3] = 350; cfg[4] = 60; cfg[5] = 250
+        cfg[6] = 12; cfg[7] = 4; cfg[8] = 6; cfg[9] = 251; cfg[10] = 0; cfg[11] = 0
         cfg[12] = 0; cfg[13] = 0; cfg[14] = 0; cfg[15] = 0
     }
 
@@ -185,10 +182,12 @@ pub struct AlStyleLinter {
         let cmtAt: usize = AlStyleLinter.clampRange(bounds[4], lo: tLo, hi: tHi)
         let codeHi: usize = AlStyleLinter.clampRange(bounds[5], lo: tLo, hi: cmtAt)
         let flags: u32 = cfg[9]; let sup: u32 = (st[14] & 0xFFFF) as u32
+        let hasTrailingSemi: bool = (flags & 2) != 0 && codeHi > tLo && src[codeHi - 1] == 59
         AlStyleLinter.checkOneLineFlagRule(cfg[1] > 0 && cleanHi - lo > (cfg[1] as usize), lineNo: lineNo, code: 1, suppressMask: sup, mut diagLines, mut diagCodes, mut dCount)
         AlStyleLinter.checkOneLineFlagRule((flags & 8) != 0 && tHi < cleanHi, lineNo: lineNo, code: 7, suppressMask: sup, mut diagLines, mut diagCodes, mut dCount)
-        AlStyleLinter.checkOneLineFlagRule((flags & 2) != 0 && codeHi > tLo && src[codeHi - 1] == 59, lineNo: lineNo, code: 10, suppressMask: sup, mut diagLines, mut diagCodes, mut dCount)
+        AlStyleLinter.checkOneLineFlagRule(hasTrailingSemi, lineNo: lineNo, code: 10, suppressMask: sup, mut diagLines, mut diagCodes, mut dCount)
         AlStyleLinter.checkOneLineFlagRule((flags & 64) != 0 && AlStyleLinter.lineHasRedundantVoid(src, from: tLo, to: codeHi), lineNo: lineNo, code: 11, suppressMask: sup, mut diagLines, mut diagCodes, mut dCount)
+        AlStyleLinter.checkOneLineFlagRule((flags & 128) != 0 && FormatHelpers.lineHasTrailingComma(src, from: tLo, to: codeHi), lineNo: lineNo, code: 14, suppressMask: sup, mut diagLines, mut diagCodes, mut dCount)
         AlStyleLinter.checkOneLineFlagRule(cmtAt < tHi && AlStyleLinter.lineHasTodoComment(src, from: cmtAt, to: tHi), lineNo: lineNo, code: 15, suppressMask: sup, mut diagLines, mut diagCodes, mut dCount)
     }
 
@@ -302,7 +301,9 @@ pub struct AlStyleLinter {
         st[1] = 0
         let cmtAt: usize = FormatHelpers.findLineComment(src, from: tLo, to: tHi)
         let codeHi: usize = FormatHelpers.trimEnd(src, from: tLo, to: cmtAt)
-        let effMask: u32 = AlStyleDirectives.parseAndStep(src, from: cmtAt, to: tHi, isTrailing: codeHi > tLo, mut st, offset: 13)
+        let rawDir: u32 = AlStyleDirectives.parseAndStep(src, from: cmtAt, to: tHi, isTrailing: codeHi > tLo, mut st, offset: 13)
+        let effMask: u32 = rawDir & 0xFFFF
+        AlStyleLinter.checkOneLineFlagRule(cfg[10] != 0 && (rawDir & 0x1_0000) != 0, lineNo: lineNo, code: 16, suppressMask: 0, mut diagLines, mut diagCodes, mut dCount)
         let savedNext: usize = st[14]
         st[14] = effMask as usize
         let indentWidth: usize = (cfg[0] >= 1 && cfg[0] <= 8) ? (cfg[0] as usize) : 4

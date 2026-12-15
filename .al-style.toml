@@ -1,4 +1,4 @@
-# Unified `al-style` configuration (replaces .swift-format + .swiftlint.yml for `.al` code).
+# Unified `al-style` configuration (official codebase defaults for `al`).
 # Loaded automatically by `al style` / `al format` / `al-style` from the project root.
 
 [format]
@@ -7,17 +7,19 @@ line_length = 120
 max_blank_lines = 1
 sort_imports = true
 no_trailing_semicolon = true
-no_blank_around_braces = true
+no_trailing_comma = true
+no_blank_around_braces = false
 no_trailing_whitespace = true
 trailing_newline = true
 strip_void_return = true
 
 [lint]
-file_length = 500
-function_body_length = 80
-type_body_length = 300
+file_length = 350
+function_body_length = 60
+type_body_length = 250
 cyclomatic_complexity = 12
 nesting = 4
 max_parameters = 6
 check_indentation = true
+require_public_docs = false
 strict = false

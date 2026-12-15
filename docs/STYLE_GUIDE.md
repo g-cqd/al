@@ -1,0 +1,125 @@
+# Official `al` Style Guide & `al-style` Reference
+
+This document defines the **canonical, idiomatic style** for all `al` code across `stdlib/`, `bootstrap/`, `examples/`, and user packages — enforced uniformly by the pure-`al` **`al-style`** formatter and linter (`al style` / `al format`).
+
+All formatting and linting engines (`bootstrap/lint/{format_helpers,style_directives,formatter,style_config,style_linter}.al`) are written in `proven` pure `al` (zero heap allocation, zero recursion, 100% FormalSAT verified) and share one `.al-style.toml` schema so formatting and linting never disagree.
+
+---
+
+## 1. Quick Start
+
+```bash
+al style check <file_or_dir>...                  # CI gate: verify formatting + all lint rules
+al style check --strict <file_or_dir>...         # Strict CI gate (also requires `-- <reason>` on directives)
+al style format -i <file_or_dir>...              # Format in-place (omit -i for stdout; --check for CI)
+al style lint [--strict] [--config f] <paths>... # Run unified lint rules only
+al style fix <file_or_dir>...                    # Format in-place, then report remaining lint issues
+al format -i <file_or_dir>...                    # Shorthand for `al style format`
+```
+
+---
+
+## 2. Canonical Defaults (`.al-style.toml`)
+
+```toml
+[format]
+indent_width = 4
+line_length = 120
+max_blank_lines = 1
+sort_imports = true
+no_trailing_semicolon = true
+no_trailing_comma = true
+no_blank_around_braces = false
+no_trailing_whitespace = true
+trailing_newline = true
+strip_void_return = true
+
+[lint]
+file_length = 350
+function_body_length = 60
+type_body_length = 250
+cyclomatic_complexity = 12
+nesting = 4
+max_parameters = 6
+check_indentation = true
+require_public_docs = false  # true in stdlib/.al-style.toml
+strict = false
+```
+
+---
+
+## 3. Idiomatic `al` Rules
+
+### Layout & Whitespace
+- **4-space indentation**, never tabs (`indentation`).
+- **120-column maximum line length** (`line_length`).
+- **Flexible blank lines inside `{ ... }`**: blank lines may be used inside blocks for visual grouping, capped at **1 consecutive blank line** (`vertical_whitespace`).
+- **No trailing whitespace** (spaces or tabs) on any line (`trailing_whitespace`).
+- **Single trailing newline (`\n`)** at the end of every non-empty file (`trailing_newline`).
+- Single space before `{`, single space after `,`, no space inside `(...)` or `[...]`.
+
+### Clean, Minimal Syntax
+- **No trailing semicolons (`;`)** (`redundant_semicolon`) — use one statement per line.
+- **No trailing commas (`,`)** before `)`, `]`, or `}` (`trailing_comma`).
+- **Omit `-> void`** (`redundant_void_return`) — write `pub fun reset(mut self) { ... }`, not `-> void`.
+- **Omit `effects total`** (`redundant_total`) — `total` is the implicit default effect.
+- **Auto-sorted & deduplicated `use` imports** (`unsorted_imports`) — contiguous top-level `use` blocks are sorted lexicographically and deduplicated automatically.
+
+### Size & Complexity Budgets
+- **File length:** `<= 350` lines (`file_length`) — split large modules into focused files.
+- **Function body length:** `<= 60` lines (`function_body_length`).
+- **Type body length:** `<= 250` lines (`type_body_length`).
+- **Cyclomatic complexity:** `<= 12` (`cyclomatic_complexity`).
+- **Control-flow nesting depth:** `<= 4` (`nesting`).
+- **Parameters per function:** `<= 6` (`max_parameters`).
+
+### Naming & C-ABI / FFI Conventions
+- **`lowerCamelCase`** for functions, methods, variables, parameters, and enum cases; prefer `.count` for collection/span lengths.
+- **`UpperCamelCase`** for `struct`, `enum`, `actor`, `trait`, and `protocol` types.
+- **FFI & C-ABI boundaries:**
+  - `native fun` declarations mirror the foreign C/POSIX symbol name verbatim (exempt from `lowerCamelCase`).
+  - Exported C-ABI entry points (`al_*` in bootstrap/C-interop layers) should keep a thin, cleanly formatted `al` wrapper delegating to an idiomatic `UpperCamelCase.lowerCamelCase` implementation (e.g. `pub fun al_format_source(...) -> usize { AlFormatter.formatSource(...) }`).
+  - Group `native fun` declarations together at the top of the module right after `use` imports with explicit parameter labels (`_`) and exact fixed-width C types (`i32`, `i64`, `u64`, `usize`, `Str`).
+
+### Documentation & `TODO` / `FIXME`
+- **`///` doc comments** are required on all `pub` declarations in `stdlib/` (configured via `stdlib/.al-style.toml`) and recommended everywhere else.
+- **`TODO` / `FIXME`** comments emit a `todo_comment` warning so unfinished work is never silently forgotten.
+
+---
+
+## 4. Inline Directives (`// style:...`)
+
+`al-style` uses **one unified directive prefix** for formatting, linting, and style:
+
+```text
+// style:<ignore|disable|enable>[:this|:next|:file] [lint|format]? [rules...] [-- <reason>]
+```
+
+- **Actions:** `ignore`, `disable`, `enable`
+- **Scopes:**
+  - `:this` — current line only
+  - `:next` — next line only
+  - `:file` — entire file from this line onward
+  - *(omitted)* — region toggle for `disable`/`enable` (or `:this` if trailing on a code line); `:next` for standalone `ignore` (or `:this` if trailing)
+- **Targets & Rules:**
+  - **Nothing passed** -> **`all`** (formatting **and** every lint rule)
+  - `format` -> formatting only
+  - `lint` -> all lint rules (or narrowed when followed by specific rule names)
+  - Rule names: `line_length`, `file_length`, `function_body_length`, `type_body_length`, `cyclomatic_complexity`, `nesting`, `trailing_whitespace`, `trailing_newline`, `vertical_whitespace`, `redundant_semicolon`, `redundant_void_return`, `unsorted_imports`, `indentation`, `trailing_comma`, `todo_comment`, `all`
+- **Optional `-- <reason>`:** supported everywhere and **required in `--strict` mode** (`directive_missing_reason`) for `ignore`/`disable`.
+- **Fail-closed:** any unrecognized scope or misspelled rule name disables **nothing** (never silently suppresses all checks).
+
+### Examples
+
+```al
+// style:ignore:file -- generated lookup table
+
+// style:ignore:next -- hand-aligned byte matrix
+let lut: Span<u8> = [0x00, 0x01,   0x02, 0x03]
+
+// style:disable lint line_length, todo_comment -- RFC 8439 test vector
+let vec: Str = "0123456789abcdef..." // TODO: move to fixture
+// style:enable lint line_length, todo_comment
+
+let raw: u32 = 42; // style:disable:this lint redundant_semicolon -- legacy macro test
+```

@@ -154,7 +154,9 @@ pub struct AlStyleCLI {
             case 11 { "redundant_void_return" }
             case 12 { "unsorted_imports" }
             case 13 { "indentation" }
+            case 14 { "trailing_comma" }
             case 15 { "todo_comment" }
+            case 16 { "directive_missing_reason" }
             default { "style" }
         }
     }

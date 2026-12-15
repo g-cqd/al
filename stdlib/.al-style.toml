@@ -1,0 +1,3 @@
+# `al` stdlib style overrides — public APIs require `///` doc comments.
+[lint]
+require_public_docs = true

@@ -164,6 +164,21 @@ struct AlStyleTests {
         #expect(chkTypo.stdout.contains("[format]"))
         #expect(chkTypo.stdout.contains("[redundant_void_return]"))
 
+        // Official style defaults: trailing comma rejected & stripped, flexible blanks inside `{}` kept,
+        // and `--strict` requires `-- <reason>` on ignore/disable directives!
+        let defaultsFile = tmp.appendingPathComponent("official_defaults.al")
+        try
+            "mod d\n\npub fun g(_ a: u32, _ b: u32,) -> u32 {\n\n    // style:ignore:next\n    let x: u32 = a +% b;\n    // style:ignore:next -- intentional semicolon test\n    let y: u32 = x;\n    y\n}\n"
+            .write(to: defaultsFile, atomically: true, encoding: .utf8)
+        let strictRun = try TestSupport.runProcess(binPath, ["lint", "--strict", defaultsFile.path])
+        #expect(strictRun.status == 1)
+        #expect(strictRun.stdout.contains("[trailing_comma]"))
+        #expect(strictRun.stdout.contains(":5: [directive_missing_reason]"))
+        #expect(!strictRun.stdout.contains(":7: [directive_missing_reason]"))
+        let fmtDefaults = try TestSupport.runProcess(binPath, ["format", defaultsFile.path])
+        #expect(fmtDefaults.status == 0)
+        #expect(fmtDefaults.stdout.contains("pub fun g(_ a: u32, _ b: u32) -> u32 {\n\n"))
+
         // RT-11 CRITICAL-2: > 2 MiB file fails cleanly without truncating; symlink is never overwritten!
         let bigFile = tmp.appendingPathComponent("big_2_2mb.al")
         let bigContent = String(repeating: "// pad line 0123456789abcdef\n", count: 80_000) + "// SENTINEL_EOF\n"
