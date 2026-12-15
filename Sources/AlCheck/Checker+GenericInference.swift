@@ -10,7 +10,35 @@ internal import AlParse
 extension Checker {
     static func normalizeOpaqueParameters(_ module: ModuleFile) -> ModuleFile {
         let declarations = module.declarations.map { decl -> Decl in
-            guard case .function(let fn) = decl else { return decl }
+            switch decl {
+                case .function(let fn): return .function(opaqueParametersToGenerics(fn))
+                case .structDecl(let s):
+                    return .structDecl(
+                        s.withMembers(fields: s.fields, methods: s.methods.map(opaqueParametersToGenerics))
+                    )
+                case .actorDecl(let a):
+                    return .actorDecl(
+                        a.withMembers(fields: a.fields, methods: a.methods.map(opaqueParametersToGenerics))
+                    )
+                case .enumDecl(let e): return .enumDecl(e.withMethods(e.methods.map(opaqueParametersToGenerics)))
+                case .extendDecl(let x): return .extendDecl(x.withMethods(x.methods.map(opaqueParametersToGenerics)))
+                default: return decl
+            }
+        }
+        return ModuleFile(
+            policy: module.policy,
+            isSeam: module.isSeam,
+            name: module.name,
+            imports: module.imports,
+            declarations: declarations,
+            syntax: module.syntax,
+            localDeclStartIndex: module.localDeclStartIndex
+        )
+    }
+
+    /// `some P` parameters of one function become anonymous generic parameters constrained to `P`.
+    private static func opaqueParametersToGenerics(_ fn: FunctionDecl) -> FunctionDecl {
+        do {
             var generics = fn.genericParams
             let params = fn.params.map { p -> ParamDecl in
                 guard case .named(let name, let args) = p.type, args.isEmpty, name.hasPrefix("__al_some_") else {
@@ -29,18 +57,9 @@ extension Checker {
                     isVariadic: p.isVariadic
                 )
             }
-            guard generics.count != fn.genericParams.count else { return decl }
-            return .function(fn.with(genericParams: generics, params: params, body: fn.body))
+            guard generics.count != fn.genericParams.count else { return fn }
+            return fn.with(genericParams: generics, params: params, body: fn.body)
         }
-        return ModuleFile(
-            policy: module.policy,
-            isSeam: module.isSeam,
-            name: module.name,
-            imports: module.imports,
-            declarations: declarations,
-            syntax: module.syntax,
-            localDeclStartIndex: module.localDeclStartIndex
-        )
     }
 
     static func inferGenericCallArguments(_ module: ModuleFile) -> ModuleFile {
@@ -69,17 +88,29 @@ extension Checker {
                     )
                 case .extendDecl(let x):
                     return .extendDecl(
-                        ExtendDecl(
-                            targetTypeName: x.targetTypeName,
-                            genericParams: x.genericParams,
-                            isolation: x.isolation,
-                            conformances: x.conformances,
-                            whereConstraints: x.whereConstraints,
-                            methods: x.methods.map { inference.function($0, selfType: x.targetTypeName) }
+                        x.withMethods(x.methods.map { inference.function($0, selfType: x.targetTypeName) })
+                    )
+                case .actorDecl(let a):
+                    return .actorDecl(
+                        a.withMembers(
+                            fields: a.fields,
+                            methods: a.methods.map { inference.function($0, selfType: a.name) }
                         )
                     )
+                case .enumDecl(let e):
+                    return .enumDecl(e.withMethods(e.methods.map { inference.function($0, selfType: e.name) }))
                 case .testDecl(let t):
                     return .testDecl(t.withBody(inference.block(t.body, env: [:]), paramCases: t.paramCases))
+                case .suiteDecl(let s):
+                    return .suiteDecl(
+                        SuiteDecl(
+                            name: s.name,
+                            isSerialized: s.isSerialized,
+                            tests: s.tests.map {
+                                $0.withBody(inference.block($0.body, env: [:]), paramCases: $0.paramCases)
+                            }
+                        )
+                    )
                 default: return decl
             }
         }

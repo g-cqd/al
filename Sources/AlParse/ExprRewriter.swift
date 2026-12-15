@@ -323,3 +323,31 @@ extension FunctionDecl {
         )
     }
 }
+
+extension EnumDecl {
+    public func withMethods(_ methods: [FunctionDecl]) -> EnumDecl {
+        EnumDecl(
+            isPublic: isPublic,
+            isLinear: isLinear,
+            isPacked: isPacked,
+            name: name,
+            genericParams: genericParams,
+            rawType: rawType,
+            cases: cases,
+            methods: methods
+        )
+    }
+}
+
+extension ExtendDecl {
+    public func withMethods(_ methods: [FunctionDecl]) -> ExtendDecl {
+        ExtendDecl(
+            targetTypeName: targetTypeName,
+            genericParams: genericParams,
+            isolation: isolation,
+            conformances: conformances,
+            whereConstraints: whereConstraints,
+            methods: methods
+        )
+    }
+}

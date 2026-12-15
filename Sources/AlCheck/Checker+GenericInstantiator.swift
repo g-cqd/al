@@ -39,7 +39,7 @@ struct GenericInstantiator {
     func build() -> StructDecl {
         let newFields = template.fields.map {
             FieldDecl(
-                isPublic: $0.isPublic,
+                visibility: $0.visibility,
                 isMutable: $0.isMutable,
                 name: $0.name,
                 type: substType($0.type),

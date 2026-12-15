@@ -135,4 +135,36 @@ struct GenericInstantiationTests {
         #expect(checked.isValid, "\(checked.diagnostics)")
         #expect(try AlTestRunner.runTests(checked).map(\.passed) == [true])
     }
+
+    @Test("Implicit generic arguments in suites, enum and actor methods; `some P` on methods")
+    func inferenceEverywhere() throws {
+        let src = """
+            mod probe.everywhere
+            pub fun id<T>(_ x: T) -> T { x }
+            pub protocol Measurable {
+                fun measure(self) -> u64
+            }
+            pub struct Stick: Measurable {
+                pub let n: u64
+                pub fun measure(self) -> u64 { self.n }
+            }
+            pub struct Runner {
+                pub let base: u64
+                pub fun run(self, _ m: some Measurable) -> u64 { self.base +% m.measure() }
+            }
+            suite "s" {
+                test "in a suite" {
+                    let a: u64 = 42
+                    id(a) == 42
+                }
+                test "some on a method" {
+                    let r: Runner = Runner(base: 1)
+                    r.run(Stick(n: 4)) == 5
+                }
+            }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        #expect(checked.isValid, "\(checked.diagnostics)")
+        #expect(try AlTestRunner.runTests(checked).map(\.passed) == [true, true])
+    }
 }
