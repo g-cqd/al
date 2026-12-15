@@ -1,8 +1,8 @@
 /// Pure-`al` `// style:...` directive filter for `al-pure lint` (honors `-- <reason>` suppressions).
 ///
-/// Mirrors `Sources/AlLint/AlLintDirectives.swift`: supports `:file`, `:next`, `:this`, and region
-/// `disable`/`enable`/`ignore` directives with mandatory `-- <reason>` so `al-pure lint` matches
-/// `al lint` 1-to-1 across the entire `bootstrap/` and `stdlib/` corpus.
+/// Mirrors `Sources/AlLint/AlLintDirectives.swift`: tracks multiline `"""` strings & nested `/* */`
+/// block comments across full source buffers (no 64 KiB cap), requires strict word boundaries after
+/// verbs/scopes, keeps `format`-only directives from suppressing lint rules, and requires `-- <reason>`.
 mod bootstrap.driver.al_pure_lint_dir
 
 use bootstrap.lexer.token
@@ -49,6 +49,27 @@ pub struct PureLintDir {
         hi
     }
 
+    private fun isStyleOnlyRuleLow(_ src: Span<u8>, from lo: usize, to hi: usize) -> bool {
+        PureLintDir.wordEq(src, from: lo, to: hi, "format")
+            || PureLintDir.wordEq(src, from: lo, to: hi, "line_length")
+            || PureLintDir.wordEq(src, from: lo, to: hi, "type_body_length")
+            || PureLintDir.wordEq(src, from: lo, to: hi, "nesting")
+            || PureLintDir.wordEq(src, from: lo, to: hi, "trailing_whitespace")
+            || PureLintDir.wordEq(src, from: lo, to: hi, "trailing_newline")
+            || PureLintDir.wordEq(src, from: lo, to: hi, "vertical_whitespace")
+    }
+
+    private fun isStyleOnlyRule(_ src: Span<u8>, from lo: usize, to hi: usize) -> bool {
+        PureLintDir.isStyleOnlyRuleLow(src, from: lo, to: hi)
+            || PureLintDir.wordEq(src, from: lo, to: hi, "redundant_semicolon")
+            || PureLintDir.wordEq(src, from: lo, to: hi, "redundant_void_return")
+            || PureLintDir.wordEq(src, from: lo, to: hi, "unsorted_imports")
+            || PureLintDir.wordEq(src, from: lo, to: hi, "indentation")
+            || PureLintDir.wordEq(src, from: lo, to: hi, "todo_comment")
+            || PureLintDir.wordEq(src, from: lo, to: hi, "trailing_comma")
+            || PureLintDir.wordEq(src, from: lo, to: hi, "missing_doc_comment")
+    }
+
     private fun ruleMaskForWord(_ src: Span<u8>, from lo: usize, to hi: usize) -> u64 {
         if PureLintDir.wordEq(src, from: lo, to: hi, "all") || PureLintDir.wordEq(src, from: lo, to: hi, "lint") { return 63 }
         if PureLintDir.wordEq(src, from: lo, to: hi, "file_length") { return 1 }
@@ -58,28 +79,6 @@ pub struct PureLintDir {
         if PureLintDir.wordEq(src, from: lo, to: hi, "cyclomatic_complexity") { return 16 }
         if PureLintDir.wordEq(src, from: lo, to: hi, "naming_convention") || PureLintDir.wordEq(src, from: lo, to: hi, "identifier_naming") { return 32 }
         0
-    }
-
-    private fun parseRuleMask(_ src: Span<u8>, from lo: usize, to reasonAt: usize) -> u64 {
-        var i: usize = lo
-        var mask: u64 = 0
-        var sawRule: bool = false
-        for i < reasonAt limit 256 {
-            i = PureLintDir.skipRuleSep(src, from: i, to: reasonAt)
-            if i >= reasonAt { break }
-            let start: usize = i
-            i = PureLintDir.scanRuleWord(src, from: i, to: reasonAt)
-            let isFormat: bool = PureLintDir.wordEq(src, from: start, to: i, "format")
-            if PureLintDir.wordEq(src, from: start, to: i, "lint") {
-                if !sawRule { mask = 63 }
-            } else if !isFormat {
-                let bit: u64 = PureLintDir.ruleMaskForWord(src, from: start, to: i)
-                if bit == 0 { return 0 }
-                mask = sawRule ? (mask | bit) : bit
-                sawRule = true
-            }
-        }
-        sawRule || mask != 0 ? mask : 63
     }
 
     private fun skipRuleSep(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize {
@@ -92,6 +91,29 @@ pub struct PureLintDir {
         var i: usize = lo
         for i < hi && !PureLintDir.isSpace(src[i]) && src[i] != 44 limit 128 { i = i +% 1 }
         i
+    }
+
+    private fun parseRuleMask(_ src: Span<u8>, from lo: usize, to reasonAt: usize) -> u64 {
+        var i: usize = lo
+        var mask: u64 = 0
+        var sawSpecific: bool = false
+        var sawAnyToken: bool = false
+        for i < reasonAt limit 256 {
+            i = PureLintDir.skipRuleSep(src, from: i, to: reasonAt)
+            if i >= reasonAt { break }
+            let start: usize = i
+            i = PureLintDir.scanRuleWord(src, from: i, to: reasonAt)
+            sawAnyToken = true
+            if PureLintDir.wordEq(src, from: start, to: i, "lint") {
+                if !sawSpecific { mask = 63 }
+            } else if !PureLintDir.isStyleOnlyRule(src, from: start, to: i) {
+                let bit: u64 = PureLintDir.ruleMaskForWord(src, from: start, to: i)
+                if bit == 0 { return 0 }
+                mask = sawSpecific ? (mask | bit) : bit
+                sawSpecific = true
+            }
+        }
+        sawAnyToken ? mask : 63
     }
 
     private fun parseVerb(_ src: Span<u8>, at p: usize, to hi: usize) -> u64 {
@@ -110,6 +132,7 @@ pub struct PureLintDir {
     }
 
     private fun parseDirectiveBody(_ src: Span<u8>, from rest: usize, to lineHi: usize, verb: u64, scope: u64) -> u64 {
+        if rest < lineHi && !PureLintDir.isSpace(src[rest]) { return 0 }
         let rAt: usize = PureLintDir.findReasonSplit(src, from: rest, to: lineHi)
         let hasReason: bool = rAt +% 2 < lineHi && PureLintDir.trimLeft(src, from: rAt +% 2, to: lineHi) < lineHi
         if verb != 3 && !hasReason { return 0 }
@@ -117,10 +140,9 @@ pub struct PureLintDir {
         mask == 0 ? 0 : (mask | (verb << 16) | (scope << 24))
     }
 
-    private fun parseLineDirective(_ src: Span<u8>, from lineLo: usize, to lineHi: usize) -> u64 {
-        let s: usize = PureLintDir.trimLeft(src, from: lineLo, to: lineHi)
-        if s +% 8 >= lineHi || src[s] != 47 || src[s +% 1] != 47 { return 0 }
-        let c: usize = PureLintDir.trimLeft(src, from: s +% 2, to: lineHi)
+    private fun parseLineDirective(_ src: Span<u8>, from cmtAt: usize, to lineHi: usize) -> u64 {
+        if cmtAt +% 8 >= lineHi || src[cmtAt] != 47 || src[cmtAt +% 1] != 47 { return 0 }
+        let c: usize = PureLintDir.trimLeft(src, from: cmtAt +% 2, to: lineHi)
         if !PureLintDir.startsWith(src, at: c, to: lineHi, "style:") { return 0 }
         let p: usize = c +% 6
         let verb: u64 = PureLintDir.parseVerb(src, at: p, to: lineHi)
@@ -132,8 +154,71 @@ pub struct PureLintDir {
         PureLintDir.parseDirectiveBody(src, from: rest, to: lineHi, verb: verb, scope: scope)
     }
 
-    private fun stepFunctionMask(_ src: Span<u8>, lineStart: usize, pos: usize, mut state: Span<u64>) {
-        let d: u64 = PureLintDir.parseLineDirective(src, from: lineStart, to: pos)
+    private fun scanSingleString(_ src: Span<u8>, from start: usize, to hi: usize) -> usize {
+        var i: usize = start
+        for i < hi limit 4096 {
+            if src[i] == 92 && i +% 1 < hi { i = i +% 2 }
+            else if src[i] == 34 { return i +% 1 }
+            else { i = i +% 1 }
+        }
+        hi
+    }
+
+    private fun isTripleQuoteAt(_ src: Span<u8>, at i: usize, to hi: usize) -> bool {
+        i +% 2 < hi && src[i] == 34 && src[i +% 1] == 34 && src[i +% 2] == 34
+    }
+
+    private fun isPairAt(_ src: Span<u8>, at i: usize, to hi: usize, _ a: u8, _ b: u8) -> bool {
+        i +% 1 < hi && src[i] == a && src[i +% 1] == b
+    }
+
+    private fun stepInTripleOrBlock(_ src: Span<u8>, at i: usize, to hi: usize, mut lex: Span<u64>) -> usize {
+        if lex[0] != 0 {
+            if PureLintDir.isTripleQuoteAt(src, at: i, to: hi) {
+                lex[0] = 0
+                return i +% 3
+            }
+            return i +% 1
+        }
+        if PureLintDir.isPairAt(src, at: i, to: hi, 47, 42) {
+            lex[1] = lex[1] +% 1
+            return i +% 2
+        }
+        if PureLintDir.isPairAt(src, at: i, to: hi, 42, 47) {
+            lex[1] = lex[1] -% 1
+            return i +% 2
+        }
+        i +% 1
+    }
+
+    private fun scanLineComment(_ src: Span<u8>, from lo: usize, to hi: usize, mut lex: Span<u64>) -> usize {
+        var i: usize = lo
+        var sawCode: bool = false
+        for i < hi limit 8192 {
+            if lex[0] != 0 || lex[1] > 0 {
+                i = PureLintDir.stepInTripleOrBlock(src, at: i, to: hi, mut lex)
+            } else if PureLintDir.isPairAt(src, at: i, to: hi, 47, 47) {
+                return sawCode ? hi : i
+            } else if PureLintDir.isPairAt(src, at: i, to: hi, 47, 42) {
+                lex[1] = 1
+                i = i +% 2
+            } else if PureLintDir.isTripleQuoteAt(src, at: i, to: hi) {
+                sawCode = true
+                lex[0] = 1
+                i = i +% 3
+            } else if src[i] == 34 {
+                sawCode = true
+                i = PureLintDir.scanSingleString(src, from: i +% 1, to: hi)
+            } else {
+                if !PureLintDir.isSpace(src[i]) { sawCode = true }
+                i = i +% 1
+            }
+        }
+        hi
+    }
+
+    private fun stepFunctionMask(_ src: Span<u8>, lineStart: usize, pos: usize, cmtAt: usize, mut state: Span<u64>) {
+        let d: u64 = cmtAt < pos ? PureLintDir.parseLineDirective(src, from: cmtAt, to: pos) : 0
         let prevNext: u64 = state[1]
         state[1] = 0
         if d != 0 {
@@ -146,19 +231,20 @@ pub struct PureLintDir {
             return
         }
         let trimmed: usize = PureLintDir.trimLeft(src, from: lineStart, to: pos)
-        let isComment: bool = trimmed +% 1 < pos && src[trimmed] == 47 && src[trimmed +% 1] == 47
-        if trimmed == pos || isComment { state[1] = prevNext }
+        if trimmed == pos || cmtAt < pos { state[1] = prevNext }
     }
 
     private fun isLineFunctionSuppressed(_ src: Span<u8>, targetByte: usize, ruleBit: u64) -> bool {
         var state: Span<u64> = StackBuf.alloc_u64(2)
+        var lex: Span<u64> = StackBuf.alloc_u64(2)
         var lineStart: usize = 0
         var pos: usize = 0
-        for pos <= src.count limit 65536 {
+        for pos <= src.count limit 2_097_152 {
             if pos == src.count || src[pos] == 10 {
                 let curSup: u64 = state[0] | state[1]
                 if targetByte >= lineStart && targetByte <= pos { return (curSup & ruleBit) != 0 }
-                PureLintDir.stepFunctionMask(src, lineStart: lineStart, pos: pos, mut state)
+                let cmtAt: usize = PureLintDir.scanLineComment(src, from: lineStart, to: pos, mut lex)
+                PureLintDir.stepFunctionMask(src, lineStart: lineStart, pos: pos, cmtAt: cmtAt, mut state)
                 if pos == src.count { break }
                 lineStart = pos +% 1
             }
@@ -169,11 +255,13 @@ pub struct PureLintDir {
 
     private fun fileSuppressedMask(_ src: Span<u8>) -> u64 {
         var sup: u64 = 0
+        var lex: Span<u64> = StackBuf.alloc_u64(2)
         var lineStart: usize = 0
         var pos: usize = 0
-        for pos <= src.count limit 65536 {
+        for pos <= src.count limit 2_097_152 {
             if pos == src.count || src[pos] == 10 {
-                let d: u64 = PureLintDir.parseLineDirective(src, from: lineStart, to: pos)
+                let cmtAt: usize = PureLintDir.scanLineComment(src, from: lineStart, to: pos, mut lex)
+                let d: u64 = cmtAt < pos ? PureLintDir.parseLineDirective(src, from: cmtAt, to: pos) : 0
                 if d != 0 {
                     let m: u64 = d & 63
                     let v: u64 = (d >> 16) & 7

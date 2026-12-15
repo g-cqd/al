@@ -87,6 +87,9 @@ pub struct LlvmRender {
             case 11 { C11Buf.putW(mut out, mut cur, 0x704F6D766C4C25, len: 7) }      // %LlvmOp
             case 12 { C11Buf.putW(mut out, mut cur, 0x6C61566D766C4C25, len: 8) }    // %LlvmVal
             case 13 { C11Buf.putW(mut out, mut cur, 0x6A626F5F6C6125, len: 7) }      // %al_obj
+            case 16, 17 { C11Buf.putW(mut out, mut cur, 0x38323169, len: 4) }        // i128
+            case 18 { C11Buf.putW(mut out, mut cur, 0x74616F6C66, len: 5) }          // float
+            case 19 { C11Buf.putW(mut out, mut cur, 0x656C62756F64, len: 6) }        // double
             default { C11Buf.putW(mut out, mut cur, 0x343669, len: 3) }
         }
     }
@@ -321,11 +324,16 @@ pub struct LlvmRender {
         LlvmRender.putS("call ", mut out, mut cur)
         LlvmRender.putType(mut out, mut cur, returnType)
         LlvmRender.putS(" @", mut out, mut cur)
-        if ownerToken != 0xFFFF_FFFF {
-            C11Buf.putToken(src, tokens, ownerToken, mut out, mut cur)
-            LlvmRender.putS("__", mut out, mut cur)
+        if ownerToken == 0xFFFF_FFDF {
+            let sName: Str = nameToken == 0xFFFF_FFE4 ? "HeapBuf__mmap_u64" : (nameToken == 0xFFFF_FFE3 ? "HeapBuf__mmap" : (nameToken == 0xFFFF_FFE2 ? "HeapBuf__alloc_u64" : (nameToken == 0xFFFF_FFE1 ? "HeapBuf__alloc_u32" : "HeapBuf__alloc")))
+            LlvmRender.putS(sName, mut out, mut cur)
+        } else {
+            if ownerToken != 0xFFFF_FFFF {
+                C11Buf.putToken(src, tokens, ownerToken, mut out, mut cur)
+                LlvmRender.putS("__", mut out, mut cur)
+            }
+            C11Buf.putToken(src, tokens, nameToken, mut out, mut cur)
         }
-        C11Buf.putToken(src, tokens, nameToken, mut out, mut cur)
         C11Buf.putB(mut out, mut cur, 40)
         for i in 0..argc {
             if i > 0 { LlvmRender.putS(", ", mut out, mut cur) }

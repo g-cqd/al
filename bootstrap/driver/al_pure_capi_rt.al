@@ -88,13 +88,17 @@ pub struct PureCapiRt {
         api[66] = PureCapiRt.sym(lib, "LLVMBuildAShr")
         api[67] = PureCapiRt.sym(lib, "LLVMBuildSExt")
         api[68] = PureCapiRt.sym(lib, "LLVMSetAlignment")
+        api[69] = PureCapiRt.sym(lib, "LLVMInt128TypeInContext")
+        api[70] = PureCapiRt.sym(lib, "LLVMFloatTypeInContext")
+        api[71] = PureCapiRt.sym(lib, "LLVMDoubleTypeInContext")
+        api[72] = PureCapiRt.sym(lib, "LLVMBuildUnreachable")
     }
 
-    /// Loads all 69 LLVM C-API symbols from `lib` into `api[0..69]`. Returns `false` if any is missing.
+    /// Loads all 73 LLVM C-API symbols from `lib` into `api[0..73]`. Returns `false` if any is missing.
     pub fun loadApi(_ lib: Str, mut api: Span<u64>) -> bool {
         PureCapiRt.loadPart1(lib, mut api)
         PureCapiRt.loadPart2(lib, mut api)
-        for i in 0..69 { if api[i] == 0 { return false } }
+        for i in 0..73 { if api[i] == 0 { return false } }
         true
     }
 
@@ -114,14 +118,18 @@ pub struct PureCapiRt {
         fnVal
     }
 
+    private fun isScalarNoundef(_ id: u32) -> bool {
+        (id >= 1 && id <= 5) || id == 14 || id == 15 || id == 16 || id == 17
+    }
+
     /// Attaches `nounwind`, `willreturn`, and scalar `noundef` attributes to a declared pure-`al` function.
-    pub fun attachFnAttrs(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, retId: u32, pLim: usize, w3: u64) {
+    pub fun attachFnAttrs(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, retId: u32, pLim: usize, w3: u64, w4: u64) {
         let _sa: u64 = PureCapiRt.c3(api[9], fnVal, 0xFFFF_FFFF, ct[16])
         let _sw: u64 = PureCapiRt.c3(api[9], fnVal, 0xFFFF_FFFF, ct[20])
-        if (retId >= 1 && retId <= 5) || retId == 14 || retId == 15 { let _sr: u64 = PureCapiRt.c3(api[9], fnVal, 0, ct[21]) }
+        if PureCapiRt.isScalarNoundef(retId) { let _sr: u64 = PureCapiRt.c3(api[9], fnVal, 0, ct[21]) }
         for pi in 0..pLim {
-            let tid: u32 = ((w3 >> ((pi *% 4) as u64)) & 0xF) as u32
-            if (tid >= 1 && tid <= 5) || tid == 14 || tid == 15 { let _sp: u64 = PureCapiRt.c3(api[9], fnVal, (pi +% 1) as u64, ct[21]) }
+            let tid: u32 = pi < 8 ? (((w3 >> ((pi *% 8) as u64)) & 0xFF) as u32) : (((w4 >> (((pi -% 8) *% 8) as u64)) & 0xFF) as u32)
+            if PureCapiRt.isScalarNoundef(tid) { let _sp: u64 = PureCapiRt.c3(api[9], fnVal, (pi +% 1) as u64, ct[21]) }
         }
     }
 
@@ -174,6 +182,9 @@ pub struct PureCapiRt {
         ct[18] = modVal
         ct[19] = PureCapiRt.c1(api[1], ctx)
         ct[22] = 0
+        ct[23] = PureCapiRt.c1(api[69], ctx)
+        ct[24] = PureCapiRt.c1(api[70], ctx)
+        ct[25] = PureCapiRt.c1(api[71], ctx)
     }
 
     private fun initRawBufExt(_ api: Span<u64>, _ ct: Span<u64>) {
@@ -228,10 +239,75 @@ pub struct PureCapiRt {
         let _r3: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c4(api[49], ct[19], PureCapiRt.c2(api[5], i2p, 0), ct[6], empty))
     }
 
+    private fun emitTrapGuard(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, condVal: u64, trapTy: u64, trapFn: u64) {
+        let okBb: u64 = PureCapiRt.c3(api[4], ct[17], fnVal, UnsafeRawBuffer.pointerToU64("ok"))
+        let badBb: u64 = PureCapiRt.c3(api[4], ct[17], fnVal, UnsafeRawBuffer.pointerToU64("trap"))
+        let _br: u64 = PureCapiRt.c4(api[54], ct[19], condVal, okBb, badBb)
+        let _p0: u64 = PureCapiRt.c2(api[3], ct[19], badBb)
+        let _tc: u64 = PureCapiRt.c6(api[57], ct[19], trapTy, trapFn, 0, 0, UnsafeRawBuffer.pointerToU64(""))
+        let _ur: u64 = PureCapiRt.c1(api[72], ct[19])
+        let _p1: u64 = PureCapiRt.c2(api[3], ct[19], okBb)
+    }
+
+    private fun initHeapMmap(_ api: Span<u64>, _ ct: Span<u64>, haTy: u64, trapTy: u64, trapFn: u64) {
+        let empty: u64 = UnsafeRawBuffer.pointerToU64("")
+        var ps: Span<u64> = StackBuf.alloc_u64(8)
+        var ca: Span<u64> = StackBuf.alloc_u64(8)
+        ps[0] = ct[6]
+        ps[1] = ct[5]
+        ps[2] = ct[4]
+        ps[3] = ct[4]
+        ps[4] = ct[4]
+        ps[5] = ct[5]
+        let mmTy: u64 = PureCapiRt.c4(api[13], ct[6], UnsafeRawBuffer.pointerToU64(ps.ptr), 6, 0)
+        let mmFn: u64 = PureCapiRt.c3(api[10], ct[18], UnsafeRawBuffer.pointerToU64("mmap"), mmTy)
+        ps[0] = ct[6]
+        ps[1] = ct[5]
+        let muTy: u64 = PureCapiRt.c4(api[13], ct[4], UnsafeRawBuffer.pointerToU64(ps.ptr), 2, 0)
+        let muFn: u64 = PureCapiRt.c3(api[10], ct[18], UnsafeRawBuffer.pointerToU64("munmap"), muTy)
+        let mapFail: u64 = PureCapiRt.c4(api[49], ct[19], PureCapiRt.c3(api[24], ct[5], 0xFFFF_FFFF_FFFF_FFFF, 0), ct[6], empty)
+        for k in 0..2 {
+            let mf: u64 = PureCapiRt.defineInternalFn(api, ct, k == 0 ? "HeapBuf__mmap" : "HeapBuf__mmap_u64", fty: haTy)
+            let n: u64 = PureCapiRt.c2(api[5], mf, 0)
+            let nz: u64 = PureCapiRt.c5(api[45], ct[19], 33, n, PureCapiRt.c3(api[24], ct[5], 0, 0), empty)
+            let szOk: u64 = k == 0 ? nz : PureCapiRt.c4(api[40], ct[19], nz, PureCapiRt.c5(api[45], ct[19], 37, n, PureCapiRt.c3(api[24], ct[5], 0x1FFF_FFFF_FFFF_FFFF, 0), empty), empty)
+            PureCapiRt.emitTrapGuard(api, ct, fnVal: mf, condVal: szOk, trapTy: trapTy, trapFn: trapFn)
+            let nBytes: u64 = k == 0 ? n : PureCapiRt.c4(api[37], ct[19], n, PureCapiRt.c3(api[24], ct[5], 8, 0), empty)
+            ca[0] = PureCapiRt.c1(api[25], ct[6])
+            ca[1] = nBytes
+            ca[2] = PureCapiRt.c3(api[24], ct[4], 3, 0)
+            ca[3] = PureCapiRt.c3(api[24], ct[4], 4098, 0)
+            ca[4] = PureCapiRt.c3(api[24], ct[4], 0xFFFF_FFFF, 0)
+            ca[5] = PureCapiRt.c3(api[24], ct[5], 0, 0)
+            let ptrV: u64 = PureCapiRt.c6(api[57], ct[19], mmTy, mmFn, UnsafeRawBuffer.pointerToU64(ca.ptr), 6, empty)
+            let notFail: u64 = PureCapiRt.c5(api[45], ct[19], 33, ptrV, mapFail, empty)
+            let notNull: u64 = PureCapiRt.c5(api[45], ct[19], 33, ptrV, PureCapiRt.c1(api[25], ct[6]), empty)
+            PureCapiRt.emitTrapGuard(api, ct, fnVal: mf, condVal: PureCapiRt.c4(api[40], ct[19], notFail, notNull, empty), trapTy: trapTy, trapFn: trapFn)
+            let s0: u64 = PureCapiRt.c5(api[52], ct[19], PureCapiRt.c1(api[26], ct[7]), ptrV, 0, empty)
+            let _rk: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c5(api[52], ct[19], s0, n, 1, empty))
+        }
+        ps[0] = ct[7]
+        let uTy: u64 = PureCapiRt.c4(api[13], ct[0], UnsafeRawBuffer.pointerToU64(ps.ptr), 1, 0)
+        for k in 0..2 {
+            let uf: u64 = PureCapiRt.defineInternalFn(api, ct, k == 0 ? "HeapBuf__munmap" : "HeapBuf__munmap_u64", fty: uTy)
+            let sp: u64 = PureCapiRt.c2(api[5], uf, 0)
+            let rawN: u64 = PureCapiRt.c4(api[51], ct[19], sp, 1, empty)
+            ca[0] = PureCapiRt.c4(api[51], ct[19], sp, 0, empty)
+            ca[1] = k == 0 ? rawN : PureCapiRt.c4(api[37], ct[19], rawN, PureCapiRt.c3(api[24], ct[5], 8, 0), empty)
+            let _cu: u64 = PureCapiRt.c6(api[57], ct[19], muTy, muFn, UnsafeRawBuffer.pointerToU64(ca.ptr), 2, empty)
+            let _rv: u64 = PureCapiRt.c1(api[56], ct[19])
+        }
+    }
+
     private fun initHeapBuf(_ api: Span<u64>, _ ct: Span<u64>) {
         let empty: u64 = UnsafeRawBuffer.pointerToU64("")
         var ps: Span<u64> = StackBuf.alloc_u64(4)
         var ca: Span<u64> = StackBuf.alloc_u64(4)
+        let trapTy: u64 = PureCapiRt.c4(api[13], ct[0], 0, 0, 0)
+        let trapFn: u64 = PureCapiRt.c3(api[10], ct[18], UnsafeRawBuffer.pointerToU64("llvm.trap"), trapTy)
+        let rbTrap: u64 = PureCapiRt.defineInternalFn(api, ct, "UnsafeRawBuffer__trap", fty: trapTy)
+        let _tc0: u64 = PureCapiRt.c6(api[57], ct[19], trapTy, trapFn, 0, 0, empty)
+        let _ur0: u64 = PureCapiRt.c1(api[72], ct[19])
         ps[0] = ct[5]
         ps[1] = ct[5]
         let calTy: u64 = PureCapiRt.c4(api[13], ct[6], UnsafeRawBuffer.pointerToU64(ps.ptr), 2, 0)
@@ -249,15 +325,19 @@ pub struct PureCapiRt {
             ca[0] = n
             ca[1] = PureCapiRt.c3(api[24], ct[5], sz, 0)
             let ptrV: u64 = PureCapiRt.c6(api[57], ct[19], calTy, calFn, UnsafeRawBuffer.pointerToU64(ca.ptr), 2, empty)
+            let isZero: u64 = PureCapiRt.c5(api[45], ct[19], 32, n, PureCapiRt.c3(api[24], ct[5], 0, 0), empty)
+            let isNN: u64 = PureCapiRt.c5(api[45], ct[19], 33, ptrV, PureCapiRt.c1(api[25], ct[6]), empty)
+            PureCapiRt.emitTrapGuard(api, ct, fnVal: hf, condVal: PureCapiRt.c4(api[41], ct[19], isZero, isNN, empty), trapTy: trapTy, trapFn: trapFn)
             let s0: u64 = PureCapiRt.c5(api[52], ct[19], PureCapiRt.c1(api[26], ct[7]), ptrV, 0, empty)
-            let s1: u64 = PureCapiRt.c5(api[52], ct[19], s0, n, 1, empty)
-            let _rk: u64 = PureCapiRt.c2(api[55], ct[19], s1)
+            let _rk: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c5(api[52], ct[19], s0, n, 1, empty))
         }
+        PureCapiRt.initHeapMmap(api, ct, haTy: haTy, trapTy: trapTy, trapFn: trapFn)
         ps[0] = ct[7]
         let hfr: u64 = PureCapiRt.defineInternalFn(api, ct, "HeapBuf__free", fty: PureCapiRt.c4(api[13], ct[0], UnsafeRawBuffer.pointerToU64(ps.ptr), 1, 0))
         ca[0] = PureCapiRt.c4(api[51], ct[19], PureCapiRt.c2(api[5], hfr, 0), 0, empty)
         let _cf: u64 = PureCapiRt.c6(api[57], ct[19], frTy, frFn, UnsafeRawBuffer.pointerToU64(ca.ptr), 1, empty)
         let _rv: u64 = PureCapiRt.c1(api[56], ct[19])
+        let _keep: u64 = rbTrap
     }
 
     private fun initCallTrampolines(_ api: Span<u64>, _ ct: Span<u64>) {

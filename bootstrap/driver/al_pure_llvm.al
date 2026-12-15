@@ -143,13 +143,13 @@ pub struct PureLlvm {
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>,
         _ binPool: Span<u64>, _ binMeta: Span<u32>
     ) -> u64 {
-        var api: Span<u64> = StackBuf.alloc_u64(72)
+        var api: Span<u64> = StackBuf.alloc_u64(80)
         if !PureCapiRt.loadApi(lib, mut api) {
             PureFS.printStr("al-pure-llvm: C-API symbol load failed\n")
             return 0
         }
         let modVal: u64 = UnsafeRawBuffer.call2(UnsafeRawBuffer.u64ToPointer(api[0]), UnsafeRawBuffer.pointerToU64("al_pure_bin"), ctx)
-        var ct: Span<u64> = StackBuf.alloc_u64(24)
+        var ct: Span<u64> = StackBuf.alloc_u64(32)
         PureCapiRt.initModule(api, ctx: ctx, modVal: modVal, shardMode: cfg[3], mut ct)
         let fileCount: usize = cfg[0] as usize
         let fStart: usize = cfg[1] as usize

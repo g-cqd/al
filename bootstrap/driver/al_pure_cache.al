@@ -1,7 +1,8 @@
 /// Pure-`al` Cryptographic Object Cache Integrity (Scalar FIPS 180-4 SHA-256 + `O_NOFOLLOW` Sidecars) (SH-7).
 ///
-/// Authenticates cached `.o` shards on disk with `.sha256` sidecars opened strictly via `O_NOFOLLOW`
-/// (`256` on Darwin) and `0o600` permissions, rejecting symlink attacks and tampered/truncated object files.
+/// Authenticates cached `.o` shards on disk with key-bound `.sha256` sidecars (`"al-pure-obj-v1\0" || basename || "\0" || bytes`)
+/// opened strictly via `O_NOFOLLOW` (`256` on Darwin), `0o600` sidecar permissions, and `O_DIRECTORY | O_NOFOLLOW`
+/// cache-directory validation, rejecting symlink attacks, cross-key replay, and tampered/truncated object files.
 mod bootstrap.driver.al_pure_cache
 
 use bootstrap.driver.al_pure_fs
@@ -9,7 +10,7 @@ use bootstrap.driver.al_pure_fs
 native fun unlink(_ path: Str) -> i32
 native fun fchmod(_ fd: i32, _ mode: i32) -> i32
 
-/// Scalar FIPS 180-4 SHA-256 and `O_NOFOLLOW` object-cache sidecar verifier.
+/// Scalar FIPS 180-4 SHA-256 and key-bound `O_NOFOLLOW` object-cache sidecar verifier.
 pub struct PureCache {
     private fun rotr32(_ x: u32, _ n: u32) -> u32
     spec { requires n > 0 && n < 32 } {
@@ -145,6 +146,30 @@ pub struct PureCache {
         h[7] = h[7] +% hh
     }
 
+    private fun absorbByte(_ b: u8, mut h: Span<u32>, mut tail: Span<u8>, mut st: Span<u64>, _ k: Span<u32>, mut w: Span<u32>) {
+        let tl: usize = st[0] as usize
+        tail[tl] = b
+        let nextLen: usize = tl +% 1
+        st[1] = st[1] +% 1
+        if nextLen == 64 {
+            PureCache.compressBlock(mut h, tail, at: 0, k, mut w)
+            st[0] = 0
+        } else {
+            st[0] = nextLen as u64
+        }
+    }
+
+    private fun absorbDomainPrefix(_ path: Str, mut h: Span<u32>, mut tail: Span<u8>, mut st: Span<u64>, _ k: Span<u32>, mut w: Span<u32>) {
+        let dom: Str = "al-pure-obj-v1"
+        for i in 0..14 { PureCache.absorbByte(UnsafeRawBuffer.str_byte(dom, at: i as u64), mut h, mut tail, mut st, k, mut w) }
+        PureCache.absorbByte(0, mut h, mut tail, mut st, k, mut w)
+        let n: usize = PureFS.strLength(path)
+        var base: usize = 0
+        for i in 0..n { if UnsafeRawBuffer.str_byte(path, at: i as u64) == 47 { base = i +% 1 } }
+        for i in base..n { PureCache.absorbByte(UnsafeRawBuffer.str_byte(path, at: i as u64), mut h, mut tail, mut st, k, mut w) }
+        PureCache.absorbByte(0, mut h, mut tail, mut st, k, mut w)
+    }
+
     private fun digestToHex(_ h: Span<u32>, mut hexOut: Span<u8>) {
         for wi in 0..8 {
             let v: u32 = h[wi]
@@ -190,41 +215,45 @@ pub struct PureCache {
         PureCache.digestToHex(h, mut hexOut)
     }
 
-    private fun hashFileNoFollow(_ path: Str, mut hexOut: Span<u8>) -> bool {
-        // Darwin O_RDONLY | O_NOFOLLOW = 256 (refuses symlinks!).
+    /// Returns `true` iff `dirPath` is a real directory (not a symlink — Darwin `O_RDONLY | O_DIRECTORY | O_NOFOLLOW = 1048832`).
+    pub fun isSafeCacheDirectory(_ dirPath: Str) -> bool {
+        let fd: i32 = open(dirPath, 1_048_832, 0)
+        if (fd as u32) >= 0x8000_0000 { return false }
+        let _cl: i32 = close(fd)
+        true
+    }
+
+    private fun hashFileKeyBoundNoFollow(_ path: Str, mut hexOut: Span<u8>) -> bool {
         let fd: i32 = open(path, 256, 0)
         if (fd as u32) >= 0x8000_0000 { return false }
         var h: Span<u32> = StackBuf.alloc_u32(8)
         var k: Span<u32> = StackBuf.alloc_u32(64)
         var w: Span<u32> = StackBuf.alloc_u32(64)
         var tail: Span<u8> = StackBuf.alloc(64)
+        var st: Span<u64> = StackBuf.alloc_u64(2)
         var ioBuf: Span<u8> = HeapBuf.alloc(4096)
         PureCache.initH(mut h)
         PureCache.initKPart1(mut k)
         PureCache.initKPart2(mut k)
-        var tailLen: usize = 0
-        var total: u64 = 0
+        PureCache.absorbDomainPrefix(path, mut h, mut tail, mut st, k, mut w)
+        var fileBytes: u64 = 0
         var ok: bool = true
         for _iter in 0..65536 {
             let nr: i64 = read(fd, ioBuf.ptr, 4096)
             let nu: u64 = nr as u64
             if nu == 0 { break }
-            if nu >= 0x8000_0000_0000_0000 { ok = false; break }
-            let got: usize = nu as usize
-            total = total +% (got as u64)
-            for bi in 0..got {
-                tail[tailLen] = ioBuf[bi]
-                tailLen = tailLen +% 1
-                if tailLen == 64 {
-                    PureCache.compressBlock(mut h, tail, at: 0, k, mut w)
-                    tailLen = 0
-                }
+            if nu >= 0x8000_0000_0000_0000 {
+                ok = false
+                break
             }
+            let got: usize = nu as usize
+            fileBytes = fileBytes +% (got as u64)
+            for bi in 0..got { PureCache.absorbByte(ioBuf[bi], mut h, mut tail, mut st, k, mut w) }
         }
         let _cl: i32 = close(fd)
         HeapBuf.free(ioBuf)
-        if !ok || total == 0 { return false }
-        PureCache.finalizeSha256(mut h, mut tail, tailLen: tailLen, totalBytes: total, k, mut w)
+        if !ok || fileBytes == 0 { return false }
+        PureCache.finalizeSha256(mut h, mut tail, tailLen: st[0] as usize, totalBytes: st[1], k, mut w)
         PureCache.digestToHex(h, mut hexOut)
         true
     }
@@ -241,10 +270,10 @@ pub struct PureCache {
         let _s: usize = PureFS.copyStr(".sha256", mut outPath, at: p)
     }
 
-    /// Writes `<objPath>.sha256` with `O_WRONLY|O_CREAT|O_TRUNC|O_NOFOLLOW` (`1793`) & `0o600` (`384`).
+    /// Writes key-bound `<objPath>.sha256` with `O_WRONLY|O_CREAT|O_TRUNC|O_NOFOLLOW` (`1793`) & `0o600` (`384`).
     pub fun writeObjectSidecar(_ objPath: Str) -> bool {
         var hex: Span<u8> = StackBuf.alloc(64)
-        if !PureCache.hashFileNoFollow(objPath, mut hex) { return false }
+        if !PureCache.hashFileKeyBoundNoFollow(objPath, mut hex) { return false }
         var sidePath: Span<u8> = StackBuf.alloc(528)
         PureCache.buildSidecarPath(objPath, mut sidePath)
         let _u: i32 = unlink(sidePath.ptr)
@@ -256,10 +285,10 @@ pub struct PureCache {
         ok
     }
 
-    /// Returns `true` iff `objPath` and `<objPath>.sha256` are non-symlink regular files with matching SHA-256.
+    /// Returns `true` iff `objPath` and `<objPath>.sha256` are non-symlink regular files with matching key-bound SHA-256.
     pub fun verifyCachedObject(_ objPath: Str) -> bool {
         var computed: Span<u8> = StackBuf.alloc(64)
-        if !PureCache.hashFileNoFollow(objPath, mut computed) { return false }
+        if !PureCache.hashFileKeyBoundNoFollow(objPath, mut computed) { return false }
         var sidePath: Span<u8> = StackBuf.alloc(528)
         PureCache.buildSidecarPath(objPath, mut sidePath)
         let fd: i32 = open(sidePath.ptr, 256, 0)
@@ -281,7 +310,6 @@ test "PureCache scalar SHA-256 matches FIPS 180-4 NIST abc vector" {
     msg[2] = 99
     var hex: Span<u8> = StackBuf.alloc(64)
     PureCache.sha256HexBytes(msg, dataLen: 3, mut hex)
-    // ba7816bf8f01cfea...f20015ad
     hex[0] == 98 && hex[1] == 97 && hex[2] == 55 && hex[3] == 56
         && hex[60] == 49 && hex[61] == 53 && hex[62] == 97 && hex[63] == 100
 }

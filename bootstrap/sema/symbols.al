@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- SemaTy extended with u128/i128/f32/f64; TypeArena split in Slice 1b
 /// Pure-`al` Stage-1 Symbol & Type Table (SH2).
 ///
 /// Resolves types (`u8`..`usize`, `bool`, `void`, `Str`, `Span<T>`) and indexes all top-level
@@ -25,6 +26,12 @@ pub struct SemaTy {
     pub fun typeSpanU64() -> u32 { 12 }
     pub fun typeSpanI64() -> u32 { 13 }
     pub fun typeSpanUsize() -> u32 { 14 }
+    pub fun typeU128() -> u32 { 17 }
+    pub fun typeI128() -> u32 { 18 }
+    pub fun typeF32() -> u32 { 19 }
+    pub fun typeF64() -> u32 { 20 }
+    pub fun typeSpanF32() -> u32 { 21 }
+    pub fun typeSpanF64() -> u32 { 22 }
     pub fun typeUser() -> u32 { 16 }
 }
 
@@ -72,6 +79,8 @@ pub struct SemaTable {
                 case 5  { return SemaTy.typeSpanU64() }
                 case 7  { return SemaTy.typeSpanI64() }
                 case 8  { return SemaTy.typeSpanUsize() }
+                case 19 { return SemaTy.typeSpanF32() }
+                case 20 { return SemaTy.typeSpanF64() }
                 default { return SemaTy.typeSpanU8() }
             }
         }
@@ -84,6 +93,10 @@ pub struct SemaTable {
             case 0x343675       { SemaTy.typeU64() }    // u64
             case 0x323369       { SemaTy.typeI32() }    // i32
             case 0x343669       { SemaTy.typeI64() }    // i64
+            case 0x38323175     { SemaTy.typeU128() }   // u128
+            case 0x38323169     { SemaTy.typeI128() }   // i128
+            case 0x323366       { SemaTy.typeF32() }    // f32
+            case 0x343666       { SemaTy.typeF64() }    // f64
             case 0x657A697375       { SemaTy.typeUsize() }  // usize
             case 0x727453           { SemaTy.typeString() }    // Str
             case 0x79546D766C4C     { 13 }                 // LlvmTy
@@ -127,6 +140,16 @@ pub struct SemaTable {
         fallbackIndex
     }
 
+    private fun packParamCode(_ pty: u32) -> u32 {
+        if pty == 16 { return 15 }
+        if pty == 17 { return 13 }
+        if pty == 18 { return 14 }
+        if pty == 19 || pty == 20 { return 14 }
+        if pty == 21 { return 11 }
+        if pty == 22 { return 12 }
+        pty & 0xF
+    }
+
     private fun registerFun(
         _ src: Span<u8>,
         _ tokens: Span<u64>,
@@ -154,7 +177,7 @@ pub struct SemaTable {
                 let paux: u32 = AstArena.nodeAux(ast, pnode)
                 let pty: u32 = paux == 3 ? SemaTy.typeString()
                     : (paux == 2 ? SemaTy.typeUser() : SemaTable.resolveType(src, tokens, ast, AstArena.nodeA(ast, pnode)))
-                let packedTy: u32 = pty == 16 ? 15 : (pty & 0xF)
+                let packedTy: u32 = SemaTable.packParamCode(pty)
                 packedParameters = packedParameters | ((packedTy as u64) << ((i *% 4) as u64))
             }
         }

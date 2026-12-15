@@ -332,8 +332,11 @@ pub struct PurePar {
         if UnsafeRawBuffer.pointerToU64(workerFn) == 0 {
             return PureLlvm.executeMonolithic(kind: 1, optLevel: optLevel, outExe, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, totalTests: totalTests)
         }
-        let hasCache: bool = UnsafeRawBuffer.str_byte(cacheDir, at: 0) != 0
-        if hasCache { let _mk: i32 = mkdir(cacheDir, 448) }
+        var hasCache: bool = UnsafeRawBuffer.str_byte(cacheDir, at: 0) != 0
+        if hasCache {
+            let _mk: i32 = mkdir(cacheDir, 448)
+            if !PureCache.isSafeCacheDirectory(cacheDir) { hasCache = false }
+        }
         let numShards: usize = PurePar.chooseShardCount(fileCount: fileCount)
         var bounds: Span<u32> = StackBuf.alloc_u32(16)
         PurePar.partitionByWeight(binMeta, fileCount: fileCount, numShards: numShards, mut bounds)

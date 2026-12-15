@@ -25,20 +25,31 @@ pub struct LlvmTy {
     pub fun userObject() -> LlvmTy { LlvmTy(id: 13) }
     pub fun si32() -> LlvmTy { LlvmTy(id: 14) }
     pub fun si64() -> LlvmTy { LlvmTy(id: 15) }
+    pub fun i128() -> LlvmTy { LlvmTy(id: 16) }
+    pub fun si128() -> LlvmTy { LlvmTy(id: 17) }
+    pub fun f32() -> LlvmTy { LlvmTy(id: 18) }
+    pub fun f64() -> LlvmTy { LlvmTy(id: 19) }
 
     pub fun fromIdentifier(_ raw: u32) -> LlvmTy { LlvmTy(id: raw) }
     pub fun isEquals(_ a: LlvmTy, _ b: LlvmTy) -> bool { a.id == b.id }
-    pub fun isSigned(_ ty: LlvmTy) -> bool { ty.id == 14 || ty.id == 15 }
+    pub fun isSigned(_ ty: LlvmTy) -> bool { ty.id == 14 || ty.id == 15 || ty.id == 17 }
+    pub fun isFloat(_ ty: LlvmTy) -> bool { ty.id == 18 || ty.id == 19 }
+
+    private fun widerPick(_ base: LlvmTy, bits: u32, isSigned: bool) -> LlvmTy {
+        if bits == 128 { return isSigned ? LlvmTy.si128() : LlvmTy.i128() }
+        if isSigned && bits == 64 { return LlvmTy.si64() }
+        if isSigned && bits == 32 { return LlvmTy.si32() }
+        base
+    }
 
     pub fun wider(_ a: LlvmTy, _ b: LlvmTy) -> LlvmTy {
         let ba: u32 = LlvmTy.intBits(a)
         let bb: u32 = LlvmTy.intBits(b)
         let sgn: bool = LlvmTy.isSigned(a) || LlvmTy.isSigned(b)
-        if ba >= bb { return sgn && ba == 64 ? LlvmTy.si64() : (sgn && ba == 32 ? LlvmTy.si32() : a) }
-        sgn && bb == 64 ? LlvmTy.si64() : (sgn && bb == 32 ? LlvmTy.si32() : b)
+        ba >= bb ? LlvmTy.widerPick(a, bits: ba, isSigned: sgn) : LlvmTy.widerPick(b, bits: bb, isSigned: sgn)
     }
 
-    /// Maps compact `SemaTy` code (`0..16`) to nominal `LlvmTy` (preserving `i32`/`i64` signedness!).
+    /// Maps compact `SemaTy` code (`0..22`) to nominal `LlvmTy` (preserving signedness, `u128`/`i128`, `f32`/`f64`).
     pub fun fromSema(_ st: u32) -> LlvmTy {
         switch st {
             case 0 { return LlvmTy.voidType() }
@@ -51,18 +62,22 @@ pub struct LlvmTy {
             case 7 { return LlvmTy.si64() }
             case 9 { return LlvmTy.pointerType() }
             case 10 { return LlvmTy.spanU8() }
-            case 11 { return LlvmTy.spanU32() }
-            case 12 { return LlvmTy.spanU64() }
+            case 11, 21 { return LlvmTy.spanU32() }
+            case 12, 22 { return LlvmTy.spanU64() }
             case 13 { return LlvmTy.llvmType() }
             case 14 { return LlvmTy.llvmOpcode() }
             case 15 { return LlvmTy.llvmValue() }
             case 16 { return LlvmTy.userObject() }
+            case 17 { return LlvmTy.i128() }
+            case 18 { return LlvmTy.si128() }
+            case 19 { return LlvmTy.f32() }
+            case 20 { return LlvmTy.f64() }
             default { return LlvmTy.i64() }
         }
         LlvmTy.i64()
     }
 
-    /// Returns bit width of scalar integer types (`1`, `8`, `16`, `32`, `64`), or `0` for non-integers.
+    /// Returns bit width of scalar integer types (`1`, `8`, `16`, `32`, `64`, `128`), or `0` for non-integers.
     pub fun intBits(_ ty: LlvmTy) -> u32 {
         switch ty.id {
             case 1 { 1 }
@@ -70,6 +85,7 @@ pub struct LlvmTy {
             case 3 { 16 }
             case 4, 14 { 32 }
             case 5, 15 { 64 }
+            case 16, 17 { 128 }
             default { 0 }
         }
     }

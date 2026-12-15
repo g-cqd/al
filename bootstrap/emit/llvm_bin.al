@@ -17,14 +17,14 @@ use bootstrap.emit.llvm_ast
 /// Pure-`al` zero-text binary typed-IR module emitter.
 pub struct LlvmBinEmit {
     private fun writeRecord(
-        _ w0: u64, _ w1: u64, _ w2: u64, _ w3: u64,
+        _ w0: u64, _ w1: u64, _ w2: u64, _ w3: u64, _ w4: u64,
         _ ir: Span<u64>, _ cpool: Span<u32>, mut binaryOutput: Span<u64>, mut cur: Span<u32>
     ) {
         if cur.count == 0 { return }
         let instructionCount: usize = (w2 & 0xFFFF_FFFF) as usize
         let cpoolCount: usize = ((w2 >> 32) & 0xFFFF_FFFF) as usize
         let cpWords2: usize = (cpoolCount +% 1) / 2
-        let need: usize = 4 +% (instructionCount *% 2) +% cpWords2
+        let need: usize = 5 +% (instructionCount *% 2) +% cpWords2
         var p: usize = cur[0] as usize
         if p +% need > binaryOutput.count { return }
 
@@ -32,7 +32,8 @@ pub struct LlvmBinEmit {
         binaryOutput[p +% 1] = w1
         binaryOutput[p +% 2] = w2
         binaryOutput[p +% 3] = w3
-        p = p +% 4
+        binaryOutput[p +% 4] = w4
+        p = p +% 5
 
         let irWords: usize = instructionCount *% 2
         for i in 0..irWords { binaryOutput[p +% i] = ir[i] }
@@ -65,16 +66,18 @@ pub struct LlvmBinEmit {
         _ ir: Span<u64>, _ cpool: Span<u32>, mut binaryOutput: Span<u64>, mut cur: Span<u32>
     ) {
         if (AstArena.nodeAux(ast, functionNode) & 2) == 0 { return }
-        var packedParameters: u64 = 0
+        var packedLo: u64 = 0
+        var packedHi: u64 = 0
         for i in 0..pCount {
             if pOffset +% i < extra.count && i < 16 {
                 let pty: LlvmTy = LlvmObjOps.parameterLLVMType(src, tokens, ast, extra[pOffset +% i])
-                packedParameters = packedParameters | (((pty.id & 0xF) as u64) << ((i *% 4) as u64))
+                if i < 8 { packedLo = packedLo | (((pty.id & 0xFF) as u64) << ((i *% 8) as u64)) }
+                else { packedHi = packedHi | (((pty.id & 0xFF) as u64) << (((i -% 8) *% 8) as u64)) }
             }
         }
         let w0e: u64 = LlvmBinEmit.packHeader(flags: 4, returnIdentifier: returnType.id, pCount: pCount, testIdentifier: 0)
         let w1e: u64 = (0xFFFF_FFFF as u64) | ((AstArena.nodeToken(ast, functionNode) as u64) << 32)
-        LlvmBinEmit.writeRecord(w0e, w1e, 0, packedParameters, ir, cpool, mut binaryOutput, mut cur)
+        LlvmBinEmit.writeRecord(w0e, w1e, 0, packedLo, packedHi, ir, cpool, mut binaryOutput, mut cur)
     }
 
     private fun packOneFunction(
@@ -97,12 +100,14 @@ pub struct LlvmBinEmit {
         LlvmBuilder.initialize(mut bst)
         bst[24] = returnType.id
         bst[26] = cur.count >= 10 ? cur[9] : 0
-        var packedParameters: u64 = 0
+        var packedLo: u64 = 0
+        var packedHi: u64 = 0
         for i in 0..pCount {
             if pOffset +% i < extra.count {
                 let pn: u32 = extra[pOffset +% i]
                 let pty: LlvmTy = LlvmObjOps.parameterLLVMType(src, tokens, ast, pn)
-                if i < 16 { packedParameters = packedParameters | (((pty.id & 0xF) as u64) << ((i *% 4) as u64)) }
+                if i < 8 { packedLo = packedLo | (((pty.id & 0xFF) as u64) << ((i *% 8) as u64)) }
+                else if i < 16 { packedHi = packedHi | (((pty.id & 0xFF) as u64) << (((i -% 8) *% 8) as u64)) }
                 let pOtok: u32 = LlvmObjOps.parameterOwnerToken(ast, pn, pty: pty, ownerToken: ownerToken)
                 LlvmObjOps.lvarBindSSAOwner(src, tokens, AstArena.nodeToken(ast, pn), LlvmBuilder.parameterSSA(parameterIndex: i as u32, pty), ownerToken: pOtok, mut lvars, mut bst)
             }
@@ -114,7 +119,7 @@ pub struct LlvmBinEmit {
         let w0: u64 = LlvmBinEmit.packHeader(flags: ownerToken != 0xFFFF_FFFF ? 1 : 0, returnIdentifier: returnType.id, pCount: pCount, testIdentifier: 0)
         let w1: u64 = (ownerToken as u64) | ((AstArena.nodeToken(ast, functionNode) as u64) << 32)
         let w2: u64 = (bst[0] as u64) | ((bst[6] as u64) << 32)
-        LlvmBinEmit.writeRecord(w0, w1, w2, packedParameters, ir, cpool, mut binaryOutput, mut cur)
+        LlvmBinEmit.writeRecord(w0, w1, w2, packedLo, packedHi, ir, cpool, mut binaryOutput, mut cur)
     }
 
     private fun lowerParamTest(
@@ -179,7 +184,7 @@ pub struct LlvmBinEmit {
         let w0: u64 = LlvmBinEmit.packHeader(flags: 2, returnIdentifier: LlvmTy.i1().id, pCount: 0, testIdentifier: tid)
         let w1: u64 = 0xFFFF_FFFF_FFFF_FFFF
         let w2: u64 = (bst[0] as u64) | ((bst[6] as u64) << 32)
-        LlvmBinEmit.writeRecord(w0, w1, w2, 0, ir, cpool, mut binaryOutput, mut cur)
+        LlvmBinEmit.writeRecord(w0, w1, w2, 0, 0, ir, cpool, mut binaryOutput, mut cur)
     }
 
     private fun packStructFunctions(

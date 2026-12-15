@@ -368,6 +368,9 @@ pub struct LlvmObjOps {
             case 11 { C11Buf.putW(mut out, mut cur, 0x704F6D766C4C25, len: 7) }
             case 12 { C11Buf.putW(mut out, mut cur, 0x6C61566D766C4C25, len: 8) }
             case 13 { C11Buf.putW(mut out, mut cur, 0x6A626F5F6C6125, len: 7) }
+            case 16, 17 { C11Buf.putW(mut out, mut cur, 0x38323169, len: 4) }
+            case 18 { C11Buf.putW(mut out, mut cur, 0x74616F6C66, len: 5) }
+            case 19 { C11Buf.putW(mut out, mut cur, 0x656C62756F64, len: 6) }
             default { C11Buf.putW(mut out, mut cur, 0x343669, len: 3) }
         }
     }
