@@ -27,6 +27,7 @@ pub struct LlvmBuilder {
             bst[29] = 0xFFFF_FFFF
             bst[30] = 0
         }
+        if bst.count >= 32 { bst[31] = 0 }
     }
 
     pub fun nextVirtualRegister(mut bst: Span<u32>) -> u32 {

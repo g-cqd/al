@@ -9,6 +9,7 @@ use bootstrap.lint.linter
 use bootstrap.semir.pipeline
 use bootstrap.driver.al1_driver
 use bootstrap.driver.al_pure_fs
+use bootstrap.driver.al_pure_lint_dir
 use bootstrap.driver.al_pure_llvm
 use bootstrap.driver.al_pure_par
 
@@ -121,7 +122,7 @@ pub struct PureCli {
             let sLen: usize = srcMeta[fi *% 2 +% 1] as usize
             let tO: usize = fileMeta[mBase] as usize
             let tN: usize = fileMeta[mBase +% 7] as usize
-            let mask: u64 = al_lint_module_with_limits(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tN)], 350, 80, 12, false) & ruleMask
+            let mask: u64 = PureLintDir.lintModuleHonoringDirectives(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tN)], maxFileLines: 350, maxFnLines: 80, maxComplexity: 12, checkTotal: false) & ruleMask
             if mask != 0 {
                 totalViol = totalViol +% 1
                 let pOff: usize = pathOffs[fi] as usize
@@ -271,6 +272,11 @@ pub struct PureCli {
             binMeta[idx *% 2 +% 1] = wCnt as u32
             bUsed = bUsed +% wCnt
         }
+        if bcur[8] != 0 {
+            PureFS.printStr("al-pure-emit: non-constant stack Span count rejected\n")
+            HeapBuf.free(binPool)
+            return 22
+        }
         let optLevel: u32 = optFlags & 7
         let targetBits: u32 = optFlags & 96
         let singleThread: bool = (optFlags & 8) != 0
@@ -355,6 +361,12 @@ pub struct PureCli {
             let eC: usize = fileMeta[mBase +% 5] as usize
             if isC11 { al1_emit_both(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], fileMeta[mBase +% 6], mut pout, mut pcur, mut bout, mut bcur) }
             else { let _em: usize = al1_emit_llvm(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], mut bout, mut bcur) }
+        }
+        if !isC11 && bcur[8] != 0 {
+            PureFS.printStr("al-pure-emit: non-constant stack Span count rejected\n")
+            HeapBuf.free(pout)
+            HeapBuf.free(bout)
+            return 22
         }
         let ok: bool = isC11 ? PureFS.writeFilePair(outPath, pout, countA: pcur[0] as usize, bout, countB: bcur[0] as usize) : PureFS.writeFile(outPath, bout, byteCount: bcur[0] as usize)
         PureFS.printStr("al-pure: compiled ")

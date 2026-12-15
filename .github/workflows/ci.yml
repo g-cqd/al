@@ -67,12 +67,12 @@ jobs:
         run: |
           .build/release/al selfhost regen-seed
           git diff --exit-code Sources/CAlBootstrap/
-      - name: Build and verify pure-al self-hosted compiler (54-file fixed point)
+      - name: Build and verify pure-al self-hosted compiler (Stage-0/1/2 + Wheeler DDC fixed point)
         run: |
           .build/release/al selfhost build
           .build/release/al selfhost check bootstrap/lexer/token.al
           .build/release/al selfhost lint bootstrap/lint/linter.al
-          ./bootstrap/selfhost_verify.sh
+          AL0="$(pwd)/.build/release/al" ./bootstrap/selfhost_verify.sh
       - name: Check workspace packages (SARIF)
         run: |
           .build/release/al pkg check examples/hello-project --format sarif

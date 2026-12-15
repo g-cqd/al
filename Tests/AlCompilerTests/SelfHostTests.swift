@@ -4,6 +4,7 @@ internal import AlEmitLLVM
 internal import AlLex
 internal import AlLint
 internal import AlParse
+internal import AlProcess
 internal import AlVerify
 internal import CAlBootstrap
 internal import Foundation
@@ -153,5 +154,138 @@ struct SelfHostTests {
         }
         #expect(sorted == 3)
         #expect(order == [0, 1, 2])
+    }
+
+    private func runInDir(_ executable: String, args: [String], cwd: String) -> AlProcess.Output {
+        AlProcess.run(
+            "/bin/sh",
+            args: ["-c", "cd \"$1\" && shift && exec \"$@\"", "sh", cwd, executable] + args,
+            captureStdout: true,
+            captureStderr: true
+        )
+    }
+
+    private func buildStage0AndStage1(in tmpDir: URL) throws -> (exe1: String, rootPath: String) {
+        let rootPath = TestSupport.repoRoot.path
+        let cliPath = TestSupport.repoRoot.appendingPathComponent("bootstrap/driver/al_pure_cli.al").path
+        let parsed = try Parser.parse(try String(contentsOfFile: cliPath, encoding: .utf8))
+        let checked = Checker.check(ModuleLoader.resolve(parsed, filePath: cliPath, searchRoots: [rootPath]))
+        #expect(checked.isValid, "al_pure_cli failed Checker: \(checked.diagnostics)")
+
+        let ll0 = tmpDir.appendingPathComponent("al_pure_0.ll").path
+        let exe0 = tmpDir.appendingPathComponent("al_pure_0").path
+        try LLVMEmitter.emit(checked).write(toFile: ll0, atomically: true, encoding: .utf8)
+        let ccRes = AlProcess.run(
+            "/usr/bin/clang",
+            args: ["-O2", "-Wno-override-module", ll0, "-o", exe0],
+            captureStdout: true,
+            captureStderr: true
+        )
+        #expect(ccRes.status == 0, "clang al_pure_0 failed: \(ccRes.combinedOutput)")
+
+        let exe1 = tmpDir.appendingPathComponent("al_pure_1").path
+        let b1 = runInDir(
+            exe0,
+            args: ["build", "--auto", "-O0", "-o", exe1, "bootstrap/driver/al_pure_cli.al"],
+            cwd: rootPath
+        )
+        #expect(b1.status == 0, "Stage 0 -> 1 failed: \(b1.combinedOutput)")
+        return (exe1, rootPath)
+    }
+
+    private func verifyObjectCacheTamperRefusal(exe1: String, rootPath: String, cacheDir: String, outExe: String) throws
+    {
+        let b2Cold = runInDir(
+            exe1,
+            args: ["build", "--auto", "-O0", "--cache", cacheDir, "-o", outExe, "bootstrap/driver/al_pure_cli.al"],
+            cwd: rootPath
+        )
+        #expect(b2Cold.status == 0, "Stage 1 -> 2 (cold cache) failed: \(b2Cold.combinedOutput)")
+        let cachePerms = (try? FileManager.default.attributesOfItem(atPath: cacheDir)[.posixPermissions] as? Int) ?? 0
+        #expect((cachePerms & 0o777) == 0o700, "object cache dir must be 0o700, got \(String(cachePerms, radix: 8))")
+
+        let b2Warm = runInDir(
+            exe1,
+            args: ["build", "--auto", "-O0", "--cache", cacheDir, "-o", outExe, "bootstrap/driver/al_pure_cli.al"],
+            cwd: rootPath
+        )
+        #expect(
+            b2Warm.status == 0 && b2Warm.combinedOutput.contains("cached 8/8 shards"),
+            "warm: \(b2Warm.combinedOutput)"
+        )
+
+        let firstObj = try #require(
+            (try FileManager.default.contentsOfDirectory(atPath: cacheDir)).filter { $0.hasSuffix(".o") }.sorted().first
+        )
+        let firstObjPath = (cacheDir as NSString).appendingPathComponent(firstObj)
+        var objBytes = Array(try Data(contentsOf: URL(fileURLWithPath: firstObjPath)))
+        objBytes[0] ^= 0xFF
+        try Data(objBytes).write(to: URL(fileURLWithPath: firstObjPath))
+        let b2Tamp = runInDir(
+            exe1,
+            args: ["build", "--auto", "-O0", "--cache", cacheDir, "-o", outExe, "bootstrap/driver/al_pure_cli.al"],
+            cwd: rootPath
+        )
+        #expect(
+            b2Tamp.status == 0 && b2Tamp.combinedOutput.contains("cached 7/8 shards"),
+            "tamper: \(b2Tamp.combinedOutput)"
+        )
+    }
+
+    @Test(
+        "Slice 0 Gate: Stage-0 -> Stage-1 -> Stage-2 al_pure_cli fixed-point, SHA-256 cache tamper refusal & fail-loud checks"
+    )
+    func pureAlStage1Stage2AndCacheHardeningGate() throws {
+        let tmpDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("al-selfhost-gate-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+        let (exe1, rootPath) = try buildStage0AndStage1(in: tmpDir)
+        let exe2 = tmpDir.appendingPathComponent("al_pure_2").path
+        try verifyObjectCacheTamperRefusal(
+            exe1: exe1,
+            rootPath: rootPath,
+            cacheDir: tmpDir.appendingPathComponent("obj_cache").path,
+            outExe: exe2
+        )
+
+        // Stage 1 vs Stage 2 LLVM IR text fixed-point parity (`al_pure_1.ll == al_pure_2.ll`).
+        let ll1 = tmpDir.appendingPathComponent("al_pure_1.ll").path
+        let ll2 = tmpDir.appendingPathComponent("al_pure_2.ll").path
+        let e1 = runInDir(
+            exe1,
+            args: ["emit-llvm", "--auto", "-o", ll1, "bootstrap/driver/al_pure_cli.al"],
+            cwd: rootPath
+        )
+        let e2 = runInDir(
+            exe2,
+            args: ["emit-llvm", "--auto", "-o", ll2, "bootstrap/driver/al_pure_cli.al"],
+            cwd: rootPath
+        )
+        #expect(e1.status == 0 && e2.status == 0)
+        #expect(try Data(contentsOf: URL(fileURLWithPath: ll1)) == Data(contentsOf: URL(fileURLWithPath: ll2)))
+
+        // SH-5: Non-constant stack Span count rejected cleanly (rc == 22).
+        let dynFile = tmpDir.appendingPathComponent("dyn_span.al").path
+        try "mod test.dyn\npub fun f(_ n: usize) -> usize { var s = Span<u8>(capacity: n)\ns.count }\n"
+            .write(toFile: dynFile, atomically: true, encoding: .utf8)
+        let dynRes = runInDir(
+            exe1,
+            args: ["build-obj", "-O0", "-o", tmpDir.appendingPathComponent("dyn.o").path, dynFile],
+            cwd: rootPath
+        )
+        #expect(dynRes.status == 22, "non-constant stack Span must fail with rc=22, got \(dynRes.status)")
+
+        // SH-1 fail-loud: Unresolved callee fails loudly with rc == 21.
+        let missFile = tmpDir.appendingPathComponent("miss.al").path
+        try "mod test.miss\npub fun main() -> i32 { DoesNotExist.ghost(1) as i32 }\n"
+            .write(toFile: missFile, atomically: true, encoding: .utf8)
+        let missRes = runInDir(
+            exe1,
+            args: ["build-obj", "-O0", "-o", tmpDir.appendingPathComponent("miss.o").path, missFile],
+            cwd: rootPath
+        )
+        #expect(missRes.status == 21 && missRes.combinedOutput.contains("unresolved callee: DoesNotExist__ghost"))
     }
 }

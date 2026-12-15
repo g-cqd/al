@@ -46,8 +46,8 @@ pub struct LlvmRtHeader {
         LlvmRtHeader.putS("define internal i32 @ConstantTime__barrier(i32 %x) {\nentry:\n  ret i32 %x\n}\ndefine internal i8 @ConstantTime__select_u8(i1 %c, i8 %a, i8 %b) {\nentry:\n  %r = select i1 %c, i8 %a, i8 %b\n  ret i8 %r\n}\n", mut out, mut cur)
         LlvmRtHeader.putS("define internal i32 @ConstantTime__select_u32(i1 %c, i32 %a, i32 %b) {\nentry:\n  %r = select i1 %c, i32 %a, i32 %b\n  ret i32 %r\n}\n", mut out, mut cur)
         LlvmRtHeader.putS("define internal i64 @ConstantTime__select_u64(i1 %c, i64 %a, i64 %b) {\nentry:\n  %r = select i1 %c, i64 %a, i64 %b\n  ret i64 %r\n}\n", mut out, mut cur)
-        LlvmRtHeader.putS("define internal i64 @ConstantTime__begin_timing_safe() {\nentry:\n  ret i64 0\n}\ndefine internal void @ConstantTime__end_timing_safe(i64 %p) {\nentry:\n  ret void\n}\n", mut out, mut cur)
-        LlvmRtHeader.putS("define internal i1 @ConstantTime__is_dit_enabled() {\nentry:\n  ret i1 true\n}\n", mut out, mut cur)
+        LlvmRtHeader.putS("define internal i64 @ConstantTime__begin_timing_safe() {\nentry:\n  ret i64 0\n}\ndefine internal i64 @ConstantTime__beginTimingSafe() {\nentry:\n  ret i64 0\n}\ndefine internal void @ConstantTime__end_timing_safe(i64 %p) {\nentry:\n  ret void\n}\ndefine internal void @ConstantTime__endTimingSafe(i64 %p) {\nentry:\n  ret void\n}\n", mut out, mut cur)
+        LlvmRtHeader.putS("define internal i1 @ConstantTime__is_dit_enabled() {\nentry:\n  ret i1 true\n}\ndefine internal i1 @ConstantTime__isDITEnabled() {\nentry:\n  ret i1 true\n}\n", mut out, mut cur)
         LlvmRtHeader.putS("define internal void @ConstantTime__wipe(%al_span %s) {\nentry:\n  %p = extractvalue %al_span %s, 0\n  %n = extractvalue %al_span %s, 1\n  call void @llvm.memset.p0.i64(ptr %p, i8 0, i64 %n, i1 true)\n  ret void\n}\n\n", mut out, mut cur)
     }
 

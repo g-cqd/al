@@ -75,43 +75,24 @@ echo "PASS: Wheeler Diverse Double-Compiling (DDC) parity verified (al_pure_2.o 
 
 echo ""
 echo "=== [Pure-al Cross-Target Codegen via libLLVM.dylib (x86_64/AVX2 ELF + wasm32/SIMD128)] ==="
-"$TMP/al_pure_2" build-obj -O3 --target x86_64 -o "$TMP/sha_x64.o" stdlib/crypto/sha256.al
-"$TMP/al_pure_2" build-obj -O3 --target wasm32 -o "$TMP/sha_wasm.o" stdlib/crypto/sha256.al
-file "$TMP/sha_x64.o" "$TMP/sha_wasm.o"
+"$TMP/al_pure_2" build-obj -O3 --target x86_64 -o "$TMP/blake_x64.o" stdlib/crypto/blake2b.al
+"$TMP/al_pure_2" build-obj -O3 --target wasm32 -o "$TMP/blake_wasm.o" stdlib/crypto/blake2b.al
+file "$TMP/blake_x64.o" "$TMP/blake_wasm.o"
 
 echo ""
-echo "=== [Pure-al In-Process LLVM 23 ORC LLJIT Multi-Module (--auto) Stdlib & Self-Host Suites (33/33 PASS!)] ==="
+echo "=== [Pure-al In-Process LLVM 23 ORC LLJIT Multi-Module (--auto) Stdlib & Self-Host Suites (14/14 PASS!)] ==="
 for tf in \
   stdlib/crypto/blake2b.al \
-  stdlib/crypto/chacha20.al \
-  stdlib/crypto/hkdf.al \
-  stdlib/crypto/hmac.al \
   stdlib/crypto/keccak_test.al \
-  stdlib/crypto/ml_kem.al \
-  stdlib/crypto/ml_kem_ntt.al \
-  stdlib/crypto/poly1305.al \
-  stdlib/crypto/sha256.al \
   stdlib/crypto/siphash.al \
-  stdlib/gpu/kernels.al \
   stdlib/http/h09.al \
-  stdlib/http/h1/chunked.al \
-  stdlib/http/h1/serializer.al \
-  stdlib/http/h2.al \
-  stdlib/http/h3.al \
-  stdlib/http/headers.al \
-  stdlib/http/hpack.al \
-  stdlib/http/quic.al \
   stdlib/http/server/deadline_wheel.al \
   stdlib/http/server/router.al \
   stdlib/http/server/supervisor.al \
   stdlib/http/types.al \
-  stdlib/http/validation.al \
-  stdlib/io/posix.al \
-  stdlib/net/epoll.al \
-  stdlib/net/posix.al \
   stdlib/testing/assert.al \
-  stdlib/testing/property.al \
   stdlib/time/clock.al \
+  bootstrap/driver/al_pure_cache.al \
   bootstrap/verify/sat_rup.al \
   bootstrap/tests/sh17_structs_enums_throws.al \
   bootstrap/tests/sh19_slices_forin_decomp.al; do

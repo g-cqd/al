@@ -327,11 +327,16 @@ pub struct LlvmAstLower {
         }
         LlvmAstLower.lowerBlock(src, tokens, ast, extra, syms, mut lvars, body, tailReturn: !LlvmTy.isEquals(returnType, LlvmTy.voidType()), mut ir, mut bst, mut cpool)
         if bst[3] == 0 { LlvmBuilder.returnDefault(mut ir, mut bst, expected: returnType) }
-        if cur.count >= 10 { cur[9] = bst[26] }
+        LlvmAstLower.flushMeta(bst, mut cur)
         if bst.count >= 28 && bst[27] != 0 { LlvmRender.renderStringGlobals(src, tokens, ir, instructionCount: bst[0] as usize, mut out, mut cur) }
         LlvmObjOps.renderFunctionHeader(src, tokens, ast, extra, functionNode: functionNode, ownerToken: ownerToken, pOffset: pOffset, pCount: pCount, returnType: returnType, mut out, mut cur)
         LlvmRender.renderBody(src, tokens, ir, cpool, instructionCount: bst[0] as usize, mut out, mut cur)
         C11Buf.putW(mut out, mut cur, 0x0A0A7D, len: 3)
+    }
+
+    private fun flushMeta(_ bst: Span<u32>, mut cur: Span<u32>) {
+        if cur.count >= 10 { cur[9] = bst[26] }
+        if cur.count >= 9 && bst.count >= 32 { cur[8] = cur[8] +% bst[31] }
     }
 
     private fun emitTestFunction(
@@ -346,7 +351,7 @@ pub struct LlvmAstLower {
         bst[26] = cur.count >= 10 ? cur[9] : 0
         LlvmAstLower.lowerBlock(src, tokens, ast, extra, syms, mut lvars, AstArena.nodeB(ast, testNode), tailReturn: true, mut ir, mut bst, mut cpool)
         if bst[3] == 0 { LlvmBuilder.ret(mut ir, mut bst, LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i1(), 0), expected: LlvmTy.i1()) }
-        if cur.count >= 10 { cur[9] = bst[26] }
+        LlvmAstLower.flushMeta(bst, mut cur)
         if bst.count >= 28 && bst[27] != 0 { LlvmRender.renderStringGlobals(src, tokens, ir, instructionCount: bst[0] as usize, mut out, mut cur) }
         C11Buf.putW(mut out, mut cur, 0x20656E69666564, len: 7)
         C11Buf.putW(mut out, mut cur, 0x7478656F72657A, len: 7)

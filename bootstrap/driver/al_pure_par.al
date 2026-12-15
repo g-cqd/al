@@ -8,6 +8,7 @@
 mod bootstrap.driver.al_pure_par
 
 use bootstrap.driver.al_pure_fs
+use bootstrap.driver.al_pure_cache
 use bootstrap.driver.al_pure_llvm
 
 native fun dlsym(_ handle: Str, _ symbol: Str) -> Str
@@ -15,7 +16,6 @@ native fun sysconf(_ name: i32) -> i64
 native fun pthread_create(_ threadOut: Str, _ attr: Str, _ startRoutine: Str, _ arg: Str) -> i32
 native fun pthread_join(_ thread: u64, _ retvalOut: Str) -> i32
 native fun mkdir(_ path: Str, _ mode: i32) -> i32
-native fun unlink(_ path: Str) -> i32
 
 /// Pure-`al` multi-core parallel shard compiler with 128-bit content-addressed `.o` caching.
 pub struct PurePar {
@@ -153,7 +153,7 @@ pub struct PurePar {
                 h1 = PurePar.mixB(h1, w ^ (k as u64))
             }
             var sb: usize = 0
-            for sb +% 8 <= sLen limit 65536 {
+            for sb +% 8 <= sLen limit 262_144 {
                 let w: u64 = PurePar.pack8(srcPool, at: sOff +% sb)
                 h0 = PurePar.mixA(h0, w)
                 h1 = PurePar.mixB(h1, w)
@@ -173,7 +173,7 @@ pub struct PurePar {
     private fun hashApiTable(_ syms: Span<u64>, mut outH: Span<u64>) {
         var h0: u64 = 0x517C_C1B7_2722_0A95
         var h1: u64 = 0x2545_F491_4F6C_DD1D
-        let lim: usize = syms.count < 8192 ? syms.count : 8192
+        let lim: usize = syms.count
         for i in 0..lim {
             let v: u64 = syms[i]
             if v != 0 {
@@ -183,13 +183,6 @@ pub struct PurePar {
         }
         outH[0] = h0
         outH[1] = h1
-    }
-
-    private fun fileExists(_ path: Str) -> bool {
-        let fd: i32 = open(path, 0, 0)
-        if (fd as u32) >= 0x8000_0000 { return false }
-        let _c: i32 = close(fd)
-        true
     }
 
     private fun chooseShardCount(fileCount: usize) -> usize {
@@ -290,7 +283,7 @@ pub struct PurePar {
         let order: Span<u32> = UnsafeRawBuffer.makeSpanU32(UnsafeRawBuffer.u64ToPointer(sharedPtrs[0]), 128)
         let srcPool: Span<u8> = UnsafeRawBuffer.makeSpan(UnsafeRawBuffer.u64ToPointer(sharedPtrs[1]), 2_097_152)
         let srcMeta: Span<u32> = UnsafeRawBuffer.makeSpanU32(UnsafeRawBuffer.u64ToPointer(sharedPtrs[2]), 256)
-        let binPool: Span<u64> = UnsafeRawBuffer.makeSpanU64(UnsafeRawBuffer.u64ToPointer(sharedPtrs[5]), 524_288)
+        let binPool: Span<u64> = UnsafeRawBuffer.makeSpanU64(UnsafeRawBuffer.u64ToPointer(sharedPtrs[5]), 1_048_576)
         let binMeta: Span<u32> = UnsafeRawBuffer.makeSpanU32(UnsafeRawBuffer.u64ToPointer(sharedPtrs[6]), 256)
         var shH: Span<u64> = StackBuf.alloc_u64(2)
         var hits: u32 = 0
@@ -305,13 +298,29 @@ pub struct PurePar {
             } else { PurePar.writeTempShardPath(outExe, shardIdx: s, mut pathBuf, at: pOff) }
             let objSlice: Span<u8> = pathBuf[pOff..(pOff +% 512)]
             objPtrs[s] = UnsafeRawBuffer.pointerToU64(objSlice.ptr)
-            shardState[s] = (hasCache && PurePar.fileExists(objSlice.ptr)) ? 1 : 0
+            shardState[s] = (hasCache && PureCache.verifyCachedObject(objSlice.ptr)) ? 1 : 0
             if shardState[s] != 0 { hits = hits +% 1 }
         }
         hits
     }
 
-    /// Compiles `fileCount` modules across `K` parallel Apple Silicon cores with optional 128-bit `.o` cache.
+    private fun compileAndStampShards(
+        numShards: usize, optLevel: u32, fileCount: usize, totalTests: u32, hasCache: bool,
+        _ bounds: Span<u32>, _ shardState: Span<u8>, _ sharedPtrs: Span<u64>, _ objPtrs: Span<u64>, _ workerFn: Str
+    ) -> i32 {
+        for s in 0..numShards {
+            if shardState[s] == 0 { let _ul: i32 = unlink(UnsafeRawBuffer.u64ToPointer(objPtrs[s])) }
+        }
+        let err: i32 = PurePar.compileMissingShards(numShards: numShards, optLevel: optLevel, fileCount: fileCount, totalTests: totalTests, bounds, shardState, sharedPtrs, objPtrs, workerFn)
+        if err == 0 && hasCache {
+            for s in 0..numShards {
+                if shardState[s] == 0 { let _ws: bool = PureCache.writeObjectSidecar(UnsafeRawBuffer.u64ToPointer(objPtrs[s])) }
+            }
+        }
+        err
+    }
+
+    /// Compiles `fileCount` modules across `K` parallel Apple Silicon cores with SHA-256 verified `.o` cache.
     /// Writes `[cacheHits, numShards]` into `cacheStats[0..2]`.
     pub fun buildParallel(
         optLevel: u32, _ outExe: Str, _ cacheDir: Str, fileCount: usize, _ order: Span<u32>,
@@ -324,7 +333,7 @@ pub struct PurePar {
             return PureLlvm.executeMonolithic(kind: 1, optLevel: optLevel, outExe, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, totalTests: totalTests)
         }
         let hasCache: bool = UnsafeRawBuffer.str_byte(cacheDir, at: 0) != 0
-        if hasCache { let _mk: i32 = mkdir(cacheDir, 493) }
+        if hasCache { let _mk: i32 = mkdir(cacheDir, 448) }
         let numShards: usize = PurePar.chooseShardCount(fileCount: fileCount)
         var bounds: Span<u32> = StackBuf.alloc_u32(16)
         PurePar.partitionByWeight(binMeta, fileCount: fileCount, numShards: numShards, mut bounds)
@@ -347,10 +356,9 @@ pub struct PurePar {
         hcfg[2] = totalTests
         hcfg[3] = fileCount as u32
         let hits: u32 = PurePar.prepareShardPaths(numShards: numShards, hasCache: hasCache, outExe, cacheDir, bounds, sharedPtrs, mut hcfg, apiH, mut pathBuf, mut objPtrs, mut shardState)
-        var anyErr: i32 = 0
-        if (hits as usize) < numShards {
-            anyErr = PurePar.compileMissingShards(numShards: numShards, optLevel: optLevel, fileCount: fileCount, totalTests: totalTests, bounds, shardState, sharedPtrs, objPtrs, workerFn)
-        }
+        let anyErr: i32 = (hits as usize) < numShards
+            ? PurePar.compileAndStampShards(numShards: numShards, optLevel: optLevel, fileCount: fileCount, totalTests: totalTests, hasCache: hasCache, bounds, shardState, sharedPtrs, objPtrs, workerFn)
+            : 0
         cacheStats[0] = hits
         cacheStats[1] = numShards as u32
         let lrc: i32 = anyErr == 0 ? PureLlvm.linkMachOMulti(objPtrs, objCount: numShards, outExe) : anyErr

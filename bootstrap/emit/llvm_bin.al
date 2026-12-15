@@ -54,6 +54,11 @@ pub struct LlvmBinEmit {
             (((testIdentifier & 0xFFFF) as u64) << 48)
     }
 
+    private fun flushMeta(_ bst: Span<u32>, mut cur: Span<u32>) {
+        if cur.count >= 10 { cur[9] = bst[26] }
+        if cur.count >= 9 && bst.count >= 32 { cur[8] = cur[8] +% bst[31] }
+    }
+
     private fun packExternFunction(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         functionNode: u32, pOffset: usize, pCount: usize, returnType: LlvmTy,
@@ -104,7 +109,7 @@ pub struct LlvmBinEmit {
         }
         LlvmAstLower.lowerBlock(src, tokens, ast, extra, syms, mut lvars, body, tailReturn: !LlvmTy.isEquals(returnType, LlvmTy.voidType()), mut ir, mut bst, mut cpool)
         if bst[3] == 0 { LlvmBuilder.returnDefault(mut ir, mut bst, expected: returnType) }
-        if cur.count >= 10 { cur[9] = bst[26] }
+        LlvmBinEmit.flushMeta(bst, mut cur)
 
         let w0: u64 = LlvmBinEmit.packHeader(flags: ownerToken != 0xFFFF_FFFF ? 1 : 0, returnIdentifier: returnType.id, pCount: pCount, testIdentifier: 0)
         let w1: u64 = (ownerToken as u64) | ((AstArena.nodeToken(ast, functionNode) as u64) << 32)
@@ -170,7 +175,7 @@ pub struct LlvmBinEmit {
             LlvmAstLower.lowerBlock(src, tokens, ast, extra, syms, mut lvars, AstArena.nodeB(ast, testNode), tailReturn: true, mut ir, mut bst, mut cpool)
         }
         if bst[3] == 0 { LlvmBuilder.ret(mut ir, mut bst, LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i1(), 0), expected: LlvmTy.i1()) }
-        if cur.count >= 10 { cur[9] = bst[26] }
+        LlvmBinEmit.flushMeta(bst, mut cur)
         let w0: u64 = LlvmBinEmit.packHeader(flags: 2, returnIdentifier: LlvmTy.i1().id, pCount: 0, testIdentifier: tid)
         let w1: u64 = 0xFFFF_FFFF_FFFF_FFFF
         let w2: u64 = (bst[0] as u64) | ((bst[6] as u64) << 32)

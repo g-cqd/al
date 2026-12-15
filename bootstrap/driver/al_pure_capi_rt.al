@@ -173,6 +173,7 @@ pub struct PureCapiRt {
         ct[17] = ctx
         ct[18] = modVal
         ct[19] = PureCapiRt.c1(api[1], ctx)
+        ct[22] = 0
     }
 
     private fun initRawBufExt(_ api: Span<u64>, _ ct: Span<u64>) {
@@ -264,22 +265,10 @@ pub struct PureCapiRt {
         var wps: Span<u64> = StackBuf.alloc_u64(10)
         var tps: Span<u64> = StackBuf.alloc_u64(10)
         var cargs: Span<u64> = StackBuf.alloc_u64(10)
-        var nm: Span<u8> = StackBuf.alloc(16)
-        nm[0] = 82
-        nm[1] = 97
-        nm[2] = 119
-        nm[3] = 66
-        nm[4] = 117
-        nm[5] = 102
-        nm[6] = 95
-        nm[7] = 95
-        nm[8] = 99
-        nm[9] = 97
-        nm[10] = 108
-        nm[11] = 108
-        nm[13] = 0
+        var nm: Span<u8> = StackBuf.alloc(24)
+        let _cp: usize = PureFS.copyStr("UnsafeRawBuffer__call0", mut nm, at: 0)
         for ar in 0..8 {
-            nm[12] = (48 +% ar) as u8
+            nm[21] = (48 +% ar) as u8
             wps[0] = ct[6]
             for j in 0..ar {
                 wps[j +% 1] = ct[5]
@@ -309,13 +298,15 @@ pub struct PureCapiRt {
             let sf: u64 = PureCapiRt.defineInternalFn(api, ct, nm, fty: PureCapiRt.c4(api[13], ty, UnsafeRawBuffer.pointerToU64(ps.ptr), 3, 0))
             let _rs: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c5(api[61], ct[19], PureCapiRt.c2(api[5], sf, 0), PureCapiRt.c2(api[5], sf, 1), PureCapiRt.c2(api[5], sf, 2), em))
         }
-        let _bt: u64 = PureCapiRt.defineInternalFn(api, ct, "ConstantTime__begin_timing_safe", fty: PureCapiRt.c4(api[13], ct[5], 0, 0, 0))
-        let _r0: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c3(api[24], ct[5], 0, 0))
-        ps[0] = ct[5]
-        let _et: u64 = PureCapiRt.defineInternalFn(api, ct, "ConstantTime__end_timing_safe", fty: PureCapiRt.c4(api[13], ct[0], UnsafeRawBuffer.pointerToU64(ps.ptr), 1, 0))
-        let _r1: u64 = PureCapiRt.c1(api[56], ct[19])
-        let _dt: u64 = PureCapiRt.defineInternalFn(api, ct, "ConstantTime__is_dit_enabled", fty: PureCapiRt.c4(api[13], ct[1], 0, 0, 0))
-        let _r2: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c3(api[24], ct[1], 1, 0))
+        for k in 0..2 {
+            let _bt: u64 = PureCapiRt.defineInternalFn(api, ct, k == 0 ? "ConstantTime__begin_timing_safe" : "ConstantTime__beginTimingSafe", fty: PureCapiRt.c4(api[13], ct[5], 0, 0, 0))
+            let _r0: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c3(api[24], ct[5], 0, 0))
+            ps[0] = ct[5]
+            let _et: u64 = PureCapiRt.defineInternalFn(api, ct, k == 0 ? "ConstantTime__end_timing_safe" : "ConstantTime__endTimingSafe", fty: PureCapiRt.c4(api[13], ct[0], UnsafeRawBuffer.pointerToU64(ps.ptr), 1, 0))
+            let _r1: u64 = PureCapiRt.c1(api[56], ct[19])
+            let _dt: u64 = PureCapiRt.defineInternalFn(api, ct, k == 0 ? "ConstantTime__is_dit_enabled" : "ConstantTime__isDITEnabled", fty: PureCapiRt.c4(api[13], ct[1], 0, 0, 0))
+            let _r2: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c3(api[24], ct[1], 1, 0))
+        }
         ps[0] = ct[7]
         let wf: u64 = PureCapiRt.defineInternalFn(api, ct, "ConstantTime__wipe", fty: PureCapiRt.c4(api[13], ct[0], UnsafeRawBuffer.pointerToU64(ps.ptr), 1, 0))
         let sp: u64 = PureCapiRt.c2(api[5], wf, 0)

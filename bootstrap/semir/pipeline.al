@@ -178,7 +178,7 @@ pub struct SemPipeline {
             if k == 0 { break }
             if AstArena.tokenIsWord(src, t, 0x65766974616E, len: 6) && outCounts.count >= 1 {
                 outCounts[0] = outCounts[0] +% 1
-            } else if isRawBufferToken(src, t) && outCounts.count >= 2 {
+            } else if SemPipeline.isRawBufferToken(src, t) && outCounts.count >= 2 {
                 outCounts[1] = outCounts[1] +% 1
             } else if AstArena.tokenIsWord(src, t, 0x66754270616548, len: 7) && outCounts.count >= 3 {
                 outCounts[2] = outCounts[2] +% 1

@@ -180,7 +180,7 @@ pub struct PureLlvm {
             let tC: usize = fileMeta[mBase +% 1] as usize
             let bO: usize = binMeta[idx *% 2] as usize
             let bW: usize = binMeta[idx *% 2 +% 1] as usize
-            PureCapiOps.emitFileBodies(api, ct, srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], binPool[bO..(bO +% bW)], renameMain: renameMain, mut vregs, mut bbs, mut cpool, mut phis)
+            PureCapiOps.emitFileBodies(api, mut ct, srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], binPool[bO..(bO +% bW)], renameMain: renameMain, mut vregs, mut bbs, mut cpool, mut phis)
         }
         HeapBuf.free(vregs)
         HeapBuf.free(bbs)
@@ -188,6 +188,7 @@ pub struct PureLlvm {
         HeapBuf.free(phis)
         if cfg[4] > 0 && cfg[3] != 2 { PureCapiRt.emitTestMain(api, ct, totalTests: cfg[4], (cfg[5] & 1) != 0 ? "__al_jit_entry" : "main") }
         let _db: u64 = UnsafeRawBuffer.call1(UnsafeRawBuffer.u64ToPointer(api[2]), ct[19])
+        if ct[22] != 0 { return 0 }
         PureLlvm.verifyModule(api, modVal: modVal) ? modVal : 0
     }
 

@@ -383,8 +383,11 @@ pub struct LlvmObjOps {
         let isU32: bool = (etok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[etok as usize], 0x323375, len: 3)
         let sty: LlvmTy = LlvmTy.fromIdentifier(isU64 ? 9 : (isU32 ? 8 : 7))
         let argumentE: u32 = argumentOffset < extra.count ? AstArena.nodeA(ast, extra[argumentOffset]) : 0
-        let cnt: u64 = AstArena.nodeKind(ast, argumentE) == AstKind.intLiteral() ? LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, argumentE)) : 64
-        LlvmBuilder.stackSpan(mut ir, mut bst, spanType: sty, count: cnt)
+        if AstArena.nodeKind(ast, argumentE) != AstKind.intLiteral() {
+            if bst.count >= 32 { bst[31] = bst[31] +% 1 }
+            return LlvmBuilder.stackSpan(mut ir, mut bst, spanType: sty, count: 0)
+        }
+        LlvmBuilder.stackSpan(mut ir, mut bst, spanType: sty, count: LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, argumentE)))
     }
 
     /// Lowers `let [a, b, ...rest] = sp` partial iterable decomposition into SSA element loads + zero-copy sub-span.
