@@ -366,6 +366,9 @@ AL_INTERNAL size_t skipBlockComment(al_span_u8 src, size_t start, al_span_u8 nl)
             }
         }
     }
+    if (depth > 0) {
+        nl.ptr[1] = 1;
+    }
     return i;
 }
 
@@ -786,9 +789,15 @@ size_t al_lex_tokenize(al_span_u8 src, al_span_u64 out, al_span_u8 scratch) {
     bool firstToken2 = true;
     while (i < n) {
         scratch.ptr[0] = 0;
+        scratch.ptr[1] = 0;
         const size_t nextI = skipTrivia(src, i, scratch);
         const bool sawGap = (firstToken2 || (nextI > i));
         const bool sawNl = (scratch.ptr[0] != 0);
+        const bool unclosedComment = (scratch.ptr[1] != 0);
+        if (unclosedComment) {
+            count = appendPackedToken(out, count, 86, ((sawNl) ? (1) : (0)), i, (nextI - i));
+            return appendPackedToken(out, count, 0, 0, n, 0);
+        }
         i = nextI;
         if (i >= n) {
             return appendPackedToken(out, count, 0, ((sawNl) ? (1) : (0)), n, 0);

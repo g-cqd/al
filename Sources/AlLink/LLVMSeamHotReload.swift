@@ -4,7 +4,9 @@ internal import AlParse
 internal import Foundation
 internal import Synchronization
 
-/// Content-addressed struct layout schema for hot-reload compatibility checking & `migrate` lenses.
+/// Content-addressed layout schema for hot-reload compatibility checking & `migrate` lenses.
+/// Covers `struct` (including `packed`/`linear`/`local` modifiers), `enum` (tag/rawType/payloads),
+/// and `actor` state fields so any ABI-breaking change requires an explicit verified `migrate` lens.
 public struct HotReloadSchema: Sendable, Equatable {
     public struct StructLayoutDigest: Sendable, Equatable {
         public let name: String
@@ -26,23 +28,59 @@ public struct HotReloadSchema: Sendable, Equatable {
     public let structs: [String: StructLayoutDigest]
     public let overallFingerprint: UInt64
 
+    private static func fnvMix(_ fp: UInt64, _ text: String) -> UInt64 {
+        var h = fp
+        for byte in text.utf8 { h = (h ^ UInt64(byte)) &* 1_099_511_628_211 }
+        return h
+    }
+
     /// Extracts a deterministic content-addressed layout schema from a checked `al` module.
     public static func extract(from checked: CheckedModule) -> HotReloadSchema {
         var map: [String: StructLayoutDigest] = [:]
         var overall: UInt64 = 14_695_981_039_346_656_037
         for decl in checked.module.declarations {
-            guard case .structDecl(let s) = decl else { continue }
-            var fp: UInt64 = 14_695_981_039_346_656_037
-            var fields: [(name: String, type: String)] = []
-            for field in s.fields {
-                let tyDesc = "\(field.type)"
-                fields.append((field.name, tyDesc))
-                for byte in "\(field.name):\(tyDesc);".utf8 {
-                    fp = (fp ^ UInt64(byte)) &* 1_099_511_628_211
-                }
+            switch decl {
+                case .structDecl(let s):
+                    var fp = fnvMix(
+                        14_695_981_039_346_656_037,
+                        "struct:\(s.name):packed=\(s.isPacked):linear=\(s.isLinear):local=\(s.isLocal);"
+                    )
+                    var fields: [(name: String, type: String)] = []
+                    for field in s.fields {
+                        let tyDesc = "\(field.type)"
+                        fields.append((field.name, tyDesc))
+                        fp = fnvMix(fp, "\(field.name):\(tyDesc);")
+                    }
+                    map[s.name] = StructLayoutDigest(name: s.name, fields: fields, fingerprint: fp)
+                    overall = (overall ^ fp) &* 1_099_511_628_211
+                case .enumDecl(let e):
+                    var fp = fnvMix(
+                        14_695_981_039_346_656_037,
+                        "enum:\(e.name):packed=\(e.isPacked):linear=\(e.isLinear):raw=\(e.rawType.map { "\($0)" } ?? "none");"
+                    )
+                    var cases: [(name: String, type: String)] = []
+                    for c in e.cases {
+                        let payDesc = c.payload.map { "\($0.label ?? "_"):\($0.type)" }.joined(separator: ",")
+                        let rawDesc = c.rawValue.map { "\($0)" } ?? ""
+                        let desc = "\(payDesc)|raw=\(rawDesc)"
+                        cases.append((c.name, desc))
+                        fp = fnvMix(fp, "\(c.name)(\(desc));")
+                    }
+                    map["enum.\(e.name)"] = StructLayoutDigest(name: e.name, fields: cases, fingerprint: fp)
+                    overall = (overall ^ fp) &* 1_099_511_628_211
+                case .actorDecl(let a):
+                    var fp = fnvMix(14_695_981_039_346_656_037, "actor:\(a.name);")
+                    var fields: [(name: String, type: String)] = []
+                    for field in a.fields {
+                        let tyDesc = "\(field.type)"
+                        fields.append((field.name, tyDesc))
+                        fp = fnvMix(fp, "\(field.name):\(tyDesc);")
+                    }
+                    map["actor.\(a.name)"] = StructLayoutDigest(name: a.name, fields: fields, fingerprint: fp)
+                    overall = (overall ^ fp) &* 1_099_511_628_211
+                default:
+                    continue
             }
-            map[s.name] = StructLayoutDigest(name: s.name, fields: fields, fingerprint: fp)
-            overall = (overall ^ fp) &* 1_099_511_628_211
         }
         return HotReloadSchema(structs: map, overallFingerprint: overall)
     }
@@ -61,27 +99,34 @@ public struct HotReloadSchema: Sendable, Equatable {
     }
 }
 
-/// 2-generation monomorphic `seam` dispatch table backed by in-process LLVM 23 ORC LLJIT.
+/// Synchronized monomorphic `seam` dispatch table backed by in-process LLVM 23 ORC LLJIT.
 ///
-/// Keeps the previous generation live while atomically flipping the active slot (`0 <-> 1`),
-/// and supports `freeze()` (`--freeze`) for zero-overhead direct monomorphic dispatch.
-public final class SeamDispatchTable: @unchecked Sendable {
+/// Security (RT-9 C-5 hardened):
+/// - Protects `slots`, `sessions`, and `currentSchema` with `Synchronization.Mutex` (zero Swift COW race).
+/// - Retains retired `LLVMOrcSession` JIT executable pages in `retiredSessions` for the table's lifetime
+///   so concurrent callers executing an older generation pointer NEVER hit unmapped-code UAF (`SIGSEGV`)!
+public final class SeamDispatchTable: Sendable {
     public struct PatchReceipt: Sendable, Equatable {
         public let generation: Int
         public let patchMicros: UInt64
         public let compatibility: HotReloadSchema.Compatibility
     }
 
-    private let activeGen = Atomic<Int>(0)
-    private let frozen = Atomic<Bool>(false)
-    private var sessions: [LLVMOrcSession?] = [nil, nil]
-    private var slots: [[String: UnsafeMutableRawPointer]] = [[:], [:]]
-    private var currentSchema: HotReloadSchema?
+    private struct TableState: @unchecked Sendable {
+        var activeGen: Int = 0
+        var frozen: Bool = false
+        var sessions: [LLVMOrcSession?] = [nil, nil]
+        var retiredSessions: [LLVMOrcSession] = []
+        var slots: [[String: UnsafeMutableRawPointer]] = [[:], [:]]
+        var currentSchema: HotReloadSchema?
+    }
+
+    private let state = Mutex<TableState>(TableState())
 
     public init() {}
 
-    public var isFrozen: Bool { frozen.load(ordering: .acquiring) }
-    public var generation: Int { activeGen.load(ordering: .acquiring) }
+    public var isFrozen: Bool { state.withLock { $0.frozen } }
+    public var generation: Int { state.withLock { $0.activeGen } }
 
     /// Loads generation 0 or hot-patches into the next generation (`0 <-> 1`) via LLVM ORC LLJIT.
     /// Rejects patches after `freeze()`, or if schema changes lack `hasMigrateLens: true`.
@@ -89,51 +134,71 @@ public final class SeamDispatchTable: @unchecked Sendable {
         checked: CheckedModule,
         hasMigrateLens: Bool = false
     ) throws(LinkError) -> PatchReceipt {
-        guard !isFrozen else {
-            throw LinkError("cannot hot-patch frozen seam table (--freeze active)")
-        }
         let startNs = DispatchTime.now().uptimeNanoseconds
         let nextSchema = HotReloadSchema.extract(from: checked)
-        let compat: HotReloadSchema.Compatibility =
-            if let prev = currentSchema {
-                HotReloadSchema.diff(old: prev, new: nextSchema)
-            } else {
-                .identical
+
+        let preCheck = try state.withLock {
+            st throws(LinkError) -> (compat: HotReloadSchema.Compatibility, isFirst: Bool, curGen: Int) in
+            guard !st.frozen else {
+                throw LinkError("cannot hot-patch frozen seam table (--freeze active)")
             }
-        if case .requiresMigrateLens(let changed) = compat,
-            !AlLinkContracts.canApplySeamPatch(isFrozen: isFrozen, schemaChanged: true, hasMigrateLens: hasMigrateLens)
-        {
-            throw LinkError(
-                "schema changed for \(changed.joined(separator: ", ")) — supply a verified migrate lens"
-            )
+            let compat: HotReloadSchema.Compatibility =
+                if let prev = st.currentSchema {
+                    HotReloadSchema.diff(old: prev, new: nextSchema)
+                } else {
+                    .identical
+                }
+            if case .requiresMigrateLens(let changed) = compat,
+                !AlLinkContracts.canApplySeamPatch(
+                    isFrozen: st.frozen,
+                    schemaChanged: true,
+                    hasMigrateLens: hasMigrateLens
+                )
+            {
+                throw LinkError(
+                    "schema changed for \(changed.joined(separator: ", ")) — supply a verified migrate lens"
+                )
+            }
+            return (compat, st.currentSchema == nil, st.activeGen)
         }
 
         let ir = LLVMEmitter.emit(checked)
         let session = try LLVMOrcSession(llvmIR: ir)
-        let nextIdx = currentSchema == nil ? 0 : AlLinkContracts.nextSeamGenerationSlot(generation)
         var nextTable: [String: UnsafeMutableRawPointer] = [:]
         for decl in checked.module.declarations {
             if case .function(let fn) = decl, !fn.isNative {
                 nextTable[fn.name] = try session.lookup(fn.name)
             }
         }
-        sessions[nextIdx] = session
-        slots[nextIdx] = nextTable
-        currentSchema = nextSchema
-        activeGen.store(nextIdx, ordering: .releasing)
+
+        let nextIdx = try state.withLock { st throws(LinkError) -> Int in
+            guard !st.frozen else {
+                throw LinkError("cannot hot-patch frozen seam table (--freeze active)")
+            }
+            let idx = preCheck.isFirst ? 0 : AlLinkContracts.nextSeamGenerationSlot(st.activeGen)
+            // Retain the replaced JIT session so in-flight callers on previous-generation pointers never UAF!
+            if let displaced = st.sessions[idx] {
+                st.retiredSessions.append(displaced)
+            }
+            st.sessions[idx] = session
+            st.slots[idx] = nextTable
+            st.currentSchema = nextSchema
+            st.activeGen = idx
+            return idx
+        }
 
         let elapsedUs = (DispatchTime.now().uptimeNanoseconds - startNs) / 1_000
-        return PatchReceipt(generation: nextIdx, patchMicros: elapsedUs, compatibility: compat)
+        return PatchReceipt(generation: nextIdx, patchMicros: elapsedUs, compatibility: preCheck.compat)
     }
 
     /// Freezes the seam table (`--freeze`), preventing further patches and exposing direct pointers.
     public func freeze() {
-        frozen.store(true, ordering: .releasing)
+        state.withLock { $0.frozen = true }
     }
 
     /// Looks up the active monomorphic entry pointer for `symbol`.
     public func entryPointer(for symbol: String) -> UnsafeMutableRawPointer? {
-        slots[generation][symbol]
+        state.withLock { st in st.slots[st.activeGen][symbol] }
     }
 
     public func callI32x3(_ symbol: String, _ a: Int32, _ b: Int32, _ c: Int32) throws(LinkError) -> Int32 {

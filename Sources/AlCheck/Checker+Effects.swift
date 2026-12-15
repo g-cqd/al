@@ -4,6 +4,7 @@ extension Checker {
     private struct EffectScanState {
         let enclosing: String?
         let knownNames: Set<String>
+        let fnParamNames: Set<String>
         var calls: Set<String> = []
         var firstAlloc: String?
         var firstUnsafePrimitive: String?
@@ -23,7 +24,13 @@ extension Checker {
         var directUnsafeSites: [String: String] = [:]
 
         for item in functions {
-            var state = EffectScanState(enclosing: item.enclosing, knownNames: knownNames)
+            let fnParams = Set(
+                item.fn.params.compactMap { p -> String? in
+                    if case .fnType = p.type { return p.name }
+                    return nil
+                }
+            )
+            var state = EffectScanState(enclosing: item.enclosing, knownNames: knownNames, fnParamNames: fnParams)
             if item.fn.spec?.effects.contains(.alloc) == true {
                 state.firstAlloc = "effects alloc"
             }
@@ -343,6 +350,8 @@ extension Checker {
         switch callee {
             case .ident(let n) where state.knownNames.contains(n):
                 state.calls.insert(n)
+            case .ident(let n) where state.fnParamNames.contains(n):
+                state.calls.insert("<indirect:\(n)>")
             case .member(.ident("HeapBuf"), let m) where m.hasPrefix("alloc"):
                 if state.firstAlloc == nil { state.firstAlloc = "HeapBuf.\(m)" }
             case .member(.ident("RawBuf"), let m):

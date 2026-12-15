@@ -183,7 +183,7 @@ spec {
 pub fun stepTrivia(_ src: Span<u8>, at i: usize, mut nl: Span<u8>) -> usize
 spec {
     effects no_alloc, no_recursion
-    requires i < src.count && src.count <= 1_000_000_000 && nl.count >= 1
+    requires i < src.count && src.count <= 1_000_000_000 && nl.count >= 2
     ensures  result >= i && result <= src.count
 } {
     let n: usize = src.count
@@ -197,11 +197,11 @@ spec {
     i
 }
 
-/// Skips whitespace and `//` or nested `/* */` comments; sets `nl[0] = 1` on newlines.
+/// Skips whitespace and `//` or nested `/* */` comments; sets `nl[0] = 1` on newlines and `nl[1] = 1` on unclosed block comment.
 pub fun skipTrivia(_ src: Span<u8>, from start: usize, mut nl: Span<u8>) -> usize
 spec {
     effects no_alloc, no_recursion
-    requires start <= src.count && src.count <= 1_000_000_000 && nl.count >= 1
+    requires start <= src.count && src.count <= 1_000_000_000 && nl.count >= 2
     ensures  result >= start && result <= src.count
 } {
     let n: usize = src.count
@@ -253,9 +253,15 @@ spec {
 
     for i < n invariant i <= n && count <= out.count limit n - i {
         scratch[0] = 0 // saw_nl
+        scratch[1] = 0 // unclosed block comment
         let nextI: usize = skipTrivia(src, from: i, mut scratch)
         let sawGap: bool = firstToken2 || nextI > i
         let sawNl: bool = scratch[0] != 0
+        let unclosedComment: bool = scratch[1] != 0
+        if unclosedComment {
+            count = appendPackedToken(mut out, count: count, kind: 86, flags: sawNl ? 1 : 0, offset: i, length: nextI - i)
+            return appendPackedToken(mut out, count: count, kind: 0, flags: 0, offset: n, length: 0)
+        }
         i = nextI
         if i >= n {
             return appendPackedToken(mut out, count: count, kind: 0, flags: sawNl ? 1 : 0, offset: n, length: 0)

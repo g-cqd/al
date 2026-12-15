@@ -63,7 +63,10 @@ public enum ConstantTimeIRAuditor {
                 )
             }
             if platform == .darwinArm64,
-                let dmpReg = findPotentialDmpStoreValue(in: block.body, secretParamNames: secretParams(of: fnDecl))
+                let dmpReg = findPotentialDmpStoreValue(
+                    in: block.body,
+                    secretParamNames: secretParams(of: fnDecl, structs: checked.structLayouts)
+                )
             {
                 violations.append(
                     ConstantTimeIRViolation(
@@ -77,18 +80,25 @@ public enum ConstantTimeIRAuditor {
         return violations
     }
 
-    private static func secretParams(of fn: FunctionDecl) -> Set<String> {
+    private static func secretParams(of fn: FunctionDecl, structs: [String: StructLayout]) -> Set<String> {
         var names: Set<String> = []
-        for p in fn.params where isSecretTypeExpr(p.type) {
+        for p in fn.params where isSecretTypeExpr(p.type, structs: structs) {
             names.insert("%\(p.name)")
+            names.insert("%\(p.name).arg")
+            names.insert("%\(p.name).ptr")
         }
         return names
     }
 
-    private static func isSecretTypeExpr(_ ty: TypeExpr) -> Bool {
+    private static func isSecretTypeExpr(_ ty: TypeExpr, structs: [String: StructLayout]) -> Bool {
         switch ty {
             case .secret: return true
-            case .optional(let i), .untrusted(let i), .linear(let i): return isSecretTypeExpr(i)
+            case .named(let sName, let args) where args.isEmpty:
+                if let layout = structs[sName] {
+                    return layout.fields.contains { $0.type.isSecret }
+                }
+                return false
+            case .optional(let i), .untrusted(let i), .linear(let i): return isSecretTypeExpr(i, structs: structs)
             default: return false
         }
     }
@@ -115,6 +125,12 @@ public enum ConstantTimeIRAuditor {
                     taintedRegs.remove(lhs)
                     continue
                 }
+                if rhs.hasPrefix("getelementptr ") {
+                    if taintedAllocas.contains(where: { rhs.contains("ptr \($0)") }) {
+                        taintedAllocas.insert(lhs)
+                    }
+                    continue
+                }
                 if rhs.hasPrefix("load ") {
                     if taintedAllocas.contains(where: { rhs.contains("ptr \($0)") }) {
                         taintedRegs.insert(lhs)
@@ -133,7 +149,9 @@ public enum ConstantTimeIRAuditor {
                     if isTainted { taintedAllocas.insert(destReg) } else { taintedAllocas.remove(destReg) }
                     continue
                 }
-                if line.hasPrefix("store i64 "), isTainted {
+                if line.hasPrefix("store i64 ") || line.hasPrefix("store <2 x i64> ")
+                    || line.hasPrefix("store <4 x i64> "), isTainted
+                {
                     return valReg
                 }
             }

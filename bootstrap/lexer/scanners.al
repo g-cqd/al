@@ -20,7 +20,7 @@ spec {
 pub fun skipBlockComment(_ src: Span<u8>, from start: usize, mut nl: Span<u8>) -> usize
 spec {
     effects no_alloc, no_recursion
-    requires start <= 1_000_000_000 && start + 2 <= src.count && src.count <= 1_000_000_000 && nl.count >= 1
+    requires start <= 1_000_000_000 && start + 2 <= src.count && src.count <= 1_000_000_000 && nl.count >= 2
     ensures  result >= start + 2 && result <= src.count
 } {
     let n: usize = src.count
@@ -38,6 +38,7 @@ spec {
             i += 1
         }
     }
+    if depth > 0 { nl[1] = 1 }
     i
 }
 

@@ -64,7 +64,26 @@ extension Checker {
 
     /// Returns `true` when `s` is a generic template whose methods depend on its generic parameters.
     public static func requiresSpecialization(_ s: StructDecl) -> Bool {
-        ComptimeFolder.requiresSpecialization(s)
+        if ComptimeFolder.requiresSpecialization(s) { return true }
+        guard !s.genericParams.isEmpty else { return false }
+        let gpNames = Set(s.genericParams.map(\.name))
+        return s.methods.contains { m in
+            (m.returnType.map { typeMentionsParam($0, names: gpNames) } ?? false)
+                || m.params.contains { typeMentionsParam($0.type, names: gpNames) }
+        }
+    }
+
+    private static func typeMentionsParam(_ ty: TypeExpr, names: Set<String>) -> Bool {
+        switch ty {
+            case .named(let n, let args):
+                return names.contains(n) || args.contains { typeMentionsParam($0, names: names) }
+            case .optional(let i), .secret(let i), .untrusted(let i), .linear(let i):
+                return typeMentionsParam(i, names: names)
+            case .fnType(_, _, _, let ps, let r):
+                return ps.contains { typeMentionsParam($0, names: names) } || typeMentionsParam(r, names: names)
+            default:
+                return false
+        }
     }
 }
 

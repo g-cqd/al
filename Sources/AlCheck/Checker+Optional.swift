@@ -43,6 +43,11 @@ extension Checker {
             typeConformances: preMeta.typeConformances,
             diagnostics: &diagnostics
         )
+        validateLinearContainerSpecializations(
+            in: overloaded,
+            specializedStructs: specializedStructs,
+            diagnostics: &diagnostics
+        )
         let module = normalizeOptionals(
             overloaded,
             specializedStructs: &specializedStructs,

@@ -9,7 +9,11 @@ public struct Parser: Sendable {
     var syntaxBuilder: AlSyntaxBuilder
     var currentTypeScope: String?
 
-    private static let maxBlockDepth = 64
+    private static let maxBlockDepth = 512
+    private static let maxExprChainDepth = 256
+    private static let maxTypeNestingDepth = 128
+    private static let maxOptionalChainDepth = 16
+    var typeDepth: Int = 0
 
     mutating func enterRecursion() throws(ParseError) {
         depth += 1
@@ -25,25 +29,94 @@ public struct Parser: Sendable {
         depth = AlParseContracts.decrementDepth(depth)
     }
 
-    /// Iterative O(n) pre-scan preventing pathological `{` block nesting from exhausting
-    /// cooperative/LSP worker thread stacks (parentheses/expressions are parsed fully iteratively
-    /// on a heap stack so arbitrary `( ... )` depth works with zero stack growth!).
+    /// Iterative O(n) pre-scan preventing pathological nesting/chain depth (`{`, `[`, `(`,
+    /// `<T<...>>`, `~~~x`, `a.b.c...`, `T????...`) from overflowing cooperative/LSP worker stacks.
     mutating func validateNestingDepth() throws(ParseError) {
-        var braceDepth = 0
+        try validateDelimiterDepths()
+        try validateChainDepths()
+    }
+
+    private func validateDelimiterDepths() throws(ParseError) {
+        var brace = 0
+        var bracket = 0
+        var paren = 0
         for tok in lex.tokens {
-            let next = AlParseContracts.stepBraceDepth(
-                current: braceDepth,
-                isOpen: tok.kind == .lBrace,
-                isClose: tok.kind == .rBrace,
-                maxDepth: Self.maxBlockDepth
-            )
-            if next > Self.maxBlockDepth {
+            switch tok.kind {
+                case .lBrace:
+                    brace += 1
+                    if brace > Self.maxBlockDepth {
+                        throw ParseError(
+                            message: "maximum block nesting depth (\(Self.maxBlockDepth)) exceeded",
+                            offset: tok.offset
+                        )
+                    }
+                case .rBrace: brace = max(0, brace - 1)
+                case .lBracket:
+                    bracket += 1
+                    if bracket > Self.maxExprChainDepth {
+                        throw ParseError(
+                            message: "maximum bracket nesting depth (\(Self.maxExprChainDepth)) exceeded",
+                            offset: tok.offset
+                        )
+                    }
+                case .rBracket: bracket = max(0, bracket - 1)
+                case .lParen:
+                    paren += 1
+                    if paren > Self.maxBlockDepth {
+                        throw ParseError(
+                            message: "maximum parenthesis nesting depth (\(Self.maxBlockDepth)) exceeded",
+                            offset: tok.offset
+                        )
+                    }
+                case .rParen: paren = max(0, paren - 1)
+                default: break
+            }
+        }
+    }
+
+    private func validateChainDepths() throws(ParseError) {
+        var angle = 0
+        var unary = 0
+        var member = 0
+        var opt = 0
+        var prev: TokenKind = .eof
+        for tok in lex.tokens {
+            let k = tok.kind
+            if k == .lt && prev == .ident {
+                angle += 1
+                if angle > Self.maxTypeNestingDepth {
+                    throw ParseError(
+                        message: "maximum generic type nesting depth (\(Self.maxTypeNestingDepth)) exceeded",
+                        offset: tok.offset
+                    )
+                }
+            } else if k == .gt {
+                angle = max(0, angle - 1)
+            } else if k == .lBrace || k == .semicolon || k == .eq {
+                angle = 0
+            }
+            unary = (k == .tilde || k == .bang || k == .minus) ? unary + 1 : 0
+            if unary > Self.maxExprChainDepth {
                 throw ParseError(
-                    message: "maximum block nesting depth (\(Self.maxBlockDepth)) exceeded",
+                    message: "maximum unary operator chain depth (\(Self.maxExprChainDepth)) exceeded",
                     offset: tok.offset
                 )
             }
-            braceDepth = next
+            member = k == .dot ? member + 1 : (k == .ident ? member : 0)
+            if member > Self.maxExprChainDepth {
+                throw ParseError(
+                    message: "maximum member access chain depth (\(Self.maxExprChainDepth)) exceeded",
+                    offset: tok.offset
+                )
+            }
+            opt = (k == .question || k == .questionQ) ? opt + (k == .questionQ ? 2 : 1) : 0
+            if opt > Self.maxOptionalChainDepth {
+                throw ParseError(
+                    message: "maximum optional nesting depth (\(Self.maxOptionalChainDepth)) exceeded",
+                    offset: tok.offset
+                )
+            }
+            prev = k
         }
     }
 
@@ -133,6 +206,7 @@ public struct Parser: Sendable {
     }
 
     public mutating func parseFile() throws(ParseError) -> ModuleFile {
+        try validateNestingDepth()
         let policy = parseSafetyPolicy()
         var isSeam = false
         if isIdent("seam") {

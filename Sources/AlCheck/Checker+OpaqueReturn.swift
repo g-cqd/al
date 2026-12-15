@@ -4,6 +4,94 @@ internal import AlParse
 /// statically resolves the concrete returned struct type from the function body and verifies protocol
 /// conformance with zero heap boxing or dynamic dispatch.
 extension Checker {
+    static func synthesizeRefinementGuardHelpers(
+        resolvedBase: [String: TypeExpr],
+        resolvedPreds: [String: [Expr]],
+        substVar: (Expr, Expr) -> Expr
+    ) -> [Decl] {
+        var helperDecls: [Decl] = []
+        for aliasName in resolvedPreds.keys.sorted() {
+            guard let baseTy = resolvedBase[aliasName], let pList = resolvedPreds[aliasName] else { continue }
+            let hasDiv = pList.contains(where: exprContainsDivOrMod)
+            let effects: [EffectName] = hasDiv ? [.noAlloc, .noRecursion] : [.constantTime, .noAlloc, .noRecursion]
+            let reqs = pList.map { substVar($0, .ident("value")) }
+            let helper = FunctionDecl(
+                visibility: .private,
+                isNative: false,
+                nativeABI: nil,
+                isAsync: false,
+                isThrows: false,
+                thrownType: nil,
+                isolation: .inherited,
+                target: nil,
+                name: "__al_refine_\(aliasName)",
+                genericParams: [],
+                params: [
+                    ParamDecl(
+                        externalLabel: "_",
+                        name: "value",
+                        mode: .borrow,
+                        type: baseTy,
+                        defaultValue: nil,
+                        isGhost: false,
+                        isVariadic: false
+                    )
+                ],
+                returnType: baseTy,
+                spec: SpecBlock(
+                    effects: effects,
+                    requires: reqs,
+                    ensures: [.binary(.eq, .ident("result"), .ident("value"))],
+                    invariants: [],
+                    limits: [],
+                    proves: []
+                ),
+                body: BlockExpr(statements: [], trailingExpr: .ident("value"))
+            )
+            helperDecls.append(.function(helper))
+        }
+        return helperDecls
+    }
+
+    private static func exprContainsDivOrMod(_ expr: Expr) -> Bool {
+        switch expr {
+            case .binary(.div, _, _), .binary(.mod, _, _): return true
+            case .binary(_, let l, let r): return exprContainsDivOrMod(l) || exprContainsDivOrMod(r)
+            case .unary(_, let i), .cast(let i, _): return exprContainsDivOrMod(i)
+            default: return false
+        }
+    }
+
+    static func validateLinearContainerSpecializations(
+        in module: ModuleFile,
+        specializedStructs: [StructDecl],
+        diagnostics: inout [CheckDiagnostic]
+    ) {
+        var linearTypes: Set<String> = []
+        for d in module.declarations {
+            switch d {
+                case .structDecl(let s) where s.isLinear: linearTypes.insert(s.name)
+                case .enumDecl(let e) where e.isLinear: linearTypes.insert(e.name)
+                default: break
+            }
+        }
+        for s in specializedStructs where s.isLinear { linearTypes.insert(s.name) }
+        for spec in specializedStructs {
+            for base in ["Array", "Dictionary"] where spec.name.hasPrefix("\(base)__") {
+                let parts = spec.name.dropFirst(base.count + 2).split(separator: "__").map(String.init)
+                for arg in parts where linearTypes.contains(arg) {
+                    diagnostics.append(
+                        CheckDiagnostic(
+                            message:
+                                "cannot instantiate '\(base)' with linear type argument '\(arg)' (elements would leak on release or allow double-free via copy)",
+                            functionName: module.name.joined(separator: ".")
+                        )
+                    )
+                }
+            }
+        }
+    }
+
     static func inferStructTypeName(of expr: Expr, scope: OptionalBodyScope) -> String? {
         switch expr {
             case .ident(let n): return scope.varTypeName[n]

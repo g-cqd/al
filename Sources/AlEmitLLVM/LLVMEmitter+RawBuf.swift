@@ -23,6 +23,11 @@ extension LLVMEmitter {
                 let elemTy = genericArgs.first.map(resolveTypeExpr) ?? .u64
                 let irTy = llvmType(elemTy, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
                 return emitRawLoad(args: args, elemIR: irTy, align: byteStride(for: elemTy), into: &ir)
+            case "trap":
+                ir.runtime.needsTrap = true
+                ir.emit("call void @llvm.trap()")
+                ir.emitTerminator("unreachable")
+                return "0"
             case "store":
                 let elemTy = genericArgs.first.map(resolveTypeExpr) ?? .u64
                 let irTy = llvmType(elemTy, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)

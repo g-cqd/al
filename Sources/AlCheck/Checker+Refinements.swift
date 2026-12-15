@@ -55,9 +55,17 @@ extension Checker {
             structFieldRefs: structFieldRefs
         )
 
-        let normDecls = module.declarations.compactMap {
-            rewriteDeclRefinements($0, tables: tables, diagnostics: &diagnostics)
-        }
+        let helperDecls = synthesizeRefinementGuardHelpers(
+            resolvedBase: resolvedBase,
+            resolvedPreds: resolvedPreds,
+            substVar: { substRefinementVar($0, replacement: $1) }
+        )
+
+        let normDecls =
+            helperDecls
+            + module.declarations.compactMap {
+                rewriteDeclRefinements($0, tables: tables, diagnostics: &diagnostics)
+            }
         return ModuleFile(
             policy: module.policy,
             isSeam: module.isSeam,
@@ -65,7 +73,16 @@ extension Checker {
             imports: module.imports,
             declarations: normDecls,
             syntax: module.syntax,
-            localDeclStartIndex: module.localDeclStartIndex
+            localDeclStartIndex: module.localDeclStartIndex + helperDecls.count
+        )
+    }
+
+    private static func wrapWithRefinementGuard(_ expr: Expr, aliasName: String) -> Expr {
+        if evalConstInt(expr) != nil { return expr }
+        return .call(
+            callee: .ident("__al_refine_\(aliasName)"),
+            genericArgs: [],
+            args: [CallArg(label: nil, mode: .borrow, value: expr)]
         )
     }
 
@@ -325,6 +342,36 @@ extension Checker {
         )
     }
 
+    private struct RefinedBindSpec {
+        let isVar: Bool
+        let name: String
+        let ty: TypeExpr?
+        let val: Expr
+    }
+
+    private static func rewriteRefinedBind(
+        _ bind: RefinedBindSpec,
+        fnName: String,
+        tables: RefinementTables,
+        varStructType: inout [String: String],
+        diagnostics: inout [CheckDiagnostic]
+    ) -> Stmt {
+        if let ty = bind.ty {
+            checkConstRefinement(ty: ty, val: bind.val, fnName: fnName, preds: tables.preds, diagnostics: &diagnostics)
+            if case .named(let tn, _) = ty { varStructType[bind.name] = tn }
+        } else if case .call(.ident(let tn), _, _) = bind.val {
+            varStructType[bind.name] = tn
+        }
+        var newVal = rewriteExprRefinements(bind.val, fnName: fnName, tables: tables, diagnostics: &diagnostics)
+        if let ty = bind.ty, let aName = aliasNameOf(ty), tables.preds[aName] != nil {
+            newVal = wrapWithRefinementGuard(newVal, aliasName: aName)
+        }
+        let subTy = bind.ty.map { substAliasType($0, aliases: tables.aliases) }
+        return bind.isVar
+            ? .varBind(name: bind.name, type: subTy, value: newVal)
+            : .letBind(name: bind.name, type: subTy, value: newVal)
+    }
+
     private static func rewriteBlockRefinements(
         _ block: BlockExpr,
         fnName: String,
@@ -335,42 +382,23 @@ extension Checker {
         let stmts = block.statements.map { stmt -> Stmt in
             switch stmt {
                 case .letBind(let n, let ty, let val):
-                    if let ty {
-                        checkConstRefinement(
-                            ty: ty,
-                            val: val,
-                            fnName: fnName,
-                            preds: tables.preds,
-                            diagnostics: &diagnostics
-                        )
-                        if case .named(let tn, _) = ty { varStructType[n] = tn }
-                    } else if case .call(.ident(let tn), _, _) = val {
-                        varStructType[n] = tn
-                    }
-                    return .letBind(
-                        name: n,
-                        type: ty.map { substAliasType($0, aliases: tables.aliases) },
-                        value: rewriteExprRefinements(val, fnName: fnName, tables: tables, diagnostics: &diagnostics)
+                    return rewriteRefinedBind(
+                        RefinedBindSpec(isVar: false, name: n, ty: ty, val: val),
+                        fnName: fnName,
+                        tables: tables,
+                        varStructType: &varStructType,
+                        diagnostics: &diagnostics
                     )
                 case .varBind(let n, let ty, let val):
-                    if let ty {
-                        checkConstRefinement(
-                            ty: ty,
-                            val: val,
-                            fnName: fnName,
-                            preds: tables.preds,
-                            diagnostics: &diagnostics
-                        )
-                        if case .named(let tn, _) = ty { varStructType[n] = tn }
-                    } else if case .call(.ident(let tn), _, _) = val {
-                        varStructType[n] = tn
-                    }
-                    return .varBind(
-                        name: n,
-                        type: ty.map { substAliasType($0, aliases: tables.aliases) },
-                        value: rewriteExprRefinements(val, fnName: fnName, tables: tables, diagnostics: &diagnostics)
+                    return rewriteRefinedBind(
+                        RefinedBindSpec(isVar: true, name: n, ty: ty, val: val),
+                        fnName: fnName,
+                        tables: tables,
+                        varStructType: &varStructType,
+                        diagnostics: &diagnostics
                     )
                 case .memberAssign(let target, let field, let op, let val):
+                    var newVal = rewriteExprRefinements(val, fnName: fnName, tables: tables, diagnostics: &diagnostics)
                     if op == .set, let sName = varStructType[target],
                         let ref = tables.structFieldRefs[sName]?.first(where: { $0.field == field })
                     {
@@ -381,12 +409,13 @@ extension Checker {
                             preds: tables.preds,
                             diagnostics: &diagnostics
                         )
+                        newVal = wrapWithRefinementGuard(newVal, aliasName: ref.aliasName)
                     }
                     return .memberAssign(
                         target: target,
                         field: field,
                         op: op,
-                        value: rewriteExprRefinements(val, fnName: fnName, tables: tables, diagnostics: &diagnostics)
+                        value: newVal
                     )
                 case .expr(let e):
                     return .expr(rewriteExprRefinements(e, fnName: fnName, tables: tables, diagnostics: &diagnostics))
@@ -441,42 +470,36 @@ extension Checker {
     ) -> Expr {
         switch expr {
             case .call(.ident(let sName), let gArgs, let args):
-                if let fRefs = tables.structFieldRefs[sName] {
-                    for (idx, arg) in args.enumerated() {
-                        let matched: String? =
-                            if let lbl = arg.label {
-                                fRefs.first(where: { $0.field == lbl })?.aliasName
-                            } else if idx < fRefs.count {
-                                fRefs[idx].aliasName
-                            } else { nil }
-                        if let aName = matched {
-                            checkAliasConstValue(
-                                aliasName: aName,
-                                val: arg.value,
-                                fnName: fnName,
-                                preds: tables.preds,
-                                diagnostics: &diagnostics
-                            )
-                        }
-                    }
-                }
-                return .call(
-                    callee: .ident(sName),
-                    genericArgs: gArgs,
-                    args: args.map {
-                        CallArg(
-                            label: $0.label,
-                            mode: $0.mode,
-                            value: rewriteExprRefinements(
-                                $0.value,
-                                fnName: fnName,
-                                tables: tables,
-                                diagnostics: &diagnostics
-                            ),
-                            isSpread: $0.isSpread
+                let fRefs = tables.structFieldRefs[sName]
+                let newArgs = args.enumerated()
+                    .map { idx, arg -> CallArg in
+                        var val = rewriteExprRefinements(
+                            arg.value,
+                            fnName: fnName,
+                            tables: tables,
+                            diagnostics: &diagnostics
                         )
+                        if let fRefs {
+                            let matched: String? =
+                                if let lbl = arg.label {
+                                    fRefs.first(where: { $0.field == lbl })?.aliasName
+                                } else if idx < fRefs.count {
+                                    fRefs[idx].aliasName
+                                } else { nil }
+                            if let aName = matched {
+                                checkAliasConstValue(
+                                    aliasName: aName,
+                                    val: arg.value,
+                                    fnName: fnName,
+                                    preds: tables.preds,
+                                    diagnostics: &diagnostics
+                                )
+                                val = wrapWithRefinementGuard(val, aliasName: aName)
+                            }
+                        }
+                        return CallArg(label: arg.label, mode: arg.mode, value: val, isSpread: arg.isSpread)
                     }
-                )
+                return .call(callee: .ident(sName), genericArgs: gArgs, args: newArgs)
             case .cast(let inner, let ty):
                 return .cast(
                     rewriteExprRefinements(inner, fnName: fnName, tables: tables, diagnostics: &diagnostics),

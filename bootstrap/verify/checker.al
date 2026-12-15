@@ -204,6 +204,16 @@ pub struct SelfHostCheck {
         idx
     }
 
+    private fun countInvalidTokens(_ tokens: Span<u64>) -> u32 {
+        var inv: u32 = 0
+        for ti in 0..tokens.count {
+            let tk: u8 = tokenKind(tokens[ti])
+            if tk == 0 { break }
+            if tk == 86 { inv = inv +% 1 }
+        }
+        inv
+    }
+
     /// Semantically checks all declarations in `mod_root`, updating `rep`:
     /// `rep[0]` = checked functions, `rep[1]` = checked calls, `rep[2]` = error count,
     /// `rep[3]` = verified RUP proofs, `rep[4]` = checked constant range/bounds obligations,
@@ -213,6 +223,7 @@ pub struct SelfHostCheck {
         _ syms: Span<u64>, symbolCount: u32, moduleRoot: u32, mut rep: Span<u32>
     ) -> u32 {
         if rep.count >= 6 { rep[5] = SelfHostCheck.detectPolicy(src, tokens) }
+        if rep.count >= 3 { rep[2] = rep[2] +% SelfHostCheck.countInvalidTokens(tokens) }
         var fnNodes: Span<u32> = StackBuf.alloc_u32(64)
         var fnIdx: usize = 0
         let dOffset: usize = AstArena.nodeA(ast, moduleRoot) as usize; let dCount: usize = AstArena.nodeB(ast, moduleRoot) as usize

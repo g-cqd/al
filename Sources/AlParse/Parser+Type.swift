@@ -77,21 +77,32 @@ extension Parser {
         }
     }
 
-    private mutating func parseOptionalSuffixes(_ base: TypeExpr) -> TypeExpr {
+    private mutating func parseOptionalSuffixes(_ base: TypeExpr) throws(ParseError) -> TypeExpr {
         var result = base
+        var count = 0
         while current.kind == .question || current.kind == .questionQ {
             if current.kind == .questionQ {
                 advance()
+                count += 2
                 result = .optional(.optional(result))
             } else {
                 advance()
+                count += 1
                 result = .optional(result)
+            }
+            if count > 16 {
+                throw ParseError(message: "maximum optional nesting depth (16) exceeded", offset: current.offset)
             }
         }
         return result
     }
 
     mutating func parseType() throws(ParseError) -> TypeExpr {
+        typeDepth += 1
+        if typeDepth > 128 {
+            throw ParseError(message: "maximum type nesting depth (128) exceeded", offset: current.offset)
+        }
+        defer { typeDepth -= 1 }
         if isIdent("some") {
             advance()
             let proto = try parseType()
@@ -136,7 +147,7 @@ extension Parser {
                 try expect(.rBracket, "']'")
                 result = .named(name: "Array", args: [first])
             }
-            return parseOptionalSuffixes(result)
+            return try parseOptionalSuffixes(result)
         }
 
         var name = try expectIdent("type name")
@@ -155,7 +166,7 @@ extension Parser {
             }
             try expect(.gt, "'>'")
         }
-        return parseOptionalSuffixes(.named(name: name, args: args))
+        return try parseOptionalSuffixes(.named(name: name, args: args))
     }
 
     private mutating func parseFnType() throws(ParseError) -> TypeExpr {

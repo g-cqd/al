@@ -52,18 +52,16 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, EmptyInit
     pub fun capacity(self) -> usize
     spec { ensures result == self.elementCapacity } { self.elementCapacity }
 
-    /// Random-access `Collection` subscript getter (`array[index]`).
+    /// Random-access `Collection` subscript getter (`array[index]`); traps cleanly on out-of-bounds.
     pub subscript(self, _ index: usize) -> T {
-        index < self.elementCount && self.dataPtr != 0
-            ? RawBuf.load<T>(self.dataPtr, at: index as u64)
-            : (0 as T)
+        if index >= self.elementCount || self.dataPtr == 0 { RawBuf.trap() }
+        RawBuf.load<T>(self.dataPtr, at: index as u64)
     }
 
-    /// Random-access `MutableCollection` subscript setter (`array[index] = value`).
+    /// Random-access `MutableCollection` subscript setter (`array[index] = value`); traps cleanly on out-of-bounds.
     pub subscript(mut self, _ index: usize, _ value: T) {
-        if index < self.elementCount && self.dataPtr != 0 {
-            RawBuf.store<T>(self.dataPtr, at: index as u64, value)
-        }
+        if index >= self.elementCount || self.dataPtr == 0 { RawBuf.trap() }
+        RawBuf.store<T>(self.dataPtr, at: index as u64, value)
     }
 
     private fun grow(mut self) {
@@ -88,9 +86,9 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, EmptyInit
         }
     }
 
-    /// Removes and returns the last element (returns zeroed `T` when empty).
-    pub fun pop(mut self) -> T {
-        if self.elementCount == 0 || self.dataPtr == 0 { return 0 as T }
+    /// Removes and returns the last element as `T?` (`nil` when empty; safe for arbitrary structs & scalars).
+    pub fun pop(mut self) -> T? {
+        if self.elementCount == 0 || self.dataPtr == 0 { return nil }
         self.elementCount = self.elementCount -% 1
         RawBuf.load<T>(self.dataPtr, at: self.elementCount as u64)
     }
