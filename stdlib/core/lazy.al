@@ -11,11 +11,6 @@ proven mod al.std.core.lazy
 
 use al.std.core.ops
 
-/// Common protocol for verified single-initialization cells (`LazyCell`, `OnceLock`).
-pub protocol OnceInitializable: EmptyInitializable {
-    fun isReady(self) -> bool
-}
-
 /// Typed errors for lazy initialization cells (zero-cost `throws(LazyError)`).
 pub enum LazyError {
     case Uninitialized
@@ -97,7 +92,7 @@ pub struct LazyState {
 ///
 /// Unlike `lazy var`, reading (`try_get`) never mutates `self`, and re-entrant initialization
 /// (`state == 1`) deterministically throws `LazyError.ReentrantInit` instead of recursing forever.
-pub struct LazyCell: OnceInitializable {
+pub struct LazyCell {
     var state: u8
     var value: u64
 
@@ -192,7 +187,7 @@ pub struct LazyCell: OnceInitializable {
 ///
 /// Once `set` succeeds, the stored value is guaranteed never to be overwritten, and subsequent
 /// `set` attempts fail explicitly with `LazyError.AlreadyInitialized`.
-pub struct OnceLock: OnceInitializable {
+pub struct OnceLock {
     var state: u8
     var value: u64
 

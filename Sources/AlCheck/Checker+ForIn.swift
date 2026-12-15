@@ -68,19 +68,51 @@ extension Checker {
         if let itTy { env[itName] = itTy }
         out.append(.varBind(name: itName, type: nil, value: mkCall))
         let itTypeName = itTy.flatMap(nominalTypeName) ?? ""
-        let condExpr = ctx.makeMethodCall(typeName: itTypeName, method: "hasNext", receiver: .ident(itName), args: [])
         let nextExpr = ctx.makeMethodCall(typeName: itTypeName, method: "next", receiver: .ident(itName), args: [])
+        let nextRetTy = ctx.fnSigs["\(itTypeName).next"]?.returnType
+        let elemTy: AlType? =
+            if case .enumType(let optName)? = nextRetTy?.unwrappedSecret,
+                optName.hasPrefix("__AlOpt_"),
+                let optLayout = ctx.enumLayouts[optName],
+                let someCase = optLayout.cases.first(where: { $0.name == "some" }),
+                let payloadTy = someCase.payloadType
+            {
+                payloadTy
+            } else {
+                nextRetTy
+            }
         var loopEnv = env
-        if let nextTy = ctx.fnSigs["\(itTypeName).next"]?.returnType { loopEnv[fi.binding] = nextTy }
+        if let elemTy { loopEnv[fi.binding] = elemTy }
         let rewrittenBody = rewriteBlockSugar(fi.body, env: &loopEnv, ctx: &ctx)
+        let optVar = ctx.freshTemp("next")
+        let sw = Expr.switchExpr(
+            subject: .ident(optVar),
+            arms: [
+                SwitchArm(
+                    patterns: [.enumCase(name: "some", bindings: [fi.binding])],
+                    guardExpr: nil,
+                    isDefault: false,
+                    body: rewrittenBody
+                ),
+                SwitchArm(
+                    patterns: [.enumCase(name: "none", bindings: [])],
+                    guardExpr: nil,
+                    isDefault: false,
+                    body: BlockExpr(statements: [.breakStmt], trailingExpr: nil)
+                )
+            ]
+        )
         let mergedBody = BlockExpr(
-            statements: [.letBind(name: fi.binding, type: nil, value: nextExpr)] + rewrittenBody.statements,
-            trailingExpr: rewrittenBody.trailingExpr
+            statements: [
+                .letBind(name: optVar, type: nil, value: nextExpr),
+                .expr(sw)
+            ],
+            trailingExpr: nil
         )
         out.append(
             .forCond(
                 ForCondStmt(
-                    cond: condExpr,
+                    cond: .boolLit(true),
                     invariant: fi.invariant.map { rewriteExprSugar($0, env: loopEnv, ctx: &ctx) },
                     limit: fi.limit.map { rewriteExprSugar($0, env: env, ctx: &ctx) },
                     body: mergedBody

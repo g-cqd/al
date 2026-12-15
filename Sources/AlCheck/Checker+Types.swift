@@ -85,17 +85,42 @@ extension Checker {
         let enumNames: Set<String>
     }
 
+    private static func normalizeReqOptionals(_ ty: TypeExpr, enumNames: Set<String>) -> TypeExpr {
+        switch ty {
+            case .optional(let rawInner):
+                let inner = normalizeReqOptionals(rawInner, enumNames: enumNames)
+                let optName = "__AlOpt_\(mangleOptionalType(inner))"
+                return enumNames.contains(optName) ? .named(name: optName, args: []) : .optional(inner)
+            case .named(let n, let args):
+                return .named(name: n, args: args.map { normalizeReqOptionals($0, enumNames: enumNames) })
+            case .secret(let i):
+                return .secret(normalizeReqOptionals(i, enumNames: enumNames))
+            case .untrusted(let i):
+                return .untrusted(normalizeReqOptionals(i, enumNames: enumNames))
+            case .linear(let i):
+                return .linear(normalizeReqOptionals(i, enumNames: enumNames))
+            case .fnType(let iso, let a, let th, let ps, let r):
+                return .fnType(
+                    isolation: iso,
+                    isAsync: a,
+                    isThrows: th,
+                    params: ps.map { normalizeReqOptionals($0, enumNames: enumNames) },
+                    result: normalizeReqOptionals(r, enumNames: enumNames)
+                )
+            case .comptimeFun, .intConstant:
+                return ty
+        }
+    }
+
     private static func resolveReqType(_ expr: TypeExpr, info: ProtoReqSigCheck, into scratch: inout [CheckDiagnostic])
         -> AlType
     {
-        let substituted: TypeExpr =
-            if case .named(let name, let args) = expr, args.isEmpty, let alias = info.aliases[name] {
-                alias
-            } else {
-                expr
-            }
+        var map = info.aliases
+        map["Self"] = .named(name: info.typeName, args: [])
+        let substituted = substTypeExpr(expr, map: map)
+        let normalized = normalizeReqOptionals(substituted, enumNames: info.enumNames)
         let resolved = resolveType(
-            substituted,
+            normalized,
             linearTypes: info.linearTypes,
             enumNames: info.enumNames,
             fn: info.sourceProto,
@@ -201,38 +226,6 @@ extension Checker {
         }
     }
 
-    private static func validateDictionaryKeyType(
-        _ keyArg: TypeExpr,
-        linearTypes: Set<String>,
-        enumNames: Set<String>,
-        fn: String,
-        into diagnostics: inout [CheckDiagnostic]
-    ) {
-        // Inside the generic `Dictionary<K, V>` declaration itself, `K` is an unresolved type parameter (single uppercase letter).
-        if case .named(let rawName, let subArgs) = keyArg, subArgs.isEmpty,
-            rawName.count == 1, rawName.first?.isUppercase == true
-        {
-            return
-        }
-        let keyTy = resolveType(
-            keyArg,
-            linearTypes: linearTypes,
-            enumNames: enumNames,
-            fn: fn,
-            into: &diagnostics
-        )
-        .unwrappedSecret
-        if !keyTy.isInt && keyTy != .bool {
-            diagnostics.append(
-                CheckDiagnostic(
-                    message:
-                        "Dictionary key type '\(keyTy)' must be an integer or bool (struct/float keys are not supported)",
-                    functionName: fn
-                )
-            )
-        }
-    }
-
     private static func resolveNamedType(
         _ name: String,
         args: [TypeExpr],
@@ -241,15 +234,6 @@ extension Checker {
         fn: String,
         into diagnostics: inout [CheckDiagnostic]
     ) -> AlType {
-        if name == "Dictionary", let keyArg = args.first {
-            validateDictionaryKeyType(
-                keyArg,
-                linearTypes: linearTypes,
-                enumNames: enumNames,
-                fn: fn,
-                into: &diagnostics
-            )
-        }
         if name == "Shared" || name == "Arena" {
             for arg in args {
                 let resolved = resolveType(

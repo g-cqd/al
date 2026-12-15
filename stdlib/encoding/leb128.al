@@ -13,9 +13,12 @@ pub struct LebValue: Equatable, Hashable {
     pub operator fun ==(self, _ other: LebValue) -> bool
     spec { effects no_alloc, no_recursion } { self.value == other.value && self.length == other.length }
 
-    /// Deterministic 64-bit hash (`Hashable`).
-    pub fun hashValue(self) -> u64
-    spec { effects no_alloc, no_recursion } { self.value ^ (self.length as u64) }
+    /// Feeds `(value, length)` into `hasher` (`Hashable`).
+    pub fun hash(self, into hasher: mut Hasher)
+    spec { effects no_alloc, no_recursion } {
+        hasher.combine(self.value)
+        hasher.combine(self.length)
+    }
 }
 
 pub struct Leb128 {

@@ -29,8 +29,10 @@ pub struct IPv4Address: Comparable, Hashable, ExpressibleByIntegerLiteral {
         self.raw < other.raw
     }
 
-    /// Deterministic 64-bit hash (`Hashable`).
-    pub fun hashValue(self) -> u64 { self.raw as u64 }
+    /// Feeds `raw` into `hasher` (`Hashable`).
+    pub fun hash(self, into hasher: mut Hasher) {
+        hasher.combine(self.raw)
+    }
 
     /// Packs 4 IPv4 octets `a.b.c.d` into host-order `u32`.
     pub fun pack(_ a: u8, _ b: u8, _ c: u8, _ d: u8) -> u32
@@ -81,16 +83,19 @@ pub struct IPv4Address: Comparable, Hashable, ExpressibleByIntegerLiteral {
 
 /// IPv4 socket endpoint (`addr:port`).
 pub struct SocketAddressV4: Equatable, Hashable {
-    let ip: u32
-    let port: u16
+    pub let ip: u32
+    pub let port: u16
 
     /// Value equality on `SocketAddressV4` (`a == b` and derived `a != b`).
     pub operator fun ==(self, _ other: SocketAddressV4) -> bool {
         self.ip == other.ip && self.port == other.port
     }
 
-    /// Deterministic 64-bit hash (`Hashable`).
-    pub fun hashValue(self) -> u64 { ((self.ip as u64) << 16) | (self.port as u64) }
+    /// Feeds `(ip, port)` into `hasher` (`Hashable`).
+    pub fun hash(self, into hasher: mut Hasher) {
+        hasher.combine(self.ip)
+        hasher.combine(self.port)
+    }
 }
 
 suite "IPv4Address" {

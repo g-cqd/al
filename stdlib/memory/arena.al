@@ -9,7 +9,7 @@ use al.std.core.literals
 /// Allocates objects monotonically inside a fixed-capacity page-aligned backing region (`mmap`)
 /// and releases the entire region in `O(1)` via `defer { HeapBuf.munmap_u64(backing) }` — zero
 /// per-object `free`, zero GC pauses, and `FormalSAT`-proven bump cursor alignment & bounds.
-pub struct BumpArena: Resettable, CapacityInitializable, ExpressibleByIntegerLiteral {
+pub struct BumpArena: ExpressibleByIntegerLiteral {
     let capacityWords: usize
     var cursor: usize
 

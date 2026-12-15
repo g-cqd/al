@@ -12,7 +12,7 @@ pub enum VecError {
 
 /// Pure-`al` compile-time monomorphized generic vector (`Vec<T>`) with `FormalSAT`-proven
 /// capacity growth, bounds checks, and zero-cost typed `throws(VecError)` accessors.
-pub struct Vec<T>: Resettable {
+pub struct Vec<T> {
     var elementCount: usize
     let cap: usize
 

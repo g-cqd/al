@@ -1,9 +1,196 @@
-/// Core operator protocols (`Equatable`, `Comparable`, `Hashable`, `Additive`, `Multiplicative`).
+/// Core value and resource protocols (`Equatable`, `Comparable`, `Hashable`, `Releasable`) and the
+/// keyed streaming SipHash-1-3 `Hasher`.
 ///
-/// Any struct or enum conforming to these protocols automatically unlocks idiomatic infix operator
-/// syntax (`a == b`, `a != b`, `a < b`, `a <= b`, `a > b`, `a >= b`, `a + b`, `a - b`, `a * b`)
-/// with zero dynamic dispatch overhead across LLVM, C11, ARM64, x86_64, and WASM.
+/// Any struct or enum conforming to `Equatable` or `Comparable` automatically unlocks idiomatic infix
+/// operators (`==`, `!=`, `<`, `<=`, `>`, `>=`) with zero dynamic dispatch overhead. Conforming to
+/// `Hashable` via `hash(self, into hasher: mut Hasher)` feeds fields into `Dictionary<K, V>`'s
+/// OS-keyed SipHash-1-3 stream for HashDoS-resistant O(1) lookups.
 proven mod al.std.core.ops
+
+use al.std.crypto.siphash
+
+/// Keyed streaming SipHash-1-3 hasher (Swift `Hasher` / Rust `SipHasher13` model).
+///
+/// Buffers partial bytes into 64-bit little-endian words and absorbs them with 1 compression round
+/// per word and 3 finalization rounds, matching `SipHash.hash13` bit-for-bit with zero heap allocation.
+pub struct Hasher {
+    var v0: u64
+    var v1: u64
+    var v2: u64
+    var v3: u64
+    var pending: u64
+    var pendingBytes: u32
+    var totalBytes: u64
+
+    /// Creates a `Hasher` keyed with the 128-bit key `(k0, k1)`.
+    pub fun keyed(k0: u64, k1: u64) -> Hasher
+    spec {
+        effects no_alloc, no_recursion
+        ensures result.pending == 0 && result.pendingBytes == 0 && result.totalBytes == 0
+    } {
+        Hasher(
+            v0: k0 ^ 0x736f6d6570736575,
+            v1: k1 ^ 0x646f72616e646f6d,
+            v2: k0 ^ 0x6c7967656e657261,
+            v3: k1 ^ 0x7465646279746573,
+            pending: 0,
+            pendingBytes: 0,
+            totalBytes: 0
+        )
+    }
+
+    private fun sipRound(mut self)
+    spec {
+        effects no_alloc, no_recursion
+    } {
+        self.v0 = self.v0 +% self.v1
+        self.v1 = SipHash.rotl(self.v1, 13)
+        self.v1 = self.v1 ^ self.v0
+        self.v0 = SipHash.rotl(self.v0, 32)
+        self.v2 = self.v2 +% self.v3
+        self.v3 = SipHash.rotl(self.v3, 16)
+        self.v3 = self.v3 ^ self.v2
+        self.v0 = self.v0 +% self.v3
+        self.v3 = SipHash.rotl(self.v3, 21)
+        self.v3 = self.v3 ^ self.v0
+        self.v2 = self.v2 +% self.v1
+        self.v1 = SipHash.rotl(self.v1, 17)
+        self.v1 = self.v1 ^ self.v2
+        self.v2 = SipHash.rotl(self.v2, 32)
+    }
+
+    private fun absorbWord(mut self, _ word: u64)
+    spec {
+        effects no_alloc, no_recursion
+    } {
+        self.v3 = self.v3 ^ word
+        self.sipRound()
+        self.v0 = self.v0 ^ word
+    }
+
+    /// Feeds a single byte (`u8`) into the SipHash-1-3 stream.
+    pub fun combineU8(mut self, _ value: u8)
+    spec {
+        effects no_alloc, no_recursion
+    } {
+        let count: u32 = self.pendingBytes & 7
+        let shift: u64 = (count as u64) * 8
+        self.pending = self.pending | ((value as u64) << shift)
+        let nextCount: u32 = count + 1
+        self.totalBytes = self.totalBytes +% 1
+        if nextCount == 8 {
+            self.absorbWord(self.pending)
+            self.pending = 0
+            self.pendingBytes = 0
+        } else {
+            self.pendingBytes = nextCount
+        }
+    }
+
+    /// Feeds an 8-byte little-endian `u64` word into the SipHash-1-3 stream.
+    pub fun combineU64(mut self, _ value: u64)
+    spec {
+        effects no_alloc, no_recursion
+    } {
+        let count: u32 = self.pendingBytes & 7
+        if count == 0 {
+            self.absorbWord(value)
+            self.totalBytes = self.totalBytes +% 8
+            return
+        }
+        let shift: u64 = (count as u64) * 8
+        let word: u64 = self.pending | (value << shift)
+        self.absorbWord(word)
+        self.pending = value >> (64 - shift)
+        self.totalBytes = self.totalBytes +% 8
+    }
+
+    /// Feeds a signed 64-bit integer into the hash stream.
+    pub fun combineI64(mut self, _ value: i64)
+    spec {
+        effects no_alloc, no_recursion
+    } {
+        self.combineU64(value as u64)
+    }
+
+    /// Feeds an unsigned 32-bit integer into the hash stream.
+    pub fun combineU32(mut self, _ value: u32)
+    spec {
+        effects no_alloc, no_recursion
+    } {
+        self.combineU64(value as u64)
+    }
+
+    /// Feeds a signed 32-bit integer into the hash stream.
+    pub fun combineI32(mut self, _ value: i32)
+    spec {
+        effects no_alloc, no_recursion
+    } {
+        self.combineU64((value as i64) as u64)
+    }
+
+    /// Feeds a `usize` integer into the hash stream.
+    pub fun combineUsize(mut self, _ value: usize)
+    spec {
+        effects no_alloc, no_recursion
+    } {
+        self.combineU64(value as u64)
+    }
+
+    /// Feeds a `bool` into the hash stream.
+    pub fun combineBool(mut self, _ value: bool)
+    spec {
+        effects no_alloc, no_recursion
+    } {
+        self.combineU8(value ? 1 : 0)
+    }
+
+    /// Feeds `bytes[0..bytes.count]` into the hash stream with a length prefix so adjacent spans
+    /// (e.g. `("ab", "c")` vs `("a", "bc")`) produce distinct hashes.
+    pub fun combineBytes(mut self, _ bytes: Span<u8>)
+    spec {
+        effects no_alloc, no_recursion
+        requires bytes.count <= 1_000_000_000
+    } {
+        self.combineU64(bytes.count as u64)
+        self.combineRawBytes(bytes)
+    }
+
+    /// Feeds raw bytes into the SipHash-1-3 stream without a length prefix.
+    pub fun combineRawBytes(mut self, _ bytes: Span<u8>)
+    spec {
+        effects no_alloc, no_recursion
+        requires bytes.count <= 1_000_000_000
+    } {
+        var off: usize = 0
+        if (self.pendingBytes & 7) == 0 {
+            for off + 8 <= bytes.count
+            invariant off <= bytes.count
+            limit bytes.count - off {
+                self.absorbWord(SipHash.loadLE64(bytes, at: off))
+                self.totalBytes = self.totalBytes +% 8
+                off += 8
+            }
+        }
+        for i in off..bytes.count {
+            self.combineU8(bytes[i])
+        }
+    }
+
+    /// Finalizes the SipHash-1-3 stream (3 finalization rounds) and returns the 64-bit hash.
+    pub fun finalize(mut self) -> u64
+    spec {
+        effects no_alloc, no_recursion
+    } {
+        let last: u64 = self.pending | ((self.totalBytes & 0xFF) << 56)
+        self.absorbWord(last)
+        self.v2 = self.v2 ^ 0xff
+        self.sipRound()
+        self.sipRound()
+        self.sipRound()
+        self.v0 ^ self.v1 ^ self.v2 ^ self.v3
+    }
+}
 
 /// Value equality protocol (`==`, with automatic derived `!=`).
 pub protocol Equatable {
@@ -15,20 +202,11 @@ pub protocol Comparable: Equatable {
     operator fun <(self, _ other: Self) -> bool
 }
 
-/// Deterministic 64-bit value hashing protocol.
+/// Keyed value hashing protocol (`hash(self, into hasher: mut Hasher)`).
+///
+/// Any two values that compare equal (`a == b`) must feed identical bytes into `hasher`.
 pub protocol Hashable: Equatable {
-    fun hashValue(self) -> u64
-}
-
-/// Additive algebraic group protocol (`+`, `-`).
-pub protocol Additive {
-    operator fun +(self, _ other: Self) -> Self
-    operator fun -(self, _ other: Self) -> Self
-}
-
-/// Multiplicative monoid protocol (`*`).
-pub protocol Multiplicative {
-    operator fun *(self, _ other: Self) -> Self
+    fun hash(self, into hasher: mut Hasher)
 }
 
 /// Linear resource ownership protocol — automatically invoked at scope exit (`defer { r.release() }`)
@@ -37,17 +215,48 @@ pub protocol Releasable {
     fun release(move self)
 }
 
-/// In-place state reset protocol (`arena.reset()`, `ring.reset()`, `vec.reset()`).
-pub protocol Resettable {
-    fun reset(mut self)
-}
+suite "Hasher streaming SipHash-1-3" {
+    test "streaming Hasher matches SipHash-1-3 reference vectors across byte and word paths" {
+        let k0: u64 = 0x0706050403020100
+        let k1: u64 = 0x0f0e0d0c0b0a0908
 
-/// Zero-allocation empty construction protocol (`let x: T = .()`).
-pub protocol EmptyInitializable {
-    fun empty() -> Self
-}
+        var h0: Hasher = Hasher.keyed(k0: k0, k1: k1)
+        let d0: u64 = h0.finalize()
 
-/// Capacity-reserving construction protocol (`let a = [u8](capacity: 64)`, `let s = String(capacity: 64)`).
-pub protocol CapacityInitializable {
-    fun create(capacity: usize) -> Self
+        var hWord: Hasher = Hasher.keyed(k0: k0, k1: k1)
+        hWord.combineU64(0x0706050403020100)
+        let dWord: u64 = hWord.finalize()
+
+        var msg = Span<u8>(capacity: 15)
+        for i in 0..15 { msg[i] = i as u8 }
+        var h15: Hasher = Hasher.keyed(k0: k0, k1: k1)
+        h15.combineRawBytes(msg)
+        let d15: u64 = h15.finalize()
+
+        // Split across unaligned byte + word boundaries: 3 bytes + u64(3..10) + 4 bytes == 15 bytes!
+        var hSplit: Hasher = Hasher.keyed(k0: k0, k1: k1)
+        hSplit.combineU8(0)
+        hSplit.combineU8(1)
+        hSplit.combineU8(2)
+        hSplit.combineU64(0x0a09080706050403)
+        hSplit.combineU8(11)
+        hSplit.combineU8(12)
+        hSplit.combineU8(13)
+        hSplit.combineU8(14)
+        let dSplit: u64 = hSplit.finalize()
+
+        // Length-delimited combineBytes separates ("ab", "c") from ("a", "bc").
+        var ha: Hasher = Hasher.keyed(k0: k0, k1: k1)
+        ha.combineBytes("ab")
+        ha.combineBytes("c")
+        var hb: Hasher = Hasher.keyed(k0: k0, k1: k1)
+        hb.combineBytes("a")
+        hb.combineBytes("bc")
+
+        d0 == 0xabac0158050fc4dc
+            && dWord == 0x369095118d299a8e
+            && d15 == 0xd320d86d2a519956
+            && dSplit == 0xd320d86d2a519956
+            && ha.finalize() != hb.finalize()
+    }
 }

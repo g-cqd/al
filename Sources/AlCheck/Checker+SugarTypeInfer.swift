@@ -25,7 +25,8 @@ extension Checker {
                 if case .span(let elem) = bt.unwrappedSecret { return .span(elem) }
                 if let tn = nominalTypeName(bt) { return ctx.fnSigs["\(tn).slice"]?.returnType }
                 return nil
-            case .call(let callee, _, _): return inferCallSugarType(callee: callee, env: env, ctx: ctx)
+            case .call(let callee, let genArgs, _):
+                return inferCallSugarType(callee: callee, genericArgs: genArgs, env: env, ctx: ctx)
             case .cast(_, let ty):
                 var d: [CheckDiagnostic] = []
                 return resolveType(ty, linearTypes: ctx.linearTypes, enumNames: ctx.enumNames, fn: "", into: &d)
@@ -70,7 +71,12 @@ extension Checker {
         return nil
     }
 
-    private static func inferCallSugarType(callee: Expr, env: [String: AlType], ctx: SugarRewriteContext) -> AlType? {
+    private static func inferCallSugarType(
+        callee: Expr,
+        genericArgs: [TypeExpr],
+        env: [String: AlType],
+        ctx: SugarRewriteContext
+    ) -> AlType? {
         switch callee {
             case .ident(let fnName):
                 if ctx.structLayouts[fnName] != nil {
@@ -79,6 +85,17 @@ extension Checker {
                 return ctx.fnSigs[fnName]?.returnType
             case .member(.ident(let base), let method):
                 if base == "StackBuf" || base == "HeapBuf" { return inferStackBufType(method) }
+                if (base == "RawBuf" || base == "UnsafeRawBuffer") && method == "load", let elemExpr = genericArgs.first
+                {
+                    var d: [CheckDiagnostic] = []
+                    return resolveType(
+                        elemExpr,
+                        linearTypes: ctx.linearTypes,
+                        enumNames: ctx.enumNames,
+                        fn: "",
+                        into: &d
+                    )
+                }
                 if let bt = env[base], let tn = nominalTypeName(bt), let sig = ctx.fnSigs["\(tn).\(method)"] {
                     return sig.returnType
                 }

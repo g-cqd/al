@@ -62,9 +62,32 @@ extension Checker {
         }
     }
 
+    private static func typeConformsToProtocol(
+        _ typeName: String,
+        protocolName: String,
+        typeConformances: [String: [TypeExpr]],
+        protocols: [String: ProtocolDecl]
+    ) -> Bool {
+        var queue: [String] = []
+        for conf in typeConformances[typeName] ?? [] {
+            if case .named(let n, _) = conf { queue.append(n) }
+        }
+        var visited: Set<String> = []
+        while let cur = queue.popLast() {
+            if cur == protocolName { return true }
+            guard visited.insert(cur).inserted, let proto = protocols[cur] else { continue }
+            for parent in proto.inheritedProtocols {
+                if case .named(let pName, _) = parent { queue.append(pName) }
+            }
+        }
+        return false
+    }
+
     static func validateLinearContainerSpecializations(
         in module: ModuleFile,
         specializedStructs: [StructDecl],
+        typeConformances: [String: [TypeExpr]] = [:],
+        protocols: [String: ProtocolDecl] = [:],
         diagnostics: inout [CheckDiagnostic]
     ) {
         var linearTypes: Set<String> = []
@@ -87,6 +110,23 @@ extension Checker {
                             functionName: module.name.joined(separator: ".")
                         )
                     )
+                }
+                if base == "Dictionary", let keyName = parts.first {
+                    let isHashable = typeConformsToProtocol(
+                        keyName,
+                        protocolName: "Hashable",
+                        typeConformances: typeConformances,
+                        protocols: protocols
+                    )
+                    if !isHashable || keyName == "Str" {
+                        diagnostics.append(
+                            CheckDiagnostic(
+                                message:
+                                    "Dictionary key type '\(keyName)' must be a value type conforming to 'Hashable'",
+                                functionName: module.name.joined(separator: ".")
+                            )
+                        )
+                    }
                 }
             }
         }

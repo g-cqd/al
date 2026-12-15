@@ -28,10 +28,10 @@ pub struct Millimeters: Comparable, Hashable, ExpressibleByIntegerLiteral {
     pub operator fun <(self, _ other: Millimeters) -> bool
     spec { effects no_alloc, no_recursion; ensures result == (self.value < other.value) } { self.value < other.value }
 
-    /// Deterministic 64-bit hash (`Hashable`).
+    /// Feeds `value` into `hasher` (`Hashable`).
     /// @req(AVIONICS-001)
-    pub fun hashValue(self) -> u64
-    spec { effects no_alloc, no_recursion; ensures result == self.value } { self.value }
+    pub fun hash(self, into hasher: mut Hasher)
+    spec { effects no_alloc, no_recursion } { hasher.combine(self.value) }
 
     /// Constructs a range-checked [[Millimeters]] quantity.
     ///
@@ -76,10 +76,10 @@ pub struct Meters: Comparable, Hashable, ExpressibleByIntegerLiteral {
     pub operator fun <(self, _ other: Meters) -> bool
     spec { effects no_alloc, no_recursion; ensures result == (self.value < other.value) } { self.value < other.value }
 
-    /// Deterministic 64-bit hash (`Hashable`).
+    /// Feeds `value` into `hasher` (`Hashable`).
     /// @req(AVIONICS-001)
-    pub fun hashValue(self) -> u64
-    spec { effects no_alloc, no_recursion; ensures result == self.value } { self.value }
+    pub fun hash(self, into hasher: mut Hasher)
+    spec { effects no_alloc, no_recursion } { hasher.combine(self.value) }
 
     /// Checked addition operator (`a + b`).
     ///
@@ -149,10 +149,10 @@ pub struct Microseconds: Comparable, Hashable, ExpressibleByIntegerLiteral {
     pub operator fun <(self, _ other: Microseconds) -> bool
     spec { effects no_alloc, no_recursion; ensures result == (self.value < other.value) } { self.value < other.value }
 
-    /// Deterministic 64-bit hash (`Hashable`).
+    /// Feeds `value` into `hasher` (`Hashable`).
     /// @req(AVIONICS-002)
-    pub fun hashValue(self) -> u64
-    spec { effects no_alloc, no_recursion; ensures result == self.value } { self.value }
+    pub fun hash(self, into hasher: mut Hasher)
+    spec { effects no_alloc, no_recursion } { hasher.combine(self.value) }
 
     /// Constructs a [[Microseconds]] duration.
     ///
@@ -200,10 +200,10 @@ pub struct BasisPoints: Comparable, Hashable, ExpressibleByIntegerLiteral {
     pub operator fun <(self, _ other: BasisPoints) -> bool
     spec { effects no_alloc, no_recursion; ensures result == (self.value < other.value) } { self.value < other.value }
 
-    /// Deterministic 64-bit hash (`Hashable`).
+    /// Feeds `value` into `hasher` (`Hashable`).
     /// @req(AVIONICS-003)
-    pub fun hashValue(self) -> u64
-    spec { effects no_alloc, no_recursion; ensures result == (self.value as u64) } { self.value as u64 }
+    pub fun hash(self, into hasher: mut Hasher)
+    spec { effects no_alloc, no_recursion } { hasher.combine(self.value) }
 
     /// Clamps any raw `u16` into the valid `[0, 10_000]` basis-point range.
     ///
@@ -250,10 +250,10 @@ pub struct PortNumber: Comparable, Hashable, ExpressibleByIntegerLiteral {
     pub operator fun <(self, _ other: PortNumber) -> bool
     spec { effects no_alloc, no_recursion; ensures result == (self.value < other.value) } { self.value < other.value }
 
-    /// Deterministic 64-bit hash (`Hashable`).
+    /// Feeds `value` into `hasher` (`Hashable`).
     /// @req(AVIONICS-004)
-    pub fun hashValue(self) -> u64
-    spec { effects no_alloc, no_recursion; ensures result == (self.value as u64) } { self.value as u64 }
+    pub fun hash(self, into hasher: mut Hasher)
+    spec { effects no_alloc, no_recursion } { hasher.combine(self.value) }
 
     /// Returns `true` if `port` is a valid non-zero transport port (`>= 1`).
     ///

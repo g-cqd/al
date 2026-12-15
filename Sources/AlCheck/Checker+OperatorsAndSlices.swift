@@ -82,12 +82,13 @@ extension Checker {
         add("HeapBuf", seqProtos + ["MutableCollection"])
         add("Str", seqProtos + ["Equatable", "Comparable", "Hashable", "ExpressibleByStringLiteral"])
 
-        let numericProtos = ["Equatable", "Comparable", "Hashable", "Addable", "Subtractable", "Multiplicable"]
+        let intProtos = ["Equatable", "Comparable", "Hashable", "ExpressibleByIntegerLiteral"]
         for prim in ["u8", "u16", "u32", "u64", "u128", "i8", "i16", "i32", "i64", "i128", "usize"] {
-            add(prim, numericProtos + ["ExpressibleByIntegerLiteral"])
+            add(prim, intProtos)
         }
+        let floatProtos = ["Equatable", "Comparable", "ExpressibleByFloatLiteral"]
         for prim in ["f32", "f64"] {
-            add(prim, numericProtos + ["ExpressibleByFloatLiteral"])
+            add(prim, floatProtos)
         }
         add("bool", ["Equatable", "Hashable", "ExpressibleByBooleanLiteral"])
     }

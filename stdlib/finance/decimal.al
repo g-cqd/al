@@ -21,7 +21,7 @@ pub enum FinanceError {
 
 /// Exact base-10 fixed-point financial amount scaled by `10_000` (4 fractional decimal digits:
 /// `$1.0000` == `10_000` ticks, `$0.01` == `100` ticks). Zero IEEE-754 binary rounding error.
-pub struct Decimal64: Comparable, Hashable, Additive, ExpressibleByIntegerLiteral {
+pub struct Decimal64: Comparable, Hashable, ExpressibleByIntegerLiteral {
     let ticks: i64
 
     /// Initializes [[Decimal64]] directly from a whole currency unit literal (`let d: Decimal64 = 12`).
@@ -34,11 +34,11 @@ pub struct Decimal64: Comparable, Hashable, Additive, ExpressibleByIntegerLitera
         ensures  result.ticks == units * 10_000
     } { Decimal64(ticks: units * 10_000) }
 
-    /// Deterministic 64-bit hash (`Hashable`).
+    /// Feeds `ticks` into `hasher` (`Hashable`).
     ///
     /// @req(FIN-001)
-    pub fun hashValue(self) -> u64
-    spec { effects no_alloc, no_recursion } { self.ticks as u64 }
+    pub fun hash(self, into hasher: mut Hasher)
+    spec { effects no_alloc, no_recursion } { hasher.combine(self.ticks) }
 
     /// Exact value equality (`a == b`, derived `a != b`).
     ///
@@ -246,11 +246,15 @@ suite "Exact Financial Decimal64 & Double-Entry Ledger Conservation" {
         let floored: u32 = Decimal64.multiplyBasisPointsFloor(5, bps: 5_000)
         let q: u32 = Decimal64.splitShare(100_00, parts: 3)
         let r: u32 = Decimal64.splitRemainder(100_00, parts: 3)
+        var hd1: Hasher = Hasher.keyed(k0: 7, k1: 9)
+        d.hash(into: mut hd1)
+        var hd2: Hasher = Hasher.keyed(k0: 7, k1: 9)
+        d.hash(into: mut hd2)
         Decimal64.scale() == 10_000
             && s == 130_000
             && decimalSum == 13
             && (decimalSum - d2) == d
-            && d.hashValue() == 123_456
+            && hd1.finalize() == hd2.finalize()
             && d2 < d && d > d2 && d != d2
             && diff == 120_000
             && tieOdd == 2

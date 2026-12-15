@@ -1,9 +1,4 @@
-/// First-class 24-byte SSO linear UTF-8 `String` (`stdlib/text/string.al`).
-///
-/// **24-byte inline Small-String Optimization (SSO):** strings up to **16 bytes** store their UTF-8
-/// bytes directly inside `(dataPtr, byteCount)` with ZERO heap allocation (`byteCapacity = (1 << 63) | (len << 56)`),
-/// automatically promoting to a NUL-terminated `realloc` heap buffer when growing past 16 bytes!
-/// Conforms to `MutableCollection`, `Equatable`, `ExpressibleByStringLiteral`, `ExpressibleByArrayLiteral`.
+/// 24-byte SSO linear UTF-8 `String` (`stdlib/text/string.al`): inline <= 16 bytes, auto-promoting heap > 16 bytes.
 mod al.std.text.string
 
 use al.std.core.ops
@@ -18,7 +13,7 @@ pub enum StringError {
 }
 
 /// 24-byte inline-SSO / auto-growing NUL-terminated UTF-8 string (`String`).
-pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, EmptyInitializable, CapacityInitializable, Releasable, ExpressibleByStringLiteral, ExpressibleByArrayLiteral {
+pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, Hashable, Releasable, ExpressibleByStringLiteral, ExpressibleByArrayLiteral {
     type Element = u8
     type ArrayLiteralElement = u8
     var dataPtr: u64
@@ -301,10 +296,14 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         true
     }
 
-    /// Consumes this linear [[String]] and frees its heap buffer only when promoted past 16-byte SSO.
-    pub fun release(move self) {
-        if !self.isInline() && self.dataPtr != 0 { RawBuf.free(self.dataPtr) }
+    /// Feeds this string's UTF-8 bytes into `hasher` (`Hashable`).
+    pub fun hash(self, into hasher: mut Hasher) {
+        let n: usize = self.count(); hasher.combineU64(n as u64)
+        for i in 0..n { hasher.combineU8(self[i]) }
     }
+
+    /// Consumes this linear [[String]] and frees its heap buffer only when promoted past 16-byte SSO.
+    pub fun release(move self) { if !self.isInline() && self.dataPtr != 0 { RawBuf.free(self.dataPtr) } }
 }
 
 suite "First-Class 24-Byte SSO UTF-8 String" {
@@ -316,17 +315,14 @@ suite "First-Class 24-Byte SSO UTF-8 String" {
         let firstByte: u8 = try s.byteAt(at: 0)
         var commas: usize = 0
         for ch in s { if ch == 44 { commas = commas +% 1 } }
-
         var reserved = String(capacity: 64)
         reserved.append(65)
-
         let hello: String = "Hello"
         let hello2: String = "Hello"
         let rawSpan: Span<u8> = "Hello"
         let utf8View: Span<u8> = hello.utf8
         let middleSlice: Span<u8> = hello.utf8[1..4]
         let [firstChar, ...remainingChars] = "Hello"
-
         let a1 = Array(hello)
         let a2 = Array(hello.utf8)
         let a3 = [...hello]

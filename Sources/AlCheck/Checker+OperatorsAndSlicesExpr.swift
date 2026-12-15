@@ -248,6 +248,14 @@ extension Checker {
             }
         let paramTypes = calleeParamTypes(rCallee, env: env, ctx: ctx)
         let rArgs = rewriteCallArgs(args, paramTypes: paramTypes, env: env, ctx: &ctx)
+        if let loweredHash = tryRewriteHasherSugar(
+            callee: rCallee,
+            args: rArgs,
+            env: env,
+            ctx: &ctx
+        ) {
+            return loweredHash
+        }
         let finalArgs = packVariadicCallArgs(callee: rCallee, args: rArgs, env: env, ctx: &ctx)
         return .call(callee: rCallee, genericArgs: genArgs, args: finalArgs)
     }

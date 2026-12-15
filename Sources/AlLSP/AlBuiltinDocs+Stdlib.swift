@@ -237,10 +237,16 @@ extension AlBuiltinDocs {
             summary: "Pure-`al` growable `u64` vector operations with `FormalSAT`-proven capacity doubling and bounds."
         ),
         Entry(
-            name: "HashMapU64",
-            signature: "struct HashMapU64 (use al.std.collections.map)",
+            name: "Dictionary",
+            signature: "linear struct Dictionary<K, V> (use al.std.collections.dictionary)",
             summary:
-                "Pure-`al` open-addressing Fibonacci-hashed table with `FormalSAT`-proven power-of-two probe masking."
+                "Single-allocation `Simd16<u8>` SwissTable hash map keyed with OS-CSPRNG 128-bit SipHash-1-3 (`Hashable` + `Hasher`)."
+        ),
+        Entry(
+            name: "Hasher",
+            signature: "struct Hasher (use al.std.core.ops)",
+            summary:
+                "Keyed streaming SipHash-1-3 hasher (`Hashable.hash(self, into hasher: mut Hasher)`)."
         ),
         Entry(
             name: "Utf8",

@@ -139,8 +139,7 @@ struct SlicesOperatorsVariadicsTests {
             mod test.seq_coll
             pub protocol IteratorProtocol {
                 associatedtype Element
-                fun hasNext(self) -> bool
-                fun next(mut self) -> Element
+                fun next(mut self) -> Element?
             }
             pub protocol Sequence {
                 associatedtype Element
@@ -156,8 +155,8 @@ struct SlicesOperatorsVariadicsTests {
                 type Element = u64
                 var cur: u64
                 let stop: u64
-                pub fun hasNext(self) -> bool { self.cur < self.stop }
-                pub fun next(mut self) -> u64 {
+                pub fun next(mut self) -> u64? {
+                    if self.cur >= self.stop { return nil }
                     let v: u64 = self.cur
                     self.cur = self.cur +% 2
                     v

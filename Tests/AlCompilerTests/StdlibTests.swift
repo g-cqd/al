@@ -17,6 +17,7 @@ struct StdlibTests {
         "stdlib/core/wide_int.al",
         "stdlib/collections/sequence.al",
         "stdlib/collections/array.al",
+        "stdlib/collections/swiss_layout.al",
         "stdlib/collections/dictionary.al",
         "stdlib/finance/decimal.al",
         "stdlib/testing/assert.al",
@@ -50,7 +51,6 @@ struct StdlibTests {
         "stdlib/simd/simd.al",
         "stdlib/memory/arena.al",
         "stdlib/collections/vec.al",
-        "stdlib/collections/map.al",
         "stdlib/collections/owned.al",
         "stdlib/text/utf8.al",
         "stdlib/text/string.al"

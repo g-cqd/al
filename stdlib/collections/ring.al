@@ -60,7 +60,7 @@ pub struct RingMath {
 }
 
 /// Zero-allocation byte ring-buffer state (`head`, `tail`, `capacity` = power of 2) operating over a caller `Span<u8>`.
-pub struct ByteRing: Resettable, CapacityInitializable, ExpressibleByIntegerLiteral {
+pub struct ByteRing: ExpressibleByIntegerLiteral {
     pub var head: usize
     pub var tail: usize
     pub let capacity: usize

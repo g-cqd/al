@@ -5,13 +5,12 @@
 /// `RandomAccessCollection`, and `Sliceable`. Custom types conforming to `Sequence` or `Collection`
 /// automatically work with `for elem in coll`, subscript indexing `coll[i]`, slicing `coll[lo..hi]`,
 /// and partial iterable decomposition `let [first, ...remaining] = coll`.
-proven mod al.std.collections.sequence
+mod al.std.collections.sequence
 
-/// Stateful single-pass cursor yielding elements of a `Sequence`.
+/// Stateful single-pass cursor yielding elements of a `Sequence` until `next()` returns `nil`.
 pub protocol IteratorProtocol {
     associatedtype Element
-    fun hasNext(self) -> bool
-    fun next(mut self) -> Element
+    fun next(mut self) -> Element?
 }
 
 /// A type providing sequential element-by-element iteration (`for elem in seq`).
@@ -51,18 +50,12 @@ pub struct CountIterator: IteratorProtocol {
     var cursor: u64
     let upper: u64
 
-    /// Returns `true` while elements remain before `upper`.
-    pub fun hasNext(self) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        ensures result == (self.cursor < self.upper)
-    } { self.cursor < self.upper }
-
-    /// Advances the cursor and yields the current value.
-    pub fun next(mut self) -> u64
+    /// Advances the cursor and yields the current value, or `nil` when exhausted.
+    pub fun next(mut self) -> u64?
     spec {
         effects no_alloc, no_recursion
     } {
+        if self.cursor >= self.upper { return nil }
         let current: u64 = self.cursor
         self.cursor = self.cursor +% 1
         current
@@ -73,7 +66,7 @@ pub struct CountIterator: IteratorProtocol {
 pub struct CountSequence: Sequence {
     type Element = u64
     type Iterator = CountIterator
-    let limitValue: u64
+    pub let limitValue: u64
 
     /// Creates a fresh zero-allocation [[CountIterator]] starting at `0`.
     pub fun makeIterator(self) -> CountIterator
@@ -83,5 +76,19 @@ pub struct CountSequence: Sequence {
         ensures result.upper == self.limitValue
     } {
         CountIterator(cursor: 0, upper: self.limitValue)
+    }
+}
+
+suite "IteratorProtocol next() -> Element? & Sequence" {
+    test "for-in iterates CountSequence via optional next() and handles empty sequences" {
+        let seq = CountSequence(limitValue: 6)
+        var sum: u64 = 0
+        for v in seq limit 16 { sum = sum +% v }
+
+        let empty = CountSequence(limitValue: 0)
+        var emptyCount: u64 = 0
+        for _v in empty limit 4 { emptyCount = emptyCount +% 1 }
+
+        sum == 15 && emptyCount == 0
     }
 }

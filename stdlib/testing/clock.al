@@ -42,8 +42,8 @@ pub struct Nanoseconds: Instant, Comparable, Hashable, ExpressibleByIntegerLiter
     /// Strict ordering (`a < b`, derived `<=`, `>`, `>=`).
     pub operator fun <(self, _ other: Nanoseconds) -> bool { self.rawNanoseconds < other.rawNanoseconds }
 
-    /// Deterministic 64-bit hash (`Hashable`).
-    pub fun hashValue(self) -> u64 { self.rawNanoseconds }
+    /// Feeds `rawNanoseconds` into `hasher` (`Hashable`).
+    pub fun hash(self, into hasher: mut Hasher) { hasher.combine(self.rawNanoseconds) }
 
     /// Returns the monotonic epoch origin (`0` ns), satisfying the [[Instant]] protocol law.
     pub fun zero() -> u64 { 0 }

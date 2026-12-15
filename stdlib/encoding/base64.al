@@ -9,13 +9,8 @@ pub enum EncodingError {
     case outputTooSmall
 }
 
-/// Common protocol for deterministic binary-to-text byte encoders (`Base64`, `Hex`).
-pub protocol ByteEncoder {
-    fun encodedLength(_ n: usize) -> usize
-}
-
 /// Base64 encoding and decoding.
-pub struct Base64: ByteEncoder {
+pub struct Base64 {
     /// Encoded length (with padding) of `n` input bytes.
     pub fun encodedLength(_ n: usize) -> usize
     spec {
@@ -146,7 +141,7 @@ pub struct Base64: ByteEncoder {
 }
 
 /// Lowercase hexadecimal.
-pub struct Hex: ByteEncoder {
+pub struct Hex {
     /// Encoded length (`2 * n` hex digits) of `n` input bytes.
     pub fun encodedLength(_ n: usize) -> usize
     spec {

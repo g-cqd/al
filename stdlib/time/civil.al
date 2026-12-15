@@ -31,10 +31,12 @@ pub struct CivilDate: Comparable, Hashable {
             || (self.year == other.year && (self.month < other.month || (self.month == other.month && self.day < other.day)))
     }
 
-    /// Deterministic 64-bit hash (`Hashable`).
-    pub fun hashValue(self) -> u64
+    /// Feeds `(year, month, day)` into `hasher` (`Hashable`).
+    pub fun hash(self, into hasher: mut Hasher)
     spec { effects no_alloc, no_recursion } {
-        ((self.year as u64) << 16) ^ ((self.month as u64) << 8) ^ (self.day as u64)
+        hasher.combine(self.year)
+        hasher.combine(self.month)
+        hasher.combine(self.day)
     }
 
     /// `true` for Gregorian leap years (divisible by 4, except centuries not divisible by 400).
@@ -122,8 +124,12 @@ suite "Civil calendar" {
         let year2038: CivilDate = [2038, 1, 19]
         let before: CivilDate = [1969, 12, 31]
         let roundTrip: CivilDate = CivilDate.fromDays(11016)
+        var h1: Hasher = Hasher.keyed(k0: 1, k1: 2)
+        roundTrip.hash(into: mut h1)
+        var h2: Hasher = Hasher.keyed(k0: 1, k1: 2)
+        leap.hash(into: mut h2)
         epoch.toDays() == 0 && leap.toDays() == 11016 && year2038.toDays() == 24855 && before.toDays() == -1
-            && roundTrip == leap && roundTrip.hashValue() == leap.hashValue()
+            && roundTrip == leap && h1.finalize() == h2.finalize()
             && before < epoch && epoch < leap && leap < year2038
     }
 

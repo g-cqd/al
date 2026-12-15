@@ -56,6 +56,8 @@ extension Checker {
         validateLinearContainerSpecializations(
             in: overloaded,
             specializedStructs: specializedStructs,
+            typeConformances: preMeta.typeConformances,
+            protocols: preMeta.protocols,
             diagnostics: &diagnostics
         )
         let module = normalizeOptionals(

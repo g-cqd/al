@@ -10,7 +10,7 @@ use al.std.core.literals
 use al.std.collections.sequence
 
 /// Linear auto-growing heap-backed dynamic array (`Array<T>`, type sugar `[T]`).
-pub linear struct Array<T>: RandomAccessCollection, MutableCollection, EmptyInitializable, CapacityInitializable, Releasable, ExpressibleByArrayLiteral {
+pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasable, ExpressibleByArrayLiteral {
     type Element = T
     type ArrayLiteralElement = T
     var dataPtr: u64

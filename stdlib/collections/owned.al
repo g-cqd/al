@@ -13,7 +13,7 @@ pub enum OwnedError {
 }
 
 /// Generic linear auto-growing heap-backed vector (`OwnedVec<T>`) backed by `realloc` + typed `RawBuf`.
-pub linear struct OwnedVec<T>: MutableCollection, EmptyInitializable, Releasable, ExpressibleByArrayLiteral {
+pub linear struct OwnedVec<T>: MutableCollection, Releasable, ExpressibleByArrayLiteral {
     type Element = T
     type ArrayLiteralElement = T
     var dataPointer: u64
@@ -105,7 +105,7 @@ pub linear struct OwnedVec<T>: MutableCollection, EmptyInitializable, Releasable
 ///
 /// Declared `linear` so `AlCheck` proves at compile time that every `OwnedVecU64` is
 /// explicitly released (`defer { v.release() }`) on both normal return and `throw` paths.
-pub linear struct OwnedVecU64: MutableCollection, EmptyInitializable, Releasable, ExpressibleByArrayLiteral {
+pub linear struct OwnedVecU64: MutableCollection, Releasable, ExpressibleByArrayLiteral {
     type Element = u64
     type ArrayLiteralElement = u64
     var dataPointer: u64

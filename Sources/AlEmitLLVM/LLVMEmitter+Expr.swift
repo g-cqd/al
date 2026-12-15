@@ -266,6 +266,11 @@ extension LLVMEmitter {
         if case .member(let baseExpr, let methodName) = callee {
             let baseTy = inferExprType(baseExpr, ir: ir, hint: .void)
             if let owner = structTypeName(baseTy), ir.fnSigs["\(owner).\(methodName)"] != nil {
+                // If the receiver is an addressable struct field chain (`self.state.absorb(...)`),
+                // pass the direct field GEP pointer so `mut self` mutates in place instead of a stack copy!
+                if let fieldPtr = emitAddressableFieldPointer(baseExpr, into: &ir) {
+                    return ("\(owner).\(methodName)", "ptr \(fieldPtr)")
+                }
                 let rawVal = emitExpr(baseExpr, hint: baseTy, into: &ir)
                 let tyIR = llvmType(baseTy, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
                 let tmpPtr = ir.fresh("chain_self")

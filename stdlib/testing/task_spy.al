@@ -22,24 +22,18 @@ pub enum TaskRole: u8 {
     }
 }
 
-/// Injectable task-spawning seam mirroring `Task` so library code defaults to [[LiveTaskProvider]]
-/// in production while tests inject [[TaskSpy]] to settle all spawned work deterministically.
-pub protocol TaskProvider {
-    fun tracksHandles() -> bool
-}
-
-/// Zero-overhead production [[TaskProvider]] forwarding directly to `Task`.
-pub struct LiveTaskProvider: TaskProvider {
+/// Zero-overhead production task seam forwarding directly to `Task`.
+pub struct LiveTaskProvider {
     /// Returns `false` because production tasks are not intercepted by a spy handle registry.
     pub fun tracksHandles() -> bool
     spec { ensures result == false } { false }
 }
 
-/// Deterministic test spy implementing [[TaskProvider]].
+/// Deterministic test spy for tracking spawned work vs observation tasks.
 ///
 /// Declared `linear` so the compiler statically enforces teardown (`cancel_all` / `finish`)
 /// on every exit path — preventing leaked background tasks across test suites!
-pub linear struct TaskSpy: TaskProvider {
+pub linear struct TaskSpy {
     var workSpawned: u64
     var workFinished: u64
     var observedSpawned: u64

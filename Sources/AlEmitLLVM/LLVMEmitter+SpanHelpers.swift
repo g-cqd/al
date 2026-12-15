@@ -335,4 +335,26 @@ extension LLVMEmitter {
         }
         return (heapPtr, lVal, .u8)
     }
+
+    /// Resolves a chain of struct member accesses rooted at a pointer-backed local (`self.state`, `a.b.c`)
+    /// into a direct LLVM `getelementptr inbounds` pointer for in-place `mut self` / zero-copy method dispatch.
+    static func emitAddressableFieldPointer(_ expr: Expr, into ir: inout IRBuilder) -> String? {
+        switch expr {
+            case .ident(let name):
+                guard let slot = ir.locals[name], slot.isPointer, structTypeName(slot.type) != nil else { return nil }
+                return slot.irName
+            case .member(let parent, let fieldName):
+                guard let parentPtr = emitAddressableFieldPointer(parent, into: &ir),
+                    let parentTy = structTypeName(inferExprType(parent, ir: ir, hint: .void)),
+                    let layout = ir.structLayouts[parentTy],
+                    let idx = layout.fieldIndex(fieldName),
+                    isConcreteStruct(parentTy, layouts: ir.structLayouts)
+                else { return nil }
+                let gep = ir.fresh("fld_self")
+                ir.emit("\(gep) = getelementptr inbounds %struct.\(parentTy), ptr \(parentPtr), i32 0, i32 \(idx)")
+                return gep
+            default:
+                return nil
+        }
+    }
 }
