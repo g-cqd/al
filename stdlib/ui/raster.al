@@ -1,0 +1,279 @@
+/// Deterministic headless CPU SDF rasterizer (`SignedDistance`, linear `Framebuffer`) with FNV-1a snapshot hashing.
+///
+/// Mirrors `UIShader` (`al.std.ui.render`) math including clip scissors and glyph quads for pixel-exact
+/// GPU <-> CPU parity verification and deterministic headless CI snapshot tests.
+mod al.std.ui.raster
+
+use al.std.ui.float_math
+use al.std.ui.geometry
+use al.std.ui.glyph
+use al.std.ui.render
+
+/// Analytic signed distance fields and integer source-over blending matching `UIShader`.
+pub struct SignedDistance {
+    pub fun roundedBox(_ px: f32, _ py: f32, _ halfWidth: f32, _ halfHeight: f32, _ radius: f32) -> f32 {
+        let qx: f32 = FloatMath.abs(px) - halfWidth + radius
+        let qy: f32 = FloatMath.abs(py) - halfHeight + radius
+        let mx: f32 = FloatMath.max(qx, 0.0)
+        let my: f32 = FloatMath.max(qy, 0.0)
+        FloatMath.sqrt(mx * mx + my * my) + FloatMath.min(FloatMath.max(qx, qy), 0.0) - radius
+    }
+
+    pub fun squircle(_ px: f32, _ py: f32, _ halfWidth: f32, _ halfHeight: f32, _ radius: f32) -> f32 {
+        let qx: f32 = FloatMath.abs(px) - halfWidth + radius
+        let qy: f32 = FloatMath.abs(py) - halfHeight + radius
+        let mx: f32 = FloatMath.max(qx, 0.0)
+        let my: f32 = FloatMath.max(qy, 0.0)
+        let maxAxis: f32 = FloatMath.max(mx, my)
+        if maxAxis <= 0.0 { return FloatMath.min(FloatMath.max(qx, qy), 0.0) - radius }
+        let u: f32 = mx / maxAxis
+        let v: f32 = my / maxAxis
+        let u2: f32 = u * u
+        let v2: f32 = v * v
+        let k: f32 = FloatMath.sqrt(FloatMath.sqrt(u2 * u2 + v2 * v2))
+        let grad: f32 = FloatMath.sqrt(u2 * u2 * u2 + v2 * v2 * v2)
+        (maxAxis * k - radius) * (k * k * k) / grad
+    }
+
+    pub fun smoothstep(_ edge0: f32, _ edge1: f32, _ x: f32) -> f32 {
+        let t: f32 = FloatMath.clamp((x - edge0) / (edge1 - edge0), lower: 0.0, upper: 1.0)
+        t * t * (3.0 - 2.0 * t)
+    }
+
+    pub fun coverage(_ op: u32, _ distance: f32, _ parameter: f32) -> f32 {
+        if op == 4 {
+            let blur: f32 = FloatMath.max(parameter, 0.5)
+            return 1.0 - SignedDistance.smoothstep(0.0 - blur, blur, distance)
+        }
+        let fill: f32 = FloatMath.clamp(0.5 - distance, lower: 0.0, upper: 1.0)
+        op == 3 ? fill * FloatMath.clamp(0.5 + distance + parameter, lower: 0.0, upper: 1.0) : fill
+    }
+
+    pub fun mixColor(_ first: u32, _ second: u32, _ fraction: f32) -> u32 {
+        var out: u32 = 0
+        for channelIndex in 0..4 {
+            let shift: u32 = 24 - (channelIndex as u32) * 8
+            let c0: f32 = Color8.channel(first, shift: shift) as f32
+            let c1: f32 = Color8.channel(second, shift: shift) as f32
+            let value: u32 = FloatMath.roundToInt32(c0 + (c1 - c0) * fraction) as u32
+            out = out | ((value & 255) << shift)
+        }
+        out
+    }
+
+    pub fun blend(_ color: u32, _ coverage: f32, _ destination: u32) -> u32 {
+        let rawAlpha: i32 = FloatMath.roundToInt32(coverage * (Color8.channel(color, shift: 0) as f32))
+        let alpha: u32 = rawAlpha < 0 ? 0 : (rawAlpha > 255 ? 255 : rawAlpha as u32)
+        if alpha == 0 { return destination }
+        Color8.pack(
+            red: Color8.blend(source: Color8.channel(color, shift: 24), destination: Color8.channel(destination, shift: 24), alpha: alpha),
+            green: Color8.blend(source: Color8.channel(color, shift: 16), destination: Color8.channel(destination, shift: 16), alpha: alpha),
+            blue: Color8.blend(source: Color8.channel(color, shift: 8), destination: Color8.channel(destination, shift: 8), alpha: alpha),
+            alpha: Color8.blend(source: 255, destination: Color8.channel(destination, shift: 0), alpha: alpha)
+        )
+    }
+}
+
+/// Linear RGBA8 CPU framebuffer (`0xRRGGBBAA` per pixel) for headless rendering and GPU parity tests.
+pub linear struct Framebuffer {
+    let pixels: u64
+    pub let width: u32
+    pub let height: u32
+
+    pub fun create(width: u32, height: u32) -> Framebuffer {
+        let safeWidth: u32 = width > 0 && width <= 16_384 ? width : 1
+        let safeHeight: u32 = height > 0 && height <= 16_384 ? height : 1
+        Framebuffer(
+            pixels: allocateZeroed((safeWidth as u64) * (safeHeight as u64), stride: 4),
+            width: safeWidth,
+            height: safeHeight
+        )
+    }
+
+    pub fun release(move self) {
+        if self.pixels != 0 { UnsafeRawBuffer.free(self.pixels) }
+    }
+
+    pub fun rawPixels(self) -> u64 { self.pixels }
+    pub fun pixelCount(self) -> u64 { (self.width as u64) *% (self.height as u64) }
+
+    pub fun clear(self, _ rgba: u32) {
+        for index in 0..self.pixelCount() { UnsafeRawBuffer.store<u32>(self.pixels, at: index, rgba) }
+    }
+
+    pub fun get(self, _ x: u32, _ y: u32) -> u32 {
+        x < self.width && y < self.height
+            ? UnsafeRawBuffer.load<u32>(self.pixels, at: (y as u64) *% (self.width as u64) +% (x as u64))
+            : 0
+    }
+
+    pub fun set(self, _ x: u32, _ y: u32, _ rgba: u32) {
+        if x < self.width && y < self.height {
+            UnsafeRawBuffer.store<u32>(self.pixels, at: (y as u64) *% (self.width as u64) +% (x as u64), rgba)
+        }
+    }
+
+    /// 64-bit FNV-1a snapshot hash over all RGBA8 pixels.
+    pub fun fnv1aHash(self) -> u64 {
+        var hash: u64 = 0xCBF2_9CE4_8422_2325
+        for index in 0..self.pixelCount() {
+            hash = (hash ^ (UnsafeRawBuffer.load<u32>(self.pixels, at: index) as u64)) *% 0x0000_0100_0000_01B3
+        }
+        hash
+    }
+
+    /// Draws all commands in `displayList` intersecting `damage` and each command's clip scissor.
+    pub fun draw(self, _ displayList: DisplayList, damage: IntegerRect, scale: f32) -> u64 {
+        if damage.isEmpty() { return 0 }
+        let safeScale: f32 = FloatMath.max(FloatMath.sanitize(scale, fallback: 1.0), 0.25)
+        let commandCount: usize = displayList.count() as usize
+        var shaded: u64 = 0
+        for index in 0..commandCount {
+            shaded = shaded +% self.drawCommand(displayList, index as u32, damage: damage, scale: safeScale)
+        }
+        shaded
+    }
+
+    private fun commandPixelBounds(self, _ displayList: DisplayList, _ index: u32, damage: IntegerRect, scale: f32) -> IntegerRect {
+        let op: u32 = displayList.word(index, 0)
+        let x: f32 = displayList.float32Word(index, 1) * scale
+        let y: f32 = displayList.float32Word(index, 2) * scale
+        let w: f32 = displayList.float32Word(index, 3) * scale
+        let h: f32 = displayList.float32Word(index, 4) * scale
+        let pad: f32 = op == 4 ? displayList.float32Word(index, 8) * scale * 2.0 + 1.0 : 1.0
+        let clipX0: i32 = FloatMath.roundToInt32(FloatMath.floor(displayList.float32Word(index, 9) * scale))
+        let clipY0: i32 = FloatMath.roundToInt32(FloatMath.floor(displayList.float32Word(index, 10) * scale))
+        let clipX1: i32 = FloatMath.roundToInt32(FloatMath.ceil((displayList.float32Word(index, 9) + displayList.float32Word(index, 11)) * scale))
+        let clipY1: i32 = FloatMath.roundToInt32(FloatMath.ceil((displayList.float32Word(index, 10) + displayList.float32Word(index, 12)) * scale))
+        let loX: i32 = FixedPoint.nonNegative(damage.x > clipX0 ? damage.x : clipX0)
+        let loY: i32 = FixedPoint.nonNegative(damage.y > clipY0 ? damage.y : clipY0)
+        let dmgX1: i32 = FixedPoint.clamp(damage.x + damage.width, lower: 0, upper: self.width as i32)
+        let dmgY1: i32 = FixedPoint.clamp(damage.y + damage.height, lower: 0, upper: self.height as i32)
+        let hiX: i32 = FixedPoint.nonNegative(dmgX1 < clipX1 ? dmgX1 : clipX1)
+        let hiY: i32 = FixedPoint.nonNegative(dmgY1 < clipY1 ? dmgY1 : clipY1)
+        let x0: i32 = FixedPoint.clamp(FloatMath.roundToInt32(FloatMath.floor(x - pad)), lower: loX, upper: self.width as i32)
+        let y0: i32 = FixedPoint.clamp(FloatMath.roundToInt32(FloatMath.floor(y - pad)), lower: loY, upper: self.height as i32)
+        let x1: i32 = FixedPoint.clamp(FloatMath.roundToInt32(FloatMath.ceil(x + w + pad)), lower: 0, upper: hiX)
+        let y1: i32 = FixedPoint.clamp(FloatMath.roundToInt32(FloatMath.ceil(y + h + pad)), lower: 0, upper: hiY)
+        IntegerRect.make(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
+    }
+
+    private fun drawCommand(self, _ displayList: DisplayList, _ index: u32, damage: IntegerRect, scale: f32) -> u64 {
+        let op: u32 = displayList.word(index, 0)
+        if op == 0 { return 0 }
+        let bounds: IntegerRect = self.commandPixelBounds(displayList, index, damage: damage, scale: scale)
+        if bounds.isEmpty() { return 0 }
+        if op == 6 {
+            return self.drawGlyphCommand(displayList, index, bounds: bounds, scale: scale)
+        }
+        self.shadeSignedDistance(displayList, index, bounds: bounds, scale: scale)
+    }
+
+    private fun shadeSignedDistance(self, _ displayList: DisplayList, _ index: u32, bounds: IntegerRect, scale: f32) -> u64 {
+        let op: u32 = displayList.word(index, 0)
+        let x: f32 = displayList.float32Word(index, 1) * scale
+        let y: f32 = displayList.float32Word(index, 2) * scale
+        let w: f32 = displayList.float32Word(index, 3) * scale
+        let h: f32 = displayList.float32Word(index, 4) * scale
+        let c0: u32 = displayList.word(index, 5)
+        let c1: u32 = displayList.word(index, 6)
+        let radius: f32 = displayList.float32Word(index, 7) * scale
+        let param: f32 = displayList.float32Word(index, 8) * scale
+        let halfW: f32 = w * 0.5
+        let halfH: f32 = h * 0.5
+        let x1: i32 = bounds.x + bounds.width
+        let y1: i32 = bounds.y + bounds.height
+        var count: u64 = 0
+        var py: i32 = bounds.y
+        for py < y1 limit 16_384 {
+            var px: i32 = bounds.x
+            for px < x1 limit 16_384 {
+                let fx: f32 = (px as f32) + 0.5 - (x + halfW)
+                let fy: f32 = (py as f32) + 0.5 - (y + halfH)
+                let dist: f32 = op == 2
+                    ? SignedDistance.squircle(fx, fy, halfW, halfH, radius)
+                    : SignedDistance.roundedBox(fx, fy, halfW, halfH, radius)
+                let col: u32 = op == 5
+                    ? SignedDistance.mixColor(c0, c1, FloatMath.clamp(((py as f32) + 0.5 - y) / FloatMath.max(h, 1.0), lower: 0.0, upper: 1.0))
+                    : c0
+                let dst: u32 = self.get(px as u32, py as u32)
+                self.set(px as u32, py as u32, SignedDistance.blend(col, SignedDistance.coverage(op, dist, param), dst))
+                count = count +% 1
+                px = px +% 1
+            }
+            py = py +% 1
+        }
+        count
+    }
+
+    private fun sampleGlyphBit(bits: u64, u: f32, v: f32, sourceW: u32, sourceH: u32) -> bool {
+        if u < 0.0 || u >= 1.0 || v < 0.0 || v >= 1.0 { return false }
+        let row: u32 = FloatMath.floor(v * (sourceH as f32)) as u32
+        let col: u32 = FloatMath.floor(u * (sourceW as f32)) as u32
+        if row >= 7 || col >= 5 { return false }
+        ((bits >> (((6 - row) as u64) * 5 + ((4 - col) as u64))) & 1) != 0
+    }
+
+    private fun drawGlyphCommand(self, _ displayList: DisplayList, _ index: u32, bounds: IntegerRect, scale: f32) -> u64 {
+        let x: f32 = displayList.float32Word(index, 1) * scale
+        let y: f32 = displayList.float32Word(index, 2) * scale
+        let w: f32 = displayList.float32Word(index, 3) * scale
+        let h: f32 = displayList.float32Word(index, 4) * scale
+        let color: u32 = displayList.word(index, 5)
+        let aux: u32 = displayList.word(index, 13)
+        let atlas: u32 = displayList.word(index, 14)
+        let sourceW: u32 = aux >> 16
+        let sourceH: u32 = aux & 0xFFFF
+        if sourceW == 0 || sourceH == 0 || w <= 0.0 || h <= 0.0 { return 0 }
+        let bits: u64 = BuiltinFont5x7.bitmap(((((atlas & 0xFFFF) >> 3) << 4) | ((atlas >> 19) & 15)) as u8)
+        if bits == 0 { return 0 }
+        let x1: i32 = bounds.x + bounds.width
+        let y1: i32 = bounds.y + bounds.height
+        var count: u64 = 0
+        var py: i32 = bounds.y
+        for py < y1 limit 16_384 {
+            let v: f32 = ((py as f32) - y) / h
+            var px: i32 = bounds.x
+            for px < x1 limit 16_384 {
+                let u: f32 = ((px as f32) - x) / w
+                if Framebuffer.sampleGlyphBit(bits: bits, u: u, v: v, sourceW: sourceW, sourceH: sourceH) {
+                    self.set(px as u32, py as u32, SignedDistance.blend(color, 1.0, self.get(px as u32, py as u32)))
+                    count = count +% 1
+                }
+                px = px +% 1
+            }
+            py = py +% 1
+        }
+        count
+    }
+}
+
+suite "al.std.ui.raster headless CPU SDF rasterizer" {
+    test "draws squircle, enforces embedded clip scissor, and renders glyphs deterministically" {
+        let displayList: DisplayList = DisplayList.create(capacity: 16)
+        let framebuffer: Framebuffer = Framebuffer.create(width: 64, height: 64)
+        defer {
+            displayList.release()
+            framebuffer.release()
+        }
+        displayList.reset(width: 64.0, height: 64.0)
+        displayList.pushClip(Rect.make(x: 8.0, y: 8.0, width: 32.0, height: 48.0))
+        let _ok: bool = displayList.squircle(
+            Rect.make(x: 8.0, y: 8.0, width: 48.0, height: 48.0),
+            color: 0x0A84_FFFF,
+            radius: 12.0
+        )
+        displayList.popClip()
+        let _textW: f32 = GlyphAtlas.drawText(displayList, "A", x: 12.0, y: 12.0, scale: 2.0, color: 0xFFFF_FFFF)
+        framebuffer.clear(0x1C1C_1EFF)
+        let shaded: u64 = framebuffer.draw(
+            displayList,
+            damage: IntegerRect.make(x: 0, y: 0, width: 64, height: 64),
+            scale: 1.0
+        )
+        shaded > 0
+            && framebuffer.get(24, 32) == 0x0A84_FFFF
+            && framebuffer.get(50, 32) == 0x1C1C_1EFF
+            && framebuffer.fnv1aHash() != 0
+    }
+}

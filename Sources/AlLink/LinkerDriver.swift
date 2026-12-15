@@ -161,14 +161,24 @@ public enum LinkerDriver {
         let isDevFast = (optimization == "-O0" && !thinLTO)
         let clang = isDevFast ? resolveDevClangPath() : resolveClangPath()
         var extraFlags: [String] = []
-        let needsMetal = inputs.contains { path in
-            path.hasSuffix(".ll")
-                && ((try? String(contentsOfFile: path, encoding: .utf8))?.contains("@MTLCreateSystemDefaultDevice")
-                    == true)
+        let needsObjC = inputs.contains { path in
+            guard path.hasSuffix(".ll"), let text = try? String(contentsOfFile: path, encoding: .utf8) else {
+                return false
+            }
+            return text.contains("@MTLCreateSystemDefaultDevice") || text.contains("@objc_msgSend")
+        }
+        let needsAppKit = inputs.contains { path in
+            guard path.hasSuffix(".ll"), let text = try? String(contentsOfFile: path, encoding: .utf8) else {
+                return false
+            }
+            return text.contains("AppKit") || text.contains("NSApplication") || text.contains("CAMetalLayer")
         }
         #if os(macOS)
-            if needsMetal {
+            if needsObjC {
                 extraFlags.append(contentsOf: ["-framework", "Metal", "-framework", "Foundation", "-lobjc"])
+            }
+            if needsAppKit {
+                extraFlags.append(contentsOf: ["-framework", "QuartzCore", "-framework", "AppKit"])
             }
             if thinLTO {
                 let cacheDir = thinLTOCacheDir ?? defaultThinLTOCacheDir()

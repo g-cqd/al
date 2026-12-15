@@ -11,6 +11,8 @@ extension LLVMEmitter {
             declare ptr @objc_getClass(ptr)
             declare ptr @sel_registerName(ptr)
             declare ptr @objc_msgSend(ptr, ptr, ...)
+            declare ptr @objc_autoreleasePoolPush()
+            declare void @objc_autoreleasePoolPop(ptr)
 
             """
     }
@@ -18,11 +20,20 @@ extension LLVMEmitter {
     static func tryEmitObjCCall(method: String, args: [CallArg], into ir: inout IRBuilder) -> String? {
         ir.runtime.needsObjC = true
         if let res = emitObjCCore(method: method, args: args, into: &ir) { return res }
+        if let res = emitObjCWindowAndFP(method: method, args: args, into: &ir) { return res }
         return emitObjCDispatchAndMem(method: method, args: args, into: &ir)
     }
 
     private static func emitObjCCore(method: String, args: [CallArg], into ir: inout IRBuilder) -> String? {
         switch method {
+            case "cls":
+                guard let nameExpr = args.first?.value else { return "0" }
+                let cstr = emitExpr(nameExpr, hint: .span(.u8), into: &ir)
+                let cls = ir.fresh("ocls")
+                let asInt = ir.fresh("ocls_i")
+                ir.emit("\(cls) = call ptr @objc_getClass(ptr \(cstr))")
+                ir.emit("\(asInt) = ptrtoint ptr \(cls) to i64")
+                return asInt
             case "metal_device":
                 let dev = ir.fresh("mtl_dev")
                 let asInt = ir.fresh("mtl_dev_i")
@@ -43,9 +54,9 @@ extension LLVMEmitter {
                 ir.emit("\(obj) = call ptr (ptr, ptr, ptr) @objc_msgSend(ptr \(cls), ptr \(sel), ptr \(cstr))")
                 ir.emit("\(asInt) = ptrtoint ptr \(obj) to i64")
                 return asInt
-            case "msg0", "msg1", "msg2", "msg3":
+            case "msg0", "msg1", "msg2", "msg3", "msg4":
                 return emitObjCMsgReturningPtr(method: method, args: args, into: &ir)
-            case "void0", "void1", "void3":
+            case "void0", "void1", "void2", "void3":
                 return emitObjCMsgVoid(method: method, args: args, into: &ir)
             default:
                 return nil
@@ -171,12 +182,20 @@ extension LLVMEmitter {
                 ir.emit(
                     "\(res) = call ptr (ptr, ptr, i64, i64) @objc_msgSend(ptr \(obj), ptr \(sel), i64 \(a), i64 \(b))"
                 )
-            default:
+            case "msg3":
                 let a = emitU64(args[2].value, into: &ir)
                 let b = emitU64(args[3].value, into: &ir)
                 let c = emitU64(args[4].value, into: &ir)
                 ir.emit(
                     "\(res) = call ptr (ptr, ptr, i64, i64, i64) @objc_msgSend(ptr \(obj), ptr \(sel), i64 \(a), i64 \(b), i64 \(c))"
+                )
+            default:
+                let a = emitU64(args[2].value, into: &ir)
+                let b = emitU64(args[3].value, into: &ir)
+                let c = emitU64(args[4].value, into: &ir)
+                let d = emitU64(args[5].value, into: &ir)
+                ir.emit(
+                    "\(res) = call ptr (ptr, ptr, i64, i64, i64, i64) @objc_msgSend(ptr \(obj), ptr \(sel), i64 \(a), i64 \(b), i64 \(c), i64 \(d))"
                 )
         }
         ir.emit("\(asInt) = ptrtoint ptr \(res) to i64")
@@ -195,6 +214,10 @@ extension LLVMEmitter {
             case "void1":
                 let a = emitU64(args[2].value, into: &ir)
                 ir.emit("call void (ptr, ptr, i64) @objc_msgSend(ptr \(obj), ptr \(sel), i64 \(a))")
+            case "void2":
+                let a = emitU64(args[2].value, into: &ir)
+                let b = emitU64(args[3].value, into: &ir)
+                ir.emit("call void (ptr, ptr, i64, i64) @objc_msgSend(ptr \(obj), ptr \(sel), i64 \(a), i64 \(b))")
             default:
                 let a = emitU64(args[2].value, into: &ir)
                 let b = emitU64(args[3].value, into: &ir)
@@ -243,12 +266,12 @@ extension LLVMEmitter {
         return "0"
     }
 
-    private static func emitU64(_ expr: Expr, into ir: inout IRBuilder) -> String {
+    static func emitU64(_ expr: Expr, into ir: inout IRBuilder) -> String {
         let raw = emitExpr(expr, hint: .u64, into: &ir)
         return coerceValue(raw, from: inferExprType(expr, ir: ir, hint: .u64), to: .u64, into: &ir)
     }
 
-    private static func emitIntToPtr(_ expr: Expr, into ir: inout IRBuilder) -> String {
+    static func emitIntToPtr(_ expr: Expr, into ir: inout IRBuilder) -> String {
         let intVal = emitU64(expr, into: &ir)
         let ptr = ir.fresh("optr")
         ir.emit("\(ptr) = inttoptr i64 \(intVal) to ptr")

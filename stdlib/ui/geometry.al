@@ -1,0 +1,200 @@
+/// Formally verified UI geometry and RGBA8 color kernel: 26.6 fixed point (`FixedPoint`), proven 1-D
+/// interval math (`Extent`), integer `IntegerRect`, floating-point `Point2D`/`Size`/`Rect`, and
+/// `FormalSAT`-proven 8-bit source-over channel arithmetic (`Color8`).
+safe mod al.std.ui.geometry
+
+use al.std.ui.float_math
+
+/// 26.6 fixed-point layout units (`64` units = 1 point). Max extent is `2^26` units (1,048,576 pt).
+pub struct FixedPoint {
+    pub fun one() -> i32
+    spec { effects no_alloc, no_recursion; ensures result == 64 } { 64 }
+
+    pub fun maxExtent() -> i32
+    spec { effects no_alloc, no_recursion; ensures result == 67_108_864 } { 67_108_864 }
+
+    /// Converts whole points to 26.6 (`points * 64`), proven overflow-free in `[-1_048_576, 1_048_576]`.
+    pub fun fromPoints(_ points: i32) -> i32
+    spec {
+        effects no_alloc, no_recursion
+        requires points >= -1_048_576 && points <= 1_048_576
+        ensures result == points * 64
+    } {
+        points * 64
+    }
+
+    /// Rounds a finite `f32` point value to 26.6, saturating into `[-maxExtent, maxExtent]`.
+    pub fun fromFloat32(_ value: f32) -> i32 {
+        let rounded: i32 = FloatMath.roundToInt32(FloatMath.sanitize(value, fallback: 0.0) * 64.0)
+        FixedPoint.clamp(rounded, lower: -67_108_864, upper: 67_108_864)
+    }
+
+    /// Converts 26.6 fixed-point units to `f32` points.
+    pub fun toFloat32(_ value: i32) -> f32 { (value as f32) * 0.015625 }
+
+    /// Clamps `value` into `[lower, upper]`.
+    pub fun clamp(_ value: i32, lower: i32, upper: i32) -> i32
+    spec {
+        effects no_alloc, no_recursion
+        requires lower <= upper
+        ensures result >= lower && result <= upper
+    } {
+        value < lower ? lower : (value > upper ? upper : value)
+    }
+
+    /// Floors negative extents to zero.
+    pub fun nonNegative(_ value: i32) -> i32
+    spec {
+        effects no_alloc, no_recursion
+        ensures result >= 0 && (value < 0 || result == value)
+    } {
+        value < 0 ? 0 : value
+    }
+
+    /// Saturating subtraction `max(lhs - rhs, 0)` for non-negative extents.
+    pub fun saturatingSubtract(_ lhs: i32, _ rhs: i32) -> i32
+    spec {
+        effects no_alloc, no_recursion
+        requires lhs >= 0 && rhs >= 0
+        ensures result >= 0 && result <= lhs
+    } {
+        rhs >= lhs ? 0 : lhs - rhs
+    }
+
+    /// Saturating addition capped at `67_108_864` (`maxExtent`).
+    pub fun saturatingAdd(_ lhs: i32, _ rhs: i32) -> i32
+    spec {
+        effects no_alloc, no_recursion
+        requires lhs >= 0 && rhs >= 0 && lhs <= 67_108_864 && rhs <= 67_108_864
+        ensures result >= 0 && result <= 67_108_864 && result >= lhs
+    } {
+        lhs > 67_108_864 - rhs ? 67_108_864 : lhs + rhs
+    }
+}
+
+/// Proven 1-D interval arithmetic shared by `IntegerRect`, layout, damage tracking, and scissors.
+pub struct Extent {
+    /// Length of `[firstStart, firstStart + firstLength) intersect [secondStart, secondStart + secondLength)`.
+    pub fun overlap(_ firstStart: i32, _ firstLength: i32, _ secondStart: i32, _ secondLength: i32) -> i32
+    spec {
+        effects no_alloc, no_recursion
+        requires firstLength >= 0 && secondLength >= 0 && firstLength <= 67_108_864 && secondLength <= 67_108_864
+        requires firstStart >= -67_108_864 && firstStart <= 67_108_864
+        requires secondStart >= -67_108_864 && secondStart <= 67_108_864
+        ensures result >= 0 && result <= firstLength && result <= secondLength
+    } {
+        let lower: i32 = firstStart > secondStart ? firstStart : secondStart
+        let endFirst: i32 = firstStart + firstLength
+        let endSecond: i32 = secondStart + secondLength
+        let upper: i32 = endFirst < endSecond ? endFirst : endSecond
+        upper > lower ? upper - lower : 0
+    }
+
+    /// Half-open containment `origin <= point < origin + length`.
+    pub fun contains(_ point: i32, origin: i32, length: i32) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires length >= 0 && length <= 67_108_864 && origin >= -67_108_864 && origin <= 67_108_864
+        ensures result == (point >= origin && point < origin + length)
+    } {
+        point >= origin && point < origin + length
+    }
+}
+
+/// Integer pixel / 26.6 rectangle with non-negative extents.
+pub struct IntegerRect {
+    pub let x: i32
+    pub let y: i32
+    pub let width: i32
+    pub let height: i32
+
+    pub fun make(x: i32, y: i32, width: i32, height: i32) -> IntegerRect {
+        IntegerRect(x: x, y: y, width: FixedPoint.nonNegative(width), height: FixedPoint.nonNegative(height))
+    }
+
+    pub fun isEmpty(self) -> bool { self.width <= 0 || self.height <= 0 }
+}
+
+/// 2-D floating-point point / vector.
+pub struct Point2D {
+    pub let x: f32
+    pub let y: f32
+}
+
+/// 2-D floating-point size with non-negative extents.
+pub struct Size {
+    pub let width: f32
+    pub let height: f32
+
+    pub fun make(width: f32, height: f32) -> Size {
+        Size(
+            width: FloatMath.max(FloatMath.sanitize(width, fallback: 0.0), 0.0),
+            height: FloatMath.max(FloatMath.sanitize(height, fallback: 0.0), 0.0)
+        )
+    }
+}
+
+/// Top-left floating-point rectangle in logical points.
+pub struct Rect {
+    pub let x: f32
+    pub let y: f32
+    pub let width: f32
+    pub let height: f32
+
+    pub fun make(x: f32, y: f32, width: f32, height: f32) -> Rect {
+        Rect(
+            x: FloatMath.sanitize(x, fallback: 0.0),
+            y: FloatMath.sanitize(y, fallback: 0.0),
+            width: FloatMath.max(FloatMath.sanitize(width, fallback: 0.0), 0.0),
+            height: FloatMath.max(FloatMath.sanitize(height, fallback: 0.0), 0.0)
+        )
+    }
+
+    pub fun maxX(self) -> f32 { self.x + self.width }
+    pub fun maxY(self) -> f32 { self.y + self.height }
+
+    pub fun contains(self, x: f32, y: f32) -> bool {
+        x >= self.x && x < self.x + self.width && y >= self.y && y < self.y + self.height
+    }
+
+    pub fun inset(self, dx: f32, dy: f32) -> Rect {
+        Rect.make(x: self.x + dx, y: self.y + dy, width: self.width - 2.0 * dx, height: self.height - 2.0 * dy)
+    }
+}
+
+/// Proven integer RGBA8 channel arithmetic (packed `0xRRGGBBAA`).
+pub struct Color8 {
+    pub fun pack(red: u32, green: u32, blue: u32, alpha: u32) -> u32
+    spec { effects no_alloc, no_recursion } {
+        ((red & 255) << 24) | ((green & 255) << 16) | ((blue & 255) << 8) | (alpha & 255)
+    }
+
+    pub fun channel(_ color: u32, shift: u32) -> u32
+    spec { effects no_alloc, no_recursion; ensures result <= 255 } {
+        (color >> (shift & 31)) & 255
+    }
+
+    /// Source-over blend of one 8-bit channel with 8-bit coverage `alpha`, proven `<= 255`.
+    pub fun blend(source: u32, destination: u32, alpha: u32) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires source <= 255 && destination <= 255 && alpha <= 255
+        ensures result <= 255
+    } {
+        (source * alpha + destination * (255 - alpha) + 127) / 255
+    }
+}
+
+suite "al.std.ui.geometry proven geometry and RGBA8 color" {
+    test "FixedPoint, Extent, Rect, and Color8 invariants" {
+        let rect: Rect = Rect.make(x: 10.0, y: 20.0, width: 100.0, height: 40.0)
+        FixedPoint.fromPoints(16) == 1024
+            && Extent.overlap(0, 100, 60, 80) == 40
+            && Extent.contains(50, origin: 10, length: 41)
+            && !Extent.contains(51, origin: 10, length: 41)
+            && rect.contains(x: 10.0, y: 20.0)
+            && !rect.contains(x: 110.0, y: 20.0)
+            && Color8.blend(source: 255, destination: 0, alpha: 128) == 128
+            && Color8.pack(red: 0x0A, green: 0x84, blue: 0xFF, alpha: 0xFF) == 0x0A84_FFFF
+    }
+}

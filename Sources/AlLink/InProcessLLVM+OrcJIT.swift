@@ -150,6 +150,13 @@ public final class LLVMOrcSession: @unchecked Sendable {
             throw LinkError("LLVMOrcLLJITAddLLVMIRModule failed: \(api.consumeError(err))")
         }
 
+        #if os(macOS)
+            if llvmIR.contains("@objc_msgSend") || llvmIR.contains("@MTLCreateSystemDefaultDevice") {
+                _ = dlopen("/System/Library/Frameworks/Metal.framework/Metal", RTLD_NOW | RTLD_GLOBAL)
+                _ = dlopen("/System/Library/Frameworks/QuartzCore.framework/QuartzCore", RTLD_NOW | RTLD_GLOBAL)
+                _ = dlopen("/System/Library/Frameworks/AppKit.framework/AppKit", RTLD_NOW | RTLD_GLOBAL)
+            }
+        #endif
         var genPtr: OpaquePointer?
         let prefix = api.globalPrefix(jit)
         if api.createProcGen(&genPtr, prefix, nil, nil) == nil, let genPtr {
