@@ -1,6 +1,7 @@
 /// Compile-time monomorphized generic open-addressing hash table (`HashMap<K, V>`) with keyed SipHash-1-3 hashing, tombstone reuse, and typed `throws(MapError)`.
 mod al.std.collections.map
 
+use al.std.crypto.constant_time
 use al.std.crypto.siphash
 
 /// Fills `buf[0..count]` with OS randomness (`len <= 256`); returns `0` on success (macOS 10.12+, Linux glibc 2.25+).
@@ -10,6 +11,7 @@ native fun getentropy(mut buf: Span<u8>, _ len: usize) -> i32
 pub enum MapError {
     case tableFull
     case keyNotFound
+    case invalidMask
 }
 
 /// Pure-`al` compile-time monomorphized generic open-addressing hash table (`HashMap<K, V>`)
@@ -32,23 +34,26 @@ pub struct HashMap<K, V> {
     /// fixed key and is then no longer HashDoS-resistant.
     pub fun create(mask: usize) -> HashMap<K, V>
     spec {
-        ensures result.mask == mask
-        ensures result.count == 0
+        requires mask <= 1_000_000_000 && (mask & (mask +% 1)) == 0
+        ensures  result.mask == mask
+        ensures  result.count == 0
     } {
         var seed = Span<u8>(capacity: 16)
         for i in 0..16 { seed[i] = 0 }
         let rc: i32 = getentropy(mut seed, 16)
         let k0: u64 = rc == 0 ? SipHash.loadLE64(seed, at: 0) : 0x9e3779b97f4a7c15
         let k1: u64 = rc == 0 ? SipHash.loadLE64(seed, at: 8) : 0xbf58476d1ce4e5b9
+        ConstantTime.wipe(mut seed)
         HashMap<K, V>(mask: mask, count: 0, seed0: k0, seed1: k1)
     }
 
     /// Creates a table with an explicit hashing key (reproducible tests, persisted layouts).
     pub fun createSeeded(mask: usize, k0: u64, k1: u64) -> HashMap<K, V>
     spec {
-        ensures result.mask == mask
-        ensures result.count == 0
-        ensures result.seed0 == k0 && result.seed1 == k1
+        requires mask <= 1_000_000_000 && (mask & (mask +% 1)) == 0
+        ensures  result.mask == mask
+        ensures  result.count == 0
+        ensures  result.seed0 == k0 && result.seed1 == k1
     } {
         HashMap<K, V>(mask: mask, count: 0, seed0: k0, seed1: k1)
     }
@@ -56,7 +61,7 @@ pub struct HashMap<K, V> {
     /// Computes an in-bounds slot index `[0, mask]` for a power-of-two capacity.
     pub fun slotIndex(_ hash: u64, capacityMask: usize) -> usize
     spec {
-        requires capacityMask <= 1_000_000_000
+        requires capacityMask <= 1_000_000_000 && (capacityMask & (capacityMask +% 1)) == 0
         ensures  result <= capacityMask
     } {
         (hash as usize) & capacityMask
@@ -67,33 +72,31 @@ pub struct HashMap<K, V> {
         SipHash.hash13U64(k0: self.seed0, k1: self.seed1, key as u64)
     }
 
-    /// Inserts or overwrites `(key, value)` in the table, throwing `MapError.table_full` if saturated.
-    ///
-    /// @param keys Backing key array (`len >= mask + 1`).
-    /// @param vals Backing value array (`len >= mask + 1`).
-    /// @param states Slot state array (`0` empty, `1` occupied, `2` tombstone).
-    /// @param key Key to insert or update.
-    /// @param value Value to store.
-    /// @throws MapError `table_full` when no empty or tombstone slot remains.
+    private fun checkValidAndFit(self, keysLen: usize, valsLen: usize, statesLen: usize) throws(MapError) {
+        if (self.mask & (self.mask +% 1)) != 0 { throw .invalidMask }
+        let cap: usize = self.mask +% 1
+        if cap > keysLen || cap > valsLen || cap > statesLen { throw .tableFull }
+    }
+
+    /// Inserts or overwrites `(key, value)` in the table, throwing `MapError.tableFull` if saturated
+    /// or `MapError.invalidMask` if `self.mask + 1` is not a power of two.
     pub fun put(
         mut self, mut keys: Span<K>, mut vals: Span<V>, mut states: Span<u8>,
         key: K, value: V
     ) throws(MapError)
     spec {
-        requires self.mask <= 1_000_000_000 && self.count <= 1_000_000_000
+        requires self.mask <= 1_000_000_000 && (self.mask & (self.mask +% 1)) == 0
+        requires self.count <= 1_000_000_000
         requires self.mask + 1 <= keys.count && self.mask + 1 <= vals.count && self.mask + 1 <= states.count
     } {
+        try self.checkValidAndFit(keysLen: keys.count, valsLen: vals.count, statesLen: states.count)
         let cap: usize = self.mask + 1
-        if cap > keys.count || cap > vals.count || cap > states.count { throw .tableFull }
         let start: usize = HashMap<K, V>.slotIndex(self.hashOf(key), capacityMask: self.mask)
         var firstTombstone: usize = cap
         for step in 0..cap {
             let idx: usize = (start +% step) & self.mask
             let st: u8 = states[idx]
-            if st == 1 && keys[idx] == key {
-                vals[idx] = value
-                return
-            }
+            if st == 1 && keys[idx] == key { vals[idx] = value; return }
             if st == 2 && firstTombstone == cap { firstTombstone = idx }
             if st == 0 {
                 let dst: usize = firstTombstone < cap ? firstTombstone : idx
@@ -117,9 +120,10 @@ pub struct HashMap<K, V> {
         self, _ keys: Span<K>, _ vals: Span<V>, _ states: Span<u8>, key: K
     ) throws(MapError) -> V
     spec {
-        requires self.mask <= 1_000_000_000
+        requires self.mask <= 1_000_000_000 && (self.mask & (self.mask +% 1)) == 0
         requires self.mask + 1 <= keys.count && self.mask + 1 <= vals.count && self.mask + 1 <= states.count
     } {
+        if (self.mask & (self.mask +% 1)) != 0 { throw .invalidMask }
         let cap: usize = self.mask + 1
         if cap > keys.count || cap > vals.count || cap > states.count { throw .keyNotFound }
         let start: usize = HashMap<K, V>.slotIndex(self.hashOf(key), capacityMask: self.mask)
@@ -135,9 +139,10 @@ pub struct HashMap<K, V> {
     /// Removes `key` via tombstone (`2`), returning `true` if the key existed.
     pub fun remove(mut self, _ keys: Span<K>, mut states: Span<u8>, key: K) -> bool
     spec {
-        requires self.mask <= 1_000_000_000
+        requires self.mask <= 1_000_000_000 && (self.mask & (self.mask +% 1)) == 0
         requires self.mask + 1 <= keys.count && self.mask + 1 <= states.count
     } {
+        if (self.mask & (self.mask +% 1)) != 0 { return false }
         let cap: usize = self.mask + 1
         if cap > keys.count || cap > states.count { return false }
         let start: usize = HashMap<K, V>.slotIndex(self.hashOf(key), capacityMask: self.mask)
@@ -204,6 +209,22 @@ suite "Generic HashMap<K, V> Monomorphization & Typed throws(MapError)" {
         try m32f.put(mut k32, mut vf, mut st2, key: 7, value: 3.25)
         let gotValue: f32 = try m32f.get(k32, vf, st2, key: 7)
 
-        v1 == 9999 && v2 == 2002 && rm && m64.count == 1 && missingCaught && gotValue == 3.25
+        // Non-power-of-two mask (10) MUST fail closed with MapError.invalidMask instead of silently stranding slots!
+        var badKeys = Span<u64>(capacity: 11)
+        var badVals = Span<u64>(capacity: 11)
+        var badStates = Span<u8>(capacity: 11)
+        for i in 0..11 { badKeys[i] = 0; badVals[i] = 0; badStates[i] = 0 }
+        var badMap: HashMap<u64, u64> = HashMap<u64, u64>.createSeeded(mask: 10, k0: 1, k1: 2)
+        let badRejected: bool = do {
+            try badMap.put(mut badKeys, mut badVals, mut badStates, key: 1, value: 1)
+            false
+        } catch err {
+            switch err {
+                case .invalidMask { true }
+                default { false }
+            }
+        }
+
+        v1 == 9999 && v2 == 2002 && rm && m64.count == 1 && missingCaught && gotValue == 3.25 && badRejected
     }
 }

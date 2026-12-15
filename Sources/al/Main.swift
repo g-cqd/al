@@ -30,6 +30,20 @@ struct AlCLI {
         }
 
         let cmd = args[0]
+        let useProofCache = !args.contains("--no-proof-cache")
+        let proofCachePath = resolveProofCachePath()
+        let wantsProofCache =
+            cmd == "verify" || cmd == "test" || cmd == "build" || cmd == "run" || cmd == "doc"
+            || cmd == "coverage" || cmd == "audit" || cmd == "obligations"
+        if useProofCache && wantsProofCache {
+            ProofCache.shared.load(fromPath: proofCachePath)
+        }
+        defer {
+            if useProofCache && wantsProofCache, ProofCache.shared.stats.misses > 0 {
+                try? ProofCache.shared.save(toPath: proofCachePath)
+            }
+        }
+
         if await dispatchSubcommand(cmd, rest: Array(args.dropFirst())) {
             return
         }
@@ -37,16 +51,6 @@ struct AlCLI {
         guard args.count >= 2 else {
             printUsage()
             exit(1)
-        }
-        let useProofCache = !args.contains("--no-proof-cache")
-        let proofCachePath = resolveProofCachePath()
-        if useProofCache, cmd == "verify" || cmd == "test" || cmd == "build" || cmd == "run" || cmd == "doc" {
-            ProofCache.shared.load(fromPath: proofCachePath)
-        }
-        defer {
-            if useProofCache, ProofCache.shared.stats.misses > 0 {
-                try? ProofCache.shared.save(toPath: proofCachePath)
-            }
         }
         if cmd == "test" || cmd == "lint" || cmd == "check" || cmd == "verify", isDirectory(args[1]) {
             runDirectoryCommand(

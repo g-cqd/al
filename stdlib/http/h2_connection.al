@@ -90,7 +90,7 @@ pub struct HTTP2Connection {
 
     /// Applies an incoming peer SETTINGS frame payload (`length % 6 == 0`).
     pub fun applyPeerSettings(mut self, _ payload: Span<u8>, at offset: usize, length: usize) -> u32
-    spec { effects no_alloc, no_recursion; requires offset <= 1_000_000 && length <= 65_536 && offset + length <= payload.count } {
+    spec { effects no_alloc, no_recursion; requires offset <= 1_000_010 && length <= 65_536 && offset + length <= payload.count } {
         if (length % 6) != 0 { return HTTP2ErrorCode.frameSizeError() }
         let entryCount: usize = length / 6
         for i in 0..entryCount {

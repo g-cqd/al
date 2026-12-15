@@ -120,6 +120,19 @@ extension Verifier {
             return (summary, subEnv)
         }
 
+        if !call.selfBindings.isEmpty,
+            let summary = tryInstanceModularSummary(
+                call: call,
+                callerEnv: env,
+                mutSpanOutArgs: mutSpanOutArgs,
+                subEnv: &subEnv,
+                ctx: &ctx,
+                hint: hint
+            )
+        {
+            return (summary, subEnv)
+        }
+
         // Check `callee_requires` at inlined call sites ONLY when the caller is not already guaranteed
         // by inlining the body's own safety obligations: specifically when the callee has explicit
         // `requires` predicates (e.g., refinement subtypes `Port` where `p >= 1`). Note that
@@ -448,7 +461,7 @@ extension Verifier {
 
     /// Verus/Dafny/SPARK-style modular contract abstraction: asserts callee `requires` at call site
     /// and assumes callee `ensures` on a fresh result symbol instead of re-blasting deep callee bodies.
-    private static func bodyNeedsModularAbstraction(_ body: BlockExpr) -> Bool {
+    static func bodyNeedsModularAbstraction(_ body: BlockExpr) -> Bool {
         if body.statements.count >= 8 { return true }
         for stmt in body.statements {
             switch stmt {

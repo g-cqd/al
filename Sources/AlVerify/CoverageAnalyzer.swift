@@ -1,7 +1,9 @@
 internal import AemiJSON
 internal import AlCheck
 internal import AlParse
+internal import Dispatch
 internal import Foundation
+internal import Synchronization
 
 /// Honest classification of a function or session's verification state (zero greenwashing).
 public enum ProofCategory: String, Sendable, Equatable, Codable {
@@ -152,9 +154,18 @@ public enum CoverageAnalyzer {
             parsedEntries.append((path, rel, parsed))
         }
 
-        var reports: [FileCoverageReport] = []
-        for entry in parsedEntries {
-            reports.append(analyzeSingle(entry: entry, globalCalledNames: globalCalledNames))
+        let entries = parsedEntries
+        let calledNames = globalCalledNames
+        let reports: [FileCoverageReport]
+        if entries.count <= 1 {
+            reports = entries.map { analyzeSingle(entry: $0, globalCalledNames: calledNames) }
+        } else {
+            let slots = Mutex<[FileCoverageReport?]>(Array(repeating: nil, count: entries.count))
+            DispatchQueue.concurrentPerform(iterations: entries.count) { idx in
+                let report = analyzeSingle(entry: entries[idx], globalCalledNames: calledNames)
+                slots.withLock { $0[idx] = report }
+            }
+            reports = slots.withLock { $0.compactMap(\.self) }
         }
 
         return WorkspaceCoverageReport(

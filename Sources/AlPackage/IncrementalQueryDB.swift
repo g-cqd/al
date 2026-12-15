@@ -127,12 +127,20 @@ public final class IncrementalQueryDB: @unchecked Sendable {
         )
     }
 
+    /// Sound transitive Salsa green check: walks the full import closure of `slot` via iterative DFS
+    /// with a `visited` cycle guard so any transitive upstream interface change (`C -> B -> A` when `A`
+    /// changes before `B` is re-queried) immediately invalidates `slot`.
     private func areDependenciesGreen(_ slot: FileSlot) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        for imp in slot.imports {
-            if let depPath = moduleToPath[imp], let dep = files[depPath] {
-                if dep.changedAt > slot.verifiedAt { return false }
+        var visited: Set<String> = []
+        var stack: [String] = slot.imports
+        while let imp = stack.popLast() {
+            guard visited.insert(imp).inserted else { continue }
+            guard let depPath = moduleToPath[imp], let dep = files[depPath] else { continue }
+            if dep.changedAt > slot.verifiedAt { return false }
+            for nextImp in dep.imports where !visited.contains(nextImp) {
+                stack.append(nextImp)
             }
         }
         return true
