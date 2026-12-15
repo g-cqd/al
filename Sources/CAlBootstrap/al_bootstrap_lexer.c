@@ -382,14 +382,9 @@ AL_INTERNAL bool matchesInterp(al_span_u8 src, size_t pos, size_t hashes) {
     }
     {
         const size_t __al_end_h = (hashes);
-        size_t h = (1);
-        if (h <= __al_end_h) {
-            for (;;) {
-                if (src.ptr[(pos + h)] != 35) {
-                    return false;
-                }
-                if (h == __al_end_h) break;
-                ++h;
+        for (size_t h = (1), __al_done_h = 0; !__al_done_h && h <= __al_end_h; __al_done_h = (h == __al_end_h), h += !__al_done_h) {
+            if (src.ptr[(pos + h)] != 35) {
+                return false;
             }
         }
     }

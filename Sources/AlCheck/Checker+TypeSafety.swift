@@ -84,9 +84,18 @@ extension Checker {
         }
     }
 
+    private static func isPureIntegerLiteral(_ expr: Expr) -> Bool {
+        switch expr {
+            case .intLit, .charLit: return true
+            case .unary(let op, let inner): return op != .not && isPureIntegerLiteral(inner)
+            default: return false
+        }
+    }
+
     static func checkConcreteTypeCompatibility(
         expected: AlType,
         actual: AlType,
+        actualExpr: Expr? = nil,
         what: String,
         ctx: inout FunctionContext
     ) {
@@ -139,6 +148,8 @@ extension Checker {
                     ctx.error("type mismatch in \(what): expected '\(lhs)', got '\(rn)'")
                 }
             default:
+                if rhs.canLosslesslyWiden(to: lhs) { return }
+                if let expr = actualExpr, isPureIntegerLiteral(expr), lhs.isInt { return }
                 if let lhsCat = ValueCategory(lhs), let rhsCat = ValueCategory(rhs), lhsCat != rhsCat {
                     ctx.error(
                         "type mismatch in \(what): expected \(lhsCat.description), got \(rhsCat.description)"

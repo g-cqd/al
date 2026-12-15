@@ -15,6 +15,7 @@ public enum SwiftBindgenWrapper {
         let swiftParams: [String]
         let cCallArgs: [String]
         let setupLines: [String]
+        let secretByteWraps: [String]
     }
 
     public static func generate(
@@ -84,8 +85,8 @@ public enum SwiftBindgenWrapper {
                 }
             }
 
-            public func withUnsafeBytes<R>(_ body: (UnsafeBufferPointer<UInt8>) -> R) -> R {
-                body(UnsafeBufferPointer(start: ptr, count: count))
+            public func withUnsafeBytes<R, E: Error>(_ body: (UnsafeBufferPointer<UInt8>) throws(E) -> R) throws(E) -> R {
+                try body(UnsafeBufferPointer(start: ptr, count: count))
             }
 
             deinit {
@@ -144,6 +145,9 @@ public enum SwiftBindgenWrapper {
         let prefix = methodPrefix(fn: fn)
         let throwsClause: String
         if let thrownTy = sig.thrownType, case .enumType(let eName) = thrownTy.unwrappedSecret {
+            // Only unit enums have a 1-byte raw tag ABI in C thunks (`out_err: uint8_t`).
+            let hasPayloads = ctx.checked.enumLayouts[eName]?.cases.contains { $0.payloadType != nil } ?? false
+            guard !hasPayloads else { return "" }
             throwsClause = " throws(\(eName))"
         } else {
             throwsClause = ""
@@ -154,36 +158,28 @@ public enum SwiftBindgenWrapper {
             "\(ctx.indent)\(prefix) \(fn.name)(\(prepared.swiftParams.joined(separator: ", ")))\(throwsClause)\(retSwift) {"
         )
         for l in prepared.setupLines { lines.append("\(ctx.indent)    \(l)") }
-        lines.append(
-            contentsOf: emitSwiftBody(
-                cSym: cSym,
-                sig: sig,
-                cCallArgs: prepared.cCallArgs,
-                retIsStruct: retIsStruct,
-                ctx: ctx
-            )
+        let bodyLines = emitSwiftBody(
+            cSym: cSym,
+            sig: sig,
+            cCallArgs: prepared.cCallArgs,
+            retIsStruct: retIsStruct,
+            ctx: ctx
         )
+        if prepared.secretByteWraps.isEmpty {
+            lines.append(contentsOf: bodyLines)
+        } else {
+            lines.append(
+                contentsOf: wrapWithSecretByteScopes(
+                    wraps: prepared.secretByteWraps,
+                    bodyLines: bodyLines,
+                    hasReturn: sig.returnType != .void,
+                    isThrowing: !throwsClause.isEmpty,
+                    indent: ctx.indent
+                )
+            )
+        }
         lines.append("\(ctx.indent)}\n")
         return lines.joined(separator: "\n") + "\n"
-    }
-
-    private static func methodPrefix(fn: FunctionDecl) -> String {
-        guard let first = fn.params.first, first.name == "self" else { return "public static func" }
-        switch first.mode {
-            case .move: return "public consuming func"
-            case .mut: return "public mutating func"
-            case .borrow, .out, .comptime: return "public func"
-        }
-    }
-
-    private static func resolveSwiftReturn(_ retType: AlType, ctx: FnEmitContext) -> (String, String?)? {
-        if retType == .void { return ("", nil) }
-        if let sName = SwiftBindgenHeader.structName(retType), ctx.checked.structLayouts[sName] != nil {
-            guard ctx.useCABIThunks else { return nil }
-            return (" -> \(sName)", sName)
-        }
-        guard let st = swiftScalarType(retType) else { return nil }
-        return (" -> \(st)", nil)
     }
 
     private static func prepareSwiftParams(
@@ -200,6 +196,7 @@ public enum SwiftBindgenWrapper {
         var swiftParams: [String] = []
         var cCallArgs: [String] = []
         var setupLines: [String] = []
+        var secretByteWraps: [String] = []
 
         if hasSelf, ownerStruct != nil {
             guard ctx.useCABIThunks else { return nil }
@@ -214,17 +211,16 @@ public enum SwiftBindgenWrapper {
                 guard let sElem = swiftScalarType(elem) else { return nil }
                 let isSecretByteSpan = (ty.isSecret || elem.isSecret) && elem.unwrappedSecret == .u8 && p.mode != .mut
                 if isSecretByteSpan {
-                    // Wire `AlSecretBytes` (~Copyable zeroizing buffer) for `secret Span<u8>` parameters!
+                    // Borrow `AlSecretBytes` directly inside scoped `withUnsafeBytes` (zero heap copy, zero dangling ptr!).
                     swiftParams.append("\(paramPrefix): borrowing AlSecretBytes")
-                    setupLines.append(
-                        "let \(p.name)_copy = AlSecretBytes(copying: \(p.name).withUnsafeBytes { Array($0) })"
-                    )
+                    secretByteWraps.append(p.name)
+                    let bufVar = "__al_sec_\(p.name)"
                     if ctx.useCABIThunks {
-                        cCallArgs.append("\(p.name)_copy.withUnsafeBytes { $0.baseAddress }")
-                        cCallArgs.append("Int(\(p.name)_copy.count)")
+                        cCallArgs.append("\(bufVar).baseAddress")
+                        cCallArgs.append("Int(\(bufVar).count)")
                     } else {
                         cCallArgs.append(
-                            "al_span_u8(ptr: UnsafeMutablePointer(mutating: \(p.name)_copy.withUnsafeBytes { $0.baseAddress }), count: \(p.name)_copy.count)"
+                            "al_span_u8(ptr: UnsafeMutablePointer(mutating: \(bufVar).baseAddress), count: \(bufVar).count)"
                         )
                     }
                 } else {
@@ -259,7 +255,12 @@ public enum SwiftBindgenWrapper {
                 return nil
             }
         }
-        return PreparedParams(swiftParams: swiftParams, cCallArgs: cCallArgs, setupLines: setupLines)
+        return PreparedParams(
+            swiftParams: swiftParams,
+            cCallArgs: cCallArgs,
+            setupLines: setupLines,
+            secretByteWraps: secretByteWraps
+        )
     }
 
     private static func emitSwiftBody(
@@ -311,6 +312,48 @@ public enum SwiftBindgenWrapper {
 }
 
 extension SwiftBindgenWrapper {
+    private static func methodPrefix(fn: FunctionDecl) -> String {
+        guard let first = fn.params.first, first.name == "self" else { return "public static func" }
+        switch first.mode {
+            case .move: return "public consuming func"
+            case .mut: return "public mutating func"
+            case .borrow, .out, .comptime: return "public func"
+        }
+    }
+
+    private static func resolveSwiftReturn(_ retType: AlType, ctx: FnEmitContext) -> (String, String?)? {
+        if retType == .void { return ("", nil) }
+        if let sName = SwiftBindgenHeader.structName(retType), ctx.checked.structLayouts[sName] != nil {
+            guard ctx.useCABIThunks else { return nil }
+            return (" -> \(sName)", sName)
+        }
+        guard let st = swiftScalarType(retType) else { return nil }
+        return (" -> \(st)", nil)
+    }
+
+    private static func wrapWithSecretByteScopes(
+        wraps: [String],
+        bodyLines: [String],
+        hasReturn: Bool,
+        isThrowing: Bool,
+        indent: String
+    ) -> [String] {
+        var out: [String] = []
+        var curPad = "\(indent)    "
+        for (idx, secParam) in wraps.enumerated() {
+            let prefixRet = (idx == 0 && hasReturn) ? "return " : ""
+            let tryPrefix = (idx == 0 && isThrowing) ? "try " : ""
+            out.append("\(curPad)\(prefixRet)\(tryPrefix)\(secParam).withUnsafeBytes { __al_sec_\(secParam) in")
+            curPad += "    "
+        }
+        let extraPad = String(repeating: "    ", count: wraps.count)
+        for bl in bodyLines { out.append(extraPad + bl) }
+        for idx in stride(from: wraps.count - 1, through: 0, by: -1) {
+            out.append("\(indent)\(String(repeating: "    ", count: idx + 1))}")
+        }
+        return out
+    }
+
     private static func emitSwiftEnum(_ ed: EnumDecl) -> String {
         let hasPayload = ed.cases.contains { !$0.payload.isEmpty }
         if !hasPayload {

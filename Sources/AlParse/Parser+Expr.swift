@@ -89,7 +89,15 @@ extension Parser {
 
     mutating func parsePostfixSuffix(startingWith initial: Expr) throws(ParseError) -> Expr {
         var expr = initial
+        var chainSteps = 0
         while true {
+            chainSteps += 1
+            if chainSteps > 256 {
+                throw ParseError(
+                    message: "maximum postfix expression chain depth (256) exceeded",
+                    offset: current.offset
+                )
+            }
             if current.kind == .dot {
                 advance()
                 expr = .member(base: expr, name: try expectIdent("member name"))
@@ -303,6 +311,11 @@ extension Parser {
             case .ident:
                 if isIdent("do"), peek().kind == .lBrace {
                     return try parseDoCatchExpr()
+                }
+                if isIdent("unsafe"), peek().kind == .lBrace {
+                    advance()
+                    let b = try parseBlockIterative()
+                    return .block(BlockExpr(statements: b.statements, trailingExpr: b.trailingExpr, isUnsafe: true))
                 }
                 return .ident(text(advance()))
             case .dot: return try parseContextualPrimary()

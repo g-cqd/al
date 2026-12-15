@@ -14,6 +14,8 @@ public struct Parser: Sendable {
     private static let maxTypeNestingDepth = 128
     private static let maxOptionalChainDepth = 16
     var typeDepth: Int = 0
+    var exprDepth: Int = 0
+    private static let maxExprASTDepth = 256
 
     mutating func enterRecursion() throws(ParseError) {
         depth += 1

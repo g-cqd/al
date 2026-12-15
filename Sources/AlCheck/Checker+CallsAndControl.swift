@@ -404,7 +404,13 @@ extension Checker {
             case .eq, .ne, .lt, .le, .gt, .ge, .and, .or, .imply, .equiv:
                 baseResult = .bool
             default:
-                baseResult = lt.unwrappedSecret
+                let lu = lt.unwrappedSecret
+                let ru = rt.unwrappedSecret
+                if lu.canLosslesslyWiden(to: ru) {
+                    baseResult = ru
+                } else {
+                    baseResult = lu
+                }
         }
         var out = anySecret ? AlType.secret(baseResult) : baseResult
         if anyUntrusted { out = .untrusted(out) }

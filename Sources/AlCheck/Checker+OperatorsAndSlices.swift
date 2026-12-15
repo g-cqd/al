@@ -331,7 +331,7 @@ extension Checker {
             ctx.flushPreStmts(into: &outStmts)
             return rewritten
         }
-        return BlockExpr(statements: outStmts, trailingExpr: trailing)
+        return BlockExpr(statements: outStmts, trailingExpr: trailing, isUnsafe: block.isUnsafe)
     }
 
     static func bindInferred(

@@ -188,7 +188,7 @@ extension Checker {
         }
         let endCtx = ctx.withEnv(localEnv)
         let newTrailing = block.trailingExpr.map { rewriteOverloadExpr($0, ctx: endCtx, expectedType: returnType) }
-        return BlockExpr(statements: newStmts, trailingExpr: newTrailing)
+        return BlockExpr(statements: newStmts, trailingExpr: newTrailing, isUnsafe: block.isUnsafe)
     }
 
     private static func rewriteOverloadStmt(

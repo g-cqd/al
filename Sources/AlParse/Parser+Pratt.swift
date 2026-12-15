@@ -10,14 +10,23 @@ extension Parser {
         case tryWrap
         case binary(op: BinaryOp, prec: Int, lhs: Expr)
         case range(inclusive: Bool, lhs: Expr)
+        case ternaryThen(cond: Expr)
+        case ternaryElse(cond: Expr, thenExpr: Expr)
     }
 
     /// Fully iterative (heap-stack, ZERO Swift call-stack recursion) Pratt expression parser!
-    /// Handles arbitrarily nested parentheses `((((...))))`, unary chains `----x`, and binary
-    /// precedence ladders without overflowing 512 KB cooperative/LSP worker thread stacks.
+    /// Handles arbitrarily nested parentheses `((((...))))`, unary chains `----x`, ternary ladders
+    /// `c ? 1 : c ? 1 : ...`, and binary precedence ladders without overflowing 512 KB cooperative
+    /// or LSP worker thread stacks.
     mutating func parseExpr(minPrec: Int = 1) throws(ParseError) -> Expr {
+        exprDepth += 1
+        if exprDepth > 96 {
+            throw ParseError(message: "maximum expression nesting depth (96) exceeded", offset: current.offset)
+        }
+        defer { exprDepth -= 1 }
         var opStack: [ExprOpFrame] = []
         var lhs: Expr
+        var binarySteps = 0
 
         parseOperand: while true {
             pushPrefixFrames(into: &opStack)
@@ -25,10 +34,15 @@ extension Parser {
 
             while true {
                 foldPrefixFrames(into: &lhs, opStack: &opStack)
-                let levelMinPrec = hasOpenParen(in: opStack) ? 1 : minPrec
+                let levelMinPrec = frameMinPrec(in: opStack, defaultMinPrec: minPrec)
 
                 if !(current.newlineBefore && !isContinuationToken(current.kind)) {
-                    let step = try stepInfixOperator(lhs: &lhs, opStack: &opStack, levelMinPrec: levelMinPrec)
+                    let step = try stepInfixOperator(
+                        lhs: &lhs,
+                        opStack: &opStack,
+                        levelMinPrec: levelMinPrec,
+                        binarySteps: &binarySteps
+                    )
                     switch step {
                         case .continueOperand: continue parseOperand
                         case .continueInfix: continue
@@ -37,11 +51,29 @@ extension Parser {
                 }
 
                 foldBinaryOps(into: &lhs, opStack: &opStack, minPrec: 0)
-                if let top = opStack.last, case .lparen = top {
-                    opStack.removeLast()
-                    try expect(.rParen, "')'")
-                    lhs = try parsePostfixSuffix(startingWith: lhs)
-                    continue
+                if let top = opStack.last {
+                    switch top {
+                        case .lparen:
+                            opStack.removeLast()
+                            try expect(.rParen, "')'")
+                            lhs = try parsePostfixSuffix(startingWith: lhs)
+                            continue
+                        case .ternaryThen(let cond):
+                            opStack.removeLast()
+                            try expect(.colon, "':' in ternary expression")
+                            opStack.append(.ternaryElse(cond: cond, thenExpr: lhs))
+                            continue parseOperand
+                        case .ternaryElse(let cond, let thenExpr):
+                            opStack.removeLast()
+                            lhs = .ifExpr(
+                                cond: cond,
+                                thenBranch: BlockExpr(statements: [], trailingExpr: thenExpr),
+                                elseBranch: BlockExpr(statements: [], trailingExpr: lhs)
+                            )
+                            continue
+                        default:
+                            break
+                    }
                 }
                 return lhs
             }
@@ -55,9 +87,15 @@ extension Parser {
     }
 
     mutating func parsePrattContinuation(initialLHS: Expr, minPrec: Int = 1) throws(ParseError) -> Expr {
+        exprDepth += 1
+        if exprDepth > 96 {
+            throw ParseError(message: "maximum expression nesting depth (96) exceeded", offset: current.offset)
+        }
+        defer { exprDepth -= 1 }
         var opStack: [ExprOpFrame] = []
         var lhs = initialLHS
         var needOperand = false
+        var binarySteps = 0
 
         while true {
             if needOperand {
@@ -65,11 +103,17 @@ extension Parser {
                 lhs = try parsePostfix()
                 needOperand = false
             }
+
             foldPrefixFrames(into: &lhs, opStack: &opStack)
-            let levelMinPrec = hasOpenParen(in: opStack) ? 1 : minPrec
+            let levelMinPrec = frameMinPrec(in: opStack, defaultMinPrec: minPrec)
 
             if !(current.newlineBefore && !isContinuationToken(current.kind)) {
-                let step = try stepInfixOperator(lhs: &lhs, opStack: &opStack, levelMinPrec: levelMinPrec)
+                let step = try stepInfixOperator(
+                    lhs: &lhs,
+                    opStack: &opStack,
+                    levelMinPrec: levelMinPrec,
+                    binarySteps: &binarySteps
+                )
                 switch step {
                     case .continueOperand:
                         needOperand = true
@@ -82,27 +126,52 @@ extension Parser {
             }
 
             foldBinaryOps(into: &lhs, opStack: &opStack, minPrec: 0)
-            if let top = opStack.last, case .lparen = top {
-                opStack.removeLast()
-                try expect(.rParen, "')'")
-                lhs = try parsePostfixSuffix(startingWith: lhs)
-                continue
+            if let top = opStack.last {
+                switch top {
+                    case .lparen:
+                        opStack.removeLast()
+                        try expect(.rParen, "')'")
+                        lhs = try parsePostfixSuffix(startingWith: lhs)
+                        continue
+                    case .ternaryThen(let cond):
+                        opStack.removeLast()
+                        try expect(.colon, "':' in ternary expression")
+                        opStack.append(.ternaryElse(cond: cond, thenExpr: lhs))
+                        needOperand = true
+                        continue
+                    case .ternaryElse(let cond, let thenExpr):
+                        opStack.removeLast()
+                        lhs = .ifExpr(
+                            cond: cond,
+                            thenBranch: BlockExpr(statements: [], trailingExpr: thenExpr),
+                            elseBranch: BlockExpr(statements: [], trailingExpr: lhs)
+                        )
+                        continue
+                    default:
+                        break
+                }
             }
             return lhs
         }
     }
 
     private mutating func pushPrefixFrames(into opStack: inout [ExprOpFrame]) {
-        while let frame = nextPrefixFrame() {
-            opStack.append(frame)
+        while true {
+            if current.kind == .lParen {
+                advance()
+                opStack.append(.lparen)
+                continue
+            }
+            if let frame = nextPrefixOpFrame() {
+                opStack.append(frame)
+                continue
+            }
+            break
         }
     }
 
-    private mutating func nextPrefixFrame() -> ExprOpFrame? {
+    private mutating func nextPrefixOpFrame() -> ExprOpFrame? {
         switch current.kind {
-            case .lParen:
-                advance()
-                return .lparen
             case .minus:
                 advance()
                 return .unary(.neg)
@@ -150,24 +219,36 @@ extension Parser {
                 case .tryWrap:
                     opStack.removeLast()
                     lhs = .tryExpr(lhs)
-                case .lparen, .binary, .range:
+                case .lparen, .binary, .range, .ternaryThen, .ternaryElse:
                     return
             }
         }
     }
 
-    private func hasOpenParen(in opStack: [ExprOpFrame]) -> Bool {
-        opStack.contains {
-            if case .lparen = $0 { return true }
-            return false
+    private func frameMinPrec(in opStack: [ExprOpFrame], defaultMinPrec: Int) -> Int {
+        for frame in opStack.reversed() {
+            switch frame {
+                case .lparen, .ternaryThen: return 1
+                case .ternaryElse: return 2
+                default: continue
+            }
         }
+        return defaultMinPrec
     }
 
     private mutating func stepInfixOperator(
         lhs: inout Expr,
         opStack: inout [ExprOpFrame],
-        levelMinPrec: Int
+        levelMinPrec: Int,
+        binarySteps: inout Int
     ) throws(ParseError) -> InfixStep {
+        binarySteps += 1
+        if binarySteps > 512 {
+            throw ParseError(
+                message: "maximum binary/infix expression chain depth (512) exceeded",
+                offset: current.offset
+            )
+        }
         if current.kind == .kwAs, 11 >= levelMinPrec {
             advance()
             lhs = .cast(lhs, try parseType())
@@ -176,15 +257,8 @@ extension Parser {
         if current.kind == .question, !current.adjacentPrev, 2 >= levelMinPrec {
             foldBinaryOps(into: &lhs, opStack: &opStack, minPrec: 3)
             advance()
-            let thenExpr = try parseExpr(minPrec: 1)
-            try expect(.colon, "':' in ternary expression")
-            let elseExpr = try parseExpr(minPrec: 2)
-            lhs = .ifExpr(
-                cond: lhs,
-                thenBranch: BlockExpr(statements: [], trailingExpr: thenExpr),
-                elseBranch: BlockExpr(statements: [], trailingExpr: elseExpr)
-            )
-            return .continueInfix
+            opStack.append(.ternaryThen(cond: lhs))
+            return .continueOperand
         }
         if current.kind == .dotDot || current.kind == .dotDotEq, peek().kind != .rBracket, 6 >= levelMinPrec {
             foldBinaryOps(into: &lhs, opStack: &opStack, minPrec: 7)

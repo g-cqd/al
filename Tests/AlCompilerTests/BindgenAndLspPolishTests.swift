@@ -43,7 +43,8 @@ struct BindgenAndLspPolishTests {
             useCABIThunks: true
         )
         #expect(swift.contains("key: borrowing AlSecretBytes"))
-        #expect(swift.contains("AlSecretBytes(copying:"))
+        #expect(swift.contains("key.withUnsafeBytes { __al_sec_key in"))
+        #expect(!swift.contains("Array($0)"))
         #expect(swift.contains("case header(len: UInt32)"))
         #expect(swift.contains("case body(UInt64)"))
         #expect(swift.contains("case done"))

@@ -6,7 +6,7 @@ internal import AlLex
 extension Parser {
     enum BlockContainer {
         case root
-        case blockExpr
+        case blockExpr(isUnsafe: Bool)
         case deferStmt(onError: Bool)
         case forRange(binding: String, start: Expr, end: Expr, inclusive: Bool, invariant: Expr?, limit: Expr?)
         case forIn(binding: String, collection: Expr, invariant: Expr?, limit: Expr?)
@@ -177,8 +177,11 @@ extension Parser {
             container = try parseForHeaderIterative()
         } else if current.kind == .kwDefer {
             container = .deferStmt(onError: try parseDeferHeader())
+        } else if isIdent("unsafe") && peek().kind == .lBrace {
+            advance()
+            container = .blockExpr(isUnsafe: true)
         } else if current.kind == .lBrace && !isClosureHeader() {
-            container = .blockExpr
+            container = .blockExpr(isUnsafe: false)
         } else {
             return nil
         }
@@ -195,83 +198,87 @@ extension Parser {
         switch kind {
             case .root:
                 return .block(completed)
-            case .blockExpr:
-                try finishChildStmt(.expr(.block(completed)), into: &frames)
-                return nil
+            case .blockExpr(let isUnsafe):
+                let blk =
+                    isUnsafe
+                    ? BlockExpr(statements: completed.statements, trailingExpr: completed.trailingExpr, isUnsafe: true)
+                    : completed
+                try finishChildStmt(.expr(.block(blk)), into: &frames)
             case .deferStmt(let onErr):
                 try finishChildStmt(.deferStmt(onError: onErr, body: completed), into: &frames)
-                return nil
             case .forRange(let b, let s, let e, let inc, let inv, let lim):
-                let stmt = Stmt.forRange(
-                    ForRangeStmt(
-                        binding: b,
-                        start: s,
-                        end: e,
-                        inclusive: inc,
-                        invariant: inv,
-                        limit: lim,
-                        body: completed
-                    )
+                let stmt = ForRangeStmt(
+                    binding: b,
+                    start: s,
+                    end: e,
+                    inclusive: inc,
+                    invariant: inv,
+                    limit: lim,
+                    body: completed
                 )
-                try finishChildStmt(stmt, into: &frames)
-                return nil
+                try finishChildStmt(.forRange(stmt), into: &frames)
             case .forIn(let b, let coll, let inv, let lim):
-                let stmt = Stmt.forIn(
-                    ForInStmt(binding: b, collection: coll, invariant: inv, limit: lim, body: completed)
+                try finishChildStmt(
+                    .forIn(ForInStmt(binding: b, collection: coll, invariant: inv, limit: lim, body: completed)),
+                    into: &frames
                 )
-                try finishChildStmt(stmt, into: &frames)
-                return nil
             case .forCond(let cond, let inv, let lim):
-                let stmt = Stmt.forCond(ForCondStmt(cond: cond, invariant: inv, limit: lim, body: completed))
-                try finishChildStmt(stmt, into: &frames)
-                return nil
-            case .ifThen(let cond, let chain, let isExprRoot):
-                return try completeIfThen(
-                    cond: cond,
-                    thenBlock: completed,
-                    chain: chain,
-                    isExprRoot: isExprRoot,
-                    frames: &frames
+                try finishChildStmt(
+                    .forCond(ForCondStmt(cond: cond, invariant: inv, limit: lim, body: completed)),
+                    into: &frames
                 )
-            case .ifElse(let cond, let thenBlock, let chain, let isExprRoot):
-                var expr = Expr.ifExpr(cond: cond, thenBranch: thenBlock, elseBranch: completed)
-                for (c, t) in chain.reversed() {
-                    expr = .ifExpr(cond: c, thenBranch: t, elseBranch: BlockExpr(statements: [], trailingExpr: expr))
-                }
-                if isExprRoot { return .expr(expr) }
-                let fullExpr = try maybeContinueInfix(expr)
-                try finishChildStmt(.expr(fullExpr), into: &frames)
-                return nil
-            case .ifLetThen(let binding, let subject, let isExprRoot):
-                return try completeIfLetThen(
-                    binding: binding,
-                    subject: subject,
-                    thenBlock: completed,
-                    isExprRoot: isExprRoot,
-                    frames: &frames
-                )
-            case .ifLetElse(let binding, let subject, let thenBlock, let isExprRoot):
-                return try completeIfLetElse(
-                    binding: binding,
-                    subject: subject,
-                    thenBlock: thenBlock,
+            case .ifThen(let c, let ch, let root):
+                return try completeIfThen(cond: c, thenBlock: completed, chain: ch, isExprRoot: root, frames: &frames)
+            case .ifElse(let c, let tb, let ch, let root):
+                return try completeIfElse(
+                    cond: c,
+                    thenBlock: tb,
                     elseBlock: completed,
-                    isExprRoot: isExprRoot,
+                    chain: ch,
+                    isExprRoot: root,
                     frames: &frames
                 )
-            case .guardElse(let cond, let offset):
-                try finishGuardElse(cond: cond, offset: offset, completed: completed, frames: &frames)
-                return nil
-            case .guardLetElse(let binding, let subject, let offset):
-                try finishGuardLetElse(
-                    binding: binding,
-                    subject: subject,
-                    offset: offset,
-                    completed: completed,
+            case .ifLetThen(let b, let s, let root):
+                return try completeIfLetThen(
+                    binding: b,
+                    subject: s,
+                    thenBlock: completed,
+                    isExprRoot: root,
                     frames: &frames
                 )
-                return nil
+            case .ifLetElse(let b, let s, let tb, let root):
+                return try completeIfLetElse(
+                    binding: b,
+                    subject: s,
+                    thenBlock: tb,
+                    elseBlock: completed,
+                    isExprRoot: root,
+                    frames: &frames
+                )
+            case .guardElse(let c, let off):
+                try finishGuardElse(cond: c, offset: off, completed: completed, frames: &frames)
+            case .guardLetElse(let b, let s, let off):
+                try finishGuardLetElse(binding: b, subject: s, offset: off, completed: completed, frames: &frames)
         }
+        return nil
+    }
+
+    private mutating func completeIfElse(
+        cond: Expr,
+        thenBlock: BlockExpr,
+        elseBlock: BlockExpr,
+        chain: [(cond: Expr, thenBranch: BlockExpr)],
+        isExprRoot: Bool,
+        frames: inout [BlockFrame]
+    ) throws(ParseError) -> BlockMachineResult? {
+        var expr = Expr.ifExpr(cond: cond, thenBranch: thenBlock, elseBranch: elseBlock)
+        for (c, t) in chain.reversed() {
+            expr = .ifExpr(cond: c, thenBranch: t, elseBranch: BlockExpr(statements: [], trailingExpr: expr))
+        }
+        if isExprRoot { return .expr(expr) }
+        let fullExpr = try maybeContinueInfix(expr)
+        try finishChildStmt(.expr(fullExpr), into: &frames)
+        return nil
     }
 
     static func blockExitsScope(_ block: BlockExpr) -> Bool {

@@ -64,15 +64,15 @@ extension CEmitter {
         var bodyCtx = ctx
         bodyCtx.varTypes[loop.binding] = .usize
         if loop.inclusive {
+            // Overflow-free inclusive loop (`0..=SIZE_MAX` terminates cleanly AND `continue;` runs the step!).
+            let doneVar = "__al_done_\(loop.binding)"
+            let endVar = "__al_end_\(loop.binding)"
             var out = "\(indent){\n"
-            out += "\(indent)    const size_t __al_end_\(loop.binding) = (\(end));\n"
-            out += "\(indent)    size_t \(loop.binding) = (\(start));\n"
-            out += "\(indent)    if (\(loop.binding) <= __al_end_\(loop.binding)) {\n"
-            out += "\(indent)        for (;;) {\n"
-            out += emitBlock(loop.body, indent: indent + "            ", isReturn: false, ctx: bodyCtx)
-            out += "\(indent)            if (\(loop.binding) == __al_end_\(loop.binding)) break;\n"
-            out += "\(indent)            ++\(loop.binding);\n"
-            out += "\(indent)        }\n\(indent)    }\n\(indent)}\n"
+            out += "\(indent)    const size_t \(endVar) = (\(end));\n"
+            out +=
+                "\(indent)    for (size_t \(loop.binding) = (\(start)), \(doneVar) = 0; !\(doneVar) && \(loop.binding) <= \(endVar); \(doneVar) = (\(loop.binding) == \(endVar)), \(loop.binding) += !\(doneVar)) {\n"
+            out += emitBlock(loop.body, indent: indent + "        ", isReturn: false, ctx: bodyCtx)
+            out += "\(indent)    }\n\(indent)}\n"
             return out
         }
         var out = "\(indent)for (size_t \(loop.binding) = \(start); \(loop.binding) < \(end); ++\(loop.binding)) {\n"

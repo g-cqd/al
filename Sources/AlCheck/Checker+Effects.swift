@@ -5,9 +5,11 @@ extension Checker {
         let enclosing: String?
         let knownNames: Set<String>
         let fnParamNames: Set<String>
+        var inUnsafeBlock: Bool = false
         var calls: Set<String> = []
         var firstAlloc: String?
         var firstUnsafePrimitive: String?
+        var firstUnguardedUnsafePrimitive: String?
     }
 
     /// Verifies static hard-real-time / avionics effect contracts across the module call graph:
@@ -22,6 +24,7 @@ extension Checker {
         var callGraph: [String: [String]] = [:]
         var directAllocSites: [String: String] = [:]
         var directUnsafeSites: [String: String] = [:]
+        var directUnguardedUnsafeSites: [String: String] = [:]
 
         for item in functions {
             let fnParams = Set(
@@ -38,6 +41,9 @@ extension Checker {
             callGraph[item.name] = state.calls.sorted()
             if let site = state.firstAlloc { directAllocSites[item.name] = site }
             if let raw = state.firstUnsafePrimitive { directUnsafeSites[item.name] = raw }
+            if let unguarded = state.firstUnguardedUnsafePrimitive {
+                directUnguardedUnsafeSites[item.name] = unguarded
+            }
         }
 
         let allocOrigin = propagateAllocOrigins(direct: directAllocSites, callGraph: callGraph)
@@ -55,6 +61,7 @@ extension Checker {
                 ev: FunctionEffectEvidence(
                     ioCaps: ioCapsByFn[item.name],
                     rawSite: directUnsafeSites[item.name],
+                    unguardedRawSite: directUnguardedUnsafeSites[item.name],
                     allocOrigin: allocOrigin[item.name],
                     cycle: cycleByFn[item.name],
                     nonCTCallee: nonCTByFn[item.name]
@@ -67,6 +74,7 @@ extension Checker {
     private struct FunctionEffectEvidence {
         let ioCaps: Set<String>?
         let rawSite: String?
+        let unguardedRawSite: String?
         let allocOrigin: String?
         let cycle: [String]?
         let nonCTCallee: String?
@@ -126,11 +134,12 @@ extension Checker {
             !module.name.starts(with: ["al", "bootstrap"]),
             !module.name.starts(with: ["bootstrap"]),
             !effects.contains(.unsafe),
-            let rawSite = ev.rawSite
+            let rawSite = ev.unguardedRawSite
         {
             diagnostics.append(
                 CheckDiagnostic(
-                    message: "\(module.policy) module requires 'effects unsafe' to use raw primitive '\(rawSite)'",
+                    message:
+                        "\(module.policy) module requires 'effects unsafe' or an 'unsafe { ... }' block to use raw primitive '\(rawSite)'",
                     functionName: item.name
                 )
             )
@@ -157,6 +166,20 @@ extension Checker {
     private static func collectEffectFunctions(
         in module: ModuleFile
     ) -> [EffectFnItem] {
+        // Track names of imported (non-local) generic templates so their monomorphized specializations
+        // (`Array__u64`, `Dictionary__u64__u64`, etc.) inherit imported provenance instead of being
+        // mistaken for user-written code in `safe`/`sealed` RawBuf checks (RT-13 C-1)!
+        var importedGenericTemplates: Set<String> = []
+        for (idx, decl) in module.declarations.enumerated() where idx < module.localDeclStartIndex {
+            if case .structDecl(let s) = decl, !s.genericParams.isEmpty {
+                importedGenericTemplates.insert(s.name)
+            }
+        }
+        func isSpecializedFromImported(_ name: String) -> Bool {
+            let parts = name.split(separator: "__", maxSplits: 1)
+            guard parts.count == 2 else { return false }
+            return importedGenericTemplates.contains(String(parts[0]))
+        }
         var functions: [EffectFnItem] = []
         for (idx, decl) in module.declarations.enumerated() {
             let isLocal = idx >= module.localDeclStartIndex
@@ -164,9 +187,10 @@ extension Checker {
                 case .function(let fn) where !fn.isNative:
                     functions.append(EffectFnItem(name: fn.name, enclosing: nil, fn: fn, isLocal: isLocal))
                 case .structDecl(let s):
+                    let localStruct = isLocal && !isSpecializedFromImported(s.name)
                     for m in s.methods where !m.isNative {
                         functions.append(
-                            EffectFnItem(name: "\(s.name).\(m.name)", enclosing: s.name, fn: m, isLocal: isLocal)
+                            EffectFnItem(name: "\(s.name).\(m.name)", enclosing: s.name, fn: m, isLocal: localStruct)
                         )
                     }
                 case .enumDecl(let e):
@@ -286,6 +310,9 @@ extension Checker {
     }
 
     private static func collectCallsAndAllocs(in block: BlockExpr, state: inout EffectScanState) {
+        let prevUnsafe = state.inUnsafeBlock
+        if block.isUnsafe { state.inUnsafeBlock = true }
+        defer { state.inUnsafeBlock = prevUnsafe }
         for stmt in block.statements {
             switch stmt {
                 case .letBind(_, _, let v), .varBind(_, _, let v), .asyncLetBind(_, _, let v),
@@ -385,9 +412,15 @@ extension Checker {
                 if state.firstAlloc == nil { state.firstAlloc = "HeapBuf.\(m)" }
             case .member(.ident("RawBuf"), let m):
                 if state.firstUnsafePrimitive == nil { state.firstUnsafePrimitive = "RawBuf.\(m)" }
+                if !state.inUnsafeBlock, state.firstUnguardedUnsafePrimitive == nil {
+                    state.firstUnguardedUnsafePrimitive = "RawBuf.\(m)"
+                }
                 if m == "alloc" || m == "realloc", state.firstAlloc == nil { state.firstAlloc = "RawBuf.\(m)" }
             case .member(.ident("ObjC"), let m):
                 if state.firstUnsafePrimitive == nil { state.firstUnsafePrimitive = "ObjC.\(m)" }
+                if !state.inUnsafeBlock, state.firstUnguardedUnsafePrimitive == nil {
+                    state.firstUnguardedUnsafePrimitive = "ObjC.\(m)"
+                }
             case .member(.ident(let base), let m):
                 let q: String
                 if base == "self", let enc = state.enclosing {

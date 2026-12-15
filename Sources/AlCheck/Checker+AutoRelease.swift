@@ -58,7 +58,8 @@ extension Checker {
             name: module.name,
             imports: module.imports,
             declarations: decls,
-            syntax: module.syntax
+            syntax: module.syntax,
+            localDeclStartIndex: module.localDeclStartIndex
         )
     }
 
@@ -353,7 +354,7 @@ extension Checker {
             }
         }
         let newTrailing = block.trailingExpr.map { rewriteExprAutoRelease($0, env: env, ctx: ctx) }
-        return BlockExpr(statements: out, trailingExpr: newTrailing)
+        return BlockExpr(statements: out, trailingExpr: newTrailing, isUnsafe: block.isUnsafe)
     }
 
     private static func extractBinding(_ stmt: Stmt) -> (name: String, type: TypeExpr?, value: Expr)? {

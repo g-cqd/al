@@ -35,6 +35,14 @@ struct C11AndHttpHardeningTests {
                 }
                 hits
             }
+            pub fun sumOddInclusive() -> u64 {
+                var acc: u64 = 0
+                for i in 0..=4 {
+                    if (i & 1) == 0 { continue }
+                    acc = acc +% (i as u64)
+                }
+                acc
+            }
             """
         let checked = Checker.check(try Parser.parse(src))
         #expect(checked.isValid, "unexpected errors: \(checked.diagnostics)")
@@ -63,6 +71,7 @@ struct C11AndHttpHardeningTests {
                 if (wrapSubI32(INT32_MIN, 1) != INT32_MAX) return 5;
                 if (rawSpanLen() != 5u) return 6;
                 if (inclusiveMaxIter() != 2ULL) return 7;
+                if (sumOddInclusive() != 4ULL) return 8;
                 return 0;
             }
             """

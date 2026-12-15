@@ -152,7 +152,7 @@ extension Checker {
             rewriteOptExpr($0, expectedOpt: expectedOpt, scope: scope, tables: &tables)
         }
         scope = savedScope
-        return BlockExpr(statements: stmts, trailingExpr: trail)
+        return BlockExpr(statements: stmts, trailingExpr: trail, isUnsafe: block.isUnsafe)
     }
 
     private static func rewriteOptBind(

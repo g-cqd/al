@@ -160,7 +160,8 @@ extension Checker {
             name: module.name,
             imports: module.imports,
             declarations: decls,
-            syntax: module.syntax
+            syntax: module.syntax,
+            localDeclStartIndex: module.localDeclStartIndex
         )
     }
 
@@ -440,7 +441,7 @@ extension Checker {
         let trail = block.trailingExpr.map {
             rewriteExprOptionalTypes($0, genericSet: genericSet, into: &synthesized)
         }
-        return BlockExpr(statements: stmts, trailingExpr: trail)
+        return BlockExpr(statements: stmts, trailingExpr: trail, isUnsafe: block.isUnsafe)
     }
 
     private static func rewriteExprOptionalTypes(
@@ -496,21 +497,15 @@ extension Checker {
     ) {
         let known = tables.optEnumsByName
         func registerFn(_ fn: FunctionDecl, qualified: String) {
-            if let retOpt = optEnumName(of: fn.returnType, known: known) {
-                tables.fnRetOpt[qualified] = retOpt
-            }
+            if let retOpt = optEnumName(of: fn.returnType, known: known) { tables.fnRetOpt[qualified] = retOpt }
             let pOpts = fn.params.map { optEnumName(of: $0.type, known: known) }
-            if pOpts.contains(where: { $0 != nil }) {
-                tables.fnParamOpts[qualified] = pOpts
-            }
+            if pOpts.contains(where: { $0 != nil }) { tables.fnParamOpts[qualified] = pOpts }
         }
         for d in decls {
             switch d {
                 case .function(let fn): registerFn(fn, qualified: fn.name)
                 case .structDecl(let s) where s.genericParams.isEmpty:
-                    tables.structFieldOpts[s.name] = s.fields.map {
-                        ($0.name, optEnumName(of: $0.type, known: known))
-                    }
+                    tables.structFieldOpts[s.name] = s.fields.map { ($0.name, optEnumName(of: $0.type, known: known)) }
                     for m in s.methods { registerFn(m, qualified: "\(s.name).\(m.name)") }
                 case .enumDecl(let e):
                     for m in e.methods { registerFn(m, qualified: "\(e.name).\(m.name)") }
