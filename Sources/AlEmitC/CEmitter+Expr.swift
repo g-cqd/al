@@ -1,46 +1,69 @@
 internal import AlCheck
 internal import AlParse
 
+/// C11 type-mapping and expression rendering helpers for `CEmitter`.
 extension CEmitter {
-    static func cType(_ ty: AlType) -> String {
-        switch ty.unwrappedSecret {
-            case .void: return "void"
-            case .bool: return "bool"
+    static func cType(_ type: AlType) -> String {
+        switch type {
             case .u8: return "uint8_t"
             case .u16: return "uint16_t"
             case .u32: return "uint32_t"
             case .u64: return "uint64_t"
-            case .usize: return "size_t"
             case .i32: return "int32_t"
             case .i64: return "int64_t"
             case .f32: return "float"
             case .f64: return "double"
-            case .span(let elem):
-                switch elem.unwrappedSecret {
-                    case .u64: return "al_span_u64"
-                    case .u32: return "al_span_u32"
-                    default: return "al_span_u8"
-                }
-            case .simd(let lanes, let elem):
-                return "\(cType(elem)) __attribute__((vector_size(\(lanes) * sizeof(\(cType(elem))))))"
+            case .usize: return "size_t"
+            case .bool: return "bool"
+            case .void: return "void"
+            case .span(.u8): return "al_span_u8"
+            case .span(.u32): return "al_span_u32"
+            case .span(.u64): return "al_span_u64"
+            case .span: return "al_span_u8"
             case .secret(let inner), .untrusted(let inner): return cType(inner)
-            case .linear(let n), .structType(let n), .enumType(let n): return n
-            case .fnType: return "void *"
+            case .linear(let name), .structType(let name), .enumType(let name): return name
+            case .simd, .fnType: return "uint64_t"
+        }
+    }
+
+    static func resolveCTypeExpr(_ ty: TypeExpr) -> AlType {
+        switch ty {
+            case .secret(let i), .untrusted(let i): return resolveCTypeExpr(i)
+            case .named(let n, let args):
+                switch n {
+                    case "u8": return .u8
+                    case "u16": return .u16
+                    case "u32": return .u32
+                    case "u64": return .u64
+                    case "i8", "i16", "i32": return .i32
+                    case "i64": return .i64
+                    case "usize": return .usize
+                    case "isize": return .i64
+                    case "bool": return .bool
+                    case "f32": return .f32
+                    case "f64": return .f64
+                    case "Span": return .span(args.first.map(resolveCTypeExpr) ?? .u8)
+                    default: return .structType(n)
+                }
+            default: return .i32
         }
     }
 
     static func cTypeFromExpr(_ ty: TypeExpr) -> String {
         switch ty {
-            case .secret(let inner), .untrusted(let inner), .linear(let inner), .optional(let inner):
+            case .secret(let inner), .untrusted(let inner):
                 return cTypeFromExpr(inner)
             case .named(let name, let args):
                 switch name {
                     case "bool": return "bool"
+                    case "usize": return "size_t"
+                    case "isize": return "ptrdiff_t"
                     case "u8": return "uint8_t"
                     case "u16": return "uint16_t"
                     case "u32": return "uint32_t"
                     case "u64": return "uint64_t"
-                    case "usize": return "size_t"
+                    case "i8": return "int8_t"
+                    case "i16": return "int16_t"
                     case "i32": return "int32_t"
                     case "i64": return "int64_t"
                     case "Span":
@@ -54,63 +77,141 @@ extension CEmitter {
         }
     }
 
-    static func emitExpr(_ expr: Expr, isCT: Bool, structNames: Set<String> = []) -> String {
+    static func encodeCStringBytes(_ bytes: [UInt8]) -> String {
+        var out = "\""
+        for b in bytes {
+            switch b {
+                case 0x22: out += "\\\""
+                case 0x5C: out += "\\\\"
+                case 0x0A: out += "\\n"
+                case 0x0D: out += "\\r"
+                case 0x09: out += "\\t"
+                case 0x20 ... 0x7E: out.append(Character(UnicodeScalar(b)))
+                default:
+                    let hi = b >> 4
+                    let lo = b & 0xF
+                    let hex: [Character] = Array("0123456789abcdef")
+                    out += "\\x\(hex[Int(hi)])\(hex[Int(lo)])\"\""
+            }
+        }
+        out += "\""
+        return out
+    }
+
+    static func emitExpr(
+        _ expr: Expr,
+        isCT: Bool,
+        structNames: Set<String> = [],
+        varTypes: [String: AlType] = [:]
+    ) -> String {
         switch expr {
             case .intLit(let val):
                 if val == Int64.min { return "((uint64_t)0x8000000000000000ULL)" }
                 return (val < 0 || val > 0x7FFF_FFFF) ? "\(UInt64(bitPattern: val))ULL" : "\(val)"
             case .boolLit(let b): return b ? "true" : "false"
             case .charLit(let c): return "\(c)u"
-            case .stringLit(let s): return s
+            case .stringLit(let s): return encodeCStringBytes(StringLiteral.bytes(s))
             case .ident(let n): return n
             case .member(.ident(let base), let name) where structNames.contains(base):
                 return "\(base)__\(name)"
             case .member(let base, let name):
-                return "\(emitExpr(base, isCT: isCT, structNames: structNames)).\(name)"
+                return "\(emitExpr(base, isCT: isCT, structNames: structNames, varTypes: varTypes)).\(name)"
             case .index(let base, let idx):
-                return
-                    "\(emitExpr(base, isCT: isCT, structNames: structNames)).ptr[\(emitExpr(idx, isCT: isCT, structNames: structNames))]"
+                let b = emitExpr(base, isCT: isCT, structNames: structNames, varTypes: varTypes)
+                let i = emitExpr(idx, isCT: isCT, structNames: structNames, varTypes: varTypes)
+                return "\(b).ptr[\(i)]"
             case .slice(let base, let start, let end, let inc):
-                let b = emitExpr(base, isCT: isCT, structNames: structNames)
-                let lo = start.map { emitExpr($0, isCT: isCT, structNames: structNames) } ?? "0"
-                let hiRaw = end.map { emitExpr($0, isCT: isCT, structNames: structNames) } ?? "(\(b).count)"
+                let b = emitExpr(base, isCT: isCT, structNames: structNames, varTypes: varTypes)
+                let lo = start.map { emitExpr($0, isCT: isCT, structNames: structNames, varTypes: varTypes) } ?? "0"
+                let hiRaw =
+                    end.map { emitExpr($0, isCT: isCT, structNames: structNames, varTypes: varTypes) } ?? "(\(b).count)"
                 let hi = inc ? "((\(hiRaw)) + 1)" : "(\(hiRaw))"
                 return "(__typeof__(\(b))){ .ptr = (\(b).ptr + (\(lo))), .count = ((\(hi)) - (\(lo))) }"
             case .range(let lo, let hi, let inc):
-                let l = emitExpr(lo, isCT: isCT, structNames: structNames)
-                let h = emitExpr(hi, isCT: isCT, structNames: structNames)
+                let l = emitExpr(lo, isCT: isCT, structNames: structNames, varTypes: varTypes)
+                let h = emitExpr(hi, isCT: isCT, structNames: structNames, varTypes: varTypes)
                 return inc ? "(((\(h)) + 1) - (\(l)))" : "((\(h)) - (\(l)))"
             case .arrayLit, .dictLit, .spread:
                 return "0"
-            case .unary(let op, let inner): return emitUnary(op, inner: inner, isCT: isCT, structNames: structNames)
+            case .unary(let op, let inner):
+                return emitUnary(op, inner: inner, isCT: isCT, structNames: structNames, varTypes: varTypes)
             case .binary(let op, let lhs, let rhs):
-                return emitBinary(op, lhs: lhs, rhs: rhs, isCT: isCT, structNames: structNames)
+                return emitBinary(op, lhs: lhs, rhs: rhs, isCT: isCT, structNames: structNames, varTypes: varTypes)
             case .cast(let inner, let ty):
-                return "((\(cTypeFromExpr(ty)))(\(emitExpr(inner, isCT: isCT, structNames: structNames))))"
+                return
+                    "((\(cTypeFromExpr(ty)))(\(emitExpr(inner, isCT: isCT, structNames: structNames, varTypes: varTypes))))"
             case .ifExpr(let cond, let thenB, let elseB):
-                let cStr = emitExpr(cond, isCT: isCT, structNames: structNames)
-                let tStr = thenB.trailingExpr.map { emitExpr($0, isCT: isCT, structNames: structNames) } ?? "0"
-                let eStr = elseB?.trailingExpr.map { emitExpr($0, isCT: isCT, structNames: structNames) } ?? "0"
+                let cStr = emitExpr(cond, isCT: isCT, structNames: structNames, varTypes: varTypes)
+                let tStr =
+                    thenB.trailingExpr.map { emitExpr($0, isCT: isCT, structNames: structNames, varTypes: varTypes) }
+                    ?? "0"
+                let eStr =
+                    elseB?.trailingExpr.map { emitExpr($0, isCT: isCT, structNames: structNames, varTypes: varTypes) }
+                    ?? "0"
                 return "((\(cStr)) ? (\(tStr)) : (\(eStr)))"
             case .call(let callee, _, let args):
-                let argStr = args.map { emitExpr($0.value, isCT: isCT, structNames: structNames) }
-                    .joined(
-                        separator: ", "
-                    )
-                return "\(emitExpr(callee, isCT: isCT, structNames: structNames))(\(argStr))"
+                let argStr = args.map { emitExpr($0.value, isCT: isCT, structNames: structNames, varTypes: varTypes) }
+                    .joined(separator: ", ")
+                return "\(emitExpr(callee, isCT: isCT, structNames: structNames, varTypes: varTypes))(\(argStr))"
             case .moveExpr(let i), .mutExpr(let i), .tryExpr(let i), .tryPropagate(let i):
-                return emitExpr(i, isCT: isCT, structNames: structNames)
+                return emitExpr(i, isCT: isCT, structNames: structNames, varTypes: varTypes)
             default:
                 return "0"
         }
     }
 
-    private static func emitUnary(_ op: UnaryOp, inner: Expr, isCT: Bool, structNames: Set<String>) -> String {
-        let val = emitExpr(inner, isCT: isCT, structNames: structNames)
+    private static func inferCExprType(_ expr: Expr, varTypes: [String: AlType]) -> AlType? {
+        switch expr {
+            case .ident(let n): return varTypes[n]
+            case .cast(_, let ty): return resolveCTypeExpr(ty)
+            case .unary(_, let i), .moveExpr(let i), .mutExpr(let i): return inferCExprType(i, varTypes: varTypes)
+            case .binary(_, let l, let r):
+                return inferCExprType(l, varTypes: varTypes) ?? inferCExprType(r, varTypes: varTypes)
+            default: return nil
+        }
+    }
+
+    private static func emitUnary(
+        _ op: UnaryOp,
+        inner: Expr,
+        isCT: Bool,
+        structNames: Set<String>,
+        varTypes: [String: AlType]
+    ) -> String {
+        let val = emitExpr(inner, isCT: isCT, structNames: structNames, varTypes: varTypes)
         switch op {
             case .neg: return "(-\(val))"
             case .not: return "(!(\(val)))"
             case .bitNot: return "(~(\(val)))"
+        }
+    }
+
+    private static func emitSaturatingOp(
+        kind: String,
+        lStr: String,
+        rStr: String,
+        ty: AlType?
+    ) -> String {
+        switch ty?.unwrappedSecret {
+            case .u8: return "al_u8_\(kind)_sat((uint8_t)(\(lStr)), (uint8_t)(\(rStr)))"
+            case .u16: return "al_u16_\(kind)_sat((uint16_t)(\(lStr)), (uint16_t)(\(rStr)))"
+            case .u64, .usize: return "al_u64_\(kind)_sat((uint64_t)(\(lStr)), (uint64_t)(\(rStr)))"
+            case .i32: return "al_i32_\(kind)_sat((int32_t)(\(lStr)), (int32_t)(\(rStr)))"
+            case .i64: return "al_i64_\(kind)_sat((int64_t)(\(lStr)), (int64_t)(\(rStr)))"
+            default: return "al_u32_\(kind)_sat((uint32_t)(\(lStr)), (uint32_t)(\(rStr)))"
+        }
+    }
+
+    private static func emitWrappingOp(
+        symbol: String,
+        lStr: String,
+        rStr: String,
+        ty: AlType?
+    ) -> String {
+        switch ty?.unwrappedSecret {
+            case .i32: return "((int32_t)((uint32_t)(\(lStr)) \(symbol) (uint32_t)(\(rStr))))"
+            case .i64: return "((int64_t)((uint64_t)(\(lStr)) \(symbol) (uint64_t)(\(rStr))))"
+            default: return "(\(lStr) \(symbol) \(rStr))"
         }
     }
 
@@ -119,16 +220,22 @@ extension CEmitter {
         lhs: Expr,
         rhs: Expr,
         isCT: Bool,
-        structNames: Set<String>
+        structNames: Set<String>,
+        varTypes: [String: AlType]
     ) -> String {
-        let lStr = emitExpr(lhs, isCT: isCT, structNames: structNames)
-        let rStr = emitExpr(rhs, isCT: isCT, structNames: structNames)
+        let lStr = emitExpr(lhs, isCT: isCT, structNames: structNames, varTypes: varTypes)
+        let rStr = emitExpr(rhs, isCT: isCT, structNames: structNames, varTypes: varTypes)
+        let opTy = inferCExprType(lhs, varTypes: varTypes) ?? inferCExprType(rhs, varTypes: varTypes)
         switch op {
-            case .add, .addWrap: return "(\(lStr) + \(rStr))"
-            case .sub, .subWrap: return "(\(lStr) - \(rStr))"
-            case .mul, .mulWrap, .mulSat: return "(\(lStr) * \(rStr))"
-            case .addSat: return "al_u32_add_sat((uint32_t)(\(lStr)), (uint32_t)(\(rStr)))"
-            case .subSat: return "al_u32_sub_sat((uint32_t)(\(lStr)), (uint32_t)(\(rStr)))"
+            case .add: return "(\(lStr) + \(rStr))"
+            case .sub: return "(\(lStr) - \(rStr))"
+            case .mul: return "(\(lStr) * \(rStr))"
+            case .addWrap: return emitWrappingOp(symbol: "+", lStr: lStr, rStr: rStr, ty: opTy)
+            case .subWrap: return emitWrappingOp(symbol: "-", lStr: lStr, rStr: rStr, ty: opTy)
+            case .mulWrap: return emitWrappingOp(symbol: "*", lStr: lStr, rStr: rStr, ty: opTy)
+            case .addSat: return emitSaturatingOp(kind: "add", lStr: lStr, rStr: rStr, ty: opTy)
+            case .subSat: return emitSaturatingOp(kind: "sub", lStr: lStr, rStr: rStr, ty: opTy)
+            case .mulSat: return emitSaturatingOp(kind: "mul", lStr: lStr, rStr: rStr, ty: opTy)
             case .div: return "(\(lStr) / \(rStr))"
             case .mod: return "(\(lStr) % \(rStr))"
             case .shl: return "(\(lStr) << \(rStr))"
@@ -145,7 +252,7 @@ extension CEmitter {
             case .and: return "(\(lStr) && \(rStr))"
             case .or: return "(\(lStr) || \(rStr))"
             case .imply: return "(!(\(lStr)) || (\(rStr)))"
-            case .coalesce: return lStr
+            case .coalesce: return "((\(lStr)) ? (\(lStr)) : (\(rStr)))"
         }
     }
 }

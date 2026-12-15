@@ -72,8 +72,15 @@ extension Checker {
         let nonCTCallee: String?
     }
 
+    private struct EffectFnItem {
+        let name: String
+        let enclosing: String?
+        let fn: FunctionDecl
+        let isLocal: Bool
+    }
+
     private static func emitFunctionEffectDiagnostics(
-        item: (name: String, enclosing: String?, fn: FunctionDecl),
+        item: EffectFnItem,
         module: ModuleFile,
         ev: FunctionEffectEvidence,
         into diagnostics: inout [CheckDiagnostic]
@@ -106,22 +113,24 @@ extension Checker {
                 )
             }
         }
-        if module.policy == .sealed, let rawSite = ev.rawSite {
+        if module.policy == .sealed, item.isLocal, let rawSite = ev.rawSite {
             diagnostics.append(
                 CheckDiagnostic(
                     message: "sealed module forbids raw unsafe primitive '\(rawSite)'",
                     functionName: item.name
                 )
             )
-        } else if module.policy == .proven,
+        } else if module.policy >= .safe,
+            item.isLocal,
             !module.name.starts(with: ["al", "std"]),
             !module.name.starts(with: ["al", "bootstrap"]),
+            !module.name.starts(with: ["bootstrap"]),
             !effects.contains(.unsafe),
             let rawSite = ev.rawSite
         {
             diagnostics.append(
                 CheckDiagnostic(
-                    message: "proven module requires 'effects unsafe' to use raw primitive '\(rawSite)'",
+                    message: "\(module.policy) module requires 'effects unsafe' to use raw primitive '\(rawSite)'",
                     functionName: item.name
                 )
             )
@@ -147,21 +156,41 @@ extension Checker {
 
     private static func collectEffectFunctions(
         in module: ModuleFile
-    ) -> [(name: String, enclosing: String?, fn: FunctionDecl)] {
-        var functions: [(name: String, enclosing: String?, fn: FunctionDecl)] = []
-        for decl in module.declarations {
+    ) -> [EffectFnItem] {
+        var functions: [EffectFnItem] = []
+        for (idx, decl) in module.declarations.enumerated() {
+            let isLocal = idx >= module.localDeclStartIndex
             switch decl {
                 case .function(let fn) where !fn.isNative:
-                    functions.append((fn.name, nil, fn))
+                    functions.append(EffectFnItem(name: fn.name, enclosing: nil, fn: fn, isLocal: isLocal))
                 case .structDecl(let s):
-                    for m in s.methods where !m.isNative { functions.append(("\(s.name).\(m.name)", s.name, m)) }
+                    for m in s.methods where !m.isNative {
+                        functions.append(
+                            EffectFnItem(name: "\(s.name).\(m.name)", enclosing: s.name, fn: m, isLocal: isLocal)
+                        )
+                    }
                 case .enumDecl(let e):
-                    for m in e.methods where !m.isNative { functions.append(("\(e.name).\(m.name)", e.name, m)) }
+                    for m in e.methods where !m.isNative {
+                        functions.append(
+                            EffectFnItem(name: "\(e.name).\(m.name)", enclosing: e.name, fn: m, isLocal: isLocal)
+                        )
+                    }
                 case .actorDecl(let a):
-                    for m in a.methods where !m.isNative { functions.append(("\(a.name).\(m.name)", a.name, m)) }
+                    for m in a.methods where !m.isNative {
+                        functions.append(
+                            EffectFnItem(name: "\(a.name).\(m.name)", enclosing: a.name, fn: m, isLocal: isLocal)
+                        )
+                    }
                 case .extendDecl(let ext):
                     for m in ext.methods where !m.isNative {
-                        functions.append(("\(ext.targetTypeName).\(m.name)", ext.targetTypeName, m))
+                        functions.append(
+                            EffectFnItem(
+                                name: "\(ext.targetTypeName).\(m.name)",
+                                enclosing: ext.targetTypeName,
+                                fn: m,
+                                isLocal: isLocal
+                            )
+                        )
                     }
                 default: break
             }
@@ -197,7 +226,7 @@ extension Checker {
     }
 
     private static func propagateIOCapabilities(
-        functions: [(name: String, enclosing: String?, fn: FunctionDecl)],
+        functions: [EffectFnItem],
         callGraph: [String: [String]]
     ) -> [String: Set<String>] {
         var caps: [String: Set<String>] = [:]

@@ -367,7 +367,7 @@ struct ComptimeSliceRangeAndQFABVTests {
             pub struct TwoCharTag: ExpressibleByStringLiteral {
                 let b0: u8
                 let b1: u8
-                pub fun fromStringLiteral(_ value: Str) -> TwoCharTag {
+                pub fun fromStringLiteral(_ value: Str) -> TwoCharTag spec { effects unsafe } {
                     TwoCharTag(b0: RawBuf.str_byte(value, at: 0), b1: RawBuf.str_byte(value, at: 1))
                 }
             }

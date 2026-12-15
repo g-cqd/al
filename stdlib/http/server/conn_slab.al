@@ -22,13 +22,16 @@ pub struct ConnSlab {
     pub fun freeFileDescriptor() -> u64 spec { ensures result == 0xFFFF_FFFF_FFFF_FFFF } { 0xFFFF_FFFF_FFFF_FFFF }
 
     /// Appends one 32-byte `struct kevent` to the batched changelist (`ctrl[5]` = queued count, cap 128).
-    pub fun queueChange(mut changes: Span<u8>, mut control: Span<u64>, fileDescriptor: i32, filter: u16, flags: u16, udata: u64)
+    /// Returns `true` if enqueued, `false` if the 128-entry batch is full (so callers never drop critical state transitions!).
+    pub fun queueChange(mut changes: Span<u8>, mut control: Span<u64>, fileDescriptor: i32, filter: u16, flags: u16, udata: u64) -> bool
     spec { effects no_alloc, no_recursion; requires changes.count >= 4_096 && control.count >= 12 && fileDescriptor >= 0 } {
         let cnt: usize = control[5] <= 128 ? (control[5] as usize) : 128
         if cnt < 128 {
             Reactor.encodeKevent(mut changes, at: cnt *% 32, fileDescriptor: fileDescriptor, filter: filter, flags: flags, udata: udata)
             control[5] = (cnt +% 1) as u64
+            return true
         }
+        false
     }
 
     private fun clearSlotMetadata(mut metadata: Span<u64>, base b: usize)
@@ -38,13 +41,23 @@ pub struct ConnSlab {
         metadata[b + 4] = 0; metadata[b + 5] = 0; metadata[b + 6] = 0
     }
 
-    private fun toggleIngressRead(mut control: Span<u64>, mut changes: Span<u8>, flags: u16)
+    private fun toggleIngressRead(mut control: Span<u64>, mut changes: Span<u8>, flags: u16) -> bool
     spec { effects no_alloc, no_recursion; requires control.count >= 12 && changes.count >= 4_096 } {
         if control[7] != ConnSlab.freeFileDescriptor() {
-            ConnSlab.queueChange(
+            return ConnSlab.queueChange(
                 mut changes, mut control, fileDescriptor: (control[7] & 0x7FFF_FFFF) as i32,
                 filter: Reactor.eventFilterRead(), flags: flags, udata: 0
             )
+        }
+        true
+    }
+
+    private fun maybeReenableIngress(mut control: Span<u64>, mut changes: Span<u8>)
+    spec { effects no_alloc, no_recursion; requires control.count >= 12 && changes.count >= 4_096 } {
+        if control[4] != 0 && control[11] == 0 && control[1] <= control[3] {
+            if ConnSlab.toggleIngressRead(mut control, mut changes, flags: Reactor.eventEnable()) {
+                control[4] = 0
+            }
         }
     }
 
@@ -82,20 +95,21 @@ pub struct ConnSlab {
         let deadline: u64 = nowNanoseconds +% control[8]
         metadata[b + 4] = deadline; metadata[b + 5] = 4; metadata[b + 6] = 0
         DeadlineWheel.arm(mut wheel, slot: s, deadlineNanoseconds: deadline)
-        ConnSlab.queueChange(
+        let _q: bool = ConnSlab.queueChange(
             mut changes, mut control, fileDescriptor: fileDescriptor, filter: Reactor.eventFilterRead(),
             flags: Reactor.eventAdd() | Reactor.eventEnable(), udata: (s as u64) +% 10
         )
         control[1] = control[1] +% 1
         if control[4] == 0 && control[1] >= control[2] {
-            control[4] = 1
-            ConnSlab.toggleIngressRead(mut control, mut changes, flags: Reactor.eventDisable())
+            if ConnSlab.toggleIngressRead(mut control, mut changes, flags: Reactor.eventDisable()) {
+                control[4] = 1
+            }
         }
         s
     }
 
     /// O(1) closes `slot` (with `SHUT_WR` on protocol errors), disarms wheel, returns slot to freelist,
-    /// and re-enables ingress at the 87.5% hysteresis watermark (unless draining).
+    /// and re-enables ingress at the 87.5% hysteresis watermark (only clearing saturation when `EV_ENABLE` is actually queued!).
     pub fun closeSlot(mut metadata: Span<u64>, mut control: Span<u64>, mut wheel: Span<u32>, mut changes: Span<u8>, slot: usize)
     spec {
         effects no_alloc, no_recursion
@@ -112,10 +126,7 @@ pub struct ConnSlab {
         metadata[b + 7] = control[0]
         control[0] = slot as u64
         if control[1] > 0 { control[1] = control[1] -% 1 }
-        if control[4] != 0 && control[11] == 0 && control[1] <= control[3] {
-            control[4] = 0
-            ConnSlab.toggleIngressRead(mut control, mut changes, flags: Reactor.eventEnable())
-        }
+        ConnSlab.maybeReenableIngress(mut control, mut changes)
     }
 
     private fun compactReceiveBuffer(mut receiveArena: Span<u8>, receiveBase: usize, receiveLength: usize, consumed: usize) -> usize
@@ -135,7 +146,35 @@ pub struct ConnSlab {
         v <= (capacity as u64) ? (v as usize) : capacity
     }
 
-    /// Non-blocking TX flush (`MSG_DONTWAIT`); queues batched `EVFILT_WRITE` add/delete on partial write!
+    private fun updateWriteInterest(
+        mut metadata: Span<u64>, mut control: Span<u64>, mut wheel: Span<u32>, mut changes: Span<u8>,
+        slot: usize, b: usize, fileDescriptor: i32
+    )
+    spec {
+        effects no_alloc, no_recursion
+        requires slot < 256 && b == slot *% 8 && (slot *% 8) +% 8 <= metadata.count && control.count >= 12 && wheel.count >= 1_024 && changes.count >= 4_096 && fileDescriptor >= 0
+    } {
+        if metadata[b + 2] >= metadata[b + 3] {
+            metadata[b + 2] = 0; metadata[b + 3] = 0
+            if (metadata[b + 5] & 2) != 0 {
+                if ConnSlab.queueChange(mut changes, mut control, fileDescriptor: fileDescriptor, filter: Reactor.eventFilterWrite(), flags: Reactor.eventDelete(), udata: 0) {
+                    metadata[b + 5] = metadata[b + 5] & 0xFFFF_FFFF_FFFF_FFFD
+                }
+            }
+            if (metadata[b + 5] & 1) != 0 {
+                ConnSlab.closeSlot(mut metadata, mut control, mut wheel, mut changes, slot: slot)
+            }
+        } else if (metadata[b + 5] & 2) == 0 {
+            if ConnSlab.queueChange(
+                mut changes, mut control, fileDescriptor: fileDescriptor, filter: Reactor.eventFilterWrite(),
+                flags: Reactor.eventAdd() | Reactor.eventEnable(), udata: (slot as u64) +% 10
+            ) {
+                metadata[b + 5] = metadata[b + 5] | 2
+            }
+        }
+    }
+
+    /// Non-blocking TX flush (`MSG_DONTWAIT`); closes immediately on fatal `EPIPE`/`ECONNRESET`!
     pub fun flushTransmit(mut metadata: Span<u64>, mut control: Span<u64>, mut wheel: Span<u32>, mut changes: Span<u8>, mut transmitArena: Span<u8>, slot: usize)
     spec {
         effects no_alloc, no_recursion
@@ -155,24 +194,12 @@ pub struct ConnSlab {
             if sent > 0 {
                 let nextOffset: usize = transmitOffset +% (sent as usize)
                 metadata[b + 2] = nextOffset <= transmitLength ? (nextOffset as u64) : (transmitLength as u64)
-            }
-        }
-        if metadata[b + 2] >= metadata[b + 3] {
-            metadata[b + 2] = 0; metadata[b + 3] = 0
-            if (metadata[b + 5] & 2) != 0 {
-                ConnSlab.queueChange(mut changes, mut control, fileDescriptor: fileDescriptor, filter: Reactor.eventFilterWrite(), flags: Reactor.eventDelete(), udata: 0)
-                metadata[b + 5] = metadata[b + 5] & 0xFFFF_FFFF_FFFF_FFFD
-            }
-            if (metadata[b + 5] & 1) != 0 {
+            } else if sent < 0 && (metadata[b + 5] & 2) != 0 {
                 ConnSlab.closeSlot(mut metadata, mut control, mut wheel, mut changes, slot: slot)
+                return
             }
-        } else if (metadata[b + 5] & 2) == 0 {
-            ConnSlab.queueChange(
-                mut changes, mut control, fileDescriptor: fileDescriptor, filter: Reactor.eventFilterWrite(),
-                flags: Reactor.eventAdd() | Reactor.eventEnable(), udata: (slot as u64) +% 10
-            )
-            metadata[b + 5] = metadata[b + 5] | 2
         }
+        ConnSlab.updateWriteInterest(mut metadata, mut control, mut wheel, mut changes, slot: slot, b: b, fileDescriptor: fileDescriptor)
     }
 
     private fun finishReceiveStep(mut metadata: Span<u64>, _ control: Span<u64>, mut wheel: Span<u32>, slot: usize, newReceiveLength: usize, newTransmitLength: usize, served: u64, closeBits: u64, nowNanoseconds: u64)
@@ -296,6 +323,7 @@ pub struct ConnSlab {
                 currentSlot = next
             }
         }
+        ConnSlab.maybeReenableIngress(mut control, mut changes)
         closed
     }
 }

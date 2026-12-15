@@ -20,20 +20,47 @@ pub struct ChunkedCodec {
         255
     }
 
+    /// Scans chunk extensions up to `\r`, returning `limit +% 1` on any illegal CTL / bare `\n` byte
+    /// (blocks RFC 9112 §7.1 bare-LF chunk-extension HTTP request smuggling!).
     private fun skipToCarriageReturn(_ source: Span<u8>, from start: usize, limit: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires start <= limit && limit <= source.count && limit <= 1_000_000
-        ensures  result >= start && result <= limit
+        ensures  result >= start && result <= limit +% 1
     } {
         var position: usize = start
         for position < limit
         invariant position >= start && position <= limit
         limit (limit -% position) +% 1 {
-            if source[position] == 13 { return position }
+            let b: u8 = source[position]
+            if b == 13 { return position }
+            // Reject bare LF (0x0A), NUL (0x00), DEL (0x7F), and all CTL bytes except HTAB (0x09)!
+            if (b < 32 && b != 9) || b == 127 { return limit +% 1 }
             position = position +% 1
         }
         limit
+    }
+
+    private fun finishChunkHeader(
+        _ source: Span<u8>,
+        from position: usize,
+        limit: usize,
+        accumulator: u64,
+        mut sizeOutput: Span<u64>,
+        mut nextOffsetOutput: Span<u64>
+    ) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires position <= limit && limit <= source.count && limit <= 1_000_000
+        requires sizeOutput.count >= 1 && nextOffsetOutput.count >= 1
+    } {
+        let chunkResult: usize = ChunkedCodec.skipToCarriageReturn(source, from: position, limit: limit)
+        if chunkResult > limit { return HTTPError.invalidChunk() }
+        if chunkResult +% 1 >= limit { return HTTPError.incomplete() }
+        if source[chunkResult] != 13 || source[chunkResult + 1] != 10 { return HTTPError.invalidChunk() }
+        sizeOutput[0] = accumulator
+        nextOffsetOutput[0] = (chunkResult +% 2) as u64
+        HTTPError.ok()
     }
 
     private fun parseChunkSize(
@@ -62,13 +89,11 @@ pub struct ChunkedCodec {
             digits = digits +% 1
             position = position +% 1
         }
-        if digits == 0 { return HTTPError.invalidChunk() }
-        let chunkResult: usize = ChunkedCodec.skipToCarriageReturn(source, from: position, limit: limit)
-        if chunkResult +% 1 >= limit { return HTTPError.incomplete() }
-        if source[chunkResult] != 13 || source[chunkResult + 1] != 10 { return HTTPError.invalidChunk() }
-        sizeOutput[0] = accumulator
-        nextOffsetOutput[0] = (chunkResult +% 2) as u64
-        HTTPError.ok()
+        if digits == 0 || position > limit { return HTTPError.invalidChunk() }
+        ChunkedCodec.finishChunkHeader(
+            source, from: position, limit: limit, accumulator: accumulator,
+            mut sizeOutput, mut nextOffsetOutput
+        )
     }
 
     private fun copyChunkBytes(
@@ -113,13 +138,14 @@ pub struct ChunkedCodec {
         csz: u64,
         n: usize,
         lengthOutput: usize,
+        destinationCapacity: usize,
         maximumBody: u64
     ) -> u32
     spec {
         effects no_alloc, no_recursion
         requires n <= source.count && n <= 1_000_000 && dataStart <= n
     } {
-        if (lengthOutput as u64) +% csz > maximumBody || csz > 1_000_000 {
+        if (lengthOutput as u64) +% csz > maximumBody || (lengthOutput as u64) +% csz > (destinationCapacity as u64) || csz > 1_000_000 {
             return HTTPError.bodyTooLarge()
         }
         let chunkSizeUsize: usize = csz as usize
@@ -153,7 +179,8 @@ pub struct ChunkedCodec {
                 return ChunkedCodec.finishZeroChunk(source, dataStart: dataStart, n: n, lengthOutput: lengthOutput, position: position)
             }
             let drc: u32 = ChunkedCodec.validateChunkData(
-                source, dataStart: dataStart, csz: csz, n: n, lengthOutput: lengthOutput, maximumBody: maximumBody
+                source, dataStart: dataStart, csz: csz, n: n, lengthOutput: lengthOutput,
+                destinationCapacity: destination.count, maximumBody: maximumBody
             )
             if drc != HTTPError.ok() { return ChunkDecodeResult(status: drc, written: lengthOutput, consumed: position) }
             let chunkSizeUsize: usize = csz as usize

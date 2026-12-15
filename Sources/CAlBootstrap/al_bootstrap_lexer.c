@@ -184,15 +184,15 @@ AL_INTERNAL uint8_t classifyKeywordSWAR(al_span_u8 src, size_t start, size_t len
             return 4;
         case 1701869940:
             return 5;
-        case 127970521019507ULL:
+        case 127970521019507:
             return 6;
         case 1836412517:
             return 7;
         case 1702060387:
             return 8;
-        case 114776364119923ULL:
+        case 114776364119923:
             return 9;
-        case 32770348699510116ULL:
+        case 32770348699510116:
             return 10;
         case 7628140:
             return 11;
@@ -206,9 +206,9 @@ AL_INTERNAL uint8_t classifyKeywordSWAR(al_span_u8 src, size_t start, size_t len
             return 15;
         case 7499622:
             return 16;
-        case 121437875889522ULL:
+        case 121437875889522:
             return 17;
-        case 491327481188ULL:
+        case 491327481188:
             return 18;
         case 1752459639:
             return 19;
@@ -220,7 +220,7 @@ AL_INTERNAL uint8_t classifyKeywordSWAR(al_span_u8 src, size_t start, size_t len
             return 22;
         case 1702195828:
             return 23;
-        case 435728179558ULL:
+        case 435728179558:
             return 24;
         default:
             return 25;
@@ -380,9 +380,17 @@ AL_INTERNAL bool matchesInterp(al_span_u8 src, size_t pos, size_t hashes) {
     if (hashes == 0) {
         return true;
     }
-    for (size_t h = 1; h <= hashes; ++h) {
-        if (src.ptr[(pos + h)] != 35) {
-            return false;
+    {
+        const size_t __al_end_h = (hashes);
+        size_t h = (1);
+        if (h <= __al_end_h) {
+            for (;;) {
+                if (src.ptr[(pos + h)] != 35) {
+                    return false;
+                }
+                if (h == __al_end_h) break;
+                ++h;
+            }
         }
     }
     return true;
@@ -1828,13 +1836,13 @@ AL_INTERNAL bool CloneKernel__isPreservedIdentifier(al_span_u8 src, size_t off, 
         case 3289961:
         case 3421801:
             return true;
-        case 435845428085ULL:
+        case 435845428085:
         case 1819242338:
         case 1718379891:
         case 1851879507:
             return true;
-        case 7382880193140061267ULL:
-        case 28839375838209352ULL:
+        case 7382880193140061267:
+        case 28839375838209352:
             return true;
         default:
             return false;

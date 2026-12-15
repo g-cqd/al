@@ -34,16 +34,19 @@ pub struct HTTP1ResponseHead {
 
 /// High-throughput SIMD HTTP/0.9, 1.0 & 1.1 parser (`proven`, `no_alloc`, `no_recursion`).
 pub struct HTTP1Parser {
-    /// Detects RFC 9113 §3.4 HTTP/2 prior-knowledge connection preface (`PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n`).
+    /// Detects exact 24-byte RFC 9113 §3.4 HTTP/2 prior-knowledge connection preface
+    /// (`PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n`).
     pub fun isH2CPreface(_ buffer: Span<u8>, length n: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires n <= buffer.count
     } {
         if n < 24 { return false }
-        let p0: bool = buffer[0] == 80 && buffer[1] == 82 && buffer[2] == 73 && buffer[3] == 32 && buffer[4] == 42
-        let p1: bool = buffer[5] == 32 && buffer[6] == 72 && buffer[7] == 84 && buffer[18] == 83 && buffer[19] == 77
-        p0 && p1
+        let expected: Span<u8> = "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"
+        for i in 0..24 {
+            if buffer[i] != expected[i] { return false }
+        }
+        true
     }
 
     private fun errorRequest(_ code: u32) -> HTTP1RequestHead

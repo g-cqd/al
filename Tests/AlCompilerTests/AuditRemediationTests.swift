@@ -151,7 +151,7 @@ struct AuditRemediationTests {
                 var c: u64
                 var d: u64
             }
-            pub fun main() -> i32 {
+            pub fun main() -> i32 spec { effects unsafe } {
                 let sz: u64 = RawBuf.elem_size<Big>()
                 sz == 32 ? 0 : (sz as i32)
             }

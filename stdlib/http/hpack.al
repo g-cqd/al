@@ -19,7 +19,7 @@ pub struct HPACK {
     pub fun entryOverhead() -> u32 spec { ensures result == 32 } { 32 }
 
     /// Decodes an RFC 7541 §5.1 prefix integer with `prefix_bits ∈ 1..8` starting at `buf[off..lim)`.
-    /// Caps shift to 28 bits (`max value <= 2^31 - 1`, blocking HPACK integer-overflow DoS!).
+    /// Enforces strict `<= 2^31 - 1` (`0x7FFF_FFFF`) bound and rejects overlong non-canonical encodings (`0x80` padding).
     pub fun decodeInteger(_ buffer: Span<u8>, at offset: usize, limit: usize, prefixBits: u8) -> HpackIntResult
     spec {
         effects no_alloc, no_recursion
@@ -39,8 +39,16 @@ pub struct HPACK {
         invariant position >= offset && position <= limit
         limit (limit -% position) +% 1 {
             let b: u8 = buffer[position]
-            let part: u64 = ((b & 0x7F) as u64) << (shift as u64)
+            let low7: u64 = (b & 0x7F) as u64
+            // Reject overlong trailing zero continuation byte (e.g. `[mask, 0x80, 0x00]`)!
+            if (b & 0x80) == 0 && low7 == 0 && shift > 0 {
+                return HpackIntResult(ok: false, value: 0, consumed: 0)
+            }
+            let part: u64 = low7 << (shift as u64)
             accumulator = accumulator +% part
+            if accumulator > 0x7FFF_FFFF {
+                return HpackIntResult(ok: false, value: 0, consumed: 0)
+            }
             position = position +% 1
             if (b & 0x80) == 0 {
                 return HpackIntResult(ok: true, value: accumulator, consumed: position -% offset)
