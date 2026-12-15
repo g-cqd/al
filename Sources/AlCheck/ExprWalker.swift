@@ -1,94 +1,130 @@
 public import AlParse
 
-/// Pre-order visit of every expression in a block, including nested blocks, `defer` bodies, loop
-/// headers, closures, and statement targets (reported as `.ident`).
+/// Iterative (stack-safe, O(N)) pre-order visit of every statement and expression in a block,
+/// including nested blocks, `defer` bodies, loop headers, closures, and statement targets.
 public enum ExprWalker {
+    private enum Frame {
+        case block(BlockExpr)
+        case stmt(Stmt)
+        case expr(Expr)
+    }
+
     public static func visit(_ block: BlockExpr, _ visitor: (Expr) -> Void) {
-        for stmt in block.statements { visit(stmt, visitor) }
-        if let trailing = block.trailingExpr { visit(trailing, visitor) }
+        visitAll(block, onStmt: { _ in }, onExpr: visitor)
     }
 
     public static func visit(_ stmt: Stmt, _ visitor: (Expr) -> Void) {
+        var stack: [Frame] = [.stmt(stmt)]
+        run(&stack, onStmt: { _ in }, onExpr: visitor)
+    }
+
+    public static func visit(_ expr: Expr, _ visitor: (Expr) -> Void) {
+        var stack: [Frame] = [.expr(expr)]
+        run(&stack, onStmt: { _ in }, onExpr: visitor)
+    }
+
+    /// Single-pass iterative walk invoking `onStmt` on every statement and `onExpr` on every expression
+    /// exactly once in pre-order (strictly O(N), zero call-stack recursion).
+    public static func visitAll(_ block: BlockExpr, onStmt: (Stmt) -> Void, onExpr: (Expr) -> Void) {
+        var stack: [Frame] = [.block(block)]
+        run(&stack, onStmt: onStmt, onExpr: onExpr)
+    }
+
+    private static func run(_ stack: inout [Frame], onStmt: (Stmt) -> Void, onExpr: (Expr) -> Void) {
+        while let frame = stack.popLast() {
+            switch frame {
+                case .block(let block):
+                    if let trailing = block.trailingExpr { stack.append(.expr(trailing)) }
+                    for stmt in block.statements.reversed() { stack.append(.stmt(stmt)) }
+                case .stmt(let stmt):
+                    onStmt(stmt)
+                    pushStmtChildren(stmt, onto: &stack, onExpr: onExpr)
+                case .expr(let expr):
+                    onExpr(expr)
+                    pushExprChildren(expr, onto: &stack)
+            }
+        }
+    }
+
+    private static func pushStmtChildren(_ stmt: Stmt, onto stack: inout [Frame], onExpr: (Expr) -> Void) {
         switch stmt {
             case .letBind(_, _, let v), .varBind(_, _, let v), .asyncLetBind(_, _, let v), .ghostBind(_, _, let v),
                 .throwStmt(let v), .expr(let v):
-                visit(v, visitor)
+                stack.append(.expr(v))
             case .assign(let target, _, let v):
-                visitor(.ident(target))
-                visit(v, visitor)
+                onExpr(.ident(target))
+                stack.append(.expr(v))
             case .memberAssign(let base, _, _, let v):
-                visitor(.ident(base))
-                visit(v, visitor)
+                onExpr(.ident(base))
+                stack.append(.expr(v))
             case .indexAssign(let target, let idx, let v):
-                visitor(.ident(target))
-                visit(idx, visitor)
-                visit(v, visitor)
+                onExpr(.ident(target))
+                stack.append(.expr(v))
+                stack.append(.expr(idx))
             case .returnStmt(let v):
-                if let v { visit(v, visitor) }
+                if let v { stack.append(.expr(v)) }
             case .deferStmt(_, let body):
-                visit(body, visitor)
+                stack.append(.block(body))
             case .forRange(let loop):
-                visit(loop.start, visitor)
-                visit(loop.end, visitor)
-                visit(loop.body, visitor)
+                stack.append(.block(loop.body))
+                stack.append(.expr(loop.end))
+                stack.append(.expr(loop.start))
             case .forIn(let loop):
-                visit(loop.collection, visitor)
-                visit(loop.body, visitor)
+                stack.append(.block(loop.body))
+                stack.append(.expr(loop.collection))
             case .forCond(let loop):
-                visit(loop.cond, visitor)
-                visit(loop.body, visitor)
+                stack.append(.block(loop.body))
+                stack.append(.expr(loop.cond))
             case .breakStmt, .continueStmt:
                 break
         }
     }
 
-    public static func visit(_ expr: Expr, _ visitor: (Expr) -> Void) {
-        visitor(expr)
+    private static func pushExprChildren(_ expr: Expr, onto stack: inout [Frame]) {
         switch expr {
             case .call(let callee, _, let args):
-                visit(callee, visitor)
-                for a in args { visit(a.value, visitor) }
+                for a in args.reversed() { stack.append(.expr(a.value)) }
+                stack.append(.expr(callee))
             case .binary(_, let l, let r), .index(let l, let r):
-                visit(l, visitor)
-                visit(r, visitor)
+                stack.append(.expr(r))
+                stack.append(.expr(l))
             case .slice(let base, let start, let end, _):
-                visit(base, visitor)
-                if let start { visit(start, visitor) }
-                if let end { visit(end, visitor) }
+                if let end { stack.append(.expr(end)) }
+                if let start { stack.append(.expr(start)) }
+                stack.append(.expr(base))
             case .arrayLit(let elems):
-                for e in elems { visit(e, visitor) }
+                for e in elems.reversed() { stack.append(.expr(e)) }
             case .dictLit(let entries):
-                for entry in entries {
-                    visit(entry.key, visitor)
-                    visit(entry.value, visitor)
+                for entry in entries.reversed() {
+                    stack.append(.expr(entry.value))
+                    stack.append(.expr(entry.key))
                 }
             case .range(let lo, let hi, _):
-                visit(lo, visitor)
-                visit(hi, visitor)
-            case .spread(let inner):
-                visit(inner, visitor)
-            case .unary(_, let inner), .cast(let inner, _), .mutExpr(let inner), .moveExpr(let inner),
-                .awaitExpr(let inner), .tryExpr(let inner), .tryPropagate(let inner), .member(let inner, _):
-                visit(inner, visitor)
+                stack.append(.expr(hi))
+                stack.append(.expr(lo))
+            case .spread(let inner), .unary(_, let inner), .cast(let inner, _), .mutExpr(let inner),
+                .moveExpr(let inner), .awaitExpr(let inner), .tryExpr(let inner), .tryPropagate(let inner),
+                .member(let inner, _):
+                stack.append(.expr(inner))
             case .ifExpr(let c, let t, let e):
-                visit(c, visitor)
-                visit(t, visitor)
-                if let e { visit(e, visitor) }
+                if let e { stack.append(.block(e)) }
+                stack.append(.block(t))
+                stack.append(.expr(c))
             case .switchExpr(let s, let arms):
-                visit(s, visitor)
-                for arm in arms {
-                    if let g = arm.guardExpr { visit(g, visitor) }
-                    visit(arm.body, visitor)
+                for arm in arms.reversed() {
+                    stack.append(.block(arm.body))
+                    if let g = arm.guardExpr { stack.append(.expr(g)) }
                 }
+                stack.append(.expr(s))
             case .doCatch(let body, _, let handler):
-                visit(body, visitor)
-                visit(handler, visitor)
+                stack.append(.block(handler))
+                stack.append(.block(body))
             case .closure(_, let body), .block(let body):
-                visit(body, visitor)
+                stack.append(.block(body))
             case .contextualInit(let args):
-                for a in args { visit(a.value, visitor) }
+                for a in args.reversed() { stack.append(.expr(a.value)) }
             case .contextualMember(_, let args?):
-                for a in args { visit(a.value, visitor) }
+                for a in args.reversed() { stack.append(.expr(a.value)) }
             default:
                 break
         }

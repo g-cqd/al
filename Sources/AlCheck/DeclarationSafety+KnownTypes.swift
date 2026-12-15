@@ -118,67 +118,38 @@ extension DeclarationSafety {
         checkBody(fn.body, in: name, scope: inner, into: &out)
     }
 
-    /// Type annotations of local bindings and cast targets, in every nested block of a body.
+    /// Type annotations of local bindings, casts, and generic call arguments in every nested block of a body.
+    /// Single-pass iterative O(N) walk (eliminates the previous O(2^d) nested-block blowup).
     private static func checkBody(
         _ body: BlockExpr,
         in name: String,
         scope: Set<String>,
         into out: inout [CheckDiagnostic]
     ) {
-        ExprWalker.visit(body) { expr in
-            switch expr {
-                case .cast(_, let ty):
-                    checkType(ty, where: "a cast in '\(name)'", scope: scope, into: &out)
-                case .call(_, let typeArgs, _):
-                    for ty in typeArgs {
-                        checkType(ty, where: "a type argument in '\(name)'", scope: scope, into: &out)
-                    }
-                default:
-                    break
-            }
-        }
-        for stmt in allStatements(body) {
-            switch stmt {
-                case .letBind(let n, let ty?, _), .varBind(let n, let ty?, _), .ghostBind(let n, let ty?, _),
-                    .asyncLetBind(let n, let ty?, _):
-                    checkType(ty, where: "local '\(n)' in '\(name)'", scope: scope, into: &out)
-                default:
-                    break
-            }
-        }
-    }
-
-    /// Every statement of a block and of the blocks nested in it (loops, `defer`, and blocks inside expressions).
-    private static func allStatements(_ block: BlockExpr) -> [Stmt] {
-        var out: [Stmt] = []
-        var pending = [block]
-        while let b = pending.popLast() {
-            for stmt in b.statements {
-                out.append(stmt)
+        ExprWalker.visitAll(
+            body,
+            onStmt: { stmt in
                 switch stmt {
-                    case .forRange(let l): pending.append(l.body)
-                    case .forIn(let l): pending.append(l.body)
-                    case .forCond(let l): pending.append(l.body)
-                    case .deferStmt(_, let d): pending.append(d)
-                    default: break
+                    case .letBind(let n, let ty?, _), .varBind(let n, let ty?, _), .ghostBind(let n, let ty?, _),
+                        .asyncLetBind(let n, let ty?, _):
+                        checkType(ty, where: "local '\(n)' in '\(name)'", scope: scope, into: &out)
+                    default:
+                        break
                 }
-                ExprWalker.visit(stmt) { pending += nestedBlocks($0) }
+            },
+            onExpr: { expr in
+                switch expr {
+                    case .cast(_, let ty):
+                        checkType(ty, where: "a cast in '\(name)'", scope: scope, into: &out)
+                    case .call(_, let typeArgs, _):
+                        for ty in typeArgs {
+                            checkType(ty, where: "a type argument in '\(name)'", scope: scope, into: &out)
+                        }
+                    default:
+                        break
+                }
             }
-            if let t = b.trailingExpr { ExprWalker.visit(t) { pending += nestedBlocks($0) } }
-        }
-        return out
-    }
-
-    /// Blocks directly inside an expression. `ExprWalker` reaches nested expressions; statements of these blocks
-    /// are collected by `allStatements` (a block may be reached twice, which only repeats a diagnostic).
-    private static func nestedBlocks(_ expr: Expr) -> [BlockExpr] {
-        switch expr {
-            case .block(let b), .closure(_, let b): return [b]
-            case .ifExpr(_, let t, let e): return [t] + (e.map { [$0] } ?? [])
-            case .switchExpr(_, let arms): return arms.map(\.body)
-            case .doCatch(let body, _, let handler): return [body, handler]
-            default: return []
-        }
+        )
     }
 
     static func checkType(
