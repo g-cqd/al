@@ -190,12 +190,13 @@ extension LLVMEmitter {
         var idx = 0
         for cap in captures {
             if case .span = cap.slot.type.unwrappedSecret {
+                let (pVal, lVal) = loadSpanSlotPair(cap.slot, into: &ir)
                 let pDst = ir.fresh("ce_p")
                 let lDst = ir.fresh("ce_l")
                 ir.emit("\(pDst) = getelementptr inbounds \(envTyName), ptr \(envPtr), i32 0, i32 \(idx)")
-                ir.emit("store ptr \(cap.slot.irName), ptr \(pDst)")
+                ir.emit("store ptr \(pVal), ptr \(pDst)")
                 ir.emit("\(lDst) = getelementptr inbounds \(envTyName), ptr \(envPtr), i32 0, i32 \(idx + 1)")
-                ir.emit("store i64 \(cap.slot.lenName ?? "0"), ptr \(lDst)")
+                ir.emit("store i64 \(lVal), ptr \(lDst)")
                 idx += 2
             } else if cap.slot.isPointer {
                 let dst = ir.fresh("ce_p")

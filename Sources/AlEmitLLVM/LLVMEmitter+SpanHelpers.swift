@@ -12,6 +12,29 @@ extension LLVMEmitter {
         return llvmType(type, layouts: layouts, enumLayouts: enumLayouts)
     }
 
+    static func emitArrayLitSpanPair(
+        _ elems: [Expr],
+        expectedElemType: AlType?,
+        into ir: inout IRBuilder
+    ) -> (ptr: String, len: String, elemTy: AlType) {
+        let elemTy = expectedElemType ?? inferExprType(elems[0], ir: ir, hint: .u64)
+        if let constVals = extractConstScalarInts(elems), elemTy.portableBitWidth != nil {
+            let (sym, count) = ir.stringPool.internConstArray(elemTy: elemTy, values: constVals)
+            return (sym, "\(count)", elemTy)
+        }
+        let elemIR = llvmType(elemTy, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
+        let arrPtr = ir.fresh("arr_lit")
+        ir.emit("\(arrPtr) = alloca [\(elems.count) x \(elemIR)], align 16")
+        for (idx, elemExpr) in elems.enumerated() {
+            let raw = emitExpr(elemExpr, hint: elemTy, into: &ir)
+            let val = coerceValue(raw, from: inferExprType(elemExpr, ir: ir, hint: elemTy), to: elemTy, into: &ir)
+            let gep = ir.fresh("arr_el")
+            ir.emit("\(gep) = getelementptr inbounds [\(elems.count) x \(elemIR)], ptr \(arrPtr), i64 0, i64 \(idx)")
+            ir.emit("store \(elemIR) \(val), ptr \(gep)")
+        }
+        return (arrPtr, "\(elems.count)", elemTy)
+    }
+
     static func emitCallSpanPair(_ expr: Expr, into ir: inout IRBuilder) -> (ptr: String, len: String, elemTy: AlType)?
     {
         let cTy = inferExprType(expr, ir: ir, hint: .void)
@@ -38,6 +61,19 @@ extension LLVMEmitter {
         let val = emitExpr(expr, hint: fnRet, into: &ir)
         let coerced = coerceValue(val, from: inferExprType(expr, ir: ir, hint: fnRet), to: fnRet, into: &ir)
         emitReturnSuccess(value: coerced, into: &ir)
+    }
+
+    static func loadSpanSlotPair(_ slot: LocalSlot, into ir: inout IRBuilder) -> (ptr: String, len: String) {
+        if slot.isPointer, case .span = slot.type.unwrappedSecret {
+            let loaded = ir.fresh("sp_ld")
+            let p = ir.fresh("sp_ptr")
+            let l = ir.fresh("sp_len")
+            ir.emit("\(loaded) = load { ptr, i64 }, ptr \(slot.irName)")
+            ir.emit("\(p) = extractvalue { ptr, i64 } \(loaded), 0")
+            ir.emit("\(l) = extractvalue { ptr, i64 } \(loaded), 1")
+            return (p, l)
+        }
+        return (slot.irName, slot.lenName ?? "0")
     }
 
     static func storeVarSpanSlot(

@@ -14,6 +14,48 @@ pub enum ReactiveError {
     case CycleDetected
 }
 
+/// Static `ReadMask` for zero-overhead `observable struct` subtree skipping (`AL-REACT-003`):
+/// pairs a view's compile-time 64-bit field-read bitmask with an `@observable` model's 64-bit
+/// dirty bitmask (`(readMask & dirtyMask) == 0` => O(1) subtree skip with zero allocation!).
+pub struct ReadMask {
+    /// Returns the 64-bit bitmask bit for observable field `fieldIndex` (`0 <= fieldIndex < 64`).
+    pub fun bit(_ fieldIndex: u8) -> u64
+    spec {
+        effects no_alloc, no_recursion
+        requires fieldIndex < 64
+        ensures result == ((1 as u64) << (fieldIndex as u64))
+    } {
+        (1 as u64) << (fieldIndex as u64)
+    }
+
+    /// Combines two 64-bit field-read masks (`a | b`).
+    pub fun union(_ a: u64, _ b: u64) -> u64
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == (a | b)
+    } {
+        a | b
+    }
+
+    /// Returns `true` iff the view subtree MUST re-evaluate because at least one field it reads was dirtied.
+    pub fun needsUpdate(readMask: u64, dirtyMask: u64) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == ((readMask & dirtyMask) != 0)
+    } {
+        (readMask & dirtyMask) != 0
+    }
+
+    /// Returns `true` iff the view subtree can be skipped in O(1) (`(readMask & dirtyMask) == 0`).
+    pub fun canSkipSubtree(readMask: u64, dirtyMask: u64) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == ((readMask & dirtyMask) == 0)
+    } {
+        (readMask & dirtyMask) == 0
+    }
+}
+
 /// Verified 4-color node state algebra (`0 = Clean`, `1 = Check`, `2 = Dirty`, `3 = Recursed`).
 pub struct SignalFlags {
     /// Clean state (`0`): cached value is valid at current epoch.

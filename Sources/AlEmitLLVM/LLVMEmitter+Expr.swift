@@ -125,6 +125,9 @@ extension LLVMEmitter {
             return "%\(name)"
         }
         if !slot.isPointer { return slot.irName }
+        if case .span = slot.type.unwrappedSecret {
+            return loadSpanSlotPair(slot, into: &ir).ptr
+        }
         let loaded = ir.fresh(name)
         ir.emit(
             "\(loaded) = load \(llvmType(slot.type, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)), ptr \(slot.irName)"

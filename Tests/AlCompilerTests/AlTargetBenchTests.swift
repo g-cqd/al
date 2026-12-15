@@ -639,7 +639,7 @@ struct AlTargetBenchTests {
             )
             let blockedArt = try AlIRCodegen.emitDirectAIRContraction(fn128, profile: .gpuAGX3RevAM3)
             #expect(blockedArt.usesBlockedTGStaging && blockedArt.usesInRegisterEpilogue)
-            #expect(blockedArt.airIR.contains("@sA = internal addrspace(3) global [2560 x half]"))
+            #expect(blockedArt.airIR.contains("@sA = internal addrspace(3) global [2048 x half]"))
             #expect(blockedArt.airIR.contains("select fast <64 x i1>"))
             let (blockedLib, blockedBin) = try AlIRCodegen.compileDirectAIRContraction(blockedArt, arch: "m3")
             #expect(

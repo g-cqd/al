@@ -56,7 +56,7 @@ extension LLVMEmitter {
                 }
                 return cur
             case "load":
-                guard args.count >= 2, case .ident(let bufName) = args[0].value, let slot = ir.locals[bufName] else {
+                guard args.count >= 2, let (bufPtr, _, _) = emitSpanPair(args[0].value, into: &ir) else {
                     return "zeroinitializer"
                 }
                 let idxExpr = args[1].value
@@ -65,7 +65,7 @@ extension LLVMEmitter {
                 let gep = ir.fresh("vptr")
                 let loaded = ir.fresh("vld")
                 let align = max(bitWidth(spec.elem) / 8, 1)
-                ir.emit("\(gep) = getelementptr inbounds \(eTy), ptr \(slot.irName), i64 \(idx)")
+                ir.emit("\(gep) = getelementptr inbounds \(eTy), ptr \(bufPtr), i64 \(idx)")
                 ir.emit("\(loaded) = load \(vTy), ptr \(gep), align \(align)")
                 return loaded
             default:
@@ -113,19 +113,15 @@ extension LLVMEmitter {
         switch method {
             case "store":
                 guard args.count >= 2 else { return "0" }
-                let targetName: String? =
-                    switch args[0].value {
-                        case .ident(let n): n
-                        case .mutExpr(.ident(let n)): n
-                        default: nil
-                    }
-                guard let name = targetName, let slot = ir.locals[name] else { return "0" }
+                let targetExpr: Expr =
+                    if case .mutExpr(let inner) = args[0].value { inner } else { args[0].value }
+                guard let (bufPtr, _, _) = emitSpanPair(targetExpr, into: &ir) else { return "0" }
                 let idxExpr = args[1].value
                 let rawIdx = emitExpr(idxExpr, hint: .usize, into: &ir)
                 let idx = coerceValue(rawIdx, from: inferExprType(idxExpr, ir: ir, hint: .usize), to: .usize, into: &ir)
                 let gep = ir.fresh("vst_ptr")
                 let align = max(bitWidth(op.elem) / 8, 1)
-                ir.emit("\(gep) = getelementptr inbounds \(op.eTy), ptr \(slot.irName), i64 \(idx)")
+                ir.emit("\(gep) = getelementptr inbounds \(op.eTy), ptr \(bufPtr), i64 \(idx)")
                 ir.emit("store \(op.vTy) \(op.lhs), ptr \(gep), align \(align)")
                 return "0"
             case "lane":

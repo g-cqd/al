@@ -280,7 +280,17 @@ public enum Verifier {
             {
                 status = .proven
             } else {
-                let (st, certified) = runSMT(script: script, obligationName: ob.name, certifyRUP: req.certifyRUP)
+                let effectiveScript = narrowedOrOriginalScript(
+                    sliced: sliced,
+                    negatedFormula: "(not \(ob.formula))",
+                    fallback: script,
+                    certifyRUP: req.certifyRUP
+                )
+                let (st, certified) = runSMT(
+                    script: effectiveScript,
+                    obligationName: ob.name,
+                    certifyRUP: req.certifyRUP
+                )
                 status = st
                 if certified { rupCertCount += 1 }
             }
@@ -361,6 +371,25 @@ extension Verifier {
         }
         ProofCache.shared.store(status, for: cacheKey)
         return (status, certified)
+    }
+
+    private static func narrowedOrOriginalScript(
+        sliced: SlicedContext,
+        negatedFormula: String,
+        fallback: String,
+        certifyRUP: Bool
+    ) -> String {
+        guard !certifyRUP,
+            let narrowed = BitWidthNarrower.tryNarrowScript(
+                decls: sliced.decls,
+                assumptions: sliced.assumptions,
+                negatedFormula: negatedFormula
+            )
+        else { return fallback }
+        return renderScript(
+            sliced: SlicedContext(decls: narrowed.decls, assumptions: narrowed.assumptions, usesArrays: false),
+            negatedFormula: narrowed.negatedFormula
+        )
     }
 
     static func fnv1aHex(_ text: String) -> String {

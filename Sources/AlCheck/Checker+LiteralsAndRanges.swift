@@ -284,12 +284,17 @@ extension Checker {
         switch spec.val {
             case .arrayLit(let elems) where !elems.isEmpty:
                 rewrittenElems = elems.map { rewriteExprSugar($0, env: env, ctx: &ctx) }
-                // Immutable constant `let buf: Span<T> = [c0, c1, ...]` stays as `.arrayLit`
-                // so Lane-2 LLVM emits a zero-cost `.rodata` global constant with zero stack stores!
-                if !spec.isVar, isConstScalarArrayLit(rewrittenElems, elemType: elemAlTy) {
+                // Non-scalar elements (`Span<Struct>`, `Span<Enum>`) or immutable constant scalar literals
+                // stay as `.arrayLit` so LLVM emits an exact typed `[N x %struct.T]` alloca or `.rodata` global!
+                let isAggregateElem = elemAlTy.portableBitWidth == nil
+                if isAggregateElem || (!spec.isVar && isConstScalarArrayLit(rewrittenElems, elemType: elemAlTy)) {
                     ctx.flushPreStmts(into: &out)
                     env[spec.name] = .span(elemAlTy)
-                    out.append(.letBind(name: spec.name, type: ty, value: .arrayLit(rewrittenElems)))
+                    if spec.isVar {
+                        out.append(.varBind(name: spec.name, type: ty, value: .arrayLit(rewrittenElems)))
+                    } else {
+                        out.append(.letBind(name: spec.name, type: ty, value: .arrayLit(rewrittenElems)))
+                    }
                     return true
                 }
             case .stringLit(let raw) where spec.isVar && elemAlTy == .u8:

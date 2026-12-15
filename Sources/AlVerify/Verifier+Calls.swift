@@ -134,9 +134,20 @@ extension Verifier {
             return (summary, subEnv)
         }
 
+        // Check `callee_requires` at inlined call sites ONLY when the caller is not already guaranteed
+        // by inlining the body's own safety obligations: specifically when the callee has explicit
+        // `requires` predicates (e.g., refinement subtypes `Port` where `p >= 1`). Note that
+        // `callee_requires` fires before body obligations, so we emit it AFTER body lowering so
+        // body-level obligations like `span_index_in_bounds` retain priority when both fail.
         ctx.inlineDepth += 1
         let res = lowerFunctionBody(entry.decl.body, env: &subEnv, ctx: &ctx, returnType: entry.sig.returnType)
         ctx.inlineDepth -= 1
+        if call.selfBindings.isEmpty, let spec = entry.decl.spec {
+            for req in spec.requires {
+                let reqSMT = lowerExpr(req, env: subEnv, ctx: &ctx, hint: .bool)
+                ctx.addSafety(name: "callee_requires_\(safeKey)", condition: reqSMT)
+            }
+        }
         return (res, subEnv)
     }
 

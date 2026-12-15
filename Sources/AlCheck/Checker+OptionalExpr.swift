@@ -11,6 +11,19 @@ extension Checker {
         var fnRetOpt: String?
     }
 
+    private static func rewriteTestOptionalBody(_ t: TestDecl, tables: inout OptionalRewriteTables) -> TestDecl {
+        var scope = OptionalBodyScope()
+        return TestDecl(
+            name: t.name,
+            isSerialized: t.isSerialized,
+            isAsync: t.isAsync,
+            isThrows: t.isThrows,
+            paramName: t.paramName,
+            paramCases: t.paramCases,
+            body: rewriteOptBlock(t.body, expectedOpt: nil, scope: &scope, tables: &tables)
+        )
+    }
+
     static func rewriteDeclOptionalBodies(_ decl: Decl, tables: inout OptionalRewriteTables) -> Decl {
         switch decl {
             case .function(let fn) where fn.genericParams.isEmpty:
@@ -44,35 +57,13 @@ extension Checker {
                     )
                 )
             case .testDecl(let t):
-                var scope = OptionalBodyScope()
-                return .testDecl(
-                    TestDecl(
-                        name: t.name,
-                        isSerialized: t.isSerialized,
-                        isAsync: t.isAsync,
-                        isThrows: t.isThrows,
-                        paramName: t.paramName,
-                        paramCases: t.paramCases,
-                        body: rewriteOptBlock(t.body, expectedOpt: nil, scope: &scope, tables: &tables)
-                    )
-                )
+                return .testDecl(rewriteTestOptionalBody(t, tables: &tables))
             case .suiteDecl(let suite):
                 return .suiteDecl(
                     SuiteDecl(
                         name: suite.name,
                         isSerialized: suite.isSerialized,
-                        tests: suite.tests.map { t in
-                            var scope = OptionalBodyScope()
-                            return TestDecl(
-                                name: t.name,
-                                isSerialized: t.isSerialized,
-                                isAsync: t.isAsync,
-                                isThrows: t.isThrows,
-                                paramName: t.paramName,
-                                paramCases: t.paramCases,
-                                body: rewriteOptBlock(t.body, expectedOpt: nil, scope: &scope, tables: &tables)
-                            )
-                        }
+                        tests: suite.tests.map { rewriteTestOptionalBody($0, tables: &tables) }
                     )
                 )
             default:
@@ -164,6 +155,28 @@ extension Checker {
         return BlockExpr(statements: stmts, trailingExpr: trail)
     }
 
+    private static func rewriteOptBind(
+        isVar: Bool,
+        name: String,
+        ty: TypeExpr?,
+        val: Expr,
+        scope: inout OptionalBodyScope,
+        tables: inout OptionalRewriteTables
+    ) -> Stmt {
+        if name == "nil" { scope.shadowedNil = true }
+        let expOpt = optEnumName(of: ty, known: tables.optEnumsByName)
+        let newVal = rewriteOptExpr(val, expectedOpt: expOpt, scope: scope, tables: &tables)
+        if let finalOpt = expOpt ?? inferOptEnumName(newVal, scope: scope, tables: tables) {
+            scope.varOpt[name] = finalOpt
+        }
+        if let tn = structOrNamedTypeName(ty) ?? inferStructTypeName(of: newVal, scope: scope) {
+            scope.varTypeName[name] = tn
+        }
+        return isVar
+            ? .varBind(name: name, type: ty, value: newVal)
+            : .letBind(name: name, type: ty, value: newVal)
+    }
+
     private static func rewriteOptStmt(
         _ stmt: Stmt,
         scope: inout OptionalBodyScope,
@@ -171,23 +184,9 @@ extension Checker {
     ) -> Stmt {
         switch stmt {
             case .letBind(let name, let ty, let val):
-                if name == "nil" { scope.shadowedNil = true }
-                let expOpt = optEnumName(of: ty, known: tables.optEnumsByName)
-                let newVal = rewriteOptExpr(val, expectedOpt: expOpt, scope: scope, tables: &tables)
-                if let finalOpt = expOpt ?? inferOptEnumName(newVal, scope: scope, tables: tables) {
-                    scope.varOpt[name] = finalOpt
-                }
-                if let tn = structOrNamedTypeName(ty) { scope.varTypeName[name] = tn }
-                return .letBind(name: name, type: ty, value: newVal)
+                return rewriteOptBind(isVar: false, name: name, ty: ty, val: val, scope: &scope, tables: &tables)
             case .varBind(let name, let ty, let val):
-                if name == "nil" { scope.shadowedNil = true }
-                let expOpt = optEnumName(of: ty, known: tables.optEnumsByName)
-                let newVal = rewriteOptExpr(val, expectedOpt: expOpt, scope: scope, tables: &tables)
-                if let finalOpt = expOpt ?? inferOptEnumName(newVal, scope: scope, tables: tables) {
-                    scope.varOpt[name] = finalOpt
-                }
-                if let tn = structOrNamedTypeName(ty) { scope.varTypeName[name] = tn }
-                return .varBind(name: name, type: ty, value: newVal)
+                return rewriteOptBind(isVar: true, name: name, ty: ty, val: val, scope: &scope, tables: &tables)
             case .assign(let target, let op, let val):
                 let expOpt = op == .set ? scope.varOpt[target] : nil
                 return .assign(

@@ -42,7 +42,7 @@ pub struct SemCtDmpAudit {
     ) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires words.count <= 2_000_000
+        requires words.count <= 2_000_000 && qual <= 15
         ensures  result <= 3
     } {
         if isSpanStore {

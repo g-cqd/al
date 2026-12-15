@@ -71,10 +71,7 @@ extension LLVMEmitter {
                 let (sym, byteLen) = ir.stringPool.internWithLength(raw)
                 return (sym, "\(byteLen)", .u8)
             case .arrayLit(let elems) where !elems.isEmpty:
-                guard let constVals = extractConstScalarInts(elems) else { return nil }
-                let elemTy = expectedElemType ?? .u64
-                let (sym, count) = ir.stringPool.internConstArray(elemTy: elemTy, values: constVals)
-                return (sym, "\(count)", elemTy)
+                return emitArrayLitSpanPair(elems, expectedElemType: expectedElemType, into: &ir)
             case .member(let base, let field) where field == "utf8":
                 if let pair = emitSpanPair(base, expectedElemType: expectedElemType, into: &ir) { return pair }
                 return emitStringUtf8SpanPair(base, into: &ir)
@@ -409,7 +406,7 @@ extension LLVMEmitter {
         return (p, l, elemTy)
     }
 
-    private static func extractConstScalarInts(_ elems: [Expr]) -> [Int64]? {
+    static func extractConstScalarInts(_ elems: [Expr]) -> [Int64]? {
         var vals: [Int64] = []
         vals.reserveCapacity(elems.count)
         for e in elems {

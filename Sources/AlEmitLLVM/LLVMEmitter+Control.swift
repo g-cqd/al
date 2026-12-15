@@ -194,7 +194,13 @@ extension LLVMEmitter {
             }
             return
         }
-        if let (sPtr, sLen, elemTy) = emitSpanPair(val, into: &ir) {
+        let expectedSpanElem: AlType? =
+            if case .named("Span", let args) = tyExpr, let first = args.first {
+                resolveTypeExpr(first)
+            } else {
+                nil
+            }
+        if let (sPtr, sLen, elemTy) = emitSpanPair(val, expectedElemType: expectedSpanElem, into: &ir) {
             storeVarSpanSlot(name: name, ptr: sPtr, len: sLen, elemTy: elemTy, into: &ir)
             return
         }

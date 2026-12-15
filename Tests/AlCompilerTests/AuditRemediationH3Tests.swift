@@ -191,17 +191,22 @@ struct AuditRemediationH3Tests {
         #expect(guardChecked.isValid, "unexpected errors: \(guardChecked.diagnostics)")
         #expect(try LLVMOrcSession.runMain(checked: guardChecked) == 0)
 
-        let unimplChecked = Checker.check(
+        let optChecked = Checker.check(
             try Parser.parse(
                 """
-                mod test.unimpl
+                mod test.opt_support
                 pub fun f(_ x: i32?) -> i32 { x ?? 0 }
+                pub fun bad(_ x: i32) -> i32 { x ?? 0 }
                 """
             )
         )
-        #expect(!unimplChecked.isValid)
-        #expect(unimplChecked.diagnostics.contains { $0.message.contains("optional type sugar 'T?'") })
-        #expect(unimplChecked.diagnostics.contains { $0.message.contains("operator '??'") })
+        #expect(!optChecked.isValid)
+        #expect(!optChecked.diagnostics.contains { $0.functionName == "f" })
+        #expect(
+            optChecked.diagnostics.contains {
+                $0.functionName == "bad" && $0.message.contains("operator '??' requires an optional left-hand operand")
+            }
+        )
 
         let provenRaw = Checker.check(
             try Parser.parse(

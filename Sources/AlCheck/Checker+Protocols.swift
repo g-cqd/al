@@ -50,6 +50,16 @@ extension Checker {
             typeConformances: allConf,
             diagnostics: &diagnostics
         )
+        // 3. Monomorphize zero-boxing opaque return types (`-> some View`).
+        let confNames: [String: Set<String>] = allConf.mapValues { list in
+            Set(
+                list.compactMap {
+                    if case .named(let n, _) = $0 { return n }
+                    return nil
+                }
+            )
+        }
+        decls = resolveOpaqueReturnTypes(in: decls, conformances: confNames, diagnostics: &diagnostics)
 
         return ModuleFile(
             policy: module.policy,

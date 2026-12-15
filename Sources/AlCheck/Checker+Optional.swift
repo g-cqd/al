@@ -45,16 +45,44 @@ extension Checker {
         let module = normalizeOptionals(
             overloaded,
             specializedStructs: &specializedStructs,
-            specializedFunctions: &specializedFunctions
+            specializedFunctions: &specializedFunctions,
+            diagnostics: &diagnostics
         )
         return (module, specializedStructs, specializedFunctions)
+    }
+
+    private static func isLinearInnerType(_ ty: TypeExpr, linearTypes: Set<String>) -> Bool {
+        switch ty {
+            case .linear: return true
+            case .named(let n, let args):
+                if linearTypes.contains(n) { return true }
+                if !args.isEmpty, let spec = specializedStructName(n, args: args), linearTypes.contains(spec) {
+                    return true
+                }
+                return false
+            case .secret(let i), .untrusted(let i), .optional(let i):
+                return isLinearInnerType(i, linearTypes: linearTypes)
+            default:
+                return false
+        }
     }
 
     static func normalizeOptionals(
         _ module: ModuleFile,
         specializedStructs: inout [StructDecl],
-        specializedFunctions: inout [FunctionDecl]
+        specializedFunctions: inout [FunctionDecl],
+        diagnostics: inout [CheckDiagnostic]
     ) -> ModuleFile {
+        var linearTypes: Set<String> = []
+        for d in module.declarations {
+            switch d {
+                case .structDecl(let s) where s.isLinear: linearTypes.insert(s.name)
+                case .enumDecl(let e) where e.isLinear: linearTypes.insert(e.name)
+                default: break
+            }
+        }
+        for s in specializedStructs where s.isLinear { linearTypes.insert(s.name) }
+
         var synthesized: [String: TypeExpr] = [:]
         var decls = module.declarations.map {
             rewriteDeclOptionalTypes($0, into: &synthesized)
@@ -68,15 +96,26 @@ extension Checker {
         guard !synthesized.isEmpty else { return module }
 
         // Append canonical tagged `EnumDecl` for every distinct optional inner type.
+        // Reject `T?` on linear types (would allow double-free / silent leak via non-linear copy).
         var existingEnums: Set<String> = []
         for d in decls {
             if case .enumDecl(let e) = d { existingEnums.insert(e.name) }
         }
         for name in synthesized.keys.sorted() where !existingEnums.contains(name) {
             guard let inner = synthesized[name] else { continue }
+            let innerLinear = isLinearInnerType(inner, linearTypes: linearTypes)
+            if innerLinear {
+                diagnostics.append(
+                    CheckDiagnostic(
+                        message:
+                            "optional type '\(inner)?' cannot wrap linear type '\(inner)' (would allow double-free or leak); use an explicit 'linear enum' instead",
+                        functionName: module.name.joined(separator: ".")
+                    )
+                )
+            }
             let enumDecl = EnumDecl(
                 isPublic: true,
-                isLinear: false,
+                isLinear: innerLinear,
                 isPacked: false,
                 name: name,
                 genericParams: [],

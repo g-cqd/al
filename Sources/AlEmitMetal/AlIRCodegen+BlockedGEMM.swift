@@ -79,9 +79,11 @@ extension AlIRCodegen {
     }
 
     /// Emits a zero-MSL `64×64` threadgroup-staged, `4×4` register-blocked K-loop FP16->FP32 GEMM
-    /// (`4` simdgroups = `128` threads/TG, bank-conflict-padded `addrspace(3)` SRAM `sA[64][40]` &
-    /// `sB[32][72]`, `128-bit` `<8 x half>` coalesced loads, `64` HMMAs per barrier, and in-register
-    /// `<64 x float>` fused epilogues — measured `2.64 TFLOP/s` / `1.13x` Apple MPS on M3!).
+    /// (`4` simdgroups = `128` threads/TG, **zero-padding CuTe XOR-swizzled** `addrspace(3)` SRAM
+    /// `sA[64][32]` (`2048` halfs) & `sB[32][64]` (`2048` halfs) — saving 15.8% SRAM vs padded
+    /// `[64][40]`/`[32][72]` via `AlEmitMetalContracts.cuteXorSwizzle` involution on 8-half chunks,
+    /// `128-bit` `<8 x half>` coalesced loads, `64` HMMAs per barrier, and in-register `<64 x float>`
+    /// fused epilogues!).
     static func buildDirectAIRBlockedGEMM64x64(
         name: String,
         epilogue: [AlIREpilogueStage],
@@ -90,12 +92,12 @@ extension AlIRCodegen {
     ) -> String {
         let hasBias = epilogueHasBias(epilogue)
         var lines: [String] = []
-        lines.append("@sA = internal addrspace(3) global [2560 x half] undef, align 16")
-        lines.append("@sB = internal addrspace(3) global [2304 x half] undef, align 16")
+        lines.append("@sA = internal addrspace(3) global [2048 x half] undef, align 16")
+        lines.append("@sB = internal addrspace(3) global [2048 x half] undef, align 16")
         lines.append(blockedGEMMPrologue(name: name, hasBias: hasBias))
         appendBlockedGEMMZeroInits(into: &lines)
         lines.append(blockedGEMMLoopHeaderAndStage())
-        appendBlockedGEMMInnerUnroll(into: &lines)
+        appendBlockedGEMMInnerUnroll(into: &lines, swizzled: true)
         appendBlockedGEMMStoreAndEpilogue(epilogue: epilogue, hasBias: hasBias, into: &lines)
         lines.append(blockedGEMMDeclsAndAttrs(needsExp: epilogueNeedsExp(epilogue)))
 
@@ -196,11 +198,16 @@ extension AlIRCodegen {
               %gABase0 = add nuw nsw i64 %gABase0_r, %aCol
               %gABase1_r = mul nuw nsw i64 %gARow1, %K
               %gABase1 = add nuw nsw i64 %gABase1_r, %aCol
-              %sAOff0_r = mul nuw nsw i64 %aRow0, 40
-              %sAOff0 = add nuw nsw i64 %sAOff0_r, %aCol
-              %sAOff1 = add nuw nsw i64 %sAOff0, 1280
-              %sAPtr0 = getelementptr inbounds [2560 x half], [2560 x half] addrspace(3)* @sA, i64 0, i64 %sAOff0
-              %sAPtr1 = getelementptr inbounds [2560 x half], [2560 x half] addrspace(3)* @sA, i64 0, i64 %sAOff1
+              ; CuTe XOR swizzle on 8-row tile index (`swizzleChunk = colChunk ^ ((row >> 3) & 3)`) — zero SRAM padding!
+              %aTile0 = lshr i32 %aRow0_32, 3
+              %aSwizChunk = xor i32 %aColChunk, %aTile0
+              %aSwizCol32 = shl nuw nsw i32 %aSwizChunk, 3
+              %aSwizCol = zext i32 %aSwizCol32 to i64
+              %sAOff0_r = shl nuw nsw i64 %aRow0, 5
+              %sAOff0 = add nuw nsw i64 %sAOff0_r, %aSwizCol
+              %sAOff1 = add nuw nsw i64 %sAOff0, 1024
+              %sAPtr0 = getelementptr inbounds [2048 x half], [2048 x half] addrspace(3)* @sA, i64 0, i64 %sAOff0
+              %sAPtr1 = getelementptr inbounds [2048 x half], [2048 x half] addrspace(3)* @sA, i64 0, i64 %sAOff1
               %sAVec0 = bitcast half addrspace(3)* %sAPtr0 to <8 x half> addrspace(3)*
               %sAVec1 = bitcast half addrspace(3)* %sAPtr1 to <8 x half> addrspace(3)*
               %bRow0_32 = lshr i32 %tid, 3
@@ -214,11 +221,21 @@ extension AlIRCodegen {
               %bRow1N = mul nuw nsw i64 %bRow1, %N
               %gBBase0 = add nuw nsw i64 %bRow0N, %gBCol
               %gBBase1 = add nuw nsw i64 %bRow1N, %gBCol
-              %sBOff0_r = mul nuw nsw i64 %bRow0, 72
-              %sBOff0 = add nuw nsw i64 %sBOff0_r, %bCol
-              %sBOff1 = add nuw nsw i64 %sBOff0, 1152
-              %sBPtr0 = getelementptr inbounds [2304 x half], [2304 x half] addrspace(3)* @sB, i64 0, i64 %sBOff0
-              %sBPtr1 = getelementptr inbounds [2304 x half], [2304 x half] addrspace(3)* @sB, i64 0, i64 %sBOff1
+              ; CuTe XOR swizzle for sB[32][64] on 8-row tile index (`bRowTile0 = bRow0 >> 3`, `bRowTile1 = bRowTile0 + 2`)!
+              %bTile0 = lshr i32 %bRow0_32, 3
+              %bTile1 = add nuw nsw i32 %bTile0, 2
+              %bSwizChunk0 = xor i32 %bColChunk, %bTile0
+              %bSwizChunk1 = xor i32 %bColChunk, %bTile1
+              %bSwizCol0_32 = shl nuw nsw i32 %bSwizChunk0, 3
+              %bSwizCol1_32 = shl nuw nsw i32 %bSwizChunk1, 3
+              %bSwizCol0 = zext i32 %bSwizCol0_32 to i64
+              %bSwizCol1 = zext i32 %bSwizCol1_32 to i64
+              %sBOff0_r = shl nuw nsw i64 %bRow0, 6
+              %sBOff1_r = shl nuw nsw i64 %bRow1, 6
+              %sBOff0 = add nuw nsw i64 %sBOff0_r, %bSwizCol0
+              %sBOff1 = add nuw nsw i64 %sBOff1_r, %bSwizCol1
+              %sBPtr0 = getelementptr inbounds [2048 x half], [2048 x half] addrspace(3)* @sB, i64 0, i64 %sBOff0
+              %sBPtr1 = getelementptr inbounds [2048 x half], [2048 x half] addrspace(3)* @sB, i64 0, i64 %sBOff1
               %sBVec0 = bitcast half addrspace(3)* %sBPtr0 to <8 x half> addrspace(3)*
               %sBVec1 = bitcast half addrspace(3)* %sBPtr1 to <8 x half> addrspace(3)*
               %sgRowBit = lshr i32 %sgid, 1
@@ -227,7 +244,8 @@ extension AlIRCodegen {
               %sgCol32 = shl nuw nsw i32 %sgColBit, 5
               %sgRow = zext i32 %sgRow32 to i64
               %sgCol = zext i32 %sgCol32 to i64
-              %sAReadBase = mul nuw nsw i64 %sgRow, 40
+              %sgColChunkBase = shl nuw nsw i32 %sgColBit, 2
+              %sAReadBase = shl nuw nsw i64 %sgRow, 5
             """
     }
 
@@ -278,27 +296,33 @@ extension AlIRCodegen {
         """
     }
 
-    static func appendBlockedGEMMInnerUnroll(into lines: inout [String]) {
+    static func appendBlockedGEMMInnerUnroll(into lines: inout [String], swizzled: Bool = false) {
+        let sALen = swizzled ? 2048 : 2560
+        let sBLen = swizzled ? 2048 : 2304
+        let sAStride = swizzled ? 32 : 40
+        let sBStride = swizzled ? 64 : 72
         for step in 0 ..< 4 {
             let ks = step * 8
             for r in 0 ..< 4 {
-                let offA = r * 8 * 40 + ks
+                let colA = swizzled ? AlEmitMetalContracts.cuteXorSwizzle(row: r, colChunk: step, mask: 3) * 8 : ks
+                let offA = r * 8 * sAStride + colA
                 lines.append("  %sa_i_\(step)_\(r) = add nuw nsw i64 %sAReadBase, \(offA)")
                 lines.append(
-                    "  %sa_p_\(step)_\(r) = getelementptr inbounds [2560 x half], [2560 x half] addrspace(3)* @sA, i64 0, i64 %sa_i_\(step)_\(r)"
+                    "  %sa_p_\(step)_\(r) = getelementptr inbounds [\(sALen) x half], [\(sALen) x half] addrspace(3)* @sA, i64 0, i64 %sa_i_\(step)_\(r)"
                 )
                 lines.append(
-                    "  %ma_\(step)_\(r) = tail call fast <64 x half> @air.simdgroup_matrix_8x8_load.v64f16.p3f16(half addrspace(3)* nocapture readonly %sa_p_\(step)_\(r), <2 x i64> <i64 8, i64 8>, <2 x i64> <i64 1, i64 40>, <2 x i64> zeroinitializer) #4"
+                    "  %ma_\(step)_\(r) = tail call fast <64 x half> @air.simdgroup_matrix_8x8_load.v64f16.p3f16(half addrspace(3)* nocapture readonly %sa_p_\(step)_\(r), <2 x i64> <i64 8, i64 8>, <2 x i64> <i64 1, i64 \(sAStride)>, <2 x i64> zeroinitializer) #4"
                 )
             }
             for c in 0 ..< 4 {
-                let offB = ks * 72 + c * 8
+                let colB = swizzled ? AlEmitMetalContracts.cuteXorSwizzle(row: step, colChunk: c, mask: 3) * 8 : c * 8
+                let offB = ks * sBStride + colB
                 lines.append("  %sb_i_\(step)_\(c) = add nuw nsw i64 %sgCol, \(offB)")
                 lines.append(
-                    "  %sb_p_\(step)_\(c) = getelementptr inbounds [2304 x half], [2304 x half] addrspace(3)* @sB, i64 0, i64 %sb_i_\(step)_\(c)"
+                    "  %sb_p_\(step)_\(c) = getelementptr inbounds [\(sBLen) x half], [\(sBLen) x half] addrspace(3)* @sB, i64 0, i64 %sb_i_\(step)_\(c)"
                 )
                 lines.append(
-                    "  %mb_\(step)_\(c) = tail call fast <64 x half> @air.simdgroup_matrix_8x8_load.v64f16.p3f16(half addrspace(3)* nocapture readonly %sb_p_\(step)_\(c), <2 x i64> <i64 8, i64 8>, <2 x i64> <i64 1, i64 72>, <2 x i64> zeroinitializer) #4"
+                    "  %mb_\(step)_\(c) = tail call fast <64 x half> @air.simdgroup_matrix_8x8_load.v64f16.p3f16(half addrspace(3)* nocapture readonly %sb_p_\(step)_\(c), <2 x i64> <i64 8, i64 8>, <2 x i64> <i64 1, i64 \(sBStride)>, <2 x i64> zeroinitializer) #4"
                 )
             }
             for r in 0 ..< 4 {

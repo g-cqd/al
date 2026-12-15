@@ -77,7 +77,29 @@ extension Parser {
         }
     }
 
+    private mutating func parseOptionalSuffixes(_ base: TypeExpr) -> TypeExpr {
+        var result = base
+        while current.kind == .question || current.kind == .questionQ {
+            if current.kind == .questionQ {
+                advance()
+                result = .optional(.optional(result))
+            } else {
+                advance()
+                result = .optional(result)
+            }
+        }
+        return result
+    }
+
     mutating func parseType() throws(ParseError) -> TypeExpr {
+        if isIdent("some") {
+            advance()
+            let proto = try parseType()
+            if case .named(let protoName, let args) = proto {
+                return .named(name: "__al_some_\(protoName)", args: args)
+            }
+            return proto
+        }
         if isIdent("secret") {
             advance()
             return .secret(try parseType())
@@ -114,11 +136,7 @@ extension Parser {
                 try expect(.rBracket, "']'")
                 result = .named(name: "Array", args: [first])
             }
-            while current.kind == .question {
-                advance()
-                result = .optional(result)
-            }
-            return result
+            return parseOptionalSuffixes(result)
         }
 
         var name = try expectIdent("type name")
@@ -137,12 +155,7 @@ extension Parser {
             }
             try expect(.gt, "'>'")
         }
-        var result: TypeExpr = .named(name: name, args: args)
-        while current.kind == .question {
-            advance()
-            result = .optional(result)
-        }
-        return result
+        return parseOptionalSuffixes(.named(name: name, args: args))
     }
 
     private mutating func parseFnType() throws(ParseError) -> TypeExpr {

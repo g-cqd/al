@@ -380,6 +380,22 @@ extension Checker {
         if anySecret && (op == .div || op == .mod) {
             ctx.error("variable-time division/modulo on 'secret' values is forbidden")
         }
+        let lu = lt.unwrappedSecret
+        let ru = rt.unwrappedSecret
+        switch op {
+            case .eq, .ne, .coalesce:
+                break
+            default:
+                if case .enumType(let eName) = lu {
+                    ctx.error(
+                        "cannot apply operator to enum/optional value of type '\(eName)' without unwrapping"
+                    )
+                } else if case .enumType(let eName) = ru {
+                    ctx.error(
+                        "cannot apply operator to enum/optional value of type '\(eName)' without unwrapping"
+                    )
+                }
+        }
         let baseResult: AlType
         switch op {
             case .eq, .ne, .lt, .le, .gt, .ge, .and, .or, .imply, .equiv:

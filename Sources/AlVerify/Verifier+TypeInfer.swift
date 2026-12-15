@@ -42,8 +42,19 @@ extension Verifier {
                 return m == "load_u32" ? .u32 : .u64
             case .call(.ident(let fnName), _, _):
                 return functions[fnName]?.sig.returnType ?? hint
-            case .call(.member(.ident(let typeName), let methodName), _, _):
-                return functions["\(typeName).\(methodName)"]?.sig.returnType ?? hint
+            case .call(.member(.ident(let base), let methodName), _, _):
+                if let direct = functions["\(base).\(methodName)"] { return direct.sig.returnType }
+                if let baseTy = env[base]?.type {
+                    let owner: String? =
+                        switch baseTy.unwrappedSecret {
+                            case .structType(let n), .linear(let n): n
+                            default: nil
+                        }
+                    if let owner, let inst = functions["\(owner).\(methodName)"] {
+                        return inst.sig.returnType
+                    }
+                }
+                return hint
             case .unary(let op, let inner):
                 return op == .not ? .bool : inferExprType(inner, env: env, hint: hint, functions: functions)
             case .binary(let op, let lhs, let rhs):

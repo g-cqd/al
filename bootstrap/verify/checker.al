@@ -190,7 +190,7 @@ pub struct SelfHostCheck {
     private fun checkStructMethods(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, symbolCount: u32, structNode: u32, mut rep: Span<u32>,
-        mut effMeta: Span<u64>, mut rowPtr: Span<u32>, fnIdx: usize
+        mut fnNodes: Span<u32>, fnIdx: usize
     ) -> usize {
         let mOffset: usize = AstArena.nodeA(ast, structNode) as usize; let mCount: usize = AstArena.nodeB(ast, structNode) as usize
         var idx: usize = fnIdx
@@ -198,21 +198,10 @@ pub struct SelfHostCheck {
             if mOffset +% j < extra.count && AstArena.nodeKind(ast, extra[mOffset +% j]) == AstKind.funDeclaration() {
                 let m: u32 = extra[mOffset +% j]
                 SelfHostCheck.checkOneFunction(src, tokens, ast, extra, syms, symbolCount: symbolCount, functionNode: m, mut rep)
-                idx = SelfHostCheck.recordFnEffect(src, tokens, ast, fnNode: m, mut rowPtr, mut effMeta, fnIdx: idx)
+                if idx < fnNodes.count { fnNodes[idx] = m; idx = idx +% 1 }
             }
         }
         idx
-    }
-
-    private fun recordFnEffect(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, fnNode: u32,
-        mut rowPtr: Span<u32>, mut effMeta: Span<u64>, fnIdx: usize
-    ) -> usize {
-        if fnIdx >= 64 { return fnIdx }
-        rowPtr[fnIdx +% 1] = 0
-        effMeta[fnIdx] = (AstArena.nodeAux(ast, fnNode) & 256) != 0 ? 1 : 0
-        effMeta[64 +% fnIdx] = SemPipeline.bodyDirectEffectMask(src, tokens, ast, bodyNode: AstArena.nodeB(ast, fnNode))
-        fnIdx +% 1
     }
 
     /// Semantically checks all declarations in `mod_root`, updating `rep`:
@@ -224,8 +213,7 @@ pub struct SelfHostCheck {
         _ syms: Span<u64>, symbolCount: u32, moduleRoot: u32, mut rep: Span<u32>
     ) -> u32 {
         if rep.count >= 6 { rep[5] = SelfHostCheck.detectPolicy(src, tokens) }
-        var rowPtr: Span<u32> = StackBuf.alloc_u32(65); var colIdx: Span<u32> = StackBuf.alloc_u32(65)
-        var effMeta: Span<u64> = StackBuf.alloc_u64(128)
+        var fnNodes: Span<u32> = StackBuf.alloc_u32(64)
         var fnIdx: usize = 0
         let dOffset: usize = AstArena.nodeA(ast, moduleRoot) as usize; let dCount: usize = AstArena.nodeB(ast, moduleRoot) as usize
         for i in 0..dCount {
@@ -233,12 +221,12 @@ pub struct SelfHostCheck {
             let d: u32 = extra[dOffset +% i]; let dk: u32 = AstArena.nodeKind(ast, d)
             if dk == AstKind.funDeclaration() {
                 SelfHostCheck.checkOneFunction(src, tokens, ast, extra, syms, symbolCount: symbolCount, functionNode: d, mut rep)
-                fnIdx = SelfHostCheck.recordFnEffect(src, tokens, ast, fnNode: d, mut rowPtr, mut effMeta, fnIdx: fnIdx)
+                if fnIdx < fnNodes.count { fnNodes[fnIdx] = d; fnIdx = fnIdx +% 1 }
             } else if dk == AstKind.structDeclaration() {
-                fnIdx = SelfHostCheck.checkStructMethods(src, tokens, ast, extra, syms, symbolCount: symbolCount, structNode: d, mut rep, mut effMeta, mut rowPtr, fnIdx: fnIdx)
+                fnIdx = SelfHostCheck.checkStructMethods(src, tokens, ast, extra, syms, symbolCount: symbolCount, structNode: d, mut rep, mut fnNodes, fnIdx: fnIdx)
             }
         }
-        if fnIdx > 0 && SemPipeline.auditModuleEffects(fnCount: fnIdx, rowPtr, colIdx, effMeta[0..64], effMeta[64..128]) != 0 && rep.count >= 3 {
+        if fnIdx > 0 && SemPipeline.auditModuleCallGraphEffects(src, tokens, ast, fnNodes, fnCount: fnIdx) != 0 && rep.count >= 3 {
             rep[2] = rep[2] +% 1
         }
         rep.count >= 3 ? rep[2] : 0
