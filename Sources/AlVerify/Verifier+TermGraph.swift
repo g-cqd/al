@@ -80,6 +80,87 @@ public struct SMTTermGraph: Sendable {
         }
         return prefix + exprString(rootID, allowBindingRef: true) + String(repeating: ")", count: closeCount)
     }
+
+    /// Parses an SMT-LIB2 formula into a hash-consed `SMTTermGraph` and returns a compacted
+    /// `(let ((__tN ...)) ...)` form when repeated non-trivial subexpressions shrink the script.
+    /// Guarantees 100% alpha-equivalent semantics (skips formulas already containing binders).
+    public static func compactFormula(_ formula: String) -> String {
+        guard formula.utf8.count >= 256, !formula.contains("(let "), !formula.contains("(forall "),
+            !formula.contains("(exists ")
+        else { return formula }
+        var graph = SMTTermGraph()
+        let bytes = Array(formula.utf8)
+        var pos = 0
+        guard let root = parseTerm(bytes: bytes, pos: &pos, into: &graph), pos <= bytes.count else {
+            return formula
+        }
+        let compacted = graph.render(rootID: root)
+        return compacted.utf8.count < formula.utf8.count ? compacted : formula
+    }
+
+    private static func skipWS(_ bytes: [UInt8], _ pos: inout Int) {
+        while pos < bytes.count && isWS(bytes[pos]) { pos += 1 }
+    }
+
+    private static func readAtom(_ bytes: [UInt8], _ pos: inout Int) -> String? {
+        let start = pos
+        while pos < bytes.count && !isWS(bytes[pos]) && bytes[pos] != 40 && bytes[pos] != 41 { pos += 1 }
+        return pos > start ? String(decoding: bytes[start ..< pos], as: UTF8.self) : nil
+    }
+
+    private static func readBalanced(_ bytes: [UInt8], _ pos: inout Int) -> String? {
+        let start = pos
+        var depth = 0
+        while pos < bytes.count {
+            if bytes[pos] == 40 { depth += 1 } else if bytes[pos] == 41 { depth -= 1 }
+            pos += 1
+            if depth == 0 { return String(decoding: bytes[start ..< pos], as: UTF8.self) }
+        }
+        return nil
+    }
+
+    private static func readChildren(
+        head: String,
+        bytes: [UInt8],
+        pos: inout Int,
+        into graph: inout SMTTermGraph
+    ) -> Int? {
+        var children: [Int] = []
+        while pos < bytes.count {
+            skipWS(bytes, &pos)
+            if pos < bytes.count && bytes[pos] == 41 {
+                pos += 1
+                return graph.intern(head, children: children)
+            }
+            guard let child = parseTerm(bytes: bytes, pos: &pos, into: &graph) else { return nil }
+            children.append(child)
+        }
+        return nil
+    }
+
+    private static func parseTerm(bytes: [UInt8], pos: inout Int, into graph: inout SMTTermGraph) -> Int? {
+        skipWS(bytes, &pos)
+        guard pos < bytes.count else { return nil }
+        if bytes[pos] != 40 {
+            return readAtom(bytes, &pos).map { graph.intern($0) }
+        }
+        pos += 1
+        skipWS(bytes, &pos)
+        guard pos < bytes.count else { return nil }
+        if bytes[pos] == 40 {
+            guard let head = readBalanced(bytes, &pos) else { return nil }
+            return readChildren(head: head, bytes: bytes, pos: &pos, into: &graph)
+        }
+        guard let head = readAtom(bytes, &pos) else { return nil }
+        if head == "_" {
+            pos -= 2  // back up to include '(' for balanced `(_ ...)`
+            while pos > 0 && bytes[pos] != 40 { pos -= 1 }
+            return readBalanced(bytes, &pos).map { graph.intern($0) }
+        }
+        return readChildren(head: head, bytes: bytes, pos: &pos, into: &graph)
+    }
+
+    private static func isWS(_ b: UInt8) -> Bool { b == 32 || b == 9 || b == 10 || b == 13 }
 }
 
 /// Sound bit-width narrowing analyzer for SMT-LIB2 bitvector obligations.

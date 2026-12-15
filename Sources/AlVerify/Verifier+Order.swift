@@ -114,7 +114,7 @@ extension Verifier {
         emitForRangeBoundsCheck(rangeLoop, env: &env, ctx: &ctx)
     }
 
-    private static func collectDirectCallees(in block: BlockExpr, enclosing: String?) -> [String] {
+    static func collectDirectCallees(in block: BlockExpr, enclosing: String?) -> [String] {
         var out: [String] = []
         scanBlockCallees(block, enclosing: enclosing, into: &out)
         return out

@@ -141,7 +141,7 @@ extension DeclarationSafety {
                 switch expr {
                     case .cast(_, let ty):
                         checkType(ty, where: "a cast in '\(name)'", scope: scope, into: &out)
-                    case .call(_, let typeArgs, _):
+                    case .call(_, let typeArgs, _), .genericType(_, let typeArgs):
                         for ty in typeArgs {
                             checkType(ty, where: "a type argument in '\(name)'", scope: scope, into: &out)
                         }

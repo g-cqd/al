@@ -3,6 +3,7 @@ public import AlParse
 internal import FormalSAT
 internal import FormalSupport
 internal import Foundation
+internal import Synchronization
 
 /// Bit-precise `QF_BV` formal verifier for `al` backed by `AemiFormal`'s pure-Swift `FormalSAT.SMTSolver`.
 public enum Verifier {
@@ -11,7 +12,7 @@ public enum Verifier {
         let type: AlType
     }
 
-    struct SMTObligation {
+    struct SMTObligation: Sendable {
         let name: String
         let formula: String
     }
@@ -81,55 +82,65 @@ public enum Verifier {
         let protoLaws = collectProtocolLaws(checked.module)
         var verifiedFunctions: Set<String> = []
         let contradictions = specContradictions(of: items, in: checked)
+        let contradictionSet = Set(contradictions.keys)
+        let waves = groupIntoDependencyWaves(items)
 
-        for item in items {
-            if let kind = contradictions[item.qualified] {
-                receipts.append(contradictionReceipt(item.qualified, kind))
-                continue
-            }
+        @Sendable
+        func verifyOne(
+            _ item: (qualified: String, enclosing: String?, fn: FunctionDecl),
+            snapshotVerified: Set<String>
+        ) -> FunctionProofReceipt? {
+            if let kind = contradictions[item.qualified] { return contradictionReceipt(item.qualified, kind) }
             if item.fn.isNative {
-                receipts.append(
-                    FunctionProofReceipt(
-                        functionName: item.qualified,
-                        obligationsChecked: 0,
-                        status: .proven,
-                        smtHash: "native-abi"
-                    )
+                return FunctionProofReceipt(
+                    functionName: item.qualified,
+                    obligationsChecked: 0,
+                    status: .proven,
+                    smtHash: "native-abi"
                 )
-                continue
             }
             guard checked.module.policy >= .safe else {
-                receipts.append(
-                    FunctionProofReceipt(
-                        functionName: item.qualified,
-                        obligationsChecked: 0,
-                        status: .deferred(reason: "draft-skipped"),
-                        smtHash: "draft-skipped"
-                    )
+                return FunctionProofReceipt(
+                    functionName: item.qualified,
+                    obligationsChecked: 0,
+                    status: .deferred(reason: "draft-skipped"),
+                    smtHash: "draft-skipped"
                 )
-                continue
             }
-            if let sig = checked.functionTypes[item.qualified] {
-                let extraLaws = protoLaws[item.qualified] ?? []
-                let receipt = verifyFunction(
-                    VerifyRequest(
-                        fn: item.fn,
-                        qualifiedName: item.qualified,
-                        enclosingType: item.enclosing,
-                        policy: checked.module.policy,
-                        sig: sig,
-                        structLayouts: checked.structLayouts,
-                        enumLayouts: checked.enumLayouts,
-                        fnTable: fnTable,
-                        verifiedFunctions: verifiedFunctions,
-                        contradictoryContracts: Set(contradictions.keys),
-                        protocolLaws: extraLaws,
-                        certifyRUP: shouldCertify
-                    )
+            guard let sig = checked.functionTypes[item.qualified] else { return nil }
+            return verifyFunction(
+                VerifyRequest(
+                    fn: item.fn,
+                    qualifiedName: item.qualified,
+                    enclosingType: item.enclosing,
+                    policy: checked.module.policy,
+                    sig: sig,
+                    structLayouts: checked.structLayouts,
+                    enumLayouts: checked.enumLayouts,
+                    fnTable: fnTable,
+                    verifiedFunctions: snapshotVerified,
+                    contradictoryContracts: contradictionSet,
+                    protocolLaws: protoLaws[item.qualified] ?? [],
+                    certifyRUP: shouldCertify
                 )
-                if receipt.status == .proven {
-                    verifiedFunctions.insert(item.qualified)
+            )
+        }
+
+        for wave in waves {
+            let snapshotVerified = verifiedFunctions
+            let waveReceipts: [FunctionProofReceipt?]
+            if wave.count == 1 {
+                waveReceipts = [verifyOne(wave[0], snapshotVerified: snapshotVerified)]
+            } else {
+                let slots = Mutex<[FunctionProofReceipt?]>(Array(repeating: nil, count: wave.count))
+                DispatchQueue.concurrentPerform(iterations: wave.count) { idx in
+                    let r = verifyOne(wave[idx], snapshotVerified: snapshotVerified)
+                    slots.withLock { $0[idx] = r }
                 }
+                waveReceipts = slots.withLock { $0 }
+            }
+            for receipt in waveReceipts.compactMap({ $0 }) {
+                if receipt.status == .proven { verifiedFunctions.insert(receipt.functionName) }
                 receipts.append(receipt)
             }
         }
@@ -267,39 +278,32 @@ public enum Verifier {
             )
         }
 
-        var combinedSMT = ""
-        var rupCertCount = 0
-        let sliceIndex = SliceIndex(decls: ctx.decls, assumptions: ctx.assumptions)
-        for ob in obligations {
-            let sliced = sliceIndex.slice(negatedFormula: "(not \(ob.formula))")
-            let script = renderScript(sliced: sliced, negatedFormula: "(not \(ob.formula))")
-            combinedSMT += script
-            let status: VerificationStatus
-            if !req.certifyRUP,
-                AbstractBV.tryProveFormula(decls: sliced.decls, assumptions: sliced.assumptions, formula: ob.formula)
+        var smtPending: [(index: Int, ob: SMTObligation)] = []
+        if req.certifyRUP {
+            smtPending = obligations.enumerated().map { ($0.offset, $0.element) }
+        } else if !obligations.isEmpty {
+            let baseState = AbstractBV.buildBaseState(decls: ctx.decls, assumptions: ctx.assumptions)
+            for (idx, ob) in obligations.enumerated() where !AbstractBV.tryProveFromBase(baseState, formula: ob.formula)
             {
-                status = .proven
-            } else {
-                let effectiveScript = narrowedOrOriginalScript(
-                    sliced: sliced,
-                    negatedFormula: "(not \(ob.formula))",
-                    fallback: script,
-                    certifyRUP: req.certifyRUP
-                )
-                let (st, certified) = runSMT(
-                    script: effectiveScript,
-                    obligationName: ob.name,
-                    certifyRUP: req.certifyRUP
-                )
-                status = st
-                if certified { rupCertCount += 1 }
+                smtPending.append((idx, ob))
             }
-            if status != .proven {
+        }
+
+        var rupCertCount = 0
+        if !smtPending.isEmpty {
+            let sliceIndex = SliceIndex(decls: ctx.decls, assumptions: ctx.assumptions)
+            let (failure, certs) = solveSMTObligationsParallel(
+                smtPending: smtPending,
+                sliceIndex: sliceIndex,
+                certifyRUP: req.certifyRUP
+            )
+            rupCertCount = certs
+            if let failure {
                 return FunctionProofReceipt(
                     functionName: req.qualifiedName,
                     obligationsChecked: obligations.count,
-                    status: status,
-                    smtHash: ProofCache.sha256Hex(combinedSMT),
+                    status: failure,
+                    smtHash: computeReceiptDigest(ctx: ctx, obligations: obligations),
                     rupCertified: false,
                     rupCertificatesVerified: rupCertCount
                 )
@@ -310,7 +314,7 @@ public enum Verifier {
             functionName: req.qualifiedName,
             obligationsChecked: obligations.count,
             status: .proven,
-            smtHash: ProofCache.sha256Hex(combinedSMT),
+            smtHash: computeReceiptDigest(ctx: ctx, obligations: obligations),
             rupCertified: req.certifyRUP && (obligations.isEmpty || rupCertCount == obligations.count),
             rupCertificatesVerified: rupCertCount
         )
@@ -323,7 +327,7 @@ extension Verifier {
         return renderScript(sliced: sliced, negatedFormula: negatedFormula)
     }
 
-    private static func renderScript(sliced: SlicedContext, negatedFormula: String) -> String {
+    static func renderScript(sliced: SlicedContext, negatedFormula: String) -> String {
         var script = sliced.usesArrays ? "(set-logic QF_ABV)\n" : "(set-logic QF_BV)\n"
         if !sliced.decls.isEmpty { script += sliced.decls.joined(separator: "\n") + "\n" }
         if !sliced.assumptions.isEmpty { script += sliced.assumptions.joined(separator: "\n") + "\n" }

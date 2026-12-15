@@ -67,13 +67,19 @@ public enum ExprWalker {
                 stack.append(.block(body))
             case .forRange(let loop):
                 stack.append(.block(loop.body))
+                if let limit = loop.limit { stack.append(.expr(limit)) }
+                if let inv = loop.invariant { stack.append(.expr(inv)) }
                 stack.append(.expr(loop.end))
                 stack.append(.expr(loop.start))
             case .forIn(let loop):
                 stack.append(.block(loop.body))
+                if let limit = loop.limit { stack.append(.expr(limit)) }
+                if let inv = loop.invariant { stack.append(.expr(inv)) }
                 stack.append(.expr(loop.collection))
             case .forCond(let loop):
                 stack.append(.block(loop.body))
+                if let limit = loop.limit { stack.append(.expr(limit)) }
+                if let inv = loop.invariant { stack.append(.expr(inv)) }
                 stack.append(.expr(loop.cond))
             case .breakStmt, .continueStmt:
                 break

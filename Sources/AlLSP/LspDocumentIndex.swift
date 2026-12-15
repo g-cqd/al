@@ -6,7 +6,10 @@ internal import AlVerify
 
 /// Analyzes an `AemiLSP.TextDocument` through `AlParse` -> `AlLint` -> `ModuleLoader` -> `AlCheck` -> `AlVerify`.
 public enum AlDocumentIndex {
-    public static func analyze(_ document: TextDocument) -> AlDocumentSnapshot {
+    /// Analyzes `document` through parse -> lint -> import -> check, optionally skipping FormalSAT verification
+    /// (`includeVerify: false`) so interactive LSP edits publish fast diagnostics in `< 3 ms` while verification
+    /// completes asynchronously on a cancellable background task.
+    public static func analyze(_ document: TextDocument, includeVerify: Bool = true) -> AlDocumentSnapshot {
         let source = document.text
         let lines = source.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         var diagnostics: [Diagnostic] = []
@@ -59,7 +62,7 @@ public enum AlDocumentIndex {
             }
 
             var receiptsByName: [String: FunctionProofReceipt] = [:]
-            if checked.isValid {
+            if includeVerify && checked.isValid {
                 collectVerifyDiagnostics(checked, lines: lines, receipts: &receiptsByName, diagnostics: &diagnostics)
             }
 

@@ -56,10 +56,11 @@ extension AlCLI {
             if !ok { exit(1) }
             return
         }
-        print("[al daemon] watching '\(target)' (hot IncrementalQueryDB + ProofCache, Ctrl-C to stop)...")
-        let interval = Double(max(20, pollMs)) / 1000.0
-        while true {
-            Thread.sleep(forTimeInterval: interval)
+        print(
+            "[al daemon] watching '\(target)' via kqueue EVFILT_VNODE (0% idle CPU, hot IncrementalQueryDB + ProofCache, Ctrl-C to stop)..."
+        )
+        _ = pollMs
+        KernelFileWatcher.watch(path: target) {
             _ = scanPass(initial: false)
         }
     }

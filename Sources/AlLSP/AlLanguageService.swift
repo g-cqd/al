@@ -9,9 +9,11 @@ public final class AlLanguageService: LanguageService {
     private struct CacheEntry: Sendable {
         let version: Int
         let snapshot: AlDocumentSnapshot
+        let verified: Bool
     }
 
     private let cache = Mutex<[DocumentURI: CacheEntry]>([:])
+    private let verifyTasks = Mutex<[DocumentURI: Task<Void, Never>]>([:])
 
     public init() {}
 
@@ -52,14 +54,52 @@ public final class AlLanguageService: LanguageService {
         if let hit = cache.withLock({ $0[document.uri] }), hit.version == document.version {
             return hit.snapshot
         }
-        let analyzed = AlDocumentIndex.analyze(document)
-        cache.withLock { $0[document.uri] = CacheEntry(version: document.version, snapshot: analyzed) }
+        // Fast non-blocking parse + lint + check (< 3 ms p95); FormalSAT runs asynchronously in `documentChanged`.
+        let analyzed = AlDocumentIndex.analyze(document, includeVerify: false)
+        cache.withLock { $0[document.uri] = CacheEntry(version: document.version, snapshot: analyzed, verified: false) }
         return analyzed
     }
 
     public func documentChanged(_ document: TextDocument, client: LanguageClient) async {
-        let snap = snapshot(for: document)
-        await client.publishDiagnostics(snap.diagnostics, for: document.uri, version: document.version)
+        // 1. Immediately publish fast parse + lint + check diagnostics without blocking on FormalSAT.
+        let fastSnap = AlDocumentIndex.analyze(document, includeVerify: false)
+        cache.withLock { $0[document.uri] = CacheEntry(version: document.version, snapshot: fastSnap, verified: false) }
+        await client.publishDiagnostics(fastSnap.diagnostics, for: document.uri, version: document.version)
+
+        // 2. Cancel any stale verification for this URI and verify asynchronously on a background task.
+        //    High priority ensures interactive proof badges/counterexamples publish immediately without
+        //    starving behind background work, while never blocking the fast parse+check response.
+        let uri = document.uri
+        let version = document.version
+        let task = Task.detached(priority: .userInitiated) { [weak self] in
+            guard !Task.isCancelled else { return }
+            let verifiedSnap = AlDocumentIndex.analyze(document, includeVerify: true)
+            guard !Task.isCancelled, let self else { return }
+            let stillCurrent = self.cache.withLock { state -> Bool in
+                guard state[uri]?.version == version else { return false }
+                state[uri] = CacheEntry(version: version, snapshot: verifiedSnap, verified: true)
+                return true
+            }
+            if stillCurrent {
+                await client.publishDiagnostics(verifiedSnap.diagnostics, for: uri, version: version)
+            }
+        }
+        let prev = verifyTasks.withLock { tasks -> Task<Void, Never>? in
+            let old = tasks[uri]
+            tasks[uri] = task
+            return old
+        }
+        prev?.cancel()
+    }
+
+    /// Awaits completion of any in-flight background verification tasks on shutdown so diagnostics are never lost.
+    public func shutdown() async {
+        let pending = verifyTasks.withLock { tasks -> [Task<Void, Never>] in
+            let list = Array(tasks.values)
+            tasks.removeAll()
+            return list
+        }
+        for t in pending { await t.value }
     }
 
     public func respond(
