@@ -174,16 +174,16 @@ pub struct Argon2 {
     }
 
     private fun variableHash(_ input: Span<u8>, inLength: usize, mut out: Span<u8>, targetLength: usize) {
-        var prefixed: Span<u8> = HeapBuf.alloc(inLength + 4)
+        var prefixed = Span<u8>(heap: inLength + 4)
         Argon2.writeLE32(mut prefixed, at: 0, targetLength as u32)
         for i in 0..inLength { prefixed[4 + i] = input[i] }
         if targetLength <= 64 {
             Blake2b.hash(prefixed, count: inLength + 4, mut out, digestLength: targetLength)
-            ConstantTime.wipe(mut prefixed); HeapBuf.free(prefixed); return
+            ConstantTime.wipe(mut prefixed); return
         }
         var cur = Span<u8>(capacity: 64); var nxt = Span<u8>(capacity: 64)
         Blake2b.hash(prefixed, count: inLength + 4, mut cur, digestLength: 64)
-        ConstantTime.wipe(mut prefixed); HeapBuf.free(prefixed)
+        ConstantTime.wipe(mut prefixed)
         for i in 0..32 { out[i] = cur[i] }
         var pos: usize = 32
         for (targetLength - pos) > 64 limit targetLength - pos {
@@ -203,7 +203,7 @@ pub struct Argon2 {
         memoryKib: u32, passes: u32, lanes: u32, tagLength: u32, variant: u32, mut seedOut: Span<u8>
     ) {
         let total: usize = 40 + pwd.count + salt.count + secret.count + ad.count
-        var buf: Span<u8> = HeapBuf.alloc(total)
+        var buf = Span<u8>(heap: total)
         Argon2.writeLE32(mut buf, at: 0, lanes); Argon2.writeLE32(mut buf, at: 4, tagLength)
         Argon2.writeLE32(mut buf, at: 8, memoryKib); Argon2.writeLE32(mut buf, at: 12, passes)
         Argon2.writeLE32(mut buf, at: 16, 0x13); Argon2.writeLE32(mut buf, at: 20, variant)
@@ -213,7 +213,7 @@ pub struct Argon2 {
         Argon2.writeLE32(mut buf, at: p, secret.count as u32); p += 4; for i in 0..secret.count { buf[p + i] = secret[i] }; p += secret.count
         Argon2.writeLE32(mut buf, at: p, ad.count as u32); p += 4; for i in 0..ad.count { buf[p + i] = ad[i] }
         Blake2b.hash(buf, count: total, mut seedOut, digestLength: 64)
-        ConstantTime.wipe(mut buf); HeapBuf.free(buf)
+        ConstantTime.wipe(mut buf)
     }
 
     private fun seedInitialBlocks(mut mem: Span<u64>, _ seed: Span<u8>, lanes: u32, laneLength: u32) {
@@ -278,7 +278,7 @@ pub struct Argon2 {
         let dit: u64 = ConstantTime.begin_timing_safe()
         let laneLength: u32 = Argon2.laneLength(memoryKib: memoryKib, lanes: lanes)
         let totalWords: usize = (lanes as usize) * (laneLength as usize) * 128
-        var mem: Span<u64> = HeapBuf.mmap_u64(totalWords); var seed = Span<u8>(capacity: 64)
+        var mem = Span<u64>(mapped: totalWords); var seed = Span<u8>(capacity: 64)
         Argon2.initialSeed(pwd, salt, secret, ad, memoryKib: memoryKib, passes: passes, lanes: lanes, tagLength: tagOut.count as u32, variant: variant, mut seed)
         Argon2.seedInitialBlocks(mut mem, seed, lanes: lanes, laneLength: laneLength); ConstantTime.wipe(mut seed)
         let workers: u32 = threads < 1 ? 1 : (threads > lanes ? lanes : threads)
@@ -289,7 +289,7 @@ pub struct Argon2 {
         }
         Argon2.finalizeTag(mem, lanes: lanes, laneLength: laneLength, mut tagOut)
         ConstantTime.wipe(mut mem)
-        HeapBuf.munmap_u64(mem); ConstantTime.end_timing_safe(dit)
+        ConstantTime.end_timing_safe(dit)
         0
     }
 
@@ -298,10 +298,10 @@ pub struct Argon2 {
         _ expectedTag: Span<u8>, _ pwd: Span<u8>, _ salt: Span<u8>, _ secret: Span<u8>, _ ad: Span<u8>,
         memoryKib: u32, passes: u32, lanes: u32, variant: u32, threads: u32
     ) -> bool {
-        var computed: Span<u8> = HeapBuf.alloc(expectedTag.count)
+        var computed = Span<u8>(heap: expectedTag.count)
         let rc: i32 = Argon2.hash(pwd, salt, secret, ad, memoryKib: memoryKib, passes: passes, lanes: lanes, variant: variant, threads: threads, mut computed)
         let matches: bool = rc == 0 && ConstantTime.equalBytes(computed, expectedTag)
-        ConstantTime.wipe(mut computed); HeapBuf.free(computed)
+        ConstantTime.wipe(mut computed)
         matches
     }
 }

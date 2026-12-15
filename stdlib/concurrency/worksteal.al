@@ -155,10 +155,10 @@ pub struct ChaseLevDeque {
 }
 
 test "ChaseLevDeque C11 seq_cst atomic LIFO pop + atomic-ring CAS FIFO steal + last-element arbitration" {
-    var ring: Span<u64> = StackBuf.alloc_u64(4)
+    var ring = Span<u64>(stack: 4)
     var topAtom: Atomic<u64> = Atomic<u64>.create(0)
     var botAtom: Atomic<u64> = Atomic<u64>.create(0)
-    var out: Span<u64> = StackBuf.alloc_u64(1)
+    var out = Span<u64>(stack: 1)
     let p1: bool = ChaseLevDeque.pushLocal(mut ring, mut topAtom, mut botAtom, taskID: 101)
     let p2: bool = ChaseLevDeque.pushLocal(mut ring, mut topAtom, mut botAtom, taskID: 202)
     let p3: bool = ChaseLevDeque.pushLocal(mut ring, mut topAtom, mut botAtom, taskID: 303)

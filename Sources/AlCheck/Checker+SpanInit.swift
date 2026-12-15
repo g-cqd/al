@@ -14,7 +14,9 @@ extension Checker {
     /// - `var buf = Span<u8>(repeating: 0xa3, count: 200)` / `var buf: Span<u8> = .(repeating: 0xa3, count: 200)`:
     ///   - Allocates stack (constant `<= 4096`) or heap (+ auto `defer { HeapBuf.free(buf) }`) and fills in a loop.
     /// - `var buf = Span<u8>(heap: n)` → `HeapBuf.alloc*(n)` + automatic `defer { HeapBuf.free(buf) }`.
-    /// - `var buf = Span<u64>(mmap: 256)` → `HeapBuf.mmap_u64(256)` + automatic `defer { HeapBuf.munmap_u64(buf) }`.
+    /// - `var buf = Span<u8>(stack: n)` → `StackBuf.alloc*(n)` (always stack, any count, no cleanup needed).
+    /// - `var buf = Span<u64>(mapped: 256)` (or `mmap:`) → `HeapBuf.mmap_u64(256)` + automatic
+    ///   `defer { HeapBuf.munmap_u64(buf) }`.
     static func tryEmitSpanConstructorBinding(
         _ spec: BindingRewriteSpec,
         env: inout [String: AlType],
@@ -148,6 +150,16 @@ extension Checker {
                 cleanup: useStack ? .none : .heapFree
             )
         }
+        // `Span<T>(stack: N)`: always on the stack, released with the enclosing frame.
+        if args.count == 1, args[0].label == "stack" {
+            let countExpr = rewriteExprSugar(args[0].value, env: env, ctx: &ctx)
+            let alloc = Expr.call(
+                callee: .member(base: .ident("StackBuf"), name: allocMethod),
+                genericArgs: [],
+                args: [CallArg(label: nil, mode: .borrow, value: countExpr)]
+            )
+            return SpanAllocPlan(allocExpr: alloc, countExpr: countExpr, repeatValue: nil, cleanup: .none)
+        }
         // `Span<T>(heap: N)`
         if args.count == 1, args[0].label == "heap" {
             let countExpr = rewriteExprSugar(args[0].value, env: env, ctx: &ctx)
@@ -158,10 +170,13 @@ extension Checker {
             )
             return SpanAllocPlan(allocExpr: alloc, countExpr: countExpr, repeatValue: nil, cleanup: .heapFree)
         }
-        // `Span<T>(mmap: N)`
-        if args.count == 1, args[0].label == "mmap" {
+        // `Span<T>(mapped: N)` (also spelled `mmap:`): anonymous pages, unmapped when the scope ends. Only byte and
+        // 64-bit elements have a mapping intrinsic; anything else is not a span constructor (a check error).
+        if args.count == 1, args[0].label == "mapped" || args[0].label == "mmap" {
+            let elem = elemType.unwrappedSecret
+            guard elem == .u8 || elem == .u64 || elem == .i64 else { return nil }
             let countExpr = rewriteExprSugar(args[0].value, env: env, ctx: &ctx)
-            let isU64 = elemType.unwrappedSecret == .u64 || elemType.unwrappedSecret == .i64
+            let isU64 = elem == .u64 || elem == .i64
             let mmapFn = isU64 ? "mmap_u64" : "mmap"
             let alloc = Expr.call(
                 callee: .member(base: .ident("HeapBuf"), name: mmapFn),
