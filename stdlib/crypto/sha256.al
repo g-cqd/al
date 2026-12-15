@@ -62,7 +62,7 @@ pub struct Sha256: CryptographicDigest {
     /// @req(FIPS-180-4)
     pub fun loadBE32(_ buf: Span<u8>, at off: usize) -> u32
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires off <= 1_000_000_000 && off + 4 <= buf.count
     } {
         let b0: u32 = (buf[off] as u32) << 24
@@ -77,7 +77,7 @@ pub struct Sha256: CryptographicDigest {
     /// @req(FIPS-180-4)
     pub fun storeBE32(mut out: Span<u8>, at off: usize, _ v: u32)
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires off <= 1_000_000_000 && off + 4 <= out.count
     } {
         out[off] = ((v >> 24) & 0xFF) as u8
@@ -88,7 +88,7 @@ pub struct Sha256: CryptographicDigest {
 
     private fun initializeConstantsLow(mut k: Span<u32>)
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires k.count >= 64
     } {
         k[0] = 0x428a2f98;  k[1] = 0x71374491;  k[2] = 0xb5c0fbcf;  k[3] = 0xe9b5dba5
@@ -103,7 +103,7 @@ pub struct Sha256: CryptographicDigest {
 
     private fun initializeConstantsHigh(mut k: Span<u32>)
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires k.count >= 64
     } {
         k[32] = 0x27b70a85; k[33] = 0x2e1b2138; k[34] = 0x4d2c6dfc; k[35] = 0x53380d13
@@ -118,7 +118,7 @@ pub struct Sha256: CryptographicDigest {
 
     private fun initializeConstants(mut k: Span<u32>)
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires k.count >= 64
     } {
         Sha256.initializeConstantsLow(mut k)
@@ -127,7 +127,7 @@ pub struct Sha256: CryptographicDigest {
 
     private fun compressBlock(mut h: Span<u32>, _ block: Span<u8>, _ k: Span<u32>)
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires h.count >= 8 && block.count >= 64 && k.count >= 64
     } {
         var w = Span<u32>(capacity: 64)
@@ -158,7 +158,7 @@ pub struct Sha256: CryptographicDigest {
         mut h: Span<u32>, _ k: Span<u32>
     )
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires startOffset <= totalLength && totalLength <= msg.count
         requires totalLength - startOffset < 64
         requires h.count >= 8 && k.count >= 64
@@ -186,7 +186,7 @@ pub struct Sha256: CryptographicDigest {
     /// @req(FIPS-180-4)
     pub fun hash(_ msg: Span<u8>, len totalLength: usize, mut out: Span<u8>)
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires totalLength <= msg.count && totalLength <= 1_000_000_000
         requires out.count >= 32
     } {

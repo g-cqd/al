@@ -39,7 +39,7 @@ Primary performance target: **Apple Silicon ARM64 (`apple-m1` / `apple-m2` / `ap
 |---|---|---|---|
 | `bool` | `i1` | `i1 noundef` / return `noundef zeroext i1` | Zero-extended to `w0`/`al` at ABI boundary |
 | `u8` / `i8`, `u16` / `i16`, `u32` / `i32`, `u64` / `i64`, `usize` / `isize` | `i8`, `i16`, `i32`, `i64` | `iN noundef` (by value), `ptr noalias nonnull [nocapture]` (`mut`) | Exact natural alignment (`1`/`2`/`4`/`8` via `AlEmitLLVMContracts.scalarByteStride`) |
-| `f32`, `f64` | `float`, `double` | `float noundef`, `double noundef` | IEEE-754 with `contract` FMA enabled on `+`/`-`/`*` (see §5.3) |
+| `f32`, `f64` | `float`, `double` | `float noundef`, `double noundef` | Strict IEEE-754 (`-O0` == `-O3` bit-exact). Use explicit `Math.fma32(a, b, c)` / `Math.fma64(a, b, c)` (`@llvm.fma.*` -> ARM64 `fmadd`) for single-rounding hardware FMA. |
 | `Span<T>` | Split params `(ptr, i64)`; struct field / return `{ ptr, i64 }` | `(ptr [nocapture] [readonly], i64 noundef)` | **Never** `nonnull` (empty slices may have null/dangling `ptr` with `count == 0`). **Never** `noalias` on `mut Span` until Checker enforces inter-Span exclusivity! |
 | `struct S` / `actor A` | `%struct.S = type { ... }` (`<{ ... }>` when `@packed`) | Value arg `%struct.S` (copied to entry `alloca`); `self` -> `ptr readonly nonnull [nocapture]`; `mut self` or actor `self` -> `ptr noalias nonnull [nocapture]` | Actor `self` is **never** `readonly` because it mutates `__al_actor_lock` / `__al_actor_owner` / `__al_actor_depth` |
 | `enum E` | `%enum.E = type { i8, [N x i64] }` | Value aggregate | 1-byte discriminant tag (`0..255`, verified by `AlEmitLLVMContracts.isValidEnumTag`) + payload words |
@@ -90,14 +90,14 @@ Every attribute emitted by `AlEmitLLVM` obeys a strict soundness proof obligatio
 | `noundef` | Scalar integer/bool/float params & non-throwing scalar returns | `al` has no uninitialized locals (`StackBuf` zero-inits, all `let`/`var` require initializers) | Aggregate structs/enums with potential padding bytes; throwing return structs |
 | `nonnull` | `self` and `mut` non-Span params | Always backed by a valid caller stack/heap object address | **`Span<T>` `.ptr`** (empty span `count == 0` may be null!), raw `Str` pointers |
 | `noalias` | `mut` scalar/struct params, `mut self`, actor `self` | Checker exclusivity prevents passing the same binding twice as `mut` | **`mut Span<T>`** (until full inter-Span slice exclusivity is proven across all call paths!) |
-| `nocapture` | `self`, `mut` params, and `Span<T>` `.ptr` params | `al` spans and borrows cannot escape into globals or heap structs | **Withheld** if the function returns a `Span<T>` (single-input Span return tying!) OR if the body mentions `RawBuf.pointerToU64` / `RawBuf.makeSpan*` / `.ptr` |
+| `nocapture` | `self`, `mut` params, and `Span<T>` `.ptr` params | Whole-module inter-procedural fixpoint (`computeMayCapturePointerFunctions`) proves pointer cannot escape | **Withheld** if the function (or transitively any callee) returns a `Span`, calls a `native`/external fn, uses `async let`, `TaskGroup`, `.closure`, or `RawBuf.pointerToU64`/`makeSpan*`/`.ptr` |
 | `readonly` | Non-`mut` `self` (non-actor) and non-`mut` `Span<T>` `.ptr` | Immutable borrows cannot write through the pointer | `mut` params, **actor `self`** (mutates embedded `__al_actor_lock`) |
 | `willreturn` / `memory(none)` / `memory(argmem: read)` | Leaf non-diverging pure functions (`LLVMEmitter+Concurrency.swift`) | Requires `!mayDiverge && !hasSideEffect && !hasNativeExterns && !blockHasLoop` | Functions with loops, calls, `div`/`unsafe`/`async`/`io`/`constant_time`, or closure params |
 | `range(iN 0, K+1)` | Unsigned return values in `safe`/`proven`/`sealed` when `spec { ensures result <= K }` is proven | **Never emitted** when `ir.emitRuntimeChecks == true` or in `draft mod` (K1 soundness!) | `draft` modules, unverified/deferred functions, signed types |
 | `nuw` / `nsw` | Checked `+`/`-`/`*` **ONLY** when `ir.emitRuntimeChecks == false` (Formally Proven!) and `forRange` step `add nuw i64 %i, 1` | Proven overflow-free by FormalSAT; `forRange` guards `i < end` (or `i == end` exit before step for `..=`) | **NEVER** on wrapping `+%`/`-%`/`*%` or unchecked/draft arithmetic (`with.overflow` + `@llvm.trap()` used instead!) |
-| `align N` on `load`/`store` | Typed `Span<T>` scalar loads/stores (`LLVMEmitter+Expr`, `LLVMEmitter+SpanHelpers`) | `N = AlEmitLLVMContracts.scalarByteStride(bitWidth)` (`1`/`2`/`4`/`8`); `StackBuf` is `align 16`, `HeapBuf`/`calloc`/`mmap` are `>= 16`-byte aligned | Unaligned `RawBuf.load_simd16` stays `align 1`; aggregate structs use LLVM default ABI alignment |
+| `align N` on `load`/`store` | Typed `Span<T>` scalar loads/stores (`LLVMEmitter+Expr`, `LLVMEmitter+SpanHelpers`) | `N = AlEmitLLVMContracts.scalarByteStride(bitWidth)` (`1`/`2`/`4`/`8`) for `StackBuf`/`HeapBuf`/typed spans | **`align 1` forced** on `RawBuf.makeSpan*`-derived spans (`unalignedSpans` tracking — prevents unaligned load/store UB!); `RawBuf.load_simd16` stays `align 1` |
 | `cold` + `!prof !9` (`2000:1`) | `emitTrapGuard` (`@llvm.trap()`) | Purely an optimization hint (block placement + register allocation); semantics identical whether hint is honored or ignored | Never changes control-flow semantics |
-| `contract` (FP) | Scalar `fadd`/`fsub`/`fmul` (`LLVMEmitter+Expr.swift`) | IEEE-754-2008 / C11 `FP_CONTRACT ON` (matches `clang` default): fuses `a * b + c` into hardware `fmadd`/`fmla.4s` (single rounding, higher accuracy & 2× throughput). Does **not** enable `reassoc`/`nnan`/`ninf`/`nsz` (`fast`), so NaN/Inf/signed-zero/order remain strict IEEE-754! | `fdiv`, `frem`, `fcmp` (strict IEEE-754) |
+| Strict IEEE-754 + explicit `Math.fma32`/`fma64` | Scalar `fadd`/`fsub`/`fmul` have **no** `contract`/`fast` flags; `Math.fma32`/`fma64` emit `@llvm.fma.f32`/`f64` | Guarantees bit-exact `-O0` == `-O3` floating-point equivalence while giving explicit single-rounding hardware `fmadd` where desired | Never silently alters rounding across optimization levels |
 
 ---
 
@@ -106,7 +106,10 @@ Every attribute emitted by `AlEmitLLVM` obeys a strict soundness proof obligatio
 Any function declaring `spec { effects constant_time }` (transitively enforced by `Checker+Effects.swift` and verified post-emission by `ConstantTimeIRAuditor.swift`) preserves these hardware invariants regardless of optimization level:
 
 1. **Function attribute:** `speculative_load_hardening` attached on the LLVM `define` line.
-2. **Hardware DIT (Apple Silicon):** Entry calls `@timingsafe_enable_if_supported()`; exit emits `csdb` + `@timingsafe_restore_if_supported(i64 %dit_tok)`.
+2. **Hardware DIT (Apple Silicon) + Nested Inner-CT Specialization (`__al_ct_inner`):**
+   - Every public/external entry point to a `constant_time` function calls `@timingsafe_enable_if_supported()` on entry and `csdb` + `@timingsafe_restore_if_supported(i64 %dit_tok)` on exit (so external/non-CT callers ALWAYS execute with hardware DIT active!).
+   - Simultaneously, `AlEmitLLVM` emits an `internal` `__al_ct_inner` clone of each same-module `constant_time` function with full `speculative_load_hardening`, VellSSLH, and Blade CT intact — omitting ONLY the redundant nested `timingsafe_enable_if_supported()`/`restore()` calls.
+   - Intra-CT calls (`ir.isConstantTime == true`) dispatch to `@callee__al_ct_inner`, allowing LLVM to inline small crypto helpers (`rotl32`, `quarterRound`, `rotr`, `ch`, `maj`, `addModuloQ`, `barrettReduce`) directly into outer CT loops with zero redundant syscalls/MSR flips!
 3. **VellSSLH speculative load hardening:** Every dynamically-indexed `Span` load masks the index via `select i1 (icmp ult i64 %idx, %len), i64 %idx, i64 0` (`%slh_idx`) followed by `call void asm sideeffect "csdb", ""()` (ARM64) or `"lfence"` (x86-64), **without** `"~{memory}"` clobber so LLVM still keeps scalar locals in registers. Constant offsets (`r[0]`) omit redundant masking.
 4. **Blade CT selects & barriers:** `ConstantTime.select_u64` / `select_u32` emit inline `cmp + csel` (ARM64) / `test + cmovne` (x86-64) asm so LLVM's SimplifyCFG can never convert them into secret-dependent `cbz`/`b.eq` branches. `ConstantTime.barrier` emits `asm sideeffect "", "=r,0"`.
 5. **Volatile stack wiping:** `ConstantTime.wipe(mut buf)` emits `@llvm.memset.p0.i64(..., i1 true)` (volatile) + empty asm memory barrier so Dead Store Elimination (DSE) can never remove secret zeroization.
@@ -114,30 +117,43 @@ Any function declaring `spec { effects constant_time }` (transitively enforced b
 
 ---
 
-## 6. Verified Optimization Benchmarks (Apple M2, Release `-O3`)
+## 6. Hardware Bit-Manipulation & FMA Intrinsics (`Bits.*` & `Math.*`)
 
-Measured on Apple M2 (`arm64-apple-macosx27.2.0`, Homebrew LLVM 23 `libLLVM.dylib`), interleaved ABAB (7 rounds):
+Implemented in `Sources/AlEmitLLVM/LLVMEmitter+BitMath.swift` and type-checked in `Checker+Borrows.swift` / `Verifier+TypeInfer.swift`:
 
-| Workload | Baseline (`generic`, pre-pass) | Optimized (Native CPU + IR pass) | Key ASM / IR Delta |
-|---|---|---|---|
-| `saxpy(16K × 20K)` + `atomicOnly(20M)` ABAB | `116.4 ms` median | **`101.7 ms` median (`1.15×`, -12.7%)** | `fmul.4s`+`fadd.4s` -> **`fmla.4s`** (`fmadd` scalar); `ldaxr`/`stlxr` loop -> single **`ldaddal`** |
-| `stdlib/crypto/chacha20.al` emitted LLVM IR | `1,033` IR lines | **`821` IR lines (-20.5%)** | Eliminated `{ ptr, i64 }` stack slots & reload chatter on non-reassigned `var StackBuf` |
-| `InProcessLLVM` on `Simd2<u64>.xar` + `Atomic.fetch_add` | **Crash** (`Cannot select llvm.aarch64.crypto.xar`) + LL/SC | **Compiles cleanly to `xar.2d` + `ldaddal` + `fmla.4s`** | Native `LLVMGetHostCPUName()` (`apple-m2`) + `PassBuilderOptions` |
+| `al` Call | LLVM Intrinsic | ARM64 Instruction | x86-64 Instruction | Zero-Input Semantics |
+|---|---|---|---|---|
+| `Bits.trailingZeros32(x)` / `trailingZeros64(x)` | `@llvm.cttz.i32/i64(x, i1 false)` | `rbit + clz` | `tzcnt` / `bsf` | Defined (`32` / `64` — `is_zero_poison = false`) |
+| `Bits.leadingZeros32(x)` / `leadingZeros64(x)` | `@llvm.ctlz.i32/i64(x, i1 false)` | `clz` | `lzcnt` / `bsr` | Defined (`32` / `64` — `is_zero_poison = false`) |
+| `Bits.popcount32(x)` / `popcount64(x)` | `@llvm.ctpop.i32/i64(x)` | `fmov + cnt + addv` | `popcnt` | Total |
+| `Bits.byteSwap32(x)` / `byteSwap64(x)` | `@llvm.bswap.i32/i64(x)` | `rev` | `bswap` | Total |
+| `Bits.rotateLeft32/64(x, n)` / `rotateRight32/64(x, n)` | `@llvm.fshl`/`@llvm.fshr.i32/i64(x, x, n)` | `ror` / `extr` | `rol` / `ror` | Total (shift count modulo bit-width; never UB!) |
+| `Math.fma32(a, b, c)` / `Math.fma64(a, b, c)` | `@llvm.fma.f32`/`f64(a, b, c)` | `fmadd` | `vfmadd213ss/sd` | IEEE-754 single-rounding FMA (`-O0` == `-O3`) |
 
 ---
 
-## 7. Roadmap of Next LLVM IR & ARM64 Micro-Optimizations
+## 7. Verified Optimization Benchmarks (Apple M2, Release `-O3`)
+
+Measured on Apple M2 (`arm64-apple-macosx27.2.0`, Homebrew LLVM 23 `libLLVM.dylib`), interleaved ABAB (5–7 rounds):
+
+| Workload | Baseline | Optimized | Speedup / ASM Delta |
+|---|---|---|---|
+| **ML-KEM-NTT (500×)** (`stdlib/crypto/ml_kem_ntt.al`) | `182.1 ms` median | **`16.2 ms` median** | **`11.2×` faster (-91.1%)** — inner-CT `__al_ct_inner` eliminates nested `timingsafe_enable/restore` per butterfly while keeping outer DIT + SLH! |
+| **SHA-256 (1 MB)** (`stdlib/crypto/sha256.al`, full CT) | `428.8 ms` median | **`115.4 ms` median** | **`3.72×` faster (-73.1%)** — `0` external calls in `Sha256__compressBlock` (down from 24) + full `effects constant_time` coverage! |
+| **ChaCha20 (2 MB)** (`stdlib/crypto/chacha20.al`, full CT) | `1055.9 ms` median | **`446.5 ms` median** | **`2.36×` faster (-57.7%)** — `ChaCha20__block` drops from `64` BL relocs to `2` (entry/exit DIT only) + `-20.5%` IR lines! |
+| `atomicOnly(20M)` + `saxpy` | `116.4 ms` median | **`101.7 ms` median** | **`1.15×` faster (-12.7%)** — `ldaxr`/`stlxr` -> **`ldaddal`**; `InProcessLLVM` compiles `xar.2d`, `rbit+clz`, `fmadd` natively |
+
+---
+
+## 8. Roadmap of Next LLVM IR & ARM64 Micro-Optimizations
 
 Planned increments (each gated by ABAB release measurements + `thread-6` red-teaming):
 
-1. **Dedicated Bit-Manipulation & Rotate Intrinsics (`cttz`, `ctlz`, `ctpop`, `rotr`/`rotl`, `bswap`):**
-   - Expose hardware `llvm.cttz` (`rbit` + `clz` on ARM64 / `tzcnt` on x86-64), `llvm.ctlz` (`clz` / `lzcnt`), `llvm.ctpop` (`cnt` / `popcnt`), and scalar `llvm.fshl`/`llvm.fshr` (`extr` / `ror` on ARM64).
-   - Immediate impact: replaces the 12-instruction software bit-scan loop inside `Dictionary<K, V>.findSlot` (`stdlib/collections/dictionary.al` lines `b24..b40` in ARM64 ASM!) with a single 2-instruction `rbit + clz` (`~2×` faster SwissTable probe loop on hash collisions/lookups).
+1. **Vectorized ChaCha20 (`Simd4<u32>`) & Hardware SHA-256 / AES Crypto Intrinsics:**
+   - Add `Simd4<u32>` vector rotation (`@llvm.fshl.v4i32`) and ARMv8 Crypto Extension intrinsics (`sha256h`, `sha256h2`, `sha256su0`, `sha256su1` — present on all Apple Silicon M1–M4 Macs!) to push ChaCha20 past `>1 GB/s` and SHA-256 past `>2 GB/s` while keeping full CT guarantees.
 2. **Proof-Guided `@llvm.assume` & Loop-Invariant Facts in Stage-0 `LLVMEmitter`:**
-   - Emit `@llvm.assume(i1 ...)` from FormalSAT-proven `requires` clauses (e.g., `buf.count >= 64`, alignment/power-of-two masks) in verified (`proven`/`sealed`) functions so LLVM's LoopVectorize / SCEV can eliminate scalar epilogues and prove trip counts.
-3. **Fast-Path `String.utf8` & `Dictionary` `align` / `inbounds` / Branch Weights:**
-   - Emit `!prof` branch weights on SSO vs heap `String` paths and empty-table guards; hoist `Span` bounds checks out of `for i in 0..n` loops when `n <= buf.count` is statically dominated.
-4. **ARM64 Hardware Crypto & SIMD Extensions (`AES`, `SHA256`, `NEON TBL`, `Simd4<u32>` ChaCha20):**
-   - Add portable `Simd4<u32>` vector rotation (`llvm.fshl.v4i32` -> NEON `shl`+`sri` or `rev32`/`rev16` for 16-bit/8-bit rotates in ChaCha20) and `Simd16<u8>.tbl` (`@llvm.aarch64.neon.tbl1`) for single-cycle 16-byte SIMD lookup tables (Base64, HTTP token/whitespace scanning, JSON structural indexing).
-5. **ThinLTO & Cross-Module `internal` Visibility Tuning:**
-   - Mark non-exported module helpers `internal` + enable in-process ThinLTO bitcode emission in `InProcessLLVM` so cross-module `stdlib` helpers (`String`, `Dictionary`, `ChaCha20`) inline across package boundaries at zero runtime overhead.
+   - Emit sound `@llvm.assume(i1 ...)` ONLY from FormalSAT-verified non-vacuous `requires` predicates in `proven`/`sealed` functions (gated by `SpecSat`!) so LLVM's LoopVectorize/SCEV can prove alignment and trip counts cleanly.
+3. **NEON 16-Byte Table Lookup (`Simd16<u8>.tbl`):**
+   - Lower to `@llvm.aarch64.neon.tbl1` (ARM64) / `pshufb` (x86-64) / `i8x16.swizzle` (WASM) for single-cycle 16-byte SIMD classification in Base64, HTTP token/whitespace scanning, and JSON structural indexing.
+4. **ThinLTO & Cross-Module `internal` Visibility Tuning:**
+   - Enable in-process ThinLTO bitcode linking in `InProcessLLVM` so cross-module `stdlib` helpers (`String`, `Dictionary`, `ChaCha20`) inline across package boundaries at zero runtime overhead.

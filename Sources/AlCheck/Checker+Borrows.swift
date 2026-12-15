@@ -2,6 +2,23 @@ internal import AlParse
 
 /// Borrow-generation tracking, `local struct` / `.utf8` invalidation, and single-input `Span` return provenance.
 extension Checker {
+    /// Returns the result type of built-in hardware `Bits.*` and `Math.fma*` intrinsics.
+    public static func checkBitsOrMathIntrinsic(base: String, method: String) -> AlType? {
+        if base == "Bits" {
+            switch method {
+                case "trailingZeros32", "leadingZeros32", "popcount32", "byteSwap32", "rotateLeft32", "rotateRight32":
+                    return .u32
+                case "trailingZeros64", "leadingZeros64", "popcount64", "byteSwap64", "rotateLeft64", "rotateRight64":
+                    return .u64
+                default: return nil
+            }
+        }
+        if base == "Math" {
+            return method == "fma32" ? .f32 : (method == "fma64" ? .f64 : nil)
+        }
+        return nil
+    }
+
     static func isNonEscapingType(_ ty: AlType, ctx: FunctionContext) -> Bool {
         if case .span = ty.unwrappedSecret { return true }
         if let sName = structTypeName(ty), ctx.structLayouts[sName]?.isLocal == true { return true }

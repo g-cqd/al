@@ -14,6 +14,7 @@ extension LLVMEmitter {
         var needsMmap: Bool = false
         var needsTimingSafe: Bool = false
         var needsVolatileMemset: Bool = false
+        var bitIntrinsics: Set<String> = []
         var needsTrap: Bool = false
         var needsUnlikelyBranchWeights: Bool = false
         var needsObjC: Bool = false
@@ -89,6 +90,12 @@ extension LLVMEmitter {
         }
         if reqs.needsVolatileMemset {
             out += "declare void @llvm.memset.p0.i64(ptr nocapture writeonly, i8, i64, i1 immarg)\n\n"
+        }
+        if !reqs.bitIntrinsics.isEmpty {
+            for decl in reqs.bitIntrinsics.sorted() {
+                out += "\(decl)\n"
+            }
+            out += "\n"
         }
         if reqs.needsTrap {
             out += "declare void @llvm.trap() noreturn nounwind cold\n\n"

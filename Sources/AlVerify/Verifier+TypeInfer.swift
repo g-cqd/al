@@ -43,6 +43,9 @@ extension Verifier {
             case .call(.ident(let fnName), _, _):
                 return functions[fnName]?.sig.returnType ?? hint
             case .call(.member(.ident(let base), let methodName), _, _):
+                if let bitMathTy = Checker.checkBitsOrMathIntrinsic(base: base, method: methodName) {
+                    return bitMathTy
+                }
                 if let direct = functions["\(base).\(methodName)"] { return direct.sig.returnType }
                 if let baseTy = env[base]?.type {
                     let owner: String? =

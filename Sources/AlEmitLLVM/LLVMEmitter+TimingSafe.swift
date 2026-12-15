@@ -54,7 +54,7 @@ extension LLVMEmitter {
                 ir.emit("store i32 \(nextDepth), ptr @__al_actor_depth_\(actorName)")
             }
         }
-        if fn.spec?.effects.contains(.constantTime) == true {
+        if fn.spec?.effects.contains(.constantTime) == true && !ir.omitDitGuards {
             if ir.platform == .linuxX86_64 {
                 ir.activeDitToken = "linux_lfence"
                 ir.emit("call void asm sideeffect \"lfence\", \"~{memory}\"()")

@@ -274,6 +274,8 @@ extension LLVMEmitter {
         hint: AlType
     ) -> AlType? {
         switch baseName {
+            case "Bits", "Math":
+                return Checker.checkBitsOrMathIntrinsic(base: baseName, method: methodName)
             case "ConstantTime":
                 switch methodName {
                     case "begin_timing_safe", "select_u64": return .u64

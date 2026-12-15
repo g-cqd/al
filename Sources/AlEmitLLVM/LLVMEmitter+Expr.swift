@@ -163,6 +163,15 @@ extension LLVMEmitter {
         return len
     }
 
+    private static func isCompileTimeConstIndex(_ expr: Expr) -> Bool {
+        switch expr {
+            case .intLit: return true
+            case .cast(let inner, _): return isCompileTimeConstIndex(inner)
+            case .binary(_, let lhs, let rhs): return isCompileTimeConstIndex(lhs) && isCompileTimeConstIndex(rhs)
+            default: return false
+        }
+    }
+
     private static func emitIndex(base: Expr, idx: Expr, into ir: inout IRBuilder) -> String {
         guard let (basePtr, baseLen, elemTy) = emitSpanPair(base, into: &ir) else { return "0" }
         let idxRaw = emitExpr(idx, hint: .usize, into: &ir)
@@ -172,12 +181,12 @@ extension LLVMEmitter {
             ir.emit("\(inBounds) = icmp ult i64 \(idx64), \(baseLen)")
             emitTrapGuard(cond: inBounds, into: &ir)
         }
-        // Blade/VellSSLH (Track 3 C3): speculative-load hardening inside `effects constant_time` functions.
-        // Constant-offset loads (`r[0]`, `h[4]`) do not depend on speculative index values; dynamic indices
-        // are masked to `[0, len)` and serialized (`csdb` without `"~{memory}"` clobber so LLVM promotes registers).
-        let isConstIndex: Bool =
-            if case .intLit = idx { true } else { false }
-        if ir.isConstantTime && !isConstIndex {
+        if !ir.isConstantTime {
+            // Standard (non-CT) path below.
+        } else if !isCompileTimeConstIndex(idx) {
+            // Blade/VellSSLH (Track 3 C3): speculative-load hardening inside `effects constant_time` functions.
+            // Constant-offset loads (`r[0]`, `h[4]`) do not depend on speculative index values; dynamic indices
+            // are masked to `[0, len)` and serialized (`csdb` without `"~{memory}"` clobber so LLVM promotes registers).
             let inRange = ir.fresh("slh_in")
             let maskedIdx = ir.fresh("slh_idx")
             ir.emit("\(inRange) = icmp ult i64 \(idx64), \(baseLen)")
@@ -194,7 +203,9 @@ extension LLVMEmitter {
         let loaded = ir.fresh("elem")
         ir.emit("\(gep) = getelementptr inbounds \(elemStr), ptr \(basePtr), i64 \(idx64)")
         if let width = elemTy.portableBitWidth {
-            let align = AlEmitLLVMContracts.scalarByteStride(bitWidth: width)
+            let align =
+                exprMayBeUnalignedSpan(base, ir: ir)
+                ? 1 : AlEmitLLVMContracts.scalarByteStride(bitWidth: width)
             ir.emit("\(loaded) = load \(elemStr), ptr \(gep), align \(align)")
         } else {
             ir.emit("\(loaded) = load \(elemStr), ptr \(gep)")
@@ -287,6 +298,7 @@ extension LLVMEmitter {
         }
         if let simdStatic = tryEmitSimdStaticCall(callee: callee, args: args, into: &ir) { return simdStatic }
         if let simdInst = tryEmitSimdInstanceCall(callee: callee, args: args, into: &ir) { return simdInst }
+        if let bitMath = tryEmitHardwareBitOrMathCall(callee: callee, args: args, into: &ir) { return bitMath }
         if let runtimeIntrinsic = tryEmitTypeRuntimeCall(
             callee: callee,
             genericArgs: genericArgs,
@@ -322,14 +334,18 @@ extension LLVMEmitter {
         else { return "0" }
         let key = target.key
         let selfArgIR = target.selfArgIR
-        let llvmSym = mangleSymbol(key)
+        let isNative = ir.nativeFns.contains(key)
+        // Inside an already-active `constant_time` DIT region, dispatch same-module CT calls
+        // to the `internal` `__al_ct_inner` clone (keeps full SLH + VellSSLH + Blade CT, skips
+        // redundant nested `timingsafe_enable_if_supported()`/`restore()` calls and enables inlining!).
+        let useInnerCT = ir.isConstantTime && !isNative && ir.ctFunctions.contains(key)
+        let llvmSym = useInnerCT ? "\(mangleSymbol(key))__al_ct_inner" : mangleSymbol(key)
         var argPieces: [String] = []
         var paramOffset = 0
         if let selfArgIR {
             argPieces.append(selfArgIR)
             paramOffset = 1
         }
-        let isNative = ir.nativeFns.contains(key)
         for (idx, arg) in args.enumerated() {
             let pIdx = idx + paramOffset
             let pTy = pIdx < sig.params.count ? sig.params[pIdx] : .i64
@@ -413,9 +429,9 @@ extension LLVMEmitter {
         let dst = ir.fresh("op")
         if isFloat {
             switch op {
-                case .add, .addWrap: ir.emit("\(dst) = fadd contract \(tyStr) \(lVal), \(rVal)")
-                case .sub, .subWrap: ir.emit("\(dst) = fsub contract \(tyStr) \(lVal), \(rVal)")
-                case .mul, .mulWrap: ir.emit("\(dst) = fmul contract \(tyStr) \(lVal), \(rVal)")
+                case .add, .addWrap: ir.emit("\(dst) = fadd \(tyStr) \(lVal), \(rVal)")
+                case .sub, .subWrap: ir.emit("\(dst) = fsub \(tyStr) \(lVal), \(rVal)")
+                case .mul, .mulWrap: ir.emit("\(dst) = fmul \(tyStr) \(lVal), \(rVal)")
                 case .div: ir.emit("\(dst) = fdiv \(tyStr) \(lVal), \(rVal)")
                 case .mod: ir.emit("\(dst) = frem \(tyStr) \(lVal), \(rVal)")
                 case .eq, .equiv: ir.emit("\(dst) = fcmp oeq \(tyStr) \(lVal), \(rVal)")
@@ -424,7 +440,7 @@ extension LLVMEmitter {
                 case .le: ir.emit("\(dst) = fcmp ole \(tyStr) \(lVal), \(rVal)")
                 case .gt: ir.emit("\(dst) = fcmp ogt \(tyStr) \(lVal), \(rVal)")
                 case .ge: ir.emit("\(dst) = fcmp oge \(tyStr) \(lVal), \(rVal)")
-                default: ir.emit("\(dst) = fadd contract \(tyStr) \(lVal), \(rVal)")
+                default: ir.emit("\(dst) = fadd \(tyStr) \(lVal), \(rVal)")
             }
             return dst
         }

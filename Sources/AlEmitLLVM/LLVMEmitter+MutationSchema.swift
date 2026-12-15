@@ -56,6 +56,8 @@ extension LLVMEmitter {
             checked: checked,
             allSigs: allSigs,
             nativeFns: nativeFns,
+            mayCapturePointerParams: Set(allSigs.keys),
+            ctFunctions: [],
             platform: platform,
             debugInfo: nil,
             schemaVariants: variantsByFn,

@@ -398,7 +398,7 @@ extension Checker {
     }
 
     private static let builtinNamespaces: Set<String> = [
-        "Span", "StackBuf", "HeapBuf", "RawBuf", "ConstantTime", "TaskGroup", "Simd", "Atomic",
+        "Span", "StackBuf", "HeapBuf", "RawBuf", "ConstantTime", "Bits", "Math", "TaskGroup", "Simd", "Atomic",
         "Mutex", "Semaphore", "ConsoleCap", "Math", "ObjC", "Ane", "Gpu", "reflect", "self", "Self",
         "Array", "Dictionary", "String", "Range", "KeyPath", "i8", "i16", "i32", "i64",
         "u8", "u16", "u32", "u64", "usize", "isize", "f32", "f64", "bool", "Str"

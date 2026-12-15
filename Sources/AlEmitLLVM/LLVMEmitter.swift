@@ -38,6 +38,10 @@ public enum LLVMEmitter {
         let checked: CheckedModule
         let allSigs: [String: FunctionSignature]
         let nativeFns: Set<String>
+        /// Functions whose pointer parameters may be captured (directly or transitively through callees,
+        /// native FFI, `async let`, `TaskGroup`, closures, `RawBuf.pointerToU64`, or `Span` returns).
+        let mayCapturePointerParams: Set<String>
+        let ctFunctions: Set<String>
         let platform: TargetPlatform
         var debugInfo: DebugMetadataBuilder?
         var schemaVariants: [String: [MutationSchemaVariant]] = [:]
@@ -50,6 +54,11 @@ public enum LLVMEmitter {
     struct IRBuilder {
         var platform: TargetPlatform = .host
         var isConstantTime: Bool = false
+        /// Set when emitting an `internal` `.__al_ct_inner` clone of a `constant_time` function:
+        /// skips redundant per-call `timingsafe_enable_if_supported()`/`restore()` because the caller
+        /// is already inside an active hardware DIT + `speculative_load_hardening` region!
+        var omitDitGuards: Bool = false
+        var ctFunctions: Set<String> = []
         var entryAllocas: [String] = []
         var lines: [String] = []
         var locals: [String: LocalSlot] = [:]
@@ -72,6 +81,9 @@ public enum LLVMEmitter {
         var currentReturnType: AlType = .void
         var currentThrownType: AlType?
         var emitRuntimeChecks: Bool = false
+        /// Local `Span` bindings derived from `RawBuf.makeSpan*` (arbitrary address — may be unaligned,
+        /// so loads/stores MUST use `align 1` instead of natural scalar alignment!).
+        var unalignedSpans: Set<String> = []
         /// Local variable names that appear as the LHS of a `.assign` statement (`v = ...`) anywhere in the function body.
         /// Used to avoid unnecessary `{ ptr, i64 }` stack slots for `var buf: Span<T>` whose handle is never rebound.
         var reassignedBindings: Set<String> = []
@@ -157,10 +169,14 @@ public enum LLVMEmitter {
         if !externalSignatures.isEmpty { header += "\n" }
 
         let dbg = debugSourcePath.map(DebugMetadataBuilder.init(sourcePath:))
+        let ctFunctions = collectConstantTimeFunctions(in: checked)
+        let mayCapture = computeMayCapturePointerFunctions(in: checked, nativeFns: nativeFns)
         var ctx = EmitContext(
             checked: checked,
             allSigs: allSigs,
             nativeFns: nativeFns,
+            mayCapturePointerParams: mayCapture,
+            ctFunctions: ctFunctions,
             platform: platform,
             debugInfo: dbg
         )
@@ -373,6 +389,7 @@ extension LLVMEmitter {
         let sig: FunctionSignature
         let forceSchemaSafe: Bool
         let forceInternalLinkage: Bool
+        var omitDitGuards: Bool = false
     }
 
     static func emitFunction(
@@ -394,7 +411,7 @@ extension LLVMEmitter {
                 ctx: &ctx
             )
         }
-        return emitFunctionBodyCore(
+        var out = emitFunctionBodyCore(
             fn,
             spec: FunctionEmitSpec(
                 symbolName: llvmSym,
@@ -405,6 +422,22 @@ extension LLVMEmitter {
             ),
             ctx: &ctx
         )
+        if ctx.ctFunctions.contains(qualifiedName) {
+            out += "\n"
+            out += emitFunctionBodyCore(
+                fn,
+                spec: FunctionEmitSpec(
+                    symbolName: "\(llvmSym)__al_ct_inner",
+                    enclosingType: enclosingType,
+                    sig: sig,
+                    forceSchemaSafe: false,
+                    forceInternalLinkage: true,
+                    omitDitGuards: true
+                ),
+                ctx: &ctx
+            )
+        }
+        return out
     }
 
     static func emitFunctionBodyCore(
@@ -415,33 +448,18 @@ extension LLVMEmitter {
         let sig = spec.sig
         let layouts = ctx.checked.structLayouts
         let enums = ctx.checked.enumLayouts
-        var ir = IRBuilder()
-        ir.platform = ctx.platform
-        ir.fnSigs = ctx.allSigs
-        ir.nativeFns = ctx.nativeFns
-        ir.structLayouts = layouts
-        ir.enumLayouts = enums
-        ir.stringPool = ctx.pool
-        ir.runtime = ctx.runtime
-        ir.enclosingType = spec.enclosingType
+        var (ir, dbgTag) = makeFunctionIRBuilder(fn: fn, spec: spec, ctx: &ctx)
         let llvmSym = spec.symbolName
-        let dbgTag: String
-        if var dbg = ctx.debugInfo {
-            let (spID, locID) = dbg.registerSubprogram(name: llvmSym, line: dbg.subprograms.count + 1)
-            ctx.debugInfo = dbg
-            ir.activeDebugLocID = locID
-            dbgTag = " !dbg !\(spID)"
-        } else {
-            dbgTag = ""
-        }
-        ir.currentReturnType = sig.returnType
-        ir.currentThrownType = sig.thrownType
-        ir.isConstantTime = fn.spec?.effects.contains(.constantTime) == true
-        let verifiableSig = isFormallyVerifiableSignature(sig, layouts: layouts)
-        ir.emitRuntimeChecks =
-            spec.forceSchemaSafe || !verifiableSig || Checker.keepsRuntimeChecks(fn, policy: ctx.checked.module.policy)
-        ir.reassignedBindings = collectReassignedBindings(in: fn.body)
-        let paramDecls = bindFunctionParams(fn: fn, sig: sig, layouts: layouts, enums: enums, into: &ir)
+        let qualifiedName = spec.enclosingType.map { "\($0).\(fn.name)" } ?? fn.name
+        let fnMayCapture = ctx.mayCapturePointerParams.contains(qualifiedName)
+        let paramDecls = bindFunctionParams(
+            fn: fn,
+            sig: sig,
+            layouts: layouts,
+            enums: enums,
+            mayCapturePointers: fnMayCapture,
+            into: &ir
+        )
         emitFunctionPrologueGuards(fn, into: &ir)
 
         let retTy: String =

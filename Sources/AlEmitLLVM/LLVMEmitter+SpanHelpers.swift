@@ -3,27 +3,222 @@ internal import AlParse
 
 /// Mutable `var Span<T>` stack slots, `Span` element assignment, and zero-copy SSO `String.utf8` views.
 extension LLVMEmitter {
+    /// Collects qualified names of all non-native, non-generic `effects constant_time` functions
+    /// defined in `checked` so intra-CT calls can dispatch to their `internal` `__al_ct_inner` clones
+    /// (preserving `speculative_load_hardening`, VellSSLH, and Blade CT while eliminating redundant
+    /// nested `timingsafe_enable_if_supported()`/`restore()` calls inside inner crypto loops).
+    static func makeFunctionIRBuilder(
+        fn: FunctionDecl,
+        spec: FunctionEmitSpec,
+        ctx: inout EmitContext
+    ) -> (ir: IRBuilder, dbgTag: String) {
+        var ir = IRBuilder()
+        ir.platform = ctx.platform
+        ir.fnSigs = ctx.allSigs
+        ir.nativeFns = ctx.nativeFns
+        ir.ctFunctions = ctx.ctFunctions
+        ir.structLayouts = ctx.checked.structLayouts
+        ir.enumLayouts = ctx.checked.enumLayouts
+        ir.stringPool = ctx.pool
+        ir.runtime = ctx.runtime
+        ir.enclosingType = spec.enclosingType
+        let dbgTag: String
+        if var dbg = ctx.debugInfo {
+            let (spID, locID) = dbg.registerSubprogram(name: spec.symbolName, line: dbg.subprograms.count + 1)
+            ctx.debugInfo = dbg
+            ir.activeDebugLocID = locID
+            dbgTag = " !dbg !\(spID)"
+        } else {
+            dbgTag = ""
+        }
+        ir.currentReturnType = spec.sig.returnType
+        ir.currentThrownType = spec.sig.thrownType
+        ir.isConstantTime = fn.spec?.effects.contains(.constantTime) == true
+        ir.omitDitGuards = spec.omitDitGuards
+        let verifiableSig = isFormallyVerifiableSignature(spec.sig, layouts: ir.structLayouts)
+        ir.emitRuntimeChecks =
+            spec.forceSchemaSafe || !verifiableSig
+            || Checker.keepsRuntimeChecks(fn, policy: ctx.checked.module.policy)
+        ir.reassignedBindings = collectReassignedBindings(in: fn.body)
+        ir.unalignedSpans = collectUnalignedSpans(in: fn.body)
+        return (ir, dbgTag)
+    }
+
+    static func collectConstantTimeFunctions(in checked: CheckedModule) -> Set<String> {
+        var out: Set<String> = []
+        func consider(_ fn: FunctionDecl, owner: String?) {
+            guard !fn.isNative, fn.genericParams.isEmpty,
+                fn.spec?.effects.contains(.constantTime) == true
+            else { return }
+            let q = owner.map { "\($0).\(fn.name)" } ?? fn.name
+            if checked.functionTypes[q] != nil { out.insert(q) }
+        }
+        for decl in checked.module.declarations {
+            switch decl {
+                case .function(let fn): consider(fn, owner: nil)
+                case .structDecl(let s) where s.genericParams.isEmpty:
+                    for m in s.methods { consider(m, owner: s.name) }
+                case .enumDecl(let e) where e.genericParams.isEmpty:
+                    for m in e.methods { consider(m, owner: e.name) }
+                case .extendDecl(let ext) where ext.genericParams.isEmpty && ext.whereConstraints.isEmpty:
+                    for m in ext.methods { consider(m, owner: ext.targetTypeName) }
+                default: break
+            }
+        }
+        for fn in checked.specializedFunctions { consider(fn, owner: nil) }
+        for s in checked.specializedStructs {
+            for m in s.methods { consider(m, owner: s.name) }
+        }
+        return out
+    }
+
+    /// Whole-module inter-procedural fixpoint computing which functions may capture a pointer parameter.
+    ///
+    /// A function `f` is placed in the `mayCapture` set if ANY of the following holds:
+    /// 1. `f` returns a `Span` (single-input Span return tying).
+    /// 2. `f`'s body contains `RawBuf.pointerToU64` / `RawBuf.makeSpan*` / `.ptr` / `async let` /
+    ///    `TaskGroup` / `.closure` (which pack pointers into heap/worker/closure environments).
+    /// 3. `f` calls any `native fun` or external (cross-module) function not defined in `checked`.
+    /// 4. `f` calls any same-module function `g` already in `mayCapture` (fixpoint closure).
+    ///
+    /// Only functions NOT in `mayCapture` receive LLVM `nocapture` on pointer parameters — making
+    /// direct and transitive capture UB impossible!
+    static func computeMayCapturePointerFunctions(
+        in checked: CheckedModule,
+        nativeFns: Set<String>
+    ) -> Set<String> {
+        var definedFns: [(name: String, owner: String?, decl: FunctionDecl)] = []
+        var definedNames: Set<String> = []
+        func register(_ fn: FunctionDecl, owner: String?) {
+            guard !fn.isNative, fn.genericParams.isEmpty else { return }
+            let q = owner.map { "\($0).\(fn.name)" } ?? fn.name
+            definedFns.append((q, owner, fn))
+            definedNames.insert(q)
+        }
+        for decl in checked.module.declarations {
+            switch decl {
+                case .function(let fn): register(fn, owner: nil)
+                case .structDecl(let s) where s.genericParams.isEmpty:
+                    for m in s.methods { register(m, owner: s.name) }
+                case .enumDecl(let e) where e.genericParams.isEmpty:
+                    for m in e.methods { register(m, owner: e.name) }
+                case .actorDecl(let a):
+                    for m in a.methods { register(m, owner: a.name) }
+                case .extendDecl(let ext) where ext.genericParams.isEmpty && ext.whereConstraints.isEmpty:
+                    for m in ext.methods { register(m, owner: ext.targetTypeName) }
+                default: break
+            }
+        }
+        for fn in checked.specializedFunctions { register(fn, owner: nil) }
+        for s in checked.specializedStructs {
+            for m in s.methods { register(m, owner: s.name) }
+        }
+
+        var mayCapture: Set<String> = nativeFns
+        var calleesByFn: [String: Set<String>] = [:]
+        for entry in definedFns {
+            let (direct, callees) = scanDirectPointerCaptureAndCallees(
+                entry.decl,
+                owner: entry.owner,
+                sig: checked.functionTypes[entry.name],
+                definedNames: definedNames,
+                nativeFns: nativeFns
+            )
+            if direct { mayCapture.insert(entry.name) }
+            if !callees.isEmpty { calleesByFn[entry.name] = callees }
+        }
+        var changed = true
+        while changed {
+            changed = false
+            for (fnName, callees) in calleesByFn where !mayCapture.contains(fnName) {
+                if callees.contains(where: { mayCapture.contains($0) }) {
+                    mayCapture.insert(fnName)
+                    changed = true
+                }
+            }
+        }
+        return mayCapture
+    }
+
+    private static func scanDirectPointerCaptureAndCallees(
+        _ fn: FunctionDecl,
+        owner: String?,
+        sig: FunctionSignature?,
+        definedNames: Set<String>,
+        nativeFns: Set<String>
+    ) -> (directCapture: Bool, callees: Set<String>) {
+        var direct = false
+        if let ret = sig?.returnType, case .span = ret.unwrappedSecret { direct = true }
+        var callees: Set<String> = []
+        let builtinStaticBases: Set<String> = [
+            "StackBuf", "HeapBuf", "RawBuf", "ConstantTime", "Bits", "Math",
+            "Simd2", "Simd4", "Simd16", "Atomic", "Mutex"
+        ]
+        ExprWalker.visitAll(
+            fn.body,
+            onStmt: { stmt in
+                if case .asyncLetBind = stmt { direct = true }
+            },
+            onExpr: { expr in
+                switch expr {
+                    case .closure:
+                        direct = true
+                    case .member(.ident("TaskGroup"), _):
+                        direct = true
+                    case .member(.ident("RawBuf"), let m)
+                    where m == "pointerToU64" || m == "makeSpan" || m == "makeSpanU32" || m == "makeSpanU64":
+                        direct = true
+                    case .member(_, "ptr"):
+                        direct = true
+                    case .call(.ident(let name), _, _):
+                        if nativeFns.contains(name) {
+                            direct = true
+                        } else if let owner, definedNames.contains("\(owner).\(name)") {
+                            callees.insert("\(owner).\(name)")
+                        } else if definedNames.contains(name) {
+                            callees.insert(name)
+                        } else if name.first?.isUppercase != true {
+                            // External or indirect call — conservatively treat as potentially capturing.
+                            direct = true
+                        }
+                    case .call(.member(.ident(let base), let m), _, _):
+                        let q = "\(base).\(m)"
+                        if builtinStaticBases.contains(base) {
+                            break
+                        } else if definedNames.contains(q) {
+                            callees.insert(q)
+                        } else if let owner, definedNames.contains("\(owner).\(m)") {
+                            callees.insert("\(owner).\(m)")
+                        } else {
+                            // Instance method or external call — collect any matching defined method by suffix,
+                            // or conservatively mark direct capture if unknown.
+                            let matches = definedNames.filter { $0.hasSuffix(".\(m)") }
+                            if matches.isEmpty { direct = true } else { callees.formUnion(matches) }
+                        }
+                    case .call:
+                        direct = true
+                    default:
+                        break
+                }
+            }
+        )
+        return (direct, callees)
+    }
+
     static func bindFunctionParams(
         fn: FunctionDecl,
         sig: FunctionSignature,
         layouts: [String: StructLayout],
         enums: [String: EnumLayout],
+        mayCapturePointers: Bool,
         into ir: inout IRBuilder
     ) -> [String] {
         var paramDecls: [String] = []
-        let returnsSpan: Bool =
-            if case .span = sig.returnType.unwrappedSecret { true } else { false }
-        let spanParamCount = sig.params.reduce(0) { acc, ty in
-            if case .span = ty.unwrappedSecret { return acc + 1 }
-            return acc
-        }
-        let bodyUsesPointerToU64 = blockContainsPointerToU64(fn.body)
+        let capAttr = mayCapturePointers ? "" : " nocapture"
         for (param, ty) in zip(fn.params, sig.params) {
             if param.isGhost { continue }  // 0-graded ghost parameter: erased completely from native ABI!
             if param.name == "self" {
                 let isActorSelf = structTypeName(ty).map({ layouts[$0]?.isActor == true }) == true
-                let noCap = !returnsSpan && !bodyUsesPointerToU64
-                let capAttr = noCap ? " nocapture" : ""
                 let attr =
                     (param.mode == .mut || isActorSelf)
                     ? "ptr noalias nonnull\(capAttr)"
@@ -32,15 +227,12 @@ extension LLVMEmitter {
                 ir.locals["self"] = LocalSlot(irName: "%self", type: ty, isPointer: true, lenName: nil)
             } else if case .span = ty.unwrappedSecret {
                 let (pName, lName) = ("%\(param.name).ptr", "%\(param.name).count")
-                let canNoCapture = !(returnsSpan && spanParamCount == 1) && !bodyUsesPointerToU64
-                let capAttr = canNoCapture ? " nocapture" : ""
                 let mutAttr = param.mode == .mut ? "" : " readonly"
                 paramDecls.append("ptr\(capAttr)\(mutAttr) \(pName)")
                 paramDecls.append("i64 noundef \(lName)")
                 ir.locals[param.name] = LocalSlot(irName: pName, type: ty, isPointer: false, lenName: lName)
             } else if param.mode == .mut {
                 let pName = "%\(param.name)"
-                let capAttr = (!returnsSpan && !bodyUsesPointerToU64) ? " nocapture" : ""
                 paramDecls.append("ptr noalias nonnull\(capAttr) \(pName)")
                 ir.locals[param.name] = LocalSlot(irName: pName, type: ty, isPointer: true, lenName: nil)
             } else if let sName = structTypeName(ty), isConcreteStruct(sName, layouts: layouts) || enums[sName] != nil {
@@ -75,18 +267,44 @@ extension LLVMEmitter {
         return names
     }
 
-    private static func blockContainsPointerToU64(_ block: BlockExpr) -> Bool {
-        var found = false
-        ExprWalker.visit(block) { expr in
-            if case .member(.ident("RawBuf"), let m) = expr,
-                m == "pointerToU64" || m == "makeSpan" || m == "makeSpanU32" || m == "makeSpanU64"
-            {
-                found = true
-            } else if case .member(_, "ptr") = expr {
-                found = true
+    static func collectUnalignedSpans(in block: BlockExpr) -> Set<String> {
+        var names: Set<String> = []
+        func isRawMakeSpan(_ e: Expr) -> Bool {
+            switch e {
+                case .call(.member(.ident("RawBuf"), let m), _, _)
+                where m == "makeSpan" || m == "makeSpanU32" || m == "makeSpanU64":
+                    return true
+                case .slice(let base, _, _, _):
+                    return isRawMakeSpan(base)
+                case .ident(let n):
+                    return names.contains(n)
+                default:
+                    return false
             }
         }
-        return found
+        ExprWalker.visitAll(
+            block,
+            onStmt: { stmt in
+                switch stmt {
+                    case .letBind(let n, _, let v), .varBind(let n, _, let v), .assign(let n, _, let v):
+                        if isRawMakeSpan(v) { names.insert(n) }
+                    default: break
+                }
+            },
+            onExpr: { _ in }
+        )
+        return names
+    }
+
+    static func exprMayBeUnalignedSpan(_ expr: Expr, ir: IRBuilder) -> Bool {
+        switch expr {
+            case .ident(let n): return ir.unalignedSpans.contains(n)
+            case .slice(let base, _, _, _): return exprMayBeUnalignedSpan(base, ir: ir)
+            case .call(.member(.ident("RawBuf"), let m), _, _)
+            where m == "makeSpan" || m == "makeSpanU32" || m == "makeSpanU64":
+                return true
+            default: return false
+        }
     }
 
     static func llvmReturnType(
@@ -213,7 +431,9 @@ extension LLVMEmitter {
         let gep = ir.fresh("gep")
         ir.emit("\(gep) = getelementptr inbounds \(elemStr), ptr \(basePtr), i64 \(idx64)")
         if let width = elemTy.portableBitWidth {
-            let align = AlEmitLLVMContracts.scalarByteStride(bitWidth: width)
+            let align =
+                ir.unalignedSpans.contains(target)
+                ? 1 : AlEmitLLVMContracts.scalarByteStride(bitWidth: width)
             ir.emit("store \(elemStr) \(valCoerced), ptr \(gep), align \(align)")
         } else {
             ir.emit("store \(elemStr) \(valCoerced), ptr \(gep)")
