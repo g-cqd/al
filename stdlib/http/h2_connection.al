@@ -152,7 +152,9 @@ pub struct HTTP2Connection {
 
     private fun validateHeadersFrame(mut self, _ buffer: Span<u8>, _ hdr: HTTP2FrameHeader, rawStart: usize, payLen: usize) -> HTTP2FrameCheck
     spec { effects no_alloc, no_recursion; requires rawStart <= 1_000_010 && payLen <= 65_536 && rawStart + payLen <= buffer.count } {
-        if ((hdr.streamIdentifier & 1) == 1) != self.isServer { return HTTP2Connection.fail(HTTP2ErrorCode.protocolError(), conn: true) }
+        // RFC 9113 §5.1.1: servers only accept odd client-initiated stream IDs on incoming HEADERS;
+        // clients receive response HEADERS on their own odd streams (and pushed responses on even streams).
+        if self.isServer && (hdr.streamIdentifier & 1) == 0 { return HTTP2Connection.fail(HTTP2ErrorCode.protocolError(), conn: true) }
         var fragStart: usize = rawStart; var fragLen: usize = payLen; var padLen: usize = 0
         if (hdr.flags & HTTP2Flags.padded()) != 0 {
             if fragLen < 1 { return HTTP2Connection.fail(HTTP2ErrorCode.protocolError(), conn: true) }
@@ -167,6 +169,22 @@ pub struct HTTP2Connection {
         if (hdr.flags & HTTP2Flags.endHeaders()) == 0 { self.expectingContinuationStream = hdr.streamIdentifier }
         if hdr.streamIdentifier > self.lastPeerStreamId { self.lastPeerStreamId = hdr.streamIdentifier }
         HTTP2Connection.pass(start: fragStart, length: fragLen -% padLen)
+    }
+
+    private fun validatePushPromise(mut self, _ buffer: Span<u8>, _ hdr: HTTP2FrameHeader, rawStart: usize, payLen: usize) -> HTTP2FrameCheck
+    spec { effects no_alloc, no_recursion; requires rawStart <= 1_000_010 && payLen <= 65_536 && rawStart + payLen <= buffer.count } {
+        // RFC 9113 §8.4: clients MUST NOT send PUSH_PROMISE to servers, and servers MUST NOT send it if ENABLE_PUSH == 0!
+        if self.isServer || !self.enablePush { return HTTP2Connection.fail(HTTP2ErrorCode.protocolError(), conn: true) }
+        var fragStart: usize = rawStart; var fragLen: usize = payLen; var padLen: usize = 0
+        if (hdr.flags & HTTP2Flags.padded()) != 0 {
+            if fragLen < 1 { return HTTP2Connection.fail(HTTP2ErrorCode.protocolError(), conn: true) }
+            padLen = buffer[fragStart] as usize; fragStart = fragStart +% 1; fragLen = fragLen -% 1
+        }
+        if fragLen < 4 || padLen > fragLen -% 4 { return HTTP2Connection.fail(HTTP2ErrorCode.protocolError(), conn: true) }
+        let promisedId: u32 = HTTP2FrameEncoder.readBe31(buffer, at: fragStart)
+        if promisedId == 0 || (promisedId & 1) != 0 { return HTTP2Connection.fail(HTTP2ErrorCode.protocolError(), conn: true) }
+        if (hdr.flags & HTTP2Flags.endHeaders()) == 0 { self.expectingContinuationStream = hdr.streamIdentifier }
+        HTTP2Connection.pass(start: fragStart +% 4, length: (fragLen -% 4) -% padLen)
     }
 
     private fun validateStreamFrame(mut self, _ buffer: Span<u8>, _ hdr: HTTP2FrameHeader, rawStart: usize, payLen: usize) -> HTTP2FrameCheck
@@ -185,6 +203,7 @@ pub struct HTTP2Connection {
                 ? HTTP2Connection.fail(HTTP2ErrorCode.protocolError(), conn: false)
                 : HTTP2Connection.pass(start: rawStart, length: 5)
         }
+        if hdr.frameType == HTTP2FrameType.pushPromise() { return self.validatePushPromise(buffer, hdr, rawStart: rawStart, payLen: payLen) }
         if hdr.frameType == HTTP2FrameType.data() { return self.validateDataFrame(buffer, hdr, rawStart: rawStart, payLen: payLen) }
         if hdr.frameType == HTTP2FrameType.headers() { return self.validateHeadersFrame(buffer, hdr, rawStart: rawStart, payLen: payLen) }
         HTTP2Connection.pass(start: rawStart, length: payLen)

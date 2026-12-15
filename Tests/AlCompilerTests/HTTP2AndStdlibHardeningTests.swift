@@ -181,4 +181,112 @@ struct HTTP2AndStdlibHardeningTests {
         #expect(!evilKey.filename.contains("/"))
         #expect(!evilKey.filename.contains(".."))
     }
+
+    @Test("RT-17 #1, #2 & #6: HPACK wrap FIFO eviction, partial table shrink & Verifier inlined struct param")
+    func testRt17VerifierStructParamAndHpack() throws {
+        let root = TestSupport.repoRoot
+        let structParamSrc = """
+            proven mod probe.rt17_vsi
+            pub struct Box {
+                pub let x: u64
+                pub fun getX(self) -> u64 spec { effects no_alloc, no_recursion; ensures result == self.x } { self.x }
+            }
+            pub fun mid(_ b: Box) -> u64 spec { effects no_alloc, no_recursion; ensures result == b.x } { b.getX() }
+            pub fun top(_ v: u64) -> u64 spec { effects no_alloc, no_recursion; ensures result == v } {
+                let b: Box = Box(x: v)
+                mid(b)
+            }
+            """
+        let spChecked = Checker.check(try Parser.parse(structParamSrc))
+        #expect(spChecked.isValid, "errors: \(spChecked.diagnostics)")
+        #expect(Verifier.verify(spChecked).allProven, "expected top/mid/Box.getX all proven")
+
+        let hpackProbe = """
+            mod probe.rt17_hpack
+            use al.std.http.hpack
+            use al.std.http.hpack_encode
+            use al.std.http.hpack_store
+            use al.std.http.hpack_codec
+            use al.std.http.hpack_huffman
+
+            test "RT-17 #1 & #2: ring wrap FIFO eviction & partial dynamic table shrink" {
+                var tbl: HPACKDynamicTable = HPACKDynamicTable.make(capacity: 16, maximumBytes: 4096)
+                var sizes = Span<u32>(capacity: 16); var meta = Span<u32>(capacity: 64); var bytes = Span<u8>(capacity: 64)
+                var arena = Span<u8>(capacity: 64)
+                for i in 0..64 { arena[i] = 65 }
+                var cur: usize = HPACKStore.insertDynamicEntry(mut tbl, mut sizes, mut meta, mut bytes, dynByteCursor: 0, arena: arena, nameOffset: 0, nameLength: 10, valueOffset: 10, valueLength: 10)
+                cur = HPACKStore.insertDynamicEntry(mut tbl, mut sizes, mut meta, mut bytes, dynByteCursor: cur, arena: arena, nameOffset: 0, nameLength: 10, valueOffset: 10, valueLength: 10)
+                cur = HPACKStore.insertDynamicEntry(mut tbl, mut sizes, mut meta, mut bytes, dynByteCursor: cur, arena: arena, nameOffset: 0, nameLength: 10, valueOffset: 10, valueLength: 10)
+                for i in 0..15 { arena[i] = 68 }
+                cur = HPACKStore.insertDynamicEntry(mut tbl, mut sizes, mut meta, mut bytes, dynByteCursor: cur, arena: arena, nameOffset: 0, nameLength: 5, valueOffset: 5, valueLength: 10)
+                for i in 0..15 { arena[i] = 69 }
+                cur = HPACKStore.insertDynamicEntry(mut tbl, mut sizes, mut meta, mut bytes, dynByteCursor: cur, arena: arena, nameOffset: 0, nameLength: 5, valueOffset: 5, valueLength: 10)
+                for i in 0..40 { arena[i] = 88 }
+                cur = HPACKStore.insertDynamicEntry(mut tbl, mut sizes, mut meta, mut bytes, dynByteCursor: cur, arena: arena, nameOffset: 0, nameLength: 20, valueOffset: 20, valueLength: 20)
+                var outTmp = Span<u8>(capacity: 64)
+                let wrapSafe: bool = !HPACKStore.writeTableField(63, wantValue: false, tbl, meta, bytes, mut outTmp, at: 0).ok
+
+                var tbl2: HPACKDynamicTable = HPACKDynamicTable.make(capacity: 16, maximumBytes: 4096)
+                var sizes2 = Span<u32>(capacity: 16); var meta2 = Span<u32>(capacity: 64); var bytes2 = Span<u8>(capacity: 256)
+                var hdrMeta = Span<u32>(capacity: 80); var decArena = Span<u8>(capacity: 256)
+                var w1 = Span<u8>(capacity: 64)
+                var p1: usize = HPACKEncoder.encodeLiteralNewName(mut w1, at: 0, mode: 0, name: "aaaa", value: "1111", useHuffman: false)
+                p1 = p1 +% HPACKEncoder.encodeLiteralNewName(mut w1, at: p1, mode: 0, name: "bbbb", value: "2222", useHuffman: false)
+                let lim1: HPACKDecodeLimits = HPACKDecodeLimits(wireLength: p1, protocolMaxTableSize: 4096, maxHeaderListSize: 8192, dynByteCursorIn: 0)
+                let r1: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(w1, lim1, mut tbl2, mut sizes2, mut meta2, mut bytes2, mut hdrMeta, mut decArena)
+                var w2 = Span<u8>(capacity: 16)
+                var p2: usize = HPACK.encodeInteger(mut w2, at: 0, prefixByte: 0x20, prefixBits: 5, value: 50)
+                p2 = p2 +% HPACKEncoder.encodeIndexed(mut w2, at: p2, index: 62)
+                let lim2: HPACKDecodeLimits = HPACKDecodeLimits(wireLength: p2, protocolMaxTableSize: 4096, maxHeaderListSize: 8192, dynByteCursorIn: r1.dynByteCursor)
+                let r2: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(w2, lim2, mut tbl2, mut sizes2, mut meta2, mut bytes2, mut hdrMeta, mut decArena)
+                wrapSafe && r1.ok && r2.ok && tbl2.usedBytes == 40 && r2.headerCount == 1 && decArena[hdrMeta[0] as usize] == 98
+            }
+            """
+        let checked = Checker.check(ModuleLoader.resolve(try Parser.parse(hpackProbe), searchRoots: [root.path]))
+        #expect(checked.isValid, "errors: \(checked.diagnostics)")
+        let outcomes = try AlTestRunner.runTests(checked)
+        #expect(outcomes.count == 1 && outcomes[0].passed)
+    }
+
+    @Test("RT-17 #3–#5: client response HEADERS, server PUSH_PROMISE rejection & RFC 9113 H2 smuggling validation")
+    func testRt17Http2ConnectionAndSmuggling() throws {
+        let root = TestSupport.repoRoot
+        let h2Probe = """
+            mod probe.rt17_h2
+            use al.std.http.h2
+            use al.std.http.h2_frames
+            use al.std.http.h2_connection
+            use al.std.http.h2_headers
+
+            test "RT-17 #3-#5: client response HEADERS, PUSH_PROMISE reject & H2 smuggling reject" {
+                var cli: HTTP2Connection = HTTP2Connection.create(isServer: false, maxConcurrentStreams: 64, maxResetsAllowed: 8)
+                var fBuf = Span<u8>(capacity: 32)
+                HTTP2Codec.encodeHeader(mut fBuf, at: 0, hdr: HTTP2FrameHeader(length: 1, frameType: HTTP2FrameType.headers(), flags: HTTP2Flags.endHeaders(), streamIdentifier: 1))
+                fBuf[9] = 0x88
+                let clientHeadersOk: bool = cli.validateIncomingFrame(fBuf, at: 0, available: 10).ok
+
+                var srv: HTTP2Connection = HTTP2Connection.create(isServer: true, maxConcurrentStreams: 64, maxResetsAllowed: 8)
+                HTTP2Codec.encodeHeader(mut fBuf, at: 0, hdr: HTTP2FrameHeader(length: 5, frameType: HTTP2FrameType.pushPromise(), flags: 0, streamIdentifier: 1))
+                let pushCheck: HTTP2FrameCheck = srv.validateIncomingFrame(fBuf, at: 0, available: 14)
+                let pushBlocked: bool = !pushCheck.ok && pushCheck.errorCode == HTTP2ErrorCode.protocolError()
+
+                var smArena = Span<u8>(capacity: 128)
+                let smRaw: Span<u8> = ":methodGET /x:schemehttps:path/ok HTTP/1.1:authorityu@evil.comx-a pad "
+                for i in 0..smRaw.count { smArena[i] = smRaw[i] }
+                var smMeta = Span<u32>(capacity: 25)
+                smMeta[0] = 0; smMeta[1] = 7; smMeta[2] = 7; smMeta[3] = 6; smMeta[4] = 0
+                smMeta[5] = 13; smMeta[6] = 7; smMeta[7] = 20; smMeta[8] = 5; smMeta[9] = 0
+                smMeta[10] = 25; smMeta[11] = 5; smMeta[12] = 30; smMeta[13] = 12; smMeta[14] = 0
+                smMeta[15] = 42; smMeta[16] = 10; smMeta[17] = 52; smMeta[18] = 10; smMeta[19] = 0
+                smMeta[20] = 62; smMeta[21] = 3; smMeta[22] = 65; smMeta[23] = 5; smMeta[24] = 0
+                let smuggleBlocked: bool = !HTTP2HeaderValidator.validateRequestHeaders(smMeta, headerCount: 5, arena: smArena)
+
+                clientHeadersOk && pushBlocked && smuggleBlocked
+            }
+            """
+        let checked = Checker.check(ModuleLoader.resolve(try Parser.parse(h2Probe), searchRoots: [root.path]))
+        #expect(checked.isValid, "errors: \(checked.diagnostics)")
+        let outcomes = try AlTestRunner.runTests(checked)
+        #expect(outcomes.count == 1 && outcomes[0].passed)
+    }
 }

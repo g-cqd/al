@@ -121,12 +121,12 @@ pub struct HPACKDynamicTable {
         HPACKDynamicTable(head: 0, tail: 0, capacity: capacity, usedBytes: 0, maximumBytes: maximumBytes)
     }
 
-    /// Evicts oldest entries from `sizes` until `used_bytes + needed <= max_bytes` (or empty).
+    /// Evicts oldest entries from `sizes` until `usedBytes + needed <= maximumBytes` (or empty).
     pub fun evictFor(mut self, _ sizes: Span<u32>, needed: u32)
     spec {
         effects no_alloc, no_recursion
         requires self.capacity > 0 && (self.capacity & (self.capacity -% 1)) == 0 && self.capacity <= sizes.count
-        requires (self.tail -% self.head) <= self.capacity && self.usedBytes <= self.maximumBytes
+        requires (self.tail -% self.head) <= self.capacity && self.usedBytes <= 1_048_576
         requires needed <= 1_048_576 && self.maximumBytes <= 1_048_576
         ensures  self.usedBytes <= self.maximumBytes
     } {
@@ -141,6 +141,7 @@ pub struct HPACKDynamicTable {
             usedByteCount = entrySize <= usedByteCount ? (usedByteCount -% entrySize) : 0
             headIndex = headIndex +% 1
         }
+        if headIndex == self.tail { usedByteCount = 0 }
         self.usedBytes = usedByteCount <= self.maximumBytes ? usedByteCount : self.maximumBytes
         self.head = headIndex
     }

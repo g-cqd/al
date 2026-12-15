@@ -115,13 +115,22 @@ pub struct HPACKStore {
     } {
         let cap: usize = dynTable.capacity
         let liveBefore: usize = dynTable.tail > dynTable.head ? ((dynTable.tail -% dynTable.head) -% 1) : 0
-        for _ in 0..liveBefore {
-            if dynTable.head >= dynTable.tail -% 1 { break }
-            let hSlot: usize = RingMath.slot(dynTable.head, capacity: cap)
+        // Pass 1: find the newest live entry whose backing bytes overlap `[writeOff, writeEnd)`.
+        // HPACK eviction MUST be strictly FIFO from `head` so no gaps or overwritten bytes can ever survive wrap-around!
+        var evictCount: usize = 0
+        for step in 0..liveBefore {
+            let hSlot: usize = RingMath.slot(dynTable.head +% step, capacity: cap)
             let hmBase: usize = hSlot * 4
             let hStart: usize = dynMeta[hmBase] as usize
             let hEnd: usize = hStart +% (dynMeta[hmBase + 1] as usize) +% (dynMeta[hmBase + 3] as usize)
-            if hEnd <= writeOff || hStart >= writeEnd { break }
+            if hEnd > writeOff && hStart < writeEnd {
+                evictCount = step +% 1
+            }
+        }
+        // Pass 2: evict `evictCount` entries strictly in FIFO order from `dynTable.head`.
+        for _ in 0..evictCount {
+            if dynTable.head >= dynTable.tail -% 1 { break }
+            let hSlot: usize = RingMath.slot(dynTable.head, capacity: cap)
             let oldSz: u32 = dynSizes[hSlot]
             dynTable.usedBytes = oldSz <= dynTable.usedBytes ? (dynTable.usedBytes -% oldSz) : 0
             dynTable.head = dynTable.head +% 1

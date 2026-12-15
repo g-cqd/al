@@ -358,7 +358,7 @@ extension Verifier {
             if let layout = scalarStructLayout(for: pTy, layouts: ctx.structLayouts) {
                 bindStructCallArg(
                     arg.value,
-                    paramName: param.name,
+                    param: (param.name, pTy),
                     layout: layout,
                     env: env,
                     subEnv: &bound.subEnv,
@@ -387,12 +387,14 @@ extension Verifier {
 
     static func bindStructCallArg(
         _ argExpr: Expr,
-        paramName: String,
+        param: (name: String, type: AlType),
         layout: StructLayout,
         env: [String: SMTBinding],
         subEnv: inout [String: SMTBinding],
         ctx: inout SMTContext
     ) {
+        let paramName = param.name
+        subEnv[paramName] = SMTBinding(smt: "p_\(paramName)", type: param.type)
         let inner: Expr
         switch argExpr {
             case .mutExpr(let i), .moveExpr(let i): inner = i

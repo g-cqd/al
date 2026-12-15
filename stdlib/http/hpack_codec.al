@@ -212,7 +212,7 @@ pub struct HPACKCodec {
         let upd: HpackIntResult = HPACK.decodeInteger(wire, at: cur.pos, limit: lim.wireLength, prefixBits: 5)
         if !upd.ok || upd.value > (lim.protocolMaxTableSize as u64) { return false }
         dynTable.maximumBytes = upd.value as u32
-        if dynTable.capacity <= dynSizes.count && (dynTable.tail -% dynTable.head) <= dynTable.capacity && dynTable.usedBytes <= dynTable.maximumBytes {
+        if dynTable.capacity <= dynSizes.count && (dynTable.tail -% dynTable.head) <= dynTable.capacity && dynTable.usedBytes <= 1_048_576 {
             dynTable.evictFor(dynSizes, needed: 0)
         } else {
             dynTable.head = dynTable.tail

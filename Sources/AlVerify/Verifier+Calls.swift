@@ -149,13 +149,21 @@ extension Verifier {
         ctx: inout SMTContext,
         hint: AlType
     ) -> String {
-        var subEnv: [String: SMTBinding] = [:]
-        for (param, (arg, pTy)) in zip(entry.decl.params, zip(args, entry.sig.params)) {
-            subEnv[param.name] = SMTBinding(
-                smt: lowerCoercedExpr(arg.value, env: env, ctx: &ctx, targetType: pTy),
-                type: pTy
-            )
+        let savedSpanLengths = ctx.spanLengths
+        let savedSpanElemTypes = ctx.spanElemTypes
+        defer {
+            ctx.spanLengths = savedSpanLengths
+            ctx.spanElemTypes = savedSpanElemTypes
         }
+        let params = zip(entry.decl.params, entry.sig.params).filter { $0.0.name != "self" }
+        var subEnv = bindCallArgs(
+            params: params,
+            args: args,
+            env: env,
+            initialSubEnv: [:],
+            ctx: &ctx
+        )
+        .subEnv
         let safeKey = String(key.map { $0 == "." ? "_" : $0 })
         let prevEnc = ctx.enclosingType
         if key.contains(".") { ctx.enclosingType = String(key.split(separator: ".").first ?? "") }
