@@ -12,12 +12,11 @@ struct AlStyleTests {
     func coreEnginesAreFormallyVerified() throws {
         let files = [
             "bootstrap/lint/format_helpers.al",
+            "bootstrap/lint/style_directives.al",
             "bootstrap/lint/formatter.al",
             "bootstrap/lint/style_config.al",
             "bootstrap/lint/style_linter.al"
         ]
-        // Verify each pure-al module checks cleanly and passes FormalSAT (verify formatter.al + style_linter.al
-        // + style_config.al; format_helpers.al is transitively verified inside all three!).
         for rel in files {
             let url = TestSupport.repoRoot.appendingPathComponent(rel)
             let src = try String(contentsOf: url, encoding: .utf8)
@@ -25,8 +24,7 @@ struct AlStyleTests {
             let checked = Checker.check(mod)
             #expect(checked.isValid, "\(rel) check diagnostics: \(checked.diagnostics)")
         }
-        // Verify the full style_config + formatter entry modules (covering format_helpers + formatter + style_config).
-        for rel in ["bootstrap/lint/style_config.al", "bootstrap/lint/formatter.al"] {
+        for rel in ["bootstrap/lint/style_config.al", "bootstrap/lint/style_directives.al"] {
             let url = TestSupport.repoRoot.appendingPathComponent(rel)
             let src = try String(contentsOf: url, encoding: .utf8)
             let mod = ModuleLoader.resolve(try Parser.parse(src), filePath: url.path)
@@ -109,7 +107,65 @@ struct AlStyleTests {
             let lintNarrow = try TestSupport.runProcess(binPath, ["lint", "--config", cfgFile.path, sample.path])
             #expect(lintNarrow.status == 1)
             #expect(lintNarrow.stdout.contains("[line_length]"))
+
+            try verifyDirectivesAndRT11Hardening(binPath: binPath, tmp: tmp)
         #endif
+    }
+
+    private func verifyDirectivesAndRT11Hardening(binPath: String, tmp: URL) throws {
+        // Inline ignore/disable directives + RT-11 `// """` comment fix
+        let dirSample = tmp.appendingPathComponent("directives.al")
+        let dirSrc = """
+            mod demo.directives
+            // Look at triple quotes in a comment: \"\"\"
+            pub fun f() -> void {
+                // al-style-ignore
+              let   raw   =   1;
+                // al-style:disable redundant_semicolon, todo_comment
+                let x: u32 = 2; // TODO: kept intentionally
+                // al-style:enable redundant_semicolon, todo_comment
+                let y: u32 = 3; // al-style:disable:this redundant_semicolon
+                let z: u32 = 4;
+            }
+            """
+        try dirSrc.write(to: dirSample, atomically: true, encoding: .utf8)
+        let fmtDir = try TestSupport.runProcess(binPath, ["format", dirSample.path])
+        #expect(fmtDir.status == 0)
+        #expect(fmtDir.stdout.contains("pub fun f() {\n"))
+        #expect(fmtDir.stdout.contains("  let   raw   =   1;\n"))
+        #expect(fmtDir.stdout.contains("    let z: u32 = 4\n"))
+
+        let lintDir = try TestSupport.runProcess(binPath, ["lint", dirSample.path])
+        #expect(lintDir.status == 1)
+        #expect(!lintDir.stdout.contains(":5:"))
+        #expect(!lintDir.stdout.contains(":7:"))
+        #expect(!lintDir.stdout.contains(":9:"))
+        #expect(lintDir.stdout.contains(":10: [redundant_semicolon]"))
+
+        // `// al-style-ignore-file` suppresses both formatting & lint across the whole file
+        let ignFile = tmp.appendingPathComponent("ignored_file.al")
+        try "// al-style-ignore-file\n  pub fun   ugly() -> void { let x = 1; }\n"
+            .write(to: ignFile, atomically: true, encoding: .utf8)
+        let chkIgn = try TestSupport.runProcess(binPath, ["check", ignFile.path])
+        #expect(chkIgn.status == 0, "expected 0 on al-style-ignore-file: \(chkIgn.stdout)")
+
+        // RT-11 CRITICAL-2: > 2 MiB file fails cleanly without truncating; symlink is never overwritten!
+        let bigFile = tmp.appendingPathComponent("big_2_2mb.al")
+        let bigContent = String(repeating: "// pad line 0123456789abcdef\n", count: 80_000) + "// SENTINEL_EOF\n"
+        try bigContent.write(to: bigFile, atomically: true, encoding: .utf8)
+        let bigRun = try TestSupport.runProcess(binPath, ["format", "-i", bigFile.path])
+        #expect(bigRun.status == 2)
+        let bigAfter = try String(contentsOf: bigFile, encoding: .utf8)
+        #expect(bigAfter.hasSuffix("// SENTINEL_EOF\n"))
+        #expect(bigAfter.utf8.count == bigContent.utf8.count)
+
+        let victim = tmp.appendingPathComponent("sym_victim.al")
+        try "mod keep\n  let x = 1;\n".write(to: victim, atomically: true, encoding: .utf8)
+        let sym = tmp.appendingPathComponent("sym_link.al")
+        try FileManager.default.createSymbolicLink(at: sym, withDestinationURL: victim)
+        let symRun = try TestSupport.runProcess(binPath, ["format", "-i", sym.path])
+        #expect(symRun.status == 2)
+        #expect(try String(contentsOf: victim, encoding: .utf8) == "mod keep\n  let x = 1;\n")
     }
 
     @Test(
