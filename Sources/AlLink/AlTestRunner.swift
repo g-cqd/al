@@ -73,15 +73,22 @@ public enum AlTestRunner {
         let llvmIR = LLVMEmitter.emit(checked)
         let cases = indexedCases.map(\.item)
 
+        let sentinel = "__AL_TEST_\(UUID().uuidString.replacingOccurrences(of: "-", with: ""))__"
+
         // Fast Path 1: In-memory LLVM ORC JIT for pure-LLVM non-Metal suites (eliminates clang + ld + AMFI tax!).
         #if os(macOS)
             let disableJIT = ProcessInfo.processInfo.environment["AL_NO_TEST_JIT"] == "1"
             if !disableJIT,
                 !llvmIR.contains("@MTLCreateSystemDefaultDevice"),
                 let lliPath = LinkerDriver.resolveLliPath(),
-                let jitStdout = tryRunViaOrcJIT(lliPath: lliPath, llvmIR: llvmIR, cases: indexedCases)
+                let jitStdout = tryRunViaOrcJIT(
+                    lliPath: lliPath,
+                    llvmIR: llvmIR,
+                    cases: indexedCases,
+                    sentinel: sentinel
+                )
             {
-                return parseOutcomes(stdout: jitStdout, cases: cases)
+                return parseOutcomes(stdout: jitStdout, cases: cases, sentinel: sentinel)
             }
         #endif
 
@@ -92,9 +99,9 @@ public enum AlTestRunner {
         let cachedBin = "\(cacheDir)/al-test-\(cacheKey)"
 
         if FileManager.default.isExecutableFile(atPath: cachedBin) {
-            let (status, stdout) = runBinary(cachedBin)
+            let (status, stdout) = runBinary(cachedBin, sentinel: sentinel)
             if status == 0 {
-                return parseOutcomes(stdout: stdout, cases: cases)
+                return parseOutcomes(stdout: stdout, cases: cases, sentinel: sentinel)
             }
             try? FileManager.default.removeItem(atPath: cachedBin)
         }
@@ -129,11 +136,11 @@ public enum AlTestRunner {
             execPath = binPath
         }
 
-        let (status, stdout) = runBinary(execPath)
+        let (status, stdout) = runBinary(execPath, sentinel: sentinel)
         guard status == 0 else {
             throw LinkError("test runner binary crashed (exit \(status)): \(stdout)")
         }
-        return parseOutcomes(stdout: stdout, cases: cases)
+        return parseOutcomes(stdout: stdout, cases: cases, sentinel: sentinel)
     }
 
     private static func collectCases(from module: ModuleFile) -> [FlattenedCase] {
@@ -184,29 +191,28 @@ public enum AlTestRunner {
         }
     }
 
-    private static func parseOutcomes(stdout: String, cases: [FlattenedCase]) -> [AlTestOutcome] {
-        let lines = stdout.split(separator: "\n")
+    private static func parseOutcomes(stdout: String, cases: [FlattenedCase], sentinel: String) -> [AlTestOutcome] {
+        // Only trust lines tagged with our per-run random sentinel so test stdout (`puts(...)`)
+        // can NEVER spoof `PASS` or corrupt/shift subsequent test outcomes!
+        let prefix = "\(sentinel) "
+        var parsed: [Int: (passed: Bool, micros: UInt64)] = [:]
+        for line in stdout.split(separator: "\n") where line.hasPrefix(prefix) {
+            let parts = line.dropFirst(prefix.count).split(separator: " ")
+            guard parts.count >= 3, let idx = Int(parts[0]) else { continue }
+            let passed = parts[1] == "PASS"
+            let micros = UInt64(parts[2]) ?? 0
+            parsed[idx] = (passed, micros)
+        }
         return cases.enumerated()
             .map { idx, item in
-                guard idx < lines.count else {
-                    return AlTestOutcome(
-                        name: item.displayName,
-                        passed: false,
-                        isSerialized: item.isSerialized,
-                        isAsync: item.isAsync,
-                        isThrows: item.isThrows
-                    )
-                }
-                let parts = lines[idx].split(separator: " ")
-                let passed = parts.first == "PASS"
-                let micros = parts.count >= 2 ? (UInt64(parts[1]) ?? 0) : 0
+                let res = parsed[idx]
                 return AlTestOutcome(
                     name: item.displayName,
-                    passed: passed,
+                    passed: res?.passed ?? false,
                     isSerialized: item.isSerialized,
                     isAsync: item.isAsync,
                     isThrows: item.isThrows,
-                    durationMicros: micros
+                    durationMicros: res?.micros ?? 0
                 )
             }
     }
@@ -245,7 +251,8 @@ public enum AlTestRunner {
         for entry in cases {
             src += "extern bool __al_test_\(entry.origIndex)(void);\n"
         }
-        src += "int main(void) {\n"
+        src += "int main(int argc, char **argv) {\n"
+        src += "    const char *sentinel = (argc >= 2) ? argv[1] : \"__AL_TEST__\";\n"
         src += "    test_slot_t slots[\(cases.count)] = {\n"
         for entry in cases {
             src +=
@@ -262,13 +269,14 @@ public enum AlTestRunner {
         src += "    }\n"
         src += "    for (int i = 0; i < \(cases.count); ++i) if (spawned[i]) pthread_join(threads[i], NULL);\n"
         src += "    for (int i = 0; i < \(cases.count); ++i) if (slots[i].serialized) worker_entry(&slots[i]);\n"
+        src += "    fflush(stdout);\n"
         src +=
-            "    for (int i = 0; i < \(cases.count); ++i) printf(\"%s %llu\\n\", slots[i].passed ? \"PASS\" : \"FAIL\", (unsigned long long)slots[i].micros);\n"
+            "    for (int i = 0; i < \(cases.count); ++i) printf(\"\\n%s %d %s %llu\\n\", sentinel, i, slots[i].passed ? \"PASS\" : \"FAIL\", (unsigned long long)slots[i].micros);\n"
         src += "    return 0;\n}\n"
         return src
     }
 
-    private static func runBinary(_ path: String) -> (Int32, String) {
-        LinkerDriver.runTool(path, [])
+    private static func runBinary(_ path: String, sentinel: String) -> (Int32, String) {
+        LinkerDriver.runTool(path, [sentinel])
     }
 }

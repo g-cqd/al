@@ -6,6 +6,7 @@ proven mod al.std.http.h1.serializer
 
 use al.std.time.clock
 use al.std.http.types
+use al.std.http.validation
 
 /// Zero-allocation HTTP/1.x wire serializer (`proven`, `no_alloc`, `no_recursion`).
 pub struct HTTP1Serializer {
@@ -210,6 +211,8 @@ pub struct HTTP1Serializer {
     }
 
     /// Serializes a client HTTP/1.1 GET or POST request into `out`.
+    /// Validates `path` (`isValidRequestTarget`) and `host` (`isValidHost`) to prevent CRLF / request smuggling;
+    /// returns `0` if either input contains illegal bytes.
     pub fun writeClientRequest(
         mut out: Span<u8>,
         method: u8,
@@ -224,6 +227,11 @@ pub struct HTTP1Serializer {
         requires plen + hostLength + bodyLength + 128 <= out.count
         ensures  result <= out.count
     } {
+        if !FieldValidation.isValidRequestTarget(path, offset: 0, length: plen)
+            || !FieldValidation.isValidHost(host, offset: 0, length: hostLength)
+        {
+            return 0
+        }
         var p: usize = 0
         if method == HTTPMethod.post() {
             p = HTTP1Serializer.writeWord(mut out, at: p, 0x2054534F50, length: 5) // "POST "

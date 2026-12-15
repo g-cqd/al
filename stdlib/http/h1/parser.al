@@ -242,19 +242,33 @@ pub struct HTTP1Parser {
         (((d0 -% 48) as u16) *% 100) +% (((d1 -% 48) as u16) *% 10) +% ((d2 -% 48) as u16)
     }
 
+    private fun isValidStatusLine(_ buffer: Span<u8>, lineFeed: usize) -> bool
+    spec { effects no_alloc, no_recursion; requires lineFeed < buffer.count } {
+        if lineFeed < 13 || buffer[lineFeed - 1] != 13 || buffer[8] != 32 || buffer[12] != 32 { return false }
+        for i in 13..(lineFeed - 1) {
+            let b: u8 = buffer[i]
+            if (b < 0x20 && b != 0x09) || b == 0x7F { return false }
+        }
+        true
+    }
+
+    private fun selectResponseFraming(bodyless: bool, clCount: u64, teCount: u64) -> u8
+    spec { effects no_alloc, no_recursion } {
+        if bodyless { return BodyFraming.none() }
+        if teCount > 0 { return BodyFraming.chunked() }
+        clCount > 0 ? BodyFraming.contentLength() : BodyFraming.untilEOF()
+    }
+
     private fun finalizeResponse(version: u8, code: u16, metadata: Span<u64>) -> HTTP1ResponseHead
-    spec {
-        effects no_alloc, no_recursion
-        requires metadata.count >= 7
-    } {
+    spec { effects no_alloc, no_recursion; requires metadata.count >= 7 } {
         if metadata[2] > 0 && metadata[3] > 0 { return HTTP1Parser.errorResponse(HTTPError.smugglingContentLengthTransferEncoding()) }
-        let framing: u8 = metadata[3] > 0
-            ? BodyFraming.chunked()
-            : (metadata[2] > 0 ? BodyFraming.contentLength() : BodyFraming.untilEOF())
+        if version == HTTPVersion.http10() && metadata[3] > 0 { return HTTP1Parser.errorResponse(HTTPError.unsupportedTransferEncoding()) }
+        let bodyless: bool = (code >= 100 && code < 200) || code == 204 || code == 304
+        let framing: u8 = HTTP1Parser.selectResponseFraming(bodyless: bodyless, clCount: metadata[2], teCount: metadata[3])
         let keepAlive: bool = version == HTTPVersion.http11() ? ((metadata[5] & 1) == 0) : ((metadata[5] & 2) != 0)
         HTTP1ResponseHead(
             status: HTTPError.ok(), version: version, httpStatus: code, headerCount: metadata[0] as u32,
-            framing: framing, contentLength: metadata[4], keepAlive: keepAlive, consumed: metadata[6] as usize
+            framing: framing, contentLength: bodyless ? 0 : metadata[4], keepAlive: keepAlive, consumed: metadata[6] as usize
         )
     }
 
@@ -273,10 +287,14 @@ pub struct HTTP1Parser {
         let limit: usize = HTTP1Parser.clampLimit(n: n, capacity: limits.maximumHeaderBytes)
         let lineFeed: usize = HTTP1Scanner.simdFindLineFeed(buffer, from: 0, limit: limit)
         if lineFeed == limit { return HTTP1Parser.errorResponse(HTTPError.incomplete()) }
-        if lineFeed < 13 || buffer[lineFeed - 1] != 13 || buffer[8] != 32 { return HTTP1Parser.errorResponse(HTTPError.invalidRequestLine()) }
+        if !HTTP1Parser.isValidStatusLine(buffer, lineFeed: lineFeed) {
+            return HTTP1Parser.errorResponse(HTTPError.invalidRequestLine())
+        }
         let version: u8 = HTTP1Scanner.parseVersion8(buffer, offset: 0)
         let code: u16 = HTTP1Parser.parseStatusCode(buffer)
-        if version == 255 || code < 100 { return HTTP1Parser.errorResponse(HTTPError.invalidRequestLine()) }
+        if version == 255 || code < 100 || code > 599 {
+            return HTTP1Parser.errorResponse(HTTPError.invalidRequestLine())
+        }
         if lineFeed + 1 > limit { return HTTP1Parser.errorResponse(HTTPError.incomplete()) }
         var metadata = Span<u64>(capacity: 9)
         for k in 0..9 { metadata[k] = 0 }

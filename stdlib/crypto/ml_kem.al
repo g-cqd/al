@@ -122,14 +122,14 @@ pub struct MlKem {
     /// @req(FIPS-203)
     pub fun polyAdd(_ a: Span<u32>, _ b: Span<u32>, mut out: Span<u32>)
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires a.count >= 256 && b.count >= 256 && out.count >= 256
     } {
         for i in 0..256 {
             let ra: u32 = a[i]
             let rb: u32 = b[i]
-            let ca: u32 = ra < 3329 ? ra : 0
-            let cb: u32 = rb < 3329 ? rb : 0
+            let ca: u32 = ConstantTime.select_u32(ra < 3329, ra, 0)
+            let cb: u32 = ConstantTime.select_u32(rb < 3329, rb, 0)
             out[i] = MlKem.addModuloQ(ca, cb)
         }
     }
@@ -139,14 +139,14 @@ pub struct MlKem {
     /// @req(FIPS-203)
     pub fun polySubtract(_ a: Span<u32>, _ b: Span<u32>, mut out: Span<u32>)
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires a.count >= 256 && b.count >= 256 && out.count >= 256
     } {
         for i in 0..256 {
             let ra: u32 = a[i]
             let rb: u32 = b[i]
-            let ca: u32 = ra < 3329 ? ra : 0
-            let cb: u32 = rb < 3329 ? rb : 0
+            let ca: u32 = ConstantTime.select_u32(ra < 3329, ra, 0)
+            let cb: u32 = ConstantTime.select_u32(rb < 3329, rb, 0)
             out[i] = MlKem.subtractModuloQ(ca, cb)
         }
     }

@@ -339,4 +339,92 @@ extension Verifier {
                 return hint
         }
     }
+
+    struct BoundCallArgs {
+        var subEnv: [String: SMTBinding]
+        var spanArrays: [String: String] = [:]
+        var mutSpanOutArgs: [(param: String, callerArg: String)] = []
+    }
+
+    static func bindCallArgs(
+        params: [(ParamDecl, AlType)],
+        args: [CallArg],
+        env: [String: SMTBinding],
+        initialSubEnv: [String: SMTBinding],
+        ctx: inout SMTContext
+    ) -> BoundCallArgs {
+        var bound = BoundCallArgs(subEnv: initialSubEnv)
+        for ((param, pTy), arg) in zip(params, args) {
+            if let layout = scalarStructLayout(for: pTy, layouts: ctx.structLayouts) {
+                bindStructCallArg(
+                    arg.value,
+                    paramName: param.name,
+                    layout: layout,
+                    env: env,
+                    subEnv: &bound.subEnv,
+                    ctx: &ctx
+                )
+                continue
+            }
+            let lowered: String =
+                if case .span = pTy.unwrappedSecret, let count = literalSpanCount(arg.value) {
+                    "(_ bv\(count) 64)"
+                } else {
+                    lowerCoercedExpr(arg.value, env: env, ctx: &ctx, targetType: pTy)
+                }
+            bound.subEnv[param.name] = SMTBinding(smt: lowered, type: pTy)
+            if case .span(let elem) = pTy.unwrappedSecret {
+                ctx.spanLengths[param.name] = lowered
+                ctx.spanElemTypes[param.name] = elem
+                if let argIdent = extractSpanIdent(arg.value) {
+                    bound.spanArrays[param.name] = ctx.spanArray(for: argIdent, elemType: elem)
+                    if param.mode == .mut { bound.mutSpanOutArgs.append((param: param.name, callerArg: argIdent)) }
+                }
+            }
+        }
+        return bound
+    }
+
+    static func bindStructCallArg(
+        _ argExpr: Expr,
+        paramName: String,
+        layout: StructLayout,
+        env: [String: SMTBinding],
+        subEnv: inout [String: SMTBinding],
+        ctx: inout SMTContext
+    ) {
+        let inner: Expr
+        switch argExpr {
+            case .mutExpr(let i), .moveExpr(let i): inner = i
+            default: inner = argExpr
+        }
+        if case .ident(let varName) = inner {
+            for field in layout.fields {
+                if let bound = env["\(varName).\(field.name)"] {
+                    subEnv["\(paramName).\(field.name)"] = bound
+                } else {
+                    subEnv["\(paramName).\(field.name)"] = SMTBinding(
+                        smt: ctx.havoc(field.type, prefix: "arg_\(paramName)_\(field.name)"),
+                        type: field.type
+                    )
+                }
+            }
+            return
+        }
+        var scratch = env
+        if bindStructConstruction(argExpr, layout: layout, prefix: paramName, env: &scratch, ctx: &ctx) {
+            for field in layout.fields {
+                if let bound = scratch["\(paramName).\(field.name)"] {
+                    subEnv["\(paramName).\(field.name)"] = bound
+                }
+            }
+            return
+        }
+        for field in layout.fields {
+            subEnv["\(paramName).\(field.name)"] = SMTBinding(
+                smt: ctx.havoc(field.type, prefix: "arg_\(paramName)_\(field.name)"),
+                type: field.type
+            )
+        }
+    }
 }

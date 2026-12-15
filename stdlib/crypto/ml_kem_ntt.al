@@ -139,7 +139,7 @@ pub struct MlKemNtt {
     /// @req(FIPS-203)
     pub fun inverseNTT(mut f: Span<u32>)
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires f.count >= 256
     } {
         var zetas = Span<u32>(capacity: 128)
@@ -153,7 +153,8 @@ pub struct MlKemNtt {
         k = MlKemNtt.inverseNTTLayer(mut f, zetas, half: 64, kStart: k)
         let _ = MlKemNtt.inverseNTTLayer(mut f, zetas, half: 128, kStart: k)
         for i in 0..256 {
-            let v: u32 = f[i] < 3329 ? f[i] : 0
+            let raw: u32 = f[i]
+            let v: u32 = ConstantTime.select_u32(raw < 3329, raw, 0)
             f[i] = MlKem.multiplyModuloQ(v, 3303)
         }
     }
@@ -162,16 +163,18 @@ pub struct MlKemNtt {
     /// @req(FIPS-203)
     pub fun multiplyNTTs(_ a: Span<u32>, _ b: Span<u32>, mut out: Span<u32>)
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires a.count >= 256 && b.count >= 256 && out.count >= 256
     } {
         for i in 0..128 {
             let idx0: usize = i * 2
             let idx1: usize = idx0 + 1
-            let a0: u32 = a[idx0] < 3329 ? a[idx0] : 0
-            let a1: u32 = a[idx1] < 3329 ? a[idx1] : 0
-            let b0: u32 = b[idx0] < 3329 ? b[idx0] : 0
-            let b1: u32 = b[idx1] < 3329 ? b[idx1] : 0
+            let ra0: u32 = a[idx0]; let ra1: u32 = a[idx1]
+            let rb0: u32 = b[idx0]; let rb1: u32 = b[idx1]
+            let a0: u32 = ConstantTime.select_u32(ra0 < 3329, ra0, 0)
+            let a1: u32 = ConstantTime.select_u32(ra1 < 3329, ra1, 0)
+            let b0: u32 = ConstantTime.select_u32(rb0 < 3329, rb0, 0)
+            let b1: u32 = ConstantTime.select_u32(rb1 < 3329, rb1, 0)
             let exp: u32 = (2 *% MlKemNtt.bitReverse7(i as u32)) +% 1
             let gamma: u32 = MlKemNtt.powerModuloQ(17, exp: exp)
             let p0: u32 = MlKem.multiplyModuloQ(a0, b0)

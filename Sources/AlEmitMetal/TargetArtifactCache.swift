@@ -18,10 +18,15 @@ public struct TargetArtifactCache: Sendable {
         }
 
         public var filename: String {
-            let safeBuild = osBuild.map { ch -> Character in
-                (ch.isASCII && (ch.isLetter || ch.isNumber || ch == "." || ch == "-")) ? ch : "_"
+            func sanitize(_ s: String) -> String {
+                let raw = String(
+                    s.map { ch -> Character in
+                        (ch.isASCII && (ch.isLetter || ch.isNumber || ch == "-")) ? ch : "_"
+                    }
+                )
+                return raw.isEmpty ? "empty" : raw
             }
-            return "\(semanticHash)_\(machineCodeClass)_\(String(safeBuild)).bin"
+            return "\(sanitize(semanticHash))_\(sanitize(machineCodeClass))_\(sanitize(osBuild)).bin"
         }
     }
 

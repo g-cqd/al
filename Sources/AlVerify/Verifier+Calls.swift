@@ -64,31 +64,17 @@ extension Verifier {
         let prevSpanLengths = ctx.spanLengths
         let prevSpanElemTypes = ctx.spanElemTypes
         let prevSpanArrays = ctx.spanArrays
-        var subEnv = call.selfBindings
-        var callSpanArrays: [String: String] = [:]
-        var mutSpanOutArgs: [(param: String, callerArg: String)] = []
         let params = zip(entry.decl.params, entry.sig.params).filter { $0.0.name != "self" }
-        for ((param, pTy), arg) in zip(params, call.args) {
-            // A literal passed to a span parameter is a span of known length (its contents are not modelled).
-            let lowered: String =
-                if case .span = pTy.unwrappedSecret, let count = literalSpanCount(arg.value) {
-                    "(_ bv\(count) 64)"
-                } else {
-                    lowerCoercedExpr(arg.value, env: env, ctx: &ctx, targetType: pTy)
-                }
-            subEnv[param.name] = SMTBinding(smt: lowered, type: pTy)
-            if case .span(let elem) = pTy.unwrappedSecret {
-                ctx.spanLengths[param.name] = lowered
-                ctx.spanElemTypes[param.name] = elem
-                if let argIdent = extractSpanIdent(arg.value) {
-                    callSpanArrays[param.name] = ctx.spanArray(for: argIdent, elemType: elem)
-                    if param.mode == .mut {
-                        mutSpanOutArgs.append((param: param.name, callerArg: argIdent))
-                    }
-                }
-            }
-        }
-        ctx.spanArrays = callSpanArrays
+        let bound = bindCallArgs(
+            params: params,
+            args: call.args,
+            env: env,
+            initialSubEnv: call.selfBindings,
+            ctx: &ctx
+        )
+        var subEnv = bound.subEnv
+        let mutSpanOutArgs = bound.mutSpanOutArgs
+        ctx.spanArrays = bound.spanArrays
 
         defer {
             let postCallArrays = ctx.spanArrays
@@ -139,12 +125,13 @@ extension Verifier {
         // `requires` predicates (e.g., refinement subtypes `Port` where `p >= 1`). Note that
         // `callee_requires` fires before body obligations, so we emit it AFTER body lowering so
         // body-level obligations like `span_index_in_bounds` retain priority when both fail.
+        let preCallSubEnv = subEnv
         ctx.inlineDepth += 1
         let res = lowerFunctionBody(entry.decl.body, env: &subEnv, ctx: &ctx, returnType: entry.sig.returnType)
         ctx.inlineDepth -= 1
         if call.selfBindings.isEmpty, let spec = entry.decl.spec {
             for req in spec.requires {
-                let reqSMT = lowerExpr(req, env: subEnv, ctx: &ctx, hint: .bool)
+                let reqSMT = lowerExpr(req, env: preCallSubEnv, ctx: &ctx, hint: .bool)
                 ctx.addSafety(name: "callee_requires_\(safeKey)", condition: reqSMT)
             }
         }
@@ -210,7 +197,7 @@ extension Verifier {
         }
     }
 
-    private static func extractSpanIdent(_ expr: Expr) -> String? {
+    static func extractSpanIdent(_ expr: Expr) -> String? {
         switch expr {
             case .ident(let n): return n
             case .mutExpr(let inner), .moveExpr(let inner): return extractSpanIdent(inner)

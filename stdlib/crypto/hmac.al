@@ -62,9 +62,11 @@ pub struct HmacSha256: CryptographicDigest {
         }
         Sha256.hash(outerBuffer, len: 96, mut out)
 
-        // Zeroize key material before return
+        // Zeroize ALL key material (k0, inner ipad buffer, innerDigest, outer opad buffer) before return
         ConstantTime.wipe(mut k0)
+        ConstantTime.wipe(mut innerBuffer)
         ConstantTime.wipe(mut innerDigest)
+        ConstantTime.wipe(mut outerBuffer)
     }
 
     /// Constant-time HMAC-SHA256 tag verification (`ConstantTime.equal_bytes`).

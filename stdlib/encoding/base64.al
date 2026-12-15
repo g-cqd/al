@@ -99,6 +99,7 @@ pub struct Base64: ByteEncoder {
     }
 
     /// The 24-bit word encoded by the 4-byte group at `i`, given its padding.
+    /// Enforces RFC 4648 §3.5 canonical zero pad-bits (prevents Base64 signature/token malleability!).
     private fun quad(_ src: Span<u8>, at i: usize, pad: usize, url: bool) throws(EncodingError) -> u32
     spec {
         effects no_alloc, no_recursion
@@ -110,27 +111,33 @@ pub struct Base64: ByteEncoder {
         let v2: u32 = pad == 2 ? 0 : Base64.value(src[i + 2], url: url)
         let v3: u32 = pad >= 1 ? 0 : Base64.value(src[i + 3], url: url)
         if v0 == 64 || v1 == 64 || v2 == 64 || v3 == 64 { throw .badCharacter }
+        if pad == 2 && (v1 & 0x0F) != 0 { throw .badCharacter }
+        if pad == 1 && (v2 & 0x03) != 0 { throw .badCharacter }
         (v0 << 18) | (v1 << 12) | (v2 << 6) | v3
     }
 
-    /// Decodes padded Base64 `src[0..len]` into `out`; returns the number of bytes written.
+    /// Decodes canonical padded Base64 `src[0..len]` into `out`; returns the exact number of bytes written
+    /// and never writes past the decoded output length.
     pub fun decode(_ src: Span<u8>, len count: usize, mut out: Span<u8>, url: bool) throws(EncodingError) -> usize
     spec {
         effects no_alloc, no_recursion
         requires count <= src.count && count <= 1_000_000_000
     } {
         if count % 4 != 0 { throw .badLength }
-        if out.count < (count / 4) * 3 { throw .outputTooSmall }
+        if count == 0 { return 0 }
+        let finalPad: usize = try Base64.padding(src, at: count - 4, len: count)
+        let exactOut: usize = ((count / 4) * 3) - finalPad
+        if out.count < exactOut { throw .outputTooSmall }
         var i: usize = 0
         var o: usize = 0
         for i < count
-        invariant i <= count && i % 4 == 0 && o <= count && 4 *% o <= 3 *% i
+        invariant i <= count && i % 4 == 0 && o == (i / 4) * 3 - (i == count ? finalPad : 0)
         limit count - i {
-            let pad: usize = try Base64.padding(src, at: i, len: count)
+            let pad: usize = (i + 4 == count) ? finalPad : 0
             let w: u32 = try Base64.quad(src, at: i, pad: pad, url: url)
             out[o] = ((w >> 16) & 255) as u8
-            out[o + 1] = ((w >> 8) & 255) as u8
-            out[o + 2] = (w & 255) as u8
+            if pad < 2 { out[o + 1] = ((w >> 8) & 255) as u8 }
+            if pad == 0 { out[o + 2] = (w & 255) as u8 }
             i += 4
             o += 3 - pad
         }

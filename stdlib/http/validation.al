@@ -109,7 +109,28 @@ pub struct FieldValidation {
         0
     }
 
-    /// RFC 9112 §3.2.2: if request-target is `http://` or `https://` (`absolute-form`), rejects `@`
+    /// Detects any RFC 3986 `scheme "://"` prefix (returns offset right after `://`, or `0` if none).
+    private fun uriSchemeAuthorityStart(_ buffer: Span<u8>, offset: usize, length n: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires offset <= 1_000_000 && n <= 65_536 && offset + n <= buffer.count
+        ensures  result <= n
+    } {
+        let maxScan: usize = n < 32 ? n : 32
+        for i in 0..maxScan {
+            let b: u8 = buffer[offset + i]
+            if b == 58 {
+                if i >= 1 && i + 3 <= n && buffer[offset + i + 1] == 47 && buffer[offset + i + 2] == 47 {
+                    return i + 3
+                }
+                return 0
+            }
+            if b == 47 || b == 63 || b == 35 { return 0 }
+        }
+        0
+    }
+
+    /// RFC 9112 §3.2.2: if request-target is `absolute-form` (`scheme://authority/...`), rejects `@`
     /// userinfo (RFC 9110 §4.2.4) and verifies authority matches `Host` case-insensitively.
     pub fun absoluteTargetMatchesHost(
         _ buffer: Span<u8>,
@@ -123,7 +144,7 @@ pub struct FieldValidation {
         requires targetOffset <= 1_000_000 && targetLength <= 65_536 && targetOffset + targetLength <= buffer.count
         requires hostOffset <= 1_000_000 && hostLength <= 4_096 && hostOffset + hostLength <= buffer.count
     } {
-        let authorityStart: usize = FieldValidation.httpSchemeLength(buffer, offset: targetOffset, length: targetLength)
+        let authorityStart: usize = FieldValidation.uriSchemeAuthorityStart(buffer, offset: targetOffset, length: targetLength)
         if authorityStart == 0 { return true }
         var authorityEnd: usize = authorityStart
         for i in authorityStart..targetLength {

@@ -99,8 +99,11 @@ pub struct Blake2b: CryptographicDigest {
         }
     }
 
-    /// Computes unkeyed RFC 7693 BLAKE2b digest (`1 <= digest_len <= 64`) under hardware `PSTATE.DIT`.
-    pub fun hash(_ data: Span<u8>, count: usize, mut out: Span<u8>, digestLength: usize) {
+    /// Computes unkeyed RFC 7693 BLAKE2b digest (`1 <= digestLength <= 64`) under hardware `PSTATE.DIT`.
+    pub fun hash(_ data: Span<u8>, count: usize, mut out: Span<u8>, digestLength: usize)
+    spec {
+        requires count <= data.count && digestLength >= 1 && digestLength <= 64 && digestLength <= out.count
+    } {
         let ditToken: u64 = ConstantTime.begin_timing_safe()
         var state = Span<u64>(capacity: 8)
         for i in 0..8 { state[i] = Blake2b.iv(i) }
@@ -109,7 +112,9 @@ pub struct Blake2b: CryptographicDigest {
         var m = Span<u64>(capacity: 16)
         var offset: usize = 0
         var total: u64 = 0
-        for (count - offset) > 128 limit count - offset {
+        for (count - offset) > 128
+        invariant offset <= count
+        limit count - offset {
             Blake2b.loadBlock(data, offset: offset, count: 128, mut m)
             total = total +% 128
             Blake2b.compress(mut state, m, countLow: total, countHigh: 0, isLast: false)

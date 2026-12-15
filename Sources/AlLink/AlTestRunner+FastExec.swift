@@ -10,15 +10,22 @@ extension AlTestRunner {
         static func tryRunViaOrcJIT(
             lliPath: String,
             llvmIR: String,
-            cases: [(origIndex: Int, item: FlattenedCase)]
+            cases: [(origIndex: Int, item: FlattenedCase)],
+            sentinel: String
         ) -> String? {
             guard !llvmIR.contains("define i32 @main("),
                 !llvmIR.contains("define void @main(")
             else { return nil }
 
             let needsPrintf = !llvmIR.contains("@printf(")
-            var harness = "\n@.al_orc_pass = private unnamed_addr constant [11 x i8] c\"PASS %llu\\0A\\00\"\n"
-            harness += "@.al_orc_fail = private unnamed_addr constant [11 x i8] c\"FAIL %llu\\0A\\00\"\n"
+            let passText = "\n\(sentinel) %d PASS %llu\n"
+            let failText = "\n\(sentinel) %d FAIL %llu\n"
+            let passBytes = passText.utf8.count + 1
+            let failBytes = failText.utf8.count + 1
+            let passIR = "\\0A\(sentinel) %d PASS %llu\\0A\\00"
+            let failIR = "\\0A\(sentinel) %d FAIL %llu\\0A\\00"
+            var harness = "\n@.al_orc_pass = private unnamed_addr constant [\(passBytes) x i8] c\"\(passIR)\"\n"
+            harness += "@.al_orc_fail = private unnamed_addr constant [\(failBytes) x i8] c\"\(failIR)\"\n"
             if needsPrintf {
                 harness += "declare i32 @printf(ptr, ...)\n"
             }
@@ -26,7 +33,7 @@ extension AlTestRunner {
                 harness += "declare i64 @clock_gettime_nsec_np(i32)\n"
             }
             harness += "\ndefine i32 @main() {\nentry:\n"
-            for entry in cases {
+            for (slotIdx, entry) in cases.enumerated() {
                 let i = entry.origIndex
                 harness += "  %t0_\(i) = call i64 @clock_gettime_nsec_np(i32 6)\n"
                 harness += "  %ok_\(i) = call zeroext i1 @__al_test_\(i)()\n"
@@ -34,7 +41,7 @@ extension AlTestRunner {
                 harness += "  %dt_\(i) = sub i64 %t1_\(i), %t0_\(i)\n"
                 harness += "  %us_\(i) = udiv i64 %dt_\(i), 1000\n"
                 harness += "  %fmt_\(i) = select i1 %ok_\(i), ptr @.al_orc_pass, ptr @.al_orc_fail\n"
-                harness += "  %_p_\(i) = call i32 (ptr, ...) @printf(ptr %fmt_\(i), i64 %us_\(i))\n"
+                harness += "  %_p_\(i) = call i32 (ptr, ...) @printf(ptr %fmt_\(i), i32 \(slotIdx), i64 %us_\(i))\n"
             }
             harness += "  ret i32 0\n}\n"
 
@@ -48,10 +55,9 @@ extension AlTestRunner {
             }
             let (status, output) = LinkerDriver.runTool(lliPath, ["--jit-kind=orc", tmpFile])
             guard status == 0 else { return nil }
-            let lines = output.split(separator: "\n")
-            guard lines.count == cases.count,
-                lines.allSatisfy({ $0.hasPrefix("PASS ") || $0.hasPrefix("FAIL ") })
-            else { return nil }
+            let prefix = "\(sentinel) "
+            let taggedLines = output.split(separator: "\n").filter { $0.hasPrefix(prefix) }
+            guard taggedLines.count == cases.count else { return nil }
             return output
         }
     #endif
