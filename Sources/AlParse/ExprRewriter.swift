@@ -3,9 +3,18 @@
 /// parent, so a transform sees already-rewritten subexpressions.
 public struct ExprRewriter {
     public let transform: (Expr) -> Expr
+    /// Replaces the default handling of nested blocks (`if`, `switch`, closures, `do`/`catch`, loops, `defer`), for
+    /// rewrites that track bindings in scope.
+    public let blockOverride: ((BlockExpr) -> BlockExpr)?
 
     public init(_ transform: @escaping (Expr) -> Expr) {
         self.transform = transform
+        self.blockOverride = nil
+    }
+
+    public init(blocks: @escaping (BlockExpr) -> BlockExpr, _ transform: @escaping (Expr) -> Expr) {
+        self.transform = transform
+        self.blockOverride = blocks
     }
 
     public func module(_ m: ModuleFile) -> ModuleFile {
@@ -75,7 +84,12 @@ public struct ExprRewriter {
     }
 
     public func block(_ b: BlockExpr) -> BlockExpr {
-        BlockExpr(statements: b.statements.map(stmt), trailingExpr: b.trailingExpr.map(expr), isUnsafe: b.isUnsafe)
+        if let blockOverride { return blockOverride(b) }
+        return BlockExpr(
+            statements: b.statements.map(stmt),
+            trailingExpr: b.trailingExpr.map(expr),
+            isUnsafe: b.isUnsafe
+        )
     }
 
     public func stmt(_ s: Stmt) -> Stmt {

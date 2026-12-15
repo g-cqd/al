@@ -167,4 +167,52 @@ struct GenericInstantiationTests {
         #expect(checked.isValid, "\(checked.diagnostics)")
         #expect(try AlTestRunner.runTests(checked).map(\.passed) == [true, true])
     }
+
+    @Test("Generic and `some P` methods are specialized wherever they are called, or rejected")
+    func genericMethodsAreSpecializedOrRejected() throws {
+        let base = """
+            mod probe.methods
+            pub protocol Measurable { fun measure(self) -> u64 }
+            pub struct Rock { pub let w: u64 }
+            pub struct Meter: Measurable {
+                pub let n: u64
+                pub fun measure(self) -> u64 { self.n }
+            }
+            pub struct Runner {
+                pub let id: u64
+                pub fun run(self, _ m: some Measurable) -> u64 { m.measure() }
+            }
+            """
+        let rock =
+            base
+            + "pub fun f() -> i32 {\n    let r: Runner = Runner(id: 1)\n    let k: Rock = Rock(w: 5)\n    r.run(k) as i32\n}\n"
+        let rockDiags = Checker.check(try Parser.parse(rock)).diagnostics.map(\.message)
+        #expect(rockDiags.contains { $0.contains("does not conform to protocol 'Measurable'") }, "\(rockDiags)")
+
+        let meter =
+            base + """
+                test "inside a cast" {
+                    let r: Runner = Runner(id: 1)
+                    let k: Meter = Meter(n: 5)
+                    (r.run(k) as i32) == 5
+                }
+                """
+        let checked = Checker.check(try Parser.parse(meter))
+        #expect(checked.isValid, "\(checked.diagnostics)")
+        #expect(try AlTestRunner.runTests(checked).map(\.passed) == [true])
+
+        let unknown = base + "pub fun g(_ r: Runner) -> u64 {\n    r.run(r.id)\n}\n"
+        #expect(!Checker.check(try Parser.parse(unknown)).isValid)
+
+        let onEnum = """
+            mod probe.enummethod
+            pub protocol Measurable { fun measure(self) -> u64 }
+            pub enum Mode {
+                case a
+                pub fun run(self, _ m: some Measurable) -> u64 { m.measure() }
+            }
+            """
+        let enumDiags = Checker.check(try Parser.parse(onEnum)).diagnostics.map(\.message)
+        #expect(enumDiags.contains { $0.contains("not supported on an enum") }, "\(enumDiags)")
+    }
 }
