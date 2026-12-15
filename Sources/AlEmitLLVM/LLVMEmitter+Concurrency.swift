@@ -16,7 +16,9 @@ extension LLVMEmitter {
         for fn: FunctionDecl,
         sig: FunctionSignature,
         emitRuntimeChecks: Bool,
-        isImpure: Bool
+        isImpure: Bool,
+        layouts: [String: StructLayout],
+        enumLayouts: [String: EnumLayout]
     ) -> String {
         var attrs = ["nounwind"]
         let effects = Set(fn.spec?.effects ?? [])
@@ -24,18 +26,36 @@ extension LLVMEmitter {
             attrs.append("speculative_load_hardening")
         }
         let hasMut = fn.params.contains { $0.mode == .mut }
-        let hasPtrParam =
-            fn.params.contains { $0.name == "self" }
-            || sig.params.contains {
-                if case .span = $0.unwrappedSecret { return true }
-                return false
+        var hasDirectPtr = false
+        var hasIndirectPtr = false
+        for (param, ty) in zip(fn.params, sig.params) {
+            if param.isGhost { continue }
+            if param.name == "self" {
+                hasDirectPtr = true
+                if typeContainsPointer(ty, layouts: layouts, enums: enumLayouts) {
+                    hasIndirectPtr = true
+                }
+                continue
             }
+            switch ty.unwrappedSecret {
+                case .span:
+                    hasDirectPtr = true
+                default:
+                    if typeContainsPointer(ty, layouts: layouts, enums: enumLayouts) {
+                        hasIndirectPtr = true
+                    }
+            }
+        }
         // Soundness: NEVER emit `willreturn` or `memory(...)` when runtime `@llvm.trap()` checks are present
         // (calling a `noreturn` trap inside `willreturn` is LLVM UB!) or when the function (or any callee) is impure.
-        if !emitRuntimeChecks && !isImpure {
+        // Also downgrade `argmem` to full `read`/`readwrite` whenever a parameter carries nested/indirect pointers
+        // (`Str`, or `struct`/`enum` containing `Span`/`Str` fields — LLVM `argmem` only covers direct pointer args!).
+        if !emitRuntimeChecks && !isImpure && !fn.name.hasPrefix("__al_test_") {
             attrs.append("willreturn")
-            if !hasMut && !hasPtrParam {
+            if !hasMut && !hasDirectPtr && !hasIndirectPtr {
                 attrs.append("memory(none)")
+            } else if hasIndirectPtr {
+                attrs.append(hasMut ? "memory(readwrite)" : "memory(read)")
             } else if !hasMut {
                 attrs.append("memory(argmem: read)")
             } else {
@@ -51,6 +71,38 @@ extension LLVMEmitter {
             attrs.append("inlinehint")
         }
         return attrs.joined(separator: " ")
+    }
+
+    private static func typeContainsPointer(
+        _ type: AlType,
+        layouts: [String: StructLayout],
+        enums: [String: EnumLayout],
+        visited: Set<String> = []
+    ) -> Bool {
+        switch type.unwrappedSecret {
+            case .span, .fnType:
+                return true
+            case .structType("Str"):
+                return true
+            case .structType(let name), .linear(let name):
+                guard !visited.contains(name), let layout = layouts[name] else { return false }
+                var next = visited
+                next.insert(name)
+                return layout.fields.contains {
+                    typeContainsPointer($0.type, layouts: layouts, enums: enums, visited: next)
+                }
+            case .enumType(let name):
+                guard !visited.contains(name), let layout = enums[name] else { return false }
+                var next = visited
+                next.insert(name)
+                return layout.cases.contains { c in
+                    c.payloadType.map {
+                        typeContainsPointer($0, layouts: layouts, enums: enums, visited: next)
+                    } ?? false
+                }
+            default:
+                return false
+        }
     }
 
     private static func blockHasRuntimeCall(_ block: BlockExpr) -> Bool {

@@ -37,7 +37,7 @@ public enum InProcessLLVM {
         }
     }
 
-    private final class API: @unchecked Sendable {
+    final class API: @unchecked Sendable {
         typealias VoidFn = @convention(c) () -> Void
         typealias ContextCreateFn = @convention(c) () -> OpaquePointer?
         typealias ContextDisposeFn = @convention(c) (OpaquePointer?) -> Void
@@ -180,7 +180,7 @@ public enum InProcessLLVM {
 
     static func loadedHandle() -> UnsafeMutableRawPointer? { loadAPI()?.handle }
 
-    private static func loadAPI() -> API? {
+    static func loadAPI() -> API? {
         loadLock.lock()
         defer { loadLock.unlock() }
         if didAttemptLoad { return cachedAPI }
@@ -330,7 +330,7 @@ extension InProcessLLVM {
     /// - Default (native): queries `LLVMGetHostCPUName()` + `LLVMGetHostCPUFeatures()` so Apple Silicon hosts
     ///   get their exact scheduling model (`apple-m1`/`apple-m2`/`apple-m3`/`apple-m4`, LSE atomics, SHA3 `XAR`/`EOR3`,
     ///   FP16, dotprod) and x86-64 hosts get native AVX2/BMI2/FMA.
-    private static func resolveTargetCPUAndFeatures(api: API) -> (cpu: String, features: String) {
+    static func resolveTargetCPUAndFeatures(api: API) -> (cpu: String, features: String) {
         if let envCPU = ProcessInfo.processInfo.environment["AL_TARGET_CPU"], !envCPU.isEmpty {
             if envCPU == "portable" {
                 #if arch(arm64) && os(macOS)
@@ -361,7 +361,7 @@ extension InProcessLLVM {
         return (cpu, features)
     }
 
-    private static func runPassesIfNeeded(
+    static func runPassesIfNeeded(
         api: API,
         module: OpaquePointer,
         targetMachine: OpaquePointer,
@@ -391,7 +391,7 @@ extension InProcessLLVM {
         }
     }
 
-    private static func emitModuleOutput(
+    static func emitModuleOutput(
         api: API,
         module: OpaquePointer,
         targetMachine: OpaquePointer,
@@ -412,7 +412,7 @@ extension InProcessLLVM {
         }
     }
 
-    private static func mapOptimization(_ opt: String) -> (Int32, String?) {
+    static func mapOptimization(_ opt: String) -> (Int32, String?) {
         switch opt {
             case "-O0": return (0, nil)
             case "-O1": return (1, "default<O1>")

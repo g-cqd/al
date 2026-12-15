@@ -72,27 +72,21 @@ pub struct PureCapiRt {
         api[51] = PureCapiRt.sym(lib, "LLVMBuildExtractValue")
         api[52] = PureCapiRt.sym(lib, "LLVMBuildInsertValue")
         api[53] = PureCapiRt.sym(lib, "LLVMBuildBr")
-        api[54] = PureCapiRt.sym(lib, "LLVMBuildCondBr")
-        api[55] = PureCapiRt.sym(lib, "LLVMBuildRet")
-        api[56] = PureCapiRt.sym(lib, "LLVMBuildRetVoid")
-        api[57] = PureCapiRt.sym(lib, "LLVMBuildCall2")
-        api[58] = PureCapiRt.sym(lib, "LLVMBuildPhi")
-        api[59] = PureCapiRt.sym(lib, "LLVMAddIncoming")
-        api[60] = PureCapiRt.sym(lib, "LLVMBuildMemSet")
-        api[61] = PureCapiRt.sym(lib, "LLVMBuildSelect")
-        api[62] = PureCapiRt.sym(lib, "LLVMVerifyModule")
-        api[63] = PureCapiRt.sym(lib, "LLVMDisposeMessage")
-        api[64] = PureCapiRt.sym(lib, "LLVMBuildSDiv")
-        api[65] = PureCapiRt.sym(lib, "LLVMBuildSRem")
-        api[66] = PureCapiRt.sym(lib, "LLVMBuildAShr")
-        api[67] = PureCapiRt.sym(lib, "LLVMBuildSExt")
+        api[54] = PureCapiRt.sym(lib, "LLVMBuildCondBr"); api[55] = PureCapiRt.sym(lib, "LLVMBuildRet")
+        api[56] = PureCapiRt.sym(lib, "LLVMBuildRetVoid"); api[57] = PureCapiRt.sym(lib, "LLVMBuildCall2")
+        api[58] = PureCapiRt.sym(lib, "LLVMBuildPhi"); api[59] = PureCapiRt.sym(lib, "LLVMAddIncoming")
+        api[60] = PureCapiRt.sym(lib, "LLVMBuildMemSet"); api[61] = PureCapiRt.sym(lib, "LLVMBuildSelect")
+        api[62] = PureCapiRt.sym(lib, "LLVMVerifyModule"); api[63] = PureCapiRt.sym(lib, "LLVMDisposeMessage")
+        api[64] = PureCapiRt.sym(lib, "LLVMBuildSDiv"); api[65] = PureCapiRt.sym(lib, "LLVMBuildSRem")
+        api[66] = PureCapiRt.sym(lib, "LLVMBuildAShr"); api[67] = PureCapiRt.sym(lib, "LLVMBuildSExt")
+        api[68] = PureCapiRt.sym(lib, "LLVMSetAlignment")
     }
 
-    /// Loads all 68 LLVM C-API symbols from `lib` into `api[0..68]`. Returns `false` if any is missing.
+    /// Loads all 69 LLVM C-API symbols from `lib` into `api[0..69]`. Returns `false` if any is missing.
     pub fun loadApi(_ lib: Str, mut api: Span<u64>) -> bool {
         PureCapiRt.loadPart1(lib, mut api)
         PureCapiRt.loadPart2(lib, mut api)
-        for i in 0..68 { if api[i] == 0 { return false } }
+        for i in 0..69 { if api[i] == 0 { return false } }
         true
     }
 
@@ -110,6 +104,17 @@ pub struct PureCapiRt {
         let bb: u64 = PureCapiRt.c3(api[4], ct[17], fnVal, RawBuf.pointerToU64("entry"))
         let _p: u64 = PureCapiRt.c2(api[3], ct[19], bb)
         fnVal
+    }
+
+    /// Attaches `nounwind`, `willreturn`, and scalar `noundef` attributes to a declared pure-`al` function.
+    pub fun attachFnAttrs(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, retId: u32, pLim: usize, w3: u64) {
+        let _sa: u64 = PureCapiRt.c3(api[9], fnVal, 0xFFFF_FFFF, ct[16])
+        let _sw: u64 = PureCapiRt.c3(api[9], fnVal, 0xFFFF_FFFF, ct[20])
+        if (retId >= 1 && retId <= 5) || retId == 14 || retId == 15 { let _sr: u64 = PureCapiRt.c3(api[9], fnVal, 0, ct[21]) }
+        for pi in 0..pLim {
+            let tid: u32 = ((w3 >> ((pi *% 4) as u64)) & 0xF) as u32
+            if (tid >= 1 && tid <= 5) || tid == 14 || tid == 15 { let _sp: u64 = PureCapiRt.c3(api[9], fnVal, (pi +% 1) as u64, ct[21]) }
+        }
     }
 
     private fun initBaseTypes(_ api: Span<u64>, ctx: u64, modVal: u64, shardMode: u32, mut ct: Span<u64>) {
@@ -146,7 +151,8 @@ pub struct PureCapiRt {
         }
         let nwk: u64 = PureCapiRt.c2(api[7], RawBuf.pointerToU64("nounwind"), 8)
         let wrk: u64 = PureCapiRt.c2(api[7], RawBuf.pointerToU64("willreturn"), 10)
-        ct[16] = PureCapiRt.c3(api[8], ctx, nwk, 0); ct[20] = PureCapiRt.c3(api[8], ctx, wrk, 0)
+        let nuk: u64 = PureCapiRt.c2(api[7], RawBuf.pointerToU64("noundef"), 7)
+        ct[16] = PureCapiRt.c3(api[8], ctx, nwk, 0); ct[20] = PureCapiRt.c3(api[8], ctx, wrk, 0); ct[21] = PureCapiRt.c3(api[8], ctx, nuk, 0)
         ct[17] = ctx; ct[18] = modVal; ct[19] = PureCapiRt.c1(api[1], ctx)
     }
 

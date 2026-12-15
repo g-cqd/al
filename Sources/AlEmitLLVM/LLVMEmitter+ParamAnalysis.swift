@@ -325,7 +325,7 @@ extension LLVMEmitter {
                     case .call(.member(.genericType(let base, _), _), _, _)
                     where pureStaticBases.contains(base):
                         break
-                    case .call(.member(let recv, _), _, _) where isPureSimdMethodChain(recv):
+                    case .call(.member(let recv, let m), _, _) where m != "store" && isPureSimdMethodChain(recv):
                         break
                     case .call:
                         direct = true
@@ -354,83 +354,10 @@ extension LLVMEmitter {
         switch expr {
             case .call(.member(.genericType(let b, _), _), _, _):
                 return b == "Simd2" || b == "Simd4" || b == "Simd16"
-            case .call(.member(let inner, _), _, _):
-                return isPureSimdMethodChain(inner)
+            case .call(.member(let inner, let m), _, _):
+                return m != "store" && isPureSimdMethodChain(inner)
             default:
                 return false
-        }
-    }
-
-    /// Emits sound proof-guided `@llvm.assume(i1 ...)` facts ONLY for `private` FormalSAT-verified
-    /// non-CT functions in `proven`/`sealed` modules (`!ir.emitRuntimeChecks`) where ZERO external
-    /// C/FFI/draft callers can bypass FormalSAT call-site `requires` verification.
-    static func emitVerifiedRequiresAssumes(
-        _ fn: FunctionDecl,
-        policy: SafetyPolicy,
-        into ir: inout IRBuilder
-    ) {
-        guard policy >= .proven, !ir.emitRuntimeChecks, !ir.isConstantTime, fn.visibility == .private,
-            let reqs = fn.spec?.requires, !reqs.isEmpty
-        else { return }
-        var clauses: [Expr] = []
-        func flattenAnd(_ expr: Expr) {
-            if case .binary(.and, let l, let r) = expr {
-                flattenAnd(l)
-                flattenAnd(r)
-            } else {
-                clauses.append(expr)
-            }
-        }
-        for r in reqs { flattenAnd(r) }
-        for clause in clauses {
-            guard case .binary(let op, let lhs, let rhs) = clause,
-                let (lVal, lTy) = emitPureAssumeOperand(lhs, into: &ir),
-                let (rVal, rTy) = emitPureAssumeOperand(rhs, into: &ir)
-            else { continue }
-            let targetTy: AlType =
-                lTy == rTy ? lTy : (lTy.portableBitWidth ?? 0 >= rTy.portableBitWidth ?? 0 ? lTy : rTy)
-            guard targetTy.isInt, !targetTy.isSecret else { continue }
-            let cmpOp: String? =
-                switch op {
-                    case .eq: "eq"
-                    case .ne: "ne"
-                    case .lt: targetTy.isSignedInt ? "slt" : "ult"
-                    case .le: targetTy.isSignedInt ? "sle" : "ule"
-                    case .gt: targetTy.isSignedInt ? "sgt" : "ugt"
-                    case .ge: targetTy.isSignedInt ? "sge" : "uge"
-                    default: nil
-                }
-            guard let cmpOp else { continue }
-            let lv = coerceValue(lVal, from: lTy, to: targetTy, into: &ir)
-            let rv = coerceValue(rVal, from: rTy, to: targetTy, into: &ir)
-            let cond = ir.fresh("req_asm")
-            ir.runtime.needsAssume = true
-            ir.emit("\(cond) = icmp \(cmpOp) \(llvmType(targetTy)) \(lv), \(rv)")
-            ir.emit("call void @llvm.assume(i1 \(cond))")
-        }
-    }
-
-    private static func emitPureAssumeOperand(_ expr: Expr, into ir: inout IRBuilder) -> (String, AlType)? {
-        switch expr {
-            case .intLit(let v) where v >= 0:
-                return ("\(v)", .usize)
-            case .ident(let name):
-                guard let slot = ir.locals[name], !slot.isPointer, !slot.type.isSecret, slot.type.isInt else {
-                    return nil
-                }
-                return (slot.irName, slot.type)
-            case .member(.ident(let name), "count"):
-                guard let slot = ir.locals[name], !slot.isPointer, !slot.type.isSecret, let len = slot.lenName else {
-                    return nil
-                }
-                return (len, .usize)
-            case .binary(.bitAnd, let inner, .intLit(let mask)) where mask >= 0:
-                guard let (v, ty) = emitPureAssumeOperand(inner, into: &ir), !ty.isSecret else { return nil }
-                let dst = ir.fresh("req_and")
-                ir.emit("\(dst) = and \(llvmType(ty)) \(v), \(mask)")
-                return (dst, ty)
-            default:
-                return nil
         }
     }
 

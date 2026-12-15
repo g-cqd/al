@@ -42,6 +42,7 @@ public enum LLVMEmitter {
         /// native FFI, `async let`, `TaskGroup`, closures, `RawBuf.pointerToU64`, or `Span` returns).
         let mayCapturePointerParams: Set<String>
         let impureFunctions: Set<String>
+        let allowVerifiedAssumes: Bool
         let ctFunctions: Set<String>
         let platform: TargetPlatform
         var debugInfo: DebugMetadataBuilder?
@@ -170,12 +171,14 @@ public enum LLVMEmitter {
         let ctFunctions = collectConstantTimeFunctions(in: checked)
         let mayCapture = computeMayCapturePointerFunctions(in: checked, nativeFns: nativeFns)
         let impureFns = computeImpureOrDivergingFunctions(in: checked, nativeFns: nativeFns)
+        let allowAssumes = moduleAllowsVerifiedAssumes(in: checked, layouts: checked.structLayouts)
         var ctx = EmitContext(
             checked: checked,
             allSigs: allSigs,
             nativeFns: nativeFns,
             mayCapturePointerParams: mayCapture,
             impureFunctions: impureFns,
+            allowVerifiedAssumes: allowAssumes,
             ctFunctions: ctFunctions,
             platform: platform,
             debugInfo: dbg
@@ -461,7 +464,7 @@ extension LLVMEmitter {
             into: &ir
         )
         emitFunctionPrologueGuards(fn, into: &ir)
-        emitVerifiedRequiresAssumes(fn, policy: ctx.checked.module.policy, into: &ir)
+        emitVerifiedRequiresAssumes(fn, moduleAllowsAssumes: ctx.allowVerifiedAssumes, into: &ir)
 
         let retTy: String =
             if let thrownTy = sig.thrownType {
@@ -493,7 +496,9 @@ extension LLVMEmitter {
                 for: fn,
                 sig: sig,
                 emitRuntimeChecks: ir.emitRuntimeChecks,
-                isImpure: ctx.impureFunctions.contains(qualifiedName)
+                isImpure: ctx.impureFunctions.contains(qualifiedName),
+                layouts: layouts,
+                enumLayouts: enums
             )
         var out =
             "define \(linkage)\(retAttrs)\(retTy) @\(llvmSym)(\(paramDecls.joined(separator: ", "))) local_unnamed_addr \(fnAttrs)\(dbgTag) {\n"

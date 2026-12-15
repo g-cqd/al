@@ -113,7 +113,7 @@ pub struct PureCapiOps {
             if fnVal == 0 {
                 fnVal = PureCapiOps.c3(api[10], ct[18], RawBuf.pointerToU64(fname.ptr), fty)
                 if !isShard && (flags & 1) != 0 { let _sl: u64 = PureCapiOps.c2(api[6], fnVal, 8) }
-                if (flags & 4) == 0 { let _sa: u64 = PureCapiOps.c3(api[9], fnVal, 0xFFFF_FFFF, ct[16]); let _sw: u64 = PureCapiOps.c3(api[9], fnVal, 0xFFFF_FFFF, ct[20]) }
+                if (flags & 4) == 0 { PureCapiRt.attachFnAttrs(api, ct, fnVal: fnVal, retId: retId, pLim: pLim, w3: w3) }
             }
             pos = pos +% 4 +% instCnt *% 2 +% ((cpCnt +% 1) / 2)
         }
@@ -133,11 +133,14 @@ pub struct PureCapiOps {
         op == 25 ? PureCapiOps.c4(api[51], b, PureCapiOps.resolveOp(api, ct, fnVal, vregs, lhs, safeTy), aux, em) : 0
     }
 
+    private fun scalarAlign(_ tid: u32) -> u64 { (tid == 5 || tid == 6 || tid == 15) ? 8 : ((tid == 4 || tid == 14) ? 4 : (tid == 3 ? 2 : 1)) }
+
     private fun lowerMemOrCvt(
         _ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, _ vregs: Span<u64>, op: u32, tyId: u32, lhs: u32, rhs: u32, aux: u64
     ) -> u64 {
         let b: u64 = ct[19]; let safeTy: u32 = tyId == 0 ? 5 : tyId; let ty: u64 = PureCapiOps.tyOf(ct, safeTy); let em: u64 = RawBuf.pointerToU64("")
-        if op == 1 { return PureCapiOps.c3(api[24], ty, aux, 0) }; if op == 2 { return PureCapiOps.c3(api[31], b, ty, em) }
+        if op == 1 { return PureCapiOps.c3(api[24], ty, aux, 0) }
+        if op == 2 { let al: u64 = PureCapiOps.c3(api[31], b, ty, em); let ab: u64 = PureCapiOps.scalarAlign(safeTy); if ab > 1 { let _aa: u64 = PureCapiOps.c2(api[68], al, ab) }; return al }
         if op == 3 { return PureCapiOps.c4(api[33], b, ty, PureCapiOps.resolveOp(api, ct, fnVal, vregs, lhs, 6), em) }
         if op == 4 { let _s: u64 = PureCapiOps.c3(api[34], b, PureCapiOps.resolveOp(api, ct, fnVal, vregs, lhs, safeTy), PureCapiOps.resolveOp(api, ct, fnVal, vregs, rhs, 6)); return 0 }
         PureCapiOps.lowerCastOrSelect(api, ct, fnVal, vregs, op: op, safeTy: safeTy, ty: ty, lhs: lhs, rhs: rhs, aux: aux)

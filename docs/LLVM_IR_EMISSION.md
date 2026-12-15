@@ -165,15 +165,15 @@ Measured on Apple M2 (`arm64-apple-macosx27.2.0`, Homebrew LLVM 23 `libLLVM.dyli
 
 ---
 
-## 8. Roadmap of Next LLVM IR & ARM64 Micro-Optimizations
+## 8. Pure-`al` Codegen Parity & In-Process LTO (Increment #6)
 
-Planned increments (each gated by ABAB release measurements + `thread-6` red-teaming):
+All 4 roadmap items are now implemented and verified:
 
-1. **ARMv8.2-A Hardware AES (`aese`/`aesd`/`aesmc`/`aesimc`) & 4-Block Interleaved ChaCha20 (`>1.2 GB/s`):**
-   - Add `Simd16<u8>` AES-128/256 round intrinsics (`@llvm.aarch64.crypto.aese`/`aesmc` + portable CT fallback) and 4-block parallel ChaCha20 keystream generation to saturate all 4 Apple Silicon NEON execution pipes.
-2. **Proof-Guided `@llvm.assume` & Pure Function Attributes (`memory(none)` / `memory(read)` / `willreturn`):**
-   - Emit sound `@llvm.assume(i1 ...)` ONLY from FormalSAT-verified non-vacuous `requires` predicates in `proven`/`sealed` functions (gated by `SpecSat`!) and `memory(none)`/`willreturn` on verified `no_alloc, no_recursion` pure functions so LLVM's LoopVectorize/SCEV/GVN/LICM can hoist bounds and vectorize loops cleanly.
-3. **Pure-`al` Self-Hosted Compiler (`al_pure`) Codegen Parity:**
-   - Bring cold `@llvm.trap`, explicit scalar `align`, `noundef`, and host CPU tuning to `bootstrap/driver/al_pure_capi_ops.al` & `al_pure_llvm.al`.
-4. **ThinLTO & Cross-Module `internal` Visibility Tuning:**
-   - Enable in-process ThinLTO bitcode linking in `InProcessLLVM` so cross-module `stdlib` helpers (`String`, `Dictionary`, `ChaCha20`, `Sha256`) inline across package boundaries at zero runtime overhead.
+1. **ARMv8.2-A Hardware AES (`aese`/`aesd`/`aesmc`/`aesimc`) + Zero-Table-Lookup GF(2⁸) CT Fallback & 4-Block Interleaved ChaCha20 (`1.04 GB/s`):** Completed in `409da95`.
+2. **Per-Function Purity Fixpoint (`willreturn`, `memory(none)` / `argmem: read` / `argmem: readwrite`), Draft-Trap Soundness, Linux Zero-PLT `dso_local` & Private Proven `@llvm.assume`:** Completed in `409da95`.
+3. **Pure-`al` Self-Hosted Compiler (`bootstrap/driver/al_pure_{llvm,capi_rt,capi_ops}.al`) Codegen Parity:**
+   - Added host CPU + feature auto-detection (`LLVMGetHostCPUName`/`LLVMGetHostCPUFeatures`, falling back to `apple-m1`) on host ARM64 while keeping deterministic `x86-64-v3` and `wasm32 +simd128` for cross-targets.
+   - Enabled `CallGraphProfile` (`-O2`/`-O3`) and `MergeFunctions` (`-O3`) in `PureLlvm.configurePassBuilder`.
+   - Attached `noundef` on scalar integer/bool parameters & returns in `PureCapiOps.declareFileFns` and explicit natural `LLVMSetAlignment` (`1/2/4/8`) on stack `alloca` slots in `PureCapiOps.lowerMemOrCvt` — preserving 100% bit-exact Wheeler DDC (`al_pure_1.o == al_pure_2.o == al_pure_c.o`).
+4. **In-Process Multi-Module LTO (`Sources/AlLink/InProcessLLVM+LTO.swift`):**
+   - Added `InProcessLLVM.linkAndCompileModules` and `InProcessLLVM.linkBitcodeFilesAndCompile` using LLVM 23 C-API (`LLVMParseBitcodeInContext2` + `LLVMLinkModules2` + `LLVMSetLinkage(..., LLVMInternalLinkage)` internalization) with zero subprocess forks, full cross-module inlining, constant folding, and dead-symbol stripping across package boundaries.

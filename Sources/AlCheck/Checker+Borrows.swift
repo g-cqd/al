@@ -136,24 +136,32 @@ extension Checker {
         }
     }
 
+    struct SimdReceiver {
+        let lanes: Int
+        let elem: AlType
+        let isSecret: Bool
+    }
+
     static func checkSimdInstanceType(
-        lanes: Int,
-        elem: AlType,
+        receiver: SimdReceiver,
         method: String,
+        args: [CallArg] = [],
         argTypes: [AlType] = [],
-        isReceiverSecret: Bool = false,
         ctx: inout FunctionContext
     ) -> AlType {
+        let lanes = receiver.lanes
+        let elem = receiver.elem
+        let isReceiverSecret = receiver.isSecret
         let anySecret = isReceiverSecret || argTypes.contains(where: \.isSecret)
         let wrap: (AlType) -> AlType = { ty in anySecret ? .secret(ty) : ty }
         switch method {
             case "store":
-                if argTypes.count >= 2, argTypes[1].isSecret {
-                    ctx.error("secret value cannot be used as a SIMD store index (cache timing side-channel)")
-                }
-                if isReceiverSecret, let destTy = argTypes.first, !destTy.isSecret {
-                    ctx.error("cannot write 'secret' SIMD value into public span")
-                }
+                validateSimdStoreCall(
+                    args: args,
+                    argTypes: argTypes,
+                    isReceiverSecret: isReceiverSecret,
+                    ctx: &ctx
+                )
                 return .void
             case "lane", "reduce_add", "reduce_or", "reduce_xor": return wrap(elem)
             case "any_nonzero", "all_zero": return wrap(.bool)
@@ -188,6 +196,48 @@ extension Checker {
                     ctx: &ctx
                 )
             default: return wrap(.simd(lanes: lanes, elem: elem))
+        }
+    }
+
+    private static func validateSimdStoreCall(
+        args: [CallArg],
+        argTypes: [AlType],
+        isReceiverSecret: Bool,
+        ctx: inout FunctionContext
+    ) {
+        guard args.count >= 2 else {
+            ctx.error("'Simd.store()' requires a destination 'mut' span and an element offset")
+            return
+        }
+        let isMutArg: Bool
+        if args[0].mode == .mut {
+            isMutArg = true
+        } else if case .mutExpr = args[0].value {
+            isMutArg = true
+        } else {
+            isMutArg = false
+        }
+        if !isMutArg {
+            ctx.error("'Simd.store()' requires a 'mut' destination span argument (use 'mut <span_var>')")
+        }
+        if let root = simdStoreRootBinding(args[0].value), ctx.immutableBindings.contains(root) {
+            ctx.error("cannot mutate immutable binding '\(root)' via 'Simd.store()'")
+        }
+        if argTypes.count >= 2, argTypes[1].isSecret {
+            ctx.error("secret value cannot be used as a SIMD store index (cache timing side-channel)")
+        }
+        if isReceiverSecret, let destTy = argTypes.first, !destTy.isSecret {
+            ctx.error("cannot write 'secret' SIMD value into public span")
+        }
+    }
+
+    private static func simdStoreRootBinding(_ expr: Expr) -> String? {
+        switch expr {
+            case .ident(let n): return n
+            case .mutExpr(let inner), .moveExpr(let inner): return simdStoreRootBinding(inner)
+            case .slice(let base, _, _, _): return simdStoreRootBinding(base)
+            case .member(let base, _): return simdStoreRootBinding(base)
+            default: return nil
         }
     }
 

@@ -89,10 +89,16 @@ pub struct PureLlvm {
         let s2: Str = dlsym(lib, "LLVMPassBuilderOptionsSetLoopVectorization")
         let s3: Str = dlsym(lib, "LLVMPassBuilderOptionsSetSLPVectorization")
         let s4: Str = dlsym(lib, "LLVMPassBuilderOptionsSetLoopUnrolling")
+        let s5: Str = dlsym(lib, "LLVMPassBuilderOptionsSetCallGraphProfile")
         if RawBuf.pointerToU64(s1) != 0 { let _r1: u64 = RawBuf.call2(s1, pbo, 1) }
         if RawBuf.pointerToU64(s2) != 0 { let _r2: u64 = RawBuf.call2(s2, pbo, 1) }
         if RawBuf.pointerToU64(s3) != 0 { let _r3: u64 = RawBuf.call2(s3, pbo, 1) }
         if RawBuf.pointerToU64(s4) != 0 { let _r4: u64 = RawBuf.call2(s4, pbo, 1) }
+        if RawBuf.pointerToU64(s5) != 0 { let _r5: u64 = RawBuf.call2(s5, pbo, 1) }
+        if optLevel >= 3 {
+            let s6: Str = dlsym(lib, "LLVMPassBuilderOptionsSetMergeFunctions")
+            if RawBuf.pointerToU64(s6) != 0 { let _r6: u64 = RawBuf.call2(s6, pbo, 1) }
+        }
     }
 
     private fun runOptPasses(_ lib: Str, modVal: u64, tmVal: u64, optLevel: u32, _ passes: Str) -> bool {
@@ -162,6 +168,28 @@ pub struct PureLlvm {
         PureLlvm.verifyModule(api, modVal: modVal) ? modVal : 0
     }
 
+    private fun createTargetMachine(_ lib: Str, tgt: u64, triple: u64, tgtCode: u32, level: u32) -> u64 {
+        let cgOpt: u64 = (level <= 3 ? level : 2) as u64
+        let reloc: u64 = tgtCode == 2 ? 0 : 2
+        if tgtCode != 0 {
+            return RawBuf.call7(
+                dlsym(lib, "LLVMCreateTargetMachine"), tgt, triple,
+                RawBuf.pointerToU64(PureLlvm.cpuForTarget(tgtCode)), RawBuf.pointerToU64(PureLlvm.featuresForTarget(tgtCode)),
+                cgOpt, reloc, 0
+            )
+        }
+        let hcFn: Str = dlsym(lib, "LLVMGetHostCPUName"); let hfFn: Str = dlsym(lib, "LLVMGetHostCPUFeatures")
+        let hostCpu: u64 = RawBuf.pointerToU64(hcFn) != 0 ? RawBuf.call0(hcFn) : 0
+        let hostFeat: u64 = RawBuf.pointerToU64(hfFn) != 0 ? RawBuf.call0(hfFn) : 0
+        let cpuPtr: u64 = (hostCpu != 0 && RawBuf.str_byte(RawBuf.u64ToPointer(hostCpu), at: 0) != 0) ? hostCpu : RawBuf.pointerToU64("apple-m1")
+        let featPtr: u64 = hostFeat != 0 ? hostFeat : RawBuf.pointerToU64("")
+        let tm: u64 = RawBuf.call7(dlsym(lib, "LLVMCreateTargetMachine"), tgt, triple, cpuPtr, featPtr, cgOpt, reloc, 0)
+        let disp: Str = dlsym(lib, "LLVMDisposeMessage")
+        if hostCpu != 0 { let _dc: u64 = RawBuf.call1(disp, hostCpu) }
+        if hostFeat != 0 { let _df: u64 = RawBuf.call1(disp, hostFeat) }
+        tm
+    }
+
     /// Optimizes `modVal` at `optLevel` (`optSpec = (targetCode << 5) | optLevel`) and emits `outObj`.
     pub fun emitModToObj(_ lib: Str, modVal: u64, optLevel: u32, _ outObj: Str) -> i32 {
         let tgtCode: u32 = (optLevel >> 5) & 3; let level: u32 = optLevel & 7
@@ -171,13 +199,7 @@ pub struct PureLlvm {
             dlsym(lib, "LLVMGetTargetFromTriple"), triple, RawBuf.pointerToU64(tgtSlot.ptr), RawBuf.pointerToU64(errSlot.ptr)
         )
         if (trc & 0xFFFF_FFFF) != 0 { PureFS.printStr("al-pure-llvm: target lookup failed\n"); return 22 }
-        let cgOpt: u64 = (level <= 3 ? level : 2) as u64
-        let reloc: u64 = tgtCode == 2 ? 0 : 2
-        let tm: u64 = RawBuf.call7(
-            dlsym(lib, "LLVMCreateTargetMachine"), tgtSlot[0], triple,
-            RawBuf.pointerToU64(PureLlvm.cpuForTarget(tgtCode)), RawBuf.pointerToU64(PureLlvm.featuresForTarget(tgtCode)),
-            cgOpt, reloc, 0
-        )
+        let tm: u64 = PureLlvm.createTargetMachine(lib, tgt: tgtSlot[0], triple: triple, tgtCode: tgtCode, level: level)
         let td: u64 = RawBuf.call1(dlsym(lib, "LLVMCreateTargetDataLayout"), tm)
         let dl: u64 = RawBuf.call1(dlsym(lib, "LLVMCopyStringRepOfTargetData"), td)
         let _st: u64 = RawBuf.call2(dlsym(lib, "LLVMSetTarget"), modVal, triple)

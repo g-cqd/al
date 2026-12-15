@@ -68,11 +68,10 @@ extension Checker {
                 }
                 if let localTy = ctx.env[baseName], case .simd(let lanes, let elem) = localTy.unwrappedSecret {
                     let r = checkSimdInstanceType(
-                        lanes: lanes,
-                        elem: elem,
+                        receiver: SimdReceiver(lanes: lanes, elem: elem, isSecret: localTy.isSecret),
                         method: methodName,
+                        args: args,
                         argTypes: argTypes,
-                        isReceiverSecret: localTy.isSecret,
                         ctx: &ctx
                     )
                     return (r, nil)
@@ -105,6 +104,7 @@ extension Checker {
                 return resolveChainedMemberCallee(
                     baseExpr: baseExpr,
                     methodName: methodName,
+                    args: args,
                     argTypes: argTypes,
                     ctx: &ctx
                 )
@@ -116,17 +116,17 @@ extension Checker {
     private static func resolveChainedMemberCallee(
         baseExpr: Expr,
         methodName: String,
+        args: [CallArg],
         argTypes: [AlType],
         ctx: inout FunctionContext
     ) -> (AlType?, String?) {
         let bTy = checkExpr(baseExpr, ctx: &ctx)
         if case .simd(let lanes, let elem) = bTy.unwrappedSecret {
             let r = checkSimdInstanceType(
-                lanes: lanes,
-                elem: elem,
+                receiver: SimdReceiver(lanes: lanes, elem: elem, isSecret: bTy.isSecret),
                 method: methodName,
+                args: args,
                 argTypes: argTypes,
-                isReceiverSecret: bTy.isSecret,
                 ctx: &ctx
             )
             return (r, nil)
