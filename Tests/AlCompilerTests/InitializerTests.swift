@@ -2,6 +2,7 @@ import AlCheck
 import AlLink
 import AlParse
 import AlVerify
+import Foundation
 import Testing
 
 /// `init(…)` declarations: overloadable static constructors returning `Self`, reached through `Type(…)`,
@@ -124,5 +125,81 @@ struct InitializerTests {
         let checked = Checker.check(try Parser.parse(src))
         #expect(checked.isValid, "\(checked.diagnostics)")
         #expect(try AlTestRunner.runTests(checked).map(\.passed) == [true])
+    }
+
+    /// Checks `root` with `others` written as sibling modules in a fresh directory.
+    private func checkWithModules(_ root: String, _ others: [String: String]) throws -> [String] {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("init-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        for (name, src) in others {
+            try src.write(to: dir.appendingPathComponent("\(name).al"), atomically: true, encoding: .utf8)
+        }
+        let rootURL = dir.appendingPathComponent("root.al")
+        try root.write(to: rootURL, atomically: true, encoding: .utf8)
+        let resolved = ModuleLoader.resolve(try Parser.parse(root), filePath: rootURL.path)
+        return Checker.check(resolved).diagnostics.map(\.message)
+    }
+
+    @Test("An extension of an imported struct cannot construct it memberwise; private initializers stay private")
+    func crossModuleConstruction() throws {
+        let vault = """
+            mod vault
+            pub struct Positive {
+                pub let value: u64
+                pub init(_ v: u64)
+                spec {
+                    requires v > 0
+                } {
+                    Self(value: v)
+                }
+                private init(raw: u64) {
+                    Self(value: raw)
+                }
+            }
+            """
+        let root = """
+            mod root
+            use vault
+            extend Positive {
+                pub fun forge() -> Positive {
+                    Positive(value: 0)
+                }
+            }
+            pub fun viaPrivate() -> Positive {
+                Positive(raw: 0)
+            }
+            """
+        let diags = try checkWithModules(root, ["vault": vault])
+        #expect(diags.contains { $0.contains("cannot construct 'Positive' memberwise outside the type") }, "\(diags)")
+        #expect(diags.contains { $0.contains("is private to the module that declares it") }, "\(diags)")
+    }
+
+    @Test("Initializers on enums and actors, also through extensions, and calls with no matching labels are rejected")
+    func unsupportedAndMismatchedInitializers() throws {
+        let src = """
+            mod probe.unsupported
+            pub enum Mode {
+                case fast
+                case slow
+            }
+            extend Mode {
+                pub init() {
+                    Mode.fast
+                }
+            }
+            pub struct Positive {
+                let value: u64
+                pub init(_ v: u64) {
+                    Self(value: v)
+                }
+            }
+            pub fun wrongLabel() -> Positive {
+                Positive(wrong: 1)
+            }
+            """
+        let diags = Checker.check(try Parser.parse(src)).diagnostics.map(\.message)
+        #expect(diags.contains { $0.contains("initializers are not supported on enums") }, "\(diags)")
+        #expect(diags.contains { $0.contains("'Positive' has no initializer 'init(wrong:)'") }, "\(diags)")
     }
 }

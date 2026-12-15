@@ -338,6 +338,10 @@ extension Checker {
         if let direct = resolved.directType { return direct }
         guard let name = resolved.name else { return .void }
         checkKnownCalleeAndArity(name: name, callee: callee, argCount: args.count, ctx: &ctx)
+        if ctx.foreignPrivateFunctions.contains(name) {
+            let shown = name.firstRange(of: "__ov").map { String(name[..<$0.lowerBound]) } ?? name
+            ctx.error("'\(shown)' is private to the module that declares it")
+        }
         if ctx.fnSigs[name] != nil { ctx.resolvedCallees.insert(name) }
         checkCallIFCAndThrowing(name: name, argTypes: argTypes, anySecretArg: anySecretArg, ctx: &ctx)
         checkArgumentCategories(name: name, args: args, argTypes: argTypes, ctx: &ctx)

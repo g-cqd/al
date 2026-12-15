@@ -3,82 +3,111 @@ internal import AlParse
 /// Initializers (`pub init(capacity: usize) { Self(storage: …, count: 0) }`).
 ///
 /// An initializer is a static function named `init` that returns `Self`; its body evaluates to the new value,
-/// usually through memberwise construction. A type's initializers form one overload set (by argument labels,
+/// usually through memberwise construction. A struct's initializers form one overload set (by argument labels,
 /// arity and types), reached three ways:
 /// - `Type(…)` and `Type<A>(…)` anywhere, except a memberwise construction (labels exactly the fields, in order)
 ///   written inside the type's own initializers and methods;
 /// - `Self(…)` inside the type, with the same exception (so `Self(field: …)` in an initializer is memberwise);
 /// - contextual `.(…)` where the expected type is known.
-/// Once a type declares an initializer, code outside the type can only construct it through its initializers,
-/// which therefore establish its invariants (their `requires` become preconditions of every value).
+/// Once a struct declares an initializer, code outside the type can only construct it through its initializers,
+/// which therefore establish its invariants (their `requires` become preconditions of every value). "Inside the
+/// type" means the struct's own methods and extensions declared next to it in the module being checked: an
+/// extension of an imported struct is outside. Every `Type(…)` call must match some initializer's labels.
 extension Checker {
     struct InitializerTypeInfo {
         let fieldNames: [String]
         /// The type's own generic parameters, so `Self` inside it means `Type<T…>`.
         let genericParams: [TypeExpr]
+        /// Each initializer's parameters: argument label (`nil` for `_`) and whether it has a default.
+        var signatures: [[(label: String?, hasDefault: Bool)]] = []
+    }
+
+    /// The source-level rewrites that run before type checking: intrinsic spellings, initializer calls, exact
+    /// literal folding.
+    static func desugarSourceForms(_ parsed: ModuleFile, diagnostics: inout [CheckDiagnostic]) -> ModuleFile {
+        let (canonical, initDiagnostics) = rewriteInitializerCalls(canonicalizeIntrinsicSpellings(parsed))
+        diagnostics += initDiagnostics
+        diagnostics += untypedSelectsInSpecs(canonical)
+        return foldLiteralExpressions(canonical, diagnostics: &diagnostics)
     }
 
     static func initializerTypes(_ module: ModuleFile) -> [String: InitializerTypeInfo] {
         var fields: [String: [String]] = [:]
         var generics: [String: [TypeExpr]] = [:]
-        var withInit: Set<String> = []
+        var inits: [String: [FunctionDecl]] = [:]
         for decl in module.declarations {
             switch decl {
                 case .structDecl(let s):
                     fields[s.name] = s.fields.map(\.name)
                     generics[s.name] = s.genericParams.map { .named(name: $0.name, args: []) }
-                    if s.methods.contains(where: { $0.name == "init" }) { withInit.insert(s.name) }
-                case .extendDecl(let x) where x.methods.contains(where: { $0.name == "init" }):
-                    withInit.insert(x.targetTypeName)
+                    inits[s.name, default: []] += s.methods.filter { $0.name == "init" }
+                case .extendDecl(let x):
+                    inits[x.targetTypeName, default: []] += x.methods.filter { $0.name == "init" }
                 default: break
             }
         }
         var out: [String: InitializerTypeInfo] = [:]
-        for name in withInit {
-            out[name] = InitializerTypeInfo(fieldNames: fields[name] ?? [], genericParams: generics[name] ?? [])
+        for (name, list) in inits where !list.isEmpty {
+            guard let fieldNames = fields[name] else { continue }  // not a struct: rejected separately
+            var info = InitializerTypeInfo(fieldNames: fieldNames, genericParams: generics[name] ?? [])
+            info.signatures = list.map { fn in
+                fn.params.map { p in
+                    (
+                        label: p.externalLabel == "_" ? nil : (p.externalLabel ?? p.name),
+                        hasDefault: p.defaultValue != nil
+                    )
+                }
+            }
+            out[name] = info
         }
         return out
     }
 
     static func rewriteInitializerCalls(_ module: ModuleFile) -> (ModuleFile, [CheckDiagnostic]) {
         let types = initializerTypes(module)
-        var diagnostics: [CheckDiagnostic] = []
-        for decl in module.declarations {
-            if case .actorDecl(let a) = decl, a.methods.contains(where: { $0.name == "init" }) {
-                diagnostics.append(
-                    CheckDiagnostic(message: "initializers are not supported on actors", functionName: a.name)
-                )
-            }
-            if case .enumDecl(let e) = decl, e.methods.contains(where: { $0.name == "init" }) {
-                diagnostics.append(
-                    CheckDiagnostic(message: "initializers are not supported on enums", functionName: e.name)
-                )
-            }
-        }
+        var diagnostics = unsupportedInitializers(module)
         guard !types.isEmpty else { return (module, diagnostics) }
-        let declarations = module.declarations.map { decl -> Decl in
-            switch decl {
-                case .structDecl(let s):
-                    let rw = initializerRewriter(types: types, owner: s.name)
-                    let selfType = TypeExpr.named(
-                        name: s.name,
-                        args: s.genericParams.map { .named(name: $0.name, args: []) }
-                    )
-                    let methods = s.methods.map { rw.function(resolvingInitializerSelf($0, as: selfType)) }
-                    return .structDecl(s.withMembers(fields: s.fields, methods: methods))
-                case .extendDecl(let x):
-                    let rw = initializerRewriter(types: types, owner: x.targetTypeName)
-                    let selfType = TypeExpr.named(
-                        name: x.targetTypeName,
-                        args: types[x.targetTypeName]?.genericParams ?? []
-                    )
-                    return .extendDecl(
-                        x.withMethods(x.methods.map { rw.function(resolvingInitializerSelf($0, as: selfType)) })
-                    )
-                default:
-                    return initializerRewriter(types: types, owner: nil).decl(decl)
+        let localStart = min(module.localDeclStartIndex, module.declarations.count)
+        var localStructs: Set<String> = []
+        for case .structDecl(let s) in module.declarations[localStart...] { localStructs.insert(s.name) }
+        let found = InitializerCallDiagnostics()
+        let declarations = module.declarations.enumerated()
+            .map { index, decl -> Decl in
+                switch decl {
+                    case .structDecl(let s):
+                        let rw = initializerRewriter(types: types, owner: s.name, found: found)
+                        let selfType = TypeExpr.named(
+                            name: s.name,
+                            args: s.genericParams.map { .named(name: $0.name, args: []) }
+                        )
+                        let methods = s.methods.map { rw.function(resolvingInitializerSelf($0, as: selfType)) }
+                        return .structDecl(s.withMembers(fields: s.fields, methods: methods))
+                    case .extendDecl(let x):
+                        // Memberwise construction is a privilege of the struct's own module: an extension has it only
+                        // when it is declared next to the struct in the module being checked.
+                        let ownModule = index >= localStart && localStructs.contains(x.targetTypeName)
+                        let rw = initializerRewriter(
+                            types: types,
+                            owner: ownModule ? x.targetTypeName : nil,
+                            found: found
+                        )
+                        let selfType = TypeExpr.named(
+                            name: x.targetTypeName,
+                            args: types[x.targetTypeName]?.genericParams ?? []
+                        )
+                        return .extendDecl(
+                            x.withMethods(x.methods.map { rw.function(resolvingInitializerSelf($0, as: selfType)) })
+                        )
+                    case .function(let f):
+                        return initializerRewriter(types: types, owner: nil, site: f.name, found: found).decl(decl)
+                    case .testDecl(let t):
+                        return initializerRewriter(types: types, owner: nil, site: "test \(t.name)", found: found)
+                            .decl(decl)
+                    default:
+                        return initializerRewriter(types: types, owner: nil, found: found).decl(decl)
+                }
             }
-        }
+        diagnostics += found.messages.map { CheckDiagnostic(message: $0.text, functionName: $0.owner) }
         let rewritten = ModuleFile(
             policy: module.policy,
             isSeam: module.isSeam,
@@ -91,7 +120,49 @@ extension Checker {
         return (rewritten, diagnostics)
     }
 
-    private static func initializerRewriter(types: [String: InitializerTypeInfo], owner: String?) -> ExprRewriter {
+    /// Initializers on enums and actors, declared directly or in an extension, are not supported.
+    private static func unsupportedInitializers(_ module: ModuleFile) -> [CheckDiagnostic] {
+        var kinds: [String: String] = [:]
+        for decl in module.declarations {
+            if case .enumDecl(let e) = decl { kinds[e.name] = "enums" }
+            if case .actorDecl(let a) = decl { kinds[a.name] = "actors" }
+        }
+        var out: [CheckDiagnostic] = []
+        for decl in module.declarations {
+            let owner: String?
+            let methods: [FunctionDecl]
+            switch decl {
+                case .enumDecl(let e): (owner, methods) = (e.name, e.methods)
+                case .actorDecl(let a): (owner, methods) = (a.name, a.methods)
+                case .extendDecl(let x): (owner, methods) = (x.targetTypeName, x.methods)
+                default: (owner, methods) = (nil, [])
+            }
+            guard let owner, let kind = kinds[owner], methods.contains(where: { $0.name == "init" }) else { continue }
+            out.append(CheckDiagnostic(message: "initializers are not supported on \(kind)", functionName: owner))
+        }
+        return out
+    }
+
+    /// Whether an initializer accepts these argument labels, in order (parameters with defaults may be omitted).
+    private static func initializerAccepts(_ signature: [(label: String?, hasDefault: Bool)], labels: [String?]) -> Bool
+    {
+        var next = 0
+        for param in signature {
+            if next < labels.count, labels[next] == param.label {
+                next += 1
+            } else if !param.hasDefault {
+                return false
+            }
+        }
+        return next == labels.count
+    }
+
+    private static func initializerRewriter(
+        types: [String: InitializerTypeInfo],
+        owner: String?,
+        site: String? = nil,
+        found: InitializerCallDiagnostics
+    ) -> ExprRewriter {
         ExprRewriter { expr in
             guard case .call(.ident(let callee), let explicitArgs, let args) = expr else { return expr }
             let typeName = callee == "Self" ? (owner ?? callee) : callee
@@ -102,6 +173,18 @@ extension Checker {
                 args.count == info.fieldNames.count && zip(args, info.fieldNames).allSatisfy { $0.label == $1 }
             if isMemberwise, owner == typeName {
                 return .call(callee: .ident(typeName), genericArgs: gArgs, args: args)
+            }
+            let labels = args.map(\.label)
+            if !info.signatures.contains(where: { initializerAccepts($0, labels: labels) }) {
+                let shown = labels.map { "\($0 ?? "_"):" }.joined()
+                found.messages.append(
+                    (
+                        site ?? owner,
+                        isMemberwise
+                            ? "cannot construct '\(typeName)' memberwise outside the type: it declares initializers; call one of them"
+                            : "'\(typeName)' has no initializer 'init(\(shown))'"
+                    )
+                )
             }
             let base: Expr = gArgs.isEmpty ? .ident(typeName) : .genericType(name: typeName, args: gArgs)
             return .call(callee: .member(base: base, name: "init"), genericArgs: [], args: args)
@@ -137,4 +220,8 @@ extension Checker {
         let mangled = "init__ov\(args.count)_\(labels)"
         return ctx.hasMethod(typeName, mangled) ? mangled : nil
     }
+}
+
+private final class InitializerCallDiagnostics {
+    var messages: [(owner: String?, text: String)] = []
 }

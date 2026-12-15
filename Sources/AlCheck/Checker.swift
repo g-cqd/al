@@ -23,6 +23,8 @@ public enum Checker {
         let enumLayouts: [String: EnumLayout]
         /// Non-`pub` fields of imported types; empty when checking a function from an imported module.
         var foreignHiddenFields: [String: Set<String>] = [:]
+        /// Qualified names of `private` functions and methods of imported modules; empty for imported code.
+        var foreignPrivateFunctions: Set<String> = []
         var inAwait: Bool = false
         var inTry: Bool = false
         var inGhostContext: Bool = false
@@ -213,10 +215,7 @@ public enum Checker {
 
     public static func check(_ parsedModule: ModuleFile) -> CheckedModule {
         var meta = ModuleMetadata()
-        let (canonical, initDiagnostics) = rewriteInitializerCalls(canonicalizeIntrinsicSpellings(parsedModule))
-        meta.diagnostics += initDiagnostics
-        meta.diagnostics += untypedSelectsInSpecs(canonical)
-        let folded = foldLiteralExpressions(canonical, diagnostics: &meta.diagnostics)
+        let folded = desugarSourceForms(parsedModule, diagnostics: &meta.diagnostics)
         let hiddenFields = foreignHiddenFields(folded)
         let localNames = localFunctionNames(folded)
         meta.diagnostics += checkForeignMemberwiseConstruction(folded)
@@ -224,6 +223,7 @@ public enum Checker {
             folded,
             diagnostics: &meta.diagnostics
         )
+        let privateFunctions = foreignPrivateFunctions(module)
         for decl in module.declarations {
             if case .enumDecl(let e) = decl { meta.enumNames.insert(e.name) }
         }
@@ -272,7 +272,10 @@ public enum Checker {
                 policy: desugaredModule.policy,
                 tables: tables
             )
-            if isLocalFunction(item.qualified, localNames: localNames) { ctx.foreignHiddenFields = hiddenFields }
+            if isLocalFunction(item.qualified, localNames: localNames) {
+                ctx.foreignHiddenFields = hiddenFields
+                ctx.foreignPrivateFunctions = privateFunctions
+            }
             checkFunctionHeader(item.fn, module: desugaredModule, ctx: &ctx)
             if item.fn.genericParams.isEmpty {
                 checkFunctionBodyAndLeaks(item.fn, ctx: &ctx)

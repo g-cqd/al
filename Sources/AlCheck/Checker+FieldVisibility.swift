@@ -26,6 +26,28 @@ extension Checker {
         return hidden
     }
 
+    /// Qualified names (after overload mangling) of the `private` functions and methods declared in imported modules.
+    static func foreignPrivateFunctions(_ module: ModuleFile) -> Set<String> {
+        var names: Set<String> = []
+        let end = min(module.localDeclStartIndex, module.declarations.count)
+        for decl in module.declarations[..<end] {
+            switch decl {
+                case .function(let f) where f.visibility == .private: names.insert(f.name)
+                case .structDecl(let s):
+                    for m in s.methods where m.visibility == .private { names.insert("\(s.name).\(m.name)") }
+                case .enumDecl(let e):
+                    for m in e.methods where m.visibility == .private { names.insert("\(e.name).\(m.name)") }
+                case .actorDecl(let a):
+                    for m in a.methods where m.visibility == .private { names.insert("\(a.name).\(m.name)") }
+                case .extendDecl(let x):
+                    for m in x.methods where m.visibility == .private { names.insert("\(x.targetTypeName).\(m.name)") }
+                default: break
+            }
+        }
+        // Compiler-synthesized helpers (refinement checks, …) are not user declarations.
+        return names.filter { !$0.split(separator: ".").contains { $0.hasPrefix("__al_") } }
+    }
+
     /// Qualified names (`f`, `Type.method`) of the functions declared in the module being checked.
     static func localFunctionNames(_ module: ModuleFile) -> Set<String> {
         var names: Set<String> = []

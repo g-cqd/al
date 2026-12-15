@@ -22,7 +22,7 @@ pub struct LlvmBuilder {
     pub fun nextVirtualRegister(mut bst: Span<u32>) -> u32 { let r: u32 = bst[1]; bst[1] = r +% 1; r }
     pub fun nextLabel(mut bst: Span<u32>) -> u32 { let l: u32 = bst[2]; bst[2] = l +% 1; l }
 
-    private fun push(
+    fun push(
         mut ir: Span<u64>, mut bst: Span<u32>,
         _ op: LlvmOp, _ ty: LlvmTy, dst: u32, lhs: u32, rhs: u32, aux: u64
     ) {
