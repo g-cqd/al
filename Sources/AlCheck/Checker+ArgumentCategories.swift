@@ -167,10 +167,12 @@ extension Checker {
         ctx: inout FunctionContext
     ) {
         guard case .fnType(let expParams, let expRet) = paramTy.unwrappedSecret else {
-            let expected =
-                ValueCategory(paramTy)?.description ?? namedValueTypeName(paramTy, ctx: ctx).map { "a '\($0)'" }
-            if let expected {
-                ctx.error("argument \(index + 1) of '\(name)' is a function but the parameter expects \(expected)")
+            // Only a generic parameter can stand for a function; every concrete non-function type is a mismatch.
+            if !isGenericParameter(paramTy, ctx: ctx) {
+                ctx.error(
+                    "argument \(index + 1) of '\(name)' is a function but the parameter expects "
+                        + valueDescription(paramTy, ctx: ctx)
+                )
             }
             return
         }
@@ -224,6 +226,12 @@ extension Checker {
         }
         if let named = namedValueTypeName(ty, ctx: ctx) { return "a '\(named)'" }
         return ValueCategory(ty)?.description ?? "a value of another type"
+    }
+
+    /// A type with no layout of its own: a generic parameter of the callee (checked after specialization).
+    private static func isGenericParameter(_ ty: AlType, ctx: FunctionContext) -> Bool {
+        guard case .structType(let n) = ty.unwrappedSecret else { return false }
+        return ctx.structLayouts[n] == nil && ctx.enumLayouts[n] == nil && n != "Str"
     }
 
     private static func isNamedFunctionValue(_ expr: Expr, ctx: FunctionContext) -> Bool {

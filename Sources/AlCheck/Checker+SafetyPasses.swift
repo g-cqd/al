@@ -10,8 +10,9 @@ extension Checker {
         _ specializedFunctions: [FunctionDecl]
     ) -> [CheckDiagnostic] {
         var out: [CheckDiagnostic] = []
+        let views = viewReturningFunctions(rawModule, checkable)
         for item in checkable where !item.fn.isNative && item.fn.genericParams.isEmpty {
-            out.append(contentsOf: HeapOwnership.check(item.fn, qualifiedName: item.qualified))
+            out.append(contentsOf: HeapOwnership.check(item.fn, qualifiedName: item.qualified, viewReturning: views))
         }
         // Test bodies allocate and free buffers too; they get the same ownership rules.
         for test in localTests(rawModule) {
@@ -26,7 +27,9 @@ extension Checker {
                 spec: nil,
                 body: test.body
             )
-            out.append(contentsOf: HeapOwnership.check(body, qualifiedName: "test \(test.name)"))
+            out.append(
+                contentsOf: HeapOwnership.check(body, qualifiedName: "test \(test.name)", viewReturning: views)
+            )
         }
         out.append(
             contentsOf: DeclarationSafety.check(
@@ -49,5 +52,24 @@ extension Checker {
                     default: return []
                 }
             }
+    }
+
+    /// Functions and methods whose declared result can hold a span: a `Span`, a `local struct`, or a type built
+    /// from either. Their calls may return a view into their arguments.
+    static func viewReturningFunctions(
+        _ module: ModuleFile,
+        _ checkable: [(qualified: String, enclosing: String?, fn: FunctionDecl)]
+    ) -> Set<String> {
+        var localStructs: Set<String> = []
+        for decl in module.declarations {
+            if case .structDecl(let s) = decl, s.isLocal { localStructs.insert(s.name) }
+        }
+        var out: Set<String> = []
+        for item in checkable {
+            if let ret = item.fn.returnType, DeclarationSafety.containsNonEscapable(ret, localStructs: localStructs) {
+                out.insert(item.qualified)
+            }
+        }
+        return out
     }
 }

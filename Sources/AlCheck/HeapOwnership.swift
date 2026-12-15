@@ -58,8 +58,9 @@ struct HeapOwnership {
     var shadowCount: [String: Int] = [:]
     /// Locals that may refer into owned buffers (see `derivedOwners`), mapped to those buffers.
     var borrows: [String: Set<String>] = [:]
-    /// Owners borrowed by the values of blocks walked since the last binding or assignment consumed them.
-    var blockResultBorrows: Set<String> = []
+    /// Functions whose result can hold a span (a `Span` or a `local struct`, possibly inside a generic): a call to
+    /// one may return a view into any buffer passed to it (`let win = id(buf)`).
+    var viewReturning: Set<String> = []
     var scopes: [Scope] = []
     var loopDepth = 0
     var catchFrames: [CatchFrame] = []
@@ -70,9 +71,14 @@ struct HeapOwnership {
     }
 
     /// Ownership diagnostics for one function body.
-    static func check(_ fn: FunctionDecl, qualifiedName: String) -> [CheckDiagnostic] {
+    static func check(
+        _ fn: FunctionDecl,
+        qualifiedName: String,
+        viewReturning: Set<String> = []
+    ) -> [CheckDiagnostic] {
         guard !fn.isNative, ExprWalker.mentionsHeapBuf(fn.body) else { return [] }
         var checker = HeapOwnership(functionName: qualifiedName)
+        checker.viewReturning = viewReturning
         _ = checker.walkBlock(fn.body, kind: .function)
         var seen: Set<String> = []
         return checker.messages.filter { seen.insert($0).inserted }
@@ -120,11 +126,7 @@ extension HeapOwnership {
             discardScope()
             return false
         }
-        // The block's value may borrow through locals of this block (`{ let t = buf[0..4]; t }`): resolve them
-        // to their owners before the scope ends and those locals' borrow entries are dropped.
-        let yielded = block.trailingExpr.map(derivedOwners) ?? []
         closeScope()
-        blockResultBorrows.formUnion(yielded)
         return true
     }
 
@@ -134,19 +136,15 @@ extension HeapOwnership {
                 .asyncLetBind(let name, _, let value):
                 return bind(name, to: value)
             case .assign(let target, _, let value):
-                blockResultBorrows = []
                 let fallsThrough = walkExpr(value)
                 if isTracked(target) {
                     report("heap span '\(target)' cannot be reassigned; free it and bind the new buffer to a new name")
                 }
-                addBorrows(assigning: target, value: value, extra: blockResultBorrows)
-                blockResultBorrows = []
+                addBorrows(assigning: target, value: value)
                 return fallsThrough
             case .memberAssign(let target, _, _, let value):
-                blockResultBorrows = []
                 let fallsThrough = walkExpr(value)
-                addBorrows(assigning: target, value: value, extra: blockResultBorrows)
-                blockResultBorrows = []
+                addBorrows(assigning: target, value: value)
                 return fallsThrough
             case .ghostBind(_, _, let value):
                 // Ghost bindings are erased at runtime; their uses are still checked.
@@ -197,13 +195,11 @@ extension HeapOwnership {
             scopes[scopes.count - 1].owned.append(name)
             return true
         }
-        blockResultBorrows = []
         guard walkExpr(value) else { return false }
         if case .ident(let src) = value, isTracked(src) {
             report("heap span '\(src)' cannot be copied to '\(name)' (that would alias it); pass it as an argument")
         }
-        recordBorrows(binding: name, value: value, extra: blockResultBorrows)
-        blockResultBorrows = []
+        recordBorrows(binding: name, value: value)
         if owned[name] != nil {
             shadowCount[name, default: 0] += 1
             scopes[scopes.count - 1].shadowed.append(name)

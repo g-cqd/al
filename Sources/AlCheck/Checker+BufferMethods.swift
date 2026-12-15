@@ -8,7 +8,8 @@ extension Checker {
         "StackBuf": ["alloc", "alloc_u32", "alloc_f32", "alloc_u64", "alloc_i64", "alloc_f64"],
         "HeapBuf": [
             "alloc", "alloc_u32", "alloc_f32", "alloc_u64", "alloc_i64", "alloc_f64",
-            "free", "free_u32", "free_f32", "free_u64", "mmap", "mmap_u64", "munmap", "munmap_u64"
+            "free", "free_u32", "free_f32", "free_u64", "free_i64", "free_f64", "mmap", "mmap_u64", "munmap",
+            "munmap_u64"
         ]
     ]
 

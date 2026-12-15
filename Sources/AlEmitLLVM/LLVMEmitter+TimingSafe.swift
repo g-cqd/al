@@ -328,7 +328,7 @@ extension LLVMEmitter {
             heapPtr = slot.irName
             heapLen = slot.lenName ?? "0"
         }
-        if method == "free" || method == "free_u32" || method == "free_f32" || method == "free_u64" {
+        if ["free", "free_u32", "free_f32", "free_u64", "free_i64", "free_f64"].contains(method) {
             ir.runtime.needsHeapAlloc = true
             ir.emit("call void @free(ptr \(heapPtr))")
             return "0"

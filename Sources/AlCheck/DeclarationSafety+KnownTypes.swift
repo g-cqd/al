@@ -19,16 +19,49 @@ extension DeclarationSafety {
                 case .enumDecl(let e): known.insert(e.name)
                 case .actorDecl(let a): known.insert(a.name)
                 case .protocolDecl(let p):
-                    known.insert(p.name)
-                    for a in p.associatedTypes { known.insert(a.name) }
+                    known.insert(p.name)  // its associated types are in scope only inside the protocol
                 case .sessionDecl(let s): known.insert(s.name)
                 default: break
             }
         }
-        for decl in local { checkDecl(decl, known: known, into: &out) }
+        for decl in local { checkDecl(decl, known: known, protocols: protocolTable(module), into: &out) }
     }
 
-    private static func checkDecl(_ decl: Decl, known: Set<String>, into out: inout [CheckDiagnostic]) {
+    /// Each protocol's associated types and inherited protocols.
+    private static func protocolTable(_ module: ModuleFile) -> [String: (assoc: [String], inherits: [String])] {
+        var table: [String: (assoc: [String], inherits: [String])] = [:]
+        for case .protocolDecl(let p) in module.declarations {
+            let parents = p.inheritedProtocols.compactMap { ty -> String? in
+                if case .named(let n, _) = ty { return n }
+                return nil
+            }
+            table[p.name] = (p.associatedTypes.map(\.name), parents)
+        }
+        return table
+    }
+
+    /// Associated types visible inside protocol `name`: its own and every inherited protocol's.
+    private static func associatedTypes(
+        of name: String,
+        _ table: [String: (assoc: [String], inherits: [String])]
+    ) -> Set<String> {
+        var seen: Set<String> = []
+        var out: Set<String> = []
+        var pending = [name]
+        while let p = pending.popLast() {
+            guard seen.insert(p).inserted, let entry = table[p] else { continue }
+            out.formUnion(entry.assoc)
+            pending += entry.inherits
+        }
+        return out
+    }
+
+    private static func checkDecl(
+        _ decl: Decl,
+        known: Set<String>,
+        protocols: [String: (assoc: [String], inherits: [String])],
+        into out: inout [CheckDiagnostic]
+    ) {
         switch decl {
             case .function(let fn):
                 checkSignature(fn, owner: nil, scope: known, into: &out)
@@ -50,6 +83,9 @@ extension DeclarationSafety {
             case .extendDecl(let x):
                 let scope = known.union(x.genericParams.map(\.name))
                 for m in x.methods { checkSignature(m, owner: x.targetTypeName, scope: scope, into: &out) }
+            case .protocolDecl(let p):
+                let scope = known.union(p.genericParams.map(\.name)).union(associatedTypes(of: p.name, protocols))
+                for r in p.requirements { checkSignature(r, owner: p.name, scope: scope, into: &out) }
             default:
                 break
         }
@@ -66,6 +102,61 @@ extension DeclarationSafety {
         for p in fn.params { checkType(p.type, where: "parameter '\(p.name)' of '\(name)'", scope: inner, into: &out) }
         if let r = fn.returnType { checkType(r, where: "the result of '\(name)'", scope: inner, into: &out) }
         if let t = fn.thrownType { checkType(t, where: "the thrown type of '\(name)'", scope: inner, into: &out) }
+        checkBody(fn.body, in: name, scope: inner, into: &out)
+    }
+
+    /// Type annotations of local bindings and cast targets, in every nested block of a body.
+    private static func checkBody(
+        _ body: BlockExpr,
+        in name: String,
+        scope: Set<String>,
+        into out: inout [CheckDiagnostic]
+    ) {
+        ExprWalker.visit(body) { expr in
+            if case .cast(_, let ty) = expr { checkType(ty, where: "a cast in '\(name)'", scope: scope, into: &out) }
+        }
+        for stmt in allStatements(body) {
+            switch stmt {
+                case .letBind(let n, let ty?, _), .varBind(let n, let ty?, _), .ghostBind(let n, let ty?, _),
+                    .asyncLetBind(let n, let ty?, _):
+                    checkType(ty, where: "local '\(n)' in '\(name)'", scope: scope, into: &out)
+                default:
+                    break
+            }
+        }
+    }
+
+    /// Every statement of a block and of the blocks nested in it (loops, `defer`, and blocks inside expressions).
+    private static func allStatements(_ block: BlockExpr) -> [Stmt] {
+        var out: [Stmt] = []
+        var pending = [block]
+        while let b = pending.popLast() {
+            for stmt in b.statements {
+                out.append(stmt)
+                switch stmt {
+                    case .forRange(let l): pending.append(l.body)
+                    case .forIn(let l): pending.append(l.body)
+                    case .forCond(let l): pending.append(l.body)
+                    case .deferStmt(_, let d): pending.append(d)
+                    default: break
+                }
+                ExprWalker.visit(stmt) { pending += nestedBlocks($0) }
+            }
+            if let t = b.trailingExpr { ExprWalker.visit(t) { pending += nestedBlocks($0) } }
+        }
+        return out
+    }
+
+    /// Blocks directly inside an expression. `ExprWalker` reaches nested expressions; statements of these blocks
+    /// are collected by `allStatements` (a block may be reached twice, which only repeats a diagnostic).
+    private static func nestedBlocks(_ expr: Expr) -> [BlockExpr] {
+        switch expr {
+            case .block(let b), .closure(_, let b): return [b]
+            case .ifExpr(_, let t, let e): return [t] + (e.map { [$0] } ?? [])
+            case .switchExpr(_, let arms): return arms.map(\.body)
+            case .doCatch(let body, _, let handler): return [body, handler]
+            default: return []
+        }
     }
 
     private static func checkType(
