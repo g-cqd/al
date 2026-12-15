@@ -111,11 +111,11 @@ pub linear struct NativeWindow {
 
     /// Current logical content size in points (tracks live window resize).
     pub fun contentSize(self) -> Size {
-        if !self.isValid() || self.scratch == 0 { return Size.make(width: 0.0, height: 0.0) }
+        if !self.isValid() || self.scratch == 0 { return Size(width: 0.0, height: 0.0) }
         ObjC.msg_rect0(self.contentView, "bounds", self.scratch)
         let width: f64 = UnsafeRawBuffer.load<f64>(self.scratch, at: 2)
         let height: f64 = UnsafeRawBuffer.load<f64>(self.scratch, at: 3)
-        Size.make(width: width as f32, height: height as f32)
+        Size(width: width as f32, height: height as f32)
     }
 
     /// Current HiDPI backing scale factor clamped into `[1.0, 4.0]`.

@@ -80,10 +80,10 @@ pub linear struct Framebuffer {
     pub let width: u32
     pub let height: u32
 
-    pub fun create(width: u32, height: u32) -> Framebuffer {
+    pub init(width: u32, height: u32) {
         let safeWidth: u32 = width > 0 && width <= 16_384 ? width : 1
         let safeHeight: u32 = height > 0 && height <= 16_384 ? height : 1
-        Framebuffer(
+        Self(
             pixels: allocateZeroed((safeWidth as u64) * (safeHeight as u64), stride: 4),
             width: safeWidth,
             height: safeHeight
@@ -165,7 +165,7 @@ pub linear struct Framebuffer {
         let y0: i32 = Framebuffer.clampI64ToI32(FloatMath.roundToInt32(FloatMath.floor(y - pad)) as i64, lower: loY, upper: fbH)
         let x1: i32 = Framebuffer.clampI64ToI32(FloatMath.roundToInt32(FloatMath.ceil(x + w + pad)) as i64, lower: 0, upper: hiX)
         let y1: i32 = Framebuffer.clampI64ToI32(FloatMath.roundToInt32(FloatMath.ceil(y + h + pad)) as i64, lower: 0, upper: hiY)
-        IntegerRect.make(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
+        IntegerRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
     }
 
     private fun drawCommand(self, _ displayList: DisplayList, _ index: u32, damage: IntegerRect, scale: f32) -> u64 {
@@ -277,16 +277,16 @@ pub linear struct Framebuffer {
 
 suite "al.std.ui.raster headless CPU SDF rasterizer" {
     test "draws squircle, enforces embedded clip scissor, and renders glyphs deterministically" {
-        let displayList: DisplayList = DisplayList.create(capacity: 16)
-        let framebuffer: Framebuffer = Framebuffer.create(width: 64, height: 64)
+        let displayList: DisplayList = DisplayList(capacity: 16)
+        let framebuffer: Framebuffer = Framebuffer(width: 64, height: 64)
         defer {
             displayList.release()
             framebuffer.release()
         }
         displayList.reset(width: 64.0, height: 64.0)
-        displayList.pushClip(Rect.make(x: 8.0, y: 8.0, width: 32.0, height: 48.0))
+        displayList.pushClip(Rect(x: 8.0, y: 8.0, width: 32.0, height: 48.0))
         let _ok: bool = displayList.squircle(
-            Rect.make(x: 8.0, y: 8.0, width: 48.0, height: 48.0),
+            Rect(x: 8.0, y: 8.0, width: 48.0, height: 48.0),
             color: 0x0A84_FFFF,
             radius: 12.0
         )
@@ -295,7 +295,7 @@ suite "al.std.ui.raster headless CPU SDF rasterizer" {
         framebuffer.clear(0x1C1C_1EFF)
         let shaded: u64 = framebuffer.draw(
             displayList,
-            damage: IntegerRect.make(x: 0, y: 0, width: 64, height: 64),
+            damage: IntegerRect(x: 0, y: 0, width: 64, height: 64),
             scale: 1.0
         )
         shaded > 0

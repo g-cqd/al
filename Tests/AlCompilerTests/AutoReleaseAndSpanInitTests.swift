@@ -21,9 +21,11 @@ struct AutoReleaseAndSpanInitTests {
                 Tracked(id: id, log_ptr: log_ptr)
             }
 
-            pub fun release(move self) spec { effects unsafe } {
-                let prev: u64 = RawBuf.load_u64(self.log_ptr, at: 0)
-                RawBuf.store_u64(self.log_ptr, at: 0, prev *% 10 +% self.id)
+            pub fun release(move self) {
+                unsafe {
+                    let prev: u64 = RawBuf.load_u64(self.log_ptr, at: 0)
+                    RawBuf.store_u64(self.log_ptr, at: 0, prev *% 10 +% self.id)
+                }
             }
         }
 

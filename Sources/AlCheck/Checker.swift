@@ -56,6 +56,8 @@ public enum Checker {
         var diagnostics: [CheckDiagnostic] = []
         /// Qualified keys of every function the checker resolved a call to in this body (call graph edges).
         var resolvedCallees: Set<String> = []
+        var resolvedUnguardedCallees: Set<String> = []
+        var inUnsafeBlock: Bool = false
 
         mutating func error(_ message: String) {
             diagnostics.append(CheckDiagnostic(message: message, functionName: fnName))
@@ -251,8 +253,6 @@ public enum Checker {
             enumNames: meta.enumNames,
             into: &meta.diagnostics
         )
-        checkResourceEffectContracts(module: module, into: &meta.diagnostics)
-
         let tables = buildModuleTables(from: meta)
         let desugaredModule = desugarAndSynthesizeAutoRelease(
             module: module,
@@ -263,26 +263,22 @@ public enum Checker {
         let checkableFns =
             collectCheckableFunctions(from: desugaredModule.declarations, specialized: specializedStructs)
             + specializedFunctions.map { (qualified: $0.name, enclosing: nil as String?, fn: $0) }
-        var callEdges: [String: Set<String>] = [:]
-        for item in checkableFns where !item.fn.isNative {
-            var ctx = makeContext(
-                fn: item.fn,
-                qualifiedName: item.qualified,
-                enclosingType: item.enclosing,
-                policy: desugaredModule.policy,
-                tables: tables
-            )
-            if isLocalFunction(item.qualified, localNames: localNames) {
-                ctx.foreignHiddenFields = hiddenFields
-                ctx.foreignPrivateFunctions = privateFunctions
-            }
-            checkFunctionHeader(item.fn, module: desugaredModule, ctx: &ctx)
-            if item.fn.genericParams.isEmpty {
-                checkFunctionBodyAndLeaks(item.fn, ctx: &ctx)
-            }
-            meta.diagnostics.append(contentsOf: ctx.diagnostics)
-            callEdges[item.qualified, default: []].formUnion(ctx.resolvedCallees)
-        }
+        let (callEdges, unguardedCallEdges) = checkFunctionBodies(
+            checkableFns,
+            module: desugaredModule,
+            tables: tables,
+            visibility: (localNames, hiddenFields, privateFunctions),
+            into: &meta.diagnostics
+        )
+
+        checkResourceEffectContracts(
+            module: desugaredModule,
+            specializedStructs: specializedStructs,
+            specializedFunctions: specializedFunctions,
+            resolvedCallEdges: callEdges,
+            resolvedUnguardedCallees: unguardedCallEdges,
+            into: &meta.diagnostics
+        )
 
         meta.diagnostics += safetyDiagnostics(desugaredModule, checkableFns, specializedStructs, specializedFunctions)
 
@@ -302,6 +298,38 @@ public enum Checker {
 }
 
 extension Checker {
+    private static func checkFunctionBodies(
+        _ checkableFns: [(qualified: String, enclosing: String?, fn: FunctionDecl)],
+        module: ModuleFile,
+        tables: ModuleTables,
+        visibility: (localNames: Set<String>, hiddenFields: [String: Set<String>], privateFunctions: Set<String>),
+        into diagnostics: inout [CheckDiagnostic]
+    ) -> (callEdges: [String: Set<String>], unguardedCallEdges: [String: Set<String>]) {
+        var callEdges: [String: Set<String>] = [:]
+        var unguardedCallEdges: [String: Set<String>] = [:]
+        for item in checkableFns where !item.fn.isNative {
+            var ctx = makeContext(
+                fn: item.fn,
+                qualifiedName: item.qualified,
+                enclosingType: item.enclosing,
+                policy: module.policy,
+                tables: tables
+            )
+            if isLocalFunction(item.qualified, localNames: visibility.localNames) {
+                ctx.foreignHiddenFields = visibility.hiddenFields
+                ctx.foreignPrivateFunctions = visibility.privateFunctions
+            }
+            checkFunctionHeader(item.fn, module: module, ctx: &ctx)
+            if item.fn.genericParams.isEmpty {
+                checkFunctionBodyAndLeaks(item.fn, ctx: &ctx)
+            }
+            diagnostics.append(contentsOf: ctx.diagnostics)
+            callEdges[item.qualified, default: []].formUnion(ctx.resolvedCallees)
+            unguardedCallEdges[item.qualified, default: []].formUnion(ctx.resolvedUnguardedCallees)
+        }
+        return (callEdges, unguardedCallEdges)
+    }
+
     static func collectDeclarationMetadata(_ decl: Decl, into meta: inout ModuleMetadata) {
         switch decl {
             case .structDecl(let s):

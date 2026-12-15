@@ -19,9 +19,17 @@ extension Checker {
     /// - `effects no_recursion`: uses `DirectedGraphAnalyzer` (Tarjan SCC) to forbid direct or mutual recursion.
     static func checkResourceEffectContracts(
         module: ModuleFile,
+        specializedStructs: [StructDecl] = [],
+        specializedFunctions: [FunctionDecl] = [],
+        resolvedCallEdges: [String: Set<String>] = [:],
+        resolvedUnguardedCallees: [String: Set<String>] = [:],
         into diagnostics: inout [CheckDiagnostic]
     ) {
-        let functions = collectEffectFunctions(in: module)
+        let functions = collectEffectFunctions(
+            in: module,
+            specializedStructs: specializedStructs,
+            specializedFunctions: specializedFunctions
+        )
         let knownNames = Set(functions.map(\.name))
         let unsafeNames = Set(
             functions.compactMap { $0.fn.spec?.effects.contains(.unsafe) == true ? $0.name : nil }
@@ -49,6 +57,21 @@ extension Checker {
                 state.firstAlloc = "effects alloc"
             }
             collectCallsAndAllocs(in: item.fn.body, state: &state)
+            if let resolved = resolvedCallEdges[item.name] {
+                for callee in resolved.sorted() {
+                    if knownNames.contains(callee) { state.calls.insert(callee) }
+                    if unsafeNames.contains(callee), state.firstUnsafePrimitive == nil {
+                        state.firstUnsafePrimitive = callee
+                    }
+                }
+            }
+            if let unguarded = resolvedUnguardedCallees[item.name] {
+                for callee in unguarded.sorted() where unsafeNames.contains(callee) {
+                    if state.firstUnguardedUnsafePrimitive == nil {
+                        state.firstUnguardedUnsafePrimitive = callee
+                    }
+                }
+            }
             callGraph[item.name] = state.calls.sorted()
             if let site = state.firstAlloc { directAllocSites[item.name] = site }
             if let raw = state.firstUnsafePrimitive { directUnsafeSites[item.name] = raw }
@@ -210,7 +233,9 @@ extension Checker {
     }
 
     private static func collectEffectFunctions(
-        in module: ModuleFile
+        in module: ModuleFile,
+        specializedStructs: [StructDecl] = [],
+        specializedFunctions: [FunctionDecl] = []
     ) -> [EffectFnItem] {
         var functions: [EffectFnItem] = []
         for (idx, decl) in module.declarations.enumerated() {
@@ -253,6 +278,17 @@ extension Checker {
                     }
                 default: break
             }
+        }
+        for s in specializedStructs {
+            let localStruct = s.isLocal && !s.isImportedSpecialization
+            for m in s.methods where !m.isNative {
+                functions.append(
+                    EffectFnItem(name: "\(s.name).\(m.name)", enclosing: s.name, fn: m, isLocal: localStruct)
+                )
+            }
+        }
+        for fn in specializedFunctions where !fn.isNative {
+            functions.append(EffectFnItem(name: fn.name, enclosing: nil, fn: fn, isLocal: false))
         }
         return functions
     }

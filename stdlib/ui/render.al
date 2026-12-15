@@ -42,9 +42,9 @@ pub linear struct DisplayList {
     let maxCapacity: u32
 
     /// Creates a new linear `DisplayList` with room for `capacity` draw commands (clamped to `[1, 1_048_576]`).
-    pub fun create(capacity: u32) -> DisplayList {
+    pub init(capacity: u32) {
         let safeCap: u32 = capacity == 0 ? 1 : (capacity > 1_048_576 ? 1_048_576 : capacity)
-        let list: DisplayList = DisplayList(
+        let list: DisplayList = Self(
             buffer: allocateZeroed(safeCap as u64, stride: 64),
             clips: allocateZeroed(33, stride: 16),
             metadata: allocateZeroed(16, stride: 1),
@@ -100,7 +100,7 @@ pub linear struct DisplayList {
     /// Current active scissor rectangle.
     pub fun currentClip(self) -> Rect {
         let base: u64 = (self.clipDepth() as u64) *% 4
-        Rect.make(
+        Rect(
             x: UnsafeRawBuffer.load<f32>(self.clips, at: base),
             y: UnsafeRawBuffer.load<f32>(self.clips, at: base +% 1),
             width: UnsafeRawBuffer.load<f32>(self.clips, at: base +% 2),
@@ -233,17 +233,17 @@ pub struct UIShader {
 
 suite "al.std.ui.render linear DisplayList and clip stack" {
     test "records rects, squircles, gradients, glyphs, and intersects clips cleanly" {
-        let displayList: DisplayList = DisplayList.create(capacity: 16)
+        let displayList: DisplayList = DisplayList(capacity: 16)
         defer { displayList.release() }
         displayList.reset(width: 800.0, height: 600.0)
         let ok1: bool = displayList.squircle(
-            Rect.make(x: 10.0, y: 10.0, width: 120.0, height: 48.0),
+            Rect(x: 10.0, y: 10.0, width: 120.0, height: 48.0),
             color: 0x0A84_FFFF,
             radius: 12.0
         )
-        displayList.pushClip(Rect.make(x: 0.0, y: 0.0, width: 100.0, height: 100.0))
+        displayList.pushClip(Rect(x: 0.0, y: 0.0, width: 100.0, height: 100.0))
         let ok2: bool = displayList.glyph(
-            Rect.make(x: 20.0, y: 20.0, width: 10.0, height: 14.0),
+            Rect(x: 20.0, y: 20.0, width: 10.0, height: 14.0),
             color: 0xFFFF_FFFF,
             atlasX: 8,
             atlasY: 32,

@@ -11,15 +11,15 @@ pub struct ProposedSize {
     pub let width: f32
     pub let height: f32
 
-    pub fun make(width: f32, height: f32) -> ProposedSize {
-        ProposedSize(
+    pub init(width: f32, height: f32) {
+        Self(
             width: FloatMath.max(FloatMath.sanitize(width, fallback: 0.0), 0.0),
             height: FloatMath.max(FloatMath.sanitize(height, fallback: 0.0), 0.0)
         )
     }
 
     pub fun inset(self, dx: f32, dy: f32) -> ProposedSize {
-        ProposedSize.make(width: self.width - 2.0 * dx, height: self.height - 2.0 * dy)
+        ProposedSize(width: self.width - 2.0 * dx, height: self.height - 2.0 * dy)
     }
 }
 
@@ -126,7 +126,7 @@ suite "al.std.ui.layout single-pass VStack and HStack placement" {
         heights[1] = 30.0
         heights[2] = 40.0
         let totalHeight: f32 = StackLayout.placeVStack(
-            bounds: Rect.make(x: 10.0, y: 20.0, width: 300.0, height: 200.0),
+            bounds: Rect(x: 10.0, y: 20.0, width: 300.0, height: 200.0),
             spacing: 8.0,
             alignment: .center,
             widths,

@@ -13,8 +13,8 @@ pub struct SpringParameters {
     pub let stiffness: f32
     pub let damping: f32
 
-    pub fun make(mass: f32, stiffness: f32, damping: f32) -> SpringParameters {
-        SpringParameters(
+    pub init(mass: f32, stiffness: f32, damping: f32) {
+        Self(
             mass: FloatMath.max(FloatMath.sanitize(mass, fallback: 1.0), 0.0001),
             stiffness: FloatMath.max(FloatMath.sanitize(stiffness, fallback: 100.0), 0.0001),
             damping: FloatMath.max(FloatMath.sanitize(damping, fallback: 15.0), 0.0)
@@ -26,7 +26,7 @@ pub struct SpringParameters {
         let period: f32 = FloatMath.max(FloatMath.sanitize(response, fallback: 0.35), 0.01)
         let fraction: f32 = FloatMath.max(FloatMath.sanitize(dampingFraction, fallback: 1.0), 0.0)
         let omega: f32 = 2.0 * FloatMath.pi() / period
-        SpringParameters.make(mass: 1.0, stiffness: omega * omega, damping: 2.0 * fraction * omega)
+        SpringParameters(mass: 1.0, stiffness: omega * omega, damping: 2.0 * fraction * omega)
     }
 
     pub fun naturalFrequency(self) -> f32 { FloatMath.sqrt(self.stiffness / self.mass) }
@@ -94,11 +94,11 @@ pub struct Spring {
     pub var initialVelocity: f32
     pub var elapsed: f32
 
-    pub fun create(_ parameters: SpringParameters, from start: f32, to target: f32, velocity: f32 = 0.0) -> Spring {
+    pub init(_ parameters: SpringParameters, from start: f32, to target: f32, velocity: f32 = 0.0) {
         let safeStart: f32 = FloatMath.sanitize(start, fallback: 0.0)
         let safeTarget: f32 = FloatMath.sanitize(target, fallback: 0.0)
         let safeVelocity: f32 = FloatMath.sanitize(velocity, fallback: 0.0)
-        Spring(
+        Self(
             mass: parameters.mass,
             stiffness: parameters.stiffness,
             damping: parameters.damping,
@@ -110,7 +110,7 @@ pub struct Spring {
     }
 
     pub fun parameters(self) -> SpringParameters {
-        SpringParameters.make(mass: self.mass, stiffness: self.stiffness, damping: self.damping)
+        SpringParameters(mass: self.mass, stiffness: self.stiffness, damping: self.damping)
     }
 
     pub fun value(self) -> f32 {
@@ -168,7 +168,7 @@ pub struct Spring {
 suite "al.std.ui.animation analytical spring physics" {
     test "spring converges smoothly and preserves velocity across retarget" {
         let params: SpringParameters = SpringParameters.response(0.3, dampingFraction: 0.85)
-        var spring: Spring = Spring.create(params, from: 0.0, to: 100.0)
+        var spring: Spring = Spring(params, from: 0.0, to: 100.0)
         let positionBefore: f32 = spring.step(deltaTime: 0.05)
         let velocityBefore: f32 = spring.velocity()
         spring.retarget(to: 200.0)

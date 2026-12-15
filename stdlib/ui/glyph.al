@@ -164,7 +164,7 @@ pub struct GlyphAtlas {
                 let atlasX: u32 = ((byte as u32) & 15) * 8
                 let atlasY: u32 = ((byte as u32) >> 4) * 8
                 let _ok: bool = displayList.glyph(
-                    Rect.make(x: cursorX, y: y, width: glyphWidth, height: glyphHeight),
+                    Rect(x: cursorX, y: y, width: glyphWidth, height: glyphHeight),
                     color: color,
                     atlasX: atlasX,
                     atlasY: atlasY,
@@ -187,7 +187,7 @@ pub struct GlyphAtlas {
         var magnitude: u64 = value as u64
         if value < 0 {
             let _minus: bool = displayList.glyph(
-                Rect.make(x: cursorX, y: y, width: glyphWidth, height: glyphHeight),
+                Rect(x: cursorX, y: y, width: glyphWidth, height: glyphHeight),
                 color: color,
                 atlasX: 13 * 8,
                 atlasY: 2 * 8,
@@ -216,7 +216,7 @@ pub struct GlyphAtlas {
             let atlasX: u32 = ((byte as u32) & 15) * 8
             let atlasY: u32 = ((byte as u32) >> 4) * 8
             let _ok: bool = displayList.glyph(
-                Rect.make(x: cursorX, y: y, width: glyphWidth, height: glyphHeight),
+                Rect(x: cursorX, y: y, width: glyphWidth, height: glyphHeight),
                 color: color,
                 atlasX: atlasX,
                 atlasY: atlasY,
@@ -231,7 +231,7 @@ pub struct GlyphAtlas {
 
 suite "al.std.ui.glyph bitmap font and text emission" {
     test "populates atlas, records scaled glyph quads, and handles i64.min without overflow" {
-        let displayList: DisplayList = DisplayList.create(capacity: 64)
+        let displayList: DisplayList = DisplayList(capacity: 64)
         defer { displayList.release() }
         let textWidth: f32 = GlyphAtlas.drawText(displayList, "AL UI", x: 10.0, y: 10.0, scale: 2.0, color: 0xFFFF_FFFF)
         let intWidth: f32 = GlyphAtlas.drawInt(displayList, 42, x: 10.0, y: 30.0, scale: 2.0, color: 0x0A84_FFFF)

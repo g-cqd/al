@@ -342,7 +342,10 @@ extension Checker {
             let shown = name.firstRange(of: "__ov").map { String(name[..<$0.lowerBound]) } ?? name
             ctx.error("'\(shown)' is private to the module that declares it")
         }
-        if ctx.fnSigs[name] != nil { ctx.resolvedCallees.insert(name) }
+        if ctx.fnSigs[name] != nil {
+            ctx.resolvedCallees.insert(name)
+            if !ctx.inUnsafeBlock { ctx.resolvedUnguardedCallees.insert(name) }
+        }
         checkCallIFCAndThrowing(name: name, argTypes: argTypes, anySecretArg: anySecretArg, ctx: &ctx)
         checkArgumentCategories(name: name, args: args, argTypes: argTypes, ctx: &ctx)
         if ctx.consumingMethods.contains(name), case .member(.ident(let receiver), _) = callee {

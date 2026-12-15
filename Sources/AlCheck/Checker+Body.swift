@@ -6,9 +6,12 @@ extension Checker {
         // A binding declared inside the block (`let x` shadowing an outer `var x`) ends with it.
         let savedImmutable = ctx.immutableBindings
         let savedConcurrentMutable = ctx.concurrentOuterMutable
+        let savedInUnsafe = ctx.inUnsafeBlock
+        if block.isUnsafe { ctx.inUnsafeBlock = true }
         defer {
             ctx.immutableBindings = savedImmutable
             ctx.concurrentOuterMutable = savedConcurrentMutable
+            ctx.inUnsafeBlock = savedInUnsafe
         }
         var localDefers: [(onError: Bool, body: BlockExpr)] = []
         for stmt in block.statements {
@@ -349,9 +352,19 @@ extension Checker {
         {
             return constSig.returnType
         }
-        if ctx.fnSigs[name] != nil || ctx.structLayouts[name] != nil || ctx.enumLayouts[name] != nil
+        if ctx.fnSigs[name] != nil {
+            ctx.resolvedCallees.insert(name)
+            if !ctx.inUnsafeBlock { ctx.resolvedUnguardedCallees.insert(name) }
+            return .i32
+        }
+        if let enc = ctx.enclosingType, ctx.fnSigs["\(enc).\(name)"] != nil {
+            let qualified = "\(enc).\(name)"
+            ctx.resolvedCallees.insert(qualified)
+            if !ctx.inUnsafeBlock { ctx.resolvedUnguardedCallees.insert(qualified) }
+            return .i32
+        }
+        if ctx.structLayouts[name] != nil || ctx.enumLayouts[name] != nil
             || ctx.linearTypes.contains(name) || builtinNamespaces.contains(name)
-            || (ctx.enclosingType.map { ctx.fnSigs["\($0).\(name)"] != nil } ?? false)
         {
             return .i32
         }
@@ -392,6 +405,11 @@ extension Checker {
         }
         if case .ident(let owner) = base, let constSig = ctx.fnSigs["\(owner).__const_\(name)"] {
             return constSig.returnType
+        }
+        if case .ident(let owner) = base, ctx.env[owner] == nil, ctx.fnSigs["\(owner).\(name)"] != nil {
+            let qualified = "\(owner).\(name)"
+            ctx.resolvedCallees.insert(qualified)
+            if !ctx.inUnsafeBlock { ctx.resolvedUnguardedCallees.insert(qualified) }
         }
         let baseTy = checkExpr(base, ctx: &ctx)
         if name == "count", case .span = baseTy { return .usize }

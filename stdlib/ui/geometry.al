@@ -114,8 +114,8 @@ pub struct IntegerRect {
     pub let width: i32
     pub let height: i32
 
-    pub fun make(x: i32, y: i32, width: i32, height: i32) -> IntegerRect {
-        IntegerRect(x: x, y: y, width: FixedPoint.nonNegative(width), height: FixedPoint.nonNegative(height))
+    pub init(x: i32, y: i32, width: i32, height: i32) {
+        Self(x: x, y: y, width: FixedPoint.nonNegative(width), height: FixedPoint.nonNegative(height))
     }
 
     pub fun isEmpty(self) -> bool { self.width <= 0 || self.height <= 0 }
@@ -134,7 +134,7 @@ pub struct IntegerRect {
         let y1: i64 = ay1 > by1 ? ay1 : by1
         let w: i64 = x1 - x0 > 67_108_864 ? 67_108_864 : x1 - x0
         let h: i64 = y1 - y0 > 67_108_864 ? 67_108_864 : y1 - y0
-        IntegerRect.make(x: x0 as i32, y: y0 as i32, width: w as i32, height: h as i32)
+        IntegerRect(x: x0 as i32, y: y0 as i32, width: w as i32, height: h as i32)
     }
 }
 
@@ -149,8 +149,8 @@ pub struct Size {
     pub let width: f32
     pub let height: f32
 
-    pub fun make(width: f32, height: f32) -> Size {
-        Size(
+    pub init(width: f32, height: f32) {
+        Self(
             width: FloatMath.max(FloatMath.sanitize(width, fallback: 0.0), 0.0),
             height: FloatMath.max(FloatMath.sanitize(height, fallback: 0.0), 0.0)
         )
@@ -164,8 +164,8 @@ pub struct Rect {
     pub let width: f32
     pub let height: f32
 
-    pub fun make(x: f32, y: f32, width: f32, height: f32) -> Rect {
-        Rect(
+    pub init(x: f32, y: f32, width: f32, height: f32) {
+        Self(
             x: FloatMath.sanitize(x, fallback: 0.0),
             y: FloatMath.sanitize(y, fallback: 0.0),
             width: FloatMath.max(FloatMath.sanitize(width, fallback: 0.0), 0.0),
@@ -181,7 +181,7 @@ pub struct Rect {
     }
 
     pub fun inset(self, dx: f32, dy: f32) -> Rect {
-        Rect.make(x: self.x + dx, y: self.y + dy, width: self.width - 2.0 * dx, height: self.height - 2.0 * dy)
+        Rect(x: self.x + dx, y: self.y + dy, width: self.width - 2.0 * dx, height: self.height - 2.0 * dy)
     }
 }
 
@@ -213,7 +213,7 @@ pub struct Color8 {
 
 suite "al.std.ui.geometry proven geometry and RGBA8 color" {
     test "FixedPoint, Extent, Rect, and Color8 invariants" {
-        let rect: Rect = Rect.make(x: 10.0, y: 20.0, width: 100.0, height: 40.0)
+        let rect: Rect = Rect(x: 10.0, y: 20.0, width: 100.0, height: 40.0)
         FixedPoint.fromPoints(16) == 1024
             && Extent.overlap(0, 100, 60, 80) == 40
             && Extent.contains(50, origin: 10, length: 41)
