@@ -32,7 +32,10 @@ private struct QPACKCursor {
 /// RFC 9204 QPACK static table + field section codec (`proven`, zero heap, zero recursion).
 pub struct QPACKCodec {
     private fun copyLiteral(_ src: Span<u8>, mut dst: Span<u8>, at dstOffset: usize) -> HPACKHuffmanResult
-    spec { effects no_alloc, no_recursion; requires dstOffset <= 1_000_000 && dstOffset <= dst.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires dstOffset <= 1_000_000 && dstOffset <= dst.count
+    } {
         if src.count > (dst.count -% dstOffset) { return HPACKHuffmanResult(ok: false, written: 0) }
         for i in 0..src.count { dst[dstOffset +% i] = src[i] }
         HPACKHuffmanResult(ok: true, written: src.count)
@@ -40,7 +43,10 @@ pub struct QPACKCodec {
 
     /// Writes RFC 9204 Appendix A static table header name for key HTTP/3 indices `0..98`.
     pub fun writeStaticName(_ idx: u32, mut out: Span<u8>, at off: usize) -> HPACKHuffmanResult
-    spec { effects no_alloc, no_recursion; requires off <= 1_000_000 && off <= out.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires off <= 1_000_000 && off <= out.count
+    } {
         switch idx {
             case 0 { QPACKCodec.copyLiteral(":authority", mut out, at: off) }
             case 1 { QPACKCodec.copyLiteral(":path", mut out, at: off) }
@@ -62,7 +68,10 @@ pub struct QPACKCodec {
     }
 
     private fun writeStaticValueLow(_ idx: u32, mut out: Span<u8>, at off: usize) -> HPACKHuffmanResult
-    spec { effects no_alloc, no_recursion; requires off <= 1_000_000 && off <= out.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires off <= 1_000_000 && off <= out.count
+    } {
         switch idx {
             case 0, 5, 6 { HPACKHuffmanResult(ok: true, written: 0) }
             case 1 { QPACKCodec.copyLiteral("/", mut out, at: off) }
@@ -95,7 +104,10 @@ pub struct QPACKCodec {
     }
 
     private fun writeStaticValueHigh(_ idx: u32, mut out: Span<u8>, at off: usize) -> HPACKHuffmanResult
-    spec { effects no_alloc, no_recursion; requires off <= 1_000_000 && off <= out.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires off <= 1_000_000 && off <= out.count
+    } {
         switch idx {
             case 44 { QPACKCodec.copyLiteral("application/dns-message", mut out, at: off) }
             case 45 { QPACKCodec.copyLiteral("application/javascript", mut out, at: off) }
@@ -124,7 +136,10 @@ pub struct QPACKCodec {
 
     /// Writes RFC 9204 Appendix A static table header value for every supported static index (never silences unknown entries!).
     pub fun writeStaticValue(_ idx: u32, mut out: Span<u8>, at off: usize) -> HPACKHuffmanResult
-    spec { effects no_alloc, no_recursion; requires off <= 1_000_000 && off <= out.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires off <= 1_000_000 && off <= out.count
+    } {
         idx <= 41
             ? QPACKCodec.writeStaticValueLow(idx, mut out, at: off)
             : QPACKCodec.writeStaticValueHigh(idx, mut out, at: off)
@@ -132,13 +147,22 @@ pub struct QPACKCodec {
 
     /// Writes the 2-byte zero-dynamic-table QPACK Field Section Prefix (`RIC=0, DeltaBase=0`).
     pub fun encodePrefixZero(mut out: Span<u8>, at offset: usize) -> usize
-    spec { effects no_alloc, no_recursion; requires offset <= 1_000_000 && offset + 2 <= out.count; ensures result == 2 } {
-        out[offset] = 0; out[offset + 1] = 0; 2
+    spec {
+        effects no_alloc, no_recursion
+        requires offset <= 1_000_000 && offset + 2 <= out.count
+        ensures result == 2
+    } {
+        out[offset] = 0
+        out[offset + 1] = 0
+        2
     }
 
     /// Encodes a Static Indexed Field Line (`§4.5.2`, `11xxxxxx`, 6-bit prefix).
     pub fun encodeStaticIndexed(mut out: Span<u8>, at offset: usize, staticIndex: u32) -> usize
-    spec { effects no_alloc, no_recursion; requires staticIndex <= 98 && offset <= 1_000_000 && offset + 8 <= out.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires staticIndex <= 98 && offset <= 1_000_000 && offset + 8 <= out.count
+    } {
         HPACK.encodeInteger(mut out, at: offset, prefixByte: 0xC0, prefixBits: 6, value: staticIndex as u64)
     }
 
@@ -161,14 +185,20 @@ pub struct QPACKCodec {
         mut cur: QPACKCursor, nameStart: usize, nameLen: usize, valStart: usize, valLen: usize,
         maxHeaderListSize: u64, mut outHeaderMeta: Span<u32>
     ) -> bool
-    spec { effects no_alloc, no_recursion; requires cur.headerCount < outHeaderMeta.count / 5 && outHeaderMeta.count <= 65_536 } {
+    spec {
+        effects no_alloc, no_recursion
+        requires cur.headerCount < outHeaderMeta.count / 5 && outHeaderMeta.count <= 65_536
+    } {
         let cost: u64 = (nameLen as u64) +% (valLen as u64) +% 32
         if cur.headerListBytes +% cost > maxHeaderListSize { return false }
         cur.headerListBytes = cur.headerListBytes +% cost
         cur.arenaUsed = valStart +% valLen
         let b: usize = cur.headerCount * 5
-        outHeaderMeta[b] = nameStart as u32; outHeaderMeta[b + 1] = nameLen as u32
-        outHeaderMeta[b + 2] = valStart as u32; outHeaderMeta[b + 3] = valLen as u32; outHeaderMeta[b + 4] = 0
+        outHeaderMeta[b] = nameStart as u32
+        outHeaderMeta[b + 1] = nameLen as u32
+        outHeaderMeta[b + 2] = valStart as u32
+        outHeaderMeta[b + 3] = valLen as u32
+        outHeaderMeta[b + 4] = 0
         cur.headerCount = cur.headerCount +% 1
         true
     }
@@ -272,7 +302,10 @@ pub struct QPACKCodec {
     pub fun decodeFieldSection(
         _ wire: Span<u8>, length wireLen: usize, maxHeaderListSize: u64, mut outMeta: Span<u32>, mut arena: Span<u8>
     ) -> QPACKDecodeResult
-    spec { effects no_alloc, no_recursion; requires wireLen <= 65_536 && wireLen <= wire.count && outMeta.count <= 65_536 && arena.count <= 1_000_000 } {
+    spec {
+        effects no_alloc, no_recursion
+        requires wireLen <= 65_536 && wireLen <= wire.count && outMeta.count <= 65_536 && arena.count <= 1_000_000
+    } {
         // RFC 9204 §4.5.1: when Required Insert Count == 0, Sign bit MUST be 0 and Delta Base MUST be 0 (wire[1] == 0)!
         if wireLen < 2 || wire[0] != 0 || wire[1] != 0 {
             return QPACKDecodeResult(ok: false, headerCount: 0, arenaUsed: 0, headerListBytes: 0)
@@ -301,7 +334,8 @@ test "QPACKCodec encodes & decodes RFC 9204 static + Huffman literal request and
     p = p +% QPACKCodec.encodeStaticIndexed(mut wire, at: p, staticIndex: 1)  // :path: /
     p = p +% QPACKCodec.encodeStaticNameLiteral(mut wire, at: p, staticIndex: 0, value: "quic.example.com", useHuffman: true)
 
-    var meta = Span<u32>(capacity: 40); var arena = Span<u8>(capacity: 256)
+    var meta = Span<u32>(capacity: 40)
+    var arena = Span<u8>(capacity: 256)
     let res: QPACKDecodeResult = QPACKCodec.decodeFieldSection(wire, length: p, maxHeaderListSize: 4096, mut meta, mut arena)
     let bomb: QPACKDecodeResult = QPACKCodec.decodeFieldSection(wire, length: p, maxHeaderListSize: 64, mut meta, mut arena)
     wire[0] = 1 // Non-zero Required Insert Count MUST fail when dynamic table disabled!

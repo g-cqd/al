@@ -41,10 +41,17 @@ pub struct SemAstAudit {
         let n: usize = tbl[0] as usize
         for i in 0..n {
             let b: usize = 1 +% (i *% 2)
-            if b +% 1 < tbl.count && tbl[b] == h { tbl[b +% 1] = tbl[b +% 1] | (m as u32); return }
+            if b +% 1 < tbl.count && tbl[b] == h {
+                tbl[b +% 1] = tbl[b +% 1] | (m as u32)
+                return
+            }
         }
         let b: usize = 1 +% (n *% 2)
-        if b +% 1 < tbl.count { tbl[b] = h; tbl[b +% 1] = m as u32; tbl[0] = (n +% 1) as u32 }
+        if b +% 1 < tbl.count {
+            tbl[b] = h
+            tbl[b +% 1] = m as u32
+            tbl[0] = (n +% 1) as u32
+        }
     }
 
     private fun isUnaryKind(_ k: u32) -> bool { k == 35 || k == 40 || k == 41 || k == 44 }
@@ -114,7 +121,8 @@ pub struct SemAstAudit {
         mut tbl: Span<u32>, retQual: u8, st: u32, depth: u32
     ) -> usize {
         var errs: usize = (SemAstAudit.exprTaint(src, tokens, ast, extra, tbl, node: AstArena.nodeA(ast, st), depth: 0) & 5) != 0 ? 1 : 0
-        let aOff: usize = AstArena.nodeB(ast, st) as usize; let aCnt: usize = AstArena.nodeAux(ast, st) as usize
+        let aOff: usize = AstArena.nodeB(ast, st) as usize
+        let aCnt: usize = AstArena.nodeAux(ast, st) as usize
         for j in 0..aCnt {
             if aOff +% j < extra.count {
                 errs = errs +% SemAstAudit.auditBlockIfc(src, tokens, ast, extra, mut tbl, retQual: retQual, blk: AstArena.nodeB(ast, extra[aOff +% j]), depth: depth +% 1)
@@ -164,7 +172,8 @@ pub struct SemAstAudit {
         mut tbl: Span<u32>, retQual: u8, blk: u32, depth: u32
     ) -> usize {
         if blk == 0 || depth > 16 || tbl.count == 0 { return 0 }
-        let off: usize = AstArena.nodeA(ast, blk) as usize; let n: usize = AstArena.nodeB(ast, blk) as usize
+        let off: usize = AstArena.nodeA(ast, blk) as usize
+        let n: usize = AstArena.nodeB(ast, blk) as usize
         var errs: usize = 0
         for i in 0..n {
             if off +% i >= extra.count { break }
@@ -178,11 +187,16 @@ pub struct SemAstAudit {
         if bodyNode == 0 { return 0 }
         let startTok: usize = AstArena.nodeToken(ast, bodyNode) as usize
         if startTok >= tokens.count { return 0 }
-        var depth: u32 = 0; var sawOpen: bool = false
+        var depth: u32 = 0
+        var sawOpen: bool = false
         for i in startTok..tokens.count {
-            let t: u64 = tokens[i]; let k: u8 = tokenKind(t)
+            let t: u64 = tokens[i]
+            let k: u8 = tokenKind(t)
             if k == 0 { break }
-            if k == 33 { depth = depth +% 1; sawOpen = true }
+            if k == 33 {
+                depth = depth +% 1
+                sawOpen = true
+            }
             else if k == 34 {
                 if depth <= 1 { break }
                 depth = depth -% 1
@@ -204,7 +218,10 @@ pub struct SemAstAudit {
     ) -> usize {
         if tokIdx +% 1 >= tokens.count || tokenKind(tokens[tokIdx +% 1]) != 35 { return cur }
         let target: usize = SemAstAudit.lookupFnByHash(fnHashes, fnCount: fnCount, h: SemAstAudit.hashIdentTok(src, tokens, tokIdx: tokIdx as u32))
-        if target < fnCount && cur < colIdx.count { colIdx[cur] = target as u32; return cur +% 1 }
+        if target < fnCount && cur < colIdx.count {
+            colIdx[cur] = target as u32
+            return cur +% 1
+        }
         cur
     }
 
@@ -216,11 +233,16 @@ pub struct SemAstAudit {
         if bodyNode == 0 { return edgeCursor }
         let startTok: usize = AstArena.nodeToken(ast, bodyNode) as usize
         if startTok >= tokens.count { return edgeCursor }
-        var depth: u32 = 0; var sawOpen: bool = false; var cur: usize = edgeCursor
+        var depth: u32 = 0
+        var sawOpen: bool = false
+        var cur: usize = edgeCursor
         for i in startTok..tokens.count {
             let k: u8 = tokenKind(tokens[i])
             if k == 0 { break }
-            if k == 33 { depth = depth +% 1; sawOpen = true }
+            if k == 33 {
+                depth = depth +% 1
+                sawOpen = true
+            }
             else if k == 34 {
                 if depth <= 1 { break }
                 depth = depth -% 1

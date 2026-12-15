@@ -106,7 +106,10 @@ pub struct SemAstLower {
         }
         if sk == SemLowerKind.deferStmt() {
             let dc: usize = deferState[0] as usize
-            if dc < 32 { defers[dc] = SemExprLower.readA(ast, sid); deferState[0] = (dc + 1) as u64 }
+            if dc < 32 {
+                defers[dc] = SemExprLower.readA(ast, sid)
+                deferState[0] = (dc + 1) as u64
+            }
             return 0xFFFF_FFFF
         }
         if sk == SemLowerKind.returnStmt() || sk == SemLowerKind.throwStmt() {

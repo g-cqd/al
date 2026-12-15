@@ -83,7 +83,10 @@ pub struct HTTP09 {
         requires plen <= path.count && plen <= 8_192 && plen + 6 <= out.count
         ensures  result == plen + 6
     } {
-        out[0] = 71; out[1] = 69; out[2] = 84; out[3] = 32 // "GET "
+        out[0] = 71
+        out[1] = 69
+        out[2] = 84
+        out[3] = 32 // "GET "
         for i in 0..plen { out[4 + i] = path[i] }
         out[4 + plen] = 13 // '\r'
         out[5 + plen] = 10 // '\n'
@@ -104,7 +107,12 @@ pub struct HTTP09 {
 
 test "Http09 enforces opt-in gate, parses GET /index and rejects HTTP/1.1 line" {
     var path = Span<u8>(capacity: 6)
-    path[0]=47;path[1]=105;path[2]=110;path[3]=100;path[4]=101;path[5]=120 // "/index"
+    path[0]=47
+    path[1]=105
+    path[2]=110
+    path[3]=100
+    path[4]=101
+    path[5]=120 // "/index"
     var request = Span<u8>(capacity: 32)
     let responseLength: usize = HTTP09.writeClientRequest(path, pathLength: 6, mut request)
 
@@ -113,7 +121,15 @@ test "Http09 enforces opt-in gate, parses GET /index and rejects HTTP/1.1 line" 
 
     // "GET / HTTP/1.1\r\n" has a second space -> must be rejected by Http09!
     var h1 = Span<u8>(capacity: 16)
-    h1[0]=71;h1[1]=69;h1[2]=84;h1[3]=32;h1[4]=47;h1[5]=32;h1[6]=72;h1[7]=13;h1[8]=10
+    h1[0]=71
+    h1[1]=69
+    h1[2]=84
+    h1[3]=32
+    h1[4]=47
+    h1[5]=32
+    h1[6]=72
+    h1[7]=13
+    h1[8]=10
     let bad: H09Request = HTTP09.parseRequest(h1, length: 9, allowHTTP09: true, maximumLine: 1024)
 
     denied.status == HTTPError.http09Disabled()

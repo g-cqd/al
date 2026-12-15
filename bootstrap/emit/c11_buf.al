@@ -84,18 +84,29 @@ pub struct C11Buf {
         if cur.count == 0 { return }
         var p: usize = cur[0] as usize
         if v < 10 {
-            if p < out.count { out[p] = (48 +% v) as u8; cur[0] = (p +% 1) as u32 }
+            if p < out.count {
+                out[p] = (48 +% v) as u8
+                cur[0] = (p +% 1) as u32
+            }
             return
         }
         if v < 100 {
             let d0: u32 = v / 10
-            if p +% 1 < out.count { out[p] = (48 +% d0) as u8; out[p +% 1] = (48 +% (v -% d0 *% 10)) as u8; cur[0] = (p +% 2) as u32 }
+            if p +% 1 < out.count {
+                out[p] = (48 +% d0) as u8
+                out[p +% 1] = (48 +% (v -% d0 *% 10)) as u8
+                cur[0] = (p +% 2) as u32
+            }
             return
         }
         if v < 1000 {
-            let d0: u32 = v / 100; let rem: u32 = v -% d0 *% 100; let d1: u32 = rem / 10
+            let d0: u32 = v / 100
+            let rem: u32 = v -% d0 *% 100
+            let d1: u32 = rem / 10
             if p +% 2 < out.count {
-                out[p] = (48 +% d0) as u8; out[p +% 1] = (48 +% d1) as u8; out[p +% 2] = (48 +% (rem -% d1 *% 10)) as u8
+                out[p] = (48 +% d0) as u8
+                out[p +% 1] = (48 +% d1) as u8
+                out[p +% 2] = (48 +% (rem -% d1 *% 10)) as u8
                 cur[0] = (p +% 3) as u32
             }
             return
@@ -105,7 +116,10 @@ pub struct C11Buf {
         for div > 0 limit 12 {
             let d: u32 = (v / div) % 10
             if d > 0 || started {
-                if p < out.count { out[p] = (48 +% d) as u8; p = p +% 1 }
+                if p < out.count {
+                    out[p] = (48 +% d) as u8
+                    p = p +% 1
+                }
                 started = true
             }
             div = div / 10

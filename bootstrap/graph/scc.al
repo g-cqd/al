@@ -97,7 +97,10 @@ pub struct SelfHostGraph {
         ensures  result <= nodeCount2 && result <= outputOrder.count
     } {
         if nodeCount2 > indeg.count || nodeCount2 > visited.count || nodeCount2 > outputOrder.count { return 0 }
-        for i in 0..nodeCount2 { indeg[i] = 0; visited[i] = 0 }
+        for i in 0..nodeCount2 {
+            indeg[i] = 0
+            visited[i] = 0
+        }
         SelfHostGraph.initializeIndegrees(nodeCount2: nodeCount2, rowPointer, colIndex, mut indeg)
 
         var written: usize = 0

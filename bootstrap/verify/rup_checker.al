@@ -40,7 +40,10 @@ pub struct RupChecker {
         if v < assign.count && assign[v] == 0 {
             assign[v] = (lit & 1) == 0 ? 1 : 2
             let ti: usize = tLength[0] as usize
-            if ti < trail.count { trail[ti] = v as u32; tLength[0] = (ti +% 1) as u32 }
+            if ti < trail.count {
+                trail[ti] = v as u32
+                tLength[0] = (ti +% 1) as u32
+            }
         }
     }
 
@@ -63,13 +66,19 @@ pub struct RupChecker {
             if i >= cnfLength || i >= cnf.count || cnf[i] == 0 { break }
             let l: u32 = cnf[i]
             let v: u8 = RupChecker.literalValue(assign, l)
-            if v == 1 { sat = true } else if v == 0 { undefCount = undefCount +% 1; unitLiteral = l }
+            if v == 1 { sat = true } else if v == 0 {
+                undefCount = undefCount +% 1
+                unitLiteral = l
+            }
             i = i +% 1
         }
         nextPosition[0] = (i +% 1) as u32
         if sat { return 0 }
         if undefCount == 0 { return 1 }
-        if undefCount == 1 { RupChecker.setLiteralTrue(mut assign, mut trail, mut tLength, unitLiteral); return 2 }
+        if undefCount == 1 {
+            RupChecker.setLiteralTrue(mut assign, mut trail, mut tLength, unitLiteral)
+            return 2
+        }
         0
     }
 

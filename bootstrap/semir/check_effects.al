@@ -22,11 +22,26 @@ use bootstrap.graph.scc
 /// Transitive effect propagation & call-graph acyclicity verifier backed by `proven` `SelfHostGraph` (`proven`).
 pub struct SemEffectCheck {
     // Effect bit constants
-    pub fun effNoAlloc() -> u64 spec { effects no_alloc, no_recursion; ensures result == 1 } { 1 }
-    pub fun effNoRecursion() -> u64 spec { effects no_alloc, no_recursion; ensures result == 2 } { 2 }
-    pub fun effConstantTime() -> u64 spec { effects no_alloc, no_recursion; ensures result == 4 } { 4 }
-    pub fun effUnsafe() -> u64 spec { effects no_alloc, no_recursion; ensures result == 8 } { 8 }
-    pub fun effAlloc() -> u64 spec { effects no_alloc, no_recursion; ensures result == 16 } { 16 }
+    pub fun effNoAlloc() -> u64 spec {
+        effects no_alloc, no_recursion
+        ensures result == 1
+    } { 1 }
+    pub fun effNoRecursion() -> u64 spec {
+        effects no_alloc, no_recursion
+        ensures result == 2
+    } { 2 }
+    pub fun effConstantTime() -> u64 spec {
+        effects no_alloc, no_recursion
+        ensures result == 4
+    } { 4 }
+    pub fun effUnsafe() -> u64 spec {
+        effects no_alloc, no_recursion
+        ensures result == 8
+    } { 8 }
+    pub fun effAlloc() -> u64 spec {
+        effects no_alloc, no_recursion
+        ensures result == 16
+    } { 16 }
     pub fun effIoCap(_ capIndex: u64) -> u64
     spec {
         effects no_alloc, no_recursion
@@ -37,12 +52,30 @@ pub struct SemEffectCheck {
     }
 
     // Diagnostic codes
-    pub fun diagOk() -> u32 spec { effects no_alloc, no_recursion; ensures result == 0 } { 0 }
-    pub fun diagNoAllocViolated() -> u32 spec { effects no_alloc, no_recursion; ensures result == 1 } { 1 }
-    pub fun diagNoRecursionViolated() -> u32 spec { effects no_alloc, no_recursion; ensures result == 2 } { 2 }
-    pub fun diagUndeclaredUnsafe() -> u32 spec { effects no_alloc, no_recursion; ensures result == 3 } { 3 }
-    pub fun diagUndeclaredIo() -> u32 spec { effects no_alloc, no_recursion; ensures result == 4 } { 4 }
-    pub fun diagNonConstantTimeCall() -> u32 spec { effects no_alloc, no_recursion; ensures result == 5 } { 5 }
+    pub fun diagOk() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 0
+    } { 0 }
+    pub fun diagNoAllocViolated() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 1
+    } { 1 }
+    pub fun diagNoRecursionViolated() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 2
+    } { 2 }
+    pub fun diagUndeclaredUnsafe() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 3
+    } { 3 }
+    pub fun diagUndeclaredIo() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 4
+    } { 4 }
+    pub fun diagNonConstantTimeCall() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 5
+    } { 5 }
 
     /// Propagates one pass of `actualEffects[u] |= actualEffects[v]` across every CSR call edge `u -> v`.
     private fun propagateStep(

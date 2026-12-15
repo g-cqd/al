@@ -31,7 +31,8 @@ pub struct SelfHostCheck {
     ) {
         let off: usize = AstArena.nodeA(ast, node) as usize
         if off +% 1 >= extra.count { return }
-        let lowN: u32 = extra[off]; let highN: u32 = extra[off +% 1]
+        let lowN: u32 = extra[off]
+        let highN: u32 = extra[off +% 1]
         if AstArena.nodeKind(ast, lowN) == AstKind.intLiteral() && AstArena.nodeKind(ast, highN) == AstKind.intLiteral() {
             let lo: u64 = LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, lowN))
             let hi: u64 = LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, highN))
@@ -101,7 +102,8 @@ pub struct SelfHostCheck {
         _ syms: Span<u64>, symbolCount: u32, blk: u32, depth: u32, mut rep: Span<u32>
     ) {
         if blk == 0 || depth > 16 { return }
-        let off: usize = AstArena.nodeA(ast, blk) as usize; let cnt: usize = AstArena.nodeB(ast, blk) as usize
+        let off: usize = AstArena.nodeA(ast, blk) as usize
+        let cnt: usize = AstArena.nodeB(ast, blk) as usize
         for i in 0..cnt {
             if off +% i >= extra.count { break }
             SelfHostCheck.checkStatementWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, st: extra[off +% i], depth: depth, mut rep)
@@ -121,7 +123,9 @@ pub struct SelfHostCheck {
     private fun hashIdentTok(_ src: Span<u8>, _ tokens: Span<u64>, tokIdx: u32) -> u32 {
         let ti: usize = tokIdx as usize
         if ti >= tokens.count { return tokIdx }
-        let t: u64 = tokens[ti]; let off: usize = tokenOffset(t); let len: usize = tokenLength(t)
+        let t: u64 = tokens[ti]
+        let off: usize = tokenOffset(t)
+        let len: usize = tokenLength(t)
         var h: u32 = 2166136261
         for i in 0..len {
             if off +% i < src.count { h = (h ^ (src[off +% i] as u32)) *% 16777619 }
@@ -159,10 +163,15 @@ pub struct SelfHostCheck {
         let pCnt: usize = metaOff +% 1 < extra.count ? (extra[metaOff +% 1] as usize) : 0
         let retQual: u8 = SemPipeline.extractTypeQual(ast, typeNode: metaOff +% 2 < extra.count ? extra[metaOff +% 2] : 0)
 
-        var locals: Span<u32> = StackBuf.alloc_u32(128); var localCnt: Span<u32> = StackBuf.alloc_u32(1)
-        var blocks: Span<u64> = StackBuf.alloc_u64(4); var words: Span<u64> = StackBuf.alloc_u64(256)
-        var instCnt: Span<u32> = StackBuf.alloc_u32(1); var taintTbl: Span<u32> = StackBuf.alloc_u32(65)
-        localCnt[0] = 0; instCnt[0] = 0; taintTbl[0] = 0
+        var locals: Span<u32> = StackBuf.alloc_u32(128)
+        var localCnt: Span<u32> = StackBuf.alloc_u32(1)
+        var blocks: Span<u64> = StackBuf.alloc_u64(4)
+        var words: Span<u64> = StackBuf.alloc_u64(256)
+        var instCnt: Span<u32> = StackBuf.alloc_u32(1)
+        var taintTbl: Span<u32> = StackBuf.alloc_u32(65)
+        localCnt[0] = 0
+        instCnt[0] = 0
+        taintTbl[0] = 0
 
         SelfHostCheck.bindParamsAndTaints(
             src, tokens, ast, extra, pOff: pOff, pCnt: pCnt, mut locals, mut localCnt, mut words, mut instCnt, mut taintTbl
@@ -192,13 +201,17 @@ pub struct SelfHostCheck {
         _ syms: Span<u64>, symbolCount: u32, structNode: u32, mut rep: Span<u32>,
         mut fnNodes: Span<u32>, fnIdx: usize
     ) -> usize {
-        let mOffset: usize = AstArena.nodeA(ast, structNode) as usize; let mCount: usize = AstArena.nodeB(ast, structNode) as usize
+        let mOffset: usize = AstArena.nodeA(ast, structNode) as usize
+        let mCount: usize = AstArena.nodeB(ast, structNode) as usize
         var idx: usize = fnIdx
         for j in 0..mCount {
             if mOffset +% j < extra.count && AstArena.nodeKind(ast, extra[mOffset +% j]) == AstKind.funDeclaration() {
                 let m: u32 = extra[mOffset +% j]
                 SelfHostCheck.checkOneFunction(src, tokens, ast, extra, syms, symbolCount: symbolCount, functionNode: m, mut rep)
-                if idx < fnNodes.count { fnNodes[idx] = m; idx = idx +% 1 }
+                if idx < fnNodes.count {
+                    fnNodes[idx] = m
+                    idx = idx +% 1
+                }
             }
         }
         idx
@@ -226,13 +239,18 @@ pub struct SelfHostCheck {
         if rep.count >= 3 { rep[2] = rep[2] +% SelfHostCheck.countInvalidTokens(tokens) }
         var fnNodes: Span<u32> = StackBuf.alloc_u32(64)
         var fnIdx: usize = 0
-        let dOffset: usize = AstArena.nodeA(ast, moduleRoot) as usize; let dCount: usize = AstArena.nodeB(ast, moduleRoot) as usize
+        let dOffset: usize = AstArena.nodeA(ast, moduleRoot) as usize
+        let dCount: usize = AstArena.nodeB(ast, moduleRoot) as usize
         for i in 0..dCount {
             if dOffset +% i >= extra.count { break }
-            let d: u32 = extra[dOffset +% i]; let dk: u32 = AstArena.nodeKind(ast, d)
+            let d: u32 = extra[dOffset +% i]
+            let dk: u32 = AstArena.nodeKind(ast, d)
             if dk == AstKind.funDeclaration() {
                 SelfHostCheck.checkOneFunction(src, tokens, ast, extra, syms, symbolCount: symbolCount, functionNode: d, mut rep)
-                if fnIdx < fnNodes.count { fnNodes[fnIdx] = d; fnIdx = fnIdx +% 1 }
+                if fnIdx < fnNodes.count {
+                    fnNodes[fnIdx] = d
+                    fnIdx = fnIdx +% 1
+                }
             } else if dk == AstKind.structDeclaration() {
                 fnIdx = SelfHostCheck.checkStructMethods(src, tokens, ast, extra, syms, symbolCount: symbolCount, structNode: d, mut rep, mut fnNodes, fnIdx: fnIdx)
             }

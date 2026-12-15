@@ -85,7 +85,10 @@ pub fun parsePrimary(_ src: Span<u8>, _ tokens: Span<u64>, mut nodes: Span<u64>,
         case 14 { parseIfExpression(src, tokens, mut nodes, mut meta) }
         case 9  { parseSwitchExpression(src, tokens, mut nodes, mut meta) }
         case 33 {
-            if meta[6] != 0 { failHere(mut meta); return }
+            if meta[6] != 0 {
+                failHere(mut meta)
+                return
+            }
             parseBlock(src, tokens, mut nodes, mut meta)
         }
         default { failHere(mut meta) }
@@ -114,8 +117,14 @@ pub fun parsePostfix(_ src: Span<u8>, _ tokens: Span<u64>, mut nodes: Span<u64>,
             parseArgumentList(src, tokens, mut nodes, mut meta)
             continue
         }
-        if k == 35 && !tokenNewline(t) { parseArgumentList(src, tokens, mut nodes, mut meta); continue }
-        if k == 44 && tokenAdjacent(t) { let _q: u64 = advanceToken(tokens, mut meta); continue }
+        if k == 35 && !tokenNewline(t) {
+            parseArgumentList(src, tokens, mut nodes, mut meta)
+            continue
+        }
+        if k == 44 && tokenAdjacent(t) {
+            let _q: u64 = advanceToken(tokens, mut meta)
+            continue
+        }
         break
     }
 }

@@ -55,20 +55,31 @@ pub struct HTTP2StreamState {
 pub struct HTTP2FrameEncoder {
     /// Big-endian 31-bit integer reader (clears reserved MSB per RFC 9113).
     pub fun readBe31(_ buf: Span<u8>, at off: usize) -> u32
-    spec { effects no_alloc, no_recursion; requires off <= 1_000_050 && off + 4 <= buf.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires off <= 1_000_050 && off + 4 <= buf.count
+    } {
         (((buf[off] & 0x7F) as u32) << 24) | ((buf[off + 1] as u32) << 16) | ((buf[off + 2] as u32) << 8) | (buf[off + 3] as u32)
     }
 
     /// Big-endian 32-bit integer writer.
     pub fun writeBe32(mut out: Span<u8>, at off: usize, value: u32)
-    spec { effects no_alloc, no_recursion; requires off <= 1_000_050 && off + 4 <= out.count } {
-        out[off] = ((value >> 24) & 0xFF) as u8; out[off + 1] = ((value >> 16) & 0xFF) as u8
-        out[off + 2] = ((value >> 8) & 0xFF) as u8; out[off + 3] = (value & 0xFF) as u8
+    spec {
+        effects no_alloc, no_recursion
+        requires off <= 1_000_050 && off + 4 <= out.count
+    } {
+        out[off] = ((value >> 24) & 0xFF) as u8
+        out[off + 1] = ((value >> 16) & 0xFF) as u8
+        out[off + 2] = ((value >> 8) & 0xFF) as u8
+        out[off + 3] = (value & 0xFF) as u8
     }
 
     /// Exact 24-byte RFC 9113 §3.5 client connection preface check (`PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n`).
     pub fun isClientPreface(_ buffer: Span<u8>, length: usize) -> bool
-    spec { effects no_alloc, no_recursion; requires length <= buffer.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires length <= buffer.count
+    } {
         if length < 24 { return false }
         let preface: Span<u8> = "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"
         for i in 0..24 { if buffer[i] != preface[i] { return false } }
@@ -77,7 +88,11 @@ pub struct HTTP2FrameEncoder {
 
     /// Writes the 24-byte RFC 9113 §3.5 client connection preface into `out[0..24)`.
     pub fun writeClientPreface(mut out: Span<u8>) -> usize
-    spec { effects no_alloc, no_recursion; requires out.count >= 24; ensures result == 24 } {
+    spec {
+        effects no_alloc, no_recursion
+        requires out.count >= 24
+        ensures result == 24
+    } {
         let preface: Span<u8> = "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"
         for i in 0..24 { out[i] = preface[i] }
         24
@@ -97,9 +112,15 @@ pub struct HTTP2FrameEncoder {
         }
         HTTP2Codec.encodeHeader(mut out, at: offset, hdr: HTTP2FrameHeader(length: 18, frameType: HTTP2FrameType.settings(), flags: 0, streamIdentifier: 0))
         let p: usize = offset +% 9
-        out[p] = 0; out[p + 1] = 3; HTTP2FrameEncoder.writeBe32(mut out, at: p + 2, value: maxConcurrentStreams)
-        out[p + 6] = 0; out[p + 7] = 4; HTTP2FrameEncoder.writeBe32(mut out, at: p + 8, value: initialWindowSize)
-        out[p + 12] = 0; out[p + 13] = 5; HTTP2FrameEncoder.writeBe32(mut out, at: p + 14, value: maxFrameSize)
+        out[p] = 0
+        out[p + 1] = 3
+        HTTP2FrameEncoder.writeBe32(mut out, at: p + 2, value: maxConcurrentStreams)
+        out[p + 6] = 0
+        out[p + 7] = 4
+        HTTP2FrameEncoder.writeBe32(mut out, at: p + 8, value: initialWindowSize)
+        out[p + 12] = 0
+        out[p + 13] = 5
+        HTTP2FrameEncoder.writeBe32(mut out, at: p + 14, value: maxFrameSize)
         27
     }
 

@@ -83,7 +83,10 @@ pub struct ByteRing: ExpressibleByIntegerLiteral {
 
     /// Resets `head` and `tail` to empty in `O(1)` (`Resettable`).
     pub fun reset(mut self)
-    spec { effects no_alloc, no_recursion; ensures self.head == 0 && self.tail == 0 } {
+    spec {
+        effects no_alloc, no_recursion
+        ensures self.head == 0 && self.tail == 0
+    } {
         self.head = 0
         self.tail = 0
     }

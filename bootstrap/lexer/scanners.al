@@ -258,11 +258,20 @@ spec {
     ensures  result <= 4
 } {
     let pack4: u32 = ((b0 as u32) << 24) | ((b1 as u32) << 16) | ((b2 as u32) << 8) | (b3 as u32)
-    if pack4 == 0x3C3D3D3E { kindOutput[0] = 75; return 4 } // <==>
+    if pack4 == 0x3C3D3D3E {
+        kindOutput[0] = 75
+        return 4
+    } // <==>
     let pack3: u32 = pack4 >> 8
     switch pack3 {
-        case 0x3D3D3E         { kindOutput[0] = 74; 3 } // ==>
-        case 0x3C403E, 0x3C2B3E { kindOutput[0] = 85; 3 } // <@>, <+>
+        case 0x3D3D3E {
+            kindOutput[0] = 74
+            3
+        } // ==>
+        case 0x3C403E, 0x3C2B3E {
+            kindOutput[0] = 85
+            3
+        } // <@>, <+>
         default               { 0 }
     }
 }
@@ -282,7 +291,10 @@ spec {
     let multi: usize = multiCharOpcodeLength(b0, b1, b2, b3, mut kindOutput)
     if multi != 0 && start + multi <= n { return start + multi }
     let two: u8 = twoCharOpcode(b0, b1)
-    if two != 0 && start + 2 <= n { kindOutput[0] = two; return start + 2 }
+    if two != 0 && start + 2 <= n {
+        kindOutput[0] = two
+        return start + 2
+    }
     kindOutput[0] = oneCharOpcode(b0)
     start + 1
 }

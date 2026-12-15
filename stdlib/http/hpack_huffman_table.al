@@ -6,7 +6,10 @@ proven mod al.std.http.hpack_huffman_table
 
 /// RFC 7541 Appendix B 256-symbol canonical Huffman table (`proven`).
 pub struct HPACKHuffmanTable {
-    private fun range0(_ s: u8) -> u64 spec { effects no_alloc, no_recursion; ensures (result & 0xFF) >= 5 && (result & 0xFF) <= 30 } {
+    private fun range0(_ s: u8) -> u64 spec {
+        effects no_alloc, no_recursion
+        ensures (result & 0xFF) >= 5 && (result & 0xFF) <= 30
+    } {
         switch s {
             case 0 { ((0x1ff8 as u64) << 8) | 13 } case 1 { ((0x7fffd8 as u64) << 8) | 23 }
             case 2 { ((0xfffffe2 as u64) << 8) | 28 } case 3 { ((0xfffffe3 as u64) << 8) | 28 }
@@ -27,7 +30,10 @@ pub struct HPACKHuffmanTable {
         }
     }
 
-    private fun range1(_ s: u8) -> u64 spec { effects no_alloc, no_recursion; ensures (result & 0xFF) >= 5 && (result & 0xFF) <= 30 } {
+    private fun range1(_ s: u8) -> u64 spec {
+        effects no_alloc, no_recursion
+        ensures (result & 0xFF) >= 5 && (result & 0xFF) <= 30
+    } {
         switch s {
             case 32 { ((0x14 as u64) << 8) | 6 } case 33 { ((0x3f8 as u64) << 8) | 10 }
             case 34 { ((0x3f9 as u64) << 8) | 10 } case 35 { ((0xffa as u64) << 8) | 12 }
@@ -48,7 +54,10 @@ pub struct HPACKHuffmanTable {
         }
     }
 
-    private fun range2(_ s: u8) -> u64 spec { effects no_alloc, no_recursion; ensures (result & 0xFF) >= 5 && (result & 0xFF) <= 30 } {
+    private fun range2(_ s: u8) -> u64 spec {
+        effects no_alloc, no_recursion
+        ensures (result & 0xFF) >= 5 && (result & 0xFF) <= 30
+    } {
         switch s {
             case 64 { ((0x1ffa as u64) << 8) | 13 } case 65 { ((0x21 as u64) << 8) | 6 }
             case 66 { ((0x5d as u64) << 8) | 7 } case 67 { ((0x5e as u64) << 8) | 7 }
@@ -69,7 +78,10 @@ pub struct HPACKHuffmanTable {
         }
     }
 
-    private fun range3(_ s: u8) -> u64 spec { effects no_alloc, no_recursion; ensures (result & 0xFF) >= 5 && (result & 0xFF) <= 30 } {
+    private fun range3(_ s: u8) -> u64 spec {
+        effects no_alloc, no_recursion
+        ensures (result & 0xFF) >= 5 && (result & 0xFF) <= 30
+    } {
         switch s {
             case 96 { ((0x7ffd as u64) << 8) | 15 } case 97 { ((0x3 as u64) << 8) | 5 }
             case 98 { ((0x23 as u64) << 8) | 6 } case 99 { ((0x4 as u64) << 8) | 5 }
@@ -90,7 +102,10 @@ pub struct HPACKHuffmanTable {
         }
     }
 
-    private fun range4(_ s: u8) -> u64 spec { effects no_alloc, no_recursion; ensures (result & 0xFF) >= 5 && (result & 0xFF) <= 30 } {
+    private fun range4(_ s: u8) -> u64 spec {
+        effects no_alloc, no_recursion
+        ensures (result & 0xFF) >= 5 && (result & 0xFF) <= 30
+    } {
         switch s {
             case 128 { ((0xfffe6 as u64) << 8) | 20 } case 129 { ((0x3fffd2 as u64) << 8) | 22 }
             case 130 { ((0xfffe7 as u64) << 8) | 20 } case 131 { ((0xfffe8 as u64) << 8) | 20 }
@@ -111,7 +126,10 @@ pub struct HPACKHuffmanTable {
         }
     }
 
-    private fun range5(_ s: u8) -> u64 spec { effects no_alloc, no_recursion; ensures (result & 0xFF) >= 5 && (result & 0xFF) <= 30 } {
+    private fun range5(_ s: u8) -> u64 spec {
+        effects no_alloc, no_recursion
+        ensures (result & 0xFF) >= 5 && (result & 0xFF) <= 30
+    } {
         switch s {
             case 160 { ((0x3fffda as u64) << 8) | 22 } case 161 { ((0x1fffdd as u64) << 8) | 21 }
             case 162 { ((0xfffe9 as u64) << 8) | 20 } case 163 { ((0x3fffdb as u64) << 8) | 22 }
@@ -132,7 +150,10 @@ pub struct HPACKHuffmanTable {
         }
     }
 
-    private fun range6(_ s: u8) -> u64 spec { effects no_alloc, no_recursion; ensures (result & 0xFF) >= 5 && (result & 0xFF) <= 30 } {
+    private fun range6(_ s: u8) -> u64 spec {
+        effects no_alloc, no_recursion
+        ensures (result & 0xFF) >= 5 && (result & 0xFF) <= 30
+    } {
         switch s {
             case 192 { ((0x3ffffe0 as u64) << 8) | 26 } case 193 { ((0x3ffffe1 as u64) << 8) | 26 }
             case 194 { ((0xfffeb as u64) << 8) | 20 } case 195 { ((0x7fff1 as u64) << 8) | 19 }
@@ -153,7 +174,10 @@ pub struct HPACKHuffmanTable {
         }
     }
 
-    private fun range7(_ s: u8) -> u64 spec { effects no_alloc, no_recursion; ensures (result & 0xFF) >= 5 && (result & 0xFF) <= 30 } {
+    private fun range7(_ s: u8) -> u64 spec {
+        effects no_alloc, no_recursion
+        ensures (result & 0xFF) >= 5 && (result & 0xFF) <= 30
+    } {
         switch s {
             case 224 { ((0xfffec as u64) << 8) | 20 } case 225 { ((0xfffff3 as u64) << 8) | 24 }
             case 226 { ((0xfffed as u64) << 8) | 20 } case 227 { ((0x1fffe6 as u64) << 8) | 21 }

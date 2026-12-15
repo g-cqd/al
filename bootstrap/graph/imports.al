@@ -62,7 +62,8 @@ pub struct ImportScanner {
             let k: u8 = tokenKind(toks[i])
             if k == 0 { break }
             if k == 33 {
-                depth = depth +% 1; i = i +% 1
+                depth = depth +% 1
+                i = i +% 1
             } else if k == 34 {
                 if depth > 0 { depth = depth -% 1 }
                 i = i +% 1

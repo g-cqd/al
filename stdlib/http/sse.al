@@ -7,7 +7,10 @@ use al.std.http.server.supervisor
 /// WHATWG Server-Sent Events (SSE) wire encoder with strict CR/LF/NUL injection prevention (`proven`).
 pub struct SSECodec {
     private fun hasLineBreakOrNull(_ s: Span<u8>, length: usize) -> bool
-    spec { effects no_alloc, no_recursion; requires length <= 65_536 && length <= s.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires length <= 65_536 && length <= s.count
+    } {
         for i in 0..length {
             let b: u8 = s[i]
             if b == 0 || b == 10 || b == 13 { return true }
@@ -44,15 +47,18 @@ pub struct SSECodec {
             }
             if b == 13 || b == 10 {
                 prevCR = b == 13
-                out[p] = 10; p = p +% 1
+                out[p] = 10
+                p = p +% 1
                 if p <= limit && p <= 950_000 { p = SSECodec.writeLiteral(mut out, at: p, "data: ") }
             } else {
                 prevCR = false
-                out[p] = b; p = p +% 1
+                out[p] = b
+                p = p +% 1
             }
         }
         if p > out.count || 2 > out.count -% p { return 0 }
-        out[p] = 10; out[p +% 1] = 10
+        out[p] = 10
+        out[p +% 1] = 10
         p +% 2
     }
 
@@ -76,12 +82,16 @@ pub struct SSECodec {
         if eventLen > 0 {
             p = SSECodec.writeLiteral(mut out, at: p, "event: ")
             for i in 0..eventLen { out[p + i] = eventName[i] }
-            p = p + eventLen; out[p] = 10; p = p + 1
+            p = p + eventLen
+            out[p] = 10
+            p = p + 1
         }
         if idLen > 0 {
             p = SSECodec.writeLiteral(mut out, at: p, "id: ")
             for i in 0..idLen { out[p + i] = eventId[i] }
-            p = p + idLen; out[p] = 10; p = p + 1
+            p = p + idLen
+            out[p] = 10
+            p = p + 1
         }
         SSECodec.writeDataLines(mut out, at: p, data, dataLen: dataLen)
     }
@@ -153,13 +163,19 @@ pub struct SeamDrainCoordinator {
     pub var drainingInFlight: u64
 
     pub fun create() -> SeamDrainCoordinator
-    spec { effects no_alloc, no_recursion; ensures result.activeGeneration == 1 && result.activeInFlight == 0 && result.drainingInFlight == 0 } {
+    spec {
+        effects no_alloc, no_recursion
+        ensures result.activeGeneration == 1 && result.activeInFlight == 0 && result.drainingInFlight == 0
+    } {
         SeamDrainCoordinator(activeGeneration: 1, activeInFlight: 0, drainingGeneration: 0, drainingInFlight: 0)
     }
 
     /// Begins serving a request on the current active generation; returns the generation token.
     pub fun enterRequest(mut self) -> u64
-    spec { effects no_alloc, no_recursion; ensures result == self.activeGeneration } {
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == self.activeGeneration
+    } {
         self.activeInFlight = self.activeInFlight +% 1
         self.activeGeneration
     }

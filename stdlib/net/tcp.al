@@ -40,7 +40,8 @@ pub linear struct TCPStream: Releasable {
         let descriptor: i32 = POSIXNet.openSocket(domain: POSIXNet.afInet(), kind: POSIXNet.sockStream(), protocolNumber: POSIXNet.ipProtoTCP())
         if descriptor < 0 { throw .socketFailed }
         if POSIXNet.connectLoopbackFileDescriptor(descriptor, port: port) != 0 {
-            POSIXNet.closeFileDescriptor(descriptor); throw .connectFailed
+            POSIXNet.closeFileDescriptor(descriptor)
+            throw .connectFailed
         }
         TCPStream(fileDescriptor: descriptor, peerPort: port)
     }
@@ -95,10 +96,12 @@ pub linear struct TCPListener: Releasable {
         if descriptor < 0 { throw .socketFailed }
         let _reuseAddress: i32 = POSIXNet.setOptionU32(descriptor, level: POSIXNet.solSocket(), option: POSIXNet.soReuseAddress(), value: 1)
         if POSIXNet.bindLoopbackFileDescriptor(descriptor, port: port) != 0 {
-            POSIXNet.closeFileDescriptor(descriptor); throw .bindFailed
+            POSIXNet.closeFileDescriptor(descriptor)
+            throw .bindFailed
         }
         if POSIXNet.listenFileDescriptor(descriptor, backlog: TCP.clampBacklog(backlog)) != 0 {
-            POSIXNet.closeFileDescriptor(descriptor); throw .listenFailed
+            POSIXNet.closeFileDescriptor(descriptor)
+            throw .listenFailed
         }
         TCPListener(fileDescriptor: descriptor, localPort: POSIXNet.boundPort(descriptor))
     }

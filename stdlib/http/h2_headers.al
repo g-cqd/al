@@ -53,9 +53,13 @@ pub struct HTTP2HeaderValidator {
     }
 
     private fun isValidValue(_ arena: Span<u8>, at vOff: usize, length vLen: usize) -> bool
-    spec { effects no_alloc, no_recursion; requires vOff <= 1_000_000 && vLen <= 65_536 && vOff + vLen <= arena.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires vOff <= 1_000_000 && vLen <= 65_536 && vOff + vLen <= arena.count
+    } {
         if vLen > 0 {
-            let first: u8 = arena[vOff]; let last: u8 = arena[vOff +% vLen -% 1]
+            let first: u8 = arena[vOff]
+            let last: u8 = arena[vOff +% vLen -% 1]
             if first == 0x20 || first == 0x09 || last == 0x20 || last == 0x09 { return false }
         }
         for i in 0..vLen {
@@ -66,7 +70,10 @@ pub struct HTTP2HeaderValidator {
     }
 
     private fun isValidToken(_ arena: Span<u8>, at off: usize, length n: usize) -> bool
-    spec { effects no_alloc, no_recursion; requires off <= 1_000_000 && n <= 65_536 && off + n <= arena.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires off <= 1_000_000 && n <= 65_536 && off + n <= arena.count
+    } {
         if n == 0 { return false }
         for i in 0..n { if !HeaderCodec.isTokenCharacter(arena[off +% i]) { return false } }
         true
@@ -77,7 +84,10 @@ pub struct HTTP2HeaderValidator {
     }
 
     private fun isValidScheme(_ arena: Span<u8>, at off: usize, length n: usize) -> bool
-    spec { effects no_alloc, no_recursion; requires off <= 1_000_000 && n <= 65_536 && off + n <= arena.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires off <= 1_000_000 && n <= 65_536 && off + n <= arena.count
+    } {
         if n == 0 || n > 32 { return false }
         let c0: u8 = arena[off]
         if !((c0 >= 97 && c0 <= 122) || (c0 >= 65 && c0 <= 90)) { return false }
@@ -86,7 +96,10 @@ pub struct HTTP2HeaderValidator {
     }
 
     private fun isValidRegularName(_ arena: Span<u8>, at nOff: usize, length nLen: usize) -> bool
-    spec { effects no_alloc, no_recursion; requires nOff <= 1_000_000 && nLen <= 65_536 && nOff + nLen <= arena.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires nOff <= 1_000_000 && nLen <= 65_536 && nOff + nLen <= arena.count
+    } {
         for i in 0..nLen {
             let b: u8 = arena[nOff +% i]
             if (b >= 65 && b <= 90) || !HeaderCodec.isTokenCharacter(b) { return false }
@@ -95,7 +108,10 @@ pub struct HTTP2HeaderValidator {
     }
 
     private fun isForbiddenConnectionHeader(_ arena: Span<u8>, at nOff: usize, length nLen: usize) -> bool
-    spec { effects no_alloc, no_recursion; requires nOff <= 1_000_000 && nLen <= 65_536 && nOff + nLen <= arena.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires nOff <= 1_000_000 && nLen <= 65_536 && nOff + nLen <= arena.count
+    } {
         HTTP2HeaderValidator.bytesEqual(arena, at: nOff, length: nLen, "connection")
             || HTTP2HeaderValidator.bytesEqual(arena, at: nOff, length: nLen, "keep-alive")
             || HTTP2HeaderValidator.bytesEqual(arena, at: nOff, length: nLen, "proxy-connection")
@@ -142,7 +158,9 @@ pub struct HTTP2HeaderValidator {
         if HTTP2HeaderValidator.bytesEqual(arena, at: nOff, length: nLen, ":authority") {
             let ok: bool = !st.seenAuthority && vLen > 0 && vLen <= 4_096
                 && FieldValidation.isValidHost(arena, offset: vOff, length: vLen)
-            st.seenAuthority = true; st.authOff = vOff; st.authLen = vLen
+            st.seenAuthority = true
+            st.authOff = vOff
+            st.authLen = vLen
             return ok
         }
         false
@@ -160,12 +178,17 @@ pub struct HTTP2HeaderValidator {
     }
 
     private fun validateContentLength(_ arena: Span<u8>, vOff: usize, vLen: usize, mut st: HTTP2PseudoState) -> bool
-    spec { effects no_alloc, no_recursion; requires vOff <= 1_000_000 && vLen <= 65_536 && vOff + vLen <= arena.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires vOff <= 1_000_000 && vLen <= 65_536 && vOff + vLen <= arena.count
+    } {
         if vLen > 4_096 { return false }
-        var parsed = Span<u64>(capacity: 1); parsed[0] = 0
+        var parsed = Span<u64>(capacity: 1)
+        parsed[0] = 0
         if !HeaderCodec.parseContentLength(arena, offset: vOff, length: vLen, mut parsed) { return false }
         if st.seenCL && st.contentLength != parsed[0] { return false }
-        st.seenCL = true; st.contentLength = parsed[0]
+        st.seenCL = true
+        st.contentLength = parsed[0]
         true
     }
 
@@ -183,7 +206,9 @@ pub struct HTTP2HeaderValidator {
         }
         if HTTP2HeaderValidator.bytesEqual(arena, at: nOff, length: nLen, "host") {
             if st.seenHost || vLen > 4_096 || !FieldValidation.isValidHost(arena, offset: vOff, length: vLen) { return false }
-            st.seenHost = true; st.hostOff = vOff; st.hostLen = vLen
+            st.seenHost = true
+            st.hostOff = vOff
+            st.hostLen = vLen
             return true
         }
         true
@@ -221,7 +246,10 @@ pub struct HTTP2HeaderValidator {
 
     /// Validates an entire decoded HPACK request header list (`headerMeta` = 5 `u32` words/header, `arena` = bytes).
     pub fun validateRequestHeaders(_ headerMeta: Span<u32>, headerCount: usize, arena: Span<u8>) -> bool
-    spec { effects no_alloc, no_recursion; requires headerCount <= 1024 && headerCount * 5 <= headerMeta.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires headerCount <= 1024 && headerCount * 5 <= headerMeta.count
+    } {
         var st: HTTP2PseudoState = HTTP2PseudoState(
             seenRegular: false, seenMethod: false, seenScheme: false, seenPath: false, seenAuthority: false,
             isConnect: false, isOptions: false, isHttpScheme: false, pathIsStar: false,
@@ -244,13 +272,33 @@ test "HTTP2HeaderValidator blocks TE, uppercase, SP in method/path, @ in authori
     let raw: Span<u8> = ":methodGET:schemehttps:path/:authorityexample.comhostevil.com"
     for i in 0..raw.count { arena[i] = raw[i] }
     var meta = Span<u32>(capacity: 30)
-    meta[0] = 0; meta[1] = 7; meta[2] = 7; meta[3] = 3; meta[4] = 0
-    meta[5] = 10; meta[6] = 7; meta[7] = 17; meta[8] = 5; meta[9] = 0
-    meta[10] = 22; meta[11] = 5; meta[12] = 27; meta[13] = 1; meta[14] = 0
-    meta[15] = 28; meta[16] = 10; meta[17] = 38; meta[18] = 11; meta[19] = 0
+    meta[0] = 0
+    meta[1] = 7
+    meta[2] = 7
+    meta[3] = 3
+    meta[4] = 0
+    meta[5] = 10
+    meta[6] = 7
+    meta[7] = 17
+    meta[8] = 5
+    meta[9] = 0
+    meta[10] = 22
+    meta[11] = 5
+    meta[12] = 27
+    meta[13] = 1
+    meta[14] = 0
+    meta[15] = 28
+    meta[16] = 10
+    meta[17] = 38
+    meta[18] = 11
+    meta[19] = 0
     let okReq: bool = HTTP2HeaderValidator.validateRequestHeaders(meta, headerCount: 4, arena: arena)
     // Mismatched Host: evil.com vs :authority: example.com MUST fail!
-    meta[20] = 49; meta[21] = 4; meta[22] = 53; meta[23] = 8; meta[24] = 0
+    meta[20] = 49
+    meta[21] = 4
+    meta[22] = 53
+    meta[23] = 8
+    meta[24] = 0
     let badHostMismatch: bool = !HTTP2HeaderValidator.validateRequestHeaders(meta, headerCount: 5, arena: arena)
     okReq && badHostMismatch
 }

@@ -17,7 +17,10 @@ pub struct HPACKStaticTable {
     }
 
     private fun writeNameLow(_ index: u32, mut out: Span<u8>, at offset: usize) -> HPACKHuffmanResult
-    spec { effects no_alloc, no_recursion; requires offset <= 1_000_000 && offset <= out.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires offset <= 1_000_000 && offset <= out.count
+    } {
         switch index {
             case 1 { HPACKStaticTable.copyLiteral(":authority", mut out, at: offset) }
             case 2 { HPACKStaticTable.copyLiteral(":method", mut out, at: offset) }
@@ -55,7 +58,10 @@ pub struct HPACKStaticTable {
     }
 
     private fun writeNameHigh(_ index: u32, mut out: Span<u8>, at offset: usize) -> HPACKHuffmanResult
-    spec { effects no_alloc, no_recursion; requires offset <= 1_000_000 && offset <= out.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires offset <= 1_000_000 && offset <= out.count
+    } {
         switch index {
             case 32 { HPACKStaticTable.copyLiteral("cookie", mut out, at: offset) }
             case 33 { HPACKStaticTable.copyLiteral("date", mut out, at: offset) }
@@ -93,7 +99,10 @@ pub struct HPACKStaticTable {
 
     /// Writes the static header name for RFC 7541 Appendix A index `1..=61` into `out[offset..)`.
     pub fun writeName(_ index: u32, mut out: Span<u8>, at offset: usize) -> HPACKHuffmanResult
-    spec { effects no_alloc, no_recursion; requires offset <= 1_000_000 && offset <= out.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires offset <= 1_000_000 && offset <= out.count
+    } {
         index <= 31
             ? HPACKStaticTable.writeNameLow(index, mut out, at: offset)
             : HPACKStaticTable.writeNameHigh(index, mut out, at: offset)
@@ -101,7 +110,10 @@ pub struct HPACKStaticTable {
 
     /// Writes the static header value for RFC 7541 Appendix A index `1..=61` into `out[offset..]`.
     pub fun writeValue(_ index: u32, mut out: Span<u8>, at offset: usize) -> HPACKHuffmanResult
-    spec { effects no_alloc, no_recursion; requires offset <= 1_000_000 && offset <= out.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires offset <= 1_000_000 && offset <= out.count
+    } {
         switch index {
             case 2 { HPACKStaticTable.copyLiteral("GET", mut out, at: offset) }
             case 3 { HPACKStaticTable.copyLiteral("POST", mut out, at: offset) }

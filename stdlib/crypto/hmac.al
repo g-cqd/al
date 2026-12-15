@@ -7,10 +7,16 @@ use al.std.crypto.constant_time
 /// (`effects no_alloc, no_recursion`, constant-time tag verification, zero dynamic allocation).
 pub struct HmacSha256: CryptographicDigest {
     /// HMAC-SHA256 digest length (`32` bytes).
-    pub fun digestByteCount() -> usize spec { effects no_alloc, no_recursion; ensures result == 32 } { 32 }
+    pub fun digestByteCount() -> usize spec {
+        effects no_alloc, no_recursion
+        ensures result == 32
+    } { 32 }
 
     /// Underlying SHA-256 block length (`64` bytes).
-    pub fun blockByteCount() -> usize spec { effects no_alloc, no_recursion; ensures result == 64 } { 64 }
+    pub fun blockByteCount() -> usize spec {
+        effects no_alloc, no_recursion
+        ensures result == 64
+    } { 64 }
     /// HMAC-SHA256 authentication tag size (`32` bytes).
     ///
     /// @req(FIPS-198-1)

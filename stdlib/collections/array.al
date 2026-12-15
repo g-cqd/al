@@ -117,7 +117,13 @@ suite "Array" {
         var f = [u8]()
         var g = [u8](capacity: 16)
 
-        a.append(65); b.append(66); c.append(67); d.append(68); e.append(69); f.append(70); g.append(71)
+        a.append(65)
+        b.append(66)
+        c.append(67)
+        d.append(68)
+        e.append(69)
+        f.append(70)
+        g.append(71)
 
         var numbers: [u64] = [10, 20, 30, 40]
         numbers[1] = 25

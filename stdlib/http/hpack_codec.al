@@ -44,14 +44,19 @@ pub struct HPACKCodec {
     }
 
     private fun recordHeader(mut cur: HPACKDecodeCursor, nameStart: usize, nameLen: usize, valStart: usize, valLen: usize, neverIndexed: bool, maxHeaderListSize: u64, mut outHeaderMeta: Span<u32>) -> bool
-    spec { effects no_alloc, no_recursion; requires cur.headerCount < outHeaderMeta.count / 5 && outHeaderMeta.count <= 65_536 } {
+    spec {
+        effects no_alloc, no_recursion
+        requires cur.headerCount < outHeaderMeta.count / 5 && outHeaderMeta.count <= 65_536
+    } {
         let fieldCost: u64 = (nameLen as u64) +% (valLen as u64) +% 32
         if cur.headerListBytes +% fieldCost > maxHeaderListSize { return false }
         cur.headerListBytes = cur.headerListBytes +% fieldCost
         cur.arenaUsed = valStart +% valLen
         let outBase: usize = cur.headerCount * 5
-        outHeaderMeta[outBase] = nameStart as u32; outHeaderMeta[outBase + 1] = nameLen as u32
-        outHeaderMeta[outBase + 2] = valStart as u32; outHeaderMeta[outBase + 3] = valLen as u32
+        outHeaderMeta[outBase] = nameStart as u32
+        outHeaderMeta[outBase + 1] = nameLen as u32
+        outHeaderMeta[outBase + 2] = valStart as u32
+        outHeaderMeta[outBase + 3] = valLen as u32
         outHeaderMeta[outBase + 4] = neverIndexed ? 1 : 0
         cur.headerCount = cur.headerCount +% 1
         true
@@ -263,8 +268,11 @@ test "HPACKCodec decodes RFC 7541 Appendix C.4.1 Huffman GET request, indexes in
     wPos = wPos +% HPACKEncoder.encodeIndexed(mut wire, at: wPos, index: 62)
 
     var dynTable: HPACKDynamicTable = HPACKDynamicTable.make(capacity: 16, maximumBytes: 4096)
-    var dynSizes = Span<u32>(capacity: 16); var dynMeta = Span<u32>(capacity: 64); var dynBytes = Span<u8>(capacity: 1024)
-    var headerMeta = Span<u32>(capacity: 80); var arena = Span<u8>(capacity: 512)
+    var dynSizes = Span<u32>(capacity: 16)
+    var dynMeta = Span<u32>(capacity: 64)
+    var dynBytes = Span<u8>(capacity: 1024)
+    var headerMeta = Span<u32>(capacity: 80)
+    var arena = Span<u8>(capacity: 512)
     let limOk: HPACKDecodeLimits = HPACKDecodeLimits(wireLength: wPos, protocolMaxTableSize: 4096, maxHeaderListSize: 8192, dynByteCursorIn: 0)
     let res: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(wire, limOk, mut dynTable, mut dynSizes, mut dynMeta, mut dynBytes, mut headerMeta, mut arena)
     let h4ValOff: usize = headerMeta[4 * 5 + 2] as usize
@@ -272,7 +280,9 @@ test "HPACKCodec decodes RFC 7541 Appendix C.4.1 Huffman GET request, indexes in
         && arena[h4ValOff] == 119 && arena[h4ValOff + 4] == 101 && arena[h4ValOff + 14] == 109
     var dynTable2: HPACKDynamicTable = HPACKDynamicTable.make(capacity: 16, maximumBytes: 4096)
     let bombBlocked: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(wire, HPACKDecodeLimits(wireLength: wPos, protocolMaxTableSize: 4096, maxHeaderListSize: 128, dynByteCursorIn: 0), mut dynTable2, mut dynSizes, mut dynMeta, mut dynBytes, mut headerMeta, mut arena)
-    var badUpd = Span<u8>(capacity: 8); badUpd[0] = 0x82; badUpd[1] = 0x20
+    var badUpd = Span<u8>(capacity: 8)
+    badUpd[0] = 0x82
+    badUpd[1] = 0x20
     let badUpdRes: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(badUpd, HPACKDecodeLimits(wireLength: 2, protocolMaxTableSize: 4096, maxHeaderListSize: 8192, dynByteCursorIn: 0), mut dynTable2, mut dynSizes, mut dynMeta, mut dynBytes, mut headerMeta, mut arena)
     var overUpd = Span<u8>(capacity: 8)
     let overLen: usize = HPACK.encodeInteger(mut overUpd, at: 0, prefixByte: 0x20, prefixBits: 5, value: 8192)

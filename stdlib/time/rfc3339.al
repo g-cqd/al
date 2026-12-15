@@ -89,7 +89,10 @@ pub struct RFC3339 {
     }
 
     private fun expectByte(_ source: Span<u8>, at position: usize, _ first: u8, or second: u8) throws(TimestampError)
-    spec { effects no_alloc, no_recursion; requires position < source.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires position < source.count
+    } {
         if source[position] != first && source[position] != second { throw .malformed }
     }
 

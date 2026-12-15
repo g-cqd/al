@@ -169,8 +169,10 @@ pub struct MlKemNtt {
         for i in 0..128 {
             let idx0: usize = i * 2
             let idx1: usize = idx0 + 1
-            let ra0: u32 = a[idx0]; let ra1: u32 = a[idx1]
-            let rb0: u32 = b[idx0]; let rb1: u32 = b[idx1]
+            let ra0: u32 = a[idx0]
+            let ra1: u32 = a[idx1]
+            let rb0: u32 = b[idx0]
+            let rb1: u32 = b[idx1]
             let a0: u32 = ConstantTime.select(ra0 < 3329, ra0, 0)
             let a1: u32 = ConstantTime.select(ra1 < 3329, ra1, 0)
             let b0: u32 = ConstantTime.select(rb0 < 3329, rb0, 0)
@@ -204,9 +206,16 @@ suite "NIST FIPS 203 ML-KEM Full 256-Point NTT & Negacyclic Ring Multiplication"
         var a = Span<u32>(capacity: 256)
         var b = Span<u32>(capacity: 256)
         var c = Span<u32>(capacity: 256)
-        for i in 0..256 { a[i] = 0; b[i] = 0; c[i] = 0 }
-        a[0] = 1; a[1] = 2
-        b[0] = 3; b[1] = 4; b[255] = 1
+        for i in 0..256 {
+            a[i] = 0
+            b[i] = 0
+            c[i] = 0
+        }
+        a[0] = 1
+        a[1] = 2
+        b[0] = 3
+        b[1] = 4
+        b[255] = 1
         MlKemNtt.ntt(mut a)
         MlKemNtt.ntt(mut b)
         MlKemNtt.multiplyNTTs(a, b, mut c)

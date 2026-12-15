@@ -18,7 +18,10 @@ pub struct LlvmRtHeader {
         for i in 0..256 {
             let b: u8 = UnsafeRawBuffer.str_byte(s, at: i)
             if b == 0 { break }
-            if p < out.count { out[p] = b; p = p +% 1 }
+            if p < out.count {
+                out[p] = b
+                p = p +% 1
+            }
         }
         cur[0] = p as u32
     }
@@ -64,10 +67,12 @@ pub struct LlvmRtHeader {
 
     /// Resolves span element width from trailing digits (`*32` / `*64`).
     pub fun spanTypeFromName(_ src: Span<u8>, _ tokens: Span<u64>, _ mtok: u32) -> LlvmTy {
-        let mt: u64 = (mtok as usize) < tokens.count ? tokens[mtok as usize] : 0; let ml: usize = tokenLength(mt)
+        let mt: u64 = (mtok as usize) < tokens.count ? tokens[mtok as usize] : 0
+        let ml: usize = tokenLength(mt)
         if ml >= 2 && tokenOffset(mt) +% ml -% 1 < src.count {
             let b: u8 = src[tokenOffset(mt) +% ml -% 1]
-            if b == 52 { return LlvmTy.spanU64() }; if b == 50 { return LlvmTy.spanU32() }
+            if b == 52 { return LlvmTy.spanU64() }
+            if b == 50 { return LlvmTy.spanU32() }
         }
         LlvmTy.spanU8()
     }
@@ -87,7 +92,8 @@ pub struct LlvmRtHeader {
     /// Identifies built-in runtime namespaces (`UnsafeRawBuffer`, `HeapBuf`, `ConstantTime`).
     pub fun builtinRtKind(_ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32, mtok: u32) -> u32 {
         if ownerToken == 0xFFFF_FFFF || (ownerToken as usize) >= tokens.count { return 0 }
-        let ot: u64 = tokens[ownerToken as usize]; let b0: u8 = LlvmRtHeader.firstByteOf(src, tokens, ownerToken)
+        let ot: u64 = tokens[ownerToken as usize]
+        let b0: u8 = LlvmRtHeader.firstByteOf(src, tokens, ownerToken)
         if LlvmRtHeader.isRawBufferNamespace(src, ot, firstByte: b0) {
             return LlvmRtHeader.firstByteOf(src, tokens, mtok) == 117 ? 4 : 1
         }
@@ -99,8 +105,12 @@ pub struct LlvmRtHeader {
 
     private fun ctReturnId(_ src: Span<u8>, _ tokens: Span<u64>, mtok: u32) -> u32 {
         let mt: u64 = (mtok as usize) < tokens.count ? tokens[mtok as usize] : 0
-        let mo: usize = tokenOffset(mt); let ml: usize = tokenLength(mt); let m0: u8 = mo < src.count ? src[mo] : 0
-        if m0 == 101 || m0 == 119 { return 0 }; if m0 == 105 { return 1 }; if m0 == 98 { return ml == 7 ? 4 : 5 }
+        let mo: usize = tokenOffset(mt)
+        let ml: usize = tokenLength(mt)
+        let m0: u8 = mo < src.count ? src[mo] : 0
+        if m0 == 101 || m0 == 119 { return 0 }
+        if m0 == 105 { return 1 }
+        if m0 == 98 { return ml == 7 ? 4 : 5 }
         let last: u8 = ml > 0 && mo +% ml -% 1 < src.count ? src[mo +% ml -% 1] : 0
         last == 56 ? 2 : (last == 50 ? 4 : 5)
     }
@@ -108,7 +118,8 @@ pub struct LlvmRtHeader {
     private fun rawbufReturnId(_ src: Span<u8>, _ tokens: Span<u64>, mtok: u32) -> u32 {
         let mo: usize = (mtok as usize) < tokens.count ? tokenOffset(tokens[mtok as usize]) : src.count
         let m0: u8 = mo < src.count ? src[mo] : 0
-        if m0 == 97 { return LlvmTy.pointerType().id }; if m0 == 109 { return LlvmRtHeader.spanTypeFromName(src, tokens, mtok).id }
+        if m0 == 97 { return LlvmTy.pointerType().id }
+        if m0 == 109 { return LlvmRtHeader.spanTypeFromName(src, tokens, mtok).id }
         if m0 == 115 { return mo +% 2 < src.count && src[mo +% 2] == 111 ? 0 : LlvmTy.i8().id }
         LlvmTy.i64().id
     }
@@ -130,8 +141,10 @@ pub struct LlvmRtHeader {
 
     /// Returns the LLVM type ID for a built-in runtime call (`UnsafeRawBuffer`, `HeapBuf`, `ConstantTime`).
     pub fun builtinReturnId(_ src: Span<u8>, _ tokens: Span<u64>, rtKind: u32, mtok: u32) -> u32 {
-        if rtKind == 3 { return 0 }; if rtKind == 2 { return LlvmRtHeader.spanTypeFromName(src, tokens, mtok).id }
-        if rtKind == 4 { return LlvmTy.pointerType().id }; if rtKind == 5 { return LlvmRtHeader.ctReturnId(src, tokens, mtok) }
+        if rtKind == 3 { return 0 }
+        if rtKind == 2 { return LlvmRtHeader.spanTypeFromName(src, tokens, mtok).id }
+        if rtKind == 4 { return LlvmTy.pointerType().id }
+        if rtKind == 5 { return LlvmRtHeader.ctReturnId(src, tokens, mtok) }
         LlvmRtHeader.rawbufReturnId(src, tokens, mtok)
     }
 

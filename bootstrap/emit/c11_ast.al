@@ -15,7 +15,10 @@ pub struct C11AstEmit {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         pOffset: usize, pCount: usize, ownerToken: u32, mut out: Span<u8>, mut cur: Span<u32>
     ) {
-        if pCount == 0 { C11Buf.putW(mut out, mut cur, 0x64696F76, len: 4); return }
+        if pCount == 0 {
+            C11Buf.putW(mut out, mut cur, 0x64696F76, len: 4)
+            return
+        }
         for i in 0..pCount {
             if i > 0 { C11Buf.putW(mut out, mut cur, 0x202C, len: 2) }
             if pOffset +% i >= extra.count { continue }
@@ -47,7 +50,11 @@ pub struct C11AstEmit {
         }
         C11Buf.putToken(src, tokens, AstArena.nodeToken(ast, functionNode), mut out, mut cur)
         C11Buf.putB(mut out, mut cur, 40)
-        if cur.count >= 7 { cur[4] = ownerToken; cur[5] = 0; cur[6] = 0 }
+        if cur.count >= 7 {
+            cur[4] = ownerToken
+            cur[5] = 0
+            cur[6] = 0
+        }
         C11AstEmit.emitFunctionParameters(
             src, tokens, ast, extra, pOffset: extra[metadataOffset] as usize,
             pCount: extra[metadataOffset +% 1] as usize, ownerToken: ownerToken, mut out, mut cur
@@ -101,8 +108,15 @@ pub struct C11AstEmit {
         C11Buf.putB(mut out, mut cur, 95)
         C11Buf.putU32(mut out, mut cur, tid)
         C11Buf.putW(mut out, mut cur, 0x2964696F7628, len: 6)
-        if prototypeOnly { C11Buf.putW(mut out, mut cur, 0x0A3B, len: 2); return }
-        if cur.count >= 7 { cur[4] = 0xFFFF_FFFF; cur[5] = 0; cur[6] = 0 }
+        if prototypeOnly {
+            C11Buf.putW(mut out, mut cur, 0x0A3B, len: 2)
+            return
+        }
+        if cur.count >= 7 {
+            cur[4] = 0xFFFF_FFFF
+            cur[5] = 0
+            cur[6] = 0
+        }
         C11Buf.putW(mut out, mut cur, 0x0A7B20, len: 3)
         C11StmtEmit.emitBlockBody(src, tokens, ast, extra, AstArena.nodeB(ast, testNode), tailReturn: true, mut out, mut cur)
         C11Buf.putW(mut out, mut cur, 0x0A7D, len: 2)
@@ -141,7 +155,10 @@ pub struct C11AstEmit {
         let h: u32 = (AstArena.tokenHash(src, tokens[functionToken as usize]) as u32) | 1
         for k in 10..30 {
             if cur[k] == h { return true }
-            if cur[k] == 0 { cur[k] = h; return false }
+            if cur[k] == 0 {
+                cur[k] = h
+                return false
+            }
         }
         false
     }
@@ -174,13 +191,21 @@ pub struct C11AstEmit {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         body: u32, mut out: Span<u8>, mut cur: Span<u32>
     ) {
-        C11Buf.putW(mut out, mut cur, 0x69616D20746E69, len: 7); C11Buf.putW(mut out, mut cur, 0x20746E69286E, len: 6)
-        C11Buf.putW(mut out, mut cur, 0x63202C63677261, len: 7); C11Buf.putW(mut out, mut cur, 0x2A2A726168, len: 5)
-        C11Buf.putW(mut out, mut cur, 0x7B20295F76, len: 5); C11Buf.putW(mut out, mut cur, 0x74736E6F6320, len: 6)
-        C11Buf.putW(mut out, mut cur, 0x2A7261686320, len: 6); C11Buf.putW(mut out, mut cur, 0x283D76677261, len: 6)
-        C11Buf.putW(mut out, mut cur, 0x2074736E6F63, len: 6); C11Buf.putW(mut out, mut cur, 0x292A72616863, len: 6)
+        C11Buf.putW(mut out, mut cur, 0x69616D20746E69, len: 7)
+        C11Buf.putW(mut out, mut cur, 0x20746E69286E, len: 6)
+        C11Buf.putW(mut out, mut cur, 0x63202C63677261, len: 7)
+        C11Buf.putW(mut out, mut cur, 0x2A2A726168, len: 5)
+        C11Buf.putW(mut out, mut cur, 0x7B20295F76, len: 5)
+        C11Buf.putW(mut out, mut cur, 0x74736E6F6320, len: 6)
+        C11Buf.putW(mut out, mut cur, 0x2A7261686320, len: 6)
+        C11Buf.putW(mut out, mut cur, 0x283D76677261, len: 6)
+        C11Buf.putW(mut out, mut cur, 0x2074736E6F63, len: 6)
+        C11Buf.putW(mut out, mut cur, 0x292A72616863, len: 6)
         C11Buf.putW(mut out, mut cur, 0x0A3B5F76, len: 4)
-        if cur.count >= 32 { cur[30] = 0; cur[31] = 0 }
+        if cur.count >= 32 {
+            cur[30] = 0
+            cur[31] = 0
+        }
         C11StmtEmit.emitBlockBody(src, tokens, ast, extra, body, tailReturn: true, mut out, mut cur)
         C11Buf.putW(mut out, mut cur, 0x0A7D, len: 2)
     }
@@ -208,8 +233,14 @@ pub struct C11AstEmit {
         let isExported: bool = ownerToken == 0xFFFF_FFFF && (AstArena.nodeAux(ast, functionNode) & 1) != 0
         if !isExported { C11Buf.putW(mut out, mut cur, 0x204E465F4C41, len: 6) }
         let returnType: u32 = C11AstEmit.emitFunctionSignature(src, tokens, ast, extra, functionNode: functionNode, ownerToken: ownerToken, mut out, mut cur)
-        if prototypeOnly { C11Buf.putW(mut out, mut cur, 0x0A3B, len: 2); return }
-        if cur.count >= 32 { cur[30] = 0; cur[31] = returnType == 0 ? 1 : 0 }
+        if prototypeOnly {
+            C11Buf.putW(mut out, mut cur, 0x0A3B, len: 2)
+            return
+        }
+        if cur.count >= 32 {
+            cur[30] = 0
+            cur[31] = returnType == 0 ? 1 : 0
+        }
         C11Buf.putW(mut out, mut cur, 0x0A7B20, len: 3)
         C11StmtEmit.emitBlockBody(src, tokens, ast, extra, body, tailReturn: returnType != 0, mut out, mut cur)
         C11Buf.putW(mut out, mut cur, 0x0A7D, len: 2)

@@ -160,7 +160,11 @@ pub struct HPACKStore {
         requires valueOffset <= 1_000_000 && valueLength <= 65_536 && valueOffset + valueLength <= arena.count
     } {
         let totalLen: usize = nameLength +% valueLength
-        if totalLen > dynBytes.count { dynTable.head = dynTable.tail; dynTable.usedBytes = 0; return 0 }
+        if totalLen > dynBytes.count {
+            dynTable.head = dynTable.tail
+            dynTable.usedBytes = 0
+            return 0
+        }
         let slotBefore: usize = RingMath.slot(dynTable.tail, capacity: dynTable.capacity)
         if !dynTable.insert(mut dynSizes, entrySize: (nameLength as u32) +% (valueLength as u32) +% 32) { return 0 }
         let writeOff: usize = dynByteCursor > (dynBytes.count -% totalLen) ? 0 : dynByteCursor
@@ -170,15 +174,19 @@ pub struct HPACKStore {
         let valOff: usize = writeOff +% nameLength
         for j in 0..valueLength { dynBytes[valOff +% j] = arena[valueOffset +% j] }
         let mBase: usize = slotBefore * 4
-        dynMeta[mBase] = writeOff as u32; dynMeta[mBase + 1] = nameLength as u32
-        dynMeta[mBase + 2] = valOff as u32; dynMeta[mBase + 3] = valueLength as u32
+        dynMeta[mBase] = writeOff as u32
+        dynMeta[mBase + 1] = nameLength as u32
+        dynMeta[mBase + 2] = valOff as u32
+        dynMeta[mBase + 3] = valueLength as u32
         writeEnd
     }
 }
 
 test "HPACKStore inserts dynamic entry and reads back name & value cleanly" {
     var tbl: HPACKDynamicTable = HPACKDynamicTable.make(capacity: 8, maximumBytes: 512)
-    var sizes = Span<u32>(capacity: 8); var meta = Span<u32>(capacity: 32); var bytes = Span<u8>(capacity: 256)
+    var sizes = Span<u32>(capacity: 8)
+    var meta = Span<u32>(capacity: 32)
+    var bytes = Span<u8>(capacity: 256)
     var arena = Span<u8>(capacity: 64)
     let src: Span<u8> = "x-keyhello"
     for i in 0..src.count { arena[i] = src[i] }

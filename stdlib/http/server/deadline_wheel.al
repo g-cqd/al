@@ -20,13 +20,18 @@ pub struct DeadlineWheel {
         for b in 0..256 { wheel[b] = nil }
         for s in 0..slots {
             let o: usize = 256 +% (s *% 3)
-            wheel[o] = nil; wheel[o + 1] = nil; wheel[o + 2] = nil
+            wheel[o] = nil
+            wheel[o + 1] = nil
+            wheel[o + 2] = nil
         }
     }
 
     /// Maps a monotonic timestamp in nanoseconds to its quantized 50 ms bucket (`0..255`).
     pub fun bucketFor(_ deadlineNanoseconds: u64) -> usize
-    spec { effects no_alloc, no_recursion; ensures result < 256 } {
+    spec {
+        effects no_alloc, no_recursion
+        ensures result < 256
+    } {
         ((deadlineNanoseconds / 50_000_000) & 255) as usize
     }
 
@@ -50,7 +55,9 @@ pub struct DeadlineWheel {
         if next < 256 {
             wheel[256 +% ((next as usize) *% 3)] = prev
         }
-        wheel[o] = nil; wheel[o + 1] = nil; wheel[o + 2] = nil
+        wheel[o] = nil
+        wheel[o + 1] = nil
+        wheel[o + 2] = nil
     }
 
     /// O(1) arms or re-arms `slot` into the 50 ms bucket for `deadline_ns`.
@@ -82,20 +89,35 @@ pub struct AdmissionGate {
         requires gate.count >= 4 && capacity >= 1 && capacity <= 256
         ensures  gate[0] == 0 && gate[1] == (capacity as u64) && gate[3] == 0
     } {
-        gate[0] = 0; gate[1] = capacity as u64; gate[2] = (((capacity as u64) *% 7) / 8); gate[3] = 0
+        gate[0] = 0
+        gate[1] = capacity as u64
+        gate[2] = (((capacity as u64) *% 7) / 8)
+        gate[3] = 0
     }
 
     pub fun onAdmit(mut gate: Span<u64>) -> bool
-    spec { effects no_alloc, no_recursion; requires gate.count >= 4 } {
+    spec {
+        effects no_alloc, no_recursion
+        requires gate.count >= 4
+    } {
         gate[0] = gate[0] +% 1
-        if gate[3] == 0 && gate[0] >= gate[1] { gate[3] = 1; return true }
+        if gate[3] == 0 && gate[0] >= gate[1] {
+            gate[3] = 1
+            return true
+        }
         false
     }
 
     pub fun onRelease(mut gate: Span<u64>) -> bool
-    spec { effects no_alloc, no_recursion; requires gate.count >= 4 } {
+    spec {
+        effects no_alloc, no_recursion
+        requires gate.count >= 4
+    } {
         if gate[0] > 0 { gate[0] = gate[0] -% 1 }
-        if gate[3] != 0 && gate[0] <= gate[2] { gate[3] = 0; return true }
+        if gate[3] != 0 && gate[0] <= gate[2] {
+            gate[3] = 0
+            return true
+        }
         false
     }
 }

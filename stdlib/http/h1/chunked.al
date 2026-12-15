@@ -199,9 +199,32 @@ pub struct ChunkedCodec {
 test "ChunkedCodec decodes multi-chunk HTTP/1.1 body and rejects malformed trailer" {
     // "5\r\nHello\r\n6\r\n World\r\n0\r\n\r\n" (26 bytes)
     var s = Span<u8>(capacity: 32)
-    s[0]=53;s[1]=13;s[2]=10;s[3]=72;s[4]=101;s[5]=108;s[6]=108;s[7]=111;s[8]=13;s[9]=10
-    s[10]=54;s[11]=13;s[12]=10;s[13]=32;s[14]=87;s[15]=111;s[16]=114;s[17]=108;s[18]=100;s[19]=13;s[20]=10
-    s[21]=48;s[22]=13;s[23]=10;s[24]=13;s[25]=10
+    s[0]=53
+    s[1]=13
+    s[2]=10
+    s[3]=72
+    s[4]=101
+    s[5]=108
+    s[6]=108
+    s[7]=111
+    s[8]=13
+    s[9]=10
+    s[10]=54
+    s[11]=13
+    s[12]=10
+    s[13]=32
+    s[14]=87
+    s[15]=111
+    s[16]=114
+    s[17]=108
+    s[18]=100
+    s[19]=13
+    s[20]=10
+    s[21]=48
+    s[22]=13
+    s[23]=10
+    s[24]=13
+    s[25]=10
     var destination = Span<u8>(capacity: 32)
     let r: ChunkDecodeResult = ChunkedCodec.decode(s, length: 26, mut destination, maximumBody: 1024)
     r.status == HTTPError.ok() && r.written == 11 && r.consumed == 26

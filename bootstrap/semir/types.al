@@ -10,33 +10,102 @@ proven mod bootstrap.semir.types
 /// Canonical scalar & structural `TypeID` constants and flat interning table (`proven`, zero heap alloc).
 pub struct SemType {
     // Canonical pre-interned scalar TypeIDs (0..15)
-    pub fun typeVoid() -> u32 spec { effects no_alloc, no_recursion; ensures result == 0 } { 0 }
-    pub fun typeBool() -> u32 spec { effects no_alloc, no_recursion; ensures result == 1 } { 1 }
-    pub fun typeU8() -> u32 spec { effects no_alloc, no_recursion; ensures result == 2 } { 2 }
-    pub fun typeU16() -> u32 spec { effects no_alloc, no_recursion; ensures result == 3 } { 3 }
-    pub fun typeU32() -> u32 spec { effects no_alloc, no_recursion; ensures result == 4 } { 4 }
-    pub fun typeU64() -> u32 spec { effects no_alloc, no_recursion; ensures result == 5 } { 5 }
-    pub fun typeI8() -> u32 spec { effects no_alloc, no_recursion; ensures result == 6 } { 6 }
-    pub fun typeI16() -> u32 spec { effects no_alloc, no_recursion; ensures result == 7 } { 7 }
-    pub fun typeI32() -> u32 spec { effects no_alloc, no_recursion; ensures result == 8 } { 8 }
-    pub fun typeI64() -> u32 spec { effects no_alloc, no_recursion; ensures result == 9 } { 9 }
-    pub fun typeUsize() -> u32 spec { effects no_alloc, no_recursion; ensures result == 10 } { 10 }
-    pub fun typeF32() -> u32 spec { effects no_alloc, no_recursion; ensures result == 11 } { 11 }
-    pub fun typeF64() -> u32 spec { effects no_alloc, no_recursion; ensures result == 12 } { 12 }
+    pub fun typeVoid() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 0
+    } { 0 }
+    pub fun typeBool() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 1
+    } { 1 }
+    pub fun typeU8() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 2
+    } { 2 }
+    pub fun typeU16() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 3
+    } { 3 }
+    pub fun typeU32() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 4
+    } { 4 }
+    pub fun typeU64() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 5
+    } { 5 }
+    pub fun typeI8() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 6
+    } { 6 }
+    pub fun typeI16() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 7
+    } { 7 }
+    pub fun typeI32() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 8
+    } { 8 }
+    pub fun typeI64() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 9
+    } { 9 }
+    pub fun typeUsize() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 10
+    } { 10 }
+    pub fun typeF32() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 11
+    } { 11 }
+    pub fun typeF64() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 12
+    } { 12 }
 
     // Composite type kind tags stored in the interning table (`kind: u8 | flags: u8 | aux: u16 | payload: u32`)
-    pub fun kindScalar() -> u8 spec { effects no_alloc, no_recursion; ensures result == 0 } { 0 }
-    pub fun kindSpan() -> u8 spec { effects no_alloc, no_recursion; ensures result == 1 } { 1 }
-    pub fun kindStruct() -> u8 spec { effects no_alloc, no_recursion; ensures result == 2 } { 2 }
-    pub fun kindEnum() -> u8 spec { effects no_alloc, no_recursion; ensures result == 3 } { 3 }
-    pub fun kindFnType() -> u8 spec { effects no_alloc, no_recursion; ensures result == 4 } { 4 }
-    pub fun kindLocalStruct() -> u8 spec { effects no_alloc, no_recursion; ensures result == 5 } { 5 }
+    pub fun kindScalar() -> u8 spec {
+        effects no_alloc, no_recursion
+        ensures result == 0
+    } { 0 }
+    pub fun kindSpan() -> u8 spec {
+        effects no_alloc, no_recursion
+        ensures result == 1
+    } { 1 }
+    pub fun kindStruct() -> u8 spec {
+        effects no_alloc, no_recursion
+        ensures result == 2
+    } { 2 }
+    pub fun kindEnum() -> u8 spec {
+        effects no_alloc, no_recursion
+        ensures result == 3
+    } { 3 }
+    pub fun kindFnType() -> u8 spec {
+        effects no_alloc, no_recursion
+        ensures result == 4
+    } { 4 }
+    pub fun kindLocalStruct() -> u8 spec {
+        effects no_alloc, no_recursion
+        ensures result == 5
+    } { 5 }
 
     // 4-bit safety qualifier bit constants
-    pub fun qualSecret() -> u8 spec { effects no_alloc, no_recursion; ensures result == 1 } { 1 }
-    pub fun qualUntrusted() -> u8 spec { effects no_alloc, no_recursion; ensures result == 2 } { 2 }
-    pub fun qualLinear() -> u8 spec { effects no_alloc, no_recursion; ensures result == 4 } { 4 }
-    pub fun qualLocal() -> u8 spec { effects no_alloc, no_recursion; ensures result == 8 } { 8 }
+    pub fun qualSecret() -> u8 spec {
+        effects no_alloc, no_recursion
+        ensures result == 1
+    } { 1 }
+    pub fun qualUntrusted() -> u8 spec {
+        effects no_alloc, no_recursion
+        ensures result == 2
+    } { 2 }
+    pub fun qualLinear() -> u8 spec {
+        effects no_alloc, no_recursion
+        ensures result == 4
+    } { 4 }
+    pub fun qualLocal() -> u8 spec {
+        effects no_alloc, no_recursion
+        ensures result == 8
+    } { 8 }
 
     /// Packs a 4-bit safety qualifier mask (`secret | untrusted | linear | local`).
     pub fun packQualifiers(secret: bool, untrusted: bool, linear: bool, local: bool) -> u8
@@ -126,22 +195,34 @@ pub struct SemType {
     }
 
     pub fun entryKind(_ entry: u64) -> u8
-    spec { effects no_alloc, no_recursion; ensures (result as u64) == ((entry >> 56) & 0xFF) } {
+    spec {
+        effects no_alloc, no_recursion
+        ensures (result as u64) == ((entry >> 56) & 0xFF)
+    } {
         ((entry >> 56) & 0xFF) as u8
     }
 
     pub fun entryQualifiers(_ entry: u64) -> u8
-    spec { effects no_alloc, no_recursion; ensures (result as u64) == ((entry >> 48) & 0x0F) } {
+    spec {
+        effects no_alloc, no_recursion
+        ensures (result as u64) == ((entry >> 48) & 0x0F)
+    } {
         ((entry >> 48) & 0x0F) as u8
     }
 
     pub fun entryAux(_ entry: u64) -> u16
-    spec { effects no_alloc, no_recursion; ensures (result as u64) == ((entry >> 32) & 0xFFFF) } {
+    spec {
+        effects no_alloc, no_recursion
+        ensures (result as u64) == ((entry >> 32) & 0xFFFF)
+    } {
         ((entry >> 32) & 0xFFFF) as u16
     }
 
     pub fun entryPayload(_ entry: u64) -> u32
-    spec { effects no_alloc, no_recursion; ensures (result as u64) == (entry & 0xFFFF_FFFF) } {
+    spec {
+        effects no_alloc, no_recursion
+        ensures (result as u64) == (entry & 0xFFFF_FFFF)
+    } {
         (entry & 0xFFFF_FFFF) as u32
     }
 

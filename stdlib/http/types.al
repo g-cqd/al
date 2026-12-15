@@ -192,8 +192,13 @@ pub struct RollingRateBudget {
 
 test "HttpMethod SWAR parser and RollingRateBudget flood defense" {
     var b = Span<u8>(capacity: 16)
-    b[0] = 71; b[1] = 69; b[2] = 84 // GET
-    b[3] = 80; b[4] = 79; b[5] = 83; b[6] = 84 // POST
+    b[0] = 71
+    b[1] = 69
+    b[2] = 84 // GET
+    b[3] = 80
+    b[4] = 79
+    b[5] = 83
+    b[6] = 84 // POST
     let m1: u8 = HTTPMethod.parse(b, offset: 0, length: 3)
     let m2: u8 = HTTPMethod.parse(b, offset: 3, length: 4)
 

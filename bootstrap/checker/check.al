@@ -236,12 +236,18 @@ pub struct ModuleChecker {
         ensures  result <= 6
     } {
         let n: usize = tokens.count
-        state[0] = 0; state[1] = 0; state[2] = 0; state[3] = 0
+        state[0] = 0
+        state[1] = 0
+        state[2] = 0
+        state[3] = 0
 
         for i in 0..n {
             let k: u8 = tokenKind(tokens[i])
             if k == 0 { return 0 }
-            if k == 33 { state[0] = state[0] +% 1; continue }
+            if k == 33 {
+                state[0] = state[0] +% 1
+                continue
+            }
             if k == 34 {
                 state[0] = state[0] > 0 ? state[0] - 1 : 0
                 if state[1] != 0 && state[0] < state[2] { state[1] = 0 }

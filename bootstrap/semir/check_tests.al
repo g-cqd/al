@@ -179,29 +179,46 @@ spec {
     var topo: Span<u32> = StackBuf.alloc_u32(4)
     var diag: Span<u32> = StackBuf.alloc_u32(2)
 
-    rowPtr[0] = 0; rowPtr[1] = 1; rowPtr[2] = 2; rowPtr[3] = 2
-    colIdx[0] = 1; colIdx[1] = 2
+    rowPtr[0] = 0
+    rowPtr[1] = 1
+    rowPtr[2] = 2
+    rowPtr[3] = 2
+    colIdx[0] = 1
+    colIdx[1] = 2
 
     // Case 1: fn 0 declares `no_alloc`, fn 2 allocates -> transitive diagNoAllocViolated (1)
-    decl[0] = SemEffectCheck.effNoAlloc(); decl[1] = 0; decl[2] = 0
-    direct[0] = 0; direct[1] = 0; direct[2] = SemEffectCheck.effAlloc()
+    decl[0] = SemEffectCheck.effNoAlloc()
+    decl[1] = 0
+    decl[2] = 0
+    direct[0] = 0
+    direct[1] = 0
+    direct[2] = SemEffectCheck.effAlloc()
     let e1: u32 = SemEffectCheck.checkModuleEffects(
         fnCount: 3, rowPtr, colIdx, decl, direct, mut actual, mut indeg, mut visited, mut topo, mut diag
     )
     if e1 != SemEffectCheck.diagNoAllocViolated() || diag[1] != 0 { return false }
 
     // Case 2: fn 2 uses io<0>, fn 0 doesn't declare io<0> -> diagUndeclaredIo (4)
-    decl[0] = 0; decl[1] = SemEffectCheck.effIoCap(0); decl[2] = SemEffectCheck.effIoCap(0)
-    direct[0] = 0; direct[1] = 0; direct[2] = SemEffectCheck.effIoCap(0)
+    decl[0] = 0
+    decl[1] = SemEffectCheck.effIoCap(0)
+    decl[2] = SemEffectCheck.effIoCap(0)
+    direct[0] = 0
+    direct[1] = 0
+    direct[2] = SemEffectCheck.effIoCap(0)
     let e2: u32 = SemEffectCheck.checkModuleEffects(
         fnCount: 3, rowPtr, colIdx, decl, direct, mut actual, mut indeg, mut visited, mut topo, mut diag
     )
     if e2 != SemEffectCheck.diagUndeclaredIo() || diag[1] != 0 { return false }
 
     // Case 3: cycle 0 -> 1 -> 2 -> 0 with fn 0 declaring `no_recursion` -> diagNoRecursionViolated (2)
-    rowPtr[3] = 3; colIdx[2] = 0
-    decl[0] = SemEffectCheck.effNoRecursion(); decl[1] = 0; decl[2] = 0
-    direct[0] = 0; direct[1] = 0; direct[2] = 0
+    rowPtr[3] = 3
+    colIdx[2] = 0
+    decl[0] = SemEffectCheck.effNoRecursion()
+    decl[1] = 0
+    decl[2] = 0
+    direct[0] = 0
+    direct[1] = 0
+    direct[2] = 0
     let e3: u32 = SemEffectCheck.checkModuleEffects(
         fnCount: 3, rowPtr, colIdx, decl, direct, mut actual, mut indeg, mut visited, mut topo, mut diag
     )

@@ -112,7 +112,11 @@ pub fun parseForStatement(_ src: Span<u8>, _ tokens: Span<u64>, mut nodes: Span<
         let _in: u64 = advanceToken(tokens, mut meta)
         parseExpression(src, tokens, mut nodes, mut meta, minimumPrec: 1)
         let rk: u8 = tokenKind(currentToken(tokens, meta))
-        if rk != 76 && rk != 77 { meta[6] = saved; failHere(mut meta); return }
+        if rk != 76 && rk != 77 {
+            meta[6] = saved
+            failHere(mut meta)
+            return
+        }
         let _dd: u64 = advanceToken(tokens, mut meta)
     }
     parseExpression(src, tokens, mut nodes, mut meta, minimumPrec: 1)

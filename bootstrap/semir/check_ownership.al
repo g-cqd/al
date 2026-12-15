@@ -20,12 +20,30 @@ use bootstrap.semir.inst
 
 /// Single-pass linear-resource, non-escaping `local`, and structured-concurrency capture verifier (`proven`).
 pub struct SemOwnCheck {
-    pub fun diagOk() -> u32 spec { effects no_alloc, no_recursion; ensures result == 0 } { 0 }
-    pub fun diagUseAfterMove() -> u32 spec { effects no_alloc, no_recursion; ensures result == 1 } { 1 }
-    pub fun diagDoubleConsume() -> u32 spec { effects no_alloc, no_recursion; ensures result == 2 } { 2 }
-    pub fun diagLinearLeak() -> u32 spec { effects no_alloc, no_recursion; ensures result == 3 } { 3 }
-    pub fun diagLocalEscape() -> u32 spec { effects no_alloc, no_recursion; ensures result == 4 } { 4 }
-    pub fun diagConcurrentCapture() -> u32 spec { effects no_alloc, no_recursion; ensures result == 5 } { 5 }
+    pub fun diagOk() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 0
+    } { 0 }
+    pub fun diagUseAfterMove() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 1
+    } { 1 }
+    pub fun diagDoubleConsume() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 2
+    } { 2 }
+    pub fun diagLinearLeak() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 3
+    } { 3 }
+    pub fun diagLocalEscape() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 4
+    } { 4 }
+    pub fun diagConcurrentCapture() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 5
+    } { 5 }
 
     private fun readQual(_ words: Span<u64>, lim: usize, id: u32) -> u8
     spec {

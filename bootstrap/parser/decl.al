@@ -278,14 +278,32 @@ pub struct AlParser {
 
 /// Entry point: parses a tokenized `al` file into flat SoA `nodes` & `meta` (returns `0` on success).
 pub fun al_parse_file(_ src: Span<u8>, _ tokens: Span<u64>, mut nodes: Span<u64>, mut meta: Span<u64>) -> u64 {
-    meta[0] = 1; meta[1] = 0; meta[2] = 0; meta[3] = 0
-    meta[4] = 0; meta[5] = 0; meta[6] = 0; meta[7] = 0
+    meta[0] = 1
+    meta[1] = 0
+    meta[2] = 0
+    meta[3] = 0
+    meta[4] = 0
+    meta[5] = 0
+    meta[6] = 0
+    meta[7] = 0
 
     let ptok: u64 = currentToken(tokens, meta)
-    if isWord(src, ptok, expected: 0x7466617264, expectedLength: 5) { meta[0] = 0; let _x: u64 = advanceToken(tokens, mut meta) }
-    else if isWord(src, ptok, expected: 0x65666173, expectedLength: 4) { meta[0] = 1; let _x: u64 = advanceToken(tokens, mut meta) }
-    else if isWord(src, ptok, expected: 0x6e65766f7270, expectedLength: 6) { meta[0] = 2; let _x: u64 = advanceToken(tokens, mut meta) }
-    else if isWord(src, ptok, expected: 0x64656c616573, expectedLength: 6) { meta[0] = 3; let _x: u64 = advanceToken(tokens, mut meta) }
+    if isWord(src, ptok, expected: 0x7466617264, expectedLength: 5) {
+        meta[0] = 0
+        let _x: u64 = advanceToken(tokens, mut meta)
+    }
+    else if isWord(src, ptok, expected: 0x65666173, expectedLength: 4) {
+        meta[0] = 1
+        let _x: u64 = advanceToken(tokens, mut meta)
+    }
+    else if isWord(src, ptok, expected: 0x6e65766f7270, expectedLength: 6) {
+        meta[0] = 2
+        let _x: u64 = advanceToken(tokens, mut meta)
+    }
+    else if isWord(src, ptok, expected: 0x64656c616573, expectedLength: 6) {
+        meta[0] = 3
+        let _x: u64 = advanceToken(tokens, mut meta)
+    }
 
     if isWord(src, currentToken(tokens, meta), expected: 0x6d616573, expectedLength: 4) {
         meta[1] = 1

@@ -40,7 +40,10 @@ pub struct MiniSat {
     } {
         if v < assign.count { assign[v] = val }
         let ti: usize = tLength[0] as usize
-        if ti < trail.count { trail[ti] = v as u32; tLength[0] = (ti +% 1) as u32 }
+        if ti < trail.count {
+            trail[ti] = v as u32
+            tLength[0] = (ti +% 1) as u32
+        }
     }
 
     private fun unwind(mut assign: Span<u8>, _ trail: Span<u32>, mut tLength: Span<u32>, to mark: u32)
@@ -120,7 +123,10 @@ pub struct BvVerify {
         if n.count == 0 { return }
         let p: usize = n[0] as usize
         if p <= cnf.count && cnf.count - p >= 3 {
-            cnf[p] = a; cnf[p + 1] = b; cnf[p + 2] = 0; n[0] = (p + 3) as u32
+            cnf[p] = a
+            cnf[p + 1] = b
+            cnf[p + 2] = 0
+            n[0] = (p + 3) as u32
         }
     }
 
@@ -132,7 +138,11 @@ pub struct BvVerify {
         if n.count == 0 { return }
         let p: usize = n[0] as usize
         if p <= cnf.count && cnf.count - p >= 4 {
-            cnf[p] = a; cnf[p + 1] = b; cnf[p + 2] = c; cnf[p + 3] = 0; n[0] = (p + 4) as u32
+            cnf[p] = a
+            cnf[p + 1] = b
+            cnf[p + 2] = c
+            cnf[p + 3] = 0
+            n[0] = (p + 4) as u32
         }
     }
 
@@ -142,9 +152,12 @@ pub struct BvVerify {
         effects no_alloc, no_recursion
         requires cnf.count <= 1_000_000_000
     } {
-        let pa: u32 = a << 1; let na: u32 = pa | 1
-        let pb: u32 = b << 1; let nb: u32 = pb | 1
-        let po: u32 = dst << 1; let no: u32 = po | 1
+        let pa: u32 = a << 1
+        let na: u32 = pa | 1
+        let pb: u32 = b << 1
+        let nb: u32 = pb | 1
+        let po: u32 = dst << 1
+        let no: u32 = po | 1
         BvVerify.pushC3(mut cnf, mut n, na, nb, no)
         BvVerify.pushC3(mut cnf, mut n, pa, pb, no)
         BvVerify.pushC3(mut cnf, mut n, pa, nb, po)
@@ -160,7 +173,11 @@ pub struct BvVerify {
         BvVerify.encXor(mut cnf, mut cn, a: 3, b: 2, dst: 4)
         BvVerify.encXor(mut cnf, mut cn, a: 4, b: 1, dst: 5)
         let p1: usize = cn[0] as usize
-        if p1 < 120 { cnf[p1] = 10; cnf[p1 +% 1] = 0; cn[0] = (p1 +% 2) as u32 }
+        if p1 < 120 {
+            cnf[p1] = 10
+            cnf[p1 +% 1] = 0
+            cn[0] = (p1 +% 2) as u32
+        }
         let clen: usize = (cn[0] as usize) < 128 ? (cn[0] as usize) : 0
         let sat: u32 = MiniSat.solveWithRUP(cnf, cnfLength: clen, numberVariables: 5, mut proof, mut plen)
         let prlen: usize = (plen[0] as usize) < 128 ? (plen[0] as usize) : 0
@@ -194,7 +211,8 @@ test "SH8: pure-al MiniSat + independent RupChecker certify BV XOR involution UN
 test "SH8: pure-al RupChecker rejects forged proof on SAT formula" {
     // Formula: (x1) -> SAT, NOT UNSAT! A forged empty-clause proof `[0]` MUST be rejected!
     var cnf: Span<u32> = StackBuf.alloc_u32(32)
-    cnf[0] = 2; cnf[1] = 0
+    cnf[0] = 2
+    cnf[1] = 0
     var forged: Span<u32> = StackBuf.alloc_u32(4)
     forged[0] = 0
     !RupChecker.verifyRUPProof(mut cnf, origLength: 2, forged, proofLength: 1, numberVariables: 1)

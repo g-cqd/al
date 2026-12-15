@@ -33,7 +33,8 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     private fun setInlineByte(mut self, at index: usize, _ value: u8) {
         if index < 8 {
             let sh: u64 = (index *% 8) as u64
-            self.dataPtr = (self.dataPtr & ~(0xFF << sh)) | ((value as u64) << sh); return
+            self.dataPtr = (self.dataPtr & ~(0xFF << sh)) | ((value as u64) << sh)
+            return
         }
         if index < 16 {
             let sh: u64 = ((index -% 8) *% 8) as u64
@@ -298,7 +299,8 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
 
     /// Feeds this string's UTF-8 bytes into `hasher` (`Hashable`).
     pub fun hash(self, into hasher: mut Hasher) {
-        let n: usize = self.count(); hasher.combineU64(n as u64)
+        let n: usize = self.count()
+        hasher.combineU64(n as u64)
         for i in 0..n { hasher.combineU8(self[i]) }
     }
 

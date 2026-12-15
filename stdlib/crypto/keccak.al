@@ -6,10 +6,16 @@ use al.std.crypto.constant_time
 /// Keccak-f[1600] over 25 little-endian 64-bit lanes indexed `x + 5 * y`.
 pub struct Keccak: CryptographicDigest {
     /// Default SHA3-256 digest length (`32` bytes).
-    pub fun digestByteCount() -> usize spec { effects no_alloc, no_recursion; ensures result == 32 } { 32 }
+    pub fun digestByteCount() -> usize spec {
+        effects no_alloc, no_recursion
+        ensures result == 32
+    } { 32 }
 
     /// Default SHA3-256 sponge rate / block length (`136` bytes).
-    pub fun blockByteCount() -> usize spec { effects no_alloc, no_recursion; ensures result == 136 } { 136 }
+    pub fun blockByteCount() -> usize spec {
+        effects no_alloc, no_recursion
+        ensures result == 136
+    } { 136 }
     /// Round constant `RC[i]` for round `i` in `[0, 23]` (FIPS 202 §3.2.5).
     pub fun roundConstant(_ i: usize) -> u64
     spec {

@@ -68,19 +68,30 @@ spec {
     var cnf: Span<u32> = StackBuf.alloc_u32(32)
     var offsets: Span<u32> = StackBuf.alloc_u32(16)
     for k in 0..16 { offsets[k] = 0xFFFF_FFFF }
-    cnf[0] = 2; cnf[1] = 0; offsets[1] = 0
-    cnf[2] = 3; cnf[3] = 0; offsets[2] = 2
+    cnf[0] = 2
+    cnf[1] = 0
+    offsets[1] = 0
+    cnf[2] = 3
+    cnf[3] = 0
+    offsets[2] = 2
 
     // Valid LRAT proof: step cid=3, empty clause [], hints [1, 2, 0] -> [3, 0, 1, 2, 0]
     var validProof: Span<u32> = StackBuf.alloc_u32(8)
-    validProof[0] = 3; validProof[1] = 0; validProof[2] = 1; validProof[3] = 2; validProof[4] = 0
+    validProof[0] = 3
+    validProof[1] = 0
+    validProof[2] = 1
+    validProof[3] = 2
+    validProof[4] = 0
     let accepted: bool = SemLratChecker.verifyLratProof(
         mut cnf, origCnfLength: 4, mut offsets, validProof, proofLength: 5, numVariables: 2
     )
 
     // Forged proof with only hint [1] (does NOT conflict!) -> MUST be rejected!
     var badProof: Span<u32> = StackBuf.alloc_u32(8)
-    badProof[0] = 3; badProof[1] = 0; badProof[2] = 1; badProof[3] = 0
+    badProof[0] = 3
+    badProof[1] = 0
+    badProof[2] = 1
+    badProof[3] = 0
     let rejected: bool = !SemLratChecker.verifyLratProof(
         mut cnf, origCnfLength: 4, mut offsets, badProof, proofLength: 4, numVariables: 2
     )

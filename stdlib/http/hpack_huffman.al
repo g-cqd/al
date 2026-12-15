@@ -79,7 +79,11 @@ pub struct HPACKHuffman {
     }
 
     private fun lookupShort56(code: u64, bitLength: u32) -> u16
-    spec { effects no_alloc, no_recursion; requires bitLength == 5 || bitLength == 6; ensures result <= 256 } {
+    spec {
+        effects no_alloc, no_recursion
+        requires bitLength == 5 || bitLength == 6
+        ensures result <= 256
+    } {
         if bitLength == 5 {
             switch code {
                 case 0x0 { 48 } case 0x1 { 49 } case 0x2 { 50 } case 0x3 { 97 } case 0x4 { 99 }
@@ -99,7 +103,11 @@ pub struct HPACKHuffman {
     }
 
     private fun lookupShort78(code: u64, bitLength: u32) -> u16
-    spec { effects no_alloc, no_recursion; requires bitLength == 7 || bitLength == 8; ensures result <= 256 } {
+    spec {
+        effects no_alloc, no_recursion
+        requires bitLength == 7 || bitLength == 8
+        ensures result <= 256
+    } {
         if bitLength == 7 {
             switch code {
                 case 0x5c { 58 } case 0x5d { 66 } case 0x5e { 67 } case 0x5f { 68 } case 0x60 { 69 }
@@ -199,7 +207,10 @@ test "HPACKHuffman matches RFC 7541 Appendix C.4.1/C.4.2 vectors and rejects bad
     overlong[0] = 0xff
     let badOverlong: HPACKHuffmanResult = HPACKHuffman.decode(overlong, at: 0, length: 1, mut decoded, at: 0)
     var eosWire = Span<u8>(capacity: 4)
-    eosWire[0] = 0xff; eosWire[1] = 0xff; eosWire[2] = 0xff; eosWire[3] = 0xff
+    eosWire[0] = 0xff
+    eosWire[1] = 0xff
+    eosWire[2] = 0xff
+    eosWire[3] = 0xff
     let badEos: HPACKHuffmanResult = HPACKHuffman.decode(eosWire, at: 0, length: 4, mut decoded, at: 0)
 
     expectedVec && roundTripOk && !badPad.ok && !badOverlong.ok && !badEos.ok

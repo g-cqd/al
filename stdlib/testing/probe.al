@@ -86,7 +86,10 @@ pub struct AsyncLatch: Equatable, ExpressibleByIntegerLiteral {
 
     /// Initializes an [[AsyncLatch]] directly from an integer literal (`var latch: AsyncLatch = 2`).
     pub fun fromIntegerLiteral(_ count: i64) -> AsyncLatch
-    spec { requires count >= 0 && count <= 0xFFFFFFFF; ensures result.remaining == count as u32 } {
+    spec {
+        requires count >= 0 && count <= 0xFFFFFFFF
+        ensures result.remaining == count as u32
+    } {
         AsyncLatch(remaining: count as u32)
     }
 

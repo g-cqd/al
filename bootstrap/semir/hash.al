@@ -6,11 +6,17 @@ proven mod bootstrap.semir.hash
 
 /// Deterministic 128-bit declaration signature/body hasher (`proven`, zero heap alloc).
 pub struct SemHash {
-    pub fun seedLo() -> u64 spec { effects no_alloc, no_recursion; ensures result == 0x243F_6A88_85A3_08D3 } {
+    pub fun seedLo() -> u64 spec {
+        effects no_alloc, no_recursion
+        ensures result == 0x243F_6A88_85A3_08D3
+    } {
         0x243F_6A88_85A3_08D3
     }
 
-    pub fun seedHi() -> u64 spec { effects no_alloc, no_recursion; ensures result == 0x1319_8A2E_0370_7344 } {
+    pub fun seedHi() -> u64 spec {
+        effects no_alloc, no_recursion
+        ensures result == 0x1319_8A2E_0370_7344
+    } {
         0x1319_8A2E_0370_7344
     }
 

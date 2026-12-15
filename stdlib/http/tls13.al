@@ -79,9 +79,12 @@ pub struct TLS13Schedule {
         requires trafficSecret.count >= 32 && key32.count >= 32 && iv12.count >= 12
     } {
         var labelKey = Span<u8>(capacity: 3)
-        labelKey[0] = 107; labelKey[1] = 101; labelKey[2] = 121 // "key"
+        labelKey[0] = 107
+        labelKey[1] = 101
+        labelKey[2] = 121 // "key"
         var labelIV = Span<u8>(capacity: 2)
-        labelIV[0] = 105; labelIV[1] = 118                     // "iv"
+        labelIV[0] = 105
+        labelIV[1] = 118 // "iv"
         var emptyContext = Span<u8>(capacity: 1)
         HKDFSHA256.expandLabel(trafficSecret, labelKey, labelLength: 3, emptyContext, contextLength: 0, mut key32, outputLength: 32)
         HKDFSHA256.expandLabel(trafficSecret, labelIV, labelLength: 2, emptyContext, contextLength: 0, mut iv12, outputLength: 12)

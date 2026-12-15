@@ -5,13 +5,19 @@ mod al.std.text.utf8
 pub struct UTF8 {
     /// Returns `true` when `byte` is a 7-bit ASCII byte (`0x00..0x7F`).
     pub fun isASCIIByte(_ byte: u8) -> bool
-    spec { effects no_alloc, no_recursion; ensures result == (byte < 0x80) } {
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == (byte < 0x80)
+    } {
         byte < 0x80
     }
 
     /// Returns `true` when `byte` is a UTF-8 continuation byte (`10xxxxxx`: `0x80..0xBF`).
     pub fun isContinuation(_ byte: u8) -> bool
-    spec { effects no_alloc, no_recursion; ensures result == ((byte & 0xC0) == 0x80) } {
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == ((byte & 0xC0) == 0x80)
+    } {
         (byte & 0xC0) == 0x80
     }
 
@@ -59,7 +65,11 @@ pub struct UTF8 {
     }
 
     private fun validLongSequenceLength(_ bytes: Span<u8>, at index: usize) -> usize
-    spec { effects no_alloc, no_recursion; requires index < bytes.count && index <= 1_000_000_000; ensures result <= 4 } {
+    spec {
+        effects no_alloc, no_recursion
+        requires index < bytes.count && index <= 1_000_000_000
+        ensures result <= 4
+    } {
         let count: usize = bytes.count
         let first: u8 = bytes[index]
         if first >= 0xE0 && first <= 0xEF {
@@ -72,7 +82,11 @@ pub struct UTF8 {
     }
 
     private fun validSequenceLength(_ bytes: Span<u8>, at index: usize) -> usize
-    spec { effects no_alloc, no_recursion; requires index < bytes.count && index <= 1_000_000_000; ensures result <= 4 } {
+    spec {
+        effects no_alloc, no_recursion
+        requires index < bytes.count && index <= 1_000_000_000
+        ensures result <= 4
+    } {
         let first: u8 = bytes[index]
         if first < 0x80 { return 1 }
         if first >= 0xC2 && first <= 0xDF {

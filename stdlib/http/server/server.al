@@ -29,17 +29,27 @@ pub struct HTTPServer {
         ensures  result >= transmitOffset && result <= transmitOutput.count
     } {
         let consumed: usize = info[6] as usize
-        if consumed > receiveLength { metadataOutput[2] = HTTPError.incomplete() as u64; return transmitOffset }
+        if consumed > receiveLength {
+            metadataOutput[2] = HTTPError.incomplete() as u64
+            return transmitOffset
+        }
         var decoded = Span<u8>(capacity: 4_096)
         let bodySlice: Span<u8> = receiveBuffer[consumed..receiveLength]
         let chunkResult: ChunkDecodeResult = ChunkedCodec.decode(bodySlice, length: receiveLength - consumed, mut decoded, maximumBody: 4_096)
-        if chunkResult.status == HTTPError.incomplete() { metadataOutput[2] = HTTPError.incomplete() as u64; return transmitOffset }
+        if chunkResult.status == HTTPError.incomplete() {
+            metadataOutput[2] = HTTPError.incomplete() as u64
+            return transmitOffset
+        }
         if chunkResult.status != HTTPError.ok() {
-            metadataOutput[1] = 1; metadataOutput[2] = chunkResult.status as u64
+            metadataOutput[1] = 1
+            metadataOutput[2] = chunkResult.status as u64
             return HTTP1Serializer.writeErrorAt(mut transmitOutput, at: transmitOffset, errorCode: chunkResult.status, dateHeader)
         }
         let step: usize = consumed +% chunkResult.consumed
-        if step == 0 || step > receiveLength { metadataOutput[2] = HTTPError.incomplete() as u64; return transmitOffset }
+        if step == 0 || step > receiveLength {
+            metadataOutput[2] = HTTPError.incomplete() as u64
+            return transmitOffset
+        }
         metadataOutput[0] = step as u64
         if info[5] == 0 { metadataOutput[1] = 1 }
         if (info[0] as u32) == Router.echoPost() {
@@ -67,23 +77,35 @@ pub struct HTTPServer {
         requires transmitOffset <= 980_000 && transmitOffset + 4_608 <= transmitOutput.count && metadataOutput.count >= 3
         ensures  result >= transmitOffset && result <= transmitOutput.count
     } {
-        metadataOutput[0] = 0; metadataOutput[1] = 0; metadataOutput[2] = 0
+        metadataOutput[0] = 0
+        metadataOutput[1] = 0
+        metadataOutput[2] = 0
         let consumed: usize = info[6] as usize
-        if consumed > receiveLength { metadataOutput[2] = HTTPError.incomplete() as u64; return transmitOffset }
+        if consumed > receiveLength {
+            metadataOutput[2] = HTTPError.incomplete() as u64
+            return transmitOffset
+        }
         if (info[7] as u8) == BodyFraming.chunked() {
             return HTTPServer.dispatchChunkedAt(receiveBuffer, receiveLength: receiveLength, info, dateHeader, mut transmitOutput, at: transmitOffset, mut metadataOutput)
         }
         var bodyLength: usize = 0
         if (info[7] as u8) == BodyFraming.contentLength() {
             if info[8] > 4_096 {
-                metadataOutput[1] = 1; metadataOutput[2] = HTTPError.bodyTooLarge() as u64
+                metadataOutput[1] = 1
+                metadataOutput[2] = HTTPError.bodyTooLarge() as u64
                 return HTTP1Serializer.writeErrorAt(mut transmitOutput, at: transmitOffset, errorCode: HTTPError.bodyTooLarge(), dateHeader)
             }
             bodyLength = info[8] as usize
-            if receiveLength - consumed < bodyLength { metadataOutput[2] = HTTPError.incomplete() as u64; return transmitOffset }
+            if receiveLength - consumed < bodyLength {
+                metadataOutput[2] = HTTPError.incomplete() as u64
+                return transmitOffset
+            }
         }
         let step: usize = consumed +% bodyLength
-        if step == 0 || step > receiveLength { metadataOutput[2] = HTTPError.incomplete() as u64; return transmitOffset }
+        if step == 0 || step > receiveLength {
+            metadataOutput[2] = HTTPError.incomplete() as u64
+            return transmitOffset
+        }
         metadataOutput[0] = step as u64
         if info[5] == 0 { metadataOutput[1] = 1 }
         if (info[0] as u32) == Router.echoPost() && consumed <= 990_000 && consumed + bodyLength <= receiveBuffer.count {
@@ -95,7 +117,10 @@ pub struct HTTPServer {
     }
 
     private fun clampBudget(_ maximumPipelined: u32) -> u64
-    spec { effects no_alloc, no_recursion; ensures result >= 1 && result <= 64 } {
+    spec {
+        effects no_alloc, no_recursion
+        ensures result >= 1 && result <= 64
+    } {
         if maximumPipelined == 0 { return 1 }
         if maximumPipelined > 64 { return 64 }
         maximumPipelined as u64
@@ -117,15 +142,22 @@ pub struct HTTPServer {
         requires transmitPosition <= 980_000 && transmitPosition + 4_608 <= transmitOutput.count && metadataOutput.count >= 3
         ensures  result >= transmitPosition && result <= transmitOutput.count
     } {
-        metadataOutput[0] = 0; metadataOutput[1] = 0; metadataOutput[2] = 0
+        metadataOutput[0] = 0
+        metadataOutput[1] = 0
+        metadataOutput[2] = 0
         let request: HTTP1RequestHead = HTTP1Parser.parseRequest(receiveSlice, length: remainingLength, limits: limits, mut headers)
-        if request.status == HTTPError.incomplete() { metadataOutput[2] = HTTPError.incomplete() as u64; return transmitPosition }
+        if request.status == HTTPError.incomplete() {
+            metadataOutput[2] = HTTPError.incomplete() as u64
+            return transmitPosition
+        }
         if request.status != HTTPError.ok() {
-            metadataOutput[1] = 1; metadataOutput[2] = request.status as u64
+            metadataOutput[1] = 1
+            metadataOutput[2] = request.status as u64
             return HTTP1Serializer.writeErrorAt(mut transmitOutput, at: transmitPosition, errorCode: request.status, dateHeader)
         }
         if request.pathOffset > 990_000 || request.pathLength > 65_536 || request.pathOffset + request.pathLength > receiveSlice.count {
-            metadataOutput[1] = 1; metadataOutput[2] = HTTPError.invalidTarget() as u64
+            metadataOutput[1] = 1
+            metadataOutput[2] = HTTPError.invalidTarget() as u64
             return HTTP1Serializer.writeErrorAt(mut transmitOutput, at: transmitPosition, errorCode: HTTPError.invalidTarget(), dateHeader)
         }
         let routeMatch: RouteMatch = Router.matchParity(receiveSlice, method: request.method, pathOffset: request.pathOffset, pathLength: request.pathLength)
@@ -159,7 +191,10 @@ pub struct HTTPServer {
         requires receiveLength <= receiveBuffer.count && receiveLength <= 990_000 && dateHeader.count >= 29
         requires transmitStart <= transmitOutput.count && transmitOutput.count <= 980_000 && resultOutput.count >= 4
     } {
-        resultOutput[0] = 0; resultOutput[1] = transmitStart as u64; resultOutput[2] = 0; resultOutput[3] = 0
+        resultOutput[0] = 0
+        resultOutput[1] = transmitStart as u64
+        resultOutput[2] = 0
+        resultOutput[3] = 0
         var headers = Span<u64>(capacity: 128)
         var metadata = Span<u64>(capacity: 3)
         var receivePosition: usize = 0
@@ -178,7 +213,10 @@ pub struct HTTPServer {
             if metadata[2] == (HTTPError.incomplete() as u64) { break }
             transmitPosition = nextTransmit
             served = served +% 1
-            if metadata[1] != 0 { resultOutput[3] = 1; break }
+            if metadata[1] != 0 {
+                resultOutput[3] = 1
+                break
+            }
             let step: usize = metadata[0] as usize
             if step == 0 || step > receiveLength - receivePosition { break }
             receivePosition = receivePosition + step

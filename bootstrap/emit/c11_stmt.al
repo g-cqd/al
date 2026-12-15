@@ -107,13 +107,19 @@ pub struct C11StmtEmit {
         C11Buf.putIndent(mut out, mut cur)
         C11Buf.putW(mut out, mut cur, 0x732820726F66, len: 6)
         C11Buf.putW(mut out, mut cur, 0x20745F657A69, len: 6)
-        if isWild { C11Buf.putW(mut out, mut cur, 0x775F, len: 2); C11Buf.putU32(mut out, mut cur, wid) }
+        if isWild {
+            C11Buf.putW(mut out, mut cur, 0x775F, len: 2)
+            C11Buf.putU32(mut out, mut cur, wid)
+        }
         else { C11Buf.putToken(src, tokens, ivarToken, mut out, mut cur) }
         C11Buf.putW(mut out, mut cur, 0x28203D20, len: 4)
         C11Buf.putW(mut out, mut cur, 0x2829745F657A6973, len: 8)
         C11ExprEmit.emitExpression(src, tokens, ast, extra, lo, mut out, mut cur)
         C11Buf.putW(mut out, mut cur, 0x203B29, len: 3)
-        if isWild { C11Buf.putW(mut out, mut cur, 0x775F, len: 2); C11Buf.putU32(mut out, mut cur, wid) }
+        if isWild {
+            C11Buf.putW(mut out, mut cur, 0x775F, len: 2)
+            C11Buf.putU32(mut out, mut cur, wid)
+        }
         else { C11Buf.putToken(src, tokens, ivarToken, mut out, mut cur) }
         if isIncl { C11Buf.putW(mut out, mut cur, 0x203D3C20, len: 4) }
         else { C11Buf.putW(mut out, mut cur, 0x203C20, len: 3) }
@@ -121,7 +127,10 @@ pub struct C11StmtEmit {
         C11Buf.putW(mut out, mut cur, 0x2829745F, len: 4)
         C11ExprEmit.emitExpression(src, tokens, ast, extra, hi, mut out, mut cur)
         C11Buf.putW(mut out, mut cur, 0x2B2B203B29, len: 5)
-        if isWild { C11Buf.putW(mut out, mut cur, 0x775F, len: 2); C11Buf.putU32(mut out, mut cur, wid) }
+        if isWild {
+            C11Buf.putW(mut out, mut cur, 0x775F, len: 2)
+            C11Buf.putU32(mut out, mut cur, wid)
+        }
         else { C11Buf.putToken(src, tokens, ivarToken, mut out, mut cur) }
         C11Buf.putW(mut out, mut cur, 0x0A7B2029, len: 4)
         C11StmtEmit.emitBlockBody(src, tokens, ast, extra, AstArena.nodeB(ast, node), tailReturn: false, mut out, mut cur)
@@ -295,7 +304,10 @@ pub struct C11StmtEmit {
                 }
                 C11Buf.putW(mut out, mut cur, 0x0A3B, len: 2)
             }
-            case 20 { C11Buf.putIndent(mut out, mut cur); C11Buf.putW(mut out, mut cur, 0x0A3B6B61657262, len: 7) }
+            case 20 {
+                C11Buf.putIndent(mut out, mut cur)
+                C11Buf.putW(mut out, mut cur, 0x0A3B6B61657262, len: 7)
+            }
             case 21 {
                 C11Buf.putIndent(mut out, mut cur)
                 C11Buf.putW(mut out, mut cur, 0x65756E69746E6F63, len: 8)

@@ -14,12 +14,30 @@ use bootstrap.semir.inst
 
 /// Linear-time IFC & Blade constant-time verifier over packed 16-byte `SemInst` arrays (`proven`).
 pub struct SemIfcCheck {
-    pub fun diagOk() -> u32 spec { effects no_alloc, no_recursion; ensures result == 0 } { 0 }
-    pub fun diagSecretBranch() -> u32 spec { effects no_alloc, no_recursion; ensures result == 1 } { 1 }
-    pub fun diagSecretIndex() -> u32 spec { effects no_alloc, no_recursion; ensures result == 2 } { 2 }
-    pub fun diagStoreFlow() -> u32 spec { effects no_alloc, no_recursion; ensures result == 3 } { 3 }
-    pub fun diagCallFlow() -> u32 spec { effects no_alloc, no_recursion; ensures result == 4 } { 4 }
-    pub fun diagRetFlow() -> u32 spec { effects no_alloc, no_recursion; ensures result == 5 } { 5 }
+    pub fun diagOk() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 0
+    } { 0 }
+    pub fun diagSecretBranch() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 1
+    } { 1 }
+    pub fun diagSecretIndex() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 2
+    } { 2 }
+    pub fun diagStoreFlow() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 3
+    } { 3 }
+    pub fun diagCallFlow() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 4
+    } { 4 }
+    pub fun diagRetFlow() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 5
+    } { 5 }
 
     /// Safely looks up the 4-bit safety qualifier of SSA `ValueID` `id` (`0` if out of range).
     pub fun valueQual(_ words: Span<u64>, instCount: usize, id: u32) -> u8

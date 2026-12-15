@@ -203,7 +203,10 @@ pub struct CfgAnalysis {
             var changed: bool = false
             for b in 0..blockCount {
                 let heldOutValue: u64 = (heldIn[b] & (killMasks[b] ^ 0xFFFF_FFFF_FFFF_FFFF)) | generateMasks[b]
-                if heldOutValue != heldOut[b] { heldOut[b] = heldOutValue; changed = true }
+                if heldOutValue != heldOut[b] {
+                    heldOut[b] = heldOutValue
+                    changed = true
+                }
                 if CfgAnalysis.propagateHeldSuccessors(b: b, blockCount: blockCount, heldOutValue: heldOutValue, successorOffsets, successorColumns, mut heldIn) {
                     changed = true
                 }

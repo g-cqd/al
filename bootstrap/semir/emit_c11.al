@@ -166,24 +166,34 @@ pub struct SemC11Emit {
         SemC11Emit.putWord(mut out, mut cur, 0x203D20, len: 3)
         if op == SemOp.opLoadField() {
             SemC11Emit.putWord(mut out, mut cur, 0x28646C665F6C61, len: 7)  // "al_fld("
-            SemC11Emit.putVreg(mut out, mut cur, a); SemC11Emit.putWord(mut out, mut cur, 0x202C, len: 2)
-            SemC11Emit.putU32(mut out, mut cur, b); SemC11Emit.putWord(mut out, mut cur, 0x0A3B29, len: 3)
+            SemC11Emit.putVreg(mut out, mut cur, a)
+            SemC11Emit.putWord(mut out, mut cur, 0x202C, len: 2)
+            SemC11Emit.putU32(mut out, mut cur, b)
+            SemC11Emit.putWord(mut out, mut cur, 0x0A3B29, len: 3)
             return 0
         }
         if (flags & SemOp.flagCtMasked()) != 0 {
-            SemC11Emit.putWord(mut out, mut cur, 0x5F74635F6C61, len: 6); SemC11Emit.putWord(mut out, mut cur, 0x28646C, len: 3)
-            SemC11Emit.putVreg(mut out, mut cur, a); SemC11Emit.putWord(mut out, mut cur, 0x202C, len: 2)
-            SemC11Emit.putVreg(mut out, mut cur, b); SemC11Emit.putWord(mut out, mut cur, 0x0A3B29, len: 3)
+            SemC11Emit.putWord(mut out, mut cur, 0x5F74635F6C61, len: 6)
+            SemC11Emit.putWord(mut out, mut cur, 0x28646C, len: 3)
+            SemC11Emit.putVreg(mut out, mut cur, a)
+            SemC11Emit.putWord(mut out, mut cur, 0x202C, len: 2)
+            SemC11Emit.putVreg(mut out, mut cur, b)
+            SemC11Emit.putWord(mut out, mut cur, 0x0A3B29, len: 3)
             return 1
         }
         if (flags & SemOp.flagBoundsProven()) != 0 {
-            SemC11Emit.putVreg(mut out, mut cur, a); SemC11Emit.putWord(mut out, mut cur, 91, len: 1)
-            SemC11Emit.putVreg(mut out, mut cur, b); SemC11Emit.putWord(mut out, mut cur, 0x0A3B5D, len: 3)
+            SemC11Emit.putVreg(mut out, mut cur, a)
+            SemC11Emit.putWord(mut out, mut cur, 91, len: 1)
+            SemC11Emit.putVreg(mut out, mut cur, b)
+            SemC11Emit.putWord(mut out, mut cur, 0x0A3B5D, len: 3)
             return 0
         }
-        SemC11Emit.putWord(mut out, mut cur, 0x5F6B635F6C61, len: 6); SemC11Emit.putWord(mut out, mut cur, 0x28646C, len: 3)
-        SemC11Emit.putVreg(mut out, mut cur, a); SemC11Emit.putWord(mut out, mut cur, 0x202C, len: 2)
-        SemC11Emit.putVreg(mut out, mut cur, b); SemC11Emit.putWord(mut out, mut cur, 0x0A3B29, len: 3)
+        SemC11Emit.putWord(mut out, mut cur, 0x5F6B635F6C61, len: 6)
+        SemC11Emit.putWord(mut out, mut cur, 0x28646C, len: 3)
+        SemC11Emit.putVreg(mut out, mut cur, a)
+        SemC11Emit.putWord(mut out, mut cur, 0x202C, len: 2)
+        SemC11Emit.putVreg(mut out, mut cur, b)
+        SemC11Emit.putWord(mut out, mut cur, 0x0A3B29, len: 3)
         1
     }
 
@@ -202,23 +212,32 @@ pub struct SemC11Emit {
     } {
         if op == SemOp.opConst() || op == SemOp.opParam() || op == SemOp.opMove() {
             SemC11Emit.putTypePrefix(mut out, mut cur, typeID)
-            SemC11Emit.putVreg(mut out, mut cur, dst); SemC11Emit.putWord(mut out, mut cur, 0x203D20, len: 3)
+            SemC11Emit.putVreg(mut out, mut cur, dst)
+            SemC11Emit.putWord(mut out, mut cur, 0x203D20, len: 3)
             if op == SemOp.opConst() { SemC11Emit.putU32(mut out, mut cur, a) }
-            else if op == SemOp.opParam() { SemC11Emit.putWord(mut out, mut cur, 112, len: 1); SemC11Emit.putU32(mut out, mut cur, a) }
+            else if op == SemOp.opParam() {
+                SemC11Emit.putWord(mut out, mut cur, 112, len: 1)
+                SemC11Emit.putU32(mut out, mut cur, a)
+            }
             else { SemC11Emit.putVreg(mut out, mut cur, a) }
             SemC11Emit.putWord(mut out, mut cur, 0x0A3B, len: 2)
             return
         }
         if op == SemOp.opRet() || op == SemOp.opThrow() {
-            SemC11Emit.putWord(mut out, mut cur, 0x72757465722020, len: 7); SemC11Emit.putWord(mut out, mut cur, 0x206E, len: 2)
-            SemC11Emit.putVreg(mut out, mut cur, a); SemC11Emit.putWord(mut out, mut cur, 0x0A3B, len: 2)
+            SemC11Emit.putWord(mut out, mut cur, 0x72757465722020, len: 7)
+            SemC11Emit.putWord(mut out, mut cur, 0x206E, len: 2)
+            SemC11Emit.putVreg(mut out, mut cur, a)
+            SemC11Emit.putWord(mut out, mut cur, 0x0A3B, len: 2)
             return
         }
         // Calls, releases, defer edges, async spawn/join, branches: emit structured C11 helper call.
         SemC11Emit.putWord(mut out, mut cur, 0x706F5F6C612020, len: 7)  // "  al_op"
-        SemC11Emit.putU32(mut out, mut cur, op as u32); SemC11Emit.putWord(mut out, mut cur, 40, len: 1)
-        SemC11Emit.putU32(mut out, mut cur, a); SemC11Emit.putWord(mut out, mut cur, 0x202C, len: 2)
-        SemC11Emit.putU32(mut out, mut cur, b); SemC11Emit.putWord(mut out, mut cur, 0x0A3B29, len: 3)
+        SemC11Emit.putU32(mut out, mut cur, op as u32)
+        SemC11Emit.putWord(mut out, mut cur, 40, len: 1)
+        SemC11Emit.putU32(mut out, mut cur, a)
+        SemC11Emit.putWord(mut out, mut cur, 0x202C, len: 2)
+        SemC11Emit.putU32(mut out, mut cur, b)
+        SemC11Emit.putWord(mut out, mut cur, 0x0A3B29, len: 3)
     }
 
     private fun emitOne(

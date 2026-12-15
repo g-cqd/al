@@ -26,12 +26,18 @@ pub enum UDPError {
 /// UDP helper facade delegating to shared `POSIXNet` (`proven`).
 pub struct UDP {
     pub fun encodeLoopback(mut address: Span<u8>, port: u16)
-    spec { effects no_alloc, no_recursion; requires address.count >= 16 } {
+    spec {
+        effects no_alloc, no_recursion
+        requires address.count >= 16
+    } {
         POSIXNet.encodeLoopback(mut address, port: port)
     }
 
     pub fun decodePort(_ address: Span<u8>) -> u16
-    spec { effects no_alloc, no_recursion; requires address.count >= 4 } {
+    spec {
+        effects no_alloc, no_recursion
+        requires address.count >= 4
+    } {
         POSIXNet.decodePort(address)
     }
 }
@@ -54,14 +60,18 @@ pub linear struct UDPSocket: Releasable {
             let _reusePort: i32 = POSIXNet.setOptionU32(descriptor, level: POSIXNet.solSocket(), option: POSIXNet.soReusePort(), value: 1)
         }
         if POSIXNet.bindLoopbackFileDescriptor(descriptor, port: port) != 0 {
-            POSIXNet.closeFileDescriptor(descriptor); throw .bindFailed
+            POSIXNet.closeFileDescriptor(descriptor)
+            throw .bindFailed
         }
         UDPSocket(fileDescriptor: descriptor, localPort: POSIXNet.boundPort(descriptor))
     }
 
     /// Sends a single datagram `buffer[0..length)` to `127.0.0.1:peerPort`.
     pub fun sendToLoopback(self, _ buffer: Span<u8>, length: usize, port peerPort: u16) throws(UDPError) -> i64
-    spec { effects no_alloc, no_recursion; requires length <= buffer.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires length <= buffer.count
+    } {
         if length > buffer.count { throw .sendFailed }
         var destination = Span<u8>(capacity: 16)
         POSIXNet.encodeLoopback(mut destination, port: peerPort)
@@ -72,7 +82,10 @@ pub linear struct UDPSocket: Releasable {
 
     /// Sends a non-blocking datagram (`MSG_DONTWAIT`) to `127.0.0.1:peerPort`.
     pub fun sendToLoopbackNonblocking(self, _ buffer: Span<u8>, length: usize, port peerPort: u16) -> i64
-    spec { effects no_alloc, no_recursion; requires length <= buffer.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires length <= buffer.count
+    } {
         if length > buffer.count { return -1 }
         var destination = Span<u8>(capacity: 16)
         POSIXNet.encodeLoopback(mut destination, port: peerPort)
@@ -81,7 +94,10 @@ pub linear struct UDPSocket: Releasable {
 
     /// Receives a datagram into `buffer[0..length)` and writes sender `sockaddr_in` into `peerAddress[0..16)`.
     pub fun receiveFrom(self, mut buffer: Span<u8>, length: usize, mut peerAddress: Span<u8>) throws(UDPError) -> i64
-    spec { effects no_alloc, no_recursion; requires length <= buffer.count && peerAddress.count >= 16 } {
+    spec {
+        effects no_alloc, no_recursion
+        requires length <= buffer.count && peerAddress.count >= 16
+    } {
         if length > buffer.count || peerAddress.count < 16 { throw .receiveFailed }
         var peerLength: Span<u32> = [16]
         let receivedCount: i64 = recvfrom(self.fileDescriptor, mut buffer, length, 0, mut peerAddress, mut peerLength)

@@ -16,7 +16,10 @@ use al.std.net.tcp
 pub struct HTTP2Exchange {
     /// Sends `length` bytes from `buffer[offset..offset+length)` over `stream`.
     pub fun writeAll(_ stream: TCPStream, _ buffer: Span<u8>, at offset: usize, length: usize) throws(NetError) -> bool
-    spec { effects io<net>; requires offset <= 1_000_000 && length <= 65_536 && offset + length <= buffer.count } {
+    spec {
+        effects io<net>
+        requires offset <= 1_000_000 && length <= 65_536 && offset + length <= buffer.count
+    } {
         if length == 0 { return true }
         let slice: Span<u8> = buffer[offset..(offset +% length)]
         (try stream.sendBytes(slice, length: length)) == (length as i64)
@@ -24,7 +27,10 @@ pub struct HTTP2Exchange {
 
     /// Reads exactly `exactLength` bytes from `stream` into `buffer[offset..offset+exactLength)`.
     pub fun readExact(_ stream: TCPStream, mut buffer: Span<u8>, at offset: usize, exactLength: usize) throws(NetError) -> bool
-    spec { effects io<net>; requires offset <= 1_000_000 && exactLength <= 65_536 && offset + exactLength <= buffer.count } {
+    spec {
+        effects io<net>
+        requires offset <= 1_000_000 && exactLength <= 65_536 && offset + exactLength <= buffer.count
+    } {
         var got: usize = 0
         var chunk = Span<u8>(capacity: 4096)
         for _ in 0..1024 {
@@ -43,7 +49,10 @@ pub struct HTTP2Exchange {
 
     /// Reads one complete HTTP/2 frame (`9 + hdr.length` bytes) into `frameBuf[0..)`.
     pub fun readFrame(_ stream: TCPStream, mut frameBuf: Span<u8>, maxFrameSize: u32) throws(NetError) -> usize
-    spec { effects io<net>; requires frameBuf.count >= 16_393 && maxFrameSize >= 16_384 && maxFrameSize <= 65_520 } {
+    spec {
+        effects io<net>
+        requires frameBuf.count >= 16_393 && maxFrameSize >= 16_384 && maxFrameSize <= 65_520
+    } {
         if !(try HTTP2Exchange.readExact(stream, mut frameBuf, at: 0, exactLength: 9)) { return 0 }
         let hdr: HTTP2FrameHeader = HTTP2Codec.decodeHeader(frameBuf, at: 0)
         if hdr.length > maxFrameSize || (9 +% (hdr.length as usize)) > frameBuf.count { return 0 }
@@ -95,10 +104,16 @@ pub struct HTTP2Exchange {
     }
 
     private fun decodeAndValidateHeaders(_ blockBuf: Span<u8>, length pLen: usize, _ conn: HTTP2Connection) -> bool
-    spec { effects no_alloc, no_recursion; requires pLen <= 4096 && pLen <= blockBuf.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires pLen <= 4096 && pLen <= blockBuf.count
+    } {
         var dynTable: HPACKDynamicTable = HPACKDynamicTable.make(capacity: 32, maximumBytes: 4096)
-        var dynSizes = Span<u32>(capacity: 32); var dynMeta = Span<u32>(capacity: 128); var dynBytes = Span<u8>(capacity: 2048)
-        var headerMeta = Span<u32>(capacity: 160); var arena = Span<u8>(capacity: 2048)
+        var dynSizes = Span<u32>(capacity: 32)
+        var dynMeta = Span<u32>(capacity: 128)
+        var dynBytes = Span<u8>(capacity: 2048)
+        var headerMeta = Span<u32>(capacity: 160)
+        var arena = Span<u8>(capacity: 2048)
         let lim: HPACKDecodeLimits = HPACKDecodeLimits(
             wireLength: pLen,
             protocolMaxTableSize: conn.headerTableSize <= 1_048_576 ? conn.headerTableSize : 1_048_576,
@@ -121,7 +136,8 @@ pub struct HTTP2Exchange {
         responseBody: Span<u8>,
         mut txBuf: Span<u8>
     ) throws(NetError) -> bool {
-        let pStart: usize = check.payloadStart; let pLen: usize = check.payloadLength
+        let pStart: usize = check.payloadStart
+        let pLen: usize = check.payloadLength
         if pLen > 4096 || pStart > 12_000 || (pStart + pLen) > rxBuf.count { return false }
         var blockBuf = Span<u8>(capacity: 4096)
         for k in 0..pLen { blockBuf[k] = rxBuf[pStart + k] }
@@ -155,7 +171,8 @@ pub struct HTTP2Exchange {
             return false
         }
         var conn: HTTP2Connection = HTTP2Connection.create(isServer: true, maxConcurrentStreams: 128, maxResetsAllowed: 16)
-        var txBuf = Span<u8>(capacity: 17_000); var rxBuf = Span<u8>(capacity: 16_400)
+        var txBuf = Span<u8>(capacity: 17_000)
+        var rxBuf = Span<u8>(capacity: 16_400)
         let srvSetLen: usize = HTTP2FrameEncoder.encodeSettings(mut txBuf, at: 0, isAck: false, maxConcurrentStreams: 128, initialWindowSize: 65_535, maxFrameSize: 16_384)
         if srvSetLen > txBuf.count || !(try HTTP2Exchange.writeAll(serverStream, txBuf, at: 0, length: srvSetLen)) { return false }
         for _ in 0..16 {
@@ -195,11 +212,17 @@ serialized throws test "HTTP2Exchange runs full pure-al RFC 9113 h2c client/serv
     let servedOk: bool = try HTTP2Exchange.serveSingleRequest(server, responseBody: "hello-h2-pure-al!")
 
     var rx = Span<u8>(capacity: 16_400)
-    var gotSettings: bool = false; var gotSettingsAck: bool = false; var gotPingAck: bool = false
-    var gotHeaders200: bool = false; var gotBody: bool = false
+    var gotSettings: bool = false
+    var gotSettingsAck: bool = false
+    var gotPingAck: bool = false
+    var gotHeaders200: bool = false
+    var gotBody: bool = false
     var dynTable: HPACKDynamicTable = HPACKDynamicTable.make(capacity: 16, maximumBytes: 4096)
-    var dynSizes = Span<u32>(capacity: 16); var dynMeta = Span<u32>(capacity: 64); var dynBytes = Span<u8>(capacity: 1024)
-    var headerMeta = Span<u32>(capacity: 80); var arena = Span<u8>(capacity: 512)
+    var dynSizes = Span<u32>(capacity: 16)
+    var dynMeta = Span<u32>(capacity: 64)
+    var dynBytes = Span<u8>(capacity: 1024)
+    var headerMeta = Span<u32>(capacity: 80)
+    var arena = Span<u8>(capacity: 512)
 
     for _ in 0..5 {
         let n: usize = try HTTP2Exchange.readFrame(client, mut rx, maxFrameSize: 16_384)

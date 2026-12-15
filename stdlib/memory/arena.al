@@ -21,7 +21,10 @@ pub struct BumpArena: ExpressibleByIntegerLiteral {
 
     /// Initializes a [[BumpArena]] directly from a word-capacity literal (`var a: BumpArena = 256`).
     pub fun fromIntegerLiteral(_ capacityWords: i64) -> BumpArena
-    spec { requires capacityWords >= 0; ensures result.capacityWords == capacityWords as usize && result.cursor == 0 } {
+    spec {
+        requires capacityWords >= 0
+        ensures result.capacityWords == capacityWords as usize && result.cursor == 0
+    } {
         BumpArena(capacityWords: capacityWords as usize, cursor: 0)
     }
 

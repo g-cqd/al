@@ -14,10 +14,22 @@ use bootstrap.semir.inst
 
 /// Formally verified hardware side-channel & DMP auditor over `SemIR`.
 pub struct SemCtDmpAudit {
-    pub fun diagOk() -> u32 spec { effects no_alloc, no_recursion; ensures result == 0 } { 0 }
-    pub fun diagSecretBranch() -> u32 spec { effects no_alloc, no_recursion; ensures result == 1 } { 1 }
-    pub fun diagUnmaskedSecretLoad() -> u32 spec { effects no_alloc, no_recursion; ensures result == 2 } { 2 }
-    pub fun diagUnsafeDmpSecretStore() -> u32 spec { effects no_alloc, no_recursion; ensures result == 3 } { 3 }
+    pub fun diagOk() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 0
+    } { 0 }
+    pub fun diagSecretBranch() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 1
+    } { 1 }
+    pub fun diagUnmaskedSecretLoad() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 2
+    } { 2 }
+    pub fun diagUnsafeDmpSecretStore() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 3
+    } { 3 }
 
     /// Returns `true` if `typeID` is a 64-bit scalar type capable of forming an Apple Silicon DMP pointer pattern.
     pub fun isWide64Scalar(_ typeID: u32) -> bool

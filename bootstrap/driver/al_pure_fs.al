@@ -67,7 +67,8 @@ pub struct PureFS {
         for v > 0 && n < 12 limit 12 invariant n <= 12 {
             let q: u32 = v / 10
             rev[n] = (48 +% (v -% q *% 10)) as u8
-            v = q; n = n +% 1
+            v = q
+            n = n +% 1
         }
         if n > 12 { n = 12 }
         for i in 0..n {
@@ -96,9 +97,15 @@ pub struct PureFS {
         var p: usize = offset
         let n: usize = PureFS.strLength(text)
         for i in 0..n {
-            if p < dst.count { dst[p] = UnsafeRawBuffer.str_byte(text, at: i as u64); p = p +% 1 }
+            if p < dst.count {
+                dst[p] = UnsafeRawBuffer.str_byte(text, at: i as u64)
+                p = p +% 1
+            }
         }
-        if p < dst.count { dst[p] = 0; p = p +% 1 }
+        if p < dst.count {
+            dst[p] = 0
+            p = p +% 1
+        }
         p
     }
 
@@ -142,9 +149,15 @@ pub struct PureFS {
     private fun copyImportLine(_ buf: Span<u8>, start: usize, end: usize, mut dst: Span<u8>) -> usize {
         var p: usize = 0
         for i in start..end {
-            if p +% 1 < dst.count { dst[p] = buf[i]; p = p +% 1 }
+            if p +% 1 < dst.count {
+                dst[p] = buf[i]
+                p = p +% 1
+            }
         }
-        if p < dst.count { dst[p] = 0; p = p +% 1 }
+        if p < dst.count {
+            dst[p] = 0
+            p = p +% 1
+        }
         p
     }
 
@@ -210,7 +223,10 @@ pub struct PureFS {
         for i in 0..edgeCount {
             let u: usize = edgeFrom[i] as usize
             let pos: usize = cur[u] as usize
-            if pos < colIdx.count { colIdx[pos] = edgeTo[i]; cur[u] = (pos +% 1) as u32 }
+            if pos < colIdx.count {
+                colIdx[pos] = edgeTo[i]
+                cur[u] = (pos +% 1) as u32
+            }
         }
         al1_topo_sort(nodeCount, rowPtr, colIdx, mut indeg, mut visited, mut order)
     }
@@ -235,17 +251,24 @@ pub struct PureFS {
             let sOff: usize = counts[3] as usize
             let sLen: usize = PureFS.readFileInto(pSlice.ptr, mut srcPool, at: sOff)
             if sLen == 0xFFFF_FFFF {
-                PureFS.printStr("al-pure: cannot read: "); PureFS.printStr(pSlice.ptr); PureFS.printStr("\n")
-                HeapBuf.free(toks); HeapBuf.free(scratch); HeapBuf.free(impBuf)
+                PureFS.printStr("al-pure: cannot read: ")
+                PureFS.printStr(pSlice.ptr)
+                PureFS.printStr("\n")
+                HeapBuf.free(toks)
+                HeapBuf.free(scratch)
+                HeapBuf.free(impBuf)
                 return 0
             }
-            srcMeta[i *% 2] = sOff as u32; srcMeta[i *% 2 +% 1] = sLen as u32
+            srcMeta[i *% 2] = sOff as u32
+            srcMeta[i *% 2 +% 1] = sLen as u32
             counts[3] = (sOff +% sLen) as u32
             let srcSlice: Span<u8> = srcPool[sOff..(sOff +% sLen)]
             PureFS.scanImportsForFile(fileIdx: i, srcSlice, mut toks, mut scratch, mut impBuf, mut pathPool, mut pathOffs, mut counts, mut edgeFrom, mut edgeTo)
             i = i +% 1
         }
-        HeapBuf.free(toks); HeapBuf.free(scratch); HeapBuf.free(impBuf)
+        HeapBuf.free(toks)
+        HeapBuf.free(scratch)
+        HeapBuf.free(impBuf)
         let n: usize = counts[0] as usize
         let sorted: usize = PureFS.topoSortEdges(nodeCount: n, edgeCount: counts[2] as usize, edgeFrom, edgeTo, mut order)
         sorted == n ? n : 0

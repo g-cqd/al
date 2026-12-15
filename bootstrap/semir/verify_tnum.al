@@ -86,8 +86,14 @@ pub struct SemTnum {
     } {
         let ba: usize = a * 4
         let bb: usize = b * 4
-        let loA: u64 = slots[ba]; let hiA: u64 = slots[ba + 1]; let vA: u64 = slots[ba + 2]; let mA: u64 = slots[ba + 3]
-        let loB: u64 = slots[bb]; let hiB: u64 = slots[bb + 1]; let vB: u64 = slots[bb + 2]; let mB: u64 = slots[bb + 3]
+        let loA: u64 = slots[ba]
+        let hiA: u64 = slots[ba + 1]
+        let vA: u64 = slots[ba + 2]
+        let mA: u64 = slots[ba + 3]
+        let loB: u64 = slots[bb]
+        let hiB: u64 = slots[bb + 1]
+        let vB: u64 = slots[bb + 2]
+        let mB: u64 = slots[bb + 3]
         let newMask: u64 = ((vA & mA) == 0 && (vB & mB) == 0) ? SemTnum.tnumAddMask(vA: vA, mA: mA, vB: vB, mB: mB) : 0xFFFF_FFFF_FFFF_FFFF
         let newVal: u64 = (vA +% vB) & ~newMask
         let noWrap: bool = hiA <= 0xFFFF_FFFF_FFFF_FFFF - hiB && loA <= 0xFFFF_FFFF_FFFF_FFFF - loB
@@ -108,8 +114,14 @@ pub struct SemTnum {
     } {
         let ba: usize = a * 4
         let bb: usize = b * 4
-        let loA: u64 = slots[ba]; let hiA: u64 = slots[ba + 1]; let vA: u64 = slots[ba + 2]; let mA: u64 = slots[ba + 3]
-        let loB: u64 = slots[bb]; let hiB: u64 = slots[bb + 1]; let vB: u64 = slots[bb + 2]; let mB: u64 = slots[bb + 3]
+        let loA: u64 = slots[ba]
+        let hiA: u64 = slots[ba + 1]
+        let vA: u64 = slots[ba + 2]
+        let mA: u64 = slots[ba + 3]
+        let loB: u64 = slots[bb]
+        let hiB: u64 = slots[bb + 1]
+        let vB: u64 = slots[bb + 2]
+        let mB: u64 = slots[bb + 3]
         let newMask: u64 = ((vA & mA) == 0 && (vB & mB) == 0) ? SemTnum.tnumSubMask(vA: vA, mA: mA, vB: vB, mB: mB) : 0xFFFF_FFFF_FFFF_FFFF
         let newVal: u64 = (vA -% vB) & ~newMask
         let noUnder: bool = loA >= hiB && hiA >= loB
@@ -130,8 +142,12 @@ pub struct SemTnum {
     } {
         let ba: usize = a * 4
         let bb: usize = b * 4
-        let hiA: u64 = slots[ba + 1]; let vA: u64 = slots[ba + 2]; let mA: u64 = slots[ba + 3]
-        let hiB: u64 = slots[bb + 1]; let vB: u64 = slots[bb + 2]; let mB: u64 = slots[bb + 3]
+        let hiA: u64 = slots[ba + 1]
+        let vA: u64 = slots[ba + 2]
+        let mA: u64 = slots[ba + 3]
+        let hiB: u64 = slots[bb + 1]
+        let vB: u64 = slots[bb + 2]
+        let mB: u64 = slots[bb + 3]
         let newVal: u64 = vA & vB
         let newMask: u64 = ((vA | mA) & (vB | mB)) & ~newVal
         let minHi: u64 = hiA <= hiB ? hiA : hiB
@@ -149,8 +165,12 @@ pub struct SemTnum {
     } {
         let ba: usize = a * 4
         let bb: usize = b * 4
-        let loA: u64 = slots[ba]; let vA: u64 = slots[ba + 2]; let mA: u64 = slots[ba + 3]
-        let loB: u64 = slots[bb]; let vB: u64 = slots[bb + 2]; let mB: u64 = slots[bb + 3]
+        let loA: u64 = slots[ba]
+        let vA: u64 = slots[ba + 2]
+        let mA: u64 = slots[ba + 3]
+        let loB: u64 = slots[bb]
+        let vB: u64 = slots[bb + 2]
+        let mB: u64 = slots[bb + 3]
         let newVal: u64 = vA | vB
         let newMask: u64 = (mA | mB) & ~newVal
         let maxLo: u64 = loA >= loB ? loA : loB
@@ -182,8 +202,14 @@ pub struct SemTnum {
     } {
         let ba: usize = a * 4
         let bb: usize = b * 4
-        let loA: u64 = slots[ba]; let hiA: u64 = slots[ba + 1]; let vA: u64 = slots[ba + 2]; let mA: u64 = slots[ba + 3]
-        let loB: u64 = slots[bb]; let hiB: u64 = slots[bb + 1]; let vB: u64 = slots[bb + 2]; let mB: u64 = slots[bb + 3]
+        let loA: u64 = slots[ba]
+        let hiA: u64 = slots[ba + 1]
+        let vA: u64 = slots[ba + 2]
+        let mA: u64 = slots[ba + 3]
+        let loB: u64 = slots[bb]
+        let hiB: u64 = slots[bb + 1]
+        let vB: u64 = slots[bb + 2]
+        let mB: u64 = slots[bb + 3]
         let newMask: u64 = mA | mB | (vA ^ vB)
         let newVal: u64 = vA & ~newMask
         let newLo: u64 = loA <= loB ? loA : loB
@@ -200,8 +226,14 @@ pub struct SemTnum {
     } {
         let ba: usize = a * 4
         let bb: usize = b * 4
-        let loA: u64 = slots[ba]; let hiA: u64 = slots[ba + 1]; let vA: u64 = slots[ba + 2]; let mA: u64 = slots[ba + 3]
-        let loB: u64 = slots[bb]; let hiB: u64 = slots[bb + 1]; let vB: u64 = slots[bb + 2]; let mB: u64 = slots[bb + 3]
+        let loA: u64 = slots[ba]
+        let hiA: u64 = slots[ba + 1]
+        let vA: u64 = slots[ba + 2]
+        let mA: u64 = slots[ba + 3]
+        let loB: u64 = slots[bb]
+        let hiB: u64 = slots[bb + 1]
+        let vB: u64 = slots[bb + 2]
+        let mB: u64 = slots[bb + 3]
         let bothKnown: u64 = (~mA) & (~mB)
         if ((vA ^ vB) & bothKnown) != 0 {
             SemTnum.store(mut slots, at: dst, lo: 1, hi: 0, value: 0, mask: 0)

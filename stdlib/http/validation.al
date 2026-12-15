@@ -57,7 +57,10 @@ pub struct FieldValidation {
     } {
         var close: usize = n
         for i in 1..n {
-            if buffer[offset + i] == 93 { close = i; break }
+            if buffer[offset + i] == 93 {
+                close = i
+                break
+            }
             if !FieldValidation.isIPv6Byte(buffer[offset + i]) { return false }
         }
         if close <= 1 || close >= n { return false }

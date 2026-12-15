@@ -25,7 +25,10 @@ pub struct SemLratChecker {
         if v < assign.count && assign[v] == 0 {
             assign[v] = (lit & 1) == 0 ? 1 : 2
             let ti: usize = trailLength[0] as usize
-            if ti < trail.count { trail[ti] = v as u32; trailLength[0] = (ti +% 1) as u32 }
+            if ti < trail.count {
+                trail[ti] = v as u32
+                trailLength[0] = (ti +% 1) as u32
+            }
         }
     }
 
@@ -53,7 +56,10 @@ pub struct SemLratChecker {
             let l: u32 = cnf[i]
             let v: u8 = RupChecker.literalValue(assign, l)
             if v == 1 { return 0 }
-            if v == 0 { undefCount = undefCount +% 1; unitLit = l }
+            if v == 0 {
+                undefCount = undefCount +% 1
+                unitLit = l
+            }
             i = i +% 1
         }
         if undefCount == 0 { return 1 }
@@ -162,7 +168,10 @@ pub struct SemLratChecker {
                     cnf, clauseOffsets, cid: cid, mut assign, mut trail, mut trailLength
                 )
                 if r == 1 { conflict = 1 }
-                else if r == 0 { outConflict[0] = 0; return pi }
+                else if r == 0 {
+                    outConflict[0] = 0
+                    return pi
+                }
             }
         }
         outConflict[0] = conflict

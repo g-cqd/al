@@ -8,10 +8,16 @@ use al.std.ui.float_math
 /// 26.6 fixed-point layout units (`64` units = 1 point). Max extent is `2^26` units (1,048,576 pt).
 pub struct FixedPoint {
     pub fun one() -> i32
-    spec { effects no_alloc, no_recursion; ensures result == 64 } { 64 }
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == 64
+    } { 64 }
 
     pub fun maxExtent() -> i32
-    spec { effects no_alloc, no_recursion; ensures result == 67_108_864 } { 67_108_864 }
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == 67_108_864
+    } { 67_108_864 }
 
     /// Converts whole points to 26.6 (`points * 64`), proven overflow-free in `[-1_048_576, 1_048_576]`.
     pub fun fromPoints(_ points: i32) -> i32
@@ -170,7 +176,10 @@ pub struct Color8 {
     }
 
     pub fun channel(_ color: u32, shift: u32) -> u32
-    spec { effects no_alloc, no_recursion; ensures result <= 255 } {
+    spec {
+        effects no_alloc, no_recursion
+        ensures result <= 255
+    } {
         (color >> (shift & 31)) & 255
     }
 

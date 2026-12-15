@@ -35,10 +35,18 @@ pub struct SemPipeline {
         var cnf: Span<u32> = StackBuf.alloc_u32(16)
         var offsets: Span<u32> = StackBuf.alloc_u32(8)
         for i in 0..8 { offsets[i] = 0xFFFF_FFFF }
-        cnf[0] = 2; cnf[1] = 0; offsets[1] = 0
-        cnf[2] = 3; cnf[3] = 0; offsets[2] = 2
+        cnf[0] = 2
+        cnf[1] = 0
+        offsets[1] = 0
+        cnf[2] = 3
+        cnf[3] = 0
+        offsets[2] = 2
         var proof: Span<u32> = StackBuf.alloc_u32(8)
-        proof[0] = 3; proof[1] = 0; proof[2] = 1; proof[3] = 2; proof[4] = 0
+        proof[0] = 3
+        proof[1] = 0
+        proof[2] = 1
+        proof[3] = 2
+        proof[4] = 0
         SemLratChecker.verifyLratProof(mut cnf, origCnfLength: 4, mut offsets, proof, proofLength: 5, numVariables: 2)
     }
 
@@ -191,10 +199,18 @@ test "SemPipeline runs IFC, ownership, effects, 4-tier verify, LRAT, hash & LLVM
     let _ret: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opRet(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: sum, arg1: 0)
     var stats: Span<u32> = StackBuf.alloc_u32(8)
     let errs: usize = SemPipeline.runOnWords(mut words, nInst: 4, retQual: 0, nameHash: 42, mut stats)
-    var rowPtr: Span<u32> = StackBuf.alloc_u32(3); rowPtr[0] = 0; rowPtr[1] = 1; rowPtr[2] = 1
-    var colIdx: Span<u32> = StackBuf.alloc_u32(2); colIdx[0] = 1
-    var decl: Span<u64> = StackBuf.alloc_u64(2); decl[0] = 1; decl[1] = 0
-    var dir: Span<u64> = StackBuf.alloc_u64(2); dir[0] = 0; dir[1] = 16
+    var rowPtr: Span<u32> = StackBuf.alloc_u32(3)
+    rowPtr[0] = 0
+    rowPtr[1] = 1
+    rowPtr[2] = 1
+    var colIdx: Span<u32> = StackBuf.alloc_u32(2)
+    colIdx[0] = 1
+    var decl: Span<u64> = StackBuf.alloc_u64(2)
+    decl[0] = 1
+    decl[1] = 0
+    var dir: Span<u64> = StackBuf.alloc_u64(2)
+    dir[0] = 0
+    dir[1] = 16
     let effErr: u32 = SemPipeline.auditModuleEffects(fnCount: 2, rowPtr, colIdx, decl, dir)
     SemPipeline.verifyLratSelfCheck() && errs == 0 && stats[1] >= 1 && stats[2] == 0 && stats[3] > 0 && effErr == 1
 }

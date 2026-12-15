@@ -7,10 +7,16 @@ use al.std.crypto.constant_time
 /// Uses SWAR nibble-packed `sigma` message schedule (zero table memory traffic!).
 pub struct Blake2b: CryptographicDigest {
     /// Default BLAKE2b-512 digest length (`64` bytes).
-    pub fun digestByteCount() -> usize spec { effects no_alloc, no_recursion; ensures result == 64 } { 64 }
+    pub fun digestByteCount() -> usize spec {
+        effects no_alloc, no_recursion
+        ensures result == 64
+    } { 64 }
 
     /// BLAKE2b compression block length (`128` bytes).
-    pub fun blockByteCount() -> usize spec { effects no_alloc, no_recursion; ensures result == 128 } { 128 }
+    pub fun blockByteCount() -> usize spec {
+        effects no_alloc, no_recursion
+        ensures result == 128
+    } { 128 }
     private fun iv(_ i: usize) -> u64 {
         switch i {
             case 0 { 0x6a09e667f3bcc908 }
