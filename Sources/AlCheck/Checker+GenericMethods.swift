@@ -33,6 +33,22 @@ extension Checker {
                 default: break
             }
         }
+        // Generic methods declared in an `extend` of a concrete struct are that struct's generic methods.
+        for case .extendDecl(let x) in decls {
+            for m in x.methods where !m.genericParams.isEmpty {
+                if structNames.contains(x.targetTypeName), x.genericParams.isEmpty, x.whereConstraints.isEmpty {
+                    genericMethods["\(x.targetTypeName).\(m.name)"] = (x.targetTypeName, m)
+                } else {
+                    diagnostics.append(
+                        unsupportedGenericMethod(
+                            owner: x.targetTypeName,
+                            method: m,
+                            kind: "extension of an enum, actor or generic type"
+                        )
+                    )
+                }
+            }
+        }
         guard !genericMethods.isEmpty else { return decls }
 
         let state = GenericMethodState(
@@ -43,10 +59,18 @@ extension Checker {
         let rewritten = decls.map { state.rewriteDecl($0) }
         diagnostics.append(contentsOf: state.diagnostics)
 
+        // Templates leave their struct or extension; specializations join the struct.
         return rewritten.map { decl -> Decl in
-            guard case .structDecl(let sd) = decl, sd.genericParams.isEmpty else { return decl }
-            let concrete = sd.methods.filter { $0.genericParams.isEmpty } + (state.synthesized[sd.name] ?? [])
-            return .structDecl(sd.withMembers(fields: sd.fields, methods: concrete))
+            switch decl {
+                case .structDecl(let sd) where sd.genericParams.isEmpty:
+                    let concrete = sd.methods.filter { $0.genericParams.isEmpty } + (state.synthesized[sd.name] ?? [])
+                    return .structDecl(sd.withMembers(fields: sd.fields, methods: concrete))
+                case .extendDecl(let x)
+                where genericMethods.keys.contains(where: { $0.hasPrefix("\(x.targetTypeName).") }):
+                    return .extendDecl(x.withMethods(x.methods.filter { $0.genericParams.isEmpty }))
+                default:
+                    return decl
+            }
         }
     }
 

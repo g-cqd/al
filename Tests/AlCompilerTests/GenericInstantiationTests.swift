@@ -215,4 +215,40 @@ struct GenericInstantiationTests {
         let enumDiags = Checker.check(try Parser.parse(onEnum)).diagnostics.map(\.message)
         #expect(enumDiags.contains { $0.contains("not supported on an enum") }, "\(enumDiags)")
     }
+
+    @Test("Generic methods declared in an extension are specialized; on an enum extension they are rejected")
+    func extensionGenericMethods() throws {
+        let src = """
+            mod probe.ext
+            pub protocol Measurable { fun measure(self) -> u64 }
+            pub struct Meter { pub let v: u64 }
+            extend Meter: Measurable { pub fun measure(self) -> u64 { self.v } }
+            pub struct Box { pub let base: u64 }
+            extend Box {
+                pub fun addExt(self, _ m: some Measurable) -> u64 { self.base +% m.measure() }
+            }
+            test "extension" {
+                let b: Box = Box(base: 2)
+                let m: Meter = Meter(v: 40)
+                b.addExt(m) == 42
+            }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        #expect(checked.isValid, "\(checked.diagnostics)")
+        #expect(try AlTestRunner.runTests(checked).map(\.passed) == [true])
+
+        let wrong = src.replacing("let m: Meter = Meter(v: 40)", with: "let m: Box = Box(base: 40)")
+        #expect(!Checker.check(try Parser.parse(wrong)).isValid)
+
+        let onEnum = """
+            mod probe.extenum
+            pub protocol Measurable { fun measure(self) -> u64 }
+            pub enum Mode { case a }
+            extend Mode {
+                pub fun run(self, _ m: some Measurable) -> u64 { m.measure() }
+            }
+            """
+        let diags = Checker.check(try Parser.parse(onEnum)).diagnostics.map(\.message)
+        #expect(diags.contains { $0.contains("is not supported on an extension") }, "\(diags)")
+    }
 }
