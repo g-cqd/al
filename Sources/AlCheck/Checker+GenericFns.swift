@@ -2,9 +2,20 @@ public import AlParse
 
 /// Monomorphizes generic protocol-constrained top-level functions (`fun run<D: ComputeDevice>(...)`)
 /// at compile time and validates protocol conformance bounds on every type argument.
+///
+/// Instantiation runs to a fixpoint: a specialization's body can itself call generic functions (`grow<Wrap<T>>`
+/// inside `grow<T>` becomes `grow<Wrap<u8>>` inside `grow__u8`), so each new body is scanned in turn. Every
+/// generic call site is then rewritten to its specialization's name, and the templates leave the module: only
+/// concrete instances are checked, verified and emitted, so a template is never verified without its protocol
+/// contracts and never emitted as an undefined symbol. Polymorphic recursion is cut off with a diagnostic.
 extension Checker {
+    /// At most this many function specializations per module.
+    static let maxFunctionSpecializations = 512
+    /// At most this many nested generic type arguments in one specialization (`Wrap<Wrap<…<u8>>>`).
+    static let maxGenericNestingDepth = 8
+
     static func collectSpecializedFunctions(
-        from module: ModuleFile,
+        from module: inout ModuleFile,
         typeConformances: [String: [TypeExpr]],
         diagnostics: inout [CheckDiagnostic]
     ) -> [FunctionDecl] {
@@ -15,6 +26,7 @@ extension Checker {
             }
         }
         guard !templates.isEmpty else { return [] }
+        diagnostics += genericTemplateDiagnostics(module, templates: templates)
 
         var scanner = GenericFnScanner(
             templates: templates,
@@ -23,16 +35,66 @@ extension Checker {
             diagnostics: diagnostics
         )
         scanner.scan(module: module)
-        diagnostics = scanner.diagnostics
 
         let constMethods = ComptimeFolder.inferConstMethods(in: module)
-        return scanner.instantiations.keys.sorted()
-            .compactMap { specName in
-                guard let entry = scanner.instantiations[specName] else { return nil }
-                let subst = Dictionary(uniqueKeysWithValues: zip(entry.template.genericParams.map(\.name), entry.args))
-                return GenericFnSubstitutor(subst: subst, constMethods: constMethods)
-                    .specialize(entry.template, as: specName)
+        var specialized: [String: FunctionDecl] = [:]
+        var pending = scanner.instantiations.keys.sorted()
+        while let specName = pending.first {
+            pending.removeFirst()
+            guard specialized[specName] == nil, let entry = scanner.instantiations[specName] else { continue }
+            if specialized.count >= maxFunctionSpecializations
+                || entry.args.contains(where: { genericNestingDepth($0) > maxGenericNestingDepth })
+            {
+                scanner.diagnostics.append(
+                    CheckDiagnostic(
+                        message:
+                            "generic instantiation limit exceeded while specializing '\(entry.template.name)' (more than \(maxFunctionSpecializations) specializations or type arguments nested more than \(maxGenericNestingDepth) deep); is it polymorphically recursive?",
+                        functionName: entry.template.name,
+                        code: "generic-instantiation-limit"
+                    )
+                )
+                break
             }
+            let subst = Dictionary(uniqueKeysWithValues: zip(entry.template.genericParams.map(\.name), entry.args))
+            let fn = GenericFnSubstitutor(subst: subst, constMethods: constMethods)
+                .specialize(entry.template, as: specName)
+            specialized[specName] = fn
+            let before = Set(scanner.instantiations.keys)
+            scanner.scanFunctionBody(fn.body)
+            pending += scanner.instantiations.keys.filter { !before.contains($0) }.sorted()
+        }
+        diagnostics = scanner.diagnostics
+
+        let rewrite = ExprRewriter { expr in
+            guard case .call(.ident(let name), let gArgs, let args) = expr, !gArgs.isEmpty, templates[name] != nil,
+                let spec = specializedStructName(name, args: gArgs), specialized[spec] != nil
+            else { return expr }
+            return .call(callee: .ident(spec), genericArgs: [], args: args)
+        }
+        let concreteDecls = module.declarations.compactMap { decl -> Decl? in
+            if case .function(let fn) = decl, !fn.genericParams.isEmpty { return nil }
+            return rewrite.decl(decl)
+        }
+        let removedBeforeLocal = module.declarations[..<min(module.localDeclStartIndex, module.declarations.count)]
+            .filter { if case .function(let fn) = $0 { !fn.genericParams.isEmpty } else { false } }.count
+        module = ModuleFile(
+            policy: module.policy,
+            isSeam: module.isSeam,
+            name: module.name,
+            imports: module.imports,
+            declarations: concreteDecls,
+            syntax: module.syntax,
+            localDeclStartIndex: module.localDeclStartIndex - removedBeforeLocal
+        )
+        return specialized.keys.sorted().compactMap { specialized[$0].map(rewrite.function) }
+    }
+
+    private static func genericNestingDepth(_ ty: TypeExpr) -> Int {
+        switch ty {
+            case .named(_, let args): 1 + (args.map(genericNestingDepth).max() ?? 0)
+            case .optional(let i), .secret(let i), .untrusted(let i), .linear(let i): genericNestingDepth(i)
+            default: 1
+        }
     }
 }
 
@@ -42,10 +104,13 @@ private struct GenericFnScanner {
     var instantiations: [String: (template: FunctionDecl, args: [TypeExpr])]
     var diagnostics: [CheckDiagnostic]
 
+    mutating func scanFunctionBody(_ body: BlockExpr) { scanBlock(body) }
+
     mutating func scan(module: ModuleFile) {
         for decl in module.declarations {
             switch decl {
-                case .function(let f): scanBlock(f.body)
+                case .function(let f) where f.genericParams.isEmpty: scanBlock(f.body)
+                case .function: break
                 case .structDecl(let s): for m in s.methods { scanBlock(m.body) }
                 case .enumDecl(let e): for m in e.methods { scanBlock(m.body) }
                 case .actorDecl(let a): for m in a.methods { scanBlock(m.body) }

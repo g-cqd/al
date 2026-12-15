@@ -1,0 +1,85 @@
+internal import AlParse
+
+extension Checker {
+    /// Runs refinement normalization, protocol/overload normalization, generic specialization,
+    /// and tagged-optional desugaring, returning the fully normalized module + specialized decls.
+    static func normalizeAndSpecializeModule(
+        _ rawModule: ModuleFile,
+        diagnostics: inout [CheckDiagnostic]
+    ) -> (module: ModuleFile, structs: [StructDecl], functions: [FunctionDecl]) {
+        diagnostics += DeclarationSafety.checkTypeAliasTargets(rawModule)
+        let refNormalized = normalizeTypeAliasesAndRefinements(
+            normalizeOpaqueParameters(rawModule),
+            diagnostics: &diagnostics
+        )
+        let protoNormalized = normalizeProtocolsAndGenericMethods(refNormalized, diagnostics: &diagnostics)
+        var overloaded = inferGenericCallArguments(normalizeOverloadsAndDefaults(protoNormalized))
+        var specializedStructs = collectSpecializedStructs(from: overloaded)
+        var preMeta = ModuleMetadata()
+        for decl in overloaded.declarations {
+            if case .enumDecl(let e) = decl { preMeta.enumNames.insert(e.name) }
+        }
+        for decl in overloaded.declarations { collectDeclarationMetadata(decl, into: &preMeta) }
+        registerBuiltInConformances(into: &preMeta.typeConformances)
+        applyConditionalExtensions(
+            module: overloaded,
+            specializedStructs: &specializedStructs,
+            typeConformances: &preMeta.typeConformances
+        )
+        var specializedFunctions = collectSpecializedFunctions(
+            from: &overloaded,
+            typeConformances: preMeta.typeConformances,
+            diagnostics: &diagnostics
+        )
+        // Specialized function bodies can mention struct instances that no source declaration does
+        // (`Box<T>` inside `twice<T>` becomes `Box<u64>` inside `twice__u64`).
+        let known = Set(specializedStructs.map(\.name))
+        var discovered = collectSpecializedStructs(from: overloaded, extraFunctions: specializedFunctions)
+            .filter { !known.contains($0.name) }
+        if !discovered.isEmpty {
+            applyConditionalExtensions(
+                module: overloaded,
+                specializedStructs: &discovered,
+                typeConformances: &preMeta.typeConformances
+            )
+            specializedStructs += discovered
+        }
+        if specializedStructs.count >= maxStructSpecializations {
+            diagnostics.append(
+                CheckDiagnostic(
+                    message:
+                        "generic instantiation limit exceeded: more than \(maxStructSpecializations) struct specializations; is a generic struct polymorphically recursive?",
+                    code: "generic-instantiation-limit"
+                )
+            )
+        }
+        validateLinearContainerSpecializations(
+            in: overloaded,
+            specializedStructs: specializedStructs,
+            diagnostics: &diagnostics
+        )
+        let module = normalizeOptionals(
+            overloaded,
+            specializedStructs: &specializedStructs,
+            specializedFunctions: &specializedFunctions,
+            diagnostics: &diagnostics
+        )
+        return (module, specializedStructs, specializedFunctions)
+    }
+
+    static func isLinearInnerType(_ ty: TypeExpr, linearTypes: Set<String>) -> Bool {
+        switch ty {
+            case .linear: return true
+            case .named(let n, let args):
+                if linearTypes.contains(n) { return true }
+                if !args.isEmpty, let spec = specializedStructName(n, args: args), linearTypes.contains(spec) {
+                    return true
+                }
+                return false
+            case .secret(let i), .untrusted(let i), .optional(let i):
+                return isLinearInnerType(i, linearTypes: linearTypes)
+            default:
+                return false
+        }
+    }
+}

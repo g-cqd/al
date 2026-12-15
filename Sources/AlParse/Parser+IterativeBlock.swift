@@ -121,7 +121,21 @@ extension Parser {
             frames[parentIdx].stmts.append(try parseStmt())
         }
         syntaxBuilder.endNode(stmtNode, endTokenExclusive: cursor)
-        consumeOptionalSemicolons()
+        try endStatement()
+    }
+
+    /// A statement ends at a line break, a `;`, or the closing `}`. Two statements on one line with nothing
+    /// between them (`let x = a let y = b`) are an error rather than silently two statements.
+    mutating func endStatement() throws(ParseError) {
+        if current.kind == .semicolon {
+            consumeOptionalSemicolons()
+            return
+        }
+        if current.kind == .rBrace || current.kind == .eof || current.newlineBefore { return }
+        throw ParseError(
+            message: "expected a line break after the statement, found '\(text(current))'",
+            offset: current.offset
+        )
     }
 
     private mutating func tryBeginCompoundBlockStmt() throws(ParseError) -> BlockFrame? {
@@ -356,7 +370,7 @@ extension Parser {
     }
 
     mutating func maybeContinueInfix(_ expr: Expr) throws(ParseError) -> Expr {
-        if !(current.newlineBefore && !isContinuationToken(current.kind)),
+        if !(current.newlineBefore && !continuesPreviousLine()),
             binaryOpInfo() != nil || current.kind == .question || current.kind == .kwAs
                 || current.kind == .dotDot || current.kind == .dotDotEq
         {
@@ -373,7 +387,7 @@ extension Parser {
             frames[parentIdx].activeStmtNode = nil
         }
         frames[parentIdx].stmts.append(stmt)
-        consumeOptionalSemicolons()
+        try endStatement()
     }
 
     private mutating func parseDeferHeader() throws(ParseError) -> Bool {

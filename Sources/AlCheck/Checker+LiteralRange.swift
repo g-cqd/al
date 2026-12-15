@@ -384,3 +384,20 @@ extension Checker {
         checkLiteralFits(expr, as: expected, what: "return from '\(ctx.fnName)'", ctx: &ctx)
     }
 }
+
+extension Checker {
+    /// An expression whose only result is its value: as a statement (not the block's trailing value) it does
+    /// nothing, which almost always means a line was split where it should not have been (`let x = a` / `-b`).
+    static func isEffectFreeExpression(_ expr: Expr) -> Bool {
+        switch expr {
+            case .intLit, .bigIntLit, .floatLit, .boolLit, .charLit, .stringLit, .ident, .member, .index, .keyPath:
+                return true
+            case .unary(_, let inner), .cast(let inner, _):
+                return isEffectFreeExpression(inner)
+            case .binary(_, let lhs, let rhs):
+                return isEffectFreeExpression(lhs) && isEffectFreeExpression(rhs)
+            default:
+                return false
+        }
+    }
+}

@@ -116,6 +116,21 @@ extension Verifier {
         return true
     }
 
+    /// The element type a `StackBuf`/`HeapBuf` allocation method produces (`alloc_u64` -> `u64`, `mmap` -> `u8`).
+    /// Must agree with the code generator: modelling an `i64` buffer as bytes would let proofs reason about the
+    /// wrong values.
+    static func bufferElementType(_ method: String) -> AlType? {
+        switch method {
+            case "alloc", "mmap": .u8
+            case "alloc_u32": .u32
+            case "alloc_u64", "mmap_u64": .u64
+            case "alloc_i64": .i64
+            case "alloc_f32": .f32
+            case "alloc_f64": .f64
+            default: nil
+        }
+    }
+
     @discardableResult
     private static func bindBufAllocation(
         name: String,
@@ -124,7 +139,9 @@ extension Verifier {
         ctx: inout SMTContext
     ) -> Bool {
         guard case .call(.member(.ident(let bufKind), let allocFn), _, let args) = val,
-            bufKind == "StackBuf" || bufKind == "HeapBuf", allocFn.hasPrefix("alloc"),
+            bufKind == "StackBuf" || bufKind == "HeapBuf",
+            allocFn.hasPrefix("alloc") || (bufKind == "HeapBuf" && allocFn.hasPrefix("mmap")),
+            let elemTy = bufferElementType(allocFn), elemTy.portableBitWidth != nil,
             let lenArg = args.first
         else { return false }
         let lenSMT = lowerExpr(lenArg.value, env: env, ctx: &ctx, hint: .usize)
@@ -132,7 +149,6 @@ extension Verifier {
         ctx.decls.append("(declare-const \(sym) (_ BitVec 64))")
         ctx.assumptions.append("(assert (= \(sym) \(lenSMT)))")
         ctx.spanLengths[name] = sym
-        let elemTy: AlType = allocFn.hasSuffix("u64") ? .u64 : (allocFn.hasSuffix("u32") ? .u32 : .u8)
         ctx.spanElemTypes[name] = elemTy
         // Model zero-initialized StackBuf/HeapBuf allocations directly as a QF_ABV extensional constant-zero array!
         let elemSort = smtSort(for: elemTy)

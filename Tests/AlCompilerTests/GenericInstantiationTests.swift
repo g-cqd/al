@@ -1,0 +1,138 @@
+import AlCheck
+import AlLink
+import AlParse
+import AlVerify
+import Testing
+
+/// Generic functions are monomorphized to a fixpoint and only their instances are checked, verified and emitted;
+/// polymorphic recursion is cut off with a diagnostic; `some P` parameters and implicit generic arguments work.
+@Suite("Generic function instantiation", .serialized)
+struct GenericInstantiationTests {
+    private static let clamp = """
+        proven mod probe.generic
+        pub protocol Clamp {
+            fun clamp(_ x: u32) -> u32
+            spec {
+                ensures result <= 100
+            }
+        }
+        pub struct Good: Clamp {
+            pub let pad: u8
+            pub fun clamp(_ x: u32) -> u32
+            spec {
+                ensures result <= LIMIT
+            } {
+                x > LIMIT ? LIMIT : x
+            }
+        }
+        pub fun useIt<T: Clamp>(_ x: u32) -> u32
+        spec {
+            ensures result <= 100
+        } {
+            T.clamp(x)
+        }
+        pub fun caller(_ x: u32) -> u32
+        spec {
+            ensures result <= 100
+        } {
+            useIt<Good>(x)
+        }
+        """
+
+    @Test("A generic function is verified per instance, with the conformer's contract")
+    func templatesAreNotVerified() throws {
+        let checked = Checker.check(try Parser.parse(Self.clamp.replacing("LIMIT", with: "100")))
+        #expect(checked.isValid, "\(checked.diagnostics)")
+        let report = Verifier.verify(checked)
+        let names = report.receipts.map(\.functionName)
+        #expect(!names.contains("useIt"), "the template itself must not be verified: \(names)")
+        #expect(report.allProven, "\(report.receipts.map { "\($0.functionName): \($0.status)" })")
+    }
+
+    @Test("A conformer with a weaker contract than its protocol fails verification")
+    func weakerConformerFails() throws {
+        let checked = Checker.check(try Parser.parse(Self.clamp.replacing("LIMIT", with: "200")))
+        let failed = Verifier.verify(checked).receipts.filter { $0.status != .proven }.map(\.functionName)
+        #expect(failed.contains("Good.clamp"), "\(failed)")
+    }
+
+    @Test("Generic calls inside a specialization are specialized too, so no template symbol is emitted")
+    func nestedInstantiation() throws {
+        let src = """
+            mod probe.nested
+            pub struct Box<T> {
+                pub let inner: T
+            }
+            fun unwrap<T>(_ b: Box<T>) -> T {
+                b.inner
+            }
+            fun twice<T>(_ x: T) -> T {
+                unwrap<T>(Box<T>(inner: x))
+            }
+            test "nested" {
+                twice<u64>(7) == 7
+            }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        #expect(checked.isValid, "\(checked.diagnostics)")
+        let outcomes = try AlTestRunner.runTests(checked)
+        #expect(outcomes.map(\.passed) == [true])
+    }
+
+    @Test("Polymorphic recursion stops with a diagnostic instead of looping or emitting a template call")
+    func polymorphicRecursionIsRejected() throws {
+        let src = """
+            mod probe.rec
+            pub struct Wrap<T> {
+                pub let inner: T
+            }
+            fun grow<T>(_ x: T, _ n: u32) -> u32 {
+                if n == 0 {
+                    return 0
+                }
+                grow<Wrap<T>>(Wrap<T>(inner: x), n - 1)
+            }
+            pub fun start() -> u32 {
+                grow<u8>(1, 3)
+            }
+            """
+        let diags = Checker.check(try Parser.parse(src)).diagnostics.map(\.message)
+        #expect(diags.contains { $0.contains("generic instantiation limit exceeded") }, "\(diags)")
+    }
+
+    @Test("`some P` parameters and implicit generic arguments")
+    func opaqueParametersAndInference() throws {
+        let src = """
+            mod probe.some
+            pub protocol Shape {
+                fun area(self) -> u64
+            }
+            pub struct Square: Shape {
+                pub let side: u64
+                pub fun area(self) -> u64 {
+                    self.side *% self.side
+                }
+            }
+            pub struct Rect: Shape {
+                pub let w: u64
+                pub let h: u64
+                pub fun area(self) -> u64 {
+                    self.w *% self.h
+                }
+            }
+            fun total(_ a: some Shape, _ b: some Shape) -> u64 {
+                a.area() +% b.area()
+            }
+            fun measure<T: Shape>(_ s: T) -> u64 {
+                s.area()
+            }
+            test "inferred" {
+                let r: Rect = Rect(w: 2, h: 5)
+                total(Square(side: 3), r) == 19 && measure(r) == 10
+            }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        #expect(checked.isValid, "\(checked.diagnostics)")
+        #expect(try AlTestRunner.runTests(checked).map(\.passed) == [true])
+    }
+}

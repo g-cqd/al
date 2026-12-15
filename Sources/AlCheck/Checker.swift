@@ -21,6 +21,8 @@ public enum Checker {
         let fnIsolation: [String: ActorIsolation]
         let structLayouts: [String: StructLayout]
         let enumLayouts: [String: EnumLayout]
+        /// Non-`pub` fields of imported types; empty when checking a function from an imported module.
+        var foreignHiddenFields: [String: Set<String>] = [:]
         var inAwait: Bool = false
         var inTry: Bool = false
         var inGhostContext: Bool = false
@@ -212,6 +214,9 @@ public enum Checker {
     public static func check(_ parsedModule: ModuleFile) -> CheckedModule {
         var meta = ModuleMetadata()
         let folded = foldLiteralExpressions(parsedModule, diagnostics: &meta.diagnostics)
+        let hiddenFields = foreignHiddenFields(folded)
+        let localNames = localFunctionNames(folded)
+        meta.diagnostics += checkForeignMemberwiseConstruction(folded)
         var (module, specializedStructs, specializedFunctions) = normalizeAndSpecializeModule(
             folded,
             diagnostics: &meta.diagnostics
@@ -264,6 +269,7 @@ public enum Checker {
                 policy: desugaredModule.policy,
                 tables: tables
             )
+            if isLocalFunction(item.qualified, localNames: localNames) { ctx.foreignHiddenFields = hiddenFields }
             checkFunctionHeader(item.fn, module: desugaredModule, ctx: &ctx)
             if item.fn.genericParams.isEmpty {
                 checkFunctionBodyAndLeaks(item.fn, ctx: &ctx)

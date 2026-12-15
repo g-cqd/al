@@ -16,63 +16,6 @@ extension Checker {
         }
     }
 
-    /// Runs refinement normalization, protocol/overload normalization, generic specialization,
-    /// and tagged-optional desugaring, returning the fully normalized module + specialized decls.
-    static func normalizeAndSpecializeModule(
-        _ rawModule: ModuleFile,
-        diagnostics: inout [CheckDiagnostic]
-    ) -> (module: ModuleFile, structs: [StructDecl], functions: [FunctionDecl]) {
-        diagnostics += DeclarationSafety.checkTypeAliasTargets(rawModule)
-        let refNormalized = normalizeTypeAliasesAndRefinements(rawModule, diagnostics: &diagnostics)
-        let protoNormalized = normalizeProtocolsAndGenericMethods(refNormalized, diagnostics: &diagnostics)
-        let overloaded = normalizeOverloadsAndDefaults(protoNormalized)
-        var specializedStructs = collectSpecializedStructs(from: overloaded)
-        var preMeta = ModuleMetadata()
-        for decl in overloaded.declarations {
-            if case .enumDecl(let e) = decl { preMeta.enumNames.insert(e.name) }
-        }
-        for decl in overloaded.declarations { collectDeclarationMetadata(decl, into: &preMeta) }
-        registerBuiltInConformances(into: &preMeta.typeConformances)
-        applyConditionalExtensions(
-            module: overloaded,
-            specializedStructs: &specializedStructs,
-            typeConformances: &preMeta.typeConformances
-        )
-        var specializedFunctions = collectSpecializedFunctions(
-            from: overloaded,
-            typeConformances: preMeta.typeConformances,
-            diagnostics: &diagnostics
-        )
-        validateLinearContainerSpecializations(
-            in: overloaded,
-            specializedStructs: specializedStructs,
-            diagnostics: &diagnostics
-        )
-        let module = normalizeOptionals(
-            overloaded,
-            specializedStructs: &specializedStructs,
-            specializedFunctions: &specializedFunctions,
-            diagnostics: &diagnostics
-        )
-        return (module, specializedStructs, specializedFunctions)
-    }
-
-    private static func isLinearInnerType(_ ty: TypeExpr, linearTypes: Set<String>) -> Bool {
-        switch ty {
-            case .linear: return true
-            case .named(let n, let args):
-                if linearTypes.contains(n) { return true }
-                if !args.isEmpty, let spec = specializedStructName(n, args: args), linearTypes.contains(spec) {
-                    return true
-                }
-                return false
-            case .secret(let i), .untrusted(let i), .optional(let i):
-                return isLinearInnerType(i, linearTypes: linearTypes)
-            default:
-                return false
-        }
-    }
-
     static func normalizeOptionals(
         _ module: ModuleFile,
         specializedStructs: inout [StructDecl],

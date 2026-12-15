@@ -95,12 +95,16 @@ public enum ModuleLoader {
         }
 
         // 3. Merge imported non-test, non-private declarations in reverse topological order.
+        let rootIsStdlib =
+            module.name.count >= 2 && module.name[0] == "al" && module.name[1] == "std"
+            && filePath.map { isPathInTrustedStdlib(URL(fileURLWithPath: $0).resolvingSymlinksInPath().path) } ?? true
         let (merged, importedModules) = mergeResolvedModules(
             root: module,
             rootName: rootName,
             order: analysis.topologicalOrder,
             parsedByName: parsedByName,
-            isStdlibByName: isStdlibByName
+            isStdlibByName: isStdlibByName,
+            rootIsStdlib: rootIsStdlib
         )
         return (merged, importedModules, diagnostics)
     }
@@ -110,7 +114,8 @@ public enum ModuleLoader {
         rootName: String,
         order: [String],
         parsedByName: [String: ModuleFile],
-        isStdlibByName: [String: Bool]
+        isStdlibByName: [String: Bool],
+        rootIsStdlib: Bool
     ) -> (ModuleFile, [ImportedModule]) {
         var importedDecls: [Decl] = []
         var importedModules: [ImportedModule] = []
@@ -128,7 +133,9 @@ public enum ModuleLoader {
                         continue
                     default:
                         if let key = nativeKey(decl), !nativeKeys.insert(key).inserted { continue }
-                        importedDecls.append(decl)
+                        // The standard library is its own package: outside it, its non-`pub` fields are private.
+                        let crossesPackage = (isStdlibByName[modName] ?? false) && !rootIsStdlib
+                        importedDecls.append(crossesPackage ? hidingNonPublicFields(decl) : decl)
                 }
             }
         }
@@ -156,6 +163,28 @@ public enum ModuleLoader {
     ) -> (module: ModuleFile, diagnostics: [ModuleLoadDiagnostic]) {
         let res = resolveDetailed(module, filePath: filePath, searchRoots: searchRoots)
         return (res.module, res.diagnostics)
+    }
+
+    /// The declaration with every non-`pub` field of a struct or actor made `private`.
+    private static func hidingNonPublicFields(_ decl: Decl) -> Decl {
+        let hide = { (fields: [FieldDecl]) in
+            fields.map {
+                $0.isPublic
+                    ? $0
+                    : FieldDecl(
+                        visibility: .private,
+                        isMutable: $0.isMutable,
+                        name: $0.name,
+                        type: $0.type,
+                        defaultValue: $0.defaultValue
+                    )
+            }
+        }
+        switch decl {
+            case .structDecl(let s): return .structDecl(s.withMembers(fields: hide(s.fields), methods: s.methods))
+            case .actorDecl(let a): return .actorDecl(a.withMembers(fields: hide(a.fields), methods: a.methods))
+            default: return decl
+        }
     }
 
     /// `name(param types) -> return type` of a `native fun`; `nil` for anything else.

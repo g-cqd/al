@@ -301,3 +301,25 @@ extension ActorDecl {
         )
     }
 }
+
+extension FunctionDecl {
+    /// The same function with new generic parameters, parameters and body.
+    public func with(genericParams: [GenericParam], params: [ParamDecl], body: BlockExpr) -> FunctionDecl {
+        FunctionDecl(
+            visibility: visibility,
+            isNative: isNative,
+            nativeABI: nativeABI,
+            isAsync: isAsync,
+            isThrows: isThrows,
+            thrownType: thrownType,
+            isolation: isolation,
+            target: target,
+            name: name,
+            genericParams: genericParams,
+            params: params,
+            returnType: returnType,
+            spec: spec,
+            body: body
+        )
+    }
+}

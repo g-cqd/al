@@ -5,10 +5,11 @@ proven mod al.std.time.civil
 use al.std.core.ops
 
 /// A calendar date (`Comparable`, `Hashable`, array-literal constructible as `[year, month, day]`).
+/// Any combination of fields is representable; `isValid()` tells whether the date exists.
 pub struct CivilDate: Comparable, Hashable {
-    let year: i64
-    let month: u32
-    let day: u32
+    pub let year: i64
+    pub let month: u32
+    pub let day: u32
 
     /// Initializes a [[CivilDate]] from a 3-element array literal `[year, month, day]`.
     pub fun fromArrayLiteral(_ parts: Span<u64>) -> CivilDate

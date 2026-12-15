@@ -1,0 +1,166 @@
+internal import AlParse
+
+/// Generic arguments that the call site leaves implicit.
+///
+/// - `some P` in parameter position (Swift's SE-0341) becomes an anonymous generic parameter constrained to `P`.
+/// - A call to a generic function without `<…>` gets its generic arguments from the arguments whose parameter type
+///   is exactly a generic parameter, when the argument's type is evident from the source: an explicitly typed
+///   parameter or binding, a memberwise or initializer call `Type(…)`, or a cast. Anything else keeps requiring
+///   explicit arguments. A wrong guess cannot be unsound: the specialized call is type-checked like any other.
+extension Checker {
+    static func normalizeOpaqueParameters(_ module: ModuleFile) -> ModuleFile {
+        let declarations = module.declarations.map { decl -> Decl in
+            guard case .function(let fn) = decl else { return decl }
+            var generics = fn.genericParams
+            let params = fn.params.map { p -> ParamDecl in
+                guard case .named(let name, let args) = p.type, args.isEmpty, name.hasPrefix("__al_some_") else {
+                    return p
+                }
+                let fresh = "__Opaque\(generics.count)"
+                let proto = String(name.dropFirst("__al_some_".count))
+                generics.append(GenericParam(isComptime: false, name: fresh, constraint: .named(name: proto, args: [])))
+                return ParamDecl(
+                    externalLabel: p.externalLabel,
+                    name: p.name,
+                    mode: p.mode,
+                    type: .named(name: fresh, args: []),
+                    defaultValue: p.defaultValue,
+                    isGhost: p.isGhost,
+                    isVariadic: p.isVariadic
+                )
+            }
+            guard generics.count != fn.genericParams.count else { return decl }
+            return .function(fn.with(genericParams: generics, params: params, body: fn.body))
+        }
+        return ModuleFile(
+            policy: module.policy,
+            isSeam: module.isSeam,
+            name: module.name,
+            imports: module.imports,
+            declarations: declarations,
+            syntax: module.syntax,
+            localDeclStartIndex: module.localDeclStartIndex
+        )
+    }
+
+    static func inferGenericCallArguments(_ module: ModuleFile) -> ModuleFile {
+        var templates: [String: FunctionDecl] = [:]
+        var typeNames: Set<String> = []
+        for decl in module.declarations {
+            switch decl {
+                case .function(let fn) where !fn.genericParams.isEmpty: templates[fn.name] = fn
+                case .structDecl(let s): typeNames.insert(s.name)
+                case .enumDecl(let e): typeNames.insert(e.name)
+                case .actorDecl(let a): typeNames.insert(a.name)
+                default: break
+            }
+        }
+        guard !templates.isEmpty else { return module }
+        let inference = GenericCallInference(templates: templates, typeNames: typeNames)
+        let declarations = module.declarations.map { decl -> Decl in
+            switch decl {
+                case .function(let fn): return .function(inference.function(fn, selfType: nil))
+                case .structDecl(let s):
+                    return .structDecl(
+                        s.withMembers(
+                            fields: s.fields,
+                            methods: s.methods.map { inference.function($0, selfType: s.name) }
+                        )
+                    )
+                case .extendDecl(let x):
+                    return .extendDecl(
+                        ExtendDecl(
+                            targetTypeName: x.targetTypeName,
+                            genericParams: x.genericParams,
+                            isolation: x.isolation,
+                            conformances: x.conformances,
+                            whereConstraints: x.whereConstraints,
+                            methods: x.methods.map { inference.function($0, selfType: x.targetTypeName) }
+                        )
+                    )
+                case .testDecl(let t):
+                    return .testDecl(t.withBody(inference.block(t.body, env: [:]), paramCases: t.paramCases))
+                default: return decl
+            }
+        }
+        return ModuleFile(
+            policy: module.policy,
+            isSeam: module.isSeam,
+            name: module.name,
+            imports: module.imports,
+            declarations: declarations,
+            syntax: module.syntax,
+            localDeclStartIndex: module.localDeclStartIndex
+        )
+    }
+}
+
+private struct GenericCallInference {
+    let templates: [String: FunctionDecl]
+    let typeNames: Set<String>
+
+    func function(_ fn: FunctionDecl, selfType: String?) -> FunctionDecl {
+        var env: [String: TypeExpr] = [:]
+        for p in fn.params {
+            if p.name == "self", let selfType {
+                env["self"] = .named(name: selfType, args: [])
+            } else {
+                env[p.name] = p.type
+            }
+        }
+        return fn.with(genericParams: fn.genericParams, params: fn.params, body: block(fn.body, env: env))
+    }
+
+    /// Statements in order, so a binding's declared type is known to the statements after it.
+    func block(_ b: BlockExpr, env outer: [String: TypeExpr]) -> BlockExpr {
+        var env = outer
+        var statements: [Stmt] = []
+        for stmt in b.statements {
+            statements.append(rewriter(env).stmt(stmt))
+            switch stmt {
+                case .letBind(let n, let t?, _), .varBind(let n, let t?, _), .ghostBind(let n, let t?, _): env[n] = t
+                case .letBind(let n, nil, let v), .varBind(let n, nil, let v):
+                    if let t = evidentType(v, env: env) { env[n] = t }
+                default: break
+            }
+        }
+        return BlockExpr(
+            statements: statements,
+            trailingExpr: b.trailingExpr.map(rewriter(env).expr),
+            isUnsafe: b.isUnsafe
+        )
+    }
+
+    private func rewriter(_ env: [String: TypeExpr]) -> ExprRewriter {
+        ExprRewriter { expr in
+            guard case .call(.ident(let name), let gArgs, let args) = expr, gArgs.isEmpty,
+                let template = templates[name], let inferred = infer(template, args: args, env: env)
+            else { return expr }
+            return .call(callee: .ident(name), genericArgs: inferred, args: args)
+        }
+    }
+
+    private func infer(_ template: FunctionDecl, args: [CallArg], env: [String: TypeExpr]) -> [TypeExpr]? {
+        let params = template.params.filter { $0.name != "self" }
+        var result: [TypeExpr] = []
+        for gp in template.genericParams {
+            guard let idx = params.firstIndex(where: { $0.type == .named(name: gp.name, args: []) }),
+                idx < args.count, let ty = evidentType(args[idx].value, env: env)
+            else { return nil }
+            result.append(ty)
+        }
+        return result
+    }
+
+    private func evidentType(_ expr: Expr, env: [String: TypeExpr]) -> TypeExpr? {
+        switch expr {
+            case .ident(let n): return env[n]
+            case .call(.ident(let t), let gArgs, _) where typeNames.contains(t):
+                return .named(name: t, args: gArgs)
+            case .cast(_, let t): return t
+            case .boolLit: return .named(name: "bool", args: [])
+            case .moveExpr(let inner), .mutExpr(let inner): return evidentType(inner, env: env)
+            default: return nil
+        }
+    }
+}

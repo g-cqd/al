@@ -36,7 +36,7 @@ extension Parser {
                 foldPrefixFrames(into: &lhs, opStack: &opStack)
                 let levelMinPrec = frameMinPrec(in: opStack, defaultMinPrec: minPrec)
 
-                if !(current.newlineBefore && !isContinuationToken(current.kind)) {
+                if !(current.newlineBefore && !continuesPreviousLine()) {
                     let step = try stepInfixOperator(
                         lhs: &lhs,
                         opStack: &opStack,
@@ -107,7 +107,7 @@ extension Parser {
             foldPrefixFrames(into: &lhs, opStack: &opStack)
             let levelMinPrec = frameMinPrec(in: opStack, defaultMinPrec: minPrec)
 
-            if !(current.newlineBefore && !isContinuationToken(current.kind)) {
+            if !(current.newlineBefore && !continuesPreviousLine()) {
                 let step = try stepInfixOperator(
                     lhs: &lhs,
                     opStack: &opStack,

@@ -22,6 +22,12 @@ pub linear struct MetalBuffer: Releasable {
     let contents: u64
     let count: usize
 
+    /// The underlying Objective-C object pointer (`id<MTLBuffer>`), for calling Metal APIs this module does not wrap.
+    /// The value is borrowed: it stays owned by this handle and must not be released by the caller.
+    pub fun rawHandle(self) -> u64 {
+        self.handle
+    }
+
     /// Writes a 32-bit unsigned integer at element index `index` in shared Unified Memory.
     pub fun writeU32(self, at index: usize, _ value: u32) {
         ObjC.store_u32(self.contents, at: index, value)
@@ -53,6 +59,12 @@ pub linear struct MetalBuffer: Releasable {
 /// Linear compiled Apple Silicon Metal compute pipeline (`MTLComputePipelineState`).
 pub linear struct MetalPipeline: Releasable {
     let handle: u64
+
+    /// The underlying Objective-C object pointer (`id<MTLComputePipelineState>`), for calling Metal APIs this module does not wrap.
+    /// The value is borrowed: it stays owned by this handle and must not be released by the caller.
+    pub fun rawHandle(self) -> u64 {
+        self.handle
+    }
 
     /// Consumes this linear pipeline handle and releases the underlying `MTLComputePipelineState`.
     pub fun release(move self) {
@@ -104,6 +116,12 @@ pub struct MetalEncoder {
 pub linear struct MetalQueue: Releasable {
     let handle: u64
 
+    /// The underlying Objective-C object pointer (`id<MTLCommandQueue>`), for calling Metal APIs this module does not wrap.
+    /// The value is borrowed: it stays owned by this handle and must not be released by the caller.
+    pub fun rawHandle(self) -> u64 {
+        self.handle
+    }
+
     /// Allocates a command buffer and opens a compute command encoder on this queue.
     pub fun beginCompute(self) -> MetalEncoder {
         let cmd: u64 = ObjC.msg0(self.handle, "commandBuffer")
@@ -122,6 +140,12 @@ pub linear struct MetalQueue: Releasable {
 /// Handle to the system default Apple Silicon Metal GPU (`MTLDevice`).
 pub struct MetalDevice {
     let handle: u64
+
+    /// The underlying Objective-C object pointer (`id<MTLDevice>`), for calling Metal APIs this module does not wrap.
+    /// The value is borrowed: it stays owned by this handle and must not be released by the caller.
+    pub fun rawHandle(self) -> u64 {
+        self.handle
+    }
 
     /// Acquires the system default Metal GPU device, throwing `MetalError.no_device` if unavailable.
     pub fun systemDefault() throws(MetalError) -> MetalDevice {

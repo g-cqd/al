@@ -280,12 +280,18 @@ extension LLVMEmitter {
                     to: .usize,
                     into: &ir
                 )
+                // The byte size must not wrap: a wrapped size maps fewer bytes than the span claims.
+                let sizeOk = ir.fresh("mmap_size_ok")
+                ir.emit("\(sizeOk) = icmp ule i64 \(count64), \(UInt64.max / UInt64(elemBytes))")
+                emitTrapGuard(cond: sizeOk, into: &ir)
                 let bytes = ir.fresh("mmap_bytes")
                 let ptr = ir.fresh("\(name)_mmap")
-                ir.emit("\(bytes) = mul i64 \(count64), \(elemBytes)")
+                ir.emit("\(bytes) = mul nuw i64 \(count64), \(elemBytes)")
                 // Darwin MAP_PRIVATE|MAP_ANON = 0x1002 (4098); Linux MAP_PRIVATE|MAP_ANONYMOUS = 0x22 (34)
                 let mmapFlags = ir.platform == .linuxX86_64 ? 34 : 4098
                 ir.emit("\(ptr) = call ptr @mmap(ptr null, i64 \(bytes), i32 3, i32 \(mmapFlags), i32 -1, i64 0)")
+                // MAP_FAILED is (void *)-1: a failed mapping must trap, never become a span base.
+                emitAllocationFailureGuard(ptr: ptr, failure: "inttoptr (i64 -1 to ptr)", count: count64, into: &ir)
                 ir.locals[name] = LocalSlot(irName: ptr, type: .span(elem), isPointer: false, lenName: count64)
                 return true
             }
@@ -305,10 +311,30 @@ extension LLVMEmitter {
             let count64 = coerceValue(rawCount, from: inferExprType(first, ir: ir, hint: .usize), to: .usize, into: &ir)
             let ptr = ir.fresh("\(name)_hbuf")
             ir.emit("\(ptr) = call ptr @calloc(i64 \(count64), i64 \(spec.bytes))")
+            // calloc returns null when it cannot allocate (or when count * size overflows): trap, so a span
+            // never pairs a null base with a non-zero length.
+            emitAllocationFailureGuard(ptr: ptr, failure: "null", count: count64, into: &ir)
             ir.locals[name] = LocalSlot(irName: ptr, type: .span(spec.elem), isPointer: false, lenName: count64)
             return true
         }
         return false
+    }
+
+    /// Traps when an allocation of `count` elements failed (`ptr == failure`). A zero-element request may
+    /// legitimately return the failure value; its span has length zero, so no access can reach the base.
+    private static func emitAllocationFailureGuard(
+        ptr: String,
+        failure: String,
+        count: String,
+        into ir: inout IRBuilder
+    ) {
+        let succeeded = ir.fresh("alloc_succeeded")
+        let empty = ir.fresh("alloc_empty")
+        let ok = ir.fresh("alloc_ok")
+        ir.emit("\(succeeded) = icmp ne ptr \(ptr), \(failure)")
+        ir.emit("\(empty) = icmp eq i64 \(count), 0")
+        ir.emit("\(ok) = or i1 \(empty), \(succeeded)")
+        emitTrapGuard(cond: ok, into: &ir)
     }
 
     private static func emitAssign(target: String, op: AssignOp, val: Expr, into ir: inout IRBuilder) {

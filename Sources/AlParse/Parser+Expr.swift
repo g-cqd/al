@@ -14,6 +14,17 @@ extension Parser {
         }
     }
 
+    /// Whether the current token, which starts a new line, continues the expression on the previous line.
+    /// Besides the continuation tokens, a binary operator continues it when whitespace follows it (Swift's rule:
+    /// an operator with whitespace on both sides is infix), so `let x = a` / `- b` is `a - b`, never a discarded
+    /// `-b` statement; `-b` written without the space still starts a new expression.
+    func continuesPreviousLine() -> Bool {
+        if isContinuationToken(current.kind) { return true }
+        guard let info = binaryOpInfo() else { return false }
+        let after = peek(info.tokenCount)
+        return !after.adjacentPrev && !after.newlineBefore
+    }
+
     func binaryOpInfo() -> BinaryOpInfo? {
         if current.kind == .lt, peek().kind == .lt, peek().adjacentPrev {
             return BinaryOpInfo(op: .shl, prec: 8, tokenCount: 2)

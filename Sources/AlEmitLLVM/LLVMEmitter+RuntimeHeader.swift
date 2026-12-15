@@ -247,14 +247,27 @@ extension LLVMEmitter {
             let init32 = ir.fresh("sem_i32")
             let irc = ir.fresh("sem_irc")
             ir.emit("\(semPtr) = call ptr @calloc(i64 32, i64 1)")
+            emitNonNullGuard(semPtr, into: &ir)
             ir.emit("\(init32) = trunc i64 \(initVal) to i32")
             ir.emit("\(irc) = call i32 @sem_init(ptr \(semPtr), i32 0, i32 \(init32))")
+            let initOk = ir.fresh("sem_init_ok")
+            ir.emit("\(initOk) = icmp eq i32 \(irc), 0")
+            emitTrapGuard(cond: initOk, into: &ir)
         } else {
+            // dispatch_semaphore_create returns NULL for a negative count or when it cannot allocate.
             ir.emit("\(semPtr) = call ptr @dispatch_semaphore_create(i64 \(initVal))")
+            emitNonNullGuard(semPtr, into: &ir)
         }
         ir.emit("\(semInt) = ptrtoint ptr \(semPtr) to i64")
         ir.emit("\(s1) = insertvalue %struct.Semaphore undef, i64 \(semInt), 0")
         ir.emit("\(s2) = insertvalue %struct.Semaphore \(s1), i32 \(capVal), 1")
         return s2
+    }
+
+    /// Traps when a runtime object could not be created: a null handle must never be stored and used later.
+    private static func emitNonNullGuard(_ ptr: String, into ir: inout IRBuilder) {
+        let ok = ir.fresh("rt_nonnull")
+        ir.emit("\(ok) = icmp ne ptr \(ptr), null")
+        emitTrapGuard(cond: ok, into: &ir)
     }
 }
