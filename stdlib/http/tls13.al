@@ -106,7 +106,7 @@ test "Tls13Schedule derives traffic key/IV via HKDF-Expand-Label, builds RFC 844
     let ep: u32 = fin.consume()
 
     let nonceValid: bool = n0[11] == iv12[11] && n1[11] == (iv12[11] ^ 1)
-    let keyValid: bool = !ConstantTime.eq(key32, sec)
+    let keyValid: bool = !ConstantTime.equalBytes(key32, sec)
     nonceValid && keyValid && transcriptTag == 0xCAFE && ep == 1
         && TLS13Schedule.needsKeyUpdate(seq: 23_726_566, isAESGCM: true)
 }

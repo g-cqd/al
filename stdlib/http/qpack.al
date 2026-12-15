@@ -1,0 +1,270 @@
+/// RFC 9204 QPACK Static Table & Field Section Encoder/Decoder (`proven`, `no_alloc`, `no_recursion`).
+///
+/// Implements zero-head-of-line-blocking QPACK (Required Insert Count = 0, Delta Base = 0):
+/// - RFC 9204 Appendix A core static entries (`:authority`, `:path=/`, `:method=GET/POST/HEAD/OPTIONS/PUT/DELETE`,
+///   `:scheme=http/https`, `:status=200/204/206/304/400/403/404/500/503`, `content-type`, `content-length`,
+///   `accept`, `authorization`, `cookie`, `user-agent`, `server`, `cache-control`, etc.).
+/// - Indexed Field Line (`§4.5.2`, `11xxxxxx` static), Literal Field Line with Static Name Reference (`§4.5.4`, `01N1xxxx`),
+///   and Literal Field Line with Literal Name (`§4.5.6`, `001NHxxx`) with RFC 7541 Huffman support.
+/// - Strict anti-bomb `maxHeaderListSize` & rejects non-zero Required Insert Count when dynamic table is disabled (`§4.5.1`).
+proven mod al.std.http.qpack
+
+use al.std.http.hpack
+use al.std.http.hpack_encode
+use al.std.http.hpack_huffman
+use al.std.http.hpack_store
+
+/// Result of decoding an RFC 9204 QPACK field section into `outHeaderMeta` (5 `u32` words/header) & `arena`.
+pub struct QPACKDecodeResult {
+    pub let ok: bool
+    pub let headerCount: usize
+    pub let arenaUsed: usize
+    pub let headerListBytes: u64
+}
+
+private struct QPACKCursor {
+    var pos: usize
+    var arenaUsed: usize
+    var headerCount: usize
+    var headerListBytes: u64
+}
+
+/// RFC 9204 QPACK static table + field section codec (`proven`, zero heap, zero recursion).
+pub struct QPACKCodec {
+    private fun copyLiteral(_ src: Span<u8>, mut dst: Span<u8>, at dstOffset: usize) -> HPACKHuffmanResult
+    spec { effects no_alloc, no_recursion; requires dstOffset <= 1_000_000 && dstOffset <= dst.count } {
+        if src.count > (dst.count -% dstOffset) { return HPACKHuffmanResult(ok: false, written: 0) }
+        for i in 0..src.count { dst[dstOffset +% i] = src[i] }
+        HPACKHuffmanResult(ok: true, written: src.count)
+    }
+
+    /// Writes RFC 9204 Appendix A static table header name for key HTTP/3 indices `0..98`.
+    pub fun writeStaticName(_ idx: u32, mut out: Span<u8>, at off: usize) -> HPACKHuffmanResult
+    spec { effects no_alloc, no_recursion; requires off <= 1_000_000 && off <= out.count } {
+        switch idx {
+            case 0 { QPACKCodec.copyLiteral(":authority", mut out, at: off) }
+            case 1 { QPACKCodec.copyLiteral(":path", mut out, at: off) }
+            case 4 { QPACKCodec.copyLiteral("content-length", mut out, at: off) }
+            case 5 { QPACKCodec.copyLiteral("cookie", mut out, at: off) }
+            case 6 { QPACKCodec.copyLiteral("date", mut out, at: off) }
+            case 15, 16, 17, 18, 19, 20, 21 { QPACKCodec.copyLiteral(":method", mut out, at: off) }
+            case 22, 23 { QPACKCodec.copyLiteral(":scheme", mut out, at: off) }
+            case 24, 25, 26, 27, 28, 63, 64, 65, 66, 67, 68, 69, 70, 71 { QPACKCodec.copyLiteral(":status", mut out, at: off) }
+            case 29, 30 { QPACKCodec.copyLiteral("accept", mut out, at: off) }
+            case 31 { QPACKCodec.copyLiteral("accept-encoding", mut out, at: off) }
+            case 36, 37, 38, 39, 40, 41 { QPACKCodec.copyLiteral("cache-control", mut out, at: off) }
+            case 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54 { QPACKCodec.copyLiteral("content-type", mut out, at: off) }
+            case 84 { QPACKCodec.copyLiteral("authorization", mut out, at: off) }
+            case 92 { QPACKCodec.copyLiteral("server", mut out, at: off) }
+            case 95 { QPACKCodec.copyLiteral("user-agent", mut out, at: off) }
+            default { HPACKHuffmanResult(ok: false, written: 0) }
+        }
+    }
+
+    /// Writes RFC 9204 Appendix A static table header value for key HTTP/3 indices `0..98`.
+    pub fun writeStaticValue(_ idx: u32, mut out: Span<u8>, at off: usize) -> HPACKHuffmanResult
+    spec { effects no_alloc, no_recursion; requires off <= 1_000_000 && off <= out.count } {
+        switch idx {
+            case 1 { QPACKCodec.copyLiteral("/", mut out, at: off) }
+            case 4 { QPACKCodec.copyLiteral("0", mut out, at: off) }
+            case 15 { QPACKCodec.copyLiteral("CONNECT", mut out, at: off) }
+            case 16 { QPACKCodec.copyLiteral("DELETE", mut out, at: off) }
+            case 17 { QPACKCodec.copyLiteral("GET", mut out, at: off) }
+            case 18 { QPACKCodec.copyLiteral("HEAD", mut out, at: off) }
+            case 19 { QPACKCodec.copyLiteral("OPTIONS", mut out, at: off) }
+            case 20 { QPACKCodec.copyLiteral("POST", mut out, at: off) }
+            case 21 { QPACKCodec.copyLiteral("PUT", mut out, at: off) }
+            case 22 { QPACKCodec.copyLiteral("http", mut out, at: off) }
+            case 23 { QPACKCodec.copyLiteral("https", mut out, at: off) }
+            case 25 { QPACKCodec.copyLiteral("200", mut out, at: off) }
+            case 26 { QPACKCodec.copyLiteral("304", mut out, at: off) }
+            case 27 { QPACKCodec.copyLiteral("404", mut out, at: off) }
+            case 28 { QPACKCodec.copyLiteral("503", mut out, at: off) }
+            case 46 { QPACKCodec.copyLiteral("application/json", mut out, at: off) }
+            case 53 { QPACKCodec.copyLiteral("text/plain;charset=utf-8", mut out, at: off) }
+            case 64 { QPACKCodec.copyLiteral("204", mut out, at: off) }
+            case 67 { QPACKCodec.copyLiteral("400", mut out, at: off) }
+            case 68 { QPACKCodec.copyLiteral("403", mut out, at: off) }
+            case 71 { QPACKCodec.copyLiteral("500", mut out, at: off) }
+            default { HPACKHuffmanResult(ok: idx <= 98, written: 0) }
+        }
+    }
+
+    /// Writes the 2-byte zero-dynamic-table QPACK Field Section Prefix (`RIC=0, DeltaBase=0`).
+    pub fun encodePrefixZero(mut out: Span<u8>, at offset: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires offset <= 1_000_000 && offset + 2 <= out.count; ensures result == 2 } {
+        out[offset] = 0; out[offset + 1] = 0; 2
+    }
+
+    /// Encodes a Static Indexed Field Line (`§4.5.2`, `11xxxxxx`, 6-bit prefix).
+    pub fun encodeStaticIndexed(mut out: Span<u8>, at offset: usize, staticIndex: u32) -> usize
+    spec { effects no_alloc, no_recursion; requires staticIndex <= 98 && offset <= 1_000_000 && offset + 8 <= out.count } {
+        HPACK.encodeInteger(mut out, at: offset, prefixByte: 0xC0, prefixBits: 6, value: staticIndex as u64)
+    }
+
+    /// Encodes a Literal Field Line with Static Name Reference (`§4.5.4`, `01N1xxxx`, 4-bit name index + Huffman/raw value).
+    pub fun encodeStaticNameLiteral(
+        mut out: Span<u8>, at offset: usize, staticIndex: u32, value: Span<u8>, useHuffman: bool
+    ) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires staticIndex <= 98 && value.count <= 65_536 && offset <= 800_000 && offset + 16 <= out.count
+    } {
+        let nBytes: usize = HPACK.encodeInteger(mut out, at: offset, prefixByte: 0x50, prefixBits: 4, value: staticIndex as u64)
+        let valOff: usize = offset +% nBytes
+        if valOff > 900_000 || valOff + 8 > out.count { return 0 }
+        let vBytes: usize = HPACKEncoder.encodeString(value, at: 0, length: value.count, useHuffman: useHuffman, mut out, at: valOff)
+        vBytes == 0 ? 0 : (nBytes +% vBytes)
+    }
+
+    private fun recordField(
+        mut cur: QPACKCursor, nameStart: usize, nameLen: usize, valStart: usize, valLen: usize,
+        maxHeaderListSize: u64, mut outHeaderMeta: Span<u32>
+    ) -> bool
+    spec { effects no_alloc, no_recursion; requires cur.headerCount < outHeaderMeta.count / 5 && outHeaderMeta.count <= 65_536 } {
+        let cost: u64 = (nameLen as u64) +% (valLen as u64) +% 32
+        if cur.headerListBytes +% cost > maxHeaderListSize { return false }
+        cur.headerListBytes = cur.headerListBytes +% cost
+        cur.arenaUsed = valStart +% valLen
+        let b: usize = cur.headerCount * 5
+        outHeaderMeta[b] = nameStart as u32; outHeaderMeta[b + 1] = nameLen as u32
+        outHeaderMeta[b + 2] = valStart as u32; outHeaderMeta[b + 3] = valLen as u32; outHeaderMeta[b + 4] = 0
+        cur.headerCount = cur.headerCount +% 1
+        true
+    }
+
+    private fun decodeIndexedStatic(
+        _ wire: Span<u8>, wireLen: usize, maxList: u64, mut cur: QPACKCursor, mut outMeta: Span<u32>, mut arena: Span<u8>
+    ) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires wireLen <= 65_536 && wireLen <= wire.count && cur.pos < wireLen
+        requires cur.arenaUsed <= 1_000_000 && cur.arenaUsed <= arena.count && cur.headerCount < outMeta.count / 5 && outMeta.count <= 65_536
+    } {
+        if (wire[cur.pos] & 0x40) == 0 { return false } // Dynamic index forbidden when RIC == 0!
+        let ir: HpackIntResult = HPACK.decodeInteger(wire, at: cur.pos, limit: wireLen, prefixBits: 6)
+        if !ir.ok || ir.value > 98 || ir.consumed > wireLen -% cur.pos { return false }
+        cur.pos = cur.pos +% ir.consumed
+        let nStart: usize = cur.arenaUsed
+        let nr: HPACKHuffmanResult = QPACKCodec.writeStaticName(ir.value as u32, mut arena, at: nStart)
+        let vStart: usize = nStart +% nr.written
+        if !nr.ok || vStart > arena.count || vStart > 1_000_000 { return false }
+        let vr: HPACKHuffmanResult = QPACKCodec.writeStaticValue(ir.value as u32, mut arena, at: vStart)
+        if !vr.ok { return false }
+        QPACKCodec.recordField(mut cur, nameStart: nStart, nameLen: nr.written, valStart: vStart, valLen: vr.written, maxHeaderListSize: maxList, mut outMeta)
+    }
+
+    private fun decodeLiteralStaticName(
+        _ wire: Span<u8>, wireLen: usize, maxList: u64, mut cur: QPACKCursor, mut outMeta: Span<u32>, mut arena: Span<u8>
+    ) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires wireLen <= 65_536 && wireLen <= wire.count && cur.pos < wireLen
+        requires cur.arenaUsed <= 1_000_000 && cur.arenaUsed <= arena.count && cur.headerCount < outMeta.count / 5 && outMeta.count <= 65_536
+    } {
+        if (wire[cur.pos] & 0x10) == 0 { return false } // T=1 required for static name ref when RIC == 0
+        let ir: HpackIntResult = HPACK.decodeInteger(wire, at: cur.pos, limit: wireLen, prefixBits: 4)
+        if !ir.ok || ir.value > 98 || ir.consumed > wireLen -% cur.pos { return false }
+        cur.pos = cur.pos +% ir.consumed
+        let nStart: usize = cur.arenaUsed
+        let nr: HPACKHuffmanResult = QPACKCodec.writeStaticName(ir.value as u32, mut arena, at: nStart)
+        let vStart: usize = nStart +% nr.written
+        if !nr.ok || vStart > arena.count || vStart > 1_000_000 || cur.pos > wireLen { return false }
+        let vr: HPACKStringResult = HPACKStore.decodeString(wire, at: cur.pos, limit: wireLen, mut arena, at: vStart)
+        if !vr.ok || vr.consumed > wireLen -% cur.pos { return false }
+        cur.pos = cur.pos +% vr.consumed
+        QPACKCodec.recordField(mut cur, nameStart: nStart, nameLen: nr.written, valStart: vStart, valLen: vr.written, maxHeaderListSize: maxList, mut outMeta)
+    }
+
+    private fun decodeRawOrHuffName(_ wire: Span<u8>, wireLen: usize, mut cur: QPACKCursor, mut arena: Span<u8>) -> HPACKHuffmanResult
+    spec {
+        effects no_alloc, no_recursion
+        requires wireLen <= 65_536 && wireLen <= wire.count && cur.pos < wireLen
+        requires cur.arenaUsed <= 1_000_000 && cur.arenaUsed <= arena.count
+    } {
+        let isHuff: bool = (wire[cur.pos] & 0x08) != 0
+        let nlRes: HpackIntResult = HPACK.decodeInteger(wire, at: cur.pos, limit: wireLen, prefixBits: 3)
+        if !nlRes.ok || nlRes.value > 65_536 || nlRes.consumed > wireLen -% cur.pos { return HPACKHuffmanResult(ok: false, written: 0) }
+        let nWireLen: usize = nlRes.value as usize
+        let nWireStart: usize = cur.pos +% nlRes.consumed
+        if nWireLen > wireLen -% nWireStart { return HPACKHuffmanResult(ok: false, written: 0) }
+        cur.pos = nWireStart +% nWireLen
+        if isHuff { return HPACKHuffman.decode(wire, at: nWireStart, length: nWireLen, mut arena, at: cur.arenaUsed) }
+        if nWireLen > (arena.count -% cur.arenaUsed) { return HPACKHuffmanResult(ok: false, written: 0) }
+        for i in 0..nWireLen { arena[cur.arenaUsed +% i] = wire[nWireStart +% i] }
+        HPACKHuffmanResult(ok: true, written: nWireLen)
+    }
+
+    private fun decodeLiteralNameVal(
+        _ wire: Span<u8>, wireLen: usize, maxList: u64, mut cur: QPACKCursor, mut outMeta: Span<u32>, mut arena: Span<u8>
+    ) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires wireLen <= 65_536 && wireLen <= wire.count && cur.pos < wireLen
+        requires cur.arenaUsed <= 1_000_000 && cur.arenaUsed <= arena.count && cur.headerCount < outMeta.count / 5 && outMeta.count <= 65_536
+    } {
+        let nStart: usize = cur.arenaUsed
+        let nr: HPACKHuffmanResult = QPACKCodec.decodeRawOrHuffName(wire, wireLen: wireLen, mut cur, mut arena)
+        let vStart: usize = nStart +% nr.written
+        if !nr.ok || vStart > arena.count || vStart > 1_000_000 || cur.pos > wireLen { return false }
+        let vr: HPACKStringResult = HPACKStore.decodeString(wire, at: cur.pos, limit: wireLen, mut arena, at: vStart)
+        if !vr.ok || vr.consumed > wireLen -% cur.pos { return false }
+        cur.pos = cur.pos +% vr.consumed
+        QPACKCodec.recordField(mut cur, nameStart: nStart, nameLen: nr.written, valStart: vStart, valLen: vr.written, maxHeaderListSize: maxList, mut outMeta)
+    }
+
+    private fun decodeFieldLine(
+        _ wire: Span<u8>, wireLen: usize, maxList: u64, mut cur: QPACKCursor, mut outMeta: Span<u32>, mut arena: Span<u8>
+    ) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires wireLen <= 65_536 && wireLen <= wire.count && cur.pos < wireLen
+        requires cur.arenaUsed <= 1_000_000 && cur.arenaUsed <= arena.count && cur.headerCount < outMeta.count / 5 && outMeta.count <= 65_536
+    } {
+        let lead: u8 = wire[cur.pos]
+        if (lead & 0x80) != 0 { return QPACKCodec.decodeIndexedStatic(wire, wireLen: wireLen, maxList: maxList, mut cur, mut outMeta, mut arena) }
+        if (lead & 0xC0) == 0x40 { return QPACKCodec.decodeLiteralStaticName(wire, wireLen: wireLen, maxList: maxList, mut cur, mut outMeta, mut arena) }
+        if (lead & 0xE0) == 0x20 { return QPACKCodec.decodeLiteralNameVal(wire, wireLen: wireLen, maxList: maxList, mut cur, mut outMeta, mut arena) }
+        false
+    }
+
+    /// Decodes an RFC 9204 QPACK field section (requiring `RIC == 0`, `DeltaBase == 0`) into `outMeta` & `arena`.
+    pub fun decodeFieldSection(
+        _ wire: Span<u8>, length wireLen: usize, maxHeaderListSize: u64, mut outMeta: Span<u32>, mut arena: Span<u8>
+    ) -> QPACKDecodeResult
+    spec { effects no_alloc, no_recursion; requires wireLen <= 65_536 && wireLen <= wire.count && outMeta.count <= 65_536 && arena.count <= 1_000_000 } {
+        if wireLen < 2 || wire[0] != 0 || (wire[1] & 0x7F) != 0 {
+            return QPACKDecodeResult(ok: false, headerCount: 0, arenaUsed: 0, headerListBytes: 0)
+        }
+        var cur: QPACKCursor = QPACKCursor(pos: 2, arenaUsed: 0, headerCount: 0, headerListBytes: 0)
+        let maxHeaders: usize = outMeta.count / 5
+        for _ in 0..wireLen {
+            if cur.pos >= wireLen { break }
+            if cur.headerCount >= maxHeaders || cur.arenaUsed > 1_000_000 || cur.arenaUsed > arena.count {
+                return QPACKDecodeResult(ok: false, headerCount: 0, arenaUsed: 0, headerListBytes: 0)
+            }
+            if !QPACKCodec.decodeFieldLine(wire, wireLen: wireLen, maxList: maxHeaderListSize, mut cur, mut outMeta, mut arena) {
+                return QPACKDecodeResult(ok: false, headerCount: 0, arenaUsed: 0, headerListBytes: 0)
+            }
+        }
+        if cur.pos != wireLen { return QPACKDecodeResult(ok: false, headerCount: 0, arenaUsed: 0, headerListBytes: 0) }
+        QPACKDecodeResult(ok: true, headerCount: cur.headerCount, arenaUsed: cur.arenaUsed, headerListBytes: cur.headerListBytes)
+    }
+}
+
+test "QPACKCodec encodes & decodes RFC 9204 static + Huffman literal request and blocks non-zero RIC & header bombs" {
+    var wire = Span<u8>(capacity: 64)
+    var p: usize = QPACKCodec.encodePrefixZero(mut wire, at: 0)
+    p = p +% QPACKCodec.encodeStaticIndexed(mut wire, at: p, staticIndex: 17) // :method: GET
+    p = p +% QPACKCodec.encodeStaticIndexed(mut wire, at: p, staticIndex: 23) // :scheme: https
+    p = p +% QPACKCodec.encodeStaticIndexed(mut wire, at: p, staticIndex: 1)  // :path: /
+    p = p +% QPACKCodec.encodeStaticNameLiteral(mut wire, at: p, staticIndex: 0, value: "quic.example.com", useHuffman: true)
+
+    var meta = Span<u32>(capacity: 40); var arena = Span<u8>(capacity: 256)
+    let res: QPACKDecodeResult = QPACKCodec.decodeFieldSection(wire, length: p, maxHeaderListSize: 4096, mut meta, mut arena)
+    let bomb: QPACKDecodeResult = QPACKCodec.decodeFieldSection(wire, length: p, maxHeaderListSize: 64, mut meta, mut arena)
+    wire[0] = 1 // Non-zero Required Insert Count MUST fail when dynamic table disabled!
+    let badRic: QPACKDecodeResult = QPACKCodec.decodeFieldSection(wire, length: p, maxHeaderListSize: 4096, mut meta, mut arena)
+
+    res.ok && res.headerCount == 4 && meta[3 * 5 + 3] == 16 && !bomb.ok && !badRic.ok
+}
