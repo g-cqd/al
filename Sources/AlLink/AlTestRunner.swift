@@ -92,18 +92,21 @@ public enum AlTestRunner {
             }
         #endif
 
-        // Fast Path 2: Content-addressed cached native test binary + fast Apple `-O0` compilation.
+        // Fast Path 2: Authenticated SHA-256 content-addressed cached native test binary + fast Apple `-O0`.
         let driverC = buildDriverC(cases: indexedCases)
         let cacheKey = computeSuiteDigest(llvmIR: llvmIR, driverC: driverC)
         let cacheDir = testBinCacheDir()
         let cachedBin = "\(cacheDir)/al-test-\(cacheKey)"
 
-        if FileManager.default.isExecutableFile(atPath: cachedBin) {
+        if verifyCachedBinary(cacheDir: cacheDir, binPath: cachedBin, suiteDigest: cacheKey) {
             let (status, stdout) = runBinary(cachedBin, sentinel: sentinel)
             if status == 0 {
                 return parseOutcomes(stdout: stdout, cases: cases, sentinel: sentinel)
             }
-            try? FileManager.default.removeItem(atPath: cachedBin)
+            removeCachedBinary(atPath: cachedBin)
+        } else if FileManager.default.fileExists(atPath: cachedBin) && !isSymbolicLink(atPath: cachedBin) {
+            // Tampered or unauthenticated cached binary: evict and rebuild from scratch!
+            removeCachedBinary(atPath: cachedBin)
         }
 
         let tmpDir = FileManager.default.temporaryDirectory
@@ -128,9 +131,9 @@ public enum AlTestRunner {
 
         try LinkerDriver.linkExecutable(inputs: [driverPath, llPath], outputPath: binPath, optimization: "-O0")
 
-        // Persist into content-addressed cache atomically so subsequent runs skip clang + ld + AMFI completely.
+        // Persist into authenticated content-addressed cache atomically (0700 dir + SHA-256 sidecar).
         let execPath: String
-        if persistToCache(srcBin: binPath, cacheDir: cacheDir, dstBin: cachedBin) {
+        if persistToCache(srcBin: binPath, cacheDir: cacheDir, dstBin: cachedBin, suiteDigest: cacheKey) {
             execPath = cachedBin
         } else {
             execPath = binPath

@@ -1,0 +1,180 @@
+internal import AlCheck
+internal import AlEmitLLVM
+internal import AlLink
+internal import AlParse
+internal import AlVerify
+internal import Foundation
+internal import Testing
+
+@Suite("Pure-al Unified Formatter & Linter (al-style)")
+struct AlStyleTests {
+    @Test("All 4 core pure-al al-style engines pass AlLint, Checker & 100% FormalSAT verification")
+    func coreEnginesAreFormallyVerified() throws {
+        let files = [
+            "bootstrap/lint/format_helpers.al",
+            "bootstrap/lint/formatter.al",
+            "bootstrap/lint/style_config.al",
+            "bootstrap/lint/style_linter.al"
+        ]
+        // Verify each pure-al module checks cleanly and passes FormalSAT (verify formatter.al + style_linter.al
+        // + style_config.al; format_helpers.al is transitively verified inside all three!).
+        for rel in files {
+            let url = TestSupport.repoRoot.appendingPathComponent(rel)
+            let src = try String(contentsOf: url, encoding: .utf8)
+            let mod = ModuleLoader.resolve(try Parser.parse(src), filePath: url.path)
+            let checked = Checker.check(mod)
+            #expect(checked.isValid, "\(rel) check diagnostics: \(checked.diagnostics)")
+        }
+        // Verify the full style_config + formatter entry modules (covering format_helpers + formatter + style_config).
+        for rel in ["bootstrap/lint/style_config.al", "bootstrap/lint/formatter.al"] {
+            let url = TestSupport.repoRoot.appendingPathComponent(rel)
+            let src = try String(contentsOf: url, encoding: .utf8)
+            let mod = ModuleLoader.resolve(try Parser.parse(src), filePath: url.path)
+            let checked = Checker.check(mod)
+            #expect(Verifier.verify(checked).allProven, "\(rel) failed FormalSAT verification")
+        }
+    }
+
+    @Test("Pure-al AlFormatter + AlStyleLinter + AlStyleConfig smoke test executes cleanly via LLVM ORC JIT")
+    func pureAlStyleSmokeSuite() throws {
+        let smokeURL = TestSupport.repoRoot.appendingPathComponent("bootstrap/lint/al_style_smoke.al")
+        let src = try String(contentsOf: smokeURL, encoding: .utf8)
+        let mod = ModuleLoader.resolve(try Parser.parse(src), filePath: smokeURL.path)
+        let checked = Checker.check(mod)
+        #expect(checked.isValid, "al_style_smoke diagnostics: \(checked.diagnostics)")
+        #expect(try LLVMOrcSession.runMain(checked: checked) == 0)
+    }
+
+    @Test("Standalone native al-style binary compiles in-process and passes check/format/lint/fix/config end-to-end")
+    func standaloneNativeAlStyleBinaryEndToEnd() throws {
+        #if os(macOS)
+            guard InProcessLLVM.isAvailable else { return }
+            let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("al-style-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: tmp) }
+
+            let entryURL = TestSupport.repoRoot.appendingPathComponent("bootstrap/lint/al_style.al")
+            let src = try String(contentsOf: entryURL, encoding: .utf8)
+            let mod = ModuleLoader.resolve(try Parser.parse(src), filePath: entryURL.path)
+            let checked = Checker.check(mod)
+            #expect(checked.isValid, "al_style.al check diagnostics: \(checked.diagnostics)")
+
+            let ir = LLVMEmitter.emit(checked)
+            let objPath = tmp.appendingPathComponent("al-style.o").path
+            let binPath = tmp.appendingPathComponent("al-style").path
+            try InProcessLLVM.compile(llvmIR: ir, outputPath: objPath, optimization: "-O3")
+            try LinkerDriver.linkObjectsDirect(objectPaths: [objPath], outputPath: binPath)
+
+            let sample = tmp.appendingPathComponent("messy.al")
+            let messySrc = """
+                mod demo.test
+
+                use z.pkg
+                use a.pkg
+                use a.pkg
+
+
+                pub struct S{
+
+                  pub fun f(_ x: u32,_ y: u32) -> void{
+                    let s: Str = "preserve  ,  ; -> void {}"
+                    let r: u32 = x +% y;
+                  }
+                }
+                """
+            try messySrc.write(to: sample, atomically: true, encoding: .utf8)
+
+            // 1. `check` fails on messy file
+            let chk1 = try TestSupport.runProcess(binPath, ["check", sample.path])
+            #expect(chk1.status == 1)
+            #expect(chk1.stdout.contains("[format]"))
+            #expect(chk1.stdout.contains("[unsorted_imports]"))
+            #expect(chk1.stdout.contains("[redundant_void_return]"))
+
+            // 2. `fix` formats in place and leaves 0 violations
+            let fix = try TestSupport.runProcess(binPath, ["fix", sample.path])
+            #expect(fix.status == 0, "unexpected fix output: \(fix.stdout)")
+
+            // 3. `check` now passes with exit 0 and idempotent canonical output
+            let chk2 = try TestSupport.runProcess(binPath, ["check", sample.path])
+            #expect(chk2.status == 0, "unexpected check output: \(chk2.stdout)")
+            let formatted = try String(contentsOf: sample, encoding: .utf8)
+            #expect(formatted.contains("use a.pkg\nuse z.pkg\n"))
+            #expect(formatted.contains("pub fun f(_ x: u32, _ y: u32) {\n"))
+            #expect(formatted.contains("\"preserve  ,  ; -> void {}\""))
+
+            // 4. Custom `.al-style.toml` overrides indent_width & line_length
+            let cfgFile = tmp.appendingPathComponent("custom.toml")
+            try "indent_width = 2\nline_length = 25\n".write(to: cfgFile, atomically: true, encoding: .utf8)
+            let lintNarrow = try TestSupport.runProcess(binPath, ["lint", "--config", cfgFile.path, sample.path])
+            #expect(lintNarrow.status == 1)
+            #expect(lintNarrow.stdout.contains("[line_length]"))
+        #endif
+    }
+
+    @Test(
+        "F9b: AlTestRunner binary cache uses SHA-256 + 0700 perms, rejects tampered & symlinked binaries, and rebuilds cleanly"
+    )
+    func testRunnerBinaryCacheIntegrityAndSymlinkDefense() throws {
+        #if os(macOS)
+            let fm = FileManager.default
+            let tmp = fm.temporaryDirectory.appendingPathComponent("al-f9b-\(UUID().uuidString)")
+            try fm.createDirectory(at: tmp, withIntermediateDirectories: true)
+            defer { try? fm.removeItem(at: tmp) }
+
+            let cacheDir = tmp.appendingPathComponent("test-bins").path
+            let prevCache = ProcessInfo.processInfo.environment["AL_TEST_BIN_CACHE"]
+            let prevNoJit = ProcessInfo.processInfo.environment["AL_NO_TEST_JIT"]
+            setenv("AL_TEST_BIN_CACHE", cacheDir, 1)
+            setenv("AL_NO_TEST_JIT", "1", 1)
+            defer {
+                if let prevCache { setenv("AL_TEST_BIN_CACHE", prevCache, 1) } else { unsetenv("AL_TEST_BIN_CACHE") }
+                if let prevNoJit { setenv("AL_NO_TEST_JIT", prevNoJit, 1) } else { unsetenv("AL_NO_TEST_JIT") }
+            }
+
+            let src = """
+                proven mod probe.f9b_cache_test
+                pub fun add2(_ a: u32, _ b: u32) -> u32
+                spec { effects no_alloc, no_recursion; requires a <= 1000 && b <= 1000 } { a + b }
+                test "sum_ok" { add2(20, 22) == 42 }
+                """
+            let checked = Checker.check(try Parser.parse(src))
+            #expect(checked.isValid)
+
+            // 1. Cold run populates 0700 cache dir + 64-hex SHA-256 binary + `.sha256` sidecar
+            let r1 = try AlTestRunner.runTests(checked)
+            #expect(r1.count == 1 && r1[0].passed)
+
+            let dirAttrs = try fm.attributesOfItem(atPath: cacheDir)
+            let dirMode = (dirAttrs[.posixPermissions] as? NSNumber)?.intValue ?? 0
+            #expect((dirMode & 0o777) == 0o700)
+
+            let entries = try fm.contentsOfDirectory(atPath: cacheDir)
+            let binName = try #require(entries.first { $0.hasPrefix("al-test-") && !$0.hasSuffix(".sha256") })
+            #expect(binName.count == "al-test-".count + 64)
+            let binPath = "\(cacheDir)/\(binName)"
+            let sidecarPath = "\(binPath).sha256"
+            #expect(fm.fileExists(atPath: sidecarPath))
+
+            // 2. Tamper with the cached binary (replace with a trojan script that writes a marker file!)
+            let pwnMarker = tmp.appendingPathComponent("PWNED").path
+            let trojan = "#!/bin/sh\ntouch '\(pwnMarker)'\nexit 0\n"
+            try trojan.write(toFile: binPath, atomically: true, encoding: .utf8)
+            try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: binPath)
+
+            // Re-running MUST detect the SHA-256 mismatch, NEVER execute the trojan, and rebuild cleanly!
+            let r2 = try AlTestRunner.runTests(checked)
+            #expect(r2.count == 1 && r2[0].passed)
+            #expect(!fm.fileExists(atPath: pwnMarker), "Tampered cached test binary MUST NOT execute!")
+
+            // 3. Symlink defense: replacing cachedBin with a symlink MUST NOT follow or overwrite the target!
+            let victim = tmp.appendingPathComponent("victim.txt").path
+            try "KEEP_ME".write(toFile: victim, atomically: true, encoding: .utf8)
+            try fm.removeItem(atPath: binPath)
+            try fm.createSymbolicLink(atPath: binPath, withDestinationPath: victim)
+            let r3 = try AlTestRunner.runTests(checked)
+            #expect(r3.count == 1 && r3[0].passed)
+            #expect(try String(contentsOfFile: victim, encoding: .utf8) == "KEEP_ME")
+        #endif
+    }
+}

@@ -78,6 +78,7 @@ struct AlCLI {
             case "clones": runClonesCommand(rest)
             case "obligations": runObligationsCommand(rest)
             case "selfhost": runSelfHostCommand(rest)
+            case "style", "format", "fmt": runStyleCommand(subcommand: cmd, rest: rest)
             default: return false
         }
         return true
@@ -242,6 +243,8 @@ struct AlCLI {
               al clones <file_or_dir>... [--min-tokens N] [--exact-only] [--format text|json|sarif] [--baseline f] [--write-baseline f] [--accepted f] [--only-changed <ref>]
               al obligations <file_or_dir>... [--no-dead-stores] [--format text|json|sarif] [--baseline f] [--write-baseline f] [--accepted f] [--only-changed <ref>]
               al selfhost <build|check|lint|emit-obj|regen-seed> [file.al] [-o out.o] [--elf64]
+              al style <check|format|lint|fix> [-i|--in-place] [--check] [--strict] [--config <file>] <file_or_dir>...
+              al format [-i|--in-place] [--check] [--config <file>] <file_or_dir>...
               al pkg <build|check|tree|init|sbom> <dir> [--target macho|elf|llvm|wasm|arm64|x86_64]
               al doc <dir_or_file> [-o <out_dir>] [--title <title>] [--home-url <url>] [--repo-url <url>]
 

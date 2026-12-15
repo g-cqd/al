@@ -1,6 +1,15 @@
 internal import AlParse
 internal import Foundation
 
+#if canImport(CryptoKit)
+    internal import CryptoKit
+#endif
+#if canImport(Darwin)
+    internal import Darwin
+#elseif canImport(Glibc)
+    internal import Glibc
+#endif
+
 extension AlTestRunner {
     private static let maxCachedTestBinaries = 64
 
@@ -69,19 +78,92 @@ extension AlTestRunner {
         return "\(FileManager.default.homeDirectoryForCurrentUser.path)/.cache/al/test-bins"
     }
 
-    static func persistToCache(srcBin: String, cacheDir: String, dstBin: String) -> Bool {
+    static func sidecarPath(for binPath: String) -> String {
+        "\(binPath).sha256"
+    }
+
+    /// Returns `true` iff `path` is a symlink (`lstat`), refusing to traverse symlinked cache targets.
+    static func isSymbolicLink(atPath path: String) -> Bool {
+        var st = stat()
+        guard lstat(path, &st) == 0 else { return false }
+        return (st.st_mode & S_IFMT) == S_IFLNK
+    }
+
+    /// Returns `true` iff `path` exists as a regular non-symlink file owned by the current user.
+    private static func isRegularOwnedFile(atPath path: String) -> Bool {
+        var st = stat()
+        guard lstat(path, &st) == 0 else { return false }
+        return (st.st_mode & S_IFMT) == S_IFREG && st.st_uid == geteuid()
+    }
+
+    /// Verifies that `cacheDir` is not a symlink and that `cachedBin` + `<cachedBin>.sha256` are regular
+    /// user-owned files whose authenticated digest `SHA-256(suiteDigest || 0x00 || binaryBytes)` matches
+    /// in constant time. Rejects tampered, unsigned, or symlinked cache entries before `exec`.
+    static func verifyCachedBinary(cacheDir: String, binPath: String, suiteDigest: String) -> Bool {
+        guard !isSymbolicLink(atPath: cacheDir),
+            isRegularOwnedFile(atPath: binPath),
+            FileManager.default.isExecutableFile(atPath: binPath)
+        else { return false }
+        let sidecar = sidecarPath(for: binPath)
+        guard isRegularOwnedFile(atPath: sidecar),
+            let expectedHex = try? String(contentsOfFile: sidecar, encoding: .utf8)
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+            expectedHex.utf8.count == 64,
+            let binBytes = try? Data(contentsOf: URL(fileURLWithPath: binPath))
+        else { return false }
+        let actualHex = computeAuthenticatedBinaryDigest(suiteDigest: suiteDigest, binaryBytes: binBytes)
+        return constantTimeEqualHex(expectedHex, actualHex)
+    }
+
+    /// Removes a cached runner binary and its `.sha256` sidecar (never following symlinks).
+    static func removeCachedBinary(atPath binPath: String) {
         let fm = FileManager.default
+        try? fm.removeItem(atPath: binPath)
+        try? fm.removeItem(atPath: sidecarPath(for: binPath))
+    }
+
+    static func persistToCache(srcBin: String, cacheDir: String, dstBin: String, suiteDigest: String) -> Bool {
+        let fm = FileManager.default
+        guard !isSymbolicLink(atPath: cacheDir),
+            !isSymbolicLink(atPath: dstBin),
+            !isSymbolicLink(atPath: sidecarPath(for: dstBin))
+        else { return false }
         do {
-            try fm.createDirectory(atPath: cacheDir, withIntermediateDirectories: true)
-            let stagePath = "\(dstBin).tmp.\(UUID().uuidString)"
-            try fm.copyItem(atPath: srcBin, toPath: stagePath)
-            if fm.fileExists(atPath: dstBin) {
-                try? fm.removeItem(atPath: stagePath)
-            } else {
-                try fm.moveItem(atPath: stagePath, toPath: dstBin)
+            try fm.createDirectory(
+                atPath: cacheDir,
+                withIntermediateDirectories: true,
+                attributes: [.posixPermissions: 0o700]
+            )
+            try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: cacheDir)
+            guard !isSymbolicLink(atPath: cacheDir) else { return false }
+
+            let binBytes = try Data(contentsOf: URL(fileURLWithPath: srcBin))
+            let digestHex = computeAuthenticatedBinaryDigest(suiteDigest: suiteDigest, binaryBytes: binBytes)
+
+            let stageBin = "\(dstBin).tmp.\(UUID().uuidString)"
+            let stageSidecar = "\(sidecarPath(for: dstBin)).tmp.\(UUID().uuidString)"
+            defer {
+                try? fm.removeItem(atPath: stageBin)
+                try? fm.removeItem(atPath: stageSidecar)
             }
+            try fm.copyItem(atPath: srcBin, toPath: stageBin)
+            try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: stageBin)
+            try (digestHex + "\n").write(toFile: stageSidecar, atomically: true, encoding: .utf8)
+            try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: stageSidecar)
+
+            // Replace stale/unverified entries atomically without following symlinks.
+            if fm.fileExists(atPath: dstBin) || isSymbolicLink(atPath: dstBin) {
+                guard !isSymbolicLink(atPath: dstBin) else { return false }
+                try fm.removeItem(atPath: dstBin)
+            }
+            if fm.fileExists(atPath: sidecarPath(for: dstBin)) || isSymbolicLink(atPath: sidecarPath(for: dstBin)) {
+                guard !isSymbolicLink(atPath: sidecarPath(for: dstBin)) else { return false }
+                try fm.removeItem(atPath: sidecarPath(for: dstBin))
+            }
+            try fm.moveItem(atPath: stageBin, toPath: dstBin)
+            try fm.moveItem(atPath: stageSidecar, toPath: sidecarPath(for: dstBin))
             pruneTestBinCache(cacheDir: cacheDir)
-            return fm.isExecutableFile(atPath: dstBin)
+            return verifyCachedBinary(cacheDir: cacheDir, binPath: dstBin, suiteDigest: suiteDigest)
         } catch {
             return false
         }
@@ -89,37 +171,129 @@ extension AlTestRunner {
 
     private static func pruneTestBinCache(cacheDir: String) {
         let fm = FileManager.default
-        guard let entries = try? fm.contentsOfDirectory(atPath: cacheDir),
-            entries.count > maxCachedTestBinaries
-        else { return }
+        guard let entries = try? fm.contentsOfDirectory(atPath: cacheDir) else { return }
         let dated: [(path: String, mtime: Date)] = entries.compactMap { name in
-            guard name.hasPrefix("al-test-"), !name.contains(".tmp.") else { return nil }
+            guard name.hasPrefix("al-test-"), !name.contains(".tmp."), !name.hasSuffix(".sha256") else { return nil }
             let full = "\(cacheDir)/\(name)"
             let mtime = (try? fm.attributesOfItem(atPath: full))?[.modificationDate] as? Date ?? .distantPast
             return (full, mtime)
         }
         let sorted = dated.sorted { $0.mtime < $1.mtime }
         let excess = sorted.count - maxCachedTestBinaries
-        guard excess > 0 else { return }
-        for item in sorted.prefix(excess) {
-            try? fm.removeItem(atPath: item.path)
+        if excess > 0 {
+            for item in sorted.prefix(excess) {
+                removeCachedBinary(atPath: item.path)
+            }
+        }
+        // Also prune orphaned `.sha256` sidecars whose binary was already removed.
+        for name in entries where name.hasPrefix("al-test-") && name.hasSuffix(".sha256") && !name.contains(".tmp.") {
+            let binName = String(name.dropLast(".sha256".count))
+            let binFull = "\(cacheDir)/\(binName)"
+            if !fm.fileExists(atPath: binFull) {
+                try? fm.removeItem(atPath: "\(cacheDir)/\(name)")
+            }
         }
     }
 
-    /// 128-bit dual-seed FNV-1a + length fingerprint for test binary caching (collision-free across suites).
+    /// FIPS 180-4 SHA-256 suite fingerprint over domain-separated `(llvmIR, driverC)` bytes.
     static func computeSuiteDigest(llvmIR: String, driverC: String) -> String {
-        var h1: UInt64 = 14_695_981_039_346_656_037
-        var h2: UInt64 = 0x9E37_79B9_7F4A_7C15
-        for b in llvmIR.utf8 {
-            h1 = (h1 ^ UInt64(b)) &* 1_099_511_628_211
-            h2 = (h2 ^ UInt64(b)) &* 0x1000_0000_1B3 ^ (h2 >> 29)
-        }
-        h1 ^= 0xFF
-        h2 ^= 0xAA
-        for b in driverC.utf8 {
-            h1 = (h1 ^ UInt64(b)) &* 1_099_511_628_211
-            h2 = (h2 ^ UInt64(b)) &* 0x1000_0000_1B3 ^ (h2 >> 29)
-        }
-        return String(format: "%016llx%016llx_%x", h1, h2, llvmIR.utf8.count ^ driverC.utf8.count)
+        var payload = Data()
+        payload.reserveCapacity(llvmIR.utf8.count + driverC.utf8.count + 32)
+        payload.append(contentsOf: "al-test-suite-v2\0".utf8)
+        payload.append(contentsOf: "\(llvmIR.utf8.count):".utf8)
+        payload.append(contentsOf: llvmIR.utf8)
+        payload.append(0)
+        payload.append(contentsOf: "\(driverC.utf8.count):".utf8)
+        payload.append(contentsOf: driverC.utf8)
+        return sha256Hex(payload)
     }
+
+    static func computeAuthenticatedBinaryDigest(suiteDigest: String, binaryBytes: Data) -> String {
+        var payload = Data()
+        payload.reserveCapacity(suiteDigest.utf8.count + binaryBytes.count + 24)
+        payload.append(contentsOf: "al-test-bin-v2\0".utf8)
+        payload.append(contentsOf: suiteDigest.utf8)
+        payload.append(0)
+        payload.append(binaryBytes)
+        return sha256Hex(payload)
+    }
+
+    private static func constantTimeEqualHex(_ a: String, _ b: String) -> Bool {
+        let aBytes = Array(a.utf8)
+        let bBytes = Array(b.utf8)
+        guard aBytes.count == bBytes.count else { return false }
+        var diff: UInt8 = 0
+        for i in 0 ..< aBytes.count {
+            diff |= aBytes[i] ^ bBytes[i]
+        }
+        return diff == 0
+    }
+
+    static func sha256Hex(_ data: Data) -> String {
+        #if canImport(CryptoKit)
+            let digest = SHA256.hash(data: data)
+            return digest.map { String(format: "%02x", $0) }.joined()
+        #else
+            return pureSwiftSHA256Hex(data)
+        #endif
+    }
+
+    #if !canImport(CryptoKit)
+        /// Portable FIPS 180-4 SHA-256 fallback for Linux builds where Apple CryptoKit is absent.
+        private static func pureSwiftSHA256Hex(_ data: Data) -> String {
+            let k: [UInt32] = [
+                0x428a_2f98, 0x7137_4491, 0xb5c0_fbcf, 0xe9b5_dba5, 0x3956_c25b, 0x59f1_11f1, 0x923f_82a4, 0xab1c_5ed5,
+                0xd807_aa98, 0x1283_5b01, 0x2431_85be, 0x550c_7dc3, 0x72be_5d74, 0x80de_b1fe, 0x9bdc_06a7, 0xc19b_f174,
+                0xe49b_69c1, 0xefbe_4786, 0x0fc1_9dc6, 0x240c_a1cc, 0x2de9_2c6f, 0x4a74_84aa, 0x5cb0_a9dc, 0x76f9_88da,
+                0x983e_5152, 0xa831_c66d, 0xb003_27c8, 0xbf59_7fc7, 0xc6e0_0bf3, 0xd5a7_9147, 0x06ca_6351, 0x1429_2967,
+                0x27b7_0a85, 0x2e1b_2138, 0x4d2c_6dfc, 0x5338_0d13, 0x650a_7354, 0x766a_0abb, 0x81c2_c92e, 0x9272_2c85,
+                0xa2bf_e8a1, 0xa81a_664b, 0xc24b_8b70, 0xc76c_51a3, 0xd192_e819, 0xd699_0624, 0xf40e_3585, 0x106a_a070,
+                0x19a4_c116, 0x1e37_6c08, 0x2748_774c, 0x34b0_bcb5, 0x391c_0cb3, 0x4ed8_aa4a, 0x5b9c_ca4f, 0x682e_6ff3,
+                0x748f_82ee, 0x78a5_636f, 0x84c8_7814, 0x8cc7_0208, 0x90be_fffa, 0xa450_6ceb, 0xbef9_a3f7, 0xc671_78f2
+            ]
+            var h: [UInt32] = [
+                0x6a09_e667, 0xbb67_ae85, 0x3c6e_f372, 0xa54f_f53a,
+                0x510e_527f, 0x9b05_688c, 0x1f83_d9ab, 0x5be0_cd19
+            ]
+            var bytes = [UInt8](data)
+            let bitLen = UInt64(bytes.count) &* 8
+            bytes.append(0x80)
+            while (bytes.count % 64) != 56 { bytes.append(0) }
+            for shift in stride(from: 56, through: 0, by: -8) { bytes.append(UInt8((bitLen >> shift) & 0xFF)) }
+            func rotr(_ x: UInt32, _ n: UInt32) -> UInt32 { (x >> n) | (x << (32 - n)) }
+            var w = [UInt32](repeating: 0, count: 64)
+            for chunkStart in stride(from: 0, to: bytes.count, by: 64) {
+                for i in 0 ..< 16 {
+                    let j = chunkStart + i * 4
+                    w[i] =
+                        (UInt32(bytes[j]) << 24) | (UInt32(bytes[j + 1]) << 16)
+                        | (UInt32(bytes[j + 2]) << 8) | UInt32(bytes[j + 3])
+                }
+                for i in 16 ..< 64 {
+                    let s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >> 3)
+                    let s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >> 10)
+                    w[i] = w[i - 16] &+ s0 &+ w[i - 7] &+ s1
+                }
+                var (a, b, c, d, e, f, g, hh) = (h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7])
+                for i in 0 ..< 64 {
+                    let s1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)
+                    let ch = (e & f) ^ ((~e) & g)
+                    let t1 = hh &+ s1 &+ ch &+ k[i] &+ w[i]
+                    let s0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)
+                    let maj = (a & b) ^ (a & c) ^ (b & c)
+                    let t2 = s0 &+ maj
+                    (hh, g, f, e, d, c, b, a) = (g, f, e, d &+ t1, c, b, a, t1 &+ t2)
+                }
+                h[0] &+= a
+                h[1] &+= b
+                h[2] &+= c
+                h[3] &+= d
+                h[4] &+= e
+                h[5] &+= f
+                h[6] &+= g
+                h[7] &+= hh
+            }
+            return h.map { String(format: "%08x", $0) }.joined()
+        }
+    #endif
 }
