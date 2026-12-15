@@ -89,7 +89,7 @@ pub struct LlvmBinEmit {
             return
         }
         let ownerToken: u32 = bst.count >= 29 ? bst[28] : 0xFFFF_FFFF
-        LlvmBuilder.init(mut bst)
+        LlvmBuilder.initialize(mut bst)
         bst[24] = returnType.id
         bst[26] = cur.count >= 10 ? cur[9] : 0
         var packedParameters: u64 = 0
@@ -161,7 +161,7 @@ pub struct LlvmBinEmit {
         if cur.count < 4 { return }
         let tid: u32 = cur[3]
         cur[3] = tid +% 1
-        LlvmBuilder.init(mut bst)
+        LlvmBuilder.initialize(mut bst)
         bst[24] = LlvmTy.i1().id
         bst[26] = cur.count >= 10 ? cur[9] : 0
         if AstArena.nodeAux(ast, testNode) == 1 {

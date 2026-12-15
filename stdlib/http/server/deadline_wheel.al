@@ -11,7 +11,7 @@ pub struct DeadlineWheel {
     pub fun tickNanoseconds() -> u64 spec { ensures result == 50_000_000 } { 50_000_000 }
 
     /// Initializes all 256 bucket heads and `slots` link triples in `wheel[0..1024)` to `none()`.
-    pub fun init(mut wheel: Span<u32>, slots: usize)
+    pub fun initialize(mut wheel: Span<u32>, slots: usize)
     spec {
         effects no_alloc, no_recursion
         requires wheel.count >= 1_024 && slots <= 256
@@ -83,7 +83,7 @@ pub struct DeadlineWheel {
 
 /// 87.5% hysteresis admission gate (`AemiHTTP` `ConnectionAdmission` parity, `proven`).
 pub struct AdmissionGate {
-    pub fun init(mut gate: Span<u64>, capacity: usize)
+    pub fun initialize(mut gate: Span<u64>, capacity: usize)
     spec {
         effects no_alloc, no_recursion
         requires gate.count >= 4 && capacity >= 1 && capacity <= 256
@@ -124,7 +124,7 @@ pub struct AdmissionGate {
 
 test "DeadlineWheel arms/disarms O(1) cohorts & AdmissionGate enforces 87.5% hysteresis watermark" {
     var wheel = Span<u32>(capacity: 1_024)
-    DeadlineWheel.init(mut wheel, slots: 8)
+    DeadlineWheel.initialize(mut wheel, slots: 8)
     let bucket: usize = DeadlineWheel.bucketFor(1_000_000_000)
     DeadlineWheel.arm(mut wheel, slot: 2, deadlineNanoseconds: 1_000_000_000)
     DeadlineWheel.arm(mut wheel, slot: 5, deadlineNanoseconds: 1_020_000_000)
@@ -133,7 +133,7 @@ test "DeadlineWheel arms/disarms O(1) cohorts & AdmissionGate enforces 87.5% hys
     let disarmedValid: bool = wheel[bucket] == 2 && wheel[256 + 6] == DeadlineWheel.none()
 
     var gate = Span<u64>(capacity: 4)
-    AdmissionGate.init(mut gate, capacity: 8)
+    AdmissionGate.initialize(mut gate, capacity: 8)
     var saturationEdges: u32 = 0
     for _ in 0..8 { if AdmissionGate.onAdmit(mut gate) { saturationEdges = saturationEdges +% 1 } }
     let resumeAtSeven: bool = AdmissionGate.onRelease(mut gate)

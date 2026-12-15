@@ -11,7 +11,7 @@ use bootstrap.emit.llvm_ir_ty
 
 /// Type-checked SSA LLVM IR builder emitting strongly-typed `LlvmOp` records (zero strings!).
 pub struct LlvmBuilder {
-    pub fun init(mut bst: Span<u32>) {
+    pub fun initialize(mut bst: Span<u32>) {
         if bst.count < 8 { return }
         bst[0] = 0; bst[1] = 1; bst[2] = 0; bst[3] = 0
         bst[4] = 0; bst[5] = 0; bst[6] = 0; bst[7] = 0
@@ -333,7 +333,7 @@ pub struct LlvmBuilder {
 test "LlvmBuilder validates types, auto-coerces i8->i32->i64 & builds Span GEP/Load with 0 type errors" {
     var ir: Span<u64> = StackBuf.alloc_u64(128)
     var bst: Span<u32> = StackBuf.alloc_u32(8)
-    LlvmBuilder.init(mut bst)
+    LlvmBuilder.initialize(mut bst)
     let sp: LlvmVal = LlvmBuilder.stackSpan(mut ir, mut bst, spanType: LlvmTy.spanU8(), count: 16)
     let idx: LlvmVal = LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i32(), 3)
     let v8: LlvmVal = LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i8(), 42)

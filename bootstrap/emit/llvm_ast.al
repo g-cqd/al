@@ -270,7 +270,7 @@ pub struct LlvmAstLower {
             if (AstArena.nodeAux(ast, functionNode) & 2) != 0 { LlvmObjOps.renderExternDeclaration(src, tokens, ast, extra, functionNode: functionNode, pOffset: pOffset, pCount: pCount, returnType: returnType, mut out, mut cur) }
             return
         }
-        let ownerToken: u32 = bst.count >= 29 ? bst[28] : 0xFFFF_FFFF; LlvmBuilder.init(mut bst); bst[24] = returnType.id; bst[26] = cur.count >= 10 ? cur[9] : 0
+        let ownerToken: u32 = bst.count >= 29 ? bst[28] : 0xFFFF_FFFF; LlvmBuilder.initialize(mut bst); bst[24] = returnType.id; bst[26] = cur.count >= 10 ? cur[9] : 0
         for i in 0..pCount {
             if pOffset +% i < extra.count {
                 let pn: u32 = extra[pOffset +% i]; let pty: LlvmTy = LlvmObjOps.parameterLLVMType(src, tokens, ast, pn)
@@ -290,7 +290,7 @@ pub struct LlvmAstLower {
         mut ir: Span<u64>, mut bst: Span<u32>, mut lvars: Span<u64>, mut cpool: Span<u32>, mut out: Span<u8>, mut cur: Span<u32>
     ) {
         if cur.count < 4 { return }
-        let tid: u32 = cur[3]; cur[3] = tid +% 1; LlvmBuilder.init(mut bst); bst[24] = LlvmTy.i1().id; bst[26] = cur.count >= 10 ? cur[9] : 0
+        let tid: u32 = cur[3]; cur[3] = tid +% 1; LlvmBuilder.initialize(mut bst); bst[24] = LlvmTy.i1().id; bst[26] = cur.count >= 10 ? cur[9] : 0
         LlvmAstLower.lowerBlock(src, tokens, ast, extra, syms, mut lvars, AstArena.nodeB(ast, testNode), tailReturn: true, mut ir, mut bst, mut cpool)
         if bst[3] == 0 { LlvmBuilder.ret(mut ir, mut bst, LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i1(), 0), expected: LlvmTy.i1()) }
         if cur.count >= 10 { cur[9] = bst[26] }

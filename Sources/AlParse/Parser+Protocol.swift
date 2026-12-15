@@ -92,6 +92,9 @@ extension Parser {
     mutating func parseExtendDecl(mods: DeclModifiers) throws(ParseError) -> ExtendDecl {
         advance()  // consume 'extend'
         let targetName = try expectIdent("extended type name")
+        let prevScope = currentTypeScope
+        currentTypeScope = targetName
+        defer { currentTypeScope = prevScope }
         let generics = try parseGenericParams()
         let conformances = try parseConformanceList()
         var whereClauses: [WhereConstraint] = []

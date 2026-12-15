@@ -62,7 +62,7 @@ pub struct ConnSlab {
     }
 
     /// Initializes `slots` metadata entries, O(1) freelist, `DeadlineWheel`, and 87.5% `AdmissionGate`.
-    pub fun init(mut metadata: Span<u64>, mut control: Span<u64>, mut wheel: Span<u32>, slots: usize, ingressFileDescriptor: i32, nowNanoseconds: u64, headerTimeoutNanoseconds: u64)
+    pub fun initialize(mut metadata: Span<u64>, mut control: Span<u64>, mut wheel: Span<u32>, slots: usize, ingressFileDescriptor: i32, nowNanoseconds: u64, headerTimeoutNanoseconds: u64)
     spec { effects no_alloc, no_recursion; requires slots >= 1 && slots <= 256 && slots *% 8 <= metadata.count && control.count >= 12 && wheel.count >= 1_024 } {
         for s in 0..slots {
             let b: usize = s *% 8
@@ -74,7 +74,7 @@ pub struct ConnSlab {
         control[6] = nowNanoseconds / 50_000_000
         control[7] = ingressFileDescriptor >= 0 ? (ingressFileDescriptor as u64) : ConnSlab.freeFileDescriptor()
         control[8] = headerTimeoutNanoseconds; control[9] = 60_000_000_000; control[10] = 1_000_000; control[11] = 0
-        DeadlineWheel.init(mut wheel, slots: slots)
+        DeadlineWheel.initialize(mut wheel, slots: slots)
     }
 
     /// O(1) allocates a free slot, arms Slowloris deadline, and queues `EVFILT_READ` (plus `EV_DISABLE` at 100% cap).
@@ -333,7 +333,7 @@ test "ConnSlab O(1) freelist, 50ms DeadlineWheel Slowloris 408 & 87.5% hysteresi
     var control = Span<u64>(capacity: 12)
     var wheel = Span<u32>(capacity: 1_024)
     var changes = Span<u8>(capacity: 4_096)
-    ConnSlab.init(mut metadata, mut control, mut wheel, slots: 4, ingressFileDescriptor: 99, nowNanoseconds: 1_000_000_000, headerTimeoutNanoseconds: 200_000_000)
+    ConnSlab.initialize(mut metadata, mut control, mut wheel, slots: 4, ingressFileDescriptor: 99, nowNanoseconds: 1_000_000_000, headerTimeoutNanoseconds: 200_000_000)
     let s0: usize = ConnSlab.allocateSlot(mut metadata, mut control, mut wheel, mut changes, slots: 4, fileDescriptor: 999, nowNanoseconds: 1_000_000_000)
     let s1: usize = ConnSlab.allocateSlot(mut metadata, mut control, mut wheel, mut changes, slots: 4, fileDescriptor: 998, nowNanoseconds: 1_000_000_000)
     metadata[12] = 3_000_000_000 // slot 1 deadline extended to 3.0s

@@ -152,7 +152,7 @@ struct C11AndHttpHardeningTests {
                 var ctrl: Span<u64> = StackBuf.alloc_u64(12)
                 var wheel: Span<u32> = StackBuf.alloc_u32(1024)
                 var changes: Span<u8> = StackBuf.alloc(4096)
-                ConnSlab.init(mut meta, mut ctrl, mut wheel, slots: 4, ingressFileDescriptor: 99, nowNanoseconds: 1_000_000_000, headerTimeoutNanoseconds: 200_000_000)
+                ConnSlab.initialize(mut meta, mut ctrl, mut wheel, slots: 4, ingressFileDescriptor: 99, nowNanoseconds: 1_000_000_000, headerTimeoutNanoseconds: 200_000_000)
                 let s0: usize = ConnSlab.allocateSlot(mut meta, mut ctrl, mut wheel, mut changes, slots: 4, fileDescriptor: 999, nowNanoseconds: 1_000_000_000)
                 ctrl[4] = 1
                 ctrl[5] = 128
