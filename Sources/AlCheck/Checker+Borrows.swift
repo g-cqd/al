@@ -112,6 +112,9 @@ extension Checker {
             return nil
         }
         if baseName == "ObjC" {
+            if !objcIntrinsics.contains(methodName) {
+                ctx.error("'ObjC' has no intrinsic named '\(methodName)'")
+            }
             switch methodName {
                 case "load_u32": return .u32
                 case "load_f32": return .f32
@@ -134,8 +137,9 @@ extension Checker {
         switch method {
             case "begin_timing_safe": return .u64
             case "is_dit_enabled": return .bool
-            case "select_u64": return .u64
-            case "select_u32": return .u32
+            case "select_u64", "select_u32":
+                checkSelectOperands(method: method, args: args, ctx: &ctx)
+                return method == "select_u32" ? .u32 : .u64
             case "select":
                 ctx.error(
                     "cannot tell whether 'ConstantTime.select' selects 32- or 64-bit values from its operands; write 'ConstantTime.select<u32>(...)' or 'select<u64>(...)'"

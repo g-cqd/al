@@ -96,4 +96,47 @@ struct IntrinsicSpellingTests {
         #expect(diags.contains { $0.contains("'ConstantTime' has no static function or intrinsic named 'nonsense'") })
         #expect(diags.contains { $0.contains("'UnsafeRawBuffer' has no intrinsic named 'nonsense'") }, "\(diags)")
     }
+
+    @Test("A select never narrows: mixed widths select at 64 bits, explicit narrow selects are rejected")
+    func selectNeverNarrows() throws {
+        let mixed = """
+            mod probe.mixed
+            pub fun mixWidth(_ c: bool, _ a: u32, _ b: u64) -> u64 {
+                ConstantTime.select(c, a, b)
+            }
+            test "mixed" {
+                mixWidth(false, 1, 0x1_0000_0005) == 0x1_0000_0005 && mixWidth(true, 1, 7) == 1
+            }
+            """
+        let checked = Checker.check(try Parser.parse(mixed))
+        #expect(checked.isValid, "\(checked.diagnostics)")
+        #expect(try AlTestRunner.runTests(checked).map(\.passed) == [true])
+
+        let bad = """
+            mod probe.narrow
+            pub fun explicitNarrow(_ c: bool, _ b: u64) -> u32 {
+                ConstantTime.select_u32(c, 1, b)
+            }
+            pub fun integerCondition(_ c: u32, _ a: u32, _ b: u32) -> u32 {
+                ConstantTime.select<u32>(c, a, b)
+            }
+            pub fun inSpec(_ c: bool, _ a: u32, _ b: u32) -> u32
+            spec {
+                ensures result == ConstantTime.select(c, a, b)
+            } {
+                ConstantTime.select<u32>(c, a, b)
+            }
+            pub fun objc() -> u64
+            spec {
+                effects unsafe
+            } {
+                ObjC.doesNotExist(1)
+            }
+            """
+        let diags = Checker.check(try Parser.parse(bad)).diagnostics.map(\.message)
+        #expect(diags.contains { $0.contains("does not fit a 32-bit 'ConstantTime.select'") }, "\(diags)")
+        #expect(diags.contains { $0.contains("must be 'bool', got 'u32'") }, "\(diags)")
+        #expect(diags.contains { $0.contains("in a spec clause must name its width") }, "\(diags)")
+        #expect(diags.contains { $0.contains("'ObjC' has no intrinsic named 'doesNotExist'") }, "\(diags)")
+    }
 }

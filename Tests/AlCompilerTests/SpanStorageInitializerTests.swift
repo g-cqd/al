@@ -72,4 +72,18 @@ struct SpanStorageInitializerTests {
         let src = "mod probe.storage_bad\npub fun f() -> u32 {\n    var m = Span<u32>(mapped: 8)\n    m[0]\n}\n"
         #expect(!Checker.check(try Parser.parse(src)).isValid)
     }
+
+    @Test("A stack span needs a constant count")
+    func stackCountMustBeConstant() throws {
+        let src = """
+            mod probe.stackdyn
+            pub fun stackDyn(_ n: usize) -> u64 {
+                var b = Span<u64>(stack: n)
+                b[0] = 77
+                b[0]
+            }
+            """
+        let diags = Checker.check(try Parser.parse(src)).diagnostics.map(\.message)
+        #expect(diags.contains { $0.contains("needs a constant element count") }, "\(diags)")
+    }
 }

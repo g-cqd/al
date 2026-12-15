@@ -13,7 +13,15 @@ extension Checker {
                 case "alloc_u64", "alloc_i64", "alloc_f64": 8
                 default: nil
             }
-        guard let stride, let first = args.first?.value, let count = evalConstInt(first) else { return }
+        guard let stride, let first = args.first?.value else { return }
+        // A stack frame is sized when the function is compiled: a run-time count would be a variable-length
+        // `alloca` (stack exhaustion in a loop, and no code generator supports it).
+        guard let count = evalConstInt(first) else {
+            ctx.error(
+                "a stack buffer needs a constant element count ('Span<T>(stack: 64)', 'StackBuf.\(methodName)(64)'); use 'Span<T>(heap: n)' for a run-time count"
+            )
+            return
+        }
         if count < 0 {
             ctx.error("StackBuf.\(methodName) count cannot be negative (\(count))")
         } else if count > maxStackBufBytes / stride {
