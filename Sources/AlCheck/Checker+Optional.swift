@@ -22,6 +22,7 @@ extension Checker {
         _ rawModule: ModuleFile,
         diagnostics: inout [CheckDiagnostic]
     ) -> (module: ModuleFile, structs: [StructDecl], functions: [FunctionDecl]) {
+        diagnostics += DeclarationSafety.checkTypeAliasTargets(rawModule)
         let refNormalized = normalizeTypeAliasesAndRefinements(rawModule, diagnostics: &diagnostics)
         let protoNormalized = normalizeProtocolsAndGenericMethods(refNormalized, diagnostics: &diagnostics)
         let overloaded = normalizeOverloadsAndDefaults(protoNormalized)

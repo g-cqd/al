@@ -70,39 +70,45 @@ extension HeapOwnership {
                 case .assign(let target, _, let v), .memberAssign(let target, _, _, let v):
                     accumulateNested(in: v, into: &locals)
                     addAssigned(target, derivedOwners(v, locals: locals), into: &locals)
-                case .forRange(let l): accumulateScoped(l.body.statements, into: &locals)
-                case .forIn(let l): accumulateScoped(l.body.statements, into: &locals)
-                case .forCond(let l): accumulateScoped(l.body.statements, into: &locals)
-                case .deferStmt(_, let d): accumulateScoped(d.statements, into: &locals)
-                case .expr(let e): accumulateNested(in: e, into: &locals)
+                case .forRange(let l): accumulateScoped(l.body, into: &locals)
+                case .forIn(let l): accumulateScoped(l.body, into: &locals)
+                case .forCond(let l): accumulateScoped(l.body, into: &locals)
+                case .deferStmt(_, let d): accumulateScoped(d, into: &locals)
+                case .expr(let e), .returnStmt(let e?), .throwStmt(let e), .ghostBind(_, _, let e):
+                    accumulateNested(in: e, into: &locals)
+                case .indexAssign(_, let idx, let v):
+                    accumulateNested(in: idx, into: &locals)
+                    accumulateNested(in: v, into: &locals)
                 default: break
             }
         }
     }
 
-    /// Assignments inside blocks nested in an expression (`if c { tmp = ... }` used as a statement or value).
+    /// Assignments inside every block nested anywhere in an expression (`1 +% { tmp = …; 0 }`, `f(if c {…})`),
+    /// each block walked as its own scope.
     private func accumulateNested(in expr: Expr, into locals: inout [String: Set<String>]) {
-        switch expr {
-            case .ifExpr(_, let t, let e):
-                accumulateScoped(t.statements, into: &locals)
-                if let e { accumulateScoped(e.statements, into: &locals) }
-            case .switchExpr(_, let arms):
-                for arm in arms { accumulateScoped(arm.body.statements, into: &locals) }
-            case .block(let b):
-                accumulateScoped(b.statements, into: &locals)
-            case .doCatch(let body, _, let handler):
-                accumulateScoped(body.statements, into: &locals)
-                accumulateScoped(handler.statements, into: &locals)
-            default:
-                break
+        var blocks: [BlockExpr] = []
+        ExprWalker.visit(expr) { sub in
+            switch sub {
+                case .ifExpr(_, let t, let e):
+                    blocks.append(t)
+                    if let e { blocks.append(e) }
+                case .switchExpr(_, let arms): blocks += arms.map(\.body)
+                case .block(let b): blocks.append(b)
+                case .doCatch(let body, _, let handler): blocks += [body, handler]
+                default: break
+            }
         }
+        for b in blocks { accumulateScoped(b, into: &locals) }
     }
 
-    /// A nested scope: its own bindings end with it, while its assignments to outer names add owners to them.
-    private func accumulateScoped(_ statements: [Stmt], into locals: inout [String: Set<String>]) {
+    /// A nested scope: its own bindings end with it, while its assignments to outer names (in its statements and
+    /// in its trailing expression) add owners to them.
+    private func accumulateScoped(_ block: BlockExpr, into locals: inout [String: Set<String>]) {
         var inner = locals
-        accumulate(statements, into: &inner)
-        for (name, owners) in inner where locals[name] != nil || !isLocalOf(statements, name) {
+        accumulate(block.statements, into: &inner)
+        if let trailing = block.trailingExpr { accumulateNested(in: trailing, into: &inner) }
+        for (name, owners) in inner where locals[name] != nil || !isLocalOf(block.statements, name) {
             addAssigned(name, owners.subtracting(locals[name] ?? []), into: &locals)
         }
     }

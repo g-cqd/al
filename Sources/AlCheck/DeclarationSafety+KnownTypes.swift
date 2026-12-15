@@ -81,6 +81,15 @@ extension DeclarationSafety {
                 }
                 for m in e.methods { checkSignature(m, owner: e.name, scope: scope, into: &out) }
             case .extendDecl(let x):
+                if !known.contains(x.targetTypeName) {
+                    out.append(
+                        CheckDiagnostic(
+                            message: "unknown type '\(x.targetTypeName)' in 'extend \(x.targetTypeName)'",
+                            functionName: "extend \(x.targetTypeName)",
+                            code: "unknown-type"
+                        )
+                    )
+                }
                 let scope = known.union(x.genericParams.map(\.name))
                 for m in x.methods { checkSignature(m, owner: x.targetTypeName, scope: scope, into: &out) }
             case .protocolDecl(let p):
@@ -172,7 +181,7 @@ extension DeclarationSafety {
         }
     }
 
-    private static func checkType(
+    static func checkType(
         _ ty: TypeExpr,
         where context: String,
         scope: Set<String>,
@@ -198,5 +207,28 @@ extension DeclarationSafety {
             case .intConstant:
                 break
         }
+    }
+
+    /// Type aliases are expanded away before the declaration checks run, so their targets are checked here, on the
+    /// module as parsed: every name in an alias must be a known type or another alias.
+    static func checkTypeAliasTargets(_ module: ModuleFile) -> [CheckDiagnostic] {
+        var known = builtinTypeNames
+        for decl in module.declarations {
+            switch decl {
+                case .structDecl(let s): known.insert(s.name)
+                case .enumDecl(let e): known.insert(e.name)
+                case .actorDecl(let a): known.insert(a.name)
+                case .protocolDecl(let p): known.insert(p.name)
+                case .sessionDecl(let s): known.insert(s.name)
+                case .typeAlias(let a): known.insert(a.name)
+                default: break
+            }
+        }
+        var out: [CheckDiagnostic] = []
+        let start = min(module.localDeclStartIndex, module.declarations.count)
+        for case .typeAlias(let a) in module.declarations[start...] {
+            checkType(a.underlying, where: "type alias '\(a.name)'", scope: known, into: &out)
+        }
+        return out
     }
 }

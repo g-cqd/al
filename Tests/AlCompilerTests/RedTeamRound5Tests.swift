@@ -204,4 +204,59 @@ struct RedTeamRound5Tests {
             "got \(messages)"
         )
     }
+
+    @Test("Round 7: assignments in nested trailing expressions and inside operands; aliases and extend targets")
+    func roundSeven() throws {
+        let src = """
+            mod probe.round7
+            pub local struct View { pub var s: Span<u8> }
+            pub fun nestedIf() -> u8 {
+                var dummy: Span<u8> = StackBuf.alloc(4)
+                var buf: Span<u8> = HeapBuf.alloc(16)
+                let v: View = {
+                    var tmp: View = View(s: dummy)
+                    if true {
+                        if true { tmp = View(s: buf[0..4]) }
+                    }
+                    tmp
+                }
+                HeapBuf.free(buf)
+                v.s[0]
+            }
+            pub fun inOperand() -> u8 {
+                var dummy: Span<u8> = StackBuf.alloc(4)
+                var buf: Span<u8> = HeapBuf.alloc(16)
+                let v: View = {
+                    var tmp: View = View(s: dummy)
+                    let _x: u64 = 1 +% { tmp = View(s: buf[0..4]); 0 }
+                    tmp
+                }
+                HeapBuf.free(buf)
+                v.s[0]
+            }
+            """
+        #expect(try flagged(src, "is used after") == ["nestedIf", "inOperand"])
+        let typeSrc = """
+            mod probe.round7_types
+            pub struct P {
+                let x: u64
+            }
+            pub type Good = P
+            pub type Bad = Zork
+            extend GhostType {
+                pub fun ping(self) -> u64 { 1 }
+            }
+            extend P {
+                pub fun get(self) -> u64 { self.x }
+            }
+            """
+        let messages = Checker.check(try Parser.parse(typeSrc)).diagnostics.filter { $0.code == "unknown-type" }
+            .map(\.message)
+        #expect(
+            Set(messages) == [
+                "unknown type 'Zork' in type alias 'Bad'", "unknown type 'GhostType' in 'extend GhostType'"
+            ],
+            "got \(messages)"
+        )
+    }
 }
