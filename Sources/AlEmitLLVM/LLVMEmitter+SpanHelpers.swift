@@ -3,6 +3,92 @@ internal import AlParse
 
 /// Mutable `var Span<T>` stack slots, `Span` element assignment, and zero-copy SSO `String.utf8` views.
 extension LLVMEmitter {
+    static func bindFunctionParams(
+        fn: FunctionDecl,
+        sig: FunctionSignature,
+        layouts: [String: StructLayout],
+        enums: [String: EnumLayout],
+        into ir: inout IRBuilder
+    ) -> [String] {
+        var paramDecls: [String] = []
+        let returnsSpan: Bool =
+            if case .span = sig.returnType.unwrappedSecret { true } else { false }
+        let spanParamCount = sig.params.reduce(0) { acc, ty in
+            if case .span = ty.unwrappedSecret { return acc + 1 }
+            return acc
+        }
+        let bodyUsesPointerToU64 = blockContainsPointerToU64(fn.body)
+        for (param, ty) in zip(fn.params, sig.params) {
+            if param.isGhost { continue }  // 0-graded ghost parameter: erased completely from native ABI!
+            if param.name == "self" {
+                let isActorSelf = structTypeName(ty).map({ layouts[$0]?.isActor == true }) == true
+                let noCap = !returnsSpan && !bodyUsesPointerToU64
+                let capAttr = noCap ? " nocapture" : ""
+                let attr =
+                    (param.mode == .mut || isActorSelf)
+                    ? "ptr noalias nonnull\(capAttr)"
+                    : "ptr readonly nonnull\(capAttr)"
+                paramDecls.append("\(attr) %self")
+                ir.locals["self"] = LocalSlot(irName: "%self", type: ty, isPointer: true, lenName: nil)
+            } else if case .span = ty.unwrappedSecret {
+                let (pName, lName) = ("%\(param.name).ptr", "%\(param.name).count")
+                let canNoCapture = !(returnsSpan && spanParamCount == 1) && !bodyUsesPointerToU64
+                let capAttr = canNoCapture ? " nocapture" : ""
+                let mutAttr = param.mode == .mut ? "" : " readonly"
+                paramDecls.append("ptr\(capAttr)\(mutAttr) \(pName)")
+                paramDecls.append("i64 noundef \(lName)")
+                ir.locals[param.name] = LocalSlot(irName: pName, type: ty, isPointer: false, lenName: lName)
+            } else if param.mode == .mut {
+                let pName = "%\(param.name)"
+                let capAttr = (!returnsSpan && !bodyUsesPointerToU64) ? " nocapture" : ""
+                paramDecls.append("ptr noalias nonnull\(capAttr) \(pName)")
+                ir.locals[param.name] = LocalSlot(irName: pName, type: ty, isPointer: true, lenName: nil)
+            } else if let sName = structTypeName(ty), isConcreteStruct(sName, layouts: layouts) || enums[sName] != nil {
+                let (pName, tyIR) = ("%\(param.name).arg", llvmType(ty, layouts: layouts, enumLayouts: enums))
+                paramDecls.append("\(tyIR) \(pName)")
+                let slot = ir.fresh("\(param.name)_slot")
+                ir.emit("\(slot) = alloca \(tyIR)")
+                ir.emit("store \(tyIR) \(pName), ptr \(slot)")
+                ir.locals[param.name] = LocalSlot(irName: slot, type: ty, isPointer: true, lenName: nil)
+            } else {
+                let pName = "%\(param.name)"
+                let irTy = llvmType(ty, layouts: layouts, enumLayouts: enums)
+                let scalarAttr = (ty.portableBitWidth != nil || ty.unwrappedSecret == .bool) ? " noundef" : ""
+                paramDecls.append("\(irTy)\(scalarAttr) \(pName)")
+                ir.locals[param.name] = LocalSlot(irName: pName, type: ty, isPointer: false, lenName: nil)
+            }
+        }
+        return paramDecls
+    }
+
+    static func collectReassignedBindings(in block: BlockExpr) -> Set<String> {
+        var names: Set<String> = []
+        ExprWalker.visitAll(
+            block,
+            onStmt: { stmt in
+                if case .assign(let target, _, _) = stmt {
+                    names.insert(target)
+                }
+            },
+            onExpr: { _ in }
+        )
+        return names
+    }
+
+    private static func blockContainsPointerToU64(_ block: BlockExpr) -> Bool {
+        var found = false
+        ExprWalker.visit(block) { expr in
+            if case .member(.ident("RawBuf"), let m) = expr,
+                m == "pointerToU64" || m == "makeSpan" || m == "makeSpanU32" || m == "makeSpanU64"
+            {
+                found = true
+            } else if case .member(_, "ptr") = expr {
+                found = true
+            }
+        }
+        return found
+    }
+
     static func llvmReturnType(
         _ type: AlType,
         layouts: [String: StructLayout] = [:],
@@ -126,7 +212,12 @@ extension LLVMEmitter {
         let elemStr = llvmType(elemTy, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
         let gep = ir.fresh("gep")
         ir.emit("\(gep) = getelementptr inbounds \(elemStr), ptr \(basePtr), i64 \(idx64)")
-        ir.emit("store \(elemStr) \(valCoerced), ptr \(gep)")
+        if let width = elemTy.portableBitWidth {
+            let align = AlEmitLLVMContracts.scalarByteStride(bitWidth: width)
+            ir.emit("store \(elemStr) \(valCoerced), ptr \(gep), align \(align)")
+        } else {
+            ir.emit("store \(elemStr) \(valCoerced), ptr \(gep)")
+        }
     }
 
     /// Zero-copy `string.utf8` view: supports both 24-byte inline SSO (`byteCapacity & 0x8000_0000_0000_0000 != 0`)

@@ -72,6 +72,9 @@ public enum LLVMEmitter {
         var currentReturnType: AlType = .void
         var currentThrownType: AlType?
         var emitRuntimeChecks: Bool = false
+        /// Local variable names that appear as the LHS of a `.assign` statement (`v = ...`) anywhere in the function body.
+        /// Used to avoid unnecessary `{ ptr, i64 }` stack slots for `var buf: Span<T>` whose handle is never rebound.
+        var reassignedBindings: Set<String> = []
         var activeDebugLocID: Int?
         var nextReg: Int = 0
         var nextLabel: Int = 0
@@ -182,6 +185,9 @@ public enum LLVMEmitter {
         }
         if let dbg = ctx.debugInfo {
             body += "\n" + dbg.emitTrailer()
+        }
+        if ctx.runtime.needsUnlikelyBranchWeights {
+            body += "\n!9 = !{!\"branch_weights\", i32 2000, i32 1}\n"
         }
         return header + body
     }
@@ -330,9 +336,10 @@ extension LLVMEmitter {
 
     static func emitTrapGuard(cond: String, into ir: inout IRBuilder) {
         ir.runtime.needsTrap = true
+        ir.runtime.needsUnlikelyBranchWeights = true
         let okLbl = ir.freshLabel("chk_ok")
         let trapLbl = ir.freshLabel("chk_trap")
-        ir.emitTerminator("br i1 \(cond), label %\(okLbl), label %\(trapLbl)")
+        ir.emitTerminator("br i1 \(cond), label %\(okLbl), label %\(trapLbl), !prof !9")
         ir.label(trapLbl)
         ir.emit("call void @llvm.trap()")
         ir.emitTerminator("unreachable")
@@ -433,6 +440,7 @@ extension LLVMEmitter {
         let verifiableSig = isFormallyVerifiableSignature(sig, layouts: layouts)
         ir.emitRuntimeChecks =
             spec.forceSchemaSafe || !verifiableSig || Checker.keepsRuntimeChecks(fn, policy: ctx.checked.module.policy)
+        ir.reassignedBindings = collectReassignedBindings(in: fn.body)
         let paramDecls = bindFunctionParams(fn: fn, sig: sig, layouts: layouts, enums: enums, into: &ir)
         emitFunctionPrologueGuards(fn, into: &ir)
 
@@ -485,45 +493,5 @@ extension LLVMEmitter {
         }
         out += ir.lines.joined(separator: "\n") + "\n}\n"
         return out
-    }
-
-    private static func bindFunctionParams(
-        fn: FunctionDecl,
-        sig: FunctionSignature,
-        layouts: [String: StructLayout],
-        enums: [String: EnumLayout],
-        into ir: inout IRBuilder
-    ) -> [String] {
-        var paramDecls: [String] = []
-        for (param, ty) in zip(fn.params, sig.params) {
-            if param.isGhost { continue }  // 0-graded ghost parameter: erased completely from native ABI!
-            if param.name == "self" {
-                let isActorSelf = structTypeName(ty).map({ layouts[$0]?.isActor == true }) == true
-                let attr = (param.mode == .mut || isActorSelf) ? "ptr noalias" : "ptr readonly"
-                paramDecls.append("\(attr) %self")
-                ir.locals["self"] = LocalSlot(irName: "%self", type: ty, isPointer: true, lenName: nil)
-            } else if case .span = ty.unwrappedSecret {
-                let (pName, lName) = ("%\(param.name).ptr", "%\(param.name).count")
-                paramDecls.append("\(param.mode == .mut ? "ptr" : "ptr readonly") \(pName)")
-                paramDecls.append("i64 \(lName)")
-                ir.locals[param.name] = LocalSlot(irName: pName, type: ty, isPointer: false, lenName: lName)
-            } else if param.mode == .mut {
-                let pName = "%\(param.name)"
-                paramDecls.append("ptr noalias \(pName)")
-                ir.locals[param.name] = LocalSlot(irName: pName, type: ty, isPointer: true, lenName: nil)
-            } else if let sName = structTypeName(ty), isConcreteStruct(sName, layouts: layouts) || enums[sName] != nil {
-                let (pName, tyIR) = ("%\(param.name).arg", llvmType(ty, layouts: layouts, enumLayouts: enums))
-                paramDecls.append("\(tyIR) \(pName)")
-                let slot = ir.fresh("\(param.name)_slot")
-                ir.emit("\(slot) = alloca \(tyIR)")
-                ir.emit("store \(tyIR) \(pName), ptr \(slot)")
-                ir.locals[param.name] = LocalSlot(irName: slot, type: ty, isPointer: true, lenName: nil)
-            } else {
-                let pName = "%\(param.name)"
-                paramDecls.append("\(llvmType(ty, layouts: layouts, enumLayouts: enums)) \(pName)")
-                ir.locals[param.name] = LocalSlot(irName: pName, type: ty, isPointer: false, lenName: nil)
-            }
-        }
-        return paramDecls
     }
 }

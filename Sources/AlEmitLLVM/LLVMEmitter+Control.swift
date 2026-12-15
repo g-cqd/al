@@ -190,6 +190,10 @@ extension LLVMEmitter {
     ) {
         if emitBufferBindingIfNeeded(name: name, val: val, into: &ir) {
             if let cur = ir.locals[name], case .span(let elemTy) = cur.type.unwrappedSecret, !cur.isPointer {
+                if !ir.reassignedBindings.contains(name) {
+                    // Handle is never reassigned (`var buf = StackBuf.alloc(N)`): keep direct SSA ptr+len.
+                    return
+                }
                 storeVarSpanSlot(name: name, ptr: cur.irName, len: cur.lenName ?? "0", elemTy: elemTy, into: &ir)
             }
             return
@@ -201,7 +205,11 @@ extension LLVMEmitter {
                 nil
             }
         if let (sPtr, sLen, elemTy) = emitSpanPair(val, expectedElemType: expectedSpanElem, into: &ir) {
-            storeVarSpanSlot(name: name, ptr: sPtr, len: sLen, elemTy: elemTy, into: &ir)
+            if !ir.reassignedBindings.contains(name) {
+                ir.locals[name] = LocalSlot(irName: sPtr, type: .span(elemTy), isPointer: false, lenName: sLen)
+            } else {
+                storeVarSpanSlot(name: name, ptr: sPtr, len: sLen, elemTy: elemTy, into: &ir)
+            }
             return
         }
         let ty = tyExpr.map(resolveTypeExpr) ?? inferExprType(val, ir: ir, hint: retType)

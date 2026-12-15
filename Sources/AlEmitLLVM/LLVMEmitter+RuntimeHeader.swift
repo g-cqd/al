@@ -15,6 +15,7 @@ extension LLVMEmitter {
         var needsTimingSafe: Bool = false
         var needsVolatileMemset: Bool = false
         var needsTrap: Bool = false
+        var needsUnlikelyBranchWeights: Bool = false
         var needsObjC: Bool = false
         var overflowIntrinsics: Set<String> = []
         var simdIntrinsics: Set<String> = []
@@ -90,7 +91,7 @@ extension LLVMEmitter {
             out += "declare void @llvm.memset.p0.i64(ptr nocapture writeonly, i8, i64, i1 immarg)\n\n"
         }
         if reqs.needsTrap {
-            out += "declare void @llvm.trap() noreturn nounwind\n\n"
+            out += "declare void @llvm.trap() noreturn nounwind cold\n\n"
         }
         return out
     }

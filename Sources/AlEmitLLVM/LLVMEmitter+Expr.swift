@@ -193,7 +193,12 @@ extension LLVMEmitter {
         let gep = ir.fresh("gep")
         let loaded = ir.fresh("elem")
         ir.emit("\(gep) = getelementptr inbounds \(elemStr), ptr \(basePtr), i64 \(idx64)")
-        ir.emit("\(loaded) = load \(elemStr), ptr \(gep)")
+        if let width = elemTy.portableBitWidth {
+            let align = AlEmitLLVMContracts.scalarByteStride(bitWidth: width)
+            ir.emit("\(loaded) = load \(elemStr), ptr \(gep), align \(align)")
+        } else {
+            ir.emit("\(loaded) = load \(elemStr), ptr \(gep)")
+        }
         return loaded
     }
 
@@ -408,9 +413,9 @@ extension LLVMEmitter {
         let dst = ir.fresh("op")
         if isFloat {
             switch op {
-                case .add, .addWrap: ir.emit("\(dst) = fadd \(tyStr) \(lVal), \(rVal)")
-                case .sub, .subWrap: ir.emit("\(dst) = fsub \(tyStr) \(lVal), \(rVal)")
-                case .mul, .mulWrap: ir.emit("\(dst) = fmul \(tyStr) \(lVal), \(rVal)")
+                case .add, .addWrap: ir.emit("\(dst) = fadd contract \(tyStr) \(lVal), \(rVal)")
+                case .sub, .subWrap: ir.emit("\(dst) = fsub contract \(tyStr) \(lVal), \(rVal)")
+                case .mul, .mulWrap: ir.emit("\(dst) = fmul contract \(tyStr) \(lVal), \(rVal)")
                 case .div: ir.emit("\(dst) = fdiv \(tyStr) \(lVal), \(rVal)")
                 case .mod: ir.emit("\(dst) = frem \(tyStr) \(lVal), \(rVal)")
                 case .eq, .equiv: ir.emit("\(dst) = fcmp oeq \(tyStr) \(lVal), \(rVal)")
@@ -419,7 +424,7 @@ extension LLVMEmitter {
                 case .le: ir.emit("\(dst) = fcmp ole \(tyStr) \(lVal), \(rVal)")
                 case .gt: ir.emit("\(dst) = fcmp ogt \(tyStr) \(lVal), \(rVal)")
                 case .ge: ir.emit("\(dst) = fcmp oge \(tyStr) \(lVal), \(rVal)")
-                default: ir.emit("\(dst) = fadd \(tyStr) \(lVal), \(rVal)")
+                default: ir.emit("\(dst) = fadd contract \(tyStr) \(lVal), \(rVal)")
             }
             return dst
         }

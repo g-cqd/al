@@ -193,6 +193,16 @@ public enum LinkerDriver {
         if inputs.contains(where: { $0.hasSuffix(".ll") }) {
             extraFlags.append("-Wno-override-module")
         }
+        if !isDevFast {
+            let envCPU = ProcessInfo.processInfo.environment["AL_TARGET_CPU"]
+            #if arch(arm64) && os(macOS)
+                let cpuFlag = envCPU == "portable" ? "apple-m1" : (envCPU ?? "native")
+                extraFlags.append("-mcpu=\(cpuFlag)")
+            #elseif arch(x86_64)
+                let cpuFlag = envCPU == "portable" ? "x86-64-v3" : (envCPU ?? "native")
+                extraFlags.append("-march=\(cpuFlag)")
+            #endif
+        }
         let (status, output) = runTool(clang, [optimization] + inputs + extraFlags + ["-o", outputPath])
         guard status == 0 else {
             throw LinkError("linker failed (exit \(status)): \(output)")

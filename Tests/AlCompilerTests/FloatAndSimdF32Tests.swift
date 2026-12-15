@@ -26,7 +26,7 @@ struct FloatAndSimdF32Tests {
         let checked = Checker.check(try Parser.parse(src))
         #expect(checked.isValid, "unexpected diagnostics: \(checked.diagnostics)")
         let ir = LLVMEmitter.emit(checked)
-        #expect(ir.contains("fmul float") && ir.contains("fadd float") && ir.contains("fneg double"))
+        #expect(ir.contains("fmul contract float") && ir.contains("fadd contract float") && ir.contains("fneg double"))
         let outcomes = try AlTestRunner.runTests(checked)
         #expect(outcomes.count == 1 && outcomes[0].passed)
     }

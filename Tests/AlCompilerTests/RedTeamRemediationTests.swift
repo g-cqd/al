@@ -56,7 +56,7 @@ struct RedTeamRemediationTests {
         #expect(checked.isValid, "unexpected errors: \(checked.diagnostics)")
         let darwinIR = LLVMEmitter.emit(checked, platform: .darwinArm64)
         // Non-mut `read(self)` MUST NOT mark `%self` `readonly` since it mutates `__al_actor_lock`!
-        #expect(darwinIR.contains("define i64 @Counter__read(ptr noalias %self)"))
+        #expect(darwinIR.contains("define i64 @Counter__read(ptr noalias nonnull nocapture %self)"))
         // Uses per-instance owner/depth fields rather than process-wide TLS `@__al_actor_depth_Counter`!
         #expect(!darwinIR.contains("@__al_actor_depth_Counter"))
         #expect(darwinIR.contains("load atomic i64, ptr %aown_p"))

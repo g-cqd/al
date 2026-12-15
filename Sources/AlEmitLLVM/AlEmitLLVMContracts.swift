@@ -242,6 +242,26 @@ public enum AlEmitLLVMContracts {
         (lhs ^ rhs) < 0
     }
 
+    /// **Target CPU Feature Baseline Theorem (`InProcessLLVM` / `PureLlvm`):**
+    /// Maps `(isMacOSArm64, isX86_64, isPortable)` to a baseline CPU tier that guarantees
+    /// hardware LSE atomics + SHA3 (`XAR`/`EOR3`) on macOS ARM64 (`apple-m1`) and AVX2/BMI2/FMA
+    /// on x86-64 (`x86-64-v3`). Returns: `0 = generic`, `1 = apple-m1`, `2 = x86-64-v3`.
+    @Pure
+    @Proof(.realizes, .smt2("portableTargetCPUTier"))
+    @Spec(
+        ensures: [
+            "result >= 0 && result <= 2",
+            "implies(isMacOSArm64, result == 1)",
+            "implies(!isMacOSArm64 && isX86_64, result == 2)",
+            "implies(!isMacOSArm64 && !isX86_64, result == 0)"
+        ]
+    )
+    public static func portableTargetCPUTier(isMacOSArm64: Bool, isX86_64: Bool) -> Int {
+        if isMacOSArm64 { return 1 }
+        if isX86_64 { return 2 }
+        return 0
+    }
+
     /// **Unsigned Checked-Add Wrap-Detection Theorem (`llvm.uadd.with.overflow`):**
     /// `(a &+ b) < a` holds iff the exact mathematical sum `a + b` exceeds `UInt64.max`.
     @Pure

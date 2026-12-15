@@ -80,6 +80,9 @@ extension LLVMEmitter {
         if !ctx.runtime.workerThunks.isEmpty {
             body += "\n" + ctx.runtime.workerThunks.joined(separator: "\n")
         }
+        if ctx.runtime.needsUnlikelyBranchWeights {
+            body += "\n!9 = !{!\"branch_weights\", i32 2000, i32 1}\n"
+        }
         return header + body
     }
 

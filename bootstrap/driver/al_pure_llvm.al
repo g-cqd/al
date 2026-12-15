@@ -66,7 +66,9 @@ pub struct PureLlvm {
     }
 
     private fun cpuForTarget(_ targetCode: u32) -> Str {
-        targetCode == 1 ? "x86-64-v3" : "generic"
+        if targetCode == 1 { return "x86-64-v3" }
+        if targetCode == 2 { return "generic" }
+        "apple-m1"
     }
 
     private fun featuresForTarget(_ targetCode: u32) -> Str {
@@ -81,9 +83,22 @@ pub struct PureLlvm {
         "default<O2>"
     }
 
-    private fun runOptPasses(_ lib: Str, modVal: u64, tmVal: u64, _ passes: Str) -> bool {
+    private fun configurePassBuilder(_ lib: Str, pbo: u64, optLevel: u32) {
+        if optLevel < 2 { return }
+        let s1: Str = dlsym(lib, "LLVMPassBuilderOptionsSetLoopInterleaving")
+        let s2: Str = dlsym(lib, "LLVMPassBuilderOptionsSetLoopVectorization")
+        let s3: Str = dlsym(lib, "LLVMPassBuilderOptionsSetSLPVectorization")
+        let s4: Str = dlsym(lib, "LLVMPassBuilderOptionsSetLoopUnrolling")
+        if RawBuf.pointerToU64(s1) != 0 { let _r1: u64 = RawBuf.call2(s1, pbo, 1) }
+        if RawBuf.pointerToU64(s2) != 0 { let _r2: u64 = RawBuf.call2(s2, pbo, 1) }
+        if RawBuf.pointerToU64(s3) != 0 { let _r3: u64 = RawBuf.call2(s3, pbo, 1) }
+        if RawBuf.pointerToU64(s4) != 0 { let _r4: u64 = RawBuf.call2(s4, pbo, 1) }
+    }
+
+    private fun runOptPasses(_ lib: Str, modVal: u64, tmVal: u64, optLevel: u32, _ passes: Str) -> bool {
         if RawBuf.str_byte(passes, at: 0) == 0 { return true }
         let pbo: u64 = RawBuf.call0(dlsym(lib, "LLVMCreatePassBuilderOptions"))
+        PureLlvm.configurePassBuilder(lib, pbo: pbo, optLevel: optLevel)
         let err: u64 = RawBuf.call4(
             dlsym(lib, "LLVMRunPasses"), modVal, RawBuf.pointerToU64(passes), tmVal, pbo
         )
@@ -168,7 +183,7 @@ pub struct PureLlvm {
         let _st: u64 = RawBuf.call2(dlsym(lib, "LLVMSetTarget"), modVal, triple)
         let _sd: u64 = RawBuf.call2(dlsym(lib, "LLVMSetDataLayout"), modVal, dl)
         let _dm1: u64 = RawBuf.call1(dlsym(lib, "LLVMDisposeMessage"), dl)
-        if !PureLlvm.runOptPasses(lib, modVal: modVal, tmVal: tm, PureLlvm.optPassForLevel(level)) {
+        if !PureLlvm.runOptPasses(lib, modVal: modVal, tmVal: tm, optLevel: level, PureLlvm.optPassForLevel(level)) {
             let _dtm0: u64 = RawBuf.call1(dlsym(lib, "LLVMDisposeTargetMachine"), tm)
             return 23
         }

@@ -63,6 +63,7 @@ public enum InProcessLLVM {
         typealias DisposeTMFn = @convention(c) (OpaquePointer?) -> Void
         typealias CreatePBOptsFn = @convention(c) () -> OpaquePointer?
         typealias DisposePBOptsFn = @convention(c) (OpaquePointer?) -> Void
+        typealias PBOptsSetBoolFn = @convention(c) (OpaquePointer?, Int32) -> Void
         typealias RunPassesFn =
             @convention(c) (
                 OpaquePointer?, UnsafePointer<CChar>?, OpaquePointer?, OpaquePointer?
@@ -83,12 +84,20 @@ public enum InProcessLLVM {
         let parseIR: ParseIRFn
         let moduleDispose: ModuleDisposeFn
         let getDefaultTriple: GetTripleFn
+        let getHostCPUName: GetTripleFn?
+        let getHostCPUFeatures: GetTripleFn?
         let disposeMessage: DisposeMsgFn
         let getTargetFromTriple: GetTargetFn
         let createTargetMachine: CreateTMFn
         let disposeTargetMachine: DisposeTMFn
         let createPassBuilderOptions: CreatePBOptsFn
         let disposePassBuilderOptions: DisposePBOptsFn
+        let setLoopInterleaving: PBOptsSetBoolFn?
+        let setLoopVectorization: PBOptsSetBoolFn?
+        let setSLPVectorization: PBOptsSetBoolFn?
+        let setLoopUnrolling: PBOptsSetBoolFn?
+        let setCallGraphProfile: PBOptsSetBoolFn?
+        let setMergeFunctions: PBOptsSetBoolFn?
         let runPasses: RunPassesFn
         let getErrorMessage: GetErrMsgFn
         let disposeErrorMessage: DisposeErrMsgFn
@@ -140,12 +149,20 @@ public enum InProcessLLVM {
             self.parseIR = parseIR
             self.moduleDispose = moduleDispose
             self.getDefaultTriple = getDefaultTriple
+            self.getHostCPUName = sym("LLVMGetHostCPUName", as: GetTripleFn.self)
+            self.getHostCPUFeatures = sym("LLVMGetHostCPUFeatures", as: GetTripleFn.self)
             self.disposeMessage = disposeMessage
             self.getTargetFromTriple = getTargetFromTriple
             self.createTargetMachine = createTargetMachine
             self.disposeTargetMachine = disposeTargetMachine
             self.createPassBuilderOptions = createPassBuilderOptions
             self.disposePassBuilderOptions = disposePassBuilderOptions
+            self.setLoopInterleaving = sym("LLVMPassBuilderOptionsSetLoopInterleaving", as: PBOptsSetBoolFn.self)
+            self.setLoopVectorization = sym("LLVMPassBuilderOptionsSetLoopVectorization", as: PBOptsSetBoolFn.self)
+            self.setSLPVectorization = sym("LLVMPassBuilderOptionsSetSLPVectorization", as: PBOptsSetBoolFn.self)
+            self.setLoopUnrolling = sym("LLVMPassBuilderOptionsSetLoopUnrolling", as: PBOptsSetBoolFn.self)
+            self.setCallGraphProfile = sym("LLVMPassBuilderOptionsSetCallGraphProfile", as: PBOptsSetBoolFn.self)
+            self.setMergeFunctions = sym("LLVMPassBuilderOptionsSetMergeFunctions", as: PBOptsSetBoolFn.self)
             self.runPasses = runPasses
             self.getErrorMessage = getErrorMessage
             self.disposeErrorMessage = disposeErrorMessage
@@ -290,27 +307,82 @@ extension InProcessLLVM {
         }
 
         let (optLevel, passPipeline) = mapOptimization(opt)
+        let (cpuName, featureStr) = resolveTargetCPUAndFeatures(api: api)
         // reloc = 2 (LLVMRelocPIC), codeModel = 0 (LLVMCodeModelDefault)
-        guard let tm = api.createTargetMachine(target, rawTriple, "generic", "", optLevel, 2, 0) else {
-            throw LinkError("LLVMCreateTargetMachine failed")
+        let tm: OpaquePointer? = cpuName.withCString { cpuPtr in
+            featureStr.withCString { featPtr in
+                api.createTargetMachine(target, rawTriple, cpuPtr, featPtr, optLevel, 2, 0)
+            }
+        }
+        guard let tm else {
+            throw LinkError("LLVMCreateTargetMachine(cpu=\(cpuName)) failed")
         }
         defer { api.disposeTargetMachine(tm) }
 
-        try runPassesIfNeeded(api: api, module: mod, targetMachine: tm, pipeline: passPipeline)
+        try runPassesIfNeeded(api: api, module: mod, targetMachine: tm, pipeline: passPipeline, optLevel: optLevel)
         try emitModuleOutput(api: api, module: mod, targetMachine: tm, job: job)
+    }
+
+    /// Resolves host target CPU and subtarget feature string for LLVM codegen.
+    ///
+    /// - Respects `AL_TARGET_CPU` (`"portable"` selects `"apple-m1"` on macOS ARM64 / `"x86-64-v3"` on x86_64;
+    ///   any other non-empty value overrides the CPU directly).
+    /// - Default (native): queries `LLVMGetHostCPUName()` + `LLVMGetHostCPUFeatures()` so Apple Silicon hosts
+    ///   get their exact scheduling model (`apple-m1`/`apple-m2`/`apple-m3`/`apple-m4`, LSE atomics, SHA3 `XAR`/`EOR3`,
+    ///   FP16, dotprod) and x86-64 hosts get native AVX2/BMI2/FMA.
+    private static func resolveTargetCPUAndFeatures(api: API) -> (cpu: String, features: String) {
+        if let envCPU = ProcessInfo.processInfo.environment["AL_TARGET_CPU"], !envCPU.isEmpty {
+            if envCPU == "portable" {
+                #if arch(arm64) && os(macOS)
+                    return ("apple-m1", "")
+                #elseif arch(x86_64)
+                    return ("x86-64-v3", "")
+                #else
+                    return ("generic", "")
+                #endif
+            }
+            let envFeat = ProcessInfo.processInfo.environment["AL_TARGET_FEATURES"] ?? ""
+            return (envCPU, envFeat)
+        }
+        var cpu = "generic"
+        if let rawCPU = api.getHostCPUName?() {
+            defer { api.disposeMessage(rawCPU) }
+            let detected = String(cString: rawCPU)
+            if !detected.isEmpty { cpu = detected }
+        }
+        #if arch(arm64) && os(macOS)
+            if cpu == "generic" { cpu = "apple-m1" }
+        #endif
+        var features = ""
+        if let rawFeat = api.getHostCPUFeatures?() {
+            defer { api.disposeMessage(rawFeat) }
+            features = String(cString: rawFeat)
+        }
+        return (cpu, features)
     }
 
     private static func runPassesIfNeeded(
         api: API,
         module: OpaquePointer,
         targetMachine: OpaquePointer,
-        pipeline: String?
+        pipeline: String?,
+        optLevel: Int32
     ) throws(LinkError) {
         guard let pipeline else { return }
         guard let pbOpts = api.createPassBuilderOptions() else {
             throw LinkError("LLVMCreatePassBuilderOptions failed")
         }
         defer { api.disposePassBuilderOptions(pbOpts) }
+        if optLevel >= 2 {
+            api.setLoopInterleaving?(pbOpts, 1)
+            api.setLoopVectorization?(pbOpts, 1)
+            api.setSLPVectorization?(pbOpts, 1)
+            api.setLoopUnrolling?(pbOpts, 1)
+            api.setCallGraphProfile?(pbOpts, 1)
+            if optLevel >= 3 {
+                api.setMergeFunctions?(pbOpts, 1)
+            }
+        }
         if let llvmErr = pipeline.withCString({ api.runPasses(module, $0, targetMachine, pbOpts) }) {
             let raw = api.getErrorMessage(llvmErr)
             let msg = raw.map { String(cString: $0) } ?? "LLVMRunPasses failed"
