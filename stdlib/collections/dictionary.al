@@ -28,7 +28,7 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
     }
 
     private fun hashKey(_ key: K, seed0: u64, seed1: u64) -> u64 {
-        var hasher: Hasher = Hasher.keyed(k0: seed0, k1: seed1)
+        var hasher: Hasher = Hasher(k0: seed0, k1: seed1)
         key.hash(into: mut hasher)
         hasher.finalize()
     }

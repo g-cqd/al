@@ -115,7 +115,7 @@ pub struct AsyncLatch: Equatable, ExpressibleByIntegerLiteral {
     }
 
     /// Constructs a stateful countdown latch with `count` initial arrivals.
-    pub fun create(_ count: u32) -> AsyncLatch
+    pub init(_ count: u32)
     spec {
         ensures result.remaining == count
     } {

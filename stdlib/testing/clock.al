@@ -166,7 +166,7 @@ pub struct TestClock: ControllableClock {
     }
 
     /// Constructs a fresh `TestClock` starting at `initial_ns`.
-    pub fun create(nowNanoseconds initialNanoseconds: u64) -> TestClock
+    pub init(nowNanoseconds initialNanoseconds: u64)
     spec {
         ensures result.nowNanoseconds == initialNanoseconds
         ensures result.registrations == 0
@@ -225,7 +225,7 @@ suite "ClockSource, ControllableClock & TestClock" {
     }
 
     test "Stateful TestClock instance advances time and tracks counted vs untracked sleepers" {
-        var clk: TestClock = TestClock.create(nowNanoseconds: 1_000_000)
+        var clk: TestClock = TestClock(nowNanoseconds: 1_000_000)
         let t1: u64 = clk.advanceBy(500_000)
         let r1: u64 = clk.parkSleeper(counted: true)
         let r2: u64 = clk.parkSleeper(counted: false)

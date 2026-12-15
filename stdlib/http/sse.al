@@ -115,7 +115,7 @@ pub struct SupervisionTree {
     pub var totalRestarts: u64
     pub var draining: bool
 
-    pub fun create(strategy: u8, childCount: u8, maxRestarts: u32, periodNs: u64, nowNs: u64) -> SupervisionTree
+    pub init(strategy: u8, childCount: u8, maxRestarts: u32, periodNs: u64, nowNs: u64)
     spec {
         effects no_alloc, no_recursion
         requires strategy <= 2 && childCount >= 1 && childCount <= 64 && maxRestarts >= 1 && periodNs >= 1
@@ -162,7 +162,7 @@ pub struct SeamDrainCoordinator {
     pub var drainingGeneration: u64
     pub var drainingInFlight: u64
 
-    pub fun create() -> SeamDrainCoordinator
+    pub init()
     spec {
         effects no_alloc, no_recursion
         ensures result.activeGeneration == 1 && result.activeInFlight == 0 && result.drainingInFlight == 0
@@ -211,12 +211,12 @@ test "SSECodec prevents injection & splits multiline data; SupervisionTree & Sea
     let w1: usize = SSECodec.encodeEvent(mut out, "update", eventLen: 6, "42", idLen: 2, "line1\nline2", dataLen: 11)
     let injRej: usize = SSECodec.encodeEvent(mut out, "bad\nevent", eventLen: 9, "1", idLen: 1, "x", dataLen: 1)
 
-    var rfo: SupervisionTree = SupervisionTree.create(strategy: SupervisionStrategy.restForOne(), childCount: 4, maxRestarts: 2, periodNs: 1000, nowNs: 0)
+    var rfo: SupervisionTree = SupervisionTree(strategy: SupervisionStrategy.restForOne(), childCount: 4, maxRestarts: 2, periodNs: 1000, nowNs: 0)
     let m1: u64 = rfo.restartMaskOnCrash(failedChild: 1, nowNs: 10)
     let m2: u64 = rfo.restartMaskOnCrash(failedChild: 2, nowNs: 20)
     let m3: u64 = rfo.restartMaskOnCrash(failedChild: 0, nowNs: 30)
 
-    var drain: SeamDrainCoordinator = SeamDrainCoordinator.create()
+    var drain: SeamDrainCoordinator = SeamDrainCoordinator()
     let g1: u64 = drain.enterRequest()
     let reloaded: bool = drain.beginReload()
     let secondBlocked: bool = !drain.beginReload()

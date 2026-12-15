@@ -20,7 +20,7 @@ pub struct Vec<T> {
     pub fun reset(mut self) spec { ensures self.elementCount == 0 } { self.elementCount = 0 }
 
     /// Creates an empty vector metadata cursor over a backing `Span<T>` of `capacity` elements.
-    pub fun create(capacity: usize) -> Vec<T>
+    pub init(capacity: usize)
     spec {
         ensures result.elementCount == 0
         ensures result.cap == capacity
@@ -122,20 +122,20 @@ suite "Generic Vec<T> Monomorphization & Typed throws(VecError)" {
 
     throws test "Generic Vec<u64>, Vec<u32>, and Vec<f32> monomorphize, push, reverse, pop & throw VecError" {
         var b64 = Span<u64>(heap: 8)
-        var v64: Vec<u64> = Vec<u64>.create(capacity: 8)
+        var v64: Vec<u64> = Vec<u64>(capacity: 8)
         for i in 1..6 { try v64.push(mut b64, (i * 10) as u64) }
         v64.reverse(mut b64)
         let last64: u64 = try v64.pop(b64)
         let first64: u64 = try v64.get(b64, at: 0)
 
         var b32 = Span<u32>(capacity: 4)
-        var v32: Vec<u32> = Vec<u32>.create(capacity: 4)
+        var v32: Vec<u32> = Vec<u32>(capacity: 4)
         try v32.push(mut b32, 7)
         try v32.push(mut b32, 99)
         let second32: u32 = try v32.get(b32, at: 1)
 
         var bf32 = Span<f32>(capacity: 4)
-        var vf32: Vec<f32> = Vec<f32>.create(capacity: 4)
+        var vf32: Vec<f32> = Vec<f32>(capacity: 4)
         try vf32.push(mut bf32, 2.5)
         try vf32.push(mut bf32, 7.5)
         let sumF32: f32 = (try vf32.get(bf32, at: 0)) + (try vf32.get(bf32, at: 1))

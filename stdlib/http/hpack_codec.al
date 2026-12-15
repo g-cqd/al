@@ -267,7 +267,7 @@ test "HPACKCodec decodes RFC 7541 Appendix C.4.1 Huffman GET request, indexes in
     wPos = wPos +% HPACKEncoder.encodeLiteralIndexedName(mut wire, at: wPos, mode: 0, nameIndex: 1, value: "www.example.com", useHuffman: true)
     wPos = wPos +% HPACKEncoder.encodeIndexed(mut wire, at: wPos, index: 62)
 
-    var dynTable: HPACKDynamicTable = HPACKDynamicTable.make(capacity: 16, maximumBytes: 4096)
+    var dynTable: HPACKDynamicTable = HPACKDynamicTable(capacity: 16, maximumBytes: 4096)
     var dynSizes = Span<u32>(capacity: 16)
     var dynMeta = Span<u32>(capacity: 64)
     var dynBytes = Span<u8>(capacity: 1024)
@@ -278,7 +278,7 @@ test "HPACKCodec decodes RFC 7541 Appendix C.4.1 Huffman GET request, indexes in
     let h4ValOff: usize = headerMeta[4 * 5 + 2] as usize
     let authValOk: bool = headerMeta[4 * 5 + 1] == 10 && headerMeta[4 * 5 + 3] == 15
         && arena[h4ValOff] == 119 && arena[h4ValOff + 4] == 101 && arena[h4ValOff + 14] == 109
-    var dynTable2: HPACKDynamicTable = HPACKDynamicTable.make(capacity: 16, maximumBytes: 4096)
+    var dynTable2: HPACKDynamicTable = HPACKDynamicTable(capacity: 16, maximumBytes: 4096)
     let bombBlocked: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(wire, HPACKDecodeLimits(wireLength: wPos, protocolMaxTableSize: 4096, maxHeaderListSize: 128, dynByteCursorIn: 0), mut dynTable2, mut dynSizes, mut dynMeta, mut dynBytes, mut headerMeta, mut arena)
     var badUpd = Span<u8>(capacity: 8)
     badUpd[0] = 0x82

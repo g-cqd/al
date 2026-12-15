@@ -210,7 +210,7 @@ struct HTTP2AndStdlibHardeningTests {
             use al.std.http.hpack_huffman
 
             test "RT-17 #1 & #2: ring wrap FIFO eviction & partial dynamic table shrink" {
-                var tbl: HPACKDynamicTable = HPACKDynamicTable.make(capacity: 16, maximumBytes: 4096)
+                var tbl: HPACKDynamicTable = HPACKDynamicTable(capacity: 16, maximumBytes: 4096)
                 var sizes = Span<u32>(capacity: 16); var meta = Span<u32>(capacity: 64); var bytes = Span<u8>(capacity: 64)
                 var arena = Span<u8>(capacity: 64)
                 for i in 0..64 { arena[i] = 65 }
@@ -226,7 +226,7 @@ struct HTTP2AndStdlibHardeningTests {
                 var outTmp = Span<u8>(capacity: 64)
                 let wrapSafe: bool = !HPACKStore.writeTableField(63, wantValue: false, tbl, meta, bytes, mut outTmp, at: 0).ok
 
-                var tbl2: HPACKDynamicTable = HPACKDynamicTable.make(capacity: 16, maximumBytes: 4096)
+                var tbl2: HPACKDynamicTable = HPACKDynamicTable(capacity: 16, maximumBytes: 4096)
                 var sizes2 = Span<u32>(capacity: 16); var meta2 = Span<u32>(capacity: 64); var bytes2 = Span<u8>(capacity: 256)
                 var hdrMeta = Span<u32>(capacity: 80); var decArena = Span<u8>(capacity: 256)
                 var w1 = Span<u8>(capacity: 64)
@@ -259,13 +259,13 @@ struct HTTP2AndStdlibHardeningTests {
             use al.std.http.h2_headers
 
             test "RT-17 #3-#5: client response HEADERS, PUSH_PROMISE reject & H2 smuggling reject" {
-                var cli: HTTP2Connection = HTTP2Connection.create(isServer: false, maxConcurrentStreams: 64, maxResetsAllowed: 8)
+                var cli: HTTP2Connection = HTTP2Connection(isServer: false, maxConcurrentStreams: 64, maxResetsAllowed: 8)
                 var fBuf = Span<u8>(capacity: 32)
                 HTTP2Codec.encodeHeader(mut fBuf, at: 0, hdr: HTTP2FrameHeader(length: 1, frameType: HTTP2FrameType.headers(), flags: HTTP2Flags.endHeaders(), streamIdentifier: 1))
                 fBuf[9] = 0x88
                 let clientHeadersOk: bool = cli.validateIncomingFrame(fBuf, at: 0, available: 10).ok
 
-                var srv: HTTP2Connection = HTTP2Connection.create(isServer: true, maxConcurrentStreams: 64, maxResetsAllowed: 8)
+                var srv: HTTP2Connection = HTTP2Connection(isServer: true, maxConcurrentStreams: 64, maxResetsAllowed: 8)
                 HTTP2Codec.encodeHeader(mut fBuf, at: 0, hdr: HTTP2FrameHeader(length: 5, frameType: HTTP2FrameType.pushPromise(), flags: 0, streamIdentifier: 1))
                 let pushCheck: HTTP2FrameCheck = srv.validateIncomingFrame(fBuf, at: 0, available: 14)
                 let pushBlocked: bool = !pushCheck.ok && pushCheck.errorCode == HTTP2ErrorCode.protocolError()

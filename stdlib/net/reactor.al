@@ -221,7 +221,7 @@ pub linear struct KqueueReactor: Releasable {
 
     pub fun rawFileDescriptor(self) -> i32 spec { ensures result == self.kqueueDescriptor } { self.kqueueDescriptor }
 
-    pub fun create() throws(ReactorError) -> KqueueReactor
+    pub init() throws(ReactorError)
     spec { effects no_alloc, no_recursion } {
         let descriptor: i32 = kqueue()
         if descriptor < 0 { throw .kqueueFailed }
@@ -298,7 +298,7 @@ pub linear struct KqueueReactor: Releasable {
 test "KqueueReactor accepts and echoes loopback TCP via raw Span<u8> syscalls" {
     var succeeded: bool = false
     do {
-        let reactor: KqueueReactor = try KqueueReactor.create()
+        let reactor: KqueueReactor = try KqueueReactor()
         var boundPort = Span<u32>(capacity: 1)
         let listenFileDescriptor: i32 = try Reactor.listenLoopback(port: 0, backlog: 64, mut boundPort)
         defer { Reactor.closeFileDescriptor(listenFileDescriptor) }

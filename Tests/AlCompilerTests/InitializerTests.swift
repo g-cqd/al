@@ -202,4 +202,47 @@ struct InitializerTests {
         #expect(diags.contains { $0.contains("initializers are not supported on enums") }, "\(diags)")
         #expect(diags.contains { $0.contains("'Positive' has no initializer 'init(wrong:)'") }, "\(diags)")
     }
+
+    @Test("A caller sees the fields an initializer constructed, exactly: true facts prove, false ones are refuted")
+    func initializerResultFieldsReachCallers() throws {
+        let src = """
+            proven mod probe.fields
+            pub struct Millimeters {
+                let value: u64
+                pub init(_ mm: u64)
+                spec {
+                    requires mm <= 1_000_000_000
+                    ensures result.value == mm
+                } {
+                    Self(value: mm)
+                }
+                pub fun raw(self) -> u64
+                spec {
+                    ensures result == self.value
+                } {
+                    self.value
+                }
+            }
+            pub fun viaBinding(_ m: u64) -> u64
+            spec {
+                requires m <= 1_000_000
+                ensures result == m * 1_000
+            } {
+                let mm: Millimeters = Millimeters(m * 1_000)
+                mm.raw()
+            }
+            pub fun viaReturn(_ m: u64) -> Millimeters
+            spec {
+                requires m <= 1_000_000
+                ensures result.value == m * FACTOR
+            } {
+                Millimeters(m * 1_000)
+            }
+            """
+        let good = Verifier.verify(Checker.check(try Parser.parse(src.replacing("FACTOR", with: "1_000"))))
+        #expect(good.allProven, "\(good.receipts.map { "\($0.functionName): \($0.status)" })")
+        let bad = Verifier.verify(Checker.check(try Parser.parse(src.replacing("FACTOR", with: "1_001"))))
+        let failed = bad.receipts.filter { $0.status != .proven }.map(\.functionName)
+        #expect(failed == ["viaReturn"], "\(failed)")
+    }
 }

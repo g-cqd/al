@@ -278,7 +278,12 @@ extension Verifier {
                     let structTy: AlType = .structType(sName)
                     let lowered = lowerExpr(val, env: env, ctx: &ctx, hint: structTy)
                     env[name] = SMTBinding(smt: lowered, type: structTy)
+                    let known = ctx.structResults[lowered] ?? [:]
                     for field in layout.fields {
+                        if let binding = known[field.name] {
+                            env["\(name).\(field.name)"] = binding
+                            continue
+                        }
                         let fSym = ctx.havoc(field.type, prefix: "\(name)_\(field.name)")
                         env["\(name).\(field.name)"] = SMTBinding(smt: fSym, type: field.type)
                     }

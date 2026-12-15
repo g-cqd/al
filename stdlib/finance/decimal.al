@@ -92,7 +92,7 @@ pub struct Decimal64: Comparable, Hashable, ExpressibleByIntegerLiteral {
     /// Constructs a [[Decimal64]] from whole units and fractional ticks (`0..9_999`).
     ///
     /// @req(FIN-001)
-    pub fun fromParts(units: i64, fracTicks: i64) -> Decimal64
+    pub init(units: i64, fracTicks: i64)
     spec {
         effects no_alloc, no_recursion
         requires units >= -100_000_000_000 && units <= 100_000_000_000
@@ -207,7 +207,7 @@ pub struct LedgerPair {
     /// Creates a two-account ledger snapshot.
     ///
     /// @req(FIN-005)
-    pub fun create(fromBalance: u64, toBalance: u64) -> LedgerPair
+    pub init(fromBalance: u64, toBalance: u64)
     spec {
         effects no_alloc, no_recursion
         ensures result.fromBalance == fromBalance
@@ -235,8 +235,8 @@ pub struct LedgerPair {
 
 suite "Exact Financial Decimal64 & Double-Entry Ledger Conservation" {
     throws test "Decimal64 exact addition, subtraction, banker's rounding & penny-exact split" {
-        let d: Decimal64 = Decimal64.fromParts(units: 12, fracTicks: 3456)
-        let d2: Decimal64 = Decimal64.fromParts(units: 0, fracTicks: 6544)
+        let d: Decimal64 = Decimal64(units: 12, fracTicks: 3456)
+        let d2: Decimal64 = Decimal64(units: 0, fracTicks: 6544)
         let decimalSum: Decimal64 = d + d2
         let s: i64 = try Decimal64.add(d.rawTicks(), 6544)
         let diff: i64 = try Decimal64.sub(s, 10_000)
@@ -246,9 +246,9 @@ suite "Exact Financial Decimal64 & Double-Entry Ledger Conservation" {
         let floored: u32 = Decimal64.multiplyBasisPointsFloor(5, bps: 5_000)
         let q: u32 = Decimal64.splitShare(100_00, parts: 3)
         let r: u32 = Decimal64.splitRemainder(100_00, parts: 3)
-        var hd1: Hasher = Hasher.keyed(k0: 7, k1: 9)
+        var hd1: Hasher = Hasher(k0: 7, k1: 9)
         d.hash(into: mut hd1)
-        var hd2: Hasher = Hasher.keyed(k0: 7, k1: 9)
+        var hd2: Hasher = Hasher(k0: 7, k1: 9)
         d.hash(into: mut hd2)
         Decimal64.scale() == 10_000
             && s == 130_000
@@ -264,7 +264,7 @@ suite "Exact Financial Decimal64 & Double-Entry Ledger Conservation" {
     }
 
     test "LedgerPair transfer strictly conserves total balance across accounts" {
-        var pair: LedgerPair = LedgerPair.create(fromBalance: 500_0000, toBalance: 250_0000)
+        var pair: LedgerPair = LedgerPair(fromBalance: 500_0000, toBalance: 250_0000)
         let total: u64 = pair.transferConserved(amount: 125_0000)
         total == 750_0000 && pair.fromBalance == 375_0000 && pair.toBalance == 375_0000
     }

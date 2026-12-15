@@ -26,6 +26,9 @@ public enum Verifier {
         var safetyObligations: [SMTObligation] = []
         var pathGuard: [String] = []
         var spanLengths: [String: String] = [:]
+        /// Field bindings of struct values returned by inlined calls, keyed by the call's unique value symbol, so
+        /// `let p: Port = Port(n)` and `return Port(n)` see the fields the callee constructed.
+        var structResults: [String: [String: SMTBinding]] = [:]
         var spanElemTypes: [String: AlType] = [:]
         var spanArrays: [String: String] = [:]
         /// Maps derived slice variables (`let win = buf[lo..hi]`) to their root span and symbolic `lo` offset

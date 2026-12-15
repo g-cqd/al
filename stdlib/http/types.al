@@ -151,7 +151,7 @@ pub struct RollingRateBudget {
     pub var currentCount: u32
     pub var previousCount: u32
 
-    pub fun make(limitPerWindow: u32, windowNanoseconds: u64, nowNanoseconds: u64) -> RollingRateBudget
+    pub init(limitPerWindow: u32, windowNanoseconds: u64, nowNanoseconds: u64)
     spec {
         effects no_alloc, no_recursion
         requires limitPerWindow >= 1 && windowNanoseconds >= 1
@@ -202,7 +202,7 @@ test "HttpMethod SWAR parser and RollingRateBudget flood defense" {
     let m1: u8 = HTTPMethod.parse(b, offset: 0, length: 3)
     let m2: u8 = HTTPMethod.parse(b, offset: 3, length: 4)
 
-    var budget: RollingRateBudget = RollingRateBudget.make(limitPerWindow: 2, windowNanoseconds: 1_000, nowNanoseconds: 100)
+    var budget: RollingRateBudget = RollingRateBudget(limitPerWindow: 2, windowNanoseconds: 1_000, nowNanoseconds: 100)
     let a1: bool = budget.consume(cost: 1, nowNanoseconds: 200)
     let a2: bool = budget.consume(cost: 1, nowNanoseconds: 300)
     let a3: bool = !budget.consume(cost: 1, nowNanoseconds: 400) // exceeded!

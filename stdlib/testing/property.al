@@ -58,7 +58,7 @@ pub struct SplitMix64: RandomSource {
     ///
     /// @param seed Initial 64-bit seed value.
     /// @returns Seeded [[SplitMix64]] generator.
-    pub fun create(seed: u64) -> SplitMix64
+    pub init(seed: u64)
     spec { ensures result.state == seed } {
         SplitMix64(state: seed)
     }
@@ -86,7 +86,7 @@ pub struct FixedRandom: RandomSource {
     ///
     /// @param value Constant `u64` value returned by each draw.
     /// @returns Initialized [[FixedRandom]] with `draws == 0`.
-    pub fun create(_ value: u64) -> FixedRandom
+    pub init(_ value: u64)
     spec {
         ensures result.fixedValue == value
         ensures result.draws == 0
@@ -120,8 +120,8 @@ pub struct FixedRandom: RandomSource {
 
 suite "RandomSource, SplitMix64 & FixedRandom" {
     test "SplitMix64 is seed-reproducible and stays in masked bounds" for seed in [1, 42, 1337] {
-        var rng1: SplitMix64 = SplitMix64.create(seed: seed as u64)
-        var rng2: SplitMix64 = SplitMix64.create(seed: seed as u64)
+        var rng1: SplitMix64 = SplitMix64(seed: seed as u64)
+        var rng2: SplitMix64 = SplitMix64(seed: seed as u64)
         let r1: u64 = rng1.next()
         let r2: u64 = rng2.next()
         let bounded: u32 = SplitMix64.sampleMasked(r1 as u32, lo: 10, mask: 15)
@@ -129,7 +129,7 @@ suite "RandomSource, SplitMix64 & FixedRandom" {
     }
 
     test "FixedRandom test double records draw counts and satisfies RandomSource law" {
-        var fixed: FixedRandom = FixedRandom.create(0xFFFF)
+        var fixed: FixedRandom = FixedRandom(0xFFFF)
         let v1: u64 = fixed.draw()
         let v2: u64 = fixed.draw()
         FixedRandom.isDeterministic()

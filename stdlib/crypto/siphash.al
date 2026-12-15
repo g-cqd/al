@@ -9,7 +9,7 @@ pub struct SipState {
     var v3: u64
 
     /// Initial lanes for the 128-bit key `(k0, k1)` (little-endian halves of the key bytes).
-    pub fun keyed(k0: u64, k1: u64) -> SipState
+    pub init(k0: u64, k1: u64)
     spec {
         effects no_alloc, no_recursion
         ensures result.v0 == (k0 ^ 0x736f6d6570736575)
@@ -98,7 +98,7 @@ pub struct SipHash {
         requires count <= msg.count && count <= 1_000_000_000
         requires cRounds >= 1 && cRounds <= 8 && dRounds >= 1 && dRounds <= 8
     } {
-        var st: SipState = SipState.keyed(k0: k0, k1: k1)
+        var st: SipState = SipState(k0: k0, k1: k1)
         var off: usize = 0
         for off + 8 <= count
         invariant off <= count
@@ -138,7 +138,7 @@ pub struct SipHash {
     spec {
         effects no_alloc, no_recursion
     } {
-        var st: SipState = SipState.keyed(k0: k0, k1: k1)
+        var st: SipState = SipState(k0: k0, k1: k1)
         st.absorb(x, rounds: 1)
         st.absorb(0x0800000000000000, rounds: 1)
         st.finish(rounds: 3)

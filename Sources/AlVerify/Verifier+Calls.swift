@@ -148,6 +148,9 @@ extension Verifier {
                 ctx.addSafety(name: "callee_requires_\(safeKey)", condition: reqSMT)
             }
         }
+        if let structValue = registerStructResult(entry: entry, subEnv: subEnv, ctx: &ctx) {
+            return (structValue, subEnv)
+        }
         return (res, subEnv)
     }
 
@@ -537,17 +540,5 @@ extension Verifier {
         }
         ctx.enclosingType = prevEnc
         return resSym
-    }
-
-    /// Byte length of a string literal or element count of an array literal, as passed to a `Span<T>` parameter.
-    static func literalSpanCount(_ expr: Expr) -> Int? {
-        switch expr {
-            case .stringLit(let raw):
-                return StringLiteral.byteCount(raw)
-            case .arrayLit(let elems):
-                return elems.count
-            default:
-                return nil
-        }
     }
 }

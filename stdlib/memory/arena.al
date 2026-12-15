@@ -14,7 +14,7 @@ pub struct BumpArena: ExpressibleByIntegerLiteral {
     var cursor: usize
 
     /// Initializes a [[BumpArena]] directly from a capacity (`var a = BumpArena(capacity: 256)`).
-    pub fun create(capacity: usize) -> BumpArena
+    pub init(capacity: usize)
     spec { ensures result.capacityWords == capacity && result.cursor == 0 } {
         BumpArena(capacityWords: capacity, cursor: 0)
     }
@@ -57,7 +57,7 @@ pub struct BumpArena: ExpressibleByIntegerLiteral {
     }
 
     /// Creates a bump cursor over `capacity_words`.
-    pub fun create(capacityWords: usize) -> BumpArena
+    pub init(capacityWords: usize)
     spec {
         ensures result.capacityWords == capacityWords
         ensures result.cursor == 0
@@ -115,7 +115,7 @@ pub struct Rooted<T> {
     /// @param offset Starting word offset inside the owning arena.
     /// @param value Value stored at `offset`.
     /// @returns Rooted handle carrying `value` and its arena `offset`.
-    pub fun create(offset: usize, _ value: T) -> Rooted<T>
+    pub init(offset: usize, _ value: T)
     spec {
         ensures result.offset == offset
         ensures result.value == value
@@ -140,12 +140,12 @@ suite "Branded BumpArena, Rooted<T> & LIFO defer Cleanup" {
     }
 
     test "BumpArena bump allocation, O(1) reset, Rooted<u64>, and strict LIFO defer (1 then 2 -> 12)" {
-        var region: BumpArena = BumpArena.create(capacityWords: 64)
+        var region: BumpArena = BumpArena(capacityWords: 64)
         let o0: usize = region.alloc(words: 3)
         let o1: usize = region.alloc(words: 1)
         region.reset()
         let o2: usize = region.alloc(words: 2)
-        let rooted: Rooted<u64> = Rooted<u64>.create(offset: o2, 777)
+        let rooted: Rooted<u64> = Rooted<u64>(offset: o2, 777)
 
         var traceNorm: Span<u64> = [0]
         var traceEarly: Span<u64> = [0]

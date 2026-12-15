@@ -87,8 +87,17 @@ pub struct CivilDate: Comparable, Hashable {
         (era * 146097 + dayOfEra - 719468) as i64
     }
 
+    /// A date from its calendar fields; any combination is representable (see `isValid()`).
+    pub init(year: i64, month: u32, day: u32)
+    spec {
+        effects no_alloc, no_recursion
+        ensures result.year == year && result.month == month && result.day == day
+    } {
+        Self(year: year, month: month, day: day)
+    }
+
     /// The date `days` days after 1970-01-01.
-    pub fun fromDays(_ days: i64) -> CivilDate
+    pub init(days: i64)
     spec {
         effects no_alloc, no_recursion
         requires days >= -366_000_000 && days <= 366_000_000
@@ -123,10 +132,10 @@ suite "Civil calendar" {
         let leap: CivilDate = [2000, 2, 29]
         let year2038: CivilDate = [2038, 1, 19]
         let before: CivilDate = [1969, 12, 31]
-        let roundTrip: CivilDate = CivilDate.fromDays(11016)
-        var h1: Hasher = Hasher.keyed(k0: 1, k1: 2)
+        let roundTrip: CivilDate = CivilDate(days: 11016)
+        var h1: Hasher = Hasher(k0: 1, k1: 2)
         roundTrip.hash(into: mut h1)
-        var h2: Hasher = Hasher.keyed(k0: 1, k1: 2)
+        var h2: Hasher = Hasher(k0: 1, k1: 2)
         leap.hash(into: mut h2)
         epoch.toDays() == 0 && leap.toDays() == 11016 && year2038.toDays() == 24855 && before.toDays() == -1
             && roundTrip == leap && h1.finalize() == h2.finalize()
@@ -139,7 +148,7 @@ suite "Civil calendar" {
         var valid: bool = true
         var dayNumber: i64 = start
         for dayNumber <= end limit end - dayNumber + 1 {
-            let civilDate: CivilDate = CivilDate.fromDays(dayNumber)
+            let civilDate: CivilDate = CivilDate(days: dayNumber)
             if !civilDate.isValid() || civilDate.toDays() != dayNumber { valid = false }
             dayNumber += 1
         }

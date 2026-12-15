@@ -47,7 +47,7 @@ pub struct Millimeters: Comparable, Hashable, ExpressibleByIntegerLiteral {
     /// Constructs a range-checked [[Millimeters]] quantity.
     ///
     /// @req(AVIONICS-001)
-    pub fun create(_ mm: u64) -> Millimeters
+    pub init(_ mm: u64)
     spec {
         effects no_alloc, no_recursion
         requires mm <= 1_000_000_000
@@ -115,7 +115,7 @@ pub struct Meters: Comparable, Hashable, ExpressibleByIntegerLiteral {
     /// Constructs a range-checked [[Meters]] quantity.
     ///
     /// @req(AVIONICS-001)
-    pub fun create(_ m: u64) -> Meters
+    pub init(_ m: u64)
     spec {
         effects no_alloc, no_recursion
         requires m <= 1_000_000
@@ -133,7 +133,7 @@ pub struct Meters: Comparable, Hashable, ExpressibleByIntegerLiteral {
         requires self.value <= 1_000_000
         ensures  result.value == self.value * 1_000
     } {
-        Millimeters(value: self.value * 1_000)
+        Millimeters(self.value * 1_000)
     }
 
     /// Checked addition of two [[Meters]] quantities (cannot accidentally add [[Microseconds]]).
@@ -188,7 +188,7 @@ pub struct Microseconds: Comparable, Hashable, ExpressibleByIntegerLiteral {
     /// Constructs a [[Microseconds]] duration.
     ///
     /// @req(AVIONICS-002)
-    pub fun create(_ us: u64) -> Microseconds
+    pub init(_ us: u64)
     spec {
         effects no_alloc, no_recursion
         requires us <= 86_400_000_000
@@ -200,7 +200,7 @@ pub struct Microseconds: Comparable, Hashable, ExpressibleByIntegerLiteral {
     /// Converts whole milliseconds to [[Microseconds]] without overflow.
     ///
     /// @req(AVIONICS-002)
-    pub fun fromMilliseconds(_ ms: u64) -> Microseconds
+    pub init(milliseconds ms: u64)
     spec {
         effects no_alloc, no_recursion
         requires ms <= 86_400_000
@@ -332,7 +332,7 @@ pub struct PortNumber: Comparable, Hashable, ExpressibleByIntegerLiteral {
     /// Constructs a non-zero [[PortNumber]].
     ///
     /// @req(AVIONICS-004)
-    pub fun create(_ port: u16) -> PortNumber
+    pub init(_ port: u16)
     spec {
         effects no_alloc, no_recursion
         requires port >= 1
@@ -348,7 +348,7 @@ suite "Constrained Scalar Domains & Dimensional Physical Units" {
         let sum: Meters = alt1 + 300
         let mm: Millimeters = sum.toMillimeters()
         let us1: Microseconds = 5_000
-        let us2: Microseconds = Microseconds.fromMilliseconds(5)
+        let us2: Microseconds = Microseconds(milliseconds: 5)
         let bps: BasisPoints = 2500
         let p443: PortNumber = 443
         let p8080: PortNumber = 8080

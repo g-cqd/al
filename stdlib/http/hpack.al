@@ -112,7 +112,7 @@ pub struct HPACKDynamicTable {
     pub var usedBytes: u32
     pub var maximumBytes: u32
 
-    pub fun make(capacity: usize, maximumBytes: u32) -> HPACKDynamicTable
+    pub init(capacity: usize, maximumBytes: u32)
     spec {
         effects no_alloc, no_recursion
         requires capacity > 0 && (capacity & (capacity -% 1)) == 0 && maximumBytes <= 1_048_576
@@ -188,7 +188,7 @@ test "Hpack prefix integer matches RFC 7541 C.1.1/C.1.2 (10 & 1337) and dynamic 
     let d2: HpackIntResult = HPACK.decodeInteger(b, at: 0, limit: w2, prefixBits: 5)
 
     var sizes = Span<u32>(capacity: 8)
-    var tbl: HPACKDynamicTable = HPACKDynamicTable.make(capacity: 8, maximumBytes: 128)
+    var tbl: HPACKDynamicTable = HPACKDynamicTable(capacity: 8, maximumBytes: 128)
     let ins1: bool = tbl.insert(mut sizes, entrySize: 64)
     let ins2: bool = tbl.insert(mut sizes, entrySize: 64)
     let ins3: bool = tbl.insert(mut sizes, entrySize: 64) // must evict oldest -> used_bytes == 128!

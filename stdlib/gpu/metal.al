@@ -221,7 +221,7 @@ pub struct CpuReferenceDevice: ComputeDevice {
     /// Creates a fresh [[CpuReferenceDevice]] with `0` recorded dispatches.
     ///
     /// @returns Initialized headless reference device.
-    pub fun create() -> CpuReferenceDevice
+    pub init()
     spec { ensures result.dispatches == 0 } {
         CpuReferenceDevice(dispatches: 0)
     }
@@ -256,7 +256,7 @@ suite "ComputeDevice Protocol (Metal & CpuReferenceDevice)" {
     }
 
     test "CpuReferenceDevice conforms to ComputeDevice for deterministic headless CI tests" {
-        var dev: CpuReferenceDevice = CpuReferenceDevice.create()
+        var dev: CpuReferenceDevice = CpuReferenceDevice()
         let d1: u32 = dev.recordDispatch()
         !CpuReferenceDevice.isGPU()
             && CpuReferenceDevice.pageSize() == 128

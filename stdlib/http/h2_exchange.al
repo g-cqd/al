@@ -108,7 +108,7 @@ pub struct HTTP2Exchange {
         effects no_alloc, no_recursion
         requires pLen <= 4096 && pLen <= blockBuf.count
     } {
-        var dynTable: HPACKDynamicTable = HPACKDynamicTable.make(capacity: 32, maximumBytes: 4096)
+        var dynTable: HPACKDynamicTable = HPACKDynamicTable(capacity: 32, maximumBytes: 4096)
         var dynSizes = Span<u32>(capacity: 32)
         var dynMeta = Span<u32>(capacity: 128)
         var dynBytes = Span<u8>(capacity: 2048)
@@ -170,7 +170,7 @@ pub struct HTTP2Exchange {
         if !(try HTTP2Exchange.readExact(serverStream, mut preface, at: 0, exactLength: 24)) || !HTTP2FrameEncoder.isClientPreface(preface, length: 24) {
             return false
         }
-        var conn: HTTP2Connection = HTTP2Connection.create(isServer: true, maxConcurrentStreams: 128, maxResetsAllowed: 16)
+        var conn: HTTP2Connection = HTTP2Connection(isServer: true, maxConcurrentStreams: 128, maxResetsAllowed: 16)
         var txBuf = Span<u8>(capacity: 17_000)
         var rxBuf = Span<u8>(capacity: 16_400)
         let srvSetLen: usize = HTTP2FrameEncoder.encodeSettings(mut txBuf, at: 0, isAck: false, maxConcurrentStreams: 128, initialWindowSize: 65_535, maxFrameSize: 16_384)
@@ -217,7 +217,7 @@ serialized throws test "HTTP2Exchange runs full pure-al RFC 9113 h2c client/serv
     var gotPingAck: bool = false
     var gotHeaders200: bool = false
     var gotBody: bool = false
-    var dynTable: HPACKDynamicTable = HPACKDynamicTable.make(capacity: 16, maximumBytes: 4096)
+    var dynTable: HPACKDynamicTable = HPACKDynamicTable(capacity: 16, maximumBytes: 4096)
     var dynSizes = Span<u32>(capacity: 16)
     var dynMeta = Span<u32>(capacity: 64)
     var dynBytes = Span<u8>(capacity: 1024)

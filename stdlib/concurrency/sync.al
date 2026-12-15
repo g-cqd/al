@@ -81,7 +81,7 @@ pub struct LockSpy: Lockable {
     /// Creates a fresh zero-count [[LockSpy]] for deterministic unit tests.
     ///
     /// @returns Balanced [[LockSpy]] with `0` acquisitions and `0` releases.
-    pub fun create() -> LockSpy
+    pub init()
     spec {
         ensures result.acquisitions == 0
         ensures result.releases == 0
@@ -156,7 +156,7 @@ pub struct Barrier {
 
 suite "Lockable, Mutex, LockSpy, Semaphore & Barrier" {
     test "Mutex and LockSpy satisfy Lockable protocol and balanced acquisition tracking" {
-        var spy: LockSpy = LockSpy.create()
+        var spy: LockSpy = LockSpy()
         spy.lock()
         let heldUnbalanced: bool = !spy.isBalanced()
         spy.unlock()

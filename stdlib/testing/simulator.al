@@ -36,7 +36,7 @@ pub struct SimulationFaultConfig: Equatable {
     /// Constructs a fault-injection profile with clamped basis-point rates (`<= 10_000`).
     ///
     /// @req(DST-001)
-    pub fun create(dropPacketBasisPoints: u16, tornWriteBasisPoints: u16, maximumClockSkewNanoseconds: u64) -> SimulationFaultConfig
+    pub init(dropPacketBasisPoints: u16, tornWriteBasisPoints: u16, maximumClockSkewNanoseconds: u64)
     spec {
         effects no_alloc, no_recursion
         ensures result.dropPacketBasisPoints <= 10_000
@@ -82,7 +82,7 @@ pub struct SimulationWorld: ExpressibleByIntegerLiteral {
     /// Creates a deterministic simulation world from a 64-bit `seed`.
     ///
     /// @req(DST-001)
-    pub fun create(seed: u64) -> SimulationWorld
+    pub init(seed: u64)
     spec {
         effects no_alloc, no_recursion
         ensures result.prngState == seed
@@ -128,7 +128,7 @@ pub struct SimulationWorld: ExpressibleByIntegerLiteral {
 
 suite "Deterministic Simulation Testing (DST) & IC3 TwoPhaseCommit" {
     test "SimulationWorld reproduces identical fault sequences from the same 64-bit seed" {
-        let cfg: SimulationFaultConfig = SimulationFaultConfig.create(
+        let cfg: SimulationFaultConfig = SimulationFaultConfig(
             dropPacketBasisPoints: 2500,
             tornWriteBasisPoints: 500,
             maximumClockSkewNanoseconds: 1_000_000

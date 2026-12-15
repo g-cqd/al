@@ -14,7 +14,7 @@ pub struct SupervisorBudget {
     pub var totalRestarts: u64
     pub var draining: bool
 
-    pub fun make(maximumRestarts: u32, periodNanoseconds: u64, nowNanoseconds: u64) -> SupervisorBudget
+    pub init(maximumRestarts: u32, periodNanoseconds: u64, nowNanoseconds: u64)
     spec {
         effects no_alloc, no_recursion
         requires maximumRestarts >= 1 && periodNanoseconds >= 1
@@ -66,7 +66,7 @@ pub struct ReactorQuantum {
     pub let maximumPipelinedPerTurn: u32
     pub var activeConnections: u32
 
-    pub fun make(maximumConnections: u32, maximumPipelinedPerTurn: u32) -> ReactorQuantum
+    pub init(maximumConnections: u32, maximumPipelinedPerTurn: u32)
     spec {
         effects no_alloc, no_recursion
         requires maximumConnections >= 1 && maximumPipelinedPerTurn >= 1
@@ -103,14 +103,14 @@ pub struct ReactorQuantum {
 }
 
 test "SupervisorBudget enforces Erlang restart intensity and ReactorQuantum caps connections" {
-    var sup: SupervisorBudget = SupervisorBudget.make(maximumRestarts: 2, periodNanoseconds: 5_000, nowNanoseconds: 0)
+    var sup: SupervisorBudget = SupervisorBudget(maximumRestarts: 2, periodNanoseconds: 5_000, nowNanoseconds: 0)
     let r1: bool = sup.allowRestart(nowNanoseconds: 100)
     let r2: bool = sup.allowRestart(nowNanoseconds: 200)
     let r3: bool = !sup.allowRestart(nowNanoseconds: 300)
     sup.beginDrain()
     let r4: bool = !sup.allowRestart(nowNanoseconds: 10_000)
 
-    var q: ReactorQuantum = ReactorQuantum.make(maximumConnections: 2, maximumPipelinedPerTurn: 16)
+    var q: ReactorQuantum = ReactorQuantum(maximumConnections: 2, maximumPipelinedPerTurn: 16)
     let c1: bool = q.tryAdmit()
     let c2: bool = q.tryAdmit()
     let c3: bool = !q.tryAdmit()

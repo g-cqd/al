@@ -203,7 +203,7 @@ pub linear struct OwnedMapU64: Releasable {
     }
 
     /// Allocates a new linear [[OwnedMapU64]] with initial power-of-two capacity (`8`).
-    pub fun create() throws(OwnedError) -> OwnedMapU64
+    pub init() throws(OwnedError)
     spec { ensures result.mask == 7 && result.elementCount == 0 } {
         let kp: u64 = UnsafeRawBuffer.alloc(bytes: 64)
         let vp: u64 = UnsafeRawBuffer.alloc(bytes: 64)
@@ -330,7 +330,7 @@ suite "Linear Heap-Growing OwnedVecU64 & Auto-Rehashing OwnedMapU64" {
     }
 
     throws test "OwnedMapU64 auto-rehashes from 8 -> 64 slots across 40 insertions without losing entries" {
-        var m: OwnedMapU64 = try OwnedMapU64.create()
+        var m: OwnedMapU64 = try OwnedMapU64()
         for i in 1..41 { try m.put(key: (i as u64) *% 100, value: (i as u64) *% 7) }
         let v1: u64 = try m.get(key: 100)
         let v40: u64 = try m.get(key: 4000)

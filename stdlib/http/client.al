@@ -82,7 +82,7 @@ pub struct HTTPClient {
 test "Live HTTP/0.9 and HTTP/1.1 client <-> KqueueReactor server round-trip over loopback TCP" {
     var ok: bool = false
     do {
-        let reactor: KqueueReactor = try KqueueReactor.create()
+        let reactor: KqueueReactor = try KqueueReactor()
         defer { reactor.release() }
         var boundPortOutput = Span<u32>(capacity: 1)
         let listenFileDescriptor: i32 = try Reactor.listenLoopback(port: 0, backlog: 64, mut boundPortOutput)

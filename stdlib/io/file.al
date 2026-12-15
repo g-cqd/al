@@ -139,7 +139,7 @@ pub struct InMemoryFileSystem: FileSystem {
     /// Creates a clean zero-disk [[InMemoryFileSystem]] test double.
     ///
     /// @returns Empty test double with zero writes and no injected fault.
-    pub fun create() -> InMemoryFileSystem
+    pub init()
     spec {
         ensures result.openCount == 0
         ensures result.bytesWritten == 0
@@ -176,7 +176,7 @@ pub struct InMemoryFileSystem: FileSystem {
 
 suite "FileSystem Protocol (Linear File + Typed throws(IoError) & InMemoryFileSystem)" {
     throws test "InMemoryFileSystem records writes and throws deterministic typed IoError without touching disk" {
-        var fs: InMemoryFileSystem = InMemoryFileSystem.create()
+        var fs: InMemoryFileSystem = InMemoryFileSystem()
         try fs.recordWrite(64)
         fs.injectFailure(errnoCode: 13)  // EACCES
         let caughtErrno: i32 = do {

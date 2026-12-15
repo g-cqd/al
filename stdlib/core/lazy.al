@@ -98,17 +98,7 @@ pub struct LazyCell {
 
     /// Creates an uninitialized `LazyCell` (`var c: LazyCell = .()`).
     /// @req(LAZY-002)
-    pub fun empty() -> LazyCell
-    spec {
-        effects no_alloc, no_recursion
-        ensures result.state == 0 && result.value == 0
-    } {
-        LazyCell(state: 0, value: 0)
-    }
-
-    /// Creates an uninitialized `LazyCell`.
-    /// @req(LAZY-002)
-    pub fun new() -> LazyCell
+    pub init()
     spec {
         effects no_alloc, no_recursion
         ensures result.state == 0 && result.value == 0
@@ -199,17 +189,7 @@ pub struct OnceLock {
 
     /// Creates an empty `OnceLock` (`var lock: OnceLock = .()`).
     /// @req(LAZY-003)
-    pub fun empty() -> OnceLock
-    spec {
-        effects no_alloc, no_recursion
-        ensures result.state == 0 && result.value == 0
-    } {
-        OnceLock(state: 0, value: 0)
-    }
-
-    /// Creates an empty `OnceLock`.
-    /// @req(LAZY-003)
-    pub fun new() -> OnceLock
+    pub init()
     spec {
         effects no_alloc, no_recursion
         ensures result.state == 0 && result.value == 0

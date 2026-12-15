@@ -166,7 +166,7 @@ struct TLS13QuicHttp3AndWebSocketTests {
                 } catch _ { false }
 
                 let kqOobBlocked: bool = do {
-                    let kq: KqueueReactor = try KqueueReactor.create()
+                    let kq: KqueueReactor = try KqueueReactor()
                     defer { kq.release() }
                     var tinyChanges = Span<u8>(capacity: 8)
                     var tinyEvents = Span<u8>(capacity: 8)

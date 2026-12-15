@@ -42,7 +42,7 @@ pub struct HTTP2StreamTable {
     pub var lastPeerStreamId: u32
 
     /// Initializes a stream table with RFC 9113 default windows (`65535`).
-    pub fun create(capacity: usize, maxConcurrent: u32) -> HTTP2StreamTable
+    pub init(capacity: usize, maxConcurrent: u32)
     spec {
         effects no_alloc, no_recursion
         requires capacity >= 1 && capacity <= 1024 && maxConcurrent >= 1 && maxConcurrent <= 1024
@@ -322,7 +322,7 @@ test "HTTP2StreamTable enforces monotonic IDs, per-stream flow control, SETTINGS
         pending[i] = 0
     }
 
-    var tbl: HTTP2StreamTable = HTTP2StreamTable.create(capacity: 8, maxConcurrent: 4)
+    var tbl: HTTP2StreamTable = HTTP2StreamTable(capacity: 8, maxConcurrent: 4)
     let s1: HTTP2StreamResult = tbl.openPeerStream(mut ids, mut states, mut sendWin, mut recvWin, mut urg, mut incr, streamId: 1, endStream: false)
     let s3: HTTP2StreamResult = tbl.openPeerStream(mut ids, mut states, mut sendWin, mut recvWin, mut urg, mut incr, streamId: 3, endStream: false)
     // Non-monotonic stream ID (1 again) MUST fail PROTOCOL_ERROR!

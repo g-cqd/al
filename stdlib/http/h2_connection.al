@@ -42,7 +42,7 @@ pub struct HTTP2Connection {
     }
 
     /// Creates a fresh RFC 9113 connection with spec default settings (`65535` window, `16384` frame size).
-    pub fun create(isServer: bool, maxConcurrentStreams: u32, maxResetsAllowed: u32) -> HTTP2Connection
+    pub init(isServer: bool, maxConcurrentStreams: u32, maxResetsAllowed: u32)
     spec {
         effects no_alloc, no_recursion
         requires maxConcurrentStreams >= 1 && maxConcurrentStreams <= 4096 && maxResetsAllowed >= 1 && maxResetsAllowed <= 10_000
@@ -272,7 +272,7 @@ pub struct HTTP2Connection {
 }
 
 test "HTTP2Connection enforces RFC 9113 framing, CONTINUATION lock & CVE-2023-44487 rapid-reset defense" {
-    var conn: HTTP2Connection = HTTP2Connection.create(isServer: true, maxConcurrentStreams: 100, maxResetsAllowed: 2)
+    var conn: HTTP2Connection = HTTP2Connection(isServer: true, maxConcurrentStreams: 100, maxResetsAllowed: 2)
     var frame = Span<u8>(capacity: 64)
     let setLen: usize = HTTP2FrameEncoder.encodeSettings(mut frame, at: 0, isAck: false, maxConcurrentStreams: 256, initialWindowSize: 131_072, maxFrameSize: 32_768)
     let setOk: bool = conn.validateIncomingFrame(frame, at: 0, available: setLen).ok && conn.maxFrameSize == 32_768

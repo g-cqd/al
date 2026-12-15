@@ -23,7 +23,7 @@ pub struct Hasher {
     var totalBytes: u64
 
     /// Creates a `Hasher` keyed with the 128-bit key `(k0, k1)`.
-    pub fun keyed(k0: u64, k1: u64) -> Hasher
+    pub init(k0: u64, k1: u64)
     spec {
         effects no_alloc, no_recursion
         ensures result.pending == 0 && result.pendingBytes == 0 && result.totalBytes == 0
@@ -220,21 +220,21 @@ suite "Hasher streaming SipHash-1-3" {
         let k0: u64 = 0x0706050403020100
         let k1: u64 = 0x0f0e0d0c0b0a0908
 
-        var h0: Hasher = Hasher.keyed(k0: k0, k1: k1)
+        var h0: Hasher = Hasher(k0: k0, k1: k1)
         let d0: u64 = h0.finalize()
 
-        var hWord: Hasher = Hasher.keyed(k0: k0, k1: k1)
+        var hWord: Hasher = Hasher(k0: k0, k1: k1)
         hWord.combineU64(0x0706050403020100)
         let dWord: u64 = hWord.finalize()
 
         var msg = Span<u8>(capacity: 15)
         for i in 0..15 { msg[i] = i as u8 }
-        var h15: Hasher = Hasher.keyed(k0: k0, k1: k1)
+        var h15: Hasher = Hasher(k0: k0, k1: k1)
         h15.combineRawBytes(msg)
         let d15: u64 = h15.finalize()
 
         // Split across unaligned byte + word boundaries: 3 bytes + u64(3..10) + 4 bytes == 15 bytes!
-        var hSplit: Hasher = Hasher.keyed(k0: k0, k1: k1)
+        var hSplit: Hasher = Hasher(k0: k0, k1: k1)
         hSplit.combineU8(0)
         hSplit.combineU8(1)
         hSplit.combineU8(2)
@@ -246,10 +246,10 @@ suite "Hasher streaming SipHash-1-3" {
         let dSplit: u64 = hSplit.finalize()
 
         // Length-delimited combineBytes separates ("ab", "c") from ("a", "bc").
-        var ha: Hasher = Hasher.keyed(k0: k0, k1: k1)
+        var ha: Hasher = Hasher(k0: k0, k1: k1)
         ha.combineBytes("ab")
         ha.combineBytes("c")
-        var hb: Hasher = Hasher.keyed(k0: k0, k1: k1)
+        var hb: Hasher = Hasher(k0: k0, k1: k1)
         hb.combineBytes("a")
         hb.combineBytes("bc")
 

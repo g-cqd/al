@@ -165,7 +165,7 @@ pub struct FakeTransport: SocketTransport {
     pub fun clampBacklog(_ requested: i32) -> i32
     spec { ensures result >= 1 && result <= 4096 } { TCP.clampBacklog(requested) }
 
-    pub fun create() -> FakeTransport
+    pub init()
     spec {
         ensures result.connectCount == 0
         ensures result.bytesSent == 0
@@ -200,7 +200,7 @@ suite "SocketTransport Protocol (Linear TCPListener/TCPStream + throws(NetError)
     }
 
     throws test "FakeTransport tracks connections, bytes sent, and throws deterministic NetError.sendFailed" {
-        var transport: FakeTransport = FakeTransport.create()
+        var transport: FakeTransport = FakeTransport()
         let firstConnect: u32 = transport.recordConnect()
         try transport.recordSend(128)
         transport.failNextSend = true
