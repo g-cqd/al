@@ -38,7 +38,8 @@ extension AlCLI {
         cmd: String,
         dirPath: String,
         filter: String? = nil,
-        proofCachePath: String? = nil
+        proofCachePath: String? = nil,
+        certifyRUP: Bool = false
     ) {
         let files = collectAlFiles(in: dirPath)
         guard !files.isEmpty else { return }
@@ -46,7 +47,7 @@ extension AlCLI {
         // Evaluate all files in parallel across available CPU cores, then print in deterministic sorted order.
         let box = ResultsBox(count: files.count)
         DispatchQueue.concurrentPerform(iterations: files.count) { idx in
-            let outcome = evaluateDirectoryFile(cmd: cmd, file: files[idx], filter: filter)
+            let outcome = evaluateDirectoryFile(cmd: cmd, file: files[idx], filter: filter, certifyRUP: certifyRUP)
             box.set(idx, outcome)
         }
 
@@ -78,7 +79,8 @@ extension AlCLI {
     private static func evaluateDirectoryFile(
         cmd: String,
         file: String,
-        filter: String?
+        filter: String?,
+        certifyRUP: Bool
     ) -> DirectoryFileOutcome {
         var out = DirectoryFileOutcome()
         guard let source = try? String(contentsOfFile: file, encoding: .utf8) else { return out }
@@ -110,9 +112,9 @@ extension AlCLI {
                 out.stdoutLines.append("[CHECK OK] \(file) (\(mod.policy), \(checked.functionTypes.count) funs)")
                 return out
             }
-            let report = Verifier.verify(checked)
+            let report = Verifier.verify(checked, certifyRUP: certifyRUP)
             out.obligations = report.receipts.reduce(0) { $0 + $1.obligationsChecked }
-            guard report.allProven else {
+            guard report.allProven && (!certifyRUP || report.allRUPCertified) else {
                 out.failed = true
                 out.stderrLines.append("verify failed: \(file)")
                 return out

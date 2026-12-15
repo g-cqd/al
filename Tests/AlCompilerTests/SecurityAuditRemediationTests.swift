@@ -77,6 +77,36 @@ struct SecurityAuditRemediationTests {
         let reportCert = Verifier.verify(checked, certifyRUP: true)
         #expect(!reportCert.allProven)
         #expect(!reportCert.allRUPCertified)
+
+        // 5. Symlink protection: refuse loading from a symlinked proofs.json and refuse saving through a symlinked lockfile or target!
+        let victimFile = tmpDir.appendingPathComponent("victim.txt")
+        try "ORIGINAL".write(to: victimFile, atomically: true, encoding: .utf8)
+
+        let symlinkCache = tmpDir.appendingPathComponent("sym_proofs.json")
+        try FileManager.default.createSymbolicLink(atPath: symlinkCache.path, withDestinationPath: lruPath)
+        #expect(ProofCache().load(fromPath: symlinkCache.path) == 0)
+
+        let lockTargetCache = tmpDir.appendingPathComponent("locked_proofs.json")
+        try FileManager.default.createSymbolicLink(
+            atPath: lockTargetCache.path + ".lock",
+            withDestinationPath: victimFile.path
+        )
+        var threwOnSymlinkLock = false
+        do {
+            try lruCache.save(toPath: lockTargetCache.path)
+        } catch {
+            threwOnSymlinkLock = true
+        }
+        #expect(threwOnSymlinkLock, "ProofCache.save must refuse symlinked .lock file")
+        #expect(try String(contentsOf: victimFile, encoding: .utf8) == "ORIGINAL")
+
+        var threwOnSymlinkTarget = false
+        do {
+            try lruCache.save(toPath: symlinkCache.path)
+        } catch {
+            threwOnSymlinkTarget = true
+        }
+        #expect(threwOnSymlinkTarget, "ProofCache.save must refuse symlinked proofs.json target")
     }
 
     @Test(

@@ -113,8 +113,21 @@ public final class ProofCache: @unchecked Sendable {
         return loaded
     }
 
+    private static func isSymbolicLink(atPath path: String) -> Bool {
+        var st = stat()
+        guard lstat(path, &st) == 0 else { return false }
+        return (st.st_mode & S_IFMT) == S_IFLNK
+    }
+
     private static func decodeVerifiedKeys(fromPath path: String) -> [String]? {
-        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
+        guard !isSymbolicLink(atPath: path) else { return nil }
+        let fd = open(path, O_RDONLY | O_NOFOLLOW)
+        guard fd >= 0 else { return nil }
+        defer { close(fd) }
+        var st = stat()
+        guard fstat(fd, &st) == 0, (st.st_mode & S_IFMT) == S_IFREG else { return nil }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: false)
+        guard let data = try? handle.readToEnd(),
             let env = try? AemiJSON.JSONDecoder().decode(DiskEnvelope.self, from: data),
             env.version == envelopeVersion,
             env.schema == schemaVersion
@@ -127,6 +140,9 @@ public final class ProofCache: @unchecked Sendable {
     /// Atomically merges and persists proven non-RUP obligations to disk under an exclusive `flock`,
     /// wrapped in a versioned SHA-256 integrity envelope and LRU-capped to `maxDiskEntries`.
     public func save(toPath path: String, maxEntries: Int = ProofCache.maxDiskEntries) throws(VerificationIOError) {
+        guard !Self.isSymbolicLink(atPath: path) else {
+            throw VerificationIOError("refusing to write proof cache through symlink '\(path)'")
+        }
         let localSnapshot: [(key: String, rank: UInt64)] = lock.withLock {
             var out: [(String, UInt64)] = []
             out.reserveCapacity(entries.count)
@@ -138,20 +154,23 @@ public final class ProofCache: @unchecked Sendable {
         let url = URL(fileURLWithPath: path)
         let dirURL = url.deletingLastPathComponent()
         do {
-            try FileManager.default.createDirectory(at: dirURL, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(
+                at: dirURL,
+                withIntermediateDirectories: true,
+                attributes: [.posixPermissions: 0o700]
+            )
         } catch {
             throw VerificationIOError("failed creating proof cache directory for '\(path)': \(error)")
         }
         let lockPath = path + ".lock"
-        let fd = open(lockPath, O_CREAT | O_RDWR, 0o600)
-        if fd >= 0 {
-            _ = flock(fd, LOCK_EX)
+        let fd = open(lockPath, O_CREAT | O_RDWR | O_NOFOLLOW, 0o600)
+        guard fd >= 0 else {
+            throw VerificationIOError("refusing to open proof cache lockfile '\(lockPath)' (errno=\(errno))")
         }
+        _ = flock(fd, LOCK_EX)
         defer {
-            if fd >= 0 {
-                _ = flock(fd, LOCK_UN)
-                close(fd)
-            }
+            _ = flock(fd, LOCK_UN)
+            close(fd)
         }
         // Merge with existing verified disk entries so concurrent `al` processes never clobber each other's proofs.
         var merged: [String: UInt64] = [:]

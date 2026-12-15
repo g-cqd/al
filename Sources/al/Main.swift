@@ -30,7 +30,8 @@ struct AlCLI {
         }
 
         let cmd = args[0]
-        let useProofCache = !args.contains("--no-proof-cache")
+        let certifyRUP = args.contains("--certify-rup") || args.contains("--certify")
+        let useProofCache = !args.contains("--no-proof-cache") && !certifyRUP
         let proofCachePath = resolveProofCachePath()
         let wantsProofCache =
             cmd == "verify" || cmd == "test" || cmd == "build" || cmd == "run" || cmd == "doc"
@@ -57,7 +58,8 @@ struct AlCLI {
                 cmd: cmd,
                 dirPath: args[1],
                 filter: optionValue(args, flag: "--filter"),
-                proofCachePath: useProofCache ? proofCachePath : nil
+                proofCachePath: useProofCache ? proofCachePath : nil,
+                certifyRUP: certifyRUP
             )
             return
         }
@@ -147,14 +149,15 @@ struct AlCLI {
             print("ok: \(mod.name.joined(separator: ".")) (\(mod.policy), \(checked.functionTypes.count) funs)")
             return
         }
+        let certifyRUP = args.contains("--certify-rup") || args.contains("--certify")
         if cmd == "test" {
-            try runTestCommand(checked: checked, filter: optionValue(args, flag: "--filter"))
+            try runTestCommand(checked: checked, filter: optionValue(args, flag: "--filter"), certifyRUP: certifyRUP)
             return
         }
 
-        let report = Verifier.verify(checked)
+        let report = Verifier.verify(checked, certifyRUP: certifyRUP)
         reportVerification(report, quietProven: cmd == "run")
-        guard report.allProven else { exit(1) }
+        guard report.allProven && (!certifyRUP || report.allRUPCertified) else { exit(1) }
         if cmd == "verify" { return }
         if cmd == "run" {
             try runViaOrcJIT(checked: checked)
@@ -180,8 +183,9 @@ struct AlCLI {
         exit(1)
     }
 
-    private static func runTestCommand(checked: CheckedModule, filter: String? = nil) throws {
-        guard Verifier.verify(checked).allProven else {
+    private static func runTestCommand(checked: CheckedModule, filter: String? = nil, certifyRUP: Bool = false) throws {
+        let report = Verifier.verify(checked, certifyRUP: certifyRUP)
+        guard report.allProven && (!certifyRUP || report.allRUPCertified) else {
             writeStderr("test aborted: formal verification failed\n")
             exit(1)
         }
