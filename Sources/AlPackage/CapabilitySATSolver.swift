@@ -1,3 +1,4 @@
+public import AlCheck
 public import AlParse
 internal import FormalSAT
 internal import FormalSupport
@@ -24,7 +25,7 @@ public enum CapabilitySATSolver {
     public static func verify(
         nodes: [ResolvedPackageNode],
         parsedModules: [String: ModuleFile],
-        importedModulesByPackage: [String: [ModuleFile]] = [:]
+        importedModulesByPackage: [String: [ModuleLoader.ImportedModule]] = [:]
     ) -> SolveOutcome {
         guard let root = nodes.last else { return SolveOutcome(isSatisfiable: true, minimalConflicts: []) }
         let varByName = Dictionary(uniqueKeysWithValues: nodes.enumerated().map { ($1.name, $0) })

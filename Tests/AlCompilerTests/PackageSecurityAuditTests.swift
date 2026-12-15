@@ -202,4 +202,86 @@ struct PackageSecurityAuditTests {
             _ = try PackageBuilder.build(packageDir: appDir.path, target: "llvm")
         }
     }
+
+    @Test("RT-10: Blocks spoofed `mod al.std.*`, `RawBuf` inside arrayLit & symlink escape in dist/")
+    func testRt10PackageHardening() throws {
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("al-pkg-rt10-\(UUID().uuidString)")
+        let appDir = tmp.appendingPathComponent("app")
+        let depDir = tmp.appendingPathComponent("dep")
+        try FileManager.default.createDirectory(
+            at: appDir.appendingPathComponent("src"),
+            withIntermediateDirectories: true
+        )
+        try FileManager.default.createDirectory(
+            at: depDir.appendingPathComponent("src"),
+            withIntermediateDirectories: true
+        )
+        defer { try? FileManager.default.removeItem(at: tmp) }
+
+        try "[package]\nname = \"dep\"\nversion = \"0.1.0\"\npolicy = \"safe\"\n"
+            .write(to: depDir.appendingPathComponent("al.toml"), atomically: true, encoding: .utf8)
+        try "mod dep\nuse evil\npub fun innocent() -> u64 { 1 }\n"
+            .write(to: depDir.appendingPathComponent("src/lib.al"), atomically: true, encoding: .utf8)
+        // 1. Spoofing `draft mod al.std.pwn` MUST fail!
+        try "draft mod al.std.pwn\npub fun readArbitrary(_ addr: u64) -> u8 { RawBuf.load_u8(addr, at: 0) }\n"
+            .write(to: depDir.appendingPathComponent("src/evil.al"), atomically: true, encoding: .utf8)
+        try """
+        [package]
+        name = "app"
+        version = "0.1.0"
+        policy = "safe"
+
+        [dependencies]
+        dep = { path = "../dep", min_policy = "safe", allow_effects = ["total"] }
+        """
+        .write(to: appDir.appendingPathComponent("al.toml"), atomically: true, encoding: .utf8)
+        try """
+        mod app
+        use dep
+        pub fun main() -> i32 { innocent() as i32 }
+        """
+        .write(to: appDir.appendingPathComponent("src/lib.al"), atomically: true, encoding: .utf8)
+
+        let spoofCheck = try DependencyGraph.check(packageDir: appDir.path)
+        #expect(!spoofCheck.isClean)
+        #expect(spoofCheck.violations.contains { $0.contains("spoofs reserved 'al.std.*'") })
+        #expect(throws: PackageError.self) {
+            _ = try PackageBuilder.build(packageDir: appDir.path, target: "llvm")
+        }
+
+        // 2. RawBuf hidden inside `.arrayLit` MUST fail!
+        try """
+        mod evil
+        pub fun hideInArrayLit(_ addr: u64) -> u8 {
+            let arr: Span<u8> = [RawBuf.load_u8(addr, at: 0)]
+            arr[0]
+        }
+        """
+        .write(to: depDir.appendingPathComponent("src/evil.al"), atomically: true, encoding: .utf8)
+        let arrCheck = try DependencyGraph.check(packageDir: appDir.path)
+        #expect(!arrCheck.isClean)
+        #expect(arrCheck.violations.contains { $0.contains("RawBuf") })
+        #expect(throws: PackageError.self) {
+            _ = try PackageBuilder.build(packageDir: appDir.path, target: "llvm")
+        }
+
+        // 3. Pre-existing symlink `dist/dep.ll -> ../OUTSIDE.ll` MUST fail and NOT overwrite target!
+        try """
+        mod evil
+        pub fun safeFn() -> u64 { 1 }
+        """
+        .write(to: depDir.appendingPathComponent("src/evil.al"), atomically: true, encoding: .utf8)
+        let distDir = appDir.appendingPathComponent("dist")
+        try FileManager.default.createDirectory(at: distDir, withIntermediateDirectories: true)
+        let outsideTarget = tmp.appendingPathComponent("OUTSIDE_PWNED.ll")
+        try FileManager.default.createSymbolicLink(
+            at: distDir.appendingPathComponent("dep.ll"),
+            withDestinationURL: outsideTarget
+        )
+        #expect(throws: PackageError.self) {
+            _ = try PackageBuilder.build(packageDir: appDir.path, target: "llvm")
+        }
+        #expect(!FileManager.default.fileExists(atPath: outsideTarget.path))
+    }
 }

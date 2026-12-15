@@ -40,8 +40,10 @@ struct LinuxTargetTests {
 
         let linuxIR = LLVMEmitter.emit(checked, platform: .linuxX86_64)
         #expect(linuxIR.contains("target triple = \"x86_64-unknown-linux-gnu\""))
-        #expect(linuxIR.contains("call i32 @pthread_mutex_lock("))
-        #expect(linuxIR.contains("call i32 @pthread_mutex_unlock("))
+        #expect(linuxIR.contains("cmpxchg ptr"))
+        #expect(linuxIR.contains("store atomic i32 0, ptr"))
+        #expect(!linuxIR.contains("call i32 @pthread_mutex_lock("))
+        #expect(!linuxIR.contains("call i32 @pthread_mutex_unlock("))
         #expect(linuxIR.contains("call i32 @sem_init("))
         #expect(linuxIR.contains("call i32 @sem_trywait("))
         #expect(linuxIR.contains("call i32 @sem_post("))

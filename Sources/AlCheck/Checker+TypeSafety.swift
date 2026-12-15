@@ -213,6 +213,65 @@ extension Checker {
         }
     }
 
+    static func verifyLinearThrowSafety(ctx: inout FunctionContext) {
+        if ctx.catchDepth == 0 {
+            verifyLinearExitSafety(isErrorExit: true, returningName: nil, ctx: &ctx)
+            return
+        }
+        let baseline = ctx.catchLinearBaselines.last ?? []
+        let doLocals = ctx.unconsumedLinear.subtracting(baseline)
+        guard !doLocals.isEmpty else { return }
+        let deferStart = min(ctx.catchDeferBaselines.last ?? 0, ctx.activeDeferBlocks.count)
+        var sim = ctx
+        sim.diagnostics = []
+        sim.activeDeferBlocks = []
+        for entry in ctx.activeDeferBlocks[deferStart...].reversed() {
+            _ = checkBlock(entry.body, ctx: &sim)
+        }
+        for leaked in sim.unconsumedLinear.subtracting(baseline).sorted() {
+            ctx.error(
+                "linear value '\(leaked)' is leaked on throw inside 'do' block (add 'defer' or consume before exit)"
+            )
+        }
+    }
+
+    static func checkDoCatchExpr(
+        body: BlockExpr,
+        errorBinding: String?,
+        catchBody: BlockExpr,
+        ctx: inout FunctionContext
+    ) -> AlType {
+        let prevCaught = ctx.caughtErrorType
+        let preLinear = (unconsumed: ctx.unconsumedLinear, consumed: ctx.consumedLinear)
+        ctx.catchDepth += 1
+        ctx.catchLinearBaselines.append(preLinear.unconsumed)
+        ctx.catchDeferBaselines.append(ctx.activeDeferBlocks.count)
+        ctx.caughtErrorType = nil
+        let bodyTy = checkBlock(body, ctx: &ctx)
+        let postBodyLinear = (unconsumed: ctx.unconsumedLinear, consumed: ctx.consumedLinear)
+        let inferredErr = ctx.caughtErrorType ?? .i32
+        ctx.catchDepth -= 1
+        _ = ctx.catchLinearBaselines.popLast()
+        _ = ctx.catchDeferBaselines.popLast()
+        ctx.caughtErrorType = prevCaught
+        ctx.unconsumedLinear = preLinear.unconsumed
+        ctx.consumedLinear = preLinear.consumed
+        let savedEnv = ctx.env
+        if let errorBinding {
+            ctx.env[errorBinding] = inferredErr
+        }
+        let catchTy = checkBlock(catchBody, ctx: &ctx)
+        ctx.env = savedEnv
+        if !blockAlwaysExits(body) && !blockAlwaysExits(catchBody) {
+            ctx.unconsumedLinear = postBodyLinear.unconsumed.union(ctx.unconsumedLinear)
+            ctx.consumedLinear = postBodyLinear.consumed.intersection(ctx.consumedLinear)
+        } else if blockAlwaysExits(catchBody) {
+            ctx.unconsumedLinear = postBodyLinear.unconsumed
+            ctx.consumedLinear = postBodyLinear.consumed
+        }
+        return bodyTy == .void ? catchTy : bodyTy
+    }
+
     static func checkThrowStmt(_ expr: Expr, ctx: inout FunctionContext) {
         let errTy = checkExpr(expr, ctx: &ctx)
         if ctx.catchDepth > 0 {
@@ -224,7 +283,7 @@ extension Checker {
         } else {
             ctx.error("'throw' is only allowed inside a 'throws' function or 'do { ... } catch' block")
         }
-        verifyLinearExitSafety(isErrorExit: true, returningName: nil, ctx: &ctx)
+        verifyLinearThrowSafety(ctx: &ctx)
     }
 
     static func checkForInStmt(_ loop: ForInStmt, ctx: inout FunctionContext) {

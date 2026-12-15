@@ -10,9 +10,24 @@ internal import AlParse
 ///   - field 1 (`<valIR>`): normal return value (`i8` placeholder when returning `void`)
 ///   - field 2 (`<errIR>`): typed error value (enum, struct, or scalar)
 extension LLVMEmitter {
+    enum DeferAction {
+        case block(BlockExpr)
+        case mutexUnlock(ptr: String)
+    }
+
     struct DeferEntry {
         let onError: Bool
-        let body: BlockExpr
+        let action: DeferAction
+
+        init(onError: Bool, body: BlockExpr) {
+            self.onError = onError
+            self.action = .block(body)
+        }
+
+        init(mutexUnlockPtr: String) {
+            self.onError = false
+            self.action = .mutexUnlock(ptr: mutexUnlockPtr)
+        }
     }
 
     struct CatchTarget {
@@ -200,6 +215,15 @@ extension LLVMEmitter {
         return out
     }
 
+    static func emitDeferEntry(_ entry: DeferEntry, retType: AlType, into ir: inout IRBuilder) {
+        switch entry.action {
+            case .block(let body):
+                _ = emitBlock(body, targetType: .void, fnReturnType: retType, into: &ir)
+            case .mutexUnlock(let lockPtr):
+                emitMutexUnlockIR(lockPtr: lockPtr, into: &ir)
+        }
+    }
+
     static func emitActiveDefers(
         fromDepth: Int,
         isErrorPath: Bool,
@@ -213,7 +237,7 @@ extension LLVMEmitter {
         ir.deferScopes = Array(saved[..<start])
         for scope in toRun.reversed() {
             for entry in scope.reversed() where !entry.onError || isErrorPath {
-                _ = emitBlock(entry.body, targetType: .void, fnReturnType: retType, into: &ir)
+                emitDeferEntry(entry, retType: retType, into: &ir)
             }
         }
         ir.deferScopes = saved

@@ -184,8 +184,15 @@ public enum PackageBuilder {
         guard PackageManifest.isValidIdentifier(name) else {
             throw PackageError("refusing to emit artifact for invalid package name '\(name)'")
         }
-        let base = outDir.standardizedFileURL
-        let candidate = base.appendingPathComponent("\(name).\(ext)").standardizedFileURL
+        let base = outDir.resolvingSymlinksInPath().standardizedFileURL
+        let rawCandidate = base.appendingPathComponent("\(name).\(ext)")
+        // Security (RT-10 H-3): refuse pre-existing symlinks in `dist/` and verify symlink-resolved containment!
+        if let attrs = try? FileManager.default.attributesOfItem(atPath: rawCandidate.path),
+            (attrs[.type] as? FileAttributeType) == .typeSymbolicLink
+        {
+            throw PackageError("refusing to overwrite symlinked artifact path '\(rawCandidate.path)'")
+        }
+        let candidate = rawCandidate.resolvingSymlinksInPath().standardizedFileURL
         let prefix = base.path.hasSuffix("/") ? base.path : base.path + "/"
         guard candidate.path.hasPrefix(prefix) else {
             throw PackageError("artifact path '\(candidate.path)' escapes output directory '\(base.path)'")

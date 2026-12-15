@@ -20,19 +20,32 @@ public struct ModuleLoadDiagnostic: Sendable, Equatable {
 /// Resolves cross-file `use a.b.c` module imports using `AemiFormal`'s iterative `TLC.TarjanSCC`
 /// + canonical BFS shortest-cycle witnesses, enforcing Swift-style `private` visibility isolation.
 public enum ModuleLoader {
+    /// An imported module paired with its provenance (`isTrustedStdlib` is `true` ONLY when loaded
+    /// from the compiler's own `stdlib/` directory — NEVER trusted based on the file's `mod` name!).
+    public struct ImportedModule: Sendable, Equatable {
+        public let module: ModuleFile
+        public let isTrustedStdlib: Bool
+
+        public init(module: ModuleFile, isTrustedStdlib: Bool) {
+            self.module = module
+            self.isTrustedStdlib = isTrustedStdlib
+        }
+    }
+
     /// Resolves all transitive `use` imports in reverse topological order and returns the merged module,
-    /// the individual imported `ModuleFile`s (for per-submodule policy & capability auditing), and diagnostics.
+    /// the individual imported modules with verified stdlib provenance, and diagnostics.
     public static func resolveDetailed(
         _ module: ModuleFile,
         filePath: String? = nil,
         searchRoots: [String] = []
-    ) -> (module: ModuleFile, importedModules: [ModuleFile], diagnostics: [ModuleLoadDiagnostic]) {
+    ) -> (module: ModuleFile, importedModules: [ImportedModule], diagnostics: [ModuleLoadDiagnostic]) {
         guard !module.imports.isEmpty else { return (module, [], []) }
         let roots = discoverSearchRoots(filePath: filePath, extra: searchRoots)
         let rootName = module.name.joined(separator: ".")
 
         // 1. Iteratively discover reachable module files & build canonical import adjacency graph.
         var parsedByName: [String: ModuleFile] = [rootName: module]
+        var isStdlibByName: [String: Bool] = [:]
         var edges: [String: [String]] = [:]
         var diagnostics: [ModuleLoadDiagnostic] = []
         var worklist: [String] = [rootName]
@@ -59,7 +72,12 @@ public enum ModuleLoader {
                     )
                     continue
                 }
+                let canonicalPath = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+                let fromStdlibRoot =
+                    imp.path.count >= 2 && imp.path[0] == "al" && imp.path[1] == "std"
+                    && (canonicalPath.contains("/stdlib/") || canonicalPath.hasPrefix("stdlib/"))
                 parsedByName[target] = parsed
+                isStdlibByName[target] = fromStdlibRoot
                 worklist.append(target)
             }
             edges[curName] = outgoing
@@ -77,14 +95,31 @@ public enum ModuleLoader {
         }
 
         // 3. Merge imported non-test, non-private declarations in reverse topological order.
+        let (merged, importedModules) = mergeResolvedModules(
+            root: module,
+            rootName: rootName,
+            order: analysis.topologicalOrder,
+            parsedByName: parsedByName,
+            isStdlibByName: isStdlibByName
+        )
+        return (merged, importedModules, diagnostics)
+    }
+
+    private static func mergeResolvedModules(
+        root: ModuleFile,
+        rootName: String,
+        order: [String],
+        parsedByName: [String: ModuleFile],
+        isStdlibByName: [String: Bool]
+    ) -> (ModuleFile, [ImportedModule]) {
         var importedDecls: [Decl] = []
-        var importedModules: [ModuleFile] = []
-        // A `native fun` names one C symbol: identical declarations repeated across modules (`close`,
-        // `socket`, …) are the same function and must be declared once, not treated as overloads.
-        var nativeKeys = Set(module.declarations.compactMap(nativeKey))
-        for modName in analysis.topologicalOrder where modName != rootName {
+        var importedModules: [ImportedModule] = []
+        var nativeKeys = Set(root.declarations.compactMap(nativeKey))
+        for modName in order where modName != rootName {
             guard let parsed = parsedByName[modName] else { continue }
-            importedModules.append(parsed)
+            importedModules.append(
+                ImportedModule(module: parsed, isTrustedStdlib: isStdlibByName[modName] ?? false)
+            )
             for decl in parsed.declarations {
                 switch decl {
                     case .testDecl, .suiteDecl:
@@ -97,20 +132,19 @@ public enum ModuleLoader {
                 }
             }
         }
-
         let merged =
             importedDecls.isEmpty
-            ? module
+            ? root
             : ModuleFile(
-                policy: module.policy,
-                isSeam: module.isSeam,
-                name: module.name,
-                imports: module.imports,
-                declarations: importedDecls + module.declarations,
-                syntax: module.syntax,
+                policy: root.policy,
+                isSeam: root.isSeam,
+                name: root.name,
+                imports: root.imports,
+                declarations: importedDecls + root.declarations,
+                syntax: root.syntax,
                 localDeclStartIndex: importedDecls.count
             )
-        return (merged, importedModules, diagnostics)
+        return (merged, importedModules)
     }
 
     /// Resolves all transitive `use` imports in reverse topological order and reports every minimal

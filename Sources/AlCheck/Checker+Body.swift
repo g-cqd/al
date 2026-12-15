@@ -342,6 +342,7 @@ extension Checker {
                 return checkExpr(inner, ctx: &ctx)
             case .tryPropagate(let inner):
                 let innerTy = checkExpr(inner, ctx: &ctx)
+                verifyLinearExitSafety(isErrorExit: false, returningName: nil, ctx: &ctx)
                 if case .enumType(let enumName) = innerTy.unwrappedSecret,
                     let layout = ctx.enumLayouts[enumName],
                     let okCase = layout.case("ok") ?? layout.case("some")
@@ -366,22 +367,10 @@ extension Checker {
                 ctx.inTry = true
                 let res = checkExpr(inner, ctx: &ctx)
                 ctx.inTry = prevTry
+                verifyLinearThrowSafety(ctx: &ctx)
                 return res
             case .doCatch(let body, let errorBinding, let catchBody):
-                let prevCaught = ctx.caughtErrorType
-                ctx.catchDepth += 1
-                ctx.caughtErrorType = nil
-                let bodyTy = checkBlock(body, ctx: &ctx)
-                let inferredErr = ctx.caughtErrorType ?? .i32
-                ctx.catchDepth -= 1
-                ctx.caughtErrorType = prevCaught
-                let savedEnv = ctx.env
-                if let errorBinding {
-                    ctx.env[errorBinding] = inferredErr
-                }
-                let catchTy = checkBlock(catchBody, ctx: &ctx)
-                ctx.env = savedEnv
-                return bodyTy == .void ? catchTy : bodyTy
+                return checkDoCatchExpr(body: body, errorBinding: errorBinding, catchBody: catchBody, ctx: &ctx)
             case .member(let base, let name): return checkMember(base: base, name: name, ctx: &ctx)
             case .index(let base, let idx): return checkIndex(base: base, idx: idx, ctx: &ctx)
             case .slice(let base, let start, let end, let inclusive):

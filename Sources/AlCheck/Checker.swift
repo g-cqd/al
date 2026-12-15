@@ -25,6 +25,8 @@ public enum Checker {
         var inTry: Bool = false
         var inGhostContext: Bool = false
         var catchDepth: Int = 0
+        var catchLinearBaselines: [Set<String>] = []
+        var catchDeferBaselines: [Int] = []
         var caughtErrorType: AlType?
         var env: [String: AlType] = [:]
         var immutableBindings: Set<String> = []

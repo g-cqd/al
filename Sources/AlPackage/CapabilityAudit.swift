@@ -1,3 +1,4 @@
+public import AlCheck
 public import AlParse
 
 /// Enforces `al.toml` dependency capability sandboxing (`allow_effects` and `min_policy`)
@@ -9,16 +10,28 @@ public import AlParse
 public enum CapabilityAudit {
     public static func audit(
         module: ModuleFile,
-        importedModules: [ModuleFile] = [],
+        importedModules: [ModuleLoader.ImportedModule] = [],
         against spec: DependencySpec
     ) -> [String] {
         var violations: [String] = []
         auditSingleModule(module, label: nil, isStdlib: false, against: spec, into: &violations)
 
-        for sub in importedModules {
+        for entry in importedModules {
+            let sub = entry.module
             let modName = sub.name.joined(separator: ".")
-            let isStdlib = sub.name.count >= 2 && sub.name[0] == "al" && sub.name[1] == "std"
-            auditSingleModule(sub, label: modName, isStdlib: isStdlib, against: spec, into: &violations)
+            // Security (RT-10 C-1): NEVER trust `sub.name` (`mod al.std.*`) — only trust filesystem provenance!
+            if !entry.isTrustedStdlib && sub.name.count >= 2 && sub.name[0] == "al" && sub.name[1] == "std" {
+                violations.append(
+                    "dependency '\(spec.name)' imported submodule '\(modName)' spoofs reserved 'al.std.*' namespace"
+                )
+            }
+            auditSingleModule(
+                sub,
+                label: modName,
+                isStdlib: entry.isTrustedStdlib,
+                against: spec,
+                into: &violations
+            )
         }
         return violations
     }
@@ -71,65 +84,22 @@ public enum CapabilityAudit {
         }
     }
 
+    /// Walks EVERY expression variant via `ExprWalker.anyExpr` (including `.arrayLit`, `.slice`, `.dictLit`,
+    /// `.stringInterp`, `.contextualInit`, closures, etc.) so `RawBuf` can never be smuggled inside a container literal.
     private static func bodyUsesRawPrimitive(_ block: BlockExpr) -> Bool {
-        for stmt in block.statements {
-            switch stmt {
-                case .letBind(_, _, let v), .varBind(_, _, let v), .asyncLetBind(_, _, let v),
-                    .ghostBind(_, _, let v), .assign(_, _, let v), .memberAssign(_, _, _, let v):
-                    if exprUsesRawPrimitive(v) { return true }
-                case .indexAssign(_, let idx, let v):
-                    if exprUsesRawPrimitive(idx) || exprUsesRawPrimitive(v) { return true }
-                case .expr(let e), .throwStmt(let e):
-                    if exprUsesRawPrimitive(e) { return true }
-                case .returnStmt(let e?):
-                    if exprUsesRawPrimitive(e) { return true }
-                case .forRange(let l):
-                    if exprUsesRawPrimitive(l.start) || exprUsesRawPrimitive(l.end) || bodyUsesRawPrimitive(l.body) {
-                        return true
-                    }
-                case .forCond(let l):
-                    if exprUsesRawPrimitive(l.cond) || bodyUsesRawPrimitive(l.body) { return true }
-                case .forIn(let l):
-                    if exprUsesRawPrimitive(l.collection) || bodyUsesRawPrimitive(l.body) { return true }
-                case .deferStmt(_, let b):
-                    if bodyUsesRawPrimitive(b) { return true }
-                case .returnStmt(nil), .breakStmt, .continueStmt:
+        var found = false
+        ExprWalker.visit(block) { expr in
+            if found { return }
+            switch expr {
+                case .member(.ident("RawBuf"), _):
+                    found = true
+                case .member(.ident("HeapBuf"), let m) where m.hasPrefix("mmap") || m.hasPrefix("munmap"):
+                    found = true
+                default:
                     break
             }
         }
-        return block.trailingExpr.map(exprUsesRawPrimitive) ?? false
-    }
-
-    private static func exprUsesRawPrimitive(_ expr: Expr) -> Bool {
-        switch expr {
-            case .member(.ident("RawBuf"), _):
-                return true
-            case .member(.ident("HeapBuf"), let m) where m.hasPrefix("mmap") || m.hasPrefix("munmap"):
-                return true
-            case .call(let callee, _, let args):
-                return exprUsesRawPrimitive(callee) || args.contains { exprUsesRawPrimitive($0.value) }
-            case .binary(_, let l, let r):
-                return exprUsesRawPrimitive(l) || exprUsesRawPrimitive(r)
-            case .unary(_, let inner), .cast(let inner, _), .mutExpr(let inner),
-                .moveExpr(let inner), .tryExpr(let inner), .awaitExpr(let inner):
-                return exprUsesRawPrimitive(inner)
-            case .member(let base, _):
-                return exprUsesRawPrimitive(base)
-            case .index(let base, let idx):
-                return exprUsesRawPrimitive(base) || exprUsesRawPrimitive(idx)
-            case .ifExpr(let c, let t, let e):
-                return exprUsesRawPrimitive(c) || bodyUsesRawPrimitive(t) || (e.map(bodyUsesRawPrimitive) ?? false)
-            case .switchExpr(let s, let arms):
-                return exprUsesRawPrimitive(s) || arms.contains { bodyUsesRawPrimitive($0.body) }
-            case .block(let b):
-                return bodyUsesRawPrimitive(b)
-            case .doCatch(let b, _, let h):
-                return bodyUsesRawPrimitive(b) || bodyUsesRawPrimitive(h)
-            case .closure(_, let b):
-                return bodyUsesRawPrimitive(b)
-            default:
-                return false
-        }
+        return found
     }
 
     private static func allFunctions(in module: ModuleFile) -> [FunctionDecl] {

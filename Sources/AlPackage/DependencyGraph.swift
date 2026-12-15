@@ -144,7 +144,7 @@ public enum DependencyGraph {
         var violations: [String] = []
         let allSrcRoots = nodes.map { $0.directory.appendingPathComponent("src").path }
         var parsedByName: [String: ModuleFile] = [:]
-        var importedByName: [String: [ModuleFile]] = [:]
+        var importedByName: [String: [ModuleLoader.ImportedModule]] = [:]
 
         for node in nodes {
             let srcURL = node.directory.appendingPathComponent("src/lib.al")

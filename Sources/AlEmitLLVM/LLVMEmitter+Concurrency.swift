@@ -287,6 +287,32 @@ extension LLVMEmitter {
         }
     }
 
+    static func emitMutexLockIR(lockPtr: String, into ir: inout IRBuilder) {
+        if ir.platform == .linuxX86_64 {
+            // 4-byte atomic spinlock matching `%struct.Mutex__T = { i32, T }` (zero 36-byte pthread_mutex_t OOB!).
+            let spinLbl = ir.freshLabel("mtx_spin")
+            let heldLbl = ir.freshLabel("mtx_held")
+            ir.emitTerminator("br label %\(spinLbl)")
+            ir.label(spinLbl)
+            let cas = ir.fresh("mcas")
+            let ok = ir.fresh("mcas_ok")
+            ir.emit("\(cas) = cmpxchg ptr \(lockPtr), i32 0, i32 1 acquire monotonic")
+            ir.emit("\(ok) = extractvalue { i32, i1 } \(cas), 1")
+            ir.emitTerminator("br i1 \(ok), label %\(heldLbl), label %\(spinLbl)")
+            ir.label(heldLbl)
+        } else {
+            ir.emit("call void @os_unfair_lock_lock(ptr \(lockPtr))")
+        }
+    }
+
+    static func emitMutexUnlockIR(lockPtr: String, into ir: inout IRBuilder) {
+        if ir.platform == .linuxX86_64 {
+            ir.emit("store atomic i32 0, ptr \(lockPtr) release, align 4")
+        } else {
+            ir.emit("call void @os_unfair_lock_unlock(ptr \(lockPtr))")
+        }
+    }
+
     private static func emitMutexWithLock(
         slot: LocalSlot,
         owner: String,
@@ -301,24 +327,20 @@ extension LLVMEmitter {
         let valPtr = ir.fresh("val_ptr")
         ir.emit("\(lockPtr) = getelementptr inbounds %struct.\(owner), ptr \(slot.irName), i32 0, i32 0")
         ir.emit("\(valPtr) = getelementptr inbounds %struct.\(owner), ptr \(slot.irName), i32 0, i32 1")
-        if ir.platform == .linuxX86_64 {
-            let lrc = ir.fresh("mlk")
-            ir.emit("\(lrc) = call i32 @pthread_mutex_lock(ptr \(lockPtr))")
-        } else {
-            ir.emit("call void @os_unfair_lock_lock(ptr \(lockPtr))")
-        }
+        emitMutexLockIR(lockPtr: lockPtr, into: &ir)
 
+        // Register unlock on `ir.deferScopes` so ANY early `return`, `throw`, `try` unwind, `break`,
+        // or `continue` inside `withLock` unlocks in LIFO order with zero deadlock!
+        ir.deferScopes.append([DeferEntry(mutexUnlockPtr: lockPtr)])
         let savedLocals = ir.locals
         if let paramName = params.first {
             ir.locals[paramName] = LocalSlot(irName: valPtr, type: valueType, isPointer: true, lenName: nil)
         }
         let result = emitBlock(body, targetType: valueType, into: &ir)
         ir.locals = savedLocals
-        if ir.platform == .linuxX86_64 {
-            let urc = ir.fresh("mulk")
-            ir.emit("\(urc) = call i32 @pthread_mutex_unlock(ptr \(lockPtr))")
-        } else {
-            ir.emit("call void @os_unfair_lock_unlock(ptr \(lockPtr))")
+        _ = ir.deferScopes.popLast()
+        if !ir.terminated {
+            emitMutexUnlockIR(lockPtr: lockPtr, into: &ir)
         }
         return result
     }

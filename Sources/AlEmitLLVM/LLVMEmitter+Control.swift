@@ -45,7 +45,7 @@ extension LLVMEmitter {
                 emitAsyncLetJoinOnly(handle: handle, into: &ir)
             }
             for entry in scopeDefers.reversed() where !entry.onError {
-                _ = emitBlock(entry.body, targetType: .void, fnReturnType: retTy, into: &ir)
+                emitDeferEntry(entry, retType: retTy, into: &ir)
             }
         }
         return result
