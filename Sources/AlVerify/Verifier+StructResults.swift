@@ -23,6 +23,77 @@ extension Verifier {
         return key
     }
 
+    /// Rebinds `prefix.<field>` for EVERY field of a struct value that `expr` produced (`value` is its lowered
+    /// form), so no field binding of an earlier value survives: from the fields an inlined call constructed, from
+    /// the fields of the variable or member path the expression names, or else as unconstrained fresh symbols.
+    static func bindStructFields(
+        prefix: String,
+        from expr: Expr,
+        value: String,
+        layout: StructLayout,
+        env: inout [String: SMTBinding],
+        ctx: inout SMTContext
+    ) {
+        let known = ctx.structResults[value]
+        let source = structValuePath(expr)
+        if source == prefix { return }  // `p = p`
+        var rebound: [String: SMTBinding] = [:]
+        for field in layout.fields {
+            if let binding = known?[field.name] {
+                rebound[field.name] = binding
+            } else if let source, let binding = env["\(source).\(field.name)"] {
+                rebound[field.name] = binding
+            } else if field.type.portableBitWidth != nil || field.type.unwrappedSecret == .bool {
+                let safe = String(prefix.map { $0 == "." ? "_" : $0 })
+                rebound[field.name] = SMTBinding(
+                    smt: ctx.havoc(field.type, prefix: "\(safe)_\(field.name)"),
+                    type: field.type
+                )
+            }
+        }
+        for field in layout.fields { env["\(prefix).\(field.name)"] = rebound[field.name] }
+    }
+
+    /// `p`, `move p`, `a.b`: the variable or member path a struct-valued expression names.
+    private static func structValuePath(_ expr: Expr) -> String? {
+        switch expr {
+            case .ident(let name): name
+            case .moveExpr(let inner), .mutExpr(let inner): structValuePath(inner)
+            case .member(let base, let field): structValuePath(base).map { "\($0).\(field)" }
+            default: nil
+        }
+    }
+
+    /// Whether a block's trailing expression yields its value through nested blocks, each of which binds the
+    /// value's fields itself.
+    static func yieldsThroughNestedBlocks(_ expr: Expr) -> Bool {
+        switch expr {
+            case .ifExpr, .switchExpr, .block: true
+            default: false
+        }
+    }
+
+    /// A struct assignment `target = value`: every field binding of `target` is replaced.
+    static func assignStructValue(
+        target: String,
+        value: Expr,
+        type: AlType,
+        layout: StructLayout,
+        env: inout [String: SMTBinding],
+        ctx: inout SMTContext
+    ) {
+        // Constructor arguments are evaluated against the old `target` fields (`p = P(x: p.y, y: p.x)`), so the
+        // new fields are bound under a temporary name first.
+        let scratch = "__al_assign_\(target)"
+        var bound = env
+        if bindStructConstruction(value, layout: layout, prefix: scratch, env: &bound, ctx: &ctx) {
+            for field in layout.fields { env["\(target).\(field.name)"] = bound["\(scratch).\(field.name)"] }
+            return
+        }
+        let lowered = lowerExpr(value, env: env, ctx: &ctx, hint: type)
+        bindStructFields(prefix: target, from: value, value: lowered, layout: layout, env: &env, ctx: &ctx)
+    }
+
     private static func blockHasReturn(_ block: BlockExpr) -> Bool {
         let probe = ReturnProbe()
         probe.scan(block)

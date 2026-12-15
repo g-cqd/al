@@ -73,7 +73,18 @@ extension Verifier {
                     restoreScope(declared, outer: outerEnv, env: &env)
                     return outcome
                 }
-                bindStructResultFields(of: outcome.value, env: &env, ctx: ctx)
+                if let layout = scalarStructLayout(for: targetType, layouts: ctx.structLayouts),
+                    !yieldsThroughNestedBlocks(trailing)
+                {
+                    bindStructFields(
+                        prefix: "result",
+                        from: trailing,
+                        value: outcome.value,
+                        layout: layout,
+                        env: &env,
+                        ctx: &ctx
+                    )
+                }
                 let srcTy = inferExprType(trailing, env: env, hint: targetType, functions: ctx.functions)
                 value =
                     isLiteralOnlyExpr(trailing)
@@ -109,7 +120,18 @@ extension Verifier {
                     } else {
                         let retHint = ctx.currentReturnType == .void ? targetType : ctx.currentReturnType
                         let raw = lowerValueControl(expr, env: &env, ctx: &ctx, hint: retHint).value
-                        bindStructResultFields(of: raw, env: &env, ctx: ctx)
+                        if let layout = scalarStructLayout(for: retHint, layouts: ctx.structLayouts),
+                            !yieldsThroughNestedBlocks(expr)
+                        {
+                            bindStructFields(
+                                prefix: "result",
+                                from: expr,
+                                value: raw,
+                                layout: layout,
+                                env: &env,
+                                ctx: &ctx
+                            )
+                        }
                         let srcTy = inferExprType(expr, env: env, hint: retHint, functions: ctx.functions)
                         value = isLiteralOnlyExpr(expr) ? raw : coerceBitVec(raw, from: srcTy, to: retHint)
                     }
@@ -329,12 +351,5 @@ extension Verifier {
             }
         }
         return merged
-    }
-
-    /// A returned value that is the result of an inlined struct-returning call carries its fields: bind them as
-    /// this function's `result.<field>`.
-    static func bindStructResultFields(of value: String, env: inout [String: SMTBinding], ctx: SMTContext) {
-        guard let fields = ctx.structResults[value] else { return }
-        for (name, binding) in fields { env["result.\(name)"] = binding }
     }
 }

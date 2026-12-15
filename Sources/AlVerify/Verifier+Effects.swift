@@ -13,11 +13,107 @@ extension Verifier {
         let env: [String: SMTBinding]
         let functions: [String: (decl: FunctionDecl, sig: FunctionSignature)]
         let enclosingType: String?
+        let structLayouts: [String: StructLayout]
+        /// Callee/parameter pairs being analysed (recursion yields "every field").
+        var visiting: Set<String> = []
 
         init(env: [String: SMTBinding], ctx: SMTContext) {
             self.env = env
             self.functions = ctx.functions
             self.enclosingType = ctx.enclosingType
+            self.structLayouts = ctx.structLayouts
+        }
+
+        private init(
+            env: [String: SMTBinding],
+            enclosingType: String?,
+            visiting: Set<String>,
+            like other: WriteSetResolver
+        ) {
+            self.env = env
+            self.functions = other.functions
+            self.enclosingType = enclosingType
+            self.structLayouts = other.structLayouts
+            self.visiting = visiting
+        }
+
+        /// Whether `root.a.b.method(...)` may change `root.a.b`: unless the path resolves to a struct whose
+        /// `method` does not take `mut self`.
+        func nestedReceiverMayMutate(root: String, fields: [String], method: String) -> Bool {
+            var owner: String?
+            switch env[root]?.type.unwrappedSecret {
+                case .structType(let n), .linear(let n): owner = n
+                default: owner = root == "self" ? enclosingType : nil
+            }
+            for field in fields {
+                guard let current = owner, let fieldType = structLayouts[current]?.field(field)?.type else {
+                    return true
+                }
+                switch fieldType.unwrappedSecret {
+                    case .structType(let n), .linear(let n): owner = n
+                    default: return true
+                }
+            }
+            guard let owner, let entry = functions["\(owner).\(method)"] else { return true }
+            return entry.decl.params.contains { $0.name == "self" && $0.mode == .mut }
+        }
+
+        /// The function a call resolves to, with its key; `nil` when it cannot be resolved statically.
+        func calleeEntry(_ callee: Expr) -> (key: String, entry: (decl: FunctionDecl, sig: FunctionSignature))? {
+            var keys: [String] = []
+            switch callee {
+                case .ident(let name):
+                    if let enclosingType { keys.append("\(enclosingType).\(name)") }
+                    keys.append(name)
+                case .member(.ident(let base), let method):
+                    keys.append("\(base).\(method)")
+                    switch env[base]?.type.unwrappedSecret {
+                        case .structType(let n), .linear(let n): keys.append("\(n).\(method)")
+                        default: if base == "self", let enclosingType { keys.append("\(enclosingType).\(method)") }
+                    }
+                default: break
+            }
+            for key in keys {
+                if let entry = functions[key] { return (key, entry) }
+            }
+            return nil
+        }
+
+        /// The fields of a `mut` struct argument that the callee can change: the fields it assigns directly, plus
+        /// those changed by the functions it passes the parameter on to. `nil` means "possibly every field"
+        /// (unresolved or native callee, whole-value assignment, mutating method on the parameter, recursion,
+        /// a non-struct parameter).
+        func mutatedFields(callee: Expr, argumentIndex: Int, argumentCount: Int) -> Set<String>? {
+            guard let (key, entry) = calleeEntry(callee), !entry.decl.isNative else { return nil }
+            let params = Array(zip(entry.decl.params, entry.sig.params).filter { $0.0.name != "self" })
+            guard params.count == argumentCount, argumentIndex < params.count else { return nil }
+            let (param, paramType) = params[argumentIndex]
+            switch paramType.unwrappedSecret {
+                case .structType, .linear: break
+                default: return nil
+            }
+            let visitKey = "\(key)#\(param.name)"
+            guard !visiting.contains(visitKey), visiting.count < 16 else { return nil }
+            var calleeEnv: [String: SMTBinding] = [:]
+            for (p, ty) in zip(entry.decl.params, entry.sig.params) {
+                calleeEnv[p.name] = SMTBinding(smt: p.name, type: ty)
+            }
+            let owner = key.split(separator: ".").count > 1 ? key.split(separator: ".").first.map(String.init) : nil
+            let inner = WriteSetResolver(
+                env: calleeEnv,
+                enclosingType: owner,
+                visiting: visiting.union([visitKey]),
+                like: self
+            )
+            let modified = Verifier.collectModifiedVars(in: entry.decl.body, resolver: inner)
+            if modified.contains(param.name) || modified.contains("\(param.name).*") { return nil }
+            let prefix = "\(param.name)."
+            var fields: Set<String> = []
+            for name in modified where name.hasPrefix(prefix) {
+                fields.insert(String(name.dropFirst(prefix.count).split(separator: ".").first ?? ""))
+            }
+            // A local shadowing the parameter can only add fields here (its writes are counted too), never hide one.
+            return fields
         }
 
         func receiverMayMutate(_ base: String, _ method: String) -> Bool {
@@ -106,8 +202,28 @@ extension Verifier {
                 if case .member(.ident(let base), let method) = callee, resolver.receiverMayMutate(base, method) {
                     out.insert("\(base).*")
                 }
-                for arg in args {
-                    if arg.mode == .mut, let name = rootIdent(arg.value) { out.insert(name) }
+                // `root.a.b.method(...)`: a mutating method on a nested field changes that field's bindings.
+                if case .member(let receiver, let method) = callee, case .member = receiver,
+                    let path = memberPath(receiver),
+                    resolver.nestedReceiverMayMutate(root: path.root, fields: path.fields, method: method)
+                {
+                    out.insert("\(([path.root] + path.fields).joined(separator: ".")).*")
+                }
+                for (index, arg) in args.enumerated() {
+                    if arg.mode == .mut, let name = rootIdent(arg.value) {
+                        // A `mut` struct argument changes only the fields its callee can write.
+                        if case .ident = arg.value,
+                            let fields = resolver.mutatedFields(
+                                callee: callee,
+                                argumentIndex: index,
+                                argumentCount: args.count
+                            )
+                        {
+                            for field in fields { out.insert("\(name).\(field)") }
+                        } else {
+                            out.insert(name)
+                        }
+                    }
                     collectExprEffects(arg.value, resolver: resolver, into: &out)
                 }
                 collectExprEffects(callee, resolver: resolver, into: &out)
@@ -146,6 +262,17 @@ extension Verifier {
         }
     }
 
+    /// `root.a.b` as its root variable and field path.
+    private static func memberPath(_ expr: Expr) -> (root: String, fields: [String])? {
+        switch expr {
+            case .ident(let name): return (name, [])
+            case .member(let base, let field):
+                guard let inner = memberPath(base) else { return nil }
+                return (inner.root, inner.fields + [field])
+            default: return nil
+        }
+    }
+
     private static func rootIdent(_ expr: Expr) -> String? {
         switch expr {
             case .ident(let n): return n
@@ -161,8 +288,11 @@ extension Verifier {
             if name.hasSuffix(".*") {
                 let prefix = String(name.dropLast())
                 for key in env.keys where key.hasPrefix(prefix) { targets.insert(key) }
-            } else if env[name] != nil {
-                targets.insert(name)
+            } else {
+                // A whole variable also covers its fields: `p = …` or `f(mut p)` changes every `p.<field>`.
+                if env[name] != nil { targets.insert(name) }
+                let prefix = "\(name)."
+                for key in env.keys where key.hasPrefix(prefix) { targets.insert(key) }
             }
         }
         for name in targets.sorted() {

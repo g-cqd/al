@@ -278,12 +278,8 @@ extension Verifier {
                     let structTy: AlType = .structType(sName)
                     let lowered = lowerExpr(val, env: env, ctx: &ctx, hint: structTy)
                     env[name] = SMTBinding(smt: lowered, type: structTy)
-                    let known = ctx.structResults[lowered] ?? [:]
-                    for field in layout.fields {
-                        if let binding = known[field.name] {
-                            env["\(name).\(field.name)"] = binding
-                            continue
-                        }
+                    bindStructFields(prefix: name, from: val, value: lowered, layout: layout, env: &env, ctx: &ctx)
+                    for field in layout.fields where env["\(name).\(field.name)"] == nil {
                         let fSym = ctx.havoc(field.type, prefix: "\(name)_\(field.name)")
                         env["\(name).\(field.name)"] = SMTBinding(smt: fSym, type: field.type)
                     }
@@ -298,6 +294,10 @@ extension Verifier {
                 return nil
             case .assign(let target, let op, let val):
                 guard let prev = env[target] else { return nil }
+                if case .structType(let sName) = prev.type.unwrappedSecret, let layout = ctx.structLayouts[sName] {
+                    assignStructValue(target: target, value: val, type: prev.type, layout: layout, env: &env, ctx: &ctx)
+                    return nil
+                }
                 let rhs = lowerCoercedExpr(val, env: env, ctx: &ctx, targetType: prev.type)
                 emitAssignOverflowCheck(op: op, lhs: prev.smt, rhs: rhs, type: prev.type, ctx: &ctx)
                 let combined = lowerAssignOp(op, lhs: prev.smt, rhs: rhs)
