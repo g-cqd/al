@@ -30,22 +30,22 @@ pub linear struct MetalBuffer: Releasable {
 
     /// Writes a 32-bit unsigned integer at element index `index` in shared Unified Memory.
     pub fun writeU32(self, at index: usize, _ value: u32) {
-        ObjC.store_u32(self.contents, at: index, value)
+        ObjC.store<u32>(self.contents, at: index, value)
     }
 
     /// Reads a 32-bit unsigned integer from element index `index` in shared Unified Memory.
     pub fun readU32(self, at index: usize) -> u32 {
-        ObjC.load_u32(self.contents, at: index)
+        ObjC.load<u32>(self.contents, at: index)
     }
 
     /// Writes an IEEE-754 `f32` at element index `index` in shared Unified Memory.
     pub fun writeF32(self, at index: usize, _ value: f32) {
-        ObjC.store_f32(self.contents, at: index, value)
+        ObjC.store<f32>(self.contents, at: index, value)
     }
 
     /// Reads an IEEE-754 `f32` from element index `index` in shared Unified Memory.
     pub fun readF32(self, at index: usize) -> f32 {
-        ObjC.load_f32(self.contents, at: index)
+        ObjC.load<f32>(self.contents, at: index)
     }
 
     /// Consumes this linear buffer handle and releases the underlying Objective-C `MTLBuffer`.
@@ -91,17 +91,17 @@ pub struct MetalEncoder {
 
     /// Binds a constant 32-bit unsigned integer uniform at buffer slot `index`.
     pub fun bindU32(self, _ value: u32, at index: u64) {
-        ObjC.set_bytes_u32(self.enc, value, at: index)
+        ObjC.setBytes(self.enc, value, at: index)
     }
 
     /// Dispatches a 1D compute grid (`groups` threadgroups × `threads` threads per group).
     pub fun dispatch1D(self, groups: u32, threads: u32) {
-        ObjC.dispatch_1d(self.enc, groups: groups as u64, threads: threads as u64)
+        ObjC.dispatch1D(self.enc, groups: groups as u64, threads: threads as u64)
     }
 
     /// Dispatches a 2D tiled compute grid (`gx × gy` threadgroups × `tx × ty` threads per tile).
     pub fun dispatch2D(self, gx: u32, gy: u32, tx: u32, ty: u32) {
-        ObjC.dispatch_2d(self.enc, gx: gx as u64, gy: gy as u64, tx: tx as u64, ty: ty as u64)
+        ObjC.dispatch2D(self.enc, gx: gx as u64, gy: gy as u64, tx: tx as u64, ty: ty as u64)
     }
 
     /// Ends encoding, commits the command buffer to the GPU, and waits synchronously for completion.
@@ -149,7 +149,7 @@ pub struct MetalDevice {
 
     /// Acquires the system default Metal GPU device, throwing `MetalError.no_device` if unavailable.
     pub fun systemDefault() throws(MetalError) -> MetalDevice {
-        let raw: u64 = ObjC.metal_device()
+        let raw: u64 = ObjC.metalDevice()
         if raw == 0 { throw .noDevice }
         MetalDevice(handle: raw)
     }
@@ -173,7 +173,7 @@ pub struct MetalDevice {
     /// @see MetalEncoder, MetalBuffer
     pub fun compilePipeline(self, source: Str, entry: Str) throws(MetalError) -> MetalPipeline {
         let src: u64 = ObjC.nsstring(source)
-        let library: u64 = ObjC.compile_library(self.handle, src)
+        let library: u64 = ObjC.compileLibrary(self.handle, src)
         if library == 0 { throw .shaderCompileFailed }
         let mtlFunction: u64 = ObjC.msg1(library, "newFunctionWithName:", ObjC.nsstring(entry))
         if mtlFunction == 0 {

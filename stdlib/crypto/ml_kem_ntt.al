@@ -42,7 +42,7 @@ pub struct MlKemNtt {
         limit 8 - step {
             let take: bool = (e & 1) == 1
             let prod: u32 = MlKem.multiplyModuloQ(acc, cur)
-            acc = ConstantTime.select_u32(take, prod, acc)
+            acc = ConstantTime.select(take, prod, acc)
             cur = MlKem.multiplyModuloQ(cur, cur)
             e = e >> 1
             step += 1
@@ -63,7 +63,7 @@ pub struct MlKemNtt {
         invariant start <= 256 && k <= 128
         limit 256 - start {
             let zv: u32 = k < 128 ? zetas[k] : 1
-            let z: u32 = ConstantTime.select_u32(zv < 3329, zv, 1)
+            let z: u32 = ConstantTime.select(zv < 3329, zv, 1)
             k = k < 128 ? k + 1 : 128
             for j in 0..half {
                 let indexA: usize = start + j
@@ -71,8 +71,8 @@ pub struct MlKemNtt {
                 if indexB < 256 {
                     let rawA: u32 = f[indexA]
                     let rawB: u32 = f[indexB]
-                    let fa: u32 = ConstantTime.select_u32(rawA < 3329, rawA, 0)
-                    let fb: u32 = ConstantTime.select_u32(rawB < 3329, rawB, 0)
+                    let fa: u32 = ConstantTime.select(rawA < 3329, rawA, 0)
+                    let fb: u32 = ConstantTime.select(rawB < 3329, rawB, 0)
                     f[indexA] = MlKem.nttButterflyHigh(fa, fb, zeta: z)
                     f[indexB] = MlKem.nttButterflyLow(fa, fb, zeta: z)
                 }
@@ -97,15 +97,15 @@ pub struct MlKemNtt {
         limit 256 - start {
             k = k > 0 ? k - 1 : 0
             let zv: u32 = k < 128 ? zetas[k] : 1
-            let z: u32 = ConstantTime.select_u32(zv < 3329, zv, 1)
+            let z: u32 = ConstantTime.select(zv < 3329, zv, 1)
             for j in 0..half {
                 let indexA: usize = start + j
                 let indexB: usize = indexA + half
                 if indexB < 256 {
                     let rawA: u32 = f[indexA]
                     let rawB: u32 = f[indexB]
-                    let fa: u32 = ConstantTime.select_u32(rawA < 3329, rawA, 0)
-                    let fb: u32 = ConstantTime.select_u32(rawB < 3329, rawB, 0)
+                    let fa: u32 = ConstantTime.select(rawA < 3329, rawA, 0)
+                    let fb: u32 = ConstantTime.select(rawB < 3329, rawB, 0)
                     f[indexA] = MlKem.addModuloQ(fa, fb)
                     f[indexB] = MlKem.multiplyModuloQ(z, MlKem.subtractModuloQ(fb, fa))
                 }
@@ -154,7 +154,7 @@ pub struct MlKemNtt {
         let _ = MlKemNtt.inverseNTTLayer(mut f, zetas, half: 128, kStart: k)
         for i in 0..256 {
             let raw: u32 = f[i]
-            let v: u32 = ConstantTime.select_u32(raw < 3329, raw, 0)
+            let v: u32 = ConstantTime.select(raw < 3329, raw, 0)
             f[i] = MlKem.multiplyModuloQ(v, 3303)
         }
     }
@@ -171,10 +171,10 @@ pub struct MlKemNtt {
             let idx1: usize = idx0 + 1
             let ra0: u32 = a[idx0]; let ra1: u32 = a[idx1]
             let rb0: u32 = b[idx0]; let rb1: u32 = b[idx1]
-            let a0: u32 = ConstantTime.select_u32(ra0 < 3329, ra0, 0)
-            let a1: u32 = ConstantTime.select_u32(ra1 < 3329, ra1, 0)
-            let b0: u32 = ConstantTime.select_u32(rb0 < 3329, rb0, 0)
-            let b1: u32 = ConstantTime.select_u32(rb1 < 3329, rb1, 0)
+            let a0: u32 = ConstantTime.select(ra0 < 3329, ra0, 0)
+            let a1: u32 = ConstantTime.select(ra1 < 3329, ra1, 0)
+            let b0: u32 = ConstantTime.select(rb0 < 3329, rb0, 0)
+            let b1: u32 = ConstantTime.select(rb1 < 3329, rb1, 0)
             let exp: u32 = (2 *% MlKemNtt.bitReverse7(i as u32)) +% 1
             let gamma: u32 = MlKemNtt.powerModuloQ(17, exp: exp)
             let p0: u32 = MlKem.multiplyModuloQ(a0, b0)

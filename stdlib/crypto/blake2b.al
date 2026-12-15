@@ -104,7 +104,7 @@ pub struct Blake2b: CryptographicDigest {
     spec {
         requires count <= data.count && digestLength >= 1 && digestLength <= 64 && digestLength <= out.count
     } {
-        let ditToken: u64 = ConstantTime.begin_timing_safe()
+        let ditToken: u64 = ConstantTime.beginTimingSafe()
         var state = Span<u64>(capacity: 8)
         for i in 0..8 { state[i] = Blake2b.iv(i) }
         state[0] = state[0] ^ (0x01010000 | (digestLength as u64))
@@ -131,7 +131,7 @@ pub struct Blake2b: CryptographicDigest {
         }
         ConstantTime.wipe(mut state)
         ConstantTime.wipe(mut m)
-        ConstantTime.end_timing_safe(ditToken)
+        ConstantTime.endTimingSafe(ditToken)
     }
 }
 

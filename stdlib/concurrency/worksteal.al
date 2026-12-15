@@ -66,7 +66,7 @@ pub struct ChaseLevDeque {
         let top: u64 = topAtom.load()
         if !ChaseLevDeque.canPush(top: top, bottom: bot, capacity: cap) { return false }
         let idx: u64 = ChaseLevDeque.slotIndex(cursor: bot, capacity: cap)
-        UnsafeRawBuffer.atomic_store_u64(ring, at: idx, taskID)
+        UnsafeRawBuffer.atomicStore(ring, at: idx, taskID)
         bottomAtom.store(bot +% 1)
         true
     }
@@ -94,12 +94,12 @@ pub struct ChaseLevDeque {
         let top: u64 = topAtom.load_seq_cst()
         if top < nextBot {
             let idx: u64 = ChaseLevDeque.slotIndex(cursor: nextBot, capacity: ring.count as u64)
-            outTask[0] = UnsafeRawBuffer.atomic_load_u64(ring, at: idx)
+            outTask[0] = UnsafeRawBuffer.atomicLoad(ring, at: idx)
             return true
         }
         if top == nextBot {
             let idx: u64 = ChaseLevDeque.slotIndex(cursor: nextBot, capacity: ring.count as u64)
-            let task: u64 = UnsafeRawBuffer.atomic_load_u64(ring, at: idx)
+            let task: u64 = UnsafeRawBuffer.atomicLoad(ring, at: idx)
             let won: bool = topAtom.compare_exchange(expected: top, desired: top +% 1)
             bottomAtom.store(top +% 1)
             if won {
@@ -131,7 +131,7 @@ pub struct ChaseLevDeque {
         let bot: u64 = bottomAtom.load()
         if top >= bot { return false }
         let idx: u64 = ChaseLevDeque.slotIndex(cursor: top, capacity: ring.count as u64)
-        let task: u64 = UnsafeRawBuffer.atomic_load_u64(ring, at: idx)
+        let task: u64 = UnsafeRawBuffer.atomicLoad(ring, at: idx)
         if topAtom.compare_exchange(expected: top, desired: top +% 1) {
             outTask[0] = task
             return true

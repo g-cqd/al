@@ -208,6 +208,10 @@ extension Checker {
         env: [String: AlType],
         ctx: inout SugarRewriteContext
     ) -> Expr {
+        if case .member(.ident("ConstantTime"), "select") = callee {
+            let rArgs = rewriteCallArgs(args, env: env, ctx: &ctx)
+            if let typed = rewriteConstantTimeSelect(genArgs: genArgs, args: rArgs, env: env, ctx: ctx) { return typed }
+        }
         // Empty initializer sugar: `Array<u8>()`, `Dictionary<u64, u64>()`, `String()` -> `.empty()`
         if args.isEmpty {
             if case .ident(let tn) = callee, !genArgs.isEmpty,

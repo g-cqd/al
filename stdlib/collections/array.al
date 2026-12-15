@@ -32,7 +32,7 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
         ensures result.elementCount == 0
     } {
         let initialCapacity: usize = capacity < 4 ? 4 : capacity
-        let stride: u64 = UnsafeRawBuffer.elem_size<T>()
+        let stride: u64 = UnsafeRawBuffer.stride<T>()
         if stride == 0 || (initialCapacity as u64) > (0x3FFF_FFFF_FFFF_FFFF / stride) {
             return Array<T>(dataPtr: 0, elementCount: 0, elementCapacity: 0)
         }
@@ -67,7 +67,7 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
     private fun grow(mut self) {
         if self.elementCapacity >= 0x1FFF_FFFF_FFFF_FFFF { return }
         let nextCapacity: usize = self.elementCapacity < 4 ? 4 : (self.elementCapacity * 2)
-        let stride: u64 = UnsafeRawBuffer.elem_size<T>()
+        let stride: u64 = UnsafeRawBuffer.stride<T>()
         if stride == 0 || (nextCapacity as u64) > (0x3FFF_FFFF_FFFF_FFFF / stride) { return }
         let bytes: u64 = (nextCapacity as u64) * stride
         let ptr: u64 = self.dataPtr == 0 ? UnsafeRawBuffer.alloc(bytes: bytes) : UnsafeRawBuffer.realloc(self.dataPtr, bytes: bytes)

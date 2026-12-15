@@ -93,11 +93,11 @@ pub struct Poly1305 {
 
         // Constant-time select: mask = all-1s if h >= 2^130 - 5 (i.e. g4 bit 63 == 0)
         let useG: bool = (g4 >> 63) == 0
-        h0 = ConstantTime.select_u64(useG, g0, h0)
-        h1 = ConstantTime.select_u64(useG, g1, h1)
-        h2 = ConstantTime.select_u64(useG, g2, h2)
-        h3 = ConstantTime.select_u64(useG, g3, h3)
-        h4 = ConstantTime.select_u64(useG, g4, h4)
+        h0 = ConstantTime.select(useG, g0, h0)
+        h1 = ConstantTime.select(useG, g1, h1)
+        h2 = ConstantTime.select(useG, g2, h2)
+        h3 = ConstantTime.select(useG, g3, h3)
+        h4 = ConstantTime.select(useG, g4, h4)
 
         // Pack 5×26-bit limbs into 4×32-bit words and add s = key[16..32] mod 2^128
         let w0: u64 = (h0 | (h1 << 26)) & 0xFFFFFFFF
@@ -283,7 +283,7 @@ pub struct ChaCha20Poly1305 {
         // Branchless constant-time decrypt + mask (zero secret-dependent control flow on tag match!).
         ChaCha20.xorStream(key, counter: 1, nonce: nonce, input: ct, len: constantTimeN, mut pt)
         for i in 0..constantTimeN {
-            pt[i] = ConstantTime.select_u32(ok, pt[i] as u32, 0) as u8
+            pt[i] = ConstantTime.select(ok, pt[i] as u32, 0) as u8
         }
         ConstantTime.wipe(mut otk)
         ConstantTime.wipe(mut expected)

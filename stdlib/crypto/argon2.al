@@ -243,13 +243,13 @@ pub struct Argon2 {
             return
         }
         TaskGroup<u64>.run(workers: workers) { wid in
-            let wDIT: u64 = ConstantTime.begin_timing_safe()
+            let wDIT: u64 = ConstantTime.beginTimingSafe()
             var ln: u32 = wid as u32
             for ln < lanes limit lanes - ln {
                 Argon2.fillSegment(mut mem, lanes: lanes, laneLength: laneLength, passes: passes, variant: variant, pass: pass, slice: slice, lane: ln)
                 ln += workers
             }
-            ConstantTime.end_timing_safe(wDIT)
+            ConstantTime.endTimingSafe(wDIT)
         }
     }
 
@@ -275,7 +275,7 @@ pub struct Argon2 {
         if variant > 2 || !Argon2.validParameters(memoryKib: memoryKib, passes: passes, lanes: lanes, tagLength: tagOut.count as u32) {
             return -1
         }
-        let dit: u64 = ConstantTime.begin_timing_safe()
+        let dit: u64 = ConstantTime.beginTimingSafe()
         let laneLength: u32 = Argon2.laneLength(memoryKib: memoryKib, lanes: lanes)
         let totalWords: usize = (lanes as usize) * (laneLength as usize) * 128
         var mem = Span<u64>(mapped: totalWords); var seed = Span<u8>(capacity: 64)
@@ -289,7 +289,7 @@ pub struct Argon2 {
         }
         Argon2.finalizeTag(mem, lanes: lanes, laneLength: laneLength, mut tagOut)
         ConstantTime.wipe(mut mem)
-        ConstantTime.end_timing_safe(dit)
+        ConstantTime.endTimingSafe(dit)
         0
     }
 

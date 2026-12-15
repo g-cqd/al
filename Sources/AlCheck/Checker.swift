@@ -213,7 +213,10 @@ public enum Checker {
 
     public static func check(_ parsedModule: ModuleFile) -> CheckedModule {
         var meta = ModuleMetadata()
-        let folded = foldLiteralExpressions(parsedModule, diagnostics: &meta.diagnostics)
+        let folded = foldLiteralExpressions(
+            canonicalizeIntrinsicSpellings(parsedModule),
+            diagnostics: &meta.diagnostics
+        )
         let hiddenFields = foreignHiddenFields(folded)
         let localNames = localFunctionNames(folded)
         meta.diagnostics += checkForeignMemberwiseConstruction(folded)

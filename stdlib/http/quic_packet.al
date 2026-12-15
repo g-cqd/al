@@ -91,7 +91,7 @@ pub struct QUICPacket {
         requires dcidLen <= 20 && dcidLen <= dcid.count && payloadLen >= 4 && payloadLen <= 1400 && payloadLen <= payload.count
         requires outPacket.count >= 1 + dcidLen + 4 + payloadLen + 16
     } {
-        if QUICWire.needsKeyPhaseRotation(packetsProtected: packetNumber, isAESGCM: true) { return 0 }
+        if QUICWire.needsKeyUpdate(packetsEncrypted: packetNumber, isAESGCM: true) { return 0 }
         // First byte: Short Header (0), Fixed Bit (1), Spin (0), Reserved (00), Key Phase (0), PN Len = 4 bytes (11) -> 0x43
         let hdrLen: usize = 1 +% dcidLen +% 4
         outPacket[0] = 0x43
@@ -239,9 +239,13 @@ test "QUICPacket matches official RFC 9001 Appendix A.1 Initial keys & protects/
     let sf: QUICStreamFrameResult = QUICPacket.decodeStreamFrame(decPayload, at: 0, limit: opened.payloadLength)
     let firstByteOk: bool = sf.ok && sf.streamId == 4 && sf.fin && sf.dataLength == 14 && decPayload[sf.dataStart] == 104
 
+    // RFC 9001 §6.6: at the AES-GCM confidentiality limit the packet is refused (key update required).
+    var limitPkt = Span<u8>(capacity: 256)
+    let atLimit: usize = QUICPacket.protectShortPacket(cKey, cIv, cHp, dcid, dcidLen: 8, packetNumber: 8_388_608, frameBuf, payloadLen: fLen, mut limitPkt)
+
     // Tampered packet MUST fail authentication and wipe decPayload!
     pkt[pLen - 1] = pkt[pLen - 1] ^ 1
     let badOpen: QUICPacketOpenResult = QUICPacket.unprotectShortPacket(cKey, cIv, cHp, dcidLen: 8, pkt, packetLen: pLen, mut decPayload)
 
-    keyOk && ivOk && hpOk && opened.ok && opened.packetNumber == 42 && firstByteOk && !badOpen.ok && decPayload[0] == 0
+    keyOk && ivOk && hpOk && opened.ok && opened.packetNumber == 42 && firstByteOk && !badOpen.ok && decPayload[0] == 0 && atLimit == 0
 }

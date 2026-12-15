@@ -32,7 +32,7 @@ pub struct MlKem {
     } {
         let s: u32 = a + b
         let ge: bool = s >= 3329
-        ConstantTime.select_u32(ge, s -% 3329, s)
+        ConstantTime.select(ge, s -% 3329, s)
     }
 
     /// Constant-time modular subtraction `(a - b) mod 3329` using branchless select.
@@ -45,7 +45,7 @@ pub struct MlKem {
         ensures  result < 3329
     } {
         let lt: bool = a < b
-        ConstantTime.select_u32(lt, (a +% 3329) -% b, a -% b)
+        ConstantTime.select(lt, (a +% 3329) -% b, a -% b)
     }
 
     /// Constant-time 32-bit Barrett reduction modulo `q = 3329` for `x < 3329 * 3329` (no `udiv`, no `u64`!).
@@ -61,7 +61,7 @@ pub struct MlKem {
         let t: u32 = ((x >> 8) * 20158) >> 18
         let r: u32 = x -% (t *% 3329)
         let ge: bool = r >= 3329
-        ConstantTime.select_u32(ge, r -% 3329, r)
+        ConstantTime.select(ge, r -% 3329, r)
     }
 
     /// Constant-time modular multiplication `(a * b) mod 3329` via Barrett reduction (zero `udiv`).
@@ -114,7 +114,7 @@ pub struct MlKem {
         ensures  result == ((x >= 833 && x <= 2496) ? 1 : 0)
     } {
         let inMiddle: bool = x >= 833 && x <= 2496
-        ConstantTime.select_u32(inMiddle, 1, 0)
+        ConstantTime.select<u32>(inMiddle, 1, 0)
     }
 
     /// Coefficient-wise polynomial addition `out[i] = (a[i] + b[i]) mod 3329` over `Z_q[X]/(X^256 + 1)`.
@@ -128,8 +128,8 @@ pub struct MlKem {
         for i in 0..256 {
             let ra: u32 = a[i]
             let rb: u32 = b[i]
-            let ca: u32 = ConstantTime.select_u32(ra < 3329, ra, 0)
-            let cb: u32 = ConstantTime.select_u32(rb < 3329, rb, 0)
+            let ca: u32 = ConstantTime.select(ra < 3329, ra, 0)
+            let cb: u32 = ConstantTime.select(rb < 3329, rb, 0)
             out[i] = MlKem.addModuloQ(ca, cb)
         }
     }
@@ -145,8 +145,8 @@ pub struct MlKem {
         for i in 0..256 {
             let ra: u32 = a[i]
             let rb: u32 = b[i]
-            let ca: u32 = ConstantTime.select_u32(ra < 3329, ra, 0)
-            let cb: u32 = ConstantTime.select_u32(rb < 3329, rb, 0)
+            let ca: u32 = ConstantTime.select(ra < 3329, ra, 0)
+            let cb: u32 = ConstantTime.select(rb < 3329, rb, 0)
             out[i] = MlKem.subtractModuloQ(ca, cb)
         }
     }

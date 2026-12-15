@@ -77,7 +77,7 @@ pub struct RingBuffer {
     }
 
     /// Computes queued item count (`tail - head`).
-    pub fun len(_ head: usize, tail: usize) -> usize
+    pub fun count(_ head: usize, tail: usize) -> usize
     spec {
         requires tail >= head
         ensures  result == tail - head

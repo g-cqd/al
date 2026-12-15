@@ -99,7 +99,12 @@ extension Checker {
                     }
                     return methodName == "atomic_store_u64" ? .void : .u64
                 case "free", "store", "store_u8", "store_u64", "trap": return .void
-                default: return .u64
+                case "alloc", "realloc", "load_u64", "elem_size", "pointerToU64", "call0", "call1", "call2", "call3",
+                    "call4", "call5", "call6", "call7":
+                    return .u64
+                default:
+                    ctx.error("'UnsafeRawBuffer' has no intrinsic named '\(methodName)'")
+                    return .u64
             }
         }
         if baseName == "StackBuf" {
@@ -131,6 +136,11 @@ extension Checker {
             case "is_dit_enabled": return .bool
             case "select_u64": return .u64
             case "select_u32": return .u32
+            case "select":
+                ctx.error(
+                    "cannot tell whether 'ConstantTime.select' selects 32- or 64-bit values from its operands; write 'ConstantTime.select<u32>(...)' or 'select<u64>(...)'"
+                )
+                return .u64
             case "wipe", "end_timing_safe": return .void
             case "barrier":
                 if let first = args.first?.value { return checkExpr(first, ctx: &ctx) }

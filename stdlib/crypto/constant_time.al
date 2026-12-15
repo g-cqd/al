@@ -46,16 +46,16 @@ pub struct ConstantTime {
     spec {
         effects constant_time
     } {
-        ConstantTime.is_dit_enabled()
+        ConstantTime.isDITEnabled()
     }
 }
 
 suite "Hardware Timing-Safety (PSTATE.DIT, CSDB, Volatile Wipe & ConstantTime.equal)" {
     test "effects constant_time enables hardware ARMv8.4 PSTATE.DIT and restores cleanly on return" {
         let insideDIT: bool = ConstantTime.checkDITActive()
-        let tok: u64 = ConstantTime.begin_timing_safe()
-        let manualDIT: bool = ConstantTime.is_dit_enabled()
-        ConstantTime.end_timing_safe(tok)
+        let tok: u64 = ConstantTime.beginTimingSafe()
+        let manualDIT: bool = ConstantTime.isDITEnabled()
+        ConstantTime.endTimingSafe(tok)
         insideDIT && manualDIT
     }
 

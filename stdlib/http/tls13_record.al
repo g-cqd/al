@@ -180,15 +180,15 @@ pub struct TLS13RecordLayer {
             let idx: usize = (innerLen -% 1) -% step
             let b: u8 = inner[idx]
             let take: bool = (found == 0) && (b != 0)
-            realType = ConstantTime.select_u64(take, b as u64, realType)
-            realLen = ConstantTime.select_u64(take, idx as u64, realLen)
-            found = ConstantTime.select_u64(take, 1, found)
+            realType = ConstantTime.select(take, b as u64, realType)
+            realLen = ConstantTime.select(take, idx as u64, realLen)
+            found = ConstantTime.select(take, 1, found)
         }
         let valid: bool = found == 1 && realLen <= 16_384 && (realLen as usize) < innerLen
-        let mask: u32 = ConstantTime.select_u32(valid, 0xFF, 0x00)
+        let mask: u32 = ConstantTime.select<u32>(valid, 0xFF, 0x00)
         for i in 0..innerLen {
             let keep: bool = valid && (i as u64) < realLen
-            plaintextOut[i] = inner[i] & (ConstantTime.select_u32(keep, mask, 0) as u8)
+            plaintextOut[i] = inner[i] & (ConstantTime.select(keep, mask, 0) as u8)
         }
         if !valid { return TLS13RecordOpenResult(ok: false, contentType: 0, plaintextLength: 0) }
         TLS13RecordOpenResult(ok: true, contentType: realType as u8, plaintextLength: realLen as usize)

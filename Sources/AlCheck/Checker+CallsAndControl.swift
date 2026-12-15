@@ -193,6 +193,15 @@ extension Checker {
         {
             ctx.error("call to undeclared function '\(bare)'")
         }
+        // `Type.member(...)` on a type or built-in namespace that has no such static function or intrinsic: the
+        // call used to type-check as `void` and fail only at link time (or be modelled as an unconstrained value).
+        if case .member(.ident(let base), let member) = callee, ctx.env[base] == nil,
+            ctx.structLayouts[base] != nil || ctx.enumLayouts[base] != nil || ctx.actorTypes.contains(base)
+                || base == "ConstantTime",
+            !(base == "Semaphore" && member == "create")  // compiler intrinsic on a stdlib struct
+        {
+            ctx.error("'\(base)' has no static function or intrinsic named '\(member)'")
+        }
     }
 
     private static func checkCallArgumentExclusivity(_ args: [CallArg], ctx: inout FunctionContext) {

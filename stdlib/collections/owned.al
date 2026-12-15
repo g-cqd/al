@@ -29,7 +29,7 @@ pub linear struct OwnedVec<T>: MutableCollection, Releasable, ExpressibleByArray
         if self.elementCount >= self.cap {
             if self.cap >= 268_435_456 { return }
             let nextCapacity: usize = self.cap < 4 ? 4 : self.cap * 2
-            let stride: u64 = UnsafeRawBuffer.elem_size<T>()
+            let stride: u64 = UnsafeRawBuffer.stride<T>()
             if stride == 0 || (nextCapacity as u64) > (0x3FFF_FFFF_FFFF_FFFF / stride) { return }
             let bytes: u64 = (nextCapacity as u64) * stride
             let nextPointer: u64 = self.dataPointer == 0
@@ -46,7 +46,7 @@ pub linear struct OwnedVec<T>: MutableCollection, Releasable, ExpressibleByArray
     pub fun create(initialCapacity: usize) throws(OwnedError) -> OwnedVec<T>
     spec { ensures result.elementCount == 0 && result.cap >= 4 } {
         let cap: usize = initialCapacity < 4 ? 4 : initialCapacity
-        let stride: u64 = UnsafeRawBuffer.elem_size<T>()
+        let stride: u64 = UnsafeRawBuffer.stride<T>()
         if stride == 0 || (cap as u64) > (0x3FFF_FFFF_FFFF_FFFF / stride) { throw .allocationFailed }
         let ptr: u64 = UnsafeRawBuffer.alloc(bytes: (cap as u64) * stride)
         if ptr == 0 { throw .allocationFailed }
@@ -65,7 +65,7 @@ pub linear struct OwnedVec<T>: MutableCollection, Releasable, ExpressibleByArray
     private fun grow(mut self) throws(OwnedError) {
         if self.cap >= 268_435_456 { throw .allocationFailed }
         let newCapacity: usize = self.cap * 2
-        let nextPointer: u64 = UnsafeRawBuffer.realloc(self.dataPointer, bytes: (newCapacity as u64) *% UnsafeRawBuffer.elem_size<T>())
+        let nextPointer: u64 = UnsafeRawBuffer.realloc(self.dataPointer, bytes: (newCapacity as u64) *% UnsafeRawBuffer.stride<T>())
         if nextPointer == 0 { throw .allocationFailed }
         self.dataPointer = nextPointer; self.cap = newCapacity
     }
@@ -126,7 +126,7 @@ pub linear struct OwnedVecU64: MutableCollection, Releasable, ExpressibleByArray
             if nextPointer == 0 { return }
             self.dataPointer = nextPointer; self.cap = nextCapacity
         }
-        UnsafeRawBuffer.store_u64(self.dataPointer, at: self.elementCount as u64, value)
+        UnsafeRawBuffer.store<u64>(self.dataPointer, at: self.elementCount as u64, value)
         self.elementCount = self.elementCount +% 1
     }
 
@@ -143,10 +143,10 @@ pub linear struct OwnedVecU64: MutableCollection, Releasable, ExpressibleByArray
     pub fun capacity(self) -> usize spec { ensures result == self.cap } { self.cap }
 
     /// `Collection` subscript getter (`v[idx]`), returning `0` if out of range.
-    pub subscript(self, _ idx: usize) -> u64 { idx < self.elementCount ? UnsafeRawBuffer.load_u64(self.dataPointer, at: idx as u64) : 0 }
+    pub subscript(self, _ idx: usize) -> u64 { idx < self.elementCount ? UnsafeRawBuffer.load<u64>(self.dataPointer, at: idx as u64) : 0 }
 
     /// `MutableCollection` subscript setter (`v[idx] = val`).
-    pub subscript(mut self, _ idx: usize, _ val: u64) { if idx < self.elementCount { UnsafeRawBuffer.store_u64(self.dataPointer, at: idx as u64, val) } }
+    pub subscript(mut self, _ idx: usize, _ val: u64) { if idx < self.elementCount { UnsafeRawBuffer.store<u64>(self.dataPointer, at: idx as u64, val) } }
 
     private fun grow(mut self) throws(OwnedError) {
         if self.cap >= 268_435_456 { throw .allocationFailed }
@@ -159,21 +159,21 @@ pub linear struct OwnedVecU64: MutableCollection, Releasable, ExpressibleByArray
     /// Appends `value`, automatically doubling heap capacity via `realloc` when full.
     pub fun push(mut self, _ value: u64) throws(OwnedError) {
         if self.elementCount >= self.cap { try self.grow() }
-        UnsafeRawBuffer.store_u64(self.dataPointer, at: self.elementCount as u64, value)
+        UnsafeRawBuffer.store<u64>(self.dataPointer, at: self.elementCount as u64, value)
         self.elementCount = self.elementCount +% 1
     }
 
     /// Returns the element at `index`, throwing `OwnedError.out_of_bounds(index)` if out of range.
     pub fun get(self, at index: usize) throws(OwnedError) -> u64 {
         if index >= self.elementCount { throw .outOfBounds(index) }
-        UnsafeRawBuffer.load_u64(self.dataPointer, at: index as u64)
+        UnsafeRawBuffer.load<u64>(self.dataPointer, at: index as u64)
     }
 
     /// Pops and returns the last element, throwing `OwnedError.empty` when empty.
     pub fun pop(mut self) throws(OwnedError) -> u64 {
         if self.elementCount == 0 { throw .empty }
         self.elementCount -= 1
-        UnsafeRawBuffer.load_u64(self.dataPointer, at: self.elementCount as u64)
+        UnsafeRawBuffer.load<u64>(self.dataPointer, at: self.elementCount as u64)
     }
 
     /// Consumes this linear [[OwnedVecU64]] and frees its heap buffer.
@@ -223,17 +223,17 @@ pub linear struct OwnedMapU64: Releasable {
         var firstTombstone: usize = cap
         for step in 0..cap {
             let idx: usize = (start +% step) & mask
-            let st: u8 = UnsafeRawBuffer.load_u8(sp, at: idx as u64)
-            if st == 1 && UnsafeRawBuffer.load_u64(kp, at: idx as u64) == key {
-                UnsafeRawBuffer.store_u64(vp, at: idx as u64, value)
+            let st: u8 = UnsafeRawBuffer.load<u8>(sp, at: idx as u64)
+            if st == 1 && UnsafeRawBuffer.load<u64>(kp, at: idx as u64) == key {
+                UnsafeRawBuffer.store<u64>(vp, at: idx as u64, value)
                 return false
             }
             if st == 2 && firstTombstone == cap { firstTombstone = idx }
             if st == 0 {
                 let dst: usize = firstTombstone < cap ? firstTombstone : idx
-                UnsafeRawBuffer.store_u64(kp, at: dst as u64, key)
-                UnsafeRawBuffer.store_u64(vp, at: dst as u64, value)
-                UnsafeRawBuffer.store_u8(sp, at: dst as u64, 1)
+                UnsafeRawBuffer.store<u64>(kp, at: dst as u64, key)
+                UnsafeRawBuffer.store<u64>(vp, at: dst as u64, value)
+                UnsafeRawBuffer.store<u8>(sp, at: dst as u64, 1)
                 return true
             }
         }
@@ -255,9 +255,9 @@ pub linear struct OwnedMapU64: Releasable {
             throw .allocationFailed
         }
         for i in 0..oldCapacity {
-            if UnsafeRawBuffer.load_u8(self.statesPointer, at: i as u64) == 1 {
-                let k: u64 = UnsafeRawBuffer.load_u64(self.keysPointer, at: i as u64)
-                let v: u64 = UnsafeRawBuffer.load_u64(self.valuesPointer, at: i as u64)
+            if UnsafeRawBuffer.load<u8>(self.statesPointer, at: i as u64) == 1 {
+                let k: u64 = UnsafeRawBuffer.load<u64>(self.keysPointer, at: i as u64)
+                let v: u64 = UnsafeRawBuffer.load<u64>(self.valuesPointer, at: i as u64)
                 let _ins: bool = OwnedMapU64.insertInto(nkp, nvp, nsp, mask: newMask, key: k, value: v)
             }
         }
@@ -281,10 +281,10 @@ pub linear struct OwnedMapU64: Releasable {
         let start: usize = (OwnedMapU64.hashKey(key) as usize) & self.mask
         for step in 0..cap {
             let idx: usize = (start +% step) & self.mask
-            let st: u8 = UnsafeRawBuffer.load_u8(self.statesPointer, at: idx as u64)
+            let st: u8 = UnsafeRawBuffer.load<u8>(self.statesPointer, at: idx as u64)
             if st == 0 { throw .keyNotFound }
-            if st == 1 && UnsafeRawBuffer.load_u64(self.keysPointer, at: idx as u64) == key {
-                return UnsafeRawBuffer.load_u64(self.valuesPointer, at: idx as u64)
+            if st == 1 && UnsafeRawBuffer.load<u64>(self.keysPointer, at: idx as u64) == key {
+                return UnsafeRawBuffer.load<u64>(self.valuesPointer, at: idx as u64)
             }
         }
         throw .keyNotFound
