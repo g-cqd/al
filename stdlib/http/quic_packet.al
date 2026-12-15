@@ -234,19 +234,19 @@ pub struct QUICPacket {
         let fType: u8 = buf[offset]
         if (fType & 0xF8) != 0x08 { return QUICStreamFrameResult(ok: false, streamId: 0, offset: 0, dataStart: 0, dataLength: 0, fin: false, consumed: 0) }
         var p: usize = offset +% 1
-        let sid: QuicVarintResult = QUICWire.decodeVariableInteger(buf, at: p, limit: limit)
+        let sid: QUICVariableIntegerResult = QUICWire.decodeVariableInteger(buf, at: p, limit: limit)
         if !sid.ok || sid.consumed > limit -% p { return QUICStreamFrameResult(ok: false, streamId: 0, offset: 0, dataStart: 0, dataLength: 0, fin: false, consumed: 0) }
         p = p +% sid.consumed
         var sOff: u64 = 0
         if (fType & 0x04) != 0 {
-            let offR: QuicVarintResult = QUICWire.decodeVariableInteger(buf, at: p, limit: limit)
+            let offR: QUICVariableIntegerResult = QUICWire.decodeVariableInteger(buf, at: p, limit: limit)
             if !offR.ok || offR.consumed > limit -% p { return QUICStreamFrameResult(ok: false, streamId: 0, offset: 0, dataStart: 0, dataLength: 0, fin: false, consumed: 0) }
             sOff = offR.value
             p = p +% offR.consumed
         }
         var dLen: usize = limit -% p
         if (fType & 0x02) != 0 {
-            let lenR: QuicVarintResult = QUICWire.decodeVariableInteger(buf, at: p, limit: limit)
+            let lenR: QUICVariableIntegerResult = QUICWire.decodeVariableInteger(buf, at: p, limit: limit)
             if !lenR.ok || lenR.consumed > limit -% p || lenR.value > ((limit -% (p +% lenR.consumed)) as u64) {
                 return QUICStreamFrameResult(ok: false, streamId: 0, offset: 0, dataStart: 0, dataLength: 0, fin: false, consumed: 0)
             }

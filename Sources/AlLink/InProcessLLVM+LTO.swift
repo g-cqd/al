@@ -10,7 +10,7 @@ internal import Foundation
 ///
 /// Links multiple LLVM IR or `.bc` bitcode modules inside a single `LLVMContextRef` with zero
 /// subprocess forks, internalizes all non-exported defined functions (`LLVMInternalLinkage`) so
-/// `-O3` inlines cross-module helpers (`String`, `Dictionary`, `ChaCha20`, `Sha256`) and strips
+/// `-O3` inlines cross-module helpers (`String`, `Dictionary`, `ChaCha20`, `SHA256`) and strips
 /// dead code across package boundaries, and emits a single native `.o` (or linked `.bc`).
 extension InProcessLLVM {
     private struct LTOAPI {

@@ -32,7 +32,7 @@ pub protocol MutableCollection: Collection {
     subscript(mut self, _ index: usize, _ value: Element)
 }
 
-/// A `Collection` guaranteeing O(1) random-access indexing (`Span<T>`, `Array<T>`, `Vec<T>`, `Ring<T>`).
+/// A `Collection` guaranteeing O(1) random-access indexing (`Span<T>`, `Array<T>`, `Vector<T>`, `Ring<T>`).
 pub protocol RandomAccessCollection: Collection {
     fun isEmpty(self) -> bool
 }

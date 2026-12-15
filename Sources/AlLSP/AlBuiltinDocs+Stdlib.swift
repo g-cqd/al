@@ -198,8 +198,8 @@ extension AlBuiltinDocs {
                 "Typed error enum thrown by `MetalDevice` (`no_device`, `queue_creation_failed`, `shader_compile_failed`, `function_not_found`, `pipeline_creation_failed`, `buffer_allocation_failed`)."
         ),
         Entry(
-            name: "IoError",
-            signature: "enum IoError (use al.std.io.file)",
+            name: "IOError",
+            signature: "enum IOError (use al.std.io.file)",
             summary:
                 "Typed error enum thrown by linear `File` and `InMemoryFileSystem` (`open_failed`, `write_failed`, `read_failed`, `permission_denied(i32)`)."
         ),

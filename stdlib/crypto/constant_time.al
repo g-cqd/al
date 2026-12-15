@@ -7,7 +7,7 @@ mod al.std.crypto.constant_time
 /// Functions marked `effects constant_time` automatically enable Apple's `timingsafe_enable_if_supported()`
 /// (`PSTATE.DIT` bit 24) on entry, emit an ARM64 `csdb` speculative barrier, and restore `PSTATE.DIT`
 /// before every return.
-/// Common protocol for fixed-block cryptographic hash & MAC algorithms (`Sha256`, `Blake2b`, `Keccak`, `HmacSha256`).
+/// Common protocol for fixed-block cryptographic hash & MAC algorithms (`SHA256`, `Blake2b`, `Keccak`, `HMACSHA256`).
 pub protocol CryptographicDigest {
     fun digestByteCount() -> usize
     fun blockByteCount() -> usize

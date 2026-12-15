@@ -22,9 +22,9 @@ pub struct HKDFSHA256 {
         if saltLength == 0 {
             var zeroSalt = Span<u8>(capacity: 32)
             for index in 0..32 { zeroSalt[index] = 0 }
-            HmacSha256.mac(zeroSalt, keyLength: 32, inputKeyMaterial, messageLength: inputKeyMaterialLength, mut pseudorandomKey)
+            HMACSHA256.mac(zeroSalt, keyLength: 32, inputKeyMaterial, messageLength: inputKeyMaterialLength, mut pseudorandomKey)
         } else {
-            HmacSha256.mac(salt, keyLength: saltLength, inputKeyMaterial, messageLength: inputKeyMaterialLength, mut pseudorandomKey)
+            HMACSHA256.mac(salt, keyLength: saltLength, inputKeyMaterial, messageLength: inputKeyMaterialLength, mut pseudorandomKey)
         }
     }
 
@@ -55,7 +55,7 @@ pub struct HKDFSHA256 {
             messageLength = messageLength +% 1
         }
         if messageLength <= 448 {
-            HmacSha256.mac(pseudorandomKey, keyLength: pseudorandomKeyLength, message, messageLength: messageLength, mut outputBlock)
+            HMACSHA256.mac(pseudorandomKey, keyLength: pseudorandomKeyLength, message, messageLength: messageLength, mut outputBlock)
         }
         ConstantTime.wipe(mut message)
     }

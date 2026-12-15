@@ -5,7 +5,7 @@ use al.std.crypto.constant_time
 
 /// FIPS 198-1 / RFC 2104 HMAC-SHA256 keyed message authentication code in pure `al`
 /// (`effects no_alloc, no_recursion`, constant-time tag verification, zero dynamic allocation).
-pub struct HmacSha256: CryptographicDigest {
+pub struct HMACSHA256: CryptographicDigest {
     /// HMAC-SHA256 digest length (`32` bytes).
     pub fun digestByteCount() -> usize spec {
         effects no_alloc, no_recursion
@@ -44,7 +44,7 @@ pub struct HmacSha256: CryptographicDigest {
         var k0 = Span<u8>(capacity: 64)
         for i in 0..64 { k0[i] = 0 }
         if klen > 64 {
-            Sha256.hash(key, len: klen, mut k0)
+            SHA256.hash(key, len: klen, mut k0)
         } else {
             for i in 0..klen {
                 if i < k0.count { k0[i] = key[i] }
@@ -58,7 +58,7 @@ pub struct HmacSha256: CryptographicDigest {
             if 64 + i < innerBuffer.count { innerBuffer[64 + i] = msg[i] }
         }
         var innerDigest = Span<u8>(capacity: 32)
-        Sha256.hash(innerBuffer, len: 64 + mlen, mut innerDigest)
+        SHA256.hash(innerBuffer, len: 64 + mlen, mut innerDigest)
 
         // Outer hash: SHA256((K0 ^ 0x5c) || inner_digest)
         var outerBuffer = Span<u8>(capacity: 96)
@@ -66,7 +66,7 @@ pub struct HmacSha256: CryptographicDigest {
         for i in 0..32 {
             if 64 + i < outerBuffer.count { outerBuffer[64 + i] = innerDigest[i] }
         }
-        Sha256.hash(outerBuffer, len: 96, mut out)
+        SHA256.hash(outerBuffer, len: 96, mut out)
 
         // Zeroize ALL key material (k0, inner ipad buffer, innerDigest, outer opad buffer) before return
         ConstantTime.wipe(mut k0)
@@ -90,7 +90,7 @@ pub struct HmacSha256: CryptographicDigest {
         requires expectedTag.count == 32
     } {
         var computed = Span<u8>(capacity: 32)
-        HmacSha256.mac(key, keyLength: klen, msg, messageLength: mlen, mut computed)
+        HMACSHA256.mac(key, keyLength: klen, msg, messageLength: mlen, mut computed)
         let ok: bool = ConstantTime.equalBytes(computed, expectedTag)
         ConstantTime.wipe(mut computed)
         ok
@@ -102,15 +102,15 @@ suite "RFC 4231 / FIPS 198-1 HMAC-SHA256 Official Test Vectors" {
         let key: Span<u8> = "Jefe"
         let msg: Span<u8> = "what do ya want for nothing?"
         var tag = Span<u8>(capacity: 32)
-        HmacSha256.mac(key, keyLength: key.count, msg, messageLength: msg.count, mut tag)
+        HMACSHA256.mac(key, keyLength: key.count, msg, messageLength: msg.count, mut tag)
 
-        let matchesRFC: bool = HmacSha256.tagBytes() == 32
+        let matchesRFC: bool = HMACSHA256.tagBytes() == 32
             && tag[0] == 0x5b && tag[1] == 0xdc && tag[2] == 0xc1 && tag[3] == 0x46
             && tag[4] == 0xbf && tag[5] == 0x60 && tag[6] == 0x75 && tag[7] == 0x4e
             && tag[30] == 0x38 && tag[31] == 0x43
-        let verified: bool = HmacSha256.verify(key, keyLength: 4, msg, messageLength: 28, expectedTag: tag)
+        let verified: bool = HMACSHA256.verify(key, keyLength: 4, msg, messageLength: 28, expectedTag: tag)
         tag[0] = tag[0] ^ 1
-        let rejected: bool = !HmacSha256.verify(key, keyLength: 4, msg, messageLength: 28, expectedTag: tag)
+        let rejected: bool = !HMACSHA256.verify(key, keyLength: 4, msg, messageLength: 28, expectedTag: tag)
         matchesRFC && verified && rejected
     }
 }

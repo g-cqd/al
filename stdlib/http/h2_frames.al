@@ -31,7 +31,7 @@ pub struct HTTP2Flags {
 }
 
 /// RFC 9113 §6.5.2 SETTINGS identifiers (`proven`).
-pub struct HTTP2SettingId {
+pub struct HTTP2SettingID {
     pub fun headerTableSize() -> u16 spec { ensures result == 0x1 } { 0x1 }
     pub fun enablePush() -> u16 spec { ensures result == 0x2 } { 0x2 }
     pub fun maxConcurrentStreams() -> u16 spec { ensures result == 0x3 } { 0x3 }

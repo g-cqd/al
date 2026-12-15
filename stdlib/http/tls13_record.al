@@ -66,7 +66,7 @@ pub struct TLS13RecordLayer {
     } {
         var emptyHash = Span<u8>(capacity: 32)
         var emptyIn = Span<u8>(capacity: 1)
-        Sha256.hash(emptyIn, len: 0, mut emptyHash)
+        SHA256.hash(emptyIn, len: 0, mut emptyHash)
         var derived = Span<u8>(capacity: 32)
         TLS13RecordLayer.deriveSecret(earlySecret32, "derived", labelLength: 7, emptyHash, mut derived)
         HKDFSHA256.extract(derived, saltLength: 32, sharedSecret, inputKeyMaterialLength: sharedLength, mut handshakeSecret32)
@@ -81,7 +81,7 @@ pub struct TLS13RecordLayer {
     } {
         var emptyHash = Span<u8>(capacity: 32)
         var emptyIn = Span<u8>(capacity: 1)
-        Sha256.hash(emptyIn, len: 0, mut emptyHash)
+        SHA256.hash(emptyIn, len: 0, mut emptyHash)
         var derived = Span<u8>(capacity: 32)
         var zeros = Span<u8>(capacity: 32)
         for i in 0..32 { zeros[i] = 0 }
@@ -137,7 +137,7 @@ pub struct TLS13RecordLayer {
         var finKey = Span<u8>(capacity: 32)
         var emptyCtx = Span<u8>(capacity: 1)
         HKDFSHA256.expandLabel(baseSecret32, "finished", labelLength: 8, emptyCtx, contextLength: 0, mut finKey, outputLength: 32)
-        HmacSha256.mac(finKey, keyLength: 32, transcriptHash32, messageLength: 32, mut mac32)
+        HMACSHA256.mac(finKey, keyLength: 32, transcriptHash32, messageLength: 32, mut mac32)
         ConstantTime.wipe(mut finKey)
     }
 
@@ -309,7 +309,7 @@ test "TLS13RecordLayer runs full X25519MLKEM768 key schedule, Finished MAC, AES-
     var transcript = Span<u8>(capacity: 32)
     var srvHsSec = Span<u8>(capacity: 32)
     var appSec = Span<u8>(capacity: 32)
-    Sha256.hash("TLS13-ClientHello-ServerHello", len: 29, mut transcript)
+    SHA256.hash("TLS13-ClientHello-ServerHello", len: 29, mut transcript)
     TLS13RecordLayer.deriveEarlySecret(mut early)
     TLS13RecordLayer.deriveHandshakeSecret(early, hybridSS, sharedLength: 64, mut hs)
     TLS13RecordLayer.deriveSecret(hs, "s hs traffic", labelLength: 12, transcript, mut srvHsSec)

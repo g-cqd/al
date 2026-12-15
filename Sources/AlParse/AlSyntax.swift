@@ -87,7 +87,7 @@ public struct AlSyntaxTable: Sendable {
     public let nodeEndTokens: [UInt32]
     public let nodeParents: [UInt32]
 
-    /// Qualified declaration name (e.g. `"MlKem.compress_1"`, `"add_exact"`) → `NodeID`.
+    /// Qualified declaration name (e.g. `"MLKEM.compress_1"`, `"add_exact"`) → `NodeID`.
     public let declNodeIDs: [String: NodeID]
     /// Every declaration node per qualified name, in source order (overloads share a name).
     public let declOccurrences: [String: [NodeID]]

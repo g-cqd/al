@@ -26,14 +26,14 @@ pub linear struct StagedFile {
 
     /// Exclusively creates `staging` (`O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC`) so pre-existing symlinks
     /// or racing files at the staging path can NEVER be followed or truncated!
-    pub fun begin(staging: Str) throws(IoError) -> StagedFile {
+    pub fun begin(staging: Str) throws(IOError) -> StagedFile {
         let fd: i32 = open(staging, File.writeExclusiveNoFollowFlags(), File.defaultMode())
         if fd < 0 { throw .openFailed }
         StagedFile(fd: fd)
     }
 
     /// Appends `len` bytes of `data` to the staging file (bounds-checked against `data.count`).
-    pub fun writeString(self, _ data: Span<u8>, len: usize) throws(IoError) -> i64
+    pub fun writeString(self, _ data: Span<u8>, len: usize) throws(IOError) -> i64
     spec { requires len <= data.count } {
         if len > data.count { throw .writeFailed }
         let n: i64 = write(self.fd, data, len)
@@ -43,7 +43,7 @@ pub linear struct StagedFile {
 
     /// Publishes the staged content: flush the file, close it, rename `staging` over `target`, flush `dir`.
     /// On failure before the rename, the staging file is removed and `target` is left as it was.
-    pub fun commit(move self, staging: Str, target: Str, dir: Str) throws(IoError) {
+    pub fun commit(move self, staging: Str, target: Str, dir: Str) throws(IOError) {
         let synced: i32 = fsync(self.fd)
         let closed: i32 = close(self.fd)
         if synced != 0 || closed != 0 {

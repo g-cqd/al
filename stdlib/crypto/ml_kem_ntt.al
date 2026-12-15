@@ -7,7 +7,7 @@ proven mod al.std.crypto.ml_kem_ntt
 use al.std.crypto.ml_kem
 
 /// Full 256-point NIST FIPS 203 NTT engine (`Algorithms 9, 10, 11, 12`).
-pub struct MlKemNtt {
+pub struct MLKEMNTT {
     /// 7-bit reversal `BitRev_7(x)` used by FIPS 203 NTT twiddle indices (`0 <= result < 128`).
     /// @req(FIPS-203)
     pub fun bitReverse7(_ x: u32) -> u32
@@ -41,9 +41,9 @@ pub struct MlKemNtt {
         invariant acc < 3329 && cur < 3329 && step <= 8
         limit 8 - step {
             let take: bool = (e & 1) == 1
-            let prod: u32 = MlKem.multiplyModuloQ(acc, cur)
+            let prod: u32 = MLKEM.multiplyModuloQ(acc, cur)
             acc = ConstantTime.select(take, prod, acc)
-            cur = MlKem.multiplyModuloQ(cur, cur)
+            cur = MLKEM.multiplyModuloQ(cur, cur)
             e = e >> 1
             step += 1
         }
@@ -73,8 +73,8 @@ pub struct MlKemNtt {
                     let rawB: u32 = f[indexB]
                     let fa: u32 = ConstantTime.select(rawA < 3329, rawA, 0)
                     let fb: u32 = ConstantTime.select(rawB < 3329, rawB, 0)
-                    f[indexA] = MlKem.nttButterflyHigh(fa, fb, zeta: z)
-                    f[indexB] = MlKem.nttButterflyLow(fa, fb, zeta: z)
+                    f[indexA] = MLKEM.nttButterflyHigh(fa, fb, zeta: z)
+                    f[indexB] = MLKEM.nttButterflyLow(fa, fb, zeta: z)
                 }
             }
             let next: usize = start +% (half *% 2)
@@ -106,8 +106,8 @@ pub struct MlKemNtt {
                     let rawB: u32 = f[indexB]
                     let fa: u32 = ConstantTime.select(rawA < 3329, rawA, 0)
                     let fb: u32 = ConstantTime.select(rawB < 3329, rawB, 0)
-                    f[indexA] = MlKem.addModuloQ(fa, fb)
-                    f[indexB] = MlKem.multiplyModuloQ(z, MlKem.subtractModuloQ(fb, fa))
+                    f[indexA] = MLKEM.addModuloQ(fa, fb)
+                    f[indexB] = MLKEM.multiplyModuloQ(z, MLKEM.subtractModuloQ(fb, fa))
                 }
             }
             let next: usize = start +% (half *% 2)
@@ -124,15 +124,15 @@ pub struct MlKemNtt {
         requires f.count >= 256
     } {
         var zetas = Span<u32>(capacity: 128)
-        for i in 0..128 { zetas[i] = MlKemNtt.powerModuloQ(17, exp: MlKemNtt.bitReverse7(i as u32)) }
+        for i in 0..128 { zetas[i] = MLKEMNTT.powerModuloQ(17, exp: MLKEMNTT.bitReverse7(i as u32)) }
         var k: usize = 1
-        k = MlKemNtt.nttLayer(mut f, zetas, half: 128, kStart: k)
-        k = MlKemNtt.nttLayer(mut f, zetas, half: 64, kStart: k)
-        k = MlKemNtt.nttLayer(mut f, zetas, half: 32, kStart: k)
-        k = MlKemNtt.nttLayer(mut f, zetas, half: 16, kStart: k)
-        k = MlKemNtt.nttLayer(mut f, zetas, half: 8, kStart: k)
-        k = MlKemNtt.nttLayer(mut f, zetas, half: 4, kStart: k)
-        let _ = MlKemNtt.nttLayer(mut f, zetas, half: 2, kStart: k)
+        k = MLKEMNTT.nttLayer(mut f, zetas, half: 128, kStart: k)
+        k = MLKEMNTT.nttLayer(mut f, zetas, half: 64, kStart: k)
+        k = MLKEMNTT.nttLayer(mut f, zetas, half: 32, kStart: k)
+        k = MLKEMNTT.nttLayer(mut f, zetas, half: 16, kStart: k)
+        k = MLKEMNTT.nttLayer(mut f, zetas, half: 8, kStart: k)
+        k = MLKEMNTT.nttLayer(mut f, zetas, half: 4, kStart: k)
+        let _ = MLKEMNTT.nttLayer(mut f, zetas, half: 2, kStart: k)
     }
 
     /// NIST FIPS 203 Algorithm 10: Full 256-point Inverse NTT in-place over `Z_3329` (scaled by `128^-1 = 3303`).
@@ -143,19 +143,19 @@ pub struct MlKemNtt {
         requires f.count >= 256
     } {
         var zetas = Span<u32>(capacity: 128)
-        for i in 0..128 { zetas[i] = MlKemNtt.powerModuloQ(17, exp: MlKemNtt.bitReverse7(i as u32)) }
+        for i in 0..128 { zetas[i] = MLKEMNTT.powerModuloQ(17, exp: MLKEMNTT.bitReverse7(i as u32)) }
         var k: usize = 128
-        k = MlKemNtt.inverseNTTLayer(mut f, zetas, half: 2, kStart: k)
-        k = MlKemNtt.inverseNTTLayer(mut f, zetas, half: 4, kStart: k)
-        k = MlKemNtt.inverseNTTLayer(mut f, zetas, half: 8, kStart: k)
-        k = MlKemNtt.inverseNTTLayer(mut f, zetas, half: 16, kStart: k)
-        k = MlKemNtt.inverseNTTLayer(mut f, zetas, half: 32, kStart: k)
-        k = MlKemNtt.inverseNTTLayer(mut f, zetas, half: 64, kStart: k)
-        let _ = MlKemNtt.inverseNTTLayer(mut f, zetas, half: 128, kStart: k)
+        k = MLKEMNTT.inverseNTTLayer(mut f, zetas, half: 2, kStart: k)
+        k = MLKEMNTT.inverseNTTLayer(mut f, zetas, half: 4, kStart: k)
+        k = MLKEMNTT.inverseNTTLayer(mut f, zetas, half: 8, kStart: k)
+        k = MLKEMNTT.inverseNTTLayer(mut f, zetas, half: 16, kStart: k)
+        k = MLKEMNTT.inverseNTTLayer(mut f, zetas, half: 32, kStart: k)
+        k = MLKEMNTT.inverseNTTLayer(mut f, zetas, half: 64, kStart: k)
+        let _ = MLKEMNTT.inverseNTTLayer(mut f, zetas, half: 128, kStart: k)
         for i in 0..256 {
             let raw: u32 = f[i]
             let v: u32 = ConstantTime.select(raw < 3329, raw, 0)
-            f[i] = MlKem.multiplyModuloQ(v, 3303)
+            f[i] = MLKEM.multiplyModuloQ(v, 3303)
         }
     }
 
@@ -177,12 +177,12 @@ pub struct MlKemNtt {
             let a1: u32 = ConstantTime.select(ra1 < 3329, ra1, 0)
             let b0: u32 = ConstantTime.select(rb0 < 3329, rb0, 0)
             let b1: u32 = ConstantTime.select(rb1 < 3329, rb1, 0)
-            let exp: u32 = (2 *% MlKemNtt.bitReverse7(i as u32)) +% 1
-            let gamma: u32 = MlKemNtt.powerModuloQ(17, exp: exp)
-            let p0: u32 = MlKem.multiplyModuloQ(a0, b0)
-            let p1: u32 = MlKem.multiplyModuloQ(MlKem.multiplyModuloQ(a1, b1), gamma)
-            out[idx0] = MlKem.addModuloQ(p0, p1)
-            out[idx1] = MlKem.addModuloQ(MlKem.multiplyModuloQ(a0, b1), MlKem.multiplyModuloQ(a1, b0))
+            let exp: u32 = (2 *% MLKEMNTT.bitReverse7(i as u32)) +% 1
+            let gamma: u32 = MLKEMNTT.powerModuloQ(17, exp: exp)
+            let p0: u32 = MLKEM.multiplyModuloQ(a0, b0)
+            let p1: u32 = MLKEM.multiplyModuloQ(MLKEM.multiplyModuloQ(a1, b1), gamma)
+            out[idx0] = MLKEM.addModuloQ(p0, p1)
+            out[idx1] = MLKEM.addModuloQ(MLKEM.multiplyModuloQ(a0, b1), MLKEM.multiplyModuloQ(a1, b0))
         }
     }
 }
@@ -195,8 +195,8 @@ suite "NIST FIPS 203 ML-KEM Full 256-Point NTT & Negacyclic Ring Multiplication"
             orig[i] = ((i as u32) *% 37 +% 5) % 3329
             work[i] = orig[i]
         }
-        MlKemNtt.ntt(mut work)
-        MlKemNtt.inverseNTT(mut work)
+        MLKEMNTT.ntt(mut work)
+        MLKEMNTT.inverseNTT(mut work)
         var roundTripValid: bool = true
         for i in 0..256 {
             if work[i] != orig[i] { roundTripValid = false }
@@ -216,16 +216,16 @@ suite "NIST FIPS 203 ML-KEM Full 256-Point NTT & Negacyclic Ring Multiplication"
         b[0] = 3
         b[1] = 4
         b[255] = 1
-        MlKemNtt.ntt(mut a)
-        MlKemNtt.ntt(mut b)
-        MlKemNtt.multiplyNTTs(a, b, mut c)
-        MlKemNtt.inverseNTT(mut c)
+        MLKEMNTT.ntt(mut a)
+        MLKEMNTT.ntt(mut b)
+        MLKEMNTT.multiplyNTTs(a, b, mut c)
+        MLKEMNTT.inverseNTT(mut c)
 
         var zerosValid: bool = true
         for i in 3..255 {
             if c[i] != 0 { zerosValid = false }
         }
-        MlKemNtt.bitReverse7(1) == 64 && MlKemNtt.powerModuloQ(17, exp: 128) == 3328
+        MLKEMNTT.bitReverse7(1) == 64 && MLKEMNTT.powerModuloQ(17, exp: 128) == 3328
             && roundTripValid && c[0] == 1 && c[1] == 10 && c[2] == 8 && c[255] == 1 && zerosValid
     }
 }

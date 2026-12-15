@@ -5,7 +5,7 @@ use al.std.core.ops
 use al.std.core.literals
 use al.std.collections.sequence
 
-/// Typed error domain for linear heap-growing [[OwnedVecU64]] and [[OwnedMapU64]] containers.
+/// Typed error domain for linear heap-growing [[OwnedVectorU64]] and [[OwnedMapU64]] containers.
 pub enum OwnedError {
     case allocationFailed
     case outOfBounds(usize)
@@ -13,19 +13,19 @@ pub enum OwnedError {
     case keyNotFound
 }
 
-/// Generic linear auto-growing heap-backed vector (`OwnedVec<T>`) backed by `realloc` + typed `UnsafeRawBuffer`.
-pub linear struct OwnedVec<T>: MutableCollection, Releasable, ExpressibleByArrayLiteral {
+/// Generic linear auto-growing heap-backed vector (`OwnedVector<T>`) backed by `realloc` + typed `UnsafeRawBuffer`.
+pub linear struct OwnedVector<T>: MutableCollection, Releasable, ExpressibleByArrayLiteral {
     type Element = T
     type ArrayLiteralElement = T
     var dataPointer: u64
     var elementCount: usize
     var cap: usize
 
-    /// Creates an empty [[OwnedVec]] with zero initial heap allocation (satisfies `ExpressibleByArrayLiteral`).
-    pub fun empty() -> OwnedVec<T>
-    spec { ensures result.elementCount == 0 && result.cap == 0 } { OwnedVec<T>(dataPointer: 0, elementCount: 0, cap: 0) }
+    /// Creates an empty [[OwnedVector]] with zero initial heap allocation (satisfies `ExpressibleByArrayLiteral`).
+    pub fun empty() -> OwnedVector<T>
+    spec { ensures result.elementCount == 0 && result.cap == 0 } { OwnedVector<T>(dataPointer: 0, elementCount: 0, cap: 0) }
 
-    /// Infallibly appends `value` (auto-growing heap storage), enabling `var v: OwnedVec<f32> = [1.0, 2.0, 3.0]`.
+    /// Infallibly appends `value` (auto-growing heap storage), enabling `var v: OwnedVector<f32> = [1.0, 2.0, 3.0]`.
     pub fun append(mut self, _ value: T) {
         if self.elementCount >= self.cap {
             if self.cap >= 268_435_456 { return }
@@ -44,15 +44,15 @@ pub linear struct OwnedVec<T>: MutableCollection, Releasable, ExpressibleByArray
         self.elementCount = self.elementCount +% 1
     }
 
-    /// Allocates an empty linear [[OwnedVec]] with initial capacity `initial_cap`.
-    pub fun create(initialCapacity: usize) throws(OwnedError) -> OwnedVec<T>
+    /// Allocates an empty linear [[OwnedVector]] with initial capacity `initial_cap`.
+    pub fun create(initialCapacity: usize) throws(OwnedError) -> OwnedVector<T>
     spec { ensures result.elementCount == 0 && result.cap >= 4 } {
         let cap: usize = initialCapacity < 4 ? 4 : initialCapacity
         let stride: u64 = UnsafeRawBuffer.stride<T>()
         if stride == 0 || (cap as u64) > (0x3FFF_FFFF_FFFF_FFFF / stride) { throw .allocationFailed }
         let ptr: u64 = UnsafeRawBuffer.alloc(bytes: (cap as u64) * stride)
         if ptr == 0 { throw .allocationFailed }
-        OwnedVec<T>(dataPointer: ptr, elementCount: 0, cap: cap)
+        OwnedVector<T>(dataPointer: ptr, elementCount: 0, cap: cap)
     }
 
     pub fun count(self) -> usize spec { ensures result == self.elementCount } { self.elementCount }
@@ -100,26 +100,26 @@ pub linear struct OwnedVec<T>: MutableCollection, Releasable, ExpressibleByArray
         }
     }
 
-    /// Consumes this linear [[OwnedVec]] and frees its heap buffer.
+    /// Consumes this linear [[OwnedVector]] and frees its heap buffer.
     pub fun release(move self) { if self.dataPointer != 0 { UnsafeRawBuffer.free(self.dataPointer) } }
 }
 
 /// Linear auto-growing heap-backed `u64` vector (`realloc` geometric doubling).
 ///
-/// Declared `linear` so `AlCheck` proves at compile time that every `OwnedVecU64` is
+/// Declared `linear` so `AlCheck` proves at compile time that every `OwnedVectorU64` is
 /// explicitly released (`defer { v.release() }`) on both normal return and `throw` paths.
-pub linear struct OwnedVecU64: MutableCollection, Releasable, ExpressibleByArrayLiteral {
+pub linear struct OwnedVectorU64: MutableCollection, Releasable, ExpressibleByArrayLiteral {
     type Element = u64
     type ArrayLiteralElement = u64
     var dataPointer: u64
     var elementCount: usize
     var cap: usize
 
-    /// Creates an empty [[OwnedVecU64]] with zero initial heap allocation (satisfies `ExpressibleByArrayLiteral`).
-    pub fun empty() -> OwnedVecU64
-    spec { ensures result.elementCount == 0 && result.cap == 0 } { OwnedVecU64(dataPointer: 0, elementCount: 0, cap: 0) }
+    /// Creates an empty [[OwnedVectorU64]] with zero initial heap allocation (satisfies `ExpressibleByArrayLiteral`).
+    pub fun empty() -> OwnedVectorU64
+    spec { ensures result.elementCount == 0 && result.cap == 0 } { OwnedVectorU64(dataPointer: 0, elementCount: 0, cap: 0) }
 
-    /// Infallibly appends `value` (auto-growing heap storage), enabling `var v: OwnedVecU64 = [1, 2, 3]`.
+    /// Infallibly appends `value` (auto-growing heap storage), enabling `var v: OwnedVectorU64 = [1, 2, 3]`.
     pub fun append(mut self, _ value: u64) {
         if self.elementCount >= self.cap {
             let nextCapacity: usize = self.cap < 4 ? 4 : self.cap *% 2
@@ -134,8 +134,8 @@ pub linear struct OwnedVecU64: MutableCollection, Releasable, ExpressibleByArray
         self.elementCount = self.elementCount +% 1
     }
 
-    /// Allocates an empty linear [[OwnedVecU64]] with initial capacity `initial_cap`.
-    pub fun create(initialCapacity: usize) throws(OwnedError) -> OwnedVecU64
+    /// Allocates an empty linear [[OwnedVectorU64]] with initial capacity `initial_cap`.
+    pub fun create(initialCapacity: usize) throws(OwnedError) -> OwnedVectorU64
     spec {
         requires initialCapacity <= 268_435_456
         ensures result.elementCount == 0 && result.cap >= 4
@@ -143,7 +143,7 @@ pub linear struct OwnedVecU64: MutableCollection, Releasable, ExpressibleByArray
         let cap: usize = initialCapacity < 4 ? 4 : initialCapacity
         let ptr: u64 = UnsafeRawBuffer.alloc(bytes: (cap * 8) as u64)
         if ptr == 0 { throw .allocationFailed }
-        OwnedVecU64(dataPointer: ptr, elementCount: 0, cap: cap)
+        OwnedVectorU64(dataPointer: ptr, elementCount: 0, cap: cap)
     }
 
     pub fun count(self) -> usize spec { ensures result == self.elementCount } { self.elementCount }
@@ -184,7 +184,7 @@ pub linear struct OwnedVecU64: MutableCollection, Releasable, ExpressibleByArray
         UnsafeRawBuffer.load<u64>(self.dataPointer, at: self.elementCount as u64)
     }
 
-    /// Consumes this linear [[OwnedVecU64]] and frees its heap buffer.
+    /// Consumes this linear [[OwnedVectorU64]] and frees its heap buffer.
     pub fun release(move self) { if self.dataPointer != 0 { UnsafeRawBuffer.free(self.dataPointer) } }
 }
 
@@ -314,9 +314,9 @@ pub linear struct OwnedMapU64: Releasable {
     }
 }
 
-suite "Linear Heap-Growing OwnedVecU64 & Auto-Rehashing OwnedMapU64" {
-    throws test "OwnedVecU64 auto-grows via realloc across 64 pushes and throws out_of_bounds" {
-        var v: OwnedVecU64 = try OwnedVecU64.create(initialCapacity: 4)
+suite "Linear Heap-Growing OwnedVectorU64 & Auto-Rehashing OwnedMapU64" {
+    throws test "OwnedVectorU64 auto-grows via realloc across 64 pushes and throws out_of_bounds" {
+        var v: OwnedVectorU64 = try OwnedVectorU64.create(initialCapacity: 4)
         for i in 0..64 { try v.push((i as u64) *% 3 +% 1) }
         let first: u64 = try v.get(at: 0)
         let last: u64 = try v.pop()
@@ -343,8 +343,8 @@ suite "Linear Heap-Growing OwnedVecU64 & Auto-Rehashing OwnedMapU64" {
         m.count() == 40 && m.capacity() >= 64 && v1 == 7 && v40 == 280 && missing
     }
 
-    throws test "Generic linear OwnedVec<u32> & OwnedVec<f32> auto-grow and run capturing mapInPlace closures" {
-        var vu32: OwnedVec<u32> = try OwnedVec<u32>.create(initialCapacity: 4)
+    throws test "Generic linear OwnedVector<u32> & OwnedVector<f32> auto-grow and run capturing mapInPlace closures" {
+        var vu32: OwnedVector<u32> = try OwnedVector<u32>.create(initialCapacity: 4)
         for i in 0..20 { try vu32.push(i as u32) }
         let factor: u32 = 3
         let offset: u32 = 5
@@ -352,12 +352,12 @@ suite "Linear Heap-Growing OwnedVecU64 & Auto-Rehashing OwnedMapU64" {
         let u0: u32 = try vu32.get(at: 0)
         let u19: u32 = try vu32.get(at: 19)
 
-        var vf32: OwnedVec<f32> = [1.0, 2.0, 3.0]
+        var vf32: OwnedVector<f32> = [1.0, 2.0, 3.0]
         let gain: f32 = 2.5
         vf32.mapInPlace({ v in v * gain })
         let f2: f32 = try vf32.get(at: 2)
 
-        var lit: OwnedVecU64 = [10, 20, 30]
+        var lit: OwnedVectorU64 = [10, 20, 30]
 
         vu32.capacity() >= 20 && u0 == 5 && u19 == 62 && f2 == 7.5
             && lit.count() == 3 && lit[0] == 10 && lit[2] == 30

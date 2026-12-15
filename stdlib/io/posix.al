@@ -2,7 +2,7 @@
 mod al.std.io.posix
 
 /// Typed POSIX I/O error mapped from `errno`.
-pub enum IoErr: i32 {
+pub enum POSIXError: i32 {
     case notFound      = 2
     case interrupted    = 4
     case ioFailure     = 5
@@ -14,7 +14,7 @@ pub enum IoErr: i32 {
     case brokenPipe    = 32
     case unknown        = 255
 
-    /// Maps a raw Darwin `errno` integer to a typed `IoErr` tag.
+    /// Maps a raw Darwin `errno` integer to a typed `POSIXError` tag.
     pub fun fromErrno(_ code: i32) -> i32
     spec {
         ensures result >= 2 && result <= 255
@@ -88,9 +88,9 @@ suite "Posix I/O Bounds" {
             && !Posix.sliceFits(1024, offset: 2048, count: 0)
     }
 
-    test "IoErr.from_errno and POSIX open/stdio constants match Darwin ABI" {
-        IoErr.fromErrno(2) == 2
-            && IoErr.fromErrno(999) == 255
+    test "POSIXError.from_errno and POSIX open/stdio constants match Darwin ABI" {
+        POSIXError.fromErrno(2) == 2
+            && POSIXError.fromErrno(999) == 255
             && Posix.oRdonly() == 0
             && Posix.oWronly() == 1
             && Posix.oRdwr() == 2

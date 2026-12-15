@@ -8,7 +8,7 @@ import AlVerify
 import Foundation
 import Testing
 
-@Suite("t214 + t215: AlEmitC 5 C11 Fixes, Safe-Mode RawBuf Gate & HTTP/1.1 + HPACK + ConnSlab Hardening")
+@Suite("t214 + t215: AlEmitC 5 C11 Fixes, Safe-Mode RawBuf Gate & HTTP/1.1 + HPACK + ConnectionSlab Hardening")
 struct C11AndHttpHardeningTests {
     @Test(
         "t214 (H-4): AlEmitC compiles cleanly with clang -std=c11 -Wall -Wextra -Werror and passes all 5 runtime checks"
@@ -106,7 +106,7 @@ struct C11AndHttpHardeningTests {
     }
 
     @Test(
-        "t215 (H-1, M-1, RT-9 H-6/H-7): ChunkedCodec smuggling & truncation, H2C 24-byte preface, HPACK 31-bit & ConnSlab"
+        "t215 (H-1, M-1, RT-9 H-6/H-7): ChunkedCodec smuggling & truncation, H2C 24-byte preface, HPACK 31-bit & ConnectionSlab"
     )
     func testHttpAndConnSlabSecurityHardening() throws {
         let root = TestSupport.repoRoot
@@ -140,23 +140,23 @@ struct C11AndHttpHardeningTests {
                 // 4. HPACK.decodeInteger MUST reject > 2^31-1 AND overlong 0x80 0x00 encodings!
                 var bigBuf: Span<u8> = StackBuf.alloc(8)
                 bigBuf[0] = 0x7F; bigBuf[1] = 0xFF; bigBuf[2] = 0xFF; bigBuf[3] = 0xFF; bigBuf[4] = 0xFF; bigBuf[5] = 0x08
-                let hBig: HpackIntResult = HPACK.decodeInteger(bigBuf, at: 0, limit: 6, prefixBits: 7)
+                let hBig: HPACKIntegerResult = HPACK.decodeInteger(bigBuf, at: 0, limit: 6, prefixBits: 7)
                 if hBig.ok { return 5 }
                 var overlong: Span<u8> = StackBuf.alloc(4)
                 overlong[0] = 0x1F; overlong[1] = 0x80; overlong[2] = 0x00
-                let hOver: HpackIntResult = HPACK.decodeInteger(overlong, at: 0, limit: 3, prefixBits: 5)
+                let hOver: HPACKIntegerResult = HPACK.decodeInteger(overlong, at: 0, limit: 3, prefixBits: 5)
                 if hOver.ok { return 6 }
 
-                // 5. ConnSlab.closeSlot MUST NOT clear saturation (control[4]) when changelist is full (control[5] == 128)!
+                // 5. ConnectionSlab.closeSlot MUST NOT clear saturation (control[4]) when changelist is full (control[5] == 128)!
                 var meta: Span<u64> = StackBuf.alloc_u64(32)
                 var ctrl: Span<u64> = StackBuf.alloc_u64(12)
                 var wheel: Span<u32> = StackBuf.alloc_u32(1024)
                 var changes: Span<u8> = StackBuf.alloc(4096)
-                ConnSlab.initialize(mut meta, mut ctrl, mut wheel, slots: 4, ingressFileDescriptor: 99, nowNanoseconds: 1_000_000_000, headerTimeoutNanoseconds: 200_000_000)
-                let s0: usize = ConnSlab.allocateSlot(mut meta, mut ctrl, mut wheel, mut changes, slots: 4, fileDescriptor: 999, nowNanoseconds: 1_000_000_000)
+                ConnectionSlab.initialize(mut meta, mut ctrl, mut wheel, slots: 4, ingressFileDescriptor: 99, nowNanoseconds: 1_000_000_000, headerTimeoutNanoseconds: 200_000_000)
+                let s0: usize = ConnectionSlab.allocateSlot(mut meta, mut ctrl, mut wheel, mut changes, slots: 4, fileDescriptor: 999, nowNanoseconds: 1_000_000_000)
                 ctrl[4] = 1
                 ctrl[5] = 128
-                ConnSlab.closeSlot(mut meta, mut ctrl, mut wheel, mut changes, slot: s0)
+                ConnectionSlab.closeSlot(mut meta, mut ctrl, mut wheel, mut changes, slot: s0)
                 if ctrl[4] != 1 { return 7 }
                 0
             }

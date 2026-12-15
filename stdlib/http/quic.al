@@ -3,7 +3,7 @@
 proven mod al.std.http.quic
 
 /// Result of decoding an RFC 9000 §16 QUIC variable-length integer (`0 .. 2^62 - 1`).
-pub struct QuicVarintResult {
+pub struct QUICVariableIntegerResult {
     pub let ok: bool
     pub let value: u64
     pub let consumed: usize
@@ -61,38 +61,38 @@ pub struct QUICWire {
     }
 
     /// Decodes an RFC 9000 §16 varint from `buf[off..lim)`.
-    pub fun decodeVariableInteger(_ buffer: Span<u8>, at offset: usize, limit: usize) -> QuicVarintResult
+    pub fun decodeVariableInteger(_ buffer: Span<u8>, at offset: usize, limit: usize) -> QUICVariableIntegerResult
     spec {
         effects no_alloc, no_recursion
         requires offset <= limit && limit <= buffer.count && limit <= 1_000_000
     } {
-        if offset >= limit { return QuicVarintResult(ok: false, value: 0, consumed: 0) }
+        if offset >= limit { return QUICVariableIntegerResult(ok: false, value: 0, consumed: 0) }
         let b0: u8 = buffer[offset]
         let tag: u8 = b0 >> 6
         let top6: u64 = (b0 & 0x3F) as u64
         switch tag {
-            case 0 { return QuicVarintResult(ok: true, value: top6, consumed: 1) }
+            case 0 { return QUICVariableIntegerResult(ok: true, value: top6, consumed: 1) }
             case 1 {
-                if offset +% 2 > limit { return QuicVarintResult(ok: false, value: 0, consumed: 0) }
+                if offset +% 2 > limit { return QUICVariableIntegerResult(ok: false, value: 0, consumed: 0) }
                 let v: u64 = (top6 << 8) | (buffer[offset + 1] as u64)
-                return QuicVarintResult(ok: true, value: v, consumed: 2)
+                return QUICVariableIntegerResult(ok: true, value: v, consumed: 2)
             }
             case 2 {
-                if offset +% 4 > limit { return QuicVarintResult(ok: false, value: 0, consumed: 0) }
+                if offset +% 4 > limit { return QUICVariableIntegerResult(ok: false, value: 0, consumed: 0) }
                 let v: u64 = (top6 << 24) | ((buffer[offset + 1] as u64) << 16) |
                     ((buffer[offset + 2] as u64) << 8) | (buffer[offset + 3] as u64)
-                return QuicVarintResult(ok: true, value: v, consumed: 4)
+                return QUICVariableIntegerResult(ok: true, value: v, consumed: 4)
             }
             default {
-                if offset +% 8 > limit { return QuicVarintResult(ok: false, value: 0, consumed: 0) }
+                if offset +% 8 > limit { return QUICVariableIntegerResult(ok: false, value: 0, consumed: 0) }
                 let highWord: u64 = (top6 << 56) | ((buffer[offset + 1] as u64) << 48) |
                     ((buffer[offset + 2] as u64) << 40) | ((buffer[offset + 3] as u64) << 32)
                 let lowWord: u64 = ((buffer[offset + 4] as u64) << 24) | ((buffer[offset + 5] as u64) << 16) |
                     ((buffer[offset + 6] as u64) << 8) | (buffer[offset + 7] as u64)
-                return QuicVarintResult(ok: true, value: highWord | lowWord, consumed: 8)
+                return QUICVariableIntegerResult(ok: true, value: highWord | lowWord, consumed: 8)
             }
         }
-        QuicVarintResult(ok: false, value: 0, consumed: 0)
+        QUICVariableIntegerResult(ok: false, value: 0, consumed: 0)
     }
 
     /// RFC 9000 §8.1 3× anti-amplification budget for unvalidated peer addresses.
@@ -131,16 +131,16 @@ pub struct QUICWire {
 test "QuicWire matches RFC 9000 §16 test vectors (37, 15293, 494878333, 151288809941952652) & 3x anti-amplification" {
     var b = Span<u8>(capacity: 16)
     let l1: usize = QUICWire.encodeVariableInteger(mut b, at: 0, 37)
-    let d1: QuicVarintResult = QUICWire.decodeVariableInteger(b, at: 0, limit: l1)
+    let d1: QUICVariableIntegerResult = QUICWire.decodeVariableInteger(b, at: 0, limit: l1)
 
     let l2: usize = QUICWire.encodeVariableInteger(mut b, at: 0, 15_293)
-    let d2: QuicVarintResult = QUICWire.decodeVariableInteger(b, at: 0, limit: l2)
+    let d2: QUICVariableIntegerResult = QUICWire.decodeVariableInteger(b, at: 0, limit: l2)
 
     let l4: usize = QUICWire.encodeVariableInteger(mut b, at: 0, 494_878_333)
-    let d4: QuicVarintResult = QUICWire.decodeVariableInteger(b, at: 0, limit: l4)
+    let d4: QUICVariableIntegerResult = QUICWire.decodeVariableInteger(b, at: 0, limit: l4)
 
     let l8: usize = QUICWire.encodeVariableInteger(mut b, at: 0, 151_288_809_941_952_652)
-    let d8: QuicVarintResult = QUICWire.decodeVariableInteger(b, at: 0, limit: l8)
+    let d8: QUICVariableIntegerResult = QUICWire.decodeVariableInteger(b, at: 0, limit: l8)
 
     let amp1: u64 = QUICWire.antiAmplificationAllowance(addressValidated: false, bytesReceived: 1200, bytesSent: 3000, want: 1200)
     let amp2: u64 = QUICWire.antiAmplificationAllowance(addressValidated: true, bytesReceived: 1200, bytesSent: 3000, want: 1200)

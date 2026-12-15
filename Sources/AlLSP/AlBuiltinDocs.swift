@@ -153,7 +153,7 @@ public enum AlBuiltinDocs {
             signature: "fun f(...) throws(ErrorType) -> T",
             summary:
                 "Zero-cost typed error declaration lowering to a tagged register aggregate `{ i8, T, ErrorType }` — zero stack-unwinding tables, zero heap allocation, works in `wasm32` and `no_std` kernels.",
-            example: "pub fun open(path: Str) throws(IoError) -> File"
+            example: "pub fun open(path: Str) throws(IOError) -> File"
         ),
         Entry(
             name: "throw",

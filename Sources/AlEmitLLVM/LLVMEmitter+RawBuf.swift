@@ -2,7 +2,7 @@ internal import AlCheck
 internal import AlParse
 
 /// Low-level owned heap buffer intrinsics (`UnsafeRawBuffer`) backing linear auto-growing stdlib containers
-/// (`Array`, `Dictionary`, `String`, `OwnedVecU64`, `OwnedMapU64`) via `calloc`/`realloc`/`free` with zero Swift bridge.
+/// (`Array`, `Dictionary`, `String`, `OwnedVectorU64`, `OwnedMapU64`) via `calloc`/`realloc`/`free` with zero Swift bridge.
 extension LLVMEmitter {
     static func tryEmitRawBufCall(
         method: String,

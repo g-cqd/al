@@ -58,33 +58,33 @@ pub struct HTTP2Connection {
 
     private fun applyLowSetting(mut self, sid: u16, val: u32) -> u32
     spec { effects no_alloc, no_recursion } {
-        if sid == HTTP2SettingId.headerTableSize() {
+        if sid == HTTP2SettingID.headerTableSize() {
             self.headerTableSize = val <= 1_048_576 ? val : 1_048_576
             return HTTP2ErrorCode.noError()
         }
-        if sid == HTTP2SettingId.enablePush() {
+        if sid == HTTP2SettingID.enablePush() {
             if val > 1 || (!self.isServer && val == 1) { return HTTP2ErrorCode.protocolError() }
             self.enablePush = val == 1
             return HTTP2ErrorCode.noError()
         }
-        if sid == HTTP2SettingId.maxConcurrentStreams() { self.maxConcurrentStreams = val }
+        if sid == HTTP2SettingID.maxConcurrentStreams() { self.maxConcurrentStreams = val }
         HTTP2ErrorCode.noError()
     }
 
     private fun applyOneSetting(mut self, sid: u16, val: u32) -> u32
     spec { effects no_alloc, no_recursion } {
         if sid <= 3 { return self.applyLowSetting(sid: sid, val: val) }
-        if sid == HTTP2SettingId.initialWindowSize() {
+        if sid == HTTP2SettingID.initialWindowSize() {
             if val > HTTP2Codec.maximumWindow() { return HTTP2ErrorCode.flowControlError() }
             self.initialWindowSize = val
             return HTTP2ErrorCode.noError()
         }
-        if sid == HTTP2SettingId.maxFrameSize() {
+        if sid == HTTP2SettingID.maxFrameSize() {
             if val < 16_384 || val > 16_777_215 { return HTTP2ErrorCode.protocolError() }
             self.maxFrameSize = val
             return HTTP2ErrorCode.noError()
         }
-        if sid == HTTP2SettingId.maxHeaderListSize() { self.maxHeaderListSize = val }
+        if sid == HTTP2SettingID.maxHeaderListSize() { self.maxHeaderListSize = val }
         HTTP2ErrorCode.noError()
     }
 

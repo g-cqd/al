@@ -2,7 +2,7 @@ proven mod al.std.crypto.ml_kem
 
 /// NIST FIPS 203 ML-KEM (Post-Quantum Kyber) constant-time modular ring arithmetic (`Z_q`, `q = 3329`,
 /// `n = 256`) with `FormalSAT`-proven range bounds and zero dynamic allocation (`effects no_alloc, no_recursion`).
-pub struct MlKem {
+pub struct MLKEM {
     /// FIPS 203 prime modulus `q = 3329` (`13 * 2^8 + 1`).
     ///
     /// @req(FIPS-203)
@@ -73,7 +73,7 @@ pub struct MlKem {
         requires a < 3329 && b < 3329
         ensures  result < 3329
     } {
-        MlKem.barrettReduce(a * b)
+        MLKEM.barrettReduce(a * b)
     }
 
     /// Cooley-Tukey NTT butterfly upper output `(a + zeta * b) mod 3329`.
@@ -85,8 +85,8 @@ pub struct MlKem {
         requires a < 3329 && b < 3329 && zeta < 3329
         ensures  result < 3329
     } {
-        let zb: u32 = MlKem.multiplyModuloQ(zeta, b)
-        MlKem.addModuloQ(a, zb)
+        let zb: u32 = MLKEM.multiplyModuloQ(zeta, b)
+        MLKEM.addModuloQ(a, zb)
     }
 
     /// Cooley-Tukey NTT butterfly lower output `(a - zeta * b) mod 3329`.
@@ -98,8 +98,8 @@ pub struct MlKem {
         requires a < 3329 && b < 3329 && zeta < 3329
         ensures  result < 3329
     } {
-        let zb: u32 = MlKem.multiplyModuloQ(zeta, b)
-        MlKem.subtractModuloQ(a, zb)
+        let zb: u32 = MLKEM.multiplyModuloQ(zeta, b)
+        MLKEM.subtractModuloQ(a, zb)
     }
 
     /// FIPS 203 `Compress_1(x)` mapping a field coefficient `x < 3329` to `{0, 1}` in constant time
@@ -130,7 +130,7 @@ pub struct MlKem {
             let rb: u32 = b[i]
             let ca: u32 = ConstantTime.select(ra < 3329, ra, 0)
             let cb: u32 = ConstantTime.select(rb < 3329, rb, 0)
-            out[i] = MlKem.addModuloQ(ca, cb)
+            out[i] = MLKEM.addModuloQ(ca, cb)
         }
     }
 
@@ -147,18 +147,18 @@ pub struct MlKem {
             let rb: u32 = b[i]
             let ca: u32 = ConstantTime.select(ra < 3329, ra, 0)
             let cb: u32 = ConstantTime.select(rb < 3329, rb, 0)
-            out[i] = MlKem.subtractModuloQ(ca, cb)
+            out[i] = MLKEM.subtractModuloQ(ca, cb)
         }
     }
 }
 
 suite "NIST FIPS 203 ML-KEM Constant-Time Modular Ring Arithmetic" {
     test "add_mod_q, sub_mod_q, Barrett mul_mod_q, NTT butterfly, poly_add/sub & Compress_1 match exact mod 3329" {
-        let a: u32 = MlKem.addModuloQ(3000, 500)
-        let s: u32 = MlKem.subtractModuloQ(100, 300)
-        let m: u32 = MlKem.multiplyModuloQ(17, 196)
-        let hi: u32 = MlKem.nttButterflyHigh(1000, 200, zeta: 17)
-        let lo: u32 = MlKem.nttButterflyLow(1000, 200, zeta: 17)
+        let a: u32 = MLKEM.addModuloQ(3000, 500)
+        let s: u32 = MLKEM.subtractModuloQ(100, 300)
+        let m: u32 = MLKEM.multiplyModuloQ(17, 196)
+        let hi: u32 = MLKEM.nttButterflyHigh(1000, 200, zeta: 17)
+        let lo: u32 = MLKEM.nttButterflyLow(1000, 200, zeta: 17)
         var pa = Span<u32>(capacity: 256)
         var pb = Span<u32>(capacity: 256)
         var psum = Span<u32>(capacity: 256)
@@ -167,14 +167,14 @@ suite "NIST FIPS 203 ML-KEM Constant-Time Modular Ring Arithmetic" {
             pa[i] = ((i as u32) *% 13) % 3329
             pb[i] = ((i as u32) *% 29 +% 100) % 3329
         }
-        MlKem.polyAdd(pa, pb, mut psum)
-        MlKem.polySubtract(psum, pb, mut back)
+        MLKEM.polyAdd(pa, pb, mut psum)
+        MLKEM.polySubtract(psum, pb, mut back)
         var polyValid: bool = true
         for i in 0..256 {
             if back[i] != pa[i] { polyValid = false }
         }
-        MlKem.modulusQ() == 3329 && MlKem.ringDegree() == 256
+        MLKEM.modulusQ() == 3329 && MLKEM.ringDegree() == 256
             && a == 171 && s == 3129 && m == 3 && hi == 1071 && lo == 929
-            && polyValid && MlKem.compressBit(0) == 0 && MlKem.compressBit(1665) == 1 && MlKem.compressBit(3328) == 0
+            && polyValid && MLKEM.compressBit(0) == 0 && MLKEM.compressBit(1665) == 1 && MLKEM.compressBit(3328) == 0
     }
 }

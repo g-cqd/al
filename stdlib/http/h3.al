@@ -52,11 +52,11 @@ pub struct HTTP3Codec {
         effects no_alloc, no_recursion
         requires offset <= limit && limit <= buffer.count && limit <= 1_000_000
     } {
-        let t: QuicVarintResult = QUICWire.decodeVariableInteger(buffer, at: offset, limit: limit)
+        let t: QUICVariableIntegerResult = QUICWire.decodeVariableInteger(buffer, at: offset, limit: limit)
         if !t.ok || offset +% t.consumed > limit {
             return HTTP3FrameHeader(ok: false, frameType: 0, payloadLength: 0, headerBytes: 0)
         }
-        let l: QuicVarintResult = QUICWire.decodeVariableInteger(buffer, at: offset +% t.consumed, limit: limit)
+        let l: QUICVariableIntegerResult = QUICWire.decodeVariableInteger(buffer, at: offset +% t.consumed, limit: limit)
         if !l.ok {
             return HTTP3FrameHeader(ok: false, frameType: 0, payloadLength: 0, headerBytes: 0)
         }

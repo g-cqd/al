@@ -7,7 +7,7 @@ proven mod al.std.http.hpack
 use al.std.collections.ring
 
 /// Result of decoding an RFC 7541 §5.1 variable-length prefix integer.
-pub struct HpackIntResult {
+pub struct HPACKIntegerResult {
     pub let ok: bool
     pub let value: u64
     pub let consumed: usize
@@ -20,17 +20,17 @@ pub struct HPACK {
 
     /// Decodes an RFC 7541 §5.1 prefix integer with `prefix_bits ∈ 1..8` starting at `buf[off..lim)`.
     /// Enforces strict `<= 2^31 - 1` (`0x7FFF_FFFF`) bound and rejects overlong non-canonical encodings (`0x80` padding).
-    pub fun decodeInteger(_ buffer: Span<u8>, at offset: usize, limit: usize, prefixBits: u8) -> HpackIntResult
+    pub fun decodeInteger(_ buffer: Span<u8>, at offset: usize, limit: usize, prefixBits: u8) -> HPACKIntegerResult
     spec {
         effects no_alloc, no_recursion
         requires offset <= limit && limit <= buffer.count && limit <= 1_000_000
         requires prefixBits >= 1 && prefixBits <= 8
     } {
-        if offset >= limit { return HpackIntResult(ok: false, value: 0, consumed: 0) }
+        if offset >= limit { return HPACKIntegerResult(ok: false, value: 0, consumed: 0) }
         let mask: u8 = prefixBits == 8 ? 0xFF : (((1 as u32) << (prefixBits as u32)) -% 1) as u8
         let first: u64 = (buffer[offset] & mask) as u64
         if first < (mask as u64) {
-            return HpackIntResult(ok: true, value: first, consumed: 1)
+            return HPACKIntegerResult(ok: true, value: first, consumed: 1)
         }
         var accumulator: u64 = first
         var shift: u32 = 0
@@ -42,20 +42,20 @@ pub struct HPACK {
             let low7: u64 = (b & 0x7F) as u64
             // Reject overlong trailing zero continuation byte (e.g. `[mask, 0x80, 0x00]`)!
             if (b & 0x80) == 0 && low7 == 0 && shift > 0 {
-                return HpackIntResult(ok: false, value: 0, consumed: 0)
+                return HPACKIntegerResult(ok: false, value: 0, consumed: 0)
             }
             let part: u64 = low7 << (shift as u64)
             accumulator = accumulator +% part
             if accumulator > 0x7FFF_FFFF {
-                return HpackIntResult(ok: false, value: 0, consumed: 0)
+                return HPACKIntegerResult(ok: false, value: 0, consumed: 0)
             }
             position = position +% 1
             if (b & 0x80) == 0 {
-                return HpackIntResult(ok: true, value: accumulator, consumed: position -% offset)
+                return HPACKIntegerResult(ok: true, value: accumulator, consumed: position -% offset)
             }
             shift = shift +% 7
         }
-        HpackIntResult(ok: false, value: 0, consumed: 0)
+        HPACKIntegerResult(ok: false, value: 0, consumed: 0)
     }
 
     /// Encodes an RFC 7541 §5.1 prefix integer into `out[off..)` preserving the high prefix flag bits in `prefix_byte`.
@@ -181,11 +181,11 @@ pub struct HPACKDynamicTable {
 test "Hpack prefix integer matches RFC 7541 C.1.1/C.1.2 (10 & 1337) and dynamic table evicts cleanly" {
     var b = Span<u8>(capacity: 16)
     let w1: usize = HPACK.encodeInteger(mut b, at: 0, prefixByte: 0x80, prefixBits: 5, value: 10)
-    let d1: HpackIntResult = HPACK.decodeInteger(b, at: 0, limit: w1, prefixBits: 5)
+    let d1: HPACKIntegerResult = HPACK.decodeInteger(b, at: 0, limit: w1, prefixBits: 5)
 
     // RFC 7541 C.1.2: 1337 with 5-bit prefix -> 0x1F, 0x9A, 0x0A (3 bytes)
     let w2: usize = HPACK.encodeInteger(mut b, at: 0, prefixByte: 0x00, prefixBits: 5, value: 1337)
-    let d2: HpackIntResult = HPACK.decodeInteger(b, at: 0, limit: w2, prefixBits: 5)
+    let d2: HPACKIntegerResult = HPACK.decodeInteger(b, at: 0, limit: w2, prefixBits: 5)
 
     var sizes = Span<u32>(capacity: 8)
     var tbl: HPACKDynamicTable = HPACKDynamicTable(capacity: 8, maximumBytes: 128)

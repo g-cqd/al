@@ -1,18 +1,18 @@
-/// Compile-time monomorphized generic growable vector (`Vec<T>`) with `FormalSAT`-proven capacity bounds and typed `throws(VecError)`.
+/// Compile-time monomorphized generic growable vector (`Vector<T>`) with `FormalSAT`-proven capacity bounds and typed `throws(VectorError)`.
 mod al.std.collections.vec
 
 use al.std.core.ops
 
-/// Typed error domain for checked generic [[Vec]] operations.
-pub enum VecError {
+/// Typed error domain for checked generic [[Vector]] operations.
+pub enum VectorError {
     case capacityExceeded
     case outOfBounds(usize)
     case empty
 }
 
-/// Pure-`al` compile-time monomorphized generic vector (`Vec<T>`) with `FormalSAT`-proven
-/// capacity growth, bounds checks, and zero-cost typed `throws(VecError)` accessors.
-pub struct Vec<T> {
+/// Pure-`al` compile-time monomorphized generic vector (`Vector<T>`) with `FormalSAT`-proven
+/// capacity growth, bounds checks, and zero-cost typed `throws(VectorError)` accessors.
+pub struct Vector<T> {
     var elementCount: usize
     let cap: usize
 
@@ -25,7 +25,7 @@ pub struct Vec<T> {
         ensures result.elementCount == 0
         ensures result.cap == capacity
     } {
-        Vec<T>(elementCount: 0, cap: capacity)
+        Vector<T>(elementCount: 0, cap: capacity)
     }
 
     /// Computes next geometric growth capacity (`max(min_needed, cap * 2)`) without overflow.
@@ -52,12 +52,12 @@ pub struct Vec<T> {
         index < length
     }
 
-    /// Appends `value` into `storage` at `self.elementCount`, throwing [[VecError]] if full.
+    /// Appends `value` into `storage` at `self.elementCount`, throwing [[VectorError]] if full.
     ///
     /// @param storage Backing mutable `Span<T>`.
     /// @param value Element to append.
-    /// @throws VecError `capacity_exceeded` when `self.elementCount >= storage.count`.
-    pub fun push(mut self, mut storage: Span<T>, _ value: T) throws(VecError)
+    /// @throws VectorError `capacity_exceeded` when `self.elementCount >= storage.count`.
+    pub fun push(mut self, mut storage: Span<T>, _ value: T) throws(VectorError)
     spec {
         requires self.elementCount < self.cap && self.elementCount < storage.count && self.elementCount < 1_000_000_000
     } {
@@ -68,13 +68,13 @@ pub struct Vec<T> {
         self.elementCount += 1
     }
 
-    /// Reads element at `index`, throwing `VecError.out_of_bounds(index)` if out of range.
+    /// Reads element at `index`, throwing `VectorError.out_of_bounds(index)` if out of range.
     ///
     /// @param storage Backing `Span<T>`.
     /// @param index Zero-based element index.
     /// @returns Element value at `storage[index]`.
-    /// @throws VecError `out_of_bounds` when `index >= self.elementCount`.
-    pub fun get(self, _ storage: Span<T>, at index: usize) throws(VecError) -> T
+    /// @throws VectorError `out_of_bounds` when `index >= self.elementCount`.
+    pub fun get(self, _ storage: Span<T>, at index: usize) throws(VectorError) -> T
     spec {
         requires index < self.elementCount && index < storage.count
     } {
@@ -84,8 +84,8 @@ pub struct Vec<T> {
         storage[index]
     }
 
-    /// Pops and returns the last element, throwing `VecError.empty` when empty.
-    pub fun pop(mut self, _ storage: Span<T>) throws(VecError) -> T
+    /// Pops and returns the last element, throwing `VectorError.empty` when empty.
+    pub fun pop(mut self, _ storage: Span<T>) throws(VectorError) -> T
     spec {
         requires self.elementCount > 0 && self.elementCount <= storage.count
     } {
@@ -114,28 +114,28 @@ pub struct Vec<T> {
     }
 }
 
-suite "Generic Vec<T> Monomorphization & Typed throws(VecError)" {
-    test "Vec<u64> geometric growth and bounds hold across capacities" for c in [0, 4, 8, 64] {
-        let next: usize = Vec<u64>.nextCapacity(c as usize, minimumNeeded: (c as usize) + 1)
-        next >= (c as usize) + 1 && Vec<u64>.indexInBounds(c as usize, length: next)
+suite "Generic Vector<T> Monomorphization & Typed throws(VectorError)" {
+    test "Vector<u64> geometric growth and bounds hold across capacities" for c in [0, 4, 8, 64] {
+        let next: usize = Vector<u64>.nextCapacity(c as usize, minimumNeeded: (c as usize) + 1)
+        next >= (c as usize) + 1 && Vector<u64>.indexInBounds(c as usize, length: next)
     }
 
-    throws test "Generic Vec<u64>, Vec<u32>, and Vec<f32> monomorphize, push, reverse, pop & throw VecError" {
+    throws test "Generic Vector<u64>, Vector<u32>, and Vector<f32> monomorphize, push, reverse, pop & throw VectorError" {
         var b64 = Span<u64>(heap: 8)
-        var v64: Vec<u64> = Vec<u64>(capacity: 8)
+        var v64: Vector<u64> = Vector<u64>(capacity: 8)
         for i in 1..6 { try v64.push(mut b64, (i * 10) as u64) }
         v64.reverse(mut b64)
         let last64: u64 = try v64.pop(b64)
         let first64: u64 = try v64.get(b64, at: 0)
 
         var b32 = Span<u32>(capacity: 4)
-        var v32: Vec<u32> = Vec<u32>(capacity: 4)
+        var v32: Vector<u32> = Vector<u32>(capacity: 4)
         try v32.push(mut b32, 7)
         try v32.push(mut b32, 99)
         let second32: u32 = try v32.get(b32, at: 1)
 
         var bf32 = Span<f32>(capacity: 4)
-        var vf32: Vec<f32> = Vec<f32>(capacity: 4)
+        var vf32: Vector<f32> = Vector<f32>(capacity: 4)
         try vf32.push(mut bf32, 2.5)
         try vf32.push(mut bf32, 7.5)
         let sumF32: f32 = (try vf32.get(bf32, at: 0)) + (try vf32.get(bf32, at: 1))

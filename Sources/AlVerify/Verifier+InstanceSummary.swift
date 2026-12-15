@@ -4,7 +4,7 @@ internal import AlParse
 extension Verifier {
     /// Sound modular contract abstraction for ALREADY-VERIFIED large/looping instance methods (`self.m(...)`).
     /// Prevents exponential multi-level inlining across state-machine dispatchers (e.g. `HTTP2Connection`,
-    /// `ConnSlab`, `WebSocket`, `HPACKDynamicTable`) while preserving 100% soundness:
+    /// `ConnectionSlab`, `WebSocket`, `HPACKDynamicTable`) while preserving 100% soundness:
     /// - Only triggers when `ctx.verifiedFunctions.contains(call.key)` (the callee itself is already `.proven`)
     ///   and `bodyNeedsModularAbstraction(entry.decl.body)` is true (small helpers keep exact field inlining).
     /// - Asserts every `spec.requires` at the call site using `subEnv` (including `self.<field>` and

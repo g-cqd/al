@@ -1,11 +1,11 @@
-/// Apple Silicon Metal GPU compute geometry, 16 KiB page alignment, 1D/2D/GEMM dispatch (`Metal`), and deterministic CPU reference fallback (`CpuReferenceDevice`).
+/// Apple Silicon Metal GPU compute geometry, 16 KiB page alignment, 1D/2D/GEMM dispatch (`Metal`), and deterministic CPU reference fallback (`CPUReferenceDevice`).
 mod al.std.gpu.metal
 
 use al.std.core.ops
 use al.std.gpu.device
 
 /// Protocol seam separating Apple Silicon GPU compute (`Metal`) from deterministic headless
-/// CPU reference execution (`CpuReferenceDevice`) in CI tests.
+/// CPU reference execution (`CPUReferenceDevice`) in CI tests.
 /// `FormalSAT` verifies `align_page` never shrinks `bytes` on every conforming compute device!
 pub protocol ComputeDevice {
     fun isGPU() -> bool
@@ -193,11 +193,11 @@ pub struct Metal: ComputeDevice {
     }
 }
 
-/// Deterministic headless CPU compute fallback (`CpuReferenceDevice: ComputeDevice`) for CI tests.
-pub struct CpuReferenceDevice: ComputeDevice {
+/// Deterministic headless CPU compute fallback (`CPUReferenceDevice: ComputeDevice`) for CI tests.
+pub struct CPUReferenceDevice: ComputeDevice {
     var dispatches: u32
 
-    /// Returns `false` because [[CpuReferenceDevice]] executes deterministically on CPU without GPU hardware.
+    /// Returns `false` because [[CPUReferenceDevice]] executes deterministically on CPU without GPU hardware.
     pub fun isGPU() -> bool
     spec { ensures result == false } { false }
 
@@ -218,12 +218,12 @@ pub struct CpuReferenceDevice: ComputeDevice {
         (bytes + 127) & (~127)
     }
 
-    /// Creates a fresh [[CpuReferenceDevice]] with `0` recorded dispatches.
+    /// Creates a fresh [[CPUReferenceDevice]] with `0` recorded dispatches.
     ///
     /// @returns Initialized headless reference device.
     pub init()
     spec { ensures result.dispatches == 0 } {
-        CpuReferenceDevice(dispatches: 0)
+        CPUReferenceDevice(dispatches: 0)
     }
 
     /// Increments and returns the recorded dispatch counter for test assertions.
@@ -240,7 +240,7 @@ pub struct CpuReferenceDevice: ComputeDevice {
     }
 }
 
-suite "ComputeDevice Protocol (Metal & CpuReferenceDevice)" {
+suite "ComputeDevice Protocol (Metal & CPUReferenceDevice)" {
     test "Metal 16 KiB page alignment and threadgroup geometry" for count in [32, 1000, 1048576] {
         let aligned: usize = Metal.alignPage((count as usize) * 4)
         let tg: u32 = Metal.optimalThreadgroup(count as u32)
@@ -255,12 +255,12 @@ suite "ComputeDevice Protocol (Metal & CpuReferenceDevice)" {
             && groups >= 1
     }
 
-    test "CpuReferenceDevice conforms to ComputeDevice for deterministic headless CI tests" {
-        var dev: CpuReferenceDevice = CpuReferenceDevice()
+    test "CPUReferenceDevice conforms to ComputeDevice for deterministic headless CI tests" {
+        var dev: CPUReferenceDevice = CPUReferenceDevice()
         let d1: u32 = dev.recordDispatch()
-        !CpuReferenceDevice.isGPU()
-            && CpuReferenceDevice.pageSize() == 128
-            && CpuReferenceDevice.alignPage(1) == 128
+        !CPUReferenceDevice.isGPU()
+            && CPUReferenceDevice.pageSize() == 128
+            && CPUReferenceDevice.alignPage(1) == 128
             && d1 == 1
             && dev.dispatches == 1
     }

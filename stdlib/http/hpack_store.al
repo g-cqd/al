@@ -47,7 +47,7 @@ pub struct HPACKStore {
     } {
         if offset >= limit { return HPACKStringResult(ok: false, consumed: 0, written: 0) }
         let isHuffman: bool = (wire[offset] & 0x80) != 0
-        let lenRes: HpackIntResult = HPACK.decodeInteger(wire, at: offset, limit: limit, prefixBits: 7)
+        let lenRes: HPACKIntegerResult = HPACK.decodeInteger(wire, at: offset, limit: limit, prefixBits: 7)
         if !lenRes.ok { return HPACKStringResult(ok: false, consumed: 0, written: 0) }
         let strLen: usize = lenRes.value as usize
         let dataStart: usize = offset +% lenRes.consumed

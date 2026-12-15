@@ -105,7 +105,7 @@ struct AuditRemediationH5Tests {
         }
     }
 
-    @Test("H5 [n4 Stdlib Security]: MlKemNtt carries constant_time and Array/Dictionary resist capacity wrap CWE-190")
+    @Test("H5 [n4 Stdlib Security]: MLKEMNTT carries constant_time and Array/Dictionary resist capacity wrap CWE-190")
     func stdlibSecurityHardening() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

@@ -7,7 +7,7 @@ mod al.std.simd
 ///   - Apple Silicon: NEON (`UMULL.2D`, `ADD.2D`, `EXT.16B`, `ZIP1`/`ZIP2`) + ARMv8.2 SHA3 (`XAR`, `EOR3`)
 ///   - x86-64: SSE4 / AVX2 (`VPMULUDQ`, `VPADDD`, `VPXORD`)
 ///   - WebAssembly: `v128` SIMD
-pub struct SimdOps {
+pub struct SIMDOperations {
     /// Vectorized `u64` XOR-accumulate over 2-lane `Simd2<u64>` pairs.
     pub fun xorSumU64(_ a: Span<u64>, _ b: Span<u64>) -> u64
     spec {
@@ -56,9 +56,9 @@ suite "Hardware 128-bit SIMD Primitives (Simd2<u64>, Simd4<u32>, Simd16<u8>)" {
     test "Simd4<u32> and Simd16<u8> execute arithmetic, masks, load/store & reductions" {
         let bytesA: Span<u8> = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
         var bytesB: Span<u8> = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
-        let same: bool = SimdOps.equals16(bytesA, bytesB)
+        let same: bool = SIMDOperations.equals16(bytesA, bytesB)
         bytesB[15] = 99
-        let diff: bool = !SimdOps.equals16(bytesA, bytesB)
+        let diff: bool = !SIMDOperations.equals16(bytesA, bytesB)
 
         let v4a: Simd4<u32> = Simd4<u32>.make(10, 20, 30, 40)
         let v4b: Simd4<u32> = Simd4<u32>.splat(5)
@@ -68,7 +68,7 @@ suite "Hardware 128-bit SIMD Primitives (Simd2<u64>, Simd4<u32>, Simd16<u8>)" {
         let reloaded: Simd4<u32> = Simd4<u32>.load(out4, at: 0)
         let wordsA: Span<u64> = [10, 11, 12, 13]
         let wordsB: Span<u64> = [3, 4, 5, 6]
-        let xorSum: u64 = SimdOps.xorSumU64(wordsA, wordsB)
+        let xorSum: u64 = SIMDOperations.xorSumU64(wordsA, wordsB)
         same && diff && xorSum == ((10 ^ 3) ^ (11 ^ 4) ^ (12 ^ 5) ^ (13 ^ 6))
             && reloaded.reduce_add() == 120 && v4a.min(v4b).lane(0) == 5 && v4a.max(v4b).lane(3) == 40
     }

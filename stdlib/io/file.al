@@ -1,4 +1,4 @@
-/// Linear POSIX file handles (`File`) with typed `throws(IoError)`, production `PosixFileSystem`, and zero-disk `InMemoryFileSystem`.
+/// Linear POSIX file handles (`File`) with typed `throws(IOError)`, production `PosixFileSystem`, and zero-disk `InMemoryFileSystem`.
 mod al.std.io.file
 
 use al.std.core.ops
@@ -11,7 +11,7 @@ native fun close(_ fd: i32) -> i32
 native fun unlink(_ path: Str) -> i32
 
 /// Typed error enum for POSIX & in-memory file system operations.
-pub enum IoError {
+pub enum IOError {
     case openFailed
     case writeFailed
     case readFailed
@@ -65,22 +65,22 @@ pub linear struct File: Releasable {
         0x0000 | 0x01000000
     }
 
-    /// Opens a file for atomic write/create, throwing `IoError.open_failed` on error.
-    pub fun createWrite(path: Str) throws(IoError) -> File {
+    /// Opens a file for atomic write/create, throwing `IOError.open_failed` on error.
+    pub fun createWrite(path: Str) throws(IOError) -> File {
         let fd: i32 = open(path, File.writeCreateFlags(), File.defaultMode())
         if fd < 0 { throw .openFailed }
         File(fd: fd)
     }
 
-    /// Opens an existing file read-only, throwing `IoError.open_failed` on error.
-    pub fun openRead(path: Str) throws(IoError) -> File {
+    /// Opens an existing file read-only, throwing `IOError.open_failed` on error.
+    pub fun openRead(path: Str) throws(IOError) -> File {
         let fd: i32 = open(path, File.readOnlyFlags(), 0)
         if fd < 0 { throw .openFailed }
         File(fd: fd)
     }
 
-    /// Writes `len` bytes from `data`, throwing `IoError.writeFailed` on out-of-bounds length or short/failed write.
-    pub fun writeString(self, _ data: Span<u8>, len: usize) throws(IoError) -> i64
+    /// Writes `len` bytes from `data`, throwing `IOError.writeFailed` on out-of-bounds length or short/failed write.
+    pub fun writeString(self, _ data: Span<u8>, len: usize) throws(IOError) -> i64
     spec { requires len <= data.count } {
         if len > data.count { throw .writeFailed }
         let n: i64 = write(self.fd, data, len)
@@ -88,8 +88,8 @@ pub linear struct File: Releasable {
         n
     }
 
-    /// Reads up to `len` bytes into `buf`, throwing `IoError.readFailed` on out-of-bounds length or syscall error.
-    pub fun readInto(self, mut buf: Span<u8>, len: usize) throws(IoError) -> i64
+    /// Reads up to `len` bytes into `buf`, throwing `IOError.readFailed` on out-of-bounds length or syscall error.
+    pub fun readInto(self, mut buf: Span<u8>, len: usize) throws(IOError) -> i64
     spec { requires len <= buf.count } {
         if len > buf.count { throw .readFailed }
         let n: i64 = read(self.fd, mut buf, len)
@@ -118,7 +118,7 @@ pub struct PosixFileSystem: FileSystem {
     }
 }
 
-/// Zero-disk deterministic [[FileSystem]] test double with call counters and typed [[IoError]] fault injection.
+/// Zero-disk deterministic [[FileSystem]] test double with call counters and typed [[IOError]] fault injection.
 pub struct InMemoryFileSystem: FileSystem {
     var openCount: u32
     var bytesWritten: usize
@@ -150,16 +150,16 @@ pub struct InMemoryFileSystem: FileSystem {
 
     /// Arms a one-shot POSIX `errno` fault thrown by the next [[InMemoryFileSystem.record_write]].
     ///
-    /// @param errno_code POSIX `errno` integer to surface via `IoError.permission_denied`.
+    /// @param errno_code POSIX `errno` integer to surface via `IOError.permission_denied`.
     pub fun injectFailure(mut self, errnoCode: i32) {
         self.injectedErrno = errnoCode
     }
 
-    /// Records a simulated write of `count` bytes, or throws `IoError.permission_denied` if armed.
+    /// Records a simulated write of `count` bytes, or throws `IOError.permission_denied` if armed.
     ///
     /// @param count Simulated number of bytes written.
-    /// @throws IoError `permission_denied(errno_code)` when a fault was injected.
-    pub fun recordWrite(mut self, count: usize) throws(IoError)
+    /// @throws IOError `permission_denied(errno_code)` when a fault was injected.
+    pub fun recordWrite(mut self, count: usize) throws(IOError)
     spec {
         requires self.openCount < 0xFFFFFFFF
         requires self.bytesWritten <= 1_000_000_000 && count <= 1_000_000_000
@@ -174,8 +174,8 @@ pub struct InMemoryFileSystem: FileSystem {
     }
 }
 
-suite "FileSystem Protocol (Linear File + Typed throws(IoError) & InMemoryFileSystem)" {
-    throws test "InMemoryFileSystem records writes and throws deterministic typed IoError without touching disk" {
+suite "FileSystem Protocol (Linear File + Typed throws(IOError) & InMemoryFileSystem)" {
+    throws test "InMemoryFileSystem records writes and throws deterministic typed IOError without touching disk" {
         var fs: InMemoryFileSystem = InMemoryFileSystem()
         try fs.recordWrite(64)
         fs.injectFailure(errnoCode: 13)  // EACCES
@@ -193,7 +193,7 @@ suite "FileSystem Protocol (Linear File + Typed throws(IoError) & InMemoryFileSy
             && fs.openCount == 2 && fs.bytesWritten == 80 && caughtErrno == 13
     }
 
-    serialized throws test "Linear File writes & reads a real file via throws(IoError) with automatic release" {
+    serialized throws test "Linear File writes & reads a real file via throws(IOError) with automatic release" {
         let path: Str = "/tmp/al-pure-posix-io-test.txt"
         defer { let _u: i32 = unlink(path) }
 

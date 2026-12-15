@@ -1,8 +1,8 @@
-/// Reference scalar kernel specifications (`GpuKernels`) verified by `FormalSAT` for GPU parity testing.
+/// Reference scalar kernel specifications (`GPUKernels`) verified by `FormalSAT` for GPU parity testing.
 mod al.std.gpu.kernels
 
 /// Scalar reference specifications for Apple Silicon Metal compute kernels.
-pub struct GpuKernels {
+pub struct GPUKernels {
     /// Elementwise `u32` vector addition (`out[i] = a[i] +% b[i]`).
     target(scalar)
     pub fun vectorAddU32(_ a: Span<u32>, _ b: Span<u32>, mut out: Span<u32>)
@@ -28,7 +28,7 @@ pub struct GpuKernels {
     }
 }
 
-suite "GpuKernels" {
+suite "GPUKernels" {
     test "vec_add_u32 and fma_u32 scalar reference specifications" {
         var a = Span<u32>(capacity: 4)
         var b = Span<u32>(capacity: 4)
@@ -37,9 +37,9 @@ suite "GpuKernels" {
             a[i] = (i as u32) + 1
             b[i] = ((i as u32) + 1) * 10
         }
-        GpuKernels.vectorAddU32(a, b, mut out)
+        GPUKernels.vectorAddU32(a, b, mut out)
         let addValid: bool = out[0] == 11 && out[3] == 44
-        GpuKernels.fmaU32(a, b, scale: 3, mut out)
+        GPUKernels.fmaU32(a, b, scale: 3, mut out)
         addValid && out[0] == 13 && out[3] == 52
     }
 }

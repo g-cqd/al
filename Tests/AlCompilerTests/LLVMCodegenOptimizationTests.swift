@@ -414,7 +414,7 @@ struct LLVMSimdSafetyAndRT3Tests {
         #expect(Verifier.verify(kvChecked).allProven)
     }
 
-    @Test("Hardware ARMv8 SHA-256 SIMD intrinsics & Sha256.hashSimd (ARM64 + portable x86-64, CT-audited & bit-exact)")
+    @Test("Hardware ARMv8 SHA-256 SIMD intrinsics & SHA256.hashSimd (ARM64 + portable x86-64, CT-audited & bit-exact)")
     func sha256HardwareSimdAndPortableParity() throws {
         // 1. Checker rejects invalid bswap / sha256* arguments and wrong vector types
         let badCrypto = """
@@ -454,7 +454,7 @@ struct LLVMSimdSafetyAndRT3Tests {
         #expect(linuxIR.contains("define internal <4 x i32> @__al_sha256su1("))
         #expect(ConstantTimeIRAuditor.audit(checked: shaChecked, platform: .linuxX86_64).isEmpty)
 
-        // 3. Execute Sha256.hashSimd via LLVM ORC JIT and verify bit-exact NIST vectors vs Sha256.hash!
+        // 3. Execute SHA256.hashSimd via LLVM ORC JIT and verify bit-exact NIST vectors vs SHA256.hash!
         let runSrc = """
             mod probe.sha_simd_exec
             use al.std.crypto.sha256
@@ -462,15 +462,15 @@ struct LLVMSimdSafetyAndRT3Tests {
                 var d1 = Span<u8>(capacity: 32)
                 var d2 = Span<u8>(capacity: 32)
                 let abc: Span<u8> = "abc"
-                Sha256.hash(abc, len: 3, mut d1)
-                Sha256.hashSimd(abc, len: 3, mut d2)
+                SHA256.hash(abc, len: 3, mut d1)
+                SHA256.hashSimd(abc, len: 3, mut d2)
                 for i in 0..32 { if d1[i] != d2[i] { return 1 } }
                 if d2[0] != 0xba || d2[31] != 0xad { return 2 }
 
                 var m = Span<u8>(capacity: 256)
                 for i in 0..256 { m[i] = ((i * 53 + 11) & 0xFF) as u8 }
-                Sha256.hash(m, len: 256, mut d1)
-                Sha256.hashSimd(m, len: 256, mut d2)
+                SHA256.hash(m, len: 256, mut d1)
+                SHA256.hashSimd(m, len: 256, mut d2)
                 for i in 0..32 { if d1[i] != d2[i] { return 3 } }
                 0
             }

@@ -74,7 +74,7 @@ pub struct HPACKCodec {
         requires dynTable.capacity > 0 && (dynTable.capacity & (dynTable.capacity -% 1)) == 0
         requires dynTable.capacity <= 4096 && dynTable.capacity * 4 <= dynMeta.count
     } {
-        let idxRes: HpackIntResult = HPACK.decodeInteger(wire, at: cur.pos, limit: lim.wireLength, prefixBits: 7)
+        let idxRes: HPACKIntegerResult = HPACK.decodeInteger(wire, at: cur.pos, limit: lim.wireLength, prefixBits: 7)
         if !idxRes.ok || idxRes.value == 0 || idxRes.value > 1_000_000 { return false }
         let idx: u32 = idxRes.value as u32
         cur.pos = cur.pos +% idxRes.consumed
@@ -103,7 +103,7 @@ pub struct HPACKCodec {
         requires dynTable.capacity > 0 && (dynTable.capacity & (dynTable.capacity -% 1)) == 0
         requires dynTable.capacity <= 4096 && dynTable.capacity * 4 <= dynMeta.count
     } {
-        let nIdxRes: HpackIntResult = HPACK.decodeInteger(wire, at: cur.pos, limit: wireLength, prefixBits: prefixBits)
+        let nIdxRes: HPACKIntegerResult = HPACK.decodeInteger(wire, at: cur.pos, limit: wireLength, prefixBits: prefixBits)
         if !nIdxRes.ok || nIdxRes.value > 1_000_000 || nIdxRes.consumed > wireLength -% cur.pos {
             return HPACKHuffmanResult(ok: false, written: 0)
         }
@@ -214,7 +214,7 @@ pub struct HPACKCodec {
         requires lim.protocolMaxTableSize <= 1_048_576
     } {
         if cur.seenHeader || dynTable.capacity == 0 || (dynTable.capacity & (dynTable.capacity -% 1)) != 0 { return false }
-        let upd: HpackIntResult = HPACK.decodeInteger(wire, at: cur.pos, limit: lim.wireLength, prefixBits: 5)
+        let upd: HPACKIntegerResult = HPACK.decodeInteger(wire, at: cur.pos, limit: lim.wireLength, prefixBits: 5)
         if !upd.ok || upd.value > (lim.protocolMaxTableSize as u64) { return false }
         dynTable.maximumBytes = upd.value as u32
         if dynTable.capacity <= dynSizes.count && (dynTable.tail -% dynTable.head) <= dynTable.capacity && dynTable.usedBytes <= 1_048_576 {

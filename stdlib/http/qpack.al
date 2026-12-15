@@ -212,7 +212,7 @@ pub struct QPACKCodec {
         requires cur.arenaUsed <= 1_000_000 && cur.arenaUsed <= arena.count && cur.headerCount < outMeta.count / 5 && outMeta.count <= 65_536
     } {
         if (wire[cur.pos] & 0x40) == 0 { return false } // Dynamic index forbidden when RIC == 0!
-        let ir: HpackIntResult = HPACK.decodeInteger(wire, at: cur.pos, limit: wireLen, prefixBits: 6)
+        let ir: HPACKIntegerResult = HPACK.decodeInteger(wire, at: cur.pos, limit: wireLen, prefixBits: 6)
         if !ir.ok || ir.value > 98 || ir.consumed > wireLen -% cur.pos { return false }
         cur.pos = cur.pos +% ir.consumed
         let nStart: usize = cur.arenaUsed
@@ -233,7 +233,7 @@ pub struct QPACKCodec {
         requires cur.arenaUsed <= 1_000_000 && cur.arenaUsed <= arena.count && cur.headerCount < outMeta.count / 5 && outMeta.count <= 65_536
     } {
         if (wire[cur.pos] & 0x10) == 0 { return false } // T=1 required for static name ref when RIC == 0
-        let ir: HpackIntResult = HPACK.decodeInteger(wire, at: cur.pos, limit: wireLen, prefixBits: 4)
+        let ir: HPACKIntegerResult = HPACK.decodeInteger(wire, at: cur.pos, limit: wireLen, prefixBits: 4)
         if !ir.ok || ir.value > 98 || ir.consumed > wireLen -% cur.pos { return false }
         cur.pos = cur.pos +% ir.consumed
         let nStart: usize = cur.arenaUsed
@@ -253,7 +253,7 @@ pub struct QPACKCodec {
         requires cur.arenaUsed <= 1_000_000 && cur.arenaUsed <= arena.count
     } {
         let isHuff: bool = (wire[cur.pos] & 0x08) != 0
-        let nlRes: HpackIntResult = HPACK.decodeInteger(wire, at: cur.pos, limit: wireLen, prefixBits: 3)
+        let nlRes: HPACKIntegerResult = HPACK.decodeInteger(wire, at: cur.pos, limit: wireLen, prefixBits: 3)
         if !nlRes.ok || nlRes.value > 65_536 || nlRes.consumed > wireLen -% cur.pos { return HPACKHuffmanResult(ok: false, written: 0) }
         let nWireLen: usize = nlRes.value as usize
         let nWireStart: usize = cur.pos +% nlRes.consumed
