@@ -128,12 +128,15 @@ pub linear struct NativeWindow {
     pub fun pollEvent(self) -> UIEvent { self.waitEvent(timeoutSeconds: 0.0) }
 
     /// Waits up to `timeoutSeconds` inside macOS AppKit's Mach event loop (0.0% idle CPU when waiting).
+    /// Sanitizes `NaN`/`Inf`/negative timeouts to `0.0` and caps blocking waits at `60.0` seconds.
     pub fun waitEvent(self, timeoutSeconds: f64) -> UIEvent {
         if !self.isValid() { return UIEvent.none() }
         let pool: u64 = ObjC.autorelease_push()
-        let untilDate: u64 = timeoutSeconds > 0.0
-            ? ObjC.msg_f64_1(ObjC.cls("NSDate"), "dateWithTimeIntervalSinceNow:", timeoutSeconds)
-            : 0
+        let finitePos: bool = (timeoutSeconds - timeoutSeconds) == 0.0 && timeoutSeconds > 0.0
+        let safeTimeout: f64 = finitePos ? (timeoutSeconds > 60.0 ? 60.0 : timeoutSeconds) : 0.0
+        let untilDate: u64 = safeTimeout > 0.0
+        ? ObjC.msg_f64_1(ObjC.cls("NSDate"), "dateWithTimeIntervalSinceNow:", safeTimeout)
+        : 0
         let event: u64 = ObjC.msg4(
             self.app,
             "nextEventMatchingMask:untilDate:inMode:dequeue:",
@@ -145,8 +148,8 @@ pub linear struct NativeWindow {
         if event == 0 {
             ObjC.autorelease_pop(pool)
             return self.isOpen()
-                ? UIEvent.none()
-                : UIEvent(kind: EventKind.windowClosed(), x: 0.0, y: 0.0, deltaY: 0.0, keyCode: 0, modifiers: 0)
+            ? UIEvent.none()
+            : UIEvent(kind: EventKind.windowClosed(), x: 0.0, y: 0.0, deltaY: 0.0, keyCode: 0, modifiers: 0)
         }
         let nsType: u64 = ObjC.msg0(event, "type")
         let translated: UIEvent = self.translateEvent(event: event, nsType: nsType)
@@ -289,8 +292,8 @@ pub linear struct NativeWindow {
             let x: f32 = UnsafeRawBuffer.load<f64>(self.scratch, at: 0) as f32
             let y: f32 = UnsafeRawBuffer.load<f64>(self.scratch, at: 1) as f32
             let mapped: u32 = nsType == 1
-                ? EventKind.pointerDown()
-                : (nsType == 2 ? EventKind.pointerUp() : EventKind.pointerMoved())
+            ? EventKind.pointerDown()
+            : (nsType == 2 ? EventKind.pointerUp() : EventKind.pointerMoved())
             return UIEvent.fromAppKit(mapped, x: x, y: y, windowHeight: size.height)
         }
         if nsType == 10 {

@@ -4,6 +4,7 @@ extension Checker {
     private struct EffectScanState {
         let enclosing: String?
         let knownNames: Set<String>
+        let unsafeNames: Set<String>
         let fnParamNames: Set<String>
         var inUnsafeBlock: Bool = false
         var hasUnsafeBlock: Bool = false
@@ -22,6 +23,9 @@ extension Checker {
     ) {
         let functions = collectEffectFunctions(in: module)
         let knownNames = Set(functions.map(\.name))
+        let unsafeNames = Set(
+            functions.compactMap { $0.fn.spec?.effects.contains(.unsafe) == true ? $0.name : nil }
+        )
         var callGraph: [String: [String]] = [:]
         var directAllocSites: [String: String] = [:]
         var directUnsafeSites: [String: String] = [:]
@@ -35,7 +39,12 @@ extension Checker {
                     return nil
                 }
             )
-            var state = EffectScanState(enclosing: item.enclosing, knownNames: knownNames, fnParamNames: fnParams)
+            var state = EffectScanState(
+                enclosing: item.enclosing,
+                knownNames: knownNames,
+                unsafeNames: unsafeNames,
+                fnParamNames: fnParams
+            )
             if item.fn.spec?.effects.contains(.alloc) == true {
                 state.firstAlloc = "effects alloc"
             }
@@ -431,25 +440,27 @@ extension Checker {
         }
     }
 
+    private static func recordUnsafeSite(_ site: String, state: inout EffectScanState) {
+        if state.firstUnsafePrimitive == nil { state.firstUnsafePrimitive = site }
+        if !state.inUnsafeBlock, state.firstUnguardedUnsafePrimitive == nil {
+            state.firstUnguardedUnsafePrimitive = site
+        }
+    }
+
     private static func recordCalleeEffect(_ callee: Expr, state: inout EffectScanState) {
         switch callee {
             case .ident(let n) where state.knownNames.contains(n):
                 state.calls.insert(n)
+                if state.unsafeNames.contains(n) { recordUnsafeSite(n, state: &state) }
             case .ident(let n) where state.fnParamNames.contains(n):
                 state.calls.insert("<indirect:\(n)>")
             case .member(.ident("HeapBuf"), let m) where m.hasPrefix("alloc"):
                 if state.firstAlloc == nil { state.firstAlloc = "HeapBuf.\(m)" }
             case .member(.ident("UnsafeRawBuffer"), let m):
-                if state.firstUnsafePrimitive == nil { state.firstUnsafePrimitive = "UnsafeRawBuffer.\(m)" }
-                if !state.inUnsafeBlock, state.firstUnguardedUnsafePrimitive == nil {
-                    state.firstUnguardedUnsafePrimitive = "UnsafeRawBuffer.\(m)"
-                }
+                recordUnsafeSite("UnsafeRawBuffer.\(m)", state: &state)
                 if m == "alloc" || m == "realloc", state.firstAlloc == nil { state.firstAlloc = "UnsafeRawBuffer.\(m)" }
             case .member(.ident("ObjC"), let m):
-                if state.firstUnsafePrimitive == nil { state.firstUnsafePrimitive = "ObjC.\(m)" }
-                if !state.inUnsafeBlock, state.firstUnguardedUnsafePrimitive == nil {
-                    state.firstUnguardedUnsafePrimitive = "ObjC.\(m)"
-                }
+                recordUnsafeSite("ObjC.\(m)", state: &state)
             case .member(.ident(let base), let m):
                 let q: String
                 if base == "self", let enc = state.enclosing {
@@ -458,6 +469,7 @@ extension Checker {
                     q = "\(base).\(m)"
                 }
                 if state.knownNames.contains(q) { state.calls.insert(q) }
+                if state.unsafeNames.contains(q) { recordUnsafeSite(q, state: &state) }
             default: break
         }
     }

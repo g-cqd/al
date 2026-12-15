@@ -210,6 +210,10 @@ extension CEmitter {
                 let b = emitExpr(args[1].value, isCT: isCT, structNames: structNames, varTypes: varTypes)
                 let c = emitExpr(args[2].value, isCT: isCT, structNames: structNames, varTypes: varTypes)
                 return m == "fma32" ? "__builtin_fmaf((\(a)), (\(b)), (\(c)))" : "__builtin_fma((\(a)), (\(b)), (\(c)))"
+            case .call(.member(.ident("Math"), let m), _, let args) where m == "sqrt32" || m == "sqrt64":
+                guard let first = args.first else { return "0" }
+                let a = emitExpr(first.value, isCT: isCT, structNames: structNames, varTypes: varTypes)
+                return m == "sqrt32" ? "__builtin_sqrtf((\(a)))" : "__builtin_sqrt((\(a)))"
             case .call(let callee, _, let args):
                 let argStr = args.map { emitExpr($0.value, isCT: isCT, structNames: structNames, varTypes: varTypes) }
                     .joined(separator: ", ")

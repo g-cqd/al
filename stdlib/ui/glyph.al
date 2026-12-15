@@ -107,8 +107,30 @@ pub struct GlyphAtlas {
     pub fun height() -> u32 { 64 }
     pub fun byteCount() -> usize { 128 * 64 * 4 }
 
-    /// Fills a `128 * 64` `u32` buffer (`destinationPointer`, `>= 32768` bytes) with rasterized ASCII glyphs.
-    pub fun populateRGBA8(destinationPointer: u64) {
+    /// Safe 128x64 RGBA8 glyph atlas population into a bounds-checked `Span<u32>` (`count >= 8192`).
+    pub fun populateRGBA8(mut pixels: Span<u32>) {
+        if pixels.count < 8192 { return }
+        for index in 0..8192 { pixels[index] = 0 }
+        for codePoint in 32..127 {
+            let bits: u64 = BuiltinFont5x7.bitmap(codePoint as u8)
+            if bits == 0 { continue }
+            let cellX: usize = ((codePoint as usize) & 15) * 8
+            let cellY: usize = ((codePoint as usize) >> 4) * 8
+            for row in 0..7 {
+                for column in 0..5 {
+                    let bitIndex: u64 = (6 - (row as u64)) * 5 + (4 - (column as u64))
+                    if ((bits >> bitIndex) & 1) != 0 {
+                        let pixelIndex: usize = (cellY + row) * 128 + (cellX + column)
+                        if pixelIndex < pixels.count { pixels[pixelIndex] = 0xFFFF_FFFF }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Raw-pointer variant for Metal shared buffer upload (`destinationPointer` must point to `>= 32768` writable bytes).
+    pub fun populateRGBA8Raw(destinationPointer: u64)
+    spec { effects unsafe } {
         if destinationPointer == 0 { return }
         for index in 0..8192 { UnsafeRawBuffer.store<u32>(destinationPointer, at: index as u64, 0) }
         for codePoint in 32..127 {

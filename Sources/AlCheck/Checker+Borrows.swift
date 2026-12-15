@@ -14,7 +14,11 @@ extension Checker {
             }
         }
         if base == "Math" {
-            return method == "fma32" ? .f32 : (method == "fma64" ? .f64 : nil)
+            switch method {
+                case "fma32", "sqrt32": return .f32
+                case "fma64", "sqrt64": return .f64
+                default: return nil
+            }
         }
         return nil
     }
@@ -30,6 +34,8 @@ extension Checker {
         if base == "Bits" {
             let isRotate = method.hasPrefix("rotate")
             expectedParams = isRotate ? [retTy, retTy] : [retTy]
+        } else if method.hasPrefix("sqrt") {
+            expectedParams = [retTy]
         } else {
             expectedParams = [retTy, retTy, retTy]
         }

@@ -119,6 +119,23 @@ pub struct IntegerRect {
     }
 
     pub fun isEmpty(self) -> bool { self.width <= 0 || self.height <= 0 }
+
+    /// Overflow-safe union of two damage rectangles (for incremental dirty-rect tracking).
+    pub fun union(self, _ other: IntegerRect) -> IntegerRect {
+        if self.isEmpty() { return other }
+        if other.isEmpty() { return self }
+        let x0: i64 = (self.x as i64) < (other.x as i64) ? (self.x as i64) : (other.x as i64)
+        let y0: i64 = (self.y as i64) < (other.y as i64) ? (self.y as i64) : (other.y as i64)
+        let ax1: i64 = (self.x as i64) + (self.width as i64)
+        let bx1: i64 = (other.x as i64) + (other.width as i64)
+        let ay1: i64 = (self.y as i64) + (self.height as i64)
+        let by1: i64 = (other.y as i64) + (other.height as i64)
+        let x1: i64 = ax1 > bx1 ? ax1 : bx1
+        let y1: i64 = ay1 > by1 ? ay1 : by1
+        let w: i64 = x1 - x0 > 67_108_864 ? 67_108_864 : x1 - x0
+        let h: i64 = y1 - y0 > 67_108_864 ? 67_108_864 : y1 - y0
+        IntegerRect.make(x: x0 as i32, y: y0 as i32, width: w as i32, height: h as i32)
+    }
 }
 
 /// 2-D floating-point point / vector.

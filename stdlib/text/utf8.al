@@ -1,5 +1,6 @@
-/// Strict RFC 3629 UTF-8 validator with hardware `Simd16<u8>` ASCII fast-path and boundary truncation.
-mod al.std.text.utf8
+/// Strict RFC 3629 UTF-8 validator with Keiser-Lemire (2021, `simdutf`) 3-LUT `Simd16<u8>.tbl`
+/// SIMD validation for both ASCII and multi-byte UTF-8 streams, plus safe codepoint-boundary truncation.
+proven mod al.std.text.utf8
 
 /// Strict RFC 3629 UTF-8 byte-stream validator & safe codepoint-boundary truncator (`no_alloc`).
 pub struct UTF8 {
@@ -8,26 +9,20 @@ pub struct UTF8 {
     spec {
         effects no_alloc, no_recursion
         ensures result == (byte < 0x80)
-    } {
-        byte < 0x80
-    }
+    } { byte < 0x80 }
 
     /// Returns `true` when `byte` is a UTF-8 continuation byte (`10xxxxxx`: `0x80..0xBF`).
     pub fun isContinuation(_ byte: u8) -> bool
     spec {
         effects no_alloc, no_recursion
         ensures result == ((byte & 0xC0) == 0x80)
-    } {
-        (byte & 0xC0) == 0x80
-    }
+    } { (byte & 0xC0) == 0x80 }
 
-    /// Validates a 2-byte UTF-8 sequence `(first, second)` (rejects overlong `< U+0080`).
     private fun isValidTwoByte(_ first: u8, _ second: u8) -> bool
     spec { effects no_alloc, no_recursion } {
         first >= 0xC2 && first <= 0xDF && UTF8.isContinuation(second)
     }
 
-    /// Validates a 3-byte UTF-8 sequence `(first, second, third)` (rejects overlong & UTF-16 surrogates).
     private fun isValidThreeByte(_ first: u8, _ second: u8, _ third: u8) -> bool
     spec { effects no_alloc, no_recursion } {
         if !UTF8.isContinuation(second) || !UTF8.isContinuation(third) { return false }
@@ -36,7 +31,6 @@ pub struct UTF8 {
         first >= 0xE1 && first <= 0xEF
     }
 
-    /// Validates a 4-byte UTF-8 sequence `(first, second, third, fourth)` (rejects overlong & `> U+10FFFF`).
     private fun isValidFourByte(_ first: u8, _ second: u8, _ third: u8, _ fourth: u8) -> bool
     spec { effects no_alloc, no_recursion } {
         if !UTF8.isContinuation(second) || !UTF8.isContinuation(third) || !UTF8.isContinuation(fourth) { return false }
@@ -76,7 +70,9 @@ pub struct UTF8 {
             return (index + 2 < count && UTF8.isValidThreeByte(first, bytes[index + 1], bytes[index + 2])) ? 3 : 0
         }
         if first >= 0xF0 && first <= 0xF4 {
-            return (index + 3 < count && UTF8.isValidFourByte(first, bytes[index + 1], bytes[index + 2], bytes[index + 3])) ? 4 : 0
+            let valid4: bool = index + 3 < count
+                && UTF8.isValidFourByte(first, bytes[index + 1], bytes[index + 2], bytes[index + 3])
+            return valid4 ? 4 : 0
         }
         0
     }
@@ -95,33 +91,127 @@ pub struct UTF8 {
         UTF8.validLongSequenceLength(bytes, at: index)
     }
 
-    /// Validates an entire byte span as strict RFC 3629 UTF-8 using a 16-byte `Simd16<u8>` ASCII fast-path.
-    pub fun isValid(_ bytes: Span<u8>) -> bool {
-        let highMask: Simd16<u8> = Simd16<u8>.splat(0x80)
-        var index: usize = 0
+    /// Backtracks up to 3 bytes if the last SIMD block ended inside an incomplete multi-byte sequence.
+    private fun rewindIncomplete(_ bytes: Span<u8>, at index: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires index <= bytes.count
+        ensures result <= index
+    } {
+        if index > 0 && bytes[index - 1] >= 0xC0 { return index - 1 }
+        if index >= 2 && bytes[index - 2] >= 0xE0 { return index - 2 }
+        if index >= 3 && bytes[index - 3] >= 0xF0 { return index - 3 }
+        index
+    }
+
+    /// Scalar UTF-8 validation of `bytes[start..bytes.count)`.
+    private fun validateScalarTail(_ bytes: Span<u8>, from start: usize) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= bytes.count && bytes.count <= 1_000_000_000
+    } {
+        var index: usize = start
         let count: usize = bytes.count
-        for index < count limit count - index {
-            if index + 16 <= count {
-                let chunk: Simd16<u8> = Simd16<u8>.load(bytes, at: index)
-                if (chunk & highMask).all_zero() {
-                    index += 16
-                    continue
-                }
-            }
+        for index < count
+        invariant index <= count
+        limit count - index {
             let step: usize = UTF8.validSequenceLength(bytes, at: index)
-            if step == 0 { return false }
+            if step == 0 || step > count - index { return false }
             index += step
         }
         true
     }
+
+    /// Runs the Keiser-Lemire (2021) 3-LUT `Simd16<u8>.tbl` loop from codepoint boundary `start >= 3`.
+    /// Returns the ending byte offset (`<= bytes.count`), or `bytes.count + 1` on any UTF-8 violation.
+    private fun validateSimdBlocks(_ bytes: Span<u8>, from start: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires start >= 3 && start <= bytes.count && bytes.count <= 1_000_000_000
+        ensures result <= bytes.count + 1
+    } {
+        let count: usize = bytes.count
+        let lut1Hi: Simd16<u8> = Simd16<u8>.make(2, 2, 2, 2, 2, 2, 2, 2, 128, 128, 128, 128, 33, 1, 21, 73)
+        let lut1Lo: Simd16<u8> = Simd16<u8>.make(
+            231, 163, 131, 131, 139, 203, 203, 203, 203, 203, 203, 203, 203, 219, 203, 203
+        )
+        let lut2Hi: Simd16<u8> = Simd16<u8>.make(1, 1, 1, 1, 1, 1, 1, 1, 230, 174, 186, 186, 1, 1, 1, 1)
+        let highMask: Simd16<u8> = Simd16<u8>.splat(0x80)
+        let lowNibble: Simd16<u8> = Simd16<u8>.splat(0x0F)
+        let mE0: Simd16<u8> = Simd16<u8>.splat(0xE0)
+        let mF0: Simd16<u8> = Simd16<u8>.splat(0xF0)
+        var errAcc: Simd16<u8> = Simd16<u8>.zero()
+        var prevNonAscii: bool = false
+        var index: usize = start
+        for index + 16 <= count
+        invariant index >= 3 && index <= count
+        limit count - index {
+            let curr: Simd16<u8> = Simd16<u8>.load(bytes, at: index)
+            if (curr & highMask).all_zero() {
+                if prevNonAscii {
+                    if bytes[index - 1] >= 0xC0 || bytes[index - 2] >= 0xE0 || bytes[index - 3] >= 0xF0 {
+                        return count + 1
+                    }
+                    prevNonAscii = false
+                }
+            } else {
+                let prev1: Simd16<u8> = Simd16<u8>.load(bytes, at: index - 1)
+                let prev2: Simd16<u8> = Simd16<u8>.load(bytes, at: index - 2)
+                let prev3: Simd16<u8> = Simd16<u8>.load(bytes, at: index - 3)
+                let sc: Simd16<u8> = lut1Hi.tbl(prev1.shr(4)) & lut1Lo.tbl(prev1 & lowNibble) & lut2Hi.tbl(curr.shr(4))
+                let must23: Simd16<u8> = ((prev2 & mE0).eq_mask(mE0) | (prev3 & mF0).eq_mask(mF0)) & highMask
+                errAcc = errAcc | (sc ^ must23)
+                prevNonAscii = true
+            }
+            index += 16
+        }
+        errAcc.any_nonzero() ? count + 1 : index
+    }
+
+    /// Validates an entire byte span as strict RFC 3629 UTF-8 using a 16-byte `Simd16<u8>` ASCII fast-path
+    /// paired with the Keiser-Lemire (2021) 3-LUT SIMD validator for multi-byte chunks (zero allocation).
+    pub fun isValid(_ bytes: Span<u8>) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires bytes.count <= 1_000_000_000
+    } {
+        let count: usize = bytes.count
+        var index: usize = 0
+        for index < count && index < 3
+        invariant index <= count
+        limit 4 {
+            let step: usize = UTF8.validSequenceLength(bytes, at: index)
+            if step == 0 || step > count - index { return false }
+            index += step
+        }
+        if index < 3 { return true }
+        let afterSimd: usize = UTF8.validateSimdBlocks(bytes, from: index)
+        if afterSimd > count { return false }
+        UTF8.validateScalarTail(bytes, from: UTF8.rewindIncomplete(bytes, at: afterSimd))
+    }
 }
 
 suite "RFC 3629 UTF-8 SIMD Validator" {
-    test "UTF8.isValid accepts valid ASCII + multi-byte UTF-8 and rejects overlong/surrogate bytes" {
+    test "UTF8.isValid accepts ASCII + multi-byte SIMD streams and rejects overlong/surrogate/truncated bytes" {
         let ascii: Span<u8> = "Hello, world! 0123456789"
         let validUTF8: Span<u8> = [0xC3, 0xA9, 0xE2, 0x82, 0xAC, 0xF0, 0x9F, 0x9A, 0x80]
-        let surrogate: Span<u8> = [0xED, 0xA0, 0x80]
-        let overlong: Span<u8> = [0xC0, 0xAF]
+        let longMulti: Span<u8> = "Hello 世界 🚀 café résumé naïve — Hello 世界 🚀 café résumé!"
+        let surrogate: Span<u8> = [
+            65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65,
+            0xED, 0xA0, 0x80, 66, 66, 66, 66, 66, 66, 66, 66, 66, 66, 66, 66, 66
+        ]
+        let overlong: Span<u8> = [
+            65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65,
+            0xC0, 0xAF, 66, 66, 66, 66, 66, 66, 66, 66, 66, 66, 66, 66, 66, 66
+        ]
+        let overlong4: Span<u8> = [
+            65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65,
+            0xF0, 0x8F, 0xBF, 0xBF, 66, 66, 66, 66, 66, 66, 66, 66, 66, 66, 66, 66
+        ]
+        let truncAtEnd: Span<u8> = [
+            65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65,
+            65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 0xE2, 0x82
+        ]
 
         let boundaryValid: bool = UTF8.prefixAtBoundary(validUTF8, maximumBytes: 1) == 0
             && UTF8.prefixAtBoundary(validUTF8, maximumBytes: 2) == 2
@@ -131,7 +221,9 @@ suite "RFC 3629 UTF-8 SIMD Validator" {
             && UTF8.prefixAtBoundary(validUTF8, maximumBytes: 9) == 9
 
         UTF8.isASCIIByte(65) && !UTF8.isASCIIByte(0xC3)
-            && UTF8.isValid(ascii) && UTF8.isValid(validUTF8) && !UTF8.isValid(surrogate) && !UTF8.isValid(overlong)
+            && UTF8.isValid(ascii) && UTF8.isValid(validUTF8) && UTF8.isValid(longMulti)
+            && !UTF8.isValid(surrogate) && !UTF8.isValid(overlong)
+            && !UTF8.isValid(overlong4) && !UTF8.isValid(truncAtEnd)
             && boundaryValid
     }
 }

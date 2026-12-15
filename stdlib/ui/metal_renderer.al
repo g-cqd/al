@@ -8,7 +8,8 @@ use al.std.ui.render
 /// Metal render pipeline and texture helpers shared by macOS AppKit and iOS UIKit window hosts.
 pub struct MetalUIRenderer {
     /// Compiles `UIShader.source()` and creates an alpha-blended `BGRA8Unorm` `MTLRenderPipelineState`.
-    pub fun buildPipeline(device: u64) -> u64 {
+    pub fun buildPipeline(device: u64) -> u64
+    spec { effects unsafe } {
         let library: u64 = ObjC.msg3(device, "newLibraryWithSource:options:error:", ObjC.nsstring(UIShader.source()), 0, 0)
         if library == 0 { return 0 }
         let vertexFn: u64 = ObjC.msg1(library, "newFunctionWithName:", ObjC.nsstring(UIShader.vertexEntry()))
@@ -39,11 +40,12 @@ pub struct MetalUIRenderer {
 
     /// Populates `atlasBuffer` (`>= 32768` bytes) with `BuiltinFont5x7` glyphs and creates a zero-copy
     /// linear `MTLTexture` (`128x64` `RGBA8Unorm`, `bytesPerRow = 512`).
-    pub fun buildAtlasTexture(atlasBuffer: u64) -> u64 {
+    pub fun buildAtlasTexture(atlasBuffer: u64) -> u64
+    spec { effects unsafe } {
         if atlasBuffer == 0 { return 0 }
         let pointer: u64 = ObjC.msg0(atlasBuffer, "contents")
         if pointer == 0 { return 0 }
-        GlyphAtlas.populateRGBA8(destinationPointer: pointer)
+        GlyphAtlas.populateRGBA8Raw(destinationPointer: pointer)
         let descriptor: u64 = ObjC.msg4(
             ObjC.cls("MTLTextureDescriptor"),
             "texture2DDescriptorWithPixelFormat:width:height:mipmapped:",
@@ -63,7 +65,8 @@ pub struct MetalUIRenderer {
         atlasBuffer: u64,
         atlasTexture: u64,
         commandBuffer: u64
-    ) {
+    )
+    spec { effects unsafe } {
         if commandBuffer != 0 { ObjC.void0(commandBuffer, "release") }
         if atlasTexture != 0 { ObjC.void0(atlasTexture, "release") }
         if atlasBuffer != 0 { ObjC.void0(atlasBuffer, "release") }
@@ -81,7 +84,8 @@ pub struct MetalUIRenderer {
         commandCapacity: u32,
         scratch: u64,
         _ displayList: DisplayList
-    ) {
+    )
+    spec { effects unsafe } {
         if commandCapacity == 0 || commandCapacity > 65_536 { return }
         let rawCount: u32 = displayList.count()
         let count: u32 = rawCount <= commandCapacity ? rawCount : commandCapacity

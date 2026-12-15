@@ -137,6 +137,22 @@ extension LLVMEmitter {
                 let dst = ir.fresh("fma")
                 ir.emit("\(dst) = call \(tyStr) @\(intr)(\(tyStr) \(a), \(tyStr) \(b), \(tyStr) \(c))")
                 return dst
+            case "sqrt32", "sqrt64":
+                guard let first = args.first else { return nil }
+                let is64 = method == "sqrt64"
+                let ty: AlType = is64 ? .f64 : .f32
+                let tyStr = is64 ? "double" : "float"
+                let intr = is64 ? "llvm.sqrt.f64" : "llvm.sqrt.f32"
+                let a = coerceValue(
+                    emitExpr(first.value, hint: ty, into: &ir),
+                    from: inferExprType(first.value, ir: ir, hint: ty),
+                    to: ty,
+                    into: &ir
+                )
+                ir.runtime.bitIntrinsics.insert("declare \(tyStr) @\(intr)(\(tyStr)) nounwind readnone")
+                let dst = ir.fresh("sqrt")
+                ir.emit("\(dst) = call \(tyStr) @\(intr)(\(tyStr) \(a))")
+                return dst
             default:
                 return nil
         }

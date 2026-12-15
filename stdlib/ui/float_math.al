@@ -53,22 +53,10 @@ pub struct FloatMath {
         value < 0.0 ? ((value - 0.5) as i32) : ((value + 0.5) as i32)
     }
 
-    /// Square root via exponent normalization into `[1, 4)` + 6 Newton iterations.
+    /// IEEE-754 hardware square root (`fsqrt` on ARM64 / `sqrtss` on x86-64); returns `0.0` for `<= 0` or NaN/Inf.
     pub fun sqrt(_ value: f32) -> f32 {
         if !FloatMath.isFinite(value) || value <= 0.0 { return 0.0 }
-        var mantissa: f32 = value
-        var scale: f32 = 1.0
-        for mantissa >= 4.0 limit 128 {
-            mantissa = mantissa * 0.25
-            scale = scale * 2.0
-        }
-        for mantissa < 1.0 limit 128 {
-            mantissa = mantissa * 4.0
-            scale = scale * 0.5
-        }
-        var guess: f32 = 0.5 * (1.0 + mantissa)
-        for _ in 0..6 { guess = 0.5 * (guess + mantissa / guess) }
-        guess * scale
+        Math.sqrt32(value)
     }
 
     /// Multiplies `value` by `2^exponent` (`|exponent| <= 127`) with exact power-of-two steps.

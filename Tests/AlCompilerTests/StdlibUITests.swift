@@ -1,4 +1,5 @@
 import AlCheck
+import AlEmitC
 import AlEmitLLVM
 import AlLink
 import AlLint
@@ -88,5 +89,178 @@ struct StdlibUITests {
         #expect(ir.contains("{ double, double, double, double }"))
         #expect(ir.contains("CAMetalLayer"))
         #expect(ir.contains("NSWindow"))
+        #expect(ir.contains("@llvm.sqrt.f32"))
+    }
+
+    private static let rt13Probes: [(String, String, String)] = [
+        (
+            "safe calling GlyphAtlas.populateRGBA8Raw",
+            """
+            mod probe.rt13_glyph
+            use al.std.ui.glyph
+            pub fun main() -> i32 {
+                GlyphAtlas.populateRGBA8Raw(destinationPointer: 0x4141_4141)
+                0
+            }
+            """,
+            "requires 'effects unsafe' or an 'unsafe { ... }' block"
+        ),
+        (
+            "safe calling MetalUIRenderer.releaseHandles",
+            """
+            mod probe.rt13_metal
+            use al.std.ui.metal_renderer
+            pub fun main() -> i32 {
+                MetalUIRenderer.releaseHandles(
+                    device: 0x4141_4141, queue: 0, pipeline: 0, atlasBuffer: 0, atlasTexture: 0, commandBuffer: 0
+                )
+                0
+            }
+            """,
+            "requires 'effects unsafe' or an 'unsafe { ... }' block"
+        ),
+        (
+            "safe calling allocateZeroed",
+            """
+            mod probe.rt13_alloc
+            use al.std.ui.render
+            pub fun main() -> i32 {
+                let _p: u64 = allocateZeroed(16, stride: 4)
+                0
+            }
+            """,
+            "requires 'effects unsafe' or an 'unsafe { ... }' block"
+        ),
+        (
+            "safe forging Framebuffer(pixels:) memberwise",
+            """
+            mod probe.rt13_ctor
+            use al.std.ui.raster
+            pub fun main() -> i32 {
+                let fake: Framebuffer = Framebuffer(pixels: 0x4141_4141, width: 10, height: 10)
+                fake.clear(0)
+                fake.release()
+                0
+            }
+            """,
+            "not public"
+        ),
+        (
+            "proven calling effects-unsafe inside unsafe block without signature effect",
+            """
+            proven mod probe.rt13_proven
+            use al.std.ui.glyph
+            pub fun main() -> i32 {
+                unsafe { GlyphAtlas.populateRGBA8Raw(destinationPointer: 0x4141_4141) }
+                0
+            }
+            """,
+            "proven module requires 'effects unsafe'"
+        ),
+        (
+            "sealed calling effects-unsafe",
+            """
+            sealed mod probe.rt13_sealed
+            use al.std.ui.glyph
+            pub fun main() -> i32 {
+                GlyphAtlas.populateRGBA8Raw(destinationPointer: 0x4141_4141)
+                0
+            }
+            """,
+            "sealed module forbids raw unsafe primitive"
+        )
+    ]
+
+    @Test(
+        "RT-13 Negative-Oracle: safe, proven, and sealed callers cannot invoke effects-unsafe UI helpers or forge linear handles"
+    )
+    func testRT13NegativeOracleRejectsForgedPointersAndUnsafeCalls() throws {
+        let anchorPath = Self.repoRoot.appendingPathComponent("examples/ui_window.al").path
+        for (label, src, expectedMsg) in Self.rt13Probes {
+            let parsed = try Parser.parse(src)
+            let resolved = ModuleLoader.resolve(parsed, filePath: anchorPath)
+            let checked = Checker.check(resolved)
+            #expect(!checked.isValid, "\(label) MUST be rejected by Checker")
+            #expect(
+                checked.diagnostics.contains { $0.message.contains(expectedMsg) },
+                "\(label) diagnostics did not contain '\(expectedMsg)': \(checked.diagnostics)"
+            )
+        }
+    }
+
+    @Test(
+        "RT-13 HIGH-2 + Math.sqrt32/64: huge IntegerRect damage never traps and Math.sqrt emits hardware LLVM/C11 intrinsics"
+    )
+    func testRT13OverflowSafetyAndHardwareSqrtBackends() throws {
+        let src = """
+            mod probe.rt13_overflow
+            use al.std.ui.geometry
+            use al.std.ui.render
+            use al.std.ui.raster
+
+            pub fun sqrtPair(_ a: f32, _ b: f64) -> f64 {
+                (Math.sqrt32(a) as f64) + Math.sqrt64(b)
+            }
+
+            suite "RT-13 overflow & union safety" {
+                test "huge damage rect 2e9 + 2e9 returns 0 shaded pixels without SIGTRAP" {
+                    let dl: DisplayList = DisplayList.create(capacity: 8)
+                    let fb: Framebuffer = Framebuffer.create(width: 16, height: 16)
+                    defer {
+                        dl.release()
+                        fb.release()
+                    }
+                    dl.reset(width: 16.0, height: 16.0)
+                    let _ok: bool = dl.squircle(Rect.make(x: 0.0, y: 0.0, width: 16.0, height: 16.0), color: 0xFFFF_FFFF, radius: 4.0)
+                    let huge: IntegerRect = IntegerRect.make(x: 2_000_000_000, y: 0, width: 2_000_000_000, height: 10)
+                    let shaded: u64 = fb.draw(dl, damage: huge, scale: 1.0)
+                    let u: IntegerRect = huge.union(IntegerRect.make(x: 0, y: 0, width: 16, height: 16))
+                    shaded == 0 && u.width > 0 && u.height > 0 && sqrtPair(9.0, 16.0) > 6.9
+                }
+            }
+            """
+        let anchorPath = Self.repoRoot.appendingPathComponent("examples/ui_window.al").path
+        let resolved = ModuleLoader.resolve(try Parser.parse(src), filePath: anchorPath)
+        let checked = Checker.check(resolved)
+        #expect(checked.isValid, "diagnostics: \(checked.diagnostics)")
+        let llvmIR = LLVMEmitter.emit(checked, platform: .darwinArm64)
+        #expect(llvmIR.contains("@llvm.sqrt.f32"))
+        #expect(llvmIR.contains("@llvm.sqrt.f64"))
+        let c11 = CEmitter.emit(checked)
+        #expect(c11.contains("__builtin_sqrtf("))
+        #expect(c11.contains("__builtin_sqrt("))
+        let outcomes = try AlTestRunner.runTests(checked)
+        #expect(outcomes.count == 1 && outcomes[0].passed)
+    }
+
+    @Test(
+        "SOTA stdlib kernels (Radix-2^44 Poly1305, Mula-Lemire Base64, Keiser-Lemire UTF8) pass lint, 100% FormalSAT, and tests"
+    )
+    func testSOTAStdlibKernelsLintProveAndPass() throws {
+        let kernels = [
+            "stdlib/crypto/poly1305.al",
+            "stdlib/encoding/base64.al",
+            "stdlib/text/utf8.al"
+        ]
+        for rel in kernels {
+            let url = Self.repoRoot.appendingPathComponent(rel)
+            let src = try String(contentsOf: url, encoding: .utf8)
+            let parsed = try Parser.parse(src)
+            let violations = AlLinter.lint(source: src, module: parsed)
+            #expect(violations.isEmpty, "\(rel) lint violations: \(violations)")
+
+            let resolved = ModuleLoader.resolve(parsed, filePath: url.path)
+            let checked = Checker.check(resolved)
+            #expect(checked.isValid, "\(rel) check diagnostics: \(checked.diagnostics)")
+
+            let report = Verifier.verify(checked)
+            #expect(report.allProven, "\(rel) failed FormalSAT: \(report.receipts.filter { $0.status != .proven })")
+
+            let outcomes = try AlTestRunner.runTests(checked)
+            #expect(!outcomes.isEmpty)
+            for outcome in outcomes {
+                #expect(outcome.passed, "\(rel) test '\(outcome.name)' failed")
+            }
+        }
     }
 }
