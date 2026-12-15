@@ -2,6 +2,12 @@
 public struct Token: Sendable, Equatable, Hashable {
     public let raw: UInt64
 
+    /// Zero-cost direct initializer from a pre-packed `al_lex_tokenize` 64-bit word.
+    @inlinable
+    public init(raw: UInt64) {
+        self.raw = raw
+    }
+
     @inlinable
     public init(kind: TokenKind, flags: TokenFlags, offset: UInt32, length: UInt32) {
         let clampedLen = min(length, 0xFFFFF)

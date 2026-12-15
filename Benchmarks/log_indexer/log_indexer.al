@@ -6,10 +6,10 @@ pub fun count_newlines_al(_ buf: Span<u8>) -> usize {
     let ones: Simd16<u8> = Simd16<u8>.splat(1)
     var total: usize = 0
     var i: usize = 0
-    for i + 64 <= buf.len limit buf.len - i {
+    for i + 64 <= buf.count limit buf.count - i {
         var acc: Simd16<u8> = Simd16<u8>.zero()
         var chunk: usize = 0
-        for chunk < 32 && i + 64 <= buf.len limit 32 - chunk {
+        for chunk < 32 && i + 64 <= buf.count limit 32 - chunk {
             let m0: Simd16<u8> = Simd16<u8>.load(buf, at: i).eq_mask(nl).and(ones)
             let m1: Simd16<u8> = Simd16<u8>.load(buf, at: i + 16).eq_mask(nl).and(ones)
             let m2: Simd16<u8> = Simd16<u8>.load(buf, at: i + 32).eq_mask(nl).and(ones)
@@ -22,7 +22,7 @@ pub fun count_newlines_al(_ buf: Span<u8>) -> usize {
             total += acc.lane(lane) as usize
         }
     }
-    for i < buf.len limit buf.len - i {
+    for i < buf.count limit buf.count - i {
         if buf[i] == 10 { total += 1 }
         i += 1
     }

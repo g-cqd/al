@@ -10,8 +10,13 @@ AL_INTERNAL uint64_t packToken(uint8_t kind, uint8_t flags, size_t offset, size_
 AL_INTERNAL bool isIdentifierStart(uint8_t b);
 AL_INTERNAL bool isDigit(uint8_t b);
 AL_INTERNAL bool isHexDigit(uint8_t b);
+AL_INTERNAL uint8_t asciiClass(uint8_t b);
 AL_INTERNAL bool isIdentifierContinue(uint8_t b);
 AL_INTERNAL bool isUpper(uint8_t b);
+AL_INTERNAL uint8_t classifyKeywordLen2(al_span_u8 src, size_t start);
+AL_INTERNAL uint8_t classifyKeywordLen3(al_span_u8 src, size_t start);
+AL_INTERNAL uint8_t classifyKeywordLen4(al_span_u8 src, size_t start);
+AL_INTERNAL uint8_t classifyKeywordLong(al_span_u8 src, size_t start, size_t length);
 AL_INTERNAL uint8_t classifyKeywordSWAR(al_span_u8 src, size_t start, size_t length);
 AL_INTERNAL uint8_t twoCharOpcode(uint8_t b0, uint8_t b1);
 AL_INTERNAL uint8_t singleDelimiterKind(uint8_t b);
@@ -38,7 +43,7 @@ AL_INTERNAL size_t scanKeypathEnd(al_span_u8 src, size_t start);
 AL_INTERNAL size_t scanTagEnd(al_span_u8 src, size_t start);
 AL_INTERNAL size_t scanKeypathOrTag(al_span_u8 src, size_t start, al_span_u8 meta);
 AL_INTERNAL size_t scanLiteral(al_span_u8 src, size_t start, al_span_u8 meta);
-AL_INTERNAL size_t scanSingleToken(al_span_u8 src, size_t start, al_span_u8 meta);
+AL_INTERNAL size_t scanIdentEnd(al_span_u8 src, size_t start);
 AL_INTERNAL size_t scanIdentifierOrByteString(al_span_u8 src, size_t start, al_span_u8 meta);
 AL_INTERNAL size_t scanDotGtOrOpcode(al_span_u8 src, size_t start, al_span_u8 meta);
 AL_INTERNAL size_t skipLineComment(al_span_u8 src, size_t start);
@@ -46,6 +51,10 @@ AL_INTERNAL size_t stepTrivia(al_span_u8 src, size_t i, al_span_u8 nl);
 AL_INTERNAL size_t skipTrivia(al_span_u8 src, size_t start, al_span_u8 nl);
 AL_INTERNAL size_t appendPackedToken(al_span_u64 out, size_t count, uint8_t kind, uint8_t flags, size_t offset, size_t length);
 AL_INTERNAL size_t AlLexer__tokenize(al_span_u8 src, al_span_u64 out, al_span_u8 scratch);
+AL_INTERNAL uint64_t scanSlowTokenPacked(al_span_u8 src, size_t start, uint8_t cls);
+AL_INTERNAL uint64_t scanAnyTokenPacked(al_span_u8 src, size_t start, uint8_t b, uint8_t cls);
+AL_INTERNAL uint64_t skipTriviaPacked(al_span_u8 src, size_t start, uint8_t cls);
+AL_INTERNAL size_t emitUnclosedComment(al_span_u64 out, size_t count, bool sawNl, size_t start, size_t end, size_t total);
 AL_INTERNAL uint8_t tokenKind(uint64_t tok);
 AL_INTERNAL uint8_t tokenFlags(uint64_t tok);
 AL_INTERNAL size_t tokenLength(uint64_t tok);
@@ -157,6 +166,12 @@ AL_INTERNAL bool isHexDigit(uint8_t b) {
     return ((isDigit(b) || ((b >= 65) && (b <= 70))) || ((b >= 97) && (b <= 102)));
 }
 
+AL_INTERNAL uint8_t asciiClass(uint8_t b) {
+    static const uint8_t __al_arr_lut[256] = { 64, 64, 64, 64, 64, 64, 64, 64, 64, 130, 129, 64, 64, 130, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 128, 64, 64, 64, 64, 64, 64, 64, 35, 36, 64, 64, 39, 64, 64, 131, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 41, 40, 64, 64, 64, 64, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 37, 64, 38, 64, 0, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 33, 64, 34, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64 };
+    const al_span_u8 lut = { .ptr = (uint8_t *)__al_arr_lut, .count = 256u };
+    return lut.ptr[((size_t)(b))];
+}
+
 AL_INTERNAL bool isIdentifierContinue(uint8_t b) {
     return (isIdentifierStart(b) || isDigit(b));
 }
@@ -165,15 +180,25 @@ AL_INTERNAL bool isUpper(uint8_t b) {
     return ((b >= 65) && (b <= 90));
 }
 
-AL_INTERNAL uint8_t classifyKeywordSWAR(al_span_u8 src, size_t start, size_t length) {
-    if ((length < 2) || (length > 7)) {
-        return 25;
+AL_INTERNAL uint8_t classifyKeywordLen2(al_span_u8 src, size_t start) {
+    const uint32_t w = (((uint32_t)(src.ptr[start])) | (((uint32_t)(src.ptr[(start + 1)])) << 8));
+    switch (w) {
+        case 26217:
+            return 14;
+        case 28265:
+            return 20;
+        case 29537:
+            return 21;
+        case 29545:
+            return 22;
+        default:
+            return 25;
     }
-    uint64_t packed = 0;
-    for (size_t k = 0; k < length; ++k) {
-        packed = (packed | (((uint64_t)(src.ptr[(start + k)])) << (((uint64_t)(k)) * 8)));
-    }
-    switch (packed) {
+}
+
+AL_INTERNAL uint8_t classifyKeywordLen3(al_span_u8 src, size_t start) {
+    const uint32_t w = ((((uint32_t)(src.ptr[start])) | (((uint32_t)(src.ptr[(start + 1)])) << 8)) | (((uint32_t)(src.ptr[(start + 2)])) << 16));
+    switch (w) {
         case 6582125:
             return 1;
         case 6648693:
@@ -182,48 +207,88 @@ AL_INTERNAL uint8_t classifyKeywordSWAR(al_span_u8 src, size_t start, size_t len
             return 3;
         case 7239014:
             return 4;
-        case 1701869940:
-            return 5;
-        case 127970521019507:
-            return 6;
-        case 1836412517:
-            return 7;
-        case 1702060387:
-            return 8;
-        case 114776364119923:
-            return 9;
-        case 32770348699510116:
-            return 10;
         case 7628140:
             return 11;
         case 7496054:
             return 12;
         case 7632237:
             return 13;
-        case 26217:
-            return 14;
-        case 1702063205:
-            return 15;
         case 7499622:
             return 16;
-        case 121437875889522:
-            return 17;
-        case 491327481188:
-            return 18;
-        case 1752459639:
-            return 19;
-        case 28265:
-            return 20;
-        case 29537:
-            return 21;
-        case 29545:
-            return 22;
-        case 1702195828:
-            return 23;
-        case 435728179558:
-            return 24;
         default:
             return 25;
+    }
+}
+
+AL_INTERNAL uint8_t classifyKeywordLen4(al_span_u8 src, size_t start) {
+    const uint32_t w = (((((uint32_t)(src.ptr[start])) | (((uint32_t)(src.ptr[(start + 1)])) << 8)) | (((uint32_t)(src.ptr[(start + 2)])) << 16)) | (((uint32_t)(src.ptr[(start + 3)])) << 24));
+    switch (w) {
+        case 1701869940:
+            return 5;
+        case 1836412517:
+            return 7;
+        case 1702060387:
+            return 8;
+        case 1702063205:
+            return 15;
+        case 1752459639:
+            return 19;
+        case 1702195828:
+            return 23;
+        default:
+            return 25;
+    }
+}
+
+AL_INTERNAL uint8_t classifyKeywordLong(al_span_u8 src, size_t start, size_t length) {
+    const uint64_t w5 = ((((((uint64_t)(src.ptr[start])) | (((uint64_t)(src.ptr[(start + 1)])) << 8)) | (((uint64_t)(src.ptr[(start + 2)])) << 16)) | (((uint64_t)(src.ptr[(start + 3)])) << 24)) | (((uint64_t)(src.ptr[(start + 4)])) << 32));
+    if (length == 5) {
+        if (w5 == 491327481188ULL) {
+            return 18;
+        }
+        if (w5 == 435728179558ULL) {
+            return 24;
+        }
+        return 25;
+    }
+    const uint64_t w6 = (w5 | (((uint64_t)(src.ptr[(start + 5)])) << 40));
+    if (length == 6) {
+        if (w6 == 127970521019507ULL) {
+            return 6;
+        }
+        if (w6 == 114776364119923ULL) {
+            return 9;
+        }
+        if (w6 == 121437875889522ULL) {
+            return 17;
+        }
+        return 25;
+    }
+    const uint64_t w7 = (w6 | (((uint64_t)(src.ptr[(start + 6)])) << 48));
+    if (w7 == 32770348699510116ULL) {
+        return 10;
+    } else {
+        return 25;
+    }
+}
+
+AL_INTERNAL uint8_t classifyKeywordSWAR(al_span_u8 src, size_t start, size_t length) {
+    if ((length < 2) || (length > 7)) {
+        return 25;
+    }
+    const uint8_t b0 = src.ptr[start];
+    if ((b0 < 97) || (b0 > 119)) {
+        return 25;
+    }
+    switch (length) {
+        case 2:
+            return classifyKeywordLen2(src, start);
+        case 3:
+            return classifyKeywordLen3(src, start);
+        case 4:
+            return classifyKeywordLen4(src, start);
+        default:
+            return classifyKeywordLong(src, start, length);
     }
 }
 
@@ -671,25 +736,13 @@ AL_INTERNAL size_t scanLiteral(al_span_u8 src, size_t start, al_span_u8 meta) {
     return scanKeypathOrTag(src, start, meta);
 }
 
-AL_INTERNAL size_t scanSingleToken(al_span_u8 src, size_t start, al_span_u8 meta) {
-    meta.ptr[1] = 0;
-    const uint8_t b = src.ptr[start];
-    const uint8_t delim = singleDelimiterKind(b);
-    if (delim != 0) {
-        meta.ptr[0] = delim;
-        return (start + 1);
+AL_INTERNAL size_t scanIdentEnd(al_span_u8 src, size_t start) {
+    const size_t n = src.count;
+    size_t i = (start + 1);
+    while ((i < n) && (asciiClass(src.ptr[i]) <= 1)) {
+        i += 1;
     }
-    const size_t specialEnd = scanLiteral(src, start, meta);
-    if (specialEnd != 0) {
-        return specialEnd;
-    }
-    if (isIdentifierStart(b)) {
-        return scanIdentifierOrByteString(src, start, meta);
-    }
-    if (isDigit(b)) {
-        return scanNumberEnd(src, start, meta);
-    }
-    return scanDotGtOrOpcode(src, start, meta);
+    return i;
 }
 
 AL_INTERNAL size_t scanIdentifierOrByteString(al_span_u8 src, size_t start, al_span_u8 meta) {
@@ -702,12 +755,9 @@ AL_INTERNAL size_t scanIdentifierOrByteString(al_span_u8 src, size_t start, al_s
             return scanStringEnd(src, start, 1, hashes, meta);
         }
     }
-    size_t i = (start + 1);
-    while ((i < n) && isIdentifierContinue(src.ptr[i])) {
-        i += 1;
-    }
-    meta.ptr[0] = classifyKeywordSWAR(src, start, (i - start));
-    return i;
+    const size_t end = scanIdentEnd(src, start);
+    meta.ptr[0] = classifyKeywordSWAR(src, start, (end - start));
+    return end;
 }
 
 AL_INTERNAL size_t scanDotGtOrOpcode(al_span_u8 src, size_t start, al_span_u8 meta) {
@@ -764,6 +814,10 @@ AL_INTERNAL size_t skipTrivia(al_span_u8 src, size_t start, al_span_u8 nl) {
     const size_t n = src.count;
     size_t i = start;
     while (i < n) {
+        if (((i + 4) <= n) && (((((src.ptr[i] ^ 32) | (src.ptr[(i + 1)] ^ 32)) | (src.ptr[(i + 2)] ^ 32)) | (src.ptr[(i + 3)] ^ 32)) == 0)) {
+            i = (i + 4);
+            continue;
+        }
         const size_t next = stepTrivia(src, i, nl);
         if (next == i) {
             return i;
@@ -785,30 +839,91 @@ AL_INTERNAL size_t AlLexer__tokenize(al_span_u8 src, al_span_u64 out, al_span_u8
     return al_lex_tokenize(src, out, scratch);
 }
 
+AL_INTERNAL uint64_t scanSlowTokenPacked(al_span_u8 src, size_t start, uint8_t cls) {
+    uint8_t __al_stack_meta[2] = { 0 };
+    al_span_u8 meta = { .ptr = __al_stack_meta, .count = 2u };
+    meta.ptr[0] = 0;
+    meta.ptr[1] = 0;
+    size_t end = (start + 1);
+    if (cls == 0) {
+        end = scanIdentifierOrByteString(src, start, meta);
+    } else {
+        if (cls == 1) {
+            end = scanNumberEnd(src, start, meta);
+        } else {
+            const size_t specialEnd = scanLiteral(src, start, meta);
+            end = (((specialEnd != 0)) ? (specialEnd) : (scanDotGtOrOpcode(src, start, meta)));
+        }
+    }
+    return (((((uint64_t)(meta.ptr[0])) << 56) | (((uint64_t)((meta.ptr[1] & 15))) << 52)) | (((uint64_t)(end)) & 4294967295ULL));
+}
+
+AL_INTERNAL uint64_t scanAnyTokenPacked(al_span_u8 src, size_t start, uint8_t b, uint8_t cls) {
+    if ((cls == 0) && (b != 98)) {
+        const size_t end = scanIdentEnd(src, start);
+        const size_t len = (end - start);
+        const uint8_t kind = ((((((len >= 2) && (len <= 7)) && (b >= 97)) && (b <= 119))) ? (classifyKeywordSWAR(src, start, len)) : (25));
+        return ((((uint64_t)(kind)) << 56) | (((uint64_t)(end)) & 4294967295ULL));
+    }
+    if ((cls >= 33) && (cls <= 41)) {
+        return ((((uint64_t)(cls)) << 56) | (((uint64_t)((start + 1))) & 4294967295ULL));
+    }
+    return scanSlowTokenPacked(src, start, cls);
+}
+
+AL_INTERNAL uint64_t skipTriviaPacked(al_span_u8 src, size_t start, uint8_t cls) {
+    if (cls == 128) {
+        const size_t s1 = (start + 1);
+        if ((s1 >= src.count) || (asciiClass(src.ptr[s1]) < 128)) {
+            return (((uint64_t)(s1)) & 4294967295ULL);
+        }
+    }
+    uint8_t __al_stack_nl[2] = { 0 };
+    al_span_u8 nl = { .ptr = __al_stack_nl, .count = 2u };
+    nl.ptr[0] = 0;
+    nl.ptr[1] = 0;
+    const size_t nextI = skipTrivia(src, start, nl);
+    const uint64_t nlBit = (((nl.ptr[0] != 0)) ? ((((uint64_t)(1)) << 56)) : (0));
+    const uint64_t unclosedBit = (((nl.ptr[1] != 0)) ? ((((uint64_t)(1)) << 52)) : (0));
+    return ((nlBit | unclosedBit) | (((uint64_t)(nextI)) & 4294967295ULL));
+}
+
+AL_INTERNAL size_t emitUnclosedComment(al_span_u64 out, size_t count, bool sawNl, size_t start, size_t end, size_t total) {
+    const size_t c1 = appendPackedToken(out, count, 86, ((sawNl) ? (1) : (0)), start, (end - start));
+    return appendPackedToken(out, c1, 0, 0, total, 0);
+}
+
 size_t al_lex_tokenize(al_span_u8 src, al_span_u64 out, al_span_u8 scratch) {
     const size_t n = src.count;
+    const size_t _unusedScratch = scratch.count;
+    (void)_unusedScratch;
     size_t i = 0;
     size_t count = 0;
     bool firstToken2 = true;
     while (i < n) {
-        scratch.ptr[0] = 0;
-        scratch.ptr[1] = 0;
-        const size_t nextI = skipTrivia(src, i, scratch);
-        const bool sawGap = (firstToken2 || (nextI > i));
-        const bool sawNl = (scratch.ptr[0] != 0);
-        const bool unclosedComment = (scratch.ptr[1] != 0);
-        if (unclosedComment) {
-            count = appendPackedToken(out, count, 86, ((sawNl) ? (1) : (0)), i, (nextI - i));
-            return appendPackedToken(out, count, 0, 0, n, 0);
+        const size_t triviaStart = i;
+        uint8_t b = src.ptr[i];
+        uint8_t cls = asciiClass(b);
+        bool sawNl = false;
+        if (cls >= 128) {
+            const uint64_t tr = skipTriviaPacked(src, i, cls);
+            const size_t nextI = ((size_t)((tr & 4294967295ULL)));
+            sawNl = (((tr >> 56) & 1) != 0);
+            if (((tr >> 52) & 1) != 0) {
+                return emitUnclosedComment(out, count, sawNl, triviaStart, nextI, n);
+            }
+            i = nextI;
+            if (i >= n) {
+                return appendPackedToken(out, count, 0, ((sawNl) ? (1) : (0)), n, 0);
+            }
+            b = src.ptr[i];
+            cls = asciiClass(b);
         }
-        i = nextI;
-        if (i >= n) {
-            return appendPackedToken(out, count, 0, ((sawNl) ? (1) : (0)), n, 0);
-        }
-        const size_t start = i;
-        i = scanSingleToken(src, start, scratch);
-        const uint8_t flags = ((((sawNl) ? (1) : (0)) | ((sawGap) ? (0) : (2))) | scratch.ptr[1]);
-        count = appendPackedToken(out, count, scratch.ptr[0], flags, start, (i - start));
+        const uint64_t tok = scanAnyTokenPacked(src, i, b, cls);
+        const size_t end = ((size_t)((tok & 4294967295ULL)));
+        const uint8_t flags = ((((sawNl) ? (1) : (0)) | (((firstToken2 || (i > triviaStart))) ? (0) : (2))) | ((uint8_t)(((tok >> 52) & 15))));
+        count = appendPackedToken(out, count, ((uint8_t)(((tok >> 56) & 255))), flags, i, (end - i));
+        i = end;
         firstToken2 = false;
     }
     return appendPackedToken(out, count, 0, 0, n, 0);

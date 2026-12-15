@@ -14,7 +14,7 @@ extension Verifier {
         if let reqs {
             let savedObs = ctx.safetyObligations.count
             for r in reqs {
-                ctx.assumptions.append("(assert \(lowerExpr(r, env: env, ctx: &ctx)))")
+                ctx.assumptions.append("(assert \(lowerExpr(r, env: env, ctx: &ctx, hint: .bool)))")
             }
             if ctx.safetyObligations.count > savedObs {
                 ctx.safetyObligations.removeSubrange(savedObs ..< ctx.safetyObligations.count)

@@ -206,7 +206,7 @@ pub struct Taquin<W: BoardWidth> {
 
     pub fun verify_solution(_ start: u64, _ moves: Span<u8>, move_len: usize) -> bool
     spec {
-        requires move_len <= moves.len
+        requires move_len <= moves.count
     } {
         let goal: u64 = Taquin<W>.goal()
         var board: u64 = start
@@ -223,12 +223,12 @@ pub struct Taquin<W: BoardWidth> {
 
 /// Pure generic instantiations (`Taquin<Width3>` & `Taquin<Width4>`), each proven by FormalSAT!
 pub fun taquin3_verify(_ start: u64, _ moves: Span<u8>, move_len: usize) -> bool
-spec { requires move_len <= moves.len } {
+spec { requires move_len <= moves.count } {
     Taquin<Width3>.verify_solution(start, moves, move_len: move_len)
 }
 
 pub fun taquin4_verify(_ start: u64, _ moves: Span<u8>, move_len: usize) -> bool
-spec { requires move_len <= moves.len } {
+spec { requires move_len <= moves.count } {
     Taquin<Width4>.verify_solution(start, moves, move_len: move_len)
 }
 

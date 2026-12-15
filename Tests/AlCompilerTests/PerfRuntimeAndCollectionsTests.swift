@@ -217,4 +217,82 @@ struct PerfRuntimeAndCollectionsTests {
             #expect(res.braceJump[closeIdx] == openIdx)
         }
     }
+
+    @Test("Parallel line-aligned Lexer.lex is bit-for-bit identical to sequential across edge cases")
+    func testParallelLexerBitForBitIdentical() throws {
+        // 1. Large pure-al corpus (> 64 KiB) with comments, strings, empty lines, trailing spaces, invalid token
+        let block = """
+            // line comment with symbols: + - * / <= >= == != -> =>
+            pub fun compute(_ xs: Span<u64>, _ n: usize) -> u64 {
+                var acc: u64 = 0x1234_5678
+                for i in 0..n {
+                    let s: Span<u8> = "hello world"
+                    if i % 2 == 0 { acc = acc +% xs[i] } else { acc ^= (i as u64) }
+                }
+                return acc
+            }
+
+            """
+        let repeated = String(repeating: block, count: 400) + "   \n\n   "
+        let bytes = Array(repeated.utf8)
+        #expect(bytes.count > 65_536)
+        #expect(!Lexer.hasCrossLineConstruct(bytes))
+
+        let par = Lexer.lex(bytes, buildBraceMap: true)
+        let seq = Lexer.lexSequential(bytes, buildBraceMap: true)
+        #expect(par.tokens == seq.tokens)
+        #expect(par.diagnostics == seq.diagnostics)
+        #expect(par.braceJump == seq.braceJump)
+
+        // 2. Empty chunks & trailing-only whitespace (> 64 KiB of spaces + newlines)
+        let blanks = Array((String(repeating: "    \n", count: 16_000) + "   ").utf8)
+        let parBlank = Lexer.lex(blanks)
+        let seqBlank = Lexer.lexSequential(blanks)
+        #expect(parBlank.tokens == seqBlank.tokens)
+        #expect(parBlank.diagnostics == seqBlank.diagnostics)
+
+        // 3. Cross-line constructs MUST trigger hasCrossLineConstruct and fall back cleanly
+        let triggers = [
+            repeated + "/* block\ncomment */",
+            repeated + "\"\"\"multi\nline\"\"\"",
+            repeated + "\"interp \\(1 +\n2)\"",
+            repeated + "#\"raw \\#(1 +\n2)\"#",
+            repeated + "\"escaped \\\nnewline\""
+        ]
+        for sample in triggers {
+            let b = Array(sample.utf8)
+            #expect(Lexer.hasCrossLineConstruct(b))
+            let a = Lexer.lex(b)
+            let c = Lexer.lexSequential(b)
+            #expect(a.tokens == c.tokens)
+            #expect(a.diagnostics == c.diagnostics)
+        }
+    }
+
+    @Test("RT-5: Verifier.verify handles ternary requires clauses and proves stdlib/concurrency/worksteal.al")
+    func testRT5TernaryRequiresAndWorkstealProven() throws {
+        let ternSrc = """
+            proven mod probe.rt5_tern
+            pub fun testReqTern(_ c: bool, _ x: u64) -> u64
+            spec {
+                effects no_alloc, no_recursion
+                requires c ? (x == 10) : (x == 20)
+                ensures result >= 10
+            } { x }
+            """
+        let checked = Checker.check(try Parser.parse(ternSrc))
+        #expect(checked.isValid)
+        let rep = Verifier.verify(checked)
+        #expect(rep.allProven, "Ternary requires clause MUST prove cleanly: \(rep)")
+
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let wsURL = repoRoot.appendingPathComponent("stdlib/concurrency/worksteal.al")
+        let wsSrc = try String(contentsOf: wsURL, encoding: .utf8)
+        let wsMod = ModuleLoader.resolve(try Parser.parse(wsSrc), filePath: wsURL.path)
+        let wsChecked = Checker.check(wsMod)
+        #expect(wsChecked.isValid)
+        let wsRep = Verifier.verify(wsChecked)
+        #expect(wsRep.allProven, "stdlib/concurrency/worksteal.al MUST be 100% proven: \(wsRep)")
+    }
 }

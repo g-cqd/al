@@ -57,7 +57,7 @@ pub struct ChaseLevDeque {
         taskID: u64
     ) -> bool
     spec {
-        effects no_alloc, no_recursion, unsafe
+        effects no_alloc, no_recursion
         requires ring.count >= 1 && ring.count <= 65536
         requires (ring.count & (ring.count - 1)) == 0
     } {
@@ -81,7 +81,7 @@ pub struct ChaseLevDeque {
         mut outTask: Span<u64>
     ) -> bool
     spec {
-        effects no_alloc, no_recursion, unsafe
+        effects no_alloc, no_recursion
         requires ring.count >= 1 && ring.count <= 65536
         requires (ring.count & (ring.count - 1)) == 0
         requires outTask.count >= 1
@@ -122,7 +122,7 @@ pub struct ChaseLevDeque {
         mut outTask: Span<u64>
     ) -> bool
     spec {
-        effects no_alloc, no_recursion, unsafe
+        effects no_alloc, no_recursion
         requires ring.count >= 1 && ring.count <= 65536
         requires (ring.count & (ring.count - 1)) == 0
         requires outTask.count >= 1
