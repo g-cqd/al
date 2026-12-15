@@ -95,10 +95,9 @@ pub struct AlStyleLinter {
     } {
         var i: usize = lo
         for i < hi invariant i >= lo && i <= hi limit hi - i {
-            let c: u8 = src[i]
-            if c == 34 || c == 39 {
-                i = FormatHelpers.scanQuotedLiteral(src, from: i, to: hi)
-            } else {
+            let nxt: usize = FormatHelpers.scanNonCodeAt(src, at: i, to: hi)
+            if nxt > i { i = nxt }
+            else {
                 let prevOk: bool = i == lo || !FormatHelpers.isWordByte(src[i - 1])
                 let hit: bool = prevOk && (checkType ? AlStyleLinter.isTypeKwAt(src, at: i, to: hi) : AlStyleLinter.matchWord3(src, at: i, to: hi, 102, 117, 110))
                 if hit { return true }
@@ -137,10 +136,9 @@ pub struct AlStyleLinter {
         var pts: usize = 0
         var i: usize = lo
         for i < hi invariant i >= lo && i <= hi && pts <= i - lo limit hi - i {
-            let c: u8 = src[i]
-            if c == 34 || c == 39 {
-                i = FormatHelpers.scanQuotedLiteral(src, from: i, to: hi)
-            } else if c == 63 {
+            let nxt: usize = FormatHelpers.scanNonCodeAt(src, at: i, to: hi)
+            if nxt > i { i = nxt }
+            else if src[i] == 63 {
                 pts += 1
                 i += 1
             } else if AlStyleLinter.isLogicalOpAt(src, at: i, to: hi) {
@@ -162,12 +160,10 @@ pub struct AlStyleLinter {
     } {
         var i: usize = lo
         for i < hi invariant i >= lo && i <= hi limit hi - i {
-            let c: u8 = src[i]
-            if c == 34 || c == 39 {
-                i = FormatHelpers.scanQuotedLiteral(src, from: i, to: hi)
-            } else if FormatHelpers.isRedundantVoidAt(src, at: i, to: hi) {
-                return true
-            } else { i += 1 }
+            let nxt: usize = FormatHelpers.scanNonCodeAt(src, at: i, to: hi)
+            if nxt > i { i = nxt }
+            else if FormatHelpers.isRedundantVoidAt(src, at: i, to: hi) { return true }
+            else { i += 1 }
         }
         false
     }
@@ -206,10 +202,10 @@ pub struct AlStyleLinter {
     } {
         var i: usize = lo
         for i < hi invariant i >= lo && i <= hi limit hi - i {
-            let c: u8 = src[i]
-            if c == 34 || c == 39 {
-                i = FormatHelpers.scanQuotedLiteral(src, from: i, to: hi)
-            } else {
+            let nxt: usize = FormatHelpers.scanNonCodeAt(src, at: i, to: hi)
+            if nxt > i { i = nxt }
+            else {
+                let c: u8 = src[i]
                 if c == 123 {
                     if st[0] < 64 { st[0] = st[0] + 1 }
                     if st[2] != 0 && st[0] > st[6] { st[6] = st[0] }
@@ -255,10 +251,10 @@ pub struct AlStyleLinter {
         let codeHi: usize = AlStyleLinter.clampRange(bounds[5], lo: tLo, hi: cmtAt)
         let flags: u32 = cfg[9]
         let sup: u32 = (st[14] & 0xFFFF) as u32
-        let hasTrailingSemi: bool = (flags & 2) != 0 && codeHi > tLo && src[codeHi - 1] == 59
+        let hasSemi: bool = (flags & 2) != 0 && FormatHelpers.lineHasSemicolon(src, from: tLo, to: codeHi)
         AlStyleLinter.checkOneLineFlagRule(cfg[1] > 0 && cleanHi - lo > (cfg[1] as usize), lineNo: lineNo, code: 1, suppressMask: sup, mut diagLines, mut diagCodes, mut dCount)
         AlStyleLinter.checkOneLineFlagRule((flags & 8) != 0 && tHi < cleanHi, lineNo: lineNo, code: 7, suppressMask: sup, mut diagLines, mut diagCodes, mut dCount)
-        AlStyleLinter.checkOneLineFlagRule(hasTrailingSemi, lineNo: lineNo, code: 10, suppressMask: sup, mut diagLines, mut diagCodes, mut dCount)
+        AlStyleLinter.checkOneLineFlagRule(hasSemi, lineNo: lineNo, code: 10, suppressMask: sup, mut diagLines, mut diagCodes, mut dCount)
         AlStyleLinter.checkOneLineFlagRule((flags & 64) != 0 && AlStyleLinter.lineHasRedundantVoid(src, from: tLo, to: codeHi), lineNo: lineNo, code: 11, suppressMask: sup, mut diagLines, mut diagCodes, mut dCount)
         AlStyleLinter.checkOneLineFlagRule((flags & 128) != 0 && FormatHelpers.lineHasTrailingComma(src, from: tLo, to: codeHi), lineNo: lineNo, code: 14, suppressMask: sup, mut diagLines, mut diagCodes, mut dCount)
         AlStyleLinter.checkOneLineFlagRule(cmtAt < tHi && AlStyleLinter.lineHasTodoComment(src, from: cmtAt, to: tHi), lineNo: lineNo, code: 15, suppressMask: sup, mut diagLines, mut diagCodes, mut dCount)
@@ -410,25 +406,41 @@ pub struct AlStyleLinter {
         if codeHi > tLo { st[17] = src[codeHi - 1] == 44 ? 1 : 0 }
     }
 
+    private fun handleBlankLine(
+        lineNo: u32, _ cfg: Span<u32>, mut st: Span<usize>,
+        mut diagLines: Span<u32>, mut diagCodes: Span<u32>, mut dCount: Span<usize>
+    )
+    spec {
+        effects no_alloc, no_recursion
+        requires cfg.count >= 16 && st.count >= 20 && diagLines.count == diagCodes.count && dCount.count >= 1
+    } {
+        let bMask: u32 = (st[13] & 0xFFFF) as u32
+        st[10] = 0
+        st[1] = st[1] < 100 ? st[1] + 1 : 100
+        if st[1] > (cfg[2] as usize) {
+            AlStyleLinter.recordDiag(mut diagLines, mut diagCodes, mut dCount, line: lineNo, code: 9, suppressMask: bMask)
+        }
+    }
+
     private fun lintOneLine(
         _ src: Span<u8>, from lo: usize, to hi: usize, lineNo: u32, _ cfg: Span<u32>, mut st: Span<usize>,
         mut diagLines: Span<u32>, mut diagCodes: Span<u32>, mut dCount: Span<usize>
     )
     spec {
         effects no_alloc, no_recursion
-        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && cfg.count >= 16 && st.count >= 18
+        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && cfg.count >= 16 && st.count >= 20
         requires diagLines.count == diagCodes.count && dCount.count >= 1
     } {
         let cleanHi: usize = (hi > lo && src[hi - 1] == 13) ? hi - 1 : hi
+        if st[18] != 0 || st[19] != 0 {
+            st[1] = 0
+            FormatHelpers.scanMultilineState(src, from: lo, to: cleanHi, mut st, tqSlot: 18, bcSlot: 19)
+            return
+        }
         let tLo: usize = FormatHelpers.trimStart(src, from: lo, to: cleanHi)
         let tHi: usize = FormatHelpers.trimEnd(src, from: tLo, to: cleanHi)
         if tLo >= tHi {
-            let bMask: u32 = (st[13] & 0xFFFF) as u32
-            st[10] = 0
-            st[1] = st[1] < 100 ? st[1] + 1 : 100
-            if st[1] > (cfg[2] as usize) {
-                AlStyleLinter.recordDiag(mut diagLines, mut diagCodes, mut dCount, line: lineNo, code: 9, suppressMask: bMask)
-            }
+            AlStyleLinter.handleBlankLine(lineNo: lineNo, cfg, mut st, mut diagLines, mut diagCodes, mut dCount)
             return
         }
         st[1] = 0
@@ -458,6 +470,7 @@ pub struct AlStyleLinter {
         AlStyleLinter.scanDecls(src, from: tLo, to: codeHi, lineNo: lineNo, effMask: effMask, mut st)
         AlStyleLinter.updateBraceDepth(src, from: tLo, to: codeHi, mut st)
         AlStyleLinter.checkScopeClosings(lineNo: lineNo, suppressMask: effMask, cfg, mut st, mut diagLines, mut diagCodes, mut dCount)
+        FormatHelpers.scanMultilineState(src, from: tLo, to: codeHi, mut st, tqSlot: 18, bcSlot: 19)
     }
 
     /// Runs all configured lint rules on `src`, honoring unified
@@ -468,7 +481,7 @@ pub struct AlStyleLinter {
         requires src.count <= 200_000_000 && cfg.count >= 16 && diagLines.count == diagCodes.count
     } {
         if src.count == 0 { return 0 }
-        var st: Span<usize> = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        var st: Span<usize> = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
         var dCount: Span<usize> = [0]
         var cur: usize = 0
         var lineNo: u32 = 0

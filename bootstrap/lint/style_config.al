@@ -149,7 +149,9 @@ pub struct AlStyleConfig {
             AlStyleConfig.setFlagBit(mut cfg, bit: 1, enabled: bVal)
             return true
         }
-        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "no_trailing_semicolon") {
+        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "no_trailing_semicolon")
+            || AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "no_semicolons")
+        {
             AlStyleConfig.setFlagBit(mut cfg, bit: 2, enabled: bVal)
             return true
         }

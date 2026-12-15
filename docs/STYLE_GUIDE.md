@@ -59,7 +59,7 @@ strict = false
 - Single space before `{`, single space after `,`, no space inside `(...)` or `[...]`.
 
 ### Clean, Minimal Syntax
-- **No trailing semicolons (`;`)** (`redundant_semicolon`) — use one statement per line.
+- **No semicolons (`;`)** (`redundant_semicolon`) — neither trailing nor mid-line statement separators; use one statement per line (`al style format` automatically splits top-level `a; b` lines and explodes same-line `{ a; b }` blocks while preserving strings, `"""..."""`, and comments).
 - **No trailing commas (`,`)** before `)`, `]`, or `}` (`trailing_comma`).
 - **Omit `-> void`** (`redundant_void_return`) — write `pub fun reset(mut self) { ... }`, not `-> void`.
 - **Omit `effects total`** (`redundant_total`) — `total` is the implicit default effect.

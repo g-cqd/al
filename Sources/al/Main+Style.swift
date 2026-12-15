@@ -149,6 +149,7 @@ extension AlCLI {
         let fm = FileManager.default
         let sourceURLs = [
             "bootstrap/lint/format_helpers.al",
+            "bootstrap/lint/format_semi.al",
             "bootstrap/lint/style_directives.al",
             "bootstrap/lint/formatter.al",
             "bootstrap/lint/style_config.al",

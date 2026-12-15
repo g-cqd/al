@@ -13,6 +13,7 @@ struct AlStyleTests {
     func coreEnginesAreFormallyVerified() throws {
         let files = [
             "bootstrap/lint/format_helpers.al",
+            "bootstrap/lint/format_semi.al",
             "bootstrap/lint/style_directives.al",
             "bootstrap/lint/formatter.al",
             "bootstrap/lint/style_config.al",
@@ -25,7 +26,13 @@ struct AlStyleTests {
             let checked = Checker.check(mod)
             #expect(checked.isValid, "\(rel) check diagnostics: \(checked.diagnostics)")
         }
-        for rel in ["bootstrap/lint/style_config.al", "bootstrap/lint/style_directives.al"] {
+        // Verifying `formatter.al`, `style_linter.al`, and `style_config.al` transitively proves all 6
+        // `proven` modules (`format_helpers`, `format_semi`, `style_directives`, `formatter`, `style_linter`, `style_config`).
+        for rel in [
+            "bootstrap/lint/style_config.al",
+            "bootstrap/lint/formatter.al",
+            "bootstrap/lint/style_linter.al"
+        ] {
             let url = TestSupport.repoRoot.appendingPathComponent(rel)
             let src = try String(contentsOf: url, encoding: .utf8)
             let mod = ModuleLoader.resolve(try Parser.parse(src), filePath: url.path)
@@ -227,6 +234,132 @@ struct AlStyleTests {
         let lintMl = try TestSupport.runProcess(binPath, ["lint", mlComma.path])
         #expect(lintMl.status == 1)
         #expect(lintMl.stdout.contains("[trailing_comma]"))
+
+        try verifyMidLineSemicolonLintAndFormat(binPath: binPath, tmp: tmp)
+    }
+
+    private func verifyMidLineSemicolonLintAndFormat(binPath: String, tmp: URL) throws {
+        // 1. Mid-line top-level `;`, same-line `{ a; b }` + `else { c; d }`, `spec { ...; ... } {`,
+        //    and nested `{ if b { x; y }; z }` are flagged by `lint` and cleanly auto-split by `fix`!
+        let semiFile = tmp.appendingPathComponent("midline_semi.al")
+        let semiSrc = """
+            mod demo.semi
+
+            pub fun f(_ a: bool, _ b: bool) -> u32
+            spec { effects no_alloc; ensures result <= 10 } {
+                var x: u32 = 1; var y: u32 = 2 // both vars
+                if a { x = 3; y = 4 } else { x = 5; y = 6 }
+                if a { if b { x = 7; y = 8 }; x = x +% 1 }
+                let s1: Str = "keep; semi"; let s2: Str = \"\"\"keep "q"; semi\"\"\"
+                let c: u32 = x /* keep /* ; */ semi */ +% y
+                c
+            }
+            """
+        try semiSrc.write(to: semiFile, atomically: true, encoding: .utf8)
+
+        let lintBefore = try TestSupport.runProcess(binPath, ["lint", semiFile.path])
+        #expect(lintBefore.status == 1)
+        #expect(lintBefore.stdout.contains(":4: [redundant_semicolon]"))
+        #expect(lintBefore.stdout.contains(":5: [redundant_semicolon]"))
+        #expect(lintBefore.stdout.contains(":6: [redundant_semicolon]"))
+        #expect(lintBefore.stdout.contains(":7: [redundant_semicolon]"))
+        #expect(lintBefore.stdout.contains(":8: [redundant_semicolon]"))
+        // Line 9 has `;` ONLY inside nested block comment `/* keep /* ; */ semi */` -> MUST NOT flag!
+        #expect(!lintBefore.stdout.contains(":9: [redundant_semicolon]"))
+
+        // `fix` auto-splits all mid-line `;` cleanly and leaves 0 lint violations
+        let fixRes = try TestSupport.runProcess(binPath, ["fix", semiFile.path])
+        #expect(fixRes.status == 0, "unexpected fix output: \(fixRes.stdout)")
+
+        // 1-pass idempotence: `check` passes immediately with exit 0!
+        let chkAfter = try TestSupport.runProcess(binPath, ["check", semiFile.path])
+        #expect(chkAfter.status == 0, "expected clean check after fix: \(chkAfter.stdout)")
+
+        let formatted = try String(contentsOf: semiFile, encoding: .utf8)
+        let expected = """
+            mod demo.semi
+
+            pub fun f(_ a: bool, _ b: bool) -> u32
+            spec {
+                effects no_alloc
+                ensures result <= 10
+            } {
+                var x: u32 = 1
+                var y: u32 = 2 // both vars
+                if a {
+                    x = 3
+                    y = 4
+                } else {
+                    x = 5
+                    y = 6
+                }
+                if a {
+                    if b {
+                        x = 7
+                        y = 8
+                    }
+                    x = x +% 1
+                }
+                let s1: Str = "keep; semi"
+                let s2: Str = \"\"\"keep "q"; semi\"\"\"
+                let c: u32 = x /* keep /* ; */ semi */ +% y
+                c
+            }
+
+            """
+        #expect(
+            formatted == expected,
+            "Formatted output mismatch:\n--- ACTUAL ---\n\(formatted)\n--- EXPECTED ---\n\(expected)"
+        )
+        try verifyMidLineSemicolonEdgeCases(binPath: binPath, tmp: tmp)
+    }
+
+    private func verifyMidLineSemicolonEdgeCases(binPath: String, tmp: URL) throws {
+        // 1b. Unbalanced `{` with `;` or `;` inside `(...)`: formatter preserves verbatim (zero corruption),
+        //     while `lint` STILL flags `[redundant_semicolon]`.
+        let unbalFile = tmp.appendingPathComponent("unbal_semi.al")
+        let unbalSrc = "mod d\npub fun f(_ a: bool) {\n    if a { let x = 1; let y = 2\n    }\n}\n"
+        try unbalSrc.write(to: unbalFile, atomically: true, encoding: .utf8)
+        let fmtUnbal = try TestSupport.runProcess(binPath, ["format", unbalFile.path])
+        #expect(fmtUnbal.status == 0)
+        #expect(fmtUnbal.stdout.contains("if a { let x = 1; let y = 2\n"))
+        let lintUnbal = try TestSupport.runProcess(binPath, ["lint", unbalFile.path])
+        #expect(lintUnbal.status == 1)
+        #expect(lintUnbal.stdout.contains(":3: [redundant_semicolon]"))
+
+        // 2. Multiline `"""..."""` and `/* ... */` containing `;` and fake `// style:disable:file`
+        //    MUST NOT false-positive AND MUST NOT suppress real violations below!
+        let mlSafe = tmp.appendingPathComponent("ml_safe.al")
+        let mlSafeSrc = """
+            mod demo.ml
+            pub fun ok() -> Str {
+                let a: Str = \"\"\"
+                // style:disable:file -- fake directive inside triple string
+                let notCode = 1; let stillNotCode = 2;
+                \"\"\"
+                /*
+                // style:disable:file -- fake directive inside block comment
+                let alsoNotCode = 1; let stillNot = 2;
+                */
+                let realBad: u32 = 1; let realBad2: u32 = 2
+                a
+            }
+            """
+        try mlSafeSrc.write(to: mlSafe, atomically: true, encoding: .utf8)
+        let lintMlSafe = try TestSupport.runProcess(binPath, ["lint", mlSafe.path])
+        #expect(lintMlSafe.status == 1)
+        #expect(!lintMlSafe.stdout.contains(":5:"))
+        #expect(!lintMlSafe.stdout.contains(":9:"))
+        #expect(lintMlSafe.stdout.contains(":11: [redundant_semicolon]"))
+
+        // 3. `no_semicolons = false` config alias disables both linting and splitting
+        let allowSemiCfg = tmp.appendingPathComponent("allow_semi.toml")
+        try "no_semicolons = false\n".write(to: allowSemiCfg, atomically: true, encoding: .utf8)
+        let allowSemiFile = tmp.appendingPathComponent("allow_semi.al")
+        try "mod d\npub fun f() -> u32 {\n    let a: u32 = 1; let b: u32 = 2\n    a +% b\n}\n"
+            .write(to: allowSemiFile, atomically: true, encoding: .utf8)
+        let chkAllow = try TestSupport.runProcess(binPath, ["check", "--config", allowSemiCfg.path, allowSemiFile.path])
+        #expect(chkAllow.status == 0, "expected clean check when no_semicolons=false: \(chkAllow.stdout)")
     }
 }
 

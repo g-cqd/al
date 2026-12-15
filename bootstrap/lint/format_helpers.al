@@ -131,23 +131,194 @@ pub struct FormatHelpers {
         hi
     }
 
-    /// Finds the start offset of a `//` line comment inside `src[lo..hi)`, ignoring strings/chars.
+    /// Scans past an inline `"""..."""` triple-quoted literal starting at `lo`, returning the offset
+    /// just past the closing `"""` (or `hi` if it continues onto subsequent lines).
+    pub fun scanTripleQuoteInline(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && hi <= src.count && lo <= hi && hi - lo >= 3
+        ensures  result > lo && result <= hi
+    } {
+        var i: usize = lo + 3
+        for i + 2 < hi invariant i >= lo + 3 && i <= hi limit hi - i {
+            if src[i] == 34 && src[i + 1] == 34 && src[i + 2] == 34 { return i + 3 }
+            i += 1
+        }
+        hi
+    }
+
+    /// Scans past a (possibly nested) `/* ... */` block comment starting at `lo`, returning the offset
+    /// just past the matching `*/` (or `hi` if it continues onto subsequent lines).
+    pub fun scanBlockCommentInline(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && hi <= src.count && lo <= hi && hi - lo >= 2
+        ensures  result > lo && result <= hi
+    } {
+        var depth: usize = 1
+        var i: usize = lo + 2
+        for i + 1 < hi invariant i >= lo + 2 && i <= hi limit hi - i {
+            let c0: u8 = src[i]
+            let c1: u8 = src[i + 1]
+            if c0 == 47 && c1 == 42 {
+                if depth < 64 { depth += 1 }
+                i += 2
+            } else if c0 == 42 && c1 == 47 {
+                if depth <= 1 { return i + 2 }
+                depth -= 1
+                i += 2
+            } else { i += 1 }
+        }
+        hi
+    }
+
+    /// If `src[i..hi)` starts a non-code span (`"""..."""`, `"..."`, `'...'`, or `/* ... */`),
+    /// returns the offset just past that span (`> i`); otherwise returns `i`.
+    pub fun scanNonCodeAt(_ src: Span<u8>, at i: usize, to hi: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && i < hi && hi <= src.count
+        ensures  result >= i && result <= hi
+    } {
+        let c: u8 = src[i]
+        if c == 34 {
+            if hi - i >= 3 && src[i + 1] == 34 && src[i + 2] == 34 {
+                return FormatHelpers.scanTripleQuoteInline(src, from: i, to: hi)
+            }
+            return FormatHelpers.scanQuotedLiteral(src, from: i, to: hi)
+        }
+        if c == 39 { return FormatHelpers.scanQuotedLiteral(src, from: i, to: hi) }
+        if c == 47 && hi - i >= 2 && src[i + 1] == 42 {
+            return FormatHelpers.scanBlockCommentInline(src, from: i, to: hi)
+        }
+        i
+    }
+
+    private fun isTripleAt(_ src: Span<u8>, at i: usize, to hi: usize) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && i <= hi && hi <= src.count
+    } {
+        hi - i >= 3 && src[i] == 34 && src[i + 1] == 34 && src[i + 2] == 34
+    }
+
+    private fun isTwoBytesAt(_ src: Span<u8>, at i: usize, to hi: usize, _ b0: u8, _ b1: u8) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && i <= hi && hi <= src.count
+    } {
+        hi - i >= 2 && src[i] == b0 && src[i + 1] == b1
+    }
+
+    private fun stepMultilineInBlock(
+        _ src: Span<u8>,
+        at i: usize,
+        to hi: usize,
+        mut st: Span<usize>,
+        bcSlot: usize
+    ) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && i < hi && hi <= src.count && bcSlot < st.count
+        ensures  result > i && result <= hi
+    } {
+        if FormatHelpers.isTwoBytesAt(src, at: i, to: hi, 47, 42) {
+            if st[bcSlot] < 64 { st[bcSlot] = st[bcSlot] + 1 }
+            return i + 2
+        }
+        if FormatHelpers.isTwoBytesAt(src, at: i, to: hi, 42, 47) {
+            if st[bcSlot] > 0 { st[bcSlot] = st[bcSlot] - 1 }
+            return i + 2
+        }
+        i + 1
+    }
+
+    private fun stepMultilineNormal(
+        _ src: Span<u8>,
+        at i: usize,
+        to hi: usize,
+        mut st: Span<usize>,
+        tqSlot: usize,
+        bcSlot: usize
+    ) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && i < hi && hi <= src.count && tqSlot < st.count && bcSlot < st.count
+        ensures  result > i && result <= hi
+    } {
+        if FormatHelpers.isTwoBytesAt(src, at: i, to: hi, 47, 47) { return hi }
+        if FormatHelpers.isTripleAt(src, at: i, to: hi) {
+            st[tqSlot] = 1
+            return i + 3
+        }
+        if FormatHelpers.isTwoBytesAt(src, at: i, to: hi, 47, 42) {
+            st[bcSlot] = 1
+            return i + 2
+        }
+        let c: u8 = src[i]
+        if c == 34 || c == 39 { return FormatHelpers.scanQuotedLiteral(src, from: i, to: hi) }
+        i + 1
+    }
+
+    /// Updates multiline `inTripleQuote` (`st[tqSlot]`) and nested `blockCommentDepth` (`st[bcSlot]`)
+    /// across `src[lo..hi)` in a single pass, stopping at `//` line comments when in normal code.
+    pub fun scanMultilineState(
+        _ src: Span<u8>,
+        from lo: usize,
+        to hi: usize,
+        mut st: Span<usize>,
+        tqSlot: usize,
+        bcSlot: usize
+    )
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
+        requires tqSlot < st.count && bcSlot < st.count
+    } {
+        var i: usize = lo
+        for i < hi invariant i >= lo && i <= hi limit hi - i {
+            if st[tqSlot] != 0 {
+                if FormatHelpers.isTripleAt(src, at: i, to: hi) {
+                    st[tqSlot] = 0
+                    i += 3
+                } else { i += 1 }
+            } else if st[bcSlot] != 0 {
+                i = FormatHelpers.stepMultilineInBlock(src, at: i, to: hi, mut st, bcSlot: bcSlot)
+            } else {
+                i = FormatHelpers.stepMultilineNormal(src, at: i, to: hi, mut st, tqSlot: tqSlot, bcSlot: bcSlot)
+            }
+        }
+    }
+
+    /// Returns `true` when code slice `src[lo..hi)` contains any `;` outside strings, chars, `"""`, and `/* */`.
+    pub fun lineHasSemicolon(_ src: Span<u8>, from lo: usize, to hi: usize) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
+    } {
+        var i: usize = lo
+        for i < hi invariant i >= lo && i <= hi limit hi - i {
+            let nxt: usize = FormatHelpers.scanNonCodeAt(src, at: i, to: hi)
+            if nxt > i { i = nxt }
+            else if src[i] == 59 { return true }
+            else { i += 1 }
+        }
+        false
+    }
+
+    /// Finds the start offset of a `//` line comment inside `src[lo..hi)`, ignoring strings, chars, `"""`, and `/* */`.
     pub fun findLineComment(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires src.count <= 1_000_000_000 && lo <= hi && hi <= src.count
+        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
         ensures  result >= lo && result <= hi
     } {
         var i: usize = lo
         for i < hi invariant i >= lo && i <= hi limit hi - i {
-            let c: u8 = src[i]
-            if c == 34 || c == 39 {
-                i = FormatHelpers.scanQuotedLiteral(src, from: i, to: hi)
-            } else if c == 47 && i + 1 < hi && src[i + 1] == 47 {
-                return i
-            } else {
-                i += 1
-            }
+            let nxt: usize = FormatHelpers.scanNonCodeAt(src, at: i, to: hi)
+            if nxt > i { i = nxt }
+            else if src[i] == 47 && i + 1 < hi && src[i + 1] == 47 { return i }
+            else { i += 1 }
         }
         hi
     }
@@ -252,7 +423,7 @@ pub struct FormatHelpers {
         nxt < hi && (src[nxt] == 41 || src[nxt] == 93 || src[nxt] == 125)
     }
 
-    /// Returns `true` when code range `src[lo..hi)` contains a trailing comma before `)`, `]`, or `}` outside literals.
+    /// Returns `true` when code range `src[lo..hi)` contains a trailing comma before `)`, `]`, or `}` outside literals/comments.
     pub fun lineHasTrailingComma(_ src: Span<u8>, from lo: usize, to hi: usize) -> bool
     spec {
         effects no_alloc, no_recursion
@@ -260,12 +431,10 @@ pub struct FormatHelpers {
     } {
         var i: usize = lo
         for i < hi invariant i >= lo && i <= hi limit hi - i {
-            let c: u8 = src[i]
-            if c == 34 || c == 39 {
-                i = FormatHelpers.scanQuotedLiteral(src, from: i, to: hi)
-            } else if FormatHelpers.isTrailingCommaBeforeClose(src, at: i, to: hi) {
-                return true
-            } else { i += 1 }
+            let nxt: usize = FormatHelpers.scanNonCodeAt(src, at: i, to: hi)
+            if nxt > i { i = nxt }
+            else if FormatHelpers.isTrailingCommaBeforeClose(src, at: i, to: hi) { return true }
+            else { i += 1 }
         }
         false
     }
@@ -328,13 +497,12 @@ pub struct FormatHelpers {
         var i: usize = lo
         var prev: u8 = 0
         for i < hi invariant i >= lo && i <= hi && pos <= 900_000_000 limit hi - i {
-            let c: u8 = src[i]
-            if c == 34 || c == 39 {
-                let endQ: usize = FormatHelpers.scanQuotedLiteral(src, from: i, to: hi)
-                pos = FormatHelpers.clampPos(FormatHelpers.emitRange(src, from: i, to: endQ, mut out, at: pos))
-                prev = c
-                i = endQ
-            } else if FormatHelpers.isHorizSpace(c) {
+            let endSkip: usize = FormatHelpers.scanNonCodeAt(src, at: i, to: hi)
+            if endSkip > i {
+                pos = FormatHelpers.clampPos(FormatHelpers.emitRange(src, from: i, to: endSkip, mut out, at: pos))
+                prev = src[endSkip - 1]
+                i = endSkip
+            } else if FormatHelpers.isHorizSpace(src[i]) {
                 let np: usize = FormatHelpers.emitSpacedSpace(src, at: i, to: hi, prev: prev, mut out, at: pos)
                 if np > pos { prev = 32 }
                 pos = FormatHelpers.clampPos(np)
@@ -346,6 +514,7 @@ pub struct FormatHelpers {
                 }
                 i = FormatHelpers.skipRedundantVoid(src, at: i, to: hi)
             } else {
+                let c: u8 = src[i]
                 let np: usize = FormatHelpers.emitCodeByte(src, at: i, to: hi, prev: prev, stripComma: stripComma, mut out, at: pos)
                 prev = FormatHelpers.nextPrevAfterCode(c, oldPos: pos, newPos: np)
                 pos = FormatHelpers.clampPos(np)

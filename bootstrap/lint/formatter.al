@@ -2,6 +2,7 @@
 proven mod al.bootstrap.lint.formatter
 
 use bootstrap.lint.format_helpers
+use bootstrap.lint.format_semi
 use bootstrap.lint.style_directives
 
 /// Pure-`al` canonical source formatter (`AlFormatter`), unified with `AlStyleLinter` via shared `cfg: Span<u32>`.
@@ -18,84 +19,13 @@ pub struct AlFormatter {
         i
     }
 
-    private fun isTripleAt(_ src: Span<u8>, at i: usize, to hi: usize) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        requires src.count <= 200_000_000 && i <= hi && hi <= src.count
-    } {
-        i + 2 < hi && src[i] == 34 && src[i + 1] == 34 && src[i + 2] == 34
-    }
-
-    /// Scans `src[lo..hi)` for `"""` toggles, stopping at `//` comments and skipping single-line literals.
-    pub fun scanTripleQuotes(_ src: Span<u8>, from lo: usize, to hi: usize, mut state: Span<usize>)
-    spec {
-        effects no_alloc, no_recursion
-        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && state.count >= 10
-    } {
-        var i: usize = lo
-        for i < hi invariant i >= lo && i <= hi limit hi - i {
-            let c: u8 = src[i]
-            if i + 2 < hi && c == 34 && src[i + 1] == 34 && src[i + 2] == 34 {
-                state[2] = state[2] == 0 ? 1 : 0
-                i += 3
-            } else if state[2] == 0 && (c == 34 || c == 39) {
-                i = FormatHelpers.scanQuotedLiteral(src, from: i, to: hi)
-            } else { i += 1 }
-        }
-    }
-
-    /// Scans `src[lo..hi)` for `/*` and `*/` outside string/char literals, updating `state[3]` (`inBlockComment`).
-    pub fun scanBlockCommentToggle(_ src: Span<u8>, from lo: usize, to hi: usize, mut state: Span<usize>)
-    spec {
-        effects no_alloc, no_recursion
-        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && state.count >= 10
-    } {
-        var i: usize = lo
-        for i + 1 < hi invariant i >= lo && i <= hi limit hi - i {
-            let c0: u8 = src[i]
-            let c1: u8 = src[i + 1]
-            if state[3] != 0 {
-                if c0 == 42 && c1 == 47 {
-                    state[3] = 0
-                    i += 2
-                } else { i += 1 }
-            } else if c0 == 34 || c0 == 39 {
-                i = FormatHelpers.scanQuotedLiteral(src, from: i, to: hi)
-            } else if c0 == 47 && c1 == 47 { return }
-            else if c0 == 47 && c1 == 42 {
-                state[3] = 1
-                i += 2
-            }
-            else { i += 1 }
-        }
-    }
-
-    private fun applyDelimiterByte(_ c: u8, mut state: Span<usize>)
-    spec {
-        effects no_alloc, no_recursion
-        requires state.count >= 10
-    } {
-        if c == 123 { state[0] = state[0] < 64 ? state[0] + 1 : 64 }
-        else if c == 125 { if state[0] > 0 { state[0] -= 1 } }
-        else if c == 40 || c == 91 { state[1] = state[1] < 64 ? state[1] + 1 : 64 }
-        else if c == 41 || c == 93 { if state[1] > 0 { state[1] -= 1 } }
-    }
-
     /// Updates `state[0]` (`braceDepth`) and `state[1]` (`parenDepth`) across code range `src[lo..hi)`.
     pub fun updateDepths(_ src: Span<u8>, from lo: usize, to hi: usize, mut state: Span<usize>)
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && state.count >= 10
     } {
-        var i: usize = lo
-        for i < hi invariant i >= lo && i <= hi limit hi - i {
-            let c: u8 = src[i]
-            if c == 34 || c == 39 { i = FormatHelpers.scanQuotedLiteral(src, from: i, to: hi) }
-            else {
-                AlFormatter.applyDelimiterByte(c, mut state)
-                i += 1
-            }
-        }
+        FormatSemi.updateDepths(src, from: lo, to: hi, mut state)
     }
 
     private fun clampPos(_ v: usize) -> usize
@@ -180,13 +110,16 @@ pub struct AlFormatter {
         requires src.count <= 200_000_000 && tLo <= tHi && tHi <= src.count && state.count >= 10 && indentWidth >= 1 && indentWidth <= 8 && startPos <= 500_000_000
         ensures  result <= 500_000_000
     } {
-        let spaces: usize = AlFormatter.computeLineSpaces(src, from: tLo, to: tHi, state, indentWidth: indentWidth)
-        var pos: usize = AlFormatter.clampPos(FormatHelpers.emitSpaces(mut out, at: startPos, count: spaces))
         let cmtAt: usize = FormatHelpers.findLineComment(src, from: tLo, to: tHi)
         let rawCodeHi: usize = FormatHelpers.trimEnd(src, from: tLo, to: cmtAt)
+        let cFlags: u32 = ((flags & 64) != 0 ? 1 : 0) | ((flags & 128) != 0 ? 2 : 0)
+        if (flags & 2) != 0 && FormatHelpers.lineHasSemicolon(src, from: tLo, to: rawCodeHi) {
+            return FormatSemi.emitSplitSemiLine(src, from: tLo, to: rawCodeHi, cmtAt: cmtAt, tHi: tHi, mut state, indentWidth: indentWidth, cFlags: cFlags, mut out, at: startPos)
+        }
+        let spaces: usize = AlFormatter.computeLineSpaces(src, from: tLo, to: tHi, state, indentWidth: indentWidth)
+        var pos: usize = AlFormatter.clampPos(FormatHelpers.emitSpaces(mut out, at: startPos, count: spaces))
         let codeHi: usize = AlFormatter.trimCodeTrailingSemi(src, from: tLo, to: rawCodeHi, stripSemi: (flags & 2) != 0)
         if codeHi > tLo {
-            let cFlags: u32 = ((flags & 64) != 0 ? 1 : 0) | ((flags & 128) != 0 ? 2 : 0)
             pos = AlFormatter.clampPos(FormatHelpers.emitSpacedCode(src, from: tLo, to: codeHi, mut out, at: pos, codeFlags: cFlags))
             if cmtAt < tHi { pos = AlFormatter.clampPos(FormatHelpers.emitByte(mut out, at: pos, 32)) }
         }
@@ -216,8 +149,7 @@ pub struct AlFormatter {
         let endIdx: usize = isTriple ? hi : FormatHelpers.trimEnd(src, from: lo, to: hi)
         var pos: usize = AlFormatter.clampPos(FormatHelpers.emitRange(src, from: lo, to: endIdx, mut out, at: startPos))
         pos = AlFormatter.clampPos(FormatHelpers.emitByte(mut out, at: pos, 10))
-        if isTriple { AlFormatter.scanTripleQuotes(src, from: lo, to: endIdx, mut state) }
-        else { AlFormatter.scanBlockCommentToggle(src, from: lo, to: endIdx, mut state) }
+        FormatHelpers.scanMultilineState(src, from: lo, to: endIdx, mut state, tqSlot: 2, bcSlot: 3)
         state[5] = 0
         state[6] = 1
         pos
@@ -228,8 +160,7 @@ pub struct AlFormatter {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= tLo && tLo <= codeHi && codeHi <= cleanHi && cleanHi <= src.count && state.count >= 10 && startPos <= 500_000_000
     } {
-        AlFormatter.scanTripleQuotes(src, from: tLo, to: codeHi, mut state)
-        AlFormatter.scanBlockCommentToggle(src, from: tLo, to: codeHi, mut state)
+        FormatHelpers.scanMultilineState(src, from: tLo, to: codeHi, mut state, tqSlot: 2, bcSlot: 3)
         var pos: usize = AlFormatter.clampPos(FormatHelpers.emitRange(src, from: lo, to: cleanHi, mut out, at: startPos))
         pos = AlFormatter.clampPos(FormatHelpers.emitByte(mut out, at: pos, 10))
         AlFormatter.updateDepths(src, from: tLo, to: codeHi, mut state)
@@ -284,8 +215,7 @@ pub struct AlFormatter {
         }
         let p1: usize = AlFormatter.flushImportsIfAny(src, mut impStarts, mut impEnds, mut state, mut out, at: startPos)
         let p2: usize = AlFormatter.clampPos(AlFormatter.emitPendingBlanks(mut state, maxBlanks: maxBlanks, noBraceBlanks: (flags & 4) != 0, startsClose: src[tLo] == 125, mut out, at: p1))
-        AlFormatter.scanTripleQuotes(src, from: tLo, to: codeHi, mut state)
-        AlFormatter.scanBlockCommentToggle(src, from: tLo, to: codeHi, mut state)
+        FormatHelpers.scanMultilineState(src, from: tLo, to: codeHi, mut state, tqSlot: 2, bcSlot: 3)
         AlFormatter.formatNormalLine(src, from: tLo, to: tHi, mut state, indentWidth: AlFormatter.resolveIndentWidth(cfg[0]), flags: flags, mut out, at: p2)
     }
 
