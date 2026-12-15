@@ -411,5 +411,22 @@ struct AlLinterDirectiveTests {
         let eofViol = AlLinter.lint(source: eofDisable, module: try Parser.parse(eofDisable))
         #expect(eofViol.contains { $0.rule == "naming_convention" })
         #expect(eofViol.contains { $0.rule == "function_length" })
+
+        // RT-16 LOW: parameter named `spec` (`pub fun big2(_ spec: u64) -> u64 { ... }`) MUST NOT
+        // trick `FnScanState` into treating the function body `{` as a `spec { ... }` block!
+        let specParam = """
+            mod probe.rt16_specparam
+            // style:disable:next lint function_body_length -- legit fn1
+            pub fun big1() -> u64 {
+            \(fnBody)
+                0
+            }
+            pub fun big2(_ spec: u64) -> u64 {
+            \(fnBody)
+                spec
+            }
+            """
+        let spViol = AlLinter.lint(source: specParam, module: try Parser.parse(specParam))
+        #expect(spViol.contains { $0.rule == "function_length" })
     }
 }

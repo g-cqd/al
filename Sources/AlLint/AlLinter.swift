@@ -146,6 +146,8 @@ public enum AlLinter {
                     handleOpenBrace()
                 } else if ch == "}" {
                     handleCloseBrace()
+                } else if ch != " " && ch != "\t" && ch != "\r" {
+                    pendingSpecKeyword = false
                 }
             }
             flushWord(&word)
@@ -153,8 +155,8 @@ public enum AlLinter {
 
         private mutating func flushWord(_ word: inout String) {
             guard !word.isEmpty else { return }
-            if inFn && !fnHasBodyBrace && !inSpecBlock && word == "spec" {
-                pendingSpecKeyword = true
+            if inFn && !fnHasBodyBrace && !inSpecBlock {
+                pendingSpecKeyword = (word == "spec")
             }
             word.removeAll(keepingCapacity: true)
         }
