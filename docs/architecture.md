@@ -75,12 +75,12 @@ Every stage is built for fast feedback while you code and maximum speed when you
 
 | Stage | What It Does | Why It Matters |
 | --- | --- | --- |
-| **SIMD Lexer** | Scans UTF-8 in 64-byte chunks (NEON / AVX2 / WASM128) into compact 64-bit tokens | >3 GB/s lexing; 22 keywords fit in one 64-bit register |
-| **Parallel Parser** | Indexes `{ ... }` spans up front, enforces `a<T>` vs `a < b` spacing, and parses function bodies across all CPU cores (with Stage-3 custom-operator folding) | <2 ms incremental re-parse, zero backtracking |
-| **Type & Memory Checker** | Bidirectional `O(N)` inference (no ad-hoc overloads), `Free`/`Linear` kinds, branded `Arena`s + `Rooted<T>`, immutable `Shared<T>`, Tree Borrows `yield mut` | No GC pauses, no retain cycles, no `<'a>` lifetimes |
-| **Verifier** | Decidable 32-bit-portable `QF_BV` (`FormalSAT`) + `<5k`-LOC `LeanKernel` (`#derive` laws) + `IC3` actor checker; strict 2-phase `#` staging | Proofs hold identically on `wasm32` and `arm64`, immune to SMT timeouts |
-| **3-Lane Backend** | **Lane 1:** Direct ARM64+NEON (`CSDB`), x86-64+AVX2 (`LFENCE`) & binary WASM; **Lane 2:** Direct LLVM IR (`.ll` with `noalias`); **Lane 3:** C/Swift/WIT FFI | `<15 ms` hot reload & unbreakable CT + every LLVM architecture |
-| **Linking & Packages** | Direct Mach-O/ELF64 `.o` emitters, `.a` static archives, `al.toml` workspaces & per-dependency effect sandboxing (`allow_effects`, `min_policy`), built-in dependency graph checker & cycle detector (`al pkg check` / `tree` / `init`), `.al-cache/` & `al.lock` | Zero supply-chain ambient authority, explicit cycle diagnostics & O(1) cached builds & proofs |
+| **Pure-`al` Lexer (`CAlBootstrap` + `AlLex`)** | Compiles `bootstrap/lexer/*.al` (formally verified via `FormalSAT`) into dense 64-bit packed tokens with adaptive buffer allocation | Zero hand-written C shims; exact token layout shared by Stage-0 and `al_pure` |
+| **Iterative Parser (`AlParse`)** | Recursion-free heap-stack Pratt expression & block parser with `O(n)` pre-scan nesting/chain caps (`{`, `[`, `(`, `<`, unary, `.member`, `?`) and `a<T>` vs `a < b` disambiguation | Safe on 512 KB LSP/cooperative stacks; rejects 5000-deep adversarial inputs cleanly |
+| **Type, Ownership & IFC Checker (`AlCheck`)** | Static type checking, tagged optionals (`T?`/`nil`/`??`/`if let`/`guard let`), verified refinement subtypes (`type T = Base where P`), `linear` RAII + `HeapOwnership` + `.utf8` borrow-generation tracking, `local struct`, 4-bit `secret`/`untrusted` IFC, transitive `effects` (`no_alloc`/`no_recursion`/`unsafe`/`constant_time`/`io<Cap>`) | No GC pauses, no retain cycles, no UAF/double-free, compile-time taint & CT enforcement |
+| **Formal Verifier (`AlVerify`)** | Tier-0 `AbstractBV` (`tnum` + `Pentagon`) + `SMTTermGraph` + `FormalSAT` (`AemiFormal` QF_ABV + RUP/LRAT proof checking) + `IC3` protocol verification + `SpecSat` vacuity checks + parallel per-function verification | Discharges bounds, overflow, division-by-zero, refinement & postcondition obligations with content-addressed `ProofCache` |
+| **3-Target Backend (`AlEmitLLVM`, `AlEmitC`, `AlEmitMetal`)** | **LLVM:** Direct in-process LLVM (`libLLVM.dylib` + ORC LLJIT + native host CPU/LSE/SHA3 + VellSSLH/DMP CT auditor); **C11:** Freestanding strict `-std=c11 -Wall -Wextra -Werror` (`AlEmitC` + `AlBindgenSwift`); **Metal/AGX:** Direct AIR with CuTe XOR-swizzled `[2048 x half]` threadgroup SRAM | Native `-O3` ARM64/x86-64/WASM speed, Swift 6 interop, Apple Silicon GPU/ANE kernels, and `<15 ms` ORC hot reload |
+| **Self-Hosting & Packages (`bootstrap/`, `AlPackage`)** | 100% pure-`al` `al_pure` compiler (54 transitive modules, zero `.c`/`.h` shims, `SemIR` pipeline + Wheeler DDC fixed point), `al.toml` workspaces, post-resolution `CapabilityAudit` + `CapabilitySATSolver`, `TarjanSCC` cycle detection, SHA-256 `BuildCache` & `al.lock` | Zero supply-chain ambient authority, path/symlink containment, bit-identical self-hosted builds |
 
 ## Build & Adoption Roadmap
 
@@ -94,15 +94,15 @@ Full value semantics, `linear` resources, effect-polymorphic protocols with chec
 
 ### Phase 2 · Branded `Arena`s, Structured Concurrency & Session-Typed Actors
 
-Per-actor branded `Arena`s (`Ref<arena.Id, T>`), `O(1)` zero-copy `Rooted<T>` transfers, value-returning concurrent `async let` / `await`, non-reentrant `atomic` turns, `on_fault` linear cleanup hooks, and built-in `AemiFormal.Symbolic` IC3 actor protocol verification.
+Per-actor `BumpArena`s with `Rooted<T>` handles, value-returning concurrent `async let` / `await` and `TaskGroup`, per-instance actor locking, `Mutex<T>.withLock` unwind safety, `defer on_err` linear cleanup hooks, and built-in `AemiFormal.Symbolic` IC3 actor protocol verification.
 
 ### Phase 3 · Native Compiled Hot Reload
 
-Content-addressed schemas, 2-generation monomorphic `seam` dispatch tables (`0` cycles under `--freeze`), `<15 ms` patching on Apple Silicon (`MAP_JIT`) and WebAssembly (`call_indirect`), and verified `migrate` lenses.
+Content-addressed `HotReloadSchema` (covering structs including `packed`, enums, and actors), Mutex-synchronized `SeamDispatchTable` with retired JIT session retention (`0` cycles under `--freeze`), `<15 ms` patching on Apple Silicon via LLVM ORC LLJIT, and verified `migrate` lenses.
 
 ### Phase 4 · GPU / AMX Schedules, Direct OS ABI & Self-Hosting
 
-Pure-`al` POSIX file I/O, TCP + `kqueue`, direct `objc_msgSend` Apple Silicon Metal Unified Memory compute, checked schedules for Metal, Apple AMX, SVE2, and AVX-512, and fixed-point self-hosting of the 11-file verified `al1` compiler (`AlLexer`, `AlParser`, `ModuleChecker`, `Arm64Emitter`).
+Pure-`al` POSIX file I/O, TCP + `kqueue`, direct Apple Silicon Metal AIR with CuTe XOR-swizzled SRAM, and bit-identical fixed-point self-hosting of the 54-module pure-`al` `al_pure` compiler (zero `.c`/`.h` shims in `bootstrap/`, verified via Wheeler DDC).
 
 ### Phase 5 · Built-in Dependency Checker, Cycle Detection & Package Management
 

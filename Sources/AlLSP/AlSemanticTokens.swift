@@ -1,7 +1,8 @@
 internal import AlLex
 
 /// Produces LSP `textDocument/semanticTokens/full` delta-encoded token arrays (`[dLine, dChar, len, type, mods]`)
-/// directly from `AlLex.Lexer` so VS Code highlights `al` keywords, types, specs, numbers, and strings accurately.
+/// directly from `AlLex.Lexer` using **UTF-16 code units** (RFC / LSP 3.17 §3.1.1) and splitting
+/// multiline tokens (e.g. `"""..."""` string literals) per line so editors never shift highlights on non-ASCII text!
 public enum AlSemanticTokens {
     /// Legend matching `semanticTokensProvider.legend.tokenTypes`.
     public static let tokenTypes: [String] = [
@@ -33,14 +34,31 @@ public enum AlSemanticTokens {
                     source: bytes
                 )
             else { continue }
-
             guard AlLSPContracts.isValidSemanticTokenType(typeIdx) else { continue }
-            let (line, col) = lineAndColumn(offset: Int(tok.offset), lineStarts: lineStarts)
-            let dLine = AlLSPContracts.semanticDeltaLine(line: line, prevLine: prevLine)
-            let dCol = AlLSPContracts.semanticDeltaColumn(deltaLine: dLine, col: col, prevCol: prevCol)
-            data.append(contentsOf: [dLine, dCol, Int(tok.length), typeIdx, 0])
-            prevLine = line
-            prevCol = col
+
+            let tokStart = Int(tok.offset)
+            let tokEnd = min(tokStart + Int(tok.length), bytes.count)
+            guard tokStart < tokEnd else { continue }
+
+            // Split multiline tokens line-by-line and measure every column & length in UTF-16 code units!
+            var segStart = tokStart
+            while segStart < tokEnd {
+                var segEnd = segStart
+                while segEnd < tokEnd && bytes[segEnd] != 0x0A { segEnd += 1 }
+                if segEnd > segStart {
+                    let (line, lineByteStart) = lineAndByteStart(offset: segStart, lineStarts: lineStarts)
+                    let colUTF16 = utf16Count(bytes[lineByteStart ..< segStart])
+                    let lenUTF16 = utf16Count(bytes[segStart ..< segEnd])
+                    if lenUTF16 > 0 {
+                        let dLine = AlLSPContracts.semanticDeltaLine(line: line, prevLine: prevLine)
+                        let dCol = AlLSPContracts.semanticDeltaColumn(deltaLine: dLine, col: colUTF16, prevCol: prevCol)
+                        data.append(contentsOf: [dLine, dCol, lenUTF16, typeIdx, 0])
+                        prevLine = line
+                        prevCol = colUTF16
+                    }
+                }
+                segStart = segEnd + 1
+            }
         }
         return data
     }
@@ -52,7 +70,7 @@ public enum AlSemanticTokens {
     private static let contextualKeywords: Set<String> = [
         "break", "continue", "secret", "linear", "protocol", "extend", "session", "actor", "global", "async", "await",
         "suite", "test", "serialized", "native", "private", "package", "move", "isolated", "concurrent", "nonisolated",
-        "throws", "throw", "try", "do", "catch"
+        "throws", "throw", "try", "do", "catch", "guard", "while", "const", "local"
     ]
 
     private static func tokenTypeIndex(for tok: Token, next: Token?, source: [UInt8]) -> Int? {
@@ -96,13 +114,29 @@ public enum AlSemanticTokens {
         return starts
     }
 
-    private static func lineAndColumn(offset: Int, lineStarts: [Int]) -> (Int, Int) {
+    private static func lineAndByteStart(offset: Int, lineStarts: [Int]) -> (Int, Int) {
         var lo = 0
         var hi = lineStarts.count - 1
         while lo < hi {
             let mid = (lo + hi + 1) / 2
             if lineStarts[mid] <= offset { lo = mid } else { hi = mid - 1 }
         }
-        return (lo, offset - lineStarts[lo])
+        return (lo, lineStarts[lo])
+    }
+
+    /// Counts UTF-16 code units in a UTF-8 byte slice in O(n) without heap allocation:
+    /// ASCII / 2-byte / 3-byte UTF-8 scalars = 1 UTF-16 unit; 4-byte UTF-8 scalars (emoji) = 2 UTF-16 units!
+    static func utf16Count(_ slice: ArraySlice<UInt8>) -> Int {
+        var units = 0
+        for b in slice {
+            if b < 0x80 {
+                units += 1
+            } else if b >= 0xF0 {
+                units += 2
+            } else if b >= 0xC0 {
+                units += 1
+            }
+        }
+        return units
     }
 }

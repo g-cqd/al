@@ -59,11 +59,16 @@ jobs:
         run: .build/release/al test stdlib/
       - name: Proof and test coverage report
         run: .build/release/al coverage stdlib/
-      - name: Build and run 16-file pure-al self-hosted compiler
+      - name: Verify CAlBootstrap seed matches bootstrap/*.al (zero drift)
+        run: |
+          .build/release/al selfhost regen-seed
+          git diff --exit-code Sources/CAlBootstrap/
+      - name: Build and verify pure-al self-hosted compiler (54-file fixed point)
         run: |
           .build/release/al selfhost build
           .build/release/al selfhost check bootstrap/lexer/token.al
           .build/release/al selfhost lint bootstrap/lint/linter.al
+          ./bootstrap/selfhost_verify.sh
       - name: Check workspace packages (SARIF)
         run: |
           .build/release/al pkg check examples/hello-project --format sarif

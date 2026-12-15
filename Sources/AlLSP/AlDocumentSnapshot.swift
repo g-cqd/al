@@ -42,11 +42,37 @@ public struct AlDocumentSnapshot: Sendable {
     public let diagnostics: [Diagnostic]
     public let symbols: [AlSymbolInfo]
 
+    public init(
+        uri: DocumentURI,
+        lines: [String],
+        diagnostics: [Diagnostic],
+        symbols: [AlSymbolInfo]
+    ) {
+        self.uri = uri
+        self.lines = lines
+        self.diagnostics = diagnostics
+        self.symbols = symbols
+    }
+
+    /// Converts an LSP UTF-16 `character` offset into the corresponding Swift `String.Index` on `line`.
+    private static func stringIndex(in line: String, utf16Character: Int) -> String.Index {
+        let clamped = max(0, min(utf16Character, line.utf16.count))
+        let u16Idx = line.utf16.index(line.utf16.startIndex, offsetBy: clamped)
+        return u16Idx.samePosition(in: line)
+            ?? line.index(before: line.endIndex)
+    }
+
+    private static func charIndex(in line: String, utf16Character: Int) -> Int {
+        let sIdx = stringIndex(in: line, utf16Character: utf16Character)
+        return line.distance(from: line.startIndex, to: sIdx)
+    }
+
     public func word(at position: Position) -> String? {
         guard position.line >= 0, position.line < lines.count else { return nil }
-        let chars = Array(lines[position.line])
+        let line = lines[position.line]
+        let chars = Array(line)
         guard !chars.isEmpty else { return nil }
-        let pos = min(max(position.character, 0), chars.count - 1)
+        let pos = min(max(Self.charIndex(in: line, utf16Character: position.character), 0), chars.count - 1)
         func isWordChar(_ ch: Character) -> Bool { ch.isLetter || ch.isNumber || ch == "_" }
         var idx = pos
         if !isWordChar(chars[idx]), idx > 0, isWordChar(chars[idx - 1]) { idx -= 1 }
@@ -61,9 +87,10 @@ public struct AlDocumentSnapshot: Sendable {
     /// Returns `"Owner.member"` when the cursor sits on `member` preceded by `Owner.`.
     public func qualifiedWord(at position: Position) -> String? {
         guard position.line >= 0, position.line < lines.count else { return nil }
-        let chars = Array(lines[position.line])
+        let line = lines[position.line]
+        let chars = Array(line)
         guard !chars.isEmpty else { return nil }
-        let pos = min(max(position.character, 0), chars.count - 1)
+        let pos = min(max(Self.charIndex(in: line, utf16Character: position.character), 0), chars.count - 1)
         func isWordChar(_ ch: Character) -> Bool { ch.isLetter || ch.isNumber || ch == "_" }
         var idx = pos
         if !isWordChar(chars[idx]), idx > 0, isWordChar(chars[idx - 1]) { idx -= 1 }
@@ -90,7 +117,8 @@ public struct AlDocumentSnapshot: Sendable {
     public func dotCompletionOwner(at position: Position) -> String? {
         guard position.line >= 0, position.line < lines.count else { return nil }
         let line = lines[position.line]
-        let prefix = String(line.prefix(max(0, position.character)))
+        let cut = Self.stringIndex(in: line, utf16Character: position.character)
+        let prefix = String(line[..<cut])
         guard let dotIdx = prefix.lastIndex(of: ".") else { return nil }
         let afterDot = prefix[prefix.index(after: dotIdx)...]
         guard afterDot.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" }) else { return nil }
@@ -105,7 +133,9 @@ public struct AlDocumentSnapshot: Sendable {
     /// Extracts `(callee, activeParameterIndex)` when the cursor is inside a `callee(arg0, arg1` call.
     public func callContext(at position: Position) -> (callee: String, activeParameter: Int)? {
         guard position.line >= 0, position.line < lines.count else { return nil }
-        let prefix = Array(lines[position.line].prefix(max(0, position.character)))
+        let line = lines[position.line]
+        let cut = Self.stringIndex(in: line, utf16Character: position.character)
+        let prefix = Array(line[..<cut])
         var depth = 0
         var commas = 0
         var openIdx: Int?

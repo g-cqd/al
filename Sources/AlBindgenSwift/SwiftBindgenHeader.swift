@@ -54,8 +54,13 @@ public enum SwiftBindgenHeader {
         if !useCABIThunks {
             h += """
                 typedef struct { uint8_t *ptr; size_t count; } al_span_u8;
+                typedef struct { uint16_t *ptr; size_t count; } al_span_u16;
                 typedef struct { uint32_t *ptr; size_t count; } al_span_u32;
+                typedef struct { int32_t *ptr; size_t count; } al_span_i32;
                 typedef struct { uint64_t *ptr; size_t count; } al_span_u64;
+                typedef struct { int64_t *ptr; size_t count; } al_span_i64;
+                typedef struct { float *ptr; size_t count; } al_span_f32;
+                typedef struct { double *ptr; size_t count; } al_span_f64;
 
                 """
         }
@@ -120,11 +125,17 @@ public enum SwiftBindgenHeader {
     }
 
     private static func emitEnumHeader(_ ed: EnumDecl) -> String {
+        let hasPayload = ed.cases.contains { !$0.payload.isEmpty }
         var out = "typedef enum : uint8_t {\n"
         for (idx, c) in ed.cases.enumerated() {
             out += "    al_\(ed.name)_\(c.name) = \(idx),\n"
         }
-        out += "} al_\(ed.name)_t;\n\n"
+        out += "} al_\(ed.name)_tag_t;\n"
+        if !hasPayload {
+            out += "typedef al_\(ed.name)_tag_t al_\(ed.name)_t;\n\n"
+            return out
+        }
+        out += "typedef struct {\n    al_\(ed.name)_tag_t tag;\n    uint64_t payload;\n} al_\(ed.name)_t;\n\n"
         return out
     }
 
@@ -217,8 +228,13 @@ public enum SwiftBindgenHeader {
 
     static func cSpanStructName(_ elem: AlType) -> String {
         switch elem.unwrappedSecret {
-            case .u64, .i64, .usize: return "al_span_u64"
-            case .u32, .i32: return "al_span_u32"
+            case .u16: return "al_span_u16"
+            case .u32: return "al_span_u32"
+            case .i32: return "al_span_i32"
+            case .u64, .usize: return "al_span_u64"
+            case .i64: return "al_span_i64"
+            case .f32: return "al_span_f32"
+            case .f64: return "al_span_f64"
             default: return "al_span_u8"
         }
     }

@@ -99,15 +99,6 @@ public enum SwiftBindgenWrapper {
         """
     }
 
-    private static func emitSwiftEnum(_ ed: EnumDecl) -> String {
-        var out = "public enum \(ed.name): UInt8, Error, Sendable, Equatable {\n"
-        for (idx, c) in ed.cases.enumerated() {
-            out += "    case \(c.name) = \(idx)\n"
-        }
-        out += "}\n\n"
-        return out
-    }
-
     private static func emitSwiftStruct(sd: StructDecl, layout: StructLayout, ctx: FnEmitContext) -> String {
         let hasFields =
             !layout.fields.isEmpty && layout.fields.allSatisfy { SwiftBindgenHeader.cScalarType($0.type) != nil }
@@ -221,17 +212,35 @@ public enum SwiftBindgenWrapper {
             let paramPrefix = label == p.name ? p.name : "\(label) \(p.name)"
             if case .span(let elem) = ty.unwrappedSecret {
                 guard let sElem = swiftScalarType(elem) else { return nil }
-                let bufTy = p.mode == .mut ? "UnsafeMutableBufferPointer<\(sElem)>" : "UnsafeBufferPointer<\(sElem)>"
-                swiftParams.append("\(paramPrefix): \(bufTy)")
-                if ctx.useCABIThunks {
-                    cCallArgs.append("\(p.name).baseAddress")
-                    cCallArgs.append("Int(\(p.name).count)")
+                let isSecretByteSpan = (ty.isSecret || elem.isSecret) && elem.unwrappedSecret == .u8 && p.mode != .mut
+                if isSecretByteSpan {
+                    // Wire `AlSecretBytes` (~Copyable zeroizing buffer) for `secret Span<u8>` parameters!
+                    swiftParams.append("\(paramPrefix): borrowing AlSecretBytes")
+                    setupLines.append(
+                        "let \(p.name)_copy = AlSecretBytes(copying: \(p.name).withUnsafeBytes { Array($0) })"
+                    )
+                    if ctx.useCABIThunks {
+                        cCallArgs.append("\(p.name)_copy.withUnsafeBytes { $0.baseAddress }")
+                        cCallArgs.append("Int(\(p.name)_copy.count)")
+                    } else {
+                        cCallArgs.append(
+                            "al_span_u8(ptr: UnsafeMutablePointer(mutating: \(p.name)_copy.withUnsafeBytes { $0.baseAddress }), count: \(p.name)_copy.count)"
+                        )
+                    }
                 } else {
-                    let spanC = SwiftBindgenHeader.cSpanStructName(elem)
-                    let baseExpr =
-                        p.mode == .mut
-                        ? "\(p.name).baseAddress" : "UnsafeMutablePointer(mutating: \(p.name).baseAddress)"
-                    cCallArgs.append("\(spanC)(ptr: \(baseExpr), count: \(p.name).count)")
+                    let bufTy =
+                        p.mode == .mut ? "UnsafeMutableBufferPointer<\(sElem)>" : "UnsafeBufferPointer<\(sElem)>"
+                    swiftParams.append("\(paramPrefix): \(bufTy)")
+                    if ctx.useCABIThunks {
+                        cCallArgs.append("\(p.name).baseAddress")
+                        cCallArgs.append("Int(\(p.name).count)")
+                    } else {
+                        let spanC = SwiftBindgenHeader.cSpanStructName(elem)
+                        let baseExpr =
+                            p.mode == .mut
+                            ? "\(p.name).baseAddress" : "UnsafeMutablePointer(mutating: \(p.name).baseAddress)"
+                        cCallArgs.append("\(spanC)(ptr: \(baseExpr), count: \(p.name).count)")
+                    }
                 }
             } else if let sName = SwiftBindgenHeader.structName(ty), ctx.checked.structLayouts[sName] != nil {
                 guard ctx.useCABIThunks else { return nil }
@@ -302,6 +311,56 @@ public enum SwiftBindgenWrapper {
 }
 
 extension SwiftBindgenWrapper {
+    private static func emitSwiftEnum(_ ed: EnumDecl) -> String {
+        let hasPayload = ed.cases.contains { !$0.payload.isEmpty }
+        if !hasPayload {
+            var out = "public enum \(ed.name): UInt8, Error, Sendable, Equatable {\n"
+            for (idx, c) in ed.cases.enumerated() {
+                out += "    case \(c.name) = \(idx)\n"
+            }
+            out += "}\n\n"
+            return out
+        }
+        var out = "public enum \(ed.name): Error, Sendable, Equatable {\n"
+        for c in ed.cases {
+            if c.payload.isEmpty {
+                out += "    case \(c.name)\n"
+            } else {
+                let fields = c.payload
+                    .map { field -> String in
+                        let st = swiftScalarTypeFromExpr(field.type) ?? "UInt64"
+                        if let lbl = field.label { return "\(lbl): \(st)" }
+                        return st
+                    }
+                    .joined(separator: ", ")
+                out += "    case \(c.name)(\(fields))\n"
+            }
+        }
+        out += "}\n\n"
+        return out
+    }
+
+    private static func swiftScalarTypeFromExpr(_ ty: TypeExpr) -> String? {
+        switch ty {
+            case .secret(let i), .untrusted(let i): return swiftScalarTypeFromExpr(i)
+            case .named(let n, _):
+                switch n {
+                    case "bool": return "Bool"
+                    case "u8": return "UInt8"
+                    case "u16": return "UInt16"
+                    case "u32": return "UInt32"
+                    case "i32": return "Int32"
+                    case "u64": return "UInt64"
+                    case "i64": return "Int64"
+                    case "usize": return "Int"
+                    case "f32": return "Float"
+                    case "f64": return "Double"
+                    default: return n
+                }
+            default: return nil
+        }
+    }
+
     private static func swiftScalarType(_ ty: AlType) -> String? {
         switch ty.unwrappedSecret {
             case .bool: return "Bool"
