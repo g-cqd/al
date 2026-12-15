@@ -123,6 +123,8 @@ pub struct Keccak: CryptographicDigest {
         var b = Span<u64>(capacity: 25)
         var c = Span<u64>(capacity: 5)
         for i in 0..24 { Keccak.round(mut a, mut b, mut c, rc: Keccak.roundConstant(i)) }
+        ConstantTime.wipe(mut b)
+        ConstantTime.wipe(mut c)
     }
 
     /// XORs `byte` into byte position `pos` (`< 200`) of the little-endian lane state.
@@ -176,6 +178,7 @@ pub struct Keccak: CryptographicDigest {
             o += take
             if o < outputLength { Keccak.permute(mut a) }
         }
+        ConstantTime.wipe(mut a)
     }
 
     /// SHA3-256 (FIPS 202): 32-byte digest of `msg[0..len]` into `out[0..32]`.

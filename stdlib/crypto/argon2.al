@@ -272,7 +272,9 @@ pub struct Argon2 {
         _ pwd: Span<u8>, _ salt: Span<u8>, _ secret: Span<u8>, _ ad: Span<u8>,
         memoryKib: u32, passes: u32, lanes: u32, variant: u32, threads: u32, mut tagOut: Span<u8>
     ) -> i32 {
-        if !Argon2.validParameters(memoryKib: memoryKib, passes: passes, lanes: lanes, tagLength: tagOut.count as u32) { return -1 }
+        if variant > 2 || !Argon2.validParameters(memoryKib: memoryKib, passes: passes, lanes: lanes, tagLength: tagOut.count as u32) {
+            return -1
+        }
         let dit: u64 = ConstantTime.begin_timing_safe()
         let laneLength: u32 = Argon2.laneLength(memoryKib: memoryKib, lanes: lanes)
         let totalWords: usize = (lanes as usize) * (laneLength as usize) * 128
@@ -286,6 +288,7 @@ pub struct Argon2 {
             }
         }
         Argon2.finalizeTag(mem, lanes: lanes, laneLength: laneLength, mut tagOut)
+        ConstantTime.wipe(mut mem)
         HeapBuf.munmap_u64(mem); ConstantTime.end_timing_safe(dit)
         0
     }

@@ -136,6 +136,7 @@ pub struct X25519 {
             for i in 0..5 { cur[i] = nxt[i] }
         }
         for i in 0..5 { out[i] = cur[i] }
+        ConstantTime.wipe(mut cur); ConstantTime.wipe(mut nxt)
     }
 
     /// Constant-time modular inversion `z^(p - 2) = z^(2^255 - 21) mod p` via standard 254-sq + 11-mul addition chain.
@@ -158,6 +159,9 @@ pub struct X25519 {
         X25519.feSquareN(z2p100, rounds: 100, mut t0); X25519.feMul(t0, z2p100, mut t1)
         X25519.feSquareN(t1, rounds: 50, mut t0); X25519.feMul(t0, z2p50, mut t1)
         X25519.feSquareN(t1, rounds: 5, mut t0); X25519.feMul(t0, z11, mut out)
+        ConstantTime.wipe(mut z2); ConstantTime.wipe(mut z9); ConstantTime.wipe(mut z11)
+        ConstantTime.wipe(mut t0); ConstantTime.wipe(mut t1); ConstantTime.wipe(mut z2p5)
+        ConstantTime.wipe(mut z2p10); ConstantTime.wipe(mut z2p20); ConstantTime.wipe(mut z2p50); ConstantTime.wipe(mut z2p100)
     }
 
     private fun cswap(swap: u64, mut a: Span<u64>, mut b: Span<u64>)
@@ -189,6 +193,9 @@ pub struct X25519 {
         X25519.feMul(x1, d, mut z3); X25519.feMul(aa, bb, mut x2)
         X25519.feMulA24(e, mut tmp); X25519.feAdd(aa, tmp, mut d)
         X25519.feMul(e, d, mut z2)
+        ConstantTime.wipe(mut a); ConstantTime.wipe(mut aa); ConstantTime.wipe(mut b); ConstantTime.wipe(mut bb)
+        ConstantTime.wipe(mut e); ConstantTime.wipe(mut c); ConstantTime.wipe(mut d)
+        ConstantTime.wipe(mut da); ConstantTime.wipe(mut cb); ConstantTime.wipe(mut tmp)
     }
 
     /// Computes RFC 7748 X25519 scalar multiplication `out32 = X25519(scalar32, uCoord32)`.
@@ -224,6 +231,8 @@ pub struct X25519 {
         X25519.feMul(x2, z2Inv, mut tmp)
         X25519.encodeField(tmp, mut out32)
         ConstantTime.wipe(mut k)
+        ConstantTime.wipe(mut x1); ConstantTime.wipe(mut x2); ConstantTime.wipe(mut z2)
+        ConstantTime.wipe(mut x3); ConstantTime.wipe(mut z3); ConstantTime.wipe(mut tmp); ConstantTime.wipe(mut z2Inv)
         var acc: u8 = 0
         for i in 0..32 { acc = acc | out32[i] }
         acc != 0

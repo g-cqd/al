@@ -32,7 +32,7 @@ pub struct HTTP3Exchange {
         var qpack = Span<u8>(capacity: 32)
         var qPos: usize = QPACKCodec.encodePrefixZero(mut qpack, at: 0)
         qPos = qPos +% QPACKCodec.encodeStaticIndexed(mut qpack, at: qPos, staticIndex: 25) // :status: 200
-        qPos = qPos +% QPACKCodec.encodeStaticIndexed(mut qpack, at: qPos, staticIndex: 53) // content-type: text/plain;charset=utf-8
+        qPos = qPos +% QPACKCodec.encodeStaticIndexed(mut qpack, at: qPos, staticIndex: 54) // content-type: text/plain;charset=utf-8
         let hBytes: usize = HTTP3Codec.encodeFrameHeader(mut out, at: 0, frameType: HTTP3FrameType.headers(), payloadLength: qPos as u64)
         for i in 0..qPos { out[hBytes +% i] = qpack[i] }
         var pos: usize = hBytes +% qPos
@@ -56,14 +56,25 @@ pub struct HTTP3Exchange {
         dec.ok && dec.headerCount <= 32 && HTTP2HeaderValidator.validateRequestHeaders(meta, headerCount: dec.headerCount, arena: arena)
     }
 
+    private fun isStatusName(_ arena: Span<u8>, at nOff: usize, length nLen: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let target: Span<u8> = ":status"
+        if nLen != 7 || nOff > arena.count || 7 > arena.count -% nOff { return false }
+        for i in 0..7 { if arena[nOff +% i] != target[i] { return false } }
+        true
+    }
+
     private fun isStatus200(_ dec: QPACKDecodeResult, _ meta: Span<u32>, _ arena: Span<u8>) -> bool
     spec { effects no_alloc, no_recursion; requires meta.count >= 4 } {
+        let nOff: usize = meta[0] as usize; let nLen: usize = meta[1] as usize
         let vOff: usize = meta[2] as usize
-        dec.ok && dec.headerCount >= 1 && meta[3] == 3 && vOff <= arena.count && 3 <= arena.count -% vOff
+        dec.ok && dec.headerCount >= 1
+            && HTTP3Exchange.isStatusName(arena, at: nOff, length: nLen)
+            && meta[3] == 3 && vOff <= arena.count && 3 <= arena.count -% vOff
             && arena[vOff] == 50 && arena[vOff +% 1] == 48 && arena[vOff +% 2] == 48
     }
 
-    /// Parses an HTTP/3 `200 OK` response stream payload (`HEADERS` + `DATA`) and verifies status `200` + expected body length.
+    /// Parses an HTTP/3 `200 OK` response stream payload (`HEADERS` + `DATA`) and verifies `:status: 200` + complete DATA body.
     pub fun verify200Response(_ payload: Span<u8>, length: usize, expectedBodyLength: usize) -> bool
     spec { effects no_alloc, no_recursion; requires length <= 1500 && length <= payload.count } {
         let h1: HTTP3FrameHeader = HTTP3Codec.decodeFrameHeader(payload, at: 0, limit: length)
@@ -76,7 +87,9 @@ pub struct HTTP3Exchange {
         var meta = Span<u32>(capacity: 80); var arena = Span<u8>(capacity: 512)
         let dec: QPACKDecodeResult = QPACKCodec.decodeFieldSection(qBuf, length: qLen, maxHeaderListSize: 4096, mut meta, mut arena)
         let h2: HTTP3FrameHeader = HTTP3Codec.decodeFrameHeader(payload, at: dataOff, limit: length)
-        HTTP3Exchange.isStatus200(dec, meta, arena) && h2.ok && h2.frameType == HTTP3FrameType.data() && (h2.payloadLength as usize) == expectedBodyLength
+        let remAfterH2: usize = h2.headerBytes <= (length -% dataOff) ? ((length -% dataOff) -% h2.headerBytes) : 0
+        HTTP3Exchange.isStatus200(dec, meta, arena) && h2.ok && h2.frameType == HTTP3FrameType.data()
+            && (h2.payloadLength as usize) == expectedBodyLength && remAfterH2 == expectedBodyLength
     }
 }
 

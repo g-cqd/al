@@ -104,6 +104,7 @@ pub struct POSIXNet {
     /// Accepts one peer on `listenFileDescriptor` and writes peer `sockaddr_in` into `peerAddress[0..16)`.
     pub fun acceptPeer(_ listenFileDescriptor: i32, mut peerAddress: Span<u8>) -> i32
     spec { effects no_alloc, no_recursion; requires peerAddress.count >= 16 } {
+        if peerAddress.count < 16 { return -1 }
         var peerLength: Span<u32> = [16]
         accept(listenFileDescriptor, mut peerAddress, mut peerLength)
     }
@@ -111,24 +112,28 @@ pub struct POSIXNet {
     /// Sends `buffer[0..length)` over `fileDescriptor` (blocking).
     pub fun sendSpan(_ fileDescriptor: i32, _ buffer: Span<u8>, length: usize) -> i64
     spec { effects no_alloc, no_recursion; requires length <= buffer.count } {
+        if length > buffer.count { return -1 }
         send(fileDescriptor, buffer, length, 0)
     }
 
     /// Sends `buffer[0..length)` over `fileDescriptor` without blocking (`MSG_DONTWAIT`).
     pub fun sendNonblocking(_ fileDescriptor: i32, _ buffer: Span<u8>, length: usize) -> i64
     spec { effects no_alloc, no_recursion; requires length <= buffer.count } {
+        if length > buffer.count { return -1 }
         send(fileDescriptor, buffer, length, POSIXNet.messageDontWait())
     }
 
     /// Receives up to `length` bytes into `buffer[0..length)` from `fileDescriptor` (blocking).
     pub fun receiveSpan(_ fileDescriptor: i32, mut buffer: Span<u8>, length: usize) -> i64
     spec { effects no_alloc, no_recursion; requires length <= buffer.count } {
+        if length > buffer.count { return -1 }
         recv(fileDescriptor, mut buffer, length, 0)
     }
 
     /// Receives up to `length` bytes into `buffer[0..length)` from `fileDescriptor` without blocking (`MSG_DONTWAIT`).
     pub fun receiveNonblocking(_ fileDescriptor: i32, mut buffer: Span<u8>, length: usize) -> i64
     spec { effects no_alloc, no_recursion; requires length <= buffer.count } {
+        if length > buffer.count { return -1 }
         recv(fileDescriptor, mut buffer, length, POSIXNet.messageDontWait())
     }
 

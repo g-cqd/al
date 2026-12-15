@@ -88,11 +88,13 @@ pub struct TLS13RecordLayer {
     }
 
     /// Derives traffic key (`16` bytes for AES-128-GCM, `32` bytes for ChaCha20-Poly1305) + 12-byte IV (RFC 8446 §7.3).
+    /// Explicitly requires a supported TLS 1.3 cipher suite (`0x1301` or `0x1303`) — zero silent fallback!
     pub fun deriveTrafficKeys(
         _ trafficSecret32: Span<u8>, cipherSuite: u16, mut keyOut: Span<u8>, mut iv12: Span<u8>
     )
     spec {
         effects no_alloc, no_recursion
+        requires cipherSuite == 0x1301 || cipherSuite == 0x1303
         requires trafficSecret32.count >= 32 && keyOut.count >= 32 && iv12.count >= 12
     } {
         let keyLen: usize = cipherSuite == TLS13Constants.aes128GcmSha256() ? 16 : 32
@@ -130,7 +132,7 @@ pub struct TLS13RecordLayer {
     }
 
     /// Seals one RFC 8446 §5.2 `TLSCiphertext` record into `outRecord[0 .. 5 + ptLen + 1 + 16)`.
-    /// Returns total wire record bytes (`0` on invalid length, invalid contentType, or sequence exhaustion).
+    /// Returns total wire record bytes (`0` on unsupported cipher suite, invalid contentType, or sequence exhaustion).
     pub fun sealRecord(
         cipherSuite: u16, _ key: Span<u8>, _ iv12: Span<u8>, seq: u64,
         contentType: u8, _ plaintext: Span<u8>, ptLen: usize, mut outRecord: Span<u8>
@@ -141,7 +143,8 @@ pub struct TLS13RecordLayer {
         requires ptLen <= 16_384 && outRecord.count >= 5 + ptLen + 17
     } {
         let isAES: bool = cipherSuite == TLS13Constants.aes128GcmSha256()
-        if contentType == 0 || TLS13Schedule.needsKeyUpdate(seq: seq, isAESGCM: isAES) { return 0 }
+        let isCC: bool = cipherSuite == TLS13Constants.chacha20Poly1305Sha256()
+        if (!isAES && !isCC) || contentType == 0 || TLS13Schedule.needsKeyUpdate(seq: seq, isAESGCM: isAES) { return 0 }
         let innerLen: usize = ptLen +% 1
         let cipherLen: usize = innerLen +% 16
         outRecord[0] = TLS13Constants.contentApplicationData()
@@ -166,20 +169,29 @@ pub struct TLS13RecordLayer {
         5 +% cipherLen
     }
 
+    /// Branchless scan over `inner[0..innerLen)` to find the rightmost non-zero byte (`contentType`)
+    /// without leaking RFC 8446 §5.4 padding length via early exit timing!
     private fun stripInnerPadding(_ inner: Span<u8>, innerLen: usize, mut plaintextOut: Span<u8>) -> TLS13RecordOpenResult
     spec { effects no_alloc, no_recursion; requires innerLen >= 1 && innerLen <= 16_624 && innerLen <= inner.count && innerLen <= plaintextOut.count } {
-        var found: bool = false; var realType: u8 = 0; var realLen: usize = 0
+        var found: u64 = 0
+        var realType: u64 = 0
+        var realLen: u64 = 0
         for step in 0..innerLen {
             let idx: usize = (innerLen -% 1) -% step
             let b: u8 = inner[idx]
-            if b != 0 { found = true; realType = b; realLen = idx; break }
+            let take: bool = (found == 0) && (b != 0)
+            realType = ConstantTime.select_u64(take, b as u64, realType)
+            realLen = ConstantTime.select_u64(take, idx as u64, realLen)
+            found = ConstantTime.select_u64(take, 1, found)
         }
-        if !found || realLen > 16_384 || realLen >= innerLen {
-            for i in 0..innerLen { plaintextOut[i] = 0 }
-            return TLS13RecordOpenResult(ok: false, contentType: 0, plaintextLength: 0)
+        let valid: bool = found == 1 && realLen <= 16_384 && (realLen as usize) < innerLen
+        let mask: u32 = ConstantTime.select_u32(valid, 0xFF, 0x00)
+        for i in 0..innerLen {
+            let keep: bool = valid && (i as u64) < realLen
+            plaintextOut[i] = inner[i] & (ConstantTime.select_u32(keep, mask, 0) as u8)
         }
-        for i in 0..realLen { plaintextOut[i] = inner[i] }
-        TLS13RecordOpenResult(ok: true, contentType: realType, plaintextLength: realLen)
+        if !valid { return TLS13RecordOpenResult(ok: false, contentType: 0, plaintextLength: 0) }
+        TLS13RecordOpenResult(ok: true, contentType: realType as u8, plaintextLength: realLen as usize)
     }
 
     private fun validateRecordHeader(_ record: Span<u8>, recordLen: usize, seq: u64, isAES: bool) -> usize
@@ -192,7 +204,7 @@ pub struct TLS13RecordLayer {
     }
 
     /// Opens & authenticates one RFC 8446 §5.2 `TLSCiphertext` record from `record[0..recordLen)`.
-    /// Strips RFC 8446 §5.4 trailing zero padding, rejects zero inner contentType, and wipes on failure.
+    /// Rejects unsupported cipher suites, strips §5.4 zero padding branchlessly, and wipes output on auth failure.
     pub fun openRecord(
         cipherSuite: u16, _ key: Span<u8>, _ iv12: Span<u8>, seq: u64,
         _ record: Span<u8>, recordLen: usize, mut plaintextOut: Span<u8>
@@ -203,6 +215,8 @@ pub struct TLS13RecordLayer {
         requires plaintextOut.count >= 16_624
     } {
         let isAES: bool = cipherSuite == TLS13Constants.aes128GcmSha256()
+        let isCC: bool = cipherSuite == TLS13Constants.chacha20Poly1305Sha256()
+        if !isAES && !isCC { return TLS13RecordOpenResult(ok: false, contentType: 0, plaintextLength: 0) }
         let innerLen: usize = TLS13RecordLayer.validateRecordHeader(record, recordLen: recordLen, seq: seq, isAES: isAES)
         if innerLen == 0 || innerLen > 16_624 || 5 +% innerLen +% 16 > record.count {
             return TLS13RecordOpenResult(ok: false, contentType: 0, plaintextLength: 0)
@@ -219,6 +233,7 @@ pub struct TLS13RecordLayer {
             : ChaCha20Poly1305.open(key, nonce, aad, aadLen: 5, ct, ciphertextLen: innerLen, tag, mut inner)
         ConstantTime.wipe(mut nonce)
         if !authOk {
+            for i in 0..innerLen { plaintextOut[i] = 0 }
             ConstantTime.wipe(mut inner)
             return TLS13RecordOpenResult(ok: false, contentType: 0, plaintextLength: 0)
         }

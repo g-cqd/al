@@ -62,6 +62,7 @@ pub linear struct UDPSocket: Releasable {
     /// Sends a single datagram `buffer[0..length)` to `127.0.0.1:peerPort`.
     pub fun sendToLoopback(self, _ buffer: Span<u8>, length: usize, port peerPort: u16) throws(UDPError) -> i64
     spec { effects no_alloc, no_recursion; requires length <= buffer.count } {
+        if length > buffer.count { throw .sendFailed }
         var destination = Span<u8>(capacity: 16)
         POSIXNet.encodeLoopback(mut destination, port: peerPort)
         let sentCount: i64 = sendto(self.fileDescriptor, buffer, length, 0, destination, 16)
@@ -72,6 +73,7 @@ pub linear struct UDPSocket: Releasable {
     /// Sends a non-blocking datagram (`MSG_DONTWAIT`) to `127.0.0.1:peerPort`.
     pub fun sendToLoopbackNonblocking(self, _ buffer: Span<u8>, length: usize, port peerPort: u16) -> i64
     spec { effects no_alloc, no_recursion; requires length <= buffer.count } {
+        if length > buffer.count { return -1 }
         var destination = Span<u8>(capacity: 16)
         POSIXNet.encodeLoopback(mut destination, port: peerPort)
         sendto(self.fileDescriptor, buffer, length, POSIXNet.messageDontWait(), destination, 16)
@@ -80,6 +82,7 @@ pub linear struct UDPSocket: Releasable {
     /// Receives a datagram into `buffer[0..length)` and writes sender `sockaddr_in` into `peerAddress[0..16)`.
     pub fun receiveFrom(self, mut buffer: Span<u8>, length: usize, mut peerAddress: Span<u8>) throws(UDPError) -> i64
     spec { effects no_alloc, no_recursion; requires length <= buffer.count && peerAddress.count >= 16 } {
+        if length > buffer.count || peerAddress.count < 16 { throw .receiveFailed }
         var peerLength: Span<u32> = [16]
         let receivedCount: i64 = recvfrom(self.fileDescriptor, mut buffer, length, 0, mut peerAddress, mut peerLength)
         if receivedCount < 0 { throw .receiveFailed }

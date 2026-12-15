@@ -5,7 +5,7 @@ use al.std.core.ops
 
 /// Direct POSIX / Darwin `libSystem.B.dylib` file I/O syscalls (zero Swift runtime!).
 native fun open(_ path: Str, _ flags: i32, _ mode: u32) -> i32
-native fun write(_ fd: i32, _ buf: Str, _ len: usize) -> i64
+native fun write(_ fd: i32, _ buf: Span<u8>, _ len: usize) -> i64
 native fun read(_ fd: i32, mut buf: Span<u8>, _ len: usize) -> i64
 native fun close(_ fd: i32) -> i32
 native fun unlink(_ path: Str) -> i32
@@ -52,6 +52,13 @@ pub linear struct File: Releasable {
         0x0001 | 0x0200 | 0x0400 | 0x01000000
     }
 
+    /// Combined Darwin `open(2)` flags for safe exclusive non-symlink creation
+    /// (`O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC`).
+    pub fun writeExclusiveNoFollowFlags() -> i32
+    spec { ensures result == (0x0001 | 0x0200 | 0x0800 | 0x0100 | 0x01000000) } {
+        0x0001 | 0x0200 | 0x0800 | 0x0100 | 0x01000000
+    }
+
     /// Combined Darwin `open(2)` flags for safe read-only (`O_RDONLY | O_CLOEXEC`).
     pub fun readOnlyFlags() -> i32
     spec { ensures result == 0x01000000 } {
@@ -72,15 +79,19 @@ pub linear struct File: Releasable {
         File(fd: fd)
     }
 
-    /// Writes `len` bytes from `data`, throwing `IoError.write_failed` on short/failed write.
-    pub fun writeString(self, _ data: Str, len: usize) throws(IoError) -> i64 {
+    /// Writes `len` bytes from `data`, throwing `IoError.writeFailed` on out-of-bounds length or short/failed write.
+    pub fun writeString(self, _ data: Span<u8>, len: usize) throws(IoError) -> i64
+    spec { requires len <= data.count } {
+        if len > data.count { throw .writeFailed }
         let n: i64 = write(self.fd, data, len)
         if n != (len as i64) { throw .writeFailed }
         n
     }
 
-    /// Reads up to `len` bytes into `buf`, throwing `IoError.read_failed` on syscall error.
-    pub fun readInto(self, mut buf: Span<u8>, len: usize) throws(IoError) -> i64 {
+    /// Reads up to `len` bytes into `buf`, throwing `IoError.readFailed` on out-of-bounds length or syscall error.
+    pub fun readInto(self, mut buf: Span<u8>, len: usize) throws(IoError) -> i64
+    spec { requires len <= buf.count } {
+        if len > buf.count { throw .readFailed }
         let n: i64 = read(self.fd, mut buf, len)
         if n < 0 { throw .readFailed }
         n

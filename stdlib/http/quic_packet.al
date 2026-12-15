@@ -143,7 +143,8 @@ pub struct QUICPacket {
 
         let clearFirst: u8 = packet[0] ^ (mask[0] & 0x1F)
         let pnLen: usize = ((clearFirst & 0x03) as usize) +% 1
-        if (clearFirst & 0x18) != 0 { return QUICPacketOpenResult(ok: false, packetNumber: 0, payloadLength: 0) }
+        // RFC 9000 §17.3.1: Short Header reserved bits (0x18) MUST be zero AND Key Phase bit (0x04) MUST be 0 for Phase-0 keys!
+        if (clearFirst & 0x1C) != 0 { return QUICPacketOpenResult(ok: false, packetNumber: 0, payloadLength: 0) }
         let hdrLen: usize = pnOff +% pnLen
         if packetLen < hdrLen +% 16 { return QUICPacketOpenResult(ok: false, packetNumber: 0, payloadLength: 0) }
 

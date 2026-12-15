@@ -16,7 +16,7 @@ use al.std.io.file
 native fun fsync(_ fd: i32) -> i32
 native fun rename(_ from: Str, _ to: Str) -> i32
 native fun open(_ path: Str, _ flags: i32, _ mode: u32) -> i32
-native fun write(_ fd: i32, _ buf: Str, _ len: usize) -> i64
+native fun write(_ fd: i32, _ buf: Span<u8>, _ len: usize) -> i64
 native fun close(_ fd: i32) -> i32
 native fun unlink(_ path: Str) -> i32
 
@@ -24,15 +24,18 @@ native fun unlink(_ path: Str) -> i32
 pub linear struct StagedFile {
     let fd: i32
 
-    /// Creates (or truncates) `staging` to receive the new content of a file in the same directory.
+    /// Exclusively creates `staging` (`O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC`) so pre-existing symlinks
+    /// or racing files at the staging path can NEVER be followed or truncated!
     pub fun begin(staging: Str) throws(IoError) -> StagedFile {
-        let fd: i32 = open(staging, File.writeCreateFlags(), File.defaultMode())
+        let fd: i32 = open(staging, File.writeExclusiveNoFollowFlags(), File.defaultMode())
         if fd < 0 { throw .openFailed }
         StagedFile(fd: fd)
     }
 
-    /// Appends `len` bytes of `data` to the staging file.
-    pub fun writeString(self, _ data: Str, len: usize) throws(IoError) -> i64 {
+    /// Appends `len` bytes of `data` to the staging file (bounds-checked against `data.count`).
+    pub fun writeString(self, _ data: Span<u8>, len: usize) throws(IoError) -> i64
+    spec { requires len <= data.count } {
+        if len > data.count { throw .writeFailed }
         let n: i64 = write(self.fd, data, len)
         if n != (len as i64) { throw .writeFailed }
         n
@@ -70,11 +73,14 @@ suite "Atomic file replacement" {
         let target: Str = "/tmp/al-atomic-target.txt"
         let staging: Str = "/tmp/al-atomic-target.txt.staging"
         defer { let _u: i32 = unlink(target) }
+        let _u0: i32 = unlink(staging)
         let old: StagedFile = try StagedFile.begin(staging: staging)
+        defer on_error { old.abandon(staging: staging) }
         let _w0: i64 = try old.writeString("old", len: 3)
         try old.commit(staging: staging, target: target, dir: "/tmp")
 
         let next: StagedFile = try StagedFile.begin(staging: staging)
+        defer on_error { next.abandon(staging: staging) }
         let _w1: i64 = try next.writeString("replaced", len: 8)
         try next.commit(staging: staging, target: target, dir: "/tmp")
 
@@ -94,11 +100,14 @@ suite "Atomic file replacement" {
         let target: Str = "/tmp/al-atomic-keep.txt"
         let staging: Str = "/tmp/al-atomic-keep.txt.staging"
         defer { let _u: i32 = unlink(target) }
+        let _u0: i32 = unlink(staging)
         let first: StagedFile = try StagedFile.begin(staging: staging)
+        defer on_error { first.abandon(staging: staging) }
         let _w0: i64 = try first.writeString("keep", len: 4)
         try first.commit(staging: staging, target: target, dir: "/tmp")
 
         let dropped: StagedFile = try StagedFile.begin(staging: staging)
+        defer on_error { dropped.abandon(staging: staging) }
         let _w1: i64 = try dropped.writeString("discarded", len: 9)
         dropped.abandon(staging: staging)
 

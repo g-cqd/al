@@ -61,10 +61,10 @@ pub struct QPACKCodec {
         }
     }
 
-    /// Writes RFC 9204 Appendix A static table header value for key HTTP/3 indices `0..98`.
-    pub fun writeStaticValue(_ idx: u32, mut out: Span<u8>, at off: usize) -> HPACKHuffmanResult
+    private fun writeStaticValueLow(_ idx: u32, mut out: Span<u8>, at off: usize) -> HPACKHuffmanResult
     spec { effects no_alloc, no_recursion; requires off <= 1_000_000 && off <= out.count } {
         switch idx {
+            case 0, 5, 6 { HPACKHuffmanResult(ok: true, written: 0) }
             case 1 { QPACKCodec.copyLiteral("/", mut out, at: off) }
             case 4 { QPACKCodec.copyLiteral("0", mut out, at: off) }
             case 15 { QPACKCodec.copyLiteral("CONNECT", mut out, at: off) }
@@ -76,18 +76,58 @@ pub struct QPACKCodec {
             case 21 { QPACKCodec.copyLiteral("PUT", mut out, at: off) }
             case 22 { QPACKCodec.copyLiteral("http", mut out, at: off) }
             case 23 { QPACKCodec.copyLiteral("https", mut out, at: off) }
+            case 24 { QPACKCodec.copyLiteral("103", mut out, at: off) }
             case 25 { QPACKCodec.copyLiteral("200", mut out, at: off) }
             case 26 { QPACKCodec.copyLiteral("304", mut out, at: off) }
             case 27 { QPACKCodec.copyLiteral("404", mut out, at: off) }
             case 28 { QPACKCodec.copyLiteral("503", mut out, at: off) }
+            case 29 { QPACKCodec.copyLiteral("*/*", mut out, at: off) }
+            case 30 { QPACKCodec.copyLiteral("application/dns-message", mut out, at: off) }
+            case 31 { QPACKCodec.copyLiteral("gzip, deflate, br", mut out, at: off) }
+            case 36 { QPACKCodec.copyLiteral("max-age=0", mut out, at: off) }
+            case 37 { QPACKCodec.copyLiteral("max-age=2592000", mut out, at: off) }
+            case 38 { QPACKCodec.copyLiteral("max-age=604800", mut out, at: off) }
+            case 39 { QPACKCodec.copyLiteral("no-cache", mut out, at: off) }
+            case 40 { QPACKCodec.copyLiteral("no-store", mut out, at: off) }
+            case 41 { QPACKCodec.copyLiteral("public, max-age=31536000", mut out, at: off) }
+            default { HPACKHuffmanResult(ok: false, written: 0) }
+        }
+    }
+
+    private fun writeStaticValueHigh(_ idx: u32, mut out: Span<u8>, at off: usize) -> HPACKHuffmanResult
+    spec { effects no_alloc, no_recursion; requires off <= 1_000_000 && off <= out.count } {
+        switch idx {
+            case 44 { QPACKCodec.copyLiteral("application/dns-message", mut out, at: off) }
+            case 45 { QPACKCodec.copyLiteral("application/javascript", mut out, at: off) }
             case 46 { QPACKCodec.copyLiteral("application/json", mut out, at: off) }
-            case 53 { QPACKCodec.copyLiteral("text/plain;charset=utf-8", mut out, at: off) }
+            case 47 { QPACKCodec.copyLiteral("application/x-www-form-urlencoded", mut out, at: off) }
+            case 48 { QPACKCodec.copyLiteral("image/gif", mut out, at: off) }
+            case 49 { QPACKCodec.copyLiteral("image/jpeg", mut out, at: off) }
+            case 50 { QPACKCodec.copyLiteral("image/png", mut out, at: off) }
+            case 51 { QPACKCodec.copyLiteral("text/css", mut out, at: off) }
+            case 52 { QPACKCodec.copyLiteral("text/html; charset=utf-8", mut out, at: off) }
+            case 53 { QPACKCodec.copyLiteral("text/plain", mut out, at: off) }
+            case 54 { QPACKCodec.copyLiteral("text/plain;charset=utf-8", mut out, at: off) }
+            case 63 { QPACKCodec.copyLiteral("100", mut out, at: off) }
             case 64 { QPACKCodec.copyLiteral("204", mut out, at: off) }
+            case 65 { QPACKCodec.copyLiteral("206", mut out, at: off) }
+            case 66 { QPACKCodec.copyLiteral("302", mut out, at: off) }
             case 67 { QPACKCodec.copyLiteral("400", mut out, at: off) }
             case 68 { QPACKCodec.copyLiteral("403", mut out, at: off) }
+            case 69 { QPACKCodec.copyLiteral("421", mut out, at: off) }
+            case 70 { QPACKCodec.copyLiteral("425", mut out, at: off) }
             case 71 { QPACKCodec.copyLiteral("500", mut out, at: off) }
-            default { HPACKHuffmanResult(ok: idx <= 98, written: 0) }
+            case 84, 92, 95 { HPACKHuffmanResult(ok: true, written: 0) }
+            default { HPACKHuffmanResult(ok: false, written: 0) }
         }
+    }
+
+    /// Writes RFC 9204 Appendix A static table header value for every supported static index (never silences unknown entries!).
+    pub fun writeStaticValue(_ idx: u32, mut out: Span<u8>, at off: usize) -> HPACKHuffmanResult
+    spec { effects no_alloc, no_recursion; requires off <= 1_000_000 && off <= out.count } {
+        idx <= 41
+            ? QPACKCodec.writeStaticValueLow(idx, mut out, at: off)
+            : QPACKCodec.writeStaticValueHigh(idx, mut out, at: off)
     }
 
     /// Writes the 2-byte zero-dynamic-table QPACK Field Section Prefix (`RIC=0, DeltaBase=0`).
@@ -228,12 +268,13 @@ pub struct QPACKCodec {
         false
     }
 
-    /// Decodes an RFC 9204 QPACK field section (requiring `RIC == 0`, `DeltaBase == 0`) into `outMeta` & `arena`.
+    /// Decodes an RFC 9204 QPACK field section (requiring `RIC == 0`, `S == 0`, `DeltaBase == 0`) into `outMeta` & `arena`.
     pub fun decodeFieldSection(
         _ wire: Span<u8>, length wireLen: usize, maxHeaderListSize: u64, mut outMeta: Span<u32>, mut arena: Span<u8>
     ) -> QPACKDecodeResult
     spec { effects no_alloc, no_recursion; requires wireLen <= 65_536 && wireLen <= wire.count && outMeta.count <= 65_536 && arena.count <= 1_000_000 } {
-        if wireLen < 2 || wire[0] != 0 || (wire[1] & 0x7F) != 0 {
+        // RFC 9204 §4.5.1: when Required Insert Count == 0, Sign bit MUST be 0 and Delta Base MUST be 0 (wire[1] == 0)!
+        if wireLen < 2 || wire[0] != 0 || wire[1] != 0 {
             return QPACKDecodeResult(ok: false, headerCount: 0, arenaUsed: 0, headerListBytes: 0)
         }
         var cur: QPACKCursor = QPACKCursor(pos: 2, arenaUsed: 0, headerCount: 0, headerListBytes: 0)

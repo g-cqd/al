@@ -34,14 +34,20 @@ pub struct SSECodec {
     } {
         var p: usize = SSECodec.writeLiteral(mut out, at: startOff, "data: ")
         let limit: usize = out.count -% 16
+        var prevCR: bool = false
         for i in 0..dataLen {
             if p > limit || p > 950_000 { return 0 }
             let b: u8 = data[i]
-            if b == 13 { continue }
-            if b == 10 {
+            if b == 10 && prevCR {
+                prevCR = false
+                continue
+            }
+            if b == 13 || b == 10 {
+                prevCR = b == 13
                 out[p] = 10; p = p +% 1
                 if p <= limit && p <= 950_000 { p = SSECodec.writeLiteral(mut out, at: p, "data: ") }
             } else {
+                prevCR = false
                 out[p] = b; p = p +% 1
             }
         }
@@ -102,7 +108,7 @@ pub struct SupervisionTree {
     pub fun create(strategy: u8, childCount: u8, maxRestarts: u32, periodNs: u64, nowNs: u64) -> SupervisionTree
     spec {
         effects no_alloc, no_recursion
-        requires childCount >= 1 && childCount <= 64 && maxRestarts >= 1 && periodNs >= 1
+        requires strategy <= 2 && childCount >= 1 && childCount <= 64 && maxRestarts >= 1 && periodNs >= 1
         ensures  result.totalRestarts == 0 && !result.draining
     } {
         SupervisionTree(
@@ -175,7 +181,7 @@ pub struct SeamDrainCoordinator {
     /// Atomically swaps in a new hot-reloaded `seam` generation if no prior generation is still draining.
     pub fun beginReload(mut self) -> bool
     spec { effects no_alloc, no_recursion } {
-        if self.drainingInFlight > 0 { return false }
+        if self.drainingInFlight > 0 || self.activeGeneration == 0xFFFF_FFFF_FFFF_FFFF { return false }
         self.drainingGeneration = self.activeGeneration
         self.drainingInFlight = self.activeInFlight
         self.activeGeneration = self.activeGeneration +% 1

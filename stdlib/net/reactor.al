@@ -212,6 +212,9 @@ pub linear struct KqueueReactor: Releasable {
         requires changeCount >= 0 && changeCount <= 512 && ((changeCount as usize) *% 32) <= changes.count
         requires maximumEvents >= 1 && maximumEvents <= 512 && ((maximumEvents as usize) *% 32) <= events.count
     } {
+        let chOk: bool = changeCount >= 0 && changeCount <= 512 && ((changeCount as usize) *% 32) <= changes.count
+        let evOk: bool = maximumEvents >= 1 && maximumEvents <= 512 && ((maximumEvents as usize) *% 32) <= events.count
+        if !chOk || !evOk { throw .keventFailed }
         var timespec = Span<u8>(capacity: 16)
         Reactor.encodeTimespecMilliseconds(mut timespec, milliseconds: timeoutMilliseconds)
         let readyCount: i32 = kevent(self.kqueueDescriptor, changes, changeCount, mut events, maximumEvents, timespec)

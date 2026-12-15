@@ -17,6 +17,7 @@ pub struct CSPRNG {
         effects no_alloc, no_recursion
         requires length <= output.count && length <= 256
     } {
+        if length > output.count || length > 256 { throw .entropyFailed }
         if length == 0 { return }
         if getentropy(mut output, length) != 0 {
             throw .entropyFailed

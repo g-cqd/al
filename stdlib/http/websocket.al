@@ -125,6 +125,12 @@ pub struct WebSocket {
         (b0 & 0x70) == 0 && WebSocketOpcode.isValid(b0 & 0x0F) && (((b1 & 0x80) != 0) == expectMasked)
     }
 
+    private fun isValidControlPayload(opcode: u8, fin: bool, payLen: u64) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if opcode < 8 { return true }
+        fin && payLen <= 125 && !(opcode == WebSocketOpcode.close() && payLen == 1)
+    }
+
     /// Parses and validates one RFC 6455 WebSocket frame from `buf[0..available)`.
     /// `expectMasked` MUST be `true` on servers (client->server frames) and `false` on clients (server->client frames).
     pub fun decodeFrame(_ buf: Span<u8>, available: usize, expectMasked: bool, maxPayload: usize) -> WebSocketFrame
@@ -137,7 +143,9 @@ pub struct WebSocket {
         let masked: bool = (buf[1] & 0x80) != 0
         let len7: u8 = buf[1] & 0x7F
         let payLen64: u64 = WebSocket.decodePayloadLength(buf, len7: len7, available: available)
-        if payLen64 > (maxPayload as u64) || (opcode >= 8 && (!fin || payLen64 > 125)) { return WebSocket.failFrame() }
+        if payLen64 > (maxPayload as u64) || !WebSocket.isValidControlPayload(opcode: opcode, fin: fin, payLen: payLen64) {
+            return WebSocket.failFrame()
+        }
         let maskOff: usize = 2 +% (len7 < 126 ? 0 : (len7 == 126 ? 2 : 8))
         let payOff: usize = maskOff +% (masked ? 4 : 0)
         let payLen: usize = payLen64 as usize
@@ -166,6 +174,9 @@ pub struct WebSocket {
         effects no_alloc, no_recursion
         requires payLen <= 65_535 && payLen <= payload.count && maskKey4.count >= 4 && out.count >= 10 + payLen
     } {
+        if !WebSocketOpcode.isValid(opcode) || !WebSocket.isValidControlPayload(opcode: opcode, fin: fin, payLen: payLen as u64) {
+            return 0
+        }
         out[0] = (fin ? 0x80 : 0x00) | (opcode & 0x0F)
         let mBit: u8 = masked ? 0x80 : 0x00
         var p: usize = 2
