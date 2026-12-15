@@ -157,9 +157,9 @@ extension Checker {
             let t = checkExpr(arg.value, ctx: &ctx).unwrappedSecret
             if constantIntegerValue(arg.value) != nil {
                 checkLiteralFits(arg.value, as: target, what: "an operand of 'ConstantTime.select'", ctx: &ctx)
-            } else if let w = t.portableBitWidth, t.isInt, w > width || (t.isSignedInt && w >= width) {
+            } else if let w = t.portableBitWidth, t.isInt, w > width || t.isSignedInt {
                 ctx.error(
-                    "operand of type '\(t)' does not fit a \(width)-bit 'ConstantTime.select'; convert it explicitly with 'as \(target)' or select at a wider type"
+                    "operand of type '\(t)' does not fit a \(width)-bit unsigned 'ConstantTime.select'; convert it explicitly with 'as \(target)'"
                 )
             } else if !t.isInt, t != .i32 {
                 ctx.error("'ConstantTime.select' selects unsigned integers, got '\(t)'")

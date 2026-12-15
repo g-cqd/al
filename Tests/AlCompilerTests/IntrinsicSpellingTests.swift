@@ -117,6 +117,9 @@ struct IntrinsicSpellingTests {
             pub fun explicitNarrow(_ c: bool, _ b: u64) -> u32 {
                 ConstantTime.select_u32(c, 1, b)
             }
+            pub fun narrowSigned(_ c: bool, _ a: i32, _ b: u64) -> u64 {
+                ConstantTime.select(c, a, b)
+            }
             pub fun integerCondition(_ c: u32, _ a: u32, _ b: u32) -> u32 {
                 ConstantTime.select<u32>(c, a, b)
             }
@@ -134,8 +137,9 @@ struct IntrinsicSpellingTests {
             }
             """
         let diags = Checker.check(try Parser.parse(bad)).diagnostics.map(\.message)
-        #expect(diags.contains { $0.contains("does not fit a 32-bit 'ConstantTime.select'") }, "\(diags)")
+        #expect(diags.contains { $0.contains("does not fit a 32-bit unsigned 'ConstantTime.select'") }, "\(diags)")
         #expect(diags.contains { $0.contains("must be 'bool', got 'u32'") }, "\(diags)")
+        #expect(diags.contains { $0.contains("operand of type 'i32' does not fit") }, "\(diags)")
         #expect(diags.contains { $0.contains("in a spec clause must name its width") }, "\(diags)")
         #expect(diags.contains { $0.contains("'ObjC' has no intrinsic named 'doesNotExist'") }, "\(diags)")
     }
