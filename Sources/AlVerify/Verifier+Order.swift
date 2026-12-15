@@ -69,6 +69,10 @@ extension Verifier {
         _ items: [(qualified: String, enclosing: String?, fn: FunctionDecl)]
     ) -> [(qualified: String, enclosing: String?, fn: FunctionDecl)] {
         let known = Set(items.map(\.qualified))
+        var byBareMethod: [String: [String]] = [:]
+        for item in items where item.enclosing != nil {
+            byBareMethod[item.fn.name, default: []].append(item.qualified)
+        }
         var visited: Set<String> = []
         var active: Set<String> = []
         var ordered: [(qualified: String, enclosing: String?, fn: FunctionDecl)] = []
@@ -78,9 +82,11 @@ extension Verifier {
             if visited.contains(name) || active.contains(name) { return }
             guard let item = byName[name] else { return }
             active.insert(name)
-            for callee in collectDirectCallees(in: item.fn.body, enclosing: item.enclosing)
-            where known.contains(callee) {
-                visit(callee)
+            for callee in collectDirectCallees(in: item.fn.body, enclosing: item.enclosing) {
+                if known.contains(callee) { visit(callee) }
+                if let matches = byBareMethod[callee] {
+                    for qual in matches { visit(qual) }
+                }
             }
             active.remove(name)
             visited.insert(name)
@@ -161,7 +167,13 @@ extension Verifier {
                     if let enc = enclosing { out.append("\(enc).\(n)") }
                 } else if case .member(.ident(let base), let m) = callee {
                     out.append("\(base).\(m)")
+                    out.append(m)
                     if base == "self", let enc = enclosing { out.append("\(enc).\(m)") }
+                } else if case .member(.genericType(let base, _), let m) = callee {
+                    out.append("\(base).\(m)")
+                    out.append(m)
+                } else if case .member(_, let m) = callee {
+                    out.append(m)
                 }
                 scanExprCallees(callee, enclosing: enclosing, into: &out)
                 for a in args { scanExprCallees(a.value, enclosing: enclosing, into: &out) }

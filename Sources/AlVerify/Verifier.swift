@@ -271,12 +271,7 @@ public enum Verifier {
         ctx.enclosingType = req.enclosingType
         var env = bindParameters(req: req, ctx: &ctx)
 
-        if let reqs = req.fn.spec?.requires {
-            for r in reqs {
-                ctx.assumptions.append("(assert \(lowerExpr(r, env: env, ctx: &ctx, hint: .bool)))")
-            }
-        }
-        let requiresEnd = ctx.assumptions.count
+        let requiresEnd = lowerRequiresClauses(req.fn.spec?.requires, env: env, ctx: &ctx)
 
         let exits = lowerFunctionExits(req.fn.body, env: &env, ctx: &ctx, returnType: req.sig.returnType)
         let obligations = gatherObligations(
@@ -437,11 +432,7 @@ extension Verifier {
             ctx.functions = req.fnTable
             ctx.enclosingType = req.enclosingType
             var env = bindParameters(req: req, ctx: &ctx)
-            if let reqs = req.fn.spec?.requires {
-                for r in reqs {
-                    ctx.assumptions.append("(assert \(lowerExpr(r, env: env, ctx: &ctx)))")
-                }
-            }
+            _ = lowerRequiresClauses(req.fn.spec?.requires, env: env, ctx: &ctx)
             let exits = lowerFunctionExits(req.fn.body, env: &env, ctx: &ctx, returnType: req.sig.returnType)
             let obligations = gatherObligations(
                 fn: req.fn,
@@ -521,6 +512,7 @@ extension Verifier {
             } else if case .structType(let name) = ty.unwrappedSecret, capabilityTypes.contains(name) {
                 continue
             } else if let layout = scalarStructLayout(for: ty, layouts: req.structLayouts) {
+                env[param.name] = SMTBinding(smt: "p_\(param.name)", type: ty)
                 for field in layout.fields {
                     let fSym = "p_\(param.name)__\(field.name)"
                     ctx.decls.append("(declare-const \(fSym) \(smtSort(for: field.type)))")

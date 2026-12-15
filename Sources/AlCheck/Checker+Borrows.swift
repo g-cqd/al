@@ -88,7 +88,17 @@ extension Checker {
                 case "makeSpan": return .span(.u8)
                 case "makeSpanU32": return .span(.u32)
                 case "makeSpanU64": return .span(.u64)
-                case "free", "store", "store_u8", "store_u64", "atomic_store_u64", "trap": return .void
+                case "atomic_load_u64", "atomic_store_u64":
+                    if let first = args.first?.value {
+                        let firstTy = checkExpr(first, ctx: &ctx).unwrappedSecret
+                        if firstTy != .span(.u64) {
+                            ctx.error(
+                                "'RawBuf.\(methodName)' requires a 'Span<u64>' buffer (8-byte aligned), got '\(firstTy)'"
+                            )
+                        }
+                    }
+                    return methodName == "atomic_store_u64" ? .void : .u64
+                case "free", "store", "store_u8", "store_u64", "trap": return .void
                 default: return .u64
             }
         }

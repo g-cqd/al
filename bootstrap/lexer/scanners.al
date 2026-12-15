@@ -127,7 +127,7 @@ pub fun scanStringEnd(
 ) -> usize
 spec {
     effects no_alloc, no_recursion
-    requires prefixLength <= 1 && hashes <= src.count && start + prefixLength + hashes < src.count
+    requires start <= src.count && prefixLength <= 1 && hashes <= src.count && start + prefixLength + hashes < src.count
     requires src.count <= 1_000_000_000 && meta.count >= 2
     ensures  result > start && result <= src.count
 } {

@@ -256,6 +256,21 @@ extension Verifier {
             return "(ite \(cSMT) \(aSMT) \(bSMT))"
         }
         if case .member(.ident("RawBuf"), let m) = callee {
+            if m == "atomic_load_u64" || m == "atomic_store_u64", args.count >= 2 {
+                let idxSMT = lowerExpr(args[1].value, env: env, ctx: &ctx, hint: .usize)
+                if case .ident(let bufName) = args[0].value, let lenSMT = ctx.spanLengths[bufName] {
+                    ctx.addSafety(name: "span_index_in_bounds", condition: "(bvult \(idxSMT) \(lenSMT))")
+                } else {
+                    ctx.addSafety(name: "span_index_in_bounds", condition: "false")
+                }
+                if m == "atomic_store_u64", args.count >= 3 {
+                    _ = lowerExpr(args[2].value, env: env, ctx: &ctx, hint: .u64)
+                    if case .ident(let bufName) = args[0].value {
+                        ctx.havocSpanContents(bufName, elemType: .u64)
+                    }
+                    return bvConst(0, width: 64)
+                }
+            }
             let w: Int
             if m == "load", let first = genericArgs.first {
                 w = resolveScalarType(first).portableBitWidth ?? 64

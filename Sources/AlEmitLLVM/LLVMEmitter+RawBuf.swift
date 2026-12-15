@@ -136,8 +136,18 @@ extension LLVMEmitter {
 
     private static func emitRawAtomicLoadU64(args: [CallArg], into ir: inout IRBuilder) -> String {
         guard args.count >= 2 else { return "0" }
-        let ptr = emitRawPtr(args[0].value, into: &ir)
         let idx = emitRawU64(args[1].value, into: &ir)
+        let ptr: String
+        if let (sPtr, sLen, _) = emitSpanPair(args[0].value, into: &ir) {
+            if ir.emitRuntimeChecks {
+                let ok = ir.fresh("aoob_ok")
+                ir.emit("\(ok) = icmp ult i64 \(idx), \(sLen)")
+                emitTrapGuard(cond: ok, into: &ir)
+            }
+            ptr = sPtr
+        } else {
+            ptr = emitRawPtr(args[0].value, into: &ir)
+        }
         let gep = ir.fresh("rb_alp")
         let val = ir.fresh("rb_alv")
         ir.emit("\(gep) = getelementptr inbounds i64, ptr \(ptr), i64 \(idx)")
@@ -147,9 +157,19 @@ extension LLVMEmitter {
 
     private static func emitRawAtomicStoreU64(args: [CallArg], into ir: inout IRBuilder) -> String {
         guard args.count >= 3 else { return "0" }
-        let ptr = emitRawPtr(args[0].value, into: &ir)
         let idx = emitRawU64(args[1].value, into: &ir)
         let val = emitRawU64(args[2].value, into: &ir)
+        let ptr: String
+        if let (sPtr, sLen, _) = emitSpanPair(args[0].value, into: &ir) {
+            if ir.emitRuntimeChecks {
+                let ok = ir.fresh("aoob_ok")
+                ir.emit("\(ok) = icmp ult i64 \(idx), \(sLen)")
+                emitTrapGuard(cond: ok, into: &ir)
+            }
+            ptr = sPtr
+        } else {
+            ptr = emitRawPtr(args[0].value, into: &ir)
+        }
         let gep = ir.fresh("rb_asp")
         ir.emit("\(gep) = getelementptr inbounds i64, ptr \(ptr), i64 \(idx)")
         ir.emit("store atomic i64 \(val), ptr \(gep) monotonic, align 8")

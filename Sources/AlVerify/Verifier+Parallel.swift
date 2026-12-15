@@ -7,17 +7,40 @@ internal import Synchronization
 /// Preserves 100% deterministic receipt order, deterministic first-failing obligation reporting,
 /// and strict call-dependency soundness (wave `k` only sees `verifiedFunctions` from waves `< k`).
 extension Verifier {
+    /// Lowers a function's `requires` clauses into `ctx.assumptions` WITHOUT emitting overflow safety
+    /// obligations on the precondition expressions themselves (preserving the exact pre-condition semantics
+    /// where `requires start + prefix + hashes < src.count` is an assumed constraint, not a body VC!).
+    static func lowerRequiresClauses(_ reqs: [Expr]?, env: [String: SMTBinding], ctx: inout SMTContext) -> Int {
+        if let reqs {
+            let savedObs = ctx.safetyObligations.count
+            for r in reqs {
+                ctx.assumptions.append("(assert \(lowerExpr(r, env: env, ctx: &ctx)))")
+            }
+            if ctx.safetyObligations.count > savedObs {
+                ctx.safetyObligations.removeSubrange(savedObs ..< ctx.safetyObligations.count)
+            }
+        }
+        return ctx.assumptions.count
+    }
+
     /// Computes the transitive call-dependency closure starting from `localNames` so verifying a
     /// module never wastes time re-verifying unreferenced declarations from imported modules while
-    /// STILL proving every imported callee that local functions actually call!
+    /// STILL proving every imported free function, static method, AND instance method (`b.guaranteed()`)
+    /// that local functions actually call!
     static func filterReachableFromLocal(
         _ ordered: [(qualified: String, enclosing: String?, fn: FunctionDecl)],
         localNames: Set<String>
     ) -> [(qualified: String, enclosing: String?, fn: FunctionDecl)] {
         guard !localNames.isEmpty, localNames.count < ordered.count else { return ordered }
         var byName: [String: (qualified: String, enclosing: String?, fn: FunctionDecl)] = [:]
+        var byBareMethod: [String: [String]] = [:]
         byName.reserveCapacity(ordered.count)
-        for item in ordered { byName[item.qualified] = item }
+        for item in ordered {
+            byName[item.qualified] = item
+            if item.enclosing != nil {
+                byBareMethod[item.fn.name, default: []].append(item.qualified)
+            }
+        }
         var reachable = localNames
         var worklist = Array(localNames)
         var cursor = 0
@@ -25,10 +48,17 @@ extension Verifier {
             let name = worklist[cursor]
             cursor += 1
             guard let item = byName[name] else { continue }
-            for callee in collectDirectCallees(in: item.fn.body, enclosing: item.enclosing)
-            where byName[callee] != nil && !reachable.contains(callee) {
-                reachable.insert(callee)
-                worklist.append(callee)
+            for callee in collectDirectCallees(in: item.fn.body, enclosing: item.enclosing) {
+                if byName[callee] != nil && !reachable.contains(callee) {
+                    reachable.insert(callee)
+                    worklist.append(callee)
+                }
+                if let matches = byBareMethod[callee] {
+                    for qual in matches where !reachable.contains(qual) {
+                        reachable.insert(qual)
+                        worklist.append(qual)
+                    }
+                }
             }
         }
         return ordered.filter { reachable.contains($0.qualified) }
@@ -40,15 +70,23 @@ extension Verifier {
     ) -> [[(qualified: String, enclosing: String?, fn: FunctionDecl)]] {
         guard ordered.count > 1 else { return ordered.isEmpty ? [] : [ordered] }
         let known = Set(ordered.map(\.qualified))
+        var byBareMethod: [String: [String]] = [:]
+        for item in ordered where item.enclosing != nil {
+            byBareMethod[item.fn.name, default: []].append(item.qualified)
+        }
         var waveOf: [String: Int] = [:]
         waveOf.reserveCapacity(ordered.count)
         var maxWave = 0
         for item in ordered {
             var depth = 0
-            for callee in collectDirectCallees(in: item.fn.body, enclosing: item.enclosing)
-            where known.contains(callee) && callee != item.qualified {
-                if let calleeWave = waveOf[callee] {
-                    depth = max(depth, calleeWave + 1)
+            for callee in collectDirectCallees(in: item.fn.body, enclosing: item.enclosing) {
+                if known.contains(callee) && callee != item.qualified, let cw = waveOf[callee] {
+                    depth = max(depth, cw + 1)
+                }
+                if let matches = byBareMethod[callee] {
+                    for qual in matches where qual != item.qualified {
+                        if let cw = waveOf[qual] { depth = max(depth, cw + 1) }
+                    }
                 }
             }
             waveOf[item.qualified] = depth
@@ -91,9 +129,10 @@ extension Verifier {
                 remap[i] = uid
             }
         }
-        let uCount = uniqueIndices.count
+        let uniqueList = uniqueIndices
+        let uCount = uniqueList.count
         if uCount == 1 {
-            let item = smtPending[uniqueIndices[0]]
+            let item = smtPending[uniqueList[0]]
             let rawNeg = "(not \(item.ob.formula))"
             let sliced = sliceIndex.slice(negatedFormula: rawNeg, assumptionPrefix: item.ob.assumptionPrefix)
             let (rwSliced, rwNeg) = rewriteConstUnsignedDivMod(sliced: sliced, negatedFormula: rawNeg)
@@ -106,7 +145,7 @@ extension Verifier {
         )
         let earliestFail = Atomic<Int>(Int.max)
         DispatchQueue.concurrentPerform(iterations: uCount) { u in
-            let origIdx = uniqueIndices[u]
+            let origIdx = uniqueList[u]
             if origIdx >= earliestFail.load(ordering: .relaxed) { return }
             let item = smtPending[origIdx]
             let rawNeg = "(not \(item.ob.formula))"

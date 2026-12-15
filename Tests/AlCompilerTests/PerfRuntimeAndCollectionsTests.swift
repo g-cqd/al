@@ -3,6 +3,7 @@ import AlEmitLLVM
 import AlLex
 import AlLink
 import AlParse
+import AlVerify
 import Foundation
 import Testing
 
@@ -133,6 +134,75 @@ struct PerfRuntimeAndCollectionsTests {
         let dictChecked = Checker.check(dictMod)
         #expect(dictChecked.isValid, "errors: \(dictChecked.diagnostics)")
         #expect(try LLVMOrcSession.runMain(checked: dictChecked) == 0)
+    }
+
+    @Test(
+        "RT-4 Regressions: imported instance method reachability (guaranteed + lyingMethod) & RawBuf.atomic_* Span<u64> + OOB checks"
+    )
+    func testRt4ReachabilityAndAtomicRawBufBounds() throws {
+        // 1. CRITICAL-1: Imported struct instance methods must be verified (both valid and lying!).
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("al_rt4_\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+        try """
+        proven mod depmod
+        pub struct Box {
+            pub let x: u64
+            pub fun guaranteed(self) -> u64
+            spec { effects no_alloc, no_recursion; ensures result == 42 } { 42 }
+            pub fun lyingMethod(self) -> u64
+            spec { effects no_alloc, no_recursion; ensures result == 999 } { 1 }
+        }
+        """
+        .write(to: tmpDir.appendingPathComponent("depmod.al"), atomically: true, encoding: .utf8)
+
+        let goodCaller = """
+            proven mod mainmod_good
+            use depmod
+            pub fun caller(_ b: Box) -> u64
+            spec { effects no_alloc, no_recursion; ensures result == 42 } { b.guaranteed() }
+            """
+        let goodMod = ModuleLoader.resolve(try Parser.parse(goodCaller), searchRoots: [tmpDir.path])
+        let goodChecked = Checker.check(goodMod)
+        #expect(goodChecked.isValid)
+        let goodRep = Verifier.verify(goodChecked)
+        #expect(goodRep.receipts.first { $0.functionName == "caller" }?.status == .proven)
+
+        let badCaller = """
+            proven mod mainmod_bad
+            use depmod
+            pub fun callLiar(_ b: Box) -> u64
+            spec { effects no_alloc, no_recursion } { b.lyingMethod() }
+            """
+        let badMod = ModuleLoader.resolve(try Parser.parse(badCaller), searchRoots: [tmpDir.path])
+        let badChecked = Checker.check(badMod)
+        #expect(badChecked.isValid)
+        let badRep = Verifier.verify(badChecked)
+        #expect(!badRep.allProven, "lyingMethod MUST be verified and rejected!")
+
+        // 2. HIGH-2: RawBuf.atomic_load_u64 on Span<u8> rejected by Checker, and OOB on Span<u64> rejected by Verifier!
+        let badAlign = """
+            proven mod probe.rt4_atomic_align
+            pub fun bad(_ b: Span<u8>) -> u64 spec { effects no_alloc, no_recursion, unsafe } {
+                RawBuf.atomic_load_u64(b, at: 0)
+            }
+            """
+        let alignChecked = Checker.check(try Parser.parse(badAlign))
+        #expect(!alignChecked.isValid)
+        #expect(alignChecked.diagnostics.contains { $0.message.contains("requires a 'Span<u64>'") })
+
+        let badOob = """
+            proven mod probe.rt4_atomic_oob
+            pub fun oob(_ ring: Span<u64>) -> u64
+            spec { effects no_alloc, no_recursion, unsafe; requires ring.count == 2 } {
+                RawBuf.atomic_store_u64(ring, at: 9999, 0x4141)
+                0
+            }
+            """
+        let oobChecked = Checker.check(try Parser.parse(badOob))
+        #expect(oobChecked.isValid)
+        let oobRep = Verifier.verify(oobChecked)
+        #expect(!oobRep.allProven, "OOB RawBuf.atomic_store_u64 MUST fail span_index_in_bounds!")
     }
 
     @Test("Lexer zero-copy decode preserves 20-bit string overflow guard and lazy braceJump")
