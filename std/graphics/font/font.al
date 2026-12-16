@@ -12,14 +12,23 @@ native fun munmap(_ addr: u64, _ len: usize) -> i32
 /// Parsed OpenType / TrueType (`sfnt`) font face (`linear struct` owning its `mmap` backing).
 pub linear struct FontFace {
     let buffer: u64
+    /// Total byte length of the mapped font file.
     pub let length: u64
+    /// Design-space units per em (`head.unitsPerEm`).
     pub let unitsPerEm: u32
+    /// Typographic ascender in font design units.
     pub let ascender: i32
+    /// Typographic descender in font design units (typically negative).
     pub let descender: i32
+    /// Additional inter-line gap in font design units.
     pub let lineGap: i32
+    /// Capital letter height in font design units (`OS/2.sCapHeight`).
     pub let capHeight: i32
+    /// Lowercase x-height in font design units (`OS/2.sxHeight`).
     pub let xHeight: i32
+    /// Total number of glyphs declared in `maxp.numGlyphs`.
     pub let glyphCount: u32
+    /// Number of horizontal metric entries in `hhea.numberOfHMetrics`.
     pub let hMetricCount: u32
     let hmtxOffset: u64
     let cmap4Offset: u64

@@ -4,19 +4,19 @@
 /// with crisp 2x Retina settle, and Sunset-style hardware WindowServer blur (`CGSSetWindowBackgroundBlurRadius`).
 mod examples.ui_materials_studio
 
-use al.std.ui.core.concentric
-use al.std.graphics.render.cpu_backdrop
-use al.std.ui.window.cpu_window
-use al.std.math.float_math
 use al.std.graphics.font.font
 use al.std.graphics.font.font_io
 use al.std.graphics.font.font_raster
-use al.std.math.geometry
-use al.std.ui.core.input
+use al.std.graphics.render.cpu_backdrop
 use al.std.graphics.render.material
 use al.std.graphics.render.raster
 use al.std.graphics.render.render
 use al.std.graphics.render.window_style
+use al.std.math.float_math
+use al.std.math.geometry
+use al.std.ui.core.concentric
+use al.std.ui.core.input
+use al.std.ui.window.cpu_window
 
 private linear struct StageCache {
     let meta: u64
@@ -96,11 +96,11 @@ private fun makeWindowStyle(_ preset: u32, blurIdx: u32) -> WindowStyle {
     let b: f32 = blurValue(blurIdx)
     if preset == 0 { return WindowStyle.liquidGlass(clear: false, tintRGBA: 0x1216_2238, blurRadius: b) }
     if preset == 1 { return WindowStyle.liquidGlass(clear: true, tintRGBA: 0x1014_2022, blurRadius: b) }
-    if preset == 2 { return WindowStyle.material(MaterialThickness.ultraThin(), tintRGBA: 0x1013_1C24, blurRadius: b) }
-    if preset == 3 { return WindowStyle.material(MaterialThickness.thin(), tintRGBA: 0x1013_1C28, blurRadius: b) }
-    if preset == 4 { return WindowStyle.material(MaterialThickness.regular(), tintRGBA: 0x1013_1C28, blurRadius: b) }
-    if preset == 5 { return WindowStyle.material(MaterialThickness.thick(), tintRGBA: 0x1013_1C28, blurRadius: b) }
-    if preset == 6 { return WindowStyle.material(MaterialThickness.ultraThick(), tintRGBA: 0x1013_1C28, blurRadius: b) }
+    if preset == 2 { return WindowStyle.material(MaterialThickness.ultraThin, tintRGBA: 0x1013_1C24, blurRadius: b) }
+    if preset == 3 { return WindowStyle.material(MaterialThickness.thin, tintRGBA: 0x1013_1C28, blurRadius: b) }
+    if preset == 4 { return WindowStyle.material(MaterialThickness.regular, tintRGBA: 0x1013_1C28, blurRadius: b) }
+    if preset == 5 { return WindowStyle.material(MaterialThickness.thick, tintRGBA: 0x1013_1C28, blurRadius: b) }
+    if preset == 6 { return WindowStyle.material(MaterialThickness.ultraThick, tintRGBA: 0x1013_1C28, blurRadius: b) }
     if preset == 7 { return WindowStyle.translucentColor(tintRGBA: 0x1012_1C58, blurRadius: b > 0.5 ? b : 32.0, saturation: 1.35) }
     WindowStyle.opaque(rgba: 0x1112_18FF)
 }
@@ -256,11 +256,11 @@ private fun renderLive(_ win: CPUWindow, _ dl: DisplayList, _ atlas: FontAtlas, 
 }
 
 private fun handleEvent(_ ev: UIEvent, _ win: CPUWindow, mut st: StudioState, mut running: bool) -> bool {
-    if ev.kind == EventKind.windowClosed() || (ev.kind == EventKind.keyDown() && ev.keyCode == KeyCode.escape()) {
+    if ev.kind == EventKind.windowClosed || (ev.kind == EventKind.keyDown && ev.keyCode == KeyCode.escape) {
         running = false
         return false
     }
-    if ev.kind == EventKind.pointerMoved() {
+    if ev.kind == EventKind.pointerMoved {
         let hp: i32 = hoveredPillId(x: ev.x, y: ev.y)
         if hp != st.lastHoveredPill {
             st.lastHoveredPill = hp
@@ -268,14 +268,14 @@ private fun handleEvent(_ ev: UIEvent, _ win: CPUWindow, mut st: StudioState, mu
         }
         return false
     }
-    if ev.kind == EventKind.pointerDown() {
+    if ev.kind == EventKind.pointerDown {
         if handleClick(mut st, x: ev.x, y: ev.y) {
             win.setWindowStyle(makeWindowStyle(st.winPreset, blurIdx: st.blurPreset))
             return true
         }
         return false
     }
-    if ev.kind == EventKind.none() && st.needsRetinaSettle {
+    if ev.kind == EventKind.none && st.needsRetinaSettle {
         st.needsRetinaSettle = false
         return true
     }

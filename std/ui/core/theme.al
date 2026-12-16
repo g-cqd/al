@@ -12,29 +12,53 @@ pub enum ThemeMode {
 
 /// Complete semantic color palette for declarative `al.std.ui` apps.
 pub struct UITheme {
+    /// `true` for dark appearance palettes, `false` for light palettes.
     pub let isDark: bool
+    /// Top stop RGBA color of the window background gradient.
     pub let canvasTop: u32
+    /// Bottom stop RGBA color of the window background gradient.
     pub let canvasBottom: u32
+    /// Primary card and panel surface RGBA color.
     pub let surface: u32
+    /// Elevated popover or nested card surface RGBA color.
     pub let elevated: u32
+    /// Hairline border RGBA color around cards and containers.
     pub let cardBorder: u32
+    /// Primary interactive accent RGBA color.
     pub let accent: u32
+    /// Hover state RGBA color for accent controls.
     pub let accentHover: u32
+    /// Pressed state RGBA color for accent controls.
     pub let accentPress: u32
+    /// Secondary neutral control fill RGBA color.
     pub let secondary: u32
+    /// Hover state RGBA color for secondary controls.
     pub let secondaryHover: u32
+    /// Pressed state RGBA color for secondary controls.
     pub let secondaryPress: u32
+    /// Destructive action control fill RGBA color.
     pub let destructive: u32
+    /// Hover state RGBA color for destructive controls.
     pub let destructiveHover: u32
+    /// Pressed state RGBA color for destructive controls.
     pub let destructivePress: u32
+    /// Positive status and confirmation RGBA color.
     pub let success: u32
+    /// Warning status and caution RGBA color.
     pub let warning: u32
+    /// High-contrast primary body text RGBA color.
     pub let primaryText: u32
+    /// Medium-contrast secondary label RGBA color.
     pub let secondaryText: u32
+    /// Low-emphasis muted caption RGBA color.
     pub let mutedText: u32
+    /// Foreground text RGBA color placed atop accent fills.
     pub let accentText: u32
+    /// Hairline divider RGBA color between sections or list rows.
     pub let separator: u32
+    /// Unfilled slider, toggle, or progress-bar track RGBA color.
     pub let track: u32
+    /// Modal backdrop dimming scrim RGBA color.
     pub let scrim: u32
 
     /// macOS dark appearance semantic palette.

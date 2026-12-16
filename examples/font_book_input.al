@@ -2,17 +2,17 @@
 /// for `examples/ui_font_book.al`.
 mod examples.font_book_input
 
-use al.std.ui.motion.animation
-use al.std.math.float_math
 use al.std.graphics.font.font
 use al.std.graphics.font.font_discovery
 use al.std.graphics.font.font_io
 use al.std.graphics.font.font_raster
+use al.std.graphics.font.unicode_map
+use al.std.math.float_math
 use al.std.math.geometry
 use al.std.ui.core.input
+use al.std.ui.motion.animation
 use al.std.ui.motion.scroll_metrics
 use al.std.ui.motion.scroll_physics
-use al.std.graphics.font.unicode_map
 use examples.font_book_views
 
 /// Multi-pane smooth scroll & tab spring animation state.
@@ -26,7 +26,7 @@ pub struct ScrollRig {
 
     /// Creates a default `ScrollRig` with SwiftUI `.basedOnSize` bounce behavior on every scroll pane.
     pub fun create() -> ScrollRig {
-        let cfg: ScrollConfig = ScrollConfig.custom(bounce: ScrollBounceBehavior.basedOnSize())
+        let cfg: ScrollConfig = ScrollConfig.custom(bounce: ScrollBounceBehavior.basedOnSize)
         ScrollRig(
             sidebar: SmoothScrollAxis.initial(0.0, config: cfg),
             sample: SmoothScrollAxis.initial(0.0, config: cfg),

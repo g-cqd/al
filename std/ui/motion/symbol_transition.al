@@ -3,21 +3,21 @@
 /// (`al.std.ui.motion.symbol_transition`) — primary type `SymbolTransition`.
 mod al.std.ui.motion.symbol_transition
 
-use al.std.ui.motion.animation
 use al.std.math.float_math
 use al.std.math.geometry
+use al.std.ui.motion.animation
 use al.std.ui.motion.transition_shape
 
 /// Symbol transition effect kinds matching Apple SF Symbols 5/6/7 semantics.
 pub struct SymbolEffectKind {
     /// Standard symbol replacement (`downUp`, `upUp`, or `offUp`).
-    pub fun replace() -> u32 { 0 }
+    pub static let replace: u32 = 0
     /// Layer-matched morph (`MagicReplace`) keeping shared layers and animating diffs with fallback.
-    pub fun magicReplace() -> u32 { 1 }
+    pub static let magicReplace: u32 = 1
     /// Progressive stroke centreline reveal (`DrawOn`, whole symbol or staggered by motion group).
-    pub fun drawOn() -> u32 { 2 }
+    pub static let drawOn: u32 = 2
     /// Progressive stroke centreline erase (`DrawOff`, whole symbol or staggered by motion group).
-    pub fun drawOff() -> u32 { 3 }
+    pub static let drawOff: u32 = 3
 }
 
 /// Direction presets for `Replace` and `MagicReplace` fallback (`ReplaceSymbolEffect`).
@@ -94,7 +94,7 @@ pub struct SymbolTransition {
 
     /// Constructs a symbol transition driver starting in flight (`0.0 -> 1.0`).
     pub init(
-        effect: u32 = SymbolEffectKind.magicReplace(),
+        effect: u32 = SymbolEffectKind.magicReplace,
         replaceStyle: u32 = SymbolReplaceStyle.downUp(),
         scope: u32 = SymbolTransitionScope.byLayer(),
         reducedMotion: bool = false,
@@ -168,8 +168,8 @@ pub struct SymbolTransition {
         }
         if isExiting {
             let exitOp: f32 = self.replaceStyle == SymbolReplaceStyle.offUp()
-                ? FloatMath.clamp(1.0 - u * 2.2, lower: 0.0, upper: 1.0)
-                : (1.0 - u)
+            ? FloatMath.clamp(1.0 - u * 2.2, lower: 0.0, upper: 1.0)
+            : (1.0 - u)
             let exitTargetScale: f32 = self.replaceStyle == SymbolReplaceStyle.upUp() ? 1.25 : 0.72
             let scale: f32 = MorphMath.lerpPositive(1.0, exitTargetScale, t, minValue: 0.0)
             let dy: f32 = self.replaceStyle == SymbolReplaceStyle.upUp() ? (-4.0 * u) : (3.0 * u)
@@ -221,7 +221,7 @@ pub struct SymbolTransition {
     pub fun evaluateDrawLayer(self, layer: SymbolLayerRef, groupCount: u32) -> LayerTransitionPose {
         let t: f32 = self.localProgress(groupIndex: layer.motionGroup, groupCount: groupCount)
         let u: f32 = FloatMath.clamp(t, lower: 0.0, upper: 1.0)
-        let isOff: bool = self.effect == SymbolEffectKind.drawOff()
+        let isOff: bool = self.effect == SymbolEffectKind.drawOff
         if self.reducedMotion || layer.strokeLength <= 0.0001 {
             let op: f32 = isOff ? (1.0 - u) : u
             return LayerTransitionPose(
@@ -232,7 +232,7 @@ pub struct SymbolTransition {
         let start: f32 = isOff ? u : (0.0 as f32)
         let end: f32 = isOff ? (1.0 as f32) : u
         let op: f32 = isOff ? FloatMath.clamp((1.0 - u) * 4.0, lower: 0.0, upper: 1.0)
-            : FloatMath.clamp(u * 4.0, lower: 0.0, upper: 1.0)
+        : FloatMath.clamp(u * 4.0, lower: 0.0, upper: 1.0)
         LayerTransitionPose(
             offsetX: 0.0, offsetY: 0.0, scale: 1.0, opacity: op,
             drawStart: start, drawEnd: end, morphWeight: u, isExiting: isOff
@@ -259,7 +259,7 @@ suite "al.std.ui.motion.symbol_transition Replace, MagicReplace, DrawOn/Off & re
         )
 
         var tr: SymbolTransition = SymbolTransition(
-            effect: SymbolEffectKind.magicReplace(),
+            effect: SymbolEffectKind.magicReplace,
             replaceStyle: SymbolReplaceStyle.downUp(),
             scope: SymbolTransitionScope.byLayer(),
             reducedMotion: false
@@ -274,7 +274,7 @@ suite "al.std.ui.motion.symbol_transition Replace, MagicReplace, DrawOn/Off & re
         let sdfAtRest: bool = tr.shouldUseGlyphSDF()
 
         var drawTr: SymbolTransition = SymbolTransition(
-            effect: SymbolEffectKind.drawOn(),
+            effect: SymbolEffectKind.drawOn,
             scope: SymbolTransitionScope.byLayer(),
             reducedMotion: false,
             staggerFraction: 0.2
@@ -284,7 +284,7 @@ suite "al.std.ui.motion.symbol_transition Replace, MagicReplace, DrawOn/Off & re
         let draw1: LayerTransitionPose = drawTr.evaluateDrawLayer(layer: layerB, groupCount: 2)
 
         var reduced: SymbolTransition = SymbolTransition(
-            effect: SymbolEffectKind.replace(),
+            effect: SymbolEffectKind.replace,
             reducedMotion: true
         )
         let _rAct: bool = reduced.step(deltaTime: 0.08)

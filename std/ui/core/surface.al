@@ -43,8 +43,11 @@ pub linear struct SoftwareSurface {
     let displayList: DisplayList
     let framebuffer: Framebuffer
     let state: u64
+    /// Logical surface width in points (`16..4096`).
     pub let width: u32
+    /// Logical surface height in points (`16..4096`).
     pub let height: u32
+    /// Backing pixel scale factor (`1.0..4.0`).
     pub let scale: f32
 
     /// Creates a software / Wayland-`wl_shm`-ready surface (`width x height` logical pts at `scale`).

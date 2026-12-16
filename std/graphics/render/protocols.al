@@ -22,15 +22,21 @@ pub enum Alignment {
 
 /// Fixed-size GPU paint descriptor produced by any `ShapeStyle` (solid or vertical linear gradient).
 pub struct PaintDescriptor {
+    /// Paint command kind (`1` = solid fill, `5` = vertical linear gradient).
     pub let kind: u32
+    /// Primary (or top gradient stop) packed RGBA8 color.
     pub let color0: u32
+    /// Secondary (or bottom gradient stop) packed RGBA8 color.
     pub let color1: u32
+    /// Optional blur radius in logical points.
     pub let blur: f32
 
+    /// Constructs a solid-color `PaintDescriptor` for `rgba`.
     pub fun solid(_ rgba: u32) -> PaintDescriptor {
         PaintDescriptor(kind: 1, color0: rgba, color1: rgba, blur: 0.0)
     }
 
+    /// Constructs a vertical linear-gradient `PaintDescriptor` from `top` to `bottom`.
     pub fun gradient(top: u32, bottom: u32) -> PaintDescriptor {
         PaintDescriptor(kind: 5, color0: top, color1: bottom, blur: 0.0)
     }
@@ -38,13 +44,16 @@ pub struct PaintDescriptor {
 
 /// Unified paint protocol (`ColorStyle`, `LinearGradientStyle`, `AdaptiveStyle`).
 pub protocol ShapeStyle {
+    /// Resolves this style into a concrete `PaintDescriptor` for the current appearance.
     fun resolvePaint(self, darkMode: bool) -> PaintDescriptor
 }
 
 /// Solid RGBA color conforming to `ShapeStyle`.
 pub struct ColorStyle: ShapeStyle {
+    /// Packed RGBA8 color value.
     pub let rgba: u32
 
+    /// Resolves to a solid `PaintDescriptor` independent of `darkMode`.
     pub fun resolvePaint(self, darkMode: bool) -> PaintDescriptor {
         let _unused: bool = darkMode
         PaintDescriptor.solid(self.rgba)
@@ -53,9 +62,12 @@ pub struct ColorStyle: ShapeStyle {
 
 /// Vertical linear gradient conforming to `ShapeStyle`.
 pub struct LinearGradientStyle: ShapeStyle {
+    /// Top stop packed RGBA8 color.
     pub let top: u32
+    /// Bottom stop packed RGBA8 color.
     pub let bottom: u32
 
+    /// Resolves to a vertical linear-gradient `PaintDescriptor`.
     pub fun resolvePaint(self, darkMode: bool) -> PaintDescriptor {
         let _unused: bool = darkMode
         PaintDescriptor.gradient(top: self.top, bottom: self.bottom)
@@ -64,9 +76,12 @@ pub struct LinearGradientStyle: ShapeStyle {
 
 /// Adaptive light/dark semantic color conforming to `ShapeStyle`.
 pub struct AdaptiveStyle: ShapeStyle {
+    /// Packed RGBA8 color used in light appearance.
     pub let lightRGBA: u32
+    /// Packed RGBA8 color used in dark appearance.
     pub let darkRGBA: u32
 
+    /// Resolves to `darkRGBA` when `darkMode` is `true`, else `lightRGBA`.
     pub fun resolvePaint(self, darkMode: bool) -> PaintDescriptor {
         PaintDescriptor.solid(darkMode ? self.darkRGBA : self.lightRGBA)
     }
@@ -74,20 +89,27 @@ pub struct AdaptiveStyle: ShapeStyle {
 
 /// Result of pairing any `Shape` with any `ShapeStyle` (`shape.fill(style)`).
 pub struct FilledShape {
+    /// Signed-distance-field primitive kind (`1` = circular rect, `2` = continuous squircle).
     pub let sdfKind: u32
+    /// Corner radius in logical points.
     pub let radius: f32
+    /// Resolved fill paint descriptor.
     pub let paint: PaintDescriptor
 }
 
 /// Resolution-independent vector geometry protocol (`RoundedRectangle`, `Capsule`, `Circle`).
 pub protocol Shape {
+    /// Returns the SDF primitive kind identifier for this shape.
     fun sdfKind(self) -> u32
+    /// Returns the corner radius in logical points.
     fun cornerRadius(self) -> f32
 }
 
 /// Insettable shape protocol with compiler-synthesized default `insetTwice` returning `Self`.
 pub protocol InsettableShape: Shape {
+    /// Returns a copy of this shape inset inward by `amount` points.
     fun inset(self, _ amount: f32) -> Self
+    /// Returns a copy of this shape inset twice by `amount` points.
     fun insetTwice(self, _ amount: f32) -> Self {
         let once: Self = self.inset(amount)
         once.inset(amount)
@@ -96,12 +118,17 @@ pub protocol InsettableShape: Shape {
 
 /// Continuous-corner rounded rectangle (squircle SDF fast path) conforming to `InsettableShape`.
 pub struct RoundedRectangle: InsettableShape {
+    /// Corner radius in logical points.
     pub let radius: f32
+    /// Uses Apple continuous curvature when `true`, circular corners when `false`.
     pub let continuous: bool = true
 
+    /// Returns `2` for continuous squircle corners or `1` for circular corners.
     pub fun sdfKind(self) -> u32 { self.continuous ? 2 : 1 }
+    /// Returns `self.radius`.
     pub fun cornerRadius(self) -> f32 { self.radius }
 
+    /// Returns a `RoundedRectangle` with radius reduced by `amount` (clamped at `0.0`).
     pub fun inset(self, _ amount: f32) -> RoundedRectangle {
         let nextRadius: f32 = self.radius > amount ? self.radius - amount : 0.0
         RoundedRectangle(radius: nextRadius, continuous: self.continuous)
@@ -119,17 +146,21 @@ pub struct RoundedRectangle: InsettableShape {
 
 /// Compile-time-safe environment key: every key MUST supply a default value (zero missing-Environment crash!).
 pub protocol EnvironmentKey {
+    /// Returns the fallback value used when no ancestor overrides this key.
     fun defaultValue(self) -> u32
 }
 
 /// Accent color environment key with built-in Apple system-blue default.
 pub struct AccentColorKey: EnvironmentKey {
+    /// Zero-size key marker byte.
     pub let marker: u8 = 0
+    /// Returns the default Apple system-blue accent color (`0x0A84_FFFF`).
     pub fun defaultValue(self) -> u32 { 0x0A84_FFFF }
 }
 
 /// Animatable value protocol for smooth spring/timeline interpolation.
 pub protocol Animatable {
+    /// Returns the scalar animatable state used by spring and timeline interpolators.
     fun animatableValue(self) -> f32
 }
 

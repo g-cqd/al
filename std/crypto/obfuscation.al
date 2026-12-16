@@ -32,6 +32,7 @@ pub struct SplitMix64 {
 /// zeroize decoded selectors, framework paths, or tokens.
 pub linear struct DecodedSecret {
     let buffer: u64
+    /// Plaintext secret length in bytes (excluding trailing NUL byte).
     pub let byteLength: u32
 
     /// Constructs a `DecodedSecret` from a single-layer obfuscated span and `key`.

@@ -341,8 +341,8 @@ private enum RT10SecurityProbes {
                 // CRITICAL-2: 100% safe pushContour u32 wraparound -> instant 0xFFFF_FFFF (no 4B hang)
                 let outC2: VectorOutline = VectorOutline(maxPoints: 32, maxContours: 8, maxLayers: 4)
                 defer { outC2.release() }
-                let _p0: u32 = outC2.pushPoint(x: 0.0, y: 0.0, tag: VectorPointTag.onCurve())
-                let _p1: u32 = outC2.pushPoint(x: 1.0, y: 1.0, tag: VectorPointTag.onCurve())
+                let _p0: u32 = outC2.pushPoint(x: 0.0, y: 0.0, tag: VectorPointTag.onCurve)
+                let _p1: u32 = outC2.pushPoint(x: 1.0, y: 1.0, tag: VectorPointTag.onCurve)
                 let crit2OK: bool = outC2.pushContour(firstPoint: 1, pointCount: 0xFFFF_FFFF, isClosed: true) == 0xFFFF_FFFF
 
                 // HIGH-1: ByteScan.skipSpaces past 1 MiB + 64B finds exact 'X' at 1_048_600
@@ -385,7 +385,7 @@ private enum RT10SecurityProbes {
                 } catch _ { true }
 
                 // HIGH-4: >15 nested <g> does not corrupt outer translate(100,0)
-                let outSvg: VectorOutline = VectorOutline(maxPoints: 128, maxContours: 16, maxLayers: 8, sourceKind: VectorSourceKind.svg())
+                let outSvg: VectorOutline = VectorOutline(maxPoints: 128, maxContours: 16, maxLayers: 8, sourceKind: VectorSourceKind.svg)
                 defer { outSvg.release() }
                 let deepSvg: Str = "<svg viewBox=\"0 0 200 200\"><g transform=\"translate(100,0)\"><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g><g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g></g><rect x=\"0\" y=\"0\" width=\"10\" height=\"10\"/></g></svg>"
                 let h4Parse: bool = SVGImporter.parseString(deepSvg, into: outSvg)

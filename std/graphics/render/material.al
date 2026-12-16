@@ -11,15 +11,25 @@ use al.std.graphics.render.window_style
 /// Kinds: `0 = none`, `1 = ultraThin`, `2 = thin`, `3 = regular`, `4 = thick`, `5 = ultraThick`,
 /// `6 = clearGlass`, `7 = liquidGlass`, `8 = frosted`, `9 = acrylic`.
 pub struct SurfaceMaterial {
+    /// Material preset discriminator (`0..9`).
     pub let kind: u32
+    /// Packed RGBA8 tint color composited atop the blurred backdrop.
     pub let tintRGBA: u32
+    /// Packed RGBA8 hairline border color around the material surface.
     pub let borderRGBA: u32
+    /// Backdrop blur radius in logical points.
     pub let blurRadius: f32
+    /// Backdrop color saturation boost multiplier.
     pub let saturation: f32
+    /// Maximum inward rim refraction pull in points (`0` for non-refractive materials).
     pub let rimDepth: f32
+    /// Rim refraction band thickness in logical points.
     pub let rimHeight: f32
+    /// Specular edge highlight intensity along the rim.
     pub let rimLightStrength: f32
+    /// Neutral frosted veil lift blended over the backdrop.
     pub let veilLift: f32
+    /// Outer anti-aliased hairline outline opacity strength.
     pub let outlineStrength: f32
 
     /// Ultra-thin translucent material (lightest diffusion, high backdrop clarity).

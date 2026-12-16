@@ -6,38 +6,59 @@ use al.std.math.float_math
 
 /// Normalized platform-neutral UI event kinds.
 pub struct EventKind {
-    pub fun none() -> u32 { 0 }
-    pub fun pointerDown() -> u32 { 1 }
-    pub fun pointerUp() -> u32 { 2 }
-    pub fun pointerMoved() -> u32 { 3 }
-    pub fun scroll() -> u32 { 4 }
-    pub fun keyDown() -> u32 { 5 }
-    pub fun windowClosed() -> u32 { 6 }
+    /// No pending event (`0`).
+    pub static let none: u32 = 0
+    /// Primary pointer button pressed (`1`).
+    pub static let pointerDown: u32 = 1
+    /// Primary pointer button released (`2`).
+    pub static let pointerUp: u32 = 2
+    /// Pointer cursor moved (`3`).
+    pub static let pointerMoved: u32 = 3
+    /// Trackpad or mouse-wheel scroll event (`4`).
+    pub static let scroll: u32 = 4
+    /// Hardware key pressed (`5`).
+    pub static let keyDown: u32 = 5
+    /// Host window closed (`6`).
+    pub static let windowClosed: u32 = 6
 }
 
 /// Platform-neutral virtual key codes (macOS hardware keycodes normalized where needed).
 pub struct KeyCode {
-    pub fun tab() -> u32 { 48 }
-    pub fun space() -> u32 { 49 }
-    pub fun escape() -> u32 { 53 }
-    pub fun returnKey() -> u32 { 36 }
-    pub fun minus() -> u32 { 27 }
-    pub fun equal() -> u32 { 24 }
+    /// Tab key (`48`).
+    pub static let tab: u32 = 48
+    /// Space bar (`49`).
+    pub static let space: u32 = 49
+    /// Escape key (`53`).
+    pub static let escape: u32 = 53
+    /// Return / Enter key (`36`).
+    pub static let returnKey: u32 = 36
+    /// Minus key (`27`).
+    pub static let minus: u32 = 27
+    /// Equal / Plus key (`24`).
+    pub static let equal: u32 = 24
 }
 
 /// Normalized UI event in top-left logical points (all floats guaranteed finite).
 pub struct UIEvent {
+    /// Event kind discriminator (see `EventKind`).
     pub let kind: u32
+    /// Pointer X coordinate in top-left logical points.
     pub let x: f32
+    /// Pointer Y coordinate in top-left logical points.
     pub let y: f32
+    /// Vertical scroll delta in logical points.
     pub let deltaY: f32
+    /// Virtual key code for `EventKind.keyDown` events.
     pub let keyCode: u32
+    /// Bitmask of keyboard modifiers or packed scroll phase metadata.
     pub let modifiers: u32
 
+    /// Constructs an empty `EventKind.none` sentinel event.
     pub fun none() -> UIEvent {
-        UIEvent(kind: EventKind.none(), x: 0.0, y: 0.0, deltaY: 0.0, keyCode: 0, modifiers: 0)
+        UIEvent(kind: EventKind.none, x: 0.0, y: 0.0, deltaY: 0.0, keyCode: 0, modifiers: 0)
     }
 
+    /// Constructs a NaN-sanitized pointer event at `(x, y)` in top-left logical points.
     pub fun pointer(_ kind: u32, x: f32, y: f32) -> UIEvent {
         UIEvent(
             kind: kind,
@@ -57,13 +78,15 @@ pub struct UIEvent {
         UIEvent.pointer(kind, x: safeX, y: safeHeight - safeY)
     }
 
+    /// Constructs a key-down event for virtual key `code` and modifier mask `modifiers`.
     pub fun keyDown(_ code: u32, modifiers: u32) -> UIEvent {
-        UIEvent(kind: EventKind.keyDown(), x: 0.0, y: 0.0, deltaY: 0.0, keyCode: code, modifiers: modifiers)
+        UIEvent(kind: EventKind.keyDown, x: 0.0, y: 0.0, deltaY: 0.0, keyCode: code, modifiers: modifiers)
     }
 
+    /// Constructs a NaN-sanitized scroll-wheel or trackpad event at `(x, y)`.
     pub fun wheel(x: f32, y: f32, deltaY: f32, modifiers: u32 = 0) -> UIEvent {
         UIEvent(
-            kind: EventKind.scroll(),
+            kind: EventKind.scroll,
             x: FloatMath.sanitize(x, fallback: 0.0),
             y: FloatMath.sanitize(y, fallback: 0.0),
             deltaY: FloatMath.sanitize(deltaY, fallback: 0.0),
@@ -85,9 +108,9 @@ pub struct UIEvent {
 suite "al.std.ui.core.input AppKit coordinate flip and NaN sanitization" {
     test "fromAppKit flips Y axis and sanitizes NaN" {
         let nan: f32 = 0.0 / 0.0
-        let event: UIEvent = UIEvent.fromAppKit(EventKind.pointerDown(), x: 120.0, y: 100.0, windowHeight: 600.0)
-        let invalid: UIEvent = UIEvent.fromAppKit(EventKind.pointerMoved(), x: nan, y: nan, windowHeight: 600.0)
-        event.kind == EventKind.pointerDown()
+        let event: UIEvent = UIEvent.fromAppKit(EventKind.pointerDown, x: 120.0, y: 100.0, windowHeight: 600.0)
+        let invalid: UIEvent = UIEvent.fromAppKit(EventKind.pointerMoved, x: nan, y: nan, windowHeight: 600.0)
+        event.kind == EventKind.pointerDown
             && event.x == 120.0
             && event.y == 500.0
             && invalid.x == 0.0

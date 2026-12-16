@@ -12,42 +12,42 @@
 ///   with full hierarchical layers, `idHash` for `MagicReplace`, and `DrawOn` stroke centerlines!
 mod al.std.graphics.vector.sf_symbols
 
+use al.std.graphics.vector.svg
+use al.std.graphics.vector.vector_outline
+use al.std.graphics.vector.vector_types
 use al.std.markup.document
 use al.std.markup.parser
 use al.std.markup.tape
 use al.std.math.float_math
 use al.std.platform.objc.objc_object
 use al.std.platform.objc.objc_runtime
-use al.std.graphics.vector.svg
-use al.std.graphics.vector.vector_outline
-use al.std.graphics.vector.vector_types
 
 /// Apple SF Symbol scale preset constants matching `NSImage.SymbolScale`.
 pub struct SFSymbolScale {
     /// Small symbol scale (`NSImageSymbolScaleSmall = 1`).
-    pub fun small() -> i64 { 1 }
+    pub static let small: i64 = 1
     /// Medium symbol scale (`NSImageSymbolScaleMedium = 2`).
-    pub fun medium() -> i64 { 2 }
+    pub static let medium: i64 = 2
     /// Large symbol scale (`NSImageSymbolScaleLarge = 3`).
-    pub fun large() -> i64 { 3 }
+    pub static let large: i64 = 3
 }
 
 /// Apple SF Symbol weight constants matching `NSFontWeight` (`-0.8..+0.62`).
 pub struct SFSymbolWeight {
     /// Ultralight (`-0.8`).
-    pub fun ultralight() -> f64 { -0.8 }
+    pub static let ultralight: f64 = -0.8
     /// Light (`-0.4`).
-    pub fun light() -> f64 { -0.4 }
+    pub static let light: f64 = -0.4
     /// Regular (`0.0`).
-    pub fun regular() -> f64 { 0.0 }
+    pub static let regular: f64 = 0.0
     /// Medium (`0.23`).
-    pub fun medium() -> f64 { 0.23 }
+    pub static let medium: f64 = 0.23
     /// Semibold (`0.3`).
-    pub fun semibold() -> f64 { 0.3 }
+    pub static let semibold: f64 = 0.3
     /// Bold (`0.4`).
-    pub fun bold() -> f64 { 0.4 }
+    pub static let bold: f64 = 0.4
     /// Black (`0.62`).
-    pub fun black() -> f64 { 0.62 }
+    pub static let black: f64 = 0.62
 }
 
 /// Public-API Darwin SF Symbol descriptor (size metrics & live availability).
@@ -123,12 +123,12 @@ pub struct SFSymbols {
 
 suite "al.std.graphics.vector.sf_symbols Darwin public SF Symbols & template importer" {
     test "queries macOS system SF Symbol 'wifi' via public NSImage API and imports custom symbol SVG template" {
-        let wifi: SFSymbolInfo = SFSymbols.query("wifi", pointSize: 32.0, weight: SFSymbolWeight.regular())
+        let wifi: SFSymbolInfo = SFSymbols.query("wifi", pointSize: 32.0, weight: SFSymbolWeight.regular)
         let missing: SFSymbolInfo = SFSymbols.query("nonexistent.symbol.al.test.9999")
         let tpl: Str = "<svg viewBox=\"0 0 24 24\"><g id=\"arc1\" fill=\"none\" stroke=\"#0A84FF\""
         let tplEnd: Str = " stroke-width=\"2\" data-motion-group=\"1\"><path d=\"M4,12 A8,8 0 0,1 20,12\"/></g></svg>"
         let buf: u64 = UnsafeRawBuffer.alloc(bytes: 256)
-        let sk: u32 = VectorSourceKind.sfSymbol()
+        let sk: u32 = VectorSourceKind.sfSymbol
         let out: VectorOutline = VectorOutline(maxPoints: 128, maxContours: 8, maxLayers: 4, sourceKind: sk)
         defer {
             out.release()

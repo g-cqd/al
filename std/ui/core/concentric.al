@@ -3,16 +3,20 @@
 /// hierarchical view descendants AND distinct spatial layers (`ZStack`, overlays, sheets, tracks).
 mod al.std.ui.core.concentric
 
-use al.std.ui.core.arena
+use al.std.graphics.render.render
 use al.std.math.float_math
 use al.std.math.geometry
-use al.std.graphics.render.render
+use al.std.ui.core.arena
 
 /// Exact 4-corner concentric radii (`topLeft`, `topRight`, `bottomRight`, `bottomLeft`).
 pub struct ConcentricRadii {
+    /// Top-left corner radius in logical points.
     pub let topLeft: f32
+    /// Top-right corner radius in logical points.
     pub let topRight: f32
+    /// Bottom-right corner radius in logical points.
     pub let bottomRight: f32
+    /// Bottom-left corner radius in logical points.
     pub let bottomLeft: f32
 
     /// Creates uniform radii with all four corners equal to `radius`.
@@ -97,6 +101,7 @@ pub struct ConcentricMath {
 pub linear struct ConcentricField {
     let data: u64
     let meta: u64
+    /// Maximum number of active rounded surfaces tracked in this field (`16..256`).
     pub let capacity: u32
 
     /// Allocates a reusable L1-resident concentric field (default `64` active rounded surfaces).
@@ -204,18 +209,18 @@ pub linear struct ConcentricField {
     ) -> f32 {
         let slot: u32 = self.findEnclosingSlot(inner: inner, layer: layer, parentSlot: parentSlot)
         let resolved: f32 = slot == 0xFFFF_FFFF
-            ? ConcentricMath.clampForRect(fallback, inner)
-            : ConcentricMath.uniformRadius(
-                outer: Rect(
-                    x: UnsafeRawBuffer.load<f32>(self.data, at: (slot as u64) * 12),
-                    y: UnsafeRawBuffer.load<f32>(self.data, at: (slot as u64) * 12 + 1),
-                    width: UnsafeRawBuffer.load<f32>(self.data, at: (slot as u64) * 12 + 2),
-                    height: UnsafeRawBuffer.load<f32>(self.data, at: (slot as u64) * 12 + 3)
-                ),
-                outerRadius: UnsafeRawBuffer.load<f32>(self.data, at: (slot as u64) * 12 + 4),
-                inner: inner,
-                minRadius: minRadius
-            )
+        ? ConcentricMath.clampForRect(fallback, inner)
+        : ConcentricMath.uniformRadius(
+            outer: Rect(
+                x: UnsafeRawBuffer.load<f32>(self.data, at: (slot as u64) * 12),
+                y: UnsafeRawBuffer.load<f32>(self.data, at: (slot as u64) * 12 + 1),
+                width: UnsafeRawBuffer.load<f32>(self.data, at: (slot as u64) * 12 + 2),
+                height: UnsafeRawBuffer.load<f32>(self.data, at: (slot as u64) * 12 + 3)
+            ),
+            outerRadius: UnsafeRawBuffer.load<f32>(self.data, at: (slot as u64) * 12 + 4),
+            inner: inner,
+            minRadius: minRadius
+        )
         if propagate && resolved > 0.0 {
             let _s: u32 = self.publishUniform(frame: inner, radius: resolved, layer: layer, parentSlot: slot)
         }
@@ -225,7 +230,7 @@ pub linear struct ConcentricField {
     pub fun propagateScene(_ header: u64, count: usize, rootW: f32, rootH: f32) spec { effects unsafe } {
         var anyConcentric: bool = false
         for i in 0..count {
-            if (UISceneStore.loadU32(header, i as u32, UIColumn.flags()) & 32) != 0 {
+            if (UISceneStore.loadU32(header, i as u32, UIColumn.flags) & 32) != 0 {
                 anyConcentric = true
                 break
             }
@@ -236,16 +241,16 @@ pub linear struct ConcentricField {
         let _w: u32 = field.publishUniform(frame: Rect(x: 0.0, y: 0.0, width: rootW, height: rootH), radius: 12.0, layer: 0)
         for i in 0..count {
             let idx: u32 = i as u32
-            let fl: u32 = UISceneStore.loadU32(header, idx, UIColumn.flags())
+            let fl: u32 = UISceneStore.loadU32(header, idx, UIColumn.flags)
             if (fl & 16) != 0 { continue }
             let rect: Rect = Rect(
-                x: UISceneStore.loadF32(header, idx, UIColumn.frameX()), y: UISceneStore.loadF32(header, idx, UIColumn.frameY()),
-                width: UISceneStore.loadF32(header, idx, UIColumn.frameWidth()), height: UISceneStore.loadF32(header, idx, UIColumn.frameHeight())
+                x: UISceneStore.loadF32(header, idx, UIColumn.frameX), y: UISceneStore.loadF32(header, idx, UIColumn.frameY),
+                width: UISceneStore.loadF32(header, idx, UIColumn.frameWidth), height: UISceneStore.loadF32(header, idx, UIColumn.frameHeight)
             )
-            let r: f32 = UISceneStore.loadF32(header, idx, UIColumn.cornerRadius())
+            let r: f32 = UISceneStore.loadF32(header, idx, UIColumn.cornerRadius)
             if (fl & 32) != 0 {
                 let resolved: f32 = field.resolveUniform(inner: rect, layer: idx +% 1, minRadius: r, fallback: r, propagate: true)
-                UISceneStore.storeF32(header, idx, UIColumn.cornerRadius(), resolved)
+                UISceneStore.storeF32(header, idx, UIColumn.cornerRadius, resolved)
             } else if r > 0.0 {
                 let _s: u32 = field.publishUniform(frame: rect, radius: r, layer: idx +% 1)
             }

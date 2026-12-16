@@ -2,7 +2,7 @@
 ///
 /// Demonstrates the full widened & deepened `al.std.ui` pipeline:
 /// - `UIAnimator` analytical closed-form 120 Hz spring animations (auto-sleeps at `0.0%` idle CPU!)
-/// - Hardware-accelerated analytical SDF `CircularGauge` rings (`DrawOp.arc()` in Metal + CPU parity)
+/// - Hardware-accelerated analytical SDF `CircularGauge` rings (`DrawOp.arc` in Metal + CPU parity)
 /// - Multi-line word-wrapped `.multiline()` & `.underline()` 4-bin subpixel SF Pro typography
 /// - `MTLBinaryArchive` PSO caching (`/tmp/al_ui_pso_v3.metallib`) + `presentsWithTransaction` resize
 /// - `Cmd+K` `CommandPalette` (with live typing `TextField`), `Cmd+Z` `UndoHistory`, `DisclosureGroup`,
@@ -12,16 +12,16 @@
 ///   `al run examples/ui_command_studio.al`
 mod examples.ui_command_studio
 
-use al.std.ui.dsl.app
+use al.std.reactive.undo_history
 use al.std.ui.controls.components
 use al.std.ui.controls.controls
-use al.std.ui.dsl.dsl
-use al.std.ui.motion.reactive
-use al.std.reactive.undo_history
 use al.std.ui.controls.text_field
-use al.std.ui.core.theme
-use al.std.ui.dsl.view
 use al.std.ui.controls.widgets
+use al.std.ui.core.theme
+use al.std.ui.dsl.app
+use al.std.ui.dsl.dsl
+use al.std.ui.dsl.view
+use al.std.ui.motion.reactive
 
 private fun gaugesRow(theme: UITheme, cpuAnim: f32, gpuAnim: f32, memAnim: f32) {
     HStack(spacing: 12.0) {

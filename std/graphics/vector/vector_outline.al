@@ -3,10 +3,10 @@
 /// (`sf_symbols`) — as the zero-allocation interface for symbol- and shape-aware transitions.
 mod al.std.graphics.vector.vector_outline
 
-use al.std.math.float_math
-use al.std.math.geometry
 use al.std.graphics.render.render
 use al.std.graphics.vector.vector_types
+use al.std.math.float_math
+use al.std.math.geometry
 
 /// Linear flat SoA layered vector outline shared across Variable Fonts, SVGs, and SF Symbols.
 pub linear struct VectorOutline {
@@ -262,17 +262,17 @@ pub linear struct VectorOutline {
 
 suite "al.std.graphics.vector.vector_outline flat SoA storage and layer lookup" {
     test "stores points, contours, layers, and finds layers by FNV-1a idHash" {
-        let sk: u32 = VectorSourceKind.svg()
+        let sk: u32 = VectorSourceKind.svg
         let outline: VectorOutline = VectorOutline(maxPoints: 32, maxContours: 8, maxLayers: 4, sourceKind: sk)
         defer { outline.release() }
         let h: u64 = VectorHash.str64("badge-dot")
-        let _p0: u32 = outline.pushPoint(x: 2.0, y: 4.0, tag: VectorPointTag.onCurve())
-        let _p1: u32 = outline.pushPoint(x: 12.0, y: 4.0, tag: VectorPointTag.onCurve())
+        let _p0: u32 = outline.pushPoint(x: 2.0, y: 4.0, tag: VectorPointTag.onCurve)
+        let _p1: u32 = outline.pushPoint(x: 12.0, y: 4.0, tag: VectorPointTag.onCurve)
         let _c0: u32 = outline.pushContour(firstPoint: 0, pointCount: 2, isClosed: false)
         let _l0: u32 = outline.pushLayer(VectorLayer(
                 idHash: h, firstContour: 0, contourCount: 1, centerlineFirst: 0, centerlineCount: 1,
-                motionGroup: 2, tintRole: VectorTintRole.secondary(), fillRule: VectorFillRule.nonZero(),
-                renderRole: VectorRenderRole.drawOnCenterline(), colorRGBA: 0x0A84_FFFF, strokeWidth: 2.0, opacity: 1.0
+                motionGroup: 2, tintRole: VectorTintRole.secondary, fillRule: VectorFillRule.nonZero,
+                renderRole: VectorRenderRole.drawOnCenterline, colorRGBA: 0x0A84_FFFF, strokeWidth: 2.0, opacity: 1.0
         ))
         outline.recomputeBounds()
         outline.findLayerByHash(h) == 0 && outline.layer(0).motionGroup == 2

@@ -5,16 +5,16 @@
 /// Blur transparency, 120 Hz ProMotion timing, and RenderBox-style identical-frame GPU/CPU skipping.
 mod al.std.ui.dsl.app_loop
 
-use al.std.ui.core.arena
-use al.std.ui.dsl.dsl
-use al.std.math.float_math
 use al.std.graphics.font.font_raster
+use al.std.graphics.render.metal_renderer
+use al.std.graphics.render.render
+use al.std.math.float_math
 use al.std.math.geometry
+use al.std.ui.core.arena
 use al.std.ui.core.input
 use al.std.ui.core.interaction
-use al.std.graphics.render.metal_renderer
 use al.std.ui.core.paint
-use al.std.graphics.render.render
+use al.std.ui.dsl.dsl
 use al.std.ui.window.render_backend
 
 /// Event dispatch, focus/wheel routing, and RenderBox-style dirty-hash frame loops (`al.std.ui` internal).
@@ -28,25 +28,25 @@ pub struct UIAppLoop {
         mut triggeredID: u32,
         mut needsDraw: bool
     ) {
-        if event.kind == EventKind.pointerMoved() {
+        if event.kind == EventKind.pointerMoved {
             let nextHover: u32 = UISceneEngine.hitTest(scene, x: event.x, y: event.y)
             if nextHover != hoveredID {
                 hoveredID = nextHover
                 needsDraw = true
             }
-        } else if event.kind == EventKind.pointerDown() {
+        } else if event.kind == EventKind.pointerDown {
             let hit: u32 = UISceneEngine.hitTest(scene, x: event.x, y: event.y)
             pressedID = hit
             hoveredID = hit
             UISceneInput.setFocused(scene, id: hit)
             needsDraw = true
-        } else if event.kind == EventKind.pointerUp() {
+        } else if event.kind == EventKind.pointerUp {
             let upHit: u32 = UISceneEngine.hitTest(scene, x: event.x, y: event.y)
             if pressedID != 0 && upHit == pressedID { triggeredID = pressedID }
             pressedID = 0
             hoveredID = upHit
             needsDraw = true
-        } else if event.kind == EventKind.scroll() {
+        } else if event.kind == EventKind.scroll {
             let scrollHit: u32 = UISceneEngine.hitTestScroll(scene, x: event.x, y: event.y)
             if scrollHit != 0 {
                 UISceneInput.setPendingScroll(scene, targetHitID: scrollHit, deltaY: event.deltaY)
@@ -92,9 +92,9 @@ pub struct UIAppLoop {
     ) -> bool {
         var event: UIEvent = firstEvent
         for _ in 0..32 {
-            if event.kind == EventKind.none() { return true }
-            if event.kind == EventKind.windowClosed() { return false }
-            if event.kind == EventKind.keyDown() {
+            if event.kind == EventKind.none { return true }
+            if event.kind == EventKind.windowClosed { return false }
+            if event.kind == EventKind.keyDown {
                 let keep: bool = UIAppLoop.handleKeyEvent(
                     scene: scene, code: event.keyCode, mods: event.modifiers, mut needsDraw, onKey: onKey
                 )

@@ -10,10 +10,15 @@ use al.std.graphics.font.utf8_decoder
 
 /// Measured wrapped line range `[byteStart ..< byteEnd)` (CoreText `CTLine` equivalent).
 pub struct TextLine {
+    /// Starting UTF-8 byte offset of this line in the source text.
     pub let byteStart: usize
+    /// Exclusive ending UTF-8 byte offset of visible text on this line.
     pub let byteEnd: usize
+    /// Starting UTF-8 byte offset of the following line (past break whitespace/newline).
     pub let nextLineStart: usize
+    /// Measured line width in logical points.
     pub let width: f32
+    /// Number of shaped glyphs on this line.
     pub let glyphCount: u32
 }
 

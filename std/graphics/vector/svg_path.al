@@ -2,10 +2,10 @@
 /// W3C F.6.5/F.6.6 endpoint-to-center elliptical arc -> cubic Bézier conversion (`al.std.graphics.vector.svg_path`).
 mod al.std.graphics.vector.svg_path
 
-use al.std.math.float_math
 use al.std.graphics.vector.svg_math
 use al.std.graphics.vector.vector_outline
 use al.std.graphics.vector.vector_types
+use al.std.math.float_math
 
 /// Mutable cursor state while streaming one SVG `<path d="...">` attribute into a `VectorOutline`.
 struct PathCursor {
@@ -48,13 +48,13 @@ struct SVGArcConverter {
             let q3x: f32 = rx * c1
             let q3y: f32 = ry * s1
             SVGArcConverter.pushPt(
-                out, xf, x: cp * q1x - sp * q1y + cx, y: sp * q1x + cp * q1y + cy, tag: VectorPointTag.cubicControl()
+                out, xf, x: cp * q1x - sp * q1y + cx, y: sp * q1x + cp * q1y + cy, tag: VectorPointTag.cubicControl
             )
             SVGArcConverter.pushPt(
-                out, xf, x: cp * q2x - sp * q2y + cx, y: sp * q2x + cp * q2y + cy, tag: VectorPointTag.cubicControl()
+                out, xf, x: cp * q2x - sp * q2y + cx, y: sp * q2x + cp * q2y + cy, tag: VectorPointTag.cubicControl
             )
             SVGArcConverter.pushPt(
-                out, xf, x: cp * q3x - sp * q3y + cx, y: sp * q3x + cp * q3y + cy, tag: VectorPointTag.onCurve()
+                out, xf, x: cp * q3x - sp * q3y + cx, y: sp * q3x + cp * q3y + cy, tag: VectorPointTag.onCurve
             )
         }
     }
@@ -66,7 +66,7 @@ struct SVGArcConverter {
         var rx: f32 = FloatMath.abs(rxIn)
         var ry: f32 = FloatMath.abs(ryIn)
         if rx < 0.0001 || ry < 0.0001 || (FloatMath.abs(x2 - x1) < 0.0001 && FloatMath.abs(y2 - y1) < 0.0001) {
-            SVGArcConverter.pushPt(out, xf, x: x2, y: y2, tag: VectorPointTag.onCurve())
+            SVGArcConverter.pushPt(out, xf, x: x2, y: y2, tag: VectorPointTag.onCurve)
             return
         }
         let phi: f32 = xRotDeg * 0.017453292
@@ -143,9 +143,9 @@ pub struct SVGPathParser {
         let x: f32 = SVGPathParser.readCoord(ptr, mut pos, end: end, base: st.curX, rel: rel, mut ok)
         let y: f32 = SVGPathParser.readCoord(ptr, mut pos, end: end, base: st.curY, rel: rel, mut ok)
         if !ok { return st }
-        SVGArcConverter.pushPt(out, xf, x: c1x, y: c1y, tag: VectorPointTag.cubicControl())
-        SVGArcConverter.pushPt(out, xf, x: c2x, y: c2y, tag: VectorPointTag.cubicControl())
-        SVGArcConverter.pushPt(out, xf, x: x, y: y, tag: VectorPointTag.onCurve())
+        SVGArcConverter.pushPt(out, xf, x: c1x, y: c1y, tag: VectorPointTag.cubicControl)
+        SVGArcConverter.pushPt(out, xf, x: c2x, y: c2y, tag: VectorPointTag.cubicControl)
+        SVGArcConverter.pushPt(out, xf, x: x, y: y, tag: VectorPointTag.onCurve)
         PathCursor(
             startX: st.startX, startY: st.startY, curX: x, curY: y, ctrlX: c2x, ctrlY: c2y,
             prevCmd: cmd, contourStart: st.contourStart, hasOpen: true
@@ -168,8 +168,8 @@ pub struct SVGPathParser {
         let x: f32 = SVGPathParser.readCoord(ptr, mut pos, end: end, base: st.curX, rel: rel, mut ok)
         let y: f32 = SVGPathParser.readCoord(ptr, mut pos, end: end, base: st.curY, rel: rel, mut ok)
         if !ok { return st }
-        SVGArcConverter.pushPt(out, xf, x: qx, y: qy, tag: VectorPointTag.quadControl())
-        SVGArcConverter.pushPt(out, xf, x: x, y: y, tag: VectorPointTag.onCurve())
+        SVGArcConverter.pushPt(out, xf, x: qx, y: qy, tag: VectorPointTag.quadControl)
+        SVGArcConverter.pushPt(out, xf, x: x, y: y, tag: VectorPointTag.onCurve)
         PathCursor(
             startX: st.startX, startY: st.startY, curX: x, curY: y, ctrlX: qx, ctrlY: qy,
             prevCmd: cmd, contourStart: st.contourStart, hasOpen: true
@@ -216,7 +216,7 @@ pub struct SVGPathParser {
             ? SVGPathParser.readCoord(ptr, mut pos, end: end, base: st.curY, rel: rel, mut ok)
             : st.curY
             if !ok { return st }
-            SVGArcConverter.pushPt(out, xf, x: nx, y: ny, tag: VectorPointTag.onCurve())
+            SVGArcConverter.pushPt(out, xf, x: nx, y: ny, tag: VectorPointTag.onCurve)
             return PathCursor(
                 startX: st.startX, startY: st.startY, curX: nx, curY: ny, ctrlX: nx, ctrlY: ny,
                 prevCmd: cmd, contourStart: st.contourStart, hasOpen: true
@@ -228,13 +228,13 @@ pub struct SVGPathParser {
         if upper == 77 {
             SVGPathParser.finishContour(out, st, closed: false)
             let cStart: u32 = out.pointCount()
-            SVGArcConverter.pushPt(out, xf, x: x, y: y, tag: VectorPointTag.onCurve())
+            SVGArcConverter.pushPt(out, xf, x: x, y: y, tag: VectorPointTag.onCurve)
             return PathCursor(
                 startX: x, startY: y, curX: x, curY: y, ctrlX: x, ctrlY: y,
                 prevCmd: cmd, contourStart: cStart, hasOpen: true
             )
         }
-        SVGArcConverter.pushPt(out, xf, x: x, y: y, tag: VectorPointTag.onCurve())
+        SVGArcConverter.pushPt(out, xf, x: x, y: y, tag: VectorPointTag.onCurve)
         PathCursor(
             startX: st.startX, startY: st.startY, curX: x, curY: y, ctrlX: x, ctrlY: y,
             prevCmd: cmd, contourStart: st.contourStart, hasOpen: true

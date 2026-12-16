@@ -9,10 +9,14 @@ use al.std.math.geometry
 
 /// Physical spring parameters with SwiftUI-compatible `response` / `dampingFraction` construction.
 pub struct SpringParameters {
+    /// Attached body mass (`> 0`).
     pub let mass: f32
+    /// Spring stiffness coefficient `k` (`> 0`).
     pub let stiffness: f32
+    /// Viscous damping coefficient `c` (`>= 0`).
     pub let damping: f32
 
+    /// Constructs clamped, NaN-safe physical spring parameters.
     pub init(mass: f32, stiffness: f32, damping: f32) {
         Self(
             mass: FloatMath.max(FloatMath.sanitize(mass, fallback: 1.0), 0.0001),
@@ -29,8 +33,10 @@ pub struct SpringParameters {
         SpringParameters(mass: 1.0, stiffness: omega * omega, damping: 2.0 * fraction * omega)
     }
 
+    /// Returns the undamped angular natural frequency `sqrt(stiffness / mass)`.
     pub fun naturalFrequency(self) -> f32 { FloatMath.sqrt(self.stiffness / self.mass) }
 
+    /// Returns the dimensionless damping ratio `c / (2 * sqrt(k * m))`.
     pub fun dampingRatio(self) -> f32 { self.damping / (2.0 * FloatMath.sqrt(self.stiffness * self.mass)) }
 
     /// 0 = underdamped, 1 = critically damped (`|ratio - 1| < 1e-4`), 2 = overdamped.
@@ -43,6 +49,7 @@ pub struct SpringParameters {
 
 /// Exact analytical solutions returning `Point2D(x: displacement, y: velocity)`.
 pub struct SpringSolver {
+    /// Evaluates `(displacement, velocity)` at `elapsed` seconds across all damping regimes.
     pub fun evaluate(_ parameters: SpringParameters, displacement: f32, velocity: f32, elapsed: f32) -> Point2D {
         let safeTime: f32 = FloatMath.max(FloatMath.sanitize(elapsed, fallback: 0.0), 0.0)
         let omega: f32 = parameters.naturalFrequency()
@@ -53,6 +60,7 @@ pub struct SpringSolver {
         SpringSolver.overdamped(omega, ratio, displacement, velocity, safeTime)
     }
 
+    /// Closed-form underdamped (`ratio < 1`) harmonic solution returning `(displacement, velocity)`.
     pub fun underdamped(_ omega: f32, _ ratio: f32, _ x0: f32, _ v0: f32, _ elapsed: f32) -> Point2D {
         let dampedFreq: f32 = omega * FloatMath.sqrt(1.0 - ratio * ratio)
         let decay: f32 = ratio * omega
@@ -66,12 +74,14 @@ pub struct SpringSolver {
         )
     }
 
+    /// Closed-form critically damped (`ratio == 1`) solution returning `(displacement, velocity)`.
     pub fun criticallyDamped(_ omega: f32, _ x0: f32, _ v0: f32, _ elapsed: f32) -> Point2D {
         let envelope: f32 = FloatMath.exp(0.0 - omega * elapsed)
         let coeff: f32 = v0 + omega * x0
         Point2D(x: (x0 + coeff * elapsed) * envelope, y: (v0 - omega * coeff * elapsed) * envelope)
     }
 
+    /// Closed-form overdamped (`ratio > 1`) solution returning `(displacement, velocity)`.
     pub fun overdamped(_ omega: f32, _ ratio: f32, _ x0: f32, _ v0: f32, _ elapsed: f32) -> Point2D {
         let spread: f32 = omega * FloatMath.sqrt(ratio * ratio - 1.0)
         let root1: f32 = 0.0 - ratio * omega + spread
@@ -86,14 +96,22 @@ pub struct SpringSolver {
 
 /// Scalar spring animation with C1-continuous velocity-preserving retargeting.
 pub struct Spring {
+    /// Spring mass parameter (`> 0`).
     pub var mass: f32
+    /// Spring stiffness parameter (`> 0`).
     pub var stiffness: f32
+    /// Spring damping parameter (`>= 0`).
     pub var damping: f32
+    /// Current target equilibrium value.
     pub var target: f32
+    /// Initial displacement `start - target` at the last retarget point.
     pub var initialDisplacement: f32
+    /// Initial velocity at the last retarget point.
     pub var initialVelocity: f32
+    /// Elapsed simulation time in seconds since the last retarget.
     pub var elapsed: f32
 
+    /// Initializes a spring animating from `start` toward `target` with optional initial `velocity`.
     pub init(_ parameters: SpringParameters, from start: f32, to target: f32, velocity: f32 = 0.0) {
         let safeStart: f32 = FloatMath.sanitize(start, fallback: 0.0)
         let safeTarget: f32 = FloatMath.sanitize(target, fallback: 0.0)
@@ -109,10 +127,12 @@ pub struct Spring {
         )
     }
 
+    /// Reconstructs the `SpringParameters` bundle from this spring's physical constants.
     pub fun parameters(self) -> SpringParameters {
         SpringParameters(mass: self.mass, stiffness: self.stiffness, damping: self.damping)
     }
 
+    /// Evaluates the spring's instantaneous position at `self.elapsed`.
     pub fun value(self) -> f32 {
         let state: Point2D = SpringSolver.evaluate(
             self.parameters(),
@@ -123,6 +143,7 @@ pub struct Spring {
         self.target + state.x
     }
 
+    /// Evaluates the spring's instantaneous velocity at `self.elapsed`.
     pub fun velocity(self) -> f32 {
         SpringSolver.evaluate(
             self.parameters(),
@@ -132,6 +153,7 @@ pub struct Spring {
         ).y
     }
 
+    /// Advances elapsed time by `deltaTime` (clamped to `[0, 0.25]`) and returns the new position.
     pub fun step(mut self, deltaTime: f32) -> f32 {
         let clampedDelta: f32 = FloatMath.clamp(deltaTime, lower: 0.0, upper: 0.25)
         self.elapsed = self.elapsed + clampedDelta
@@ -154,6 +176,7 @@ pub struct Spring {
         self.elapsed = 0.0
     }
 
+    /// Returns `true` when both displacement and velocity magnitude are within `tolerance`.
     pub fun isSettled(self, tolerance: f32 = 0.001) -> bool {
         let current: Point2D = SpringSolver.evaluate(
             self.parameters(),

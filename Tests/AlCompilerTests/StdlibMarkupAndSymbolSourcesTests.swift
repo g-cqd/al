@@ -162,7 +162,7 @@ private enum MarkupSymbolProbes {
                 } catch _ { true }
 
                 // 5. Deeply nested unclosed / mismatched SVG and hostile arc/transform values do not crash
-                let out: VectorOutline = VectorOutline(maxPoints: 64, maxContours: 8, maxLayers: 4, sourceKind: VectorSourceKind.svg())
+                let out: VectorOutline = VectorOutline(maxPoints: 64, maxContours: 8, maxLayers: 4, sourceKind: VectorSourceKind.svg)
                 defer { out.release() }
                 let badSvg: bool = !SVGImporter.parseString("<svg><g><path d=\"M0,0\"></svg>", into: out)
                 let hostileArc: bool = SVGImporter.parseString(

@@ -6,9 +6,13 @@ use al.std.math.float_math
 
 /// Backdrop blur & color-filter recipe with adaptive capture scaling.
 pub struct BlurRecipe {
+    /// Gaussian blur radius in logical points (`0..100`).
     pub let radius: f32
+    /// Backdrop color saturation multiplier (`1.0` = neutral).
     pub let saturation: f32
+    /// Backdrop brightness offset (`-1.0..+1.0`).
     pub let brightness: f32
+    /// Adaptive backdrop downscale factor (`0.125..1.0`).
     pub let captureScale: f32
 
     /// Adaptive capture scale (`radius <= 8 -> 1.0`, else `clamp(4 / radius, 0.125, 1.0)`).
@@ -33,17 +37,29 @@ pub struct BlurRecipe {
 /// Optical Clear Glass model: circular-arc rim refraction pull, directional specular rim light,
 /// neutral veil with luma falloff, and outer anti-aliased ring.
 pub struct ClearGlassStyle {
+    /// Interior backdrop blur radius in logical points.
     pub let blurRadius: f32
+    /// Maximum inward circular-arc refraction pull at the glass rim.
     pub let rimDepth: f32
+    /// Rim bevel band thickness in logical points.
     pub let rimHeight: f32
+    /// Neutral interior veil lift strength.
     pub let lift: f32
+    /// Luma-dependent falloff exponent for the interior veil lift.
     pub let liftFalloff: f32
+    /// Sharp specular edge highlight intensity.
     pub let rimEdgeStrength: f32
+    /// Exponential falloff distance of the sharp edge highlight.
     pub let rimEdgeFalloff: f32
+    /// Broad soft specular rim tail intensity.
     pub let rimTailStrength: f32
+    /// Exponential falloff distance of the broad rim tail.
     pub let rimTailFalloff: f32
+    /// Specular rim boost factor proportional to backdrop luminance.
     pub let rimBackdropGain: f32
+    /// Outer anti-aliased hairline outline opacity strength.
     pub let outlineStrength: f32
+    /// Outer anti-aliased outline stroke reach in logical points.
     pub let outlineReach: f32
 
     /// Native Clear Glass optical preset (measured on macOS 26–27 Liquid Glass clear).

@@ -15,38 +15,43 @@ use al.std.math.float_math
 /// SwiftUI-equivalent `ScrollBounceBehavior` (`0 = automatic`, `1 = always`, `2 = basedOnSize`, `3 = never`).
 pub struct ScrollBounceBehavior {
     /// Platform default (bounces when scrollable).
-    pub fun automatic() -> u32 { 0 }
+    pub static let automatic: u32 = 0
     /// Always allows elastic rubber-band bounce even when content fits inside the viewport.
-    pub fun always() -> u32 { 1 }
+    pub static let always: u32 = 1
     /// Only allows elastic rubber-band bounce when content exceeds the viewport (`maxScroll > 0`).
-    pub fun basedOnSize() -> u32 { 2 }
+    pub static let basedOnSize: u32 = 2
     /// Clamps strictly at boundaries with no elastic overscroll.
-    pub fun never() -> u32 { 3 }
+    pub static let never: u32 = 3
 }
 
 /// SwiftUI-equivalent `ScrollTargetBehavior` (`0 = free`, `1 = paging`, `2 = viewAligned`).
 pub struct ScrollTargetBehavior {
     /// Free-flowing AppKit Cates momentum without target snapping.
-    pub fun free() -> u32 { 0 }
+    pub static let free: u32 = 0
     /// Container-aligned paging (`PagingScrollTargetBehavior`, snaps to multiples of `viewportExtent`).
-    pub fun paging() -> u32 { 1 }
+    pub static let paging: u32 = 1
     /// Item-aligned snapping (`ViewAlignedScrollTargetBehavior`, snaps to multiples of `itemPitch`).
-    pub fun viewAligned() -> u32 { 2 }
+    pub static let viewAligned: u32 = 2
 }
 
 /// Complete SwiftUI-parity scroll configuration (`scrollBounceBehavior`, `scrollTargetBehavior`, `scrollDisabled`).
 pub struct ScrollConfig {
+    /// Elastic overscroll policy (see `ScrollBounceBehavior`).
     pub let bounceBehavior: u32
+    /// Target snapping behavior (see `ScrollTargetBehavior`).
     pub let targetBehavior: u32
+    /// Item stride in logical points used when `targetBehavior == viewAligned`.
     pub let itemPitch: f32
+    /// Disables user-driven scrolling when `true`.
     pub let scrollDisabled: bool
+    /// Shows scroll bar indicators when `true`.
     pub let showsIndicators: bool
 
     /// Default macOS scroll configuration (`basedOnSize` bounce, free target, indicators shown).
     pub fun standard() -> ScrollConfig {
         ScrollConfig(
-            bounceBehavior: ScrollBounceBehavior.basedOnSize(),
-            targetBehavior: ScrollTargetBehavior.free(),
+            bounceBehavior: ScrollBounceBehavior.basedOnSize,
+            targetBehavior: ScrollTargetBehavior.free,
             itemPitch: 0.0, scrollDisabled: false, showsIndicators: true
         )
     }
@@ -65,8 +70,8 @@ pub struct ScrollConfig {
 
     /// Returns `true` if elastic rubber-banding is allowed for the given `maxScroll`.
     pub fun allowsBounce(self, maxScroll: f32) -> bool {
-        if self.scrollDisabled || self.bounceBehavior == ScrollBounceBehavior.never() { return false }
-        if self.bounceBehavior == ScrollBounceBehavior.always() { return true }
+        if self.scrollDisabled || self.bounceBehavior == ScrollBounceBehavior.never { return false }
+        if self.bounceBehavior == ScrollBounceBehavior.always { return true }
         maxScroll > 0.5
     }
 }
@@ -152,11 +157,11 @@ pub struct ScrollMetrics {
     pub fun snapTarget(projected: f32, config: ScrollConfig, maxScroll: f32, viewportExtent: f32) -> f32 {
         let hi: f32 = FloatMath.max(maxScroll, 0.0)
         let clamped: f32 = FloatMath.clamp(FloatMath.sanitize(projected, fallback: 0.0), lower: 0.0, upper: hi)
-        if config.targetBehavior == ScrollTargetBehavior.paging() && viewportExtent > 1.0 {
+        if config.targetBehavior == ScrollTargetBehavior.paging && viewportExtent > 1.0 {
             let snapped: f32 = FloatMath.floor(clamped / viewportExtent + 0.5) * viewportExtent
             return FloatMath.clamp(snapped, lower: 0.0, upper: hi)
         }
-        if config.targetBehavior == ScrollTargetBehavior.viewAligned() && config.itemPitch > 1.0 {
+        if config.targetBehavior == ScrollTargetBehavior.viewAligned && config.itemPitch > 1.0 {
             let snapped: f32 = FloatMath.floor(clamped / config.itemPitch + 0.5) * config.itemPitch
             return FloatMath.clamp(snapped, lower: 0.0, upper: hi)
         }

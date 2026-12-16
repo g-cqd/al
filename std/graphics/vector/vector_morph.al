@@ -2,10 +2,10 @@
 /// outline morphing (`al.std.graphics.vector.vector_morph`) over `VectorOutline`.
 mod al.std.graphics.vector.vector_morph
 
-use al.std.math.float_math
-use al.std.math.geometry
 use al.std.graphics.vector.vector_outline
 use al.std.graphics.vector.vector_types
+use al.std.math.float_math
+use al.std.math.geometry
 
 /// Topology compatibility, layer bounds/centroid anchors, and overshoot-safe point morphing.
 pub struct VectorMorph {
@@ -104,7 +104,7 @@ pub struct VectorMorph {
 
 suite "al.std.graphics.vector.vector_morph layer bounds, centroids, and overshoot-safe morphing" {
     test "computes layer bounds/centroids and interpolates matching outlines with zero allocations" {
-        let sk: u32 = VectorSourceKind.svg()
+        let sk: u32 = VectorSourceKind.svg
         let a: VectorOutline = VectorOutline(maxPoints: 64, maxContours: 8, maxLayers: 4, sourceKind: sk)
         let b: VectorOutline = VectorOutline(maxPoints: 64, maxContours: 8, maxLayers: 4, sourceKind: sk)
         let mid: VectorOutline = VectorOutline(maxPoints: 64, maxContours: 8, maxLayers: 4, sourceKind: sk)
@@ -114,23 +114,23 @@ suite "al.std.graphics.vector.vector_morph layer bounds, centroids, and overshoo
             a.release()
         }
         let hWifi: u64 = VectorHash.str64("wifi-arc-1")
-        let _p0: u32 = a.pushPoint(x: 0.0, y: 0.0, tag: VectorPointTag.onCurve())
-        let _p1: u32 = a.pushPoint(x: 10.0, y: 0.0, tag: VectorPointTag.onCurve())
-        let _p2: u32 = a.pushPoint(x: 10.0, y: 10.0, tag: VectorPointTag.onCurve())
+        let _p0: u32 = a.pushPoint(x: 0.0, y: 0.0, tag: VectorPointTag.onCurve)
+        let _p1: u32 = a.pushPoint(x: 10.0, y: 0.0, tag: VectorPointTag.onCurve)
+        let _p2: u32 = a.pushPoint(x: 10.0, y: 10.0, tag: VectorPointTag.onCurve)
         let _c0: u32 = a.pushContour(firstPoint: 0, pointCount: 3, isClosed: true)
         let _l0: u32 = a.pushLayer(VectorLayer(
                 idHash: hWifi, firstContour: 0, contourCount: 1, centerlineFirst: 0, centerlineCount: 0,
-                motionGroup: 1, tintRole: VectorTintRole.primary(), fillRule: VectorFillRule.nonZero(),
-                renderRole: VectorRenderRole.fill(), colorRGBA: 0x0A84_FFFF, strokeWidth: 2.0, opacity: 1.0
+                motionGroup: 1, tintRole: VectorTintRole.primary, fillRule: VectorFillRule.nonZero,
+                renderRole: VectorRenderRole.fill, colorRGBA: 0x0A84_FFFF, strokeWidth: 2.0, opacity: 1.0
         ))
-        let _q0: u32 = b.pushPoint(x: 0.0, y: 0.0, tag: VectorPointTag.onCurve())
-        let _q1: u32 = b.pushPoint(x: 20.0, y: 0.0, tag: VectorPointTag.onCurve())
-        let _q2: u32 = b.pushPoint(x: 20.0, y: 20.0, tag: VectorPointTag.onCurve())
+        let _q0: u32 = b.pushPoint(x: 0.0, y: 0.0, tag: VectorPointTag.onCurve)
+        let _q1: u32 = b.pushPoint(x: 20.0, y: 0.0, tag: VectorPointTag.onCurve)
+        let _q2: u32 = b.pushPoint(x: 20.0, y: 20.0, tag: VectorPointTag.onCurve)
         let _d0: u32 = b.pushContour(firstPoint: 0, pointCount: 3, isClosed: true)
         let _m0: u32 = b.pushLayer(VectorLayer(
                 idHash: hWifi, firstContour: 0, contourCount: 1, centerlineFirst: 0, centerlineCount: 0,
-                motionGroup: 1, tintRole: VectorTintRole.primary(), fillRule: VectorFillRule.nonZero(),
-                renderRole: VectorRenderRole.fill(), colorRGBA: 0x0A84_FFFF, strokeWidth: 4.0, opacity: 1.0
+                motionGroup: 1, tintRole: VectorTintRole.primary, fillRule: VectorFillRule.nonZero,
+                renderRole: VectorRenderRole.fill, colorRGBA: 0x0A84_FFFF, strokeWidth: 4.0, opacity: 1.0
         ))
         let ok: bool = VectorMorph.interpolate(from: a, to: b, progress: 0.5, into: mid)
         let ctr: Point2D = VectorMorph.layerCentroid(mid, 0)

@@ -10,13 +10,13 @@
 /// - Live interactive `- 1` / `+ 1` / `RESET` buttons + keyboard (`+`, `-`, `Esc`) + responsive resize
 mod examples.ui_window
 
-use al.std.ui.motion.animation
-use al.std.math.float_math
-use al.std.math.geometry
 use al.std.graphics.render.glyph
-use al.std.ui.core.input
 use al.std.graphics.render.protocols
 use al.std.graphics.render.render
+use al.std.math.float_math
+use al.std.math.geometry
+use al.std.ui.core.input
+use al.std.ui.motion.animation
 use al.std.ui.window.window
 
 pub fun drawButton(
@@ -118,17 +118,17 @@ pub fun applyCounterAction(action: i32, current: i64) -> i64 {
 }
 
 pub fun eventAction(event: UIEvent, size: Size) -> i32 {
-    if event.kind == EventKind.pointerDown() { return hitButton(size: size, x: event.x, y: event.y) }
-    if event.kind == EventKind.keyDown() {
-        if event.keyCode == KeyCode.minus() { return 1 }
-        if event.keyCode == KeyCode.equal() { return 2 }
+    if event.kind == EventKind.pointerDown { return hitButton(size: size, x: event.x, y: event.y) }
+    if event.kind == EventKind.keyDown {
+        if event.keyCode == KeyCode.minus { return 1 }
+        if event.keyCode == KeyCode.equal { return 2 }
     }
     0
 }
 
 pub fun isCloseEvent(event: UIEvent) -> bool {
-    event.kind == EventKind.windowClosed()
-        || (event.kind == EventKind.keyDown() && event.keyCode == KeyCode.escape())
+    event.kind == EventKind.windowClosed
+        || (event.kind == EventKind.keyDown && event.keyCode == KeyCode.escape)
 }
 
 pub fun springTargetFor(counter: i64) -> f32 {
@@ -157,14 +157,14 @@ spec { effects io<window> } {
         let animating: bool = !barSpring.isSettled(tolerance: 0.0005)
         var event: UIEvent = window.waitEvent(timeoutSeconds: animating ? 0.008 : 0.25)
         for _ in 0..32 {
-            if event.kind == EventKind.none() { break }
+            if event.kind == EventKind.none { break }
             needsDraw = true
             if isCloseEvent(event: event) {
                 running = false
                 break
             }
             let size: Size = window.contentSize()
-            if event.kind == EventKind.pointerMoved() {
+            if event.kind == EventKind.pointerMoved {
                 hoverIndex = hitButton(size: size, x: event.x, y: event.y)
             } else {
                 let next: i64 = applyCounterAction(action: eventAction(event: event, size: size), current: counter)

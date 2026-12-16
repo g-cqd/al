@@ -5,10 +5,10 @@
 /// stale or overflow handles.
 mod al.std.ui.dsl.view
 
-use al.std.ui.core.arena
-use al.std.math.float_math
 use al.std.graphics.render.material
 use al.std.graphics.sdf.sdf
+use al.std.math.float_math
+use al.std.ui.core.arena
 
 /// Internal extent, alignment, and live-store helpers for `View`.
 struct ViewUtil {
@@ -49,9 +49,9 @@ struct ViewUtil {
     spec { effects unsafe } {
         let h: u64 = UISceneStore.activeHeader()
         if ViewUtil.isLive(idx, gen, h) {
-            let flags: u32 = UISceneStore.loadU32(h, idx, UIColumn.flags())
+            let flags: u32 = UISceneStore.loadU32(h, idx, UIColumn.flags)
             let next: u32 = enabled ? (flags | bit) : (flags & (0xFFFF_FFFF ^ bit))
-            UISceneStore.storeU32(h, idx, UIColumn.flags(), next)
+            UISceneStore.storeU32(h, idx, UIColumn.flags, next)
         }
     }
 
@@ -59,7 +59,7 @@ struct ViewUtil {
     spec { effects unsafe } {
         let h: u64 = UISceneStore.activeHeader()
         if !ViewUtil.isLive(idx, gen, h) { return false }
-        let hid: u32 = UISceneStore.loadU32(h, idx, UIColumn.hitID())
+        let hid: u32 = UISceneStore.loadU32(h, idx, UIColumn.hitID)
         let target: u32 = isU32
         ? UnsafeRawBuffer.load<u32>(h, at: slot)
         : (UnsafeRawBuffer.load<u64>(h, at: slot) as u32)
@@ -69,7 +69,9 @@ struct ViewUtil {
 
 /// Value-type generational handle to a node inside the active `UIScene` (`8` bytes).
 pub struct View {
+    /// Zero-based node slot index inside the owning `UIScene`.
     pub let index: u32
+    /// Monotonic arena generation token used to reject stale handles.
     pub let generation: u32
 
     private fun setFlag(self, bit: u32, enabled: bool) -> View {
@@ -80,8 +82,8 @@ pub struct View {
     /// Uniform padding on all four sides: `.padding(16.0)`.
     pub fun padding(self, _ all: f32) -> View {
         let p: f32 = ViewUtil.sanitizeExtent(all)
-        ViewUtil.putF32(self.index, self.generation, UIColumn.padH(), p)
-        ViewUtil.putF32(self.index, self.generation, UIColumn.padV(), p)
+        ViewUtil.putF32(self.index, self.generation, UIColumn.padH, p)
+        ViewUtil.putF32(self.index, self.generation, UIColumn.padV, p)
         self
     }
 
@@ -96,25 +98,25 @@ pub struct View {
             case .horizontal { false }
             default { true }
         }
-        if setH { ViewUtil.putF32(self.index, self.generation, UIColumn.padH(), p) }
-        if setV { ViewUtil.putF32(self.index, self.generation, UIColumn.padV(), p) }
+        if setH { ViewUtil.putF32(self.index, self.generation, UIColumn.padH, p) }
+        if setV { ViewUtil.putF32(self.index, self.generation, UIColumn.padV, p) }
         self
     }
 
     /// Explicit horizontal and vertical padding: `.padding(horizontal: 12.0, vertical: 8.0)`.
     pub fun padding(self, horizontal: f32 = 0.0, vertical: f32 = 0.0) -> View {
-        ViewUtil.putF32(self.index, self.generation, UIColumn.padH(), ViewUtil.sanitizeExtent(horizontal))
-        ViewUtil.putF32(self.index, self.generation, UIColumn.padV(), ViewUtil.sanitizeExtent(vertical))
+        ViewUtil.putF32(self.index, self.generation, UIColumn.padH, ViewUtil.sanitizeExtent(horizontal))
+        ViewUtil.putF32(self.index, self.generation, UIColumn.padV, ViewUtil.sanitizeExtent(vertical))
         self
     }
 
     /// Fixed width and/or height in points (`< 0.0` leaves that axis content-sized).
     pub fun frame(self, width: f32 = -1.0, height: f32 = -1.0) -> View {
         if FloatMath.isFinite(width) && width >= 0.0 {
-            ViewUtil.putF32(self.index, self.generation, UIColumn.fixedWidth(), ViewUtil.sanitizeExtent(width))
+            ViewUtil.putF32(self.index, self.generation, UIColumn.fixedWidth, ViewUtil.sanitizeExtent(width))
         }
         if FloatMath.isFinite(height) && height >= 0.0 {
-            ViewUtil.putF32(self.index, self.generation, UIColumn.fixedHeight(), ViewUtil.sanitizeExtent(height))
+            ViewUtil.putF32(self.index, self.generation, UIColumn.fixedHeight, ViewUtil.sanitizeExtent(height))
         }
         self
     }
@@ -122,79 +124,79 @@ pub struct View {
     /// Main-axis flexible weight inside `VStack`/`HStack` (e.g., `.flex(1.0)` or `.flex(2.0)`).
     pub fun flex(self, _ weight: f32) -> View {
         let w: f32 = FloatMath.clamp(FloatMath.sanitize(weight, fallback: 0.0), lower: 0.0, upper: 1024.0)
-        ViewUtil.putF32(self.index, self.generation, UIColumn.flexWeight(), w)
+        ViewUtil.putF32(self.index, self.generation, UIColumn.flexWeight, w)
         self
     }
 
     /// Cross-axis / text alignment (`.leading`, `.center`, `.trailing`, `.fill`).
     pub fun alignment(self, _ align: Alignment) -> View {
-        ViewUtil.putU32(self.index, self.generation, UIColumn.alignment(), ViewUtil.alignmentCode(align))
+        ViewUtil.putU32(self.index, self.generation, UIColumn.alignment, ViewUtil.alignmentCode(align))
         self
     }
 
     /// Solid RGBA8 background fill with optional continuous squircle `cornerRadius`.
     pub fun background(self, _ rgba: u32, cornerRadius: f32 = 0.0) -> View {
-        ViewUtil.putU32(self.index, self.generation, UIColumn.backgroundColor(), rgba)
+        ViewUtil.putU32(self.index, self.generation, UIColumn.backgroundColor, rgba)
         if cornerRadius > 0.0 {
-            ViewUtil.putF32(self.index, self.generation, UIColumn.cornerRadius(), ViewUtil.sanitizeExtent(cornerRadius))
+            ViewUtil.putF32(self.index, self.generation, UIColumn.cornerRadius, ViewUtil.sanitizeExtent(cornerRadius))
         }
         self.setFlag(bit: 4, enabled: false)
     }
 
     /// Vertical linear RGBA8 gradient background with optional `cornerRadius`.
     pub fun gradientBackground(self, top: u32, bottom: u32, cornerRadius: f32 = 0.0) -> View {
-        ViewUtil.putU32(self.index, self.generation, UIColumn.backgroundColor(), top)
-        ViewUtil.putU32(self.index, self.generation, UIColumn.backgroundBottom(), bottom)
+        ViewUtil.putU32(self.index, self.generation, UIColumn.backgroundColor, top)
+        ViewUtil.putU32(self.index, self.generation, UIColumn.backgroundBottom, bottom)
         if cornerRadius > 0.0 {
-            ViewUtil.putF32(self.index, self.generation, UIColumn.cornerRadius(), ViewUtil.sanitizeExtent(cornerRadius))
+            ViewUtil.putF32(self.index, self.generation, UIColumn.cornerRadius, ViewUtil.sanitizeExtent(cornerRadius))
         }
         self.setFlag(bit: 4, enabled: true)
     }
 
     /// Foreground RGBA8 text tint color.
     pub fun foregroundColor(self, _ rgba: u32) -> View {
-        ViewUtil.putU32(self.index, self.generation, UIColumn.foregroundColor(), rgba)
+        ViewUtil.putU32(self.index, self.generation, UIColumn.foregroundColor, rgba)
         self
     }
 
     /// Text scale multiplier (`0.5..32.0`) for bitmap glyphs.
     pub fun fontScale(self, _ scale: f32) -> View {
         let s: f32 = FloatMath.clamp(FloatMath.sanitize(scale, fallback: 2.0), lower: 0.5, upper: 32.0)
-        ViewUtil.putF32(self.index, self.generation, UIColumn.fontScale(), s)
+        ViewUtil.putF32(self.index, self.generation, UIColumn.fontScale, s)
         self.setFlag(bit: 8, enabled: false)
     }
 
     /// Exact typographic point size (`6.0..180.0` pt) for TrueType vector font rendering.
     pub fun font(self, size: f32) -> View {
         let pt: f32 = FloatMath.clamp(FloatMath.sanitize(size, fallback: 16.0), lower: 6.0, upper: 180.0)
-        ViewUtil.putF32(self.index, self.generation, UIColumn.fontScale(), pt)
+        ViewUtil.putF32(self.index, self.generation, UIColumn.fontScale, pt)
         self.setFlag(bit: 8, enabled: true)
     }
 
     /// Letter-spacing / tracking in points (`-4.0..20.0`, like SwiftUI `.tracking(_:)`).
     pub fun tracking(self, _ points: f32) -> View {
         let tr: f32 = FloatMath.clamp(FloatMath.sanitize(points, fallback: 0.0), lower: -4.0, upper: 20.0)
-        ViewUtil.putF32(self.index, self.generation, UIColumn.tracking(), tr)
+        ViewUtil.putF32(self.index, self.generation, UIColumn.tracking, tr)
         self
     }
 
     /// Extra line spacing in points (`0.0..64.0`, like SwiftUI `.lineSpacing(_:)`).
     pub fun lineSpacing(self, _ points: f32) -> View {
         let ls: f32 = FloatMath.clamp(FloatMath.sanitize(points, fallback: 0.0), lower: 0.0, upper: 64.0)
-        ViewUtil.putF32(self.index, self.generation, UIColumn.lineSpacing(), ls)
+        ViewUtil.putF32(self.index, self.generation, UIColumn.lineSpacing, ls)
         self
     }
 
     /// Continuous corner radius in points.
     pub fun cornerRadius(self, _ radius: f32) -> View {
-        ViewUtil.putF32(self.index, self.generation, UIColumn.cornerRadius(), ViewUtil.sanitizeExtent(radius))
+        ViewUtil.putF32(self.index, self.generation, UIColumn.cornerRadius, ViewUtil.sanitizeExtent(radius))
         self
     }
 
     /// Selects corner SDF curve (`CornerCurve.appleContinuous()`, `.circular()`, `.superellipse(n)`, `.chamfer()`).
     pub fun cornerCurve(self, _ curve: CornerCurve) -> View {
         let expn: f32 = FloatMath.clamp(FloatMath.sanitize(curve.exponent, fallback: 4.0), lower: 1.0, upper: 32.0)
-        ViewUtil.putF32(self.index, self.generation, UIColumn.cornerExponent(), expn)
+        ViewUtil.putF32(self.index, self.generation, UIColumn.cornerExponent, expn)
         let _a: View = self.setFlag(bit: 256, enabled: curve.mode == 1)
         self.setFlag(bit: 512, enabled: curve.mode == 2)
     }
@@ -211,20 +213,20 @@ pub struct View {
     /// Marks this view's corner radius as concentric (`R_inner = max(minRadius, R_outer - inset)`),
     /// propagated during layout across enclosing ancestors and underlying `ZStack` layers.
     pub fun concentric(self, minRadius: f32 = 0.0) -> View {
-        ViewUtil.putF32(self.index, self.generation, UIColumn.cornerRadius(), ViewUtil.sanitizeExtent(minRadius))
+        ViewUtil.putF32(self.index, self.generation, UIColumn.cornerRadius, ViewUtil.sanitizeExtent(minRadius))
         self.setFlag(bit: 32, enabled: true)
     }
 
     /// Crisp analytical SDF border stroke (`rgba`, `width` in points).
     pub fun border(self, _ rgba: u32, width: f32 = 1.0) -> View {
-        ViewUtil.putU32(self.index, self.generation, UIColumn.borderColor(), rgba)
-        ViewUtil.putF32(self.index, self.generation, UIColumn.borderWidth(), ViewUtil.sanitizeExtent(width))
+        ViewUtil.putU32(self.index, self.generation, UIColumn.borderColor, rgba)
+        ViewUtil.putF32(self.index, self.generation, UIColumn.borderWidth, ViewUtil.sanitizeExtent(width))
         self
     }
 
     /// Soft analytical SDF drop shadow (`radius` blur in points).
     pub fun shadow(self, radius: f32 = 12.0) -> View {
-        ViewUtil.putF32(self.index, self.generation, UIColumn.shadowBlur(), ViewUtil.sanitizeExtent(radius))
+        ViewUtil.putF32(self.index, self.generation, UIColumn.shadowBlur, ViewUtil.sanitizeExtent(radius))
         self
     }
 
@@ -242,7 +244,7 @@ pub struct View {
     /// Hierarchical opacity multiplier in `[0.0, 1.0]` (multiplies with ancestor opacity, like SwiftUI).
     pub fun opacity(self, _ alpha: f32) -> View {
         let a: f32 = FloatMath.clamp(FloatMath.sanitize(alpha, fallback: 1.0), lower: 0.0, upper: 1.0)
-        ViewUtil.putF32(self.index, self.generation, UIColumn.opacity(), a)
+        ViewUtil.putF32(self.index, self.generation, UIColumn.opacity, a)
         self
     }
 

@@ -3,14 +3,14 @@
 /// macOS 26 `NSGlassEffectView` setters, and linear `AutoreleaseScope`).
 mod al.std.ui.window.window_backdrop
 
+use al.std.graphics.render.render
+use al.std.graphics.render.window_style
 use al.std.math.float_math
 use al.std.platform.objc.objc_object
 use al.std.platform.objc.objc_runtime
-use al.std.graphics.render.render
-use al.std.graphics.render.window_style
 
 native fun CGColorCreateSRGB(_ r: f64, _ g: f64, _ b: f64, _ a: f64) -> u64
-native fun CGColorRelease(_ color: u64) -> void
+native fun CGColorRelease(_ color: u64)
 native fun CGSMainConnectionID() -> u32
 native fun CGSSetWindowBackgroundBlurRadius(_ conn: u32, _ wid: u32, _ radius: i32) -> i32
 
@@ -79,7 +79,7 @@ pub linear struct WindowBackdropHost {
 
     private fun makeGlassEffectView(clear: bool, tintRGBA: u32, w: f64, h: f64) -> ObjCObject spec { effects unsafe } {
         let v: ObjCObject = WindowBackdropHost.allocAppKitView("NSGlassEffectView", w: w, h: h)
-        if v.isNull() { return WindowBackdropHost.makeVisualEffectView(thickness: MaterialThickness.ultraThin(), w: w, h: h) }
+        if v.isNull() { return WindowBackdropHost.makeVisualEffectView(thickness: MaterialThickness.ultraThin, w: w, h: h) }
         let _st: bool = ObjCRuntime.setUIntIfSupported(v, selector: "setStyle:", value: clear ? 1 : 0)
         if (tintRGBA & 255) > 0 {
             let col: ObjCObject = WindowBackdropHost.makeNSColor(tintRGBA)
@@ -115,13 +115,13 @@ pub linear struct WindowBackdropHost {
 
     private fun installBackdropViews(self, _ style: WindowStyle, frameView: ObjCObject, content: ObjCObject, bw: f64, bh: f64) spec { effects unsafe } {
         var baseView: ObjCObject = ObjCObject.null()
-        if style.kind == WindowMaterialKind.systemMaterial() {
+        if style.kind == WindowMaterialKind.systemMaterial {
             baseView = WindowBackdropHost.makeVisualEffectView(thickness: style.thickness, w: bw, h: bh)
-        } else if style.kind == WindowMaterialKind.liquidGlass() {
+        } else if style.kind == WindowMaterialKind.liquidGlass {
             baseView = WindowBackdropHost.makeGlassEffectView(clear: style.clearGlass, tintRGBA: style.tintRGBA, w: bw, h: bh)
         }
         self.attachBelow(slot: 0, view: baseView, frameView: frameView, content: content)
-        if style.kind != WindowMaterialKind.liquidGlass() && style.kind != WindowMaterialKind.opaque() {
+        if style.kind != WindowMaterialKind.liquidGlass && style.kind != WindowMaterialKind.opaque {
             let tint: ObjCObject = WindowBackdropHost.makeTintView(tintRGBA: style.tintRGBA, w: bw, h: bh)
             self.attachBelow(slot: 1, view: tint, frameView: frameView, content: content)
         }
@@ -156,8 +156,8 @@ pub linear struct WindowBackdropHost {
         if layer.isValid() { layer.callVoidUInt("setOpaque:", opaque ? 1 : 0) }
         let colorCls: ObjCClass = ObjCRuntime.lookupClass("NSColor", image: .appKit)
         let bgColor: ObjCObject = opaque
-            ? WindowBackdropHost.makeNSColor(style.tintRGBA)
-            : ObjCRuntime.classObjectIfSupported(colorCls, selector: "clearColor")
+        ? WindowBackdropHost.makeNSColor(style.tintRGBA)
+        : ObjCRuntime.classObjectIfSupported(colorCls, selector: "clearColor")
         if bgColor.isValid() { win.callVoidObject("setBackgroundColor:", bgColor) }
         WindowBackdropHost.setHardwareWindowBlur(win: win, radius: opaque ? (0.0 as f32) : style.blurRadius)
         if !opaque { self.installIfTransparent(style, content: content) }

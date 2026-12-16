@@ -2,16 +2,16 @@
 /// into `VectorOutline` (`al.std.graphics.font.font_var_glyph`).
 mod al.std.graphics.font.font_var_glyph
 
-use al.std.math.float_math
 use al.std.graphics.font.font
 use al.std.graphics.font.font_gvar_kernel
 use al.std.graphics.font.font_io
 use al.std.graphics.font.font_var
-use al.std.graphics.render.render
 use al.std.graphics.font.sfnt_tables
+use al.std.graphics.render.render
 use al.std.graphics.vector.vector_morph
 use al.std.graphics.vector.vector_outline
 use al.std.graphics.vector.vector_types
+use al.std.math.float_math
 
 /// Internal glyph point buffers shared across `glyf` decode and `gvar` variation passes.
 struct GlyphPointWork {
@@ -260,7 +260,7 @@ pub struct VariableGlyphOutline {
             let y: f32 = UnsafeRawBuffer.load<f32>(work.origY, at: p as u64)
             + UnsafeRawBuffer.load<f32>(work.accY, at: p as u64)
             let onC: bool = (UnsafeRawBuffer.load<u8>(work.flags, at: p as u64) & 1) != 0
-            let tag: u8 = onC ? VectorPointTag.onCurve() : VectorPointTag.quadControl()
+            let tag: u8 = onC ? VectorPointTag.onCurve : VectorPointTag.quadControl
             let _pi: u32 = dest.pushPoint(x: x, y: y, tag: tag)
         }
         var cStart: u32 = 0
@@ -302,8 +302,8 @@ pub struct VariableGlyphOutline {
         VariableGlyphOutline.writePointsAndContours(work: work, into: dest)
         let _li: u32 = dest.pushLayer(VectorLayer(
                 idHash: (glyphID as u64) +% 1, firstContour: 0, contourCount: dest.contourCount(),
-                centerlineFirst: 0, centerlineCount: 0, motionGroup: 0, tintRole: VectorTintRole.primary(),
-                fillRule: VectorFillRule.nonZero(), renderRole: VectorRenderRole.fill(),
+                centerlineFirst: 0, centerlineCount: 0, motionGroup: 0, tintRole: VectorTintRole.primary,
+                fillRule: VectorFillRule.nonZero, renderRole: VectorRenderRole.fill,
                 colorRGBA: 0xFFFF_FFFF, strokeWidth: 0.0, opacity: 1.0
         ))
         let advD: f32 = FontVariation.advanceDelta(face, glyphID: glyphID, coords: coords, axisCount: axisCount)
@@ -323,14 +323,14 @@ suite "al.std.graphics.font.font_var_glyph OpenType gvar + IUP on SFNS.ttf" {
         let face: FontFace = do { try FontFace.parse(move data) } catch _ { return false }
         defer { face.release() }
         let nAxes: u32 = FontVariation.axisCount(face)
-        let wi: i32 = FontVariation.findAxisIndex(face, tag: VarAxisTag.wght())
+        let wi: i32 = FontVariation.findAxisIndex(face, tag: VarAxisTag.wght)
         if nAxes == 0 || wi < 0 { return false }
         var cL = Span<f32>(stack: 4)
         var cB = Span<f32>(stack: 4)
         cL[wi as usize] = FontVariation.normalizeAxis(face, axisIndex: wi as u32, userValue: 100.0)
         cB[wi as usize] = FontVariation.normalizeAxis(face, axisIndex: wi as u32, userValue: 900.0)
         let gid: u32 = face.glyphIndex(65)
-        let sk: u32 = VectorSourceKind.fontGlyph()
+        let sk: u32 = VectorSourceKind.fontGlyph
         let lo: VectorOutline = VectorOutline(maxPoints: 512, maxContours: 16, maxLayers: 4, sourceKind: sk)
         let hi: VectorOutline = VectorOutline(maxPoints: 512, maxContours: 16, maxLayers: 4, sourceKind: sk)
         let mid: VectorOutline = VectorOutline(maxPoints: 512, maxContours: 16, maxLayers: 4, sourceKind: sk)

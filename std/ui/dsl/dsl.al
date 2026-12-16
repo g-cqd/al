@@ -5,12 +5,12 @@
 /// `Card`, `Text`, `TextBytes`, `Button`, `Spacer`, and `renderScene`).
 mod al.std.ui.dsl.dsl
 
-use al.std.ui.core.arena
-use al.std.ui.core.engine
+use al.std.graphics.render.render
 use al.std.math.float_math
 use al.std.math.geometry
+use al.std.ui.core.arena
+use al.std.ui.core.engine
 use al.std.ui.core.paint
-use al.std.graphics.render.render
 use al.std.ui.dsl.view
 
 /// Internal helpers for declarative container & leaf emission.
@@ -29,7 +29,7 @@ pub struct UIDSLInternal {
         let gen: u32 = UIDSLInternal.currentGen(header)
         if idx == 0xFFFF_FFFF { return View(index: 0xFFFF_FFFF, generation: gen) }
         UISceneStore.storeF32(
-            header, idx, UIColumn.spacing(),
+            header, idx, UIColumn.spacing,
             FloatMath.clamp(FloatMath.sanitize(spacing, fallback: 0.0), lower: 0.0, upper: 1_000_000.0)
         )
         let ac: u32 = switch alignment {
@@ -38,7 +38,7 @@ pub struct UIDSLInternal {
             case .trailing { 2 }
             case .fill { 3 }
         }
-        UISceneStore.storeU32(header, idx, UIColumn.alignment(), ac)
+        UISceneStore.storeU32(header, idx, UIColumn.alignment, ac)
         let depth: u32 = UnsafeRawBuffer.load<u64>(header, at: 8) as u32
         if depth < 255 {
             let stk: u64 = UnsafeRawBuffer.load<u64>(header, at: 3)
@@ -65,7 +65,7 @@ pub fun renderScene(_ scene: UIScene, _ body: () -> void) -> u32 {
     UnsafeRawBuffer.store<u64>(header, at: 8, 0)
     UnsafeRawBuffer.store<u64>(header, at: 9, nextGen as u64)
     let prevActive: u64 = UISceneStore.swapActiveHeader(header)
-    let root: u32 = UISceneStore.pushNode(header, kind: UINodeKind.root())
+    let root: u32 = UISceneStore.pushNode(header, kind: UINodeKind.root)
     if root != 0xFFFF_FFFF {
         let stk: u64 = UnsafeRawBuffer.load<u64>(header, at: 3)
         UnsafeRawBuffer.store<u32>(stk, at: 0, root)
@@ -80,22 +80,22 @@ pub fun renderScene(_ scene: UIScene, _ body: () -> void) -> u32 {
 
 /// Vertical stack container (`VStack(spacing: 10.0) { ... }`).
 pub fun VStack(spacing: f32 = 8.0, alignment: Alignment = .fill, _ content: () -> void) -> View {
-    UIDSLInternal.pushContainer(kind: UINodeKind.vStack(), spacing: spacing, alignment: alignment, content)
+    UIDSLInternal.pushContainer(kind: UINodeKind.vStack, spacing: spacing, alignment: alignment, content)
 }
 
 /// Horizontal stack container (`HStack(spacing: 8.0) { ... }`).
 pub fun HStack(spacing: f32 = 8.0, alignment: Alignment = .fill, _ content: () -> void) -> View {
-    UIDSLInternal.pushContainer(kind: UINodeKind.hStack(), spacing: spacing, alignment: alignment, content)
+    UIDSLInternal.pushContainer(kind: UINodeKind.hStack, spacing: spacing, alignment: alignment, content)
 }
 
 /// Depth-layered overlay stack (`ZStack { ... }`); later children paint on top and win hit-testing.
 pub fun ZStack(alignment: Alignment = .fill, _ content: () -> void) -> View {
-    UIDSLInternal.pushContainer(kind: UINodeKind.zStack(), spacing: 0.0, alignment: alignment, content)
+    UIDSLInternal.pushContainer(kind: UINodeKind.zStack, spacing: 0.0, alignment: alignment, content)
 }
 
 /// Elevated rounded surface card (`Card { ... }`).
 pub fun Card(spacing: f32 = 8.0, _ content: () -> void) -> View {
-    UIDSLInternal.pushContainer(kind: UINodeKind.card(), spacing: spacing, alignment: .fill, content)
+    UIDSLInternal.pushContainer(kind: UINodeKind.card, spacing: spacing, alignment: .fill, content)
         .padding(16.0)
         .background(0x1C1F_2BFF, cornerRadius: 18.0)
         .shadow(radius: 14.0)
@@ -109,13 +109,13 @@ pub fun ScrollContainer(
     _ content: () -> void
 ) -> View {
     let view: View = UIDSLInternal.pushContainer(
-        kind: UINodeKind.scrollView(), spacing: spacing, alignment: .fill, content
+        kind: UINodeKind.scrollView, spacing: spacing, alignment: .fill, content
     )
     let header: u64 = UISceneStore.activeHeader()
     if header != 0 && view.index != 0xFFFF_FFFF {
         let off: f32 = FloatMath.clamp(FloatMath.sanitize(scrollOffset, fallback: 0.0), lower: 0.0, upper: 1_000_000.0)
-        UISceneStore.storeF32(header, view.index, UIColumn.scrollOffset(), off)
-        UISceneStore.storeU32(header, view.index, UIColumn.hitID(), id != 0 ? id : (view.index + 1))
+        UISceneStore.storeF32(header, view.index, UIColumn.scrollOffset, off)
+        UISceneStore.storeU32(header, view.index, UIColumn.hitID, id != 0 ? id : (view.index + 1))
     }
     view.clipped(true)
 }
@@ -124,13 +124,13 @@ pub fun ScrollContainer(
 pub fun Text(_ title: Str, scale: f32 = 2.0) -> View {
     let header: u64 = UISceneStore.activeHeader()
     if header == 0 { return View(index: 0xFFFF_FFFF, generation: 0) }
-    let idx: u32 = UISceneStore.pushNode(header, kind: UINodeKind.text())
+    let idx: u32 = UISceneStore.pushNode(header, kind: UINodeKind.text)
     let gen: u32 = UIDSLInternal.currentGen(header)
     if idx != 0xFFFF_FFFF {
         let clamped: f32 = FloatMath.clamp(FloatMath.sanitize(scale, fallback: 2.0), lower: 0.5, upper: 16.0)
         UISceneStore.storeText(header, idx, title)
-        UISceneStore.storeF32(header, idx, UIColumn.fontScale(), clamped)
-        UISceneStore.storeU32(header, idx, UIColumn.alignment(), 0)
+        UISceneStore.storeF32(header, idx, UIColumn.fontScale, clamped)
+        UISceneStore.storeU32(header, idx, UIColumn.alignment, 0)
     }
     View(index: idx, generation: gen)
 }
@@ -139,13 +139,13 @@ pub fun Text(_ title: Str, scale: f32 = 2.0) -> View {
 pub fun TextBytes(_ bytes: Span<u8>, count: usize, scale: f32 = 2.0) -> View {
     let header: u64 = UISceneStore.activeHeader()
     if header == 0 { return View(index: 0xFFFF_FFFF, generation: 0) }
-    let idx: u32 = UISceneStore.pushNode(header, kind: UINodeKind.text())
+    let idx: u32 = UISceneStore.pushNode(header, kind: UINodeKind.text)
     let gen: u32 = UIDSLInternal.currentGen(header)
     if idx != 0xFFFF_FFFF {
         let clamped: f32 = FloatMath.clamp(FloatMath.sanitize(scale, fallback: 2.0), lower: 0.5, upper: 16.0)
         UISceneStore.storeBytes(header, idx, bytes, count: count)
-        UISceneStore.storeF32(header, idx, UIColumn.fontScale(), clamped)
-        UISceneStore.storeU32(header, idx, UIColumn.alignment(), 0)
+        UISceneStore.storeF32(header, idx, UIColumn.fontScale, clamped)
+        UISceneStore.storeU32(header, idx, UIColumn.alignment, 0)
     }
     View(index: idx, generation: gen)
 }
@@ -156,18 +156,18 @@ pub fun TextBytes(_ bytes: Span<u8>, count: usize, scale: f32 = 2.0) -> View {
 pub fun Button(_ title: Str, scale: f32 = 2.8, id: u32 = 0, disabled: bool = false, _ action: () -> void) -> View {
     let header: u64 = UISceneStore.activeHeader()
     if header == 0 { return View(index: 0xFFFF_FFFF, generation: 0) }
-    let idx: u32 = UISceneStore.pushNode(header, kind: UINodeKind.button())
+    let idx: u32 = UISceneStore.pushNode(header, kind: UINodeKind.button)
     let gen: u32 = UIDSLInternal.currentGen(header)
     if idx != 0xFFFF_FFFF {
         let hitID: u32 = id != 0 ? id : (idx + 1)
         let clamped: f32 = FloatMath.clamp(FloatMath.sanitize(scale, fallback: 2.8), lower: 0.5, upper: 16.0)
-        UISceneStore.storeU32(header, idx, UIColumn.hitID(), hitID)
+        UISceneStore.storeU32(header, idx, UIColumn.hitID, hitID)
         UISceneStore.storeText(header, idx, title)
-        UISceneStore.storeF32(header, idx, UIColumn.fontScale(), clamped)
-        UISceneStore.storeU32(header, idx, UIColumn.alignment(), 1)
+        UISceneStore.storeF32(header, idx, UIColumn.fontScale, clamped)
+        UISceneStore.storeU32(header, idx, UIColumn.alignment, 1)
         if disabled {
-            let fl: u32 = UISceneStore.loadU32(header, idx, UIColumn.flags()) | 2
-            UISceneStore.storeU32(header, idx, UIColumn.flags(), fl)
+            let fl: u32 = UISceneStore.loadU32(header, idx, UIColumn.flags) | 2
+            UISceneStore.storeU32(header, idx, UIColumn.flags, fl)
         } else if hitID == (UnsafeRawBuffer.load<u64>(header, at: 12) as u32) {
             action()
         }
@@ -184,15 +184,15 @@ pub fun CircularArc(
 ) -> View {
     let header: u64 = UISceneStore.activeHeader()
     if header == 0 { return View(index: 0xFFFF_FFFF, generation: 0) }
-    let idx: u32 = UISceneStore.pushNode(header, kind: UINodeKind.gauge())
+    let idx: u32 = UISceneStore.pushNode(header, kind: UINodeKind.gauge)
     let gen: u32 = UIDSLInternal.currentGen(header)
     if idx != 0xFFFF_FFFF {
         let f: f32 = FloatMath.clamp(FloatMath.sanitize(fraction, fallback: 0.0), lower: 0.0, upper: 1.0)
         let t: f32 = FloatMath.clamp(FloatMath.sanitize(thickness, fallback: 8.0), lower: 1.0, upper: 64.0)
-        UISceneStore.storeF32(header, idx, UIColumn.spacing(), f)
-        UISceneStore.storeF32(header, idx, UIColumn.borderWidth(), t)
-        UISceneStore.storeU32(header, idx, UIColumn.foregroundColor(), activeColor)
-        UISceneStore.storeU32(header, idx, UIColumn.backgroundColor(), trackColor)
+        UISceneStore.storeF32(header, idx, UIColumn.spacing, f)
+        UISceneStore.storeF32(header, idx, UIColumn.borderWidth, t)
+        UISceneStore.storeU32(header, idx, UIColumn.foregroundColor, activeColor)
+        UISceneStore.storeU32(header, idx, UIColumn.backgroundColor, trackColor)
     }
     View(index: idx, generation: gen)
 }
@@ -201,12 +201,12 @@ pub fun CircularArc(
 pub fun Spacer(minLength: f32 = 0.0) -> View {
     let header: u64 = UISceneStore.activeHeader()
     if header == 0 { return View(index: 0xFFFF_FFFF, generation: 0) }
-    let idx: u32 = UISceneStore.pushNode(header, kind: UINodeKind.spacer())
+    let idx: u32 = UISceneStore.pushNode(header, kind: UINodeKind.spacer)
     let gen: u32 = UIDSLInternal.currentGen(header)
     if idx != 0xFFFF_FFFF && FloatMath.isFinite(minLength) && minLength > 0.0 {
         let m: f32 = FloatMath.clamp(minLength, lower: 0.0, upper: 1_000_000.0)
-        UISceneStore.storeF32(header, idx, UIColumn.fixedWidth(), m)
-        UISceneStore.storeF32(header, idx, UIColumn.fixedHeight(), m)
+        UISceneStore.storeF32(header, idx, UIColumn.fixedWidth, m)
+        UISceneStore.storeF32(header, idx, UIColumn.fixedHeight, m)
     }
     View(index: idx, generation: gen)
 }

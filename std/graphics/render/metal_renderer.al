@@ -6,9 +6,9 @@
 mod al.std.graphics.render.metal_renderer
 
 use al.std.graphics.render.glyph
+use al.std.graphics.render.render
 use al.std.platform.objc.objc_object
 use al.std.platform.objc.objc_runtime
-use al.std.graphics.render.render
 
 native fun clock_gettime_nsec_np(_ clockID: i32) -> u64
 
@@ -51,8 +51,8 @@ pub struct MetalUIRenderer {
         let src: ObjCObject = ObjCRuntime.nsString(UIShader.source())
         let library: ObjCObject = dev.send3UInt("newLibraryWithSource:options:error:", src.rawAddress(), 0, 0)
         if library.isNull() { return 0 }
-        let vertexFn: ObjCObject = library.send1("newFunctionWithName:", ObjCRuntime.nsString(UIShader.vertexEntry()))
-        let fragmentFn: ObjCObject = library.send1("newFunctionWithName:", ObjCRuntime.nsString(UIShader.fragmentEntry()))
+        let vertexFn: ObjCObject = library.send1("newFunctionWithName:", ObjCRuntime.nsString(UIShader.vertexEntry))
+        let fragmentFn: ObjCObject = library.send1("newFunctionWithName:", ObjCRuntime.nsString(UIShader.fragmentEntry))
         if vertexFn.isNull() || fragmentFn.isNull() {
             vertexFn.releaseObject()
             fragmentFn.releaseObject()

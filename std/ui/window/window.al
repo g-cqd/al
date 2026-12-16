@@ -5,15 +5,15 @@
 /// framework lookups) with zero direct `ObjC.*` calls.
 mod al.std.ui.window.window
 
-use al.std.ui.window.appkit_events
-use al.std.math.float_math
 use al.std.graphics.font.font_raster
-use al.std.math.geometry
-use al.std.ui.core.input
 use al.std.graphics.render.metal_renderer
+use al.std.graphics.render.render
+use al.std.math.float_math
+use al.std.math.geometry
 use al.std.platform.objc.objc_object
 use al.std.platform.objc.objc_runtime
-use al.std.graphics.render.render
+use al.std.ui.core.input
+use al.std.ui.window.appkit_events
 
 /// Internal custom atlas & handle helpers for `NativeWindow`.
 struct WindowEvents {
@@ -220,14 +220,14 @@ pub linear struct NativeWindow {
         let finitePos: bool = (timeoutSeconds - timeoutSeconds) == 0.0 && timeoutSeconds > 0.0
         let safeTimeout: f64 = finitePos ? (timeoutSeconds > 60.0 ? 60.0 : timeoutSeconds) : 0.0
         let untilDate: ObjCObject = safeTimeout > 0.0
-            ? ObjCRuntime.lookupClass("NSDate", image: .foundation).sendWithFloat1("dateWithTimeIntervalSinceNow:", safeTimeout)
-            : ObjCObject.null()
+        ? ObjCRuntime.lookupClass("NSDate", image: .foundation).sendWithFloat1("dateWithTimeIntervalSinceNow:", safeTimeout)
+        : ObjCObject.null()
         let event: ObjCObject = self.app.send4UInt(
             "nextEventMatchingMask:untilDate:inMode:dequeue:",
             0xFFFF_FFFF_FFFF_FFFF, untilDate.rawAddress(), self.runLoopMode.rawAddress(), 1
         )
         if event.isNull() {
-            return self.isOpen() ? UIEvent.none() : UIEvent(kind: EventKind.windowClosed(), x: 0.0, y: 0.0, deltaY: 0.0, keyCode: 0, modifiers: 0)
+            return self.isOpen() ? UIEvent.none() : UIEvent(kind: EventKind.windowClosed, x: 0.0, y: 0.0, deltaY: 0.0, keyCode: 0, modifiers: 0)
         }
         let translated: UIEvent = AppKitEvents.translate(
             event: event.rawAddress(), nsWindow: self.nsWindow.rawAddress(),

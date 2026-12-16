@@ -38,6 +38,7 @@ struct MacKeyMap {
 pub linear struct TextBuffer {
     let storage: u64
     let meta: u64
+    /// Maximum UTF-8 byte capacity of this buffer (`16..4096`).
     pub let capacity: u32
 
     /// Creates a new empty `TextBuffer` with `capacity` clamped to `[16, 4096]` bytes.

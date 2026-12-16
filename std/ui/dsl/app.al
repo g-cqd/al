@@ -9,17 +9,17 @@
 /// idle CPU Mach waiting, and deterministic `linear` teardown!
 mod al.std.ui.dsl.app
 
-use al.std.ui.dsl.app_loop
-use al.std.ui.core.arena
-use al.std.ui.dsl.dsl
 use al.std.graphics.font.font
 use al.std.graphics.font.font_io
 use al.std.graphics.font.font_raster
-use al.std.math.geometry
-use al.std.graphics.render.window_style
-use al.std.ui.core.paint
-use al.std.ui.window.platform
 use al.std.graphics.render.render
+use al.std.graphics.render.window_style
+use al.std.math.geometry
+use al.std.ui.core.arena
+use al.std.ui.core.paint
+use al.std.ui.dsl.app_loop
+use al.std.ui.dsl.dsl
+use al.std.ui.window.platform
 use al.std.ui.window.render_backend
 
 /// Declarative native application host (`UIApp`).
@@ -73,7 +73,7 @@ pub struct UIApp {
         }
         if !surface.isValid() { return 1 }
         let clearRGBA: u32 = spec.windowStyle.isOpaque() ? spec.windowStyle.tintRGBA : 0x0000_0000
-        if spec.backend == RenderBackend.cpuSoftware() {
+        if spec.backend == RenderBackend.cpuSoftware {
             return UIAppLoop.runBitmap(surface, scene, dl, clearRGBA: clearRGBA, onKey: onKey, onTick: onTick, body)
         }
         do {
@@ -110,7 +110,7 @@ pub struct UIApp {
             height: height,
             font: font,
             initialTheme: .dark,
-            backend: RenderBackend.metalGPU(),
+            backend: RenderBackend.metalGPU,
             windowStyle: WindowStyle.opaque(),
             nodeCapacity: nodeCapacity,
             commandCapacity: commandCapacity,
@@ -137,7 +137,7 @@ pub struct UIApp {
             height: height,
             font: font,
             initialTheme: .dark,
-            backend: RenderBackend.metalGPU(),
+            backend: RenderBackend.metalGPU,
             windowStyle: WindowStyle.opaque(),
             nodeCapacity: nodeCapacity,
             commandCapacity: commandCapacity,

@@ -6,28 +6,28 @@
 /// materials (`NSVisualEffectView`, macOS 26 `NSGlassEffectView`, and `CGSSetWindowBackgroundBlurRadius`).
 mod al.std.ui.window.cpu_window
 
-use al.std.ui.window.appkit_events
-use al.std.math.float_math
-use al.std.math.geometry
-use al.std.ui.core.input
 use al.std.graphics.render.metal_renderer
-use al.std.platform.objc.objc_object
-use al.std.platform.objc.objc_runtime
 use al.std.graphics.render.raster
 use al.std.graphics.render.render
-use al.std.ui.window.window_backdrop
 use al.std.graphics.render.window_style
+use al.std.math.float_math
+use al.std.math.geometry
+use al.std.platform.objc.objc_object
+use al.std.platform.objc.objc_runtime
+use al.std.ui.core.input
+use al.std.ui.window.appkit_events
+use al.std.ui.window.window_backdrop
 
 native fun CGColorSpaceCreateDeviceRGB() -> u64
-native fun CGColorSpaceRelease(_ cs: u64) -> void
+native fun CGColorSpaceRelease(_ cs: u64)
 native fun CGBitmapContextCreate(
     _ data: u64, _ width: usize, _ height: usize, _ bitsPerComponent: usize,
     _ bytesPerRow: usize, _ space: u64, _ bitmapInfo: u32
 ) -> u64
 native fun CGBitmapContextGetData(_ ctx: u64) -> u64
 native fun CGBitmapContextCreateImage(_ ctx: u64) -> u64
-native fun CGContextRelease(_ ctx: u64) -> void
-native fun CGImageRelease(_ image: u64) -> void
+native fun CGContextRelease(_ ctx: u64)
+native fun CGImageRelease(_ image: u64)
 
 /// Linear handle to a 100% CPU-rendered live macOS `NSWindow` (no Metal / no GPU pipeline).
 pub linear struct CPUWindow {
@@ -161,14 +161,14 @@ pub linear struct CPUWindow {
         let finitePos: bool = (timeoutSeconds - timeoutSeconds) == 0.0 && timeoutSeconds > 0.0
         let safeTimeout: f64 = finitePos ? (timeoutSeconds > 60.0 ? 60.0 : timeoutSeconds) : 0.0
         let untilDate: ObjCObject = safeTimeout > 0.0
-            ? ObjCRuntime.lookupClass("NSDate", image: .foundation).sendWithFloat1("dateWithTimeIntervalSinceNow:", safeTimeout)
-            : ObjCObject.null()
+        ? ObjCRuntime.lookupClass("NSDate", image: .foundation).sendWithFloat1("dateWithTimeIntervalSinceNow:", safeTimeout)
+        : ObjCObject.null()
         let event: ObjCObject = self.app.send4UInt(
             "nextEventMatchingMask:untilDate:inMode:dequeue:",
             0xFFFF_FFFF_FFFF_FFFF, untilDate.rawAddress(), self.runLoopMode.rawAddress(), 1
         )
         if event.isNull() {
-            return self.isOpen() ? UIEvent.none() : UIEvent(kind: EventKind.windowClosed(), x: 0.0, y: 0.0, deltaY: 0.0, keyCode: 0, modifiers: 0)
+            return self.isOpen() ? UIEvent.none() : UIEvent(kind: EventKind.windowClosed, x: 0.0, y: 0.0, deltaY: 0.0, keyCode: 0, modifiers: 0)
         }
         let nsType: u64 = event.callUInt64("type")
         let translated: UIEvent = AppKitEvents.translate(

@@ -6,9 +6,9 @@
 /// usable directly through the SwiftUI-like DSL.
 mod al.std.ui.window.platform_kit
 
+use al.std.graphics.render.window_style
 use al.std.math.float_math
 use al.std.ui.window.render_backend
-use al.std.graphics.render.window_style
 
 /// Underlying native UI toolkit targeted by a scene or view.
 pub enum NativeToolkit {
@@ -174,9 +174,9 @@ pub struct PlatformKit {
     /// Maps `RendererMode` to the low-level `RenderBackend` discriminator.
     pub fun renderBackendCode(_ mode: RendererMode) -> u32 {
         switch mode {
-            case .metalGPU { RenderBackend.metalGPU() }
-            case .cpuSoftware { RenderBackend.cpuSoftware() }
-            case .hybridAdaptive { RenderBackend.hybridAdaptive() }
+            case .metalGPU { RenderBackend.metalGPU }
+            case .cpuSoftware { RenderBackend.cpuSoftware }
+            case .hybridAdaptive { RenderBackend.hybridAdaptive }
         }
     }
 
@@ -184,11 +184,11 @@ pub struct PlatformKit {
     pub fun appKitVisualEffectMaterial(_ style: MaterialStyle) -> u32 {
         switch style {
             case .none { 0 }
-            case .ultraThin { MaterialThickness.ultraThin() }
-            case .thin { MaterialThickness.thin() }
-            case .regular { MaterialThickness.regular() }
-            case .thick { MaterialThickness.thick() }
-            case .ultraThick { MaterialThickness.ultraThick() }
+            case .ultraThin { MaterialThickness.ultraThin }
+            case .thin { MaterialThickness.thin }
+            case .regular { MaterialThickness.regular }
+            case .thick { MaterialThickness.thick }
+            case .ultraThick { MaterialThickness.ultraThick }
             case .bar { 3 }
             case .sidebar { 7 }
             case .hud { 13 }
@@ -269,8 +269,8 @@ suite "al.std.ui.window.platform_kit typed AppKit/UIKit/NSKit vocabulary" {
             && hidMask == 32_783
             && PlatformKit.usesTransparentTitlebar(.hiddenTitleBar)
             && !PlatformKit.usesTransparentTitlebar(.titleBar)
-            && wsMat.kind == WindowMaterialKind.systemMaterial()
-            && wsGlass.kind == WindowMaterialKind.liquidGlass()
+            && wsMat.kind == WindowMaterialKind.systemMaterial
+            && wsGlass.kind == WindowMaterialKind.liquidGlass
             && PlatformKit.uiKitBlurEffectStyle(.ultraThin) == 11
             && FloatMath.isApproximatelyEqual(scaleLarge, 1.0, tolerance: 0.001)
             && scaleA3 > 2.0

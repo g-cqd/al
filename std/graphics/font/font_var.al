@@ -2,32 +2,32 @@
 /// deltas, and `MVAR` global metric deltas (`al.std.graphics.font.font_var`, zero CoreText / FreeType).
 mod al.std.graphics.font.font_var
 
-use al.std.math.float_math
 use al.std.graphics.font.font
 use al.std.graphics.font.font_io
 use al.std.graphics.font.font_var_store
 use al.std.graphics.font.sfnt_tables
+use al.std.math.float_math
 
 /// Standard 4-byte OpenType variation axis and `MVAR` metric tags.
 pub struct VarAxisTag {
     /// Weight axis (`'wght'`).
-    pub fun wght() -> u32 { 0x7767_6874 }
+    pub static let wght: u32 = 0x7767_6874
     /// Width axis (`'wdth'`).
-    pub fun wdth() -> u32 { 0x7764_7468 }
+    pub static let wdth: u32 = 0x7764_7468
     /// Optical size axis (`'opsz'`).
-    pub fun opsz() -> u32 { 0x6F70_737A }
+    pub static let opsz: u32 = 0x6F70_737A
     /// Grade axis (`'GRAD'`).
-    pub fun grad() -> u32 { 0x4752_4144 }
+    pub static let grad: u32 = 0x4752_4144
     /// Slant axis (`'slnt'`).
-    pub fun slnt() -> u32 { 0x736C_6E74 }
+    pub static let slnt: u32 = 0x736C_6E74
     /// `MVAR` x-height tag (`'xhgt'`).
-    pub fun mvarXHeight() -> u32 { 0x7868_6774 }
+    pub static let mvarXHeight: u32 = 0x7868_6774
     /// `MVAR` cap-height tag (`'cpht'`).
-    pub fun mvarCapHeight() -> u32 { 0x6370_6874 }
+    pub static let mvarCapHeight: u32 = 0x6370_6874
     /// `MVAR` horizontal ascender tag (`'hasc'`).
-    pub fun mvarAscender() -> u32 { 0x6861_7363 }
+    pub static let mvarAscender: u32 = 0x6861_7363
     /// `MVAR` horizontal descender tag (`'hdsc'`).
-    pub fun mvarDescender() -> u32 { 0x6864_7363 }
+    pub static let mvarDescender: u32 = 0x6864_7363
 }
 
 /// One OpenType `fvar` variation axis record in design-space units.
@@ -166,7 +166,7 @@ pub struct FontVariation {
         )
     }
 
-    /// Evaluates an `MVAR` global typographic metric delta (e.g. `VarAxisTag.mvarXHeight()`) at `coords`.
+    /// Evaluates an `MVAR` global typographic metric delta (e.g. `VarAxisTag.mvarXHeight`) at `coords`.
     pub fun metricDelta(_ face: FontFace, metricTag: u32, coords: Span<f32>, axisCount: u32) -> f32 {
         let buf: u64 = face.rawBuffer()
         let len: u64 = face.length
@@ -200,8 +200,8 @@ suite "al.std.graphics.font.font_var OpenType fvar/avar/HVAR/MVAR on SFNS.ttf" {
         let face: FontFace = do { try FontFace.parse(move data) } catch _ { return false }
         defer { face.release() }
         let nAxes: u32 = FontVariation.axisCount(face)
-        let wghtIdx: i32 = FontVariation.findAxisIndex(face, tag: VarAxisTag.wght())
-        let opszIdx: i32 = FontVariation.findAxisIndex(face, tag: VarAxisTag.opsz())
+        let wghtIdx: i32 = FontVariation.findAxisIndex(face, tag: VarAxisTag.wght)
+        let opszIdx: i32 = FontVariation.findAxisIndex(face, tag: VarAxisTag.opsz)
         if nAxes < 4 || wghtIdx < 0 || opszIdx < 0 { return false }
         let opszMid: f32 = FontVariation.normalizeAxis(face, axisIndex: opszIdx as u32, userValue: 24.0)
         var lightCoords = Span<f32>(stack: 4)
@@ -212,7 +212,7 @@ suite "al.std.graphics.font.font_var OpenType fvar/avar/HVAR/MVAR on SFNS.ttf" {
         let advLight: f32 = FontVariation.advanceDelta(face, glyphID: gidA, coords: lightCoords, axisCount: nAxes)
         let advBlack: f32 = FontVariation.advanceDelta(face, glyphID: gidA, coords: blackCoords, axisCount: nAxes)
         let xhDelta: f32 = FontVariation.metricDelta(
-            face, metricTag: VarAxisTag.mvarXHeight(), coords: blackCoords, axisCount: nAxes
+            face, metricTag: VarAxisTag.mvarXHeight, coords: blackCoords, axisCount: nAxes
         )
         nAxes == 4 && opszMid < -0.15 && advBlack > advLight && (xhDelta - xhDelta) == 0.0
     }

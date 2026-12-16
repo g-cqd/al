@@ -12,8 +12,11 @@ pub linear struct GlyphRasterScratch {
     let endPts: u64
     let edges: u64
     let scanCov: u64
+    /// Maximum outline points supported by this scratch buffer (`256..16384`).
     pub let maxPoints: u32
+    /// Maximum flattened scanline edges supported by this scratch buffer (`512..65536`).
     pub let maxEdges: u32
+    /// Maximum rasterized glyph pixel width supported (`64..2048`).
     pub let maxWidth: u32
 
     /// Allocates reusable scratch memory for outline decoding and analytical rasterization.

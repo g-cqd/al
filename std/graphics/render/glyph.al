@@ -5,8 +5,8 @@
 /// directly into a [[DisplayList]] via `GlyphAtlas.drawText` / `GlyphAtlas.drawInt`.
 mod al.std.graphics.render.glyph
 
-use al.std.math.geometry
 use al.std.graphics.render.render
+use al.std.math.geometry
 
 /// Compact 35-bit (5 cols x 7 rows, MSB = top-left) bitmap table for printable ASCII (`32..126`).
 pub struct BuiltinFont5x7 {
@@ -105,9 +105,12 @@ pub struct BuiltinFont5x7 {
 
 /// 128x64 RGBA8 glyph atlas (16x8 cells of 8x8 texels) ready for zero-copy Metal upload.
 pub struct GlyphAtlas {
-    pub fun width() -> u32 { 128 }
-    pub fun height() -> u32 { 64 }
-    pub fun byteCount() -> usize { 128 * 64 * 4 }
+    /// Fixed atlas texture width in texels (`128`).
+    pub static let width: u32 = 128
+    /// Fixed atlas texture height in texels (`64`).
+    pub static let height: u32 = 64
+    /// Total RGBA8 byte size of the atlas (`128 * 64 * 4`).
+    pub static let byteCount: usize = 128 * 64 * 4
 
     /// Safe 128x64 RGBA8 glyph atlas population into a bounds-checked `Span<u32>` (`count >= 8192`).
     pub fun populateRGBA8(mut pixels: Span<u32>) {

@@ -2,14 +2,14 @@
 /// (`al.std.ui.core.text_render`) for `al.std.ui.core.paint` and `al.std.ui.core.engine`.
 mod al.std.ui.core.text_render
 
-use al.std.ui.core.arena
-use al.std.math.float_math
 use al.std.graphics.font.font_raster
-use al.std.math.geometry
-use al.std.ui.core.interaction
-use al.std.graphics.render.render
 use al.std.graphics.font.text_layout
 use al.std.graphics.font.utf8_decoder
+use al.std.graphics.render.render
+use al.std.math.float_math
+use al.std.math.geometry
+use al.std.ui.core.arena
+use al.std.ui.core.interaction
 
 /// Value-type resolved TrueType run style for `UITextWrap` and `UITextRenderer`.
 struct TextRunStyle {
@@ -105,19 +105,19 @@ pub struct UITextRenderer {
 
     private fun buildStyle(_ header: u64, _ idx: u32, atlasHdr: u64, opacity: f32) -> TextRunStyle
     spec { effects unsafe } {
-        let flags: u32 = UISceneStore.loadU32(header, idx, UIColumn.flags())
-        let sc: f32 = FloatMath.max(UISceneStore.loadF32(header, idx, UIColumn.fontScale()), 0.5)
+        let flags: u32 = UISceneStore.loadU32(header, idx, UIColumn.flags)
+        let sc: f32 = FloatMath.max(UISceneStore.loadF32(header, idx, UIColumn.fontScale), 0.5)
         let pt: f32 = (flags & 8) != 0 ? sc : (sc * 9.0)
         let bScale: f32 = FloatMath.max(UnsafeRawBuffer.load<f32>(header, at: 30), 1.0)
         let pxSize: u32 = FloatMath.clamp(FloatMath.floor(pt * bScale + 0.5), lower: 8.0, upper: 256.0) as u32
-        let rawFg: u32 = UISceneStore.loadU32(header, idx, UIColumn.foregroundColor())
+        let rawFg: u32 = UISceneStore.loadU32(header, idx, UIColumn.foregroundColor)
         TextRunStyle(
             atlasHdr: atlasHdr,
             tBuf: UnsafeRawBuffer.load<u64>(header, at: 2),
             pt: pt,
             bScale: bScale,
             invScale: 1.0 / bScale,
-            track: UISceneStore.loadF32(header, idx, UIColumn.tracking()),
+            track: UISceneStore.loadF32(header, idx, UIColumn.tracking),
             pxSize: pxSize,
             fg: UISceneInput.modulateAlpha(rawFg, opacity: opacity),
             underline: (flags & 64) != 0
@@ -127,10 +127,10 @@ pub struct UITextRenderer {
     /// Counts wrapped line count for a multiline TrueType node constrained to `maxW`.
     pub fun countWrappedLines(_ header: u64, _ idx: u32, maxW: f32) -> u32
     spec { effects unsafe } {
-        let len: u32 = UISceneStore.loadU32(header, idx, UIColumn.textLength())
+        let len: u32 = UISceneStore.loadU32(header, idx, UIColumn.textLength)
         let atlasHdr: u64 = UnsafeRawBuffer.load<u64>(header, at: 14)
         if len == 0 || atlasHdr == 0 { return 1 }
-        let off: u32 = UISceneStore.loadU32(header, idx, UIColumn.textOffset())
+        let off: u32 = UISceneStore.loadU32(header, idx, UIColumn.textOffset)
         let tCap: u32 = UnsafeRawBuffer.load<u64>(header, at: 5) as u32
         let endLim: u32 = off + len <= tCap ? (off + len) : tCap
         let style: TextRunStyle = UITextRenderer.buildStyle(header, idx, atlasHdr: atlasHdr, opacity: 1.0)
@@ -210,24 +210,24 @@ pub struct UITextRenderer {
         opacity: f32
     )
     spec { effects unsafe } {
-        let off: u32 = UISceneStore.loadU32(header, idx, UIColumn.textOffset())
+        let off: u32 = UISceneStore.loadU32(header, idx, UIColumn.textOffset)
         let tCap: u32 = UnsafeRawBuffer.load<u64>(header, at: 5) as u32
         let endLim: u32 = off + len <= tCap ? (off + len) : tCap
-        let flags: u32 = UISceneStore.loadU32(header, idx, UIColumn.flags())
+        let flags: u32 = UISceneStore.loadU32(header, idx, UIColumn.flags)
         let style: TextRunStyle = UITextRenderer.buildStyle(header, idx, atlasHdr: atlasHdr, opacity: opacity)
         let asc: f32 = UnsafeRawBuffer.load<f32>(header, at: 31) * style.pt
         let capH: f32 = UnsafeRawBuffer.load<f32>(header, at: 34) * style.pt
-        let extraLS: f32 = UISceneStore.loadF32(header, idx, UIColumn.lineSpacing())
+        let extraLS: f32 = UISceneStore.loadF32(header, idx, UIColumn.lineSpacing)
         let lh: f32 = UnsafeRawBuffer.load<f32>(header, at: 33) * style.pt + extraLS
-        let align: u32 = UISceneStore.loadU32(header, idx, UIColumn.alignment())
-        let padH: f32 = UITextRenderer.clampPad(UISceneStore.loadF32(header, idx, UIColumn.padH()))
-        let padV: f32 = UITextRenderer.clampPad(UISceneStore.loadF32(header, idx, UIColumn.padV()))
+        let align: u32 = UISceneStore.loadU32(header, idx, UIColumn.alignment)
+        let padH: f32 = UITextRenderer.clampPad(UISceneStore.loadF32(header, idx, UIColumn.padH))
+        let padV: f32 = UITextRenderer.clampPad(UISceneStore.loadF32(header, idx, UIColumn.padV))
         let innerW: f32 = FloatMath.max(rect.width - 2.0 * padH, 0.0)
         let innerH: f32 = FloatMath.max(rect.height - 2.0 * padV, 0.0)
         if (flags & 128) == 0 {
             let textW: f32 = UITextWrap.measureRun(style, off: off, endLim: endLim)
             let sx: f32 = rect.x + padH + UITextRenderer.alignOffset(innerW, textW, align: align == 3 ? 1 : align)
-            let isBtn: bool = UISceneStore.loadU32(header, idx, UIColumn.kind()) == UINodeKind.button()
+            let isBtn: bool = UISceneStore.loadU32(header, idx, UIColumn.kind) == UINodeKind.button
             let rawY: f32 = isBtn
             ? (rect.y + padV + (innerH + capH) * 0.5)
             : (rect.y + padV + FloatMath.max((innerH - lh) * 0.5, 0.0) + asc)

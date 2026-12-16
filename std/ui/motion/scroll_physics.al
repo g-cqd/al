@@ -2,9 +2,9 @@
 /// direct pointer dragging, and SwiftUI `ScrollBounceBehavior` / `ScrollTargetBehavior` (`al.std.ui.motion.scroll_physics`).
 mod al.std.ui.motion.scroll_physics
 
-use al.std.ui.motion.animation
 use al.std.math.float_math
 use al.std.math.geometry
+use al.std.ui.motion.animation
 use al.std.ui.motion.scroll_metrics
 
 /// ProMotion-aware smooth scroll axis honoring native display refresh rate, SwiftUI `ScrollConfig`,
@@ -12,8 +12,11 @@ use al.std.ui.motion.scroll_metrics
 ///
 /// Modes: `0 = idle`, `1 = Cates coasting`, `2 = elastic spring-back`, `3 = animated target glide`.
 pub struct SmoothScrollAxis {
+    /// Current scroll offset in logical points (may overscroll elastically past bounds).
     pub var position: f32
+    /// Current instantaneous scroll velocity in points per second.
     pub var velocity: f32
+    /// Active SwiftUI-parity scroll bounce, target, and indicator configuration.
     pub var config: ScrollConfig
     var rawOverscroll: f32
     var mode: u32
@@ -98,7 +101,7 @@ pub struct SmoothScrollAxis {
             self.beginElasticSnapBack(edge: edge, carryVelocity: 0.0)
             return
         }
-        if self.config.targetBehavior != ScrollTargetBehavior.free() {
+        if self.config.targetBehavior != ScrollTargetBehavior.free {
             let proj: f32 = self.position + ScrollMetrics.catesDisplacement(velocity: carryVelocity, elapsed: ScrollMetrics.catesDuration(velocity: carryVelocity))
             let snapped: f32 = ScrollMetrics.snapTarget(projected: proj, config: self.config, maxScroll: hi, viewportExtent: viewportExtent)
             self.velocity = carryVelocity
@@ -124,7 +127,7 @@ pub struct SmoothScrollAxis {
             self.finishDragOrSnap(hi: hi, viewportExtent: viewportExtent, carryVelocity: 0.0)
             return
         }
-        if self.config.targetBehavior != ScrollTargetBehavior.free() {
+        if self.config.targetBehavior != ScrollTargetBehavior.free {
             self.finishDragOrSnap(hi: hi, viewportExtent: viewportExtent, carryVelocity: self.velocity)
             return
         }
@@ -185,7 +188,7 @@ pub struct SmoothScrollAxis {
         let curV: f32 = self.mode == 1 ? ScrollMetrics.catesVelocity(velocity: self.coastV0, elapsed: self.coastElapsed) : 0.0
         let sameDir: bool = (curV >= 0.0 && impulseDist >= 0.0) || (curV <= 0.0 && impulseDist <= 0.0)
         let v0: f32 = FloatMath.clamp((sameDir ? curV : 0.0) + impulseDist * 5.8, lower: -14_000.0, upper: 14_000.0)
-        if self.config.targetBehavior != ScrollTargetBehavior.free() {
+        if self.config.targetBehavior != ScrollTargetBehavior.free {
             let snapped: f32 = ScrollMetrics.snapTarget(projected: self.position + impulseDist, config: self.config, maxScroll: hi, viewportExtent: viewportExtent)
             self.animateTo(target: snapped, maxScroll: hi)
             return
@@ -198,7 +201,7 @@ pub struct SmoothScrollAxis {
         self.mode = 1
     }
 
-    /// Feeds an AppKit `EventKind.scroll()` event (trackpad OR discrete mouse wheel) into this scroll axis.
+    /// Feeds an AppKit `EventKind.scroll` event (trackpad OR discrete mouse wheel) into this scroll axis.
     pub fun onScrollEvent(
         mut self, deltaY: f32, precise: bool, phase: u32, momentumPhase: u32,
         nowSeconds: f64, maxScroll: f32, viewportExtent: f32
@@ -206,8 +209,8 @@ pub struct SmoothScrollAxis {
         if self.config.scrollDisabled { return }
         let hi: f32 = FloatMath.max(maxScroll, 0.0)
         let dtEv: f32 = self.lastEventTime > 0.0
-            ? FloatMath.clamp((nowSeconds - self.lastEventTime) as f32, lower: 0.004, upper: 1.0)
-            : 0.016
+        ? FloatMath.clamp((nowSeconds - self.lastEventTime) as f32, lower: 0.004, upper: 1.0)
+        : 0.016
         self.lastEventTime = nowSeconds
         let step: f32 = 0.0 - FloatMath.sanitize(deltaY, fallback: 0.0)
         if !precise {
@@ -271,13 +274,13 @@ suite "Apple AppKit Scroll Physics & SwiftUI ScrollBehavior Options (RT-18 Harde
         let d2000: f32 = ScrollMetrics.catesDisplacement(velocity: 2000.0, elapsed: t2000)
         let tHuge: f32 = ScrollMetrics.catesDuration(velocity: 10_000_000.0)
         let cbrt2500: f32 = ScrollMetrics.cbrt(2500.0)
-        var noOverflow: SmoothScrollAxis = SmoothScrollAxis.initial(0.0, config: ScrollConfig.custom(bounce: ScrollBounceBehavior.basedOnSize()))
+        var noOverflow: SmoothScrollAxis = SmoothScrollAxis.initial(0.0, config: ScrollConfig.custom(bounce: ScrollBounceBehavior.basedOnSize))
         noOverflow.onScrollEvent(deltaY: 60.0, precise: true, phase: 4, momentumPhase: 0, nowSeconds: 1.0, maxScroll: 0.0, viewportExtent: 500.0)
-        var alwaysBounce: SmoothScrollAxis = SmoothScrollAxis.initial(0.0, config: ScrollConfig.custom(bounce: ScrollBounceBehavior.always()))
+        var alwaysBounce: SmoothScrollAxis = SmoothScrollAxis.initial(0.0, config: ScrollConfig.custom(bounce: ScrollBounceBehavior.always))
         alwaysBounce.onScrollEvent(deltaY: 60.0, precise: true, phase: 4, momentumPhase: 0, nowSeconds: 1.0, maxScroll: 0.0, viewportExtent: 500.0)
         var drag: SmoothScrollAxis = SmoothScrollAxis.initial(100.0)
         drag.dragBy(delta: 45.0, dt: 0.016, maxScroll: 800.0, viewportExtent: 500.0)
-        let snapped: f32 = ScrollMetrics.snapTarget(projected: 150.0, config: ScrollConfig.custom(target: ScrollTargetBehavior.viewAligned(), itemPitch: 72.0), maxScroll: 1000.0, viewportExtent: 500.0)
+        let snapped: f32 = ScrollMetrics.snapTarget(projected: 150.0, config: ScrollConfig.custom(target: ScrollTargetBehavior.viewAligned, itemPitch: 72.0), maxScroll: 1000.0, viewportExtent: 500.0)
         FloatMath.abs(t2000 - 0.7937) < 0.002 && FloatMath.abs(d2000 - 396.85) < 0.8
             && tHuge > 2.2 && tHuge < 2.5 && FloatMath.abs(cbrt2500 - 13.572) < 0.01
             && FloatMath.abs(noOverflow.position) < 0.01 && alwaysBounce.position < -25.0

@@ -31,21 +31,30 @@ private struct ShadeShape {
 /// Linear RGBA8 CPU framebuffer (`0xRRGGBBAA` per pixel) for headless rendering and GPU parity tests.
 pub linear struct Framebuffer {
     let pixels: u64
+    /// Framebuffer width in physical pixels (`1..16384`).
     pub let width: u32
+    /// Framebuffer height in physical pixels (`1..16384`).
     pub let height: u32
 
+    /// Allocates a zero-initialized `width x height` RGBA8 framebuffer.
     pub init(width: u32, height: u32) {
         let safeW: u32 = width > 0 && width <= 16_384 ? width : 1
         let safeH: u32 = height > 0 && height <= 16_384 ? height : 1
         Self(pixels: allocateZeroed((safeW as u64) * (safeH as u64), stride: 4), width: safeW, height: safeH)
     }
+    /// Releases the underlying RGBA8 pixel buffer cleanly.
     pub fun release(move self) { if self.pixels != 0 { UnsafeRawBuffer.free(self.pixels) } }
+    /// Returns the raw backing pixel buffer address.
     pub fun rawPixels(self) -> u64 { self.pixels }
+    /// Returns the total pixel count (`width * height`).
     pub fun pixelCount(self) -> u64 { (self.width as u64) *% (self.height as u64) }
+    /// Fills every pixel in the framebuffer with packed RGBA8 color `rgba`.
     pub fun clear(self, _ rgba: u32) { for index in 0..self.pixelCount() { UnsafeRawBuffer.store<u32>(self.pixels, at: index, rgba) } }
+    /// Reads the packed RGBA8 pixel at `(x, y)` (`0` if out of bounds).
     pub fun get(self, _ x: u32, _ y: u32) -> u32 {
         x < self.width && y < self.height ? UnsafeRawBuffer.load<u32>(self.pixels, at: (y as u64) *% (self.width as u64) +% (x as u64)) : 0
     }
+    /// Writes packed RGBA8 color `rgba` at `(x, y)` (ignored if out of bounds).
     pub fun set(self, _ x: u32, _ y: u32, _ rgba: u32) {
         if x < self.width && y < self.height { UnsafeRawBuffer.store<u32>(self.pixels, at: (y as u64) *% (self.width as u64) +% (x as u64), rgba) }
     }

@@ -8,9 +8,12 @@ use al.std.graphics.render.protocols
 
 /// Parent size proposal passed down during SwiftUI-style `sizeThatFits` measurement.
 pub struct ProposedSize {
+    /// Proposed width in logical points (`>= 0`).
     pub let width: f32
+    /// Proposed height in logical points (`>= 0`).
     pub let height: f32
 
+    /// Initializes a non-negative, NaN-sanitized size proposal.
     pub init(width: f32, height: f32) {
         Self(
             width: FloatMath.max(FloatMath.sanitize(width, fallback: 0.0), 0.0),
@@ -18,6 +21,7 @@ pub struct ProposedSize {
         )
     }
 
+    /// Returns a proposal reduced horizontally by `2 * dx` and vertically by `2 * dy`.
     pub fun inset(self, dx: f32, dy: f32) -> ProposedSize {
         ProposedSize(width: self.width - 2.0 * dx, height: self.height - 2.0 * dy)
     }

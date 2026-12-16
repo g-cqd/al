@@ -6,53 +6,53 @@ use al.std.math.float_math
 /// Symbol source provenance tags stored on `VectorOutline`.
 pub struct VectorSourceKind {
     /// TrueType / OpenType (static or variable) font glyph outline.
-    pub fun fontGlyph() -> u32 { 0 }
+    pub static let fontGlyph: u32 = 0
     /// Parsed SVG vector graphic / custom SF Symbol template.
-    pub fun svg() -> u32 { 1 }
+    pub static let svg: u32 = 1
     /// Darwin SF Symbol runtime asset.
-    pub fun sfSymbol() -> u32 { 2 }
+    pub static let sfSymbol: u32 = 2
 }
 
 /// Winding fill-rule constants for vector layers.
 pub struct VectorFillRule {
     /// Standard OpenType / SVG `nonzero` winding rule.
-    pub fun nonZero() -> u8 { 0 }
+    pub static let nonZero: u8 = 0
     /// SVG `evenodd` parity winding rule.
-    pub fun evenOdd() -> u8 { 1 }
+    pub static let evenOdd: u8 = 1
 }
 
 /// Semantic tint role for hierarchical / palette / multicolor symbol rendering.
 pub struct VectorTintRole {
     /// Primary foreground accent / monochrome tint.
-    pub fun primary() -> u8 { 0 }
+    pub static let primary: u8 = 0
     /// Secondary hierarchical layer tint.
-    pub fun secondary() -> u8 { 1 }
+    pub static let secondary: u8 = 1
     /// Tertiary hierarchical layer tint.
-    pub fun tertiary() -> u8 { 2 }
+    pub static let tertiary: u8 = 2
     /// Explicit authored RGBA8 color (`layer.colorRGBA`).
-    pub fun customRGBA() -> u8 { 3 }
+    pub static let customRGBA: u8 = 3
 }
 
 /// Layer paint role constants (`fill`, `stroke`, `fillAndStroke`, or `drawOnCenterline`).
 pub struct VectorRenderRole {
     /// Filled closed contour(s).
-    pub fun fill() -> u8 { 0 }
+    pub static let fill: u8 = 0
     /// Stroked path contour(s) using `strokeWidth`.
-    pub fun stroke() -> u8 { 1 }
+    pub static let stroke: u8 = 1
     /// Both filled and stroked contour(s).
-    pub fun fillAndStroke() -> u8 { 2 }
+    pub static let fillAndStroke: u8 = 2
     /// Open centerline guide path used for macOS 26 `DrawOn` / `DrawOff` trim reveals.
-    pub fun drawOnCenterline() -> u8 { 3 }
+    pub static let drawOnCenterline: u8 = 3
 }
 
 /// Point curve tag constants in the flat SoA point stream.
 pub struct VectorPointTag {
     /// On-curve anchor vertex (`M`, `L`, endpoint of `Q`/`C`).
-    pub fun onCurve() -> u8 { 0 }
+    pub static let onCurve: u8 = 0
     /// Off-curve quadratic Bézier control point (`glyf` / SVG `Q`).
-    pub fun quadControl() -> u8 { 1 }
+    pub static let quadControl: u8 = 1
     /// Off-curve cubic Bézier control point (SVG `C`/`S`/`A`; always emitted in pairs).
-    pub fun cubicControl() -> u8 { 2 }
+    pub static let cubicControl: u8 = 2
 }
 
 /// Immutable descriptor for one named vector layer inside a `VectorOutline`.

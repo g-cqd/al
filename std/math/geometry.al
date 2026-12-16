@@ -111,9 +111,13 @@ pub struct Extent {
 
 /// Integer pixel / 26.6 rectangle with non-negative extents.
 pub struct IntegerRect {
+    /// Origin X coordinate in pixels or 26.6 fixed-point units.
     pub let x: i32
+    /// Origin Y coordinate in pixels or 26.6 fixed-point units.
     pub let y: i32
+    /// Non-negative horizontal extent (`>= 0`).
     pub let width: i32
+    /// Non-negative vertical extent (`>= 0`).
     pub let height: i32
 
     /// Constructs an integer rectangle with `width` and `height` floored to `>= 0`.
@@ -144,13 +148,17 @@ pub struct IntegerRect {
 
 /// 2-D floating-point point / vector.
 pub struct Point2D {
+    /// Horizontal X coordinate.
     pub let x: f32
+    /// Vertical Y coordinate.
     pub let y: f32
 }
 
 /// 2-D floating-point size with non-negative extents.
 pub struct Size {
+    /// Non-negative width in logical points (`>= 0`).
     pub let width: f32
+    /// Non-negative height in logical points (`>= 0`).
     pub let height: f32
 
     /// Constructs a sanitized non-negative 2-D size.
@@ -164,9 +172,13 @@ pub struct Size {
 
 /// Top-left floating-point rectangle in logical points.
 pub struct Rect {
+    /// Left edge X coordinate in logical points.
     pub let x: f32
+    /// Top edge Y coordinate in logical points.
     pub let y: f32
+    /// Non-negative rectangle width in logical points (`>= 0`).
     pub let width: f32
+    /// Non-negative rectangle height in logical points (`>= 0`).
     pub let height: f32
 
     /// Constructs a sanitized top-left rectangle with non-negative `width` and `height`.

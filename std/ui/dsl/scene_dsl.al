@@ -6,18 +6,18 @@
 /// with zero raw `u64` pointers, zero magic numbers, and `100%` safe-module ergonomics.
 mod al.std.ui.dsl.scene_dsl
 
-use al.std.ui.dsl.app
+use al.std.graphics.font.font_io
+use al.std.graphics.render.render
+use al.std.graphics.render.window_style
+use al.std.math.float_math
 use al.std.ui.core.arena
+use al.std.ui.dsl.app
 use al.std.ui.dsl.dsl
 use al.std.ui.dsl.environment
-use al.std.math.float_math
-use al.std.graphics.font.font_io
 use al.std.ui.dsl.kit_bridge
+use al.std.ui.dsl.view
 use al.std.ui.window.platform
 use al.std.ui.window.platform_kit
-use al.std.graphics.render.render
-use al.std.ui.dsl.view
-use al.std.graphics.render.window_style
 
 /// Strongly-typed kind of native platform view hosted via `RepresentableView`.
 pub enum NativeViewKind {
@@ -168,8 +168,8 @@ pub struct WindowGroup {
     /// automatically honoring `environment.reduceTransparency`.
     pub fun toWindowSpec(self, environment: UIEnvironment = UIEnvironment.desktopDark()) -> WindowSpec {
         let effectiveStyle: WindowStyle = environment.reduceTransparency
-            ? WindowStyle.opaque(backgroundRGBA: self.windowStyle.tintRGBA == 0 ? 0x1013_1CFF : self.windowStyle.tintRGBA)
-            : self.windowStyle
+        ? WindowStyle.opaque(backgroundRGBA: self.windowStyle.tintRGBA == 0 ? 0x1013_1CFF : self.windowStyle.tintRGBA)
+        : self.windowStyle
         WindowSpec(
             width: self.width,
             height: self.height,
@@ -211,7 +211,7 @@ pub fun GlassEffectContainer(
     alignment: Alignment = .fill,
     _ content: () -> void
 ) -> View {
-    UIDSLInternal.pushContainer(kind: UINodeKind.vStack(), spacing: spacing, alignment: alignment, content)
+    UIDSLInternal.pushContainer(kind: UINodeKind.vStack, spacing: spacing, alignment: alignment, content)
         .concentric(minRadius: 10.0)
 }
 
@@ -232,7 +232,7 @@ pub fun MaterialSurface(
         case .hud { 0x1014_20D8 }
         default { 0x1C22_32AA }
     }
-    UIDSLInternal.pushContainer(kind: UINodeKind.card(), spacing: spacing, alignment: .fill, content)
+    UIDSLInternal.pushContainer(kind: UINodeKind.card, spacing: spacing, alignment: .fill, content)
         .padding(16.0)
         .background(fill, cornerRadius: cornerRadius)
         .border(0xFFFF_FF28, width: 1.0)
@@ -245,7 +245,7 @@ pub fun RepresentableView(_ descriptor: NativeViewDescriptor) -> View {
         case .visualEffect { 0x1E24_3688 }
         default { 0x1418_22FF }
     }
-    UIDSLInternal.pushContainer(kind: UINodeKind.card(), spacing: 0.0, alignment: .fill) { return }
+    UIDSLInternal.pushContainer(kind: UINodeKind.card, spacing: 0.0, alignment: .fill) { return }
         .background(tint, cornerRadius: descriptor.cornerRadius)
         .border(0xFFFF_FF22, width: 1.0)
 }
@@ -274,8 +274,8 @@ suite "al.std.ui.dsl.scene_dsl WindowGroup & SwiftUI-like DSL" {
         scene.release()
 
         FloatMath.isApproximatelyEqual(normalSpec.width, 960.0, tolerance: 0.01)
-            && normalSpec.backend == RenderBackend.cpuSoftware()
-            && normalSpec.windowStyle.kind == WindowMaterialKind.liquidGlass()
+            && normalSpec.backend == RenderBackend.cpuSoftware
+            && normalSpec.windowStyle.kind == WindowMaterialKind.liquidGlass
             && reducedSpec.windowStyle.isOpaque()
             && nodes >= 4
     }

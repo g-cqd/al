@@ -16,12 +16,19 @@ native fun munmap(_ addr: u64, _ len: usize) -> i32
 
 /// Baked glyph entry inside a `FontAtlas` (in exact physical pixels at the requested `pixelSize`).
 pub struct BakedGlyph {
+    /// X origin of the glyph bitmap inside the atlas texture in texels.
     pub let atlasX: u32
+    /// Y origin of the glyph bitmap inside the atlas texture in texels.
     pub let atlasY: u32
+    /// Baked bitmap width in physical pixels.
     pub let pixelWidth: u32
+    /// Baked bitmap height in physical pixels.
     pub let pixelHeight: u32
+    /// Horizontal bearing offset from pen X to bitmap left edge in physical pixels.
     pub let bearingX: f32
+    /// Vertical bearing offset from baseline to bitmap top edge in physical pixels.
     pub let bearingY: f32
+    /// Horizontal pen advance in physical pixels.
     pub let advance: f32
 }
 
@@ -202,11 +209,17 @@ pub linear struct FontAtlas {
     let header: u64
     let pixels: u64
     let table: u64
+    /// Atlas texture width in texels (`256..2048`).
     pub let width: u32
+    /// Atlas texture height in texels (`256..2048`).
     pub let height: u32
+    /// Normalized ascender ratio (`ascender / unitsPerEm`).
     pub let ascentRatio: f32
+    /// Normalized descender magnitude ratio (`|descender| / unitsPerEm`).
     pub let descentRatio: f32
+    /// Normalized default line-height ratio relative to `fontSize`.
     pub let lineHeightRatio: f32
+    /// Normalized capital-height ratio (`capHeight / unitsPerEm`).
     pub let capHeightRatio: f32
 
     private fun clampDim(_ v: u32) -> u32 { v < 256 ? 256 : (v > 2048 ? 2048 : v) }

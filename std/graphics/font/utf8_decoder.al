@@ -4,7 +4,9 @@ mod al.std.graphics.font.utf8_decoder
 
 /// Decoded Unicode scalar value plus byte advance (`1..4`).
 pub struct UTF8Scalar {
+    /// Decoded Unicode scalar value (`0xFFFD` on invalid UTF-8).
     pub let codePoint: u32
+    /// Number of UTF-8 source bytes consumed (`1..4`).
     pub let byteLength: u32
 }
 

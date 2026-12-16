@@ -8,62 +8,68 @@ use al.std.math.float_math
 /// and macOS `NSVisualEffectView.Material` raw values.
 pub struct MaterialThickness {
     /// Ultra-thin translucent backdrop (`NSVisualEffectView.Material.hudWindow = 13`).
-    pub fun ultraThin() -> u32 { 13 }
+    pub static let ultraThin: u32 = 13
     /// Thin popover backdrop (`NSVisualEffectView.Material.popover = 6`).
-    pub fun thin() -> u32 { 6 }
+    pub static let thin: u32 = 6
     /// Regular window backdrop (`NSVisualEffectView.Material.underWindowBackground = 21`).
-    pub fun regular() -> u32 { 21 }
+    pub static let regular: u32 = 21
     /// Sidebar material (`NSVisualEffectView.Material.sidebar = 7`).
-    pub fun sidebar() -> u32 { 7 }
+    pub static let sidebar: u32 = 7
     /// Thick header backdrop (`NSVisualEffectView.Material.headerView = 10`).
-    pub fun thick() -> u32 { 10 }
+    pub static let thick: u32 = 10
     /// Ultra-thick window backdrop (`NSVisualEffectView.Material.windowBackground = 12`).
-    pub fun ultraThick() -> u32 { 12 }
+    pub static let ultraThick: u32 = 12
     /// Menu material (`NSVisualEffectView.Material.menu = 5`).
-    pub fun menu() -> u32 { 5 }
+    pub static let menu: u32 = 5
     /// Sheet material (`NSVisualEffectView.Material.sheet = 11`).
-    pub fun sheet() -> u32 { 11 }
+    pub static let sheet: u32 = 11
 }
 
 /// Top-level window backdrop mode matching Sunset `WindowBackdrop`.
 pub struct WindowMaterialKind {
     /// Solid opaque window background (`NSWindow.isOpaque = true`).
-    pub fun opaque() -> u32 { 0 }
+    pub static let opaque: u32 = 0
     /// Transparent window tinted with RGBA color + optional hardware WindowServer blur (`0..100pt`).
-    pub fun translucentColor() -> u32 { 1 }
+    pub static let translucentColor: u32 = 1
     /// Native macOS `NSVisualEffectView` (`.behindWindow`, `ultraThin..ultraThick`) + optional tint/blur.
-    pub fun systemMaterial() -> u32 { 2 }
+    pub static let systemMaterial: u32 = 2
     /// macOS 26 `NSGlassEffectView` Liquid Glass (`.regular` or `.clear`) + optional tint/blur.
-    pub fun liquidGlass() -> u32 { 3 }
+    pub static let liquidGlass: u32 = 3
 }
 
 /// Complete declarative macOS window backdrop style (Sunset `WindowLook` parity).
 pub struct WindowStyle {
+    /// Backdrop mode discriminator (see `WindowMaterialKind`).
     pub let kind: u32
+    /// System vibrancy thickness preset (see `MaterialThickness`).
     pub let thickness: u32
+    /// Uses macOS 26 Clear Glass variant when `true` and `kind == liquidGlass`.
     pub let clearGlass: bool
+    /// Packed RGBA8 tint color blended over the window backdrop.
     pub let tintRGBA: u32
+    /// Optional WindowServer blur radius in logical points (`0..100`).
     pub let blurRadius: f32
+    /// Backdrop color saturation multiplier.
     pub let saturation: f32
 
     /// Solid opaque window (`rgba` background color).
     pub fun opaque(rgba: u32 = 0x1010_15FF) -> WindowStyle {
-        WindowStyle(kind: WindowMaterialKind.opaque(), thickness: MaterialThickness.regular(), clearGlass: false, tintRGBA: rgba, blurRadius: 0.0, saturation: 1.0)
+        WindowStyle(kind: WindowMaterialKind.opaque, thickness: MaterialThickness.regular, clearGlass: false, tintRGBA: rgba, blurRadius: 0.0, saturation: 1.0)
     }
 
     /// Translucent colored window with optional hardware WindowServer blur (`0..100pt`).
     pub fun translucentColor(tintRGBA: u32 = 0x1012_1A88, blurRadius: f32 = 24.0, saturation: f32 = 1.25) -> WindowStyle {
         WindowStyle(
-            kind: WindowMaterialKind.translucentColor(), thickness: MaterialThickness.regular(), clearGlass: false,
+            kind: WindowMaterialKind.translucentColor, thickness: MaterialThickness.regular, clearGlass: false,
             tintRGBA: tintRGBA, blurRadius: FloatMath.clamp(FloatMath.sanitize(blurRadius, fallback: 0.0), lower: 0.0, upper: 100.0),
             saturation: FloatMath.clamp(FloatMath.sanitize(saturation, fallback: 1.2), lower: 0.0, upper: 2.5)
         )
     }
 
-    /// Native macOS behind-window `NSVisualEffectView` material (`MaterialThickness.ultraThin()..ultraThick()`).
+    /// Native macOS behind-window `NSVisualEffectView` material (`MaterialThickness.ultraThin..ultraThick()`).
     pub fun material(_ thickness: u32 = 21, tintRGBA: u32 = 0x0000_0000, blurRadius: f32 = 0.0) -> WindowStyle {
         WindowStyle(
-            kind: WindowMaterialKind.systemMaterial(), thickness: thickness, clearGlass: false,
+            kind: WindowMaterialKind.systemMaterial, thickness: thickness, clearGlass: false,
             tintRGBA: tintRGBA, blurRadius: FloatMath.clamp(FloatMath.sanitize(blurRadius, fallback: 0.0), lower: 0.0, upper: 100.0),
             saturation: 1.0
         )
@@ -72,7 +78,7 @@ pub struct WindowStyle {
     /// macOS 26 Liquid Glass (`NSGlassEffectView`, `.regular` or `.clear`) with optional tint and extra blur.
     pub fun liquidGlass(clear: bool = false, tintRGBA: u32 = 0x1418_2438, blurRadius: f32 = 0.0) -> WindowStyle {
         WindowStyle(
-            kind: WindowMaterialKind.liquidGlass(), thickness: MaterialThickness.ultraThin(), clearGlass: clear,
+            kind: WindowMaterialKind.liquidGlass, thickness: MaterialThickness.ultraThin, clearGlass: clear,
             tintRGBA: tintRGBA, blurRadius: FloatMath.clamp(FloatMath.sanitize(blurRadius, fallback: 0.0), lower: 0.0, upper: 100.0),
             saturation: 1.15
         )
@@ -80,6 +86,6 @@ pub struct WindowStyle {
 
     /// Returns `true` when nothing behind the window can show through.
     pub fun isOpaque(self) -> bool {
-        self.kind == WindowMaterialKind.opaque() || (self.kind == WindowMaterialKind.translucentColor() && (self.tintRGBA & 255) == 255)
+        self.kind == WindowMaterialKind.opaque || (self.kind == WindowMaterialKind.translucentColor && (self.tintRGBA & 255) == 255)
     }
 }

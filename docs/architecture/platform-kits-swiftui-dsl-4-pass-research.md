@@ -43,7 +43,7 @@ All symbols and platform minimums below were verified directly against Apple Dev
 To push `al.std.ui` beyond surface wrappers to production OS-grade parity across macOS, iOS/iPadOS, and Linux, the next research & engineering waves target six deep subsystems:
 
 1. **Compile-Time Platform & Availability Safety (Joint with `thread-4` S1–S5):**
-   - **S1 (`static let`):** Replace all remaining factory-function constants (`RenderBackend.metalGPU()`, `MaterialThickness.ultraThin()`, `Color` tokens) with zero-overhead `static let` members so `.metalGPU` / `Color.accent` / `Material.ultraThin` read natively.
+   - **S1 (`static let`):** Replace all remaining factory-function constants (`RenderBackend.metalGPU`, `MaterialThickness.ultraThin`, `Color` tokens) with zero-overhead `static let` members so `.metalGPU` / `Color.accent` / `Material.ultraThin` read natively.
    - **S3 (`Target` facts):** Gate `AppKit` (`Target.os == .macOS`), `UIKit` (`Target.os == .iOS`), and `Wayland` (`Target.os == .linux`) bridges at compile time so iOS builds never link AppKit and Linux builds never emit Objective-C symbols.
    - **S5 (`--min-os`, `OS.version`, availability `requires`):** Enforce `requires macOS >= 26 || iOS >= 26` on `NSGlassEffectView` / `UIGlassEffect` with statically-verified fallback branches to `NSVisualEffectView` / `UIVisualEffectView`.
 2. **Text Input, IME & Complex Shaping:**

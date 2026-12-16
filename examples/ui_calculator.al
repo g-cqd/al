@@ -9,17 +9,17 @@
 ///   `al run examples/ui_calculator.al`
 mod examples.ui_calculator
 
-use al.std.ui.motion.animation
-use al.std.ui.core.arena
-use al.std.ui.dsl.dsl
 use al.std.graphics.font.font
 use al.std.graphics.font.font_io
 use al.std.graphics.font.font_raster
+use al.std.graphics.render.render
 use al.std.math.geometry
+use al.std.ui.core.arena
 use al.std.ui.core.input
 use al.std.ui.core.paint
-use al.std.graphics.render.render
+use al.std.ui.dsl.dsl
 use al.std.ui.dsl.view
+use al.std.ui.motion.animation
 use al.std.ui.window.window
 use examples.calc_engine
 
@@ -172,18 +172,18 @@ private fun handleEvent(
     mut pressedID: u32,
     mut triggeredID: u32
 ) -> bool {
-    if event.kind == EventKind.windowClosed() { return false }
-    if event.kind == EventKind.pointerMoved() {
+    if event.kind == EventKind.windowClosed { return false }
+    if event.kind == EventKind.pointerMoved {
         hoveredID = UISceneEngine.hitTest(scene, x: event.x, y: event.y)
-    } else if event.kind == EventKind.pointerDown() {
+    } else if event.kind == EventKind.pointerDown {
         pressedID = UISceneEngine.hitTest(scene, x: event.x, y: event.y)
         hoveredID = pressedID
-    } else if event.kind == EventKind.pointerUp() {
+    } else if event.kind == EventKind.pointerUp {
         let upHit: u32 = UISceneEngine.hitTest(scene, x: event.x, y: event.y)
         if pressedID != 0 && upHit == pressedID { triggeredID = pressedID }
         pressedID = 0
         hoveredID = upHit
-    } else if event.kind == EventKind.keyDown() {
+    } else if event.kind == EventKind.keyDown {
         let act: i32 = mapKeyToAction(event.keyCode, modifiers: event.modifiers)
         if act == -2 { return false }
         if act >= 0 {
@@ -257,7 +257,7 @@ spec { effects io<window> } {
             )
         }
         for _ in 0..32 {
-            if event.kind == EventKind.none() { break }
+            if event.kind == EventKind.none { break }
             needsDraw = true
             running = handleEvent(
                 event: event, scene: scene, mut engine, mut pulse, mut hoveredID, mut pressedID, mut triggeredID

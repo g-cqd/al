@@ -27,20 +27,31 @@ pub enum FontFamily {
 
 /// Resolved CoreFont vertical metrics in points at a given `fontSize`.
 pub struct FontMetrics {
+    /// Requested point size.
     pub let fontSize: f32
+    /// Scaled ascender above baseline in points.
     pub let ascent: f32
+    /// Scaled descender magnitude below baseline in points.
     pub let descent: f32
+    /// Scaled line gap / leading in points.
     pub let leading: f32
+    /// Scaled capital height in points.
     pub let capHeight: f32
+    /// Scaled lowercase x-height in points.
     pub let xHeight: f32
+    /// Total line-to-line advance height in points.
     pub let lineHeight: f32
 }
 
 /// Axis-aligned glyph bounding box in font design units.
 pub struct GlyphBox {
+    /// Leftmost design-space X coordinate.
     pub let xMin: i32
+    /// Bottommost design-space Y coordinate.
     pub let yMin: i32
+    /// Rightmost design-space X coordinate.
     pub let xMax: i32
+    /// Topmost design-space Y coordinate.
     pub let yMax: i32
 
     /// Width in font units (`>= 0`).
@@ -74,6 +85,7 @@ pub struct FontCatalog {
 /// Linear zero-copy `mmap`-backed font file handle (`0` dirty heap bytes even for 28 MiB system fonts).
 pub linear struct FontData {
     let pointer: u64
+    /// Byte length of the memory-mapped font file.
     pub let byteCount: u64
 
     /// Memory-maps a `.ttf`/`.otf` file read-only (`PROT_READ | MAP_PRIVATE`, capped at 64 MiB).

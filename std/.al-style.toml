@@ -1,6 +1,4 @@
-# `al` std base style config.
-# `require_public_docs = true` is ratcheted on per area as each directory reaches zero missing docs:
-# Enforced today (17 clean areas): core, intrinsics, testing, concurrency, gpu, io, text, finance,
-# reactive, memory, simd, collections, crypto, time, encoding, net, http.
+# `al` stdlib base style config.
+# All 100% of `std/` areas are now documented and enforced (`require_public_docs = true`)!
 [lint]
-require_public_docs = false
+require_public_docs = true

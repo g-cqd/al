@@ -5,8 +5,8 @@
 mod al.std.ui.window.appkit_events
 
 use al.std.math.geometry
-use al.std.ui.core.input
 use al.std.platform.objc.objc_object
+use al.std.ui.core.input
 
 /// Strict AppKit `NSEvent` translator shared by `NativeWindow` (Metal) and `CPUWindow` (CoreGraphics).
 pub struct AppKitEvents {
@@ -17,7 +17,7 @@ pub struct AppKitEvents {
     private fun clearHoverOnce(_ scratch: u64) -> UIEvent spec { effects unsafe } {
         if UnsafeRawBuffer.load<u64>(scratch, at: 10) != 0 {
             UnsafeRawBuffer.store<u64>(scratch, at: 10, 0)
-            return UIEvent(kind: EventKind.pointerMoved(), x: -1.0, y: -1.0, deltaY: 0.0, keyCode: 0, modifiers: 0)
+            return UIEvent(kind: EventKind.pointerMoved, x: -1.0, y: -1.0, deltaY: 0.0, keyCode: 0, modifiers: 0)
         }
         UIEvent.none()
     }
@@ -26,7 +26,7 @@ pub struct AppKitEvents {
         if nsType == 5 || nsType == 9 { return AppKitEvents.clearHoverOnce(scratch) }
         if nsType == 2 {
             UnsafeRawBuffer.store<u64>(scratch, at: 10, 0)
-            return UIEvent(kind: EventKind.pointerUp(), x: -1.0, y: -1.0, deltaY: 0.0, keyCode: 0, modifiers: 0)
+            return UIEvent(kind: EventKind.pointerUp, x: -1.0, y: -1.0, deltaY: 0.0, keyCode: 0, modifiers: 0)
         }
         UIEvent.none()
     }
@@ -45,15 +45,15 @@ pub struct AppKitEvents {
         if nsType == 1 {
             if !inside { return UIEvent.none() }
             UnsafeRawBuffer.store<u64>(scratch, at: 10, 1)
-            return UIEvent.fromAppKit(EventKind.pointerDown(), x: x, y: y, windowHeight: size.height)
+            return UIEvent.fromAppKit(EventKind.pointerDown, x: x, y: y, windowHeight: size.height)
         }
         if nsType == 5 {
             if !inside { return AppKitEvents.clearHoverOnce(scratch) }
             UnsafeRawBuffer.store<u64>(scratch, at: 10, 1)
-            return UIEvent.fromAppKit(EventKind.pointerMoved(), x: x, y: y, windowHeight: size.height)
+            return UIEvent.fromAppKit(EventKind.pointerMoved, x: x, y: y, windowHeight: size.height)
         }
         if nsType == 9 { return AppKitEvents.clearHoverOnce(scratch) }
-        UIEvent.fromAppKit(nsType == 2 ? EventKind.pointerUp() : EventKind.pointerMoved(), x: x, y: y, windowHeight: size.height)
+        UIEvent.fromAppKit(nsType == 2 ? EventKind.pointerUp : EventKind.pointerMoved, x: x, y: y, windowHeight: size.height)
     }
 
     private fun translateScroll(ev: ObjCObject, win: ObjCObject, scratch: u64, size: Size) -> UIEvent spec { effects unsafe } {

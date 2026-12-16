@@ -5,17 +5,17 @@
 /// `ScrollTargetBehavior`), direct 1:1 pointer & trackpad dragging, and L1-resident concentric corners.
 mod examples.ui_font_book
 
-use al.std.ui.core.concentric
-use al.std.math.float_math
 use al.std.graphics.font.font
 use al.std.graphics.font.font_discovery
 use al.std.graphics.font.font_io
 use al.std.graphics.font.font_raster
-use al.std.math.geometry
-use al.std.ui.core.input
+use al.std.graphics.font.unicode_map
 use al.std.graphics.render.metal_renderer
 use al.std.graphics.render.render
-use al.std.graphics.font.unicode_map
+use al.std.math.float_math
+use al.std.math.geometry
+use al.std.ui.core.concentric
+use al.std.ui.core.input
 use al.std.ui.window.window
 use examples.font_book_input
 use examples.font_book_views
@@ -49,7 +49,7 @@ private fun processPointer(
     _ ev: UIEvent, _ sz: Size, _ idx: SystemFontIndex, _ atlas: FontAtlas, _ cov: UnicodeCoverage,
     mut st: FontBookState, mut rig: ScrollRig, dt: f32
 ) -> bool {
-    if ev.kind == EventKind.pointerMoved() {
+    if ev.kind == EventKind.pointerMoved {
         st.hoverX = ev.x
         st.hoverY = ev.y
         if st.draggingMinimap && st.activeTab == 1 {
@@ -59,13 +59,13 @@ private fun processPointer(
         }
         return true
     }
-    if ev.kind == EventKind.pointerUp() {
+    if ev.kind == EventKind.pointerUp {
         if FontBookInput.onPointerUp(idx, cov, mut st, mut rig, x: ev.x, y: ev.y, w: sz.width, h: sz.height) {
             FontBookInput.reloadSelectedFace(idx, atlas, cov, mut st, mut rig)
         }
         return true
     }
-    if ev.kind == EventKind.pointerDown() {
+    if ev.kind == EventKind.pointerDown {
         if FontBookInput.onPointerDown(idx, cov, mut st, mut rig, x: ev.x, y: ev.y, w: sz.width, h: sz.height) {
             FontBookInput.reloadSelectedFace(idx, atlas, cov, mut st, mut rig)
         }
@@ -78,15 +78,15 @@ private fun processEvent(
     _ ev: UIEvent, _ sz: Size, _ idx: SystemFontIndex, _ atlas: FontAtlas, _ cov: UnicodeCoverage,
     mut st: FontBookState, mut rig: ScrollRig, mut running: bool, now: f64, dt: f32
 ) -> bool {
-    if ev.kind == EventKind.windowClosed() || (ev.kind == EventKind.keyDown() && ev.keyCode == KeyCode.escape()) {
+    if ev.kind == EventKind.windowClosed || (ev.kind == EventKind.keyDown && ev.keyCode == KeyCode.escape) {
         running = false
         return false
     }
-    if ev.kind == EventKind.scroll() {
+    if ev.kind == EventKind.scroll {
         FontBookInput.onScroll(ev, idx, cov, mut st, mut rig, w: sz.width, h: sz.height, now: now)
         return true
     }
-    if ev.kind == EventKind.keyDown() && ev.keyCode == 48 {
+    if ev.kind == EventKind.keyDown && ev.keyCode == 48 {
         st.activeTab = st.activeTab == 0 ? 1 : 0
         rig.tabAnimating = true
         return true
@@ -146,7 +146,7 @@ spec { effects io<window> } {
         if processEvent(ev, sz, idx, atlas, cov, mut st, mut rig, mut running, now: now, dt: dt) { needsDraw = true }
         for _ in 0..32 {
             let queued: UIEvent = window.pollEvent()
-            if queued.kind == EventKind.none() { break }
+            if queued.kind == EventKind.none { break }
             if processEvent(queued, sz, idx, atlas, cov, mut st, mut rig, mut running, now: now, dt: dt) { needsDraw = true }
         }
         if FontBookInput.stepAnimations(idx, cov, mut st, mut rig, w: sz.width, h: sz.height, dt: dt) { needsDraw = true }

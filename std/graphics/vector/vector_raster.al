@@ -2,14 +2,14 @@
 /// `VectorOutline` scanline bridge (`al.std.graphics.vector.vector_raster`) into `GlyphRasterScratch`.
 mod al.std.graphics.vector.vector_raster
 
-use al.std.math.float_math
 use al.std.graphics.font.font_contour
 use al.std.graphics.font.font_scanline
 use al.std.graphics.font.font_scratch
-use al.std.math.geometry
 use al.std.graphics.render.render
 use al.std.graphics.vector.vector_outline
 use al.std.graphics.vector.vector_types
+use al.std.math.float_math
+use al.std.math.geometry
 
 /// Adaptive cubic/quadratic Bézier flattener and `DrawOn` stroke-centerline expander.
 pub struct VectorFlattener {
@@ -72,17 +72,17 @@ pub struct VectorFlattener {
             let tag: u8 = outline.pointTag(pIdx)
             let x1: f32 = VectorFlattener.mapX(outline.pointX(pIdx), scale: scale, ox: ox)
             let y1: f32 = VectorFlattener.mapY(outline.pointY(pIdx), scale: scale, oy: oy, flipY: flipY)
-            if tag == VectorPointTag.onCurve() {
+            if tag == VectorPointTag.onCurve {
                 count = ContourFlattener.pushEdge(scratch, count: count, x0: cx, y0: cy, x1: x1, y1: y1)
                 cx = x1
                 cy = y1
                 i += 1
-            } else if tag == VectorPointTag.quadControl() {
+            } else if tag == VectorPointTag.quadControl {
                 let nextIdx: u32 = i +% 1 < n ? (first +% i +% 1) : first
                 let nextTag: u8 = outline.pointTag(nextIdx)
                 let x2: f32 = VectorFlattener.mapX(outline.pointX(nextIdx), scale: scale, ox: ox)
                 let y2: f32 = VectorFlattener.mapY(outline.pointY(nextIdx), scale: scale, oy: oy, flipY: flipY)
-                if nextTag == VectorPointTag.onCurve() {
+                if nextTag == VectorPointTag.onCurve {
                     count = ContourFlattener.flattenQuad(
                         scratch, edgeCount: count, p0x: cx, p0y: cy, cx: x1, cy: y1, p1x: x2, p1y: y2
                     )
@@ -290,7 +290,7 @@ pub struct VectorRasterizer {
         _ scratch: GlyphRasterScratch, edgeCount: u32, dstPtr: u64, width: u32, height: u32, fillRule: u8 = 0
     )
     spec { effects unsafe } {
-        if fillRule == VectorFillRule.nonZero() {
+        if fillRule == VectorFillRule.nonZero {
             TrueTypeRasterizer.rasterizeR8(
                 scratch, edgeCount: edgeCount, atlasPtr: dstPtr, atlasWidth: width,
                 dstX: 0, dstY: 0, width: width, height: height, atlasHeight: height
@@ -305,7 +305,7 @@ pub struct VectorRasterizer {
 
 suite "al.std.graphics.vector.vector_raster cubic flattening, DrawOn trim, and even-odd fill" {
     test "flattens cubic contour, trims DrawOn centerline uniformly, and punches even-odd hole" {
-        let sk: u32 = VectorSourceKind.svg()
+        let sk: u32 = VectorSourceKind.svg
         let outline: VectorOutline = VectorOutline(maxPoints: 64, maxContours: 8, maxLayers: 4, sourceKind: sk)
         let scratch: GlyphRasterScratch = GlyphRasterScratch()
         let pixels: u64 = allocateZeroed(32 * 32, stride: 1)
@@ -314,27 +314,27 @@ suite "al.std.graphics.vector.vector_raster cubic flattening, DrawOn trim, and e
             scratch.release()
             outline.release()
         }
-        let _p0: u32 = outline.pushPoint(x: 2.0, y: 2.0, tag: VectorPointTag.onCurve())
-        let _p1: u32 = outline.pushPoint(x: 30.0, y: 2.0, tag: VectorPointTag.onCurve())
-        let _p2: u32 = outline.pushPoint(x: 30.0, y: 30.0, tag: VectorPointTag.onCurve())
-        let _p3: u32 = outline.pushPoint(x: 2.0, y: 30.0, tag: VectorPointTag.onCurve())
+        let _p0: u32 = outline.pushPoint(x: 2.0, y: 2.0, tag: VectorPointTag.onCurve)
+        let _p1: u32 = outline.pushPoint(x: 30.0, y: 2.0, tag: VectorPointTag.onCurve)
+        let _p2: u32 = outline.pushPoint(x: 30.0, y: 30.0, tag: VectorPointTag.onCurve)
+        let _p3: u32 = outline.pushPoint(x: 2.0, y: 30.0, tag: VectorPointTag.onCurve)
         let _c0: u32 = outline.pushContour(firstPoint: 0, pointCount: 4, isClosed: true)
-        let _q0: u32 = outline.pushPoint(x: 10.0, y: 10.0, tag: VectorPointTag.onCurve())
-        let _q1: u32 = outline.pushPoint(x: 22.0, y: 10.0, tag: VectorPointTag.onCurve())
-        let _q2: u32 = outline.pushPoint(x: 22.0, y: 22.0, tag: VectorPointTag.onCurve())
-        let _q3: u32 = outline.pushPoint(x: 10.0, y: 22.0, tag: VectorPointTag.onCurve())
+        let _q0: u32 = outline.pushPoint(x: 10.0, y: 10.0, tag: VectorPointTag.onCurve)
+        let _q1: u32 = outline.pushPoint(x: 22.0, y: 10.0, tag: VectorPointTag.onCurve)
+        let _q2: u32 = outline.pushPoint(x: 22.0, y: 22.0, tag: VectorPointTag.onCurve)
+        let _q3: u32 = outline.pushPoint(x: 10.0, y: 22.0, tag: VectorPointTag.onCurve)
         let _c1: u32 = outline.pushContour(firstPoint: 4, pointCount: 4, isClosed: true)
         let _l0: u32 = outline.pushLayer(VectorLayer(
                 idHash: 1, firstContour: 0, contourCount: 2, centerlineFirst: 0, centerlineCount: 0,
-                motionGroup: 0, tintRole: VectorTintRole.primary(), fillRule: VectorFillRule.evenOdd(),
-                renderRole: VectorRenderRole.fill(), colorRGBA: 0xFFFF_FFFF, strokeWidth: 0.0, opacity: 1.0
+                motionGroup: 0, tintRole: VectorTintRole.primary, fillRule: VectorFillRule.evenOdd,
+                renderRole: VectorRenderRole.fill, colorRGBA: 0xFFFF_FFFF, strokeWidth: 0.0, opacity: 1.0
         ))
-        let _d0: u32 = outline.pushPoint(x: 0.0, y: 16.0, tag: VectorPointTag.onCurve())
-        let _d1: u32 = outline.pushPoint(x: 32.0, y: 16.0, tag: VectorPointTag.onCurve())
+        let _d0: u32 = outline.pushPoint(x: 0.0, y: 16.0, tag: VectorPointTag.onCurve)
+        let _d1: u32 = outline.pushPoint(x: 32.0, y: 16.0, tag: VectorPointTag.onCurve)
         let clIdx: u32 = outline.pushContour(firstPoint: 8, pointCount: 2, isClosed: false)
         let edges: u32 = VectorFlattener.flattenLayer(outline, scratch, layerIdx: 0, scale: 1.0, ox: 0.0, oy: 0.0)
         VectorRasterizer.rasterizeR8(
-            scratch, edgeCount: edges, dstPtr: pixels, width: 32, height: 32, fillRule: VectorFillRule.evenOdd()
+            scratch, edgeCount: edges, dstPtr: pixels, width: 32, height: 32, fillRule: VectorFillRule.evenOdd
         )
         let ringPx: u8 = UnsafeRawBuffer.load<u8>(pixels, at: 5 * 32 + 16)
         let holePx: u8 = UnsafeRawBuffer.load<u8>(pixels, at: 16 * 32 + 16)

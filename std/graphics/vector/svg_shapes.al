@@ -19,19 +19,19 @@ pub struct SVGShapes {
         let kx: f32 = rx * 0.5522848
         let ky: f32 = ry * 0.5522848
         let c0: u32 = out.pointCount()
-        SVGShapes.pushPt(out, xf, x: cx + rx, y: cy, tag: VectorPointTag.onCurve())
-        SVGShapes.pushPt(out, xf, x: cx + rx, y: cy + ky, tag: VectorPointTag.cubicControl())
-        SVGShapes.pushPt(out, xf, x: cx + kx, y: cy + ry, tag: VectorPointTag.cubicControl())
-        SVGShapes.pushPt(out, xf, x: cx, y: cy + ry, tag: VectorPointTag.onCurve())
-        SVGShapes.pushPt(out, xf, x: cx - kx, y: cy + ry, tag: VectorPointTag.cubicControl())
-        SVGShapes.pushPt(out, xf, x: cx - rx, y: cy + ky, tag: VectorPointTag.cubicControl())
-        SVGShapes.pushPt(out, xf, x: cx - rx, y: cy, tag: VectorPointTag.onCurve())
-        SVGShapes.pushPt(out, xf, x: cx - rx, y: cy - ky, tag: VectorPointTag.cubicControl())
-        SVGShapes.pushPt(out, xf, x: cx - kx, y: cy - ry, tag: VectorPointTag.cubicControl())
-        SVGShapes.pushPt(out, xf, x: cx, y: cy - ry, tag: VectorPointTag.onCurve())
-        SVGShapes.pushPt(out, xf, x: cx + kx, y: cy - ry, tag: VectorPointTag.cubicControl())
-        SVGShapes.pushPt(out, xf, x: cx + rx, y: cy - ky, tag: VectorPointTag.cubicControl())
-        SVGShapes.pushPt(out, xf, x: cx + rx, y: cy, tag: VectorPointTag.onCurve())
+        SVGShapes.pushPt(out, xf, x: cx + rx, y: cy, tag: VectorPointTag.onCurve)
+        SVGShapes.pushPt(out, xf, x: cx + rx, y: cy + ky, tag: VectorPointTag.cubicControl)
+        SVGShapes.pushPt(out, xf, x: cx + kx, y: cy + ry, tag: VectorPointTag.cubicControl)
+        SVGShapes.pushPt(out, xf, x: cx, y: cy + ry, tag: VectorPointTag.onCurve)
+        SVGShapes.pushPt(out, xf, x: cx - kx, y: cy + ry, tag: VectorPointTag.cubicControl)
+        SVGShapes.pushPt(out, xf, x: cx - rx, y: cy + ky, tag: VectorPointTag.cubicControl)
+        SVGShapes.pushPt(out, xf, x: cx - rx, y: cy, tag: VectorPointTag.onCurve)
+        SVGShapes.pushPt(out, xf, x: cx - rx, y: cy - ky, tag: VectorPointTag.cubicControl)
+        SVGShapes.pushPt(out, xf, x: cx - kx, y: cy - ry, tag: VectorPointTag.cubicControl)
+        SVGShapes.pushPt(out, xf, x: cx, y: cy - ry, tag: VectorPointTag.onCurve)
+        SVGShapes.pushPt(out, xf, x: cx + kx, y: cy - ry, tag: VectorPointTag.cubicControl)
+        SVGShapes.pushPt(out, xf, x: cx + rx, y: cy - ky, tag: VectorPointTag.cubicControl)
+        SVGShapes.pushPt(out, xf, x: cx + rx, y: cy, tag: VectorPointTag.onCurve)
         let _c: u32 = out.pushContour(firstPoint: c0, pointCount: out.pointCount() -% c0, isClosed: true)
     }
 
@@ -39,10 +39,10 @@ pub struct SVGShapes {
     pub fun emitRect(_ out: VectorOutline, _ xf: SVGMatrix, x: f32, y: f32, w: f32, h: f32) {
         if w <= 0.0 || h <= 0.0 { return }
         let c0: u32 = out.pointCount()
-        SVGShapes.pushPt(out, xf, x: x, y: y, tag: VectorPointTag.onCurve())
-        SVGShapes.pushPt(out, xf, x: x + w, y: y, tag: VectorPointTag.onCurve())
-        SVGShapes.pushPt(out, xf, x: x + w, y: y + h, tag: VectorPointTag.onCurve())
-        SVGShapes.pushPt(out, xf, x: x, y: y + h, tag: VectorPointTag.onCurve())
+        SVGShapes.pushPt(out, xf, x: x, y: y, tag: VectorPointTag.onCurve)
+        SVGShapes.pushPt(out, xf, x: x + w, y: y, tag: VectorPointTag.onCurve)
+        SVGShapes.pushPt(out, xf, x: x + w, y: y + h, tag: VectorPointTag.onCurve)
+        SVGShapes.pushPt(out, xf, x: x, y: y + h, tag: VectorPointTag.onCurve)
         let _c: u32 = out.pushContour(firstPoint: c0, pointCount: 4, isClosed: true)
     }
 
@@ -57,7 +57,7 @@ pub struct SVGShapes {
             let x: f32 = SVGScanner.parseFloat(ptr, mut pos, end: end, mut okX)
             let y: f32 = SVGScanner.parseFloat(ptr, mut pos, end: end, mut okY)
             if !okX || !okY { break }
-            SVGShapes.pushPt(out, xf, x: x, y: y, tag: VectorPointTag.onCurve())
+            SVGShapes.pushPt(out, xf, x: x, y: y, tag: VectorPointTag.onCurve)
         }
         let n: u32 = out.pointCount() -% c0
         if n >= 2 { let _c: u32 = out.pushContour(firstPoint: c0, pointCount: n, isClosed: closed) }

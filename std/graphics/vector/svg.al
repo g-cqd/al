@@ -9,15 +9,15 @@
 ///   `<circle>`, `<ellipse>`, `<line>`, `<polyline>`, `<polygon>` -> unified `VectorOutline`.
 mod al.std.graphics.vector.svg
 
-use al.std.markup.document
-use al.std.markup.parser
-use al.std.markup.tape
-use al.std.math.float_math
 use al.std.graphics.vector.svg_math
 use al.std.graphics.vector.svg_path
 use al.std.graphics.vector.svg_shapes
 use al.std.graphics.vector.vector_outline
 use al.std.graphics.vector.vector_types
+use al.std.markup.document
+use al.std.markup.parser
+use al.std.markup.tape
+use al.std.math.float_math
 
 /// Inherited SVG group graphics state pushed/popped on `<g>` / `</g>` tape tokens.
 struct SVGGroupState {
@@ -122,7 +122,7 @@ pub struct SVGImporter {
         : parent.idHash
         let frVal: u64 = doc.findAttributeValue(tokenIdx: tok, "fill-rule")
         let fr: u8 = frVal != 0
-        ? (doc.rangeEquals(frVal, "evenodd") ? VectorFillRule.evenOdd() : VectorFillRule.nonZero())
+        ? (doc.rangeEquals(frVal, "evenodd") ? VectorFillRule.evenOdd : VectorFillRule.nonZero)
         : parent.fillRule
         let rawOp: f32 = SVGImporter.attrFloat(doc, tok: tok, "opacity", fallback: 1.0)
         let op: f32 = FloatMath.clamp(rawOp, lower: 0.0, upper: 1.0)
@@ -206,11 +206,11 @@ pub struct SVGImporter {
             let c0: u32 = out.pointCount()
             SVGShapes.pushPt(
                 out, xf, x: SVGImporter.attrFloat(doc, tok: tok, "x1", fallback: 0.0),
-                y: SVGImporter.attrFloat(doc, tok: tok, "y1", fallback: 0.0), tag: VectorPointTag.onCurve()
+                y: SVGImporter.attrFloat(doc, tok: tok, "y1", fallback: 0.0), tag: VectorPointTag.onCurve
             )
             SVGShapes.pushPt(
                 out, xf, x: SVGImporter.attrFloat(doc, tok: tok, "x2", fallback: 0.0),
-                y: SVGImporter.attrFloat(doc, tok: tok, "y2", fallback: 0.0), tag: VectorPointTag.onCurve()
+                y: SVGImporter.attrFloat(doc, tok: tok, "y2", fallback: 0.0), tag: VectorPointTag.onCurve
             )
             let _c: u32 = out.pushContour(firstPoint: c0, pointCount: 2, isClosed: false)
             return
@@ -233,13 +233,13 @@ pub struct SVGImporter {
         if added == 0 { return }
         let strokeOnly: bool = st.fillColor == 0 && st.strokeColor != 0
         let role: u8 = strokeOnly
-        ? VectorRenderRole.drawOnCenterline()
-        : (st.strokeColor != 0 ? VectorRenderRole.fillAndStroke() : VectorRenderRole.fill())
+        ? VectorRenderRole.drawOnCenterline
+        : (st.strokeColor != 0 ? VectorRenderRole.fillAndStroke : VectorRenderRole.fill)
         let _li: u32 = out.pushLayer(VectorLayer(
                 idHash: st.idHash != 0 ? st.idHash : ((out.layerCount() as u64) +% 1),
                 firstContour: firstC, contourCount: added,
                 centerlineFirst: strokeOnly ? firstC : 0, centerlineCount: strokeOnly ? added : 0,
-                motionGroup: st.motionGroup, tintRole: VectorTintRole.customRGBA(), fillRule: st.fillRule,
+                motionGroup: st.motionGroup, tintRole: VectorTintRole.customRGBA, fillRule: st.fillRule,
                 renderRole: role, colorRGBA: strokeOnly ? st.strokeColor : st.fillColor,
                 strokeWidth: st.strokeWidth, opacity: st.opacity
         ))
@@ -254,7 +254,7 @@ pub struct SVGImporter {
         let stack: SVGStateStack = SVGStateStack(buf: stackBuf)
         stack.storeAt(0, SVGGroupState(
                 transform: SVGMatrix.identity(), idHash: 0, fillColor: 0x0000_00FF, strokeColor: 0,
-                strokeWidth: 1.0, opacity: 1.0, fillRule: VectorFillRule.nonZero(), motionGroup: 0
+                strokeWidth: 1.0, opacity: 1.0, fillRule: VectorFillRule.nonZero, motionGroup: 0
         ))
         var trueDepth: usize = 0
         let totalSlots: u32 = doc.slotCount()
@@ -312,7 +312,7 @@ suite "al.std.graphics.vector.svg SVG 1.1 importer on SIMD flat-tape al.std.mark
         let s2: Str = " fill-rule=\"evenodd\"><path d=\"M0,0L40,0A20,20 0 0,1 60,20Q60,40 40,40C20,40 0,30 0,0Z\"/>"
         let s3: Str = "</g><g id=\"check\" fill=\"none\" stroke=\"#30D158\" stroke-width=\"4\" data-motion-group=\"2\">"
         let s4: Str = "<polyline points=\"20,50 80,28\"/></g><circle id=\"dot\" cx=\"50\" cy=\"50\" r=\"8\"/></svg>"
-        let sk: u32 = VectorSourceKind.svg()
+        let sk: u32 = VectorSourceKind.svg
         let out: VectorOutline = VectorOutline(maxPoints: 512, maxContours: 16, maxLayers: 8, sourceKind: sk)
         let buf: u64 = UnsafeRawBuffer.alloc(bytes: 512)
         defer {
@@ -334,9 +334,9 @@ suite "al.std.graphics.vector.svg SVG 1.1 importer on SIMD flat-tape al.std.mark
         let checkIdx: u32 = out.findLayerByHash(VectorHash.str64("check"))
         let dotIdx: u32 = out.findLayerByHash(VectorHash.str64("dot"))
         ok && out.layerCount() == 3 && ringIdx == 0 && checkIdx == 1 && dotIdx == 2
-            && out.layer(ringIdx).fillRule == VectorFillRule.evenOdd()
+            && out.layer(ringIdx).fillRule == VectorFillRule.evenOdd
             && out.layer(ringIdx).colorRGBA == 0x0A84_FFFF
-            && out.layer(checkIdx).renderRole == VectorRenderRole.drawOnCenterline()
+            && out.layer(checkIdx).renderRole == VectorRenderRole.drawOnCenterline
             && out.layer(checkIdx).motionGroup == 2 && out.layer(checkIdx).centerlineCount == 1
             && FloatMath.isApproximatelyEqual(out.pointX(0), 10.0, tolerance: 0.001)
             && FloatMath.isApproximatelyEqual(out.pointY(0), 5.0, tolerance: 0.001)

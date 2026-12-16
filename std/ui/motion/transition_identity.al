@@ -92,6 +92,7 @@ pub struct GeometrySnapshot {
 pub linear struct TransitionStore {
     let bank0: u64
     let bank1: u64
+    /// Power-of-two slot capacity of each double-buffered geometry bank (`32..4096`).
     pub let capacity: u32
     let mask: u32
     var activeBank: u32
