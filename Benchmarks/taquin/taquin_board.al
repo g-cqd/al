@@ -64,7 +64,10 @@ pub struct Taquin<W: BoardWidth> {
         (board ^ (tile << sn)) | (tile << sb)
     }
 
-    pub fun find_blank(_ board: u64) -> usize {
+    pub fun find_blank(_ board: u64) -> usize
+    spec {
+        ensures result < W.width() * W.width()
+    } {
         for i in 0..(W.width() * W.width()) {
             if Taquin<W>.get_tile(board, at: i) == 0 { return i }
         }
@@ -97,9 +100,11 @@ pub struct Taquin<W: BoardWidth> {
     }
 
     pub fun manhattan(_ board: u64) -> u32 {
+        let cells: usize = W.width() * W.width()
         var total: u32 = 0
-        for pos in 0..(W.width() * W.width()) {
-            total += Taquin<W>.tile_manhattan(Taquin<W>.get_tile(board, at: pos), at: pos)
+        for pos in 0..cells invariant total <= 6 * (pos as u32) {
+            let tile: u8 = Taquin<W>.get_tile(board, at: pos)
+            if (tile as usize) < cells { total += Taquin<W>.tile_manhattan(tile, at: pos) }
         }
         total
     }
@@ -107,15 +112,16 @@ pub struct Taquin<W: BoardWidth> {
     pub fun row_conflict(_ board: u64, row r: usize) -> u32
     spec {
         requires r < W.width()
+        ensures  result <= 8 * (W.width() as u32)
     } {
         let base: usize = r * W.width()
         let lo: u8 = (base + 1) as u8
         let hi: u8 = (base + W.width()) as u8
         var c: u32 = 0
-        for i in 0..W.width() {
+        for i in 0..W.width() invariant c <= 8 * (i as u32) {
             let t1: u8 = Taquin<W>.get_tile(board, at: base + i)
             if t1 >= lo && t1 <= hi {
-                for j in (i + 1)..W.width() {
+                for j in (i + 1)..W.width() invariant c <= 8 * (i as u32) + 2 * (j as u32) {
                     let t2: u8 = Taquin<W>.get_tile(board, at: base + j)
                     if t2 >= lo && t2 <= hi && t1 > t2 { c += 2 }
                 }
@@ -127,14 +133,15 @@ pub struct Taquin<W: BoardWidth> {
     pub fun col_conflict(_ board: u64, col: usize) -> u32
     spec {
         requires col < W.width()
+        ensures  result <= 8 * (W.width() as u32)
     } {
         let w8: u8 = W.width() as u8
         let col8: u8 = col as u8
         var c: u32 = 0
-        for i in 0..W.width() {
+        for i in 0..W.width() invariant c <= 8 * (i as u32) {
             let t1: u8 = Taquin<W>.get_tile(board, at: i * W.width() + col)
             if t1 != 0 && ((t1 - 1) % w8) == col8 {
-                for j in (i + 1)..W.width() {
+                for j in (i + 1)..W.width() invariant c <= 8 * (i as u32) + 2 * (j as u32) {
                     let t2: u8 = Taquin<W>.get_tile(board, at: j * W.width() + col)
                     if t2 != 0 && ((t2 - 1) % w8) == col8 && t1 > t2 { c += 2 }
                 }
@@ -145,7 +152,7 @@ pub struct Taquin<W: BoardWidth> {
 
     pub fun linear_conflict(_ board: u64) -> u32 {
         var total: u32 = 0
-        for idx in 0..W.width() {
+        for idx in 0..W.width() invariant total <= 16 * (W.width() as u32) * (idx as u32) {
             total += Taquin<W>.row_conflict(board, row: idx)
             total += Taquin<W>.col_conflict(board, col: idx)
         }
@@ -154,10 +161,10 @@ pub struct Taquin<W: BoardWidth> {
 
     pub fun inversions(_ board: u64) -> u32 {
         var inv: u32 = 0
-        for i in 0..(W.width() * W.width()) {
+        for i in 0..(W.width() * W.width()) invariant inv <= 16 * (i as u32) {
             let a: u8 = Taquin<W>.get_tile(board, at: i)
             if a != 0 {
-                for j in (i + 1)..(W.width() * W.width()) {
+                for j in (i + 1)..(W.width() * W.width()) invariant inv <= 16 * (i as u32) + (j as u32) {
                     let b: u8 = Taquin<W>.get_tile(board, at: j)
                     if b != 0 && a > b { inv += 1 }
                 }
@@ -211,7 +218,7 @@ pub struct Taquin<W: BoardWidth> {
         let goal: u64 = Taquin<W>.goal()
         var board: u64 = start
         var blank: usize = Taquin<W>.find_blank(board)
-        for i in 0..move_len {
+        for i in 0..move_len invariant blank < W.width() * W.width() {
             let next: usize = Taquin<W>.step_blank(blank, dir: moves[i])
             if next >= W.width() * W.width() { return false }
             board = Taquin<W>.slide_blank(board, blank: blank, next: next)
