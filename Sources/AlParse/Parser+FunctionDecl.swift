@@ -55,8 +55,7 @@ extension Parser {
         let rawName = try parseCallableHeaderName()
         let generics = try parseGenericParams()
         try expect(.lParen, "'('")
-        let (parsed, firstParam) = try parseParamList(explicitSelfAllowed: isOperatorOrSubscript(at: startTok))
-        var params = parsed
+        var params = try parseParamList(explicitSelfAllowed: isOperatorOrSubscript(at: startTok))
         try synthesizeImplicitSelfIfNeeded(rawName: rawName, mods: mods, params: &params, offset: startTok)
         let name = Self.canonicalCallableName(rawName, params: params)
         let qualified = currentTypeScope.map { "\($0).\(name)" } ?? name
@@ -94,8 +93,7 @@ extension Parser {
         }
         let spec: SpecBlock? = isIdent("spec") ? try parseSpecBlock() : nil
         let body: BlockExpr = mods.isNative ? BlockExpr(statements: [], trailingExpr: nil) : try parseBlock()
-        noteReceiver(of: rawName, mods, introducer: startTok, params, firstParam, (body, spec))
-        synthesizeImplicitBorrowSelfIfNeeded(rawName: rawName, mods: mods, body: body, spec: spec, params: &params)
+        synthesizeImplicitBorrowSelfIfNeeded(rawName: rawName, mods: mods, params: &params)
         syntaxBuilder.endNode(fnNode, endTokenExclusive: cursor, qualifiedName: qualified)
         return FunctionDecl(
             visibility: mods.visibility,
@@ -116,26 +114,19 @@ extension Parser {
         )
     }
 
-    /// Parses `params ')'` (the `(` is consumed) and where the first parameter sits in the token stream, which the
-    /// Family 1 migration needs to remove a legacy explicit `self`.
-    mutating func parseParamList(explicitSelfAllowed allowed: Bool = false) throws(ParseError)
-        -> (params: [ParamDecl], first: FirstParamTokens)
-    {
+    /// Parses `params ')'` (the `(` is consumed). `explicitSelfAllowed` is for `operator fun` and `subscript`, which have no
+    /// implicit receiver and spell `self` as their first parameter.
+    mutating func parseParamList(explicitSelfAllowed allowed: Bool = false) throws(ParseError) -> [ParamDecl] {
         explicitSelfAllowed = allowed
         defer { explicitSelfAllowed = false }
         var params: [ParamDecl] = []
-        var first = FirstParamTokens(start: cursor, end: cursor, next: nil)
-        lastSelfParamWord = nil
         while current.kind != .rParen && current.kind != .eof {
-            let paramStart = cursor
             params.append(try parseParam())
-            if params.count == 1 { first = FirstParamTokens(start: paramStart, end: cursor, next: nil) }
             guard current.kind == .comma else { break }
             advance()
-            if params.count == 1 { first.next = cursor }
         }
         try expect(.rParen, "')'")
-        return (params, first)
+        return params
     }
 
     /// `subscript(mut self, _ idx: usize, _ value: T)` is the setter; unary `-` is `-(self)`.
@@ -154,10 +145,20 @@ extension Parser {
         return try parseFunctionDecl(mods: mods)
     }
 
-    /// Strict Family 1: a mode before the parameter name, or an explicit `self` parameter, is an error.
-    func rejectLegacyParameterForm(prefixWord: String?, modeStart: Int) throws(ParseError) {
-        guard strictFamily1 else { return }
-        if prefixWord != nil, !isIdent("self") {
+    /// A mode word written before the parameter name (`mut x: T`, `move x: T`, `inout x: T`, `consuming x: T`): the
+    /// modes of Family 1 follow the colon.
+    private func isModeBeforeName(at index: Int) -> Bool {
+        guard index < lex.tokens.count, index + 1 < lex.tokens.count, lex.tokens[index + 1].kind != .colon else {
+            return false
+        }
+        let token = lex.tokens[index]
+        if token.kind == .kwMut { return true }
+        return token.kind == .ident && ["mut", "inout", "move", "consuming"].contains(text(token))
+    }
+
+    /// A mode before the parameter name, or an explicit `self` parameter, is an error.
+    func rejectLegacyParameterForm(modeStart: Int, consumedMode: Bool) throws(ParseError) {
+        if consumedMode, isModeBeforeName(at: modeStart), !isIdent("self") {
             throw ParseError(
                 message: "write a parameter mode after the colon: 'name: inout T' / 'name: consuming T'",
                 offset: lex.tokens[modeStart].offset
@@ -181,10 +182,8 @@ extension Parser {
         }
         let modeStart = cursor
         var mode = parseParamMode()
-        let prefixWord = cursor > modeStart ? legacyPrefixMode(at: modeStart) : nil
-        try rejectLegacyParameterForm(prefixWord: prefixWord, modeStart: modeStart)
+        try rejectLegacyParameterForm(modeStart: modeStart, consumedMode: cursor > modeStart)
         if isIdent("self") {
-            lastSelfParamWord = prefixWord
             advance()
             return ParamDecl(
                 externalLabel: "_",
@@ -208,13 +207,9 @@ extension Parser {
         }
 
         try expect(.colon, "':'")
-        let typeStart = cursor
         let postMode = parseParamMode()
         if postMode != .borrow { mode = postMode }
         if current.kind == .hash { mode = .comptime }
-        if let prefixWord, postMode == .borrow, cursor == typeStart {
-            noteParamModeMove(prefixIndex: modeStart, word: prefixWord, typeIndex: typeStart)
-        }
 
         // `sendable` in front of a function type: a word of the parameter, not of the type.
         var isSendable = false

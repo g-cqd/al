@@ -138,17 +138,10 @@ extension Parser {
         )
     }
 
-    func synthesizeImplicitBorrowSelfIfNeeded(
-        rawName: String,
-        mods: DeclModifiers,
-        body: BlockExpr,
-        spec: SpecBlock?,
-        params: inout [ParamDecl]
-    ) {
+    func synthesizeImplicitBorrowSelfIfNeeded(rawName: String, mods: DeclModifiers, params: inout [ParamDecl]) {
         guard currentTypeScope != nil,
             !mods.isStatic, !mods.isMutating, !mods.isConsuming,
-            rawName != "init", params.first?.name != "self",
-            strictFamily1 || Self.functionReferencesSelf(body: body, spec: spec)
+            rawName != "init", params.first?.name != "self"
         else { return }
         params.insert(
             ParamDecl(
@@ -160,87 +153,5 @@ extension Parser {
             ),
             at: 0
         )
-    }
-
-    static func functionReferencesSelf(body: BlockExpr, spec: SpecBlock?) -> Bool {
-        if blockReferencesSelf(body) { return true }
-        guard let spec else { return false }
-        return spec.requires.contains(where: exprReferencesSelf)
-            || spec.ensures.contains(where: exprReferencesSelf)
-            || spec.invariants.contains(where: exprReferencesSelf)
-            || spec.proves.contains(where: exprReferencesSelf)
-    }
-
-    private static func blockReferencesSelf(_ block: BlockExpr) -> Bool {
-        block.statements.contains(where: stmtReferencesSelf)
-            || (block.trailingExpr.map(exprReferencesSelf) ?? false)
-    }
-
-    private static func stmtReferencesSelf(_ stmt: Stmt) -> Bool {
-        switch stmt {
-            case .letBind(_, _, let v), .varBind(_, _, let v), .asyncLetBind(_, _, let v),
-                .ghostBind(_, _, let v), .expr(let v):
-                return exprReferencesSelf(v)
-            case .assign(let target, _, let v):
-                return target == "self" || exprReferencesSelf(v)
-            case .memberAssign(let target, _, _, let v):
-                return target == "self" || exprReferencesSelf(v)
-            case .indexAssign(let target, let idx, let v):
-                return target == "self" || target.hasPrefix("self.")
-                    || exprReferencesSelf(idx) || exprReferencesSelf(v)
-            case .returnStmt(let v):
-                return v.map(exprReferencesSelf) ?? false
-            case .throwStmt(let v):
-                return exprReferencesSelf(v)
-            case .forRange(let l):
-                return exprReferencesSelf(l.start) || exprReferencesSelf(l.end) || blockReferencesSelf(l.body)
-            case .forIn(let l):
-                return exprReferencesSelf(l.collection) || blockReferencesSelf(l.body)
-            case .forCond(let l):
-                return exprReferencesSelf(l.cond) || blockReferencesSelf(l.body)
-            case .deferStmt(_, _, let b):
-                return blockReferencesSelf(b)
-            case .breakStmt, .continueStmt:
-                return false
-        }
-    }
-
-    private static func exprReferencesSelf(_ expr: Expr) -> Bool {
-        switch expr {
-            case .ident(let n): return n == "self"
-            case .unary(_, let inner), .cast(let inner, _), .awaitExpr(let inner),
-                .tryExpr(let inner), .tryPropagate(let inner), .moveExpr(let inner),
-                .mutExpr(let inner), .member(let inner, _), .spread(let inner):
-                return exprReferencesSelf(inner)
-            case .binary(_, let l, let r), .index(let l, let r), .range(let l, let r, _):
-                return exprReferencesSelf(l) || exprReferencesSelf(r)
-            case .call(let callee, _, let args):
-                return exprReferencesSelf(callee) || args.contains { exprReferencesSelf($0.value) }
-            case .slice(let base, let lo, let hi, _):
-                return exprReferencesSelf(base)
-                    || (lo.map(exprReferencesSelf) ?? false) || (hi.map(exprReferencesSelf) ?? false)
-            case .ifExpr(let cond, let thenB, let elseB):
-                return exprReferencesSelf(cond) || blockReferencesSelf(thenB)
-                    || (elseB.map(blockReferencesSelf) ?? false)
-            case .switchExpr(let scrut, let arms):
-                return exprReferencesSelf(scrut)
-                    || arms.contains {
-                        ($0.guardExpr.map(exprReferencesSelf) ?? false) || blockReferencesSelf($0.body)
-                    }
-            case .doCatch(let body, _, let catchB):
-                return blockReferencesSelf(body) || blockReferencesSelf(catchB)
-            case .block(let b), .closure(_, let b):
-                return blockReferencesSelf(b)
-            case .arrayLit(let xs):
-                return xs.contains(where: exprReferencesSelf)
-            case .dictLit(let pairs):
-                return pairs.contains { exprReferencesSelf($0.key) || exprReferencesSelf($0.value) }
-            case .contextualInit(let args):
-                return args.contains { exprReferencesSelf($0.value) }
-            case .contextualMember(_, let args):
-                return args?.contains { exprReferencesSelf($0.value) } ?? false
-            case .intLit, .bigIntLit, .floatLit, .boolLit, .charLit, .stringLit, .genericType, .keyPath:
-                return false
-        }
     }
 }

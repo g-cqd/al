@@ -181,17 +181,12 @@ extension Parser {
             case .tilde:
                 advance()
                 return .unary(.bitNot)
-            case .kwMut where !strictFamily1:
-                noteRename(tokenAt: cursor, to: "inout")
-                advance()
-                return .mutWrap
             default:
                 if isOwnershipPrefix("inout") {
                     advance()
                     return .mutWrap
                 }
-                if (isIdent("move") && !strictFamily1) || isOwnershipPrefix("consume") {
-                    if isIdent("move") { noteRename(tokenAt: cursor, to: "consume") }
+                if isOwnershipPrefix("consume") {
                     advance()
                     return .moveWrap
                 }

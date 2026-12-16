@@ -250,11 +250,9 @@ extension Parser {
             try rejectLegacyArgumentMode()
             if current.kind == .kwMut || isOwnershipPrefix("inout") {
                 mode = .mut
-                if current.kind == .kwMut { noteRename(tokenAt: cursor, to: "inout") }
                 advance()
             } else if isIdent("move") || isOwnershipPrefix("consume") {
                 mode = .move
-                if isIdent("move") { noteRename(tokenAt: cursor, to: "consume") }
                 advance()
             }
             var isSpread = false
@@ -469,9 +467,8 @@ extension Parser {
 }
 
 extension Parser {
-    /// Strict Family 1: `mut x` / `move x` arguments are spelled `inout x` / `consume x`.
+    /// `mut x` / `move x` arguments are spelled `inout x` / `consume x`.
     func rejectLegacyArgumentMode() throws(ParseError) {
-        guard strictFamily1 else { return }
         if current.kind == .kwMut {
             throw ParseError(message: "'mut' was renamed: write 'inout x'", offset: current.offset)
         }
