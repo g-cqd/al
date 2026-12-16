@@ -52,16 +52,6 @@ extension DocsTheme {
                         color(ThemeVars.fg)
                         fontWeight(.semibold)
                     }
-                    Descendant(.element("pre")) {
-                        borderRadius(10.px)
-                        border(1.px, .solid, .var(ThemeVars.rule))
-                        background(ThemeVars.surface2)
-                        padding(0.85.rem, 1.rem)
-                        overflowX(.auto)
-                        margin(.block, 1.rem)
-                        fontSize(0.83.rem)
-                        lineHeight(.unitless(1.55))
-                    }
                     Descendant(.element("blockquote")) {
                         position(.relative)
                         margin(.block, 1.25.rem)
