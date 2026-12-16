@@ -406,8 +406,8 @@ extension Verifier {
     /// - its own `ensures` (or protocol law): callers would rely on a postcondition nobody proved;
     /// - in `proven` modules, a call to a callee with `requires`: the callee was verified assuming it and may
     ///   have dropped the bounds checks it made redundant. Below `proven` the emitter checks such a `requires`
-    ///   at the call site instead (`LLVMEmitter+CalleeRequires`). `effects unsafe` callers are exempt: an
-    ///   explicit trust boundary whose author owns the callee preconditions (to be reviewed, ideally made safe).
+    ///   at the call site instead (`LLVMEmitter+CalleeRequires`). In an `effects unsafe` function the exemption
+    ///   is only for calls inside its `unsafe { }` blocks, which the emitter traps at run time.
     private static func gateUnverifiedContract(_ receipt: FunctionProofReceipt, req: VerifyRequest)
         -> FunctionProofReceipt
     {
@@ -416,7 +416,9 @@ extension Verifier {
         let message: String
         if hasEnsures || !req.protocolLaws.isEmpty {
             message = "unverified contract: 'ensures' cannot be proven here (\(reason)) and is not checked at run time"
-        } else if req.policy >= .proven, reason != "unsafe-runtime-checked", let callee = calleeWithRequires(req) {
+        } else if req.policy >= .proven,
+            let callee = calleeWithRequires(req, outsideUnsafeBlocksOnly: reason == "unsafe-runtime-checked")
+        {
             message =
                 "unverified precondition: the call to '\(callee)' cannot be proven to satisfy its 'requires' here "
                 + "(\(reason)) and is not checked at run time"

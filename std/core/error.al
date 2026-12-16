@@ -57,8 +57,7 @@ pub struct CheckedMath: Sendable {
     }
 
     /// Bounds-checked span lookup throwing `MathError.out_of_bounds(idx)`.
-    pub fun elementAt(_ xs: Span<u64>, at idx: usize) throws(MathError) -> u64
-    {
+    pub fun elementAt(_ xs: Span<u64>, at idx: usize) throws(MathError) -> u64 {
         if idx >= xs.count {
             throw .outOfBounds(idx)
         }
@@ -66,8 +65,7 @@ pub struct CheckedMath: Sendable {
     }
 
     /// Sums two elements using `try` propagation.
-    pub fun sumPair(_ xs: Span<u64>, _ i: usize, _ j: usize) throws(MathError) -> u64
-    {
+    pub fun sumPair(_ xs: Span<u64>, _ i: usize, _ j: usize) throws(MathError) -> u64 {
         let a: u64 = try CheckedMath.elementAt(xs, at: i)
         let b: u64 = try CheckedMath.elementAt(xs, at: j)
         a +% b

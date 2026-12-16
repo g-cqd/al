@@ -117,20 +117,21 @@ spec {
 ### Who checks a `requires`
 
 A function proven under its `requires` may drop the bounds checks that precondition makes redundant, so every
-call must satisfy it. Who checks that depends on the caller:
+call must satisfy it. Who checks that depends on where the call is:
 
-| Caller | What happens |
+| Call site | What happens |
 |---|---|
-| verified (`proven`, or a function the verifier models) | the verifier proves the `requires` at the call site |
-| not verified, in a `safe` or `draft` module | the compiler checks the `requires` at the call site and traps if it fails |
-| not verified, in a `proven` module | `al verify` fails: `unverified precondition: the call to 'f' ...` |
-| `effects unsafe` | **not checked**: unsafe code owns the preconditions of what it calls |
-| `constant_time` | not checked (a run-time check would branch on the data) |
+| in a verified function | the verifier proves the `requires` at the call |
+| in an unverified function of a `safe` or `draft` module | the compiler checks the `requires` at the call and traps if it fails |
+| in an unverified function of a `proven` module | `al verify` fails: `unverified precondition: the call to 'f' ...` |
+| in an `effects unsafe` function, outside `unsafe { }` | same as an unverified function: trapped below `proven`, a verify error in `proven` |
+| inside an `unsafe { }` block | trapped at run time (also in `proven` modules); the verifier does not look inside |
+| in a `constant_time` function | not checked (a run-time check would branch on the data) |
 | C or other foreign code calling the function directly | not checked: no al call site exists |
 
-An `effects unsafe` function that passes a bad argument to a safe function with a `requires` therefore causes
-undefined behaviour in that callee. Treat `effects unsafe` as a trust boundary and keep such functions small;
-the standard library is being reviewed to make them safe where possible.
+The run-time check is a comparison and a branch at each call whose result the compiler cannot already prove.
+Calls with constant arguments (for example `BigEndian.fits(offset, 2, length)` against `requires count <= 8`)
+cost nothing. No call site is exempt from it except `constant_time` code.
 
 Likewise, a function the verifier cannot model (for example, one whose receiver has a nested-struct field) that
 declares an `ensures` fails `al verify` in `safe` and `proven` modules ("unverified contract"), because nothing

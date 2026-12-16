@@ -54,10 +54,11 @@ extension LLVMEmitter {
         ir.provenFieldRanges = ctx.provenFieldRanges
         ir.structInvariants = ctx.checked.structInvariants
         ir.calleeRequires = ctx.calleeRequires
-        // Below `proven`, a caller may be unverified, so the callee's `requires` (which may have let the callee
-        // drop bounds checks) is checked where it is called. `effects unsafe` code owns its callee preconditions.
-        ir.checksCalleeRequires =
-            ctx.checked.module.policy < .proven && fn.spec?.effects.contains(.unsafe) != true && !ir.isConstantTime
+        // A caller that is not verified (any function below `proven`, and every `effects unsafe` function) checks
+        // the callee's `requires` at each call, so a callee that dropped bounds checks on the strength of its
+        // precondition is never entered with a violated one. `constant_time` code skips the check (no branching).
+        let callerUnverified = ctx.checked.module.policy < .proven || fn.spec?.effects.contains(.unsafe) == true
+        ir.checksCalleeRequires = callerUnverified && !ir.isConstantTime
         ir.omitDitGuards = spec.omitDitGuards
         let verifiableSig = isFormallyVerifiableSignature(spec.sig, layouts: ir.structLayouts)
         ir.emitRuntimeChecks =

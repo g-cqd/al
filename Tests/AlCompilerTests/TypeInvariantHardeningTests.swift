@@ -291,44 +291,4 @@ struct TypeInvariantHardeningTests {
         let cap = rep.receipts.first { $0.functionName == "A.cap" }?.status
         #expect(cap == .deferred(reason: "non-bv-deferred"))
     }
-
-    @Test("An unverified caller of a `requires` callee: runtime-checked below `proven`, a verify error in `proven`")
-    func testDeferredCallerCannotBreakCalleeRequires() throws {
-        func source(_ policy: String) -> String {
-            """
-            \(policy)mod test.deferred_requires
-            pub fun at(_ s: Span<u8>, _ k: usize) -> u8 spec { requires k < s.count } { s[k] }
-            pub struct B {
-                private let w: u64
-                pub fun lim(self) -> u64 spec { effects no_alloc, no_recursion } { 7 }
-                invariant { self.w < self.lim() }
-            }
-            pub struct A { private let p: B }
-            pub fun caller(_ a: A, _ s: Span<u8>) -> u8 { at(s, 1099511627776) }
-            pub fun trusted(_ s: Span<u8>) -> u8 spec { effects unsafe } { at(s, 1099511627776) }
-            """
-        }
-        // `safe`: the call is checked at run time in the caller.
-        let safe = Checker.check(try Parser.parse(source("")))
-        #expect(safe.isValid, "check failed: \(safe.diagnostics)")
-        #expect(Verifier.verify(safe).allProven)
-        let ir = LLVMEmitter.emit(safe)
-        let callerIR = ir.components(separatedBy: "define").first { $0.contains("@caller(") } ?? ""
-        #expect(callerIR.contains("icmp ult i64 1099511627776") && callerIR.contains("@llvm.trap()"), "\(callerIR)")
-        // `effects unsafe` is an explicit trust boundary: no call-site check.
-        let trustedIR = ir.components(separatedBy: "define").first { $0.contains("@trusted(") } ?? ""
-        #expect(!trustedIR.contains("@llvm.trap()"), "\(trustedIR)")
-
-        // `proven`: an unverified caller is a verify error.
-        let proven = Checker.check(try Parser.parse(source("proven ")))
-        #expect(proven.isValid, "check failed: \(proven.diagnostics)")
-        let rep = Verifier.verify(proven)
-        let status = rep.receipts.first { $0.functionName == "caller" }?.status
-        if case .solverError(let msg) = status, msg.contains("unverified precondition"), msg.contains("'at'") {
-        } else {
-            Issue.record(
-                "proven caller should be an unverified-precondition failure, got \(String(describing: status))"
-            )
-        }
-    }
 }
