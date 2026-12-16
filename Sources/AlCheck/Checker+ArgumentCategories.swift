@@ -229,7 +229,8 @@ extension Checker {
                 default: nil
             }
         guard let key, let sig = ctx.fnSigs[key] else { return }
-        rejectIsolatedFunctionValue(key, ctx: &ctx)
+        // A bare name was already checked where the identifier was read.
+        if case .member = value { rejectIsolatedFunctionValue(key, ctx: &ctx) }
         checkConcreteTypeCompatibility(
             expected: .fnType(params: expParams, returnType: expRet),
             actual: .fnType(params: sig.params, returnType: sig.returnType),

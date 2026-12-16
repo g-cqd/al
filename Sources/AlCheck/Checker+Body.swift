@@ -320,7 +320,7 @@ extension Checker {
             case .closure(let params, let body):
                 let saved = ctx.env
                 for p in params { ctx.env[p] = .u64 }
-                let res = checkBlock(body, ctx: &ctx)
+                let res = checkClosureBody(body, ctx: &ctx)
                 ctx.env = saved
                 return .fnType(params: params.map { _ in .u64 }, returnType: res)
             case .call(let callee, let genArgs, let args):
@@ -367,12 +367,14 @@ extension Checker {
             return constSig.returnType
         }
         if ctx.fnSigs[name] != nil {
+            rejectIsolatedFunctionValue(name, ctx: &ctx)
             ctx.resolvedCallees.insert(name)
             if !ctx.inUnsafeBlock { ctx.resolvedUnguardedCallees.insert(name) }
             return .i32
         }
         if let enc = ctx.enclosingType, ctx.fnSigs["\(enc).\(name)"] != nil {
             let qualified = "\(enc).\(name)"
+            rejectIsolatedFunctionValue(qualified, ctx: &ctx)
             ctx.resolvedCallees.insert(qualified)
             if !ctx.inUnsafeBlock { ctx.resolvedUnguardedCallees.insert(qualified) }
             return .i32
@@ -452,7 +454,7 @@ extension Checker {
         }
         if let typeName = structTypeName(baseTy) {
             checkFieldAccessible(typeName: typeName, field: name, access: "read", ctx: &ctx)
-            return checkStructMemberAccess(typeName: typeName, name: name, ctx: &ctx)
+            return checkStructMemberAccess(typeName: typeName, name: name, onSelf: base == .ident("self"), ctx: &ctx)
         }
         return .i32
     }

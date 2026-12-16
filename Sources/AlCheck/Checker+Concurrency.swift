@@ -38,11 +38,15 @@ extension Checker {
     /// An actor's state belongs to the actor: only code isolated to it may touch its fields. Inside the actor a
     /// `nonisolated` or `concurrent` method, or one isolated to another actor, runs without the actor's lock, so
     /// it may only read `let` fields. Returns whether the access was rejected.
+    ///
+    /// Isolation is per instance: a method holds only `self`'s, so the `var` fields of another instance of the
+    /// same actor are as far away as any other actor's.
     @discardableResult
     static func rejectActorStateAccess(
         typeName: String,
         field: String,
         writing: Bool,
+        onSelf: Bool,
         ctx: inout FunctionContext
     ) -> Bool {
         guard let layout = ctx.structLayouts[typeName], layout.isActor, let info = layout.field(field) else {
@@ -55,8 +59,16 @@ extension Checker {
             )
             return true
         }
+        if !onSelf {
+            guard writing || info.isMutable else { return false }
+            ctx.error(
+                "actor field '\(typeName).\(field)' of another instance cannot be \(verb) here: a method is isolated to 'self' only (only 'let' fields of another instance can be read)"
+            )
+            return true
+        }
         let outsideIsolation: String? =
             switch ctx.isolation {
+                case .nonisolated where ctx.inClosureBody: "a closure"
                 case .nonisolated: "a 'nonisolated' method"
                 case .concurrent: "a 'concurrent' method"
                 case .actor(let other) where ActorIsolation.actor(other).canonicalActorName != typeName:
@@ -71,15 +83,36 @@ extension Checker {
     }
 
     /// A function isolated to an actor is only callable with `await` from outside it. As a plain function value
-    /// it would be callable from anywhere with no `await`, so it cannot be used as one.
+    /// it would be callable from anywhere with no `await`, so it cannot be used as one. That holds inside the
+    /// actor too: a function type does not record isolation, so whoever receives the value may call it from
+    /// another task.
     static func rejectIsolatedFunctionValue(_ key: String, ctx: inout FunctionContext) {
-        guard case .actor(let actor)? = ctx.fnIsolation[key], !ctx.isolation.matchesDomain(.actor(actor)) else {
-            return
-        }
+        guard case .actor(let actor)? = ctx.fnIsolation[key] else { return }
         let shown = key.replacing(constantPrefix, with: "")
         ctx.error(
             "'\(shown)' is isolated to '\(actor)' and cannot be used as a function value here: it could then be called without 'await'"
         )
+    }
+
+    /// A closure is a value: whoever receives it decides where and on which task it runs, and a function type
+    /// records no isolation. So its body is checked as code that holds none, whatever function it is written in.
+    static func checkClosureBody(_ body: BlockExpr, ctx: inout FunctionContext) -> AlType {
+        let saved = (ctx.isolation, ctx.inClosureBody)
+        ctx.isolation = .nonisolated
+        ctx.inClosureBody = true
+        defer { (ctx.isolation, ctx.inClosureBody) = saved }
+        return checkBlock(body, ctx: &ctx)
+    }
+
+    /// A brace block in argument position is a closure when the parameter is a function, which is only known
+    /// once the callee is resolved from its argument types. It is checked as one in every case: the stricter
+    /// reading, and the only sound one before the callee is known.
+    private static func checkBlockArgument(_ block: Expr, ctx: inout FunctionContext) -> AlType {
+        let saved = (ctx.isolation, ctx.inClosureBody)
+        ctx.isolation = .nonisolated
+        ctx.inClosureBody = true
+        defer { (ctx.isolation, ctx.inClosureBody) = saved }
+        return checkExpr(block, ctx: &ctx)
     }
 
     static func checkConcurrentCapture(_ name: String, ctx: inout FunctionContext) {
@@ -123,7 +156,12 @@ extension Checker {
                 argTypes.append(argTy)
                 if argTy.isSecret { anySecretArg = true }
             } else {
-                let argTy = checkExpr(arg.value, ctx: &ctx)
+                let argTy =
+                    if case .block = arg.value {
+                        checkBlockArgument(arg.value, ctx: &ctx)
+                    } else {
+                        checkExpr(arg.value, ctx: &ctx)
+                    }
                 argTypes.append(argTy)
                 if argTy.isSecret { anySecretArg = true }
             }

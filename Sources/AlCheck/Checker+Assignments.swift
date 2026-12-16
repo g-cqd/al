@@ -45,7 +45,7 @@ extension Checker {
         guard let baseTy = ctx.env[target], let typeName = structTypeName(baseTy) else { return }
         if let layout = ctx.structLayouts[typeName], let fInfo = layout.field(field) {
             _ = layout
-            rejectActorStateAccess(typeName: typeName, field: field, writing: true, ctx: &ctx)
+            rejectActorStateAccess(typeName: typeName, field: field, writing: true, onSelf: target == "self", ctx: &ctx)
             if !fInfo.isMutable {
                 ctx.error("cannot mutate immutable 'let' field '\(field)' on '\(typeName)'")
             }

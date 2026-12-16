@@ -46,28 +46,128 @@ struct ConcurrencyIsolationSoundnessTests {
         #expect(Set(found).count == 4, "\(found)")
     }
 
-    @Test("An isolated function is not a plain function value outside its actor")
+    @Test("An isolated function is never a plain function value, inside its actor either")
     func isolatedFunctionsAreNotPlainValues() throws {
         let source = """
             mod probe.function_values
             pub global actor Db { }
             isolated(Db) pub fun query() -> u64 { 1 }
-            isolated(Db) pub fun twice(_ g: () -> u64) -> u64 { g() + g() }
-            isolated(Db) pub fun inside() -> u64 { twice(query) }
+            isolated(Db) pub fun direct() -> u64 { query() + query() }
             pub struct Repo {
                 isolated(Db) pub fun load() -> u64 { 1 }
             }
             pub fun plain() -> u64 { 2 }
             pub fun apply(_ g: () -> u64) -> u64 { g() }
             pub fun allowed() -> u64 { apply(plain) }
+            isolated(Db) pub fun allowedInside() -> u64 { apply(plain) }
             pub fun bypass() -> u64 { apply(query) }
             pub fun bypassMethod() -> u64 { apply(Repo.load) }
+            isolated(Db) pub fun bypassInside() -> u64 { apply(query) }
+            isolated(Db) pub fun bypassBinding() -> u64 {
+                let g: () -> u64 = query
+                apply(g)
+            }
             """
-        let found = try messages(source)
-        #expect(found.contains { $0.contains("'query' is isolated to 'Db' and cannot be used as a function value") })
+        let result = Checker.check(try Parser.parse(source))
+        let rejected = Set(
+            result.diagnostics.filter { $0.message.contains("cannot be used as a function value") }
+                .compactMap(\.functionName)
+        )
+        #expect(rejected == ["bypass", "bypassInside", "bypassBinding"], "\(result.diagnostics)")
         // A method named as a value is read as a call of it, which needs 'await' as any call does.
-        #expect(found.contains { $0.contains("calling 'Repo.load' isolated to 'isolated(Db)'") })
-        let aboutAllowed = found.filter { $0.contains("plain") || $0.contains("inside") || $0.contains("twice") }
-        #expect(aboutAllowed.isEmpty, "inside the actor, and for a plain function, it is allowed: \(found)")
+        #expect(
+            result.diagnostics.contains { $0.functionName == "bypassMethod" && $0.message.contains("requires 'await'") }
+        )
+        let clean: Set<String> = ["query", "direct", "plain", "apply", "allowed", "allowedInside"]
+        #expect(result.diagnostics.allSatisfy { !clean.contains($0.functionName ?? "") }, "\(result.diagnostics)")
+    }
+
+    /// Round 30: the function a closure is written in says nothing about the task that will run it.
+    @Test("A closure holds no isolation: it cannot call an isolated function or touch actor state")
+    func closuresHoldNoIsolation() throws {
+        let source = """
+            mod probe.closures
+            pub global actor Db { }
+            isolated(Db) pub fun query(_ x: u64) -> u64 { x +% 1 }
+            isolated(Db) pub fun zero() -> u64 { 0 }
+            pub fun plain(_ x: u64) -> u64 { x }
+            pub fun runParallel(_ f: (u64) -> u64) {
+                TaskGroup<u64>.run(workers: 4) { wid in
+                    let _r: u64 = f(wid as u64)
+                }
+            }
+            pub fun run0(_ f: () -> u64) -> u64 { f() }
+            isolated(Db) pub fun sneakClosure() { runParallel({ x in query(x) }) }
+            isolated(Db) pub fun sneakTrailing() { runParallel { x in query(x) } }
+            isolated(Db) pub fun sneakBound() {
+                let g: (u64) -> u64 = { x in query(x) }
+                runParallel(g)
+            }
+            isolated(Db) pub fun sneakBlock() -> u64 { run0 { zero() } }
+            isolated(Db) pub fun sneakGroup() {
+                TaskGroup<u64>.run(workers: 4) { wid in
+                    let _r: u64 = query(wid as u64)
+                }
+            }
+            isolated(Db) pub fun fine() { runParallel({ x in plain(x) }) }
+            pub actor Counter {
+                var count: u64
+                pub fun leak(self) -> u64 { run0 { self.count } }
+            }
+            """
+        let result = Checker.check(try Parser.parse(source))
+        let awaited = Set(
+            result.diagnostics.filter { $0.message.contains("requires 'await'") }.compactMap(\.functionName)
+        )
+        #expect(
+            awaited == ["sneakClosure", "sneakTrailing", "sneakBound", "sneakBlock", "sneakGroup"],
+            "\(result.diagnostics)"
+        )
+        #expect(
+            result.diagnostics.contains {
+                $0.functionName == "Counter.leak" && $0.message.contains("cannot be read from a closure")
+            },
+            "\(result.diagnostics)"
+        )
+        #expect(
+            result.diagnostics.allSatisfy { $0.functionName != "fine" && $0.functionName != "runParallel" },
+            "\(result.diagnostics)"
+        )
+    }
+
+    /// Round 30: isolation is per instance, so being inside the actor's type is not enough.
+    @Test("An actor method reaches only its own instance's mutable state")
+    func actorStateIsPerInstance() throws {
+        let source = """
+            mod probe.instances
+            pub actor Counter {
+                pub let id: u32
+                pub var count: u64
+                pub fun bump(mut self) -> u64 {
+                    self.count = self.count +% 1
+                    self.count
+                }
+                pub fun sameId(self, other: Counter) -> bool { self.id == other.id }
+                pub fun steal(self, mut other: Counter) -> u64 {
+                    other.count = 99
+                    0
+                }
+                pub fun peek(self, other: Counter) -> u64 { other.count }
+                pub fun viaCopy(mut self) -> u64 {
+                    var me = self
+                    me.count = 3
+                    0
+                }
+            }
+            """
+        let result = Checker.check(try Parser.parse(source))
+        let rejected = Set(
+            result.diagnostics.filter { $0.message.contains("of another instance") }.compactMap(\.functionName)
+        )
+        #expect(rejected == ["Counter.steal", "Counter.peek", "Counter.viaCopy"], "\(result.diagnostics)")
+        #expect(
+            result.diagnostics.allSatisfy { $0.functionName != "Counter.bump" && $0.functionName != "Counter.sameId" },
+            "\(result.diagnostics)"
+        )
     }
 }

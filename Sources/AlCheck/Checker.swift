@@ -10,7 +10,9 @@ public enum Checker {
         var allowsDiv: Bool
         let isAsync: Bool
         let thrownType: AlType?
-        let isolation: ActorIsolation
+        var isolation: ActorIsolation
+        /// Checking a closure body: it runs wherever its receiver calls it, so it holds no isolation.
+        var inClosureBody: Bool = false
         let fnName: String
         let enclosingType: String?
         let linearTypes: Set<String>

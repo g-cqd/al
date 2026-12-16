@@ -273,6 +273,17 @@ The review broke three parts of Pass 3. These replace them.
    thread, with enter and exit around the whole load or store, so concurrent readers are legal and a torn
    multi-word read is caught.
 
+Found by the review of C1 (round 30), fixed in code:
+
+7. **Isolation is per instance.** A method of an actor holds `self`'s isolation only. The `var` fields of
+   another instance of the same actor are rejected; its `let` fields can be read.
+8. **A function value carries no isolation.** `AlType`'s function type does not record it, so an isolated
+   function is never a plain function value, inside its actor either, and a closure body is checked as code
+   with no isolation, whatever function it is written in. A brace block in argument position counts as a
+   closure. This is stricter than needed: a closure that provably stays on the caller's task could keep the
+   caller's isolation. That needs either isolation in function types or the `Sendable` check on function
+   values (C2), and is lifted then.
+
 Code-generation notes from thread-9: LLVM `thread_local` globals cover `threadlocal` on macOS and Linux with
 no custom slot; statics with constant initialisers are plain `internal global` definitions with no static
 constructor; `--sanitize=thread` must link the ThreadSanitizer runtime explicitly, because the direct `ld`

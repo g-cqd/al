@@ -104,7 +104,7 @@ extension Checker {
         for (i, p) in params.enumerated() {
             ctx.env[p] = i < expectedParams.count ? expectedParams[i] : .u64
         }
-        let res = checkBlock(body, ctx: &ctx)
+        let res = checkClosureBody(body, ctx: &ctx)
         ctx.env = saved
         return .fnType(
             params: params.indices.map { $0 < expectedParams.count ? expectedParams[$0] : .u64 },
@@ -365,13 +365,19 @@ extension Checker {
     static func resolvePlaceType(target: String, ctx: inout FunctionContext) -> AlType? {
         let segments = target.split(separator: ".").map(String.init)
         guard let root = segments.first, var curTy = ctx.env[root] else { return nil }
-        for seg in segments.dropFirst() {
+        for (depth, seg) in segments.enumerated().dropFirst() {
             guard let owner = structTypeName(curTy),
                 let layout = ctx.structLayouts[owner],
                 let fInfo = layout.field(seg)
             else { return nil }
             _ = layout
-            rejectActorStateAccess(typeName: owner, field: seg, writing: true, ctx: &ctx)
+            rejectActorStateAccess(
+                typeName: owner,
+                field: seg,
+                writing: true,
+                onSelf: depth == 1 && root == "self",
+                ctx: &ctx
+            )
             if !fInfo.isMutable {
                 ctx.error("cannot mutate immutable 'let' field '\(seg)' on '\(owner)'")
             }
@@ -415,10 +421,15 @@ extension Checker {
         verifyLinearExitSafety(isErrorExit: false, returningName: returnedName, ctx: &ctx)
     }
 
-    static func checkStructMemberAccess(typeName: String, name: String, ctx: inout FunctionContext) -> AlType {
+    static func checkStructMemberAccess(
+        typeName: String,
+        name: String,
+        onSelf: Bool,
+        ctx: inout FunctionContext
+    ) -> AlType {
         if let layout = ctx.structLayouts[typeName], let field = layout.field(name) {
             _ = layout
-            rejectActorStateAccess(typeName: typeName, field: name, writing: false, ctx: &ctx)
+            rejectActorStateAccess(typeName: typeName, field: name, writing: false, onSelf: onSelf, ctx: &ctx)
             return field.type
         }
         if let getterSig = ctx.fnSigs["\(typeName).__get_\(name)"] {
