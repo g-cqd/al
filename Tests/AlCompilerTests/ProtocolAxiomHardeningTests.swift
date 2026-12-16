@@ -202,4 +202,52 @@ struct ProtocolAxiomHardeningTests {
         let flipRep = Verifier.verify(flip)
         #expect(flipRep.allProven, "flip law must prove: \(flipRep.receipts)")
     }
+
+    @Test("Enum methods with implicit self, u8 results and switch bodies: true laws prove, false laws are refuted")
+    func testEnumImplicitSelfAndNarrowResults() throws {
+        func axiomStatus(_ src: String) throws -> VerificationStatus? {
+            let checked = Checker.check(try Parser.parse(src))
+            #expect(checked.isValid, "check failed: \(checked.diagnostics)")
+            return Verifier.verify(checked).receipts.first { $0.functionName.contains(".axiom.") }?.status
+        }
+        func guarded(_ rhs: String) -> String {
+            """
+            mod test.ax3_enum_guard
+            pub protocol P {
+                fun code() -> u8
+                axiom onIsOne(a: Self) where a == .on { a.code() == \(rhs) }
+            }
+            pub enum Mode: P {
+                case on
+                case off
+                pub fun code() -> u8 spec { effects no_alloc, no_recursion } { self == .on ? 1 : 2 }
+            }
+            """
+        }
+        func switched(_ fallback: String) -> String {
+            """
+            mod test.ax3_enum_switch
+            pub protocol Small {
+                fun tag() -> u8
+                axiom bounded(a: Self) { a.tag() < 3 }
+            }
+            pub enum Mode: Small {
+                case on
+                case off
+                case idle
+                pub fun tag() -> u8 spec { effects no_alloc, no_recursion } {
+                    switch self {
+                        case .on { 0 }
+                        case .off { 1 }
+                        default { \(fallback) }
+                    }
+                }
+            }
+            """
+        }
+        #expect(try axiomStatus(guarded("1")) == .proven)
+        #expect(try axiomStatus(guarded("2")) == .counterexampleFound(obligation: "axiom_P_onIsOne[0]"))
+        #expect(try axiomStatus(switched("2")) == .proven)
+        #expect(try axiomStatus(switched("7")) == .counterexampleFound(obligation: "axiom_Small_bounded[0]"))
+    }
 }

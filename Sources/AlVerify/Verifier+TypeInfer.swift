@@ -261,7 +261,7 @@ extension Verifier {
                 if let baseTy = env[base]?.type {
                     let owner: String? =
                         switch baseTy.unwrappedSecret {
-                            case .structType(let n), .linear(let n): n
+                            case .structType(let n), .linear(let n), .enumType(let n): n
                             default: nil
                         }
                     if let owner, let inst = functions["\(owner).\(methodName)"] {

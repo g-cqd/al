@@ -179,9 +179,12 @@ struct AuditRemediationTests {
         let checked = Checker.check(try Parser.parse(src))
         let report = Verifier.verify(checked)
         #expect(!report.allProven, "proven mod with deferred enum function MUST NOT report allProven")
+        // A deferred function with an `ensures` is an unverified contract: a verify failure, never a pass.
         #expect(
             report.receipts.contains {
-                if case .deferred = $0.status { return $0.functionName == "untracked" }
+                if case .solverError(let msg) = $0.status, msg.contains("unverified contract") {
+                    return $0.functionName == "untracked"
+                }
                 return false
             }
         )

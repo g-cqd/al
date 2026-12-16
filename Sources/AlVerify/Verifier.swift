@@ -184,7 +184,7 @@ public enum Verifier {
     }
 
     static func verifyFunction(_ req: VerifyRequest) -> FunctionProofReceipt {
-        if let skipped = checkDeferral(req) { return skipped }
+        if let skipped = checkDeferral(req) { return gateUnverifiedContract(skipped, req: req) }
 
         var ctx = SMTContext()
         ctx.structLayouts = req.structLayouts
@@ -393,6 +393,24 @@ extension Verifier {
             }
         }
         return out
+    }
+
+    /// A deferred function whose `ensures` (or protocol law) is neither proven nor checked at run time is a
+    /// verify failure in `safe`/`proven` modules: callers would otherwise rely on a contract nobody checked.
+    private static func gateUnverifiedContract(_ receipt: FunctionProofReceipt, req: VerifyRequest)
+        -> FunctionProofReceipt
+    {
+        guard case .deferred(let reason) = receipt.status, req.policy >= .safe else { return receipt }
+        let hasEnsures = !(req.fn.spec?.ensures.isEmpty ?? true)
+        guard hasEnsures || !req.protocolLaws.isEmpty else { return receipt }
+        return FunctionProofReceipt(
+            functionName: receipt.functionName,
+            obligationsChecked: 0,
+            status: .solverError(
+                "unverified contract: 'ensures' cannot be proven here (\(reason)) and is not checked at run time"
+            ),
+            smtHash: receipt.smtHash
+        )
     }
 
     static func deferredReceipt(_ name: String, _ reason: String) -> FunctionProofReceipt {

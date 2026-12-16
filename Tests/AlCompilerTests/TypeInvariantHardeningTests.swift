@@ -214,10 +214,16 @@ struct TypeInvariantHardeningTests {
         let renChk = Checker.check(try Parser.parse(mixedLinearSrc))
         #expect(renChk.isValid, "Renderer check failed: \(renChk.diagnostics)")
         let renRep = Verifier.verify(renChk)
-        #expect(
-            renRep.allProven,
-            "Renderer with nested linear Scratch must prove without bvuge mismatch: \(renRep.receipts)"
-        )
+        for name in ["Renderer.invariant", "Renderer.init"] {
+            #expect(renRep.receipts.first { $0.functionName == name }?.status == .proven, "\(name): \(renRep.receipts)")
+        }
+        // `tileSize` takes a receiver with a nested linear field, which is not a QF_BV parameter yet: its
+        // `ensures` cannot be proven, so it must be reported as an unverified contract, never as a silent pass.
+        let tile = renRep.receipts.first { $0.functionName == "Renderer.tileSize" }?.status
+        if case .solverError(let msg) = tile, msg.contains("unverified contract") {
+        } else {
+            Issue.record("Renderer.tileSize: expected unverified contract, got \(String(describing: tile))")
+        }
     }
 
     @Test("Invariant guard keyed by (type, instance): cross-type invariant method chains verify without recursion")
@@ -248,5 +254,40 @@ struct TypeInvariantHardeningTests {
             #expect(rep.receipts.first { $0.functionName == name }?.status == .proven, "\(name): \(rep.receipts)")
         }
         #expect(rep.receipts.first { $0.functionName == "A.get" }?.status != .proven || rep.allProven)
+    }
+
+    @Test("A deferred function's unproven `ensures` fails verify instead of passing as runtime-checked")
+    func testDeferredEnsuresFailsVerify() throws {
+        let src = """
+            mod test.deferred_ensures
+            pub struct B {
+                private let n: u64
+                invariant { self.n < 8 }
+                pub fun lim(self) -> u64 spec { effects no_alloc, no_recursion; ensures result < 8 } { self.n }
+            }
+            pub struct A {
+                private let p: B
+                private let q: B
+                private let v: u64
+                invariant { self.v < self.cap() }
+                pub fun cap(self) -> u64 spec { effects no_alloc, no_recursion } { self.p.lim() + self.q.lim() }
+                pub fun lie(self) -> u64 spec { ensures result < 7 } { self.v }
+            }
+            pub fun idx(_ a: A) -> u64 spec { ensures result < 7 } { a.lie() }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        #expect(checked.isValid, "check failed: \(checked.diagnostics)")
+        let rep = Verifier.verify(checked)
+        #expect(!rep.allProven, "a false `ensures` on a deferred function must fail verify: \(rep.receipts)")
+        for name in ["A.lie", "idx"] {
+            let status = rep.receipts.first { $0.functionName == name }?.status
+            if case .solverError(let msg) = status, msg.contains("unverified contract") {
+            } else {
+                Issue.record("\(name) should be an unverified-contract failure, got \(String(describing: status))")
+            }
+        }
+        // Without `ensures`, a deferred function stays deferred (runtime bounds checks still apply).
+        let cap = rep.receipts.first { $0.functionName == "A.cap" }?.status
+        #expect(cap == .deferred(reason: "non-bv-deferred"))
     }
 }
