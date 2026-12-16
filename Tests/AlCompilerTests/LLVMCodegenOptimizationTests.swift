@@ -480,4 +480,39 @@ struct LLVMSimdSafetyAndRT3Tests {
         #expect(runChecked.isValid)
         #expect(try LLVMOrcSession.runMain(checked: runChecked) == 0)
     }
+
+    @Test("RT-30: Simd2<u64>.xar masks shift >= 64 (no ARM64 imm6 isel crash) and gates crypto intrinsics by target")
+    func simdXarShiftRangeAndCrossTarget() throws {
+        let src = """
+            mod probe.xar_rt30
+            pub fun main() -> i32 {
+                let a: Simd2<u64> = Simd2<u64>.splat(0x0123_4567_89AB_CDEF)
+                let b: Simd2<u64> = Simd2<u64>.splat(0x0000_0000_0000_000F)
+                let x0: Simd2<u64> = a.xar(b, 0)
+                let x64: Simd2<u64> = a.xar(b, 64)
+                let x1: Simd2<u64> = a.xar(b, 1)
+                let x65: Simd2<u64> = a.xar(b, 65)
+                let x63: Simd2<u64> = a.xar(b, 63)
+                let d: u64 = 65
+                let xd: Simd2<u64> = a.xar(b, d)
+                let e3: Simd2<u64> = a.eor3(b, x0)
+                if x0.lane(0) != 0x0123_4567_89AB_CDE0 { return 1 }
+                if x64.lane(0) != x0.lane(0) { return 2 }
+                if x1.lane(0) != 0x0091_A2B3_C4D5_E6F0 { return 3 }
+                if x65.lane(0) != x1.lane(0) || xd.lane(0) != x1.lane(0) { return 4 }
+                if x63.lane(0) != 0x0246_8ACF_1357_9BC0 { return 5 }
+                e3.lane(0) == 0 ? 0 : 6
+            }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        #expect(checked.isValid, "unexpected diagnostics: \(checked.diagnostics)")
+        let x64IR = LLVMEmitter.emit(checked, platform: .linuxX86_64)
+        #expect(!x64IR.contains("llvm.aarch64.crypto."))
+        #expect(x64IR.contains("@llvm.fshr.v2i64"))
+        let armIR = LLVMEmitter.emit(checked, platform: .darwinArm64)
+        #expect(!armIR.contains("i64 64)") && !armIR.contains("i64 65)"))
+        if InProcessLLVM.isAvailable {
+            #expect(try LLVMOrcSession.runMain(checked: checked) == 0)
+        }
+    }
 }

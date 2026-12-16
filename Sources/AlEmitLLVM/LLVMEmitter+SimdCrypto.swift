@@ -356,7 +356,7 @@ extension LLVMEmitter {
             """
     }
 
-    private static func isArm64Platform(_ platform: TargetPlatform) -> Bool {
+    static func isArm64Platform(_ platform: TargetPlatform) -> Bool {
         platform == .darwinArm64 || platform == .iosArm64 || platform == .iosArm64Simulator
     }
 

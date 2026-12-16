@@ -252,18 +252,16 @@ extension LLVMEmitter {
                 guard args.count >= 2 else { return op.lhs }
                 let b = emitExpr(args[0].value, hint: op.simdTy, into: &ir)
                 let c = emitExpr(args[1].value, hint: op.simdTy, into: &ir)
-                #if arch(arm64)
-                    if op.lanes == 2, op.elem == .u64 {
-                        ir.runtime.simdIntrinsics.insert(
-                            "declare <2 x i64> @llvm.aarch64.crypto.eor3u.v2i64(<2 x i64>, <2 x i64>, <2 x i64>)"
-                        )
-                        let res = ir.fresh("veor3")
-                        ir.emit(
-                            "\(res) = call <2 x i64> @llvm.aarch64.crypto.eor3u.v2i64(<2 x i64> \(op.lhs), <2 x i64> \(b), <2 x i64> \(c))"
-                        )
-                        return res
-                    }
-                #endif
+                if isArm64Platform(ir.platform), op.lanes == 2, op.elem == .u64 {
+                    ir.runtime.simdIntrinsics.insert(
+                        "declare <2 x i64> @llvm.aarch64.crypto.eor3u.v2i64(<2 x i64>, <2 x i64>, <2 x i64>)"
+                    )
+                    let res = ir.fresh("veor3")
+                    ir.emit(
+                        "\(res) = call <2 x i64> @llvm.aarch64.crypto.eor3u.v2i64(<2 x i64> \(op.lhs), <2 x i64> \(b), <2 x i64> \(c))"
+                    )
+                    return res
+                }
                 let t1 = ir.fresh("veor1")
                 let t2 = ir.fresh("veor2")
                 ir.emit("\(t1) = xor \(op.vTy) \(op.lhs), \(b)")
@@ -390,18 +388,22 @@ extension LLVMEmitter {
             case "xar":
                 guard args.count >= 2 else { return op.lhs }
                 let rhs = emitExpr(args[0].value, hint: op.simdTy, into: &ir)
-                #if arch(arm64)
-                    if op.lanes == 2, op.elem == .u64, case .intLit(let imm) = args[1].value {
-                        ir.runtime.simdIntrinsics.insert(
-                            "declare <2 x i64> @llvm.aarch64.crypto.xar(<2 x i64>, <2 x i64>, i64 immarg)"
-                        )
-                        let res = ir.fresh("vxar")
-                        ir.emit(
-                            "\(res) = call <2 x i64> @llvm.aarch64.crypto.xar(<2 x i64> \(op.lhs), <2 x i64> \(rhs), i64 \(imm))"
-                        )
+                if isArm64Platform(ir.platform), op.lanes == 2, op.elem == .u64, case .intLit(let imm) = args[1].value {
+                    let imm6 = imm & 63
+                    if imm6 == 0 {
+                        let res = ir.fresh("vxar0")
+                        ir.emit("\(res) = xor <2 x i64> \(op.lhs), \(rhs)")
                         return res
                     }
-                #endif
+                    ir.runtime.simdIntrinsics.insert(
+                        "declare <2 x i64> @llvm.aarch64.crypto.xar(<2 x i64>, <2 x i64>, i64 immarg)"
+                    )
+                    let res = ir.fresh("vxar")
+                    ir.emit(
+                        "\(res) = call <2 x i64> @llvm.aarch64.crypto.xar(<2 x i64> \(op.lhs), <2 x i64> \(rhs), i64 \(imm6))"
+                    )
+                    return res
+                }
                 let amtVec = emitSimdSplat(expr: args[1].value, lanes: op.lanes, elem: op.elem, into: &ir)
                 let xored = ir.fresh("vxar_x")
                 ir.emit("\(xored) = xor \(op.vTy) \(op.lhs), \(rhs)")
