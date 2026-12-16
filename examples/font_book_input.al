@@ -2,17 +2,17 @@
 /// for `examples/ui_font_book.al`.
 mod examples.font_book_input
 
-use al.std.ui.animation
+use al.std.ui.motion.animation
 use al.std.math.float_math
-use al.std.ui.font
-use al.std.ui.font_discovery
-use al.std.ui.font_io
-use al.std.ui.font_raster
+use al.std.graphics.font.font
+use al.std.graphics.font.font_discovery
+use al.std.graphics.font.font_io
+use al.std.graphics.font.font_raster
 use al.std.math.geometry
-use al.std.ui.input
-use al.std.ui.scroll_metrics
-use al.std.ui.scroll_physics
-use al.std.ui.unicode_map
+use al.std.ui.core.input
+use al.std.ui.motion.scroll_metrics
+use al.std.ui.motion.scroll_physics
+use al.std.graphics.font.unicode_map
 use examples.font_book_views
 
 /// Multi-pane smooth scroll & tab spring animation state.

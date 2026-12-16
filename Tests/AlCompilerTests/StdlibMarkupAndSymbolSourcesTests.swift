@@ -19,31 +19,31 @@ struct StdlibMarkupAndSymbolSourcesTests {
         "std/markup/document.al",
         "std/markup/lexer.al",
         "std/markup/parser.al",
-        "std/ui/vector_types.al",
-        "std/ui/vector_outline.al",
-        "std/ui/vector_morph.al",
-        "std/ui/vector_raster.al",
-        "std/ui/font_var_store.al",
-        "std/ui/font_var.al",
-        "std/ui/font_gvar_kernel.al",
-        "std/ui/font_var_glyph.al",
-        "std/ui/svg_math.al",
-        "std/ui/svg_path.al",
-        "std/ui/svg_shapes.al",
-        "std/ui/svg.al",
-        "std/ui/sf_symbols.al"
+        "std/graphics/vector/vector_types.al",
+        "std/graphics/vector/vector_outline.al",
+        "std/graphics/vector/vector_morph.al",
+        "std/graphics/vector/vector_raster.al",
+        "std/graphics/font/font_var_store.al",
+        "std/graphics/font/font_var.al",
+        "std/graphics/font/font_gvar_kernel.al",
+        "std/graphics/font/font_var_glyph.al",
+        "std/graphics/vector/svg_math.al",
+        "std/graphics/vector/svg_path.al",
+        "std/graphics/vector/svg_shapes.al",
+        "std/graphics/vector/svg.al",
+        "std/graphics/vector/sf_symbols.al"
     ]
 
     private static let testedSuites: [String] = [
         "std/text/scan.al",
         "std/markup/parser.al",
-        "std/ui/vector_outline.al",
-        "std/ui/vector_morph.al",
-        "std/ui/vector_raster.al",
-        "std/ui/font_var.al",
-        "std/ui/font_var_glyph.al",
-        "std/ui/svg.al",
-        "std/ui/sf_symbols.al"
+        "std/graphics/vector/vector_outline.al",
+        "std/graphics/vector/vector_morph.al",
+        "std/graphics/vector/vector_raster.al",
+        "std/graphics/font/font_var.al",
+        "std/graphics/font/font_var_glyph.al",
+        "std/graphics/vector/svg.al",
+        "std/graphics/vector/sf_symbols.al"
     ]
 
     @Test("All markup, SIMD scan, variable font, SVG, and SF Symbols modules pass AlLinter, Checker & Verifier")
@@ -100,9 +100,9 @@ private enum MarkupSymbolProbes {
         use al.std.markup.document
         use al.std.markup.parser
         use al.std.markup.tape
-        use al.std.ui.svg
-        use al.std.ui.vector_outline
-        use al.std.ui.vector_types
+        use al.std.graphics.vector.svg
+        use al.std.graphics.vector.vector_outline
+        use al.std.graphics.vector.vector_types
 
         suite "adversarial markup & SVG inputs" {
             test "rejects illegal C0 NUL, overlong UTF-8, UTF-8 surrogate, U+FFFE, entity bomb, and hostile SVG" {

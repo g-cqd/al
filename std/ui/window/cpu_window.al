@@ -1,0 +1,201 @@
+/// 100% Pure-CPU Live macOS `NSWindow` Host (`al.std.ui.window.cpu_window`) — ZERO Metal, ZERO `MTLDevice`, ZERO GPU!
+///
+/// Built on `al.std.platform.objc.objc_runtime` (`ObjCObject`, `ObjCClass`, linear `AutoreleaseScope`) with zero
+/// raw `ObjC.*` calls. Presents a pure-`al` CPU `Framebuffer` directly to a native macOS `NSWindow`
+/// via CoreGraphics `CGBitmapContextCreateImage` -> `CALayer.setContents:` with hardware WindowServer
+/// materials (`NSVisualEffectView`, macOS 26 `NSGlassEffectView`, and `CGSSetWindowBackgroundBlurRadius`).
+mod al.std.ui.window.cpu_window
+
+use al.std.ui.window.appkit_events
+use al.std.math.float_math
+use al.std.math.geometry
+use al.std.ui.core.input
+use al.std.graphics.render.metal_renderer
+use al.std.platform.objc.objc_object
+use al.std.platform.objc.objc_runtime
+use al.std.graphics.render.raster
+use al.std.graphics.render.render
+use al.std.ui.window.window_backdrop
+use al.std.graphics.render.window_style
+
+native fun CGColorSpaceCreateDeviceRGB() -> u64
+native fun CGColorSpaceRelease(_ cs: u64) -> void
+native fun CGBitmapContextCreate(
+    _ data: u64, _ width: usize, _ height: usize, _ bitsPerComponent: usize,
+    _ bytesPerRow: usize, _ space: u64, _ bitmapInfo: u32
+) -> u64
+native fun CGBitmapContextGetData(_ ctx: u64) -> u64
+native fun CGBitmapContextCreateImage(_ ctx: u64) -> u64
+native fun CGContextRelease(_ ctx: u64) -> void
+native fun CGImageRelease(_ image: u64) -> void
+
+/// Linear handle to a 100% CPU-rendered live macOS `NSWindow` (no Metal / no GPU pipeline).
+pub linear struct CPUWindow {
+    let app: ObjCObject
+    let nsWindow: ObjCObject
+    let contentView: ObjCObject
+    let layer: ObjCObject
+    let colorSpace: u64
+    let scratch: u64
+    let runLoopMode: ObjCObject
+    let backdrop: WindowBackdropHost
+
+    /// Returns an inert handle (`isValid() == false`) for hybrid/interchangeable backend holders.
+    pub fun invalidHandle() -> CPUWindow { CPUWindow.invalid() }
+
+    private fun invalid() -> CPUWindow {
+        CPUWindow(
+            app: ObjCObject.null(), nsWindow: ObjCObject.null(), contentView: ObjCObject.null(),
+            layer: ObjCObject.null(), colorSpace: 0, scratch: 0, runLoopMode: ObjCObject.null(),
+            backdrop: WindowBackdropHost()
+        )
+    }
+
+    /// Opens a live macOS `NSWindow` backed purely by CPU `CALayer` + `CGImage` (ZERO Metal / GPU).
+    pub fun open(title: Str, width: f32, height: f32, style: WindowStyle = WindowStyle.opaque()) -> CPUWindow
+    spec { effects io<window> } {
+        let cw: f32 = FloatMath.clamp(width, lower: 160.0, upper: 4096.0)
+        let ch: f32 = FloatMath.clamp(height, lower: 120.0, upper: 4096.0)
+        let pool: AutoreleaseScope = AutoreleaseScope.push()
+        defer { pool.pop() }
+        let app: ObjCObject = ObjCRuntime.lookupClass("NSApplication", image: .appKit).send0("sharedApplication")
+        let nsWinRaw: u64 = app.isValid() ? MetalUIRenderer.createNSWindow(app: app.rawAddress(), width: cw, height: ch) : 0
+        let nsWin: ObjCObject = ObjCObject.fromRaw(nsWinRaw)
+        let view: ObjCObject = nsWin.send0("contentView")
+        let cs: u64 = CGColorSpaceCreateDeviceRGB()
+        if nsWin.isNull() || view.isNull() || cs == 0 {
+            if cs != 0 { CGColorSpaceRelease(cs) }
+            if nsWin.isValid() {
+                nsWin.callVoid("close")
+                nsWin.releaseObject()
+            }
+            return CPUWindow.invalid()
+        }
+        view.callVoidUInt("setWantsLayer:", 1)
+        let layer: ObjCObject = view.send0("layer")
+        let scale: f64 = MetalUIRenderer.clampedScale(nsWindow: nsWin.rawAddress())
+        if layer.isValid() { layer.callVoidFloat1("setContentsScale:", scale) }
+        nsWin.callVoidObject("setTitle:", ObjCRuntime.nsString(title))
+        nsWin.callVoid("center")
+        nsWin.callVoidUInt("makeKeyAndOrderFront:", 0)
+        app.callVoidUInt("activateIgnoringOtherApps:", 1)
+        let scratch: u64 = allocateZeroed(16, stride: 8)
+        UnsafeRawBuffer.store<u64>(scratch, at: 11, ObjCRuntime.attachResizeDelegate(nsWin).rawAddress())
+        let mode: ObjCObject = ObjCRuntime.nsString("kCFRunLoopDefaultMode").retainObject()
+        let bd: WindowBackdropHost = WindowBackdropHost()
+        bd.apply(style, nsWindow: nsWin.rawAddress(), contentLayer: layer.rawAddress())
+        CPUWindow(app: app, nsWindow: nsWin, contentView: view, layer: layer, colorSpace: cs, scratch: scratch, runLoopMode: mode, backdrop: bd)
+    }
+
+    /// Returns `true` if the CPU window initialized cleanly.
+    pub fun isValid(self) -> bool { self.nsWindow.isValid() && self.layer.isValid() && self.colorSpace != 0 }
+
+    /// Returns `true` while the macOS window remains open on screen.
+    pub fun isOpen(self) -> bool { self.isValid() && self.nsWindow.callBool("isVisible") }
+
+    /// Current logical content-view size in points.
+    pub fun contentSize(self) -> Size {
+        if !self.isValid() { return Size(width: 0.0, height: 0.0) }
+        self.contentView.callRect("bounds", scratch: self.scratch)
+        Size(width: UnsafeRawBuffer.load<f64>(self.scratch, at: 2) as f32, height: UnsafeRawBuffer.load<f64>(self.scratch, at: 3) as f32)
+    }
+
+    /// Current HiDPI backing scale factor (`1.0..4.0`).
+    pub fun backingScale(self) -> f32 { self.isValid() ? (MetalUIRenderer.clampedScale(nsWindow: self.nsWindow.rawAddress()) as f32) : 1.0 }
+
+    /// Active display refresh rate in Hz (`120.0` ProMotion, `60.0` standard).
+    pub fun refreshRateHz(self) -> f32 { MetalUIRenderer.refreshRateHz(nsWindow: self.nsWindow.rawAddress()) }
+
+    /// Native display frame interval in seconds (`1.0 / refreshRateHz()`).
+    pub fun frameInterval(self) -> f64 { 1.0 / (self.refreshRateHz() as f64) }
+
+    /// Live-updates the window's hardware backdrop material, blur radius, and tint.
+    pub fun setWindowStyle(self, _ style: WindowStyle) {
+        if !self.isValid() { return }
+        self.backdrop.apply(style, nsWindow: self.nsWindow.rawAddress(), contentLayer: self.layer.rawAddress())
+    }
+
+    /// Packs `Framebuffer` (`0xRRGGBBAA`) into a CoreGraphics-owned `CGBitmapContext` (COW immutable
+    /// `CGImage`) and presents onto `CALayer.contents` (100% CPU, ZERO Metal!).
+    pub fun presentFramebuffer(self, _ fb: Framebuffer) -> bool {
+        if !self.isValid() || fb.width == 0 || fb.height == 0 { return false }
+        let pool: AutoreleaseScope = AutoreleaseScope.push()
+        defer { pool.pop() }
+        let ctx: u64 = CGBitmapContextCreate(0, fb.width as usize, fb.height as usize, 8, (fb.width as usize) * 4, self.colorSpace, 1)
+        if ctx == 0 { return false }
+        let dst: u64 = CGBitmapContextGetData(ctx)
+        if dst == 0 {
+            CGContextRelease(ctx)
+            return false
+        }
+        let count: u64 = (fb.width as u64) *% (fb.height as u64)
+        let srcPix: u64 = fb.rawPixels()
+        for i in 0..(count as usize) {
+            let p: u32 = UnsafeRawBuffer.load<u32>(srcPix, at: i as u64)
+            let a: u32 = p & 255
+            if a == 255 {
+                let packed: u32 = 0xFF00_0000 | (((p >> 8) & 255) << 16) | (((p >> 16) & 255) << 8) | ((p >> 24) & 255)
+                UnsafeRawBuffer.store<u32>(dst, at: i as u64, packed)
+            } else if a == 0 {
+                UnsafeRawBuffer.store<u32>(dst, at: i as u64, 0)
+            } else {
+                let r: u32 = (((p >> 24) & 255) *% a +% 128) >> 8
+                let g: u32 = (((p >> 16) & 255) *% a +% 128) >> 8
+                let b: u32 = (((p >> 8) & 255) *% a +% 128) >> 8
+                UnsafeRawBuffer.store<u32>(dst, at: i as u64, (a << 24) | (b << 16) | (g << 8) | r)
+            }
+        }
+        let img: u64 = CGBitmapContextCreateImage(ctx)
+        CGContextRelease(ctx)
+        if img == 0 { return false }
+        self.layer.callVoidUInt("setContents:", img)
+        CGImageRelease(img)
+        true
+    }
+
+    /// Waits up to `timeoutSeconds` in AppKit's event loop, invoking `onResize` synchronously during live resize.
+    pub fun waitEventLive(self, timeoutSeconds: f64, _ onResize: () -> void) -> UIEvent {
+        if !self.isValid() { return UIEvent.none() }
+        let pool: AutoreleaseScope = AutoreleaseScope.push()
+        defer { pool.pop() }
+        let finitePos: bool = (timeoutSeconds - timeoutSeconds) == 0.0 && timeoutSeconds > 0.0
+        let safeTimeout: f64 = finitePos ? (timeoutSeconds > 60.0 ? 60.0 : timeoutSeconds) : 0.0
+        let untilDate: ObjCObject = safeTimeout > 0.0
+            ? ObjCRuntime.lookupClass("NSDate", image: .foundation).sendWithFloat1("dateWithTimeIntervalSinceNow:", safeTimeout)
+            : ObjCObject.null()
+        let event: ObjCObject = self.app.send4UInt(
+            "nextEventMatchingMask:untilDate:inMode:dequeue:",
+            0xFFFF_FFFF_FFFF_FFFF, untilDate.rawAddress(), self.runLoopMode.rawAddress(), 1
+        )
+        if event.isNull() {
+            return self.isOpen() ? UIEvent.none() : UIEvent(kind: EventKind.windowClosed(), x: 0.0, y: 0.0, deltaY: 0.0, keyCode: 0, modifiers: 0)
+        }
+        let nsType: u64 = event.callUInt64("type")
+        let translated: UIEvent = AppKitEvents.translate(
+            event: event.rawAddress(), nsWindow: self.nsWindow.rawAddress(), nsType: nsType,
+            scratch: self.scratch, size: self.contentSize()
+        )
+        ObjCRuntime.sendEventWithResize(self.app, event, onResize)
+        translated
+    }
+
+    /// Polls one pending event without blocking.
+    pub fun pollEvent(self) -> UIEvent { self.waitEventLive(timeoutSeconds: 0.0) { return } }
+
+    /// Closes the CPU window and releases all AppKit, CoreGraphics, backdrop, and delegate resources.
+    pub fun close(move self) {
+        self.backdrop.release()
+        if self.scratch != 0 {
+            let del: ObjCObject = ObjCObject.fromRaw(UnsafeRawBuffer.load<u64>(self.scratch, at: 11))
+            del.releaseObject()
+            UnsafeRawBuffer.free(self.scratch)
+        }
+        self.runLoopMode.releaseObject()
+        if self.nsWindow.isValid() {
+            self.nsWindow.callVoidUInt("setDelegate:", 0)
+            self.nsWindow.callVoid("close")
+            self.nsWindow.releaseObject()
+        }
+        if self.colorSpace != 0 { CGColorSpaceRelease(self.colorSpace) }
+    }
+}

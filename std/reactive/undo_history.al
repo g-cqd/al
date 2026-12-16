@@ -2,7 +2,7 @@
 /// primary type `UndoHistory`.
 mod al.std.reactive.undo_history
 
-use al.std.ui.render
+use al.std.graphics.render.render
 
 /// Linear 64-step zero-allocation undo/redo history stack for scalar or packed app state (`i64`).
 pub linear struct UndoHistory {

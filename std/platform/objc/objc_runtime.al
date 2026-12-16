@@ -1,0 +1,235 @@
+/// Abysm-grade Objective-C runtime & `dlsym` verifier (`al.std.platform.objc.objc_runtime`) —
+/// primary type `ObjCRuntime`.
+///
+/// Enforces full system-framework path provenance (`/System/Library/Frameworks/<Name>.framework/`),
+/// live method arity + return + argument type-encoding verification (`method_getArgumentType`),
+/// leak-free local `AutoreleaseScope` isolation, obfuscated class/symbol lookup via `DecodedSecret`,
+/// and `effects unsafe` gating on all arbitrary-selector dispatch helpers.
+mod al.std.platform.objc.objc_runtime
+
+use al.std.crypto.obfuscation
+use al.std.platform.objc.objc_object
+
+native fun objc_lookUpClass(_ name: u64) -> u64
+native fun class_getImageName(_ cls: u64) -> u64
+native fun sel_getUid(_ name: u64) -> u64
+native fun class_getInstanceMethod(_ cls: u64, _ sel: u64) -> u64
+native fun class_getClassMethod(_ cls: u64, _ sel: u64) -> u64
+native fun object_getClass(_ obj: u64) -> u64
+native fun method_getTypeEncoding(_ method: u64) -> u64
+native fun method_getNumberOfArguments(_ method: u64) -> u32
+native fun method_getArgumentType(_ method: u64, _ index: u32, _ dst: u64, _ dstLen: u64) -> void
+native fun dlsym(_ handle: u64, _ symbol: u64) -> u64
+
+/// Abysm-grade Objective-C runtime lookup, image provenance, signature verification, and obfuscated FFI.
+pub struct ObjCRuntime {
+    private fun isTypeQualifier(_ b: u8) -> bool {
+        // ObjC type qualifiers: 'r'(114) 'n'(110) 'N'(78) 'o'(111) 'O'(79) 'R'(82) 'V'(86)
+        b == 114 || b == 110 || b == 78 || b == 111 || b == 79 || b == 82 || b == 86
+    }
+
+    private fun isIntegerScalarEncoding(_ b: u8) -> bool {
+        // 'B'(66) 'c'(99) 'C'(67) 's'(115) 'S'(83) 'i'(105) 'I'(73) 'l'(108) 'L'(76) 'q'(113) 'Q'(81)
+        b == 66 || b == 99 || b == 67 || b == 115 || b == 83
+            || b == 105 || b == 73 || b == 108 || b == 76 || b == 113 || b == 81
+    }
+
+    /// Extracts the first non-qualifier type byte from an Objective-C type encoding C-string.
+    pub fun firstEncodingByte(_ encodingPtr: u64) -> u8 spec { effects unsafe } {
+        if encodingPtr == 0 { return 0 }
+        var i: u64 = 0
+        for i < 16 limit 16 {
+            let b: u8 = UnsafeRawBuffer.load<u8>(encodingPtr, at: i)
+            if b == 0 { return 0 }
+            if !ObjCRuntime.isTypeQualifier(b) { return b }
+            i += 1
+        }
+        0
+    }
+
+    private fun pathStartsWith(_ pathPtr: u64, totalLen: u64, prefix: Str, prefixLen: u64) -> bool spec { effects unsafe } {
+        if totalLen < prefixLen { return false }
+        var i: u64 = 0
+        for i < prefixLen limit 128 {
+            if UnsafeRawBuffer.load<u8>(pathPtr, at: i) != UnsafeRawBuffer.stringByte(prefix, at: i) {
+                return false
+            }
+            i += 1
+        }
+        true
+    }
+
+    private fun imageMatchesSystemFramework(_ pathPtr: u64, expected: ObjCImage) -> bool spec { effects unsafe } {
+        let wantsAny: bool = switch expected {
+            case .any { true }
+            default { false }
+        }
+        if wantsAny { return true }
+        if pathPtr == 0 { return false }
+        // Measure NUL-terminated path length; fail closed if >= 512 bytes (no truncation spoofing).
+        var len: u64 = 0
+        var hitNul: bool = false
+        for len < 512 limit 512 {
+            if UnsafeRawBuffer.load<u8>(pathPtr, at: len) == 0 {
+                hitNul = true
+                break
+            }
+            len += 1
+        }
+        if !hitNul { return false }
+        switch expected {
+            case .any { true }
+            case .appKit {
+                ObjCRuntime.pathStartsWith(pathPtr, totalLen: len, prefix: "/System/Library/Frameworks/AppKit.framework/", prefixLen: 44)
+            }
+            case .foundation {
+                ObjCRuntime.pathStartsWith(pathPtr, totalLen: len, prefix: "/System/Library/Frameworks/Foundation.framework/", prefixLen: 48)
+            }
+            case .quartzCore {
+                ObjCRuntime.pathStartsWith(pathPtr, totalLen: len, prefix: "/System/Library/Frameworks/QuartzCore.framework/", prefixLen: 48)
+            }
+            case .coreGraphics {
+                ObjCRuntime.pathStartsWith(pathPtr, totalLen: len, prefix: "/System/Library/Frameworks/CoreGraphics.framework/", prefixLen: 50)
+            }
+            case .metal {
+                ObjCRuntime.pathStartsWith(pathPtr, totalLen: len, prefix: "/System/Library/Frameworks/Metal.framework/", prefixLen: 43)
+            }
+            case .uiKit {
+                ObjCRuntime.pathStartsWith(pathPtr, totalLen: len, prefix: "/System/Library/Frameworks/UIKit.framework/", prefixLen: 43)
+                    || ObjCRuntime.pathStartsWith(pathPtr, totalLen: len, prefix: "/System/Library/PrivateFrameworks/UIKitCore.framework/", prefixLen: 54)
+            }
+        }
+    }
+
+    /// Resolves an Objective-C class and verifies its defining system framework path (`ObjCImage`).
+    pub fun lookupClass(_ name: Str, image: ObjCImage = .any) -> ObjCClass {
+        let raw: u64 = ObjC.cls(name)
+        if raw == 0 { return ObjCClass.missing() }
+        if !ObjCRuntime.imageMatchesSystemFramework(class_getImageName(raw), expected: image) {
+            return ObjCClass.missing()
+        }
+        ObjCClass.fromRaw(raw)
+    }
+
+    /// Resolves an Objective-C class from an obfuscated byte span, wiping plaintext immediately.
+    pub fun lookupClassObfuscated(_ encoded: Span<u8>, key: u64, image: ObjCImage = .any) -> ObjCClass {
+        let secret: DecodedSecret = DecodedSecret.decode(encoded, key: key)
+        defer { secret.release() }
+        if !secret.isValid() { return ObjCClass.missing() }
+        let raw: u64 = objc_lookUpClass(secret.cStringAddress())
+        if raw == 0 { return ObjCClass.missing() }
+        if !ObjCRuntime.imageMatchesSystemFramework(class_getImageName(raw), expected: image) {
+            return ObjCClass.missing()
+        }
+        ObjCClass.fromRaw(raw)
+    }
+
+    /// Resolves a Darwin C symbol from an obfuscated span via `dlsym(RTLD_DEFAULT = -2)`, wiping plaintext immediately.
+    /// Note: `0xFFFF_FFFF_FFFF_FFFE` is Darwin's `RTLD_DEFAULT` (`(void*)-2`); Linux uses `NULL`.
+    pub fun resolveObfuscatedSymbol(_ encoded: Span<u8>, key: u64) -> u64 spec { effects unsafe } {
+        let secret: DecodedSecret = DecodedSecret.decode(encoded, key: key)
+        defer { secret.release() }
+        if !secret.isValid() { return 0 }
+        let darwinRtldDefault: u64 = 0xFFFF_FFFF_FFFF_FFFE
+        dlsym(darwinRtldDefault, secret.cStringAddress())
+    }
+
+    /// Creates an autoreleased `NSString` wrapped in an `ObjCObject` (`effects unsafe`).
+    pub fun nsString(_ text: Str) -> ObjCObject spec { effects unsafe } {
+        ObjCObject.fromRaw(ObjC.nsstring(text))
+    }
+
+    /// Acquires the system default Metal GPU device (`MTLCreateSystemDefaultDevice`, `effects unsafe`).
+    pub fun metalDevice() -> ObjCObject spec { effects unsafe } {
+        ObjCObject.fromRaw(ObjC.metalDevice())
+    }
+
+    /// Attaches the synchronous live-resize AppKit window delegate (`effects unsafe`).
+    pub fun attachResizeDelegate(_ window: ObjCObject) -> ObjCObject spec { effects unsafe } {
+        if window.isNull() { return ObjCObject.null() }
+        ObjCObject.fromRaw(ObjC.attachResizeDelegate(window.rawAddress()))
+    }
+
+    /// Dispatches an AppKit `NSEvent` while invoking `onResize` synchronously during live resize (`effects unsafe`).
+    pub fun sendEventWithResize(_ app: ObjCObject, _ event: ObjCObject, _ onResize: () -> void)
+    spec { effects unsafe } {
+        if app.isNull() || event.isNull() { return }
+        ObjC.sendEventWithResize(app.rawAddress(), event.rawAddress(), onResize)
+    }
+
+    private fun resolveMethod(_ cls: u64, selector: Str, isClassMethod: bool) -> u64 spec { effects unsafe } {
+        if cls == 0 { return 0 }
+        let pool: AutoreleaseScope = AutoreleaseScope.push()
+        defer { pool.pop() }
+        let selObj: u64 = ObjC.nsstring(selector)
+        if selObj == 0 { return 0 }
+        let utf8: u64 = ObjC.msg0(selObj, "UTF8String")
+        if utf8 == 0 { return 0 }
+        let sel: u64 = sel_getUid(utf8)
+        if sel == 0 { return 0 }
+        isClassMethod ? class_getClassMethod(cls, sel) : class_getInstanceMethod(cls, sel)
+    }
+
+    private fun firstArgEncodingByte(_ method: u64, index: u32) -> u8 spec { effects unsafe } {
+        let buf: u64 = UnsafeRawBuffer.alloc(bytes: 32)
+        if buf == 0 { return 0 }
+        defer { UnsafeRawBuffer.free(buf) }
+        UnsafeRawBuffer.store<u8>(buf, at: 0, 0)
+        method_getArgumentType(method, index, buf, 32)
+        ObjCRuntime.firstEncodingByte(buf)
+    }
+
+    /// Abysm live signature & arity verifier: checks selector existence, argument count, return encoding,
+    /// and (when `arg0Kind != 0`) argument 2's exact type encoding (`1` = integer scalar, `2` = `'@'` object).
+    pub fun verifyMethod(
+        _ cls: u64,
+        selector: Str,
+        isClassMethod: bool,
+        expectedArgs: u32,
+        expectedReturn: u8,
+        arg0Kind: u32 = 0
+    ) -> bool spec { effects unsafe } {
+        let method: u64 = ObjCRuntime.resolveMethod(cls, selector: selector, isClassMethod: isClassMethod)
+        if method == 0 { return false }
+        if method_getNumberOfArguments(method) != expectedArgs + 2 { return false }
+        if expectedReturn != 0 && ObjCRuntime.firstEncodingByte(method_getTypeEncoding(method)) != expectedReturn {
+            return false
+        }
+        if arg0Kind == 0 { return true }
+        let a2: u8 = ObjCRuntime.firstArgEncodingByte(method, index: 2)
+        if arg0Kind == 1 { return ObjCRuntime.isIntegerScalarEncoding(a2) }
+        if arg0Kind == 2 { return a2 == 64 }
+        false
+    }
+
+    /// Signature-verified 1-integer `void` setter (Abysm guard: verifies return `'v'` AND integer scalar arg!).
+    pub fun setUIntIfSupported(_ object: ObjCObject, selector: Str, value: u64) -> bool spec { effects unsafe } {
+        if object.isNull() { return false }
+        let cls: u64 = object_getClass(object.rawAddress())
+        if !ObjCRuntime.verifyMethod(cls, selector: selector, isClassMethod: false, expectedArgs: 1, expectedReturn: 118, arg0Kind: 1) {
+            return false
+        }
+        object.callVoidUInt(selector, value)
+        true
+    }
+
+    /// Signature-verified 1-object `void` setter (Abysm guard: verifies return `'v'` AND `'@'` object arg!).
+    pub fun setObjectIfSupported(_ object: ObjCObject, selector: Str, value: ObjCObject) -> bool spec { effects unsafe } {
+        if object.isNull() { return false }
+        let cls: u64 = object_getClass(object.rawAddress())
+        if !ObjCRuntime.verifyMethod(cls, selector: selector, isClassMethod: false, expectedArgs: 1, expectedReturn: 118, arg0Kind: 2) {
+            return false
+        }
+        object.callVoidObject(selector, value)
+        true
+    }
+
+    /// Signature-verified 0-argument class getter returning an `ObjCObject` (`'@'`, `effects unsafe`).
+    pub fun classObjectIfSupported(_ cls: ObjCClass, selector: Str) -> ObjCObject spec { effects unsafe } {
+        if !cls.isValid() { return ObjCObject.null() }
+        if !ObjCRuntime.verifyMethod(cls.rawAddress(), selector: selector, isClassMethod: true, expectedArgs: 0, expectedReturn: 64, arg0Kind: 0) {
+            return ObjCObject.null()
+        }
+        cls.send0(selector)
+    }
+}

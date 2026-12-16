@@ -12,16 +12,16 @@
 ///   `al run examples/ui_command_studio.al`
 mod examples.ui_command_studio
 
-use al.std.ui.app
-use al.std.ui.components
-use al.std.ui.controls
-use al.std.ui.dsl
-use al.std.ui.reactive
+use al.std.ui.dsl.app
+use al.std.ui.controls.components
+use al.std.ui.controls.controls
+use al.std.ui.dsl.dsl
+use al.std.ui.motion.reactive
 use al.std.reactive.undo_history
-use al.std.ui.text_field
-use al.std.ui.theme
-use al.std.ui.view
-use al.std.ui.widgets
+use al.std.ui.controls.text_field
+use al.std.ui.core.theme
+use al.std.ui.dsl.view
+use al.std.ui.controls.widgets
 
 private fun gaugesRow(theme: UITheme, cpuAnim: f32, gpuAnim: f32, memAnim: f32) {
     HStack(spacing: 12.0) {

@@ -1,0 +1,193 @@
+/// Clip-aware Z-order hit-testing and DisplayList painting for `al.std.ui.core.arena`'s `UIScene`.
+///
+/// Features CoreGraphics / Zed GPUI 4-bin horizontal subpixel glyph quantization, multi-line
+/// word-wrapping & underline decoration (via `UITextRenderer`), analytical SDF circular progress
+/// gauges (`UINodeKind.gauge()`), hierarchical `.opacity()`, and scroll-container hit-testing.
+mod al.std.ui.core.paint
+
+use al.std.ui.core.arena
+use al.std.ui.core.engine
+use al.std.math.float_math
+use al.std.math.geometry
+use al.std.ui.core.interaction
+use al.std.graphics.render.render
+use al.std.ui.core.text_render
+
+/// Clip-aware Z-order hit-tester and `DisplayList` emitter for `UIScene`.
+pub struct UISceneEngine {
+    /// Runs bounded iterative layout on `scene` inside `size` (`O(N)`).
+    pub fun layout(_ scene: UIScene, size: Size) -> u32 {
+        UISceneLayout.layout(scene, size: size)
+    }
+
+    private fun hitTestNode(_ header: u64, _ idx: u32, x: f32, y: f32, scrollOnly: bool) -> u32
+    spec { effects unsafe } {
+        let hid: u32 = UISceneStore.loadU32(header, idx, UIColumn.hitID())
+        if hid == 0 || (UISceneStore.loadU32(header, idx, UIColumn.flags()) & 18) != 0 { return 0 }
+        let isScroll: bool = UISceneStore.loadU32(header, idx, UIColumn.kind()) == UINodeKind.scrollView()
+        if scrollOnly != isScroll { return 0 }
+        let cHi: u64 = UnsafeRawBuffer.load<u64>(header, at: 1)
+        let cx0: f32 = UISceneStore.loadF32(header, idx, UIColumn.clipX())
+        let cy0: f32 = UISceneStore.loadF32(header, idx, UIColumn.clipY())
+        let cx1: f32 = UnsafeRawBuffer.load<f32>(cHi, at: (idx as u64) * 2)
+        let cy1: f32 = UnsafeRawBuffer.load<f32>(cHi, at: (idx as u64) * 2 + 1)
+        if x < cx0 || x >= cx1 || y < cy0 || y >= cy1 { return 0 }
+        let rect: Rect = Rect(
+            x: UISceneStore.loadF32(header, idx, UIColumn.frameX()),
+            y: UISceneStore.loadF32(header, idx, UIColumn.frameY()),
+            width: UISceneStore.loadF32(header, idx, UIColumn.frameWidth()),
+            height: UISceneStore.loadF32(header, idx, UIColumn.frameHeight())
+        )
+        rect.contains(x: x, y: y) ? hid : 0
+    }
+
+    /// Clip-aware Z-order hit-test: returns the topmost enabled interactive `hitID` at `(x, y)` (or `0`).
+    pub fun hitTest(_ scene: UIScene, x: f32, y: f32) -> u32 {
+        let header: u64 = scene.headerAddress()
+        let count: usize = scene.nodeCount() as usize
+        if header == 0 || count == 0 || !FloatMath.isFinite(x) || !FloatMath.isFinite(y) { return 0 }
+        for rev in 0..count {
+            let hid: u32 = UISceneEngine.hitTestNode(header, (count - 1 - rev) as u32, x: x, y: y, scrollOnly: false)
+            if hid != 0 { return hid }
+        }
+        0
+    }
+
+    /// Clip-aware Z-order scroll hit-test: returns the topmost `ScrollView` `hitID` at `(x, y)` (or `0`).
+    pub fun hitTestScroll(_ scene: UIScene, x: f32, y: f32) -> u32 {
+        let header: u64 = scene.headerAddress()
+        let count: usize = scene.nodeCount() as usize
+        if header == 0 || count == 0 || !FloatMath.isFinite(x) || !FloatMath.isFinite(y) { return 0 }
+        for rev in 0..count {
+            let hid: u32 = UISceneEngine.hitTestNode(header, (count - 1 - rev) as u32, x: x, y: y, scrollOnly: true)
+            if hid != 0 { return hid }
+        }
+        0
+    }
+
+    private fun paintText(_ header: u64, _ idx: u32, _ dl: DisplayList, rect: Rect, opacity: f32)
+    spec { effects unsafe } {
+        let len: u32 = UISceneStore.loadU32(header, idx, UIColumn.textLength())
+        if len == 0 { return }
+        let atlasHdr: u64 = UnsafeRawBuffer.load<u64>(header, at: 14)
+        if atlasHdr != 0 {
+            UITextRenderer.paintTrueType(header, idx, dl, rect: rect, atlasHdr: atlasHdr, len: len, opacity: opacity)
+            return
+        }
+        let off: u32 = UISceneStore.loadU32(header, idx, UIColumn.textOffset())
+        let tCap: u32 = UnsafeRawBuffer.load<u64>(header, at: 5) as u32
+        let tBuf: u64 = UnsafeRawBuffer.load<u64>(header, at: 2)
+        let rawSc: f32 = FloatMath.max(UISceneStore.loadF32(header, idx, UIColumn.fontScale()), 0.5)
+        let hasPt: bool = (UISceneStore.loadU32(header, idx, UIColumn.flags()) & 8) != 0
+        let sc: f32 = hasPt ? FloatMath.max(rawSc / 9.0, 0.5) : rawSc
+        let rawFg: u32 = UISceneStore.loadU32(header, idx, UIColumn.foregroundColor())
+        let fg: u32 = UISceneInput.modulateAlpha(rawFg, opacity: opacity)
+        let align: u32 = UISceneStore.loadU32(header, idx, UIColumn.alignment())
+        let padH: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, idx, UIColumn.padH()))
+        let padV: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, idx, UIColumn.padV()))
+        let textW: f32 = ((len as f32) * 6.0 - 1.0) * sc
+        let innerW: f32 = FloatMath.max(rect.width - 2.0 * padH, 0.0)
+        let innerH: f32 = FloatMath.max(rect.height - 2.0 * padV, 0.0)
+        let baseX: f32 = rect.x + padH + UISceneLayout.alignOffset(innerW, textW, align: align == 3 ? 1 : align)
+        let baseY: f32 = rect.y + padV + FloatMath.max((innerH - 7.0 * sc) * 0.5, 0.0)
+        let lim: usize = len <= 256 ? (len as usize) : 256
+        for k in 0..lim {
+            let pos: u32 = off + (k as u32)
+            if pos >= tCap { break }
+            let byte: u8 = UnsafeRawBuffer.load<u8>(tBuf, at: pos as u64)
+            if byte > 32 && byte < 127 {
+                let _ok: bool = dl.glyph(
+                    Rect(x: baseX + (k as f32) * 6.0 * sc, y: baseY, width: 5.0 * sc, height: 7.0 * sc),
+                    color: fg,
+                    atlasX: ((byte as u32) & 15) * 8,
+                    atlasY: ((byte as u32) >> 4) * 8,
+                    sourceWidth: 5,
+                    sourceHeight: 7
+                )
+            }
+        }
+    }
+
+    private fun paintSurface(
+        _ header: u64, _ i: u32, _ dl: DisplayList, rect: Rect, op: f32, cMode: u32, cExp: f32
+    ) -> u32
+    spec { effects unsafe } {
+        let flags: u32 = UISceneStore.loadU32(header, i, UIColumn.flags())
+        let radius: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, i, UIColumn.cornerRadius()))
+        let bg: u32 = UISceneInput.modulateAlpha(UISceneStore.loadU32(header, i, UIColumn.backgroundColor()), opacity: op)
+        let blur: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, i, UIColumn.shadowBlur()))
+        var drawn: u32 = 0
+        if blur > 0.0 && dl.shadow(
+            Rect(x: rect.x, y: rect.y + 3.0, width: rect.width, height: rect.height),
+            color: UISceneInput.modulateAlpha(0x0000_0055, opacity: op), radius: radius, blur: blur
+        ) {
+            dl.setLastCornerCurve(mode: cMode, exponent: cExp)
+        }
+        if bg != 0 {
+            let bot: u32 = UISceneInput.modulateAlpha(UISceneStore.loadU32(header, i, UIColumn.backgroundBottom()), opacity: op)
+            let ok: bool = (flags & 4) != 0
+            ? dl.gradient(rect, top: bg, bottom: bot, radius: radius)
+            : (radius > 0.0 ? dl.squircle(rect, color: bg, radius: radius) : dl.rect(rect, color: bg, radius: 0.0))
+            if ok && radius > 0.0 { dl.setLastCornerCurve(mode: cMode, exponent: cExp) }
+            drawn = 1
+        }
+        let bw: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, i, UIColumn.borderWidth()))
+        let bc: u32 = UISceneInput.modulateAlpha(UISceneStore.loadU32(header, i, UIColumn.borderColor()), opacity: op)
+        if bw > 0.0 && bc != 0 && dl.border(rect, color: bc, radius: radius, width: bw) {
+            dl.setLastCornerCurve(mode: cMode, exponent: cExp)
+        }
+        drawn
+    }
+
+    private fun paintNode(_ header: u64, _ i: u32, _ dl: DisplayList, rect: Rect) -> u32
+    spec { effects unsafe } {
+        let op: f32 = UISceneStore.loadF32(header, i, UIColumn.opacity())
+        if op <= 0.001 { return 0 }
+        if UISceneStore.loadU32(header, i, UIColumn.kind()) == UINodeKind.gauge() {
+            let frac: f32 = UISceneStore.loadF32(header, i, UIColumn.spacing())
+            let thick: f32 = UISceneStore.loadF32(header, i, UIColumn.borderWidth())
+            let act: u32 = UISceneInput.modulateAlpha(
+                UISceneStore.loadU32(header, i, UIColumn.foregroundColor()), opacity: op
+            )
+            let trk: u32 = UISceneInput.modulateAlpha(
+                UISceneStore.loadU32(header, i, UIColumn.backgroundColor()), opacity: op
+            )
+            return dl.arc(rect, fraction: frac, thickness: thick, activeColor: act, trackColor: trk) ? 1 : 0
+        }
+        let flags: u32 = UISceneStore.loadU32(header, i, UIColumn.flags())
+        let cMode: u32 = (flags & 256) != 0 ? 1 : ((flags & 512) != 0 ? 2 : 0)
+        let cExp: f32 = UISceneStore.loadF32(header, i, UIColumn.cornerExponent())
+        let drawn: u32 = UISceneEngine.paintSurface(header, i, dl, rect: rect, op: op, cMode: cMode, cExp: cExp)
+        UISceneEngine.paintText(header, i, dl, rect: rect, opacity: op)
+        drawn
+    }
+
+    /// Emits the entire laid-out `UIScene` into `displayList` with exact scissor clipping (`O(N)`).
+    pub fun paint(_ scene: UIScene, _ dl: DisplayList, size: Size) -> u32 {
+        let header: u64 = scene.headerAddress()
+        let count: usize = scene.nodeCount() as usize
+        let rw: f32 = UISceneLayout.clampExtent(size.width)
+        let rh: f32 = UISceneLayout.clampExtent(size.height)
+        dl.reset(width: rw, height: rh)
+        if header == 0 || count == 0 { return 0 }
+        let cHi: u64 = UnsafeRawBuffer.load<u64>(header, at: 1)
+        var drawn: u32 = 0
+        for idx in 0..count {
+            let i: u32 = idx as u32
+            if UISceneLayout.isHidden(header, i) { continue }
+            let fx: f32 = UISceneStore.loadF32(header, i, UIColumn.frameX())
+            let fy: f32 = UISceneStore.loadF32(header, i, UIColumn.frameY())
+            let fw: f32 = UISceneStore.loadF32(header, i, UIColumn.frameWidth())
+            let fh: f32 = UISceneStore.loadF32(header, i, UIColumn.frameHeight())
+            let cx0: f32 = UISceneStore.loadF32(header, i, UIColumn.clipX())
+            let cy0: f32 = UISceneStore.loadF32(header, i, UIColumn.clipY())
+            let cx1: f32 = UnsafeRawBuffer.load<f32>(cHi, at: (i as u64) * 2)
+            let cy1: f32 = UnsafeRawBuffer.load<f32>(cHi, at: (i as u64) * 2 + 1)
+            if fw <= 0.0 || fh <= 0.0 || cx1 <= cx0 || cy1 <= cy0 { continue }
+            dl.pushClip(Rect(x: cx0, y: cy0, width: cx1 - cx0, height: cy1 - cy0))
+            drawn = drawn +% UISceneEngine.paintNode(header, i, dl, rect: Rect(x: fx, y: fy, width: fw, height: fh))
+            dl.popClip()
+        }
+        drawn
+    }
+}

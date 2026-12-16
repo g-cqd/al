@@ -15,36 +15,36 @@ struct StdlibUICoreFontTests {
 
     private static let splitUIModules: [String] = [
         "std/crypto/obfuscation.al",
-        "std/ui/objc_object.al",
-        "std/ui/objc_runtime.al",
-        "std/ui/appkit_events.al",
-        "std/ui/window_style.al",
-        "std/ui/glass_style.al",
-        "std/ui/sfnt_tables.al",
-        "std/ui/font_name.al",
-        "std/ui/font_scratch.al",
-        "std/ui/font_contour.al",
-        "std/ui/font_draw.al",
-        "std/ui/utf8_decoder.al",
-        "std/ui/signed_distance.al",
+        "std/platform/objc/objc_object.al",
+        "std/platform/objc/objc_runtime.al",
+        "std/ui/window/appkit_events.al",
+        "std/graphics/render/window_style.al",
+        "std/graphics/render/glass_style.al",
+        "std/graphics/font/sfnt_tables.al",
+        "std/graphics/font/font_name.al",
+        "std/graphics/font/font_scratch.al",
+        "std/graphics/font/font_contour.al",
+        "std/graphics/font/font_draw.al",
+        "std/graphics/font/utf8_decoder.al",
+        "std/graphics/sdf/signed_distance.al",
         "std/reactive/undo_history.al",
-        "std/ui/transition_identity.al",
-        "std/ui/transition_shape.al",
-        "std/ui/symbol_transition.al",
-        "std/ui/platform_kit.al",
-        "std/ui/environment.al",
-        "std/ui/kit_bridge.al",
-        "std/ui/scene_dsl.al"
+        "std/ui/motion/transition_identity.al",
+        "std/ui/motion/transition_shape.al",
+        "std/ui/motion/symbol_transition.al",
+        "std/ui/window/platform_kit.al",
+        "std/ui/dsl/environment.al",
+        "std/ui/dsl/kit_bridge.al",
+        "std/ui/dsl/scene_dsl.al"
     ]
 
     private static let u1TransitionModules: [String] = [
         "std/crypto/obfuscation.al",
-        "std/ui/transition_identity.al",
-        "std/ui/transition_shape.al",
-        "std/ui/symbol_transition.al",
-        "std/ui/platform_kit.al",
-        "std/ui/environment.al",
-        "std/ui/scene_dsl.al"
+        "std/ui/motion/transition_identity.al",
+        "std/ui/motion/transition_shape.al",
+        "std/ui/motion/symbol_transition.al",
+        "std/ui/window/platform_kit.al",
+        "std/ui/dsl/environment.al",
+        "std/ui/dsl/scene_dsl.al"
     ]
 
     @Test("All split single-primary-type & U1 std/ui modules pass strict AlLinter, Checker, and FormalSAT Verifier")
@@ -80,10 +80,10 @@ struct StdlibUICoreFontTests {
         // alongside transition_shape (Interpolatable) and scene_dsl must check cleanly with zero collision.
         let combinedProbe = """
             mod probe.rt22_combined
-            use al.std.ui.transition_identity
-            use al.std.ui.transition_shape
-            use al.std.ui.symbol_transition
-            use al.std.ui.scene_dsl
+            use al.std.ui.motion.transition_identity
+            use al.std.ui.motion.transition_shape
+            use al.std.ui.motion.symbol_transition
+            use al.std.ui.dsl.scene_dsl
             pub fun main() -> i32 {
                 let _g: WindowGroup = WindowGroup().liquidGlass(.regular)
                 0
@@ -100,8 +100,8 @@ struct StdlibUICoreFontTests {
                 "send1UInt",
                 """
                 mod probe.rt24_send1
-                use al.std.ui.objc_object
-                use al.std.ui.objc_runtime
+                use al.std.platform.objc.objc_object
+                use al.std.platform.objc.objc_runtime
                 pub fun main() -> i32 {
                     let cls: ObjCClass = ObjCRuntime.lookupClass("NSString", image: .foundation)
                     let _s: ObjCObject = cls.send1UInt("stringWithUTF8String:", 0x4141)
@@ -113,8 +113,8 @@ struct StdlibUICoreFontTests {
                 "releaseObject",
                 """
                 mod probe.rt24_uaf
-                use al.std.ui.objc_object
-                use al.std.ui.objc_runtime
+                use al.std.platform.objc.objc_object
+                use al.std.platform.objc.objc_runtime
                 pub fun main() -> i32 {
                     let obj: ObjCObject = ObjCRuntime.lookupClass("NSObject").allocInit()
                     obj.releaseObject()
@@ -126,8 +126,8 @@ struct StdlibUICoreFontTests {
                 "setUIntIfSupported",
                 """
                 mod probe.rt24_setuint
-                use al.std.ui.objc_object
-                use al.std.ui.objc_runtime
+                use al.std.platform.objc.objc_object
+                use al.std.platform.objc.objc_runtime
                 pub fun main() -> i32 {
                     let _ok: bool = ObjCRuntime.setUIntIfSupported(ObjCObject.null(), selector: "addObject:", value: 1)
                     0
@@ -147,9 +147,9 @@ struct StdlibUICoreFontTests {
         // RT-17 CRITICAL-1: Calling data.release() after FontFace.parse(move data) must be rejected at compile time.
         let uafProbe = """
             mod probe.rt17_uaf
-            use al.std.ui.font_io
-            use al.std.ui.font
-            use al.std.ui.font_raster
+            use al.std.graphics.font.font_io
+            use al.std.graphics.font.font
+            use al.std.graphics.font.font_raster
             pub fun main() -> i32 {
                 let data: FontData = do { try FontCatalog.load(.system) } catch _ { return 1 }
                 let face: FontFace = do { try FontFace.parse(move data) } catch _ { return 2 }
@@ -166,10 +166,10 @@ struct StdlibUICoreFontTests {
         // RT-17 HIGH-4 + HIGH-5 runtime invariants: distinct 24px vs 25px keys + strict UTF-8 decoding.
         let runtimeProbe = """
             mod probe.rt17_runtime
-            use al.std.ui.font_io
-            use al.std.ui.font
-            use al.std.ui.font_raster
-            use al.std.ui.utf8_decoder
+            use al.std.graphics.font.font_io
+            use al.std.graphics.font.font
+            use al.std.graphics.font.font_raster
+            use al.std.graphics.font.utf8_decoder
             suite "RT-17 runtime" {
                 throws test "distinct 24px/25px atlas slots and strict UTF-8 rejection" {
                     let data: FontData = try FontCatalog.load(.system)

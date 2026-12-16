@@ -116,7 +116,8 @@ struct AlDocExampleTests {
         // under `safe` policy (zero SIGSEGV via `GlyphAtlas.populateRGBA8Raw(destinationPointer: 0x4141_4141)`!).
         let importedUnsafe = AlDocExample(
             line: 1,
-            code: "use al.std.ui.glyph\nGlyphAtlas.populateRGBA8Raw(destinationPointer: 0x4141_4141)\ntrue",
+            code:
+                "use al.std.graphics.render.glyph\nGlyphAtlas.populateRGBA8Raw(destinationPointer: 0x4141_4141)\ntrue",
             noRun: false,
             ignore: false,
             ownerHint: "f"

@@ -12,14 +12,14 @@
 ///   `al run examples/ui_workspace_app.al`
 mod examples.ui_workspace_app
 
-use al.std.ui.app
-use al.std.ui.components
-use al.std.ui.controls
-use al.std.ui.dsl
-use al.std.ui.platform
-use al.std.ui.text_field
-use al.std.ui.theme
-use al.std.ui.view
+use al.std.ui.dsl.app
+use al.std.ui.controls.components
+use al.std.ui.controls.controls
+use al.std.ui.dsl.dsl
+use al.std.ui.window.platform
+use al.std.ui.controls.text_field
+use al.std.ui.core.theme
+use al.std.ui.dsl.view
 
 private fun noteTitle(_ i: i32) -> Str {
     if i == 0 { return "macOS Metal + CoreAnimation Pipeline" }

@@ -10,17 +10,17 @@
 ///   `al run examples/ui_font_showcase.al`
 mod examples.ui_font_showcase
 
-use al.std.ui.arena
-use al.std.ui.dsl
-use al.std.ui.font
-use al.std.ui.font_io
-use al.std.ui.font_raster
+use al.std.ui.core.arena
+use al.std.ui.dsl.dsl
+use al.std.graphics.font.font
+use al.std.graphics.font.font_io
+use al.std.graphics.font.font_raster
 use al.std.math.geometry
-use al.std.ui.input
-use al.std.ui.paint
-use al.std.ui.render
-use al.std.ui.view
-use al.std.ui.window
+use al.std.ui.core.input
+use al.std.ui.core.paint
+use al.std.graphics.render.render
+use al.std.ui.dsl.view
+use al.std.ui.window.window
 
 private fun fontTab(_ title: Str, index: i32, mut activeFont: i32, mut fontChanged: bool) {
     let selected: bool = activeFont == index

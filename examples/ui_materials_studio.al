@@ -4,19 +4,19 @@
 /// with crisp 2x Retina settle, and Sunset-style hardware WindowServer blur (`CGSSetWindowBackgroundBlurRadius`).
 mod examples.ui_materials_studio
 
-use al.std.ui.concentric
-use al.std.ui.cpu_backdrop
-use al.std.ui.cpu_window
+use al.std.ui.core.concentric
+use al.std.graphics.render.cpu_backdrop
+use al.std.ui.window.cpu_window
 use al.std.math.float_math
-use al.std.ui.font
-use al.std.ui.font_io
-use al.std.ui.font_raster
+use al.std.graphics.font.font
+use al.std.graphics.font.font_io
+use al.std.graphics.font.font_raster
 use al.std.math.geometry
-use al.std.ui.input
-use al.std.ui.material
-use al.std.ui.raster
-use al.std.ui.render
-use al.std.ui.window_style
+use al.std.ui.core.input
+use al.std.graphics.render.material
+use al.std.graphics.render.raster
+use al.std.graphics.render.render
+use al.std.graphics.render.window_style
 
 private linear struct StageCache {
     let meta: u64

@@ -9,18 +9,18 @@
 ///   `al run examples/ui_calculator.al`
 mod examples.ui_calculator
 
-use al.std.ui.animation
-use al.std.ui.arena
-use al.std.ui.dsl
-use al.std.ui.font
-use al.std.ui.font_io
-use al.std.ui.font_raster
+use al.std.ui.motion.animation
+use al.std.ui.core.arena
+use al.std.ui.dsl.dsl
+use al.std.graphics.font.font
+use al.std.graphics.font.font_io
+use al.std.graphics.font.font_raster
 use al.std.math.geometry
-use al.std.ui.input
-use al.std.ui.paint
-use al.std.ui.render
-use al.std.ui.view
-use al.std.ui.window
+use al.std.ui.core.input
+use al.std.ui.core.paint
+use al.std.graphics.render.render
+use al.std.ui.dsl.view
+use al.std.ui.window.window
 use examples.calc_engine
 
 private fun opSymbol(_ op: u32) -> Str {

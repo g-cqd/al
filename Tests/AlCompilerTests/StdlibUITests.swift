@@ -18,43 +18,43 @@ struct StdlibUITests {
     private static let headlessModules: [String] = [
         "std/math/float_math.al",
         "std/math/geometry.al",
-        "std/ui/animation.al",
-        "std/ui/protocols.al",
-        "std/ui/render.al",
-        "std/ui/glyph.al",
-        "std/ui/raster.al",
-        "std/ui/input.al",
-        "std/ui/layout.al",
-        "std/ui/font.al",
-        "std/ui/font_gpos.al",
-        "std/ui/text_layout.al",
-        "std/ui/concentric.al",
-        "std/ui/scroll_physics.al",
-        "std/ui/material.al",
-        "std/ui/render_backend.al",
-        "std/ui/unicode_map.al",
-        "std/ui/dsl.al",
+        "std/ui/motion/animation.al",
+        "std/graphics/render/protocols.al",
+        "std/graphics/render/render.al",
+        "std/graphics/render/glyph.al",
+        "std/graphics/render/raster.al",
+        "std/ui/core/input.al",
+        "std/ui/core/layout.al",
+        "std/graphics/font/font.al",
+        "std/graphics/font/font_gpos.al",
+        "std/graphics/font/text_layout.al",
+        "std/ui/core/concentric.al",
+        "std/ui/motion/scroll_physics.al",
+        "std/graphics/render/material.al",
+        "std/ui/window/render_backend.al",
+        "std/graphics/font/unicode_map.al",
+        "std/ui/dsl/dsl.al",
         "examples/calc_engine.al"
     ]
 
     private static let allUIModules: [String] =
         headlessModules + [
-            "std/ui/scroll_metrics.al",
-            "std/ui/window_backdrop.al",
-            "std/ui/cpu_blur.al",
-            "std/ui/cpu_backdrop.al",
-            "std/ui/cpu_window.al",
-            "std/ui/font_io.al",
-            "std/ui/font_outline.al",
-            "std/ui/font_scanline.al",
-            "std/ui/font_raster.al",
-            "std/ui/font_discovery.al",
-            "std/ui/arena.al",
-            "std/ui/engine.al",
-            "std/ui/paint.al",
-            "std/ui/view.al",
-            "std/ui/metal_renderer.al",
-            "std/ui/window.al",
+            "std/ui/motion/scroll_metrics.al",
+            "std/ui/window/window_backdrop.al",
+            "std/graphics/render/cpu_blur.al",
+            "std/graphics/render/cpu_backdrop.al",
+            "std/ui/window/cpu_window.al",
+            "std/graphics/font/font_io.al",
+            "std/graphics/font/font_outline.al",
+            "std/graphics/font/font_scanline.al",
+            "std/graphics/font/font_raster.al",
+            "std/graphics/font/font_discovery.al",
+            "std/ui/core/arena.al",
+            "std/ui/core/engine.al",
+            "std/ui/core/paint.al",
+            "std/ui/dsl/view.al",
+            "std/graphics/render/metal_renderer.al",
+            "std/ui/window/window.al",
             "examples/ui_window.al",
             "examples/ui_calculator.al",
             "examples/ui_font_showcase.al",
@@ -130,7 +130,7 @@ struct StdlibUITests {
             "safe calling GlyphAtlas.populateRGBA8Raw",
             """
             mod probe.rt13_glyph
-            use al.std.ui.glyph
+            use al.std.graphics.render.glyph
             pub fun main() -> i32 {
                 GlyphAtlas.populateRGBA8Raw(destinationPointer: 0x4141_4141)
                 0
@@ -142,7 +142,7 @@ struct StdlibUITests {
             "safe calling MetalUIRenderer.releaseHandles",
             """
             mod probe.rt13_metal
-            use al.std.ui.metal_renderer
+            use al.std.graphics.render.metal_renderer
             pub fun main() -> i32 {
                 MetalUIRenderer.releaseHandles(
                     device: 0x4141_4141, queue: 0, pipeline: 0, atlasBuffer: 0, atlasTexture: 0, commandBuffer: 0
@@ -156,7 +156,7 @@ struct StdlibUITests {
             "safe calling allocateZeroed",
             """
             mod probe.rt13_alloc
-            use al.std.ui.render
+            use al.std.graphics.render.render
             pub fun main() -> i32 {
                 let _p: u64 = allocateZeroed(16, stride: 4)
                 0
@@ -168,7 +168,7 @@ struct StdlibUITests {
             "safe forging Framebuffer(pixels:) memberwise",
             """
             mod probe.rt13_ctor
-            use al.std.ui.raster
+            use al.std.graphics.render.raster
             pub fun main() -> i32 {
                 let fake: Framebuffer = Framebuffer(pixels: 0x4141_4141, width: 10, height: 10)
                 fake.clear(0)
@@ -182,7 +182,7 @@ struct StdlibUITests {
             "proven calling effects-unsafe inside unsafe block without signature effect",
             """
             proven mod probe.rt13_proven
-            use al.std.ui.glyph
+            use al.std.graphics.render.glyph
             pub fun main() -> i32 {
                 unsafe { GlyphAtlas.populateRGBA8Raw(destinationPointer: 0x4141_4141) }
                 0
@@ -194,7 +194,7 @@ struct StdlibUITests {
             "sealed calling effects-unsafe",
             """
             sealed mod probe.rt13_sealed
-            use al.std.ui.glyph
+            use al.std.graphics.render.glyph
             pub fun main() -> i32 {
                 GlyphAtlas.populateRGBA8Raw(destinationPointer: 0x4141_4141)
                 0
@@ -228,8 +228,8 @@ struct StdlibUITests {
         let src = """
             mod probe.rt13_overflow
             use al.std.math.geometry
-            use al.std.ui.render
-            use al.std.ui.raster
+            use al.std.graphics.render.render
+            use al.std.graphics.render.raster
 
             pub fun sqrtPair(_ a: f32, _ b: f64) -> f64 {
                 (Math.sqrt32(a) as f64) + Math.sqrt64(b)

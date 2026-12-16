@@ -1,0 +1,166 @@
+/// Native macOS Window Backdrop & Hardware WindowServer Blur Host (`al.std.ui.window.window_backdrop`) —
+/// built on `al.std.platform.objc.objc_runtime` (`Abysm`-grade image-verified class lookup, signature-verified
+/// macOS 26 `NSGlassEffectView` setters, and linear `AutoreleaseScope`).
+mod al.std.ui.window.window_backdrop
+
+use al.std.math.float_math
+use al.std.platform.objc.objc_object
+use al.std.platform.objc.objc_runtime
+use al.std.graphics.render.render
+use al.std.graphics.render.window_style
+
+native fun CGColorCreateSRGB(_ r: f64, _ g: f64, _ b: f64, _ a: f64) -> u64
+native fun CGColorRelease(_ color: u64) -> void
+native fun CGSMainConnectionID() -> u32
+native fun CGSSetWindowBackgroundBlurRadius(_ conn: u32, _ wid: u32, _ radius: i32) -> i32
+
+/// Linear handle tracking installed macOS behind-window backdrop subviews (`NSVisualEffectView` /
+/// `NSGlassEffectView` / tint overlay) + hardware WindowServer blur radius for any `NSWindow`.
+pub linear struct WindowBackdropHost {
+    let slots: u64
+
+    /// Allocates an empty backdrop tracker (`slots`: `0=backdropView, 1=tintView`).
+    pub init() { Self(slots: allocateZeroed(4, stride: 8)) }
+
+    private fun removeInstalled(self) spec { effects unsafe } {
+        if self.slots == 0 { return }
+        for i in 0..2 {
+            let v: ObjCObject = ObjCObject.fromRaw(UnsafeRawBuffer.load<u64>(self.slots, at: i as u64))
+            if v.isValid() {
+                v.callVoid("removeFromSuperview")
+                v.releaseObject()
+                UnsafeRawBuffer.store<u64>(self.slots, at: i as u64, 0)
+            }
+        }
+    }
+
+    /// Removes any installed backdrop views and releases tracking storage.
+    pub fun release(move self) {
+        if self.slots != 0 {
+            self.removeInstalled()
+            UnsafeRawBuffer.free(self.slots)
+        }
+    }
+
+    private fun makeCGColor(_ rgba: u32) -> u64 spec { effects unsafe } {
+        let r: f64 = (((rgba >> 24) & 255) as f64) / 255.0
+        let g: f64 = (((rgba >> 16) & 255) as f64) / 255.0
+        let b: f64 = (((rgba >> 8) & 255) as f64) / 255.0
+        let a: f64 = ((rgba & 255) as f64) / 255.0
+        CGColorCreateSRGB(r, g, b, a)
+    }
+
+    private fun makeNSColor(_ rgba: u32) -> ObjCObject spec { effects unsafe } {
+        let cg: u64 = WindowBackdropHost.makeCGColor(rgba)
+        if cg == 0 { return ObjCObject.null() }
+        let cls: ObjCClass = ObjCRuntime.lookupClass("NSColor", image: .appKit)
+        let col: ObjCObject = cls.send1UInt("colorWithCGColor:", cg)
+        CGColorRelease(cg)
+        col
+    }
+
+    private fun allocAppKitView(_ className: Str, w: f64, h: f64) -> ObjCObject {
+        let cls: ObjCClass = ObjCRuntime.lookupClass(className, image: .appKit)
+        let v: ObjCObject = cls.allocInit()
+        if v.isNull() { return ObjCObject.null() }
+        v.callVoidRect("setFrame:", 0.0, 0.0, w, h)
+        v.callVoidUInt("setAutoresizingMask:", 18)
+        v
+    }
+
+    private fun makeVisualEffectView(thickness: u32, w: f64, h: f64) -> ObjCObject {
+        let v: ObjCObject = WindowBackdropHost.allocAppKitView("NSVisualEffectView", w: w, h: h)
+        if v.isNull() { return ObjCObject.null() }
+        let _m: bool = ObjCRuntime.setUIntIfSupported(v, selector: "setMaterial:", value: thickness as u64)
+        let _b: bool = ObjCRuntime.setUIntIfSupported(v, selector: "setBlendingMode:", value: 0)
+        let _s: bool = ObjCRuntime.setUIntIfSupported(v, selector: "setState:", value: 1)
+        v
+    }
+
+    private fun makeGlassEffectView(clear: bool, tintRGBA: u32, w: f64, h: f64) -> ObjCObject spec { effects unsafe } {
+        let v: ObjCObject = WindowBackdropHost.allocAppKitView("NSGlassEffectView", w: w, h: h)
+        if v.isNull() { return WindowBackdropHost.makeVisualEffectView(thickness: MaterialThickness.ultraThin(), w: w, h: h) }
+        let _st: bool = ObjCRuntime.setUIntIfSupported(v, selector: "setStyle:", value: clear ? 1 : 0)
+        if (tintRGBA & 255) > 0 {
+            let col: ObjCObject = WindowBackdropHost.makeNSColor(tintRGBA)
+            if col.isValid() { let _t: bool = ObjCRuntime.setObjectIfSupported(v, selector: "setTintColor:", value: col) }
+        }
+        v
+    }
+
+    private fun makeTintView(tintRGBA: u32, w: f64, h: f64) -> ObjCObject spec { effects unsafe } {
+        if (tintRGBA & 255) == 0 { return ObjCObject.null() }
+        let view: ObjCObject = WindowBackdropHost.allocAppKitView("NSView", w: w, h: h)
+        if view.isNull() { return ObjCObject.null() }
+        view.callVoidUInt("setWantsLayer:", 1)
+        let layer: ObjCObject = view.send0("layer")
+        let cg: u64 = WindowBackdropHost.makeCGColor(tintRGBA)
+        if layer.isValid() && cg != 0 { layer.callVoidUInt("setBackgroundColor:", cg) }
+        if cg != 0 { CGColorRelease(cg) }
+        view
+    }
+
+    private fun attachBelow(self, slot: u64, view: ObjCObject, frameView: ObjCObject, content: ObjCObject) spec { effects unsafe } {
+        if view.isNull() { return }
+        frameView.callVoid3("addSubview:positioned:relativeTo:", view, 0xFFFF_FFFF_FFFF_FFFF, content)
+        UnsafeRawBuffer.store<u64>(self.slots, at: slot, view.rawAddress())
+    }
+
+    private fun setHardwareWindowBlur(win: ObjCObject, radius: f32) spec { effects unsafe } {
+        let winNum: u64 = win.callUInt64("windowNumber")
+        if winNum == 0 || winNum > 0xFFFF_FFFF { return }
+        let r: i32 = FloatMath.roundToInt32(FloatMath.clamp(FloatMath.sanitize(radius, fallback: 0.0), lower: 0.0, upper: 100.0))
+        let _rc: i32 = CGSSetWindowBackgroundBlurRadius(CGSMainConnectionID(), winNum as u32, r)
+    }
+
+    private fun installBackdropViews(self, _ style: WindowStyle, frameView: ObjCObject, content: ObjCObject, bw: f64, bh: f64) spec { effects unsafe } {
+        var baseView: ObjCObject = ObjCObject.null()
+        if style.kind == WindowMaterialKind.systemMaterial() {
+            baseView = WindowBackdropHost.makeVisualEffectView(thickness: style.thickness, w: bw, h: bh)
+        } else if style.kind == WindowMaterialKind.liquidGlass() {
+            baseView = WindowBackdropHost.makeGlassEffectView(clear: style.clearGlass, tintRGBA: style.tintRGBA, w: bw, h: bh)
+        }
+        self.attachBelow(slot: 0, view: baseView, frameView: frameView, content: content)
+        if style.kind != WindowMaterialKind.liquidGlass() && style.kind != WindowMaterialKind.opaque() {
+            let tint: ObjCObject = WindowBackdropHost.makeTintView(tintRGBA: style.tintRGBA, w: bw, h: bh)
+            self.attachBelow(slot: 1, view: tint, frameView: frameView, content: content)
+        }
+    }
+
+    private fun installIfTransparent(self, _ style: WindowStyle, content: ObjCObject) spec { effects unsafe } {
+        let frameView: ObjCObject = content.send0("superview")
+        if frameView.isNull() { return }
+        let rectScratch: u64 = allocateZeroed(4, stride: 8)
+        defer { UnsafeRawBuffer.free(rectScratch) }
+        frameView.callRect("bounds", scratch: rectScratch)
+        self.installBackdropViews(
+            style,
+            frameView: frameView,
+            content: content,
+            bw: UnsafeRawBuffer.load<f64>(rectScratch, at: 2),
+            bh: UnsafeRawBuffer.load<f64>(rectScratch, at: 3)
+        )
+    }
+
+    /// Applies `style` to live macOS `nsWindow` using native WindowServer hardware blur & materials.
+    pub fun apply(self, _ style: WindowStyle, nsWindow: u64, contentLayer: u64 = 0) spec { effects unsafe } {
+        let win: ObjCObject = ObjCObject.fromRaw(nsWindow)
+        if self.slots == 0 || win.isNull() { return }
+        let pool: AutoreleaseScope = AutoreleaseScope.push()
+        defer { pool.pop() }
+        self.removeInstalled()
+        let content: ObjCObject = win.send0("contentView")
+        let opaque: bool = style.isOpaque()
+        win.callVoidUInt("setOpaque:", opaque ? 1 : 0)
+        let layer: ObjCObject = ObjCObject.fromRaw(contentLayer)
+        if layer.isValid() { layer.callVoidUInt("setOpaque:", opaque ? 1 : 0) }
+        let colorCls: ObjCClass = ObjCRuntime.lookupClass("NSColor", image: .appKit)
+        let bgColor: ObjCObject = opaque
+            ? WindowBackdropHost.makeNSColor(style.tintRGBA)
+            : ObjCRuntime.classObjectIfSupported(colorCls, selector: "clearColor")
+        if bgColor.isValid() { win.callVoidObject("setBackgroundColor:", bgColor) }
+        WindowBackdropHost.setHardwareWindowBlur(win: win, radius: opaque ? (0.0 as f32) : style.blurRadius)
+        if !opaque { self.installIfTransparent(style, content: content) }
+        win.callVoid("invalidateShadow")
+    }
+}

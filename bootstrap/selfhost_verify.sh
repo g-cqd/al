@@ -130,23 +130,23 @@ for tf in \
   std/time/civil.al \
   std/time/clock.al \
   std/time/rfc3339.al \
-  std/ui/animation.al \
-  std/ui/concentric.al \
+  std/ui/motion/animation.al \
+  std/ui/core/concentric.al \
   std/math/float_math.al \
-  std/ui/font_gpos.al \
-  std/ui/font_var_glyph.al \
+  std/graphics/font/font_gpos.al \
+  std/graphics/font/font_var_glyph.al \
   std/math/geometry.al \
-  std/ui/glyph.al \
-  std/ui/input.al \
-  std/ui/interaction.al \
-  std/ui/layout.al \
-  std/ui/material.al \
-  std/ui/raster.al \
-  std/ui/reactive.al \
-  std/ui/render.al \
-  std/ui/sdf.al \
-  std/ui/theme.al \
-  std/ui/unicode_map.al \
+  std/graphics/render/glyph.al \
+  std/ui/core/input.al \
+  std/ui/core/interaction.al \
+  std/ui/core/layout.al \
+  std/graphics/render/material.al \
+  std/graphics/render/raster.al \
+  std/ui/motion/reactive.al \
+  std/graphics/render/render.al \
+  std/graphics/sdf/sdf.al \
+  std/ui/core/theme.al \
+  std/graphics/font/unicode_map.al \
   bootstrap/driver/al_pure_cache.al \
   bootstrap/verify/sat_rup.al \
   bootstrap/tests/sh17_structs_enums_throws.al \

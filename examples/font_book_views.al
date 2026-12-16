@@ -1,14 +1,14 @@
 /// Layout & Metal `DisplayList` view renderers for `examples/ui_font_book.al`.
 mod examples.font_book_views
 
-use al.std.ui.concentric
+use al.std.ui.core.concentric
 use al.std.math.float_math
-use al.std.ui.font_discovery
-use al.std.ui.font_draw
-use al.std.ui.font_raster
+use al.std.graphics.font.font_discovery
+use al.std.graphics.font.font_draw
+use al.std.graphics.font.font_raster
 use al.std.math.geometry
-use al.std.ui.render
-use al.std.ui.unicode_map
+use al.std.graphics.render.render
+use al.std.graphics.font.unicode_map
 
 /// Complete UI & scroll state for the System Font Book & Unicode Minimap Explorer.
 pub struct FontBookState {

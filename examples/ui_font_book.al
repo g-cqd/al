@@ -5,18 +5,18 @@
 /// `ScrollTargetBehavior`), direct 1:1 pointer & trackpad dragging, and L1-resident concentric corners.
 mod examples.ui_font_book
 
-use al.std.ui.concentric
+use al.std.ui.core.concentric
 use al.std.math.float_math
-use al.std.ui.font
-use al.std.ui.font_discovery
-use al.std.ui.font_io
-use al.std.ui.font_raster
+use al.std.graphics.font.font
+use al.std.graphics.font.font_discovery
+use al.std.graphics.font.font_io
+use al.std.graphics.font.font_raster
 use al.std.math.geometry
-use al.std.ui.input
-use al.std.ui.metal_renderer
-use al.std.ui.render
-use al.std.ui.unicode_map
-use al.std.ui.window
+use al.std.ui.core.input
+use al.std.graphics.render.metal_renderer
+use al.std.graphics.render.render
+use al.std.graphics.font.unicode_map
+use al.std.ui.window.window
 use examples.font_book_input
 use examples.font_book_views
 

@@ -10,14 +10,14 @@
 /// - Live interactive `- 1` / `+ 1` / `RESET` buttons + keyboard (`+`, `-`, `Esc`) + responsive resize
 mod examples.ui_window
 
-use al.std.ui.animation
+use al.std.ui.motion.animation
 use al.std.math.float_math
 use al.std.math.geometry
-use al.std.ui.glyph
-use al.std.ui.input
-use al.std.ui.protocols
-use al.std.ui.render
-use al.std.ui.window
+use al.std.graphics.render.glyph
+use al.std.ui.core.input
+use al.std.graphics.render.protocols
+use al.std.graphics.render.render
+use al.std.ui.window.window
 
 pub fun drawButton(
     _ displayList: DisplayList,

@@ -1,0 +1,147 @@
+/// Clean-room SwiftUI-style single-pass layout engine (`ProposedSize`, `StackLayout`) for `al.std.ui`:
+/// zero exponential multi-pass layout thrash, NaN-safe, and bounded stack placement.
+mod al.std.ui.core.layout
+
+use al.std.math.float_math
+use al.std.math.geometry
+use al.std.graphics.render.protocols
+
+/// Parent size proposal passed down during SwiftUI-style `sizeThatFits` measurement.
+pub struct ProposedSize {
+    pub let width: f32
+    pub let height: f32
+
+    pub init(width: f32, height: f32) {
+        Self(
+            width: FloatMath.max(FloatMath.sanitize(width, fallback: 0.0), 0.0),
+            height: FloatMath.max(FloatMath.sanitize(height, fallback: 0.0), 0.0)
+        )
+    }
+
+    pub fun inset(self, dx: f32, dy: f32) -> ProposedSize {
+        ProposedSize(width: self.width - 2.0 * dx, height: self.height - 2.0 * dy)
+    }
+}
+
+/// Pure single-pass stack placement helpers (`VStack`, `HStack`) without heap allocation.
+pub struct StackLayout {
+    /// Computes aligned cross-axis origin inside `[origin, origin + container)` for a child of `childSize`.
+    pub fun alignCross(origin: f32, container: f32, childSize: f32, alignment: Alignment) -> f32 {
+        let gap: f32 = FloatMath.max(container - childSize, 0.0)
+        switch alignment {
+            case .leading { origin }
+            case .center { origin + gap * 0.5 }
+            case .trailing { origin + gap }
+            case .fill { origin }
+        }
+    }
+
+    /// Computes child cross-axis size when `alignment == .fill`, else clamps `childSize` into `container`.
+    pub fun crossExtent(container: f32, childSize: f32, alignment: Alignment) -> f32 {
+        switch alignment {
+            case .fill { FloatMath.max(container, 0.0) }
+            default { FloatMath.min(FloatMath.max(childSize, 0.0), FloatMath.max(container, 0.0)) }
+        }
+    }
+
+    /// Places `childHeights[0..count)` vertically inside `bounds` with `spacing` and cross-axis `alignment`.
+    pub fun placeVStack(
+        bounds: Rect,
+        spacing: f32,
+        alignment: Alignment,
+        _ childWidths: Span<f32>,
+        _ childHeights: Span<f32>,
+        count: usize,
+        mut outX: Span<f32>,
+        mut outY: Span<f32>,
+        mut outWidth: Span<f32>,
+        mut outHeight: Span<f32>
+    ) -> f32 {
+        let n: usize = count <= 256 ? count : 256
+        if n > childWidths.count || n > childHeights.count || n > outX.count || n > outY.count
+            || n > outWidth.count || n > outHeight.count
+        {
+            return 0.0
+        }
+        let gap: f32 = FloatMath.max(FloatMath.sanitize(spacing, fallback: 0.0), 0.0)
+        var cursorY: f32 = bounds.y
+        for index in 0..n {
+            let cw: f32 = StackLayout.crossExtent(container: bounds.width, childSize: childWidths[index], alignment: alignment)
+            let ch: f32 = FloatMath.max(FloatMath.sanitize(childHeights[index], fallback: 0.0), 0.0)
+            outX[index] = StackLayout.alignCross(origin: bounds.x, container: bounds.width, childSize: cw, alignment: alignment)
+            outY[index] = cursorY
+            outWidth[index] = cw
+            outHeight[index] = ch
+            cursorY = cursorY + ch + (index + 1 < n ? gap : 0.0)
+        }
+        cursorY - bounds.y
+    }
+
+    /// Places `childWidths[0..count)` horizontally inside `bounds` with `spacing` and cross-axis `alignment`.
+    pub fun placeHStack(
+        bounds: Rect,
+        spacing: f32,
+        alignment: Alignment,
+        _ childWidths: Span<f32>,
+        _ childHeights: Span<f32>,
+        count: usize,
+        mut outX: Span<f32>,
+        mut outY: Span<f32>,
+        mut outWidth: Span<f32>,
+        mut outHeight: Span<f32>
+    ) -> f32 {
+        let n: usize = count <= 256 ? count : 256
+        if n > childWidths.count || n > childHeights.count || n > outX.count || n > outY.count
+            || n > outWidth.count || n > outHeight.count
+        {
+            return 0.0
+        }
+        let gap: f32 = FloatMath.max(FloatMath.sanitize(spacing, fallback: 0.0), 0.0)
+        var cursorX: f32 = bounds.x
+        for index in 0..n {
+            let cw: f32 = FloatMath.max(FloatMath.sanitize(childWidths[index], fallback: 0.0), 0.0)
+            let ch: f32 = StackLayout.crossExtent(container: bounds.height, childSize: childHeights[index], alignment: alignment)
+            outX[index] = cursorX
+            outY[index] = StackLayout.alignCross(origin: bounds.y, container: bounds.height, childSize: ch, alignment: alignment)
+            outWidth[index] = cw
+            outHeight[index] = ch
+            cursorX = cursorX + cw + (index + 1 < n ? gap : 0.0)
+        }
+        cursorX - bounds.x
+    }
+}
+
+suite "al.std.ui.core.layout single-pass VStack and HStack placement" {
+    test "places centered VStack accurately" {
+        var widths = Span<f32>(capacity: 3)
+        var heights = Span<f32>(capacity: 3)
+        var outX = Span<f32>(capacity: 3)
+        var outY = Span<f32>(capacity: 3)
+        var outWidth = Span<f32>(capacity: 3)
+        var outHeight = Span<f32>(capacity: 3)
+        widths[0] = 100.0
+        widths[1] = 200.0
+        widths[2] = 50.0
+        heights[0] = 20.0
+        heights[1] = 30.0
+        heights[2] = 40.0
+        let totalHeight: f32 = StackLayout.placeVStack(
+            bounds: Rect(x: 10.0, y: 20.0, width: 300.0, height: 200.0),
+            spacing: 8.0,
+            alignment: .center,
+            widths,
+            heights,
+            count: 3,
+            mut outX,
+            mut outY,
+            mut outWidth,
+            mut outHeight
+        )
+        totalHeight == 106.0
+            && outX[0] == 110.0
+            && outY[0] == 20.0
+            && outX[1] == 60.0
+            && outY[1] == 48.0
+            && outY[2] == 86.0
+    }
+}

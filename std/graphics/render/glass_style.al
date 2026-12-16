@@ -1,0 +1,98 @@
+/// Optical Glass & Backdrop Blur Equations (`al.std.graphics.render.glass_style`) —
+/// primary type `ClearGlassStyle` plus support type `BlurRecipe`.
+mod al.std.graphics.render.glass_style
+
+use al.std.math.float_math
+
+/// Backdrop blur & color-filter recipe with adaptive capture scaling.
+pub struct BlurRecipe {
+    pub let radius: f32
+    pub let saturation: f32
+    pub let brightness: f32
+    pub let captureScale: f32
+
+    /// Adaptive capture scale (`radius <= 8 -> 1.0`, else `clamp(4 / radius, 0.125, 1.0)`).
+    pub fun adaptiveCaptureScale(radius: f32) -> f32 {
+        let r: f32 = FloatMath.sanitize(radius, fallback: 0.0)
+        if r <= 8.0 { return 1.0 }
+        FloatMath.clamp(4.0 / r, lower: 0.125, upper: 1.0)
+    }
+
+    /// Creates a uniform blur recipe with adaptive capture scaling.
+    pub fun uniform(radius: f32, saturation: f32 = 1.0, brightness: f32 = 0.0) -> BlurRecipe {
+        let r: f32 = FloatMath.clamp(FloatMath.sanitize(radius, fallback: 0.0), lower: 0.0, upper: 100.0)
+        BlurRecipe(
+            radius: r,
+            saturation: FloatMath.clamp(FloatMath.sanitize(saturation, fallback: 1.0), lower: 0.0, upper: 3.0),
+            brightness: FloatMath.clamp(FloatMath.sanitize(brightness, fallback: 0.0), lower: -1.0, upper: 1.0),
+            captureScale: BlurRecipe.adaptiveCaptureScale(radius: r)
+        )
+    }
+}
+
+/// Optical Clear Glass model: circular-arc rim refraction pull, directional specular rim light,
+/// neutral veil with luma falloff, and outer anti-aliased ring.
+pub struct ClearGlassStyle {
+    pub let blurRadius: f32
+    pub let rimDepth: f32
+    pub let rimHeight: f32
+    pub let lift: f32
+    pub let liftFalloff: f32
+    pub let rimEdgeStrength: f32
+    pub let rimEdgeFalloff: f32
+    pub let rimTailStrength: f32
+    pub let rimTailFalloff: f32
+    pub let rimBackdropGain: f32
+    pub let outlineStrength: f32
+    pub let outlineReach: f32
+
+    /// Native Clear Glass optical preset (measured on macOS 26–27 Liquid Glass clear).
+    pub fun nativeClear() -> ClearGlassStyle {
+        ClearGlassStyle(
+            blurRadius: 2.0, rimDepth: 42.0, rimHeight: 18.0,
+            lift: 0.1255, liftFalloff: 0.83,
+            rimEdgeStrength: 0.365, rimEdgeFalloff: 0.85,
+            rimTailStrength: 0.142, rimTailFalloff: 2.6, rimBackdropGain: 1.43,
+            outlineStrength: 0.3785, outlineReach: 1.1
+        )
+    }
+
+    /// Frosted Liquid Glass preset with stronger interior diffusion and luminous specular rim.
+    pub fun liquidRegular() -> ClearGlassStyle {
+        ClearGlassStyle(
+            blurRadius: 10.0, rimDepth: 28.0, rimHeight: 16.0,
+            lift: 0.19, liftFalloff: 0.65,
+            rimEdgeStrength: 0.42, rimEdgeFalloff: 1.1,
+            rimTailStrength: 0.18, rimTailFalloff: 3.4, rimBackdropGain: 1.20,
+            outlineStrength: 0.32, outlineReach: 1.2
+        )
+    }
+
+    /// Exact circular-arc inward backdrop refraction pull at `depth` points inside the edge:
+    /// `rimDepth * (1 - sqrt(t * (2 - t)))` where `t = clamp(depth / rimHeight, 0, 1)`.
+    pub fun rimPull(self, depth: f32) -> f32 {
+        if self.rimDepth <= 0.0 || self.rimHeight <= 0.001 || depth >= self.rimHeight { return 0.0 }
+        let t: f32 = FloatMath.clamp(depth / self.rimHeight, lower: 0.0, upper: 1.0)
+        self.rimDepth * (1.0 - FloatMath.sqrt(t * (2.0 - t)))
+    }
+
+    private fun expDecay(_ x: f32) -> f32 {
+        let a: f32 = FloatMath.clamp(FloatMath.sanitize(x, fallback: 0.0), lower: 0.0, upper: 14.0)
+        let s: f32 = 1.0 + a * 0.125
+        let s2: f32 = s * s
+        let s4: f32 = s2 * s2
+        1.0 / (s4 * s4)
+    }
+
+    /// Directional rim specular light at `depth` points inside the edge for outward `normalY` and `backdropLuma`.
+    pub fun rimLight(self, depth: f32, normalY: f32, backdropLuma: f32) -> f32 {
+        if self.rimEdgeStrength <= 0.0 && self.rimTailStrength <= 0.0 { return 0.0 }
+        let ny: f32 = FloatMath.clamp(FloatMath.abs(normalY), lower: 0.0, upper: 1.0)
+        let ny2: f32 = ny * ny
+        let edgeDir: f32 = 0.25 + 0.75 * ny * FloatMath.sqrt(ny)
+        let tailDir: f32 = ny2 * ny2 * ny2
+        let edgePart: f32 = self.rimEdgeStrength * ClearGlassStyle.expDecay(depth / FloatMath.max(self.rimEdgeFalloff, 0.01)) * edgeDir
+        let tailPart: f32 = self.rimTailStrength * ClearGlassStyle.expDecay(depth / FloatMath.max(self.rimTailFalloff, 0.01)) * tailDir
+        (edgePart + tailPart) * (1.0 + self.rimBackdropGain * FloatMath.clamp(backdropLuma, lower: 0.0, upper: 1.0))
+    }
+}

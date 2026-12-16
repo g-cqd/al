@@ -44,7 +44,7 @@ struct AemiConformanceAndProofsTests {
                     "MarkupCodec.isNameByte", "MarkupCodec.isAllowedXMLChar"
                 ]
             ),
-            ("std/ui/font_var_store.al", ["ItemVarStore.inRange"])
+            ("std/graphics/font/font_var_store.al", ["ItemVarStore.inRange"])
         ]
 
         for entry in expectedProven {
@@ -320,13 +320,13 @@ private enum RT10SecurityProbes {
         use al.std.markup.tape
         use al.std.text.scan
         use al.std.math.float_math
-        use al.std.ui.font
-        use al.std.ui.font_io
-        use al.std.ui.font_var
-        use al.std.ui.svg
-        use al.std.ui.svg_math
-        use al.std.ui.vector_outline
-        use al.std.ui.vector_types
+        use al.std.graphics.font.font
+        use al.std.graphics.font.font_io
+        use al.std.graphics.font.font_var
+        use al.std.graphics.vector.svg
+        use al.std.graphics.vector.svg_math
+        use al.std.graphics.vector.vector_outline
+        use al.std.graphics.vector.vector_types
 
         suite "RT-10-1 all 10 security & conformance fixes" {
             test "CRITICAL-1/2, HIGH-1..5, MEDIUM-1..2 all hold without SIGBUS, hang, NaN escape, or smuggling" {

@@ -15,19 +15,19 @@ struct StdlibUIDeclarativeAppTests {
         .deletingLastPathComponent()
 
     private static let declarativeModules: [String] = [
-        "std/ui/sdf.al",
-        "std/ui/interaction.al",
-        "std/ui/text_render.al",
-        "std/ui/platform.al",
-        "std/ui/theme.al",
-        "std/ui/components.al",
-        "std/ui/text_field.al",
-        "std/ui/controls.al",
-        "std/ui/reactive.al",
-        "std/ui/widgets.al",
-        "std/ui/surface.al",
-        "std/ui/app_loop.al",
-        "std/ui/app.al",
+        "std/graphics/sdf/sdf.al",
+        "std/ui/core/interaction.al",
+        "std/ui/core/text_render.al",
+        "std/ui/window/platform.al",
+        "std/ui/core/theme.al",
+        "std/ui/controls/components.al",
+        "std/ui/controls/text_field.al",
+        "std/ui/controls/controls.al",
+        "std/ui/motion/reactive.al",
+        "std/ui/controls/widgets.al",
+        "std/ui/core/surface.al",
+        "std/ui/dsl/app_loop.al",
+        "std/ui/dsl/app.al",
         "examples/ui_mini_counter.al",
         "examples/ui_declarative_app.al",
         "examples/ui_workspace_app.al",
@@ -36,19 +36,19 @@ struct StdlibUIDeclarativeAppTests {
 
     private static let headlessSuites: [String] = [
         "std/math/float_math.al",
-        "std/ui/sdf.al",
-        "std/ui/render.al",
-        "std/ui/raster.al",
-        "std/ui/interaction.al",
-        "std/ui/platform.al",
-        "std/ui/theme.al",
-        "std/ui/components.al",
-        "std/ui/text_field.al",
-        "std/ui/controls.al",
-        "std/ui/reactive.al",
-        "std/ui/widgets.al",
-        "std/ui/surface.al",
-        "std/ui/app.al"
+        "std/graphics/sdf/sdf.al",
+        "std/graphics/render/render.al",
+        "std/graphics/render/raster.al",
+        "std/ui/core/interaction.al",
+        "std/ui/window/platform.al",
+        "std/ui/core/theme.al",
+        "std/ui/controls/components.al",
+        "std/ui/controls/text_field.al",
+        "std/ui/controls/controls.al",
+        "std/ui/motion/reactive.al",
+        "std/ui/controls/widgets.al",
+        "std/ui/core/surface.al",
+        "std/ui/dsl/app.al"
     ]
 
     @Test("Declarative UI modules and examples pass strict AlLinter, Checker, and FormalSAT Verifier")
@@ -116,18 +116,18 @@ struct StdlibUIDeclarativeAppTests {
     private static let adversarialProbeSource: String = """
         safe mod probe.declarative_ui_adversarial
 
-        use al.std.ui.app
-        use al.std.ui.arena
-        use al.std.ui.components
-        use al.std.ui.controls
-        use al.std.ui.dsl
+        use al.std.ui.dsl.app
+        use al.std.ui.core.arena
+        use al.std.ui.controls.components
+        use al.std.ui.controls.controls
+        use al.std.ui.dsl.dsl
         use al.std.math.geometry
-        use al.std.ui.interaction
-        use al.std.ui.paint
-        use al.std.ui.render
-        use al.std.ui.text_field
-        use al.std.ui.theme
-        use al.std.ui.view
+        use al.std.ui.core.interaction
+        use al.std.ui.core.paint
+        use al.std.graphics.render.render
+        use al.std.ui.controls.text_field
+        use al.std.ui.core.theme
+        use al.std.ui.dsl.view
 
         suite "adversarial declarative UI & pipeline invariants" {
             test "i64.min, NaN controls, DisplayList hash skip, hierarchical opacity, ScrollView, and TextField" {
@@ -220,9 +220,9 @@ struct StdlibUIDeclarativeAppTests {
     func testSubpixelGlyphQuantizationAtlasBins() throws {
         let subpixelProbe = """
             mod probe.subpixel_glyph_bins
-            use al.std.ui.font
-            use al.std.ui.font_io
-            use al.std.ui.font_raster
+            use al.std.graphics.font.font
+            use al.std.graphics.font.font_io
+            use al.std.graphics.font.font_raster
 
             suite "4-bin subpixel glyph cache" {
                 test "distinct subpixel bins 0..3 and adjacent pixel sizes 24 vs 25 occupy distinct atlas positions" {
@@ -273,10 +273,10 @@ struct StdlibUIDeclarativeAppTests {
 private enum DeclarativeUIProbes {
     static let arcAndCornerParity: String = """
         safe mod probe.software_arc_and_corner_parity
-        use al.std.ui.dsl
-        use al.std.ui.sdf
-        use al.std.ui.surface
-        use al.std.ui.view
+        use al.std.ui.dsl.dsl
+        use al.std.graphics.sdf.sdf
+        use al.std.ui.core.surface
+        use al.std.ui.dsl.view
 
         suite "SoftwareSurface circular arc and corner curve parity" {
             test "50% arc paints active/track quadrants and fill+border share exact Apple, Circular, and Chamfer curves" {
