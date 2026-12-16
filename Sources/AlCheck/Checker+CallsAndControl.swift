@@ -358,7 +358,16 @@ extension Checker {
 
     static func checkBinary(op: BinaryOp, lhs: Expr, rhs: Expr, ctx: inout FunctionContext) -> AlType {
         let lt = checkExpr(lhs, ctx: &ctx)
+        let consumedByLeft = ctx.consumedLinear
         let rt = checkExpr(rhs, ctx: &ctx)
+        if op == .and || op == .or {
+            // The right operand runs only when the left one does not decide: a value consumed there may leak.
+            for name in ctx.consumedLinear.subtracting(consumedByLeft).sorted() {
+                ctx.error(
+                    "linear value '\(name)' cannot be consumed in the right operand of '\(op == .and ? "&&" : "||")': that operand does not always run"
+                )
+            }
+        }
         if op == .coalesce {
             ctx.error("operator '??' requires an optional left-hand operand")
         }
@@ -369,6 +378,9 @@ extension Checker {
         }
         let lu = lt.unwrappedSecret
         let ru = rt.unwrappedSecret
+        if op == .and || op == .or, lu.unwrappedUntrusted.isInt || ru.unwrappedUntrusted.isInt {
+            ctx.error("operator '\(op == .and ? "&&" : "||")' needs 'bool' operands, got an integer")
+        }
         checkConstantOperands(op: op, lhs: lhs, rhs: rhs, lhsType: lu, rhsType: ru, ctx: &ctx)
         switch op {
             case .eq, .ne, .coalesce:

@@ -120,4 +120,77 @@ struct TargetFactsTests {
         let plain = Checker.check(try Parser.parse("mod probe.plain\npub fun one() -> u64 { 1 }\n"), target: mac)
         #expect(!plain.readsTarget && plain.targetMismatch(with: linux) == nil)
     }
+
+    /// Round 33: nothing may be simplified away before it is type-checked, and nothing a program relies on
+    /// may sit in an operand that is then removed.
+    @Test("Decided operands are checked before they are removed")
+    func decidedOperandsAreCheckedFirst() throws {
+        let source = """
+            mod probe.decided
+            pub linear struct Token {
+                pub let id: u64
+                pub fun consume(move self) -> bool { true }
+            }
+            pub fun leakAnd() -> bool {
+                let t: Token = Token(id: 1)
+                false && t.consume()
+            }
+            pub fun leakOr(_ flag: bool) -> bool {
+                let t: Token = Token(id: 2)
+                flag || t.consume()
+            }
+            pub fun consumedFirst(_ flag: bool) -> bool {
+                let t: Token = Token(id: 3)
+                t.consume() && flag
+            }
+            pub fun numberAnd() -> u64 { 42 && true }
+            pub fun andNumber() -> u64 { true && 42 }
+            pub fun plain(_ a: bool, _ b: bool) -> bool { a && true || b && false }
+            """
+        let checked = Checker.check(try Parser.parse(source))
+        func messages(_ name: String) -> [String] {
+            checked.diagnostics.filter { $0.functionName == name }.map(\.message)
+        }
+        #expect(messages("leakAnd").contains { $0.contains("cannot be consumed in the right operand of '&&'") })
+        #expect(messages("leakOr").contains { $0.contains("cannot be consumed in the right operand of '||'") })
+        #expect(messages("numberAnd").contains { $0.contains("needs 'bool' operands") })
+        #expect(messages("andNumber").contains { $0.contains("needs 'bool' operands") })
+        #expect(messages("consumedFirst").isEmpty && messages("plain").isEmpty, "\(checked.diagnostics)")
+    }
+
+    @Test("Target is reserved for every kind of name, and a switch on a fact is well formed")
+    func reservedNameAndSwitchShape() throws {
+        let source = """
+            mod probe.reserved
+            pub struct Host { pub let pointerBits: u64 }
+            pub fun parameter(_ Target: Host) -> u64 { Target.pointerBits }
+            pub fun local() -> u64 {
+                let Target: Host = Host(pointerBits: 7)
+                Target.pointerBits
+            }
+            pub fun closureParameter(_ f: (u64) -> u64) -> u64 { f(1) }
+            pub fun usesClosure() -> u64 { closureParameter({ Target in Target }) }
+            pub fun defaultFirst() -> i32 {
+                switch Target.os {
+                    default { 99 }
+                    case .macOS { 1 }
+                }
+            }
+            pub fun binding() -> i32 {
+                switch Target.os {
+                    case .macOS(x) { 1 }
+                    default { 2 }
+                }
+            }
+            """
+        let diagnostics = Checker.check(try Parser.parse(source)).diagnostics.filter { $0.code == "target" }
+        let reserved = Set(
+            diagnostics.filter { $0.message.contains("'Target' is reserved") }.compactMap(\.functionName)
+        )
+        #expect(reserved == ["parameter", "local", "usesClosure"], "\(diagnostics)")
+        #expect(
+            diagnostics.contains { $0.functionName == "defaultFirst" && $0.message.contains("must be its last case") }
+        )
+        #expect(diagnostics.contains { $0.functionName == "binding" && $0.message.contains("binds nothing") })
+    }
 }

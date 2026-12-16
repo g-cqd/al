@@ -65,7 +65,7 @@ extension Checker {
                 // An imported module is reported when it is compiled itself.
                 found.reports = index >= localStart
                 found.owner = declaredName(decl)
-                if found.reports, found.owner == targetNamespace {
+                if found.reports, found.owner == targetNamespace || bindsTargetName(decl) {
                     found.report("'Target' is reserved: it names the facts of the compilation target")
                 }
                 return leftovers.decl(folder.decl(decl))
@@ -84,6 +84,61 @@ extension Checker {
             isTrustedStdlib: module.isTrustedStdlib
         )
         return (folded, found.reads)
+    }
+
+    /// Whether anything inside `decl` is named `Target`: a parameter, a local, a loop or closure variable, a
+    /// pattern binding, a generic parameter or a constant. Any of them would be read as the namespace.
+    private static func bindsTargetName(_ decl: Decl) -> Bool {
+        func binds(_ functions: [FunctionDecl]) -> Bool {
+            functions.contains { function in
+                function.name == constantPrefix + targetNamespace
+                    || function.params.contains { $0.name == targetNamespace }
+                    || function.genericParams.contains { $0.name == targetNamespace }
+                    || bindsTargetName(function.body)
+            }
+        }
+        switch decl {
+            case .function(let d): return binds([d])
+            case .structDecl(let d):
+                return binds(d.methods) || d.genericParams.contains { $0.name == targetNamespace }
+            case .enumDecl(let d): return binds(d.methods)
+            case .actorDecl(let d): return binds(d.methods)
+            case .extendDecl(let d): return binds(d.methods)
+            case .protocolDecl(let d): return binds(d.requirements)
+            case .testDecl(let d): return d.paramName == targetNamespace || bindsTargetName(d.body)
+            case .suiteDecl(let d):
+                return d.tests.contains { $0.paramName == targetNamespace || bindsTargetName($0.body) }
+            default: return false
+        }
+    }
+
+    private static func bindsTargetName(_ body: BlockExpr) -> Bool {
+        var bound = false
+        ExprWalker.visitAll(
+            body,
+            onStmt: { stmt in
+                switch stmt {
+                    case .letBind(let name, _, _), .varBind(let name, _, _), .asyncLetBind(let name, _, _),
+                        .ghostBind(let name, _, _):
+                        bound = bound || name == targetNamespace
+                    case .forRange(let loop): bound = bound || loop.binding == targetNamespace
+                    case .forIn(let loop): bound = bound || loop.binding == targetNamespace
+                    default: break
+                }
+            },
+            onExpr: { expr in
+                switch expr {
+                    case .closure(let params, _): bound = bound || params.contains(targetNamespace)
+                    case .doCatch(_, let binding, _): bound = bound || binding == targetNamespace
+                    case .switchExpr(_, let arms):
+                        for case .enumCase(_, let bindings) in arms.flatMap(\.patterns) {
+                            bound = bound || bindings.contains(targetNamespace)
+                        }
+                    default: break
+                }
+            }
+        )
+        return bound
     }
 
     private static func declaredName(_ decl: Decl) -> String? {
@@ -139,15 +194,13 @@ extension Checker {
         "'Target.\(fact)' has no case '.\(wanted)' (\(all.map { ".\($0)" }.joined(separator: ", ")))"
     }
 
-    /// Boolean structure over decided operands. Nothing is dropped here: an operand that a decided condition
-    /// makes unreachable (`false && x`) stays until it has been type-checked, and goes in `pruneDecidedBranches`.
+    /// Operators whose operands are all decided. An operand that is not a literal is left in place, whatever the
+    /// other one is: it has not been type-checked yet. `pruneDecidedBranches` simplifies those after checking.
     private static func foldDecided(_ expr: Expr) -> Expr {
         switch expr {
             case .unary(.not, .boolLit(let value)): .boolLit(!value)
-            case .binary(.and, .boolLit(true), let rhs): rhs
-            case .binary(.and, let lhs, .boolLit(true)): lhs
-            case .binary(.or, .boolLit(false), let rhs): rhs
-            case .binary(.or, let lhs, .boolLit(false)): lhs
+            case .binary(.and, .boolLit(let lhs), .boolLit(let rhs)): .boolLit(lhs && rhs)
+            case .binary(.or, .boolLit(let lhs), .boolLit(let rhs)): .boolLit(lhs || rhs)
             case .binary(.eq, .boolLit(let lhs), .boolLit(let rhs)): .boolLit(lhs == rhs)
             case .binary(.ne, .boolLit(let lhs), .boolLit(let rhs)): .boolLit(lhs != rhs)
             case .binary(.eq, .intLit(let lhs), .intLit(let rhs)): .boolLit(lhs == rhs)
@@ -173,6 +226,9 @@ extension Checker {
         var hasDefault = false
         var decided: [(matches: Bool, body: BlockExpr)] = []
         for arm in arms {
+            if hasDefault {
+                found.report("the default of 'switch Target.\(fact)' must be its last case")
+            }
             if arm.guardExpr != nil {
                 found.report("a case of 'switch Target.\(fact)' cannot have a guard: nest an 'if' in its body")
             }
@@ -188,6 +244,8 @@ extension Checker {
                             found.report("'switch Target.\(fact)' names '.\(name)' twice")
                         }
                         matches = matches || name == value
+                    case .enumCase(let name, _) where all.contains(name):
+                        found.report("a case of 'switch Target.\(fact)' binds nothing: write '.\(name)'")
                     case .enumCase(let name, _):
                         found.report(unknownSymbol(name, fact: fact, among: all))
                     default:
@@ -222,9 +280,14 @@ extension Checker {
     /// this target only.
     static func pruneDecidedBranches() -> ExprRewriter {
         ExprRewriter { expr in
-            // Operands that short-circuit evaluation never reaches.
-            if case .binary(.and, .boolLit(false), _) = expr { return .boolLit(false) }
-            if case .binary(.or, .boolLit(true), _) = expr { return .boolLit(true) }
+            switch expr {
+                // Operands that short-circuit evaluation never reaches, and operands that decide nothing.
+                case .binary(.and, .boolLit(false), _): return .boolLit(false)
+                case .binary(.or, .boolLit(true), _): return .boolLit(true)
+                case .binary(.and, .boolLit(true), let rhs), .binary(.or, .boolLit(false), let rhs): return rhs
+                case .binary(.and, let lhs, .boolLit(true)), .binary(.or, let lhs, .boolLit(false)): return lhs
+                default: break
+            }
             guard case .ifExpr(.boolLit(let taken), let thenBranch, let elseBranch) = expr else { return expr }
             return blockValue(taken ? thenBranch : elseBranch ?? BlockExpr(statements: [], trailingExpr: nil))
         }

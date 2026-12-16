@@ -101,6 +101,9 @@ extension Verifier {
     ) -> Set<String>? {
         let isObservable = owner.flatMap { ctx?.structLayouts[$0]?.isObservable } ?? false
         if isObservable { return nil }
+        // A method of an actor that waits lets other calls run on the actor meanwhile: every field may change.
+        let isActor = owner.flatMap { ctx?.structLayouts[$0]?.isActor } ?? false
+        if isActor, containsAwait(block) { return nil }
         let scanCtx = SelfWriteScanContext(
             owner: owner,
             isObservable: isObservable,
@@ -109,6 +112,16 @@ extension Verifier {
         var written: Set<String> = []
         guard scanBlockForSelfWrites(block, scanCtx: scanCtx, into: &written) else { return nil }
         return written
+    }
+
+    static func containsAwait(_ block: BlockExpr) -> Bool {
+        var found = false
+        _ = ExprRewriter { expr in
+            if case .awaitExpr = expr { found = true }
+            return expr
+        }
+        .block(block)
+        return found
     }
 
     private static func isSelfRooted(_ expr: Expr) -> Bool {

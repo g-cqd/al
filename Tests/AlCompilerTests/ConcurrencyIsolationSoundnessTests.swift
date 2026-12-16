@@ -1,5 +1,6 @@
 import AlCheck
 import AlParse
+import AlVerify
 import Testing
 
 /// Isolation must hold on every path to an actor's state and to an isolated function, not only on direct calls.
@@ -260,5 +261,56 @@ struct ConcurrencyIsolationSoundnessTests {
         )
         let clean: Set<String> = ["intoAnother", "fromOutside", "Counter.readsLet", "Counter.idPlus", "query", "cached"]
         #expect(result.diagnostics.allSatisfy { !clean.contains($0.functionName ?? "") }, "\(result.diagnostics)")
+    }
+
+    /// An actor gives up its isolation while it waits, so a proof cannot carry what it knew about the actor's
+    /// state across an 'await', in the method itself or in one it calls.
+    @Test("The verifier forgets an actor's state at every await")
+    func actorStateIsForgottenAtAwait() throws {
+        let source = """
+            mod probe.await_state
+            pub actor Counter {
+                var count: u64
+                pub fun poke(mut self) {
+                    self.count = self.count +% 1
+                }
+                pub async fun pause(self, mut other: Counter) {
+                    await other.poke()
+                }
+                pub async fun acrossAwait(mut self, mut other: Counter) -> bool
+                spec {
+                    ensures result == true
+                }
+                {
+                    let before: u64 = self.count
+                    await other.poke()
+                    self.count == before
+                }
+                pub async fun acrossHelper(mut self, mut other: Counter) -> bool
+                spec {
+                    ensures result == true
+                }
+                {
+                    let before: u64 = self.count
+                    await self.pause(mut other)
+                    self.count == before
+                }
+                pub fun withoutAwait(mut self) -> bool
+                spec {
+                    ensures result == true
+                }
+                {
+                    let before: u64 = self.count
+                    self.count == before
+                }
+            }
+            """
+        let checked = Checker.check(try Parser.parse(source))
+        #expect(checked.isValid, "\(checked.diagnostics)")
+        let receipts = Verifier.verify(checked).receipts
+        func isProven(_ name: String) -> Bool { receipts.first { $0.functionName == name }?.status == .proven }
+        #expect(isProven("Counter.withoutAwait"))
+        #expect(!isProven("Counter.acrossAwait"))
+        #expect(!isProven("Counter.acrossHelper"))
     }
 }

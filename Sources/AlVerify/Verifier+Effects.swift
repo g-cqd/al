@@ -232,7 +232,14 @@ extension Verifier {
             case .binary(_, let l, let r), .index(let l, let r):
                 collectExprEffects(l, resolver: resolver, into: &out)
                 collectExprEffects(r, resolver: resolver, into: &out)
-            case .unary(_, let inner), .cast(let inner, _), .moveExpr(let inner), .awaitExpr(let inner),
+            case .awaitExpr(let inner):
+                // An actor gives up its isolation while it waits: other calls may run on it and change its
+                // state, so nothing known about `self` before an `await` is known after it.
+                if let owner = resolver.enclosingType, resolver.structLayouts[owner]?.isActor == true {
+                    out.insert("self.*")
+                }
+                collectExprEffects(inner, resolver: resolver, into: &out)
+            case .unary(_, let inner), .cast(let inner, _), .moveExpr(let inner),
                 .tryExpr(let inner), .tryPropagate(let inner), .member(let inner, _):
                 collectExprEffects(inner, resolver: resolver, into: &out)
             case .contextualInit(let args):
