@@ -55,6 +55,7 @@ extension LLVMEmitter {
             params: [],
             body: voidBody,
             expectedFnType: .fnType(params: [], returnType: .void),
+            forceRuntimeChecks: true,
             into: &ir
         )
         let fnPtr = ir.fresh("trap_fn")
@@ -115,7 +116,13 @@ extension LLVMEmitter {
             ir.emitTerminator("br label %\(deferTarget.label)")
             return
         }
-        emitReturnSuccess(value: "false", into: &ir)
+        if ir.isTestFunction {
+            emitReturnSuccess(value: "false", into: &ir)
+        } else if ir.currentReturnType == .void {
+            emitReturnSuccess(value: nil, into: &ir)
+        } else {
+            emitReturnSuccess(value: "zeroinitializer", into: &ir)
+        }
     }
 
     private enum CompareFormatKind {

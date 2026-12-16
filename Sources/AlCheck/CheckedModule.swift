@@ -127,6 +127,8 @@ public struct CheckedModule: Sendable {
     public let readsTarget: Bool
     /// Inferred parameter types for parameterized `test "..." for x in [...]` declarations, keyed by test ordinal.
     public let testParamTypes: [Int: AlType]
+    /// Ordinals of `test` declarations whose body evaluates to `void` (assertion-driven tests).
+    public let voidTestOrdinals: Set<Int>
 
     public var isValid: Bool { diagnostics.isEmpty }
 
@@ -155,11 +157,13 @@ public struct CheckedModule: Sendable {
         semantics: SemanticSideTable = .empty,
         target: TargetFacts = .host,
         readsTarget: Bool = false,
-        testParamTypes: [Int: AlType] = [:]
+        testParamTypes: [Int: AlType] = [:],
+        voidTestOrdinals: Set<Int> = []
     ) {
         self.target = target
         self.readsTarget = readsTarget
         self.testParamTypes = testParamTypes
+        self.voidTestOrdinals = voidTestOrdinals
         self.module = module
         self.diagnostics = diagnostics
         self.functionTypes = functionTypes

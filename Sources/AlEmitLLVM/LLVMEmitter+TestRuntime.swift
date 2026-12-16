@@ -1,6 +1,16 @@
-/// Thread-local test assertion diagnostic, trap-probe, and heap-leak runtime LLVM IR templates.
+internal import Foundation
+
+/// Process-scoped, spinlock-synchronized test assertion diagnostic, trap-probe, and heap-leak runtime IR.
+///
+/// Using an acquire/release atomic spinlock over process-global state ensures assertions fired on
+/// child worker threads (`TaskGroup.run`, `async let`, closures) reliably propagate back to the
+/// enclosing test across ORC JIT, fork-isolated AOT, and `--sanitize=thread` (TSan) without data races.
 extension LLVMEmitter {
-    static func emitTestRuntimeHelpers(_ reqs: RuntimeRequirements, nativeFns: Set<String>) -> String {
+    static func emitTestRuntimeHelpers(
+        _ reqs: RuntimeRequirements,
+        nativeFns: Set<String>,
+        sanitizeThread: Bool = false
+    ) -> String {
         guard reqs.needsTestRuntime else { return "" }
         var out = ""
         if !nativeFns.contains("snprintf") {
@@ -12,20 +22,22 @@ extension LLVMEmitter {
             if !nativeFns.contains("waitpid") { out += "declare i32 @waitpid(i32, ptr, i32)\n" }
             if !nativeFns.contains("_exit") { out += "declare void @_exit(i32)\n" }
         }
-        out += testRuntimeGlobalsAndCoreIR
+        let tsan = sanitizeThread ? " sanitize_thread" : ""
+        out += testRuntimeGlobalsAndCoreIR.replacingOccurrences(of: "__TSAN__", with: tsan)
         if reqs.needsTestTrapRuntime {
-            out += testTrapRuntimeIR
+            out += testTrapRuntimeIR.replacingOccurrences(of: "__TSAN__", with: tsan)
         }
         if reqs.needsTestLeakCheck {
-            out += testLeakRuntimeIR
+            out += testLeakRuntimeIR.replacingOccurrences(of: "__TSAN__", with: tsan)
         }
         return out + "\n"
     }
 
     private static let testRuntimeGlobalsAndCoreIR = """
-        @__al_test_fail_count = internal thread_local global i32 0, align 4
-        @__al_test_msg_len = internal thread_local global i32 0, align 4
-        @__al_test_msg_buf = internal thread_local global [512 x i8] zeroinitializer, align 1
+        @__al_test_msg_lock = internal global i32 0, align 4
+        @__al_test_fail_count = internal global i32 0, align 4
+        @__al_test_msg_len = internal global i32 0, align 4
+        @__al_test_msg_buf = internal global [512 x i8] zeroinitializer, align 1
         @.al_test_fmt_i64 = private unnamed_addr constant [32 x i8] c"%s [left=%lld, right=%lld]%s%s\\00\\00"
         @.al_test_fmt_u64 = private unnamed_addr constant [32 x i8] c"%s [left=%llu, right=%llu]%s%s\\00\\00"
         @.al_test_fmt_f64 = private unnamed_addr constant [28 x i8] c"%s [left=%g, right=%g]%s%s\\00\\00"
@@ -37,28 +49,52 @@ extension LLVMEmitter {
         @.al_test_false = private unnamed_addr constant [6 x i8] c"false\\00"
         @.al_test_uncaught = private unnamed_addr constant [28 x i8] c"uncaught error thrown in it\\00"
 
-        define internal void @__al_test_reset() nounwind {
+        define internal void @__al_test_lock() nounwind__TSAN__ {
         entry:
-          store i32 0, ptr @__al_test_fail_count, align 4
-          store i32 0, ptr @__al_test_msg_len, align 4
-          store i8 0, ptr @__al_test_msg_buf, align 1
+          br label %spin
+        spin:
+          %prev = atomicrmw xchg ptr @__al_test_msg_lock, i32 1 acquire, align 4
+          %busy = icmp ne i32 %prev, 0
+          br i1 %busy, label %spin, label %acquired
+        acquired:
           ret void
         }
 
-        define internal zeroext i1 @__al_test_has_failed() nounwind {
+        define internal void @__al_test_unlock() nounwind__TSAN__ {
         entry:
+          store atomic i32 0, ptr @__al_test_msg_lock release, align 4
+          ret void
+        }
+
+        define internal void @__al_test_reset() nounwind__TSAN__ {
+        entry:
+          call void @__al_test_lock()
+          store i32 0, ptr @__al_test_fail_count, align 4
+          store i32 0, ptr @__al_test_msg_len, align 4
+          store i8 0, ptr @__al_test_msg_buf, align 1
+          call void @__al_test_unlock()
+          ret void
+        }
+
+        define internal zeroext i1 @__al_test_has_failed() nounwind__TSAN__ {
+        entry:
+          call void @__al_test_lock()
           %fc = load i32, ptr @__al_test_fail_count, align 4
+          call void @__al_test_unlock()
           %res = icmp ne i32 %fc, 0
           ret i1 %res
         }
 
-        define ptr @__al_test_failure_message() nounwind {
+        define ptr @__al_test_failure_message() nounwind__TSAN__ {
         entry:
+          call void @__al_test_lock()
+          call void @__al_test_unlock()
           ret ptr @__al_test_msg_buf
         }
 
-        define internal void @__al_test_append_msg(ptr %src) nounwind {
+        define internal void @__al_test_append_msg(ptr %src) nounwind__TSAN__ {
         entry:
+          call void @__al_test_lock()
           %fc0 = load i32, ptr @__al_test_fail_count, align 4
           %fc1 = add i32 %fc0, 1
           store i32 %fc1, ptr @__al_test_fail_count, align 4
@@ -104,10 +140,11 @@ extension LLVMEmitter {
           store i32 %end_pos, ptr @__al_test_msg_len, align 4
           br label %done
         done:
+          call void @__al_test_unlock()
           ret void
         }
 
-        define internal void @__al_test_record_note(ptr %head, ptr %note) nounwind {
+        define internal void @__al_test_record_note(ptr %head, ptr %note) nounwind__TSAN__ {
         entry:
           %buf = alloca [256 x i8], align 1
           %n0 = load i8, ptr %note, align 1
@@ -118,7 +155,7 @@ extension LLVMEmitter {
           ret void
         }
 
-        define internal void @__al_test_record_cmp_i64(ptr %head, ptr %note, i64 %lhs, i64 %rhs) nounwind {
+        define internal void @__al_test_record_cmp_i64(ptr %head, ptr %note, i64 %lhs, i64 %rhs) nounwind__TSAN__ {
         entry:
           %buf = alloca [256 x i8], align 1
           %n0 = load i8, ptr %note, align 1
@@ -129,7 +166,7 @@ extension LLVMEmitter {
           ret void
         }
 
-        define internal void @__al_test_record_cmp_u64(ptr %head, ptr %note, i64 %lhs, i64 %rhs) nounwind {
+        define internal void @__al_test_record_cmp_u64(ptr %head, ptr %note, i64 %lhs, i64 %rhs) nounwind__TSAN__ {
         entry:
           %buf = alloca [256 x i8], align 1
           %n0 = load i8, ptr %note, align 1
@@ -140,7 +177,7 @@ extension LLVMEmitter {
           ret void
         }
 
-        define internal void @__al_test_record_cmp_f64(ptr %head, ptr %note, double %lhs, double %rhs) nounwind {
+        define internal void @__al_test_record_cmp_f64(ptr %head, ptr %note, double %lhs, double %rhs) nounwind__TSAN__ {
         entry:
           %buf = alloca [256 x i8], align 1
           %n0 = load i8, ptr %note, align 1
@@ -151,7 +188,7 @@ extension LLVMEmitter {
           ret void
         }
 
-        define internal void @__al_test_record_cmp_bool(ptr %head, ptr %note, i1 %lhs, i1 %rhs) nounwind {
+        define internal void @__al_test_record_cmp_bool(ptr %head, ptr %note, i1 %lhs, i1 %rhs) nounwind__TSAN__ {
         entry:
           %buf = alloca [256 x i8], align 1
           %n0 = load i8, ptr %note, align 1
@@ -171,7 +208,7 @@ extension LLVMEmitter {
         @.al_test_fmt_memfault = private unnamed_addr constant [58 x i8] c"expectTrap: memory fault (SIGSEGV/SIGBUS) instead of trap\\00"
         @.al_test_fmt_notrap = private unnamed_addr constant [45 x i8] c"expectTrap: block completed without trapping\\00"
 
-        define internal void @__al_test_expect_trap(ptr %fn, ptr %env, ptr %note) nounwind {
+        define internal void @__al_test_expect_trap(ptr %fn, ptr %env, ptr %note) nounwind__TSAN__ {
         entry:
           %_fl = call i32 @fflush(ptr null)
           %pid = call i32 @fork()
@@ -223,13 +260,13 @@ extension LLVMEmitter {
         @.al_test_fmt_leak = private unnamed_addr constant [44 x i8] c"heap leak detected: %lld unfreed allocation\\00"
         @.al_test_fmt_ufree = private unnamed_addr constant [44 x i8] c"heap imbalance detected: %lld extra free(s)\\00"
 
-        define internal void @__al_test_reset_leaks() nounwind {
+        define internal void @__al_test_reset_leaks() nounwind__TSAN__ {
         entry:
           store atomic i64 0, ptr @__al_test_live_allocs seq_cst, align 8
           ret void
         }
 
-        define internal ptr @__al_test_alloc(i64 %count, i64 %elem_size) nounwind {
+        define internal ptr @__al_test_alloc(i64 %count, i64 %elem_size) nounwind__TSAN__ {
         entry:
           %p = call ptr @calloc(i64 %count, i64 %elem_size)
           %non_null = icmp ne ptr %p, null
@@ -241,7 +278,7 @@ extension LLVMEmitter {
           ret ptr %p
         }
 
-        define internal void @__al_test_free(ptr %p) nounwind {
+        define internal void @__al_test_free(ptr %p) nounwind__TSAN__ {
         entry:
           %non_null = icmp ne ptr %p, null
           br i1 %non_null, label %track, label %done
@@ -253,7 +290,7 @@ extension LLVMEmitter {
           ret void
         }
 
-        define internal void @__al_test_check_leaks() nounwind {
+        define internal void @__al_test_check_leaks() nounwind__TSAN__ {
         entry:
           %live = load atomic i64, ptr @__al_test_live_allocs seq_cst, align 8
           %is_zero = icmp eq i64 %live, 0

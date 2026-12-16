@@ -4,6 +4,7 @@ extension Checker {
     struct TestCheckState {
         var seenNames: Set<String> = []
         var paramTypes: [Int: AlType] = [:]
+        var voidOrdinals: Set<Int> = []
         var diagnostics: [CheckDiagnostic] = []
     }
 
@@ -79,10 +80,14 @@ extension Checker {
         }
 
         let bodyTy = checkBlock(fn.body, ctx: &ctx)
+        let explicitReturn = td.body.trailingExpr == nil && blockAlwaysReturns(td.body)
+        if bodyTy == .void && !explicitReturn {
+            state.voidOrdinals.insert(ordinal)
+        }
         if isLocal {
             let hasValidExit =
                 (td.body.trailingExpr != nil && bodyTy == .bool)
-                || (td.body.trailingExpr == nil && blockAlwaysReturns(td.body))
+                || explicitReturn
                 || (bodyTy == .void && blockContainsTestAssertion(td.body))
             if !hasValidExit {
                 ctx.diagnostics.append(
@@ -225,7 +230,7 @@ extension Checker {
     private static func blockContainsTestAssertion(_ block: BlockExpr) -> Bool {
         for stmt in block.statements {
             switch stmt {
-                case .expr(let e):
+                case .expr(let e), .letBind(_, _, let e), .varBind(_, _, let e), .asyncLetBind(_, _, let e):
                     if exprContainsTestAssertion(e) { return true }
                 case .forRange(let l):
                     if blockContainsTestAssertion(l.body) { return true }
@@ -246,12 +251,16 @@ extension Checker {
         switch expr {
             case .call(.ident(let n), _, _) where n == "expect" || n == "require" || n == "expectTrap":
                 return true
+            case .call(_, _, let args):
+                return args.contains { exprContainsTestAssertion($0.value) }
+            case .closure(_, let b), .block(let b):
+                return blockContainsTestAssertion(b)
+            case .awaitExpr(let inner), .tryExpr(let inner), .tryPropagate(let inner):
+                return exprContainsTestAssertion(inner)
             case .ifExpr(_, let thenB, let elseB):
                 return blockContainsTestAssertion(thenB) || (elseB.map(blockContainsTestAssertion) ?? false)
             case .doCatch(let body, _, let catchB):
                 return blockContainsTestAssertion(body) || blockContainsTestAssertion(catchB)
-            case .block(let b):
-                return blockContainsTestAssertion(b)
             case .switchExpr(_, let arms):
                 return arms.contains { blockContainsTestAssertion($0.body) }
             default:

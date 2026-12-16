@@ -12,6 +12,7 @@ extension LLVMEmitter {
         params: [String],
         body: BlockExpr,
         expectedFnType: AlType,
+        forceRuntimeChecks: Bool = false,
         into ir: inout IRBuilder
     ) -> String {
         let paramTypes: [AlType]
@@ -44,7 +45,9 @@ extension LLVMEmitter {
             stringPool: ir.stringPool,
             runtime: ir.runtime,
             enclosingType: ir.enclosingType,
-            currentReturnType: retType
+            currentReturnType: retType,
+            checkLeaks: ir.checkLeaks,
+            emitRuntimeChecks: ir.emitRuntimeChecks || forceRuntimeChecks
         )
         unpackClosureEnv(envTyName: envTyName, captures: captures, into: &clIR)
 

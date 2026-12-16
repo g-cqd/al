@@ -307,6 +307,93 @@ struct TestAssertionFrameworkTests {
         #expect(guardedOutcomes[0].failureMessage?.contains("heap leak") == false)
     }
 
+    @Test("RT-54: worker expect propagates, trailing unsafe void passes, expectTrap traps inline ops")
+    func rt54WorkerExpectTrailingUnsafeAndInlineTrap() throws {
+        // CRITICAL-1: expect(false) inside TaskGroup and async let worker threads propagates cleanly across ORC, AOT & TSan
+        let workerSrc = """
+            mod rt54_worker_expect
+
+            async test "expect false inside TaskGroup worker" {
+                await TaskGroup<u64>.run(workers: 2) { wid in
+                    if wid == 1 {
+                        expect(1 == 2, "worker failed!")
+                    }
+                }
+                expect(true)
+            }
+
+            async test "expect false inside async let worker" {
+                async let w: i32 = {
+                    expect(3 == 4, "async let failed!")
+                    1
+                }
+                let _v: i32 = await w
+                expect(true)
+            }
+
+            async test "expect true inside TaskGroup passes cleanly" {
+                await TaskGroup<u64>.run(workers: 2) { wid in
+                    expect(wid < 2)
+                }
+            }
+            """
+        let workerChecked = try checkSource(workerSrc)
+        #expect(workerChecked.isValid, "diagnostics: \(workerChecked.diagnostics)")
+        for (tsan, timeout): (Bool, Int?) in [(false, nil), (false, 5000), (true, nil)] {
+            let outcomes = try AlTestRunner.runTests(workerChecked, sanitizeThread: tsan, timeoutMs: timeout)
+            #expect(outcomes.count == 3)
+            #expect(outcomes[0].passed == false, "TaskGroup expect(false) must fail (tsan=\(tsan))")
+            #expect(
+                outcomes[0].failureMessage?.contains("worker failed!") == true,
+                "msg0: \(String(describing: outcomes[0].failureMessage))"
+            )
+            #expect(outcomes[1].passed == false, "async let expect(false) must fail (tsan=\(tsan))")
+            #expect(
+                outcomes[1].failureMessage?.contains("async let failed!") == true,
+                "msg1: \(String(describing: outcomes[1].failureMessage))"
+            )
+            #expect(outcomes[2].passed == true, "TaskGroup expect(true) must pass (tsan=\(tsan)): \(outcomes[2])")
+        }
+
+        // HIGH-1: void test whose body ends with `unsafe { ... }` passes cleanly
+        let unsafeVoidSrc = """
+            mod rt54_unsafe_void
+
+            test "unsafe block wrapping expect(true) passes" {
+                unsafe {
+                    let p: u64 = UnsafeRawBuffer.alloc(16)
+                    expect(p != 0)
+                    UnsafeRawBuffer.free(p)
+                }
+            }
+            """
+        let unsafeVoidChecked = try checkSource(unsafeVoidSrc)
+        #expect(unsafeVoidChecked.isValid, "diagnostics: \(unsafeVoidChecked.diagnostics)")
+        let unsafeOutcomes = try AlTestRunner.runTests(unsafeVoidChecked, checkLeaks: true)
+        #expect(unsafeOutcomes.count == 1 && unsafeOutcomes[0].passed, "outcomes: \(unsafeOutcomes)")
+
+        // HIGH-2: expectTrap closure emits runtime checks so inline div0 and u8 overflow trap!
+        let inlineTrapSrc = """
+            mod rt54_inline_trap
+
+            test "expectTrap catches inline div0 and overflow" {
+                expectTrap("inline div0") {
+                    var d: i32 = 0
+                    let _x: i32 = 1 / d
+                }
+                expectTrap("inline u8 overflow") {
+                    var a: u8 = 250
+                    var b: u8 = 10
+                    let _c: u8 = a + b
+                }
+            }
+            """
+        let trapChecked = try checkSource(inlineTrapSrc)
+        #expect(trapChecked.isValid, "diagnostics: \(trapChecked.diagnostics)")
+        let trapOutcomes = try AlTestRunner.runTests(trapChecked)
+        #expect(trapOutcomes.count == 1 && trapOutcomes[0].passed, "outcomes: \(trapOutcomes)")
+    }
+
     @Test("std/testing/expect.al passes check, verify, and all native tests")
     func stdTestingExpectModulePasses() throws {
         let path = URL(fileURLWithPath: #filePath)

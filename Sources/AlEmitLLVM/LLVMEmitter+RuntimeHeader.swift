@@ -49,7 +49,7 @@ extension LLVMEmitter {
         out += emitSyncExterns(reqs, platform: platform, sanitizeThread: sanitizeThread)
         out += emitMemoryAndTimingExterns(reqs, platform: platform, sanitizeThread: sanitizeThread)
         out += emitObjCHeader(reqs.needsObjC)
-        out += emitTestRuntimeHelpers(reqs, nativeFns: nativeFns)
+        out += emitTestRuntimeHelpers(reqs, nativeFns: nativeFns, sanitizeThread: sanitizeThread)
         if !reqs.overflowIntrinsics.isEmpty {
             out += reqs.overflowIntrinsics.sorted().joined(separator: "\n") + "\n\n"
         }

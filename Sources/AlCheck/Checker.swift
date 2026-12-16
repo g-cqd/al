@@ -314,7 +314,7 @@ public enum Checker {
             meta: meta,
             semantics: sem.semantics,
             on: (target, readsTarget),
-            testParamTypes: sem.testParamTypes
+            testInfo: (sem.testParamTypes, sem.voidTestOrdinals)
         )
     }
 }

@@ -319,7 +319,7 @@ extension Checker {
         meta: ModuleMetadata,
         semantics: SemanticSideTable,
         on target: (facts: TargetFacts, isRead: Bool),
-        testParamTypes: [Int: AlType] = [:]
+        testInfo: (paramTypes: [Int: AlType], voidOrdinals: Set<Int>) = ([:], [])
     ) -> CheckedModule {
         CheckedModule(
             module: selected.module,
@@ -332,7 +332,8 @@ extension Checker {
             semantics: semantics,
             target: target.facts,
             readsTarget: target.isRead,
-            testParamTypes: testParamTypes
+            testParamTypes: testInfo.paramTypes,
+            voidTestOrdinals: testInfo.voidOrdinals
         )
     }
 

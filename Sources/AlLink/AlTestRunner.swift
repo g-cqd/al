@@ -125,7 +125,7 @@ public enum AlTestRunner {
         let (sanitizeThread, timeoutMs, checkLeaks) = options
         let driverC =
             sanitizeThread
-            ? buildTsanDriverC(cases: indexedCases, forceSerialized: checkLeaks)
+            ? buildTsanDriverC(cases: indexedCases, forceSerialized: true)
             : buildForkDriverC(cases: indexedCases)
         let modeTag = (sanitizeThread ? "tsan" : "fork") + (checkLeaks ? "+leaks" : "")
         let cacheKey = computeSuiteDigest(

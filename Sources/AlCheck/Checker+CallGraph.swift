@@ -8,15 +8,15 @@ extension Checker {
         callEdges: [String: Set<String>],
         tables: ModuleTables,
         meta: inout ModuleMetadata
-    ) -> (semantics: SemanticSideTable, testParamTypes: [Int: AlType]) {
-        let (testCalls, testParamTypes) = testCallEdges(module: module, tables: tables, diagnostics: &meta.diagnostics)
+    ) -> (semantics: SemanticSideTable, testParamTypes: [Int: AlType], voidTestOrdinals: Set<Int>) {
+        let info = testCallEdges(module: module, tables: tables, diagnostics: &meta.diagnostics)
         let semantics = SemanticSideTableBuilder.build(
             module: module,
             functionTypes: meta.fnSigs,
             resolvedCalls: callEdges,
-            testCalls: testCalls
+            testCalls: info.callEdges
         )
-        return (semantics, testParamTypes)
+        return (semantics, info.testParamTypes, info.voidTestOrdinals)
     }
 
     /// Name a test body is checked under. Tests may `reflect.declassify` (comparing a secret result is their job),
@@ -24,12 +24,12 @@ extension Checker {
     static let testFunctionName = "__al_test__"
 
     /// Test display name (`test` or `suite :: test`) → callee keys resolved in its body, plus inferred parameter
-    /// types keyed by test ordinal. Every diagnostic in a local test body is reported under `test <name>`.
+    /// types and void-test ordinals. Every diagnostic in a local test body is reported under `test <name>`.
     static func testCallEdges(
         module: ModuleFile,
         tables: ModuleTables,
         diagnostics: inout [CheckDiagnostic]
-    ) -> (callEdges: [String: Set<String>], testParamTypes: [Int: AlType]) {
+    ) -> (callEdges: [String: Set<String>], testParamTypes: [Int: AlType], voidTestOrdinals: Set<Int>) {
         var out: [String: Set<String>] = [:]
         var state = TestCheckState()
         var testOrdinal = 0
@@ -63,6 +63,6 @@ extension Checker {
             }
         }
         diagnostics += state.diagnostics
-        return (out, state.paramTypes)
+        return (out, state.paramTypes, state.voidOrdinals)
     }
 }

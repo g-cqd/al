@@ -28,7 +28,7 @@ extension LLVMEmitter {
             bodies = [test.body]
         }
         for body in bodies {
-            let isVoidBody = isVoidTestBody(body)
+            let isVoidBody = ctx.checked.voidTestOrdinals.contains(declIdx) || isVoidTestBody(body)
             let normalizedBody: BlockExpr =
                 if isVoidBody {
                     BlockExpr(
