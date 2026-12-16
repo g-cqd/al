@@ -26,7 +26,7 @@ pub protocol ExpressibleByStringLiteral {
 /// A type that can be initialized directly from an array literal (`var xs: [u64] = [1, 2, 3]`).
 pub protocol ExpressibleByArrayLiteral {
     associatedtype ArrayLiteralElement
-    fun empty() -> Self
+    init()
     fun append(mut self, _ element: ArrayLiteralElement)
 }
 
@@ -34,6 +34,6 @@ pub protocol ExpressibleByArrayLiteral {
 pub protocol ExpressibleByDictionaryLiteral {
     associatedtype Key
     associatedtype Value
-    fun empty() -> Self
+    init()
     fun set(mut self, _ key: Key, _ value: Value)
 }

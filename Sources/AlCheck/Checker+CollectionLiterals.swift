@@ -13,18 +13,21 @@ extension Checker {
             if case .spread = $0 { return true }
             return false
         }
+        // Pre-size through `init(capacity:)` (or legacy `create(capacity:)`) unless it can throw.
+        let presized = ctx.constructorName(target.typeName, labels: ["capacity"], legacy: "create")
         let canPresize =
-            !elems.isEmpty && !hasSpread && ctx.hasMethod(target.typeName, "create")
-            && !(ctx.fnSigs["\(target.typeName).create"]?.isThrows ?? false)
+            !elems.isEmpty && !hasSpread
+            && presized.map { !(ctx.fnSigs["\(target.typeName).\($0)"]?.isThrows ?? false) } == true
+        let emptyName = ctx.constructorName(target.typeName, labels: [], legacy: "empty") ?? "empty"
         let arrInit: Expr =
-            if canPresize {
+            if canPresize, let presized {
                 .call(
-                    callee: .member(base: target.baseExpr, name: "create"),
+                    callee: .member(base: target.baseExpr, name: presized),
                     genericArgs: [],
                     args: [CallArg(label: "capacity", mode: .borrow, value: .intLit(Int64(elems.count)))]
                 )
             } else {
-                .call(callee: .member(base: target.baseExpr, name: "empty"), genericArgs: [], args: [])
+                .call(callee: .member(base: target.baseExpr, name: emptyName), genericArgs: [], args: [])
             }
         ctx.flushPreStmts(into: &out)
         bindInferred(name: spec.name, type: spec.ty, value: arrInit, env: &env, ctx: ctx)
@@ -70,7 +73,14 @@ extension Checker {
         ctx: inout SugarRewriteContext,
         into out: inout [Stmt]
     ) {
-        let dictInit = Expr.call(callee: .member(base: target.baseExpr, name: "empty"), genericArgs: [], args: [])
+        let typeName: String =
+            if case .named(let n, let gArgs) = target.resolvedTy {
+                gArgs.isEmpty ? n : (specializedStructName(n, args: gArgs) ?? n)
+            } else {
+                ""
+            }
+        let emptyName = ctx.constructorName(typeName, labels: [], legacy: "empty") ?? "empty"
+        let dictInit = Expr.call(callee: .member(base: target.baseExpr, name: emptyName), genericArgs: [], args: [])
         let rewrittenEntries = entries.map {
             (rewriteExprSugar($0.key, env: env, ctx: &ctx), rewriteExprSugar($0.value, env: env, ctx: &ctx))
         }
@@ -121,8 +131,12 @@ extension Checker {
     ) -> Expr {
         let tmpName = ctx.freshTemp("dict")
         let u64Ty = TypeExpr.named(name: "u64", args: [])
+        let dictSpec = specializedStructName("Dictionary", args: [u64Ty, u64Ty]) ?? "Dictionary"
         let dictInit = Expr.call(
-            callee: .member(base: .genericType(name: "Dictionary", args: [u64Ty, u64Ty]), name: "empty"),
+            callee: .member(
+                base: .genericType(name: "Dictionary", args: [u64Ty, u64Ty]),
+                name: ctx.constructorName(dictSpec, labels: [], legacy: "empty") ?? "empty"
+            ),
             genericArgs: [],
             args: []
         )

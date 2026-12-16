@@ -22,7 +22,7 @@ pub linear struct OwnedVector<T>: MutableCollection, Releasable, ExpressibleByAr
     var cap: usize
 
     /// Creates an empty [[OwnedVector]] with zero initial heap allocation (satisfies `ExpressibleByArrayLiteral`).
-    pub fun empty() -> OwnedVector<T>
+    pub init()
     spec { ensures result.elementCount == 0 && result.cap == 0 } { OwnedVector<T>(dataPointer: 0, elementCount: 0, cap: 0) }
 
     /// Infallibly appends `value` (auto-growing heap storage), enabling `var v: OwnedVector<f32> = [1.0, 2.0, 3.0]`.
@@ -45,7 +45,7 @@ pub linear struct OwnedVector<T>: MutableCollection, Releasable, ExpressibleByAr
     }
 
     /// Allocates an empty linear [[OwnedVector]] with initial capacity `initial_cap`.
-    pub fun create(initialCapacity: usize) throws(OwnedError) -> OwnedVector<T>
+    pub init(initialCapacity: usize) throws(OwnedError)
     spec { ensures result.elementCount == 0 && result.cap >= 4 } {
         let cap: usize = initialCapacity < 4 ? 4 : initialCapacity
         let stride: u64 = UnsafeRawBuffer.stride<T>()
@@ -116,7 +116,7 @@ pub linear struct OwnedVectorU64: MutableCollection, Releasable, ExpressibleByAr
     var cap: usize
 
     /// Creates an empty [[OwnedVectorU64]] with zero initial heap allocation (satisfies `ExpressibleByArrayLiteral`).
-    pub fun empty() -> OwnedVectorU64
+    pub init()
     spec { ensures result.elementCount == 0 && result.cap == 0 } { OwnedVectorU64(dataPointer: 0, elementCount: 0, cap: 0) }
 
     /// Infallibly appends `value` (auto-growing heap storage), enabling `var v: OwnedVectorU64 = [1, 2, 3]`.
@@ -135,7 +135,7 @@ pub linear struct OwnedVectorU64: MutableCollection, Releasable, ExpressibleByAr
     }
 
     /// Allocates an empty linear [[OwnedVectorU64]] with initial capacity `initial_cap`.
-    pub fun create(initialCapacity: usize) throws(OwnedError) -> OwnedVectorU64
+    pub init(initialCapacity: usize) throws(OwnedError)
     spec {
         requires initialCapacity <= 268_435_456
         ensures result.elementCount == 0 && result.cap >= 4
@@ -316,7 +316,7 @@ pub linear struct OwnedMapU64: Releasable {
 
 suite "Linear Heap-Growing OwnedVectorU64 & Auto-Rehashing OwnedMapU64" {
     throws test "OwnedVectorU64 auto-grows via realloc across 64 pushes and throws out_of_bounds" {
-        var v: OwnedVectorU64 = try OwnedVectorU64.create(initialCapacity: 4)
+        var v: OwnedVectorU64 = try OwnedVectorU64(initialCapacity: 4)
         for i in 0..64 { try v.push((i as u64) *% 3 +% 1) }
         let first: u64 = try v.get(at: 0)
         let last: u64 = try v.pop()
@@ -344,7 +344,7 @@ suite "Linear Heap-Growing OwnedVectorU64 & Auto-Rehashing OwnedMapU64" {
     }
 
     throws test "Generic linear OwnedVector<u32> & OwnedVector<f32> auto-grow and run capturing mapInPlace closures" {
-        var vu32: OwnedVector<u32> = try OwnedVector<u32>.create(initialCapacity: 4)
+        var vu32: OwnedVector<u32> = try OwnedVector<u32>(initialCapacity: 4)
         for i in 0..20 { try vu32.push(i as u32) }
         let factor: u32 = 3
         let offset: u32 = 5

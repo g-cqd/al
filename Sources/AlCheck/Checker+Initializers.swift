@@ -20,6 +20,8 @@ extension Checker {
         let genericParams: [TypeExpr]
         /// Each initializer's parameters: argument label (`nil` for `_`) and whether it has a default.
         var signatures: [[(label: String?, hasDefault: Bool)]] = []
+        /// The type has an `append` method: `Type(sequence)` is the collection-conversion sugar.
+        var isCollection = false
     }
 
     /// The source-level rewrites that run before type checking: intrinsic spellings, initializer calls, exact
@@ -46,6 +48,16 @@ extension Checker {
                 default: break
             }
         }
+        var collections: Set<String> = []
+        for decl in module.declarations {
+            switch decl {
+                case .structDecl(let s) where s.methods.contains(where: { $0.name == "append" }):
+                    collections.insert(s.name)
+                case .extendDecl(let x) where x.methods.contains(where: { $0.name == "append" }):
+                    collections.insert(x.targetTypeName)
+                default: break
+            }
+        }
         var out: [String: InitializerTypeInfo] = [:]
         for (name, list) in inits where !list.isEmpty {
             guard let fieldNames = fields[name] else { continue }  // not a struct: rejected separately
@@ -58,6 +70,7 @@ extension Checker {
                     )
                 }
             }
+            info.isCollection = collections.contains(name)
             out[name] = info
         }
         return out
@@ -175,7 +188,15 @@ extension Checker {
                 return .call(callee: .ident(typeName), genericArgs: gArgs, args: args)
             }
             let labels = args.map(\.label)
-            if !info.signatures.contains(where: { initializerAccepts($0, labels: labels) }) {
+            let matches = info.signatures.contains { initializerAccepts($0, labels: labels) }
+            // `Array(sequence)`, `String(bytes)`: the collection-conversion sugar, lowered later to an empty value
+            // plus appends. It cannot be a memberwise construction (the argument count differs from the fields).
+            if !matches, info.isCollection, args.count == 1, labels[0] == nil, explicitArgs.isEmpty,
+                info.fieldNames.count != 1
+            {
+                return expr
+            }
+            if !matches {
                 let shown = labels.map { "\($0 ?? "_"):" }.joined()
                 found.messages.append(
                     (
@@ -215,10 +236,7 @@ extension Checker {
     /// The initializer a contextual `.(…)` call selects: the overload whose argument labels match, named as
     /// `normalizeOverloadsAndDefaults` names it; `nil` when the type has no matching initializer.
     static func contextualInitializerName(typeName: String, args: [CallArg], ctx: SugarRewriteContext) -> String? {
-        if ctx.hasMethod(typeName, "init") { return "init" }
-        let labels = args.map { $0.label ?? "x" }.joined(separator: "_")
-        let mangled = "init__ov\(args.count)_\(labels)"
-        return ctx.hasMethod(typeName, mangled) ? mangled : nil
+        ctx.constructorName(typeName, labels: args.map(\.label))
     }
 }
 

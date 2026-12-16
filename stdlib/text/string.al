@@ -43,20 +43,20 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     }
 
     /// Creates an empty inline-SSO [[String]] with zero heap allocation (`String.empty`, `String()`, `.()`).
-    pub fun empty() -> String { String(dataPtr: 0, byteCount: 0, byteCapacity: String.ssoHeader(0)) }
+    pub init() { String(dataPtr: 0, byteCount: 0, byteCapacity: String.ssoHeader(0)) }
 
     /// Creates an empty [[String]] pre-allocated for at least `capacity` bytes (stays inline SSO if `<= 16`).
-    pub fun create(capacity: usize) -> String {
-        if capacity <= 16 { return String.empty() }
-        if capacity > 1_000_000_000 { return String.empty() }
+    pub init(capacity: usize) {
+        if capacity <= 16 { return String() }
+        if capacity > 1_000_000_000 { return String() }
         let ptr: u64 = UnsafeRawBuffer.alloc(bytes: (capacity + 1) as u64)
-        if ptr == 0 { return String.empty() }
+        if ptr == 0 { return String() }
         UnsafeRawBuffer.store<u8>(ptr, at: 0, 0)
         String(dataPtr: ptr, byteCount: 0, byteCapacity: capacity)
     }
 
     /// Initializes a linear [[String]] from a bounded `Span<u8>` (O(1) known length, preserves embedded NULs, zero-alloc `<= 16`B!).
-    pub fun fromBytes(_ bytes: Span<u8>) -> String {
+    pub init(bytes: Span<u8>) {
         let n: usize = bytes.count
         if n <= 16 {
             var s: String = String(dataPtr: 0, byteCount: 0, byteCapacity: String.ssoHeader(n))
@@ -65,7 +65,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         }
         let initialCapacity: usize = n +% 1
         let ptr: u64 = UnsafeRawBuffer.alloc(bytes: (initialCapacity +% 1) as u64)
-        if ptr == 0 { return String.empty() }
+        if ptr == 0 { return String() }
         for i in 0..n { UnsafeRawBuffer.store<u8>(ptr, at: i as u64, bytes[i]) }
         UnsafeRawBuffer.store<u8>(ptr, at: n as u64, 0)
         String(dataPtr: ptr, byteCount: n, byteCapacity: initialCapacity)
@@ -82,16 +82,16 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         }
         let initialCapacity: usize = n +% 1
         let ptr: u64 = UnsafeRawBuffer.alloc(bytes: (initialCapacity +% 1) as u64)
-        if ptr == 0 { return String.empty() }
+        if ptr == 0 { return String() }
         for i in 0..n { UnsafeRawBuffer.store<u8>(ptr, at: i as u64, UnsafeRawBuffer.stringByte(text, at: i as u64)) }
         UnsafeRawBuffer.store<u8>(ptr, at: n as u64, 0)
         String(dataPtr: ptr, byteCount: n, byteCapacity: initialCapacity)
     }
 
     /// Allocates an empty linear [[String]] with initial capacity `initialCapacity` bytes.
-    pub fun create(initialCapacity: usize) throws(StringError) -> String {
+    pub init(initialCapacity: usize) throws(StringError) {
         if initialCapacity > 1_000_000_000 { throw .allocationFailed }
-        if initialCapacity <= 16 { return String.empty() }
+        if initialCapacity <= 16 { return String() }
         let ptr: u64 = UnsafeRawBuffer.alloc(bytes: (initialCapacity + 1) as u64)
         if ptr == 0 { throw .allocationFailed }
         UnsafeRawBuffer.store<u8>(ptr, at: 0, 0)

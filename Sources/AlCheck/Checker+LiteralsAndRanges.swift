@@ -80,11 +80,13 @@ extension Checker {
                     args: [CallArg(label: nil, mode: .borrow, value: expr)]
                 )
             case .stringLit:
-                if ctx.hasMethod(typeName, "fromBytes") {
+                // A string literal builds the value from its exact bytes (embedded NULs included): `init(bytes:)`.
+                if let fromBytes = ctx.constructorName(typeName, labels: ["bytes"], legacy: "fromBytes") {
+                    let label: String? = fromBytes == "fromBytes" ? nil : "bytes"
                     return .call(
-                        callee: .member(base: baseExpr, name: "fromBytes"),
+                        callee: .member(base: baseExpr, name: fromBytes),
                         genericArgs: [],
-                        args: [CallArg(label: nil, mode: .borrow, value: expr)]
+                        args: [CallArg(label: label, mode: .borrow, value: expr)]
                     )
                 }
                 guard ctx.hasMethod(typeName, "fromStringLiteral") else { return nil }
@@ -152,14 +154,14 @@ extension Checker {
                 return
             }
             if case .arrayLit(let elems) = spec.val,
-                ctx.hasMethod(target.typeName, "empty"),
+                ctx.constructorName(target.typeName, labels: [], legacy: "empty") != nil,
                 ctx.hasMethod(target.typeName, "append")
             {
                 emitArrayLiteralBuilder(spec, target: target, elems: elems, env: &env, ctx: &ctx, into: &out)
                 return
             }
             if case .dictLit(let entries) = spec.val,
-                ctx.hasMethod(target.typeName, "empty"),
+                ctx.constructorName(target.typeName, labels: [], legacy: "empty") != nil,
                 ctx.hasMethod(target.typeName, "set")
             {
                 emitDictLiteralBuilder(
@@ -218,7 +220,7 @@ extension Checker {
         }
         if case .call(.ident("String"), let gArgs, let args) = spec.val, gArgs.isEmpty, args.count == 1,
             args[0].label == nil,
-            ctx.hasMethod("String", "empty"), ctx.hasMethod("String", "append")
+            ctx.constructorName("String", labels: [], legacy: "empty") != nil, ctx.hasMethod("String", "append")
         {
             let targetTy: TypeExpr = spec.ty ?? .named(name: "String", args: [])
             emitArrayLiteralBuilder(

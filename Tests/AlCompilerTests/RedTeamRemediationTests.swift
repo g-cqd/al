@@ -228,8 +228,8 @@ struct RedTeamRemediationTests {
             use al.std.collections.dictionary
             pub struct Key { pub let a: u64 }
             pub fun f() -> usize {
-                var d1: Dictionary<Key, u64> = Dictionary<Key, u64>.empty()
-                var d2: Dictionary<f64, u64> = Dictionary<f64, u64>.empty()
+                var d1: Dictionary<Key, u64> = Dictionary<Key, u64>()
+                var d2: Dictionary<f64, u64> = Dictionary<f64, u64>()
                 d1.count + d2.count
             }
             """
@@ -252,7 +252,7 @@ struct RedTeamRemediationTests {
             pub fun main() -> i32 {
                 var s: String = "hi"
                 do { try s.pushString("ab", count: 200) } catch { return 99 }
-                var d: Dictionary<u64, u64> = Dictionary<u64, u64>.create(capacity: 16)
+                var d: Dictionary<u64, u64> = Dictionary<u64, u64>(capacity: 16)
                 for i in 0..13 { d[i as u64] = i as u64 }
                 let capBefore: usize = d.capacity
                 d[0] = 999

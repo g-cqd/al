@@ -269,4 +269,13 @@ extension Checker {
                 return nil
         }
     }
+
+    /// `Dictionary<u64, u64>.init(...)`: the overloads of a static call on a generic type are declared on its
+    /// template.
+    static func genericTemplateKey(_ base: Expr, _ method: String, ctx: OverloadRewriteCtx) -> String? {
+        guard case .genericType(let typeName, _) = base, ctx.table.candidates["\(typeName).\(method)"] != nil else {
+            return nil
+        }
+        return "\(typeName).\(method)"
+    }
 }

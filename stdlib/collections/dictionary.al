@@ -22,7 +22,7 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
     var hasSeed: bool
 
     /// Creates an empty `Dictionary<K, V>` with zero heap allocation (`let d = [u64: u64]()`).
-    pub fun empty() -> Dictionary<K, V>
+    pub init()
     spec { ensures result.entryCount == 0 && result.bucketMask == 0 } {
         Dictionary<K, V>(ctrlPtr: 0, keysPtr: 0, valuesPtr: 0, bucketMask: 0, entryCount: 0, tombstoneCount: 0, seed0: 0, seed1: 0, hasSeed: false)
     }
@@ -58,7 +58,7 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
     }
 
     /// Creates an empty `Dictionary<K, V>` pre-allocated to capacity `>= capacity` with OS CSPRNG SipHash key.
-    pub fun create(capacity: usize) -> Dictionary<K, V>
+    pub init(capacity: usize)
     spec { ensures result.entryCount == 0 } {
         if capacity > 16_777_216 {
             return Dictionary<K, V>(ctrlPtr: 0, keysPtr: 0, valuesPtr: 0, bucketMask: 0, entryCount: 0, tombstoneCount: 0, seed0: 0, seed1: 0, hasSeed: false)
@@ -79,7 +79,7 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
     }
 
     /// Creates an empty `Dictionary<K, V>` with an explicit 128-bit SipHash-1-3 key `(k0, k1)`.
-    pub fun createSeeded(capacity: usize, k0: u64, k1: u64) -> Dictionary<K, V>
+    pub init(capacity: usize, k0: u64, k1: u64)
     spec { ensures result.entryCount == 0 } {
         if capacity == 0 || capacity > 16_777_216 {
             return Dictionary<K, V>(ctrlPtr: 0, keysPtr: 0, valuesPtr: 0, bucketMask: 0, entryCount: 0, tombstoneCount: 0, seed0: k0, seed1: k1, hasSeed: true)
@@ -308,8 +308,8 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
 
 suite "Simd16 SwissTable Dictionary (Keyed SipHash-1-3 + Hashable)" {
     test "All 6 empty forms, capacity init, [k: v] literal, remove, tombstone reuse & 87.5% auto-rehash" {
-        var d1 = Dictionary<u64, u64>.empty()
-        var d2 = Dictionary<u64, u64>.empty
+        var d1 = Dictionary<u64, u64>()
+        var d2 = Dictionary<u64, u64>()
         var d3 = Dictionary<u64, u64>()
         var d4: [u64: u64] = .()
         var d5: [u64: u64] = [:]
@@ -336,11 +336,11 @@ suite "Simd16 SwissTable Dictionary (Keyed SipHash-1-3 + Hashable)" {
     }
 
     test "Keyed SipHash-1-3 deterministic createSeeded and distinct OS-CSPRNG per-table seeds" {
-        var a = Dictionary<u64, u64>.createSeeded(capacity: 16, k0: 1, k1: 2)
-        var b = Dictionary<u64, u64>.createSeeded(capacity: 16, k0: 1, k1: 2)
-        var c = Dictionary<u64, u64>.createSeeded(capacity: 16, k0: 3, k1: 4)
-        var r1 = Dictionary<u64, u64>.create(capacity: 16)
-        var r2 = Dictionary<u64, u64>.create(capacity: 16)
+        var a = Dictionary<u64, u64>(capacity: 16, k0: 1, k1: 2)
+        var b = Dictionary<u64, u64>(capacity: 16, k0: 1, k1: 2)
+        var c = Dictionary<u64, u64>(capacity: 16, k0: 3, k1: 4)
+        var r1 = Dictionary<u64, u64>(capacity: 16)
+        var r2 = Dictionary<u64, u64>(capacity: 16)
         a.hashOf(42) == b.hashOf(42) && a.hashOf(42) != c.hashOf(42) && r1.hashOf(42) != r2.hashOf(42)
     }
 }

@@ -30,7 +30,7 @@ struct ProtocolsHashableAndIteratorTests {
             }
 
             test "Dictionary<Point, u64>, Dictionary<CivilDate, u64>, Dictionary<SocketAddressV4, u64> & remove/rehash" {
-                var pts = Dictionary<Point, u64>.empty()
+                var pts = Dictionary<Point, u64>()
                 for i in 0..30 {
                     let p = Point(x: i as i32, y: (i *% 3) as i32)
                     pts[p] = (i as u64) *% 100
@@ -42,7 +42,7 @@ struct ProtocolsHashableAndIteratorTests {
                 let after5: u64? = pts.get(p5)
                 pts[p5] = 5555
 
-                var dates = Dictionary<CivilDate, u64>.createSeeded(capacity: 16, k0: 11, k1: 22)
+                var dates = Dictionary<CivilDate, u64>(capacity: 16, k0: 11, k1: 22)
                 let d1 = CivilDate(year: 2026, month: 4, day: 15)
                 let d2 = CivilDate(year: 1970, month: 1, day: 1)
                 dates[d1] = 1
@@ -79,7 +79,7 @@ struct ProtocolsHashableAndIteratorTests {
             use al.std.collections.dictionary
 
             test "repeated insert and remove reuses tombstones and stays bounded in capacity" {
-                var d = Dictionary<u64, u64>.create(capacity: 16)
+                var d = Dictionary<u64, u64>(capacity: 16)
                 d[1] = 100
                 d[2] = 200
                 for round in 0..80 {
@@ -106,9 +106,9 @@ struct ProtocolsHashableAndIteratorTests {
             pub struct Plain { let v: u64 }
 
             pub fun probe() -> usize {
-                var a = Dictionary<Plain, u64>.empty()
-                var b = Dictionary<f64, u64>.empty()
-                var c = Dictionary<Str, u64>.empty()
+                var a = Dictionary<Plain, u64>()
+                var b = Dictionary<f64, u64>()
+                var c = Dictionary<Str, u64>()
                 a.count + b.count + c.count
             }
             """

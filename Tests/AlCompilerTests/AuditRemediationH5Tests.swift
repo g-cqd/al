@@ -129,9 +129,9 @@ struct AuditRemediationH5Tests {
             use al.std.collections.dictionary
 
             pub fun main() -> i32 {
-                let a: Array<u64> = Array<u64>.create(capacity: 0x2000_0000_0000_0000)
-                let d: Dictionary<u64, u64> = Dictionary<u64, u64>.create(capacity: 100_000_000)
-                var ok: Dictionary<u64, u64> = Dictionary<u64, u64>.empty()
+                let a: Array<u64> = Array<u64>(capacity: 0x2000_0000_0000_0000)
+                let d: Dictionary<u64, u64> = Dictionary<u64, u64>(capacity: 100_000_000)
+                var ok: Dictionary<u64, u64> = Dictionary<u64, u64>()
                 ok.set(42, 99)
                 if a.capacity == 0 && d.capacity == 0 && ok[42] == 99 && ok.contains(42) { 0 } else { 1 }
             }

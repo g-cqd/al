@@ -5,6 +5,9 @@ extension Parser {
     mutating func parseProtocolDecl(mods: DeclModifiers) throws(ParseError) -> ProtocolDecl {
         advance()  // consume 'protocol'
         let name = try expectIdent("protocol name")
+        let prevScope = currentTypeScope
+        currentTypeScope = name  // `init(...)` requirements
+        defer { currentTypeScope = prevScope }
         let generics = try parseGenericParams()
         let inherited = try parseConformanceList()
         try expect(.lBrace, "'{'")
@@ -69,6 +72,7 @@ extension Parser {
             advance()
             retType = try parseType()
         }
+        if rawName == "init", retType == nil { retType = .named(name: "Self", args: []) }  // an initializer requirement
         let spec: SpecBlock? = isIdent("spec") ? try parseSpecBlock() : nil
         let body: BlockExpr = current.kind == .lBrace ? try parseBlock() : BlockExpr(statements: [], trailingExpr: nil)
         return FunctionDecl(

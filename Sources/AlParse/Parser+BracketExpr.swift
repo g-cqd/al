@@ -45,6 +45,10 @@ extension Parser {
         if let tyExpr = try? parseBracketTypeExpr(), isBracketTypeFollowedByCallOrDot() {
             if current.kind == .lParen {
                 let args = try parseArgList()
+                // `[u8](…)` is `Array<u8>(…)`: an ordinary construction, resolved like any other.
+                if case .genericType(let name, let typeArgs) = tyExpr {
+                    return .call(callee: .ident(name), genericArgs: typeArgs, args: args)
+                }
                 let method = args.isEmpty ? "empty" : "create"
                 return .call(callee: .member(base: tyExpr, name: method), genericArgs: [], args: args)
             }

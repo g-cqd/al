@@ -245,4 +245,61 @@ struct InitializerTests {
         let failed = bad.receipts.filter { $0.status != .proven }.map(\.functionName)
         #expect(failed == ["viaReturn"], "\(failed)")
     }
+
+    @Test("Collections are built by initializers: Type(), [T](capacity:), .(), literals, conversion and interpolation")
+    func collectionInitializers() throws {
+        let src = """
+            mod probe.collections
+            use al.std.collections.array
+            use al.std.collections.dictionary
+            use al.std.text.string
+
+            /// A user collection: array literals reach it through `init()` + `append`.
+            pub struct Tally: ExpressibleByArrayLiteral {
+                type ArrayLiteralElement = u64
+                var total: u64
+                pub init() {
+                    Self(total: 0)
+                }
+                pub fun append(mut self, _ element: u64) {
+                    self.total = self.total +% element
+                }
+            }
+
+            test "collection forms" {
+                var a = Array<u8>()
+                var b = [u8](capacity: 16)
+                var c: Array<u8> = .()
+                var d: [u8] = [1, 2, 3]
+                var e: Array<u8> = .(capacity: 4)
+                a.append(1)
+                b.append(2)
+                c.append(3)
+                e.append(5)
+                var m = Dictionary<u64, u64>(capacity: 8)
+                m.set(7, 70)
+                var literal: [u64: u64] = [1: 10, 2: 20]
+                var s = String(capacity: 32)
+                let text: String = "ab"
+                var t: Tally = [10, 20, 12]
+                let counts: usize = a.count() + b.count() + c.count() + d.count() + e.count()
+                let ok: bool = counts == 7 && m.count() == 1 && literal.count() == 2 && s.count() == 0
+                    && text.count() == 2 && t.total == 42
+                a.release()
+                b.release()
+                c.release()
+                d.release()
+                e.release()
+                m.release()
+                literal.release()
+                s.release()
+                text.release()
+                ok
+            }
+            """
+        let resolved = ModuleLoader.resolve(try Parser.parse(src), searchRoots: [TestSupport.repoRoot.path])
+        let checked = Checker.check(resolved)
+        #expect(checked.isValid, "\(checked.diagnostics.map(\.message))")
+        #expect(try AlTestRunner.runTests(checked).map(\.passed) == [true])
+    }
 }

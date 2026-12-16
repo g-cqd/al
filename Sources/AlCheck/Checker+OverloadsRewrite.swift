@@ -473,6 +473,7 @@ extension Checker {
                     }
                     return (rc, "\(baseName).\(methodName)")
                 }
+                if let templateKey = genericTemplateKey(rBase, methodName, ctx: ctx) { return (rc, templateKey) }
                 if let recvTy = inferOverloadTypeName(rBase, ctx: ctx),
                     ctx.table.candidates["\(recvTy).\(methodName)"] != nil
                 {

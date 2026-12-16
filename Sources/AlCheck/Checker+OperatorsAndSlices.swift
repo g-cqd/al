@@ -41,6 +41,17 @@ extension Checker {
             fnSigs["\(typeName).\(method)"] != nil
         }
 
+        /// The static constructor that sugar (literals, `.(…)`, interpolation) calls on `typeName` with these
+        /// argument labels: the type's `init` overload with exactly these labels, as overload normalization named
+        /// it; else the legacy static function `legacy` (`empty`, `create`) when the type still declares it.
+        func constructorName(_ typeName: String, labels: [String?], legacy: String? = nil) -> String? {
+            let mangled = "init__ov\(labels.count)_" + labels.map { $0 ?? "x" }.joined(separator: "_")
+            if hasMethod(typeName, mangled) { return mangled }
+            if let single = fnSigs["\(typeName).init"], single.params.count == labels.count { return "init" }
+            if let legacy, hasMethod(typeName, legacy) { return legacy }
+            return nil
+        }
+
         func isStaticMethod(_ typeName: String, _ method: String) -> Bool {
             staticMethods.contains("\(typeName).\(method)")
         }

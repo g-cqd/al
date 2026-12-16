@@ -18,7 +18,7 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
     var elementCapacity: usize
 
     /// Creates an empty `Array<T>` with zero heap allocation (`let a = [u8]()`).
-    pub fun empty() -> Array<T>
+    pub init()
     spec {
         ensures result.elementCount == 0
         ensures result.elementCapacity == 0
@@ -27,7 +27,7 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
     }
 
     /// Creates an empty `Array<T>` pre-allocated for at least `capacity` elements (`let a = [u8](capacity: 16)`).
-    pub fun create(capacity: usize) -> Array<T>
+    pub init(capacity: usize)
     spec {
         ensures result.elementCount == 0
     } {
@@ -109,8 +109,8 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
 
 suite "Array" {
     test "All 6 empty construction forms, capacity init, typed literals, subscript, for-in & partial decomposition" {
-        var a = Array<u8>.empty()
-        var b = Array<u8>.empty
+        var a = Array<u8>()
+        var b = Array<u8>()
         var c = Array<u8>()
         var d: Array<u8> = .()
         var e: Array<u8> = []
