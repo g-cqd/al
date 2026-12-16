@@ -231,6 +231,11 @@ extension Checker {
 
     private static func rewriteTestDeclSugar(_ t: TestDecl, ctx: inout SugarRewriteContext) -> TestDecl {
         var env: [String: AlType] = [:]
+        if let paramName = t.paramName, let firstCase = t.paramCases.first {
+            if let inferred = inferSugarType(firstCase, env: [:], ctx: ctx) {
+                env[paramName] = inferred
+            }
+        }
         return TestDecl(
             name: t.name,
             isSerialized: t.isSerialized,

@@ -139,6 +139,7 @@ extension Checker {
             case .call(.genericType(let tn, let ga), _, _), .call(.member(.genericType(let tn, let ga), _), _, _):
                 return specializedStructName(tn, args: ga) ?? tn
             case .call(.member(.ident(let tn), _), _, _): return tn
+            case .member(.ident(let tn), _): return tn
             default: return nil
         }
     }

@@ -7,6 +7,64 @@ internal import AlVerify
 internal import Foundation
 
 extension AlCLI {
+    static func parseTimeoutMs(_ args: [String]) -> Int? {
+        guard let raw = optionValue(args, flag: "--timeout") else { return nil }
+        guard let ms = Int(raw), ms > 0 else {
+            writeStderr("al: invalid --timeout value '\(raw)' (expected positive milliseconds)\n")
+            exit(1)
+        }
+        return ms
+    }
+
+    static func runTestCommand(
+        checked: CheckedModule,
+        source: String,
+        filePath: String,
+        filter: String? = nil,
+        certifyRUP: Bool = false,
+        sanitizeThread: Bool = false,
+        timeoutMs: Int? = nil
+    ) throws {
+        let report = Verifier.verify(checked, certifyRUP: certifyRUP)
+        guard report.allProven && (!certifyRUP || report.allRUPCertified) else {
+            writeStderr("test aborted: formal verification failed\n")
+            exit(1)
+        }
+        let outcomes = try AlTestRunner.runTests(
+            checked,
+            filter: filter,
+            sanitizeThread: sanitizeThread,
+            timeoutMs: timeoutMs
+        )
+        let docOutcomes = runDocExamples(
+            source: source,
+            filePath: filePath,
+            moduleName: checked.module.name.joined(separator: "."),
+            filter: filter,
+            sanitizeThread: sanitizeThread
+        )
+        var failed = 0
+        for item in outcomes {
+            let suffix = item.failureMessage.map { " — \($0)" } ?? ""
+            print(
+                "[\(item.passed ? "PASS" : "FAIL")] \(item.traitSummary)\(item.name) (\(item.durationMicros) us)\(suffix)"
+            )
+            if !item.passed { failed += 1 }
+        }
+        for (item, err) in docOutcomes {
+            let suffix = err.map { " — \($0)" } ?? ""
+            print("[\(item.passed ? "PASS" : "FAIL")] [doc] \(item.name) (\(item.durationMicros) us)\(suffix)")
+            if !item.passed { failed += 1 }
+        }
+        let total = outcomes.count + docOutcomes.count
+        if let filter, !filter.isEmpty, total == 0 {
+            writeStderr("al test: no tests matched filter '\(filter)'\n")
+            exit(1)
+        }
+        print("\(total - failed)/\(total) tests passed")
+        if failed > 0 { exit(1) }
+    }
+
     static func resolveProofCachePath() -> String {
         if let env = ProcessInfo.processInfo.environment["AL_PROOF_CACHE"], !env.isEmpty {
             return env
@@ -42,7 +100,8 @@ extension AlCLI {
         certifyRUP: Bool = false,
         allTargets: Bool = false,
         targetFacts: TargetFacts = .host,
-        sanitizeThread: Bool = false
+        sanitizeThread: Bool = false,
+        timeoutMs: Int? = nil
     ) {
         let files = collectAlFiles(in: dirPath)
         guard !files.isEmpty else { return }
@@ -57,7 +116,8 @@ extension AlCLI {
                 certifyRUP: certifyRUP,
                 allTargets: allTargets,
                 targetFacts: targetFacts,
-                sanitizeThread: sanitizeThread
+                sanitizeThread: sanitizeThread,
+                timeoutMs: timeoutMs
             )
             box.set(idx, outcome)
         }
@@ -78,6 +138,10 @@ extension AlCLI {
             try? ProofCache.shared.save(toPath: proofCachePath)
         }
         if cmd == "test" {
+            if let filter, !filter.isEmpty, totalTests == 0 {
+                writeStderr("al test: no tests matched filter '\(filter)'\n")
+                exit(1)
+            }
             print(
                 "summary: \(totalPassed)/\(totalTests) tests passed, \(totalObligations) FormalSAT obligations proven across \(files.count) files"
             )
@@ -150,7 +214,8 @@ extension AlCLI {
         certifyRUP: Bool,
         allTargets: Bool,
         targetFacts: TargetFacts,
-        sanitizeThread: Bool = false
+        sanitizeThread: Bool = false,
+        timeoutMs: Int? = nil
     ) -> DirectoryFileOutcome {
         var out = DirectoryFileOutcome()
         guard let source = try? String(contentsOfFile: file, encoding: .utf8) else { return out }
@@ -206,7 +271,12 @@ extension AlCLI {
                 out.stdoutLines.append("[PROVEN] \(file) (\(out.obligations) obligations)")
                 return out
             }
-            let outcomes = try AlTestRunner.runTests(checked, filter: filter, sanitizeThread: sanitizeThread)
+            let outcomes = try AlTestRunner.runTests(
+                checked,
+                filter: filter,
+                sanitizeThread: sanitizeThread,
+                timeoutMs: timeoutMs
+            )
             appendTestOutcomes(outcomes, file: file, into: &out)
             let docOutcomes = runDocExamples(
                 source: source,
@@ -231,8 +301,9 @@ extension AlCLI {
         for item in outcomes {
             out.testsRun += 1
             if item.passed { out.testsPassed += 1 } else { out.failed = true }
+            let suffix = item.failureMessage.map { " — \($0)" } ?? ""
             out.stdoutLines.append(
-                "[\(item.passed ? "PASS" : "FAIL")] \(item.traitSummary)\(file) :: \(item.name) (\(item.durationMicros) us)"
+                "[\(item.passed ? "PASS" : "FAIL")] \(item.traitSummary)\(file) :: \(item.name) (\(item.durationMicros) us)\(suffix)"
             )
         }
     }

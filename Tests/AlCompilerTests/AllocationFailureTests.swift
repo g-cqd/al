@@ -37,11 +37,15 @@ struct AllocationFailureTests {
         try AlTestRunner.runTests(Checker.check(try Parser.parse(source))).map(\.passed)
     }
 
-    /// The crash message of a test binary. The runner reports death by signal N as `exit -N`, so a deliberate
-    /// trap (`SIGTRAP`, `-5`) is distinguishable from a memory fault (`SIGSEGV`, `-11`; `SIGBUS`, `-10`).
+    /// The isolated crash message of a trapping test. The runner reports death by signal N cleanly in
+    /// `AlTestOutcome.failureMessage`, so a deliberate trap (`SIGTRAP (signal 5)`) is distinguishable from a
+    /// memory fault (`SIGSEGV (signal 11)`, `SIGBUS (signal 10)`).
     private func crashMessage(_ source: String) -> String {
         do {
-            _ = try run(source)
+            let outcomes = try AlTestRunner.runTests(Checker.check(try Parser.parse(source)))
+            if let failed = outcomes.first(where: { !$0.passed }), let msg = failed.failureMessage {
+                return msg
+            }
             return "did not crash"
         } catch let error as LinkError {
             return error.message
@@ -51,7 +55,7 @@ struct AllocationFailureTests {
     }
 
     private static func isTrap(_ message: String) -> Bool {
-        message.contains("(exit -5)")
+        message.contains("SIGTRAP (signal 5)")
     }
 
     @Test("Normal and zero-length heap allocations still work")

@@ -103,7 +103,7 @@ struct ThreadSanitizerAndActorUnwindTests {
 
             test "synchronized TaskGroup + actor + Atomic + async let is TSan-clean" {
                 var acc: Atomic<u64> = Atomic<u64>(0)
-                TaskGroup<u64>.run(workers: 4) { wid in
+                await TaskGroup<u64>.run(workers: 4) { wid in
                     let v: u64 = await bump(wid)
                     let _ = acc.fetchAdd(v)
                 }

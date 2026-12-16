@@ -55,6 +55,7 @@ struct AlCLI {
         }
         if cmd == "test" || cmd == "lint" || cmd == "check" || cmd == "verify", isDirectory(inputTarget) {
             let sanitizeThread = parseSanitizeThread(args)
+            let timeoutMs = parseTimeoutMs(args)
             runDirectoryCommand(
                 cmd: cmd,
                 dirPath: inputTarget,
@@ -63,7 +64,8 @@ struct AlCLI {
                 certifyRUP: certifyRUP,
                 allTargets: cmd == "check" && args.contains("--all-targets"),
                 targetFacts: resolveTarget(forCommand: cmd, args: args),
-                sanitizeThread: sanitizeThread
+                sanitizeThread: sanitizeThread,
+                timeoutMs: timeoutMs
             )
             return
         }
@@ -72,7 +74,7 @@ struct AlCLI {
 
     private static func firstPositionalArgument(in rest: [String]) -> String? {
         let flagsWithValues: Set<String> = [
-            "-o", "--target", "--arch", "--filter", "--cache-dir", "--min-os", "--sanitize",
+            "-o", "--target", "--arch", "--filter", "--timeout", "--cache-dir", "--min-os", "--sanitize",
             "--format", "--baseline", "--update-baseline", "--accept", "--config", "--title"
         ]
         var i = 0
@@ -188,7 +190,8 @@ struct AlCLI {
                 filePath: filePath,
                 filter: optionValue(args, flag: "--filter"),
                 certifyRUP: certifyRUP,
-                sanitizeThread: sanitizeThread
+                sanitizeThread: sanitizeThread,
+                timeoutMs: parseTimeoutMs(args)
             )
             return
         }
@@ -223,42 +226,6 @@ struct AlCLI {
             writeStderr("lint [\(v.rule)]\(sym): \(v.message)\n")
         }
         exit(1)
-    }
-
-    private static func runTestCommand(
-        checked: CheckedModule,
-        source: String,
-        filePath: String,
-        filter: String? = nil,
-        certifyRUP: Bool = false,
-        sanitizeThread: Bool = false
-    ) throws {
-        let report = Verifier.verify(checked, certifyRUP: certifyRUP)
-        guard report.allProven && (!certifyRUP || report.allRUPCertified) else {
-            writeStderr("test aborted: formal verification failed\n")
-            exit(1)
-        }
-        let outcomes = try AlTestRunner.runTests(checked, filter: filter, sanitizeThread: sanitizeThread)
-        let docOutcomes = runDocExamples(
-            source: source,
-            filePath: filePath,
-            moduleName: checked.module.name.joined(separator: "."),
-            filter: filter,
-            sanitizeThread: sanitizeThread
-        )
-        var failed = 0
-        for item in outcomes {
-            print("[\(item.passed ? "PASS" : "FAIL")] \(item.traitSummary)\(item.name) (\(item.durationMicros) us)")
-            if !item.passed { failed += 1 }
-        }
-        for (item, err) in docOutcomes {
-            let suffix = err.map { " — \($0)" } ?? ""
-            print("[\(item.passed ? "PASS" : "FAIL")] [doc] \(item.name) (\(item.durationMicros) us)\(suffix)")
-            if !item.passed { failed += 1 }
-        }
-        let total = outcomes.count + docOutcomes.count
-        print("\(total - failed)/\(total) tests passed")
-        if failed > 0 { exit(1) }
     }
 
     private static func reportVerification(_ report: ModuleVerificationReport, quietProven: Bool) {

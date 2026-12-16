@@ -56,6 +56,7 @@ public enum LLVMEmitter {
         var pool: StringPool = StringPool()
         var runtime: RuntimeRequirements = RuntimeRequirements()
         var testIdx: Int = 0
+        var testDeclIdx: Int = 0
     }
 
     struct IRBuilder {

@@ -14,19 +14,115 @@ extension AlTestRunner {
     private static let maxCachedTestBinaries = 64
 
     #if os(macOS)
-        /// Appends a pure-LLVM `@main` harness calling each `zeroext i1 @__al_test_<i>()` and runs via `lli --jit-kind=orc`.
-        /// Returns `nil` if ORC JIT cannot resolve an external symbol (caller seamlessly falls back to AOT binary).
+        /// Appends a pure-LLVM `@main` harness calling each `zeroext i1 @__al_test_<i>()` with per-test `fflush(NULL)`
+        /// and runs via `lli --jit-kind=orc`.
+        /// - Returns `nil` ONLY when ORC JIT cannot resolve an external symbol (caller falls back to AOT binary).
+        /// - If a test traps/crashes (`SIGTRAP`/`SIGSEGV`/etc.), identifies the exact crashing test & signal
+        ///   without double-running it and continues executing any remaining tests in fresh `lli` invocations!
         static func tryRunViaOrcJIT(
             lliPath: String,
             llvmIR: String,
             cases: [(origIndex: Int, item: FlattenedCase)],
             sentinel: String
-        ) -> String? {
+        ) -> [AlTestOutcome]? {
             guard !llvmIR.contains("define i32 @main("),
                 !llvmIR.contains("define void @main(")
             else { return nil }
 
+            var results: [Int: AlTestOutcome] = [:]
+            var startSlot = 0
+            while startSlot < cases.count {
+                let slice = Array(cases[startSlot...])
+                guard
+                    let (status, output) = runOrcSlice(
+                        lliPath: lliPath,
+                        llvmIR: llvmIR,
+                        slice: slice,
+                        slotOffset: startSlot,
+                        sentinel: sentinel
+                    )
+                else { return nil }
+
+                let prefix = "\(sentinel) "
+                let taggedLines = output.split(separator: "\n").filter { $0.hasPrefix(prefix) }
+
+                // JIT compilation / symbol-resolution failure before running tests: fall back cleanly to AOT binary.
+                if status != 0,
+                    taggedLines.isEmpty,
+                    output.contains("Symbols not found") || output.contains("Program used external function")
+                        || output.contains("JIT session error") || output.contains("LLVM ERROR:")
+                        || output.contains("Cannot select") || output.contains("UNREACHABLE executed")
+                        || output.contains("Assertion failed")
+                {
+                    return nil
+                }
+
+                // Parse all tests that completed before any crash.
+                for line in taggedLines {
+                    let parts = line.dropFirst(prefix.count).split(separator: " ")
+                    guard parts.count >= 3, let idx = Int(parts[0]), idx >= startSlot, idx < cases.count else {
+                        continue
+                    }
+                    let item = cases[idx].item
+                    results[idx] = AlTestOutcome(
+                        name: item.displayName,
+                        passed: parts[1] == "PASS",
+                        isSerialized: item.isSerialized,
+                        isAsync: item.isAsync,
+                        isThrows: item.isThrows,
+                        durationMicros: UInt64(parts[2]) ?? 0
+                    )
+                }
+
+                if status == 0 && taggedLines.count == slice.count {
+                    break
+                }
+
+                // A test crashed (or exited abruptly): the first slot without a sentinel line is the culprit!
+                let crashedSlot = (startSlot ..< cases.count).first { results[$0] == nil } ?? startSlot
+                let crashedItem = cases[crashedSlot].item
+                let reason: String =
+                    if status < 0 {
+                        "crashed with \(signalDescription(-status))"
+                    } else if status > 128 {
+                        "crashed with \(signalDescription(status - 128))"
+                    } else {
+                        "exited abnormally (status \(status))"
+                    }
+                results[crashedSlot] = AlTestOutcome(
+                    name: crashedItem.displayName,
+                    passed: false,
+                    isSerialized: crashedItem.isSerialized,
+                    isAsync: crashedItem.isAsync,
+                    isThrows: crashedItem.isThrows,
+                    durationMicros: 0,
+                    failureMessage: reason
+                )
+                startSlot = crashedSlot + 1
+            }
+
+            return cases.enumerated()
+                .map { idx, entry in
+                    results[idx]
+                        ?? AlTestOutcome(
+                            name: entry.item.displayName,
+                            passed: false,
+                            isSerialized: entry.item.isSerialized,
+                            isAsync: entry.item.isAsync,
+                            isThrows: entry.item.isThrows
+                        )
+                }
+        }
+
+        private static func runOrcSlice(
+            lliPath: String,
+            llvmIR: String,
+            slice: [(origIndex: Int, item: FlattenedCase)],
+            slotOffset: Int,
+            sentinel: String
+        ) -> (Int32, String)? {
             let needsPrintf = !llvmIR.contains("@printf(")
+            let needsFflush = !llvmIR.contains("@fflush(")
             let passText = "\n\(sentinel) %d PASS %llu\n"
             let failText = "\n\(sentinel) %d FAIL %llu\n"
             let passBytes = passText.utf8.count + 1
@@ -38,11 +134,15 @@ extension AlTestRunner {
             if needsPrintf {
                 harness += "declare i32 @printf(ptr, ...)\n"
             }
+            if needsFflush {
+                harness += "declare i32 @fflush(ptr)\n"
+            }
             if !llvmIR.contains("@clock_gettime_nsec_np(") {
                 harness += "declare i64 @clock_gettime_nsec_np(i32)\n"
             }
             harness += "\ndefine i32 @main() {\nentry:\n"
-            for (slotIdx, entry) in cases.enumerated() {
+            for (localIdx, entry) in slice.enumerated() {
+                let slotIdx = slotOffset + localIdx
                 let i = entry.origIndex
                 harness += "  %t0_\(i) = call i64 @clock_gettime_nsec_np(i32 6)\n"
                 harness += "  %ok_\(i) = call zeroext i1 @__al_test_\(i)()\n"
@@ -51,6 +151,7 @@ extension AlTestRunner {
                 harness += "  %us_\(i) = udiv i64 %dt_\(i), 1000\n"
                 harness += "  %fmt_\(i) = select i1 %ok_\(i), ptr @.al_orc_pass, ptr @.al_orc_fail\n"
                 harness += "  %_p_\(i) = call i32 (ptr, ...) @printf(ptr %fmt_\(i), i32 \(slotIdx), i64 %us_\(i))\n"
+                harness += "  %_f_\(i) = call i32 @fflush(ptr null)\n"
             }
             harness += "  ret i32 0\n}\n"
 
@@ -62,12 +163,7 @@ extension AlTestRunner {
             } catch {
                 return nil
             }
-            let (status, output) = LinkerDriver.runTool(lliPath, ["--jit-kind=orc", tmpFile])
-            guard status == 0 else { return nil }
-            let prefix = "\(sentinel) "
-            let taggedLines = output.split(separator: "\n").filter { $0.hasPrefix(prefix) }
-            guard taggedLines.count == cases.count else { return nil }
-            return output
+            return LinkerDriver.runTool(lliPath, ["--jit-kind=orc", tmpFile])
         }
     #endif
 

@@ -252,12 +252,8 @@ public enum Checker {
             specializedStructs: &specializedStructs,
             typeConformances: &meta.typeConformances
         )
-        for specStruct in specializedStructs {
-            collectDeclarationMetadata(.structDecl(specStruct), into: &meta)
-        }
-        for specFn in specializedFunctions {
-            meta.registerFn(specFn, qualifiedName: specFn.name)
-        }
+        for specStruct in specializedStructs { collectDeclarationMetadata(.structDecl(specStruct), into: &meta) }
+        for specFn in specializedFunctions { meta.registerFn(specFn, qualifiedName: specFn.name) }
         verifyProtocolConformances(
             typeConformances: meta.typeConformances,
             protocols: meta.protocols,
@@ -309,9 +305,14 @@ public enum Checker {
             specializedFunctions: specializedFunctions,
             decided: decided
         )
-        let semantics = buildSemantics(selected.module, callEdges: callEdges, tables: tables, meta: &meta)
-
-        return checkedModule(selected, meta: meta, semantics: semantics, on: (target, readsTarget))
+        let sem = buildSemantics(selected.module, callEdges: callEdges, tables: tables, meta: &meta)
+        return checkedModule(
+            selected,
+            meta: meta,
+            semantics: sem.semantics,
+            on: (target, readsTarget),
+            testParamTypes: sem.testParamTypes
+        )
     }
 }
 

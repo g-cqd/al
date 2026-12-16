@@ -48,7 +48,12 @@ struct DivisionShiftAndLiteralWidthTests {
         #expect(try AlTestRunner.runTests(valid).allSatisfy(\.passed))
         for call in ["d(-2147483648, -1) == 0", "l(5, 32) == 0"] {
             let faulting = Checker.check(try Parser.parse(base + "test \"faults\" { \(call) }"))
-            #expect(throws: (any Error).self, "\(call) did not trap") { _ = try AlTestRunner.runTests(faulting) }
+            let outcomes = try AlTestRunner.runTests(faulting)
+            #expect(outcomes.count == 1 && !outcomes[0].passed, "\(call) did not fail")
+            #expect(
+                outcomes[0].failureMessage?.contains("SIGTRAP (signal 5)") == true,
+                "\(call) did not trap: \(String(describing: outcomes[0].failureMessage))"
+            )
         }
     }
 

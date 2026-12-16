@@ -14,6 +14,15 @@ extension Checker {
 
     private static func rewriteTestOptionalBody(_ t: TestDecl, tables: inout OptionalRewriteTables) -> TestDecl {
         var scope = OptionalBodyScope()
+        if let paramName = t.paramName, let firstCase = t.paramCases.first {
+            if paramName == "nil" { scope.shadowedNil = true }
+            if let opt = inferOptEnumName(firstCase, scope: scope, tables: tables) {
+                scope.varOpt[paramName] = opt
+            }
+            if let tn = inferStructTypeName(of: firstCase, scope: scope) {
+                scope.varTypeName[paramName] = tn
+            }
+        }
         return TestDecl(
             name: t.name,
             isSerialized: t.isSerialized,

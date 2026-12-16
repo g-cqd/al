@@ -125,6 +125,8 @@ public struct CheckedModule: Sendable {
     /// Whether any code in the module reads a target fact. When it does, emitting for another target would
     /// ship the branches chosen for this one.
     public let readsTarget: Bool
+    /// Inferred parameter types for parameterized `test "..." for x in [...]` declarations, keyed by test ordinal.
+    public let testParamTypes: [Int: AlType]
 
     public var isValid: Bool { diagnostics.isEmpty }
 
@@ -152,10 +154,12 @@ public struct CheckedModule: Sendable {
         specializedFunctions: [FunctionDecl] = [],
         semantics: SemanticSideTable = .empty,
         target: TargetFacts = .host,
-        readsTarget: Bool = false
+        readsTarget: Bool = false,
+        testParamTypes: [Int: AlType] = [:]
     ) {
         self.target = target
         self.readsTarget = readsTarget
+        self.testParamTypes = testParamTypes
         self.module = module
         self.diagnostics = diagnostics
         self.functionTypes = functionTypes

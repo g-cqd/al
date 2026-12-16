@@ -303,7 +303,8 @@ extension Checker {
         _ selected: (module: ModuleFile, structs: [StructDecl], functions: [FunctionDecl]),
         meta: ModuleMetadata,
         semantics: SemanticSideTable,
-        on target: (facts: TargetFacts, isRead: Bool)
+        on target: (facts: TargetFacts, isRead: Bool),
+        testParamTypes: [Int: AlType] = [:]
     ) -> CheckedModule {
         CheckedModule(
             module: selected.module,
@@ -315,7 +316,8 @@ extension Checker {
             specializedFunctions: selected.functions,
             semantics: semantics,
             target: target.facts,
-            readsTarget: target.isRead
+            readsTarget: target.isRead,
+            testParamTypes: testParamTypes
         )
     }
 

@@ -52,10 +52,12 @@ struct DifferentialArithmeticTests {
                 ArithmeticProgramGenerator.module([program], policy: "draft")
                 + "test \"faults\" { f0(\(ty.literal(program.a)), \(ty.literal(program.b))) == 0 }\n"
             let faulting = Checker.check(try Parser.parse(src))
-            #expect(throws: (any Error).self, "no trap for \(ty.name) a=\(program.a) b=\(program.b): \(program.source)")
-            {
-                _ = try AlTestRunner.runTests(faulting)
-            }
+            let faultOutcomes = try AlTestRunner.runTests(faulting)
+            #expect(
+                faultOutcomes.count == 1 && !faultOutcomes[0].passed
+                    && faultOutcomes[0].failureMessage?.contains("SIGTRAP (signal 5)") == true,
+                "no trap for \(ty.name) a=\(program.a) b=\(program.b): \(faultOutcomes) \(program.source)"
+            )
         }
 
         // Compile-error constant expressions (div by zero, out-of-range constants, >256-bit shifts) must be rejected.
