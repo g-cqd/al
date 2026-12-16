@@ -40,6 +40,7 @@ struct StdlibUICoreFontTests {
         "std/ui/dsl/commands.al",
         "std/ui/dsl/environment.al",
         "std/ui/dsl/kit_bridge.al",
+        "std/ui/dsl/menu_dsl.al",
         "std/ui/dsl/scene_dsl.al"
     ]
 
@@ -56,6 +57,7 @@ struct StdlibUICoreFontTests {
         "std/ui/dsl/accessibility_tree.al",
         "std/ui/dsl/commands.al",
         "std/ui/dsl/environment.al",
+        "std/ui/dsl/menu_dsl.al",
         "std/ui/dsl/scene_dsl.al"
     ]
 

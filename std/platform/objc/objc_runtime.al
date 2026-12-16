@@ -163,14 +163,20 @@ pub struct ObjCRuntime {
         ObjC.sendEventWithResize(app.rawAddress(), event.rawAddress(), onResize)
     }
 
-    private fun resolveMethod(_ cls: u64, selector: Str, isClassMethod: bool) -> u64 spec { effects unsafe } {
-        if Target.os == .linux || cls == 0 { return 0 }
+    /// Resolves an Objective-C `SEL` pointer by selector name (`effects unsafe`; `0` on Linux).
+    pub fun selector(_ name: Str) -> u64 spec { effects unsafe } {
+        if Target.os == .linux { return 0 }
         let _pool: AutoreleaseScope = AutoreleaseScope.push()
-        let selObj: u64 = ObjC.nsstring(selector)
+        let selObj: u64 = ObjC.nsstring(name)
         if selObj == 0 { return 0 }
         let utf8: u64 = ObjC.msg0(selObj, "UTF8String")
         if utf8 == 0 { return 0 }
-        let sel: u64 = sel_getUid(utf8)
+        sel_getUid(utf8)
+    }
+
+    private fun resolveMethod(_ cls: u64, selector: Str, isClassMethod: bool) -> u64 spec { effects unsafe } {
+        if Target.os == .linux || cls == 0 { return 0 }
+        let sel: u64 = ObjCRuntime.selector(selector)
         if sel == 0 { return 0 }
         isClassMethod ? class_getClassMethod(cls, sel) : class_getInstanceMethod(cls, sel)
     }

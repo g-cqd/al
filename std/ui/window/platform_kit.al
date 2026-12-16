@@ -152,6 +152,15 @@ pub struct EdgeInsets {
 
 /// Strongly-typed bridge translating high-level SwiftUI-like tokens to AppKit, UIKit, and NSKit constants.
 pub struct PlatformKit {
+    /// Compile-time constant: `true` on Apple Darwin platforms (`.macOS` and `.iOS`).
+    pub static let isApple: bool = Target.os != .linux
+    /// Compile-time constant: `true` on macOS (AppKit host).
+    pub static let isMacOS: bool = Target.os == .macOS
+    /// Compile-time constant: `true` on iOS / iPadOS (UIKit host).
+    pub static let isIOS: bool = Target.os == .iOS
+    /// Compile-time constant: `true` on Linux (Wayland / headless host).
+    pub static let isLinux: bool = Target.os == .linux
+
     /// Returns the compile-time default `NativeToolkit` for the active `Target.os`.
     pub fun defaultToolkit() -> NativeToolkit {
         switch Target.os {

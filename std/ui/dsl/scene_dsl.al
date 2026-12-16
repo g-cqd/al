@@ -15,6 +15,7 @@ use al.std.ui.dsl.app
 use al.std.ui.dsl.dsl
 use al.std.ui.dsl.environment
 use al.std.ui.dsl.kit_bridge
+use al.std.ui.dsl.menu_dsl
 use al.std.ui.dsl.view
 use al.std.ui.window.platform
 use al.std.ui.window.platform_kit
@@ -185,9 +186,10 @@ pub struct WindowGroup {
         )
     }
 
-    /// Launches the declarative native window (querying live display & system accessibility) and runs `body`.
+    /// Launches the declarative native window (installing the native macOS menu bar & querying live display/accessibility).
     pub fun run(self, title: Str, _ body: () -> void) -> i32
     spec { effects io<window> } {
+        let _menu: bool = MenuBar.installAppKitMainMenu(appName: title)
         let env: UIEnvironment = NativeKit.readLiveEnvironment(colorScheme: self.colorScheme)
         UIApp.runSpec(title: title, self.toWindowSpec(environment: env), body)
     }
@@ -201,6 +203,7 @@ pub struct WindowGroup {
         _ body: () -> void
     ) -> i32
     spec { effects io<window> } {
+        let _menu: bool = MenuBar.installAppKitMainMenu(appName: title)
         let env: UIEnvironment = NativeKit.readLiveEnvironment(colorScheme: self.colorScheme)
         UIApp.runSpecInteractive(title: title, self.toWindowSpec(environment: env), onKey: onKey, onTick: onTick, body)
     }
