@@ -112,13 +112,14 @@ pub struct PureCapiRt {
         api[88] = PureCapiRt.sym(lib, "LLVMBuildSIToFP")
         api[89] = PureCapiRt.sym(lib, "LLVMBuildUIToFP")
         api[90] = PureCapiRt.sym(lib, "LLVMConstInlineAsm")
+        api[91] = PureCapiRt.sym(lib, "LLVMSetThreadLocal")
     }
 
-    /// Loads all 91 LLVM C-API symbols from `lib` into `api[0..91]`. Returns `false` if any is missing.
+    /// Loads all 92 LLVM C-API symbols from `lib` into `api[0..92]`. Returns `false` if any is missing.
     pub fun loadApi(_ lib: Str, mut api: Span<u64>) -> bool {
         PureCapiRt.loadPart1(lib, mut api)
         PureCapiRt.loadPart2(lib, mut api)
-        for i in 0..91 { if api[i] == 0 { return false } }
+        for i in 0..92 { if api[i] == 0 { return false } }
         true
     }
 
@@ -333,10 +334,11 @@ pub struct PureCapiRt {
         let empty: u64 = UnsafeRawBuffer.pointerToU64("")
         var ps: Span<u64> = Span<u64>(stack: 4)
         var ca: Span<u64> = Span<u64>(stack: 4)
-        // Global i64 slot for single-threaded/main-thread TLS (`UnsafeRawBuffer.tlsGet` / `tlsSet`)
+        // Real per-thread TLS (`thread_local` global via LLVMSetThreadLocal(gSlot, 1), RT-39 HIGH-3!)
         let gSlot: u64 = PureCapiRt.c3(api[27], ct[18], ct[5], UnsafeRawBuffer.pointerToU64("__al_tls_slot"))
         let _gi: u64 = PureCapiRt.c2(api[28], gSlot, PureCapiRt.c3(api[24], ct[5], 0, 0))
         let _gl: u64 = PureCapiRt.c2(api[6], gSlot, 8)
+        let _gtl: u64 = PureCapiRt.c2(api[91], gSlot, 1)
         let tgF: u64 = PureCapiRt.defineInternalFn(api, ct, "UnsafeRawBuffer__tlsGet", fty: PureCapiRt.c4(api[13], ct[5], 0, 0, 0))
         let _rg: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c4(api[33], ct[19], ct[5], gSlot, empty))
         ps[0] = ct[5]
