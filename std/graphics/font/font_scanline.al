@@ -37,6 +37,8 @@ pub struct TrueTypeRasterizer: Sendable {
     }
 
     private fun accumulateRow(_ scanBuf: u64, width: u32, x0: f32, y0: f32, x1: f32, y1: f32, rowY: f32) spec { effects unsafe } {
+        // Keeps `FixedPoint.clamp`'s `lower <= upper` true locally (`maxCol = width - 1`), not only via the caller.
+        if width == 0 { return }
         let inv: bool = y1 < y0
         let sy0: f32 = inv ? y1 : y0
         let sy1: f32 = inv ? y0 : y1

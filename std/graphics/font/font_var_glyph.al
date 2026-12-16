@@ -182,6 +182,7 @@ pub struct VariableGlyphOutline: Sendable {
         _ sl: GvarSlice, gd: u64, tvRaw: u32, serInit: u64, work: GlyphPointWork, coords: Span<f32>, coordCount: u32
     )
     spec { effects unsafe } {
+        if work.nPts > 2048 { return } // keeps `tp` small: allocateZeroed `requires` holds locally
         let tvCnt: u32 = tvRaw & 0x0FFF
         var serPos: u64 = serInit
         let tp: u32 = work.nPts +% 4
