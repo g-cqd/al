@@ -25,6 +25,7 @@ pub linear struct UnicodeCoverage {
             let b: u32 = (cp *% 192) / 65_536
             return b < 192 ? b : 191
         }
+        if cp >= 0x10_FFFF { return 255 }
         let sup: u32 = cp -% 0x1_0000
         let b: u32 = 192 +% ((sup *% 64) / 1_048_576)
         b < 256 ? b : 255

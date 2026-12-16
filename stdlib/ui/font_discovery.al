@@ -142,7 +142,7 @@ pub linear struct SystemFontIndex {
 
     private fun mmapPath(_ pathPtr: u64) throws(FontError) -> FontData
     spec { effects unsafe } {
-        let fd: i32 = openat(-2, pathPtr, 0, 0)
+        let fd: i32 = openat(-2, pathPtr, 4, 0)
         if fd < 0 { throw .ioFailed }
         defer { let _c: i32 = close(fd) }
         let size: i64 = lseek(fd, 0, 2)

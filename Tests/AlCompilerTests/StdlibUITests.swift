@@ -37,6 +37,7 @@ struct StdlibUITests {
 
     private static let allUIModules: [String] =
         headlessModules + [
+            "stdlib/ui/scroll_metrics.al",
             "stdlib/ui/font_io.al",
             "stdlib/ui/font_outline.al",
             "stdlib/ui/font_scanline.al",
@@ -52,6 +53,7 @@ struct StdlibUITests {
             "examples/ui_calculator.al",
             "examples/ui_font_showcase.al",
             "examples/font_book_views.al",
+            "examples/font_book_input.al",
             "examples/ui_font_book.al"
         ]
 

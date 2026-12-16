@@ -65,9 +65,10 @@ pub struct TrueTypeRasterizer {
     /// Rasterizes `edgeCount` flattened edges into an `R8` (`1` byte/pixel) atlas at `(dstX, dstY)`.
     pub fun rasterizeR8(
         _ scratch: GlyphRasterScratch, edgeCount: u32, atlasPtr: u64, atlasWidth: u32,
-        dstX: u32, dstY: u32, width: u32, height: u32
+        dstX: u32, dstY: u32, width: u32, height: u32, atlasHeight: u32 = 2048
     ) spec { effects unsafe } {
-        if atlasPtr == 0 || edgeCount == 0 || width == 0 || height == 0 || width > scratch.maxWidth || dstX + width > atlasWidth { return }
+        if atlasPtr == 0 || edgeCount == 0 || width == 0 || height == 0 || width > scratch.maxWidth
+            || dstX + width > atlasWidth || dstY + height > atlasHeight { return }
         let eb: u64 = scratch.rawEdges()
         let sb: u64 = scratch.rawScan()
         for row in 0..(height as usize) {

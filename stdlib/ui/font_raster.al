@@ -179,7 +179,8 @@ pub struct FontAtlasStore {
         let edges: u32 = TrueTypeOutline.extractEdges(face, scratch, glyphID: gid, scale: scale, ox: subShift - x0, oy: y1)
         TrueTypeRasterizer.rasterizeR8(
             scratch, edgeCount: edges, atlasPtr: UnsafeRawBuffer.load<u64>(header, at: 0),
-            atlasWidth: UnsafeRawBuffer.load<u64>(header, at: 2) as u32, dstX: penX, dstY: penY, width: gw, height: gh
+            atlasWidth: UnsafeRawBuffer.load<u64>(header, at: 2) as u32, dstX: penX, dstY: penY,
+            width: gw, height: gh, atlasHeight: UnsafeRawBuffer.load<u64>(header, at: 3) as u32
         )
         scratch.forget()
         FontAtlasStore.markDirtyRows(header, penY: penY, gh: gh)
