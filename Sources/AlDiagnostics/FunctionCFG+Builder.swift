@@ -8,6 +8,7 @@ struct CFGBuilder {
     let normalExit: Int = 1
     let errorExit: Int = 2
     var deferScopes: [[(onError: Bool, body: BlockExpr)]] = []
+    var deferExitStack: [Int] = []
     var loopStack: [(head: Int, exit: Int)] = []
     var catchStack: [Int] = []
 
@@ -36,12 +37,21 @@ struct CFGBuilder {
         for scope in deferScopes.reversed() {
             for item in scope.reversed() where !item.onError || isError {
                 guard let c = cur else { break }
-                let defBB = newBlock()
-                connect(c, defBB)
-                cur = lowerBlockNoDefer(item.body, from: defBB)
+                cur = lowerDeferBody(item.body, from: c)
             }
         }
         if let c = cur { connect(c, target) }
+    }
+
+    mutating func lowerDeferBody(_ body: BlockExpr, from start: Int) -> Int {
+        let defBB = newBlock()
+        let defEnd = newBlock()
+        connect(start, defBB)
+        deferExitStack.append(defEnd)
+        let end = lowerBlock(body, from: defBB)
+        _ = deferExitStack.popLast()
+        if let end { connect(end, defEnd) }
+        return defEnd
     }
 
     mutating func lowerBlockNoDefer(_ block: BlockExpr, from start: Int) -> Int? {
@@ -77,9 +87,7 @@ struct CFGBuilder {
             var run: Int? = c
             for item in top.reversed() where !item.onError {
                 guard let r = run else { break }
-                let d = newBlock()
-                connect(r, d)
-                run = lowerBlockNoDefer(item.body, from: d)
+                run = lowerDeferBody(item.body, from: r)
             }
             return run
         }
@@ -95,6 +103,10 @@ struct CFGBuilder {
                 return bb
             case .returnStmt(let expr):
                 blocks[bb].stmts.append(stmt)
+                if expr == nil, let defEnd = deferExitStack.last {
+                    connect(bb, defEnd)
+                    return nil
+                }
                 if let expr, containsTry(expr) {
                     emitDefers(from: bb, isError: true, to: catchStack.last ?? errorExit)
                 }

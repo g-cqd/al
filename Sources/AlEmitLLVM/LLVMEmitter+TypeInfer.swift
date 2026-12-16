@@ -165,12 +165,51 @@ extension LLVMEmitter {
                 return inferExprType(inner, ir: ir, hint: hint)
             case .ifExpr(_, let thenB, let elseB):
                 return inferBranchType([thenB.trailingExpr, elseB?.trailingExpr], ir: ir, hint: hint)
-            case .switchExpr(_, let arms):
-                return inferBranchType(arms.map(\.body.trailingExpr), ir: ir, hint: hint)
+            case .switchExpr(let subject, let arms):
+                return inferSwitchBranchType(subject: subject, arms: arms, ir: ir, hint: hint)
             case .block(let b):
                 return inferBranchType([b.trailingExpr], ir: ir, hint: hint)
             default: return hint
         }
+    }
+
+    private static func inferSwitchBranchType(
+        subject: Expr,
+        arms: [SwitchArm],
+        ir: IRBuilder,
+        hint: AlType
+    ) -> AlType {
+        let subTy = inferExprType(subject, ir: ir, hint: .i32)
+        let enumLayout: EnumLayout? =
+            if case .enumType(let enumName) = subTy.unwrappedSecret {
+                ir.enumLayouts[enumName]
+            } else {
+                nil
+            }
+        var concrete: [AlType] = []
+        for arm in arms {
+            guard let trail = arm.body.trailingExpr, !isLiteralOnly(trail) else { continue }
+            var armIR = ir
+            if let layout = enumLayout,
+                case .enumCase(let cName, let bindings)? = arm.patterns.first,
+                let bindName = bindings.first,
+                let payloadTy = layout.case(cName)?.payloadType
+            {
+                armIR.locals[bindName] = LocalSlot(
+                    irName: "%\(bindName)",
+                    type: payloadTy,
+                    isPointer: false,
+                    lenName: nil
+                )
+            }
+            let ty = inferExprType(trail, ir: armIR, hint: hint)
+            if ty != .void { concrete.append(ty) }
+        }
+        guard var joined = concrete.first else { return hint }
+        for ty in concrete.dropFirst() where joined.canLosslesslyWiden(to: ty) {
+            joined = ty
+        }
+        return joined
     }
 
     static func exprMayProducePoison(_ expr: Expr) -> Bool {

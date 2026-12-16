@@ -483,13 +483,17 @@ extension Checker {
                         break
                 }
             }
-            outTy = checkBlock(arm.body, ctx: &ctx)
+            let armTy = checkBlock(arm.body, ctx: &ctx)
+            let fallsThrough = !blockAlwaysExits(arm.body)
+            if fallsThrough || outTy == .void {
+                outTy = armTy
+            }
             outcomes.append(
                 BranchOutcome(
-                    fallsThrough: !blockAlwaysExits(arm.body),
+                    fallsThrough: fallsThrough,
                     unconsumed: ctx.unconsumedLinear,
                     consumed: ctx.consumedLinear,
-                    type: outTy
+                    type: armTy
                 )
             )
             ctx.env = savedEnv

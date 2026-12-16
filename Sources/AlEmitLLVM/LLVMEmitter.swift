@@ -86,6 +86,9 @@ public enum LLVMEmitter {
         var enclosingType: String?
         var loopStack: [LoopLabels] = []
         var deferScopes: [[DeferEntry]] = []
+        /// Stack of `(exitLabel, deferDepth)` targets for active executing `defer` bodies so bare
+        /// `return` inside `defer` (e.g. `guard let error else { return }`) exits ONLY that `defer` block.
+        var deferReturnTargets: [(label: String, deferDepth: Int)] = []
         var catchTargets: [CatchTarget] = []
         var currentReturnType: AlType = .void
         var currentThrownType: AlType?

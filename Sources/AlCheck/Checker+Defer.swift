@@ -38,13 +38,66 @@ extension Checker {
         let savedLoopDepth = ctx.loopDepthInDefer
         ctx.deferDepth += 1
         ctx.loopDepthInDefer = 0
+        ctx.deferLinearBaselines.append(ctx.unconsumedLinear)
+        ctx.deferDeferBaselines.append(ctx.activeDeferBlocks.count)
+        ctx.deferReturnUnconsumed.append([])
+        ctx.deferReturnConsumed.append([])
         if let errorBinding {
+            if ctx.thrownType == nil, ctx.catchDepth == 0 {
+                ctx.error(
+                    "'defer { \(errorBinding) in ... }' requires a 'throws' function or enclosing 'do { ... } catch' block"
+                )
+            }
             ctx.env[errorBinding] = deferErrorOptionalType(ctx: ctx)
         }
         _ = checkBlock(body, ctx: &ctx)
+        _ = ctx.deferLinearBaselines.popLast()
+        _ = ctx.deferDeferBaselines.popLast()
+        let earlyUnconsumed = ctx.deferReturnUnconsumed.popLast() ?? []
+        let earlyConsumed = ctx.deferReturnConsumed.popLast() ?? []
+        if blockAlwaysExits(body) {
+            ctx.unconsumedLinear = earlyUnconsumed
+            ctx.consumedLinear = earlyConsumed
+        } else if !earlyUnconsumed.isEmpty || !earlyConsumed.isEmpty {
+            // Merge early `return` paths from inside `defer` with fallthrough path so an outer linear
+            // value consumed ONLY on fallthrough (not on `guard ... else { return }`) stays unconsumed.
+            ctx.unconsumedLinear.formUnion(earlyUnconsumed)
+            ctx.consumedLinear.formIntersection(earlyConsumed)
+        }
         ctx.env = savedEnv
         ctx.deferDepth = savedDeferDepth
         ctx.loopDepthInDefer = savedLoopDepth
+    }
+
+    static func checkReturnInDefer(_ expr: Expr?, ctx: inout FunctionContext) {
+        if expr != nil {
+            ctx.error("'return' inside a 'defer' block cannot return a value (use bare 'return' to exit this defer)")
+            if let expr { _ = checkExpr(expr, ctx: &ctx) }
+            return
+        }
+        let outerLinear = ctx.deferLinearBaselines.last ?? []
+        let deferBase = ctx.deferDeferBaselines.last ?? ctx.activeDeferBlocks.count
+        var sim = ctx
+        sim.diagnostics = []
+        sim.activeDeferBlocks = []
+        if deferBase < ctx.activeDeferBlocks.count {
+            for entry in ctx.activeDeferBlocks[deferBase...].reversed() where !entry.onError {
+                checkDeferBody(entry.body, errorBinding: entry.errorBinding, ctx: &sim)
+            }
+        }
+        let leakedLocal = sim.unconsumedLinear.subtracting(outerLinear).sorted()
+        for leaked in leakedLocal {
+            ctx.error("linear value '\(leaked)' is leaked on early 'return' from 'defer'")
+        }
+        if !ctx.deferReturnUnconsumed.isEmpty {
+            let idx = ctx.deferReturnUnconsumed.count - 1
+            ctx.deferReturnUnconsumed[idx].formUnion(sim.unconsumedLinear.intersection(outerLinear))
+            if ctx.deferReturnConsumed[idx].isEmpty {
+                ctx.deferReturnConsumed[idx] = sim.consumedLinear
+            } else {
+                ctx.deferReturnConsumed[idx].formIntersection(sim.consumedLinear)
+            }
+        }
     }
 
     static func checkForLoopInStmt(_ stmt: Stmt, ctx: inout FunctionContext) {

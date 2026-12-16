@@ -126,8 +126,8 @@ extension Verifier {
     ) -> String? {
         let dead = bvConst(0, width: targetType.portableBitWidth ?? 32)
         switch stmt {
-            case .deferStmt(let onError, _, let body):
-                ctx.deferStack.append((onError: onError, body: body))
+            case .deferStmt(let onError, let errorBinding, let body):
+                ctx.deferStack.append((onError: onError, errorBinding: errorBinding, body: body))
                 return nil
             case .returnStmt(let expr):
                 var value: String?
@@ -361,7 +361,49 @@ extension Verifier {
         guard depth < saved.count else { return }
         for idx in stride(from: saved.count - 1, through: depth, by: -1) where !saved[idx].onError || thrown {
             ctx.deferStack = Array(saved[..<idx])
-            _ = lowerBlockPaths(saved[idx].body, env: &env, ctx: &ctx, targetType: .void)
+            let prevErrBinding = saved[idx].errorBinding.flatMap { env[$0] }
+            if let errName = saved[idx].errorBinding {
+                // `error` is an optional enum (`some` on throw, `none` on normal exit); bind a fresh
+                // SMT symbol of tag-width so FormalSAT explores the body without unbound-symbol errors.
+                let tagVal = bvConst(thrown ? 1 : 0, width: 32)
+                env[errName] = SMTBinding(smt: tagVal, type: .i32)
+            }
+            // Isolate bare `return` inside `defer` (e.g. `guard let error else { return }`) in its own
+            // exit frame so it exits ONLY this defer body and merges cleanly before outer defers run.
+            ctx.exitFrames.append(ExitFrame(isLoop: false, deferDepth: ctx.deferStack.count))
+            let outcome = lowerBlockPaths(saved[idx].body, env: &env, ctx: &ctx, targetType: .void)
+            let frame = ctx.exitFrames.removeLast()
+            var exits = frame.exits
+            if outcome.fallsThrough {
+                exits.append(
+                    ExitRecord(
+                        kind: .returned,
+                        guardFormula: conjunction(ctx.pathGuard),
+                        value: nil,
+                        env: env,
+                        spanArrays: ctx.spanArrays
+                    )
+                )
+            }
+            if let last = exits.last {
+                var mergedEnv = last.env
+                var mergedArrays = last.spanArrays
+                for exit in exits.dropLast().reversed() {
+                    let gf = nameBool(exit.guardFormula, prefix: "dexg", ctx: &ctx)
+                    mergedEnv = phiMerge(select: gf, thenEnv: exit.env, elseEnv: mergedEnv, ctx: &ctx)
+                    mergedArrays = phiArrays(
+                        select: gf,
+                        thenArrays: exit.spanArrays,
+                        elseArrays: mergedArrays,
+                        ctx: &ctx
+                    )
+                }
+                env = mergedEnv
+                ctx.spanArrays = mergedArrays
+            }
+            if let errName = saved[idx].errorBinding {
+                env[errName] = prevErrBinding
+            }
         }
         ctx.deferStack = saved
     }

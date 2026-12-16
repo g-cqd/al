@@ -38,6 +38,10 @@ public enum Checker {
         var inTry: Bool = false
         var deferDepth: Int = 0
         var loopDepthInDefer: Int = 0
+        var deferLinearBaselines: [Set<String>] = []
+        var deferDeferBaselines: [Int] = []
+        var deferReturnUnconsumed: [Set<String>] = []
+        var deferReturnConsumed: [Set<String>] = []
         var inGhostContext: Bool = false
         var catchDepth: Int = 0
         var catchLinearBaselines: [Set<String>] = []

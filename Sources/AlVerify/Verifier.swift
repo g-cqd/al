@@ -59,7 +59,7 @@ public enum Verifier {
         /// Function and loop frames collecting `return` / `throw` / `break` / `continue` exits.
         var exitFrames: [ExitFrame] = []
         /// Active `defer` bodies, innermost last.
-        var deferStack: [(onError: Bool, body: BlockExpr)] = []
+        var deferStack: [(onError: Bool, errorBinding: String?, body: BlockExpr)] = []
 
         mutating func fresh(_ prefix: String = "v") -> String {
             counter += 1

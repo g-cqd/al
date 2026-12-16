@@ -130,9 +130,10 @@ extension Checker {
 
             case .returnStmt(let expr):
                 if ctx.deferDepth > 0 {
-                    ctx.error("'return' cannot transfer control out of a 'defer' block")
+                    checkReturnInDefer(expr, ctx: &ctx)
+                } else {
+                    checkReturnStmt(expr, ctx: &ctx)
                 }
-                checkReturnStmt(expr, ctx: &ctx)
             case .throwStmt(let expr):
                 if ctx.deferDepth > 0, ctx.catchDepth == 0 {
                     ctx.error("'throw' cannot exit a 'defer' block (handle errors inside 'do { ... } catch')")

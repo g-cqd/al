@@ -2,6 +2,7 @@ import AlCheck
 import AlLink
 import AlLint
 import AlParse
+import AlVerify
 import Testing
 
 @Suite("Unified async-capable defer, defer { error in ... }, actor auto-release & RT-10-10 safety")
@@ -36,35 +37,61 @@ struct AsyncDeferTests {
         #expect(outcomes[0].passed)
     }
 
-    @Test("RT-10-10 static safety: await in sync defer, return/break/continue/throw/try escaping defer rejected")
+    @Test("guard let error else { return } inside defer exits ONLY that defer (preserves return value & outer defers)")
+    func testGuardLetEarlyReturnInsideDefer() throws {
+        let parsed = try Parser.parse(UnifiedDeferSources.guardLetEarlyReturnInDefer)
+        let checked = Checker.check(parsed)
+        #expect(checked.isValid, "Diagnostics: \(checked.diagnostics)")
+        let report = Verifier.verify(checked)
+        #expect(report.allProven, "FormalSAT verify failed: \(report.receipts)")
+        let outcomes = try AlTestRunner.runTests(checked)
+        #expect(outcomes.count == 1)
+        #expect(outcomes[0].passed)
+    }
+
+    @Test("RT-10-10 & RT-10-11 static safety: value return, break/throw/try escaping defer, non-throwing error defer")
     func testDeferStaticSafetyRejections() throws {
-        let c1 = Checker.check(try Parser.parse(UnifiedDeferSources.rejAwaitInSyncFnDefer))
+        let c1 = Checker.check(try Parser.parse(UnifiedDeferNegativeSources.rejAwaitInSyncFnDefer))
         #expect(!c1.isValid)
         #expect(c1.diagnostics.contains { $0.message.contains("'await'") })
 
-        let c2 = Checker.check(try Parser.parse(UnifiedDeferSources.rejReturnInDefer))
+        let c2 = Checker.check(try Parser.parse(UnifiedDeferNegativeSources.rejReturnInDefer))
         #expect(!c2.isValid)
-        #expect(c2.diagnostics.contains { $0.message.contains("'return' cannot transfer control out of a 'defer'") })
+        #expect(
+            c2.diagnostics.contains { $0.message.contains("'return' inside a 'defer' block cannot return a value") }
+        )
 
-        let c3 = Checker.check(try Parser.parse(UnifiedDeferSources.rejTryEscapingDefer))
+        let c3 = Checker.check(try Parser.parse(UnifiedDeferNegativeSources.rejTryEscapingDefer))
         #expect(!c3.isValid)
         #expect(c3.diagnostics.contains { $0.message.contains("'try' cannot propagate errors out of a 'defer'") })
 
-        let c4 = Checker.check(try Parser.parse(UnifiedDeferSources.rejThrowEscapingDefer))
+        let c4 = Checker.check(try Parser.parse(UnifiedDeferNegativeSources.rejThrowEscapingDefer))
         #expect(!c4.isValid)
         #expect(c4.diagnostics.contains { $0.message.contains("'throw' cannot exit a 'defer'") })
 
-        let c5 = Checker.check(try Parser.parse(UnifiedDeferSources.rejBreakEscapingDefer))
+        let c5 = Checker.check(try Parser.parse(UnifiedDeferNegativeSources.rejBreakEscapingDefer))
         #expect(!c5.isValid)
         #expect(c5.diagnostics.contains { $0.message.contains("'break' / 'continue' cannot transfer control") })
 
-        let c6 = Checker.check(try Parser.parse(UnifiedDeferSources.rejAsyncLinearInSync))
+        let c6 = Checker.check(try Parser.parse(UnifiedDeferNegativeSources.rejAsyncLinearInSync))
         #expect(!c6.isValid)
         #expect(c6.diagnostics.contains { $0.message.contains("linear value") })
 
+        // RT-10-11 MEDIUM-1: defer { error in ... } in non-throwing function is cleanly rejected
+        let c7 = Checker.check(try Parser.parse(UnifiedDeferNegativeSources.rejDeferErrorInNonThrowing))
+        #expect(!c7.isValid)
+        #expect(c7.diagnostics.contains { $0.message.contains("requires a 'throws' function") })
+
+        // Early `return` inside `defer` before consuming an outer linear resource must reject the leak
+        let c8 = Checker.check(try Parser.parse(UnifiedDeferNegativeSources.rejOuterLinearLeakOnDeferEarlyReturn))
+        #expect(!c8.isValid)
+        #expect(c8.diagnostics.contains { $0.message.contains("linear value") })
+
         // Local loop break inside defer and caught try inside defer are both allowed!
-        let okLocal = Checker.check(try Parser.parse(UnifiedDeferSources.allowLocalLoopAndDoCatchInDefer))
+        let okLocal = Checker.check(try Parser.parse(UnifiedDeferNegativeSources.allowLocalLoopAndDoCatchInDefer))
         #expect(okLocal.isValid, "Valid local loop/do-catch in defer rejected: \(okLocal.diagnostics)")
+        let verifyReport = Verifier.verify(okLocal)
+        #expect(verifyReport.allProven, "FormalSAT verify failed on defer { error in ... }: \(verifyReport.receipts)")
     }
 }
 
@@ -292,6 +319,68 @@ private enum UnifiedDeferSources {
         }
         """#
 
+    static let guardLetEarlyReturnInDefer: String = #"""
+        mod test.defer_guard_let_return
+
+        pub enum StepErr {
+            case failed(u64)
+        }
+
+        async fun record(_ log: u64, _ code: u64) {
+            unsafe {
+                let n: u64 = UnsafeRawBuffer.load<u64>(log, at: 0)
+                UnsafeRawBuffer.store<u64>(log, at: n +% 1, code)
+                UnsafeRawBuffer.store<u64>(log, at: 0, n +% 1)
+            }
+        }
+
+        async fun runWithGuardDefer(_ log: u64, failCode: u64) throws(StepErr) -> u32 {
+            // Outer defer MUST still run even when inner defer exits early via `guard let error else { return }`!
+            defer { await record(log, 1) }
+            defer { error in
+                guard let error else { return }
+                switch error {
+                    case .failed(let code) {
+                        await record(log, code)
+                    }
+                }
+            }
+            if failCode > 0 { throw StepErr.failed(failCode) }
+            42
+        }
+
+        suite "guard let inside defer" {
+            test "guard let error else { return } exits only that defer, keeps return value & runs outer defer" {
+                let log: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: 64) }
+                defer { unsafe { UnsafeRawBuffer.free(log) } }
+
+                // 1. Happy path: inner defer exits early via `guard let error else { return }`, outer defer logs 1, returns 42
+                unsafe { UnsafeRawBuffer.store<u64>(log, at: 0, 0) }
+                let r1: u32 = do { try await runWithGuardDefer(log, failCode: 0) } catch _ { 0 }
+                let ok1: bool = r1 == 42 && unsafe {
+                    UnsafeRawBuffer.load<u64>(log, at: 0) == 1
+                        && UnsafeRawBuffer.load<u64>(log, at: 1) == 1
+                }
+
+                // 2. Error path: inner defer logs 503, then outer defer logs 1 (LIFO: 503, 1)
+                unsafe { UnsafeRawBuffer.store<u64>(log, at: 0, 0) }
+                let threw: bool = do {
+                    let _v: u32 = try await runWithGuardDefer(log, failCode: 503)
+                    false
+                } catch _ { true }
+                let ok2: bool = threw && unsafe {
+                    UnsafeRawBuffer.load<u64>(log, at: 0) == 2
+                        && UnsafeRawBuffer.load<u64>(log, at: 1) == 503
+                        && UnsafeRawBuffer.load<u64>(log, at: 2) == 1
+                }
+
+                ok1 && ok2
+            }
+        }
+        """#
+}
+
+private enum UnifiedDeferNegativeSources {
     static let rejAwaitInSyncFnDefer: String = """
         mod test.rej1
         async fun clean() {}
@@ -347,11 +436,48 @@ private enum UnifiedDeferSources {
         }
         """
 
+    static let rejDeferErrorInNonThrowing: String = """
+        mod test.rej7
+        pub fun nonThrow(mut log: i32) -> i32 {
+            defer { error in
+                if let error { log = error + 100 } else { log = 7 }
+            }
+            0
+        }
+        """
+
+    static let rejOuterLinearLeakOnDeferEarlyReturn: String = """
+        mod test.rej8
+        enum E { case boom }
+        pub linear struct Token {
+            let id: u32
+            pub fun close(move self) {}
+        }
+        fun leak(flag: bool) throws(E) -> u32 {
+            let t: Token = Token(id: 1)
+            defer { error in
+                guard let error else { return }
+                let _e: E = error
+                t.close()
+            }
+            if flag { throw .boom }
+            0
+        }
+        """
+
     static let allowLocalLoopAndDoCatchInDefer: String = """
         mod test.ok_local
         enum E { case boom }
         async fun fail() throws(E) -> u32 { throw .boom }
-        async fun good() -> u32 {
+        async fun good(mut log: i32) throws(E) -> u32 {
+            defer { error in
+                if let error {
+                    let _e: E = error
+                    log = log +% 1
+                } else {
+                    log = log +% 2
+                }
+            }
             defer {
                 for i in 0..3 {
                     if i == 1 { break }

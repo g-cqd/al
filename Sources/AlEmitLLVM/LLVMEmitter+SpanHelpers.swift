@@ -190,6 +190,11 @@ extension LLVMEmitter {
     }
 
     static func emitReturnStmt(_ expr: Expr?, into ir: inout IRBuilder) {
+        if expr == nil, let deferTarget = ir.deferReturnTargets.last {
+            emitActiveDefers(fromDepth: deferTarget.deferDepth, isErrorPath: false, retType: .void, into: &ir)
+            ir.emitTerminator("br label %\(deferTarget.label)")
+            return
+        }
         let fnRet = ir.currentReturnType
         guard let expr else {
             emitReturnSuccess(value: nil, into: &ir)

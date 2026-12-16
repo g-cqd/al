@@ -277,10 +277,17 @@ extension LLVMEmitter {
         switch entry.action {
             case .block(let errorBinding, let body):
                 let savedLocals = ir.locals
+                let deferEndLbl = ir.freshLabel("defer_end")
+                ir.deferReturnTargets.append((label: deferEndLbl, deferDepth: ir.deferScopes.count))
                 if let errorBinding, let errSlot = emitDeferOptionalErrorSlot(thrownErr: thrownErr, into: &ir) {
                     ir.locals[errorBinding] = errSlot
                 }
                 _ = emitBlock(body, targetType: .void, fnReturnType: retType, into: &ir)
+                ir.deferReturnTargets.removeLast()
+                if !ir.terminated {
+                    ir.emitTerminator("br label %\(deferEndLbl)")
+                }
+                ir.label(deferEndLbl)
                 ir.locals = savedLocals
             case .mutexUnlock(let lockPtr):
                 emitMutexUnlockIR(lockPtr: lockPtr, into: &ir)
