@@ -19,7 +19,7 @@ struct CalleeRequiresTests {
                 invariant { self.w < self.lim() }
             }
             pub struct A { private let p: B }
-            pub fun caller(_ a: A, _ s: Span<u8>) -> u8 { at(s, 1099511627776) }
+            pub fun caller(_ a: A, _ s: Span<u8>) -> u8 spec { effects no_alloc } { at(s, 1099511627776) }
             pub fun trustedOutside(_ s: Span<u8>) -> u8 spec { effects unsafe } { at(s, 1099511627776) }
             pub fun trustedInside(_ s: Span<u8>) -> u8 spec { effects unsafe } { unsafe { at(s, 1099511627776) } }
             """

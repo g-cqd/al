@@ -75,9 +75,7 @@ pub struct Vector<T> {
     /// @param value Element to append.
     /// @throws VectorError [[VectorError.capacityExceeded]] when `self.elementCount >= storage.count`.
     pub fun push(mut self, mut storage: Span<T>, _ value: T) throws(VectorError)
-    spec {
-        requires self.elementCount < self.cap && self.elementCount < storage.count && self.elementCount < 1_000_000_000
-    } {
+    spec { effects no_alloc, no_recursion } {
         if self.elementCount >= self.cap || self.elementCount >= storage.count {
             throw .capacityExceeded
         }
@@ -92,9 +90,7 @@ pub struct Vector<T> {
     /// @returns Element value at `storage[index]`.
     /// @throws VectorError `out_of_bounds` when `index >= self.elementCount`.
     pub fun get(self, _ storage: Span<T>, at index: usize) throws(VectorError) -> T
-    spec {
-        requires index < self.elementCount && index < storage.count
-    } {
+    spec { effects no_alloc, no_recursion } {
         if index >= self.elementCount || index >= storage.count {
             throw .outOfBounds(index)
         }
@@ -103,9 +99,7 @@ pub struct Vector<T> {
 
     /// Pops and returns the last element, throwing `VectorError.empty` when empty.
     pub fun pop(mut self, _ storage: Span<T>) throws(VectorError) -> T
-    spec {
-        requires self.elementCount > 0 && self.elementCount <= storage.count
-    } {
+    spec { effects no_alloc, no_recursion } {
         if self.elementCount == 0 || self.elementCount > storage.count {
             throw .empty
         }

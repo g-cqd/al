@@ -84,7 +84,7 @@ struct TLS13QuicHttp3AndWebSocketTests {
                 let h3SpoofRej: bool = !HTTP3Exchange.verify200Response(fakeH3, length: hLen +% qPos +% dLen, expectedBodyLength: 17)
 
                 // #4: SSE bare CR splits lines ("a\\rb" -> "data: a\\ndata: b\\n\\n" == 17 bytes) & CRLF splits once
-                var sseOut = Span<u8>(capacity: 128)
+                var sseOut = Span<u8>(capacity: 1024)
                 let crLen: usize = SSECodec.encodeEvent(mut sseOut, "", eventLen: 0, "", idLen: 0, "a\\rb", dataLen: 3)
                 let crlfLen: usize = SSECodec.encodeEvent(mut sseOut, "", eventLen: 0, "", idLen: 0, "a\\r\\nb", dataLen: 4)
                 let sseOk: bool = crLen == 17 && crlfLen == 17

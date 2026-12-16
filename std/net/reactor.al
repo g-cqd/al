@@ -283,8 +283,6 @@ pub linear struct KqueueReactor: Releasable {
     pub fun pollBatch(self, _ changes: Span<u8>, changeCount: i32, mut events: Span<u8>, maximumEvents: i32, timeoutMilliseconds: u32) throws(ReactorError) -> i32
     spec {
         effects no_alloc, no_recursion
-        requires changeCount >= 0 && changeCount <= 512 && ((changeCount as usize) *% 32) <= changes.count
-        requires maximumEvents >= 1 && maximumEvents <= 512 && ((maximumEvents as usize) *% 32) <= events.count
     } {
         let chOk: bool = changeCount >= 0 && changeCount <= 512 && ((changeCount as usize) *% 32) <= changes.count
         let evOk: bool = maximumEvents >= 1 && maximumEvents <= 512 && ((maximumEvents as usize) *% 32) <= events.count

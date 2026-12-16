@@ -15,7 +15,6 @@ pub struct CSPRNG: Sendable {
     pub fun fill(mut output: Span<u8>, length: usize) throws(RandomError)
     spec {
         effects no_alloc, no_recursion
-        requires length <= output.count && length <= 256
     } {
         if length > output.count || length > 256 { throw .entropyFailed }
         if length == 0 { return }

@@ -56,7 +56,7 @@ pub linear struct TCPStream: Releasable {
 
     /// Sends `length` bytes from `data` over this TCP stream (strictly bounds-checked against `data.count`).
     pub fun sendString(self, _ data: Span<u8>, length: usize) throws(NetError) -> i64
-    spec { requires length <= data.count } {
+    spec { effects no_alloc, no_recursion } {
         if length > data.count { throw .sendFailed }
         let written: i64 = POSIXNet.sendSpan(self.fileDescriptor, data, length: length)
         if written != (length as i64) { throw .sendFailed }
@@ -65,7 +65,7 @@ pub linear struct TCPStream: Releasable {
 
     /// Sends `length` bytes from a byte `Span<u8>` over this TCP stream.
     pub fun sendBytes(self, _ data: Span<u8>, length: usize) throws(NetError) -> i64
-    spec { requires length <= data.count } {
+    spec { effects no_alloc, no_recursion } {
         if length > data.count { throw .sendFailed }
         let written: i64 = POSIXNet.sendSpan(self.fileDescriptor, data, length: length)
         if written != (length as i64) { throw .sendFailed }
@@ -74,7 +74,7 @@ pub linear struct TCPStream: Releasable {
 
     /// Receives up to `length` bytes into `buffer`.
     pub fun receiveInto(self, mut buffer: Span<u8>, length: usize) throws(NetError) -> i64
-    spec { requires length <= buffer.count } {
+    spec { effects no_alloc, no_recursion } {
         if length > buffer.count { throw .receiveFailed }
         let received: i64 = POSIXNet.receiveSpan(self.fileDescriptor, mut buffer, length: length)
         if received < 0 { throw .receiveFailed }

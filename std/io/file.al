@@ -81,7 +81,7 @@ pub linear struct File: Releasable {
 
     /// Writes `len` bytes from `data`, throwing `IOError.writeFailed` on out-of-bounds length or short/failed write.
     pub fun writeString(self, _ data: Span<u8>, len: usize) throws(IOError) -> i64
-    spec { requires len <= data.count } {
+    spec { effects no_alloc, no_recursion } {
         if len > data.count { throw .writeFailed }
         let n: i64 = write(self.fd, data, len)
         if n != (len as i64) { throw .writeFailed }
@@ -90,7 +90,7 @@ pub linear struct File: Releasable {
 
     /// Reads up to `len` bytes into `buf`, throwing `IOError.readFailed` on out-of-bounds length or syscall error.
     pub fun readInto(self, mut buf: Span<u8>, len: usize) throws(IOError) -> i64
-    spec { requires len <= buf.count } {
+    spec { effects no_alloc, no_recursion } {
         if len > buf.count { throw .readFailed }
         let n: i64 = read(self.fd, mut buf, len)
         if n < 0 { throw .readFailed }
