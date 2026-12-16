@@ -15,6 +15,11 @@ pub struct TaggedU128 {
 
 /// Full 64 x 64 -> 128-bit product of two `u64` values; never overflows.
 ///
+/// ```al
+/// let p: u128 = mulWide(3, 4)
+/// p == 12
+/// ```
+///
 /// @param a First factor.
 /// @param b Second factor.
 /// @returns The exact product `a * b` as a `u128`.

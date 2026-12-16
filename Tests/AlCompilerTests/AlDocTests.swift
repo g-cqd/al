@@ -255,6 +255,7 @@ struct AlDocMemberTests {
         mod demo.members
 
         /// Enclosing struct doc must never leak to undocumented fields.
+        observable
         pub struct Frame {
             pub fun helper(
                 mut height: u32
@@ -329,7 +330,10 @@ struct AlDocMemberTests {
         let mod = try #require(graph.modules.first)
 
         let frame = try #require(mod.symbols.first { $0.qualifiedName == "Frame" })
-        #expect(frame.members.map(\.summary) == ["Width in logical points.", nil])
+        #expect(frame.doc.summary == "Enclosing struct doc must never leak to undocumented fields.")
+        // `observable` injects synthetic `obs_revision`/`obs_dirty_mask` fields; verify user fields match cleanly.
+        let userFields = frame.members.filter { !$0.signature.contains("obs_") }
+        #expect(userFields.map(\.summary) == ["Width in logical points.", nil])
 
         let phase = try #require(mod.symbols.first { $0.qualifiedName == "Phase" })
         #expect(phase.members.map(\.summary) == ["Ready to accept requests.", nil])

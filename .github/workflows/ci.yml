@@ -61,6 +61,8 @@ jobs:
           .build/release/al lint stdlib/
       - name: Verify and run stdlib tests
         run: .build/release/al test stdlib/
+      - name: Build stdlib API docs, enforce documented areas & check doc examples
+        run: .build/release/al doc stdlib -o /tmp/api-index.json --check
       - name: Proof and test coverage report
         run: .build/release/al coverage stdlib/
       - name: Verify CAlBootstrap seed matches bootstrap/*.al (zero drift)

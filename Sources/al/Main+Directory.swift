@@ -124,18 +124,52 @@ extension AlCLI {
                 return out
             }
             let outcomes = try AlTestRunner.runTests(checked, filter: filter)
-            for item in outcomes {
-                out.testsRun += 1
-                if item.passed { out.testsPassed += 1 } else { out.failed = true }
-                out.stdoutLines.append(
-                    "[\(item.passed ? "PASS" : "FAIL")] \(item.traitSummary)\(file) :: \(item.name) (\(item.durationMicros) us)"
-                )
-            }
+            appendTestOutcomes(outcomes, file: file, into: &out)
+            let docOutcomes = runDocExamples(
+                source: source,
+                filePath: file,
+                moduleName: mod.name.joined(separator: "."),
+                filter: filter
+            )
+            appendDocOutcomes(docOutcomes, file: file, into: &out)
         } catch {
             out.failed = true
             out.stderrLines.append("al error (\(file)): \(error)")
         }
         return out
+    }
+
+    private static func appendTestOutcomes(
+        _ outcomes: [AlTestOutcome],
+        file: String,
+        into out: inout DirectoryFileOutcome
+    ) {
+        for item in outcomes {
+            out.testsRun += 1
+            if item.passed { out.testsPassed += 1 } else { out.failed = true }
+            out.stdoutLines.append(
+                "[\(item.passed ? "PASS" : "FAIL")] \(item.traitSummary)\(file) :: \(item.name) (\(item.durationMicros) us)"
+            )
+        }
+    }
+
+    private static func appendDocOutcomes(
+        _ outcomes: [(outcome: AlTestOutcome, error: String?)],
+        file: String,
+        into out: inout DirectoryFileOutcome
+    ) {
+        for (item, err) in outcomes {
+            out.testsRun += 1
+            if item.passed {
+                out.testsPassed += 1
+            } else {
+                out.failed = true
+                if let err { out.stderrLines.append("doc example error (\(file) :: \(item.name)): \(err)") }
+            }
+            out.stdoutLines.append(
+                "[\(item.passed ? "PASS" : "FAIL")] [doc] \(file) :: \(item.name) (\(item.durationMicros) us)"
+            )
+        }
     }
 
     static func collectAlFiles(in dirPath: String) -> [String] {

@@ -324,7 +324,9 @@ extension AlDocIndexer {
     }
 
     private static func isStandaloneModifierLine(_ trimmed: String) -> Bool {
-        if trimmed == "nonisolated" || trimmed == "concurrent" || trimmed == "serialized" { return true }
+        if trimmed == "nonisolated" || trimmed == "concurrent" || trimmed == "serialized" || trimmed == "observable" {
+            return true
+        }
         if trimmed.hasPrefix("target("), trimmed.hasSuffix(")") { return true }
         if trimmed.hasPrefix("isolated("), trimmed.hasSuffix(")") { return true }
         return false

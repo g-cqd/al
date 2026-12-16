@@ -151,7 +151,13 @@ struct AlCLI {
         }
         let certifyRUP = args.contains("--certify-rup") || args.contains("--certify")
         if cmd == "test" {
-            try runTestCommand(checked: checked, filter: optionValue(args, flag: "--filter"), certifyRUP: certifyRUP)
+            try runTestCommand(
+                checked: checked,
+                source: source,
+                filePath: filePath,
+                filter: optionValue(args, flag: "--filter"),
+                certifyRUP: certifyRUP
+            )
             return
         }
 
@@ -183,19 +189,37 @@ struct AlCLI {
         exit(1)
     }
 
-    private static func runTestCommand(checked: CheckedModule, filter: String? = nil, certifyRUP: Bool = false) throws {
+    private static func runTestCommand(
+        checked: CheckedModule,
+        source: String,
+        filePath: String,
+        filter: String? = nil,
+        certifyRUP: Bool = false
+    ) throws {
         let report = Verifier.verify(checked, certifyRUP: certifyRUP)
         guard report.allProven && (!certifyRUP || report.allRUPCertified) else {
             writeStderr("test aborted: formal verification failed\n")
             exit(1)
         }
         let outcomes = try AlTestRunner.runTests(checked, filter: filter)
+        let docOutcomes = runDocExamples(
+            source: source,
+            filePath: filePath,
+            moduleName: checked.module.name.joined(separator: "."),
+            filter: filter
+        )
         var failed = 0
         for item in outcomes {
             print("[\(item.passed ? "PASS" : "FAIL")] \(item.traitSummary)\(item.name) (\(item.durationMicros) us)")
             if !item.passed { failed += 1 }
         }
-        print("\(outcomes.count - failed)/\(outcomes.count) tests passed")
+        for (item, err) in docOutcomes {
+            let suffix = err.map { " — \($0)" } ?? ""
+            print("[\(item.passed ? "PASS" : "FAIL")] [doc] \(item.name) (\(item.durationMicros) us)\(suffix)")
+            if !item.passed { failed += 1 }
+        }
+        let total = outcomes.count + docOutcomes.count
+        print("\(total - failed)/\(total) tests passed")
         if failed > 0 { exit(1) }
     }
 
