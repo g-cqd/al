@@ -341,6 +341,12 @@ pub struct LlvmExprLower {
         raw
     }
 
+    private fun synthSimd16AesToken(_ src: Span<u8>, _ tok: u64) -> u32 {
+        if AstArena.tokenIsWord(src, tok, 0x65736561, len: 4) { return 0xFFFF_FFC0 }
+        if AstArena.tokenIsWord(src, tok, 0x636D736561, len: 5) { return 0xFFFF_FFC1 }
+        AstArena.tokenIsWord(src, tok, 0x726F78, len: 3) ? 0xFFFF_FFC2 : 0
+    }
+
     private fun synthSimd16Token(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> u32 {
         if (nameToken as usize) >= tokens.count { return 0 }
         let tok: u64 = tokens[nameToken as usize]
@@ -351,7 +357,74 @@ pub struct LlvmExprLower {
         if AstArena.tokenIsWord(src, tok, 0x627573, len: 3) { return 0xFFFF_FFCB }
         if AstArena.tokenIsWord(src, tok, 0x6C6873, len: 3) { return 0xFFFF_FFCC }
         if AstArena.tokenIsWord(src, tok, 0x726873, len: 3) { return 0xFFFF_FFCD }
-        AstArena.tokenIsWord(src, tok, 0x65726F7473, len: 5) ? 0xFFFF_FFCE : 0
+        if AstArena.tokenIsWord(src, tok, 0x65726F7473, len: 5) { return 0xFFFF_FFCE }
+        LlvmExprLower.synthSimd16AesToken(src, tok)
+    }
+
+    private fun synthSimd2Token(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> u32 {
+        if (nameToken as usize) >= tokens.count { return 0 }
+        let tok: u64 = tokens[nameToken as usize]
+        if AstArena.tokenIsWord(src, tok, 0x656E616C, len: 4) { return 0xFFFF_FFB0 }
+        if AstArena.tokenIsWord(src, tok, 0x646461, len: 3) { return 0xFFFF_FFB1 }
+        if AstArena.tokenIsWord(src, tok, 0x726F78, len: 3) { return 0xFFFF_FFB2 }
+        if AstArena.tokenIsWord(src, tok, 0x7061777362, len: 5) { return 0xFFFF_FFB3 }
+        if AstArena.tokenIsWord(src, tok, 0x6C6C756D70, len: 5) { return 0xFFFF_FFB4 }
+        if AstArena.tokenIsWord(src, tok, 0x69685F6C6C756D70, len: 8) { return 0xFFFF_FFB5 }
+        AstArena.tokenIsWord(src, tok, 0x65726F7473, len: 5) ? 0xFFFF_FFB6 : 0
+    }
+
+    private fun simd2MethodArgType(synthTok: u32, argIdx: usize, rawTy: LlvmTy) -> LlvmTy {
+        if synthTok == 0xFFFF_FFB0 { return LlvmTy.i32() }
+        if synthTok == 0xFFFF_FFB6 { return argIdx == 0 ? rawTy : LlvmTy.i64() }
+        LlvmTy.simd2()
+    }
+
+    private fun lowerSimd2Method(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, synthTok: u32, sv: LlvmVal, node: u32,
+        mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
+    ) -> LlvmVal {
+        let argOff: usize = AstArena.nodeB(ast, node) as usize
+        let argc: usize = AstArena.nodeAux(ast, node) as usize
+        var ar: Span<u32> = StackBuf.alloc_u32(4)
+        var at: Span<u32> = StackBuf.alloc_u32(4)
+        ar[0] = sv.reg
+        at[0] = LlvmTy.simd2().id
+        var finalSynth: u32 = synthTok
+        var n: usize = 1
+        for i in 0..argc {
+            if argOff +% i < extra.count && n < 4 {
+                let rawA: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, extra[argOff +% i]), mut ir, mut bst, mut cpool)
+                if synthTok == 0xFFFF_FFB6 && i == 0 && rawA.ty.id == 9 { finalSynth = 0xFFFF_FFB7 }
+                let cv: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, rawA, to: LlvmExprLower.simd2MethodArgType(synthTok: synthTok, argIdx: i, rawTy: rawA.ty))
+                ar[n] = cv.reg
+                at[n] = cv.ty.id
+                n = n +% 1
+            }
+        }
+        let retTy: LlvmTy = synthTok == 0xFFFF_FFB0 ? LlvmTy.i64() : (synthTok == 0xFFFF_FFB6 ? LlvmTy.voidType() : LlvmTy.simd2())
+        LlvmBuilder.callDirect(mut ir, mut bst, mut cpool, ownerToken: 0xFFFF_FFDF, nameToken: finalSynth, ar, at, argc: n, returnType: retTy)
+    }
+
+    private fun isSimd2StaticLoad(_ src: Span<u8>, _ tokens: Span<u64>, rtk: u32, argc: usize, nameToken: u32) -> bool {
+        rtk == 9 && argc == 2 && (nameToken as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[nameToken as usize], 0x64616F6C, len: 4)
+    }
+
+    private fun lowerSimd2StaticLoad(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, argOff: usize,
+        mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
+    ) -> LlvmVal {
+        let spV: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, extra[argOff]), mut ir, mut bst, mut cpool)
+        let idxV: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, extra[argOff +% 1]), mut ir, mut bst, mut cpool), to: LlvmTy.i64())
+        var ar: Span<u32> = StackBuf.alloc_u32(4)
+        var at: Span<u32> = StackBuf.alloc_u32(4)
+        ar[0] = spV.reg
+        at[0] = spV.ty.id
+        ar[1] = idxV.reg
+        at[1] = LlvmTy.i64().id
+        let synthTok: u32 = spV.ty.id == 9 ? 0xFFFF_FFB8 : 0xFFFF_FFB9
+        LlvmBuilder.callDirect(mut ir, mut bst, mut cpool, ownerToken: 0xFFFF_FFDF, nameToken: synthTok, ar, at, argc: 2, returnType: LlvmTy.simd2())
     }
 
     private fun simd16MethodArgType(synthTok: u32, argIdx: usize) -> LlvmTy {
@@ -531,14 +604,43 @@ pub struct LlvmExprLower {
             let st4: u32 = LlvmExprLower.synthSimd4Token(src, tokens, nameToken: nameToken)
             if st4 != 0 { return LlvmExprLower.lowerSimd4Method(src, tokens, ast, extra, syms, lvars, synthTok: st4, sv: sv, node: node, mut ir, mut bst, mut cpool) }
         }
+        if sv.ty.id == 22 {
+            let st2: u32 = LlvmExprLower.synthSimd2Token(src, tokens, nameToken: nameToken)
+            if st2 != 0 { return LlvmExprLower.lowerSimd2Method(src, tokens, ast, extra, syms, lvars, synthTok: st2, sv: sv, node: node, mut ir, mut bst, mut cpool) }
+        }
         sv
     }
 
+    private fun lowerSpecialCall(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, rtk: u32, node: u32,
+        mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
+    ) -> LlvmVal {
+        let nameToken: u32 = AstArena.nodeToken(ast, AstArena.nodeA(ast, node))
+        let argOff: usize = AstArena.nodeB(ast, node) as usize
+        let argc: usize = AstArena.nodeAux(ast, node) as usize
+        if argc == 3 && LlvmExprLower.isConstantTimeSelect(src, tokens, rtk: rtk, nameToken: nameToken) {
+            return LlvmExprLower.lowerConstantTimeSelect(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, argumentOffset: argOff, mut ir, mut bst, mut cpool)
+        }
+        if LlvmExprLower.isSimd4StaticLoad(src, tokens, rtk: rtk, argc: argc, nameToken: nameToken) {
+            return LlvmExprLower.lowerSimd4StaticLoad(src, tokens, ast, extra, syms, lvars, argOff: argOff, mut ir, mut bst, mut cpool)
+        }
+        if LlvmExprLower.isSimd2StaticLoad(src, tokens, rtk: rtk, argc: argc, nameToken: nameToken) {
+            return LlvmExprLower.lowerSimd2StaticLoad(src, tokens, ast, extra, syms, lvars, argOff: argOff, mut ir, mut bst, mut cpool)
+        }
+        LlvmVal(reg: 0, ty: LlvmTy.voidType())
+    }
+
+    private fun isLaneDispatch(_ src: Span<u8>, _ tokens: Span<u64>, sv: LlvmVal, symbolIndex: u32, nameToken: u32) -> bool {
+        sv.ty.id == 5 && symbolIndex == 0xFFFF_FFFF && (nameToken as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[nameToken as usize], 0x656E616C, len: 4)
+    }
+
     private fun wasHandledByInstanceDispatch(_ src: Span<u8>, _ tokens: Span<u64>, sv: LlvmVal, rtk: u32, symbolIndex: u32, nameToken: u32) -> bool {
-        if sv.ty.id == 0 { return true }
+        if sv.ty.id == 0 || LlvmExprLower.isLaneDispatch(src, tokens, sv: sv, symbolIndex: symbolIndex, nameToken: nameToken) { return true }
         if sv.ty.id == 1 && rtk == 0 && symbolIndex == 0xFFFF_FFFF { return true }
-        if sv.ty.id == 20 && LlvmExprLower.synthSimd16Token(src, tokens, nameToken: nameToken) != 0 { return true }
-        sv.ty.id == 21 && LlvmExprLower.synthSimd4Token(src, tokens, nameToken: nameToken) != 0
+        if sv.ty.id == 20 { return LlvmExprLower.synthSimd16Token(src, tokens, nameToken: nameToken) != 0 }
+        if sv.ty.id == 21 { return LlvmExprLower.synthSimd4Token(src, tokens, nameToken: nameToken) != 0 }
+        sv.ty.id == 22 && LlvmExprLower.synthSimd2Token(src, tokens, nameToken: nameToken) != 0
     }
 
     private fun lowerCall(
@@ -556,12 +658,8 @@ pub struct LlvmExprLower {
         let ownerToken: u32 = LlvmExprLower.resolveCallOwner(src, tokens, ast, lvars, bst, callee: callee)
         let symbolIndex: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: ownerToken, nameToken: nameToken))
         let rtk: u32 = symbolIndex == 0xFFFF_FFFF ? LlvmRtHeader.builtinRtKind(src, tokens, ownerToken: ownerToken, mtok: nameToken) : 0
-        if argc == 3 && LlvmExprLower.isConstantTimeSelect(src, tokens, rtk: rtk, nameToken: nameToken) {
-            return LlvmExprLower.lowerConstantTimeSelect(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, argumentOffset: argumentOffset, mut ir, mut bst, mut cpool)
-        }
-        if LlvmExprLower.isSimd4StaticLoad(src, tokens, rtk: rtk, argc: argc, nameToken: nameToken) {
-            return LlvmExprLower.lowerSimd4StaticLoad(src, tokens, ast, extra, syms, lvars, argOff: argumentOffset, mut ir, mut bst, mut cpool)
-        }
+        let specV: LlvmVal = LlvmExprLower.lowerSpecialCall(src, tokens, ast, extra, syms, lvars, rtk: rtk, node: node, mut ir, mut bst, mut cpool)
+        if specV.ty.id != 0 { return specV }
         let returnIdentifier: u32 = LlvmExprLower.resolveReturnId(src, tokens, syms, symbolIndex: symbolIndex, rtk: rtk, nameToken: nameToken)
         var argumentRegisters: Span<u32> = StackBuf.alloc_u32(16)
         var argumentTypes: Span<u32> = StackBuf.alloc_u32(16)
@@ -669,6 +767,21 @@ pub struct LlvmExprLower {
         v
     }
 
+    private fun decodedStringLength(_ src: Span<u8>, _ tokens: Span<u64>, ti: u32) -> u64 {
+        if (ti as usize) >= tokens.count { return 0 }
+        let tok: u64 = tokens[ti as usize]
+        let off: usize = tokenOffset(tok)
+        let len: usize = tokenLength(tok)
+        if len < 2 || off +% len > src.count { return 0 }
+        var i: usize = 1
+        var out: u64 = 0
+        for i +% 1 < len limit 65536 {
+            if src[off +% i] == 92 && i +% 2 < len { i = i +% 2 } else { i = i +% 1 }
+            out = out +% 1
+        }
+        out
+    }
+
     /// Lowers span-typed binding initializers (`let s: Span<u8> = "abc"` and `var h: Span<u32> = [...]`).
     pub fun lowerTypedInitialize(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
@@ -680,8 +793,7 @@ pub struct LlvmExprLower {
             let sid: u32 = bst.count >= 27 ? bst[26] : 0
             if bst.count >= 27 { bst[26] = sid +% 1 }
             let ti: u32 = AstArena.nodeToken(ast, initializeN)
-            let rl: usize = (ti as usize) < tokens.count ? tokenLength(tokens[ti as usize]) : 2
-            return LlvmObjOps.stringSpanConst(mut ir, mut bst, stringToken: ti, stringIdentifier: sid, count: (rl >= 2 ? (rl -% 2) : 0) as u64)
+            return LlvmObjOps.stringSpanConst(mut ir, mut bst, stringToken: ti, stringIdentifier: sid, count: LlvmExprLower.decodedStringLength(src, tokens, ti: ti))
         }
         if ik == AstKind.structLiteral() && ty.id >= 7 && ty.id <= 9 {
             let off: usize = AstArena.nodeA(ast, initializeN) as usize

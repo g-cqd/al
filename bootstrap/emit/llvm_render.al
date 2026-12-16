@@ -329,8 +329,26 @@ pub struct LlvmRender {
         }
     }
 
+    private fun synthSimd2Name(_ nameToken: u32) -> Str {
+        switch nameToken {
+            case 0xFFFF_FFB0 { "Simd2__lane" }
+            case 0xFFFF_FFB1 { "Simd2__add" }
+            case 0xFFFF_FFB2 { "Simd2__xor" }
+            case 0xFFFF_FFB3 { "Simd2__bswap" }
+            case 0xFFFF_FFB4 { "Simd2__pmull" }
+            case 0xFFFF_FFB5 { "Simd2__pmull_hi" }
+            case 0xFFFF_FFB6 { "Simd2__store" }
+            case 0xFFFF_FFB7 { "Simd2__store_u64" }
+            case 0xFFFF_FFB8 { "Simd2__load_u64" }
+            default { "Simd2__load" }
+        }
+    }
+
     private fun synthSimd16ExtName(_ nameToken: u32) -> Str {
         switch nameToken {
+            case 0xFFFF_FFC0 { "Simd16__aese" }
+            case 0xFFFF_FFC1 { "Simd16__aesmc" }
+            case 0xFFFF_FFC2 { "Simd16__xor" }
             case 0xFFFF_FFCA { "Simd16__tbl" }
             case 0xFFFF_FFCB { "Simd16__sub" }
             case 0xFFFF_FFCC { "Simd16__shl" }
@@ -340,7 +358,8 @@ pub struct LlvmRender {
     }
 
     private fun synthBuiltinName(_ nameToken: u32) -> Str {
-        if nameToken >= 0xFFFF_FFCA && nameToken <= 0xFFFF_FFCE { return LlvmRender.synthSimd16ExtName(nameToken) }
+        if nameToken >= 0xFFFF_FFB0 && nameToken <= 0xFFFF_FFB9 { return LlvmRender.synthSimd2Name(nameToken) }
+        if nameToken >= 0xFFFF_FFC0 && nameToken <= 0xFFFF_FFCE { return LlvmRender.synthSimd16ExtName(nameToken) }
         if nameToken >= 0xFFFF_FFD0 && nameToken <= 0xFFFF_FFDC { return LlvmRender.synthSimd4Name(nameToken) }
         switch nameToken {
             case 0xFFFF_FFE4 { "HeapBuf__mmap_u64" }

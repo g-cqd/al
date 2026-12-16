@@ -80,30 +80,37 @@ echo "=== [Pure-al Cross-Target Codegen via libLLVM.dylib (x86_64/AVX2 ELF + was
 file "$TMP/blake_x64.o" "$TMP/blake_wasm.o"
 
 echo ""
-echo "=== [Pure-al In-Process LLVM 23 ORC LLJIT Multi-Module (--auto) Stdlib & Self-Host Suites (31/31 PASS!)] ==="
+echo "=== [Pure-al In-Process LLVM 23 ORC LLJIT Multi-Module (--auto) Stdlib & Self-Host Suites (38/38 PASS!)] ==="
 for tf in \
   stdlib/core/ops.al \
+  stdlib/crypto/aes_gcm.al \
   stdlib/crypto/blake2b.al \
   stdlib/crypto/chacha20.al \
   stdlib/crypto/hkdf.al \
   stdlib/crypto/hmac.al \
   stdlib/crypto/keccak_test.al \
+  stdlib/crypto/poly1305.al \
   stdlib/crypto/sha256.al \
   stdlib/crypto/siphash.al \
   stdlib/crypto/x25519.al \
+  stdlib/encoding/base64.al \
+  stdlib/encoding/leb128.al \
   stdlib/http/h09.al \
+  stdlib/http/h1/parser.al \
   stdlib/http/h2_frames.al \
   stdlib/http/h2_headers.al \
   stdlib/http/h2_streams.al \
   stdlib/http/hpack_codec.al \
   stdlib/http/hpack_store.al \
   stdlib/http/qpack.al \
+  stdlib/http/quic_packet.al \
   stdlib/http/server/conn_slab.al \
   stdlib/http/server/deadline_wheel.al \
   stdlib/http/server/router.al \
   stdlib/http/server/supervisor.al \
   stdlib/http/sse.al \
   stdlib/http/tls13.al \
+  stdlib/http/tls13_record.al \
   stdlib/http/types.al \
   stdlib/http/websocket.al \
   stdlib/testing/assert.al \

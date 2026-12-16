@@ -9,6 +9,7 @@ mod bootstrap.driver.al_pure_capi_rt
 
 use bootstrap.driver.al_pure_fs
 use bootstrap.driver.al_pure_capi_simd
+use bootstrap.driver.al_pure_capi_simd2
 
 native fun dlsym(_ handle: Str, _ symbol: Str) -> Str
 
@@ -470,6 +471,7 @@ pub struct PureCapiRt {
         PureCapiRt.initConstantTime(api, ct)
         PureCapiRt.initSimd16AndBits(api, ct)
         PureCapiSimd.initSimd4(api, ct)
+        PureCapiSimd2.initSimd2AndAes(api, ct)
     }
 
     private fun makeConstStrGlobal(_ api: Span<u64>, _ ct: Span<u64>, _ name: Str, _ text: Str, length: u64) -> u64 {

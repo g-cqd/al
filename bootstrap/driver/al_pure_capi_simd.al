@@ -107,24 +107,24 @@ pub struct PureCapiSimd {
         let bsFn: u64 = PureCapiSimd.defFn(api, ct, "Simd4__bswap", fty: unTy)
         ca[0] = PureCapiSimd.c2(api[5], bsFn, 0)
         let _rbs: u64 = PureCapiSimd.c2(api[55], ct[19], PureCapiSimd.c6(api[57], ct[19], unTy, bsIntr, UnsafeRawBuffer.pointerToU64(ca.ptr), 1, em))
-        // Simd4__rotl(<4 x i32>, i32) -> <4 x i32>
+        // Simd4__rotl(<4 x i32>, i32) -> <4 x i32> via @llvm.fshl.v4i32 (zero shift-by-32 poison when n == 0!)
+        ps[0] = v4
+        ps[1] = v4
+        ps[2] = v4
+        let fshlTy: u64 = PureCapiSimd.c4(api[13], v4, UnsafeRawBuffer.pointerToU64(ps.ptr), 3, 0)
+        let fshlIntr: u64 = PureCapiSimd.c3(api[10], ct[18], UnsafeRawBuffer.pointerToU64("llvm.fshl.v4i32"), fshlTy)
         ps[0] = v4
         ps[1] = ct[4]
         let rotTy: u64 = PureCapiSimd.c4(api[13], v4, UnsafeRawBuffer.pointerToU64(ps.ptr), 2, 0)
         let rotFn: u64 = PureCapiSimd.defFn(api, ct, "Simd4__rotl", fty: rotTy)
         let xv: u64 = PureCapiSimd.c2(api[5], rotFn, 0)
         let n32: u64 = PureCapiSimd.c2(api[5], rotFn, 1)
-        let r32: u64 = PureCapiSimd.c4(api[36], ct[19], PureCapiSimd.c3(api[24], ct[4], 32, 0), n32, em)
         var vn: u64 = PureCapiSimd.c1(api[26], v4)
-        var vr: u64 = PureCapiSimd.c1(api[26], v4)
-        for i in 0..4 {
-            let ic: u64 = PureCapiSimd.c3(api[24], ct[4], i as u64, 0)
-            vn = PureCapiSimd.c5(api[74], ct[19], vn, n32, ic, em)
-            vr = PureCapiSimd.c5(api[74], ct[19], vr, r32, ic, em)
-        }
-        let shlV: u64 = PureCapiSimd.c4(api[43], ct[19], xv, vn, em)
-        let shrV: u64 = PureCapiSimd.c4(api[44], ct[19], xv, vr, em)
-        let _rr: u64 = PureCapiSimd.c2(api[55], ct[19], PureCapiSimd.c4(api[41], ct[19], shlV, shrV, em))
+        for i in 0..4 { vn = PureCapiSimd.c5(api[74], ct[19], vn, n32, PureCapiSimd.c3(api[24], ct[4], i as u64, 0), em) }
+        ca[0] = xv
+        ca[1] = xv
+        ca[2] = vn
+        let _rr: u64 = PureCapiSimd.c2(api[55], ct[19], PureCapiSimd.c6(api[57], ct[19], fshlTy, fshlIntr, UnsafeRawBuffer.pointerToU64(ca.ptr), 3, em))
         // Simd4__rotate_lanes(<4 x i32>, i32) -> <4 x i32>
         let rlFn: u64 = PureCapiSimd.defFn(api, ct, "Simd4__rotate_lanes", fty: rotTy)
         let rv: u64 = PureCapiSimd.c2(api[5], rlFn, 0)

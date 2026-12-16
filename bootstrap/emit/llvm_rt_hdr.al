@@ -107,13 +107,18 @@ pub struct LlvmRtHeader {
         tokenLength(tok) >= 6 && off +% 1 < src.count && src[off] == 109 && src[off +% 1] == 117
     }
 
+    private fun classifySimdNamespace(_ src: Span<u8>, _ ot: u64) -> u32 {
+        if AstArena.tokenIsWord(src, ot, 0x3631646D6953, len: 6) { return 7 }
+        if AstArena.tokenIsWord(src, ot, 0x34646D6953, len: 5) { return 8 }
+        AstArena.tokenIsWord(src, ot, 0x32646D6953, len: 5) ? 9 : 0
+    }
+
     private fun classifyRtNamespace(_ src: Span<u8>, _ ot: u64, firstByte: u8) -> u32 {
         if LlvmRtHeader.isRawBufferNamespace(src, ot, firstByte: firstByte) { return 1 }
         if firstByte == 72 && AstArena.tokenIsWord(src, ot, 0x66754270616548, len: 7) { return 2 }
         if firstByte == 67 && tokenLength(ot) == 12 { return 5 }
         if firstByte == 66 && AstArena.tokenIsWord(src, ot, 0x73746942, len: 4) { return 6 }
-        if firstByte == 83 && AstArena.tokenIsWord(src, ot, 0x3631646D6953, len: 6) { return 7 }
-        firstByte == 83 && AstArena.tokenIsWord(src, ot, 0x34646D6953, len: 5) ? 8 : 0
+        firstByte == 83 ? LlvmRtHeader.classifySimdNamespace(src, ot) : 0
     }
 
     /// Identifies built-in runtime namespaces (`UnsafeRawBuffer`, `HeapBuf`, `ConstantTime`, `Bits`, `Simd16`).
@@ -180,7 +185,14 @@ pub struct LlvmRtHeader {
         LlvmTy.simd4()
     }
 
-    /// Expected parameter type for built-in runtime calls (`UnsafeRawBuffer`, `HeapBuf`, `ConstantTime`, `Bits`, `Simd16`, `Simd4`).
+    private fun simd2ParamType(_ src: Span<u8>, _ tokens: Span<u64>, mtok: u32, argIdx: usize, fallbackId: u32) -> LlvmTy {
+        let m0: u8 = LlvmRtHeader.firstByteOf(src, tokens, mtok)
+        if m0 == 109 || m0 == 115 { return LlvmTy.i64() }
+        if m0 == 108 { return argIdx == 0 ? LlvmTy.fromIdentifier(fallbackId) : LlvmTy.i64() }
+        LlvmTy.simd2()
+    }
+
+    /// Expected parameter type for built-in runtime calls (`UnsafeRawBuffer`, `HeapBuf`, `ConstantTime`, `Bits`, `Simd16`, `Simd4`, `Simd2`).
     pub fun builtinParamType(_ src: Span<u8>, _ tokens: Span<u64>, rtKind: u32, mtok: u32, argIdx: usize, fallbackId: u32) -> LlvmTy {
         switch rtKind {
             case 1 { argIdx == 0 ? LlvmTy.pointerType() : LlvmTy.i64() }
@@ -189,11 +201,12 @@ pub struct LlvmRtHeader {
             case 6 { LlvmTy.i32() }
             case 7 { LlvmRtHeader.simd16ParamType(src, tokens, mtok: mtok, argIdx: argIdx) }
             case 8 { LlvmRtHeader.simd4ParamType(src, tokens, mtok: mtok, argIdx: argIdx, fallbackId: fallbackId) }
+            case 9 { LlvmRtHeader.simd2ParamType(src, tokens, mtok: mtok, argIdx: argIdx, fallbackId: fallbackId) }
             default { LlvmTy.fromIdentifier(fallbackId) }
         }
     }
 
-    /// Returns the LLVM type ID for a built-in runtime call (`UnsafeRawBuffer`, `HeapBuf`, `ConstantTime`, `Bits`, `Simd16`, `Simd4`).
+    /// Returns the LLVM type ID for a built-in runtime call (`UnsafeRawBuffer`, `HeapBuf`, `ConstantTime`, `Bits`, `Simd16`, `Simd4`, `Simd2`).
     pub fun builtinReturnId(_ src: Span<u8>, _ tokens: Span<u64>, rtKind: u32, mtok: u32) -> u32 {
         if rtKind == 3 { return 0 }
         if rtKind == 2 { return LlvmRtHeader.spanTypeFromName(src, tokens, mtok).id }
@@ -202,6 +215,7 @@ pub struct LlvmRtHeader {
         if rtKind == 6 { return LlvmTy.i32().id }
         if rtKind == 7 { return LlvmRtHeader.simd16ReturnId(src, tokens, mtok) }
         if rtKind == 8 { return LlvmTy.simd4().id }
+        if rtKind == 9 { return LlvmTy.simd2().id }
         LlvmRtHeader.rawbufReturnId(src, tokens, mtok)
     }
 

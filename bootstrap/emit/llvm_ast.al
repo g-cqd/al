@@ -182,6 +182,52 @@ pub struct LlvmAstLower {
         0xFFFF_FFFF
     }
 
+    private fun lowerBlockIntoSlot(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, mut lvars: Span<u64>, blk: u32, slot: LlvmVal, targetTy: LlvmTy,
+        mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
+    ) {
+        if blk == 0 { return }
+        let off: usize = AstArena.nodeA(ast, blk) as usize
+        let cnt: usize = AstArena.nodeB(ast, blk) as usize
+        for i in 0..cnt {
+            if off +% i < extra.count {
+                let stN: u32 = extra[off +% i]
+                if i +% 1 == cnt && AstArena.nodeKind(ast, stN) == AstKind.expressionStatement() {
+                    let v: LlvmVal = LlvmExprLower.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: AstArena.nodeA(ast, stN), ty: targetTy, mut ir, mut bst, mut cpool)
+                    LlvmBuilder.store(mut ir, mut bst, v, into: slot, ty: targetTy)
+                } else {
+                    LlvmAstLower.lowerStatement(src, tokens, ast, extra, syms, mut lvars, stN, tailReturn: false, mut ir, mut bst, mut cpool)
+                }
+            }
+        }
+    }
+
+    private fun lowerLetDoCatch(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, mut lvars: Span<u64>, _ node: u32, ty: LlvmTy,
+        mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
+    ) {
+        let dcNode: u32 = AstArena.nodeB(ast, node)
+        let slot: LlvmVal = LlvmBuilder.alloca(mut ir, mut bst, ty)
+        let lCatch: u32 = LlvmBuilder.nextLabel(mut bst)
+        let lDone: u32 = LlvmBuilder.nextLabel(mut bst)
+        let prev: u32 = bst.count >= 31 ? bst[30] : 0
+        if bst.count >= 31 { bst[30] = lCatch +% 1 }
+        LlvmAstLower.lowerBlockIntoSlot(src, tokens, ast, extra, syms, mut lvars, AstArena.nodeA(ast, dcNode), slot: slot, targetTy: ty, mut ir, mut bst, mut cpool)
+        LlvmBuilder.br(mut ir, mut bst, to: lDone)
+        if bst.count >= 31 { bst[30] = prev }
+        LlvmBuilder.label(mut ir, mut bst, lCatch)
+        LlvmObjOps.clearError(mut ir, mut bst)
+        let etok: u32 = AstArena.nodeToken(ast, dcNode)
+        if etok != 0 { LlvmExprLower.lvarBindSSA(src, tokens, etok -% 1, LlvmObjOps.loadError(mut ir, mut bst), mut lvars, mut bst) }
+        LlvmAstLower.lowerBlockIntoSlot(src, tokens, ast, extra, syms, mut lvars, AstArena.nodeB(ast, dcNode), slot: slot, targetTy: ty, mut ir, mut bst, mut cpool)
+        LlvmBuilder.br(mut ir, mut bst, to: lDone)
+        LlvmBuilder.label(mut ir, mut bst, lDone)
+        let otok: u32 = ty.id == 13 && AstArena.nodeA(ast, node) != 0 ? AstArena.nodeToken(ast, AstArena.nodeA(ast, node)) : 0xFFFF_FFFF
+        LlvmObjOps.lvarBindOwner(src, tokens, AstArena.nodeToken(ast, node), slot, ty, ownerToken: otok, mut lvars, mut bst)
+    }
+
     private fun lowerLet(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, mut lvars: Span<u64>, _ node: u32,
@@ -190,6 +236,10 @@ pub struct LlvmAstLower {
         let typeN: u32 = AstArena.nodeA(ast, node)
         let initializeN: u32 = AstArena.nodeB(ast, node)
         let declarationType: LlvmTy = LlvmTy.fromIdentifier(typeN != 0 ? LlvmTy.fromSema(SemaTable.resolveType(src, tokens, ast, typeN)).id : 5)
+        if AstArena.nodeAux(ast, node) == 1 {
+            LlvmAstLower.lowerLetDoCatch(src, tokens, ast, extra, syms, mut lvars, node, ty: declarationType, mut ir, mut bst, mut cpool)
+            return
+        }
         let v: LlvmVal = LlvmExprLower.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: initializeN, ty: declarationType, mut ir, mut bst, mut cpool)
         let ty: LlvmTy = LlvmTy.fromIdentifier(typeN != 0 ? declarationType.id : v.ty.id)
         let otok: u32 = ty.id == 13 ? LlvmAstLower.resolveInitOwner(ast, typeN: typeN, initializeN: initializeN) : 0xFFFF_FFFF

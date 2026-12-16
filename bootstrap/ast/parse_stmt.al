@@ -72,6 +72,12 @@ pub struct AstStmtParser {
             typeNode = AstExprParser.parseType(src, tokens, mut ast, mut st)
         }
         if tokenKind(AstArena.cur(tokens, st)) == 47 { let _eq: u32 = AstArena.bump(tokens, mut st) }
+        let curV: u64 = AstArena.cur(tokens, st)
+        if tokenKind(curV) == 25 && AstArena.tokenIsWord(src, curV, 0x6F64, len: 2) && tokenKind(AstArena.peek(tokens, st, 1)) == 33 {
+            let dcNode: u32 = AstStmtParser.parseDoCatch(src, tokens, mut ast, mut extra, mut st)
+            let kindDc: u32 = isVariable ? AstKind.variableStatement() : AstKind.letStatement()
+            return AstArena.alloc(mut ast, mut st, kind: kindDc, aux: 1, tok: nameToken, a: typeNode, b: dcNode)
+        }
         let valueNode: u32 = AstExprParser.parseExpression(src, tokens, mut ast, mut extra, mut st)
         let kind: u32 = isVariable ? AstKind.variableStatement() : AstKind.letStatement()
         AstArena.alloc(mut ast, mut st, kind: kind, aux: 0, tok: nameToken, a: typeNode, b: valueNode)
