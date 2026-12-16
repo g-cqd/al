@@ -285,4 +285,56 @@ struct SendableTests {
         )
         #expect(found["capturedThenAwaited"] == nil, "\(found)")
     }
+
+    /// Round 45: a closure is judged by the bindings it captured, not by whatever has that name later.
+    @Test("What a closure captured is decided when it is made")
+    func capturesAreDecidedAtCreation() throws {
+        let found = try messages(
+            """
+            pub fun runs(_ f: () -> void) {
+                TaskGroup<u64>.run(workers: 4) { wid in f() }
+            }
+            pub fun shadowedByASendableValue(_ c: Cell) {
+                let f: () -> void = { c.add(1) }
+                if true {
+                    let c: u64 = 0
+                    TaskGroup<u64>.run(workers: 4) { wid in f() }
+                }
+            }
+            pub fun shadowedByAnImmutableValue() -> u64 {
+                var total: u64 = 0
+                let f: () -> void = { total = total +% 1 }
+                if true {
+                    let total: u64 = 0
+                    runs(f)
+                }
+                total
+            }
+            pub fun throughAClosureOfTheTask(_ c: Cell) {
+                let f: () -> void = { c.add(1) }
+                TaskGroup<u64>.run(workers: 4) { wid in
+                    let g: () -> void = { f() }
+                    g()
+                }
+            }
+            pub fun aTaskOwnsItsLocals() {
+                TaskGroup<u64>.run(workers: 4) { wid in
+                    var count: u64 = 0
+                    let g: () -> void = { count = count +% 1 }
+                    g()
+                }
+            }
+            """
+        )
+        #expect(
+            found["shadowedByASendableValue"]?
+                .contains { $0.contains("'f' is used by concurrent tasks and captured 'c'") } == true
+        )
+        #expect(
+            found["shadowedByAnImmutableValue"]?.contains { $0.contains("captured mutable 'total'") } == true,
+            "\(found)"
+        )
+        #expect(found["throughAClosureOfTheTask"]?.contains { $0.contains("captured 'c'") } == true, "\(found)")
+        #expect(found["aTaskOwnsItsLocals"] == nil, "\(found)")
+    }
 }

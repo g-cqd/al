@@ -79,6 +79,7 @@ public enum Checker {
         /// What each local bound to a closure captured, and which function parameters of each function are run
         /// on other tasks (see `Checker+FunctionValues`).
         var closureCaptures: [String: Set<String>] = [:]
+        var closureHazards: [String: [String: String]] = [:]
         var concurrentParameters: [String: Set<Int>] = [:]
         /// Linear parameters the function only borrows, and whether it takes `move self`.
         var borrowedLinearParams: Set<String> = []

@@ -14,6 +14,8 @@ extension Checker {
         }
 
         let kind: Kind
+        /// Whether this code runs on a task of its own, directly or nested in a closure of such a task.
+        var inTask: Bool = false
         /// The linear values that existed when the outermost closure around this code began. A closure may run
         /// never or several times, so it cannot be what consumes them.
         var outerLinear: Set<String> = []
@@ -144,7 +146,8 @@ extension Checker {
         // enclosing closure may not take, nothing nested in it may either.
         var outerLinear = ctx.detachedCode?.outerLinear ?? []
         if kind != .asyncLet { outerLinear.formUnion(ctx.unconsumedLinear) }
-        ctx.detachedCode = DetachedCode(kind: kind, outerLinear: outerLinear)
+        let inTask = kind != .closure || ctx.detachedCode?.inTask == true
+        ctx.detachedCode = DetachedCode(kind: kind, inTask: inTask, outerLinear: outerLinear)
         ctx.isolation = .nonisolated
         ctx.deferState = DeferCheckState()
         defer { (ctx.isolation, ctx.detachedCode, ctx.deferState) = saved }

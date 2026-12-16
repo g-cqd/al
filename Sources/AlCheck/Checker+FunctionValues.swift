@@ -40,9 +40,28 @@ extension Checker {
     /// Remembers what a closure bound to `name` captured.
     static func recordClosureBinding(_ name: String, type: AlType, value: Expr, ctx: inout FunctionContext) {
         ctx.closureCaptures[name] = nil
+        ctx.closureHazards[name] = nil
         guard case .fnType = type.unwrappedSecret else { return }
         // A closure without parameters is written as a brace block.
-        ctx.closureCaptures[name] = capturesOfFunctionValue(value, ctx: ctx)
+        guard let captures = capturesOfFunctionValue(value, ctx: ctx) else { return }
+        ctx.closureCaptures[name] = captures
+        // What makes a capture unfit for other tasks is decided now, from the bindings the closure really
+        // captured: a later binding of the same name is another value.
+        var hazards: [String: String] = [:]
+        if case .ident(let other) = value { hazards = ctx.closureHazards[other] ?? [:] }
+        // Inside a task, only what comes from outside the task is shared; the task's own locals are its own.
+        let inTask = ctx.detachedCode?.inTask == true
+        let mutable = inTask ? ctx.concurrentOuterMutable : outerUnsafeMutableBindings(in: ctx)
+        let nonSendable = inTask ? ctx.concurrentOuterNonSendable : outerNonSendableBindings(in: ctx)
+        for captured in captures {
+            if mutable.contains(captured) {
+                hazards[captured] = "captured mutable '\(captured)'"
+            } else if let why = nonSendable[captured] {
+                hazards[captured] = "captured '\(captured)', whose type is not Sendable (\(why))"
+            }
+            for (inner, reason) in ctx.closureHazards[captured] ?? [:] { hazards[inner] = reason }
+        }
+        ctx.closureHazards[name] = hazards
     }
 
     /// Reports each captured name that tasks cannot share: a mutable binding, or a value whose type is not
@@ -70,14 +89,10 @@ extension Checker {
                 "'\(name)' captured '\(lent)', which is lent to the child task '\(loan.child)': it cannot be used until 'await \(loan.child)'"
             )
         }
-        for captured in captures.sorted() {
-            if ctx.concurrentOuterMutable.contains(captured) {
-                ctx.error("data race: '\(name)' is used by concurrent tasks and captured mutable '\(captured)'")
-            } else if let why = ctx.concurrentOuterNonSendable[captured] {
-                ctx.error(
-                    "data race: '\(name)' is used by concurrent tasks and captured '\(captured)', whose type is not Sendable (\(why))"
-                )
-            }
+        // Inside the body of a task, the closure runs on that task with everything it captured.
+        guard ctx.detachedCode?.inTask == true, let hazards = ctx.closureHazards[name] else { return }
+        for captured in hazards.keys.sorted() {
+            ctx.error("data race: '\(name)' is used by concurrent tasks and \(hazards[captured] ?? "")")
         }
     }
 
@@ -91,8 +106,15 @@ extension Checker {
         // A method's signature starts with its receiver.
         let offset = declared == args.count + 1 ? 1 : 0
         for (index, arg) in args.enumerated() where concurrent.contains(index + offset) {
-            guard let captures = capturesOfFunctionValue(arg.value, ctx: ctx) else { continue }
-            rejectUnsendableCaptures(captures, of: "argument \(index + 1) of '\(base)'", ctx: &ctx)
+            let what = "argument \(index + 1) of '\(base)'"
+            if case .ident(let closure) = arg.value, let hazards = ctx.closureHazards[closure] {
+                // A closure made earlier: judged by what it captured then.
+                for captured in hazards.keys.sorted() {
+                    ctx.error("data race: \(what) runs on other tasks and \(hazards[captured] ?? "")")
+                }
+            } else if let captures = capturesOfFunctionValue(arg.value, ctx: ctx) {
+                rejectUnsendableCaptures(captures, of: what, ctx: &ctx)
+            }
         }
     }
 

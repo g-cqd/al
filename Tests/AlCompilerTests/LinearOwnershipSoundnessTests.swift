@@ -642,4 +642,53 @@ struct LinearOwnershipSoundnessTests {
         let leaks = found.filter { $0.message.contains("is never consumed before the test ends") }
         #expect(leaks.count == 1 && leaks.first?.functionName?.contains("leaves one behind") == true, "\(found)")
     }
+
+    /// A computed property reads its value like a field does, and `self` exists only where there is a receiver.
+    @Test("A computed property is a read; 'self' needs a receiver")
+    func computedPropertiesAndReceivers() throws {
+        let found = try diagnostics(
+            """
+            pub linear struct Tagged {
+                pub let id: u64
+                var label: u64 { self.id +% 1 }
+                pub fun end(move self) { }
+                pub fun noReceiver() -> u64 { self.id }
+            }
+            pub fun makeTagged() -> Tagged { Tagged(id: 1) }
+            pub fun propertyOfATemporary() -> u64 { makeTagged().label }
+            pub fun propertyOfABoundValue() -> u64 {
+                let t: Tagged = makeTagged()
+                let v: u64 = t.label
+                t.end()
+                v
+            }
+            pub linear struct Two {
+                pub let first: Tagged
+                pub let second: Tagged
+                var total: u64 { self.first.id +% self.second.id }
+                pub fun readsAfterMove(move self) -> u64 {
+                    self.first.end()
+                    let v: u64 = self.total
+                    self.second.end()
+                    v
+                }
+                pub fun readsThenMoves(move self) -> u64 {
+                    let v: u64 = self.total
+                    self.first.end()
+                    self.second.end()
+                    v
+                }
+            }
+            """
+        )
+        #expect(
+            messages("propertyOfATemporary", in: found)
+                .contains { $0.contains("reading '.label' of a linear value that nobody owns") }
+        )
+        #expect(messages("Two.readsAfterMove", in: found).contains { $0.contains("cannot be used to read '.total'") })
+        #expect(messages("Tagged.noReceiver", in: found).contains { $0.contains("'self' is not available") })
+        for name in ["propertyOfABoundValue", "Two.readsThenMoves"] {
+            #expect(messages(name, in: found).isEmpty, "\(name): \(found)")
+        }
+    }
 }

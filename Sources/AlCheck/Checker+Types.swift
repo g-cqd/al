@@ -13,7 +13,7 @@ extension Checker {
             let getterSig = ctx.fnSigs["\(enumName).__get_\(name)"]
         {
             rejectUnownedLinear(baseTy, base, use: "reading '.\(name)' of", ctx: &ctx)
-            rejectLendingPartialSelf(base, to: "reading '.\(name)' of", ctx: &ctx)
+            rejectLendingPartialSelf(base, to: "used to read '.\(name)'", ctx: &ctx)
             let getterName = "\(enumName).__get_\(name)"
             ctx.resolvedCallees.insert(getterName)
             if !ctx.inUnsafeBlock { ctx.resolvedUnguardedCallees.insert(getterName) }
@@ -21,12 +21,14 @@ extension Checker {
         }
         if let typeName = structTypeName(baseTy) {
             checkFieldAccessible(typeName: typeName, field: name, access: "read", ctx: &ctx)
+            // A stored field or a computed property: either way the value is only read. (A method named as the
+            // callee of a call is judged by the call.)
             if ctx.structLayouts[typeName]?.field(name) != nil {
                 rejectUnownedLinear(baseTy, base, use: "reading '.\(name)' of", ctx: &ctx)
                 rejectUseOfMovedField(base, name, ctx: &ctx)
             } else if ctx.fnSigs["\(typeName).__get_\(name)"] != nil {
                 rejectUnownedLinear(baseTy, base, use: "reading '.\(name)' of", ctx: &ctx)
-                rejectLendingPartialSelf(base, to: "reading '.\(name)' of", ctx: &ctx)
+                rejectLendingPartialSelf(base, to: "used to read '.\(name)'", ctx: &ctx)
             }
             return checkStructMemberAccess(typeName: typeName, name: name, onSelf: base == .ident("self"), ctx: &ctx)
         }
