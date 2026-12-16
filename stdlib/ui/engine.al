@@ -34,11 +34,12 @@ pub struct UISceneLayout {
         let len: u32 = UISceneStore.loadU32(header, idx, UIColumn.textLength())
         if len == 0 { return Size(width: 0.0, height: 0.0) }
         let sc: f32 = FloatMath.max(UISceneStore.loadF32(header, idx, UIColumn.fontScale()), 0.5)
+        let hasPt: bool = (UISceneStore.loadU32(header, idx, UIColumn.flags()) & 8) != 0
         let atlasHdr: u64 = UnsafeRawBuffer.load<u64>(header, at: 14)
         if atlasHdr == 0 {
-            return Size(width: ((len as f32) * 6.0 - 1.0) * sc, height: 7.0 * sc)
+            let bmpSc: f32 = hasPt ? FloatMath.max(sc / 9.0, 0.5) : sc
+            return Size(width: ((len as f32) * 6.0 - 1.0) * bmpSc, height: 7.0 * bmpSc)
         }
-        let hasPt: bool = (UISceneStore.loadU32(header, idx, UIColumn.flags()) & 8) != 0
         let pt: f32 = hasPt ? sc : (sc * 9.0)
         let bScale: f32 = FloatMath.max(UnsafeRawBuffer.load<f32>(header, at: 30), 1.0)
         let invScale: f32 = 1.0 / bScale

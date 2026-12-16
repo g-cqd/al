@@ -144,7 +144,9 @@ pub struct UISceneEngine {
         let off: u32 = UISceneStore.loadU32(header, idx, UIColumn.textOffset())
         let tCap: u32 = UnsafeRawBuffer.load<u64>(header, at: 5) as u32
         let tBuf: u64 = UnsafeRawBuffer.load<u64>(header, at: 2)
-        let sc: f32 = FloatMath.max(UISceneStore.loadF32(header, idx, UIColumn.fontScale()), 0.5)
+        let rawSc: f32 = FloatMath.max(UISceneStore.loadF32(header, idx, UIColumn.fontScale()), 0.5)
+        let hasPt: bool = (UISceneStore.loadU32(header, idx, UIColumn.flags()) & 8) != 0
+        let sc: f32 = hasPt ? FloatMath.max(rawSc / 9.0, 0.5) : rawSc
         let fg: u32 = UISceneStore.loadU32(header, idx, UIColumn.foregroundColor())
         let align: u32 = UISceneStore.loadU32(header, idx, UIColumn.alignment())
         let padH: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, idx, UIColumn.padH()))

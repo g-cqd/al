@@ -10,7 +10,8 @@ pub struct MetalUIRenderer {
     /// Compiles `UIShader.source()` and creates an alpha-blended `BGRA8Unorm` `MTLRenderPipelineState`.
     pub fun buildPipeline(device: u64) -> u64
     spec { effects unsafe } {
-        let library: u64 = ObjC.msg3(device, "newLibraryWithSource:options:error:", ObjC.nsstring(UIShader.source()), 0, 0)
+        let src: u64 = ObjC.nsstring(UIShader.source())
+        let library: u64 = ObjC.msg3(device, "newLibraryWithSource:options:error:", src, 0, 0)
         if library == 0 { return 0 }
         let vertexFn: u64 = ObjC.msg1(library, "newFunctionWithName:", ObjC.nsstring(UIShader.vertexEntry()))
         let fragmentFn: u64 = ObjC.msg1(library, "newFunctionWithName:", ObjC.nsstring(UIShader.fragmentEntry()))
@@ -73,7 +74,8 @@ pub struct MetalUIRenderer {
     pub fun buildR8AtlasTexture(gpuBuffer: u64, pixels: u64, width: u32, height: u32) -> u64
     spec { effects unsafe } {
         if gpuBuffer == 0 || pixels == 0 || width == 0 || height == 0 { return 0 }
-        MetalUIRenderer.syncR8AtlasBuffer(gpuBuffer: gpuBuffer, pixels: pixels, byteCount: (width as u64) * (height as u64))
+        let byteCount: u64 = (width as u64) * (height as u64)
+        MetalUIRenderer.syncR8AtlasBuffer(gpuBuffer: gpuBuffer, pixels: pixels, byteCount: byteCount)
         let desc: u64 = ObjC.msg4(
             ObjC.cls("MTLTextureDescriptor"),
             "texture2DDescriptorWithPixelFormat:width:height:mipmapped:",
@@ -177,7 +179,8 @@ pub struct MetalUIRenderer {
         let destinationPointer: u64 = gpuBase +% byteOffset
         let quadWords: u64 = (count as u64) * 8
         for index in 0..quadWords {
-            UnsafeRawBuffer.store<u64>(destinationPointer, at: index, UnsafeRawBuffer.load<u64>(sourcePointer, at: index))
+            let word: u64 = UnsafeRawBuffer.load<u64>(sourcePointer, at: index)
+            UnsafeRawBuffer.store<u64>(destinationPointer, at: index, word)
         }
         let viewportPointer: u64 = scratch +% 32
         ObjC.void1(encoder, "setRenderPipelineState:", pipeline)
@@ -187,5 +190,45 @@ pub struct MetalUIRenderer {
         ObjC.void3(encoder, "setFragmentBytes:length:atIndex:", viewportPointer, 16, 1)
         ObjC.void2(encoder, "setFragmentTexture:atIndex:", atlasTexture, 0)
         ObjC.void3(encoder, "drawPrimitives:vertexStart:vertexCount:", 3, 0, (count as u64) * 6)
+    }
+
+    /// Commits `commandBuffer` and presents `drawable`, using Apple's synchronous `CATransaction`
+    /// handoff (`commit` -> `waitUntilScheduled` -> `[drawable present]`) when `synchronous` is true.
+    pub fun commitDrawable(metalLayer: u64, commandBuffer: u64, drawable: u64, synchronous: bool)
+    spec { effects unsafe } {
+        if synchronous {
+            ObjC.void0(commandBuffer, "commit")
+            ObjC.void0(commandBuffer, "waitUntilScheduled")
+            ObjC.void0(drawable, "present")
+            ObjC.void1(metalLayer, "setPresentsWithTransaction:", 0)
+        } else {
+            ObjC.void1(commandBuffer, "presentDrawable:", drawable)
+            ObjC.void0(commandBuffer, "commit")
+        }
+    }
+
+    /// Creates an AppKit `NSWindow` with standard resizable titled window chrome.
+    pub fun createNSWindow(app: u64, width: f32, height: f32) -> u64
+    spec { effects unsafe } {
+        let _policy: u64 = ObjC.msg1(app, "setActivationPolicy:", 0)
+        let allocated: u64 = ObjC.msg0(ObjC.cls("NSWindow"), "alloc")
+        ObjC.msg_rect3(
+            allocated,
+            "initWithContentRect:styleMask:backing:defer:",
+            120.0,
+            120.0,
+            width as f64,
+            height as f64,
+            15,
+            2,
+            0
+        )
+    }
+
+    /// Returns clamped `[1.0, 4.0]` backing scale factor for `nsWindow`.
+    pub fun clampedScale(nsWindow: u64) -> f64
+    spec { effects unsafe } {
+        let raw: f64 = ObjC.msg_f64_0(nsWindow, "backingScaleFactor")
+        raw >= 1.0 && raw <= 4.0 ? raw : 1.0
     }
 }

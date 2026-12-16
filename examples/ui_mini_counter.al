@@ -1,0 +1,41 @@
+/// Minimal interactive native Metal macOS Counter app in ~20 lines of pure declarative `al`!
+///
+/// Automatically gets pure-`al` SF Pro Retina typography (OpenType GPOS kerning + R8 atlas),
+/// tear-free `presentsWithTransaction` 120 Hz live resize, and `0.0%` idle CPU via `UIApp.run`.
+///
+/// Build and run:
+///   `al run examples/ui_mini_counter.al`
+mod examples.ui_mini_counter
+
+use al.std.ui.app
+use al.std.ui.components
+use al.std.ui.dsl
+use al.std.ui.theme
+use al.std.ui.view
+
+pub fun main() -> i32
+spec { effects io<window> } {
+    let theme: UITheme = UITheme.dark()
+    var count: i64 = 0
+    UIApp.run(title: "al Counter", width: 320.0, height: 220.0) {
+        VStack(spacing: 14.0) {
+            Text("AL DECLARATIVE COUNTER")
+                .font(size: 12.0)
+                .tracking(0.6)
+                .alignment(.center)
+                .foregroundColor(theme.mutedText)
+            TextInt(count, size: 52.0)
+                .tracking(-1.0)
+                .alignment(.center)
+                .foregroundColor(theme.primaryText)
+                .flex(1.0)
+            HStack(spacing: 10.0) {
+                SecondaryButton("−", theme: theme, size: 22.0) { count = count -% 1 }.flex(1.0)
+                DestructiveButton("Reset", theme: theme) { count = 0 }.flex(1.0)
+                PrimaryButton("+", theme: theme, size: 22.0) { count = count +% 1 }.flex(1.0)
+            }.frame(height: 44.0)
+        }
+            .padding(20.0)
+            .gradientBackground(top: theme.canvasTop, bottom: theme.canvasBottom)
+    }
+}
