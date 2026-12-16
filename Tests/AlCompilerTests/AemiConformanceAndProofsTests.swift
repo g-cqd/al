@@ -37,7 +37,7 @@ struct AemiConformanceAndProofsTests {
                 ]
             ),
             (
-                "std/markup/tape.al",
+                "std/text/markup/tape.al",
                 [
                     "TapeSlot.pack", "TapeSlot.packRange", "TapeSlot.tag", "TapeSlot.aux",
                     "TapeSlot.rangeLength", "MarkupCodec.isSpace", "MarkupCodec.isNameStart",
@@ -90,7 +90,7 @@ private enum AemiConformanceProbes {
     static let kernelSource: String = #"""
         mod probe.aemi_kernel_conformance
 
-        use al.std.markup.tape
+        use al.std.text.markup.tape
         use al.std.text.scan
 
         fun refFindByte(_ ptr: u64, start: u64, end: u64, needle: u8) -> u64 spec { effects unsafe } {
@@ -185,9 +185,9 @@ private enum AemiConformanceProbes {
     static let xmlConformanceSource: String = #"""
         mod probe.aemi_xml_conformance
 
-        use al.std.markup.document
-        use al.std.markup.parser
-        use al.std.markup.tape
+        use al.std.text.markup.document
+        use al.std.text.markup.parser
+        use al.std.text.markup.tape
 
         fun mustReject(_ s: Str) -> bool {
             do {
@@ -315,9 +315,9 @@ private enum RT10SecurityProbes {
     static let rt10RegressionsSource: String = #"""
         mod probe.rt10_security
 
-        use al.std.markup.document
-        use al.std.markup.parser
-        use al.std.markup.tape
+        use al.std.text.markup.document
+        use al.std.text.markup.parser
+        use al.std.text.markup.tape
         use al.std.text.scan
         use al.std.math.float_math
         use al.std.graphics.font.font

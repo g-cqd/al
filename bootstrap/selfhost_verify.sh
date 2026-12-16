@@ -119,7 +119,7 @@ for tf in \
   std/net/tls/tls13_record.al \
   std/http/types.al \
   std/net/websocket.al \
-  std/markup/parser.al \
+  std/text/markup/parser.al \
   std/net/addr.al \
   std/net/reactor.al \
   std/net/tcp.al \

@@ -1,4 +1,4 @@
-/// Flat-tape zero-object XML 1.0 & HTML5-subset tokenizer and DOM document (`al.std.markup.document`) —
+/// Flat-tape zero-object XML 1.0 & HTML5-subset tokenizer and DOM document (`al.std.text.markup.document`) —
 /// ported and improved from `AemiHTML` (`HTMLTokens` flat tape) + `AemiXML` (`XMLReader` / `XMLTree`).
 ///
 /// Security invariants (inherited from `AemiXML` & `AemiHTML`):
@@ -9,9 +9,9 @@
 ///   byte arena (only populated when `&entity;` or `\r\n` normalization actually modifies bytes!).
 /// - **Bounded depth & attribute limits** (`maxDepth <= 256`, `maxAttrs <= 256`), duplicate attribute
 ///   rejection, and strict end-tag matching in XML mode.
-mod al.std.markup.document
+mod al.std.text.markup.document
 
-use al.std.markup.tape
+use al.std.text.markup.tape
 
 /// Parser mode and security limits matching `AemiXML.XMLReader.Options` + HTML5 void-element support.
 pub struct MarkupOptions {

@@ -1,7 +1,7 @@
 /// Shared flat-tape primitives, XML 1.0 §2.2 character validation, and entity decoding
-/// (`al.std.markup.tape`) — ported and improved from `AemiHTML` / `AemiXML` (`TapeRange`,
+/// (`al.std.text.markup.tape`) — ported and improved from `AemiHTML` / `AemiXML` (`TapeRange`,
 /// `XMLReader+Lexing`, `validateXML10Source`) into zero-object flat-tape `al`!
-mod al.std.markup.tape
+mod al.std.text.markup.tape
 
 use al.std.text.scan
 

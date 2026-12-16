@@ -1,10 +1,10 @@
-/// Unified flat-tape XML 1.0 & HTML5-subset parser (`al.std.markup.parser`) —
+/// Unified flat-tape XML 1.0 & HTML5-subset parser (`al.std.text.markup.parser`) —
 /// ported and improved from `AemiXML.XMLReader` + `AemiHTML.HTMLTokenizer` on `Simd16<u8>` `ByteScan`.
-mod al.std.markup.parser
+mod al.std.text.markup.parser
 
-use al.std.markup.document
-use al.std.markup.lexer
-use al.std.markup.tape
+use al.std.text.markup.document
+use al.std.text.markup.lexer
+use al.std.text.markup.tape
 use al.std.text.scan
 
 /// Internal XML/HTML tag, PI, comment, and CDATA readers for `MarkupParser`.
@@ -300,7 +300,7 @@ pub struct MarkupParser {
     }
 }
 
-suite "al.std.markup.parser AemiXML + AemiHTML SIMD flat-tape conformance & security" {
+suite "al.std.text.markup.parser AemiXML + AemiHTML SIMD flat-tape conformance & security" {
     test "parses XML entities/CDATA/PI/comments, rejects XXE DTD/dups/mismatch, and parses HTML void tags" {
         let xml: Str = "<?xml version=\"1.0\"?><r a=\"x&amp;y\" b='&lt;1&#x32;&gt;'><!-- c --><c/>hi<![CDATA[<&>]]></r>"
         let opts: MarkupOptions = MarkupOptions.xmlStrict()

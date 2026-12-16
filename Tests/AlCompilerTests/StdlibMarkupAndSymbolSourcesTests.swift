@@ -15,10 +15,10 @@ struct StdlibMarkupAndSymbolSourcesTests {
 
     private static let allModules: [String] = [
         "std/text/scan.al",
-        "std/markup/tape.al",
-        "std/markup/document.al",
-        "std/markup/lexer.al",
-        "std/markup/parser.al",
+        "std/text/markup/tape.al",
+        "std/text/markup/document.al",
+        "std/text/markup/lexer.al",
+        "std/text/markup/parser.al",
         "std/graphics/vector/vector_types.al",
         "std/graphics/vector/vector_outline.al",
         "std/graphics/vector/vector_morph.al",
@@ -36,7 +36,7 @@ struct StdlibMarkupAndSymbolSourcesTests {
 
     private static let testedSuites: [String] = [
         "std/text/scan.al",
-        "std/markup/parser.al",
+        "std/text/markup/parser.al",
         "std/graphics/vector/vector_outline.al",
         "std/graphics/vector/vector_morph.al",
         "std/graphics/vector/vector_raster.al",
@@ -97,9 +97,9 @@ private enum MarkupSymbolProbes {
     static let adversarialSource: String = #"""
         mod probe.markup_symbol_adversarial
 
-        use al.std.markup.document
-        use al.std.markup.parser
-        use al.std.markup.tape
+        use al.std.text.markup.document
+        use al.std.text.markup.parser
+        use al.std.text.markup.tape
         use al.std.graphics.vector.svg
         use al.std.graphics.vector.vector_outline
         use al.std.graphics.vector.vector_types

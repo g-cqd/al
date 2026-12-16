@@ -15,9 +15,9 @@ mod al.std.graphics.vector.sf_symbols
 use al.std.graphics.vector.svg
 use al.std.graphics.vector.vector_outline
 use al.std.graphics.vector.vector_types
-use al.std.markup.document
-use al.std.markup.parser
-use al.std.markup.tape
+use al.std.text.markup.document
+use al.std.text.markup.parser
+use al.std.text.markup.tape
 use al.std.math.float_math
 use al.std.platform.objc.objc_object
 use al.std.platform.objc.objc_runtime

@@ -14,9 +14,9 @@ use al.std.graphics.vector.svg_path
 use al.std.graphics.vector.svg_shapes
 use al.std.graphics.vector.vector_outline
 use al.std.graphics.vector.vector_types
-use al.std.markup.document
-use al.std.markup.parser
-use al.std.markup.tape
+use al.std.text.markup.document
+use al.std.text.markup.parser
+use al.std.text.markup.tape
 use al.std.math.float_math
 
 /// Inherited SVG group graphics state pushed/popped on `<g>` / `</g>` tape tokens.
