@@ -245,7 +245,10 @@ pub struct AstModParser {
             let _p: u32 = AstArena.bump(tokens, mut st)
             mflags = 1
         }
-        if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x65746176697270, len: 7) { let _pr: u32 = AstArena.bump(tokens, mut st) }
+        if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x65746176697270, len: 7) {
+            let _pr: u32 = AstArena.bump(tokens, mut st)
+            mflags = mflags | 8
+        }
         let curM: u64 = AstArena.cur(tokens, st)
         if AstArena.tokenIsWord(src, curM, 0x74736E6F63, len: 5) { return AstModParser.parseConstAsFun(src, tokens, mut ast, mut extra, mut st, flags: mflags) }
         if AstArena.tokenIsWord(src, curM, 0x74696E69, len: 4) { return AstModParser.parseInitMember(src, tokens, mut ast, mut extra, mut st, flags: mflags) }

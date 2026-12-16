@@ -98,7 +98,7 @@ pub struct LlvmExprLower {
         let rawLbl: u32 = AstArena.nodeToken(ast, extra[argOff])
         if rawLbl == 0 { return false }
         let fs: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: ownerToken, nameToken: rawLbl -% 1))
-        fs != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, fs) == 0x40
+        fs != 0xFFFF_FFFF && (SemaTable.symbolFlags(syms, fs) & 0x40) != 0
     }
 
     private fun lowerInitCall(
@@ -132,19 +132,36 @@ pub struct LlvmExprLower {
         LlvmExprLower.isMemberwiseCall(src, tokens, ast, extra, syms, symbolCount: symbolCount, ownerToken: ownerToken, argOff: argOff, argc: argc) ? 0xFFFF_FFFF : initSym
     }
 
+    private fun memberwiseFieldType(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symCount: u32, ownerToken: u32, structSym: u32, argWrap: u32, idx: usize, rawTy: LlvmTy) -> LlvmTy {
+        let rawLbl: u32 = AstArena.nodeToken(ast, argWrap)
+        if rawLbl > 0 {
+            let fs: u32 = SemaTable.lookup(syms, symbolCount: symCount, SemaTable.qualHash(src, tokens, ownerToken: ownerToken, nameToken: rawLbl -% 1))
+            if fs != 0xFFFF_FFFF { return LlvmTy.fromSema(SemaTable.symbolReturnType(syms, fs)) }
+        }
+        if structSym != 0xFFFF_FFFF && idx < 8 {
+            let ft: u32 = SemaTable.symbolParameterType(syms, structSym, idx)
+            if ft != 0 { return LlvmTy.fromSema(ft) }
+        }
+        rawTy
+    }
+
     private fun lowerMemberwiseObject(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, _ lvars: Span<u64>, argOff: usize, argc: usize,
+        _ syms: Span<u64>, _ lvars: Span<u64>, ownerToken: u32, argOff: usize, argc: usize,
         mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
     ) -> LlvmVal {
         if argc > 32 {
             if bst.count >= 32 { bst[31] = bst[31] +% 1 }
             return LlvmObjOps.objectZero(mut ir, mut bst)
         }
+        let ss: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ownerToken))
         var currentRegister: u32 = LlvmObjOps.objectZero(mut ir, mut bst).reg
         for i in 0..argc {
             if argOff +% i < extra.count {
-                let fv: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, extra[argOff +% i]), mut ir, mut bst, mut cpool)
+                let wrap: u32 = extra[argOff +% i]
+                let rawFv: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, wrap), mut ir, mut bst, mut cpool)
+                let expTy: LlvmTy = LlvmExprLower.memberwiseFieldType(src, tokens, ast, syms, symCount: bst[25], ownerToken: ownerToken, structSym: ss, argWrap: wrap, idx: i, rawTy: rawFv.ty)
+                let fv: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, rawFv, to: expTy)
                 currentRegister = LlvmObjOps.objectSet(mut ir, mut bst, LlvmVal(reg: currentRegister, ty: LlvmTy.userObject()), fieldIndex: i as u32, fv).reg
             }
         }
@@ -174,7 +191,7 @@ pub struct LlvmExprLower {
         if initSym != 0xFFFF_FFFF {
             return LlvmExprLower.lowerInitCall(src, tokens, ast, extra, syms, lvars, initSym: initSym, ownerToken: nameToken, node: node, mut ir, mut bst, mut cpool)
         }
-        LlvmExprLower.lowerMemberwiseObject(src, tokens, ast, extra, syms, lvars, argOff: argumentOffset, argc: argc, mut ir, mut bst, mut cpool)
+        LlvmExprLower.lowerMemberwiseObject(src, tokens, ast, extra, syms, lvars, ownerToken: nameToken, argOff: argumentOffset, argc: argc, mut ir, mut bst, mut cpool)
     }
 
     private fun lowerObjectField(
@@ -625,6 +642,28 @@ pub struct LlvmExprLower {
         sv
     }
 
+    private fun isConstantTimeWipe(_ src: Span<u8>, _ tokens: Span<u64>, rtk: u32, nameToken: u32) -> bool {
+        rtk == 5 && (nameToken as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[nameToken as usize], 0x65706977, len: 4)
+    }
+
+    private fun lowerConstantTimeWipe(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, symbolCount: u32, _ lvars: Span<u64>, argOff: usize,
+        mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
+    ) -> LlvmVal {
+        let spV: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeA(ast, extra[argOff]), mut ir, mut bst, mut cpool)
+        let eb: u64 = LlvmTy.spanElementBytes(spV.ty)
+        let ebV: LlvmVal = LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i64(), eb > 0 ? eb : 1)
+        var ar: Span<u32> = StackBuf.alloc_u32(2)
+        var at: Span<u32> = StackBuf.alloc_u32(2)
+        ar[0] = spV.reg
+        at[0] = spV.ty.id
+        ar[1] = ebV.reg
+        at[1] = LlvmTy.i64().id
+        let _w: LlvmVal = LlvmBuilder.callDirect(mut ir, mut bst, mut cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF9A, ar, at, argc: 2, returnType: LlvmTy.voidType())
+        LlvmVal(reg: 0xFFFF_FFFF, ty: LlvmTy.voidType())
+    }
+
     private fun lowerSpecialCall(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, _ lvars: Span<u64>, rtk: u32, node: u32,
@@ -635,6 +674,9 @@ pub struct LlvmExprLower {
         let argc: usize = AstArena.nodeAux(ast, node) as usize
         if argc == 3 && LlvmExprLower.isConstantTimeSelect(src, tokens, rtk: rtk, nameToken: nameToken) {
             return LlvmExprLower.lowerConstantTimeSelect(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, argumentOffset: argOff, mut ir, mut bst, mut cpool)
+        }
+        if argc == 1 && argOff < extra.count && LlvmExprLower.isConstantTimeWipe(src, tokens, rtk: rtk, nameToken: nameToken) {
+            return LlvmExprLower.lowerConstantTimeWipe(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, argOff: argOff, mut ir, mut bst, mut cpool)
         }
         if LlvmExprLower.isSimd4StaticLoad(src, tokens, rtk: rtk, argc: argc, nameToken: nameToken) {
             return LlvmExprLower.lowerSimd4StaticLoad(src, tokens, ast, extra, syms, lvars, argOff: argOff, mut ir, mut bst, mut cpool)
@@ -676,6 +718,7 @@ pub struct LlvmExprLower {
         let rtk: u32 = symbolIndex == 0xFFFF_FFFF ? LlvmRtHeader.builtinRtKind(src, tokens, ownerToken: ownerToken, mtok: nameToken) : 0
         let specV: LlvmVal = LlvmExprLower.lowerSpecialCall(src, tokens, ast, extra, syms, lvars, rtk: rtk, node: node, mut ir, mut bst, mut cpool)
         if specV.ty.id != 0 { return specV }
+        if specV.reg == 0xFFFF_FFFF { return LlvmVal(reg: 0, ty: LlvmTy.voidType()) }
         let returnIdentifier: u32 = LlvmExprLower.resolveReturnId(src, tokens, syms, symbolIndex: symbolIndex, rtk: rtk, nameToken: nameToken)
         var argumentRegisters: Span<u32> = StackBuf.alloc_u32(16)
         var argumentTypes: Span<u32> = StackBuf.alloc_u32(16)
@@ -1082,7 +1125,7 @@ pub struct LlvmExprLower {
         switch AstArena.nodeKind(ast, node) {
             case 30 {
                 if AstArena.nodeAux(ast, node) == 1 {
-                    return LlvmBuilder.fconst(mut ir, mut bst, LlvmTy.f32(), tok: AstArena.nodeToken(ast, node))
+                    return LlvmBuilder.fconst(mut ir, mut bst, LlvmTy.f64(), tok: AstArena.nodeToken(ast, node))
                 }
                 return LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i64(), LlvmExprLower.parseInt(src, tokens, AstArena.nodeToken(ast, node)))
             }
@@ -1097,8 +1140,9 @@ pub struct LlvmExprLower {
                 let sub: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeA(ast, node), mut ir, mut bst, mut cpool)
                 let op: u32 = AstArena.nodeAux(ast, node)
                 if op == 53 {
-                    let z: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i64(), 0), to: sub.ty)
-                    return LlvmBuilder.binop(mut ir, mut bst, LlvmOp.sub(), z, sub)
+                    let negTy: LlvmTy = sub.ty.id == 5 ? LlvmTy.si64() : (sub.ty.id == 4 ? LlvmTy.si32() : sub.ty)
+                    let z: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i64(), 0), to: negTy)
+                    return LlvmBuilder.binop(mut ir, mut bst, LlvmOp.sub(), z, LlvmBuilder.coerce(mut ir, mut bst, sub, to: negTy))
                 }
                 if op == 70 { return LlvmBuilder.binop(mut ir, mut bst, LlvmOp.bitXor(), sub, LlvmBuilder.iconst(mut ir, mut bst, sub.ty, 0xFFFF_FFFF_FFFF_FFFF)) }
                 return LlvmBuilder.icmp(mut ir, mut bst, LlvmOp.icmpEquals(), sub, LlvmBuilder.iconst(mut ir, mut bst, sub.ty, 0))

@@ -41,6 +41,43 @@ pub struct SelfHostCheck {
         }
     }
 
+    private fun isPrivateViolation(_ syms: Span<u64>, symIdx: u32, curFileId: u32) -> bool {
+        if symIdx == 0xFFFF_FFFF { return false }
+        let fl: u32 = SemaTable.symbolFlags(syms, symIdx)
+        (fl & 8) != 0 && SemaTable.symbolFileIdentifier(syms, symIdx) != curFileId
+    }
+
+    private fun checkResolvedSymbol(_ syms: Span<u64>, symIdx: u32, argc: u32, curFileId: u32, mut rep: Span<u32>) {
+        if symIdx == 0xFFFF_FFFF || rep.count < 3 { return }
+        let fl: u32 = SemaTable.symbolFlags(syms, symIdx)
+        if SelfHostCheck.isPrivateViolation(syms, symIdx: symIdx, curFileId: curFileId) { rep[2] = rep[2] +% 1 }
+        if (fl & 0xE0) == 0 && SemaTable.symbolParameterCount(syms, symIdx) != argc { rep[2] = rep[2] +% 1 }
+    }
+
+    private fun checkCallNode(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>,
+        _ syms: Span<u64>, symbolCount: u32, node: u32, mut rep: Span<u32>
+    ) {
+        if rep.count >= 2 { rep[1] = rep[1] +% 1 }
+        let callee: u32 = AstArena.nodeA(ast, node)
+        let ck: u32 = AstArena.nodeKind(ast, callee)
+        let argc: u32 = AstArena.nodeAux(ast, node)
+        let curFileId: u32 = rep.count >= 8 ? rep[7] : 0
+        if ck == AstKind.ident() {
+            let symIdx: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, callee)))
+            SelfHostCheck.checkResolvedSymbol(syms, symIdx: symIdx, argc: argc, curFileId: curFileId, mut rep)
+            return
+        }
+        if ck != AstKind.member() { return }
+        let recvN: u32 = AstArena.nodeA(ast, callee)
+        let btok: u32 = AstArena.nodeToken(ast, recvN)
+        if AstArena.nodeKind(ast, recvN) != AstKind.ident() || (btok as usize) >= tokens.count { return }
+        let b0: u8 = tokenOffset(tokens[btok as usize]) < src.count ? src[tokenOffset(tokens[btok as usize])] : 0
+        if b0 < 65 || b0 > 90 { return }
+        let symIdx: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: btok, nameToken: AstArena.nodeToken(ast, callee)))
+        SelfHostCheck.checkResolvedSymbol(syms, symIdx: symIdx, argc: argc, curFileId: curFileId, mut rep)
+    }
+
     private fun checkExpressionWalk(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, symbolCount: u32, node: u32, depth: u32, mut rep: Span<u32>
@@ -48,7 +85,7 @@ pub struct SelfHostCheck {
         if node == 0 || depth > 24 { return }
         switch AstArena.nodeKind(ast, node) {
             case 38 {
-                if rep.count >= 2 { rep[1] = rep[1] +% 1 }
+                SelfHostCheck.checkCallNode(src, tokens, ast, syms, symbolCount: symbolCount, node: node, mut rep)
                 let off: usize = AstArena.nodeB(ast, node) as usize
                 let cnt: usize = AstArena.nodeAux(ast, node) as usize
                 for i in 0..cnt {

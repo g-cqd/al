@@ -372,6 +372,7 @@ pub struct LlvmRender {
     }
 
     private fun synthBuiltinName(_ nameToken: u32) -> Str {
+        if nameToken == 0xFFFF_FF9A { return "ConstantTime__wipe_bytes" }
         if nameToken >= 0xFFFF_FFA0 && nameToken <= 0xFFFF_FFB9 { return LlvmRender.synthSimd2Name(nameToken) }
         if nameToken >= 0xFFFF_FFC0 && nameToken <= 0xFFFF_FFCE { return LlvmRender.synthSimd16ExtName(nameToken) }
         if nameToken >= 0xFFFF_FFD0 && nameToken <= 0xFFFF_FFDC { return LlvmRender.synthSimd4Name(nameToken) }

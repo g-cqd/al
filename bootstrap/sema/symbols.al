@@ -352,7 +352,8 @@ pub struct SemaTable {
                 let fty: u32 = SemaTable.resolveType(src, tokens, ast, AstArena.nodeA(ast, m))
                 if fidx < 8 { packedFtys = packedFtys | (((fty & 0xFF) as u64) << ((fidx *% 8) as u64)) }
                 let fh: u64 = SemaTable.qualHash(src, tokens, ownerToken: stateToken, nameToken: ftok)
-                SemaTable.registerEntry(fh, returnType: fty, parameterCount: fidx, flags: 0x40, fileIdentifier: fileIdentifier, ownerToken: stateToken, node: m, nameToken: ftok, packed: 0, mut syms, mut symbolState)
+                let fvis: u32 = (AstArena.nodeAux(ast, m) & 8) != 0 ? 8 : 0
+                SemaTable.registerEntry(fh, returnType: fty, parameterCount: fidx, flags: 0x40 | fvis, fileIdentifier: fileIdentifier, ownerToken: stateToken, node: m, nameToken: ftok, packed: 0, mut syms, mut symbolState)
                 fidx = fidx +% 1
             }
         }
@@ -451,6 +452,11 @@ pub struct SemaTable {
     }
 
     /// Extracts `param_cnt` (or field index / enum tag) of symbol `sym_idx`.
+    pub fun symbolFileIdentifier(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 {
+        let base: usize = (symbolIndex as usize) *% SemaTable.symStride(syms)
+        base +% 1 < syms.count ? SemaTable.metadataFileIdentifier(syms[base +% 1]) : 0
+    }
+
     pub fun symbolParameterCount(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 {
         let base: usize = ((symbolIndex as usize) *% SemaTable.symStride(syms)) +% 1
         base < syms.count ? SemaTable.metadataParameterCount(syms[base]) : 0

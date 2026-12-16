@@ -110,6 +110,7 @@ pub struct PureCapiOps {
     }
 
     private fun synthHeapName(_ nameTok: u32) -> Str {
+        if nameTok == 0xFFFF_FF9A { return "ConstantTime__wipe_bytes" }
         if nameTok >= 0xFFFF_FFA0 && nameTok <= 0xFFFF_FFB9 { return PureCapiOps.synthSimd2Name(nameTok) }
         if nameTok >= 0xFFFF_FFC0 && nameTok <= 0xFFFF_FFCE { return PureCapiOps.synthSimd16ExtName(nameTok) }
         if nameTok >= 0xFFFF_FFD0 && nameTok <= 0xFFFF_FFDC { return PureCapiOps.synthSimd4Name(nameTok) }
@@ -280,6 +281,21 @@ pub struct PureCapiOps {
         g
     }
 
+    private fun isTrapInst(_ op: u32, aux: u64) -> bool {
+        op == 8 || op == 9 || op == 46 || op == 47 || op == 48 || (op == 24 && aux != 0)
+    }
+
+    /// Returns `true` if the binary IR function body contains any runtime `@llvm.trap()` guard
+    /// (div/rem, checked GEP, or checked slice) so LLVM `willreturn` is omitted (RT-32 MEDIUM-4).
+    private fun bodyHasTrapOp(_ bin: Span<u64>, instOff: usize, instCnt: usize) -> bool {
+        for k in 0..instCnt {
+            let idx: usize = instOff +% (k *% 2)
+            if idx +% 1 >= bin.count { break }
+            if PureCapiOps.isTrapInst((bin[idx] & 0xFF) as u32, aux: bin[idx +% 1]) { return true }
+        }
+        false
+    }
+
     /// Pass A: declares functions from one file's binary IR slice in `ct[18]` (`LLVMModuleRef`).
     /// When `isShard` is true (parallel multi-object build), functions keep external linkage for cross-shard calls.
     pub fun declareFileFns(
@@ -314,8 +330,12 @@ pub struct PureCapiOps {
             var fnVal: u64 = PureCapiOps.c2(api[11], ct[18], UnsafeRawBuffer.pointerToU64(fname.ptr))
             if fnVal == 0 {
                 fnVal = PureCapiOps.c3(api[10], ct[18], UnsafeRawBuffer.pointerToU64(fname.ptr), fty)
+                let isExt: bool = (flags & 4) != 0
                 if !isShard && (flags & 1) != 0 { let _sl: u64 = PureCapiOps.c2(api[6], fnVal, 8) }
-                if (flags & 4) == 0 { PureCapiRt.attachFnAttrs(api, ct, fnVal: fnVal, flags: flags, retId: retId, pLim: pLim, w3: w3, w4: w4) }
+                if !isExt {
+                    let trapBit: u32 = PureCapiOps.bodyHasTrapOp(bin, instOff: pos +% 5, instCnt: instCnt) ? 8 : 0
+                    PureCapiRt.attachFnAttrs(api, ct, fnVal: fnVal, flags: flags | trapBit, retId: retId, pLim: pLim, w3: w3, w4: w4)
+                }
             }
             pos = pos +% 5 +% instCnt *% 2 +% ((cpCnt +% 1) / 2)
         }
@@ -365,11 +385,14 @@ pub struct PureCapiOps {
         let nz: u64 = PureCapiOps.c5(api[45], b, 33, rhsV, PureCapiOps.c3(api[24], ty, 0, 0), em)
         var ok: u64 = nz
         if op == 47 || op == 48 {
-            // Also trap signed MIN / -1 (LLVM sdiv/srem UB on x86_64/ARM64!)
+            // Also trap signed MIN / -1 across i32 (14), i64 (15), and i128 (17)!
             let neg1: u64 = PureCapiOps.c3(api[24], ty, 0xFFFF_FFFF_FFFF_FFFF, 1)
-            let minBits: u64 = (tyId == 14) ? 0x8000_0000 : 0x8000_0000_0000_0000
             let isNeg1: u64 = PureCapiOps.c5(api[45], b, 32, rhsV, neg1, em)
-            let isMin: u64 = PureCapiOps.c5(api[45], b, 32, lhsV, PureCapiOps.c3(api[24], ty, minBits, 0), em)
+            var minV: u64 = PureCapiOps.c3(api[24], ty, tyId == 14 ? 0x8000_0000 : 0x8000_0000_0000_0000, 0)
+            if tyId == 17 {
+                minV = PureCapiOps.c4(api[43], b, PureCapiOps.c3(api[24], ty, 1, 0), PureCapiOps.c3(api[24], ty, 127, 0), em)
+            }
+            let isMin: u64 = PureCapiOps.c5(api[45], b, 32, lhsV, minV, em)
             let ovf: u64 = PureCapiOps.c4(api[40], b, isNeg1, isMin, em)
             let noOvf: u64 = PureCapiOps.c4(api[42], b, ovf, PureCapiOps.c3(api[24], ct[1], 1, 0), em)
             ok = PureCapiOps.c4(api[40], b, nz, noOvf, em)
