@@ -36,6 +36,9 @@ pub struct LlvmTy {
     pub fun fromIdentifier(_ raw: u32) -> LlvmTy { LlvmTy(id: raw) }
     pub fun isEquals(_ a: LlvmTy, _ b: LlvmTy) -> bool { a.id == b.id }
     pub fun isSigned(_ ty: LlvmTy) -> bool { ty.id == 14 || ty.id == 15 || ty.id == 17 }
+    pub fun spanF32() -> LlvmTy     { LlvmTy(id: 23) }
+    pub fun spanF64() -> LlvmTy     { LlvmTy(id: 24) }
+    pub fun isSpan(_ ty: LlvmTy) -> bool { (ty.id >= 7 && ty.id <= 9) || ty.id == 23 || ty.id == 24 }
     pub fun isFloat(_ ty: LlvmTy) -> bool { ty.id == 18 || ty.id == 19 }
 
     private fun widerPick(_ base: LlvmTy, bits: u32, isSigned: bool) -> LlvmTy {
@@ -46,6 +49,8 @@ pub struct LlvmTy {
     }
 
     pub fun wider(_ a: LlvmTy, _ b: LlvmTy) -> LlvmTy {
+        if a.id == 19 || b.id == 19 { return LlvmTy.f64() }
+        if a.id == 18 || b.id == 18 { return LlvmTy.f32() }
         let ba: u32 = LlvmTy.intBits(a)
         let bb: u32 = LlvmTy.intBits(b)
         let sgn: bool = LlvmTy.isSigned(a) || LlvmTy.isSigned(b)
@@ -65,8 +70,10 @@ pub struct LlvmTy {
             case 7 { return LlvmTy.si64() }
             case 9 { return LlvmTy.pointerType() }
             case 10 { return LlvmTy.spanU8() }
-            case 11, 21 { return LlvmTy.spanU32() }
-            case 12, 22, 23, 24 { return LlvmTy.spanU64() }
+            case 11 { return LlvmTy.spanU32() }
+            case 12, 23, 24 { return LlvmTy.spanU64() }
+            case 21 { return LlvmTy.spanF32() }
+            case 22 { return LlvmTy.spanF64() }
             case 13 { return LlvmTy.llvmType() }
             case 14 { return LlvmTy.llvmOpcode() }
             case 15 { return LlvmTy.llvmValue() }
@@ -101,6 +108,8 @@ pub struct LlvmTy {
         if ty.id == 7 { return LlvmTy.i8() }
         if ty.id == 8 { return LlvmTy.i32() }
         if ty.id == 9 { return LlvmTy.i64() }
+        if ty.id == 23 { return LlvmTy.f32() }
+        if ty.id == 24 { return LlvmTy.f64() }
         LlvmTy.voidType()
     }
 
@@ -108,8 +117,8 @@ pub struct LlvmTy {
     pub fun spanElementBytes(_ ty: LlvmTy) -> u64 {
         switch ty.id {
             case 7 { 1 }
-            case 8 { 4 }
-            case 9 { 8 }
+            case 8, 23 { 4 }
+            case 9, 24 { 8 }
             default { 0 }
         }
     }
@@ -173,6 +182,37 @@ pub struct LlvmOp {
     pub fun icmpSgt() -> LlvmOp    { LlvmOp(code: 52) }
     pub fun icmpSge() -> LlvmOp    { LlvmOp(code: 53) }
     pub fun sext() -> LlvmOp       { LlvmOp(code: 54) }
+    pub fun fconst() -> LlvmOp     { LlvmOp(code: 55) }
+    pub fun fadd() -> LlvmOp       { LlvmOp(code: 56) }
+    pub fun fsub() -> LlvmOp       { LlvmOp(code: 57) }
+    pub fun fmul() -> LlvmOp       { LlvmOp(code: 58) }
+    pub fun fdiv() -> LlvmOp       { LlvmOp(code: 59) }
+    pub fun frem() -> LlvmOp       { LlvmOp(code: 60) }
+    pub fun fcmpOeq() -> LlvmOp    { LlvmOp(code: 61) }
+    pub fun fcmpUne() -> LlvmOp    { LlvmOp(code: 62) }
+    pub fun fcmpOlt() -> LlvmOp    { LlvmOp(code: 63) }
+    pub fun fcmpOle() -> LlvmOp    { LlvmOp(code: 64) }
+    pub fun fcmpOgt() -> LlvmOp    { LlvmOp(code: 65) }
+    pub fun fcmpOge() -> LlvmOp    { LlvmOp(code: 66) }
+    pub fun fpCast() -> LlvmOp     { LlvmOp(code: 67) }
+    pub fun bitcast() -> LlvmOp    { LlvmOp(code: 68) }
+
+    /// Maps an integer binary/compare op to its IEEE-754 floating-point counterpart (`56..66`).
+    pub fun floatVariant(_ op: LlvmOp) -> LlvmOp {
+        switch op.code {
+            case 5 { LlvmOp.fadd() }
+            case 6 { LlvmOp.fsub() }
+            case 7 { LlvmOp.fmul() }
+            case 8 { LlvmOp.fdiv() }
+            case 9 { LlvmOp.frem() }
+            case 15 { LlvmOp.fcmpOeq() }
+            case 16 { LlvmOp.fcmpUne() }
+            case 17 { LlvmOp.fcmpOlt() }
+            case 18 { LlvmOp.fcmpOle() }
+            case 19 { LlvmOp.fcmpOgt() }
+            default { LlvmOp.fcmpOge() }
+        }
+    }
 
     pub fun fromCode(_ raw: u32) -> LlvmOp { LlvmOp(code: raw) }
     pub fun isCmp(_ op: LlvmOp) -> bool { (op.code >= 15 && op.code <= 20) || (op.code >= 50 && op.code <= 53) }

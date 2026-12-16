@@ -228,7 +228,8 @@ pub struct AstExprParser {
             return AstArena.alloc(mut ast, mut st, kind: AstKind.intLiteral(), aux: 0, tok: dt, a: 0, b: 0)
         }
         switch k {
-            case 26, 27 { return AstArena.alloc(mut ast, mut st, kind: AstKind.intLiteral(), aux: 0, tok: AstArena.bump(tokens, mut st), a: 0, b: 0) }
+            case 26 { return AstArena.alloc(mut ast, mut st, kind: AstKind.intLiteral(), aux: 0, tok: AstArena.bump(tokens, mut st), a: 0, b: 0) }
+            case 27 { return AstArena.alloc(mut ast, mut st, kind: AstKind.intLiteral(), aux: 1, tok: AstArena.bump(tokens, mut st), a: 0, b: 0) }
             case 23, 24 { return AstArena.alloc(mut ast, mut st, kind: AstKind.boolLiteral(), aux: k == 23 ? 1 : 0, tok: AstArena.bump(tokens, mut st), a: 0, b: 0) }
             case 29, 30 { return AstArena.alloc(mut ast, mut st, kind: AstKind.stringLiteral(), aux: k == 30 ? 1 : 0, tok: AstArena.bump(tokens, mut st), a: 0, b: 0) }
             case 28 { return AstArena.alloc(mut ast, mut st, kind: AstKind.charLiteral(), aux: 0, tok: AstArena.bump(tokens, mut st), a: 0, b: 0) }

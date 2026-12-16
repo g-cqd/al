@@ -27,6 +27,22 @@ pub struct AstModParser {
         }
     }
 
+    private fun isOpenDelim(_ k: u8) -> bool { k == 35 || k == 37 || k == 33 }
+    private fun isCloseDelim(_ k: u8) -> bool { k == 36 || k == 38 || k == 34 }
+
+    private fun skipDefaultValue(_ tokens: Span<u64>, mut st: Span<u32>) {
+        if tokenKind(AstArena.cur(tokens, st)) != 47 { return }
+        let _eq: u32 = AstArena.bump(tokens, mut st)
+        var depth: u32 = 0
+        for tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
+            let k: u8 = tokenKind(AstArena.cur(tokens, st))
+            if depth == 0 && (k == 39 || k == 36) { break }
+            if AstModParser.isOpenDelim(k) { depth = depth +% 1 }
+            else if AstModParser.isCloseDelim(k) && depth > 0 { depth = depth -% 1 }
+            let _sk: u32 = AstArena.bump(tokens, mut st)
+        }
+    }
+
     private fun parseOneParameter(_ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut st: Span<u32>) -> u32 {
         var isMut: u32 = 0
         if tokenKind(AstArena.cur(tokens, st)) == 13 || AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x65766F6D, len: 4) {
@@ -46,6 +62,7 @@ pub struct AstModParser {
             let _pm: u32 = AstArena.bump(tokens, mut st)
         }
         let ty: u32 = AstExprParser.parseType(src, tokens, mut ast, mut st)
+        AstModParser.skipDefaultValue(tokens, mut st)
         AstArena.alloc(mut ast, mut st, kind: AstKind.parameterDeclaration(), aux: isMut, tok: nameToken, a: ty, b: firstToken)
     }
 
@@ -357,9 +374,10 @@ pub struct AstModParser {
         let flags: u32 = AstModParser.parseDeclModifiers(src, tokens, mut st)
         let cur: u64 = AstArena.cur(tokens, st)
         if AstArena.tokenIsWord(src, cur, 0x74736E6F63, len: 5) { return AstModParser.parseConstAsFun(src, tokens, mut ast, mut extra, mut st, flags: flags) }
-        if AstArena.tokenIsWord(src, cur, 0x6C6F636F746F7270, len: 8)
-            || AstArena.tokenIsWord(src, cur, 0x646E65747865, len: 6)
-        {
+        if AstArena.tokenIsWord(src, cur, 0x646E65747865, len: 6) {
+            return AstModParser.parseStruct(src, tokens, mut ast, mut extra, mut st, isPublic: flags)
+        }
+        if AstArena.tokenIsWord(src, cur, 0x6C6F636F746F7270, len: 8) {
             AstModParser.skipProtocol(tokens, mut st)
             return 0
         }

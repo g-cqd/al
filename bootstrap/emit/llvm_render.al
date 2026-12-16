@@ -82,7 +82,7 @@ pub struct LlvmRender {
             case 4, 14 { C11Buf.putW(mut out, mut cur, 0x323369, len: 3) }           // i32
             case 5, 15 { C11Buf.putW(mut out, mut cur, 0x343669, len: 3) }           // i64
             case 6 { C11Buf.putW(mut out, mut cur, 0x727470, len: 3) }               // ptr
-            case 7, 8, 9 { C11Buf.putW(mut out, mut cur, 0x6E6170735F6C6125, len: 8) } // %al_span
+            case 7, 8, 9, 23, 24 { C11Buf.putW(mut out, mut cur, 0x6E6170735F6C6125, len: 8) } // %al_span
             case 10 { C11Buf.putW(mut out, mut cur, 0x79546D766C4C25, len: 7) }      // %LlvmTy
             case 11 { C11Buf.putW(mut out, mut cur, 0x704F6D766C4C25, len: 7) }      // %LlvmOp
             case 12 { C11Buf.putW(mut out, mut cur, 0x6C61566D766C4C25, len: 8) }    // %LlvmVal
@@ -395,7 +395,13 @@ pub struct LlvmRender {
     }
 
     private fun putCallMemberName(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32, mut out: Span<u8>, mut cur: Span<u32>) {
-        if nameToken == 0xFFFF_FFDD { LlvmRender.putS("init", mut out, mut cur) }
+        if nameToken >= 0xFFFF_FF70 && nameToken <= 0xFFFF_FF7F {
+            LlvmRender.putS("init_l", mut out, mut cur)
+            C11Buf.putU32(mut out, mut cur, nameToken -% 0xFFFF_FF70)
+        } else if nameToken >= 0xFFFF_FF80 && nameToken <= 0xFFFF_FF8F {
+            LlvmRender.putS("init_", mut out, mut cur)
+            C11Buf.putU32(mut out, mut cur, nameToken -% 0xFFFF_FF80)
+        } else if nameToken == 0xFFFF_FFDD { LlvmRender.putS("init", mut out, mut cur) }
         else if nameToken == 0xFFFF_FF97 { LlvmRender.putS("fromIntegerLiteral", mut out, mut cur) }
         else if nameToken == 0xFFFF_FF98 { LlvmRender.putS("fromArrayLiteral", mut out, mut cur) }
         else if nameToken >= 0xFFFF_FF91 && nameToken <= 0xFFFF_FF96 {
@@ -502,6 +508,58 @@ pub struct LlvmRender {
         }
     }
 
+    private fun renderFloatOp(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ op: LlvmOp, _ ty: LlvmTy, dst: u32, lhs: u32, rhs: u32, aux: u64,
+        mut out: Span<u8>, mut cur: Span<u32>
+    ) {
+        LlvmRender.putS("  ", mut out, mut cur)
+        LlvmRender.putRegister(mut out, mut cur, dst)
+        LlvmRender.putS(" = ", mut out, mut cur)
+        if op.code == 55 {
+            LlvmRender.putS("fadd ", mut out, mut cur)
+            LlvmRender.putType(mut out, mut cur, ty)
+            LlvmRender.putS(" 0.0, ", mut out, mut cur)
+            C11Buf.putToken(src, tokens, aux as u32, mut out, mut cur)
+            C11Buf.putB(mut out, mut cur, 10)
+            return
+        }
+        if op.code == 67 || op.code == 68 {
+            let sub: u64 = (aux >> 8) & 7
+            let opS: Str = op.code == 68 ? "bitcast " : (sub == 0 ? "fpext " : (sub == 1 ? "fptrunc " : (sub == 2 ? "fptosi " : (sub == 3 ? "fptoui " : (sub == 4 ? "sitofp " : "uitofp ")))))
+            LlvmRender.putS(opS, mut out, mut cur)
+            LlvmRender.putType(mut out, mut cur, LlvmTy.fromIdentifier((aux & 0xFF) as u32))
+            C11Buf.putB(mut out, mut cur, 32)
+            LlvmRender.putRegister(mut out, mut cur, lhs)
+            LlvmRender.putS(" to ", mut out, mut cur)
+            LlvmRender.putType(mut out, mut cur, ty)
+            C11Buf.putB(mut out, mut cur, 10)
+            return
+        }
+        LlvmRender.putS(LlvmRender.floatBinName(op.code), mut out, mut cur)
+        LlvmRender.putType(mut out, mut cur, ty)
+        C11Buf.putB(mut out, mut cur, 32)
+        LlvmRender.putRegister(mut out, mut cur, lhs)
+        LlvmRender.putS(", ", mut out, mut cur)
+        LlvmRender.putRegister(mut out, mut cur, rhs)
+        C11Buf.putB(mut out, mut cur, 10)
+    }
+
+    private fun floatBinName(_ code: u32) -> Str {
+        switch code {
+            case 56 { "fadd " }
+            case 57 { "fsub " }
+            case 58 { "fmul " }
+            case 59 { "fdiv " }
+            case 60 { "frem " }
+            case 61 { "fcmp oeq " }
+            case 62 { "fcmp une " }
+            case 63 { "fcmp olt " }
+            case 64 { "fcmp ole " }
+            case 65 { "fcmp ogt " }
+            default { "fcmp oge " }
+        }
+    }
+
     private fun isMemOrCastOp(_ code: u32) -> bool { code <= 4 || code == 21 || code == 22 || code == 23 || code == 33 || code == 54 }
     private fun isBinOrCmpOp(_ code: u32) -> bool { (code >= 5 && code <= 20) || (code >= 47 && code <= 53) }
 
@@ -515,6 +573,10 @@ pub struct LlvmRender {
         let dst: u32 = LlvmInstPack.instructionDestination(w0)
         let lhs: u32 = LlvmInstPack.instructionLeft(w0)
         let rhs: u32 = LlvmInstPack.instructionRight(w0)
+        if op.code >= 55 && op.code <= 68 {
+            LlvmRender.renderFloatOp(src, tokens, op, ty, dst: dst, lhs: lhs, rhs: rhs, aux: aux, mut out, mut cur)
+            return
+        }
         if LlvmRender.isBinOrCmpOp(op.code) {
             LlvmRender.renderBinaryOrCmp(op, ty, dst, lhs, rhs, mut out, mut cur)
             return

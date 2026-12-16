@@ -29,6 +29,7 @@ pub struct PureCapiOps {
             case 20 { ct[26] }
             case 21 { ct[27] }
             case 22 { ct[28] }
+            case 23, 24 { ct[7] }
             default { id <= 13 ? ct[id as usize] : ct[5] }
         }
     }
@@ -135,7 +136,29 @@ pub struct PureCapiOps {
         len == 4 && out[0] == 109 && out[1] == 97 && out[2] == 105 && out[3] == 110
     }
 
+    private fun copyInitTag(_ prefix: Str, d: u32, p: usize, mut out: Span<u8>) -> bool {
+        let endWithNul: usize = PureFS.copyStr(prefix, mut out, at: p)
+        let end: usize = endWithNul > p ? (endWithNul -% 1) : p
+        if d < 10 {
+            if end < out.count { out[end] = (48 +% d) as u8 }
+            if end +% 1 < out.count { out[end +% 1] = 0 }
+            return true
+        }
+        if end +% 2 < out.count {
+            out[end] = 49
+            out[end +% 1] = (48 +% (d -% 10)) as u8
+            out[end +% 2] = 0
+        }
+        true
+    }
+
     private fun copySyntheticMemberName(nameTok: u32, p: usize, mut out: Span<u8>) -> bool {
+        if nameTok >= 0xFFFF_FF70 && nameTok <= 0xFFFF_FF7F {
+            return PureCapiOps.copyInitTag("init_l", d: nameTok -% 0xFFFF_FF70, p: p, mut out)
+        }
+        if nameTok >= 0xFFFF_FF80 && nameTok <= 0xFFFF_FF8F {
+            return PureCapiOps.copyInitTag("init_", d: nameTok -% 0xFFFF_FF80, p: p, mut out)
+        }
         if nameTok == 0xFFFF_FFDD {
             let _ci: usize = PureFS.copyStr("init", mut out, at: p)
             return true
@@ -185,7 +208,10 @@ pub struct PureCapiOps {
     }
 
     private fun resolveOp(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, _ vregs: Span<u64>, enc: u32, tyId: u32) -> u64 {
-        if (enc & 0xC000) == 0xC000 { return PureCapiOps.c3(api[24], PureCapiOps.tyOf(ct, tyId), (enc & 0x3FFF) as u64, 0) }
+        if (enc & 0xC000) == 0xC000 {
+            if tyId == 18 || tyId == 19 { return PureCapiOps.c1(api[25], PureCapiOps.tyOf(ct, tyId)) }
+            return PureCapiOps.c3(api[24], PureCapiOps.tyOf(ct, tyId), (enc & 0x3FFF) as u64, 0)
+        }
         if (enc & 0xC000) == 0x8000 { return PureCapiOps.c2(api[5], fnVal, (enc & 0x3FFF) as u64) }
         if (enc as usize) < vregs.count && vregs[enc as usize] != 0 { return vregs[enc as usize] }
         PureCapiOps.c1(api[25], PureCapiOps.tyOf(ct, tyId))
@@ -378,6 +404,20 @@ pub struct PureCapiOps {
         PureCapiOps.c6(api[57], ct[19], PureCapiOps.c1(api[12], callee), callee, lim > 0 ? UnsafeRawBuffer.pointerToU64(args.ptr) : 0, lim as u64, UnsafeRawBuffer.pointerToU64(""))
     }
 
+    private fun spanElemId(_ tyId: u32) -> u32 {
+        switch tyId {
+            case 8 { 4 }
+            case 9 { 5 }
+            case 23 { 18 }
+            case 24 { 19 }
+            default { 2 }
+        }
+    }
+
+    private fun spanElemBytes(_ tyId: u32) -> u64 {
+        (tyId == 9 || tyId == 24) ? 8 : ((tyId == 8 || tyId == 23) ? 4 : 1)
+    }
+
     private fun lowerSpanOps(
         _ api: Span<u64>, _ ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>,
         fnVal: u64, _ vregs: Span<u64>, op: u32, tyId: u32, lhs: u32, rhs: u32, aux: u64
@@ -385,8 +425,8 @@ pub struct PureCapiOps {
         let b: u64 = ct[19]
         let em: u64 = UnsafeRawBuffer.pointerToU64("")
         if op == 27 {
-            let elemId: u32 = tyId == 9 ? 5 : (tyId == 8 ? 4 : 2)
-            let eb: u64 = tyId == 9 ? 8 : (tyId == 8 ? 4 : 1)
+            let elemId: u32 = PureCapiOps.spanElemId(tyId)
+            let eb: u64 = PureCapiOps.spanElemBytes(tyId)
             let arr: u64 = PureCapiOps.c4(api[32], b, PureCapiOps.tyOf(ct, elemId), PureCapiOps.c3(api[24], ct[5], aux, 0), em)
             let _ms: u64 = PureCapiOps.c5(api[60], b, arr, PureCapiOps.c3(api[24], ct[2], 0, 0), PureCapiOps.c3(api[24], ct[5], aux *% eb, 0), eb)
             let s0: u64 = PureCapiOps.c5(api[52], b, PureCapiOps.c1(api[26], ct[7]), arr, 0, em)
@@ -401,7 +441,7 @@ pub struct PureCapiOps {
             let sp: u64 = PureCapiOps.resolveOp(api, ct, fnVal, vregs, lhs, 7)
             var loA: Span<u64> = StackBuf.alloc_u64(2)
             loA[0] = PureCapiOps.resolveOp(api, ct, fnVal, vregs, rhs, 5)
-            let ety: u64 = PureCapiOps.tyOf(ct, tyId == 9 ? 5 : (tyId == 8 ? 4 : 2))
+            let ety: u64 = PureCapiOps.tyOf(ct, PureCapiOps.spanElemId(tyId))
             let np: u64 = PureCapiOps.c6(api[50], b, ety, PureCapiOps.c4(api[51], b, sp, 0, em), UnsafeRawBuffer.pointerToU64(loA.ptr), 1, em)
             let s0: u64 = PureCapiOps.c5(api[52], b, PureCapiOps.c1(api[26], ct[7]), np, 0, em)
             return PureCapiOps.c5(api[52], b, s0, PureCapiOps.resolveOp(api, ct, fnVal, vregs, aux as u32, 5), 1, em)
@@ -525,6 +565,62 @@ pub struct PureCapiOps {
         entryBb
     }
 
+    private fun fcmpPred(_ op: u32) -> u64 {
+        switch op {
+            case 61 { 1 } // OEQ
+            case 62 { 14 } // UNE
+            case 63 { 4 } // OLT
+            case 64 { 5 } // OLE
+            case 65 { 2 } // OGT
+            default { 3 } // OGE
+        }
+    }
+
+    private fun lowerFloatConst(_ api: Span<u64>, _ ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, tyId: u32, tokIdx: u32) -> u64 {
+        var fbuf: Span<u8> = StackBuf.alloc(64)
+        var p: usize = 0
+        if (tokIdx as usize) < toks.count {
+            let tok: u64 = toks[tokIdx as usize]
+            let off: usize = tokenOffset(tok)
+            let n: usize = tokenLength(tok)
+            for i in 0..n {
+                if off +% i < src.count && p +% 1 < fbuf.count && src[off +% i] != 95 {
+                    fbuf[p] = src[off +% i]
+                    p = p +% 1
+                }
+            }
+        }
+        if p == 0 {
+            fbuf[0] = 48
+            p = 1
+        }
+        fbuf[p] = 0
+        PureCapiOps.c3(api[77], PureCapiOps.tyOf(ct, tyId), UnsafeRawBuffer.pointerToU64(fbuf.ptr), p as u64)
+    }
+
+    private fun lowerFloatOp(
+        _ api: Span<u64>, _ ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, fnVal: u64,
+        _ vregs: Span<u64>, op: u32, tyId: u32, lhs: u32, rhs: u32, aux: u64
+    ) -> u64 {
+        let b: u64 = ct[19]
+        let em: u64 = UnsafeRawBuffer.pointerToU64("")
+        if op == 55 { return PureCapiOps.lowerFloatConst(api, ct, src, toks, tyId: tyId, tokIdx: aux as u32) }
+        if op >= 56 && op <= 60 {
+            return PureCapiOps.c4(api[(22 +% op) as usize], b, PureCapiOps.resolveOp(api, ct, fnVal, vregs, lhs, tyId), PureCapiOps.resolveOp(api, ct, fnVal, vregs, rhs, tyId), em)
+        }
+        if op >= 61 && op <= 66 {
+            return PureCapiOps.c5(api[83], b, PureCapiOps.fcmpPred(op), PureCapiOps.resolveOp(api, ct, fnVal, vregs, lhs, tyId), PureCapiOps.resolveOp(api, ct, fnVal, vregs, rhs, tyId), em)
+        }
+        if op == 67 {
+            let sub: usize = ((aux >> 8) & 7) as usize
+            return PureCapiOps.c4(api[84 +% sub], b, PureCapiOps.resolveOp(api, ct, fnVal, vregs, lhs, (aux & 0xFF) as u32), PureCapiOps.tyOf(ct, tyId), em)
+        }
+        PureCapiOps.c4(api[76], b, PureCapiOps.resolveOp(api, ct, fnVal, vregs, lhs, (aux & 0xFF) as u32), PureCapiOps.tyOf(ct, tyId), em)
+    }
+
+    private fun isAluOrMemOp(_ op: u32) -> bool { (op >= 1 && op <= 25) || (op >= 47 && op <= 54) }
+    private fun isErrOrCtrlOp(_ op: u32) -> bool { (op >= 28 && op <= 32) || op == 39 || op == 44 }
+
     private fun lowerInst(
         _ api: Span<u64>, mut ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, fnVal: u64,
         _ vregs: Span<u64>, _ bbs: Span<u64>, _ cpool: Span<u32>, cpCnt: usize, iw: u64, aux: u64
@@ -534,9 +630,10 @@ pub struct PureCapiOps {
         let dst: u32 = ((iw >> 16) & 0xFFFF) as u32
         let lhs: u32 = ((iw >> 32) & 0xFFFF) as u32
         let rhs: u32 = ((iw >> 48) & 0xFFFF) as u32
-        if (op >= 1 && op <= 25) || (op >= 47 && op <= 54) { return PureCapiOps.lowerAluOrMem(api, ct, fnVal, vregs, op: op, tyId: tyId, lhs: lhs, rhs: rhs, aux: aux) }
+        if PureCapiOps.isAluOrMemOp(op) { return PureCapiOps.lowerAluOrMem(api, ct, fnVal, vregs, op: op, tyId: tyId, lhs: lhs, rhs: rhs, aux: aux) }
+        if op >= 55 && op <= 68 { return PureCapiOps.lowerFloatOp(api, ct, src, toks, fnVal, vregs, op: op, tyId: tyId, lhs: lhs, rhs: rhs, aux: aux) }
         if op == 34 { return PureCapiOps.lowerCallInst(api, mut ct, src, toks, fnVal, vregs, cpool, cpCnt: cpCnt, off: lhs as usize) }
-        if (op >= 28 && op <= 32) || op == 39 || op == 44 { return PureCapiOps.lowerErrOrCtrl(api, ct, fnVal, vregs, bbs, op: op, tyId: tyId, dst: dst, lhs: lhs, rhs: rhs, aux: aux) }
+        if PureCapiOps.isErrOrCtrlOp(op) { return PureCapiOps.lowerErrOrCtrl(api, ct, fnVal, vregs, bbs, op: op, tyId: tyId, dst: dst, lhs: lhs, rhs: rhs, aux: aux) }
         if op != 0 { return PureCapiOps.lowerSpanOrObj(api, ct, src, toks, fnVal, vregs, op: op, tyId: tyId, lhs: lhs, rhs: rhs, aux: aux) }
         0
     }

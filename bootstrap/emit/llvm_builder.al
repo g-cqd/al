@@ -76,9 +76,40 @@ pub struct LlvmBuilder {
         LlvmVal(reg: 0xC000 | clamped, ty: target)
     }
 
-    /// Strictly coerces an integer `LlvmVal` to `target` via compile-time inline folding, `ZExt`/`SExt`, `Trunc`, or `icmp ne 0`.
+    /// Emits a typed IEEE-754 floating-point constant from source token `tok` (`f32` or `f64`).
+    pub fun fconst(mut ir: Span<u64>, mut bst: Span<u32>, _ ty: LlvmTy, tok: u32) -> LlvmVal {
+        let r: u32 = LlvmBuilder.nextVirtualRegister(mut bst)
+        LlvmBuilder.push(mut ir, mut bst, LlvmOp.fconst(), ty, dst: r, lhs: 0, rhs: 0, aux: tok as u64)
+        LlvmVal(reg: r, ty: ty)
+    }
+
+    /// Emits a raw bitcast (e.g. `f32 <-> i32`, `f64 <-> i64`) for struct slot packing.
+    pub fun bitcast(mut ir: Span<u64>, mut bst: Span<u32>, _ val: LlvmVal, to target: LlvmTy) -> LlvmVal {
+        let r: u32 = LlvmBuilder.nextVirtualRegister(mut bst)
+        LlvmBuilder.push(mut ir, mut bst, LlvmOp.bitcast(), target, dst: r, lhs: val.reg, rhs: 0, aux: val.ty.id as u64)
+        LlvmVal(reg: r, ty: target)
+    }
+
+    private fun fpCastSubop(_ srcTy: LlvmTy, _ dstTy: LlvmTy) -> u64 {
+        if srcTy.id == 18 && dstTy.id == 19 { return 0 }
+        if srcTy.id == 19 && dstTy.id == 18 { return 1 }
+        if LlvmTy.isFloat(srcTy) { return LlvmTy.isSigned(dstTy) ? 2 : 3 }
+        LlvmTy.isSigned(srcTy) ? 4 : 5
+    }
+
+    private fun coerceFloat(mut ir: Span<u64>, mut bst: Span<u32>, _ val: LlvmVal, to target: LlvmTy) -> LlvmVal {
+        let sub: u64 = LlvmBuilder.fpCastSubop(val.ty, target)
+        let r: u32 = LlvmBuilder.nextVirtualRegister(mut bst)
+        LlvmBuilder.push(mut ir, mut bst, LlvmOp.fpCast(), target, dst: r, lhs: val.reg, rhs: 0, aux: (val.ty.id as u64) | (sub << 8))
+        LlvmVal(reg: r, ty: target)
+    }
+
+    /// Strictly coerces an integer or float `LlvmVal` to `target` via inline folding, `ZExt`/`SExt`/`Trunc`, or FP casts.
     pub fun coerce(mut ir: Span<u64>, mut bst: Span<u32>, _ val: LlvmVal, to target: LlvmTy) -> LlvmVal {
         if LlvmTy.isEquals(val.ty, target) { return val }
+        if LlvmTy.isFloat(val.ty) || LlvmTy.isFloat(target) {
+            return LlvmBuilder.coerceFloat(mut ir, mut bst, val, to: target)
+        }
         let sourceB: u32 = LlvmTy.intBits(val.ty)
         let destinationB: u32 = LlvmTy.intBits(target)
         if sourceB == 0 || destinationB == 0 {
@@ -127,14 +158,22 @@ pub struct LlvmBuilder {
     private fun isZeroIdentifierOpcode(_ c: u32) -> bool { c == 5 || c == 6 || (c >= 11 && c <= 14) }
 
     private fun binCommonType(_ lhs: LlvmVal, _ rhs: LlvmVal) -> LlvmTy {
+        if LlvmTy.isFloat(lhs.ty) || LlvmTy.isFloat(rhs.ty) { return LlvmTy.wider(lhs.ty, rhs.ty) }
         if rhs.reg >= 0xC000 && LlvmTy.intBits(lhs.ty) >= 32 { return lhs.ty }
         if lhs.reg >= 0xC000 && LlvmTy.intBits(rhs.ty) >= 32 { return rhs.ty }
         LlvmTy.wider(lhs.ty, rhs.ty)
     }
 
-    /// Emits a type-checked binary op with signed dispatch, algebraic folding, and pow2 `mul -> shl`.
+    /// Emits a type-checked binary op with signed/FP dispatch, algebraic folding, and pow2 `mul -> shl`.
     pub fun binop(mut ir: Span<u64>, mut bst: Span<u32>, _ op: LlvmOp, _ lhs: LlvmVal, _ rhs: LlvmVal) -> LlvmVal {
         let common: LlvmTy = LlvmBuilder.binCommonType(lhs, rhs)
+        if LlvmTy.isFloat(common) {
+            let a: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, lhs, to: common)
+            let b: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, rhs, to: common)
+            let r: u32 = LlvmBuilder.nextVirtualRegister(mut bst)
+            LlvmBuilder.push(mut ir, mut bst, LlvmOp.floatVariant(op), common, dst: r, lhs: a.reg, rhs: b.reg, aux: 0)
+            return LlvmVal(reg: r, ty: common)
+        }
         let effOp: LlvmOp = LlvmTy.isSigned(common) ? LlvmOp.signedVariant(op) : op
         let a: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, lhs, to: common)
         let b: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, rhs, to: common)
@@ -154,10 +193,10 @@ pub struct LlvmBuilder {
         LlvmVal(reg: r, ty: common)
     }
 
-    /// Emits a type-checked integer comparison (signed for `i32`/`i64`, unsigned for `u*`/`usize`), returning `i1`.
+    /// Emits a type-checked comparison (signed/unsigned integer or IEEE-754 ordered float), returning `i1`.
     pub fun icmp(mut ir: Span<u64>, mut bst: Span<u32>, _ op: LlvmOp, _ lhs: LlvmVal, _ rhs: LlvmVal) -> LlvmVal {
         let common: LlvmTy = LlvmBuilder.binCommonType(lhs, rhs)
-        let effOp: LlvmOp = LlvmTy.isSigned(common) ? LlvmOp.signedVariant(op) : op
+        let effOp: LlvmOp = LlvmTy.isFloat(common) ? LlvmOp.floatVariant(op) : (LlvmTy.isSigned(common) ? LlvmOp.signedVariant(op) : op)
         let a: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, lhs, to: common)
         let b: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, rhs, to: common)
         let r: u32 = LlvmBuilder.nextVirtualRegister(mut bst)

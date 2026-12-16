@@ -48,7 +48,7 @@ pub struct LlvmRtHeader {
         LlvmRtHeader.putS("define internal i64 @ConstantTime__select_u64(i1 %c, i64 %a, i64 %b) {\nentry:\n  %r = select i1 %c, i64 %a, i64 %b\n  ret i64 %r\n}\n", mut out, mut cur)
         LlvmRtHeader.putS("define internal i64 @ConstantTime__begin_timing_safe() {\nentry:\n  ret i64 0\n}\ndefine internal i64 @ConstantTime__beginTimingSafe() {\nentry:\n  ret i64 0\n}\ndefine internal void @ConstantTime__end_timing_safe(i64 %p) {\nentry:\n  ret void\n}\ndefine internal void @ConstantTime__endTimingSafe(i64 %p) {\nentry:\n  ret void\n}\n", mut out, mut cur)
         LlvmRtHeader.putS("define internal i1 @ConstantTime__is_dit_enabled() {\nentry:\n  ret i1 true\n}\ndefine internal i1 @ConstantTime__isDITEnabled() {\nentry:\n  ret i1 true\n}\n", mut out, mut cur)
-        LlvmRtHeader.putS("declare i32 @llvm.cttz.i32(i32, i1)\ndefine internal i32 @Bits__trailingZeros32(i32 %x) {\nentry:\n  %r = call i32 @llvm.cttz.i32(i32 %x, i1 false)\n  ret i32 %r\n}\n", mut out, mut cur)
+        LlvmRtHeader.putS("declare i32 @llvm.cttz.i32(i32, i1)\ndefine internal i32 @Bits__trailingZeros32(i32 %x) {\nentry:\n  %r = call i32 @llvm.cttz.i32(i32 %x, i1 false)\n  ret i32 %r\n}\ndeclare float @llvm.sqrt.f32(float)\ndefine internal float @Math__sqrt32(float %x) {\nentry:\n  %r = call float @llvm.sqrt.f32(float %x)\n  ret float %r\n}\n", mut out, mut cur)
         LlvmRtHeader.putS("define internal <16 x i8> @Simd16__splat(i8 %x) {\nentry:\n  %v0 = insertelement <16 x i8> undef, i8 %x, i32 0\n  %v = shufflevector <16 x i8> %v0, <16 x i8> undef, <16 x i32> zeroinitializer\n  ret <16 x i8> %v\n}\n", mut out, mut cur)
         LlvmRtHeader.putS("define internal <16 x i8> @Simd16__load(%al_span %s, i64 %i) {\nentry:\n  %n = extractvalue %al_span %s, 1\n  %r1 = icmp ule i64 %i, %n\n  %rem = sub i64 %n, %i\n  %r2 = icmp uge i64 %rem, 16\n  %ok = and i1 %r1, %r2\n  br i1 %ok, label %good, label %bad\nbad:\n  call void @llvm.trap()\n  unreachable\ngood:\n  %b = extractvalue %al_span %s, 0\n  %p = getelementptr inbounds i8, ptr %b, i64 %i\n  %v = load <16 x i8>, ptr %p, align 1\n  ret <16 x i8> %v\n}\n", mut out, mut cur)
         LlvmRtHeader.putS("define internal <16 x i8> @Simd16__eq_mask(<16 x i8> %a, <16 x i8> %b) {\nentry:\n  %c = icmp eq <16 x i8> %a, %b\n  %m = sext <16 x i1> %c to <16 x i8>\n  ret <16 x i8> %m\n}\n", mut out, mut cur)
@@ -118,6 +118,7 @@ pub struct LlvmRtHeader {
         if firstByte == 72 && AstArena.tokenIsWord(src, ot, 0x66754270616548, len: 7) { return 2 }
         if firstByte == 67 && tokenLength(ot) == 12 { return 5 }
         if firstByte == 66 && AstArena.tokenIsWord(src, ot, 0x73746942, len: 4) { return 6 }
+        if firstByte == 77 && AstArena.tokenIsWord(src, ot, 0x6874614D, len: 4) { return 10 }
         firstByte == 83 ? LlvmRtHeader.classifySimdNamespace(src, ot) : 0
     }
 
@@ -202,11 +203,12 @@ pub struct LlvmRtHeader {
             case 7 { LlvmRtHeader.simd16ParamType(src, tokens, mtok: mtok, argIdx: argIdx) }
             case 8 { LlvmRtHeader.simd4ParamType(src, tokens, mtok: mtok, argIdx: argIdx, fallbackId: fallbackId) }
             case 9 { LlvmRtHeader.simd2ParamType(src, tokens, mtok: mtok, argIdx: argIdx, fallbackId: fallbackId) }
+            case 10 { LlvmTy.f32() }
             default { LlvmTy.fromIdentifier(fallbackId) }
         }
     }
 
-    /// Returns the LLVM type ID for a built-in runtime call (`UnsafeRawBuffer`, `HeapBuf`, `ConstantTime`, `Bits`, `Simd16`, `Simd4`, `Simd2`).
+    /// Returns the LLVM type ID for a built-in runtime call (`UnsafeRawBuffer`, `HeapBuf`, `ConstantTime`, `Bits`, `Simd16`, `Simd4`, `Simd2`, `Math`).
     pub fun builtinReturnId(_ src: Span<u8>, _ tokens: Span<u64>, rtKind: u32, mtok: u32) -> u32 {
         if rtKind == 3 { return 0 }
         if rtKind == 2 { return LlvmRtHeader.spanTypeFromName(src, tokens, mtok).id }
@@ -216,6 +218,7 @@ pub struct LlvmRtHeader {
         if rtKind == 7 { return LlvmRtHeader.simd16ReturnId(src, tokens, mtok) }
         if rtKind == 8 { return LlvmTy.simd4().id }
         if rtKind == 9 { return LlvmTy.simd2().id }
+        if rtKind == 10 { return LlvmTy.f32().id }
         LlvmRtHeader.rawbufReturnId(src, tokens, mtok)
     }
 

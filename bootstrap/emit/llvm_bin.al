@@ -61,8 +61,8 @@ pub struct LlvmBinEmit {
     }
 
     private fun nativeAbiParamId(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ pnode: u32) -> u32 {
-        let rawId: u32 = LlvmObjOps.parameterLLVMType(src, tokens, ast, pnode).id
-        (rawId >= 7 && rawId <= 9) ? LlvmTy.pointerType().id : rawId
+        let rawTy: LlvmTy = LlvmObjOps.parameterLLVMType(src, tokens, ast, pnode)
+        LlvmTy.isSpan(rawTy) ? LlvmTy.pointerType().id : rawTy.id
     }
 
     private fun packExternFunction(
@@ -85,9 +85,23 @@ pub struct LlvmBinEmit {
         LlvmBinEmit.writeRecord(w0e, w1e, 0, packedLo, packedHi, ir, cpool, mut binaryOutput, mut cur)
     }
 
-    private fun emitFunNameToken(_ ast: Span<u32>, functionNode: u32) -> u32 {
-        let opCode: u32 = (AstArena.nodeAux(ast, functionNode) >> 5) & 7
-        opCode != 0 ? (0xFFFF_FF90 +% opCode) : AstArena.nodeToken(ast, functionNode)
+    private fun isInitLabelPresent(_ src: Span<u8>, _ tokens: Span<u64>, lblTok: u32) -> bool {
+        if lblTok == 0xFFFF_FFFF || (lblTok as usize) >= tokens.count { return false }
+        let lt: u64 = tokens[lblTok as usize]
+        let lo: usize = tokenOffset(lt)
+        !(tokenLength(lt) == 1 && lo < src.count && src[lo] == 95)
+    }
+
+    private fun emitFunNameToken(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, functionNode: u32, pOffset: usize, pCount: usize) -> u32 {
+        let fAux: u32 = AstArena.nodeAux(ast, functionNode)
+        let opCode: u32 = (fAux >> 5) & 7
+        if opCode != 0 { return 0xFFFF_FF90 +% opCode }
+        if (fAux & 16) != 0 && pCount < 16 {
+            let lblTok: u32 = (pCount > 0 && pOffset < extra.count) ? AstArena.nodeB(ast, extra[pOffset]) : 0xFFFF_FFFF
+            if LlvmBinEmit.isInitLabelPresent(src, tokens, lblTok: lblTok) { return 0xFFFF_FF70 +% (pCount as u32) }
+            return 0xFFFF_FF80 +% (pCount as u32)
+        }
+        AstArena.nodeToken(ast, functionNode)
     }
 
     private fun packOneFunction(
@@ -101,7 +115,7 @@ pub struct LlvmBinEmit {
         if metadataOffset +% 2 >= extra.count { return }
         let pOffset: usize = extra[metadataOffset] as usize
         let pCount: usize = extra[metadataOffset +% 1] as usize
-        let returnType: LlvmTy = (AstArena.nodeAux(ast, functionNode) & 16) != 0 ? LlvmTy.userObject() : LlvmTy.fromSema(SemaTable.resolveType(src, tokens, ast, extra[metadataOffset +% 2]))
+        let returnType: LlvmTy = (AstArena.nodeAux(ast, functionNode) & 16) != 0 ? LlvmTy.userObject() : LlvmTy.fromSema(SemaTable.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: bst[25], extra[metadataOffset +% 2]))
         if body == 0 {
             LlvmBinEmit.packExternFunction(src, tokens, ast, extra, functionNode: functionNode, pOffset: pOffset, pCount: pCount, returnType: returnType, ir, cpool, mut binaryOutput, mut cur)
             return
@@ -115,7 +129,7 @@ pub struct LlvmBinEmit {
         for i in 0..pCount {
             if pOffset +% i < extra.count {
                 let pn: u32 = extra[pOffset +% i]
-                let pty: LlvmTy = LlvmObjOps.parameterLLVMType(src, tokens, ast, pn)
+                let pty: LlvmTy = LlvmObjOps.parameterLLVMTypeWithSyms(src, tokens, ast, syms, symbolCount: bst[25], pn)
                 if i < 8 { packedLo = packedLo | (((pty.id & 0xFF) as u64) << ((i *% 8) as u64)) }
                 else if i < 16 { packedHi = packedHi | (((pty.id & 0xFF) as u64) << (((i -% 8) *% 8) as u64)) }
                 let pOtok: u32 = LlvmObjOps.parameterOwnerToken(ast, pn, pty: pty, ownerToken: ownerToken)
@@ -126,7 +140,7 @@ pub struct LlvmBinEmit {
         if bst[3] == 0 { LlvmBuilder.returnDefault(mut ir, mut bst, expected: returnType) }
         LlvmBinEmit.flushMeta(bst, mut cur)
 
-        let emitNameTok: u32 = LlvmBinEmit.emitFunNameToken(ast, functionNode: functionNode)
+        let emitNameTok: u32 = LlvmBinEmit.emitFunNameToken(src, tokens, ast, extra, functionNode: functionNode, pOffset: pOffset, pCount: pCount)
         let w0: u64 = LlvmBinEmit.packHeader(flags: ownerToken != 0xFFFF_FFFF ? 1 : 0, returnIdentifier: returnType.id, pCount: pCount, testIdentifier: 0)
         let w1: u64 = (ownerToken as u64) | ((emitNameTok as u64) << 32)
         let w2: u64 = (bst[0] as u64) | ((bst[6] as u64) << 32)

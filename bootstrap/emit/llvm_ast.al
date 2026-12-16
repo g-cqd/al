@@ -235,7 +235,7 @@ pub struct LlvmAstLower {
     ) {
         let typeN: u32 = AstArena.nodeA(ast, node)
         let initializeN: u32 = AstArena.nodeB(ast, node)
-        let declarationType: LlvmTy = LlvmTy.fromIdentifier(typeN != 0 ? LlvmTy.fromSema(SemaTable.resolveType(src, tokens, ast, typeN)).id : 5)
+        let declarationType: LlvmTy = LlvmTy.fromIdentifier(typeN != 0 ? LlvmTy.fromSema(SemaTable.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: bst[25], typeN)).id : 5)
         if AstArena.nodeAux(ast, node) == 1 {
             LlvmAstLower.lowerLetDoCatch(src, tokens, ast, extra, syms, mut lvars, node, ty: declarationType, mut ir, mut bst, mut cpool)
             return

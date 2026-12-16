@@ -112,6 +112,14 @@ pub struct SemaTable {
         }
     }
 
+    /// Resolves `typeNode` consulting `syms` so registered `enum` types lower to `u32` (tag) instead of `%al_obj`.
+    pub fun resolveTypeWithSyms(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symbolCount: u32, _ typeNode: u32) -> u32 {
+        let base: u32 = SemaTable.resolveType(src, tokens, ast, typeNode)
+        if base != SemaTy.typeUser() || typeNode == 0 { return base }
+        let sidx: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, typeNode)))
+        (sidx != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, sidx) == 0x80) ? SemaTy.typeU32() : base
+    }
+
     /// Computes a deterministic 64-bit hash for `owner.name` (or just `name` when `owner_tok == 0xFFFF_FFFF`).
     pub fun qualHash(_ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32, nameToken: u32) -> u64 {
         var h: u64 = 14_695_981_039_346_656_037
@@ -153,25 +161,25 @@ pub struct SemaTable {
         fallbackIndex
     }
 
-    private fun resolvePackedParamTy(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, pnode: u32, isNative: bool) -> u32 {
+    private fun resolvePackedParamTy(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symCount: u32, pnode: u32, isNative: bool) -> u32 {
         let paux: u32 = AstArena.nodeAux(ast, pnode)
         if paux == 3 { return SemaTy.typeString() }
         if paux == 2 { return SemaTy.typeUser() }
-        let baseTy: u32 = SemaTable.resolveType(src, tokens, ast, AstArena.nodeA(ast, pnode))
+        let baseTy: u32 = SemaTable.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: symCount, AstArena.nodeA(ast, pnode))
         let isSpan: bool = (baseTy >= 10 && baseTy <= 12) || (baseTy >= 21 && baseTy <= 24)
         (isNative && isSpan) || (paux == 1 && baseTy == SemaTy.typeUser()) ? SemaTy.typeString() : baseTy
     }
 
     private fun packParams(
         _ pOffset: usize, _ pCount: u32, _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        stride: usize, isNative: bool, mut out: Span<u64>
+        _ syms: Span<u64>, symCount: u32, stride: usize, isNative: bool, mut out: Span<u64>
     ) {
         var lo: u64 = 0
         var hi: u64 = 0
         let n: usize = (pCount as usize) <= 16 ? (pCount as usize) : 16
         for i in 0..n {
             if pOffset +% i < extra.count {
-                let pty: u32 = SemaTable.resolvePackedParamTy(src, tokens, ast, pnode: extra[pOffset +% i], isNative: isNative)
+                let pty: u32 = SemaTable.resolvePackedParamTy(src, tokens, ast, syms, symCount: symCount, pnode: extra[pOffset +% i], isNative: isNative)
                 if stride == 8 {
                     if i < 8 { lo = lo | (((pty & 0xFF) as u64) << ((i *% 8) as u64)) }
                     else { hi = hi | (((pty & 0xFF) as u64) << (((i -% 8) *% 8) as u64)) }
@@ -202,6 +210,46 @@ pub struct SemaTable {
         (h ^ ((48 +% (opCode & 7)) as u64)) *% 1_099_511_628_211
     }
 
+    private fun hashFirstLabel(_ hIn: u64, _ src: Span<u8>, _ tokens: Span<u64>, lblTok: u32) -> u64 {
+        var h: u64 = hIn
+        if lblTok == 0xFFFF_FFFF || (lblTok as usize) >= tokens.count { return h }
+        let lt: u64 = tokens[lblTok as usize]
+        let lo: usize = tokenOffset(lt)
+        let ll: usize = tokenLength(lt)
+        if ll == 1 && lo < src.count && src[lo] == 95 { return h }
+        h = (h ^ 58) *% 1_099_511_628_211
+        for i in 0..ll { if lo +% i < src.count { h = (h ^ (src[lo +% i] as u64)) *% 1_099_511_628_211 } }
+        h
+    }
+
+    /// Computes FNV-1a hash of `Owner.init#<pCount>[:<firstLabel>]` for overloaded `init(...)`.
+    pub fun initMethodHash(_ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32, pCount: u32, firstLabelTok: u32) -> u64 {
+        var h: u64 = 14_695_981_039_346_656_037
+        if ownerToken != 0xFFFF_FFFF && (ownerToken as usize) < tokens.count {
+            let ot: u64 = tokens[ownerToken as usize]
+            let oo: usize = tokenOffset(ot)
+            let ol: usize = tokenLength(ot)
+            for i in 0..ol { if oo +% i < src.count { h = (h ^ (src[oo +% i] as u64)) *% 1_099_511_628_211 } }
+            h = (h ^ 0x2E) *% 1_099_511_628_211
+        }
+        h = (h ^ 105) *% 1_099_511_628_211
+        h = (h ^ 110) *% 1_099_511_628_211
+        h = (h ^ 105) *% 1_099_511_628_211
+        h = (h ^ 116) *% 1_099_511_628_211
+        if pCount < 16 {
+            h = (h ^ 35) *% 1_099_511_628_211
+            h = (h ^ ((48 +% (pCount & 15)) as u64)) *% 1_099_511_628_211
+        }
+        SemaTable.hashFirstLabel(h, src, tokens, lblTok: firstLabelTok)
+    }
+
+    private fun funRegHash(_ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32, nameToken: u32, fAux: u32, pCount: u32, firstLabelTok: u32) -> u64 {
+        let opCode: u32 = (fAux >> 5) & 7
+        if opCode != 0 { return SemaTable.opMethodHash(src, tokens, ownerToken: ownerToken, opCode: opCode) }
+        if (fAux & 16) != 0 { return SemaTable.initMethodHash(src, tokens, ownerToken: ownerToken, pCount: pCount, firstLabelTok: firstLabelTok) }
+        SemaTable.qualHash(src, tokens, ownerToken: ownerToken, nameToken: nameToken)
+    }
+
     private fun registerFun(
         _ src: Span<u8>,
         _ tokens: Span<u64>,
@@ -220,16 +268,14 @@ pub struct SemaTable {
         let pOffset: usize = extra[metadataOffset] as usize
         let pCount: u32 = extra[metadataOffset +% 1]
         let fAux: u32 = AstArena.nodeAux(ast, functionNode)
-        let returnType: u32 = (fAux & 16) != 0 ? SemaTy.typeUser() : SemaTable.resolveType(src, tokens, ast, extra[metadataOffset +% 2])
+        let returnType: u32 = (fAux & 16) != 0 ? SemaTy.typeUser() : SemaTable.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: symbolState[0], extra[metadataOffset +% 2])
         let stride: usize = SemaTable.symStride(syms)
         var packed: Span<u64> = StackBuf.alloc_u64(2)
-        SemaTable.packParams(pOffset, pCount, src, tokens, ast, extra, stride: stride, isNative: (fAux & 2) != 0, mut packed)
+        SemaTable.packParams(pOffset, pCount, src, tokens, ast, extra, syms, symCount: symbolState[0], stride: stride, isNative: (fAux & 2) != 0, mut packed)
 
         let nameToken: u32 = AstArena.nodeToken(ast, functionNode)
-        let opCode: u32 = (fAux >> 5) & 7
-        let h: u64 = opCode != 0
-            ? SemaTable.opMethodHash(src, tokens, ownerToken: ownerToken, opCode: opCode)
-            : SemaTable.qualHash(src, tokens, ownerToken: ownerToken, nameToken: nameToken)
+        let firstLbl: u32 = (pCount > 0 && pOffset < extra.count) ? AstArena.nodeB(ast, extra[pOffset]) : 0xFFFF_FFFF
+        let h: u64 = SemaTable.funRegHash(src, tokens, ownerToken: ownerToken, nameToken: nameToken, fAux: fAux, pCount: pCount, firstLabelTok: firstLbl)
         let key: u64 = h != 0 ? h : 1
         let slot: usize = SemaTable.findInsertSlot(syms, key, fallbackIndex: idx)
         let sbase: usize = slot *% stride

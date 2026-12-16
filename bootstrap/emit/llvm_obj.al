@@ -42,6 +42,15 @@ pub struct LlvmObjOps {
     }
 
     /// Resolves a parameter's exact `LlvmTy` (`self` -> `%al_obj`, `mut self` or `mut UserStruct` -> `ptr`).
+    /// Resolves parameter LLVM type consulting `syms` so enum parameters lower to `i32` instead of `%al_obj`.
+    pub fun parameterLLVMTypeWithSyms(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symbolCount: u32, _ pn: u32) -> LlvmTy {
+        let paux: u32 = AstArena.nodeAux(ast, pn)
+        if paux == 2 { return LlvmTy.userObject() }
+        if paux == 3 { return LlvmTy.pointerType() }
+        let baseTy: LlvmTy = LlvmTy.fromSema(SemaTable.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: symbolCount, AstArena.nodeA(ast, pn)))
+        (paux == 1 && baseTy.id == 13) ? LlvmTy.pointerType() : baseTy
+    }
+
     pub fun parameterLLVMType(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ pn: u32) -> LlvmTy {
         let paux: u32 = AstArena.nodeAux(ast, pn)
         if paux == 2 { return LlvmTy.userObject() }
@@ -151,20 +160,38 @@ pub struct LlvmObjOps {
         LlvmVal(reg: r, ty: LlvmTy.userObject())
     }
 
-    /// Inserts scalar field `val` (widened to `i64`) into slot `field_idx` (`0..31`) of `%al_obj`.
+    private fun packFieldWord(mut ir: Span<u64>, mut bst: Span<u32>, _ val: LlvmVal) -> LlvmVal {
+        if val.ty.id == 18 {
+            let b32: LlvmVal = LlvmBuilder.bitcast(mut ir, mut bst, val, to: LlvmTy.i32())
+            return LlvmBuilder.coerce(mut ir, mut bst, b32, to: LlvmTy.i64())
+        }
+        if val.ty.id == 19 { return LlvmBuilder.bitcast(mut ir, mut bst, val, to: LlvmTy.i64()) }
+        LlvmBuilder.coerce(mut ir, mut bst, val, to: LlvmTy.i64())
+    }
+
+    private fun unpackFieldWord(mut ir: Span<u64>, mut bst: Span<u32>, _ word: LlvmVal, fieldType: LlvmTy) -> LlvmVal {
+        if fieldType.id == 18 {
+            let b32: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, word, to: LlvmTy.i32())
+            return LlvmBuilder.bitcast(mut ir, mut bst, b32, to: LlvmTy.f32())
+        }
+        if fieldType.id == 19 { return LlvmBuilder.bitcast(mut ir, mut bst, word, to: LlvmTy.f64()) }
+        LlvmBuilder.coerce(mut ir, mut bst, word, to: fieldType)
+    }
+
+    /// Inserts scalar field `val` (widened/bitcast to `i64`) into slot `field_idx` (`0..31`) of `%al_obj`.
     /// Records an error in `bst[31]` if `fieldIndex >= 32` instead of silently aliasing slot 31 (RT-27 HIGH-2).
     pub fun objectSet(mut ir: Span<u64>, mut bst: Span<u32>, _ obj: LlvmVal, fieldIndex: u32, _ val: LlvmVal) -> LlvmVal {
         if fieldIndex >= 32 {
             if bst.count >= 32 { bst[31] = bst[31] +% 1 }
             return obj
         }
-        let v64: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, val, to: LlvmTy.i64())
+        let v64: LlvmVal = LlvmObjOps.packFieldWord(mut ir, mut bst, val)
         let r: u32 = LlvmBuilder.nextVirtualRegister(mut bst)
         LlvmBuilder.push(mut ir, mut bst, LlvmOp.objectSet(), LlvmTy.userObject(), dst: r, lhs: obj.reg, rhs: v64.reg, aux: fieldIndex as u64)
         LlvmVal(reg: r, ty: LlvmTy.userObject())
     }
 
-    /// Extracts slot `field_idx` (`0..31`) from `%al_obj` and coerces to `field_ty`.
+    /// Extracts slot `field_idx` (`0..31`) from `%al_obj` and coerces/bitcasts to `field_ty`.
     /// Records an error in `bst[31]` if `fieldIndex >= 32` instead of silently aliasing slot 31 (RT-27 HIGH-2).
     pub fun objectGet(mut ir: Span<u64>, mut bst: Span<u32>, _ obj: LlvmVal, fieldIndex: u32, fieldType: LlvmTy) -> LlvmVal {
         if fieldIndex >= 32 {
@@ -173,7 +200,7 @@ pub struct LlvmObjOps {
         }
         let r: u32 = LlvmBuilder.nextVirtualRegister(mut bst)
         LlvmBuilder.push(mut ir, mut bst, LlvmOp.objectGet(), LlvmTy.i64(), dst: r, lhs: obj.reg, rhs: fieldIndex, aux: 0)
-        LlvmBuilder.coerce(mut ir, mut bst, LlvmVal(reg: r, ty: LlvmTy.i64()), to: fieldType)
+        LlvmObjOps.unpackFieldWord(mut ir, mut bst, LlvmVal(reg: r, ty: LlvmTy.i64()), fieldType: fieldType)
     }
 
     /// Emits typed `throw err_val`: records error code & flag, then returns default value.
@@ -331,10 +358,33 @@ pub struct LlvmObjOps {
             if i > 0 { C11Buf.putW(mut out, mut cur, 0x202C, len: 2) }
             if pOffset +% i < extra.count {
                 let rawTy: LlvmTy = LlvmObjOps.parameterLLVMType(src, tokens, ast, extra[pOffset +% i])
-                LlvmObjOps.putTypeQuick(mut out, mut cur, (rawTy.id >= 7 && rawTy.id <= 9) ? LlvmTy.pointerType() : rawTy)
+                LlvmObjOps.putTypeQuick(mut out, mut cur, LlvmTy.isSpan(rawTy) ? LlvmTy.pointerType() : rawTy)
             }
         }
         C11Buf.putW(mut out, mut cur, 0x0A29, len: 2)
+    }
+
+    private fun putFunHeaderName(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        functionNode: u32, pOffset: usize, pCount: usize, mut out: Span<u8>, mut cur: Span<u32>
+    ) {
+        let fAux: u32 = AstArena.nodeAux(ast, functionNode)
+        let opCode: u32 = (fAux >> 5) & 7
+        if opCode != 0 {
+            C11Buf.putW(mut out, mut cur, 0x5F706F, len: 3)
+            C11Buf.putB(mut out, mut cur, (48 +% opCode) as u8)
+            return
+        }
+        if (fAux & 16) != 0 && pCount < 16 {
+            let lblTok: u32 = (pCount > 0 && pOffset < extra.count) ? AstArena.nodeB(ast, extra[pOffset]) : 0xFFFF_FFFF
+            let isLbl: bool = lblTok != 0xFFFF_FFFF && (lblTok as usize) < tokens.count
+                && !(tokenLength(tokens[lblTok as usize]) == 1 && tokenOffset(tokens[lblTok as usize]) < src.count && src[tokenOffset(tokens[lblTok as usize])] == 95)
+            C11Buf.putW(mut out, mut cur, 0x5F74696E69, len: 5)
+            if isLbl { C11Buf.putB(mut out, mut cur, 108) }
+            C11Buf.putU32(mut out, mut cur, pCount as u32)
+            return
+        }
+        C11Buf.putToken(src, tokens, AstArena.nodeToken(ast, functionNode), mut out, mut cur)
     }
 
     /// Emits `define [internal] <ret> @[Owner__]name(<params>) nounwind {\nentry:\n`.
@@ -354,13 +404,7 @@ pub struct LlvmObjOps {
             C11Buf.putToken(src, tokens, ownerToken, mut out, mut cur)
             C11Buf.putW(mut out, mut cur, 0x5F5F, len: 2)
         }
-        let opCode: u32 = (AstArena.nodeAux(ast, functionNode) >> 5) & 7
-        if opCode != 0 {
-            C11Buf.putW(mut out, mut cur, 0x5F706F, len: 3)
-            C11Buf.putB(mut out, mut cur, (48 +% opCode) as u8)
-        } else {
-            C11Buf.putToken(src, tokens, AstArena.nodeToken(ast, functionNode), mut out, mut cur)
-        }
+        LlvmObjOps.putFunHeaderName(src, tokens, ast, extra, functionNode: functionNode, pOffset: pOffset, pCount: pCount, mut out, mut cur)
         C11Buf.putB(mut out, mut cur, 40)
         for i in 0..pCount {
             if i > 0 { C11Buf.putW(mut out, mut cur, 0x202C, len: 2) }
@@ -384,7 +428,7 @@ pub struct LlvmObjOps {
             case 4, 14 { C11Buf.putW(mut out, mut cur, 0x323369, len: 3) }
             case 5, 15 { C11Buf.putW(mut out, mut cur, 0x343669, len: 3) }
             case 6 { C11Buf.putW(mut out, mut cur, 0x727470, len: 3) }
-            case 7, 8, 9 { C11Buf.putW(mut out, mut cur, 0x6E6170735F6C6125, len: 8) }
+            case 7, 8, 9, 23, 24 { C11Buf.putW(mut out, mut cur, 0x6E6170735F6C6125, len: 8) }
             case 10 { C11Buf.putW(mut out, mut cur, 0x79546D766C4C25, len: 7) }
             case 11 { C11Buf.putW(mut out, mut cur, 0x704F6D766C4C25, len: 7) }
             case 12 { C11Buf.putW(mut out, mut cur, 0x6C61566D766C4C25, len: 8) }
@@ -403,13 +447,20 @@ pub struct LlvmObjOps {
         AstArena.tokenIsWord(src, tok, 0x343675, len: 3)
             || AstArena.tokenIsWord(src, tok, 0x343669, len: 3)
             || AstArena.tokenIsWord(src, tok, 0x657A697375, len: 5)
-            || AstArena.tokenIsWord(src, tok, 0x343666, len: 3)
     }
 
     private fun isSpan32Elem(_ src: Span<u8>, _ tok: u64) -> bool {
         AstArena.tokenIsWord(src, tok, 0x323375, len: 3)
             || AstArena.tokenIsWord(src, tok, 0x323369, len: 3)
-            || AstArena.tokenIsWord(src, tok, 0x323366, len: 3)
+    }
+
+    private fun spanCtorTypeId(_ src: Span<u8>, _ tokens: Span<u64>, etok: u32) -> u32 {
+        if (etok as usize) >= tokens.count { return 7 }
+        let tok: u64 = tokens[etok as usize]
+        if AstArena.tokenIsWord(src, tok, 0x323366, len: 3) { return 23 }
+        if AstArena.tokenIsWord(src, tok, 0x343666, len: 3) { return 24 }
+        if LlvmObjOps.isSpan64Elem(src, tok) { return 9 }
+        LlvmObjOps.isSpan32Elem(src, tok) ? 8 : 7
     }
 
     /// Lowers `Span<T>(capacity: N)` to a zero-initialized stack-backed `%al_span`.
@@ -419,9 +470,7 @@ pub struct LlvmObjOps {
     ) -> LlvmVal {
         let etok: u32 = AstArena.nodeToken(ast, node)
         let argumentOffset: usize = AstArena.nodeB(ast, node) as usize
-        let isU64: bool = (etok as usize) < tokens.count && LlvmObjOps.isSpan64Elem(src, tokens[etok as usize])
-        let isU32: bool = (etok as usize) < tokens.count && LlvmObjOps.isSpan32Elem(src, tokens[etok as usize])
-        let sty: LlvmTy = LlvmTy.fromIdentifier(isU64 ? 9 : (isU32 ? 8 : 7))
+        let sty: LlvmTy = LlvmTy.fromIdentifier(LlvmObjOps.spanCtorTypeId(src, tokens, etok: etok))
         let argumentE: u32 = argumentOffset < extra.count ? AstArena.nodeA(ast, extra[argumentOffset]) : 0
         if AstArena.nodeKind(ast, argumentE) != AstKind.intLiteral() {
             if bst.count >= 32 { bst[31] = bst[31] +% 1 }

@@ -143,7 +143,7 @@ pub struct PureLlvm {
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>,
         _ binPool: Span<u64>, _ binMeta: Span<u32>
     ) -> u64 {
-        var api: Span<u64> = StackBuf.alloc_u64(80)
+        var api: Span<u64> = StackBuf.alloc_u64(96)
         if !PureCapiRt.loadApi(lib, mut api) {
             PureFS.printStr("al-pure-llvm: C-API symbol load failed\n")
             return 0

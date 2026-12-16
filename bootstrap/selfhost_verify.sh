@@ -80,9 +80,10 @@ echo "=== [Pure-al Cross-Target Codegen via libLLVM.dylib (x86_64/AVX2 ELF + was
 file "$TMP/blake_x64.o" "$TMP/blake_wasm.o"
 
 echo ""
-echo "=== [Pure-al In-Process LLVM 23 ORC LLJIT Multi-Module (--auto) Stdlib & Self-Host Suites (45/45 PASS!)] ==="
+echo "=== [Pure-al In-Process LLVM 23 ORC LLJIT Multi-Module (--auto) Stdlib & Self-Host Suites (52/52 PASS!)] ==="
 for tf in \
   stdlib/core/ops.al \
+  stdlib/core/units.al \
   stdlib/crypto/aes_gcm.al \
   stdlib/crypto/blake2b.al \
   stdlib/crypto/chacha20.al \
@@ -122,7 +123,13 @@ for tf in \
   stdlib/net/udp.al \
   stdlib/testing/assert.al \
   stdlib/text/utf8.al \
+  stdlib/time/civil.al \
   stdlib/time/clock.al \
+  stdlib/time/rfc3339.al \
+  stdlib/ui/float_math.al \
+  stdlib/ui/geometry.al \
+  stdlib/ui/input.al \
+  stdlib/ui/layout.al \
   bootstrap/driver/al_pure_cache.al \
   bootstrap/verify/sat_rup.al \
   bootstrap/tests/sh17_structs_enums_throws.al \

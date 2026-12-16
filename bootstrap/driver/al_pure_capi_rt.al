@@ -98,13 +98,26 @@ pub struct PureCapiRt {
         api[74] = PureCapiRt.sym(lib, "LLVMBuildInsertElement")
         api[75] = PureCapiRt.sym(lib, "LLVMBuildExtractElement")
         api[76] = PureCapiRt.sym(lib, "LLVMBuildBitCast")
+        api[77] = PureCapiRt.sym(lib, "LLVMConstRealOfStringAndSize")
+        api[78] = PureCapiRt.sym(lib, "LLVMBuildFAdd")
+        api[79] = PureCapiRt.sym(lib, "LLVMBuildFSub")
+        api[80] = PureCapiRt.sym(lib, "LLVMBuildFMul")
+        api[81] = PureCapiRt.sym(lib, "LLVMBuildFDiv")
+        api[82] = PureCapiRt.sym(lib, "LLVMBuildFRem")
+        api[83] = PureCapiRt.sym(lib, "LLVMBuildFCmp")
+        api[84] = PureCapiRt.sym(lib, "LLVMBuildFPExt")
+        api[85] = PureCapiRt.sym(lib, "LLVMBuildFPTrunc")
+        api[86] = PureCapiRt.sym(lib, "LLVMBuildFPToSI")
+        api[87] = PureCapiRt.sym(lib, "LLVMBuildFPToUI")
+        api[88] = PureCapiRt.sym(lib, "LLVMBuildSIToFP")
+        api[89] = PureCapiRt.sym(lib, "LLVMBuildUIToFP")
     }
 
-    /// Loads all 77 LLVM C-API symbols from `lib` into `api[0..77]`. Returns `false` if any is missing.
+    /// Loads all 90 LLVM C-API symbols from `lib` into `api[0..90]`. Returns `false` if any is missing.
     pub fun loadApi(_ lib: Str, mut api: Span<u64>) -> bool {
         PureCapiRt.loadPart1(lib, mut api)
         PureCapiRt.loadPart2(lib, mut api)
-        for i in 0..77 { if api[i] == 0 { return false } }
+        for i in 0..90 { if api[i] == 0 { return false } }
         true
     }
 
@@ -421,6 +434,13 @@ pub struct PureCapiRt {
         ca[0] = PureCapiRt.c2(api[5], tzFn, 0)
         ca[1] = PureCapiRt.c3(api[24], ct[1], 0, 0)
         let _rtz: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c6(api[57], ct[19], cttzTy, cttzFn, UnsafeRawBuffer.pointerToU64(ca.ptr), 2, em))
+        // Math__sqrt32(float) -> float via @llvm.sqrt.f32
+        ps[0] = ct[24]
+        let f32Ty: u64 = PureCapiRt.c4(api[13], ct[24], UnsafeRawBuffer.pointerToU64(ps.ptr), 1, 0)
+        let sqI: u64 = PureCapiRt.c3(api[10], ct[18], UnsafeRawBuffer.pointerToU64("llvm.sqrt.f32"), f32Ty)
+        let sqF: u64 = PureCapiRt.defineInternalFn(api, ct, "Math__sqrt32", fty: f32Ty)
+        ca[0] = PureCapiRt.c2(api[5], sqF, 0)
+        let _rsq: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c6(api[57], ct[19], f32Ty, sqI, UnsafeRawBuffer.pointerToU64(ca.ptr), 1, em))
         // Simd16__splat(i8) -> <16 x i8>
         ps[0] = ct[2]
         let spFn: u64 = PureCapiRt.defineInternalFn(api, ct, "Simd16__splat", fty: PureCapiRt.c4(api[13], v16, UnsafeRawBuffer.pointerToU64(ps.ptr), 1, 0))
