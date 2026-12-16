@@ -8,8 +8,11 @@ use al.std.math.geometry
 /// Analytical non-zero winding scanline area-coverage rasterizer (outputs crisp `R8` coverage bytes).
 pub struct TrueTypeRasterizer {
     private fun addPixelArea(_ scanBuf: u64, col: u64, area: f32, signedDy: f32) spec { effects unsafe } {
-        UnsafeRawBuffer.store<f32>(scanBuf, at: col * 2, UnsafeRawBuffer.load<f32>(scanBuf, at: col * 2) + area)
-        UnsafeRawBuffer.store<f32>(scanBuf, at: col * 2 + 1, UnsafeRawBuffer.load<f32>(scanBuf, at: col * 2 + 1) + (signedDy - area))
+        let base: u64 = col << 1
+        UnsafeRawBuffer.store<f32>(scanBuf, at: base, UnsafeRawBuffer.load<f32>(scanBuf, at: base) + area)
+        UnsafeRawBuffer.store<f32>(
+            scanBuf, at: base +% 1, UnsafeRawBuffer.load<f32>(scanBuf, at: base +% 1) + (signedDy - area)
+        )
     }
 
     private fun accumulateSpan(_ scanBuf: u64, ix0: i32, ix1: i32, xLeft: f32, xRight: f32, signedDy: f32) spec { effects unsafe } {
@@ -18,17 +21,18 @@ pub struct TrueTypeRasterizer {
             TrueTypeRasterizer.addPixelArea(scanBuf, col: ix0 as u64, area: signedDy * rf, signedDy: signedDy)
             return
         }
-        let xSpan: f32 = xRight - xLeft
+        let invSpan: f32 = signedDy / (xRight - xLeft)
         var col: i32 = ix0
         for col <= ix1 limit 512 {
-            let pL: f32 = FloatMath.max(xLeft, col as f32)
-            let pR: f32 = FloatMath.min(xRight, (col as f32) + 1.0)
+            let cf: f32 = col as f32
+            let pL: f32 = FloatMath.max(xLeft, cf)
+            let pR: f32 = FloatMath.min(xRight, cf + 1.0)
             if pR > pL {
-                let sdy: f32 = signedDy * ((pR - pL) / xSpan)
-                let rf: f32 = FloatMath.clamp(((col as f32) + 1.0) - (pL + pR) * 0.5, lower: 0.0, upper: 1.0)
+                let sdy: f32 = (pR - pL) * invSpan
+                let rf: f32 = FloatMath.clamp((cf + 1.0) - (pL + pR) * 0.5, lower: 0.0, upper: 1.0)
                 TrueTypeRasterizer.addPixelArea(scanBuf, col: col as u64, area: sdy * rf, signedDy: sdy)
             }
-            col += 1
+            col = col +% 1
         }
     }
 
@@ -53,7 +57,7 @@ pub struct TrueTypeRasterizer {
             return
         }
         if xLeft >= (width as f32) { return }
-        let maxCol: i32 = (width as i32) - 1
+        let maxCol: i32 = (width as i32) -% 1
         TrueTypeRasterizer.accumulateSpan(
             scanBuf,
             ix0: FixedPoint.clamp(FloatMath.roundToInt32(FloatMath.floor(xLeft)), lower: 0, upper: maxCol),
@@ -62,31 +66,50 @@ pub struct TrueTypeRasterizer {
         )
     }
 
+    private fun validRasterBounds(
+        atlasPtr: u64, edgeCount: u32, maxWidth: u32, atlasWidth: u32, dstX: u32, dstY: u32, width: u32, height: u32, atlasHeight: u32
+    ) -> bool {
+        let nonEmpty: bool = atlasPtr != 0 && edgeCount != 0 && width != 0 && height != 0 && width <= maxWidth
+        nonEmpty && dstX <= atlasWidth && width <= atlasWidth -% dstX && dstY <= atlasHeight && height <= atlasHeight -% dstY
+    }
+
     /// Rasterizes `edgeCount` flattened edges into an `R8` (`1` byte/pixel) atlas at `(dstX, dstY)`.
     pub fun rasterizeR8(
         _ scratch: GlyphRasterScratch, edgeCount: u32, atlasPtr: u64, atlasWidth: u32,
         dstX: u32, dstY: u32, width: u32, height: u32, atlasHeight: u32 = 2048
     ) spec { effects unsafe } {
-        if atlasPtr == 0 || edgeCount == 0 || width == 0 || height == 0 || width > scratch.maxWidth
-            || dstX + width > atlasWidth || dstY + height > atlasHeight { return }
+        if !TrueTypeRasterizer.validRasterBounds(
+            atlasPtr: atlasPtr, edgeCount: edgeCount, maxWidth: scratch.maxWidth,
+            atlasWidth: atlasWidth, dstX: dstX, dstY: dstY, width: width, height: height, atlasHeight: atlasHeight
+        ) { return }
         let eb: u64 = scratch.rawEdges()
         let sb: u64 = scratch.rawScan()
+        let w2: usize = (width as usize) << 1
+        let aw64: u64 = atlasWidth as u64
+        let dx64: u64 = dstX as u64
+        let dy64: u64 = dstY as u64
         for row in 0..(height as usize) {
-            for c in 0..((width as usize) * 2) { UnsafeRawBuffer.store<f32>(sb, at: c as u64, 0.0) }
+            for c in 0..w2 { UnsafeRawBuffer.store<f32>(sb, at: c as u64, 0.0) }
             let rowY: f32 = row as f32
             for e in 0..(edgeCount as usize) {
-                let b: u64 = (e as u64) * 4
+                let b: u64 = (e as u64) << 2
                 TrueTypeRasterizer.accumulateRow(
-                    sb, width: width, x0: UnsafeRawBuffer.load<f32>(eb, at: b), y0: UnsafeRawBuffer.load<f32>(eb, at: b + 1),
-                    x1: UnsafeRawBuffer.load<f32>(eb, at: b + 2), y1: UnsafeRawBuffer.load<f32>(eb, at: b + 3), rowY: rowY
+                    sb, width: width,
+                    x0: UnsafeRawBuffer.load<f32>(eb, at: b),
+                    y0: UnsafeRawBuffer.load<f32>(eb, at: b +% 1),
+                    x1: UnsafeRawBuffer.load<f32>(eb, at: b +% 2),
+                    y1: UnsafeRawBuffer.load<f32>(eb, at: b +% 3),
+                    rowY: rowY
                 )
             }
             var winding: f32 = 0.0
-            let rowBase: u64 = ((dstY + (row as u32)) as u64) * (atlasWidth as u64) + (dstX as u64)
+            let rowBase: u64 = (dy64 +% (row as u64)) *% aw64 +% dx64
             for col in 0..(width as usize) {
-                let cov: f32 = winding + UnsafeRawBuffer.load<f32>(sb, at: (col as u64) * 2)
-                winding = cov + UnsafeRawBuffer.load<f32>(sb, at: (col as u64) * 2 + 1)
-                UnsafeRawBuffer.store<u8>(atlasPtr, at: rowBase + (col as u64), (FloatMath.clamp(FloatMath.abs(cov), lower: 0.0, upper: 1.0) * 255.0 + 0.5) as u8)
+                let cb: u64 = (col as u64) << 1
+                let cov: f32 = winding + UnsafeRawBuffer.load<f32>(sb, at: cb)
+                winding = cov + UnsafeRawBuffer.load<f32>(sb, at: cb +% 1)
+                let px: u8 = (FloatMath.clamp(FloatMath.abs(cov), lower: 0.0, upper: 1.0) * 255.0 + 0.5) as u8
+                UnsafeRawBuffer.store<u8>(atlasPtr, at: rowBase +% (col as u64), px)
             }
         }
     }

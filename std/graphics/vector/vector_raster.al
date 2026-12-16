@@ -233,9 +233,9 @@ pub struct VectorRasterizer {
 
     private fun accumulateEvenOddEdge(sb: u64, eb: u64, edgeIdx: usize, rowY: f32, width: u32)
     spec { effects unsafe } {
-        let b: u64 = (edgeIdx as u64) * 4
-        let y0: f32 = UnsafeRawBuffer.load<f32>(eb, at: b + 1)
-        let y1: f32 = UnsafeRawBuffer.load<f32>(eb, at: b + 3)
+        let b: u64 = (edgeIdx as u64) << 2
+        let y0: f32 = UnsafeRawBuffer.load<f32>(eb, at: b +% 1)
+        let y1: f32 = UnsafeRawBuffer.load<f32>(eb, at: b +% 3)
         let inv: bool = y1 < y0
         let sy0: f32 = inv ? y1 : y0
         let sy1: f32 = inv ? y0 : y1
@@ -244,7 +244,7 @@ pub struct VectorRasterizer {
         let dy: f32 = FloatMath.min(sy1, rowY + 1.0) - cy0
         if dy <= 0.00001 { return }
         let x0: f32 = UnsafeRawBuffer.load<f32>(eb, at: b)
-        let x1: f32 = UnsafeRawBuffer.load<f32>(eb, at: b + 2)
+        let x1: f32 = UnsafeRawBuffer.load<f32>(eb, at: b +% 2)
         let sx0: f32 = inv ? x1 : x0
         let sx1: f32 = inv ? x0 : x1
         let midX: f32 = sx0 + (sx1 - sx0) * ((cy0 + dy * 0.5 - sy0) / (sy1 - sy0))
@@ -252,12 +252,11 @@ pub struct VectorRasterizer {
         if midX <= 0.0 {
             UnsafeRawBuffer.store<f32>(sb, at: 0, UnsafeRawBuffer.load<f32>(sb, at: 0) + sdy)
         } else if midX < (width as f32) {
-            let col: u64 = FloatMath.clamp(FloatMath.floor(midX), lower: 0.0, upper: (width - 1) as f32) as u64
+            let col: u64 = FloatMath.clamp(FloatMath.floor(midX), lower: 0.0, upper: (width -% 1) as f32) as u64
             let rf: f32 = FloatMath.clamp(((col as f32) + 1.0) - midX, lower: 0.0, upper: 1.0)
-            UnsafeRawBuffer.store<f32>(sb, at: col * 2, UnsafeRawBuffer.load<f32>(sb, at: col * 2) + sdy * rf)
-            UnsafeRawBuffer.store<f32>(
-                sb, at: col * 2 + 1, UnsafeRawBuffer.load<f32>(sb, at: col * 2 + 1) + sdy * (1.0 - rf)
-            )
+            let cb: u64 = col << 1
+            UnsafeRawBuffer.store<f32>(sb, at: cb, UnsafeRawBuffer.load<f32>(sb, at: cb) + sdy * rf)
+            UnsafeRawBuffer.store<f32>(sb, at: cb +% 1, UnsafeRawBuffer.load<f32>(sb, at: cb +% 1) + sdy * (1.0 - rf))
         }
     }
 
@@ -268,19 +267,22 @@ pub struct VectorRasterizer {
         let eb: u64 = scratch.rawEdges()
         let sb: u64 = scratch.rawScan()
         if eb == 0 || sb == 0 { return }
+        let w2: usize = (width as usize) << 1
+        let w64: u64 = width as u64
         for row in 0..(height as usize) {
-            for c in 0..((width as usize) * 2) { UnsafeRawBuffer.store<f32>(sb, at: c as u64, 0.0) }
+            for c in 0..w2 { UnsafeRawBuffer.store<f32>(sb, at: c as u64, 0.0) }
             let rowY: f32 = row as f32
             for e in 0..(safeEdges as usize) {
                 VectorRasterizer.accumulateEvenOddEdge(sb: sb, eb: eb, edgeIdx: e, rowY: rowY, width: width)
             }
             var winding: f32 = 0.0
-            let rowBase: u64 = (row as u64) * (width as u64)
+            let rowBase: u64 = (row as u64) *% w64
             for col in 0..(width as usize) {
-                let cov: f32 = winding + UnsafeRawBuffer.load<f32>(sb, at: (col as u64) * 2)
-                winding = cov + UnsafeRawBuffer.load<f32>(sb, at: (col as u64) * 2 + 1)
+                let cb: u64 = (col as u64) << 1
+                let cov: f32 = winding + UnsafeRawBuffer.load<f32>(sb, at: cb)
+                winding = cov + UnsafeRawBuffer.load<f32>(sb, at: cb +% 1)
                 let pxCov: u8 = VectorRasterizer.coverageForRule(cov, evenOdd: true)
-                UnsafeRawBuffer.store<u8>(dstPtr, at: rowBase + (col as u64), pxCov)
+                UnsafeRawBuffer.store<u8>(dstPtr, at: rowBase +% (col as u64), pxCov)
             }
         }
     }

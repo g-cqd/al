@@ -174,20 +174,21 @@ pub struct ByteScan {
     }
 
     /// Scans 16 bytes at a time for any non-ASCII (`>= 0x80`) OR control byte (`< 0x20`) in `ptr[start..end)`.
+    /// Uses a single unsigned range test `(c -% 0x20) >= 0x60` (`c.sub(0x20).min(0x60).eq_mask(0x60)`), halving
+    /// NEON horizontal reductions per 16-byte iteration vs separate `< 0x20` + `>= 0x80` passes!
     /// Used by `MarkupCodec.validateXML10` to validate pure-ASCII XML/SVG at ~16 bytes/cycle!
     pub fun findControlOrNonASCII(_ ptr: u64, from start: u64, to end: u64) -> u64
     spec { effects unsafe } {
         if ptr == 0 || start >= end { return end }
         var p: u64 = start
-        let vHi: Simd16<u8> = Simd16<u8>.splat(0x80)
         let v20: Simd16<u8> = Simd16<u8>.splat(0x20)
+        let v60: Simd16<u8> = Simd16<u8>.splat(0x60)
         for end -% p >= 16 limit 16_777_216 {
             let c: Simd16<u8> = UnsafeRawBuffer.loadSIMD16(ptr, at: p)
-            let hiMask: u32 = (c & vHi).movemask()
-            if hiMask != 0 { return p +% (Bits.trailingZeros32(hiMask) as u64) }
-            // All lanes are < 0x80; check if min(c, 0x20) != 0x20 (i.e. some lane < 0x20)
-            let ctrlMask: u32 = (c.min(v20).eq_mask(v20).movemask() ^ 0xFFFF) & 0xFFFF
-            if ctrlMask != 0 { return p +% (Bits.trailingZeros32(ctrlMask) as u64) }
+            // Byte `b` is printable ASCII (`0x20..0x7F`) iff `(b -% 0x20) < 0x60`,
+            // i.e. `min(b -% 0x20, 0x60) != 0x60`. Single horizontal `umaxv` per 16 bytes!
+            let badMask: u32 = c.sub(v20).min(v60).eq_mask(v60).movemask()
+            if badMask != 0 { return p +% (Bits.trailingZeros32(badMask) as u64) }
             p = p +% 16
         }
         if end -% p >= 16 { return p }
