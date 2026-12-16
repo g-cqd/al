@@ -266,12 +266,17 @@ extension Verifier {
                 .varBind(let name, let tyExpr, let val):
                 if case .call(.ident(let sName), _, _) = val,
                     let layout = ctx.structLayouts[sName],
-                    bindStructConstruction(val, layout: layout, prefix: name, env: &env, ctx: &ctx)
+                    bindConstructedStruct(name: name, value: val, layout: layout, env: &env, ctx: &ctx)
                 {
+                    env[name] = SMTBinding(smt: name, type: .structType(sName))
                     return nil
                 }
-                if bindBufAllocation(name: name, val: val, env: &env, ctx: &ctx) { return nil }
-                if bindSliceBinding(name: name, tyExpr: tyExpr, val: val, env: &env, ctx: &ctx) { return nil }
+                if bindBufAllocation(name: name, val: val, env: &env, ctx: &ctx)
+                    || bindSliceBinding(name: name, tyExpr: tyExpr, val: val, env: &env, ctx: &ctx)
+                {
+                    clearFields(of: name, env: &env)  // a new binding hides every field of an outer `name`
+                    return nil
+                }
                 let annotated: String? = if case .named(let n, _) = tyExpr { n } else { nil }
                 let untyped = tyExpr == nil ? evidentStructType(val, env: env, ctx: ctx) : nil
                 if let sName = annotated ?? untyped,
@@ -281,10 +286,6 @@ extension Verifier {
                     let lowered = lowerExpr(val, env: env, ctx: &ctx, hint: structTy)
                     env[name] = SMTBinding(smt: lowered, type: structTy)
                     bindStructFields(prefix: name, from: val, value: lowered, layout: layout, env: &env, ctx: &ctx)
-                    for field in layout.fields where env["\(name).\(field.name)"] == nil {
-                        let fSym = ctx.havoc(field.type, prefix: "\(name)_\(field.name)")
-                        env["\(name).\(field.name)"] = SMTBinding(smt: fSym, type: field.type)
-                    }
                     return nil
                 }
                 let ty = tyExpr.map(resolveScalarType) ?? inferExprType(val, env: env, hint: targetType)
@@ -293,6 +294,7 @@ extension Verifier {
                 ctx.decls.append("(declare-const \(sym) \(smtSort(for: ty)))")
                 ctx.assumptions.append("(assert (= \(sym) \(lowered)))")
                 env[name] = SMTBinding(smt: sym, type: ty)
+                clearFields(of: name, env: &env)
                 return nil
             case .assign(let target, let op, let val):
                 guard let prev = env[target] else { return nil }

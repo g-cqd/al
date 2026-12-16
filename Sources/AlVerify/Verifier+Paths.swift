@@ -236,6 +236,7 @@ extension Verifier {
         }
         let value = lowerValueControl(val, env: &env, ctx: &ctx, hint: ty).value
         bindFresh(name, smt: value, type: ty, env: &env, ctx: &ctx)
+        clearFields(of: name, env: &env)  // a new binding hides every field of an outer `name`
     }
 
     static func bindFresh(

@@ -23,9 +23,32 @@ extension Verifier {
         return key
     }
 
-    /// Rebinds `prefix.<field>` for EVERY field of a struct value that `expr` produced (`value` is its lowered
-    /// form), so no field binding of an earlier value survives: from the fields an inlined call constructed, from
-    /// the fields of the variable or member path the expression names, or else as unconstrained fresh symbols.
+    /// Forgets every `prefix.<…>` binding. A member read without a binding is a fresh unconstrained value, so
+    /// forgetting is always sound; whoever (re)binds a name must do this first, so that no field — at any nesting
+    /// depth — of the previous value of that name survives.
+    static func clearFields(of prefix: String, env: inout [String: SMTBinding]) {
+        let dotted = "\(prefix)."
+        for key in env.keys where key.hasPrefix(dotted) { env[key] = nil }
+    }
+
+    /// Every `source.<…>` binding of `sourceEnv`, re-keyed relative to its prefix (nested fields included).
+    private static func relativeFields(of source: String, in sourceEnv: [String: SMTBinding], renamedTo target: String)
+        -> [String: SMTBinding]
+    {
+        let dotted = "\(source)."
+        var out: [String: SMTBinding] = [:]
+        for (key, binding) in sourceEnv where key.hasPrefix(dotted) {
+            let rest = String(key.dropFirst(dotted.count))
+            // Nested struct placeholders are named after their own key.
+            out[rest] = binding.smt == key ? SMTBinding(smt: "\(target).\(rest)", type: binding.type) : binding
+        }
+        return out
+    }
+
+    /// Rebinds the fields of `prefix` to those of a struct value that `expr` produced (`value` is its lowered
+    /// form): all previous `prefix.<…>` bindings are forgotten, then the fields are bound from what an inlined call
+    /// constructed, from the variable or member path the expression names (nested fields included), or — for the
+    /// struct's own scalar fields — as unconstrained fresh symbols.
     static func bindStructFields(
         prefix: String,
         from expr: Expr,
@@ -37,21 +60,45 @@ extension Verifier {
         let known = ctx.structResults[value]
         let source = structValuePath(expr)
         if source == prefix { return }  // `p = p`
-        var rebound: [String: SMTBinding] = [:]
+        var rebound = source.map { relativeFields(of: $0, in: env, renamedTo: prefix) } ?? [:]
+        let safe = String(prefix.map { $0 == "." ? "_" : $0 })
         for field in layout.fields {
             if let binding = known?[field.name] {
                 rebound[field.name] = binding
-            } else if let source, let binding = env["\(source).\(field.name)"] {
-                rebound[field.name] = binding
-            } else if field.type.portableBitWidth != nil || field.type.unwrappedSecret == .bool {
-                let safe = String(prefix.map { $0 == "." ? "_" : $0 })
+            } else if rebound[field.name] == nil,
+                field.type.portableBitWidth != nil || field.type.unwrappedSecret == .bool
+            {
                 rebound[field.name] = SMTBinding(
                     smt: ctx.havoc(field.type, prefix: "\(safe)_\(field.name)"),
                     type: field.type
                 )
             }
         }
-        for field in layout.fields { env["\(prefix).\(field.name)"] = rebound[field.name] }
+        clearFields(of: prefix, env: &env)
+        for (path, binding) in rebound { env["\(prefix).\(path)"] = binding }
+    }
+
+    /// Binds `name.<…>` to the fields of a struct construction `value` (`S(a: …, b: T(…))`). The arguments are
+    /// evaluated against the current bindings — including the old fields of `name` itself — so the new fields are
+    /// built under a temporary name, then every previous `name.<…>` binding is replaced. `false` when `value` is
+    /// not a construction of `layout`.
+    static func bindConstructedStruct(
+        name: String,
+        value: Expr,
+        layout: StructLayout,
+        env: inout [String: SMTBinding],
+        ctx: inout SMTContext
+    ) -> Bool {
+        let scratch = "__al_new_\(name)"
+        var bound = env
+        guard bindStructConstruction(value, layout: layout, prefix: scratch, env: &bound, ctx: &ctx) else {
+            return false
+        }
+        clearFields(of: name, env: &env)
+        for (path, binding) in relativeFields(of: scratch, in: bound, renamedTo: name) {
+            env["\(name).\(path)"] = binding
+        }
+        return true
     }
 
     /// Lowers a struct-valued right-hand side that may be control flow (`if`/`switch`/`{ … }`, or a method call
@@ -77,6 +124,7 @@ extension Verifier {
             bindStructFields(prefix: prefix, from: value, value: lowered, layout: layout, env: &env, ctx: &ctx)
             return lowered
         }
+        clearFields(of: prefix, env: &env)
         let safe = String(prefix.map { $0 == "." ? "_" : $0 })
         for field in layout.fields {
             if let binding = merged[field.name] {
@@ -86,8 +134,6 @@ extension Verifier {
                     smt: ctx.havoc(field.type, prefix: "\(safe)_\(field.name)"),
                     type: field.type
                 )
-            } else {
-                env["\(prefix).\(field.name)"] = nil
             }
         }
         return lowered
@@ -105,6 +151,8 @@ extension Verifier {
         switch expr {
             case .ident(let n): return name(env[n]?.type)
             case .moveExpr(let inner): return evidentStructType(inner, env: env, ctx: ctx)
+            case .call(.ident(let structName), _, _) where ctx.structLayouts[structName] != nil:
+                return structName
             case .call(let callee, _, _):
                 if case .member(.ident(let base), let method) = callee, ctx.functions["\(base).\(method)"] == nil,
                     let owner = resolveStructOwner(name: base, env: env, ctx: ctx)
@@ -165,14 +213,7 @@ extension Verifier {
         env: inout [String: SMTBinding],
         ctx: inout SMTContext
     ) {
-        // Constructor arguments are evaluated against the old `target` fields (`p = P(x: p.y, y: p.x)`), so the
-        // new fields are bound under a temporary name first.
-        let scratch = "__al_assign_\(target)"
-        var bound = env
-        if bindStructConstruction(value, layout: layout, prefix: scratch, env: &bound, ctx: &ctx) {
-            for field in layout.fields { env["\(target).\(field.name)"] = bound["\(scratch).\(field.name)"] }
-            return
-        }
+        if bindConstructedStruct(name: target, value: value, layout: layout, env: &env, ctx: &ctx) { return }
         let lowered = lowerExpr(value, env: env, ctx: &ctx, hint: type)
         bindStructFields(prefix: target, from: value, value: lowered, layout: layout, env: &env, ctx: &ctx)
     }

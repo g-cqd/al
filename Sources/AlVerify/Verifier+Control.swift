@@ -132,11 +132,15 @@ extension Verifier {
         var anyInnerGuard = false
 
         for arm in arms {
+            // Payload bindings (`case .some(let p)`) are new names: unconstrained, and hiding any outer variable
+            // (and its fields) of the same name for the guard and the arm body.
+            var armEnv = env
+            let payloadNames = bindPayloadNames(of: arm, subjectType: subType, env: &armEnv, ctx: &ctx)
             let rawCond = armCondition(
                 arm,
                 subject: subSMT,
                 subType: subType,
-                env: env,
+                env: armEnv,
                 ctx: &ctx
             )
             let cond = nameBool(rawCond, prefix: "arm", ctx: &ctx)
@@ -144,8 +148,13 @@ extension Verifier {
             let expectedGuard: [String] = noPrior == "true" ? [cond] : [noPrior, cond]
             ctx.pathGuard.append(contentsOf: expectedGuard)
             ctx.spanArrays = savedArrays
-            var armEnv = env
             let out = lowerBlockPaths(arm.body, env: &armEnv, ctx: &ctx, targetType: hint)
+            // The payload names end with the arm: the outer variables they hid are unchanged.
+            for name in payloadNames {
+                clearFields(of: name, env: &armEnv)
+                armEnv[name] = env[name]
+                for (key, binding) in env where key.hasPrefix("\(name).") { armEnv[key] = binding }
+            }
             let added = popGuards(to: base, ctx: &ctx)
             if out.fallsThrough {
                 if added != expectedGuard { anyInnerGuard = true }
@@ -193,6 +202,37 @@ extension Verifier {
             ctx.pathGuard.append(nameBool(joined, prefix: "pg", ctx: &ctx))
         }
         return BlockOutcome(value: value, fallsThrough: true)
+    }
+
+    /// Binds each payload name of an arm's enum patterns to a fresh value (of the payload's type when it is a
+    /// scalar) and forgets the fields of any outer variable of that name. Returns the names bound.
+    private static func bindPayloadNames(
+        of arm: SwitchArm,
+        subjectType: AlType,
+        env: inout [String: SMTBinding],
+        ctx: inout SMTContext
+    ) -> [String] {
+        var names: [String] = []
+        for case .enumCase(let caseName, let bindings) in arm.patterns {
+            var payload: AlType?
+            if case .enumType(let enumName) = subjectType.unwrappedSecret {
+                payload = ctx.enumLayouts[enumName]?.case(caseName)?.payloadType
+            }
+            for name in bindings where name != "_" {
+                clearFields(of: name, env: &env)
+                if let payload, bindings.count == 1,
+                    payload.portableBitWidth != nil || payload.unwrappedSecret == .bool
+                {
+                    env[name] = SMTBinding(smt: ctx.havoc(payload, prefix: "payload_\(name)"), type: payload)
+                } else if let payload, bindings.count == 1 {
+                    env[name] = SMTBinding(smt: name, type: payload)
+                } else {
+                    env[name] = nil
+                }
+                names.append(name)
+            }
+        }
+        return names
     }
 
     /// Arm condition; patterns the encoder cannot express (enum cases) become an unconstrained boolean,
