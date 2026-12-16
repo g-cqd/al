@@ -1,0 +1,118 @@
+---
+title: "Structs, Enums, and Protocols"
+summary: "Value semantics, mut self, linear and local structs, payload enums, protocols, generics, and typealias."
+order: 5
+part: "Language Guide"
+---
+
+Data modeling in `al` centers on value-typed `struct`s, deterministic `linear struct` resource owners, exhaustive payload `enum`s, and zero-overhead `protocol` abstractions.
+
+## Value Structs and `mut self`
+
+Regular `struct` values are copied on assignment and passed immutably unless a method declares `mut self` (or a parameter is marked `mut`):
+
+```al
+pub struct SpringState {
+    pub var position: f32
+    pub var velocity: f32
+
+    pub init(position: f32 = 0.0, velocity: f32 = 0.0) {
+        Self(position: position, velocity: velocity)
+    }
+
+    pub fun integrate(mut self, acceleration: f32, dt: f32) {
+        self.velocity = self.velocity + acceleration * dt
+        self.position = self.position + self.velocity * dt
+    }
+}
+```
+
+Nested `mut self` mutations write back through field chains automatically (`outer.inner.integrate(...)`).
+
+## Linear Structs (`linear struct`) & Single-Owner Semantics
+
+Mark resource-owning types as `linear struct` so the compiler statically enforces **exact single consumption** on every control-flow path:
+
+- A linear value cannot be silently dropped, duplicated, overwritten in a `var`, or consumed by a closure that does not own it.
+- Only another `linear struct` may hold a `linear` field.
+- Consuming methods take `move self`.
+- If a `linear struct` declares `pub fun release(move self)` (or `async fun release(move self)`), `al` automatically releases unconsumed bindings in reverse LIFO order on every exit path.
+
+```al
+pub linear struct OwnedBuffer {
+    let address: u64
+    pub let capacity: usize
+
+    pub init(capacity: usize) {
+        let cap: usize = capacity == 0 ? 64 : capacity
+        Self(address: allocateZeroed(cap as u64, stride: 1), capacity: cap)
+    }
+
+    pub fun release(move self) {
+        if self.address != 0 { UnsafeRawBuffer.free(self.address) }
+    }
+}
+```
+
+## Scoped Views (`local struct`)
+
+Use `local struct` for non-escaping stack-bound handles and views (such as arena cursors or borrowed parsers) that must never escape the lexical scope that created them:
+
+```al
+pub local struct ByteCursor {
+    let data: Span<u8>
+    var offset: usize
+
+    pub init(_ data: Span<u8>) {
+        Self(data: data, offset: 0)
+    }
+
+    pub fun remaining(self) -> usize {
+        self.offset <= self.data.count ? (self.data.count - self.offset) : 0
+    }
+}
+```
+
+## Payload Enums & Exhaustive Pattern Matching
+
+`enum` cases can carry typed payloads and methods. `switch` requires every case to be handled (or an explicit `default`):
+
+```al
+pub enum Token {
+    case eof
+    case integer(i64)
+    case slice(usize, usize)
+
+    pub fun isEOF(self) -> bool {
+        switch self {
+            case .eof { true }
+            default { false }
+        }
+    }
+}
+```
+
+Leading-dot syntax (`.eof`, `.integer(42)`) works wherever the expected enum type is known from context.
+
+## Protocols & Generics
+
+Define shared behavioral contracts with `protocol` and parameterize algorithms or containers with generics (`<T>`):
+
+```al
+pub protocol Interpolatable {
+    fun interpolate(self, to target: Self, fraction: f32) -> Self
+}
+
+pub struct Pair<A, B> {
+    pub let first: A
+    pub let second: B
+
+    pub init(_ first: A, _ second: B) {
+        Self(first: first, second: second)
+    }
+}
+```
+
+Generics are monomorphized at compile time — zero boxing, zero virtual dispatch overhead, and full visibility for FormalSAT verification.
+
+Next: [Error Handling](/book/06-error-handling).

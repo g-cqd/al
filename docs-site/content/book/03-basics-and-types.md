@@ -1,0 +1,105 @@
+---
+title: "Basics and Types"
+summary: "Bindings, fixed-width integers, checked vs wrapping arithmetic, floating-point numbers, strings, spans, tuples, and compile-time constants."
+order: 3
+part: "Language Guide"
+---
+
+`al` favors explicit, predictable machine representations. Every type has a well-defined size, alignment, and overflow contract across macOS, iOS, Linux, and WebAssembly.
+
+## Bindings: `let`, `var`, and `static let`
+
+- **`let`** declares an immutable local binding or struct field.
+- **`var`** declares a mutable local binding or struct field.
+- **`pub static let`** (or `private static let`) declares a compile-time constant on a type. Constants are folded directly into LLVM IR and C11 output and surfaced as first-class entries in `al doc`.
+
+```al
+pub struct HttpLimits {
+    /// Maximum header block size in bytes (64 KiB).
+    pub static let maxHeaderBytes: usize = 65_536
+    /// Default keep-alive timeout in milliseconds.
+    pub static let keepAliveMs: u64 = 30_000
+}
+```
+
+Boolean constants built from compile-time `Target` facts (such as `pub static let isApple: bool = Target.os != .linux`) can be used directly in `if` conditions to select platform code at compile time — see [Systems, SIMD & Multi-Target](/book/09-systems-simd-and-targets).
+
+## Fixed-Width Integers
+
+| Type | Width | Range | Notes |
+| --- | --- | --- | --- |
+| `u8`, `u16`, `u32`, `u64` | 8–64 bits | `0 .. 2^N - 1` | Unsigned fixed-width integers |
+| `i8`, `i16`, `i32`, `i64` | 8–64 bits | `-2^(N-1) .. 2^(N-1) - 1` | Two's-complement signed integers |
+| `usize`, `isize` | Pointer width (`Target.pointerBits`) | 32-bit or 64-bit | Used for lengths, offsets, and `Span<T>` indexing |
+
+Integer literals support underscores for readability and decimal, hex (`0x`), binary (`0b`), and octal (`0o`) prefixes:
+
+```al
+let mask: u32 = 0x10_0000
+let flags: u8 = 0b1010_0101
+let perm: u32 = 0o755
+let budget: u64 = 1_000_000
+```
+
+## Checked vs. Wrapping Arithmetic
+
+Standard operators (`+`, `-`, `*`, `/`, `%`) are **checked**: in verified modules, `FormalSAT` must prove that no overflow, underflow, or division by zero can occur.
+
+When modular two's-complement wraparound is intentional (hashes, ring counters, cryptography), use explicit wrapping operators:
+
+| Checked | Wrapping | Semantics |
+| --- | --- | --- |
+| `a + b` | `a +% b` | Addition (wrapping is `mod 2^N`) |
+| `a - b` | `a -% b` | Subtraction (wrapping is `mod 2^N`) |
+| `a * b` | `a *% b` | Multiplication (wrapping is `mod 2^N`) |
+
+```al
+pub fun fnv1aStep(_ hash: u64, byte: u8) -> u64 {
+    (hash ^ (byte as u64)) *% 0x0000_0100_0000_01B3
+}
+```
+
+Implicit lossy conversions are rejected by the type checker. Always convert explicitly with `as`:
+
+```al
+let wide: u64 = 1024
+let narrow: u32 = wide as u32
+```
+
+## Floating-Point Numbers & Booleans
+
+- **`f32`** (IEEE 754 binary32) and **`f64`** (IEEE 754 binary64).
+- Use `al.std.math.float_math` (`FloatMath.sanitize`, `FloatMath.clamp`, `FloatMath.isFinite`) at trust boundaries to defend against `NaN` and `±Inf`.
+- **`bool`** accepts only `true` or `false`. Logical `&&` and `||` strictly require `bool` operands (never integers) and short-circuit left-to-right.
+
+## Strings (`Str`) and Borrowed Slices (`Span<T>`)
+
+- **`Str`** is an immutable UTF-8 string slice (`s.count` gives its byte length). Triple-quoted `"""..."""` literals support multi-line text.
+- **`Span<T>`** is a zero-allocation borrowed view `(pointer, count)` over contiguous memory with bounds-checked indexing (`xs[i]`, `xs.count`).
+
+```al
+pub fun sumBytes(_ data: Span<u8>) -> u64 {
+    var acc: u64 = 0
+    for i in 0..data.count {
+        acc = acc +% (data[i] as u64)
+    }
+    acc
+}
+```
+
+## Tuples & `typealias`
+
+Group lightweight multiple return values with tuples, or name domain types with `typealias`:
+
+```al
+pub typealias PixelCoord = i32
+
+pub fun divRem(_ a: u64, by b: u64) -> (u64, u64)
+spec {
+    requires b != 0
+} {
+    (a / b, a % b)
+}
+```
+
+Next: [Control Flow and Functions](/book/04-control-flow-and-functions).
