@@ -435,7 +435,7 @@ extension Verifier {
         ctx.enclosingType = prevEnc
     }
 
-    private static func resolveCalleeKey(callee: Expr, ctx: SMTContext) -> String? {
+    static func resolveCalleeKey(callee: Expr, ctx: SMTContext) -> String? {
         if case .ident(let fnName) = callee {
             if let enc = ctx.enclosingType, ctx.functions["\(enc).\(fnName)"] != nil {
                 return "\(enc).\(fnName)"

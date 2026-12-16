@@ -348,4 +348,162 @@ struct StructFieldSoundnessTests {
         #expect(result.refuted == ["frameLie", "nestedLie"], "refuted: \(result.refuted.sorted())")
         #expect(result.proven.contains("frameTrue"))
     }
+
+    @Test("Struct values from if/switch/block/method right-hand sides, shadowing, and struct-typed field assignment")
+    func controlFlowRightHandSides() throws {
+        let source = """
+            proven mod probe.r21
+            pub struct Box {
+                pub var x: u64
+                pub init(_ x: u64)
+                spec {
+                    effects no_alloc, no_recursion
+                } {
+                    Self(x: x)
+                }
+                pub fun doubled(self) -> Box
+                spec {
+                    effects no_alloc, no_recursion
+                } {
+                    Box(self.x *% 2)
+                }
+            }
+            pub struct Inner {
+                pub var v: u64
+            }
+            pub struct Outer {
+                pub var inner: Inner
+                pub var tag: u64
+            }
+            pub fun ifAssignLie(_ c: bool) -> u64
+            spec {
+                effects no_alloc, no_recursion
+                ensures result == 10
+            } {
+                var p: Box = Box(10)
+                p = if c { Box(99) } else { Box(88) }
+                p.x
+            }
+            pub fun switchAssignLie(_ k: u64) -> u64
+            spec {
+                effects no_alloc, no_recursion
+                ensures result == 10
+            } {
+                var p: Box = Box(10)
+                p = switch k {
+                    case 0 { Box(99) }
+                    default { Box(88) }
+                }
+                p.x
+            }
+            pub fun blockAssignLie() -> u64
+            spec {
+                effects no_alloc, no_recursion
+                ensures result == 10
+            } {
+                var p: Box = Box(10)
+                p = { Box(99) }
+                p.x
+            }
+            pub fun shadowLie(_ c: bool) -> u64
+            spec {
+                effects no_alloc, no_recursion
+                ensures result == 10
+            } {
+                let p: Box = Box(10)
+                let q: u64 = {
+                    let p: Box = if c { Box(99) } else { Box(88) }
+                    p.x
+                }
+                q
+            }
+            pub fun untypedShadowLie(_ other: Box) -> u64
+            spec {
+                effects no_alloc, no_recursion
+                ensures result == 10
+            } {
+                let p: Box = Box(10)
+                let q: u64 = {
+                    let p = other
+                    p.x
+                }
+                q
+            }
+            pub fun methodAssignLie() -> u64
+            spec {
+                effects no_alloc, no_recursion
+                ensures result == 10
+            } {
+                var p: Box = Box(10)
+                p = p.doubled()
+                p.x
+            }
+            pub fun nestedAssignLie() -> u64
+            spec {
+                effects no_alloc, no_recursion
+                ensures result == 1
+            } {
+                var o: Outer = Outer(inner: Inner(v: 1), tag: 0)
+                o.inner = Inner(v: 99)
+                o.inner.v
+            }
+            pub fun resultPollutionLie(_ c: bool, _ other: Box) -> Box
+            spec {
+                effects no_alloc, no_recursion
+                ensures result.x == 99
+            } {
+                var p: Box = Box(10)
+                p = if c { Box(99) } else { Box(99) }
+                other
+            }
+            pub fun ifAssignTrue(_ c: bool) -> u64
+            spec {
+                effects no_alloc, no_recursion
+                ensures result == 99 || result == 88
+            } {
+                var p: Box = Box(10)
+                p = if c { Box(99) } else { Box(88) }
+                p.x
+            }
+            pub fun methodAssignTrue() -> u64
+            spec {
+                effects no_alloc, no_recursion
+                ensures result == 20
+            } {
+                var p: Box = Box(10)
+                p = p.doubled()
+                p.x
+            }
+            pub fun nestedAssignTrue() -> u64
+            spec {
+                effects no_alloc, no_recursion
+                ensures result == 99
+            } {
+                var o: Outer = Outer(inner: Inner(v: 1), tag: 0)
+                o.inner = Inner(v: 99)
+                o.inner.v
+            }
+            pub fun branchKeepsOld(_ c: bool) -> u64
+            spec {
+                effects no_alloc, no_recursion
+                ensures result == 11 || result == 10
+            } {
+                var p: Box = Box(10)
+                p = if c { Box(p.x + 1) } else { p }
+                p.x
+            }
+            """
+        let result = try verdicts(source)
+        #expect(
+            result.refuted == [
+                "ifAssignLie", "switchAssignLie", "blockAssignLie", "shadowLie", "untypedShadowLie", "methodAssignLie",
+                "nestedAssignLie", "resultPollutionLie"
+            ],
+            "refuted: \(result.refuted.sorted())"
+        )
+        #expect(
+            result.proven.isSuperset(of: ["ifAssignTrue", "methodAssignTrue", "nestedAssignTrue", "branchKeepsOld"]),
+            "proven: \(result.proven.sorted())"
+        )
+    }
 }

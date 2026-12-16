@@ -272,7 +272,9 @@ extension Verifier {
                 }
                 if bindBufAllocation(name: name, val: val, env: &env, ctx: &ctx) { return nil }
                 if bindSliceBinding(name: name, tyExpr: tyExpr, val: val, env: &env, ctx: &ctx) { return nil }
-                if case .named(let sName, _) = tyExpr,
+                let annotated: String? = if case .named(let n, _) = tyExpr { n } else { nil }
+                let untyped = tyExpr == nil ? evidentStructType(val, env: env, ctx: ctx) : nil
+                if let sName = annotated ?? untyped,
                     let layout = ctx.structLayouts[sName]
                 {
                     let structTy: AlType = .structType(sName)
@@ -372,6 +374,18 @@ extension Verifier {
             return
         }
         let key = "\(target).\(field)"
+        // A struct-typed field: every nested `target.field.<f>` binding is replaced.
+        if op == .set, let layout = structFieldLayout(target: target, path: field, env: env, ctx: ctx) {
+            assignStructValue(
+                target: key,
+                value: val,
+                type: .structType(layout.name),
+                layout: layout,
+                env: &env,
+                ctx: &ctx
+            )
+            return
+        }
         let binding = env[key]
         let varType = binding?.type ?? inferExprType(val, env: env, hint: targetType)
         let rhsSMT = lowerCoercedExpr(val, env: env, ctx: &ctx, targetType: varType)

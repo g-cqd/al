@@ -54,6 +54,89 @@ extension Verifier {
         for field in layout.fields { env["\(prefix).\(field.name)"] = rebound[field.name] }
     }
 
+    /// Lowers a struct-valued right-hand side that may be control flow (`if`/`switch`/`{ … }`, or a method call
+    /// with write-back) and binds EVERY `prefix.<field>` to the value's fields. Each branch block binds the fields
+    /// of its value as `result.<field>` and the branches are merged, so the merged `result.<field>` are the
+    /// fields of the whole expression; the enclosing function's own `result.<field>` are set aside meanwhile.
+    static func lowerStructValue(
+        _ value: Expr,
+        into prefix: String,
+        type: AlType,
+        layout: StructLayout,
+        env: inout [String: SMTBinding],
+        ctx: inout SMTContext
+    ) -> String {
+        let enclosingResult = env.filter { $0.key.hasPrefix("result.") }
+        for key in enclosingResult.keys { env[key] = nil }
+        let lowered = lowerValueControl(value, env: &env, ctx: &ctx, hint: type).value
+        var merged: [String: SMTBinding] = [:]
+        for field in layout.fields { merged[field.name] = env["result.\(field.name)"] }
+        for key in env.keys where key.hasPrefix("result.") { env[key] = nil }
+        for (key, binding) in enclosingResult { env[key] = binding }
+        guard yieldsThroughNestedBlocks(value) else {
+            bindStructFields(prefix: prefix, from: value, value: lowered, layout: layout, env: &env, ctx: &ctx)
+            return lowered
+        }
+        let safe = String(prefix.map { $0 == "." ? "_" : $0 })
+        for field in layout.fields {
+            if let binding = merged[field.name] {
+                env["\(prefix).\(field.name)"] = binding
+            } else if field.type.portableBitWidth != nil || field.type.unwrappedSecret == .bool {
+                env["\(prefix).\(field.name)"] = SMTBinding(
+                    smt: ctx.havoc(field.type, prefix: "\(safe)_\(field.name)"),
+                    type: field.type
+                )
+            } else {
+                env["\(prefix).\(field.name)"] = nil
+            }
+        }
+        return lowered
+    }
+
+    /// The struct type a value evidently has: a struct variable, a call to a function or method returning a
+    /// struct, or control flow whose first branch does. Used for bindings without a type annotation.
+    static func evidentStructType(_ expr: Expr, env: [String: SMTBinding], ctx: SMTContext) -> String? {
+        func name(_ type: AlType?) -> String? {
+            switch type?.unwrappedSecret {
+                case .structType(let n), .linear(let n): ctx.structLayouts[n] != nil ? n : nil
+                default: nil
+            }
+        }
+        switch expr {
+            case .ident(let n): return name(env[n]?.type)
+            case .moveExpr(let inner): return evidentStructType(inner, env: env, ctx: ctx)
+            case .call(let callee, _, _):
+                if case .member(.ident(let base), let method) = callee, ctx.functions["\(base).\(method)"] == nil,
+                    let owner = resolveStructOwner(name: base, env: env, ctx: ctx)
+                {
+                    return name(ctx.functions["\(owner).\(method)"]?.sig.returnType)
+                }
+                return resolveCalleeKey(callee: callee, ctx: ctx).flatMap { name(ctx.functions[$0]?.sig.returnType) }
+            case .ifExpr(_, let thenBranch, _):
+                return thenBranch.trailingExpr.flatMap { evidentStructType($0, env: env, ctx: ctx) }
+            case .switchExpr(_, let arms):
+                return arms.first?.body.trailingExpr.flatMap { evidentStructType($0, env: env, ctx: ctx) }
+            case .block(let block):
+                return block.trailingExpr.flatMap { evidentStructType($0, env: env, ctx: ctx) }
+            default:
+                return nil
+        }
+    }
+
+    /// The layout of the struct-typed field `target.<path>`, when it is one.
+    static func structFieldLayout(target: String, path: String, env: [String: SMTBinding], ctx: SMTContext)
+        -> StructLayout?
+    {
+        guard var owner = resolveStructOwner(name: target, env: env, ctx: ctx) else { return nil }
+        for field in path.split(separator: ".").map(String.init) {
+            switch ctx.structLayouts[owner]?.field(field)?.type.unwrappedSecret {
+                case .structType(let n), .linear(let n): owner = n
+                default: return nil
+            }
+        }
+        return ctx.structLayouts[owner]
+    }
+
     /// `p`, `move p`, `a.b`: the variable or member path a struct-valued expression names.
     private static func structValuePath(_ expr: Expr) -> String? {
         switch expr {

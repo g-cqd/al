@@ -157,25 +157,49 @@ extension Verifier {
                 lowerBindingStmt(stmt, name: name, val: val, env: &env, ctx: &ctx, targetType: targetType)
                 return nil
             case .assign(let target, let op, let val) where isControlOrCall(val, env: env, ctx: ctx):
-                guard let prev = env[target] else {
-                    _ = lowerValueControl(val, env: &env, ctx: &ctx, hint: .i32)
-                    return nil
-                }
-                let rhs = lowerValueControl(val, env: &env, ctx: &ctx, hint: prev.type).value
-                emitAssignOverflowCheck(op: op, lhs: prev.smt, rhs: rhs, type: prev.type, ctx: &ctx)
-                bindFresh(
-                    target,
-                    smt: lowerAssignOp(op, lhs: prev.smt, rhs: rhs),
-                    type: prev.type,
-                    env: &env,
-                    ctx: &ctx
-                )
+                lowerControlAssign(target: target, op: op, value: val, env: &env, ctx: &ctx)
                 return nil
             default:
                 _ = lowerStmt(stmt, env: &env, ctx: &ctx, targetType: targetType)
                 havocStmtEffects(stmt, env: &env, ctx: &ctx)
                 return nil
         }
+    }
+
+    /// `target = <if/switch/block or mutating method call>`: the right-hand side is lowered with write-back.
+    private static func lowerControlAssign(
+        target: String,
+        op: AssignOp,
+        value val: Expr,
+        env: inout [String: SMTBinding],
+        ctx: inout SMTContext
+    ) {
+        guard let prev = env[target] else {
+            _ = lowerValueControl(val, env: &env, ctx: &ctx, hint: .i32)
+            return
+        }
+        if case .structType(let sName) = prev.type.unwrappedSecret, let layout = ctx.structLayouts[sName] {
+            let value = lowerStructValue(
+                val,
+                into: target,
+                type: prev.type,
+                layout: layout,
+                env: &env,
+                ctx: &ctx
+            )
+            bindFresh(target, smt: value, type: prev.type, env: &env, ctx: &ctx)
+            return
+        }
+        let rhs = lowerValueControl(val, env: &env, ctx: &ctx, hint: prev.type).value
+        emitAssignOverflowCheck(op: op, lhs: prev.smt, rhs: rhs, type: prev.type, ctx: &ctx)
+        bindFresh(
+            target,
+            smt: lowerAssignOp(op, lhs: prev.smt, rhs: rhs),
+            type: prev.type,
+            env: &env,
+            ctx: &ctx
+        )
+        return
     }
 
     private static func lowerBindingStmt(
@@ -198,6 +222,17 @@ extension Verifier {
                 ty = tyExpr.map(resolveScalarType) ?? inferExprType(val, env: env, hint: targetType)
             default:
                 ty = targetType
+        }
+        // A struct value: bind every field, so nothing of an outer variable of the same name survives.
+        let structName: String? =
+            if case .structType(let n) = ty.unwrappedSecret, ctx.structLayouts[n] != nil { n } else {
+                evidentStructType(val, env: env, ctx: ctx)
+            }
+        if let structName, let layout = ctx.structLayouts[structName] {
+            let structType: AlType = .structType(structName)
+            let value = lowerStructValue(val, into: name, type: structType, layout: layout, env: &env, ctx: &ctx)
+            bindFresh(name, smt: value, type: structType, env: &env, ctx: &ctx)
+            return
         }
         let value = lowerValueControl(val, env: &env, ctx: &ctx, hint: ty).value
         bindFresh(name, smt: value, type: ty, env: &env, ctx: &ctx)
