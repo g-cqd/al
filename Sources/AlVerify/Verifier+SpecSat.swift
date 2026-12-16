@@ -3,6 +3,9 @@ public import AlParse
 internal import FormalSAT
 internal import FormalSupport
 
+internal import Foundation
+internal import Synchronization
+
 /// Spec satisfiability: a contract that no input and result can meet is a bug in the contract, and an unsound
 /// one when the function is native or otherwise trusted, because callers assume its `ensures`, and every
 /// obligation after such a call is then vacuously proven.
@@ -60,17 +63,41 @@ extension Verifier {
         return out
     }
 
+    private struct SpecCandidate {
+        let name: String
+        let owner: String?
+        let fn: FunctionDecl
+        let sig: FunctionSignature
+    }
+
     /// Contradictory contracts among the functions `verify` is about to check, keyed by qualified name.
     static func specContradictions(
         of items: [(qualified: String, enclosing: String?, fn: FunctionDecl)],
         in checked: CheckedModule
     ) -> [String: SpecContradiction] {
+        let candidates = items.compactMap { item -> SpecCandidate? in
+            guard let spec = item.fn.spec, !spec.requires.isEmpty || !spec.ensures.isEmpty,
+                let sig = checked.functionTypes[item.qualified]
+            else { return nil }
+            return SpecCandidate(name: item.qualified, owner: item.enclosing, fn: item.fn, sig: sig)
+        }
+        if candidates.isEmpty { return [:] }
+        if candidates.count == 1 {
+            let c = candidates[0]
+            guard let kind = specContradiction(of: c.fn, sig: c.sig, enclosingType: c.owner) else { return [:] }
+            return [c.name: kind]
+        }
+        let slots = Mutex<[SpecContradiction?]>(Array(repeating: nil, count: candidates.count))
+        DispatchQueue.concurrentPerform(iterations: candidates.count) { idx in
+            let c = candidates[idx]
+            if let kind = specContradiction(of: c.fn, sig: c.sig, enclosingType: c.owner) {
+                slots.withLock { $0[idx] = kind }
+            }
+        }
+        let results = slots.withLock { $0 }
         var out: [String: SpecContradiction] = [:]
-        for item in items {
-            guard let sig = checked.functionTypes[item.qualified],
-                let kind = specContradiction(of: item.fn, sig: sig, enclosingType: item.enclosing)
-            else { continue }
-            out[item.qualified] = kind
+        for (idx, kind) in results.enumerated() {
+            if let kind { out[candidates[idx].name] = kind }
         }
         return out
     }
@@ -106,8 +133,6 @@ extension Verifier {
         if !ctx.decls.isEmpty { script += ctx.decls.joined(separator: "\n") + "\n" }
         if !ctx.assumptions.isEmpty { script += ctx.assumptions.joined(separator: "\n") + "\n" }
         script += "(assert \(conjunction))\n(check-sat)\n"
-        var budget = Budget()
-        guard let results = try? SMTSolver.run(source: script, budget: &budget) else { return false }
-        return results.first == .unsat
+        return isScriptUnsatisfiable(script)
     }
 }

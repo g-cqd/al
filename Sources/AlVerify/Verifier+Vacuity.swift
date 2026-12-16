@@ -19,8 +19,17 @@ extension Verifier {
     static func vacuityFailure(ctx: SMTContext, requiresEnd: Int, hasRequires: Bool) -> String? {
         if hasRequires {
             let atEntry = Array(ctx.assumptions.prefix(requiresEnd))
-            if isUnsatisfiable(SlicedContext(decls: ctx.decls, assumptions: atEntry, usesArrays: ctx.usesArrays)) {
-                return "requires_unsatisfiable"
+            if !atEntry.isEmpty {
+                // Slice declarations down to only those referenced by the entry `requires` assertions so
+                // hundreds of function-body declarations and unrelated array sorts never bloat the SAT check.
+                let sliceIdx = SliceIndex(decls: ctx.decls, assumptions: atEntry)
+                let reqSliced = sliceIdx.slice(
+                    negatedFormula: atEntry.joined(separator: " "),
+                    assumptionPrefix: atEntry.count
+                )
+                if isUnsatisfiable(reqSliced) {
+                    return "requires_unsatisfiable"
+                }
             }
         }
         for probe in ctx.satisfiabilityProbes {
@@ -35,14 +44,30 @@ extension Verifier {
         return nil
     }
 
+    /// Returns `true` iff `script` is proven `.unsat`. Proven-satisfiable (`.sat`) scripts are cached in
+    /// `ProofCache.shared` under a domain-separated `::sat-ok::` key so repeated warm checks across modules
+    /// avoid redundant SAT solves; `.unsat` and undecided/timeout outcomes are never cached.
+    static func isScriptUnsatisfiable(_ script: String) -> Bool {
+        let digest = ProofCache.sha256Hex(script)
+        let cacheKey = "\(ProofCache.schemaVersion)::sat-ok::\(script.utf8.count)::\(digest)"
+        if ProofCache.shared.lookup(cacheKey) == .proven { return false }
+        var budget = Budget()
+        guard let results = try? SMTSolver.run(source: script, budget: &budget), let first = results.first else {
+            return false
+        }
+        if first == .sat {
+            ProofCache.shared.store(.proven, for: cacheKey)
+            return false
+        }
+        return first == .unsat
+    }
+
     private static func isUnsatisfiable(_ context: SlicedContext, asserting formula: String = "true") -> Bool {
         var script = context.usesArrays ? "(set-logic QF_ABV)\n" : "(set-logic QF_BV)\n"
         if !context.decls.isEmpty { script += context.decls.joined(separator: "\n") + "\n" }
         if !context.assumptions.isEmpty { script += context.assumptions.joined(separator: "\n") + "\n" }
         script += "(assert \(formula))\n(check-sat)\n"
-        var budget = Budget()
-        guard let results = try? SMTSolver.run(source: script, budget: &budget) else { return false }
-        return results.first == .unsat
+        return isScriptUnsatisfiable(script)
     }
 }
 
