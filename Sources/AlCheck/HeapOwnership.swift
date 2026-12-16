@@ -249,6 +249,10 @@ extension HeapOwnership {
                 guard walkExpr(inner) else { return false }
                 leaveByError(fallsThrough: true)
                 return true
+            case .call(.ident("require"), _, let args) where functionName.hasPrefix("test "):
+                guard args.allSatisfy({ walkExpr($0.value) }) else { return false }
+                leaveFunction(thrown: false)
+                return true
             default:
                 return walkChildren(of: expr)
         }

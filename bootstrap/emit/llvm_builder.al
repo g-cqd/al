@@ -36,9 +36,10 @@ pub struct LlvmBuilder {
             bst[30] = 0
         }
         if bst.count >= 32 { bst[31] = 0 }
-        if bst.count >= 77 {
+        if bst.count >= 78 {
             bst[75] = 0
             bst[76] = 0
+            bst[77] = 0
         }
     }
 

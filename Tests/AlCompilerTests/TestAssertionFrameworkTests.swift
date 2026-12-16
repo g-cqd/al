@@ -225,6 +225,88 @@ struct TestAssertionFrameworkTests {
         }
     }
 
+    @Test("require inside defer preserves outer defers and rejects unguarded linear or heap values")
+    func requireRespectsOuterDefersAndLinearOwnership() throws {
+        // RT-53 HIGH-1a: require(false) inside an inner defer must still run all outer defers (zero heap leak!)
+        let deferSrc = """
+            mod rt53_require_in_defer
+
+            test "require in inner defer still frees outer defer allocation" {
+                let p: u64 = unsafe { UnsafeRawBuffer.alloc(64) }
+                defer { unsafe { UnsafeRawBuffer.free(p) } }
+                defer {
+                    require(1 == 2, "inner defer require")
+                    expect(1 == 3, "should not run after inner require")
+                }
+                expect(true)
+            }
+            """
+        let deferChecked = try checkSource(deferSrc)
+        #expect(deferChecked.isValid, "diagnostics: \(deferChecked.diagnostics)")
+        for timeout: Int? in [nil, 5000] {
+            let outcomes = try AlTestRunner.runTests(deferChecked, timeoutMs: timeout, checkLeaks: true)
+            #expect(outcomes.count == 1)
+            #expect(outcomes[0].passed == false)
+            let msg = try #require(outcomes[0].failureMessage)
+            #expect(msg.contains("inner defer require"), "msg: \(msg)")
+            #expect(!msg.contains("should not run"), "inner defer continued after require: \(msg)")
+            #expect(!msg.contains("heap leak detected"), "outer defer was skipped (leaked!): \(msg)")
+        }
+
+        // RT-53 HIGH-1b: require before unconsumed manual linear value or unfreed heap span is rejected at check time
+        let linearLeak = try checkSource(
+            """
+            mod rt53_linear_require
+            linear struct Tok {
+                let id: i64
+                fun destroy(move self) -> void {}
+            }
+            test "unguarded linear before require" {
+                let t: Tok = Tok(id: 1)
+                require(1 == 2)
+                t.destroy()
+            }
+            """
+        )
+        #expect(!linearLeak.isValid, "expected linear leak diagnostic before require")
+        #expect(linearLeak.diagnostics.contains { $0.message.contains("linear value 't' is leaked") })
+
+        let heapLeak = try checkSource(
+            """
+            mod rt53_heap_require
+            test "unguarded heap span before require" {
+                let b: Span<u8> = Span<u8>.allocate(count: 8)
+                require(1 == 2)
+                b.deallocate()
+            }
+            """
+        )
+        #expect(!heapLeak.isValid, "expected heap-ownership diagnostic before require")
+        #expect(heapLeak.diagnostics.contains { $0.code == "heap-ownership" })
+
+        // Guarding with defer makes both linear and heap spans valid!
+        let guarded = try checkSource(
+            """
+            mod rt53_guarded_require
+            linear struct Tok {
+                let id: i64
+                fun destroy(move self) -> void {}
+            }
+            test "defer-guarded linear and heap before require" {
+                let t: Tok = Tok(id: 1)
+                defer { t.destroy() }
+                let b: Span<u8> = Span<u8>.allocate(count: 8)
+                defer { b.deallocate() }
+                require(1 == 2, "safe abort")
+            }
+            """
+        )
+        #expect(guarded.isValid, "diagnostics: \(guarded.diagnostics)")
+        let guardedOutcomes = try AlTestRunner.runTests(guarded, checkLeaks: true)
+        #expect(guardedOutcomes.count == 1 && !guardedOutcomes[0].passed)
+        #expect(guardedOutcomes[0].failureMessage?.contains("heap leak") == false)
+    }
+
     @Test("std/testing/expect.al passes check, verify, and all native tests")
     func stdTestingExpectModulePasses() throws {
         let path = URL(fileURLWithPath: #filePath)

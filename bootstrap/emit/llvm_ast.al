@@ -462,9 +462,15 @@ pub struct LlvmAstLower {
             let isOnErr: bool = (enc & 0x8000_0000) != 0
             if !isOnErr || isError {
                 let savedDepth: u32 = bst[32]
+                let savedDeferExit: u32 = bst[77]
+                let lDeferDone: u32 = LlvmBuilder.nextLabel(mut bst)
                 bst[32] = idx
+                bst[77] = lDeferDone +% 1
                 LlvmAstLower.lowerBlock(src, tokens, ast, extra, syms, mut lvars, enc & 0x7FFF_FFFF, tailReturn: false, mut ir, mut bst, mut cpool)
+                if bst[3] == 0 { LlvmBuilder.br(mut ir, mut bst, to: lDeferDone) }
+                LlvmBuilder.label(mut ir, mut bst, lDeferDone)
                 bst[32] = savedDepth
+                bst[77] = savedDeferExit
             }
         }
         bst[58] = savedTryCnt
@@ -599,6 +605,46 @@ pub struct LlvmAstLower {
         LlvmAstLower.emitTestReturn(v, isVoidVal: false, expected: returnType, mut ir, mut bst)
     }
 
+    private fun isRequireAssertionCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, exprN: u32, _ bst: Span<u32>) -> bool {
+        if bst.count < 78 || bst[75] == 0 || AstArena.nodeKind(ast, exprN) != AstKind.call() { return false }
+        let callee: u32 = AstArena.nodeA(ast, exprN)
+        if AstArena.nodeKind(ast, callee) != AstKind.ident() { return false }
+        let tokIdx: u32 = AstArena.nodeToken(ast, callee)
+        if !AstArena.tokenIsWord(src, tokens[tokIdx as usize], 0x65726975716572, len: 7) { return false }
+        SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: tokIdx)) == 0xFFFF_FFFF
+    }
+
+    private fun lowerRequireStatement(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, mut lvars: Span<u64>, exprN: u32, tailReturn: bool,
+        mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
+    ) {
+        let argc: usize = AstArena.nodeAux(ast, exprN) as usize
+        let argOff: usize = AstArena.nodeB(ast, exprN) as usize
+        if argc == 0 || argOff >= extra.count { return }
+        bst[76] = 1
+        let condExpr: u32 = AstArena.nodeA(ast, extra[argOff])
+        let condRaw: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, condExpr, mut ir, mut bst, mut cpool)
+        let condVal: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, condRaw, to: LlvmTy.i1())
+        let lOk: u32 = LlvmBuilder.nextLabel(mut bst)
+        let lFail: u32 = LlvmBuilder.nextLabel(mut bst)
+        LlvmBuilder.conditionBranch(mut ir, mut bst, condVal, thenL: lOk, elseL: lFail)
+        LlvmBuilder.label(mut ir, mut bst, lFail)
+        LlvmBuilder.store(mut ir, mut bst, LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i1(), 1), into: LlvmVal(reg: bst[75], ty: LlvmTy.pointerType()), ty: LlvmTy.i1())
+        if bst[77] != 0 {
+            LlvmBuilder.br(mut ir, mut bst, to: bst[77] -% 1)
+        } else {
+            LlvmAstLower.runDefers(src, tokens, ast, extra, syms, mut lvars, fromDepth: 0, isError: false, mut ir, mut bst, mut cpool)
+            LlvmBuilder.ret(mut ir, mut bst, LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i1(), 0), expected: LlvmTy.i1())
+        }
+        LlvmBuilder.label(mut ir, mut bst, lOk)
+        if tailReturn && bst[3] == 0 {
+            LlvmAstLower.flushTryDefers(src, tokens, ast, extra, syms, mut lvars, mut ir, mut bst, mut cpool)
+            LlvmAstLower.runDefers(src, tokens, ast, extra, syms, mut lvars, fromDepth: 0, isError: false, mut ir, mut bst, mut cpool)
+            LlvmAstLower.emitTestReturn(LlvmVal(reg: 0, ty: LlvmTy.voidType()), isVoidVal: true, expected: LlvmTy.i1(), mut ir, mut bst)
+        }
+    }
+
     /// Lowers one AST statement (exported for `LlvmBinEmit.lowerParamTest`).
     pub fun lowerStatement(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, mut lvars: Span<u64>, _ node: u32, tailReturn: bool, mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>) {
         if bst[3] != 0 { return }
@@ -609,6 +655,10 @@ pub struct LlvmAstLower {
             case 19 { LlvmAstLower.lowerReturn(src, tokens, ast, extra, syms, mut lvars, rv: AstArena.nodeA(ast, node), returnType: returnType, mut ir, mut bst, mut cpool) }
             case 22 {
                 let exprN: u32 = AstArena.nodeA(ast, node)
+                if LlvmAstLower.isRequireAssertionCall(src, tokens, ast, syms, exprN: exprN, bst) {
+                    LlvmAstLower.lowerRequireStatement(src, tokens, ast, extra, syms, mut lvars, exprN: exprN, tailReturn: tailReturn, mut ir, mut bst, mut cpool)
+                    return
+                }
                 let v: LlvmVal = tailReturn
                     ? LlvmExprLower.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: exprN, ty: returnType, mut ir, mut bst, mut cpool)
                     : LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, exprN, mut ir, mut bst, mut cpool)

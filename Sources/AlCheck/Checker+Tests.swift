@@ -167,6 +167,9 @@ extension Checker {
                 )
             }
         }
+        if name == "require" {
+            verifyLinearExitSafety(isErrorExit: false, returningName: nil, ctx: &ctx)
+        }
         return .void
     }
 

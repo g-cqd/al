@@ -86,7 +86,7 @@ extension LLVMEmitter {
             ir.label(failLbl)
             emitComparisonFailureCall(headSym: headSym, notePtr: notePtr, info: cmpInfo, into: &ir)
             if isRequire {
-                emitReturnSuccess(value: "false", into: &ir)
+                emitRequireAbort(into: &ir)
             } else {
                 ir.emitTerminator("br label %\(okLbl)")
             }
@@ -102,11 +102,20 @@ extension LLVMEmitter {
         ir.label(failLbl)
         ir.emit("call void @__al_test_record_note(ptr \(headSym), ptr \(notePtr))")
         if isRequire {
-            emitReturnSuccess(value: "false", into: &ir)
+            emitRequireAbort(into: &ir)
         } else {
             ir.emitTerminator("br label %\(okLbl)")
         }
         ir.label(okLbl)
+    }
+
+    private static func emitRequireAbort(into ir: inout IRBuilder) {
+        if let deferTarget = ir.deferReturnTargets.last {
+            emitActiveDefers(fromDepth: deferTarget.deferDepth, isErrorPath: false, retType: .void, into: &ir)
+            ir.emitTerminator("br label %\(deferTarget.label)")
+            return
+        }
+        emitReturnSuccess(value: "false", into: &ir)
     }
 
     private enum CompareFormatKind {
