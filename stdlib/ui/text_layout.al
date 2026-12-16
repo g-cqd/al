@@ -17,13 +17,19 @@ pub struct UTF8Scalar {
 pub struct UTF8Decoder {
     private fun isCont(_ b: u32) -> bool { (b & 0xC0) == 0x80 }
 
+    private fun isValid3(_ cp: u32) -> bool { cp >= 0x0800 && (cp < 0xD800 || cp > 0xDFFF) }
+
+    private fun decode3(_ b0: u32, _ b1: u32, _ b2: u32) -> UTF8Scalar {
+        if !UTF8Decoder.isCont(b1) || !UTF8Decoder.isCont(b2) { return UTF8Scalar(codePoint: 0xFFFD, byteLength: 1) }
+        let cp: u32 = ((b0 & 0x0F) << 12) | ((b1 & 0x3F) << 6) | (b2 & 0x3F)
+        UTF8Decoder.isValid3(cp) ? UTF8Scalar(codePoint: cp, byteLength: 3) : UTF8Scalar(codePoint: 0xFFFD, byteLength: 1)
+    }
+
     private fun decode3Or4(_ b0: u32, _ b1: u32, _ b2: u32, _ b3: u32, avail: u32) -> UTF8Scalar {
-        if avail >= 3 && b0 >= 0xE0 && b0 <= 0xEF && UTF8Decoder.isCont(b1) && UTF8Decoder.isCont(b2) {
-            return UTF8Scalar(codePoint: ((b0 & 0x0F) << 12) | ((b1 & 0x3F) << 6) | (b2 & 0x3F), byteLength: 3)
-        }
+        if avail >= 3 && b0 >= 0xE0 && b0 <= 0xEF { return UTF8Decoder.decode3(b0, b1, b2) }
         if avail >= 4 && b0 >= 0xF0 && b0 <= 0xF4 && UTF8Decoder.isCont(b1) && UTF8Decoder.isCont(b2) && UTF8Decoder.isCont(b3) {
             let cp: u32 = ((b0 & 0x07) << 18) | ((b1 & 0x3F) << 12) | ((b2 & 0x3F) << 6) | (b3 & 0x3F)
-            return UTF8Scalar(codePoint: cp, byteLength: 4)
+            if cp >= 0x1_0000 && cp <= 0x10_FFFF { return UTF8Scalar(codePoint: cp, byteLength: 4) }
         }
         UTF8Scalar(codePoint: 0xFFFD, byteLength: 1)
     }
@@ -234,9 +240,8 @@ pub struct TextLayout {
 suite "Pure-al CoreText TextLayout (UTF-8, OpenType GPOS Kerning, Caret Hit-Test & Wrapping)" {
     throws test "measures UTF-8 with GPOS kerning, computes caret offsets, and wraps multi-line paragraphs" {
         let data: FontData = try FontCatalog.load(.system)
-        defer { data.release() }
-        let face: FontFace = try FontFace.parse(data)
-        let atlas: FontAtlas = FontAtlas(face, width: 1024, height: 1024)
+        let face: FontFace = try FontFace.parse(move data)
+        let atlas: FontAtlas = FontAtlas(move face, width: 1024, height: 1024)
         defer { atlas.release() }
         let sample: Span<u8> = "Pure-al CoreFont — café & résumé → 42 × 7 ÷ 2"
         let totalW: f32 = TextLayout.measureWidth(atlas, sample, fontSize: 20.0)

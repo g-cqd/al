@@ -198,6 +198,16 @@ pub struct View {
         self
     }
 
+    /// Marks this view's corner radius as concentric (`R_inner = max(minRadius, R_outer - inset)`),
+    /// automatically propagated during layout from BOTH enclosing tree ancestors AND underlying `ZStack`/overlay layers.
+    pub fun concentric(self, minRadius: f32 = 0.0) -> View {
+        let header: u64 = UISceneStore.activeHeader()
+        if self.isLive(header) {
+            UISceneStore.storeF32(header, self.index, UIColumn.cornerRadius(), ViewUtil.sanitizeExtent(minRadius))
+        }
+        self.setFlag(bit: 32, enabled: true)
+    }
+
     /// Crisp analytical SDF border stroke (`rgba`, `width` in points).
     pub fun border(self, _ rgba: u32, width: f32 = 1.0) -> View {
         let header: u64 = UISceneStore.activeHeader()

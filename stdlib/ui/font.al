@@ -6,8 +6,10 @@ mod al.std.ui.font
 
 use al.std.ui.font_io
 
-/// Parsed OpenType / TrueType (`sfnt`) font face (value handle over a `FontData` mapping).
-pub struct FontFace {
+native fun munmap(_ addr: u64, _ len: usize) -> i32
+
+/// Parsed OpenType / TrueType (`sfnt`) font face (`linear struct` owning its `mmap` backing).
+pub linear struct FontFace {
     let buffer: u64
     pub let length: u64
     pub let unitsPerEm: u32
@@ -26,11 +28,35 @@ pub struct FontFace {
     let glyfLength: u64
     let kern0Offset: u64
     let locaIsLong: bool
+    let owned: bool
 
-    /// Parses an `sfnt` font from owned `FontData`.
-    pub fun parse(_ data: FontData) throws(FontError) -> FontFace {
-        try FontFace.parseRaw(data.rawPointer(), length: data.byteCount)
+    /// Parses an `sfnt` font taking exclusive ownership of `data` (unmaps `data` automatically on error).
+    pub fun parse(move data: FontData) throws(FontError) -> FontFace {
+        let ptr: u64 = data.rawPointer()
+        let len: u64 = data.byteCount
+        let face: FontFace = do {
+            try FontFace.parseRaw(ptr, length: len, owned: true)
+        } catch err {
+            data.release()
+            throw err
+        }
+        let _transferred: u64 = data.intoRaw()
+        face
     }
+
+    /// Releases the owned `mmap` backing cleanly (no-op for borrowed internal handles).
+    pub fun release(move self) {
+        if self.owned && self.buffer != 0 && self.length > 0 {
+            let _rc: i32 = munmap(self.buffer, self.length as usize)
+        }
+    }
+
+    /// Transfers ownership of the backing `mmap` pointer to another linear owner (`effects unsafe`).
+    pub fun intoRaw(move self) -> u64
+    spec { effects unsafe } { self.buffer }
+
+    /// Returns `true` if this `FontFace` owns its underlying `mmap` mapping.
+    pub fun isOwned(self) -> bool { self.owned }
 
     private fun validateHeader(_ buffer: u64, _ length: u64) throws(FontError)
     spec { effects unsafe } {
@@ -40,7 +66,7 @@ pub struct FontFace {
     }
 
     /// Parses an `sfnt` font from raw memory (`effects unsafe`, for internal loaders/tests).
-    pub fun parseRaw(_ buffer: u64, length: u64) throws(FontError) -> FontFace
+    pub fun parseRaw(_ buffer: u64, length: u64, owned: bool = false) throws(FontError) -> FontFace
     spec { effects unsafe } {
         try FontFace.validateHeader(buffer, length)
         let head: u64 = (try FontTables.find(buffer, length, tag: 0x6865_6164)) >> 32
@@ -80,7 +106,8 @@ pub struct FontFace {
             glyfOffset: glyfRec >> 32,
             glyfLength: glyfRec & 0xFFFF_FFFF,
             kern0Offset: FontTables.findKern0(buffer, length, kern: kernTab),
-            locaIsLong: BigEndian.readI16(buffer, length, head +% 50) == 1
+            locaIsLong: BigEndian.readI16(buffer, length, head +% 50) == 1,
+            owned: owned
         )
     }
 
@@ -206,8 +233,8 @@ pub struct FontFace {
 suite "Pure-al CoreFont SFNT Parser & Zero-Copy mmap (SF Pro & Inter)" {
     throws test "loads macOS SFNS.ttf via mmap and extracts OS/2 capHeight, xHeight, cmap12, and glyf boxes" {
         let data: FontData = try FontCatalog.load(.system)
-        defer { data.release() }
-        let face: FontFace = try FontFace.parse(data)
+        let face: FontFace = try FontFace.parse(move data)
+        defer { face.release() }
         let m: FontMetrics = face.metrics(fontSize: 24.0)
         let gA: u32 = face.glyphIndex(65)
         let gMul: u32 = face.glyphIndex(0x00D7)

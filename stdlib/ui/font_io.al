@@ -57,7 +57,7 @@ pub struct FontCatalog {
             case .system { "/System/Library/Fonts/SFNS.ttf" }
             case .rounded { "/System/Library/Fonts/SFNSRounded.ttf" }
             case .monospaced { "/System/Library/Fonts/SFNSMono.ttf" }
-            case .inter { "/Users/gc/Library/Fonts/InterVariable.ttf" }
+            case .inter { "/Library/Fonts/InterVariable.ttf" }
         }
     }
 
@@ -128,6 +128,14 @@ pub linear struct FontData {
         FontData(pointer: mapped, byteCount: size as u64)
     }
 
+    /// Creates a `FontData` from an already-`mmap`'d read-only region (`effects unsafe`).
+    pub fun adoptMapped(pointer: u64, byteCount: u64) -> FontData
+    spec { effects unsafe } { FontData(pointer: pointer, byteCount: byteCount) }
+
+    /// Consumes `FontData` without unmapping and returns its raw pointer (`effects unsafe`, for ownership transfer).
+    pub fun intoRaw(move self) -> u64
+    spec { effects unsafe } { self.pointer }
+
     /// Returns the raw byte pointer (`effects unsafe`, for internal `al.std.ui.*` parsers).
     pub fun rawPointer(self) -> u64
     spec { effects unsafe } { self.pointer }
@@ -165,19 +173,21 @@ pub struct FontTables {
         do { try FontTables.find(buffer, length, tag: tag) } catch _ { 0 }
     }
 
-    /// Locates a Unicode `cmap` subtable of `format` (`4` or `12`).
+    /// Locates a Unicode (or Microsoft Symbol `pid=3,eid=0` fallback) `cmap` subtable of `format` (`4` or `12`).
     pub fun findCmap(_ buffer: u64, _ length: u64, cmap: u64, format: u32) -> u64
     spec { effects unsafe } {
         let count: usize = BigEndian.readU16(buffer, length, cmap +% 2) as usize
+        var symFallback: u64 = 0
         for index in 0..count {
             let rec: u64 = cmap +% 4 +% (index as u64) *% 8
             let pid: u32 = BigEndian.readU16(buffer, length, rec)
             let eid: u32 = BigEndian.readU16(buffer, length, rec +% 2)
             let sub: u64 = cmap +% (BigEndian.readU32(buffer, length, rec +% 4) as u64)
-            let isUni: bool = pid == 0 || (pid == 3 && (eid == 1 || eid == 10))
-            if isUni && sub < length && BigEndian.readU16(buffer, length, sub) == format { return sub }
+            if sub >= length || BigEndian.readU16(buffer, length, sub) != format { continue }
+            if pid == 0 || (pid == 3 && (eid == 1 || eid == 10)) { return sub }
+            if pid == 3 && eid == 0 && symFallback == 0 { symFallback = sub }
         }
-        0
+        symFallback
     }
 
     /// Locates a horizontal legacy `kern` format-0 subtable payload offset (`0` if absent).

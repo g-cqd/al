@@ -176,8 +176,8 @@ pub struct OpenTypeGPOS {
 suite "Pure-al OpenType GPOS PairPos Kerning (SF Pro & InterVariable)" {
     throws test "extracts exact OpenType GPOS kerning for SFNS.ttf and InterVariable.ttf" {
         let sfData: FontData = try FontCatalog.load(.system)
-        defer { sfData.release() }
-        let sf: FontFace = try FontFace.parse(sfData)
+        let sf: FontFace = try FontFace.parse(move sfData)
+        defer { sf.release() }
         let sfGpos: u64 = FontTables.optional(sf.rawBuffer(), sf.length, tag: 0x4750_4F53) >> 32
         let sfAV: i32 = OpenTypeGPOS.kerning(
             sf.rawBuffer(), sf.length, gposOffset: sfGpos, left: sf.glyphIndex(65), right: sf.glyphIndex(86)

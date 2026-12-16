@@ -36,7 +36,9 @@ struct WindowEvents {
             ObjC.msg_point0(event, "locationInWindow", scratch)
             let x: f32 = UnsafeRawBuffer.load<f64>(scratch, at: 0) as f32
             let y: f32 = size.height - (UnsafeRawBuffer.load<f64>(scratch, at: 1) as f32)
-            return UIEvent.wheel(x: x, y: y, deltaY: ObjC.msg_f64_0(event, "scrollingDeltaY") as f32)
+            let rawY: f32 = ObjC.msg_f64_0(event, "scrollingDeltaY") as f32
+            let precise: bool = (ObjC.msg0(event, "hasPreciseScrollingDeltas") & 255) != 0
+            return UIEvent.wheel(x: x, y: y, deltaY: precise ? rawY : (rawY * 14.0))
         }
         UIEvent.none()
     }
@@ -199,8 +201,10 @@ pub linear struct NativeWindow {
         let ver: u64 = atlas.version()
         if ver == UnsafeRawBuffer.load<u64>(self.scratch, at: 15) { return }
         let gpuBuf: u64 = UnsafeRawBuffer.load<u64>(self.scratch, at: 12)
-        let byteCount: u64 = (atlas.width as u64) * (atlas.height as u64)
-        MetalUIRenderer.syncR8AtlasBuffer(gpuBuffer: gpuBuf, pixels: atlas.rawPixels(), byteCount: byteCount)
+        let dirty: u64 = atlas.takeDirtyByteRange()
+        let off: u64 = dirty >> 32
+        let len: u64 = dirty & 0xFFFF_FFFF
+        MetalUIRenderer.syncR8AtlasBuffer(gpuBuffer: gpuBuf, pixels: atlas.rawPixels(), byteCount: len, byteOffset: off)
         UnsafeRawBuffer.store<u64>(self.scratch, at: 15, ver)
     }
 

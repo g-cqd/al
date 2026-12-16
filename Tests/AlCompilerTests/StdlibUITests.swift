@@ -28,6 +28,8 @@ struct StdlibUITests {
         "stdlib/ui/font.al",
         "stdlib/ui/font_gpos.al",
         "stdlib/ui/text_layout.al",
+        "stdlib/ui/concentric.al",
+        "stdlib/ui/unicode_map.al",
         "stdlib/ui/dsl.al",
         "examples/calc_engine.al"
     ]
@@ -36,7 +38,9 @@ struct StdlibUITests {
         headlessModules + [
             "stdlib/ui/font_io.al",
             "stdlib/ui/font_outline.al",
+            "stdlib/ui/font_scanline.al",
             "stdlib/ui/font_raster.al",
+            "stdlib/ui/font_discovery.al",
             "stdlib/ui/arena.al",
             "stdlib/ui/engine.al",
             "stdlib/ui/paint.al",
@@ -45,7 +49,9 @@ struct StdlibUITests {
             "stdlib/ui/window.al",
             "examples/ui_window.al",
             "examples/ui_calculator.al",
-            "examples/ui_font_showcase.al"
+            "examples/ui_font_showcase.al",
+            "examples/font_book_views.al",
+            "examples/ui_font_book.al"
         ]
 
     @Test("All stdlib/ui modules and examples/ui_window.al pass strict AlLinter, Checker, and FormalSAT Verifier")

@@ -100,9 +100,8 @@ pub struct UIApp {
         if !window.isValid() { return 1 }
         do {
             let fontData: FontData = try FontCatalog.load(font)
-            defer { fontData.release() }
-            let fontFace: FontFace = try FontFace.parse(fontData)
-            let fontAtlas: FontAtlas = FontAtlas(fontFace, width: 1024, height: 1024)
+            let fontFace: FontFace = try FontFace.parse(move fontData)
+            let fontAtlas: FontAtlas = FontAtlas(move fontFace, width: 1024, height: 1024)
             defer { fontAtlas.release() }
             let _bound: bool = window.setFontAtlas(fontAtlas)
             scene.setFontAtlas(fontAtlas, backingScale: window.backingScale())

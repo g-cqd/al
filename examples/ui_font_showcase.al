@@ -182,21 +182,18 @@ spec { effects io<window> } {
     if !window.isValid() { return 1 }
 
     let sfData: FontData = do { try FontCatalog.load(.system) } catch _ { return 1 }
-    defer { sfData.release() }
-    let sfFace: FontFace = do { try FontFace.parse(sfData) } catch _ { return 1 }
-    let sfAtlas: FontAtlas = FontAtlas(sfFace, width: 1024, height: 1024)
+    let sfFace: FontFace = do { try FontFace.parse(move sfData) } catch _ { return 1 }
+    let sfAtlas: FontAtlas = FontAtlas(move sfFace, width: 1024, height: 1024)
     defer { sfAtlas.release() }
 
     let sfRData: FontData = do { try FontCatalog.load(.rounded) } catch _ { return 1 }
-    defer { sfRData.release() }
-    let sfRFace: FontFace = do { try FontFace.parse(sfRData) } catch _ { return 1 }
-    let sfRounded: FontAtlas = FontAtlas(sfRFace, width: 1024, height: 1024)
+    let sfRFace: FontFace = do { try FontFace.parse(move sfRData) } catch _ { return 1 }
+    let sfRounded: FontAtlas = FontAtlas(move sfRFace, width: 1024, height: 1024)
     defer { sfRounded.release() }
 
     let interData: FontData = do { try FontCatalog.load(.inter) } catch _ { return 1 }
-    defer { interData.release() }
-    let interFace: FontFace = do { try FontFace.parse(interData) } catch _ { return 1 }
-    let interAtlas: FontAtlas = FontAtlas(interFace, width: 1024, height: 1024)
+    let interFace: FontFace = do { try FontFace.parse(move interData) } catch _ { return 1 }
+    let interAtlas: FontAtlas = FontAtlas(move interFace, width: 1024, height: 1024)
     defer { interAtlas.release() }
 
     var activeFont: i32 = 0

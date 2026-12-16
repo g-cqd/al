@@ -234,9 +234,8 @@ spec { effects io<window> } {
     if !window.isValid() { return 1 }
 
     let fontData: FontData = do { try FontCatalog.load(.system) } catch _ { return 1 }
-    defer { fontData.release() }
-    let fontFace: FontFace = do { try FontFace.parse(fontData) } catch _ { return 1 }
-    let fontAtlas: FontAtlas = FontAtlas(fontFace, width: 1024, height: 1024)
+    let fontFace: FontFace = do { try FontFace.parse(move fontData) } catch _ { return 1 }
+    let fontAtlas: FontAtlas = FontAtlas(move fontFace, width: 1024, height: 1024)
     defer { fontAtlas.release() }
     let _fontReady: bool = window.setFontAtlas(fontAtlas)
     scene.setFontAtlas(fontAtlas, backingScale: window.backingScale())

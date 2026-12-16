@@ -45,24 +45,24 @@ pub linear struct GlyphRasterScratch {
         if self.scanCov != 0 { UnsafeRawBuffer.free(self.scanCov) }
     }
 
+    /// Borrows pre-allocated persistent scratch buffers (`effects unsafe`, paired with `forget`).
+    pub fun borrowRaw(ptX: u64, ptY: u64, ptFlags: u64, endPts: u64, edges: u64, scanCov: u64) -> GlyphRasterScratch spec { effects unsafe } {
+        GlyphRasterScratch(ptX: ptX, ptY: ptY, ptFlags: ptFlags, endPts: endPts, edges: edges, scanCov: scanCov, maxPoints: 2048, maxEdges: 8192, maxWidth: 512)
+    }
+    /// Consumes a borrowed `GlyphRasterScratch` without freeing (`effects unsafe`).
+    pub fun forget(move self) spec { effects unsafe } { let _p: u64 = self.ptX }
     /// Internal raw pointer accessors (`effects unsafe`).
-    pub fun rawPtX(self) -> u64
-    spec { effects unsafe } { self.ptX }
+    pub fun rawPtX(self) -> u64 spec { effects unsafe } { self.ptX }
     /// Internal raw pointer accessor (`effects unsafe`).
-    pub fun rawPtY(self) -> u64
-    spec { effects unsafe } { self.ptY }
+    pub fun rawPtY(self) -> u64 spec { effects unsafe } { self.ptY }
     /// Internal raw pointer accessor (`effects unsafe`).
-    pub fun rawFlags(self) -> u64
-    spec { effects unsafe } { self.ptFlags }
+    pub fun rawFlags(self) -> u64 spec { effects unsafe } { self.ptFlags }
     /// Internal raw pointer accessor (`effects unsafe`).
-    pub fun rawEndPts(self) -> u64
-    spec { effects unsafe } { self.endPts }
+    pub fun rawEndPts(self) -> u64 spec { effects unsafe } { self.endPts }
     /// Internal raw pointer accessor (`effects unsafe`).
-    pub fun rawEdges(self) -> u64
-    spec { effects unsafe } { self.edges }
+    pub fun rawEdges(self) -> u64 spec { effects unsafe } { self.edges }
     /// Internal raw pointer accessor (`effects unsafe`).
-    pub fun rawScan(self) -> u64
-    spec { effects unsafe } { self.scanCov }
+    pub fun rawScan(self) -> u64 spec { effects unsafe } { self.scanCov }
 }
 
 /// Adaptive quadratic Bézier contour flattener writing edges into `GlyphRasterScratch`.
@@ -110,18 +110,17 @@ pub struct ContourFlattener {
         count
     }
 
+    private fun validContourRange(_ first: u32, _ last: u32, _ maxPoints: u32) -> bool {
+        last > first && last < maxPoints
+    }
+
     /// Emits flattened pixel-space edges for one simple TrueType contour `[first..=last]`.
     pub fun emitContour(
-        _ scratch: GlyphRasterScratch,
-        edgeCount: u32,
-        first: u32,
-        last: u32,
-        scale: f32,
-        ox: f32,
-        oy: f32
+        _ scratch: GlyphRasterScratch, edgeCount: u32, first: u32, last: u32,
+        scale: f32, ox: f32, oy: f32
     ) -> u32
     spec { effects unsafe } {
-        if last <= first { return edgeCount }
+        if !ContourFlattener.validContourRange(first, last, scratch.maxPoints) { return edgeCount }
         let pxBuf: u64 = scratch.rawPtX()
         let pyBuf: u64 = scratch.rawPtY()
         let flBuf: u64 = scratch.rawFlags()
@@ -232,14 +231,23 @@ pub struct TrueTypeOutline {
         off
     }
 
+    private fun readEndPts(_ buf: u64, _ flen: u64, at: u64, nContours: usize, epBuf: u64, maxPts: u32) -> u32
+    spec { effects unsafe } {
+        var off: u64 = at +% 10
+        var lastPt: u32 = 0
+        for c in 0..nContours {
+            let ep: u32 = BigEndian.readU16(buf, flen, off)
+            off = off +% 2
+            if ep >= maxPts || (c > 0 && ep < lastPt) { return 0 }
+            UnsafeRawBuffer.store<u16>(epBuf, at: c as u64, ep as u16)
+            lastPt = ep
+        }
+        lastPt +% 1
+    }
+
     private fun extractSimple(
-        _ face: FontFace,
-        _ scratch: GlyphRasterScratch,
-        glyphID: u32,
-        edgeCount: u32,
-        scale: f32,
-        ox: f32,
-        oy: f32
+        _ face: FontFace, _ scratch: GlyphRasterScratch, glyphID: u32, edgeCount: u32,
+        scale: f32, ox: f32, oy: f32
     ) -> u32
     spec { effects unsafe } {
         let range: u64 = face.glyphByteRange(glyphID)
@@ -249,17 +257,10 @@ pub struct TrueTypeOutline {
         let flen: u64 = face.length
         let nContours: i32 = BigEndian.readI16(buf, flen, at)
         if nContours <= 0 || nContours > 256 { return edgeCount }
-        var off: u64 = at +% 10
         let epBuf: u64 = scratch.rawEndPts()
-        var lastPt: u32 = 0
-        for c in 0..(nContours as usize) {
-            let ep: u32 = BigEndian.readU16(buf, flen, off)
-            off = off +% 2
-            UnsafeRawBuffer.store<u16>(epBuf, at: c as u64, ep as u16)
-            lastPt = ep
-        }
-        let nPts: u32 = lastPt +% 1
-        if nPts == 0 || nPts > scratch.maxPoints { return edgeCount }
+        let nPts: u32 = TrueTypeOutline.readEndPts(buf, flen, at: at, nContours: nContours as usize, epBuf: epBuf, maxPts: scratch.maxPoints)
+        if nPts == 0 { return edgeCount }
+        var off: u64 = at +% 10 +% ((nContours as u64) *% 2)
         off = off +% 2 +% (BigEndian.readU16(buf, flen, off) as u64)
         let flBuf: u64 = scratch.rawFlags()
         off = TrueTypeOutline.decodeFlags(buf: buf, len: flen, startOffset: off, flBuf: flBuf, nPts: nPts)
@@ -275,9 +276,7 @@ pub struct TrueTypeOutline {
         var first: u32 = 0
         for c in 0..(nContours as usize) {
             let last: u32 = UnsafeRawBuffer.load<u16>(epBuf, at: c as u64) as u32
-            count = ContourFlattener.emitContour(
-                scratch, edgeCount: count, first: first, last: last, scale: scale, ox: ox, oy: oy
-            )
+            count = ContourFlattener.emitContour(scratch, edgeCount: count, first: first, last: last, scale: scale, ox: ox, oy: oy)
             first = last +% 1
         }
         count

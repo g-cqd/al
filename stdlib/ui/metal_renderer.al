@@ -58,15 +58,17 @@ pub struct MetalUIRenderer {
         ObjC.msg3(atlasBuffer, "newTextureWithDescriptor:offset:bytesPerRow:", descriptor, 0, 512)
     }
 
-    /// Copies a single-channel `R8` font atlas into a shared `MTLBuffer` (`8`-byte word copy).
-    pub fun syncR8AtlasBuffer(gpuBuffer: u64, pixels: u64, byteCount: u64)
+    /// Copies a dirty byte range `[byteOffset .. byteOffset + byteCount)` of an `R8` atlas into shared `MTLBuffer`.
+    pub fun syncR8AtlasBuffer(gpuBuffer: u64, pixels: u64, byteCount: u64, byteOffset: u64 = 0)
     spec { effects unsafe } {
         if gpuBuffer == 0 || pixels == 0 || byteCount == 0 { return }
         let dst: u64 = ObjC.msg0(gpuBuffer, "contents")
         if dst == 0 { return }
+        let startWord: u64 = byteOffset / 8
         let words: usize = (byteCount / 8) as usize
         for i in 0..words {
-            UnsafeRawBuffer.store<u64>(dst, at: i as u64, UnsafeRawBuffer.load<u64>(pixels, at: i as u64))
+            let w: u64 = startWord +% (i as u64)
+            UnsafeRawBuffer.store<u64>(dst, at: w, UnsafeRawBuffer.load<u64>(pixels, at: w))
         }
     }
 

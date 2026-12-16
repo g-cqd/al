@@ -5,6 +5,7 @@
 mod al.std.ui.engine
 
 use al.std.ui.arena
+use al.std.ui.concentric
 use al.std.ui.float_math
 use al.std.ui.font_raster
 use al.std.ui.geometry
@@ -270,7 +271,7 @@ pub struct UISceneLayout {
         UnsafeRawBuffer.store<f32>(cHi, at: (idx as u64) * 2 + 1, y1)
     }
 
-    /// Runs the complete bounded iterative layout pass (`O(N)` bottom-up measure + top-down place & clip).
+    /// Runs the complete bounded iterative layout pass (`O(N)` bottom-up measure + top-down place, clip & concentric).
     pub fun layout(_ scene: UIScene, size: Size) -> u32 {
         let header: u64 = scene.headerAddress()
         let count: usize = scene.nodeCount() as usize
@@ -287,6 +288,7 @@ pub struct UISceneLayout {
             UISceneLayout.computeNodeClip(header, i, rootW: rw, rootH: rh)
             if !UISceneLayout.isHidden(header, i) { UIScenePlacer.dispatch(header, i) }
         }
+        ConcentricField.propagateScene(header, count: count, rootW: rw, rootH: rh)
         count as u32
     }
 }
