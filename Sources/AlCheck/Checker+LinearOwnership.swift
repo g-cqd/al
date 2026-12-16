@@ -78,11 +78,28 @@ extension Checker {
 
     /// A function gives its caller a linear value it owns. One it only borrows stays the caller's: returning
     /// it would make two.
-    static func rejectReturningBorrowed(_ expr: Expr, ctx: inout FunctionContext) {
-        guard case .ident(let name) = expr, ctx.borrowedLinearParams.contains(name) else { return }
-        ctx.error(
-            "linear value '\(name)' is only borrowed here and cannot be returned: its owner would still hold it (take it as 'move \(name)')"
-        )
+    static func rejectReturningBorrowed(_ expr: Expr, type: AlType, ctx: inout FunctionContext) {
+        if case .ident(let name) = expr, ctx.borrowedLinearParams.contains(name) {
+            ctx.error(
+                "linear value '\(name)' is only borrowed here and cannot be returned: its owner would still hold it (take it as 'move \(name)')"
+            )
+        }
+        // A linear field given as the result leaves its owner: legal only where the owner is being taken apart.
+        if ctx.isLinear(type), case .member(let base, let field) = expr {
+            consumeLinearField(of: base, field, ctx: &ctx)
+        }
+    }
+
+    /// A field that moved out of `self` is gone, and `self` is no longer a whole value that could be lent.
+    static func rejectUseOfMovedField(_ base: Expr, _ field: String, ctx: inout FunctionContext) {
+        guard base == .ident("self"), ctx.consumedLinear.contains("self.\(field)") else { return }
+        ctx.error("use of linear field 'self.\(field)' after it was moved out of 'self'")
+    }
+
+    static func rejectLendingPartialSelf(_ expr: Expr, to use: String, ctx: inout FunctionContext) {
+        guard expr == .ident("self"), ctx.ownsSelf, ctx.consumedLinear.contains(where: { $0.hasPrefix("self.") })
+        else { return }
+        ctx.error("'self' cannot be \(use): some of its linear fields were already moved out")
     }
 
     /// `t = other` while `t` still holds a linear value drops that value unconsumed. Once `t` was consumed, the
@@ -138,6 +155,7 @@ extension Checker {
             }
         } else if let receiverType = ctx.fnSigs[name]?.params.first {
             rejectUnownedLinear(receiverType, receiver, use: "calling '\(method)' on", ctx: &ctx)
+            rejectLendingPartialSelf(receiver, to: "used to call '\(method)'", ctx: &ctx)
         }
     }
 
@@ -189,6 +207,7 @@ extension Checker {
         // A method's signature starts with its receiver.
         let offset = sig.paramModes.count == args.count + 1 ? 1 : 0
         for (index, arg) in args.enumerated() where index < argTypes.count && ctx.isLinear(argTypes[index]) {
+            rejectLendingPartialSelf(arg.value, to: "passed to '\(name)'", ctx: &ctx)
             // A value moved out of its binding for the call is owned by nobody either.
             var given = arg.value
             if case .moveExpr(let inner) = given { given = inner }

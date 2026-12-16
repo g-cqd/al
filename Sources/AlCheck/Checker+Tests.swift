@@ -80,6 +80,10 @@ extension Checker {
         }
 
         let bodyTy = checkBlock(fn.body, ctx: &ctx)
+        // A test owns what it creates, like any function.
+        for leaked in ctx.unconsumedLinear.sorted() {
+            ctx.error("linear value '\(leaked)' is never consumed before the test ends")
+        }
         let explicitReturn = td.body.trailingExpr == nil && blockAlwaysReturns(td.body)
         if bodyTy == .void && !explicitReturn {
             state.voidOrdinals.insert(ordinal)

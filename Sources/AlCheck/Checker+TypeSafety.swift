@@ -431,7 +431,7 @@ extension Checker {
                     )
                 }
             }
-            rejectReturningBorrowed(expr, ctx: &ctx)
+            rejectReturningBorrowed(expr, type: retValTy, ctx: &ctx)
             if case .ident(let name) = expr, isOwnedLinear(name, ctx: ctx) {
                 returnedName = name
                 consumeLinear(name, ctx: &ctx)

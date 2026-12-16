@@ -229,7 +229,7 @@ struct StdlibUIDeclarativeAppTests {
                     let data: FontData = do { try FontCatalog.load(.system) } catch _ { return true }
                     defer { data.release() }
                     let face: FontFace = do { try FontFace.parse(data) } catch _ { return false }
-                    let atlas: FontAtlas = FontAtlas(face, width: 512, height: 512)
+                    let atlas: FontAtlas = FontAtlas(move face, width: 512, height: 512)
                     defer { atlas.release() }
                     let h: u64 = atlas.headerAddress()
                     unsafe {

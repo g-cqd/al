@@ -556,4 +556,90 @@ struct LinearOwnershipSoundnessTests {
             #expect(messages(name, in: found).isEmpty, "\(name): \(found)")
         }
     }
+
+    /// Round 42: a linear field is not given away by code that does not own its holder, and a field that
+    /// moved out is gone, as is the wholeness of 'self'.
+    @Test("A linear field is returned only by a 'move self' method, and not used once it moved out")
+    func fieldsMoveOutOnce() throws {
+        let found = try diagnostics(
+            """
+            extend Tracked {
+                pub fun read(self) -> u64 { self.id }
+            }
+            pub fun peekPair(_ p: Pair) -> u64 { p.first.id }
+            pub fun stealsFromParameter(_ p: Pair) -> Tracked { p.first }
+            pub linear struct Pair {
+                pub let first: Tracked
+                pub let second: Tracked
+                pub fun peekFirst(self) -> u64 { self.first.read() }
+                pub fun stealsFromBorrowed(self) -> Tracked { self.first }
+                pub fun readsAfterMove(move self) -> u64 {
+                    self.first.release()
+                    let v: u64 = self.first.read()
+                    self.second.release()
+                    v
+                }
+                pub fun lendsPartialSelf(move self) -> u64 {
+                    self.first.release()
+                    let v: u64 = self.peekFirst() +% peekPair(self)
+                    self.second.release()
+                    v
+                }
+                pub fun intoFirst(move self) -> Tracked {
+                    self.second.release()
+                    self.first
+                }
+                pub fun intoFirstEarly(move self) -> Tracked {
+                    self.second.release()
+                    return self.first
+                }
+                pub fun readsThenDrops(move self) -> u64 {
+                    let v: u64 = self.first.read() +% self.peekFirst()
+                    self.first.release()
+                    self.second.release()
+                    v
+                }
+            }
+            """
+        )
+        for name in ["stealsFromParameter", "Pair.stealsFromBorrowed"] {
+            #expect(messages(name, in: found).contains { $0.contains("'.first' cannot be consumed here") }, "\(name)")
+        }
+        #expect(messages("Pair.readsAfterMove", in: found).contains { $0.contains("after it was moved out of 'self'") })
+        let lent = messages("Pair.lendsPartialSelf", in: found)
+        #expect(lent.contains { $0.contains("cannot be used to call 'peekFirst'") }, "\(lent)")
+        #expect(lent.contains { $0.contains("cannot be passed to 'peekPair'") }, "\(lent)")
+        for name in ["Pair.intoFirst", "Pair.intoFirstEarly", "Pair.readsThenDrops", "Pair.peekFirst"] {
+            #expect(messages(name, in: found).isEmpty, "\(name): \(found)")
+        }
+    }
+
+    /// Round 42: a test body was never checked for what it leaves behind.
+    @Test("A test consumes the linear values it creates")
+    func testsOwnWhatTheyCreate() throws {
+        let found = try diagnostics(
+            """
+            pub linear struct Token {
+                pub let id: u64
+                pub fun burn(move self) { }
+            }
+            test "leaves one behind" {
+                let c: Token = Token(id: 1)
+                c.id == 1
+            }
+            test "consumes it" {
+                let c: Token = Token(id: 1)
+                let v: u64 = c.id
+                c.burn()
+                v == 1
+            }
+            test "a type with 'release' is released when its scope ends" {
+                let c: Tracked = Tracked(id: 1)
+                c.id == 1
+            }
+            """
+        )
+        let leaks = found.filter { $0.message.contains("is never consumed before the test ends") }
+        #expect(leaks.count == 1 && leaks.first?.functionName?.contains("leaves one behind") == true, "\(found)")
+    }
 }

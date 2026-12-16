@@ -34,7 +34,7 @@ extension Checker {
         var result: AlType = .void
         if let trailing = block.trailingExpr {
             result = checkExpr(trailing, ctx: &ctx)
-            rejectReturningBorrowed(trailing, ctx: &ctx)
+            rejectReturningBorrowed(trailing, type: result, ctx: &ctx)
             if case .ident(let name) = trailing, isOwnedLinear(name, ctx: ctx) {
                 consumeLinear(name, ctx: &ctx)
             }
@@ -485,6 +485,7 @@ extension Checker {
             checkFieldAccessible(typeName: typeName, field: name, access: "read", ctx: &ctx)
             if ctx.structLayouts[typeName]?.field(name) != nil {
                 rejectUnownedLinear(baseTy, base, use: "reading '.\(name)' of", ctx: &ctx)
+                rejectUseOfMovedField(base, name, ctx: &ctx)
             }
             return checkStructMemberAccess(typeName: typeName, name: name, onSelf: base == .ident("self"), ctx: &ctx)
         }
