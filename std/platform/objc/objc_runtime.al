@@ -140,31 +140,33 @@ pub struct ObjCRuntime {
         dlsym(rtldDefault, secret.cStringAddress())
     }
 
-    /// Creates an autoreleased `NSString` wrapped in an `ObjCObject` (`effects unsafe`).
+    /// Creates an autoreleased `NSString` wrapped in an `ObjCObject` (`effects unsafe`; null on Linux).
     pub fun nsString(_ text: Str) -> ObjCObject spec { effects unsafe } {
+        if Target.os == .linux { return ObjCObject.null() }
         ObjCObject.fromRaw(ObjC.nsstring(text))
     }
 
     /// Acquires the system default Metal GPU device (`MTLCreateSystemDefaultDevice`, `effects unsafe`).
     pub fun metalDevice() -> ObjCObject spec { effects unsafe } {
+        if Target.os == .linux { return ObjCObject.null() }
         ObjCObject.fromRaw(ObjC.metalDevice())
     }
 
-    /// Attaches the synchronous live-resize AppKit window delegate (`effects unsafe`).
+    /// Attaches the synchronous live-resize AppKit window delegate (`effects unsafe`; null on Linux).
     pub fun attachResizeDelegate(_ window: ObjCObject) -> ObjCObject spec { effects unsafe } {
-        if window.isNull() { return ObjCObject.null() }
+        if Target.os == .linux || window.isNull() { return ObjCObject.null() }
         ObjCObject.fromRaw(ObjC.attachResizeDelegate(window.rawAddress()))
     }
 
     /// Dispatches an AppKit `NSEvent` while invoking `onResize` synchronously during live resize (`effects unsafe`).
     pub fun sendEventWithResize(_ app: ObjCObject, _ event: ObjCObject, _ onResize: () -> void)
     spec { effects unsafe } {
-        if app.isNull() || event.isNull() { return }
+        if Target.os == .linux || app.isNull() || event.isNull() { return }
         ObjC.sendEventWithResize(app.rawAddress(), event.rawAddress(), onResize)
     }
 
     private fun resolveMethod(_ cls: u64, selector: Str, isClassMethod: bool) -> u64 spec { effects unsafe } {
-        if cls == 0 { return 0 }
+        if Target.os == .linux || cls == 0 { return 0 }
         let pool: AutoreleaseScope = AutoreleaseScope.push()
         defer { pool.pop() }
         let selObj: u64 = ObjC.nsstring(selector)
@@ -177,6 +179,7 @@ pub struct ObjCRuntime {
     }
 
     private fun firstArgEncodingByte(_ method: u64, index: u32) -> u8 spec { effects unsafe } {
+        if Target.os == .linux { return 0 }
         let buf: u64 = UnsafeRawBuffer.alloc(bytes: 32)
         if buf == 0 { return 0 }
         defer { UnsafeRawBuffer.free(buf) }
@@ -195,6 +198,7 @@ pub struct ObjCRuntime {
         expectedReturn: u8,
         arg0Kind: u32 = 0
     ) -> bool spec { effects unsafe } {
+        if Target.os == .linux { return false }
         let method: u64 = ObjCRuntime.resolveMethod(cls, selector: selector, isClassMethod: isClassMethod)
         if method == 0 { return false }
         if method_getNumberOfArguments(method) != expectedArgs + 2 { return false }
@@ -210,7 +214,7 @@ pub struct ObjCRuntime {
 
     /// Signature-verified 1-integer `void` setter (Abysm guard: verifies return `'v'` AND integer scalar arg!).
     pub fun setUIntIfSupported(_ object: ObjCObject, selector: Str, value: u64) -> bool spec { effects unsafe } {
-        if object.isNull() { return false }
+        if Target.os == .linux || object.isNull() { return false }
         let cls: u64 = object_getClass(object.rawAddress())
         if !ObjCRuntime.verifyMethod(cls, selector: selector, isClassMethod: false, expectedArgs: 1, expectedReturn: 118, arg0Kind: 1) {
             return false
@@ -221,7 +225,7 @@ pub struct ObjCRuntime {
 
     /// Signature-verified 1-object `void` setter (Abysm guard: verifies return `'v'` AND `'@'` object arg!).
     pub fun setObjectIfSupported(_ object: ObjCObject, selector: Str, value: ObjCObject) -> bool spec { effects unsafe } {
-        if object.isNull() { return false }
+        if Target.os == .linux || object.isNull() { return false }
         let cls: u64 = object_getClass(object.rawAddress())
         if !ObjCRuntime.verifyMethod(cls, selector: selector, isClassMethod: false, expectedArgs: 1, expectedReturn: 118, arg0Kind: 2) {
             return false
@@ -232,7 +236,7 @@ pub struct ObjCRuntime {
 
     /// Signature-verified 0-argument class getter returning an `ObjCObject` (`'@'`, `effects unsafe`).
     pub fun classObjectIfSupported(_ cls: ObjCClass, selector: Str) -> ObjCObject spec { effects unsafe } {
-        if !cls.isValid() { return ObjCObject.null() }
+        if Target.os == .linux || !cls.isValid() { return ObjCObject.null() }
         if !ObjCRuntime.verifyMethod(cls.rawAddress(), selector: selector, isClassMethod: true, expectedArgs: 0, expectedReturn: 64, arg0Kind: 0) {
             return ObjCObject.null()
         }
