@@ -155,15 +155,15 @@ struct FnReceiptCacheTests {
         #expect(receipt.status != .proven)
     }
 
-    @Test("RT-43 CRITICAL-3: invalidates when instance method called inside struct invariant changes")
+    @Test("RT-43 CRITICAL-3: invalidates when helper method called inside struct invariant changes")
     func invalidatesOnInvariantInstanceMethodChange() throws {
         ProofCache.shared.clear()
         let good = """
             mod test.rt43_inv_method_good
             pub struct Box {
                 let v: u64
-                pub fun limit(self) -> u64 { 10 }
-                invariant { self.v < self.limit() }
+                pub fun limit() -> u64 spec { effects no_alloc, no_recursion } { 10 }
+                invariant { self.v < Box.limit() }
                 pub fun get(self) -> u64 spec { ensures result < 10 } { self.v }
             }
             """
@@ -171,8 +171,8 @@ struct FnReceiptCacheTests {
             mod test.rt43_inv_method_bad
             pub struct Box {
                 let v: u64
-                pub fun limit(self) -> u64 { 99 }
-                invariant { self.v < self.limit() }
+                pub fun limit() -> u64 spec { effects no_alloc, no_recursion } { 99 }
+                invariant { self.v < Box.limit() }
                 pub fun get(self) -> u64 spec { ensures result < 10 } { self.v }
             }
             """
