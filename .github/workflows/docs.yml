@@ -1,0 +1,70 @@
+name: Docs
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build & verify al documentation site
+    runs-on: macos-15
+    env:
+      AL_USE_REMOTE_DEPS: "1"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install Swift 6.4.1 via swiftly
+        run: |
+          SWIFTLY_URL="https://download.swift.org/swiftly/darwin/swiftly.pkg"
+          SWIFTLY_SHA256="a1b48692b00ea6902957423473c87bee7c7f3e18c015a4a09317102f6820b987"
+          curl -fsSL "$SWIFTLY_URL" -o /tmp/swiftly.pkg
+          echo "${SWIFTLY_SHA256}  /tmp/swiftly.pkg" | shasum -a 256 -c -
+          installer -pkg /tmp/swiftly.pkg -target CurrentUserHomeDirectory
+          rm -f /tmp/swiftly.pkg
+          export PATH="$HOME/.swiftly/bin:$PATH"
+          swiftly init --skip-install --quiet-shell-followup --assume-yes --no-modify-profile
+          swiftly install 6.4.1 --use
+          echo "$HOME/.swiftly/bin" >> "$GITHUB_PATH"
+          swift --version
+
+      - name: Build al compiler
+        run: swift build -c release --product al
+
+      - name: Generate api-index.json & enforce doc comments + runnable examples
+        run: .build/release/al doc std -o docs-site/api-index.json --check
+
+      - name: Build & audit static site via Esperluette (docs-site)
+        working-directory: docs-site
+        run: |
+          swift run -c release Site check
+          swift run -c release Site build -o ../_site
+
+      - name: Upload GitHub Pages artifact
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
+        with:
+          path: _site
+
+  deploy:
+    name: Deploy to GitHub Pages
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
