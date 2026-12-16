@@ -219,4 +219,34 @@ struct TypeInvariantHardeningTests {
             "Renderer with nested linear Scratch must prove without bvuge mismatch: \(renRep.receipts)"
         )
     }
+
+    @Test("Invariant guard keyed by (type, instance): cross-type invariant method chains verify without recursion")
+    func testInvariantGuardKeyedByInstance() throws {
+        // thread-11 LOW: A's invariant calls self.cap(), which reads B.lim() on a field whose own invariant also
+        // calls a method. Verification must terminate and keep B's proofs. (A.get stays `deferred` because a
+        // nested-struct receiver is not a QF_BV parameter yet; that deferral is pre-existing and fails closed.)
+        let crossTypeSrc = """
+            mod test.ax2_guard_cross
+            pub struct B {
+                private let n: u32
+                invariant { self.n < self.top() }
+                pub fun top(self) -> u32 spec { effects no_alloc, no_recursion; ensures result == 50 } { 50 }
+                pub fun lim(self) -> u32 spec { effects no_alloc, no_recursion; ensures result < 50 } { self.n }
+            }
+            pub struct A {
+                private let v: u32
+                private let b: B
+                invariant { self.v < self.cap() }
+                pub fun cap(self) -> u32 spec { effects no_alloc, no_recursion; ensures result < 50 } { self.b.lim() }
+                pub fun get(self) -> u32 spec { ensures result < 50 } { self.v }
+            }
+            """
+        let cross = Checker.check(try Parser.parse(crossTypeSrc))
+        #expect(cross.isValid, "check failed: \(cross.diagnostics)")
+        let rep = Verifier.verify(cross)
+        for name in ["A.invariant", "B.invariant", "B.top", "B.lim"] {
+            #expect(rep.receipts.first { $0.functionName == name }?.status == .proven, "\(name): \(rep.receipts)")
+        }
+        #expect(rep.receipts.first { $0.functionName == "A.get" }?.status != .proven || rep.allProven)
+    }
 }

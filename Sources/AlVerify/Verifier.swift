@@ -38,8 +38,8 @@ public enum Verifier {
         var structLayouts: [String: StructLayout] = [:]
         var enumLayouts: [String: EnumLayout] = [:]
         var structInvariants: [String: [Expr]] = [:]
-        /// Re-entrancy guard preventing infinite recursion when a struct's `invariant { ... }` calls a `self` method.
-        var activeInvariantTypes: Set<String> = []
+        /// Re-entrancy guard keyed by `type|instance`, so an `invariant { ... }` calling a `self` method never recurses.
+        var activeInvariantKeys: Set<String> = []
         var functions: [String: (decl: FunctionDecl, sig: FunctionSignature)] = [:]
         /// Functions already proven by FormalSAT in this verification run (never deferred/unverified).
         var verifiedFunctions: Set<String> = []

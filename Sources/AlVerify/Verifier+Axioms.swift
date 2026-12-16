@@ -184,7 +184,13 @@ extension Verifier {
                 let invPreds = vEnv.checked.structInvariants[tn]
             {
                 let sub = invariantEnv(forPrefix: param.name, typeName: tn, from: env, ctx: &ctx)
-                for cond in lowerInvariantPredicates(typeName: tn, preds: invPreds, env: sub, ctx: &ctx) {
+                for cond in lowerInvariantPredicates(
+                    typeName: tn,
+                    preds: invPreds,
+                    env: sub,
+                    asObligation: false,
+                    ctx: &ctx
+                ) {
                     ctx.assumptions.append("(assert \(cond))")
                 }
             }

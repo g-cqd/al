@@ -121,16 +121,30 @@ extension Verifier {
         return sub
     }
 
-    /// Lowers `typeName`'s invariant predicates with a re-entrancy guard (`ctx.activeInvariantTypes`) so calling
-    /// a `self.method()` inside `invariant { ... }` never infinitely recurses via `assertCallArgInvariants` (SIGBUS fix)!
+    /// Maximum number of distinct `(type, instance)` invariant evaluations nested inside one another.
+    static let maxInvariantNesting = 4
+
+    /// Lowers `typeName`'s invariant predicates under a re-entrancy guard keyed by `(type, instance)`.
+    ///
+    /// - Re-entering the invariant of the *same* instance (an invariant calling `self.limit()`) yields no
+    ///   predicates: the outer evaluation already constrains that exact state, and recursing would never end.
+    /// - Distinct instances of the same type (`Node` -> `self.next.lim()`) are evaluated, up to
+    ///   `maxInvariantNesting` levels. Past the cap the result fails closed: obligations become `false`
+    ///   (the proof is refused), assumptions become empty (nothing is assumed).
     static func lowerInvariantPredicates(
         typeName: String,
         preds: [Expr],
         env: [String: SMTBinding],
+        asObligation: Bool = true,
         ctx: inout SMTContext
     ) -> [String] {
-        guard ctx.activeInvariantTypes.insert(typeName).inserted else { return [] }
-        defer { ctx.activeInvariantTypes.remove(typeName) }
+        let key = "\(typeName)|\(env["self"]?.smt ?? "?")"
+        guard !ctx.activeInvariantKeys.contains(key) else { return [] }
+        guard ctx.activeInvariantKeys.count < maxInvariantNesting else {
+            return asObligation ? preds.map { _ in "false" } : []
+        }
+        ctx.activeInvariantKeys.insert(key)
+        defer { ctx.activeInvariantKeys.remove(key) }
         return preds.map { lowerExpr($0, env: env, ctx: &ctx, hint: .bool) }
     }
 
@@ -154,7 +168,13 @@ extension Verifier {
                 }
             guard let typeName, let preds = ctx.structInvariants[typeName], !preds.isEmpty else { continue }
             let sub = invariantEnv(forPrefix: param.name, typeName: typeName, from: env, ctx: &ctx)
-            for cond in lowerInvariantPredicates(typeName: typeName, preds: preds, env: sub, ctx: &ctx) {
+            for cond in lowerInvariantPredicates(
+                typeName: typeName,
+                preds: preds,
+                env: sub,
+                asObligation: false,
+                ctx: &ctx
+            ) {
                 ctx.assumptions.append("(assert \(cond))")
             }
         }
@@ -251,7 +271,6 @@ extension Verifier {
         if !isInit, !selfBindings.isEmpty,
             let selfTy = selfBindings["self"]?.type.unwrappedSecret,
             let tn = nominalInvariantType(selfTy, in: ctx.structInvariants),
-            !ctx.activeInvariantTypes.contains(tn),
             let preds = ctx.structInvariants[tn]
         {
             let sub = invariantEnv(forPrefix: "self", typeName: tn, from: selfBindings, ctx: &ctx)
@@ -262,7 +281,6 @@ extension Verifier {
         let nonSelfParams = zip(entry.decl.params, entry.sig.params).filter { $0.0.name != "self" }
         for ((_, pTy), arg) in zip(nonSelfParams, args) {
             guard let tn = nominalInvariantType(pTy.unwrappedSecret, in: ctx.structInvariants),
-                !ctx.activeInvariantTypes.contains(tn),
                 let preds = ctx.structInvariants[tn]
             else { continue }
             let argIdent: String? =
@@ -437,59 +455,15 @@ extension Verifier {
             }
         }
         let sub = invariantEnv(forPrefix: "self", typeName: owner, from: env, ctx: &ctx)
-        for cond in lowerInvariantPredicates(typeName: owner, preds: preds, env: sub, ctx: &ctx) {
+        for cond in lowerInvariantPredicates(
+            typeName: owner,
+            preds: preds,
+            env: sub,
+            asObligation: false,
+            ctx: &ctx
+        ) {
             ctx.assume(cond)
         }
-    }
-
-    static func collectVerifiableFunctions(
-        _ checked: CheckedModule
-    ) -> (
-        items: [(qualified: String, enclosing: String?, fn: FunctionDecl)],
-        table: [String: (decl: FunctionDecl, sig: FunctionSignature)],
-        localNames: Set<String>
-    ) {
-        var table: [String: (decl: FunctionDecl, sig: FunctionSignature)] = [:]
-        var items: [(qualified: String, enclosing: String?, fn: FunctionDecl)] = []
-        var localNames: Set<String> = []
-        let localStart = min(checked.module.localDeclStartIndex, checked.module.declarations.count)
-        func append(_ qualified: String, enclosing: String?, fn: FunctionDecl, isLocal: Bool) {
-            guard let sig = checked.functionTypes[qualified] else { return }
-            table[qualified] = (fn, sig)
-            items.append((qualified, enclosing, fn))
-            if isLocal { localNames.insert(qualified) }
-        }
-        for (declIdx, decl) in checked.module.declarations.enumerated() {
-            let isLocal = declIdx >= localStart
-            switch decl {
-                case .function(let fn): append(fn.name, enclosing: nil, fn: fn, isLocal: isLocal)
-                case .structDecl(let s):
-                    guard !Checker.requiresSpecialization(s) else { continue }
-                    for m in s.methods { append("\(s.name).\(m.name)", enclosing: s.name, fn: m, isLocal: isLocal) }
-                case .enumDecl(let e):
-                    for m in e.methods { append("\(e.name).\(m.name)", enclosing: e.name, fn: m, isLocal: isLocal) }
-                case .actorDecl(let a):
-                    for m in a.methods { append("\(a.name).\(m.name)", enclosing: a.name, fn: m, isLocal: isLocal) }
-                case .extendDecl(let ext):
-                    for m in ext.methods {
-                        append(
-                            "\(ext.targetTypeName).\(m.name)",
-                            enclosing: ext.targetTypeName,
-                            fn: m,
-                            isLocal: isLocal
-                        )
-                    }
-                case .protocolDecl, .sessionDecl, .comptimeBlock, .testDecl, .suiteDecl, .typeAlias:
-                    break
-            }
-        }
-        for fn in checked.specializedFunctions {
-            append(fn.name, enclosing: nil, fn: fn, isLocal: true)
-        }
-        for s in checked.specializedStructs {
-            for m in s.methods { append("\(s.name).\(m.name)", enclosing: s.name, fn: m, isLocal: true) }
-        }
-        return (items, table, localNames)
     }
 
     static func lowerVoidContractCall(
