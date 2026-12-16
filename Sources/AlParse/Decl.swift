@@ -342,6 +342,9 @@ public struct FunctionDecl: Sendable, Equatable {
     public let returnType: TypeExpr?
     public let spec: SpecBlock?
     public let body: BlockExpr
+    /// Declared `static fun` in a type body (Family 1). Members without it and without a receiver are legacy
+    /// implicit-static until a protocol requirement or the P3 cutover gives them one.
+    public let isStatic: Bool
 
     public init(
         visibility: Visibility? = nil,
@@ -358,9 +361,11 @@ public struct FunctionDecl: Sendable, Equatable {
         params: [ParamDecl],
         returnType: TypeExpr?,
         spec: SpecBlock?,
-        body: BlockExpr
+        body: BlockExpr,
+        isStatic: Bool = false
     ) {
         self.visibility = visibility ?? (isPublic ? .public : .internal)
+        self.isStatic = isStatic
         self.isNative = isNative
         self.nativeABI = nativeABI
         self.isAsync = isAsync

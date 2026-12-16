@@ -121,7 +121,8 @@ extension Parser {
             params: params,
             returnType: retType,
             spec: spec,
-            body: body
+            body: body,
+            isStatic: mods.isStatic
         )
     }
 

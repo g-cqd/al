@@ -356,7 +356,8 @@ extension FunctionDecl {
             params: params,
             returnType: returnType,
             spec: spec,
-            body: body
+            body: body,
+            isStatic: isStatic
         )
     }
 }

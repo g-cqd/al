@@ -239,7 +239,11 @@ public enum Checker {
     /// facts are decided for that target; the checked module records it, and must be emitted for it.
     public static func check(_ parsedModule: ModuleFile, target: TargetFacts = .host) -> CheckedModule {
         var meta = ModuleMetadata()
-        let (folded, readsTarget) = desugarSourceForms(parsedModule, target: target, diagnostics: &meta.diagnostics)
+        let (folded, readsTarget) = desugarSourceForms(
+            synthesizeConformanceReceivers(parsedModule),
+            target: target,
+            diagnostics: &meta.diagnostics
+        )
         meta.diagnostics += privateNamesInDefaultArguments(folded)
         let hiddenFields = foreignHiddenFields(folded)
         let localNames = localFunctionNames(folded)

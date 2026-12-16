@@ -300,6 +300,18 @@ extension Checker {
             )
             return
         }
+        if let reqMode = info.req.params.first.flatMap({ $0.name == "self" ? $0.mode : nil }),
+            let implMode = info.implSig.paramModes.first,
+            !receiverModeSatisfies(required: reqMode, implemented: implMode)
+        {
+            diagnostics.append(
+                CheckDiagnostic(
+                    message:
+                        "type '\(info.typeName)' does not conform to protocol '\(info.sourceProto)': method '\(info.req.name)' is \(receiverModeName(implMode)) but the requirement is \(receiverModeName(reqMode))",
+                    functionName: info.typeName
+                )
+            )
+        }
         for (idx, (exp, got)) in zip(expectedParams, info.implSig.params).enumerated() where exp != got {
             if idx == 0 && info.req.params[0].name == "self" { continue }
             diagnostics.append(
@@ -318,6 +330,25 @@ extension Checker {
                     functionName: info.typeName
                 )
             )
+        }
+    }
+
+    /// A `mutating` requirement accepts a non-mutating impl (Swift's rule); a non-mutating requirement needs one; a
+    /// `consuming` requirement needs a `consuming` impl, so a linear receiver is never left unconsumed.
+    private static func receiverModeSatisfies(required: ParamMode, implemented: ParamMode) -> Bool {
+        switch implemented {
+            case .borrow: return required == .borrow || required == .mut
+            case .mut: return required == .mut
+            case .move: return required == .move
+            default: return implemented == required
+        }
+    }
+
+    private static func receiverModeName(_ mode: ParamMode) -> String {
+        switch mode {
+            case .mut: "'mutating'"
+            case .move: "'consuming'"
+            default: "non-mutating"
         }
     }
 

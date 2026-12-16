@@ -107,4 +107,46 @@ struct Family1ExclusivityTests {
         )
         #expect(checked.isValid, "diagnostics: \(checked.diagnostics)")
     }
+
+    private func conformanceMessages(_ members: String) throws -> [String] {
+        let src = """
+            mod p_rt65_conformance
+            pub protocol HasValue { fun value() -> i32 }
+            pub protocol Bump { mutating fun bump() }
+            pub struct S: HasValue, Bump {
+                pub var x: i32
+            \(members)
+            }
+            pub fun f() -> i32 {
+                var s: S = S(x: 1)
+                s.bump()
+                s.value()
+            }
+            """
+        return Checker.check(try Parser.parse(src)).diagnostics.map(\.message)
+    }
+
+    @Test("a member satisfying an instance requirement is an instance method even when it never names 'self'")
+    func conformanceMembersGetReceivers() throws {
+        let messages = try conformanceMessages(
+            """
+                pub fun value() -> i32 { 7 }
+                pub fun bump() { }
+            """
+        )
+        #expect(messages.isEmpty, "diagnostics: \(messages)")
+    }
+
+    @Test(
+        "receiver modes must satisfy the requirement: no static, mutating or consuming impl of a non-mutating one",
+        arguments: [
+            ("pub static fun value() -> i32 { 7 }", "expects 1 parameter(s), found 0"),
+            ("pub mutating fun value() -> i32 { self.x }", "is 'mutating' but the requirement is non-mutating"),
+            ("pub consuming fun value() -> i32 { self.x }", "is 'consuming' but the requirement is non-mutating")
+        ]
+    )
+    func rejectsWeakerReceiverModes(member: String, expected: String) throws {
+        let messages = try conformanceMessages("    \(member)\n    pub mutating fun bump() { }")
+        #expect(messages.contains { $0.contains(expected) }, "diagnostics: \(messages)")
+    }
 }
