@@ -90,4 +90,4 @@ A dense, scannable reference for `al`'s type system, operators, keywords, formal
 | `ObjCRuntime`, `ObjCObject`, `AutoreleaseScope` (`al.std.platform.objc`) | Image- & signature-verified Apple Objective-C bridge (folded out on Linux) |
 | `expect`, `require`, `expectTrap` (`al.std.testing.expect`) | Built-in test assertions with source diagnostics and leak/TSan support |
 
-See also: [The al Book](/book/01-get-started) and [Standard Library API Reference](/api/).
+See also: [The al Book](/book/01-get-started) and [Standard Library API Reference](/api).

@@ -2,8 +2,8 @@ internal import Esperluette
 
 @Page("/")
 struct HomePage: Page {
-    @Environment(\.route) private var routeContext
     @Store(ApiIndexStore.self) private var api
+    @Store(BookStore.self) private var chapters
 
     private static let heroSnippet = """
         ```al
@@ -20,6 +20,11 @@ struct HomePage: Page {
             let clamped: f32 = FloatMath.clamp(refreshHz, lower: 24.0, upper: 240.0)
             1000.0 / clamped
         }
+
+        test "120 Hz frame budget is 8.33 ms" {
+            let ms: f32 = frameBudgetMs(120.0)
+            ms > 8.3 && ms < 8.4
+        }
         ```
         """
 
@@ -27,72 +32,129 @@ struct HomePage: Page {
         PageMetadata(
             title: "al · Compiled, Formally Verified Systems Language",
             description:
-                "Automatically generated documentation for al — standard library API reference, FormalSAT verification badges, and official style guide."
+                "Learn al with The al Book, explore the 16-domain standard library API reference, and look up CLI & language specifications."
         )
     }
 
     var body: some View {
         let categories = api.groupedCategories
+        let firstChapter = chapters.first
+        let tourChapter = chapters.count > 1 ? chapters[1] : nil
+
         DocsLayout(showSidebar: false) {
             section(classes: .class(DocsTheme.docsHero)) {
                 span("Compiled · Formally Verified · Zero-Allocation", classes: .class(DocsTheme.docsEyebrow))
                 h1("al")
                 p(
-                    "A compiled systems language with built-in FormalSAT/IC3 verification, deterministic linear ownership, hardware SIMD & constant-time crypto, and single-source documentation verified directly against code."
+                    "A compiled systems language with built-in FormalSAT/IC3 verification, deterministic value ownership, structured actors, hardware SIMD, and native LLVM, Metal, and WebAssembly backends."
                 )
                 .class(DocsTheme.docsLede)
                 div(classes: .class(DocsTheme.docsHeroActions)) {
-                    SiteLink(to: ApiIndexPage.self, classes: [ThemeClasses.button, ThemeClasses.buttonPrimary]) {
-                        "Browse API Reference"
+                    if let firstChapter {
+                        SiteLink(
+                            to: BookChapterRoute(slug: firstChapter.slug),
+                            classes: [ThemeClasses.button, ThemeClasses.buttonPrimary]
+                        ) {
+                            "Get Started"
+                        }
+                    } else {
+                        SiteLink(to: BookIndexPage.self, classes: [ThemeClasses.button, ThemeClasses.buttonPrimary]) {
+                            "Get Started"
+                        }
                     }
-                    SiteLink(to: StyleGuidePage.self, classes: .class(ThemeClasses.button)) {
-                        "Style Guide"
+                    if let tourChapter {
+                        SiteLink(to: BookChapterRoute(slug: tourChapter.slug), classes: .class(ThemeClasses.button)) {
+                            "Take the Tour"
+                        }
                     }
-                    a("GitHub", href: AlSiteURLs.repository, classes: .class(ThemeClasses.button))
+                    SiteLink(to: ApiIndexPage.self, classes: .class(ThemeClasses.button)) {
+                        "Standard Library"
+                    }
                 }
                 MarkdownView(Self.heroSnippet, classes: .class(DocsTheme.docsProse))
             }
 
-            div(classes: .class(DocsTheme.docsStats)) {
-                div(classes: .class(DocsTheme.docsStat)) {
-                    span("\(api.modules.count)", classes: .class(DocsTheme.docsStatValue))
-                    span("Standard Library Modules", classes: .class(DocsTheme.docsStatLabel))
-                }
-                div(classes: .class(DocsTheme.docsStat)) {
-                    span("\(api.totalPublicSymbols)", classes: .class(DocsTheme.docsStatValue))
-                    span("Documented Public APIs", classes: .class(DocsTheme.docsStatLabel))
-                }
-                div(classes: .class(DocsTheme.docsStat)) {
-                    span("\(api.provenSymbols)", classes: .class(DocsTheme.docsStatValue))
-                    span("FormalSAT / IC3 Proven", classes: .class(DocsTheme.docsStatLabel))
-                }
-                div(classes: .class(DocsTheme.docsStat)) {
-                    span("\(api.totalDocExamples)", classes: .class(DocsTheme.docsStatValue))
-                    span("Verified Doc Examples", classes: .class(DocsTheme.docsStatLabel))
+            section(classes: .class(DocsTheme.docsSection)) {
+                h2("Where to Start")
+                div(classes: .class(DocsTheme.docsGrid)) {
+                    if let firstChapter {
+                        SiteLink(to: BookChapterRoute(slug: firstChapter.slug), classes: .class(DocsTheme.docsCard)) {
+                            span("01 · START", classes: .class(DocsTheme.docsCardEyebrow))
+                            span("Get Started", classes: .class(DocsTheme.docsCardTitle))
+                            span(
+                                "Install the toolchain, run your first program, verify a FormalSAT contract, and execute tests under ThreadSanitizer.",
+                                classes: .class(DocsTheme.docsCardSummary)
+                            )
+                            span("5 min quickstart", classes: .class(DocsTheme.docsCardMeta))
+                        }
+                    }
+                    SiteLink(to: BookIndexPage.self, classes: .class(DocsTheme.docsCard)) {
+                        span("02 · LEARN", classes: .class(DocsTheme.docsCardEyebrow))
+                        span("The al Book", classes: .class(DocsTheme.docsCardTitle))
+                        span(
+                            "Progressive language guide from A Tour of al through types, errors, formal proofs, actors, SIMD, and packages.",
+                            classes: .class(DocsTheme.docsCardSummary)
+                        )
+                        span("\(chapters.count) structured chapters", classes: .class(DocsTheme.docsCardMeta))
+                    }
+                    SiteLink(to: ApiIndexPage.self, classes: .class(DocsTheme.docsCard)) {
+                        span("03 · API", classes: .class(DocsTheme.docsCardEyebrow))
+                        span("Standard Library", classes: .class(DocsTheme.docsCardTitle))
+                        span(
+                            "Browse \(api.modules.count) modules across \(categories.count) domains with type-grouped APIs and verified runnable examples.",
+                            classes: .class(DocsTheme.docsCardSummary)
+                        )
+                        span(
+                            "\(api.totalPublicSymbols) APIs · \(api.totalDocExamples) verified examples",
+                            classes: .class(DocsTheme.docsCardMeta)
+                        )
+                    }
+                    SiteLink(to: ReferenceIndexPage.self, classes: .class(DocsTheme.docsCard)) {
+                        span("04 · REFERENCE", classes: .class(DocsTheme.docsCardEyebrow))
+                        span("CLI, Syntax & Style", classes: .class(DocsTheme.docsCardTitle))
+                        span(
+                            "Fast lookup tables for CLI commands, primitive types, checked vs wrapping operators, and canonical formatting rules.",
+                            classes: .class(DocsTheme.docsCardSummary)
+                        )
+                        span("CLI · Language · Style Guide", classes: .class(DocsTheme.docsCardMeta))
+                    }
                 }
             }
 
             section(classes: .class(DocsTheme.docsSection)) {
-                h2("Standard Library Architecture (\(categories.count) Domains)")
-                p(
-                    "Organized into \(categories.count) focused domains with 100% public doc coverage, cross-target verification, and runnable doc examples."
-                )
-                .class(DocsTheme.docsSectionLead)
+                h2("Design Pillars")
                 div(classes: .class(DocsTheme.docsGrid)) {
-                    let apiHref = routeContext.href(ApiIndexPage.self)
-                    for group in categories {
-                        a(href: "\(apiHref)#\(group.anchorID)", classes: .class(DocsTheme.docsCard)) {
-                            span(classes: .class(DocsTheme.docsCardHead)) {
-                                span(group.title, classes: .class(DocsTheme.docsCardTitle))
-                                span("\(group.modules.count) mod", classes: .class(DocsTheme.docsBadge))
-                            }
-                            span(group.description, classes: .class(DocsTheme.docsCardSummary))
-                            let exSuffix = group.docExampleCount > 0 ? " · \(group.docExampleCount) ex" : ""
-                            span(
-                                "\(group.symbolCount) public symbols\(exSuffix)",
-                                classes: .class(DocsTheme.docsCardMeta)
-                            )
-                        }
+                    div(classes: .class(DocsTheme.docsCard)) {
+                        span("VERIFICATION", classes: .class(DocsTheme.docsCardEyebrow))
+                        span("Built-in FormalSAT & IC3", classes: .class(DocsTheme.docsCardTitle))
+                        span(
+                            "Write requires, ensures, and invariant clauses in spec blocks; \(api.provenSymbols) standard library APIs are formally proven with zero runtime overhead.",
+                            classes: .class(DocsTheme.docsCardSummary)
+                        )
+                    }
+                    div(classes: .class(DocsTheme.docsCard)) {
+                        span("MEMORY", classes: .class(DocsTheme.docsCardEyebrow))
+                        span("Zero-Allocation Ownership", classes: .class(DocsTheme.docsCardTitle))
+                        span(
+                            "Value semantics, mutable borrowing (mut), stack Span<T>, and explicit unsafe boundaries without a garbage collector.",
+                            classes: .class(DocsTheme.docsCardSummary)
+                        )
+                    }
+                    div(classes: .class(DocsTheme.docsCard)) {
+                        span("CONCURRENCY", classes: .class(DocsTheme.docsCardEyebrow))
+                        span("Actors, async let & TSan", classes: .class(DocsTheme.docsCardTitle))
+                        span(
+                            "Compile-time actor isolation, structured TaskGroup parallelism, deadlock-free lock release across await, and --sanitize=thread.",
+                            classes: .class(DocsTheme.docsCardSummary)
+                        )
+                    }
+                    div(classes: .class(DocsTheme.docsCard)) {
+                        span("BACKENDS", classes: .class(DocsTheme.docsCardEyebrow))
+                        span("LLVM, Metal, WASM32 & C11", classes: .class(DocsTheme.docsCardTitle))
+                        span(
+                            "Emit native ARM64/x86_64 binaries, Apple GPU Metal kernels, compact WebAssembly modules, or portable C11 from one source.",
+                            classes: .class(DocsTheme.docsCardSummary)
+                        )
                     }
                 }
             }

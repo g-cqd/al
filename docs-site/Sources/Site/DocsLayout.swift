@@ -1,18 +1,41 @@
 internal import Esperluette
 
+enum DocsSection: Sendable, Hashable {
+    case learn
+    case std
+    case reference
+
+    var sidebarAriaLabel: String {
+        switch self {
+            case .learn: "The al Book chapters"
+            case .std: "Standard Library domains"
+            case .reference: "Reference pages"
+        }
+    }
+
+    var mobileDrawerTitle: String {
+        switch self {
+            case .learn: "Browse Book Chapters"
+            case .std: "Browse Standard Library"
+            case .reference: "Browse Reference"
+        }
+    }
+}
+
 struct DocsHeader: View {
     var body: some View {
         HTMLFlow {
             div(classes: .class(DocsTheme.docsBrandWrap)) {
                 SiteLink(to: HomePage.self, classes: .class(DocsTheme.docsBrand)) {
                     span("al", classes: .class(DocsTheme.docsMonogram)).ariaHidden(true)
-                    span("al language")
+                    span("al")
                 }
-                span("std", classes: .class(DocsTheme.docsVersion))
+                span("docs", classes: .class(DocsTheme.docsVersion))
             }
             nav {
-                SiteNavLink(to: ApiIndexPage.self) { "API Reference" }
-                SiteNavLink(to: StyleGuidePage.self) { "Style Guide" }
+                SiteNavLink(to: BookIndexPage.self) { "Learn" }
+                SiteNavLink(to: ApiIndexPage.self) { "Standard Library" }
+                SiteNavLink(to: ReferenceIndexPage.self) { "Reference" }
                 a("GitHub", href: AlSiteURLs.repository)
             }
             .ariaLabel("Primary navigation")
@@ -23,11 +46,15 @@ struct DocsHeader: View {
 struct DocsSidebar: View {
     @Environment(\.route) private var route
     @Store(ApiIndexStore.self) private var api
+    @Store(BookStore.self) private var chapters
+    @Store(ReferenceStore.self) private var refs
 
+    let section: DocsSection
     let activeAreaKey: String?
     let asLandmark: Bool
 
-    init(activeAreaKey: String? = nil, asLandmark: Bool = true) {
+    init(section: DocsSection, activeAreaKey: String? = nil, asLandmark: Bool = true) {
+        self.section = section
         self.activeAreaKey = activeAreaKey
         self.asLandmark = asLandmark
     }
@@ -35,21 +62,66 @@ struct DocsSidebar: View {
     var body: some View {
         if asLandmark {
             nav(classes: .class(DocsTheme.docsSidebarNav)) {
-                sidebarGroups
+                sidebarBody
             }
-            .ariaLabel("API Navigation")
+            .ariaLabel(section.sidebarAriaLabel)
         } else {
             div(classes: .class(DocsTheme.docsSidebarNav)) {
-                sidebarGroups
+                sidebarBody
             }
         }
     }
 
-    private var sidebarGroups: HTMLFlow {
+    private var sidebarBody: HTMLFlow {
+        switch section {
+            case .learn: learnSidebar
+            case .std: stdSidebar
+            case .reference: referenceSidebar
+        }
+    }
+
+    private var learnSidebar: HTMLFlow {
+        let parts = chapters.groupedByPart
+        return HTMLFlow {
+            div(classes: .class(DocsTheme.docsSideGroup)) {
+                p("The al Book").class(DocsTheme.docsSideLabel)
+                ul(classes: [DocsTheme.docsSideList, ThemeClasses.plainList]) {
+                    li {
+                        SiteNavLink(
+                            to: BookIndexPage.self,
+                            matchSubtree: false,
+                            classes: .class(DocsTheme.docsSideLink)
+                        ) {
+                            "Overview"
+                        }
+                    }
+                }
+            }
+            for group in parts {
+                div(classes: .class(DocsTheme.docsSideGroup)) {
+                    p(group.part).class(DocsTheme.docsSideLabel)
+                    ul(classes: [DocsTheme.docsSideList, ThemeClasses.plainList]) {
+                        for doc in group.chapters {
+                            let target = BookChapterRoute(slug: doc.slug)
+                            let active = route.isActive(target)
+                            li {
+                                a(href: route.href(target), classes: .class(DocsTheme.docsSideLink)) {
+                                    doc.frontMatter.title
+                                }
+                                .ariaCurrent(active ? .page : nil)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var stdSidebar: HTMLFlow {
         let resolvedOpenArea = activeAreaKey?.lowercased()
         return HTMLFlow {
             div(classes: .class(DocsTheme.docsSideGroup)) {
-                p("Overview").class(DocsTheme.docsSideLabel)
+                p("Standard Library").class(DocsTheme.docsSideLabel)
                 ul(classes: [DocsTheme.docsSideList, ThemeClasses.plainList]) {
                     li {
                         SiteNavLink(
@@ -57,20 +129,16 @@ struct DocsSidebar: View {
                             matchSubtree: false,
                             classes: .class(DocsTheme.docsSideLink)
                         ) {
-                            "All Modules (\(api.modules.count))"
-                        }
-                    }
-                    li {
-                        SiteNavLink(to: StyleGuidePage.self, classes: .class(DocsTheme.docsSideLink)) {
-                            "Style Guide"
+                            "All Domains (16)"
                         }
                     }
                 }
             }
-            p("Standard Library").class(DocsTheme.docsSideLabel)
             for group in api.groupedCategories {
+                let domainRoute = ApiDomainRoute(key: group.key)
                 let isOpen =
                     resolvedOpenArea == group.key
+                    || route.isActive(domainRoute)
                     || group.modules.contains(where: { route.isActive(ApiModuleRoute(slug: $0.slug)) })
                 DisclosureGroup(
                     isExpanded: isOpen,
@@ -79,6 +147,13 @@ struct DocsSidebar: View {
                     summaryClasses: .class(DocsTheme.docsSideSummary)
                 ) {
                     ul(classes: [DocsTheme.docsSideList, ThemeClasses.plainList]) {
+                        li {
+                            a(href: route.href(domainRoute), classes: .class(DocsTheme.docsSideLink)) {
+                                "Overview"
+                            }
+                            .ariaLabel("\(group.title) domain overview")
+                            .ariaCurrent(route.isActive(domainRoute) ? .page : nil)
+                        }
                         for mod in group.modules {
                             let target = ApiModuleRoute(slug: mod.slug)
                             let active = route.isActive(target)
@@ -98,6 +173,40 @@ struct DocsSidebar: View {
             }
         }
     }
+
+    private var referenceSidebar: HTMLFlow {
+        HTMLFlow {
+            div(classes: .class(DocsTheme.docsSideGroup)) {
+                p("Reference").class(DocsTheme.docsSideLabel)
+                ul(classes: [DocsTheme.docsSideList, ThemeClasses.plainList]) {
+                    li {
+                        SiteNavLink(
+                            to: ReferenceIndexPage.self,
+                            matchSubtree: false,
+                            classes: .class(DocsTheme.docsSideLink)
+                        ) {
+                            "Overview"
+                        }
+                    }
+                    for doc in refs {
+                        let target = ReferenceDocRoute(slug: doc.slug)
+                        let active = route.isActive(target)
+                        li {
+                            a(href: route.href(target), classes: .class(DocsTheme.docsSideLink)) {
+                                doc.frontMatter.title
+                            }
+                            .ariaCurrent(active ? .page : nil)
+                        }
+                    }
+                    li {
+                        SiteNavLink(to: StyleGuidePage.self, classes: .class(DocsTheme.docsSideLink)) {
+                            "Style Guide"
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 struct DocsFooter: View {
@@ -105,29 +214,34 @@ struct DocsFooter: View {
         footer(classes: .class(DocsTheme.docsFooter)) {
             div(classes: .class(DocsTheme.docsFooterLinks)) {
                 SiteLink(to: HomePage.self) { "al" }
-                SiteLink(to: ApiIndexPage.self) { "API Reference" }
+                SiteLink(to: BookIndexPage.self) { "Learn" }
+                SiteLink(to: ApiIndexPage.self) { "Standard Library" }
+                SiteLink(to: ReferenceIndexPage.self) { "Reference" }
                 SiteLink(to: StyleGuidePage.self) { "Style Guide" }
                 a("GitHub", href: AlSiteURLs.repository)
             }
             div(classes: .class(DocsTheme.docsFooterMeta)) {
-                span("al · Single-source documentation generated from std/ via al doc + Esperluette")
+                span("al · Single-source documentation verified with al doc --check & built with Esperluette")
             }
         }
     }
 }
 
 struct DocsLayout: View {
+    let section: DocsSection
     let showSidebar: Bool
     let activeAreaKey: String?
     let headings: [MarkdownHeading]
     let content: HTMLFlow
 
     init(
+        section: DocsSection = .std,
         showSidebar: Bool = true,
         activeAreaKey: String? = nil,
         headings: [MarkdownHeading] = [],
         @HTMLFlowBuilder content: () -> [HTMLTreeEntry]
     ) {
+        self.section = section
         self.showSidebar = showSidebar
         self.activeAreaKey = activeAreaKey
         self.headings = headings
@@ -142,12 +256,12 @@ struct DocsLayout: View {
             if showSidebar {
                 div(classes: .class(DocsTheme.docsWorkspace)) {
                     aside(classes: .class(DocsTheme.docsSidebar)) {
-                        DocsSidebar(activeAreaKey: activeAreaKey)
+                        DocsSidebar(section: section, activeAreaKey: activeAreaKey)
                     }
-                    .ariaLabel("Modules")
+                    .ariaLabel(section.sidebarAriaLabel)
                     div(classes: .class(DocsTheme.docsCenter)) {
-                        DisclosureGroup("Browse Standard Library Modules", classes: .class(DocsTheme.docsDrawer)) {
-                            DocsSidebar(activeAreaKey: activeAreaKey, asLandmark: false)
+                        DisclosureGroup(section.mobileDrawerTitle, classes: .class(DocsTheme.docsDrawer)) {
+                            DocsSidebar(section: section, activeAreaKey: activeAreaKey, asLandmark: false)
                         }
                         if !tocItems.isEmpty {
                             DisclosureGroup("On this page", classes: .class(DocsTheme.docsTocDrawer)) {
@@ -159,12 +273,12 @@ struct DocsLayout: View {
                             DocsFooter()
                         }
                     }
-                    if !tocItems.isEmpty {
-                        aside(classes: .class(DocsTheme.docsTocRail)) {
-                            DocsTOC(headings: tocItems)
+                    aside(classes: .class(DocsTheme.docsTocRail)) {
+                        if !tocItems.isEmpty {
+                            DocsTOC(headings: tocItems, asLandmark: true)
                         }
-                        .ariaLabel("On this page")
                     }
+                    .ariaLabel("On this page")
                 }
             } else {
                 div(classes: .class(DocsTheme.docsLanding)) {

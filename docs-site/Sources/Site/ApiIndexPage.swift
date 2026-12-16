@@ -4,63 +4,107 @@ internal import Esperluette
 struct ApiIndexPage: Page {
     @Store(ApiIndexStore.self) private var api
 
+    private struct DomainBand {
+        let id: String
+        let title: String
+        let lead: String
+        let keys: [String]
+    }
+
+    private static let bands: [DomainBand] = [
+        DomainBand(
+            id: "fundamentals",
+            title: "Fundamentals",
+            lead: "Core language primitives, zero-allocation collections, sanitized math, and civil/monotonic time.",
+            keys: ["core", "collections", "math", "time"]
+        ),
+        DomainBand(
+            id: "systems",
+            title: "Systems & Concurrency",
+            lead:
+                "Actors, structured TaskGroup parallelism, POSIX I/O, networking, platform bridges, and compiler intrinsics.",
+            keys: ["concurrency", "io", "net", "platform", "intrinsics"]
+        ),
+        DomainBand(
+            id: "web-data",
+            title: "Web, Text & Security",
+            lead: "HTTP/1.1–3 server and client stacks, SIMD text/markup codecs, and constant-time cryptography.",
+            keys: ["http", "text", "crypto"]
+        ),
+        DomainBand(
+            id: "app-testing",
+            title: "Graphics, UI & Testing",
+            lead:
+                "Font/vector rasterization, declarative UI, fine-grained reactive state, and deterministic test suites.",
+            keys: ["graphics", "ui", "reactive", "testing"]
+        )
+    ]
+
     var metadata: PageMetadata {
         PageMetadata(
-            title: "API Reference · al",
+            title: "Standard Library · al",
             description:
-                "Complete standard library and intrinsic API reference for al, generated directly from /// doc comments."
+                "Complete standard library and intrinsic API reference for al across 16 domains, generated directly from /// doc comments."
         )
     }
 
     var body: some View {
-        let categories = api.groupedCategories
-        DocsLayout(showSidebar: false) {
+        let byKey = Dictionary(uniqueKeysWithValues: api.groupedCategories.map { ($0.key, $0) })
+        let placedKeys = Set(Self.bands.flatMap(\.keys))
+        let uncategorized = api.groupedCategories.filter { !placedKeys.contains($0.key) }
+
+        DocsLayout(section: .std, showSidebar: true) {
             div(classes: .class(DocsTheme.docsPageHead)) {
                 span("Standard Library & Compiler Intrinsics", classes: .class(DocsTheme.docsEyebrow))
-                h1("API Reference")
+                h1("Standard Library")
                 p(
-                    "\(api.modules.count) modules across \(categories.count) domains · \(api.totalPublicSymbols) documented public APIs · \(api.provenSymbols) formally proven · \(api.totalDocExamples) verified runnable examples."
+                    "Browse \(api.modules.count) modules organized into \(api.groupedCategories.count) domains — every public symbol is documented and every code example is executed by al doc --check."
                 )
                 .class(DocsTheme.docsLede)
-                div(classes: .class(DocsTheme.docsMetaRow)) {
-                    for group in categories {
-                        a(
-                            "\(group.title) (\(group.modules.count))",
-                            href: "#\(group.anchorID)",
-                            classes: .class(DocsTheme.docsBadge)
-                        )
-                    }
-                }
+                p(
+                    "\(api.totalPublicSymbols) documented APIs · \(api.provenSymbols) formally proven · \(api.totalDocExamples) verified runnable examples"
+                )
+                .class(DocsTheme.docsQuietMeta)
             }
 
-            for group in categories {
-                section(id: group.anchorID, classes: .class(DocsTheme.docsSection)) {
-                    h2("\(group.title) (\(group.modules.count))")
-                    p(group.description).class(DocsTheme.docsSectionLead)
-                    div(classes: .class(DocsTheme.docsGrid)) {
-                        for mod in group.modules {
-                            SiteLink(to: ApiModuleRoute(slug: mod.slug), classes: .class(DocsTheme.docsCard)) {
-                                span(classes: .class(DocsTheme.docsCardHead)) {
-                                    span(mod.leafName(inArea: group.key), classes: .class(DocsTheme.docsCardTitle))
-                                    span(
-                                        mod.policy,
-                                        classes: mod.policy == "proven" || mod.policy == "sealed"
-                                            ? [DocsTheme.docsBadge, DocsTheme.docsBadgeProven]
-                                            : .class(DocsTheme.docsBadge)
-                                    )
-                                }
-                                if !mod.plainSummary.isEmpty {
-                                    span(mod.plainSummary, classes: .class(DocsTheme.docsCardSummary))
-                                }
-                                let exSuffix = mod.docExampleCount > 0 ? " · \(mod.docExampleCount) ex" : ""
-                                span(
-                                    "\(mod.publicSymbols.count) symbols\(exSuffix)",
-                                    classes: .class(DocsTheme.docsCardMeta)
-                                )
+            for band in Self.bands {
+                let groups = band.keys.compactMap { byKey[$0] }
+                if !groups.isEmpty {
+                    section(id: band.id, classes: .class(DocsTheme.docsSection)) {
+                        h2(band.title)
+                        p(band.lead).class(DocsTheme.docsSectionLead)
+                        div(classes: .class(DocsTheme.docsGrid)) {
+                            for group in groups {
+                                domainCard(group)
                             }
                         }
                     }
                 }
+            }
+
+            if !uncategorized.isEmpty {
+                section(id: "more", classes: .class(DocsTheme.docsSection)) {
+                    h2("Additional Domains")
+                    div(classes: .class(DocsTheme.docsGrid)) {
+                        for group in uncategorized {
+                            domainCard(group)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func domainCard(_ group: ApiCategoryGroup) -> HTMLFlow {
+        HTMLFlow {
+            SiteLink(to: ApiDomainRoute(key: group.key), classes: .class(DocsTheme.docsCard)) {
+                span(classes: .class(DocsTheme.docsCardHead)) {
+                    span(group.title, classes: .class(DocsTheme.docsCardTitle))
+                    span("\(group.modules.count) mod", classes: .class(DocsTheme.docsCardEyebrow))
+                }
+                span(group.description, classes: .class(DocsTheme.docsCardSummary))
+                let exSuffix = group.docExampleCount > 0 ? " · \(group.docExampleCount) examples" : ""
+                span("\(group.symbolCount) APIs\(exSuffix)", classes: .class(DocsTheme.docsCardMeta))
             }
         }
     }

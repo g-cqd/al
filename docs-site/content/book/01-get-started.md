@@ -124,5 +124,5 @@ al build src/main.al --target c -o build/app.c
 ## Next Steps
 
 - Take [A Tour of al](/book/02-a-tour-of-al) for a 10-minute end-to-end walkthrough of every core feature.
-- Explore the [Standard Library API Reference](/api/) across all 16 domains.
+- Explore the [Standard Library API Reference](/api) across all 16 domains.
 - Bookmark the [CLI Reference](/reference/01-cli-reference) and [Official Style Guide](/style-guide).

@@ -81,7 +81,7 @@ extension ApiModulePage {
         }
     }
 
-    func symbolDocBody(_ sym: ApiSymbol) -> HTMLFlow {
+    func symbolDocBody(_ sym: ApiSymbol, subHeadingLevel: Int = 4) -> HTMLFlow {
         HTMLFlow {
             if !sym.doc.summary.isEmpty {
                 renderProseBlock(sym.doc.summary)
@@ -89,7 +89,7 @@ extension ApiModulePage {
             if !sym.doc.discussion.isEmpty {
                 renderProseBlock(sym.doc.discussion)
             }
-            symbolParamsAndThrows(sym)
+            symbolParamsAndThrows(sym, subHeadingLevel: subHeadingLevel)
             for note in sym.doc.noteEntries {
                 calloutBox(label: "Note", markdown: note, isWarning: false)
             }
@@ -120,11 +120,21 @@ extension ApiModulePage {
         }
     }
 
-    private func symbolParamsAndThrows(_ sym: ApiSymbol) -> HTMLFlow {
+    private func subHeading(_ title: String, level: Int) -> HTMLFlow {
+        HTMLFlow {
+            if level <= 3 {
+                h3(title)
+            } else {
+                h4(title)
+            }
+        }
+    }
+
+    private func symbolParamsAndThrows(_ sym: ApiSymbol, subHeadingLevel: Int) -> HTMLFlow {
         HTMLFlow {
             if !sym.doc.params.isEmpty {
                 div(classes: .class(DocsTheme.docsProse)) {
-                    h4("Parameters")
+                    subHeading("Parameters", level: subHeadingLevel)
                     ul {
                         for param in sym.doc.params {
                             let resolved = resolveWikiLinks(param.description)
@@ -147,7 +157,7 @@ extension ApiModulePage {
             }
             if !sym.doc.throwsEntries.isEmpty {
                 div(classes: .class(DocsTheme.docsProse)) {
-                    h4("Throws")
+                    subHeading("Throws", level: subHeadingLevel)
                     ul {
                         for thr in sym.doc.throwsEntries {
                             let resolved = resolveWikiLinks(thr.description)
@@ -184,11 +194,11 @@ extension ApiModulePage {
         return trimmed
     }
 
-    func symbolMembersAndLinks(_ sym: ApiSymbol) -> HTMLFlow {
+    func symbolMembersAndLinks(_ sym: ApiSymbol, subHeadingLevel: Int = 4) -> HTMLFlow {
         HTMLFlow {
             if !sym.members.isEmpty {
                 div(classes: .class(DocsTheme.docsProse)) {
-                    h4("Members (\(sym.members.count))")
+                    subHeading("Members (\(sym.members.count))", level: subHeadingLevel)
                 }
                 Table(
                     headers: ["Kind", "Declaration", "Summary"],

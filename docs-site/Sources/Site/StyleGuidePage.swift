@@ -8,7 +8,7 @@ struct StyleGuidePage: Page {
 
     var metadata: PageMetadata {
         PageMetadata(
-            title: "Style Guide · al",
+            title: "Style Guide · al Reference",
             description: "Official coding, formatting, naming, and documentation conventions for al."
         )
     }
@@ -20,12 +20,20 @@ struct StyleGuidePage: Page {
             siteHost: routeContext.siteHost,
             assetsRoot: assetsRoot
         )
-        DocsLayout(showSidebar: true, headings: rendered.headings) {
+        DocsLayout(section: .reference, showSidebar: true, headings: rendered.headings) {
+            nav(classes: .class(DocsTheme.docsCrumbs)) {
+                ol(classes: .class(ThemeClasses.plainList)) {
+                    li { SiteLink(to: ReferenceIndexPage.self) { "Reference" } }
+                    li { span("Style Guide") }
+                }
+            }
+            .ariaLabel("Breadcrumb")
+
             div(classes: .class(DocsTheme.docsPageHead)) {
-                span("Conventions & Linting", classes: .class(DocsTheme.docsEyebrow))
+                span("Conventions & Formatting", classes: .class(DocsTheme.docsEyebrow))
                 h1("al Style Guide")
                 p(
-                    "Official formatting, naming, ownership, verification, and documentation conventions enforced by al lint and al doc."
+                    "Official formatting, naming, ownership, verification, and documentation conventions enforced by al style and al doc."
                 )
                 .class(DocsTheme.docsLede)
             }
@@ -58,10 +66,15 @@ struct NotFoundPage: Page {
             div(classes: .class(DocsTheme.docsPageHead)) {
                 span("HTTP 404", classes: .class(DocsTheme.docsEyebrow))
                 h1("Page Not Found")
-                p("Try browsing the full Standard Library API Reference or returning to the home page.")
+                p("Start with The al Book or browse the Standard Library reference.")
                     .class(DocsTheme.docsLede)
-                SiteLink(to: ApiIndexPage.self, classes: [ThemeClasses.button, ThemeClasses.buttonPrimary]) {
-                    "Browse API Reference"
+                div(classes: .class(DocsTheme.docsHeroActions)) {
+                    SiteLink(to: BookIndexPage.self, classes: [ThemeClasses.button, ThemeClasses.buttonPrimary]) {
+                        "Read The al Book"
+                    }
+                    SiteLink(to: ApiIndexPage.self, classes: .class(ThemeClasses.button)) {
+                        "Standard Library"
+                    }
                 }
             }
         }

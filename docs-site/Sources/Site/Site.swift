@@ -5,7 +5,8 @@ struct AlDocsSite: Site {
     var configuration: SiteConfiguration {
         SiteConfiguration(
             title: "al",
-            summary: "Compiled, formally verified systems language — automatic stdlib API reference.",
+            summary:
+                "Compiled, formally verified systems language — progressive language book, CLI & syntax reference, and standard library API docs.",
             host: AlSiteURLs.host,
             baseURL: AlSiteURLs.baseURL,
             locales: [.english],
@@ -19,16 +20,34 @@ struct AlDocsSite: Site {
     @Stores
     var stores: [SiteStoreRegistration] {
         ApiIndexStore.self
+        BookStore.self
+        ReferenceStore.self
         StyleGuideStore.self
     }
 
     @Routes
     func routes(in context: SiteBuildContext) throws -> [SitePageEntry] {
+        let apiGraph = context.store(ApiIndexStore.self)
         HomePage()
+        BookIndexPage()
+            .children {
+                Pages(from: BookStore.self) { chapter in
+                    BookChapterPage(document: chapter)
+                }
+            }
         ApiIndexPage()
             .children {
-                Pages(context.store(ApiIndexStore.self).modules) { mod in
+                Pages(apiGraph.groupedCategories) { group in
+                    ApiDomainPage(group: group)
+                }
+                Pages(apiGraph.modules) { mod in
                     ApiModulePage(module: mod)
+                }
+            }
+        ReferenceIndexPage()
+            .children {
+                Pages(from: ReferenceStore.self) { doc in
+                    ReferenceDetailPage(document: doc)
                 }
             }
         StyleGuidePage()

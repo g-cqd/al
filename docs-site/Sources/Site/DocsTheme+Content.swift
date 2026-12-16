@@ -226,13 +226,26 @@ extension DocsTheme {
                     color(ThemeVars.fg)
                     fontWeight(.medium)
                 }
+                Rule(docsQuietMeta) {
+                    fontFamily(ThemeVars.fontMono)
+                    fontSize(0.76.rem)
+                    fontVariantNumeric(.tabularNums)
+                    color(ThemeVars.muted)
+                    margin(.block, 0.35.rem, .zero)
+                }
+                Rule(docsNestedGroup) {
+                    padding(.inlineStart, 1.05.rem)
+                    border(.inlineStart, 2.px, .solid, .var(ThemeVars.rule))
+                    margin(.blockStart, 1.25.rem)
+                }
                 Rule(docsSymbol) {
-                    border(1.px, .solid, .var(ThemeVars.rule))
-                    borderRadius(12.px)
-                    squircleRadius(16.px)
-                    background(ThemeVars.surface)
-                    padding(1.15.rem, 1.3.rem)
-                    margin(.blockEnd, 1.15.rem)
+                    padding(.block, 1.15.rem, 0.35.rem)
+                    border(.blockStart, 1.px, .solid, .var(ThemeVars.rule))
+                    margin(.blockEnd, 0.9.rem)
+                    FirstChild {
+                        border(.blockStart, .zero, .none, .transparent)
+                        padding(.blockStart, .zero)
+                    }
                 }
                 Rule(docsSymbolHead) {
                     display(.flex)
@@ -240,15 +253,26 @@ extension DocsTheme {
                     alignItems(.baseline)
                     justifyContent(.spaceBetween)
                     gap(0.5.rem)
-                    margin(.blockEnd, 0.65.rem)
+                    margin(.blockEnd, 0.55.rem)
                     Descendant(.element("h3")) {
                         fontFamily(ThemeVars.fontMono)
-                        fontSize(1.02.rem)
+                        fontSize(1.0.rem)
                         fontWeight(.semibold)
                         letterSpacing(-0.015.em)
                         color(ThemeVars.fg)
                         margin(.zero)
                     }
+                }
+                Rule(docsSymbolMeta) {
+                    fontFamily(ThemeVars.fontMono)
+                    fontSize(0.73.rem)
+                    color(ThemeVars.muted)
+                }
+                Rule(docsSymbolMetaProven) {
+                    fontFamily(ThemeVars.fontMono)
+                    fontSize(0.73.rem)
+                    fontWeight(.semibold)
+                    color(ThemeVars.fg)
                 }
                 Rule(docsSymbolSig) {
                     display(.block)
