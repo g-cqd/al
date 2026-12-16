@@ -148,6 +148,7 @@ extension Verifier {
         owner: String?,
         structLayouts: [String: StructLayout],
         enumLayouts: [String: EnumLayout],
+        structInvariants: [String: [Expr]] = [:],
         functions: [String: (decl: FunctionDecl, sig: FunctionSignature)]
     ) -> Bool {
         var open: Set<String> = []
@@ -176,6 +177,8 @@ extension Verifier {
                     return isConstant("\(type).__const_\(name)", owner: type)
                 case .arrayLit(let elements): return elements.allSatisfy { isValue($0, owner: owner) }
                 case .call(.ident(let name), _, let args) where structLayouts[name] != nil:
+                    // RT-AX-2P2: NEVER stamp `constant-value` on an invariant-bearing struct constructor!
+                    if let invs = structInvariants[name], !invs.isEmpty { return false }
                     return args.allSatisfy { isValue($0.value, owner: owner) }
                 case .call(.member(.ident(let type), let name), _, let args)
                 where enumLayouts[type]?.case(name) != nil:

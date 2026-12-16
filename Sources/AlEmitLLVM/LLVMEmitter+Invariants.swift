@@ -137,28 +137,55 @@ extension LLVMEmitter {
         }
     }
 
-    /// Emits a runtime `@llvm.trap()` guard on memberwise struct construction in `draft` modules (§4.1c #1)
-    /// so `draft` code can NEVER smuggle an invariant-violating struct into `proven` code with `!range` metadata.
+    /// Emits a runtime `@llvm.trap()` guard on memberwise struct construction in `draft`/`unsafe`/deferred
+    /// functions (§4.1c #1 & RT-AX-2P2) so unchecked code can NEVER smuggle broken invariants into `proven` code.
     static func emitDraftInvariantGuard(
         typeName: String,
         structVal: String,
         invariants: [Expr],
         into ir: inout IRBuilder
     ) {
-        guard ir.isDraftModule, !invariants.isEmpty else { return }
+        guard ir.needsRuntimeInvariantGuards, !invariants.isEmpty else { return }
         let tmpPtr = ir.fresh("inv_chk")
         ir.emit("\(tmpPtr) = alloca %struct.\(typeName)")
         ir.emit("store %struct.\(typeName) \(structVal), ptr \(tmpPtr)")
+        emitInvariantTrapCheckOnSlot(
+            slot: LocalSlot(irName: tmpPtr, type: .structType(typeName), isPointer: true, lenName: nil),
+            typeName: typeName,
+            invariants: invariants,
+            into: &ir
+        )
+    }
 
+    /// Emits runtime `@llvm.trap()` invariant guards at `mut self` / `actor` / `mut param` exits in
+    /// `draft`/`unsafe`/deferred functions (RT-AX-2P2 CRITICAL-2).
+    static func emitEpilogueInvariantGuards(into ir: inout IRBuilder) {
+        guard ir.needsRuntimeInvariantGuards, !ir.epilogueInvariantChecks.isEmpty else { return }
+        let checks = ir.epilogueInvariantChecks
+        ir.epilogueInvariantChecks = []
+        defer { ir.epilogueInvariantChecks = checks }
+        for check in checks {
+            guard let slot = ir.locals[check.localName],
+                let invs = ir.structInvariants[check.typeName], !invs.isEmpty
+            else { continue }
+            emitInvariantTrapCheckOnSlot(slot: slot, typeName: check.typeName, invariants: invs, into: &ir)
+        }
+    }
+
+    private static func emitInvariantTrapCheckOnSlot(
+        slot: LocalSlot,
+        typeName: String,
+        invariants: [Expr],
+        into ir: inout IRBuilder
+    ) {
         let savedSelf = ir.locals["self"]
         let savedEnclosing = ir.enclosingType
-        ir.locals["self"] = LocalSlot(irName: tmpPtr, type: .structType(typeName), isPointer: true, lenName: nil)
+        ir.locals["self"] = slot
         ir.enclosingType = typeName
         defer {
             if let savedSelf { ir.locals["self"] = savedSelf } else { ir.locals.removeValue(forKey: "self") }
             ir.enclosingType = savedEnclosing
         }
-
         for pred in invariants {
             let cond = emitExpr(pred, hint: .bool, into: &ir)
             let okLbl = ir.freshLabel("inv_ok")

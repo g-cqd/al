@@ -69,6 +69,8 @@ public enum LLVMEmitter {
         var isConstantTime: Bool = false
         var isExternABI: Bool = false
         var isDraftModule: Bool = false
+        var needsRuntimeInvariantGuards: Bool = false
+        var epilogueInvariantChecks: [(localName: String, typeName: String)] = []
         var provenFieldRanges: [String: ProvenFieldRange] = [:]
         var structInvariants: [String: [Expr]] = [:]
         /// Set when emitting an `internal` `.__al_ct_inner` clone of a `constant_time` function:

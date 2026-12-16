@@ -64,20 +64,17 @@ extension Verifier {
         ctx: inout SMTContext,
         hint: AlType
     ) -> (value: String, postEnv: [String: SMTBinding]) {
-        let entry = call.entry
         let prevSpanLengths = ctx.spanLengths
         let prevSpanElemTypes = ctx.spanElemTypes
         let prevSpanArrays = ctx.spanArrays
-        let params = zip(entry.decl.params, entry.sig.params).filter { $0.0.name != "self" }
         let bound = bindCallArgs(
-            params: params,
+            params: zip(call.entry.decl.params, call.entry.sig.params).filter { $0.0.name != "self" },
             args: call.args,
             env: env,
             initialSubEnv: call.selfBindings,
             ctx: &ctx
         )
         var subEnv = bound.subEnv
-        let mutSpanOutArgs = bound.mutSpanOutArgs
         ctx.spanArrays = bound.spanArrays
 
         defer {
@@ -85,10 +82,8 @@ extension Verifier {
             ctx.spanLengths = prevSpanLengths
             ctx.spanElemTypes = prevSpanElemTypes
             ctx.spanArrays = prevSpanArrays
-            for link in mutSpanOutArgs {
-                if let updated = postCallArrays[link.param] {
-                    ctx.spanArrays[link.callerArg] = updated
-                }
+            for link in bound.mutSpanOutArgs {
+                if let updated = postCallArrays[link.param] { ctx.spanArrays[link.callerArg] = updated }
             }
         }
 
@@ -97,25 +92,31 @@ extension Verifier {
         if call.key.contains(".") { ctx.enclosingType = String(call.key.split(separator: ".").first ?? "") }
         defer { ctx.enclosingType = prevEnc }
 
-        // Modular verification for void callees with their own `spec`: check `requires`, havoc `mut` spans.
-        if entry.sig.returnType == .void, let spec = entry.decl.spec, call.selfBindings.isEmpty {
-            for req in spec.requires {
-                let reqSMT = lowerExpr(req, env: subEnv, ctx: &ctx, hint: .bool)
-                ctx.addSafety(name: "callee_requires_\(safeKey)", condition: reqSMT)
-            }
-            for link in mutSpanOutArgs {
-                ctx.havocSpanContents(link.param, elemType: ctx.spanElemTypes[link.param] ?? .u8)
-            }
-            return (bvConst(0, width: hint.portableBitWidth ?? 32), subEnv)
-        }
+        assertCallArgInvariants(
+            entry: call.entry,
+            args: call.args,
+            callerEnv: env,
+            selfBindings: call.selfBindings,
+            ctx: &ctx
+        )
 
+        if call.entry.sig.returnType == .void, let spec = call.entry.decl.spec, call.selfBindings.isEmpty {
+            return lowerVoidContractCall(
+                safeKey: safeKey,
+                spec: spec,
+                subEnv: subEnv,
+                mutSpanOutArgs: bound.mutSpanOutArgs,
+                ctx: &ctx,
+                hint: hint
+            )
+        }
         if call.selfBindings.isEmpty,
             let summary = tryModularSummary(
                 key: call.key,
-                entry: entry,
+                entry: call.entry,
                 args: call.args,
                 callerEnv: env,
-                mutSpanOutArgs: mutSpanOutArgs,
+                mutSpanOutArgs: bound.mutSpanOutArgs,
                 subEnv: &subEnv,
                 ctx: &ctx,
                 hint: hint
@@ -123,12 +124,11 @@ extension Verifier {
         {
             return (summary, subEnv)
         }
-
         if !call.selfBindings.isEmpty,
             let summary = tryInstanceModularSummary(
                 call: call,
                 callerEnv: env,
-                mutSpanOutArgs: mutSpanOutArgs,
+                mutSpanOutArgs: bound.mutSpanOutArgs,
                 subEnv: &subEnv,
                 ctx: &ctx,
                 hint: hint
@@ -137,25 +137,16 @@ extension Verifier {
             return (summary, subEnv)
         }
 
-        // Check `callee_requires` at inlined call sites ONLY when the caller is not already guaranteed
-        // by inlining the body's own safety obligations: specifically when the callee has explicit
-        // `requires` predicates (e.g., refinement subtypes `Port` where `p >= 1`). Note that
-        // `callee_requires` fires before body obligations, so we emit it AFTER body lowering so
-        // body-level obligations like `span_index_in_bounds` retain priority when both fail.
-        let preCallSubEnv = subEnv
-        ctx.inlineDepth += 1
-        let res = lowerFunctionBody(entry.decl.body, env: &subEnv, ctx: &ctx, returnType: entry.sig.returnType)
-        ctx.inlineDepth -= 1
-        if call.selfBindings.isEmpty, let spec = entry.decl.spec {
-            for req in spec.requires {
-                let reqSMT = lowerExpr(req, env: preCallSubEnv, ctx: &ctx, hint: .bool)
-                ctx.addSafety(name: "callee_requires_\(safeKey)", condition: reqSMT)
-            }
-        }
-        if let structValue = registerStructResult(entry: entry, subEnv: subEnv, ctx: &ctx) {
-            return (structValue, subEnv)
-        }
-        return (res, subEnv)
+        return (
+            lowerInlinedCalleeBody(
+                safeKey: safeKey,
+                entry: call.entry,
+                hasSelf: !call.selfBindings.isEmpty,
+                subEnv: &subEnv,
+                ctx: &ctx
+            ),
+            subEnv
+        )
     }
 
     /// Contract-only lowering for callees whose body is not inlined (native FFI, or past the inline depth):
@@ -188,6 +179,7 @@ extension Verifier {
         let prevEnc = ctx.enclosingType
         if key.contains(".") { ctx.enclosingType = String(key.split(separator: ".").first ?? "") }
         defer { ctx.enclosingType = prevEnc }
+        assertCallArgInvariants(entry: entry, args: args, callerEnv: env, selfBindings: [:], ctx: &ctx)
         if let spec = entry.decl.spec {
             for req in spec.requires {
                 let reqSMT = lowerExpr(req, env: subEnv, ctx: &ctx, hint: .bool)

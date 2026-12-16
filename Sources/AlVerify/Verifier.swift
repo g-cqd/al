@@ -416,12 +416,17 @@ extension Verifier {
             || isUnitEnum(req.sig.returnType, enumLayouts: req.enumLayouts)
             || scalarStructLayout(for: req.sig.returnType, layouts: req.structLayouts) != nil
         if retOK { return nil }
+        // RT-AX-2P2 CRITICAL-3: NEVER defer a function that constructs or mutates an invariant-bearing struct!
+        if functionTouchesInvariantType(req.fn, enclosingType: req.enclosingType, invariants: req.structInvariants) {
+            return nil
+        }
         // A constant made only of values (a float, a string, a nested struct) has nothing to prove or to check.
         if isValueOnlyConstant(
             req.fn,
             owner: req.enclosingType,
             structLayouts: req.structLayouts,
             enumLayouts: req.enumLayouts,
+            structInvariants: req.structInvariants,
             functions: req.fnTable
         ) {
             return FunctionProofReceipt(

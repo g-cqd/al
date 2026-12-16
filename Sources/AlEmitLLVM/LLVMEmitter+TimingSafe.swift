@@ -73,6 +73,7 @@ extension LLVMEmitter {
     }
 
     static func emitFunctionEpilogueGuards(into ir: inout IRBuilder) {
+        emitEpilogueInvariantGuards(into: &ir)
         if let ditTok = ir.activeDitToken {
             if ir.platform == .linuxX86_64 {
                 ir.emit("call void asm sideeffect \"lfence\", \"~{memory}\"()")

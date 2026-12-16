@@ -58,6 +58,27 @@ extension LLVMEmitter {
         ir.emitRuntimeChecks =
             spec.forceSchemaSafe || !verifiableSig
             || Checker.keepsRuntimeChecks(fn, policy: ctx.checked.module.policy)
+        ir.needsRuntimeInvariantGuards =
+            ir.isDraftModule || fn.spec?.effects.contains(.unsafe) == true || !verifiableSig
+        if ir.needsRuntimeInvariantGuards, fn.name != "init", !fn.name.hasPrefix("init__ov") {
+            if let owner = spec.enclosingType, !(ir.structInvariants[owner]?.isEmpty ?? true) {
+                let isMutSelf = fn.params.first(where: { $0.name == "self" })?.mode == .mut
+                let isActor = ir.structLayouts[owner]?.isActor == true
+                if isMutSelf || isActor {
+                    ir.epilogueInvariantChecks.append((localName: "self", typeName: owner))
+                }
+            }
+            for (param, pTy) in zip(fn.params, spec.sig.params) where param.name != "self" && param.mode == .mut {
+                let tn: String? =
+                    switch pTy.unwrappedSecret {
+                        case .structType(let n), .linear(let n): n
+                        default: nil
+                    }
+                if let tn, !(ir.structInvariants[tn]?.isEmpty ?? true) {
+                    ir.epilogueInvariantChecks.append((localName: param.name, typeName: tn))
+                }
+            }
+        }
         ir.reassignedBindings = collectReassignedBindings(in: fn.body)
         ir.unalignedSpans = collectUnalignedSpans(in: fn.body)
         return (ir, dbgTag)

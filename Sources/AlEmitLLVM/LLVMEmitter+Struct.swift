@@ -289,7 +289,7 @@ extension LLVMEmitter {
             ir.emit("\(next) = insertvalue %struct.\(typeName) \(current), \(fTy) \(fieldVal), \(idx)")
             current = next
         }
-        if ir.isDraftModule, let invs = ir.structInvariants[typeName], !invs.isEmpty {
+        if ir.needsRuntimeInvariantGuards, let invs = ir.structInvariants[typeName], !invs.isEmpty {
             emitDraftInvariantGuard(typeName: typeName, structVal: current, invariants: invs, into: &ir)
         }
         return current
