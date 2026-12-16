@@ -443,7 +443,7 @@ extension LLVMEmitter {
                 case .div: ir.emit("\(dst) = fdiv \(tyStr) \(lVal), \(rVal)")
                 case .mod: ir.emit("\(dst) = frem \(tyStr) \(lVal), \(rVal)")
                 case .eq, .equiv: ir.emit("\(dst) = fcmp oeq \(tyStr) \(lVal), \(rVal)")
-                case .ne: ir.emit("\(dst) = fcmp one \(tyStr) \(lVal), \(rVal)")
+                case .ne: ir.emit("\(dst) = fcmp une \(tyStr) \(lVal), \(rVal)")
                 case .lt: ir.emit("\(dst) = fcmp olt \(tyStr) \(lVal), \(rVal)")
                 case .le: ir.emit("\(dst) = fcmp ole \(tyStr) \(lVal), \(rVal)")
                 case .gt: ir.emit("\(dst) = fcmp ogt \(tyStr) \(lVal), \(rVal)")

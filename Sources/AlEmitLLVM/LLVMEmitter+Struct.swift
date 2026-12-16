@@ -476,7 +476,7 @@ extension LLVMEmitter {
             isScalarEnum = false
         }
         if baseTy == .f32 || baseTy == .f64 {
-            ir.emit("\(cmp) = fcmp one \(fIR) \(req.newVal), \(req.oldVal)")
+            ir.emit("\(cmp) = fcmp une \(fIR) \(req.newVal), \(req.oldVal)")
         } else if baseTy.isInt || baseTy == .bool || isScalarEnum {
             ir.emit("\(cmp) = icmp ne \(fIR) \(req.newVal), \(req.oldVal)")
         } else {

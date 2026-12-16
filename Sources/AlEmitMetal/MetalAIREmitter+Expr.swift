@@ -304,7 +304,7 @@ extension MetalAIREmitter {
             case .mul, .mulWrap, .mulSat: b.emit("\(dst) = fmul fast \(irTy) \(lhs), \(rhs)")
             case .div: b.emit("\(dst) = fdiv fast \(irTy) \(lhs), \(rhs)")
             case .eq: b.emit("\(dst) = fcmp oeq \(irTy) \(lhs), \(rhs)")
-            case .ne: b.emit("\(dst) = fcmp one \(irTy) \(lhs), \(rhs)")
+            case .ne: b.emit("\(dst) = fcmp une \(irTy) \(lhs), \(rhs)")
             case .lt: b.emit("\(dst) = fcmp olt \(irTy) \(lhs), \(rhs)")
             case .le: b.emit("\(dst) = fcmp ole \(irTy) \(lhs), \(rhs)")
             case .gt: b.emit("\(dst) = fcmp ogt \(irTy) \(lhs), \(rhs)")

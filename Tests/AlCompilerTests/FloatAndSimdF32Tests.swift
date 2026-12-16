@@ -56,4 +56,44 @@ struct FloatAndSimdF32Tests {
         let outcomes = try AlTestRunner.runTests(checked)
         #expect(outcomes.count == 1 && outcomes[0].passed)
     }
+
+    @Test("IEEE-754 NaN != NaN is true (fcmp une) for f32, f64, and @observable float updates (RT-31)")
+    func ieee754NanInequalityUsesFcmpUne() throws {
+        let src = """
+            mod test.nan_une
+            observable pub struct Meter {
+                pub var level: f32 = 1.0
+            }
+            pub fun main() -> i32 {
+                let z32: f32 = 0.0
+                let nan32: f32 = z32 / z32
+                let z64: f64 = 0.0
+                let nan64: f64 = z64 / z64
+                if !(nan32 != nan32) { return 1 }
+                if nan32 == nan32 { return 2 }
+                if !(nan32 != 1.0) { return 3 }
+                if !(nan64 != nan64) { return 4 }
+                if nan64 == nan64 { return 5 }
+                if !(1.5 != 2.5) { return 6 }
+                if 1.5 != 1.5 { return 7 }
+                var m = Meter(level: 1.0)
+                let v0: u64 = m.obs_revision
+                m.level = nan32
+                if m.obs_revision <= v0 { return 8 }
+                let v1: u64 = m.obs_revision
+                m.level = 1.0
+                if m.obs_revision <= v1 { return 9 }
+                0
+            }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        #expect(checked.isValid, "unexpected diagnostics: \(checked.diagnostics)")
+        let ir = LLVMEmitter.emit(checked)
+        #expect(ir.contains("fcmp une float"))
+        #expect(ir.contains("fcmp une double"))
+        #expect(!ir.contains("fcmp one"))
+        if InProcessLLVM.isAvailable {
+            #expect(try LLVMOrcSession.runMain(checked: checked) == 0)
+        }
+    }
 }
