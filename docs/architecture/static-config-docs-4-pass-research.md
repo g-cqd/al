@@ -170,7 +170,19 @@ pub struct Color {
   arguments, generic value arguments, other constants, and `spec` clauses.
 - **Lookup.** `Type.name`, `name` inside the type, and `.name` where the type is expected.
 - **Errors.** A cycle between constants; a non-constant initialiser (the message names the offending
-  sub-expression); `static var` (mutable global state is not offered: use an actor, or pass the state).
+  sub-expression); an unisolated `static var`.
+- **Static storage (approved, after the constants).** Following SE-0412, a static is either immutable and safe to
+  share, or isolated:
+  - `static let x: Atomic<u64> = Atomic(0)` (also `Mutex<T>`): real storage with an address, statically
+    initialised; the type synchronises itself.
+  - `static var x: T = constant` isolated to a global actor: direct access from code isolated to that actor,
+    `await` from outside, under the actor's existing lock. OBSERVED: a `global actor` holds no state today.
+  - An unisolated `static var` stays an error whose message offers the two forms above.
+  al has no `Sendable`; "safe to share" is computed structurally (no span, raw address or linear resource), plus
+  the synchronised runtime types.
+- **Status.** The constants landed in `0d52fdc` and `995e00f`. The implementation has no separate compile-time
+  evaluator: a use reads the initialiser in place (the verifier lowers it at the use, the code generator calls
+  an always-inlined carrier), so compile-time and run-time semantics cannot diverge.
 - **Protocols (later).** `static let name: T` as a requirement, read through a generic parameter. Generics are
   monomorphised, so the value stays a constant.
 - **Migration.** `const` becomes an obsolete spelling reported with its replacement, like the old intrinsic
@@ -330,7 +342,7 @@ declaration sits under.
 ### 4.2 Open decisions (defaults in force until changed)
 
 1. Type annotation on `static let`: required on public constants, inferred on private ones.
-2. `const` is removed, not kept as an alias.
+2. `const` is removed, not kept as an alias. `static var` follows SE-0412 (decided, see 3.1).
 3. Declaration-level selection uses plain `if`, not a new keyword such as `when`.
 4. Unlisted platforms in an availability clause are unavailable.
 5. All targets are checked by default; a flag restricts to one for speed.
