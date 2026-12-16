@@ -37,8 +37,11 @@ struct WindowEvents {
             let x: f32 = UnsafeRawBuffer.load<f64>(scratch, at: 0) as f32
             let y: f32 = size.height - (UnsafeRawBuffer.load<f64>(scratch, at: 1) as f32)
             let rawY: f32 = ObjC.msg_f64_0(event, "scrollingDeltaY") as f32
-            let precise: bool = (ObjC.msg0(event, "hasPreciseScrollingDeltas") & 255) != 0
-            return UIEvent.wheel(x: x, y: y, deltaY: precise ? rawY : (rawY * 14.0))
+            let precise: u32 = (ObjC.msg0(event, "hasPreciseScrollingDeltas") & 255) != 0 ? 1 : 0
+            let phase: u32 = (ObjC.msg0(event, "phase") & 63) as u32
+            let mPhase: u32 = (ObjC.msg0(event, "momentumPhase") & 63) as u32
+            let mods: u32 = precise | (phase << 1) | (mPhase << 7)
+            return UIEvent.wheel(x: x, y: y, deltaY: rawY, modifiers: mods)
         }
         UIEvent.none()
     }
@@ -226,10 +229,11 @@ pub linear struct NativeWindow {
     }
 
     /// Current HiDPI backing scale factor clamped into `[1.0, 4.0]`.
-    pub fun backingScale(self) -> f32 {
-        self.isValid() ? (MetalUIRenderer.clampedScale(nsWindow: self.nsWindow) as f32) : 1.0
-    }
-
+    pub fun backingScale(self) -> f32 { self.isValid() ? (MetalUIRenderer.clampedScale(nsWindow: self.nsWindow) as f32) : 1.0 }
+    /// Active display refresh rate in Hz (`120.0` on ProMotion, `60.0` on standard panels).
+    pub fun refreshRateHz(self) -> f32 { MetalUIRenderer.refreshRateHz(nsWindow: self.nsWindow) }
+    /// Native display frame interval in seconds (`1.0 / refreshRateHz()`).
+    pub fun frameInterval(self) -> f64 { 1.0 / (self.refreshRateHz() as f64) }
     /// Polls one pending macOS AppKit event without blocking.
     pub fun pollEvent(self) -> UIEvent { self.waitEvent(timeoutSeconds: 0.0) }
 
@@ -240,13 +244,8 @@ pub linear struct NativeWindow {
         let pool: u64 = ObjC.autorelease_push()
         let finitePos: bool = (timeoutSeconds - timeoutSeconds) == 0.0 && timeoutSeconds > 0.0
         let safeTimeout: f64 = finitePos ? (timeoutSeconds > 60.0 ? 60.0 : timeoutSeconds) : 0.0
-        let untilDate: u64 = safeTimeout > 0.0
-        ? ObjC.msg_f64_1(ObjC.cls("NSDate"), "dateWithTimeIntervalSinceNow:", safeTimeout)
-        : 0
-        let event: u64 = ObjC.msg4(
-            self.app, "nextEventMatchingMask:untilDate:inMode:dequeue:",
-            0xFFFF_FFFF_FFFF_FFFF, untilDate, self.runLoopMode, 1
-        )
+        let untilDate: u64 = safeTimeout > 0.0 ? ObjC.msg_f64_1(ObjC.cls("NSDate"), "dateWithTimeIntervalSinceNow:", safeTimeout) : 0
+        let event: u64 = ObjC.msg4(self.app, "nextEventMatchingMask:untilDate:inMode:dequeue:", 0xFFFF_FFFF_FFFF_FFFF, untilDate, self.runLoopMode, 1)
         if event == 0 {
             ObjC.autorelease_pop(pool)
             return self.isOpen()

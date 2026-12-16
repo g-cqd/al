@@ -5,6 +5,8 @@ mod al.std.ui.metal_renderer
 use al.std.ui.glyph
 use al.std.ui.render
 
+native fun clock_gettime_nsec_np(_ clockID: i32) -> u64
+
 /// Metal render pipeline and texture helpers shared by macOS AppKit and iOS UIKit window hosts.
 pub struct MetalUIRenderer {
     /// Compiles `UIShader.source()` and creates an alpha-blended `BGRA8Unorm` `MTLRenderPipelineState`.
@@ -233,4 +235,20 @@ pub struct MetalUIRenderer {
         let raw: f64 = ObjC.msg_f64_0(nsWindow, "backingScaleFactor")
         raw >= 1.0 && raw <= 4.0 ? raw : 1.0
     }
+
+    /// Queries the active macOS display's native maximum refresh rate (`120.0` ProMotion, `60.0` standard).
+    pub fun refreshRateHz(nsWindow: u64) -> f32
+    spec { effects unsafe } {
+        var screen: u64 = nsWindow != 0 ? ObjC.msg0(nsWindow, "screen") : 0
+        if screen == 0 {
+            let cls: u64 = ObjC.cls("NSScreen")
+            if cls != 0 { screen = ObjC.msg0(cls, "mainScreen") }
+        }
+        if screen == 0 { return 60.0 }
+        let fps: f32 = ObjC.msg0(screen, "maximumFramesPerSecond") as f32
+        fps >= 30.0 && fps <= 240.0 ? fps : 60.0
+    }
+
+    /// Monotonic high-resolution uptime clock in seconds (`CLOCK_UPTIME_RAW`, nanosecond precision).
+    pub fun uptimeSeconds() -> f64 { (clock_gettime_nsec_np(8) as f64) * 0.000_000_001 }
 }

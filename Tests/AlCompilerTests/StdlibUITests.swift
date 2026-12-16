@@ -29,6 +29,7 @@ struct StdlibUITests {
         "stdlib/ui/font_gpos.al",
         "stdlib/ui/text_layout.al",
         "stdlib/ui/concentric.al",
+        "stdlib/ui/scroll_physics.al",
         "stdlib/ui/unicode_map.al",
         "stdlib/ui/dsl.al",
         "examples/calc_engine.al"

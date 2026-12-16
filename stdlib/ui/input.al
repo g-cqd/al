@@ -61,16 +61,25 @@ pub struct UIEvent {
         UIEvent(kind: EventKind.keyDown(), x: 0.0, y: 0.0, deltaY: 0.0, keyCode: code, modifiers: modifiers)
     }
 
-    pub fun wheel(x: f32, y: f32, deltaY: f32) -> UIEvent {
+    pub fun wheel(x: f32, y: f32, deltaY: f32, modifiers: u32 = 0) -> UIEvent {
         UIEvent(
             kind: EventKind.scroll(),
             x: FloatMath.sanitize(x, fallback: 0.0),
             y: FloatMath.sanitize(y, fallback: 0.0),
             deltaY: FloatMath.sanitize(deltaY, fallback: 0.0),
             keyCode: 0,
-            modifiers: 0
+            modifiers: modifiers
         )
     }
+
+    /// Returns `true` if a scroll event came from a precise device (trackpad / Magic Mouse).
+    pub fun isPreciseScroll(self) -> bool { (self.modifiers & 1) != 0 }
+
+    /// Returns AppKit `NSEvent.phase` bitmask packed into a scroll event (`began=1, changed=4, ended=8, cancelled=16`).
+    pub fun scrollPhase(self) -> u32 { (self.modifiers >> 1) & 63 }
+
+    /// Returns AppKit `NSEvent.momentumPhase` bitmask packed into a scroll event.
+    pub fun scrollMomentumPhase(self) -> u32 { (self.modifiers >> 7) & 63 }
 }
 
 suite "al.std.ui.input AppKit coordinate flip and NaN sanitization" {

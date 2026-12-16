@@ -14,6 +14,7 @@ pub struct FontBookState {
     pub var familyIdx: u32
     pub var faceIdx: u32
     pub var activeTab: u32
+    pub var tabSlide: f32
     pub var sidebarScroll: f32
     pub var sampleScroll: f32
     pub var gridScroll: f32
@@ -130,8 +131,11 @@ pub struct FontBookViews {
         }
         let maxS: f32 = FontBookLayout.maxSidebarScroll(idx, h)
         if maxS > 1.0 {
-            let thumbH: f32 = FloatMath.clamp((listH / (listH + maxS)) * listH, lower: 26.0, upper: listH)
-            let thumbY: f32 = listTop + (st.sidebarScroll / maxS) * (listH - thumbH)
+            let clampedS: f32 = FloatMath.clamp(st.sidebarScroll, lower: 0.0, upper: maxS)
+            let over: f32 = FloatMath.abs(st.sidebarScroll - clampedS)
+            let baseH: f32 = FloatMath.clamp((listH / (listH + maxS)) * listH, lower: 26.0, upper: listH)
+            let thumbH: f32 = FloatMath.max(baseH - over * 0.4, 16.0)
+            let thumbY: f32 = listTop + (clampedS / maxS) * (listH - thumbH)
             let _sb: bool = dl.squircle(Rect(x: sw - 7.0, y: thumbY, width: 4.0, height: thumbH), color: FontBookViews.rgba(110, 114, 132, 160), radius: 2.0)
         }
         dl.popClip()
@@ -170,7 +174,7 @@ pub struct FontBookViews {
         let _sb: bool = dl.squircle(seg, color: FontBookViews.rgba(16, 16, 20, 255), radius: segR)
         let _sbr: bool = dl.border(seg, color: FontBookViews.rgba(52, 54, 66, 255), radius: segR, width: 1.0)
         let halfW: f32 = seg.width * 0.5
-        let thumbRect: Rect = Rect(x: seg.x + (st.activeTab == 1 ? halfW : 0.0) + 2.0, y: seg.y + 2.0, width: halfW - 4.0, height: seg.height - 4.0)
+        let thumbRect: Rect = Rect(x: seg.x + st.tabSlide * halfW + 2.0, y: seg.y + 2.0, width: halfW - 4.0, height: seg.height - 4.0)
         let thumbR: f32 = cf.resolveUniform(inner: thumbRect, layer: 2, minRadius: 4.0, fallback: 7.0, propagate: false)
         let _act: bool = dl.squircle(thumbRect, color: FontBookViews.rgba(56, 58, 70, 255), radius: thumbR)
         let c0: u32 = st.activeTab == 0 ? FontBookViews.rgba(255, 255, 255, 255) : FontBookViews.rgba(156, 162, 178, 255)
