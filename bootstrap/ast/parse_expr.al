@@ -126,6 +126,20 @@ pub struct AstExprParser {
         }
     }
 
+    private fun tryParseTrailingNoop(_ tokens: Span<u64>, mut ast: Span<u32>, mut st: Span<u32>) -> u32 {
+        let trail: u64 = AstArena.cur(tokens, st)
+        if st[5] != 0 || tokenNewline(trail) || tokenKind(trail) != 33 { return 0 }
+        let k1: u8 = tokenKind(AstArena.peek(tokens, st, 1))
+        let isEmpty: bool = k1 == 34
+        let isRetOnly: bool = k1 == 17 && tokenKind(AstArena.peek(tokens, st, 2)) == 34
+        if !isEmpty && !isRetOnly { return 0 }
+        let lb: u32 = AstArena.bump(tokens, mut st)
+        if isRetOnly { let _rt: u32 = AstArena.bump(tokens, mut st) }
+        let _rb: u32 = AstArena.bump(tokens, mut st)
+        let noopVal: u32 = AstArena.alloc(mut ast, mut st, kind: AstKind.intLiteral(), aux: 2, tok: lb, a: 0, b: 0)
+        AstArena.alloc(mut ast, mut st, kind: AstKind.callArgument(), aux: 0, tok: 0, a: noopVal, b: 0)
+    }
+
     private fun parseCallArguments(
         _ src: Span<u8>,
         _ tokens: Span<u64>,
@@ -162,6 +176,11 @@ pub struct AstExprParser {
             } else { break }
         }
         if tokenKind(AstArena.cur(tokens, st)) == 36 { let _rp: u32 = AstArena.bump(tokens, mut st) }
+        let trailingArg: u32 = AstExprParser.tryParseTrailingNoop(tokens, mut ast, mut st)
+        if trailingArg != 0 && n < args.count {
+            args[n] = trailingArg
+            n = n +% 1
+        }
         st[7] = n as u32
         AstArena.commitList(mut extra, mut st, args, count: n)
     }

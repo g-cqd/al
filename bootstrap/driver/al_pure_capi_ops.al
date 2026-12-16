@@ -149,6 +149,7 @@ pub struct PureCapiOps {
     }
 
     private fun synthModernOrAtomicName(_ nameTok: u32) -> Str {
+        if nameTok == 0xFFFF_FF40 { return "__al_noop_fn" }
         if nameTok >= 0xFFFF_FF50 && nameTok <= 0xFFFF_FF59 { return PureCapiOps.synthAtomicName(nameTok) }
         if nameTok >= 0xFFFF_FF60 && nameTok <= 0xFFFF_FF6F { return PureCapiOps.synthModernSpellingName(nameTok) }
         if nameTok == 0xFFFF_FF99 { return "UnsafeRawBuffer__u64ToPointer" }

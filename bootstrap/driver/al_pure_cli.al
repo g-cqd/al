@@ -299,6 +299,7 @@ pub struct PureCli {
             let eC: usize = fileMeta[mBase +% 5] as usize
             bcur[0] = 0
             bcur[7] = (modeCode == 8 && idx +% 1 == fileCount) ? 1 : 0
+            bcur[11] = idx as u32
             var bSlice: Span<u64> = binPool[bUsed..binPool.count]
             let wCnt: usize = al1_emit_llvm_bin(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], mut bSlice, mut bcur)
             binMeta[idx *% 2] = bUsed as u32
@@ -501,7 +502,10 @@ pub struct PureCli {
             let eO: usize = fileMeta[mBase +% 4] as usize
             let eC: usize = fileMeta[mBase +% 5] as usize
             if isC11 { al1_emit_both(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], fileMeta[mBase +% 6], mut pout, mut pcur, mut bout, mut bcur) }
-            else { let _em: usize = al1_emit_llvm(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], mut bout, mut bcur) }
+            else {
+                bcur[11] = idx as u32
+                let _em: usize = al1_emit_llvm(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], mut bout, mut bcur)
+            }
         }
         let rc: i32 = PureCli.finishEmitText(t0: t0, isC11: isC11, outPath: outPath, fileCount: fileCount, pout, pcur, bout, bcur)
         fnMap.deallocate()

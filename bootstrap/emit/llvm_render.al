@@ -410,6 +410,7 @@ pub struct LlvmRender {
     }
 
     private fun synthModernOrAtomicName(_ nameToken: u32) -> Str {
+        if nameToken == 0xFFFF_FF40 { return "__al_noop_fn" }
         if nameToken >= 0xFFFF_FF50 && nameToken <= 0xFFFF_FF59 { return LlvmRender.synthAtomicName(nameToken) }
         if nameToken >= 0xFFFF_FF60 && nameToken <= 0xFFFF_FF6F { return LlvmRender.synthModernSpellingName(nameToken) }
         if nameToken == 0xFFFF_FF99 { return "UnsafeRawBuffer__u64ToPointer" }
@@ -584,6 +585,16 @@ pub struct LlvmRender {
         }
     }
 
+    private fun putFloatTokenClean(_ src: Span<u8>, _ tokens: Span<u64>, ti: usize, mut out: Span<u8>, mut cur: Span<u32>) {
+        if ti >= tokens.count { return }
+        let ftok: u64 = tokens[ti]
+        let foff: usize = tokenOffset(ftok)
+        let flen: usize = tokenLength(ftok)
+        for fi in 0..flen {
+            if foff +% fi < src.count && src[foff +% fi] != 95 { C11Buf.putB(mut out, mut cur, src[foff +% fi]) }
+        }
+    }
+
     private fun renderFloatOp(
         _ src: Span<u8>, _ tokens: Span<u64>, _ op: LlvmOp, _ ty: LlvmTy, dst: u32, lhs: u32, rhs: u32, aux: u64,
         mut out: Span<u8>, mut cur: Span<u32>
@@ -595,7 +606,7 @@ pub struct LlvmRender {
             LlvmRender.putS("fadd ", mut out, mut cur)
             LlvmRender.putType(mut out, mut cur, ty)
             LlvmRender.putS(" 0.0, ", mut out, mut cur)
-            C11Buf.putToken(src, tokens, aux as u32, mut out, mut cur)
+            LlvmRender.putFloatTokenClean(src, tokens, ti: aux as usize, mut out, mut cur)
             C11Buf.putB(mut out, mut cur, 10)
             return
         }
@@ -640,60 +651,29 @@ pub struct LlvmRender {
     private fun isBinOrCmpOp(_ code: u32) -> bool { (code >= 5 && code <= 20) || (code >= 47 && code <= 53) }
 
     // style:disable:next lint function_body_length -- one statement per line (no ';' separators); straight-line crypto/IR kernel, split tracked
-    private fun renderOne(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ cpool: Span<u32>,
-        _ w0: u64, _ aux: u64, mut out: Span<u8>, mut cur: Span<u32>
+    private fun renderFnRefOp(
+        _ src: Span<u8>, _ tokens: Span<u64>, dst: u32, aux: u64, mut out: Span<u8>, mut cur: Span<u32>
     ) {
-        let op: LlvmOp = LlvmInstPack.instructionOpcode(w0)
-        let ty: LlvmTy = LlvmInstPack.instructionType(w0)
-        let dst: u32 = LlvmInstPack.instructionDestination(w0)
-        let lhs: u32 = LlvmInstPack.instructionLeft(w0)
-        let rhs: u32 = LlvmInstPack.instructionRight(w0)
-        if op.code == 69 {
-            let ot: u32 = ((aux >> 32) & 0xFFFF_FFFF) as u32
-            let nt: u32 = (aux & 0xFFFF_FFFF) as u32
-            LlvmRender.putS("  ", mut out, mut cur)
-            LlvmRender.putRegister(mut out, mut cur, dst)
-            LlvmRender.putS(" = getelementptr i8, ptr @", mut out, mut cur)
+        let ot: u32 = ((aux >> 32) & 0xFFFF_FFFF) as u32
+        let nt: u32 = (aux & 0xFFFF_FFFF) as u32
+        LlvmRender.putS("  ", mut out, mut cur)
+        LlvmRender.putRegister(mut out, mut cur, dst)
+        LlvmRender.putS(" = getelementptr i8, ptr @", mut out, mut cur)
+        if ot == 0xFFFF_FFDF {
+            LlvmRender.putS(LlvmRender.synthBuiltinName(nt), mut out, mut cur)
+        } else {
             if ot != 0xFFFF_FFFF {
                 C11Buf.putToken(src, tokens, ot, mut out, mut cur)
                 LlvmRender.putS("__", mut out, mut cur)
             }
             C11Buf.putToken(src, tokens, nt, mut out, mut cur)
-            LlvmRender.putS(", i64 0\n", mut out, mut cur)
-            return
         }
-        if op.code >= 55 && op.code <= 68 {
-            LlvmRender.renderFloatOp(src, tokens, op, ty, dst: dst, lhs: lhs, rhs: rhs, aux: aux, mut out, mut cur)
-            return
-        }
-        if LlvmRender.isBinOrCmpOp(op.code) {
-            LlvmRender.renderBinaryOrCmp(op, ty, dst, lhs, rhs, mut out, mut cur)
-            return
-        }
-        if LlvmRender.isMemOrCastOp(op.code) {
-            LlvmRender.renderMemoryOrCast(op, ty, dst, lhs, rhs, aux, mut out, mut cur)
-            return
-        }
-        if op.code >= 36 && op.code <= 46 {
-            LlvmRender.renderStructOps(op, ty, dst, lhs, rhs, aux, mut out, mut cur)
-            return
-        }
-        if op.code == 34 {
-            LlvmRender.renderCall(src, tokens, cpool, returnType: ty, dst: dst, off: lhs as usize, mut out, mut cur)
-            return
-        }
-        if op.code == 35 {
-            let bcnt: usize = LlvmRender.countStringBytes(src, tokens, lhs)
-            LlvmRender.putS("  ", mut out, mut cur)
-            LlvmRender.putRegister(mut out, mut cur, dst)
-            LlvmRender.putS(" = getelementptr inbounds [", mut out, mut cur)
-            LlvmRender.putU64(mut out, mut cur, (bcnt +% 1) as u64)
-            LlvmRender.putS(" x i8], ptr @.str.", mut out, mut cur)
-            C11Buf.putU32(mut out, mut cur, rhs)
-            LlvmRender.putS(", i64 0, i64 0\n", mut out, mut cur)
-            return
-        }
+        LlvmRender.putS(", i64 0\n", mut out, mut cur)
+    }
+
+    private fun renderGepOrCtrl(
+        _ op: LlvmOp, _ ty: LlvmTy, dst: u32, lhs: u32, rhs: u32, aux: u64, mut out: Span<u8>, mut cur: Span<u32>
+    ) {
         switch op.code {
             case 24 {
                 LlvmRender.putS("  ", mut out, mut cur)
@@ -744,6 +724,53 @@ pub struct LlvmRender {
             case 32 { LlvmRender.putS("  ret void\n", mut out, mut cur) }
             default {}
         }
+    }
+
+    private fun renderOne(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ cpool: Span<u32>,
+        _ w0: u64, _ aux: u64, mut out: Span<u8>, mut cur: Span<u32>
+    ) {
+        let op: LlvmOp = LlvmInstPack.instructionOpcode(w0)
+        let ty: LlvmTy = LlvmInstPack.instructionType(w0)
+        let dst: u32 = LlvmInstPack.instructionDestination(w0)
+        let lhs: u32 = LlvmInstPack.instructionLeft(w0)
+        let rhs: u32 = LlvmInstPack.instructionRight(w0)
+        if op.code == 69 {
+            LlvmRender.renderFnRefOp(src, tokens, dst: dst, aux: aux, mut out, mut cur)
+            return
+        }
+        if op.code >= 55 && op.code <= 68 {
+            LlvmRender.renderFloatOp(src, tokens, op, ty, dst: dst, lhs: lhs, rhs: rhs, aux: aux, mut out, mut cur)
+            return
+        }
+        if LlvmRender.isBinOrCmpOp(op.code) {
+            LlvmRender.renderBinaryOrCmp(op, ty, dst, lhs, rhs, mut out, mut cur)
+            return
+        }
+        if LlvmRender.isMemOrCastOp(op.code) {
+            LlvmRender.renderMemoryOrCast(op, ty, dst, lhs, rhs, aux, mut out, mut cur)
+            return
+        }
+        if op.code >= 36 && op.code <= 46 {
+            LlvmRender.renderStructOps(op, ty, dst, lhs, rhs, aux, mut out, mut cur)
+            return
+        }
+        if op.code == 34 {
+            LlvmRender.renderCall(src, tokens, cpool, returnType: ty, dst: dst, off: lhs as usize, mut out, mut cur)
+            return
+        }
+        if op.code == 35 {
+            let bcnt: usize = LlvmRender.countStringBytes(src, tokens, lhs)
+            LlvmRender.putS("  ", mut out, mut cur)
+            LlvmRender.putRegister(mut out, mut cur, dst)
+            LlvmRender.putS(" = getelementptr inbounds [", mut out, mut cur)
+            LlvmRender.putU64(mut out, mut cur, (bcnt +% 1) as u64)
+            LlvmRender.putS(" x i8], ptr @.str.", mut out, mut cur)
+            C11Buf.putU32(mut out, mut cur, rhs)
+            LlvmRender.putS(", i64 0, i64 0\n", mut out, mut cur)
+            return
+        }
+        LlvmRender.renderGepOrCtrl(op, ty, dst: dst, lhs: lhs, rhs: rhs, aux: aux, mut out, mut cur)
     }
 
     /// Serializes an entire validated `LlvmBuilder` instruction stream `ir[0..inst_cnt*2]` into `out`.

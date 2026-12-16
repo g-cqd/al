@@ -717,6 +717,9 @@ pub struct PureCapiRt {
         ca[1] = PureCapiRt.c3(api[24], ct[5], 1, 0)
         let _w1c: u64 = PureCapiRt.c6(api[57], ct[19], PureCapiRt.c4(api[13], ct[0], UnsafeRawBuffer.pointerToU64(ps.ptr), 2, 0), wf, UnsafeRawBuffer.pointerToU64(ca.ptr), 2, em)
         let _r4: u64 = PureCapiRt.c1(api[56], ct[19])
+        // No-op callback helper for trailing empty `{}` closures passed to `() -> void` parameters.
+        let _nf: u64 = PureCapiRt.defineInternalFn(api, ct, "__al_noop_fn", fty: PureCapiRt.c4(api[13], ct[0], 0, 0, 0))
+        let _r5: u64 = PureCapiRt.c1(api[56], ct[19])
     }
 
     private fun initSimd16ScanOps(_ api: Span<u64>, _ ct: Span<u64>) {

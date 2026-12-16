@@ -160,7 +160,13 @@ pub struct LlvmBinEmit {
         let packedHi: u64 = packed[1]
         let isInit: bool = (AstArena.nodeAux(ast, functionNode) & 16) != 0
         let initSelf: LlvmVal = isInit ? LlvmObjOps.bindInitSelf(mut ir, mut bst, ownerToken: ownerToken, mut lvars) : LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        let savedRet: u32 = bst[21]
+        let retTok: u32 = (AstArena.nodeAux(ast, functionNode) & 16) == 0 && extra[metadataOffset +% 2] != 0
+            ? AstArena.nodeToken(ast, extra[metadataOffset +% 2])
+            : 0xFFFF_FFFF
+        bst[21] = retTok
         LlvmAstLower.lowerBlock(src, tokens, ast, extra, syms, mut lvars, body, tailReturn: !LlvmTy.isEquals(returnType, LlvmTy.voidType()), mut ir, mut bst, mut cpool)
+        bst[21] = savedRet
         LlvmObjOps.emitInitOrDefaultReturn(mut ir, mut bst, isInit: isInit, initSelf: initSelf, expected: returnType)
         LlvmBinEmit.flushMeta(bst, mut cur)
 
@@ -298,6 +304,7 @@ pub struct LlvmBinEmit {
         bst[25] = symbolCount
         bst[23] = moduleRoot
         if cur.count >= 11 { bst[79] = cur[10] }
+        if cur.count >= 12 { bst[78] = cur[11] }
         let dOffset: usize = AstArena.nodeA(ast, moduleRoot) as usize
         let dCount: usize = AstArena.nodeB(ast, moduleRoot) as usize
         for i in 0..dCount {

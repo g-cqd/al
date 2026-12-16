@@ -702,7 +702,36 @@ pub struct SemaTable {
             let effRt: u32 = ((rt as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[rt as usize], 0x666C6553, len: 4)) ? meta[1] : rt
             syms[sbase +% 8] = (effRt as u64) | ((meta[2] as u64) << 32)
         }
+        SemaTable.registerParamEnumOwners(meta[6] as usize, meta[7], fnKey: syms[sbase], src, tokens, ast, extra, fileIdentifier: meta[2], mut syms, mut symbolState)
         SemaTable.registerInitAliases(src, tokens, ast, extra, meta, sbase: sbase, stride: stride, mut syms, mut symbolState)
+    }
+
+    /// Computes the 64-bit FNV-1a hash of `"#ep:<fnKey>:<argIdx>"` for per-parameter enum owner prefix lookup.
+    pub fun paramEnumPrefixKey(_ fnKey: u64, _ argIdx: usize) -> u64 {
+        var h: u64 = 14_695_981_039_346_656_037 ^ 0x4550_5F50_4152_414D
+        h = (h ^ fnKey) *% 1_099_511_628_211
+        h = (h ^ (argIdx as u64)) *% 1_099_511_628_211
+        h != 0 ? h : 1
+    }
+
+    private fun registerParamEnumOwners(
+        _ pOffset: usize, _ pCount: u32, fnKey: u64, _ src: Span<u8>, _ tokens: Span<u64>,
+        _ ast: Span<u32>, _ extra: Span<u32>, fileIdentifier: u32,
+        mut syms: Span<u64>, mut symbolState: Span<u32>
+    ) {
+        let n: usize = (pCount as usize) <= 16 ? (pCount as usize) : 16
+        for i in 0..n {
+            if pOffset +% i >= extra.count { break }
+            let pn: u32 = extra[pOffset +% i]
+            let ptn: u32 = AstArena.nodeA(ast, pn)
+            if ptn != 0 && SemaTable.isEnumOwner(src, tokens, syms, symCount: symbolState[0], ownerToken: AstArena.nodeToken(ast, ptn)) {
+                let epKey: u64 = SemaTable.paramEnumPrefixKey(fnKey, i)
+                let prefH: u64 = SemaTable.ownerPrefixHash(src, tokens, ownerToken: AstArena.nodeToken(ast, ptn))
+                if prefH != 0 {
+                    SemaTable.registerEntry(epKey, returnType: SemaTy.typeU32(), parameterCount: 0, flags: 0x80, fileIdentifier: fileIdentifier, ownerToken: 0xFFFF_FFFF, node: 0, nameToken: 0, packed: prefH, mut syms, mut symbolState)
+                }
+            }
+        }
     }
 
     private fun insertInitAlias(
@@ -789,6 +818,18 @@ pub struct SemaTable {
         }
     }
 
+    private fun fieldTypeOwnerPrefix(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symCount: u32,
+        ftn: u32, fty: u32, stateToken: u32
+    ) -> u64 {
+        let fOwnerHash: u64 = SemaTable.resolveReturnOwnerPrefix(src, tokens, ast, retTypeNode: ftn, returnType: fty, ownerToken: stateToken)
+        if fOwnerHash != 0 || ftn == 0 { return fOwnerHash }
+        let tn: u32 = AstArena.nodeToken(ast, ftn)
+        SemaTable.isEnumOwner(src, tokens, syms, symCount: symCount, ownerToken: tn)
+            ? SemaTable.ownerPrefixHash(src, tokens, ownerToken: tn)
+            : 0
+    }
+
     private fun indexStruct(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         stateNode: u32, fileIdentifier: u32, mut syms: Span<u64>, mut symbolState: Span<u32>
@@ -820,8 +861,8 @@ pub struct SemaTable {
                 }
                 let fh: u64 = SemaTable.qualHash(src, tokens, ownerToken: stateToken, nameToken: ftok)
                 let fvis: u32 = (AstArena.nodeAux(ast, m) & 8) != 0 ? 8 : 0
-                let fOwnerHash: u64 = SemaTable.resolveReturnOwnerPrefix(src, tokens, ast, retTypeNode: ftn, returnType: fty, ownerToken: stateToken)
-                SemaTable.registerEntry(fh, returnType: fty, parameterCount: wordOff, flags: 0x40 | fvis, fileIdentifier: fileIdentifier, ownerToken: stateToken, node: m, nameToken: ftok, packed: fOwnerHash, mut syms, mut symbolState)
+                let fEnumPref: u64 = SemaTable.fieldTypeOwnerPrefix(src, tokens, ast, syms, symCount: symbolState[0], ftn: ftn, fty: fty, stateToken: stateToken)
+                SemaTable.registerEntry(fh, returnType: fty, parameterCount: wordOff, flags: 0x40 | fvis, fileIdentifier: fileIdentifier, ownerToken: stateToken, node: m, nameToken: ftok, packed: fEnumPref, mut syms, mut symbolState)
                 SemaTable.storeFieldWidth(fh, symCount: symbolState[0], width: fw, mut syms)
                 fidx = fidx +% 1
                 wordOff = wordOff +% fw
@@ -869,8 +910,14 @@ pub struct SemaTable {
                 let ch: u64 = SemaTable.qualHash(src, tokens, ownerToken: enToken, nameToken: ctok)
                 SemaTable.registerEntry(ch, returnType: SemaTy.typeU32(), parameterCount: cval, flags: 0x80, fileIdentifier: fileIdentifier, ownerToken: enToken, node: cn, nameToken: ctok, packed: 0, mut syms, mut symbolState)
                 let dh: u64 = SemaTable.dotHash(src, tokens, nameToken: ctok)
-                if SemaTable.lookup(syms, symbolCount: symbolState[0], dh) == 0xFFFF_FFFF {
+                let prevDot: u32 = SemaTable.lookup(syms, symbolCount: symbolState[0], dh)
+                if prevDot == 0xFFFF_FFFF {
                     SemaTable.registerEntry(dh, returnType: SemaTy.typeU32(), parameterCount: cval, flags: 0x80, fileIdentifier: fileIdentifier, ownerToken: enToken, node: cn, nameToken: ctok, packed: 0, mut syms, mut symbolState)
+                } else {
+                    let pBase: usize = (prevDot as usize) *% SemaTable.symStride(syms)
+                    if pBase +% 9 < syms.count && (SemaTable.symbolFlags(syms, prevDot) != 0x80 || SemaTable.symbolParameterCount(syms, prevDot) != cval) {
+                        syms[pBase +% 9] = syms[pBase +% 9] | ((1 as u64) << 40)
+                    }
                 }
                 cidx = cval +% 1
             }
@@ -1075,6 +1122,18 @@ pub struct SemaTable {
         if base >= syms.count { return 0 }
         let fl: u32 = SemaTable.metadataFlags(syms[base])
         (fl & 0xE0) != 0 ? 0 : ((SemaTable.metadataParameterCount(syms[base]) >> 4) & 0x0F)
+    }
+
+    /// Returns the stored hash key at word 0 of symbol `symbolIndex` (for per-param enum prefix lookups).
+    pub fun symbolKey(_ syms: Span<u64>, _ symbolIndex: u32) -> u64 {
+        let base: usize = (symbolIndex as usize) *% SemaTable.symStride(syms)
+        base < syms.count ? syms[base] : 0
+    }
+
+    /// Returns the stored word 3 value of symbol `symbolIndex` (used for packed param enum owner prefix hash).
+    pub fun symbolPackedWord(_ syms: Span<u64>, _ symbolIndex: u32) -> u64 {
+        let base: usize = ((symbolIndex as usize) *% SemaTable.symStride(syms)) +% 3
+        base < syms.count ? syms[base] : 0
     }
 
     /// Returns the AST declaration node index stored in word 2 low 32 bits for symbol `symbolIndex`.

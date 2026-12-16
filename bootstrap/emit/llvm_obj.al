@@ -545,9 +545,12 @@ pub struct LlvmObjOps {
     /// Emits `define [internal] <ret> @[Owner__]name(<params>) nounwind {\nentry:\n`.
     pub fun renderFunctionHeader(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        functionNode: u32, ownerToken: u32, pOffset: usize, pCount: usize, returnType: LlvmTy,
+        _ syms: Span<u64>, _ bst: Span<u32>,
+        functionNode: u32, ownerToken: u32, pOffset: usize, pCount: usize,
         mut out: Span<u8>, mut cur: Span<u32>
     ) {
+        let returnType: LlvmTy = LlvmTy.fromIdentifier(bst[24])
+        let symbolCount: u32 = bst[25]
         C11Buf.putW(mut out, mut cur, 0x20656E69666564, len: 7)
         if ownerToken != 0xFFFF_FFFF {
             C11Buf.putW(mut out, mut cur, 0x6C616E7265746E69, len: 8)
@@ -564,7 +567,10 @@ pub struct LlvmObjOps {
         for i in 0..pCount {
             if i > 0 { C11Buf.putW(mut out, mut cur, 0x202C, len: 2) }
             if pOffset +% i < extra.count {
-                LlvmObjOps.putTypeQuick(mut out, mut cur, LlvmObjOps.parameterLLVMType(src, tokens, ast, extra[pOffset +% i]))
+                let pty: LlvmTy = LlvmObjOps.parameterLLVMTypeWithSyms(
+                    src, tokens, ast, syms, symbolCount: symbolCount, ownerToken: ownerToken, extra[pOffset +% i]
+                )
+                LlvmObjOps.putTypeQuick(mut out, mut cur, pty)
                 C11Buf.putW(mut out, mut cur, 0x702520, len: 3)
                 C11Buf.putU32(mut out, mut cur, i as u32)
             }

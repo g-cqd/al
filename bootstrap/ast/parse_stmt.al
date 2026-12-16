@@ -88,6 +88,16 @@ pub struct AstStmtParser {
         AstArena.alloc(mut ast, mut st, kind: kind, aux: 0, tok: nameToken, a: typeNode, b: valueNode)
     }
 
+    private fun parseHeaderExpr(
+        _ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>
+    ) -> u32 {
+        let saved: u32 = st[5]
+        st[5] = 1
+        let e: u32 = AstExprParser.parseExpression(src, tokens, mut ast, mut extra, mut st)
+        st[5] = saved
+        e
+    }
+
     private fun parseIf(
         _ src: Span<u8>,
         _ tokens: Span<u64>,
@@ -96,7 +106,7 @@ pub struct AstStmtParser {
         mut st: Span<u32>
     ) -> u32 {
         let ifToken: u32 = AstArena.bump(tokens, mut st)
-        let cond: u32 = AstExprParser.parseExpression(src, tokens, mut ast, mut extra, mut st)
+        let cond: u32 = AstStmtParser.parseHeaderExpr(src, tokens, mut ast, mut extra, mut st)
         let thenBlock: u32 = AstStmtParser.parseBlock(src, tokens, mut ast, mut extra, mut st)
         var elseNode: u32 = 0
         if tokenKind(AstArena.cur(tokens, st)) == 15 {
@@ -144,7 +154,7 @@ pub struct AstStmtParser {
         mut st: Span<u32>
     ) -> u32 {
         let swToken: u32 = AstArena.bump(tokens, mut st)
-        let scrut: u32 = AstExprParser.parseExpression(src, tokens, mut ast, mut extra, mut st)
+        let scrut: u32 = AstStmtParser.parseHeaderExpr(src, tokens, mut ast, mut extra, mut st)
         if tokenKind(AstArena.cur(tokens, st)) == 33 { let _lb: u32 = AstArena.bump(tokens, mut st) }
         var arms: Span<u32> = Span<u32>(stack: 64)
         var armN: usize = 0
@@ -199,7 +209,7 @@ pub struct AstStmtParser {
         if tokenKind(AstArena.cur(tokens, st)) == 25 && tokenKind(AstArena.peek(tokens, st, 1)) == 20 {
             let ivarToken: u32 = AstArena.bump(tokens, mut st)
             let _in: u32 = AstArena.bump(tokens, mut st)
-            let lo: u32 = AstExprParser.parseExpression(src, tokens, mut ast, mut extra, mut st)
+            let lo: u32 = AstStmtParser.parseHeaderExpr(src, tokens, mut ast, mut extra, mut st)
             let dk: u8 = tokenKind(AstArena.cur(tokens, st))
             if dk != 76 && dk != 77 {
                 AstStmtParser.skipUntilLbrace(tokens, mut st)
@@ -208,7 +218,7 @@ pub struct AstStmtParser {
             }
             let isIncl: u32 = dk == 77 ? 1 : 0
             let _dots: u32 = AstArena.bump(tokens, mut st)
-            let hi: u32 = AstExprParser.parseExpression(src, tokens, mut ast, mut extra, mut st)
+            let hi: u32 = AstStmtParser.parseHeaderExpr(src, tokens, mut ast, mut extra, mut st)
             AstStmtParser.skipUntilLbrace(tokens, mut st)
             let body: u32 = AstStmtParser.parseBlock(src, tokens, mut ast, mut extra, mut st)
             let off: u32 = st[2]
@@ -218,7 +228,7 @@ pub struct AstStmtParser {
                 mut ast, mut st, kind: AstKind.forRange(), aux: isIncl, tok: ivarToken, a: off, b: body
             )
         }
-        let cond: u32 = AstExprParser.parseExpression(src, tokens, mut ast, mut extra, mut st)
+        let cond: u32 = AstStmtParser.parseHeaderExpr(src, tokens, mut ast, mut extra, mut st)
         let hasLimit: u32 = AstStmtParser.skipLoopClausesHasLimit(src, tokens, mut st)
         let body: u32 = AstStmtParser.parseBlock(src, tokens, mut ast, mut extra, mut st)
         AstArena.alloc(mut ast, mut st, kind: AstKind.forCondition(), aux: hasLimit, tok: 0, a: cond, b: body)
@@ -276,7 +286,7 @@ pub struct AstStmtParser {
         _ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>
     ) -> u32 {
         let _wk: u32 = AstArena.bump(tokens, mut st)
-        let cond: u32 = AstExprParser.parseExpression(src, tokens, mut ast, mut extra, mut st)
+        let cond: u32 = AstStmtParser.parseHeaderExpr(src, tokens, mut ast, mut extra, mut st)
         let hasLimit: u32 = AstStmtParser.skipLoopClausesHasLimit(src, tokens, mut st)
         let body: u32 = AstStmtParser.parseBlock(src, tokens, mut ast, mut extra, mut st)
         AstArena.alloc(mut ast, mut st, kind: AstKind.forCondition(), aux: hasLimit, tok: 0, a: cond, b: body)
