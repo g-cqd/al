@@ -132,7 +132,7 @@ struct LspDocsAndCompletionTests {
     func crossFileDefinitionReferencesAndSemanticTokens() async throws {
         let server = AlLanguageService.makeServer()
         let sink = CollectorSink()
-        let consumerPath = TestSupport.repoRoot.appendingPathComponent("stdlib/gpu/metal.al").path
+        let consumerPath = TestSupport.repoRoot.appendingPathComponent("std/gpu/metal.al").path
         let uri = "file://\(consumerPath)"
         let source = """
             mod demo.gpu_consumer
@@ -150,7 +150,7 @@ struct LspDocsAndCompletionTests {
                 "jsonrpc": "2.0", "method": "textDocument/didOpen",
                 "params": ["textDocument": ["uri": uri, "languageId": "al", "version": 1, "text": source]]
             ]),
-            // Cross-file go-to-definition on `MetalDevice` -> resolves to `stdlib/gpu/device.al`!
+            // Cross-file go-to-definition on `MetalDevice` -> resolves to `std/gpu/device.al`!
             frame([
                 "jsonrpc": "2.0", "id": 2, "method": "textDocument/definition",
                 "params": ["textDocument": ["uri": uri], "position": ["line": 3, "character": 16]]
@@ -186,7 +186,7 @@ struct LspDocsAndCompletionTests {
         let code = await server.run(reading: stream, writingTo: sink)
         #expect(code == 0)
         let out = sink.outputText
-        #expect(out.contains("stdlib/gpu/device.al"))
+        #expect(out.contains("std/gpu/device.al"))
         #expect(out.contains("\"referencesProvider\":true"))
         #expect(out.contains("\"renameProvider\":true"))
         #expect(out.contains("\"newText\":\"gpu\""))

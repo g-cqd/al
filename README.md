@@ -29,11 +29,11 @@
 
 ```sh
 swift test
-al test stdlib/
-al lint stdlib/
+al test std/
+al lint std/
 al verify examples/clamp.al
 al run examples/hello-project/src/lib.al
-al doc stdlib/ -o api-index.json
+al doc std/ -o api-index.json
 al pkg check examples/hello-project --format sarif
 al pkg tree examples/hello-project
 al pkg build examples/hello-project --target macho

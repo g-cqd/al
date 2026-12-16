@@ -247,7 +247,7 @@ struct AlStyleRegressionTests {
         ]
         let fm = FileManager.default
         for area in cleanAreas {
-            let areaURL = TestSupport.repoRoot.appendingPathComponent("stdlib/\(area)")
+            let areaURL = TestSupport.repoRoot.appendingPathComponent("std/\(area)")
             #expect(fm.fileExists(atPath: areaURL.appendingPathComponent(".al-style.toml").path))
             let enumerator = fm.enumerator(at: areaURL, includingPropertiesForKeys: nil)
             var alFiles: [String] = []
@@ -257,7 +257,7 @@ struct AlStyleRegressionTests {
             let res = try TestSupport.runProcess(binPath, ["lint"] + alFiles.sorted())
             #expect(
                 !res.stdout.contains("[missing_doc_comment]"),
-                "stdlib/\(area) has undocumented public APIs:\n\(res.stdout)"
+                "std/\(area) has undocumented public APIs:\n\(res.stdout)"
             )
         }
     }

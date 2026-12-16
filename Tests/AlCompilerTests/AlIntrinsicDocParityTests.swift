@@ -52,9 +52,9 @@ struct AlIntrinsicDocParityTests {
         ]
     ]
 
-    @Test("Every intrinsic is declared in stdlib/intrinsics/*.al and served identically by AlDoc & AlLSP")
+    @Test("Every intrinsic is declared in std/intrinsics/*.al and served identically by AlDoc & AlLSP")
     func intrinsicFilesMatchAlDocAndAlLSP() throws {
-        let intrRoot = TestSupport.repoRoot.appendingPathComponent("stdlib/intrinsics").path
+        let intrRoot = TestSupport.repoRoot.appendingPathComponent("std/intrinsics").path
         let graph = AlDocIndexer.index(rootPath: intrRoot, title: "Intrinsics")
         #expect(graph.modules.count == 3)
         #expect(AlDocAuditor.findMissingDocs(in: graph, rootPath: intrRoot).isEmpty)
@@ -78,7 +78,7 @@ struct AlIntrinsicDocParityTests {
             #expect(!lspType.summary.isEmpty)
             let docSet = docMethodsByOwner[owner] ?? []
             for method in methods {
-                #expect(docSet.contains(method), "stdlib/intrinsics missing '\(owner).\(method)'")
+                #expect(docSet.contains(method), "std/intrinsics missing '\(owner).\(method)'")
                 let lspEntry = try #require(
                     AlBuiltinDocs.lookup(method, qualified: "\(owner).\(method)"),
                     "AlBuiltinDocs missing '\(owner).\(method)'"
@@ -90,23 +90,23 @@ struct AlIntrinsicDocParityTests {
             }
         }
 
-        // Verify Span initializer labels in stdlib/intrinsics/memory.al cover all 5 Span<T>(...) storage modes.
+        // Verify Span initializer labels in std/intrinsics/memory.al cover all 5 Span<T>(...) storage modes.
         let spanInits = AlBuiltinDocs.members(of: "Span").filter { $0.name == "init" }.map(\.signature)
         for label in ["stack ", "heap ", "mapped ", "capacity ", "repeating "] {
             #expect(spanInits.contains { $0.contains(label) }, "Span missing init(\(label)...)")
         }
 
-        // Verify stdlib/intrinsics/*.al files themselves pass `ModuleLoader.resolve` + `Checker.check` with 0 diagnostics!
+        // Verify std/intrinsics/*.al files themselves pass `ModuleLoader.resolve` + `Checker.check` with 0 diagnostics!
         for file in ["memory.al", "simd.al", "runtime.al"] {
-            let url = TestSupport.repoRoot.appendingPathComponent("stdlib/intrinsics/\(file)")
+            let url = TestSupport.repoRoot.appendingPathComponent("std/intrinsics/\(file)")
             let src = try String(contentsOf: url, encoding: .utf8)
             let resolved = ModuleLoader.resolve(try Parser.parse(src), filePath: url.path)
             let checked = Checker.check(resolved)
-            #expect(checked.isValid, "stdlib/intrinsics/\(file) check failed: \(checked.diagnostics)")
+            #expect(checked.isValid, "std/intrinsics/\(file) check failed: \(checked.diagnostics)")
         }
     }
 
-    @Test("Checker accepts canonical spellings documented in stdlib/intrinsics/*.al; stale names are absent")
+    @Test("Checker accepts canonical spellings documented in std/intrinsics/*.al; stale names are absent")
     func checkerAcceptsDocumentedSpellings() throws {
         let probe = """
             mod probe.intrinsics_parity
@@ -184,7 +184,7 @@ struct AlIntrinsicDocParityTests {
             """
         let resolved = ModuleLoader.resolve(
             try Parser.parse(useIntr),
-            filePath: TestSupport.repoRoot.appendingPathComponent("stdlib/core/wide_int.al").path
+            filePath: TestSupport.repoRoot.appendingPathComponent("std/core/wide_int.al").path
         )
         let chkIntr = Checker.check(resolved)
         #expect(chkIntr.isValid, "unexpected diagnostics: \(chkIntr.diagnostics)")

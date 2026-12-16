@@ -76,73 +76,73 @@ echo "PASS: Wheeler Diverse Double-Compiling (DDC) parity verified (al_pure_2.o 
 
 echo ""
 echo "=== [Pure-al Cross-Target Codegen via libLLVM.dylib (x86_64/AVX2 ELF + wasm32/SIMD128)] ==="
-"$TMP/al_pure_2" build-obj -O3 --target x86_64 -o "$TMP/blake_x64.o" stdlib/crypto/blake2b.al
-"$TMP/al_pure_2" build-obj -O3 --target wasm32 -o "$TMP/blake_wasm.o" stdlib/crypto/blake2b.al
+"$TMP/al_pure_2" build-obj -O3 --target x86_64 -o "$TMP/blake_x64.o" std/crypto/blake2b.al
+"$TMP/al_pure_2" build-obj -O3 --target wasm32 -o "$TMP/blake_wasm.o" std/crypto/blake2b.al
 file "$TMP/blake_x64.o" "$TMP/blake_wasm.o"
 
 echo ""
 echo "=== [Pure-al In-Process LLVM 23 ORC LLJIT Multi-Module (--auto) Stdlib & Self-Host Suites (64/64 PASS!)] ==="
 for tf in \
-  stdlib/core/ops.al \
-  stdlib/core/units.al \
-  stdlib/crypto/aes_gcm.al \
-  stdlib/crypto/blake2b.al \
-  stdlib/crypto/chacha20.al \
-  stdlib/crypto/hkdf.al \
-  stdlib/crypto/hmac.al \
-  stdlib/crypto/keccak_test.al \
-  stdlib/crypto/poly1305.al \
-  stdlib/crypto/sha256.al \
-  stdlib/crypto/siphash.al \
-  stdlib/crypto/x25519.al \
-  stdlib/encoding/base64.al \
-  stdlib/encoding/leb128.al \
-  stdlib/finance/decimal.al \
-  stdlib/http/h09.al \
-  stdlib/http/h1/parser.al \
-  stdlib/http/h2_exchange.al \
-  stdlib/http/h2_frames.al \
-  stdlib/http/h2_headers.al \
-  stdlib/http/h2_streams.al \
-  stdlib/http/h3_exchange.al \
-  stdlib/http/hpack_codec.al \
-  stdlib/http/hpack_store.al \
-  stdlib/http/qpack.al \
-  stdlib/http/quic_packet.al \
-  stdlib/http/server/conn_slab.al \
-  stdlib/http/server/deadline_wheel.al \
-  stdlib/http/server/router.al \
-  stdlib/http/server/supervisor.al \
-  stdlib/http/sse.al \
-  stdlib/http/tls13.al \
-  stdlib/http/tls13_record.al \
-  stdlib/http/types.al \
-  stdlib/http/websocket.al \
-  stdlib/net/addr.al \
-  stdlib/net/reactor.al \
-  stdlib/net/tcp.al \
-  stdlib/net/udp.al \
-  stdlib/testing/assert.al \
-  stdlib/text/utf8.al \
-  stdlib/time/civil.al \
-  stdlib/time/clock.al \
-  stdlib/time/rfc3339.al \
-  stdlib/ui/animation.al \
-  stdlib/ui/concentric.al \
-  stdlib/ui/float_math.al \
-  stdlib/ui/font_gpos.al \
-  stdlib/ui/geometry.al \
-  stdlib/ui/glyph.al \
-  stdlib/ui/input.al \
-  stdlib/ui/interaction.al \
-  stdlib/ui/layout.al \
-  stdlib/ui/material.al \
-  stdlib/ui/raster.al \
-  stdlib/ui/reactive.al \
-  stdlib/ui/render.al \
-  stdlib/ui/sdf.al \
-  stdlib/ui/theme.al \
-  stdlib/ui/unicode_map.al \
+  std/core/ops.al \
+  std/core/units.al \
+  std/crypto/aes_gcm.al \
+  std/crypto/blake2b.al \
+  std/crypto/chacha20.al \
+  std/crypto/hkdf.al \
+  std/crypto/hmac.al \
+  std/crypto/keccak_test.al \
+  std/crypto/poly1305.al \
+  std/crypto/sha256.al \
+  std/crypto/siphash.al \
+  std/crypto/x25519.al \
+  std/encoding/base64.al \
+  std/encoding/leb128.al \
+  std/finance/decimal.al \
+  std/http/h09.al \
+  std/http/h1/parser.al \
+  std/http/h2_exchange.al \
+  std/http/h2_frames.al \
+  std/http/h2_headers.al \
+  std/http/h2_streams.al \
+  std/http/h3_exchange.al \
+  std/http/hpack_codec.al \
+  std/http/hpack_store.al \
+  std/http/qpack.al \
+  std/http/quic_packet.al \
+  std/http/server/conn_slab.al \
+  std/http/server/deadline_wheel.al \
+  std/http/server/router.al \
+  std/http/server/supervisor.al \
+  std/http/sse.al \
+  std/http/tls13.al \
+  std/http/tls13_record.al \
+  std/http/types.al \
+  std/http/websocket.al \
+  std/net/addr.al \
+  std/net/reactor.al \
+  std/net/tcp.al \
+  std/net/udp.al \
+  std/testing/assert.al \
+  std/text/utf8.al \
+  std/time/civil.al \
+  std/time/clock.al \
+  std/time/rfc3339.al \
+  std/ui/animation.al \
+  std/ui/concentric.al \
+  std/ui/float_math.al \
+  std/ui/font_gpos.al \
+  std/ui/geometry.al \
+  std/ui/glyph.al \
+  std/ui/input.al \
+  std/ui/interaction.al \
+  std/ui/layout.al \
+  std/ui/material.al \
+  std/ui/raster.al \
+  std/ui/reactive.al \
+  std/ui/render.al \
+  std/ui/sdf.al \
+  std/ui/theme.al \
+  std/ui/unicode_map.al \
   bootstrap/driver/al_pure_cache.al \
   bootstrap/verify/sat_rup.al \
   bootstrap/tests/sh17_structs_enums_throws.al \

@@ -7,7 +7,7 @@ import AlVerify
 import Foundation
 import Testing
 
-@Suite("stdlib/ui: Declarative App Host, 4-Bin Subpixel Text, ScrollView, TextField & presentsWithTransaction")
+@Suite("std/ui: Declarative App Host, 4-Bin Subpixel Text, ScrollView, TextField & presentsWithTransaction")
 struct StdlibUIDeclarativeAppTests {
     private static let repoRoot: URL = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent()
@@ -15,19 +15,19 @@ struct StdlibUIDeclarativeAppTests {
         .deletingLastPathComponent()
 
     private static let declarativeModules: [String] = [
-        "stdlib/ui/sdf.al",
-        "stdlib/ui/interaction.al",
-        "stdlib/ui/text_render.al",
-        "stdlib/ui/platform.al",
-        "stdlib/ui/theme.al",
-        "stdlib/ui/components.al",
-        "stdlib/ui/text_field.al",
-        "stdlib/ui/controls.al",
-        "stdlib/ui/reactive.al",
-        "stdlib/ui/widgets.al",
-        "stdlib/ui/surface.al",
-        "stdlib/ui/app_loop.al",
-        "stdlib/ui/app.al",
+        "std/ui/sdf.al",
+        "std/ui/interaction.al",
+        "std/ui/text_render.al",
+        "std/ui/platform.al",
+        "std/ui/theme.al",
+        "std/ui/components.al",
+        "std/ui/text_field.al",
+        "std/ui/controls.al",
+        "std/ui/reactive.al",
+        "std/ui/widgets.al",
+        "std/ui/surface.al",
+        "std/ui/app_loop.al",
+        "std/ui/app.al",
         "examples/ui_mini_counter.al",
         "examples/ui_declarative_app.al",
         "examples/ui_workspace_app.al",
@@ -35,20 +35,20 @@ struct StdlibUIDeclarativeAppTests {
     ]
 
     private static let headlessSuites: [String] = [
-        "stdlib/ui/float_math.al",
-        "stdlib/ui/sdf.al",
-        "stdlib/ui/render.al",
-        "stdlib/ui/raster.al",
-        "stdlib/ui/interaction.al",
-        "stdlib/ui/platform.al",
-        "stdlib/ui/theme.al",
-        "stdlib/ui/components.al",
-        "stdlib/ui/text_field.al",
-        "stdlib/ui/controls.al",
-        "stdlib/ui/reactive.al",
-        "stdlib/ui/widgets.al",
-        "stdlib/ui/surface.al",
-        "stdlib/ui/app.al"
+        "std/ui/float_math.al",
+        "std/ui/sdf.al",
+        "std/ui/render.al",
+        "std/ui/raster.al",
+        "std/ui/interaction.al",
+        "std/ui/platform.al",
+        "std/ui/theme.al",
+        "std/ui/components.al",
+        "std/ui/text_field.al",
+        "std/ui/controls.al",
+        "std/ui/reactive.al",
+        "std/ui/widgets.al",
+        "std/ui/surface.al",
+        "std/ui/app.al"
     ]
 
     @Test("Declarative UI modules and examples pass strict AlLinter, Checker, and FormalSAT Verifier")

@@ -55,16 +55,16 @@ jobs:
           swift --version
       - name: Build al compiler
         run: swift build -c release
-      - name: Lint bootstrap and stdlib
+      - name: Lint bootstrap and std
         run: |
           .build/release/al lint bootstrap/
-          .build/release/al lint stdlib/
-      - name: Verify and run stdlib tests
-        run: .build/release/al test stdlib/
-      - name: Build stdlib API docs, enforce documented areas & check doc examples
-        run: .build/release/al doc stdlib -o /tmp/api-index.json --check
+          .build/release/al lint std/
+      - name: Verify and run std tests
+        run: .build/release/al test std/
+      - name: Build std API docs, enforce documented areas & check doc examples
+        run: .build/release/al doc std -o /tmp/api-index.json --check
       - name: Proof and test coverage report
-        run: .build/release/al coverage stdlib/
+        run: .build/release/al coverage std/
       - name: Verify CAlBootstrap seed matches bootstrap/*.al (zero drift)
         run: |
           .build/release/al selfhost regen-seed

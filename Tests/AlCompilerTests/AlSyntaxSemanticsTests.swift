@@ -112,7 +112,7 @@ struct AlSyntaxSemanticsTests {
 
     @Test("AlMutationPlanner respects localDeclStartIndex and never mutates imported stdlib modules")
     func plannerExcludesImportedDecls() throws {
-        let polyPath = "stdlib/crypto/poly1305.al"
+        let polyPath = "std/crypto/poly1305.al"
         let src = try String(contentsOfFile: polyPath, encoding: .utf8)
         let parsed = try Parser.parse(src)
         let resolved = ModuleLoader.resolve(parsed, filePath: polyPath)

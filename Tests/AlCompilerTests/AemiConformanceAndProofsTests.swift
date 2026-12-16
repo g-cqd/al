@@ -30,21 +30,21 @@ struct AemiConformanceAndProofsTests {
     func testFormalSATProofSurfaceProven() throws {
         let expectedProven: [(file: String, symbols: [String])] = [
             (
-                "stdlib/text/scan.al",
+                "std/text/scan.al",
                 [
                     "SWAR.splat", "SWAR.lessThan", "SWAR.equals", "SWAR.nonASCII",
                     "SWAR.nonZeroLanes", "SWAR.equalLanes", "SWAR.neitherLanes"
                 ]
             ),
             (
-                "stdlib/markup/tape.al",
+                "std/markup/tape.al",
                 [
                     "TapeSlot.pack", "TapeSlot.packRange", "TapeSlot.tag", "TapeSlot.aux",
                     "TapeSlot.rangeLength", "MarkupCodec.isSpace", "MarkupCodec.isNameStart",
                     "MarkupCodec.isNameByte", "MarkupCodec.isAllowedXMLChar"
                 ]
             ),
-            ("stdlib/ui/font_var_store.al", ["ItemVarStore.inRange"])
+            ("std/ui/font_var_store.al", ["ItemVarStore.inRange"])
         ]
 
         for entry in expectedProven {

@@ -6,7 +6,7 @@ import AlVerify
 import Foundation
 import Testing
 
-@Suite("stdlib/ui: CoreFont RT-17 Hardening, Single-Type Modules & U1 Transitions")
+@Suite("std/ui: CoreFont RT-17 Hardening, Single-Type Modules & U1 Transitions")
 struct StdlibUICoreFontTests {
     private static let repoRoot: URL = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent()
@@ -14,40 +14,40 @@ struct StdlibUICoreFontTests {
         .deletingLastPathComponent()
 
     private static let splitUIModules: [String] = [
-        "stdlib/crypto/obfuscation.al",
-        "stdlib/ui/objc_object.al",
-        "stdlib/ui/objc_runtime.al",
-        "stdlib/ui/appkit_events.al",
-        "stdlib/ui/window_style.al",
-        "stdlib/ui/glass_style.al",
-        "stdlib/ui/sfnt_tables.al",
-        "stdlib/ui/font_name.al",
-        "stdlib/ui/font_scratch.al",
-        "stdlib/ui/font_contour.al",
-        "stdlib/ui/font_draw.al",
-        "stdlib/ui/utf8_decoder.al",
-        "stdlib/ui/signed_distance.al",
-        "stdlib/ui/undo_history.al",
-        "stdlib/ui/transition_identity.al",
-        "stdlib/ui/transition_shape.al",
-        "stdlib/ui/symbol_transition.al",
-        "stdlib/ui/platform_kit.al",
-        "stdlib/ui/environment.al",
-        "stdlib/ui/kit_bridge.al",
-        "stdlib/ui/scene_dsl.al"
+        "std/crypto/obfuscation.al",
+        "std/ui/objc_object.al",
+        "std/ui/objc_runtime.al",
+        "std/ui/appkit_events.al",
+        "std/ui/window_style.al",
+        "std/ui/glass_style.al",
+        "std/ui/sfnt_tables.al",
+        "std/ui/font_name.al",
+        "std/ui/font_scratch.al",
+        "std/ui/font_contour.al",
+        "std/ui/font_draw.al",
+        "std/ui/utf8_decoder.al",
+        "std/ui/signed_distance.al",
+        "std/ui/undo_history.al",
+        "std/ui/transition_identity.al",
+        "std/ui/transition_shape.al",
+        "std/ui/symbol_transition.al",
+        "std/ui/platform_kit.al",
+        "std/ui/environment.al",
+        "std/ui/kit_bridge.al",
+        "std/ui/scene_dsl.al"
     ]
 
     private static let u1TransitionModules: [String] = [
-        "stdlib/crypto/obfuscation.al",
-        "stdlib/ui/transition_identity.al",
-        "stdlib/ui/transition_shape.al",
-        "stdlib/ui/symbol_transition.al",
-        "stdlib/ui/platform_kit.al",
-        "stdlib/ui/environment.al",
-        "stdlib/ui/scene_dsl.al"
+        "std/crypto/obfuscation.al",
+        "std/ui/transition_identity.al",
+        "std/ui/transition_shape.al",
+        "std/ui/symbol_transition.al",
+        "std/ui/platform_kit.al",
+        "std/ui/environment.al",
+        "std/ui/scene_dsl.al"
     ]
 
-    @Test("All split single-primary-type & U1 stdlib/ui modules pass strict AlLinter, Checker, and FormalSAT Verifier")
+    @Test("All split single-primary-type & U1 std/ui modules pass strict AlLinter, Checker, and FormalSAT Verifier")
     func testSplitUIModulesClean() throws {
         for rel in Self.splitUIModules {
             let path = Self.repoRoot.appendingPathComponent(rel).path

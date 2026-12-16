@@ -209,7 +209,7 @@ struct PerfVerifierAndAuditTests {
     func testParallelCoverageAnalyzerDeterministicOrder() throws {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let cryptoDir = repoRoot.appendingPathComponent("stdlib/crypto")
+        let cryptoDir = repoRoot.appendingPathComponent("std/crypto")
         let files = try FileManager.default.contentsOfDirectory(atPath: cryptoDir.path)
             .filter { $0.hasSuffix(".al") }
             .map { cryptoDir.appendingPathComponent($0).path }

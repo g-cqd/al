@@ -1,7 +1,7 @@
 internal import Foundation
 
 /// Built-in `al obfuscate` CLI subcommand generating SplitMix64 Fisher-Yates + XOR payloads
-/// wire-compatible with both `stdlib/crypto/obfuscation.al` (`ObfuscatedString` / `DecodedSecret`)
+/// wire-compatible with both `std/crypto/obfuscation.al` (`ObfuscatedString` / `DecodedSecret`)
 /// and Swift's `ObfuscationRuntime` (`SI.v`).
 extension AlCLI {
     static func runObfuscateCommand(_ args: [String]) {

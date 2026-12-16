@@ -329,7 +329,7 @@ extension DeclarationSafety {
         isIntrinsicModule: Bool,
         into out: inout [CheckDiagnostic]
     ) {
-        let msg = "native \"intrinsic\" declarations are reserved for compiler stdlib/intrinsics type members"
+        let msg = "native \"intrinsic\" declarations are reserved for compiler std/intrinsics type members"
         func rejectMethods(_ methods: [FunctionDecl], owner: String) {
             for m in methods where m.isNative && m.nativeABI == "intrinsic" {
                 out.append(

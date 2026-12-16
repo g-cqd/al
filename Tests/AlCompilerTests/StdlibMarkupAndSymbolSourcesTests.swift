@@ -6,7 +6,7 @@ import AlVerify
 import Foundation
 import Testing
 
-@Suite("stdlib/markup & stdlib/ui: SIMD ByteScan, AemiXML/HTML Tape Parser, Variable Fonts, SVG & SF Symbols")
+@Suite("std/markup & std/ui: SIMD ByteScan, AemiXML/HTML Tape Parser, Variable Fonts, SVG & SF Symbols")
 struct StdlibMarkupAndSymbolSourcesTests {
     private static let repoRoot: URL = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent()
@@ -14,36 +14,36 @@ struct StdlibMarkupAndSymbolSourcesTests {
         .deletingLastPathComponent()
 
     private static let allModules: [String] = [
-        "stdlib/text/scan.al",
-        "stdlib/markup/tape.al",
-        "stdlib/markup/document.al",
-        "stdlib/markup/lexer.al",
-        "stdlib/markup/parser.al",
-        "stdlib/ui/vector_types.al",
-        "stdlib/ui/vector_outline.al",
-        "stdlib/ui/vector_morph.al",
-        "stdlib/ui/vector_raster.al",
-        "stdlib/ui/font_var_store.al",
-        "stdlib/ui/font_var.al",
-        "stdlib/ui/font_gvar_kernel.al",
-        "stdlib/ui/font_var_glyph.al",
-        "stdlib/ui/svg_math.al",
-        "stdlib/ui/svg_path.al",
-        "stdlib/ui/svg_shapes.al",
-        "stdlib/ui/svg.al",
-        "stdlib/ui/sf_symbols.al"
+        "std/text/scan.al",
+        "std/markup/tape.al",
+        "std/markup/document.al",
+        "std/markup/lexer.al",
+        "std/markup/parser.al",
+        "std/ui/vector_types.al",
+        "std/ui/vector_outline.al",
+        "std/ui/vector_morph.al",
+        "std/ui/vector_raster.al",
+        "std/ui/font_var_store.al",
+        "std/ui/font_var.al",
+        "std/ui/font_gvar_kernel.al",
+        "std/ui/font_var_glyph.al",
+        "std/ui/svg_math.al",
+        "std/ui/svg_path.al",
+        "std/ui/svg_shapes.al",
+        "std/ui/svg.al",
+        "std/ui/sf_symbols.al"
     ]
 
     private static let testedSuites: [String] = [
-        "stdlib/text/scan.al",
-        "stdlib/markup/parser.al",
-        "stdlib/ui/vector_outline.al",
-        "stdlib/ui/vector_morph.al",
-        "stdlib/ui/vector_raster.al",
-        "stdlib/ui/font_var.al",
-        "stdlib/ui/font_var_glyph.al",
-        "stdlib/ui/svg.al",
-        "stdlib/ui/sf_symbols.al"
+        "std/text/scan.al",
+        "std/markup/parser.al",
+        "std/ui/vector_outline.al",
+        "std/ui/vector_morph.al",
+        "std/ui/vector_raster.al",
+        "std/ui/font_var.al",
+        "std/ui/font_var_glyph.al",
+        "std/ui/svg.al",
+        "std/ui/sf_symbols.al"
     ]
 
     @Test("All markup, SIMD scan, variable font, SVG, and SF Symbols modules pass AlLinter, Checker & Verifier")

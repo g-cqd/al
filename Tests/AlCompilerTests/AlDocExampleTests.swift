@@ -124,7 +124,7 @@ struct AlDocExampleTests {
         let prepImportedUnsafe = AlDocExampleExtractor.prepare(
             importedUnsafe,
             moduleName: "",
-            filePath: TestSupport.repoRoot.appendingPathComponent("stdlib/core/wide_int.al").path
+            filePath: TestSupport.repoRoot.appendingPathComponent("std/core/wide_int.al").path
         )
         #expect(!prepImportedUnsafe.isValid, "imported effects unsafe call must be rejected in doc examples")
 
@@ -158,7 +158,7 @@ struct AlDocExampleTests {
         let prepCmtUse = AlDocExampleExtractor.prepare(
             cmtUse,
             moduleName: "",
-            filePath: TestSupport.repoRoot.appendingPathComponent("stdlib/core/wide_int.al").path
+            filePath: TestSupport.repoRoot.appendingPathComponent("std/core/wide_int.al").path
         )
         #expect(prepCmtUse.isValid && prepCmtUse.shouldRun, "unexpected error: \(prepCmtUse.error ?? "")")
 
@@ -239,7 +239,7 @@ struct AlDocExampleTests {
         #expect(rf.count == 1 && !rf[0].passed)
     }
 
-    @Test("AlDocAuditor enforces require_public_docs per directory and passes on stdlib/")
+    @Test("AlDocAuditor enforces require_public_docs per directory and passes on std/")
     func docAuditorEnforcesDirectoriesAndStdlibPasses() throws {
         let tmpDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("al-doc-audit-\(UUID().uuidString)")
@@ -262,8 +262,8 @@ struct AlDocExampleTests {
         #expect(violations[0].filePath.contains("strict_pkg"))
 
         // Verify live stdlib passes AlDocAuditor with 0 missing summaries in all 10 enforced areas!
-        let stdlibPath = TestSupport.repoRoot.appendingPathComponent("stdlib").path
-        let stdGraph = AlDocIndexer.index(rootPath: stdlibPath, title: "stdlib")
+        let stdlibPath = TestSupport.repoRoot.appendingPathComponent("std").path
+        let stdGraph = AlDocIndexer.index(rootPath: stdlibPath, title: "std")
         let stdViolations = AlDocAuditor.findMissingDocs(in: stdGraph, rootPath: stdlibPath)
         #expect(stdViolations.isEmpty, "Unexpected missing docs in enforced stdlib areas: \(stdViolations)")
     }

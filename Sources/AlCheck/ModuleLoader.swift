@@ -21,7 +21,7 @@ public struct ModuleLoadDiagnostic: Sendable, Equatable {
 /// + canonical BFS shortest-cycle witnesses, enforcing Swift-style `private` visibility isolation.
 public enum ModuleLoader {
     /// An imported module paired with its provenance (`isTrustedStdlib` is `true` ONLY when loaded
-    /// from the compiler's own `stdlib/` directory — NEVER trusted based on the file's `mod` name!).
+    /// from the compiler's own `std/` directory — NEVER trusted based on the file's `mod` name!).
     public struct ImportedModule: Sendable, Equatable {
         public let module: ModuleFile
         public let isTrustedStdlib: Bool
@@ -253,7 +253,7 @@ public enum ModuleLoader {
         if let filePath {
             var dir = URL(fileURLWithPath: filePath).deletingLastPathComponent()
             for _ in 0 ..< 6 {
-                let stdCandidate = dir.appendingPathComponent("stdlib").path
+                let stdCandidate = dir.appendingPathComponent("std").path
                 if fm.fileExists(atPath: stdCandidate) {
                     roots.append(stdCandidate)
                     roots.append(dir.path)
@@ -266,16 +266,16 @@ public enum ModuleLoader {
             roots.append(URL(fileURLWithPath: filePath).deletingLastPathComponent().path)
         }
         let cwd = fm.currentDirectoryPath
-        let cwdStd = (cwd as NSString).appendingPathComponent("stdlib")
+        let cwdStd = (cwd as NSString).appendingPathComponent("std")
         if fm.fileExists(atPath: cwdStd) { roots.append(cwdStd) }
         roots.append(cwd)
 
-        let homeStd = (NSHomeDirectory() as NSString).appendingPathComponent("Developer/al/stdlib")
+        let homeStd = (NSHomeDirectory() as NSString).appendingPathComponent("Developer/al/std")
         if fm.fileExists(atPath: homeStd) { roots.append(homeStd) }
         return roots
     }
 
-    /// Canonical compiler-owned `stdlib/` roots (NEVER derived from untrusted dependency directories!).
+    /// Canonical compiler-owned `std/` roots (NEVER derived from untrusted dependency directories!).
     public static func trustedStdlibRoots() -> [String] {
         let fm = FileManager.default
         var roots: [String] = []
@@ -283,7 +283,7 @@ public enum ModuleLoader {
             .deletingLastPathComponent()  // AlCheck
             .deletingLastPathComponent()  // Sources
             .deletingLastPathComponent()  // repo root
-            .appendingPathComponent("stdlib")
+            .appendingPathComponent("std")
             .resolvingSymlinksInPath()
             .path
         if fm.fileExists(atPath: compilerRepoStdlib) { roots.append(compilerRepoStdlib) }
@@ -291,7 +291,7 @@ public enum ModuleLoader {
         if let exeArg = ProcessInfo.processInfo.arguments.first {
             var dir = URL(fileURLWithPath: exeArg).resolvingSymlinksInPath().deletingLastPathComponent()
             for _ in 0 ..< 5 {
-                let candidate = dir.appendingPathComponent("stdlib").resolvingSymlinksInPath().path
+                let candidate = dir.appendingPathComponent("std").resolvingSymlinksInPath().path
                 if fm.fileExists(atPath: candidate), !roots.contains(candidate) {
                     roots.append(candidate)
                     break
@@ -318,7 +318,7 @@ public enum ModuleLoader {
         var relCandidates: [String] = []
         if isStdlib {
             // Security (RT-11 C-1): `al.std.*` MUST resolve ONLY inside compiler-owned `trustedStdlibRoots()`
-            // (never inside an untrusted dependency's `dep/stdlib/` directory!).
+            // (never inside an untrusted dependency's `dep/std/` directory!).
             let stdRel = pathSegments.dropFirst(2).joined(separator: "/") + ".al"
             for root in trustedStdlibRoots() {
                 let candidate = (root as NSString).appendingPathComponent(stdRel)

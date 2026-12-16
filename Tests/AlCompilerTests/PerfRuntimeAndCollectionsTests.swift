@@ -274,7 +274,7 @@ struct PerfLexerEmitCAndVerifyTests {
         }
     }
 
-    @Test("RT-5: Verifier.verify handles ternary requires clauses and proves stdlib/concurrency/worksteal.al")
+    @Test("RT-5: Verifier.verify handles ternary requires clauses and proves std/concurrency/worksteal.al")
     func testRT5TernaryRequiresAndWorkstealProven() throws {
         let ternSrc = """
             proven mod probe.rt5_tern
@@ -292,13 +292,13 @@ struct PerfLexerEmitCAndVerifyTests {
 
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let wsURL = repoRoot.appendingPathComponent("stdlib/concurrency/worksteal.al")
+        let wsURL = repoRoot.appendingPathComponent("std/concurrency/worksteal.al")
         let wsSrc = try String(contentsOf: wsURL, encoding: .utf8)
         let wsMod = ModuleLoader.resolve(try Parser.parse(wsSrc), filePath: wsURL.path)
         let wsChecked = Checker.check(wsMod)
         #expect(wsChecked.isValid)
         let wsRep = Verifier.verify(wsChecked)
-        #expect(wsRep.allProven, "stdlib/concurrency/worksteal.al MUST be 100% proven: \(wsRep)")
+        #expect(wsRep.allProven, "std/concurrency/worksteal.al MUST be 100% proven: \(wsRep)")
     }
 
     @Test("RT-6: CEmitter preserves Span<usize>/Span<i32> element types and isolates duplicate wildcard bindings")

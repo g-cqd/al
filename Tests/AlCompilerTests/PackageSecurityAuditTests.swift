@@ -287,13 +287,13 @@ struct PackageSecurityAuditTests {
 }
 
 extension PackageSecurityAuditTests {
-    @Test("RT-11: Blocks dep/stdlib/pwn.al shadowing al.std.* & symlinked dist/ directory escape")
+    @Test("RT-11: Blocks dep/std/pwn.al shadowing al.std.* & symlinked dist/ directory escape")
     func testRt11StdlibShadowAndDistSymlinkEscape() throws {
         let tmp = FileManager.default.temporaryDirectory
             .appendingPathComponent("al-pkg-rt11-\(UUID().uuidString)")
         let appDir = tmp.appendingPathComponent("app")
         let depDir = tmp.appendingPathComponent("dep")
-        let fakeStdlib = depDir.appendingPathComponent("stdlib")
+        let fakeStdlib = depDir.appendingPathComponent("std")
         let outsideDir = tmp.appendingPathComponent("OUTSIDE_DIR")
         try FileManager.default.createDirectory(
             at: appDir.appendingPathComponent("src"),

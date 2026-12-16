@@ -207,7 +207,7 @@ struct VerificationAndGenericsTests {
         #expect(parsed.imports.map(\.qualifiedName) == ["al.std.crypto.constant_time", "al.std.crypto.blake2b"])
         let resolved = ModuleLoader.resolve(
             parsed,
-            searchRoots: [TestSupport.repoRoot.appendingPathComponent("stdlib").path]
+            searchRoots: [TestSupport.repoRoot.appendingPathComponent("std").path]
         )
         let checked = Checker.check(resolved)
         #expect(checked.isValid, "unexpected errors: \(checked.diagnostics)")

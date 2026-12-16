@@ -12,7 +12,7 @@ public struct AlTestHost: Sendable {
 
 public enum AlTestHosts {
     /// Files of the target's package that import `moduleName` directly and declare tests. The package is the
-    /// enclosing `stdlib/` directory, else the nearest directory holding `al.toml`, else the target's directory.
+    /// enclosing `std/` directory, else the nearest directory holding `al.toml`, else the target's directory.
     public static func dependents(ofModule moduleName: String, targetPath: String) -> [String] {
         let target = URL(fileURLWithPath: targetPath).standardizedFileURL.path
         let root = packageRoot(of: target)
@@ -55,7 +55,7 @@ public enum AlTestHosts {
         var dir = URL(fileURLWithPath: path).deletingLastPathComponent()
         let start = dir.path
         while dir.path != "/" {
-            if dir.lastPathComponent == "stdlib" { return dir.path }
+            if dir.lastPathComponent == "std" { return dir.path }
             if fm.fileExists(atPath: dir.appendingPathComponent("al.toml").path) { return dir.path }
             dir = dir.deletingLastPathComponent()
         }

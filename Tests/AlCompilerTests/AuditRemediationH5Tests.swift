@@ -111,7 +111,7 @@ struct AuditRemediationH5Tests {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-        let nttPath = root.appendingPathComponent("stdlib/crypto/ml_kem_ntt.al").path
+        let nttPath = root.appendingPathComponent("std/crypto/ml_kem_ntt.al").path
         let nttMod = ModuleLoader.resolve(
             try Parser.parse(String(contentsOfFile: nttPath, encoding: .utf8)),
             filePath: nttPath,

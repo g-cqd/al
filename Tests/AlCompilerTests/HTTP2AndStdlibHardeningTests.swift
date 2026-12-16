@@ -12,17 +12,17 @@ struct HTTP2AndStdlibHardeningTests {
     func testHTTP2AndHPACKStackEndToEnd() throws {
         let root = TestSupport.repoRoot
         let modules = [
-            "stdlib/http/hpack_huffman_table.al",
-            "stdlib/http/hpack_huffman.al",
-            "stdlib/http/hpack_static.al",
-            "stdlib/http/hpack_encode.al",
-            "stdlib/http/hpack_store.al",
-            "stdlib/http/hpack_codec.al",
-            "stdlib/http/h2_frames.al",
-            "stdlib/http/h2_headers.al",
-            "stdlib/http/h2_connection.al",
-            "stdlib/http/h2_streams.al",
-            "stdlib/http/h2_exchange.al"
+            "std/http/hpack_huffman_table.al",
+            "std/http/hpack_huffman.al",
+            "std/http/hpack_static.al",
+            "std/http/hpack_encode.al",
+            "std/http/hpack_store.al",
+            "std/http/hpack_codec.al",
+            "std/http/h2_frames.al",
+            "std/http/h2_headers.al",
+            "std/http/h2_connection.al",
+            "std/http/h2_streams.al",
+            "std/http/h2_exchange.al"
         ]
         for rel in modules {
             let src = try String(contentsOf: root.appendingPathComponent(rel), encoding: .utf8)
@@ -37,7 +37,7 @@ struct HTTP2AndStdlibHardeningTests {
                 return false
             }
             #expect(!anyFailed, "\(rel) verify failed: \(report.receipts)")
-            if rel != "stdlib/http/h2_exchange.al" {
+            if rel != "std/http/h2_exchange.al" {
                 #expect(report.allProven, "\(rel) expected allProven: \(report.receipts)")
             }
             let outcomes = try AlTestRunner.runTests(checked)

@@ -432,8 +432,8 @@ struct LLVMSimdSafetyAndRT3Tests {
         #expect(!badChecked.isValid)
         #expect(badChecked.diagnostics.count >= 3)
 
-        // 2. stdlib/crypto/sha256.al emits ARM64 crypto intrinsics AND Linux portable helpers, both CT-clean!
-        let shaURL = TestSupport.repoRoot.appendingPathComponent("stdlib/crypto/sha256.al")
+        // 2. std/crypto/sha256.al emits ARM64 crypto intrinsics AND Linux portable helpers, both CT-clean!
+        let shaURL = TestSupport.repoRoot.appendingPathComponent("std/crypto/sha256.al")
         let shaSrc = try String(contentsOf: shaURL, encoding: .utf8)
         let shaMod = ModuleLoader.resolve(try Parser.parse(shaSrc), filePath: shaURL.path)
         let shaChecked = Checker.check(shaMod)

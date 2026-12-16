@@ -5,7 +5,7 @@ internal import Foundation
 
 extension AlBuiltinDocs {
     /// Core `.al` files whose `///` comments populate `AlBuiltinDocs` directly (Slice D3).
-    /// Intrinsics come from `stdlib/intrinsics/*.al`; standard library wrappers come from their real
+    /// Intrinsics come from `std/intrinsics/*.al`; standard library wrappers come from their real
     /// `.al` modules so `al doc` and `AlLSP` always read the exact same single source of truth.
     private static let sourceRelativePaths: [String] = [
         "intrinsics/memory.al",

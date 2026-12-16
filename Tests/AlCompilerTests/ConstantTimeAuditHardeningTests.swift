@@ -102,7 +102,7 @@ struct ConstantTimeAuditHardeningTests {
         #expect(!report.allProven, "FormalSAT must reject ChaCha20 32-bit counter wrap to 0!")
 
         // Both chacha20.al and poly1305.al must pass Checker + ConstantTimeIRAuditor cleanly!
-        for rel in ["stdlib/crypto/chacha20.al", "stdlib/crypto/poly1305.al"] {
+        for rel in ["std/crypto/chacha20.al", "std/crypto/poly1305.al"] {
             let url = root.appendingPathComponent(rel)
             let src = try String(contentsOf: url, encoding: .utf8)
             let resolved = ModuleLoader.resolve(try Parser.parse(src), filePath: url.path, searchRoots: [root.path])

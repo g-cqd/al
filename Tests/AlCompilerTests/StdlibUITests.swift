@@ -8,7 +8,7 @@ import AlVerify
 import Foundation
 import Testing
 
-@Suite("stdlib/ui: Pure-al SwiftUI-grade UI, Metal Window Host & 4-Pass Audit Invariants")
+@Suite("std/ui: Pure-al SwiftUI-grade UI, Metal Window Host & 4-Pass Audit Invariants")
 struct StdlibUITests {
     private static let repoRoot: URL = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent()
@@ -16,45 +16,45 @@ struct StdlibUITests {
         .deletingLastPathComponent()
 
     private static let headlessModules: [String] = [
-        "stdlib/ui/float_math.al",
-        "stdlib/ui/geometry.al",
-        "stdlib/ui/animation.al",
-        "stdlib/ui/protocols.al",
-        "stdlib/ui/render.al",
-        "stdlib/ui/glyph.al",
-        "stdlib/ui/raster.al",
-        "stdlib/ui/input.al",
-        "stdlib/ui/layout.al",
-        "stdlib/ui/font.al",
-        "stdlib/ui/font_gpos.al",
-        "stdlib/ui/text_layout.al",
-        "stdlib/ui/concentric.al",
-        "stdlib/ui/scroll_physics.al",
-        "stdlib/ui/material.al",
-        "stdlib/ui/render_backend.al",
-        "stdlib/ui/unicode_map.al",
-        "stdlib/ui/dsl.al",
+        "std/ui/float_math.al",
+        "std/ui/geometry.al",
+        "std/ui/animation.al",
+        "std/ui/protocols.al",
+        "std/ui/render.al",
+        "std/ui/glyph.al",
+        "std/ui/raster.al",
+        "std/ui/input.al",
+        "std/ui/layout.al",
+        "std/ui/font.al",
+        "std/ui/font_gpos.al",
+        "std/ui/text_layout.al",
+        "std/ui/concentric.al",
+        "std/ui/scroll_physics.al",
+        "std/ui/material.al",
+        "std/ui/render_backend.al",
+        "std/ui/unicode_map.al",
+        "std/ui/dsl.al",
         "examples/calc_engine.al"
     ]
 
     private static let allUIModules: [String] =
         headlessModules + [
-            "stdlib/ui/scroll_metrics.al",
-            "stdlib/ui/window_backdrop.al",
-            "stdlib/ui/cpu_blur.al",
-            "stdlib/ui/cpu_backdrop.al",
-            "stdlib/ui/cpu_window.al",
-            "stdlib/ui/font_io.al",
-            "stdlib/ui/font_outline.al",
-            "stdlib/ui/font_scanline.al",
-            "stdlib/ui/font_raster.al",
-            "stdlib/ui/font_discovery.al",
-            "stdlib/ui/arena.al",
-            "stdlib/ui/engine.al",
-            "stdlib/ui/paint.al",
-            "stdlib/ui/view.al",
-            "stdlib/ui/metal_renderer.al",
-            "stdlib/ui/window.al",
+            "std/ui/scroll_metrics.al",
+            "std/ui/window_backdrop.al",
+            "std/ui/cpu_blur.al",
+            "std/ui/cpu_backdrop.al",
+            "std/ui/cpu_window.al",
+            "std/ui/font_io.al",
+            "std/ui/font_outline.al",
+            "std/ui/font_scanline.al",
+            "std/ui/font_raster.al",
+            "std/ui/font_discovery.al",
+            "std/ui/arena.al",
+            "std/ui/engine.al",
+            "std/ui/paint.al",
+            "std/ui/view.al",
+            "std/ui/metal_renderer.al",
+            "std/ui/window.al",
             "examples/ui_window.al",
             "examples/ui_calculator.al",
             "examples/ui_font_showcase.al",
@@ -64,7 +64,7 @@ struct StdlibUITests {
             "examples/ui_materials_studio.al"
         ]
 
-    @Test("All stdlib/ui modules and examples/ui_window.al pass strict AlLinter, Checker, and FormalSAT Verifier")
+    @Test("All std/ui modules and examples/ui_window.al pass strict AlLinter, Checker, and FormalSAT Verifier")
     func testAllUIModulesLintCheckAndVerify() throws {
         for rel in Self.allUIModules {
             let url = Self.repoRoot.appendingPathComponent(rel)
@@ -86,7 +86,7 @@ struct StdlibUITests {
     }
 
     @Test(
-        "All 9 headless stdlib/ui test suites execute and pass (math, geometry, springs, protocols, render, glyph, raster, input, layout)"
+        "All 9 headless std/ui test suites execute and pass (math, geometry, springs, protocols, render, glyph, raster, input, layout)"
     )
     func testAllHeadlessStdlibUISuitesPass() throws {
         for rel in Self.headlessModules {
@@ -298,9 +298,9 @@ struct StdlibUITests {
     )
     func testSOTAStdlibKernelsLintProveAndPass() throws {
         let kernels = [
-            "stdlib/crypto/poly1305.al",
-            "stdlib/encoding/base64.al",
-            "stdlib/text/utf8.al"
+            "std/crypto/poly1305.al",
+            "std/encoding/base64.al",
+            "std/text/utf8.al"
         ]
         for rel in kernels {
             let url = Self.repoRoot.appendingPathComponent(rel)

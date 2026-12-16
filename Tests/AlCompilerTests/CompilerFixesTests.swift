@@ -10,7 +10,7 @@ struct CompilerFixesTests {
     @Test("Two imported modules declaring the same native function link it once, unmangled")
     func repeatedNativeDeclarationsAreMerged() throws {
         let src = "safe mod probe.both\nuse al.std.net.tcp\nuse al.std.net.udp\npub fun f() -> i32 { 0 }\n"
-        let resolved = ModuleLoader.resolve(try Parser.parse(src), filePath: "stdlib/net/probe_both.al")
+        let resolved = ModuleLoader.resolve(try Parser.parse(src), filePath: "std/net/probe_both.al")
         let checked = Checker.check(resolved)
         #expect(checked.isValid, "diags: \(checked.diagnostics)")
         let ir = LLVMEmitter.emit(checked)

@@ -13,14 +13,14 @@ struct TLS13QuicHttp3AndWebSocketTests {
     func testTLS13QuicHttp3WebSocketSseEndToEnd() throws {
         let root = TestSupport.repoRoot
         let modules = [
-            "stdlib/crypto/x25519.al",
-            "stdlib/crypto/aes_gcm.al",
-            "stdlib/http/tls13_record.al",
-            "stdlib/http/quic_packet.al",
-            "stdlib/http/qpack.al",
-            "stdlib/http/h3_exchange.al",
-            "stdlib/http/websocket.al",
-            "stdlib/http/sse.al"
+            "std/crypto/x25519.al",
+            "std/crypto/aes_gcm.al",
+            "std/http/tls13_record.al",
+            "std/http/quic_packet.al",
+            "std/http/qpack.al",
+            "std/http/h3_exchange.al",
+            "std/http/websocket.al",
+            "std/http/sse.al"
         ]
         for rel in modules {
             let src = try String(contentsOf: root.appendingPathComponent(rel), encoding: .utf8)
@@ -35,7 +35,7 @@ struct TLS13QuicHttp3AndWebSocketTests {
                 return false
             }
             #expect(!anyFailed, "\(rel) verify failed: \(report.receipts)")
-            if rel != "stdlib/http/h3_exchange.al" {
+            if rel != "std/http/h3_exchange.al" {
                 #expect(report.allProven, "\(rel) expected allProven: \(report.receipts)")
             }
             let outcomes = try AlTestRunner.runTests(checked)

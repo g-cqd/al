@@ -179,7 +179,7 @@ struct LLVMArchAndCryptoOptTests {
 
     @Test("4-block interleaved ChaCha20.xorStreamSimd matches ChaCha20.xorStream across edge lengths")
     func chacha20Simd4xBitExact() throws {
-        let ccURL = TestSupport.repoRoot.appendingPathComponent("stdlib/crypto/chacha20.al")
+        let ccURL = TestSupport.repoRoot.appendingPathComponent("std/crypto/chacha20.al")
         let runSrc = """
             mod probe.chacha4x
             use al.std.crypto.chacha20

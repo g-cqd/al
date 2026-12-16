@@ -51,7 +51,7 @@ struct SpecSatisfiabilityTests {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent()
         var found: [String] = []
-        for dir in ["stdlib", "bootstrap"] {
+        for dir in ["std", "bootstrap"] {
             let base = root.appendingPathComponent(dir)
             let files = FileManager.default.enumerator(atPath: base.path)?.compactMap { $0 as? String } ?? []
             for rel in files where rel.hasSuffix(".al") {

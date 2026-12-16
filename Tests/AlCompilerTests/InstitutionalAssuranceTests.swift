@@ -69,8 +69,8 @@ struct InstitutionalAssuranceTests {
         try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tmpDir) }
 
-        let financePath = TestSupport.repoRoot.appendingPathComponent("stdlib/finance/decimal.al").path
-        let filePath = TestSupport.repoRoot.appendingPathComponent("stdlib/io/file.al").path
+        let financePath = TestSupport.repoRoot.appendingPathComponent("std/finance/decimal.al").path
+        let filePath = TestSupport.repoRoot.appendingPathComponent("std/io/file.al").path
         let report = TrustBoundaryAuditor.audit(
             paths: [financePath, filePath],
             baseDir: TestSupport.repoRoot.path,
@@ -91,7 +91,7 @@ struct InstitutionalAssuranceTests {
 
     @Test("ConstantTimeIRAuditor passes SHA-256 on macOS & Linux and rejects variable-latency division in CT code")
     func auditsConstantTimeIR() throws {
-        let shaPath = TestSupport.repoRoot.appendingPathComponent("stdlib/crypto/sha256.al").path
+        let shaPath = TestSupport.repoRoot.appendingPathComponent("std/crypto/sha256.al").path
         let shaParsed = try Parser.parse(try String(contentsOfFile: shaPath, encoding: .utf8))
         let shaChecked = Checker.check(shaParsed)
         #expect(ConstantTimeIRAuditor.audit(checked: shaChecked, platform: .darwinArm64).isEmpty)
@@ -115,11 +115,11 @@ struct InstitutionalAssuranceTests {
     @Test("CoverageAnalyzer RTM & MC/DC tracks @req annotations across finance, units, crypto & DST modules")
     func generatesRTMAndMCDC() {
         let paths = [
-            TestSupport.repoRoot.appendingPathComponent("stdlib/finance/decimal.al").path,
-            TestSupport.repoRoot.appendingPathComponent("stdlib/core/units.al").path,
-            TestSupport.repoRoot.appendingPathComponent("stdlib/crypto/sha256.al").path,
-            TestSupport.repoRoot.appendingPathComponent("stdlib/crypto/hmac.al").path,
-            TestSupport.repoRoot.appendingPathComponent("stdlib/testing/simulator.al").path
+            TestSupport.repoRoot.appendingPathComponent("std/finance/decimal.al").path,
+            TestSupport.repoRoot.appendingPathComponent("std/core/units.al").path,
+            TestSupport.repoRoot.appendingPathComponent("std/crypto/sha256.al").path,
+            TestSupport.repoRoot.appendingPathComponent("std/crypto/hmac.al").path,
+            TestSupport.repoRoot.appendingPathComponent("std/testing/simulator.al").path
         ]
         let rtm = CoverageAnalyzer.analyzeRTMAndMCDC(paths: paths, baseDir: TestSupport.repoRoot.path)
         #expect(rtm.totalDecisions >= 10)

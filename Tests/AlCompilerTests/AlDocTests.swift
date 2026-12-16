@@ -46,7 +46,7 @@ struct AlDocTests {
 
     @Test("AlDocIndexer indexes stdlib definitions, cross-file references & encodes deterministic JSON for Esperluette")
     func stdlibDocIndexAndJSONExport() throws {
-        let stdlibDir = TestSupport.repoRoot.appendingPathComponent("stdlib").path
+        let stdlibDir = TestSupport.repoRoot.appendingPathComponent("std").path
         let graph = AlDocIndexer.index(rootPath: stdlibDir, title: "al Standard Library API")
         #expect(graph.modules.count >= 28)
         #expect(graph.totalSymbols >= 100)

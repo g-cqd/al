@@ -1,7 +1,7 @@
 /// Pure-`al` Zero-Allocation `use`-Import Discovery Scanner (SH10).
 ///
 /// Scans top-level `use a.b.c` declarations directly from tokenized `.al` source and writes
-/// newline-delimited relative `.al` file paths (`std.*` -> `stdlib/*.al`, `a.b.c` -> `a/b/c.al`)
+/// newline-delimited relative `.al` file paths (`std.*` -> `std/*.al`, `a.b.c` -> `a/b/c.al`)
 /// into `out[0..cur[0])` without heap allocation.
 mod bootstrap.graph.imports
 
@@ -18,7 +18,7 @@ pub struct ImportScanner {
         _ src: Span<u8>, _ tok: u64, isFirst: bool, mut out: Span<u8>, mut cur: Span<u32>
     ) {
         if isFirst && AstArena.tokenIsWord(src, tok, 0x647473, len: 3) {
-            C11Buf.putW(mut out, mut cur, 0x62696C647473, len: 6) // "stdlib"
+            C11Buf.putW(mut out, mut cur, 0x647473, len: 3) // "std"
             return
         }
         C11Buf.putSlice(src, off: tokenOffset(tok), len: tokenLength(tok), mut out, mut cur)

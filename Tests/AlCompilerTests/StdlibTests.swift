@@ -10,58 +10,58 @@ internal import Testing
 @Suite("al Standard Library (testing, concurrency, crypto, io, net, gpu, simd)")
 struct StdlibTests {
     private static let stdlibFiles = [
-        "stdlib/core/error.al",
-        "stdlib/core/ops.al",
-        "stdlib/core/literals.al",
-        "stdlib/core/units.al",
-        "stdlib/core/wide_int.al",
-        "stdlib/collections/sequence.al",
-        "stdlib/collections/array.al",
-        "stdlib/collections/swiss_layout.al",
-        "stdlib/collections/dictionary.al",
-        "stdlib/finance/decimal.al",
-        "stdlib/testing/assert.al",
-        "stdlib/testing/registry.al",
-        "stdlib/testing/clock.al",
-        "stdlib/testing/probe.al",
-        "stdlib/testing/task_spy.al",
-        "stdlib/testing/property.al",
-        "stdlib/testing/simulator.al",
-        "stdlib/concurrency/parallel.al",
-        "stdlib/concurrency/atomic.al",
-        "stdlib/concurrency/sync.al",
-        "stdlib/concurrency/task.al",
-        "stdlib/concurrency/thread.al",
-        "stdlib/concurrency/session.al",
-        "stdlib/crypto/constant_time.al",
-        "stdlib/crypto/blake2b.al",
-        "stdlib/crypto/argon2.al",
-        "stdlib/crypto/sha256.al",
-        "stdlib/crypto/hmac.al",
-        "stdlib/crypto/chacha20.al",
-        "stdlib/crypto/ml_kem.al",
-        "stdlib/io/posix.al",
-        "stdlib/io/file.al",
-        "stdlib/net/addr.al",
-        "stdlib/net/tcp.al",
-        "stdlib/net/epoll.al",
-        "stdlib/gpu/device.al",
-        "stdlib/gpu/metal.al",
-        "stdlib/gpu/kernels.al",
-        "stdlib/simd/simd.al",
-        "stdlib/memory/arena.al",
-        "stdlib/collections/vec.al",
-        "stdlib/collections/owned.al",
-        "stdlib/text/utf8.al",
-        "stdlib/text/string.al"
+        "std/core/error.al",
+        "std/core/ops.al",
+        "std/core/literals.al",
+        "std/core/units.al",
+        "std/core/wide_int.al",
+        "std/collections/sequence.al",
+        "std/collections/array.al",
+        "std/collections/swiss_layout.al",
+        "std/collections/dictionary.al",
+        "std/finance/decimal.al",
+        "std/testing/assert.al",
+        "std/testing/registry.al",
+        "std/testing/clock.al",
+        "std/testing/probe.al",
+        "std/testing/task_spy.al",
+        "std/testing/property.al",
+        "std/testing/simulator.al",
+        "std/concurrency/parallel.al",
+        "std/concurrency/atomic.al",
+        "std/concurrency/sync.al",
+        "std/concurrency/task.al",
+        "std/concurrency/thread.al",
+        "std/concurrency/session.al",
+        "std/crypto/constant_time.al",
+        "std/crypto/blake2b.al",
+        "std/crypto/argon2.al",
+        "std/crypto/sha256.al",
+        "std/crypto/hmac.al",
+        "std/crypto/chacha20.al",
+        "std/crypto/ml_kem.al",
+        "std/io/posix.al",
+        "std/io/file.al",
+        "std/net/addr.al",
+        "std/net/tcp.al",
+        "std/net/epoll.al",
+        "std/gpu/device.al",
+        "std/gpu/metal.al",
+        "std/gpu/kernels.al",
+        "std/simd/simd.al",
+        "std/memory/arena.al",
+        "std/collections/vec.al",
+        "std/collections/owned.al",
+        "std/text/utf8.al",
+        "std/text/string.al"
     ]
 
     private static let darwinOnlyRuntimeFiles: Set<String> = [
-        "stdlib/concurrency/task.al",
-        "stdlib/gpu/device.al",
-        "stdlib/gpu/metal.al",
-        "stdlib/io/file.al",
-        "stdlib/net/tcp.al"
+        "std/concurrency/task.al",
+        "std/gpu/device.al",
+        "std/gpu/metal.al",
+        "std/io/file.al",
+        "std/net/tcp.al"
     ]
 
     @Test("Every stdlib .al file passes AlLinter, FormalSAT inter-procedural proofs, and parallel al test")
@@ -99,8 +99,8 @@ struct StdlibTests {
             totalInlineTests += outcomes.count
         }
 
-        // Confirm substantial real FormalSAT proof obligations & inline tests ran across stdlib/!
-        #expect(totalObligations >= 35, "expected >=35 FormalSAT obligations in stdlib/, got \(totalObligations)")
+        // Confirm substantial real FormalSAT proof obligations & inline tests ran across std/!
+        #expect(totalObligations >= 35, "expected >=35 FormalSAT obligations in std/, got \(totalObligations)")
         #expect(totalInlineTests >= 8, "expected >=8 inline stdlib tests, got \(totalInlineTests)")
     }
 }
