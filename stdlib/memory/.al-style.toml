@@ -1,0 +1,3 @@
+# Enforced documentation ratchet (Slice D1): all public APIs in this area require `///` doc comments.
+[lint]
+require_public_docs = true

@@ -7,7 +7,9 @@ proven mod al.std.core.wide_int
 
 /// A pair carrying an 8-bit tag alongside a 128-bit payload to verify 16-byte alignment in struct layout.
 pub struct TaggedU128 {
+    /// Leading 8-bit discriminant tag stored before the 16-byte aligned payload.
     pub let tag: u8
+    /// Unsigned 128-bit payload value.
     pub let value: u128
 }
 

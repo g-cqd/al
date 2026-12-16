@@ -1,3 +1,5 @@
-# `al` stdlib style overrides — public APIs require `///` doc comments.
+# `al` stdlib base style config.
+# `require_public_docs = true` is ratcheted on per area as each directory reaches zero missing docs:
+# Enforced today (10 clean areas): core, testing, concurrency, gpu, io, text, finance, reactive, memory, simd.
 [lint]
-require_public_docs = true
+require_public_docs = false

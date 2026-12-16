@@ -342,6 +342,87 @@ pub struct AlStyleCLI {
         99
     }
 
+    private fun copyCfg(_ src: Span<u32>, mut dst: Span<u32>) {
+        for i in 0..16 { if i < src.count && i < dst.count { dst[i] = src[i] } }
+    }
+
+    private fun buildCfgPath(_ filePath: Str, slashPos: usize, mut dst: Span<u8>) -> bool {
+        let name: Span<u8> = ".al-style.toml"
+        let prefixLen: usize = slashPos +% 1
+        if prefixLen +% name.count +% 1 >= dst.count { return false }
+        for i in 0..prefixLen { dst[i] = UnsafeRawBuffer.str_byte(filePath, at: i as u64) }
+        for j in 0..name.count { dst[prefixLen +% j] = name[j] }
+        dst[prefixLen +% name.count] = 0
+        true
+    }
+
+    private fun matchPathLit(_ s: Str, len: usize, _ pat: Str) -> bool {
+        for i in 0..len {
+            if UnsafeRawBuffer.str_byte(s, at: i as u64) != UnsafeRawBuffer.str_byte(pat, at: i as u64) { return false }
+        }
+        true
+    }
+
+    private fun isUnsafeConfigPrefix(_ filePath: Str, slashPos: usize) -> bool {
+        if slashPos == 0 { return true }
+        if slashPos == 4 && AlStyleCLI.matchPathLit(filePath, len: 4, "/tmp") { return true }
+        slashPos == 12 && AlStyleCLI.matchPathLit(filePath, len: 12, "/private/tmp")
+    }
+
+    /// Overlays `.al-style.toml` files found in up to 3 nearest parent directories of `filePath`
+    /// (outermost to innermost so the closest directory config wins, preserving `--strict` from CLI).
+    private fun overlayDirConfigs(_ filePath: Str, mut cfg: Span<u32>, mut tmpBuf: Span<u8>) {
+        let n: usize = AlStyleCLI.strLen(filePath)
+        var slashes: Span<usize> = StackBuf.alloc_u64(32)
+        var sCnt: usize = 0
+        for i in 0..n {
+            if UnsafeRawBuffer.str_byte(filePath, at: i as u64) == 47 && sCnt < 32 {
+                slashes[sCnt] = i
+                sCnt = sCnt +% 1
+            }
+        }
+        var pathBuf: Span<u8> = StackBuf.alloc(4096)
+        let savedStrict: u32 = cfg[10]
+        let startK: usize = sCnt > 3 ? sCnt -% 3 : 0
+        for k in startK..sCnt {
+            let sp: usize = slashes[k]
+            if !AlStyleCLI.isUnsafeConfigPrefix(filePath, slashPos: sp)
+                && AlStyleCLI.buildCfgPath(filePath, slashPos: sp, mut pathBuf)
+            {
+                AlStyleCLI.loadConfigIfPresent(pathBuf.ptr, mut cfg, mut tmpBuf)
+            }
+        }
+        if savedStrict != 0 { cfg[10] = 1 }
+    }
+
+    private fun runOneTarget(
+        mode: u32,
+        inPlace: bool,
+        checkFmt: bool,
+        explicitCfg: bool,
+        _ arg: Str,
+        _ baseCfg: Span<u32>,
+        mut fileCfg: Span<u32>,
+        mut inBuf: Span<u8>,
+        mut outBuf: Span<u8>,
+        mut dLines: Span<u32>,
+        mut dCodes: Span<u32>
+    ) -> i32 {
+        AlStyleCLI.copyCfg(baseCfg, mut fileCfg)
+        if !explicitCfg { AlStyleCLI.overlayDirConfigs(arg, mut fileCfg, mut inBuf) }
+        AlStyleCLI.runFile(
+            mode: mode,
+            inPlace: inPlace,
+            checkFmt: checkFmt,
+            arg,
+            fileCfg,
+            mut inBuf,
+            mut outBuf,
+            mut dLines,
+            mut dCodes
+        )
+    }
+
     /// Runs `al-style` with `(argc, argv)`. Returns `0` on clean pass, `1` on findings, `2` on usage/IO error.
     pub fun run(argc: i32, argv: Str) -> i32 {
         if argc < 3 {
@@ -355,6 +436,7 @@ pub struct AlStyleCLI {
             return 2
         }
         var cfg: Span<u32> = StackBuf.alloc_u32(16)
+        var fileCfg: Span<u32> = StackBuf.alloc_u32(16)
         AlStyleLinter.fillDefaultConfig(mut cfg)
         var inBuf: Span<u8> = HeapBuf.alloc(2_097_152)
         defer { HeapBuf.free(inBuf) }
@@ -365,6 +447,7 @@ pub struct AlStyleCLI {
         AlStyleCLI.loadConfigIfPresent(".al-style.toml", mut cfg, mut inBuf)
         var inPlace: bool = false
         var checkFmt: bool = false
+        var explicitCfg: bool = false
         var fileCount: usize = 0
         var rc: i32 = 0
         var i: i32 = 2
@@ -381,14 +464,17 @@ pub struct AlStyleCLI {
                 i = i +% 1
             } else if AlStyleCLI.strEq(arg, "--config") && i +% 1 < argc {
                 AlStyleCLI.loadConfigIfPresent(UnsafeRawBuffer.argvAt(argv, at: (i +% 1) as u64), mut cfg, mut inBuf)
+                explicitCfg = true
                 i = i +% 2
             } else {
-                let r: i32 = AlStyleCLI.runFile(
+                let r: i32 = AlStyleCLI.runOneTarget(
                     mode: mode,
                     inPlace: inPlace,
                     checkFmt: checkFmt,
+                    explicitCfg: explicitCfg,
                     arg,
                     cfg,
+                    mut fileCfg,
                     mut inBuf,
                     mut outBuf,
                     mut dLines,

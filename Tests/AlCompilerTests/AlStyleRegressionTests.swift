@@ -30,6 +30,7 @@ struct AlStyleRegressionTests {
             try verifyMidLineSemicolonLintAndFormat(binPath: binPath, tmp: tmp)
             try verifyMidLineSemicolonEdgeCases(binPath: binPath, tmp: tmp)
             try verifyFunctionTypeVoidPreservation(binPath: binPath, tmp: tmp)
+            try verifyDirectoryConfigRatchetAndModifierDocs(binPath: binPath, tmp: tmp)
         #endif
     }
 
@@ -194,5 +195,70 @@ struct AlStyleRegressionTests {
         #expect(out.contains("    let cb: () -> void = content\n"))
         #expect(out.contains("pub fun genericWithCb<T: Copy>(_ x: T, _ cb: () -> void) {\n"))
         #expect(out.contains("pub fun makeCb(_ cb: () -> void) -> () -> void {\n"))
+    }
+
+    private func verifyDirectoryConfigRatchetAndModifierDocs(binPath: String, tmp: URL) throws {
+        // 1. Per-directory `.al-style.toml` ratchet: enforced dir flags missing docs, sibling dir does not.
+        let enforcedDir = tmp.appendingPathComponent("enforced")
+        let openDir = tmp.appendingPathComponent("open")
+        try FileManager.default.createDirectory(at: enforcedDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: openDir, withIntermediateDirectories: true)
+        try "[lint]\nrequire_public_docs = true\n"
+            .write(to: enforcedDir.appendingPathComponent(".al-style.toml"), atomically: true, encoding: .utf8)
+
+        let undocSrc = """
+            mod demo.docratchet
+
+            /// Documented via standalone modifier line.
+            target(scalar)
+            pub fun okKernel(_ x: u32) -> u32 {
+                x +% 1
+            }
+
+            /// Documented via nonisolated modifier line.
+            nonisolated
+            pub fun okNonIso() -> u32 {
+                1
+            }
+
+            pub fun missingDoc() -> u32 {
+                2
+            }
+
+            """
+        let enforcedFile = enforcedDir.appendingPathComponent("a.al")
+        let openFile = openDir.appendingPathComponent("b.al")
+        try undocSrc.write(to: enforcedFile, atomically: true, encoding: .utf8)
+        try undocSrc.write(to: openFile, atomically: true, encoding: .utf8)
+
+        let lintEnforced = try TestSupport.runProcess(binPath, ["lint", enforcedFile.path])
+        #expect(lintEnforced.status == 1)
+        #expect(!lintEnforced.stdout.contains(":5: [missing_doc_comment]"))
+        #expect(!lintEnforced.stdout.contains(":11: [missing_doc_comment]"))
+        #expect(lintEnforced.stdout.contains(":15: [missing_doc_comment]"))
+
+        let lintOpen = try TestSupport.runProcess(binPath, ["lint", openFile.path])
+        #expect(lintOpen.status == 0, "expected open dir clean without require_public_docs: \(lintOpen.stdout)")
+
+        // 2. All 10 enforced stdlib areas pass per-directory `.al-style.toml` with 0 missing_doc_comment!
+        let cleanAreas = [
+            "core", "testing", "concurrency", "gpu", "io",
+            "text", "finance", "reactive", "memory", "simd"
+        ]
+        let fm = FileManager.default
+        for area in cleanAreas {
+            let areaURL = TestSupport.repoRoot.appendingPathComponent("stdlib/\(area)")
+            #expect(fm.fileExists(atPath: areaURL.appendingPathComponent(".al-style.toml").path))
+            let enumerator = fm.enumerator(at: areaURL, includingPropertiesForKeys: nil)
+            var alFiles: [String] = []
+            while let url = enumerator?.nextObject() as? URL {
+                if url.pathExtension == "al" { alFiles.append(url.path) }
+            }
+            let res = try TestSupport.runProcess(binPath, ["lint"] + alFiles.sorted())
+            #expect(
+                !res.stdout.contains("[missing_doc_comment]"),
+                "stdlib/\(area) has undocumented public APIs:\n\(res.stdout)"
+            )
+        }
     }
 }

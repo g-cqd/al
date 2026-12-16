@@ -402,7 +402,7 @@ pub struct AlStyleLinter {
         AlStyleLinter.checkOneLineFlagRule(reqDocs && isPub && st[16] == 0, lineNo: lineNo, code: 17, suppressMask: effMask, mut diagLines, mut diagCodes, mut dCount)
         if codeHi == tLo && FormatHelpers.startsWithDocComment(src, from: tLo, to: tHi) {
             st[16] = 1
-        } else if codeHi > tLo {
+        } else if codeHi > tLo && !FormatHelpers.isStandaloneModifierLine(src, from: tLo, to: codeHi) {
             st[16] = 0
         }
     }

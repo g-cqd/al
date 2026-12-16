@@ -505,6 +505,45 @@ pub struct FormatHelpers {
         hi - lo >= 4 && src[lo] == 112 && src[lo + 1] == 117 && src[lo + 2] == 98 && src[lo + 3] == 32
     }
 
+    private fun equalsLit(_ src: Span<u8>, from lo: usize, to hi: usize, _ pat: Span<u8>) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
+    } {
+        if hi - lo != pat.count { return false }
+        for i in 0..pat.count { if src[lo + i] != pat[i] { return false } }
+        true
+    }
+
+    private fun startsWithLitBytes(_ src: Span<u8>, from lo: usize, to hi: usize, _ pat: Span<u8>) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
+    } {
+        if hi - lo < pat.count { return false }
+        for i in 0..pat.count { if src[lo + i] != pat[i] { return false } }
+        true
+    }
+
+    /// Returns `true` when `src[lo..hi)` is a standalone declaration modifier line (`nonisolated`,
+    /// `concurrent`, `serialized`, `observable`, `target(...)`, or `isolated(...)`) that preserves
+    /// a preceding `///` doc comment for the declaration on the following line.
+    pub fun isStandaloneModifierLine(_ src: Span<u8>, from lo: usize, to hi: usize) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
+    } {
+        if FormatHelpers.equalsLit(src, from: lo, to: hi, "nonisolated") { return true }
+        if FormatHelpers.equalsLit(src, from: lo, to: hi, "concurrent") { return true }
+        if FormatHelpers.equalsLit(src, from: lo, to: hi, "serialized") { return true }
+        if FormatHelpers.equalsLit(src, from: lo, to: hi, "observable") { return true }
+        if hi > lo && src[hi - 1] == 41 {
+            if FormatHelpers.startsWithLitBytes(src, from: lo, to: hi, "target(") { return true }
+            if FormatHelpers.startsWithLitBytes(src, from: lo, to: hi, "isolated(") { return true }
+        }
+        false
+    }
+
     pub fun isClosingDelim(_ b: u8) -> bool
     spec { effects no_alloc, no_recursion } { b == 41 || b == 93 || b == 125 }
 

@@ -191,6 +191,8 @@ struct AlDocTests {
         #expect(graph.symbolLookup["Widget"] != nil)
         #expect(graph.symbolLookup["Widget.scaled"] != nil)
         #expect(graph.symbolLookup["WidgetState"] != nil)
+        let widgetSym = try #require(mod.symbols.first { $0.qualifiedName == "Widget" })
+        #expect(widgetSym.members.first?.summary == "Width in pixels.")
 
         // Ensure JSON output escapes quotes and backslashes cleanly and round-trips.
         let json = try graph.encodeJSON(pretty: false)
@@ -243,5 +245,102 @@ struct AlDocTests {
         #expect(inits[1].doc.summary == "Creates a box with reserved capacity.")
         #expect(inits[2].signature == "init(_ n: usize)")
         #expect(inits[2].doc.summary == "Creates a box from an unlabeled count.")
+    }
+}
+
+@Suite("AlDoc Member Comment Extraction (Slice D1)")
+struct AlDocMemberTests {
+    private static let memberFixtureSource = """
+        /// Member doc fixture.
+        mod demo.members
+
+        /// Enclosing struct doc must never leak to undocumented fields.
+        pub struct Frame {
+            pub fun helper(
+                mut height: u32
+            ) -> u32 {
+                let fakeBrace: Str = "{ not a brace }"
+                /* { nested /* } */ comment } */
+                /// Local comment must NOT attach to struct field!
+                let width: u32 = height
+                width
+            }
+
+            /// Width in logical points.
+            pub let width: u32
+            pub var height: u32
+        }
+
+        /// Connection phase enum.
+        pub enum Phase {
+            /// Ready to accept requests.
+            case idle
+            case closed(code: u32)
+
+            /// Returns numeric code.
+            pub fun rawCode(self) -> u32 {
+                switch self {
+                    /// Switch arm comment must NOT attach to enum case!
+                    case .idle { 0 }
+                    case .closed(c) { c }
+                }
+            }
+        }
+
+        /// Streaming protocol with overloaded requirements.
+        pub protocol Codec {
+            /// Encodes a single byte.
+            fun encode(self, _ byte: u8) -> u32
+            /// Encodes a span of bytes.
+            fun encode(self, _ bytes: Span<u8>) -> u32
+            fun reset(mut self)
+        }
+
+        /// Background counter actor.
+        pub actor Counter {
+            /// Current count.
+            pub var count: u64
+            pub let tag: u32
+        }
+
+        /// Handshake state machine.
+        pub session Handshake {
+            /// Moves from start to active.
+            state start -> active
+            state active -> done
+        }
+        """
+
+    @Test(
+        "Slice D1: AlDoc attaches /// summaries to fields, enum cases, protocol requirements, actor fields & session transitions without scope leakage"
+    )
+    func docIndexerExtractsMemberSummariesAndIsolatesScopes() throws {
+        let tmpDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("al-doc-d1-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+        try Self.memberFixtureSource.write(
+            to: tmpDir.appendingPathComponent("members.al"),
+            atomically: true,
+            encoding: .utf8
+        )
+        let graph = AlDocIndexer.index(rootPath: tmpDir.path, title: "Member Docs")
+        let mod = try #require(graph.modules.first)
+
+        let frame = try #require(mod.symbols.first { $0.qualifiedName == "Frame" })
+        #expect(frame.members.map(\.summary) == ["Width in logical points.", nil])
+
+        let phase = try #require(mod.symbols.first { $0.qualifiedName == "Phase" })
+        #expect(phase.members.map(\.summary) == ["Ready to accept requests.", nil])
+
+        let codec = try #require(mod.symbols.first { $0.qualifiedName == "Codec" })
+        #expect(codec.members.map(\.summary) == ["Encodes a single byte.", "Encodes a span of bytes.", nil])
+
+        let counter = try #require(mod.symbols.first { $0.qualifiedName == "Counter" })
+        #expect(counter.members.map(\.summary) == ["Current count.", nil])
+
+        let handshake = try #require(mod.symbols.first { $0.qualifiedName == "Handshake" })
+        #expect(handshake.members.map(\.summary) == ["Moves from start to active.", nil])
     }
 }

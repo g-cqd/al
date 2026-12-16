@@ -81,16 +81,35 @@ extension AlDocIndexer {
         }
     }
 
+    private static func memberSummary(line: Int?, in lines: [String]) -> String? {
+        guard let line else { return nil }
+        let s = parseDocBefore(line1Based: line, in: lines).summary
+        return s.isEmpty ? nil : s
+    }
+
     private static func extractStruct(_ s: StructDecl, ctx: ExtractCtx, into out: inout [RawSymbol]) {
         let range = findTypeScope(keyword: "struct", name: s.name, in: ctx.lines)
         let kind = s.isLinear ? "linear struct" : "struct"
         let gen = formatGenerics(s.genericParams)
         let conf = s.conformances.isEmpty ? "" : ": \(s.conformances.map(\.description).joined(separator: ", "))"
         let vis = s.visibility == .public ? "pub " : ""
+        var usedFieldLines: Set<Int> = [range.lowerBound]
         let fields = s.fields.filter { $0.visibility != .private }
-            .map { f in
+            .map { f -> AlDocMemberDetail in
                 let kw = f.isMutable ? "var" : "let"
-                return AlDocMemberDetail(kind: "field", signature: "\(kw) \(f.name): \(f.type)", summary: nil)
+                let line = findScopedMemberLine(
+                    kind: .field(isMutable: f.isMutable),
+                    name: f.name,
+                    in: ctx.lines,
+                    within: range,
+                    excluding: usedFieldLines
+                )
+                if let line { usedFieldLines.insert(line) }
+                return AlDocMemberDetail(
+                    kind: "field",
+                    signature: "\(kw) \(f.name): \(f.type)",
+                    summary: memberSummary(line: line, in: ctx.lines)
+                )
             }
         out.append(
             RawSymbol(
@@ -122,6 +141,7 @@ extension AlDocIndexer {
         let gen = formatGenerics(e.genericParams)
         let raw = e.rawType.map { ": \($0)" } ?? ""
         let vis = e.isPublic ? "pub " : ""
+        var usedCaseLines: Set<Int> = [range.lowerBound]
         let cases = e.cases.map { c -> AlDocMemberDetail in
             let payloadStr: String
             if c.payload.isEmpty {
@@ -134,7 +154,19 @@ extension AlDocIndexer {
                     .joined(separator: ", ")
                 payloadStr = "(\(inner))"
             }
-            return AlDocMemberDetail(kind: "case", signature: "case \(c.name)\(payloadStr)", summary: nil)
+            let line = findScopedMemberLine(
+                kind: .enumCase,
+                name: c.name,
+                in: ctx.lines,
+                within: range,
+                excluding: usedCaseLines
+            )
+            if let line { usedCaseLines.insert(line) }
+            return AlDocMemberDetail(
+                kind: "case",
+                signature: "case \(c.name)\(payloadStr)",
+                summary: memberSummary(line: line, in: ctx.lines)
+            )
         }
         out.append(
             RawSymbol(
@@ -168,8 +200,21 @@ extension AlDocIndexer {
             p.inheritedProtocols.isEmpty
             ? "" : ": \(p.inheritedProtocols.map(\.description).joined(separator: ", "))"
         let vis = p.isPublic ? "pub " : ""
+        var usedReqLines: Set<Int> = [range.lowerBound]
         let reqs = p.requirements.map { req -> AlDocMemberDetail in
-            AlDocMemberDetail(kind: "requirement", signature: formatFnSignature(req, owner: nil), summary: nil)
+            let line = findScopedMemberLine(
+                kind: .protocolRequirement(rawName: req.name),
+                name: req.name,
+                in: ctx.lines,
+                within: range,
+                excluding: usedReqLines
+            )
+            if let line { usedReqLines.insert(line) }
+            return AlDocMemberDetail(
+                kind: "requirement",
+                signature: formatFnSignature(req, owner: nil),
+                summary: memberSummary(line: line, in: ctx.lines)
+            )
         }
         out.append(
             RawSymbol(
@@ -194,12 +239,21 @@ extension AlDocIndexer {
         let range = findTypeScope(keyword: "actor", name: a.name, in: ctx.lines)
         let kind = a.isGlobal ? "global actor" : "actor"
         let vis = a.isPublic ? "pub " : ""
+        var usedFieldLines: Set<Int> = [range.lowerBound]
         let fields = a.fields.filter { $0.visibility != .private }
-            .map { f in
-                AlDocMemberDetail(
+            .map { f -> AlDocMemberDetail in
+                let line = findScopedMemberLine(
+                    kind: .field(isMutable: f.isMutable),
+                    name: f.name,
+                    in: ctx.lines,
+                    within: range,
+                    excluding: usedFieldLines
+                )
+                if let line { usedFieldLines.insert(line) }
+                return AlDocMemberDetail(
                     kind: "field",
                     signature: "\(f.isMutable ? "var" : "let") \(f.name): \(f.type)",
-                    summary: nil
+                    summary: memberSummary(line: line, in: ctx.lines)
                 )
             }
         out.append(
@@ -231,11 +285,20 @@ extension AlDocIndexer {
         let range = findTypeScope(keyword: "session", name: sess.name, in: ctx.lines)
         let badge = ctx.receipts["session.\(sess.name)"]?.status == .proven ? "IC3 PROVEN" : nil
         let vis = sess.isPublic ? "pub " : ""
-        let transitions = sess.transitions.map { t in
-            AlDocMemberDetail(
+        var usedTransLines: Set<Int> = [range.lowerBound]
+        let transitions = sess.transitions.map { t -> AlDocMemberDetail in
+            let line = findScopedMemberLine(
+                kind: .sessionTransition,
+                name: t.from,
+                in: ctx.lines,
+                within: range,
+                excluding: usedTransLines
+            )
+            if let line { usedTransLines.insert(line) }
+            return AlDocMemberDetail(
                 kind: "transition",
                 signature: "state \(t.from) -> \(t.targets.joined(separator: " | "))",
-                summary: nil
+                summary: memberSummary(line: line, in: ctx.lines)
             )
         }
         out.append(

@@ -1,19 +1,94 @@
 internal import Foundation
 
 extension AlDocIndexer {
+    enum MemberLocatorKind {
+        case field(isMutable: Bool)
+        case enumCase
+        case protocolRequirement(rawName: String)
+        case sessionTransition
+    }
+
+    /// Strips `//`, nested `/* ... */`, `"..."`, `'...'`, and `"""..."""` from `line` while updating
+    /// cross-line block comment and triple-quote state so brace depth is never fooled by comments/literals.
+    static func stripCommentsAndLiterals(
+        _ line: String,
+        blockCommentDepth: inout Int,
+        inTripleQuote: inout Bool
+    ) -> String {
+        let chars = Array(line)
+        let n = chars.count
+        var out: [Character] = []
+        out.reserveCapacity(n)
+        var i = 0
+        while i < n {
+            if inTripleQuote {
+                if i + 2 < n, chars[i] == "\"", chars[i + 1] == "\"", chars[i + 2] == "\"" {
+                    inTripleQuote = false
+                    i += 3
+                } else {
+                    i += 1
+                }
+            } else if blockCommentDepth > 0 {
+                if i + 1 < n, chars[i] == "/", chars[i + 1] == "*" {
+                    blockCommentDepth += 1
+                    i += 2
+                } else if i + 1 < n, chars[i] == "*", chars[i + 1] == "/" {
+                    blockCommentDepth -= 1
+                    i += 2
+                } else {
+                    i += 1
+                }
+            } else if i + 1 < n, chars[i] == "/", chars[i + 1] == "/" {
+                break
+            } else if i + 1 < n, chars[i] == "/", chars[i + 1] == "*" {
+                blockCommentDepth = 1
+                i += 2
+            } else if i + 2 < n, chars[i] == "\"", chars[i + 1] == "\"", chars[i + 2] == "\"" {
+                inTripleQuote = true
+                i += 3
+            } else if chars[i] == "\"" || chars[i] == "'" {
+                let q = chars[i]
+                i += 1
+                var esc = false
+                while i < n {
+                    if esc {
+                        esc = false
+                    } else if chars[i] == "\\" {
+                        esc = true
+                    } else if chars[i] == q {
+                        i += 1
+                        break
+                    }
+                    i += 1
+                }
+            } else {
+                out.append(chars[i])
+                i += 1
+            }
+        }
+        return String(out)
+    }
+
     /// Finds the exact 1-based line range `{ ... }` of a top-level type declaration using word boundaries.
     static func findTypeScope(keyword: String, name: String, in lines: [String]) -> ClosedRange<Int> {
         let total = max(1, lines.count)
+        var bc = 0
+        var tq = false
         for idx in lines.indices {
-            let line = lines[idx]
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed.hasPrefix("//") { continue }
-            if matchesDeclHeader(line, keyword: keyword, name: name, requireParen: false) {
+            let code = stripCommentsAndLiterals(lines[idx], blockCommentDepth: &bc, inTripleQuote: &tq)
+            if bc == 0, !tq, matchesDeclHeader(code, keyword: keyword, name: name, requireParen: false) {
                 let startLine = idx + 1
                 var depth = 0
                 var sawOpen = false
+                var scopeBC = 0
+                var scopeTQ = false
                 for j in idx ..< lines.count {
-                    for ch in stripLineComment(lines[j]) {
+                    let sCode = stripCommentsAndLiterals(
+                        lines[j],
+                        blockCommentDepth: &scopeBC,
+                        inTripleQuote: &scopeTQ
+                    )
+                    for ch in sCode {
                         if ch == "{" {
                             depth += 1
                             sawOpen = true
@@ -29,6 +104,84 @@ extension AlDocIndexer {
             }
         }
         return 1 ... total
+    }
+
+    /// Finds the exact 1-based line of a direct member (field, enum case, protocol requirement, or
+    /// session transition) at brace depth 1 inside `scopeLines`. Returns `nil` when not found (never
+    /// falls back to the enclosing type header line, preventing false doc-comment inheritance).
+    static func findScopedMemberLine(
+        kind: MemberLocatorKind,
+        name: String,
+        in lines: [String],
+        within scopeLines: ClosedRange<Int>,
+        excluding usedLines: Set<Int> = []
+    ) -> Int? {
+        guard !lines.isEmpty else { return nil }
+        let lo = AlDocContracts.scopeStartIndex(lowerLine: scopeLines.lowerBound, lineCount: lines.count)
+        let hi = AlDocContracts.scopeEndIndex(upperLine: scopeLines.upperBound, lineCount: lines.count)
+        guard lo <= hi else { return nil }
+        var depth = 0
+        var parenDepth = 0
+        var bc = 0
+        var tq = false
+        for idx in lo ... hi {
+            let depthAtLineStart = depth
+            let parenAtLineStart = parenDepth
+            let code = stripCommentsAndLiterals(lines[idx], blockCommentDepth: &bc, inTripleQuote: &tq)
+            let line1 = idx + 1
+            if depthAtLineStart == 1, parenAtLineStart == 0, !usedLines.contains(line1),
+                matchesMemberLine(code, kind: kind, name: name)
+            {
+                return line1
+            }
+            for ch in code {
+                if ch == "{" {
+                    depth += 1
+                } else if ch == "}" {
+                    depth = max(0, depth - 1)
+                } else if ch == "(" || ch == "[" {
+                    parenDepth += 1
+                } else if ch == ")" || ch == "]" {
+                    parenDepth = max(0, parenDepth - 1)
+                }
+            }
+        }
+        return nil
+    }
+
+    private static func matchesMemberLine(_ code: String, kind: MemberLocatorKind, name: String) -> Bool {
+        let trimmed = code.trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty { return false }
+        switch kind {
+            case .field(let isMutable):
+                let kw = isMutable ? "var" : "let"
+                guard matchesDeclHeader(code, keyword: kw, name: name, requireParen: false) else { return false }
+                // Reject function headers (`fun ...`) and ensure field is followed by `:`, `=`, or whitespace.
+                return !matchesDeclKeywordPrefix(trimmed, keyword: "fun")
+            case .enumCase:
+                return matchesDeclHeader(code, keyword: "case", name: name, requireParen: false)
+            case .protocolRequirement(let rawName):
+                if isInitializerName(rawName), matchesInitHeader(code) { return true }
+                if matchesDeclHeader(code, keyword: "fun", name: rawName, requireParen: true) { return true }
+                let opNeedles = operatorSourceNeedles(for: rawName)
+                return !opNeedles.isEmpty && opNeedles.contains(where: { code.contains($0) })
+            case .sessionTransition:
+                return matchesDeclHeader(code, keyword: "state", name: name, requireParen: false)
+        }
+    }
+
+    private static func matchesDeclKeywordPrefix(_ trimmed: String, keyword: String) -> Bool {
+        let words = trimmed.split(whereSeparator: \.isWhitespace)
+        for w in words {
+            if w == keyword { return true }
+            if w == "pub" || w == "private" || w == "static" || w == "nonisolated" || w == "concurrent"
+                || w == "async" || w == "operator"
+            {
+                continue
+            }
+            return false
+        }
+        return false
     }
 
     /// Maps compiler-desugared operator/subscript method names back to their source syntax headers.
