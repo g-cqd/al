@@ -2,7 +2,7 @@ internal import AlParse
 
 /// Deterministic seeded property-test synthesis for non-QF_BV / floating-point protocol `axiom`s (`al test`, AX-3).
 extension Checker {
-    /// Synthesizes deterministic seeded `TestDecl`s (`property_tested(64)`) for local protocol axioms whose
+    /// Synthesizes deterministic seeded `TestDecl`s (`property_tested(256)`) for local protocol axioms whose
     /// parameters involve non-QF_BV types (e.g. `f32`/`f64`) so `al test` automatically exercises float & scalar
     /// algebraic laws with adversarial IEEE-754 seeds (`0.0, -0.0, 1.0, -1.0, 1e-6, ...`)!
     static func synthesizeAxiomPropertyTests(
@@ -77,15 +77,20 @@ extension Checker {
             thenBranch: BlockExpr(statements: [.returnStmt(.boolLit(false))], trailingExpr: nil),
             elseBranch: nil
         )
+        let countHit = Stmt.assign(target: "__ax_hits", op: .add, value: .intLit(1))
         let guarded: Expr =
             if let first = invGuards.first {
                 .ifExpr(
                     cond: invGuards.dropFirst().reduce(first) { .binary(.and, $0, $1) },
-                    thenBranch: BlockExpr(statements: [.expr(failCheck)], trailingExpr: nil),
+                    thenBranch: BlockExpr(statements: [countHit, .expr(failCheck)], trailingExpr: nil),
                     elseBranch: nil
                 )
             } else {
-                failCheck
+                .ifExpr(
+                    cond: .boolLit(true),
+                    thenBranch: BlockExpr(statements: [countHit, .expr(failCheck)], trailingExpr: nil),
+                    elseBranch: nil
+                )
             }
         loopStmts.append(.expr(guarded))
 
@@ -93,22 +98,52 @@ extension Checker {
             ForRangeStmt(
                 binding: "__ax_i",
                 start: .intLit(0),
-                end: .intLit(64),
+                end: .intLit(256),
                 inclusive: false,
                 invariant: nil,
                 limit: nil,
                 body: BlockExpr(statements: loopStmts, trailingExpr: nil)
             )
         )
-        return BlockExpr(statements: [loop], trailingExpr: .boolLit(true))
+        // Vacuity: a `where` guard that no seed satisfies is a failing test, never a silent pass.
+        let hits = Stmt.varBind(name: "__ax_hits", type: .named(name: "u64", args: []), value: .intLit(0))
+        return BlockExpr(statements: [hits, loop], trailingExpr: .binary(.gt, .ident("__ax_hits"), .intLit(0)))
+    }
+
+    /// IEEE-754 adversarial seeds: signed zeros, ±1, tiny, NaN, ±Inf, subnormal, huge, max, min-normal, fractions.
+    private static func floatEdgeSeeds(isF32: Bool) -> [(Int64, Expr)] {
+        let nan = Expr.binary(.div, .floatLit(0.0), .floatLit(0.0))
+        let inf = Expr.binary(.div, .floatLit(1.0), .floatLit(0.0))
+        return [
+            (0, .floatLit(0.0)),
+            (1, .unary(.neg, .floatLit(0.0))),
+            (2, .floatLit(1.0)),
+            (3, .unary(.neg, .floatLit(1.0))),
+            (4, .floatLit(0.000001)),
+            (5, nan),
+            (6, inf),
+            (7, .unary(.neg, inf)),
+            (8, .floatLit(isF32 ? 1.0e-40 : 5.0e-324)),
+            (9, .floatLit(isF32 ? 1.0e30 : 1.0e300)),
+            (10, .floatLit(isF32 ? 3.4028235e38 : 1.7976931348623157e308)),
+            (11, .unary(.neg, .floatLit(isF32 ? 3.4028235e38 : 1.7976931348623157e308))),
+            (12, .floatLit(isF32 ? 1.17549435e-38 : 2.2250738585072014e-308))
+        ]
+    }
+
+    /// Per-parameter slot: parameter 0 walks the low nibble of `__ax_i`, parameter 1 the next nibble, so two
+    /// parameters see the full 16x16 edge cross product over 256 iterations (NaN vs NaN, Inf vs -Inf, ...).
+    private static func floatSlot(seedIdx: Int) -> Expr {
+        let shift = Int64((seedIdx % 2) * 4)
+        return .binary(
+            .bitAnd,
+            .binary(.addWrap, .binary(.shr, .ident("__ax_i"), .intLit(shift)), .intLit(Int64((seedIdx / 2) * 5))),
+            .intLit(15)
+        )
     }
 
     private static func buildSeededFloatExpr(fTyName: String, seedIdx: Int, mix: Expr) -> Expr {
-        let slot = Expr.binary(
-            .bitAnd,
-            .binary(.addWrap, .ident("__ax_i"), .intLit(Int64(seedIdx * 3))),
-            .intLit(7)
-        )
+        let slot = floatSlot(seedIdx: seedIdx)
         let rawFrac = Expr.binary(
             .div,
             .cast(
@@ -121,14 +156,7 @@ extension Checker {
             ),
             .floatLit(64.0)
         )
-        let edges: [(Int64, Expr)] = [
-            (0, .floatLit(0.0)),
-            (1, .unary(.neg, .floatLit(0.0))),
-            (2, .floatLit(1.0)),
-            (3, .unary(.neg, .floatLit(1.0))),
-            (4, .floatLit(0.000001))
-        ]
-        return edges.reversed()
+        return floatEdgeSeeds(isF32: fTyName == "f32").reversed()
             .reduce(rawFrac) { acc, pair in
                 .ifExpr(
                     cond: .binary(.eq, slot, .intLit(pair.0)),

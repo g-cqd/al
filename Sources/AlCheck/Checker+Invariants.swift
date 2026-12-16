@@ -82,7 +82,7 @@ extension Checker {
 
     /// Collects qualified & unqualified names of functions explicitly proven pure (`no_alloc`, `no_recursion`,
     /// non-`unsafe`, non-`async`, non-`throws`, non-`extern`).
-    private static func collectPureInvariantCallees(module: ModuleFile, specialized: [StructDecl]) -> Set<String> {
+    static func collectPureInvariantCallees(module: ModuleFile, specialized: [StructDecl]) -> Set<String> {
         var pure: Set<String> = []
         func isPure(_ fn: FunctionDecl) -> Bool {
             guard fn.nativeABI == nil, !fn.isAsync, fn.thrownType == nil, let effects = fn.spec?.effects else {

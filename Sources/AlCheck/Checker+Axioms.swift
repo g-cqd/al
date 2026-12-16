@@ -26,6 +26,7 @@ extension Checker {
         var protocols: [String: ProtocolDecl] = [:]
         var typeAliases: [String: [String: TypeExpr]] = [:]
         var conformances: [(typeName: String, protoName: String, isLocal: Bool)] = []
+        var enumRawConformances: [(typeName: String, raw: TypeExpr, isLocal: Bool)] = []
         let localStart = min(module.localDeclStartIndex, module.declarations.count)
 
         func addConformances(_ typeName: String, _ list: [TypeExpr], isLocal: Bool) {
@@ -44,6 +45,9 @@ extension Checker {
                     addConformances(s.name, s.conformances, isLocal: isLocal)
                 case .actorDecl(let a):
                     addConformances(a.name, a.conformances, isLocal: isLocal)
+                case .enumDecl(let e) where e.genericParams.isEmpty:
+                    // `enum E: P` parses `P` as a raw type; it is resolved against protocols below.
+                    if let raw = e.rawType { enumRawConformances.append((e.name, raw, isLocal)) }
                 case .extendDecl(let ext) where ext.genericParams.isEmpty && ext.whereConstraints.isEmpty:
                     addConformances(ext.targetTypeName, ext.conformances, isLocal: isLocal)
                 default: break
@@ -54,10 +58,23 @@ extension Checker {
             addConformances(s.name, s.conformances, isLocal: true)
         }
 
-        let impureCallees = collectImpureAxiomCallees(module: module, specialized: specialized)
+        for e in enumRawConformances {
+            if case .named(let pn, _) = e.raw, protocols[pn] != nil { conformances.append((e.typeName, pn, e.isLocal)) }
+        }
+
+        let pureCallees = collectPureInvariantCallees(module: module, specialized: specialized)
         var out: [CheckedProtocolAxiom] = []
         var seen: Set<String> = []
-        for entry in conformances where tables.structLayouts[entry.typeName] != nil {
+        for entry in conformances
+        where
+            axiomConformerSupported(
+                entry.typeName,
+                protoName: entry.protoName,
+                protocols: protocols,
+                tables: tables,
+                into: &diagnostics
+            )
+        {
             var visitedProtos: Set<String> = []
             for (originProto, axiom) in collectAxiomsRecursive(
                 entry.protoName,
@@ -75,7 +92,7 @@ extension Checker {
                         isLocal: entry.isLocal,
                         policy: module.policy,
                         tables: tables,
-                        impureCallees: impureCallees
+                        pureCallees: pureCallees
                     ),
                     into: &diagnostics
                 ) {
@@ -94,14 +111,7 @@ extension Checker {
         let isLocal: Bool
         let policy: SafetyPolicy
         let tables: ModuleTables
-        let impureCallees: Set<String>
-    }
-
-    private struct AxiomPurityContext {
-        let qualName: String
-        let typeName: String
-        let env: [String: AlType]
-        let impureCallees: Set<String>
+        let pureCallees: Set<String>
     }
 
     private static func collectAxiomsRecursive(
@@ -117,28 +127,6 @@ extension Checker {
             }
         }
         return out
-    }
-
-    private static func collectImpureAxiomCallees(module: ModuleFile, specialized: [StructDecl]) -> Set<String> {
-        var impure: Set<String> = []
-        func isImpure(_ fn: FunctionDecl) -> Bool {
-            fn.nativeABI != nil || fn.isAsync || fn.thrownType != nil || fn.spec?.effects.contains(.unsafe) == true
-        }
-        func scan(_ owner: String, _ methods: [FunctionDecl]) {
-            for m in methods where isImpure(m) { impure.insert("\(owner).\(m.name)") }
-        }
-        for decl in module.declarations {
-            switch decl {
-                case .function(let fn) where isImpure(fn): impure.insert(fn.name)
-                case .structDecl(let s): scan(s.name, s.methods)
-                case .actorDecl(let a): scan(a.name, a.methods)
-                case .enumDecl(let e): scan(e.name, e.methods)
-                case .extendDecl(let ext): scan(ext.targetTypeName, ext.methods)
-                default: break
-            }
-        }
-        for s in specialized { scan(s.name, s.methods) }
-        return impure
     }
 
     private static func substituteAxiomType(
@@ -207,16 +195,11 @@ extension Checker {
         )
         ctx.inGhostContext = true
         let resolvedParams = bindAxiomParams(input: input, qualName: qualName, ctx: &ctx)
-        let purity = AxiomPurityContext(
-            qualName: qualName,
-            typeName: input.typeName,
-            env: ctx.env,
-            impureCallees: input.impureCallees
-        )
+        let purity = AxiomPurityContext(qualName: qualName, pureCallees: input.pureCallees)
 
         let substPre = input.axiom.precondition.map { substituteSelfInExpr($0, selfName: input.typeName) }
         if let pre = substPre {
-            checkAxiomPurity(pre, purity: purity, into: &ctx.diagnostics)
+            checkAxiomPurity(pre, purity: purity, ctx: &ctx)
             let preTy = checkExpr(pre, ctx: &ctx).unwrappedSecret
             if preTy != .bool {
                 ctx.error("protocol axiom 'where' guard on '\(qualName)' must have type 'bool', got '\(preTy)'")
@@ -225,7 +208,7 @@ extension Checker {
         var substPreds: [Expr] = []
         for pred in input.axiom.predicates {
             let sp = substituteSelfInExpr(pred, selfName: input.typeName)
-            checkAxiomPurity(sp, purity: purity, into: &ctx.diagnostics)
+            checkAxiomPurity(sp, purity: purity, ctx: &ctx)
             let ty = checkExpr(sp, ctx: &ctx).unwrappedSecret
             if ty != .bool {
                 ctx.error("protocol axiom predicate on '\(qualName)' must have type 'bool', got '\(ty)'")
@@ -268,60 +251,5 @@ extension Checker {
             resolvedParams.append((param.name, resolved))
         }
         return resolvedParams
-    }
-
-    private static func checkAxiomPurity(
-        _ expr: Expr,
-        purity: AxiomPurityContext,
-        into diagnostics: inout [CheckDiagnostic]
-    ) {
-        func fail(_ what: String) {
-            diagnostics.append(
-                CheckDiagnostic(
-                    message: "protocol axiom '\(purity.qualName)' must be pure and wait-free (cannot contain \(what))",
-                    functionName: purity.qualName
-                )
-            )
-        }
-        switch expr {
-            case .awaitExpr: fail("'await'")
-            case .tryExpr, .tryPropagate, .doCatch: fail("'try'")
-            case .mutExpr: fail("'mut'")
-            case .moveExpr: fail("'move'")
-            case .closure: fail("closures")
-            case .block(let b):
-                if b.isUnsafe { fail("'unsafe'") }
-                if !b.statements.isEmpty { fail("statements") }
-                if let t = b.trailingExpr { checkAxiomPurity(t, purity: purity, into: &diagnostics) }
-            case .binary(_, let l, let r):
-                checkAxiomPurity(l, purity: purity, into: &diagnostics)
-                checkAxiomPurity(r, purity: purity, into: &diagnostics)
-            case .unary(_, let inner), .cast(let inner, _), .member(let inner, _):
-                checkAxiomPurity(inner, purity: purity, into: &diagnostics)
-            case .ifExpr(let c, let t, let e):
-                checkAxiomPurity(c, purity: purity, into: &diagnostics)
-                checkAxiomPurity(.block(t), purity: purity, into: &diagnostics)
-                if let e { checkAxiomPurity(.block(e), purity: purity, into: &diagnostics) }
-            case .call(let callee, _, let args):
-                if let calleeKey = resolveAxiomCalleeKey(callee: callee, typeName: purity.typeName, env: purity.env),
-                    purity.impureCallees.contains(calleeKey)
-                {
-                    fail("call to async/throwing/unsafe function '\(calleeKey)'")
-                }
-                checkAxiomPurity(callee, purity: purity, into: &diagnostics)
-                for a in args { checkAxiomPurity(a.value, purity: purity, into: &diagnostics) }
-            default:
-                break
-        }
-    }
-
-    private static func resolveAxiomCalleeKey(callee: Expr, typeName: String, env: [String: AlType]) -> String? {
-        switch callee {
-            case .ident(let n): return n
-            case .member(.ident(let base), let method):
-                if let bTy = env[base], let tn = structTypeName(bTy) { return "\(tn).\(method)" }
-                return "\(base).\(method)"
-            default: return "\(typeName).<expr>"
-        }
     }
 }

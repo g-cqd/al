@@ -51,6 +51,13 @@ extension Verifier {
         return receipts
     }
 
+    private static func axiomNominalTypeName(_ ty: AlType) -> String? {
+        switch ty.unwrappedSecret {
+            case .structType(let n), .linear(let n), .enumType(let n): n
+            default: nil
+        }
+    }
+
     private static func isAxiomQFVerifiable(
         _ ax: CheckedProtocolAxiom,
         layouts: [String: StructLayout],
@@ -84,7 +91,7 @@ extension Verifier {
                 case .call(let callee, _, let args):
                     if case .member(.ident(let base), let method) = callee,
                         let param = ax.params.first(where: { $0.name == base }),
-                        case .structType(let tn) = param.type.unwrappedSecret,
+                        let tn = axiomNominalTypeName(param.type),
                         let entry = fnTable["\(tn).\(method)"],
                         !isQFBVType(entry.sig.returnType, depth: 0)
                     {

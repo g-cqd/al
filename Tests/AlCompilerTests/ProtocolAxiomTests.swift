@@ -52,7 +52,7 @@ struct ProtocolAxiomTests {
         pub struct BadPoint: Eq {
             pub let x: u32
             // Asymmetric! `a.x <= b.x` violates symmetry!
-            pub fun equals(self, _ other: BadPoint) -> bool { self.x <= other.x }
+            pub fun equals(self, _ other: BadPoint) -> bool spec { effects no_alloc, no_recursion } { self.x <= other.x }
         }
         """
 
@@ -68,7 +68,7 @@ struct ProtocolAxiomTests {
 
         pub struct S: Vac {
             pub let v: u32
-            pub fun f(self) -> u32 { self.v }
+            pub fun f(self) -> u32 spec { effects no_alloc, no_recursion } { self.v }
         }
         """
 
@@ -92,7 +92,8 @@ struct ProtocolAxiomTests {
 
         pub protocol SymmetricMetric {
             fun dist(self, _ other: Self) -> f64
-            axiom nonNegAndSym(a: Self, b: Self) {
+            // Only finite operands: NaN/Inf seeds legitimately break `==` and are excluded by the guard.
+            axiom nonNegAndSym(a: Self, b: Self) where a.dist(a) == 0.0 && b.dist(b) == 0.0 {
                 a.dist(b) == b.dist(a)
                 a.dist(a) == 0.0
             }
@@ -100,7 +101,7 @@ struct ProtocolAxiomTests {
 
         pub struct ScalarF: SymmetricMetric {
             pub let v: f64
-            pub fun dist(self, _ other: ScalarF) -> f64 {
+            pub fun dist(self, _ other: ScalarF) -> f64 spec { effects no_alloc, no_recursion } {
                 let d: f64 = self.v - other.v
                 d < 0.0 ? -d : d
             }
@@ -120,7 +121,7 @@ struct ProtocolAxiomTests {
         pub struct BadScalarF: SymmetricMetric {
             pub let v: f64
             // Asymmetric signed difference!
-            pub fun dist(self, _ other: BadScalarF) -> f64 {
+            pub fun dist(self, _ other: BadScalarF) -> f64 spec { effects no_alloc, no_recursion } {
                 self.v - other.v
             }
         }
