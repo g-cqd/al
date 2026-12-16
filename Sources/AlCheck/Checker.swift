@@ -70,6 +70,9 @@ public enum Checker {
         var activeDeferBlocks: [(onError: Bool, errorBinding: String?, body: BlockExpr)] = []
         /// What was still to be consumed, and how many defers were active, on entering each enclosing loop body.
         var loopLinearBaselines: [(linear: Set<String>, defers: Int)] = []
+        /// Linear parameters the function only borrows, and whether it takes `move self`.
+        var borrowedLinearParams: Set<String> = []
+        var ownsSelf: Bool = false
         var diagnostics: [CheckDiagnostic] = []
         /// Qualified keys of every function the checker resolved a call to in this body (call graph edges).
         var resolvedCallees: Set<String> = []
@@ -527,9 +530,7 @@ extension Checker {
             } else {
                 ctx.mutParamNames.insert(param.name)
             }
-            if ty.isLinear, param.mode == .move, param.name != "self" {
-                ctx.unconsumedLinear.insert(param.name)
-            }
+            registerLinearParameter(param, type: ty, ctx: &ctx)
         }
         return ctx
     }

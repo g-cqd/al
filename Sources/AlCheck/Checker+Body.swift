@@ -413,11 +413,18 @@ extension Checker {
         let ty = checkExpr(inner, ctx: &ctx)
         if case .ident(let name) = inner {
             consumeLinear(name, ctx: &ctx)
+        } else if ty.isLinear, case .member(let base, let field) = inner {
+            consumeLinearField(of: base, field, ctx: &ctx)
         }
         return ty
     }
 
     static func consumeLinear(_ name: String, ctx: inout FunctionContext) {
+        if ctx.borrowedLinearParams.contains(name) {
+            ctx.error(
+                "linear value '\(name)' is only borrowed here, the caller still owns it: it cannot be consumed (take it as 'move \(name)')"
+            )
+        }
         if ctx.detachedCode?.outerLinear.contains(name) == true {
             ctx.error(
                 "linear value '\(name)' cannot be consumed in a closure: the closure may run never or more than once"

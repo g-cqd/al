@@ -272,6 +272,13 @@ extension Checker {
                     args.first.map {
                         resolveType($0, linearTypes: linearTypes, enumNames: enumNames, fn: fn, into: &diagnostics)
                     } ?? .u8
+                if elem.isLinear {
+                    let message =
+                        "a span cannot hold the linear type '\(structTypeName(elem) ?? "\(elem)")': an element could be overwritten, left behind or consumed twice"
+                    if !diagnostics.contains(where: { $0.message == message && $0.functionName == fn }) {
+                        diagnostics.append(CheckDiagnostic(message: message, functionName: fn))
+                    }
+                }
                 return .span(elem)
             case "Simd2":
                 let elem =

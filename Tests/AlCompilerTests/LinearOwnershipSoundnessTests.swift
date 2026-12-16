@@ -299,4 +299,111 @@ struct LinearOwnershipSoundnessTests {
             "\(found)"
         )
     }
+
+    /// Second audit, round 40: what a function only borrows it cannot consume.
+    @Test("Only the owner of a linear value consumes it")
+    func borrowedValuesAreNotConsumed() throws {
+        let found = try diagnostics(
+            """
+            extend Tracked {
+                pub fun releaseBorrowed(self) { self.release() }
+                pub fun forward(move self) { self.release() }
+            }
+            pub fun throughMut(mut c: Tracked) { c.release() }
+            pub fun throughBorrow(_ c: Tracked) { c.release() }
+            pub fun owned(move c: Tracked) { c.release() }
+            pub fun caller() {
+                var c: Tracked = Tracked(id: 8)
+                throughMut(mut c)
+                c.release()
+            }
+            """
+        )
+        for name in ["Tracked.releaseBorrowed", "throughMut", "throughBorrow"] {
+            #expect(messages(name, in: found).contains { $0.contains("is only borrowed here") }, "\(name): \(found)")
+        }
+        for name in ["Tracked.forward", "owned", "caller"] {
+            #expect(messages(name, in: found).isEmpty, "\(name): \(found)")
+        }
+    }
+
+    @Test("A linear field is set once and consumed once, by a 'move self' method of its owner")
+    func linearFieldsBelongToTheirOwner() throws {
+        let found = try diagnostics(
+            """
+            pub linear struct Outer {
+                pub var inner: Tracked
+                pub fun drop(move self) { self.inner.release() }
+                pub fun passOn(move self) { take(move self.inner) }
+                pub fun dropTwice(move self) {
+                    self.inner.release()
+                    self.inner.release()
+                }
+            }
+            pub fun overwrites() {
+                var o: Outer = Outer(inner: Tracked(id: 1))
+                o.inner = Tracked(id: 2)
+                o.drop()
+            }
+            pub fun consumesFromOutside() {
+                var o: Outer = Outer(inner: Tracked(id: 1))
+                o.inner.release()
+                o.drop()
+            }
+            pub fun wellBehaved() {
+                var o: Outer = Outer(inner: Tracked(id: 1))
+                o.drop()
+            }
+            """
+        )
+        #expect(
+            messages("Outer.dropTwice", in: found)
+                .contains { $0.contains("'self.inner' cannot be moved more than once") }
+        )
+        #expect(messages("overwrites", in: found).contains { $0.contains("'o.inner' cannot be assigned") })
+        #expect(messages("consumesFromOutside", in: found).contains { $0.contains("'.inner' cannot be consumed here") })
+        for name in ["Outer.drop", "Outer.passOn", "wellBehaved"] {
+            #expect(messages(name, in: found).isEmpty, "\(name): \(found)")
+        }
+    }
+
+    @Test("A linear value cannot be discarded or lent whatever expression produced it")
+    func everyShapeOfTemporary() throws {
+        let found = try diagnostics(
+            """
+            pub fun movedIntoNothing() {
+                let c: Tracked = Tracked(id: 1)
+                let _: Tracked = move c
+            }
+            pub fun conditionalDiscarded(_ flag: bool) {
+                let _: Tracked = if flag { Tracked(id: 7) } else { Tracked(id: 8) }
+            }
+            pub fun conditionalLent(_ flag: bool) -> u64 {
+                peek(if flag { Tracked(id: 3) } else { Tracked(id: 4) })
+            }
+            pub fun movedThenLent() -> u64 {
+                let c: Tracked = Tracked(id: 2)
+                peek(move c)
+            }
+            pub fun spanOfLinear() {
+                var s = Span<Tracked>(stack: 2)
+            }
+            pub fun conditionalOwned(_ flag: bool) -> u64 {
+                let c: Tracked = if flag { Tracked(id: 1) } else { Tracked(id: 2) }
+                let v: u64 = peek(c)
+                take(move c)
+                take(if flag { Tracked(id: 5) } else { Tracked(id: 6) })
+                v
+            }
+            """
+        )
+        #expect(messages("movedIntoNothing", in: found).contains { $0.contains("linear value is discarded") })
+        #expect(messages("conditionalDiscarded", in: found).contains { $0.contains("linear value is discarded") })
+        #expect(messages("conditionalLent", in: found).contains { $0.contains("a linear value that nobody owns") })
+        #expect(messages("movedThenLent", in: found).contains { $0.contains("a linear value that nobody owns") })
+        #expect(
+            messages("spanOfLinear", in: found).contains { $0.contains("a span cannot hold the linear type 'Tracked'") }
+        )
+        #expect(messages("conditionalOwned", in: found).isEmpty, "\(found)")
+    }
 }

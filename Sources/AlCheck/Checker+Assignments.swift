@@ -35,6 +35,7 @@ extension Checker {
         ctx: inout FunctionContext
     ) {
         let rhsTy = checkExpr(val, ctx: &ctx)
+        rejectLinearFieldOverwrite(target: target, field: field, value: rhsTy, ctx: &ctx)
         checkFieldPathAccessible(target: target, path: field, access: "written", ctx: &ctx)
         if field.contains(".") {
             checkNestedMemberAssign(target: target, field: field, op: op, val: val, rhsTy: rhsTy, ctx: &ctx)
