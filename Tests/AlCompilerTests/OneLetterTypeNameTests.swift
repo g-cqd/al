@@ -15,7 +15,7 @@ struct OneLetterTypeNameTests {
             }
             pub struct S: HasValue {
                 pub let x: u64
-                pub fun value(self) -> u64 { 7 }
+                pub fun value() -> u64 { 7 }
             }
             pub fun readIt<T: HasValue>(_ t: T) -> u64 { t.value() }
             pub fun inferred() -> u64 {

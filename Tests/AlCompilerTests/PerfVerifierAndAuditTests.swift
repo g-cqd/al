@@ -76,14 +76,14 @@ struct PerfVerifierAndAuditTests {
                 var value: u64
                 let limit: u64
 
-                pub fun bumpLoop(mut self, steps: u64)
+                pub mutating fun bumpLoop(steps: u64)
                 spec { effects no_alloc, no_recursion; requires steps <= 10 && self.limit >= 1 } {
                     for _ in 0..steps {
                         self.value = self.value +% 1
                     }
                 }
 
-                pub fun badCaller(mut self, steps: u64)
+                pub mutating fun badCaller(steps: u64)
                 spec { effects no_alloc, no_recursion; requires self.limit >= 1 } {
                     self.bumpLoop(steps: steps)
                 }
@@ -105,20 +105,20 @@ struct PerfVerifierAndAuditTests {
                 var value: u64
                 let limit: u64
 
-                pub fun bumpLoop(mut self, steps: u64)
+                pub mutating fun bumpLoop(steps: u64)
                 spec { effects no_alloc, no_recursion; requires steps <= 10 && self.limit >= 1 } {
                     for _ in 0..steps {
                         self.value = self.value +% 1
                     }
                 }
 
-                pub fun checkUntouchedField(mut self) -> u64
+                pub mutating fun checkUntouchedField() -> u64
                 spec { effects no_alloc, no_recursion; requires self.limit == 42; ensures result == 42 } {
                     self.bumpLoop(steps: 3)
                     self.limit
                 }
 
-                pub fun falselyAssumesUnchangedValue(mut self) -> u64
+                pub mutating fun falselyAssumesUnchangedValue() -> u64
                 spec { effects no_alloc, no_recursion; requires self.limit == 42 && self.value == 0; ensures result == 0 } {
                     self.bumpLoop(steps: 3)
                     self.value
@@ -141,24 +141,24 @@ struct PerfVerifierAndAuditTests {
         // 1. Exact RT-11 reproducer: `bump(mut self.x)` inside a looping `mut self` method MUST havoc `self.x`!
         let mutFieldSrc = """
             proven mod probe.t8_rt11_mf
-            pub fun bump(mut v: u64) -> u64 spec { effects no_alloc, no_recursion } { v = 99; v }
+            pub fun bump(v: inout u64) -> u64 spec { effects no_alloc, no_recursion } { v = 99; v }
             pub struct Counter {
                 pub var x: u64
                 pub var y: u64
                 pub var keep: u64
-                pub fun sneakMutate(mut self) -> u64 spec { effects no_alloc, no_recursion } {
+                pub mutating fun sneakMutate() -> u64 spec { effects no_alloc, no_recursion } {
                     var acc: u64 = 0
                     for i in 0..4 { acc = acc +% i }
-                    let _r: u64 = bump(mut self.x)
+                    let _r: u64 = bump(inout self.x)
                     self.y = acc
                     acc
                 }
-                pub fun proveLie(mut self) -> u64
+                pub mutating fun proveLie() -> u64
                 spec { effects no_alloc, no_recursion; requires self.x == 1; ensures result == 1 } {
                     let _k: u64 = self.sneakMutate()
                     self.x
                 }
-                pub fun keepPreserved(mut self) -> u64
+                pub mutating fun keepPreserved() -> u64
                 spec { effects no_alloc, no_recursion; requires self.keep == 7; ensures result == 7 } {
                     let _k: u64 = self.sneakMutate()
                     self.keep
@@ -181,17 +181,17 @@ struct PerfVerifierAndAuditTests {
             proven mod probe.t8_rt11_nested
             pub struct Inner {
                 pub var v: u64
-                pub fun mutate(mut self) spec { effects no_alloc, no_recursion } { self.v = 77 }
+                pub mutating fun mutate() spec { effects no_alloc, no_recursion } { self.v = 77 }
             }
             pub struct Outer {
                 pub var sub: Inner
-                pub fun sneakNested(mut self) -> u64 spec { effects no_alloc, no_recursion } {
+                pub mutating fun sneakNested() -> u64 spec { effects no_alloc, no_recursion } {
                     var acc: u64 = 0
                     for i in 0..4 { acc = acc +% i }
                     self.sub.mutate()
                     acc
                 }
-                pub fun proveNestedLie(mut self) -> u64
+                pub mutating fun proveNestedLie() -> u64
                 spec { effects no_alloc, no_recursion; requires self.sub.v == 1; ensures result == 1 } {
                     let _k: u64 = self.sneakNested()
                     self.sub.v

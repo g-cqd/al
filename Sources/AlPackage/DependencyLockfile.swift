@@ -30,7 +30,7 @@ extension DependencyGraph {
                 \(policy) mod \(pkgName)
 
                 pub struct \(typeName) {
-                    pub fun add(_ a: u32, _ b: u32) -> u32
+                    pub static fun add(_ a: u32, _ b: u32) -> u32
                     spec {
                         requires a <= 1_000_000 && b <= 1_000_000
                         ensures  result == a + b

@@ -23,10 +23,10 @@ struct PrivateModuleScopeTests {
             }
             pub struct Holder {
                 pub let v: i32
-                pub fun usesPrivate(self) -> i32 {
+                pub fun usesPrivate() -> i32 {
                     if flag { 10 } else { helper(19) }
                 }
-                pub fun hidesIt(self, flag: bool) -> i32 {
+                pub fun hidesIt(flag: bool) -> i32 {
                     if flag { 1 } else { 2 }
                 }
             }
@@ -90,7 +90,7 @@ struct PrivateModuleScopeTests {
             pub struct Holder {
                 pub let v: i32
                 private static fun secret() -> i32 { 3 }
-                pub fun method(self, _ x: i32 = Holder.secret()) -> i32 { x }
+                pub fun method(_ x: i32 = Holder.secret()) -> i32 { x }
             }
             """
         let diagnostics = Checker.check(try Parser.parse(source)).diagnostics

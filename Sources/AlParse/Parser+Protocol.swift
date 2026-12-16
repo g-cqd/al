@@ -194,7 +194,7 @@ extension Parser {
         let rawName = try parseCallableHeaderName()
         let generics = try parseGenericParams()
         try expect(.lParen, "'('")
-        let (parsed, firstParam) = try parseParamList()
+        let (parsed, firstParam) = try parseParamList(explicitSelfAllowed: isOperatorOrSubscript(at: startTok))
         var params = parsed
         noteReceiver(
             of: rawName,

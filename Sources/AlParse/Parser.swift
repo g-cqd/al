@@ -12,6 +12,10 @@ public struct Parser: Sendable {
     var migration = MigrationRecorder()
     /// Parameter-list bookkeeping for the receiver of the function being parsed (migration only).
     var lastSelfParamWord: String?
+    /// Family 1 rules: legacy spellings are errors and every non-static member `fun` has an implicit `self`.
+    var strictFamily1 = true
+    /// `operator fun` and `subscript` keep an explicit `self` parameter (they have no implicit receiver).
+    var explicitSelfAllowed = false
     /// The actor whose default isolation the member being parsed received (migration only).
     var defaultedActorIsolation: String?
 
@@ -165,12 +169,14 @@ public struct Parser: Sendable {
         ]
     }
 
-    public static func parse(_ source: String) throws(ParseError) -> ModuleFile {
+    /// Parses `source` under the Family 1 rules. `acceptLegacy` is only for `al migrate`, which must read old spellings.
+    public static func parse(_ source: String, acceptLegacy: Bool = false) throws(ParseError) -> ModuleFile {
         let lexed = Lexer.lex(source)
         if let first = lexed.diagnostics.first {
             throw ParseError(message: first.message, offset: first.offset)
         }
         var parser = Parser(lex: lexed)
+        parser.strictFamily1 = !acceptLegacy
         return try parser.parseFile()
     }
 

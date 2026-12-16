@@ -110,7 +110,7 @@ struct DeadStoreTests {
                 let _unused: u64 = a
                 a
             }
-            pub fun out_param(mut buf: Span<u8>, _ v: u8) {
+            pub fun out_param(buf: inout Span<u8>, _ v: u8) {
                 var tmp: u8 = v
                 tmp = tmp +% 1
                 buf[0] = tmp

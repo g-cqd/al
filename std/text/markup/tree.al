@@ -119,7 +119,7 @@ pub linear struct MarkupTree {
     }
 
     /// Root document node index (`0`).
-    pub fun root(self) -> u32 { 0 }
+    pub fun root() -> u32 { 0 }
 
     private fun loadWord(_ node: u32, field: u64) -> u32 {
         if self.nodes == 0 || (node as u64) >= (self.nodeCount() as u64) { return MarkupNodeID.none }

@@ -150,9 +150,9 @@ struct PerfRuntimeAndCollectionsTests {
         proven mod depmod
         pub struct Box {
             pub let x: u64
-            pub fun guaranteed(self) -> u64
+            pub fun guaranteed() -> u64
             spec { effects no_alloc, no_recursion; ensures result == 42 } { 42 }
-            pub fun lyingMethod(self) -> u64
+            pub fun lyingMethod() -> u64
             spec { effects no_alloc, no_recursion; ensures result == 999 } { 1 }
         }
         """

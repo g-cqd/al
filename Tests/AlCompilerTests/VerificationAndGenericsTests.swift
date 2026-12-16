@@ -106,7 +106,7 @@ struct VerificationAndGenericsTests {
             }
             pub struct BrokenZero: Zeroable {
                 let raw: u64
-                pub fun zero() -> u64
+                pub static fun zero() -> u64
                 spec { ensures true } { 1 }
             }
             """
@@ -221,12 +221,12 @@ struct VerificationAndGenericsTests {
             proven mod test.comptime_grid
 
             pub struct Grid<#W: usize> {
-                pub fun cell_count() -> usize
+                pub static fun cell_count() -> usize
                 spec { ensures result == #W * #W } {
                     #W * #W
                 }
 
-                pub fun row_of(_ idx: usize) -> usize
+                pub static fun row_of(_ idx: usize) -> usize
                 spec {
                     requires idx < #W * #W
                     ensures  result < #W
@@ -234,7 +234,7 @@ struct VerificationAndGenericsTests {
                     idx / #W
                 }
 
-                pub fun col_of(_ idx: usize) -> usize
+                pub static fun col_of(_ idx: usize) -> usize
                 spec {
                     requires idx < #W * #W
                     ensures  result < #W

@@ -13,7 +13,7 @@ struct SendableAuditTests {
                 pub let y: u64 }
             pub struct Stated: Sendable { pub let x: u64 }
             pub struct Pool { pub let storage: u64
-                pub fun free(self) { } }
+                pub fun free() { } }
             pub struct Holder { pub let address: RawAddress }
             pub linear struct Owner { pub let id: u64
                 pub consuming fun free() { } }

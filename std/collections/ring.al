@@ -128,8 +128,8 @@ pub struct ByteRing: ExpressibleByIntegerLiteral {
     /// src[1] = 66
     /// src[2] = 67
     /// var dst: Span<u8> = Span<u8>(capacity: 3)
-    /// let wrote: usize = ring.push(mut storage, src, length: 3)
-    /// let read: usize = ring.pop(storage, mut dst, length: 3)
+    /// let wrote: usize = ring.push(inout storage, src, length: 3)
+    /// let read: usize = ring.pop(storage, inout dst, length: 3)
     /// wrote == 3 && read == 3 && dst[0] == 65 && dst[2] == 67 && ring.count() == 0
     /// ```
     pub mutating fun push(buffer: inout Span<u8>, _ source: Span<u8>, length: usize) -> usize

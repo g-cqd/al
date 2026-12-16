@@ -247,6 +247,7 @@ extension Parser {
                 advance()
             }
             var mode: ParamMode = .borrow
+            try rejectLegacyArgumentMode()
             if current.kind == .kwMut || isOwnershipPrefix("inout") {
                 mode = .mut
                 if current.kind == .kwMut { noteRename(tokenAt: cursor, to: "inout") }
@@ -463,6 +464,19 @@ extension Parser {
             case "\\\\": return 0x5C
             case "\\'": return 0x27
             default: return inner.utf8.first ?? 0
+        }
+    }
+}
+
+extension Parser {
+    /// Strict Family 1: `mut x` / `move x` arguments are spelled `inout x` / `consume x`.
+    func rejectLegacyArgumentMode() throws(ParseError) {
+        guard strictFamily1 else { return }
+        if current.kind == .kwMut {
+            throw ParseError(message: "'mut' was renamed: write 'inout x'", offset: current.offset)
+        }
+        if isIdent("move") {
+            throw ParseError(message: "'move' was renamed: write 'consume x'", offset: current.offset)
         }
     }
 }

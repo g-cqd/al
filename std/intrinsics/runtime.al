@@ -25,7 +25,7 @@ pub struct ConstantTime {
 /// Hardware atomic operations on `Atomic<T>` lowering to ARM64 LSE (`LDAR`/`STLR`/`LDADDAL`/`CASAL`).
 pub struct Atomic<T> {
     /// Atomically loads the current value with acquire (or `.sequentiallyConsistent`) ordering.
-    pub native "intrinsic" fun load(self) -> T
+    pub native "intrinsic" fun load() -> T
 
     /// Atomically stores `value` with release (or `.sequentiallyConsistent`) ordering.
     pub native "intrinsic" mutating fun store(_ value: T)
@@ -40,7 +40,7 @@ pub struct Atomic<T> {
     pub native "intrinsic" mutating fun compareExchange(expected: T, desired: T) -> bool
 
     /// Emits a full sequentially-consistent hardware memory fence (`DMB ISH` / `MFENCE`).
-    pub native "intrinsic" fun fence(self)
+    pub native "intrinsic" fun fence()
 }
 
 /// Scoped hardware mutual exclusion intrinsic on `Mutex<T>` backed by Darwin `os_unfair_lock`.

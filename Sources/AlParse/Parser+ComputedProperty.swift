@@ -148,7 +148,7 @@ extension Parser {
         guard currentTypeScope != nil,
             !mods.isStatic, !mods.isMutating, !mods.isConsuming,
             rawName != "init", params.first?.name != "self",
-            Self.functionReferencesSelf(body: body, spec: spec)
+            strictFamily1 || Self.functionReferencesSelf(body: body, spec: spec)
         else { return }
         params.insert(
             ParamDecl(

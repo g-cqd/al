@@ -1,12 +1,12 @@
 /// Formally verified, zero-allocation lazy initialization primitives (`LazyState`, `LazyCell`, `OnceLock`).
 ///
-/// Designed as the safe systems alternative to Swift's `lazy var` (which hides `mut self` mutation
+/// Designed as the safe systems alternative to Swift's `lazy var` (which hides `mutating fun` mutation
 /// and is not thread-safe):
 /// - Every state transition is monotonic (`Uninit -> Initializing -> Ready` or `Poisoned`) and proven
 ///   by `FormalSAT` never to revert from `Ready` or allow re-entrant double-initialization.
 /// - Read-only access (`try_get`) is strictly non-mutating (`self`) and reports `LazyError.Uninitialized`
 ///   via zero-cost typed `throws(LazyError)`.
-/// - Initialization (`try_begin_init`, `commit_init`, `get_or_set`) makes mutation explicit (`mut self`).
+/// - Initialization (`try_begin_init`, `commit_init`, `get_or_set`) makes mutation explicit (`mutating fun`).
 proven mod al.std.core.lazy
 
 use al.std.core.ops

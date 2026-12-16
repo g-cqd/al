@@ -97,11 +97,11 @@ struct SwiftBindgenTests {
 
                 pub linear struct VaultHandle {
                     pub let id: u64
-                    pub fun open(_ seed: u64) -> VaultHandle
+                    pub static fun open(_ seed: u64) -> VaultHandle
                     spec { ensures result.id == seed } {
                         VaultHandle(id: seed)
                     }
-                    pub fun seal(move self) -> u64
+                    pub consuming fun seal() -> u64
                     spec { ensures result == self.id } {
                         self.id
                     }

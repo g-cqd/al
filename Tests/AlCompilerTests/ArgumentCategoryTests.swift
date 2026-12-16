@@ -41,7 +41,7 @@ struct ArgumentCategoryTests {
             """
             pub struct Acc {
                 var total: u64
-                pub fun add(mut self, _ v: u64) { self.total = self.total +% v }
+                pub mutating fun add(_ v: u64) { self.total = self.total +% v }
             }
             pub fun apply(_ f: (u64) -> u64, _ x: u64) -> u64 { f(x) }
             pub fun wide(_ x: u64) -> u64 { x }

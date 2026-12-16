@@ -3,7 +3,7 @@
 ///
 /// Receiver modes passed to `AstModParser.parseFun` (`selfMode`):
 /// - `0`: no receiver synthesis (top-level and `static` functions)
-/// - `1`: implicit borrowing `self` when the signature lacks one and the spec/body references `self`
+/// - `1`: implicit borrowing `self` on every non-static member `fun`
 /// - `2`: `consuming fun` (owned `self`, parameter aux `2`)
 /// - `3`: `mutating fun` (exclusive `inout self`, parameter aux `3`)
 mod bootstrap.ast.parse_family1
@@ -55,9 +55,18 @@ pub struct AstFamily1 {
         AstFamily1.isInoutWord(src, AstArena.cur(tokens, st)) && tokenKind(next) == 25 && !tokenNewline(next)
     }
 
-    /// Returns `true` iff a call-site argument starts with `mut` or `inout` (exclusive access).
+    /// Returns `true` iff the parameter at the cursor starts with a legacy spelling: `mut`, `move` or `self`
+    /// (before the parameter name; the name `self` is the implicit receiver and is never written).
+    pub static fun isLegacyParameterStart(_ src: Span<u8>, _ tokens: Span<u64>, _ st: Span<u32>) -> bool {
+        let t: u64 = AstArena.cur(tokens, st)
+        if AstFamily1.isSelfWord(src, t) { return true }
+        if tokenKind(t) == 13 { return true }
+        AstFamily1.isMoveWord(src, t) && tokenKind(AstArena.peek(tokens, st, 1)) == 25 && tokenKind(AstArena.peek(tokens, st, 2)) == 41
+    }
+
+    /// Returns `true` iff a call-site argument starts with `inout` (exclusive access).
     pub static fun isExclusiveArgument(_ src: Span<u8>, _ tokens: Span<u64>, _ st: Span<u32>) -> bool {
-        tokenKind(AstArena.cur(tokens, st)) == 13 || AstFamily1.isInoutArgument(src, tokens, st)
+        AstFamily1.isInoutArgument(src, tokens, st)
     }
 
     /// Returns `true` iff the cursor is at `consume <operand>` (ownership transfer, lowered like `move`).
@@ -83,7 +92,7 @@ pub struct AstFamily1 {
     pub static fun isPrefixPassthrough(_ src: Span<u8>, _ tokens: Span<u64>, _ st: Span<u32>) -> bool {
         let t: u64 = AstArena.cur(tokens, st)
         if AstArena.tokenIsWord(src, t, 0x797274, len: 3) || AstArena.tokenIsWord(src, t, 0x7469617761, len: 5) { return true }
-        AstFamily1.isMoveWord(src, t) || AstFamily1.isConsumeOperator(src, tokens, st)
+        AstFamily1.isConsumeOperator(src, tokens, st)
     }
 
     private static fun isOpenKind(_ k: u8) -> bool { k == 33 || k == 35 || k == 37 }
@@ -172,14 +181,13 @@ pub struct AstFamily1 {
         let explicit: bool = AstFamily1.hasExplicitSelf(src, tokens, st)
         let selfTok: u32 = AstFamily1.findSelfToken(src, tokens, from: st[0])
         selfBox[0] = selfTok
+        if explicit { AstArena.fail(inout st) }
         if isStatic {
-            if explicit || selfTok != 0xFFFF_FFFF { AstArena.fail(inout st) }
+            if selfTok != 0xFFFF_FFFF { AstArena.fail(inout st) }
             return 0
         }
-        if selfMode >= 2 {
-            if explicit { AstArena.fail(inout st) }
-            return selfMode
-        }
-        (selfMode == 1 && !explicit && selfTok != 0xFFFF_FFFF) ? 2 : 0
+        if selfMode >= 2 { return selfMode }
+        // Every non-static member of a type receives `self`, whether or not its body names it.
+        selfMode == 1 ? 2 : 0
     }
 }

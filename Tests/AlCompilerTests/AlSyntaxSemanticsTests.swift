@@ -135,15 +135,15 @@ struct AlSyntaxSemanticsTests {
 
             struct Meters {
                 let v: u32
-                pub fun scaled(self, by k: u32) -> u32 { self.v *% k }
+                pub fun scaled(by k: u32) -> u32 { self.v *% k }
             }
             struct Seconds {
                 let v: u32
-                pub fun scaled(self, by k: u32) -> u32 { self.v +% k }
+                pub fun scaled(by k: u32) -> u32 { self.v +% k }
             }
             struct Box<T> {
                 let v: T
-                pub fun get(self) -> T { self.v }
+                pub fun get() -> T { self.v }
             }
             fun area(w: u32) -> u32 { w }
             fun area(w: u32, h: u32) -> u32 { w *% h }

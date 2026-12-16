@@ -87,17 +87,20 @@ pub struct AstModParser {
         isMut | defFlag | defNeg | (rel < 2048 ? (rel << 4) : 0)
     }
 
-    private static fun parseOneParameter(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, st: inout Span<u32>) -> u32 {
+    /// Parses one parameter. Family 1: a mode before the name (`mut x: T`, `move x: T`) no longer exists, and `self` is only
+    /// written on `operator fun` / `subscript` members (`allowSelf`), which have no implicit receiver.
+    private static fun parseOneParameter(
+        _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, st: inout Span<u32>, allowSelf: bool
+    ) -> u32 {
         var isMut: u32 = 0
         var owned: u32 = 0
-        if tokenKind(AstArena.cur(tokens, st)) == 13 || AstFamily1.isMoveWord(src, AstArena.cur(tokens, st)) {
-            isMut = tokenKind(AstArena.cur(tokens, st)) == 13 ? 1 : 0
-            owned = isMut == 0 ? AstFamily1.ownedReceiverFlag() : 0
-            let _m: u32 = AstArena.bump(tokens, inout st)
-        }
-        if AstFamily1.isSelfWord(src, AstArena.cur(tokens, st)) {
+        if allowSelf && AstFamily1.isSelfWord(src, AstArena.cur(tokens, st)) {
             let selfToken: u32 = AstArena.bump(tokens, inout st)
-            return AstArena.alloc(inout ast, inout st, kind: AstKind.parameterDeclaration(), aux: (isMut +% 2) | owned, tok: selfToken, a: 0, b: selfToken)
+            return AstArena.alloc(inout ast, inout st, kind: AstKind.parameterDeclaration(), aux: 2, tok: selfToken, a: 0, b: selfToken)
+        }
+        if AstFamily1.isLegacyParameterStart(src, tokens, st) {
+            AstArena.fail(inout st)
+            return 0
         }
         let firstToken: u32 = AstArena.bump(tokens, inout st)
         var nameToken: u32 = firstToken
@@ -116,7 +119,8 @@ pub struct AstModParser {
     }
 
     private static fun parseParameters(
-        _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, receiver: u32
+        _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, receiver: u32,
+        allowSelf: bool
     ) -> u32 {
         var params: Span<u32> = Span<u32>(stack: 32)
         var n: usize = 0
@@ -126,7 +130,7 @@ pub struct AstModParser {
         }
         if tokenKind(AstArena.cur(tokens, st)) == 35 { let _lp: u32 = AstArena.bump(tokens, inout st) }
         for tokenKind(AstArena.cur(tokens, st)) != 36 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
-            let pnode: u32 = AstModParser.parseOneParameter(src, tokens, inout ast, inout st)
+            let pnode: u32 = AstModParser.parseOneParameter(src, tokens, inout ast, inout st, allowSelf: allowSelf)
             if n < params.count {
                 params[n] = pnode
                 n = n +% 1
@@ -225,7 +229,7 @@ pub struct AstModParser {
         var selfBox: Span<u32> = Span<u32>(stack: 1)
         let mode: u32 = (flags & 2) != 0 ? 0 : AstFamily1.resolveReceiver(src, tokens, inout st, selfMode: selfMode, isStatic: isStatic, inout selfBox)
         let receiver: u32 = mode != 0 ? AstFamily1.allocReceiver(inout ast, inout st, mode: mode, owned: selfMode == 2, selfToken: selfBox[0], keywordToken: keywordToken) : 0
-        let pOffset: u32 = AstModParser.parseParameters(src, tokens, inout ast, inout extra, inout st, receiver: receiver)
+        let pOffset: u32 = AstModParser.parseParameters(src, tokens, inout ast, inout extra, inout st, receiver: receiver, allowSelf: false)
         let pCount: u32 = st[7]
         let tf: u32 = AstModParser.skipThrowsClause(src, tokens, inout ast, inout st)
         var returnType: u32 = 0
@@ -333,7 +337,7 @@ pub struct AstModParser {
     private static fun parseInitMember(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, flags: u32) -> u32 {
         let nameToken: u32 = AstArena.bump(tokens, inout st)
         AstParseExt.skipAngleList(tokens, inout st)
-        let pOffset: u32 = AstModParser.parseParameters(src, tokens, inout ast, inout extra, inout st, receiver: 0)
+        let pOffset: u32 = AstModParser.parseParameters(src, tokens, inout ast, inout extra, inout st, receiver: 0, allowSelf: false)
         let pCount: u32 = st[7]
         let tf: u32 = AstModParser.skipThrowsClause(src, tokens, inout ast, inout st)
         var divFlag: u32 = 0
@@ -380,7 +384,7 @@ pub struct AstModParser {
             return 0
         }
         let opTok: u32 = AstArena.bump(tokens, inout st)
-        let pOffset: u32 = AstModParser.parseParameters(src, tokens, inout ast, inout extra, inout st, receiver: 0)
+        let pOffset: u32 = AstModParser.parseParameters(src, tokens, inout ast, inout extra, inout st, receiver: 0, allowSelf: true)
         let pCount: u32 = st[7]
         let tf: u32 = AstModParser.skipThrowsClause(src, tokens, inout ast, inout st)
         var returnType: u32 = 0

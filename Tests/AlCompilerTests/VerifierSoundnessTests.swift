@@ -182,7 +182,7 @@ struct VerifierSoundnessTests {
             proven mod t.methods
             struct Counter {
                 var v: u32
-                pub fun bump(mut self)
+                pub mutating fun bump()
                 spec { requires self.v < 100 } {
                     self.v = self.v + 1
                 }
@@ -262,7 +262,7 @@ struct VerifierSoundnessTests {
     func chainedControlFlowTseitinNoStateExplosion() throws {
         let src = """
             proven mod t.tseitin_linear
-            pub fun write_many(mut out: Span<u8>, tag: u8, mode: u8, flag: bool) -> usize
+            pub fun write_many(out: inout Span<u8>, tag: u8, mode: u8, flag: bool) -> usize
             spec {
                 effects no_alloc, no_recursion
                 requires out.count >= 64

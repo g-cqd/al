@@ -22,7 +22,7 @@ struct TypeInvariantHardeningTests {
         pub struct Small {
             private var x: u64
             invariant { self.x < 10 }
-            pub fun corruptOther(self, other: inout Small) { other.x = 99 }
+            pub fun corruptOther(other: inout Small) { other.x = 99 }
         }
         """
 
@@ -125,7 +125,7 @@ struct TypeInvariantHardeningTests {
         pub struct Box {
             private var x: u32
             invariant { self.x < 10 }
-            pub fun setX(mut self, _ v: u32) { self.x = v }
+            pub mutating fun setX(_ v: u32) { self.x = v }
         }
         """
 
@@ -135,7 +135,7 @@ struct TypeInvariantHardeningTests {
     func testFormalHardening() throws {
         for (label, src) in [
             ("RingF float static let", Self.constFloatStructSrc),
-            ("corruptOther(mut other)", Self.corruptOtherSrc),
+            ("corruptOther(inout other)", Self.corruptOtherSrc),
             ("sneakViaMethod", Self.sneakMethodSrc),
             ("sneakViaFree", Self.sneakFreeSrc),
             ("nested Outer(Inner(99))", Self.nestedCtorSrc)
@@ -181,7 +181,7 @@ struct TypeInvariantHardeningTests {
             pub struct Box {
                 private let v: u32
                 invariant { self.v < self.limit() }
-                pub fun limit(self) -> u32 spec { effects no_alloc, no_recursion; ensures result == 10 } { 10 }
+                pub fun limit() -> u32 spec { effects no_alloc, no_recursion; ensures result == 10 } { 10 }
                 pub fun get() -> u32 spec { ensures result < 10 } { self.v }
             }
             """
@@ -237,7 +237,7 @@ struct TypeInvariantHardeningTests {
             pub struct B {
                 private let n: u32
                 invariant { self.n < self.top() }
-                pub fun top(self) -> u32 spec { effects no_alloc, no_recursion; ensures result == 50 } { 50 }
+                pub fun top() -> u32 spec { effects no_alloc, no_recursion; ensures result == 50 } { 50 }
                 pub fun lim() -> u32 spec { effects no_alloc, no_recursion; ensures result < 50 } { self.n }
             }
             pub struct A {

@@ -204,7 +204,7 @@ struct RefinementParserHotReloadTests {
         let dmpStructSrc = """
             proven mod probe.rt12_dmp_s
             pub struct WrappedSecret { pub let raw: secret u64 }
-            pub fun storeWrapped(_ w: WrappedSecret, mut out: Span<secret u64>)
+            pub fun storeWrapped(_ w: WrappedSecret, out: inout Span<secret u64>)
             spec { effects constant_time, no_alloc, no_recursion; requires out.count >= 1 } {
                 out[0] = w.raw
             }

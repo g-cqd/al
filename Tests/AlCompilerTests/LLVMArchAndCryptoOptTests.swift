@@ -29,7 +29,7 @@ struct LLVMArchAndCryptoOptTests {
         // 2. Official NIST FIPS 197 Appendix C.1 AES-128 encrypt & decrypt
         let aesSrc = """
             proven mod probe.aes128
-            pub fun aesEnc(_ pt: Span<u8>, mut ct: Span<u8>)
+            pub fun aesEnc(_ pt: Span<u8>, ct: inout Span<u8>)
             spec { effects constant_time, no_alloc, no_recursion; requires pt.count >= 16 && ct.count >= 16 } {
                 let k0: Simd16<u8> = Simd16<u8>.make(0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f)
                 let k1: Simd16<u8> = Simd16<u8>.make(0xd6, 0xaa, 0x74, 0xfd, 0xd2, 0xaf, 0x72, 0xfa, 0xda, 0xa6, 0x78, 0xf1, 0xd6, 0xab, 0x76, 0xfe)
@@ -45,9 +45,9 @@ struct LLVMArchAndCryptoOptTests {
                 var s: Simd16<u8> = Simd16<u8>.load(pt, at: 0)
                 s = s.aese(k0).aesmc().aese(k1).aesmc().aese(k2).aesmc().aese(k3).aesmc().aese(k4).aesmc()
                 s = s.aese(k5).aesmc().aese(k6).aesmc().aese(k7).aesmc().aese(k8).aesmc().aese(k9).xor(k10)
-                s.store(mut ct, at: 0)
+                s.store(inout ct, at: 0)
             }
-            pub fun aesDec(_ ct: Span<u8>, mut pt: Span<u8>)
+            pub fun aesDec(_ ct: Span<u8>, pt: inout Span<u8>)
             spec { effects constant_time, no_alloc, no_recursion; requires ct.count >= 16 && pt.count >= 16 } {
                 let k0: Simd16<u8> = Simd16<u8>.make(0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f)
                 let k1: Simd16<u8> = Simd16<u8>.make(0xd6, 0xaa, 0x74, 0xfd, 0xd2, 0xaf, 0x72, 0xfa, 0xda, 0xa6, 0x78, 0xf1, 0xd6, 0xab, 0x76, 0xfe).aesimc()
@@ -63,15 +63,15 @@ struct LLVMArchAndCryptoOptTests {
                 var s: Simd16<u8> = Simd16<u8>.load(ct, at: 0)
                 s = s.aesd(k10).aesimc().aesd(k9).aesimc().aesd(k8).aesimc().aesd(k7).aesimc().aesd(k6).aesimc()
                 s = s.aesd(k5).aesimc().aesd(k4).aesimc().aesd(k3).aesimc().aesd(k2).aesimc().aesd(k1).xor(k0)
-                s.store(mut pt, at: 0)
+                s.store(inout pt, at: 0)
             }
             pub fun main() -> i32 spec { effects no_alloc, no_recursion } {
                 let pt: Span<u8> = [0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff]
                 var ct = Span<u8>(capacity: 16)
                 var rt = Span<u8>(capacity: 16)
-                aesEnc(pt, mut ct)
+                aesEnc(pt, inout ct)
                 if ct[0] != 0x69 || ct[1] != 0xc4 || ct[14] != 0xc5 || ct[15] != 0x5a { return 1 }
-                aesDec(ct, mut rt)
+                aesDec(ct, inout rt)
                 for i in 0..16 { if rt[i] != pt[i] { return 2 } }
                 0
             }
@@ -106,7 +106,7 @@ struct LLVMArchAndCryptoOptTests {
             proven mod probe.purity_and_assume
             native fun ext_log(_ x: i64) -> i64
 
-            private fun innerKernel(_ a: Span<u32>, mut dst: Span<u32>, _ n: usize) -> u32
+            private fun innerKernel(_ a: Span<u32>, dst: inout Span<u32>, _ n: usize) -> u32
             spec {
                 effects no_alloc, no_recursion
                 requires n >= 16 && a.count >= n && dst.count >= n && (n & 3) == 0
@@ -126,12 +126,12 @@ struct LLVMArchAndCryptoOptTests {
             pub fun pureRead(_ a: Span<u32>) -> u32
             spec { effects no_alloc, no_recursion; requires a.count >= 1 } { a[0] }
 
-            pub fun runKernel(_ a: Span<u32>, mut dst: Span<u32>, _ n: usize) -> u32
+            pub fun runKernel(_ a: Span<u32>, dst: inout Span<u32>, _ n: usize) -> u32
             spec {
                 effects no_alloc, no_recursion
                 requires n >= 16 && a.count >= n && dst.count >= n && (n & 3) == 0
             } {
-                innerKernel(a, mut dst, n)
+                innerKernel(a, inout dst, n)
             }
 
             pub fun callsNative(_ x: i64) -> i64
@@ -373,18 +373,18 @@ struct LLVMLtoAndRT6Tests {
             pub fun smuggleSimd(_ out: Span<u8>) -> u64
             spec { effects no_alloc, no_recursion; requires out.count == 16 } {
                 var alias: Span<u8> = out
-                if alias.count >= 16 { Simd16<u8>.splat(77).store(mut alias, at: 0) }
+                if alias.count >= 16 { Simd16<u8>.splat(77).store(inout alias, at: 0) }
                 0
             }
             """
         #expect(!Checker.check(try Parser.parse(aliasSimd)).isValid)
 
-        // 2. CRITICAL-1b: non-lvalue ternary `mut (c ? out : out)` rejected!
+        // 2. CRITICAL-1b: non-lvalue ternary `inout (c ? out : out)` rejected!
         let ternaryMut = """
             proven mod probe.rt7_ternary_mut
             pub fun smuggleTernary(_ out: Span<u8>, _ c: bool) -> u64
             spec { effects no_alloc, no_recursion; requires out.count == 16 } {
-                Simd16<u8>.splat(77).store(mut (c ? out : out), at: 0)
+                Simd16<u8>.splat(77).store(inout (c ? out : out), at: 0)
                 0
             }
             """
@@ -520,11 +520,11 @@ struct LLVMLtoAndRT6Tests {
             safe mod probe.rt9_trap_callee
             pub local struct Box {
                 pub var s: Span<u8>
-                pub fun writeZero(mut self) {
+                pub mutating fun writeZero() {
                     if self.s.count >= 16 { self.s[0] = 77 }
                 }
             }
-            pub fun callerOfTrappingCallee(mut out: Span<u8>) -> u64
+            pub fun callerOfTrappingCallee(out: inout Span<u8>) -> u64
             spec { effects no_alloc, no_recursion } {
                 var b: Box = Box(s: out)
                 b.writeZero()

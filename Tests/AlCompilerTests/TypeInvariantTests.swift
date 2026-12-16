@@ -19,7 +19,7 @@ struct TypeInvariantTests {
                 self.cap == 64
             }
 
-            pub fun peekIndex(self) -> u64
+            pub fun peekIndex() -> u64
             spec {
                 effects no_alloc, no_recursion
                 ensures result < 64
@@ -27,14 +27,14 @@ struct TypeInvariantTests {
                 self.head
             }
 
-            pub fun advance(mut self)
+            pub mutating fun advance()
             spec {
                 effects no_alloc, no_recursion
             } {
                 self.head = (self.head +% 1) & 63
             }
 
-            pub fun reset(mut self)
+            pub mutating fun reset()
             spec {
                 effects no_alloc, no_recursion
             } {
@@ -73,7 +73,7 @@ struct TypeInvariantTests {
                 self.k < 64
             }
 
-            pub fun readCt(self) -> secret u64
+            pub fun readCt() -> secret u64
             spec {
                 effects no_alloc, no_recursion, constant_time
             } {

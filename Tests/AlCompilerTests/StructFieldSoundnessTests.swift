@@ -163,7 +163,7 @@ struct StructFieldSoundnessTests {
             pub struct Pair {
                 pub var a: u64
                 pub var b: u64
-                pub fun bump(mut self)
+                pub mutating fun bump()
                 spec {
                     effects no_alloc, no_recursion
                 } {
@@ -174,7 +174,7 @@ struct StructFieldSoundnessTests {
                 pub var data: Span<u8>
                 pub var n: u64
             }
-            fun overwrite(mut p: Pair)
+            fun overwrite(p: inout Pair)
             spec {
                 effects no_alloc, no_recursion
             } {
@@ -195,7 +195,7 @@ struct StructFieldSoundnessTests {
                 ensures result == 10
             } {
                 var p: Pair = Pair(a: 10, b: 10)
-                overwrite(mut p)
+                overwrite(inout p)
                 p.a
             }
             pub fun mutSelfLie() -> u64
@@ -282,7 +282,7 @@ struct StructFieldSoundnessTests {
             }
             pub struct Inner {
                 pub var v: u64
-                pub fun bump(mut self)
+                pub mutating fun bump()
                 spec {
                     effects no_alloc, no_recursion
                 } {
@@ -293,20 +293,20 @@ struct StructFieldSoundnessTests {
                 pub var inner: Inner
                 pub var tag: u64
             }
-            fun advance(mut c: Cursor)
+            fun advance(c: inout Cursor)
             spec {
                 effects no_alloc, no_recursion
             } {
                 c.pos = c.pos +% 1
             }
-            fun advanceTwice(mut c: Cursor)
+            fun advanceTwice(c: inout Cursor)
             spec {
                 effects no_alloc, no_recursion
             } {
-                advance(mut c)
-                advance(mut c)
+                advance(inout c)
+                advance(inout c)
             }
-            fun advanceLoop(mut c: Cursor, _ n: u64)
+            fun advanceLoop(c: inout Cursor, _ n: u64)
             spec {
                 effects no_alloc, no_recursion
                 requires n <= 8
@@ -321,8 +321,8 @@ struct StructFieldSoundnessTests {
                 ensures result == 7
             } {
                 var c: Cursor = Cursor(pos: 0, count: 7)
-                advanceTwice(mut c)
-                advanceLoop(mut c, 3)
+                advanceTwice(inout c)
+                advanceLoop(inout c, 3)
                 c.count
             }
             pub fun frameLie() -> u64
@@ -331,7 +331,7 @@ struct StructFieldSoundnessTests {
                 ensures result == 0
             } {
                 var c: Cursor = Cursor(pos: 0, count: 7)
-                advanceLoop(mut c, 3)
+                advanceLoop(inout c, 3)
                 c.pos
             }
             pub fun nestedLie() -> u64
@@ -361,7 +361,7 @@ struct StructFieldSoundnessTests {
                 } {
                     Self(x: x)
                 }
-                pub fun doubled(self) -> Box
+                pub fun doubled() -> Box
                 spec {
                     effects no_alloc, no_recursion
                 } {

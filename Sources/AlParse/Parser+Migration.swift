@@ -32,6 +32,15 @@ public struct MigrationPlan: Sendable, Equatable {
 struct MigrationRecorder: Sendable {
     var isEnabled = false
     var plan = MigrationPlan()
+    /// `static` insertions waiting for the whole file: a method that satisfies an instance requirement is not static.
+    var staticCandidates: [StaticCandidate] = []
+}
+
+/// A receiver-less member that will become `static fun` unless a protocol in the file asks for it as an instance method.
+struct StaticCandidate: Sendable {
+    let edit: MigrationEdit
+    let owner: String
+    let name: String
 }
 
 extension Parser {
@@ -112,7 +121,12 @@ extension Parser {
         guard site.hasExplicitSelf else {
             // A legacy receiver-less actor method is isolated to its actor; `static` alone would make it `nonisolated`.
             let isolation = defaultedActorIsolation.map { "isolated(\($0)) " } ?? ""
-            if !namesSelf { noteEdit(offset: start, length: 0, "static \(isolation)") }
+            if !namesSelf, migration.isEnabled {
+                let edit = MigrationEdit(offset: start, length: 0, replacement: "static \(isolation)")
+                migration.staticCandidates.append(
+                    StaticCandidate(edit: edit, owner: currentTypeScope ?? "", name: site.rawName)
+                )
+            }
             return
         }
         if site.selfWord == nil && !namesSelf {
@@ -169,12 +183,65 @@ public enum Migration {
             throw ParseError(message: first.message, offset: first.offset)
         }
         var parser = Parser(lex: lexed)
+        parser.strictFamily1 = false
         parser.migration.isEnabled = true
-        _ = try parser.parseFile()
+        let module = try parser.parseFile()
+        let instanceMembers = instanceRequirementMembers(of: module)
+        for candidate in parser.migration.staticCandidates
+        where !instanceMembers.contains(MemberKey(owner: candidate.owner, name: candidate.name)) {
+            parser.migration.plan.edits.append(candidate.edit)
+        }
         var plan = parser.migration.plan
         plan.edits.sort { ($0.offset, $0.length) < ($1.offset, $1.length) }
         plan.cutoverEdits.sort { ($0.offset, $0.length) < ($1.offset, $1.length) }
         return plan
+    }
+
+    struct MemberKey: Hashable {
+        let owner: String
+        let name: String
+    }
+
+    /// `(type, method)` pairs that implement a non-`static` requirement of a protocol declared in `module`
+    /// (through the type's own conformances, an `extend T: P`, or a parent protocol).
+    static func instanceRequirementMembers(of module: ModuleFile) -> Set<MemberKey> {
+        var own: [String: Set<String>] = [:]
+        var parents: [String: [String]] = [:]
+        for case .protocolDecl(let p) in module.declarations {
+            own[p.name] = Set(p.requirements.filter { $0.params.first?.name == "self" }.map(\.name))
+            parents[p.name] = p.inheritedProtocols.compactMap(conformanceName)
+        }
+        func required(by name: String) -> Set<String> {
+            var seen: Set<String> = []
+            var stack = [name]
+            var out: Set<String> = []
+            while let next = stack.popLast() {
+                guard seen.insert(next).inserted else { continue }
+                out.formUnion(own[next] ?? [])
+                stack += parents[next] ?? []
+            }
+            return out
+        }
+        var result: Set<MemberKey> = []
+        func add(_ owner: String, _ conformances: [TypeExpr]) {
+            for proto in conformances.compactMap(conformanceName) {
+                for name in required(by: proto) { result.insert(MemberKey(owner: owner, name: name)) }
+            }
+        }
+        for decl in module.declarations {
+            switch decl {
+                case .structDecl(let s): add(s.name, s.conformances)
+                case .actorDecl(let a): add(a.name, a.conformances)
+                case .extendDecl(let x): add(x.targetTypeName, x.conformances)
+                default: break
+            }
+        }
+        return result
+    }
+
+    private static func conformanceName(_ type: TypeExpr) -> String? {
+        if case .named(let name, _) = type { return name }
+        return nil
     }
 
     /// Applies `edits` (sorted, non-overlapping) to `source`; returns nil when two edits overlap.
@@ -200,9 +267,12 @@ public enum Migration {
     }
 
     /// Describes the first declaration (and member) that differs after ignoring `static`, or nil when they are equal.
-    public static func firstDifference(_ legacy: String, _ migrated: String) -> String? {
-        guard let a = try? Parser.parse(legacy) else { return "legacy source does not parse" }
-        guard let b = try? Parser.parse(migrated) else { return "migrated source does not parse" }
+    public static func firstDifference(_ legacy: String, _ migrated: String, migratedIsStrict: Bool = false) -> String?
+    {
+        guard let a = try? Parser.parse(legacy, acceptLegacy: true) else { return "legacy source does not parse" }
+        guard let b = try? Parser.parse(migrated, acceptLegacy: true) else {
+            return "migrated source does not parse"
+        }
         if a.name != b.name || a.imports != b.imports { return "module header" }
         let left = a.declarations.map(ignoringStatic)
         let right = b.declarations.map(ignoringStatic)

@@ -57,7 +57,7 @@ struct WideningUnsafeAndRt13Tests {
             pub struct Outer { pub var cfg: Config }
             pub actor NetActor {
                 pub var port: Port
-                pub fun current(self) -> u16 spec { effects no_alloc, no_recursion } { self.port }
+                pub fun current() -> u16 spec { effects no_alloc, no_recursion } { self.port }
             }
             pub fun badCompound() -> u16 spec { effects no_alloc, no_recursion } {
                 var c: Config = Config(port: 1)
@@ -188,7 +188,7 @@ struct WideningUnsafeAndRt13Tests {
         let mutPortBad = """
             proven mod probe.rt14_5
             pub type Port = u16 where value >= 1 && value <= 65535
-            pub fun zeroPort(mut p: Port) spec { effects no_alloc, no_recursion } { p = 0 }
+            pub fun zeroPort(p: inout Port) spec { effects no_alloc, no_recursion } { p = 0 }
             """
         #expect(!Checker.check(try Parser.parse(mutPortBad)).isValid)
 
@@ -196,7 +196,7 @@ struct WideningUnsafeAndRt13Tests {
             proven mod probe.rt14_5b
             pub type Port = u16 where value >= 1 && value <= 65535
             pub struct Config { pub var port: Port }
-            pub fun maskPort(mut c: Config) spec { effects no_alloc, no_recursion } { c.port &= 0 }
+            pub fun maskPort(c: inout Config) spec { effects no_alloc, no_recursion } { c.port &= 0 }
             """
         let cfgChecked = Checker.check(try Parser.parse(mutCfgBad))
         #expect(cfgChecked.isValid)
@@ -228,7 +228,7 @@ struct WideningUnsafeAndRt13Tests {
             pub type Port = u16 where value >= 1 && value <= 65535
             pub struct Config {
                 pub var port: Port
-                pub fun breakSelf(mut self) spec { effects no_alloc, no_recursion } {
+                pub mutating fun breakSelf() spec { effects no_alloc, no_recursion } {
                     self.port = 0
                 }
             }

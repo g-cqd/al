@@ -244,7 +244,7 @@ struct RedTeamRound5Tests {
             pub type Good = P
             pub type Bad = Zork
             extend GhostType {
-                pub fun ping(self) -> u64 { 1 }
+                pub fun ping() -> u64 { 1 }
             }
             extend P {
                 pub fun get() -> u64 { self.x }

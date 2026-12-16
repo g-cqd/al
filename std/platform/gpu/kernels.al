@@ -13,7 +13,7 @@ pub struct GPUKernels: Sendable {
     /// a[1] = 7
     /// b[0] = 4
     /// b[1] = 8
-    /// GPUKernels.vectorAddU32(a, b, mut out)
+    /// GPUKernels.vectorAddU32(a, b, inout out)
     /// out[0] == 7 && out[1] == 15
     /// ```
     target(scalar)

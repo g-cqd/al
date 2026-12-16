@@ -12,7 +12,7 @@ pub struct BoxMetrics {
     pub var padH: f32
     pub var padV: f32
 
-    pub fun padding(self, _ all: f32) -> BoxMetrics {
+    pub fun padding(_ all: f32) -> BoxMetrics {
         BoxMetrics(padH: all, padV: all)
     }
 
@@ -22,12 +22,12 @@ pub struct BoxMetrics {
             : BoxMetrics(padH: self.padH, padV: length)
     }
 
-    pub fun padding(self, horizontal: f32 = 0.0, vertical: f32 = 0.0) -> BoxMetrics {
+    pub fun padding(horizontal: f32 = 0.0, vertical: f32 = 0.0) -> BoxMetrics {
         BoxMetrics(padH: horizontal, padV: vertical)
     }
 
-    pub fun pick(self, a: i64, b: i64) -> i64 { a +% b *% 10 }
-    pub fun pick(self, a: i64, c: i64) -> i64 { a +% c *% 100 }
+    pub fun pick(a: i64, b: i64) -> i64 { a +% b *% 10 }
+    pub fun pick(a: i64, c: i64) -> i64 { a +% c *% 100 }
 }
 
 pub struct MixCfg {

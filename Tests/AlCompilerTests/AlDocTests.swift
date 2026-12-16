@@ -166,7 +166,7 @@ struct AlDocTests {
             /// Computes doubled width.
             /// @param scale Multiplier.
             /// @returns Scaled value.
-            pub fun scaled(self, scale: u32) -> u32
+            pub fun scaled(scale: u32) -> u32
             spec { requires scale <= 100 && self.width <= 1000 } {
                 self.width * scale
             }
@@ -257,8 +257,8 @@ struct AlDocMemberTests {
         /// Enclosing struct doc must never leak to undocumented fields.
         observable
         pub struct Frame {
-            pub fun helper(
-                mut height: u32
+            pub static fun helper(
+                height: inout u32
             ) -> u32 {
                 let fakeBrace: Str = "{ not a brace }"
                 /* { nested /* } */ comment } */
@@ -279,7 +279,7 @@ struct AlDocMemberTests {
             case closed(code: u32)
 
             /// Returns numeric code.
-            pub fun rawCode(self) -> u32 {
+            pub fun rawCode() -> u32 {
                 switch self {
                     /// Switch arm comment must NOT attach to enum case!
                     case .idle { 0 }
@@ -291,10 +291,10 @@ struct AlDocMemberTests {
         /// Streaming protocol with overloaded requirements.
         pub protocol Codec {
             /// Encodes a single byte.
-            fun encode(self, _ byte: u8) -> u32
+            fun encode(_ byte: u8) -> u32
             /// Encodes a span of bytes.
-            fun encode(self, _ bytes: Span<u8>) -> u32
-            fun reset(mut self)
+            fun encode(_ bytes: Span<u8>) -> u32
+            mutating fun reset()
         }
 
         /// Background counter actor.

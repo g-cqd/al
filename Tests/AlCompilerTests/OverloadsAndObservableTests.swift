@@ -21,7 +21,7 @@ struct OverloadsAndObservableTests {
 
             pub struct Align {
                 pub let mode: u32
-                pub fun fill() -> Align
+                pub static fun fill() -> Align
                 spec { ensures result.mode == 3 } {
                     Align(mode: 3)
                 }
@@ -34,12 +34,12 @@ struct OverloadsAndObservableTests {
                 pub let height: u32 = 40
                 pub let align_mode: u32 = 0
 
-                pub fun padding(self, _ all: u32) -> BoxStyle
+                pub fun padding(_ all: u32) -> BoxStyle
                 spec { ensures result.pad_h == all && result.pad_v == all } {
                     BoxStyle(pad_h: all, pad_v: all, width: self.width, height: self.height, align_mode: self.align_mode)
                 }
 
-                pub fun padding(self, _ edges: Edge, _ length: u32) -> BoxStyle
+                pub fun padding(_ edges: Edge, _ length: u32) -> BoxStyle
                 spec { effects no_alloc, no_recursion } {
                     let h: u32 = switch edges {
                         case .vertical { self.pad_h }
@@ -52,17 +52,17 @@ struct OverloadsAndObservableTests {
                     BoxStyle(pad_h: h, pad_v: v, width: self.width, height: self.height, align_mode: self.align_mode)
                 }
 
-                pub fun padding(self, h: u32 = 0, v: u32 = 0) -> BoxStyle
+                pub fun padding(h: u32 = 0, v: u32 = 0) -> BoxStyle
                 spec { ensures result.pad_h == h && result.pad_v == v } {
                     BoxStyle(pad_h: h, pad_v: v, width: self.width, height: self.height, align_mode: self.align_mode)
                 }
 
-                pub fun frame(self, width: u32 = 100, height: u32 = 40) -> BoxStyle
+                pub fun frame(width: u32 = 100, height: u32 = 40) -> BoxStyle
                 spec { ensures result.width == width && result.height == height } {
                     BoxStyle(pad_h: self.pad_h, pad_v: self.pad_v, width: width, height: height, align_mode: self.align_mode)
                 }
 
-                pub fun align(self, _ a: Align) -> BoxStyle
+                pub fun align(_ a: Align) -> BoxStyle
                 spec { ensures result.align_mode == a.mode } {
                     BoxStyle(pad_h: self.pad_h, pad_v: self.pad_v, width: self.width, height: self.height, align_mode: a.mode)
                 }
@@ -152,7 +152,7 @@ struct OverloadsAndObservableTests {
                 pub let tag: u32
                 pub let pad: u32 = 0
 
-                pub fun padding(self, _ all: u32) -> ViewNode {
+                pub fun padding(_ all: u32) -> ViewNode {
                     ViewNode(tag: self.tag, pad: all)
                 }
             }

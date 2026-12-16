@@ -16,6 +16,7 @@ extension AlCLI {
                 '.swift' files: string literals that start with 'mod ' are migrated in place.
                   --write   apply the edits (default: report only)
                   --check   exit 1 when any edit remains (idempotence check)
+                  --strict  parse every file with the strict Family 1 rules and report what is still legacy (no edits)
                   --final   also finish deferred methods ('fun f(self)' that never names self -> 'fun f()'); use only at the cutover
                   --quiet   print only the summary
                 """
@@ -26,15 +27,40 @@ extension AlCLI {
         let check = args.contains("--check")
         let quiet = args.contains("--quiet")
         let final = args.contains("--final")
+        let strict = args.contains("--strict")
         let paths = args.dropFirst().filter { !$0.hasPrefix("--") }
         var totals = MigrateTotals()
-        for path in paths { migrateAll(under: path, write: write, quiet: quiet, final: final, totals: &totals) }
+        for path in paths {
+            migrateAll(
+                under: path,
+                write: write,
+                quiet: quiet,
+                mode: MigrateMode(final: final, strict: strict),
+                totals: &totals
+            )
+        }
         print(
             "al migrate family1: \(totals.files) files, \(totals.edits) edits, "
                 + "\(totals.deferred) deferred unused-self, \(totals.unsupported) unsupported, \(totals.failed) unparsable"
                 + (write ? " (written)" : " (dry run)")
         )
         if totals.failed > 0 || (check && totals.edits > 0) { exit(1) }
+    }
+
+    private struct MigrateMode {
+        let final: Bool
+        let strict: Bool
+    }
+
+    /// Reports (as `failed`) a source that the strict Family 1 parser rejects.
+    private static func strictCheck(_ source: String, label: String) -> MigratedSource {
+        do {
+            _ = try Parser.parse(source)
+            return MigratedSource(text: source)
+        } catch {
+            writeStderr("al migrate --strict: \(label): \(error.message) at offset \(error.offset)\n")
+            return MigratedSource(text: source, failed: 1)
+        }
     }
 
     private struct MigrateTotals {
@@ -49,7 +75,7 @@ extension AlCLI {
         under path: String,
         write: Bool,
         quiet: Bool,
-        final: Bool,
+        mode: MigrateMode,
         totals: inout MigrateTotals
     ) {
         var files: [String] = []
@@ -67,9 +93,9 @@ extension AlCLI {
             guard let source = try? String(contentsOfFile: file, encoding: .utf8) else { continue }
             let migrated: MigratedSource
             if file.hasSuffix(".swift") {
-                migrated = migrateSwiftLiterals(source, file: file, final: final)
+                migrated = migrateSwiftLiterals(source, file: file, mode: mode)
             } else {
-                migrated = migrateOne(source, label: file, final: final)
+                migrated = migrateOne(source, label: file, mode: mode)
             }
             totals.files += 1
             totals.edits += migrated.edits
@@ -103,10 +129,11 @@ extension AlCLI {
         var failed = 0
     }
 
-    private static func migrateOne(_ source: String, label: String, final: Bool) -> MigratedSource {
+    private static func migrateOne(_ source: String, label: String, mode: MigrateMode) -> MigratedSource {
+        if mode.strict { return strictCheck(source, label: label) }
         do {
             var plan = try Migration.plan(for: source)
-            if final {
+            if mode.final {
                 plan.edits += plan.cutoverEdits
                 plan.deferredUnusedSelf = []
             }
@@ -152,7 +179,7 @@ extension AlCLI {
     /// Migrates each multi-line literal whose first line starts with `mod ` (after removing the closing delimiter's indent).
     /// A standard literal containing `\` (escape or interpolation) and a raw literal containing `\#(` are left alone and
     /// counted as unsupported; a raw literal's other backslashes are plain text.
-    private static func migrateSwiftLiterals(_ source: String, file: String, final: Bool) -> MigratedSource {
+    private static func migrateSwiftLiterals(_ source: String, file: String, mode: MigrateMode) -> MigratedSource {
         var lines = source.components(separatedBy: "\n")
         var result = MigratedSource(text: source)
         var index = 0
@@ -167,7 +194,9 @@ extension AlCLI {
             let body = Array(lines[(index + 1) ..< close])
             let stripped = body.map { String($0.dropFirst(min(indent, $0.prefix { $0 == " " }.count))) }
             let first = stripped.first(where: { !$0.isEmpty }) ?? ""
-            guard first.hasPrefix("mod ") else {
+            let hasHeader =
+                first.hasPrefix("mod ") || ["safe mod ", "proven mod ", "unsafe mod "].contains { first.hasPrefix($0) }
+            guard hasHeader || looksLikeAlFragment(first) else {
                 index = close + 1
                 continue
             }
@@ -177,7 +206,12 @@ extension AlCLI {
                 index = close + 1
                 continue
             }
-            let piece = migrateOne(stripped.joined(separator: "\n"), label: "\(file):\(index + 1)", final: final)
+            let piece = migrateFragment(
+                stripped.joined(separator: "\n"),
+                hasHeader: hasHeader,
+                label: "\(file):\(index + 1)",
+                mode: mode
+            )
             result.edits += piece.edits
             result.deferred += piece.deferred
             result.unsupported += piece.unsupported
@@ -193,6 +227,25 @@ extension AlCLI {
         }
         result.text = lines.joined(separator: "\n")
         return result
+    }
+
+    /// A literal without a `mod` header is probably a fragment of a module (`use ...`, `pub fun ...`, a declaration).
+    private static func looksLikeAlFragment(_ firstLine: String) -> Bool {
+        let words = [
+            "use ", "pub ", "fun ", "struct ", "enum ", "actor ", "protocol ", "extend ", "private ", "linear ", "test "
+        ]
+        return words.contains { firstLine.hasPrefix($0) }
+    }
+
+    /// Migrates a literal; a fragment is parsed under a synthetic `mod` header that is removed again afterwards.
+    private static func migrateFragment(_ text: String, hasHeader: Bool, label: String, mode: MigrateMode)
+        -> MigratedSource
+    {
+        if hasHeader { return migrateOne(text, label: label, mode: mode) }
+        let header = "mod migrate_fragment\n"
+        var piece = migrateOne(header + text, label: label, mode: mode)
+        if piece.text.hasPrefix(header) { piece.text.removeFirst(header.count) } else { piece.failed += 1 }
+        return piece
     }
 
     /// The raw-string hash count when `line` ends by opening a multi-line literal (`... = """`, `... = #"""`), else nil.

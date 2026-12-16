@@ -32,7 +32,7 @@ struct LspTests {
             proven mod demo.math
 
             pub struct Math {
-                pub fun clamp(_ v: i32, from lo: i32, to hi: i32) -> i32
+                pub static fun clamp(_ v: i32, from lo: i32, to hi: i32) -> i32
                 spec {
                     requires lo <= hi
                     ensures  result >= lo && result <= hi

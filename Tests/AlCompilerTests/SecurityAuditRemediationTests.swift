@@ -138,7 +138,7 @@ struct SecurityAuditRemediationTests {
         try """
         proven mod dep_good
         pub struct Dep {
-            pub fun value() -> u32 spec { ensures result == 1 } { 1 }
+            pub static fun value() -> u32 spec { ensures result == 1 } { 1 }
         }
         """
         .write(to: depDir.appendingPathComponent("src/lib.al"), atomically: true, encoding: .utf8)

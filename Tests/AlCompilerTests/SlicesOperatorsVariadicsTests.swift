@@ -173,7 +173,7 @@ struct SlicesOperatorsVariadicsTests {
                 var a: u64
                 var b: u64
                 var c: u64
-                pub fun count(self) -> usize { 3 }
+                pub fun count() -> usize { 3 }
                 pub subscript(self, _ idx: usize) -> u64 {
                     if idx == 0 { return self.a }
                     if idx == 1 { return self.b }

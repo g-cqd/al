@@ -17,11 +17,11 @@ struct DiagnosticsAndDeadCodeTests {
 
         struct Meters {
             let v: u32
-            pub fun scaled(self, by k: u32) -> u32 { self.v *% k }
+            pub fun scaled(by k: u32) -> u32 { self.v *% k }
         }
         struct Seconds {
             let v: u32
-            pub fun scaled(self, by k: u32) -> u32 { self.v +% k }
+            pub fun scaled(by k: u32) -> u32 { self.v +% k }
         }
         enum Mode {
             case fast

@@ -13,18 +13,18 @@ struct ProtocolOrientedUITests {
             safe mod test.proto_ui_ok
 
             pub protocol ShapeStyle {
-                fun paint_tag(self) -> u32
+                fun paint_tag() -> u32
             }
 
             pub struct SolidColor: ShapeStyle {
                 pub let rgba: u32
-                pub fun paint_tag(self) -> u32 { self.rgba }
+                pub fun paint_tag() -> u32 { self.rgba }
             }
 
             pub protocol InsettableShape {
                 associatedtype Paint: ShapeStyle
-                fun inset(self, _ amount: u32) -> Self
-                fun double_inset(self, _ amount: u32) -> Self {
+                fun inset(_ amount: u32) -> Self
+                fun double_inset(_ amount: u32) -> Self {
                     let once: Self = self.inset(amount)
                     once.inset(amount)
                 }
@@ -33,7 +33,7 @@ struct ProtocolOrientedUITests {
             pub struct RoundedBox: InsettableShape {
                 type Paint = SolidColor
                 pub let radius: u32
-                pub fun inset(self, _ amount: u32) -> RoundedBox {
+                pub fun inset(_ amount: u32) -> RoundedBox {
                     RoundedBox(radius: self.radius > amount ? self.radius - amount : 0)
                 }
             }
@@ -55,16 +55,16 @@ struct ProtocolOrientedUITests {
         let badAssocSrc = """
             safe mod test.proto_bad_assoc
             pub protocol ShapeStyle {
-                fun paint_tag(self) -> u32
+                fun paint_tag() -> u32
             }
             pub struct NotAStyle { pub let x: u32 }
             pub protocol Styled {
                 associatedtype Paint: ShapeStyle
-                fun id(self) -> u32
+                fun id() -> u32
             }
             pub struct BadView: Styled {
                 type Paint = NotAStyle
-                pub fun id(self) -> u32 { 1 }
+                pub fun id() -> u32 { 1 }
             }
             """
         let badAssoc = Checker.check(try Parser.parse(badAssocSrc))
@@ -80,12 +80,12 @@ struct ProtocolOrientedUITests {
             safe mod test.cond_ext
 
             pub protocol Renderable {
-                fun cost(self) -> u32
+                fun cost() -> u32
             }
 
             pub struct Leaf: Renderable {
                 pub let weight: u32
-                pub fun cost(self) -> u32 { self.weight }
+                pub fun cost() -> u32 { self.weight }
             }
 
             pub struct Plain {
@@ -97,7 +97,7 @@ struct ProtocolOrientedUITests {
             }
 
             extend Wrapper<T>: Renderable where T: Renderable {
-                pub fun cost(self) -> u32 { 10 }
+                pub fun cost() -> u32 { 10 }
             }
 
             pub fun measure<R: Renderable>(_ x: R) -> u32 { 1 }
@@ -113,14 +113,14 @@ struct ProtocolOrientedUITests {
             safe mod test.cond_ext_bad
 
             pub protocol Renderable {
-                fun cost(self) -> u32
+                fun cost() -> u32
             }
 
             pub struct Plain { pub let v: u32 }
             pub struct Wrapper<T> { pub let inner: T }
 
             extend Wrapper<T>: Renderable where T: Renderable {
-                pub fun cost(self) -> u32 { 10 }
+                pub fun cost() -> u32 { 10 }
             }
 
             pub fun measure<R: Renderable>(_ x: R) -> u32 { 1 }
@@ -144,22 +144,22 @@ struct ProtocolOrientedUITests {
             safe mod test.generic_methods_and_nested
 
             pub protocol ShapeStyle {
-                fun color_id(self) -> u32
+                fun color_id() -> u32
             }
 
             pub struct Solid: ShapeStyle {
                 pub let rgb: u32
-                pub fun color_id(self) -> u32 { self.rgb }
+                pub fun color_id() -> u32 { self.rgb }
             }
 
             pub struct Gradient: ShapeStyle {
                 pub let stop: u32
-                pub fun color_id(self) -> u32 { self.stop +% 100 }
+                pub fun color_id() -> u32 { self.stop +% 100 }
             }
 
             pub struct Circle {
                 pub let radius: u32
-                pub fun fill<S: ShapeStyle>(self, _ style: S) -> u32 {
+                pub fun fill<S: ShapeStyle>(_ style: S) -> u32 {
                     self.radius +% style.color_id()
                 }
             }

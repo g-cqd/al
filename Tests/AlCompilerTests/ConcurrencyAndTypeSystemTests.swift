@@ -144,7 +144,7 @@ struct ConcurrencyAndTypeSystemTests {
                 let `type`: i32
                 let `default`: i32
 
-                pub fun `switch`(_ `in`: i32, _ `async`: i32) -> i32
+                pub static fun `switch`(_ `in`: i32, _ `async`: i32) -> i32
                 spec {
                     requires `in` >= 0 && `in` <= 100
                     requires `async` >= 0 && `async` <= 100

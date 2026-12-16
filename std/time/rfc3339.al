@@ -24,7 +24,7 @@ pub struct RFC3339: Sendable {
     ///
     /// ```al
     /// var buf: Span<u8> = Span<u8>(capacity: 20)
-    /// let n: usize = RFC3339.format(1700000000, mut buf, at: 0)
+    /// let n: usize = RFC3339.format(1700000000, inout buf, at: 0)
     /// let parsed: i64 = do { try RFC3339.parse(buf, length: n) } catch _ { -1 }
     /// n == 20 && parsed == 1700000000
     /// ```

@@ -114,7 +114,7 @@ struct AuditRemediationTests {
 
         let spanWriteSrc = """
             safe mod test.sec_span
-            pub fun leak(_ s: secret u8, mut pubBuf: Span<u8>)
+            pub fun leak(_ s: secret u8, pubBuf: inout Span<u8>)
             spec { requires pubBuf.count >= 1 } {
                 pubBuf[0] = s
             }

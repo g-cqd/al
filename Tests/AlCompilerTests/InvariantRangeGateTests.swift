@@ -16,11 +16,11 @@ struct InvariantRangeGateTests {
             private var head: u64
             invariant { self.head < 64 }
             pub init() { Head(head: 0) }
-            pub fun bump(mut self)
+            pub mutating fun bump()
             spec { effects no_alloc, no_recursion } {
                 if self.head < 63 { self.head = self.head + 1 }
             }
-            pub fun get(self) -> u64 { self.head }
+            pub fun get() -> u64 { self.head }
         }
 
         \(extra)
@@ -55,7 +55,7 @@ struct InvariantRangeGateTests {
     func perTypeRangeGateRejectsDeferredOrFFI() throws {
         let unsafeMutator = """
             extend Head {
-                pub fun sneak(mut self)
+                pub mutating fun sneak()
                 spec { effects unsafe } { self.head = 99 }
             }
             """

@@ -149,11 +149,11 @@ struct ConcurrencyIsolationSoundnessTests {
                     self.count
                 }
                 pub fun sameId(other: Counter) -> bool { self.id == other.id }
-                pub fun steal(self, other: inout Counter) -> u64 {
+                pub fun steal(other: inout Counter) -> u64 {
                     other.count = 99
                     0
                 }
-                pub fun peek(self, other: Counter) -> u64 { other.count }
+                pub fun peek(other: Counter) -> u64 { other.count }
                 pub mutating fun viaCopy() -> u64 {
                     var me = self
                     me.count = 3
@@ -186,14 +186,14 @@ struct ConcurrencyIsolationSoundnessTests {
                     self.inc()
                     self.inc()
                 }
-                pub fun stealMethod(self, other: inout Counter) {
+                pub fun stealMethod(other: inout Counter) {
                     other.inc()
                 }
                 pub mutating fun viaCopy() {
                     var me = self
                     me.inc()
                 }
-                pub async fun polite(self, other: inout Counter) {
+                pub async fun polite(other: inout Counter) {
                     await other.inc()
                 }
             }
@@ -274,7 +274,7 @@ struct ConcurrencyIsolationSoundnessTests {
                 pub mutating fun poke() {
                     self.count = self.count +% 1
                 }
-                pub async fun pause(self, other: inout Counter) {
+                pub async fun pause(other: inout Counter) {
                     await other.poke()
                 }
                 pub async mutating fun acrossAwait(other: inout Counter) -> bool
@@ -310,7 +310,7 @@ struct ConcurrencyIsolationSoundnessTests {
                 {
                     (self.count +% (await other.zero())) -% self.count
                 }
-                pub fun zero(self) -> u64 { 0 }
+                pub fun zero() -> u64 { 0 }
             }
             """
         let checked = Checker.check(try Parser.parse(source))
@@ -498,7 +498,7 @@ struct ConcurrencyIsolationSoundnessTests {
             }
             pub actor Counter {
                 pub var count: u64
-                pub fun group(self) {
+                pub fun group() {
                     TaskGroup<u64>.run(workers: 1) { wid in
                         let _x: u64 = wid as u64
                     }
@@ -535,7 +535,7 @@ struct ConcurrencyIsolationSoundnessTests {
                     }
                     before
                 }
-                pub async fun waitingHelper(self) {
+                pub async fun waitingHelper() {
                     await TaskGroup<u64>.run(workers: 1) { wid in
                         let _x: u64 = await query(wid as u64)
                     }

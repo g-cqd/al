@@ -205,12 +205,12 @@ struct MetalAIRAndAGXTests {
                 safe mod demo.m456_gpu
 
                 target(metal)
-                pub fun al_vec_add_g(_ a: Span<f32>, _ b: Span<f32>, mut out: Span<f32>, gid: u32) {
+                pub fun al_vec_add_g(_ a: Span<f32>, _ b: Span<f32>, out: inout Span<f32>, gid: u32) {
                     out[gid] = a[gid] + b[gid]
                 }
 
                 target(metal)
-                pub fun al_fma_simd_g(_ a: Span<f32>, mut out: Span<f32>, scale: f32, gid: u32) {
+                pub fun al_fma_simd_g(_ a: Span<f32>, out: inout Span<f32>, scale: f32, gid: u32) {
                     let v: f32 = Gpu.fma(a[gid], scale, 1.5)
                     let s: f32 = Gpu.simd_sum(v)
                     Gpu.barrier()
@@ -293,12 +293,12 @@ struct MetalAIRAndAGXTests {
                 safe mod demo.gpu_air
 
                 target(metal)
-                pub fun al_vec_add_f32(_ a: Span<f32>, _ b: Span<f32>, mut out: Span<f32>, gid: u32) {
+                pub fun al_vec_add_f32(_ a: Span<f32>, _ b: Span<f32>, out: inout Span<f32>, gid: u32) {
                     out[gid] = a[gid] + b[gid]
                 }
 
                 target(metal)
-                pub fun al_fma_simd(_ a: Span<f32>, mut out: Span<f32>, scale: f32, gid: u32) {
+                pub fun al_fma_simd(_ a: Span<f32>, out: inout Span<f32>, scale: f32, gid: u32) {
                     let v: f32 = Gpu.fma(a[gid], scale, 1.5)
                     let s: f32 = Gpu.simd_sum(v)
                     Gpu.barrier()

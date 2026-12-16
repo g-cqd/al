@@ -10,7 +10,7 @@ struct ProtocolAxiomTests {
         proven mod test.ax3_eq_hash
 
         pub protocol Eq {
-            fun equals(self, _ other: Self) -> bool
+            fun equals(_ other: Self) -> bool
             axiom reflexive(a: Self) { a.equals(a) }
             axiom symmetric(a: Self, b: Self) { a.equals(b) == b.equals(a) }
             axiom transitive(a: Self, b: Self, c: Self) where a.equals(b) && b.equals(c) {
@@ -19,7 +19,7 @@ struct ProtocolAxiomTests {
         }
 
         pub protocol Hash: Eq {
-            fun hash(self) -> u64
+            fun hash() -> u64
             axiom hashConsistent(a: Self, b: Self) where a.equals(b) {
                 a.hash() == b.hash()
             }
@@ -29,12 +29,12 @@ struct ProtocolAxiomTests {
             pub let x: u32
             pub let y: u32
 
-            pub fun equals(self, _ other: Point) -> bool
+            pub fun equals(_ other: Point) -> bool
             spec { effects no_alloc, no_recursion } {
                 self.x == other.x && self.y == other.y
             }
 
-            pub fun hash(self) -> u64
+            pub fun hash() -> u64
             spec { effects no_alloc, no_recursion } {
                 ((self.x as u64) << 32) | (self.y as u64)
             }

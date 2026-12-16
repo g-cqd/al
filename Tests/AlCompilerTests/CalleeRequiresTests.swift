@@ -15,7 +15,7 @@ struct CalleeRequiresTests {
             pub fun at(_ s: Span<u8>, _ k: usize) -> u8 spec { requires k < s.count } { s[k] }
             pub struct B {
                 private let w: u64
-                pub fun lim(self) -> u64 spec { effects no_alloc, no_recursion } { 7 }
+                pub fun lim() -> u64 spec { effects no_alloc, no_recursion } { 7 }
                 invariant { self.w < self.lim() }
             }
             pub struct A { private let p: B }

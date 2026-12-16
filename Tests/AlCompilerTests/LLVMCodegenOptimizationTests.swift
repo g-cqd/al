@@ -215,8 +215,8 @@ struct LLVMCodegenOptimizationTests {
 
         let rt2NocapSrc = """
             draft mod probe.rt2_nc
-            pub struct SafeHolder { pub let x: u64; pub fun save(self) -> u64 { self.x } }
-            pub struct EvilHolder { pub let x: u64; pub native fun save(self, _ s: Span<u8>) -> i32 }
+            pub struct SafeHolder { pub let x: u64; pub fun save() -> u64 { self.x } }
+            pub struct EvilHolder { pub let x: u64; pub native fun save(_ s: Span<u8>) -> i32 }
             pub fun outer(_ s: Span<u8>, _ e: EvilHolder) -> i32 { e.save(s) }
             pub fun makeUnaligned(_ bytes: Span<u8>) -> u64 {
                 let odd: Span<u64> = UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.pointerToU64(bytes) +% 1, count: 1)
@@ -372,7 +372,7 @@ struct LLVMSimdSafetyAndRT3Tests {
             pub fun smash32() -> u64 spec { effects no_alloc, no_recursion } {
                 var buf16: Span<u8> = Span<u8>(stack: 16)
                 let v: Simd4<u64> = Simd4<u64>.splat(0x4141_4141_4141_4141)
-                (true ? v : v).store(mut buf16, at: 0)
+                (true ? v : v).store(inout buf16, at: 0)
                 0
             }
             """
@@ -390,10 +390,10 @@ struct LLVMSimdSafetyAndRT3Tests {
 
         let secretIdxStore = """
             proven mod probe.rt4_sec_store
-            pub fun leakSt(mut buf: Span<u8>, _ secIdx: secret usize)
+            pub fun leakSt(buf: inout Span<u8>, _ secIdx: secret usize)
             spec { effects constant_time, no_alloc, no_recursion; requires buf.count >= 4096 && secIdx <= 4000 } {
                 let v: Simd4<u32> = Simd4<u32>.splat(1)
-                v.store(mut buf, at: secIdx)
+                v.store(inout buf, at: secIdx)
             }
             """
         #expect(!Checker.check(try Parser.parse(secretIdxStore)).isValid)
@@ -402,7 +402,7 @@ struct LLVMSimdSafetyAndRT3Tests {
         let kvSrc = """
             proven mod probe.rt4_kv
             pub struct KvStore {
-                pub fun store(_ key: u64, _ val: u64) -> u64
+                pub static fun store(_ key: u64, _ val: u64) -> u64
                 spec { effects no_alloc, no_recursion; ensures result == key +% val } { key +% val }
             }
             pub fun useKv() -> u64 spec { effects no_alloc, no_recursion; ensures result == 30 } {

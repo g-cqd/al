@@ -120,7 +120,7 @@ struct AutoReleaseAndSpanInitTests {
                 var cap: usize
                 var used: usize
 
-                pub fun create(capacity: usize) -> Counter
+                pub static fun create(capacity: usize) -> Counter
                 spec {
                     effects no_alloc, no_recursion
                     ensures result.cap == capacity && result.used == 0

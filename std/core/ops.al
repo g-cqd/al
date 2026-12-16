@@ -3,7 +3,7 @@
 ///
 /// Any struct or enum conforming to `Equatable` or `Comparable` automatically unlocks idiomatic infix
 /// operators (`==`, `!=`, `<`, `<=`, `>`, `>=`) with zero dynamic dispatch overhead. Conforming to
-/// `Hashable` via `hash(self, into hasher: mut Hasher)` feeds fields into `Dictionary<K, V>`'s
+/// `Hashable` via `hash(into hasher: inout Hasher)` feeds fields into `Dictionary<K, V>`'s
 /// OS-keyed SipHash-1-3 stream for HashDoS-resistant O(1) lookups.
 proven mod al.std.core.ops
 
@@ -202,7 +202,7 @@ pub protocol Comparable: Equatable {
     operator fun <(self, _ other: Self) -> bool
 }
 
-/// Keyed value hashing protocol (`hash(self, into hasher: mut Hasher)`).
+/// Keyed value hashing protocol (`hash(into hasher: inout Hasher)`).
 ///
 /// Any two values that compare equal (`a == b`) must feed identical bytes into `hasher`.
 pub protocol Hashable: Equatable {

@@ -64,28 +64,28 @@ struct HTTP2AndStdlibHardeningTests {
                 let smuggleHost: Span<u8> = "a\\r\\nX-Inject: 1"
                 let emptyBody: Span<u8> = ""
                 let badPathWritten: usize = HTTP1Serializer.writeClientRequest(
-                    mut out, method: HTTPMethod.get, smugglePath, pathLength: smugglePath.count,
+                    inout out, method: HTTPMethod.get, smugglePath, pathLength: smugglePath.count,
                     hostOk, hostLength: hostOk.count, emptyBody, bodyLength: 0
                 )
                 let badHostWritten: usize = HTTP1Serializer.writeClientRequest(
-                    mut out, method: HTTPMethod.get, "/ok", pathLength: 3,
+                    inout out, method: HTTPMethod.get, "/ok", pathLength: 3,
                     smuggleHost, hostLength: smuggleHost.count, emptyBody, bodyLength: 0
                 )
                 let goodWritten: usize = HTTP1Serializer.writeClientRequest(
-                    mut out, method: HTTPMethod.get, "/ok", pathLength: 3,
+                    inout out, method: HTTPMethod.get, "/ok", pathLength: 3,
                     hostOk, hostLength: hostOk.count, emptyBody, bodyLength: 0
                 )
 
                 var hdrOut = Span<u64>(capacity: 32)
                 let lim: HTTPLimits = HTTPLimits.defaults
                 let r204: Span<u8> = "HTTP/1.1 204 No Content\\r\\n\\r\\n"
-                let h204: HTTP1ResponseHead = HTTP1Parser.parseResponse(r204, length: r204.count, limits: lim, mut hdrOut)
+                let h204: HTTP1ResponseHead = HTTP1Parser.parseResponse(r204, length: r204.count, limits: lim, inout hdrOut)
                 let r304: Span<u8> = "HTTP/1.1 304 Not Modified\\r\\nContent-Length: 50\\r\\n\\r\\n"
-                let h304: HTTP1ResponseHead = HTTP1Parser.parseResponse(r304, length: r304.count, limits: lim, mut hdrOut)
+                let h304: HTTP1ResponseHead = HTTP1Parser.parseResponse(r304, length: r304.count, limits: lim, inout hdrOut)
                 let r999: Span<u8> = "HTTP/1.1 999Evil\\r\\n\\r\\n"
-                let h999: HTTP1ResponseHead = HTTP1Parser.parseResponse(r999, length: r999.count, limits: lim, mut hdrOut)
+                let h999: HTTP1ResponseHead = HTTP1Parser.parseResponse(r999, length: r999.count, limits: lim, inout hdrOut)
                 let r10Te: Span<u8> = "HTTP/1.0 200 OK\\r\\nTransfer-Encoding: chunked\\r\\n\\r\\n"
-                let h10Te: HTTP1ResponseHead = HTTP1Parser.parseResponse(r10Te, length: r10Te.count, limits: lim, mut hdrOut)
+                let h10Te: HTTP1ResponseHead = HTTP1Parser.parseResponse(r10Te, length: r10Te.count, limits: lim, inout hdrOut)
 
                 let ftpReq: Span<u8> = "ftp://evil.com/path good.com"
                 let ftpBlocked: bool = !FieldValidation.absoluteTargetMatchesHost(
@@ -189,7 +189,7 @@ struct HTTP2AndStdlibHardeningTests {
             proven mod probe.rt17_vsi
             pub struct Box {
                 pub let x: u64
-                pub fun getX(self) -> u64 spec { effects no_alloc, no_recursion; ensures result == self.x } { self.x }
+                pub fun getX() -> u64 spec { effects no_alloc, no_recursion; ensures result == self.x } { self.x }
             }
             pub fun mid(_ b: Box) -> u64 spec { effects no_alloc, no_recursion; ensures result == b.x } { b.getX() }
             pub fun top(_ v: u64) -> u64 spec { effects no_alloc, no_recursion; ensures result == v } {

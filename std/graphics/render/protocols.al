@@ -161,7 +161,7 @@ pub struct AccentColorKey: EnvironmentKey, Sendable {
     /// Zero-size key marker byte.
     pub let marker: u8 = 0
     /// Returns the default Apple system-blue accent color (`0x0A84_FFFF`).
-    pub fun defaultValue(self) -> u32 { 0x0A84_FFFF }
+    pub fun defaultValue() -> u32 { 0x0A84_FFFF }
 }
 
 /// Animatable value protocol for smooth spring/timeline interpolation.

@@ -34,7 +34,7 @@ struct AlTargetBenchTests {
             }
 
             target(metal)
-            pub fun vec_scale(_ a: Span<f32>, mut out: Span<f32>, scale: f32, gid: u32) {
+            pub fun vec_scale(_ a: Span<f32>, out: inout Span<f32>, scale: f32, gid: u32) {
                 out[gid] = a[gid] * scale
             }
             """
@@ -244,7 +244,7 @@ struct AlTargetBenchTests {
                 safe mod demo.bench_saxpy
 
                 target(metal)
-                pub fun al_saxpy(_ a: Span<f32>, _ b: Span<f32>, mut out: Span<f32>, alpha: f32, gid: u32) {
+                pub fun al_saxpy(_ a: Span<f32>, _ b: Span<f32>, out: inout Span<f32>, alpha: f32, gid: u32) {
                     out[gid] = Gpu.fma(a[gid], alpha, b[gid])
                 }
                 """

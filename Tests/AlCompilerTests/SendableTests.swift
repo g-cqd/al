@@ -17,12 +17,12 @@ struct SendableTests {
         }
         pub struct Cell {
             pub let address: RawAddress
-            pub fun add(self, _ v: u64) { }
+            pub fun add(_ v: u64) { }
         }
         pub struct Wrapper { pub let cell: Cell }
         pub struct Guarded: unsafe Sendable {
             pub let address: RawAddress
-            pub fun add(self, _ v: u64) { }
+            pub fun add(_ v: u64) { }
         }
         pub struct Point: Sendable {
             pub let x: u64
@@ -102,7 +102,7 @@ struct SendableTests {
             """
             pub async fun given() -> u64 {
                 let b: Buffer = Buffer(id: 1)
-                async let r: u64 = work(move b)
+                async let r: u64 = work(consume b)
                 await r
             }
             pub async fun lentThenAwaited() -> u64 {
@@ -169,7 +169,7 @@ struct SendableTests {
             pub local struct StackBorrow: unsafe Sendable { pub let s: Span<u8> }
             pub linear struct Owned: unsafe Sendable {
                 pub let id: u64
-                pub fun end(move self) { }
+                pub consuming fun end() { }
             }
             pub fun instantiates() -> u64 {
                 let fine: GoodGeneric<u64> = GoodGeneric<u64>(value: 1)
@@ -390,19 +390,19 @@ struct SendableTests {
             isolated(Db) pub fun store(_ c: Cell) -> u64 { 1 }
             isolated(Db) pub fun storePoint(_ p: Point) -> u64 { p.x }
             isolated(Db) pub fun fetch() -> Cell { Cell(address: RawAddress(bits: 1)) }
-            isolated(Db) pub fun take(move b: Buffer) -> u64 {
+            isolated(Db) pub fun take(b: consuming Buffer) -> u64 {
                 b.free()
                 1
             }
             isolated(Db) pub fun sameIsolation(_ c: Cell) -> u64 { store(c) }
             pub actor Keeper {
                 var kept: u64
-                pub fun keep(mut self, _ c: Cell) -> u64 {
+                pub mutating fun keep(_ c: Cell) -> u64 {
                     self.kept = c.address.bits
                     self.kept
                 }
-                pub fun onItself(mut self, _ c: Cell) -> u64 { self.keep(c) }
-                pub async fun toAnotherInstance(self, mut other: Keeper, _ c: Cell) -> u64 { await other.keep(c) }
+                pub mutating fun onItself(_ c: Cell) -> u64 { self.keep(c) }
+                pub async fun toAnotherInstance(other: inout Keeper, _ c: Cell) -> u64 { await other.keep(c) }
             }
             pub async fun argumentCrosses(_ c: Cell) -> u64 { await store(c) }
             pub async fun resultCrosses() -> u64 {
@@ -412,7 +412,7 @@ struct SendableTests {
             pub async fun plainValueCrosses(_ p: Point) -> u64 { await storePoint(p) }
             pub async fun linearValueMoves() -> u64 {
                 let b: Buffer = Buffer(id: 1)
-                await take(move b)
+                await take(consume b)
             }
             """
         )
@@ -432,17 +432,17 @@ struct SendableTests {
             pub local struct Bag { pub let c: Cell }
             pub linear struct Sealed {
                 pub let c: Cell
-                pub fun free(move self) { }
+                pub consuming fun free() { }
             }
             pub global actor Db { }
             isolated(Db) pub fun storeBag(_ b: Bag) -> u64 { 1 }
             isolated(Db) pub fun storeCells(_ s: Span<Cell>) -> u64 { 1 }
             isolated(Db) pub fun storeBytes(_ s: Span<u8>) -> u64 { 1 }
-            isolated(Db) pub fun storeSealed(move l: Sealed) -> u64 {
+            isolated(Db) pub fun storeSealed(l: consuming Sealed) -> u64 {
                 l.free()
                 1
             }
-            isolated(Db) pub fun storeBuffer(move b: Buffer) -> u64 {
+            isolated(Db) pub fun storeBuffer(b: consuming Buffer) -> u64 {
                 b.free()
                 1
             }
@@ -451,8 +451,8 @@ struct SendableTests {
                 pub var raw: u64
                 var cell: Cell { Cell(address: RawAddress(bits: self.raw)) }
                 var doubled: u64 { self.raw *% 2 }
-                pub fun onItself(self) -> u64 { self.cell.address.bits +% self.doubled }
-                pub fun onAnother(self, other: Keeper) -> u64 { other.doubled }
+                pub fun onItself() -> u64 { self.cell.address.bits +% self.doubled }
+                pub fun onAnother(other: Keeper) -> u64 { other.doubled }
             }
             pub actor Holder {
                 pub var cell: Cell
@@ -467,11 +467,11 @@ struct SendableTests {
             pub async fun spanOfBytes(_ s: Span<u8>) -> u64 { await storeBytes(s) }
             pub async fun linearWrapper(_ c: Cell) -> u64 {
                 let l: Sealed = Sealed(c: c)
-                await storeSealed(move l)
+                await storeSealed(consume l)
             }
             pub async fun linearAlone() -> u64 {
                 let b: Buffer = Buffer(id: 1)
-                await storeBuffer(move b)
+                await storeBuffer(consume b)
             }
             pub async fun closureArgument(_ c: Cell) -> u64 { await callIt({ c.address.bits }) }
             pub fun buildsAnActor(_ c: Cell) -> u64 {
@@ -480,7 +480,7 @@ struct SendableTests {
             }
             pub async fun movedIntoAChild(_ c: Cell) -> u64 {
                 let l: Sealed = Sealed(c: c)
-                async let r: u64 = storeSealed(move l)
+                async let r: u64 = storeSealed(consume l)
                 await r
             }
             """
@@ -608,7 +608,7 @@ struct SendableTests {
             pub struct Unbounded<T>: Sendable { pub let value: T }
             pub struct Toolbox {
                 pub let n: u64
-                pub fun put<T: Sendable>(self, _ value: T) -> u64 { self.n }
+                pub fun put<T: Sendable>(_ value: T) -> u64 { self.n }
             }
             pub fun withAPoint(_ p: Point) -> u64 { share(p) +% share(7 as u64) +% keep(p) }
             pub fun withACell(_ c: Cell) -> u64 { share(c) }
@@ -660,7 +660,7 @@ struct SendableTests {
             }
             pub struct Container<T> {
                 pub let v: T
-                pub fun get<U: Sendable>(self, _ u: U) -> u64 { 1 }
+                pub static fun get<U: Sendable>(_ u: U) -> u64 { 1 }
             }
             pub fun inHolder(_ c: Cell) -> u64 {
                 let h: Holder<Cell> = Holder<Cell>(v: c)
@@ -708,24 +708,24 @@ struct SendableTests {
         let found = try messages(
             """
             pub protocol Runner {
-                fun run(self, _ f: () -> void)
+                fun run(_ f: () -> void)
             }
             pub protocol SendableRunner {
-                fun run(self, _ f: sendable () -> void)
+                fun run(_ f: sendable () -> void)
             }
             pub struct Loose: Runner {
                 pub let n: u64
-                pub fun run(self, _ f: sendable () -> void) {
+                pub fun run(_ f: sendable () -> void) {
                     TaskGroup<u64>.run(workers: 2) { wid in f() }
                 }
             }
             pub struct Strict: SendableRunner {
                 pub let n: u64
-                pub fun run(self, _ f: () -> void) { f() }
+                pub fun run(_ f: () -> void) { f() }
             }
             pub struct Match: SendableRunner {
                 pub let n: u64
-                pub fun run(self, _ f: sendable () -> void) { f() }
+                pub fun run(_ f: sendable () -> void) { f() }
             }
             """
         )

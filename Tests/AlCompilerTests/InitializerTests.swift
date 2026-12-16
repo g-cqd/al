@@ -29,7 +29,7 @@ struct InitializerTests {
                 Self(value: 443)
             }
 
-            pub fun number(self) -> u16
+            pub fun number() -> u16
             spec {
                 ensures result == self.value
             } {
@@ -216,7 +216,7 @@ struct InitializerTests {
                 } {
                     Self(value: mm)
                 }
-                pub fun raw(self) -> u64
+                pub fun raw() -> u64
                 spec {
                     ensures result == self.value
                 } {

@@ -183,7 +183,7 @@ pub fun ProgressBar(_ value: f32, tint: u32 = 0x0A84_FFFF, track: u32 = 0x2E34_4
         .clipped(true)
 }
 
-/// Interactive SwiftUI-style labeled switch row (`Toggle("Dark Mode", mut darkMode)`).
+/// Interactive SwiftUI-style labeled switch row (`Toggle("Dark Mode", inout darkMode)`).
 pub fun Toggle(_ label: Str, isOn: inout bool, theme: UITheme = UITheme.dark(), id: u32 = 0) -> View {
     let pillBase: u32 = isOn ? theme.success : theme.track
     let pillHover: u32 = isOn ? theme.success : theme.secondaryHover
@@ -202,7 +202,7 @@ pub fun Toggle(_ label: Str, isOn: inout bool, theme: UITheme = UITheme.dark(), 
     }.frame(height: 36.0)
 }
 
-/// Interactive SwiftUI-style `Stepper` row (`StepperRow("Volume", mut level, min: 0, max: 10)`).
+/// Interactive SwiftUI-style `Stepper` row (`StepperRow("Volume", inout level, min: 0, max: 10)`).
 pub fun StepperRow(
     _ label: Str,
     value: inout i64,

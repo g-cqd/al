@@ -258,7 +258,7 @@ struct InstitutionalAssuranceTests {
         // 1. QF_ABV read-after-write: writing `val` to `buf[idx]` and reading `buf[idx]` proves `result == val`!
         let arrayProofSrc = """
             proven mod test.qfabv
-            pub fun write_then_read(mut buf: Span<u32>, idx: usize, val: u32) -> u32
+            pub fun write_then_read(buf: inout Span<u32>, idx: usize, val: u32) -> u32
             spec {
                 requires idx < buf.count
                 ensures result == val
@@ -267,7 +267,7 @@ struct InstitutionalAssuranceTests {
                 buf[idx]
             }
 
-            pub fun write_disjoint_preserves(mut buf: Span<u32>, val: u32) -> u32
+            pub fun write_disjoint_preserves(buf: inout Span<u32>, val: u32) -> u32
             spec {
                 requires buf.count >= 2
                 ensures result == val
@@ -287,7 +287,7 @@ struct InstitutionalAssuranceTests {
         // 2. QF_ABV rejects false postcondition after store
         let badArraySrc = """
             proven mod test.qfabv_bad
-            pub fun bad_read(mut buf: Span<u32>, idx: usize, val: u32) -> u32
+            pub fun bad_read(buf: inout Span<u32>, idx: usize, val: u32) -> u32
             spec {
                 requires idx < buf.count
                 ensures result == (val ^ 1)
@@ -397,7 +397,7 @@ struct InstitutionalAssuranceTests {
         // 3. T10: Calling a method on an undeclared generic type (`Mutex<u64>`) is rejected at `al check`!
         let undeclSrc = """
             safe mod test.undeclared_generic
-            pub fun bad(mut m: Mutex<u64>) -> u64 {
+            pub fun bad(m: inout Mutex<u64>) -> u64 {
                 m.withLock { v in v }
             }
             """
@@ -486,7 +486,7 @@ struct InstitutionalAssuranceTests {
                     }
                 }
 
-                pub fun add_raw(self, _ delta: u32) -> Meter
+                pub fun add_raw(_ delta: u32) -> Meter
                 spec {
                     requires self.raw <= 100 && delta <= 100
                     ensures  result.raw == self.raw + delta

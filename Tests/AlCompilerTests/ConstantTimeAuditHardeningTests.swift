@@ -37,7 +37,7 @@ struct ConstantTimeAuditHardeningTests {
         // Renamed parameter `_ k: secret u64` transformed via `k ^ 1` and stored into `Span<u64>` MUST be caught!
         let badDmpSrc = """
             proven mod probe.dmp_bad
-            pub fun storeRawSecret(_ k: secret u64, mut out: Span<u64>)
+            pub fun storeRawSecret(_ k: secret u64, out: inout Span<u64>)
             spec {
                 effects constant_time, no_alloc, no_recursion
                 requires out.count >= 1
@@ -49,7 +49,7 @@ struct ConstantTimeAuditHardeningTests {
         // Wait: `derived as u64` is rejected by IFC (`secret` -> `public`), so test `out: Span<secret u64>`!
         let badSecretSpanSrc = """
             proven mod probe.dmp_secret_span
-            pub fun storeRawSecret(_ k: secret u64, mut out: Span<secret u64>)
+            pub fun storeRawSecret(_ k: secret u64, out: inout Span<secret u64>)
             spec {
                 effects constant_time, no_alloc, no_recursion
                 requires out.count >= 1
@@ -67,7 +67,7 @@ struct ConstantTimeAuditHardeningTests {
         // Masking to `< (1 << 52)` (`& 0x000F_FFFF_FFFF_FFFF`) MUST pass the DMP auditor!
         let goodSecretSpanSrc = """
             proven mod probe.dmp_masked
-            pub fun storeSafeSecret(_ k: secret u64, mut out: Span<secret u64>)
+            pub fun storeSafeSecret(_ k: secret u64, out: inout Span<secret u64>)
             spec {
                 effects constant_time, no_alloc, no_recursion
                 requires out.count >= 1
@@ -88,12 +88,12 @@ struct ConstantTimeAuditHardeningTests {
         let wrapSrc = """
             proven mod probe.chacha_wrap
             use al.std.crypto.chacha20
-            pub fun badWrap(_ key: Span<u8>, _ nonce: Span<u8>, _ inp: Span<u8>, mut out: Span<u8>)
+            pub fun badWrap(_ key: Span<u8>, _ nonce: Span<u8>, _ inp: Span<u8>, out: inout Span<u8>)
             spec {
                 effects constant_time, no_alloc, no_recursion
                 requires key.count >= 32 && nonce.count >= 12 && inp.count >= 128 && out.count >= 128
             } {
-                ChaCha20.xorStream(key, counter: 0xFFFF_FFFF, nonce, inp, len: 128, mut out)
+                ChaCha20.xorStream(key, counter: 0xFFFF_FFFF, nonce, inp, len: 128, inout out)
             }
             """
         let wrapChecked = Checker.check(ModuleLoader.resolve(try Parser.parse(wrapSrc), searchRoots: [root.path]))

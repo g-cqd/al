@@ -9,10 +9,10 @@ struct LinearOwnershipSoundnessTests {
     private static let prelude = """
         pub linear struct Tracked {
             pub let id: u64
-            pub fun release(move self) { }
+            pub consuming fun release() { }
         }
         pub fun peek(_ t: Tracked) -> u64 { t.id }
-        pub fun take(move t: Tracked) { t.release() }
+        pub fun take(t: consuming Tracked) { t.release() }
 
         """
 
@@ -202,7 +202,7 @@ struct LinearOwnershipSoundnessTests {
             """
             pub actor Store {
                 var total: u64
-                pub fun fill(mut self) -> u64 {
+                pub mutating fun fill() -> u64 {
                     var s = Span<u8>(heap: 16)
                     s[0] = 7
                     var sum: u64 = 0
@@ -227,7 +227,7 @@ struct LinearOwnershipSoundnessTests {
                 f()
             }
             pub fun apply(_ f: (u64) -> u64) -> u64 { f(1) }
-            pub async fun work(move t: Tracked) -> u64 {
+            pub async fun work(t: consuming Tracked) -> u64 {
                 t.release()
                 1
             }
@@ -238,7 +238,7 @@ struct LinearOwnershipSoundnessTests {
             pub fun movedInClosure() -> u64 {
                 let t: Tracked = make()
                 apply({ x in
-                    take(move t)
+                    take(consume t)
                     x
                 })
             }
@@ -251,7 +251,7 @@ struct LinearOwnershipSoundnessTests {
             }
             pub async fun handedToAChild() -> u64 {
                 let t: Tracked = make()
-                async let r: u64 = work(move t)
+                async let r: u64 = work(consume t)
                 await r
             }
             """
@@ -271,7 +271,7 @@ struct LinearOwnershipSoundnessTests {
             """
             pub fun make() -> Tracked { Tracked(id: 1) }
             extend Tracked {
-                pub fun peekSelf(self) -> u64 { self.id }
+                pub fun peekSelf() -> u64 { self.id }
             }
             pub fun readsField() -> u64 { make().id }
             pub fun callsBorrowingMethod() -> u64 { make().peekSelf() }
@@ -306,15 +306,15 @@ struct LinearOwnershipSoundnessTests {
         let found = try diagnostics(
             """
             extend Tracked {
-                pub fun releaseBorrowed(self) { self.release() }
-                pub fun forward(move self) { self.release() }
+                pub fun releaseBorrowed() { self.release() }
+                pub consuming fun forward() { self.release() }
             }
-            pub fun throughMut(mut c: Tracked) { c.release() }
+            pub fun throughMut(c: inout Tracked) { c.release() }
             pub fun throughBorrow(_ c: Tracked) { c.release() }
-            pub fun owned(move c: Tracked) { c.release() }
+            pub fun owned(c: consuming Tracked) { c.release() }
             pub fun caller() {
                 var c: Tracked = Tracked(id: 8)
-                throughMut(mut c)
+                throughMut(inout c)
                 c.release()
             }
             """
@@ -333,9 +333,9 @@ struct LinearOwnershipSoundnessTests {
             """
             pub linear struct Outer {
                 pub var inner: Tracked
-                pub fun drop(move self) { self.inner.release() }
-                pub fun passOn(move self) { take(move self.inner) }
-                pub fun dropTwice(move self) {
+                pub consuming fun drop() { self.inner.release() }
+                pub consuming fun passOn() { take(consume self.inner) }
+                pub consuming fun dropTwice() {
                     self.inner.release()
                     self.inner.release()
                 }
@@ -373,7 +373,7 @@ struct LinearOwnershipSoundnessTests {
             """
             pub fun movedIntoNothing() {
                 let c: Tracked = Tracked(id: 1)
-                let _: Tracked = move c
+                let _: Tracked = consume c
             }
             pub fun conditionalDiscarded(_ flag: bool) {
                 let _: Tracked = if flag { Tracked(id: 7) } else { Tracked(id: 8) }
@@ -383,7 +383,7 @@ struct LinearOwnershipSoundnessTests {
             }
             pub fun movedThenLent() -> u64 {
                 let c: Tracked = Tracked(id: 2)
-                peek(move c)
+                peek(consume c)
             }
             pub fun spanOfLinear() {
                 var s = Span<Tracked>(stack: 2)
@@ -391,7 +391,7 @@ struct LinearOwnershipSoundnessTests {
             pub fun conditionalOwned(_ flag: bool) -> u64 {
                 let c: Tracked = if flag { Tracked(id: 1) } else { Tracked(id: 2) }
                 let v: u64 = peek(c)
-                take(move c)
+                take(consume c)
                 take(if flag { Tracked(id: 5) } else { Tracked(id: 6) })
                 v
             }
@@ -415,25 +415,25 @@ struct LinearOwnershipSoundnessTests {
             pub linear enum Maybe {
                 case none
                 case some(Tracked)
-                pub fun close(move self) {
+                pub consuming fun close() {
                     switch self {
                         case .none { }
                         case .some(t) { t.release() }
                     }
                 }
-                pub fun isSome(self) -> bool {
+                pub fun isSome() -> bool {
                     switch self {
                         case .none { false }
                         case .some(t) { t.id > 0 }
                     }
                 }
-                pub fun stealsFromBorrowed(self) {
+                pub fun stealsFromBorrowed() {
                     switch self {
                         case .none { }
                         case .some(t) { t.release() }
                     }
                 }
-                pub fun forgets(move self) { }
+                pub consuming fun forgets() { }
             }
             pub fun neverConsumed() {
                 let m: Maybe = .some(Tracked(id: 1))
@@ -506,38 +506,38 @@ struct LinearOwnershipSoundnessTests {
         let found = try diagnostics(
             """
             extend Tracked {
-                pub fun cloneSelf(self) -> Tracked { self }
-                pub fun passOn(move self) -> Tracked { self }
-                pub fun releaseTwice(move self) {
+                pub fun cloneSelf() -> Tracked { self }
+                pub consuming fun passOn() -> Tracked { self }
+                pub consuming fun releaseTwice() {
                     self.release()
                     self.release()
                 }
             }
             pub fun returnsBorrowed(_ c: Tracked) -> Tracked { c }
-            pub fun returnsMut(mut c: Tracked) -> Tracked { c }
+            pub fun returnsMut(c: inout Tracked) -> Tracked { c }
             pub fun returnsEarly(_ c: Tracked) -> Tracked {
                 return c
             }
-            pub fun returnsOwned(move c: Tracked) -> Tracked { c }
+            pub fun returnsOwned(c: consuming Tracked) -> Tracked { c }
             pub linear struct Pair {
                 pub let first: Tracked
                 pub let second: Tracked
-                pub fun dropOnlyFirst(move self) { self.first.release() }
-                pub fun dropBoth(move self) {
+                pub consuming fun dropOnlyFirst() { self.first.release() }
+                pub consuming fun dropBoth() {
                     self.first.release()
                     self.second.release()
                 }
-                pub fun dropOnSomePaths(move self, _ flag: bool) {
+                pub consuming fun dropOnSomePaths(_ flag: bool) {
                     self.first.release()
                     if flag { self.second.release() }
                 }
-                pub fun swapped(move self) -> Pair { Pair(first: self.second, second: self.first) }
-                pub fun kept(move self) -> Pair { self }
-                pub fun partThenWhole(move self) -> Pair {
+                pub consuming fun swapped() -> Pair { Pair(first: self.second, second: self.first) }
+                pub consuming fun kept() -> Pair { self }
+                pub consuming fun partThenWhole() -> Pair {
                     self.first.release()
                     self
                 }
-                pub fun forgets(move self) { }
+                pub consuming fun forgets() { }
             }
             """
         )
@@ -564,36 +564,36 @@ struct LinearOwnershipSoundnessTests {
         let found = try diagnostics(
             """
             extend Tracked {
-                pub fun read(self) -> u64 { self.id }
+                pub fun read() -> u64 { self.id }
             }
             pub fun peekPair(_ p: Pair) -> u64 { p.first.id }
             pub fun stealsFromParameter(_ p: Pair) -> Tracked { p.first }
             pub linear struct Pair {
                 pub let first: Tracked
                 pub let second: Tracked
-                pub fun peekFirst(self) -> u64 { self.first.read() }
-                pub fun stealsFromBorrowed(self) -> Tracked { self.first }
-                pub fun readsAfterMove(move self) -> u64 {
+                pub fun peekFirst() -> u64 { self.first.read() }
+                pub fun stealsFromBorrowed() -> Tracked { self.first }
+                pub consuming fun readsAfterMove() -> u64 {
                     self.first.release()
                     let v: u64 = self.first.read()
                     self.second.release()
                     v
                 }
-                pub fun lendsPartialSelf(move self) -> u64 {
+                pub consuming fun lendsPartialSelf() -> u64 {
                     self.first.release()
                     let v: u64 = self.peekFirst() +% peekPair(self)
                     self.second.release()
                     v
                 }
-                pub fun intoFirst(move self) -> Tracked {
+                pub consuming fun intoFirst() -> Tracked {
                     self.second.release()
                     self.first
                 }
-                pub fun intoFirstEarly(move self) -> Tracked {
+                pub consuming fun intoFirstEarly() -> Tracked {
                     self.second.release()
                     return self.first
                 }
-                pub fun readsThenDrops(move self) -> u64 {
+                pub consuming fun readsThenDrops() -> u64 {
                     let v: u64 = self.first.read() +% self.peekFirst()
                     self.first.release()
                     self.second.release()
@@ -621,7 +621,7 @@ struct LinearOwnershipSoundnessTests {
             """
             pub linear struct Token {
                 pub let id: u64
-                pub fun burn(move self) { }
+                pub consuming fun burn() { }
             }
             test "leaves one behind" {
                 let c: Token = Token(id: 1)
@@ -651,7 +651,7 @@ struct LinearOwnershipSoundnessTests {
             pub linear struct Tagged {
                 pub let id: u64
                 var label: u64 { self.id +% 1 }
-                pub fun end(move self) { }
+                pub consuming fun end() { }
             }
             pub fun makeTagged() -> Tagged { Tagged(id: 1) }
             pub fun propertyOfATemporary() -> u64 { makeTagged().label }
@@ -665,13 +665,13 @@ struct LinearOwnershipSoundnessTests {
                 pub let first: Tagged
                 pub let second: Tagged
                 var total: u64 { self.first.id +% self.second.id }
-                pub fun readsAfterMove(move self) -> u64 {
+                pub consuming fun readsAfterMove() -> u64 {
                     self.first.end()
                     let v: u64 = self.total
                     self.second.end()
                     v
                 }
-                pub fun readsThenMoves(move self) -> u64 {
+                pub consuming fun readsThenMoves() -> u64 {
                     let v: u64 = self.total
                     self.first.end()
                     self.second.end()

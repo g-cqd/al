@@ -24,7 +24,7 @@ struct MemorySafetyTests {
     func heapOwnershipRejections() throws {
         let prelude =
             "fun apply(_ g: (u8) -> u8) -> u8 { g(1) }\n"
-            + "pub fun f(_ c: bool, _ n: usize, mut p: Span<u8>) -> u8 {\n var h: Span<u8> = Span<u8>.allocate(count: 16)\n"
+            + "pub fun f(_ c: bool, _ n: usize, p: inout Span<u8>) -> u8 {\n var h: Span<u8> = Span<u8>.allocate(count: 16)\n"
         let cases: [(String, String)] = [
             ("h.deallocate()\n h[0] }", "used after it is freed"),
             ("h.deallocate()\n h.deallocate()\n 0 }", "freed twice"),
@@ -129,7 +129,7 @@ struct MemorySafetyTests {
         let leaky = """
             linear struct Token {
                 let id: u32
-                pub fun burn(move self) -> u32 { self.id }
+                pub consuming fun burn() -> u32 { self.id }
             }
             pub fun maybe(_ c: bool) -> u32 {
                 let t: Token = Token(id: 1)
@@ -142,7 +142,7 @@ struct MemorySafetyTests {
             """
             linear struct Token {
                 let id: u32
-                pub fun burn(move self) -> u32 { self.id }
+                pub consuming fun burn() -> u32 { self.id }
             }
             pub fun early(_ c: bool) -> u32 {
                 let t: Token = Token(id: 1)

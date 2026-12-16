@@ -62,10 +62,10 @@ pub struct Vector<T> {
     /// var vec: Vector<u64> = Vector<u64>(capacity: 4)
     /// var storage: Span<u64> = Span<u64>(capacity: 4)
     /// let ok: bool = do {
-    ///     try vec.push(mut storage, 10)
-    ///     try vec.push(mut storage, 20)
+    ///     try vec.push(inout storage, 10)
+    ///     try vec.push(inout storage, 20)
     ///     let first: u64 = try vec.get(storage, at: 0)
-    ///     let last: u64 = try vec.pop(mut storage)
+    ///     let last: u64 = try vec.pop(inout storage)
     ///     first == 10 && last == 20
     /// } catch _ { false }
     /// ok

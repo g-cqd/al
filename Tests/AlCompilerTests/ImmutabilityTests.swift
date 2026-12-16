@@ -17,7 +17,7 @@ struct ImmutabilityTests {
             """
             pub struct P {
                 var x: u32
-                pub fun bad(self) { self.x = 2 }
+                pub fun bad() { self.x = 2 }
             }
             pub fun a() -> u32 {
                 let x: u32 = 1
@@ -63,7 +63,7 @@ struct ImmutabilityTests {
             """
             pub struct C {
                 var n: u32
-                pub fun bump(mut self) { self.n = self.n +% 1 }
+                pub mutating fun bump() { self.n = self.n +% 1 }
             }
             pub fun shadow(_ a: u32) -> u32 {
                 var x: u32 = a
@@ -74,7 +74,7 @@ struct ImmutabilityTests {
                 x = 3
                 x
             }
-            pub fun mut_param(mut s: Span<u8>) { s[0] = 1 }
+            pub fun mut_param(s: inout Span<u8>) { s[0] = 1 }
             pub fun out_param(out r: u32) { r = 4 }
             test "declassify is allowed in tests" {
                 var b: Span<u8> = [1, 2]

@@ -15,7 +15,7 @@ struct ProtocolAxiomHardeningTests {
         pub enum BadEnum: AlwaysFalse {
             case one
             case two
-            pub fun tag(self) -> u32 spec { effects no_alloc, no_recursion } { 1 }
+            pub fun tag() -> u32 spec { effects no_alloc, no_recursion } { 1 }
         }
         """
 
@@ -28,7 +28,7 @@ struct ProtocolAxiomHardeningTests {
         pub enum Shape: Tagged {
             case dot
             case circle(u32)
-            pub fun tag(self) -> u32 spec { effects no_alloc, no_recursion } { 1 }
+            pub fun tag() -> u32 spec { effects no_alloc, no_recursion } { 1 }
         }
         """
 
@@ -58,7 +58,7 @@ struct ProtocolAxiomHardeningTests {
         pub struct S: P {
             pub let x: u32
             pub fun idSelf() -> S spec { effects no_alloc, no_recursion } { self }
-            pub fun badUnsafe(self) -> bool spec { effects unsafe } { true }
+            pub fun badUnsafe() -> bool spec { effects unsafe } { true }
         }
         """
 

@@ -92,7 +92,7 @@ struct FnReceiptCacheTests {
             pub struct Bounded {
                 pub let value: u32
                 invariant { self.value <= 100 }
-                pub fun addOne(self) -> u32 spec { ensures result <= 101 } { self.value + 1 }
+                pub fun addOne() -> u32 spec { ensures result <= 101 } { self.value + 1 }
             }
             """
         let loose = """
@@ -100,7 +100,7 @@ struct FnReceiptCacheTests {
             pub struct Bounded {
                 pub let value: u32
                 invariant { self.value <= 1000 }
-                pub fun addOne(self) -> u32 spec { ensures result <= 101 } { self.value + 1 }
+                pub fun addOne() -> u32 spec { ensures result <= 101 } { self.value + 1 }
             }
             """
         let rTight = Verifier.verify(Checker.check(try Parser.parse(tight)))
@@ -193,7 +193,7 @@ struct FnReceiptCacheTests {
             mod test.rt43_inv_self_good
             pub struct Box {
                 let v: u64
-                pub fun limit(self) -> u64 spec { effects no_alloc, no_recursion } { 10 }
+                pub fun limit() -> u64 spec { effects no_alloc, no_recursion } { 10 }
                 invariant { self.v < self.limit() }
                 pub fun get() -> u64 spec { ensures result < 10 } { self.v }
             }
@@ -202,7 +202,7 @@ struct FnReceiptCacheTests {
             mod test.rt43_inv_self_bad
             pub struct Box {
                 let v: u64
-                pub fun limit(self) -> u64 spec { effects no_alloc, no_recursion } { 99 }
+                pub fun limit() -> u64 spec { effects no_alloc, no_recursion } { 99 }
                 invariant { self.v < self.limit() }
                 pub fun get() -> u64 spec { ensures result < 10 } { self.v }
             }

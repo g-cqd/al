@@ -331,11 +331,11 @@ extension StdlibUITests {
             pub let addr: u64
             pub init(safeAddress addr: u64) { Self(addr: addr) }
             pub init(unsafeAddress addr: u64) spec { effects unsafe, no_alloc, no_recursion } { Self(addr: addr) }
-            pub fun detonate(self) -> u64 spec { effects unsafe, no_alloc, no_recursion } {
+            pub fun detonate() -> u64 spec { effects unsafe, no_alloc, no_recursion } {
                 unsafe { UnsafeRawBuffer.store<u8>(self.addr, at: 0, 0x41) }
                 0
             }
-            pub fun rawWrite(_ addr: u64) -> u64 spec { effects unsafe, no_alloc, no_recursion } {
+            pub static fun rawWrite(_ addr: u64) -> u64 spec { effects unsafe, no_alloc, no_recursion } {
                 unsafe { UnsafeRawBuffer.store<u8>(addr, at: 0, 0x41) }
                 0
             }

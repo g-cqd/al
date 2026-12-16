@@ -39,7 +39,7 @@ struct StaticConstantTests {
             pub static let maxChannel: u8 = 255
             pub static let red: Color = Color(r: maxChannel, g: 0, b: 0)
             pub static let half: u8 = maxChannel / 2
-            pub fun isRed(self) -> bool
+            pub fun isRed() -> bool
             spec {
                 ensures result == (self.r == 255 && self.g == 0)
             } {
@@ -51,7 +51,7 @@ struct StaticConstantTests {
             pub let scale: u32
             pub static let limit: u32 = 100
             pub static let base: Theme = Theme(accent: Point(x: 3, y: 4), scale: limit)
-            pub fun ownLimit() -> u32
+            pub static fun ownLimit() -> u32
             spec {
                 ensures result == 100
             } {

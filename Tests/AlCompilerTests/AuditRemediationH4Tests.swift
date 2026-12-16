@@ -207,11 +207,11 @@ struct AuditRemediationH4Tests {
             proven mod test.vell_sslh
             pub struct Box {
                 pub var v: u32
-                pub fun peek(self) -> u32
+                pub fun peek() -> u32
                 spec { effects no_alloc, no_recursion; ensures result == self.v } {
                     self.v
                 }
-                pub fun set_v(mut self, _ x: u32)
+                pub mutating fun set_v(_ x: u32)
                 spec { effects no_alloc, no_recursion } {
                     self.v = x
                 }

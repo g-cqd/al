@@ -33,7 +33,7 @@ pub struct Span<T> {
     pub native "intrinsic" static fun allocate(count: usize) -> Span<T>
 
     /// Releases a heap span obtained from `Span<T>.allocate(count:)` in the same function.
-    pub native "intrinsic" fun deallocate(self)
+    pub native "intrinsic" fun deallocate()
 }
 
 /// Low-level owned raw-memory and pointer intrinsics backing linear containers and FFI bridges.

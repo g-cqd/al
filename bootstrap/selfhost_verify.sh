@@ -223,6 +223,11 @@ echo "=== [Family 1 Slice P2] al_pure_2 rejects invalid receiver and computed-pr
 for bad in \
   'pub static fun bad() -> i64 { self.v }' \
   'pub static fun bad(self) -> i64 { 1 }' \
+  'pub fun bad(self) -> i64 { 1 }' \
+  'pub fun bad(mut self) { self.v = 1 }' \
+  'pub fun bad(move self) -> i64 { self.v }' \
+  'pub fun bad(mut x: i64) { }' \
+  'pub fun bad(move x: i64) { }' \
   'pub mutating init(v: i64) { self.v = v }' \
   'pub mutating fun bad(mut self) { self.v = 1 }' \
   'pub consuming fun bad(self) -> i64 { self.v }' \
@@ -253,7 +258,7 @@ pub struct C {
 pub fun addInto(_ t: inout i64, _ d: i64) { t = t +% d }
 pub fun sw(_ a: inout i64, _ b: inout i64) { a = b }
 pub fun eat(_ c: consuming C) -> i64 { c.v }
-pub fun put(mut s: Span<u32>, _ x: u32) { s[0] = x }
+pub fun put(s: inout Span<u32>, _ x: u32) { s[0] = x }
 pub linear struct L {
     pub var v: i64
     pub consuming fun close() -> i64 { self.v }
@@ -261,7 +266,7 @@ pub linear struct L {
 pub fun eatL(_ l: consuming L) -> i64 { l.close() }
 pub fun f(_ p: i64, _ q: borrowing C) -> i64 {'
 while IFS= read -r bad; do
-  printf '%s\n%b\n    0\n}\npub fun put2(mut a: Span<u32>, mut b: Span<u32>) { a[0] = b[0] }\npub fun main() -> i32 { 0 }\n' "$OWN_PRELUDE" "$bad" > "$TMP/f1own.al"
+  printf '%s\n%b\n    0\n}\npub fun put2(a: inout Span<u32>, b: inout Span<u32>) { a[0] = b[0] }\npub fun main() -> i32 { 0 }\n' "$OWN_PRELUDE" "$bad" > "$TMP/f1own.al"
   if "$TMP/al_pure_2" run "$TMP/f1own.al" >/dev/null 2>&1; then
     echo "FAIL: al_pure_2 accepted an ownership violation: $bad" >&2
     exit 1
@@ -280,8 +285,10 @@ done <<'OWNBAD'
     var c: C = C(v: 1)\n    let a: i64 = eat(consume c)\n    let b: i64 = c.v
     var c: C = C(v: 1)\n    if p > 0 { let a: i64 = eat(consume c) }\n    let b: i64 = c.read()
     var c: C = C(v: 1)\n    for i in 0..3 { let a: i64 = eat(consume c) }
-    var s: Span<u32> = Span<u32>(stack: 4)\n    put2(mut s, mut s)
+    var s: Span<u32> = Span<u32>(stack: 4)\n    put2(inout s, inout s)
     undefinedThing = 3
+    var x: i64 = 1\n    addInto(mut x, 1)
+    var c: C = C(v: 1)\n    let a: i64 = eat(move c)
     let y: i64 = undefinedThing
     let y: i64 = notDefinedFn(3)
     let k: i32 = 3\n    let z: i32 = k.nope
@@ -299,7 +306,7 @@ done <<'OWNBAD'
     let l: L = L(v: 1)\n    if p > 0 { return 3 }\n    let a: i64 = l.close()
 OWNBAD
 while IFS= read -r good; do
-  printf '%s\n%b\n    0\n}\npub fun put2(mut a: Span<u32>, mut b: Span<u32>) { a[0] = b[0] }\npub fun main() -> i32 { 0 }\n' "$OWN_PRELUDE" "$good" > "$TMP/f1own.al"
+  printf '%s\n%b\n    0\n}\npub fun put2(a: inout Span<u32>, b: inout Span<u32>) { a[0] = b[0] }\npub fun main() -> i32 { 0 }\n' "$OWN_PRELUDE" "$good" > "$TMP/f1own.al"
   if ! "$TMP/al_pure_2" run "$TMP/f1own.al" >/dev/null 2>&1; then
     echo "FAIL: al_pure_2 rejected valid ownership: $good" >&2
     exit 1
@@ -309,7 +316,7 @@ done <<'OWNGOOD'
     var c: C = C(v: 1)\n    c.bump()\n    c.v = 5\n    let a: i64 = eat(consume c)\n    c = C(v: 2)\n    let b: i64 = c.read()
     var c: C = C(v: 1)\n    if p > 0 { let a: i64 = eat(consume c) } else { let b: i64 = eat(consume c) }
     var a: i64 = 1\n    var b: i64 = 2\n    sw(inout a, inout b)
-    var s: Span<u32> = Span<u32>(stack: 4)\n    put(mut s, s[1])
+    var s: Span<u32> = Span<u32>(stack: 4)\n    put(inout s, s[1])
     var c: C = C(v: 1)\n    addInto(inout c.v, 2)\n    let l: L = L(v: c.v)\n    let a: i64 = l.close()
     let l: L = L(v: 1)\n    let u: L = l\n    let a: i64 = eatL(consume u)
     let l: L = L(v: 1)\n    if p > 0 { return l.close() }\n    let a: i64 = l.close()

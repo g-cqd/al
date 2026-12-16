@@ -49,7 +49,7 @@ pub fun Chip(
     styled.border(selected ? 0xFFFF_FF44 : theme.cardBorder, width: 1.0)
 }
 
-/// Collapsible SwiftUI `DisclosureGroup` accordion (`DisclosureGroup("Details", mut open, theme: t) { ... }`).
+/// Collapsible SwiftUI `DisclosureGroup` accordion (`DisclosureGroup("Details", inout open, theme: t) { ... }`).
 pub fun DisclosureGroup(
     _ title: Str,
     isExpanded: inout bool,

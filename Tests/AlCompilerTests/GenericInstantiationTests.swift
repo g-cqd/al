@@ -18,7 +18,7 @@ struct GenericInstantiationTests {
         }
         pub struct Good: Clamp {
             pub let pad: u8
-            pub fun clamp(_ x: u32) -> u32
+            pub static fun clamp(_ x: u32) -> u32
             spec {
                 ensures result <= LIMIT
             } {
@@ -180,7 +180,7 @@ struct GenericInstantiationTests {
             }
             pub struct Runner {
                 pub let id: u64
-                pub fun run(self, _ m: some Measurable) -> u64 { m.measure() }
+                pub fun run(_ m: some Measurable) -> u64 { m.measure() }
             }
             """
         let rock =
@@ -209,7 +209,7 @@ struct GenericInstantiationTests {
             pub protocol Measurable { fun measure() -> u64 }
             pub enum Mode {
                 case a
-                pub fun run(self, _ m: some Measurable) -> u64 { m.measure() }
+                pub fun run(_ m: some Measurable) -> u64 { m.measure() }
             }
             """
         let enumDiags = Checker.check(try Parser.parse(onEnum)).diagnostics.map(\.message)
@@ -245,7 +245,7 @@ struct GenericInstantiationTests {
             pub protocol Measurable { fun measure() -> u64 }
             pub enum Mode { case a }
             extend Mode {
-                pub fun run(self, _ m: some Measurable) -> u64 { m.measure() }
+                pub fun run(_ m: some Measurable) -> u64 { m.measure() }
             }
             """
         let diags = Checker.check(try Parser.parse(onEnum)).diagnostics.map(\.message)

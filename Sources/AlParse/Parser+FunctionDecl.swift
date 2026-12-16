@@ -1,6 +1,12 @@
 internal import AlLex
 
 extension Parser {
+    /// `operator fun ...` and `subscript(...)` keep an explicit `self` parameter.
+    func isOperatorOrSubscript(at index: Int) -> Bool {
+        let token = lex.tokens[index]
+        return token.kind == .ident && ["operator", "subscript"].contains(text(token))
+    }
+
     mutating func isCallableIntroducer() -> Bool {
         current.kind == .kwFun || isIdent("operator") || isIdent("subscript") || isInitializerIntroducer()
     }
@@ -49,7 +55,7 @@ extension Parser {
         let rawName = try parseCallableHeaderName()
         let generics = try parseGenericParams()
         try expect(.lParen, "'('")
-        let (parsed, firstParam) = try parseParamList()
+        let (parsed, firstParam) = try parseParamList(explicitSelfAllowed: isOperatorOrSubscript(at: startTok))
         var params = parsed
         try synthesizeImplicitSelfIfNeeded(rawName: rawName, mods: mods, params: &params, offset: startTok)
         let name = Self.canonicalCallableName(rawName, params: params)
@@ -112,7 +118,11 @@ extension Parser {
 
     /// Parses `params ')'` (the `(` is consumed) and where the first parameter sits in the token stream, which the
     /// Family 1 migration needs to remove a legacy explicit `self`.
-    mutating func parseParamList() throws(ParseError) -> (params: [ParamDecl], first: FirstParamTokens) {
+    mutating func parseParamList(explicitSelfAllowed allowed: Bool = false) throws(ParseError)
+        -> (params: [ParamDecl], first: FirstParamTokens)
+    {
+        explicitSelfAllowed = allowed
+        defer { explicitSelfAllowed = false }
         var params: [ParamDecl] = []
         var first = FirstParamTokens(start: cursor, end: cursor, next: nil)
         lastSelfParamWord = nil
@@ -144,6 +154,25 @@ extension Parser {
         return try parseFunctionDecl(mods: mods)
     }
 
+    /// Strict Family 1: a mode before the parameter name, or an explicit `self` parameter, is an error.
+    func rejectLegacyParameterForm(prefixWord: String?, modeStart: Int) throws(ParseError) {
+        guard strictFamily1 else { return }
+        if prefixWord != nil, !isIdent("self") {
+            throw ParseError(
+                message: "write a parameter mode after the colon: 'name: inout T' / 'name: consuming T'",
+                offset: lex.tokens[modeStart].offset
+            )
+        }
+        if isIdent("self"), !explicitSelfAllowed {
+            throw ParseError(
+                message:
+                    "a method receives 'self' implicitly: remove this parameter "
+                    + "(write 'mutating fun' or 'consuming fun' for a mutating or consuming receiver)",
+                offset: current.offset
+            )
+        }
+    }
+
     mutating func parseParam() throws(ParseError) -> ParamDecl {
         var isGhost = false
         if isIdent("ghost") {
@@ -153,6 +182,7 @@ extension Parser {
         let modeStart = cursor
         var mode = parseParamMode()
         let prefixWord = cursor > modeStart ? legacyPrefixMode(at: modeStart) : nil
+        try rejectLegacyParameterForm(prefixWord: prefixWord, modeStart: modeStart)
         if isIdent("self") {
             lastSelfParamWord = prefixWord
             advance()

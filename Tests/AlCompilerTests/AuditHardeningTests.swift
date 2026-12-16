@@ -14,11 +14,11 @@ struct AuditHardeningTests {
         let badRetSrc = """
             safe mod test.proto_bad_ret
             pub protocol Renderable {
-                fun area(self) -> u64
+                fun area() -> u64
             }
             pub struct Box: Renderable {
                 pub let w: u32
-                pub fun area(self) -> u32 { self.w }
+                pub fun area() -> u32 { self.w }
             }
             """
         let badRet = Checker.check(try Parser.parse(badRetSrc))
@@ -27,11 +27,11 @@ struct AuditHardeningTests {
         let badParamSrc = """
             safe mod test.proto_bad_param
             pub protocol Insettable {
-                fun inset(self, _ amount: f32) -> Self
+                fun inset(_ amount: f32) -> Self
             }
             pub struct Rect: Insettable {
                 pub let pad: u32
-                pub fun inset(self, _ amount: u32) -> Rect { Rect(pad: amount) }
+                pub fun inset(_ amount: u32) -> Rect { Rect(pad: amount) }
             }
             """
         let badParam = Checker.check(try Parser.parse(badParamSrc))
@@ -40,11 +40,11 @@ struct AuditHardeningTests {
         let goodSrc = """
             safe mod test.proto_good
             pub protocol Insettable {
-                fun inset(self, _ amount: u32) -> Self
+                fun inset(_ amount: u32) -> Self
             }
             pub struct Rect: Insettable {
                 pub let pad: u32
-                pub fun inset(self, _ amount: u32) -> Rect { Rect(pad: self.pad +% amount) }
+                pub fun inset(_ amount: u32) -> Rect { Rect(pad: self.pad +% amount) }
             }
             """
         let good = Checker.check(try Parser.parse(goodSrc))

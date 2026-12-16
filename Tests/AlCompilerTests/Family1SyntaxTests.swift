@@ -200,7 +200,7 @@ struct Family1SyntaxTests {
         )
         #expect(
             parseError("mod p\npub struct S { pub static fun f(self) {} }\n")
-                .contains("cannot take 'self'")
+                .contains("'self'")
         )
         #expect(
             parseError("mod p\npub struct S { pub static var x: u8 = 1 }\n")
