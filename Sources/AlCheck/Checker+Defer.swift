@@ -115,6 +115,10 @@ extension Checker {
         defer { if ctx.deferState.depth > 0 { ctx.deferState.loopDepth -= 1 } }
         switch stmt {
             case .forRange(let loop):
+                // Bounds are `usize`: a negative literal would wrap to ~2^64 and run nothing.
+                for bound in [loop.start, loop.end] where isNegativeIntLiteral(bound) {
+                    ctx.error("for-range bound cannot be negative: bounds are 'usize'")
+                }
                 _ = checkExpr(loop.start, ctx: &ctx)
                 if checkExpr(loop.end, ctx: &ctx).isSecret {
                     ctx.error("secret value cannot control loop bound (timing side-channel)")
@@ -133,6 +137,15 @@ extension Checker {
                 checkLoopBodyLinearSafety(loop.body, loopCond: loop.cond, ctx: &ctx)
             default:
                 break
+        }
+    }
+
+    static func isNegativeIntLiteral(_ expr: Expr) -> Bool {
+        switch expr {
+            case .intLit(let v): v < 0
+            case .unary(.neg, .intLit(let v)): v > 0
+            case .unary(.neg, .cast(.intLit(let v), _)), .cast(.unary(.neg, .intLit(let v)), _): v > 0
+            default: false
         }
     }
 

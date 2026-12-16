@@ -61,4 +61,23 @@ struct ForRangeNarrowBoundTests {
         #expect(ir.contains("icmp slt i32"))
         #expect(try LLVMOrcSession.runMain(checked: checked) == 0)
     }
+
+    @Test("A negative literal bound is a check error, not a silently empty loop")
+    func negativeLiteralBoundIsRejected() throws {
+        for range in ["-3..3", "-3..=3", "0..-1"] {
+            let src = """
+                mod test.loop_negative_literal
+                pub fun main() -> i32 {
+                    var acc: i32 = 0
+                    for _i in \(range) { acc = acc + 1 }
+                    acc
+                }
+                """
+            let checked = Checker.check(try Parser.parse(src))
+            #expect(
+                checked.diagnostics.contains { $0.message.contains("for-range bound cannot be negative") },
+                "\(range): \(checked.diagnostics)"
+            )
+        }
+    }
 }
