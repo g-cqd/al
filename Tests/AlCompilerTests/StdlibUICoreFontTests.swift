@@ -6,7 +6,7 @@ import AlVerify
 import Foundation
 import Testing
 
-@Suite("stdlib/ui: CoreFont RT-17 Hardening, Single-Type Modules & Concentric Corner Propagation")
+@Suite("stdlib/ui: CoreFont RT-17 Hardening, Single-Type Modules & U1 Transitions")
 struct StdlibUICoreFontTests {
     private static let repoRoot: URL = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent()
@@ -24,10 +24,19 @@ struct StdlibUICoreFontTests {
         "stdlib/ui/font_draw.al",
         "stdlib/ui/utf8_decoder.al",
         "stdlib/ui/signed_distance.al",
-        "stdlib/ui/undo_history.al"
+        "stdlib/ui/undo_history.al",
+        "stdlib/ui/transition_identity.al",
+        "stdlib/ui/transition_shape.al",
+        "stdlib/ui/symbol_transition.al"
     ]
 
-    @Test("All split single-primary-type stdlib/ui modules pass strict AlLinter, Checker, and FormalSAT Verifier")
+    private static let u1TransitionModules: [String] = [
+        "stdlib/ui/transition_identity.al",
+        "stdlib/ui/transition_shape.al",
+        "stdlib/ui/symbol_transition.al"
+    ]
+
+    @Test("All split single-primary-type & U1 stdlib/ui modules pass strict AlLinter, Checker, and FormalSAT Verifier")
     func testSplitUIModulesClean() throws {
         for rel in Self.splitUIModules {
             let path = Self.repoRoot.appendingPathComponent(rel).path
@@ -39,6 +48,21 @@ struct StdlibUICoreFontTests {
             #expect(checked.isValid, "\(rel) check failed: \(checked.diagnostics)")
             let report = Verifier.verify(checked)
             #expect(report.allProven, "\(rel) verify failed: \(report.receipts.filter { $0.status != .proven })")
+        }
+    }
+
+    @Test("U1 symbol- & shape-aware transition suites pass headless execution")
+    func testU1TransitionSuitesPass() throws {
+        for rel in Self.u1TransitionModules {
+            let path = Self.repoRoot.appendingPathComponent(rel).path
+            let source = try String(contentsOfFile: path, encoding: .utf8)
+            let checked = Checker.check(ModuleLoader.resolve(try Parser.parse(source), filePath: path))
+            #expect(checked.isValid, "\(rel) check failed: \(checked.diagnostics)")
+            let outcomes = try AlTestRunner.runTests(checked)
+            #expect(!outcomes.isEmpty, "\(rel) must contain at least one test")
+            for outcome in outcomes {
+                #expect(outcome.passed, "\(rel) test '\(outcome.name)' failed")
+            }
         }
     }
 
