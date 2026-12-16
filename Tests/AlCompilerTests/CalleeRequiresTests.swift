@@ -2,6 +2,7 @@ internal import AlCheck
 internal import AlEmitLLVM
 internal import AlParse
 internal import AlVerify
+internal import Foundation
 internal import Testing
 
 @Suite("Callee `requires` at unverified call sites (run-time trap, verify error, unsafe blocks)")

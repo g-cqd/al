@@ -434,10 +434,16 @@ extension Verifier {
     }
 
     /// The first callee of `req.fn`, as resolved by the type checker, that declares a `requires`.
-    private static func calleeWithRequires(_ req: VerifyRequest) -> String? {
-        req.resolvedCallees.sorted()
+    ///
+    /// For an `effects unsafe` function only calls outside its `unsafe { }` blocks count: the blocks are the
+    /// trust boundary, and calls inside them are trapped at run time instead.
+    private static func calleeWithRequires(_ req: VerifyRequest, outsideUnsafeBlocksOnly: Bool) -> String? {
+        let visible: Set<String>? = outsideUnsafeBlocksOnly ? callNamesOutsideUnsafeBlocks(in: req.fn.body) : nil
+        return req.resolvedCallees.sorted()
             .first { callee in
-                !(req.fnTable[callee]?.decl.spec?.requires.isEmpty ?? true)
+                guard !(req.fnTable[callee]?.decl.spec?.requires.isEmpty ?? true) else { return false }
+                guard let visible else { return true }
+                return visible.contains(String(callee.split(separator: ".").last ?? Substring(callee)))
             }
     }
 
