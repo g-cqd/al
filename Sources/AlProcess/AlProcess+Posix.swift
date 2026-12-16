@@ -95,8 +95,20 @@ internal import Foundation
             return PipePair(outRead: outP[0], outWrite: outP[1], errRead: errP[0], errWrite: errP[1])
         }
 
-        private static func makeFileActions(pipes: PipePair, devNull: Int32) -> posix_spawn_file_actions_t? {
-            var actions: posix_spawn_file_actions_t?
+        #if canImport(Darwin)
+            private typealias SpawnFileActions = posix_spawn_file_actions_t?
+            private typealias SpawnAttr = posix_spawnattr_t?
+            private static func emptyFileActions() -> SpawnFileActions { nil }
+            private static func emptySpawnAttr() -> SpawnAttr { nil }
+        #else
+            private typealias SpawnFileActions = posix_spawn_file_actions_t
+            private typealias SpawnAttr = posix_spawnattr_t
+            private static func emptyFileActions() -> SpawnFileActions { posix_spawn_file_actions_t() }
+            private static func emptySpawnAttr() -> SpawnAttr { posix_spawnattr_t() }
+        #endif
+
+        private static func makeFileActions(pipes: PipePair, devNull: Int32) -> SpawnFileActions {
+            var actions = emptyFileActions()
             posix_spawn_file_actions_init(&actions)
             if devNull >= 0 { posix_spawn_file_actions_adddup2(&actions, devNull, STDIN_FILENO) }
             wireStream(
@@ -122,7 +134,7 @@ internal import Foundation
             writeFD: Int32,
             targetFD: Int32,
             devNull: Int32,
-            into actions: inout posix_spawn_file_actions_t?
+            into actions: inout SpawnFileActions
         ) {
             if writeFD >= 0 {
                 posix_spawn_file_actions_adddup2(&actions, writeFD, targetFD)
@@ -133,8 +145,8 @@ internal import Foundation
             }
         }
 
-        private static func makeSpawnAttr() -> posix_spawnattr_t? {
-            var attr: posix_spawnattr_t?
+        private static func makeSpawnAttr() -> SpawnAttr {
+            var attr = emptySpawnAttr()
             posix_spawnattr_init(&attr)
             var flags: Int16 = Int16(POSIX_SPAWN_SETPGROUP)
             #if os(macOS)

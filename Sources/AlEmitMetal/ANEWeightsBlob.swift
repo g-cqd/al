@@ -23,7 +23,6 @@ public struct ANEWeightsBlob: Sendable, Equatable {
     private static let float16DataTypeTag: UInt32 = 2
     private static let headerTableOffset = 64
     private static let headerStride = 64
-    private static let dataAlignment = 4096
 
     public let bytes: Data
     private let headerOffsets: [String: UInt64]

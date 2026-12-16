@@ -54,21 +54,6 @@ struct CFGBuilder {
         return defEnd
     }
 
-    mutating func lowerBlockNoDefer(_ block: BlockExpr, from start: Int) -> Int? {
-        var cur: Int? = start
-        for stmt in block.statements {
-            guard let c = cur else { break }
-            cur = lowerStmt(stmt, in: c)
-        }
-        if let c = cur, let expr = block.trailingExpr {
-            blocks[c].trailingExpr = expr
-            if containsTry(expr) {
-                emitDefers(from: c, isError: true, to: catchStack.last ?? errorExit)
-            }
-        }
-        return cur
-    }
-
     mutating func lowerBlock(_ block: BlockExpr, from start: Int) -> Int? {
         deferScopes.append([])
         defer { _ = deferScopes.popLast() }

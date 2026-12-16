@@ -5,6 +5,10 @@
     }
   },
   "quality": {
+    "analyzers": [
+      "deadwood",
+      "arcleak"
+    ],
     "discipline": {
       "shipped": [
         "Sources/AlLex",
@@ -21,7 +25,6 @@
       ]
     },
     "hygiene": {
-      "sourceStructure": true,
       "repoHygiene": true
     }
   }

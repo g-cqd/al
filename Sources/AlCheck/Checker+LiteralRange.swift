@@ -188,7 +188,12 @@ extension Checker {
     static func checkUntypedBindingLiteral(_ val: Expr, name: String, ctx: inout FunctionContext) {
         guard !hasDefiniteType(val) else { return }
         let retTy = ctx.fnSigs[ctx.fnName]?.returnType
-        let target: AlType = (retTy?.unwrappedSecret.isInt == true) ? retTy! : .i32
+        let target: AlType =
+            if let retTy, retTy.unwrappedSecret.isInt {
+                retTy
+            } else {
+                .i32
+            }
         checkLiteralFits(val, as: target, what: "binding '\(name)'", ctx: &ctx)
     }
 

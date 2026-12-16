@@ -182,10 +182,6 @@ enum DeclarationSafety {
         }
     }
 
-    static func containsSpan(_ type: TypeExpr) -> Bool {
-        containsNonEscapable(type, localStructs: [])
-    }
-
     static func containsNonEscapable(_ type: TypeExpr, localStructs: Set<String>) -> Bool {
         switch type {
             case .named(let name, let args):

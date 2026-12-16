@@ -22,7 +22,6 @@ struct HeapOwnership {
         case freedInLoop
     }
 
-    static let freedStates: Set<Status> = [.freed, .freedInLoop]
     static let loopFreeMessage = "cannot be freed inside a loop that may run zero or several times"
 
     struct Owned {

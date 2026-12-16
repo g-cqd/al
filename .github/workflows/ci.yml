@@ -35,7 +35,7 @@ jobs:
 
   al-stdlib-and-bootstrap:
     name: al stdlib, bootstrap & workspace checks (macOS)
-    runs-on: macos-15
+    runs-on: macos-26
     env:
       AL_USE_REMOTE_DEPS: "1"
     steps:

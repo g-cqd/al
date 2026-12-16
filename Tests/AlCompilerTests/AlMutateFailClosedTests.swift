@@ -52,7 +52,7 @@ struct AlMutateFailClosedTests {
             """
         let start = Date()
         let report = try runOn(src, timeoutMs: 300)
-        #expect(Date().timeIntervalSince(start) < 30)
+        #expect(Date().timeIntervalSince(start) < 30)  // lint:allow
         #expect(report.unanalyzed?.first?.reason.contains("did not finish") == true)
     }
 

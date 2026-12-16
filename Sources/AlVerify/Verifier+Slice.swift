@@ -408,23 +408,4 @@ extension Verifier {
         }
         return ctx.havoc(hint, prefix: "unknown_member")
     }
-
-    static func scanIdentifiers(in expr: String) -> [String] {
-        var out: [String] = []
-        let utf8 = expr.utf8
-        var idx = utf8.startIndex
-        let end = utf8.endIndex
-        while idx < end {
-            if isIdentByte(utf8[idx]) {
-                let start = idx
-                repeat {
-                    idx = utf8.index(after: idx)
-                } while idx < end && isIdentByte(utf8[idx])
-                out.append(String(decoding: utf8[start ..< idx], as: UTF8.self))
-            } else {
-                idx = utf8.index(after: idx)
-            }
-        }
-        return out
-    }
 }

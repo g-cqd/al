@@ -197,8 +197,12 @@ extension Lexer {
             let lastIdx = chunkCount - 1
             let lastCount = plan.slots[lastIdx].tokCount
             let lastNonEOF = max(0, lastCount - 1)
-            let lastEOF =
-                (lastCount > 0 && plan.slots[lastIdx].ptr != nil) ? plan.slots[lastIdx].ptr![lastCount - 1] : 0
+            let lastEOF: UInt64 =
+                if lastCount > 0, let ptr = plan.slots[lastIdx].ptr {
+                    ptr[lastCount - 1]
+                } else {
+                    0
+                }
             let eofFlags = (AlLexContracts.unpackTokenFlags(lastEOF) & 1) | (lastNonEOF == 0 ? 1 : 0)
             let eofWord = AlLexContracts.packTokenWord(
                 kind: 0,

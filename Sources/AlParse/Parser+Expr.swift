@@ -62,41 +62,6 @@ extension Parser {
         }
     }
 
-    private mutating func parseUnary() throws(ParseError) -> Expr {
-        switch current.kind {
-            case .minus:
-                advance()
-                return .unary(.neg, try parseUnary())
-            case .bang:
-                advance()
-                return .unary(.not, try parseUnary())
-            case .tilde:
-                advance()
-                return .unary(.bitNot, try parseUnary())
-            case .kwMut:
-                advance()
-                return .mutExpr(try parseUnary())
-            default:
-                if isIdent("inout") {
-                    advance()
-                    return .mutExpr(try parseUnary())
-                }
-                if isIdent("move") || isIdent("consume") {
-                    advance()
-                    return .moveExpr(try parseUnary())
-                }
-                if isIdent("await") {
-                    advance()
-                    return .awaitExpr(try parseUnary())
-                }
-                if isIdent("try") {
-                    advance()
-                    return .tryExpr(try parseUnary())
-                }
-                return try parsePostfix()
-        }
-    }
-
     mutating func parsePostfix() throws(ParseError) -> Expr {
         let base = try parsePrimary()
         return try parsePostfixSuffix(startingWith: base)
@@ -484,28 +449,6 @@ extension Parser {
         }
         if let small = value.int64Value { return .intLit(small) }
         return .bigIntLit(value)
-    }
-
-    /// Pattern literals stay 64-bit: a pattern above `Int64.max` keeps its two's complement bit pattern.
-    private func parseIntLiteral(_ raw: String, offset: Int) throws(ParseError) -> Int64 {
-        let clean = raw.replacing("_", with: "")
-        if clean.hasPrefix("0x") || clean.hasPrefix("0X") {
-            guard let u = UInt64(clean.dropFirst(2), radix: 16) else {
-                throw ParseError(message: "integer literal '\(raw)' overflows 64-bit range", offset: offset)
-            }
-            return Int64(bitPattern: u)
-        }
-        if clean.hasPrefix("0b") || clean.hasPrefix("0B") {
-            guard let u = UInt64(clean.dropFirst(2), radix: 2) else {
-                throw ParseError(message: "integer literal '\(raw)' overflows 64-bit range", offset: offset)
-            }
-            return Int64(bitPattern: u)
-        }
-        if let signed = Int64(clean) { return signed }
-        guard let u = UInt64(clean) else {
-            throw ParseError(message: "integer literal '\(raw)' overflows 64-bit range", offset: offset)
-        }
-        return Int64(bitPattern: u)
     }
 
     private func decodeCharLiteral(_ raw: String) -> UInt8 {

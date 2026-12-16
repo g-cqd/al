@@ -111,56 +111,6 @@ extension LLVMEmitter {
         }
     }
 
-    private static func blockHasRuntimeCall(_ block: BlockExpr) -> Bool {
-        func exprUsesRuntime(_ expr: Expr) -> Bool {
-            switch expr {
-                case .call:
-                    return true
-                case .member(let base, _): return exprUsesRuntime(base)
-                case .unary(_, let inner), .cast(let inner, _), .awaitExpr(let inner),
-                    .moveExpr(let inner), .mutExpr(let inner), .tryExpr(let inner), .tryPropagate(let inner):
-                    return exprUsesRuntime(inner)
-                case .doCatch(let b, _, let c):
-                    return blockHasRuntimeCall(b) || blockHasRuntimeCall(c)
-                case .binary(_, let lhs, let rhs): return exprUsesRuntime(lhs) || exprUsesRuntime(rhs)
-                case .ifExpr(let cond, let thenB, let elseB):
-                    return exprUsesRuntime(cond) || blockHasRuntimeCall(thenB)
-                        || (elseB.map(blockHasRuntimeCall) ?? false)
-                case .block(let b): return blockHasRuntimeCall(b)
-                default: return false
-            }
-        }
-        for stmt in block.statements {
-            switch stmt {
-                case .asyncLetBind: return true
-                case .ghostBind: break
-                case .letBind(_, _, let value), .varBind(_, _, let value),
-                    .assign(_, _, let value), .memberAssign(_, _, _, let value):
-                    if exprUsesRuntime(value) { return true }
-                case .indexAssign(_, let idx, let value):
-                    if exprUsesRuntime(idx) || exprUsesRuntime(value) { return true }
-                case .returnStmt(let expr): if let expr, exprUsesRuntime(expr) { return true }
-                case .expr(let expr): if exprUsesRuntime(expr) { return true }
-                case .forRange(let loop):
-                    if exprUsesRuntime(loop.start) || exprUsesRuntime(loop.end) || blockHasRuntimeCall(loop.body) {
-                        return true
-                    }
-                case .forIn(let loop):
-                    if exprUsesRuntime(loop.collection) || blockHasRuntimeCall(loop.body) {
-                        return true
-                    }
-                case .forCond(let loop):
-                    if exprUsesRuntime(loop.cond) || blockHasRuntimeCall(loop.body) { return true }
-                case .deferStmt(_, _, let body):
-                    if blockHasRuntimeCall(body) { return true }
-                case .throwStmt(let e):
-                    if exprUsesRuntime(e) { return true }
-                case .breakStmt, .continueStmt: break
-            }
-        }
-        return block.trailingExpr.map(exprUsesRuntime) ?? false
-    }
-
     private static func blockHasLoop(_ block: BlockExpr) -> Bool {
         for stmt in block.statements {
             switch stmt {

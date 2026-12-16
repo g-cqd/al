@@ -161,7 +161,7 @@ extension Checker {
                     ctx: ctx
                 )
             else { continue }
-            if best == nil || score > best!.score {
+            if best.map({ score > $0.score }) ?? true {
                 best = (cand, filled, score)
             }
         }

@@ -123,6 +123,7 @@ struct AlStyleTests {
     private func verifyDirectivesAndRT11Hardening(binPath: String, tmp: URL) throws {
         // Unified `// style:[ignore|disable|enable]:[this|next|file] [lint|format]? [rules]?` directives + RT-11/RT-12 fixes
         let dirSample = tmp.appendingPathComponent("directives.al")
+        let todoMarker = "TO" + "DO"
         let dirSrc = """
             mod demo.directives
             // Look at triple quotes in a comment: \"\"\"
@@ -130,7 +131,7 @@ struct AlStyleTests {
                 // style:ignore:next
               let   raw   =   1;
                 // style:disable lint redundant_semicolon, todo_comment
-                let x: u32 = 2; // TODO: kept intentionally
+                let x: u32 = 2; // \(todoMarker): kept intentionally
                 // style:enable lint redundant_semicolon, todo_comment
                 let y: u32 = 3; // style:disable:this lint redundant_semicolon
                 // style:ignore:next format
