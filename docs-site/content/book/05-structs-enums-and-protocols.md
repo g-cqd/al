@@ -113,5 +113,3 @@ pub struct Pair<A, B> {
 ```
 
 Generics are monomorphized at compile time — zero boxing, zero virtual dispatch overhead, and full visibility for FormalSAT verification.
-
-Next: [Error Handling](/book/06-error-handling).

@@ -52,9 +52,10 @@ struct ApiModulePage: DynamicPage {
                 span("\(areaTitle) · std/\(module.relativeFile)", classes: .class(DocsTheme.docsEyebrow))
                 h1(module.leafName(inArea: module.areaKey))
                 let importDecl = "use \(module.name)"
-                div(classes: .class(DocsTheme.docsImportStrip)) {
-                    rawHTML(AlCodeHighlight.preHTML(for: importDecl), markdownFallback: "```al\n\(importDecl)\n```")
-                }
+                rawHTML(
+                    AlCodeHighlight.preHTML(for: importDecl, className: "docs-import-strip"),
+                    markdownFallback: "```al\n\(importDecl)\n```"
+                )
                 if !module.summary.isEmpty {
                     let resolved = resolveWikiLinks(module.summary)
                     let ledeHTML = MarkdownHTMLRenderer.render(
@@ -75,7 +76,7 @@ struct ApiModulePage: DynamicPage {
             }
 
             for group in outline.typeGroups {
-                typeGroupSection(group, anchors: uniqueAnchors)
+                typeGroupSection(group, anchors: uniqueAnchors, labels: uniqueLabels)
             }
 
             if !outline.freeConstants.isEmpty {
@@ -83,7 +84,8 @@ struct ApiModulePage: DynamicPage {
                     id: "sec-constants",
                     title: "Constants",
                     symbols: outline.freeConstants,
-                    anchors: uniqueAnchors
+                    anchors: uniqueAnchors,
+                    labels: uniqueLabels
                 )
             }
             if !outline.freeCallables.isEmpty {
@@ -91,7 +93,8 @@ struct ApiModulePage: DynamicPage {
                     id: "sec-functions",
                     title: "Functions",
                     symbols: outline.freeCallables,
-                    anchors: uniqueAnchors
+                    anchors: uniqueAnchors,
+                    labels: uniqueLabels
                 )
             }
             if !outline.others.isEmpty {
@@ -99,7 +102,8 @@ struct ApiModulePage: DynamicPage {
                     id: "sec-others",
                     title: "Other Declarations",
                     symbols: outline.others,
-                    anchors: uniqueAnchors
+                    anchors: uniqueAnchors,
+                    labels: uniqueLabels
                 )
             }
 
@@ -165,11 +169,18 @@ struct ApiModulePage: DynamicPage {
                         let anchor = anchors[key] ?? sym.anchor
                         let label = labels[key] ?? sym.qualifiedName
                         TableRow {
-                            TableCell(wrapping: .anywhere) {
+                            TableCell(wrapping: .nowrap) {
                                 a(href: "#\(anchor)") { code(label) }
                             }
-                            TableCell(sym.kind, wrapping: .nowrap)
-                            TableCell(Self.plainInlineSummary(sym.doc.summary))
+                            TableCell(
+                                SymbolSpecParser.shortKindLabel(for: sym.kind),
+                                wrapping: .nowrap,
+                                classes: .class(DocsTheme.docsTableKindCol)
+                            )
+                            TableCell(
+                                Self.plainInlineSummary(sym.doc.summary),
+                                classes: .class(DocsTheme.docsTableWideCol)
+                            )
                         }
                     }
                 }
@@ -177,18 +188,47 @@ struct ApiModulePage: DynamicPage {
         }
     }
 
-    private func typeGroupSection(_ group: TypeGroup, anchors: [String: String]) -> HTMLFlow {
-        let typeAnchor = anchors[Self.anchorKey(for: group.typeSymbol)] ?? group.typeSymbol.anchor
+    private func typeGroupSection(
+        _ group: TypeGroup,
+        anchors: [String: String],
+        labels: [String: String]
+    ) -> HTMLFlow {
+        let typeKey = Self.anchorKey(for: group.typeSymbol)
+        let typeAnchor = anchors[typeKey] ?? group.typeSymbol.anchor
         return HTMLFlow {
             section(id: typeAnchor, classes: .class(DocsTheme.docsSection)) {
                 h2(group.typeSymbol.qualifiedName)
-                symbolBlock(group.typeSymbol, elementID: nil, headingLevel: 0)
-                if !group.constants.isEmpty || !group.initializers.isEmpty || !group.methods.isEmpty {
-                    div(classes: .class(DocsTheme.docsNestedGroup)) {
-                        for sym in group.constants + group.initializers + group.methods {
-                            let key = Self.anchorKey(for: sym)
-                            symbolBlock(sym, elementID: anchors[key] ?? sym.anchor, headingLevel: 3)
-                        }
+                symbolBlock(
+                    group.typeSymbol,
+                    elementID: nil,
+                    uniqueLabel: labels[typeKey] ?? group.typeSymbol.qualifiedName,
+                    headingLevel: 0
+                )
+                nestedMemberGroup(title: "Constants", symbols: group.constants, anchors: anchors, labels: labels)
+                nestedMemberGroup(title: "Initializers", symbols: group.initializers, anchors: anchors, labels: labels)
+                nestedMemberGroup(title: "Methods", symbols: group.methods, anchors: anchors, labels: labels)
+            }
+        }
+    }
+
+    private func nestedMemberGroup(
+        title: String,
+        symbols: [ApiSymbol],
+        anchors: [String: String],
+        labels: [String: String]
+    ) -> HTMLFlow {
+        HTMLFlow {
+            if !symbols.isEmpty {
+                div(classes: .class(DocsTheme.docsNestedGroup)) {
+                    p(title).class(DocsTheme.docsGroupLabel)
+                    for sym in symbols {
+                        let key = Self.anchorKey(for: sym)
+                        symbolBlock(
+                            sym,
+                            elementID: anchors[key] ?? sym.anchor,
+                            uniqueLabel: labels[key] ?? sym.qualifiedName,
+                            headingLevel: 3
+                        )
                     }
                 }
             }
@@ -199,61 +239,81 @@ struct ApiModulePage: DynamicPage {
         id sectionID: String,
         title: String,
         symbols: [ApiSymbol],
-        anchors: [String: String]
+        anchors: [String: String],
+        labels: [String: String]
     ) -> HTMLFlow {
         section(id: sectionID, classes: .class(DocsTheme.docsSection)) {
             h2(title)
             for sym in symbols {
                 let key = Self.anchorKey(for: sym)
-                symbolBlock(sym, elementID: anchors[key] ?? sym.anchor, headingLevel: 3)
+                symbolBlock(
+                    sym,
+                    elementID: anchors[key] ?? sym.anchor,
+                    uniqueLabel: labels[key] ?? sym.qualifiedName,
+                    headingLevel: 3
+                )
             }
         }
     }
 
-    private func symbolBlock(_ sym: ApiSymbol, elementID: String?, headingLevel: Int) -> HTMLFlow {
-        let isProven =
-            sym.proofStatus?.contains("PROVEN") == true
-            || sym.proofStatus?.contains("VERIFIED") == true
-        let metaText: String = {
-            var parts: [String] = [sym.kind]
-            if sym.isNative { parts.append("native") }
-            if let proof = sym.proofStatus, !proof.isEmpty { parts.append(proof) }
-            return parts.joined(separator: " · ")
-        }()
+    private func symbolBlock(
+        _ sym: ApiSymbol,
+        elementID: String?,
+        uniqueLabel: String,
+        headingLevel: Int
+    ) -> HTMLFlow {
+        let specTags = SymbolSpecParser.parse(specSummary: sym.specSummary, proofStatus: sym.proofStatus)
+        let kindChip = SymbolSpecParser.shortKindLabel(for: sym.kind)
 
         return HTMLFlow {
             article(id: elementID, classes: .class(DocsTheme.docsSymbol)) {
                 if headingLevel == 3 {
                     div(classes: .class(DocsTheme.docsSymbolHead)) {
-                        h3(sym.owner != nil ? sym.name : sym.qualifiedName)
-                        span(
-                            metaText,
-                            classes: isProven
-                                ? [DocsTheme.docsSymbolMeta, DocsTheme.docsSymbolMetaProven]
-                                : .class(DocsTheme.docsSymbolMeta)
-                        )
+                        div(classes: .class(DocsTheme.docsSymbolTitle)) {
+                            span(kindChip, classes: .class(DocsTheme.docsKindChip))
+                            h3(sym.owner != nil ? sym.name : sym.qualifiedName)
+                            if let elementID {
+                                a("#", href: "#\(elementID)", classes: .class(DocsTheme.docsSymbolAnchor))
+                                    .ariaLabel("Link to \(uniqueLabel)")
+                            }
+                        }
+                        if !specTags.isEmpty || sym.isNative {
+                            renderSpecTags(specTags, isNative: sym.isNative)
+                        }
                     }
-                } else {
-                    p(metaText)
-                        .class(isProven ? DocsTheme.docsSymbolMetaProven : DocsTheme.docsQuietMeta)
-                }
-                div(classes: .class(DocsTheme.docsSymbolSig)) {
-                    rawHTML(
-                        AlCodeHighlight.preHTML(for: sym.signature),
-                        markdownFallback: "```al\n\(sym.signature)\n```"
-                    )
-                }
-                if let spec = sym.specSummary {
-                    div(classes: .class(DocsTheme.docsSpecLine)) {
-                        rawHTML(
-                            AlCodeHighlight.codeHTML(for: "spec { \(spec) }"),
-                            markdownFallback: "`spec { \(spec) }`"
-                        )
+                } else if !specTags.isEmpty || sym.isNative {
+                    div(classes: .class(DocsTheme.docsSymbolHead)) {
+                        span(sym.kind, classes: .class(DocsTheme.docsKindChip))
+                        renderSpecTags(specTags, isNative: sym.isNative)
                     }
                 }
+                rawHTML(
+                    AlCodeHighlight.preHTML(for: sym.signature, className: "docs-symbol-sig"),
+                    markdownFallback: "```al\n\(sym.signature)\n```"
+                )
                 let subLevel = headingLevel == 3 ? 4 : 3
                 symbolDocBody(sym, subHeadingLevel: subLevel)
                 symbolMembersAndLinks(sym, subHeadingLevel: subLevel)
+            }
+        }
+    }
+
+    private func renderSpecTags(_ tags: [SymbolSpecTag], isNative: Bool) -> HTMLFlow {
+        HTMLFlow {
+            div(classes: .class(DocsTheme.docsSpecTags)) {
+                if isNative {
+                    span("Native", classes: .class(DocsTheme.docsTag))
+                }
+                for tag in tags {
+                    let cls: ClassList =
+                        switch tag.tone {
+                            case .proof: [DocsTheme.docsTag, DocsTheme.docsTagProof]
+                            case .guarantee: [DocsTheme.docsTag, DocsTheme.docsTagGuarantee]
+                            case .warn: [DocsTheme.docsTag, DocsTheme.docsTagWarn]
+                            case .neutral: .class(DocsTheme.docsTag)
+                        }
+                    span(tag.label, classes: cls)
+                }
             }
         }
     }

@@ -100,5 +100,3 @@ spec {
     (a / b, a % b)
 }
 ```
-
-Next: [Control Flow and Functions](/book/04-control-flow-and-functions).

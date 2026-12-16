@@ -1,173 +1,191 @@
 ---
 title: "A Tour of al"
-summary: "A 10-minute walkthrough of al's syntax, fixed-width types, linear ownership, typed errors, formal proofs, actors, and built-in tests."
+summary: "A gentle walkthrough of al's core building blocks: values, functions, control flow, structs, enums, error handling, contracts, and actors."
 order: 2
 part: "Welcome to al"
 ---
 
-This tour walks through a complete slice of `al` in one sitting. Every example uses current `al` syntax and highlights how `al` blends expressive Swift-inspired ergonomics with zero-overhead systems control and compile-time verification.
+This tour introduces the core building blocks of `al`, starting with simple values and functions and stepping gradually up to structs, error handling, contracts, and actors. Every snippet is valid, runnable `al` code.
 
-## Values, Types & Overflow-Safe Math
+## Values and Types
 
-Bindings are immutable by default (`let`) and explicitly mutable with `var`. All integers are fixed-width (`u8`..`u64`, `i8`..`i64`, `usize`, `isize`) with **checked** arithmetic by default (`+`, `-`, `*`) and explicit **wrapping** operators (`+%`, `-%`, `*%`) when modular math is intentional:
+Use `let` for values that never change and `var` for values you update. Numeric types state their exact bit width (`i32`, `u64`, `f64`), and conversions between widths are always explicit with `as`:
 
 ```al
-mod tour.basics
+mod tour.values
 
-pub fun demo() -> u64 {
-    let port: u16 = 8080
-    var retries: u32 = 3
-    retries += 1
+pub fun computeTotal() -> i32 {
+    let unitPrice: i32 = 15
+    var quantity: i32 = 3
+    quantity += 1
 
-    let hashSeed: u64 = 0x9E37_79B9_7F4A_7C15
-    let mixed: u64 = (hashSeed *% (port as u64)) +% (retries as u64)
-    mixed
+    let subtotal: i32 = unitPrice * quantity
+    subtotal
 }
 ```
 
-Conversions between numeric widths are always explicit with `as` — `al` never silently truncates or sign-extends values.
+Standard arithmetic (`+`, `-`, `*`) checks for overflow by default. When you intentionally want modular wrap-around arithmetic, write `+%`, `-%`, or `*%`.
 
-## Functions, Labels & Implicit Returns
+## Functions and Parameter Labels
 
-Like Swift, parameters can declare an external label (or `_` to omit it at call sites). The final expression of a function body is returned implicitly, and void functions omit `-> void`:
+Parameters can carry an external label for clarity at call sites, or `_` to omit the label. Functions returning nothing omit the return type completely:
 
 ```al
-pub fun clampF32(_ value: f32, lower: f32, upper: f32) -> f32 {
+mod tour.functions
+
+pub fun clamp(_ value: i32, min lower: i32, max upper: i32) -> i32 {
     if value < lower { return lower }
     if value > upper { return upper }
     value
 }
 
-pub fun byteCount(_ data: Span<u8>) -> usize {
-    data.count
+test "clamp stays within bounds" {
+    expect(clamp(-4, min: 0, max: 10) == 0)
+    expect(clamp(7, min: 0, max: 10) == 7)
+    expect(clamp(25, min: 0, max: 10) == 10)
 }
 ```
 
-## Structs, `mut self`, `static let` & Enums
+## Control Flow
 
-`struct` types are value types by default. Methods that mutate fields declare `mut self`, and compile-time constants live on types via `pub static let`:
+`if` conditions do not need parentheses, `for ... in` iterates over integer ranges (`0..n`), and `switch` handles discrete values exhaustively:
 
 ```al
-pub struct Counter {
-    pub static let maxStep: u32 = 100
-    pub var value: u64
+mod tour.control
 
-    pub init(initial: u64 = 0) {
-        Self(value: initial)
+pub fun sumUpTo(_ n: usize) -> usize {
+    var total: usize = 0
+    for i in 0..n {
+        total = total +% i
+    }
+    total
+}
+
+pub fun dayKind(_ day: i32) -> i32 {
+    switch day {
+        case 6 { 0 }
+        case 7 { 0 }
+        default { 1 }
+    }
+}
+```
+
+## Structs and Methods
+
+`struct` types group fields and methods with clean value semantics. Methods that modify fields mark `self` as `mut self`, and shared constants use `pub static let`:
+
+```al
+mod tour.structs
+
+pub struct Counter {
+    pub static let maxValue: u32 = 100
+    pub var value: u32
+
+    pub init(start: u32 = 0) {
+        Self(value: start)
     }
 
-    pub fun add(mut self, _ delta: u32) {
-        let safeDelta: u32 = delta <= Counter.maxStep ? delta : Counter.maxStep
-        self.value = self.value +% (safeDelta as u64)
+    pub fun increment(mut self, by step: u32 = 1) {
+        let next: u32 = self.value +% step
+        self.value = next <= Counter.maxValue ? next : Counter.maxValue
     }
 }
 
-pub enum ParseState {
-    case idle
-    case reading(usize)
+test "counter stops at maxValue" {
+    var c: Counter = Counter(start: 95)
+    c.increment(by: 10)
+    expect(c.value == 100)
+}
+```
+
+## Enums with Associated Values
+
+Enums can carry typed data per case and are matched with `switch`:
+
+```al
+mod tour.enums
+
+pub enum Status {
+    case pending
+    case ready(u32)
     case failed(i32)
 }
-```
 
-## Deterministic Linear Ownership (`linear struct`)
-
-Resources that must never leak — heap arenas, sockets, file descriptors, GPU buffers — are modeled as `linear struct` types. The compiler proves every linear value is consumed exactly once on every path, and automatically synthesizes deterministic LIFO `release(move self)` calls at scope exit:
-
-```al
-pub linear struct ScratchBuffer {
-    let ptr: u64
-    pub let bytes: usize
-
-    pub init(bytes: usize) {
-        let clamped: usize = bytes == 0 ? 64 : bytes
-        let raw: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: clamped as u64) }
-        Self(ptr: raw, bytes: clamped)
-    }
-
-    pub fun release(move self) {
-        if self.ptr != 0 {
-            unsafe { UnsafeRawBuffer.free(self.ptr) }
-        }
+pub fun statusCode(_ status: Status) -> i32 {
+    switch status {
+        case .pending { 0 }
+        case .ready(items) { items as i32 }
+        case .failed(err) { err }
     }
 }
 ```
 
-When a function creates `let buf: ScratchBuffer = ScratchBuffer(bytes: 256)`, `al` automatically inserts `buf.release()` on normal return, early return, and thrown errors — no garbage collector and no forgotten `defer`.
+## Typed Error Handling
 
-## Zero-Cost Typed Error Handling
-
-Functions declare exact error types with `throws(E)` and propagate them with `try` — compiled as tagged returns with zero stack-unwinding overhead:
+Functions that can fail declare their exact error type with `throws(E)`. Callers propagate failures with `try` or recover locally with `do { ... } catch`:
 
 ```al
-pub enum BudgetError {
-    case zeroLimit
-    case exceeded(u64)
+mod tour.errors
+
+pub enum ParseError {
+    case empty
+    case tooLarge(u32)
 }
 
-pub fun allocate(_ amount: u64, limit maxBudget: u64) throws(BudgetError) -> u64 {
-    if maxBudget == 0 { throw .zeroLimit }
-    if amount > maxBudget { throw .exceeded(amount - maxBudget) }
-    maxBudget - amount
+pub fun checkLimit(_ value: u32, max: u32) throws(ParseError) -> u32 {
+    if value == 0 { throw .empty }
+    if value > max { throw .tooLarge(value) }
+    value
 }
 
-pub fun remainingOrZero(_ amount: u64, limit maxBudget: u64) -> u64 {
+pub fun checkedOrDefault(_ value: u32) -> u32 {
     do {
-        try allocate(amount, limit: maxBudget)
+        try checkLimit(value, max: 100)
     } catch _ {
         0
     }
 }
 ```
 
-## Formal Specifications (`spec`)
+## Specifications and Proofs
 
-Attach `spec` contracts directly to functions to mathematically prove absence of overflow, out-of-bounds access, or contract violations across all possible inputs:
+Add a `spec` block whenever you want the compiler's `FormalSAT` verifier to prove preconditions (`requires`) and postconditions (`ensures`) across all inputs:
 
 ```al
 proven mod tour.verified
 
-pub fun percent(_ part: u64, of total: u64) -> u64
+pub fun average(_ a: u32, _ b: u32) -> u32
 spec {
-    requires total > 0 && part <= total && total <= 10_000_000_000
-    ensures  result <= 100
+    requires a <= b
+    ensures  result >= a && result <= b
 } {
-    (part * 100) / total
+    a + ((b - a) / 2)
 }
 ```
 
-## Actors & Structured Concurrency
+You can start writing code in a normal `safe` module and upgrade critical modules to `proven` whenever you want full formal verification.
 
-Data-race freedom is enforced statically through `actor` isolation, `async`/`await`, `async let`, and structured `TaskGroup.run`:
+## A Glimpse of Actors
+
+Shared mutable state across concurrent tasks is protected by `actor` types. Calling an actor from outside uses `await`, and the compiler guarantees exclusive access automatically:
 
 ```al
-pub actor Metrics {
-    var requests: u64
+mod tour.actors
 
-    pub fun record(mut self) -> u64 {
-        self.requests = self.requests +% 1
-        self.requests
+pub actor VisitCounter {
+    var count: u64
+
+    pub fun hit(mut self) -> u64 {
+        self.count = self.count +% 1
+        self.count
     }
 }
 
-pub async fun recordOne() -> u64 {
-    let metrics: Metrics = Metrics(requests: 0)
-    await metrics.record()
+pub async fun recordTwoVisits() -> u64 {
+    let counter: VisitCounter = VisitCounter(count: 0)
+    let _ = await counter.hit()
+    await counter.hit()
 }
 ```
 
-## Built-In Tests & Runnable Doc Examples
-
-Write `suite`/`test` blocks directly in any module and run them via `al test`:
-
-```al
-suite "tour verification" {
-    test "counter clamps delta and percent stays within 0..100" {
-        var c: Counter = Counter(initial: 10)
-        c.add(250)
-        expect(c.value == 110)
-        expect(percent(25, of: 100) == 25)
-    }
-}
-```
-
-Ready to dive deeper? Continue to [Basics and Types](/book/03-basics-and-types).
+Every topic in this tour — types, ownership, errors, formal proofs, actors, SIMD, and packages — has a dedicated chapter ahead.

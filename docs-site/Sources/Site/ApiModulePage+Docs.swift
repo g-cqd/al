@@ -208,16 +208,14 @@ extension ApiModulePage {
                 ) {
                     for m in sym.members {
                         TableRow {
-                            TableCell {
-                                span(m.kind, classes: .class(DocsTheme.docsBadge))
-                            }
-                            TableCell {
+                            TableCell(m.kind, wrapping: .nowrap, classes: .class(DocsTheme.docsTableKindCol))
+                            TableCell(wrapping: .nowrap) {
                                 rawHTML(
                                     AlCodeHighlight.codeHTML(for: m.signature),
                                     markdownFallback: m.signature
                                 )
                             }
-                            TableCell {
+                            TableCell(classes: .class(DocsTheme.docsTableWideCol)) {
                                 if let sum = m.summary, !sum.isEmpty {
                                     let resolved = resolveWikiLinks(sum)
                                     let html = MarkdownHTMLRenderer.render(

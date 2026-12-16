@@ -3,6 +3,8 @@ internal import Esperluette
 extension DocsTheme {
     static var contentSheet: AemiCSS.StyleSheet {
         let provenBg: CSSColor = .colorMix(in: .oklab, .var(ThemeVars.fg), 6, .var(ThemeVars.surface2))
+        let guaranteeBg: CSSColor = .colorMix(in: .oklab, .hex("#059669"), 10, .var(ThemeVars.surface))
+        let guaranteeBorder: CSSColor = .colorMix(in: .oklab, .hex("#059669"), 32, .var(ThemeVars.rule))
         let warnBg: CSSColor = .colorMix(in: .oklab, .hex("#d97706"), 9, .var(ThemeVars.surface))
         let warnBorder: CSSColor = .colorMix(in: .oklab, .hex("#d97706"), 36, .var(ThemeVars.rule))
         return StyleSheet {
@@ -82,18 +84,20 @@ extension DocsTheme {
                 Rule(docsImportStrip) {
                     display(.block)
                     fontFamily(ThemeVars.fontMono)
-                    fontSize(0.82.rem)
-                    padding(0.5.rem, 0.75.rem)
+                    fontSize(0.83.rem)
+                    lineHeight(.unitless(1.5))
+                    padding(0.55.rem, 0.85.rem)
                     borderRadius(8.px)
                     border(1.px, .solid, .var(ThemeVars.rule))
                     background(ThemeVars.surface2)
                     overflowX(.auto)
                     margin(.block, 0.75.rem, 0.85.rem)
-                    Descendant(.element("pre")) {
-                        margin(.zero)
-                        padding(.zero)
-                        border(.zero, .none, .transparent)
+                    Descendant(.element("code")) {
                         background(.transparent)
+                        border(.zero, .none, .transparent)
+                        padding(.zero)
+                        fontSize(1.em)
+                        fontWeight(.regular)
                     }
                 }
                 Rule(docsSection) {
@@ -234,72 +238,130 @@ extension DocsTheme {
                     margin(.block, 0.35.rem, .zero)
                 }
                 Rule(docsNestedGroup) {
-                    padding(.inlineStart, 1.05.rem)
-                    border(.inlineStart, 2.px, .solid, .var(ThemeVars.rule))
-                    margin(.blockStart, 1.25.rem)
+                    margin(.blockStart, 1.5.rem)
+                }
+                Rule(docsGroupLabel) {
+                    fontFamily(ThemeVars.fontMono)
+                    fontSize(0.72.rem)
+                    fontWeight(.semibold)
+                    letterSpacing(0.08.em)
+                    textTransform(.uppercase)
+                    color(ThemeVars.muted)
+                    margin(.block, 1.75.rem, 0.75.rem)
+                    padding(.blockEnd, 0.35.rem)
+                    border(.blockEnd, 1.px, .solid, .var(ThemeVars.rule))
                 }
                 Rule(docsSymbol) {
-                    padding(.block, 1.15.rem, 0.35.rem)
-                    border(.blockStart, 1.px, .solid, .var(ThemeVars.rule))
-                    margin(.blockEnd, 0.9.rem)
-                    FirstChild {
-                        border(.blockStart, .zero, .none, .transparent)
-                        padding(.blockStart, .zero)
-                    }
+                    padding(0.2.rem, .zero, 0.35.rem, 1.rem)
+                    border(.inlineStart, 2.px, .solid, .var(ThemeVars.rule))
+                    margin(.block, 1.4.rem, 1.65.rem)
+                    custom("scroll-margin-top", "5.5rem")
+                }
+                Rule(CSSSelector.compound([.class(docsSymbol), .pseudoClass("target")])) {
+                    borderColor(ThemeVars.fg)
                 }
                 Rule(docsSymbolHead) {
                     display(.flex)
                     flexWrap(.wrap)
-                    alignItems(.baseline)
+                    alignItems(.center)
                     justifyContent(.spaceBetween)
+                    gap(0.5.rem, 0.85.rem)
+                    margin(.blockEnd, 0.65.rem)
+                }
+                Rule(docsSymbolTitle) {
+                    display(.inlineFlex)
+                    alignItems(.center)
                     gap(0.5.rem)
-                    margin(.blockEnd, 0.55.rem)
+                    minWidth(.zero)
                     Descendant(.element("h3")) {
                         fontFamily(ThemeVars.fontMono)
-                        fontSize(1.0.rem)
+                        fontSize(1.04.rem)
                         fontWeight(.semibold)
                         letterSpacing(-0.015.em)
                         color(ThemeVars.fg)
                         margin(.zero)
                     }
                 }
-                Rule(docsSymbolMeta) {
+                Rule(docsSymbolAnchor) {
                     fontFamily(ThemeVars.fontMono)
-                    fontSize(0.73.rem)
+                    fontSize(0.85.rem)
+                    color(ThemeVars.faint)
+                    textDecoration(.none)
+                    Hover { color(ThemeVars.fg) }
+                }
+                Rule(docsKindChip) {
+                    display(.inlineBlock)
+                    fontFamily(ThemeVars.fontMono)
+                    fontSize(0.7.rem)
+                    fontWeight(.semibold)
+                    letterSpacing(0.03.em)
+                    padding(0.12.rem, 0.44.rem)
+                    borderRadius(5.px)
+                    background(ThemeVars.surface2)
+                    border(1.px, .solid, .var(ThemeVars.rule))
                     color(ThemeVars.muted)
                 }
-                Rule(docsSymbolMetaProven) {
+                Rule(docsSpecTags) {
+                    display(.flex)
+                    flexWrap(.wrap)
+                    alignItems(.center)
+                    gap(0.35.rem)
+                }
+                Rule(docsTag) {
+                    display(.inlineBlock)
                     fontFamily(ThemeVars.fontMono)
-                    fontSize(0.73.rem)
+                    fontSize(0.7.rem)
+                    fontWeight(.medium)
+                    padding(0.14.rem, 0.48.rem)
+                    borderRadius(999.px)
+                    border(1.px, .solid, .var(ThemeVars.rule))
+                    background(ThemeVars.surface2)
+                    color(ThemeVars.muted)
+                    whiteSpace(.nowrap)
+                }
+                Rule(docsTagProof) {
+                    background(provenBg)
+                    borderColor(ThemeVars.faint)
+                    color(ThemeVars.fg)
                     fontWeight(.semibold)
+                }
+                Rule(docsTagGuarantee) {
+                    background(guaranteeBg)
+                    borderColor(guaranteeBorder)
+                    color(ThemeVars.fg)
+                }
+                Rule(docsTagWarn) {
+                    background(warnBg)
+                    borderColor(warnBorder)
                     color(ThemeVars.fg)
                 }
                 Rule(docsSymbolSig) {
                     display(.block)
                     fontFamily(ThemeVars.fontMono)
                     fontSize(0.83.rem)
-                    lineHeight(.unitless(1.52))
-                    padding(0.7.rem, 0.9.rem)
+                    lineHeight(.unitless(1.55))
+                    padding(0.72.rem, 0.95.rem)
                     borderRadius(9.px)
                     border(1.px, .solid, .var(ThemeVars.rule))
                     background(ThemeVars.surface2)
                     overflowX(.auto)
-                    margin(.blockEnd, 0.85.rem)
-                    Descendant(.element("pre")) {
-                        margin(.zero)
-                        padding(.zero)
-                        border(.zero, .none, .transparent)
+                    margin(.block, .zero, 0.9.rem)
+                    Descendant(.element("code")) {
                         background(.transparent)
+                        border(.zero, .none, .transparent)
+                        padding(.zero)
+                        fontSize(1.em)
+                        fontWeight(.regular)
                     }
                 }
-                Rule(docsSpecLine) {
+                Rule(docsTableWideCol) {
+                    minWidth(17.rem)
+                }
+                Rule(docsTableKindCol) {
                     fontFamily(ThemeVars.fontMono)
-                    fontSize(0.78.rem)
+                    fontSize(0.76.rem)
                     color(ThemeVars.muted)
-                    padding(0.4.rem, 0.65.rem)
-                    borderRadius(7.px)
-                    background(ThemeVars.surface2)
-                    margin(.blockEnd, 0.8.rem)
+                    whiteSpace(.nowrap)
                 }
                 Rule(docsCallout) {
                     position(.relative)

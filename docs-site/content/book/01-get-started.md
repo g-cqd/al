@@ -1,15 +1,15 @@
 ---
 title: "Get Started"
-summary: "Install al, initialize a package, run tests, prove your first function with FormalSAT, and compile a native or WebAssembly binary."
+summary: "Install al, write your first function and test, run a simple compile-time proof, and build a native binary in five minutes."
 order: 1
 part: "Welcome to al"
 ---
 
-`al` is a compiled systems programming language where **memory safety, deterministic resource cleanup, and formal verification** are built directly into the compiler. You can write a quick script in seconds, tighten a module to `proven`, and ship native ARM64/x86_64 binaries, Metal shaders, or WebAssembly from a single toolchain.
+`al` is a compiled language designed to feel as clear as Swift while giving you predictable performance and compile-time safety checks. You only need a single `.al` file and the `al` CLI to write, test, verify, and run programs.
 
-## 1. Install the `al` Toolchain
+## 1. Install the `al` CLI
 
-Build the `al` CLI from source with Swift 6.4+ on macOS or Linux:
+Build `al` from source with Swift 6.4+ on macOS or Linux:
 
 ```sh
 git clone https://github.com/g-cqd/al.git
@@ -18,111 +18,93 @@ swift build -c release --product al
 .build/release/al --help
 ```
 
-Add `.build/release` to your `PATH` (or symlink `.build/release/al` into `~/.local/bin/al`) so `al` is available everywhere.
+Add `.build/release` to your `PATH` (or symlink `.build/release/al` to `~/.local/bin/al`) so you can run `al` from any directory.
 
-## 2. Create and Run Your First Project
+## 2. Write Your First File
 
-Initialize a package scaffold with `al pkg init`, or start from a single `.al` file:
-
-```sh
-mkdir hello-al && cd hello-al
-al pkg init .
-```
-
-Create `src/main.al`:
+Every `.al` file starts with a `mod` declaration naming the module. Create `hello.al`:
 
 ```al
-mod app.main
+mod app.hello
 
-/// Computes the inclusive midpoint without signed or unsigned overflow.
-pub fun midpoint(_ low: u64, _ high: u64) -> u64
-spec {
-    requires low <= high
-    ensures  result >= low && result <= high
-} {
-    low + ((high - low) / 2)
+/// Returns the larger of two integers.
+pub fun larger(_ a: i32, _ b: i32) -> i32 {
+    a >= b ? a : b
 }
 
 pub fun main() -> i32 {
-    let mid: u64 = midpoint(10, 42)
-    mid == 26 ? 0 : 1
+    let answer: i32 = larger(12, 42)
+    answer == 42 ? 0 : 1
 }
 ```
 
-Run it directly (compiles via LLVM and executes natively):
+Run it directly with `al run`:
 
 ```sh
-al run src/main.al
+al run hello.al
 ```
 
-## 3. Prove Your First Function with `al verify`
+Notice two small details already:
+- Statements end at a newline — no semicolons required.
+- The last expression of a function (`a >= b ? a : b`) is automatically its return value.
 
-Every `al` binary ships with the **FormalSAT / IC3** formal verifier. It checks overflow, division-by-zero, bounds safety, and every `requires` / `ensures` / `invariant` clause at compile time.
+## 3. Add a Built-In Test
 
-Watch what happens when you **remove** `requires low <= high` from `midpoint`:
+Tests live right inside your `.al` files using `test` blocks — no extra dependencies or test framework setup needed. Add a test to `hello.al`:
 
 ```al
-pub fun buggyMidpoint(_ low: u64, _ high: u64) -> u64 {
-    low + ((high - low) / 2)
+test "larger picks the greater value" {
+    expect(larger(3, 9) == 9)
+    expect(larger(42, 12) == 42)
 }
 ```
 
-Running `al verify` immediately produces a concrete counterexample:
+Run it with `al test`:
 
 ```sh
-al verify src/main.al
-# verify failed [buggyMidpoint]: counterexample found for 'unsigned_sub_no_underflow'
-#   low = 1, high = 0
+al test hello.al
+# ok: larger picks the greater value
 ```
 
-Restore `requires low <= high` and re-run `al verify`:
+## 4. Try Your First Compile-Time Proof
 
-```sh
-al verify src/main.al
-# proven: midpoint (3 obligations, FormalSAT)
-```
+One thing that makes `al` special is that the compiler can **mathematically prove** functions safe before you ever run them.
 
-For auditable builds, emit a machine-checkable RUP proof certificate:
-
-```sh
-al verify --certify-rup src/main.al
-```
-
-## 4. Write and Run Tests
-
-Tests live right alongside your code in `suite` / `test` blocks — no external test runner required:
+Take division: dividing by zero crashes in most languages. In `al`, write a tiny `spec` block stating that the divisor must be positive:
 
 ```al
-suite "midpoint arithmetic" {
-    test "handles boundaries without overflowing u64.max" {
-        let top: u64 = 0xFFFF_FFFF_FFFF_FFFE
-        expect(midpoint(top, 0xFFFF_FFFF_FFFF_FFFF) == top)
-        expect(midpoint(0, 0) == 0)
-    }
+mod app.math
+
+/// Divides `a` by `b`; proven free of division-by-zero at compile time.
+pub fun safeDivide(_ a: u64, by b: u64) -> u64
+spec {
+    requires b > 0
+} {
+    a / b
+}
+
+test "safeDivide computes exact integer quotient" {
+    expect(safeDivide(42, by: 6) == 7)
 }
 ```
 
-Run tests with automatic leak detection or ThreadSanitizer:
+Now run `al verify`:
 
 ```sh
-al test src/main.al
-al test --check-leaks src/main.al
-al test --sanitize=thread src/main.al
+al verify math.al
+# proven: safeDivide (1 obligation, FormalSAT)
 ```
 
-## 5. Build Native, Cross-Platform & WebAssembly Artifacts
+If you remove `requires b > 0`, `al verify` catches the bug immediately and prints a concrete counterexample (`b = 0`) instead of waiting for a crash at runtime.
 
-Emit LLVM IR, native Mach-O/ELF binaries, C11, or WebAssembly from the same source file:
+## 5. Build for Production
+
+When you are ready to ship, `al build` emits native LLVM IR, WebAssembly, or portable C11 from the exact same source:
 
 ```sh
-al check --all-targets src/main.al                  # Type-check macOS, iOS, iOS Sim & Linux at once
-al build src/main.al --target llvm -o build/app.ll  # Native LLVM IR
-al build src/main.al --target wasm -o build/app.wasm
-al build src/main.al --target c -o build/app.c
+al build hello.al --target llvm -o hello.ll
+al build hello.al --target wasm -o hello.wasm
+al build hello.al --target c -o hello.c
 ```
 
-## Next Steps
-
-- Take [A Tour of al](/book/02-a-tour-of-al) for a 10-minute end-to-end walkthrough of every core feature.
-- Explore the [Standard Library API Reference](/api) across all 16 domains.
-- Bookmark the [CLI Reference](/reference/01-cli-reference) and [Official Style Guide](/style-guide).
+Ready to see the rest of the language? Continue to **A Tour of al** below, or browse the [Standard Library](/api) and [CLI Reference](/reference/01-cli-reference).

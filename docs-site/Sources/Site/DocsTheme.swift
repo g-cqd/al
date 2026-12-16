@@ -30,7 +30,6 @@ internal import Esperluette
     "docs-eyebrow",
     "docs-hero-actions",
     "docs-page-head",
-    "docs-import-strip",
     "docs-lede",
     "docs-section",
     "docs-section-lead",
@@ -47,12 +46,19 @@ internal import Esperluette
     "docs-badge-kind",
     "docs-quiet-meta",
     "docs-nested-group",
+    "docs-group-label",
     "docs-symbol",
     "docs-symbol-head",
-    "docs-symbol-meta",
-    "docs-symbol-meta-proven",
-    "docs-symbol-sig",
-    "docs-spec-line",
+    "docs-symbol-title",
+    "docs-symbol-anchor",
+    "docs-kind-chip",
+    "docs-spec-tags",
+    "docs-tag",
+    "docs-tag-proof",
+    "docs-tag-guarantee",
+    "docs-tag-warn",
+    "docs-table-wide-col",
+    "docs-table-kind-col",
     "docs-callout",
     "docs-callout-warn",
     "docs-callout-label",
@@ -71,6 +77,9 @@ internal import Esperluette
     "docs-footer-meta"
 )
 enum DocsTheme {
+    static let docsImportStrip = CSSClass("docs-import-strip", preserveName: true)
+    static let docsSymbolSig = CSSClass("docs-symbol-sig", preserveName: true)
+
     static var displayTitleSize: CSSLength {
         .clamp(
             min: .rem(1.85),

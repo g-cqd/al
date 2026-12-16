@@ -56,9 +56,12 @@ struct ApiDomainPage: DynamicPage {
                                     code(mod.leafName(inArea: group.key))
                                 }
                             }
-                            TableCell(mod.policy, wrapping: .nowrap)
+                            TableCell(mod.policy, wrapping: .nowrap, classes: .class(DocsTheme.docsTableKindCol))
                             TableCell("\(mod.publicSymbols.count)", alignment: .trailing, wrapping: .nowrap)
-                            TableCell(mod.plainSummary.isEmpty ? "—" : mod.plainSummary)
+                            TableCell(
+                                mod.plainSummary.isEmpty ? "—" : mod.plainSummary,
+                                classes: .class(DocsTheme.docsTableWideCol)
+                            )
                         }
                     }
                 }

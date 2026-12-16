@@ -10,8 +10,11 @@ enum AlCodeHighlight {
         return writer.string
     }
 
-    static func preHTML(for source: String) -> String {
-        "<pre>\(codeHTML(for: source))</pre>"
+    static func preHTML(for source: String, className: String? = nil) -> String {
+        if let className, !className.isEmpty {
+            return "<pre class=\"\(className)\">\(codeHTML(for: source))</pre>"
+        }
+        return "<pre>\(codeHTML(for: source))</pre>"
     }
 }
 

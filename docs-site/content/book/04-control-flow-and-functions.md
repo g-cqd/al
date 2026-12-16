@@ -132,5 +132,3 @@ pub fun commitStep(_ shouldFail: bool, mut log: Span<u32>) throws(StepError) {
 ```
 
 3. **Automatic Linear Auto-Release:** Any `linear struct` implementing `pub fun release(move self)` (or `async fun release(move self)`) is released automatically in reverse LIFO order at scope exit — you do **not** need manual `defer { x.release() }` boilerplate!
-
-Next: [Structs, Enums, and Protocols](/book/05-structs-enums-and-protocols).

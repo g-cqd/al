@@ -110,5 +110,3 @@ Run any test suite under Clang's ThreadSanitizer directly from the `al` CLI:
 al test --sanitize=thread std/concurrency/
 al test --sanitize=thread --check-leaks src/server.al
 ```
-
-Next: [Systems, SIMD & Multi-Target](/book/09-systems-simd-and-targets).

@@ -7,23 +7,23 @@ struct HomePage: Page {
 
     private static let heroSnippet = """
         ```al
-        mod app.pacer
+        mod app.score
 
-        use al.std.math.float_math
-
-        /// Zero-allocation ProMotion VRR frame interval; verified overflow-free.
-        pub fun frameBudgetMs(_ refreshHz: f32) -> f32
+        /// Keeps a score within 0...max; verified at compile time.
+        pub fun clampScore(_ value: i32, max: i32) -> i32
         spec {
-            requires refreshHz >= 24.0 && refreshHz <= 240.0
-            effects none
+            requires max >= 0
+            ensures  result >= 0 && result <= max
         } {
-            let clamped: f32 = FloatMath.clamp(refreshHz, lower: 24.0, upper: 240.0)
-            1000.0 / clamped
+            if value < 0 { return 0 }
+            if value > max { return max }
+            value
         }
 
-        test "120 Hz frame budget is 8.33 ms" {
-            let ms: f32 = frameBudgetMs(120.0)
-            ms > 8.3 && ms < 8.4
+        test "clamps below zero and above max" {
+            expect(clampScore(-5, max: 100) == 0)
+            expect(clampScore(42, max: 100) == 42)
+            expect(clampScore(150, max: 100) == 100)
         }
         ```
         """

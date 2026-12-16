@@ -111,5 +111,3 @@ Pin minimum deployment OS versions on Darwin/Linux builds with `--min-os`:
 al build src/app.al --target llvm --min-os macos=15.0 -o build/app.ll
 al build src/app.al --target llvm-linux --min-os linux=6.0 -o build/app_linux.ll
 ```
-
-Next: [Packages, Testing & Documentation](/book/10-packages-testing-and-docs).

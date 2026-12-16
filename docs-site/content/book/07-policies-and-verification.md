@@ -82,5 +82,3 @@ al verify --no-proof-cache src/kernel.al         # Re-prove from scratch without
 al audit std/crypto/ --strict-ct --json          # Full audit report with constant-time checks
 al audit std/core/ --export-smt /tmp/smt-proofs  # Export SMT-LIB2 verification conditions
 ```
-
-Next: [Concurrency and Actors](/book/08-concurrency-and-actors).

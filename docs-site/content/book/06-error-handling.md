@@ -120,5 +120,3 @@ suite "typed error propagation" {
     }
 }
 ```
-
-Next: [Policies and Formal Verification](/book/07-policies-and-verification).
