@@ -87,7 +87,10 @@ pub struct LlvmBinEmit {
         LlvmBinEmit.writeRecord(w0e, w1e, 0, packedLo, packedHi, ir, cpool, mut binaryOutput, mut cur)
     }
 
-    private fun emitFunNameToken(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, functionNode: u32, pOffset: usize, pCount: usize) -> u32 {
+    private fun emitFunNameToken(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, symCount: u32, ownerToken: u32, functionNode: u32, pOffset: usize, pCount: usize
+    ) -> u32 {
         let fAux: u32 = AstArena.nodeAux(ast, functionNode)
         let opCode: u32 = (fAux >> 5) & 7
         if opCode != 0 { return 0xFFFF_FF90 +% opCode }
@@ -95,6 +98,8 @@ pub struct LlvmBinEmit {
             let lblTok: u32 = (pCount > 0 && pOffset < extra.count) ? AstArena.nodeB(ast, extra[pOffset]) : 0xFFFF_FFFF
             return SemaTable.initSynthToken(src, tokens, pCount: pCount as u32, firstLabelTok: lblTok)
         }
+        let ovTag: u32 = SemaTable.methodOverloadTagForDecl(src, tokens, ast, extra, syms, symCount: symCount, ownerToken: ownerToken, functionNode: functionNode, pOffset: pOffset, pCount: pCount)
+        if ovTag != 0 { return (AstArena.nodeToken(ast, functionNode) & 0xFFFFF) | (ovTag << 20) }
         AstArena.nodeToken(ast, functionNode)
     }
 
@@ -170,7 +175,7 @@ pub struct LlvmBinEmit {
         LlvmObjOps.emitInitOrDefaultReturn(mut ir, mut bst, isInit: isInit, initSelf: initSelf, expected: returnType)
         LlvmBinEmit.flushMeta(bst, mut cur)
 
-        let emitNameTok: u32 = LlvmBinEmit.emitFunNameToken(src, tokens, ast, extra, functionNode: functionNode, pOffset: pOffset, pCount: pCount)
+        let emitNameTok: u32 = LlvmBinEmit.emitFunNameToken(src, tokens, ast, extra, syms, symCount: bst[25], ownerToken: ownerToken, functionNode: functionNode, pOffset: pOffset, pCount: pCount)
         let w0: u64 = LlvmBinEmit.packHeader(flags: LlvmBinEmit.packFnFlags(ast, functionNode: functionNode, ownerToken: ownerToken), returnIdentifier: returnType.id, pCount: pCount, testIdentifier: 0)
         let w1: u64 = (ownerToken as u64) | ((emitNameTok as u64) << 32)
         let w2: u64 = (bst[0] as u64) | ((bst[6] as u64) << 32)

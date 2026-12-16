@@ -37,6 +37,13 @@ pub struct AstModParser {
             if k0 == 53 { return (firstIdx +% 2) | 0x8000_0000 }
             if k0 == 42 { return firstIdx +% 2 }
         }
+        if count == 3 && ((firstIdx +% 2) as usize) < tokens.count
+            && tokenKind(tokens[firstIdx as usize]) == 25
+            && tokenKind(tokens[(firstIdx +% 1) as usize]) == 42
+            && tokenKind(tokens[(firstIdx +% 2) as usize]) == 25
+        {
+            return firstIdx +% 3
+        }
         0
     }
 

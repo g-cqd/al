@@ -371,16 +371,29 @@ pub struct PureCli {
         0
     }
 
-    private fun recordMethodName(
-        _ src: Span<u8>, _ toks: Span<u64>, ownerTok: u32, fnTok: u32,
-        mut fnMap: Span<u64>, mut fnBuf: Span<u8>, mut fnCur: Span<u32>
+    private fun recordOverloadAliasesInMap(
+        _ src: Span<u8>, _ toks: Span<u64>, _ ast: Span<u32>, _ ext: Span<u32>,
+        ownerTok: u32, fnNode: u32, start: u32, len: u32, mut fnMap: Span<u64>
     ) {
-        let start: u32 = fnCur[0]
-        C11Buf.putToken(src, toks, ownerTok, mut fnBuf, mut fnCur)
-        C11Buf.putW(mut fnBuf, mut fnCur, 0x5F5F, len: 2)
-        C11Buf.putToken(src, toks, fnTok, mut fnBuf, mut fnCur)
-        let len: u32 = fnCur[0] -% start
-        let key: u64 = (SemaTable.qualHash(src, toks, ownerToken: ownerTok, nameToken: fnTok) & 0xFFFF_FFFF_FFFF) | 0x0001_0000_0000_0000
+        let mOff: usize = AstArena.nodeA(ast, fnNode) as usize
+        if mOff +% 1 >= ext.count { return }
+        let pOff: usize = ext[mOff] as usize
+        let pCnt: u32 = ext[mOff +% 1]
+        let pref: u64 = SemaTable.ownerPrefixHash(src, toks, ownerToken: ownerTok)
+        let fnTok: u32 = AstArena.nodeToken(ast, fnNode)
+        let nonSelfLbl: u32 = SemaTable.firstNonSelfParamLabel(ast, ext, pOffset: pOff, pCount: pCnt as usize)
+        var k: u32 = 1
+        for k <= 4 limit 4 {
+            if k < pCnt {
+                let ah: u64 = SemaTable.overloadQualHash(src, toks, ownerPrefix: pref, nameToken: fnTok, pCount: pCnt -% k, firstLblTok: nonSelfLbl)
+                let aKey: u64 = (ah & 0xFFFF_FFFF_FFFF) | 0x0001_0000_0000_0000
+                PureCli.putFnMapEntry(key: aKey, start: start, len: len, mut fnMap)
+            }
+            k = k +% 1
+        }
+    }
+
+    private fun putFnMapEntry(key: u64, start: u32, len: u32, mut fnMap: Span<u64>) {
         var probe: usize = (key as usize) & 4095
         for _ in 0..4096 {
             let slot: usize = probe *% 2
@@ -393,8 +406,47 @@ pub struct PureCli {
         }
     }
 
+    private fun recordMethodName(
+        _ src: Span<u8>, _ toks: Span<u64>, _ ast: Span<u32>, _ ext: Span<u32>,
+        _ syms: Span<u64>, symCnt: u32, ownerTok: u32, fnNode: u32,
+        mut fnMap: Span<u64>, mut fnBuf: Span<u8>, mut fnCur: Span<u32>
+    ) {
+        let fnTok: u32 = AstArena.nodeToken(ast, fnNode)
+        let mOff: usize = AstArena.nodeA(ast, fnNode) as usize
+        let pOff: usize = mOff +% 1 < ext.count ? (ext[mOff] as usize) : 0
+        let pCnt: usize = mOff +% 1 < ext.count ? (ext[mOff +% 1] as usize) : 0
+        let ovTag: u32 = SemaTable.methodOverloadTagForDecl(src, toks, ast, ext, syms, symCount: symCnt, ownerToken: ownerTok, functionNode: fnNode, pOffset: pOff, pCount: pCnt)
+        let start: u32 = fnCur[0]
+        C11Buf.putToken(src, toks, ownerTok, mut fnBuf, mut fnCur)
+        C11Buf.putW(mut fnBuf, mut fnCur, 0x5F5F, len: 2)
+        C11Buf.putToken(src, toks, fnTok, mut fnBuf, mut fnCur)
+        if ovTag != 0 {
+            C11Buf.putW(mut fnBuf, mut fnCur, 0x766F5F, len: 3)
+            for i in 0..3 {
+                let nib: u32 = (ovTag >> ((8 -% (i *% 4)) as u32)) & 0xF
+                C11Buf.putB(mut fnBuf, mut fnCur, (nib < 10 ? (48 +% nib) : (87 +% nib)) as u8)
+            }
+        }
+        let len: u32 = fnCur[0] -% start
+        let rawH: u64 = ovTag != 0
+            ? SemaTable.overloadQualHash(
+                src, toks, ownerPrefix: SemaTable.ownerPrefixHash(src, toks, ownerToken: ownerTok),
+                nameToken: fnTok, pCount: pCnt as u32,
+                firstLblTok: SemaTable.firstNonSelfParamLabel(ast, ext, pOffset: pOff, pCount: pCnt)
+            )
+            : SemaTable.qualHash(src, toks, ownerToken: ownerTok, nameToken: fnTok)
+        let key: u64 = (rawH & 0xFFFF_FFFF_FFFF) | 0x0001_0000_0000_0000
+        PureCli.putFnMapEntry(key: key, start: start, len: len, mut fnMap)
+        if ovTag != 0 {
+            PureCli.recordOverloadAliasesInMap(
+                src, toks, ast, ext, ownerTok: ownerTok, fnNode: fnNode, start: start, len: len, mut fnMap
+            )
+        }
+    }
+
     private fun indexOneFileMethodNames(
-        _ src: Span<u8>, _ toks: Span<u64>, _ ast: Span<u32>, _ ext: Span<u32>, modRoot: u32,
+        _ src: Span<u8>, _ toks: Span<u64>, _ ast: Span<u32>, _ ext: Span<u32>,
+        _ syms: Span<u64>, symCnt: u32, modRoot: u32,
         mut fnMap: Span<u64>, mut fnBuf: Span<u8>, mut fnCur: Span<u32>
     ) {
         let dOff: usize = AstArena.nodeA(ast, modRoot) as usize
@@ -409,7 +461,7 @@ pub struct PureCli {
                 let mCnt: usize = AstArena.nodeB(ast, d) as usize
                 for mi in 0..mCnt {
                     if mOff +% mi < ext.count && AstArena.nodeKind(ast, ext[mOff +% mi]) == AstKind.funDeclaration() {
-                        PureCli.recordMethodName(src, toks, ownerTok: oTok, fnTok: AstArena.nodeToken(ast, ext[mOff +% mi]), mut fnMap, mut fnBuf, mut fnCur)
+                        PureCli.recordMethodName(src, toks, ast, ext, syms, symCnt: symCnt, ownerTok: oTok, fnNode: ext[mOff +% mi], mut fnMap, mut fnBuf, mut fnCur)
                     }
                 }
             }
@@ -419,8 +471,9 @@ pub struct PureCli {
     private fun indexTextMethodNames(
         fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>,
         _ tokPool: Span<u64>, _ astPool: Span<u32>, _ extPool: Span<u32>, _ fileMeta: Span<u32>,
-        mut fnMap: Span<u64>, mut fnBuf: Span<u8>, mut fnCur: Span<u32>
+        _ syms: Span<u64>, mut fnMap: Span<u64>, mut fnBuf: Span<u8>, mut fnCur: Span<u32>
     ) {
+        let symCnt: u32 = fileMeta[4103]
         for idx in 0..fileCount {
             let fi: usize = order[idx] as usize
             let mBase: usize = idx *% 8
@@ -432,19 +485,18 @@ pub struct PureCli {
             PureCli.indexOneFileMethodNames(
                 srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% (fileMeta[mBase +% 1] as usize))],
                 astPool[aO..(aO +% (fileMeta[mBase +% 3] as usize))], extPool[eO..(eO +% (fileMeta[mBase +% 5] as usize))],
-                modRoot: fileMeta[mBase +% 6], mut fnMap, mut fnBuf, mut fnCur
+                syms, symCnt: symCnt, modRoot: fileMeta[mBase +% 6], mut fnMap, mut fnBuf, mut fnCur
             )
         }
     }
 
     private fun setupTextFnMap(
-        isC11: bool, fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>,
+        fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>,
         _ tokPool: Span<u64>, _ astPool: Span<u32>, _ extPool: Span<u32>, _ fileMeta: Span<u32>,
-        mut fnMap: Span<u64>, mut fnBuf: Span<u8>, mut bcur: Span<u32>
+        _ syms: Span<u64>, mut fnMap: Span<u64>, mut fnBuf: Span<u8>, mut bcur: Span<u32>
     ) {
-        if isC11 { return }
         var fnCur: Span<u32> = Span<u32>(stack: 2)
-        PureCli.indexTextMethodNames(fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, mut fnMap, mut fnBuf, mut fnCur)
+        PureCli.indexTextMethodNames(fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, mut fnMap, mut fnBuf, mut fnCur)
         let mAddr: u64 = UnsafeRawBuffer.pointerToU64(fnMap.ptr)
         let bAddr: u64 = UnsafeRawBuffer.pointerToU64(fnBuf.ptr)
         bcur[12] = (mAddr & 0xFFFF_FFFF) as u32
@@ -486,9 +538,11 @@ pub struct PureCli {
         var pcur: Span<u32> = Span<u32>(stack: 32)
         var bcur: Span<u32> = Span<u32>(stack: 32)
         let optFlags: u32 = fileMeta[4104]
-        bcur[10] = (((optFlags & 96) >> 5) & 3) | ((optFlags & 7) == 0 ? 256 : 0)
-        PureCli.setupTextFnMap(isC11: isC11, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, mut fnMap, mut fnBuf, mut bcur)
         let symCnt: u32 = fileMeta[4103]
+        bcur[10] = (((optFlags & 96) >> 5) & 3) | ((optFlags & 7) == 0 ? 256 : 0)
+        if !isC11 {
+            PureCli.setupTextFnMap(fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, mut fnMap, mut fnBuf, mut bcur)
+        }
         if isC11 { al_emit_c11_prelude(mut pout, mut pcur) }
         for idx in 0..fileCount {
             let fi: usize = order[idx] as usize

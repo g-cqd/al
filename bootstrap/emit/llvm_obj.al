@@ -518,6 +518,7 @@ pub struct LlvmObjOps {
 
     private fun putFunHeaderName(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, symbolCount: u32, ownerToken: u32,
         functionNode: u32, pOffset: usize, pCount: usize, mut out: Span<u8>, mut cur: Span<u32>
     ) {
         let fAux: u32 = AstArena.nodeAux(ast, functionNode)
@@ -539,7 +540,15 @@ pub struct LlvmObjOps {
             }
             return
         }
+        let ovTag: u32 = SemaTable.methodOverloadTagForDecl(src, tokens, ast, extra, syms, symCount: symbolCount, ownerToken: ownerToken, functionNode: functionNode, pOffset: pOffset, pCount: pCount)
         C11Buf.putToken(src, tokens, AstArena.nodeToken(ast, functionNode), mut out, mut cur)
+        if ovTag != 0 {
+            C11Buf.putW(mut out, mut cur, 0x766F5F, len: 3)
+            for i in 0..3 {
+                let nib: u32 = (ovTag >> ((8 -% (i *% 4)) as u32)) & 0xF
+                C11Buf.putB(mut out, mut cur, (nib < 10 ? (48 +% nib) : (87 +% nib)) as u8)
+            }
+        }
     }
 
     /// Emits `define [internal] <ret> @[Owner__]name(<params>) nounwind {\nentry:\n`.
@@ -562,7 +571,7 @@ pub struct LlvmObjOps {
             C11Buf.putToken(src, tokens, ownerToken, mut out, mut cur)
             C11Buf.putW(mut out, mut cur, 0x5F5F, len: 2)
         }
-        LlvmObjOps.putFunHeaderName(src, tokens, ast, extra, functionNode: functionNode, pOffset: pOffset, pCount: pCount, mut out, mut cur)
+        LlvmObjOps.putFunHeaderName(src, tokens, ast, extra, syms, symbolCount: symbolCount, ownerToken: ownerToken, functionNode: functionNode, pOffset: pOffset, pCount: pCount, mut out, mut cur)
         C11Buf.putB(mut out, mut cur, 40)
         for i in 0..pCount {
             if i > 0 { C11Buf.putW(mut out, mut cur, 0x202C, len: 2) }

@@ -81,7 +81,7 @@ echo "=== [Pure-al Cross-Target Codegen via libLLVM.dylib (x86_64/AVX2 ELF + was
 file "$TMP/blake_x64.o" "$TMP/blake_wasm.o"
 
 echo ""
-echo "=== [Pure-al In-Process LLVM 23 ORC LLJIT Multi-Module (--auto) Stdlib & Self-Host Suites (115/115 PASS!)] ==="
+echo "=== [Pure-al In-Process LLVM 23 ORC LLJIT Multi-Module (--auto) Stdlib & Self-Host Suites (118/118 PASS!)] ==="
 for tf in \
   std/collections/ring.al \
   std/concurrency/atomic.al \
@@ -191,13 +191,16 @@ for tf in \
   std/ui/motion/transition_identity.al \
   bootstrap/driver/al_pure_cache.al \
   bootstrap/verify/sat_rup.al \
+  std/graphics/render/color_science.al \
+  std/ui/motion/color_transition.al \
   std/ui/window/platform_kit.al \
   std/ui/window/render_backend.al \
   std/ui/dsl/environment.al \
   bootstrap/tests/sh17_structs_enums_throws.al \
   bootstrap/tests/sh19_slices_forin_decomp.al \
   bootstrap/tests/sh22_test_assertions.al \
-  bootstrap/tests/sh23_nested_mut_and_noop.al; do
+  bootstrap/tests/sh23_nested_mut_and_noop.al \
+  bootstrap/tests/sh24_overloads_and_defaults.al; do
   "$TMP/al_pure_2" test --auto "$tf"
 done
 "$TMP/al_pure_2" run bootstrap/tests/sh21_pure_al_native_cli.al

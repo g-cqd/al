@@ -238,6 +238,20 @@ pub struct PureCapiOps {
         false
     }
 
+    private fun copyOverloadName(
+        _ src: Span<u8>, _ toks: Span<u64>, nameTok: u32, pIn: usize, mut out: Span<u8>
+    ) {
+        let ovTag: u32 = nameTok >> 20
+        let p: usize = PureCapiOps.copyTok(src, toks, ti: nameTok & 0xFFFFF, mut out, at: pIn)
+        let endWithNul: usize = PureFS.copyStr("_ov", mut out, at: p)
+        let end: usize = endWithNul > p ? (endWithNul -% 1) : p
+        for i in 0..3 {
+            let nib: u32 = (ovTag >> ((8 -% (i *% 4)) as u32)) & 0xF
+            if end +% i < out.count { out[end +% i] = (nib < 10 ? (48 +% nib) : (87 +% nib)) as u8 }
+        }
+        if end +% 3 < out.count { out[end +% 3] = 0 }
+    }
+
     private fun buildFnName(
         _ src: Span<u8>, _ toks: Span<u64>, flags: u32, testId: u32, ownerTok: u32, nameTok: u32, renameMain: bool, mut out: Span<u8>
     ) {
@@ -259,6 +273,10 @@ pub struct PureCapiOps {
             }
         }
         if PureCapiOps.copySyntheticMemberName(nameTok: nameTok, p: p, mut out) { return }
+        if nameTok < 0xFFFF_0000 && (nameTok >> 20) != 0 {
+            PureCapiOps.copyOverloadName(src, toks, nameTok: nameTok, pIn: p, mut out)
+            return
+        }
         p = PureCapiOps.copyTok(src, toks, ti: nameTok, mut out, at: p)
         if p < out.count { out[p] = 0 }
         if renameMain && ownerTok == 0xFFFF_FFFF && PureCapiOps.isMainName(out, len: p) {
@@ -368,6 +386,10 @@ pub struct PureCapiOps {
         if ct[31] == 0 || fnVal == 0 { return }
         var fnMap: Span<u64> = UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(ct[31]), 8192)
         let key: u64 = PureCapiOps.fnQualHash48(fname)
+        PureCapiOps.fnMapPutKey(fnMap, key: key, fnVal: fnVal)
+    }
+
+    private fun fnMapPutKey(mut fnMap: Span<u64>, key: u64, fnVal: u64) {
         var probe: usize = (key as usize) & 4095
         for _ in 0..4096 {
             let slot: usize = probe *% 2
