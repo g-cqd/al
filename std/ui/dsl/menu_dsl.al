@@ -116,6 +116,10 @@ pub linear struct MenuBar {
     pub let capacity: u32
     private static let strideWords: u64 = 6
 
+    invariant {
+        self.capacity >= 16 && self.capacity <= 512
+    }
+
     private fun roleToU32(_ role: MenuRole) -> u32 {
         switch role {
             case .standard { 0 }

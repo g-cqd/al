@@ -73,6 +73,10 @@ pub linear struct AccessibilityTree {
     /// Maximum node capacity (`16..65536`).
     pub let capacity: u32
 
+    invariant {
+        self.capacity >= 16 && self.capacity <= 65_536
+    }
+
     private static let strideWords: u64 = 9
 
     private fun roleToU32(_ role: AccessibilityRole) -> u32 {

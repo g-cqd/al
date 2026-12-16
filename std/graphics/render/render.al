@@ -50,6 +50,10 @@ pub linear struct DisplayList {
     let metadata: u64
     let maxCapacity: u32
 
+    invariant {
+        self.maxCapacity >= 1 && self.maxCapacity <= 1_048_576
+    }
+
     /// Creates a new linear `DisplayList` with room for `capacity` draw commands (clamped to `[1, 1_048_576]`).
     pub init(capacity: u32) {
         let safeCap: u32 = capacity == 0 ? 1 : (capacity > 1_048_576 ? 1_048_576 : capacity)

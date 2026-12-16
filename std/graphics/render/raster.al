@@ -36,6 +36,10 @@ pub linear struct Framebuffer {
     /// Framebuffer height in physical pixels (`1..16384`).
     pub let height: u32
 
+    invariant {
+        self.width >= 1 && self.width <= 16_384 && self.height >= 1 && self.height <= 16_384
+    }
+
     /// Allocates a zero-initialized `width x height` RGBA8 framebuffer.
     pub init(width: u32, height: u32) {
         let safeW: u32 = width > 0 && width <= 16_384 ? width : 1

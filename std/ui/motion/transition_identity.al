@@ -98,6 +98,13 @@ pub linear struct TransitionStore {
     var activeBank: u32
     var generation: u32
 
+    invariant {
+        self.capacity >= 32 && self.capacity <= 4096
+            && self.mask == self.capacity - 1
+            && self.activeBank <= 1
+            && self.generation >= 1 && self.generation <= 4_000_000_000
+    }
+
     private fun clampPowerOfTwo(_ requested: u32) -> u32
     spec {
         effects no_alloc, no_recursion
