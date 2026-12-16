@@ -698,6 +698,11 @@ pub struct LlvmExprLower {
     }
 
     private fun rawBufElemCode(_ src: Span<u8>, _ tokens: Span<u64>, etok: u32) -> u32 {
+        if (etok as usize) >= tokens.count { return 0 }
+        let t: u64 = tokens[etok as usize]
+        if AstArena.tokenIsWord(src, t, 0x363175, len: 3) || AstArena.tokenIsWord(src, t, 0x363169, len: 3) { return 3 }
+        if AstArena.tokenIsWord(src, t, 0x323366, len: 3) { return 4 }
+        if AstArena.tokenIsWord(src, t, 0x343666, len: 3) { return 5 }
         let sty: LlvmTy = LlvmExprLower.spanElemType(src, tokens, etok: etok)
         sty.id == 9 ? 2 : (sty.id == 8 ? 1 : 0)
     }
@@ -707,11 +712,47 @@ pub struct LlvmExprLower {
         let mt: u64 = tokens[nameToken as usize]
         if AstArena.tokenIsWord(src, mt, 0x64616F6C, len: 4) { return 1 }
         if AstArena.tokenIsWord(src, mt, 0x65726F7473, len: 5) { return 2 }
-        AstArena.tokenIsWord(src, mt, 0x6E617053656B616D, len: 8) ? 3 : 0
+        if AstArena.tokenIsWord(src, mt, 0x6E617053656B616D, len: 8) { return 3 }
+        AstArena.tokenIsWord(src, mt, 0x656469727473, len: 6) ? 4 : 0
     }
 
-    private fun rawBufElemTy(_ ec: u32) -> LlvmTy { ec == 2 ? LlvmTy.i64() : (ec == 1 ? LlvmTy.i32() : LlvmTy.i8()) }
+    private fun rawBufElemTy(_ ec: u32) -> LlvmTy {
+        switch ec {
+            case 1 { LlvmTy.i32() }
+            case 2 { LlvmTy.i64() }
+            case 3 { LlvmTy.i16() }
+            case 4 { LlvmTy.f32() }
+            case 5 { LlvmTy.f64() }
+            default { LlvmTy.i8() }
+        }
+    }
+
+    private fun rawBufElemBytes(_ ec: u32) -> u64 {
+        switch ec {
+            case 1, 4 { 4 }
+            case 2, 5 { 8 }
+            case 3 { 2 }
+            default { 1 }
+        }
+    }
+
     private fun rawBufSpanTy(_ ec: u32) -> LlvmTy { ec == 2 ? LlvmTy.spanU64() : (ec == 1 ? LlvmTy.spanU32() : LlvmTy.spanU8()) }
+
+    private fun rawBufSynthTok(gk: u32, ec: u32) -> u32 {
+        if gk == 3 { return 0xFFFF_FF67 +% (ec <= 2 ? ec : 0) }
+        if gk == 1 { return ec <= 2 ? (0xFFFF_FF61 +% ec) : (0xFFFF_FF6A +% (ec -% 3)) }
+        ec <= 2 ? (0xFFFF_FF64 +% ec) : (0xFFFF_FF6D +% (ec -% 3))
+    }
+
+    private fun coerceRawBufPtr(_ rawA: LlvmVal, mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>) -> LlvmVal {
+        if rawA.ty.id == 6 { return rawA }
+        var a1: Span<u32> = Span<u32>(stack: 2)
+        var t1: Span<u32> = Span<u32>(stack: 2)
+        let iv: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, rawA, to: LlvmTy.i64())
+        a1[0] = iv.reg
+        t1[0] = LlvmTy.i64().id
+        LlvmBuilder.callDirect(mut ir, mut bst, mut cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF99, a1, t1, argc: 1, returnType: LlvmTy.pointerType())
+    }
 
     private fun lowerRawBufGenericCall(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
@@ -722,6 +763,7 @@ pub struct LlvmExprLower {
         let gk: u32 = etok != 0 ? LlvmExprLower.rawBufGenericKind(src, tokens, nameToken: nameToken) : 0
         if gk == 0 { return LlvmVal(reg: 0, ty: LlvmTy.voidType()) }
         let ec: u32 = LlvmExprLower.rawBufElemCode(src, tokens, etok: etok)
+        if gk == 4 { return LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i64(), LlvmExprLower.rawBufElemBytes(ec)) }
         let elemTy: LlvmTy = LlvmExprLower.rawBufElemTy(ec)
         let argOff: usize = AstArena.nodeB(ast, node) as usize
         let argc: usize = AstArena.nodeAux(ast, node) as usize
@@ -730,16 +772,19 @@ pub struct LlvmExprLower {
         for i in 0..argc {
             if argOff +% i < extra.count && i < 3 {
                 let rawA: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, extra[argOff +% i]), mut ir, mut bst, mut cpool)
-                let cv: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, rawA, to: i == 0 ? LlvmTy.pointerType() : (i == 2 ? elemTy : LlvmTy.i64()))
+                let cv: LlvmVal = i == 0
+                    ? LlvmExprLower.coerceRawBufPtr(rawA, mut ir, mut bst, mut cpool)
+                    : LlvmBuilder.coerce(mut ir, mut bst, rawA, to: i == 2 ? elemTy : LlvmTy.i64())
                 ar[i] = cv.reg
                 at[i] = cv.ty.id
             }
         }
+        let synth: u32 = LlvmExprLower.rawBufSynthTok(gk: gk, ec: ec)
         if gk == 2 {
-            let _s: LlvmVal = LlvmBuilder.callDirect(mut ir, mut bst, mut cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF64 +% ec, ar, at, argc: argc, returnType: LlvmTy.voidType())
+            let _s: LlvmVal = LlvmBuilder.callDirect(mut ir, mut bst, mut cpool, ownerToken: 0xFFFF_FFDF, nameToken: synth, ar, at, argc: argc, returnType: LlvmTy.voidType())
             return LlvmVal(reg: 0xFFFF_FFFF, ty: LlvmTy.voidType())
         }
-        LlvmBuilder.callDirect(mut ir, mut bst, mut cpool, ownerToken: 0xFFFF_FFDF, nameToken: (gk == 1 ? 0xFFFF_FF61 : 0xFFFF_FF67) +% ec, ar, at, argc: argc, returnType: gk == 1 ? elemTy : LlvmExprLower.rawBufSpanTy(ec))
+        LlvmBuilder.callDirect(mut ir, mut bst, mut cpool, ownerToken: 0xFFFF_FFDF, nameToken: synth, ar, at, argc: argc, returnType: gk == 1 ? elemTy : LlvmExprLower.rawBufSpanTy(ec))
     }
 
     private fun lowerSpecialSimdOrCt(
@@ -804,6 +849,12 @@ pub struct LlvmExprLower {
         sv.ty.id == 22 && LlvmExprLower.synthSimd2Token(src, tokens, nameToken: nameToken) != 0
     }
 
+    private fun isImplicitEnumCall(_ ast: Span<u32>, callee: u32) -> bool {
+        let ck: u32 = AstArena.nodeKind(ast, callee)
+        (ck == AstKind.ident() && AstArena.nodeAux(ast, callee) == 1)
+            || (ck == AstKind.member() && AstArena.nodeA(ast, callee) == 0)
+    }
+
     private fun lowerCall(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, symbolCount: u32, _ lvars: Span<u64>, _ node: u32, mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
@@ -812,6 +863,9 @@ pub struct LlvmExprLower {
         let nameToken: u32 = AstArena.nodeToken(ast, callee)
         let argumentOffset: usize = AstArena.nodeB(ast, node) as usize
         let argc: usize = AstArena.nodeAux(ast, node) as usize
+        if LlvmExprLower.isImplicitEnumCall(ast, callee: callee) {
+            return LlvmExprLower.lowerImplicitEnum(src, tokens, syms, symbolCount: symbolCount, etok: nameToken, mut ir, mut bst)
+        }
         let ck: u32 = LlvmExprLower.resolveCallKind(src, tokens, ast, extra, callee: callee, nameToken: nameToken, argumentOffset: argumentOffset, argc: argc)
         if ck == 1 { return LlvmExprLower.lowerCtorCall(src, tokens, ast, extra, syms, lvars, node, nameToken: nameToken, mut ir, mut bst, mut cpool) }
         if ck == 2 { return LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeA(ast, extra[argumentOffset]), mut ir, mut bst, mut cpool) }

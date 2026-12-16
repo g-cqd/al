@@ -382,12 +382,19 @@ pub struct LlvmRender {
             case 0xFFFF_FF66 { "UnsafeRawBuffer__store_u64" }
             case 0xFFFF_FF67 { "UnsafeRawBuffer__makeSpan" }
             case 0xFFFF_FF68 { "UnsafeRawBuffer__makeSpanU32" }
-            default { "UnsafeRawBuffer__makeSpanU64" }
+            case 0xFFFF_FF69 { "UnsafeRawBuffer__makeSpanU64" }
+            case 0xFFFF_FF6A { "UnsafeRawBuffer__load_u16" }
+            case 0xFFFF_FF6B { "UnsafeRawBuffer__load_f32" }
+            case 0xFFFF_FF6C { "UnsafeRawBuffer__load_f64" }
+            case 0xFFFF_FF6D { "UnsafeRawBuffer__store_u16" }
+            case 0xFFFF_FF6E { "UnsafeRawBuffer__store_f32" }
+            default { "UnsafeRawBuffer__store_f64" }
         }
     }
 
     private fun synthBuiltinName(_ nameToken: u32) -> Str {
-        if nameToken >= 0xFFFF_FF60 && nameToken <= 0xFFFF_FF69 { return LlvmRender.synthModernSpellingName(nameToken) }
+        if nameToken >= 0xFFFF_FF60 && nameToken <= 0xFFFF_FF6F { return LlvmRender.synthModernSpellingName(nameToken) }
+        if nameToken == 0xFFFF_FF99 { return "UnsafeRawBuffer__u64ToPointer" }
         if nameToken == 0xFFFF_FF9A { return "ConstantTime__wipe_bytes" }
         if nameToken >= 0xFFFF_FFA0 && nameToken <= 0xFFFF_FFB9 { return LlvmRender.synthSimd2Name(nameToken) }
         if nameToken >= 0xFFFF_FFC0 && nameToken <= 0xFFFF_FFCE { return LlvmRender.synthSimd16ExtName(nameToken) }

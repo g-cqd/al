@@ -329,6 +329,76 @@ pub struct PureCapiRt {
         }
     }
 
+    private fun initRawBufTls(_ api: Span<u64>, _ ct: Span<u64>) {
+        let empty: u64 = UnsafeRawBuffer.pointerToU64("")
+        var ps: Span<u64> = Span<u64>(stack: 4)
+        var ca: Span<u64> = Span<u64>(stack: 4)
+        // Global i64 slot for single-threaded/main-thread TLS (`UnsafeRawBuffer.tlsGet` / `tlsSet`)
+        let gSlot: u64 = PureCapiRt.c3(api[27], ct[18], ct[5], UnsafeRawBuffer.pointerToU64("__al_tls_slot"))
+        let _gi: u64 = PureCapiRt.c2(api[28], gSlot, PureCapiRt.c3(api[24], ct[5], 0, 0))
+        let _gl: u64 = PureCapiRt.c2(api[6], gSlot, 8)
+        let tgF: u64 = PureCapiRt.defineInternalFn(api, ct, "UnsafeRawBuffer__tlsGet", fty: PureCapiRt.c4(api[13], ct[5], 0, 0, 0))
+        let _rg: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c4(api[33], ct[19], ct[5], gSlot, empty))
+        ps[0] = ct[5]
+        let tsF: u64 = PureCapiRt.defineInternalFn(api, ct, "UnsafeRawBuffer__tlsSet", fty: PureCapiRt.c4(api[13], ct[0], UnsafeRawBuffer.pointerToU64(ps.ptr), 1, 0))
+        let _st: u64 = PureCapiRt.c3(api[34], ct[19], PureCapiRt.c2(api[5], tsF, 0), gSlot)
+        let _rs: u64 = PureCapiRt.c1(api[56], ct[19])
+        let _keep: u64 = tgF ^ ca[0]
+    }
+
+    private fun initRawBufAllocAndStride(_ api: Span<u64>, _ ct: Span<u64>, calTy: u64, calFn: u64, frTy: u64, frFn: u64) {
+        let empty: u64 = UnsafeRawBuffer.pointerToU64("")
+        var ps: Span<u64> = Span<u64>(stack: 4)
+        var ca: Span<u64> = Span<u64>(stack: 4)
+        // UnsafeRawBuffer__alloc(i64 bytes) -> i64 (calloc(bytes, 1) -> ptrtoint)
+        ps[0] = ct[5]
+        let af: u64 = PureCapiRt.defineInternalFn(api, ct, "UnsafeRawBuffer__alloc", fty: PureCapiRt.c4(api[13], ct[5], UnsafeRawBuffer.pointerToU64(ps.ptr), 1, 0))
+        ca[0] = PureCapiRt.c2(api[5], af, 0)
+        ca[1] = PureCapiRt.c3(api[24], ct[5], 1, 0)
+        let ap: u64 = PureCapiRt.c6(api[57], ct[19], calTy, calFn, UnsafeRawBuffer.pointerToU64(ca.ptr), 2, empty)
+        let _ra: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c4(api[48], ct[19], ap, ct[5], empty))
+        // UnsafeRawBuffer__realloc(i64 ptr, i64 bytes) -> i64
+        ps[0] = ct[6]
+        ps[1] = ct[5]
+        let reaCTy: u64 = PureCapiRt.c4(api[13], ct[6], UnsafeRawBuffer.pointerToU64(ps.ptr), 2, 0)
+        let reaCFn: u64 = PureCapiRt.c3(api[10], ct[18], UnsafeRawBuffer.pointerToU64("realloc"), reaCTy)
+        ps[0] = ct[5]
+        let rf: u64 = PureCapiRt.defineInternalFn(api, ct, "UnsafeRawBuffer__realloc", fty: PureCapiRt.c4(api[13], ct[5], UnsafeRawBuffer.pointerToU64(ps.ptr), 2, 0))
+        ca[0] = PureCapiRt.c4(api[49], ct[19], PureCapiRt.c2(api[5], rf, 0), ct[6], empty)
+        ca[1] = PureCapiRt.c2(api[5], rf, 1)
+        let rp: u64 = PureCapiRt.c6(api[57], ct[19], reaCTy, reaCFn, UnsafeRawBuffer.pointerToU64(ca.ptr), 2, empty)
+        let _rr: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c4(api[48], ct[19], rp, ct[5], empty))
+        // UnsafeRawBuffer__free(i64 ptr) -> void
+        let ff: u64 = PureCapiRt.defineInternalFn(api, ct, "UnsafeRawBuffer__free", fty: PureCapiRt.c4(api[13], ct[0], UnsafeRawBuffer.pointerToU64(ps.ptr), 1, 0))
+        ca[0] = PureCapiRt.c4(api[49], ct[19], PureCapiRt.c2(api[5], ff, 0), ct[6], empty)
+        let _cf: u64 = PureCapiRt.c6(api[57], ct[19], frTy, frFn, UnsafeRawBuffer.pointerToU64(ca.ptr), 1, empty)
+        let _rv: u64 = PureCapiRt.c1(api[56], ct[19])
+    }
+
+    private fun initRawBufFloatAndU16(_ api: Span<u64>, _ ct: Span<u64>) {
+        let empty: u64 = UnsafeRawBuffer.pointerToU64("")
+        var ps: Span<u64> = Span<u64>(stack: 4)
+        var idxA: Span<u64> = Span<u64>(stack: 2)
+        ps[0] = ct[6]
+        ps[1] = ct[5]
+        for k in 0..3 {
+            let elemTy: u64 = k == 0 ? ct[3] : (k == 1 ? ct[24] : ct[25])
+            let lNm: Str = k == 0 ? "UnsafeRawBuffer__load_u16" : (k == 1 ? "UnsafeRawBuffer__load_f32" : "UnsafeRawBuffer__load_f64")
+            let sNm: Str = k == 0 ? "UnsafeRawBuffer__store_u16" : (k == 1 ? "UnsafeRawBuffer__store_f32" : "UnsafeRawBuffer__store_f64")
+            let lf: u64 = PureCapiRt.defineInternalFn(api, ct, lNm, fty: PureCapiRt.c4(api[13], elemTy, UnsafeRawBuffer.pointerToU64(ps.ptr), 2, 0))
+            idxA[0] = PureCapiRt.c2(api[5], lf, 1)
+            let lep: u64 = PureCapiRt.c6(api[50], ct[19], elemTy, PureCapiRt.c2(api[5], lf, 0), UnsafeRawBuffer.pointerToU64(idxA.ptr), 1, empty)
+            let _r0: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c4(api[33], ct[19], elemTy, lep, empty))
+
+            ps[2] = elemTy
+            let sf: u64 = PureCapiRt.defineInternalFn(api, ct, sNm, fty: PureCapiRt.c4(api[13], ct[0], UnsafeRawBuffer.pointerToU64(ps.ptr), 3, 0))
+            idxA[0] = PureCapiRt.c2(api[5], sf, 1)
+            let sep: u64 = PureCapiRt.c6(api[50], ct[19], elemTy, PureCapiRt.c2(api[5], sf, 0), UnsafeRawBuffer.pointerToU64(idxA.ptr), 1, empty)
+            let _st: u64 = PureCapiRt.c3(api[34], ct[19], PureCapiRt.c2(api[5], sf, 2), sep)
+            let _rv: u64 = PureCapiRt.c1(api[56], ct[19])
+        }
+    }
+
     private fun initHeapBuf(_ api: Span<u64>, _ ct: Span<u64>) {
         let empty: u64 = UnsafeRawBuffer.pointerToU64("")
         var ps: Span<u64> = Span<u64>(stack: 4)
@@ -367,6 +437,9 @@ pub struct PureCapiRt {
         ca[0] = PureCapiRt.c4(api[51], ct[19], PureCapiRt.c2(api[5], hfr, 0), 0, empty)
         let _cf: u64 = PureCapiRt.c6(api[57], ct[19], frTy, frFn, UnsafeRawBuffer.pointerToU64(ca.ptr), 1, empty)
         let _rv: u64 = PureCapiRt.c1(api[56], ct[19])
+        PureCapiRt.initRawBufAllocAndStride(api, ct, calTy: calTy, calFn: calFn, frTy: frTy, frFn: frFn)
+        PureCapiRt.initRawBufFloatAndU16(api, ct)
+        PureCapiRt.initRawBufTls(api, ct)
         let _keep: u64 = rbTrap
     }
 

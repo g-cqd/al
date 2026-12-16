@@ -120,12 +120,19 @@ pub struct PureCapiOps {
             case 0xFFFF_FF66 { "UnsafeRawBuffer__store_u64" }
             case 0xFFFF_FF67 { "UnsafeRawBuffer__makeSpan" }
             case 0xFFFF_FF68 { "UnsafeRawBuffer__makeSpanU32" }
-            default { "UnsafeRawBuffer__makeSpanU64" }
+            case 0xFFFF_FF69 { "UnsafeRawBuffer__makeSpanU64" }
+            case 0xFFFF_FF6A { "UnsafeRawBuffer__load_u16" }
+            case 0xFFFF_FF6B { "UnsafeRawBuffer__load_f32" }
+            case 0xFFFF_FF6C { "UnsafeRawBuffer__load_f64" }
+            case 0xFFFF_FF6D { "UnsafeRawBuffer__store_u16" }
+            case 0xFFFF_FF6E { "UnsafeRawBuffer__store_f32" }
+            default { "UnsafeRawBuffer__store_f64" }
         }
     }
 
     private fun synthHeapName(_ nameTok: u32) -> Str {
-        if nameTok >= 0xFFFF_FF60 && nameTok <= 0xFFFF_FF69 { return PureCapiOps.synthModernSpellingName(nameTok) }
+        if nameTok >= 0xFFFF_FF60 && nameTok <= 0xFFFF_FF6F { return PureCapiOps.synthModernSpellingName(nameTok) }
+        if nameTok == 0xFFFF_FF99 { return "UnsafeRawBuffer__u64ToPointer" }
         if nameTok == 0xFFFF_FF9A { return "ConstantTime__wipe_bytes" }
         if nameTok >= 0xFFFF_FFA0 && nameTok <= 0xFFFF_FFB9 { return PureCapiOps.synthSimd2Name(nameTok) }
         if nameTok >= 0xFFFF_FFC0 && nameTok <= 0xFFFF_FFCE { return PureCapiOps.synthSimd16ExtName(nameTok) }
@@ -489,6 +496,12 @@ pub struct PureCapiOps {
         PureCapiOps.lowerMemOrCvt(api, mut ct, fnVal, vregs, mut bbs, op: op, tyId: tyId, lhs: lhs, rhs: rhs, aux: aux)
     }
 
+    private fun isMmapOrMunmap(_ cname: Span<u8>) -> u32 {
+        if cname[0] != 109 { return 0 }
+        if cname[1] == 109 && cname[2] == 97 && cname[3] == 112 && cname[4] == 0 { return 1 }
+        (cname[1] == 117 && cname[2] == 110 && cname[3] == 109 && cname[4] == 97 && cname[5] == 112 && cname[6] == 0) ? 2 : 0
+    }
+
     private fun lowerCallInst(
         _ api: Span<u64>, mut ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>,
         fnVal: u64, _ vregs: Span<u64>, _ cpool: Span<u32>, cpCnt: usize, off: usize
@@ -507,12 +520,20 @@ pub struct PureCapiOps {
             ct[22] = ct[22] +% 1
             return 0
         }
-        var args: Span<u64> = Span<u64>(stack: 16)
+        let b: u64 = ct[19]
+        let em: u64 = UnsafeRawBuffer.pointerToU64("")
+        let fnTy: u64 = PureCapiOps.c1(api[12], callee)
         let lim: usize = argc < 16 ? argc : 16
+        var args: Span<u64> = Span<u64>(stack: 16)
         for ai in 0..lim {
             args[ai] = PureCapiOps.resolveOp(api, ct, fnVal, vregs, cpool[off +% 3 +% ai *% 2], cpool[off +% 4 +% ai *% 2])
         }
-        PureCapiOps.c6(api[57], ct[19], PureCapiOps.c1(api[12], callee), callee, lim > 0 ? UnsafeRawBuffer.pointerToU64(args.ptr) : 0, lim as u64, UnsafeRawBuffer.pointerToU64(""))
+        let mmKind: u32 = PureCapiOps.isMmapOrMunmap(cname)
+        if mmKind != 0 && lim >= 1 && cpool[off +% 4] != 6 {
+            args[0] = PureCapiOps.c4(api[49], b, args[0], ct[6], em)
+        }
+        let callV: u64 = PureCapiOps.c6(api[57], b, fnTy, callee, lim > 0 ? UnsafeRawBuffer.pointerToU64(args.ptr) : 0, lim as u64, em)
+        mmKind == 1 ? PureCapiOps.c4(api[48], b, callV, ct[5], em) : callV
     }
 
     private fun spanElemId(_ tyId: u32) -> u32 {
@@ -789,7 +810,8 @@ pub struct PureCapiOps {
                     phiCnt = phiCnt +% 1
                 }
             } else { res = PureCapiOps.lowerInst(api, mut ct, src, toks, fnVal, vregs, mut bbs, cpool, cpCnt: cpCnt, iw: iw, aux: aux) }
-            if res != 0 && dst > 0 && (dst as usize) < vregs.count { vregs[dst as usize] = res }
+            if (res != 0) && dst > 0 && (dst as usize) < vregs.count { vregs[dst as usize] = res }
+            if ct[22] != 0 { return }
         }
         PureCapiOps.patchPhis(api, ct, fnVal, entryBb: ct[30], vregs, bbs, phis, phiCnt: phiCnt)
     }

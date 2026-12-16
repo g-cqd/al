@@ -29,6 +29,9 @@ pub struct LlvmRtHeader {
     private fun emitCallTrampolines(mut out: Span<u8>, mut cur: Span<u32>) {
         LlvmRtHeader.putS("define internal i64 @UnsafeRawBuffer__pointerToU64(ptr %p) {\nentry:\n  %v = ptrtoint ptr %p to i64\n  ret i64 %v\n}\ndefine internal ptr @UnsafeRawBuffer__u64ToPointer(i64 %v) {\nentry:\n  %p = inttoptr i64 %v to ptr\n  ret ptr %p\n}\n", mut out, mut cur)
         LlvmRtHeader.putS("define internal i8 @UnsafeRawBuffer__load_u8(ptr %p, i64 %i) {\nentry:\n  %e = getelementptr inbounds i8, ptr %p, i64 %i\n  %v = load i8, ptr %e\n  ret i8 %v\n}\ndefine internal i32 @UnsafeRawBuffer__load_u32(ptr %p, i64 %i) {\nentry:\n  %e = getelementptr inbounds i32, ptr %p, i64 %i\n  %v = load i32, ptr %e\n  ret i32 %v\n}\ndefine internal i64 @UnsafeRawBuffer__load_u64(ptr %p, i64 %i) {\nentry:\n  %e = getelementptr inbounds i64, ptr %p, i64 %i\n  %v = load i64, ptr %e\n  ret i64 %v\n}\n", mut out, mut cur)
+        LlvmRtHeader.putS("define internal i16 @UnsafeRawBuffer__load_u16(ptr %p, i64 %i) {\nentry:\n  %e = getelementptr inbounds i16, ptr %p, i64 %i\n  %v = load i16, ptr %e\n  ret i16 %v\n}\ndefine internal float @UnsafeRawBuffer__load_f32(ptr %p, i64 %i) {\nentry:\n  %e = getelementptr inbounds float, ptr %p, i64 %i\n  %v = load float, ptr %e\n  ret float %v\n}\ndefine internal double @UnsafeRawBuffer__load_f64(ptr %p, i64 %i) {\nentry:\n  %e = getelementptr inbounds double, ptr %p, i64 %i\n  %v = load double, ptr %e\n  ret double %v\n}\n", mut out, mut cur)
+        LlvmRtHeader.putS("define internal void @UnsafeRawBuffer__store_u16(ptr %p, i64 %i, i16 %v) {\nentry:\n  %e = getelementptr inbounds i16, ptr %p, i64 %i\n  store i16 %v, ptr %e\n  ret void\n}\ndefine internal void @UnsafeRawBuffer__store_f32(ptr %p, i64 %i, float %v) {\nentry:\n  %e = getelementptr inbounds float, ptr %p, i64 %i\n  store float %v, ptr %e\n  ret void\n}\ndefine internal void @UnsafeRawBuffer__store_f64(ptr %p, i64 %i, double %v) {\nentry:\n  %e = getelementptr inbounds double, ptr %p, i64 %i\n  store double %v, ptr %e\n  ret void\n}\n", mut out, mut cur)
+        LlvmRtHeader.putS("declare ptr @realloc(ptr, i64)\n@__al_tls_slot = internal global i64 0\ndefine internal i64 @UnsafeRawBuffer__alloc(i64 %n) {\nentry:\n  %p = call ptr @calloc(i64 %n, i64 1)\n  %i = ptrtoint ptr %p to i64\n  ret i64 %i\n}\ndefine internal i64 @UnsafeRawBuffer__realloc(i64 %p, i64 %n) {\nentry:\n  %q = inttoptr i64 %p to ptr\n  %r = call ptr @realloc(ptr %q, i64 %n)\n  %i = ptrtoint ptr %r to i64\n  ret i64 %i\n}\ndefine internal void @UnsafeRawBuffer__free(i64 %p) {\nentry:\n  %q = inttoptr i64 %p to ptr\n  call void @free(ptr %q)\n  ret void\n}\ndefine internal i64 @UnsafeRawBuffer__tlsGet() {\nentry:\n  %v = load i64, ptr @__al_tls_slot\n  ret i64 %v\n}\ndefine internal void @UnsafeRawBuffer__tlsSet(i64 %v) {\nentry:\n  store i64 %v, ptr @__al_tls_slot\n  ret void\n}\n", mut out, mut cur)
         LlvmRtHeader.putS("define internal void @UnsafeRawBuffer__store_u8(ptr %p, i64 %i, i8 %v) {\nentry:\n  %e = getelementptr inbounds i8, ptr %p, i64 %i\n  store i8 %v, ptr %e\n  ret void\n}\ndefine internal void @UnsafeRawBuffer__store_u32(ptr %p, i64 %i, i32 %v) {\nentry:\n  %e = getelementptr inbounds i32, ptr %p, i64 %i\n  store i32 %v, ptr %e\n  ret void\n}\ndefine internal void @UnsafeRawBuffer__store_u64(ptr %p, i64 %i, i64 %v) {\nentry:\n  %e = getelementptr inbounds i64, ptr %p, i64 %i\n  store i64 %v, ptr %e\n  ret void\n}\n", mut out, mut cur)
         LlvmRtHeader.putS("define internal %al_span @UnsafeRawBuffer__makeSpan(ptr %p, i64 %n) {\nentry:\n  %s0 = insertvalue %al_span undef, ptr %p, 0\n  %s1 = insertvalue %al_span %s0, i64 %n, 1\n  ret %al_span %s1\n}\n", mut out, mut cur)
         LlvmRtHeader.putS("define internal %al_span @UnsafeRawBuffer__makeSpanU32(ptr %p, i64 %n) {\nentry:\n  %s0 = insertvalue %al_span undef, ptr %p, 0\n  %s1 = insertvalue %al_span %s0, i64 %n, 1\n  ret %al_span %s1\n}\n", mut out, mut cur)
@@ -145,9 +148,12 @@ pub struct LlvmRtHeader {
     }
 
     private fun rawbufReturnId(_ src: Span<u8>, _ tokens: Span<u64>, mtok: u32) -> u32 {
-        let mo: usize = (mtok as usize) < tokens.count ? tokenOffset(tokens[mtok as usize]) : src.count
+        let mt: u64 = (mtok as usize) < tokens.count ? tokens[mtok as usize] : 0
+        let mo: usize = tokenOffset(mt)
         let m0: u8 = mo < src.count ? src[mo] : 0
-        if m0 == 97 { return LlvmTy.pointerType().id }
+        if m0 == 102 { return 0 } // free -> void
+        if m0 == 116 { return AstArena.tokenIsWord(src, mt, 0x746547736C74, len: 6) ? LlvmTy.i64().id : 0 } // tlsGet -> i64; trap/tlsSet -> void
+        if m0 == 97 { return AstArena.tokenIsWord(src, mt, 0x636F6C6C61, len: 5) ? LlvmTy.i64().id : LlvmTy.pointerType().id }
         if m0 == 109 { return LlvmRtHeader.spanTypeFromName(src, tokens, mtok).id }
         if m0 == 115 { return mo +% 2 < src.count && src[mo +% 2] == 111 ? 0 : LlvmTy.i8().id }
         LlvmTy.i64().id
@@ -193,10 +199,19 @@ pub struct LlvmRtHeader {
         LlvmTy.simd2()
     }
 
+    private fun rawbufParamType(_ src: Span<u8>, _ tokens: Span<u64>, mtok: u32, argIdx: usize) -> LlvmTy {
+        if argIdx != 0 { return LlvmTy.i64() }
+        let mt: u64 = (mtok as usize) < tokens.count ? tokens[mtok as usize] : 0
+        let mo: usize = tokenOffset(mt)
+        let m0: u8 = mo < src.count ? src[mo] : 0
+        if m0 == 102 || m0 == 114 || m0 == 116 || AstArena.tokenIsWord(src, mt, 0x636F6C6C61, len: 5) { return LlvmTy.i64() }
+        LlvmTy.pointerType()
+    }
+
     /// Expected parameter type for built-in runtime calls (`UnsafeRawBuffer`, `HeapBuf`, `ConstantTime`, `Bits`, `Simd16`, `Simd4`, `Simd2`).
     pub fun builtinParamType(_ src: Span<u8>, _ tokens: Span<u64>, rtKind: u32, mtok: u32, argIdx: usize, fallbackId: u32) -> LlvmTy {
         switch rtKind {
-            case 1 { argIdx == 0 ? LlvmTy.pointerType() : LlvmTy.i64() }
+            case 1 { LlvmRtHeader.rawbufParamType(src, tokens, mtok: mtok, argIdx: argIdx) }
             case 2, 4 { LlvmTy.i64() }
             case 5 { LlvmRtHeader.ctParamType(src, tokens, mtok: mtok, argIdx: argIdx, fallbackId: fallbackId) }
             case 6 { LlvmTy.i32() }
