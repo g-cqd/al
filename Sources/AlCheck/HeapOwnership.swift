@@ -62,6 +62,8 @@ struct HeapOwnership {
     /// one may return a view into any buffer passed to it (`let win = id(buf)`).
     var viewReturning: Set<String> = []
     var scopes: [Scope] = []
+    /// How many `defer` bodies are being walked as part of an exit.
+    var deferDepth = 0
     var loopDepth = 0
     var catchFrames: [CatchFrame] = []
     var messages: [String] = []

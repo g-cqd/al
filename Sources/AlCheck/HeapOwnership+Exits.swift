@@ -124,6 +124,8 @@ extension HeapOwnership {
     }
 
     mutating func leaveFunction(thrown: Bool) {
+        // An exit written inside a `defer` body is rejected by the checker; it must not run the defers again.
+        guard deferDepth == 0 else { return }
         var sim = self
         for scope in scopes.reversed() { sim.runDefers(of: scope, thrown: thrown) }
         let names = scopes.flatMap(\.owned)
@@ -137,6 +139,7 @@ extension HeapOwnership {
             leaveFunction(thrown: true)
             return
         }
+        guard deferDepth == 0 else { return }
         var sim = self
         let inner = Array(scopes[frame.scopeIndex...])
         for scope in inner.reversed() { sim.runDefers(of: scope, thrown: true) }
@@ -147,7 +150,7 @@ extension HeapOwnership {
     }
 
     mutating func leaveLoopIteration(isBreak: Bool) {
-        guard let loopIdx = scopes.lastIndex(where: { $0.kind == .loopBody }) else { return }
+        guard deferDepth == 0, let loopIdx = scopes.lastIndex(where: { $0.kind == .loopBody }) else { return }
         var sim = self
         let inner = Array(scopes[loopIdx...])
         for scope in inner.reversed() { sim.runDefers(of: scope, thrown: false) }
@@ -167,9 +170,11 @@ extension HeapOwnership {
     mutating func runDefers(of scope: Scope, thrown: Bool) {
         let savedLoopDepth = loopDepth
         loopDepth = scope.loopDepth
+        deferDepth += 1
         for entry in scope.defers.reversed() where !entry.onError || thrown {
             _ = walkBlock(entry.body, kind: .plain)
         }
+        deferDepth -= 1
         loopDepth = savedLoopDepth
     }
 

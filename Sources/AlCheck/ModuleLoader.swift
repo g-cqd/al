@@ -144,11 +144,9 @@ public enum ModuleLoader {
             importedModules.append(
                 ImportedModule(module: parsed, isTrustedStdlib: isStdlibByName[modName] ?? false)
             )
-            for decl in parsed.declarations {
+            for decl in scopingPrivateDeclarations(parsed.declarations, moduleName: modName) {
                 switch decl {
                     case .testDecl, .suiteDecl:
-                        continue
-                    case .function(let fn) where fn.visibility == .private:
                         continue
                     default:
                         if let key = nativeKey(decl), !nativeKeys.insert(key).inserted { continue }

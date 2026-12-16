@@ -89,30 +89,45 @@ extension Checker {
     /// Whether anything inside `decl` is named `Target`: a parameter, a local, a loop or closure variable, a
     /// pattern binding, a generic parameter or a constant. Any of them would be read as the namespace.
     private static func bindsTargetName(_ decl: Decl) -> Bool {
-        func binds(_ functions: [FunctionDecl]) -> Bool {
-            functions.contains { function in
-                function.name == constantPrefix + targetNamespace
-                    || function.params.contains { $0.name == targetNamespace }
-                    || function.genericParams.contains { $0.name == targetNamespace }
-                    || bindsTargetName(function.body)
-            }
-        }
+        if binds([targetNamespace], in: decl) { return true }
+        let carrier = constantPrefix + targetNamespace
         switch decl {
-            case .function(let d): return binds([d])
-            case .structDecl(let d):
-                return binds(d.methods) || d.genericParams.contains { $0.name == targetNamespace }
-            case .enumDecl(let d): return binds(d.methods)
-            case .actorDecl(let d): return binds(d.methods)
-            case .extendDecl(let d): return binds(d.methods)
-            case .protocolDecl(let d): return binds(d.requirements)
-            case .testDecl(let d): return d.paramName == targetNamespace || bindsTargetName(d.body)
-            case .suiteDecl(let d):
-                return d.tests.contains { $0.paramName == targetNamespace || bindsTargetName($0.body) }
+            case .function(let d): return d.name == carrier
+            case .structDecl(let d): return d.methods.contains { $0.name == carrier }
+            case .enumDecl(let d): return d.methods.contains { $0.name == carrier }
+            case .actorDecl(let d): return d.methods.contains { $0.name == carrier }
+            case .extendDecl(let d): return d.methods.contains { $0.name == carrier }
             default: return false
         }
     }
 
-    private static func bindsTargetName(_ body: BlockExpr) -> Bool {
+    /// Whether `decl` introduces a binding with one of `names`: a parameter, a local, a loop or closure variable,
+    /// a pattern or catch binding, or a generic parameter.
+    static func binds(_ names: Set<String>, in decl: Decl) -> Bool {
+        func binds(_ functions: [FunctionDecl]) -> Bool {
+            functions.contains { function in
+                function.params.contains { names.contains($0.name) }
+                    || function.genericParams.contains { names.contains($0.name) }
+                    || Checker.binds(names, in: function.body)
+            }
+        }
+        func bindsTest(_ test: TestDecl) -> Bool {
+            test.paramName.map(names.contains) == true || Checker.binds(names, in: test.body)
+        }
+        switch decl {
+            case .function(let d): return binds([d])
+            case .structDecl(let d): return binds(d.methods) || d.genericParams.contains { names.contains($0.name) }
+            case .enumDecl(let d): return binds(d.methods)
+            case .actorDecl(let d): return binds(d.methods)
+            case .extendDecl(let d): return binds(d.methods)
+            case .protocolDecl(let d): return binds(d.requirements)
+            case .testDecl(let d): return bindsTest(d)
+            case .suiteDecl(let d): return d.tests.contains(where: bindsTest)
+            default: return false
+        }
+    }
+
+    private static func binds(_ names: Set<String>, in body: BlockExpr) -> Bool {
         var bound = false
         ExprWalker.visitAll(
             body,
@@ -120,19 +135,19 @@ extension Checker {
                 switch stmt {
                     case .letBind(let name, _, _), .varBind(let name, _, _), .asyncLetBind(let name, _, _),
                         .ghostBind(let name, _, _):
-                        bound = bound || name == targetNamespace
-                    case .forRange(let loop): bound = bound || loop.binding == targetNamespace
-                    case .forIn(let loop): bound = bound || loop.binding == targetNamespace
+                        bound = bound || names.contains(name)
+                    case .forRange(let loop): bound = bound || names.contains(loop.binding)
+                    case .forIn(let loop): bound = bound || names.contains(loop.binding)
                     default: break
                 }
             },
             onExpr: { expr in
                 switch expr {
-                    case .closure(let params, _): bound = bound || params.contains(targetNamespace)
-                    case .doCatch(_, let binding, _): bound = bound || binding == targetNamespace
+                    case .closure(let params, _): bound = bound || params.contains(where: names.contains)
+                    case .doCatch(_, let binding, _): bound = bound || binding.map(names.contains) == true
                     case .switchExpr(_, let arms):
                         for case .enumCase(_, let bindings) in arms.flatMap(\.patterns) {
-                            bound = bound || bindings.contains(targetNamespace)
+                            bound = bound || bindings.contains(where: names.contains)
                         }
                     default: break
                 }
