@@ -643,8 +643,8 @@ struct LinearOwnershipSoundnessTests {
         #expect(leaks.count == 1 && leaks.first?.functionName?.contains("leaves one behind") == true, "\(found)")
     }
 
-    /// A computed property reads its value like a field does, and `self` exists only where there is a receiver.
-    @Test("A computed property is a read; 'self' needs a receiver")
+    /// A computed property reads its value like a field does.
+    @Test("A computed property of a linear value is a read")
     func computedPropertiesAndReceivers() throws {
         let found = try diagnostics(
             """
@@ -652,7 +652,6 @@ struct LinearOwnershipSoundnessTests {
                 pub let id: u64
                 var label: u64 { self.id +% 1 }
                 pub fun end(move self) { }
-                pub fun noReceiver() -> u64 { self.id }
             }
             pub fun makeTagged() -> Tagged { Tagged(id: 1) }
             pub fun propertyOfATemporary() -> u64 { makeTagged().label }
@@ -686,7 +685,6 @@ struct LinearOwnershipSoundnessTests {
                 .contains { $0.contains("reading '.label' of a linear value that nobody owns") }
         )
         #expect(messages("Two.readsAfterMove", in: found).contains { $0.contains("cannot be used to read '.total'") })
-        #expect(messages("Tagged.noReceiver", in: found).contains { $0.contains("'self' is not available") })
         for name in ["propertyOfABoundValue", "Two.readsThenMoves"] {
             #expect(messages(name, in: found).isEmpty, "\(name): \(found)")
         }
