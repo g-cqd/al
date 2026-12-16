@@ -161,7 +161,8 @@ public enum LLVMEmitter {
         debugSourcePath: String? = nil,
         sanitizeThread: Bool = false,
         forTestRunner: Bool = false,
-        checkLeaks: Bool = false
+        checkLeaks: Bool = false,
+        provenInvariantTypes: Set<String> = []
     ) -> String {
         var allSigs = externalSignatures
         for (name, sig) in checked.functionTypes { allSigs[name] = sig }
@@ -196,7 +197,8 @@ public enum LLVMEmitter {
                 debugSourcePath: debugSourcePath,
                 sanitizeThread: sanitizeThread,
                 forTestRunner: forTestRunner,
-                checkLeaks: checkLeaks
+                checkLeaks: checkLeaks,
+                provenInvariantTypes: provenInvariantTypes
             )
         )
         var body = ""

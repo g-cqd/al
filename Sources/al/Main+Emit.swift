@@ -79,7 +79,8 @@ extension AlCLI {
         _ checked: CheckedModule,
         filePath: String,
         args: [String],
-        sanitizeThread: Bool = false
+        sanitizeThread: Bool = false,
+        report: ModuleVerificationReport? = nil
     ) throws {
         let target = optionValue(args, flag: "--target") ?? "llvm"
         let outPath = optionValue(args, flag: "-o")
@@ -92,7 +93,8 @@ extension AlCLI {
                     target: target,
                     args: args,
                     debugPath: debugPath,
-                    sanitizeThread: sanitizeThread
+                    sanitizeThread: sanitizeThread,
+                    report: report
                 )
                 try writeOrPrint(bytes: Array(ir.utf8), text: ir, label: "LLVM IR (\(target))", outPath: outPath)
             case "c":
@@ -269,7 +271,8 @@ extension AlCLI {
         target: String,
         args: [String],
         debugPath: String?,
-        sanitizeThread: Bool = false
+        sanitizeThread: Bool = false,
+        report knownReport: ModuleVerificationReport? = nil
     ) -> String {
         let llvmPlatform: LLVMEmitter.TargetPlatform =
             switch target {
@@ -293,17 +296,20 @@ extension AlCLI {
             writeStderr("al: cannot emit '\(target)': \(mismatch)\n")
             exit(1)
         }
+        // AX-2 R5: `!range` only for invariant types proven at every construction/mutation site.
+        let report = knownReport ?? Verifier.verify(checked)
+        let provenTypes = Verifier.provenInvariantTypes(checked, report: report)
         guard args.contains("--opt") else {
             return LLVMEmitter.emit(
                 checked,
                 platform: llvmPlatform,
                 minimumOS: minOS,
                 debugSourcePath: debugPath,
-                sanitizeThread: sanitizeThread
+                sanitizeThread: sanitizeThread,
+                provenInvariantTypes: provenTypes
             )
         }
         let profile = resolveCPUProfile(arch: optionValue(args, flag: "--arch"), platform: llvmPlatform)
-        let report = Verifier.verify(checked)
         let verifiedFns = Set(report.receipts.filter { $0.status == .proven }.map(\.functionName))
         let (optMod, _) = AlIROptimizer.optimize(
             AlIRLower.lower(checked, verifiedFunctions: verifiedFns),
@@ -322,7 +328,8 @@ extension AlCLI {
                 profile: profile,
                 verifiedFunctions: verifiedFns,
                 platform: llvmPlatform,
-                sanitizeThread: sanitizeThread
+                sanitizeThread: sanitizeThread,
+                provenInvariantTypes: provenTypes
             )
             .llvmIR
     }

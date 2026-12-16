@@ -17,19 +17,25 @@ extension LLVMEmitter {
     }
 
     /// Extracts LLVM-legal half-open `!range` metadata entries from formally verified `structInvariants`.
-    /// Strictly returns empty when `policy == .draft` or `!allowVerifiedAssumes` (R5).
+    /// Strictly returns empty when `policy == .draft` (R5). Covers every invariant type when the whole module
+    /// allows verified assumes, otherwise only `provenTypes` (types whose every construction and mutation site
+    /// carries a `.proven` receipt; see `Verifier.provenInvariantTypes`).
     static func buildProvenFieldRanges(
         checked: CheckedModule,
-        allowVerifiedAssumes: Bool
+        allowVerifiedAssumes: Bool,
+        provenTypes: Set<String> = []
     ) -> (ranges: [String: ProvenFieldRange], defs: [String]) {
-        guard allowVerifiedAssumes, checked.module.policy >= .safe, !checked.structInvariants.isEmpty else {
+        guard allowVerifiedAssumes || !provenTypes.isEmpty, checked.module.policy >= .safe,
+            !checked.structInvariants.isEmpty
+        else {
             return ([:], [])
         }
         var outRanges: [String: ProvenFieldRange] = [:]
         var defs: [String] = []
         var nextID = 100_000
 
-        for typeName in checked.structInvariants.keys.sorted() {
+        for typeName in checked.structInvariants.keys.sorted()
+        where allowVerifiedAssumes || provenTypes.contains(typeName) {
             guard let preds = checked.structInvariants[typeName], !preds.isEmpty,
                 let layout = checked.structLayouts[typeName]
             else { continue }
@@ -210,13 +216,15 @@ extension LLVMEmitter {
         let sanitizeThread: Bool
         let forTestRunner: Bool
         let checkLeaks: Bool
+        var provenInvariantTypes: Set<String> = []
     }
 
     static func makeEmitContext(_ p: EmitContextBuildParams) -> EmitContext {
         let allowAssumes = moduleAllowsVerifiedAssumes(in: p.checked, layouts: p.checked.structLayouts)
         let (provenRanges, rangeDefs) = buildProvenFieldRanges(
             checked: p.checked,
-            allowVerifiedAssumes: allowAssumes
+            allowVerifiedAssumes: allowAssumes,
+            provenTypes: p.provenInvariantTypes
         )
         return EmitContext(
             checked: p.checked,

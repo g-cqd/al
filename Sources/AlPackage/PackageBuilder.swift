@@ -205,7 +205,12 @@ public enum PackageBuilder {
             target: buildTarget
         )
         let iface = AlModInterface.build(checked: checked, verification: verification)
-        let bytes = try emitArtifact(checked, target: env.target, targetFacts: buildTarget)
+        let bytes = try emitArtifact(
+            checked,
+            target: env.target,
+            targetFacts: buildTarget,
+            provenInvariantTypes: Verifier.provenInvariantTypes(checked, report: verification)
+        )
         try env.cache.store(key: key, artifact: bytes)
         env.cache.storeInterface(key: key, interface: iface)
         try writeBytes(bytes, to: artifactURL)
@@ -294,7 +299,8 @@ extension PackageBuilder {
     private static func emitArtifact(
         _ checked: CheckedModule,
         target: String,
-        targetFacts: TargetFacts = .host
+        targetFacts: TargetFacts = .host,
+        provenInvariantTypes: Set<String> = []
     ) throws(PackageError) -> [UInt8] {
         if let mismatch = checked.targetMismatch(with: targetFacts) {
             throw PackageError("cannot emit package target '\(target)': \(mismatch)")
@@ -307,17 +313,27 @@ extension PackageBuilder {
                         checked,
                         platform: platform,
                         minimumOS: targetFacts.minimumOS,
-                        emitKind: .objectFile
+                        emitKind: .objectFile,
+                        provenInvariantTypes: provenInvariantTypes
                     )
                 case "bc":
                     return try emitNativeObjectViaLLVM(
                         checked,
                         platform: platform,
                         minimumOS: targetFacts.minimumOS,
-                        emitKind: .bitcode
+                        emitKind: .bitcode,
+                        provenInvariantTypes: provenInvariantTypes
                     )
                 case "llvm":
-                    return Array(LLVMEmitter.emit(checked, platform: platform, minimumOS: targetFacts.minimumOS).utf8)
+                    return Array(
+                        LLVMEmitter.emit(
+                            checked,
+                            platform: platform,
+                            minimumOS: targetFacts.minimumOS,
+                            provenInvariantTypes: provenInvariantTypes
+                        )
+                        .utf8
+                    )
                 default: throw PackageError("unsupported package target '\(target)' (expected llvm|obj|macho|elf|bc)")
             }
         } catch let err as PackageError {
@@ -331,9 +347,15 @@ extension PackageBuilder {
         _ checked: CheckedModule,
         platform: LLVMEmitter.TargetPlatform = .host,
         minimumOS: TargetFacts.OSVersion? = nil,
-        emitKind: InProcessLLVM.EmitKind = .objectFile
+        emitKind: InProcessLLVM.EmitKind = .objectFile,
+        provenInvariantTypes: Set<String> = []
     ) throws(PackageError) -> [UInt8] {
-        let ir = LLVMEmitter.emit(checked, platform: platform, minimumOS: minimumOS)
+        let ir = LLVMEmitter.emit(
+            checked,
+            platform: platform,
+            minimumOS: minimumOS,
+            provenInvariantTypes: provenInvariantTypes
+        )
         let fm = FileManager.default
         let tmpDir = fm.temporaryDirectory.appendingPathComponent("al-obj-\(UUID().uuidString)")
         defer { try? fm.removeItem(at: tmpDir) }

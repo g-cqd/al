@@ -229,7 +229,7 @@ struct AlCLI {
             printUsage()
             exit(1)
         }
-        try emitTarget(checked, filePath: filePath, args: args, sanitizeThread: sanitizeThread)
+        try emitTarget(checked, filePath: filePath, args: args, sanitizeThread: sanitizeThread, report: report)
     }
 
     private static func runLintCommand(source: String, mod: ModuleFile) {
