@@ -1,0 +1,4 @@
+%struct.V2 = type { i32, i32 }
+define dso_local %struct.V2 @V2__op_add(ptr readonly nonnull nocapture %self, %struct.V2 %o.arg) local_unnamed_addr nounwind inlinehint
+define dso_local noundef zeroext i1 @V2__op_eq(ptr readonly nonnull nocapture %self, %struct.V2 %o.arg) local_unnamed_addr nounwind inlinehint
+define dso_local %struct.V2 @sum(%struct.V2 %a.arg, %struct.V2 %b.arg) local_unnamed_addr nounwind inlinehint

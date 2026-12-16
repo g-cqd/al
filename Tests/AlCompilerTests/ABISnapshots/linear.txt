@@ -1,0 +1,4 @@
+%struct.Handle = type { i64 }
+define dso_local i64 @Handle__close(ptr readonly nonnull nocapture %self) local_unnamed_addr nounwind inlinehint
+define dso_local i64 @release(%struct.Handle %h.arg) local_unnamed_addr nounwind inlinehint
+define dso_local %struct.Handle @make(i64 noundef %id) local_unnamed_addr nounwind inlinehint

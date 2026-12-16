@@ -1,0 +1,7 @@
+%struct.Temp = type { i64 }
+define dso_local noundef i64 @Temp____get_freezing() local_unnamed_addr nounwind willreturn memory(none) inlinehint
+define dso_local noundef i64 @Temp____get_fahrenheit(ptr readonly nonnull nocapture %self) local_unnamed_addr nounwind willreturn memory(argmem: read) inlinehint
+define dso_local void @Temp____set_fahrenheit(ptr noalias nonnull nocapture %self, i64 noundef %newValue) local_unnamed_addr nounwind willreturn memory(argmem: readwrite) inlinehint
+define dso_local noundef i64 @Temp____get_kelvin(ptr readonly nonnull nocapture %self) local_unnamed_addr nounwind willreturn memory(argmem: read) inlinehint
+define dso_local i64 @read(%struct.Temp %t.arg) local_unnamed_addr nounwind inlinehint
+define dso_local void @write(ptr noalias nonnull nocapture %t) local_unnamed_addr nounwind inlinehint

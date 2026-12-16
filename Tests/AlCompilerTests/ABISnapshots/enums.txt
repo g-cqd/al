@@ -1,0 +1,6 @@
+%enum.Phase = type { i8, i64 }
+define dso_local noundef zeroext i1 @Phase__isActive(ptr readonly nonnull nocapture %self) local_unnamed_addr nounwind inlinehint
+define dso_local void @Phase__start(ptr noalias nonnull nocapture %self) local_unnamed_addr nounwind inlinehint
+define dso_local %enum.Phase @Phase__initial() local_unnamed_addr nounwind inlinehint
+define dso_local noundef zeroext i1 @Phase____get_isIdle(ptr readonly nonnull nocapture %self) local_unnamed_addr nounwind inlinehint
+define dso_local noundef zeroext i1 @advance(ptr noalias nonnull nocapture %p) local_unnamed_addr nounwind inlinehint

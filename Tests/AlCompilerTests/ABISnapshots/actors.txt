@@ -1,0 +1,5 @@
+%struct.Ledger = type { i64, i64, i64, i32 }
+declare ptr @pthread_self()
+define dso_local void @Ledger__deposit(ptr noalias nonnull nocapture %self, i64 noundef %n) local_unnamed_addr nounwind inlinehint
+define dso_local i64 @Ledger__read(ptr noalias nonnull nocapture %self) local_unnamed_addr nounwind inlinehint
+define dso_local %struct.Ledger @open() local_unnamed_addr nounwind inlinehint

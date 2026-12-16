@@ -1,0 +1,5 @@
+declare void @llvm.trap() noreturn nounwind cold
+define dso_local void @addInto(ptr noalias nonnull nocapture %target, i64 noundef %delta) local_unnamed_addr nounwind inlinehint
+define dso_local void @swapPair(ptr noalias nonnull nocapture %a, ptr noalias nonnull nocapture %b) local_unnamed_addr nounwind inlinehint
+define dso_local i64 @sumSpan(ptr nocapture readonly %xs.ptr, i64 noundef %xs.count) local_unnamed_addr nounwind
+define dso_local void @fill(ptr nocapture %out.ptr, i64 noundef %out.count, i8 noundef %v) local_unnamed_addr nounwind inlinehint
