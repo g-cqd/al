@@ -115,13 +115,14 @@ pub struct PureCapiRt {
         api[91] = PureCapiRt.sym(lib, "LLVMBuildAtomicRMW")
         api[92] = PureCapiRt.sym(lib, "LLVMSetOrdering")
         api[93] = PureCapiRt.sym(lib, "LLVMBuildAtomicCmpXchg")
+        api[94] = PureCapiRt.sym(lib, "LLVMCountBasicBlocks")
     }
 
-    /// Loads all 94 LLVM C-API symbols from `lib` into `api[0..94]`. Returns `false` if any is missing.
+    /// Loads all 95 LLVM C-API symbols from `lib` into `api[0..95]`. Returns `false` if any is missing.
     pub fun loadApi(_ lib: Str, mut api: Span<u64>) -> bool {
         PureCapiRt.loadPart1(lib, mut api)
         PureCapiRt.loadPart2(lib, mut api)
-        for i in 0..94 { if api[i] == 0 { return false } }
+        for i in 0..95 { if api[i] == 0 { return false } }
         true
     }
 

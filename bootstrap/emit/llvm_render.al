@@ -494,17 +494,22 @@ pub struct LlvmRender {
         }
         LlvmRender.putS("call ", mut out, mut cur)
         LlvmRender.putType(mut out, mut cur, returnType)
-        LlvmRender.putS(" @", mut out, mut cur)
-        if ownerToken == 0xFFFF_FFDF {
-            LlvmRender.putS(LlvmRender.synthBuiltinName(nameToken), mut out, mut cur)
-        } else if (ownerToken & 0xFFFF_0000) == 0xFFFE_0000 {
-            LlvmRender.putHashedCalleeName(ownerToken: ownerToken, nameToken: nameToken, mut out, mut cur)
+        if ownerToken == 0xFFFF_FFDE {
+            C11Buf.putB(mut out, mut cur, 32)
+            LlvmRender.putRegister(mut out, mut cur, nameToken)
         } else {
-            if ownerToken != 0xFFFF_FFFF {
-                C11Buf.putToken(src, tokens, ownerToken, mut out, mut cur)
-                LlvmRender.putS("__", mut out, mut cur)
+            LlvmRender.putS(" @", mut out, mut cur)
+            if ownerToken == 0xFFFF_FFDF {
+                LlvmRender.putS(LlvmRender.synthBuiltinName(nameToken), mut out, mut cur)
+            } else if (ownerToken & 0xFFFF_0000) == 0xFFFE_0000 {
+                LlvmRender.putHashedCalleeName(ownerToken: ownerToken, nameToken: nameToken, mut out, mut cur)
+            } else {
+                if ownerToken != 0xFFFF_FFFF {
+                    C11Buf.putToken(src, tokens, ownerToken, mut out, mut cur)
+                    LlvmRender.putS("__", mut out, mut cur)
+                }
+                LlvmRender.putCallMemberName(src, tokens, nameToken: nameToken, mut out, mut cur)
             }
-            LlvmRender.putCallMemberName(src, tokens, nameToken: nameToken, mut out, mut cur)
         }
         C11Buf.putB(mut out, mut cur, 40)
         for i in 0..argc {

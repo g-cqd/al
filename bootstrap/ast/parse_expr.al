@@ -56,11 +56,14 @@ pub struct AstExprParser {
         if k0 == 37 || k0 == 35 {
             let tok0: u32 = st[0]
             AstParseExt.skipDelimPair(tokens, mut st, openKind: k0, closeKind: k0 == 37 ? 38 : 36)
+            var rt: u32 = 0
+            var fnBit: u32 = 0
             if k0 == 35 && tokenKind(AstArena.cur(tokens, st)) == 72 {
                 let _ar: u32 = AstArena.bump(tokens, mut st)
-                let _rt: u32 = AstExprParser.parseType(src, tokens, mut ast, mut st)
+                rt = AstExprParser.parseType(src, tokens, mut ast, mut st)
+                fnBit = 16
             }
-            return AstArena.alloc(mut ast, mut st, kind: AstKind.typeReference(), aux: qualBits, tok: tok0, a: 0, b: 0)
+            return AstArena.alloc(mut ast, mut st, kind: AstKind.typeReference(), aux: qualBits | fnBit, tok: tok0, a: rt, b: 0)
         }
         let nameToken: u32 = AstArena.bump(tokens, mut st)
         var argumentNode: u32 = 0

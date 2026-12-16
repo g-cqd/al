@@ -587,14 +587,33 @@ pub struct PureCapiOps {
         (ex == 0 && PureCapiOps.isObjCPrefix(cname)) ? PureCapiObjC.defineHelper(api, ct, cname.ptr) : ex
     }
 
-    private fun lowerCallInst(
-        _ api: Span<u64>, mut ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>,
-        fnVal: u64, _ vregs: Span<u64>, _ cpool: Span<u32>, cpCnt: usize, off: usize, retTyId: u32
+    private fun lowerIndirectCallInst(
+        _ api: Span<u64>, mut ct: Span<u64>, fnVal: u64, _ vregs: Span<u64>,
+        _ cpool: Span<u32>, off: usize, fnReg: u32, argc: usize, retTyId: u32
     ) -> u64 {
-        if off +% 2 >= cpCnt { return 0 }
-        let ot: u32 = cpool[off]
-        let nt: u32 = cpool[off +% 1]
-        let argc: usize = cpool[off +% 2] as usize
+        let b: u64 = ct[19]
+        let em: u64 = UnsafeRawBuffer.pointerToU64("")
+        let callee: u64 = PureCapiOps.resolveOp(api, ct, fnVal, vregs, fnReg, 6)
+        if callee == 0 {
+            ct[22] = ct[22] +% 1
+            return 0
+        }
+        let lim: usize = argc < 16 ? argc : 16
+        var args: Span<u64> = Span<u64>(stack: 16)
+        var ptys: Span<u64> = Span<u64>(stack: 16)
+        for ai in 0..lim {
+            let tid: u32 = cpool[off +% 4 +% ai *% 2]
+            ptys[ai] = PureCapiOps.tyOf(ct, tid)
+            args[ai] = PureCapiOps.resolveOp(api, ct, fnVal, vregs, cpool[off +% 3 +% ai *% 2], tid)
+        }
+        let fnTy: u64 = PureCapiOps.c4(api[13], PureCapiOps.tyOf(ct, retTyId), lim > 0 ? UnsafeRawBuffer.pointerToU64(ptys.ptr) : 0, lim as u64, 0)
+        PureCapiOps.c6(api[57], b, fnTy, callee, lim > 0 ? UnsafeRawBuffer.pointerToU64(args.ptr) : 0, lim as u64, em)
+    }
+
+    private fun lowerDirectCallInst(
+        _ api: Span<u64>, mut ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>,
+        fnVal: u64, _ vregs: Span<u64>, _ cpool: Span<u32>, off: usize, ot: u32, nt: u32, argc: usize, retTyId: u32
+    ) -> u64 {
         var cname: Span<u8> = Span<u8>(stack: 192)
         if (ot & 0xFFFF_0000) != 0xFFFE_0000 {
             PureCapiOps.buildFnName(src, toks, flags: 0, testId: 0, ownerTok: ot, nameTok: nt, renameMain: false, mut cname)
@@ -621,6 +640,20 @@ pub struct PureCapiOps {
         }
         let callV: u64 = PureCapiOps.c6(api[57], b, fnTy, callee, lim > 0 ? UnsafeRawBuffer.pointerToU64(args.ptr) : 0, lim as u64, em)
         (mmKind == 1 && retTyId != 6) ? PureCapiOps.c4(api[48], b, callV, ct[5], em) : callV
+    }
+
+    private fun lowerCallInst(
+        _ api: Span<u64>, mut ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>,
+        fnVal: u64, _ vregs: Span<u64>, _ cpool: Span<u32>, cpCnt: usize, off: usize, retTyId: u32
+    ) -> u64 {
+        if off +% 2 >= cpCnt { return 0 }
+        let ot: u32 = cpool[off]
+        let nt: u32 = cpool[off +% 1]
+        let argc: usize = cpool[off +% 2] as usize
+        if ot == 0xFFFF_FFDE {
+            return PureCapiOps.lowerIndirectCallInst(api, mut ct, fnVal: fnVal, vregs, cpool, off: off, fnReg: nt, argc: argc, retTyId: retTyId)
+        }
+        PureCapiOps.lowerDirectCallInst(api, mut ct, src, toks, fnVal: fnVal, vregs, cpool, off: off, ot: ot, nt: nt, argc: argc, retTyId: retTyId)
     }
 
     private fun spanElemId(_ tyId: u32) -> u32 {
@@ -873,6 +906,11 @@ pub struct PureCapiOps {
         _ api: Span<u64>, mut ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, _ bin: Span<u64>,
         instCnt: usize, cpCnt: usize, fnVal: u64, mut vregs: Span<u64>, mut bbs: Span<u64>, mut cpool: Span<u32>, mut phis: Span<u64>
     ) {
+        if PureCapiOps.c1(api[94], fnVal) != 0 {
+            // Duplicate overloaded function body with identical mangled name -> reject cleanly (zero OOB LLVMGetParam SIGSEGV)!
+            ct[22] = ct[22] +% 1
+            return
+        }
         let entryBb: u64 = PureCapiOps.initBlocks(api, ct, bin, instCnt: instCnt, cpCnt: cpCnt, fnVal: fnVal, mut vregs, mut bbs, mut cpool)
         ct[29] = 0xFFFF_FFFF
         ct[30] = entryBb

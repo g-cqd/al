@@ -61,6 +61,28 @@ pub struct LlvmObjOps {
         (paux == 1 && !LlvmTy.isSpan(baseTy) && baseTy.id != 6) ? LlvmTy.pointerType() : baseTy
     }
 
+    private fun bindFnPtrParam(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
+        pn: u32, pVal: LlvmVal, mut lvars: Span<u64>, mut bst: Span<u32>
+    ) -> bool {
+        let tn: u32 = AstArena.nodeA(ast, pn)
+        if tn == 0 || (AstArena.nodeAux(ast, tn) & 16) == 0 { return false }
+        let retN: u32 = AstArena.nodeA(ast, tn)
+        let retId: u32 = retN != 0 ? LlvmTy.fromSema(SemaTable.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: bst[25], retN)).id : 0
+        LlvmObjOps.lvarBindSSAOwner(src, tokens, AstArena.nodeToken(ast, pn), pVal, ownerToken: 0x8000_0000 | (retId & 0xFFFF), mut lvars, mut bst)
+        true
+    }
+
+    private fun bindMutScalarParam(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
+        pn: u32, pVal: LlvmVal, mut lvars: Span<u64>, mut bst: Span<u32>
+    ) -> bool {
+        let baseTy: LlvmTy = LlvmTy.fromSema(SemaTable.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: bst[25], AstArena.nodeA(ast, pn)))
+        if baseTy.id == 13 || baseTy.id == 6 || LlvmTy.isSpan(baseTy) { return false }
+        LlvmObjOps.lvarBindOwner(src, tokens, AstArena.nodeToken(ast, pn), pVal, valueType: baseTy, ownerToken: 0xFFFF_FFFF, mut lvars, mut bst)
+        true
+    }
+
     /// Binds function parameter `pn` at index `paramIdx` into `lvars` (using address-slot binding for `mut` scalar params).
     pub fun bindFunctionParam(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
@@ -68,13 +90,8 @@ pub struct LlvmObjOps {
     ) {
         let paux: u32 = AstArena.nodeAux(ast, pn) & 3
         let pVal: LlvmVal = LlvmBuilder.parameterSSA(parameterIndex: paramIdx, pty)
-        if paux == 1 && pty.id == 6 {
-            let baseTy: LlvmTy = LlvmTy.fromSema(SemaTable.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: bst[25], AstArena.nodeA(ast, pn)))
-            if baseTy.id != 13 && baseTy.id != 6 && !LlvmTy.isSpan(baseTy) {
-                LlvmObjOps.lvarBindOwner(src, tokens, AstArena.nodeToken(ast, pn), pVal, valueType: baseTy, ownerToken: 0xFFFF_FFFF, mut lvars, mut bst)
-                return
-            }
-        }
+        if paux == 1 && pty.id == 6 && LlvmObjOps.bindMutScalarParam(src, tokens, ast, syms, pn: pn, pVal: pVal, mut lvars, mut bst) { return }
+        if LlvmObjOps.bindFnPtrParam(src, tokens, ast, syms, pn: pn, pVal: pVal, mut lvars, mut bst) { return }
         let pOtok: u32 = LlvmObjOps.parameterOwnerToken(ast, pn, pty: pty, ownerToken: ownerToken)
         LlvmObjOps.lvarBindSSAOwner(src, tokens, AstArena.nodeToken(ast, pn), pVal, ownerToken: pOtok, mut lvars, mut bst)
         if pOtok != 0xFFFF_FFFF && (pOtok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[pOtok as usize], 0x63696D6F7441, len: 6) {

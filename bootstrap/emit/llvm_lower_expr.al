@@ -1254,6 +1254,55 @@ pub struct LlvmExprLower {
         out[3] = useH ? (((crossH >> 16) & 0xFFFF_FFFF) as u32) : nameToken
     }
 
+    private fun lowerIndirectCall(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, si: LlvmVal, nameToken: u32, node: u32,
+        mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
+    ) -> LlvmVal {
+        let fnReg: u32 = si.reg >= 0x10000
+            ? (si.reg & 0xFFFF)
+            : LlvmBuilder.load(mut ir, mut bst, LlvmVal(reg: si.reg, ty: LlvmTy.pointerType()), LlvmTy.pointerType()).reg
+        let fMeta: u32 = LlvmObjOps.lvarOwner(src, tokens, nameToken, lvars, bst)
+        let retId: u32 = (fMeta & 0x8000_0000) != 0 ? (fMeta & 0xFFFF) : 0
+        var ar: Span<u32> = Span<u32>(stack: 16)
+        var at: Span<u32> = Span<u32>(stack: 16)
+        var cm: Span<u32> = Span<u32>(stack: 8)
+        cm[0] = 0xFFFF_FFFF
+        cm[1] = 0
+        cm[2] = nameToken
+        cm[3] = 0xFFFF_FFFF
+        cm[4] = 0
+        cm[5] = node
+        let nArgs: usize = LlvmExprLower.collectCallArgs(src, tokens, ast, extra, syms, lvars, mut cm, mut ar, mut at, mut ir, mut bst, mut cpool)
+        LlvmBuilder.callDirect(mut ir, mut bst, mut cpool, ownerToken: 0xFFFF_FFDE, nameToken: fnReg, ar, at, argc: nArgs, returnType: LlvmTy.fromIdentifier(retId))
+    }
+
+    private fun tryLowerIndirectCall(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, _ tgt: Span<u32>, rtk: u32, node: u32,
+        mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
+    ) -> LlvmVal {
+        let callee: u32 = AstArena.nodeA(ast, node)
+        if tgt[1] != 0xFFFF_FFFF || rtk != 0 || tgt[0] != 0xFFFF_FFFF || AstArena.nodeKind(ast, callee) != AstKind.ident() {
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        }
+        let nameToken: u32 = AstArena.nodeToken(ast, callee)
+        let si: LlvmVal = LlvmExprLower.lvarFind(src, tokens, nameToken, lvars, bst)
+        if si.ty.id != 6 { return LlvmVal(reg: 0, ty: LlvmTy.voidType()) }
+        let rv: LlvmVal = LlvmExprLower.lowerIndirectCall(src, tokens, ast, extra, syms, lvars, si: si, nameToken: nameToken, node: node, mut ir, mut bst, mut cpool)
+        rv.ty.id == 0 ? LlvmVal(reg: 0xFFFF_FFFF, ty: LlvmTy.voidType()) : rv
+    }
+
+    private fun lowerSpecialOrIndirect(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, _ tgt: Span<u32>, rtk: u32, node: u32,
+        mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
+    ) -> LlvmVal {
+        let indV: LlvmVal = LlvmExprLower.tryLowerIndirectCall(src, tokens, ast, extra, syms, lvars, tgt, rtk: rtk, node: node, mut ir, mut bst, mut cpool)
+        if indV.ty.id != 0 || indV.reg == 0xFFFF_FFFF { return indV }
+        LlvmExprLower.lowerSpecialCall(src, tokens, ast, extra, syms, lvars, rtk: rtk, node: node, mut ir, mut bst, mut cpool)
+    }
+
     private fun lowerCall(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, symbolCount: u32, _ lvars: Span<u64>, _ node: u32, mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
@@ -1274,7 +1323,7 @@ pub struct LlvmExprLower {
         let ownerToken: u32 = tgt[0]
         let symbolIndex: u32 = tgt[1]
         let rtk: u32 = symbolIndex == 0xFFFF_FFFF ? LlvmRtHeader.builtinRtKind(src, tokens, ownerToken: ownerToken, mtok: nameToken) : 0
-        let specV: LlvmVal = LlvmExprLower.lowerSpecialCall(src, tokens, ast, extra, syms, lvars, rtk: rtk, node: node, mut ir, mut bst, mut cpool)
+        let specV: LlvmVal = LlvmExprLower.lowerSpecialOrIndirect(src, tokens, ast, extra, syms, lvars, tgt, rtk: rtk, node: node, mut ir, mut bst, mut cpool)
         if specV.ty.id != 0 { return specV }
         if specV.reg == 0xFFFF_FFFF { return LlvmVal(reg: 0, ty: LlvmTy.voidType()) }
         let returnIdentifier: u32 = LlvmExprLower.resolveReturnId(src, tokens, syms, symbolIndex: symbolIndex, rtk: rtk, nameToken: nameToken)
