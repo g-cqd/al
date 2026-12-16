@@ -7,6 +7,7 @@ mod al.std.ui.view
 
 use al.std.ui.arena
 use al.std.ui.float_math
+use al.std.ui.material
 use al.std.ui.sdf
 
 /// Internal extent, alignment, and live-store helpers for `View`.
@@ -256,5 +257,13 @@ pub struct View {
     pub fun interactiveBackground(self, base: u32, hover: u32, press: u32, cornerRadius: f32 = 0.0) -> View {
         let col: u32 = self.isPressed() ? press : (self.isHovered() ? hover : base)
         self.background(col, cornerRadius: cornerRadius)
+    }
+
+    /// Applies a Sunset / AemiFX component material style (`UltraThin..UltraThick`, `ClearGlass`, `LiquidGlass`,
+    /// `Frosted`, `Acrylic`) with crisp specular rim border and Apple continuous corners.
+    pub fun material(self, _ style: SurfaceMaterial, cornerRadius: f32 = 14.0) -> View {
+        self.background(style.tintRGBA, cornerRadius: cornerRadius)
+            .continuousCorners()
+            .border(style.borderRGBA, width: style.rimLightStrength > 0.25 ? 1.25 : 1.0)
     }
 }

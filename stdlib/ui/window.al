@@ -230,6 +230,12 @@ pub linear struct NativeWindow {
 
     /// Current HiDPI backing scale factor clamped into `[1.0, 4.0]`.
     pub fun backingScale(self) -> f32 { self.isValid() ? (MetalUIRenderer.clampedScale(nsWindow: self.nsWindow) as f32) : 1.0 }
+    /// Returns an inert handle (`isValid() == false`) for interchangeable backend composition.
+    pub fun invalidHandle() -> NativeWindow { NativeWindow.invalid() }
+    /// Raw `NSWindow` pointer for `WindowBackdropHost` integration (`effects unsafe`).
+    pub fun rawNSWindow(self) -> u64 spec { effects unsafe } { self.nsWindow }
+    /// Raw `CAMetalLayer` pointer for `WindowBackdropHost` integration (`effects unsafe`).
+    pub fun rawMetalLayer(self) -> u64 spec { effects unsafe } { self.metalLayer }
     /// Active display refresh rate in Hz (`120.0` on ProMotion, `60.0` on standard panels).
     pub fun refreshRateHz(self) -> f32 { MetalUIRenderer.refreshRateHz(nsWindow: self.nsWindow) }
     /// Native display frame interval in seconds (`1.0 / refreshRateHz()`).
@@ -248,14 +254,9 @@ pub linear struct NativeWindow {
         let event: u64 = ObjC.msg4(self.app, "nextEventMatchingMask:untilDate:inMode:dequeue:", 0xFFFF_FFFF_FFFF_FFFF, untilDate, self.runLoopMode, 1)
         if event == 0 {
             ObjC.autoreleasePop(pool)
-            return self.isOpen()
-            ? UIEvent.none()
-            : UIEvent(kind: EventKind.windowClosed(), x: 0.0, y: 0.0, deltaY: 0.0, keyCode: 0, modifiers: 0)
+            return self.isOpen() ? UIEvent.none() : UIEvent(kind: EventKind.windowClosed(), x: 0.0, y: 0.0, deltaY: 0.0, keyCode: 0, modifiers: 0)
         }
-        let nsType: u64 = ObjC.msg0(event, "type")
-        let translated: UIEvent = WindowEvents.translate(
-            event: event, nsType: nsType, scratch: self.scratch, size: self.contentSize()
-        )
+        let translated: UIEvent = WindowEvents.translate(event: event, nsType: ObjC.msg0(event, "type"), scratch: self.scratch, size: self.contentSize())
         ObjC.sendEventWithResize(self.app, event, onResize)
         ObjC.void0(self.app, "updateWindows")
         ObjC.autoreleasePop(pool)
@@ -263,9 +264,7 @@ pub linear struct NativeWindow {
     }
 
     /// Waits up to `timeoutSeconds` inside macOS AppKit's Mach event loop (0.0% idle CPU when waiting).
-    pub fun waitEvent(self, timeoutSeconds: f64) -> UIEvent {
-        self.waitEventLive(timeoutSeconds: timeoutSeconds) {}
-    }
+    pub fun waitEvent(self, timeoutSeconds: f64) -> UIEvent { self.waitEventLive(timeoutSeconds: timeoutSeconds) {} }
 
     /// Renders `displayList` onto the next `CAMetalLayer` drawable and presents on screen.
     ///

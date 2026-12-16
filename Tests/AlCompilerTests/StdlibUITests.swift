@@ -30,6 +30,8 @@ struct StdlibUITests {
         "stdlib/ui/text_layout.al",
         "stdlib/ui/concentric.al",
         "stdlib/ui/scroll_physics.al",
+        "stdlib/ui/material.al",
+        "stdlib/ui/render_backend.al",
         "stdlib/ui/unicode_map.al",
         "stdlib/ui/dsl.al",
         "examples/calc_engine.al"
@@ -38,6 +40,9 @@ struct StdlibUITests {
     private static let allUIModules: [String] =
         headlessModules + [
             "stdlib/ui/scroll_metrics.al",
+            "stdlib/ui/window_backdrop.al",
+            "stdlib/ui/cpu_backdrop.al",
+            "stdlib/ui/cpu_window.al",
             "stdlib/ui/font_io.al",
             "stdlib/ui/font_outline.al",
             "stdlib/ui/font_scanline.al",
@@ -54,7 +59,8 @@ struct StdlibUITests {
             "examples/ui_font_showcase.al",
             "examples/font_book_views.al",
             "examples/font_book_input.al",
-            "examples/ui_font_book.al"
+            "examples/ui_font_book.al",
+            "examples/ui_materials_studio.al"
         ]
 
     @Test("All stdlib/ui modules and examples/ui_window.al pass strict AlLinter, Checker, and FormalSAT Verifier")
