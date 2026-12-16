@@ -49,8 +49,17 @@ extension Verifier {
         ctx.enclosingType = nil
         defer { ctx.enclosingType = enclosing }
         var fields: [String: SMTBinding] = [:]
-        guard bindStructConstruction(constant.value, layout: layout, prefix: prefix, env: &fields, ctx: &ctx) else {
-            return false
+        if !bindStructConstruction(constant.value, layout: layout, prefix: prefix, env: &fields, ctx: &ctx) {
+            // Built by an `init`: the fields are what its contract says of the result.
+            let lowered = lowerExpr(constant.value, env: [:], ctx: &ctx, hint: constant.type)
+            bindStructFields(
+                prefix: prefix,
+                from: constant.value,
+                value: lowered,
+                layout: layout,
+                env: &fields,
+                ctx: &ctx
+            )
         }
         for (key, binding) in fields { env[key] = binding }
         return true

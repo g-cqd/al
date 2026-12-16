@@ -171,6 +171,77 @@ struct StaticConstantTests {
         #expect(report.receipts.contains { $0.functionName == "__const_bad" && $0.status != .proven })
     }
 
+    @Test("A constant built by an init is known through the init's contract, and must satisfy its requires")
+    func constantsBuiltByInitializers() throws {
+        func source(_ extra: String, claim: Int) -> String {
+            """
+            mod probe.by_init
+            pub struct Celsius {
+                pub let tenths: i32
+                pub init(degrees: i32)
+                spec {
+                    requires degrees > -274 && degrees < 10000
+                    ensures result.tenths == degrees * 10
+                } {
+                    Celsius(tenths: degrees * 10)
+                }
+                pub static let boiling: Celsius = Celsius(degrees: 100)
+                \(extra)
+            }
+            pub fun direct() -> i32
+            spec {
+                ensures result == \(claim)
+            } {
+                Celsius.boiling.tenths
+            }
+            pub fun viaLocal() -> i32
+            spec {
+                ensures result == 1000
+            } {
+                let c: Celsius = Celsius.boiling
+                c.tenths
+            }
+            test "runs" { direct() == 1000 && viaLocal() == 1000 }
+            """
+        }
+        let checked = Checker.check(try Parser.parse(source("", claim: 1000)))
+        #expect(checked.isValid, "\(checked.diagnostics)")
+        #expect(Verifier.verify(checked).allProven)
+        #expect(try AlTestRunner.runTests(checked).map(\.passed) == [true])
+
+        let wrong = Verifier.verify(Checker.check(try Parser.parse(source("", claim: 999))))
+        #expect(wrong.receipts.contains { $0.functionName == "direct" && $0.status != .proven })
+
+        let impossible = "pub static let impossible: Celsius = Celsius(degrees: -500)"
+        let refused = Verifier.verify(Checker.check(try Parser.parse(source(impossible, claim: 1000))))
+        #expect(refused.receipts.contains { $0.functionName == "Celsius.__const_impossible" && $0.status != .proven })
+
+        // An initializer that allocates or needs `unsafe` cannot build a constant.
+        let effects = try messages(
+            """
+            mod probe.init_effects
+            pub struct Buf {
+                pub let n: usize
+                pub init(count: usize) {
+                    var h = Span<u8>.allocate(count: count)
+                    h.deallocate()
+                    Buf(n: count)
+                }
+                pub static let big: Buf = Buf(count: 16)
+            }
+            pub struct Raw {
+                pub let v: u8
+                pub init(at p: u64) spec { effects unsafe } {
+                    Raw(v: UnsafeRawBuffer.load<u8>(p, 0))
+                }
+                pub static let first: Raw = Raw(at: 4096)
+            }
+            """
+        )
+        #expect(effects.contains { $0.contains("'Buf.big' declares 'effects no_alloc' but allocates") }, "\(effects)")
+        #expect(effects.contains { $0.contains("requires 'effects unsafe'") && $0.contains("Raw.init") }, "\(effects)")
+    }
+
     @Test("Only a constant expression is a constant; cycles, clashes and unshareable types are rejected")
     func rejections() throws {
         let found = try messages(
