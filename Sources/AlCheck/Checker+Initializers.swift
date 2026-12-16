@@ -33,7 +33,7 @@ extension Checker {
     ) -> (module: ModuleFile, readsTarget: Bool) {
         // Target facts first: a constant may be initialised from one.
         let (onTarget, readsTarget) = foldTargetFacts(parsed, target: target, diagnostics: &diagnostics)
-        let constants = checkAndQualifyConstants(onTarget, diagnostics: &diagnostics)
+        let constants = foldConstantStackCounts(checkAndQualifyConstants(onTarget, diagnostics: &diagnostics))
         let spelled = canonicalizeIntrinsicSpellings(constants, diagnostics: &diagnostics)
         let (canonical, initDiagnostics) = rewriteInitializerCalls(spelled)
         diagnostics += initDiagnostics

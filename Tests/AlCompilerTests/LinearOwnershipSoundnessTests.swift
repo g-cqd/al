@@ -475,8 +475,17 @@ struct LinearOwnershipSoundnessTests {
                     case .some(t) { t.release() }
                 }
             }
+            pub fun makeSome() -> Maybe { .some(Tracked(id: 1)) }
+            pub fun borrowsTemporary() -> bool { makeSome().isSome() }
+            pub fun closesTemporary() { makeSome().close() }
             """
         )
+        // Round 42: a method of an enum called on a temporary resolved to nothing, so nothing was checked.
+        #expect(
+            messages("borrowsTemporary", in: found)
+                .contains { $0.contains("calling 'isSome' on a linear value that nobody owns") }
+        )
+        #expect(messages("closesTemporary", in: found).isEmpty, "\(found)")
         #expect(messages("neverConsumed", in: found).contains { $0.contains("'m' is never consumed") })
         #expect(messages("payloadLeft", in: found).contains { $0.contains("'t' bound by this case is never consumed") })
         #expect(messages("payloadTwice", in: found).contains { $0.contains("moved more than once") })

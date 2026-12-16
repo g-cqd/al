@@ -147,6 +147,10 @@ extension Checker {
             }
             return (nil, "\(ownerType).\(methodName)")
         }
+        // A method of an enum, called on any expression that gives one.
+        if case .enumType(let owner) = bTy.unwrappedSecret, ctx.fnSigs["\(owner).\(methodName)"] != nil {
+            return (nil, "\(owner).\(methodName)")
+        }
         return (nil, nil)
     }
 
