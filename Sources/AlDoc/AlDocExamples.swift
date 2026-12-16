@@ -272,54 +272,97 @@ public enum AlDocExampleExtractor {
         }
 
         let needsThrows = blockContainsTry(parsedTest.body)
-        let endsInExpr = parsedTest.body.trailingExpr != nil
-        let hasReturn = blockContainsReturn(parsedTest.body)
-
-        // Probe as a bool-returning `fun` when the snippet ends in an expression or uses `return`:
-        // ensures bool expressions & `return false` are checked strictly and executed as real assertions!
-        if endsInExpr || hasReturn {
-            let boolProbeFn = FunctionDecl(
-                isThrows: needsThrows,
-                target: nil,
-                name: "__al_doctest_bool_probe",
-                genericParams: [],
-                params: [],
-                returnType: .named(name: "bool", args: []),
-                spec: nil,
-                body: parsedTest.body
+        if parsedTest.body.trailingExpr != nil || blockContainsReturn(parsedTest.body),
+            let checked = tryCheckDirectBoolSnippet(
+                parsed: parsed,
+                test: parsedTest,
+                label: label,
+                needsThrows: needsThrows,
+                filePath: filePath
             )
-            let boolProbeMod = ModuleFile(
-                policy: .safe,
-                isSeam: false,
-                name: parsed.name,
-                imports: parsed.imports,
-                declarations: [.function(boolProbeFn)]
-            )
-            if resolveAndCheck(boolProbeMod, filePath: filePath).checked != nil {
-                let direct = ModuleFile(
-                    policy: .safe,
-                    isSeam: false,
-                    name: parsed.name,
-                    imports: parsed.imports,
-                    declarations: [.testDecl(TestDecl(name: label, isThrows: needsThrows, body: parsedTest.body))]
-                )
-                if let checked = resolveAndCheck(direct, filePath: filePath).checked {
-                    return AlDocPreparedExample(
-                        example: example,
-                        checked: checked,
-                        shouldRun: !example.noRun,
-                        error: nil
-                    )
-                }
-            }
+        {
+            return AlDocPreparedExample(example: example, checked: checked, shouldRun: !example.noRun, error: nil)
         }
+        return checkWrappedSnippet(
+            example: example,
+            parsed: parsed,
+            test: parsedTest,
+            label: label,
+            needsThrows: needsThrows,
+            filePath: filePath
+        )
+    }
+}
 
-        // Non-bool trailing expression or statement-only snippet (including `return false` inside `if`!):
-        // execute natively unless `al no-run` was explicitly requested.
+extension AlDocExampleExtractor {
+    private static func tryCheckDirectBoolSnippet(
+        parsed: ModuleFile,
+        test: TestDecl,
+        label: String,
+        needsThrows: Bool,
+        filePath: String
+    ) -> CheckedModule? {
+        let boolProbeFn = FunctionDecl(
+            isThrows: needsThrows,
+            target: nil,
+            name: "__al_doctest_bool_probe",
+            genericParams: [],
+            params: [],
+            returnType: .named(name: "bool", args: []),
+            spec: nil,
+            body: test.body
+        )
+        let boolProbeMod = ModuleFile(
+            policy: .safe,
+            isSeam: false,
+            name: parsed.name,
+            imports: parsed.imports,
+            declarations: [.function(boolProbeFn)]
+        )
+        guard resolveAndCheck(boolProbeMod, filePath: filePath).checked != nil else { return nil }
+        let direct = ModuleFile(
+            policy: .safe,
+            isSeam: false,
+            name: parsed.name,
+            imports: parsed.imports,
+            declarations: [.testDecl(TestDecl(name: label, isThrows: needsThrows, body: test.body))]
+        )
+        return resolveAndCheck(direct, filePath: filePath).checked
+    }
+
+    private static func checkWrappedSnippet(
+        example: AlDocExample,
+        parsed: ModuleFile,
+        test: TestDecl,
+        label: String,
+        needsThrows: Bool,
+        filePath: String
+    ) -> AlDocPreparedExample {
         let wrappedStmts =
-            parsedTest.body.statements
-            + (parsedTest.body.trailingExpr.map { [.letBind(name: "_", type: nil, value: $0)] } ?? [])
+            test.body.statements
+            + (test.body.trailingExpr.map { [.letBind(name: "_", type: nil, value: $0)] } ?? [])
         let wrappedBody = BlockExpr(statements: wrappedStmts, trailingExpr: .boolLit(true))
+        let safetyFn = FunctionDecl(
+            isThrows: needsThrows,
+            target: nil,
+            name: "__al_doctest_safety_probe",
+            genericParams: [],
+            params: [],
+            returnType: .named(name: "bool", args: []),
+            spec: nil,
+            body: wrappedBody
+        )
+        let safetyMod = ModuleFile(
+            policy: .safe,
+            isSeam: false,
+            name: parsed.name,
+            imports: parsed.imports,
+            declarations: [.function(safetyFn)]
+        )
+        let safetyRes = resolveAndCheck(safetyMod, filePath: filePath)
+        guard safetyRes.checked != nil else {
+            return failed(example, safetyRes.error ?? "doc example failed safe policy check")
+        }
         let wrappedMod = ModuleFile(
             policy: .safe,
             isSeam: false,
@@ -331,11 +374,6 @@ public enum AlDocExampleExtractor {
         guard let checked = res.checked else {
             return failed(example, res.error ?? "doc example check failed")
         }
-        return AlDocPreparedExample(
-            example: example,
-            checked: checked,
-            shouldRun: !example.noRun,
-            error: nil
-        )
+        return AlDocPreparedExample(example: example, checked: checked, shouldRun: !example.noRun, error: nil)
     }
 }

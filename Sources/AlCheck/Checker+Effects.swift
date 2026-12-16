@@ -247,54 +247,57 @@ extension Checker {
                 case .function(let fn) where !fn.isNative:
                     functions.append(EffectFnItem(name: fn.name, enclosing: nil, fn: fn, isLocal: isLocal))
                 case .structDecl(let s):
-                    // Compiler-tagged provenance (RT-14 C-1): ONLY structs synthesized by GenericInstantiator
-                    // from an imported generic template carry `isImportedSpecialization == true`.
-                    // User-defined `struct Array__Spoof` has `isImportedSpecialization == false`!
                     let localStruct = isLocal && !s.isImportedSpecialization
-                    for m in s.methods where !m.isNative {
-                        functions.append(
-                            EffectFnItem(name: "\(s.name).\(m.name)", enclosing: s.name, fn: m, isLocal: localStruct)
-                        )
-                    }
+                    appendMethods(s.methods, owner: s.name, isLocal: localStruct, into: &functions)
                 case .enumDecl(let e):
-                    for m in e.methods where !m.isNative {
-                        functions.append(
-                            EffectFnItem(name: "\(e.name).\(m.name)", enclosing: e.name, fn: m, isLocal: isLocal)
-                        )
-                    }
+                    appendMethods(e.methods, owner: e.name, isLocal: isLocal, into: &functions)
                 case .actorDecl(let a):
-                    for m in a.methods where !m.isNative {
-                        functions.append(
-                            EffectFnItem(name: "\(a.name).\(m.name)", enclosing: a.name, fn: m, isLocal: isLocal)
-                        )
-                    }
+                    appendMethods(a.methods, owner: a.name, isLocal: isLocal, into: &functions)
                 case .extendDecl(let ext):
-                    for m in ext.methods where !m.isNative {
-                        functions.append(
-                            EffectFnItem(
-                                name: "\(ext.targetTypeName).\(m.name)",
-                                enclosing: ext.targetTypeName,
-                                fn: m,
-                                isLocal: isLocal
-                            )
-                        )
-                    }
+                    appendMethods(ext.methods, owner: ext.targetTypeName, isLocal: isLocal, into: &functions)
+                case .testDecl(let t) where isLocal:
+                    functions.append(makeEffectTestItem(t, suite: nil))
+                case .suiteDecl(let s) where isLocal:
+                    functions.append(contentsOf: s.tests.map { makeEffectTestItem($0, suite: s.name) })
                 default: break
             }
         }
         for s in specializedStructs {
             let localStruct = s.isLocal && !s.isImportedSpecialization
-            for m in s.methods where !m.isNative {
-                functions.append(
-                    EffectFnItem(name: "\(s.name).\(m.name)", enclosing: s.name, fn: m, isLocal: localStruct)
-                )
-            }
+            appendMethods(s.methods, owner: s.name, isLocal: localStruct, into: &functions)
         }
         for fn in specializedFunctions where !fn.isNative {
             let localFn = isLocalFunction(fn.name, localNames: localNames)
             functions.append(EffectFnItem(name: fn.name, enclosing: nil, fn: fn, isLocal: localFn))
         }
         return functions
+    }
+
+    private static func appendMethods(
+        _ methods: [FunctionDecl],
+        owner: String,
+        isLocal: Bool,
+        into functions: inout [EffectFnItem]
+    ) {
+        for m in methods where !m.isNative {
+            functions.append(EffectFnItem(name: "\(owner).\(m.name)", enclosing: owner, fn: m, isLocal: isLocal))
+        }
+    }
+
+    private static func makeEffectTestItem(_ t: TestDecl, suite: String?) -> EffectFnItem {
+        let name = "test \(suite.map { "\($0) :: \(t.name)" } ?? t.name)"
+        let fn = FunctionDecl(
+            isAsync: t.isAsync,
+            isThrows: t.isThrows,
+            target: nil,
+            name: name,
+            genericParams: [],
+            params: [],
+            returnType: .named(name: "bool", args: []),
+            spec: nil,
+            body: t.body
+        )
+        return EffectFnItem(name: name, enclosing: nil, fn: fn, isLocal: true)
     }
 
     private static func propagateNonConstantTimeCallees(
@@ -492,22 +495,15 @@ extension Checker {
             case .ident(let n) where state.knownNames.contains(n):
                 state.calls.insert(n)
                 if state.unsafeNames.contains(n) { recordUnsafeSite(n, state: &state) }
-            case .ident(let n) where state.fnParamNames.contains(n):
-                state.calls.insert("<indirect:\(n)>")
+            case .ident(let n) where state.fnParamNames.contains(n): state.calls.insert("<indirect:\(n)>")
             case .member(.ident("HeapBuf"), let m) where m.hasPrefix("alloc"):
                 if state.firstAlloc == nil { state.firstAlloc = "HeapBuf.\(m)" }
             case .member(.ident("UnsafeRawBuffer"), let m):
                 recordUnsafeSite("UnsafeRawBuffer.\(m)", state: &state)
                 if m == "alloc" || m == "realloc", state.firstAlloc == nil { state.firstAlloc = "UnsafeRawBuffer.\(m)" }
-            case .member(.ident("ObjC"), let m):
-                recordUnsafeSite("ObjC.\(m)", state: &state)
+            case .member(.ident("ObjC"), let m): recordUnsafeSite("ObjC.\(m)", state: &state)
             case .member(.ident(let base), let m):
-                let q: String
-                if base == "self", let enc = state.enclosing {
-                    q = "\(enc).\(m)"
-                } else {
-                    q = "\(base).\(m)"
-                }
+                let q = (base == "self" ? (state.enclosing ?? base) : base) + ".\(m)"
                 if state.knownNames.contains(q) { state.calls.insert(q) }
                 if state.unsafeNames.contains(q) { recordUnsafeSite(q, state: &state) }
             default: break

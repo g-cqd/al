@@ -112,6 +112,22 @@ struct AlDocExampleTests {
             ignore: false,
             ownerHint: "f"
         )
+        // RT-24 HIGH-1: calling an imported `effects unsafe` function inside a doc snippet MUST fail closed
+        // under `safe` policy (zero SIGSEGV via `GlyphAtlas.populateRGBA8Raw(destinationPointer: 0x4141_4141)`!).
+        let importedUnsafe = AlDocExample(
+            line: 1,
+            code: "use al.std.ui.glyph\nGlyphAtlas.populateRGBA8Raw(destinationPointer: 0x4141_4141)\ntrue",
+            noRun: false,
+            ignore: false,
+            ownerHint: "f"
+        )
+        let prepImportedUnsafe = AlDocExampleExtractor.prepare(
+            importedUnsafe,
+            moduleName: "",
+            filePath: TestSupport.repoRoot.appendingPathComponent("stdlib/core/wide_int.al").path
+        )
+        #expect(!prepImportedUnsafe.isValid, "imported effects unsafe call must be rejected in doc examples")
+
         let prepEscape = AlDocExampleExtractor.prepare(braceEscape, moduleName: "", filePath: file.path)
         #expect(!prepEscape.isValid)
     }

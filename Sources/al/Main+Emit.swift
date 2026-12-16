@@ -139,6 +139,12 @@ extension AlCLI {
             }
         let minOSMap = parseMinOSOverrides(args)
         let targetOS = llvmPlatform.toTargetFacts().os
+        for os in minOSMap.keys.sorted(by: { $0.rawValue < $1.rawValue }) where os != targetOS {
+            writeStderr(
+                "al: --min-os \(os.rawValue)=\(minOSMap[os]!.description) does not match target '\(target)' (OS '\(targetOS.rawValue)')\n"
+            )
+            exit(1)
+        }
         let minOS = minOSMap[targetOS]
         guard args.contains("--opt") else {
             return LLVMEmitter.emit(checked, platform: llvmPlatform, minimumOS: minOS, debugSourcePath: debugPath)
