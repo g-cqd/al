@@ -32,7 +32,7 @@ pub struct HTTPClient {
     } {
         let fileDescriptor: i32 = try Reactor.connectLoopback(port: port)
         defer { Reactor.closeFileDescriptor(fileDescriptor) }
-        var transmitBuffer = Span<u8>(capacity: 4_128)
+        var transmitBuffer = Span<u8>(stack: 4_128)
         let n: usize = HTTP09.writeClientRequest(path, pathLength: plen, mut transmitBuffer)
         let _w: i64 = Reactor.sendSpan(fileDescriptor, transmitBuffer, length: n)
         let got: i64 = Reactor.receiveSpan(fileDescriptor, mut receiveBuffer, length: receiveBuffer.count)

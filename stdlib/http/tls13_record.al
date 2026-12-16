@@ -178,8 +178,8 @@ pub struct TLS13RecordLayer {
         outRecord[3] = ((cipherLen >> 8) & 0xFF) as u8
         outRecord[4] = (cipherLen & 0xFF) as u8
 
-        var inner = Span<u8>(capacity: 16_385)
-        var ct = Span<u8>(capacity: 16_385)
+        var inner = Span<u8>(stack: 16_385)
+        var ct = Span<u8>(stack: 16_385)
         var tag = Span<u8>(capacity: 16)
         var nonce = Span<u8>(capacity: 12)
         var aad = Span<u8>(capacity: 5)
@@ -259,9 +259,9 @@ pub struct TLS13RecordLayer {
             return TLS13RecordOpenResult(ok: false, contentType: 0, plaintextLength: 0)
         }
         var aad = Span<u8>(capacity: 5)
-        var ct = Span<u8>(capacity: 16_624)
+        var ct = Span<u8>(stack: 16_624)
         var tag = Span<u8>(capacity: 16)
-        var inner = Span<u8>(capacity: 16_624)
+        var inner = Span<u8>(stack: 16_624)
         var nonce = Span<u8>(capacity: 12)
         for i in 0..5 { aad[i] = record[i] }
         for i in 0..innerLen { ct[i] = record[5 +% i] }
