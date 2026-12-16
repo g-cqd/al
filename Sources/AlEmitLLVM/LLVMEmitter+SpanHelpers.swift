@@ -15,6 +15,7 @@ extension LLVMEmitter {
         var ir = IRBuilder()
         ir.platform = ctx.platform
         ir.fnSigs = ctx.allSigs
+        ir.constantValues = ctx.constantValues
         ir.nativeFns = ctx.nativeFns
         ir.ctFunctions = ctx.ctFunctions
         ir.structLayouts = ctx.checked.structLayouts

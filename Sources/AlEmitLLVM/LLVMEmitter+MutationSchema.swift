@@ -55,6 +55,7 @@ extension LLVMEmitter {
         var ctx = EmitContext(
             checked: checked,
             allSigs: allSigs,
+            constantValues: collectConstantInitializers(in: checked),
             nativeFns: nativeFns,
             weakNativeFns: [],
             mayCapturePointerParams: Set(allSigs.keys),

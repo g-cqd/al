@@ -79,6 +79,7 @@ extension LLVMEmitter {
 
         var wir = IRBuilder()
         wir.fnSigs = parentIR.fnSigs
+        wir.constantValues = parentIR.constantValues
         wir.nativeFns = parentIR.nativeFns
         wir.structLayouts = parentIR.structLayouts
         wir.enumLayouts = parentIR.enumLayouts

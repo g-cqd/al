@@ -16,15 +16,22 @@ extension AlDocumentIndex {
         }
     }
 
+    private static func displayName(of fn: FunctionDecl) -> String {
+        if fn.name.hasPrefix(Parser.constantPrefix), fn.params.isEmpty {
+            return String(fn.name.dropFirst(Parser.constantPrefix.count))
+        }
+        return fn.name
+    }
+
     static func declarationNames(of decl: Decl) -> [String] {
         switch decl {
-            case .function(let f): return [f.name]
-            case .structDecl(let s): return [s.name] + s.methods.map { "\(s.name).\($0.name)" }
-            case .enumDecl(let e): return [e.name] + e.methods.map { "\(e.name).\($0.name)" }
-            case .actorDecl(let a): return [a.name] + a.methods.map { "\(a.name).\($0.name)" }
+            case .function(let f): return [displayName(of: f)]
+            case .structDecl(let s): return [s.name] + s.methods.map { "\(s.name).\(displayName(of: $0))" }
+            case .enumDecl(let e): return [e.name] + e.methods.map { "\(e.name).\(displayName(of: $0))" }
+            case .actorDecl(let a): return [a.name] + a.methods.map { "\(a.name).\(displayName(of: $0))" }
             case .protocolDecl(let p): return [p.name]
             case .sessionDecl(let s): return [s.name, "session.\(s.name)"]
-            case .extendDecl(let ext): return ext.methods.map { "\(ext.targetTypeName).\($0.name)" }
+            case .extendDecl(let ext): return ext.methods.map { "\(ext.targetTypeName).\(displayName(of: $0))" }
             case .typeAlias(let ta): return [ta.name]
             case .comptimeBlock, .testDecl, .suiteDecl: return []
         }
@@ -118,6 +125,24 @@ extension AlDocumentIndex {
     }
 
     private static func makeFnSymbol(_ fn: FunctionDecl, owner: String?, ctx: SymbolBuildContext) -> AlSymbolInfo {
+        if fn.name.hasPrefix(Parser.constantPrefix), fn.params.isEmpty {
+            let sourceName = String(fn.name.dropFirst(Parser.constantPrefix.count))
+            let qualified = owner.map { "\($0).\(sourceName)" } ?? sourceName
+            let tyStr = fn.returnType.map { ": \($0)" } ?? ""
+            let kw = owner == nil ? "let" : "static let"
+            let targetLines = ctx.imported[qualified]?.lines ?? ctx.lines
+            return AlSymbolInfo(
+                name: sourceName,
+                qualifiedName: qualified,
+                kind: .constant,
+                range: findDeclRange(keyword: "let", name: sourceName, in: targetLines),
+                uri: ctx.imported[qualified]?.uri,
+                signature: "\(kw) \(qualified)\(tyStr)",
+                proofBadge: nil,
+                documentation: ctx.docs[qualified] ?? ctx.docs[sourceName],
+                params: []
+            )
+        }
         let qualified = owner.map { "\($0).\(fn.name)" } ?? fn.name
         let isoPrefix: String
         switch fn.isolation {

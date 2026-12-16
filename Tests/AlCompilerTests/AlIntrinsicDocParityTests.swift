@@ -1,6 +1,8 @@
 internal import AlCheck
 internal import AlDoc
+internal import AlEmitLLVM
 internal import AlLSP
+internal import AlLink
 internal import AlParse
 internal import Foundation
 internal import Testing
@@ -127,5 +129,56 @@ struct AlIntrinsicDocParityTests {
         #expect(AlBuiltinDocs.lookup("equalBytes", qualified: "ConstantTime.equalBytes") != nil)
         #expect(AlBuiltinDocs.lookup("compile_pipeline", qualified: "MetalDevice.compile_pipeline") == nil)
         #expect(AlBuiltinDocs.lookup("compilePipeline", qualified: "MetalDevice.compilePipeline") != nil)
+
+        // RT-27 MEDIUM-1: ObjC.msgPoint0 & ObjC.msgRect0 match actual 3-arg (_ obj: u64, _ sel: Str, _ outPtr: u64)!
+        let msgPoint = try #require(AlBuiltinDocs.lookup("msgPoint0", qualified: "ObjC.msgPoint0"))
+        #expect(msgPoint.params.count == 3 && msgPoint.signature.contains("outPtr: u64"))
+        let msgRect = try #require(AlBuiltinDocs.lookup("msgRect0", qualified: "ObjC.msgRect0"))
+        #expect(msgRect.params.count == 3 && msgRect.signature.contains("outPtr: u64"))
+    }
+
+    @Test("RT-27: user native intrinsic escapes are rejected and importing al.std.intrinsics.* executes cleanly")
+    func rejectsUserNativeIntrinsicAndRunsImportedIntrinsics() throws {
+        // RT-27 CRITICAL-1a: top-level `native "intrinsic" fun puts(...)` in a safe module MUST fail check!
+        let escapePuts = """
+            mod probe.p1_puts
+            pub native "intrinsic" fun puts(_ s: Str) -> i32
+            pub fun main() -> i32 { let _ = puts("nope"); 0 }
+            """
+        let chkPuts = Checker.check(try Parser.parse(escapePuts))
+        #expect(!chkPuts.isValid)
+        #expect(chkPuts.diagnostics.contains { $0.code == "reserved-intrinsic" })
+
+        // RT-27 CRITICAL-1b: `native "intrinsic" fun forged_span() -> Span<u8>` MUST fail both reserved & span-escape!
+        let escapeSpan = """
+            mod probe.p1_span
+            pub struct Forge { pub native "intrinsic" fun forgedSpan() -> Span<u8> }
+            pub fun main() -> i32 { 0 }
+            """
+        let chkSpan = Checker.check(try Parser.parse(escapeSpan))
+        #expect(!chkSpan.isValid)
+        #expect(chkSpan.diagnostics.contains { $0.code == "reserved-intrinsic" })
+
+        // RT-27 HIGH-1: `use al.std.intrinsics.memory` emits zero invalid vector stubs & runs cleanly via ORC!
+        let useIntr = """
+            mod probe.p2_use_intr
+            use al.std.intrinsics.memory
+            pub fun main() -> i32 {
+                var buf = Span<u8>(stack: 16)
+                buf[0] = 42
+                (buf[0] as i32) - 42
+            }
+            """
+        let resolved = ModuleLoader.resolve(
+            try Parser.parse(useIntr),
+            filePath: TestSupport.repoRoot.appendingPathComponent("stdlib/core/wide_int.al").path
+        )
+        let chkIntr = Checker.check(resolved)
+        #expect(chkIntr.isValid, "unexpected diagnostics: \(chkIntr.diagnostics)")
+        let ir = LLVMEmitter.emit(chkIntr)
+        #expect(!ir.contains("ret <16 x i8> 0"))
+        if InProcessLLVM.isAvailable {
+            #expect(try LLVMOrcSession.runMain(checked: chkIntr) == 0)
+        }
     }
 }

@@ -196,36 +196,69 @@ extension CEmitter {
                     elseB?.trailingExpr.map { emitExpr($0, isCT: isCT, structNames: structNames, varTypes: varTypes) }
                     ?? "0"
                 return "((\(cStr)) ? (\(tStr)) : (\(eStr)))"
-            case .call(.member(.ident("Bits"), let m), _, let args):
-                return emitCBitsIntrinsic(
-                    method: m,
-                    args: args,
-                    isCT: isCT,
-                    structNames: structNames,
-                    varTypes: varTypes
-                )
-            case .call(.member(.ident("UnsafeRawBuffer"), let m), _, let args) where m == "tlsGet" || m == "tlsSet":
-                if m == "tlsGet" { return "(__al_tls_context_slot)" }
-                let v = args.first.map { emitExpr($0.value, isCT: isCT, structNames: structNames, varTypes: varTypes) }
-                return "((void)(__al_tls_context_slot = (uint64_t)(\(v ?? "0"))))"
-            case .call(.member(.ident("Math"), let m), _, let args)
-            where m == "fma32" || m == "fma64" || m == "sqrt32" || m == "sqrt64":
-                return emitCMathIntrinsic(
-                    method: m,
-                    args: args,
-                    isCT: isCT,
-                    structNames: structNames,
-                    varTypes: varTypes
-                )
             case .call(let callee, _, let args):
-                let argStr = args.map { emitExpr($0.value, isCT: isCT, structNames: structNames, varTypes: varTypes) }
-                    .joined(separator: ", ")
-                return "\(emitExpr(callee, isCT: isCT, structNames: structNames, varTypes: varTypes))(\(argStr))"
+                return emitCCallExpr(
+                    callee: callee,
+                    args: args,
+                    isCT: isCT,
+                    structNames: structNames,
+                    varTypes: varTypes
+                )
             case .moveExpr(let i), .mutExpr(let i), .tryExpr(let i), .tryPropagate(let i):
                 return emitExpr(i, isCT: isCT, structNames: structNames, varTypes: varTypes)
             default:
                 return "0"
         }
+    }
+
+    private static func emitCCallExpr(
+        callee: Expr,
+        args: [CallArg],
+        isCT: Bool,
+        structNames: Set<String>,
+        varTypes: [String: AlType]
+    ) -> String {
+        if case .member(.ident("Bits"), let m) = callee {
+            return emitCBitsIntrinsic(method: m, args: args, isCT: isCT, structNames: structNames, varTypes: varTypes)
+        }
+        if case .member(.ident("UnsafeRawBuffer"), let m) = callee, m == "tlsGet" || m == "tlsSet" {
+            if m == "tlsGet" { return "(__al_tls_context_slot)" }
+            let v = args.first.map { emitExpr($0.value, isCT: isCT, structNames: structNames, varTypes: varTypes) }
+            return "((void)(__al_tls_context_slot = (uint64_t)(\(v ?? "0"))))"
+        }
+        if case .member(.ident("Math"), let m) = callee,
+            m == "fma32" || m == "fma64" || m == "sqrt32" || m == "sqrt64"
+        {
+            return emitCMathIntrinsic(method: m, args: args, isCT: isCT, structNames: structNames, varTypes: varTypes)
+        }
+        if case .ident(let structName) = callee, structNames.contains(structName) {
+            return emitCStructLiteral(
+                structName: structName,
+                args: args,
+                isCT: isCT,
+                structNames: structNames,
+                varTypes: varTypes
+            )
+        }
+        let argStr = args.map { emitExpr($0.value, isCT: isCT, structNames: structNames, varTypes: varTypes) }
+            .joined(separator: ", ")
+        return "\(emitExpr(callee, isCT: isCT, structNames: structNames, varTypes: varTypes))(\(argStr))"
+    }
+
+    private static func emitCStructLiteral(
+        structName: String,
+        args: [CallArg],
+        isCT: Bool,
+        structNames: Set<String>,
+        varTypes: [String: AlType]
+    ) -> String {
+        let inits =
+            args.map { a -> String in
+                let v = emitExpr(a.value, isCT: isCT, structNames: structNames, varTypes: varTypes)
+                return a.label.map { ".\($0) = \(v)" } ?? v
+            }
+            .joined(separator: ", ")
+        return "((\(structName)){ \(inits) })"
     }
 
     private static func emitCMathIntrinsic(

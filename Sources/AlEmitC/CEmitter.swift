@@ -90,23 +90,46 @@ public enum CEmitter {
 
     public static func emit(_ checked: CheckedModule) -> String {
         var out = preamble
-        for decl in checked.module.declarations {
-            guard case .function(let fn) = decl, let sig = checked.functionTypes[fn.name] else { continue }
-            out += emitFunction(fn, sig: sig)
+        out += emitStructTypedefs(for: checked)
+        let table = buildConstantTable(from: checked)
+        for item in collectCEmitFunctions(from: checked) {
+            out += emitFunction(
+                item.fn,
+                cName: item.cName,
+                owner: item.owner,
+                sig: item.sig,
+                table: table
+            )
             out += "\n"
         }
         return out
     }
 
-    private static func emitFunction(_ fn: FunctionDecl, sig: FunctionSignature) -> String {
+    private static func emitFunction(
+        _ fn: FunctionDecl,
+        cName: String,
+        owner: String?,
+        sig: FunctionSignature,
+        table: CConstantTable
+    ) -> String {
         let isCT = fn.spec?.effects.contains(.constantTime) ?? false
         let ret = cType(sig.returnType)
         let params = zip(fn.params, sig.params).map { "\(cType($0.1)) \($0.0.name)" }.joined(separator: ", ")
         var varTypes: [String: AlType] = [:]
-        for (p, ty) in zip(fn.params, sig.params) { varTypes[p.name] = ty.unwrappedSecret }
-        let ctx = EmitContext(isCT: isCT, structNames: [], retType: sig.returnType, varTypes: varTypes)
-        var out = "static inline \(ret) \(fn.name)(\(params.isEmpty ? "void" : params)) {\n"
-        out += emitBlock(fn.body, indent: "    ", isReturn: sig.returnType != .void, ctx: ctx)
+        var paramNames: Set<String> = []
+        for (p, ty) in zip(fn.params, sig.params) {
+            varTypes[p.name] = ty.unwrappedSecret
+            paramNames.insert(p.name)
+        }
+        let body = rewriteConstantsInBlock(fn.body, enclosing: owner, locals: paramNames, table: table)
+        let ctx = EmitContext(
+            isCT: isCT,
+            structNames: table.structNames,
+            retType: sig.returnType,
+            varTypes: varTypes
+        )
+        var out = "static inline \(ret) \(cName)(\(params.isEmpty ? "void" : params)) {\n"
+        out += emitBlock(body, indent: "    ", isReturn: sig.returnType != .void, ctx: ctx)
         out += "}\n"
         return out
     }

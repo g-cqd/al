@@ -97,11 +97,7 @@ extension LLVMEmitter {
         if case .ident(let owner) = base, ir.locals[owner] == nil,
             let sig = ir.fnSigs["\(owner).__const_\(name)"]
         {
-            let retIR = llvmType(sig.returnType, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
-            let sym = mangleSymbol("\(owner).__const_\(name)")
-            let dst = ir.fresh("c_\(name)")
-            ir.emit("\(dst) = call \(retIR) @\(sym)()")
-            return dst
+            return emitConstantUse(key: "\(owner).__const_\(name)", name: name, sig: sig, into: &ir)
         }
         return emitMemberAccess(base: base, name: name, into: &ir)
     }
@@ -120,11 +116,7 @@ extension LLVMEmitter {
                     nil
                 }
             if let constKey, let sig = ir.fnSigs[constKey] {
-                let retIR = llvmType(sig.returnType, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
-                let sym = mangleSymbol(constKey)
-                let dst = ir.fresh("c_\(name)")
-                ir.emit("\(dst) = call \(retIR) @\(sym)()")
-                return dst
+                return emitConstantUse(key: constKey, name: name, sig: sig, into: &ir)
             }
             if ir.fnSigs[name] != nil { return "@\(name)" }
             return "%\(name)"

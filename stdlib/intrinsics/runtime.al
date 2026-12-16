@@ -98,10 +98,10 @@ pub struct ObjC {
     pub native "intrinsic" fun msgFloat0(_ obj: u64, _ sel: Str) -> f64
     /// Sends an Objective-C message with 1 `f64` argument returning `u64`.
     pub native "intrinsic" fun msgWithFloat1(_ obj: u64, _ sel: Str, _ a0: f64) -> u64
-    /// Sends an Objective-C message returning a `CGPoint` into `(outX, outY)`.
-    pub native "intrinsic" fun msgPoint0(_ obj: u64, _ sel: Str, mut outX: Span<f64>, mut outY: Span<f64>)
-    /// Sends an Objective-C message returning a `CGRect` into `outRect[0..4)`.
-    pub native "intrinsic" fun msgRect0(_ obj: u64, _ sel: Str, mut outRect: Span<f64>)
+    /// Sends an Objective-C message returning a `CGPoint` (`2 * f64`) into raw scratch buffer `outPtr`.
+    pub native "intrinsic" fun msgPoint0(_ obj: u64, _ sel: Str, _ outPtr: u64)
+    /// Sends an Objective-C message returning a `CGRect` (`4 * f64`) into raw scratch buffer `outPtr`.
+    pub native "intrinsic" fun msgRect0(_ obj: u64, _ sel: Str, _ outPtr: u64)
     /// Sends an Objective-C message taking a `CGRect` (`x, y, w, h`) plus 3 `u64` args returning `u64`.
     pub native "intrinsic" fun msgRect3(_ obj: u64, _ sel: Str, _ x: f64, _ y: f64, _ w: f64, _ h: f64, _ a0: u64, _ a1: u64, _ a2: u64) -> u64
     /// Sends a `void`-returning Objective-C message with 0 arguments.

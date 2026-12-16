@@ -59,6 +59,10 @@ public enum ModuleLoader {
             for imp in curMod.imports {
                 let target = imp.qualifiedName
                 outgoing.append(target)
+                // Compiler intrinsic declaration modules (`al.std.intrinsics.*`) are always built into
+                // the compiler (`AlCheck`/`AlEmitLLVM`) and exist on disk for `al doc` & `AlLSP`.
+                // Importing them is a clean no-op so they never shadow built-in `Span`/`Simd*`/`ObjC` types.
+                if imp.path.starts(with: ["al", "std", "intrinsics"]) { continue }
                 if parsedByName[target] != nil { continue }
                 guard let path = locateModuleFile(pathSegments: imp.path, roots: roots),
                     let src = try? String(contentsOfFile: path, encoding: .utf8),

@@ -19,12 +19,27 @@ enum DeclarationSafety {
         }
         for s in specializedStructs where s.isLocal { localStructNames.insert(s.name) }
         var out: [CheckDiagnostic] = []
-        for decl in local { checkSpanEscape(decl, localStructs: localStructNames, into: &out) }
+        let isIntrinsicModule = module.name.starts(with: ["al", "std", "intrinsics"])
+        checkIntrinsicDeclarations(local, isIntrinsicModule: isIntrinsicModule, into: &out)
+        for decl in local {
+            checkSpanEscape(decl, isIntrinsicModule: isIntrinsicModule, localStructs: localStructNames, into: &out)
+        }
         for specialized in specializedStructs {
-            checkSpanEscape(.structDecl(specialized), localStructs: localStructNames, into: &out)
+            checkSpanEscape(
+                .structDecl(specialized),
+                isIntrinsicModule: isIntrinsicModule,
+                localStructs: localStructNames,
+                into: &out
+            )
         }
         for fn in specializedFunctions {
-            checkReturn(fn, qualifiedName: fn.name, localStructs: localStructNames, into: &out)
+            checkReturn(
+                fn,
+                qualifiedName: fn.name,
+                isIntrinsicModule: isIntrinsicModule,
+                localStructs: localStructNames,
+                into: &out
+            )
         }
         checkDuplicates(local, into: &out)
         checkFieldLayouts(module: module, local: local, specialized: specializedStructs, into: &out)
@@ -37,23 +52,42 @@ enum DeclarationSafety {
 
     private static func checkSpanEscape(
         _ decl: Decl,
+        isIntrinsicModule: Bool,
         localStructs: Set<String>,
         into out: inout [CheckDiagnostic]
     ) {
         switch decl {
             case .function(let fn):
-                checkReturn(fn, qualifiedName: fn.name, localStructs: localStructs, into: &out)
+                checkReturn(
+                    fn,
+                    qualifiedName: fn.name,
+                    isIntrinsicModule: isIntrinsicModule,
+                    localStructs: localStructs,
+                    into: &out
+                )
             case .structDecl(let s):
                 if !s.isLocal {
                     checkFields(s.fields, owner: s.name, localStructs: localStructs, into: &out)
                 }
                 for m in s.methods {
-                    checkReturn(m, qualifiedName: "\(s.name).\(m.name)", localStructs: localStructs, into: &out)
+                    checkReturn(
+                        m,
+                        qualifiedName: "\(s.name).\(m.name)",
+                        isIntrinsicModule: isIntrinsicModule,
+                        localStructs: localStructs,
+                        into: &out
+                    )
                 }
             case .actorDecl(let a):
                 checkFields(a.fields, owner: a.name, localStructs: localStructs, into: &out)
                 for m in a.methods {
-                    checkReturn(m, qualifiedName: "\(a.name).\(m.name)", localStructs: localStructs, into: &out)
+                    checkReturn(
+                        m,
+                        qualifiedName: "\(a.name).\(m.name)",
+                        isIntrinsicModule: isIntrinsicModule,
+                        localStructs: localStructs,
+                        into: &out
+                    )
                 }
             case .enumDecl(let e):
                 for c in e.cases {
@@ -69,13 +103,20 @@ enum DeclarationSafety {
                     }
                 }
                 for m in e.methods {
-                    checkReturn(m, qualifiedName: "\(e.name).\(m.name)", localStructs: localStructs, into: &out)
+                    checkReturn(
+                        m,
+                        qualifiedName: "\(e.name).\(m.name)",
+                        isIntrinsicModule: false,
+                        localStructs: localStructs,
+                        into: &out
+                    )
                 }
             case .extendDecl(let ext):
                 for m in ext.methods {
                     checkReturn(
                         m,
                         qualifiedName: "\(ext.targetTypeName).\(m.name)",
+                        isIntrinsicModule: isIntrinsicModule,
                         localStructs: localStructs,
                         into: &out
                     )
@@ -101,10 +142,11 @@ enum DeclarationSafety {
     private static func checkReturn(
         _ fn: FunctionDecl,
         qualifiedName: String,
+        isIntrinsicModule: Bool,
         localStructs: Set<String>,
         into out: inout [CheckDiagnostic]
     ) {
-        if fn.isNative, fn.nativeABI == "intrinsic" { return }
+        if isIntrinsicModule, fn.isNative, fn.nativeABI == "intrinsic" { return }
         guard let ret = fn.returnType, containsNonEscapable(ret, localStructs: localStructs) else { return }
         if isSingleInputSpanReturn(fn) { return }
         out.append(
@@ -273,5 +315,34 @@ enum DeclarationSafety {
         let params = fn.params.filter { $0.name != "self" }
             .map { "\($0.externalLabel ?? $0.name):\($0.type)" }
         return "\(fn.name)(\(params.joined(separator: ",")))"
+    }
+}
+
+extension DeclarationSafety {
+    /// Rejects `native "intrinsic"` declarations outside compiler-owned `al.std.intrinsics.*` struct members (RT-27).
+    static func checkIntrinsicDeclarations(
+        _ local: [Decl],
+        isIntrinsicModule: Bool,
+        into out: inout [CheckDiagnostic]
+    ) {
+        let msg = "native \"intrinsic\" declarations are reserved for compiler stdlib/intrinsics type members"
+        func rejectMethods(_ methods: [FunctionDecl], owner: String) {
+            for m in methods where m.isNative && m.nativeABI == "intrinsic" {
+                out.append(
+                    CheckDiagnostic(message: msg, functionName: "\(owner).\(m.name)", code: "reserved-intrinsic")
+                )
+            }
+        }
+        for decl in local {
+            switch decl {
+                case .function(let fn) where fn.isNative && fn.nativeABI == "intrinsic":
+                    out.append(CheckDiagnostic(message: msg, functionName: fn.name, code: "reserved-intrinsic"))
+                case .structDecl(let s) where !isIntrinsicModule: rejectMethods(s.methods, owner: s.name)
+                case .enumDecl(let e): rejectMethods(e.methods, owner: e.name)
+                case .actorDecl(let a): rejectMethods(a.methods, owner: a.name)
+                case .extendDecl(let ext): rejectMethods(ext.methods, owner: ext.targetTypeName)
+                default: break
+            }
+        }
     }
 }

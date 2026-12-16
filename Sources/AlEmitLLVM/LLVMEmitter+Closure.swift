@@ -36,6 +36,7 @@ extension LLVMEmitter {
         var clIR = IRBuilder(
             platform: ir.platform,
             fnSigs: ir.fnSigs,
+            constantValues: ir.constantValues,
             nativeFns: ir.nativeFns,
             structLayouts: ir.structLayouts,
             enumLayouts: ir.enumLayouts,

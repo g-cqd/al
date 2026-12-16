@@ -73,6 +73,7 @@ extension LLVMEmitter {
         let resIR = llvmType(resultType, layouts: ir.structLayouts)
         var workerIR = IRBuilder(
             fnSigs: ir.fnSigs,
+            constantValues: ir.constantValues,
             nativeFns: ir.nativeFns,
             structLayouts: ir.structLayouts,
             enumLayouts: ir.enumLayouts,

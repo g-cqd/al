@@ -327,6 +327,9 @@ extension AlDocIndexer {
         ctx: ExtractCtx,
         excluding usedLines: Set<Int> = []
     ) -> RawSymbol {
+        if fn.name.hasPrefix(Parser.constantPrefix), fn.params.isEmpty {
+            return makeConstantSymbol(fn, owner: owner, scopeLines: scopeLines, ctx: ctx, excluding: usedLines)
+        }
         let qualified = owner.map { "\($0).\(fn.name)" } ?? fn.name
         let lineNo = findScopedFunLine(name: fn.name, in: ctx.lines, within: scopeLines, excluding: usedLines)
         let sig = formatFnSignature(fn, owner: nil)

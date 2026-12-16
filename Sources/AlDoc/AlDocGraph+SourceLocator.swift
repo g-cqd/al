@@ -1,3 +1,5 @@
+internal import AlParse
+internal import AlVerify
 internal import Foundation
 
 extension AlDocIndexer {
@@ -231,6 +233,112 @@ extension AlDocIndexer {
             searchStart = range.upperBound
         }
         return false
+    }
+
+    static func makeConstantSymbol(
+        _ fn: FunctionDecl,
+        owner: String?,
+        scopeLines: ClosedRange<Int>,
+        ctx: ExtractCtx,
+        excluding usedLines: Set<Int>
+    ) -> RawSymbol {
+        let sourceName = String(fn.name.dropFirst(Parser.constantPrefix.count))
+        let carrierQualified = owner.map { "\($0).\(fn.name)" } ?? fn.name
+        let lineNo = findScopedConstantLine(
+            name: sourceName,
+            isStatic: owner != nil,
+            in: ctx.lines,
+            within: scopeLines,
+            excluding: usedLines
+        )
+        let vis = fn.visibility == .public ? "pub " : ""
+        let kw = owner == nil ? "let" : "static let"
+        let tyStr = fn.returnType.map { ": \($0)" } ?? ""
+        let valStr = fn.body.trailingExpr.map { " = \(formatConstantExpr($0))" } ?? ""
+        let proof: String? =
+            if let rec = ctx.receipts[carrierQualified], rec.status == .proven {
+                rec.obligationsChecked > 0 ? "FormalSAT PROVEN (\(rec.obligationsChecked))" : "FormalSAT VERIFIED"
+            } else {
+                nil
+            }
+        return RawSymbol(
+            name: sourceName,
+            owner: owner,
+            moduleName: ctx.moduleName,
+            kind: "constant",
+            visibility: "\(fn.visibility)",
+            isNative: false,
+            signature: "\(vis)\(kw) \(sourceName)\(tyStr)\(valStr)",
+            specSummary: nil,
+            proofStatus: proof,
+            filePath: ctx.relFile,
+            line: lineNo,
+            doc: parseDocBefore(line1Based: lineNo, in: ctx.lines),
+            members: []
+        )
+    }
+
+    private static func formatConstantExpr(_ expr: Expr) -> String {
+        switch expr {
+            case .intLit(let v): return "\(v)"
+            case .bigIntLit(let v): return v.description
+            case .floatLit(let v): return "\(v)"
+            case .boolLit(let b): return b ? "true" : "false"
+            case .charLit(let c): return "'\(UnicodeScalar(c))'"
+            case .stringLit(let s): return "\"\(s)\""
+            case .ident(let n): return n
+            case .member(let base, let m): return "\(formatConstantExpr(base)).\(m)"
+            case .unary(let op, let inner): return "\(op)\(formatConstantExpr(inner))"
+            case .binary(let op, let l, let r): return "\(formatConstantExpr(l)) \(op) \(formatConstantExpr(r))"
+            case .cast(let inner, let ty): return "\(formatConstantExpr(inner)) as \(ty)"
+            case .call(let callee, _, let args):
+                let argList =
+                    args.map { a in
+                        let v = formatConstantExpr(a.value)
+                        return a.label.map { "\($0): \(v)" } ?? v
+                    }
+                    .joined(separator: ", ")
+                return "\(formatConstantExpr(callee))(\(argList))"
+            default: return "…"
+        }
+    }
+
+    /// Finds the exact 1-based line of a module-level `let <name>:` or type-level `static let <name>:`
+    /// constant declaration within `scopeLines`.
+    static func findScopedConstantLine(
+        name: String,
+        isStatic: Bool,
+        in lines: [String],
+        within scopeLines: ClosedRange<Int>,
+        excluding usedLines: Set<Int> = []
+    ) -> Int {
+        guard !lines.isEmpty else { return scopeLines.lowerBound }
+        let lo = AlDocContracts.scopeStartIndex(lowerLine: scopeLines.lowerBound, lineCount: lines.count)
+        let hi = AlDocContracts.scopeEndIndex(upperLine: scopeLines.upperBound, lineCount: lines.count)
+        guard lo <= hi else { return scopeLines.lowerBound }
+        let targetDepth = isStatic ? 1 : 0
+        var depth = 0
+        var bc = 0
+        var tq = false
+        for idx in lo ... hi {
+            let depthAtStart = depth
+            let code = stripCommentsAndLiterals(lines[idx], blockCommentDepth: &bc, inTripleQuote: &tq)
+            let line1 = idx + 1
+            if depthAtStart == targetDepth, !usedLines.contains(line1),
+                matchesDeclHeader(code, keyword: "let", name: name, requireParen: false),
+                !isStatic || code.contains("static ")
+            {
+                return line1
+            }
+            for ch in code {
+                if ch == "{" {
+                    depth += 1
+                } else if ch == "}" {
+                    depth = max(0, depth - 1)
+                }
+            }
+        }
+        return scopeLines.lowerBound
     }
 
     /// Finds the exact 1-based line of `fun <name>(`, `init(`, `operator fun <op>(`, or `subscript(` within `scopeLines`.

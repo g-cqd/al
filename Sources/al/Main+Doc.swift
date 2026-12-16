@@ -10,21 +10,27 @@ extension AlCLI {
             writeStderr("usage: al doc <dir_or_file> [-o <api-index.json>] [--title <title>] [--check]\n")
             exit(1)
         }
-        let outPath = optionValue(args, flag: "-o") ?? "api-index.json"
+        let explicitOut = optionValue(args, flag: "-o")
         let title = optionValue(args, flag: "--title") ?? "al Standard Library API"
         let enforceCheck = args.contains("--check") || args.contains("--strict")
         do {
             let graph = AlDocIndexer.index(rootPath: inputPath, title: title)
-            let json = try graph.encodeJSON(pretty: true)
-            let outURL = URL(fileURLWithPath: outPath)
-            try FileManager.default.createDirectory(
-                at: outURL.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
-            try json.write(to: outURL, atomically: true, encoding: .utf8)
-            print(
-                "doc ok: \(graph.modules.count) modules, \(graph.totalSymbols) symbols (\(graph.provenSymbols) proven) -> \(outURL.path)"
-            )
+            if let outPath = explicitOut ?? (enforceCheck ? nil : "api-index.json") {
+                let json = try graph.encodeJSON(pretty: true)
+                let outURL = URL(fileURLWithPath: outPath)
+                try FileManager.default.createDirectory(
+                    at: outURL.deletingLastPathComponent(),
+                    withIntermediateDirectories: true
+                )
+                try json.write(to: outURL, atomically: true, encoding: .utf8)
+                print(
+                    "doc ok: \(graph.modules.count) modules, \(graph.totalSymbols) symbols (\(graph.provenSymbols) proven) -> \(outURL.path)"
+                )
+            } else {
+                print(
+                    "doc ok: \(graph.modules.count) modules, \(graph.totalSymbols) symbols (\(graph.provenSymbols) proven)"
+                )
+            }
             if enforceCheck {
                 let failed = verifyDocGraphAndExamples(graph: graph, rootPath: inputPath)
                 if failed { exit(1) }

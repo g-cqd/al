@@ -21,7 +21,7 @@ public enum AlDocCommentExtractor {
                 currentOwner = nil
                 continue
             }
-            if let fnName = parseFunDeclName(trimmed) {
+            if let fnName = parseFunDeclName(trimmed) ?? parseConstDeclName(trimmed) {
                 if let comment = collectPrecedingDoc(before: idx, in: lines) {
                     docs[fnName] = comment
                     if let owner = currentOwner {
@@ -64,6 +64,17 @@ public enum AlDocCommentExtractor {
 
     private static func parseFunDeclName(_ trimmed: String) -> String? {
         guard let range = trimmed.range(of: "fun ") else { return nil }
+        let tail = trimmed[range.upperBound...]
+        let name = tail.prefix { $0.isLetter || $0.isNumber || $0 == "_" }
+        return name.isEmpty ? nil : String(name)
+    }
+
+    private static func parseConstDeclName(_ trimmed: String) -> String? {
+        let validPrefix =
+            trimmed.hasPrefix("let ") || trimmed.hasPrefix("pub let ") || trimmed.hasPrefix("private let ")
+            || trimmed.hasPrefix("static let ") || trimmed.hasPrefix("pub static let ")
+            || trimmed.hasPrefix("private static let ")
+        guard validPrefix, let range = trimmed.range(of: "let ") else { return nil }
         let tail = trimmed[range.upperBound...]
         let name = tail.prefix { $0.isLetter || $0.isNumber || $0 == "_" }
         return name.isEmpty ? nil : String(name)

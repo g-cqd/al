@@ -37,6 +37,7 @@ public enum LLVMEmitter {
     struct EmitContext {
         let checked: CheckedModule
         let allSigs: [String: FunctionSignature]
+        let constantValues: [String: ConstantEntry]
         let nativeFns: Set<String>
         /// Native functions available only above the deployment minimum (Rule 7): emitted as `extern_weak`.
         var weakNativeFns: Set<String> = []
@@ -70,6 +71,7 @@ public enum LLVMEmitter {
         var asyncLetHandles: [String: AsyncLetHandle] = [:]
         var asyncLetScopes: [[AsyncLetHandle]] = []
         var fnSigs: [String: FunctionSignature] = [:]
+        var constantValues: [String: ConstantEntry] = [:]
         var nativeFns: Set<String> = []
         var structLayouts: [String: StructLayout] = [:]
         var enumLayouts: [String: EnumLayout] = [:]
@@ -166,9 +168,11 @@ public enum LLVMEmitter {
         let mayCapture = computeMayCapturePointerFunctions(in: checked, nativeFns: nativeFns)
         let impureFns = computeImpureOrDivergingFunctions(in: checked, nativeFns: nativeFns)
         let allowAssumes = moduleAllowsVerifiedAssumes(in: checked, layouts: checked.structLayouts)
+        let constantValues = collectConstantInitializers(in: checked)
         var ctx = EmitContext(
             checked: checked,
             allSigs: allSigs,
+            constantValues: constantValues,
             nativeFns: nativeFns,
             weakNativeFns: weakNativeFunctions,
             mayCapturePointerParams: mayCapture,
@@ -214,6 +218,7 @@ public enum LLVMEmitter {
         switch decl {
             case .function(let fn):
                 guard fn.genericParams.isEmpty, let sig = ctx.checked.functionTypes[fn.name] else { return "" }
+                if fn.isNative, fn.nativeABI == "intrinsic" { return "" }
                 return fn.isNative
                     ? emitExternalDeclaration(
                         name: fn.name,
@@ -279,7 +284,7 @@ public enum LLVMEmitter {
         var out = ""
         let concrete =
             isConcreteStruct(typeName, layouts: ctx.checked.structLayouts) || ctx.checked.enumLayouts[typeName] != nil
-        for m in methods where m.genericParams.isEmpty {
+        for m in methods where m.genericParams.isEmpty && !(m.isNative && m.nativeABI == "intrinsic") {
             let hasSelf = m.params.contains { $0.name == "self" }
             if hasSelf && !concrete { continue }
             let q = "\(typeName).\(m.name)"
