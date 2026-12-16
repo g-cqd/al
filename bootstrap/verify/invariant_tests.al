@@ -1,0 +1,91 @@
+/// Self-hosted AX-2 `invariant { ... }` parser & formal verifier test suite (positive + adversarial).
+mod bootstrap.verify.invariant_tests
+
+use bootstrap.lexer.lexer
+use bootstrap.ast.arena
+use bootstrap.ast.parse_mod
+use bootstrap.verify.invariant_verify
+
+/// Helper running full pure-`al` lex -> parse -> `InvariantVerifier.verifyModuleInvariants` on `bytes`.
+pub struct InvariantTestHarness {
+    pub fun run(_ bytes: Span<u8>, mut rep: Span<u32>) -> u32 {
+        if bytes.count > 1_000_000 { return 998 }
+        var toks: Span<u64> = Span<u64>(stack: 512)
+        var scratch: Span<u8> = Span<u8>(stack: 16)
+        let _tn: usize = al_lex_tokenize(bytes, mut toks, mut scratch)
+        var ast: Span<u32> = Span<u32>(stack: 1024)
+        var extra: Span<u32> = Span<u32>(stack: 512)
+        var st: Span<u32> = Span<u32>(stack: 8)
+        let root: u32 = AstModParser.parseModule(bytes, toks, mut ast, mut extra, mut st)
+        if st[3] != 0 || root == 0 { return 999 }
+        InvariantVerifier.verifyModuleInvariants(bytes, toks, ast, extra, moduleRoot: root, mut rep)
+    }
+}
+
+test "AX-2 self-host: valid struct & actor invariant blocks pass and certify RUP proofs" {
+    var rep: Span<u32> = Span<u32>(stack: 8)
+    for i in 0..8 { rep[i] = 0 }
+    let okStruct: u32 = InvariantTestHarness.run(
+        b"mod t\npub struct Ring {\n  private var head: u64\n  let cap: u64\n  invariant {\n    self.head < 64\n    self.cap <= 64\n  }\n  pub fun reset(mut self) {\n    self.head = 0\n  }\n}\n",
+        mut rep
+    )
+    let okActor: u32 = InvariantTestHarness.run(
+        b"mod t\npub actor Vault {\n  private var bal: u64\n  invariant { self.bal <= 1000 }\n  pub fun zero(mut self) { self.bal = 0 }\n}\n",
+        mut rep
+    )
+    okStruct == 0 && okActor == 0 && rep[3] >= 2
+}
+
+test "AX-2 self-host R3: pub var field in invariant is rejected" {
+    var rep: Span<u32> = Span<u32>(stack: 8)
+    for i in 0..8 { rep[i] = 0 }
+    let errs: u32 = InvariantTestHarness.run(
+        b"mod t\npub struct Leaky {\n  pub var head: u64\n  invariant { self.head < 64 }\n}\n",
+        mut rep
+    )
+    errs > 0
+}
+
+test "AX-2 self-host R1: contradictory & irreflexive invariants are rejected" {
+    var rep: Span<u32> = Span<u32>(stack: 8)
+    for i in 0..8 { rep[i] = 0 }
+    let e1: u32 = InvariantTestHarness.run(
+        b"mod t\npub struct Bad1 {\n  private var x: u64\n  invariant {\n    self.x < 5\n    self.x > 10\n  }\n}\n",
+        mut rep
+    )
+    let e2: u32 = InvariantTestHarness.run(
+        b"mod t\npub struct Bad2 {\n  private var x: u64\n  invariant { self.x < self.x }\n}\n",
+        mut rep
+    )
+    e1 > 0 && e2 > 0
+}
+
+test "AX-2 self-host R4: mut self method violating or unprovably mutating invariant fails closed" {
+    var rep: Span<u32> = Span<u32>(stack: 8)
+    for i in 0..8 { rep[i] = 0 }
+    let eViol: u32 = InvariantTestHarness.run(
+        b"mod t\npub struct Ring {\n  private var head: u64\n  invariant { self.head < 64 }\n  pub fun smash(mut self) { self.head = 99 }\n}\n",
+        mut rep
+    )
+    let eBranch: u32 = InvariantTestHarness.run(
+        b"mod t\npub struct Ring {\n  private var head: u64\n  invariant { self.head < 64 }\n  pub fun sneaky(mut self, flag: bool) {\n    if flag { self.head = 99 }\n  }\n}\n",
+        mut rep
+    )
+    let eUnk: u32 = InvariantTestHarness.run(
+        b"mod t\npub struct Ring {\n  private var head: u64\n  invariant { self.head < 64 }\n  pub fun setAny(mut self, v: u64) { self.head = v }\n}\n",
+        mut rep
+    )
+    let eEarlyRet: u32 = InvariantTestHarness.run(
+        b"mod t\npub struct Ring {\n  private var head: u64\n  invariant { self.head < 64 }\n  pub fun sneakyRet(mut self, f: bool) {\n    self.head = 99\n    if f { return }\n    self.head = 0\n  }\n}\n",
+        mut rep
+    )
+    let eBadInit: u32 = InvariantTestHarness.run(
+        b"mod t\npub struct Ring {\n  private var head: u64\n  invariant { self.head < 64 }\n  pub init() {}\n}\n",
+        mut rep
+    )
+    let okInit: u32 = InvariantTestHarness.run(
+        b"mod t\npub struct Ring {\n  private var head: u64\n  invariant { self.head < 64 }\n  pub init() { self.head = 0 }\n}\n",
+        mut rep
+    )
+    eViol > 0 && eBranch > 0 && eUnk > 0 && eEarlyRet > 0 && eBadInit > 0 && okInit == 0
+}

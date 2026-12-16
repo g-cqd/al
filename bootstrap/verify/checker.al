@@ -16,6 +16,7 @@ use bootstrap.emit.llvm_obj
 use bootstrap.verify.sat_rup
 use bootstrap.verify.const_check
 use bootstrap.verify.spec_verify
+use bootstrap.verify.invariant_verify
 use bootstrap.semir.types
 use bootstrap.semir.inst
 use bootstrap.semir.lower_expr
@@ -406,9 +407,11 @@ pub struct SelfHostCheck {
         let errs: u32 = SelfHostCheck.checkModule(src, tokens, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, mut rep)
         if errs != 0 { return errs }
         let specErrs: u32 = SpecVerifier.verifyModuleSpecs(src, tokens, ast, extra, moduleRoot: moduleRoot, mut rep)
-        if specErrs != 0 {
-            if rep.count >= 3 { rep[2] = rep[2] +% specErrs }
-            return specErrs
+        let invErrs: u32 = InvariantVerifier.verifyModuleInvariants(src, tokens, ast, extra, moduleRoot: moduleRoot, mut rep)
+        let totalVerifyErrs: u32 = specErrs +% invErrs
+        if totalVerifyErrs != 0 {
+            if rep.count >= 3 { rep[2] = rep[2] +% totalVerifyErrs }
+            return totalVerifyErrs
         }
         let ok: bool = BvVerify.proveXorInvolutionCertified() && SemPipeline.verifyLratSelfCheck()
         if ok {

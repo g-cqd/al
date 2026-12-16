@@ -272,7 +272,32 @@ pub struct AstModParser {
         let ftok: u32 = AstArena.bump(tokens, mut st)
         if tokenKind(AstArena.cur(tokens, st)) == 41 { let _c: u32 = AstArena.bump(tokens, mut st) }
         let fty: u32 = AstExprParser.parseType(src, tokens, mut ast, mut st)
-        AstArena.alloc(mut ast, mut st, kind: AstKind.fieldDeclaration(), aux: mflags, tok: ftok, a: fty, b: 0)
+        // Bit 1 (`2`) encodes `var` (mutable field) alongside bit 0 (`pub`) and bit 3 (`private`).
+        AstArena.alloc(mut ast, mut st, kind: AstKind.fieldDeclaration(), aux: mflags | (mk == 12 ? 2 : 0), tok: ftok, a: fty, b: 0)
+    }
+
+    private fun parseInvariantBlock(_ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>) -> u32 {
+        let invTok: u32 = AstArena.bump(tokens, mut st)
+        if tokenKind(AstArena.cur(tokens, st)) == 33 { let _lb: u32 = AstArena.bump(tokens, mut st) }
+        var preds: Span<u32> = Span<u32>(stack: 32)
+        var n: usize = 0
+        for tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
+            let before: u32 = st[0]
+            if tokenKind(AstArena.cur(tokens, st)) == 40 {
+                let _sc: u32 = AstArena.bump(tokens, mut st)
+                continue
+            }
+            let pred: u32 = AstExprParser.parseExpression(src, tokens, mut ast, mut extra, mut st)
+            if pred != 0 && n < preds.count {
+                preds[n] = pred
+                n = n +% 1
+            }
+            if tokenKind(AstArena.cur(tokens, st)) == 40 { let _sc2: u32 = AstArena.bump(tokens, mut st) }
+            if st[0] == before { let _adv: u32 = AstArena.bump(tokens, mut st) }
+        }
+        if tokenKind(AstArena.cur(tokens, st)) == 34 { let _rb: u32 = AstArena.bump(tokens, mut st) }
+        let off: u32 = AstArena.commitList(mut extra, mut st, preds, count: n)
+        AstArena.alloc(mut ast, mut st, kind: AstKind.invariantDeclaration(), aux: 0, tok: invTok, a: off, b: n as u32)
     }
 
     private fun parseInitMember(_ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>, flags: u32) -> u32 {
@@ -375,6 +400,20 @@ pub struct AstModParser {
         f
     }
 
+    private fun isInvariantBlockStart(_ src: Span<u8>, _ tokens: Span<u64>, _ st: Span<u32>, _ curM: u64) -> bool {
+        AstArena.tokenIsLongWord(src, curM, 0x6E61697261766E69, 0x74, len: 9)
+            && tokenKind(AstArena.peek(tokens, st, 1)) == 33
+    }
+
+    private fun parseSpecialMember(_ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>, mflags: u32, _ curM: u64) -> u32 {
+        if AstModParser.isInvariantBlockStart(src, tokens, st, curM) {
+            return AstModParser.parseInvariantBlock(src, tokens, mut ast, mut extra, mut st)
+        }
+        if AstArena.tokenIsWord(src, curM, 0x74696E69, len: 4) { return AstModParser.parseInitMember(src, tokens, mut ast, mut extra, mut st, flags: mflags) }
+        if AstArena.tokenIsWord(src, curM, 0x726F74617265706F, len: 8) { return AstModParser.parseOperatorMember(src, tokens, mut ast, mut extra, mut st, flags: mflags) }
+        0
+    }
+
     private fun parseStructMember(_ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>) -> u32 {
         let mflags: u32 = AstModParser.parseMemberVis(src, tokens, mut st)
         let curM: u64 = AstArena.cur(tokens, st)
@@ -384,8 +423,8 @@ pub struct AstModParser {
             let _bc: u32 = AstArena.bump(tokens, mut st)
             return 0
         }
-        if AstArena.tokenIsWord(src, curM, 0x74696E69, len: 4) { return AstModParser.parseInitMember(src, tokens, mut ast, mut extra, mut st, flags: mflags) }
-        if AstArena.tokenIsWord(src, curM, 0x726F74617265706F, len: 8) { return AstModParser.parseOperatorMember(src, tokens, mut ast, mut extra, mut st, flags: mflags) }
+        let specM: u32 = AstModParser.parseSpecialMember(src, tokens, mut ast, mut extra, mut st, mflags: mflags, curM)
+        if specM != 0 { return specM }
         if AstParseExt.isSkippedMemberWord(src, curM) {
             AstModParser.skipOperatorMember(src, tokens, mut st)
             return 0
