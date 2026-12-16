@@ -1,4 +1,8 @@
 /// Internal event-dispatch, focus/scroll routing, and dirty-hash frame loops for `al.std.ui.app`.
+///
+/// Powered by `RenderSurface` (`al.std.ui.render_backend`), so every declarative `UIApp` seamlessly
+/// supports BOTH Metal GPU and 100% Pure-CPU backends, hardware WindowServer Liquid Glass / Vibrancy /
+/// Blur transparency, 120 Hz ProMotion timing, and RenderBox-style identical-frame GPU/CPU skipping.
 mod al.std.ui.app_loop
 
 use al.std.ui.arena
@@ -11,7 +15,7 @@ use al.std.ui.interaction
 use al.std.ui.metal_renderer
 use al.std.ui.paint
 use al.std.ui.render
-use al.std.ui.window
+use al.std.ui.render_backend
 
 /// Event dispatch, focus/wheel routing, and RenderBox-style dirty-hash frame loops (`al.std.ui` internal).
 pub struct UIAppLoop {
@@ -77,7 +81,7 @@ pub struct UIAppLoop {
 
     /// Drains up to 32 queued OS events per tick without starving frame presentation.
     pub fun drainEvents(
-        _ window: NativeWindow,
+        _ surface: RenderSurface,
         _ scene: UIScene,
         firstEvent: UIEvent,
         mut hoveredID: u32,
@@ -100,17 +104,18 @@ pub struct UIAppLoop {
                     event: event, scene: scene, mut hoveredID, mut pressedID, mut triggeredID, mut needsDraw
                 )
             }
-            event = window.pollEvent()
+            event = surface.pollEvent()
         }
         true
     }
 
-    /// Evaluates, lays out, paints, syncs `atlas`, and presents only when content changed or resizing.
+    /// Evaluates, lays out, paints, syncs `atlas`, and presents on `surface` when dirty or resizing.
     pub fun renderFrameWithAtlas(
-        _ window: NativeWindow,
+        _ surface: RenderSurface,
         _ scene: UIScene,
         _ dl: DisplayList,
         _ atlas: FontAtlas,
+        clearRGBA: u32,
         hoveredID: u32,
         pressedID: u32,
         mut triggeredID: u32,
@@ -118,9 +123,9 @@ pub struct UIAppLoop {
         synchronous: bool,
         _ body: () -> void
     ) {
-        let size: Size = window.contentSize()
+        let size: Size = surface.contentSize()
         let prevVer: u64 = atlas.version()
-        scene.setFontAtlas(atlas, backingScale: window.backingScale())
+        scene.setFontAtlas(atlas, backingScale: surface.backingScale())
         scene.setInteraction(hoveredID: hoveredID, pressedID: pressedID, triggeredID: triggeredID)
         let _n1: u32 = renderScene(scene, body)
         if triggeredID != 0 {
@@ -130,19 +135,20 @@ pub struct UIAppLoop {
         }
         let _laid: u32 = UISceneEngine.layout(scene, size: size)
         let _drawn: u32 = UISceneEngine.paint(scene, dl, size: size)
-        window.syncFontAtlas(atlas)
+        surface.syncFontAtlas(atlas)
         let fp: u64 = dl.contentHash() ^ ((size.width as u64) << 32) ^ (size.height as u64)
         if synchronous || atlas.version() != prevVer || fp != lastHash {
             lastHash = fp
-            let _ok: bool = window.present(dl, synchronous: synchronous)
+            let _ok: bool = surface.presentDisplayList(dl, clearRGBA: clearRGBA, synchronous: synchronous)
         }
     }
 
     /// Evaluates, lays out, paints, and presents using the built-in bitmap glyph atlas fallback.
     pub fun renderFrameBitmap(
-        _ window: NativeWindow,
+        _ surface: RenderSurface,
         _ scene: UIScene,
         _ dl: DisplayList,
+        clearRGBA: u32,
         hoveredID: u32,
         pressedID: u32,
         mut triggeredID: u32,
@@ -150,7 +156,7 @@ pub struct UIAppLoop {
         synchronous: bool,
         _ body: () -> void
     ) {
-        let size: Size = window.contentSize()
+        let size: Size = surface.contentSize()
         scene.setInteraction(hoveredID: hoveredID, pressedID: pressedID, triggeredID: triggeredID)
         let _n1: u32 = renderScene(scene, body)
         if triggeredID != 0 {
@@ -163,17 +169,18 @@ pub struct UIAppLoop {
         let fp: u64 = dl.contentHash() ^ ((size.width as u64) << 32) ^ (size.height as u64)
         if synchronous || fp != lastHash {
             lastHash = fp
-            let _ok: bool = window.present(dl, synchronous: synchronous)
+            let _ok: bool = surface.presentDisplayList(dl, clearRGBA: clearRGBA, synchronous: synchronous)
         }
     }
 
-    /// Main event + tear-free live-resize loop backed by a TrueType `R8` `FontAtlas`,
+    /// Main event + tear-free live-resize loop backed by a TrueType `R8` `FontAtlas` on `RenderSurface`,
     /// honoring native display refresh rate (`120 Hz` ProMotion / `60 Hz`) and real `CLOCK_UPTIME_RAW` dt.
     pub fun runWithAtlas(
-        _ window: NativeWindow,
+        _ surface: RenderSurface,
         _ scene: UIScene,
         _ dl: DisplayList,
         _ atlas: FontAtlas,
+        clearRGBA: u32,
         onKey: (u32, u32) -> bool,
         onTick: (f32) -> bool,
         _ body: () -> void
@@ -187,16 +194,16 @@ pub struct UIAppLoop {
         var running: bool = true
         var animating: bool = false
         var needsDraw: bool = true
-        for running && window.isOpen() limit 3_600_000 {
-            let waitSec: f64 = animating ? (window.frameInterval() as f64) : 0.25
-            let first: UIEvent = window.waitEventLive(timeoutSeconds: waitSec) {
+        for running && surface.isOpen() limit 3_600_000 {
+            let waitSec: f64 = animating ? surface.frameInterval() : 0.25
+            let first: UIEvent = surface.waitEventLive(timeoutSeconds: waitSec) {
                 UIAppLoop.renderFrameWithAtlas(
-                    window, scene, dl, atlas, hoveredID: hoveredID, pressedID: pressedID,
+                    surface, scene, dl, atlas, clearRGBA: clearRGBA, hoveredID: hoveredID, pressedID: pressedID,
                     mut triggeredID, mut lastHash, synchronous: true, body
                 )
             }
             running = UIAppLoop.drainEvents(
-                window, scene, firstEvent: first, mut hoveredID, mut pressedID, mut triggeredID, mut needsDraw,
+                surface, scene, firstEvent: first, mut hoveredID, mut pressedID, mut triggeredID, mut needsDraw,
                 onKey: onKey
             )
             if running && (animating || needsDraw) {
@@ -205,7 +212,7 @@ pub struct UIAppLoop {
                 lastTime = now
                 animating = onTick(dt)
                 UIAppLoop.renderFrameWithAtlas(
-                    window, scene, dl, atlas, hoveredID: hoveredID, pressedID: pressedID,
+                    surface, scene, dl, atlas, clearRGBA: clearRGBA, hoveredID: hoveredID, pressedID: pressedID,
                     mut triggeredID, mut lastHash, synchronous: false, body
                 )
                 needsDraw = false
@@ -214,11 +221,12 @@ pub struct UIAppLoop {
         0
     }
 
-    /// Main event + tear-free live-resize loop when no TrueType font file is available.
+    /// Main event + tear-free live-resize loop when using the built-in bitmap glyph fallback (or CPU mode).
     pub fun runBitmap(
-        _ window: NativeWindow,
+        _ surface: RenderSurface,
         _ scene: UIScene,
         _ dl: DisplayList,
+        clearRGBA: u32,
         onKey: (u32, u32) -> bool,
         onTick: (f32) -> bool,
         _ body: () -> void
@@ -232,16 +240,16 @@ pub struct UIAppLoop {
         var running: bool = true
         var animating: bool = false
         var needsDraw: bool = true
-        for running && window.isOpen() limit 3_600_000 {
-            let waitSec: f64 = animating ? (window.frameInterval() as f64) : 0.25
-            let first: UIEvent = window.waitEventLive(timeoutSeconds: waitSec) {
+        for running && surface.isOpen() limit 3_600_000 {
+            let waitSec: f64 = animating ? surface.frameInterval() : 0.25
+            let first: UIEvent = surface.waitEventLive(timeoutSeconds: waitSec) {
                 UIAppLoop.renderFrameBitmap(
-                    window, scene, dl, hoveredID: hoveredID, pressedID: pressedID,
+                    surface, scene, dl, clearRGBA: clearRGBA, hoveredID: hoveredID, pressedID: pressedID,
                     mut triggeredID, mut lastHash, synchronous: true, body
                 )
             }
             running = UIAppLoop.drainEvents(
-                window, scene, firstEvent: first, mut hoveredID, mut pressedID, mut triggeredID, mut needsDraw,
+                surface, scene, firstEvent: first, mut hoveredID, mut pressedID, mut triggeredID, mut needsDraw,
                 onKey: onKey
             )
             if running && (animating || needsDraw) {
@@ -250,7 +258,7 @@ pub struct UIAppLoop {
                 lastTime = now
                 animating = onTick(dt)
                 UIAppLoop.renderFrameBitmap(
-                    window, scene, dl, hoveredID: hoveredID, pressedID: pressedID,
+                    surface, scene, dl, clearRGBA: clearRGBA, hoveredID: hoveredID, pressedID: pressedID,
                     mut triggeredID, mut lastHash, synchronous: false, body
                 )
                 needsDraw = false

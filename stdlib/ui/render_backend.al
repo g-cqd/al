@@ -135,6 +135,11 @@ pub linear struct RenderSurface {
         self.backend == RenderBackend.cpuSoftware() ? true : self.gpuWindow.setFontAtlas(atlas)
     }
 
+    /// Synchronizes newly rasterized glyphs in `atlas` to the Metal GPU (zero-cost no-op on pure CPU).
+    pub fun syncFontAtlas(self, _ atlas: FontAtlas) {
+        if self.backend != RenderBackend.cpuSoftware() { self.gpuWindow.syncFontAtlas(atlas) }
+    }
+
     /// Presents a `DisplayList` through whichever backend is active (`Metal GPU` OR `Pure-CPU Framebuffer`)!
     pub fun presentDisplayList(self, _ dl: DisplayList, clearRGBA: u32 = 0x1010_15FF, synchronous: bool = false) -> bool {
         if self.backend == RenderBackend.cpuSoftware() {
@@ -148,10 +153,12 @@ pub linear struct RenderSurface {
             let _n: u64 = fb.draw(dl, damage: IntegerRect(x: 0, y: 0, width: pw as i32, height: ph as i32), scale: scale)
             return self.cpuWindow.presentFramebuffer(fb)
         }
-        let r: f64 = (((clearRGBA >> 24) & 255) as f64) / 255.0
-        let g: f64 = (((clearRGBA >> 16) & 255) as f64) / 255.0
-        let b: f64 = (((clearRGBA >> 8) & 255) as f64) / 255.0
-        self.gpuWindow.present(dl, clearRed: r, clearGreen: g, clearBlue: b, synchronous: synchronous)
+        self.gpuWindow.presentRGBA(dl, clearRGBA: clearRGBA, synchronous: synchronous)
+    }
+
+    /// Polls one pending AppKit event without blocking on EITHER backend.
+    pub fun pollEvent(self) -> UIEvent {
+        self.backend == RenderBackend.cpuSoftware() ? self.cpuWindow.pollEvent() : self.gpuWindow.pollEvent()
     }
 
     /// Waits for the next AppKit event with live 120 Hz synchronous resize redraw on EITHER backend.

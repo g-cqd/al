@@ -266,32 +266,21 @@ pub linear struct NativeWindow {
     /// Waits up to `timeoutSeconds` inside macOS AppKit's Mach event loop (0.0% idle CPU when waiting).
     pub fun waitEvent(self, timeoutSeconds: f64) -> UIEvent { self.waitEventLive(timeoutSeconds: timeoutSeconds) {} }
 
-    /// Renders `displayList` onto the next `CAMetalLayer` drawable and presents on screen.
-    ///
-    /// Pass `synchronous: true` during AppKit `windowDidResize:` callbacks for tear-free
-    /// `CAMetalLayer.presentsWithTransaction` CoreAnimation synchronous presentation.
-    pub fun present(
-        self,
-        _ displayList: DisplayList,
-        clearRed: f64 = 0.07,
-        clearGreen: f64 = 0.07,
-        clearBlue: f64 = 0.09,
-        synchronous: bool = false
-    ) -> bool {
+    /// Renders `displayList` onto the next `CAMetalLayer` drawable using packed `clearRGBA` (alpha `0x00` for glass).
+    pub fun presentRGBA(self, _ displayList: DisplayList, clearRGBA: u32, synchronous: bool = false) -> bool {
         if !self.isValid() || self.scratch == 0 { return false }
         let pool: u64 = ObjC.autoreleasePush()
         let size: Size = self.contentSize()
         let scale: f64 = MetalUIRenderer.clampedScale(nsWindow: self.nsWindow)
-        let pixelWidth: f64 = (FloatMath.max(size.width, 1.0) as f64) * scale
-        let pixelHeight: f64 = (FloatMath.max(size.height, 1.0) as f64) * scale
-        WindowEvents.syncDrawableSize(
-            metalLayer: self.metalLayer, scratch: self.scratch,
-            pixelWidth: pixelWidth, pixelHeight: pixelHeight, scale: scale
-        )
+        let pw: f64 = (FloatMath.max(size.width, 1.0) as f64) * scale
+        let ph: f64 = (FloatMath.max(size.height, 1.0) as f64) * scale
+        WindowEvents.syncDrawableSize(metalLayer: self.metalLayer, scratch: self.scratch, pixelWidth: pw, pixelHeight: ph, scale: scale)
         if synchronous { ObjC.void1(self.metalLayer, "setPresentsWithTransaction:", 1) }
         let drawable: u64 = ObjC.msg0(self.metalLayer, "nextDrawable")
-        let pass: u64 = MetalUIRenderer.prepareClearPass(
-            drawable: drawable, red: clearRed, green: clearGreen, blue: clearBlue
+        let pass: u64 = MetalUIRenderer.prepareClearPassRGBA(
+            drawable: drawable, red: (((clearRGBA >> 24) & 255) as f64) / 255.0,
+            green: (((clearRGBA >> 16) & 255) as f64) / 255.0, blue: (((clearRGBA >> 8) & 255) as f64) / 255.0,
+            alpha: ((clearRGBA & 255) as f64) / 255.0
         )
         let cmdBuf: u64 = pass != 0 ? ObjC.msg0(self.queue, "commandBuffer") : 0
         let enc: u64 = cmdBuf != 0 ? ObjC.msg1(cmdBuf, "renderCommandEncoderWithDescriptor:", pass) : 0
@@ -300,23 +289,30 @@ pub linear struct NativeWindow {
             ObjC.autoreleasePop(pool)
             return false
         }
-        UnsafeRawBuffer.store<f32>(self.scratch, at: 8, pixelWidth as f32)
-        UnsafeRawBuffer.store<f32>(self.scratch, at: 9, pixelHeight as f32)
+        UnsafeRawBuffer.store<f32>(self.scratch, at: 8, pw as f32)
+        UnsafeRawBuffer.store<f32>(self.scratch, at: 9, ph as f32)
         UnsafeRawBuffer.store<f32>(self.scratch, at: 10, scale as f32)
         UnsafeRawBuffer.store<f32>(self.scratch, at: 11, 0.0)
         let customAtlas: u64 = UnsafeRawBuffer.load<u64>(self.scratch, at: 13)
         MetalUIRenderer.encodeDraw(
-            encoder: enc, pipeline: self.pipeline,
-            atlasTexture: customAtlas != 0 ? customAtlas : self.atlasTexture,
-            commandGpuBuffer: self.commandGpuBuffer, commandCapacity: self.commandCapacity,
-            scratch: self.scratch, displayList
+            encoder: enc, pipeline: self.pipeline, atlasTexture: customAtlas != 0 ? customAtlas : self.atlasTexture,
+            commandGpuBuffer: self.commandGpuBuffer, commandCapacity: self.commandCapacity, scratch: self.scratch, displayList
         )
         ObjC.void0(enc, "endEncoding")
-        MetalUIRenderer.commitDrawable(
-            metalLayer: self.metalLayer, commandBuffer: cmdBuf, drawable: drawable, synchronous: synchronous
-        )
+        MetalUIRenderer.commitDrawable(metalLayer: self.metalLayer, commandBuffer: cmdBuf, drawable: drawable, synchronous: synchronous)
         ObjC.autoreleasePop(pool)
         true
+    }
+
+    /// Renders `displayList` onto the next `CAMetalLayer` drawable (`synchronous: true` for tear-free live resize).
+    pub fun present(
+        self, _ displayList: DisplayList, clearRed: f64 = 0.07, clearGreen: f64 = 0.07, clearBlue: f64 = 0.09,
+        synchronous: bool = false
+    ) -> bool {
+        let r: u32 = FloatMath.clamp((clearRed * 255.0 + 0.5) as f32, lower: 0.0, upper: 255.0) as u32
+        let g: u32 = FloatMath.clamp((clearGreen * 255.0 + 0.5) as f32, lower: 0.0, upper: 255.0) as u32
+        let b: u32 = FloatMath.clamp((clearBlue * 255.0 + 0.5) as f32, lower: 0.0, upper: 255.0) as u32
+        self.presentRGBA(displayList, clearRGBA: (r << 24) | (g << 16) | (b << 8) | 0xFF, synchronous: synchronous)
     }
 
     /// Consumes and releases the native window, Metal pipeline, textures, and scratch memory.

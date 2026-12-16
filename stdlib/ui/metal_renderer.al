@@ -125,8 +125,8 @@ pub struct MetalUIRenderer {
         ObjC.msg3(gpuBuffer, "newTextureWithDescriptor:offset:bytesPerRow:", desc, 0, width as u64)
     }
 
-    /// Prepares a clear-action `MTLRenderPassDescriptor` targeting `drawable`.
-    pub fun prepareClearPass(drawable: u64, red: f64, green: f64, blue: f64) -> u64
+    /// Prepares a clear-action `MTLRenderPassDescriptor` targeting `drawable` with explicit `alpha` (`0.0` for glass).
+    pub fun prepareClearPassRGBA(drawable: u64, red: f64, green: f64, blue: f64, alpha: f64) -> u64
     spec { effects unsafe } {
         let texture: u64 = drawable != 0 ? ObjC.msg0(drawable, "texture") : 0
         let pass: u64 = texture != 0 ? ObjC.msg0(ObjC.cls("MTLRenderPassDescriptor"), "renderPassDescriptor") : 0
@@ -136,8 +136,14 @@ pub struct MetalUIRenderer {
         ObjC.void1(color0, "setTexture:", texture)
         ObjC.void1(color0, "setLoadAction:", 2)
         ObjC.void1(color0, "setStoreAction:", 1)
-        ObjC.voidFloat4(color0, "setClearColor:", red, green, blue, 1.0)
+        ObjC.voidFloat4(color0, "setClearColor:", red * alpha, green * alpha, blue * alpha, alpha)
         pass
+    }
+
+    /// Prepares an opaque clear-action `MTLRenderPassDescriptor` targeting `drawable`.
+    pub fun prepareClearPass(drawable: u64, red: f64, green: f64, blue: f64) -> u64
+    spec { effects unsafe } {
+        MetalUIRenderer.prepareClearPassRGBA(drawable: drawable, red: red, green: green, blue: blue, alpha: 1.0)
     }
 
     /// Configures `NSWindow` and `CAMetalLayer` for 2-drawable Retina presentation and returns backing scale.
@@ -249,15 +255,8 @@ pub struct MetalUIRenderer {
         let _policy: u64 = ObjC.msg1(app, "setActivationPolicy:", 0)
         let allocated: u64 = ObjC.msg0(ObjC.cls("NSWindow"), "alloc")
         ObjC.msgRect3(
-            allocated,
-            "initWithContentRect:styleMask:backing:defer:",
-            120.0,
-            120.0,
-            width as f64,
-            height as f64,
-            15,
-            2,
-            0
+            allocated, "initWithContentRect:styleMask:backing:defer:",
+            120.0, 120.0, width as f64, height as f64, 15, 2, 0
         )
     }
 

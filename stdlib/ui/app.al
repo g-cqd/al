@@ -1,12 +1,12 @@
 /// Zero-boilerplate declarative application runner (`al.std.ui.app`).
 ///
-/// Abstracts 100% of native window creation, Metal pipeline management, pure-`al` CoreFont
-/// (`SFNS.ttf` / `SFNSRounded.ttf` / `SFNSMono.ttf` / `InterVariable.ttf`) zero-copy `mmap`
-/// + exact-Retina-pixel 4-bin subpixel `R8` `FontAtlas` caching, tear-free
-/// `CAMetalLayer.presentsWithTransaction` synchronous 120 Hz live window resize, RenderBox-style
-/// `DisplayList` fingerprint frame skipping, hover-change coalescing, automatic `TextField` focus
-/// + keyboard routing, `ScrollView` trackpad/wheel routing, `0.0%` idle CPU Mach waiting, and
-/// deterministic `linear` teardown!
+/// Abstracts 100% of native window creation across BOTH Metal GPU and 100% Pure-CPU backends
+/// (`RenderSurface`), hardware WindowServer Liquid Glass / Vibrancy / Desktop Blur (`WindowStyle`),
+/// pure-`al` CoreFont (`SFNS.ttf` / `SFNSRounded.ttf` / `SFNSMono.ttf` / `InterVariable.ttf`)
+/// zero-copy `mmap` + 4-bin subpixel `R8` `FontAtlas` caching, tear-free `presentsWithTransaction`
+/// synchronous 120 Hz ProMotion live resize, RenderBox-style `DisplayList` fingerprint skipping,
+/// automatic `TextField` focus + keyboard routing, `ScrollView` trackpad/wheel routing, `0.0%`
+/// idle CPU Mach waiting, and deterministic `linear` teardown!
 mod al.std.ui.app
 
 use al.std.ui.app_loop
@@ -16,10 +16,11 @@ use al.std.ui.font
 use al.std.ui.font_io
 use al.std.ui.font_raster
 use al.std.ui.geometry
+use al.std.ui.material
 use al.std.ui.paint
 use al.std.ui.platform
 use al.std.ui.render
-use al.std.ui.window
+use al.std.ui.render_backend
 
 /// Declarative native application host (`UIApp`).
 pub struct UIApp {
@@ -30,23 +31,66 @@ pub struct UIApp {
         escapeQuits && keyCode == 53
     }
 
-    /// Runs a declarative GPU window app configured via `title` and a `WindowSpec`.
+    /// Runs a declarative window app configured via `title` and a `WindowSpec` (supports Metal GPU,
+    /// 100% Pure-CPU, Liquid Glass, Vibrancy, and Hardware Desktop Blur).
     pub fun runSpec(title: Str, _ spec: WindowSpec, _ body: () -> void) -> i32
     spec { effects io<window> } {
         let escQuits: bool = spec.escapeQuits
-        UIApp.runInteractive(
+        UIApp.runSpecInteractive(
             title: title,
-            width: spec.width,
-            height: spec.height,
-            font: spec.font,
-            nodeCapacity: spec.nodeCapacity,
-            commandCapacity: spec.commandCapacity,
+            spec,
             onKey: { code, mods in
                 !UIApp.isQuitKey(keyCode: code as u32, modifiers: mods as u32, escapeQuits: escQuits)
             },
             onTick: { _dt in false },
             body
         )
+    }
+
+    /// Runs a declarative window app configured via `WindowSpec` with custom `onKey` and `onTick` hooks.
+    pub fun runSpecInteractive(
+        title: Str,
+        _ spec: WindowSpec,
+        onKey: (u32, u32) -> bool,
+        onTick: (f32) -> bool,
+        _ body: () -> void
+    ) -> i32
+    spec { effects io<window> } {
+        let surface: RenderSurface = RenderSurface.open(
+            title: title,
+            width: spec.width,
+            height: spec.height,
+            backend: spec.backend,
+            style: spec.windowStyle,
+            maxCommands: spec.commandCapacity
+        )
+        let scene: UIScene = UIScene(capacity: spec.nodeCapacity)
+        let dl: DisplayList = DisplayList(capacity: spec.commandCapacity)
+        defer {
+            dl.release()
+            scene.release()
+            surface.close()
+        }
+        if !surface.isValid() { return 1 }
+        let clearRGBA: u32 = spec.windowStyle.isOpaque() ? spec.windowStyle.tintRGBA : 0x0000_0000
+        if spec.backend == RenderBackend.cpuSoftware() {
+            return UIAppLoop.runBitmap(surface, scene, dl, clearRGBA: clearRGBA, onKey: onKey, onTick: onTick, body)
+        }
+        do {
+            let fontData: FontData = try FontCatalog.load(spec.font)
+            defer { fontData.release() }
+            let fontFace: FontFace = try FontFace.parse(fontData)
+            defer { fontFace.release() }
+            let fontAtlas: FontAtlas = FontAtlas(fontFace, width: 1024, height: 1024)
+            defer { fontAtlas.release() }
+            let _bound: bool = surface.setFontAtlas(fontAtlas)
+            scene.setFontAtlas(fontAtlas, backingScale: surface.backingScale())
+            return UIAppLoop.runWithAtlas(
+                surface, scene, dl, fontAtlas, clearRGBA: clearRGBA, onKey: onKey, onTick: onTick, body
+            )
+        } catch _ {
+            return UIAppLoop.runBitmap(surface, scene, dl, clearRGBA: clearRGBA, onKey: onKey, onTick: onTick, body)
+        }
     }
 
     /// Runs a declarative GPU window app with SF Pro Retina typography, 4-bin subpixel rendering,
@@ -61,17 +105,18 @@ pub struct UIApp {
         _ body: () -> void
     ) -> i32
     spec { effects io<window> } {
-        UIApp.runInteractive(
-            title: title,
+        let spec: WindowSpec = WindowSpec(
             width: width,
             height: height,
             font: font,
+            initialTheme: .dark,
+            backend: RenderBackend.metalGPU(),
+            windowStyle: WindowStyle.opaque(),
             nodeCapacity: nodeCapacity,
             commandCapacity: commandCapacity,
-            onKey: { code, mods in !UIApp.isQuitKey(keyCode: code as u32, modifiers: mods as u32) },
-            onTick: { _dt in false },
-            body
+            escapeQuits: true
         )
+        UIApp.runSpec(title: title, spec, body)
     }
 
     /// Runs a declarative GPU window app with custom keyboard (`onKey`) and animation (`onTick`) hooks.
@@ -87,28 +132,18 @@ pub struct UIApp {
         _ body: () -> void
     ) -> i32
     spec { effects io<window> } {
-        let window: NativeWindow = NativeWindow.open(
-            title: title, width: width, height: height, maxCommands: commandCapacity
+        let spec: WindowSpec = WindowSpec(
+            width: width,
+            height: height,
+            font: font,
+            initialTheme: .dark,
+            backend: RenderBackend.metalGPU(),
+            windowStyle: WindowStyle.opaque(),
+            nodeCapacity: nodeCapacity,
+            commandCapacity: commandCapacity,
+            escapeQuits: true
         )
-        let scene: UIScene = UIScene(capacity: nodeCapacity)
-        let dl: DisplayList = DisplayList(capacity: commandCapacity)
-        defer {
-            dl.release()
-            scene.release()
-            window.close()
-        }
-        if !window.isValid() { return 1 }
-        do {
-            let fontData: FontData = try FontCatalog.load(font)
-            let fontFace: FontFace = try FontFace.parse(move fontData)
-            let fontAtlas: FontAtlas = FontAtlas(move fontFace, width: 1024, height: 1024)
-            defer { fontAtlas.release() }
-            let _bound: bool = window.setFontAtlas(fontAtlas)
-            scene.setFontAtlas(fontAtlas, backingScale: window.backingScale())
-            return UIAppLoop.runWithAtlas(window, scene, dl, fontAtlas, onKey: onKey, onTick: onTick, body)
-        } catch _ {
-            return UIAppLoop.runBitmap(window, scene, dl, onKey: onKey, onTick: onTick, body)
-        }
+        UIApp.runSpecInteractive(title: title, spec, onKey: onKey, onTick: onTick, body)
     }
 
     /// Headless declarative test harness: builds, lays out, optionally simulates a click at `(clickX, clickY)`,
