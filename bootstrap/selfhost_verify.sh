@@ -80,11 +80,15 @@ echo "=== [Pure-al Cross-Target Codegen via libLLVM.dylib (x86_64/AVX2 ELF + was
 file "$TMP/blake_x64.o" "$TMP/blake_wasm.o"
 
 echo ""
-echo "=== [Pure-al In-Process LLVM 23 ORC LLJIT Multi-Module (--auto) Stdlib & Self-Host Suites (26/26 PASS!)] ==="
+echo "=== [Pure-al In-Process LLVM 23 ORC LLJIT Multi-Module (--auto) Stdlib & Self-Host Suites (31/31 PASS!)] ==="
 for tf in \
   stdlib/core/ops.al \
   stdlib/crypto/blake2b.al \
+  stdlib/crypto/chacha20.al \
+  stdlib/crypto/hkdf.al \
+  stdlib/crypto/hmac.al \
   stdlib/crypto/keccak_test.al \
+  stdlib/crypto/sha256.al \
   stdlib/crypto/siphash.al \
   stdlib/crypto/x25519.al \
   stdlib/http/h09.al \
@@ -99,6 +103,7 @@ for tf in \
   stdlib/http/server/router.al \
   stdlib/http/server/supervisor.al \
   stdlib/http/sse.al \
+  stdlib/http/tls13.al \
   stdlib/http/types.al \
   stdlib/http/websocket.al \
   stdlib/testing/assert.al \

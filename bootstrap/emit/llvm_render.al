@@ -311,7 +311,37 @@ pub struct LlvmRender {
         }
     }
 
+    private fun synthSimd4Name(_ nameToken: u32) -> Str {
+        switch nameToken {
+            case 0xFFFF_FFD0 { "Simd4__add" }
+            case 0xFFFF_FFD1 { "Simd4__xor" }
+            case 0xFFFF_FFD2 { "Simd4__bswap" }
+            case 0xFFFF_FFD3 { "Simd4__rotl" }
+            case 0xFFFF_FFD4 { "Simd4__rotate_lanes" }
+            case 0xFFFF_FFD5 { "Simd4__sha256h" }
+            case 0xFFFF_FFD6 { "Simd4__sha256h2" }
+            case 0xFFFF_FFD7 { "Simd4__sha256su0" }
+            case 0xFFFF_FFD8 { "Simd4__sha256su1" }
+            case 0xFFFF_FFD9 { "Simd4__store" }
+            case 0xFFFF_FFDA { "Simd4__store_u32" }
+            case 0xFFFF_FFDB { "Simd4__load_u32" }
+            default { "Simd4__load" }
+        }
+    }
+
+    private fun synthSimd16ExtName(_ nameToken: u32) -> Str {
+        switch nameToken {
+            case 0xFFFF_FFCA { "Simd16__tbl" }
+            case 0xFFFF_FFCB { "Simd16__sub" }
+            case 0xFFFF_FFCC { "Simd16__shl" }
+            case 0xFFFF_FFCD { "Simd16__shr" }
+            default { "Simd16__store" }
+        }
+    }
+
     private fun synthBuiltinName(_ nameToken: u32) -> Str {
+        if nameToken >= 0xFFFF_FFCA && nameToken <= 0xFFFF_FFCE { return LlvmRender.synthSimd16ExtName(nameToken) }
+        if nameToken >= 0xFFFF_FFD0 && nameToken <= 0xFFFF_FFDC { return LlvmRender.synthSimd4Name(nameToken) }
         switch nameToken {
             case 0xFFFF_FFE4 { "HeapBuf__mmap_u64" }
             case 0xFFFF_FFE3 { "HeapBuf__mmap" }
@@ -354,7 +384,8 @@ pub struct LlvmRender {
                 C11Buf.putToken(src, tokens, ownerToken, mut out, mut cur)
                 LlvmRender.putS("__", mut out, mut cur)
             }
-            C11Buf.putToken(src, tokens, nameToken, mut out, mut cur)
+            if nameToken == 0xFFFF_FFDD { LlvmRender.putS("init", mut out, mut cur) }
+            else { C11Buf.putToken(src, tokens, nameToken, mut out, mut cur) }
         }
         C11Buf.putB(mut out, mut cur, 40)
         for i in 0..argc {

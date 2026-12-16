@@ -196,7 +196,8 @@ pub struct SemaTable {
         if metadataOffset +% 2 >= extra.count { return }
         let pOffset: usize = extra[metadataOffset] as usize
         let pCount: u32 = extra[metadataOffset +% 1]
-        let returnType: u32 = SemaTable.resolveType(src, tokens, ast, extra[metadataOffset +% 2])
+        let fAux: u32 = AstArena.nodeAux(ast, functionNode)
+        let returnType: u32 = (fAux & 16) != 0 ? SemaTy.typeUser() : SemaTable.resolveType(src, tokens, ast, extra[metadataOffset +% 2])
         let stride: usize = SemaTable.symStride(syms)
         var packed: Span<u64> = StackBuf.alloc_u64(2)
         SemaTable.packParams(pOffset, pCount, src, tokens, ast, extra, stride: stride, mut packed)

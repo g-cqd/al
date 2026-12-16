@@ -8,6 +8,7 @@
 mod bootstrap.driver.al_pure_capi_rt
 
 use bootstrap.driver.al_pure_fs
+use bootstrap.driver.al_pure_capi_simd
 
 native fun dlsym(_ handle: Str, _ symbol: Str) -> Str
 
@@ -227,10 +228,12 @@ pub struct PureCapiRt {
         var idxA: Span<u64> = StackBuf.alloc_u64(2)
         ps[0] = ct[6]
         ps[1] = ct[5]
-        let sbFn: u64 = PureCapiRt.defineInternalFn(api, ct, "UnsafeRawBuffer__str_byte", fty: PureCapiRt.c4(api[13], ct[2], UnsafeRawBuffer.pointerToU64(ps.ptr), 2, 0))
-        idxA[0] = PureCapiRt.c2(api[5], sbFn, 1)
-        let ep: u64 = PureCapiRt.c6(api[50], ct[19], ct[2], PureCapiRt.c2(api[5], sbFn, 0), UnsafeRawBuffer.pointerToU64(idxA.ptr), 1, empty)
-        let _r0: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c4(api[33], ct[19], ct[2], ep, empty))
+        for k in 0..2 {
+            let sbFn: u64 = PureCapiRt.defineInternalFn(api, ct, k == 0 ? "UnsafeRawBuffer__str_byte" : "UnsafeRawBuffer__stringByte", fty: PureCapiRt.c4(api[13], ct[2], UnsafeRawBuffer.pointerToU64(ps.ptr), 2, 0))
+            idxA[0] = PureCapiRt.c2(api[5], sbFn, 1)
+            let ep: u64 = PureCapiRt.c6(api[50], ct[19], ct[2], PureCapiRt.c2(api[5], sbFn, 0), UnsafeRawBuffer.pointerToU64(idxA.ptr), 1, empty)
+            let _r0: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c4(api[33], ct[19], ct[2], ep, empty))
+        }
 
         let avFn: u64 = PureCapiRt.defineInternalFn(api, ct, "UnsafeRawBuffer__argvAt", fty: PureCapiRt.c4(api[13], ct[6], UnsafeRawBuffer.pointerToU64(ps.ptr), 2, 0))
         idxA[0] = PureCapiRt.c2(api[5], avFn, 1)
@@ -406,6 +409,8 @@ pub struct PureCapiRt {
         var ps: Span<u64> = StackBuf.alloc_u64(4)
         var ca: Span<u64> = StackBuf.alloc_u64(4)
         let v16: u64 = ct[26]
+        let trapTy: u64 = PureCapiRt.c4(api[13], ct[0], 0, 0, 0)
+        let trapFn: u64 = PureCapiRt.c2(api[11], ct[18], UnsafeRawBuffer.pointerToU64("llvm.trap"))
         // Bits__trailingZeros32(i32) -> i32 via @llvm.cttz.i32(x, i1 false)
         ps[0] = ct[4]
         ps[1] = ct[1]
@@ -422,12 +427,19 @@ pub struct PureCapiRt {
         let sv: u64 = PureCapiRt.c2(api[5], spFn, 0)
         for i in 0..16 { vec = PureCapiRt.c5(api[74], ct[19], vec, sv, PureCapiRt.c3(api[24], ct[4], i as u64, 0), em) }
         let _rsp: u64 = PureCapiRt.c2(api[55], ct[19], vec)
-        // Simd16__load(%al_span, i64) -> <16 x i8>
+        // Simd16__load(%al_span, i64) -> <16 x i8> with overflow-safe bounds check (`idx <= count && count - idx >= 16`) (RT-27 HIGH-3)
         ps[0] = ct[7]
         ps[1] = ct[5]
         let ldFn: u64 = PureCapiRt.defineInternalFn(api, ct, "Simd16__load", fty: PureCapiRt.c4(api[13], v16, UnsafeRawBuffer.pointerToU64(ps.ptr), 2, 0))
-        let baseP: u64 = PureCapiRt.c4(api[51], ct[19], PureCapiRt.c2(api[5], ldFn, 0), 0, em)
-        ca[0] = PureCapiRt.c2(api[5], ldFn, 1)
+        let spArg: u64 = PureCapiRt.c2(api[5], ldFn, 0)
+        let idxArg: u64 = PureCapiRt.c2(api[5], ldFn, 1)
+        let cntVal: u64 = PureCapiRt.c4(api[51], ct[19], spArg, 1, em)
+        let inRng: u64 = PureCapiRt.c5(api[45], ct[19], 37, idxArg, cntVal, em)
+        let rem: u64 = PureCapiRt.c4(api[36], ct[19], cntVal, idxArg, em)
+        let has16: u64 = PureCapiRt.c5(api[45], ct[19], 35, rem, PureCapiRt.c3(api[24], ct[5], 16, 0), em)
+        PureCapiRt.emitTrapGuard(api, ct, fnVal: ldFn, condVal: PureCapiRt.c4(api[40], ct[19], inRng, has16, em), trapTy: trapTy, trapFn: trapFn)
+        let baseP: u64 = PureCapiRt.c4(api[51], ct[19], spArg, 0, em)
+        ca[0] = idxArg
         let gepP: u64 = PureCapiRt.c6(api[50], ct[19], ct[2], baseP, UnsafeRawBuffer.pointerToU64(ca.ptr), 1, em)
         let ldV: u64 = PureCapiRt.c4(api[33], ct[19], v16, gepP, em)
         let _al: u64 = PureCapiRt.c2(api[68], ldV, 1)
@@ -457,6 +469,7 @@ pub struct PureCapiRt {
         PureCapiRt.initCallTrampolines(api, ct)
         PureCapiRt.initConstantTime(api, ct)
         PureCapiRt.initSimd16AndBits(api, ct)
+        PureCapiSimd.initSimd4(api, ct)
     }
 
     private fun makeConstStrGlobal(_ api: Span<u64>, _ ct: Span<u64>, _ name: Str, _ text: Str, length: u64) -> u64 {

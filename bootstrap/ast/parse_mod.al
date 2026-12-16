@@ -151,6 +151,27 @@ pub struct AstModParser {
         AstArena.alloc(mut ast, mut st, kind: AstKind.fieldDeclaration(), aux: mflags, tok: ftok, a: fty, b: 0)
     }
 
+    private fun parseInitMember(_ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>, flags: u32) -> u32 {
+        let nameToken: u32 = AstArena.bump(tokens, mut st)
+        AstParseExt.skipAngleList(tokens, mut st)
+        let pOffset: u32 = AstModParser.parseParameters(src, tokens, mut ast, mut extra, mut st)
+        let pCount: u32 = st[7]
+        let tf: u32 = AstModParser.skipThrowsClause(src, tokens, mut ast, mut st)
+        var divFlag: u32 = 0
+        if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x63657073, len: 4) {
+            let _sp: u32 = AstArena.bump(tokens, mut st)
+            divFlag = AstParseExt.skipSpecAndScanDiv(src, tokens, mut st)
+        }
+        var body: u32 = 0
+        if tokenKind(AstArena.cur(tokens, st)) == 33 { body = AstStmtParser.parseBlock(src, tokens, mut ast, mut extra, mut st) }
+        let metadataOffset: u32 = st[2]
+        AstArena.pushExtra(mut extra, mut st, pOffset)
+        AstArena.pushExtra(mut extra, mut st, pCount)
+        AstArena.pushExtra(mut extra, mut st, 0)
+        // Flag bit 16 marks `init(...)` so sema/emit give it `Self` (`%al_obj`) return type!
+        AstArena.alloc(mut ast, mut st, kind: AstKind.funDeclaration(), aux: flags | tf | divFlag | 16, tok: nameToken, a: metadataOffset, b: body)
+    }
+
     private fun parseStructMember(_ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>) -> u32 {
         var mflags: u32 = 0
         if tokenKind(AstArena.cur(tokens, st)) == 3 {
@@ -160,6 +181,7 @@ pub struct AstModParser {
         if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x65746176697270, len: 7) { let _pr: u32 = AstArena.bump(tokens, mut st) }
         let curM: u64 = AstArena.cur(tokens, st)
         if AstArena.tokenIsWord(src, curM, 0x74736E6F63, len: 5) { return AstModParser.parseConstAsFun(src, tokens, mut ast, mut extra, mut st, flags: mflags) }
+        if AstArena.tokenIsWord(src, curM, 0x74696E69, len: 4) { return AstModParser.parseInitMember(src, tokens, mut ast, mut extra, mut st, flags: mflags) }
         if AstParseExt.isSkippedMemberWord(src, curM) {
             AstModParser.skipOperatorMember(src, tokens, mut st)
             return 0

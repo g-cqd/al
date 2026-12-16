@@ -48,7 +48,37 @@ pub struct PureCapiOps {
         p
     }
 
+    private fun synthSimd4Name(_ nameTok: u32) -> Str {
+        switch nameTok {
+            case 0xFFFF_FFD0 { "Simd4__add" }
+            case 0xFFFF_FFD1 { "Simd4__xor" }
+            case 0xFFFF_FFD2 { "Simd4__bswap" }
+            case 0xFFFF_FFD3 { "Simd4__rotl" }
+            case 0xFFFF_FFD4 { "Simd4__rotate_lanes" }
+            case 0xFFFF_FFD5 { "Simd4__sha256h" }
+            case 0xFFFF_FFD6 { "Simd4__sha256h2" }
+            case 0xFFFF_FFD7 { "Simd4__sha256su0" }
+            case 0xFFFF_FFD8 { "Simd4__sha256su1" }
+            case 0xFFFF_FFD9 { "Simd4__store" }
+            case 0xFFFF_FFDA { "Simd4__store_u32" }
+            case 0xFFFF_FFDB { "Simd4__load_u32" }
+            default { "Simd4__load" }
+        }
+    }
+
+    private fun synthSimd16ExtName(_ nameTok: u32) -> Str {
+        switch nameTok {
+            case 0xFFFF_FFCA { "Simd16__tbl" }
+            case 0xFFFF_FFCB { "Simd16__sub" }
+            case 0xFFFF_FFCC { "Simd16__shl" }
+            case 0xFFFF_FFCD { "Simd16__shr" }
+            default { "Simd16__store" }
+        }
+    }
+
     private fun synthHeapName(_ nameTok: u32) -> Str {
+        if nameTok >= 0xFFFF_FFCA && nameTok <= 0xFFFF_FFCE { return PureCapiOps.synthSimd16ExtName(nameTok) }
+        if nameTok >= 0xFFFF_FFD0 && nameTok <= 0xFFFF_FFDC { return PureCapiOps.synthSimd4Name(nameTok) }
         switch nameTok {
             case 0xFFFF_FFE4 { "HeapBuf__mmap_u64" }
             case 0xFFFF_FFE3 { "HeapBuf__mmap" }
@@ -91,6 +121,10 @@ pub struct PureCapiOps {
                 out[p +% 1] = 95
                 p = p +% 2
             }
+        }
+        if nameTok == 0xFFFF_FFDD {
+            let _ci: usize = PureFS.copyStr("init", mut out, at: p)
+            return
         }
         p = PureCapiOps.copyTok(src, toks, ti: nameTok, mut out, at: p)
         if p < out.count { out[p] = 0 }

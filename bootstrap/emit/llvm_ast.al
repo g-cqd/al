@@ -328,7 +328,7 @@ pub struct LlvmAstLower {
         if metadataOffset +% 2 >= extra.count { return }
         let pOffset: usize = extra[metadataOffset] as usize
         let pCount: usize = extra[metadataOffset +% 1] as usize
-        let returnType: LlvmTy = LlvmTy.fromSema(SemaTable.resolveType(src, tokens, ast, extra[metadataOffset +% 2]))
+        let returnType: LlvmTy = (AstArena.nodeAux(ast, functionNode) & 16) != 0 ? LlvmTy.userObject() : LlvmTy.fromSema(SemaTable.resolveType(src, tokens, ast, extra[metadataOffset +% 2]))
         if body == 0 {
             if (AstArena.nodeAux(ast, functionNode) & 2) != 0 { LlvmObjOps.renderExternDeclaration(src, tokens, ast, extra, functionNode: functionNode, pOffset: pOffset, pCount: pCount, returnType: returnType, mut out, mut cur) }
             return

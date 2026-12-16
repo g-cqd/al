@@ -152,19 +152,27 @@ pub struct LlvmObjOps {
     }
 
     /// Inserts scalar field `val` (widened to `i64`) into slot `field_idx` (`0..31`) of `%al_obj`.
+    /// Records an error in `bst[31]` if `fieldIndex >= 32` instead of silently aliasing slot 31 (RT-27 HIGH-2).
     pub fun objectSet(mut ir: Span<u64>, mut bst: Span<u32>, _ obj: LlvmVal, fieldIndex: u32, _ val: LlvmVal) -> LlvmVal {
-        let safeIdx: u32 = fieldIndex < 32 ? fieldIndex : 31
+        if fieldIndex >= 32 {
+            if bst.count >= 32 { bst[31] = bst[31] +% 1 }
+            return obj
+        }
         let v64: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, val, to: LlvmTy.i64())
         let r: u32 = LlvmBuilder.nextVirtualRegister(mut bst)
-        LlvmBuilder.push(mut ir, mut bst, LlvmOp.objectSet(), LlvmTy.userObject(), dst: r, lhs: obj.reg, rhs: v64.reg, aux: safeIdx as u64)
+        LlvmBuilder.push(mut ir, mut bst, LlvmOp.objectSet(), LlvmTy.userObject(), dst: r, lhs: obj.reg, rhs: v64.reg, aux: fieldIndex as u64)
         LlvmVal(reg: r, ty: LlvmTy.userObject())
     }
 
     /// Extracts slot `field_idx` (`0..31`) from `%al_obj` and coerces to `field_ty`.
+    /// Records an error in `bst[31]` if `fieldIndex >= 32` instead of silently aliasing slot 31 (RT-27 HIGH-2).
     pub fun objectGet(mut ir: Span<u64>, mut bst: Span<u32>, _ obj: LlvmVal, fieldIndex: u32, fieldType: LlvmTy) -> LlvmVal {
-        let safeIdx: u32 = fieldIndex < 32 ? fieldIndex : 31
+        if fieldIndex >= 32 {
+            if bst.count >= 32 { bst[31] = bst[31] +% 1 }
+            return LlvmBuilder.iconst(mut ir, mut bst, fieldType, 0)
+        }
         let r: u32 = LlvmBuilder.nextVirtualRegister(mut bst)
-        LlvmBuilder.push(mut ir, mut bst, LlvmOp.objectGet(), LlvmTy.i64(), dst: r, lhs: obj.reg, rhs: safeIdx, aux: 0)
+        LlvmBuilder.push(mut ir, mut bst, LlvmOp.objectGet(), LlvmTy.i64(), dst: r, lhs: obj.reg, rhs: fieldIndex, aux: 0)
         LlvmBuilder.coerce(mut ir, mut bst, LlvmVal(reg: r, ty: LlvmTy.i64()), to: fieldType)
     }
 

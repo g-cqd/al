@@ -273,7 +273,7 @@ pub struct PureCli {
             bUsed = bUsed +% wCnt
         }
         if bcur[8] != 0 {
-            PureFS.printStr("al-pure-emit: non-constant stack Span count rejected\n")
+            PureFS.printStr("al-pure-emit: unsupported construct rejected (non-constant stack Span or >32 struct fields)\n")
             HeapBuf.free(binPool)
             return 22
         }
@@ -363,7 +363,7 @@ pub struct PureCli {
             else { let _em: usize = al1_emit_llvm(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], mut bout, mut bcur) }
         }
         if !isC11 && bcur[8] != 0 {
-            PureFS.printStr("al-pure-emit: non-constant stack Span count rejected\n")
+            PureFS.printStr("al-pure-emit: unsupported construct rejected (non-constant stack Span or >32 struct fields)\n")
             HeapBuf.free(pout)
             HeapBuf.free(bout)
             return 22
