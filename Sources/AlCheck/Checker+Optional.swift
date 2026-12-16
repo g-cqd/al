@@ -380,7 +380,8 @@ extension Checker {
                     type: rewriteOptTypeExpr($0.type, genericSet: gSet, into: &synthesized),
                     defaultValue: $0.defaultValue,
                     isGhost: $0.isGhost,
-                    isVariadic: $0.isVariadic
+                    isVariadic: $0.isVariadic,
+                    isSendable: $0.isSendable
                 )
             },
             returnType: fn.returnType.map { rewriteOptTypeExpr($0, genericSet: gSet, into: &synthesized) },

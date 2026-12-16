@@ -149,9 +149,12 @@ extension Checker {
 
     static func collectSpecializedStructs(
         from module: ModuleFile,
-        extraFunctions: [FunctionDecl] = []
+        extraFunctions: [FunctionDecl] = [],
+        onInstantiation: ((StructDecl, [TypeExpr]) -> Void)? = nil,
+        onEnumInstantiation: ((EnumDecl, [TypeExpr]) -> Void)? = nil
     ) -> [StructDecl] {
         var templates: [String: StructDecl] = [:]
+        var enumTemplates: [String: EnumDecl] = [:]
         var importedTemplates: Set<String> = []
         for (idx, decl) in module.declarations.enumerated() {
             if case .structDecl(let s) = decl, !s.genericParams.isEmpty {
@@ -159,9 +162,16 @@ extension Checker {
                 if idx < module.localDeclStartIndex { importedTemplates.insert(s.name) }
             }
         }
-        guard !templates.isEmpty else { return [] }
+        if onEnumInstantiation != nil {
+            for case .enumDecl(let e) in module.declarations where !e.genericParams.isEmpty {
+                enumTemplates[e.name] = e
+            }
+        }
+        guard !templates.isEmpty || !enumTemplates.isEmpty else { return [] }
 
         var scanner = GenericScanner(templates: templates)
+        scanner.enumTemplates = enumTemplates
+        scanner.onEnumInstantiation = onEnumInstantiation
         scanner.scan(module: module)
         for fn in extraFunctions { scanner.scanFn(fn) }
         let constMethods = ComptimeFolder.inferConstMethods(in: module)
@@ -172,6 +182,7 @@ extension Checker {
             let pending = scanner.instantiations.keys.sorted().filter { built[$0] == nil }
             for specName in pending {
                 guard let entry = scanner.instantiations[specName] else { continue }
+                onInstantiation?(entry.template, entry.args)
                 let specDecl = GenericInstantiator(
                     template: entry.template,
                     specName: specName,
@@ -215,6 +226,9 @@ extension Checker {
 private struct GenericScanner {
     let templates: [String: StructDecl]
     var instantiations: [String: (template: StructDecl, args: [TypeExpr])] = [:]
+    var enumTemplates: [String: EnumDecl] = [:]
+    var onEnumInstantiation: ((EnumDecl, [TypeExpr]) -> Void)?
+    private var seenEnumInstances: Set<String> = []
 
     var varTypes: [String: TypeExpr] = [:]
 
@@ -240,6 +254,11 @@ private struct GenericScanner {
     }
 
     mutating func note(name: String, args: [TypeExpr]) {
+        if let enumTemplate = enumTemplates[name], args.count == enumTemplate.genericParams.count,
+            seenEnumInstances.insert("\(name)<\(args)>").inserted
+        {
+            onEnumInstantiation?(enumTemplate, args)
+        }
         guard let tmpl = templates[name],
             args.count == tmpl.genericParams.count,
             let specName = Checker.specializedStructName(name, args: args),

@@ -116,6 +116,7 @@ extension Checker {
             typeAliases: typeAliases,
             linearTypes: meta.linearTypes,
             enumNames: meta.enumNames,
+            sendableParameters: meta.concurrency.sendableParameters,
             into: &diagnostics
         )
     }
@@ -128,6 +129,7 @@ extension Checker {
         typeAliases: [String: [String: TypeExpr]] = [:],
         linearTypes: Set<String> = [],
         enumNames: Set<String> = [],
+        sendableParameters: [String: Set<Int>] = [:],
         into diagnostics: inout [CheckDiagnostic]
     ) {
         func allRequirements(of protoName: String, visited: inout Set<String>) -> [(String, FunctionDecl)] {
@@ -181,7 +183,8 @@ extension Checker {
                             implSig: implSig,
                             aliases: typeAliases[typeName] ?? [:],
                             linearTypes: linearTypes,
-                            enumNames: enumNames
+                            enumNames: enumNames,
+                            implementationSendable: sendableParameters["\(typeName).\(req.name)"] ?? []
                         ),
                         into: &diagnostics
                     )
@@ -227,6 +230,7 @@ extension Checker {
         let aliases: [String: TypeExpr]
         let linearTypes: Set<String>
         let enumNames: Set<String>
+        let implementationSendable: Set<Int>
     }
 
     private static func normalizeReqOptionals(_ ty: TypeExpr, enumNames: Set<String>) -> TypeExpr {
@@ -318,6 +322,19 @@ extension Checker {
                 CheckDiagnostic(
                     message:
                         "type '\(info.typeName)' does not conform to protocol '\(info.sourceProto)': parameter \(idx) of '\(info.req.name)' has wrong type",
+                    functionName: info.typeName
+                )
+            )
+        }
+        // An implementation may ask for more than the requirement promises only if callers cannot notice: a
+        // 'sendable' parameter is run on other tasks, so the closure a caller passes for a plain requirement
+        // might not be fit for it.
+        let required = Set(info.req.params.indices.filter { info.req.params[$0].isSendable })
+        for position in info.implementationSendable.subtracting(required).sorted() {
+            diagnostics.append(
+                CheckDiagnostic(
+                    message:
+                        "type '\(info.typeName)' does not conform to protocol '\(info.sourceProto)': parameter \(position) of '\(info.req.name)' is 'sendable' but the requirement's is not",
                     functionName: info.typeName
                 )
             )

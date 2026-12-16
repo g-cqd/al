@@ -80,6 +80,9 @@ public enum Checker {
         /// on other tasks (see `Checker+FunctionValues`).
         var closureCaptures: [String: Set<String>] = [:]
         var closureHazards: [String: [String: String]] = [:]
+        /// Copyable bindings given away with `consume`: unlike a linear value, a branch that consumed one makes it
+        /// consumed afterwards whatever the others did.
+        var consumedCopyable: Set<String> = []
         var declared = ConcurrencyDeclarations()
         /// Linear parameters the function only borrows, and whether it takes `move self`.
         var borrowedLinearParams: Set<String> = []

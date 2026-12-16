@@ -283,7 +283,8 @@ extension Checker {
                 type: substAliasType(p.type, aliases: tables.aliases),
                 defaultValue: p.defaultValue,
                 isGhost: p.isGhost,
-                isVariadic: p.isVariadic
+                isVariadic: p.isVariadic,
+                isSendable: p.isSendable
             )
         }
         if let retTy = fn.returnType, let aName = aliasNameOf(retTy), let rPreds = tables.preds[aName] {

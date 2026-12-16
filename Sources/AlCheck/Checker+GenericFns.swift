@@ -240,7 +240,10 @@ private struct GenericFnSubstitutor {
                 name: $0.name,
                 mode: $0.mode,
                 type: substTy($0.type),
-                defaultValue: $0.defaultValue
+                defaultValue: $0.defaultValue,
+                isGhost: $0.isGhost,
+                isVariadic: $0.isVariadic,
+                isSendable: $0.isSendable
             )
         }
         return FunctionDecl(

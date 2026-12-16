@@ -54,7 +54,8 @@ extension Checker {
                     type: .named(name: fresh, args: []),
                     defaultValue: p.defaultValue,
                     isGhost: p.isGhost,
-                    isVariadic: p.isVariadic
+                    isVariadic: p.isVariadic,
+                    isSendable: p.isSendable
                 )
             }
             guard generics.count != fn.genericParams.count else { return fn }

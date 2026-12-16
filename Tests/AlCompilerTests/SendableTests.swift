@@ -186,7 +186,9 @@ struct SendableTests {
             found["GoodGeneric__Cell"]?.contains { $0.contains("a type for 'T' that is not Sendable") } == true,
             "\(found)"
         )
-        #expect(found["GoodEnum"] == nil && found["GoodGeneric"] == nil && found["GoodGeneric__u64"] == nil, "\(found)")
+        let promiseErrors = found.filter { $0.value.contains { $0.contains("is declared 'Sendable'") } }.keys
+        #expect(!promiseErrors.contains("GoodEnum") && !promiseErrors.contains("GoodGeneric__u64"), "\(found)")
+        #expect(!promiseErrors.contains("GoodGeneric"), "\(found)")
     }
 
     /// Round 44: a closure carries what it captured wherever the function value goes.
@@ -634,8 +636,125 @@ struct SendableTests {
             "\(found)"
         )
         #expect(found["Unbounded"]?.contains { $0.contains("declare 'T: Sendable'") } == true, "\(found)")
-        for name in ["withAPoint", "unboundedTakesAnything", "boxesAPoint", "keep", "Shared", "Toolbox"] {
+        for name in ["withAPoint", "unboundedTakesAnything", "boxesAPoint", "keep", "Toolbox"] {
             #expect(found[name] == nil, "\(name): \(found)")
         }
+        // 'Shared' itself is fine; what is reported under its name is the instantiation with a Cell.
+        #expect(found["Shared"]?.allSatisfy { $0.contains("requires of 'T'") } ?? true, "\(found)")
+    }
+
+    @Test("A bound on a generic type, enum or method is enforced where it is instantiated")
+    func boundsOnGenericTypes() throws {
+        let found = try messages(
+            """
+            pub struct Silent { pub let a: u64 }
+            pub struct Holder<T: Sendable> { pub let v: T }
+            pub struct Free<T> { pub let v: T }
+            pub enum Wrapped<T: Sendable>: Sendable {
+                case some(T)
+                case none
+            }
+            pub enum Loose<T>: Sendable {
+                case some(T)
+                case none
+            }
+            pub struct Container<T> {
+                pub let v: T
+                pub fun get<U: Sendable>(self, _ u: U) -> u64 { 1 }
+            }
+            pub fun inHolder(_ c: Cell) -> u64 {
+                let h: Holder<Cell> = Holder<Cell>(v: c)
+                1
+            }
+            pub fun silentInHolder(_ s: Silent) -> u64 {
+                let h: Holder<Silent> = Holder<Silent>(v: s)
+                1
+            }
+            pub fun pointInHolder(_ p: Point) -> u64 {
+                let h: Holder<Point> = Holder<Point>(v: p)
+                h.v.x
+            }
+            pub fun cellInFree(_ c: Cell) -> u64 {
+                let f: Free<Cell> = Free<Cell>(v: c)
+                1
+            }
+            pub fun cellInWrapped(_ c: Cell) -> u64 {
+                let w: Wrapped<Cell> = Wrapped<Cell>.some(c)
+                1
+            }
+            """
+        )
+        #expect(
+            found["Holder"]?.contains { $0.contains("'Cell' is not Sendable, which 'Holder' requires of 'T'") } == true,
+            "\(found)"
+        )
+        #expect(found["Holder"]?.contains { $0.contains("'Silent' is not Sendable") } == true, "\(found)")
+        #expect(found["Wrapped"]?.contains { $0.contains("which 'Wrapped' requires of 'T'") } == true, "\(found)")
+        #expect(
+            found["Loose"]?.contains { $0.contains("case 'some' holds 'T', which may be anything") } == true,
+            "\(found)"
+        )
+        #expect(
+            found["Container.get"]?.contains { $0.contains("not supported on a generic struct") } == true,
+            "\(found)"
+        )
+        for name in ["Free", "pointInHolder", "cellInFree"] {
+            #expect(found[name] == nil, "\(name): \(found)")
+        }
+    }
+
+    @Test("An implementation cannot ask for a 'sendable' parameter the requirement does not promise")
+    func conformanceChecksSendableParameters() throws {
+        let found = try messages(
+            """
+            pub protocol Runner {
+                fun run(self, _ f: () -> void)
+            }
+            pub protocol SendableRunner {
+                fun run(self, _ f: sendable () -> void)
+            }
+            pub struct Loose: Runner {
+                pub let n: u64
+                pub fun run(self, _ f: sendable () -> void) {
+                    TaskGroup<u64>.run(workers: 2) { wid in f() }
+                }
+            }
+            pub struct Strict: SendableRunner {
+                pub let n: u64
+                pub fun run(self, _ f: () -> void) { f() }
+            }
+            pub struct Match: SendableRunner {
+                pub let n: u64
+                pub fun run(self, _ f: sendable () -> void) { f() }
+            }
+            """
+        )
+        #expect(
+            found["Loose"]?.contains { $0.contains("is 'sendable' but the requirement's is not") } == true,
+            "\(found)"
+        )
+        #expect(found["Strict"] == nil && found["Match"] == nil, "\(found)")
+    }
+
+    @Test("Sendable checking stays on in an 'effects unsafe' function outside its 'unsafe' blocks")
+    func unsafeEffectDoesNotSwitchTheCheckOff() throws {
+        let found = try messages(
+            """
+            pub fun wholeFunction(_ c: Cell) spec { effects unsafe } {
+                TaskGroup<u64>.run(workers: 2) { wid in
+                    let x: u64 = c.address.bits
+                }
+            }
+            pub fun insideTheBlock(_ c: Cell) spec { effects unsafe } {
+                unsafe {
+                    TaskGroup<u64>.run(workers: 2) { wid in
+                        let x: u64 = c.address.bits
+                    }
+                }
+            }
+            """
+        )
+        #expect(found["wholeFunction"]?.contains { $0.contains("its type is not Sendable") } == true, "\(found)")
+        #expect(found["insideTheBlock"] == nil, "\(found)")
     }
 }

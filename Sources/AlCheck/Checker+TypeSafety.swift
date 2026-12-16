@@ -277,6 +277,10 @@ extension Checker {
         defer { ctx.loopLinearBaselines.removeLast() }
         let preCtx = ctx
         _ = checkBlock(body, ctx: &ctx)
+        // A value consumed in the body is gone on the next iteration.
+        for name in ctx.consumedCopyable.subtracting(preCtx.consumedCopyable).sorted() where preCtx.env[name] != nil {
+            ctx.error("'\(name)' is consumed in a loop: the next iteration would use it again")
+        }
         if ctx.borrowOwnerGen != preBorrowGen {
             // Back-edge soundness: an owner was mutated/released inside the loop body.
             // Re-check a second iteration starting with the post-iteration borrow generations

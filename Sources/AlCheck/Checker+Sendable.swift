@@ -58,6 +58,20 @@ extension Checker {
         }
     }
 
+    /// One pending note for each parameter of a generic type that is bounded `: Sendable`, for the argument it
+    /// is instantiated with.
+    static func sendableBoundNotes(of owner: String, _ parameters: [GenericParam], arguments: [TypeExpr])
+        -> [CheckDiagnostic]
+    {
+        var notes: [CheckDiagnostic] = []
+        for (parameter, argument) in zip(parameters, arguments) where parameter.constraint == sendableBound {
+            guard case .named(let raw, let inner) = argument else { continue }
+            let name = inner.isEmpty ? raw : (specializedStructName(raw, args: inner) ?? raw)
+            notes.append(pendingSendableBound(name, parameter: parameter.name, requiredBy: owner))
+        }
+        return notes
+    }
+
     /// The types declared `: unsafe Sendable`.
     static func typesAssertedSendable(_ conformances: [String: [TypeExpr]]) -> Set<String> {
         Set(conformances.filter { $0.value.contains(.named(name: unsafeSendableConformance, args: [])) }.keys)
@@ -137,7 +151,7 @@ extension Checker {
     /// The outer bindings a concurrent closure may not use because their type is not `Sendable`, each with the
     /// reason. A span is left to the rule for spans (it may be read, not written), and so is a `local struct`.
     static func outerNonSendableBindings(in ctx: FunctionContext) -> [String: String] {
-        guard !ctx.isUnsafe else { return [:] }
+        guard !ctx.inUnsafeBlock else { return [:] }
         var found: [String: String] = [:]
         for (name, type) in ctx.env {
             if case .span = type.unwrappedSecret { continue }
@@ -193,6 +207,19 @@ extension Checker {
                 // `enum E: Sendable` is read by the parser as a raw type, which `Sendable` is not.
                 case .enumDecl(let d) where d.rawType == promise || conformances[d.name]?.contains(promise) == true:
                     checkPromise(d.name, .enumType(d.name))
+                    let bounded = Set(d.genericParams.filter { $0.constraint == sendableBound }.map(\.name))
+                    let parameters = Set(d.genericParams.map(\.name))
+                    for enumCase in d.cases {
+                        for field in enumCase.payload {
+                            guard case .named(let parameter, _) = field.type, parameters.contains(parameter),
+                                !bounded.contains(parameter)
+                            else { continue }
+                            report(
+                                d.name,
+                                "'\(d.name)' is declared 'Sendable' but case '\(enumCase.name)' holds '\(parameter)', which may be anything: declare '\(parameter): Sendable'"
+                            )
+                        }
+                    }
                 default:
                     break
             }

@@ -216,59 +216,6 @@ extension Checker {
         }
     }
 
-    private static func checkCallArgumentExclusivity(_ args: [CallArg], ctx: inout FunctionContext) {
-        var seenArgIdents: Set<String> = []
-        var seenMutIdents: Set<String> = []
-        for arg in args {
-            let rootName = rootBindingName(of: arg.value)
-            let isMutArg: Bool
-            if arg.mode == .mut {
-                isMutArg = true
-            } else if case .mutExpr = arg.value {
-                isMutArg = true
-            } else {
-                isMutArg = false
-            }
-            if isMutArg {
-                if rejectWriteToConstant(arg.value, what: "pass", as: " as a 'mut' argument", ctx: &ctx) { continue }
-                let targetExpr = if case .mutExpr(let inner) = arg.value { inner } else { arg.value }
-                checkInvariantMutBorrowEscape(targetExpr, ctx: &ctx)
-                guard let rootName else {
-                    ctx.error("cannot pass non-lvalue expression as 'mut' argument")
-                    continue
-                }
-                checkWritableBacking(rootName, what: "mutably borrow", ctx: &ctx)
-                if seenArgIdents.contains(rootName) || seenMutIdents.contains(rootName) {
-                    ctx.error(
-                        "exclusivity violation: 'mut \(rootName)' cannot alias another argument '\(rootName)' in the same call"
-                    )
-                }
-                seenMutIdents.insert(rootName)
-            } else if let rootName {
-                if seenMutIdents.contains(rootName) {
-                    ctx.error(
-                        "exclusivity violation: '\(rootName)' cannot be read while borrowed as 'mut \(rootName)' in the same call"
-                    )
-                }
-                seenArgIdents.insert(rootName)
-            }
-        }
-    }
-
-    static func rootBindingName(of expr: Expr) -> String? {
-        switch expr {
-            case .ident(let n): return n
-            case .mutExpr(let inner), .moveExpr(let inner), .tryExpr(let inner), .awaitExpr(let inner):
-                return rootBindingName(of: inner)
-            case .slice(let base, _, _, _):
-                return rootBindingName(of: base)
-            case .member(let base, let name) where name != "count" && name != "len":
-                return rootBindingName(of: base)
-            default:
-                return nil
-        }
-    }
-
     private static func checkCallIFCAndThrowing(
         name: String,
         argTypes: [AlType],
@@ -473,11 +420,14 @@ extension Checker {
         let payloads = beginLinearSwitch(subject, type: subjectTy, ctx: &ctx)
         let savedLinear = (unconsumed: ctx.unconsumedLinear, consumed: ctx.consumedLinear)
         let savedBorrowed = ctx.borrowedLinearParams
+        let savedCopyable = ctx.consumedCopyable
+        var copyableAfter = savedCopyable
         var outcomes: [BranchOutcome] = []
 
         for arm in arms {
             ctx.unconsumedLinear = savedLinear.unconsumed
             ctx.consumedLinear = savedLinear.consumed
+            ctx.consumedCopyable = savedCopyable
             let savedEnv = ctx.env
             let bound = bindSwitchPatterns(arm, of: (enumLayout, subjectTy), payloads: payloads, ctx: &ctx)
             hasCatchAll = hasCatchAll || bound.isCatchAll
@@ -486,6 +436,7 @@ extension Checker {
             endLinearPayloads(bound.linearBindings, exits: blockAlwaysExits(arm.body), ctx: &ctx)
             ctx.borrowedLinearParams = savedBorrowed
             let fallsThrough = !blockAlwaysExits(arm.body)
+            if fallsThrough { copyableAfter.formUnion(ctx.consumedCopyable) }
             if fallsThrough || outTy == .void {
                 outTy = armTy
             }
@@ -506,6 +457,7 @@ extension Checker {
             construct: "switch",
             ctx: &ctx
         )
+        ctx.consumedCopyable = copyableAfter
 
         if let layout = enumLayout, !hasCatchAll {
             let missing = layout.cases.map(\.name).filter { !coveredCases.contains($0) }

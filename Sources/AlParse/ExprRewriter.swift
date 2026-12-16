@@ -210,7 +210,8 @@ public struct ExprRewriter {
             type: p.type,
             defaultValue: p.defaultValue.map(expr),
             isGhost: p.isGhost,
-            isVariadic: p.isVariadic
+            isVariadic: p.isVariadic,
+            isSendable: p.isSendable
         )
     }
 

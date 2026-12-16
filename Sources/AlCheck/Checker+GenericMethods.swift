@@ -22,6 +22,12 @@ extension Checker {
                     for m in sd.methods where !m.genericParams.isEmpty {
                         genericMethods["\(sd.name).\(m.name)"] = (sd.name, m)
                     }
+                case .structDecl(let sd):
+                    // A generic method of a generic type is not specialized: its bounds and its body would go
+                    // unchecked, so it is refused.
+                    for m in sd.methods where !m.genericParams.isEmpty {
+                        diagnostics.append(unsupportedGenericMethod(owner: sd.name, method: m, kind: "generic struct"))
+                    }
                 case .enumDecl(let e):
                     for m in e.methods where !m.genericParams.isEmpty {
                         diagnostics.append(unsupportedGenericMethod(owner: e.name, method: m, kind: "enum"))
@@ -77,7 +83,7 @@ extension Checker {
     private static func unsupportedGenericMethod(owner: String, method: FunctionDecl, kind: String) -> CheckDiagnostic {
         CheckDiagnostic(
             message:
-                "generic method '\(owner).\(method.name)' (generic parameters or 'some' parameters) is not supported on an \(kind); declare it as a free generic function",
+                "generic method '\(owner).\(method.name)' (generic parameters or 'some' parameters) is not supported on \("aeiou".contains(kind.first ?? "x") ? "an" : "a") \(kind); declare it as a free generic function",
             functionName: "\(owner).\(method.name)"
         )
     }

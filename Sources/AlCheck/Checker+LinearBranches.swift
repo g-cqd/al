@@ -22,11 +22,15 @@ extension Checker {
     ) -> [BranchOutcome] {
         let savedUnconsumed = ctx.unconsumedLinear
         let savedConsumed = ctx.consumedLinear
+        let savedCopyable = ctx.consumedCopyable
+        var copyableAfter = savedCopyable
         var outcomes: [BranchOutcome] = []
         for block in blocks {
             ctx.unconsumedLinear = savedUnconsumed
             ctx.consumedLinear = savedConsumed
+            ctx.consumedCopyable = savedCopyable
             let ty = checkBlock(block, ctx: &ctx)
+            if !blockAlwaysExits(block) { copyableAfter.formUnion(ctx.consumedCopyable) }
             outcomes.append(
                 BranchOutcome(
                     fallsThrough: !blockAlwaysExits(block),
@@ -43,6 +47,7 @@ extension Checker {
             construct: construct,
             ctx: &ctx
         )
+        ctx.consumedCopyable = copyableAfter
         return outcomes
     }
 

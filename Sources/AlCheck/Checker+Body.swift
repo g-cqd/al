@@ -254,6 +254,7 @@ extension Checker {
             consumeLinear(srcName, ctx: &ctx)
         }
         ctx.env[name] = declared
+        ctx.consumedCopyable.remove(name)
         ctx.concurrentOuterMutable.remove(name)
         if !isMutable {
             ctx.immutableBindings.insert(name)
@@ -383,6 +384,9 @@ extension Checker {
         if ctx.consumedLinear.contains(name) {
             ctx.error("use of already-moved linear value '\(name)'")
         }
+        if ctx.consumedCopyable.contains(name) {
+            ctx.error("use of '\(name)' after it was consumed")
+        }
         if let ty = ctx.env[name] { return ty }
         if name == "self" {
             ctx.error("'self' is not available inside '\(ctx.fnName)'")
@@ -430,6 +434,11 @@ extension Checker {
         ctx.movingOut = false
         if case .ident(let name) = inner {
             consumeLinear(name, ctx: &ctx)
+            // The operator `consume x` ends a copyable value too, as in Swift. (A call that merely takes its
+            // receiver or argument by `consuming` copies it, and leaves the original usable.)
+            if !ctx.isLinear(ty), !ctx.borrowedLinearParams.contains(name), ctx.env[name] != nil {
+                ctx.consumedCopyable.insert(name)
+            }
         } else if ctx.isLinear(ty), case .member(let base, let field) = inner {
             consumeLinearField(of: base, field, ctx: &ctx)
         }

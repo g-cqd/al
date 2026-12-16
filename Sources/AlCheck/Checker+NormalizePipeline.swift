@@ -14,7 +14,12 @@ extension Checker {
         )
         let protoNormalized = normalizeProtocolsAndGenericMethods(refNormalized, diagnostics: &diagnostics)
         var overloaded = inferGenericCallArguments(normalizeOverloadsAndDefaults(protoNormalized))
-        var specializedStructs = collectSpecializedStructs(from: overloaded)
+        var boundNotes: [CheckDiagnostic] = []
+        var specializedStructs = collectSpecializedStructs(
+            from: overloaded,
+            onInstantiation: { boundNotes += sendableBoundNotes(of: $0.name, $0.genericParams, arguments: $1) },
+            onEnumInstantiation: { boundNotes += sendableBoundNotes(of: $0.name, $0.genericParams, arguments: $1) }
+        )
         var preMeta = ModuleMetadata()
         for decl in overloaded.declarations {
             if case .enumDecl(let e) = decl { preMeta.enumNames.insert(e.name) }
@@ -34,8 +39,14 @@ extension Checker {
         // Specialized function bodies can mention struct instances that no source declaration does
         // (`Box<T>` inside `twice<T>` becomes `Box<u64>` inside `twice__u64`).
         let known = Set(specializedStructs.map(\.name))
-        var discovered = collectSpecializedStructs(from: overloaded, extraFunctions: specializedFunctions)
-            .filter { !known.contains($0.name) }
+        var discovered = collectSpecializedStructs(
+            from: overloaded,
+            extraFunctions: specializedFunctions,
+            onInstantiation: { boundNotes += sendableBoundNotes(of: $0.name, $0.genericParams, arguments: $1) },
+            onEnumInstantiation: { boundNotes += sendableBoundNotes(of: $0.name, $0.genericParams, arguments: $1) }
+        )
+        .filter { !known.contains($0.name) }
+        diagnostics += boundNotes
         if !discovered.isEmpty {
             applyConditionalExtensions(
                 module: overloaded,

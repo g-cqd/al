@@ -254,7 +254,10 @@ extension Checker {
                 name: p.name,
                 mode: p.mode,
                 type: pType,
-                defaultValue: p.defaultValue
+                defaultValue: p.defaultValue,
+                isGhost: p.isGhost,
+                isVariadic: p.isVariadic,
+                isSendable: p.isSendable
             )
         }
         let newRet = fn.returnType.map { substTypeExpr($0, map: map) }

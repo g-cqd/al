@@ -130,7 +130,8 @@ private final class PrivateNameRenamer {
                     type: param.type,
                     defaultValue: param.defaultValue,
                     isGhost: param.isGhost,
-                    isVariadic: param.isVariadic
+                    isVariadic: param.isVariadic,
+                    isSendable: param.isSendable
                 )
             }
         )

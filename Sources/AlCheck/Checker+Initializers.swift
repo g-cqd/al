@@ -138,7 +138,8 @@ extension Checker {
                 type: ty,
                 defaultValue: p.defaultValue,
                 isGhost: p.isGhost,
-                isVariadic: p.isVariadic
+                isVariadic: p.isVariadic,
+                isSendable: p.isSendable
             )
         }
         let selfExprRewriter = ExprRewriter { expr in

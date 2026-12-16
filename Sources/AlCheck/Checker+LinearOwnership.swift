@@ -105,6 +105,8 @@ extension Checker {
     /// `t = other` while `t` still holds a linear value drops that value unconsumed. Once `t` was consumed, the
     /// assignment gives it a new value, which has to be consumed in turn.
     static func checkLinearReassignment(_ target: String, value: AlType, ctx: inout FunctionContext) {
+        // A value assigned again is a new value, consumed or not before.
+        ctx.consumedCopyable.remove(target)
         guard ctx.isLinear(value) || ctx.env[target].map(ctx.isLinear) == true else { return }
         if ctx.unconsumedLinear.contains(target) {
             ctx.error(
