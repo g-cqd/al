@@ -1,5 +1,15 @@
 internal import AlParse
 
+/// Tracks active `defer` nesting, inner loop depth, and early-return linear snapshots.
+struct DeferCheckState {
+    var depth: Int = 0
+    var loopDepth: Int = 0
+    var linearBaselines: [Set<String>] = []
+    var deferBaselines: [Int] = []
+    var returnUnconsumed: [Set<String>] = []
+    var returnConsumed: [Set<String>] = []
+}
+
 /// Helpers for unified `defer { ... }` / `defer { error in ... }` checking and error-optional naming.
 extension Checker {
     static func deferErrorOptionalType(ctx: FunctionContext) -> AlType {
@@ -34,14 +44,14 @@ extension Checker {
         ctx: inout FunctionContext
     ) {
         let savedEnv = ctx.env
-        let savedDeferDepth = ctx.deferDepth
-        let savedLoopDepth = ctx.loopDepthInDefer
-        ctx.deferDepth += 1
-        ctx.loopDepthInDefer = 0
-        ctx.deferLinearBaselines.append(ctx.unconsumedLinear)
-        ctx.deferDeferBaselines.append(ctx.activeDeferBlocks.count)
-        ctx.deferReturnUnconsumed.append([])
-        ctx.deferReturnConsumed.append([])
+        let savedDepth = ctx.deferState.depth
+        let savedLoopDepth = ctx.deferState.loopDepth
+        ctx.deferState.depth += 1
+        ctx.deferState.loopDepth = 0
+        ctx.deferState.linearBaselines.append(ctx.unconsumedLinear)
+        ctx.deferState.deferBaselines.append(ctx.activeDeferBlocks.count)
+        ctx.deferState.returnUnconsumed.append([])
+        ctx.deferState.returnConsumed.append([])
         if let errorBinding {
             if ctx.thrownType == nil, ctx.catchDepth == 0 {
                 ctx.error(
@@ -51,10 +61,10 @@ extension Checker {
             ctx.env[errorBinding] = deferErrorOptionalType(ctx: ctx)
         }
         _ = checkBlock(body, ctx: &ctx)
-        _ = ctx.deferLinearBaselines.popLast()
-        _ = ctx.deferDeferBaselines.popLast()
-        let earlyUnconsumed = ctx.deferReturnUnconsumed.popLast() ?? []
-        let earlyConsumed = ctx.deferReturnConsumed.popLast() ?? []
+        _ = ctx.deferState.linearBaselines.popLast()
+        _ = ctx.deferState.deferBaselines.popLast()
+        let earlyUnconsumed = ctx.deferState.returnUnconsumed.popLast() ?? []
+        let earlyConsumed = ctx.deferState.returnConsumed.popLast() ?? []
         if blockAlwaysExits(body) {
             ctx.unconsumedLinear = earlyUnconsumed
             ctx.consumedLinear = earlyConsumed
@@ -65,8 +75,8 @@ extension Checker {
             ctx.consumedLinear.formIntersection(earlyConsumed)
         }
         ctx.env = savedEnv
-        ctx.deferDepth = savedDeferDepth
-        ctx.loopDepthInDefer = savedLoopDepth
+        ctx.deferState.depth = savedDepth
+        ctx.deferState.loopDepth = savedLoopDepth
     }
 
     static func checkReturnInDefer(_ expr: Expr?, ctx: inout FunctionContext) {
@@ -75,8 +85,8 @@ extension Checker {
             if let expr { _ = checkExpr(expr, ctx: &ctx) }
             return
         }
-        let outerLinear = ctx.deferLinearBaselines.last ?? []
-        let deferBase = ctx.deferDeferBaselines.last ?? ctx.activeDeferBlocks.count
+        let outerLinear = ctx.deferState.linearBaselines.last ?? []
+        let deferBase = ctx.deferState.deferBaselines.last ?? ctx.activeDeferBlocks.count
         var sim = ctx
         sim.diagnostics = []
         sim.activeDeferBlocks = []
@@ -89,20 +99,20 @@ extension Checker {
         for leaked in leakedLocal {
             ctx.error("linear value '\(leaked)' is leaked on early 'return' from 'defer'")
         }
-        if !ctx.deferReturnUnconsumed.isEmpty {
-            let idx = ctx.deferReturnUnconsumed.count - 1
-            ctx.deferReturnUnconsumed[idx].formUnion(sim.unconsumedLinear.intersection(outerLinear))
-            if ctx.deferReturnConsumed[idx].isEmpty {
-                ctx.deferReturnConsumed[idx] = sim.consumedLinear
+        if !ctx.deferState.returnUnconsumed.isEmpty {
+            let idx = ctx.deferState.returnUnconsumed.count - 1
+            ctx.deferState.returnUnconsumed[idx].formUnion(sim.unconsumedLinear.intersection(outerLinear))
+            if ctx.deferState.returnConsumed[idx].isEmpty {
+                ctx.deferState.returnConsumed[idx] = sim.consumedLinear
             } else {
-                ctx.deferReturnConsumed[idx].formIntersection(sim.consumedLinear)
+                ctx.deferState.returnConsumed[idx].formIntersection(sim.consumedLinear)
             }
         }
     }
 
     static func checkForLoopInStmt(_ stmt: Stmt, ctx: inout FunctionContext) {
-        if ctx.deferDepth > 0 { ctx.loopDepthInDefer += 1 }
-        defer { if ctx.deferDepth > 0 { ctx.loopDepthInDefer -= 1 } }
+        if ctx.deferState.depth > 0 { ctx.deferState.loopDepth += 1 }
+        defer { if ctx.deferState.depth > 0 { ctx.deferState.loopDepth -= 1 } }
         switch stmt {
             case .forRange(let loop):
                 _ = checkExpr(loop.start, ctx: &ctx)
@@ -124,5 +134,38 @@ extension Checker {
             default:
                 break
         }
+    }
+
+    static func checkBindingInit(
+        val: Expr,
+        declared: AlType?,
+        isAsyncLet: Bool,
+        ctx: inout FunctionContext
+    ) -> AlType {
+        if let decl = declared, case .fnType(let expParams, let expRet) = decl.unwrappedSecret {
+            if case .closure(let cParams, let cBody) = val {
+                return checkClosureWithExpected(
+                    params: cParams,
+                    body: cBody,
+                    expectedParams: expParams,
+                    expectedReturn: expRet,
+                    ctx: &ctx
+                )
+            }
+            if case .block(let bBody) = val, expParams.isEmpty {
+                return checkClosureWithExpected(
+                    params: [],
+                    body: bBody,
+                    expectedParams: [],
+                    expectedReturn: expRet,
+                    ctx: &ctx
+                )
+            }
+        }
+        if isAsyncLet {
+            // The initializer runs on another task, concurrently with the rest of this function.
+            return checkDetached(.asyncLet, ctx: &ctx) { checkExpr(val, ctx: &$0) }
+        }
+        return checkExpr(val, ctx: &ctx)
     }
 }

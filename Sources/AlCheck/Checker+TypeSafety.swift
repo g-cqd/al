@@ -101,13 +101,17 @@ extension Checker {
         params: [String],
         body: BlockExpr,
         expectedParams: [AlType],
+        expectedReturn: AlType? = nil,
         ctx: inout FunctionContext
     ) -> AlType {
         let saved = ctx.env
+        let savedClosureRet = ctx.expectedClosureReturn
         for (i, p) in params.enumerated() {
             ctx.env[p] = i < expectedParams.count ? expectedParams[i] : .u64
         }
+        ctx.expectedClosureReturn = expectedReturn
         let res = checkClosureBody(body, ctx: &ctx)
+        ctx.expectedClosureReturn = savedClosureRet
         ctx.env = saved
         return .fnType(
             params: params.indices.map { $0 < expectedParams.count ? expectedParams[$0] : .u64 },
@@ -393,10 +397,19 @@ extension Checker {
 
     static func checkReturnStmt(_ expr: Expr?, ctx: inout FunctionContext) {
         var returnedName: String?
+        let expectedRet: AlType? =
+            if ctx.detachedCode == nil {
+                ctx.fnSigs[ctx.fnName]?.returnType
+            } else {
+                ctx.expectedClosureReturn
+            }
+        let what = ctx.detachedCode == nil ? "return from '\(ctx.fnName)'" : "return from closure"
         if let expr {
             let retValTy = checkExpr(expr, ctx: &ctx)
-            if ctx.detachedCode == nil, let expectedRet = ctx.fnSigs[ctx.fnName]?.returnType {
-                if case .span = expectedRet.unwrappedSecret, !exprDerivesFromInputSpan(expr, ctx: ctx) {
+            if let expectedRet {
+                if ctx.detachedCode == nil, case .span = expectedRet.unwrappedSecret,
+                    !exprDerivesFromInputSpan(expr, ctx: ctx)
+                {
                     ctx.error(
                         "cannot return span derived from local storage from '\(ctx.fnName)'; returned span must derive from the input Span parameter"
                     )
@@ -405,10 +418,10 @@ extension Checker {
                     expected: expectedRet,
                     actual: retValTy,
                     actualExpr: expr,
-                    what: "return from '\(ctx.fnName)'",
+                    what: what,
                     ctx: &ctx
                 )
-                checkLiteralFits(expr, as: expectedRet, what: "return from '\(ctx.fnName)'", ctx: &ctx)
+                checkLiteralFits(expr, as: expectedRet, what: what, ctx: &ctx)
                 if retValTy.isSecret && !expectedRet.isSecret {
                     ctx.error("cannot return 'secret' value from public function '\(ctx.fnName)'")
                 }
@@ -423,6 +436,8 @@ extension Checker {
                 returnedName = name
                 consumeLinear(name, ctx: &ctx)
             }
+        } else if let expectedRet, expectedRet != .void, ctx.detachedCode != nil {
+            ctx.error("non-void closure must return a value of type '\(expectedRet)'")
         }
         if ctx.detachedCode == nil {
             verifyLinearExitSafety(isErrorExit: false, returningName: returnedName, ctx: &ctx)

@@ -131,19 +131,19 @@ extension Checker {
                 checkIndexAssign(target: target, idx: idx, val: val, ctx: &ctx)
 
             case .returnStmt(let expr):
-                if ctx.deferDepth > 0 {
+                if ctx.deferState.depth > 0 {
                     checkReturnInDefer(expr, ctx: &ctx)
                 } else {
                     checkReturnStmt(expr, ctx: &ctx)
                 }
             case .throwStmt(let expr):
-                if ctx.deferDepth > 0, ctx.catchDepth == 0 {
+                if ctx.deferState.depth > 0, ctx.catchDepth == 0 {
                     ctx.error("'throw' cannot exit a 'defer' block (handle errors inside 'do { ... } catch')")
                 }
                 checkThrowStmt(expr, ctx: &ctx)
 
             case .breakStmt, .continueStmt:
-                if ctx.deferDepth > 0, ctx.loopDepthInDefer == 0 {
+                if ctx.deferState.depth > 0, ctx.deferState.loopDepth == 0 {
                     ctx.error("'break' / 'continue' cannot transfer control out of a 'defer' block")
                 }
                 checkLinearOnLoopExit(stmt == .breakStmt ? "break" : "continue", ctx: &ctx)
@@ -177,27 +177,6 @@ extension Checker {
         if !ctx.isAsync, ctx.fnName != testFunctionName, !inDetachedAsync {
             ctx.error("'async let' can only be used inside an 'async' function")
         }
-    }
-
-    private static func checkBindingInit(
-        val: Expr,
-        declared: AlType?,
-        isAsyncLet: Bool,
-        ctx: inout FunctionContext
-    ) -> AlType {
-        if let decl = declared, case .fnType(let expParams, _) = decl.unwrappedSecret {
-            if case .closure(let cParams, let cBody) = val {
-                return checkClosureWithExpected(params: cParams, body: cBody, expectedParams: expParams, ctx: &ctx)
-            }
-            if case .block(let bBody) = val, expParams.isEmpty {
-                return checkClosureWithExpected(params: [], body: bBody, expectedParams: [], ctx: &ctx)
-            }
-        }
-        if isAsyncLet {
-            // The initializer runs on another task, concurrently with the rest of this function.
-            return checkDetached(.asyncLet, ctx: &ctx) { checkExpr(val, ctx: &$0) }
-        }
-        return checkExpr(val, ctx: &ctx)
     }
 
     private static func checkBinding(
@@ -330,7 +309,7 @@ extension Checker {
             case .awaitExpr(let inner):
                 return checkAwait(inner, ctx: &ctx)
             case .tryExpr(let inner):
-                if ctx.deferDepth > 0, ctx.catchDepth == 0 {
+                if ctx.deferState.depth > 0, ctx.catchDepth == 0 {
                     ctx.error("'try' cannot propagate errors out of a 'defer' block (handle inside 'do { ... } catch')")
                 }
                 let prevTry = ctx.inTry

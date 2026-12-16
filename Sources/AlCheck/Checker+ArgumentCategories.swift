@@ -74,6 +74,7 @@ extension Checker {
                     params: cParams,
                     body: cBody,
                     expectedParams: expParams,
+                    expectedReturn: expRet,
                     ctx: &ctx
                 )
                 if case .fnType(_, let gotRet) = retyped.unwrappedSecret {

@@ -29,6 +29,13 @@ struct DeferSoundnessTests {
         #expect(outcomes.count == 1)
         #expect(outcomes[0].passed)
     }
+
+    @Test("RT-10-13 HIGH-1: wrong return type inside closure is statically rejected (never crashes LLVM ORC)")
+    func testRT1013ClosureWrongReturnTypeRejected() throws {
+        let badClosure = Checker.check(try Parser.parse(DeferSoundnessSources.rt1013BadClosureReturn))
+        #expect(!badClosure.isValid, "RT-10-13 HIGH-1: closure returning Str for (i32)->i32 must fail al check!")
+        #expect(badClosure.diagnostics.contains { $0.message.contains("return from closure") })
+    }
 }
 
 private enum DeferSoundnessSources {
@@ -114,4 +121,12 @@ private enum DeferSoundnessSources {
             }
         }
         """#
+
+    static let rt1013BadClosureReturn: String = """
+        mod test.rt10_13_cl_badtype
+        pub fun apply(_ x: i32, _ f: (i32) -> i32) -> i32 { f(x) }
+        pub fun testBad() -> i32 {
+            apply(20, { n in return "not_an_i32" })
+        }
+        """
 }

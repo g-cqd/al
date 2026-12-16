@@ -131,16 +131,7 @@ extension Checker {
         ctx: inout FunctionContext,
         _ check: (inout FunctionContext) -> AlType
     ) -> AlType {
-        let saved = (
-            ctx.isolation,
-            ctx.detachedCode,
-            ctx.deferDepth,
-            ctx.loopDepthInDefer,
-            ctx.deferLinearBaselines,
-            ctx.deferDeferBaselines,
-            ctx.deferReturnUnconsumed,
-            ctx.deferReturnConsumed
-        )
+        let saved = (ctx.isolation, ctx.detachedCode, ctx.deferState)
         // Only the closure itself is the task body, not a closure written inside it.
         ctx.nextClosureIsTaskBody = false
         // An 'async let' initializer runs exactly once, so it may take a value; a closure may not, and what an
@@ -149,24 +140,8 @@ extension Checker {
         if kind != .asyncLet { outerLinear.formUnion(ctx.unconsumedLinear) }
         ctx.detachedCode = DetachedCode(kind: kind, outerLinear: outerLinear)
         ctx.isolation = .nonisolated
-        ctx.deferDepth = 0
-        ctx.loopDepthInDefer = 0
-        ctx.deferLinearBaselines = []
-        ctx.deferDeferBaselines = []
-        ctx.deferReturnUnconsumed = []
-        ctx.deferReturnConsumed = []
-        defer {
-            (
-                ctx.isolation,
-                ctx.detachedCode,
-                ctx.deferDepth,
-                ctx.loopDepthInDefer,
-                ctx.deferLinearBaselines,
-                ctx.deferDeferBaselines,
-                ctx.deferReturnUnconsumed,
-                ctx.deferReturnConsumed
-            ) = saved
-        }
+        ctx.deferState = DeferCheckState()
+        defer { (ctx.isolation, ctx.detachedCode, ctx.deferState) = saved }
         return check(&ctx)
     }
 
