@@ -163,7 +163,7 @@ struct SendableTests {
                 pub let address: RawAddress
                 pub let value: T
             }
-            pub struct GoodGeneric<T>: Sendable {
+            pub struct GoodGeneric<T: Sendable>: Sendable {
                 pub let value: T
             }
             pub local struct StackBorrow: unsafe Sendable { pub let s: Span<u8> }
@@ -183,7 +183,7 @@ struct SendableTests {
         #expect(found["StackBorrow"]?.contains { $0.contains("cannot be 'unsafe Sendable'") } == true, "\(found)")
         #expect(found["Owned"]?.contains { $0.contains("cannot be 'unsafe Sendable'") } == true, "\(found)")
         #expect(
-            found["GoodGeneric__Cell"]?.contains { $0.contains("is declared 'Sendable' but is not") } == true,
+            found["GoodGeneric__Cell"]?.contains { $0.contains("a type for 'T' that is not Sendable") } == true,
             "\(found)"
         )
         #expect(found["GoodEnum"] == nil && found["GoodGeneric"] == nil && found["GoodGeneric__u64"] == nil, "\(found)")
@@ -542,6 +542,100 @@ struct SendableTests {
     func sendableNeedsAFunctionType() {
         #expect(throws: ParseError.self) {
             try Parser.parse("mod probe.bad\npub fun f(_ x: sendable u64) -> u64 { x }\n")
+        }
+    }
+
+    /// A public type is Sendable only if it says so, so that adding a field never silently changes what its
+    /// users may do with it.
+    @Test("A public type is Sendable only when it states it; a private one is judged by what it holds")
+    func publicTypesStateSendable() throws {
+        let found = try messages(
+            """
+            pub struct Silent {
+                pub let x: u64
+            }
+            pub struct Stated: Sendable {
+                pub let x: u64
+            }
+            struct Internal {
+                let x: u64
+            }
+            pub enum SilentChoice {
+                case none
+                case some(u64)
+            }
+            pub enum Plain {
+                case a
+                case b
+            }
+            pub struct HoldsSilent: Sendable {
+                pub let inner: Silent
+            }
+            pub fun shares(_ b: Stated, _ c: Internal, _ e: Plain) {
+                TaskGroup<u64>.run(workers: 2) { wid in
+                    let x: u64 = b.x +% c.x
+                    let p: Plain = e
+                }
+            }
+            pub fun sharesSilent(_ a: Silent) {
+                TaskGroup<u64>.run(workers: 2) { wid in
+                    let x: u64 = a.x
+                }
+            }
+            pub fun sharesSilentChoice(_ d: SilentChoice) {
+                TaskGroup<u64>.run(workers: 2) { wid in
+                    let y: SilentChoice = d
+                }
+            }
+            """
+        )
+        let unstated = "is public and does not state 'Sendable'"
+        #expect(found["sharesSilent"]?.contains { $0.contains("'Silent' \(unstated)") } == true, "\(found)")
+        #expect(found["sharesSilentChoice"]?.contains { $0.contains("'SilentChoice' \(unstated)") } == true, "\(found)")
+        #expect(found["HoldsSilent"]?.contains { $0.contains("'Silent' \(unstated)") } == true, "\(found)")
+        #expect(found["shares"] == nil, "\(found)")
+    }
+
+    @Test("A generic parameter that has to be shareable says so with 'T: Sendable'")
+    func sendableBounds() throws {
+        let found = try messages(
+            """
+            pub fun share<T: Sendable>(_ value: T) -> u64 { 1 }
+            pub fun keep<T>(_ value: T) -> u64 { 1 }
+            pub struct Shared<T: Sendable>: Sendable { pub let value: T }
+            pub struct Unbounded<T>: Sendable { pub let value: T }
+            pub struct Toolbox {
+                pub let n: u64
+                pub fun put<T: Sendable>(self, _ value: T) -> u64 { self.n }
+            }
+            pub fun withAPoint(_ p: Point) -> u64 { share(p) +% share(7 as u64) +% keep(p) }
+            pub fun withACell(_ c: Cell) -> u64 { share(c) }
+            pub fun unboundedTakesAnything(_ c: Cell) -> u64 { keep(c) }
+            pub fun boxesAPoint(_ p: Point) -> u64 {
+                let s: Shared<Point> = Shared<Point>(value: p)
+                s.value.x
+            }
+            pub fun boxesACell(_ c: Cell) -> u64 {
+                let s: Shared<Cell> = Shared<Cell>(value: c)
+                1
+            }
+            pub fun methodBound(_ t: Toolbox, _ c: Cell, _ p: Point) -> u64 { t.put<Point>(p) +% t.put<Cell>(c) }
+            """
+        )
+        #expect(
+            found["share"]?.contains { $0.contains("'Cell' is not Sendable, which 'share' requires of 'T'") } == true
+        )
+        #expect(
+            found["Toolbox.put"]?.contains { $0.contains("which 'Toolbox.put' requires of 'T'") } == true,
+            "\(found)"
+        )
+        #expect(
+            found["Shared__Cell"]?.contains { $0.contains("a type for 'T' that is not Sendable") } == true,
+            "\(found)"
+        )
+        #expect(found["Unbounded"]?.contains { $0.contains("declare 'T: Sendable'") } == true, "\(found)")
+        for name in ["withAPoint", "unboundedTakesAnything", "boxesAPoint", "keep", "Shared", "Toolbox"] {
+            #expect(found[name] == nil, "\(name): \(found)")
         }
     }
 }

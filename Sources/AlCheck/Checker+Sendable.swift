@@ -9,6 +9,55 @@ extension Checker {
     /// The conformance written by a type whose author asserts that it synchronises itself.
     static let unsafeSendableConformance = "unsafe Sendable"
 
+    /// `T: Sendable` on a generic parameter.
+    static let sendableBound = TypeExpr.named(name: "Sendable", args: [])
+    private static let pendingBoundCode = "sendable-bound-pending"
+
+    /// A generic is instantiated before the layouts of the module's types exist, and whether a type is
+    /// `Sendable` depends on them. The instantiation leaves this note; `resolvingSendableBounds` decides it.
+    static func pendingSendableBound(_ type: String, parameter: String, requiredBy owner: String) -> CheckDiagnostic {
+        CheckDiagnostic(message: "\(type)|\(parameter)", functionName: owner, code: pendingBoundCode)
+    }
+
+    /// Replaces each pending note by an error when the type argument is not `Sendable`, and drops it otherwise.
+    static func resolvingSendableBounds(_ diagnostics: [CheckDiagnostic], meta: ModuleMetadata) -> [CheckDiagnostic] {
+        guard diagnostics.contains(where: { $0.code == pendingBoundCode }) else { return diagnostics }
+        let facts = SendableFacts(
+            linearTypes: meta.linearTypes,
+            actorTypes: meta.actorTypes,
+            structLayouts: meta.structLayouts,
+            enumLayouts: meta.enumLayouts,
+            unsafeSendable: typesAssertedSendable(meta.typeConformances),
+            publicWithoutSendable: meta.concurrency.publicWithoutSendable
+        )
+        var seen: Set<String> = []
+        return diagnostics.compactMap { diagnostic -> CheckDiagnostic? in
+            guard diagnostic.code == pendingBoundCode else { return diagnostic }
+            let parts = diagnostic.message.split(separator: "|").map(String.init)
+            guard parts.count == 2, seen.insert("\(diagnostic.functionName ?? "")|\(diagnostic.message)").inserted
+            else {
+                return nil
+            }
+            let (name, parameter) = (parts[0], parts[1])
+            let type: AlType? =
+                if name == "Span" || name.hasPrefix("Span__") {
+                    .span(.u8)
+                } else if meta.structLayouts[name] != nil {
+                    meta.linearTypes.contains(name) ? .linear(name) : .structType(name)
+                } else if meta.enumLayouts[name] != nil {
+                    .enumType(name)
+                } else {
+                    nil  // a scalar, or a name reported elsewhere
+                }
+            guard let type, let why = whyNotSendable(type, facts, visiting: []) else { return nil }
+            return CheckDiagnostic(
+                message:
+                    "'\(name)' is not Sendable, which '\(diagnostic.functionName ?? "")' requires of '\(parameter)': \(why)",
+                functionName: diagnostic.functionName
+            )
+        }
+    }
+
     /// The types declared `: unsafe Sendable`.
     static func typesAssertedSendable(_ conformances: [String: [TypeExpr]]) -> Set<String> {
         Set(conformances.filter { $0.value.contains(.named(name: unsafeSendableConformance, args: [])) }.keys)
@@ -21,6 +70,7 @@ extension Checker {
         let structLayouts: [String: StructLayout]
         let enumLayouts: [String: EnumLayout]
         let unsafeSendable: Set<String>
+        let publicWithoutSendable: Set<String>
     }
 
     static func whyNotSendable(_ type: AlType, ctx: FunctionContext) -> String? {
@@ -29,7 +79,8 @@ extension Checker {
             actorTypes: ctx.actorTypes,
             structLayouts: ctx.structLayouts,
             enumLayouts: ctx.enumLayouts,
-            unsafeSendable: ctx.unsafeSendable
+            unsafeSendable: ctx.unsafeSendable,
+            publicWithoutSendable: ctx.declared.publicWithoutSendable
         )
         return whyNotSendable(type, facts, visiting: [])
     }
@@ -51,13 +102,16 @@ extension Checker {
                 return whyNotSendable(inner, ctx, visiting: visiting)
             case .enumType(let name):
                 if ctx.linearTypes.contains(name) { return "'\(name)' is linear: it has one owner" }
-                guard !visiting.contains(name), let layout = ctx.enumLayouts[name] else { return nil }
+                // What the type holds comes first: that reason cannot be fixed by stating a word.
+                let unstated =
+                    ctx.publicWithoutSendable.contains(name) ? "'\(name)' is public and does not state 'Sendable'" : nil
+                guard !visiting.contains(name), let layout = ctx.enumLayouts[name] else { return unstated }
                 for payload in layout.cases.compactMap(\.payloadType) {
                     if let why = whyNotSendable(payload, ctx, visiting: visiting.union([name])) {
                         return "'\(name)' holds a value that is not: \(why)"
                     }
                 }
-                return nil
+                return unstated
             case .structType(let name), .linear(let name):
                 if isThreadSafeSyncType(type, actorTypes: ctx.actorTypes) { return nil }
                 // A specialization of a generic type is named `Base__Arguments`.
@@ -65,14 +119,16 @@ extension Checker {
                 if ctx.unsafeSendable.contains(name) || ctx.unsafeSendable.contains(base) { return nil }
                 if type.isLinear { return "'\(name)' is linear: it has one owner" }
                 if name == rawAddressType { return "a '\(rawAddressType)' reaches memory that may be shared" }
-                guard !visiting.contains(name), let layout = ctx.structLayouts[name] else { return nil }
+                let unstated =
+                    ctx.publicWithoutSendable.contains(base) ? "'\(base)' is public and does not state 'Sendable'" : nil
+                guard !visiting.contains(name), let layout = ctx.structLayouts[name] else { return unstated }
                 if layout.isLocal { return "'\(name)' is a 'local struct': it borrows storage on a stack" }
                 for field in layout.fields {
                     if let why = whyNotSendable(field.type, ctx, visiting: visiting.union([name])) {
                         return "field '\(name).\(field.name)' is not: \(why)"
                     }
                 }
-                return nil
+                return unstated
             default:
                 return nil
         }
@@ -105,7 +161,8 @@ extension Checker {
             actorTypes: tables.actorTypes,
             structLayouts: tables.structLayouts,
             enumLayouts: tables.enumLayouts,
-            unsafeSendable: tables.unsafeSendable
+            unsafeSendable: tables.unsafeSendable,
+            publicWithoutSendable: tables.concurrency.publicWithoutSendable
         )
         let promise = TypeExpr.named(name: "Sendable", args: [])
         let assertion = TypeExpr.named(name: unsafeSendableConformance, args: [])
@@ -132,36 +189,67 @@ extension Checker {
                         checkPromise(d.name, d.isLinear ? .linear(d.name) : .structType(d.name))
                         continue
                     }
-                    let parameters = Set(d.genericParams.map(\.name))
-                    for field in d.fields {
-                        guard case .named(let typeName, _) = field.type, !parameters.contains(typeName) else {
-                            continue
-                        }
-                        let fieldType: AlType? =
-                            if tables.structLayouts[typeName] != nil {
-                                tables.linearTypes.contains(typeName) ? .linear(typeName) : .structType(typeName)
-                            } else if tables.enumLayouts[typeName] != nil {
-                                .enumType(typeName)
-                            } else if typeName == "Span" {
-                                .span(.u8)
-                            } else {
-                                nil
-                            }
-                        if let fieldType, let why = whyNotSendable(fieldType, facts, visiting: []) {
-                            report(
-                                d.name,
-                                "'\(d.name)' is declared 'Sendable' but field '\(field.name)' is not: \(why)"
-                            )
-                        }
-                    }
-                    for instance in tables.structLayouts.keys.sorted() where instance.hasPrefix(d.name + "__") {
-                        checkPromise(instance, .structType(instance))
-                    }
+                    found += genericPromiseDiagnostics(d, facts: facts)
                 // `enum E: Sendable` is read by the parser as a raw type, which `Sendable` is not.
                 case .enumDecl(let d) where d.rawType == promise || conformances[d.name]?.contains(promise) == true:
                     checkPromise(d.name, .enumType(d.name))
                 default:
                     break
+            }
+        }
+        return found
+    }
+
+    /// A generic type that promises `Sendable`: a field whose type is one of its parameters needs that parameter
+    /// bounded (`T: Sendable`), its other fields are judged as they are, and no instantiation may break a bound.
+    private static func genericPromiseDiagnostics(_ d: StructDecl, facts: SendableFacts) -> [CheckDiagnostic] {
+        var found: [CheckDiagnostic] = []
+        func report(_ name: String, _ message: String) {
+            found.append(CheckDiagnostic(message: message, functionName: name))
+        }
+        let parameters = Set(d.genericParams.map(\.name))
+        let bounded = Set(d.genericParams.filter { $0.constraint == sendableBound }.map(\.name))
+        for field in d.fields {
+            if case .named(let parameter, _) = field.type, parameters.contains(parameter),
+                !bounded.contains(parameter)
+            {
+                report(
+                    d.name,
+                    "'\(d.name)' is declared 'Sendable' but field '\(field.name)' has type '\(parameter)', which may be anything: declare '\(parameter): Sendable'"
+                )
+            }
+            guard case .named(let typeName, _) = field.type, !parameters.contains(typeName) else {
+                continue
+            }
+            let fieldType: AlType? =
+                if facts.structLayouts[typeName] != nil {
+                    facts.linearTypes.contains(typeName) ? .linear(typeName) : .structType(typeName)
+                } else if facts.enumLayouts[typeName] != nil {
+                    .enumType(typeName)
+                } else if typeName == "Span" {
+                    .span(.u8)
+                } else {
+                    nil
+                }
+            if let fieldType, let why = whyNotSendable(fieldType, facts, visiting: []) {
+                report(
+                    d.name,
+                    "'\(d.name)' is declared 'Sendable' but field '\(field.name)' is not: \(why)"
+                )
+            }
+        }
+        // An instantiation with an argument that is not Sendable breaks the bound.
+        for instance in facts.structLayouts.keys.sorted() where instance.hasPrefix(d.name + "__") {
+            guard let layout = facts.structLayouts[instance] else { continue }
+            for field in d.fields {
+                guard case .named(let parameter, _) = field.type, bounded.contains(parameter),
+                    let actual = layout.field(field.name)?.type,
+                    let why = whyNotSendable(actual, facts, visiting: [])
+                else { continue }
+                report(
+                    instance,
+                    "'\(instance)' gives '\(d.name)' a type for '\(parameter)' that is not Sendable: \(why)"
+                )
             }
         }
         return found

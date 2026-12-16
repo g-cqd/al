@@ -112,6 +112,47 @@ extension Checker {
         }
     }
 
+    /// What a module's declarations say about concurrency, as written, before any pass renames or copies them.
+    struct ConcurrencyDeclarations {
+        /// For every function, the positions of the parameters it declares `sendable`.
+        var sendableParameters: [String: Set<Int>] = [:]
+        /// Public types that do not state `Sendable`: a public type is `Sendable` only if it says so, so that
+        /// adding a field can never silently change what its users may do with it.
+        var publicWithoutSendable: Set<String> = []
+
+        init() {}
+
+        init(_ module: ModuleFile) {
+            sendableParameters = Checker.sendableFunctionParameters(module)
+            publicWithoutSendable = Checker.publicTypesWithoutSendable(module)
+        }
+    }
+
+    /// The public structs, and public enums that carry a payload, which state neither `Sendable` nor
+    /// `unsafe Sendable`, in their declaration or in an extension. (An enum without payloads is a number.)
+    static func publicTypesWithoutSendable(_ module: ModuleFile) -> Set<String> {
+        let assertion = TypeExpr.named(name: unsafeSendableConformance, args: [])
+        func states(_ conformances: [TypeExpr]) -> Bool {
+            conformances.contains(sendableBound) || conformances.contains(assertion)
+        }
+        var silent: Set<String> = []
+        var statedElsewhere: Set<String> = []
+        for decl in module.declarations {
+            switch decl {
+                case .structDecl(let d) where d.isPublic && !states(d.conformances):
+                    silent.insert(d.name)
+                case .enumDecl(let d)
+                where d.isPublic && d.rawType != sendableBound && d.cases.contains(where: { !$0.payload.isEmpty }):
+                    silent.insert(d.name)
+                case .extendDecl(let d) where states(d.conformances):
+                    statedElsewhere.insert(d.targetTypeName)
+                default:
+                    break
+            }
+        }
+        return silent.subtracting(statedElsewhere)
+    }
+
     /// For every function, the positions of the parameters it declares `sendable`: the ones it may run on other
     /// tasks. Taken from the declarations as written, by the name of the function without what later passes add
     /// to it (overloads and specializations share their marks, which errs on the strict side).
@@ -144,7 +185,7 @@ extension Checker {
 
     /// The `sendable` parameters of the function called `name`.
     static func sendableParameters(of name: String, ctx: FunctionContext) -> Set<Int> {
-        ctx.concurrentParameters[name] ?? ctx.concurrentParameters[declaredFunctionName(name)] ?? []
+        ctx.declared.sendableParameters[name] ?? ctx.declared.sendableParameters[declaredFunctionName(name)] ?? []
     }
 
     /// A function-typed parameter that is not `sendable` may be called, and handed on to another plain

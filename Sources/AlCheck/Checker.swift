@@ -80,7 +80,7 @@ public enum Checker {
         /// on other tasks (see `Checker+FunctionValues`).
         var closureCaptures: [String: Set<String>] = [:]
         var closureHazards: [String: [String: String]] = [:]
-        var concurrentParameters: [String: Set<Int>] = [:]
+        var declared = ConcurrencyDeclarations()
         /// Linear parameters the function only borrows, and whether it takes `move self`.
         var borrowedLinearParams: Set<String> = []
         var ownsSelf: Bool = false
@@ -101,7 +101,7 @@ public enum Checker {
             "Lock", "ReadLock", "WriteLock", "Permit"
         ]
         var actorTypes: Set<String> = []
-        var sendableParameters: [String: Set<Int>] = [:]
+        var concurrency = ConcurrencyDeclarations()
         var consumingMethods: Set<String> = []
         var ctFunctions: Set<String> = []
         var fnSigs: [String: FunctionSignature] = [:]
@@ -240,7 +240,7 @@ public enum Checker {
     /// facts are decided for that target; the checked module records it, and must be emitted for it.
     public static func check(_ parsedModule: ModuleFile, target: TargetFacts = .host) -> CheckedModule {
         var meta = ModuleMetadata()
-        meta.sendableParameters = sendableFunctionParameters(parsedModule)
+        meta.concurrency = ConcurrencyDeclarations(parsedModule)
         let (folded, readsTarget) = desugarSourceForms(
             synthesizeConformanceReceivers(parsedModule),
             target: target,
@@ -443,7 +443,7 @@ extension Checker {
         let structLayouts: [String: StructLayout]
         let enumLayouts: [String: EnumLayout]
         let unsafeSendable: Set<String>
-        let sendableParameters: [String: Set<Int>]
+        let concurrency: ConcurrencyDeclarations
         let structInvariants: [String: [Expr]]
         let invariantFields: [String: Set<String>]
     }
@@ -483,7 +483,7 @@ extension Checker {
             enumLayouts: tables.enumLayouts
         )
         ctx.unsafeSendable = tables.unsafeSendable
-        ctx.concurrentParameters = tables.sendableParameters
+        ctx.declared = tables.concurrency
         ctx.structInvariants = tables.structInvariants
         ctx.invariantFields = tables.invariantFields
         for param in fn.params {

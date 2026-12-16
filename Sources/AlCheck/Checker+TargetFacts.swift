@@ -343,7 +343,7 @@ extension Checker {
         }
         return CheckedModule(
             module: outModule,
-            diagnostics: presentConstantDiagnostics(meta.diagnostics),
+            diagnostics: presentConstantDiagnostics(resolvingSendableBounds(meta.diagnostics, meta: meta)),
             functionTypes: meta.fnSigs,
             structLayouts: meta.structLayouts,
             enumLayouts: meta.enumLayouts,

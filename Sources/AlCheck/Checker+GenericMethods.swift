@@ -242,6 +242,11 @@ private final class GenericMethodState {
         guard seenSpecs.insert("\(owner).\(specMethodName)").inserted else { return }
         for (gp, arg) in zip(entry.method.genericParams, gArgs) {
             if let cExpr = gp.constraint, case .named(let cProto, _) = cExpr, case .named(let argName, _) = arg {
+                if cExpr == Checker.sendableBound {
+                    let required = "\(owner).\(entry.method.name)"
+                    diagnostics.append(Checker.pendingSendableBound(argName, parameter: gp.name, requiredBy: required))
+                    continue
+                }
                 let confs = typeConformances[argName] ?? []
                 let ok = confs.contains {
                     if case .named(let n, _) = $0 { return n == cProto }
