@@ -278,6 +278,10 @@ extension Checker {
                 if argTy.isSecret { anySecretArg = true }
             }
         }
+        // `f(move self.field)`: the field leaves its owner.
+        for (arg, type) in zip(args, argTypes) where arg.mode == .move && ctx.isLinear(type) {
+            if case .member(let base, let field) = arg.value { consumeLinearField(of: base, field, ctx: &ctx) }
+        }
         return (argTypes, anySecretArg)
     }
 }

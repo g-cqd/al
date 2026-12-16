@@ -34,7 +34,8 @@ extension Checker {
         var result: AlType = .void
         if let trailing = block.trailingExpr {
             result = checkExpr(trailing, ctx: &ctx)
-            if case .ident(let name) = trailing, ctx.unconsumedLinear.contains(name) {
+            rejectReturningBorrowed(trailing, ctx: &ctx)
+            if case .ident(let name) = trailing, isOwnedLinear(name, ctx: ctx) {
                 consumeLinear(name, ctx: &ctx)
             }
         }
@@ -257,7 +258,7 @@ extension Checker {
                 "cannot bind 'untrusted' value to trusted '\(name)' without explicit 'reflect.endorse(...)'"
             )
         }
-        if declared.isLinear, case .ident(let srcName) = val {
+        if ctx.isLinear(declared), case .ident(let srcName) = val {
             consumeLinear(srcName, ctx: &ctx)
         }
         ctx.env[name] = declared
@@ -273,7 +274,7 @@ extension Checker {
         }
         recordBorrowRef(binding: name, from: val, ctx: &ctx)
         updateInputSpanDerived(binding: name, from: val, ctx: &ctx)
-        if declared.isLinear {
+        if ctx.isLinear(declared) {
             if name == "_" {
                 rejectDiscardedLinear(declared, of: val, ctx: &ctx)
             } else {
@@ -424,7 +425,7 @@ extension Checker {
         let ty = checkExpr(inner, ctx: &ctx)
         if case .ident(let name) = inner {
             consumeLinear(name, ctx: &ctx)
-        } else if ty.isLinear, case .member(let base, let field) = inner {
+        } else if ctx.isLinear(ty), case .member(let base, let field) = inner {
             consumeLinearField(of: base, field, ctx: &ctx)
         }
         return ty
@@ -433,8 +434,13 @@ extension Checker {
     static func consumeLinear(_ name: String, ctx: inout FunctionContext) {
         if ctx.borrowedLinearParams.contains(name) {
             ctx.error(
-                "linear value '\(name)' is only borrowed here, the caller still owns it: it cannot be consumed (take it as 'move \(name)')"
+                "linear value '\(name)' is only borrowed here: its owner still holds it, so it cannot be consumed"
             )
+        }
+        if name == "self", ctx.ownsSelf {
+            invalidateBorrows(of: name, ctx: &ctx)
+            consumeWholeSelf(ctx: &ctx)
+            return
         }
         if ctx.detachedCode?.outerLinear.contains(name) == true {
             ctx.error(

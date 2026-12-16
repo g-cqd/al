@@ -243,7 +243,7 @@ extension Checker {
                     fn: fn,
                     into: &diagnostics
                 )
-                if resolved.isLinear {
+                if isLinearType(resolved, linearTypes: linearTypes) {
                     diagnostics.append(
                         CheckDiagnostic(
                             message: "cannot store linear type inside '\(name)' (requires 'Free' kind)",
@@ -272,7 +272,7 @@ extension Checker {
                     args.first.map {
                         resolveType($0, linearTypes: linearTypes, enumNames: enumNames, fn: fn, into: &diagnostics)
                     } ?? .u8
-                if elem.isLinear {
+                if isLinearType(elem, linearTypes: linearTypes) {
                     let message =
                         "a span cannot hold the linear type '\(structTypeName(elem) ?? "\(elem)")': an element could be overwritten, left behind or consumed twice"
                     if !diagnostics.contains(where: { $0.message == message && $0.functionName == fn }) {

@@ -97,6 +97,11 @@ extension Checker {
                 {
                     return resolved
                 }
+                if case .enumType(let owner)? = ctx.env[baseName]?.unwrappedSecret,
+                    ctx.fnSigs["\(owner).\(methodName)"] != nil
+                {
+                    return (nil, "\(owner).\(methodName)")
+                }
                 return (nil, "\(baseName).\(methodName)")
             case .member(let baseExpr, let methodName):
                 return resolveChainedMemberCallee(
@@ -347,7 +352,7 @@ extension Checker {
         }
         checkCallIFCAndThrowing(name: name, argTypes: argTypes, anySecretArg: anySecretArg, ctx: &ctx)
         checkArgumentCategories(name: name, args: args, argTypes: argTypes, ctx: &ctx)
-        consumeOrRejectLinearReceiver(name: name, callee: callee, ctx: &ctx)
+        consumeOrRejectLinearReceiver(name: name, callee: callee, args: args, ctx: &ctx)
         checkIsolatedCall(name: name, callee: callee, ctx: &ctx)
         return ctx.fnSigs[name]?.returnType ?? .void
     }
@@ -452,34 +457,22 @@ extension Checker {
         var hasCatchAll = false
         var coveredCases: Set<String> = []
         var outTy: AlType = .void
+        // Taking a linear enum apart consumes it: its payloads pass to the arms.
+        let payloads = beginLinearSwitch(subject, type: subjectTy, ctx: &ctx)
         let savedLinear = (unconsumed: ctx.unconsumedLinear, consumed: ctx.consumedLinear)
+        let savedBorrowed = ctx.borrowedLinearParams
         var outcomes: [BranchOutcome] = []
 
         for arm in arms {
             ctx.unconsumedLinear = savedLinear.unconsumed
             ctx.consumedLinear = savedLinear.consumed
-            if arm.isDefault { hasCatchAll = true }
             let savedEnv = ctx.env
-            for pat in arm.patterns {
-                switch pat {
-                    case .wildcard:
-                        hasCatchAll = true
-                    case .enumCase(let caseName, let bindings):
-                        coveredCases.insert(caseName)
-                        if let layout = enumLayout, let cLayout = layout.case(caseName) {
-                            if let firstBinding = bindings.first, let payloadTy = cLayout.payloadType {
-                                ctx.env[firstBinding] = payloadTy
-                            }
-                        }
-                    case .intLit(let v):
-                        checkLiteralFits(.intLit(v), as: subjectTy, what: "switch case pattern", ctx: &ctx)
-                    case .bigIntLit(let v):
-                        checkLiteralFits(.bigIntLit(v), as: subjectTy, what: "switch case pattern", ctx: &ctx)
-                    case .charLit:
-                        break
-                }
-            }
+            let bound = bindSwitchPatterns(arm, of: (enumLayout, subjectTy), payloads: payloads, ctx: &ctx)
+            hasCatchAll = hasCatchAll || bound.isCatchAll
+            coveredCases.formUnion(bound.cases)
             let armTy = checkBlock(arm.body, ctx: &ctx)
+            endLinearPayloads(bound.linearBindings, exits: blockAlwaysExits(arm.body), ctx: &ctx)
+            ctx.borrowedLinearParams = savedBorrowed
             let fallsThrough = !blockAlwaysExits(arm.body)
             if fallsThrough || outTy == .void {
                 outTy = armTy

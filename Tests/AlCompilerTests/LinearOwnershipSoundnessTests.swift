@@ -406,4 +406,145 @@ struct LinearOwnershipSoundnessTests {
         )
         #expect(messages("conditionalOwned", in: found).isEmpty, "\(found)")
     }
+
+    /// Round 41: an enum declared linear has an enum type; its values were not tracked at all.
+    @Test("A linear enum is linear, and a switch that takes it apart hands each payload to its arm")
+    func linearEnums() throws {
+        let found = try diagnostics(
+            """
+            pub linear enum Maybe {
+                case none
+                case some(Tracked)
+                pub fun close(move self) {
+                    switch self {
+                        case .none { }
+                        case .some(t) { t.release() }
+                    }
+                }
+                pub fun isSome(self) -> bool {
+                    switch self {
+                        case .none { false }
+                        case .some(t) { t.id > 0 }
+                    }
+                }
+                pub fun stealsFromBorrowed(self) {
+                    switch self {
+                        case .none { }
+                        case .some(t) { t.release() }
+                    }
+                }
+                pub fun forgets(move self) { }
+            }
+            pub fun neverConsumed() {
+                let m: Maybe = .some(Tracked(id: 1))
+            }
+            pub fun payloadLeft() {
+                let m: Maybe = .some(Tracked(id: 1))
+                switch m {
+                    case .none { }
+                    case .some(t) { let p: u64 = t.id }
+                }
+            }
+            pub fun payloadTwice() {
+                let m: Maybe = .some(Tracked(id: 1))
+                switch m {
+                    case .none { }
+                    case .some(t) {
+                        t.release()
+                        t.release()
+                    }
+                }
+            }
+            pub fun defaultLoses() {
+                let m: Maybe = .some(Tracked(id: 1))
+                switch m {
+                    case .none { }
+                    default { }
+                }
+            }
+            pub fun wellBehaved() -> bool {
+                let m: Maybe = .some(Tracked(id: 1))
+                let s: bool = m.isSome()
+                m.close()
+                s
+            }
+            pub fun takenApart() {
+                let m: Maybe = .some(Tracked(id: 1))
+                switch m {
+                    case .none { }
+                    case .some(t) { t.release() }
+                }
+            }
+            """
+        )
+        #expect(messages("neverConsumed", in: found).contains { $0.contains("'m' is never consumed") })
+        #expect(messages("payloadLeft", in: found).contains { $0.contains("'t' bound by this case is never consumed") })
+        #expect(messages("payloadTwice", in: found).contains { $0.contains("moved more than once") })
+        #expect(
+            messages("defaultLoses", in: found).contains { $0.contains("a default case would lose the linear value") }
+        )
+        #expect(messages("Maybe.stealsFromBorrowed", in: found).contains { $0.contains("'t' is only borrowed here") })
+        #expect(messages("Maybe.forgets", in: found).contains { $0.contains("'self' is never consumed") })
+        for name in ["Maybe.close", "Maybe.isSome", "wellBehaved", "takenApart"] {
+            #expect(messages(name, in: found).isEmpty, "\(name): \(found)")
+        }
+    }
+
+    /// Second audit, round 41: a function returns only what it owns, and a 'move self' method ends everything
+    /// its value holds.
+    @Test("A borrowed linear value is not returned, and a 'move self' method consumes every linear field")
+    func returnsAndDestructors() throws {
+        let found = try diagnostics(
+            """
+            extend Tracked {
+                pub fun cloneSelf(self) -> Tracked { self }
+                pub fun passOn(move self) -> Tracked { self }
+                pub fun releaseTwice(move self) {
+                    self.release()
+                    self.release()
+                }
+            }
+            pub fun returnsBorrowed(_ c: Tracked) -> Tracked { c }
+            pub fun returnsMut(mut c: Tracked) -> Tracked { c }
+            pub fun returnsEarly(_ c: Tracked) -> Tracked {
+                return c
+            }
+            pub fun returnsOwned(move c: Tracked) -> Tracked { c }
+            pub linear struct Pair {
+                pub let first: Tracked
+                pub let second: Tracked
+                pub fun dropOnlyFirst(move self) { self.first.release() }
+                pub fun dropBoth(move self) {
+                    self.first.release()
+                    self.second.release()
+                }
+                pub fun dropOnSomePaths(move self, _ flag: bool) {
+                    self.first.release()
+                    if flag { self.second.release() }
+                }
+                pub fun swapped(move self) -> Pair { Pair(first: self.second, second: self.first) }
+                pub fun kept(move self) -> Pair { self }
+                pub fun partThenWhole(move self) -> Pair {
+                    self.first.release()
+                    self
+                }
+                pub fun forgets(move self) { }
+            }
+            """
+        )
+        for name in ["Tracked.cloneSelf", "returnsBorrowed", "returnsMut", "returnsEarly"] {
+            #expect(messages(name, in: found).contains { $0.contains("cannot be returned") }, "\(name): \(found)")
+        }
+        #expect(
+            messages("Tracked.releaseTwice", in: found)
+                .contains { $0.contains("'self' cannot be moved more than once") }
+        )
+        #expect(messages("Pair.dropOnlyFirst", in: found).contains { $0.contains("'self.second' is never consumed") })
+        #expect(messages("Pair.dropOnSomePaths", in: found).contains { $0.contains("'self.second' consumed on some") })
+        #expect(messages("Pair.partThenWhole", in: found).contains { $0.contains("cannot be consumed as a whole") })
+        #expect(messages("Pair.forgets", in: found).count == 2, "\(found)")
+        for name in ["Tracked.passOn", "returnsOwned", "Pair.dropBoth", "Pair.swapped", "Pair.kept"] {
+            #expect(messages(name, in: found).isEmpty, "\(name): \(found)")
+        }
+    }
 }

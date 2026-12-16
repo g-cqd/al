@@ -60,10 +60,13 @@ extension Checker {
                     "cannot initialize trusted field '\(typeName).\(field.name)' with 'untrusted' value without 'reflect.endorse(...)'"
                 )
             }
-            if field.type.isLinear, case .ident(let argName) = args[argIdx].value,
+            if ctx.isLinear(field.type), case .ident(let argName) = args[argIdx].value,
                 ctx.unconsumedLinear.contains(argName)
             {
                 consumeLinear(argName, ctx: &ctx)
+            } else if ctx.isLinear(field.type), case .member(let base, let moved) = args[argIdx].value {
+                // A linear field given to a new value moves out of its owner.
+                consumeLinearField(of: base, moved, ctx: &ctx)
             }
         }
     }
@@ -87,7 +90,7 @@ extension Checker {
                 "cannot construct trusted enum payload '\(enumName).\(caseName)' with 'untrusted' value without 'reflect.endorse(...)'"
             )
         }
-        if payloadTy.isLinear, let firstArg = args.first, case .ident(let argName) = firstArg.value,
+        if ctx.isLinear(payloadTy), let firstArg = args.first, case .ident(let argName) = firstArg.value,
             ctx.unconsumedLinear.contains(argName)
         {
             consumeLinear(argName, ctx: &ctx)
@@ -415,7 +418,8 @@ extension Checker {
                     )
                 }
             }
-            if case .ident(let name) = expr, ctx.unconsumedLinear.contains(name) {
+            rejectReturningBorrowed(expr, ctx: &ctx)
+            if case .ident(let name) = expr, isOwnedLinear(name, ctx: ctx) {
                 returnedName = name
                 consumeLinear(name, ctx: &ctx)
             }

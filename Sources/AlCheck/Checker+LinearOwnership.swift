@@ -11,7 +11,12 @@ extension Checker {
         linearTypes: Set<String>,
         kind: String = "struct"
     ) -> [CheckDiagnostic] {
-        guard case .linear(let held) = type.unwrappedSecret, !linearTypes.contains(owner) else { return [] }
+        guard isLinearType(type, linearTypes: linearTypes), !linearTypes.contains(owner) else { return [] }
+        let held: String =
+            switch type.unwrappedSecret {
+                case .linear(let name), .enumType(let name): name
+                default: "\(type)"
+            }
         let member = kind == "enum" ? "case" : "field"
         return [
             CheckDiagnostic(
@@ -26,18 +31,64 @@ extension Checker {
     /// the method instead), otherwise the caller (borrowed or `mut`: it cannot be consumed here).
     static func registerLinearParameter(_ param: ParamDecl, type: AlType, ctx: inout FunctionContext) {
         if param.name == "self", param.mode == .move { ctx.ownsSelf = true }
-        guard type.isLinear else { return }
+        guard ctx.isLinear(type) else { return }
         if param.mode != .move {
             ctx.borrowedLinearParams.insert(param.name)
         } else if param.name != "self" {
             ctx.unconsumedLinear.insert(param.name)
+        } else {
+            // A `move self` method is what ends the value. What the value holds that is itself linear has to
+            // end with it: each linear field of a struct, the payload of an enum.
+            ctx.unconsumedLinear.formUnion(linearPartsOfSelf(type, ctx: ctx))
         }
+    }
+
+    /// What a `move self` method has to consume: `self.field` for each linear field of a struct, `self` for an
+    /// enum one of whose cases holds a linear value (it is taken apart by `switch self`).
+    private static func linearPartsOfSelf(_ type: AlType, ctx: FunctionContext) -> [String] {
+        if case .enumType(let name) = type.unwrappedSecret {
+            let holdsLinear = ctx.enumLayouts[name]?.cases.contains { $0.payloadType.map(ctx.isLinear) == true } == true
+            return holdsLinear ? ["self"] : []
+        }
+        guard let owner = structTypeName(type), let layout = ctx.structLayouts[owner] else { return [] }
+        return layout.fields.filter { ctx.isLinear($0.type) }.map { "self.\($0.name)" }
+    }
+
+    /// `self` consumed as a whole by a `move self` method (passed on, returned, or taken apart by `switch`):
+    /// its linear fields go with it. Returns whether `name` was handled here.
+    static func consumeWholeSelf(ctx: inout FunctionContext) {
+        if ctx.consumedLinear.contains(where: { $0.hasPrefix("self.") }) {
+            ctx.error("'self' cannot be consumed as a whole: some of its linear fields were already consumed")
+        }
+        for field in ctx.unconsumedLinear where field.hasPrefix("self.") { ctx.unconsumedLinear.remove(field) }
+        if ctx.consumedLinear.contains("self") {
+            ctx.error("linear value 'self' cannot be moved more than once")
+        } else {
+            ctx.unconsumedLinear.remove("self")
+            ctx.consumedLinear.insert("self")
+        }
+    }
+
+    /// Whether `name` is a linear value this function owns and has not consumed yet.
+    static func isOwnedLinear(_ name: String, ctx: FunctionContext) -> Bool {
+        if ctx.unconsumedLinear.contains(name) { return true }
+        return name == "self" && ctx.ownsSelf && !ctx.consumedLinear.contains("self")
+            && ctx.env["self"].map(ctx.isLinear) == true
+    }
+
+    /// A function gives its caller a linear value it owns. One it only borrows stays the caller's: returning
+    /// it would make two.
+    static func rejectReturningBorrowed(_ expr: Expr, ctx: inout FunctionContext) {
+        guard case .ident(let name) = expr, ctx.borrowedLinearParams.contains(name) else { return }
+        ctx.error(
+            "linear value '\(name)' is only borrowed here and cannot be returned: its owner would still hold it (take it as 'move \(name)')"
+        )
     }
 
     /// `t = other` while `t` still holds a linear value drops that value unconsumed. Once `t` was consumed, the
     /// assignment gives it a new value, which has to be consumed in turn.
     static func checkLinearReassignment(_ target: String, value: AlType, ctx: inout FunctionContext) {
-        guard value.isLinear || ctx.env[target]?.isLinear == true else { return }
+        guard ctx.isLinear(value) || ctx.env[target].map(ctx.isLinear) == true else { return }
         if ctx.unconsumedLinear.contains(target) {
             ctx.error(
                 "linear value '\(target)' is overwritten before it is consumed: consume it first, or the value it holds is lost"
@@ -50,20 +101,35 @@ extension Checker {
 
     /// A linear value that is the result of a statement, or bound to `_`, is never consumed.
     static func rejectDiscardedLinear(_ type: AlType, of expr: Expr, ctx: inout FunctionContext) {
-        guard type.isLinear else { return }
+        guard ctx.isLinear(type) else { return }
         ctx.error("this linear value is discarded: bind it and consume it, or pass it to a function that takes it")
     }
 
     /// Reading a field of, or calling a borrowing method on, a linear value that nobody owns leaves it unconsumed.
     static func rejectUnownedLinear(_ type: AlType, _ expr: Expr, use: String, ctx: inout FunctionContext) {
-        guard type.isLinear, isLinearTemporary(expr, ctx: ctx) else { return }
+        guard ctx.isLinear(type), isLinearTemporary(expr, ctx: ctx) else { return }
         ctx.error("\(use) a linear value that nobody owns leaves it unconsumed: bind it first")
     }
 
     /// A method that takes `move self` consumes its receiver. One that only borrows it cannot be called on a
     /// value nobody owns.
-    static func consumeOrRejectLinearReceiver(name: String, callee: Expr, ctx: inout FunctionContext) {
+    static func consumeOrRejectLinearReceiver(
+        name: String,
+        callee: Expr,
+        args: [CallArg],
+        ctx: inout FunctionContext
+    ) {
         guard case .member(let receiver, let method) = callee else { return }
+        // `Type.method(value)`, which is also how a method call on an enum value reaches the checker: the first
+        // argument is the receiver.
+        if case .ident(let owner) = receiver, ctx.env[owner] == nil, ctx.consumingMethods.contains(name) {
+            if let first = args.first, first.mode != .move, case .ident(let binding) = first.value,
+                isOwnedLinear(binding, ctx: ctx) || ctx.borrowedLinearParams.contains(binding)
+            {
+                consumeLinear(binding, ctx: &ctx)
+            }
+            return
+        }
         if ctx.consumingMethods.contains(name) {
             if case .ident(let binding) = receiver {
                 consumeLinear(binding, ctx: &ctx)
@@ -93,15 +159,19 @@ extension Checker {
             )
             return
         }
-        if !ctx.consumedLinear.insert("self.\(field)").inserted {
-            ctx.error("linear field 'self.\(field)' cannot be moved more than once")
+        let key = "self.\(field)"
+        if ctx.consumedLinear.contains("self") {
+            ctx.error("linear field '\(key)' cannot be consumed: 'self' was already consumed as a whole")
+        } else if !ctx.consumedLinear.insert(key).inserted {
+            ctx.error("linear field '\(key)' cannot be moved more than once")
         }
+        ctx.unconsumedLinear.remove(key)
     }
 
     /// Assigning to a linear field drops the value it held. Only an initializer, which starts with nothing,
     /// sets one.
     static func rejectLinearFieldOverwrite(target: String, field: String, value: AlType, ctx: inout FunctionContext) {
-        guard value.isLinear, !(target == "self" && ctx.fnName.hasSuffix(".init")) else { return }
+        guard ctx.isLinear(value), !(target == "self" && ctx.fnName.hasSuffix(".init")) else { return }
         ctx.error(
             "linear field '\(target).\(field)' cannot be assigned: the value it holds would be lost (build a new '\(target)' instead)"
         )
@@ -118,7 +188,7 @@ extension Checker {
         guard let sig = ctx.fnSigs[name] else { return }
         // A method's signature starts with its receiver.
         let offset = sig.paramModes.count == args.count + 1 ? 1 : 0
-        for (index, arg) in args.enumerated() where index < argTypes.count && argTypes[index].isLinear {
+        for (index, arg) in args.enumerated() where index < argTypes.count && ctx.isLinear(argTypes[index]) {
             // A value moved out of its binding for the call is owned by nobody either.
             var given = arg.value
             if case .moveExpr(let inner) = given { given = inner }
