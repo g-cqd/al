@@ -92,6 +92,11 @@ extension LLVMEmitter {
         if case .ident(let owner) = base, ir.locals[owner] == nil, let sig = ir.fnSigs["\(owner).__const_\(name)"] {
             return sig.returnType
         }
+        if case .ident(let owner) = base, ir.locals[owner] == nil,
+            let getter = ir.fnSigs["\(owner).__get_\(name)"], getter.params.isEmpty
+        {
+            return getter.returnType
+        }
         let baseTy = inferExprType(base, ir: ir, hint: .void)
         if name == "count", case .span = baseTy.unwrappedSecret { return .usize }
         if name == "ptr", case .span = baseTy.unwrappedSecret { return .structType("Str") }

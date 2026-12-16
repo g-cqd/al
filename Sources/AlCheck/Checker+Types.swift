@@ -2,10 +2,104 @@ internal import AlParse
 
 /// Protocol conformance verification and `TypeExpr` -> `AlType` resolution.
 extension Checker {
+    static func checkMemberAccess(base: Expr, name: String, ctx: inout FunctionContext) -> AlType {
+        if case .ident("reflect") = base, name == "declassify", ctx.fnName != testFunctionName {
+            ctx.error("'reflect.declassify' is only allowed inside 'spec' or 'proof' blocks, never in runtime code")
+        }
+        if let staticTy = checkStaticTypeMember(base: base, name: name, ctx: &ctx) { return staticTy }
+        let baseTy = checkExpr(base, ctx: &ctx)
+        if let builtinTy = checkBuiltinMember(base: base, baseTy: baseTy, name: name, ctx: &ctx) { return builtinTy }
+        if case .enumType(let enumName) = baseTy.unwrappedSecret,
+            let getterSig = ctx.fnSigs["\(enumName).__get_\(name)"]
+        {
+            let getterName = "\(enumName).__get_\(name)"
+            ctx.resolvedCallees.insert(getterName)
+            if !ctx.inUnsafeBlock { ctx.resolvedUnguardedCallees.insert(getterName) }
+            return getterSig.returnType
+        }
+        if let typeName = structTypeName(baseTy) {
+            checkFieldAccessible(typeName: typeName, field: name, access: "read", ctx: &ctx)
+            if ctx.structLayouts[typeName]?.field(name) != nil {
+                rejectUnownedLinear(baseTy, base, use: "reading '.\(name)' of", ctx: &ctx)
+                rejectUseOfMovedField(base, name, ctx: &ctx)
+            }
+            return checkStructMemberAccess(typeName: typeName, name: name, onSelf: base == .ident("self"), ctx: &ctx)
+        }
+        return .i32
+    }
+
+    private static func checkStaticTypeMember(base: Expr, name: String, ctx: inout FunctionContext) -> AlType? {
+        guard case .ident(let owner) = base, ctx.env[owner] == nil else { return nil }
+        if ctx.enumLayouts[owner]?.case(name) != nil { return .enumType(owner) }
+        if let constSig = ctx.fnSigs["\(owner).__const_\(name)"] {
+            reportForeignPrivateConstant("\(owner).\(constantPrefix)\(name)", shown: "\(owner).\(name)", ctx: &ctx)
+            return constSig.returnType
+        }
+        if let staticGetter = ctx.fnSigs["\(owner).__get_\(name)"], staticGetter.params.isEmpty {
+            let getterName = "\(owner).__get_\(name)"
+            ctx.resolvedCallees.insert(getterName)
+            if !ctx.inUnsafeBlock { ctx.resolvedUnguardedCallees.insert(getterName) }
+            return staticGetter.returnType
+        }
+        if ctx.fnSigs["\(owner).\(name)"] != nil {
+            let qualified = "\(owner).\(name)"
+            ctx.resolvedCallees.insert(qualified)
+            if !ctx.inUnsafeBlock { ctx.resolvedUnguardedCallees.insert(qualified) }
+        }
+        return nil
+    }
+
+    private static func checkBuiltinMember(
+        base: Expr,
+        baseTy: AlType,
+        name: String,
+        ctx: inout FunctionContext
+    ) -> AlType? {
+        if name == "count", case .span = baseTy { return .usize }
+        if name == "ptr", case .span = baseTy { return .structType("Str") }
+        if name == "len", case .span = baseTy {
+            ctx.error("Span has no member 'len'; use '.count' instead")
+            return .usize
+        }
+        if name == "count", isUnsizedStr(base, baseTy, ctx: ctx) {
+            ctx.error(unsupportedStrAccess)
+            return .usize
+        }
+        if name == "utf8" {
+            if baseTy.isLinear, case .ident = base {
+                // OK: borrowing an owned local/param binding (tracked via `borrowOwners`).
+            } else if baseTy.isLinear {
+                ctx.error(
+                    "cannot take '.utf8' view of temporary linear '\(baseTy)' (heap storage would leak); bind it to a local variable first"
+                )
+            }
+            return .span(.u8)
+        }
+        return nil
+    }
+
+    static func verifyProtocolConformances(
+        meta: ModuleMetadata,
+        typeAliases: [String: [String: TypeExpr]] = [:],
+        into diagnostics: inout [CheckDiagnostic]
+    ) {
+        verifyProtocolConformances(
+            typeConformances: meta.typeConformances,
+            protocols: meta.protocols,
+            fnSigs: meta.fnSigs,
+            structLayouts: meta.structLayouts,
+            typeAliases: typeAliases,
+            linearTypes: meta.linearTypes,
+            enumNames: meta.enumNames,
+            into: &diagnostics
+        )
+    }
+
     static func verifyProtocolConformances(
         typeConformances: [String: [TypeExpr]],
         protocols: [String: ProtocolDecl],
         fnSigs: [String: FunctionSignature],
+        structLayouts: [String: StructLayout] = [:],
         typeAliases: [String: [String: TypeExpr]] = [:],
         linearTypes: Set<String> = [],
         enumNames: Set<String> = [],
@@ -32,27 +126,23 @@ extension Checker {
                 guard case .named(let protoName, _) = protoExpr else { continue }
                 var visited: Set<String> = []
                 for (sourceProto, req) in allRequirements(of: protoName, visited: &visited) {
-                    let implSig: FunctionSignature? =
-                        fnSigs["\(typeName).\(req.name)"]
-                        ?? {
-                            let prefix = "\(typeName).\(req.name)__ov"
-                            let labelSuffix = req.params
-                                .filter { $0.name != "self" }
-                                .map { $0.externalLabel ?? "_" }
-                                .joined(separator: "_")
-                            let exactMangled =
-                                "\(prefix)\(req.params.filter { $0.name != "self" }.count)_\(labelSuffix)"
-                            if let exact = fnSigs[exactMangled] { return exact }
-                            return fnSigs.first {
-                                $0.key.hasPrefix(prefix) && $0.value.params.count == req.params.count
-                            }?
-                            .value
-                        }()
+                    let implSig = resolveProtocolImplSig(
+                        typeName: typeName,
+                        req: req,
+                        fnSigs: fnSigs,
+                        structLayouts: structLayouts,
+                        linearTypes: linearTypes
+                    )
                     guard let implSig else {
+                        let kind =
+                            req.name.hasPrefix("__get_") || req.name.hasPrefix("__set_") ? "property" : "method"
+                        let shown = req.name
+                            .replacing("__get_", with: "")
+                            .replacing("__set_", with: "")
                         diagnostics.append(
                             CheckDiagnostic(
                                 message:
-                                    "type '\(typeName)' does not conform to protocol '\(sourceProto)': missing method '\(req.name)'",
+                                    "type '\(typeName)' does not conform to protocol '\(sourceProto)': missing \(kind) '\(shown)'",
                                 functionName: typeName
                             )
                         )
@@ -73,6 +163,35 @@ extension Checker {
                 }
             }
         }
+    }
+
+    private static func resolveProtocolImplSig(
+        typeName: String,
+        req: FunctionDecl,
+        fnSigs: [String: FunctionSignature],
+        structLayouts: [String: StructLayout],
+        linearTypes: Set<String>
+    ) -> FunctionSignature? {
+        if let direct = fnSigs["\(typeName).\(req.name)"] { return direct }
+        let selfTy: AlType = linearTypes.contains(typeName) ? .linear(typeName) : .structType(typeName)
+        if req.name.hasPrefix("__get_") {
+            let propName = String(req.name.dropFirst("__get_".count))
+            if req.params.isEmpty {
+                if let constSig = fnSigs["\(typeName).\(constantPrefix)\(propName)"] { return constSig }
+            } else if let field = structLayouts[typeName]?.field(propName) {
+                return FunctionSignature(params: [selfTy], returnType: field.type)
+            }
+        } else if req.name.hasPrefix("__set_") {
+            let propName = String(req.name.dropFirst("__set_".count))
+            if let field = structLayouts[typeName]?.field(propName), field.isMutable {
+                return FunctionSignature(params: [selfTy, field.type], returnType: .void)
+            }
+        }
+        let prefix = "\(typeName).\(req.name)__ov"
+        let nonSelf = req.params.filter { $0.name != "self" }
+        let labelSuffix = nonSelf.map { $0.externalLabel ?? "_" }.joined(separator: "_")
+        if let exact = fnSigs["\(prefix)\(nonSelf.count)_\(labelSuffix)"] { return exact }
+        return fnSigs.first { $0.key.hasPrefix(prefix) && $0.value.params.count == req.params.count }?.value
     }
 
     private struct ProtoReqSigCheck {

@@ -306,7 +306,7 @@ extension Checker {
                 return .call(callee: .member(base: rb, name: name), genericArgs: [], args: [])
             }
         }
-        if case .ident(let tn) = rb, ctx.structLayouts[tn] != nil {
+        if case .ident(let tn) = rb, ctx.structLayouts[tn] != nil || ctx.enumLayouts[tn] != nil {
             if ctx.hasMethod(tn, "__get_\(name)") {
                 return .call(callee: .member(base: rb, name: "__get_\(name)"), genericArgs: [], args: [])
             }

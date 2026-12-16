@@ -77,7 +77,11 @@ extension Parser {
                 advance()
                 return .mutExpr(try parseUnary())
             default:
-                if isIdent("move") {
+                if isIdent("inout") {
+                    advance()
+                    return .mutExpr(try parseUnary())
+                }
+                if isIdent("move") || isIdent("consume") {
                     advance()
                     return .moveExpr(try parseUnary())
                 }
@@ -278,10 +282,10 @@ extension Parser {
                 advance()
             }
             var mode: ParamMode = .borrow
-            if current.kind == .kwMut {
+            if current.kind == .kwMut || isIdent("inout") {
                 mode = .mut
                 advance()
-            } else if isIdent("move") {
+            } else if isIdent("move") || isIdent("consume") {
                 mode = .move
                 advance()
             }

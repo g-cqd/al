@@ -247,8 +247,10 @@ public enum Checker {
             diagnostics: &meta.diagnostics
         )
         let privateFunctions = foreignPrivateFunctions(module)
-        for decl in module.declarations { if case .enumDecl(let e) = decl { meta.enumNames.insert(e.name) } }
-        for decl in module.declarations { collectDeclarationMetadata(decl, into: &meta) }
+        for decl in module.declarations {
+            if case .enumDecl(let e) = decl { meta.enumNames.insert(e.name) }
+            collectDeclarationMetadata(decl, into: &meta)
+        }
         registerBuiltInConformances(into: &meta.typeConformances)
         applyConditionalExtensions(
             module: module,
@@ -258,12 +260,8 @@ public enum Checker {
         for specStruct in specializedStructs { collectDeclarationMetadata(.structDecl(specStruct), into: &meta) }
         for specFn in specializedFunctions { meta.registerFn(specFn, qualifiedName: specFn.name) }
         verifyProtocolConformances(
-            typeConformances: meta.typeConformances,
-            protocols: meta.protocols,
-            fnSigs: meta.fnSigs,
+            meta: meta,
             typeAliases: collectStructTypeAliases(module: module, specialized: specializedStructs),
-            linearTypes: meta.linearTypes,
-            enumNames: meta.enumNames,
             into: &meta.diagnostics
         )
         let (typeInvariants, invariantFields) = collectTypeInvariants(module: module, specialized: specializedStructs)

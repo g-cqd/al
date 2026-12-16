@@ -457,6 +457,11 @@ extension Checker {
         }
         if let getterSig = ctx.fnSigs["\(typeName).__get_\(name)"] {
             let getterName = "\(typeName).__get_\(name)"
+            checkIsolatedCall(
+                name: getterName,
+                callee: .member(base: onSelf ? .ident("self") : .ident(typeName), name: name),
+                ctx: &ctx
+            )
             ctx.resolvedCallees.insert(getterName)
             if !ctx.inUnsafeBlock { ctx.resolvedUnguardedCallees.insert(getterName) }
             return getterSig.returnType

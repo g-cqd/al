@@ -56,6 +56,7 @@ extension Parser {
             advance()
         }
         try expect(.rParen, "')'")
+        try synthesizeImplicitSelfIfNeeded(rawName: rawName, mods: mods, params: &params, offset: startTok)
         // Distinguish `subscript(mut self, _ idx: usize, _ value: T)` setter from getter.
         let name: String =
             if rawName == "op_subscript",
@@ -189,18 +190,73 @@ extension Parser {
         )
     }
 
+    mutating func synthesizeImplicitSelfIfNeeded(
+        rawName: String,
+        mods: DeclModifiers,
+        params: inout [ParamDecl],
+        offset: Int
+    ) throws(ParseError) {
+        if mods.isStatic && (mods.isMutating || mods.isConsuming) {
+            throw ParseError(
+                message: "'static' cannot be combined with 'mutating' or 'consuming'",
+                offset: offset
+            )
+        }
+        if mods.isMutating && mods.isConsuming {
+            throw ParseError(
+                message: "'mutating' and 'consuming' cannot be combined on the same method",
+                offset: offset
+            )
+        }
+        if mods.isStatic, params.first?.name == "self" {
+            throw ParseError(
+                message: "a 'static' function cannot take 'self'",
+                offset: offset
+            )
+        }
+        guard mods.isMutating || mods.isConsuming else { return }
+        if rawName == "init" {
+            throw ParseError(
+                message: "an initializer cannot be marked 'mutating' or 'consuming'",
+                offset: offset
+            )
+        }
+        if params.first?.name == "self" {
+            throw ParseError(
+                message:
+                    "do not write explicit 'self' parameter on a '\(mods.isMutating ? "mutating" : "consuming")' method (it receives implicit 'self')",
+                offset: offset
+            )
+        }
+        let selfMode: ParamMode = mods.isMutating ? .mut : .move
+        params.insert(
+            ParamDecl(
+                externalLabel: "_",
+                name: "self",
+                mode: selfMode,
+                type: .named(name: "Self", args: []),
+                defaultValue: nil
+            ),
+            at: 0
+        )
+    }
+
     mutating func parseParamMode() -> ParamMode {
         if current.kind == .hash {
             advance()
             return .comptime
         }
-        if current.kind == .kwMut {
+        if current.kind == .kwMut || isIdent("inout") {
             advance()
             return .mut
         }
-        if isIdent("move") {
+        if isIdent("move") || isIdent("consuming") {
             advance()
             return .move
+        }
+        if isIdent("borrowing") {
+            advance()
+            return .borrow
         }
         if isIdent("out") {
             advance()

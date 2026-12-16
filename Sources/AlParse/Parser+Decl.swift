@@ -7,6 +7,9 @@ extension Parser {
             get { visibility == .public }
             set { if newValue { visibility = .public } }
         }
+        var isStatic: Bool = false
+        var isMutating: Bool = false
+        var isConsuming: Bool = false
         var isNative: Bool = false
         var nativeABI: String?
         var isAsync: Bool = false
@@ -87,20 +90,100 @@ extension Parser {
         )
     }
 
-    /// `static let name: T = value` in a type body. The current token is `static`. Returns `nil` when it is not.
+    /// `static let name: T = value` in a type body. Returns `nil` when `mods.isStatic` is false and current token is not `static`.
     mutating func parseStaticConstant(mods: DeclModifiers) throws(ParseError) -> FunctionDecl? {
+        if mods.isStatic {
+            guard current.kind == .kwLet else { return nil }
+            return try parseConstantDecl(mods: mods)
+        }
         guard isIdent("static") else { return nil }
         advance()
         if current.kind == .kwVar {
             throw ParseError(
-                message: "'static var' is not supported: a static is a compile-time constant, written 'static let'",
+                message:
+                    "'static var' requires a computed body '{ ... }'; for a compile-time constant write 'static let'",
                 offset: current.offset
             )
         }
         guard current.kind == .kwLet else {
-            throw ParseError(message: "expected 'let' after 'static', found '\(text(current))'", offset: current.offset)
+            throw ParseError(
+                message: "expected 'let', 'var', or 'fun' after 'static', found '\(text(current))'",
+                offset: current.offset
+            )
         }
         return try parseConstantDecl(mods: mods)
+    }
+
+    /// Parses a `static var name: T [spec { ... }] { ... }` computed type property when `mods.isStatic` and current is `var`.
+    mutating func parseStaticComputedProperty(
+        mods: DeclModifiers,
+        ownerName: String
+    ) throws(ParseError) -> FunctionDecl? {
+        guard mods.isStatic, current.kind == .kwVar else { return nil }
+        advance()
+        let propName = try expectIdent("static property name")
+        try expect(.colon, "':'")
+        let propType = try parseType()
+        guard isIdent("spec") || current.kind == .lBrace else {
+            throw ParseError(
+                message:
+                    "'static var' is not supported as stored mutable global state: write 'static let' for a constant, or 'static var \(propName): ... { ... }' for a computed property",
+                offset: current.offset
+            )
+        }
+        let userSpec: SpecBlock?
+        let body: BlockExpr
+        if isIdent("spec") || !isAccessorBlockAhead() {
+            userSpec = isIdent("spec") ? try parseSpecBlock() : nil
+            body = try parseBlock()
+        } else {
+            try expect(.lBrace, "'{'")
+            var getterBody: BlockExpr?
+            var getterSpec: SpecBlock?
+            while current.kind != .rBrace && current.kind != .eof {
+                let kw = try expectIdent("'get'")
+                guard kw == "get" else {
+                    throw ParseError(
+                        message: "static computed property '\(ownerName).\(propName)' cannot have a '\(kw)' accessor",
+                        offset: current.offset
+                    )
+                }
+                getterSpec = isIdent("spec") ? try parseSpecBlock() : nil
+                getterBody = try parseBlock()
+                consumeOptionalSemicolons()
+            }
+            try expect(.rBrace, "'}'")
+            guard let gBody = getterBody else {
+                throw ParseError(
+                    message: "static computed property '\(ownerName).\(propName)' must define a 'get' accessor",
+                    offset: current.offset
+                )
+            }
+            userSpec = getterSpec
+            body = gBody
+        }
+        var effects = userSpec?.effects ?? []
+        if !effects.contains(.noAlloc) { effects.append(.noAlloc) }
+        if !effects.contains(.noRecursion) { effects.append(.noRecursion) }
+        let spec = SpecBlock(
+            effects: effects,
+            requires: userSpec?.requires ?? [],
+            ensures: userSpec?.ensures ?? [],
+            invariants: userSpec?.invariants ?? [],
+            limits: userSpec?.limits ?? [],
+            proves: userSpec?.proves ?? []
+        )
+        return FunctionDecl(
+            visibility: mods.visibility,
+            isolation: mods.isolation,
+            target: mods.target,
+            name: "__get_\(propName)",
+            genericParams: [],
+            params: [],
+            returnType: propType,
+            spec: spec,
+            body: body
+        )
     }
 
     /// `let name: T = value`, after any `static`. The current token is `let`.
@@ -176,6 +259,9 @@ extension Parser {
 
     private mutating func parseSimpleModifier(_ word: String, into mods: inout DeclModifiers) -> Bool {
         switch word {
+            case "static" where currentTypeScope != nil: mods.isStatic = true
+            case "mutating" where currentTypeScope != nil: mods.isMutating = true
+            case "consuming" where currentTypeScope != nil: mods.isConsuming = true
             case "nonisolated": mods.isolation = .nonisolated
             case "concurrent": mods.isolation = .concurrent
             case "package": mods.visibility = .package
@@ -281,6 +367,9 @@ extension Parser {
     private mutating func parseActorDecl(mods: DeclModifiers) throws(ParseError) -> ActorDecl {
         advance()
         let name = try expectIdent("actor name")
+        let prevScope = currentTypeScope
+        currentTypeScope = name
+        defer { currentTypeScope = prevScope }
         let generics = try parseGenericParams()
         let conformances = try parseConformanceList()
         try expect(.lBrace, "'{'")
@@ -296,18 +385,22 @@ extension Parser {
             var mMods = try parseDeclModifiers()
             if let constant = try parseStaticConstant(mods: mMods) {
                 methods.append(constant)
-            } else if current.kind == .kwFun {
-                if mMods.isolation == .inherited { mMods.isolation = .actor(name) }
+            } else if let staticProp = try parseStaticComputedProperty(mods: mMods, ownerName: name) {
+                methods.append(staticProp)
+            } else if current.kind == .kwFun || isCallableIntroducer() {
+                if mMods.isolation == .inherited {
+                    mMods.isolation = mMods.isStatic ? .nonisolated : .actor(name)
+                }
                 methods.append(try parseFunctionDecl(mods: mMods))
             } else if current.kind == .kwLet || current.kind == .kwVar {
-                let isMut = current.kind == .kwVar
-                advance()
-                let fname = try expectIdent("field name")
-                try expect(.colon, "':'")
-                let ftype = try parseType()
-                fields.append(
-                    FieldDecl(isPublic: mMods.isPublic, isMutable: isMut, name: fname, type: ftype, defaultValue: nil)
+                let effIso = mMods.isolation == .inherited ? .actor(name) : mMods.isolation
+                let member = try parseStructFieldOrProperty(
+                    visibility: mMods.visibility,
+                    isolation: effIso,
+                    structName: name
                 )
+                if let field = member.field { fields.append(field) }
+                methods.append(contentsOf: member.accessors)
             } else {
                 throw ParseError(
                     message: "expected 'let', 'var', 'fun', or 'invariant' inside actor",

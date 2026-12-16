@@ -185,7 +185,11 @@ extension Parser {
                 advance()
                 return .mutWrap
             default:
-                if isIdent("move") {
+                if isIdent("inout") {
+                    advance()
+                    return .mutWrap
+                }
+                if isIdent("move") || isIdent("consume") {
                     advance()
                     return .moveWrap
                 }

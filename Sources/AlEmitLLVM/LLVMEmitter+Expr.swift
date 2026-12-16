@@ -96,6 +96,16 @@ extension LLVMEmitter {
         {
             return emitConstantUse(key: "\(owner).__const_\(name)", name: name, sig: sig, into: &ir)
         }
+        if case .ident(let owner) = base, ir.locals[owner] == nil,
+            let getterSig = ir.fnSigs["\(owner).__get_\(name)"],
+            getterSig.params.isEmpty
+        {
+            let sym = mangleSymbol("\(owner).__get_\(name)")
+            let retIR = llvmType(getterSig.returnType, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
+            let dst = ir.fresh("sprop")
+            ir.emit("\(dst) = call \(retIR) @\(sym)()")
+            return dst
+        }
         return emitMemberAccess(base: base, name: name, into: &ir)
     }
 

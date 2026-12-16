@@ -56,7 +56,7 @@ extension Checker {
         {
             return sig.returnType
         }
-        if case .ident(let tn) = base, ctx.structLayouts[tn] != nil,
+        if case .ident(let tn) = base, ctx.structLayouts[tn] != nil || ctx.enumLayouts[tn] != nil,
             let sig = ctx.fnSigs["\(tn).__get_\(field)"] ?? ctx.fnSigs["\(tn).\(field)"]
         {
             return sig.returnType
@@ -69,7 +69,7 @@ extension Checker {
             {
                 return f.type
             }
-            if let sig = ctx.fnSigs["\(tn).\(field)"], sig.params.count == 1 {
+            if let sig = ctx.fnSigs["\(tn).__get_\(field)"] ?? ctx.fnSigs["\(tn).\(field)"], sig.params.count == 1 {
                 return sig.returnType
             }
         }

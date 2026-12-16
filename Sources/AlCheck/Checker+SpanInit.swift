@@ -237,11 +237,13 @@ extension Checker {
                     nil
             }
         guard let (typeName, baseExpr) = resolved, ctx.hasMethod(typeName, "create") else { return nil }
-        if let layout = ctx.structLayouts[typeName],
-            args.count == layout.fields.count,
-            zip(args, layout.fields).allSatisfy({ $0.label == $1.name })
-        {
-            return nil
+        if let layout = ctx.structLayouts[typeName] {
+            let userFields = layout.fields.filter { !$0.name.hasPrefix("__al_actor_") }
+            if args.count == userFields.count,
+                zip(args, userFields).allSatisfy({ $0.label == $1.name })
+            {
+                return nil
+            }
         }
         let rArgs = rewriteCallArgs(args, env: env, ctx: &ctx)
         return .call(callee: .member(base: baseExpr, name: "create"), genericArgs: [], args: rArgs)

@@ -24,8 +24,8 @@ extension Checker {
         var isCollection = false
     }
 
-    /// The source-level rewrites that run before type checking: intrinsic spellings, initializer calls, exact
-    /// literal folding.
+    /// The source-level rewrites that run before type checking: `Self` resolution, intrinsic spellings,
+    /// initializer calls, exact literal folding.
     static func desugarSourceForms(
         _ parsed: ModuleFile,
         target: TargetFacts,
@@ -33,12 +33,157 @@ extension Checker {
     ) -> (module: ModuleFile, readsTarget: Bool) {
         // Target facts first: a constant may be initialised from one.
         let (onTarget, readsTarget) = foldTargetFacts(parsed, target: target, diagnostics: &diagnostics)
-        let constants = foldConstantStackCounts(checkAndQualifyConstants(onTarget, diagnostics: &diagnostics))
+        let resolvedSelf = resolveEnclosingSelfTypes(onTarget)
+        let constants = foldConstantStackCounts(checkAndQualifyConstants(resolvedSelf, diagnostics: &diagnostics))
         let spelled = canonicalizeIntrinsicSpellings(constants, diagnostics: &diagnostics)
         let (canonical, initDiagnostics) = rewriteInitializerCalls(spelled)
         diagnostics += initDiagnostics
         diagnostics += untypedSelectsInSpecs(canonical)
         return (foldLiteralExpressions(canonical, diagnostics: &diagnostics), readsTarget)
+    }
+
+    /// Resolves `Self` in method signatures and `Self(...)` / `Self.member` expressions inside every
+    /// `struct`, `enum`, `actor`, and `extend` declaration to the concrete enclosing type (with its generic params).
+    static func resolveEnclosingSelfTypes(_ module: ModuleFile) -> ModuleFile {
+        var typeGenerics: [String: [TypeExpr]] = [:]
+        for decl in module.declarations {
+            switch decl {
+                case .structDecl(let s):
+                    typeGenerics[s.name] = s.genericParams.map { .named(name: $0.name, args: []) }
+                case .enumDecl(let e):
+                    typeGenerics[e.name] = e.genericParams.map { .named(name: $0.name, args: []) }
+                case .actorDecl(let a):
+                    typeGenerics[a.name] = a.genericParams.map { .named(name: $0.name, args: []) }
+                default: break
+            }
+        }
+        let decls = module.declarations.map { decl -> Decl in
+            switch decl {
+                case .structDecl(let s):
+                    let selfTy = TypeExpr.named(name: s.name, args: typeGenerics[s.name] ?? [])
+                    return .structDecl(
+                        s.withMembers(
+                            fields: s.fields,
+                            methods: s.methods.map { resolveSelfInFunction($0, ownerName: s.name, selfType: selfTy) }
+                        )
+                    )
+                case .enumDecl(let e):
+                    let selfTy = TypeExpr.named(name: e.name, args: typeGenerics[e.name] ?? [])
+                    let newMethods = e.methods.map { resolveSelfInFunction($0, ownerName: e.name, selfType: selfTy) }
+                    return .enumDecl(
+                        EnumDecl(
+                            isPublic: e.isPublic,
+                            isLinear: e.isLinear,
+                            isPacked: e.isPacked,
+                            name: e.name,
+                            genericParams: e.genericParams,
+                            rawType: e.rawType,
+                            cases: e.cases,
+                            methods: newMethods
+                        )
+                    )
+                case .actorDecl(let a):
+                    let selfTy = TypeExpr.named(name: a.name, args: typeGenerics[a.name] ?? [])
+                    let newMethods = a.methods.map { resolveSelfInFunction($0, ownerName: a.name, selfType: selfTy) }
+                    return .actorDecl(
+                        ActorDecl(
+                            isPublic: a.isPublic,
+                            isGlobal: a.isGlobal,
+                            name: a.name,
+                            genericParams: a.genericParams,
+                            conformances: a.conformances,
+                            fields: a.fields,
+                            methods: newMethods,
+                            invariants: a.invariants
+                        )
+                    )
+                case .extendDecl(let x):
+                    let gArgs =
+                        x.genericParams.isEmpty
+                        ? (typeGenerics[x.targetTypeName] ?? [])
+                        : x.genericParams.map { TypeExpr.named(name: $0.name, args: []) }
+                    let selfTy = TypeExpr.named(name: x.targetTypeName, args: gArgs)
+                    return .extendDecl(
+                        x.withMethods(
+                            x.methods.map { resolveSelfInFunction($0, ownerName: x.targetTypeName, selfType: selfTy) }
+                        )
+                    )
+                default:
+                    return decl
+            }
+        }
+        return ModuleFile(
+            policy: module.policy,
+            isSeam: module.isSeam,
+            name: module.name,
+            imports: module.imports,
+            declarations: decls,
+            syntax: module.syntax,
+            localDeclStartIndex: module.localDeclStartIndex
+        )
+    }
+
+    private static func resolveSelfInFunction(
+        _ fn: FunctionDecl,
+        ownerName: String,
+        selfType: TypeExpr
+    ) -> FunctionDecl {
+        let map: [String: TypeExpr] = ["Self": selfType]
+        let newParams = fn.params.map { p in
+            let ty = p.name == "self" ? selfType : substTypeExpr(p.type, map: map)
+            return ParamDecl(
+                externalLabel: p.externalLabel,
+                name: p.name,
+                mode: p.mode,
+                type: ty,
+                defaultValue: p.defaultValue,
+                isGhost: p.isGhost,
+                isVariadic: p.isVariadic
+            )
+        }
+        let selfExprRewriter = ExprRewriter { expr in
+            switch expr {
+                case .ident("Self"):
+                    if case .named(let n, let args) = selfType, !args.isEmpty {
+                        return .genericType(name: n, args: args)
+                    }
+                    return .ident(ownerName)
+                case .call(.ident("Self"), let gArgs, let args):
+                    let effArgs: [TypeExpr] =
+                        if gArgs.isEmpty, case .named(_, let sArgs) = selfType { sArgs } else { gArgs }
+                    return .call(callee: .ident(ownerName), genericArgs: effArgs, args: args)
+                case .cast(let inner, let ty):
+                    return .cast(inner, substTypeExpr(ty, map: map))
+                default:
+                    return expr
+            }
+        }
+        let newSpec = fn.spec.map { s in
+            SpecBlock(
+                effects: s.effects,
+                requires: s.requires.map { selfExprRewriter.expr($0) },
+                ensures: s.ensures.map { selfExprRewriter.expr($0) },
+                invariants: s.invariants.map { selfExprRewriter.expr($0) },
+                limits: s.limits.map { selfExprRewriter.expr($0) },
+                proves: s.proves.map { selfExprRewriter.expr($0) }
+            )
+        }
+        return FunctionDecl(
+            visibility: fn.visibility,
+            isNative: fn.isNative,
+            nativeABI: fn.nativeABI,
+            isAsync: fn.isAsync,
+            isThrows: fn.isThrows,
+            thrownType: fn.thrownType.map { substTypeExpr($0, map: map) },
+            isolation: fn.isolation,
+            target: fn.target,
+            name: fn.name,
+            genericParams: fn.genericParams,
+            params: newParams,
+            returnType: fn.returnType.map { substTypeExpr($0, map: map) },
+            spec: newSpec,
+            body: selfExprRewriter.block(fn.body)
+        )
     }
 
     static func initializerTypes(_ module: ModuleFile) -> [String: InitializerTypeInfo] {

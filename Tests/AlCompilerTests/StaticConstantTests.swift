@@ -452,7 +452,8 @@ struct StaticConstantTests {
             parseError("mod p\npub struct S {\n    const x: u8 = 1\n}\n").contains("'const' is not a source spelling")
         )
         #expect(
-            parseError("mod p\npub struct S {\n    static var x: u8 = 1\n}\n").contains("'static var' is not supported")
+            parseError("mod p\npub struct S {\n    static var x: u8 = 1\n}\n")
+                .contains("'static var' is not supported")
         )
         #expect(parseError("mod p\nstatic let x: u8 = 1\n").contains("'static' belongs inside a type"))
         #expect(parseError("mod p\nvar x: u8 = 1\n").contains("a module cannot hold mutable state"))

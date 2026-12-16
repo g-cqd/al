@@ -27,7 +27,11 @@ extension Parser {
                 continue
             }
             let mMods = try parseDeclModifiers()
-            reqs.append(try parseProtocolRequirement(mods: mMods))
+            if current.kind == .kwVar {
+                reqs.append(contentsOf: try parseProtocolPropertyRequirement(mods: mMods, protoName: name))
+            } else {
+                reqs.append(try parseProtocolRequirement(mods: mMods))
+            }
             consumeOptionalSemicolons()
         }
         try expect(.rBrace, "'}'")
@@ -41,7 +45,111 @@ extension Parser {
         )
     }
 
+    private mutating func parseProtocolPropertyRequirement(
+        mods: DeclModifiers,
+        protoName: String
+    ) throws(ParseError) -> [FunctionDecl] {
+        advance()  // consume 'var'
+        let propName = try expectIdent("property requirement name")
+        try expect(.colon, "':'")
+        let propType = try parseType()
+        let (hasGet, hasSet) = try parseProtocolPropertyAccessors(protoName: protoName, propName: propName)
+        guard hasGet else {
+            throw ParseError(
+                message: "protocol property '\(protoName).\(propName)' must require at least 'get'",
+                offset: current.offset
+            )
+        }
+        return try buildProtocolPropertyReqs(
+            mods: mods,
+            protoName: protoName,
+            propName: propName,
+            propType: propType,
+            hasSet: hasSet
+        )
+    }
+
+    private mutating func parseProtocolPropertyAccessors(
+        protoName: String,
+        propName: String
+    ) throws(ParseError) -> (hasGet: Bool, hasSet: Bool) {
+        try expect(.lBrace, "'{'")
+        var hasGet = false
+        var hasSet = false
+        while current.kind != .rBrace && current.kind != .eof {
+            let kw = try expectIdent("'get' or 'set'")
+            if kw == "get" {
+                hasGet = true
+            } else if kw == "set" {
+                hasSet = true
+            } else {
+                throw ParseError(
+                    message: "expected 'get' or 'set' in protocol property '\(protoName).\(propName)', found '\(kw)'",
+                    offset: current.offset
+                )
+            }
+            consumeOptionalSemicolons()
+        }
+        try expect(.rBrace, "'}'")
+        return (hasGet, hasSet)
+    }
+
+    private func buildProtocolPropertyReqs(
+        mods: DeclModifiers,
+        protoName: String,
+        propName: String,
+        propType: TypeExpr,
+        hasSet: Bool
+    ) throws(ParseError) -> [FunctionDecl] {
+        let selfTy: TypeExpr = .named(name: "Self", args: [])
+        let emptyBody = BlockExpr(statements: [], trailingExpr: nil)
+        let getParams: [ParamDecl] =
+            mods.isStatic
+            ? []
+            : [ParamDecl(externalLabel: nil, name: "self", mode: .borrow, type: selfTy, defaultValue: nil)]
+        var out: [FunctionDecl] = [
+            FunctionDecl(
+                isPublic: true,
+                isolation: mods.isolation,
+                target: mods.target,
+                name: "__get_\(propName)",
+                genericParams: [],
+                params: getParams,
+                returnType: propType,
+                spec: nil,
+                body: emptyBody
+            )
+        ]
+        if hasSet {
+            guard !mods.isStatic else {
+                throw ParseError(
+                    message: "static protocol property '\(protoName).\(propName)' cannot require 'set'",
+                    offset: current.offset
+                )
+            }
+            let setParams = [
+                ParamDecl(externalLabel: nil, name: "self", mode: .mut, type: selfTy, defaultValue: nil),
+                ParamDecl(externalLabel: "_", name: "newValue", mode: .borrow, type: propType, defaultValue: nil)
+            ]
+            out.append(
+                FunctionDecl(
+                    isPublic: true,
+                    isolation: mods.isolation,
+                    target: mods.target,
+                    name: "__set_\(propName)",
+                    genericParams: [],
+                    params: setParams,
+                    returnType: nil,
+                    spec: nil,
+                    body: emptyBody
+                )
+            )
+        }
+        return out
+    }
+
     private mutating func parseProtocolRequirement(mods: DeclModifiers) throws(ParseError) -> FunctionDecl {
+        let startTok = cursor
         let rawName = try parseCallableHeaderName()
         let generics = try parseGenericParams()
         try expect(.lParen, "'('")
@@ -52,6 +160,7 @@ extension Parser {
             advance()
         }
         try expect(.rParen, "')'")
+        try synthesizeImplicitSelfIfNeeded(rawName: rawName, mods: mods, params: &params, offset: startTok)
         let name: String =
             if rawName == "op_subscript",
                 params.first?.name == "self",
@@ -121,6 +230,30 @@ extension Parser {
             var mMods = try parseDeclModifiers()
             if let constant = try parseStaticConstant(mods: mMods) {
                 methods.append(constant)
+                consumeOptionalSemicolons()
+                continue
+            }
+            if let staticProp = try parseStaticComputedProperty(mods: mMods, ownerName: targetName) {
+                methods.append(staticProp)
+                consumeOptionalSemicolons()
+                continue
+            }
+            if current.kind == .kwVar {
+                advance()
+                let propName = try expectIdent("computed property name")
+                try expect(.colon, "':'")
+                let propType = try parseType()
+                let effIso = mMods.isolation == .inherited ? mods.isolation : mMods.isolation
+                let accessors = try parseComputedPropertyAccessors(
+                    meta: ComputedPropertyMeta(
+                        visibility: mMods.visibility,
+                        isolation: effIso,
+                        structName: targetName,
+                        propName: propName,
+                        propType: propType
+                    )
+                )
+                methods.append(contentsOf: accessors)
                 consumeOptionalSemicolons()
                 continue
             }

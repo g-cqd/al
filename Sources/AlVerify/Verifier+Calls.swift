@@ -379,7 +379,7 @@ extension Verifier {
         ctx: inout SMTContext
     ) {
         let paramTy = req.entry.sig.params.count >= 2 ? req.entry.sig.params[1] : .i32
-        let paramName = req.entry.decl.params.count >= 2 ? req.entry.decl.params[1].name : "new_value"
+        let paramName = req.entry.decl.params.count >= 2 ? req.entry.decl.params[1].name : "newValue"
         let rhsSMT = lowerExpr(req.val, env: env, ctx: &ctx, hint: paramTy)
         let assignedSMT: String
         if req.op == .set {

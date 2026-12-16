@@ -100,7 +100,7 @@ public struct Parser: Sendable {
             let isPrefixKw: Bool
             if k == .ident {
                 let s = lex.text(of: tok)
-                isPrefixKw = (s == "try" || s == "await" || s == "move")
+                isPrefixKw = (s == "try" || s == "await" || s == "move" || s == "consume" || s == "inout")
             } else {
                 isPrefixKw = (k == .tilde || k == .bang || k == .minus || k == .kwMut)
             }
