@@ -9,21 +9,97 @@ internal import AlVerify
 internal import Foundation
 
 extension AlCLI {
+    static func parseSanitizeThread(_ args: [String]) -> Bool {
+        var enabled = false
+        var i = 0
+        while i < args.count {
+            let arg = args[i]
+            if arg.hasPrefix("--sanitize=") {
+                let value = String(arg.dropFirst("--sanitize=".count))
+                guard value == "thread" else {
+                    writeStderr("al: unknown sanitizer '\(value)' (supported: thread)\n")
+                    exit(1)
+                }
+                enabled = true
+                i += 1
+            } else if arg == "--sanitize" {
+                guard i + 1 < args.count else {
+                    writeStderr("al: missing value for --sanitize (supported: thread)\n")
+                    exit(1)
+                }
+                let value = args[i + 1]
+                guard value == "thread" else {
+                    writeStderr("al: unknown sanitizer '\(value)' (supported: thread)\n")
+                    exit(1)
+                }
+                enabled = true
+                i += 2
+            } else {
+                i += 1
+            }
+        }
+        return enabled
+    }
+
     static func runViaOrcJIT(checked: CheckedModule) throws {
         let code = try LLVMOrcSession.runMain(checked: checked)
         if code != 0 { exit(code) }
     }
 
-    static func emitTarget(_ checked: CheckedModule, filePath: String, args: [String]) throws {
+    static func runWithThreadSanitizer(checked: CheckedModule, filePath: String, args: [String]) throws {
+        let debugPath: String? = args.contains("--debug") ? filePath : nil
+        let ir = emitLLVMTarget(checked, target: "llvm", args: args, debugPath: debugPath, sanitizeThread: true)
+        let tmpDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("al-tsan-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: tmpDir.path) }
+        let llPath = tmpDir.appendingPathComponent("main.ll").path
+        let binPath = tmpDir.appendingPathComponent("main_tsan").path
+        try ir.write(toFile: llPath, atomically: true, encoding: .utf8)
+        let minOS = parseMinOSOverrides(args)[TargetFacts.host.os]
+        try LinkerDriver.linkExecutable(
+            inputs: [llPath],
+            outputPath: binPath,
+            optimization: "-O0",
+            minimumOS: minOS,
+            sanitizeThread: true
+        )
+        let (status, output) = LinkerDriver.runTool(binPath, [])
+        if !output.isEmpty {
+            if status == 0 {
+                print(output, terminator: "")
+            } else {
+                writeStderr(output)
+            }
+        }
+        if status != 0 { exit(status) }
+    }
+
+    static func emitTarget(
+        _ checked: CheckedModule,
+        filePath: String,
+        args: [String],
+        sanitizeThread: Bool = false
+    ) throws {
         let target = optionValue(args, flag: "--target") ?? "llvm"
         let outPath = optionValue(args, flag: "-o")
         let debugPath: String? = args.contains("--debug") ? filePath : nil
 
         switch target {
             case "llvm", "llvm-ios", "llvm-ios-sim", "llvm-linux":
-                let ir = emitLLVMTarget(checked, target: target, args: args, debugPath: debugPath)
+                let ir = emitLLVMTarget(
+                    checked,
+                    target: target,
+                    args: args,
+                    debugPath: debugPath,
+                    sanitizeThread: sanitizeThread
+                )
                 try writeOrPrint(bytes: Array(ir.utf8), text: ir, label: "LLVM IR (\(target))", outPath: outPath)
             case "c":
+                if sanitizeThread {
+                    writeStderr("al: --sanitize=thread is only supported for LLVM targets, not '--target c'\n")
+                    exit(1)
+                }
                 if checked.readsTarget {
                     writeStderr(
                         "al: cannot emit portable C11 ('--target c'): the module reads 'Target' facts and would bake \(checked.target.displayLabel) branches into portable C\n"
@@ -34,6 +110,10 @@ extension AlCLI {
                 try writeOrPrint(bytes: Array(cSource.utf8), text: cSource, label: "C11", outPath: outPath)
             case "metal-air", "metal-air-ios", "metallib", "metallib-ios",
                 "agx2", "agx2-ios", "agx3", "agx3-ios", "ane-mil", "ane-hwx":
+                if sanitizeThread {
+                    writeStderr("al: --sanitize=thread is only supported for LLVM targets, not '--target \(target)'\n")
+                    exit(1)
+                }
                 let accelTarget = resolveTarget(forCommand: "build", args: args)
                 if let mismatch = checked.targetMismatch(with: accelTarget) {
                     writeStderr("al: cannot emit '\(target)': \(mismatch)\n")
@@ -188,7 +268,8 @@ extension AlCLI {
         _ checked: CheckedModule,
         target: String,
         args: [String],
-        debugPath: String?
+        debugPath: String?,
+        sanitizeThread: Bool = false
     ) -> String {
         let llvmPlatform: LLVMEmitter.TargetPlatform =
             switch target {
@@ -213,7 +294,13 @@ extension AlCLI {
             exit(1)
         }
         guard args.contains("--opt") else {
-            return LLVMEmitter.emit(checked, platform: llvmPlatform, minimumOS: minOS, debugSourcePath: debugPath)
+            return LLVMEmitter.emit(
+                checked,
+                platform: llvmPlatform,
+                minimumOS: minOS,
+                debugSourcePath: debugPath,
+                sanitizeThread: sanitizeThread
+            )
         }
         let profile = resolveCPUProfile(arch: optionValue(args, flag: "--arch"), platform: llvmPlatform)
         let report = Verifier.verify(checked)
@@ -229,12 +316,13 @@ extension AlCLI {
             }
         }
         return hasContract
-            ? LLVMEmitter.emitFromAlIR(optMod, profile: profile, platform: llvmPlatform)
+            ? LLVMEmitter.emitFromAlIR(optMod, profile: profile, platform: llvmPlatform, sanitizeThread: sanitizeThread)
             : LLVMEmitter.emitOptimized(
                 checked,
                 profile: profile,
                 verifiedFunctions: verifiedFns,
-                platform: llvmPlatform
+                platform: llvmPlatform,
+                sanitizeThread: sanitizeThread
             )
             .llvmIR
     }

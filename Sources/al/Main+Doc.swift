@@ -46,7 +46,8 @@ extension AlCLI {
         source: String,
         filePath: String,
         moduleName: String,
-        filter: String? = nil
+        filter: String? = nil,
+        sanitizeThread: Bool = false
     ) -> [(outcome: AlTestOutcome, error: String?)] {
         let examples = AlDocExampleExtractor.extract(from: source)
         guard !examples.isEmpty else { return [] }
@@ -64,7 +65,7 @@ extension AlCLI {
             }
             if prep.shouldRun, let checked = prep.checked {
                 do {
-                    let outcomes = try AlTestRunner.runTests(checked)
+                    let outcomes = try AlTestRunner.runTests(checked, sanitizeThread: sanitizeThread)
                     let passed = !outcomes.isEmpty && outcomes.allSatisfy(\.passed)
                     let micros = (DispatchTime.now().uptimeNanoseconds - t0) / 1_000
                     results.append(

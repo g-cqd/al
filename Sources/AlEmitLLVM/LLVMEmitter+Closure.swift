@@ -35,6 +35,7 @@ extension LLVMEmitter {
 
         var clIR = IRBuilder(
             platform: ir.platform,
+            sanitizeThread: ir.sanitizeThread,
             fnSigs: ir.fnSigs,
             constantValues: ir.constantValues,
             nativeFns: ir.nativeFns,
@@ -71,8 +72,9 @@ extension LLVMEmitter {
         ir.runtime = clIR.runtime
         let retIR = llvmType(retType, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
         let bodyStr = (clIR.entryAllocas + clIR.lines).joined(separator: "\n")
+        let tsanAttr = ir.sanitizeThread ? " sanitize_thread" : ""
         ir.runtime.workerThunks.append(
-            "define internal \(retIR) \(fnName)(\(paramDecls.joined(separator: ", "))) {\n__al_entry:\n\(bodyStr)\n}"
+            "define internal \(retIR) \(fnName)(\(paramDecls.joined(separator: ", "))) nounwind\(tsanAttr) {\n__al_entry:\n\(bodyStr)\n}"
         )
 
         let p1 = ir.fresh("cl_p1")
@@ -110,8 +112,9 @@ extension LLVMEmitter {
             callBody =
                 "  %r = tail call \(retIR) @\(fnName)(\(fwdArgs.joined(separator: ", ")))\n  ret \(retIR) %r"
         }
+        let tsanAttr = ir.sanitizeThread ? " sanitize_thread" : ""
         ir.runtime.workerThunks.append(
-            "define internal \(retIR) \(wrapName)(\(paramDecls.joined(separator: ", "))) {\n__al_entry:\n\(callBody)\n}"
+            "define internal \(retIR) \(wrapName)(\(paramDecls.joined(separator: ", "))) nounwind\(tsanAttr) {\n__al_entry:\n\(callBody)\n}"
         )
 
         let p1 = ir.fresh("fw_p1")

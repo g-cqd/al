@@ -49,6 +49,7 @@ public enum LLVMEmitter {
         let ctFunctions: Set<String>
         let platform: TargetPlatform
         let targetFacts: TargetFacts
+        var sanitizeThread: Bool = false
         var debugInfo: DebugMetadataBuilder?
         var schemaVariants: [String: [MutationSchemaVariant]] = [:]
         var schemaHitSlots: Int = 1
@@ -59,6 +60,7 @@ public enum LLVMEmitter {
 
     struct IRBuilder {
         var platform: TargetPlatform = .host
+        var sanitizeThread: Bool = false
         var isConstantTime: Bool = false
         /// Set when emitting an `internal` `.__al_ct_inner` clone of a `constant_time` function:
         /// skips redundant per-call `timingsafe_enable_if_supported()`/`restore()` because the caller
@@ -139,7 +141,8 @@ public enum LLVMEmitter {
         platform: TargetPlatform = .host,
         minimumOS: TargetFacts.OSVersion? = nil,
         weakNativeFunctions: Set<String> = [],
-        debugSourcePath: String? = nil
+        debugSourcePath: String? = nil,
+        sanitizeThread: Bool = false
     ) -> String {
         var allSigs = externalSignatures
         for (name, sig) in checked.functionTypes { allSigs[name] = sig }
@@ -181,6 +184,7 @@ public enum LLVMEmitter {
             ctFunctions: ctFunctions,
             platform: platform,
             targetFacts: facts,
+            sanitizeThread: sanitizeThread,
             debugInfo: dbg
         )
         var body = ""
@@ -198,7 +202,7 @@ public enum LLVMEmitter {
         for specStruct in checked.specializedStructs {
             body += emitTypeMethods(specStruct.methods, typeName: specStruct.name, isImported: true, ctx: &ctx)
         }
-        header += emitRuntimeHeader(ctx.runtime, platform: platform)
+        header += emitRuntimeHeader(ctx.runtime, platform: platform, sanitizeThread: sanitizeThread)
         if !ctx.pool.defs.isEmpty {
             header += ctx.pool.defs.joined(separator: "\n") + "\n\n"
         }
@@ -489,14 +493,15 @@ extension LLVMEmitter {
         let linkage = llvmLinkagePrefix(for: fn, spec: spec, platform: ctx.platform)
         let fnAttrs =
             spec.forceSchemaSafe
-            ? "nounwind noinline"
+            ? (ctx.sanitizeThread ? "nounwind noinline sanitize_thread" : "nounwind noinline")
             : functionAttributes(
                 for: fn,
                 sig: sig,
                 emitRuntimeChecks: ir.emitRuntimeChecks,
                 isImpure: ctx.impureFunctions.contains(qualifiedName),
                 layouts: layouts,
-                enumLayouts: enums
+                enumLayouts: enums,
+                sanitizeThread: ctx.sanitizeThread
             )
         var out =
             "define \(linkage)\(retAttrs)\(retTy) @\(llvmSym)(\(paramDecls.joined(separator: ", "))) local_unnamed_addr \(fnAttrs)\(dbgTag) {\n"

@@ -14,6 +14,7 @@ extension LLVMEmitter {
     ) -> (ir: IRBuilder, dbgTag: String) {
         var ir = IRBuilder()
         ir.platform = ctx.platform
+        ir.sanitizeThread = ctx.sanitizeThread
         ir.fnSigs = ctx.allSigs
         ir.constantValues = ctx.constantValues
         ir.nativeFns = ctx.nativeFns

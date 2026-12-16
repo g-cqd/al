@@ -33,13 +33,17 @@ extension LLVMEmitter {
         var nextWorkerId: Int = 0
     }
 
-    static func emitRuntimeHeader(_ reqs: RuntimeRequirements, platform: TargetPlatform = .host) -> String {
+    static func emitRuntimeHeader(
+        _ reqs: RuntimeRequirements,
+        platform: TargetPlatform = .host,
+        sanitizeThread: Bool = false
+    ) -> String {
         var out = ""
         if !reqs.workerTypeDefs.isEmpty {
             out += reqs.workerTypeDefs.joined(separator: "\n") + "\n\n"
         }
-        out += emitSyncExterns(reqs, platform: platform)
-        out += emitMemoryAndTimingExterns(reqs, platform: platform)
+        out += emitSyncExterns(reqs, platform: platform, sanitizeThread: sanitizeThread)
+        out += emitMemoryAndTimingExterns(reqs, platform: platform, sanitizeThread: sanitizeThread)
         out += emitObjCHeader(reqs.needsObjC)
         if !reqs.overflowIntrinsics.isEmpty {
             out += reqs.overflowIntrinsics.sorted().joined(separator: "\n") + "\n\n"
@@ -66,7 +70,11 @@ extension LLVMEmitter {
         return out
     }
 
-    private static func emitSyncExterns(_ reqs: RuntimeRequirements, platform: TargetPlatform) -> String {
+    private static func emitSyncExterns(
+        _ reqs: RuntimeRequirements,
+        platform: TargetPlatform,
+        sanitizeThread: Bool
+    ) -> String {
         var out = ""
         if reqs.needsUnfairLock {
             out +=
@@ -87,7 +95,7 @@ extension LLVMEmitter {
             if !reqs.hasNativeSchedYield {
                 out += "declare i32 @sched_yield()\n\n"
             }
-            out += taskGroupPoolIR + "\n\n"
+            out += emitTaskGroupPoolIR(sanitizeThread: sanitizeThread) + "\n\n"
         }
         if reqs.needsPthreadSelf {
             out += "declare ptr @pthread_self()\n\n"
@@ -95,7 +103,11 @@ extension LLVMEmitter {
         return out
     }
 
-    private static func emitMemoryAndTimingExterns(_ reqs: RuntimeRequirements, platform: TargetPlatform) -> String {
+    private static func emitMemoryAndTimingExterns(
+        _ reqs: RuntimeRequirements,
+        platform: TargetPlatform,
+        sanitizeThread: Bool
+    ) -> String {
         var out = ""
         if reqs.needsHeapAlloc || reqs.needsRealloc {
             out += "declare ptr @calloc(i64, i64)\ndeclare void @free(ptr)\n\n"
@@ -123,9 +135,16 @@ extension LLVMEmitter {
         if reqs.needsAssume {
             out += "declare void @llvm.assume(i1 noundef)\n\n"
         }
-        if reqs.needsThreadLocalSlot { out += threadLocalSlotIR }
+        if reqs.needsThreadLocalSlot {
+            out +=
+                sanitizeThread
+                ? threadLocalSlotIR.replacing(") nounwind {", with: ") nounwind sanitize_thread {")
+                : threadLocalSlotIR
+        }
         if reqs.needsObjCResizeDelegate { out += objcResizeDelegateIR }
-        if reqs.needsOSVersionRuntime { out += emitOSVersionRuntimeIR(platform: platform) }
+        if reqs.needsOSVersionRuntime {
+            out += emitOSVersionRuntimeIR(platform: platform, sanitizeThread: sanitizeThread)
+        }
         return out
     }
 

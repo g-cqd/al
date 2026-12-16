@@ -18,6 +18,11 @@ internal import AlParse
 /// - **Nested/concurrent safety:** Concurrent or nested `TaskGroup.run` calls try-acquire `@__al_tg_pool_busy`;
 ///   secondary callers cleanly fall back to stack-allocated `pthread_create`/`pthread_join`.
 extension LLVMEmitter {
+    static func emitTaskGroupPoolIR(sanitizeThread: Bool = false) -> String {
+        guard sanitizeThread else { return taskGroupPoolIR }
+        return taskGroupPoolIR.replacing(") nounwind {", with: ") nounwind sanitize_thread {")
+    }
+
     static let taskGroupPoolIR: String = """
         @__al_tg_pool_init   = internal global i32 0, align 128
         @__al_tg_pool_busy   = internal global i32 0, align 128

@@ -84,6 +84,8 @@ extension LLVMEmitter {
         var thunkDef = ""
 
         var wir = IRBuilder()
+        wir.platform = parentIR.platform
+        wir.sanitizeThread = parentIR.sanitizeThread
         wir.fnSigs = parentIR.fnSigs
         wir.constantValues = parentIR.constantValues
         wir.nativeFns = parentIR.nativeFns
@@ -134,7 +136,8 @@ extension LLVMEmitter {
         parentIR.stringPool = wir.stringPool
         parentIR.runtime = wir.runtime
 
-        thunkDef += "define internal ptr \(fnName)(ptr %raw_arg) nounwind {\nentry:\n"
+        let tsanAttr = parentIR.sanitizeThread ? " sanitize_thread" : ""
+        thunkDef += "define internal ptr \(fnName)(ptr %raw_arg) nounwind\(tsanAttr) {\nentry:\n"
         if !wir.entryAllocas.isEmpty {
             thunkDef += wir.entryAllocas.joined(separator: "\n") + "\n"
         }

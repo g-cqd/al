@@ -67,7 +67,8 @@ extension LLVMEmitter {
         platform: TargetPlatform = .host,
         minimumOS: TargetFacts.OSVersion? = nil,
         weakNativeFunctions: Set<String> = [],
-        debugSourcePath: String? = nil
+        debugSourcePath: String? = nil,
+        sanitizeThread: Bool = false
     ) throws(TargetMismatchError) -> String {
         if let mismatch = checked.targetMismatch(with: platform.toTargetFacts(minimumOS: minimumOS)) {
             throw TargetMismatchError(message: mismatch)
@@ -78,7 +79,8 @@ extension LLVMEmitter {
             platform: platform,
             minimumOS: minimumOS,
             weakNativeFunctions: weakNativeFunctions,
-            debugSourcePath: debugSourcePath
+            debugSourcePath: debugSourcePath,
+            sanitizeThread: sanitizeThread
         )
     }
 
@@ -87,8 +89,16 @@ extension LLVMEmitter {
     /// into a 48-bit monotonic `u64` `(major << 32) | (minor << 16) | patch`, and caches it in an
     /// atomic global (`@__al_os_ver_cache`) with zero heap allocation and zero Foundation dependency.
     /// On Linux, returns `0`.
-    public static func emitOSVersionRuntimeIR(platform: TargetPlatform) -> String {
-        platform == .linuxX86_64 ? linuxOSVersionRuntimeIR : darwinOSVersionRuntimeIR
+    public static func emitOSVersionRuntimeIR(
+        platform: TargetPlatform,
+        sanitizeThread: Bool = false
+    ) -> String {
+        let base = platform == .linuxX86_64 ? linuxOSVersionRuntimeIR : darwinOSVersionRuntimeIR
+        guard sanitizeThread else { return base }
+        return base.replacing(
+            "@__al_os_version_packed() nounwind {",
+            with: "@__al_os_version_packed() nounwind sanitize_thread {"
+        )
     }
 
     private static let linuxOSVersionRuntimeIR: String = """

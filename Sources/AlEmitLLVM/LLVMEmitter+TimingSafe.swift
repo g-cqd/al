@@ -282,12 +282,7 @@ extension LLVMEmitter {
                 )
             case .ident(let name) where ir.asyncLetHandles[name] != nil:
                 let handle = ir.asyncLetHandles[name]!
-                let suspended = emitActorLockReleaseForAwait(into: &ir)
-                let val = emitAsyncLetJoin(handle: handle, into: &ir)
-                if let (desc, savedDepth) = suspended {
-                    emitActorLockReacquireForAwait(descriptor: desc, savedDepth: savedDepth, into: &ir)
-                }
-                return val
+                return emitAsyncLetJoin(handle: handle, into: &ir)
             default:
                 let suspended = emitActorLockReleaseForAwait(into: &ir)
                 let savedInst = ir.activeActorInstanceLock

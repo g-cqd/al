@@ -18,9 +18,13 @@ extension LLVMEmitter {
         emitRuntimeChecks: Bool,
         isImpure: Bool,
         layouts: [String: StructLayout],
-        enumLayouts: [String: EnumLayout]
+        enumLayouts: [String: EnumLayout],
+        sanitizeThread: Bool = false
     ) -> String {
         var attrs = ["nounwind"]
+        if sanitizeThread {
+            attrs.append("sanitize_thread")
+        }
         let effects = Set(fn.spec?.effects ?? [])
         if effects.contains(.constantTime) {
             attrs.append("speculative_load_hardening")
@@ -47,10 +51,12 @@ extension LLVMEmitter {
             }
         }
         // Soundness: NEVER emit `willreturn` or `memory(...)` when runtime `@llvm.trap()` checks are present
-        // (calling a `noreturn` trap inside `willreturn` is LLVM UB!) or when the function (or any callee) is impure.
+        // (calling a `noreturn` trap inside `willreturn` is LLVM UB!), when `sanitize_thread` is enabled
+        // (TSan instrumentation calls `__tsan_func_entry`/`__tsan_read*`/`__tsan_write*`), or when the
+        // function (or any callee) is impure.
         // Also downgrade `argmem` to full `read`/`readwrite` whenever a parameter carries nested/indirect pointers
         // (`Str`, or `struct`/`enum` containing `Span`/`Str` fields — LLVM `argmem` only covers direct pointer args!).
-        if !emitRuntimeChecks && !isImpure && !fn.name.hasPrefix("__al_test_") {
+        if !emitRuntimeChecks && !isImpure && !sanitizeThread && !fn.name.hasPrefix("__al_test_") {
             attrs.append("willreturn")
             if !hasMut && !hasDirectPtr && !hasIndirectPtr {
                 attrs.append("memory(none)")

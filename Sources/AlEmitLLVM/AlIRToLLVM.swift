@@ -12,7 +12,8 @@ extension LLVMEmitter {
     public static func emitFromAlIR(
         _ module: AlIRModule,
         profile: TargetProfile,
-        platform: TargetPlatform = .host
+        platform: TargetPlatform = .host,
+        sanitizeThread: Bool = false
     ) -> String {
         var ctx = AlIRLLVMContext()
         var defs: [String] = []
@@ -20,6 +21,7 @@ extension LLVMEmitter {
             defs.append(emitAlIRFunction(fn, into: &ctx))
         }
         let targetAttrs = cpuFeatureAttributes(for: profile)
+        let tsanAttr = sanitizeThread ? "sanitize_thread " : ""
         var out = """
             ; ModuleID = '\(module.name)'
             ; al-ir direct-lowered profile=\(profile.id) class=\(profile.machineCodeClass) matrix=\(profile.matrixUnit.rawValue)
@@ -33,7 +35,7 @@ extension LLVMEmitter {
         for def in defs {
             out += def + "\n"
         }
-        out += "attributes #0 = { nounwind \(targetAttrs) }\n"
+        out += "attributes #0 = { nounwind \(tsanAttr)\(targetAttrs) }\n"
         return out
     }
 

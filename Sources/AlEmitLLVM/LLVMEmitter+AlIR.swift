@@ -13,11 +13,12 @@ extension LLVMEmitter {
         _ checked: CheckedModule,
         profile: TargetProfile,
         verifiedFunctions: Set<String>? = nil,
-        platform: TargetPlatform = .host
+        platform: TargetPlatform = .host,
+        sanitizeThread: Bool = false
     ) -> (llvmIR: String, stats: AlIROptimizer.Stats) {
         let irMod = AlIRLower.lower(checked, verifiedFunctions: verifiedFunctions)
         let (optMod, stats) = AlIROptimizer.optimize(irMod, for: profile)
-        let baseIR = emit(checked, platform: platform)
+        let baseIR = emit(checked, platform: platform, sanitizeThread: sanitizeThread)
 
         let targetAttrs = targetFeatureAttributes(for: profile)
         var header =

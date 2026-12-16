@@ -41,7 +41,8 @@ extension AlCLI {
         proofCachePath: String? = nil,
         certifyRUP: Bool = false,
         allTargets: Bool = false,
-        targetFacts: TargetFacts = .host
+        targetFacts: TargetFacts = .host,
+        sanitizeThread: Bool = false
     ) {
         let files = collectAlFiles(in: dirPath)
         guard !files.isEmpty else { return }
@@ -55,7 +56,8 @@ extension AlCLI {
                 filter: filter,
                 certifyRUP: certifyRUP,
                 allTargets: allTargets,
-                targetFacts: targetFacts
+                targetFacts: targetFacts,
+                sanitizeThread: sanitizeThread
             )
             box.set(idx, outcome)
         }
@@ -147,7 +149,8 @@ extension AlCLI {
         filter: String?,
         certifyRUP: Bool,
         allTargets: Bool,
-        targetFacts: TargetFacts
+        targetFacts: TargetFacts,
+        sanitizeThread: Bool = false
     ) -> DirectoryFileOutcome {
         var out = DirectoryFileOutcome()
         guard let source = try? String(contentsOfFile: file, encoding: .utf8) else { return out }
@@ -203,13 +206,14 @@ extension AlCLI {
                 out.stdoutLines.append("[PROVEN] \(file) (\(out.obligations) obligations)")
                 return out
             }
-            let outcomes = try AlTestRunner.runTests(checked, filter: filter)
+            let outcomes = try AlTestRunner.runTests(checked, filter: filter, sanitizeThread: sanitizeThread)
             appendTestOutcomes(outcomes, file: file, into: &out)
             let docOutcomes = runDocExamples(
                 source: source,
                 filePath: file,
                 moduleName: mod.name.joined(separator: "."),
-                filter: filter
+                filter: filter,
+                sanitizeThread: sanitizeThread
             )
             appendDocOutcomes(docOutcomes, file: file, into: &out)
         } catch {

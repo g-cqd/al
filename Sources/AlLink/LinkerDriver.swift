@@ -113,12 +113,25 @@ public enum LinkerDriver {
 
     /// Directly links precompiled native `.o` / `.a` files via raw `/usr/bin/ld` (`ld_prime`) on macOS,
     /// bypassing the `clang` driver wrapper overhead (`~11 ms` faster per link).
+    /// When `sanitizeThread` is enabled, delegates to `linkExecutable` so the ThreadSanitizer runtime
+    /// (`libclang_rt.tsan_osx_dynamic.dylib` / `libtsan`) and rpaths are linked automatically.
     public static func linkObjectsDirect(
         objectPaths: [String],
         outputPath: String,
         frameworks: [String] = [],
-        minimumOS: TargetFacts.OSVersion? = nil
+        minimumOS: TargetFacts.OSVersion? = nil,
+        sanitizeThread: Bool = false
     ) throws(LinkError) {
+        if sanitizeThread {
+            try linkExecutable(
+                inputs: objectPaths,
+                outputPath: outputPath,
+                optimization: "-O0",
+                minimumOS: minimumOS,
+                sanitizeThread: true
+            )
+            return
+        }
         #if os(macOS)
             guard let sdk = resolveMacOSSDKPath() else {
                 try linkExecutable(
@@ -164,6 +177,7 @@ public enum LinkerDriver {
     ///   - thinLTO: Enables `-flto=thin` with an incremental linker cache (`-cache_path_lto` / `--thinlto-cache-dir`).
     ///   - thinLTOCacheDir: Optional override directory for incremental ThinLTO cache entries.
     ///   - minimumOS: Optional minimum deployment version override (defaults to `TargetFacts.defaultMinimumOS`).
+    ///   - sanitizeThread: Enables ThreadSanitizer instrumentation & runtime linking (`-fsanitize=thread`).
     /// - Throws: ``LinkError`` if invoking the compiler or linker fails.
     public static func linkExecutable(
         inputs: [String],
@@ -171,11 +185,15 @@ public enum LinkerDriver {
         optimization: String = "-O3",
         thinLTO: Bool = false,
         thinLTOCacheDir: String? = nil,
-        minimumOS: TargetFacts.OSVersion? = nil
+        minimumOS: TargetFacts.OSVersion? = nil,
+        sanitizeThread: Bool = false
     ) throws(LinkError) {
         let isDevFast = (optimization == "-O0" && !thinLTO)
         let clang = isDevFast ? resolveDevClangPath() : resolveClangPath()
         var extraFlags: [String] = []
+        if sanitizeThread {
+            extraFlags.append("-fsanitize=thread")
+        }
         let needsObjC = inputs.contains { path in
             guard path.hasSuffix(".ll"), let text = try? String(contentsOfFile: path, encoding: .utf8) else {
                 return false

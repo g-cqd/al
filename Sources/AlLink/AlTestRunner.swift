@@ -56,7 +56,8 @@ public enum AlTestRunner {
 
     public static func runTests(
         _ checked: CheckedModule,
-        filter: String? = nil
+        filter: String? = nil,
+        sanitizeThread: Bool = false
     ) throws(LinkError) -> [AlTestOutcome] {
         let allCases = collectCases(from: checked.module)
         let indexedCases: [(origIndex: Int, item: FlattenedCase)]
@@ -70,14 +71,15 @@ public enum AlTestRunner {
         }
         guard !indexedCases.isEmpty else { return [] }
 
-        let llvmIR = LLVMEmitter.emit(checked)
+        let llvmIR = LLVMEmitter.emit(checked, sanitizeThread: sanitizeThread)
         let cases = indexedCases.map(\.item)
 
         let sentinel = "__AL_TEST_\(UUID().uuidString.replacingOccurrences(of: "-", with: ""))__"
 
         // Fast Path 1: In-memory LLVM ORC JIT for pure-LLVM non-Metal suites (eliminates clang + ld + AMFI tax!).
+        // Bypassed under `--sanitize=thread` so clang runs the ThreadSanitizer pass and links libtsan.
         #if os(macOS)
-            let disableJIT = ProcessInfo.processInfo.environment["AL_NO_TEST_JIT"] == "1"
+            let disableJIT = sanitizeThread || ProcessInfo.processInfo.environment["AL_NO_TEST_JIT"] == "1"
             if !disableJIT,
                 !llvmIR.contains("@MTLCreateSystemDefaultDevice"),
                 let lliPath = LinkerDriver.resolveLliPath(),
@@ -93,8 +95,27 @@ public enum AlTestRunner {
         #endif
 
         // Fast Path 2: Authenticated SHA-256 content-addressed cached native test binary + fast Apple `-O0`.
+        return try runNativeTestSuite(
+            llvmIR: llvmIR,
+            indexedCases: indexedCases,
+            cases: cases,
+            sentinel: sentinel,
+            sanitizeThread: sanitizeThread
+        )
+    }
+
+    private static func runNativeTestSuite(
+        llvmIR: String,
+        indexedCases: [(origIndex: Int, item: FlattenedCase)],
+        cases: [FlattenedCase],
+        sentinel: String,
+        sanitizeThread: Bool
+    ) throws(LinkError) -> [AlTestOutcome] {
         let driverC = buildDriverC(cases: indexedCases)
-        let cacheKey = computeSuiteDigest(llvmIR: llvmIR, driverC: driverC)
+        let cacheKey = computeSuiteDigest(
+            llvmIR: sanitizeThread ? "tsan\0" + llvmIR : llvmIR,
+            driverC: driverC
+        )
         let cacheDir = testBinCacheDir()
         let cachedBin = "\(cacheDir)/al-test-\(cacheKey)"
 
@@ -102,6 +123,9 @@ public enum AlTestRunner {
             let (status, stdout) = runBinary(cachedBin, sentinel: sentinel)
             if status == 0 {
                 return parseOutcomes(stdout: stdout, cases: cases, sentinel: sentinel)
+            }
+            if sanitizeThread {
+                throw LinkError("test runner failed under ThreadSanitizer (exit \(status)): \(stdout)")
             }
             removeCachedBinary(atPath: cachedBin)
         } else if FileManager.default.fileExists(atPath: cachedBin) && !isSymbolicLink(atPath: cachedBin) {
@@ -129,7 +153,12 @@ public enum AlTestRunner {
             throw LinkError("failed writing test files: \(error)")
         }
 
-        try LinkerDriver.linkExecutable(inputs: [driverPath, llPath], outputPath: binPath, optimization: "-O0")
+        try LinkerDriver.linkExecutable(
+            inputs: [driverPath, llPath],
+            outputPath: binPath,
+            optimization: "-O0",
+            sanitizeThread: sanitizeThread
+        )
 
         // Persist into authenticated content-addressed cache atomically (0700 dir + SHA-256 sidecar).
         let execPath: String

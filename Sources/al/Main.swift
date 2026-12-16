@@ -54,6 +54,7 @@ struct AlCLI {
             exit(1)
         }
         if cmd == "test" || cmd == "lint" || cmd == "check" || cmd == "verify", isDirectory(inputTarget) {
+            let sanitizeThread = parseSanitizeThread(args)
             runDirectoryCommand(
                 cmd: cmd,
                 dirPath: inputTarget,
@@ -61,7 +62,8 @@ struct AlCLI {
                 proofCachePath: useProofCache ? proofCachePath : nil,
                 certifyRUP: certifyRUP,
                 allTargets: cmd == "check" && args.contains("--all-targets"),
-                targetFacts: resolveTarget(forCommand: cmd, args: args)
+                targetFacts: resolveTarget(forCommand: cmd, args: args),
+                sanitizeThread: sanitizeThread
             )
             return
         }
@@ -70,7 +72,7 @@ struct AlCLI {
 
     private static func firstPositionalArgument(in rest: [String]) -> String? {
         let flagsWithValues: Set<String> = [
-            "-o", "--target", "--arch", "--filter", "--cache-dir", "--min-os",
+            "-o", "--target", "--arch", "--filter", "--cache-dir", "--min-os", "--sanitize",
             "--format", "--baseline", "--update-baseline", "--accept", "--config", "--title"
         ]
         var i = 0
@@ -178,13 +180,15 @@ struct AlCLI {
             return
         }
         let certifyRUP = args.contains("--certify-rup") || args.contains("--certify")
+        let sanitizeThread = parseSanitizeThread(args)
         if cmd == "test" {
             try runTestCommand(
                 checked: checked,
                 source: source,
                 filePath: filePath,
                 filter: optionValue(args, flag: "--filter"),
-                certifyRUP: certifyRUP
+                certifyRUP: certifyRUP,
+                sanitizeThread: sanitizeThread
             )
             return
         }
@@ -194,14 +198,18 @@ struct AlCLI {
         guard report.allProven && (!certifyRUP || report.allRUPCertified) else { exit(1) }
         if cmd == "verify" { return }
         if cmd == "run" {
-            try runViaOrcJIT(checked: checked)
+            if sanitizeThread {
+                try runWithThreadSanitizer(checked: checked, filePath: filePath, args: args)
+            } else {
+                try runViaOrcJIT(checked: checked)
+            }
             return
         }
         guard cmd == "build" else {
             printUsage()
             exit(1)
         }
-        try emitTarget(checked, filePath: filePath, args: args)
+        try emitTarget(checked, filePath: filePath, args: args, sanitizeThread: sanitizeThread)
     }
 
     private static func runLintCommand(source: String, mod: ModuleFile) {
@@ -222,19 +230,21 @@ struct AlCLI {
         source: String,
         filePath: String,
         filter: String? = nil,
-        certifyRUP: Bool = false
+        certifyRUP: Bool = false,
+        sanitizeThread: Bool = false
     ) throws {
         let report = Verifier.verify(checked, certifyRUP: certifyRUP)
         guard report.allProven && (!certifyRUP || report.allRUPCertified) else {
             writeStderr("test aborted: formal verification failed\n")
             exit(1)
         }
-        let outcomes = try AlTestRunner.runTests(checked, filter: filter)
+        let outcomes = try AlTestRunner.runTests(checked, filter: filter, sanitizeThread: sanitizeThread)
         let docOutcomes = runDocExamples(
             source: source,
             filePath: filePath,
             moduleName: checked.module.name.joined(separator: "."),
-            filter: filter
+            filter: filter,
+            sanitizeThread: sanitizeThread
         )
         var failed = 0
         for item in outcomes {
@@ -295,7 +305,7 @@ struct AlCLI {
         writeStderr(
             """
             usage:
-              al <lex|check|lint|verify|test|run|build> <file.al> [--target arm64|x86_64|llvm|llvm-linux|macho|elf|wasm|c] [--debug] [--filter <pat>] [-o <output>]
+              al <lex|check|lint|verify|test|run|build> <file.al> [--target arm64|x86_64|llvm|llvm-linux|macho|elf|wasm|c] [--debug] [--sanitize=thread] [--filter <pat>] [-o <output>]
               al dev <seam_file.al> [--once] [--freeze] [--symbol <fn>] [--args a,b,c]
               al coverage <file_or_dir> [--json] [--rtm]
               al audit <file_or_dir> [--export-smt <dir>] [--strict-ct] [--json]

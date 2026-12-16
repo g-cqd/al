@@ -72,6 +72,8 @@ extension LLVMEmitter {
     ) {
         let resIR = llvmType(resultType, layouts: ir.structLayouts)
         var workerIR = IRBuilder(
+            platform: ir.platform,
+            sanitizeThread: ir.sanitizeThread,
             fnSigs: ir.fnSigs,
             constantValues: ir.constantValues,
             nativeFns: ir.nativeFns,
@@ -132,7 +134,10 @@ extension LLVMEmitter {
         ir.stringPool = workerIR.stringPool
         ir.runtime = workerIR.runtime
         let body = (workerIR.entryAllocas + workerIR.lines).joined(separator: "\n")
-        ir.runtime.workerThunks.append("define internal ptr \(fnName)(ptr %raw_ctx) {\nentry:\n\(body)\n}")
+        let tsanAttr = ir.sanitizeThread ? " sanitize_thread" : ""
+        ir.runtime.workerThunks.append(
+            "define internal ptr \(fnName)(ptr %raw_ctx) nounwind\(tsanAttr) {\nentry:\n\(body)\n}"
+        )
     }
 
     private static func packAndSpawnAsyncLet(
@@ -201,7 +206,14 @@ extension LLVMEmitter {
         let tid = ir.fresh("al_tid_v")
         let jrc = ir.fresh("al_jrc")
         ir.emit("\(tid) = load ptr, ptr \(handle.tidPtr)")
+        // H4 + RT-34 Addendum: release any held actor lock around `pthread_join` ONLY on the actual
+        // un-joined wait path (covers explicit `await`, normal block exit, early return/throw/break/continue,
+        // and avoids spurious lock release when a handle was already joined).
+        let suspended = emitActorLockReleaseForAwait(into: &ir)
         ir.emit("\(jrc) = call i32 @pthread_join(ptr \(tid), ptr null)")
+        if let (desc, savedDepth) = suspended {
+            emitActorLockReacquireForAwait(descriptor: desc, savedDepth: savedDepth, into: &ir)
+        }
         ir.emit("store i1 true, ptr \(handle.joinedPtr)")
         ir.emitTerminator("br label %\(afterJoin)")
 
@@ -212,18 +224,10 @@ extension LLVMEmitter {
         guard !ir.terminated, !ir.asyncLetScopes.isEmpty else { return }
         let start = min(max(0, fromDepth), ir.asyncLetScopes.count)
         let scopesToJoin = Array(ir.asyncLetScopes[start...])
-        let hasHandles = scopesToJoin.contains { !$0.isEmpty }
-        guard hasHandles else { return }
-        // H4: release any held actor lock around implicit scope-exit `pthread_join` so un-awaited
-        // `async let` workers calling into the same actor never deadlock at scope exit!
-        let suspended = emitActorLockReleaseForAwait(into: &ir)
         for scope in scopesToJoin.reversed() {
             for handle in scope.reversed() {
                 emitAsyncLetJoinOnly(handle: handle, into: &ir)
             }
-        }
-        if let (desc, savedDepth) = suspended {
-            emitActorLockReacquireForAwait(descriptor: desc, savedDepth: savedDepth, into: &ir)
         }
     }
 
