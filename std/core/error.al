@@ -22,10 +22,16 @@ pub struct CheckedMath {
     ///
     /// `FormalSAT` proves the division is strictly safe after the early-exit `throw` guard.
     ///
+    /// ```al
+    /// let q: u64 = do { try CheckedMath.divide(42, by: 6) } catch _ { 0 }
+    /// let fallback: u64 = do { try CheckedMath.divide(42, by: 0) } catch e { e.code() as u64 }
+    /// q == 7 && fallback == 1
+    /// ```
+    ///
     /// @param a Unsigned 64-bit dividend.
     /// @param b Unsigned 64-bit divisor (must be non-zero).
     /// @returns Exact integer quotient `a / b`.
-    /// @throws MathError `division_by_zero` when `b == 0`.
+    /// @throws MathError [[MathError.divisionByZero]] when `b == 0`.
     /// @see CheckedMath.divideTwice
     pub fun divide(_ a: u64, by b: u64) throws(MathError) -> u64
     spec {

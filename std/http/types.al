@@ -39,6 +39,15 @@ pub struct HTTPMethod {
     pub static let trace: u8 = 9
 
     /// Classifies `buf[off..off+len)` into a known `HttpMethod` code in O(1) via packed SWAR word.
+    ///
+    /// ```al
+    /// var req: Span<u8> = Span<u8>(capacity: 4)
+    /// req[0] = 80
+    /// req[1] = 79
+    /// req[2] = 83
+    /// req[3] = 84
+    /// HTTPMethod.parse(req, offset: 0, length: 4) == HTTPMethod.post
+    /// ```
     pub fun parse(_ buffer: Span<u8>, offset: usize, length n: usize) -> u8
     spec {
         effects no_alloc, no_recursion

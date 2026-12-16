@@ -3,9 +3,9 @@ internal import Foundation
 
 @Page(parent: ApiIndexPage.self)
 struct ApiModulePage: DynamicPage {
-    @Environment(\.route) private var routeContext
-    @Environment(\.rootDirectory) private var assetsRoot
-    @Store(ApiIndexStore.self) private var api
+    @Environment(\.route) var routeContext
+    @Environment(\.rootDirectory) var assetsRoot
+    @Store(ApiIndexStore.self) var api
 
     let module: ApiModule
 
@@ -14,7 +14,7 @@ struct ApiModulePage: DynamicPage {
     var metadata: PageMetadata {
         PageMetadata(
             title: "\(module.shortName) · al API",
-            description: module.summary.isEmpty ? "API reference for \(module.name)." : module.summary
+            description: module.plainSummary.isEmpty ? "API reference for \(module.name)." : module.plainSummary
         )
     }
 
@@ -36,10 +36,18 @@ struct ApiModulePage: DynamicPage {
 
         DocsLayout(showSidebar: true) {
             div(classes: .class(DocsTheme.docsPageHead)) {
-                span(module.category, classes: .class(DocsTheme.docsEyebrow))
+                span(ApiModule.displayTitle(forArea: module.areaKey), classes: .class(DocsTheme.docsEyebrow))
                 h1(module.name)
                 if !module.summary.isEmpty {
-                    p(module.summary).class(DocsTheme.docsLede)
+                    let resolved = resolveWikiLinks(module.summary)
+                    let ledeHTML = MarkdownHTMLRenderer.render(
+                        resolved,
+                        siteHost: routeContext.siteHost,
+                        assetsRoot: assetsRoot
+                    )
+                    div(classes: [DocsTheme.docsLede, DocsTheme.docsProse]) {
+                        rawHTML(ledeHTML.html, markdownFallback: resolved)
+                    }
                 }
                 div(classes: .class(DocsTheme.docsMetaRow)) {
                     span(
@@ -50,6 +58,37 @@ struct ApiModulePage: DynamicPage {
                     )
                     span("std/\(module.relativeFile)", classes: .class(DocsTheme.docsBadge))
                     span("\(publicSyms.count) public symbols", classes: .class(DocsTheme.docsBadge))
+                    if module.docExampleCount > 0 {
+                        span(
+                            "\(module.docExampleCount) verified \(module.docExampleCount == 1 ? "example" : "examples")",
+                            classes: [DocsTheme.docsBadge, DocsTheme.docsBadgeProven]
+                        )
+                    }
+                }
+                if publicSyms.count >= 4 {
+                    div(classes: .class(DocsTheme.docsMetaRow)) {
+                        span("Jump to:", classes: .class(DocsTheme.docsCardMeta))
+                        if !types.isEmpty {
+                            a("Types (\(types.count))", href: "#sec-types", classes: .class(DocsTheme.docsBadge))
+                        }
+                        if !constants.isEmpty {
+                            a(
+                                "Constants (\(constants.count))",
+                                href: "#sec-constants",
+                                classes: .class(DocsTheme.docsBadge)
+                            )
+                        }
+                        if !callables.isEmpty {
+                            a(
+                                "Functions & Methods (\(callables.count))",
+                                href: "#sec-callables",
+                                classes: .class(DocsTheme.docsBadge)
+                            )
+                        }
+                        if !others.isEmpty {
+                            a("Other (\(others.count))", href: "#sec-others", classes: .class(DocsTheme.docsBadge))
+                        }
+                    }
                 }
             }
 
@@ -72,16 +111,21 @@ struct ApiModulePage: DynamicPage {
             }
 
             if !types.isEmpty {
-                symbolSection(title: "Types", symbols: types, anchors: uniqueAnchors)
+                symbolSection(id: "sec-types", title: "Types", symbols: types, anchors: uniqueAnchors)
             }
             if !constants.isEmpty {
-                symbolSection(title: "Constants", symbols: constants, anchors: uniqueAnchors)
+                symbolSection(id: "sec-constants", title: "Constants", symbols: constants, anchors: uniqueAnchors)
             }
             if !callables.isEmpty {
-                symbolSection(title: "Functions & Methods", symbols: callables, anchors: uniqueAnchors)
+                symbolSection(
+                    id: "sec-callables",
+                    title: "Functions & Methods",
+                    symbols: callables,
+                    anchors: uniqueAnchors
+                )
             }
             if !others.isEmpty {
-                symbolSection(title: "Other Declarations", symbols: others, anchors: uniqueAnchors)
+                symbolSection(id: "sec-others", title: "Other Declarations", symbols: others, anchors: uniqueAnchors)
             }
         }
     }
@@ -98,8 +142,13 @@ struct ApiModulePage: DynamicPage {
         return out
     }
 
-    private func symbolSection(title: String, symbols: [ApiSymbol], anchors: [String: String]) -> HTMLFlow {
-        section(classes: .class(DocsTheme.docsSection)) {
+    private func symbolSection(
+        id sectionID: String,
+        title: String,
+        symbols: [ApiSymbol],
+        anchors: [String: String]
+    ) -> HTMLFlow {
+        section(id: sectionID, classes: .class(DocsTheme.docsSection)) {
             h2(title)
             for sym in symbols {
                 let key = "\(sym.id)#\(sym.line)#\(sym.signature)"
@@ -124,136 +173,6 @@ struct ApiModulePage: DynamicPage {
             if let spec = sym.specSummary { p("spec: \(spec)").class(DocsTheme.docsCardMeta) }
             symbolDocBody(sym)
             symbolMembersAndLinks(sym)
-        }
-    }
-
-    private func resolveWikiLinks(_ source: String) -> String {
-        guard source.contains("[[") else { return source }
-        var out = ""
-        out.reserveCapacity(source.count + 32)
-        var i = source.startIndex
-        while i < source.endIndex {
-            if source[i] == "[",
-                let next = source.index(i, offsetBy: 1, limitedBy: source.endIndex),
-                next < source.endIndex, source[next] == "["
-            {
-                let startName = source.index(after: next)
-                if let close = source[startName...].range(of: "]]") {
-                    let symName = String(source[startName ..< close.lowerBound])
-                    if !symName.isEmpty, !symName.contains("\n"), let target = api.symbolLookup[symName] {
-                        let href = "\(routeContext.href(ApiModuleRoute(slug: target.moduleSlug)))#\(target.anchor)"
-                        out += "[`\(symName)`](\(href))"
-                    } else {
-                        out += "`\(symName)`"
-                    }
-                    i = close.upperBound
-                    continue
-                }
-            }
-            out.append(source[i])
-            i = source.index(after: i)
-        }
-        return out
-    }
-
-    private func symbolDocBody(_ sym: ApiSymbol) -> HTMLFlow {
-        HTMLFlow {
-            if !sym.doc.summary.isEmpty {
-                let resolved = resolveWikiLinks(sym.doc.summary)
-                let summaryHTML = MarkdownHTMLRenderer.render(
-                    resolved,
-                    siteHost: routeContext.siteHost,
-                    assetsRoot: assetsRoot
-                )
-                div(classes: .class(DocsTheme.docsProse)) {
-                    rawHTML(summaryHTML.html, markdownFallback: resolved)
-                }
-            }
-            if !sym.doc.discussion.isEmpty {
-                let resolved = resolveWikiLinks(sym.doc.discussion)
-                let discHTML = MarkdownHTMLRenderer.render(
-                    resolved,
-                    siteHost: routeContext.siteHost,
-                    assetsRoot: assetsRoot
-                )
-                div(classes: .class(DocsTheme.docsProse)) {
-                    rawHTML(discHTML.html, markdownFallback: resolved)
-                }
-            }
-            if !sym.doc.params.isEmpty {
-                h4("Parameters")
-                ul {
-                    for param in sym.doc.params {
-                        li {
-                            code(param.name)
-                            " — \(param.description)"
-                        }
-                    }
-                }
-            }
-            if let ret = sym.doc.returns {
-                p {
-                    strong("Returns: ")
-                    ret
-                }
-            }
-            if let thr = sym.doc.throwsDoc {
-                p {
-                    strong("Throws: ")
-                    thr
-                }
-            }
-        }
-    }
-
-    private func symbolMembersAndLinks(_ sym: ApiSymbol) -> HTMLFlow {
-        HTMLFlow {
-            if !sym.members.isEmpty {
-                h4("Members")
-                table(classes: .class(DocsTheme.docsMemberTable)) {
-                    thead {
-                        tr {
-                            th { "Kind" }
-                            th { "Declaration" }
-                            th { "Summary" }
-                        }
-                    }
-                    tbody {
-                        for m in sym.members {
-                            tr {
-                                td { m.kind }
-                                td { code(m.signature) }
-                                td {
-                                    if let sum = m.summary, !sum.isEmpty {
-                                        let resolved = resolveWikiLinks(sum)
-                                        let html = MarkdownHTMLRenderer.render(
-                                            resolved,
-                                            siteHost: routeContext.siteHost,
-                                            assetsRoot: assetsRoot
-                                        )
-                                        rawHTML(html.html, markdownFallback: resolved)
-                                    } else {
-                                        "—"
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            if !sym.doc.seeAlso.isEmpty {
-                div(classes: .class(DocsTheme.docsMetaRow)) {
-                    span("See also:", classes: .class(DocsTheme.docsCardMeta))
-                    for name in sym.doc.seeAlso {
-                        if let target = api.symbolLookup[name] {
-                            let href = "\(routeContext.href(ApiModuleRoute(slug: target.moduleSlug)))#\(target.anchor)"
-                            a(name, href: href, classes: .class(DocsTheme.docsBadge))
-                        } else {
-                            span(name, classes: .class(DocsTheme.docsBadge))
-                        }
-                    }
-                }
-            }
         }
     }
 }

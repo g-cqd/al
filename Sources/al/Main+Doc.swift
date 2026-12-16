@@ -94,6 +94,11 @@ extension AlCLI {
             writeStderr("doc error [missing_summary] \(v.filePath):\(v.line): \(v.message)\n")
             failed = true
         }
+        let brokenLinks = AlDocAuditor.findBrokenLinks(in: graph)
+        for v in brokenLinks {
+            writeStderr("doc error [broken_link] \(v.filePath):\(v.line): \(v.message)\n")
+            failed = true
+        }
         let rootURL = URL(fileURLWithPath: rootPath).standardizedFileURL
         var isDir: ObjCBool = false
         let rootIsDir = FileManager.default.fileExists(atPath: rootURL.path, isDirectory: &isDir) && isDir.boolValue
@@ -112,10 +117,12 @@ extension AlCLI {
             }
         }
         if !failed {
-            print("doc check ok: 0 missing summaries in enforced dirs, \(exTotal)/\(exTotal) doc examples passed")
+            print(
+                "doc check ok: 0 missing summaries in enforced dirs, 0 broken links, \(exTotal)/\(exTotal) doc examples passed"
+            )
         } else {
             writeStderr(
-                "doc check failed: \(missing.count) missing summary(ies), \(exFailed)/\(exTotal) example(s) failed\n"
+                "doc check failed: \(missing.count) missing summary(ies), \(brokenLinks.count) broken link(s), \(exFailed)/\(exTotal) example(s) failed\n"
             )
         }
         return failed

@@ -43,6 +43,12 @@ pub struct CivilDate: Comparable, Hashable {
     }
 
     /// `true` for Gregorian leap years (divisible by 4, except centuries not divisible by 400).
+    ///
+    /// ```al
+    /// let d: CivilDate = CivilDate(year: 2024, month: 2, day: 29)
+    /// let roundTrip: CivilDate = CivilDate(days: d.toDays())
+    /// CivilDate.isLeapYear(2024) && !CivilDate.isLeapYear(1900) && d.isValid() && roundTrip == d
+    /// ```
     pub fun isLeapYear(_ year: i64) -> bool
     spec {
         effects no_alloc, no_recursion

@@ -347,4 +347,48 @@ struct AlDocMemberTests {
         let handshake = try #require(mod.symbols.first { $0.qualifiedName == "Handshake" })
         #expect(handshake.members.map(\.summary) == ["Moves from start to active.", nil])
     }
+
+    @Test("AlDoc indexes member symbol targets (Enum.case, Struct.field) and AlDocAuditor flags broken wiki/@see links")
+    func docIndexerMemberLookupAndBrokenLinkAudit() throws {
+        let tmpDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("al-doc-links-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+        try """
+        mod demo.links
+
+        /// Error enum with documented cases.
+        pub enum ParseError {
+            /// Unexpected end of input.
+            case unexpectedEOF
+        }
+
+        /// Parses input, throwing [[ParseError.unexpectedEOF]] on truncation.
+        ///
+        /// Code spans like `[[notALink]]` and fenced blocks are ignored:
+        /// ```al
+        /// let ok: bool = true // [[alsoIgnored]]
+        /// ok
+        /// ```
+        ///
+        /// @throws ParseError [[ParseError.unexpectedEOF]] when empty.
+        /// @see ParseError
+        pub fun parseValid() -> bool { true }
+
+        /// References [[MissingType.nope]] and broken see-also.
+        ///
+        /// @see DoesNotExist
+        pub fun parseBroken() -> bool { false }
+        """
+        .write(to: tmpDir.appendingPathComponent("links.al"), atomically: true, encoding: .utf8)
+
+        let graph = AlDocIndexer.index(rootPath: tmpDir.path, title: "Link Docs")
+        #expect(graph.symbolLookup["ParseError.unexpectedEOF"] != nil)
+
+        let broken = AlDocAuditor.findBrokenLinks(in: graph)
+        #expect(broken.count == 2, "Expected exactly 2 broken links, got: \(broken)")
+        #expect(broken.contains { $0.message.contains("MissingType.nope") })
+        #expect(broken.contains { $0.message.contains("DoesNotExist") })
+    }
 }

@@ -203,6 +203,101 @@ public enum AlDocAuditor {
         return violations
     }
 
+    /// Returns every broken `[[Symbol]]` wiki-link or `@see` target in public symbol docs across `graph`.
+    /// Ignores `[[...]]` inside fenced code blocks and inline backtick code spans.
+    public static func findBrokenLinks(in graph: AlDocGraph) -> [AlDocAuditViolation] {
+        var violations: [AlDocAuditViolation] = []
+        for mod in graph.modules {
+            for target in extractWikiLinkTargets(from: mod.summary) where graph.symbolLookup[target] == nil {
+                violations.append(
+                    AlDocAuditViolation(
+                        filePath: mod.relativeFile,
+                        line: 1,
+                        qualifiedName: mod.name,
+                        message: "broken wiki-link '[[\(target)]]' in module summary of '\(mod.name)'"
+                    )
+                )
+            }
+            for sym in mod.symbols where sym.visibility == "public" {
+                for target in sym.doc.seeAlso where graph.symbolLookup[target] == nil {
+                    violations.append(
+                        AlDocAuditViolation(
+                            filePath: mod.relativeFile,
+                            line: sym.line,
+                            qualifiedName: sym.qualifiedName,
+                            message: "broken @see target '\(target)' on '\(sym.qualifiedName)'"
+                        )
+                    )
+                }
+                var texts: [String] = [sym.doc.summary, sym.doc.discussion]
+                texts.append(contentsOf: sym.doc.params.map(\.description))
+                if let ret = sym.doc.returns { texts.append(ret) }
+                texts.append(contentsOf: sym.doc.throwsList.map(\.description))
+                texts.append(contentsOf: sym.doc.notes)
+                texts.append(contentsOf: sym.doc.warnings)
+                texts.append(contentsOf: sym.members.compactMap(\.summary))
+                for text in texts {
+                    for target in extractWikiLinkTargets(from: text) where graph.symbolLookup[target] == nil {
+                        violations.append(
+                            AlDocAuditViolation(
+                                filePath: mod.relativeFile,
+                                line: sym.line,
+                                qualifiedName: sym.qualifiedName,
+                                message: "broken wiki-link '[[\(target)]]' on '\(sym.qualifiedName)'"
+                            )
+                        )
+                    }
+                }
+            }
+        }
+        return violations
+    }
+
+    /// Extracts all `[[Symbol]]` targets from Markdown prose, skipping fenced code blocks and inline code spans.
+    public static func extractWikiLinkTargets(from markdown: String) -> [String] {
+        guard markdown.contains("[[") else { return [] }
+        var targets: [String] = []
+        var inFence = false
+        for rawLine in markdown.split(separator: "\n", omittingEmptySubsequences: false) {
+            let trimmed = rawLine.drop(while: { $0 == " " || $0 == "\t" })
+            if trimmed.hasPrefix("```") {
+                inFence.toggle()
+                continue
+            }
+            if inFence { continue }
+            extractInlineWikiLinks(in: String(rawLine), into: &targets)
+        }
+        return targets
+    }
+
+    private static func extractInlineWikiLinks(in line: String, into targets: inout [String]) {
+        var inInlineCode = false
+        var i = line.startIndex
+        while i < line.endIndex {
+            let ch = line[i]
+            if ch == "`" {
+                inInlineCode.toggle()
+                i = line.index(after: i)
+                continue
+            }
+            if !inInlineCode, ch == "[",
+                let next = line.index(i, offsetBy: 1, limitedBy: line.endIndex),
+                next < line.endIndex, line[next] == "["
+            {
+                let startName = line.index(after: next)
+                if let close = line[startName...].range(of: "]]") {
+                    let symName = String(line[startName ..< close.lowerBound])
+                    if !symName.isEmpty && !symName.contains("`") {
+                        targets.append(symName)
+                    }
+                    i = close.upperBound
+                    continue
+                }
+            }
+            i = line.index(after: i)
+        }
+    }
+
     private static func isDocEnforced(for fileURL: URL, stopAt boundaryURL: URL) -> Bool {
         var dirs: [URL] = []
         var cur = fileURL.deletingLastPathComponent().standardizedFileURL

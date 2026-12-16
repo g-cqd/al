@@ -216,6 +216,14 @@ public enum AlDocIndexer {
                 if sym.owner == nil, symbolLookup[sym.name] == nil {
                     symbolLookup[sym.name] = target
                 }
+                for member in sym.members {
+                    if let memberName = extractMemberIdentifier(from: member) {
+                        let qualifiedMember = "\(sym.qualifiedName).\(memberName)"
+                        if symbolLookup[qualifiedMember] == nil {
+                            symbolLookup[qualifiedMember] = target
+                        }
+                    }
+                }
             }
             rawModules.append(
                 RawModuleEntry(
@@ -242,6 +250,32 @@ public enum AlDocIndexer {
 
         let modules = buildModules(rawModules: rawModules, refsByTarget: refsByTarget)
         return AlDocGraph(rootTitle: title, modules: modules, symbolLookup: symbolLookup)
+    }
+
+    private static func extractMemberIdentifier(from member: AlDocMemberDetail) -> String? {
+        let sig = member.signature.trimmingCharacters(in: .whitespaces)
+        switch member.kind {
+            case "case":
+                guard sig.hasPrefix("case ") else { return nil }
+                let rest = sig.dropFirst("case ".count)
+                let name = rest.prefix { $0.isLetter || $0.isNumber || $0 == "_" }
+                return name.isEmpty ? nil : String(name)
+            case "field":
+                let tokens = sig.split(separator: " ")
+                for (idx, tok) in tokens.enumerated() where (tok == "let" || tok == "var") && idx + 1 < tokens.count {
+                    let raw = tokens[idx + 1]
+                    let name = raw.prefix { $0.isLetter || $0.isNumber || $0 == "_" }
+                    if !name.isEmpty { return String(name) }
+                }
+                return nil
+            case "requirement":
+                guard let funRange = sig.range(of: "fun ") else { return nil }
+                let rest = sig[funRange.upperBound...]
+                let name = rest.prefix { $0.isLetter || $0.isNumber || $0 == "_" }
+                return name.isEmpty ? nil : String(name)
+            default:
+                return nil
+        }
     }
 
     private static func buildModules(

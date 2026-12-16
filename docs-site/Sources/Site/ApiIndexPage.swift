@@ -19,24 +19,34 @@ struct ApiIndexPage: Page {
                 span("Standard Library & Compiler Intrinsics", classes: .class(DocsTheme.docsEyebrow))
                 h1("API Reference")
                 p(
-                    "\(api.modules.count) modules · \(api.totalPublicSymbols) public symbols · \(api.provenSymbols) formally proven with FormalSAT / IC3."
+                    "\(api.modules.count) modules · \(api.totalPublicSymbols) public symbols · \(api.provenSymbols) formally proven · \(api.totalDocExamples) verified runnable examples."
                 )
                 .class(DocsTheme.docsLede)
+                div(classes: .class(DocsTheme.docsMetaRow)) {
+                    for group in categories {
+                        a(
+                            "\(group.title) (\(group.modules.count))",
+                            href: "#\(group.anchorID)",
+                            classes: .class(DocsTheme.docsBadge)
+                        )
+                    }
+                }
             }
 
             for group in categories {
-                section(classes: .class(DocsTheme.docsSection)) {
+                section(id: group.anchorID, classes: .class(DocsTheme.docsSection)) {
                     h2("\(group.title) (\(group.modules.count))")
                     div(classes: .class(DocsTheme.docsGrid)) {
                         for mod in group.modules {
                             SiteLink(to: ApiModuleRoute(slug: mod.slug), classes: .class(DocsTheme.docsCard)) {
                                 span(mod.policy, classes: .class(DocsTheme.docsCardEyebrow))
                                 span(mod.shortName, classes: .class(DocsTheme.docsCardTitle))
-                                if !mod.summary.isEmpty {
-                                    span(mod.summary, classes: .class(DocsTheme.docsCardSummary))
+                                if !mod.plainSummary.isEmpty {
+                                    span(mod.plainSummary, classes: .class(DocsTheme.docsCardSummary))
                                 }
+                                let exSuffix = mod.docExampleCount > 0 ? " · \(mod.docExampleCount) ex" : ""
                                 span(
-                                    "\(mod.publicSymbols.count) public symbols · std/\(mod.relativeFile)",
+                                    "\(mod.publicSymbols.count) symbols\(exSuffix) · std/\(mod.relativeFile)",
                                     classes: .class(DocsTheme.docsCardMeta)
                                 )
                             }

@@ -41,6 +41,10 @@ pub struct Assert {
 
     /// Checks whether `value` lies within the closed interval `[lo, hi]`.
     ///
+    /// ```al
+    /// Assert.equalsI32(42, 42) && Assert.inRange(5, from: 0, to: 10) && !Assert.inRange(11, from: 0, to: 10)
+    /// ```
+    ///
     /// @param value Value to check.
     /// @param lo Inclusive lower bound (`lo <= hi`).
     /// @param hi Inclusive upper bound.

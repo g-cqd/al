@@ -148,9 +148,24 @@ pub struct InMemoryFileSystem: FileSystem {
         InMemoryFileSystem(openCount: 0, bytesWritten: 0, injectedErrno: 0)
     }
 
-    /// Arms a one-shot POSIX `errno` fault thrown by the next [[InMemoryFileSystem.record_write]].
+    /// Arms a one-shot POSIX `errno` fault thrown by the next [[InMemoryFileSystem.recordWrite]].
     ///
-    /// @param errno_code POSIX `errno` integer to surface via `IOError.permission_denied`.
+    /// ```al
+    /// var fs: InMemoryFileSystem = InMemoryFileSystem()
+    /// fs.injectFailure(errnoCode: 13)
+    /// let code: i32 = do {
+    ///     try fs.recordWrite(16)
+    ///     0
+    /// } catch err {
+    ///     switch err {
+    ///         case .permissionDenied(c) { c }
+    ///         default { -1 }
+    ///     }
+    /// }
+    /// code == 13 && InMemoryFileSystem.isInMemory()
+    /// ```
+    ///
+    /// @param errnoCode POSIX `errno` integer to surface via [[IOError.permissionDenied]].
     pub fun injectFailure(mut self, errnoCode: i32) {
         self.injectedErrno = errnoCode
     }

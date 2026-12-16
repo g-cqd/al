@@ -21,6 +21,13 @@ pub struct RFC3339 {
     spec { ensures result == 253402300799 } { 253402300799 }
 
     /// Writes `seconds` as `YYYY-MM-DDTHH:MM:SSZ` (20 bytes) at `output[position..]`; returns 20.
+    ///
+    /// ```al
+    /// var buf: Span<u8> = Span<u8>(capacity: 20)
+    /// let n: usize = RFC3339.format(1700000000, mut buf, at: 0)
+    /// let parsed: i64 = do { try RFC3339.parse(buf, length: n) } catch _ { -1 }
+    /// n == 20 && parsed == 1700000000
+    /// ```
     pub fun format(_ seconds: i64, mut output: Span<u8>, at position: usize) -> usize
     spec {
         effects no_alloc, no_recursion

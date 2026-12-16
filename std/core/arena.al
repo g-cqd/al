@@ -66,6 +66,13 @@ pub struct BumpArena: ExpressibleByIntegerLiteral {
     }
 
     /// Allocates `words` (cache-line aligned) and returns the starting word offset, or `self.capacity_words` if full.
+    ///
+    /// ```al
+    /// var arena: BumpArena = BumpArena(capacity: 32)
+    /// let off0: usize = arena.alloc(words: 5)
+    /// let off1: usize = arena.alloc(words: 3)
+    /// off0 == 0 && off1 == 8
+    /// ```
     pub fun alloc(mut self, words: usize) -> usize
     spec {
         requires self.cursor <= self.capacityWords

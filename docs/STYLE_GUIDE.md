@@ -1,8 +1,8 @@
 # Official `al` Style Guide & `al-style` Reference
 
-This document defines the **canonical, idiomatic style** for all `al` code across `stdlib/`, `bootstrap/`, `examples/`, and user packages — enforced uniformly by the pure-`al` **`al-style`** formatter and linter (`al style` / `al format`).
+This document defines the **canonical, idiomatic style** for all `al` code across `std/`, `bootstrap/`, `examples/`, and user packages — enforced uniformly by the pure-`al` **`al-style`** formatter and linter (`al style` / `al format`).
 
-All formatting and linting engines (`bootstrap/lint/{format_helpers,style_directives,formatter,style_config,style_linter}.al`) are written in `proven` pure `al` (zero heap allocation, zero recursion, 100% FormalSAT verified) and share one `.al-style.toml` schema so formatting and linting never disagree.
+All formatting and linting engines (`bootstrap/lint/{format_helpers,format_semi,style_directives,formatter,style_config,style_linter}.al`) are written in `proven` pure `al` (zero heap allocation, zero recursion, 100% FormalSAT verified) and share one `.al-style.toml` schema so formatting and linting never disagree.
 
 ---
 
@@ -42,7 +42,7 @@ cyclomatic_complexity = 12
 nesting = 4
 max_parameters = 6
 check_indentation = true
-require_public_docs = false  # true in stdlib/.al-style.toml
+require_public_docs = false  # true in std/.al-style.toml
 strict = false
 ```
 
@@ -81,8 +81,18 @@ strict = false
   - Exported C-ABI entry points (`al_*` in bootstrap/C-interop layers) should keep a thin, cleanly formatted `al` wrapper delegating to an idiomatic `UpperCamelCase.lowerCamelCase` implementation (e.g. `pub fun al_format_source(...) -> usize { AlFormatter.formatSource(...) }`).
   - Group `native fun` declarations together at the top of the module right after `use` imports with explicit parameter labels (`_`) and exact fixed-width C types (`i32`, `i64`, `u64`, `usize`, `Str`).
 
-### Documentation & `TODO` / `FIXME`
-- **`///` doc comments** are required on all `pub` declarations in `stdlib/` (configured via `stdlib/.al-style.toml`) and recommended everywhere else.
+### Constants (`pub static let`)
+- Prefer `pub static let name: T = <expr>` for compile-time constants on types rather than zero-argument getter functions (`pub fun name() -> T { ... }`). `AlDoc` and `AlLSP` surface them as `.constant` entries with their values and types, and LLVM/C11 fold them directly at call sites.
+
+### Documentation, Wiki-Links & Runnable Examples (`al doc`)
+- **`///` doc comments** are required on all `pub` declarations in `std/` (configured via `std/.al-style.toml` and enforced by `al doc std --check`) and recommended everywhere else.
+- Document struct/actor fields, enum cases, and protocol requirements with `///` directly above each member — `AlDoc` attaches member summaries to the owning type's member table without inheriting type docs.
+- Use structured tags where helpful: `@param name description`, `@returns description`, `@throws ErrorType description`, `@see QualifiedName`, `@note ...`, and `@warning ...`.
+- Cross-link types, methods, constants, fields, and enum cases with **`[[Symbol]]`** (e.g. `[[CheckedMath.divide]]` or `[[MathError.divisionByZero]]`). `al doc <dir> --check` fails on any broken `[[Symbol]]` or `@see` reference.
+- Embed **runnable doc examples** in fenced ` ```al ` blocks inside `///` comments. Both `al test` and `al doc <dir> --check` type-check (under `safe` policy) and execute every ` ```al ` block natively:
+  - ` ```al ` — type-checked and executed (trailing `bool` expression must evaluate to `true`).
+  - ` ```al no-run ` — type-checked only (for I/O, GPU, or non-deterministic snippets).
+  - ` ```al ignore ` — skipped by the doc runner (prose/pseudocode only).
 - **`TODO` / `FIXME`** comments emit a `todo_comment` warning so unfinished work is never silently forgotten.
 
 ---

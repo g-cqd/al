@@ -4,6 +4,18 @@ mod al.std.platform.gpu.kernels
 /// Scalar reference specifications for Apple Silicon Metal compute kernels.
 pub struct GPUKernels {
     /// Elementwise `u32` vector addition (`out[i] = a[i] +% b[i]`).
+    ///
+    /// ```al
+    /// var a: Span<u32> = Span<u32>(capacity: 2)
+    /// var b: Span<u32> = Span<u32>(capacity: 2)
+    /// var out: Span<u32> = Span<u32>(capacity: 2)
+    /// a[0] = 3
+    /// a[1] = 7
+    /// b[0] = 4
+    /// b[1] = 8
+    /// GPUKernels.vectorAddU32(a, b, mut out)
+    /// out[0] == 7 && out[1] == 15
+    /// ```
     target(scalar)
     pub fun vectorAddU32(_ a: Span<u32>, _ b: Span<u32>, mut out: Span<u32>)
     spec {

@@ -6,13 +6,37 @@ struct ApiDocParam: Sendable, Decodable {
     let description: String
 }
 
+struct ApiDocThrows: Sendable, Decodable {
+    let typeName: String
+    let description: String
+}
+
 struct ApiDocComment: Sendable, Decodable {
     let summary: String
     let discussion: String
     let params: [ApiDocParam]
     let returns: String?
-    let throwsDoc: String?
+    let throwsList: [ApiDocThrows]?
     let seeAlso: [String]
+    let notes: [String]?
+    let warnings: [String]?
+
+    var throwsEntries: [ApiDocThrows] { throwsList ?? [] }
+    var noteEntries: [String] { notes ?? [] }
+    var warningEntries: [String] { warnings ?? [] }
+
+    var docExampleCount: Int {
+        var count = 0
+        for rawLine in discussion.split(separator: "\n", omittingEmptySubsequences: false) {
+            let trimmed = rawLine.drop(while: { $0 == " " || $0 == "\t" })
+            if trimmed == "```al" || trimmed.hasPrefix("```al ") {
+                if !trimmed.contains("ignore") {
+                    count += 1
+                }
+            }
+        }
+        return count
+    }
 }
 
 struct ApiMemberDetail: Sendable, Decodable {
@@ -85,14 +109,56 @@ struct ApiModule: Sendable, Decodable {
         }
         return category.lowercased()
     }
+
+    var docExampleCount: Int {
+        publicSymbols.reduce(0) { $0 + $1.doc.docExampleCount }
+    }
+
+    /// Plain-text summary with inline Markdown tokens (`**`, `` ` ``, `[[...]]`) stripped for card excerpts and `<meta>`.
+    var plainSummary: String {
+        summary
+            .replacingOccurrences(of: "[[", with: "")
+            .replacingOccurrences(of: "]]", with: "")
+            .replacingOccurrences(of: "**", with: "")
+            .replacingOccurrences(of: "`", with: "")
+    }
+
+    static func displayTitle(forArea key: String) -> String {
+        switch key.lowercased() {
+            case "core": "Core"
+            case "collections": "Collections"
+            case "concurrency": "Concurrency"
+            case "crypto": "Cryptography"
+            case "graphics": "Graphics"
+            case "http": "HTTP"
+            case "intrinsics": "Compiler Intrinsics"
+            case "io": "I/O"
+            case "math": "Math"
+            case "net": "Networking"
+            case "platform": "Platform"
+            case "reactive": "Reactive"
+            case "testing": "Testing"
+            case "text": "Text & Markup"
+            case "time": "Time"
+            case "ui": "UI"
+            default: key.capitalized
+        }
+    }
 }
 
 struct ApiCategoryGroup: Sendable {
+    let key: String
     let title: String
     let modules: [ApiModule]
 
+    var anchorID: String { "area-\(key)" }
+
     var symbolCount: Int {
         modules.reduce(0) { $0 + $1.publicSymbols.count }
+    }
+
+    var docExampleCount: Int {
+        modules.reduce(0) { $0 + $1.docExampleCount }
     }
 }
 
@@ -107,6 +173,10 @@ struct ApiGraph: Sendable, Decodable {
         modules.reduce(0) { $0 + $1.publicSymbols.count }
     }
 
+    var totalDocExamples: Int {
+        modules.reduce(0) { $0 + $1.docExampleCount }
+    }
+
     var provenSymbols: Int {
         modules.reduce(0) { sum, mod in
             sum
@@ -119,15 +189,19 @@ struct ApiGraph: Sendable, Decodable {
     }
 
     var groupedCategories: [ApiCategoryGroup] {
-        var byCategory: [String: [ApiModule]] = [:]
+        var byKey: [String: [ApiModule]] = [:]
         for mod in modules {
-            let label = mod.category.isEmpty ? mod.areaKey.capitalized : mod.category
-            byCategory[label, default: []].append(mod)
+            let key = (mod.category.isEmpty ? mod.areaKey : mod.category).lowercased()
+            byKey[key, default: []].append(mod)
         }
-        return byCategory.keys.sorted()
-            .map { title in
-                let sortedMods = (byCategory[title] ?? []).sorted { $0.shortName < $1.shortName }
-                return ApiCategoryGroup(title: title, modules: sortedMods)
+        return byKey.keys.sorted()
+            .map { key in
+                let sortedMods = (byKey[key] ?? []).sorted { $0.shortName < $1.shortName }
+                return ApiCategoryGroup(
+                    key: key,
+                    title: ApiModule.displayTitle(forArea: key),
+                    modules: sortedMods
+                )
             }
     }
 }

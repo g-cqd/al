@@ -31,6 +31,18 @@ pub struct ConstantTime {
     }
 
     /// Plain-span constant-time comparison wrapper for verified tags.
+    ///
+    /// ```al
+    /// var a: Span<u8> = Span<u8>(capacity: 4)
+    /// var b: Span<u8> = Span<u8>(capacity: 4)
+    /// for i in 0..4 {
+    ///     a[i] = (i as u8) +% 1
+    ///     b[i] = (i as u8) +% 1
+    /// }
+    /// let same: bool = ConstantTime.equalBytes(a, b)
+    /// b[3] = 99
+    /// same && !ConstantTime.equalBytes(a, b)
+    /// ```
     pub fun equalBytes(_ a: Span<u8>, _ b: Span<u8>) -> bool
     spec {
         effects  constant_time

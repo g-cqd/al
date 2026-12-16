@@ -38,6 +38,12 @@ pub struct ReadMask {
     }
 
     /// Returns `true` iff the view subtree MUST re-evaluate because at least one field it reads was dirtied.
+    ///
+    /// ```al
+    /// let read: u64 = ReadMask.union(ReadMask.bit(1), ReadMask.bit(4))
+    /// ReadMask.needsUpdate(readMask: read, dirtyMask: ReadMask.bit(4))
+    ///     && ReadMask.canSkipSubtree(readMask: read, dirtyMask: ReadMask.bit(2))
+    /// ```
     pub fun needsUpdate(readMask: u64, dirtyMask: u64) -> bool
     spec {
         effects no_alloc, no_recursion

@@ -38,6 +38,13 @@ pub struct Task<T> {
     var state: u8
 
     /// Transitions a task from `pending (0)` to `running (1)`; terminal states never restart.
+    ///
+    /// ```al
+    /// let running: u8 = Task<u64>.start(0)
+    /// let cancelled: u8 = Task<u64>.cancel(running)
+    /// let stayedCompleted: u8 = Task<u64>.cancel(2)
+    /// running == 1 && cancelled == 3 && stayedCompleted == 2
+    /// ```
     pub fun start(_ state: u8) -> u8
     spec {
         requires state <= 3

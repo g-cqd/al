@@ -35,6 +35,11 @@ pub struct IPv4Address: Comparable, Hashable, ExpressibleByIntegerLiteral {
     }
 
     /// Packs 4 IPv4 octets `a.b.c.d` into host-order `u32`.
+    ///
+    /// ```al
+    /// let lo: u32 = IPv4Address.pack(127, 0, 0, 1)
+    /// lo == IPv4Address.loopback() && IPv4Address.htons(IPv4Address.htons(8080)) == 8080
+    /// ```
     pub fun pack(_ a: u8, _ b: u8, _ c: u8, _ d: u8) -> u32
     spec {
         ensures ((result >> 24) & 0xFF) == (a as u32)

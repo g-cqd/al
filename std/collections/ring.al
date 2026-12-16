@@ -115,6 +115,19 @@ pub struct ByteRing: ExpressibleByIntegerLiteral {
     }
 
     /// Appends up to `length` bytes from `source[0..length)` into `buffer[0..capacity)`. Returns number of bytes written.
+    ///
+    /// ```al
+    /// var ring: ByteRing = ByteRing(capacity: 8)
+    /// var storage: Span<u8> = Span<u8>(capacity: 8)
+    /// var src: Span<u8> = Span<u8>(capacity: 3)
+    /// src[0] = 65
+    /// src[1] = 66
+    /// src[2] = 67
+    /// var dst: Span<u8> = Span<u8>(capacity: 3)
+    /// let wrote: usize = ring.push(mut storage, src, length: 3)
+    /// let read: usize = ring.pop(storage, mut dst, length: 3)
+    /// wrote == 3 && read == 3 && dst[0] == 65 && dst[2] == 67 && ring.count() == 0
+    /// ```
     pub fun push(mut self, mut buffer: Span<u8>, _ source: Span<u8>, length: usize) -> usize
     spec {
         effects no_alloc, no_recursion
