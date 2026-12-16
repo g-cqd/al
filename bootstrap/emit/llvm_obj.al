@@ -241,6 +241,33 @@ pub struct LlvmObjOps {
         LlvmVal(reg: curReg, ty: LlvmTy.userObject())
     }
 
+    /// Emits `ret` of the accumulated imperative `init` `self` object (if `isInit`) or default return value.
+    pub fun emitInitOrDefaultReturn(mut ir: Span<u64>, mut bst: Span<u32>, isInit: bool, initSelf: LlvmVal, expected: LlvmTy) {
+        if bst[3] != 0 { return }
+        if isInit { LlvmBuilder.ret(mut ir, mut bst, LlvmBuilder.load(mut ir, mut bst, initSelf, LlvmTy.userObject()), expected: expected) }
+        else { LlvmBuilder.returnDefault(mut ir, mut bst, expected: expected) }
+    }
+
+    /// Allocates and binds a zero-initialized mutable `self` (`%al_obj`) for imperative `init` bodies (RT-42 HIGH-3).
+    pub fun bindInitSelf(mut ir: Span<u64>, mut bst: Span<u32>, ownerToken: u32, mut lvars: Span<u64>) -> LlvmVal {
+        let slot: LlvmVal = LlvmBuilder.alloca(mut ir, mut bst, LlvmTy.userObject())
+        LlvmBuilder.store(mut ir, mut bst, LlvmObjOps.objectZero(mut ir, mut bst), into: slot, ty: LlvmTy.userObject())
+        var h: u64 = 14_695_981_039_346_656_037
+        h = (h ^ 0x73) *% 1_099_511_628_211
+        h = (h ^ 0x65) *% 1_099_511_628_211
+        h = (h ^ 0x6C) *% 1_099_511_628_211
+        h = (h ^ 0x66) *% 1_099_511_628_211
+        let n: usize = bst[5] as usize
+        let base: usize = n *% 3
+        if base +% 2 < lvars.count {
+            lvars[base] = h
+            lvars[base +% 1] = slot.reg as u64
+            lvars[base +% 2] = (LlvmTy.userObject().id as u64) | ((ownerToken as u64) << 32)
+            bst[5] = (n +% 1) as u32
+        }
+        slot
+    }
+
     /// Emits typed `throw err_val`: records error code & flag, then returns default value.
     pub fun emitThrow(mut ir: Span<u64>, mut bst: Span<u32>, _ errorValue: LlvmVal, returnType: LlvmTy) {
         let e64: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, errorValue, to: LlvmTy.i64())

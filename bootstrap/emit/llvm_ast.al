@@ -396,8 +396,10 @@ pub struct LlvmAstLower {
                 LlvmObjOps.lvarBindSSAOwner(src, tokens, AstArena.nodeToken(ast, pn), LlvmBuilder.parameterSSA(parameterIndex: i as u32, pty), ownerToken: LlvmObjOps.parameterOwnerToken(ast, pn, pty: pty, ownerToken: ownerToken), mut lvars, mut bst)
             }
         }
+        let isInit: bool = (AstArena.nodeAux(ast, functionNode) & 16) != 0
+        let initSelf: LlvmVal = isInit ? LlvmObjOps.bindInitSelf(mut ir, mut bst, ownerToken: ownerToken, mut lvars) : LlvmVal(reg: 0, ty: LlvmTy.voidType())
         LlvmAstLower.lowerBlock(src, tokens, ast, extra, syms, mut lvars, body, tailReturn: !LlvmTy.isEquals(returnType, LlvmTy.voidType()), mut ir, mut bst, mut cpool)
-        if bst[3] == 0 { LlvmBuilder.returnDefault(mut ir, mut bst, expected: returnType) }
+        LlvmObjOps.emitInitOrDefaultReturn(mut ir, mut bst, isInit: isInit, initSelf: initSelf, expected: returnType)
         LlvmAstLower.flushMeta(bst, mut cur)
         if bst.count >= 28 && bst[27] != 0 { LlvmRender.renderStringGlobals(src, tokens, ir, instructionCount: bst[0] as usize, mut out, mut cur) }
         LlvmObjOps.renderFunctionHeader(src, tokens, ast, extra, functionNode: functionNode, ownerToken: ownerToken, pOffset: pOffset, pCount: pCount, returnType: returnType, mut out, mut cur)

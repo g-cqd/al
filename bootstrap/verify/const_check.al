@@ -47,13 +47,19 @@ pub struct ConstCheck {
         0
     }
 
-    private fun isAllowedCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, callNode: u32) -> bool {
+    private fun isAllowedCall(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
+        symCount: u32, ownerTok: u32, callNode: u32
+    ) -> bool {
         let callee: u32 = AstArena.nodeA(ast, callNode)
         if AstArena.nodeKind(ast, callee) != AstKind.ident() { return false }
-        let ti: usize = AstArena.nodeToken(ast, callee) as usize
-        if ti >= tokens.count { return false }
-        let off: usize = tokenOffset(tokens[ti])
-        off < src.count && src[off] >= 65 && src[off] <= 90
+        let ctok: u32 = AstArena.nodeToken(ast, callee)
+        if (ctok as usize) >= tokens.count { return false }
+        if ownerTok != 0xFFFF_FFFF && AstArena.tokenIsWord(src, tokens[ctok as usize], 0x666C6553, len: 4) { return true }
+        let s: u32 = SemaTable.lookup(syms, symbolCount: symCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ctok))
+        if s == 0xFFFF_FFFF { return false }
+        let fl: u32 = SemaTable.symbolFlags(syms, s)
+        fl == 0x20 || fl == 0x80
     }
 
     private fun resolveIdentRefKey(
@@ -91,7 +97,7 @@ pub struct ConstCheck {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, _ ctx: Span<u32>, callNode: u32, targetKey: u64, depth: u32
     ) -> bool {
-        if !ConstCheck.isAllowedCall(src, tokens, ast, callNode: callNode) { return false }
+        if !ConstCheck.isAllowedCall(src, tokens, ast, syms, symCount: ctx[0], ownerTok: ctx[2], callNode: callNode) { return false }
         let argOff: usize = AstArena.nodeB(ast, callNode) as usize
         let argc: usize = AstArena.nodeAux(ast, callNode) as usize
         for i in 0..argc {

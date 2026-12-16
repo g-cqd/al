@@ -143,8 +143,10 @@ pub struct LlvmBinEmit {
                 LlvmObjOps.lvarBindSSAOwner(src, tokens, AstArena.nodeToken(ast, pn), LlvmBuilder.parameterSSA(parameterIndex: i as u32, pty), ownerToken: pOtok, mut lvars, mut bst)
             }
         }
+        let isInit: bool = (AstArena.nodeAux(ast, functionNode) & 16) != 0
+        let initSelf: LlvmVal = isInit ? LlvmObjOps.bindInitSelf(mut ir, mut bst, ownerToken: ownerToken, mut lvars) : LlvmVal(reg: 0, ty: LlvmTy.voidType())
         LlvmAstLower.lowerBlock(src, tokens, ast, extra, syms, mut lvars, body, tailReturn: !LlvmTy.isEquals(returnType, LlvmTy.voidType()), mut ir, mut bst, mut cpool)
-        if bst[3] == 0 { LlvmBuilder.returnDefault(mut ir, mut bst, expected: returnType) }
+        LlvmObjOps.emitInitOrDefaultReturn(mut ir, mut bst, isInit: isInit, initSelf: initSelf, expected: returnType)
         LlvmBinEmit.flushMeta(bst, mut cur)
 
         let emitNameTok: u32 = LlvmBinEmit.emitFunNameToken(src, tokens, ast, extra, functionNode: functionNode, pOffset: pOffset, pCount: pCount)

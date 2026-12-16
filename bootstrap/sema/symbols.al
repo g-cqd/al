@@ -552,10 +552,15 @@ pub struct SemaTable {
         let dKey: u64 = dh != 0 ? dh : 1
         let dSlot: usize = SemaTable.findInsertSlot(syms, dKey, fallbackIndex: symbolState[0] as usize)
         let db: usize = dSlot *% stride
-        if db +% stride <= syms.count && syms[db] == 0 {
-            for w in 0..stride { syms[db +% w] = syms[sbase +% w] }
-            syms[db] = dKey
-            symbolState[0] = symbolState[0] +% 1
+        if db +% stride <= syms.count {
+            if syms[db] == 0 {
+                for w in 0..stride { syms[db +% w] = syms[sbase +% w] }
+                syms[db] = dKey
+                symbolState[0] = symbolState[0] +% 1
+            } else if syms[db] == dKey {
+                // Mark colliding `.name` dot-alias slot ambiguous (bit 40, RT-42 HIGH-2)!
+                syms[db +% 9] = syms[db +% 9] | ((1 as u64) << 40)
+            }
         }
     }
 
@@ -830,6 +835,72 @@ pub struct SemaTable {
         }
     }
 
+    private fun refreshOneStruct(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        stateNode: u32, symCount: u32, mut syms: Span<u64>
+    ) {
+        let stride: usize = SemaTable.symStride(syms)
+        if stride < 10 { return }
+        let stateToken: u32 = AstArena.nodeToken(ast, stateNode)
+        let mOffset: usize = AstArena.nodeA(ast, stateNode) as usize
+        let mCount: usize = AstArena.nodeB(ast, stateNode) as usize
+        var fidx: u32 = 0
+        var wordOff: u32 = 0
+        var packedOffs: u64 = 0
+        var packedWids: u64 = 0
+        for j in 0..mCount {
+            if mOffset +% j >= extra.count { break }
+            let m: u32 = extra[mOffset +% j]
+            if AstArena.nodeKind(ast, m) == AstKind.fieldDeclaration() {
+                let ftn: u32 = AstArena.nodeA(ast, m)
+                let fty: u32 = SemaTable.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: symCount, ftn)
+                let fw: u32 = SemaTable.fieldWordWidth(src, tokens, ast, syms, symCount: symCount, typeNode: ftn, fty: fty)
+                if fidx < 8 {
+                    let sh: u64 = ((fidx *% 8) as u64)
+                    packedOffs = packedOffs | (((wordOff & 0xFF) as u64) << sh)
+                    packedWids = packedWids | (((fw & 0xFF) as u64) << sh)
+                }
+                let fi: u32 = SemaTable.lookup(syms, symbolCount: symCount, SemaTable.qualHash(src, tokens, ownerToken: stateToken, nameToken: AstArena.nodeToken(ast, m)))
+                if fi != 0xFFFF_FFFF {
+                    let fb: usize = (fi as usize) *% stride
+                    if fb +% 5 < syms.count {
+                        let oldM: u64 = syms[fb +% 1]
+                        syms[fb +% 1] = (oldM & 0xFFFF_FFFF_FFFF_00FF) | (((wordOff & 0xFF) as u64) << 8)
+                        syms[fb +% 5] = fw as u64
+                    }
+                }
+                fidx = fidx +% 1
+                wordOff = wordOff +% fw
+            }
+        }
+        let sidx: u32 = SemaTable.lookup(syms, symbolCount: symCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: stateToken))
+        if sidx != 0xFFFF_FFFF {
+            let sb: usize = (sidx as usize) *% stride
+            if sb +% 7 < syms.count {
+                syms[sb +% 5] = wordOff as u64
+                syms[sb +% 6] = packedOffs
+                syms[sb +% 7] = packedWids
+            }
+        }
+    }
+
+    /// Recomputes flattened word offsets & widths for all structs in `moduleRoot` so forward-referenced
+    /// and cross-file nested structs get exact non-overlapping layouts (RT-42 HIGH-1).
+    pub fun refreshStructLayouts(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        moduleRoot: u32, symCount: u32, mut syms: Span<u64>
+    ) {
+        let dOff: usize = AstArena.nodeA(ast, moduleRoot) as usize
+        let dCnt: usize = AstArena.nodeB(ast, moduleRoot) as usize
+        for i in 0..dCnt {
+            if dOff +% i >= extra.count { break }
+            let d: u32 = extra[dOff +% i]
+            if AstArena.nodeKind(ast, d) == AstKind.structDeclaration() {
+                SemaTable.refreshOneStruct(src, tokens, ast, extra, stateNode: d, symCount: symCount, mut syms)
+            }
+        }
+    }
+
     /// Indexes all top-level functions, struct methods/fields, and enum cases in `mod_root` into `syms`.
     /// Returns total registered symbol count (`sym_st[0]`).
     pub fun indexModule(
@@ -858,7 +929,11 @@ pub struct SemaTable {
                 SemaTable.indexEnum(src, tokens, ast, extra, enNode: d, fileIdentifier: fileIdentifier, mut syms, mut symbolState)
             }
         }
-        symbolState.count > 0 ? symbolState[0] : 0
+        let sc: u32 = symbolState.count > 0 ? symbolState[0] : 0
+        for _ in 0..3 {
+            SemaTable.refreshStructLayouts(src, tokens, ast, extra, moduleRoot: moduleRoot, symCount: sc, mut syms)
+        }
+        sc
     }
 
     /// Looks up a symbol by 64-bit qualified hash in O(1) (open-addressed table when `syms.count >= 8192`).
@@ -994,6 +1069,14 @@ pub struct SemaTable {
         if stride < 10 { return false }
         let wordIdx: usize = ((symbolIndex as usize) *% stride) +% 9
         wordIdx < syms.count && ((syms[wordIdx] >> 38) & 1) != 0
+    }
+
+    /// Returns `true` iff a `.name` dot-alias slot had colliding constant declarations from multiple types.
+    pub fun symbolIsAmbiguousDot(_ syms: Span<u64>, _ symbolIndex: u32) -> bool {
+        let stride: usize = SemaTable.symStride(syms)
+        if stride < 10 { return false }
+        let wordIdx: usize = ((symbolIndex as usize) *% stride) +% 9
+        wordIdx < syms.count && ((syms[wordIdx] >> 40) & 1) != 0
     }
 
     /// Returns `true` iff a constant declaration failed static type/clash validation.
