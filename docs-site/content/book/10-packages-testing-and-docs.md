@@ -37,6 +37,7 @@ al pkg sbom .              # Emit a Software Bill of Materials (SBOM)
 Write tests directly inside your module or in dedicated test files. Tests can return `bool` or use `expect` / `require` / `expectTrap` assertions in void test bodies:
 
 ```al
+use al.std.core.error
 use al.std.testing.expect
 
 suite "ring buffer invariants" {

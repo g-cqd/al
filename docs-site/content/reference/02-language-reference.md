@@ -17,7 +17,7 @@ A dense, scannable reference for `al`'s type system, operators, keywords, formal
 | `f32`, `f64` | 4, 8 B | IEEE 754 binary32 / binary64 floating-point numbers |
 | `bool` | 1 B | Boolean (`true` or `false`); required by `if`, `while`, `&&`, `||` |
 | `void` | 0 B | Empty return type (omitted in idiomatic signatures) |
-| `Str` | 16 B | Immutable UTF-8 string slice (`.count` bytes) |
+| `Str` | 16 B | Immutable UTF-8 string slice (compile-time `.count` on string literals; use `Span<u8>` / `String` for dynamic buffers) |
 | `Span<T>` | 16 B | Borrowed contiguous slice `(ptr, count)` with bounds-checked `xs[i]` |
 
 ## Operators
@@ -38,13 +38,13 @@ A dense, scannable reference for `al`'s type system, operators, keywords, formal
 | Group | Keywords |
 | --- | --- |
 | Modules & visibility | `mod`, `use`, `pub`, `private`, `local` |
-| Declarations | `struct`, `linear`, `enum`, `case`, `protocol`, `actor`, `global`, `session`, `fun`, `init`, `typealias`, `native` |
-| Bindings & ownership | `let`, `var`, `static`, `const`, `mut`, `move`, `self`, `Self`, `threadlocal` |
+| Declarations | `struct`, `linear`, `enum`, `linear enum`, `case`, `protocol`, `extend`, `actor`, `global`, `session`, `fun`, `init`, `type`, `native` |
+| Bindings & ownership | `let`, `var`, `static`, `mut`, `move`, `self`, `Self`, `threadlocal` |
 | Control flow | `if`, `else`, `guard`, `for`, `in`, `while`, `limit`, `switch`, `default`, `return`, `break`, `continue`, `defer`, `on_error` |
 | Error handling | `throws`, `throw`, `try`, `do`, `catch` |
 | Concurrency | `async`, `await`, `isolated`, `nonisolated`, `observable` |
 | Policies & verification | `draft`, `safe`, `proven`, `sealed`, `spec`, `requires`, `ensures`, `invariant`, `effects`, `ghost`, `unsafe` |
-| Testing & literals | `suite`, `test`, `true`, `false`, `nil`, `as`, `is`, `where` |
+| Testing & literals | `suite`, `test`, `expect`, `require`, `expectTrap`, `true`, `false`, `nil`, `as`, `is`, `where` |
 
 ## Module Policies
 
@@ -82,8 +82,7 @@ A dense, scannable reference for `al`'s type system, operators, keywords, formal
 
 | Intrinsic / Module | Purpose |
 | --- | --- |
-| `UnsafeRawBuffer` (`alloc`, `free`, `load<T>`, `store<T>`, `stringByte`) | Checked-effect raw memory operations (`effects unsafe`) |
-| `allocateZeroed(count, stride:)` | Zero-initialized heap allocation for `linear struct` backing stores |
+| `UnsafeRawBuffer` (`alloc`, `free`, `load<T>`, `store<T>`, `stringByte`) | Checked-effect raw memory operations (`effects unsafe` / `unsafe { ... }`) |
 | `Simd2<f64>`, `Simd4<f32>`, `Simd16<u8>` (`al.std.intrinsics.simd`) | Portable hardware SIMD lanes (NEON / SSE / AVX / WASM) |
 | `Atomic<T>` (`al.std.concurrency.atomic`) | Hardware atomic load, store, fetch-add, compare-exchange |
 | `ConstantTime` (`al.std.crypto.constant_time`) | Side-channel-free select, compare, and `barrier` zeroization |

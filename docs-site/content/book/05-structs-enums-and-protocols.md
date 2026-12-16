@@ -1,6 +1,6 @@
 ---
 title: "Structs, Enums, and Protocols"
-summary: "Value semantics, mut self, linear and local structs, payload enums, protocols, generics, and typealias."
+summary: "Value semantics, mut self, linear and local structs, payload enums, protocols, generics, and type aliases."
 order: 5
 part: "Language Guide"
 ---
@@ -45,27 +45,26 @@ pub linear struct OwnedBuffer {
 
     pub init(capacity: usize) {
         let cap: usize = capacity == 0 ? 64 : capacity
-        Self(address: allocateZeroed(cap as u64, stride: 1), capacity: cap)
+        let raw: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: cap as u64) }
+        Self(address: raw, capacity: cap)
     }
 
     pub fun release(move self) {
-        if self.address != 0 { UnsafeRawBuffer.free(self.address) }
+        if self.address != 0 {
+            unsafe { UnsafeRawBuffer.free(self.address) }
+        }
     }
 }
 ```
 
 ## Scoped Views (`local struct`)
 
-Use `local struct` for non-escaping stack-bound handles and views (such as arena cursors or borrowed parsers) that must never escape the lexical scope that created them:
+Use `local struct` for non-escaping stack-bound handles and views (such as arena cursors or borrowed parsers) that must never escape the lexical scope that created them. Construct them inline via memberwise initialization (`ByteCursor(data: buf, offset: 0)`):
 
 ```al
 pub local struct ByteCursor {
-    let data: Span<u8>
-    var offset: usize
-
-    pub init(_ data: Span<u8>) {
-        Self(data: data, offset: 0)
-    }
+    pub let data: Span<u8>
+    pub var offset: usize
 
     pub fun remaining(self) -> usize {
         self.offset <= self.data.count ? (self.data.count - self.offset) : 0

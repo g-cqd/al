@@ -38,8 +38,8 @@ pub fun clampF32(_ value: f32, lower: f32, upper: f32) -> f32 {
     value
 }
 
-pub fun greet(_ name: Str) {
-    let _len: usize = name.count
+pub fun byteCount(_ data: Span<u8>) -> usize {
+    data.count
 }
 ```
 
@@ -80,11 +80,14 @@ pub linear struct ScratchBuffer {
 
     pub init(bytes: usize) {
         let clamped: usize = bytes == 0 ? 64 : bytes
-        Self(ptr: allocateZeroed(clamped as u64, stride: 1), bytes: clamped)
+        let raw: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: clamped as u64) }
+        Self(ptr: raw, bytes: clamped)
     }
 
     pub fun release(move self) {
-        if self.ptr != 0 { UnsafeRawBuffer.free(self.ptr) }
+        if self.ptr != 0 {
+            unsafe { UnsafeRawBuffer.free(self.ptr) }
+        }
     }
 }
 ```
@@ -140,14 +143,15 @@ Data-race freedom is enforced statically through `actor` isolation, `async`/`awa
 pub actor Metrics {
     var requests: u64
 
-    pub init() {
-        Self(requests: 0)
-    }
-
     pub fun record(mut self) -> u64 {
         self.requests = self.requests +% 1
         self.requests
     }
+}
+
+pub async fun recordOne() -> u64 {
+    let metrics: Metrics = Metrics(requests: 0)
+    await metrics.record()
 }
 ```
 

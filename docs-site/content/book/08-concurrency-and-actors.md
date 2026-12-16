@@ -16,10 +16,6 @@ pub actor RateLimiter {
     var tokens: u64
     let capacity: u64
 
-    pub init(capacity: u64) {
-        Self(tokens: capacity, capacity: capacity)
-    }
-
     /// Synchronous actor method; callers outside the actor invoke it with `await`.
     pub fun tryAcquire(mut self, cost: u64) -> bool {
         if self.tokens < cost { return false }
@@ -31,6 +27,10 @@ pub actor RateLimiter {
     pub nonisolated fun defaultWindowMs() -> u64 {
         1_000
     }
+}
+
+pub fun makeLimiter(capacity: u64) -> RateLimiter {
+    RateLimiter(tokens: capacity, capacity: capacity)
 }
 ```
 
@@ -55,10 +55,6 @@ Because other tasks can interleave while suspended, **never assume actor state r
 ```al
 pub actor Account {
     var balance: u64
-
-    pub init(balance: u64) {
-        Self(balance: balance)
-    }
 
     pub async fun debitAfterAudit(mut self, amount: u64, auditor: Auditor) -> bool {
         if self.balance < amount { return false }

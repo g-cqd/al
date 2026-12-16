@@ -26,7 +26,7 @@ The `al` CLI provides compilation, FormalSAT verification, testing, formatting, 
 | `--all-targets` | `check` | Type-checks `macos/arm64`, `ios/arm64`, `ios/arm64-simulator`, and `linux/x86_64` in one pass |
 | `--target <name>` | `build`, `check`, `pkg build` | Selects backend target (see Backend Targets table below) |
 | `--min-os <os>=<ver>` | `build`, `check` | Sets minimum OS version (e.g. `--min-os macos=15.0`, `--min-os ios=18.0`, `--min-os linux=6.0`) |
-| `--debug` | `build`, `run`, `test` | Enables debug symbols and sets `Target.isDebug == true` |
+| `--debug` | `build`, `run`, `test`, `verify` | Enables debug symbols and sets `Target.isDebug == true` |
 | `--filter <pattern>` | `test` | Runs only tests whose suite or test name matches `<pattern>` |
 | `--sanitize=thread` | `test`, `run`, `build` | Instruments emitted LLVM IR and links Clang ThreadSanitizer (TSan) |
 | `--check-leaks` | `test` | Fails test runs if any heap allocation remains unfreed at exit |

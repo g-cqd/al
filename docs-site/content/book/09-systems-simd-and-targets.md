@@ -45,8 +45,8 @@ Safe callers cannot accidentally invoke `effects unsafe` functions; the compiler
 use al.std.intrinsics.simd
 
 pub fun blendRGBA(_ a: Simd4<f32>, _ b: Simd4<f32>, alpha: f32) -> Simd4<f32> {
-    let t: Simd4<f32> = Simd4.splat(alpha)
-    let inv: Simd4<f32> = Simd4.splat(1.0 - alpha)
+    let t: Simd4<f32> = Simd4<f32>.splat(alpha)
+    let inv: Simd4<f32> = Simd4<f32>.splat(1.0 - alpha)
     a * inv + b * t
 }
 ```

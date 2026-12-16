@@ -32,12 +32,11 @@ Boolean constants built from compile-time `Target` facts (such as `pub static le
 | `i8`, `i16`, `i32`, `i64` | 8–64 bits | `-2^(N-1) .. 2^(N-1) - 1` | Two's-complement signed integers |
 | `usize`, `isize` | Pointer width (`Target.pointerBits`) | 32-bit or 64-bit | Used for lengths, offsets, and `Span<T>` indexing |
 
-Integer literals support underscores for readability and decimal, hex (`0x`), binary (`0b`), and octal (`0o`) prefixes:
+Integer literals support underscores for readability and decimal, hex (`0x`), and binary (`0b`) prefixes:
 
 ```al
 let mask: u32 = 0x10_0000
 let flags: u8 = 0b1010_0101
-let perm: u32 = 0o755
 let budget: u64 = 1_000_000
 ```
 
@@ -74,7 +73,7 @@ let narrow: u32 = wide as u32
 
 ## Strings (`Str`) and Borrowed Slices (`Span<T>`)
 
-- **`Str`** is an immutable UTF-8 string slice (`s.count` gives its byte length). Triple-quoted `"""..."""` literals support multi-line text.
+- **`Str`** is an immutable UTF-8 string slice (compile-time `.count` is available on string literals; use `Span<u8>` or `String` for dynamic byte buffers). Triple-quoted `"""..."""` literals support multi-line text.
 - **`Span<T>`** is a zero-allocation borrowed view `(pointer, count)` over contiguous memory with bounds-checked indexing (`xs[i]`, `xs.count`).
 
 ```al
@@ -87,12 +86,12 @@ pub fun sumBytes(_ data: Span<u8>) -> u64 {
 }
 ```
 
-## Tuples & `typealias`
+## Tuples & Type Aliases (`type`)
 
-Group lightweight multiple return values with tuples, or name domain types with `typealias`:
+Group lightweight multiple return values with tuples, or declare named aliases with `type`:
 
 ```al
-pub typealias PixelCoord = i32
+pub type PixelCoord = i32
 
 pub fun divRem(_ a: u64, by b: u64) -> (u64, u64)
 spec {
