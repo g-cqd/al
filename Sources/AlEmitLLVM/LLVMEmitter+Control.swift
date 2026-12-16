@@ -6,9 +6,17 @@ extension LLVMEmitter {
         _ block: BlockExpr,
         targetType: AlType,
         fnReturnType: AlType? = nil,
+        scoped: Bool = true,
         into ir: inout IRBuilder
     ) -> String {
         let retTy = fnReturnType ?? targetType
+        // A binding that shadows an outer name ends with the block: the outer name is read from its own slot again
+        // afterwards. (Names new to the block stay in the table, as the callers that infer a result type from the
+        // block's final expression read them; a function or test body is not scoped at all: nothing follows it.)
+        let outerLocals = scoped ? ir.locals : [:]
+        defer {
+            for (name, slot) in outerLocals where ir.locals[name]?.irName != slot.irName { ir.locals[name] = slot }
+        }
         ir.deferScopes.append([])
         ir.asyncLetScopes.append([])
         for stmt in block.statements {

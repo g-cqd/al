@@ -96,7 +96,7 @@ extension LLVMEmitter {
             ir.runtime.needsTestLeakCheck = true
             ir.emit("call void @__al_test_reset_leaks()")
         }
-        let resultVal = emitBlock(fn.body, targetType: .bool, fnReturnType: .bool, into: &ir)
+        let resultVal = emitBlock(fn.body, targetType: .bool, fnReturnType: .bool, scoped: false, into: &ir)
         if !ir.terminated {
             let coerced = coerceValue(
                 resultVal,

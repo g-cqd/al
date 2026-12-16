@@ -506,7 +506,7 @@ extension LLVMEmitter {
             "define \(linkage)\(retAttrs)\(retTy) @\(llvmSym)(\(paramDecls.joined(separator: ", "))) local_unnamed_addr \(fnAttrs)\(dbgTag) {\n"
         out += "__al_entry:\n"
 
-        let resultVal = emitBlock(fn.body, targetType: sig.returnType, into: &ir)
+        let resultVal = emitBlock(fn.body, targetType: sig.returnType, scoped: false, into: &ir)
         if !ir.terminated {
             if sig.returnType == .void {
                 emitReturnSuccess(value: nil, into: &ir)
