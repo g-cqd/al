@@ -347,9 +347,7 @@ extension Checker {
         }
         checkCallIFCAndThrowing(name: name, argTypes: argTypes, anySecretArg: anySecretArg, ctx: &ctx)
         checkArgumentCategories(name: name, args: args, argTypes: argTypes, ctx: &ctx)
-        if ctx.consumingMethods.contains(name), case .member(.ident(let receiver), _) = callee {
-            consumeLinear(receiver, ctx: &ctx)
-        }
+        consumeOrRejectLinearReceiver(name: name, callee: callee, ctx: &ctx)
         checkIsolatedCall(name: name, callee: callee, ctx: &ctx)
         return ctx.fnSigs[name]?.returnType ?? .void
     }

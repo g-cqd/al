@@ -215,4 +215,88 @@ struct LinearOwnershipSoundnessTests {
         )
         #expect(found.isEmpty, "\(found)")
     }
+
+    /// Round 40: a closure may run never or several times, so it cannot be what consumes a value from outside.
+    @Test("A closure cannot consume a linear value from outside it")
+    func closuresDoNotConsumeOuterValues() throws {
+        let found = try diagnostics(
+            """
+            pub fun make() -> Tracked { Tracked(id: 1) }
+            pub fun callTwice(_ f: () -> void) {
+                f()
+                f()
+            }
+            pub fun apply(_ f: (u64) -> u64) -> u64 { f(1) }
+            pub async fun work(move t: Tracked) -> u64 {
+                t.release()
+                1
+            }
+            pub fun releasedInBlock() {
+                let t: Tracked = make()
+                callTwice { t.release() }
+            }
+            pub fun movedInClosure() -> u64 {
+                let t: Tracked = make()
+                apply({ x in
+                    take(move t)
+                    x
+                })
+            }
+            pub fun ownedByTheClosure() -> u64 {
+                apply({ x in
+                    let t: Tracked = make()
+                    t.release()
+                    x
+                })
+            }
+            pub async fun handedToAChild() -> u64 {
+                let t: Tracked = make()
+                async let r: u64 = work(move t)
+                await r
+            }
+            """
+        )
+        for name in ["releasedInBlock", "movedInClosure"] {
+            #expect(messages(name, in: found).contains { $0.contains("cannot be consumed in a closure") }, "\(name)")
+        }
+        for name in ["ownedByTheClosure", "handedToAChild"] {
+            #expect(messages(name, in: found).isEmpty, "\(name): \(found)")
+        }
+    }
+
+    /// Round 40: a temporary used only to read a field or to call a borrowing method is never consumed.
+    @Test("A linear temporary cannot be read from or borrowed by a method")
+    func temporariesAreNotReadOrBorrowed() throws {
+        let found = try diagnostics(
+            """
+            pub fun make() -> Tracked { Tracked(id: 1) }
+            extend Tracked {
+                pub fun peekSelf(self) -> u64 { self.id }
+            }
+            pub fun readsField() -> u64 { make().id }
+            pub fun callsBorrowingMethod() -> u64 { make().peekSelf() }
+            pub fun consumesDirectly() { make().release() }
+            pub fun bindsFirst() -> u64 {
+                let t: Tracked = make()
+                let v: u64 = t.peekSelf() +% t.id
+                t.release()
+                v
+            }
+            """
+        )
+        #expect(
+            messages("readsField", in: found)
+                .contains { $0.contains("reading '.id' of a linear value that nobody owns") }
+        )
+        #expect(
+            messages("callsBorrowingMethod", in: found)
+                .contains {
+                    $0.contains("calling 'peekSelf' on a linear value that nobody owns")
+                }
+        )
+        #expect(
+            messages("consumesDirectly", in: found).isEmpty && messages("bindsFirst", in: found).isEmpty,
+            "\(found)"
+        )
+    }
 }

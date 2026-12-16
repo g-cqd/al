@@ -42,6 +42,23 @@ extension Checker {
         ctx.error("this linear value is discarded: bind it and consume it, or pass it to a function that takes it")
     }
 
+    /// Reading a field of, or calling a borrowing method on, a linear value that nobody owns leaves it unconsumed.
+    static func rejectUnownedLinear(_ type: AlType, _ expr: Expr, use: String, ctx: inout FunctionContext) {
+        guard type.isLinear, isLinearTemporary(expr, ctx: ctx) else { return }
+        ctx.error("\(use) a linear value that nobody owns leaves it unconsumed: bind it first")
+    }
+
+    /// A method that takes `move self` consumes its receiver. One that only borrows it cannot be called on a
+    /// value nobody owns.
+    static func consumeOrRejectLinearReceiver(name: String, callee: Expr, ctx: inout FunctionContext) {
+        guard case .member(let receiver, let method) = callee else { return }
+        if ctx.consumingMethods.contains(name) {
+            if case .ident(let binding) = receiver { consumeLinear(binding, ctx: &ctx) }
+        } else if let receiverType = ctx.fnSigs[name]?.params.first {
+            rejectUnownedLinear(receiverType, receiver, use: "calling '\(method)' on", ctx: &ctx)
+        }
+    }
+
     /// A value produced here and owned by nobody yet: a call, not a name or a place.
     private static func isLinearTemporary(_ expr: Expr, ctx: FunctionContext) -> Bool {
         switch expr {

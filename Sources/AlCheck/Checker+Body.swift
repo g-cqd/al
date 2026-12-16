@@ -418,6 +418,11 @@ extension Checker {
     }
 
     static func consumeLinear(_ name: String, ctx: inout FunctionContext) {
+        if ctx.detachedCode?.outerLinear.contains(name) == true {
+            ctx.error(
+                "linear value '\(name)' cannot be consumed in a closure: the closure may run never or more than once"
+            )
+        }
         invalidateBorrows(of: name, ctx: &ctx)
         if ctx.consumedLinear.contains(name) {
             ctx.error("linear value '\(name)' cannot be moved more than once")
@@ -475,6 +480,9 @@ extension Checker {
         }
         if let typeName = structTypeName(baseTy) {
             checkFieldAccessible(typeName: typeName, field: name, access: "read", ctx: &ctx)
+            if ctx.structLayouts[typeName]?.field(name) != nil {
+                rejectUnownedLinear(baseTy, base, use: "reading '.\(name)' of", ctx: &ctx)
+            }
             return checkStructMemberAccess(typeName: typeName, name: name, onSelf: base == .ident("self"), ctx: &ctx)
         }
         return .i32

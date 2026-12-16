@@ -14,6 +14,9 @@ extension Checker {
         }
 
         let kind: Kind
+        /// The linear values that existed when the outermost closure around this code began. A closure may run
+        /// never or several times, so it cannot be what consumes them.
+        var outerLinear: Set<String> = []
         /// How diagnostics name it.
         var description: String {
             switch kind {
@@ -140,7 +143,11 @@ extension Checker {
         )
         // Only the closure itself is the task body, not a closure written inside it.
         ctx.nextClosureIsTaskBody = false
-        ctx.detachedCode = DetachedCode(kind: kind)
+        // An 'async let' initializer runs exactly once, so it may take a value; a closure may not, and what an
+        // enclosing closure may not take, nothing nested in it may either.
+        var outerLinear = ctx.detachedCode?.outerLinear ?? []
+        if kind != .asyncLet { outerLinear.formUnion(ctx.unconsumedLinear) }
+        ctx.detachedCode = DetachedCode(kind: kind, outerLinear: outerLinear)
         ctx.isolation = .nonisolated
         ctx.deferDepth = 0
         ctx.loopDepthInDefer = 0
