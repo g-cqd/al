@@ -4,7 +4,11 @@ internal import AlParse
 /// Parallel `TaskGroup<T>.run(workers: W) { wid in ... }` POSIX `pthread` worker pool lowering
 /// and automatic outer-variable capture analysis (zero heap allocation, caller-thread worker 0).
 extension LLVMEmitter {
-    static func emitTaskGroupRun(args: [CallArg], into ir: inout IRBuilder) -> String {
+    static func emitTaskGroupRun(
+        args: [CallArg],
+        suspendActorLock: Bool = false,
+        into ir: inout IRBuilder
+    ) -> String {
         guard let closureArg = args.last?.value, case .closure(let params, let body) = closureArg else {
             return "0"
         }
@@ -45,9 +49,11 @@ extension LLVMEmitter {
             parentIR: &ir
         )
 
-        // Release any active actor lock around TaskGroup.run worker dispatch & join so child workers
-        // calling into the starting actor never deadlock (H4 parity with `async let` join)!
-        let suspended = emitActorLockReleaseForAwait(into: &ir)
+        // H4 + d77d611 refined (b): release any active actor lock ONLY for `await TaskGroup.run`
+        // (guaranteed by Checker whenever the worker closure contains `await` or `async let`).
+        // Sync compute-only `TaskGroup.run` inside an actor method keeps the actor lock held so
+        // the verifier can preserve `self.*` invariants across pure compute worker pools!
+        let suspended = suspendActorLock ? emitActorLockReleaseForAwait(into: &ir) : nil
         emitPooledDispatchOrFallback(
             argTyName: argTyName,
             fnName: fnName,
@@ -95,6 +101,7 @@ extension LLVMEmitter {
         wir.runtime = parentIR.runtime
         wir.enclosingType = parentIR.enclosingType
         wir.currentReturnType = .void
+        wir.returnsNullPtrOnVoid = true
 
         let widPtr = wir.fresh("wid_p")
         let widVal = wir.fresh("wid")

@@ -151,8 +151,110 @@ struct ThreadSanitizerAndActorUnwindTests {
             _ = try AlTestRunner.runTests(checked, sanitizeThread: true)
             Issue.record("Expected ThreadSanitizer to detect the unsynchronized UnsafeRawBuffer data race")
         } catch {
+            #expect(error.message.contains("failed under ThreadSanitizer"))
             #expect(error.message.contains("ThreadSanitizer"))
             #expect(error.message.contains("data race"))
         }
+    }
+
+    @Test("TaskGroup.run bare early return emits ret ptr null (with defer cleanup) instead of ret void")
+    func taskGroupBareEarlyReturnEmitsNullPtr() throws {
+        let src = """
+            mod test.tg_early_return
+
+            pub struct Atomic<T> { pub var value: T }
+            pub struct TaskGroup<T> { pub let dummy: u64 }
+
+            test "bare return inside TaskGroup.run worker runs defer and returns ptr null" {
+                var defers: Atomic<u64> = Atomic<u64>(0)
+                var afters: Atomic<u64> = Atomic<u64>(0)
+                TaskGroup<u64>.run(workers: 4) { wid in
+                    defer { let _ = defers.fetchAdd(1) }
+                    if wid < 2 { return }
+                    let _ = afters.fetchAdd(1)
+                }
+                defers.load() == 4 && afters.load() == 2
+            }
+            """
+        let parsed = try Parser.parse(src)
+        let checked = Checker.check(parsed)
+        #expect(checked.isValid, "Check errors: \(checked.diagnostics.map(\.message))")
+
+        let ir = LLVMEmitter.emit(checked)
+        let workerBody = try #require(
+            ir.components(separatedBy: "define internal ptr @__al_task_worker_1(").dropFirst().first?
+                .components(separatedBy: "\n}\n").first
+        )
+        #expect(!workerBody.contains("ret void"))
+        #expect(workerBody.contains("ret ptr null"))
+
+        let outcomes = try AlTestRunner.runTests(checked)
+        #expect(outcomes.count == 1)
+        #expect(outcomes.first?.passed == true)
+
+        let tsanOutcomes = try AlTestRunner.runTests(checked, sanitizeThread: true)
+        #expect(tsanOutcomes.count == 1)
+        #expect(tsanOutcomes.first?.passed == true)
+    }
+
+    @Test("H4 refined (b): await TaskGroup.run releases actor lock, sync compute TaskGroup.run keeps lock held")
+    func taskGroupActorLockReleaseOnlyWhenAwaited() throws {
+        let src = """
+            mod test.tg_actor_lock_policy
+
+            pub struct Atomic<T> { pub var value: T }
+            pub struct TaskGroup<T> { pub let dummy: u64 }
+
+            global actor Db {}
+
+            isolated(Db) pub fun pingDb(_ x: u64) -> u64 { x +% 1 }
+
+            isolated(Db) pub async fun awaitedGroup() -> u64 {
+                var acc: Atomic<u64> = Atomic<u64>(0)
+                await TaskGroup<u64>.run(workers: 4) { wid in
+                    let v: u64 = await pingDb(wid)
+                    let _ = acc.fetchAdd(v)
+                }
+                acc.load()
+            }
+
+            isolated(Db) pub fun syncComputeGroup() -> u64 {
+                var acc: Atomic<u64> = Atomic<u64>(0)
+                TaskGroup<u64>.run(workers: 4) { wid in
+                    let _ = acc.fetchAdd(wid +% 1)
+                }
+                acc.load()
+            }
+
+            test "awaited TaskGroup.run unlocks Db and sync compute TaskGroup.run stays locked" {
+                let a: u64 = await awaitedGroup()
+                let b: u64 = await syncComputeGroup()
+                a == 10 && b == 10
+            }
+            """
+        let parsed = try Parser.parse(src)
+        let checked = Checker.check(parsed)
+        #expect(checked.isValid, "Check errors: \(checked.diagnostics.map(\.message))")
+
+        let ir = LLVMEmitter.emit(checked)
+        // Extract @syncComputeGroup body and assert it unlocks only ONCE (in epilogue), NOT mid-function!
+        let syncBody = try #require(
+            ir.components(separatedBy: "define i64 @syncComputeGroup(").dropFirst().first?
+                .components(separatedBy: "\n}\n").first
+        )
+        let syncUnlocks = syncBody.components(separatedBy: "os_unfair_lock_unlock").count - 1
+        #expect(syncUnlocks == 1, "Expected sync compute TaskGroup.run to keep actor lock held (only epilogue unlock)")
+
+        // Extract @awaitedGroup body and assert it unlocks TWICE (before TaskGroup.run + epilogue)!
+        let awaitedBody = try #require(
+            ir.components(separatedBy: "define i64 @awaitedGroup(").dropFirst().first?
+                .components(separatedBy: "\n}\n").first
+        )
+        let awaitedUnlocks = awaitedBody.components(separatedBy: "os_unfair_lock_unlock").count - 1
+        #expect(awaitedUnlocks >= 2, "Expected awaited TaskGroup.run to release actor lock around worker dispatch")
+
+        let outcomes = try AlTestRunner.runTests(checked, sanitizeThread: true)
+        #expect(outcomes.count == 1)
+        #expect(outcomes.first?.passed == true)
     }
 }

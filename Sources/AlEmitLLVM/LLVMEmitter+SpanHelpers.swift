@@ -377,4 +377,55 @@ extension LLVMEmitter {
                 return nil
         }
     }
+
+    static func isNonGenericSignature(_ fn: FunctionDecl, genericParams: [GenericParam]) -> Bool {
+        let gpNames = Set(genericParams.map(\.name))
+        func mentionsGeneric(_ ty: TypeExpr) -> Bool {
+            switch ty {
+                case .named(let n, let args): return gpNames.contains(n) || args.contains(where: mentionsGeneric)
+                case .optional(let i), .secret(let i), .untrusted(let i), .linear(let i): return mentionsGeneric(i)
+                case .fnType(_, _, _, let ps, let r), .comptimeFun(let ps, let r):
+                    return ps.contains(where: mentionsGeneric) || mentionsGeneric(r)
+                case .intConstant: return false
+            }
+        }
+        if fn.params.contains(where: { mentionsGeneric($0.type) }) { return false }
+        if let ret = fn.returnType, mentionsGeneric(ret) { return false }
+        return true
+    }
+
+    static func emitShortCircuit(isAnd: Bool, lhs: Expr, rhs: Expr, into ir: inout IRBuilder) -> String {
+        let targetOp: BinaryOp = isAnd ? .and : .or
+        var operands: [Expr] = [rhs]
+        var cursor = lhs
+        while case .binary(let op, let innerL, let innerR) = cursor, op == targetOp {
+            operands.append(innerR)
+            cursor = innerL
+        }
+        operands.append(cursor)
+        operands.reverse()
+
+        let slot = ir.fresh("sc_slot")
+        ir.emit("\(slot) = alloca i1")
+        let endLbl = ir.freshLabel("sc_end")
+        for (idx, expr) in operands.enumerated() {
+            let val = emitExpr(expr, hint: .bool, into: &ir)
+            ir.emit("store i1 \(val), ptr \(slot)")
+            if idx + 1 < operands.count {
+                let nextLbl = ir.freshLabel("sc_next")
+                if isAnd {
+                    ir.emitTerminator("br i1 \(val), label %\(nextLbl), label %\(endLbl)")
+                } else {
+                    ir.emitTerminator("br i1 \(val), label %\(endLbl), label %\(nextLbl)")
+                }
+                ir.label(nextLbl)
+            } else {
+                ir.emitTerminator("br label %\(endLbl)")
+            }
+        }
+        ir.label(endLbl)
+        let res = ir.fresh("sc")
+        ir.emit("\(res) = load i1, ptr \(slot)")
+        return res
+    }
 }

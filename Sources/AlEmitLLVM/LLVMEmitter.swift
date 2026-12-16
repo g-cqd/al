@@ -94,6 +94,7 @@ public enum LLVMEmitter {
         var deferReturnTargets: [(label: String, deferDepth: Int)] = []
         var catchTargets: [CatchTarget] = []
         var currentReturnType: AlType = .void
+        var returnsNullPtrOnVoid: Bool = false
         var currentThrownType: AlType?
         var isTestFunction: Bool = false
         var checkLeaks: Bool = false
@@ -278,22 +279,6 @@ public enum LLVMEmitter {
             default:
                 return ""
         }
-    }
-
-    private static func isNonGenericSignature(_ fn: FunctionDecl, genericParams: [GenericParam]) -> Bool {
-        let gpNames = Set(genericParams.map(\.name))
-        func mentionsGeneric(_ ty: TypeExpr) -> Bool {
-            switch ty {
-                case .named(let n, let args): return gpNames.contains(n) || args.contains(where: mentionsGeneric)
-                case .optional(let i), .secret(let i), .untrusted(let i), .linear(let i): return mentionsGeneric(i)
-                case .fnType(_, _, _, let ps, let r), .comptimeFun(let ps, let r):
-                    return ps.contains(where: mentionsGeneric) || mentionsGeneric(r)
-                case .intConstant: return false
-            }
-        }
-        if fn.params.contains(where: { mentionsGeneric($0.type) }) { return false }
-        if let ret = fn.returnType, mentionsGeneric(ret) { return false }
-        return true
     }
 
     static func emitTypeMethods(

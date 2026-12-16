@@ -201,6 +201,9 @@ public enum AlTestRunner {
 
         let (status, stdout) = runBinary(execPath, sentinel: sentinel, timeoutArg: timeoutArg)
         guard status == 0 else {
+            if sanitizeThread {
+                throw LinkError("test runner failed under ThreadSanitizer (exit \(status)): \(stdout)")
+            }
             throw LinkError("test runner binary crashed (exit \(status)): \(stdout)")
         }
         return parseOutcomes(stdout: stdout, cases: cases, sentinel: sentinel)

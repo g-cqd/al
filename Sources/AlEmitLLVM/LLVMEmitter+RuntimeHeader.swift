@@ -264,6 +264,7 @@ extension LLVMEmitter {
         callee: Expr,
         genericArgs: [TypeExpr] = [],
         args: [CallArg],
+        suspendActorLock: Bool = false,
         into ir: inout IRBuilder
     ) -> String? {
         if case .member(.ident("ConstantTime"), let method) = callee {
@@ -285,10 +286,10 @@ extension LLVMEmitter {
             return emitSemaphoreCreate(args: args, into: &ir)
         }
         if case .member(.genericType("TaskGroup", _), "run") = callee {
-            return emitTaskGroupRun(args: args, into: &ir)
+            return emitTaskGroupRun(args: args, suspendActorLock: suspendActorLock, into: &ir)
         }
         if case .member(.ident("TaskGroup"), "run") = callee {
-            return emitTaskGroupRun(args: args, into: &ir)
+            return emitTaskGroupRun(args: args, suspendActorLock: suspendActorLock, into: &ir)
         }
         return nil
     }

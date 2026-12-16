@@ -79,7 +79,7 @@ extension LLVMEmitter {
             ir.emit("\(r2) = insertvalue \(aggIR) \(r1), \(valIR) \(value ?? "0"), 1")
             ir.emitTerminator("ret \(aggIR) \(r2)")
         } else if fnRet == .void {
-            ir.emitTerminator("ret void")
+            ir.emitTerminator(ir.returnsNullPtrOnVoid ? "ret ptr null" : "ret void")
         } else if ir.isTestFunction, fnRet == .bool {
             if ir.checkLeaks {
                 ir.runtime.needsHeapAlloc = true

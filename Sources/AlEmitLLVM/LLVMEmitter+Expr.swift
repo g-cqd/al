@@ -277,6 +277,7 @@ extension LLVMEmitter {
         callee: Expr,
         genericArgs: [TypeExpr],
         args: [CallArg],
+        suspendActorLock: Bool = false,
         into ir: inout IRBuilder
     ) -> String? {
         if let testAssert = tryEmitTestAssertionCall(callee: callee, args: args, into: &ir) {
@@ -305,6 +306,7 @@ extension LLVMEmitter {
             callee: callee,
             genericArgs: genericArgs,
             args: args,
+            suspendActorLock: suspendActorLock,
             into: &ir
         ) {
             return runtimeIntrinsic
@@ -329,7 +331,13 @@ extension LLVMEmitter {
         suspendActorLock: Bool = false,
         into ir: inout IRBuilder
     ) -> String {
-        if let special = tryEmitSpecialCall(callee: callee, genericArgs: genericArgs, args: args, into: &ir) {
+        if let special = tryEmitSpecialCall(
+            callee: callee,
+            genericArgs: genericArgs,
+            args: args,
+            suspendActorLock: suspendActorLock,
+            into: &ir
+        ) {
             return special
         }
         guard let target = resolveCallTarget(callee: callee, genericArgs: genericArgs, into: &ir),
@@ -496,40 +504,5 @@ extension LLVMEmitter {
             default: ir.emit("\(dst) = add \(tyStr) \(lVal), \(rVal)")
         }
         return dst
-    }
-
-    private static func emitShortCircuit(isAnd: Bool, lhs: Expr, rhs: Expr, into ir: inout IRBuilder) -> String {
-        let targetOp: BinaryOp = isAnd ? .and : .or
-        var operands: [Expr] = [rhs]
-        var cursor = lhs
-        while case .binary(let op, let innerL, let innerR) = cursor, op == targetOp {
-            operands.append(innerR)
-            cursor = innerL
-        }
-        operands.append(cursor)
-        operands.reverse()
-
-        let slot = ir.fresh("sc_slot")
-        ir.emit("\(slot) = alloca i1")
-        let endLbl = ir.freshLabel("sc_end")
-        for (idx, expr) in operands.enumerated() {
-            let val = emitExpr(expr, hint: .bool, into: &ir)
-            ir.emit("store i1 \(val), ptr \(slot)")
-            if idx + 1 < operands.count {
-                let nextLbl = ir.freshLabel("sc_next")
-                if isAnd {
-                    ir.emitTerminator("br i1 \(val), label %\(nextLbl), label %\(endLbl)")
-                } else {
-                    ir.emitTerminator("br i1 \(val), label %\(endLbl), label %\(nextLbl)")
-                }
-                ir.label(nextLbl)
-            } else {
-                ir.emitTerminator("br label %\(endLbl)")
-            }
-        }
-        ir.label(endLbl)
-        let res = ir.fresh("sc")
-        ir.emit("\(res) = load i1, ptr \(slot)")
-        return res
     }
 }
