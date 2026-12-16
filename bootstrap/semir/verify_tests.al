@@ -263,6 +263,52 @@ test "RT-AX-1A: narrow u8 overflow, zext i8 200, i32.max+1, i32.min-1 & u8>>10 N
     promoted == 0 && fAddU8 == 0 && fZext == 0 && fAddI32 == 0 && fSubI32 == 0 && fShrU8 == 0
 }
 
+test "RT-AX-1A (thread-11): u8 wrap->0 div, u8 200*2 mul, secret-operand !range & opStoreField(fieldIdx>=instCount)" {
+    var words: Span<u64> = Span<u64>(stack: 48)
+    var cnt: Span<u32> = Span<u32>(stack: 1)
+    var slots: Span<u64> = Span<u64>(stack: 96)
+    var ltRows: Span<u64> = Span<u64>(stack: 64)
+    var leRows: Span<u64> = Span<u64>(stack: 64)
+    SemPentagon.clear(mut ltRows, mut leRows)
+    cnt[0] = 0
+
+    // 1. u8(200) +% u8(56) == 0 -> opUdiv MUST NOT get flagNonZero!
+    let c200: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU8(), arg0: 200, arg1: 0)
+    let c56: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU8(), arg0: 56, arg1: 0)
+    let wrapZero: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opAddWrap(), qualifiers: 0, flags: 0, typeID: SemType.typeU8(), arg0: c200, arg1: c56)
+    let divZero: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opUdiv(), qualifiers: 0, flags: 0, typeID: SemType.typeU8(), arg0: c200, arg1: wrapZero)
+    // 2. u8(200) * u8(2) == 400 overflows u8 -> MUST NOT get flagOverflowProven | flagNuw!
+    let c2: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU8(), arg0: 2, arg1: 0)
+    let mulU8: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opMulChecked(), qualifiers: 0, flags: 0, typeID: SemType.typeU8(), arg0: c200, arg1: c2)
+    // 3. Secret operand -> public-qual result -> transitive public-qual result: ZERO proof-opt flags & ZERO !range!
+    let sec42: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opConst(), qualifiers: SemType.qualSecret(), flags: 0, typeID: SemType.typeU64(), arg0: 42, arg1: 0)
+    let pub1: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 1, arg1: 0)
+    let addSec: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opAddChecked(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: sec42, arg1: pub1)
+    let addTrans: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opAddChecked(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: addSec, arg1: pub1)
+    // 4. opStoreField with fieldIdx = 99 (>= instCount!) storing DMP-safe secret sec42 MUST still get flagDmpSafe!
+    let sf: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opStoreField(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 99, arg1: sec42)
+
+    let _p: u32 = SemVerifyPass.runPass(mut words, instCount: cnt[0] as usize, mut slots, ltRows, leRows)
+    var ranges: Span<u64> = Span<u64>(stack: 48)
+    let _rc: u32 = SemVerifyPass.extractRangeTable(words, instCount: cnt[0] as usize, slots, isConstantTimeFn: false, mut ranges)
+
+    let fDiv: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: divZero))
+    let fMul: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: mulU8))
+    let fAddSec: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: addSec))
+    let fAddTrans: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: addTrans))
+    let fSf: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: sf))
+
+    slots[(wrapZero as usize) * 4] == 0
+        && slots[(wrapZero as usize) * 4 + 1] == 0
+        && fDiv == 0
+        && fMul == 0
+        && (fAddSec & SemOp.flagProofOptMask()) == 0
+        && (fAddTrans & SemOp.flagProofOptMask()) == 0
+        && ranges[(addSec as usize) * 3 + 2] == 0
+        && ranges[(addTrans as usize) * 3 + 2] == 0
+        && (fSf & SemOp.flagDmpSafe()) != 0
+}
+
 test "AX-1 R7 CT gate: secret & constant_time ops receive ZERO proof-opt flags & zero !range" {
     var words: Span<u64> = Span<u64>(stack: 32)
     var cnt: Span<u32> = Span<u32>(stack: 1)

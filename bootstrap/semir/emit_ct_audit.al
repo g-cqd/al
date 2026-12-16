@@ -11,6 +11,7 @@ proven mod bootstrap.semir.emit_ct_audit
 
 use bootstrap.semir.types
 use bootstrap.semir.inst
+use bootstrap.semir.verify_facts
 
 /// Formally verified hardware side-channel & DMP auditor over `SemIR`.
 pub struct SemCtDmpAudit {
@@ -83,14 +84,15 @@ pub struct SemCtDmpAudit {
         effects no_alloc, no_recursion
         requires words.count <= 2_000_000
     } {
-        if op == SemOp.opConst() || op == SemOp.opParam() { return false }
-        let q0: u8 = SemInstBuf.unpackQualifiers(SemInstBuf.readWord0(words, id: arg0))
-        if !SemType.canBranchOrIndex(q0) { return true }
-        if op == SemOp.opZext() || op == SemOp.opMove() || op == SemOp.opRelease() || op == SemOp.opRet() {
-            return false
+        if SemProofFacts.arg0IsSsa(op) {
+            let q0: u8 = SemInstBuf.unpackQualifiers(SemInstBuf.readWord0(words, id: arg0))
+            if !SemType.canBranchOrIndex(q0) { return true }
         }
-        let q1: u8 = SemInstBuf.unpackQualifiers(SemInstBuf.readWord0(words, id: arg1))
-        !SemType.canBranchOrIndex(q1)
+        if SemProofFacts.arg1IsSsa(op) {
+            let q1: u8 = SemInstBuf.unpackQualifiers(SemInstBuf.readWord0(words, id: arg1))
+            if !SemType.canBranchOrIndex(q1) { return true }
+        }
+        false
     }
 
     private fun violatesProofOptCt(
@@ -160,6 +162,23 @@ pub struct SemCtDmpAudit {
         )
     }
 
+    private fun stepTaint(mut secBits: Span<u64>, _ words: Span<u64>, at i: usize) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires words.count <= 2_000_000 && secBits.count >= 16 && i < 1024
+    } {
+        let w0: u64 = SemInstBuf.readWord0(words, id: i as u32)
+        let w1: u64 = SemInstBuf.readWord1(words, id: i as u32)
+        let op: u8 = SemInstBuf.unpackOp(w0)
+        let a0: usize = SemInstBuf.unpackArg0(w1) as usize
+        let a1: usize = SemInstBuf.unpackArg1(w1) as usize
+        let s0: bool = SemProofFacts.arg0IsSsa(op) && a0 < i && SemProofFacts.bitTest(secBits, at: a0)
+        let s1: bool = SemProofFacts.arg1IsSsa(op) && a1 < i && SemProofFacts.bitTest(secBits, at: a1)
+        let tainted: bool = !SemType.canBranchOrIndex(SemInstBuf.unpackQualifiers(w0)) || s0 || s1
+        if tainted { SemProofFacts.bitSet(mut secBits, at: i) }
+        tainted
+    }
+
     /// Scans `words[0..<instCount]` recording any CT/DMP/AX-1 violations into `diagCodes`/`diagInsts`.
     /// Returns the total violation count (`0` means proven constant-time & DMP-safe!).
     pub fun auditFunctionWithCt(
@@ -175,9 +194,18 @@ pub struct SemCtDmpAudit {
         requires diagCodes.count == diagInsts.count
         ensures  result <= instCount
     } {
+        var secBits: Span<u64> = Span<u64>(stack: 16)
+        for k in 0..16 { secBits[k] = 0 }
         var errs: usize = 0
         for i in 0..instCount invariant errs <= i {
-            let code: u32 = SemCtDmpAudit.auditInst(words, at: i, isConstantTimeFn: isConstantTimeFn)
+            let tainted: bool = i < 1024 ? SemCtDmpAudit.stepTaint(mut secBits, words, at: i) : false
+            var code: u32 = SemCtDmpAudit.auditInst(words, at: i, isConstantTimeFn: isConstantTimeFn)
+            if code == 0 && tainted {
+                let flags: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: i as u32))
+                if (flags & SemOp.flagProofOptMask()) != 0 {
+                    code = SemCtDmpAudit.diagSecretProofOpt()
+                }
+            }
             if code != 0 {
                 if errs < diagCodes.count {
                     diagCodes[errs] = code

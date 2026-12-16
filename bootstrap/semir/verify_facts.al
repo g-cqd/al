@@ -4,8 +4,31 @@
 /// over the 4-word `AbstractBV` (`[lo, hi, value, mask]`) layout defined in `bootstrap.semir.verify_tnum`.
 proven mod bootstrap.semir.verify_facts
 
+use bootstrap.semir.types
+
 /// Width- and signedness-exact O(1) proof queries over `AbstractBV` slots (`proven`).
 pub struct SemProofFacts {
+    /// Returns exact integer bit width (`8`/`16`/`32`/`64`, or `0` for non-integer `SemType`).
+    pub fun bitWidthForType(_ typeID: u32) -> u8
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == 0 || result == 8 || result == 16 || result == 32 || result == 64
+    } {
+        if typeID == SemType.typeU8() || typeID == SemType.typeI8() { return 8 }
+        if typeID == SemType.typeU16() || typeID == SemType.typeI16() { return 16 }
+        if typeID == SemType.typeU32() || typeID == SemType.typeI32() { return 32 }
+        if typeID == SemType.typeU64() || typeID == SemType.typeI64() || typeID == SemType.typeUsize() { return 64 }
+        0
+    }
+
+    /// Returns `true` iff `typeID` is a signed integer `SemType` (`i8`/`i16`/`i32`/`i64`).
+    pub fun isSignedType(_ typeID: u32) -> bool
+    spec {
+        effects no_alloc, no_recursion
+    } {
+        typeID == SemType.typeI8() || typeID == SemType.typeI16()
+            || typeID == SemType.typeI32() || typeID == SemType.typeI64()
+    }
     /// Maximum unsigned value for integer width `bw ∈ {8, 16, 32, 64}` (`0` otherwise).
     pub fun uMaxForWidth(_ bw: u8) -> u64
     spec {
@@ -183,5 +206,72 @@ pub struct SemProofFacts {
         let maxVal: u64 = SemProofFacts.uMaxForWidth(bitWidth)
         if maxVal == 0 { return 0 }
         hi == maxVal ? 0 : (hi +% 1)
+    }
+
+    /// Truncates/masks an `AbstractBV` slot to exact integer bit width `bw ∈ {8, 16, 32, 64}`.
+    /// Prevents narrow wrapping ops (`u8 200 +% 56 == 0`) from leaking stale unmasked 64-bit `[256, 256]` intervals!
+    pub fun maskSlotToWidth(mut slots: Span<u64>, at id: usize, bw: u8)
+    spec {
+        effects no_alloc, no_recursion
+        requires id < 250_000 && (id * 4) + 4 <= slots.count
+    } {
+        let uMax: u64 = SemProofFacts.uMaxForWidth(bw)
+        if uMax == 0 || bw == 64 { return }
+        let base: usize = id * 4
+        let lo: u64 = slots[base]
+        let hi: u64 = slots[base + 1]
+        let nVal: u64 = slots[base + 2] & uMax
+        let nMask: u64 = slots[base + 3] & uMax
+        if lo == hi {
+            let c: u64 = lo & uMax
+            slots[base] = c
+            slots[base + 1] = c
+            slots[base + 2] = c
+            slots[base + 3] = 0
+            return
+        }
+        let maxT: u64 = nVal | nMask
+        let nLo: u64 = (hi <= uMax && lo >= nVal) ? lo : nVal
+        let nHi: u64 = (hi <= uMax && hi <= maxT) ? hi : maxT
+        slots[base] = nLo <= nHi ? nLo : nVal
+        slots[base + 1] = nLo <= nHi ? nHi : maxT
+        slots[base + 2] = nVal
+        slots[base + 3] = nMask
+    }
+
+    /// Returns `true` iff `arg0` of opcode `op` is an SSA instruction ID (false for `opConst`, `opParam`, `opStoreField`, `opBranch`).
+    pub fun arg0IsSsa(_ op: u8) -> bool
+    spec {
+        effects no_alloc, no_recursion
+    } {
+        op != 1 && op != 2 && op != 10 && op != 14
+    }
+
+    /// Returns `true` iff `arg1` of opcode `op` is an SSA instruction ID.
+    pub fun arg1IsSsa(_ op: u8) -> bool
+    spec {
+        effects no_alloc, no_recursion
+    } {
+        op == 3 || op == 4 || op == 5 || op == 6 || op == 7 || op == 8
+            || op == 10 || op == 21 || op == 22 || op == 23
+    }
+
+    /// Reads bit `idx` (`0..<1024`) from a 16-word stack bitset.
+    pub fun bitTest(_ bits: Span<u64>, at idx: usize) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires bits.count >= 16 && idx < 1024
+    } {
+        ((bits[idx >> 6] >> ((idx & 63) as u64)) & 1) != 0
+    }
+
+    /// Sets bit `idx` (`0..<1024`) in a 16-word stack bitset.
+    pub fun bitSet(mut bits: Span<u64>, at idx: usize)
+    spec {
+        effects no_alloc, no_recursion
+        requires bits.count >= 16 && idx < 1024
+    } {
+        let w: usize = idx >> 6
+        bits[w] = bits[w] | ((1 as u64) << ((idx & 63) as u64))
     }
 }

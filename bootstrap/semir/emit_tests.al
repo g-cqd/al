@@ -114,18 +114,23 @@ test "AX-1 R7 & RT-AX-1A HIGH-2: SemCtDmpAudit rejects proof-opt flag on secret 
         mut words, mut cnt, op: SemOp.opAddChecked(), qualifiers: SemType.qualSecret(),
         flags: SemOp.flagNuw(), typeID: SemType.typeU64(), arg0: pubC, arg1: pubC
     )
-    // v3: public-qualified inst taking SECRET operand secP with forged flagNuw!
-    let _v3: u32 = SemInstBuf.append(
+    // v3: public-qualified inst taking SECRET operand secP (no flag on v3 itself)
+    let v3: u32 = SemInstBuf.append(
         mut words, mut cnt, op: SemOp.opAddChecked(), qualifiers: 0,
-        flags: SemOp.flagNuw(), typeID: SemType.typeU64(), arg0: secP, arg1: pubC
+        flags: 0, typeID: SemType.typeU64(), arg0: secP, arg1: pubC
     )
-    // v4: pure public inst with flagDisjoint (valid in non-CT fn, rejected in CT fn!)
+    // v4: 2-hop transitively secret inst with forged flagNuw!
     let _v4: u32 = SemInstBuf.append(
+        mut words, mut cnt, op: SemOp.opAddChecked(), qualifiers: 0,
+        flags: SemOp.flagNuw(), typeID: SemType.typeU64(), arg0: v3, arg1: pubC
+    )
+    // v5: pure public inst with flagDisjoint (valid in non-CT fn, rejected in CT fn!)
+    let _v5: u32 = SemInstBuf.append(
         mut words, mut cnt, op: SemOp.opOr(), qualifiers: 0,
         flags: SemOp.flagDisjoint(), typeID: SemType.typeU64(), arg0: pubC, arg1: pubC
     )
-    let secErrs: usize = SemCtDmpAudit.auditFunction(words, instCount: 5, mut dCodes, mut dInsts)
-    let ctErrs: usize = SemCtDmpAudit.auditFunctionWithCt(words, instCount: 5, isConstantTimeFn: true, mut dCodes, mut dInsts)
+    let secErrs: usize = SemCtDmpAudit.auditFunction(words, instCount: 6, mut dCodes, mut dInsts)
+    let ctErrs: usize = SemCtDmpAudit.auditFunctionWithCt(words, instCount: 6, isConstantTimeFn: true, mut dCodes, mut dInsts)
     secErrs == 2 && ctErrs == 3
         && dCodes[0] == SemCtDmpAudit.diagSecretProofOpt()
         && dCodes[1] == SemCtDmpAudit.diagSecretProofOpt()
