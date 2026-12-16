@@ -10,8 +10,8 @@ struct HigherOrderAndGenericFnTests {
         let src = """
             mod test.proto_generic_fn
             pub protocol Device {
-                fun page_size() -> usize
-                fun align_page(_ n: usize) -> usize
+                static fun page_size() -> usize
+                static fun align_page(_ n: usize) -> usize
             }
             pub struct GpuDev: Device {
                 pub fun page_size() -> usize { 16384 }
@@ -36,7 +36,7 @@ struct HigherOrderAndGenericFnTests {
         // Non-conforming type must be rejected by Checker!
         let badSrc = """
             mod test.proto_bad
-            pub protocol Device { fun page_size() -> usize }
+            pub protocol Device { static fun page_size() -> usize }
             pub struct Plain { let x: u32 }
             pub fun inspect<D: Device>() -> usize { D.page_size() }
             pub fun caller() -> usize { inspect<Plain>() }

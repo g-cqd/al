@@ -4,9 +4,9 @@ mod al.std.crypto.constant_time
 /// Common protocol for fixed-block cryptographic hash & MAC algorithms (`SHA256`, `Blake2b`, `Keccak`, `HMACSHA256`).
 pub protocol CryptographicDigest {
     /// Digest output length in bytes.
-    fun digestByteCount() -> usize
+    static fun digestByteCount() -> usize
     /// Compression block size in bytes.
-    fun blockByteCount() -> usize
+    static fun blockByteCount() -> usize
 }
 
 /// Hardware timing-safety & constant-time primitives for Apple Silicon (ARMv8.4 `PSTATE.DIT` + `CSDB`)

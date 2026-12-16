@@ -1,0 +1,110 @@
+import AlCheck
+import AlParse
+import Foundation
+import Testing
+
+@Suite("Family 1 exclusivity: mutating/consuming receivers vs inout arguments (RT-64)")
+struct Family1ExclusivityTests {
+    private static let source = """
+        mod p_rt64_receiver_alias
+        pub struct C {
+            pub var n: i32
+            pub mutating fun absorb(_ x: inout i32) {
+                self.n = self.n +% 1
+                x = x +% 100
+            }
+            pub fun legacy(mut self, _ x: inout i32) { x = x +% 1 }
+            pub consuming fun take(_ x: inout i32) -> i32 { self.n +% x }
+            pub mutating fun bump(by d: i32) { self.n = self.n +% d }
+        }
+        pub fun f() -> i32 {
+            var c: C = C(n: 1)
+            CALL
+            c.n
+        }
+        """
+
+    private func diagnostics(_ call: String) throws -> [String] {
+        let src = Self.source.replacingOccurrences(of: "CALL", with: call)
+        return Checker.check(try Parser.parse(src)).diagnostics.map(\.message)
+    }
+
+    @Test(
+        "an inout argument rooted at a mutating or consuming receiver is an overlapping access",
+        arguments: [
+            "c.absorb(inout c.n)",
+            "c.legacy(inout c.n)",
+            "let r: i32 = c.take(inout c.n)"
+        ]
+    )
+    func rejectsReceiverArgumentAliasing(call: String) throws {
+        let messages = try diagnostics(call)
+        #expect(messages.contains { $0.contains("exclusivity violation") }, "diagnostics: \(messages)")
+    }
+
+    @Test("a disjoint inout argument stays valid")
+    func acceptsDisjointAccesses() throws {
+        let messages = try diagnostics(
+            """
+            var y: i32 = 0
+                c.absorb(inout y)
+            """
+        )
+        #expect(messages.isEmpty, "diagnostics: \(messages)")
+    }
+
+    @Test("a plain protocol requirement takes an implicit borrowing receiver; type-level ones are 'static fun'")
+    func protocolRequirementReceivers() throws {
+        let checked = Checker.check(
+            try Parser.parse(
+                """
+                mod p_rt64_protocol_receiver
+                pub protocol Counter {
+                    mutating fun tick()
+                    fun value() -> i32
+                    static fun origin() -> i32
+                }
+                pub struct C: Counter {
+                    pub var n: i32
+                    pub mutating fun tick() { self.n = self.n +% 1 }
+                    pub fun value() -> i32 { self.n }
+                    pub static fun origin() -> i32 { 0 }
+                }
+                extend C {
+                    pub mutating fun absorb(_ x: inout C) { x.n = x.n +% self.n }
+                }
+                pub fun f() -> i32 {
+                    var c: C = C(n: C.origin())
+                    c.tick()
+                    c.absorb(inout c)
+                    c.value()
+                }
+                """
+            )
+        )
+        let messages = checked.diagnostics.map(\.message)
+        #expect(!messages.contains { $0.contains("does not conform") }, "diagnostics: \(messages)")
+        #expect(messages.contains { $0.contains("exclusivity violation") }, "diagnostics: \(messages)")
+    }
+
+    @Test("'inout' and 'consume' are ownership prefixes only before an identifier on the same line")
+    func ownershipPrefixesAreContextual() throws {
+        let checked = Checker.check(
+            try Parser.parse(
+                """
+                mod p_rt64_contextual
+                pub fun consume() -> i64 { 7 }
+                pub fun id(_ v: i64) -> i64 { v }
+                pub fun bump(_ v: inout i64) { v = v +% 1 }
+                pub fun f() -> i64 {
+                    let inout: i64 = 3
+                    var x: i64 = id(inout)
+                    bump(inout x)
+                    x +% consume()
+                }
+                """
+            )
+        )
+        #expect(checked.isValid, "diagnostics: \(checked.diagnostics)")
+    }
+}

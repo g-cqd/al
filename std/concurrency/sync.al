@@ -7,7 +7,7 @@ native fun sched_yield() -> i32
 
 /// Protocol seam for lock-rank deadlock prevention enforced by `FormalSAT` on every lock type.
 pub protocol Lockable {
-    fun canAcquire(held heldRank: u16, next nextRank: u16) -> bool
+    static fun canAcquire(held heldRank: u16, next nextRank: u16) -> bool
     spec {
         ensures result == (heldRank < nextRank)
     }

@@ -247,10 +247,10 @@ extension Parser {
                 advance()
             }
             var mode: ParamMode = .borrow
-            if current.kind == .kwMut || isIdent("inout") {
+            if current.kind == .kwMut || isOwnershipPrefix("inout") {
                 mode = .mut
                 advance()
-            } else if isIdent("move") || isIdent("consume") {
+            } else if isIdent("move") || isOwnershipPrefix("consume") {
                 mode = .move
                 advance()
             }

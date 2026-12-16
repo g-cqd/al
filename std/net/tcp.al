@@ -22,8 +22,8 @@ pub enum NetError {
 /// Protocol seam separating real OS sockets ([[TCP]]) from deterministic in-memory
 /// fault-injectable network test doubles ([[FakeTransport]]).
 pub protocol SocketTransport {
-    fun isFake() -> bool
-    fun clampBacklog(_ requested: i32) -> i32
+    static fun isFake() -> bool
+    static fun clampBacklog(_ requested: i32) -> i32
     spec { ensures result >= 1 && result <= 4096 }
 }
 

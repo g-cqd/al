@@ -142,7 +142,8 @@ struct ReferenceGraph {
 
     private mutating func link(_ name: String, _ fn: FunctionDecl, owner: String?) {
         var refs = referencedNames(in: fn.body, owner: owner)
-        for p in fn.params { refs.formUnion(Self.typeNames(p.type)) }
+        // The receiver (explicit or synthesized `self`) names the owner itself: that is not a use of the type.
+        for p in fn.params where p.name != "self" { refs.formUnion(Self.typeNames(p.type)) }
         if let ret = fn.returnType { refs.formUnion(Self.typeNames(ret)) }
         for e in (fn.spec?.requires ?? []) + (fn.spec?.ensures ?? []) {
             ExprWalker.visit(e) { if case .ident(let n) = $0 { refs.insert(n) } }

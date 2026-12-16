@@ -10,7 +10,7 @@ struct ComptimeAndLinterTests {
     func comptimeFolderConstantFoldingAndDeadBranchElimination() throws {
         let src = """
             mod test.comptime_fold
-            pub protocol Dim { fun width() -> u32 }
+            pub protocol Dim { static fun width() -> u32 }
             pub struct Small: Dim { pub fun width() -> u32 { 3 } }
             pub struct Grid<D: Dim> {
                 pub fun cells() -> u32 {

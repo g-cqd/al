@@ -185,6 +185,12 @@ public struct Parser: Sendable {
         return raw
     }
 
+    /// Matches the ownership prefixes `inout x` / `consume x`: contextual keywords only when an identifier follows on the
+    /// same line, so `consume()` or `let inout` still name ordinary bindings (same rule as the self-hosted parser).
+    func isOwnershipPrefix(_ word: String) -> Bool {
+        isIdent(word) && peek().kind == .ident && !peek().newlineBefore
+    }
+
     /// Matches unescaped contextual keywords only (backtick-escaped `` `async` `` is ALWAYS an identifier!).
     func isIdent(_ word: String, at offset: Int = 0) -> Bool {
         let tok = offset == 0 ? current : peek(offset)

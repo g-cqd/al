@@ -21,8 +21,8 @@ pub enum IOError {
 /// Protocol seam abstracting file I/O so code defaults to `PosixFileSystem` in production
 /// and injects `InMemoryFileSystem` (zero-disk + fault injection!) in tests.
 pub protocol FileSystem {
-    fun isInMemory() -> bool
-    fun defaultMode() -> u32
+    static fun isInMemory() -> bool
+    static fun defaultMode() -> u32
     spec {
         ensures result == 420
     }

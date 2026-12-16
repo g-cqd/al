@@ -8,9 +8,9 @@ use al.std.platform.gpu.device
 /// CPU reference execution (`CPUReferenceDevice`) in CI tests.
 /// `FormalSAT` verifies `align_page` never shrinks `bytes` on every conforming compute device!
 pub protocol ComputeDevice {
-    fun isGPU() -> bool
-    fun pageSize() -> usize
-    fun alignPage(_ bytes: usize) -> usize
+    static fun isGPU() -> bool
+    static fun pageSize() -> usize
+    static fun alignPage(_ bytes: usize) -> usize
     spec {
         requires bytes <= 0xFFFF0000
         ensures  result >= bytes

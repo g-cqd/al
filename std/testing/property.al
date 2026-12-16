@@ -4,8 +4,8 @@ mod al.std.testing.property
 /// Protocol seam for randomness ([[SplitMix64]] for seeded property testing,
 /// [[FixedRandom]] for deterministic boundary-case test doubles).
 pub protocol RandomSource {
-    fun isDeterministic() -> bool
-    fun sampleMasked(_ raw: u32, lo: u32, mask: u32) -> u32
+    static fun isDeterministic() -> bool
+    static fun sampleMasked(_ raw: u32, lo: u32, mask: u32) -> u32
     spec {
         requires lo <= 0xFFFFFFFF - mask
         ensures  result >= lo && result <= lo + mask

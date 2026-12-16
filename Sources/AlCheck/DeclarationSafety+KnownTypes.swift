@@ -91,7 +91,8 @@ extension DeclarationSafety {
                         )
                     )
                 }
-                let scope = known.union(x.genericParams.map(\.name))
+                // An unknown target is reported once above; its (possibly synthesized) receivers must not repeat it.
+                let scope = known.union(x.genericParams.map(\.name)).union([x.targetTypeName])
                 for m in x.methods { checkSignature(m, owner: x.targetTypeName, scope: scope, into: &out) }
             case .protocolDecl(let p):
                 let scope = known.union(p.genericParams.map(\.name)).union(associatedTypes(of: p.name, protocols))

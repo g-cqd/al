@@ -202,6 +202,18 @@ extension Parser {
         }
         try expect(.rParen, "')'")
         try synthesizeImplicitSelfIfNeeded(rawName: rawName, mods: mods, params: &params, offset: startTok)
+        // Family 1: a non-`static` requirement is an instance requirement with an implicit borrowing receiver, exactly
+        // like the member `fun` that satisfies it; type-level requirements must be written `static fun`.
+        if !mods.isStatic, rawName != "init", !rawName.hasPrefix("op_"), params.first?.name != "self" {
+            let receiver = ParamDecl(
+                externalLabel: "_",
+                name: "self",
+                mode: .borrow,
+                type: .named(name: "Self", args: []),
+                defaultValue: nil
+            )
+            params.insert(receiver, at: 0)
+        }
         let name: String =
             if rawName == "op_subscript",
                 params.first?.name == "self",

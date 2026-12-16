@@ -2,15 +2,15 @@ draft mod aemi.benchmarks.taquin_solver
 
 /// Pure generic board-dimension protocol (zero `#` or `const` annotations!).
 pub protocol BoardWidth {
-    fun width() -> usize
+    static fun width() -> usize
 }
 
 struct SolverWidth3: BoardWidth {
-    fun width() -> usize { 3 }
+    static fun width() -> usize { 3 }
 }
 
 struct SolverWidth4: BoardWidth {
-    fun width() -> usize { 4 }
+    static fun width() -> usize { 4 }
 }
 
 /// Cross-module links to the FormalSAT-proven specializations in `taquin_board.al`.

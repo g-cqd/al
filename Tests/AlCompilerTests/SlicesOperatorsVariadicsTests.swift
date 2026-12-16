@@ -335,19 +335,19 @@ struct ComptimeSliceRangeAndQFABVTests {
     func expressibleByLiteralProtocolsNativeExecution() throws {
         let src = """
             mod test.expressible_literals
-            pub protocol ExpressibleByIntegerLiteral { fun fromIntegerLiteral(_ value: i64) -> Self }
-            pub protocol ExpressibleByFloatLiteral { fun fromFloatLiteral(_ value: f64) -> Self }
-            pub protocol ExpressibleByBooleanLiteral { fun fromBooleanLiteral(_ value: bool) -> Self }
-            pub protocol ExpressibleByStringLiteral { fun fromStringLiteral(_ value: Str) -> Self }
+            pub protocol ExpressibleByIntegerLiteral { static fun fromIntegerLiteral(_ value: i64) -> Self }
+            pub protocol ExpressibleByFloatLiteral { static fun fromFloatLiteral(_ value: f64) -> Self }
+            pub protocol ExpressibleByBooleanLiteral { static fun fromBooleanLiteral(_ value: bool) -> Self }
+            pub protocol ExpressibleByStringLiteral { static fun fromStringLiteral(_ value: Str) -> Self }
             pub protocol ExpressibleByArrayLiteral {
                 associatedtype ArrayLiteralElement
-                fun empty() -> Self
+                static fun empty() -> Self
                 fun append(mut self, _ element: ArrayLiteralElement)
             }
             pub protocol ExpressibleByDictionaryLiteral {
                 associatedtype Key
                 associatedtype Value
-                fun empty() -> Self
+                static fun empty() -> Self
                 fun set(mut self, _ key: Key, _ value: Value)
             }
 

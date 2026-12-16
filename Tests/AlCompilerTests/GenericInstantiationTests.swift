@@ -11,7 +11,7 @@ struct GenericInstantiationTests {
     private static let clamp = """
         proven mod probe.generic
         pub protocol Clamp {
-            fun clamp(_ x: u32) -> u32
+            static fun clamp(_ x: u32) -> u32
             spec {
                 ensures result <= 100
             }

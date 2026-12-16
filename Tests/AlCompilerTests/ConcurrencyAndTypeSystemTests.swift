@@ -111,7 +111,7 @@ struct ConcurrencyAndTypeSystemTests {
         // 2. Protocol conformance verified across inline `: Proto` and retroactive `extend Type: Proto`!
         let missingReq = """
             mod test.protofail
-            pub protocol Hashable { fun hash(_ v: u32) -> u32 }
+            pub protocol Hashable { static fun hash(_ v: u32) -> u32 }
             pub struct Item: Hashable { let id: u32 }
             """
         let protoFail = Checker.check(try Parser.parse(missingReq))
@@ -119,7 +119,7 @@ struct ConcurrencyAndTypeSystemTests {
 
         let extendedProto = """
             mod test.protoext
-            pub protocol Hashable { fun hash(_ v: u32) -> u32 }
+            pub protocol Hashable { static fun hash(_ v: u32) -> u32 }
             pub struct Item { let id: u32 }
             extend Item: Hashable {
                 pub fun hash(_ v: u32) -> u32 { v ^ 0x55 }

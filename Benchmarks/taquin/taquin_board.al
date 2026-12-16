@@ -3,8 +3,8 @@ mod aemi.benchmarks.taquin_board
 /// Pure generic board-dimension protocol — zero `#` or `const` annotations!
 /// `al` automatically infers compile-time invariants from pure conforming implementations.
 pub protocol BoardWidth {
-    fun width() -> usize
-    fun goal() -> u64
+    static fun width() -> usize
+    static fun goal() -> u64
 }
 
 pub struct Width3: BoardWidth {

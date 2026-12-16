@@ -9,7 +9,7 @@ use al.std.concurrency.sync
 /// Protocol describing a monotonic instant unit for `Clock<T: Instant>`.
 /// Its `spec` behavioral law (`ensures result == 0`) is enforced by `FormalSAT` on every conforming type!
 pub protocol Instant {
-    fun zero() -> u64
+    static fun zero() -> u64
     spec {
         ensures result == 0
     }
@@ -17,12 +17,12 @@ pub protocol Instant {
 
 /// Protocol seam separating real wall-clock time (`SystemClock`) from deterministic virtual time (`TestClock`).
 pub protocol ClockSource {
-    fun isDeterministic() -> bool
+    static fun isDeterministic() -> bool
 }
 
 /// Inherited protocol for controllable test clocks (`TestClock: ControllableClock`).
 pub protocol ControllableClock: ClockSource {
-    fun sleeperCount(_ liveTotal: usize, untracked: usize) -> usize
+    static fun sleeperCount(_ liveTotal: usize, untracked: usize) -> usize
 }
 
 /// Monotonic nanosecond instant unit conforming to [[Instant]], [[Comparable]], and [[ExpressibleByIntegerLiteral]].

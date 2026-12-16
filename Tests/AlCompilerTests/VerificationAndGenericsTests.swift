@@ -101,7 +101,7 @@ struct VerificationAndGenericsTests {
         let badProtoLaw = """
             proven mod test.protolaw
             pub protocol Zeroable {
-                fun zero() -> u64
+                static fun zero() -> u64
                 spec { ensures result == 0 }
             }
             pub struct BrokenZero: Zeroable {
@@ -285,7 +285,7 @@ struct VerificationAndGenericsTests {
             mod test.pure_generic_grid
 
             pub protocol GridDim {
-                fun width() -> usize
+                static fun width() -> usize
             }
             pub struct Dim3: GridDim { pub fun width() -> usize { 3 } }
             pub struct Dim4: GridDim { pub fun width() -> usize { 4 } }

@@ -185,11 +185,11 @@ extension Parser {
                 advance()
                 return .mutWrap
             default:
-                if isIdent("inout") {
+                if isOwnershipPrefix("inout") {
                     advance()
                     return .mutWrap
                 }
-                if isIdent("move") || isIdent("consume") {
+                if isIdent("move") || isOwnershipPrefix("consume") {
                     advance()
                     return .moveWrap
                 }
