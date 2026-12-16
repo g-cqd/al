@@ -131,6 +131,7 @@ public enum Verifier {
                     verifiedFunctions: snapshotVerified,
                     contradictoryContracts: contradictionSet,
                     protocolLaws: protoLaws[item.qualified] ?? [],
+                    targetCacheKey: checked.target.cacheKey,
                     certifyRUP: shouldCertify
                 )
             )
@@ -159,7 +160,7 @@ public enum Verifier {
 
         for decl in checked.module.declarations {
             if case .sessionDecl(let session) = decl {
-                receipts.append(verifySession(session))
+                receipts.append(verifySession(session, targetCacheKey: checked.target.cacheKey))
             }
         }
         return ModuleVerificationReport(moduleName: modName, policy: checked.module.policy, receipts: receipts)
@@ -192,6 +193,7 @@ public enum Verifier {
                 fnTable: fnTable,
                 verifiedFunctions: [],
                 protocolLaws: protoLaws[item.qualified] ?? [],
+                targetCacheKey: checked.target.cacheKey,
                 certifyRUP: false
             )
         )
@@ -259,6 +261,7 @@ public enum Verifier {
         let verifiedFunctions: Set<String>
         var contradictoryContracts: Set<String> = []
         let protocolLaws: [(proto: String, ensures: [Expr])]
+        let targetCacheKey: String
         let certifyRUP: Bool
     }
 
@@ -312,6 +315,7 @@ public enum Verifier {
             let (failure, certs) = solveSMTObligationsParallel(
                 smtPending: smtPending,
                 sliceIndex: sliceIndex,
+                targetCacheKey: req.targetCacheKey,
                 certifyRUP: req.certifyRUP
             )
             rupCertCount = certs
@@ -355,15 +359,15 @@ extension Verifier {
     static func runSMT(
         script: String,
         obligationName: String,
+        targetCacheKey: String = TargetFacts.host.cacheKey,
         certifyRUP: Bool = false
     ) -> (VerificationStatus, Bool) {
         let digest = ProofCache.sha256Hex(script)
-        let cacheKey = "\(ProofCache.schemaVersion)::fast::\(script.utf8.count)::\(digest)::\(obligationName)"
+        let cacheKey =
+            "\(ProofCache.schemaVersion)::fast::\(targetCacheKey)::\(script.utf8.count)::\(digest)::\(obligationName)"
         // Never serve cached proofs when `--certify-rup` is requested: every certified verification must
         // re-run `SMTSolver.checkCertified` and independently check a live RUP proof trace (F1).
-        if !certifyRUP, let cached = ProofCache.shared.lookup(cacheKey) {
-            return (cached, false)
-        }
+        if !certifyRUP, let cached = ProofCache.shared.lookup(cacheKey) { return (cached, false) }
         var budget = Budget()
         let status: VerificationStatus
         var certified = false
@@ -391,15 +395,11 @@ extension Verifier {
         } catch {
             status = .solverError(String(describing: error))
         }
-        if !certifyRUP {
-            ProofCache.shared.store(status, for: cacheKey)
-        }
+        if !certifyRUP { ProofCache.shared.store(status, for: cacheKey) }
         return (status, certified)
     }
 
-    static func fnv1aHex(_ text: String) -> String {
-        ProofCache.sha256Hex(text)
-    }
+    static func fnv1aHex(_ text: String) -> String { ProofCache.sha256Hex(text) }
 }
 
 extension Verifier {
@@ -430,6 +430,7 @@ extension Verifier {
                 fnTable: fnTable,
                 verifiedFunctions: [],
                 protocolLaws: extraLaws,
+                targetCacheKey: checked.target.cacheKey,
                 certifyRUP: false
             )
             guard checkDeferral(req) == nil else { continue }

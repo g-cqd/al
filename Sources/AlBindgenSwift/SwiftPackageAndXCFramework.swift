@@ -149,6 +149,10 @@ public enum SwiftPackageAndXCFramework {
         for plat in platforms {
             guard let cfg = sliceConfig(for: plat) else { continue }
             guard sdkIsInstalled(cfg.sdk) else { continue }
+            let sliceTarget = cfg.llvmPlatform.toTargetFacts()
+            if let mismatch = checked.targetMismatch(with: sliceTarget) {
+                throw SwiftBindgenError("cannot build XCFramework slice '\(plat)': \(mismatch)")
+            }
             let ll = LLVMEmitter.emitWithCABIThunks(checked, platform: cfg.llvmPlatform)
             let llFile = workDir.appendingPathComponent("\(plat).ll")
             let objFile = workDir.appendingPathComponent("\(plat).o")

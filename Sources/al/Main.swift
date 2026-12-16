@@ -59,7 +59,9 @@ struct AlCLI {
                 dirPath: args[1],
                 filter: optionValue(args, flag: "--filter"),
                 proofCachePath: useProofCache ? proofCachePath : nil,
-                certifyRUP: certifyRUP
+                certifyRUP: certifyRUP,
+                allTargets: cmd == "check" && args.contains("--all-targets"),
+                targetFacts: resolveTarget(forCommand: cmd, args: args)
             )
             return
         }
@@ -126,7 +128,11 @@ struct AlCLI {
             for d in importDiags { writeStderr("import error: \(d.message)\n") }
             exit(1)
         }
-        let checked = Checker.check(mod)
+        if cmd == "check", args.contains("--all-targets") {
+            runCheckAllTargets(module: mod, filePath: filePath)
+            return
+        }
+        let checked = Checker.check(mod, target: resolveTarget(forCommand: cmd, args: args))
         if cmd == "check", usesFindingOptions(args) {
             // Structured reporting: SARIF/JSON, baselines, acceptances, @al:accept, --only-changed.
             reportFindings(

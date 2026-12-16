@@ -1,3 +1,4 @@
+public import AlCheck
 public import AlParse
 
 extension LLVMEmitter.TargetPlatform {
@@ -53,6 +54,34 @@ extension LLVMEmitter.TargetPlatform {
 }
 
 extension LLVMEmitter {
+    /// Target-aware emission backstop error (Rule 8 / S3).
+    public struct TargetMismatchError: Error, Sendable, Equatable, CustomStringConvertible {
+        public let message: String
+        public var description: String { message }
+    }
+
+    /// Emits LLVM IR only after verifying `checked` was type-checked for `platform` (Rule 8 / S3 backstop).
+    public static func emitChecked(
+        _ checked: CheckedModule,
+        externalSignatures: [String: FunctionSignature] = [:],
+        platform: TargetPlatform = .host,
+        minimumOS: TargetFacts.OSVersion? = nil,
+        weakNativeFunctions: Set<String> = [],
+        debugSourcePath: String? = nil
+    ) throws(TargetMismatchError) -> String {
+        if let mismatch = checked.targetMismatch(with: platform.toTargetFacts(minimumOS: minimumOS)) {
+            throw TargetMismatchError(message: mismatch)
+        }
+        return emit(
+            checked,
+            externalSignatures: externalSignatures,
+            platform: platform,
+            minimumOS: minimumOS,
+            weakNativeFunctions: weakNativeFunctions,
+            debugSourcePath: debugSourcePath
+        )
+    }
+
     /// Runtime OS version helper backing `OS.version` (Slice S5):
     /// On Darwin, calls `sysctlbyname("kern.osproductversion", ...)` once, parses `major.minor.patch`
     /// into a 48-bit monotonic `u64` `(major << 32) | (minor << 16) | patch`, and caches it in an

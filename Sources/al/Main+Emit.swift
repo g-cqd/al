@@ -24,10 +24,19 @@ extension AlCLI {
                 let ir = emitLLVMTarget(checked, target: target, args: args, debugPath: debugPath)
                 try writeOrPrint(bytes: Array(ir.utf8), text: ir, label: "LLVM IR (\(target))", outPath: outPath)
             case "c":
+                if let mismatch = checked.targetMismatch(with: resolveTarget(forCommand: "build", args: args)) {
+                    writeStderr("al: cannot emit 'c': \(mismatch)\n")
+                    exit(1)
+                }
                 let cSource = CEmitter.emit(checked)
                 try writeOrPrint(bytes: Array(cSource.utf8), text: cSource, label: "C11", outPath: outPath)
             case "metal-air", "metal-air-ios", "metallib", "metallib-ios",
                 "agx2", "agx2-ios", "agx3", "agx3-ios", "ane-mil", "ane-hwx":
+                let accelTarget = resolveTarget(forCommand: "build", args: args)
+                if let mismatch = checked.targetMismatch(with: accelTarget) {
+                    writeStderr("al: cannot emit '\(target)': \(mismatch)\n")
+                    exit(1)
+                }
                 try emitAcceleratorTarget(checked, target: target, args: args, outPath: outPath)
             default:
                 writeStderr(
@@ -103,7 +112,56 @@ extension AlCLI {
         }
     }
 
-    private static func parseMinOSOverrides(_ args: [String]) -> [TargetFacts.OperatingSystem: TargetFacts.OSVersion] {
+    public static func resolveTarget(
+        forCommand cmd: String,
+        args: [String]
+    ) -> TargetFacts {
+        let targetName = optionValue(args, flag: "--target") ?? "llvm"
+        let isDebug = args.contains("--debug") || cmd == "test"
+        let baseFacts: TargetFacts =
+            switch targetName {
+                case "llvm-ios", "metal-air-ios", "metallib-ios", "agx2-ios", "agx3-ios":
+                    TargetFacts(os: .iOS, arch: .arm64, environment: .device, isDebug: isDebug)
+                case "llvm-ios-sim":
+                    TargetFacts(os: .iOS, arch: .arm64, environment: .simulator, isDebug: isDebug)
+                case "llvm-linux":
+                    TargetFacts(os: .linux, arch: .x86_64, environment: .device, isDebug: isDebug)
+                case "llvm", "metal-air", "metallib", "agx2", "agx3", "ane-mil", "ane-hwx":
+                    TargetFacts(
+                        os: TargetFacts.host.os,
+                        arch: TargetFacts.host.arch,
+                        environment: TargetFacts.host.environment,
+                        isDebug: isDebug
+                    )
+                case "c":
+                    TargetFacts(
+                        os: TargetFacts.host.os,
+                        arch: TargetFacts.host.arch,
+                        environment: TargetFacts.host.environment,
+                        isDebug: isDebug
+                    )
+                default:
+                    TargetFacts(
+                        os: TargetFacts.host.os,
+                        arch: TargetFacts.host.arch,
+                        environment: TargetFacts.host.environment,
+                        isDebug: isDebug
+                    )
+            }
+        let minOSMap = parseMinOSOverrides(args)
+        for os in minOSMap.keys.sorted(by: { $0.rawValue < $1.rawValue }) where os != baseFacts.os {
+            writeStderr(
+                "al: --min-os \(os.rawValue)=\(minOSMap[os]!.description) does not match target '\(targetName)' (OS '\(baseFacts.os.rawValue)')\n"
+            )
+            exit(1)
+        }
+        if let minOS = minOSMap[baseFacts.os] {
+            return baseFacts.withMinimumOS(minOS, for: baseFacts.os)
+        }
+        return baseFacts
+    }
+
+    static func parseMinOSOverrides(_ args: [String]) -> [TargetFacts.OperatingSystem: TargetFacts.OSVersion] {
         var out: [TargetFacts.OperatingSystem: TargetFacts.OSVersion] = [:]
         var i = 0
         while i < args.count {

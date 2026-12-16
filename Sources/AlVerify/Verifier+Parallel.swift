@@ -107,6 +107,7 @@ extension Verifier {
     static func solveSMTObligationsParallel(
         smtPending: [(index: Int, ob: SMTObligation)],
         sliceIndex: SliceIndex,
+        targetCacheKey: String,
         certifyRUP: Bool
     ) -> (firstFailure: VerificationStatus?, rupCertCount: Int) {
         if smtPending.isEmpty { return (nil, 0) }
@@ -137,7 +138,12 @@ extension Verifier {
             let sliced = sliceIndex.slice(negatedFormula: rawNeg, assumptionPrefix: item.ob.assumptionPrefix)
             let (rwSliced, rwNeg) = rewriteConstUnsignedDivMod(sliced: sliced, negatedFormula: rawNeg)
             let script = renderScript(sliced: rwSliced, negatedFormula: SMTTermGraph.compactFormula(rwNeg))
-            let (st, certified) = runSMT(script: script, obligationName: item.ob.name, certifyRUP: certifyRUP)
+            let (st, certified) = runSMT(
+                script: script,
+                obligationName: item.ob.name,
+                targetCacheKey: targetCacheKey,
+                certifyRUP: certifyRUP
+            )
             return (st == .proven ? nil : st, certified ? smtPending.count : 0)
         }
         let lock = Mutex<[(status: VerificationStatus, certified: Bool)]>(
@@ -152,7 +158,12 @@ extension Verifier {
             let sliced = sliceIndex.slice(negatedFormula: rawNeg, assumptionPrefix: item.ob.assumptionPrefix)
             let (rwSliced, rwNeg) = rewriteConstUnsignedDivMod(sliced: sliced, negatedFormula: rawNeg)
             let script = renderScript(sliced: rwSliced, negatedFormula: SMTTermGraph.compactFormula(rwNeg))
-            let (st, certified) = runSMT(script: script, obligationName: item.ob.name, certifyRUP: certifyRUP)
+            let (st, certified) = runSMT(
+                script: script,
+                obligationName: item.ob.name,
+                targetCacheKey: targetCacheKey,
+                certifyRUP: certifyRUP
+            )
             lock.withLock { $0[u] = (st, certified) }
             if st != .proven {
                 var cur = earliestFail.load(ordering: .relaxed)

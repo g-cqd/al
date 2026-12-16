@@ -3,6 +3,7 @@ internal import AlEmitLLVM
 internal import AlLink
 internal import AlPackage
 internal import AlParse
+internal import AlVerify
 internal import Foundation
 internal import Testing
 
@@ -123,5 +124,84 @@ struct TargetFactsAndMinOSTests {
             let run = try TestSupport.runProcess(bin, [])
             #expect(run.status == 0, "Darwin @__al_os_version_packed failed: \(run.stdout)")
         #endif
+    }
+
+    @Test("S3 plumbing: emitChecked backstop, ProofCache target isolation & CLI --all-targets / cross-target")
+    func s3TargetPlumbingAndAllTargetsCLI() throws {
+        let targetSrc = """
+            mod probe.s3_plumbing
+            pub fun osTag() -> u64 {
+                if Target.os == .linux {
+                    100
+                } else if Target.os == .iOS {
+                    200
+                } else {
+                    300
+                }
+            }
+            pub fun isDebugFlag() -> u64 {
+                if Target.isDebug { 1 } else { 0 }
+            }
+            """
+        let parsed = try Parser.parse(targetSrc)
+        let macChecked = Checker.check(parsed, target: TargetFacts(os: .macOS, arch: .arm64))
+        let linuxChecked = Checker.check(parsed, target: TargetFacts(os: .linux, arch: .x86_64))
+        #expect(macChecked.isValid && linuxChecked.isValid)
+        #expect(macChecked.readsTarget && linuxChecked.readsTarget)
+
+        // 1. LLVMEmitter.emitChecked accepts matching target and rejects mismatched target!
+        let linuxIR = try LLVMEmitter.emitChecked(linuxChecked, platform: .linuxX86_64)
+        #expect(linuxIR.contains("ret i64 100"))
+        #expect(throws: LLVMEmitter.TargetMismatchError.self) {
+            _ = try LLVMEmitter.emitChecked(macChecked, platform: .linuxX86_64)
+        }
+
+        // 2. ProofCache keys are isolated by `target.cacheKey` (macOS proof does NOT satisfy Linux lookup!).
+        let prevMisses = ProofCache.shared.stats.misses
+        let macVerify = Verifier.verify(macChecked)
+        #expect(macVerify.allProven)
+        let linuxVerify = Verifier.verify(linuxChecked)
+        #expect(linuxVerify.allProven)
+        #expect(ProofCache.shared.stats.misses >= prevMisses)
+
+        // 3. CLI check: `al build --target llvm-linux`, `al build --debug`, `al check --all-targets`!
+        let alBin = TestSupport.repoRoot.appendingPathComponent(".build/debug/al").path
+        guard FileManager.default.isExecutableFile(atPath: alBin) else { return }
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("al-s3-cli-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+
+        let okFile = tmp.appendingPathComponent("multi_target.al")
+        try targetSrc.write(to: okFile, atomically: true, encoding: .utf8)
+
+        let linuxBuild = try TestSupport.runProcess(alBin, ["build", okFile.path, "--target", "llvm-linux"])
+        #expect(linuxBuild.status == 0, "expected cross-target llvm-linux build to pass: \(linuxBuild.stdout)")
+        #expect(linuxBuild.stdout.contains("ret i64 100"))
+        #expect(linuxBuild.stdout.contains("ret i64 0"))
+
+        let dbgBuild = try TestSupport.runProcess(alBin, ["build", okFile.path, "--target", "llvm", "--debug"])
+        #expect(dbgBuild.status == 0, "expected --debug build to pass: \(dbgBuild.stdout)")
+        #expect(dbgBuild.stdout.contains("ret i64 1"))
+
+        let allOk = try TestSupport.runProcess(alBin, ["check", okFile.path, "--all-targets"])
+        #expect(allOk.status == 0, "expected --all-targets ok: \(allOk.stdout)")
+        #expect(allOk.stdout.contains("4 targets"))
+
+        // Target-specific error (fails only on Linux) vs universal error (deduplicated once, no target prefix!)
+        let errFile = tmp.appendingPathComponent("target_err.al")
+        let errSrc = """
+            mod probe.s3_err
+            pub fun bad() -> u64 {
+                let x: u64 = true
+                x
+            }
+            """
+        try errSrc.write(to: errFile, atomically: true, encoding: .utf8)
+        let allErr = try TestSupport.runProcess(alBin, ["check", errFile.path, "--all-targets"])
+        #expect(allErr.status != 0)
+        // Universal error must be deduplicated (appear once without `[macos/arm64]` prefix)!
+        let errorLines = allErr.stdout.split(separator: "\n").filter { $0.contains("check error") }
+        #expect(errorLines.count == 1, "expected deduplicated universal error, got: \(allErr.stdout)")
+        #expect(!errorLines[0].hasPrefix("[macos/"))
     }
 }

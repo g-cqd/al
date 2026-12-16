@@ -39,7 +39,9 @@ extension AlCLI {
         dirPath: String,
         filter: String? = nil,
         proofCachePath: String? = nil,
-        certifyRUP: Bool = false
+        certifyRUP: Bool = false,
+        allTargets: Bool = false,
+        targetFacts: TargetFacts = .host
     ) {
         let files = collectAlFiles(in: dirPath)
         guard !files.isEmpty else { return }
@@ -47,7 +49,14 @@ extension AlCLI {
         // Evaluate all files in parallel across available CPU cores, then print in deterministic sorted order.
         let box = ResultsBox(count: files.count)
         DispatchQueue.concurrentPerform(iterations: files.count) { idx in
-            let outcome = evaluateDirectoryFile(cmd: cmd, file: files[idx], filter: filter, certifyRUP: certifyRUP)
+            let outcome = evaluateDirectoryFile(
+                cmd: cmd,
+                file: files[idx],
+                filter: filter,
+                certifyRUP: certifyRUP,
+                allTargets: allTargets,
+                targetFacts: targetFacts
+            )
             box.set(idx, outcome)
         }
 
@@ -76,11 +85,69 @@ extension AlCLI {
         if anyFailure { exit(1) }
     }
 
+    static func runCheckAllTargets(module mod: ModuleFile, filePath: String) {
+        let (ok, outputLines, errLines) = checkAllTargets(module: mod, filePath: filePath)
+        for line in errLines { writeStderr("\(line)\n") }
+        if !ok { exit(1) }
+        for line in outputLines { print(line) }
+    }
+
+    static func checkAllTargets(
+        module mod: ModuleFile,
+        filePath: String
+    ) -> (ok: Bool, stdout: [String], stderr: [String]) {
+        let targets = TargetFacts.allSupportedTargets
+        var results: [(target: TargetFacts, checked: CheckedModule)] = []
+        results.reserveCapacity(targets.count)
+        for t in targets {
+            results.append((t, Checker.check(mod, target: t)))
+        }
+        let allValid = results.allSatisfy { $0.checked.isValid }
+        if allValid {
+            let fnCount = results.first?.checked.functionTypes.count ?? 0
+            let line =
+                "ok: \(mod.name.joined(separator: ".")) (\(mod.policy), \(fnCount) funs, \(targets.count) targets)"
+            return (true, [line], [])
+        }
+
+        // Deduplicate diagnostics identical across ALL targets so universal errors print once without noise,
+        // while target-specific errors are clearly prefixed with `[<target>]`.
+        var diagTargets: [String: (rendered: String, targets: [String])] = [:]
+        var diagOrder: [String] = []
+        for (target, checked) in results where !checked.isValid {
+            for diag in checked.diagnostics {
+                let scope = diag.functionName.map { " [\($0)]" } ?? ""
+                let position = checked.location(of: diag).map { "\(filePath):\($0.line):\($0.column): " } ?? ""
+                let rendered = "\(position)check error\(scope): \(diag.message)"
+                if diagTargets[rendered] == nil {
+                    diagTargets[rendered] = (rendered, [target.displayLabel])
+                    diagOrder.append(rendered)
+                } else {
+                    diagTargets[rendered]?.targets.append(target.displayLabel)
+                }
+            }
+        }
+        var stderrLines: [String] = []
+        for key in diagOrder {
+            guard let entry = diagTargets[key] else { continue }
+            if entry.targets.count == targets.count {
+                stderrLines.append(entry.rendered)
+            } else {
+                for lbl in entry.targets {
+                    stderrLines.append("[\(lbl)] \(entry.rendered)")
+                }
+            }
+        }
+        return (false, [], stderrLines)
+    }
+
     private static func evaluateDirectoryFile(
         cmd: String,
         file: String,
         filter: String?,
-        certifyRUP: Bool
+        certifyRUP: Bool,
+        allTargets: Bool,
+        targetFacts: TargetFacts
     ) -> DirectoryFileOutcome {
         var out = DirectoryFileOutcome()
         guard let source = try? String(contentsOfFile: file, encoding: .utf8) else { return out }
@@ -102,7 +169,20 @@ extension AlCLI {
                 for d in importDiags { out.stderrLines.append("import error (\(file)): \(d.message)") }
                 return out
             }
-            let checked = Checker.check(mod)
+            if cmd == "check", allTargets {
+                let (ok, stdoutLines, stderrLines) = checkAllTargets(module: mod, filePath: file)
+                if ok {
+                    out.stdoutLines.append(
+                        "[CHECK OK] \(file) (\(mod.policy), \(TargetFacts.allSupportedTargets.count) targets)"
+                    )
+                } else {
+                    out.failed = true
+                    out.stderrLines.append(contentsOf: stderrLines)
+                }
+                _ = stdoutLines
+                return out
+            }
+            let checked = Checker.check(mod, target: targetFacts)
             guard checked.isValid else {
                 out.failed = true
                 out.stderrLines.append("check failed: \(file)")

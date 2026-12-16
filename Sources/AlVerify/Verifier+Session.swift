@@ -6,7 +6,10 @@ internal import TLACore
 /// Verifies `al` actor `session` state machines unboundedly using `AemiFormal`'s
 /// `TLACore` parser + `Symbolic.SymbolicChecker.checkIC3` (Property-Directed Reachability).
 extension Verifier {
-    static func verifySession(_ session: SessionDecl) -> FunctionProofReceipt {
+    static func verifySession(
+        _ session: SessionDecl,
+        targetCacheKey: String = TargetFacts.host.cacheKey
+    ) -> FunctionProofReceipt {
         guard !session.states.isEmpty else {
             return FunctionProofReceipt(
                 functionName: "session.\(session.name)",
@@ -17,7 +20,7 @@ extension Verifier {
         }
 
         let tla = renderSessionTLA(session)
-        let key = "ic3::\(fnv1aHex(tla))"
+        let key = "\(ProofCache.schemaVersion)::ic3::\(targetCacheKey)::\(fnv1aHex(tla))"
         if let cached = ProofCache.shared.lookup(key) {
             return FunctionProofReceipt(
                 functionName: "session.\(session.name)",

@@ -26,7 +26,7 @@ pub struct CheckedMath {
     /// @param b Unsigned 64-bit divisor (must be non-zero).
     /// @returns Exact integer quotient `a / b`.
     /// @throws MathError `division_by_zero` when `b == 0`.
-    /// @see CheckedMath.divide_twice
+    /// @see CheckedMath.divideTwice
     pub fun divide(_ a: u64, by b: u64) throws(MathError) -> u64
     spec {
         requires b != 0

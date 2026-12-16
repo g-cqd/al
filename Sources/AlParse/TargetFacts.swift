@@ -186,6 +186,20 @@ public struct TargetFacts: Sendable, Equatable, Hashable {
         }
     }
 
+    /// Canonical list of all supported compilation targets checked by `al check --all-targets`.
+    public static let allSupportedTargets: [TargetFacts] = [
+        TargetFacts(os: .macOS, arch: .arm64, environment: .device),
+        TargetFacts(os: .iOS, arch: .arm64, environment: .device),
+        TargetFacts(os: .iOS, arch: .arm64, environment: .simulator),
+        TargetFacts(os: .linux, arch: .x86_64, environment: .device)
+    ]
+
+    /// Concise human-readable label for diagnostics (`macos/arm64`, `ios/arm64-simulator`, `linux/x86_64`).
+    public var displayLabel: String {
+        let envSuffix = environment == .simulator ? "-simulator" : ""
+        return "\(os.rawValue)/\(arch.rawValue)\(envSuffix)"
+    }
+
     /// Deterministic target-valuation key included in proof-cache entries and verification receipts (Rule 8).
     public var cacheKey: String {
         "\(os.rawValue)-\(arch.rawValue)-\(environment.rawValue)-\(minimumOS)-\(isDebug ? "debug" : "release")"

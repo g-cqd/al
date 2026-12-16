@@ -1,4 +1,5 @@
 internal import Esperluette
+internal import Foundation
 
 @Page(parent: ApiIndexPage.self)
 struct ApiModulePage: DynamicPage {
@@ -19,13 +20,16 @@ struct ApiModulePage: DynamicPage {
 
     var body: some View {
         let publicSyms = module.publicSymbols
-        let types = publicSyms.filter {
-            ["struct", "linear struct", "enum", "protocol", "actor", "global actor", "session", "typealias"]
-                .contains($0.kind)
-        }
+        let typeKinds: Set<String> = [
+            "struct", "linear struct", "local struct", "enum", "protocol",
+            "actor", "global actor", "session", "typealias"
+        ]
+        let callableKinds: Set<String> = ["function", "method", "initializer", "native fun"]
+        let types = publicSyms.filter { typeKinds.contains($0.kind) }
         let constants = publicSyms.filter { $0.kind == "constant" }
-        let callables = publicSyms.filter {
-            ["function", "method", "initializer", "native fun"].contains($0.kind)
+        let callables = publicSyms.filter { callableKinds.contains($0.kind) }
+        let others = publicSyms.filter {
+            !typeKinds.contains($0.kind) && $0.kind != "constant" && !callableKinds.contains($0.kind)
         }
 
         let uniqueAnchors = Self.makeUniqueAnchors(publicSyms)
@@ -76,6 +80,9 @@ struct ApiModulePage: DynamicPage {
             if !callables.isEmpty {
                 symbolSection(title: "Functions & Methods", symbols: callables, anchors: uniqueAnchors)
             }
+            if !others.isEmpty {
+                symbolSection(title: "Other Declarations", symbols: others, anchors: uniqueAnchors)
+            }
         }
     }
 
@@ -120,26 +127,57 @@ struct ApiModulePage: DynamicPage {
         }
     }
 
+    private func resolveWikiLinks(_ source: String) -> String {
+        guard source.contains("[[") else { return source }
+        var out = ""
+        out.reserveCapacity(source.count + 32)
+        var i = source.startIndex
+        while i < source.endIndex {
+            if source[i] == "[",
+                let next = source.index(i, offsetBy: 1, limitedBy: source.endIndex),
+                next < source.endIndex, source[next] == "["
+            {
+                let startName = source.index(after: next)
+                if let close = source[startName...].range(of: "]]") {
+                    let symName = String(source[startName ..< close.lowerBound])
+                    if !symName.isEmpty, !symName.contains("\n"), let target = api.symbolLookup[symName] {
+                        let href = "\(routeContext.href(ApiModuleRoute(slug: target.moduleSlug)))#\(target.anchor)"
+                        out += "[`\(symName)`](\(href))"
+                    } else {
+                        out += "`\(symName)`"
+                    }
+                    i = close.upperBound
+                    continue
+                }
+            }
+            out.append(source[i])
+            i = source.index(after: i)
+        }
+        return out
+    }
+
     private func symbolDocBody(_ sym: ApiSymbol) -> HTMLFlow {
         HTMLFlow {
             if !sym.doc.summary.isEmpty {
+                let resolved = resolveWikiLinks(sym.doc.summary)
                 let summaryHTML = MarkdownHTMLRenderer.render(
-                    sym.doc.summary,
+                    resolved,
                     siteHost: routeContext.siteHost,
                     assetsRoot: assetsRoot
                 )
                 div(classes: .class(DocsTheme.docsProse)) {
-                    rawHTML(summaryHTML.html, markdownFallback: sym.doc.summary)
+                    rawHTML(summaryHTML.html, markdownFallback: resolved)
                 }
             }
             if !sym.doc.discussion.isEmpty {
+                let resolved = resolveWikiLinks(sym.doc.discussion)
                 let discHTML = MarkdownHTMLRenderer.render(
-                    sym.doc.discussion,
+                    resolved,
                     siteHost: routeContext.siteHost,
                     assetsRoot: assetsRoot
                 )
                 div(classes: .class(DocsTheme.docsProse)) {
-                    rawHTML(discHTML.html, markdownFallback: sym.doc.discussion)
+                    rawHTML(discHTML.html, markdownFallback: resolved)
                 }
             }
             if !sym.doc.params.isEmpty {
@@ -185,7 +223,19 @@ struct ApiModulePage: DynamicPage {
                             tr {
                                 td { m.kind }
                                 td { code(m.signature) }
-                                td { m.summary ?? "—" }
+                                td {
+                                    if let sum = m.summary, !sum.isEmpty {
+                                        let resolved = resolveWikiLinks(sum)
+                                        let html = MarkdownHTMLRenderer.render(
+                                            resolved,
+                                            siteHost: routeContext.siteHost,
+                                            assetsRoot: assetsRoot
+                                        )
+                                        rawHTML(html.html, markdownFallback: resolved)
+                                    } else {
+                                        "—"
+                                    }
+                                }
                             }
                         }
                     }

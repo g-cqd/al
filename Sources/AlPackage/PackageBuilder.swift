@@ -163,10 +163,11 @@ public enum PackageBuilder {
 
         // Hash ALL .al files inside the package `src/` tree + `al.toml` + active audit specs + ProofCache schema
         // so editing ANY imported submodule or revoking `allow_effects`/`min_policy` invalidates cached artifacts!
+        let buildTarget = resolvePackageTarget(for: env.target, manifest: manifest)
         let key = packageContentKey(
             dir: dir,
             source: source,
-            target: env.target,
+            target: "\(env.target)|\(buildTarget.cacheKey)",
             policy: manifest.policy,
             auditSpecs: auditSpecs,
             depHashes: depHashes
@@ -200,10 +201,11 @@ public enum PackageBuilder {
             srcPath: srcURL.path,
             manifest: manifest,
             auditSpecs: auditSpecs,
-            searchRoots: searchRoots
+            searchRoots: searchRoots,
+            target: buildTarget
         )
         let iface = AlModInterface.build(checked: checked, verification: verification)
-        let bytes = try emitArtifact(checked, target: env.target)
+        let bytes = try emitArtifact(checked, target: env.target, targetFacts: buildTarget)
         try env.cache.store(key: key, artifact: bytes)
         env.cache.storeInterface(key: key, interface: iface)
         try writeBytes(bytes, to: artifactURL)
@@ -228,7 +230,8 @@ public enum PackageBuilder {
         srcPath: String,
         manifest: PackageManifest,
         auditSpecs: [DependencySpec],
-        searchRoots: [String]
+        searchRoots: [String],
+        target: TargetFacts = .host
     ) throws(PackageError) -> (CheckedModule, ModuleVerificationReport) {
         let parsed = try parseSource(source, pkg: manifest.name)
         let (module, importedMods, importDiags) = ModuleLoader.resolveDetailed(
@@ -252,7 +255,7 @@ public enum PackageBuilder {
                 throw PackageError("capability audit failed:\n" + violations.joined(separator: "\n"))
             }
         }
-        let checked = Checker.check(module)
+        let checked = Checker.check(module, target: target)
         guard checked.isValid else {
             throw PackageError(
                 "check failed in '\(manifest.name)': \(checked.diagnostics.map(\.message).joined(separator: "; "))"
@@ -264,6 +267,20 @@ public enum PackageBuilder {
         }
         return (checked, verification)
     }
+}
+
+extension PackageBuilder {
+    private static func resolvePackageTarget(for target: String, manifest: PackageManifest) -> TargetFacts {
+        let base: TargetFacts =
+            switch target {
+                case "elf": TargetFacts(os: .linux, arch: .x86_64)
+                default: .host
+            }
+        if let minOS = manifest.minimumOS[base.os] {
+            return base.withMinimumOS(minOS, for: base.os)
+        }
+        return base
+    }
 
     private static func parseSource(_ source: String, pkg: String) throws(PackageError) -> ModuleFile {
         do {
@@ -273,12 +290,33 @@ public enum PackageBuilder {
         }
     }
 
-    private static func emitArtifact(_ checked: CheckedModule, target: String) throws(PackageError) -> [UInt8] {
+    private static func emitArtifact(
+        _ checked: CheckedModule,
+        target: String,
+        targetFacts: TargetFacts = .host
+    ) throws(PackageError) -> [UInt8] {
+        if let mismatch = checked.targetMismatch(with: targetFacts) {
+            throw PackageError("cannot emit package target '\(target)': \(mismatch)")
+        }
+        let platform = LLVMEmitter.TargetPlatform.from(targetFacts)
         do {
             switch target {
-                case "obj", "macho", "elf": return try emitNativeObjectViaLLVM(checked, emitKind: .objectFile)
-                case "bc": return try emitNativeObjectViaLLVM(checked, emitKind: .bitcode)
-                case "llvm": return Array(LLVMEmitter.emit(checked).utf8)
+                case "obj", "macho", "elf":
+                    return try emitNativeObjectViaLLVM(
+                        checked,
+                        platform: platform,
+                        minimumOS: targetFacts.minimumOS,
+                        emitKind: .objectFile
+                    )
+                case "bc":
+                    return try emitNativeObjectViaLLVM(
+                        checked,
+                        platform: platform,
+                        minimumOS: targetFacts.minimumOS,
+                        emitKind: .bitcode
+                    )
+                case "llvm":
+                    return Array(LLVMEmitter.emit(checked, platform: platform, minimumOS: targetFacts.minimumOS).utf8)
                 default: throw PackageError("unsupported package target '\(target)' (expected llvm|obj|macho|elf|bc)")
             }
         } catch let err as PackageError {
@@ -290,9 +328,11 @@ public enum PackageBuilder {
 
     private static func emitNativeObjectViaLLVM(
         _ checked: CheckedModule,
+        platform: LLVMEmitter.TargetPlatform = .host,
+        minimumOS: TargetFacts.OSVersion? = nil,
         emitKind: InProcessLLVM.EmitKind = .objectFile
     ) throws(PackageError) -> [UInt8] {
-        let ir = LLVMEmitter.emit(checked)
+        let ir = LLVMEmitter.emit(checked, platform: platform, minimumOS: minimumOS)
         let fm = FileManager.default
         let tmpDir = fm.temporaryDirectory.appendingPathComponent("al-obj-\(UUID().uuidString)")
         defer { try? fm.removeItem(at: tmpDir) }
