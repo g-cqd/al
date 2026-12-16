@@ -1366,21 +1366,6 @@ pub struct LlvmExprLower {
         recvPfx != 0 ? SemaTable.qualHashFromPrefix(recvPfx, src, tokens, nameToken: nameToken) : 0
     }
 
-    private fun probeOverloadWithDefaults(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symbolCount: u32,
-        pref: u64, nameToken: u32, totArgs: u32, firstLblTok: u32
-    ) -> u64 {
-        if firstLblTok == 0xFFFF_FFFF { return 0 }
-        var tryP: u32 = totArgs +% 1
-        for tryP <= totArgs +% 4 && tryP < 16 limit 4 {
-            let fh: u64 = SemaTable.overloadQualHash(src, tokens, ownerPrefix: pref, nameToken: nameToken, pCount: tryP, firstLblTok: firstLblTok)
-            let fs: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, fh)
-            if fs != 0xFFFF_FFFF && SemaTable.symbolParameterCount(syms, fs) == tryP { return fh }
-            tryP = tryP +% 1
-        }
-        0
-    }
-
     private fun tryResolveOverloadTarget(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, symbolCount: u32, ownerToken: u32, ownerPref: u64,
@@ -1391,12 +1376,12 @@ pub struct LlvmExprLower {
         let argc: usize = AstArena.nodeAux(ast, node) as usize
         let argOff: usize = AstArena.nodeB(ast, node) as usize
         let totArgs: u32 = (argc +% (hasRecv ? 1 : 0)) as u32
-        let rawFirstLbl: u32 = (argc > 0 && argOff < extra.count) ? AstArena.nodeToken(ast, extra[argOff]) : 0
-        let firstLblTok: u32 = rawFirstLbl > 0 ? (rawFirstLbl -% 1) : 0xFFFF_FFFF
-        let ovH: u64 = SemaTable.overloadQualHash(src, tokens, ownerPrefix: pref, nameToken: nameToken, pCount: totArgs, firstLblTok: firstLblTok)
+        let allLblH: u32 = SemaTable.callArgLabelsHash16(src, tokens, ast, extra, argOffset: argOff, argc: argc)
+        let ovH: u64 = SemaTable.overloadQualHash(src, tokens, ownerPrefix: pref, nameToken: nameToken, pCount: totArgs, allLblHash: allLblH)
         let ovSym: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, ovH)
-        if ovSym != 0xFFFF_FFFF && SemaTable.symbolParameterCount(syms, ovSym) == totArgs { return ovH }
-        LlvmExprLower.probeOverloadWithDefaults(src, tokens, syms, symbolCount: symbolCount, pref: pref, nameToken: nameToken, totArgs: totArgs, firstLblTok: firstLblTok)
+        if ovSym == 0xFFFF_FFFF { return 0 }
+        let targetSym: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.overloadAliasTargetKey(ovH))
+        targetSym != 0xFFFF_FFFF ? SemaTable.symbolPackedWord(syms, targetSym) : ovH
     }
 
     private fun resolveCalleeTarget(
@@ -1622,7 +1607,7 @@ pub struct LlvmExprLower {
     ) -> bool {
         if (ntMask & (1 << (pi as u32))) == 0 { return false }
         if !hasArg { return true }
-        argH == 0 || SemaTable.symbolDefaultLabelHash(syms, symIdx, defCur) != argH
+        argH != 0 && SemaTable.symbolDefaultLabelHash(syms, symIdx, defCur) != argH
     }
 
     private fun shouldFillDefaultArg(
@@ -1683,24 +1668,34 @@ pub struct LlvmExprLower {
         pi
     }
 
+    private fun checkArityForDefaults(
+        _ ast: Span<u32>, _ syms: Span<u64>, mut callMeta: Span<u32>, mut bst: Span<u32>
+    ) -> bool {
+        let symIdx: u32 = callMeta[0]
+        if symIdx == 0xFFFF_FFFF || callMeta[1] != 0 { return false }
+        let fullP: usize = SemaTable.symbolParameterCount(syms, symIdx) as usize
+        let defCnt: usize = SemaTable.symbolDefaultParameterCount(syms, symIdx) as usize
+        let givenTotal: usize = (callMeta[4] as usize) +% (AstArena.nodeAux(ast, callMeta[5]) as usize)
+        if defCnt > 0 && fullP >= defCnt && givenTotal < fullP {
+            if givenTotal < (fullP -% defCnt) && bst.count >= 32 { bst[31] = bst[31] +% 1 }
+            callMeta[6] = fullP as u32
+            callMeta[7] = (fullP -% defCnt) as u32
+            return true
+        }
+        if defCnt == 0 && fullP > 0 && givenTotal < fullP && bst.count >= 32 {
+            bst[31] = bst[31] +% 1
+        }
+        false
+    }
+
     private fun collectCallArgs(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, _ lvars: Span<u64>, mut callMeta: Span<u32>,
         mut argumentRegisters: Span<u32>, mut argumentTypes: Span<u32>,
         mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
     ) -> usize {
-        let symIdx: u32 = callMeta[0]
-        let rtk: u32 = callMeta[1]
-        if symIdx != 0xFFFF_FFFF && rtk == 0 {
-            let fullP: usize = SemaTable.symbolParameterCount(syms, symIdx) as usize
-            let defCnt: usize = SemaTable.symbolDefaultParameterCount(syms, symIdx) as usize
-            let node: u32 = callMeta[5]
-            let givenTotal: usize = (callMeta[4] as usize) +% (AstArena.nodeAux(ast, node) as usize)
-            if defCnt > 0 && fullP >= defCnt && givenTotal < fullP && givenTotal >= (fullP -% defCnt) {
-                callMeta[6] = fullP as u32
-                callMeta[7] = (fullP -% defCnt) as u32
-                return LlvmExprLower.collectCallArgsWithDefaults(src, tokens, ast, extra, syms, lvars, mut callMeta, mut argumentRegisters, mut argumentTypes, mut ir, mut bst, mut cpool)
-            }
+        if LlvmExprLower.checkArityForDefaults(ast, syms, mut callMeta, mut bst) {
+            return LlvmExprLower.collectCallArgsWithDefaults(src, tokens, ast, extra, syms, lvars, mut callMeta, mut argumentRegisters, mut argumentTypes, mut ir, mut bst, mut cpool)
         }
         let node: u32 = callMeta[5]
         let argumentOffset: usize = AstArena.nodeB(ast, node) as usize
@@ -2117,20 +2112,11 @@ pub struct LlvmExprLower {
         _ syms: Span<u64>, symbolCount: u32, _ lvars: Span<u64>, node: u32,
         mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
     ) -> LlvmVal {
-        let lhs: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeA(ast, node), mut ir, mut bst, mut cpool)
-        let rhs: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeB(ast, node), mut ir, mut bst, mut cpool)
-        let isSome: LlvmVal = LlvmBuilder.icmp(mut ir, mut bst, LlvmOp.icmpNotEquals(), lhs, LlvmBuilder.iconst(mut ir, mut bst, lhs.ty, 0))
-        let lThen: u32 = LlvmBuilder.nextLabel(mut bst)
-        let lElse: u32 = LlvmBuilder.nextLabel(mut bst)
-        let lEnd: u32 = LlvmBuilder.nextLabel(mut bst)
-        LlvmBuilder.conditionBranch(mut ir, mut bst, isSome, thenL: lThen, elseL: lElse)
-        LlvmBuilder.label(mut ir, mut bst, lThen)
-        let lv: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, lhs, to: rhs.ty)
-        LlvmBuilder.br(mut ir, mut bst, to: lEnd)
-        LlvmBuilder.label(mut ir, mut bst, lElse)
-        LlvmBuilder.br(mut ir, mut bst, to: lEnd)
-        LlvmBuilder.label(mut ir, mut bst, lEnd)
-        LlvmBuilder.phi2(mut ir, mut bst, ty: rhs.ty, valueA: lv, labelA: lThen, valueB: rhs, labelB: lElse)
+        // Optional<T> tagged presence representation is not yet lowered in bootstrap: fail loud (rc=22)
+        // instead of silently treating `.some(0)` as `nil`, eagerly evaluating RHS, or emitting invalid IR!
+        if bst.count >= 32 { bst[31] = bst[31] +% 1 }
+        let _lhs: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeA(ast, node), mut ir, mut bst, mut cpool)
+        LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeB(ast, node), mut ir, mut bst, mut cpool)
     }
 
     private fun lowerBinary(

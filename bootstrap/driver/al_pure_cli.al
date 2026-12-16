@@ -381,11 +381,12 @@ pub struct PureCli {
         let pCnt: u32 = ext[mOff +% 1]
         let pref: u64 = SemaTable.ownerPrefixHash(src, toks, ownerToken: ownerTok)
         let fnTok: u32 = AstArena.nodeToken(ast, fnNode)
-        let nonSelfLbl: u32 = SemaTable.firstNonSelfParamLabel(ast, ext, pOffset: pOff, pCount: pCnt as usize)
         var k: u32 = 1
         for k <= 4 limit 4 {
             if k < pCnt {
-                let ah: u64 = SemaTable.overloadQualHash(src, toks, ownerPrefix: pref, nameToken: fnTok, pCount: pCnt -% k, firstLblTok: nonSelfLbl)
+                let subP: u32 = pCnt -% k
+                let subLblH: u32 = SemaTable.paramLabelsHash16(src, toks, ast, ext, pOffset: pOff, pCount: subP as usize)
+                let ah: u64 = SemaTable.overloadQualHash(src, toks, ownerPrefix: pref, nameToken: fnTok, pCount: subP, allLblHash: subLblH)
                 let aKey: u64 = (ah & 0xFFFF_FFFF_FFFF) | 0x0001_0000_0000_0000
                 PureCli.putFnMapEntry(key: aKey, start: start, len: len, mut fnMap)
             }
@@ -432,7 +433,7 @@ pub struct PureCli {
             ? SemaTable.overloadQualHash(
                 src, toks, ownerPrefix: SemaTable.ownerPrefixHash(src, toks, ownerToken: ownerTok),
                 nameToken: fnTok, pCount: pCnt as u32,
-                firstLblTok: SemaTable.firstNonSelfParamLabel(ast, ext, pOffset: pOff, pCount: pCnt)
+                allLblHash: SemaTable.paramLabelsHash16(src, toks, ast, ext, pOffset: pOff, pCount: pCnt)
             )
             : SemaTable.qualHash(src, toks, ownerToken: ownerTok, nameToken: fnTok)
         let key: u64 = (rawH & 0xFFFF_FFFF_FFFF) | 0x0001_0000_0000_0000

@@ -496,32 +496,51 @@ pub struct SemaTable {
         (h ^ ((48 +% (opCode & 7)) as u64)) *% 1_099_511_628_211
     }
 
-    private fun overloadTag(_ src: Span<u8>, _ tokens: Span<u64>, pCount: u32, firstLblTok: u32) -> u32 {
-        let lblH: u32 = SemaTable.paramLabelHash16(src, tokens, lblTok: firstLblTok)
-        let mixed: u32 = ((lblH ^ (pCount *% 2654435761)) ^ (lblH >> 8)) & 0x0FFF
+    private fun overloadTag(pCount: u32, allLblHash: u32) -> u32 {
+        let mixed: u32 = ((allLblHash ^ (pCount *% 2654435761)) ^ (allLblHash >> 8)) & 0x0FFF
         mixed != 0 ? mixed : 1
     }
 
-    /// Computes a deterministic overload mangled suffix token `0xFFFF_D000 | tag12` (`name_ov<hex3>`)
-    /// or returns `nameToken` unchanged if `isOverload == false`.
-    pub fun methodOverloadSynthToken(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32,
-        ownerToken: u32, nameToken: u32, pCount: u32, firstLblTok: u32
-    ) -> u32 {
-        let baseH: u64 = SemaTable.qualHash(src, tokens, ownerToken: ownerToken, nameToken: nameToken)
-        let ex: u32 = SemaTable.lookup(syms, symbolCount: symCount, baseH)
-        if ex == 0xFFFF_FFFF { return nameToken }
-        let exP: u32 = SemaTable.symbolParameterCount(syms, ex)
-        let exNode: u32 = SemaTable.symbolNode(syms, ex)
-        if exP == pCount && exNode == 0 { return nameToken }
-        0xFFFF_D000 | SemaTable.overloadTag(src, tokens, pCount: pCount, firstLblTok: firstLblTok)
+    /// Computes a deterministic 16-bit FNV-1a hash over ALL non-self parameter labels of a declaration!
+    pub fun paramLabelsHash16(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, pOffset: usize, pCount: usize) -> u32 {
+        var h: u64 = 14_695_981_039_346_656_037
+        var any: bool = false
+        for i in 0..pCount {
+            if pOffset +% i >= extra.count { break }
+            let pn: u32 = extra[pOffset +% i]
+            let paux: u32 = AstArena.nodeAux(ast, pn) & 3
+            if paux != 2 && paux != 3 {
+                let lh: u32 = SemaTable.paramLabelHash16(src, tokens, lblTok: AstArena.nodeB(ast, pn))
+                h = (h ^ (lh as u64)) *% 1_099_511_628_211
+                any = any || lh != 0
+            }
+        }
+        if !any { return 0 }
+        let tag: u32 = (((h ^ (h >> 32)) ^ (h >> 16)) & 0xFFFF) as u32
+        tag != 0 ? tag : 1
+    }
+
+    /// Computes a deterministic 16-bit FNV-1a hash over ALL call-site argument labels (matching `paramLabelsHash16`).
+    pub fun callArgLabelsHash16(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, argOffset: usize, argc: usize) -> u32 {
+        var h: u64 = 14_695_981_039_346_656_037
+        var any: bool = false
+        for i in 0..argc {
+            if argOffset +% i >= extra.count { break }
+            let rawLbl: u32 = AstArena.nodeToken(ast, extra[argOffset +% i])
+            let lh: u32 = rawLbl > 0 ? SemaTable.paramLabelHash16(src, tokens, lblTok: rawLbl -% 1) : 0
+            h = (h ^ (lh as u64)) *% 1_099_511_628_211
+            any = any || lh != 0
+        }
+        if !any { return 0 }
+        let tag: u32 = (((h ^ (h >> 32)) ^ (h >> 16)) & 0xFFFF) as u32
+        tag != 0 ? tag : 1
     }
 
     /// Computes FNV-1a hash of `Owner.name_ov<hex3>` matching `PureCapiOps.fnQualHash48` for overloaded methods!
     pub fun overloadQualHash(
-        _ src: Span<u8>, _ tokens: Span<u64>, ownerPrefix: u64, nameToken: u32, pCount: u32, firstLblTok: u32
+        _ src: Span<u8>, _ tokens: Span<u64>, ownerPrefix: u64, nameToken: u32, pCount: u32, allLblHash: u32
     ) -> u64 {
-        let tag: u32 = SemaTable.overloadTag(src, tokens, pCount: pCount, firstLblTok: firstLblTok)
+        let tag: u32 = SemaTable.overloadTag(pCount: pCount, allLblHash: allLblHash)
         var h: u64 = ownerPrefix != 0 ? ownerPrefix : 14_695_981_039_346_656_037
         if (nameToken as usize) < tokens.count {
             let nt: u64 = tokens[nameToken as usize]
@@ -540,17 +559,6 @@ pub struct SemaTable {
         h
     }
 
-    /// Returns the first non-self parameter's label token (`0xFFFF_FFFF` if none or `_`).
-    pub fun firstNonSelfParamLabel(_ ast: Span<u32>, _ extra: Span<u32>, pOffset: usize, pCount: usize) -> u32 {
-        for i in 0..pCount {
-            if pOffset +% i >= extra.count { break }
-            let pn: u32 = extra[pOffset +% i]
-            let paux: u32 = AstArena.nodeAux(ast, pn) & 3
-            if paux != 2 && paux != 3 { return AstArena.nodeB(ast, pn) }
-        }
-        0xFFFF_FFFF
-    }
-
     /// Returns a 12-bit overload tag (`1..4095`) if `functionNode` was registered as a secondary method overload, or `0`.
     pub fun methodOverloadTagForDecl(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
@@ -559,10 +567,10 @@ pub struct SemaTable {
         if ownerToken == 0xFFFF_FFFF { return 0 }
         let nameTok: u32 = AstArena.nodeToken(ast, functionNode)
         let pref: u64 = SemaTable.ownerPrefixHash(src, tokens, ownerToken: ownerToken)
-        let nonSelfLbl: u32 = SemaTable.firstNonSelfParamLabel(ast, extra, pOffset: pOffset, pCount: pCount)
-        let ovH: u64 = SemaTable.overloadQualHash(src, tokens, ownerPrefix: pref, nameToken: nameTok, pCount: pCount as u32, firstLblTok: nonSelfLbl)
+        let allLblH: u32 = SemaTable.paramLabelsHash16(src, tokens, ast, extra, pOffset: pOffset, pCount: pCount)
+        let ovH: u64 = SemaTable.overloadQualHash(src, tokens, ownerPrefix: pref, nameToken: nameTok, pCount: pCount as u32, allLblHash: allLblH)
         let ovSym: u32 = SemaTable.lookup(syms, symbolCount: symCount, ovH)
-        ovSym != 0xFFFF_FFFF ? SemaTable.overloadTag(src, tokens, pCount: pCount as u32, firstLblTok: nonSelfLbl) : 0
+        ovSym != 0xFFFF_FFFF ? SemaTable.overloadTag(pCount: pCount as u32, allLblHash: allLblH) : 0
     }
 
     /// Computes a compact 12-bit label signature token `0xFFFF_E000 | (hash & 0x0FFF)` for labeled `init(...)` overloads,
@@ -618,7 +626,7 @@ pub struct SemaTable {
 
     private fun funRegHash(
         _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32,
-        ownerToken: u32, nameToken: u32, fAux: u32, pCount: u32, firstLabelTok: u32, nonSelfLblTok: u32
+        ownerToken: u32, nameToken: u32, fAux: u32, pCount: u32, firstLabelTok: u32, allLblHash: u32
     ) -> u64 {
         let opCode: u32 = (fAux >> 5) & 7
         if opCode != 0 { return SemaTable.opMethodHash(src, tokens, ownerToken: ownerToken, opCode: opCode) }
@@ -628,7 +636,7 @@ pub struct SemaTable {
             let ex: u32 = SemaTable.lookup(syms, symbolCount: symCount, baseH)
             if ex != 0xFFFF_FFFF && (SemaTable.symbolFlags(syms, ex) & 0xC0) == 0 {
                 let pref: u64 = SemaTable.ownerPrefixHash(src, tokens, ownerToken: ownerToken)
-                return SemaTable.overloadQualHash(src, tokens, ownerPrefix: pref, nameToken: nameToken, pCount: pCount, firstLblTok: nonSelfLblTok)
+                return SemaTable.overloadQualHash(src, tokens, ownerPrefix: pref, nameToken: nameToken, pCount: pCount, allLblHash: allLblHash)
             }
         }
         baseH
@@ -741,8 +749,8 @@ pub struct SemaTable {
 
         let nameToken: u32 = AstArena.nodeToken(ast, functionNode)
         let firstLbl: u32 = (pCount > 0 && pOffset < extra.count) ? AstArena.nodeB(ast, extra[pOffset]) : 0xFFFF_FFFF
-        let nonSelfLbl: u32 = SemaTable.firstNonSelfParamLabel(ast, extra, pOffset: pOffset, pCount: pCount as usize)
-        let h: u64 = SemaTable.funRegHash(src, tokens, syms, symCount: symbolState[0], ownerToken: ownerToken, nameToken: nameToken, fAux: fAux, pCount: pCount, firstLabelTok: firstLbl, nonSelfLblTok: nonSelfLbl)
+        let allLblH: u32 = SemaTable.paramLabelsHash16(src, tokens, ast, extra, pOffset: pOffset, pCount: pCount as usize)
+        let h: u64 = SemaTable.funRegHash(src, tokens, syms, symCount: symbolState[0], ownerToken: ownerToken, nameToken: nameToken, fAux: fAux, pCount: pCount, firstLabelTok: firstLbl, allLblHash: allLblH)
         let key: u64 = h != 0 ? h : 1
         let slot: usize = SemaTable.findInsertSlot(syms, key, fallbackIndex: idx)
         let defCnt: u32 = SemaTable.countDefaultParams(ast, extra, pOffset: pOffset, pCount: pCount)
@@ -797,6 +805,13 @@ pub struct SemaTable {
         SemaTable.registerInitAliases(src, tokens, ast, extra, meta, sbase: sbase, stride: stride, mut syms, mut symbolState)
     }
 
+    /// Computes the 64-bit FNV-1a lookup key `"#ov:<aliasKey>"` mapping an overload default-arity alias to its primary symbol key.
+    pub fun overloadAliasTargetKey(_ aliasKey: u64) -> u64 {
+        var h: u64 = 14_695_981_039_346_656_037 ^ 0x4F56_414C_4941_5331
+        h = (h ^ aliasKey) *% 1_099_511_628_211
+        h != 0 ? h : 1
+    }
+
     private fun insertSymAlias(
         aKey: u64, sbase: usize, stride: usize, mut syms: Span<u64>, mut symbolState: Span<u32>
     ) {
@@ -806,6 +821,8 @@ pub struct SemaTable {
         for w in 0..stride { syms[ab +% w] = syms[sbase +% w] }
         syms[ab] = aKey
         symbolState[0] = symbolState[0] +% 1
+        let tk: u64 = SemaTable.overloadAliasTargetKey(aKey)
+        SemaTable.registerEntry(tk, returnType: 0, parameterCount: 0, flags: 0x80, fileIdentifier: 0, ownerToken: 0xFFFF_FFFF, node: 0, nameToken: 0, packed: syms[sbase], mut syms, mut symbolState)
     }
 
     private fun registerOverloadDefaultAliases(
@@ -820,12 +837,13 @@ pub struct SemaTable {
         if syms[sbase] == (baseH != 0 ? baseH : 1) { return }
         let pCount: u32 = meta[7]
         let pref: u64 = SemaTable.ownerPrefixHash(src, tokens, ownerToken: meta[1])
-        let nonSelfLbl: u32 = SemaTable.firstNonSelfParamLabel(ast, extra, pOffset: meta[6] as usize, pCount: pCount as usize)
         let lim: u32 = defCnt <= 6 ? defCnt : 6
         var k: u32 = 1
         for k <= lim limit 6 {
             if k < pCount {
-                let ah: u64 = SemaTable.overloadQualHash(src, tokens, ownerPrefix: pref, nameToken: nameTok, pCount: pCount -% k, firstLblTok: nonSelfLbl)
+                let subP: u32 = pCount -% k
+                let subLblH: u32 = SemaTable.paramLabelsHash16(src, tokens, ast, extra, pOffset: meta[6] as usize, pCount: subP as usize)
+                let ah: u64 = SemaTable.overloadQualHash(src, tokens, ownerPrefix: pref, nameToken: nameTok, pCount: subP, allLblHash: subLblH)
                 SemaTable.insertSymAlias(aKey: ah != 0 ? ah : 1, sbase: sbase, stride: stride, mut syms, mut symbolState)
             }
             k = k +% 1

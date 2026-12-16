@@ -25,6 +25,9 @@ pub struct BoxMetrics {
     pub fun padding(self, horizontal: f32 = 0.0, vertical: f32 = 0.0) -> BoxMetrics {
         BoxMetrics(padH: horizontal, padV: vertical)
     }
+
+    pub fun pick(self, a: i64, b: i64) -> i64 { a +% b *% 10 }
+    pub fun pick(self, a: i64, c: i64) -> i64 { a +% c *% 100 }
 }
 
 pub struct MixCfg {
@@ -52,6 +55,8 @@ suite "Slice 5o: Overloaded Methods & Non-Trailing Qualified Defaults" {
         expect(m2.padH == 12.0 && m2.padV == 4.0)
         expect(m3.padH == 6.0 && m3.padV == 8.0)
         expect(m4.padH == 5.0 && m4.padV == 0.0)
+        expect(m0.pick(a: 2, b: 3) == 32)
+        expect(m0.pick(a: 2, c: 3) == 302)
     }
 
     test "non-trailing qualified static-let default parameters fill cleanly when skipped" {
