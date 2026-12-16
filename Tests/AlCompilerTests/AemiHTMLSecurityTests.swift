@@ -82,17 +82,22 @@ private enum AemiHTMLSecurityProbeSource {
                 defer { esc.release() }
                 let escOK: bool = !esc.containsLower("<!--") && esc.byteCount() == 90
 
-                // 5. RT-10-5 CRITICAL-1: srcset URL sanitization on <img> & <source>
+                // 5. RT-10-5 CRITICAL-1 & RT-10-6 HIGH-1: srcset URL sanitization (incl. &#127; DEL & C0 controls)
                 let s1: MarkupBuffer = HTMLSanitizer.sanitize("<img srcset=\"javascript:alert(1) 1x, //evil.com/x.png 2x\">")
                 let s2: MarkupBuffer = HTMLSanitizer.sanitize("<picture><source srcset=\"javascript:alert(1) 1x\"></picture>")
                 let s3: MarkupBuffer = HTMLSanitizer.sanitize("<img srcset=\"https://ok.io/a.png 1x, https://ok.io/b.png 2x\">")
+                let s4: MarkupBuffer = HTMLSanitizer.sanitize("<img srcset=\"java&#127;script:alert(1) 1x\">")
+                let s5: MarkupBuffer = HTMLSanitizer.sanitize("<img srcset=\"java&#11;script:alert(1) 1x\">")
                 defer {
+                    s5.release()
+                    s4.release()
                     s3.release()
                     s2.release()
                     s1.release()
                 }
                 let rtC1: bool = !s1.containsLower("javascript:") && !s1.containsLower("evil.com")
                     && !s2.containsLower("javascript:") && s3.containsLower("https://ok.io/b.png")
+                    && !s4.containsLower("script:alert") && !s5.containsLower("script:alert")
 
                 // 6. RT-10-5 CRITICAL-2: <body> hijack inside <template>, <noscript>, and <svg><desc>
                 let b1: MarkupBuffer = HTMLSanitizer.sanitize("<p>Safe</p><template><body><a href=\"https://evil.com\">HIJACK</a></body></template>")

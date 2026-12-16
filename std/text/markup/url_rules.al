@@ -97,17 +97,25 @@ pub struct URLRules {
             && doc.rangeByte(valSlot, at: uStart +% 4) == 58
     }
 
-    private fun scanURLToken(_ doc: MarkupDocument, _ valSlot: u64, mut pos: u32, len: u32) -> u32 {
+    /// WHATWG HTML5 §4.8.4.3.7 ASCII whitespace (`SP`, `HT`, `LF`, `FF`, `CR`), excluding `0x7F`/C0.
+    private fun isHTMLSpace(_ b: u8) -> bool
+    spec { ensures result == (b == 0x20 || b == 0x09 || b == 0x0A || b == 0x0C || b == 0x0D) } {
+        b == 0x20 || b == 0x09 || b == 0x0A || b == 0x0C || b == 0x0D
+    }
+
+    private fun scanURLToken(_ doc: MarkupDocument, _ valSlot: u64, mut pos: u32, len: u32, mut hitCap: bool) -> u32 {
+        hitCap = false
         var dataCommas: u32 = URLRules.hasDataPrefix(doc, valSlot, at: pos, len: len) ? 1 : 0
         for pos < len limit 4096 {
             let b: u8 = doc.rangeByte(valSlot, at: pos)
-            if b <= 0x20 || b == 0x7F { break }
+            if URLRules.isHTMLSpace(b) { return pos }
             if b == 44 {
-                if dataCommas == 0 { break }
+                if dataCommas == 0 { return pos }
                 dataCommas = dataCommas - 1
             }
             pos = pos +% 1
         }
+        if pos < len { hitCap = true }
         pos
     }
 
@@ -116,12 +124,14 @@ pub struct URLRules {
     ) -> bool {
         for pos < len limit 4096 {
             let b: u8 = doc.rangeByte(valSlot, at: pos)
-            if b > 0x20 && b != 0x7F && b != 44 { break }
+            if !URLRules.isHTMLSpace(b) && b != 44 { break }
             pos = pos +% 1
         }
         if pos >= len { return true }
         let uStart: u32 = pos
-        let uEnd: u32 = URLRules.scanURLToken(doc, valSlot, mut pos, len: len)
+        var hitCap: bool = false
+        let uEnd: u32 = URLRules.scanURLToken(doc, valSlot, mut pos, len: len, mut hitCap)
+        if hitCap { return false }
         for pos < len limit 4096 {
             let hit: bool = doc.rangeByte(valSlot, at: pos) == 44
             pos = pos +% 1
