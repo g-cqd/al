@@ -17,7 +17,7 @@ use bootstrap.driver.al_pure_par
 pub struct PureCli {
     private fun isFlag(_ arg: Str) -> bool {
         PureFS.strEquals(arg, "--auto") || PureFS.strEquals(arg, "--single-thread")
-            || PureFS.strEquals(arg, "--allow-legacy-naming")
+            || PureFS.strEquals(arg, "--allow-legacy-naming") || PureFS.strEquals(arg, "--certify-rup")
             || PureFS.strEquals(arg, "-O0") || PureFS.strEquals(arg, "-O1")
             || PureFS.strEquals(arg, "-O2") || PureFS.strEquals(arg, "-O3")
     }
@@ -438,12 +438,13 @@ pub struct PureCli {
         PureCli.parseExecMode(modeStr)
     }
     private fun parseOptFlag(_ arg: Str, curFlags: u32) -> u32 {
-        if PureFS.strEquals(arg, "-O0") { return (curFlags & 24) | 0 }
-        if PureFS.strEquals(arg, "-O1") { return (curFlags & 24) | 1 }
-        if PureFS.strEquals(arg, "-O2") { return (curFlags & 24) | 2 }
-        if PureFS.strEquals(arg, "-O3") { return (curFlags & 24) | 3 }
+        if PureFS.strEquals(arg, "-O0") { return (curFlags & 248) | 0 }
+        if PureFS.strEquals(arg, "-O1") { return (curFlags & 248) | 1 }
+        if PureFS.strEquals(arg, "-O2") { return (curFlags & 248) | 2 }
+        if PureFS.strEquals(arg, "-O3") { return (curFlags & 248) | 3 }
         if PureFS.strEquals(arg, "--single-thread") { return curFlags | 8 }
         if PureFS.strEquals(arg, "--allow-legacy-naming") { return curFlags | 16 }
+        if PureFS.strEquals(arg, "--certify-rup") { return curFlags | 128 }
         curFlags
     }
     private fun parseTargetFlag(_ val: Str, curFlags: u32) -> u32 {

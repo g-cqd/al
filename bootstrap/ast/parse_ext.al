@@ -118,6 +118,7 @@ pub struct AstParseExt {
     pub fun matchModifierFlag(_ src: Span<u8>, _ cur: u64) -> u32 {
         if tokenKind(cur) == 3 { return 1 }
         if AstArena.tokenIsWord(src, cur, 0x65766974616E, len: 6) { return 2 }
+        if AstArena.tokenIsWord(src, cur, 0x65746176697270, len: 7) { return 8 }
         if AstArena.tokenIsWord(src, cur, 0x6C61636F6C, len: 5) { return 8 }
         if AstArena.tokenIsWord(src, cur, 0x7261656E696C, len: 6) { return 16 }
         if AstArena.tokenIsWord(src, cur, 0x64656B636170, len: 6) { return 32 }

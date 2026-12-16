@@ -864,6 +864,37 @@ pub struct LlvmExprLower {
         LlvmExprLower.hashSuffixBytes(h, "fromIntegerLiteral", len: 18)
     }
 
+    private fun initLiteralCtorHash(_ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32, isArray: bool) -> u64 {
+        var h: u64 = 14_695_981_039_346_656_037
+        if ownerToken != 0xFFFF_FFFF && (ownerToken as usize) < tokens.count {
+            let ot: u64 = tokens[ownerToken as usize]
+            let oo: usize = tokenOffset(ot)
+            let ol: usize = tokenLength(ot)
+            for i in 0..ol { if oo +% i < src.count { h = (h ^ (src[oo +% i] as u64)) *% 1_099_511_628_211 } }
+            h = (h ^ 0x2E) *% 1_099_511_628_211
+        }
+        if isArray { return LlvmExprLower.hashSuffixBytes(h, "init#1:arrayLiteral", len: 19) }
+        LlvmExprLower.hashSuffixBytes(h, "init#1:integerLiteral", len: 21)
+    }
+
+    private fun initLiteralSynthTok(isArray: bool) -> u32 {
+        var h: u64 = 14_695_981_039_346_656_037 ^ 1
+        let s: Str = isArray ? "arrayLiteral" : "integerLiteral"
+        let n: usize = isArray ? 12 : 14
+        for i in 0..n { h = (h ^ (UnsafeRawBuffer.str_byte(s, i) as u64)) *% 1_099_511_628_211 }
+        0xFFFF_E000 | ((((h ^ (h >> 32)) ^ (h >> 16)) & 0x0FFF) as u32)
+    }
+
+    private fun lookupLiteralCtor(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32, ownerToken: u32, isArray: bool, mut outTok: Span<u32>) -> u32 {
+        let sInit: u32 = SemaTable.lookup(syms, symbolCount: symCount, LlvmExprLower.initLiteralCtorHash(src, tokens, ownerToken: ownerToken, isArray: isArray))
+        if sInit != 0xFFFF_FFFF {
+            outTok[0] = LlvmExprLower.initLiteralSynthTok(isArray: isArray)
+            return sInit
+        }
+        outTok[0] = isArray ? 0xFFFF_FF98 : 0xFFFF_FF97
+        SemaTable.lookup(syms, symbolCount: symCount, LlvmExprLower.literalCtorHash(src, tokens, ownerToken: ownerToken, isArray: isArray))
+    }
+
     private fun isIntOrNegIntLiteral(_ ast: Span<u32>, _ node: u32) -> bool {
         let k: u32 = AstArena.nodeKind(ast, node)
         if k == AstKind.intLiteral() { return true }
@@ -877,7 +908,8 @@ pub struct LlvmExprLower {
     ) -> LlvmVal {
         let ik: u32 = AstArena.nodeKind(ast, initializeN)
         let isArr: bool = ik == AstKind.structLiteral()
-        let symIdx: u32 = SemaTable.lookup(syms, symbolCount: bst[25], LlvmExprLower.literalCtorHash(src, tokens, ownerToken: ownerToken, isArray: isArr))
+        var tokOut: Span<u32> = StackBuf.alloc_u32(2)
+        let symIdx: u32 = LlvmExprLower.lookupLiteralCtor(src, tokens, syms, symCount: bst[25], ownerToken: ownerToken, isArray: isArr, mut tokOut)
         if symIdx == 0xFFFF_FFFF { return LlvmVal(reg: 0, ty: LlvmTy.voidType()) }
         let paramTy: LlvmTy = isArr ? LlvmTy.fromSema(SemaTable.symbolParameterType(syms, symIdx, 0)) : LlvmTy.i64()
         let spanTy: LlvmTy = LlvmExprLower.isSpanType(paramTy.id) ? paramTy : LlvmTy.spanU64()
@@ -888,7 +920,7 @@ pub struct LlvmExprLower {
         var at: Span<u32> = StackBuf.alloc_u32(1)
         ar[0] = argVal.reg
         at[0] = argVal.ty.id
-        LlvmBuilder.callDirect(mut ir, mut bst, mut cpool, ownerToken: ownerToken, nameToken: isArr ? 0xFFFF_FF98 : 0xFFFF_FF97, ar, at, argc: 1, returnType: LlvmTy.userObject())
+        LlvmBuilder.callDirect(mut ir, mut bst, mut cpool, ownerToken: ownerToken, nameToken: tokOut[0], ar, at, argc: 1, returnType: LlvmTy.userObject())
     }
 
     private fun lowerF64LiteralInit(_ ast: Span<u32>, initializeN: u32, mut ir: Span<u64>, mut bst: Span<u32>) -> LlvmVal {
@@ -1031,14 +1063,15 @@ pub struct LlvmExprLower {
         val: LlvmVal, ownerToken: u32, mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
     ) -> LlvmVal {
         if val.ty.id == 13 { return val }
-        let symIdx: u32 = SemaTable.lookup(syms, symbolCount: bst[25], LlvmExprLower.literalCtorHash(src, tokens, ownerToken: ownerToken, isArray: false))
+        var tokOut: Span<u32> = StackBuf.alloc_u32(2)
+        let symIdx: u32 = LlvmExprLower.lookupLiteralCtor(src, tokens, syms, symCount: bst[25], ownerToken: ownerToken, isArray: false, mut tokOut)
         if symIdx == 0xFFFF_FFFF { return val }
         let iv: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, val, to: LlvmTy.i64())
         var ar: Span<u32> = StackBuf.alloc_u32(1)
         var at: Span<u32> = StackBuf.alloc_u32(1)
         ar[0] = iv.reg
         at[0] = iv.ty.id
-        LlvmBuilder.callDirect(mut ir, mut bst, mut cpool, ownerToken: ownerToken, nameToken: 0xFFFF_FF97, ar, at, argc: 1, returnType: LlvmTy.userObject())
+        LlvmBuilder.callDirect(mut ir, mut bst, mut cpool, ownerToken: ownerToken, nameToken: tokOut[0], ar, at, argc: 1, returnType: LlvmTy.userObject())
     }
 
     private fun lowerStructBinary(

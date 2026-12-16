@@ -482,7 +482,9 @@ pub struct PureCapiRt {
             let _wb: u64 = PureCapiRt.c6(api[57], ct[19], wBarTy, wBarAsm, UnsafeRawBuffer.pointerToU64(ca.ptr), 1, em)
         }
         let _r3: u64 = PureCapiRt.c1(api[56], ct[19])
-        // Legacy 1-arg wrapper for Span<u8> direct callers
+        // Legacy 1-arg wrapper for Span<u8> direct callers (restore ps[0] = ct[7] %al_span, RT-33 HIGH-2!)
+        ps[0] = ct[7]
+        ps[1] = ct[5]
         let w1f: u64 = PureCapiRt.defineInternalFn(api, ct, "ConstantTime__wipe", fty: PureCapiRt.c4(api[13], ct[0], UnsafeRawBuffer.pointerToU64(ps.ptr), 1, 0))
         ca[0] = PureCapiRt.c2(api[5], w1f, 0)
         ca[1] = PureCapiRt.c3(api[24], ct[5], 1, 0)

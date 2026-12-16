@@ -162,12 +162,21 @@ pub struct SemaTable {
     }
 
     private fun resolvePackedParamTy(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symCount: u32, pnode: u32, isNative: bool) -> u32 {
-        let paux: u32 = AstArena.nodeAux(ast, pnode)
+        let paux: u32 = AstArena.nodeAux(ast, pnode) & 3
         if paux == 3 { return SemaTy.typeString() }
         if paux == 2 { return SemaTy.typeUser() }
         let baseTy: u32 = SemaTable.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: symCount, AstArena.nodeA(ast, pnode))
         let isSpan: bool = (baseTy >= 10 && baseTy <= 12) || (baseTy >= 21 && baseTy <= 24)
         (isNative && isSpan) || (paux == 1 && baseTy == SemaTy.typeUser()) ? SemaTy.typeString() : baseTy
+    }
+
+    private fun countDefaultParams(_ ast: Span<u32>, _ extra: Span<u32>, pOffset: usize, pCount: u32) -> u32 {
+        var defs: u32 = 0
+        let n: usize = (pCount as usize) <= 16 ? (pCount as usize) : 16
+        for i in 0..n {
+            if pOffset +% i < extra.count && (AstArena.nodeAux(ast, extra[pOffset +% i]) & 4) != 0 { defs = defs +% 1 }
+        }
+        defs
     }
 
     private fun packParams(
@@ -296,12 +305,14 @@ pub struct SemaTable {
         let h: u64 = SemaTable.funRegHash(src, tokens, ownerToken: ownerToken, nameToken: nameToken, fAux: fAux, pCount: pCount, firstLabelTok: firstLbl)
         let key: u64 = h != 0 ? h : 1
         let slot: usize = SemaTable.findInsertSlot(syms, key, fallbackIndex: idx)
+        let defCnt: u32 = SemaTable.countDefaultParams(ast, extra, pOffset: pOffset, pCount: pCount)
+        let packedPCount: u32 = (pCount & 0x0F) | ((defCnt & 0x0F) << 4)
         let sbase: usize = slot *% stride
         if sbase +% 3 >= syms.count { return }
         let isNew: bool = syms[sbase] == 0
         syms[sbase] = key
         syms[sbase +% 1] = SemaTable.packMetadata(
-            returnType: returnType & 0xFF, parameterCount: pCount & 0xFF, flags: AstArena.nodeAux(ast, functionNode) & 0xFF,
+            returnType: returnType & 0xFF, parameterCount: packedPCount, flags: AstArena.nodeAux(ast, functionNode) & 0xFF,
             fileIdentifier: fileIdentifier & 0xFF, ownerToken: ownerToken
         )
         syms[sbase +% 2] = (functionNode as u64) | ((nameToken as u64) << 32)
@@ -459,7 +470,18 @@ pub struct SemaTable {
 
     pub fun symbolParameterCount(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 {
         let base: usize = ((symbolIndex as usize) *% SemaTable.symStride(syms)) +% 1
-        base < syms.count ? SemaTable.metadataParameterCount(syms[base]) : 0
+        if base >= syms.count { return 0 }
+        let raw: u32 = SemaTable.metadataParameterCount(syms[base])
+        let fl: u32 = SemaTable.metadataFlags(syms[base])
+        (fl & 0xE0) != 0 ? raw : (raw & 0x0F)
+    }
+
+    /// Returns the number of parameters with default values on a function symbol (`0..15`).
+    pub fun symbolDefaultParameterCount(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 {
+        let base: usize = ((symbolIndex as usize) *% SemaTable.symStride(syms)) +% 1
+        if base >= syms.count { return 0 }
+        let fl: u32 = SemaTable.metadataFlags(syms[base])
+        (fl & 0xE0) != 0 ? 0 : ((SemaTable.metadataParameterCount(syms[base]) >> 4) & 0x0F)
     }
 
     /// Extracts parameter `p_idx`'s full 8-bit `SemaTy` tag from symbol `sym_idx` (or 4-bit in legacy small tables).

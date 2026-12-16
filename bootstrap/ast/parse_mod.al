@@ -30,8 +30,8 @@ pub struct AstModParser {
     private fun isOpenDelim(_ k: u8) -> bool { k == 35 || k == 37 || k == 33 }
     private fun isCloseDelim(_ k: u8) -> bool { k == 36 || k == 38 || k == 34 }
 
-    private fun skipDefaultValue(_ tokens: Span<u64>, mut st: Span<u32>) {
-        if tokenKind(AstArena.cur(tokens, st)) != 47 { return }
+    private fun skipDefaultValue(_ tokens: Span<u64>, mut st: Span<u32>) -> u32 {
+        if tokenKind(AstArena.cur(tokens, st)) != 47 { return 0 }
         let _eq: u32 = AstArena.bump(tokens, mut st)
         var depth: u32 = 0
         for tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
@@ -41,6 +41,7 @@ pub struct AstModParser {
             else if AstModParser.isCloseDelim(k) && depth > 0 { depth = depth -% 1 }
             let _sk: u32 = AstArena.bump(tokens, mut st)
         }
+        4
     }
 
     private fun parseOneParameter(_ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut st: Span<u32>) -> u32 {
@@ -62,8 +63,8 @@ pub struct AstModParser {
             let _pm: u32 = AstArena.bump(tokens, mut st)
         }
         let ty: u32 = AstExprParser.parseType(src, tokens, mut ast, mut st)
-        AstModParser.skipDefaultValue(tokens, mut st)
-        AstArena.alloc(mut ast, mut st, kind: AstKind.parameterDeclaration(), aux: isMut, tok: nameToken, a: ty, b: firstToken)
+        let defFlag: u32 = AstModParser.skipDefaultValue(tokens, mut st)
+        AstArena.alloc(mut ast, mut st, kind: AstKind.parameterDeclaration(), aux: isMut | defFlag, tok: nameToken, a: ty, b: firstToken)
     }
 
     private fun parseParameters(_ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>) -> u32 {
@@ -94,6 +95,64 @@ pub struct AstModParser {
         4
     }
 
+    private fun isSpecClauseKw(_ src: Span<u8>, _ cur: u64) -> bool {
+        AstArena.tokenIsWord(src, cur, 0x7365726975716572, len: 8)
+            || AstArena.tokenIsWord(src, cur, 0x73657275736E65, len: 7)
+    }
+
+    private fun parseSpecStep(
+        _ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>,
+        mut st: Span<u32>, mut clauses: Span<u32>, mut cntBox: Span<u32>
+    ) -> u32 {
+        let cur: u64 = AstArena.cur(tokens, st)
+        if AstModParser.isSpecClauseKw(src, cur) {
+            let isEns: u32 = tokenLength(cur) == 7 ? 1 : 0
+            let kwTok: u32 = AstArena.bump(tokens, mut st)
+            let exprN: u32 = AstExprParser.parseExpression(src, tokens, mut ast, mut extra, mut st)
+            let cnt: usize = cntBox[0] as usize
+            if exprN != 0 && cnt < clauses.count {
+                clauses[cnt] = AstArena.alloc(mut ast, mut st, kind: AstKind.expressionStatement(), aux: isEns, tok: kwTok, a: exprN, b: 0)
+                cntBox[0] = (cnt +% 1) as u32
+            }
+            return 0
+        }
+        if AstArena.tokenIsWord(src, cur, 0x766964, len: 3) {
+            let _d: u32 = AstArena.bump(tokens, mut st)
+            return 128
+        }
+        if AstArena.tokenIsWord(src, cur, 0x636F6C6C615F6F6E, len: 8) {
+            let _na: u32 = AstArena.bump(tokens, mut st)
+            return 256
+        }
+        if tokenKind(cur) == 33 { AstParseExt.skipBraced(tokens, mut st) } else { let _x: u32 = AstArena.bump(tokens, mut st) }
+        0
+    }
+
+    /// Parses a `spec { ... }` block, recording `effects div` (128), `effects no_alloc` (256),
+    /// and every `requires <expr>` / `ensures <expr>` clause AST node into `st[6]`.
+    private fun parseSpecBlock(_ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>) -> u32 {
+        st[6] = 0
+        if tokenKind(AstArena.cur(tokens, st)) != 33 { return 0 }
+        let _o: u32 = AstArena.bump(tokens, mut st)
+        var clauses: Span<u32> = StackBuf.alloc_u32(32)
+        var cntBox: Span<u32> = StackBuf.alloc_u32(2)
+        cntBox[0] = 0
+        var flags: u32 = 0
+        for tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 256 {
+            let before: u32 = st[0]
+            flags = flags | AstModParser.parseSpecStep(src, tokens, mut ast, mut extra, mut st, mut clauses, mut cntBox)
+            if st[0] == before { let _adv: u32 = AstArena.bump(tokens, mut st) }
+        }
+        if tokenKind(AstArena.cur(tokens, st)) == 34 { let _rb: u32 = AstArena.bump(tokens, mut st) }
+        let cnt: usize = cntBox[0] as usize
+        if cnt > 0 {
+            let off: u32 = AstArena.commitList(mut extra, mut st, clauses, count: cnt)
+            st[6] = AstArena.alloc(mut ast, mut st, kind: AstKind.block(), aux: 0, tok: 0, a: off, b: cnt as u32)
+            flags = flags | 512
+        }
+        flags
+    }
+
     private fun parseFun(_ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>, flags: u32) -> u32 {
         let _fk: u32 = AstArena.bump(tokens, mut st)
         let nameToken: u32 = AstArena.bump(tokens, mut st)
@@ -107,9 +166,11 @@ pub struct AstModParser {
             returnType = AstExprParser.parseType(src, tokens, mut ast, mut st)
         }
         var divFlag: u32 = 0
+        var specNode: u32 = 0
         if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x63657073, len: 4) {
             let _sp: u32 = AstArena.bump(tokens, mut st)
-            divFlag = AstParseExt.skipSpecAndScanDiv(src, tokens, mut st)
+            divFlag = AstModParser.parseSpecBlock(src, tokens, mut ast, mut extra, mut st)
+            specNode = st[6]
         }
         var body: u32 = 0
         if tokenKind(AstArena.cur(tokens, st)) == 33 { body = AstStmtParser.parseBlock(src, tokens, mut ast, mut extra, mut st) }
@@ -117,6 +178,7 @@ pub struct AstModParser {
         AstArena.pushExtra(mut extra, mut st, pOffset)
         AstArena.pushExtra(mut extra, mut st, pCount)
         AstArena.pushExtra(mut extra, mut st, returnType)
+        AstArena.pushExtra(mut extra, mut st, specNode)
         AstArena.alloc(mut ast, mut st, kind: AstKind.funDeclaration(), aux: flags | tf | divFlag, tok: nameToken, a: metadataOffset, b: body)
     }
 
@@ -175,9 +237,11 @@ pub struct AstModParser {
         let pCount: u32 = st[7]
         let tf: u32 = AstModParser.skipThrowsClause(src, tokens, mut ast, mut st)
         var divFlag: u32 = 0
+        var specNode: u32 = 0
         if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x63657073, len: 4) {
             let _sp: u32 = AstArena.bump(tokens, mut st)
-            divFlag = AstParseExt.skipSpecAndScanDiv(src, tokens, mut st)
+            divFlag = AstModParser.parseSpecBlock(src, tokens, mut ast, mut extra, mut st)
+            specNode = st[6]
         }
         var body: u32 = 0
         if tokenKind(AstArena.cur(tokens, st)) == 33 { body = AstStmtParser.parseBlock(src, tokens, mut ast, mut extra, mut st) }
@@ -185,6 +249,7 @@ pub struct AstModParser {
         AstArena.pushExtra(mut extra, mut st, pOffset)
         AstArena.pushExtra(mut extra, mut st, pCount)
         AstArena.pushExtra(mut extra, mut st, 0)
+        AstArena.pushExtra(mut extra, mut st, specNode)
         // Flag bit 16 marks `init(...)` so sema/emit give it `Self` (`%al_obj`) return type!
         AstArena.alloc(mut ast, mut st, kind: AstKind.funDeclaration(), aux: flags | tf | divFlag | 16, tok: nameToken, a: metadataOffset, b: body)
     }
@@ -224,9 +289,11 @@ pub struct AstModParser {
             returnType = AstExprParser.parseType(src, tokens, mut ast, mut st)
         }
         var divFlag: u32 = 0
+        var specNode: u32 = 0
         if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x63657073, len: 4) {
             let _sp: u32 = AstArena.bump(tokens, mut st)
-            divFlag = AstParseExt.skipSpecAndScanDiv(src, tokens, mut st)
+            divFlag = AstModParser.parseSpecBlock(src, tokens, mut ast, mut extra, mut st)
+            specNode = st[6]
         }
         var body: u32 = 0
         if tokenKind(AstArena.cur(tokens, st)) == 33 { body = AstStmtParser.parseBlock(src, tokens, mut ast, mut extra, mut st) }
@@ -234,6 +301,7 @@ pub struct AstModParser {
         AstArena.pushExtra(mut extra, mut st, pOffset)
         AstArena.pushExtra(mut extra, mut st, pCount)
         AstArena.pushExtra(mut extra, mut st, returnType)
+        AstArena.pushExtra(mut extra, mut st, specNode)
         let _keep: u32 = opKw
         // Encode operator code (1..6) in aux bits 5..7 (`opCode << 5`)!
         AstArena.alloc(mut ast, mut st, kind: AstKind.funDeclaration(), aux: flags | tf | divFlag | (opCode << 5), tok: opTok, a: metadataOffset, b: body)

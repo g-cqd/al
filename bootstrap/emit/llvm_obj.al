@@ -44,7 +44,7 @@ pub struct LlvmObjOps {
     /// Resolves a parameter's exact `LlvmTy` (`self` -> `%al_obj`, `mut self` or `mut UserStruct` -> `ptr`).
     /// Resolves parameter LLVM type consulting `syms` so enum parameters lower to `i32` instead of `%al_obj`.
     pub fun parameterLLVMTypeWithSyms(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symbolCount: u32, _ pn: u32) -> LlvmTy {
-        let paux: u32 = AstArena.nodeAux(ast, pn)
+        let paux: u32 = AstArena.nodeAux(ast, pn) & 3
         if paux == 2 { return LlvmTy.userObject() }
         if paux == 3 { return LlvmTy.pointerType() }
         let baseTy: LlvmTy = LlvmTy.fromSema(SemaTable.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: symbolCount, AstArena.nodeA(ast, pn)))
@@ -52,7 +52,7 @@ pub struct LlvmObjOps {
     }
 
     pub fun parameterLLVMType(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ pn: u32) -> LlvmTy {
-        let paux: u32 = AstArena.nodeAux(ast, pn)
+        let paux: u32 = AstArena.nodeAux(ast, pn) & 3
         if paux == 2 { return LlvmTy.userObject() }
         if paux == 3 { return LlvmTy.pointerType() }
         let baseTy: LlvmTy = LlvmTy.fromSema(SemaTable.resolveType(src, tokens, ast, AstArena.nodeA(ast, pn)))
