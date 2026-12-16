@@ -23,12 +23,12 @@ pub struct Math {
 
 suite "Math" {
     test "Math.clamp enforces lower, interior, and upper bounds" {
-        Math.clamp(-50, from: 0, to: 100) == 0
-            && Math.clamp(42, from: 0, to: 100) == 42
-            && Math.clamp(250, from: 0, to: 100) == 100
+        expect(Math.clamp(-50, from: 0, to: 100) == 0)
+        expect(Math.clamp(42, from: 0, to: 100) == 42)
+        expect(Math.clamp(250, from: 0, to: 100) == 100)
     }
 
     test "Math.midpoint handles values above 2^31 without overflow" {
-        Math.midpoint(3_000_000_000, 4_000_000_000) == 3_500_000_000
+        expect(Math.midpoint(3_000_000_000, 4_000_000_000) == 3_500_000_000)
     }
 }

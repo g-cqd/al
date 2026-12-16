@@ -4,6 +4,8 @@ use scanner
 
 /// Multi-package workspace log-line indexer combining `use scanner` with `FormalSAT` proofs.
 pub struct LogIndexer {
+    pub static let maxShards: u32 = 64
+
     /// Counts lines (`1 + newline_count` when non-empty, `0` when empty).
     pub fun countLines(_ payload: Span<u8>) -> usize
     spec {
@@ -19,7 +21,7 @@ pub struct LogIndexer {
     spec {
         ensures result >= 1 && result <= 64
     } {
-        totalLines <= 64 ? (totalLines == 0 ? 1 : totalLines) : 64
+        totalLines <= LogIndexer.maxShards ? (totalLines == 0 ? 1 : totalLines) : LogIndexer.maxShards
     }
 }
 
@@ -29,6 +31,8 @@ suite "Multi-Package Workspace: log_indexer + scanner" {
         for i in 0..40 { log[i] = 65 }
         log[9] = 10
         log[29] = 10
-        LogIndexer.countLines(log) == 3 && LogIndexer.shardCount(0) == 1 && LogIndexer.shardCount(1000) == 64
+        expect(LogIndexer.countLines(log) == 3)
+        expect(LogIndexer.shardCount(0) == 1)
+        expect(LogIndexer.shardCount(1000) == LogIndexer.maxShards)
     }
 }

@@ -312,6 +312,10 @@ suite "examples.calc_engine arithmetic, decimals, percent, repeated equals, and 
         var buf = Span<u8>(capacity: 24)
         let n: usize = CalcFormat.format(c.value, forceDot: false, minFrac: 0, mut buf)
         let fmtOk: bool = n == 3 && buf[0] == 48 && buf[1] == 46 && buf[2] == 51
-        addOk && mulOk && repeatOk && divZeroErr && fmtOk
+        expect(addOk)
+        expect(mulOk)
+        expect(repeatOk)
+        expect(divZeroErr)
+        expect(fmtOk)
     }
 }

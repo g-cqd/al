@@ -78,6 +78,8 @@ suite "Pure-al HTTP/1.1 Server powered by al.std.http.* (Linear TCP + async let)
         let rejected400: bool = badReceived > 40 && receiveBuffer[9] == 52 && receiveBuffer[10] == 48 && receiveBuffer[11] == 48
 
         let served: u32 = await serverServed
-        served == 4 && okResponses.load() == 3 && rejected400
+        expect(served == 4)
+        expect(okResponses.load() == 3)
+        expect(rejected400)
     }
 }
