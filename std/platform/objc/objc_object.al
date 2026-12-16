@@ -17,7 +17,7 @@ pub enum ObjCImage {
     case uiKit
 }
 
-/// Linear Objective-C autorelease pool guard (`defer { pool.pop() }` enforced at compile time).
+/// Linear Objective-C autorelease pool guard (`withPool { ... }` enforces strict LIFO nesting).
 pub linear struct AutoreleaseScope {
     let token: u64
 
@@ -31,6 +31,23 @@ pub linear struct AutoreleaseScope {
     pub fun pop(move self) spec { effects unsafe } {
         if Target.os == .linux { return }
         if self.token != 0 { ObjC.autoreleasePop(self.token) }
+    }
+
+    /// Canonical `Releasable` alias so `Checker+AutoRelease` automatically pops pools in strict LIFO order.
+    pub fun release(move self) spec { effects unsafe } {
+        self.pop()
+    }
+
+    /// Runs `body` inside a lexically-scoped Objective-C autorelease pool, guaranteeing strict LIFO
+    /// push/pop discipline by construction (impossible to pop pools out of order or leak).
+    pub fun withPool(_ body: () -> void) spec { effects unsafe } {
+        if Target.os == .linux {
+            body()
+            return
+        }
+        let pool: AutoreleaseScope = AutoreleaseScope.push()
+        defer { pool.pop() }
+        body()
     }
 }
 

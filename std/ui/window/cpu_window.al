@@ -59,8 +59,7 @@ pub linear struct CPUWindow {
     spec { effects io<window> } {
         let cw: f32 = FloatMath.clamp(width, lower: 160.0, upper: 4096.0)
         let ch: f32 = FloatMath.clamp(height, lower: 120.0, upper: 4096.0)
-        let pool: AutoreleaseScope = AutoreleaseScope.push()
-        defer { pool.pop() }
+        let _pool: AutoreleaseScope = AutoreleaseScope.push()
         let app: ObjCObject = ObjCRuntime.lookupClass("NSApplication", image: .appKit).send0("sharedApplication")
         let nsWinRaw: u64 = app.isValid()
             ? MetalUIRenderer.createNSWindow(
@@ -127,8 +126,7 @@ pub linear struct CPUWindow {
     /// `CGImage`) and presents onto `CALayer.contents` (100% CPU, ZERO Metal!).
     pub fun presentFramebuffer(self, _ fb: Framebuffer) -> bool {
         if !self.isValid() || fb.width == 0 || fb.height == 0 { return false }
-        let pool: AutoreleaseScope = AutoreleaseScope.push()
-        defer { pool.pop() }
+        let _pool: AutoreleaseScope = AutoreleaseScope.push()
         let ctx: u64 = CGBitmapContextCreate(0, fb.width as usize, fb.height as usize, 8, (fb.width as usize) * 4, self.colorSpace, 1)
         if ctx == 0 { return false }
         let dst: u64 = CGBitmapContextGetData(ctx)
@@ -164,8 +162,7 @@ pub linear struct CPUWindow {
     /// Waits up to `timeoutSeconds` in AppKit's event loop, invoking `onResize` synchronously during live resize.
     pub fun waitEventLive(self, timeoutSeconds: f64, _ onResize: () -> void) -> UIEvent {
         if !self.isValid() { return UIEvent.none() }
-        let pool: AutoreleaseScope = AutoreleaseScope.push()
-        defer { pool.pop() }
+        let _pool: AutoreleaseScope = AutoreleaseScope.push()
         let finitePos: bool = (timeoutSeconds - timeoutSeconds) == 0.0 && timeoutSeconds > 0.0
         let safeTimeout: f64 = finitePos ? (timeoutSeconds > 60.0 ? 60.0 : timeoutSeconds) : 0.0
         let untilDate: ObjCObject = safeTimeout > 0.0

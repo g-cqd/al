@@ -293,10 +293,6 @@ suite "al.std.graphics.render.raster headless CPU SDF rasterizer" {
     test "draws squircle, enforces embedded clip scissor, and renders glyphs deterministically" {
         let displayList: DisplayList = DisplayList(capacity: 16)
         let framebuffer: Framebuffer = Framebuffer(width: 64, height: 64)
-        defer {
-            displayList.release()
-            framebuffer.release()
-        }
         displayList.reset(width: 64.0, height: 64.0)
         displayList.pushClip(Rect(x: 8.0, y: 8.0, width: 32.0, height: 48.0))
         let _ok: bool = displayList.squircle(Rect(x: 8.0, y: 8.0, width: 48.0, height: 48.0), color: 0x0A84_FFFF, radius: 12.0)

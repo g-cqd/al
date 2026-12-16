@@ -112,7 +112,6 @@ pub struct FontAtlasStore {
         if faceBuf == 0 || faceLen < 12 { return 0.0 }
         let gposOff: u64 = UnsafeRawBuffer.load<u64>(header, at: fontSlot == 1 ? 15 : 12)
         let face: FontFace = do { try FontFace.parseRaw(faceBuf, length: faceLen, owned: false) } catch _ { return 0.0 }
-        defer { face.release() }
         let lg: u32 = face.glyphIndex(leftCP)
         let rg: u32 = face.glyphIndex(rightCP)
         if lg == 0 || rg == 0 { return 0.0 }
@@ -152,7 +151,6 @@ pub struct FontAtlasStore {
         let faceLen: u64 = UnsafeRawBuffer.load<u64>(header, at: baseSlot + 1)
         if faceBuf == 0 || faceLen < 12 { return 0xFFFF_FFFF }
         let face: FontFace = do { try FontFace.parseRaw(faceBuf, length: faceLen, owned: false) } catch _ { return 0xFFFF_FFFF }
-        defer { face.release() }
         var gid: u32 = face.glyphIndex(codePoint)
         if gid == 0 && codePoint >= 32 && codePoint < 256 { gid = face.glyphIndex(0xF000 | codePoint) }
         if gid == 0 && codePoint != 32 { gid = face.glyphIndex(63) }

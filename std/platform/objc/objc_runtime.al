@@ -116,7 +116,6 @@ pub struct ObjCRuntime {
     pub fun lookupClassObfuscated(_ encoded: Span<u8>, key: u64, image: ObjCImage = .any) -> ObjCClass {
         if Target.os == .linux { return ObjCClass.missing() }
         let secret: DecodedSecret = DecodedSecret.decode(encoded, key: key)
-        defer { secret.release() }
         if !secret.isValid() { return ObjCClass.missing() }
         let raw: u64 = objc_lookUpClass(secret.cStringAddress())
         if raw == 0 { return ObjCClass.missing() }
@@ -130,7 +129,6 @@ pub struct ObjCRuntime {
     /// Selects Darwin `RTLD_DEFAULT` (`(void*)-2`) on macOS/iOS and `NULL` (`0`) on Linux at compile time.
     pub fun resolveObfuscatedSymbol(_ encoded: Span<u8>, key: u64) -> u64 spec { effects unsafe } {
         let secret: DecodedSecret = DecodedSecret.decode(encoded, key: key)
-        defer { secret.release() }
         if !secret.isValid() { return 0 }
         let rtldDefault: u64 = switch Target.os {
             case .macOS { 0xFFFF_FFFF_FFFF_FFFE }
@@ -167,8 +165,7 @@ pub struct ObjCRuntime {
 
     private fun resolveMethod(_ cls: u64, selector: Str, isClassMethod: bool) -> u64 spec { effects unsafe } {
         if Target.os == .linux || cls == 0 { return 0 }
-        let pool: AutoreleaseScope = AutoreleaseScope.push()
-        defer { pool.pop() }
+        let _pool: AutoreleaseScope = AutoreleaseScope.push()
         let selObj: u64 = ObjC.nsstring(selector)
         if selObj == 0 { return 0 }
         let utf8: u64 = ObjC.msg0(selObj, "UTF8String")

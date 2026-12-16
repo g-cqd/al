@@ -141,7 +141,6 @@ pub linear struct SoftwareSurface {
 suite "al.std.ui.core.surface cross-platform CPU / Wayland wl_shm surface" {
     test "SoftwareSurface renders declarative UI pixels, converts to Wayland ARGB8888, and skips identical frames" {
         let surface: SoftwareSurface = SoftwareSurface(width: 80, height: 60, scale: 1.0)
-        defer { surface.release() }
         let drew1: bool = surface.renderFrame(clearColor: 0x1010_10FF) {
             VStack(spacing: 0.0) {
                 HStack(spacing: 0.0) {}.frame(height: 60.0).background(0x0A84_FFFF)

@@ -52,8 +52,7 @@ struct WindowEvents {
     spec { effects unsafe } {
         let bytes: u64 = (atlas.width as u64) * (atlas.height as u64)
         if bytes == 0 || bytes > 16_777_216 { return false }
-        let pool: AutoreleaseScope = AutoreleaseScope.push()
-        defer { pool.pop() }
+        let _pool: AutoreleaseScope = AutoreleaseScope.push()
         let gpuBuf: ObjCObject = device.send2UInt("newBufferWithLength:options:", bytes, 0)
         let tex: ObjCObject = ObjCObject.fromRaw(
             MetalUIRenderer.buildR8AtlasTexture(
@@ -102,8 +101,7 @@ pub linear struct NativeWindow {
         let clampedW: f32 = FloatMath.clamp(width, lower: 160.0, upper: 8192.0)
         let clampedH: f32 = FloatMath.clamp(height, lower: 120.0, upper: 8192.0)
         let cap: u32 = ((maxCommands > 0 && maxCommands <= 65_532 ? maxCommands : 2048) + 3) & 0xFFFF_FFFC
-        let pool: AutoreleaseScope = AutoreleaseScope.push()
-        defer { pool.pop() }
+        let _pool: AutoreleaseScope = AutoreleaseScope.push()
         let device: ObjCObject = ObjCRuntime.metalDevice()
         if device.isNull() { return NativeWindow.invalid() }
         let queue: ObjCObject = device.send0("newCommandQueue")
@@ -192,8 +190,7 @@ pub linear struct NativeWindow {
     /// Updates the native window title bar text.
     pub fun setTitle(self, _ title: Str) {
         if !self.isValid() { return }
-        let pool: AutoreleaseScope = AutoreleaseScope.push()
-        defer { pool.pop() }
+        let _pool: AutoreleaseScope = AutoreleaseScope.push()
         self.nsWindow.callVoidObject("setTitle:", ObjCRuntime.nsString(title))
     }
 
@@ -225,8 +222,7 @@ pub linear struct NativeWindow {
     /// Waits up to `timeoutSeconds` in AppKit's event loop AND invokes `onResize` synchronously on live resize.
     pub fun waitEventLive(self, timeoutSeconds: f64, _ onResize: () -> void) -> UIEvent {
         if !self.isValid() { return UIEvent.none() }
-        let pool: AutoreleaseScope = AutoreleaseScope.push()
-        defer { pool.pop() }
+        let _pool: AutoreleaseScope = AutoreleaseScope.push()
         let finitePos: bool = (timeoutSeconds - timeoutSeconds) == 0.0 && timeoutSeconds > 0.0
         let safeTimeout: f64 = finitePos ? (timeoutSeconds > 60.0 ? 60.0 : timeoutSeconds) : 0.0
         let untilDate: ObjCObject = safeTimeout > 0.0
@@ -254,8 +250,7 @@ pub linear struct NativeWindow {
     /// Renders `displayList` onto the next `CAMetalLayer` drawable using packed `clearRGBA`.
     pub fun presentRGBA(self, _ displayList: DisplayList, clearRGBA: u32, synchronous: bool = false) -> bool {
         if !self.isValid() || self.scratch == 0 { return false }
-        let pool: AutoreleaseScope = AutoreleaseScope.push()
-        defer { pool.pop() }
+        let _pool: AutoreleaseScope = AutoreleaseScope.push()
         let size: Size = self.contentSize()
         let scale: f64 = MetalUIRenderer.clampedScale(nsWindow: self.nsWindow.rawAddress())
         let pw: f64 = (FloatMath.max(size.width, 1.0) as f64) * scale
@@ -303,8 +298,7 @@ pub linear struct NativeWindow {
 
     /// Consumes and releases the native window, Metal pipeline, textures, and scratch memory.
     pub fun close(move self) {
-        let pool: AutoreleaseScope = AutoreleaseScope.push()
-        defer { pool.pop() }
+        let _pool: AutoreleaseScope = AutoreleaseScope.push()
         if self.nsWindow.isValid() {
             self.nsWindow.callVoidUInt("setDelegate:", 0)
             self.nsWindow.callVoid("close")

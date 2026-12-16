@@ -235,11 +235,6 @@ suite "al.std.ui.controls.widgets DisclosureGroup, SegmentedPicker, Chip, Toast,
         let scene: UIScene = UIScene(capacity: 256)
         let dl: DisplayList = DisplayList(capacity: 512)
         let query: TextBuffer = TextBuffer(capacity: 64)
-        defer {
-            query.release()
-            dl.release()
-            scene.release()
-        }
         let theme: UITheme = UITheme.dark()
         var open: bool = false
         var seg: i32 = 1

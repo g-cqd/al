@@ -82,7 +82,6 @@ pub struct UISceneInput {
 suite "al.std.ui.core.interaction focus, key, scroll, and opacity routing" {
     test "focus consumes key once, scroll consumes delta once, and modulateAlpha scales alpha" {
         let scene: UIScene = UIScene(capacity: 32)
-        defer { scene.release() }
         UISceneInput.setFocused(scene, id: 77)
         UISceneInput.setPendingKey(scene, keyCode: 12, modifiers: 0x2_0000)
         UISceneInput.setPendingScroll(scene, targetHitID: 88, deltaY: -24.0)

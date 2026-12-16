@@ -141,12 +141,9 @@ pub linear struct UnicodeCoverage {
 suite "Pure-al System Font Discovery & Full-Unicode Minimap Coverage" {
     throws test "discovers macOS Typefaces & computes full-Unicode coverage + 256-bucket minimap" {
         let idx: SystemFontIndex = SystemFontIndex.scanMacOS()
-        defer { idx.release() }
         let data: FontData = try idx.loadFontData(familyIdx: 0, faceIdx: 0)
         let face: FontFace = try FontFace.parse(move data)
-        defer { face.release() }
         let cov: UnicodeCoverage = UnicodeCoverage.build(face)
-        defer { cov.release() }
         var hex = Span<u8>(capacity: 12)
         let hl: usize = FontDraw.formatCodePoint(0x2192, mut hex)
         idx.familyCount() >= 20 && idx.fontCount() >= 30 && cov.count() >= 50

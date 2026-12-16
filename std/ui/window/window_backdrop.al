@@ -146,8 +146,7 @@ pub linear struct WindowBackdropHost {
     pub fun apply(self, _ style: WindowStyle, nsWindow: u64, contentLayer: u64 = 0) spec { effects unsafe } {
         let win: ObjCObject = ObjCObject.fromRaw(nsWindow)
         if self.slots == 0 || win.isNull() { return }
-        let pool: AutoreleaseScope = AutoreleaseScope.push()
-        defer { pool.pop() }
+        let _pool: AutoreleaseScope = AutoreleaseScope.push()
         self.removeInstalled()
         let content: ObjCObject = win.send0("contentView")
         let opaque: bool = style.isOpaque()

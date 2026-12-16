@@ -244,7 +244,6 @@ suite "Pure-al CoreFont SFNT Parser & Zero-Copy mmap (SF Pro & Inter)" {
     throws test "loads macOS SFNS.ttf via mmap and extracts OS/2 capHeight, xHeight, cmap12, and glyf boxes" {
         let data: FontData = try FontCatalog.load(.system)
         let face: FontFace = try FontFace.parse(move data)
-        defer { face.release() }
         let m: FontMetrics = face.metrics(fontSize: 24.0)
         let gA: u32 = face.glyphIndex(65)
         let gMul: u32 = face.glyphIndex(0x00D7)

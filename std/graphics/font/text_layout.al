@@ -189,7 +189,6 @@ suite "Pure-al CoreText TextLayout (UTF-8, OpenType GPOS Kerning, Caret Hit-Test
         let data: FontData = try FontCatalog.load(.system)
         let face: FontFace = try FontFace.parse(move data)
         let atlas: FontAtlas = FontAtlas(move face, width: 1024, height: 1024)
-        defer { atlas.release() }
         let sample: Span<u8> = "Pure-al CoreFont — café & résumé → 42 × 7 ÷ 2"
         let totalW: f32 = TextLayout.measureWidth(atlas, sample, fontSize: 20.0)
         let trackedW: f32 = TextLayout.measureWidth(atlas, sample, fontSize: 20.0, tracking: 2.0)

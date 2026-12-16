@@ -163,14 +163,7 @@ spec { effects io<window> } {
     let checkDraw: VectorOutline = VectorOutline(maxPoints: 128, maxContours: 16, maxLayers: 8)
     let renderer: SymbolRenderer = SymbolRenderer(maxTileSize: 256)
     let fb: Framebuffer = Framebuffer(width: 760, height: 380)
-    defer {
-        fb.release()
-        renderer.release()
-        checkDraw.release()
-        bellSlash.release()
-        bell.release()
-        win.close()
-    }
+    defer { win.close() }
     if !win.isValid() { return 1 }
     parseStudioSVGs(bell: bell, bellSlash: bellSlash, checkDraw: checkDraw)
 

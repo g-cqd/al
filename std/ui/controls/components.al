@@ -307,10 +307,6 @@ suite "al.std.ui.controls.components SwiftUI-grade declarative kit" {
     test "Toggle, ProgressBar, Stepper, Slider, Section, Sheet, and TextInt build, lay out, and dispatch clicks" {
         let scene: UIScene = UIScene(capacity: 256)
         let dl: DisplayList = DisplayList(capacity: 512)
-        defer {
-            dl.release()
-            scene.release()
-        }
         let theme: UITheme = UITheme.dark()
         var darkOn: bool = true
         var count: i64 = 5

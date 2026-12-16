@@ -292,7 +292,6 @@ pub struct UIShader {
 suite "al.std.graphics.render.render linear DisplayList and clip stack" {
     test "records rects, squircles, gradients, glyphs, and intersects clips cleanly" {
         let displayList: DisplayList = DisplayList(capacity: 16)
-        defer { displayList.release() }
         displayList.reset(width: 800.0, height: 600.0)
         let ok1: bool = displayList.squircle(
             Rect(x: 10.0, y: 10.0, width: 120.0, height: 48.0),

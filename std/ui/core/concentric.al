@@ -237,7 +237,6 @@ pub linear struct ConcentricField {
         }
         if !anyConcentric { return }
         let field: ConcentricField = ConcentricField(capacity: 64)
-        defer { field.release() }
         let _w: u32 = field.publishUniform(frame: Rect(x: 0.0, y: 0.0, width: rootW, height: rootH), radius: 12.0, layer: 0)
         for i in 0..count {
             let idx: u32 = i as u32
@@ -261,7 +260,6 @@ pub linear struct ConcentricField {
 suite "Apple iOS 26 / macOS 26 Concentric Corner Propagation (Descendants & Cross-Layer)" {
     test "propagates concentric radii transitively through both descendants and distinct Z-layers" {
         let field: ConcentricField = ConcentricField(capacity: 32)
-        defer { field.release() }
         // Layer 0: Window surface (R = 20)
         let winRect: Rect = Rect(x: 0.0, y: 0.0, width: 1000.0, height: 700.0)
         let winSlot: u32 = field.publishUniform(frame: winRect, radius: 20.0, layer: 0)

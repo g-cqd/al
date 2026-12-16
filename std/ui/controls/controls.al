@@ -238,10 +238,6 @@ suite "al.std.ui.controls.controls workspace components and ScrollView" {
     test "ScrollView consumes wheel delta, clamps offset, and NavigationSplitView + AlertDialog paint cleanly" {
         let scene: UIScene = UIScene(capacity: 256)
         let dl: DisplayList = DisplayList(capacity: 512)
-        defer {
-            dl.release()
-            scene.release()
-        }
         let theme: UITheme = UITheme.dark()
         var scrollY: f32 = 0.0
         var selected: i32 = 0

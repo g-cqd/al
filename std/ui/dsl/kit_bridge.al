@@ -38,8 +38,7 @@ pub struct NativeKit {
     /// Sets the active pointer cursor via image- & signature-verified AppKit `NSCursor` (macOS only).
     pub fun setCursor(_ cursor: PointerCursor) -> bool {
         if Target.os != .macOS { return false }
-        let pool: AutoreleaseScope = AutoreleaseScope.push()
-        defer { pool.pop() }
+        let _pool: AutoreleaseScope = AutoreleaseScope.push()
         let cls: ObjCClass = ObjCRuntime.lookupClass("NSCursor", image: .appKit)
         let obj: ObjCObject = ObjCRuntime.classObjectIfSupported(cls, selector: NativeKit.cursorSelector(cursor))
         if obj.isNull() { return false }
@@ -50,8 +49,7 @@ pub struct NativeKit {
     /// Triggers tactile haptic feedback via image-verified AppKit `NSHapticFeedbackManager` (macOS).
     pub fun performHaptic(_ style: HapticStyle) -> bool {
         if Target.os != .macOS { return false }
-        let pool: AutoreleaseScope = AutoreleaseScope.push()
-        defer { pool.pop() }
+        let _pool: AutoreleaseScope = AutoreleaseScope.push()
         let cls: ObjCClass = ObjCRuntime.lookupClass("NSHapticFeedbackManager", image: .appKit)
         let performer: ObjCObject = ObjCRuntime.classObjectIfSupported(cls, selector: "defaultPerformer")
         if performer.isNull() { return false }
@@ -65,8 +63,7 @@ pub struct NativeKit {
 
     private fun workspaceFlag(_ selector: Str) -> bool {
         if Target.os != .macOS { return false }
-        let pool: AutoreleaseScope = AutoreleaseScope.push()
-        defer { pool.pop() }
+        let _pool: AutoreleaseScope = AutoreleaseScope.push()
         let cls: ObjCClass = ObjCRuntime.lookupClass("NSWorkspace", image: .appKit)
         let ws: ObjCObject = ObjCRuntime.classObjectIfSupported(cls, selector: "sharedWorkspace")
         ws.callBool(selector)
@@ -116,8 +113,7 @@ pub struct NativeKit {
     /// Copies UTF-8 text to the macOS general clipboard (`NSPasteboard.generalPasteboard`).
     pub fun copyToClipboard(_ text: Str) -> bool {
         if Target.os != .macOS { return false }
-        let pool: AutoreleaseScope = AutoreleaseScope.push()
-        defer { pool.pop() }
+        let _pool: AutoreleaseScope = AutoreleaseScope.push()
         let cls: ObjCClass = ObjCRuntime.lookupClass("NSPasteboard", image: .appKit)
         let pb: ObjCObject = ObjCRuntime.classObjectIfSupported(cls, selector: "generalPasteboard")
         if pb.isNull() { return false }

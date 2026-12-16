@@ -174,7 +174,6 @@ pub linear struct RenderSurface {
             let pw: u32 = FloatMath.clamp(sz.width * scale + 0.5, lower: 16.0, upper: 4096.0) as u32
             let ph: u32 = FloatMath.clamp(sz.height * scale + 0.5, lower: 16.0, upper: 4096.0) as u32
             let fb: Framebuffer = Framebuffer(width: pw, height: ph)
-            defer { fb.release() }
             fb.clear(clearRGBA)
             let _n: u64 = fb.draw(dl, damage: IntegerRect(x: 0, y: 0, width: pw as i32, height: ph as i32), scale: scale)
             return self.cpuWindow.presentFramebuffer(fb)

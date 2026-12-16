@@ -209,7 +209,6 @@ pub linear struct SymbolRenderer {
     /// let toO: VectorOutline = VectorOutline(maxPoints: 64, maxContours: 8, maxLayers: 4)
     /// let renderer: SymbolRenderer = SymbolRenderer(maxTileSize: 64)
     /// let fb: Framebuffer = Framebuffer(width: 64, height: 64)
-    /// defer { fb.release(); renderer.release(); toO.release(); fromO.release() }
     /// let ok1: bool = SVGImporter.parseString("<svg viewBox=\"0 0 24 24\"><circle id=\"a\" cx=\"12\" cy=\"12\" r=\"8\"/></svg>", into: fromO)
     /// let ok2: bool = SVGImporter.parseString("<svg viewBox=\"0 0 24 24\"><rect id=\"a\" x=\"4\" y=\"4\" width=\"16\" height=\"16\"/></svg>", into: toO)
     /// var tr: SymbolTransition = SymbolTransition(effect: SymbolEffectKind.magicReplace)
@@ -298,13 +297,6 @@ suite "al.std.ui.motion.symbol_renderer live VectorOutline + ShapeMorph Framebuf
         let drawO: VectorOutline = VectorOutline(maxPoints: 64, maxContours: 8, maxLayers: 4)
         let renderer: SymbolRenderer = SymbolRenderer(maxTileSize: 96)
         let fb: Framebuffer = Framebuffer(width: 120, height: 120)
-        defer {
-            fb.release()
-            renderer.release()
-            drawO.release()
-            toO.release()
-            fromO.release()
-        }
         fb.clear(0x1013_1CFF)
         let ok1: bool = SVGImporter.parseString(
             "<svg viewBox=\"0 0 24 24\"><circle id=\"badge\" cx=\"12\" cy=\"12\" r=\"9\"/></svg>", into: fromO

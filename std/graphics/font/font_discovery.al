@@ -195,7 +195,6 @@ pub linear struct SystemFontIndex {
         let famOff: u32 = UnsafeRawBuffer.load<u32>(self.counts, at: 2)
         if fCount >= 1536 || pathLen >= 510 || famOff >= 261_200 { return }
         let data: FontData = do { try SystemFontIndex.mmapPath(pathPtr) } catch _ { return }
-        defer { data.release() }
         let nameOff: u64 = SystemFontIndex.hasRequiredTables(data.rawPointer(), data.byteCount)
         if nameOff == 0 { return }
         let famLen: u32 = self.readNameOrFallback(buf: data.rawPointer(), len: data.byteCount, nameOff: nameOff, primary: 16, fallback: 1, dstOff: famOff, maxOut: 64)

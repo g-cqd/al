@@ -148,10 +148,6 @@ suite "al.std.ui.motion.reactive UIAnimator and UndoHistory" {
     test "UIAnimator smoothly retargets springs and settles to 0% idle; UndoHistory undoes and redoes" {
         let anim: UIAnimator = UIAnimator()
         let hist: UndoHistory = UndoHistory(initial: 10)
-        defer {
-            hist.release()
-            anim.release()
-        }
         let v0: f32 = anim.animate(key: 1, target: 0.0)
         let vStart: f32 = anim.animate(key: 1, target: 100.0, response: 0.2, dampingFraction: 1.0)
         var stillMoving: bool = false

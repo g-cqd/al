@@ -215,10 +215,6 @@ suite "Declarative SwiftUI-ergonomic UI DSL (stdlib/ui/dsl)" {
     test "VStack/HStack/ZStack/Button/Text/Spacer layout, Z-order clip hit-test, hostile NaN, and stale handle safety" {
         let scene: UIScene = UIScene(capacity: 64)
         let dl: DisplayList = DisplayList(capacity: 128)
-        defer {
-            dl.release()
-            scene.release()
-        }
         var clicks: i32 = 0
         var stale: View = View(index: 0xFFFF_FFFF, generation: 0)
         let count1: u32 = renderScene(scene) {
