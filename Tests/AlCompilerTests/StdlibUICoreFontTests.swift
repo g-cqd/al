@@ -1,15 +1,46 @@
 import AlCheck
 import AlLink
+import AlLint
 import AlParse
+import AlVerify
 import Foundation
 import Testing
 
-@Suite("stdlib/ui: CoreFont RT-17 Hardening & Concentric Corner Propagation")
+@Suite("stdlib/ui: CoreFont RT-17 Hardening, Single-Type Modules & Concentric Corner Propagation")
 struct StdlibUICoreFontTests {
     private static let repoRoot: URL = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent()
         .deletingLastPathComponent()
         .deletingLastPathComponent()
+
+    private static let splitUIModules: [String] = [
+        "stdlib/ui/appkit_events.al",
+        "stdlib/ui/window_style.al",
+        "stdlib/ui/glass_style.al",
+        "stdlib/ui/sfnt_tables.al",
+        "stdlib/ui/font_name.al",
+        "stdlib/ui/font_scratch.al",
+        "stdlib/ui/font_contour.al",
+        "stdlib/ui/font_draw.al",
+        "stdlib/ui/utf8_decoder.al",
+        "stdlib/ui/signed_distance.al",
+        "stdlib/ui/undo_history.al"
+    ]
+
+    @Test("All split single-primary-type stdlib/ui modules pass strict AlLinter, Checker, and FormalSAT Verifier")
+    func testSplitUIModulesClean() throws {
+        for rel in Self.splitUIModules {
+            let path = Self.repoRoot.appendingPathComponent(rel).path
+            let source = try String(contentsOfFile: path, encoding: .utf8)
+            let parsed = try Parser.parse(source)
+            let lint = AlLinter.lint(parsed, source: source)
+            #expect(lint.violations.isEmpty, "\(rel) lint violations: \(lint.violations)")
+            let checked = Checker.check(ModuleLoader.resolve(parsed, filePath: path))
+            #expect(checked.isValid, "\(rel) check failed: \(checked.diagnostics)")
+            let report = Verifier.verify(checked)
+            #expect(report.allProven, "\(rel) verify failed: \(report.receipts.filter { $0.status != .proven })")
+        }
+    }
 
     @Test("RT-17: linear FontFace/FontAtlas, exact packKey, strict UTF-8")
     func testRT17CoreFontHardening() throws {
@@ -38,7 +69,7 @@ struct StdlibUICoreFontTests {
             use al.std.ui.font_io
             use al.std.ui.font
             use al.std.ui.font_raster
-            use al.std.ui.text_layout
+            use al.std.ui.utf8_decoder
             suite "RT-17 runtime" {
                 throws test "distinct 24px/25px atlas slots and strict UTF-8 rejection" {
                     let data: FontData = try FontCatalog.load(.system)

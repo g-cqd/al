@@ -6,14 +6,15 @@
 /// and `CABackdropLayer` custom window blur).
 mod al.std.ui.cpu_window
 
+use al.std.ui.appkit_events
 use al.std.ui.float_math
 use al.std.ui.geometry
 use al.std.ui.input
-use al.std.ui.material
 use al.std.ui.metal_renderer
 use al.std.ui.raster
 use al.std.ui.render
 use al.std.ui.window_backdrop
+use al.std.ui.window_style
 
 native fun CGColorSpaceCreateDeviceRGB() -> u64
 native fun CGColorSpaceRelease(_ cs: u64) -> void
@@ -42,55 +43,6 @@ pub linear struct CPUWindow {
 
     private fun invalid() -> CPUWindow {
         CPUWindow(app: 0, nsWindow: 0, contentView: 0, layer: 0, colorSpace: 0, scratch: 0, runLoopMode: 0, backdrop: WindowBackdropHost())
-    }
-
-    private fun inContent(_ x: f32, _ y: f32, _ size: Size) -> bool {
-        x >= 0.0 && x <= size.width && y >= 0.0 && y <= size.height
-    }
-
-    private fun translatePointer(nsType: u64, x: f32, y: f32, scratch: u64, size: Size) -> UIEvent spec { effects unsafe } {
-        let inside: bool = CPUWindow.inContent(x, y, size)
-        if nsType == 1 {
-            if !inside { return UIEvent.none() }
-            UnsafeRawBuffer.store<u64>(scratch, at: 10, 1)
-            return UIEvent.fromAppKit(EventKind.pointerDown(), x: x, y: y, windowHeight: size.height)
-        }
-        if nsType == 5 {
-            if !inside {
-                if UnsafeRawBuffer.load<u64>(scratch, at: 10) != 0 {
-                    UnsafeRawBuffer.store<u64>(scratch, at: 10, 0)
-                    return UIEvent(kind: EventKind.pointerMoved(), x: -1.0, y: -1.0, deltaY: 0.0, keyCode: 0, modifiers: 0)
-                }
-                return UIEvent.none()
-            }
-            UnsafeRawBuffer.store<u64>(scratch, at: 10, 1)
-            return UIEvent.fromAppKit(EventKind.pointerMoved(), x: x, y: y, windowHeight: size.height)
-        }
-        UIEvent.fromAppKit(nsType == 2 ? EventKind.pointerUp() : EventKind.pointerMoved(), x: x, y: y, windowHeight: size.height)
-    }
-
-    private fun translateEvent(event: u64, nsType: u64, scratch: u64, size: Size) -> UIEvent spec { effects unsafe } {
-        if nsType == 1 || nsType == 2 || nsType == 5 || nsType == 6 {
-            ObjC.msgPoint0(event, "locationInWindow", scratch)
-            let x: f32 = UnsafeRawBuffer.load<f64>(scratch, at: 0) as f32
-            let y: f32 = UnsafeRawBuffer.load<f64>(scratch, at: 1) as f32
-            return CPUWindow.translatePointer(nsType: nsType, x: x, y: y, scratch: scratch, size: size)
-        }
-        if nsType == 10 {
-            return UIEvent.keyDown(ObjC.msg0(event, "keyCode") as u32, modifiers: ObjC.msg0(event, "modifierFlags") as u32)
-        }
-        if nsType == 22 {
-            ObjC.msgPoint0(event, "locationInWindow", scratch)
-            let x: f32 = UnsafeRawBuffer.load<f64>(scratch, at: 0) as f32
-            let ay: f32 = UnsafeRawBuffer.load<f64>(scratch, at: 1) as f32
-            if !CPUWindow.inContent(x, ay, size) { return UIEvent.none() }
-            let rawY: f32 = ObjC.msgFloat0(event, "scrollingDeltaY") as f32
-            let precise: u32 = (ObjC.msg0(event, "hasPreciseScrollingDeltas") & 255) != 0 ? 1 : 0
-            let phase: u32 = (ObjC.msg0(event, "phase") & 63) as u32
-            let mPhase: u32 = (ObjC.msg0(event, "momentumPhase") & 63) as u32
-            return UIEvent.wheel(x: x, y: size.height - ay, deltaY: rawY, modifiers: precise | (phase << 1) | (mPhase << 7))
-        }
-        UIEvent.none()
     }
 
     /// Opens a live macOS `NSWindow` backed purely by CPU `CALayer` + `CGImage` (ZERO Metal / GPU).
@@ -209,7 +161,7 @@ pub linear struct CPUWindow {
             return self.isOpen() ? UIEvent.none() : UIEvent(kind: EventKind.windowClosed(), x: 0.0, y: 0.0, deltaY: 0.0, keyCode: 0, modifiers: 0)
         }
         let nsType: u64 = ObjC.msg0(event, "type")
-        let translated: UIEvent = CPUWindow.translateEvent(event: event, nsType: nsType, scratch: self.scratch, size: self.contentSize())
+        let translated: UIEvent = AppKitEvents.translate(event: event, nsWindow: self.nsWindow, nsType: nsType, scratch: self.scratch, size: self.contentSize())
         ObjC.sendEventWithResize(self.app, event, onResize)
         ObjC.autoreleasePop(pool)
         translated
@@ -220,12 +172,10 @@ pub linear struct CPUWindow {
         self.waitEventLive(timeoutSeconds: 0.0) { return }
     }
 
-    /// Closes the CPU window and releases all AppKit, CoreGraphics, backdrop, and staging resources.
+    /// Closes the CPU window and releases all AppKit, CoreGraphics, backdrop, and delegate resources.
     pub fun close(move self) {
         self.backdrop.release()
         if self.scratch != 0 {
-            let staging: u64 = UnsafeRawBuffer.load<u64>(self.scratch, at: 12)
-            if staging != 0 { UnsafeRawBuffer.free(staging) }
             let del: u64 = UnsafeRawBuffer.load<u64>(self.scratch, at: 11)
             if del != 0 { ObjC.void0(del, "release") }
             UnsafeRawBuffer.free(self.scratch)

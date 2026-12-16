@@ -5,6 +5,7 @@
 mod al.std.ui.font
 
 use al.std.ui.font_io
+use al.std.ui.sfnt_tables
 
 native fun munmap(_ addr: u64, _ len: usize) -> i32
 

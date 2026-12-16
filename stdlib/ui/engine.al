@@ -10,6 +10,7 @@ use al.std.ui.float_math
 use al.std.ui.font_raster
 use al.std.ui.geometry
 use al.std.ui.text_layout
+use al.std.ui.utf8_decoder
 use al.std.ui.text_render
 
 /// Bounded iterative layout and clip-intersection engine for `UIScene`.

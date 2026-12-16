@@ -1,0 +1,66 @@
+/// Analytic signed distance coverage & integer source-over color blending (`al.std.ui.signed_distance`) —
+/// primary type `SignedDistance`.
+mod al.std.ui.signed_distance
+
+use al.std.ui.float_math
+use al.std.ui.geometry
+use al.std.ui.sdf
+
+/// Analytic signed distance fields and integer source-over blending matching `UIShader`.
+pub struct SignedDistance {
+    /// Evaluates circular L2 rounded-box signed distance.
+    pub fun roundedBox(_ px: f32, _ py: f32, _ halfWidth: f32, _ halfHeight: f32, _ radius: f32) -> f32 {
+        CornerSDF.circular(px, py, halfWidth, halfHeight, radius)
+    }
+
+    /// Evaluates Apple exact continuous corner signed distance (`CALayerCornerCurveContinuous`).
+    pub fun squircle(_ px: f32, _ py: f32, _ halfWidth: f32, _ halfHeight: f32, _ radius: f32) -> f32 {
+        CornerSDF.appleContinuous(px, py, halfWidth, halfHeight, radius)
+    }
+
+    /// Evaluates generalized Lp superellipse signed distance with custom `exponent`.
+    pub fun superellipse(_ px: f32, _ py: f32, _ halfWidth: f32, _ halfHeight: f32, _ radius: f32, exponent: f32 = 4.0) -> f32 {
+        CornerSDF.superellipse(px, py, halfWidth, halfHeight, radius, exponent: exponent)
+    }
+
+    /// Cubic Hermite smoothstep interpolation across `[edge0, edge1]`.
+    pub fun smoothstep(_ edge0: f32, _ edge1: f32, _ x: f32) -> f32 {
+        let t: f32 = FloatMath.clamp((x - edge0) / (edge1 - edge0), lower: 0.0, upper: 1.0)
+        t * t * (3.0 - 2.0 * t)
+    }
+
+    /// Converts signed `distance` into `[0.0, 1.0]` anti-aliased coverage for draw `op` (fill, border, or shadow).
+    pub fun coverage(_ op: u32, _ distance: f32, _ parameter: f32) -> f32 {
+        if op == 4 {
+            let blur: f32 = FloatMath.max(parameter, 0.5)
+            return 1.0 - SignedDistance.smoothstep(0.0 - blur, blur, distance)
+        }
+        let fill: f32 = FloatMath.clamp(0.5 - distance, lower: 0.0, upper: 1.0)
+        op == 3 ? fill * FloatMath.clamp(0.5 + distance + parameter, lower: 0.0, upper: 1.0) : fill
+    }
+
+    /// Linearly interpolates two packed `RGBA8888` colors by `fraction`.
+    pub fun mixColor(_ first: u32, _ second: u32, _ fraction: f32) -> u32 {
+        var out: u32 = 0
+        for channelIndex in 0..4 {
+            let shift: u32 = 24 - (channelIndex as u32) * 8
+            let c0: f32 = Color8.channel(first, shift: shift) as f32
+            let c1: f32 = Color8.channel(second, shift: shift) as f32
+            out = out | (((FloatMath.roundToInt32(c0 + (c1 - c0) * fraction) as u32) & 255) << shift)
+        }
+        out
+    }
+
+    /// Source-over blends `color` modulated by `coverage` onto `destination`.
+    pub fun blend(_ color: u32, _ coverage: f32, _ destination: u32) -> u32 {
+        let rawAlpha: i32 = FloatMath.roundToInt32(coverage * (Color8.channel(color, shift: 0) as f32))
+        let alpha: u32 = rawAlpha < 0 ? 0 : (rawAlpha > 255 ? 255 : rawAlpha as u32)
+        if alpha == 0 { return destination }
+        Color8.pack(
+            red: Color8.blend(source: Color8.channel(color, shift: 24), destination: Color8.channel(destination, shift: 24), alpha: alpha),
+            green: Color8.blend(source: Color8.channel(color, shift: 16), destination: Color8.channel(destination, shift: 16), alpha: alpha),
+            blue: Color8.blend(source: Color8.channel(color, shift: 8), destination: Color8.channel(destination, shift: 8), alpha: alpha),
+            alpha: Color8.blend(source: 255, destination: Color8.channel(destination, shift: 0), alpha: alpha)
+        )
+    }
+}

@@ -1,17 +1,12 @@
-/// Retained declarative spring animation engine (`UIAnimator`) and zero-alloc `UndoHistory` (`al.std.ui.reactive`).
-///
-/// Mirrors SwiftUI `.animation(.spring, value:)` and Zed GPUI `AnimationElement`:
-/// - `UIAnimator` maintains a 64-slot flat table of analytical closed-form damped harmonic springs
-///   (`0` per-frame heap allocations, C1-continuous velocity-preserving retargeting).
-/// - `animator.animate(key:, target:)` returns the smoothly interpolated value inside any declarative
-///   view body; `animator.step(deltaTime:)` returns `true` ONLY while at least one spring is active,
-///   automatically dropping `UIApp` back to `0.0%` idle CPU the instant animations settle!
+/// Retained declarative spring animation engine (`al.std.ui.reactive`) —
+/// primary type `UIAnimator` (`0` per-frame heap allocations, C1-continuous velocity-preserving retargeting).
 mod al.std.ui.reactive
 
 use al.std.ui.animation
 use al.std.ui.float_math
 use al.std.ui.geometry
 use al.std.ui.render
+use al.std.ui.undo_history
 
 /// Internal 8-float stride slot layout for `UIAnimator` (`32` bytes/slot x `64` slots = `2 KiB`).
 /// Lanes: `0=key, 1=target, 2=initDisp, 3=initVel, 4=elapsed, 5=stiffness, 6=damping, 7=value`.
@@ -146,79 +141,6 @@ pub linear struct UIAnimator {
         | UIAnimator.lerpChannel(a, b, shift: 16, t: t)
         | UIAnimator.lerpChannel(a, b, shift: 8, t: t)
         | UIAnimator.lerpChannel(a, b, shift: 0, t: t)
-    }
-}
-
-/// Linear 64-step zero-allocation undo/redo history stack for scalar or packed app state (`i64`).
-pub linear struct UndoHistory {
-    let entries: u64
-    let meta: u64
-
-    /// Creates a new undo/redo stack seeded with `initial` state.
-    pub init(initial: i64) {
-        let e: u64 = allocateZeroed(64, stride: 8)
-        let m: u64 = allocateZeroed(4, stride: 4)
-        UnsafeRawBuffer.store<i64>(e, at: 0, initial)
-        UnsafeRawBuffer.store<u32>(m, at: 0, 0)
-        UnsafeRawBuffer.store<u32>(m, at: 1, 1)
-        Self(entries: e, meta: m)
-    }
-
-    /// Releases backing memory cleanly (`defer { history.release() }`).
-    pub fun release(move self) {
-        if self.entries != 0 { UnsafeRawBuffer.free(self.entries) }
-        if self.meta != 0 { UnsafeRawBuffer.free(self.meta) }
-    }
-
-    /// Returns `true` when `undo()` can step back to a previous state.
-    pub fun canUndo(self) -> bool {
-        self.meta != 0 && UnsafeRawBuffer.load<u32>(self.meta, at: 0) > 0
-    }
-
-    /// Returns `true` when `redo()` can step forward to a previously undone state.
-    pub fun canRedo(self) -> bool {
-        if self.meta == 0 { return false }
-        let cur: u32 = UnsafeRawBuffer.load<u32>(self.meta, at: 0)
-        let cnt: u32 = UnsafeRawBuffer.load<u32>(self.meta, at: 1)
-        cur +% 1 < cnt
-    }
-
-    /// Records a new state snapshot (truncating any abandoned redo branch; shifts oldest at 64).
-    pub fun record(self, _ value: i64) {
-        if self.entries == 0 || self.meta == 0 { return }
-        var cur: u32 = UnsafeRawBuffer.load<u32>(self.meta, at: 0)
-        if cur >= 63 {
-            for i in 0..63 {
-                let nextVal: i64 = UnsafeRawBuffer.load<i64>(self.entries, at: (i + 1) as u64)
-                UnsafeRawBuffer.store<i64>(self.entries, at: i as u64, nextVal)
-            }
-            cur = 62
-        }
-        let nextIdx: u32 = cur +% 1
-        UnsafeRawBuffer.store<i64>(self.entries, at: nextIdx as u64, value)
-        UnsafeRawBuffer.store<u32>(self.meta, at: 0, nextIdx)
-        UnsafeRawBuffer.store<u32>(self.meta, at: 1, nextIdx +% 1)
-    }
-
-    /// Steps backward one snapshot and returns the restored value.
-    pub fun undo(self, fallback: i64) -> i64 {
-        if self.entries == 0 || self.meta == 0 { return fallback }
-        let cur: u32 = UnsafeRawBuffer.load<u32>(self.meta, at: 0)
-        if cur == 0 { return UnsafeRawBuffer.load<i64>(self.entries, at: 0) }
-        let prev: u32 = cur - 1
-        UnsafeRawBuffer.store<u32>(self.meta, at: 0, prev)
-        UnsafeRawBuffer.load<i64>(self.entries, at: prev as u64)
-    }
-
-    /// Steps forward one snapshot and returns the redone value.
-    pub fun redo(self, fallback: i64) -> i64 {
-        if self.entries == 0 || self.meta == 0 { return fallback }
-        let cur: u32 = UnsafeRawBuffer.load<u32>(self.meta, at: 0)
-        let cnt: u32 = UnsafeRawBuffer.load<u32>(self.meta, at: 1)
-        if cur +% 1 >= cnt || cur >= 63 { return UnsafeRawBuffer.load<i64>(self.entries, at: cur as u64) }
-        let nxt: u32 = cur +% 1
-        UnsafeRawBuffer.store<u32>(self.meta, at: 0, nxt)
-        UnsafeRawBuffer.load<i64>(self.entries, at: nxt as u64)
     }
 }
 

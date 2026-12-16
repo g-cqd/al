@@ -6,8 +6,8 @@
 mod al.std.ui.window_backdrop
 
 use al.std.ui.float_math
-use al.std.ui.material
 use al.std.ui.render
+use al.std.ui.window_style
 
 native fun CGColorCreateSRGB(_ r: f64, _ g: f64, _ b: f64, _ a: f64) -> u64
 native fun CGColorRelease(_ color: u64) -> void

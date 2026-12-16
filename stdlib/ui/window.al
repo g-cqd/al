@@ -7,6 +7,7 @@
 /// blocks in AppKit's Mach event loop for 0.0% idle CPU.
 mod al.std.ui.window
 
+use al.std.ui.appkit_events
 use al.std.ui.float_math
 use al.std.ui.font_raster
 use al.std.ui.geometry
@@ -14,47 +15,8 @@ use al.std.ui.input
 use al.std.ui.metal_renderer
 use al.std.ui.render
 
-/// Internal AppKit `NSEvent` translation and scratch helpers for `NativeWindow`.
+/// Internal custom atlas & handle helpers for `NativeWindow`.
 struct WindowEvents {
-    fun inContent(_ x: f32, _ y: f32, _ size: Size) -> bool { x >= 0.0 && x <= size.width && y >= 0.0 && y <= size.height }
-    fun translatePointer(nsType: u64, x: f32, y: f32, scratch: u64, size: Size) -> UIEvent spec { effects unsafe } {
-        let inside: bool = WindowEvents.inContent(x, y, size)
-        if nsType == 1 {
-            if !inside { return UIEvent.none() }
-            UnsafeRawBuffer.store<u64>(scratch, at: 10, 1)
-            return UIEvent.fromAppKit(EventKind.pointerDown(), x: x, y: y, windowHeight: size.height)
-        }
-        if nsType == 5 {
-            if !inside {
-                if UnsafeRawBuffer.load<u64>(scratch, at: 10) != 0 {
-                    UnsafeRawBuffer.store<u64>(scratch, at: 10, 0)
-                    return UIEvent(kind: EventKind.pointerMoved(), x: -1.0, y: -1.0, deltaY: 0.0, keyCode: 0, modifiers: 0)
-                }
-                return UIEvent.none()
-            }
-            UnsafeRawBuffer.store<u64>(scratch, at: 10, 1)
-            return UIEvent.fromAppKit(EventKind.pointerMoved(), x: x, y: y, windowHeight: size.height)
-        }
-        UIEvent.fromAppKit(nsType == 2 ? EventKind.pointerUp() : EventKind.pointerMoved(), x: x, y: y, windowHeight: size.height)
-    }
-    fun translate(event: u64, nsType: u64, scratch: u64, size: Size) -> UIEvent spec { effects unsafe } {
-        if nsType == 1 || nsType == 2 || nsType == 5 || nsType == 6 {
-            ObjC.msgPoint0(event, "locationInWindow", scratch)
-            return WindowEvents.translatePointer(nsType: nsType, x: UnsafeRawBuffer.load<f64>(scratch, at: 0) as f32, y: UnsafeRawBuffer.load<f64>(scratch, at: 1) as f32, scratch: scratch, size: size)
-        }
-        if nsType == 10 { return UIEvent.keyDown(ObjC.msg0(event, "keyCode") as u32, modifiers: ObjC.msg0(event, "modifierFlags") as u32) }
-        if nsType == 22 {
-            ObjC.msgPoint0(event, "locationInWindow", scratch)
-            let x: f32 = UnsafeRawBuffer.load<f64>(scratch, at: 0) as f32
-            let ay: f32 = UnsafeRawBuffer.load<f64>(scratch, at: 1) as f32
-            if !WindowEvents.inContent(x, ay, size) { return UIEvent.none() }
-            let precise: u32 = (ObjC.msg0(event, "hasPreciseScrollingDeltas") & 255) != 0 ? 1 : 0
-            let mods: u32 = precise | (((ObjC.msg0(event, "phase") & 63) as u32) << 1) | (((ObjC.msg0(event, "momentumPhase") & 63) as u32) << 7)
-            return UIEvent.wheel(x: x, y: size.height - ay, deltaY: ObjC.msgFloat0(event, "scrollingDeltaY") as f32, modifiers: mods)
-        }
-        UIEvent.none()
-    }
-
     fun releaseCustomAtlas(_ scratch: u64)
     spec { effects unsafe } {
         let customBuf: u64 = UnsafeRawBuffer.load<u64>(scratch, at: 12)
@@ -265,7 +227,7 @@ pub linear struct NativeWindow {
             ObjC.autoreleasePop(pool)
             return self.isOpen() ? UIEvent.none() : UIEvent(kind: EventKind.windowClosed(), x: 0.0, y: 0.0, deltaY: 0.0, keyCode: 0, modifiers: 0)
         }
-        let translated: UIEvent = WindowEvents.translate(event: event, nsType: ObjC.msg0(event, "type"), scratch: self.scratch, size: self.contentSize())
+        let translated: UIEvent = AppKitEvents.translate(event: event, nsWindow: self.nsWindow, nsType: ObjC.msg0(event, "type"), scratch: self.scratch, size: self.contentSize())
         ObjC.sendEventWithResize(self.app, event, onResize)
         ObjC.void0(self.app, "updateWindows")
         ObjC.autoreleasePop(pool)

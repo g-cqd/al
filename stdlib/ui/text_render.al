@@ -9,6 +9,7 @@ use al.std.ui.geometry
 use al.std.ui.interaction
 use al.std.ui.render
 use al.std.ui.text_layout
+use al.std.ui.utf8_decoder
 
 /// Value-type resolved TrueType run style for `UITextWrap` and `UITextRenderer`.
 struct TextRunStyle {

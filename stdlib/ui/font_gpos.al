@@ -8,6 +8,7 @@ mod al.std.ui.font_gpos
 
 use al.std.ui.font
 use al.std.ui.font_io
+use al.std.ui.sfnt_tables
 
 /// OpenType `GPOS` PairPos (`'kern'`) lookup engine.
 pub struct OpenTypeGPOS {

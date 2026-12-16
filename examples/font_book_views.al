@@ -4,6 +4,7 @@ mod examples.font_book_views
 use al.std.ui.concentric
 use al.std.ui.float_math
 use al.std.ui.font_discovery
+use al.std.ui.font_draw
 use al.std.ui.font_raster
 use al.std.ui.geometry
 use al.std.ui.render

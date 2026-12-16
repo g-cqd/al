@@ -2,7 +2,7 @@
 mod al.std.ui.font_scanline
 
 use al.std.ui.float_math
-use al.std.ui.font_outline
+use al.std.ui.font_scratch
 use al.std.ui.geometry
 
 /// Analytical non-zero winding scanline area-coverage rasterizer (outputs crisp `R8` coverage bytes).

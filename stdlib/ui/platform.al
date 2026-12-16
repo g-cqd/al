@@ -6,7 +6,7 @@
 mod al.std.ui.platform
 
 use al.std.ui.font_io
-use al.std.ui.material
+use al.std.ui.window_style
 use al.std.ui.render_backend
 use al.std.ui.theme
 

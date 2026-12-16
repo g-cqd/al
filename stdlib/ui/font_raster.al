@@ -7,8 +7,10 @@ use al.std.ui.font_gpos
 use al.std.ui.font_io
 use al.std.ui.font_outline
 use al.std.ui.font_scanline
+use al.std.ui.font_scratch
 use al.std.ui.geometry
 use al.std.ui.render
+use al.std.ui.sfnt_tables
 
 native fun munmap(_ addr: u64, _ len: usize) -> i32
 
