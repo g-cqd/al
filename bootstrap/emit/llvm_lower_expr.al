@@ -537,10 +537,22 @@ pub struct LlvmExprLower {
         }
         let btok: u32 = AstArena.nodeToken(ast, recvN)
         if LlvmExprLower.isUpperIdentifier(src, tokens, ast, callee: recvN, nameToken: btok) { return btok }
+        let eo: u32 = LlvmExprLower.resolveEnumCaseRecvOwner(src, tokens, ast, syms, bst, recvN: recvN)
+        if eo != 0xFFFF_FFFF { return eo }
         let lo: u32 = LlvmObjOps.lvarOwner(src, tokens, btok, lvars, bst)
         if lo != 0xFFFF_FFFF { return lo }
         let co2: u32 = LlvmExprLower.resolveConstRecvOwner(src, tokens, ast, syms, bst, recvN: recvN)
         co2 != 0xFFFF_FFFF ? co2 : LlvmExprLower.resolveFieldRecvOwner(src, tokens, ast, syms, lvars, bst, recvN: recvN)
+    }
+
+    /// Resolves `Enum.case.method()` receivers: `Enum.case` is an enum-case symbol (`flags == 0x80`) owned by `Enum`.
+    private fun resolveEnumCaseRecvOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ bst: Span<u32>, recvN: u32) -> u32 {
+        if AstArena.nodeKind(ast, recvN) != AstKind.member() { return 0xFFFF_FFFF }
+        let baseN: u32 = AstArena.nodeA(ast, recvN)
+        let etok: u32 = AstArena.nodeToken(ast, baseN)
+        if !LlvmExprLower.isUpperIdentifier(src, tokens, ast, callee: baseN, nameToken: etok) { return 0xFFFF_FFFF }
+        let cs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: etok, nameToken: AstArena.nodeToken(ast, recvN)))
+        (cs != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, cs) == 0x80) ? etok : 0xFFFF_FFFF
     }
 
     private fun resolveCallOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>, callee: u32) -> u32 {

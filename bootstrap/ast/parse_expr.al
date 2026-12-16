@@ -11,6 +11,7 @@ mod bootstrap.ast.parse_expr
 use bootstrap.parser.cursor
 use bootstrap.ast.arena
 use bootstrap.ast.parse_ext
+use bootstrap.ast.parse_family1
 
 /// Expression & type parser populating the flat SoA `AstArena`.
 pub struct AstExprParser {
@@ -153,13 +154,13 @@ pub struct AstExprParser {
         for tokenKind(AstArena.cur(tokens, st)) != 36 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
             var isMut: u32 = 0
             var labelToken: u32 = 0
-            if tokenKind(AstArena.cur(tokens, st)) == 13 {
+            if AstFamily1.isExclusiveArgument(src, tokens, st) {
                 let _m: u32 = AstArena.bump(tokens, mut st)
                 isMut = 1
             } else if tokenKind(AstArena.cur(tokens, st)) == 25 && tokenKind(AstArena.peek(tokens, st, 1)) == 41 {
                 labelToken = AstArena.bump(tokens, mut st) +% 1
                 let _c: u32 = AstArena.bump(tokens, mut st)
-                if tokenKind(AstArena.cur(tokens, st)) == 13 {
+                if AstFamily1.isExclusiveArgument(src, tokens, st) {
                     let _m2: u32 = AstArena.bump(tokens, mut st)
                     isMut = 1
                 }
@@ -350,10 +351,7 @@ pub struct AstExprParser {
 
     private fun parseUnary(_ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>) -> u32 {
         let currentT: u64 = AstArena.cur(tokens, st)
-        if AstArena.tokenIsWord(src, currentT, 0x797274, len: 3)
-            || AstArena.tokenIsWord(src, currentT, 0x7469617761, len: 5)
-            || AstArena.tokenIsWord(src, currentT, 0x65766F6D, len: 4)
-        {
+        if AstFamily1.isPrefixPassthrough(src, tokens, st) {
             let tt: u32 = AstArena.bump(tokens, mut st)
             let sub: u32 = AstExprParser.parseUnary(src, tokens, mut ast, mut extra, mut st)
             return AstArena.alloc(mut ast, mut st, kind: AstKind.tryExpression(), aux: 0, tok: tt, a: sub, b: 0)

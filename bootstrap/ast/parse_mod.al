@@ -11,6 +11,7 @@ use bootstrap.lexer.lexer
 use bootstrap.parser.cursor
 use bootstrap.ast.arena
 use bootstrap.ast.parse_ext
+use bootstrap.ast.parse_family1
 use bootstrap.ast.parse_expr
 use bootstrap.ast.parse_stmt
 
@@ -98,8 +99,9 @@ pub struct AstModParser {
         var nameToken: u32 = firstToken
         if tokenKind(AstArena.cur(tokens, st)) == 25 { nameToken = AstArena.bump(tokens, mut st) }
         if tokenKind(AstArena.cur(tokens, st)) == 41 { let _cl: u32 = AstArena.bump(tokens, mut st) }
-        if tokenKind(AstArena.cur(tokens, st)) == 13 || AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x65766F6D, len: 4) {
-            if tokenKind(AstArena.cur(tokens, st)) == 13 { isMut = 1 }
+        let typeMode: u32 = AstFamily1.typePositionMode(src, AstArena.cur(tokens, st), next: AstArena.peek(tokens, st, 1))
+        if typeMode != 0 {
+            if typeMode == 1 { isMut = 1 }
             let _pm: u32 = AstArena.bump(tokens, mut st)
         }
         let ty: u32 = AstExprParser.parseType(src, tokens, mut ast, mut st)
@@ -108,9 +110,15 @@ pub struct AstModParser {
         AstArena.alloc(mut ast, mut st, kind: AstKind.parameterDeclaration(), aux: packedAux, tok: nameToken, a: ty, b: firstToken)
     }
 
-    private fun parseParameters(_ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>) -> u32 {
+    private fun parseParameters(
+        _ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>, receiver: u32
+    ) -> u32 {
         var params: Span<u32> = Span<u32>(stack: 32)
         var n: usize = 0
+        if receiver != 0 {
+            params[0] = receiver
+            n = 1
+        }
         if tokenKind(AstArena.cur(tokens, st)) == 35 { let _lp: u32 = AstArena.bump(tokens, mut st) }
         for tokenKind(AstArena.cur(tokens, st)) != 36 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
             let pnode: u32 = AstModParser.parseOneParameter(src, tokens, mut ast, mut st)
@@ -200,11 +208,19 @@ pub struct AstModParser {
         flags
     }
 
-    private fun parseFun(_ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>, flags: u32) -> u32 {
+    /// Parses `fun name<...>(params) throws -> R spec { ... } { body }`; `selfMode` / `keywordToken` drive
+    /// Family 1 receiver synthesis (see `AstFamily1`), and `isStatic` rejects any `self` in a `static fun`.
+    private fun parseFun(
+        _ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>,
+        flags: u32, selfMode: u32, keywordToken: u32, isStatic: bool
+    ) -> u32 {
         let _fk: u32 = AstArena.bump(tokens, mut st)
         let nameToken: u32 = AstArena.bump(tokens, mut st)
         AstParseExt.skipAngleList(tokens, mut st)
-        let pOffset: u32 = AstModParser.parseParameters(src, tokens, mut ast, mut extra, mut st)
+        var selfBox: Span<u32> = Span<u32>(stack: 1)
+        let mode: u32 = (flags & 2) != 0 ? 0 : AstFamily1.resolveReceiver(src, tokens, mut st, selfMode: selfMode, isStatic: isStatic, mut selfBox)
+        let receiver: u32 = mode != 0 ? AstFamily1.allocReceiver(mut ast, mut st, mode: mode, selfToken: selfBox[0], keywordToken: keywordToken) : 0
+        let pOffset: u32 = AstModParser.parseParameters(src, tokens, mut ast, mut extra, mut st, receiver: receiver)
         let pCount: u32 = st[7]
         let tf: u32 = AstModParser.skipThrowsClause(src, tokens, mut ast, mut st)
         var returnType: u32 = 0
@@ -312,7 +328,7 @@ pub struct AstModParser {
     private fun parseInitMember(_ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>, flags: u32) -> u32 {
         let nameToken: u32 = AstArena.bump(tokens, mut st)
         AstParseExt.skipAngleList(tokens, mut st)
-        let pOffset: u32 = AstModParser.parseParameters(src, tokens, mut ast, mut extra, mut st)
+        let pOffset: u32 = AstModParser.parseParameters(src, tokens, mut ast, mut extra, mut st, receiver: 0)
         let pCount: u32 = st[7]
         let tf: u32 = AstModParser.skipThrowsClause(src, tokens, mut ast, mut st)
         var divFlag: u32 = 0
@@ -359,7 +375,7 @@ pub struct AstModParser {
             return 0
         }
         let opTok: u32 = AstArena.bump(tokens, mut st)
-        let pOffset: u32 = AstModParser.parseParameters(src, tokens, mut ast, mut extra, mut st)
+        let pOffset: u32 = AstModParser.parseParameters(src, tokens, mut ast, mut extra, mut st, receiver: 0)
         let pCount: u32 = st[7]
         let tf: u32 = AstModParser.skipThrowsClause(src, tokens, mut ast, mut st)
         var returnType: u32 = 0
@@ -390,6 +406,9 @@ pub struct AstModParser {
         let _sk: u32 = AstArena.bump(tokens, mut st)
         if tokenKind(AstArena.cur(tokens, st)) == 11 {
             return AstModParser.parseConstAsFun(src, tokens, mut ast, mut extra, mut st, flags: mflags)
+        }
+        if tokenKind(AstArena.cur(tokens, st)) == 4 {
+            return AstModParser.parseFun(src, tokens, mut ast, mut extra, mut st, flags: mflags, selfMode: 0, keywordToken: 0, isStatic: true)
         }
         AstArena.fail(mut st)
         let _bad: u32 = AstArena.bump(tokens, mut st)
@@ -443,10 +462,24 @@ pub struct AstModParser {
             return 0
         }
         let mk: u8 = tokenKind(curM)
-        if mk == 4 { return AstModParser.parseFun(src, tokens, mut ast, mut extra, mut st, flags: mflags) }
+        if mk == 4 { return AstModParser.parseFun(src, tokens, mut ast, mut extra, mut st, flags: mflags, selfMode: 1, keywordToken: 0, isStatic: false) }
+        let receiverMode: u32 = AstFamily1.receiverModifierMode(src, curM)
+        if receiverMode != 0 { return AstModParser.parseReceiverFun(src, tokens, mut ast, mut extra, mut st, mflags: mflags, mode: receiverMode) }
         if mk == 11 || mk == 12 || mk == 25 { return AstModParser.parseFieldMember(src, tokens, mut ast, mut st, mflags: mflags) }
         let _sk2: u32 = AstArena.bump(tokens, mut st)
         0
+    }
+
+    /// Parses `mutating fun` / `consuming fun`; any other follower (`init`, `static`, a second modifier) is rejected.
+    private fun parseReceiverFun(
+        _ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>, mflags: u32, mode: u32
+    ) -> u32 {
+        let keywordToken: u32 = AstArena.bump(tokens, mut st)
+        if tokenKind(AstArena.cur(tokens, st)) != 4 {
+            AstArena.fail(mut st)
+            return 0
+        }
+        AstModParser.parseFun(src, tokens, mut ast, mut extra, mut st, flags: mflags, selfMode: mode, keywordToken: keywordToken, isStatic: false)
     }
 
     private fun parseStruct(_ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>, isPublic: u32) -> u32 {
@@ -471,6 +504,7 @@ pub struct AstModParser {
     private fun isEnumFunctionStart(_ src: Span<u8>, _ tok: u64) -> bool {
         let k: u8 = tokenKind(tok)
         k == 3 || k == 4 || AstArena.tokenIsWord(src, tok, 0x65746176697270, len: 7) || AstArena.tokenIsWord(src, tok, 0x636974617473, len: 6) || AstArena.tokenIsWord(src, tok, 0x74736E6F63, len: 5)
+            || AstFamily1.receiverModifierMode(src, tok) != 0
     }
 
     private fun parseEnumCase(_ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>) -> u32 {
@@ -571,7 +605,7 @@ pub struct AstModParser {
             AstModParser.skipProtocol(tokens, mut st)
             return 0
         }
-        if dk == 4 { return AstModParser.parseFun(src, tokens, mut ast, mut extra, mut st, flags: flags) }
+        if dk == 4 { return AstModParser.parseFun(src, tokens, mut ast, mut extra, mut st, flags: flags, selfMode: 0, keywordToken: 0, isStatic: false) }
         if dk == 6 || AstArena.tokenIsWord(src, cur, 0x726F746361, len: 5) { return AstModParser.parseStruct(src, tokens, mut ast, mut extra, mut st, isPublic: flags) }
         if dk == 7 { return AstModParser.parseEnum(src, tokens, mut ast, mut extra, mut st, isPublic: flags & 1) }
         0

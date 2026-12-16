@@ -212,9 +212,27 @@ for tf in \
   bootstrap/tests/sh19_slices_forin_decomp.al \
   bootstrap/tests/sh22_test_assertions.al \
   bootstrap/tests/sh23_nested_mut_and_noop.al \
-  bootstrap/tests/sh24_overloads_and_defaults.al; do
+  bootstrap/tests/sh24_overloads_and_defaults.al \
+  bootstrap/tests/sh25_family1_syntax.al; do
   "$TMP/al_pure_2" test --auto "$tf"
 done
+
+echo "=== [Family 1 Slice P2] al_pure_2 rejects invalid static/mutating/consuming receiver forms ==="
+for bad in \
+  'pub static fun bad() -> i64 { self.v }' \
+  'pub static fun bad(self) -> i64 { 1 }' \
+  'pub mutating init(v: i64) { self.v = v }' \
+  'pub mutating fun bad(mut self) { self.v = 1 }' \
+  'pub consuming fun bad(self) -> i64 { self.v }' \
+  'pub static mutating fun bad() { }' \
+  'pub mutating consuming fun bad() { }'; do
+  printf 'mod f1neg\npub struct S {\n    pub var v: i64\n    %s\n}\n' "$bad" > "$TMP/f1neg.al"
+  if "$TMP/al_pure_2" check "$TMP/f1neg.al" >/dev/null 2>&1; then
+    echo "FAIL: al_pure_2 accepted invalid Family 1 member: $bad" >&2
+    exit 1
+  fi
+done
+echo "PASS: all invalid Family 1 receiver forms rejected"
 "$TMP/al_pure_2" run bootstrap/tests/sh21_pure_al_native_cli.al
 "$TMP/al_pure_2" build -O3 -o "$TMP/sh21_from_pure" bootstrap/tests/sh21_pure_al_native_cli.al
 "$TMP/sh21_from_pure"
