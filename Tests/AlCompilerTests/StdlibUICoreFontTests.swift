@@ -27,13 +27,20 @@ struct StdlibUICoreFontTests {
         "stdlib/ui/undo_history.al",
         "stdlib/ui/transition_identity.al",
         "stdlib/ui/transition_shape.al",
-        "stdlib/ui/symbol_transition.al"
+        "stdlib/ui/symbol_transition.al",
+        "stdlib/ui/platform_kit.al",
+        "stdlib/ui/environment.al",
+        "stdlib/ui/kit_bridge.al",
+        "stdlib/ui/scene_dsl.al"
     ]
 
     private static let u1TransitionModules: [String] = [
         "stdlib/ui/transition_identity.al",
         "stdlib/ui/transition_shape.al",
-        "stdlib/ui/symbol_transition.al"
+        "stdlib/ui/symbol_transition.al",
+        "stdlib/ui/platform_kit.al",
+        "stdlib/ui/environment.al",
+        "stdlib/ui/scene_dsl.al"
     ]
 
     @Test("All split single-primary-type & U1 stdlib/ui modules pass strict AlLinter, Checker, and FormalSAT Verifier")
@@ -64,6 +71,23 @@ struct StdlibUICoreFontTests {
                 #expect(outcome.passed, "\(rel) test '\(outcome.name)' failed")
             }
         }
+
+        // RT-22 CRITICAL-1 regression: importing transition_identity (which imports protocols.Animatable)
+        // alongside transition_shape (Interpolatable) and scene_dsl must check cleanly with zero collision.
+        let combinedProbe = """
+            mod probe.rt22_combined
+            use al.std.ui.transition_identity
+            use al.std.ui.transition_shape
+            use al.std.ui.symbol_transition
+            use al.std.ui.scene_dsl
+            pub fun main() -> i32 {
+                let _g: WindowGroup = WindowGroup().liquidGlass(.regular)
+                0
+            }
+            """
+        let probePath = Self.repoRoot.appendingPathComponent("examples/_rt22_combined_probe.al").path
+        let probeChecked = Checker.check(ModuleLoader.resolve(try Parser.parse(combinedProbe), filePath: probePath))
+        #expect(probeChecked.isValid, "Combined transition + scene_dsl import failed: \(probeChecked.diagnostics)")
     }
 
     @Test("RT-17: linear FontFace/FontAtlas, exact packKey, strict UTF-8")

@@ -1,0 +1,278 @@
+/// Strongly-typed AppKit, UIKit, and NSKit platform vocabulary (`al.std.ui.platform_kit`) —
+/// primary type `PlatformKit`.
+///
+/// Replaces raw Objective-C integer constants (`NSWindowStyleMask`, `NSVisualEffectMaterial`,
+/// `UIBlurEffectStyle`, `NSCursor`, `NSHapticFeedbackPattern`) with safe, exhaustive `al` enums
+/// usable directly through the SwiftUI-like DSL.
+mod al.std.ui.platform_kit
+
+use al.std.ui.float_math
+use al.std.ui.render_backend
+use al.std.ui.window_style
+
+/// Underlying native UI toolkit targeted by a scene or view.
+pub enum NativeToolkit {
+    case appKit
+    case uiKit
+    case nsKit
+    case wayland
+    case headless
+}
+
+/// System or scene appearance color scheme (mirrors SwiftUI `ColorScheme`).
+pub enum ColorScheme {
+    case light
+    case dark
+}
+
+/// Lifecycle phase of a scene/window (unifies AppKit active/occluded, UIKit `UIScene.ActivationState`, SwiftUI `ScenePhase`).
+pub enum ScenePhase {
+    case active
+    case inactive
+    case background
+}
+
+/// Display color gamut / dynamic range capability (`CGColorSpace` / `CAMetalLayer`).
+pub enum ColorGamut {
+    case sRGB
+    case displayP3
+    case extendedLinearSRGB
+}
+
+/// Renderer backend mode selectable from the SwiftUI-like `WindowGroup` DSL.
+pub enum RendererMode {
+    case metalGPU
+    case cpuSoftware
+    case hybridAdaptive
+}
+
+/// Dynamic Type text sizing scale matching Apple HIG point ratios.
+pub enum DynamicTypeSize {
+    case xSmall
+    case small
+    case medium
+    case large
+    case xLarge
+    case xxLarge
+    case xxxLarge
+    case accessibility1
+    case accessibility2
+    case accessibility3
+}
+
+/// Strongly-typed pointer cursor unifying AppKit `NSCursor` and UIKit `UIPointerStyle`.
+pub enum PointerCursor {
+    case arrow
+    case iBeam
+    case pointingHand
+    case openHand
+    case closedHand
+    case resizeHorizontal
+    case resizeVertical
+    case crosshair
+    case notAllowed
+}
+
+/// Strongly-typed haptic feedback unifying AppKit `NSHapticFeedbackManager` and UIKit feedback generators.
+pub enum HapticStyle {
+    case selection
+    case lightImpact
+    case mediumImpact
+    case heavyImpact
+    case softImpact
+    case rigidImpact
+    case alignment
+    case levelChange
+    case success
+    case warning
+    case error
+}
+
+/// Strongly-typed system vibrancy material unifying SwiftUI `Material`, AppKit `NSVisualEffectView.Material`,
+/// and UIKit `UIBlurEffect.Style`.
+pub enum MaterialStyle {
+    case none
+    case ultraThin
+    case thin
+    case regular
+    case thick
+    case ultraThick
+    case bar
+    case sidebar
+    case hud
+    case popover
+    case sheet
+}
+
+/// Strongly-typed Liquid Glass style unifying macOS 26 `NSGlassEffectView.Style`,
+/// iOS 26 `UIGlassEffect.Style`, and SwiftUI `Glass`.
+pub enum GlassStyle {
+    case regular
+    case clear
+    case identity
+}
+
+/// Strongly-typed window chrome unifying SwiftUI `WindowStyle`, AppKit `NSWindow.StyleMask`,
+/// and UIKit `UIWindowScene` presentation.
+pub enum WindowChromeStyle {
+    case automatic
+    case titleBar
+    case hiddenTitleBar
+    case unifiedCompact
+    case borderless
+    case hudPanel
+}
+
+/// Safe-area or layout edge insets in logical points (NaN-sanitized, non-negative).
+pub struct EdgeInsets {
+    /// Top inset in points.
+    pub let top: f32
+    /// Leading inset in points.
+    pub let leading: f32
+    /// Bottom inset in points.
+    pub let bottom: f32
+    /// Trailing inset in points.
+    pub let trailing: f32
+
+    /// Zero insets on all four edges.
+    pub fun zero() -> EdgeInsets {
+        EdgeInsets(top: 0.0, leading: 0.0, bottom: 0.0, trailing: 0.0)
+    }
+
+    /// Constructs sanitized non-negative edge insets.
+    pub fun create(top: f32 = 0.0, leading: f32 = 0.0, bottom: f32 = 0.0, trailing: f32 = 0.0) -> EdgeInsets {
+        EdgeInsets(
+            top: FloatMath.max(FloatMath.sanitize(top, fallback: 0.0), 0.0),
+            leading: FloatMath.max(FloatMath.sanitize(leading, fallback: 0.0), 0.0),
+            bottom: FloatMath.max(FloatMath.sanitize(bottom, fallback: 0.0), 0.0),
+            trailing: FloatMath.max(FloatMath.sanitize(trailing, fallback: 0.0), 0.0)
+        )
+    }
+}
+
+/// Strongly-typed bridge translating high-level SwiftUI-like tokens to AppKit, UIKit, and NSKit constants.
+pub struct PlatformKit {
+    /// Returns the default `NativeToolkit` for desktop macOS builds.
+    pub fun defaultToolkit() -> NativeToolkit { .appKit }
+
+    /// Returns the HIG typography scale multiplier for `size` (`1.0` at `.large`).
+    pub fun dynamicTypeScale(_ size: DynamicTypeSize) -> f32 {
+        switch size {
+            case .xSmall { 0.82 }
+            case .small { 0.88 }
+            case .medium { 0.94 }
+            case .large { 1.0 }
+            case .xLarge { 1.12 }
+            case .xxLarge { 1.24 }
+            case .xxxLarge { 1.35 }
+            case .accessibility1 { 1.65 }
+            case .accessibility2 { 1.95 }
+            case .accessibility3 { 2.35 }
+        }
+    }
+
+    /// Maps `RendererMode` to the low-level `RenderBackend` discriminator.
+    pub fun renderBackendCode(_ mode: RendererMode) -> u32 {
+        switch mode {
+            case .metalGPU { RenderBackend.metalGPU() }
+            case .cpuSoftware { RenderBackend.cpuSoftware() }
+            case .hybridAdaptive { RenderBackend.hybridAdaptive() }
+        }
+    }
+
+    /// Maps `MaterialStyle` to the exact AppKit `NSVisualEffectView.Material` raw value.
+    pub fun appKitVisualEffectMaterial(_ style: MaterialStyle) -> u32 {
+        switch style {
+            case .none { 0 }
+            case .ultraThin { MaterialThickness.ultraThin() }
+            case .thin { MaterialThickness.thin() }
+            case .regular { MaterialThickness.regular() }
+            case .thick { MaterialThickness.thick() }
+            case .ultraThick { MaterialThickness.ultraThick() }
+            case .bar { 3 }
+            case .sidebar { 7 }
+            case .hud { 13 }
+            case .popover { 6 }
+            case .sheet { 11 }
+        }
+    }
+
+    /// Maps `MaterialStyle` to the exact UIKit `UIBlurEffect.Style` raw value (iOS 13+).
+    pub fun uiKitBlurEffectStyle(_ style: MaterialStyle) -> u32 {
+        switch style {
+            case .none { 0 }
+            case .ultraThin { 11 }
+            case .thin { 12 }
+            case .regular { 13 }
+            case .thick { 14 }
+            case .ultraThick { 14 }
+            case .bar { 15 }
+            case .sidebar { 13 }
+            case .hud { 14 }
+            case .popover { 12 }
+            case .sheet { 13 }
+        }
+    }
+
+    /// Compiles strongly-typed `WindowChromeStyle` + `resizable` into an exact AppKit `NSWindow.StyleMask`.
+    pub fun appKitStyleMask(_ chrome: WindowChromeStyle, resizable: bool = true) -> u64 {
+        let resBit: u64 = resizable ? 8 : 0
+        switch chrome {
+            case .automatic { 1 | 2 | 4 | resBit }
+            case .titleBar { 1 | 2 | 4 | resBit }
+            case .hiddenTitleBar { 1 | 2 | 4 | resBit | 32_768 }
+            case .unifiedCompact { 1 | 2 | 4 | resBit | 32_768 }
+            case .borderless { resBit }
+            case .hudPanel { 1 | 2 | resBit | 8_192 | 32_768 }
+        }
+    }
+
+    /// Returns `true` when `chrome` requests a transparent titlebar merged into the content view.
+    pub fun usesTransparentTitlebar(_ chrome: WindowChromeStyle) -> bool {
+        switch chrome {
+            case .hiddenTitleBar { true }
+            case .unifiedCompact { true }
+            case .hudPanel { true }
+            default { false }
+        }
+    }
+
+    /// Translates strongly-typed `MaterialStyle` into a hardware `WindowStyle` backdrop recipe.
+    pub fun windowStyleFromMaterial(_ style: MaterialStyle, tintRGBA: u32 = 0) -> WindowStyle {
+        switch style {
+            case .none { WindowStyle.opaque(backgroundRGBA: tintRGBA == 0 ? 0x1013_1CFF : tintRGBA) }
+            default {
+                WindowStyle.material(PlatformKit.appKitVisualEffectMaterial(style), tintRGBA: tintRGBA)
+            }
+        }
+    }
+
+    /// Translates strongly-typed `GlassStyle` (macOS 26 / iOS 26 Liquid Glass) into a hardware `WindowStyle`.
+    pub fun windowStyleFromGlass(_ style: GlassStyle, tintRGBA: u32 = 0) -> WindowStyle {
+        switch style {
+            case .regular { WindowStyle.liquidGlass(clear: false, tintRGBA: tintRGBA) }
+            case .clear { WindowStyle.liquidGlass(clear: true, tintRGBA: tintRGBA) }
+            case .identity { WindowStyle.opaque(backgroundRGBA: tintRGBA == 0 ? 0x1013_1CFF : tintRGBA) }
+        }
+    }
+}
+
+suite "al.std.ui.platform_kit typed AppKit/UIKit/NSKit vocabulary" {
+    test "chrome masks, material mappings, glass styles and dynamic type ratios match Apple SDK" {
+        let stdMask: u64 = PlatformKit.appKitStyleMask(.automatic, resizable: true)
+        let hidMask: u64 = PlatformKit.appKitStyleMask(.hiddenTitleBar, resizable: true)
+        let wsMat: WindowStyle = PlatformKit.windowStyleFromMaterial(.ultraThin)
+        let wsGlass: WindowStyle = PlatformKit.windowStyleFromGlass(.clear)
+        let scaleLarge: f32 = PlatformKit.dynamicTypeScale(.large)
+        let scaleA3: f32 = PlatformKit.dynamicTypeScale(.accessibility3)
+        stdMask == 15
+            && hidMask == 32_783
+            && PlatformKit.usesTransparentTitlebar(.hiddenTitleBar)
+            && !PlatformKit.usesTransparentTitlebar(.titleBar)
+            && wsMat.kind == WindowMaterialKind.systemMaterial()
+            && wsGlass.kind == WindowMaterialKind.liquidGlass()
+            && PlatformKit.uiKitBlurEffectStyle(.ultraThin) == 11
+            && FloatMath.isApproximatelyEqual(scaleLarge, 1.0, tolerance: 0.001)
+            && scaleA3 > 2.0
+    }
+}

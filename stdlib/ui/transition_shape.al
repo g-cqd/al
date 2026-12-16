@@ -9,7 +9,7 @@ use al.std.ui.sdf
 
 /// Protocol for types that can interpolate smoothly across arbitrary spring progress `t`
 /// (including underdamped spring overshoot outside `[0.0, 1.0]`).
-pub protocol Animatable {
+pub protocol Interpolatable {
     /// Returns the interpolated value between `self` (`t == 0`) and `target` (`t == 1`).
     fun interpolated(self, to target: Self, progress: f32) -> Self
 }
@@ -55,7 +55,7 @@ pub struct MorphMath {
 }
 
 /// Parametric SDF shape descriptor supporting rounded boxes, circles, capsules, superellipses, and diamonds.
-pub struct ShapeDescriptor: Animatable {
+pub struct ShapeDescriptor: Interpolatable {
     /// `0` = roundedRect, `1` = circle, `2` = capsule, `3` = superellipse, `4` = diamond.
     pub let kind: u32
     /// Bounding rectangle in window points.
@@ -70,10 +70,16 @@ pub struct ShapeDescriptor: Animatable {
         ShapeDescriptor(kind: 0, frame: frame, cornerRadius: FloatMath.max(radius, 0.0), cornerCurve: curve)
     }
 
-    /// Constructs a circle shape descriptor inscribed in `frame`.
+    /// Constructs a circle shape descriptor inscribed in `frame` (normalized to its centered square bounds).
     pub fun circle(_ frame: Rect) -> ShapeDescriptor {
-        let r: f32 = FloatMath.min(frame.width, frame.height) * 0.5
-        ShapeDescriptor(kind: 1, frame: frame, cornerRadius: r, cornerCurve: CornerCurve.circular())
+        let d: f32 = FloatMath.min(frame.width, frame.height)
+        let sq: Rect = Rect(
+            x: frame.x + (frame.width - d) * 0.5,
+            y: frame.y + (frame.height - d) * 0.5,
+            width: d,
+            height: d
+        )
+        ShapeDescriptor(kind: 1, frame: sq, cornerRadius: d * 0.5, cornerCurve: CornerCurve.circular())
     }
 
     /// Constructs a capsule (pill) shape descriptor.
@@ -212,9 +218,15 @@ pub struct ShapeMorph {
         self.reducedMotion ? FloatMath.clamp(raw, lower: 0.0, upper: 1.0) : raw
     }
 
+    private fun isSquare(_ frame: Rect) -> bool {
+        FloatMath.isApproximatelyEqual(frame.width, frame.height, tolerance: 0.5)
+    }
+
     /// Returns `true` when `from` and `to` share an exact parametric SDF family & corner curve (no pop).
     pub fun isSameFamily(self) -> bool {
         if self.from.cornerCurve.mode != self.to.cornerCurve.mode { return false }
+        if self.from.kind == 1 && !ShapeMorph.isSquare(self.from.frame) { return false }
+        if self.to.kind == 1 && !ShapeMorph.isSquare(self.to.frame) { return false }
         (self.from.kind == self.to.kind && self.from.kind != 4)
             || (self.from.kind <= 2 && self.to.kind <= 2)
     }
@@ -277,6 +289,17 @@ suite "al.std.ui.transition_shape SDF morphs, overshoot safety & settle" {
         let d51: f32 = circRect.interpolated(to: circTarget, progress: 0.51).signedDistance(px: 72.0, py: 72.0)
         let appleToCirc: ShapeMorph = ShapeMorph(from: boxA, to: circTarget, mode: 0)
 
+        // RT-22 HIGH-2 regression: non-square circle -> capsule must have zero pop at t == 0.
+        let circNonSq: ShapeDescriptor = ShapeDescriptor.circle(
+            Rect(x: 0.0, y: 0.0, width: 100.0, height: 40.0)
+        )
+        let capTarget: ShapeDescriptor = ShapeDescriptor.capsule(
+            Rect(x: 0.0, y: 0.0, width: 100.0, height: 40.0)
+        )
+        let morphNonSq: ShapeMorph = ShapeMorph(from: circNonSq, to: capTarget, mode: 0)
+        let exactD0: f32 = circNonSq.signedDistance(px: 80.0, py: 20.0)
+        let morphD0: f32 = morphNonSq.signedDistance(px: 80.0, py: 20.0)
+
         over.frame.width > 120.0
             && under.frame.width >= 0.0
             && under.cornerRadius >= 0.0
@@ -287,5 +310,6 @@ suite "al.std.ui.transition_shape SDF morphs, overshoot safety & settle" {
             && FloatMath.isApproximatelyEqual(kEnd, 0.0, tolerance: 0.0001)
             && FloatMath.abs(d49 - d51) < 1.0
             && !appleToCirc.isSameFamily()
+            && FloatMath.abs(exactD0 - morphD0) < 0.001
     }
 }
