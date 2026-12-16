@@ -37,13 +37,17 @@ pub struct LlvmExprLower {
         _ syms: Span<u64>, symbolCount: u32, _ lvars: Span<u64>, _ node: u32, isAnd: bool,
         mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
     ) -> LlvmVal {
-        let lv: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeA(ast, node), mut ir, mut bst, mut cpool), to: LlvmTy.i1())
+        let rawL: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeA(ast, node), mut ir, mut bst, mut cpool)
+        if rawL.ty.id != 1 && bst.count >= 32 { bst[31] = bst[31] +% 1 }
+        let lv: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, rawL, to: LlvmTy.i1())
         let predL: u32 = bst.count >= 30 ? bst[29] : 0xFFFF_FFFF
         let lRight: u32 = LlvmBuilder.nextLabel(mut bst)
         let lEnd: u32 = LlvmBuilder.nextLabel(mut bst)
         LlvmBuilder.conditionBranch(mut ir, mut bst, lv, thenL: isAnd ? lRight : lEnd, elseL: isAnd ? lEnd : lRight)
         LlvmBuilder.label(mut ir, mut bst, lRight)
-        let rv: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeB(ast, node), mut ir, mut bst, mut cpool), to: LlvmTy.i1())
+        let rawR: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeB(ast, node), mut ir, mut bst, mut cpool)
+        if rawR.ty.id != 1 && bst.count >= 32 { bst[31] = bst[31] +% 1 }
+        let rv: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, rawR, to: LlvmTy.i1())
         let predR: u32 = bst.count >= 30 ? bst[29] : lRight
         LlvmBuilder.br(mut ir, mut bst, to: lEnd)
         LlvmBuilder.label(mut ir, mut bst, lEnd)

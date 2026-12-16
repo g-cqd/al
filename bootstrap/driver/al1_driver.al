@@ -31,6 +31,26 @@ use bootstrap.verify.checker
 
 /// Stage-1 pure-`al` single-parse compiler driver (`al1`).
 pub struct Al1Driver {
+    /// Lexes & parses `src` into `ast`/`extra` and pre-registers only its top-level `struct`/`enum` type names.
+    pub fun parseOnly(
+        _ src: Span<u8>,
+        fileIdentifier: u32,
+        mut toks: Span<u64>,
+        mut scratch: Span<u8>,
+        mut ast: Span<u32>,
+        mut extra: Span<u32>,
+        mut st: Span<u32>,
+        mut syms: Span<u64>,
+        mut symbolState: Span<u32>
+    ) -> u32 {
+        let tn: usize = al_lex_tokenize(src, mut toks, mut scratch)
+        if tn == 0 { return 0 }
+        let root: u32 = AstModParser.parseModule(src, toks, mut ast, mut extra, mut st)
+        if st.count >= 4 && st[3] != 0 { return 0 }
+        SemaTable.preRegisterModuleTypes(src, toks, ast, extra, moduleRoot: root, fileIdentifier: fileIdentifier, mut syms, mut symbolState)
+        root
+    }
+
     /// Lexes & parses `src` ONCE into `ast`/`extra` and indexes symbols into `syms`.
     /// Returns the root `AstKind.module_node()` ID (`0` on empty/error; `st[3] != 0` indicates error).
     pub fun parseAndIndex(

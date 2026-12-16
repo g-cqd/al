@@ -6,6 +6,8 @@ mod bootstrap.driver.al_pure_capi_objc
 
 use bootstrap.driver.al_pure_fs
 
+native fun dlopen(_ path: Str, _ mode: i32) -> Str
+
 /// Lazily generates exact AAPCS64 `objc_msgSend` / Metal / HFA LLVM IR helpers via libLLVM C-API.
 pub struct PureCapiObjC {
     private fun c1(_ fnAddr: u64, _ a: u64) -> u64 { UnsafeRawBuffer.call1(UnsafeRawBuffer.u64ToPointer(fnAddr), a) }
@@ -32,13 +34,11 @@ pub struct PureCapiObjC {
         ps[0] = ct[6]
         PureCapiObjC.ensureExt(api, ct, "sel_registerName", fty: PureCapiObjC.c4(api[13], ct[6], UnsafeRawBuffer.pointerToU64(ps.ptr), 1, 0))
     }
-
     private fun ensureGetClass(_ api: Span<u64>, _ ct: Span<u64>) -> u64 {
         var ps: Span<u64> = Span<u64>(stack: 1)
         ps[0] = ct[6]
         PureCapiObjC.ensureExt(api, ct, "objc_getClass", fty: PureCapiObjC.c4(api[13], ct[6], UnsafeRawBuffer.pointerToU64(ps.ptr), 1, 0))
     }
-
     private fun strConst(_ api: Span<u64>, _ ct: Span<u64>, _ gname: Str, _ text: Str, len: u64) -> u64 {
         let ex: u64 = PureCapiObjC.c2(api[11], ct[18], UnsafeRawBuffer.pointerToU64(gname))
         if ex != 0 { return ex }
@@ -54,11 +54,9 @@ pub struct PureCapiObjC {
         let f: u64 = PureCapiObjC.c3(api[10], ct[18], UnsafeRawBuffer.pointerToU64(name), fty)
         let _l: u64 = PureCapiObjC.c2(api[6], f, 8)
         let _a: u64 = PureCapiObjC.c3(api[9], f, 0xFFFF_FFFF, ct[16])
-        let bb: u64 = PureCapiObjC.c3(api[4], ct[17], f, UnsafeRawBuffer.pointerToU64("entry"))
-        let _p: u64 = PureCapiObjC.c2(api[3], ob, bb)
+        let _p: u64 = PureCapiObjC.c2(api[3], ob, PureCapiObjC.c3(api[4], ct[17], f, UnsafeRawBuffer.pointerToU64("entry")))
         f
     }
-
     private fun buildSel(_ api: Span<u64>, _ ct: Span<u64>, ob: u64, selStrPtr: u64) -> u64 {
         var p1: Span<u64> = Span<u64>(stack: 1)
         p1[0] = ct[6]
@@ -336,6 +334,8 @@ pub struct PureCapiObjC {
 
     /// Defines an `ObjC__*` runtime helper on demand in `ct[18]` using an isolated builder, returning its `LLVMValueRef` (or `0`).
     pub fun defineHelper(_ api: Span<u64>, _ ct: Span<u64>, _ name: Str) -> u64 {
+        let _fnd: Str = dlopen("/System/Library/Frameworks/Foundation.framework/Foundation", 9)
+        let _mtl: Str = dlopen("/System/Library/Frameworks/Metal.framework/Metal", 9)
         let ob: u64 = PureCapiObjC.c1(api[1], ct[17])
         var fnVal: u64 = PureCapiObjC.defCore(api, ct, ob: ob, name)
         if fnVal == 0 { fnVal = PureCapiObjC.dispatchMsgName(api, ct, ob: ob, name) }

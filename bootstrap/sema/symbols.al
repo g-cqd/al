@@ -951,6 +951,17 @@ pub struct SemaTable {
         }
     }
 
+    /// Pre-registers all top-level `struct` and `enum` type names in `moduleRoot` so cross-file
+    /// forward references (including single-letter struct names) resolve before function indexing.
+    pub fun preRegisterModuleTypes(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        moduleRoot: u32, fileIdentifier: u32, mut syms: Span<u64>, mut symbolState: Span<u32>
+    ) {
+        let dOff: usize = AstArena.nodeA(ast, moduleRoot) as usize
+        let dCnt: usize = AstArena.nodeB(ast, moduleRoot) as usize
+        SemaTable.preRegisterTypes(src, tokens, ast, extra, dOff: dOff, dCnt: dCnt, fileIdentifier: fileIdentifier, mut syms, mut symbolState)
+    }
+
     private fun preRegisterTypes(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         dOff: usize, dCnt: usize, fileIdentifier: u32, mut syms: Span<u64>, mut symbolState: Span<u32>

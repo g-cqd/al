@@ -456,6 +456,29 @@ pub struct LlvmRender {
         } else { C11Buf.putToken(src, tokens, nameToken, mut out, mut cur) }
     }
 
+    private fun putHashedCalleeName(ownerToken: u32, nameToken: u32, mut out: Span<u8>, mut cur: Span<u32>) {
+        if cur.count < 16 { return }
+        let mAddr: u64 = (cur[12] as u64) | ((cur[13] as u64) << 32)
+        let bAddr: u64 = (cur[14] as u64) | ((cur[15] as u64) << 32)
+        if mAddr == 0 || bAddr == 0 { return }
+        let fnMap: Span<u64> = UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(mAddr), 8192)
+        let fnBuf: Span<u8> = UnsafeRawBuffer.makeSpan<u8>(UnsafeRawBuffer.u64ToPointer(bAddr), 65_536)
+        let key: u64 = (((ownerToken & 0xFFFF) as u64) | ((nameToken as u64) << 16)) | 0x0001_0000_0000_0000
+        var probe: usize = (key as usize) & 4095
+        for _ in 0..4096 {
+            let slot: usize = probe *% 2
+            let k: u64 = fnMap[slot]
+            if k == 0 { return }
+            if k == key {
+                let off: usize = ((fnMap[slot +% 1] >> 16) & 0xFFFF_FFFF) as usize
+                let len: usize = (fnMap[slot +% 1] & 0xFFFF) as usize
+                for i in 0..len { if off +% i < fnBuf.count { C11Buf.putB(mut out, mut cur, fnBuf[off +% i]) } }
+                return
+            }
+            probe = (probe +% 1) & 4095
+        }
+    }
+
     private fun renderCall(
         _ src: Span<u8>, _ tokens: Span<u64>, _ cpool: Span<u32>,
         returnType: LlvmTy, dst: u32, off: usize, mut out: Span<u8>, mut cur: Span<u32>
@@ -474,6 +497,8 @@ pub struct LlvmRender {
         LlvmRender.putS(" @", mut out, mut cur)
         if ownerToken == 0xFFFF_FFDF {
             LlvmRender.putS(LlvmRender.synthBuiltinName(nameToken), mut out, mut cur)
+        } else if (ownerToken & 0xFFFF_0000) == 0xFFFE_0000 {
+            LlvmRender.putHashedCalleeName(ownerToken: ownerToken, nameToken: nameToken, mut out, mut cur)
         } else {
             if ownerToken != 0xFFFF_FFFF {
                 C11Buf.putToken(src, tokens, ownerToken, mut out, mut cur)
