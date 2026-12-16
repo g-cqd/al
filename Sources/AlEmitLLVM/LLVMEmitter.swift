@@ -48,6 +48,8 @@ public enum LLVMEmitter {
         let allowVerifiedAssumes: Bool
         let ctFunctions: Set<String>
         let provenFieldRanges: [String: ProvenFieldRange]
+        /// `requires` of every function that declares one, keyed like `fnSigs` (checked at unproven call sites).
+        var calleeRequires: [String: CalleeRequires] = [:]
         let rangeMetadataDefs: [String]
         let platform: TargetPlatform
         let targetFacts: TargetFacts
@@ -73,6 +75,9 @@ public enum LLVMEmitter {
         var epilogueInvariantChecks: [(localName: String, typeName: String)] = []
         var provenFieldRanges: [String: ProvenFieldRange] = [:]
         var structInvariants: [String: [Expr]] = [:]
+        var calleeRequires: [String: CalleeRequires] = [:]
+        /// Emit a runtime check of each callee's `requires` at its call sites in this function.
+        var checksCalleeRequires: Bool = false
         /// Set when emitting an `internal` `.__al_ct_inner` clone of a `constant_time` function:
         /// skips redundant per-call `timingsafe_enable_if_supported()`/`restore()` because the caller
         /// is already inside an active hardware DIT + `speculative_load_hardening` region!

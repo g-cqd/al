@@ -160,6 +160,7 @@ public enum Verifier {
                 fnTable: fnTable,
                 verifiedFunctions: [],
                 protocolLaws: protoLaws[item.qualified] ?? [],
+                resolvedCallees: checked.semantics.directCallees[item.qualified] ?? [],
                 targetCacheKey: checked.target.cacheKey,
                 certifyRUP: false
             )
@@ -179,6 +180,8 @@ public enum Verifier {
         let verifiedFunctions: Set<String>
         var contradictoryContracts: Set<String> = []
         let protocolLaws: [(proto: String, ensures: [Expr])]
+        /// Callees of `fn` resolved by the type checker (`semantics.directCallees`).
+        var resolvedCallees: Set<String> = []
         let targetCacheKey: String
         let certifyRUP: Bool
     }
@@ -399,22 +402,41 @@ extension Verifier {
         return out
     }
 
-    /// A deferred function whose `ensures` (or protocol law) is neither proven nor checked at run time is a
-    /// verify failure in `safe`/`proven` modules: callers would otherwise rely on a contract nobody checked.
+    /// A deferred function in a `safe`/`proven` module is a verify failure when it carries a contract nobody checks:
+    /// - its own `ensures` (or protocol law): callers would rely on a postcondition nobody proved;
+    /// - in `proven` modules, a call to a callee with `requires`: the callee was verified assuming it and may
+    ///   have dropped the bounds checks it made redundant. Below `proven` the emitter checks such a `requires`
+    ///   at the call site instead (`LLVMEmitter+CalleeRequires`). `effects unsafe` callers are exempt: an
+    ///   explicit trust boundary whose author owns the callee preconditions (to be reviewed, ideally made safe).
     private static func gateUnverifiedContract(_ receipt: FunctionProofReceipt, req: VerifyRequest)
         -> FunctionProofReceipt
     {
         guard case .deferred(let reason) = receipt.status, req.policy >= .safe else { return receipt }
         let hasEnsures = !(req.fn.spec?.ensures.isEmpty ?? true)
-        guard hasEnsures || !req.protocolLaws.isEmpty else { return receipt }
+        let message: String
+        if hasEnsures || !req.protocolLaws.isEmpty {
+            message = "unverified contract: 'ensures' cannot be proven here (\(reason)) and is not checked at run time"
+        } else if req.policy >= .proven, reason != "unsafe-runtime-checked", let callee = calleeWithRequires(req) {
+            message =
+                "unverified precondition: the call to '\(callee)' cannot be proven to satisfy its 'requires' here "
+                + "(\(reason)) and is not checked at run time"
+        } else {
+            return receipt
+        }
         return FunctionProofReceipt(
             functionName: receipt.functionName,
             obligationsChecked: 0,
-            status: .solverError(
-                "unverified contract: 'ensures' cannot be proven here (\(reason)) and is not checked at run time"
-            ),
+            status: .solverError(message),
             smtHash: receipt.smtHash
         )
+    }
+
+    /// The first callee of `req.fn`, as resolved by the type checker, that declares a `requires`.
+    private static func calleeWithRequires(_ req: VerifyRequest) -> String? {
+        req.resolvedCallees.sorted()
+            .first { callee in
+                !(req.fnTable[callee]?.decl.spec?.requires.isEmpty ?? true)
+            }
     }
 
     static func deferredReceipt(_ name: String, _ reason: String) -> FunctionProofReceipt {

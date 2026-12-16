@@ -226,7 +226,7 @@ extension LLVMEmitter {
             allowVerifiedAssumes: allowAssumes,
             provenTypes: p.provenInvariantTypes
         )
-        return EmitContext(
+        var emitCtx = EmitContext(
             checked: p.checked,
             allSigs: p.allSigs,
             constantValues: collectConstantInitializers(in: p.checked),
@@ -245,5 +245,7 @@ extension LLVMEmitter {
             checkLeaks: p.checkLeaks,
             debugInfo: p.debugSourcePath.map(DebugMetadataBuilder.init(sourcePath:))
         )
+        emitCtx.calleeRequires = collectCalleeRequires(p.checked)
+        return emitCtx
     }
 }

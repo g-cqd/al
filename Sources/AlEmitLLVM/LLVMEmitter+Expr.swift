@@ -363,28 +363,23 @@ extension LLVMEmitter {
         let llvmSym = useInnerCT ? "\(mangleSymbol(key))__al_ct_inner" : mangleSymbol(key)
         var argPieces: [String] = []
         var paramOffset = 0
+        let paramNames = ir.checksCalleeRequires ? ir.calleeRequires[key]?.paramNames : nil
+        var bound: [String: LocalSlot] = [:]
         if let selfArgIR {
             argPieces.append(selfArgIR)
             paramOffset = 1
-        }
-        for (idx, arg) in args.enumerated() {
-            let pIdx = idx + paramOffset
-            let pTy = pIdx < sig.params.count ? sig.params[pIdx] : .i64
-            let isMutParam = !isNative && pIdx < sig.paramModes.count && sig.paramModes[pIdx] == .mut
-            if case .span(let elemTy) = pTy.unwrappedSecret,
-                let (sPtr, sLen, _) = emitSpanPair(arg.value, expectedElemType: elemTy, into: &ir)
-            {
-                argPieces.append("ptr \(sPtr)")
-                if !isNative { argPieces.append("i64 \(sLen)") }
-            } else if isMutParam {
-                let ptrIR = emitMutArgPointer(arg.value, expectedType: pTy, into: &ir)
-                argPieces.append("ptr \(ptrIR)")
-            } else {
-                let rawVal = emitExpr(arg.value, hint: pTy, into: &ir)
-                let val = coerceValue(rawVal, from: inferExprType(arg.value, ir: ir, hint: pTy), to: pTy, into: &ir)
-                argPieces.append("\(llvmType(pTy, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)) \(val)")
+            if let paramNames, let first = paramNames.first, let selfTy = sig.params.first {
+                bound[first] = receiverSlot(selfArgIR, type: selfTy)
             }
         }
+        emitCallArgs(
+            args,
+            CallArgsContext(sig: sig, paramOffset: paramOffset, isNative: isNative, paramNames: paramNames),
+            pieces: &argPieces,
+            bound: &bound,
+            into: &ir
+        )
+        if paramNames != nil { emitCalleeRequiresCheck(key: key, bound: bound, into: &ir) }
         // RT-33 HIGH-1: When awaiting a call, ALL receiver & argument expressions (e.g. `self.count`)
         // have ALREADY been evaluated under the actor lock above. Release ONLY around the call itself,
         // and immediately re-acquire BEFORE unwrapping a throwing aggregate (RT-33 CRITICAL-1)!

@@ -53,6 +53,11 @@ extension LLVMEmitter {
         ir.isDraftModule = ctx.checked.module.policy == .draft
         ir.provenFieldRanges = ctx.provenFieldRanges
         ir.structInvariants = ctx.checked.structInvariants
+        ir.calleeRequires = ctx.calleeRequires
+        // Below `proven`, a caller may be unverified, so the callee's `requires` (which may have let the callee
+        // drop bounds checks) is checked where it is called. `effects unsafe` code owns its callee preconditions.
+        ir.checksCalleeRequires =
+            ctx.checked.module.policy < .proven && fn.spec?.effects.contains(.unsafe) != true && !ir.isConstantTime
         ir.omitDitGuards = spec.omitDitGuards
         let verifiableSig = isFormallyVerifiableSignature(spec.sig, layouts: ir.structLayouts)
         ir.emitRuntimeChecks =

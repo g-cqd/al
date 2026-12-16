@@ -349,6 +349,7 @@ extension Verifier {
                 verifiedFunctions: snapshotVerified,
                 contradictoryContracts: contradictionSet,
                 protocolLaws: fnLaws,
+                resolvedCallees: input.checked.semantics.directCallees[item.qualified] ?? [],
                 targetCacheKey: input.checked.target.cacheKey,
                 certifyRUP: input.shouldCertify
             )
