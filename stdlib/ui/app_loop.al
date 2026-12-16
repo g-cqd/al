@@ -1,0 +1,248 @@
+/// Internal event-dispatch, focus/scroll routing, and dirty-hash frame loops for `al.std.ui.app`.
+mod al.std.ui.app_loop
+
+use al.std.ui.arena
+use al.std.ui.dsl
+use al.std.ui.font_raster
+use al.std.ui.geometry
+use al.std.ui.input
+use al.std.ui.interaction
+use al.std.ui.paint
+use al.std.ui.render
+use al.std.ui.window
+
+/// Event dispatch, focus/wheel routing, and RenderBox-style dirty-hash frame loops (`al.std.ui` internal).
+pub struct UIAppLoop {
+    /// Routes pointer hover (with hover-change coalescing), click/focus, and scroll-wheel events.
+    pub fun dispatchPointer(
+        event: UIEvent,
+        scene: UIScene,
+        mut hoveredID: u32,
+        mut pressedID: u32,
+        mut triggeredID: u32,
+        mut needsDraw: bool
+    ) {
+        if event.kind == EventKind.pointerMoved() {
+            let nextHover: u32 = UISceneEngine.hitTest(scene, x: event.x, y: event.y)
+            if nextHover != hoveredID {
+                hoveredID = nextHover
+                needsDraw = true
+            }
+        } else if event.kind == EventKind.pointerDown() {
+            let hit: u32 = UISceneEngine.hitTest(scene, x: event.x, y: event.y)
+            pressedID = hit
+            hoveredID = hit
+            UISceneInput.setFocused(scene, id: hit)
+            needsDraw = true
+        } else if event.kind == EventKind.pointerUp() {
+            let upHit: u32 = UISceneEngine.hitTest(scene, x: event.x, y: event.y)
+            if pressedID != 0 && upHit == pressedID { triggeredID = pressedID }
+            pressedID = 0
+            hoveredID = upHit
+            needsDraw = true
+        } else if event.kind == EventKind.scroll() {
+            let scrollHit: u32 = UISceneEngine.hitTestScroll(scene, x: event.x, y: event.y)
+            if scrollHit != 0 {
+                UISceneInput.setPendingScroll(scene, targetHitID: scrollHit, deltaY: event.deltaY)
+                needsDraw = true
+            }
+        }
+    }
+
+    /// Routes keystrokes to the focused `TextField` (or blurs on Esc) before falling through to `onKey`.
+    pub fun handleKeyEvent(
+        scene: UIScene,
+        code: u32,
+        mods: u32,
+        mut needsDraw: bool,
+        onKey: (u32, u32) -> bool
+    ) -> bool {
+        needsDraw = true
+        let focused: u32 = UISceneInput.focusedID(scene)
+        let cmd: bool = (mods & 0x10_0000) != 0
+        if focused != 0 {
+            if code == 53 && !cmd {
+                UISceneInput.setFocused(scene, id: 0)
+                return true
+            }
+            if !(cmd && (code == 12 || code == 13)) {
+                UISceneInput.setPendingKey(scene, keyCode: code, modifiers: mods)
+                return true
+            }
+        }
+        onKey(code, mods)
+    }
+
+    /// Drains up to 32 queued OS events per tick without starving frame presentation.
+    pub fun drainEvents(
+        _ window: NativeWindow,
+        _ scene: UIScene,
+        firstEvent: UIEvent,
+        mut hoveredID: u32,
+        mut pressedID: u32,
+        mut triggeredID: u32,
+        mut needsDraw: bool,
+        onKey: (u32, u32) -> bool
+    ) -> bool {
+        var event: UIEvent = firstEvent
+        for _ in 0..32 {
+            if event.kind == EventKind.none() { return true }
+            if event.kind == EventKind.windowClosed() { return false }
+            if event.kind == EventKind.keyDown() {
+                let keep: bool = UIAppLoop.handleKeyEvent(
+                    scene: scene, code: event.keyCode, mods: event.modifiers, mut needsDraw, onKey: onKey
+                )
+                if !keep { return false }
+            } else {
+                UIAppLoop.dispatchPointer(
+                    event: event, scene: scene, mut hoveredID, mut pressedID, mut triggeredID, mut needsDraw
+                )
+            }
+            event = window.pollEvent()
+        }
+        true
+    }
+
+    /// Evaluates, lays out, paints, syncs `atlas`, and presents only when content changed or resizing.
+    pub fun renderFrameWithAtlas(
+        _ window: NativeWindow,
+        _ scene: UIScene,
+        _ dl: DisplayList,
+        _ atlas: FontAtlas,
+        hoveredID: u32,
+        pressedID: u32,
+        mut triggeredID: u32,
+        mut lastHash: u64,
+        synchronous: bool,
+        _ body: () -> void
+    ) {
+        let size: Size = window.contentSize()
+        let prevVer: u64 = atlas.version()
+        scene.setFontAtlas(atlas, backingScale: window.backingScale())
+        scene.setInteraction(hoveredID: hoveredID, pressedID: pressedID, triggeredID: triggeredID)
+        let _n1: u32 = renderScene(scene, body)
+        if triggeredID != 0 {
+            triggeredID = 0
+            scene.setInteraction(hoveredID: hoveredID, pressedID: pressedID, triggeredID: 0)
+            let _n2: u32 = renderScene(scene, body)
+        }
+        let _laid: u32 = UISceneEngine.layout(scene, size: size)
+        let _drawn: u32 = UISceneEngine.paint(scene, dl, size: size)
+        window.syncFontAtlas(atlas)
+        let fp: u64 = dl.contentHash() ^ ((size.width as u64) << 32) ^ (size.height as u64)
+        if synchronous || atlas.version() != prevVer || fp != lastHash {
+            lastHash = fp
+            let _ok: bool = window.present(dl, synchronous: synchronous)
+        }
+    }
+
+    /// Evaluates, lays out, paints, and presents using the built-in bitmap glyph atlas fallback.
+    pub fun renderFrameBitmap(
+        _ window: NativeWindow,
+        _ scene: UIScene,
+        _ dl: DisplayList,
+        hoveredID: u32,
+        pressedID: u32,
+        mut triggeredID: u32,
+        mut lastHash: u64,
+        synchronous: bool,
+        _ body: () -> void
+    ) {
+        let size: Size = window.contentSize()
+        scene.setInteraction(hoveredID: hoveredID, pressedID: pressedID, triggeredID: triggeredID)
+        let _n1: u32 = renderScene(scene, body)
+        if triggeredID != 0 {
+            triggeredID = 0
+            scene.setInteraction(hoveredID: hoveredID, pressedID: pressedID, triggeredID: 0)
+            let _n2: u32 = renderScene(scene, body)
+        }
+        let _laid: u32 = UISceneEngine.layout(scene, size: size)
+        let _drawn: u32 = UISceneEngine.paint(scene, dl, size: size)
+        let fp: u64 = dl.contentHash() ^ ((size.width as u64) << 32) ^ (size.height as u64)
+        if synchronous || fp != lastHash {
+            lastHash = fp
+            let _ok: bool = window.present(dl, synchronous: synchronous)
+        }
+    }
+
+    /// Main event + tear-free live-resize loop backed by a TrueType `R8` `FontAtlas`.
+    pub fun runWithAtlas(
+        _ window: NativeWindow,
+        _ scene: UIScene,
+        _ dl: DisplayList,
+        _ atlas: FontAtlas,
+        onKey: (u32, u32) -> bool,
+        onTick: (f32) -> bool,
+        _ body: () -> void
+    ) -> i32
+    spec { effects io<window> } {
+        var hoveredID: u32 = 0
+        var pressedID: u32 = 0
+        var triggeredID: u32 = 0
+        var lastHash: u64 = 0
+        var running: bool = true
+        var animating: bool = false
+        var needsDraw: bool = true
+        for running && window.isOpen() limit 3_600_000 {
+            let first: UIEvent = window.waitEventLive(timeoutSeconds: animating ? 0.008 : 0.25) {
+                UIAppLoop.renderFrameWithAtlas(
+                    window, scene, dl, atlas, hoveredID: hoveredID, pressedID: pressedID,
+                    mut triggeredID, mut lastHash, synchronous: true, body
+                )
+            }
+            running = UIAppLoop.drainEvents(
+                window, scene, firstEvent: first, mut hoveredID, mut pressedID, mut triggeredID, mut needsDraw,
+                onKey: onKey
+            )
+            if running && (animating || needsDraw) {
+                animating = onTick(0.016)
+                UIAppLoop.renderFrameWithAtlas(
+                    window, scene, dl, atlas, hoveredID: hoveredID, pressedID: pressedID,
+                    mut triggeredID, mut lastHash, synchronous: false, body
+                )
+                needsDraw = false
+            }
+        }
+        0
+    }
+
+    /// Main event + tear-free live-resize loop when no TrueType font file is available.
+    pub fun runBitmap(
+        _ window: NativeWindow,
+        _ scene: UIScene,
+        _ dl: DisplayList,
+        onKey: (u32, u32) -> bool,
+        onTick: (f32) -> bool,
+        _ body: () -> void
+    ) -> i32
+    spec { effects io<window> } {
+        var hoveredID: u32 = 0
+        var pressedID: u32 = 0
+        var triggeredID: u32 = 0
+        var lastHash: u64 = 0
+        var running: bool = true
+        var animating: bool = false
+        var needsDraw: bool = true
+        for running && window.isOpen() limit 3_600_000 {
+            let first: UIEvent = window.waitEventLive(timeoutSeconds: animating ? 0.008 : 0.25) {
+                UIAppLoop.renderFrameBitmap(
+                    window, scene, dl, hoveredID: hoveredID, pressedID: pressedID,
+                    mut triggeredID, mut lastHash, synchronous: true, body
+                )
+            }
+            running = UIAppLoop.drainEvents(
+                window, scene, firstEvent: first, mut hoveredID, mut pressedID, mut triggeredID, mut needsDraw,
+                onKey: onKey
+            )
+            if running && (animating || needsDraw) {
+                animating = onTick(0.016)
+                UIAppLoop.renderFrameBitmap(
+                    window, scene, dl, hoveredID: hoveredID, pressedID: pressedID,
+                    mut triggeredID, mut lastHash, synchronous: false, body
+                )
+                needsDraw = false
+            }
+        }
+        0
+    }
+}

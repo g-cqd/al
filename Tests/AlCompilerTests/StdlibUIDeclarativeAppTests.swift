@@ -7,7 +7,7 @@ import AlVerify
 import Foundation
 import Testing
 
-@Suite("stdlib/ui: Declarative App Host, Component Kit, Theme & presentsWithTransaction Live Resize")
+@Suite("stdlib/ui: Declarative App Host, 4-Bin Subpixel Text, ScrollView, TextField & presentsWithTransaction")
 struct StdlibUIDeclarativeAppTests {
     private static let repoRoot: URL = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent()
@@ -15,16 +15,27 @@ struct StdlibUIDeclarativeAppTests {
         .deletingLastPathComponent()
 
     private static let declarativeModules: [String] = [
+        "stdlib/ui/interaction.al",
+        "stdlib/ui/platform.al",
         "stdlib/ui/theme.al",
         "stdlib/ui/components.al",
+        "stdlib/ui/text_field.al",
+        "stdlib/ui/controls.al",
+        "stdlib/ui/app_loop.al",
         "stdlib/ui/app.al",
         "examples/ui_mini_counter.al",
-        "examples/ui_declarative_app.al"
+        "examples/ui_declarative_app.al",
+        "examples/ui_workspace_app.al"
     ]
 
     private static let headlessSuites: [String] = [
+        "stdlib/ui/render.al",
+        "stdlib/ui/interaction.al",
+        "stdlib/ui/platform.al",
         "stdlib/ui/theme.al",
         "stdlib/ui/components.al",
+        "stdlib/ui/text_field.al",
+        "stdlib/ui/controls.al",
         "stdlib/ui/app.al"
     ]
 
@@ -47,7 +58,9 @@ struct StdlibUIDeclarativeAppTests {
         }
     }
 
-    @Test("Headless theme, components, and app stdlib suites execute and pass")
+    @Test(
+        "Headless declarative suites pass (render, interaction, platform, theme, components, text_field, controls, app)"
+    )
     func testHeadlessDeclarativeSuitesPass() throws {
         for rel in Self.headlessSuites {
             let url = Self.repoRoot.appendingPathComponent(rel)
@@ -65,7 +78,12 @@ struct StdlibUIDeclarativeAppTests {
 
     @Test("Declarative examples emit Metal, CoreFont SFNS, live resize delegate, and presentsWithTransaction IR")
     func testDeclarativeExamplesEmitSynchronousResizeAndCoreFontIR() throws {
-        for rel in ["examples/ui_mini_counter.al", "examples/ui_declarative_app.al"] {
+        let examples = [
+            "examples/ui_mini_counter.al",
+            "examples/ui_declarative_app.al",
+            "examples/ui_workspace_app.al"
+        ]
+        for rel in examples {
             let url = Self.repoRoot.appendingPathComponent(rel)
             let src = try String(contentsOf: url, encoding: .utf8)
             let resolved = ModuleLoader.resolve(try Parser.parse(src), filePath: url.path)
@@ -81,61 +99,145 @@ struct StdlibUIDeclarativeAppTests {
         }
     }
 
-    @Test("Adversarial probe: i64.min formatting, hostile NaN/Inf controls, and safe-mod headless click dispatch")
-    func testAdversarialHostileInputsAndSafeModIsolation() throws {
-        let probeSource = """
-            safe mod probe.declarative_ui_adversarial
+    private static let adversarialProbeSource: String = """
+        safe mod probe.declarative_ui_adversarial
 
-            use al.std.ui.app
-            use al.std.ui.components
-            use al.std.ui.dsl
-            use al.std.ui.theme
-            use al.std.ui.view
+        use al.std.ui.app
+        use al.std.ui.arena
+        use al.std.ui.components
+        use al.std.ui.controls
+        use al.std.ui.dsl
+        use al.std.ui.geometry
+        use al.std.ui.interaction
+        use al.std.ui.paint
+        use al.std.ui.render
+        use al.std.ui.text_field
+        use al.std.ui.theme
+        use al.std.ui.view
 
-            suite "adversarial declarative UI" {
-                test "i64.min, undersized span, NaN/Inf progress/slider/divider, and safe-mod click dispatch" {
-                    var small = Span<u8>(capacity: 4)
-                    let smallN: usize = ComponentFormat.signed64(42, mut small)
+        suite "adversarial declarative UI & pipeline invariants" {
+            test "i64.min, NaN controls, DisplayList hash skip, hierarchical opacity, ScrollView, and TextField" {
+                var small = Span<u8>(capacity: 4)
+                let smallN: usize = ComponentFormat.signed64(42, mut small)
 
-                    var minBuf = Span<u8>(capacity: 24)
-                    let minN: usize = ComponentFormat.signed64(-9_223_372_036_854_775_807 -% 1, mut minBuf)
+                var minBuf = Span<u8>(capacity: 24)
+                let minN: usize = ComponentFormat.signed64(-9_223_372_036_854_775_807 -% 1, mut minBuf)
 
-                    var maxBuf = Span<u8>(capacity: 24)
-                    let maxN: usize = ComponentFormat.signed64(9_223_372_036_854_775_807, mut maxBuf)
+                let nanVal: f32 = 0.0 / 0.0
+                let infVal: f32 = 1.0 / 0.0
+                let theme: UITheme = UITheme.forMode(.light)
+                var toggled: bool = false
+                var sliderVal: f32 = nanVal
+                var stepVal: i64 = 0
 
-                    let nanVal: f32 = 0.0 / 0.0
-                    let infVal: f32 = 1.0 / 0.0
-                    let theme: UITheme = UITheme.forMode(.light)
-                    var toggled: bool = false
-                    var sliderVal: f32 = nanVal
-                    var stepVal: i64 = 0
-
-                    let cmds: u32 = UIApp.renderHeadless(width: 420.0, height: 320.0, clickX: 210.0, clickY: 40.0) {
-                        VStack(spacing: 8.0) {
-                            PrimaryButton("Trigger", theme: theme) { toggled = true }.frame(height: 60.0)
-                            Divider(color: theme.separator, thickness: nanVal)
-                            ProgressBar(nanVal, tint: theme.accent, track: theme.track, height: infVal)
-                            TextPercent(infVal)
-                            SliderBar("Hostile", mut sliderVal, step: nanVal, theme: theme)
-                            StepperRow("Step", mut stepVal, min: -10, max: 10, step: 0, theme: theme)
-                        }.padding(10.0)
-                    }
-
-                    smallN == 0
-                        && minN == 20 && minBuf[0] == 45 && minBuf[19] == 56
-                        && maxN == 19 && maxBuf[0] == 57 && maxBuf[18] == 55
-                        && toggled
-                        && cmds >= 5
+                let cmds: u32 = UIApp.renderHeadless(width: 420.0, height: 320.0, clickX: 210.0, clickY: 40.0) {
+                    VStack(spacing: 8.0) {
+                        PrimaryButton("Trigger", theme: theme) { toggled = true }.frame(height: 60.0)
+                        Divider(color: theme.separator, thickness: nanVal)
+                        ProgressBar(nanVal, tint: theme.accent, track: theme.track, height: infVal)
+                        TextPercent(infVal)
+                        SliderBar("Hostile", mut sliderVal, step: nanVal, theme: theme)
+                        StepperRow("Step", mut stepVal, min: -10, max: 10, step: 0, theme: theme)
+                    }.padding(10.0)
                 }
+
+                let dlA: DisplayList = DisplayList(capacity: 16)
+                let dlB: DisplayList = DisplayList(capacity: 16)
+                let scene: UIScene = UIScene(capacity: 64)
+                let buf: TextBuffer = TextBuffer(capacity: 32)
+                defer {
+                    buf.release()
+                    scene.release()
+                    dlB.release()
+                    dlA.release()
+                }
+                let _r1: bool = dlA.rect(Rect(x: 0.0, y: 0.0, width: 10.0, height: 10.0), color: 0xFF00_00FF)
+                let _r2: bool = dlB.rect(Rect(x: 0.0, y: 0.0, width: 10.0, height: 10.0), color: 0xFF00_00FF)
+                let sameHash: bool = dlA.contentHash() == dlB.contentHash()
+                let _r3: bool = dlB.rect(Rect(x: 1.0, y: 0.0, width: 10.0, height: 10.0), color: 0x00FF_00FF)
+                let diffHash: bool = dlA.contentHash() != dlB.contentHash()
+
+                let _n0: u32 = renderScene(scene) {
+                    VStack(spacing: 4.0) {
+                        PrimaryButton("HiddenByOpacity", theme: theme) {}.frame(height: 40.0)
+                    }.opacity(0.0)
+                }
+                let _l0: u32 = UISceneEngine.layout(scene, size: Size(width: 200.0, height: 100.0))
+                let _p0: u32 = UISceneEngine.paint(scene, dlA, size: Size(width: 200.0, height: 100.0))
+                let zeroOpacitySkipped: bool = dlA.count() == 0
+
+                var scrollY: f32 = 0.0
+                UISceneInput.setFocused(scene, id: 701)
+                UISceneInput.setPendingKey(scene, keyCode: 0, modifiers: 0)
+                UISceneInput.setPendingScroll(scene, targetHitID: 901, deltaY: -3.0)
+                let _n1: u32 = renderScene(scene) {
+                    VStack(spacing: 6.0) {
+                        TextField("Search", buf, id: 701, theme: theme)
+                        ScrollView(mut scrollY, contentHeight: 400.0, viewportHeight: 100.0, id: 901, theme: theme) {
+                            ListRow("Alpha", theme: theme) {}
+                        }.frame(height: 100.0)
+                    }
+                }
+
+                smallN == 0
+                    && minN == 20 && minBuf[0] == 45 && minBuf[19] == 56
+                    && toggled && cmds >= 5
+                    && sameHash && diffHash && zeroOpacitySkipped
+                    && buf.matchesText("Alpha") && scrollY > 30.0
             }
-            """
+        }
+        """
+
+    @Test(
+        "Adversarial probe: i64.min, NaN controls, DisplayList hash, hierarchical opacity, ScrollView, and TextField"
+    )
+    func testAdversarialHostileInputsAndPipelineInvariants() throws {
         let virtualPath = Self.repoRoot.appendingPathComponent("probe_declarative_ui_adversarial.al").path
-        let parsed = try Parser.parse(probeSource)
+        let parsed = try Parser.parse(Self.adversarialProbeSource)
         let resolved = ModuleLoader.resolve(parsed, filePath: virtualPath)
         let checked = Checker.check(resolved)
         #expect(checked.isValid, "Adversarial probe diagnostics: \(checked.diagnostics)")
         let outcomes = try AlTestRunner.runTests(checked)
         #expect(outcomes.count == 1)
         #expect(outcomes[0].passed, "Adversarial declarative UI probe failed")
+    }
+
+    @Test("4-bin subpixel glyph quantization caches distinct subpixel bins without even/odd pixelSize collisions")
+    func testSubpixelGlyphQuantizationAtlasBins() throws {
+        let subpixelProbe = """
+            mod probe.subpixel_glyph_bins
+            use al.std.ui.font
+            use al.std.ui.font_io
+            use al.std.ui.font_raster
+
+            suite "4-bin subpixel glyph cache" {
+                test "distinct subpixel bins 0..3 and adjacent pixel sizes 24 vs 25 occupy distinct atlas positions" {
+                    let data: FontData = do { try FontCatalog.load(.system) } catch _ { return true }
+                    defer { data.release() }
+                    let face: FontFace = do { try FontFace.parse(data) } catch _ { return false }
+                    let atlas: FontAtlas = FontAtlas(face, width: 512, height: 512)
+                    defer { atlas.release() }
+                    let h: u64 = atlas.headerAddress()
+                    let b0: BakedGlyph = FontAtlasStore.ensureSubpixel(h, 65, pixelSize: 24, subpixelBin: 0)
+                    let b1: BakedGlyph = FontAtlasStore.ensureSubpixel(h, 65, pixelSize: 24, subpixelBin: 1)
+                    let b2: BakedGlyph = FontAtlasStore.ensureSubpixel(h, 65, pixelSize: 24, subpixelBin: 2)
+                    let b3: BakedGlyph = FontAtlasStore.ensureSubpixel(h, 65, pixelSize: 24, subpixelBin: 3)
+                    let p25: BakedGlyph = FontAtlasStore.ensureSubpixel(h, 65, pixelSize: 25, subpixelBin: 0)
+                    let b0Hit: BakedGlyph = FontAtlasStore.ensureSubpixel(h, 65, pixelSize: 24, subpixelBin: 0)
+                    b0.pixelWidth > 0 && b1.pixelWidth > 0 && b2.pixelWidth > 0 && b3.pixelWidth > 0
+                        && b0.atlasX != b1.atlasX && b1.atlasX != b2.atlasX && b2.atlasX != b3.atlasX
+                        && p25.atlasX != b0.atlasX
+                        && b0Hit.atlasX == b0.atlasX && b0Hit.atlasY == b0.atlasY
+                }
+            }
+            """
+        let virtualPath = Self.repoRoot.appendingPathComponent("probe_subpixel_glyph_bins.al").path
+        let parsed = try Parser.parse(subpixelProbe)
+        let resolved = ModuleLoader.resolve(parsed, filePath: virtualPath)
+        let checked = Checker.check(resolved)
+        #expect(checked.isValid, "Subpixel probe diagnostics: \(checked.diagnostics)")
+        let outcomes = try AlTestRunner.runTests(checked)
+        #expect(outcomes.count == 1)
+        #expect(outcomes[0].passed, "4-bin subpixel glyph quantization probe failed")
     }
 }

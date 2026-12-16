@@ -84,7 +84,7 @@ pub struct UISceneLayout {
             w = ts.width
             h = ts.height
         }
-        if kind <= UINodeKind.card() {
+        if kind <= UINodeKind.card() || kind == UINodeKind.scrollView() {
             let res: Size = UISceneLayout.measureChildren(header, idx, kind: kind)
             w = FloatMath.max(w, res.width)
             h = FloatMath.max(h, res.height)
@@ -124,7 +124,9 @@ pub struct UISceneLayout {
             if next <= child && next != 0xFFFF_FFFF { break }
             child = next
         }
-        if kind == UINodeKind.vStack() || kind == UINodeKind.card() { return Size(width: maxCross, height: sumMain) }
+        if kind == UINodeKind.vStack() || kind == UINodeKind.card() || kind == UINodeKind.scrollView() {
+            return Size(width: maxCross, height: sumMain)
+        }
         if kind == UINodeKind.hStack() { return Size(width: sumMain, height: maxCross) }
         Size(width: maxW, height: maxH)
     }
@@ -151,13 +153,7 @@ pub struct UISceneLayout {
         Size(width: fixedSum, height: totalFlex)
     }
 
-    private fun computeCrossExtent(
-        _ header: u64,
-        _ child: u32,
-        crossRoom: f32,
-        align: u32,
-        horizontal: bool
-    ) -> f32
+    private fun computeCrossExtent(_ header: u64, _ child: u32, crossRoom: f32, align: u32, horizontal: bool) -> f32
     spec { effects unsafe } {
         let cCol: u64 = horizontal ? UIColumn.measuredHeight() : UIColumn.measuredWidth()
         let baseC: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, child, cCol))
@@ -168,13 +164,7 @@ pub struct UISceneLayout {
     }
 
     private fun placeChild(
-        _ header: u64,
-        _ child: u32,
-        inner: Rect,
-        cursor: f32,
-        params: Rect,
-        align: u32,
-        horizontal: bool
+        _ header: u64, _ child: u32, inner: Rect, cursor: f32, params: Rect, align: u32, horizontal: bool
     ) -> f32
     spec { effects unsafe } {
         let fw: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, child, UIColumn.flexWeight()))
@@ -258,6 +248,9 @@ pub struct UISceneLayout {
                 let cFlags: u32 = UISceneStore.loadU32(header, idx, UIColumn.flags())
                 UISceneStore.storeU32(header, idx, UIColumn.flags(), cFlags | pFlags)
             }
+            let pOp: f32 = UISceneStore.loadF32(header, parent, UIColumn.opacity())
+            let cOp: f32 = UISceneStore.loadF32(header, idx, UIColumn.opacity())
+            UISceneStore.storeF32(header, idx, UIColumn.opacity(), FloatMath.clamp(pOp * cOp, lower: 0.0, upper: 1.0))
             x0 = UISceneStore.loadF32(header, parent, UIColumn.clipX())
             y0 = UISceneStore.loadF32(header, parent, UIColumn.clipY())
             x1 = UnsafeRawBuffer.load<f32>(cHi, at: (parent as u64) * 2)
@@ -300,6 +293,28 @@ pub struct UISceneLayout {
 
 /// Internal child-placement dispatcher for `UISceneLayout`.
 pub struct UIScenePlacer {
+    /// Places children of a clipped vertical `ScrollView` offset by `-scrollOffset` without truncation.
+    pub fun placeScroll(_ header: u64, _ idx: u32, inner: Rect)
+    spec { effects unsafe } {
+        let sp: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, idx, UIColumn.spacing()))
+        let off: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, idx, UIColumn.scrollOffset()))
+        var cursor: f32 = 0.0 - off
+        var c: u32 = UISceneStore.loadU32(header, idx, UIColumn.firstChild())
+        for c != 0xFFFF_FFFF limit 65_536 {
+            if !UISceneLayout.isHidden(header, c) {
+                let ch: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, c, UIColumn.measuredHeight()))
+                UISceneStore.storeF32(header, c, UIColumn.frameX(), inner.x)
+                UISceneStore.storeF32(header, c, UIColumn.frameY(), inner.y + cursor)
+                UISceneStore.storeF32(header, c, UIColumn.frameWidth(), inner.width)
+                UISceneStore.storeF32(header, c, UIColumn.frameHeight(), ch)
+                cursor = cursor + ch + sp
+            }
+            let next: u32 = UISceneStore.loadU32(header, c, UIColumn.nextSibling())
+            if next <= c && next != 0xFFFF_FFFF { break }
+            c = next
+        }
+    }
+
     /// Places children of node `i` according to its container kind.
     pub fun dispatch(_ header: u64, _ i: u32)
     spec { effects unsafe } {
@@ -317,6 +332,8 @@ pub struct UIScenePlacer {
             UISceneLayout.placeStack(header, i, inner: inner, horizontal: false)
         } else if kind == UINodeKind.hStack() {
             UISceneLayout.placeStack(header, i, inner: inner, horizontal: true)
+        } else if kind == UINodeKind.scrollView() {
+            UIScenePlacer.placeScroll(header, i, inner: inner)
         } else {
             UISceneLayout.placeOverlay(header, i, inner: inner)
         }

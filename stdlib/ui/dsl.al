@@ -101,6 +101,25 @@ pub fun Card(spacing: f32 = 8.0, _ content: () -> void) -> View {
         .shadow(radius: 14.0)
 }
 
+/// GPU-clipped vertically scrollable container (`ScrollContainer(scrollOffset: y) { ... }`).
+pub fun ScrollContainer(
+    scrollOffset: f32 = 0.0,
+    spacing: f32 = 8.0,
+    id: u32 = 0,
+    _ content: () -> void
+) -> View {
+    let view: View = UIDSLInternal.pushContainer(
+        kind: UINodeKind.scrollView(), spacing: spacing, alignment: .fill, content
+    )
+    let header: u64 = UISceneStore.activeHeader()
+    if header != 0 && view.index != 0xFFFF_FFFF {
+        let off: f32 = FloatMath.clamp(FloatMath.sanitize(scrollOffset, fallback: 0.0), lower: 0.0, upper: 1_000_000.0)
+        UISceneStore.storeF32(header, view.index, UIColumn.scrollOffset(), off)
+        UISceneStore.storeU32(header, view.index, UIColumn.hitID(), id != 0 ? id : (view.index + 1))
+    }
+    view.clipped(true)
+}
+
 /// Text label leaf rendered from a static `Str` literal (`Text("Hello", scale: 2.0)`).
 pub fun Text(_ title: Str, scale: f32 = 2.0) -> View {
     let header: u64 = UISceneStore.activeHeader()

@@ -20,14 +20,7 @@ pub struct TrueTypeRasterizer {
         UnsafeRawBuffer.store<f32>(scanBuf, at: col * 2 + 1, a1 + (signedDy - area))
     }
 
-    private fun accumulateSpan(
-        _ scanBuf: u64,
-        ix0: i32,
-        ix1: i32,
-        xLeft: f32,
-        xRight: f32,
-        signedDy: f32
-    )
+    private fun accumulateSpan(_ scanBuf: u64, ix0: i32, ix1: i32, xLeft: f32, xRight: f32, signedDy: f32)
     spec { effects unsafe } {
         if ix0 == ix1 {
             let rf: f32 = FloatMath.clamp(((ix0 as f32) + 1.0) - (xLeft + xRight) * 0.5, lower: 0.0, upper: 1.0)
@@ -130,9 +123,10 @@ pub struct BakedGlyph {
 
 /// Dynamic on-demand exact-Retina-pixel `R8` glyph atlas & 2048-slot cache (`al.std.ui` internal).
 pub struct FontAtlasStore {
-    private fun packKey(_ codePoint: u32, pixelSize: u32) -> u32 {
+    private fun packKey(_ codePoint: u32, pixelSize: u32, subpixelBin: u32) -> u32 {
         let px: u32 = pixelSize < 8 ? 8 : (pixelSize > 256 ? 256 : pixelSize)
-        ((codePoint & 0x001F_FFFF) << 9) | (px & 0x1FF) | 1
+        let bin: u32 = px <= 36 ? (subpixelBin & 3) : 0
+        0x8000_0000 | ((codePoint & 0x001F_FFFF) << 10) | (((px - 8) & 0xFF) << 2) | bin
     }
 
     private fun probeSlot(_ table: u64, key: u32, insert: bool) -> u32
@@ -174,16 +168,24 @@ pub struct FontAtlasStore {
         )
     }
 
-    /// Ensures `(codePoint, pixelSize)` is cached in `header` (on-demand rasterize on miss).
+    /// Ensures `(codePoint, pixelSize)` is cached in `header` (subpixel bin `0`).
     pub fun ensure(_ header: u64, _ codePoint: u32, pixelSize: u32) -> BakedGlyph
+    spec { effects unsafe } {
+        FontAtlasStore.ensureSubpixel(header, codePoint, pixelSize: pixelSize, subpixelBin: 0)
+    }
+
+    /// Ensures `(codePoint, pixelSize, subpixelBin)` (`0..3` = `0.00..0.75px` phase) is cached in `header`.
+    pub fun ensureSubpixel(_ header: u64, _ codePoint: u32, pixelSize: u32, subpixelBin: u32) -> BakedGlyph
     spec { effects unsafe } {
         if header == 0 || codePoint == 0 { return FontAtlasStore.readSlot(0, 0xFFFF_FFFF) }
         let px: u32 = pixelSize < 8 ? 8 : (pixelSize > 256 ? 256 : pixelSize)
-        let key: u32 = FontAtlasStore.packKey(codePoint, pixelSize: px)
+        let bin: u32 = px <= 36 ? (subpixelBin & 3) : 0
+        let key: u32 = FontAtlasStore.packKey(codePoint, pixelSize: px, subpixelBin: bin)
         let table: u64 = UnsafeRawBuffer.load<u64>(header, at: 1)
         let hit: u32 = FontAtlasStore.probeSlot(table, key: key, insert: false)
         if hit != 0xFFFF_FFFF { return FontAtlasStore.readSlot(header, hit) }
-        FontAtlasStore.readSlot(header, FontAtlasStore.rasterizeAndInsert(header, codePoint: codePoint, pixelSize: px))
+        let slot: u32 = FontAtlasStore.rasterizeAndInsert(header, codePoint: codePoint, pixelSize: px, subBin: bin)
+        FontAtlasStore.readSlot(header, slot)
     }
 
     /// Computes horizontal OpenType `GPOS`/`kern` adjustment in points between `(leftCP, rightCP)`.
@@ -224,7 +226,7 @@ pub struct FontAtlasStore {
         ((penX as u64) << 32) | (penY as u64)
     }
 
-    private fun rasterizeAndInsert(_ header: u64, codePoint: u32, pixelSize: u32) -> u32
+    private fun rasterizeAndInsert(_ header: u64, codePoint: u32, pixelSize: u32, subBin: u32) -> u32
     spec { effects unsafe } {
         let faceBuf: u64 = UnsafeRawBuffer.load<u64>(header, at: 8)
         let faceLen: u64 = UnsafeRawBuffer.load<u64>(header, at: 9)
@@ -233,23 +235,22 @@ pub struct FontAtlasStore {
         var gid: u32 = face.glyphIndex(codePoint)
         if gid == 0 && codePoint != 32 { gid = face.glyphIndex(63) }
         let table: u64 = UnsafeRawBuffer.load<u64>(header, at: 1)
-        let found: u32 = FontAtlasStore.probeSlot(
-            table, key: FontAtlasStore.packKey(codePoint, pixelSize: pixelSize), insert: true
-        )
+        let key: u32 = FontAtlasStore.packKey(codePoint, pixelSize: pixelSize, subpixelBin: subBin)
+        let found: u32 = FontAtlasStore.probeSlot(table, key: key, insert: true)
         if found == 0xFFFF_FFFF { return 0xFFFF_FFFF }
         let scale: f32 = (pixelSize as f32) / (face.unitsPerEm as f32)
         let b: u64 = (found as u64) * 8
         UnsafeRawBuffer.store<f32>(table, at: b + 7, (face.advance(gid) as f32) * scale)
-        FontAtlasStore.renderSlot(header, face: face, gid: gid, slotBase: b, scale: scale)
+        FontAtlasStore.renderSlot(header, face: face, gid: gid, slotBase: b, scale: scale, subShift: (subBin as f32) * 0.25)
         found
     }
 
-    private fun renderSlot(_ header: u64, face: FontFace, gid: u32, slotBase: u64, scale: f32)
+    private fun renderSlot(_ header: u64, face: FontFace, gid: u32, slotBase: u64, scale: f32, subShift: f32)
     spec { effects unsafe } {
         let box: GlyphBox = face.glyphBox(gid)
         if box.width() <= 0 || box.height() <= 0 { return }
         let x0: f32 = FloatMath.floor((box.xMin as f32) * scale) - 1.0
-        let x1: f32 = FloatMath.ceil((box.xMax as f32) * scale) + 1.0
+        let x1: f32 = FloatMath.ceil((box.xMax as f32) * scale + subShift) + 1.0
         let y0: f32 = FloatMath.floor((box.yMin as f32) * scale) - 1.0
         let y1: f32 = FloatMath.ceil((box.yMax as f32) * scale) + 1.0
         let gw: u32 = FloatMath.clamp(x1 - x0, lower: 1.0, upper: 256.0) as u32
@@ -260,7 +261,7 @@ pub struct FontAtlasStore {
         let penY: u32 = (packedPos & 0xFFFF_FFFF) as u32
         let scratch: GlyphRasterScratch = GlyphRasterScratch()
         defer { scratch.release() }
-        let edges: u32 = TrueTypeOutline.extractEdges(face, scratch, glyphID: gid, scale: scale, ox: 0.0 - x0, oy: y1)
+        let edges: u32 = TrueTypeOutline.extractEdges(face, scratch, glyphID: gid, scale: scale, ox: (0.0 - x0) + subShift, oy: y1)
         TrueTypeRasterizer.rasterizeR8(
             scratch, edgeCount: edges, atlasPtr: UnsafeRawBuffer.load<u64>(header, at: 0),
             atlasWidth: UnsafeRawBuffer.load<u64>(header, at: 2) as u32, dstX: penX, dstY: penY, width: gw, height: gh

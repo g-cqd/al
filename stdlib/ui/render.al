@@ -73,6 +73,17 @@ pub linear struct DisplayList {
     /// Current clip stack depth (`0..32`).
     pub fun clipDepth(self) -> u32 { UnsafeRawBuffer.load<u32>(self.metadata, at: 1) }
 
+    /// Fast 64-bit FNV-1a fingerprint over all recorded GPU commands (for identical-frame GPU skip).
+    pub fun contentHash(self) -> u64 {
+        let n: u32 = self.count()
+        var h: u64 = 0xCBF2_9CE4_8422_2325 ^ (n as u64)
+        let words: usize = (n as usize) * 8
+        for i in 0..words {
+            h = (h ^ UnsafeRawBuffer.load<u64>(self.buffer, at: i as u64)) *% 0x0000_0100_0000_01B3
+        }
+        h
+    }
+
     /// Empties the list and sets the root scissor to `[0, width) x [0, height)`.
     pub fun reset(self, width: f32, height: f32) {
         UnsafeRawBuffer.store<u32>(self.metadata, at: 0, 0)

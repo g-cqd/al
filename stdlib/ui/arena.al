@@ -12,22 +12,15 @@ use al.std.ui.render
 
 /// Node kind identifiers stored in the flat SoA arena.
 pub struct UINodeKind {
-    /// Root container overlay.
     pub fun root() -> u32 { 0 }
-    /// Vertical stack (`VStack`).
     pub fun vStack() -> u32 { 1 }
-    /// Horizontal stack (`HStack`).
     pub fun hStack() -> u32 { 2 }
-    /// Depth-layered overlay stack (`ZStack`).
     pub fun zStack() -> u32 { 3 }
-    /// Elevated rounded surface container (`Card`).
     pub fun card() -> u32 { 4 }
-    /// Text label leaf (`Text`).
     pub fun text() -> u32 { 5 }
-    /// Interactive button container/leaf (`Button`).
     pub fun button() -> u32 { 6 }
-    /// Flexible empty spacer (`Spacer`).
     pub fun spacer() -> u32 { 7 }
+    pub fun scrollView() -> u32 { 8 }
 }
 
 /// Cross-axis alignment values for stack and overlay containers.
@@ -115,6 +108,10 @@ pub struct UIColumn {
     pub fun tracking() -> u64 { 32 }
     /// Extra line spacing (`f32`).
     pub fun lineSpacing() -> u64 { 33 }
+    /// Vertical scroll offset in points (`f32`, used by `scrollView`).
+    pub fun scrollOffset() -> u64 { 34 }
+    /// Hierarchical alpha multiplier (`f32`, `0.0..1.0`, default `1.0`).
+    pub fun opacity() -> u64 { 35 }
 }
 
 /// Linear flat SoA arena holding the active declarative UI tree, inline text buffer, and interaction state.
@@ -131,8 +128,8 @@ pub linear struct UIScene {
     pub init(capacity: u32 = 512, textCapacity: u32 = 16_384) {
         let cap: u32 = capacity < 16 ? 16 : (capacity > 65_536 ? 65_536 : capacity)
         let tCap: u32 = textCapacity < 256 ? 256 : (textCapacity > 1_048_576 ? 1_048_576 : textCapacity)
-        let hdr: u64 = allocateZeroed(20, stride: 8)
-        let cols: u64 = allocateZeroed((cap as u64) * 34, stride: 4)
+        let hdr: u64 = allocateZeroed(24, stride: 8)
+        let cols: u64 = allocateZeroed((cap as u64) * 36, stride: 4)
         let cHi: u64 = allocateZeroed((cap as u64) * 2, stride: 4)
         let txt: u64 = allocateZeroed(tCap as u64, stride: 1)
         let stk: u64 = allocateZeroed(256, stride: 4)
@@ -143,6 +140,7 @@ pub linear struct UIScene {
         UnsafeRawBuffer.store<u64>(hdr, at: 4, cap as u64)
         UnsafeRawBuffer.store<u64>(hdr, at: 5, tCap as u64)
         UnsafeRawBuffer.store<u64>(hdr, at: 9, 1)
+        UnsafeRawBuffer.store<u32>(hdr, at: 36, 0xFFFF_FFFF)
         Self(
             header: hdr, columns: cols, clipsHi: cHi, textBuffer: txt, stackBuffer: stk,
             capacity: cap, textCapacity: tCap
@@ -229,7 +227,7 @@ pub struct UISceneStore {
     spec { effects unsafe } {
         if header == 0 { return 0 }
         let cap: u64 = UnsafeRawBuffer.load<u64>(header, at: 4)
-        if (index as u64) >= cap || col >= 34 { return 0 }
+        if (index as u64) >= cap || col >= 36 { return 0 }
         UnsafeRawBuffer.load<u32>(UnsafeRawBuffer.load<u64>(header, at: 0), at: col * cap + (index as u64))
     }
 
@@ -238,7 +236,7 @@ pub struct UISceneStore {
     spec { effects unsafe } {
         if header == 0 { return }
         let cap: u64 = UnsafeRawBuffer.load<u64>(header, at: 4)
-        if (index as u64) >= cap || col >= 34 { return }
+        if (index as u64) >= cap || col >= 36 { return }
         UnsafeRawBuffer.store<u32>(UnsafeRawBuffer.load<u64>(header, at: 0), at: col * cap + (index as u64), value)
     }
 
@@ -247,7 +245,7 @@ pub struct UISceneStore {
     spec { effects unsafe } {
         if header == 0 { return 0.0 }
         let cap: u64 = UnsafeRawBuffer.load<u64>(header, at: 4)
-        if (index as u64) >= cap || col >= 34 { return 0.0 }
+        if (index as u64) >= cap || col >= 36 { return 0.0 }
         UnsafeRawBuffer.load<f32>(UnsafeRawBuffer.load<u64>(header, at: 0), at: col * cap + (index as u64))
     }
 
@@ -256,7 +254,7 @@ pub struct UISceneStore {
     spec { effects unsafe } {
         if header == 0 { return }
         let cap: u64 = UnsafeRawBuffer.load<u64>(header, at: 4)
-        if (index as u64) >= cap || col >= 34 { return }
+        if (index as u64) >= cap || col >= 36 { return }
         UnsafeRawBuffer.store<f32>(UnsafeRawBuffer.load<u64>(header, at: 0), at: col * cap + (index as u64), value)
     }
 
@@ -289,7 +287,7 @@ pub struct UISceneStore {
         let cap: u64 = UnsafeRawBuffer.load<u64>(header, at: 4)
         let cols: u64 = UnsafeRawBuffer.load<u64>(header, at: 0)
         let idx: u64 = index as u64
-        for col in 0..34 { UnsafeRawBuffer.store<u32>(cols, at: (col as u64) * cap + idx, 0) }
+        for col in 0..36 { UnsafeRawBuffer.store<u32>(cols, at: (col as u64) * cap + idx, 0) }
         UISceneStore.storeU32(header, index, UIColumn.kind(), kind)
         UISceneStore.storeU32(header, index, UIColumn.parent(), parent)
         UISceneStore.storeU32(header, index, UIColumn.firstChild(), 0xFFFF_FFFF)
@@ -299,6 +297,7 @@ pub struct UISceneStore {
         UISceneStore.storeF32(header, index, UIColumn.fixedWidth(), -1.0)
         UISceneStore.storeF32(header, index, UIColumn.fixedHeight(), -1.0)
         UISceneStore.storeF32(header, index, UIColumn.fontScale(), 2.0)
+        UISceneStore.storeF32(header, index, UIColumn.opacity(), 1.0)
         UISceneStore.storeU32(header, index, UIColumn.foregroundColor(), 0xFFFF_FFFF)
         if kind == UINodeKind.spacer() { UISceneStore.storeF32(header, index, UIColumn.flexWeight(), 1.0) }
     }

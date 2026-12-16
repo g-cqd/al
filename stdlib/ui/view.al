@@ -7,6 +7,22 @@ mod al.std.ui.view
 use al.std.ui.arena
 use al.std.ui.float_math
 
+/// Internal extent/alignment helpers for `View`.
+struct ViewUtil {
+    fun sanitizeExtent(_ v: f32) -> f32 {
+        FloatMath.clamp(FloatMath.sanitize(v, fallback: 0.0), lower: 0.0, upper: 1_000_000.0)
+    }
+
+    fun alignmentCode(_ alignment: Alignment) -> u32 {
+        switch alignment {
+            case .leading { 0 }
+            case .center { 1 }
+            case .trailing { 2 }
+            case .fill { 3 }
+        }
+    }
+}
+
 /// Value-type generational handle to a node inside the active `UIScene` (`8` bytes).
 pub struct View {
     pub let index: u32
@@ -18,19 +34,6 @@ pub struct View {
         let gen: u32 = UnsafeRawBuffer.load<u64>(header, at: 9) as u32
         let count: u32 = UnsafeRawBuffer.load<u64>(header, at: 6) as u32
         self.generation == gen && self.index < count
-    }
-
-    private fun sanitizeExtent(_ v: f32) -> f32 {
-        FloatMath.clamp(FloatMath.sanitize(v, fallback: 0.0), lower: 0.0, upper: 1_000_000.0)
-    }
-
-    private fun alignmentCode(_ alignment: Alignment) -> u32 {
-        switch alignment {
-            case .leading { 0 }
-            case .center { 1 }
-            case .trailing { 2 }
-            case .fill { 3 }
-        }
     }
 
     private fun setFlag(self, bit: u32, enabled: bool) -> View {
@@ -47,7 +50,7 @@ pub struct View {
     pub fun padding(self, _ all: f32) -> View {
         let header: u64 = UISceneStore.activeHeader()
         if self.isLive(header) {
-            let p: f32 = View.sanitizeExtent(all)
+            let p: f32 = ViewUtil.sanitizeExtent(all)
             UISceneStore.storeF32(header, self.index, UIColumn.padH(), p)
             UISceneStore.storeF32(header, self.index, UIColumn.padV(), p)
         }
@@ -58,7 +61,7 @@ pub struct View {
     pub fun padding(self, _ edges: EdgeSet, _ length: f32) -> View {
         let header: u64 = UISceneStore.activeHeader()
         if self.isLive(header) {
-            let p: f32 = View.sanitizeExtent(length)
+            let p: f32 = ViewUtil.sanitizeExtent(length)
             let setH: bool = switch edges {
                 case .vertical { false }
                 default { true }
@@ -77,8 +80,8 @@ pub struct View {
     pub fun padding(self, horizontal: f32 = 0.0, vertical: f32 = 0.0) -> View {
         let header: u64 = UISceneStore.activeHeader()
         if self.isLive(header) {
-            UISceneStore.storeF32(header, self.index, UIColumn.padH(), View.sanitizeExtent(horizontal))
-            UISceneStore.storeF32(header, self.index, UIColumn.padV(), View.sanitizeExtent(vertical))
+            UISceneStore.storeF32(header, self.index, UIColumn.padH(), ViewUtil.sanitizeExtent(horizontal))
+            UISceneStore.storeF32(header, self.index, UIColumn.padV(), ViewUtil.sanitizeExtent(vertical))
         }
         self
     }
@@ -88,10 +91,10 @@ pub struct View {
         let header: u64 = UISceneStore.activeHeader()
         if self.isLive(header) {
             if FloatMath.isFinite(width) && width >= 0.0 {
-                UISceneStore.storeF32(header, self.index, UIColumn.fixedWidth(), View.sanitizeExtent(width))
+                UISceneStore.storeF32(header, self.index, UIColumn.fixedWidth(), ViewUtil.sanitizeExtent(width))
             }
             if FloatMath.isFinite(height) && height >= 0.0 {
-                UISceneStore.storeF32(header, self.index, UIColumn.fixedHeight(), View.sanitizeExtent(height))
+                UISceneStore.storeF32(header, self.index, UIColumn.fixedHeight(), ViewUtil.sanitizeExtent(height))
             }
         }
         self
@@ -111,7 +114,7 @@ pub struct View {
     pub fun alignment(self, _ alignment: Alignment) -> View {
         let header: u64 = UISceneStore.activeHeader()
         if self.isLive(header) {
-            UISceneStore.storeU32(header, self.index, UIColumn.alignment(), View.alignmentCode(alignment))
+            UISceneStore.storeU32(header, self.index, UIColumn.alignment(), ViewUtil.alignmentCode(alignment))
         }
         self
     }
@@ -124,7 +127,8 @@ pub struct View {
             let flags: u32 = UISceneStore.loadU32(header, self.index, UIColumn.flags()) & 0xFFFF_FFFB
             UISceneStore.storeU32(header, self.index, UIColumn.flags(), flags)
             if cornerRadius > 0.0 {
-                UISceneStore.storeF32(header, self.index, UIColumn.cornerRadius(), View.sanitizeExtent(cornerRadius))
+                let rad: f32 = ViewUtil.sanitizeExtent(cornerRadius)
+                UISceneStore.storeF32(header, self.index, UIColumn.cornerRadius(), rad)
             }
         }
         self
@@ -139,7 +143,8 @@ pub struct View {
             let flags: u32 = UISceneStore.loadU32(header, self.index, UIColumn.flags()) | 4
             UISceneStore.storeU32(header, self.index, UIColumn.flags(), flags)
             if cornerRadius > 0.0 {
-                UISceneStore.storeF32(header, self.index, UIColumn.cornerRadius(), View.sanitizeExtent(cornerRadius))
+                let rad: f32 = ViewUtil.sanitizeExtent(cornerRadius)
+                UISceneStore.storeF32(header, self.index, UIColumn.cornerRadius(), rad)
             }
         }
         self
@@ -188,7 +193,7 @@ pub struct View {
     pub fun cornerRadius(self, _ radius: f32) -> View {
         let header: u64 = UISceneStore.activeHeader()
         if self.isLive(header) {
-            UISceneStore.storeF32(header, self.index, UIColumn.cornerRadius(), View.sanitizeExtent(radius))
+            UISceneStore.storeF32(header, self.index, UIColumn.cornerRadius(), ViewUtil.sanitizeExtent(radius))
         }
         self
     }
@@ -198,7 +203,7 @@ pub struct View {
         let header: u64 = UISceneStore.activeHeader()
         if self.isLive(header) {
             UISceneStore.storeU32(header, self.index, UIColumn.borderColor(), rgba)
-            UISceneStore.storeF32(header, self.index, UIColumn.borderWidth(), View.sanitizeExtent(width))
+            UISceneStore.storeF32(header, self.index, UIColumn.borderWidth(), ViewUtil.sanitizeExtent(width))
         }
         self
     }
@@ -207,7 +212,7 @@ pub struct View {
     pub fun shadow(self, radius: f32 = 12.0) -> View {
         let header: u64 = UISceneStore.activeHeader()
         if self.isLive(header) {
-            UISceneStore.storeF32(header, self.index, UIColumn.shadowBlur(), View.sanitizeExtent(radius))
+            UISceneStore.storeF32(header, self.index, UIColumn.shadowBlur(), ViewUtil.sanitizeExtent(radius))
         }
         self
     }
@@ -220,6 +225,24 @@ pub struct View {
 
     /// Hides this view from layout, painting, and hit-testing.
     pub fun hidden(self, _ isHidden: bool = true) -> View { self.setFlag(bit: 16, enabled: isHidden) }
+
+    /// Hierarchical opacity multiplier in `[0.0, 1.0]` (multiplies with ancestor opacity, like SwiftUI).
+    pub fun opacity(self, _ alpha: f32) -> View {
+        let header: u64 = UISceneStore.activeHeader()
+        if self.isLive(header) {
+            let a: f32 = FloatMath.clamp(FloatMath.sanitize(alpha, fallback: 1.0), lower: 0.0, upper: 1.0)
+            UISceneStore.storeF32(header, self.index, UIColumn.opacity(), a)
+        }
+        self
+    }
+
+    /// Returns `true` when this interactive view currently holds keyboard focus.
+    pub fun isFocused(self) -> bool {
+        let header: u64 = UISceneStore.activeHeader()
+        if !self.isLive(header) { return false }
+        let hid: u32 = UISceneStore.loadU32(header, self.index, UIColumn.hitID())
+        hid != 0 && hid == UnsafeRawBuffer.load<u32>(header, at: 35)
+    }
 
     /// Returns `true` when this button/interactive view is currently hovered by the pointer.
     pub fun isHovered(self) -> bool {
