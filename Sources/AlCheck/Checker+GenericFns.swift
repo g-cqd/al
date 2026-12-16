@@ -28,8 +28,10 @@ extension Checker {
         guard !templates.isEmpty else { return [] }
         diagnostics += genericTemplateDiagnostics(module, templates: templates)
 
+        let concrete = oneLetterTypeNames(in: module)
         var scanner = GenericFnScanner(
             templates: templates,
+            concrete: concrete,
             typeConformances: typeConformances,
             instantiations: [:],
             diagnostics: diagnostics
@@ -67,7 +69,7 @@ extension Checker {
 
         let rewrite = ExprRewriter { expr in
             guard case .call(.ident(let name), let gArgs, let args) = expr, !gArgs.isEmpty, templates[name] != nil,
-                let spec = specializedStructName(name, args: gArgs), specialized[spec] != nil
+                let spec = functionSpecializationName(name, args: gArgs, concrete: concrete), specialized[spec] != nil
             else { return expr }
             return .call(callee: .ident(spec), genericArgs: [], args: args)
         }
@@ -100,6 +102,8 @@ extension Checker {
 
 private struct GenericFnScanner {
     let templates: [String: FunctionDecl]
+    /// One-letter type names of the module: concrete as a type argument, not a parameter to bind.
+    let concrete: Set<String>
     let typeConformances: [String: [TypeExpr]]
     var instantiations: [String: (template: FunctionDecl, args: [TypeExpr])]
     var diagnostics: [CheckDiagnostic]
@@ -125,7 +129,7 @@ private struct GenericFnScanner {
     private mutating func noteCall(name: String, args: [TypeExpr]) {
         guard let tmpl = templates[name],
             args.count == tmpl.genericParams.count,
-            let specName = Checker.specializedStructName(name, args: args),
+            let specName = Checker.functionSpecializationName(name, args: args, concrete: concrete),
             instantiations[specName] == nil
         else { return }
         for (gp, arg) in zip(tmpl.genericParams, args) {

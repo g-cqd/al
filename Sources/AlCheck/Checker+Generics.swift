@@ -4,6 +4,103 @@ public import AlParse
 /// (`Box<u32>` -> `Box__u32`, `Atomic<u64>` -> `Atomic__u64`, `Taquin<3>` -> `Taquin__3`, `Taquin<4>` -> `Taquin__4`)
 /// — zero boxing, zero runtime dispatch, zero runtime division for power-of-two comptime constants!
 extension Checker {
+    /// The types of a module whose name is one capital letter. In a type argument such a name is read as a
+    /// generic parameter still to be bound (`T`), so a generic function instantiated with `S` was silently left
+    /// out and its call reported as "undeclared function".
+    static func oneLetterTypeNames(in module: ModuleFile) -> Set<String> {
+        var names: Set<String> = []
+        for decl in module.declarations {
+            let name: String? =
+                switch decl {
+                    case .structDecl(let d): d.name
+                    case .enumDecl(let d): d.name
+                    case .actorDecl(let d): d.name
+                    default: nil
+                }
+            if let name, name.count == 1, name.first?.isUppercase == true { names.insert(name) }
+        }
+        return names
+    }
+
+    /// The name of a generic function specialized for `args`, where a top-level argument that names one of the
+    /// `concrete` one-letter types is that type. (Only for functions: the code generators mangle generic struct
+    /// names themselves, with the one-letter reading.)
+    static func functionSpecializationName(_ base: String, args: [TypeExpr], concrete: Set<String>) -> String? {
+        guard !args.isEmpty else { return nil }
+        var parts: [String] = []
+        for arg in args {
+            if case .named(let name, let inner) = arg, inner.isEmpty, concrete.contains(name) {
+                parts.append(name)
+            } else if let part = mangledGenericTypeArg(arg) {
+                parts.append(part)
+            } else {
+                return nil
+            }
+        }
+        return "\(base)__\(parts.joined(separator: "__"))"
+    }
+
+    /// Two ways a one-letter type name goes wrong, said plainly: a generic parameter of the same name (it would
+    /// be read as the type throughout its template), and the type as an argument of a generic *type*, which is
+    /// not supported yet.
+    static func oneLetterTypeDiagnostics(_ module: ModuleFile) -> [CheckDiagnostic] {
+        let types = oneLetterTypeNames(in: module)
+        guard !types.isEmpty else { return [] }
+        let start = min(module.localDeclStartIndex, module.declarations.count)
+        var genericTypes: Set<String> = []
+        for case .structDecl(let d) in module.declarations where !d.genericParams.isEmpty {
+            genericTypes.insert(d.name)
+        }
+        var found: [CheckDiagnostic] = []
+        func report(_ owner: String, _ message: String) {
+            if !found.contains(where: { $0.message == message && $0.functionName == owner }) {
+                found.append(CheckDiagnostic(message: message, functionName: owner))
+            }
+        }
+        func check(_ owner: String, _ function: FunctionDecl?, _ parameters: [GenericParam]) {
+            for parameter in parameters where types.contains(parameter.name) {
+                report(
+                    owner,
+                    "generic parameter '\(parameter.name)' has the name of the type '\(parameter.name)': rename one of them"
+                )
+            }
+            guard let function else { return }
+            ExprWalker.visit(.block(function.body)) { expr in
+                let instance: (String, [TypeExpr])? =
+                    switch expr {
+                        case .call(.ident(let name), let arguments, _): (name, arguments)
+                        case .genericType(let name, let arguments): (name, arguments)
+                        default: nil
+                    }
+                guard let (name, arguments) = instance, genericTypes.contains(name) else { return }
+                for case .named(let argument, let inner) in arguments where inner.isEmpty && types.contains(argument) {
+                    report(
+                        owner,
+                        "'\(name)<\(argument)>' is not supported yet: a one-letter capital name is read as a generic parameter (give the type '\(argument)' a longer name)"
+                    )
+                }
+            }
+        }
+        func check(_ owner: String, _ methods: [FunctionDecl]) {
+            for method in methods { check("\(owner).\(method.name)", method, method.genericParams) }
+        }
+        for decl in module.declarations[start...] {
+            switch decl {
+                case .function(let d): check(d.name, d, d.genericParams)
+                case .structDecl(let d):
+                    check(d.name, nil, d.genericParams)
+                    check(d.name, d.methods)
+                case .enumDecl(let d):
+                    check(d.name, nil, d.genericParams)
+                    check(d.name, d.methods)
+                case .actorDecl(let d): check(d.name, d.methods)
+                case .extendDecl(let d): check(d.targetTypeName, d.methods)
+                default: break
+            }
+        }
+        return found
+    }
+
     static func specializedStructName(_ base: String, args: [TypeExpr]) -> String? {
         guard !args.isEmpty else { return nil }
         var parts: [String] = []

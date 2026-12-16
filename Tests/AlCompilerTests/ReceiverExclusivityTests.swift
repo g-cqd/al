@@ -46,4 +46,70 @@ struct ReceiverExclusivityTests {
         #expect(messages("lendsItsOwnSpan").contains { $0.contains("borrows from 'c' while 'fill' mutates it") })
         #expect(messages("copiesAScalarFirst").isEmpty && messages("anotherValue").isEmpty, "\(diagnostics)")
     }
+
+    /// A closure passed to a call runs during the call.
+    @Test("A closure argument cannot use what the same call holds as 'mut'")
+    func closureArgumentsJoinTheOverlapCheck() throws {
+        let source = """
+            mod probe.closure_exclusivity
+            pub struct Counter {
+                pub var n: i32
+                pub fun run(mut self, _ f: () -> void) {
+                    self.n = self.n +% 1
+                    f()
+                    self.n = self.n +% 1
+                }
+                pub fun read(self, _ f: () -> void) -> i32 {
+                    f()
+                    self.n
+                }
+            }
+            pub fun bump(mut v: i32, _ f: () -> void) {
+                v = v +% 1
+                f()
+            }
+            pub fun receiverCaptured() -> i32 {
+                var c: Counter = Counter(n: 1)
+                c.run({ c.n = 100 })
+                c.n
+            }
+            pub fun argumentCaptured() -> i32 {
+                var v: i32 = 1
+                bump(mut v, { v = 100 })
+                v
+            }
+            pub fun readThroughTheClosure() -> i32 {
+                var v: i32 = 1
+                bump(mut v, { let w: i32 = v })
+                v
+            }
+            pub fun closureMadeEarlier() -> i32 {
+                var c: Counter = Counter(n: 1)
+                var other: i32 = 0
+                let f: () -> void = { other = c.n }
+                c.run(f)
+                c.n
+            }
+            pub fun anotherValue() -> i32 {
+                var c: Counter = Counter(n: 1)
+                var other: i32 = 0
+                c.run({ other = other +% 1 })
+                c.n +% other
+            }
+            pub fun borrowedReceiver() -> i32 {
+                var c: Counter = Counter(n: 1)
+                var seen: i32 = 0
+                c.read({ seen = c.n })
+            }
+            """
+        let diagnostics = Checker.check(try Parser.parse(source)).diagnostics
+        func messages(_ name: String) -> [String] { diagnostics.filter { $0.functionName == name }.map(\.message) }
+        for name in ["receiverCaptured", "argumentCaptured", "readThroughTheClosure", "closureMadeEarlier"] {
+            #expect(
+                messages(name).contains { $0.contains("which this call holds as 'mut'") },
+                "\(name): \(diagnostics)"
+            )
+        }
+        #expect(messages("anotherValue").isEmpty && messages("borrowedReceiver").isEmpty, "\(diagnostics)")
+    }
 }

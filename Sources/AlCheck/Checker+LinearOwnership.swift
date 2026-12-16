@@ -260,6 +260,7 @@ extension Checker {
     /// at it may be passed alongside, and while a method reads it, nothing rooted at it may be passed as `mut`.
     /// (A scalar read from it is a copy taken before the call, and is fine.)
     static func checkReceiverExclusivity(name: String, callee: Expr, args: [CallArg], ctx: inout FunctionContext) {
+        checkClosureArgumentExclusivity(name: name, callee: callee, args: args, ctx: &ctx)
         guard case .member(let receiver, let method) = callee, let root = rootBindingName(of: receiver),
             ctx.env[root] != nil, let sig = ctx.fnSigs[name], sig.params.count == args.count + 1
         else { return }
@@ -279,6 +280,40 @@ extension Checker {
             } else if mutatesReceiver, index + 1 < sig.params.count, !isCopiedScalar(sig.params[index + 1]) {
                 ctx.error(
                     "exclusivity violation: argument \(index + 1) of '\(method)' borrows from '\(root)' while '\(method)' mutates it"
+                )
+            }
+        }
+    }
+
+    /// A closure passed to a call runs during it. If it captured a value the same call holds as `mut` (an
+    /// argument, or the receiver of a mutating method), the closure and the callee reach the same storage:
+    /// the callee's view of it, and any proof about it, no longer describe what happens.
+    private static func checkClosureArgumentExclusivity(
+        name: String,
+        callee: Expr,
+        args: [CallArg],
+        ctx: inout FunctionContext
+    ) {
+        guard let sig = ctx.fnSigs[name] else { return }
+        let offset = sig.params.count == args.count + 1 ? 1 : 0
+        var held: Set<String> = []
+        if offset == 1, sig.paramModes.first == .mut, case .member(let receiver, _) = callee,
+            let root = rootBindingName(of: receiver), ctx.env[root] != nil
+        {
+            held.insert(root)
+        }
+        for arg in args {
+            if case .mutExpr(let inner) = arg.value, let root = rootBindingName(of: inner) { held.insert(root) }
+            if arg.mode == .mut, let root = rootBindingName(of: arg.value) { held.insert(root) }
+        }
+        guard !held.isEmpty else { return }
+        for (index, arg) in args.enumerated() where index + offset < sig.params.count {
+            guard case .fnType = sig.params[index + offset].unwrappedSecret,
+                let captures = capturesOfFunctionValue(arg.value, ctx: ctx)
+            else { continue }
+            for captured in captures.intersection(held).sorted() {
+                ctx.error(
+                    "exclusivity violation: the closure in argument \(index + 1) uses '\(captured)', which this call holds as 'mut'"
                 )
             }
         }
