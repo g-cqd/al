@@ -79,6 +79,7 @@ struct StaticConstantCodegenAndDocTests {
         let src = """
             mod demo.c11_consts
 
+            pub let forwardLimit: u32 = limit +% 2
             pub let limit: u32 = 40
 
             pub struct Color {
@@ -95,7 +96,7 @@ struct StaticConstantCodegenAndDocTests {
             }
 
             pub fun compute() -> u32 {
-                limit +% Color.total()
+                forwardLimit +% Color.total()
             }
             """
         let checked = Checker.check(try Parser.parse(src))
@@ -119,7 +120,7 @@ struct StaticConstantCodegenAndDocTests {
         #include "consts.h"
         int main(void) {
             uint32_t v = compute();
-            return (v == 297u && Color____const_red().r == 255u) ? 0 : 1;
+            return (v == 299u && Color____const_red().r == 255u) ? 0 : 1;
         }
         """
         .write(toFile: mainPath, atomically: true, encoding: .utf8)

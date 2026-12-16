@@ -101,7 +101,7 @@ public enum ModuleLoader {
         // 3. Merge imported non-test, non-private declarations in reverse topological order.
         let rootIsStdlib =
             module.name.count >= 2 && module.name[0] == "al" && module.name[1] == "std"
-            && filePath.map { isPathInTrustedStdlib(URL(fileURLWithPath: $0).resolvingSymlinksInPath().path) } ?? true
+            && filePath.map { isPathInTrustedStdlib(URL(fileURLWithPath: $0).resolvingSymlinksInPath().path) } ?? false
         let (merged, importedModules) = mergeResolvedModules(
             root: module,
             rootName: rootName,
@@ -143,18 +143,16 @@ public enum ModuleLoader {
                 }
             }
         }
-        let merged =
-            importedDecls.isEmpty
-            ? root
-            : ModuleFile(
-                policy: root.policy,
-                isSeam: root.isSeam,
-                name: root.name,
-                imports: root.imports,
-                declarations: importedDecls + root.declarations,
-                syntax: root.syntax,
-                localDeclStartIndex: importedDecls.count
-            )
+        let merged = ModuleFile(
+            policy: root.policy,
+            isSeam: root.isSeam,
+            name: root.name,
+            imports: root.imports,
+            declarations: importedDecls.isEmpty ? root.declarations : importedDecls + root.declarations,
+            syntax: root.syntax,
+            localDeclStartIndex: importedDecls.count,
+            isTrustedStdlib: rootIsStdlib
+        )
         return (merged, importedModules)
     }
 

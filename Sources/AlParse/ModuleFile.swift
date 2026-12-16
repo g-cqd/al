@@ -47,6 +47,9 @@ public struct ModuleFile: Sendable, Equatable {
     public let syntax: AlSyntaxTable?
     /// Index in `declarations` where local (non-imported) declarations start (`0` before `ModuleLoader.resolve`).
     public let localDeclStartIndex: Int
+    /// Provenance flag set exclusively by `ModuleLoader` when the file's canonical path resides inside
+    /// compiler-owned `stdlib/` roots (never inferred from the user-controlled `mod` header; RT-28 HIGH-1).
+    public let isTrustedStdlib: Bool
 
     public init(
         policy: SafetyPolicy,
@@ -55,7 +58,8 @@ public struct ModuleFile: Sendable, Equatable {
         imports: [UseDecl] = [],
         declarations: [Decl],
         syntax: AlSyntaxTable? = nil,
-        localDeclStartIndex: Int = 0
+        localDeclStartIndex: Int = 0,
+        isTrustedStdlib: Bool = false
     ) {
         self.policy = policy
         self.isSeam = isSeam
@@ -64,6 +68,7 @@ public struct ModuleFile: Sendable, Equatable {
         self.declarations = declarations
         self.syntax = syntax
         self.localDeclStartIndex = localDeclStartIndex
+        self.isTrustedStdlib = isTrustedStdlib
     }
 
     public static func == (lhs: ModuleFile, rhs: ModuleFile) -> Bool {

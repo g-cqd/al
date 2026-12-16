@@ -83,7 +83,9 @@ pub struct IPv4Address: Comparable, Hashable, ExpressibleByIntegerLiteral {
 
 /// IPv4 socket endpoint (`addr:port`).
 pub struct SocketAddressV4: Equatable, Hashable {
+    /// Host-order 32-bit IPv4 address.
     pub let ip: u32
+    /// Host-order 16-bit TCP/UDP port number.
     pub let port: u16
 
     /// Value equality on `SocketAddressV4` (`a == b` and derived `a != b`).

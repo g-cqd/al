@@ -26,15 +26,24 @@ pub enum ReactorError {
 
 /// Darwin `struct kevent` (32-byte ARM64/x86_64) layout helpers & reactor socket API (`proven`).
 pub struct Reactor {
-    pub fun eventFilterRead() -> u16 spec { ensures result == 0xFFFF } { 0xFFFF }
-    pub fun eventFilterWrite() -> u16 spec { ensures result == 0xFFFE } { 0xFFFE }
-    pub fun eventAdd() -> u16 spec { ensures result == 0x0001 } { 0x0001 }
-    pub fun eventDelete() -> u16 spec { ensures result == 0x0002 } { 0x0002 }
-    pub fun eventEnable() -> u16 spec { ensures result == 0x0004 } { 0x0004 }
-    pub fun eventDisable() -> u16 spec { ensures result == 0x0008 } { 0x0008 }
-    pub fun eventClear() -> u16 spec { ensures result == 0x0020 } { 0x0020 }
-    pub fun eventEOF() -> u16 spec { ensures result == 0x8000 } { 0x8000 }
-    pub fun keventByteCount() -> usize spec { ensures result == 32 } { 32 }
+    /// Darwin `EVFILT_READ` (`-1`, `0xFFFF`) read-readiness filter identifier.
+    pub static let eventFilterRead: u16 = 0xFFFF
+    /// Darwin `EVFILT_WRITE` (`-2`, `0xFFFE`) write-readiness filter identifier.
+    pub static let eventFilterWrite: u16 = 0xFFFE
+    /// `EV_ADD` (`0x0001`): registers a new event filter with the kqueue.
+    pub static let eventAdd: u16 = 0x0001
+    /// `EV_DELETE` (`0x0002`): removes an event filter from the kqueue.
+    pub static let eventDelete: u16 = 0x0002
+    /// `EV_ENABLE` (`0x0004`): permits delivery of a registered event.
+    pub static let eventEnable: u16 = 0x0004
+    /// `EV_DISABLE` (`0x0008`): suppresses delivery without removing the filter.
+    pub static let eventDisable: u16 = 0x0008
+    /// `EV_CLEAR` (`0x0020`): edge-triggered reset after delivery to userspace.
+    pub static let eventClear: u16 = 0x0020
+    /// `EV_EOF` (`0x8000`): peer closed or filter reached end-of-file.
+    pub static let eventEOF: u16 = 0x8000
+    /// Byte size of one 64-bit Darwin `struct kevent` entry (`32` bytes).
+    pub static let keventByteCount: usize = 32
 
     private fun writeU64(mut buffer: Span<u8>, at offset: usize, _ value: u64)
     spec {
@@ -79,6 +88,7 @@ pub struct Reactor {
         Reactor.writeU64(mut timespec, at: 8, ((milliseconds % 1000) as u64) *% 1_000_000)
     }
 
+    /// Decodes the socket file descriptor (`ident`) from `events[index]`.
     pub fun eventFileDescriptor(_ events: Span<u8>, index: usize) -> i32
     spec {
         effects no_alloc, no_recursion
@@ -96,6 +106,7 @@ pub struct Reactor {
         ((events[position + 1] as u16) << 8) | (events[position] as u16)
     }
 
+    /// Decodes the `filter` field (`EVFILT_READ` / `EVFILT_WRITE`) from `events[index]`.
     pub fun eventFilter(_ events: Span<u8>, index: usize) -> u16
     spec {
         effects no_alloc, no_recursion
@@ -104,6 +115,7 @@ pub struct Reactor {
         Reactor.eventU16(events, index: index, fieldOffset: 8)
     }
 
+    /// Decodes the `flags` bitmask (`EV_EOF`, `EV_ERROR`, ...) from `events[index]`.
     pub fun eventFlags(_ events: Span<u8>, index: usize) -> u16
     spec {
         effects no_alloc, no_recursion
@@ -112,6 +124,7 @@ pub struct Reactor {
         Reactor.eventU16(events, index: index, fieldOffset: 10)
     }
 
+    /// Decodes the kernel-reported `data` count (bytes readable/writable or listen backlog) from `events[index]`.
     pub fun eventData(_ events: Span<u8>, index: usize) -> i64
     spec {
         effects no_alloc, no_recursion
@@ -120,6 +133,7 @@ pub struct Reactor {
         Reactor.readU64(events, at: (index *% 32) +% 16) as i64
     }
 
+    /// Decodes the opaque `udata` token attached when registering `events[index]`.
     pub fun eventUserData(_ events: Span<u8>, index: usize) -> u64
     spec {
         effects no_alloc, no_recursion
@@ -128,6 +142,7 @@ pub struct Reactor {
         Reactor.readU64(events, at: (index *% 32) +% 24)
     }
 
+    /// Applies `TCP_NODELAY` and `SO_NOSIGPIPE` to `fileDescriptor`.
     pub fun tuneTCPFileDescriptor(_ fileDescriptor: i32)
     spec { effects no_alloc, no_recursion } { POSIXNet.tuneTCPFileDescriptor(fileDescriptor) }
 
@@ -137,11 +152,11 @@ pub struct Reactor {
         effects no_alloc, no_recursion
         requires boundPortOutput.count >= 1
     } {
-        let fileDescriptor: i32 = POSIXNet.openSocket(domain: POSIXNet.afInet(), kind: POSIXNet.sockStream(), protocolNumber: POSIXNet.ipProtoTCP())
+        let fileDescriptor: i32 = POSIXNet.openSocket(domain: POSIXNet.afInet, kind: POSIXNet.sockStream, protocolNumber: POSIXNet.ipProtoTCP)
         if fileDescriptor < 0 { throw .socketFailed }
-        let _reuseAddress: i32 = POSIXNet.setOptionU32(fileDescriptor, level: POSIXNet.solSocket(), option: POSIXNet.soReuseAddress(), value: 1)
-        let _reusePort: i32 = POSIXNet.setOptionU32(fileDescriptor, level: POSIXNet.solSocket(), option: POSIXNet.soReusePort(), value: 1)
-        let _noSIGPIPE: i32 = POSIXNet.setOptionU32(fileDescriptor, level: POSIXNet.solSocket(), option: POSIXNet.soNoSIGPIPE(), value: 1)
+        let _reuseAddress: i32 = POSIXNet.setOptionU32(fileDescriptor, level: POSIXNet.solSocket, option: POSIXNet.soReuseAddress, value: 1)
+        let _reusePort: i32 = POSIXNet.setOptionU32(fileDescriptor, level: POSIXNet.solSocket, option: POSIXNet.soReusePort, value: 1)
+        let _noSIGPIPE: i32 = POSIXNet.setOptionU32(fileDescriptor, level: POSIXNet.solSocket, option: POSIXNet.soNoSIGPIPE, value: 1)
         if POSIXNet.bindLoopbackFileDescriptor(fileDescriptor, port: port) != 0 {
             POSIXNet.closeFileDescriptor(fileDescriptor)
             throw .bindFailed
@@ -166,7 +181,7 @@ pub struct Reactor {
     /// Opens a TCP client socket connected to `127.0.0.1:port` with `TCP_NODELAY` + `SO_NOSIGPIPE`.
     pub fun connectLoopback(port: u16) throws(ReactorError) -> i32
     spec { effects no_alloc, no_recursion } {
-        let fileDescriptor: i32 = POSIXNet.openSocket(domain: POSIXNet.afInet(), kind: POSIXNet.sockStream(), protocolNumber: POSIXNet.ipProtoTCP())
+        let fileDescriptor: i32 = POSIXNet.openSocket(domain: POSIXNet.afInet, kind: POSIXNet.sockStream, protocolNumber: POSIXNet.ipProtoTCP)
         if fileDescriptor < 0 { throw .socketFailed }
         if POSIXNet.connectLoopbackFileDescriptor(fileDescriptor, port: port) != 0 {
             POSIXNet.closeFileDescriptor(fileDescriptor)
@@ -176,6 +191,7 @@ pub struct Reactor {
         fileDescriptor
     }
 
+    /// Sends `buffer[0..length)` over `fileDescriptor` (blocking).
     pub fun sendSpan(_ fileDescriptor: i32, _ buffer: Span<u8>, length: usize) -> i64
     spec {
         effects no_alloc, no_recursion
@@ -184,6 +200,7 @@ pub struct Reactor {
         POSIXNet.sendSpan(fileDescriptor, buffer, length: length)
     }
 
+    /// Sends `buffer[0..length)` over `fileDescriptor` without blocking (`MSG_DONTWAIT`).
     pub fun sendNonblocking(_ fileDescriptor: i32, _ buffer: Span<u8>, length: usize) -> i64
     spec {
         effects no_alloc, no_recursion
@@ -192,6 +209,7 @@ pub struct Reactor {
         POSIXNet.sendNonblocking(fileDescriptor, buffer, length: length)
     }
 
+    /// Receives up to `length` bytes into `buffer[0..length)` from `fileDescriptor` (blocking).
     pub fun receiveSpan(_ fileDescriptor: i32, mut buffer: Span<u8>, length: usize) -> i64
     spec {
         effects no_alloc, no_recursion
@@ -200,6 +218,7 @@ pub struct Reactor {
         POSIXNet.receiveSpan(fileDescriptor, mut buffer, length: length)
     }
 
+    /// Receives up to `length` bytes into `buffer[0..length)` from `fileDescriptor` without blocking (`MSG_DONTWAIT`).
     pub fun receiveNonblocking(_ fileDescriptor: i32, mut buffer: Span<u8>, length: usize) -> i64
     spec {
         effects no_alloc, no_recursion
@@ -208,9 +227,11 @@ pub struct Reactor {
         POSIXNet.receiveNonblocking(fileDescriptor, mut buffer, length: length)
     }
 
+    /// Half-closes the write half (`SHUT_WR`) of `fileDescriptor`.
     pub fun shutdownWrite(_ fileDescriptor: i32)
     spec { effects no_alloc, no_recursion } { POSIXNet.shutdownWrite(fileDescriptor) }
 
+    /// Closes a POSIX socket file descriptor.
     pub fun closeFileDescriptor(_ fileDescriptor: i32)
     spec { effects no_alloc, no_recursion } { POSIXNet.closeFileDescriptor(fileDescriptor) }
 }
@@ -219,8 +240,10 @@ pub struct Reactor {
 pub linear struct KqueueReactor: Releasable {
     let kqueueDescriptor: i32
 
+    /// Returns the underlying OS `kqueue(2)` file descriptor.
     pub fun rawFileDescriptor(self) -> i32 spec { ensures result == self.kqueueDescriptor } { self.kqueueDescriptor }
 
+    /// Creates a new OS `kqueue(2)` descriptor, throwing [[ReactorError.kqueueFailed]] on failure.
     pub init() throws(ReactorError)
     spec { effects no_alloc, no_recursion } {
         let descriptor: i32 = kqueue()
@@ -241,28 +264,31 @@ pub linear struct KqueueReactor: Releasable {
         if kevent(self.kqueueDescriptor, change, 1, mut empty, 0, timespec) < 0 { throw .keventFailed }
     }
 
+    /// Registers `EVFILT_READ` interest for `fileDescriptor` tagged with `userData`.
     pub fun registerRead(self, fileDescriptor: i32, userData: u64) throws(ReactorError)
     spec {
         effects no_alloc, no_recursion
         requires fileDescriptor >= 0
     } {
-        try self.applyFilter(fileDescriptor: fileDescriptor, filter: Reactor.eventFilterRead(), flags: Reactor.eventAdd() | Reactor.eventEnable(), userData: userData)
+        try self.applyFilter(fileDescriptor: fileDescriptor, filter: Reactor.eventFilterRead, flags: Reactor.eventAdd | Reactor.eventEnable, userData: userData)
     }
 
+    /// Registers `EVFILT_WRITE` interest for `fileDescriptor` tagged with `userData`.
     pub fun registerWrite(self, fileDescriptor: i32, userData: u64) throws(ReactorError)
     spec {
         effects no_alloc, no_recursion
         requires fileDescriptor >= 0
     } {
-        try self.applyFilter(fileDescriptor: fileDescriptor, filter: Reactor.eventFilterWrite(), flags: Reactor.eventAdd() | Reactor.eventEnable(), userData: userData)
+        try self.applyFilter(fileDescriptor: fileDescriptor, filter: Reactor.eventFilterWrite, flags: Reactor.eventAdd | Reactor.eventEnable, userData: userData)
     }
 
+    /// Removes `EVFILT_WRITE` interest for `fileDescriptor`.
     pub fun unregisterWrite(self, fileDescriptor: i32) throws(ReactorError)
     spec {
         effects no_alloc, no_recursion
         requires fileDescriptor >= 0
     } {
-        try self.applyFilter(fileDescriptor: fileDescriptor, filter: Reactor.eventFilterWrite(), flags: Reactor.eventDelete(), userData: 0)
+        try self.applyFilter(fileDescriptor: fileDescriptor, filter: Reactor.eventFilterWrite, flags: Reactor.eventDelete, userData: 0)
     }
 
     /// Submits `changeCount` queued filter updates AND waits up to `timeoutMilliseconds` for `maximumEvents` in ONE syscall!
@@ -282,6 +308,7 @@ pub linear struct KqueueReactor: Releasable {
         readyCount
     }
 
+    /// Polls up to `maximumEvents` ready kevents with no pending filter changes.
     pub fun poll(self, mut events: Span<u8>, maximumEvents: i32, timeoutMilliseconds: u32) throws(ReactorError) -> i32
     spec {
         effects no_alloc, no_recursion
@@ -291,6 +318,7 @@ pub linear struct KqueueReactor: Releasable {
         try self.pollBatch(emptyChanges, changeCount: 0, mut events, maximumEvents: maximumEvents, timeoutMilliseconds: timeoutMilliseconds)
     }
 
+    /// Consumes and closes the underlying `kqueue(2)` file descriptor.
     pub fun release(move self)
     spec { effects no_alloc, no_recursion } { POSIXNet.closeFileDescriptor(self.kqueueDescriptor) }
 }

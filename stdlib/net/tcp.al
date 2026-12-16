@@ -32,12 +32,15 @@ pub linear struct TCPStream: Releasable {
     let fileDescriptor: i32
     let peerPort: u16
 
+    /// Returns the underlying OS socket file descriptor.
     pub fun rawFileDescriptor(self) -> i32 spec { ensures result == self.fileDescriptor } { self.fileDescriptor }
+
+    /// Returns the remote peer TCP port associated with this stream.
     pub fun port(self) -> u16 spec { ensures result == self.peerPort } { self.peerPort }
 
     /// Connects a new linear [[TCPStream]] to `127.0.0.1:port`.
     pub fun connectLoopback(port: u16) throws(NetError) -> TCPStream {
-        let descriptor: i32 = POSIXNet.openSocket(domain: POSIXNet.afInet(), kind: POSIXNet.sockStream(), protocolNumber: POSIXNet.ipProtoTCP())
+        let descriptor: i32 = POSIXNet.openSocket(domain: POSIXNet.afInet, kind: POSIXNet.sockStream, protocolNumber: POSIXNet.ipProtoTCP)
         if descriptor < 0 { throw .socketFailed }
         if POSIXNet.connectLoopbackFileDescriptor(descriptor, port: port) != 0 {
             POSIXNet.closeFileDescriptor(descriptor)
@@ -87,14 +90,17 @@ pub linear struct TCPListener: Releasable {
     let fileDescriptor: i32
     let localPort: u16
 
+    /// Returns the underlying listening OS socket file descriptor.
     pub fun rawFileDescriptor(self) -> i32 spec { ensures result == self.fileDescriptor } { self.fileDescriptor }
+
+    /// Returns the local TCP port bound to this listener.
     pub fun port(self) -> u16 spec { ensures result == self.localPort } { self.localPort }
 
     /// Binds and listens on `127.0.0.1:port` (`port == 0` assigns an ephemeral OS port).
     pub fun bindLoopback(port: u16, backlog: i32) throws(NetError) -> TCPListener {
-        let descriptor: i32 = POSIXNet.openSocket(domain: POSIXNet.afInet(), kind: POSIXNet.sockStream(), protocolNumber: POSIXNet.ipProtoTCP())
+        let descriptor: i32 = POSIXNet.openSocket(domain: POSIXNet.afInet, kind: POSIXNet.sockStream, protocolNumber: POSIXNet.ipProtoTCP)
         if descriptor < 0 { throw .socketFailed }
-        let _reuseAddress: i32 = POSIXNet.setOptionU32(descriptor, level: POSIXNet.solSocket(), option: POSIXNet.soReuseAddress(), value: 1)
+        let _reuseAddress: i32 = POSIXNet.setOptionU32(descriptor, level: POSIXNet.solSocket, option: POSIXNet.soReuseAddress, value: 1)
         if POSIXNet.bindLoopbackFileDescriptor(descriptor, port: port) != 0 {
             POSIXNet.closeFileDescriptor(descriptor)
             throw .bindFailed
@@ -122,15 +128,24 @@ pub linear struct TCPListener: Releasable {
 
 /// Live POSIX BSD TCP transport constants and helpers delegating to `POSIXNet`.
 pub struct TCP: SocketTransport {
+    /// Returns `false` because [[TCP]] uses real OS sockets.
     pub fun isFake() -> bool spec { ensures result == false } { false }
-    pub fun afInet() -> i32 spec { ensures result == 2 } { POSIXNet.afInet() }
-    pub fun afInet6() -> i32 spec { ensures result == 30 } { POSIXNet.afInet6() }
-    pub fun sockStream() -> i32 spec { ensures result == 1 } { POSIXNet.sockStream() }
-    pub fun sockDatagram() -> i32 spec { ensures result == 2 } { POSIXNet.sockDatagram() }
-    pub fun solSocket() -> i32 spec { ensures result == 0xFFFF } { POSIXNet.solSocket() }
-    pub fun soReuseAddress() -> i32 spec { ensures result == 0x0004 } { POSIXNet.soReuseAddress() }
-    pub fun ipProtoTCP() -> i32 spec { ensures result == 6 } { POSIXNet.ipProtoTCP() }
-    pub fun tcpNoDelay() -> i32 spec { ensures result == 0x01 } { POSIXNet.tcpNoDelay() }
+    /// IPv4 address family (`AF_INET = 2`).
+    pub static let afInet: i32 = POSIXNet.afInet
+    /// IPv6 address family (`AF_INET6 = 30`).
+    pub static let afInet6: i32 = POSIXNet.afInet6
+    /// Stream socket kind (`SOCK_STREAM = 1`).
+    pub static let sockStream: i32 = POSIXNet.sockStream
+    /// Datagram socket kind (`SOCK_DGRAM = 2`).
+    pub static let sockDatagram: i32 = POSIXNet.sockDatagram
+    /// Socket-level `setsockopt` namespace (`SOL_SOCKET = 0xFFFF`).
+    pub static let solSocket: i32 = POSIXNet.solSocket
+    /// Allow local address reuse (`SO_REUSEADDR = 0x0004`).
+    pub static let soReuseAddress: i32 = POSIXNet.soReuseAddress
+    /// TCP transport protocol number (`IPPROTO_TCP = 6`).
+    pub static let ipProtoTCP: i32 = POSIXNet.ipProtoTCP
+    /// Disable Nagle's algorithm (`TCP_NODELAY = 0x01`).
+    pub static let tcpNoDelay: i32 = POSIXNet.tcpNoDelay
 
     /// Waits for `fileDescriptor` to become readable via portable POSIX `poll(2)` (1-second timeout).
     pub fun waitReadableFileDescriptor(_ fileDescriptor: i32) throws(NetError) -> bool {
@@ -160,11 +175,14 @@ pub struct FakeTransport: SocketTransport {
     var bytesSent: usize
     var failNextSend: bool
 
+    /// Returns `true` because [[FakeTransport]] is an in-memory test double.
     pub fun isFake() -> bool spec { ensures result == true } { true }
 
+    /// Clamps a listen backlog to safe POSIX bounds `[1, 4096]`.
     pub fun clampBacklog(_ requested: i32) -> i32
     spec { ensures result >= 1 && result <= 4096 } { TCP.clampBacklog(requested) }
 
+    /// Creates a fresh zero-counter [[FakeTransport]] with fault injection disabled.
     pub init()
     spec {
         ensures result.connectCount == 0
@@ -174,6 +192,7 @@ pub struct FakeTransport: SocketTransport {
         FakeTransport(connectCount: 0, bytesSent: 0, failNextSend: false)
     }
 
+    /// Increments and returns the simulated connection count.
     pub fun recordConnect(mut self) -> u32
     spec {
         requires self.connectCount < 0xFFFFFFFF
@@ -183,6 +202,7 @@ pub struct FakeTransport: SocketTransport {
         self.connectCount
     }
 
+    /// Records `byteLength` transmitted bytes, or throws [[NetError.sendFailed]] once when `failNextSend` is set.
     pub fun recordSend(mut self, byteLength: usize) throws(NetError)
     spec { requires self.bytesSent <= 1_000_000_000 && byteLength <= 1_000_000_000 } {
         if self.failNextSend {
@@ -215,7 +235,7 @@ suite "SocketTransport Protocol (Linear TCPListener/TCPStream + throws(NetError)
         }
         try transport.recordSend(64)
         FakeTransport.isFake() && !TCP.isFake()
-            && TCP.afInet6() == 30 && TCP.sockDatagram() == 2 && TCP.tcpNoDelay() == 1
+            && TCP.afInet6 == 30 && TCP.sockDatagram == 2 && TCP.tcpNoDelay == 1
             && firstConnect == 1 && caughtSendError && transport.bytesSent == 192
     }
 

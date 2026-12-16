@@ -19,7 +19,9 @@ enum DeclarationSafety {
         }
         for s in specializedStructs where s.isLocal { localStructNames.insert(s.name) }
         var out: [CheckDiagnostic] = []
-        let isIntrinsicModule = module.name.starts(with: ["al", "std", "intrinsics"])
+        // Security (RT-28 HIGH-1): require verified compiler stdlib provenance (`isTrustedStdlib`),
+        // NEVER trusting a user-controlled `mod al.std.intrinsics.*` header alone!
+        let isIntrinsicModule = module.isTrustedStdlib && module.name.starts(with: ["al", "std", "intrinsics"])
         checkIntrinsicDeclarations(local, isIntrinsicModule: isIntrinsicModule, into: &out)
         for decl in local {
             checkSpanEscape(decl, isIntrinsicModule: isIntrinsicModule, localStructs: localStructNames, into: &out)

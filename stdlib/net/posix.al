@@ -15,18 +15,30 @@ native fun close(_ fileDescriptor: i32) -> i32
 
 /// Shared POSIX/Darwin socket constants, `sockaddr_in` helpers, and zero-allocation syscall wrappers (`proven`).
 pub struct POSIXNet {
-    pub fun afInet() -> i32 spec { ensures result == 2 } { 2 }
-    pub fun afInet6() -> i32 spec { ensures result == 30 } { 30 }
-    pub fun sockStream() -> i32 spec { ensures result == 1 } { 1 }
-    pub fun sockDatagram() -> i32 spec { ensures result == 2 } { 2 }
-    pub fun ipProtoTCP() -> i32 spec { ensures result == 6 } { 6 }
-    pub fun ipProtoUDP() -> i32 spec { ensures result == 17 } { 17 }
-    pub fun solSocket() -> i32 spec { ensures result == 0xFFFF } { 0xFFFF }
-    pub fun soReuseAddress() -> i32 spec { ensures result == 0x0004 } { 0x0004 }
-    pub fun soReusePort() -> i32 spec { ensures result == 0x0200 } { 0x0200 }
-    pub fun soNoSIGPIPE() -> i32 spec { ensures result == 0x1022 } { 0x1022 }
-    pub fun tcpNoDelay() -> i32 spec { ensures result == 0x0001 } { 0x0001 }
-    pub fun messageDontWait() -> i32 spec { ensures result == 0x0080 } { 0x0080 }
+    /// IPv4 Internet address family (`AF_INET = 2`).
+    pub static let afInet: i32 = 2
+    /// IPv6 Internet address family on Darwin (`AF_INET6 = 30`).
+    pub static let afInet6: i32 = 30
+    /// Sequenced, reliable byte-stream socket type (`SOCK_STREAM = 1`).
+    pub static let sockStream: i32 = 1
+    /// Connectionless datagram socket type (`SOCK_DGRAM = 2`).
+    pub static let sockDatagram: i32 = 2
+    /// TCP transport protocol number (`IPPROTO_TCP = 6`).
+    pub static let ipProtoTCP: i32 = 6
+    /// UDP transport protocol number (`IPPROTO_UDP = 17`).
+    pub static let ipProtoUDP: i32 = 17
+    /// Socket-level `setsockopt` option namespace (`SOL_SOCKET = 0xFFFF` on Darwin).
+    pub static let solSocket: i32 = 0xFFFF
+    /// Allow local address reuse (`SO_REUSEADDR = 0x0004`).
+    pub static let soReuseAddress: i32 = 0x0004
+    /// Allow multiple sockets to bind the same port (`SO_REUSEPORT = 0x0200`).
+    pub static let soReusePort: i32 = 0x0200
+    /// Suppress `SIGPIPE` on broken peers (`SO_NOSIGPIPE = 0x1022` on Darwin).
+    pub static let soNoSIGPIPE: i32 = 0x1022
+    /// Disable Nagle's algorithm (`TCP_NODELAY = 0x0001`).
+    pub static let tcpNoDelay: i32 = 0x0001
+    /// Non-blocking single-call I/O flag (`MSG_DONTWAIT = 0x0080`).
+    pub static let messageDontWait: i32 = 0x0080
 
     /// Encodes a 16-byte Darwin `struct sockaddr_in` for `127.0.0.1:port` (big-endian port).
     pub fun encodeLoopback(mut address: Span<u8>, port: u16)
@@ -77,8 +89,8 @@ pub struct POSIXNet {
     pub fun tuneTCPFileDescriptor(_ fileDescriptor: i32)
     spec { effects no_alloc, no_recursion } {
         if fileDescriptor < 0 { return }
-        let _noDelay: i32 = POSIXNet.setOptionU32(fileDescriptor, level: POSIXNet.ipProtoTCP(), option: POSIXNet.tcpNoDelay(), value: 1)
-        let _noSIGPIPE: i32 = POSIXNet.setOptionU32(fileDescriptor, level: POSIXNet.solSocket(), option: POSIXNet.soNoSIGPIPE(), value: 1)
+        let _noDelay: i32 = POSIXNet.setOptionU32(fileDescriptor, level: POSIXNet.ipProtoTCP, option: POSIXNet.tcpNoDelay, value: 1)
+        let _noSIGPIPE: i32 = POSIXNet.setOptionU32(fileDescriptor, level: POSIXNet.solSocket, option: POSIXNet.soNoSIGPIPE, value: 1)
     }
 
     /// Binds `fileDescriptor` to `127.0.0.1:port`. Returns `0` on success.
@@ -132,7 +144,7 @@ pub struct POSIXNet {
         requires length <= buffer.count
     } {
         if length > buffer.count { return -1 }
-        send(fileDescriptor, buffer, length, POSIXNet.messageDontWait())
+        send(fileDescriptor, buffer, length, POSIXNet.messageDontWait)
     }
 
     /// Receives up to `length` bytes into `buffer[0..length)` from `fileDescriptor` (blocking).
@@ -152,7 +164,7 @@ pub struct POSIXNet {
         requires length <= buffer.count
     } {
         if length > buffer.count { return -1 }
-        recv(fileDescriptor, mut buffer, length, POSIXNet.messageDontWait())
+        recv(fileDescriptor, mut buffer, length, POSIXNet.messageDontWait)
     }
 
     /// Half-closes the write side (`SHUT_WR = 1`) for RFC 9112 §9.6 graceful tear-down.

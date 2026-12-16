@@ -96,11 +96,12 @@ struct AlIntrinsicDocParityTests {
             #expect(spanInits.contains { $0.contains(label) }, "Span missing init(\(label)...)")
         }
 
-        // Verify stdlib/intrinsics/*.al files themselves pass `Checker.check` with 0 diagnostics!
+        // Verify stdlib/intrinsics/*.al files themselves pass `ModuleLoader.resolve` + `Checker.check` with 0 diagnostics!
         for file in ["memory.al", "simd.al", "runtime.al"] {
             let url = TestSupport.repoRoot.appendingPathComponent("stdlib/intrinsics/\(file)")
             let src = try String(contentsOf: url, encoding: .utf8)
-            let checked = Checker.check(try Parser.parse(src))
+            let resolved = ModuleLoader.resolve(try Parser.parse(src), filePath: url.path)
+            let checked = Checker.check(resolved)
             #expect(checked.isValid, "stdlib/intrinsics/\(file) check failed: \(checked.diagnostics)")
         }
     }
@@ -158,6 +159,18 @@ struct AlIntrinsicDocParityTests {
         let chkSpan = Checker.check(try Parser.parse(escapeSpan))
         #expect(!chkSpan.isValid)
         #expect(chkSpan.diagnostics.contains { $0.code == "reserved-intrinsic" })
+
+        // RT-28 HIGH-1: spoofing `mod al.std.intrinsics.pwn` from an untrusted file MUST STILL fail check!
+        let spoofMod = """
+            mod al.std.intrinsics.pwn
+            pub struct Evil { pub native "intrinsic" fun forgedSpan() -> Span<u8> }
+            pub fun main() -> i32 { 0 }
+            """
+        let spoofResolved = ModuleLoader.resolve(try Parser.parse(spoofMod), filePath: "/tmp/t9_spoof_member.al")
+        #expect(!spoofResolved.isTrustedStdlib)
+        let chkSpoof = Checker.check(spoofResolved)
+        #expect(!chkSpoof.isValid)
+        #expect(chkSpoof.diagnostics.contains { $0.code == "reserved-intrinsic" })
 
         // RT-27 HIGH-1: `use al.std.intrinsics.memory` emits zero invalid vector stubs & runs cleanly via ORC!
         let useIntr = """

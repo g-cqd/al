@@ -60,7 +60,7 @@ pub struct ConnectionSlab {
         if control[7] != ConnectionSlab.freeFileDescriptor() {
             return ConnectionSlab.queueChange(
                 mut changes, mut control, fileDescriptor: (control[7] & 0x7FFF_FFFF) as i32,
-                filter: Reactor.eventFilterRead(), flags: flags, udata: 0
+                filter: Reactor.eventFilterRead, flags: flags, udata: 0
             )
         }
         true
@@ -72,7 +72,7 @@ pub struct ConnectionSlab {
         requires control.count >= 12 && changes.count >= 4_096
     } {
         if control[4] != 0 && control[11] == 0 && control[1] <= control[3] {
-            if ConnectionSlab.toggleIngressRead(mut control, mut changes, flags: Reactor.eventEnable()) {
+            if ConnectionSlab.toggleIngressRead(mut control, mut changes, flags: Reactor.eventEnable) {
                 control[4] = 0
             }
         }
@@ -127,12 +127,12 @@ pub struct ConnectionSlab {
         metadata[b + 6] = 0
         DeadlineWheel.arm(mut wheel, slot: s, deadlineNanoseconds: deadline)
         let _q: bool = ConnectionSlab.queueChange(
-            mut changes, mut control, fileDescriptor: fileDescriptor, filter: Reactor.eventFilterRead(),
-            flags: Reactor.eventAdd() | Reactor.eventEnable(), udata: (s as u64) +% 10
+            mut changes, mut control, fileDescriptor: fileDescriptor, filter: Reactor.eventFilterRead,
+            flags: Reactor.eventAdd | Reactor.eventEnable, udata: (s as u64) +% 10
         )
         control[1] = control[1] +% 1
         if control[4] == 0 && control[1] >= control[2] {
-            if ConnectionSlab.toggleIngressRead(mut control, mut changes, flags: Reactor.eventDisable()) {
+            if ConnectionSlab.toggleIngressRead(mut control, mut changes, flags: Reactor.eventDisable) {
                 control[4] = 1
             }
         }
@@ -192,7 +192,7 @@ pub struct ConnectionSlab {
             metadata[b + 2] = 0
             metadata[b + 3] = 0
             if (metadata[b + 5] & 2) != 0 {
-                if ConnectionSlab.queueChange(mut changes, mut control, fileDescriptor: fileDescriptor, filter: Reactor.eventFilterWrite(), flags: Reactor.eventDelete(), udata: 0) {
+                if ConnectionSlab.queueChange(mut changes, mut control, fileDescriptor: fileDescriptor, filter: Reactor.eventFilterWrite, flags: Reactor.eventDelete, udata: 0) {
                     metadata[b + 5] = metadata[b + 5] & 0xFFFF_FFFF_FFFF_FFFD
                 }
             }
@@ -201,8 +201,8 @@ pub struct ConnectionSlab {
             }
         } else if (metadata[b + 5] & 2) == 0 {
             if ConnectionSlab.queueChange(
-                mut changes, mut control, fileDescriptor: fileDescriptor, filter: Reactor.eventFilterWrite(),
-                flags: Reactor.eventAdd() | Reactor.eventEnable(), udata: (slot as u64) +% 10
+                mut changes, mut control, fileDescriptor: fileDescriptor, filter: Reactor.eventFilterWrite,
+                flags: Reactor.eventAdd | Reactor.eventEnable, udata: (slot as u64) +% 10
             ) {
                 metadata[b + 5] = metadata[b + 5] | 2
             }

@@ -92,7 +92,16 @@ public enum CEmitter {
         var out = preamble
         out += emitStructTypedefs(for: checked)
         let table = buildConstantTable(from: checked)
-        for item in collectCEmitFunctions(from: checked) {
+        let items = collectCEmitFunctions(from: checked)
+        // Forward-declare all constant carriers so forward-referenced constants (`let b = a + 1; let a = 10`)
+        // compile cleanly under strict `clang -std=c11 -Wall -Werror` (RT-28 MEDIUM-1).
+        for item in items where item.fn.name.hasPrefix(Parser.constantPrefix) && item.fn.params.isEmpty {
+            out += "static inline \(cType(item.sig.returnType)) \(item.cName)(void);\n"
+        }
+        if items.contains(where: { $0.fn.name.hasPrefix(Parser.constantPrefix) && $0.fn.params.isEmpty }) {
+            out += "\n"
+        }
+        for item in items {
             out += emitFunction(
                 item.fn,
                 cName: item.cName,

@@ -25,6 +25,7 @@ pub enum UDPError {
 
 /// UDP helper facade delegating to shared `POSIXNet` (`proven`).
 pub struct UDP {
+    /// Encodes a 16-byte Darwin `struct sockaddr_in` for `127.0.0.1:port`.
     pub fun encodeLoopback(mut address: Span<u8>, port: u16)
     spec {
         effects no_alloc, no_recursion
@@ -33,6 +34,7 @@ pub struct UDP {
         POSIXNet.encodeLoopback(mut address, port: port)
     }
 
+    /// Decodes the host-order UDP port from a `sockaddr_in` buffer.
     pub fun decodePort(_ address: Span<u8>) -> u16
     spec {
         effects no_alloc, no_recursion
@@ -47,17 +49,20 @@ pub linear struct UDPSocket: Releasable {
     let fileDescriptor: i32
     let localPort: u16
 
+    /// Returns the underlying OS socket file descriptor.
     pub fun rawFileDescriptor(self) -> i32 spec { ensures result == self.fileDescriptor } { self.fileDescriptor }
+
+    /// Returns the local UDP port bound to this socket.
     pub fun port(self) -> u16 spec { ensures result == self.localPort } { self.localPort }
 
     /// Binds a linear UDP socket on `127.0.0.1:port` (`port == 0` picks an ephemeral port).
     pub fun bindLoopback(port: u16, reusePort: bool) throws(UDPError) -> UDPSocket
     spec { effects no_alloc, no_recursion } {
-        let descriptor: i32 = POSIXNet.openSocket(domain: POSIXNet.afInet(), kind: POSIXNet.sockDatagram(), protocolNumber: POSIXNet.ipProtoUDP())
+        let descriptor: i32 = POSIXNet.openSocket(domain: POSIXNet.afInet, kind: POSIXNet.sockDatagram, protocolNumber: POSIXNet.ipProtoUDP)
         if descriptor < 0 { throw .socketFailed }
-        let _reuseAddress: i32 = POSIXNet.setOptionU32(descriptor, level: POSIXNet.solSocket(), option: POSIXNet.soReuseAddress(), value: 1)
+        let _reuseAddress: i32 = POSIXNet.setOptionU32(descriptor, level: POSIXNet.solSocket, option: POSIXNet.soReuseAddress, value: 1)
         if reusePort {
-            let _reusePort: i32 = POSIXNet.setOptionU32(descriptor, level: POSIXNet.solSocket(), option: POSIXNet.soReusePort(), value: 1)
+            let _reusePort: i32 = POSIXNet.setOptionU32(descriptor, level: POSIXNet.solSocket, option: POSIXNet.soReusePort, value: 1)
         }
         if POSIXNet.bindLoopbackFileDescriptor(descriptor, port: port) != 0 {
             POSIXNet.closeFileDescriptor(descriptor)
@@ -89,7 +94,7 @@ pub linear struct UDPSocket: Releasable {
         if length > buffer.count { return -1 }
         var destination = Span<u8>(capacity: 16)
         POSIXNet.encodeLoopback(mut destination, port: peerPort)
-        sendto(self.fileDescriptor, buffer, length, POSIXNet.messageDontWait(), destination, 16)
+        sendto(self.fileDescriptor, buffer, length, POSIXNet.messageDontWait, destination, 16)
     }
 
     /// Receives a datagram into `buffer[0..length)` and writes sender `sockaddr_in` into `peerAddress[0..16)`.
